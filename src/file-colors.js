@@ -23,11 +23,11 @@ function inside(folder, target) {
 
 function registerFileColors(context, vscode, { fileScopes, projectRoots = async () => [], specialRoots = () => [],
   sourceRootPaths = async () => [], onDidChangeProject, onDidChangeRoots, delay = CHANGE_DELAY } = {}) {
-  const subscriptions = [];
+  const announced = new vscode.EventEmitter(), subscriptions = [announced];
   let disposed = false, revision = 0, timer, roots, sources = new Map(), openFilesAsked = false;
 
   const announce = () => {
-    revision++;
+    revision++; announced.fire();
     void Promise.resolve(vscode.commands.executeCommand('setContext', REVISION_KEY, revision)).catch(() => {});
   };
   // Changes come in bursts (an import, a restored window); the workbench asks again once they have passed.
@@ -62,6 +62,22 @@ function registerFileColors(context, vscode, { fileScopes, projectRoots = async 
     return sources.get(kind);
   };
 
+  // All Changed Files: what Git shows as changed, staged or new.
+  let repositories;
+  async function changedFiles() {
+    const extension = vscode.extensions?.getExtension?.('vscode.git');
+    if (!extension) return [];
+    let git;
+    try { git = (extension.isActive ? extension.exports : await extension.activate())?.getAPI?.(1); } catch { return []; }
+    if (git && !repositories) {
+      repositories = new Set();
+      const watch = repository => { if (!repositories.has(repository)) { repositories.add(repository); subscriptions.push(repository.state.onDidChange(changed)); } };
+      git.repositories.forEach(watch); subscriptions.push(git.onDidOpenRepository(repository => { watch(repository); changed(); }));
+    }
+    return (git?.repositories || []).flatMap(({ state }) => [...state.indexChanges, ...state.workingTreeChanges, ...state.mergeChanges, ...state.untrackedChanges || []]
+      .map(change => change.uri?.fsPath).filter(Boolean));
+  }
+
   // Each scope of the page as a test of one described item.
   async function tests(scopeIds) {
     roots ||= Promise.resolve().then(() => projectRoots()).catch(() => []);
@@ -84,6 +100,9 @@ function registerFileColors(context, vscode, { fileScopes, projectRoots = async 
         openFilesAsked = true;
         const open = openFiles();
         result.push([id, item => Boolean(item.file) && open.some(file => path.relative(file, item.file) === '')]);
+      } else if (id === 'changed') {
+        const files = await changedFiles();
+        result.push([id, item => !item.library && Boolean(item.file) && files.some(file => path.relative(file, item.file) === '')]);
       } else if (named.has(id)) {
         const scope = named.get(id);
         result.push([id, item => !item.library && Boolean(item.file) && folders.some(folder => {
@@ -93,6 +112,16 @@ function registerFileColors(context, vscode, { fileScopes, projectRoots = async 
       }
     }
     return result;
+  }
+
+  // Every scope of each item, for Settings › Inspections.
+  async function members(scopeIds, items) {
+    if (disposed) return items.map(() => []);
+    const known = await tests(scopeIds);
+    return items.map(item => {
+      const described = describe(item);
+      return described ? known.filter(([, test]) => test(described)).map(([id]) => id) : [];
+    });
   }
 
   async function match(request) {
@@ -113,7 +142,8 @@ function registerFileColors(context, vscode, { fileScopes, projectRoots = async 
   const tabs = vscode.window.tabGroups?.onDidChangeTabs?.(() => { if (openFilesAsked) changed(); });
   if (tabs) subscriptions.push(tabs);
   announce();
-  const api = { match, dispose() { disposed = true; clearTimeout(timer); for (const item of subscriptions) item.dispose(); } };
+  const named = () => fileScopes?.snapshot().scopes || [];
+  const api = { match, members, named, onDidChange: announced.event, dispose() { disposed = true; clearTimeout(timer); for (const item of subscriptions) item.dispose(); } };
   context.subscriptions.push(api);
   return api;
 }

@@ -59,8 +59,10 @@ async function activate(context) {
   let dataGripFileScopes;
   const fileScopes = () => dataGripFileScopes ||= require('./db/scopes-vscode').registerDataGripFileScopes(context, vscode,
     { getMode: () => workspaceMode });
+  // Settings › Inspections: the profiles decide which problems the engines look for and how the workbench shows them.
+  const inspections = desktop ? require('./inspections/inspections-vscode').registerInspections(context, vscode, { getMode: () => workspaceMode }) : undefined;
   const { java, database, databaseError } = await registerCoreWorkbenches(
-    () => registerJavaFeatures(context, vscode, { backgroundTasks }),
+    () => registerJavaFeatures(context, vscode, { backgroundTasks, inspections }),
     () => require("./database-workbench").registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTree,
       document=>sqlAnalysis?.virtualActive(document),document=>sqlAnalysis?.analysisOnly(document),
       { sampleData: allows('sampleData'), datasetWorkflows: allows('datasetWorkflows'), desktop, backgroundTasks,
@@ -78,6 +80,7 @@ async function activate(context) {
         dataGripProjectAnalysis?.refreshMode?.();
         dataGripTodo?.refreshMode?.();
         sqlInlayHints?.refresh?.();
+        inspections?.refreshMode();
       }, { showAllTools: allows('allTools') });
     });
   activeJava = java;
@@ -192,11 +195,12 @@ async function activate(context) {
     { defaultProject: defaultDataGripProject, fileScopes: fileScopes(), specialRoots: dataGripFiles.specialRoots,
       dataSourceNames: () => (dbConnections?.list() || []).map(row => row?.profile?.name), getMode: () => workspaceMode, desktop });
   // Settings › File Colors: the scope of each editor tab and Project row, in both modes.
-  if (desktop) require('./file-colors').registerFileColors(context, vscode, { fileScopes: fileScopes(), specialRoots: dataGripFiles.specialRoots,
+  const fileColors = desktop && require('./file-colors').registerFileColors(context, vscode, { fileScopes: fileScopes(), specialRoots: dataGripFiles.specialRoots,
     projectRoots: async () => (await require('./db/todo-vscode').projectRoots(vscode,
       workspaceMode === 'datagrip' ? defaultDataGripProject : undefined)).map(root => root.uri.fsPath),
     sourceRootPaths: kind => database.projectSourceRootPaths(kind), onDidChangeProject: database.onProjectTreeChange,
     onDidChangeRoots: defaultDataGripProject.onDidChange });
+  if (fileColors) inspections?.useScopes(fileColors);
   const tabularFiles = require('./db/tabular-file-vscode').registerTabularFiles(context, vscode);
   context.subscriptions.push(dataGripProjects, dataGripFiles, tabularFiles);
   if (dataGripProjectAnalysis) context.subscriptions.push(dataGripProjectAnalysis);
@@ -326,7 +330,8 @@ async function activate(context) {
     openTableData:database.openTableData,revealDatabaseObject:database.revealDatabaseObject,
     isProfileConsole:database.isProfileSql,onDidChangeSqlFileProfile:database.onDidChangeSqlFileProfile,
     isProjectExcluded: uri => dataGripProjectAnalysis?.isExcluded(uri?.fsPath) === true,
-    onProjectExclusionsChanged: dataGripProjectAnalysis?.onDidChangeExclusions,desktop});
+    onProjectExclusionsChanged: dataGripProjectAnalysis?.onDidChangeExclusions,desktop,
+    inspectionOn: code => inspections?.reportsCode('sql', code) === true, onInspectionsChanged: inspections?.onDidChange});
   if (desktop) context.subscriptions.push(require('./db/desktop-db-keymap-vscode').registerDesktopDbKeymap(vscode,
     { database, objectSources, dbConnections, schemaCatalog, sqlAnalysis, dbAuthoring }));
   if (desktop) context.subscriptions.push(require('./db/sql-documentation-vscode').registerSqlDocumentation(vscode, sqlAnalysis,

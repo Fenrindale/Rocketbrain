@@ -1,0 +1,112 @@
+'use strict';
+
+// What the inspection profile does to the problems on their way into the marker service (desktop/workbench/rocketbrainInspectionProblems.ts).
+
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const { setImmediate: turn } = require('node:timers/promises');
+const test = require('node:test');
+const { buildSync } = require('esbuild');
+const { problemTable } = require('../src/inspections/checks');
+
+const commands = new Map(), module_ = { exports: {} };
+const code = buildSync({ entryPoints: [path.join(__dirname, '../desktop/workbench/rocketbrainInspectionProblems.ts')], bundle: true, write: false, format: 'cjs', platform: 'node',
+  external: ['../../base/*', '../../editor/*', '../../platform/*'] }).outputFiles[0].text;
+new Function('module', 'exports', 'require', code)(module_, module_.exports, name => /commands\.js$/.test(name) ? { CommandsRegistry: { registerCommand: (id, run) => commands.set(id, run) }, ICommandService: 'commands' }
+  : /model\.js$/.test(name) ? { IModelService: 'models' } : { IMarkerService: 'markers' });
+const { createInspectionProblems, inImport, problemFamily } = module_.exports;
+
+const uri = name => ({ toString: () => `file:///${name}` });
+const state = (on, shown = 'warning', look = '') => ({ on, shown, look });
+const java = (code, extra = {}) => ({ source: 'Java', code, severity: 4, message: code, startLineNumber: 1, ...extra });
+// The service as the rest of the workbench sees it.
+function service(before = []) {
+  const shown = new Map(), calls = [];
+  const key = (owner, resource) => `${owner} ${resource}`;
+  const api = { read: () => before,
+    changeOne(owner, resource, data, options) { calls.push(options); if (data.length) shown.set(key(owner, resource), data); else shown.delete(key(owner, resource)); },
+    changeAll(owner, data) { for (const name of [...shown.keys()]) if (name.startsWith(`${owner} `)) shown.delete(name); for (const { resource, marker } of data) shown.set(key(owner, resource), [...shown.get(key(owner, resource)) ?? [], marker]); } };
+  return { api, calls, list: (owner, name) => (shown.get(key(owner, uri(name))) ?? []).map(({ code, severity, tags }) => [code, severity, ...tags ? [tags] : []]) };
+}
+
+test('a problem of an inspection is dropped or gets its severity and look; every other one passes through', () => {
+  const markers = service(), problems = createInspectionProblems(markers.api, { line: () => undefined, scopes: async () => ({}) });
+  const own = [java('1'), java('2', { tags: [1] }), java('3'), java('4'), { source: 'ESLint', code: '1', severity: 8 }, { code: '1', severity: 2 }];
+  markers.api.changeOne('jdt', uri('A.java'), own, { isTruncated: true });
+  assert.equal(markers.list('jdt', 'A.java').length, 6, 'before a profile is known');
+  assert.deepEqual(markers.calls, [{ isTruncated: true }]);
+  const table = { scoped: false, problems: { 'java:1': 'One', 'java:2': 'Two', 'java:3': 'Three' }, rows: { One: { name: 'One', ...state(false) }, Two: { name: 'Two', ...state(true, 'error', 'DEPRECATED_ATTRIBUTES') }, Three: { name: 'Three', ...state(true, 'none') } } };
+  problems.use(table);
+  assert.deepEqual(markers.list('jdt', 'A.java'), [['2', 8, [2]], ['4', 4], ['1', 8], ['1', 2]]);
+  assert.deepEqual(markers.calls.at(-1), { isTruncated: true });
+  problems.use({ ...table, rows: { ...table.rows, One: { name: 'One', ...state(true, 'info', 'NOT_USED_ELEMENT_ATTRIBUTES') }, Two: { name: 'Two', ...state(true, 'warning') } } });
+  assert.deepEqual(markers.list('jdt', 'A.java').slice(0, 2), [['1', 2, [1]], ['2', 4, [1]]], 'the first look stays where the profile names none');
+  assert.equal(problems.inspection(java('1'), uri('A.java')), 'One');
+  assert.equal(problems.inspection(java('4'), uri('A.java')), undefined);
+  // Fixed in the file: nothing comes back when the profile changes.
+  markers.api.changeOne('jdt', uri('A.java'), []);
+  problems.use(table);
+  assert.deepEqual(markers.list('jdt', 'A.java'), []);
+});
+
+test('a whole owner is replaced and cleared at once', () => {
+  const markers = service(), problems = createInspectionProblems(markers.api, { line: () => undefined, scopes: async () => ({}) });
+  const table = on => ({ scoped: false, problems: { 'java:1': 'One' }, rows: { One: { name: 'One', ...state(on) } } });
+  problems.use(table(false));
+  markers.api.changeAll('jdt', [{ resource: uri('A'), marker: java('1') }, { resource: uri('A'), marker: java('5') }, { resource: uri('B'), marker: java('1') }]);
+  assert.deepEqual([markers.list('jdt', 'A'), markers.list('jdt', 'B')], [[['5', 4]], []]);
+  problems.use(table(true));
+  assert.deepEqual([markers.list('jdt', 'A').length, markers.list('jdt', 'B').length], [2, 1]);
+  markers.api.changeAll('jdt', []);
+  problems.use(table(false)); problems.use(table(true));
+  assert.deepEqual([markers.list('jdt', 'A'), markers.list('jdt', 'B')], [[], []]);
+});
+
+test('what was there before the profile arrived is judged too', () => {
+  const markers = service([{ ...java('1'), owner: 'jdt', resource: uri('A') }, { source: 'other', code: '1', severity: 8, owner: 'x', resource: uri('A') }]);
+  const problems = createInspectionProblems(markers.api, { line: () => undefined, scopes: async () => ({}) });
+  problems.use({ scoped: false, problems: { 'java:1': 'One' }, rows: { One: { name: 'One', ...state(true, 'error') } } });
+  assert.deepEqual(markers.list('jdt', 'A'), [['1', 8]]);
+  assert.deepEqual(markers.list('x', 'A'), [], 'not written again');
+});
+
+test('a file in a scope follows the first one of the profile, others the rest', async () => {
+  const markers = service(), asked = [];
+  const problems = createInspectionProblems(markers.api, { line: () => undefined, scopes: async list => { asked.push(list); return { 'file:///T': ['Production', 'Tests'], 'file:///P': ['Production'] }; } });
+  const rows = { One: { name: 'One', ...state(false), scopes: [{ name: 'Tests', ...state(true, 'error') }, { name: 'Production', ...state(true, 'info') }] } };
+  problems.use({ scoped: true, problems: { 'java:1': 'One' }, rows });
+  for (const name of ['T', 'P', 'O']) markers.api.changeOne('jdt', uri(name), [java('1')]);
+  await turn(); await turn();
+  assert.deepEqual(asked, [['file:///T', 'file:///P', 'file:///O']], 'all at once');
+  assert.deepEqual(['T', 'P', 'O'].map(name => markers.list('jdt', name)), [[['1', 8]], [['1', 2]], []]);
+  markers.api.changeOne('jdt', uri('T'), [java('1'), java('1')]);
+  assert.equal(asked.length, 1, 'known already');
+  assert.equal(markers.list('jdt', 'T').length, 2);
+});
+
+test('an unused name in an import belongs to the inspection of the imports', () => {
+  const lines = ["import { a, b } from './x';", 'import {', '  c,', "} from './y';", 'const d = 1;', 'function e() {', '  const f = import(d);', '}'];
+  const line = number => lines[number - 1];
+  assert.deepEqual(lines.map((_, index) => inImport(line, index + 1)), [true, true, true, true, false, false, false, false]);
+  const markers = service(), problems = createInspectionProblems(markers.api, { line: (_, number) => line(number), scopes: async () => ({}) });
+  const table = problemTable(), [unused, imported] = [table['script:6133'], table['import:6133']];
+  assert.ok(unused && imported && unused !== imported);
+  problems.use({ scoped: false, problems: table, rows: { [unused]: { name: 'u', ...state(true, 'info') }, [imported]: { name: 'i', ...state(false) } } });
+  const at = startLineNumber => ({ source: 'ts', code: '6133', severity: 1, startLineNumber });
+  markers.api.changeOne('ts', uri('a.ts'), [at(1), at(3), at(5)]);
+  assert.deepEqual(markers.list('ts', 'a.ts'), [['6133', 2]]);
+});
+
+test('the sources of the tools are known, and the command keeps one filter', () => {
+  assert.deepEqual(['Java', 'ts', 'scss', 'jsonc', 'markdown', 'Rocketbrain SQL · cached metadata', 'Rocketbrain', 'ESLint', undefined].map(problemFamily),
+    ['java', 'script', 'css', 'json', 'markdown', 'sql', 'own', undefined, undefined]);
+  const markers = service(), services = { markers: markers.api, models: { getModel: () => null }, commands: { executeCommand: async () => ({}) } };
+  const use = table => commands.get('rocketbrain.desktop.inspections.use')({ get: id => services[id] }, table);
+  use(undefined); use({});
+  assert.equal(markers.calls.length, 0);
+  const rows = on => ({ scoped: false, problems: { 'java:1': 'One' }, rows: { One: { name: 'One', ...state(on) } } });
+  use(rows(true)); markers.api.changeOne('jdt', uri('A'), [java('1')]);
+  const calls = markers.calls.length; use(rows(false));
+  assert.equal(markers.calls.length, calls + 1, 'written once');
+  assert.deepEqual(markers.list('jdt', 'A'), []);
+});

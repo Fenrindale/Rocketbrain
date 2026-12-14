@@ -360,6 +360,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
             if (auxiliaryWindowListeners.get(name) === listener) auxiliaryWindowListeners.delete(name);
           },
           sendKey(event) { auxiliaryWindowListeners.get('keydown')?.(event); },
+          send(name, event) { auxiliaryWindowListeners.get(name)?.(event); },
         },
         whenStylesHaveLoaded: Promise.resolve(),
         createState: () => ({ bounds: { x: 100, y: 100, width: 420, height: 600, ...options.bounds } }),
@@ -568,7 +569,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
       if (serviceId === 'customEditorLabelService') return customEditorLabelIdentifier;
       if (serviceId === 'accessibilitySignalService') return accessibilitySignalIdentifier;
       if (serviceId === 'themeService') return themeIdentifier;
-      if (['debugService', 'modelService', 'textModelService', 'openerService', 'instantiationService'].includes(serviceId)) return decorate;
+      if (['debugService', 'modelService', 'textModelService', 'openerService', 'instantiationService', 'markerService', 'ILanguageFeaturesService'].includes(serviceId)) return decorate;
       assert.equal(serviceId, 'nativeHostService');
       return nativeHostIdentifier;
     },

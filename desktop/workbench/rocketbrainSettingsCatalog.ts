@@ -1,6 +1,8 @@
 import { colorSchemePageOrder } from './rocketbrainColorSchemeData.js';
 import { languageStyleCatalog } from './rocketbrainCodeStyleLanguagePages.js';
 import { inlayHintSettingKeys, inlayHintsText } from './rocketbrainInlayHintsPage.js';
+import { inspectionsText } from './rocketbrainInspectionsPage.js';
+import { disabledIntentionsKey, intentionsText } from './rocketbrainIntentionsPage.js';
 import { recordedPageId, recordedPageSettings, recordedPageText, recordedSettingsPages } from './rocketbrainRecordedPages.js';
 // BEGIN ROCKETBRAIN SETTINGS CATALOG
 export interface RocketbrainQuickListItem { command?: string; separator?: true }
@@ -74,7 +76,7 @@ export function readQuickLists(value: unknown): RocketbrainQuickList[] {
 }
 export interface SettingField {
 	key: string; label: string; kind: 'checkbox' | 'number' | 'select' | 'text' | 'button' | 'caption' | 'list';
-	description: string; options?: { value: string; label: string; disabled?: boolean; description?: string }[];
+	description?: string; options?: { value: string; label: string; disabled?: boolean; description?: string }[];
 	min?: number; max?: number;
 	source?: 'layout' | 'application'; valueType?: 'boolean' | 'number'; disabled?: boolean;
 	section?: string;
@@ -1637,8 +1639,13 @@ export function createSettingsPages(keys: { mainMenuPlacementStorageKey: string;
 		{ key: 'fixed:smartKeys.kotlinAutoVal', label: "Auto add 'val' keyword to data/value class constructor parameters", kind: 'checkbox', description: '', fixed: true, section: 'Kotlin', mode: 'java' },
 	] },
 	// Editor > Inlay Hints (rocketbrainInlayHintsPage.ts draws it): the settings behind its rows.
-	...(['java', 'database'] as const).map((mode): SettingPage => ({ id: `editor-inlay-hints-${mode}`, path: ['Editor', 'Inlay Hints'], mode, searchText: () => inlayHintsText(mode === 'java'),
+	...(['java', 'database'] as const).map((mode): SettingsPage => ({ id: `editor-inlay-hints-${mode}`, path: ['Editor', 'Inlay Hints'], mode, searchText: () => inlayHintsText(mode === 'java'),
 		fields: inlayHintSettingKeys[mode].map(key => ({ key, label: 'Inlay Hints', kind: 'text' as const, description: '' })) })),
+	// Editor > Inspections (rocketbrainInspectionsPage.ts draws it): the profiles are files that src/inspections reads and writes.
+	{ id: 'editor-inspections', path: ['Editor', 'Inspections'], fields: [], searchText: inspectionsText },
+	// Editor > Intentions (rocketbrainIntentionsPage.ts draws it).
+	...(['java', 'database'] as const).map((mode): SettingsPage => ({ id: `editor-intentions-${mode}`, path: ['Editor', 'Intentions'], mode, searchText: () => intentionsText(mode === 'java'),
+		fields: [{ key: disabledIntentionsKey, label: 'Intentions', kind: 'text', description: '' }] })),
 	{ id: 'editor-auto-import', path: ['Editor', 'General', 'Auto Import'], fields: autoImportFields() },
 	{ id: 'editor-code-folding', path: ['Editor', 'General', 'Code Folding'], fields: codeFoldingFields() },
 	{ id: 'editor-console', path: ['Editor', 'General', 'Console'], mode: 'java', fields: consoleFields('java') },

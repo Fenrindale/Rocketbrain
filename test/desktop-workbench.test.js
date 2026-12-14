@@ -7944,18 +7944,47 @@ test('Database Explorer keeps one live tree through five view modes and restores
     profileStorage: new Map(workbench.profileStorage),
   });
   await flush();
+  // Code OSS asks before it closes a window while a key such as Shift is down. A person closing this one is still asked; Rocketbrain is not.
+  const asked = []; const closing = () => workbench.auxiliaryWindows[1].window.send('beforeunload', { stopImmediatePropagation: () => asked.push('kept quiet') });
+  closing();
+  assert.deepEqual(asked, []);
   assert.equal(restarted.auxiliaryWindows.length, 1);
   assert.equal(restarted.databaseTree.node.parentElement.className, 'rb-project-detached-body');
   assert.equal(restarted.profileStorage.get('rocketbrain.workbench.databaseToolWindowViewMode.v1'), 'window');
   workbench.auxiliaryWindows[1].container.children[0].children[0].children[2].click();
   choices()[0].click();
   await flush();
+  closing();
+  assert.deepEqual(asked, ['kept quiet']);
   assert.equal(workbench.databaseTree.node.parentElement, workbench.nativeDatabaseTreeContainer);
   assert.equal(workbench.profileStorage.get('rocketbrain.workbench.databaseToolWindowViewMode.v1'), 'dock-pinned');
   assert.equal(workbench.profileStorage.get('rocketbrain.workbench.projectToolWindowViewMode.v1'), undefined);
   await workbench.commands.executeCommand('rocketbrain.desktop.resetToolWindowLayout');
   assert.equal(workbench.profileStorage.get('rocketbrain.workbench.databaseToolWindowViewMode.v1'), 'dock-pinned');
   assert.equal(workbench.profileStorage.get('rocketbrain.workbench.databaseDetachedOpen.v1'), 'false');
+});
+
+test('an undocked tool window keeps the size of its place while that is away', async () => {
+  const workbench = createWorkbench('datagrip');
+  await flush();
+  const choose = async index => {
+    workbench.toolHeader('sidebar').children.find(child => child.className.includes('rb-tool-header-options')).click();
+    workbench.root.children.find(child => child.className === 'rb-tool-window-context-menu')
+      .children.find(row => row.children[0]?.textContent === 'View Mode').children[1].children[index].click();
+    await flush();
+  };
+  const overlay = () => workbench.root.children.find(child => child.className.includes('rb-database-detached'));
+  workbench.partSizes.set('workbench.parts.sidebar', { width: 372, height: 800 });
+  await choose(2);
+  assert.equal(overlay().style.width, '372px');
+  // The layout knows no size for a part that is hidden.
+  workbench.partSizes.set('workbench.parts.sidebar', { width: 0, height: 0 });
+  workbench.focus('workbench.parts.editor');
+  await flush();
+  assert.equal(overlay(), undefined);
+  workbench.button('Database Explorer').click();
+  await flush();
+  assert.equal(overlay().style.width, '372px');
 });
 
 test('Database Explorer detached host failure restores its prior live tree and selected mode', async () => {

@@ -136,6 +136,9 @@ function applyDesktopExtensionProfile(manifest) {
     // the preview's text is 13 px, and errors of the whole TypeScript project show.
     'editor.linkedEditing': true,
     'markdown.preview.fontSize': 13,
+    // Checks that Code OSS leaves out; the inspection profile says which of them are shown (src/inspections).
+    'markdown.validate.enabled': true,
+    ...Object.fromEntries(['css', 'scss', 'less'].flatMap(language => ['duplicateProperties', 'zeroUnits'].map(check => [`${language}.lint.${check}`, 'warning']))),
     'js/ts.tsserver.experimental.enableProjectDiagnostics': true,
     // A hint stands in a rounded box of its own.
     'editor.inlayHints.padding': true,

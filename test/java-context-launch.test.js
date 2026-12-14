@@ -93,10 +93,30 @@ test('JDT-confirmed Java main gains a real gutter target and its click runs that
   await f.commands.get(GUTTER_LAUNCH)({uri:f.document.uri.toString(),line:4,debug:false});
   assert.equal(f.launches[0][1].mainClass,'fixture.Second');
   assert.equal(f.launches[0][1].noDebug,true);
-  f.document.version++;
+  f.document.version++; f.state.main=[];
   await f.commands.get(GUTTER_LAUNCH)({uri:f.document.uri.toString(),line:4,debug:true});
   assert.equal(f.launches.length,1);
   assert.match(f.prompts.at(-1).message,/main method changed/);
+});
+
+test('the arrow stays while a file is edited, moves once the engine has read the change, and starts an unsaved file',async t=>{
+  const f=fixture();t.after(()=>f.handler.dispose());
+  const lines=['class Main {','  public static void main(String[] args) {}','}'];
+  f.document.getText=()=>lines.join('\n');f.vscode.workspace.saveAll=async()=>{f.document.isDirty=false;return true;};
+  f.state.main=[{mainClass:'fixture.Main',projectName:'compiled-project',range:range(1,1)}];
+  await f.handler.refreshGutter();
+  assert.deepEqual(f.state.gutterSent.map(sent=>sent.targets.length),[0,1]);
+  lines.splice(1,0,'  int added;');f.document.version++;f.document.isDirty=true;
+  f.state.main=[{mainClass:'fixture.Main',projectName:'compiled-project',range:range(2,2)}];
+  await f.handler.refreshGutter();
+  assert.deepEqual(f.state.gutterSent.map(sent=>sent.targets.map(target=>target.line)),[[],[1],[2]],'no empty set between the two');
+  // Edited once more, and pressed before the gutter was asked again.
+  f.document.version++;
+  await f.commands.get(GUTTER_LAUNCH)({uri:f.document.uri.toString(),line:2,debug:false});
+  assert.equal(f.launches.length,1);
+  lines.splice(2,1);f.document.version++;f.state.main=[];
+  await f.handler.refreshGutter();
+  assert.deepEqual(f.state.gutterSent.at(-1).targets,[],'a main method that is gone takes its arrow along');
 });
 
 test('no Java main target is armed when the pinned desktop core registration is unavailable',async t=>{

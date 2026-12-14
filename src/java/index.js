@@ -50,7 +50,7 @@ const samePath = (left, right) => process.platform === 'win32'
   ? path.normalize(left).toLowerCase() === path.normalize(right).toLowerCase()
   : path.normalize(left) === path.normalize(right);
 
-function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
+function registerJavaFeatures(context, vscode, { backgroundTasks, inspections } = {}) {
   const output = vscode.window.createOutputChannel('Rocketbrain Java', { log: true });
   const definitionTrace = globalThis.process?.env?.ROCKETBRAIN_JAVA_DEFINITION_TRACE === '1'
     ? createDefinitionTransportTrace(output, vscode.LogLevel.Trace) : undefined;
@@ -350,6 +350,16 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
     }
     state={...state,nullChecks:profile};
   }
+  // Settings › Inspections: which problems the engine looks for stands in a preferences file. Its address changes with its content, and
+  // the engine then reads it and checks the project again.
+  async function syncInspections() {
+    if(!inspections||!client?.isRunning()||!lastSettings||disposed||!vscode.workspace.isTrusted)return;
+    const server=client,url=await inspections.engineSettingsUrl();
+    if(client!==server||!lastSettings||lastSettings.java.settings?.url===url)return;
+    const settings={java:{...lastSettings.java,settings:{...lastSettings.java.settings,url}}};
+    await server.sendNotification('workspace/didChangeConfiguration',{settings});
+    if(client===server)lastSettings=settings;
+  }
   async function stopNow(strict = false) {
     const jdtReadyAtStop = managedJdtReady && definitionReadiness?.isReady;
     refreshProjectModel.cancelAll();
@@ -610,6 +620,7 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
       }
       const {profile:nullChecks,...nullAnalysis}=readNullChecks(config);
       settings.java.compile.nullAnalysis=nullAnalysis;
+      if (inspections) settings.java.settings = { url: await inspections.engineSettingsUrl() };
       const { LanguageClient, ErrorAction, CloseAction, Trace } = require('vscode-languageclient/node');
       if (generatedBefore && context.globalState?.update) {
         await context.globalState.update(generatedKey, generatedBefore);
@@ -1612,6 +1623,7 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
     }
     return { applied: entries.length };
   }));
+  if(inspections)subscriptions.push(inspections.onDidChange(()=>{void serial(syncInspections).catch(error=>output.appendLine(error.message));}));
   subscriptions.push(vscode.workspace.onDidChangeConfiguration(event=>{
     if(event.affectsConfiguration('rocketbrain.java.nullChecks'))void serial(syncNullChecks).catch(error=>output.appendLine(error.message));
   }));

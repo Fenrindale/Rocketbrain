@@ -249,16 +249,19 @@ function registerJavaContextLaunch(vscode,{java,testing,getMode = ()=>'intellij'
     gutterCancellation?.dispose();
     gutterCancellation=undefined;
     const editor=vscode.window.activeTextEditor;
+    // While a file is edited the arrow stays where it is until the engine has read the change; it may be unsaved.
+    const kept=Boolean(editor) && editor===gutterEditor && gutterTargets.size>0 && gutterTargets.values().next().value.uri===editor.document?.uri?.toString();
     gutterEditor=editor;
-    gutterTargets=new Map();
+    if (!kept) gutterTargets=new Map();
     if (!editor) return;
     const document=editor.document,uri=document?.uri,version=document?.version;
-    if (!(await sendGutterTargets(uri,[],revision)) || revision!==gutterRevision) return;
+    const none=async()=>{ gutterTargets=new Map(); return sendGutterTargets(uri,[],revision); };
+    if (!kept && !(await none()) || revision!==gutterRevision) return;
     if (!vscode.workspace.isTrusted || getMode()!=='intellij' || document.languageId!=='java' ||
-      !localUri(uri) || !vscode.workspace.getWorkspaceFolder(uri) || document.isClosed || document.isDirty ||
-      /[\\/]src[\\/](?:test|integrationTest|integration-test|it)[\\/]/iu.test(uri.fsPath)) return;
+      !localUri(uri) || !vscode.workspace.getWorkspaceFolder(uri) || document.isClosed ||
+      /[\\/]src[\\/](?:test|integrationTest|integration-test|it)[\\/]/iu.test(uri.fsPath)) { if (kept) await none(); return; }
     const offsets=mainCodeLensOffsets(document.getText());
-    if (!offsets.length) return;
+    if (!offsets.length) { if (kept) await none(); return; }
     const cancellation=new vscode.CancellationTokenSource();
     gutterCancellation=cancellation;
     try {
@@ -267,7 +270,7 @@ function registerJavaContextLaunch(vscode,{java,testing,getMode = ()=>'intellij'
       const mains=await requestLocations(vscode,token=>java.requestWorkspaceCommand(
         'vscode.java.resolveMainMethod',[uri.toString()],token),cancellation.token);
       if (disposed || revision!==gutterRevision || cancellation.token.isCancellationRequested ||
-        vscode.window.activeTextEditor!==editor || document.isClosed || document.isDirty || getMode()!=='intellij') return;
+        vscode.window.activeTextEditor!==editor || document.isClosed || getMode()!=='intellij') return;
       const confirmed=[], nextTargets=new Map();
       for (const offset of offsets) {
         const point=document.positionAt(offset);
@@ -281,7 +284,7 @@ function registerJavaContextLaunch(vscode,{java,testing,getMode = ()=>'intellij'
       }
       if (await sendGutterTargets(uri,confirmed.map(({line,label})=>({line,label})),revision) &&
         !disposed && revision===gutterRevision && vscode.window.activeTextEditor===editor &&
-        document.version===version && !document.isDirty && getMode()==='intellij') {
+        document.version===version && getMode()==='intellij') {
         gutterTargets=nextTargets;
       } else if (revision===gutterRevision) {
         gutterTargets=new Map();
@@ -300,7 +303,8 @@ function registerJavaContextLaunch(vscode,{java,testing,getMode = ()=>'intellij'
     if (disposed || editor!==gutterEditor || !payload || typeof payload!=='object' ||
       payload.uri!==editor?.document?.uri?.toString() || !Number.isInteger(payload.line) ||
       typeof payload.debug!=='boolean') return;
-    const target=gutterTargets.get(payload.line);
+    let target=gutterTargets.get(payload.line);
+    if (target && target.version!==editor.document.version) { await refreshGutter(); target=gutterTargets.get(payload.line); }
     if (!target || target.version!==editor.document.version) {
       void vscode.window.showInformationMessage('The Java main method changed. Wait for the editor run icon to refresh.');
       return;

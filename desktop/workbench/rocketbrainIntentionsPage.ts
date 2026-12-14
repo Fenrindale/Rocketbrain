@@ -1,0 +1,326 @@
+import { inspectionFound } from './rocketbrainInspectionsPage.js';
+
+// BEGIN ROCKETBRAIN INTENTIONS PAGE
+// Editor > Intentions as recorded in IntelliJ IDEA and DataGrip 2026.3 (orig-idea and orig-dg/pages-0292/editor-intentions, and
+// orig-idea/pages-0297/int-*): a search with a tree of check boxes below it, and beside it what the chosen intention does with the
+// code before and after. The names are the originals'; the texts and the code are Rocketbrain's own. An intention Rocketbrain has no
+// action for keeps the originals' mark and is disabled. What is turned off is kept in rocketbrain.editor.disabledIntentions, and the
+// actions of that name are no longer among those of Alt+Enter, whoever offers them.
+
+export const disabledIntentionsKey = 'rocketbrain.editor.disabledIntentions';
+
+// Each group with its intentions, in the recorded order.
+const intentionNames: Readonly<Record<'java' | 'database', readonly (readonly [string, string])[]>> = {
+	java: [
+		['Air', 'Add to agent context'],
+		['CSS', 'Apply width and height of background image\nChange color\nConvert color to #-hex\nConvert color to hsl()\nConvert color to hwb()\nConvert color to lch()\nConvert color to oklch()\nConvert color to rgb()\nCreate selector\nExpand shorthand property\nExtract image\nExtract inline CSS\nExtract ruleset\nReplace quotes\nReplace var() with its fallback value\nReplace with color name'],
+		['Docker', 'Pull Docker image'],
+		['EditorConfig', 'Add declaration part\nInvert option value'],
+		['Flow JS', 'Specify variable type explicitly'],
+		['Groovy', ''],
+		['Groovy > Closures', 'Make closure call explicit\nMake closure call implicit\nReplace each with for-in\nReplace for-in with each'],
+		['Groovy > Control flow', 'Add constructor parameter for field\nCreate missing \'switch\' branches\nDeMorgan\'s law\nExpand boolean\nFlip comparison operands\nFlip conditional\nFlip conjunction operands\nFlip if statements\nFlip logical implication operand\nInvert \'if\' condition\nMerge else if\nMerge nested ifs to and-ed condition\nNegate comparison\nRemove redundant \'else\' keyword\nReplace \'?:\' with if else\nReplace if-statement with ternary operator\nSimplify conditional expression\nSplit else if\nSplit into 2 \'if\' statements'],
+		['Groovy > Declaration', 'Create field for parameter\nDeclare explicit type\nImplement abstract class or interface\nIntroduce local variable\nMake \'private\'\nMake \'protected\'\nMake \'public\'\nMove class to separate file\nRemove explicit type declaration\nRename class to corresponding file name\nRename file to corresponding class name\nSplit variable declaration'],
+		['Groovy > Expression conversions', 'Break string on \'\\n\'\nCast to char\nConvert GString to String\nConvert JUnit assertion to assert statement\nConvert [] form to index method\nConvert cast expression to safe cast expression\nConvert groovy native map to class instances\nConvert indexing method to [] form\nConvert java-style array creation to groovy syntax\nConvert literal to multiline literal\nConvert method to property of closure type\nConvert multiline string to single-line\nConvert property to method\nConvert simple getter to property\nConvert string concatenation to GString\nConvert string literal to dollar-slashy string\nConvert string literal to slashy string\nConvert to @CompileStatic\nConvert to Binary\nConvert to Decimal\nConvert to Hexadecimal\nConvert to Octal\nRemove unnecessary braces in GString\nRemove unnecessary escape characters\nRemove unnecessary parentheses from method call'],
+		['Groovy > Groovy-style', 'Add explicit types for all parameters in method declaration\nAdd on demand static import\nAdd return type to method declaration\nAdd single-member static import\nChange anonymous class to dynamic instantiation\nConvert method or closure parameters to map entries\nFormat braces on separate lines\nFormat closing closure braces on one line\nRemove redundant .class\nRemove unnecessary \'return\' keyword'],
+		['Groovy > Other', 'Add \'value=\'\nAlias import statically imported member\nCopy string concatenation text to clipboard\nGrab\nReplace with block comment\nSort map entries alphabetically'],
+		['HTML', 'Update image size'],
+		['HTTP Client', 'Acquire or refresh Auth token\nAdd GraphQL JSON variables block\nClear browser cookies\nConvert to cURL and copy to clipboard\nForce acquire Auth token\nGenerate request in HTTP Client\nMove HTTP Requests\nPut parameters on one line\nPut parameters on separate lines\nSet value for secured value\nSwitch environment'],
+		['Java', ''],
+		['Java > Annotations', 'Add annotation\nAnnotate externally\nAnnotate overriding methods and their parameters\nDeannotate\nEdit method contract\nEdit range\nMake external annotations explicit\nMake inferred annotations explicit'],
+		['Java > Collections', 'Replace with \'Arrays.asList()\'\nReplace with mutable collection\nWrap with unmodifiable collection or map'],
+		['Java > Comments', 'Move comment to separate line\nReplace with block comment\nReplace with end-of-line comment'],
+		['Java > Concurrency', 'Convert to \'LongAdder\'\nConvert to \'ThreadLocal\'\nConvert to atomic'],
+		['Java > Conditions', 'De Morgan\'s laws\nFlip comparison\nFlip conditional\nNegate comparison\nNegate conditional\nReplace conditional expression with boolean expression\nSimplify boolean expression'],
+		['Java > Control flow', 'Collapse into loop\nCreate missing switch branches\nCreate switch statement\nExpand boolean\nExpand boolean to multiple ifs\nExtract \'if\' condition\nExtract to method reference\nExtract while loop condition to internal if statement\nInvert \'if\' condition\nIterate\nMerge else if\nMerge nested \'if\' statements\nMerge parallel ifs\nMerge sequential \'if\' statements\nMove up into \'if\' statement branches\nReplace do while loop with while loop\nReplace for-each loop with indexed for loop\nReplace for-each loop with iterator for loop\nReplace for-each loop with optimized indexed for loop\nReplace switch with if\nReverse direction of for loop\nSplit \'if\'\nSplit else if\nSplit switch branch with several case values\nSwap \'if\' statements\nTransform method body to single exit-point form\nUnroll loop\nUnwrap \'else\' branch'],
+		['Java > Declaration', 'Add Javadoc\nAdd explicit type arguments\nAdd runtime exception to method signature\nAssign parameter to field\nBind parameters to fields\nChange access modifier\nChange class type parameter\nChange variable type to type of initializer\nConvert Color representation\nConvert compact constructor to canonical\nConvert interface to class\nCopy abstract method implementation\nCreate field for parameter\nCreate local variable from instanceof usage\nCreate test\nGenerate missing test methods\nGenerate overloaded method with default parameter values\nImplement abstract class or interface\nImplement abstract method\nMake method default\nMove initializer to constructor\nRandomly change \'serialVersionUID\' initializer\nReplace adapter extension with listener implementation\nReplace exceptions in throws clause with single more general exception\nReplace implements with static import\nSeal class\nSplit declaration\nSplit declaration and initialization\nUnimplement Interface/Class'],
+		['Java > Expressions', 'Compute constant value for subexpression\nConvert \'compareTo()\' expression to \'equals()\' call\nConvert number\nEliminate parentheses\nExtract Set from comparison chain\nFlip binary expression\nFlip commutative method call\nFlip prefix/postfix expression\nFlip setter call\nInsert cast expression\nReplace assignment with postfix expression\nReplace multiply with shift\nReplace operator assignment with assignment\nReplace operator assignment with postfix expression\nReplace postfix expression with assignment\nReplace postfix expression with operator assignment\nReplace shift with multiply\nShow example date time output\nWrap vararg arguments with explicit array creation'],
+		['Java > Imports', 'Add on-demand static import\nAdd on-demand static import to auto-import\nAdd single-member static import\nExpand static import\nReplace on demand import with single class imports'],
+		['Java > Internationalization', 'Annotate capitalization type\nReplace concatenation with formatted output'],
+		['Java > JUnit', 'Convert @DataPoint(s) annotation holder\nCreate JUnit assertion\nFlip assert literal\nMove initializer to setUp method\nReplace assertTrue, assertFalse, or assertNull with assertEquals'],
+		['Java > Lombok', 'Add all missing Lombok Builder methods\nAdd required missing Lombok Builder methods\nReplace \'val\' with explicit type (Lombok)\nReplace \'var\' with explicit type (Lombok)\nReplace explicit type with \'val\' (Lombok)\nReplace explicit type with \'var\' (Lombok)\nReplace with Lombok @Synchronized\nReplace with annotations (Lombok)'],
+		['Java > Other', 'Expand call chain into call sequence\nExtract increment\nInline increment/decrement\nMerge sequential method calls into call chain\nReplace unicode escape with unescaped character\nSort content\nUse \'java.util.Objects.requireNonNull()\' expression'],
+		['Java > Refactorings', 'Encapsulate field\nExtract method\nIntroduce local variable\nReplace constructor with builder\nReplace constructor with factory method\nReplace nested function call with composition'],
+		['Java > Streams', 'Extract to separate mapping method\nInline stream mapping method\nMerge filters\nSplit filter'],
+		['Java > Strings', 'Break string on \'\\n\'\nCopy string concatenation text to the clipboard\nJoin concatenated string literals\nReplace + with StringBuilder.append()\nReplace String.format() with concatenation\nReplace char with string\nReplace octal escape with unicode escape\nReplace string concatenation with String.format()'],
+		['Java > Try statements', 'Detail exceptions\nMerge nested try statements\nReplace catch section with throws declaration\nReplace try-with-resources with try-finally\nSurround with try-with-resources block'],
+		['JavaFX', 'Collapse tag to attribute\nConvert to JavaFX property\nExpand attribute to tag'],
+		['JavaScript', 'Convert \'for-in\' to \'forEach\' call\nConvert anonymous function to named function\nConvert indexed \'for\' to \'forEach\' call\nConvert parameters to object\nConvert parameters to object and introduce interface\nConvert to function expression\nEdit values of object literal properties\nInfer parameter types from usages\nInstall @types for the package\nIntroduce local variable\nJoin subsequent variable declarations\nRemove quotes from property names\nReplace with indexer access\nReplace with property access\nSplit declarations\nWrap property names in quotes'],
+		['JavaScript > Boolean', 'De Morgan\'s laws\nFlip comparison\nFlip conjunction operands\nNegate comparison\nRemove boolean equality'],
+		['JavaScript > Comments', 'Move comment to separate line\nReplace with JSDoc comment\nReplace with a multiline comment\nReplace with a single-line comment'],
+		['JavaScript > Conditional Operator', 'Flip \'if\'\nFlip conditional\nReplace \'if...else\' with conditional\nReplace conditional with \'if...else\''],
+		['JavaScript > Control Flow', 'Add braces\nMerge \'else-if\'\nMerge equivalent \'if\' statements to \'||\' condition\nMerge nested \'if\' statements to \'&&\' condition\nMerge parallel \'if\' statements\nRemove braces\nReplace \'if\' with \'switch\'\nReplace \'switch\' with \'if\'\nSplit \'&&\' condition to nested \'if\' statements\nSplit \'else-if\'\nSplit \'||\' condition to equivalent \'if\' statements\nUnwrap \'else\''],
+		['JavaScript > Declaration', 'Split declaration and initialization\nSplit declaration and move to scope start'],
+		['JavaScript > ECMAScript 6', 'Add default export\nAdd export\nChange ES6 import path\nConvert arrow function to anonymous function\nConvert default export to named\nConvert function and its member declarations to class\nConvert named export to default export\nConvert template string to use visible line separators\nConvert to async function\nConvert to multi-line string template\nCreate derived class / Implement interface\nCreate getter\nCreate getter and setter\nCreate setter\nDeclare explicit class fields\nExpand optional chaining or nullish coalescing to explicit checks\nGenerate destructuring pattern\nInitialize new fields from parameters\nInsert template string argument\nIntroduce object or array destructuring\nIterate with \'for..of\'\nMake \'public\'\nMake private using \'#\'\nMove to a file with matching name\nPropagate to destructuring declaration\nRemove export\nRemove numeric separators\nRename file to match type name\nReplace \'for..of\' with indexed \'for\' loop\nReplace \'forEach\' with \'for..of\' loop\nReplace \'forEach\' with indexed \'for\' loop\nReplace \'map\' array call with \'for..of\' loop\nReplace destructuring with property and index access\nReplace nested calls with pipeline expression\nReplace pipe expression with nested calls\nReplace with \'await Promise.all\'\nReplace with array destructuring\nReplace with destructuring and short-hand properties\nReplace with object destructuring\nSeparate digits\nUse optional chaining or nullish coalescing'],
+		['JavaScript > JSX', 'Unwrap attribute value\nWrap attribute value with {}'],
+		['JavaScript > Language Injection', 'Annotate injection with comment\nDisable formatting for injected content'],
+		['JavaScript > Numbers', 'Convert to binary\nConvert to decimal\nConvert to hexadecimal\nConvert to octal\nFlip operands of an arithmetic operation'],
+		['JavaScript > Other', 'Compute constant value\nCompute constant value of sub-expression\nConvert to operator assignment\nExtract increment\nReplace double-quoted string with single-quoted string\nReplace single-quoted string with double-quoted string\nSort properties alphabetically'],
+		['JavaScript > Shift Operation', 'Replace multiply with shift\nReplace shift with multiply'],
+		['JSON', 'Evaluate JSONPath Expression\nMissing optional properties\nSort properties alphabetically'],
+		['Kotlin', 'Add \'@JvmOverloads\' annotation\nAdd \'@JvmStatic\' annotation\nAdd \'@Throws\' annotation\nAdd \'val\' or \'var\' to a primary constructor parameter\nAdd braces\nAdd braces to all branches\nAdd explicit type arguments\nAdd full qualifier\nAdd getter\nAdd getter and setter\nAdd import for member\nAdd indices to \'for\' loop\nAdd labeled return to the last expression in a lambda\nAdd missing \'class\' keyword\nAdd name to the argument\nAdd names in comment to call arguments\nAdd names to call arguments\nAdd names to this and the following arguments\nAdd parameter name to all callsites\nAdd remaining branches\nAdd setter\nAdd underscores\nAdd use-site target\nChange package\nChange visibility\nConvert @OptIn marker to requirement\nConvert Boolean? == const to elvis\nConvert Collection constructor to function\nConvert anonymous function to a lambda expression\nConvert concatenation to \'buildString\' call\nConvert concatenation to raw string\nConvert concatenation to template\nConvert context parameter to receiver\nConvert context parameter to value parameter\nConvert function to property\nConvert function type parameter to receiver\nConvert function type receiver to parameter\nConvert lambda expression to anonymous function\nConvert member to extension\nConvert object literal to class\nConvert parameter to receiver\nConvert property getter to initializer\nConvert property initializer to getter\nConvert property to function\nConvert receiver to context parameter\nConvert receiver to parameter\nConvert requirement to @OptIn\nConvert template to concatenated string\nConvert to \'buildString\' call\nConvert to \'trimIndent()\' call\nConvert to \'trimMargin()\' call\nConvert to also\nConvert to anonymous object\nConvert to apply\nConvert to array parameter\nConvert to block body\nConvert to companion extension\nConvert to enum class\nConvert to indexed function call\nConvert to lateinit var\nConvert to lazy property\nConvert to multi-dollar string\nConvert to multi-line lambda\nConvert to nullable var\nConvert to object declaration\nConvert to ordinary property\nConvert to ordinary string literal\nConvert to raw string literal\nConvert to run\nConvert to sealed class\nConvert to secondary constructor\nConvert to single-line lambda\nConvert to unsafe cast\nConvert to vararg parameter\nConvert to with\nConvert value parameter to context parameter\nConverts the assignment statement to an expression\nCopy concatenation text to clipboard\nCreate Kotlin subclass\nCreate test\nDeMorgan Law\nEnable/disable a trailing comma in the formatter\nEvaluate compile-time expression\nExpand boolean expression to \'if else\'\nExtract declaration from current file\nFlatten \'when\' expression\nFlip \'equals\'\nFlip binary expression\nGenerate \'copy\' function\nImplement abstract member\nImport members with \'*\'\nIndent raw string\nInline \'when\' argument\nInsert curly braces around variable\nIntroduce backing property\nIntroduce import alias\nIntroduce local variable\nInvert \'if\' condition\nIterate over collection\nLambda can be converted to a reference\nLift function call out of \'if\'\nLift function call out of \'when\'\nMake \'open\'\nMerge \'else if\'\nMerge \'if\'s\nMove lambda argument into parentheses\nMove out of companion object\nMove to \'build\' > \'sourceDirectory\' tag\nMove to \'compile\' execution\nMove to class body\nMove to class…\nMove to companion block\nMove to companion object\nMove to constructor\nMove to top level\nPut arguments on one line\nPut arguments on separate lines\nPut calls on separate lines\nPut expressions on separate lines\nPut parameters on one line\nPut parameters on separate lines\nRemove all argument names\nRemove argument name\nRemove braces\nRemove braces from all branches\nRemove explicit lambda parameter types (may break code)\nRemove explicit type specification\nRemove indices in \'for\' loop\nRemove underscores\nRename class to containing file name\nRename file to match top-level class name\nReplace \'_\' with explicit type\nReplace \'_\' with parameter name\nReplace \'any\' with \'all\' and vice versa\nReplace \'any\' with \'none\' and vice versa\nReplace \'for\' loop with \'repeat\' loop\nReplace \'forEach\' with \'repeat\'\nReplace \'if\' expression with return\nReplace \'if\' with \'when\'\nReplace \'invoke\' with direct call\nReplace \'it\' with explicit parameter\nReplace \'repeat\' with a \'for\' loop\nReplace \'when\' with \'if\'\nReplace assignment with \'if\' expression\nReplace assignment with \'when\' expression\nReplace by reconstructed type\nReplace call with unary operator\nReplace camel-case name with spaces\nReplace elvis expression with \'if\' expression\nReplace explicit lambda parameter with \'it\'\nReplace explicit type with \'_\'\nReplace function call with \'if\'\nReplace function call with \'when\'\nReplace function call with the opposite\nReplace overloaded operator with function call\nReplace property initializer with \'if\' expression\nReplace property initializer with \'when\' expression\nReplace return with \'if\' expression\nReplace return with \'when\' expression\nReplace safe access expression with \'if\' expression\nReplace snake_case name with spaces\nReplace with \'+=\'\nReplace with a \'for\' loop\nReplace with a \'forEach\' function call\nReplace with block comment\nReplace with end of line comment\nReplace with infix function call\nReplace with ordinary assignment\nSpecify all remaining arguments by name\nSpecify all types explicitly in destructuring declaration\nSpecify explicit lambda signature\nSpecify remaining required arguments by name\nSpecify type explicitly\nSplit \'if\' into two\nSplit property declaration'],
+		['Ktor', 'Convert Ktor parameter to delegate\nCreate test for Ktor module\nCreate test for Ktor route\nCreate test for Ktor routes\nExtract Route to a Separate Method\nGenerate OpenAPI documentation for current module\nInline Route Extension'],
+		['Language injection', 'Edit injected fragment\nEdit injection settings\nInject language or reference\nUninject language or reference'],
+		['LightEdit mode', 'Open file in project…'],
+		['LSP', 'Apply code action'],
+		['Markdown', 'Configure image\nConvert to inline link\nConvert to reference link\nFix cell alignment\nHide problems in code fences\nInsert column\nOmit heading from table of contents\nReformat table\nRemove column\nRemove row\nSet column alignment'],
+		['Microservices', 'Open in web browser'],
+		['Natural languages', 'Accept all writing suggestions…'],
+		['OpenAPI specifications', 'Extract model declaration'],
+		['Other', 'Choose template data language\nConvert absolute path to relative\nConvert relative path to absolute\nCreate new scratch file from selection\nFlip comma\nPut elements on multiple lines\nPut elements on one line'],
+		['Properties', 'Copy property key to the clipboard\nCopy property value to the clipboard'],
+		['Qodana configuration', 'Qodana configuration'],
+		['RegExp', 'Check RegExp\nExplain regular expression\nFlip elements'],
+		['Shell script', 'Explain shell\nRename all occurrences'],
+		['TOML', 'Expand into separate table'],
+		['TypeScript', 'Add enum values\nAdd string enum values\nConvert field to parameter property\nConvert import require to import from\nConvert parameter property to field\nConvert to parameter properties\nConvert type alias to enum\nConvert type alias to interface\nDisable coloring of narrowed types\nGenerate reference path comment\nImplement in derived classes\nMake \'private\'\nMake \'protected\''],
+		['XML', 'Add \'xsi:schemaLocation\' attribute\nChoose color\nCollapse empty tag\nConvert CDATA to text\nConvert text to CDATA\nFetch external resource\nInsert namespace prefix\nManually set up external resource\nRearrange tag attributes\nRemove attribute\nRemove tag (preserves children)\nReset to default namespace\nSplit current tag'],
+		['XSLT', 'Add optional argument(s)\nConvert \'xsl:if\' to \'xsl:choose\'\nInline \'xsl:attribute\'\nReplace with \'xsl:attribute\''],
+		['YAML', 'Expand all collections inside\nExpand collection\nInline collection\nMissing optional properties'],
+	],
+	database: [
+		['Air', 'Add to agent context'],
+		['Database', 'Run query in console'],
+		['JSON', 'Missing optional properties\nSort properties alphabetically'],
+		['Language injection', 'Edit injected fragment\nEdit injection settings\nInject language or reference\nUninject language or reference'],
+		['LightEdit mode', 'Open file in project…'],
+		['LSP', 'Apply code action'],
+		['Markdown', 'Configure image\nConvert to inline link\nConvert to reference link\nFix cell alignment\nHide problems in code fences\nInsert column\nOmit heading from table of contents\nReformat table\nRemove column\nRemove row\nSet column alignment'],
+		['Microservices', 'Open in web browser'],
+		['Natural languages', 'Accept all writing suggestions…'],
+		['Other', 'Choose template data language\nConvert absolute path to relative\nConvert relative path to absolute\nCreate new scratch file from selection\nFlip comma\nPut elements on multiple lines\nPut elements on one line'],
+		['RegExp', 'Check RegExp\nExplain regular expression\nFlip elements'],
+		['SQL', 'Add GROUP BY column to SELECT list\nConvert to subquery\nExpand column list\nExtract subquery as CTE\nFlip expression operands\nInject by Type\nInline CTE\nInline table alias\nIntroduce table alias\nMerge INSERT statements\nPreview delete\nPreview update\nQualify identifier\nQuote identifier\nRemove column from INSERT statement\nReplace BETWEEN expression with comparisons\nReplace DISTINCT with GROUP BY\nReplace GROUP BY with DISTINCT\nReplace IN expression with equality checks\nReplace NATURAL JOIN with ON clause\nReplace NATURAL JOIN with USING clause\nReplace ON with NATURAL JOIN\nReplace ON with USING\nReplace USING with NATURAL JOIN\nReplace USING with ON\nReplace column name with an ordinal number\nReplace column number with a name\nReplace comparison with BETWEEN expression\nReplace equality checks with IN expression\nSplit INSERT statement\nSplit string literal\nStore table relation\nUnqualify identifier\nUnquote identifier'],
+		['XML', 'Add \'xsi:schemaLocation\' attribute\nChoose color\nCollapse empty tag\nConvert CDATA to text\nConvert text to CDATA\nFetch external resource\nInsert namespace prefix\nManually set up external resource\nRearrange tag attributes\nRemove attribute\nRemove tag (preserves children)\nReset to default namespace\nSplit current tag'],
+		['XSLT', 'Add optional argument(s)\nConvert \'xsl:if\' to \'xsl:choose\'\nInline \'xsl:attribute\'\nReplace with \'xsl:attribute\''],
+		['YAML', 'Expand all collections inside\nExpand collection\nInline collection\nMissing optional properties'],
+	],
+};
+
+interface IntentionRule {
+	// The languages it works in, and the title of the action in the list of Alt+Enter.
+	languages: readonly string[]; title: RegExp;
+	help: string;
+	// ‹…› stands around the place where the action is offered.
+	before: string; after: string;
+}
+const scriptLanguages = ['javascript', 'javascriptreact', 'typescript', 'typescriptreact'];
+const javaIntention = (title: RegExp, help: string, before: string, after: string): IntentionRule => ({ languages: ['java'], title, help, before, after });
+const scriptIntention = (title: RegExp, help: string, before: string, after: string): IntentionRule => ({ languages: scriptLanguages, title, help, before, after });
+export const intentionRules: Readonly<Record<string, IntentionRule>> = {
+	'Java > Declaration > Add Javadoc': javaIntention(/^Add Javadoc/u, 'Puts an empty Javadoc comment with the matching tags above a class, a method or a field.',
+		'int ‹area›(int side) {\n    return side * side;\n}', '/**\n * @param side\n * @return\n */\nint area(int side) {\n    return side * side;\n}'),
+	'Java > Declaration > Assign parameter to field': javaIntention(/^Assign parameter to field '/u, 'Stores a parameter in a field that is there already.',
+		'private String title;\n\nvoid rename(String ‹text›) {\n}', 'private String title;\n\nvoid rename(String text) {\n    title = text;\n}'),
+	'Java > Declaration > Bind parameters to fields': javaIntention(/^Assign all parameters to new fields$/u, 'Makes a field for every parameter and stores the parameters in them.',
+		'Point(‹int x, int y›) {\n}', 'private int x;\nprivate int y;\n\nPoint(int x, int y) {\n    this.x = x;\n    this.y = y;\n}'),
+	'Java > Declaration > Change access modifier': javaIntention(/^Change modifier for '/u, 'Makes a member public, protected, private or visible in its package.',
+		'public int ‹total›;', 'private int total;'),
+	'Java > Declaration > Create field for parameter': javaIntention(/^Assign parameter to new field$/u, 'Makes a field and stores the parameter in it.',
+		'Parcel(int ‹weight›) {\n}', 'private int weight;\n\nParcel(int weight) {\n    this.weight = weight;\n}'),
+	'Java > Declaration > Create test': javaIntention(/^Create Test\b/iu, 'Makes a test class for the class, with a method for each one you choose.',
+		'public class ‹Parcel› {\n    int weight() {\n        return 3;\n    }\n}', 'class ParcelTest {\n    @Test\n    void weight() {\n    }\n}'),
+	'Java > Declaration > Split declaration': javaIntention(/^Split variable declaration$/u, 'Separates the declaration of a local variable from its first value.',
+		'int ‹count› = items.size();', 'int count;\ncount = items.size();'),
+	'Java > Expressions > Flip commutative method call': javaIntention(/^Invert equals$/u, 'Lets the object and the argument of equals change places.',
+		'if (name.‹equals›(other)) {\n    stop();\n}', 'if (other.equals(name)) {\n    stop();\n}'),
+	'Java > Imports > Add single-member static import': javaIntention(/^Convert to static import\b/u, 'Imports a static member by its own name, so that its class need not be written.',
+		'double side = Math.‹sqrt›(area);', 'import static java.lang.Math.sqrt;\n\ndouble side = sqrt(area);'),
+	'Java > Internationalization > Replace concatenation with formatted output': javaIntention(/^Use 'MessageFormat' for string concatenation$/u, 'Turns joined text into one pattern for MessageFormat.',
+		'String line = ‹"Sent to " + city›;', 'String line = MessageFormat.format("Sent to {0}", city);'),
+	'Java > Refactorings > Extract method': javaIntention(/^Extract (?:Java |to )?method\b/iu, 'Moves the selected code to a method of its own and calls it.',
+		'‹int sum = 0;\nfor (int part : parts) {\n    sum += part;\n}›\nshow(sum);', 'int sum = sumOf(parts);\nshow(sum);'),
+	'Java > Refactorings > Introduce local variable': javaIntention(/^(?:Assign statement to new|Extract to) local variable\b/u, 'Keeps the value of an expression in a new variable.',
+		'‹list.size()›;', 'int size = list.size();'),
+	'Java > Strings > Replace + with StringBuilder.append()': javaIntention(/^Use 'String(?:Builder|Buffer)' for string concatenation$/u, 'Puts joined text together with a StringBuilder.',
+		'String key = ‹city + ":" + street›;', 'StringBuilder builder = new StringBuilder();\nbuilder.append(city);\nbuilder.append(":");\nbuilder.append(street);\nString key = builder.toString();'),
+	'Java > Strings > Replace string concatenation with String.format()': javaIntention(/^Use 'String\.format' for string concatenation$/u, 'Turns joined text into one pattern for String.format.',
+		'String size = ‹width + " by " + height›;', 'String size = String.format("%d by %d", width, height);'),
+	'Java > Try statements > Surround with try-with-resources block': javaIntention(/^Surround with try-with-resources$/u, 'Closes what a variable holds at the end of a try block.',
+		'Reader ‹reader› = open(file);', 'try (Reader reader = open(file)) {\n}'),
+	'JavaScript > Convert anonymous function to named function': scriptIntention(/^Convert to named function$/u, 'Turns a function that a variable holds into a function with that name.',
+		'const ‹double› = function (value) {\n    return value * 2;\n};', 'function double(value) {\n    return value * 2;\n}'),
+	'JavaScript > Convert parameters to object': scriptIntention(/^Convert parameters to destructured object$/u, 'Passes the parameters as one object and changes the calls with them.',
+		'function place(‹left, top›) {\n}\n\nplace(4, 8);', 'function place({ left, top }) {\n}\n\nplace({ left: 4, top: 8 });'),
+	'JavaScript > Infer parameter types from usages': scriptIntention(/^Infer parameter types from usage$/u, 'Reads the types of the parameters from the calls and writes them down.',
+		'function repeat(‹text, times›) {\n}\n\nrepeat("ab", 3);', 'function repeat(text: string, times: number) {\n}\n\nrepeat("ab", 3);'),
+	'JavaScript > Install @types for the package': scriptIntention(/^Install '@types\//u, 'Adds the package that describes the types of an imported one.',
+		"import table from ‹'table'›;", "import table from 'table';\n// @types/table is in package.json now"),
+	'JavaScript > ECMAScript 6 > Convert arrow function to anonymous function': scriptIntention(/^Convert to anonymous function$/u, 'Writes an arrow function with the word function.',
+		'names.map(‹name => name.trim()›);', 'names.map(function (name) {\n    return name.trim();\n});'),
+	'JavaScript > ECMAScript 6 > Convert default export to named': scriptIntention(/^Convert default export to named export$/u, 'Exports by name what was the default of the file, and changes the imports.',
+		'export ‹default› function load() {\n}', 'export function load() {\n}'),
+	'JavaScript > ECMAScript 6 > Convert function and its member declarations to class': scriptIntention(/^Convert function to an ES2015 class$/u, 'Makes a class of a constructor function and what is set on its prototype.',
+		'function ‹Lamp›() {\n}\nLamp.prototype.on = function () {\n};', 'class Lamp {\n    constructor() {\n    }\n    on() {\n    }\n}'),
+	'JavaScript > ECMAScript 6 > Convert named export to default export': scriptIntention(/^Convert named export to default export$/u, 'Makes an exported name the default of the file, and changes the imports.',
+		'export function ‹load›() {\n}', 'export default function load() {\n}'),
+	'JavaScript > ECMAScript 6 > Convert to async function': scriptIntention(/^Convert to async function$/u, 'Waits for promises with await instead of then.',
+		'function ‹read›() {\n    return fetch(url).then(show);\n}', 'async function read() {\n    const answer = await fetch(url);\n    return show(answer);\n}'),
+	'JavaScript > ECMAScript 6 > Create getter and setter': scriptIntention(/^Generate 'get' and 'set' accessors$/u, 'Hides a field of a class behind a getter and a setter.',
+		'class Lamp {\n    ‹power› = 40;\n}', 'class Lamp {\n    _power = 40;\n    get power() {\n        return this._power;\n    }\n    set power(value) {\n        this._power = value;\n    }\n}'),
+	'JavaScript > ECMAScript 6 > Use optional chaining or nullish coalescing': scriptIntention(/^Convert to optional chain expression$/u, 'Writes a chain of checks with ?. instead.',
+		'return ‹user && user.address›;', 'return user?.address;'),
+};
+
+export interface IntentionNode { id: string; label: string; depth: number; children: IntentionNode[]; parent?: IntentionNode; leaf: boolean }
+export function intentionTree(java: boolean, words: readonly string[] = []): IntentionNode[] {
+	const roots: IntentionNode[] = [], groups = new Map<string, IntentionNode>();
+	const group = (path: string): IntentionNode => {
+		const known = groups.get(path); if (known) return known;
+		const cut = path.lastIndexOf(' > '), parent = cut < 0 ? undefined : group(path.slice(0, cut));
+		const node: IntentionNode = { id: path, label: cut < 0 ? path : path.slice(cut + 3), depth: parent ? parent.depth + 1 : 0, children: [], parent, leaf: false };
+		groups.set(path, node); (parent?.children ?? roots).push(node);
+		return node;
+	};
+	for (const [path, names] of intentionNames[java ? 'java' : 'database']) for (const label of names ? names.split('\n') : []) {
+		const id = `${path} > ${label}`, text = `${id} ${intentionRules[id]?.help ?? ''}`.toLowerCase();
+		if (!words.every(word => text.includes(word))) continue;
+		const parent = group(path);
+		parent.children.push({ id, label, depth: parent.depth + 1, children: [], parent, leaf: true });
+	}
+	return roots;
+}
+const intentionLeaves = (node: IntentionNode): string[] => node.leaf ? [node.id] : node.children.flatMap(intentionLeaves);
+export const intentionsText = (java: boolean): string => intentionNames[java ? 'java' : 'database'].map(([path, names]) => `${path} ${names}`).join(' ').replaceAll('\n', ' ');
+export const disabledIntentions = (stored: unknown): ReadonlySet<string> => new Set(Array.isArray(stored) ? stored.filter(id => typeof id === 'string' && id in intentionRules) : []);
+
+// The actions that are left for a file of this language.
+export function intentionFilter(stored: unknown): (language: string, title: string) => boolean {
+	const rules = [...disabledIntentions(stored)].map(id => intentionRules[id]);
+	return (language, title) => !rules.some(rule => rule.languages.includes(language) && rule.title.test(title));
+}
+
+interface IntentionsContext {
+	content: HTMLElement; java: boolean;
+	value(key: string): unknown; stage(key: string, value: unknown): void;
+}
+export function createIntentionsPage(host: any, ctx: IntentionsContext) {
+	const element = <K extends keyof HTMLElementTagNameMap>(tag: K, className: string, text?: string): HTMLElementTagNameMap[K] => {
+		const item = host.element(tag, className); if (text !== undefined) item.textContent = text; return item;
+	};
+	const closed = new Set<string>();
+	let selected: string | undefined, scroll = 0, text = '';
+	const page = { controls: new Map<string, HTMLElement>(), render: () => render(), reset: () => { closed.clear(); selected = undefined; scroll = 0; text = ''; } };
+
+	const code = (label: string, lines: string) => {
+		const pane = element('div', 'rb-intent-example'), box = element('div', 'rb-intent-code');
+		box.setAttribute('role', 'textbox'); box.setAttribute('aria-readonly', 'true'); box.setAttribute('aria-label', label.replace(/:$/u, ''));
+		let framed = false;
+		lines.split('\n').forEach((line, index) => {
+			const row = element('div', 'rb-intent-line'), value = element('span', 'rb-intent-text');
+			// A frame can go on over several lines.
+			for (const part of line.split(/(?=‹)|(?<=›)/u)) {
+				if (part.startsWith('‹')) framed = true;
+				const plain = part.replace(/[‹›]/gu, '');
+				if (plain) value.append(framed ? element('span', 'rb-intent-frame', plain) : plain);
+				if (part.endsWith('›')) framed = false;
+			}
+			row.append(element('span', 'rb-intent-number', String(index + 1)), value); box.append(row);
+		});
+		pane.append(element('div', 'rb-intent-label', label), box);
+		return pane;
+	};
+
+	function render(): void {
+		const off = () => disabledIntentions(ctx.value(disabledIntentionsKey));
+		const root = element('div', 'rb-intent'), left = element('div', 'rb-intent-left'), bar = element('div', 'rb-intent-bar'), side = element('div', 'rb-intent-side');
+		const tree = element('div', 'rb-intent-tree'); tree.setAttribute('role', 'tree'); tree.setAttribute('aria-label', 'Intentions'); tree.tabIndex = 0;
+		const button = (className: string, label: string, icon: string, run: () => void) => {
+			const item = element('button', `rb-insp-tool ${className}`); item.type = 'button'; item.title = label; item.setAttribute('aria-label', label);
+			item.append(element('span', `codicon codicon-${icon}`)); item.addEventListener('click', run);
+			return item;
+		};
+		let words: string[] = [], roots: IntentionNode[] = [], visible: { node: IntentionNode; line: HTMLElement }[] = [];
+		const marked = (label: string) => inspectionFound(label, words).map(([part, found]) => found ? element('mark', 'rb-insp-found', part) : part);
+		const markOf = (node: IntentionNode): 'on' | 'off' | 'some' => {
+			const leaves = intentionLeaves(node), gone = off(), away = leaves.filter(id => gone.has(id)).length;
+			return !away ? 'on' : away === leaves.length ? 'off' : 'some';
+		};
+		const toggle = (node: IntentionNode) => {
+			const own = intentionLeaves(node).filter(id => intentionRules[id]), gone = new Set(off());
+			if (!own.length) return;
+			const on = own.some(id => gone.has(id));
+			for (const id of own) if (on) gone.delete(id); else gone.add(id);
+			ctx.stage(disabledIntentionsKey, [...gone].sort());
+			const top = tree.scrollTop; draw(); tree.scrollTop = top;
+		};
+		const showSide = () => {
+			const node = visible.find(item => item.node.id === selected)?.node, about = element('div', 'rb-intent-about');
+			side.replaceChildren(about);
+			if (!node) return;
+			if (node.leaf) {
+				const rule = intentionRules[node.id];
+				about.append(...marked(rule?.help ?? 'Rocketbrain does not have this action yet.'));
+				if (rule) side.append(code('Before:', rule.before), code('After:', rule.after));
+				return;
+			}
+			const first = element('div', ''); first.append(element('strong', '', node.label), ' is a group of intentions.');
+			about.append(first, element('div', '', 'Its check box turns all of them on or off.'), element('div', '', 'Select one of them to see what it does.'));
+			side.append(code('Before:', 'Code that the selected\nintention can change.\nA ‹frame› shows where\nAlt+Enter offers it.'), code('After:', 'The same code\nafterwards.'));
+		};
+		const select = (id: string | undefined) => {
+			selected = id;
+			for (const { node, line } of visible) line.setAttribute('aria-selected', String(node.id === id));
+			showSide();
+		};
+		const draw = () => {
+			visible = []; const lines: HTMLElement[] = [];
+			const add = (node: IntentionNode) => {
+				const line = element('div', `rb-hints-row${node.leaf ? '' : ' rb-intent-group'}`), shown = words.length > 0 || !closed.has(node.id), mark = markOf(node);
+				line.setAttribute('role', 'treeitem'); line.setAttribute('aria-level', String(node.depth + 1)); line.setAttribute('aria-label', node.label); line.style.paddingLeft = `${2 + node.depth * 19}px`;
+				const twisty = element('span', `rb-hints-twisty${node.leaf ? '' : ` codicon codicon-chevron-${shown ? 'down' : 'right'}`}`); twisty.setAttribute('aria-hidden', 'true');
+				if (!node.leaf) {
+					line.setAttribute('aria-expanded', String(shown));
+					twisty.addEventListener('click', () => { if (closed.has(node.id)) closed.delete(node.id); else closed.add(node.id); const top = tree.scrollTop; draw(); tree.scrollTop = top; });
+				}
+				const box = element('input', 'rb-postfix-box'); box.type = 'checkbox'; box.tabIndex = -1; box.setAttribute('aria-label', node.label);
+				box.checked = mark === 'on'; box.indeterminate = mark === 'some'; box.disabled = !intentionLeaves(node).some(id => intentionRules[id]);
+				box.addEventListener('change', () => { selected = node.id; toggle(node); });
+				const name = element('span', 'rb-hints-name'); name.append(...marked(node.label));
+				line.append(twisty, box, name);
+				line.addEventListener('mousedown', () => select(node.id));
+				line.addEventListener('dblclick', event => { if (!node.leaf && event.target !== box && event.target !== twisty) twisty.click(); });
+				lines.push(line); visible.push({ node, line });
+				if (shown) node.children.forEach(add);
+			};
+			roots.forEach(add); tree.replaceChildren(...lines);
+			if (!visible.some(item => item.node.id === selected)) selected = visible[0]?.node.id;
+			select(selected);
+		};
+		const build = () => { words = text.toLowerCase().split(/\s+/u).filter(Boolean); roots = intentionTree(ctx.java, words); draw(); };
+		const everyGroup = (nodes: IntentionNode[]): string[] => nodes.flatMap(node => node.leaf ? [] : [node.id, ...everyGroup(node.children)]);
+
+		const find = element('span', 'rb-intent-find'), search = element('input', 'rb-settings-input rb-insp-search'); search.type = 'text'; search.value = text; search.setAttribute('aria-label', 'Search intentions');
+		const look = () => { text = search.value; clear.hidden = !text; selected = undefined; build(); tree.scrollTop = 0; };
+		const clear = button('rb-insp-clear', 'Clear search', 'close', () => { search.value = ''; look(); search.focus(); }); clear.hidden = !text;
+		search.addEventListener('input', look);
+		search.addEventListener('keydown', event => {
+			if (event.key === 'Escape' && search.value) { clear.click(); event.preventDefault(); event.stopPropagation(); }
+			else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') { tree.focus(); tree.dispatchEvent(new KeyboardEvent('keydown', { key: event.key })); event.preventDefault(); }
+		});
+		find.append(element('span', 'codicon codicon-search'), search, clear);
+		bar.append(button('', 'Expand All', 'unfold', () => { closed.clear(); draw(); }), button('', 'Collapse All', 'fold', () => { for (const id of everyGroup(roots)) closed.add(id); draw(); tree.scrollTop = 0; }), find);
+
+		tree.addEventListener('keydown', event => {
+			const at = visible.findIndex(item => item.node.id === selected), node = visible[at]?.node;
+			const go = (place: number) => { const next = visible[Math.max(0, Math.min(visible.length - 1, place))]; if (next) { select(next.node.id); next.line.scrollIntoView({ block: 'nearest' }); } };
+			const page = Math.max(1, Math.floor(tree.clientHeight / 24) - 1);
+			if (event.key === ' ' && node) toggle(node);
+			else if (event.key === 'ArrowDown') go(at + 1); else if (event.key === 'ArrowUp') go(at - 1);
+			else if (event.key === 'PageDown') go(at + page); else if (event.key === 'PageUp') go(at - page);
+			else if (event.key === 'Home') go(0); else if (event.key === 'End') go(visible.length - 1);
+			else if (event.key === 'ArrowRight' && node && !node.leaf) { if (closed.delete(node.id)) draw(); else go(at + 1); }
+			else if (event.key === 'ArrowLeft' && node) { if (!node.leaf && !closed.has(node.id) && !words.length) { closed.add(node.id); draw(); } else if (node.parent) go(visible.findIndex(item => item.node === node.parent)); }
+			else return;
+			event.preventDefault();
+		});
+		tree.addEventListener('scroll', () => { scroll = tree.scrollTop; });
+		left.append(bar, tree); root.append(left, side);
+		ctx.content.append(element('h3', 'rb-settings-heading', 'Editor › Intentions'), root);
+		const top = scroll; build(); tree.scrollTop = top;
+		page.controls.set(disabledIntentionsKey, search);
+		if (selected === visible[0]?.node.id && !top) search.focus({ preventScroll: true });
+	}
+	return page;
+}
+// END ROCKETBRAIN INTENTIONS PAGE

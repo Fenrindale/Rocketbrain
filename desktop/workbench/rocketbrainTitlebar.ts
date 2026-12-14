@@ -83,6 +83,10 @@ import { annotatedKey, annotateStorageKey, createCodeVision, type VisionEditor }
 import { connectDebug, debugSoftWrapSetting } from './rocketbrainDebugConnect.js';
 import { connectGit } from './rocketbrainGitBranches.js';
 import { createInlayHintsPage, inlayHintOptions, inlayHintsKey, storedInlayHints } from './rocketbrainInlayHintsPage.js';
+import './rocketbrainInspectionProblems.js';
+import './rocketbrainIntentionFilter.js';
+import { createInspectionsPage } from './rocketbrainInspectionsPage.js';
+import { createIntentionsPage } from './rocketbrainIntentionsPage.js';
 import { createEditorBanner, setEditorInset, editorBannerHeight, javaSdkBannerApplies, javaSdkBannerKey, javaSdkBannerSpec, showDownloadJdkDialog, showSdkPopup } from './rocketbrainEditorBanner.js';
 import type { DownloadJdkInfo, EditorBannerSpec, SdkPopupJdk } from './rocketbrainEditorBanner.js';
 import { openStructureDialog, showBuildArtifacts } from './rocketbrainProjectStructure.js';
@@ -1405,6 +1409,7 @@ class RocketbrainWorkbench {
 	private databaseDetachedOpening: Promise<void> | undefined;
 	private runToolWindowViewMode: ProjectToolWindowViewMode = 'dock-pinned';
 	private runDetachedHost: RunDetachedHost | undefined;
+	private readonly undockSizes = new Map<Parts, { width: number; height: number }>();
 	private runDetachedOpen = false;
 	private runDetachedBounds: { x: number; y: number; width: number; height: number } | undefined;
 	private runDetachedTransition: Promise<void> = Promise.resolve();
@@ -2490,6 +2495,8 @@ class RocketbrainWorkbench {
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.runConfigurationsDialog', (_, options?: { selectedId?: string }) =>
 			this.openRunConfigurations(options)));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.pickRunConfiguration', () => this.pickRunConfiguration()));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.runSelected', () => this.launchJava(false)));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.debugSelected', () => this.launchJava(true)));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.dataSourcesDialog', (_, options?: { selectedId?: string; engine?: string; startAdd?: boolean; startDuplicate?: boolean; importFromClipboard?: boolean }) =>
 			this.openDataSourcesAndDrivers(options)));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.importDataSourceFromClipboard', () =>
@@ -3382,7 +3389,7 @@ class RocketbrainWorkbench {
 			const ownerWindow = ownerDocument.defaultView!;
 			const availableWidth = ownerWindow.screen?.availWidth ?? ownerWindow.innerWidth;
 			const availableHeight = ownerWindow.screen?.availHeight ?? ownerWindow.innerHeight;
-			auxiliary = await this.auxiliaryWindows.open({
+			auxiliary = await this.openSeparateWindow({
 				bounds: { width: Math.max(320, Math.min(996, availableWidth - 32)),
 					height: Math.max(420, Math.min(757, availableHeight - 32)) },
 				compact: true, frameless: true, nativeTitlebar: false, disableMaximize: true,
@@ -7751,7 +7758,7 @@ class RocketbrainWorkbench {
 			root: this.root,
 			window,
 			styles: shellStyles,
-			openParametersWindow: bounds => this.auxiliaryWindows.open({
+			openParametersWindow: bounds => this.openSeparateWindow({
 				bounds, compact: true, frameless: true, nativeTitlebar: false,
 				disableFullscreen: true, disableMaximize: true, notResizable: true,
 			}),
@@ -9731,7 +9738,7 @@ class RocketbrainWorkbench {
 			return { script: resource('results.js'), style: resource('results.css'), cspSource: "'self' https://*.vscode-cdn.net" };
 		}
 		const ownerWindow = this.root.ownerDocument.defaultView!;
-		const auxiliary = await this.auxiliaryWindows.open({
+		const auxiliary = await this.openSeparateWindow({
 			bounds: { width: Math.max(500, Math.min(980, (ownerWindow.screen?.availWidth ?? ownerWindow.innerWidth) - 100)),
 				height: Math.max(300, Math.min(650, (ownerWindow.screen?.availHeight ?? ownerWindow.innerHeight) - 100)) },
 			compact: true, nativeTitlebar: true,
@@ -12671,7 +12678,7 @@ class RocketbrainWorkbench {
 			: dockPart === Parts.AUXILIARYBAR_PART ? !sideBarRight : false;
 		shell.classList.toggle('rb-project-detached-right', right);
 		shell.classList.toggle('rb-project-detached-bottom', dockPart === Parts.PANEL_PART);
-		const size = this.layout.getSize(dockPart);
+		const size = this.undockSize(dockPart);
 		shell.style.width = dockPart === Parts.PANEL_PART ? '' : `${Math.max(220, size.width)}px`;
 		shell.style.height = dockPart === Parts.PANEL_PART ? `${Math.max(200, size.height)}px` : '';
 	}
@@ -12724,7 +12731,7 @@ class RocketbrainWorkbench {
 				const ownerWindow = this.root.ownerDocument.defaultView!;
 				const availableWidth = ownerWindow.screen?.availWidth ?? ownerWindow.innerWidth;
 				const availableHeight = ownerWindow.screen?.availHeight ?? ownerWindow.innerHeight;
-				auxiliary = await this.auxiliaryWindows.open({
+				auxiliary = await this.openSeparateWindow({
 					bounds: this.projectDetachedBounds ?? {
 						width: Math.max(300, Math.min(440, availableWidth - 100)),
 						height: Math.max(500, Math.min(919, availableHeight - 100)),
@@ -13249,7 +13256,7 @@ class RocketbrainWorkbench {
 			: dockPart === Parts.AUXILIARYBAR_PART ? !sideBarRight : false;
 		shell.classList.toggle('rb-project-detached-right', right);
 		shell.classList.toggle('rb-project-detached-bottom', dockPart === Parts.PANEL_PART);
-		const size = this.layout.getSize(dockPart);
+		const size = this.undockSize(dockPart);
 		shell.style.width = dockPart === Parts.PANEL_PART ? '' : `${Math.max(220, size.width)}px`;
 		shell.style.height = dockPart === Parts.PANEL_PART ? `${Math.max(200, size.height)}px` : '';
 	}
@@ -13364,7 +13371,7 @@ class RocketbrainWorkbench {
 				const ownerWindow = this.root.ownerDocument.defaultView!;
 				const availableWidth = ownerWindow.screen?.availWidth ?? ownerWindow.innerWidth;
 				const availableHeight = ownerWindow.screen?.availHeight ?? ownerWindow.innerHeight;
-				auxiliary = await this.auxiliaryWindows.open({
+				auxiliary = await this.openSeparateWindow({
 					bounds: this.databaseDetachedBounds ?? {
 						width: Math.max(300, Math.min(440, availableWidth - 100)),
 						height: Math.max(500, Math.min(919, availableHeight - 100)),
@@ -13509,6 +13516,14 @@ class RocketbrainWorkbench {
 		catch { /* Keep this window's detached bounds. */ }
 	}
 
+	// The place of an undocked window keeps its size while the window is away; a hidden part has none.
+	private undockSize(part: Parts): { width: number; height: number } {
+		const size = this.layout.isVisible(part) ? this.layout.getSize(part) : { width: 0, height: 0 }, before = this.undockSizes.get(part);
+		const kept = { width: size.width || before?.width || 0, height: size.height || before?.height || Math.round(this.root.clientHeight * .33) };
+		this.undockSizes.set(part, kept);
+		return kept;
+	}
+
 	private positionUndockRunHost(shell: HTMLElement): void {
 		const part = this.toolPartForContainer(javaRunContainer);
 		if (!part) return;
@@ -13517,7 +13532,7 @@ class RocketbrainWorkbench {
 			: part === Parts.AUXILIARYBAR_PART ? !sideBarRight : false;
 		shell.classList.toggle('rb-project-detached-right', right);
 		shell.classList.toggle('rb-project-detached-bottom', part === Parts.PANEL_PART);
-		const size = this.layout.getSize(part);
+		const size = this.undockSize(part);
 		shell.style.width = part === Parts.PANEL_PART ? '' : `${Math.max(220, size.width)}px`;
 		shell.style.height = part === Parts.PANEL_PART ? `${Math.max(200, size.height)}px` : '';
 	}
@@ -13580,6 +13595,13 @@ class RocketbrainWorkbench {
 		host.auxiliary?.window.focus();
 	}
 
+	// Rocketbrain closes its windows at once; Code OSS asks first when a key such as Shift or Alt is down.
+	private async openSeparateWindow(options: Parameters<IAuxiliaryWindowService['open']>[0]): Promise<IAuxiliaryWindow> {
+		const auxiliary = await this.auxiliaryWindows.open(options), close = auxiliary.dispose.bind(auxiliary);
+		auxiliary.dispose = () => { auxiliary.window.addEventListener('beforeunload', (event: Event) => event.stopImmediatePropagation(), true); close(); };
+		return auxiliary;
+	}
+
 	private async createRunDetachedHost(): Promise<void> {
 		const mode = this.runToolWindowViewMode;
 		if (mode !== 'undock' && mode !== 'float' && mode !== 'window') return;
@@ -13617,7 +13639,7 @@ class RocketbrainWorkbench {
 				const ownerWindow = this.root.ownerDocument.defaultView!;
 				const availableWidth = ownerWindow.screen?.availWidth ?? ownerWindow.innerWidth;
 				const availableHeight = ownerWindow.screen?.availHeight ?? ownerWindow.innerHeight;
-				auxiliary = await this.auxiliaryWindows.open({
+				auxiliary = await this.openSeparateWindow({
 					bounds: this.runDetachedBounds ?? {
 						width: Math.max(500, Math.min(880, availableWidth - 100)),
 						height: Math.max(300, Math.min(620, availableHeight - 100)),
@@ -15436,7 +15458,7 @@ class RocketbrainWorkbench {
 			todoDraft = undefined;
 			fileScopeDraft = undefined;
 			fileColorsPage.reset(); fileColorScopeRequest++;
-			trustedLocationsPage.reset();
+			trustedLocationsPage.reset(); inspectionsPage.reset(); intentionsPage.reset();
 			backdrop.remove(); previous?.focus?.();
 		};
 		this.settingsEscapeCapture = event => {
@@ -16187,7 +16209,12 @@ class RocketbrainWorkbench {
 			browse: async () => (await fileDialog.showOpenDialog({ title: 'New Trusted Location', canSelectFolders: true, canSelectFiles: false, canSelectMany: false }))?.[0]?.fsPath,
 			save: paths => this.workspaceTrust.setTrustedUris(paths.map(item => /^[a-z][a-z0-9+.-]+:\/\//i.test(item) ? URI.parse(item) : URI.file(item))),
 			update: () => updateFooter() });
-		trustedChanged = () => trustedLocationsPage.changed();
+		const intentionsPage = createIntentionsPage(this, { content, java: this.currentMode() === 'java', value: stagedValue, stage: stageValue });
+		const inspectionsPage = createInspectionsPage(this, { content, layer: () => this.root, update: () => updateFooter(),
+			run: (command, ...args) => this.commands.executeCommand(command, ...args),
+			menu: (point, label, entries) => { this.closeToolWindowMenu?.(); this.closeToolWindowMenu = showRecordedMenu(this.root, point, label, entries); },
+			open: page => openPage(page === 'scopes' ? 'Appearance & Behavior > Scopes' : 'Editor > Color Scheme > General') });
+		trustedChanged = () => trustedLocationsPage.changed() || inspectionsPage.changed();
 		const databaseAiToolsPage = createDatabaseMiscPage(this, { content, title: 'Database › AI Tools', rows: databaseAiToolsRows, className: 'rb-dbmisc-ai-tools', height: 380 });
 		const databaseDialectsPage = createDatabaseMiscPage(this, { content, title: 'Database › SQL Dialects', rows: databaseDialectRows, className: 'rb-dbmisc-dialects', height: 540 });
 		const databaseScopesPage = createDatabaseMiscPage(this, { content, title: 'Database › SQL Resolution Scopes', className: 'rb-dbmisc-scopes', height: 540,
@@ -17112,7 +17139,7 @@ class RocketbrainWorkbench {
 					message = ''; updateFooter();
 				});
 				const description = this.element('small', 'rb-settings-field-description');
-				description.textContent = toggle.disabled ? 'Managed by policy' : sshField.description;
+				description.textContent = toggle.disabled ? 'Managed by policy' : sshField.description ?? '';
 				row.append(label, toggle, description); content.append(row);
 			}
 			updateActions();
@@ -17142,6 +17169,7 @@ class RocketbrainWorkbench {
 				case 'file-types': return fileTypesController.dirty;
 				case 'http-proxy': return httpProxyPage.changed();
 				case 'trusted-locations': return trustedLocationsPage.changed();
+				case 'editor-inspections': return inspectionsPage.changed();
 				default: return false;
 			}
 		};
@@ -17164,6 +17192,7 @@ class RocketbrainWorkbench {
 				case 'file-types': fileTypesController.revert(); break;
 				case 'http-proxy': httpProxyPage.reset(); break;
 				case 'trusted-locations': trustedLocationsPage.reset(); break;
+				case 'editor-inspections': inspectionsPage.revert(); break;
 				case 'file-templates': fileTemplatesPage.reset(); break;
 				case 'editor-inlay-hints-java': case 'editor-inlay-hints-database': inlayHintsPage.revert(); break;
 			}
@@ -17279,10 +17308,16 @@ class RocketbrainWorkbench {
 				if (options.settingKey && !initialSettingFocus) initialSettingFocus = inlayHintsPage.controls.get(options.settingKey);
 				return;
 			}
+			if (page.id.startsWith('editor-intentions-')) {
+				intentionsPage.render();
+				if (options.settingKey && !initialSettingFocus) initialSettingFocus = intentionsPage.controls.get(options.settingKey);
+				return;
+			}
 			if (page.id === 'database-explorer') { databaseExplorerPage.render(); return; }
 			if (page.id === 'database-csv-formats') { csvFormatsPage.render(); return; }
 			if (page.id === 'required-plugins') { requiredPluginsPage.render(); return; }
 			if (page.id === 'trusted-locations') { trustedLocationsPage.render(); return; }
+			if (page.id === 'editor-inspections') { inspectionsPage.render(); return; }
 			if (systemPages[page.id]) { systemPages[page.id].render(); return; }
 			if (page.id === 'path-variables') { pathVariablesPage.render(); return; }
 			if (page.id === 'presentation-assistant') { presentationPage.render(); return; }
@@ -17887,7 +17922,7 @@ class RocketbrainWorkbench {
 							configuration.inspect('workbench.editor.showTabs')?.workspaceValue !== undefined);
 				description.textContent = inspected?.policyValue !== undefined ? 'Managed by policy' :
 					workspaceOverride
-						? `${field.description || ''} Current project overrides this setting.` : field.description;
+						? `${field.description || ''} Current project overrides this setting.` : field.description ?? '';
 				// The original pages lay options out as forms: a check box before its name, "Name: [value]" for the rest, and
 				// no explanation under most rows. The explanation stays as the row's tooltip unless it reports a state.
 				row.dataset.kind = field.radio ? 'radio' : field.kind;
@@ -18226,6 +18261,9 @@ class RocketbrainWorkbench {
 					applied++;
 					this.fileColors.refresh();
 				} catch (error) { failed++; message = `Scopes: ${String(error)}`; }
+			}
+			if (inspectionsPage.changed()) {
+				try { await inspectionsPage.apply(); applied++; } catch (error) { failed++; message = `Inspections: ${error instanceof Error ? error.message : String(error)}`; }
 			}
 			if (trustedLocationsPage.changed()) {
 				try { await trustedLocationsPage.apply(); applied++; } catch (error) { failed++; message = `Trusted Locations: ${String(error)}`; }

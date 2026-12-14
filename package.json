@@ -2,7 +2,7 @@
   "name": "rocketbrain",
   "displayName": "Rocketbrain",
   "description": "Independent Java/Spring and MySQL/MariaDB workbench with reviewed Java refactoring, project/build/run tools and database authoring.",
-  "version": "0.305.155",
+  "version": "0.305.156",
   "repository": { "type": "git", "url": "https://github.com/Fenrindale/Rocketbrain.git" },
   "homepage": "https://github.com/Fenrindale/Rocketbrain",
   "bugs": { "url": "https://github.com/Fenrindale/Rocketbrain/issues" },
@@ -4288,6 +4288,11 @@
             "\\.exclude$": { "type": "array", "maxItems": 1000, "items": { "type": "string", "maxLength": 500 } }
           },
           "additionalProperties": { "type": ["boolean", "integer", "string"] }
+        },
+        "rocketbrain.editor.disabledIntentions": {
+          "type": "array", "scope": "application", "default": [], "uniqueItems": true, "maxItems": 1000,
+          "items": { "type": "string", "maxLength": 300 },
+          "description": "What was turned off under Settings | Editor | Intentions, each with the groups it is in: Java > Declaration > Create test."
         },
         "rocketbrain.fileTemplates": {
           "type": "array", "scope": "window", "default": [], "maxItems": 200,

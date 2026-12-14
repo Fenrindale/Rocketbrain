@@ -411,7 +411,18 @@ export function showRecordedMenu(root: HTMLElement, point: { x: number; y: numbe
 	menu.setAttribute('aria-label', label);
 	const submenus: HTMLElement[] = [];
 	// A submenu stays while one of its own is open.
-	const showSubmenu = (submenu?: HTMLElement) => { for (const other of submenus) other.hidden = !submenu || !other.contains(submenu); };
+	const showSubmenu = (submenu?: HTMLElement) => {
+		const before = submenu?.hidden;
+		for (const other of submenus) other.hidden = !submenu || !other.contains(submenu);
+		if (submenu && before) keepInWindow(submenu);
+	};
+	// A submenu that would reach below the window moves up; one that is taller than the window scrolls.
+	const keepInWindow = (submenu: HTMLElement) => {
+		const room = view.innerHeight - 16, height = submenu.getBoundingClientRect?.().height ?? 0;
+		if (height > room) { submenu.style.maxHeight = `${room}px`; submenu.style.overflowY = 'auto'; submenu.style.boxSizing = 'border-box'; }
+		const { top = 0, bottom = 0 } = submenu.getBoundingClientRect?.() ?? {};
+		if (bottom > room + 8) submenu.style.marginTop = `${Math.max(8 - top, room + 8 - bottom)}px`;
+	};
 	const close = () => {
 		menu.remove();
 		document.removeEventListener('pointerdown', outside, true);

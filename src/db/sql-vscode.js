@@ -10,7 +10,7 @@ const overlaySourceScheme='rocketbrain-virtual-schema-source';
 
 function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChangeDatabase,output,joinCatalog,joinLogicalRelationships,objectDefinition,managedObjectDefinition,objectColumnOrigin,liveCatalogIdentity,completeRelations,confirmObjectReference,routineArgumentTypes,captureProfileSqlTypeCatalog,captureManagedSqlResolveCatalog,isManagedSql=()=>false,managedResolveMode=()=>undefined,desktop=false,
   openTableData,revealDatabaseObject,isProfileConsole=isVirtualProfileConsole,onDidChangeSqlFileProfile,
-  isProjectExcluded=()=>false,onProjectExclusionsChanged}={}) {
+  isProjectExcluded=()=>false,onProjectExclusionsChanged,inspectionOn=()=>false,onInspectionsChanged}={}) {
   const collection=vscode.languages.createDiagnosticCollection('rocketbrain-sql');
   const events=new vscode.EventEmitter(),subscriptions=[collection,events];
   let metadata=catalogSnapshot?.()||null,epoch=0,request=0,disposed=false;
@@ -139,6 +139,12 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
         cached ? vscode.DiagnosticSeverity.Information : issue.severity==='error'?vscode.DiagnosticSeverity.Error:issue.severity==='warning'?vscode.DiagnosticSeverity.Warning:vscode.DiagnosticSeverity.Information);
       item.source=cached?'Rocketbrain SQL (cached metadata)':virtual?'Rocketbrain SQL (virtual DDL preview)':
         statement.scriptShadow?'Rocketbrain SQL (script catalog)':'Rocketbrain SQL (source model)';item.code=issue.code;diagnostics.push(item);
+    }
+    // Checks that only report when the inspection profile asks for them.
+    for(const statement of statements)for(const issue of (statement.model.inspections||[]).filter(item=>inspectionOn(item.code)).slice(0,500)){
+      const item=new vscode.Diagnostic(new vscode.Range(document.positionAt(statement.start+issue.start),document.positionAt(statement.start+issue.end)),
+        issue.message,issue.severity==='error'?vscode.DiagnosticSeverity.Error:vscode.DiagnosticSeverity.Warning);
+      item.source='Rocketbrain SQL';item.code=issue.code;diagnostics.push(item);
     }
     for(const issue of virtual?.unknown||[]){
       const at=document.positionAt(issue.start||0);
@@ -1038,6 +1044,7 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
   }));
   subscriptions.push(vscode.workspace.onDidChangeTextDocument(event=>{if(event.document.languageId==='sql')analyzeDocument(event.document);}),vscode.workspace.onDidCloseTextDocument(document=>{cache.delete(document.uri.toString());navigationCache.delete(document.uri.toString());columnOrigins.delete(document.uri.toString());ddlPreviews.delete(document.uri.toString());preparedRenames.delete(document.uri.toString());collection.delete(document.uri);}),vscode.workspace.onDidChangeConfiguration(event=>{if(event.affectsConfiguration('rocketbrain.sql.analysis')){scopeCache.clear();navigationCache.clear();columnOrigins.clear();reanalyze();}}));
   if(onProjectExclusionsChanged)subscriptions.push(onProjectExclusionsChanged(()=>reanalyze()));
+  if(onInspectionsChanged)subscriptions.push(onInspectionsChanged(()=>reanalyze()));
   if(onDidChangeDatabase)subscriptions.push(onDidChangeDatabase(value=>{
     for(const [uri,preview] of ddlPreviews)if(preview.type==='observed')ddlPreviews.delete(uri);
     invalidate();

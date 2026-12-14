@@ -11,14 +11,16 @@ const test = require('node:test');
 const { pathToFileURL, fileURLToPath } = require('node:url');
 const { registerFileColors, MATCH_COMMAND, REVISION_KEY } = require('../src/file-colors');
 
+class EventEmitter { listeners = new Set(); event = listener => { this.listeners.add(listener); return { dispose: () => this.listeners.delete(listener) }; }; fire(value) { for (const listener of [...this.listeners]) listener(value); } dispose() { this.listeners.clear(); } }
+
 const base = path.resolve(path.parse(process.cwd()).root, 'work');
 const project = path.join(base, 'demo'), scratch = path.join(base, 'data', 'scratches');
 const uriOf = file => pathToFileURL(file).toString();
 
-function setup({ scopes = [], tabs = [] } = {}) {
+function setup({ scopes = [], tabs = [], extensions } = {}) {
   const commands = new Map(), contexts = [], listeners = { scopes: [], tree: [], tabs: [] };
   const listen = list => listener => { list.push(listener); return { dispose() { list.splice(list.indexOf(listener), 1); } }; };
-  const vscode = {
+  const vscode = { EventEmitter, extensions,
     Uri: { parse(value, strict) {
       const scheme = /^([a-z][a-z0-9+.-]*):/iu.exec(value)?.[1];
       if (!scheme && strict) throw Error('Scheme is missing.');
@@ -46,6 +48,21 @@ test('a test source root and everything under it is in Tests, its parent folder 
     at('src', 'test', 'java', 'demo', 'AppTest.java'), at('src', 'test', 'java', 'demo', 'AppTest.java') + ':member:0:3:2', at('src', 'main', 'java', 'demo', 'App.java')]),
   [null, 'tests', 'tests', 'tests', 'tests', null]);
   assert.deepEqual(await match(['production'], [at('src', 'main'), at('src', 'main', 'java', 'demo', 'App.java')]), [null, 'production']);
+  service.dispose();
+});
+
+test('members gives every scope of an item, changed files come from Git, and a change is announced', async () => {
+  const file = path.join(project, 'src', 'main', 'java', 'demo', 'App.java'), other = path.join(project, 'src', 'main', 'java', 'demo', 'Other.java');
+  const state = new EventEmitter(), opened = new EventEmitter();
+  const repository = { state: { onDidChange: state.event, indexChanges: [], workingTreeChanges: [{ uri: { fsPath: file } }], mergeChanges: [] } };
+  const { service } = setup({ extensions: { getExtension: id => id === 'vscode.git' ? { isActive: true, exports: { getAPI: () => ({ repositories: [repository], onDidOpenRepository: opened.event }) } } : undefined } });
+  const ask = () => service.members(['production', 'tests', 'changed'], [uriOf(file), uriOf(other), 'not an address']);
+  assert.deepEqual(await ask(), [['production', 'changed'], ['production'], []]);
+  let told = 0; service.onDidChange(() => told++);
+  repository.state.workingTreeChanges = []; state.fire();
+  await wait(40);
+  assert.equal(told, 1);
+  assert.deepEqual((await ask())[0], ['production']);
   service.dispose();
 });
 
