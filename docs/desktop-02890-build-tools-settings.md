@@ -38,7 +38,18 @@ Settings에 없던 페이지 가운데 Build, Execution, Deployment, Tools, Vers
 
 ## 설치본 결과
 
-(설치본 확인 뒤에 적는다.)
+CI 실행 49213118509의 설치본(커밋 06cdf6b2)을 새 프로필로 띄워 눌러 보았다.
+
+- IntelliJ IDEA 모드 43개, Database 모드 16개 페이지를 모두 열어 원본 사진과 나란히 놓고 보았다. 항목의 자리와 값이 같다. IntelliJ IDEA의 CSV Formats도 열린다.
+- Debugger의 두 체크 상자를 풀고 Apply하니 settings.json에 저장되었고, 다시 켜니 원래 값으로 돌아갔다.
+- Stepping에서 Skip constructors를 켜고, `java.*`를 풀고, Add Pattern…으로 `lombok.*`을 넣어 Apply했다. 세 가지가 모두 저장되었다.
+- Diff & Merge의 Context lines를 화살표 키로 8까지 옮겨 저장했다. Disable로는 가지 않는다.
+- Default Browser는 System default, First listed, Custom path 가운데 고를 수 있고, Custom path를 고르면 경로 칸이 켜진다. Cancel하면 남지 않는다.
+- SSH Configurations는 설정에 넣은 SSH 프로필을 보인다.
+- 설정 검색에 coroutine을 치면 그 항목이 있는 Debugger만 남는다.
+- Language Defaults의 Keyword를 빨강으로 바꾸니 Java 미리보기에서 `public`, `int`, `return`만 바뀌었다. `@Stored`, `@param`, 클래스와 패키지 이름은 그대로다.
+
+찾은 문제: 흐린 라디오 버튼이 모두 같은 밝은 동그라미로 보여 무엇이 골라져 있는지 알 수 없다(Coverage, Build Tools, Debugger 등). 0.290.0에서 고친다.
 
 ## 남은 차이
 
