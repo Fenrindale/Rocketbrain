@@ -47,4 +47,19 @@ File and Code Templates (`desktop/workbench/rocketbrainFileTemplatesPage.ts`, `s
 
 ## 설치본 결과
 
-(설치본 확인 뒤에 적는다.)
+CI 실행 49236967663의 설치본(커밋 ae370d1a)을 새 프로필로 띄워 눌러 보았다.
+
+- IntelliJ IDEA 모드의 Java 패키지, 다른 폴더, 프로젝트 폴더와 Database 모드의 폴더, 프로젝트 폴더에서 Alt+Insert를 눌러 줄과 순서를 보았다.
+- 레코드, HTML, CSS, Docker Compose, Markdown, SQL, 일반 파일(`sub/a.txt`), 폴더(`x/y`), 패키지(`demo.billing.invoice`)를 만들었다. 이미 있는 이름은 안내 창, 쓸 수 없는 이름은 이름 칸의 안내로 막힌다.
+- EditorConfig와 Resource Bundle은 창을 열어 배치만 보고 닫았다. New Scratch File에서 JSON을 골라 `scratch.json`을 만들었다.
+- File and Code Templates에서 Class를 고치고 되돌리고 다시 고쳤다. Service 템플릿과 하위 파일을 더하고, 템플릿을 복사하고 지웠다. Apply 뒤 New의 끝에 Service가 나타났고 Order를 입력하니 `OrderService.java`와 `OrderRepository.java`가 함께 생겼다.
+- Scheme을 Project로 바꿔 고친 Markdown File은 프로젝트의 `.vscode/settings.json`에 저장되었고 새 파일이 그 내용으로 만들어졌다.
+- 새 JSON 파일의 들여쓰기는 2칸이다. HTML의 여는 태그를 고치면 닫는 태그도 바뀐다. Show Hidden Tabs 목록에서 Escape를 누르면 목록만 닫힌다.
+- Markdown 미리 보기는 설정값이 13인 것만 읽었고 화면은 열지 않았다. Java 엔진을 설치하지 않은 프로필이라 Java 템플릿의 Reformat은 확인하지 못했다.
+
+찾은 문제는 0.293.0에서 고친다.
+
+- New Scratch File 목록의 스크롤 막대가 밝은 색이다.
+- Create Resource Bundle의 가운데 화살표 단추가 빈 네모로 보인다.
+- 안내 창과 Files 나무의 경로가 소문자 드라이브(`d:`)로 시작한다.
+- Mark modified가 꺼져 있는데 저장하지 않은 편집기 탭에 점이 보인다.
