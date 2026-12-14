@@ -27,4 +27,15 @@ Editor › Code Style 아래에 원본의 언어별 페이지를 넣었다. Inte
 
 ## 설치본 결과
 
-(설치본 확인 뒤에 적는다.)
+CI 실행 49223317616의 설치본(커밋 a999905c)을 새 프로필로 띄워 눌러 보았다.
+
+- IntelliJ IDEA 모드 18개, Database 모드 17개 페이지의 탭을 모두 열어 원본 사진과 나란히 놓고 보았다. 탭, 옵션, 미리 보기의 자리는 같다.
+- Java의 Tab size를 3, Indent를 2로 하고 Use tab character를 켜니 미리 보기가 바뀌고 "3 pending changes"와 Revert changes가 나타났다. Apply를 누르니 settings.json의 `[java]` 아래에만 저장되었다.
+- JavaScript의 Spaces에서 마우스와 화살표 키, Space로 두 줄을 바꾸니 같은 설정을 쓰는 줄이 함께 바뀌었다. 저장한 뒤 JavaScript 파일을 서식하니 함수 괄호 앞에 빈칸이 생기고 `if` 뒤의 빈칸이 없어졌다.
+- HTML의 Other에서 상자 두 개를 바꾸고 Revert changes를 누르니 처음 값으로 돌아왔다.
+- 좁은 탭 줄의 Show Hidden Tabs가 숨은 탭을 보인다. SQL 방언 페이지의 General SQL Style 링크는 General로 간다.
+
+찾은 문제는 두 개이고 0.292.0에서 고친다.
+
+- Show Hidden Tabs의 목록이 열린 때 Escape를 누르면 목록만이 아니라 Settings까지 닫힌다.
+- 들여쓰기가 아직 없는 파일에는 Indent 대신 Tab size가 쓰인다. 새 JSON 파일을 서식하면 2칸이 아니라 4칸이다. 편집기가 파일의 들여쓰기를 감지하면서 두 값을 같게 두기 때문이다.
