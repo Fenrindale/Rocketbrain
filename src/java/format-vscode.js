@@ -31,8 +31,10 @@ function registerSourceFormatting(vscode,{start,refactoring,request,output,name,
   function optionsFor(document,options) {
     if (options) return options;
     const visible = vscode.window.visibleTextEditors.find(editor=>editor.document===document);
-    const fallback = vscode.workspace.getConfiguration('editor',document.uri);
-    return {tabSize:visible?.options.tabSize ?? fallback.get('tabSize',4),insertSpaces:visible?.options.insertSpaces ?? fallback.get('insertSpaces',true)};
+    // The document as the scope, so that the values of its language count. An indent of its own comes before the tab size.
+    const fallback = vscode.workspace.getConfiguration('editor',document);
+    const own = [visible?.options.indentSize,visible?.options.tabSize,fallback.get('indentSize')].find(size=>typeof size==='number');
+    return {tabSize:own ?? fallback.get('tabSize',4),insertSpaces:visible?.options.insertSpaces ?? fallback.get('insertSpaces',true)};
   }
 
   function snapshot(document,range,cancellation) {

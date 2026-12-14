@@ -53,6 +53,7 @@ import { createPostfixTemplates } from './rocketbrainPostfixPage.js';
 import { createLiveTemplates } from './rocketbrainLiveTemplatesPage.js';
 import { createTemplateFieldParts, createTemplatePreview, editorTabNameEntries } from './rocketbrainTemplateField.js';
 import { createCodeStylePage, createOtherFileTypesPage } from './rocketbrainCodeStylePage.js';
+import { createLanguageStylePages, languageStyleKeys, languageStyleLanguages } from './rocketbrainCodeStyleLanguagePages.js';
 import { createActionsOnSavePage } from './rocketbrainActionsOnSavePage.js';
 import { createFontPage } from './rocketbrainFontPage.js';
 import { createFileEncodingsPage, type EncodingScope } from './rocketbrainFileEncodingsPage.js';
@@ -15334,7 +15335,7 @@ class RocketbrainWorkbench {
 		let keymapImportSources: { id: string; label: string; older: boolean }[] | undefined;
 		const keymapImportSelected = new Set<string>();
 		let keymapImportSequence = 0;
-		const settingPage = pages.find(page => page.fields.some(field => field.key === options.settingKey));
+		const settingPage = pages.find(page => page.fields.some(field => field.key === options.settingKey && !field.override));
 		let lastPage: string | null | undefined;
 		try { lastPage = forNewProjects ? undefined : this.layoutStorage?.getItem(settingsLastPageKey); } catch { lastPage = undefined; }
 		let selectedPage = pages.some(page => page.id === options.page) ? options.page!
@@ -16046,7 +16047,7 @@ class RocketbrainWorkbench {
 			return inspected?.userValue ?? inspected?.defaultValue;
 		};
 		const stageValue = (key: string, value: unknown): void => {
-			const field = settingsPages.flatMap(page => page.fields).find(item => item.key === key)!;
+			const field = settingsPages.flatMap(page => page.fields).find(item => item.key === key && !item.override)!;
 			const inspected = configuration.inspect<unknown>(key);
 			const draftKey = `${ConfigurationTarget.USER}:${key}`;
 			if (JSON.stringify(value) === JSON.stringify(inspected?.userValue ?? inspected?.defaultValue)) drafts.delete(draftKey);
@@ -16068,9 +16069,32 @@ class RocketbrainWorkbench {
 					.then(() => { if (!closed) { renderPage(); updateFooter(); } });
 			},
 			// The scheme name turns link-colored when a setting of the scheme differs from its default.
-			schemeModified: () => codeStyleKeys.some(key => available.has(key) &&
-				JSON.stringify(stagedValue(key)) !== JSON.stringify(configuration.inspect<unknown>(key)?.defaultValue)),
+			schemeModified: () => [...codeStyleKeys, ...languageStyleKeys].some(key => available.has(key) &&
+				JSON.stringify(stagedValue(key)) !== JSON.stringify(configuration.inspect<unknown>(key)?.defaultValue)) ||
+				languageStyleLanguages.some(language => indentKeys.some(key => {
+					const own = configuration.inspect<unknown>(key, { overrideIdentifier: language });
+					const now = drafts.get(languageDraftKey(language, key))?.value ?? own?.user?.override;
+					return now !== undefined && now !== (own?.default?.override ?? own?.defaultValue);
+				})),
 		};
+		// Tabs and Indents of a language: its own value, the one its extension brings, then the value for every file.
+		const indentKeys = ['editor.insertSpaces', 'editor.tabSize', 'editor.indentSize'];
+		const languageDraftKey = (language: string, key: string) => `${ConfigurationTarget.USER}:[${language}]${key}`;
+		const savedLanguageValue = (language: string, key: string): unknown => {
+			const own = configuration.inspect<unknown>(key, { overrideIdentifier: language });
+			return own?.user?.override ?? own?.default?.override ?? stagedValue(key);
+		};
+		const languageStylePages = createLanguageStylePages(this, {
+			...codeStyle, java: this.currentMode() === 'java', available: key => available.has(key), keywordCase: () => String(stagedValue(sqlKeywordCaseKey) ?? 'preserve'),
+			openPage: path => openPage(path),
+			languageValue: (language, key) => drafts.get(languageDraftKey(language, key))?.value ?? savedLanguageValue(language, key),
+			stageLanguage: (page, language, key, value) => {
+				const id = languageDraftKey(language, key), field = settingsPages.find(item => item.id === page)!.fields.find(item => item.key === key && item.override)!;
+				if (value === savedLanguageValue(language, key)) drafts.delete(id);
+				else drafts.set(id, { field, value: value as string | boolean, target: ConfigurationTarget.USER, override: language });
+				message = ''; updateFooter();
+			},
+		});
 		const sqlCodeStylePage = createSqlCodeStylePage(this, {
 			...codeStyle, storage: () => this.layoutStorage,
 			keywordCase: () => String(stagedValue(sqlKeywordCaseKey) ?? 'preserve'),
@@ -17113,11 +17137,12 @@ class RocketbrainWorkbench {
 		// Rows of Advanced Settings that can show Reset Setting, kept up to date as their values change.
 		const advancedResets: { field: SettingField; row: HTMLElement; before: HTMLElement; make: () => HTMLElement; button?: HTMLElement }[] = [];
 		// A page has changes when one of its rows or its own list differs from what was last saved.
+		// A language's value belongs to the page of that language only.
+		const draftOn = (page: (typeof pages)[number], draft: SettingDraft) => page.fields.some(field => field.key === draft.field.key && field.override === draft.field.override);
 		const pageChanged = (page: (typeof pages)[number]): boolean => {
 			if (colorSchemePages.owns(page.id)) return colorSchemePages.changed(page.id);
 			if (page.id === 'vcs-file-status-colors') return fileStatusColorsPage.changed();
-			const keys = new Set(page.fields.map(field => field.key));
-			if (Array.from(drafts.values()).some(draft => keys.has(draft.field.key))) return true;
+			if (Array.from(drafts.values()).some(draft => draftOn(page, draft))) return true;
 			switch (page.id) {
 				case 'plugins': return pluginDrafts.size > 0;
 				case 'keymap': return keybindingDrafts.size > 0;
@@ -17135,10 +17160,9 @@ class RocketbrainWorkbench {
 		};
 		const revertPage = (page: (typeof pages)[number]) => {
 			if (busy || closed) return;
-			const keys = new Set(page.fields.map(field => field.key));
 			if (colorSchemePages.owns(page.id)) colorSchemePages.revert(page.id);
 			else if (page.id === 'vcs-file-status-colors') fileStatusColorsPage.revert();
-			else for (const [id, draft] of Array.from(drafts)) if (keys.has(draft.field.key)) drafts.delete(id);
+			else for (const [id, draft] of Array.from(drafts)) if (draftOn(page, draft)) drafts.delete(id);
 			switch (page.id) {
 				case 'plugins': pluginDrafts.clear(); break;
 				case 'keymap': keybindingDrafts.clear(); break;
@@ -17295,6 +17319,11 @@ class RocketbrainWorkbench {
 				const shown = page.id === 'editor-code-style' ? codeStylePage : otherFileTypesPage;
 				shown.render();
 				if (options.settingKey && !initialSettingFocus) initialSettingFocus = shown.controls.get(options.settingKey);
+				return;
+			}
+			if (page.path[1] === 'Code Style') colorSchemePages.showCodeColors(content);
+			if (languageStylePages.open(page.id, initialSettingFocus ? undefined : options.settingKey)) {
+				if (options.settingKey && !initialSettingFocus) initialSettingFocus = languageStylePages.controls.get(options.settingKey);
 				return;
 			}
 			if (page.id === 'sql-code-style') {

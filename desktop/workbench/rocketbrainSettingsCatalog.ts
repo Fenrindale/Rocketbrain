@@ -1,4 +1,5 @@
 import { colorSchemePageOrder } from './rocketbrainColorSchemeData.js';
+import { languageStyleCatalog } from './rocketbrainCodeStyleLanguagePages.js';
 import { recordedPageId, recordedPageSettings, recordedPageText, recordedSettingsPages } from './rocketbrainRecordedPages.js';
 // BEGIN ROCKETBRAIN SETTINGS CATALOG
 export interface RocketbrainQuickListItem { command?: string; separator?: true }
@@ -1705,6 +1706,14 @@ export function createSettingsPages(keys: { mainMenuPlacementStorageKey: string;
 		{ key: 'editor.tabSize', label: 'Tab size', kind: 'number', description: '' },
 		{ key: 'editor.indentSize', label: 'Indent', kind: 'number', description: '' },
 	] },
+	// The language pages of Code Style (rocketbrainCodeStyleLanguagePages.ts). Tabs and Indents belongs to the page's languages.
+	...languageStyleCatalog().map((page): SettingsPage => ({
+		id: page.id, path: page.path, searchText: () => page.text, ...page.mode ? { mode: page.mode } : {}, fields: [
+			...page.language ? [{ key: 'editor.insertSpaces', label: 'Use tab character', kind: 'checkbox' as const }, { key: 'editor.tabSize', label: 'Tab size', kind: 'number' as const },
+				{ key: 'editor.indentSize', label: 'Indent', kind: 'number' as const }].map(field => ({ ...field, override: page.language, description: '' })) : [],
+			...page.settings.map(({ key, label }) => ({ key, label, kind: 'text' as const, description: '' })),
+		],
+	})),
 	{ id: 'java', path: ['Languages & Frameworks', 'Java'], mode: 'java', fields: [
 		{ key: 'rocketbrain.java.enabled', label: 'Enable Java language engine', kind: 'checkbox',
 			description: 'Start the Java language engine in trusted projects.' },

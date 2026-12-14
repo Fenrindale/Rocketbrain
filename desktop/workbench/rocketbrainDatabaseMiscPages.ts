@@ -67,6 +67,8 @@ export type MiscRow =
 		aside?: boolean;
 		// The same, on a line of its own under the name (Kotlin Scripting).
 		under?: boolean;
+		// Cells with [x] or [ ] are boxes, and names of imports show their keyword in its color (the Imports tabs of Code Style).
+		marks?: boolean;
 		// A table Rocketbrain edits (TODO patterns and filters): clicking a row selects it, a double click or Enter opens it, the boxes
 		// change their rows, and the tools with an action are enabled. Up and Down move the selection, Alt+Insert adds and Alt+Delete
 		// removes. Each change draws the page again.
@@ -529,6 +531,21 @@ export function createDatabaseMiscPage(host: any, ctx: { content: HTMLElement; t
 					}
 					const twisty = row.twisty ? element('span', 'rb-dbmisc-twisty codicon codicon-chevron-right') : level === 0 && row.levels?.[index + 1] && !row.aside ? element('span', 'rb-dbmisc-twisty codicon codicon-chevron-down') : undefined;
 					twisty?.setAttribute('aria-hidden', 'true');
+					if (row.marks) {
+						line.append(...cells.map((cell, at) => {
+							const holder = element('span', 'rb-dbmisc-cell');
+							if (/^\[[x ]\]$/.test(cell)) {
+								const mark = element('input', 'rb-dbmisc-check'); mark.type = 'checkbox'; mark.checked = cell === '[x]'; mark.disabled = true;
+								mark.setAttribute('aria-label', `${row.columns[at]}: ${cells.find(other => !/^(\[.\])?$/.test(other)) ?? ''}`); holder.append(mark); return holder;
+							}
+							const keyword = /^import( static| module)?(?= )/.exec(cell)?.[0] ?? '';
+							if (keyword) holder.append(text('rb-dbmisc-keyword', keyword));
+							holder.append(text(/^<.*>$/.test(cell) ? 'rb-dbmisc-faint' : '', cell.slice(keyword.length)));
+							return holder;
+						}));
+						table.append(line); choose(line, index, undefined);
+						continue;
+					}
 					const first: HTMLElement[] = [];
 					if (row.iconColumn || row.boxColumn !== undefined) {
 						const parts = cells.map((cell, at) => {

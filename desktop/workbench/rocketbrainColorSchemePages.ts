@@ -974,6 +974,14 @@ export function createColorSchemePages(host: any, ctx: ColorSchemeContext) {
 	const pageName = (id: string) => id.slice(colorSchemePagePrefix.length);
 	const rowsOf = (id: string) => scheme.rows.get(pageName(id)) ?? [];
 	return {
+		// The colors code has now, for the previews of the Code Style pages.
+		showCodeColors(target: HTMLElement) {
+			const rules = tokenRules();
+			for (const [name, scope] of Object.entries({ word: 'keyword.control', comment: 'comment.line', string: 'string.quoted', number: 'constant.numeric', note: 'entity.other.attribute-name' })) {
+				const hex = hexText(resolveSchemeStyle(rules, [scope]).foreground ?? '');
+				if (hex) target.style.setProperty?.(`--rb-code-${name}`, `#${hex}`); else target.style.removeProperty?.(`--rb-code-${name}`);
+			}
+		},
 		owns: (id: string) => id.startsWith(colorSchemePagePrefix),
 		render(id: string) {
 			const page = pageName(id);

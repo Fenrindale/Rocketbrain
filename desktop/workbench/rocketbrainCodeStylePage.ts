@@ -42,6 +42,78 @@ export function codeStyleHeader(host: any, ctx: CodeStyleHeaderContext) {
 	return { schemeRow, warning, refresh };
 }
 
+// The tabs of a Code Style page. Show Hidden Tabs lists the tabs the strip cannot show, as the originals do; settle takes the button away
+// when all of them fit and is called once the strip is on the page.
+export function codeStyleTabStrip(host: any, tabs: { names: readonly string[]; selected: string; label: string; disabled?: boolean; select(name: string): void }) {
+	const element = <K extends keyof HTMLElementTagNameMap>(tag: K, className: string): HTMLElementTagNameMap[K] =>
+		host.element(tag, className);
+	const strip = element('div', 'rb-sql-tab-row');
+	const list = element('div', 'rb-sql-tabs'); list.setAttribute('role', 'tablist'); list.setAttribute('aria-label', tabs.label);
+	const buttons = new Map<string, HTMLElement>();
+	let close: (() => void) | undefined;
+	const pick = (name: string) => { close?.(); tabs.select(name); };
+	for (const name of tabs.names) {
+		const chosen = name === tabs.selected;
+		const button = element('button', `rb-sql-tab${chosen ? ' rb-sql-tab-selected' : ''}`); button.type = 'button';
+		button.textContent = name; button.setAttribute('role', 'tab'); button.setAttribute('aria-selected', String(chosen));
+		button.tabIndex = chosen ? 0 : -1; button.disabled = Boolean(tabs.disabled);
+		button.addEventListener('click', () => pick(name));
+		buttons.set(name, button); list.append(button);
+	}
+	const hidden = element('button', 'rb-sql-hidden-tabs codicon codicon-chevron-down'); hidden.type = 'button';
+	hidden.title = 'Show Hidden Tabs'; hidden.setAttribute('aria-label', 'Show Hidden Tabs');
+	hidden.addEventListener('click', () => {
+		if (close) { close(); return; }
+		const box = list.getBoundingClientRect?.();
+		const names = tabs.names.filter(name => {
+			const rect = buttons.get(name)!.getBoundingClientRect?.();
+			return box && rect && box.width > 0 && (rect.left < box.left - 1 || rect.right > box.right + 1);
+		});
+		if (!names.length) return;
+		const menu = element('div', 'rb-sql-hidden-tabs-menu'); menu.setAttribute('role', 'menu');
+		for (const name of names) {
+			const item = element('button', 'rb-sql-hidden-tabs-item'); item.type = 'button'; item.textContent = name; item.disabled = Boolean(tabs.disabled);
+			item.setAttribute('role', 'menuitem'); item.addEventListener('click', () => pick(name)); menu.append(item);
+		}
+		menu.addEventListener('keydown', event => {
+			if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close?.(); hidden.focus(); }
+		});
+		strip.append(menu);
+		close = () => { menu.remove(); close = undefined; };
+		(menu.firstElementChild as HTMLElement | null)?.focus();
+	});
+	strip.append(list, hidden);
+	const current = buttons.get(tabs.selected)!;
+	const settle = () => {
+		if (list.clientWidth > 0 && list.scrollWidth <= list.clientWidth + hidden.offsetWidth) hidden.hidden = true;
+		current.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+	};
+	return { element: strip, current, settle, close: () => close?.() };
+}
+
+// The keys of an option table: the arrows move, Left and Right fold and unfold a group, Left on a row goes to its group.
+export function optionKeys(event: KeyboardEvent, entries: readonly { id: string; group: string; folds: boolean }[], selected: string,
+	folded: Set<string>, choose: (id: string) => void, redraw: (id: string) => void): void {
+	if (event.ctrlKey || event.altKey || event.metaKey || !entries.length) return;
+	const at = Math.max(0, entries.findIndex(entry => entry.id === selected)), current = entries[at];
+	switch (event.key) {
+		case 'ArrowDown': choose(entries[Math.min(entries.length - 1, at + 1)].id); break;
+		case 'ArrowUp': choose(entries[Math.max(0, at - 1)].id); break;
+		case 'Home': choose(entries[0].id); break;
+		case 'End': choose(entries[entries.length - 1].id); break;
+		case 'ArrowLeft':
+			if (current.folds && !folded.has(current.id)) { folded.add(current.id); redraw(current.id); }
+			else if (current.group) choose(current.group);
+			break;
+		case 'ArrowRight':
+			if (current.folds && folded.has(current.id)) { folded.delete(current.id); redraw(current.id); }
+			else if (current.folds && entries[at + 1]?.group === current.id) choose(entries[at + 1].id);
+			break;
+		default: return;
+	}
+	event.preventDefault(); event.stopPropagation();
+}
+
 // Line separator: the original's choices with the files.eol values. Classic Mac OS has no Rocketbrain behavior.
 export const lineSeparatorChoices: readonly (readonly [label: string, value: string | undefined])[] = [
 	['System-Dependent', 'auto'], ['Unix and macOS (\\n)', '\n'], ['Windows (\\r\\n)', '\r\n'], ['Classic Mac OS (\\r)', undefined],

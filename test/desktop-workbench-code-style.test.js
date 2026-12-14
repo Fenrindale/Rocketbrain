@@ -149,7 +149,7 @@ test('Other File Types sets the tab character, tab size and indent of text files
   const codeStyle = tree.findIndex(row => row.attributes.get('aria-label') === 'Editor > Code Style');
   const end = tree.findIndex((row, index) => index > codeStyle && Number(row.attributes.get('aria-level')) <= 2);
   assert.deepEqual(tree.slice(codeStyle + 1, end).filter(row => row.attributes.get('aria-level') === '3').map(row => row.textContent),
-    ['SQL', 'Other File Types'], 'Other File Types is the last Code Style row, as in DataGrip');
+    ['SQL', 'HTML', 'JSON', 'Markdown', 'Mermaid', 'XML', 'YAML', 'Other File Types'], 'Other File Types is the last Code Style row, as in DataGrip');
   assert.ok(view.one('rb-sql-indents-warning'));
   assert.equal(view.one('rb-code-style-caption').textContent, 'Text files and unsupported file types:');
   assert.equal(view.label('Use tab character').checked, false);

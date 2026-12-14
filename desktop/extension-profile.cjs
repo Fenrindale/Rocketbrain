@@ -119,6 +119,18 @@ function applyDesktopExtensionProfile(manifest) {
       ...(contributions.configurationDefaults?.['[java]'] ?? {}),
       'editor.codeLens': false,
     },
+    // Settings > Editor > Code Style, the defaults of the originals that Code OSS does not share: JSON indents by two with tabs of
+    // four, shell scripts by two; braces of JavaScript and TypeScript objects without spaces and with double quotes; long HTML tags
+    // wrap with their attributes aligned, and two blank lines stay.
+    '[json]': { 'editor.indentSize': 2 },
+    '[jsonc]': { 'editor.indentSize': 2 },
+    '[shellscript]': { 'editor.tabSize': 2, 'editor.indentSize': 2 },
+    ...Object.fromEntries(['javascript', 'typescript'].flatMap(section => [
+      [`${section}.format.insertSpaceAfterOpeningAndBeforeClosingNonemptyBraces`, false],
+      [`${section}.preferences.quoteStyle`, 'double'],
+    ])),
+    'html.format.wrapAttributes': 'aligned-multiple',
+    'html.format.maxPreserveNewLines': 2,
     'workbench.startupEditor': 'none',
     'window.commandCenter': false,
     'workbench.layoutControl.enabled': false,

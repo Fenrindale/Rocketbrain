@@ -1,4 +1,4 @@
-import { codeStyleHeader } from './rocketbrainCodeStylePage.js';
+import { codeStyleHeader, codeStyleTabStrip, optionKeys } from './rocketbrainCodeStylePage.js';
 
 // BEGIN ROCKETBRAIN SQL CODE STYLE PAGE
 // Editor > Code Style > SQL > General as recorded in DataGrip 2026.3 (orig-dg/settings-sql-general-*-0242.png, the option
@@ -181,6 +181,23 @@ const previewSample = [
 	'^order ^by spent ^desc;',
 ];
 
+// Fills a preview with the sample in this keyword case. end: what ends a statement in place of the semicolon, on a line of its own.
+export function fillSqlPreview(host: any, preview: HTMLElement, keywordCase: string, end?: string): void {
+	const part = (name: string, text: string): HTMLElement => { const item = host.element('span', name); item.textContent = text; return item; };
+	const word = (text: string) => keywordCase === 'upper' ? text.toUpperCase() : keywordCase === 'lower' ? text.toLowerCase() : text;
+	const lines = end ? previewSample.flatMap(line => line.endsWith(';') ? [line.slice(0, -1), end] : [line]) : previewSample;
+	preview.replaceChildren(...lines.map((line, index) => {
+		const row = host.element('div', 'rb-sql-preview-line'); row.setAttribute('data-line', String(index + 1));
+		for (const text of line.split(/(\^[A-Za-z]+| +)/)) {
+			if (!text) continue;
+			// The originals show spaces as dots in their previews.
+			row.append(text.startsWith('^') ? part('rb-sql-preview-keyword', word(text.slice(1))) : text.startsWith(' ') ? part('rb-sql-preview-space', '·'.repeat(text.length)) : part('', text));
+		}
+		if (!line) row.textContent = ' ';
+		return row;
+	}));
+}
+
 interface SqlCodeStyleContext {
 	content: HTMLElement;
 	storage(): Storage | undefined;
@@ -204,28 +221,7 @@ export function createSqlCodeStylePage(host: any, ctx: SqlCodeStyleContext) {
 	// Set before render to show the Keywords row and focus it (Settings opened at that setting).
 	const page = { reveal: false, keywords: undefined as HTMLSelectElement | undefined, render: () => render(), get tab() { return tab; } };
 
-	const caseWord = (word: string, value: string) => value === 'upper' ? word.toUpperCase() : value === 'lower' ? word.toLowerCase() : word;
-	const fillPreview = (preview: HTMLElement) => {
-		preview.replaceChildren();
-		const value = ctx.keywordCase();
-		previewSample.forEach((line, index) => {
-			const row = element('div', 'rb-sql-preview-line');
-			for (const part of line.split(/(\^[A-Za-z]+| +)/)) {
-				if (!part) continue;
-				if (part.startsWith('^')) {
-					const word = element('span', 'rb-sql-preview-keyword'); word.textContent = caseWord(part.slice(1), value); row.append(word);
-				} else if (part.startsWith(' ')) {
-					// The original shows spaces as dots in its preview.
-					const space = element('span', 'rb-sql-preview-space'); space.textContent = '·'.repeat(part.length); row.append(space);
-				} else {
-					const text = element('span', ''); text.textContent = part; row.append(text);
-				}
-			}
-			if (!line) row.textContent = ' ';
-			row.setAttribute('data-line', String(index + 1));
-			preview.append(row);
-		});
-	};
+	const fillPreview = (preview: HTMLElement) => fillSqlPreview(host, preview, ctx.keywordCase());
 
 	const setTab = (next: string) => {
 		tab = next; closeHiddenTabs?.(); focusTab = true;
@@ -308,29 +304,8 @@ export function createSqlCodeStylePage(host: any, ctx: SqlCodeStyleContext) {
 				if (event?.target && entry.control?.contains(event.target as Node)) mark(entry.id); else select(entry.id);
 			});
 		}
-		table.addEventListener('keydown', event => {
-			if (event.ctrlKey || event.altKey || event.metaKey) return;
-			const at = Math.max(0, entries.findIndex(entry => entry.id === selectedRow));
-			const current = entries[at];
-			const isGroup = current && !current.row;
-			let handled = true;
-			switch (event.key) {
-				case 'ArrowDown': select(entries[Math.min(entries.length - 1, at + 1)].id); break;
-				case 'ArrowUp': select(entries[Math.max(0, at - 1)].id); break;
-				case 'Home': select(entries[0].id); break;
-				case 'End': select(entries[entries.length - 1].id); break;
-				case 'ArrowLeft':
-					if (isGroup && !folded.has(current.id)) { folded.add(current.id); select(current.id); }
-					else if (!isGroup) select(current.group);
-					break;
-				case 'ArrowRight':
-					if (isGroup && folded.has(current.id)) { folded.delete(current.id); select(current.id); }
-					else if (isGroup && entries[at + 1]?.group === current.id) select(entries[at + 1].id);
-					break;
-				default: handled = false;
-			}
-			if (handled) { event.preventDefault(); event.stopPropagation(); }
-		});
+		table.addEventListener('keydown', event => optionKeys(event, entries.map(entry => ({ id: entry.id, group: entry.row ? entry.group : '', folds: !entry.row })),
+			selectedRow, folded, select, select));
 		body.append(table);
 		if (focusRow) { focusRow = false; pendingFocus = entries.find(entry => entry.id === selectedRow)?.element; }
 	};
@@ -381,41 +356,9 @@ export function createSqlCodeStylePage(host: any, ctx: SqlCodeStyleContext) {
 		formatRow.append(disableFormatting, dialect);
 		root.append(formatRow);
 
-		const strip = element('div', 'rb-sql-tab-row');
-		const tabs = element('div', 'rb-sql-tabs'); tabs.setAttribute('role', 'tablist'); tabs.setAttribute('aria-label', 'SQL code style');
-		const tabButtons = new Map<string, HTMLElement>();
-		for (const name of sqlCodeStyleTabs) {
-			const button = element('button', `rb-sql-tab${name === tab ? ' rb-sql-tab-selected' : ''}`); button.type = 'button';
-			button.textContent = name; button.setAttribute('role', 'tab'); button.setAttribute('aria-selected', String(name === tab));
-			button.tabIndex = name === tab ? 0 : -1;
-			button.addEventListener('click', () => setTab(name));
-			tabButtons.set(name, button); tabs.append(button);
-		}
-		const hidden = element('button', 'rb-sql-hidden-tabs codicon codicon-chevron-down'); hidden.type = 'button';
-		hidden.title = 'Show Hidden Tabs'; hidden.setAttribute('aria-label', 'Show Hidden Tabs');
-		hidden.addEventListener('click', () => {
-			if (closeHiddenTabs) { closeHiddenTabs(); return; }
-			// Lists the tabs the strip cannot show, as the original does.
-			const box = tabs.getBoundingClientRect?.();
-			const names = sqlCodeStyleTabs.filter(name => {
-				const rect = tabButtons.get(name)!.getBoundingClientRect?.();
-				return box && rect && box.width > 0 && (rect.left < box.left - 1 || rect.right > box.right + 1);
-			});
-			if (!names.length) return;
-			const menu = element('div', 'rb-sql-hidden-tabs-menu'); menu.setAttribute('role', 'menu');
-			for (const name of names) {
-				const item = element('button', 'rb-sql-hidden-tabs-item'); item.type = 'button'; item.textContent = name;
-				item.setAttribute('role', 'menuitem'); item.addEventListener('click', () => setTab(name)); menu.append(item);
-			}
-			menu.addEventListener('keydown', event => {
-				if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); closeHiddenTabs?.(); hidden.focus(); }
-			});
-			strip.append(menu);
-			closeHiddenTabs = () => { menu.remove(); closeHiddenTabs = undefined; };
-			(menu.firstElementChild as HTMLElement | null)?.focus();
-		});
-		strip.append(tabs, hidden);
-		root.append(strip);
+		const strip = codeStyleTabStrip(host, { names: sqlCodeStyleTabs, selected: tab, label: 'SQL code style', select: setTab });
+		closeHiddenTabs = strip.close;
+		root.append(strip.element);
 
 		const body = element('div', `rb-sql-tab-body${tab === 'Code Generation' ? ' rb-sql-tab-body-form' : ''}`);
 		body.setAttribute('role', 'tabpanel'); body.setAttribute('aria-label', tab);
@@ -440,9 +383,8 @@ export function createSqlCodeStylePage(host: any, ctx: SqlCodeStyleContext) {
 		}
 		root.append(body);
 		content.append(root);
-		const current = tabButtons.get(tab)!;
-		current.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
-		if (focusTab) { focusTab = false; pendingFocus = current; }
+		strip.settle();
+		if (focusTab) { focusTab = false; pendingFocus = strip.current; }
 		const target = pendingFocus; pendingFocus = undefined;
 		target?.focus();
 	};

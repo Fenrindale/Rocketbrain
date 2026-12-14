@@ -65,6 +65,7 @@ test('Settings pages follow the recorded IntelliJ IDEA and DataGrip tree order',
   const ordered = mode => Array.from(catalog.orderSettingsPages(pages.filter(page => (!page.mode || page.mode === mode) &&
     !page.newProjectOnly), mode), page => page.id);
   const colors = mode => ['color-scheme:', ...load('./rocketbrainColorSchemeData.js').colorSchemePageOrder[mode].map(name => `color-scheme:${name}`)];
+  const styles = (...names) => names.map(name => `code-style:${name}`);
   const recorded = (group, ...names) => names.map(name => `recorded:${group} > ${name}`);
   // orig-idea/settings-tree-0226.json: Appearance & Behavior, Keymap, Editor, Plugins, Version Control, Build, Execution,
   // Deployment, Languages & Frameworks, ..., Advanced Settings. The Database pages the original does not list come last.
@@ -72,7 +73,9 @@ test('Settings pages follow the recorded IntelliJ IDEA and DataGrip tree order',
     'language-region', 'passwords', 'process-elevation', 'server-certificates', 'updates', 'file-colors', 'file-scopes', 'notifications', 'data-editor-appearance', 'quick-lists', 'required-plugins', 'trusted-locations',
     'path-variables', 'presentation-assistant', 'keymap',
     'editor-general', 'editor-auto-import', 'editor-appearance', 'editor-breadcrumbs', 'code-completion', 'code-completion-popup', 'code-completion-inline', 'editor-code-folding', 'editor-console', 'editor-tabs', 'editor-gutter-icons', 'editor-postfix-completion', 'editor-smart-keys',
-    ...recorded('Editor > General > Smart Keys', 'YAML', 'JSON', 'Markdown', 'HTML/CSS', 'JavaScript'), 'editor-sticky-lines', 'editor-code-editing', 'editor-font', ...colors('java'), 'editor-code-style', 'code-style-other', 'file-encodings', 'editor-live-templates', 'file-types', 'copyright', 'recorded:Editor > Copyright > Copyright Profiles', 'copyright-formatting',
+    ...recorded('Editor > General > Smart Keys', 'YAML', 'JSON', 'Markdown', 'HTML/CSS', 'JavaScript'), 'editor-sticky-lines', 'editor-code-editing', 'editor-font', ...colors('java'), 'editor-code-style',
+    ...styles('Java', 'Kotlin', 'EditorConfig', 'Gradle Declarative Configuration', 'Groovy', 'HTML', 'HTTP Request', 'JavaScript', 'JSON', 'Markdown', 'Mermaid', 'Properties',
+      'Shell Script', 'Style Sheets > CSS', 'TOML', 'TypeScript', 'XML', 'YAML'), 'code-style-other', 'file-encodings', 'editor-live-templates', 'file-types', 'copyright', 'recorded:Editor > Copyright > Copyright Profiles', 'copyright-formatting',
     ...recorded('Editor > Copyright > Formatting', 'CSS', 'DTD', 'Groovy', 'HTML', 'Java', 'JavaScript', 'Kotlin', 'Properties', 'Shell Script', 'SPI', 'SVG', 'TypeScript', 'XHTML', 'XML'),
     'emmet', 'emmet-css', 'emmet-html', 'emmet-jsx', 'language-injections', 'recorded:Editor > Language Injections > Advanced', 'natural-languages', 'grammar-style', 'spelling', 'reader-mode', 'textmate-bundles', 'todo', 'plugins', 'vcs-changelists', 'vcs-commit', 'vcs-confirmation-java', 'version-control', 'vcs-file-status-colors', 'vcs-issue-navigation', 'vcs-shelf', 'git',
     'github-accounts', 'recorded:Version Control > GitLab', 'recorded:Build, Execution, Deployment > Build Tools', 'build-tools-maven',
@@ -111,7 +114,9 @@ test('Settings pages follow the recorded IntelliJ IDEA and DataGrip tree order',
     'server-certificates', 'updates', 'file-colors', 'file-scopes', 'notifications',
     'data-editor-appearance', 'quick-lists', 'required-plugins', 'trusted-locations', 'path-variables', 'presentation-assistant', 'keymap', 'editor-general', 'editor-auto-import', 'editor-appearance', 'editor-breadcrumbs', 'code-completion', 'code-completion-popup', 'code-completion-inline', 'editor-code-folding', 'editor-tabs', 'editor-gutter-icons', 'editor-output-console', 'editor-postfix-completion', 'editor-smart-keys',
     ...recorded('Editor > General > Smart Keys', 'YAML', 'JSON', 'Markdown', 'HTML/CSS'), 'recorded:database:Editor > General > Smart Keys > SQL', 'editor-sticky-lines', 'editor-code-editing',
-    'editor-font', ...colors('database'), 'editor-code-style', 'sql-code-style', 'code-style-other', 'file-encodings', 'editor-live-templates', 'file-types', 'editor-inlay-hints', 'duplicates', 'language-injections', 'natural-languages', 'grammar-style', 'spelling', 'reader-mode', 'textmate-bundles', 'todo', 'plugins', 'vcs-changelists', 'vcs-commit', 'vcs-confirmation-datagrip', 'version-control', 'vcs-file-status-colors', 'vcs-issue-navigation', 'vcs-shelf', 'git',
+    'editor-font', ...colors('database'), 'editor-code-style', 'sql-code-style',
+    ...styles('SQL > SQL:2016, Generic', 'SQL > Apache Derby', 'SQL > Db2', 'SQL > H2', 'SQL > HSQLDB', 'SQL > MS SQL Server, MS Azure', 'SQL > MySQL, MariaDB', 'SQL > Oracle',
+      'SQL > PostgreSQL, Greenplum, Redshift', 'SQL > SQLite', 'SQL > Sybase ASE', 'HTML', 'JSON', 'Markdown', 'Mermaid', 'XML', 'YAML'), 'code-style-other', 'file-encodings', 'editor-live-templates', 'file-types', 'editor-inlay-hints', 'duplicates', 'language-injections', 'natural-languages', 'grammar-style', 'spelling', 'reader-mode', 'textmate-bundles', 'todo', 'plugins', 'vcs-changelists', 'vcs-commit', 'vcs-confirmation-datagrip', 'version-control', 'vcs-file-status-colors', 'vcs-issue-navigation', 'vcs-shelf', 'git',
     ...recorded('database:Languages', 'Markdown', 'Mermaid', 'Schemas and DTDs', 'Schemas and DTDs > Default XML Schemas', 'Schemas and DTDs > JSON Schema Mappings',
       'Schemas and DTDs > Remote JSON Schemas', 'Schemas and DTDs > XML Catalog', 'XSLT', 'XSLT File Associations'),
     // The pages DataGrip shows as IntelliJ IDEA does are one page for both.

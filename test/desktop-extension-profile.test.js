@@ -104,6 +104,13 @@ test('Desktop projection removes exclusive extension contributions and leaves or
   assert.equal(contributions.configurationDefaults['emmet.triggerExpansionOnTab'], true);
   // Settings > Editor > General defaults of the originals (docs/desktop-02460-editor-general.md).
   assert.equal(contributions.configurationDefaults['editor.scrollBeyondLastLine'], false);
+  // orig-idea/code-style-0291: Tabs and Indents of JSON (4, 2) and Shell Script (2, 2), Spaces and Punctuation of JavaScript, HTML > Other.
+  assert.deepEqual(contributions.configurationDefaults['[json]'], { 'editor.indentSize': 2 });
+  assert.deepEqual(contributions.configurationDefaults['[shellscript]'], { 'editor.tabSize': 2, 'editor.indentSize': 2 });
+  assert.equal(contributions.configurationDefaults['javascript.format.insertSpaceAfterOpeningAndBeforeClosingNonemptyBraces'], false);
+  assert.equal(contributions.configurationDefaults['typescript.preferences.quoteStyle'], 'double');
+  assert.equal(contributions.configurationDefaults['html.format.wrapAttributes'], 'aligned-multiple');
+  assert.equal(contributions.configurationDefaults['html.format.maxPreserveNewLines'], 2);
   assert.equal(contributions.configurationDefaults['editor.cursorSurroundingLines'], 1);
   assert.equal(contributions.configurationDefaults['editor.smoothScrolling'], true);
   // Settings > Editor > Code Editing (docs/desktop-02470-code-editing.md).

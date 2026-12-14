@@ -26,7 +26,7 @@ const open = async (mode, page) => {
 test('the Settings tree marks the rows the originals apply to the current project only', async () => {
   const datagrip = await open('datagrip', 'editor-general');
   assert.deepEqual(datagrip.rows().map(row => row.attributes.get('aria-label')).filter(label => /^(Editor|Version Control)/.test(label)),
-    ['Editor', 'Editor > General', 'Editor > Code Editing', 'Editor > Color Scheme', 'Editor > Live Templates', 'Editor > File Types', 'Editor > Inlay Hints',
+    ['Editor', 'Editor > General', 'Editor > Code Editing', 'Editor > Color Scheme', 'Editor > Code Style', 'Editor > Live Templates', 'Editor > File Types', 'Editor > Inlay Hints',
       'Editor > Duplicates', 'Editor > Language Injections', 'Editor > Natural Languages', 'Editor > Reader Mode', 'Editor > TextMate Bundles', 'Version Control']);
   // Reader Mode keeps its mark in both originals, also once opened (orig-dg/settings-reader-mode-0278.png).
   assert.deepEqual(datagrip.marked(), ['Editor > Inlay Hints', 'Editor > Language Injections', 'Editor > Reader Mode', 'Version Control']);
