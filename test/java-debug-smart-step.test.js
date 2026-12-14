@@ -21,6 +21,12 @@ test('Java step filter defaults merge with exact per-session overrides and legac
     { skipClasses: [], skipSynthetics: false, classNameFilters: ['*.Generated', '*.Generated'] }),
   { skipClasses: ['*.Generated'], skipSynthetics: false, allowClasses: ['*.Main'] });
   assert.throws(() => mergeStepFilters({ skipClasses: ['lib.*.internal'] }), /leading\/trailing wildcards/);
+  // Settings > Debugger > Stepping: a cleared box keeps its class in the list, and the list's own box turns all of it off.
+  assert.deepEqual(mergeStepFilters({ skipClasses: ['lib.*', 'gen.*'], inactiveClasses: ['gen.*'] }), { skipClasses: ['lib.*'] });
+  assert.deepEqual(mergeStepFilters({ skipClasses: ['lib.*'], useSkipClasses: false, skipSynthetics: true }), { skipClasses: [], skipSynthetics: true });
+  assert.deepEqual(mergeStepFilters({ skipClasses: ['lib.*'], useSkipClasses: false }, { skipClasses: ['own.*'] }), { skipClasses: ['own.*'] });
+  const defaults = require('../package.json').contributes.configuration.properties['rocketbrain.java.stepFilters'].default;
+  assert.deepEqual(mergeStepFilters(defaults), defaults);
   assert.throws(() => mergeStepFilters({ skipConstructors: 'true' }), /true or false/);
   assert.deepEqual(stepTargets({ targets: [{ id: 1, label: 'call(\n)', line: 20, column: 14 }, { id: 0, label: 'invalid' }] }),
     [{ id: 1, label: 'call( )', line: 20, column: 14 }]);

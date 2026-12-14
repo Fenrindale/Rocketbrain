@@ -114,7 +114,7 @@ const schemeDefaultTokens: Record<string, string> = {
 	'Identifiers > Local variable': 'variable.other.readwrite, variable.other.definition | variable', 'Identifiers > Parameter': 'variable.parameter | parameter',
 	'Identifiers > Predefined symbol': 'support.constant, support.variable | variable.defaultLibrary',
 	// Operators are keyword.operator, so the kinds of keywords are named one by one.
-	'Keyword': 'keyword.control, keyword.other, keyword.reserved, keyword.module, keyword.declaration, storage, storage.type, storage.modifier, constant.language, variable.language | keyword, modifier',
+	'Keyword': 'keyword.control, keyword.other, keyword.reserved, keyword.module, keyword.declaration, storage, storage.type, storage.type.primitive, storage.modifier, constant.language, variable.language | keyword, modifier',
 	'Markup > Attribute': 'entity.other.attribute-name', 'Markup > Entity': 'constant.character.entity', 'Markup > Tag': 'entity.name.tag, punctuation.definition.tag',
 	'Metadata': 'storage.type.annotation, punctuation.definition.annotation, punctuation.decorator | annotation, decorator',
 	'Number': 'constant.numeric | number', 'String > Escape sequence > Invalid': 'invalid.illegal.unrecognized-string-escape',
@@ -143,7 +143,7 @@ const schemeLanguages: Record<string, SchemeLanguage> = {
 		'Class Fields > Constant (static final field)': '| property.static.readonly', 'Class Fields > Instance field': 'variable.other.object.property | property',
 		'Class Fields > Instance final field': '| property.readonly', 'Class Fields > Record component': '| recordComponent', 'Class Fields > Static field': '| property.static',
 		'Classes and Interfaces > Abstract class': '| class.abstract',
-		'Classes and Interfaces > Class': 'entity.name.type.class, entity.other.inherited-class, storage.type.java, storage.type.generic | class',
+		'Classes and Interfaces > Class': 'entity.name.type.class, entity.other.inherited-class, storage.type.java, storage.type.generic, storage.type.object | class',
 		'Classes and Interfaces > Enum': 'entity.name.type.enum | enum', 'Classes and Interfaces > Interface': '| interface', 'Classes and Interfaces > Record': 'entity.name.type.record | record',
 		'Comments > Block comment': '=', 'Comments > JavaDoc > Tag': 'keyword.other.documentation', 'Comments > JavaDoc > Tag value': 'comment.block variable.parameter',
 		'Comments > JavaDoc > Text': commentMark('comment.block.javadoc'), 'Comments > Line comment': '=', 'Keyword': '=', 'Methods > Abstract method': '| method.abstract',
@@ -296,6 +296,8 @@ export function buildColorScheme(mode: 'java' | 'database'): { pages: readonly s
 	return { pages, rows, byId };
 }
 
+// Names the grammars file under the keywords, which are plain text in the originals.
+const schemePlainScopes: readonly string[] = ['java', 'groovy'].flatMap(id => ['package', 'import'].map(kind => `source.${id} storage.modifier.${kind}`));
 const scopeMatches = (scope: string, selector: string) => scope === selector || scope.startsWith(`${selector}.`);
 // How well a theme rule's selector fits a token whose scopes lead to depth: the length of its last part, then its parents'.
 const selectorScore = (selector: string, scopes: readonly string[], depth: number): number[] | undefined => {
@@ -413,8 +415,8 @@ export function createColorSchemePages(host: any, ctx: ColorSchemeContext) {
 	let current = '', menuOpen = false;
 	const targetOf = (row: SchemeAttribute) => row.target ? scheme.byId.get(row.target) : undefined;
 	const bound = (row: SchemeAttribute) => Boolean(row.colors || row.scopes);
-	const ruleName = (row: SchemeAttribute) => `Rocketbrain: ${row.page} > ${row.path}`;
-	const inheritedSuffix = ' (inherited)';
+	const rulePrefix = 'Rocketbrain: ', inheritedSuffix = ' (inherited)', keptSuffix = ' (kept)';
+	const ruleName = (row: SchemeAttribute) => `${rulePrefix}${row.page} > ${row.path}`;
 	const read = (key: string, saved: boolean) => plainObject(saved ? ctx.saved(key) : ctx.value(key));
 	const ownRuleList = (saved = false) => { const rules = read(schemeTokensKey, saved).textMateRules; return Array.isArray(rules) ? rules as SchemeRule[] : []; };
 	const ownRule = (row: SchemeAttribute, saved = false) => {
@@ -531,6 +533,47 @@ export function createColorSchemePages(host: any, ctx: ColorSchemeContext) {
 			const value = valueOf(parent), style = { foreground: `#${(value.foreground ?? textColor()).toLowerCase()}`, fontStyle: fontStyleOf(value) };
 			if (rule.settings?.foreground !== style.foreground || rule.settings?.fontStyle !== style.fontStyle) putStyle(row, style, true);
 		}
+		keepOthers();
+	};
+	// A rule also reaches narrower scopes: storage.type.annotation is a kind of storage.type. An attribute that does not take its
+	// values from the changed one keeps the look it has without that rule, in a rule of its own after the others.
+	const keepOthers = () => {
+		const tokens = read(schemeTokensKey, false), list = ownRuleList(), chosen = list.filter(rule => !rule?.name?.endsWith(keptSuffix));
+		const mine = chosen.filter(rule => rule?.name?.startsWith(rulePrefix)), others = chosen.filter(rule => !mine.includes(rule)), kept: SchemeRule[] = [];
+		const styleAt = (rules: readonly SchemeRule[], scope: string): SchemeStyle => {
+			const { foreground, fontStyle = '' } = resolveSchemeStyle([...ctx.themeRules(), ...customTokenRules({ ...tokens, textMateRules: rules }, ctx.themeName())], scope.split(' '));
+			return { foreground: `#${(hexText(foreground ?? '') ?? textColor()).toLowerCase()}`, fontStyle };
+		};
+		const same = (a: SchemeStyle, b: SchemeStyle) => a.foreground === b.foreground && a.fontStyle === b.fontStyle;
+		const taken = new Set(mine.flatMap(rule => typeof rule.scope === 'string' ? [rule.scope] : rule.scope ?? []));
+		const names = new Set([...taken].map(scope => scope.slice(scope.lastIndexOf(' ') + 1)));
+		const reached = (scope: string) => !taken.has(scope) && scope.split(' ').some(part => [...names].some(name => scopeMatches(part, name)));
+		const keep = (name: string, scopes: readonly string[], sources: readonly SchemeRule[]) => {
+			const held = new Map<string, { scope: string[]; settings: SchemeStyle }>();
+			for (const scope of scopes) {
+				const alone = styleAt([...others, ...sources], scope);
+				if (same(alone, styleAt([...others, ...mine, ...kept], scope))) continue;
+				const key = JSON.stringify(alone); held.set(key, { scope: [...held.get(key)?.scope ?? [], scope], settings: alone });
+			}
+			for (const { scope, settings } of held.values()) kept.push({ name: name + keptSuffix, scope, settings });
+		};
+		if (taken.size) {
+			for (const row of scheme.byId.values()) {
+				const scopes = (row.scopes ?? []).filter(reached);
+				if (!scopes.length || ownRule(row)) continue;
+				// The attributes it takes its values from, as far as they look the same without any of these rules.
+				const sources: SchemeRule[] = [];
+				for (let at = row, parent = targetOf(at); parent?.scopes?.length && at.scopes?.length && sources.length < 9 && same(styleAt(others, at.scopes[0]), styleAt(others, parent.scopes[0])); at = parent, parent = targetOf(at)) {
+					const rule = ownRule(parent); if (rule) sources.push(rule);
+				}
+				keep(ruleName(row), scopes, sources);
+			}
+			keep(`${rulePrefix}Package names`, schemePlainScopes.filter(reached), []);
+		}
+		const next = [...chosen, ...kept];
+		if (JSON.stringify(next) === JSON.stringify(list)) return;
+		if (next.length) tokens.textMateRules = next; else delete tokens.textMateRules;
+		stage(schemeTokensKey, tokens);
 	};
 	// A part that gets back the value it has without the user's rule leaves the rule.
 	const editStyle = (row: SchemeAttribute, change: SchemeStyle) => {
@@ -588,6 +631,7 @@ export function createColorSchemePages(host: any, ctx: ColorSchemeContext) {
 			for (const key of Object.values(row.colors ?? {})) if (ownColor(key)) putColor(key, undefined);
 			if (row.scopes) putStyle(row, undefined);
 		}
+		keepOthers();
 	};
 
 	const select = (path: string | undefined, focus = true) => {
@@ -949,6 +993,7 @@ export function createColorSchemePages(host: any, ctx: ColorSchemeContext) {
 				const rule = ownRule(row, true), semantic = ownSemantic(row, true);
 				putStyle(row, rule?.settings ?? (semantic && semanticStyle(semantic)), Boolean(rule?.name?.endsWith(inheritedSuffix)));
 			}
+			keepOthers();
 			for (const row of rowsOf(id)) detached.delete(row);
 			opened.clear();
 		},

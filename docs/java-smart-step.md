@@ -5,3 +5,5 @@ Pause in the top Java frame at a line that calls several methods. Run **Rocketbr
 Set `rocketbrain.java.stepFilters` in Settings to skip package or class locations. For example, set `skipClasses` to `["com.example.vendor.*", "com.example.logging.ExactWrapper"]`. To restrict stepping to matching patterns, use `allowClasses`. A class must match every include pattern when includes are configured. You can also skip synthetic methods, static initializers or constructors. A `stepFilters` object in `launch.json` overrides the matching fields for that session.
 
 Smart Step selects by the resolved method signature. Repeated invocations of the same signature can share a runtime target. Class filters still apply to the chosen call, and attached sources must match the running classes. Java async submission chains require a separate runtime trace.
+
+Settings › Build, Execution, Deployment › Debugger › Stepping edits the same setting. `inactiveClasses` names the entries of `skipClasses` that stay in the list but are not used, and `useSkipClasses: false` turns the whole list off.

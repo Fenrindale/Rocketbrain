@@ -2,7 +2,7 @@
   "name": "rocketbrain",
   "displayName": "Rocketbrain",
   "description": "Independent Java/Spring and MySQL/MariaDB workbench with reviewed Java refactoring, project/build/run tools and database authoring.",
-  "version": "0.305.147",
+  "version": "0.305.148",
   "repository": { "type": "git", "url": "https://github.com/Fenrindale/Rocketbrain.git" },
   "homepage": "https://github.com/Fenrindale/Rocketbrain",
   "bugs": { "url": "https://github.com/Fenrindale/Rocketbrain/issues" },
@@ -4516,13 +4516,18 @@
         },
         "rocketbrain.java.stepFilters": {
           "type": "object",
-          "default": {},
+          "default": {
+            "skipSynthetics": true,
+            "skipClasses": ["com.sun.*", "java.*", "javax.*", "org.omg.*", "sun.*", "jdk.internal.*", "junit.*", "org.junit.*", "org.mockito.*", "kotlin.*", "kotlinx.*"]
+          },
           "scope": "window",
           "additionalProperties": false,
           "description": "Default per-session Java step filters. A stepFilters field in launch.json overrides the matching setting.",
           "properties": {
             "allowClasses": { "type": "array", "items": { "type": "string" }, "description": "Restrict Java step locations to classes matching every pattern." },
             "skipClasses": { "type": "array", "items": { "type": "string" }, "description": "Exclude Java classes or packages by exact name or a leading/trailing wildcard." },
+            "inactiveClasses": { "type": "array", "items": { "type": "string" }, "description": "Entries of skipClasses that are kept in the list but not used." },
+            "useSkipClasses": { "type": "boolean", "description": "Set to false to step into the classes listed in skipClasses." },
             "skipSynthetics": { "type": "boolean", "description": "Skip compiler-generated methods during Java step-in." },
             "skipStaticInitializers": { "type": "boolean", "description": "Skip Java static initializers during step-in." },
             "skipConstructors": { "type": "boolean", "description": "Skip Java constructors during step-in." }

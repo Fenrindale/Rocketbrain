@@ -45,6 +45,7 @@ import { createCsvFormatsPage, createDatabaseMiscPage, keepTableFocus, databaseA
 import { createMenusToolbarsController } from './rocketbrainMenusToolbars.js';
 import { createQuickListsPage } from './rocketbrainQuickListsPage.js';
 import { createFileColorPainter, createFileColorsPage, fileColorHook } from './rocketbrainFileColors.js';
+import { mergeSetting, recordedPageId, recordedSettingsPages, type RecordedPageContext } from './rocketbrainRecordedPages.js';
 import { colorSchemePagePrefix, createColorSchemePages, type SchemeRule } from './rocketbrainColorSchemePages.js';
 import { buildSettingsTree, createSettingsTree } from './rocketbrainSettingsTree.js';
 import { createSqlCodeStylePage } from './rocketbrainSqlCodeStylePage.js';
@@ -996,6 +997,8 @@ Registry.as<{ registerDefaultConfigurations(defaults: { overrides: Record<string
 		'workbench.editor.enablePreview': false,
 		// Their editors draw brackets in the colors of Editor > Color Scheme, not in a color for each nesting level.
 		'editor.bracketPairColorization.enabled': false,
+		// Their Tools > Diff & Merge leaves Context lines at 4.
+		'diffEditor.hideUnchangedRegions.contextLineCount': 4,
 		// Their Code Completion > Popup leaves Insert selected suggestion by pressing space, dot, or other context-dependent
 		// keys off: a dot or a space is typed, not used to accept the suggestion.
 		'editor.acceptSuggestionOnCommitCharacter': false,
@@ -15257,7 +15260,7 @@ class RocketbrainWorkbench {
 			(forNewProjects ? page.newProjectOnly === true : page.newProjectOnly !== true) && (
 			page.id === 'version-control' || page.id === 'github-accounts' ||
 			page.id === 'plugins' || page.id === 'keymap' || page.id === 'quick-lists' || page.id === 'file-colors' ||
-			page.id === 'menus-toolbars' || page.id === 'file-scopes' || page.id.startsWith(colorSchemePagePrefix) ||
+			page.id === 'menus-toolbars' || page.id === 'file-scopes' || page.id.startsWith(colorSchemePagePrefix) || page.searchText ||
 			page.note || page.fields.some(fieldAvailable))), this.currentMode());
 		const layoutValue = (key: string): boolean | string => {
 			if (key === mainMenuPlacementStorageKey) return this.compactMainMenu.compact ? 'hamburger' : this.mainMenuPlacement;
@@ -15563,7 +15566,7 @@ class RocketbrainWorkbench {
 			} });
 		const renderNavigation = () => {
 			const term = search.value.trim().toLocaleLowerCase();
-			const visible = pages.filter(page => !term || page.path.join(' ').toLocaleLowerCase().includes(term) ||
+			const visible = pages.filter(page => !term || page.path.join(' ').toLocaleLowerCase().includes(term) || page.searchText?.().toLocaleLowerCase().includes(term) ||
 				page.fields.some(field => `${field.section || ''} ${field.label} ${field.key}`.toLocaleLowerCase().includes(term)));
 			settingsTree.build(visible, Boolean(term));
 			if (!settingsTree.has(selectedPage) && visible.length) selectedPage = visible[0].id;
@@ -16155,6 +16158,17 @@ class RocketbrainWorkbench {
 						fontChoices(editorFont, family => fontAvailable(this.root.ownerDocument, family)), editorFont);
 				} }),
 		};
+		const openPage = (path: string) => {
+			const target = pages.find(page => page.path.join(' > ') === path);
+			if (target) { selectedPage = target.id; renderNavigation(); renderPage(); }
+		};
+		const recordedPage: RecordedPageContext = { content, layer: () => this.root, redraw: () => { renderPage(); updateFooter(); },
+			value: key => mergeSetting(configuration.inspect<unknown>(key)?.defaultValue, stagedValue(key)), stage: stageValue,
+			state: { classRow: -1, customBrowser: false } };
+		for (const page of recordedSettingsPages) if (!page.mode || page.mode === this.currentMode()) systemPages[recordedPageId(page)] =
+			createDatabaseMiscPage(this, { content, title: page.path.replaceAll(' > ', ' › '), className: 'rb-dbmisc-recorded', height: page.height, openPage,
+				rows: () => page.rows(this.currentMode() === 'java' ? 611 : 625, recordedPage), value: recordedPage.value, stage: stageValue, saved: savedValue });
+		systemPages['csv-formats-java'] = createCsvFormatsPage(this, { content, title: 'Tools › CSV Formats' });
 		// Trusted Locations: the folders workspace trust trusts, saved on Apply like the other drafts.
 		const trustedLocationsPage = createTrustedLocationsPage(this, { content, java: this.currentMode() === 'java', layer: () => this.root,
 			// Code OSS keeps the drive letter in lower case; the list writes it as Windows does (the installed 0.274.0 showed d:\).
@@ -16182,11 +16196,7 @@ class RocketbrainWorkbench {
 				const color = typeof theme.getDefault === 'function' ? theme.colorMap?.[key] ?? theme.getDefault(key) : theme.getColor(key);
 				return color === undefined || color === null ? undefined : String(color);
 			},
-			themeRules: () => ((this.themes.getColorTheme() as any).themeTokenColors ?? []) as readonly SchemeRule[],
-			openPage: path => {
-				const target = pages.find(page => page.path.join(' > ') === path);
-				if (target) { selectedPage = target.id; renderNavigation(); renderPage(); }
-			},
+			themeRules: () => ((this.themes.getColorTheme() as any).themeTokenColors ?? []) as readonly SchemeRule[], openPage,
 		});
 		const fileStatusColorsPage = createFileStatusColorsPage(this, {
 			content, value: stagedValue, stage: stageCustomization,
@@ -17144,6 +17154,7 @@ class RocketbrainWorkbench {
 				case 'http-proxy': httpProxyPage.reset(); break;
 				case 'trusted-locations': trustedLocationsPage.reset(); break;
 			}
+			recordedPage.state.customBrowser = false;
 			message = ''; renderNavigation(); renderPage(); updateFooter();
 		};
 		const revertLink = this.element('button', 'rb-settings-revert-link'); revertLink.type = 'button';

@@ -17006,7 +17006,7 @@ test('confirmations use the in-window dialog by default, as IntelliJ draws its o
   // The registration runs in its own realm, so compare plain copies.
   assert.deepEqual(JSON.parse(JSON.stringify(workbench.configurationDefaults)),
     [{ overrides: { 'window.dialogStyle': 'custom', 'workbench.tree.expandMode': 'doubleClick',
-      'workbench.list.openMode': 'doubleClick', 'workbench.editor.enablePreview': false, 'editor.bracketPairColorization.enabled': false,
+      'workbench.list.openMode': 'doubleClick', 'workbench.editor.enablePreview': false, 'editor.bracketPairColorization.enabled': false, 'diffEditor.hideUnchangedRegions.contextLineCount': 4,
       'editor.acceptSuggestionOnCommitCharacter': false, 'breadcrumbs.filePath': 'off', 'editor.foldingImportsByDefault': true, 'terminal.integrated.tabs.enabled': false, 'editor.wordWrapColumn': 120, 'editor.rulers': [120],
       'window.confirmBeforeClose': 'keyboardOnly' } }]);
 });

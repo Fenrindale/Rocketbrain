@@ -239,8 +239,32 @@ test('an attribute made to inherit follows its source', async () => {
   view.select('Class name');
   assert.equal(view.swatch('Foreground').textContent, 'EEEEEE');
   await view.apply();
-  const names = view.values.get('editor.tokenColorCustomizations').textMateRules.map(rule => [rule.name, rule.settings.foreground]);
+  const names = view.values.get('editor.tokenColorCustomizations').textMateRules.filter(rule => !rule.name.endsWith(' (kept)')).map(rule => [rule.name, rule.settings.foreground]);
   assert.deepEqual(JSON.parse(JSON.stringify(names)).sort(), [['Rocketbrain: Language Defaults > Classes > Class name (inherited)', '#eeeeee'], ['Rocketbrain: Language Defaults > Identifiers > Default', '#eeeeee']]);
+});
+
+// Found in the installed 0.288.0: @Checked, @param and package names took the color, the bold and the underline of Keyword.
+test('a changed attribute leaves the ones under its scopes that do not inherit from it as they were', async () => {
+  const view = await open('intellij', 'color-scheme:Language Defaults');
+  view.select('Keyword');
+  view.pick('Foreground', '#ffb020'); view.tick('Bold', true);
+  const piece = text => view.all().find(element => view.has('rb-cs-piece')(element) && view.text(element) === text) ?? view.all().find(element => view.has('rb-cs-part')(element) && view.text(element) === text);
+  assert.equal(page.resolveSchemeStyle([{ scope: 'storage.type', settings: { foreground: '#111111' } }], ['storage.type.annotation']).foreground, '#111111');
+  await view.apply();
+  const saved = () => JSON.parse(JSON.stringify(view.values.get('editor.tokenColorCustomizations').textMateRules));
+  const style = (...scopes) => { const { foreground, fontStyle } = page.resolveSchemeStyle([...theme.themeTokenColors, ...saved()], scopes); return [foreground?.toLowerCase(), fontStyle ?? '']; };
+  assert.deepEqual(style('source.java', 'storage.modifier.java'), ['#ffb020', 'bold']);
+  assert.deepEqual(style('source.java', 'storage.type.primitive.java'), ['#ffb020', 'bold'], 'void and int are keywords');
+  assert.deepEqual(style('source.java', 'storage.type.annotation.java'), ['#b6a5e8', ''], 'the color the theme gives it through storage.type');
+  assert.deepEqual(style('source.java', 'comment.block.javadoc.java', 'keyword.other.documentation.javadoc.java'), ['#b6a5e8', '']);
+  assert.deepEqual(style('source.java', 'storage.modifier.package.java'), ['#b6a5e8', '']);
+  assert.deepEqual(style('source.java', 'storage.type.java'), ['#b6a5e8', ''], 'a class name');
+  assert.ok(piece('class'));
+  // The kept rules do not mark other pages, and go with the rule that needed them.
+  assert.equal(view.button('Revert changes'), undefined);
+  view.pick('Foreground', '#b6a5e8'); view.tick('Bold', false);
+  await view.apply();
+  assert.equal(view.values.has('editor.tokenColorCustomizations'), false);
 });
 
 test('an attribute Rocketbrain cannot draw keeps the recorded options, off', async () => {

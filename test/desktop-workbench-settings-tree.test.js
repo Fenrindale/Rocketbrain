@@ -31,11 +31,11 @@ const open = async (settings = {}, options = {}) => {
 test('Settings opens with only the path to the selected row unfolded and the focus on that row', async () => {
   const view = await open();
   assert.deepEqual(view.shown(), ['Database -', '  Query Execution + <', '  Data Editor and Viewer', '  Database Explorer', '  CSV Formats', '  AI Tools',
-    '  Query Files and Consoles', '  SQL Dialects', '  SQL Resolution Scopes', '  Other', 'Appearance & Behavior +', 'Keymap', 'Editor +', 'Plugins', 'Version Control +', 'Tools +', 'Advanced Settings']);
+    '  Query Files and Consoles', '  SQL Dialects', '  SQL Resolution Scopes', '  Other', 'Appearance & Behavior +', 'Keymap', 'Editor +', 'Plugins', 'Version Control +', 'Tools +', 'Backup and Sync', 'Advanced Settings']);
   assert.equal(view.active(), view.row('Query Execution'));
   assert.equal(view.row('Database').className.split(' ').includes('rb-settings-page-top'), true, 'top rows are bold');
   assert.equal(view.row('Query Execution').className.split(' ').includes('rb-settings-page-top'), false);
-  assert.deepEqual(view.rows().map(element => element.tabIndex), [-1, 0, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1]);
+  assert.deepEqual(view.rows().map(element => element.tabIndex), [-1, 0, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1]);
 });
 
 test('arrows move through the rows; Right and Left unfold, go in, go out and fold', async () => {

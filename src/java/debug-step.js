@@ -8,8 +8,8 @@ const FORCE_STEP_REQUEST = 'rocketbrain/forceStepInto';
 const FORCE_OVER_REQUEST = 'rocketbrain/forceStepOver';
 const FORCE_CURSOR_REQUEST = 'rocketbrain/forceRunToCursor';
 
-const filters = ['allowClasses', 'skipClasses', 'classNameFilters'];
-const options = ['skipSynthetics', 'skipStaticInitializers', 'skipConstructors'];
+const filters = ['allowClasses', 'skipClasses', 'inactiveClasses', 'classNameFilters'];
+const options = ['skipSynthetics', 'skipStaticInitializers', 'skipConstructors', 'useSkipClasses'];
 
 function stepFilterFields(value) {
   if (value === undefined || value === null) return {};
@@ -29,7 +29,10 @@ function stepFilterFields(value) {
     if (typeof value[key] !== 'boolean') throw Error('Use true or false for ' + key + '.');
     result[key] = value[key];
   }
-  return result;
+  // Settings keeps the classes whose box is cleared, and the whole list when its own box is. The debugger gets the rest.
+  const { inactiveClasses = [], useSkipClasses = true, ...effective } = result;
+  if (effective.skipClasses) effective.skipClasses = useSkipClasses ? effective.skipClasses.filter(pattern => !inactiveClasses.includes(pattern)) : [];
+  return effective;
 }
 
 function mergeStepFilters(workspace, launch) {

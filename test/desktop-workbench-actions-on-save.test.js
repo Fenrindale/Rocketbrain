@@ -58,7 +58,7 @@ test('DataGrip lists Reformat code under Action and Activated On, with the autos
   const tree = view.byClass('rb-settings-page');
   const row = tree.find(item => item.attributes.get('aria-label') === 'Tools > Actions on Save');
   assert.equal(row.attributes.get('aria-selected'), 'true');
-  assert.equal(tree[tree.indexOf(row) - 1].attributes.get('aria-label'), 'Tools');
+  assert.equal(tree[tree.indexOf(row) - 1].attributes.get('aria-label'), 'Tools > Build Tools');
 });
 
 test('IntelliJ IDEA lists its nine actions with their notes and links', async () => {

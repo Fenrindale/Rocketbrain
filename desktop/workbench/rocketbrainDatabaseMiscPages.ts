@@ -9,29 +9,38 @@
 // A Rocketbrain setting behind a box: true or false (or the reverse), or one value against the rest, read from one property of an
 // object setting when prop is given (the sound of a signal). A list or object setting gives its own test and change instead
 // (Emmet's languages and filters): test says whether the box is ticked, change returns the setting with the box ticked or cleared.
-export type MiscSetting = { key: string; invert?: boolean; prop?: string; on?: unknown; off?: unknown;
+// A box that changes what other rows show draws the page again (redraws).
+export type MiscSetting = { key: string; invert?: boolean; prop?: string; on?: unknown; off?: unknown; redraws?: boolean;
 	test?: (value: unknown) => boolean; change?: (value: unknown, checked: boolean) => unknown };
 export type MiscGridLook = { family?: string; size?: number; lineHeight?: number; alternate: boolean; checkboxes: boolean };
 export type MiscRow =
-	| { kind: 'heading'; text: string; top: number; width?: number; left?: number }
-	| { kind: 'box'; text: string; top: number; left: number; checked: boolean; badge?: string; setting?: MiscSetting }
+	// folded: a group the original shows closed, with its arrow.
+	| { kind: 'heading'; text: string; top: number; width?: number; left?: number; folded?: boolean }
+	| { kind: 'box'; text: string; top: number; left: number; checked: boolean; badge?: string; aria?: string; room?: number; setting?: MiscSetting }
 	// A box over the boxes of its members (by setting key): checked when all of them are, mixed when some are; a click sets them all.
 	| { kind: 'group'; text: string; top: number; left: number; members: string[] }
-	| { kind: 'radio'; text: string; top: number; left: number; checked: boolean; title?: string }
+	| { kind: 'radio'; text: string; top: number; left: number; checked: boolean; title?: string; room?: number }
 	| { kind: 'comment'; text: string; top: number; left: number; width?: number; lines?: number }
 	| { kind: 'combo'; text: string; top: number; value: string; at: number; width: number; nameLeft?: number; height?: number; bare?: boolean; aria?: string;
 		setting?: { key: string; choices: string[]; read: (value: unknown) => string; write: (choice: string) => unknown; unavailable?: string[] }; enabledBy?: string }
+	| { kind: 'button'; text: string; top: number; left: number; width: number; run?: () => void }
+	// A slider over named marks. One with a setting behind it moves between them, up to the last mark Rocketbrain has a value for.
+	| { kind: 'slider'; text: string; top: number; at: number; width: number; ticks: string[]; value: number; aria?: string;
+		setting?: { key: string; last: number; read: (value: unknown) => number; write: (step: number) => unknown } }
 	// Fixed-width text in a frame, such as the copyright preview.
 	| { kind: 'code'; top: number; left: number; width: number; height: number; lines: string[] }
 	| { kind: 'field'; text: string; top: number; at: number; width: number; value?: string; nameLeft?: number; nameDy?: number; aria?: string;
-		icons?: string[]; placeholder?: string; setting?: { key: string; read: (value: unknown) => string; write: (text: string, current: unknown) => unknown }; enabledBy?: string;
+		icons?: string[]; placeholder?: string; setting?: { key: string; read: (value: unknown) => string; write: (text: string, current: unknown) => unknown }; enabledBy?: string | (() => boolean);
+		// The value as a color the field is filled with, and the arrows of a number field.
+		color?: boolean; spinner?: boolean;
 		// A search field with its magnifier at the left.
 		search?: boolean }
 	// A grid of sample rows with a Select All corner, column names and row numbers; look() reads the staged values it shows them with.
 	| { kind: 'grid'; top: number; left: number; width: number; height: number; columns: { name: string; width: number; numeric?: boolean }[];
 		rows: (string | number | boolean)[][]; look?: (value: (key: string) => unknown) => MiscGridLook }
-	| { kind: 'text'; text: string; top: number; left: number; link?: boolean }
-	| { kind: 'note'; text: string; top: number; left: number; width: number; lines?: number; lineHeight?: number; center?: boolean; icon?: string; end?: boolean }
+	// open: the path of another Settings page the line leads to. room: the space up to the next control on the line.
+	| { kind: 'text'; text: string; top: number; left: number; link?: boolean; open?: string; room?: number }
+	| { kind: 'note'; text: string; top: number; left: number; width: number; lines?: number; lineHeight?: number; center?: boolean; icon?: string; end?: boolean; open?: string }
 	// A row of tabs over the page (Grammar and Style); choosing one calls select and draws the page again.
 	| { kind: 'tabs'; top: number; left: number; width: number; tabs: { name: string; left: number }[]; selected: string; select?: (name: string) => void }
 	| { kind: 'tool'; icon: string; label: string; top: number; left: number; size?: number; run?: () => void }
@@ -48,12 +57,16 @@ export type MiscRow =
 		widths?: number[]; checkColumn?: boolean; mixed?: boolean[]; twisty?: boolean; bold?: boolean; divider?: number;
 		// An icon name as the first cell (TODO patterns), and the boxes in a column of their own at this place among the cells.
 		iconColumn?: boolean; boxColumn?: number;
+		// Column tracks as CSS writes them, the space before a plain list's names, a list that fills the page's left side with a line
+		// at its right only (Docker), and the depth of each row of an unfolded tree (Diagrams).
+		grid?: string; gap?: number; side?: boolean; levels?: number[];
 		// A table Rocketbrain edits (TODO patterns and filters): clicking a row selects it, a double click or Enter opens it, the boxes
 		// change their rows, and the tools with an action are enabled. Up and Down move the selection, Alt+Insert adds and Alt+Delete
 		// removes. Each change draws the page again.
 		live?: MiscLiveTable };
 export type MiscLiveTable = { label: string; select: (index: number) => void; open: (index: number) => void;
-	tools: Record<string, (() => void) | undefined>; check?: (index: number, checked: boolean) => void };
+	// A tool that opens a menu gets its own button to open it under.
+	tools: Record<string, ((tool?: HTMLElement) => void) | undefined>; check?: (index: number, checked: boolean) => void };
 
 // Tops and lefts from the top left of the page area under its title (y 85 and the page's left edge in the recordings), as the
 // originals place each control's box.
@@ -147,7 +160,7 @@ export function keepTableFocus(content: HTMLElement, redraw: () => void): void {
 	if (label) (content.querySelector(`.rb-dbmisc-table[aria-label="${label}"]`) as HTMLElement | null)?.focus();
 }
 export function createDatabaseMiscPage(host: any, ctx: { content: HTMLElement; title: string; rows: MiscRow[] | (() => MiscRow[]); className: string; height: number;
-	value?: (key: string) => unknown; stage?: (key: string, value: unknown) => void; saved?: (key: string) => unknown }) {
+	value?: (key: string) => unknown; stage?: (key: string, value: unknown) => void; saved?: (key: string) => unknown; openPage?: (path: string) => void }) {
 	const element = <K extends keyof HTMLElementTagNameMap>(tag: K, className: string): HTMLElementTagNameMap[K] =>
 		host.element(tag, className);
 	const place = (item: HTMLElement, top: number, left?: number, width?: number) => {
@@ -166,14 +179,25 @@ export function createDatabaseMiscPage(host: any, ctx: { content: HTMLElement; t
 		const root = element('div', `rb-dbmisc-page ${ctx.className}`); root.style.height = `${ctx.height}px`;
 		const toggles = new Map<string, { box: HTMLInputElement; set: (checked: boolean) => void }>();
 		// Controls a box turns on (Font, Size and Line height under Use custom font:) and previews drawn from the staged values.
-		const dependents: { control: HTMLInputElement | HTMLSelectElement; name?: HTMLElement; key: string }[] = [];
+		const dependents: { control: HTMLInputElement | HTMLSelectElement; name?: HTMLElement; on: () => boolean }[] = [];
 		const previews: (() => void)[] = [];
 		const changed = () => {
 			for (const item of dependents) {
-				const on = Boolean(ctx.value?.(item.key));
+				const on = item.on();
 				item.control.disabled = !on; item.name?.classList.toggle('rb-dbmisc-live', on);
 			}
 			for (const preview of previews) preview();
+		};
+		const tight: { item: HTMLElement; room: number }[] = [];
+		const enabler = (by: string | (() => boolean)) => typeof by === 'function' ? by : () => Boolean(ctx.value?.(by));
+		// A line that leads to another Settings page is a link the keyboard reaches too.
+		const leads = (item: HTMLElement, path: string | undefined) => {
+			const open = ctx.openPage;
+			if (!path || !open) return item;
+			item.classList.add('rb-dbmisc-live', 'rb-dbmisc-link', 'rb-dbmisc-open'); item.tabIndex = 0; item.setAttribute('role', 'link');
+			item.addEventListener('click', () => open(path));
+			item.addEventListener('keydown', (event: KeyboardEvent) => { if (event.key === 'Enter') { event.preventDefault(); open(path); } });
+			return item;
 		};
 		const stageAndRefresh = (key: string, value: unknown) => { ctx.stage?.(key, value); changed(); };
 		const groups: { box: HTMLInputElement; members: string[] }[] = [];
@@ -188,7 +212,9 @@ export function createDatabaseMiscPage(host: any, ctx: { content: HTMLElement; t
 		for (const row of typeof ctx.rows === 'function' ? ctx.rows() : ctx.rows) {
 			if (row.kind === 'heading') {
 				const line = place(element('div', 'rb-dbmisc-heading'), row.top, row.left, row.width);
-				line.append(text('rb-dbmisc-heading-text', row.text), element('span', 'rb-dbmisc-rule'));
+				if (row.folded) { const arrow = element('span', 'rb-dbmisc-fold codicon codicon-chevron-right'); arrow.setAttribute('aria-hidden', 'true'); line.append(arrow); }
+				if (row.text) line.append(text('rb-dbmisc-heading-text', row.text));
+				line.append(element('span', 'rb-dbmisc-rule'));
 				root.append(line);
 			} else if (row.kind === 'box') {
 				const label = place(element('label', 'rb-dbmisc-box'), row.top, row.left);
@@ -213,11 +239,19 @@ export function createDatabaseMiscPage(host: any, ctx: { content: HTMLElement; t
 						}
 						stage(setting.key, next);
 					};
-					box.addEventListener('change', () => { commit(); updateGroups(); });
+					box.addEventListener('change', () => {
+						commit(); updateGroups();
+						if (!setting.redraws) return;
+						const at = Array.from(root.querySelectorAll('.rb-dbmisc-box > .rb-dbmisc-check')).indexOf(box);
+						render(); (ctx.content.querySelectorAll('.rb-dbmisc-box > .rb-dbmisc-check')[at] as HTMLElement | undefined)?.focus();
+					});
 					toggles.set(setting.key, { box, set: checked => { box.checked = checked; commit(); } });
 					page.controls.set(setting.key, box);
 				}
-				label.append(box, text('rb-dbmisc-label', row.text));
+				if (row.aria) box.setAttribute('aria-label', row.aria);
+				const caption = text('rb-dbmisc-label', row.text);
+				if (row.room) tight.push({ item: caption, room: row.room - 28 });
+				label.append(box, caption);
 				if (row.badge) label.append(text('rb-dbmisc-badge', row.badge));
 				root.append(label);
 			} else if (row.kind === 'tabs') {
@@ -245,6 +279,29 @@ export function createDatabaseMiscPage(host: any, ctx: { content: HTMLElement; t
 					choose(tabs[(at + step + tabs.length) % tabs.length].name);
 				});
 				root.append(strip);
+			} else if (row.kind === 'button') {
+				const button = element('button', 'rb-clone-button rb-dbmisc-button'); place(button, row.top, row.left, row.width);
+				button.type = 'button'; button.textContent = row.text; button.disabled = !row.run;
+				if (row.run) button.addEventListener('click', row.run);
+				root.append(button);
+			} else if (row.kind === 'slider') {
+				// The marks stand 19 px inside the slider's ends, as the originals draw them.
+				const holder = place(element('div', 'rb-dbmisc-slider'), row.top, row.at, row.width), setting = row.setting;
+				const range = element('input', 'rb-dbmisc-range'); range.type = 'range'; range.min = '0'; range.max = String(row.ticks.length - 1); range.step = '1';
+				range.setAttribute('aria-label', row.aria ?? row.text); range.disabled = true;
+				const show = (step: number) => { range.value = String(step); range.setAttribute('aria-valuetext', row.ticks[step]); };
+				show(row.value);
+				if (setting && ctx.value && ctx.stage) {
+					const stage = stageAndRefresh;
+					show(setting.read(ctx.value(setting.key))); range.disabled = false; holder.classList.add('rb-dbmisc-live');
+					range.addEventListener('input', () => { const step = Math.min(Number(range.value), setting.last); show(step); stage(setting.key, setting.write(step)); });
+					page.controls.set(setting.key, range);
+				}
+				holder.append(range, ...row.ticks.map((tick, index) => {
+					const mark = text('rb-dbmisc-tick', tick); mark.setAttribute('aria-hidden', 'true'); mark.style.left = `${19 + index * (row.width - 38) / (row.ticks.length - 1)}px`;
+					return mark;
+				}));
+				root.append(holder);
 			} else if (row.kind === 'code') {
 				const frame = place(element('div', 'rb-dbmisc-code'), row.top, row.left, row.width);
 				frame.style.height = `${row.height}px`; frame.setAttribute('aria-disabled', 'true');
@@ -304,13 +361,16 @@ export function createDatabaseMiscPage(host: any, ctx: { content: HTMLElement; t
 				const label = place(element('label', 'rb-dbmisc-box rb-dbmisc-radio'), row.top, row.left);
 				const radio = element('input', 'rb-dbmisc-check'); radio.type = 'radio'; radio.checked = row.checked; radio.disabled = true;
 				if (row.title) label.title = row.title;
-				label.append(radio, text('rb-dbmisc-label', row.text));
+				const caption = text('rb-dbmisc-label', row.text);
+				if (row.room) tight.push({ item: caption, room: row.room - 28 });
+				label.append(radio, caption);
 				root.append(label);
 			} else if (row.kind === 'text') {
 				// A link with nothing behind it in Rocketbrain is drawn as the original draws it and does nothing.
 				const item = place(text(row.link ? 'rb-dbmisc-text rb-dbmisc-link' : 'rb-dbmisc-text', row.text), row.top, row.left);
-				if (row.link) item.setAttribute('aria-disabled', 'true');
-				root.append(item);
+				if (row.room) tight.push({ item, room: row.room });
+				if (row.link && !row.open) item.setAttribute('aria-disabled', 'true');
+				root.append(leads(item, row.open));
 			} else if (row.kind === 'note') {
 				// A paragraph in the dialog font; one that wraps keeps the recorded height, so the rows under it stay where they are.
 				const note = place(element('div', ['rb-dbmisc-note', row.center ? 'rb-dbmisc-center' : '', row.end ? 'rb-dbmisc-end' : ''].filter(Boolean).join(' ')), row.top, row.left, row.width);
@@ -318,7 +378,7 @@ export function createDatabaseMiscPage(host: any, ctx: { content: HTMLElement; t
 				note.append(text('rb-dbmisc-note-text', row.text));
 				const lineHeight = row.lineHeight ?? 17;
 				note.style.lineHeight = `${lineHeight}px`; note.style.height = `${(row.lines ?? 1) * lineHeight}px`;
-				root.append(note);
+				root.append(leads(note, row.open));
 			} else if (row.kind === 'tool') {
 				const size = row.size ?? 22;
 				const tool = place(element('button', `rb-dbmisc-icon-button codicon codicon-${row.icon}`), row.top, row.left, size);
@@ -361,7 +421,7 @@ export function createDatabaseMiscPage(host: any, ctx: { content: HTMLElement; t
 						select.value = value; select.disabled = false;
 						select.addEventListener('change', () => stage(combo.key, combo.write(select.value)));
 						page.controls.set(combo.key, select);
-						if (row.enabledBy) dependents.push({ control: select, name: nameElement, key: row.enabledBy });
+						if (row.enabledBy) dependents.push({ control: select, name: nameElement, on: enabler(row.enabledBy) });
 					} else {
 						const option = element('option', ''); option.value = row.value; option.textContent = row.value;
 						select.append(option); select.disabled = true;
@@ -373,6 +433,7 @@ export function createDatabaseMiscPage(host: any, ctx: { content: HTMLElement; t
 					const input = place(element('input', row.search ? 'rb-settings-input rb-dbmisc-field rb-dbmisc-search' : 'rb-settings-input rb-dbmisc-field'), row.top, row.at, row.width);
 					input.type = 'text'; input.disabled = true; input.setAttribute('aria-label', row.aria ?? row.text); input.value = row.value ?? '';
 					if (row.placeholder) input.placeholder = row.placeholder;
+					if (row.color) { input.classList.add('rb-dbmisc-color'); input.style.backgroundColor = `#${row.value}`; }
 					const live = row.setting;
 					if (live && ctx.value && ctx.stage) {
 						const current = ctx.value;
@@ -380,12 +441,16 @@ export function createDatabaseMiscPage(host: any, ctx: { content: HTMLElement; t
 						// The write sees the setting as staged, so two fields can share one object setting (Emmet's BEM separators).
 						input.addEventListener('input', () => stageAndRefresh(live.key, live.write(input.value, current(live.key))));
 						page.controls.set(live.key, input);
-						if (row.enabledBy) dependents.push({ control: input, name: nameElement, key: row.enabledBy });
+						if (row.enabledBy) dependents.push({ control: input, name: nameElement, on: enabler(row.enabledBy) });
 					}
 					root.append(input);
 					if (row.search) {
 						const glass = place(element('span', 'rb-dbmisc-field-icon rb-dbmisc-search-icon codicon codicon-search'), row.top + 7, row.at + 8, 20);
 						glass.setAttribute('aria-hidden', 'true'); root.append(glass);
+					}
+					if (row.spinner) {
+						const arrows = place(element('span', 'rb-dbmisc-spinner codicon codicon-unfold'), row.top + 7, row.at + row.width - 24, 20);
+						arrows.setAttribute('aria-hidden', 'true'); root.append(arrows);
 					}
 					// The icons inside the field's right end (Browse…, Edit), 23 px apart with the last 29 px from the end, as the originals draw them.
 					const icons = row.icons ?? [];
@@ -395,25 +460,27 @@ export function createDatabaseMiscPage(host: any, ctx: { content: HTMLElement; t
 					});
 				}
 			} else {
-				const frame = place(element('div', 'rb-dbmisc-frame'), row.top, row.left ?? 24, row.width);
+				const frame = place(element('div', row.side ? 'rb-dbmisc-frame rb-dbmisc-side' : 'rb-dbmisc-frame'), row.top, row.left ?? 24, row.width);
 				if (row.height) frame.style.height = `${row.height}px`;
 				// A list of single names (Duplicates) is one column wide.
-				const columns = row.widths ? [...row.widths.map(width => `${width}px`), '1fr'].join(' ') : row.trailing ? '1fr auto' : row.split ? `${row.split}px 1fr` : row.rows.every(cells => cells.length === 1) && row.rows.length ? '1fr' : '';
+				const columns = row.grid ? row.grid : row.widths ? [...row.widths.map(width => `${width}px`), '1fr'].join(' ') : row.trailing ? '1fr auto' : row.split ? `${row.split}px 1fr` : row.rows.every(cells => cells.length === 1) && row.rows.length ? '1fr' : '';
 				const tools = element('div', row.toolsBelow ? 'rb-dbmisc-tools rb-dbmisc-tools-below' : 'rb-dbmisc-tools'); tools.setAttribute('role', 'toolbar');
 				const icons: Record<string, string> = { 'Add rule': 'add', 'Remove rule': 'remove', 'Check...': 'play', Add: 'add', Remove: 'remove', Edit: 'edit',
 					'Add Custom Dictionaries': 'add', 'Remove custom dictionaries': 'remove', 'Edit Custom Dictionary': 'edit', Up: 'arrow-up', Down: 'arrow-down',
 					Duplicate: 'copy', 'Enable Selected Injections': 'pass', 'Disable Selected Injections': 'circle-slash', 'Move to Project Scope': 'arrow-small-down',
-					Import: 'cloud-download', Export: 'export' };
+					Import: 'cloud-download', Export: 'export', 'Set as Default': 'check' };
 				const live = row.live, label = live?.label;
 				const focusTable = () => (ctx.content.querySelector(`.rb-dbmisc-table[aria-label="${label}"]`) as HTMLElement | null)?.focus();
+				let added: HTMLElement | undefined;
 				for (const name of row.tools) {
 					const tool = element('button', `rb-dbmisc-tool codicon codicon-${icons[name] ?? 'circle'}`);
 					tool.type = 'button'; tool.disabled = true; tool.title = name; tool.setAttribute('aria-label', name);
 					const action = live?.tools[name];
 					if (action) {
-						tool.disabled = false; tool.addEventListener('click', () => action());
+						tool.disabled = false; tool.addEventListener('click', () => action(tool));
 						tool.addEventListener('mousedown', event => event.preventDefault());
 					}
+					if (name === 'Add') added = tool;
 					tools.append(tool);
 				}
 				// A list without column names (Accepted certificates) has no header row.
@@ -422,8 +489,18 @@ export function createDatabaseMiscPage(host: any, ctx: { content: HTMLElement; t
 				// A plain list starts a little below its edge, as the originals draw theirs: 5 px for TextMate bundles, 7 for Languages.
 				const table = element('div', ['rb-dbmisc-table', row.scroll ? 'rb-dbmisc-scroll' : '', row.checks || row.toolsBelow ? 'rb-dbmisc-inset' : ''].filter(Boolean).join(' ')); table.setAttribute('role', 'table'); table.setAttribute('aria-disabled', 'true');
 				if (row.inset !== undefined) table.style.paddingTop = `${row.inset}px`;
+				const choose = (line: HTMLElement, index: number, box: HTMLElement | undefined) => {
+					if (!live) return;
+					line.setAttribute('aria-selected', String(index === row.selected));
+					line.addEventListener('click', event => { if (event?.target !== box && index !== row.selected) { live.select(index); render(); focusTable(); } });
+					line.addEventListener('dblclick', () => live.open(index));
+				};
 				for (const [index, cells] of row.rows.entries()) {
 					const line = element('div', index === row.selected ? 'rb-dbmisc-row rb-dbmisc-selected' : 'rb-dbmisc-row'); line.setAttribute('role', 'row'); line.style.gridTemplateColumns = columns;
+					if (row.grid) line.classList.add('rb-dbmisc-tight');
+					if (row.gap) line.style.paddingLeft = `${row.gap}px`;
+					const level = row.levels?.[index];
+					if (level !== undefined) { line.classList.add(level ? 'rb-dbmisc-leaf' : 'rb-dbmisc-branch'); line.setAttribute('aria-level', String(level + 1)); }
 					if (row.rowHeight) { line.style.height = `${row.rowHeight}px`; line.style.lineHeight = `${row.rowHeight}px`; }
 					const check = row.checks?.[index];
 					const box = check === undefined ? undefined : element('input', 'rb-dbmisc-check');
@@ -436,7 +513,7 @@ export function createDatabaseMiscPage(host: any, ctx: { content: HTMLElement; t
 							box.addEventListener('change', () => { if (index !== row.selected) live?.select(index); onCheck(index, box.checked); render(); focusTable(); });
 						}
 					}
-					const twisty = row.twisty ? element('span', 'rb-dbmisc-twisty codicon codicon-chevron-right') : undefined;
+					const twisty = row.twisty ? element('span', 'rb-dbmisc-twisty codicon codicon-chevron-right') : level === 0 ? element('span', 'rb-dbmisc-twisty codicon codicon-chevron-down') : undefined;
 					twisty?.setAttribute('aria-hidden', 'true');
 					const first: HTMLElement[] = [];
 					if (row.iconColumn || row.boxColumn !== undefined) {
@@ -447,12 +524,7 @@ export function createDatabaseMiscPage(host: any, ctx: { content: HTMLElement; t
 							return holder;
 						});
 						if (box && row.boxColumn !== undefined) { const cell = element('span', 'rb-dbmisc-cell rb-dbmisc-check-cell rb-dbmisc-box-column'); cell.append(box); parts.splice(row.boxColumn, 0, cell); }
-						line.append(...parts); table.append(line);
-						if (live) {
-							line.setAttribute('aria-selected', String(index === row.selected));
-							line.addEventListener('click', event => { if (event?.target !== box && index !== row.selected) { live.select(index); render(); focusTable(); } });
-							line.addEventListener('dblclick', () => live.open(index));
-						}
+						line.append(...parts); table.append(line); choose(line, index, box);
 						continue;
 					}
 					if (box && row.checkColumn) {
@@ -466,14 +538,14 @@ export function createDatabaseMiscPage(host: any, ctx: { content: HTMLElement; t
 						first.push(cell);
 					} else first.push(text('rb-dbmisc-cell', cells[0]));
 					line.append(...first, ...cells.slice(1).filter(Boolean).map(cell => text(row.trailing ? 'rb-dbmisc-cell rb-dbmisc-trailing' : 'rb-dbmisc-cell', cell)));
-					table.append(line);
+					table.append(line); choose(line, index, box);
 				}
 				if (live && label) {
 					table.setAttribute('aria-label', label); table.setAttribute('aria-disabled', 'false'); table.tabIndex = 0;
 					table.addEventListener('keydown', event => {
 						const at = row.selected ?? -1, last = row.rows.length - 1;
 						const move = (next: number) => { event.preventDefault(); if (next !== at && next >= 0 && next <= last) { live.select(next); render(); focusTable(); } };
-						if (event.altKey && event.key === 'Insert') { event.preventDefault(); live.tools.Add?.(); }
+						if (event.altKey && event.key === 'Insert') { event.preventDefault(); live.tools.Add?.(added); }
 						else if (event.altKey && event.key === 'Delete') { event.preventDefault(); live.tools.Remove?.(); }
 						else if (event.key === 'ArrowDown') move(at < 0 ? 0 : at + 1);
 						else if (event.key === 'ArrowUp') move(at < 0 ? 0 : at - 1);
@@ -481,7 +553,7 @@ export function createDatabaseMiscPage(host: any, ctx: { content: HTMLElement; t
 					});
 				}
 				// A list without tools (Duplicates) has no tool row.
-				frame.append(...(row.columns.length ? [tools, header, table] : row.toolsBelow ? [table, tools] : row.tools.length ? [tools, table] : [table]));
+				frame.append(...(row.columns.length ? row.tools.length ? [tools, header, table] : [header, table] : row.toolsBelow ? [table, tools] : row.tools.length ? [tools, table] : [table]));
 				if (row.divider !== undefined) { const divider = element('span', 'rb-dbmisc-divider'); divider.style.left = `${row.divider}px`; frame.append(divider); }
 				root.append(frame);
 				// DataGrip's line for an empty table, centered across the frame; inert, as the tool buttons are.
@@ -493,10 +565,18 @@ export function createDatabaseMiscPage(host: any, ctx: { content: HTMLElement; t
 		content.append(heading, root);
 		// Rocketbrain's font sets these names about 7 % wider than DataGrip's (the installed 0.271.0 cut all three names on Other), so a
 		// name that does not fit before its control gets a smaller font instead of losing its end; the ellipsis stays for anything narrower.
+		// The width of the whole text, also of one that is cut now, to a fraction of a pixel.
+		const fit = (item: HTMLElement, room: number) => {
+			const range = item.ownerDocument.createRange?.();
+			if (!range) return;
+			range.selectNodeContents(item);
+			const needed = range.getBoundingClientRect().width;
+			if (needed > room && room > 0) item.style.fontSize = `${Math.max(11, Math.floor(130 * (room - .5) / needed) / 10)}px`;
+		};
 		for (const name of root.querySelectorAll<HTMLElement>('.rb-dbmisc-name')) {
-			const needed = name.scrollWidth, room = name.clientWidth;
-			if (needed > room && room > 0) name.style.fontSize = `${Math.max(11, Math.floor(13 * room / needed * 10) / 10)}px`;
+			fit(name, name.clientWidth);
 		}
+		for (const { item, room } of tight) fit(item, room);
 	};
 	return page;
 }
@@ -512,7 +592,7 @@ export const csvSample = [
 	['9', 'Ines Calder', 'true', '2026-03-08'], ['10', 'Jory Banks', 'true', '2026-03-09'], ['11', 'Kit Moreau', 'false', '2026-03-10'],
 ];
 
-export function createCsvFormatsPage(host: any, ctx: { content: HTMLElement }) {
+export function createCsvFormatsPage(host: any, ctx: { content: HTMLElement; title?: string }) {
 	const element = <K extends keyof HTMLElementTagNameMap>(tag: K, className: string): HTMLElementTagNameMap[K] =>
 		host.element(tag, className);
 	const text = (className: string, value: string) => { const item = element('span', className); item.textContent = value; return item; };
@@ -547,7 +627,7 @@ export function createCsvFormatsPage(host: any, ctx: { content: HTMLElement }) {
 	const render = () => {
 		const content = ctx.content;
 		content.replaceChildren(); page.controls.clear();
-		const heading = element('h3', 'rb-settings-heading'); heading.textContent = 'Database › CSV Formats';
+		const heading = element('h3', 'rb-settings-heading'); heading.textContent = ctx.title ?? 'Database › CSV Formats';
 		const root = element('div', 'rb-csv-page');
 		root.append(place(frame('Formats:', [['Add Format', 'add'], ['Remove Format', 'remove'], ['Copy Format', 'copy'], ['Up', 'arrow-up'], ['Down', 'arrow-down']],
 			csvFormatNames.map(name => [name]), 'rb-csv-formats'), 0, 0, 280, 132));
