@@ -3353,7 +3353,7 @@
         "when": "editorTextFocus && editorHasCodeActionsProvider"
       }
     ],
-    "breakpoints": [{ "language": "scala" }, { "language": "kotlin" }, { "language": "groovy" }, { "language": "sql" }, { "language": "rocketbrain-jdbc" }],
+    "breakpoints": [{ "language": "java" }, { "language": "python" }, { "language": "scala" }, { "language": "kotlin" }, { "language": "groovy" }, { "language": "sql" }, { "language": "rocketbrain-jdbc" }],
     "debuggers": [
       {
         "type": "rocketbrain-oracle-probe",

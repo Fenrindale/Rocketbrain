@@ -44,6 +44,10 @@ Code vision
 - 같은 폴더에서 엔진의 컴파일 폴더를 라이브러리로 보이지 않고, JAR도 만든다.
 - 엔진이 프로젝트 루트에 `.project`, `.classpath`, `.settings`를 만들지 않는다.
 
+첫 설치본에서 찾은 문제
+
+- Java 파일에 중단점을 걸 수 없었다. 거터 클릭, 거터 메뉴, Ctrl+F8이 모두 그랬다. 중단점을 걸 수 있는 언어 목록에 Java와 Python이 빠져 있었다. 목록에 넣고, 디버거가 있는 언어가 빠지면 실패하는 시험을 더했다.
+
 ## 원본과 다른 점
 
 - Rename, Related problems, Java Configuration, Kotlin Script, Change signature와 Groovy, Dockerfile, XML, YAML의 줄은 Rocketbrain에 그 힌트가 없어 원본의 표시로 흐리다. DataGrip 쪽은 INSERT 값과 LSP Code Lens만 바꿀 수 있다.

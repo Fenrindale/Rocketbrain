@@ -274,3 +274,11 @@ test('removed commands cannot be reached by a stale user binding or an extension
   subscription.dispose();
   assert.deepEqual(await desktop.vscode.commands.getCommands(), []);
 });
+
+// Without the language in contributes.breakpoints neither the gutter nor Ctrl+F8 sets a breakpoint.
+test('a breakpoint can be set in every language that has a debugger', () => {
+  const { breakpoints, debuggers } = applyDesktopExtensionProfile(structuredClone(require('../package.json'))).contributes;
+  const languages = new Set(breakpoints.map(item => item.language));
+  assert.deepEqual(debuggers.flatMap(item => item.languages ?? []).filter(language => !languages.has(language)), []);
+  assert.ok(languages.has('java'));
+});
