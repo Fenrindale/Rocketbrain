@@ -94,6 +94,11 @@ const versionControl: RecordedMenus = {
 	tab: recorded(['Close Tab', 'Close All Tabs', 'Close Other Tabs', '-', 'Pin Tab', '-', 'Select Next Tab', 'Select Previous Tab', 'Show List of Tabs', '-', ...gitRows]).header,
 	fixedTab: recorded([...tabRows('Show List of Tabs'), ...gitRows]).header,
 };
+// Run and Debug: a tab for each program.
+const runTabRows: ToolWindowMenuRow[] = ['Close Tab', 'Close All Tabs', 'Close Other Tabs', '-', 'Pin Tab', '-', 'Select Next Tab', 'Select Previous Tab', '-'];
+const debugRows: ToolWindowMenuRow[] = ['Customize Toolbar…', 'Add Actions…', '-', 'Speed Search', '-'];
+const runMenus: RecordedMenus = { ...recorded(['Close All'], undefined, true), tab: recorded(runTabRows, undefined, true).header };
+const debugMenus: RecordedMenus = { ...recorded([...debugRows, 'Close All'], undefined, true), tab: recorded([...runTabRows, ...debugRows], undefined, true).header };
 const stripeMenus: Record<'java' | 'database', ToolWindowMenuRow[]> = {
 	java: ['Hide', '-', moveTo, '-', 'Show Tool Window Names'],
 	database: ['Unpin', '-', moveTo],
@@ -111,6 +116,7 @@ const toolWindowMenus: Record<'java' | 'database', Record<string, RecordedMenus>
 			options: [['Terminal Engine', ['Reworked', 'Classic']], 'Settings', '-', 'Close All', ...shared, '-', 'Hide'],
 		},
 		'Version Control': versionControl,
+		Run: runMenus, Debug: debugMenus,
 		Services: recorded(treeRows('Navigate with Single Click', 'Always Select Opened Element', 'Always Select Active Service',
 			'Show Services Tree', 'Configure Services Tool Window', 'Double Click to Run Configuration'), undefined, true),
 		Notifications: recorded(['Find…', '-', 'Clear All Notifications', 'Mark All Notifications as Read', '-']),
@@ -126,6 +132,7 @@ const toolWindowMenus: Record<'java' | 'database', Record<string, RecordedMenus>
 		Bookmarks: bookmarks,
 		Structure: structure,
 		'Version Control': versionControl,
+		Debug: debugMenus,
 		// The header of Database Output has no menu; its Options button ends with Hide and Help.
 		'Database Output': { header: [], options: ['Close All', 'Group Tabs', ...shared, '-', 'Hide', '-', 'Help'] },
 	},
@@ -148,6 +155,8 @@ const terminalCommands = (prefix: string) => ({
 	'Close All Tabs': prefix + 'killAll', 'Close All': prefix + 'killAll', 'Split Right': prefix + 'split',
 	'Select Next Tab': prefix + 'focusNext', 'Select Previous Tab': prefix + 'focusPrevious',
 });
+const runTabCommands = (kind: 'run' | 'debug') => Object.fromEntries([['Close Tab', 'close'], ['Close All Tabs', 'closeAll'], ['Close All', 'closeAll'], ['Close Other Tabs', 'closeOthers'],
+	['Select Next Tab', 'next'], ['Select Previous Tab', 'previous']].map(([title, name]) => [title, `rocketbrain.desktop.${kind}Tab.${name}`]));
 const toolWindowMenuCommands: Record<string, Record<string, string>> = {
 	'': { 'Show Tool Window Names': 'rocketbrain.desktop.toggleToolWindowNames', 'Speed Search': 'list.find' },
 	Project: { 'Select Next Tab': 'rocketbrain.project.nextView', 'Select Previous Tab': 'rocketbrain.project.previousView',
@@ -159,6 +168,7 @@ const toolWindowMenuCommands: Record<string, Record<string, string>> = {
 	'Version Control': { 'Close Tab': 'rocketbrain.desktop.gitTab.close', 'Close All Tabs': 'rocketbrain.desktop.gitTab.closeAll', 'Close All': 'rocketbrain.desktop.gitTab.closeAll',
 		'Close Other Tabs': 'rocketbrain.desktop.gitTab.closeOthers', 'Select Next Tab': 'rocketbrain.desktop.gitTab.next', 'Select Previous Tab': 'rocketbrain.desktop.gitTab.previous',
 		'Show List of Tabs': 'rocketbrain.desktop.gitTab.list' },
+	Run: runTabCommands('run'), Debug: runTabCommands('debug'),
 	'Database Output': { 'Close All': 'rocketbrain.results.closeAllTabs', 'Group Tabs': 'rocketbrain.results.toggleGroupTabs' },
 };
 // The outline keeps Follow Cursor in its own view; the workbench answers this key from there.
@@ -464,8 +474,8 @@ export function showRecordedMenu(root: HTMLElement, point: { x: number; y: numbe
 	fill(menu, entries);
 	root.append(menu);
 	// The status bar is at the bottom of the window, so the menu opens above the point when it does not fit below.
-	const height = menu.getBoundingClientRect?.().height ?? 0;
-	menu.style.left = `${Math.max(8, Math.min(point.x, view.innerWidth - 240))}px`;
+	const { width = 0, height = 0 } = menu.getBoundingClientRect?.() ?? {};
+	menu.style.left = `${Math.max(8, Math.min(point.x, view.innerWidth - Math.max(240, width + 8)))}px`;
 	menu.style.top = `${Math.max(8, point.y + height > view.innerHeight - 8 ? point.y - height : point.y)}px`;
 	menu.classList.toggle('rb-tool-window-context-flip', point.x + 420 > view.innerWidth);
 	document.addEventListener('pointerdown', outside, true);

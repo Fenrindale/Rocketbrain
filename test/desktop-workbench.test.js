@@ -8033,65 +8033,39 @@ test('Run View Mode preserves its webview in Dock modes and offers all five mode
   assert.equal(workbench.profileStorage.get('rocketbrain.workbench.runToolWindowViewMode.v1'), 'dock-pinned');
 });
 
-test('Run Float uses live extension state and controls the owned session through the detached bridge', async () => {
-  let revision = 1;
-  let session = { id: 'run-1', label: 'Example', state: 'Running', output: 'first line\n', canStop: true, canRerun: false };
-  const actions = [];
-  const workbench = createWorkbench('intellij', false, 1, [], { externalCommands: {
-    'rocketbrain.java.runTool.snapshot': request => request?.afterRevision === revision
-      ? { revision, unchanged: true }
-      : { revision, preferred: 'run-1', sessions: [session] },
-    'rocketbrain.java.runTool.action': message => {
-      actions.push(message);
-      if (message.action === 'stop') session = { ...session, state: 'Stopping', canStop: false };
-      revision++;
-    },
-  } });
+test('Run Float moves the window out of its dock with its own Options and Hide buttons', async () => {
+  const workbench = createWorkbench('intellij', false, 1, []);
   await flush();
   workbench.button('Run').click();
   await flush();
-  const options = workbench.toolHeader('panel').children.find(child =>
-    child.className.includes('rb-tool-header-options'));
-  options.click();
-  const choices = workbench.root.children.find(child => child.className === 'rb-tool-window-context-menu')
+  workbench.toolHeader('panel').children.find(child => child.className.includes('rb-tool-header-options')).click();
+  const modes = () => workbench.root.children.find(child => child.className === 'rb-tool-window-context-menu')
     .children.find(row => row.children[0]?.textContent === 'View Mode').children[1].children;
-  choices[3].click();
+  modes()[3].click();
   await flush();
   assert.equal(workbench.auxiliaryWindows.length, 1);
   const shell = workbench.auxiliaryWindows[0].container.children[0];
   const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
-  const find = className => descendants(shell).find(element => element.className.split(' ').includes(className));
-  assert.equal(find('rb-run-detached-output').textContent, 'first line\n');
-  assert.equal(find('rb-run-detached-status').textContent, 'Example · Running');
+  const named = name => descendants(shell).find(element => element.getAttribute?.('aria-label') === name);
   assert.equal(workbench.profileStorage.get('rocketbrain.workbench.runDetachedOpen.v1'), 'true');
-  assert.equal(workbench.visible.has(1), false, 'the docked webview is hidden while the live host is open');
-  assert.equal(await workbench.commands.executeCommand('rocketbrain.desktop.focusRunToolWindow'), true);
+  assert.equal(workbench.visible.has(1), false, 'the dock is hidden while the window stands on its own');
   workbench.button('Run Java').click(); await flush();
-  assert.equal(workbench.visible.has(1), false, 'a new run keeps the detached host visible');
-  session = { ...session, output: 'first line\nsecond line\n' }; revision++;
-  await new Promise(resolve => setTimeout(resolve, 180));
-  assert.equal(find('rb-run-detached-output').textContent, 'first line\nsecond line\n');
-  descendants(shell).find(element => element.tag === 'button' && element.textContent === 'Stop session').click();
-  await flush();
-  assert.deepEqual(JSON.parse(JSON.stringify(actions)), [{ action: 'stop', id: 'run-1' }]);
-  session = { ...session, state: 'Finished', canStop: false, canRerun: true }; revision++;
-  await new Promise(resolve => setTimeout(resolve, 180));
-  descendants(shell).find(element => element.tag === 'button' && element.textContent === 'Rerun').click();
-  await flush();
-  assert.deepEqual(JSON.parse(JSON.stringify(actions.at(-1))), { action: 'rerun', id: 'run-1' });
-  workbench.auxiliaryWindows[0].closeByUser();
+  assert.equal(workbench.visible.has(1), false, 'a new run keeps the window where it is');
+  assert.ok(named('Options for Run'));
+  named('Hide Run tool window').click();
   await flush();
   assert.equal(workbench.profileStorage.get('rocketbrain.workbench.runDetachedOpen.v1'), 'false');
-  assert.equal(workbench.auxiliaryWindows[0].container.children.some(child =>
+  workbench.button('Run').click();
+  await flush();
+  assert.equal(workbench.auxiliaryWindows.length, 2);
+  workbench.auxiliaryWindows[1].closeByUser();
+  await flush();
+  assert.equal(workbench.auxiliaryWindows[1].container.children.some(child =>
     child.className.includes('rb-run-detached')), false);
 });
 
 test('Run Undock covers the editor while active and restores from its rail button', async () => {
-  const workbench = createWorkbench('intellij', false, 1, [], { externalCommands: {
-    'rocketbrain.java.runTool.snapshot': () => ({ revision: 1, preferred: 'one', sessions: [
-      { id: 'one', label: 'Spring', state: 'Running', output: 'undocked output', canStop: true, canRerun: false },
-    ] }),
-  } });
+  const workbench = createWorkbench('intellij', false, 1, []);
   await flush();
   workbench.button('Run').click(); await flush();
   const options = workbench.toolHeader('panel').children.find(child =>
@@ -8118,12 +8092,9 @@ test('Run Undock covers the editor while active and restores from its rail butto
   assert.equal(workbench.root.children.includes(shell), false);
 });
 
-test('Run Window restores its live session after a mode switch and remembers closed bounds', async () => {
+test('Run Window comes back after a mode switch and remembers closed bounds', async () => {
   const profileStorage = new Map();
-  const externalCommands = { 'rocketbrain.java.runTool.snapshot': () => ({ revision: 1, preferred: 'one',
-    sessions: [{ id: 'one', label: 'Spring', state: 'Running', output: 'live output',
-      canStop: true, canRerun: false }] }) };
-  const workbench = createWorkbench('intellij', false, 1, [], { profileStorage, pick: 'Window', externalCommands });
+  const workbench = createWorkbench('intellij', false, 1, [], { profileStorage, pick: 'Window' });
   await flush();
   workbench.button('Run').click(); await flush();
   workbench.focus('workbench.parts.panel', 'rocketbrain.java.runTool');
@@ -8137,13 +8108,11 @@ test('Run Window restores its live session after a mode switch and remembers clo
   assert.equal(profileStorage.get('rocketbrain.workbench.runDetachedOpen.v1'), 'true');
   workbench.button('Java Mode').click(); await flush();
   assert.equal(workbench.auxiliaryWindows.length, 2);
-  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
-  assert.equal(descendants(workbench.auxiliaryWindows[1].container)
-    .find(element => element.className.includes('rb-run-detached-output')).textContent, 'live output');
+  assert.ok(workbench.auxiliaryWindows[1].container.children.some(child => child.className.includes('rb-run-detached')));
   workbench.auxiliaryWindows[1].closeByUser(); await flush();
   assert.equal(profileStorage.get('rocketbrain.workbench.runDetachedOpen.v1'), 'false');
   assert.ok(JSON.parse(profileStorage.get('rocketbrain.workbench.runDetachedBounds.v1')).width >= 200);
-  const restarted = createWorkbench('intellij', false, 1, [], { profileStorage, externalCommands });
+  const restarted = createWorkbench('intellij', false, 1, [], { profileStorage });
   await flush();
   assert.equal(restarted.auxiliaryWindows.length, 0, 'a user-closed Run window does not reopen by itself');
   restarted.button('Run').click(); await flush();
@@ -8152,10 +8121,9 @@ test('Run Window restores its live session after a mode switch and remembers clo
   restarted.auxiliaryWindows[0].closeByUser(); await flush();
 });
 
-test('Run detached mode rolls back to a working dock when its live host cannot open', async () => {
+test('Run detached mode rolls back to a working dock when its window cannot open', async () => {
   const workbench = createWorkbench('intellij', false, 1, [], { pick: 'Window',
-    failAuxiliaryOpen: options => options.nativeTitlebar,
-    externalCommands: { 'rocketbrain.java.runTool.snapshot': () => ({ revision: 1, sessions: [] }) } });
+    failAuxiliaryOpen: options => options.nativeTitlebar });
   await flush();
   workbench.button('Run').click(); await flush();
   workbench.focus('workbench.parts.panel', 'rocketbrain.java.runTool');
@@ -8167,14 +8135,14 @@ test('Run detached mode rolls back to a working dock when its live host cannot o
   assert.equal(workbench.visible.get(1), 'workbench.view.extension.rocketbrain-java-run');
 });
 
-test('Run startup restores a working dock when a saved detached host lacks its bridge', async () => {
+test('Run startup restores a working dock when its saved window cannot open', async () => {
   const profileStorage = new Map([
     ['rocketbrain.workbench.runToolWindowViewMode.v1', 'window'],
     ['rocketbrain.workbench.runDetachedOpen.v1', 'true'],
   ]);
   const failures = [];
   const workbench = createWorkbench('intellij', false, 1, [], {
-    profileStorage, onNotificationError: error => failures.push(error),
+    profileStorage, onNotificationError: error => failures.push(error), failAuxiliaryOpen: options => options.nativeTitlebar,
   });
   await flush();
   assert.equal(profileStorage.get('rocketbrain.workbench.runToolWindowViewMode.v1'), 'dock-pinned');

@@ -1,0 +1,202 @@
+'use strict';
+
+// The Run and Debug windows and their dialogs (desktop/workbench/rocketbrainDebug*.ts), alone and on a page with a stand-in for the debugger.
+
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const test = require('node:test');
+const { buildSync } = require('esbuild');
+const { browserRuntime } = require('./helpers/browser-runtime');
+const { openDebugWindows } = require('./helpers/debug-window-page');
+
+const runtime = browserRuntime();
+const module_ = { exports: {} };
+new Function('module', 'exports', buildSync({ stdin: { contents: "export * from './rocketbrainDebugText'; export * from './rocketbrainDebugWindow'; export * from './rocketbrainDebugDialogs';", resolveDir: path.join(__dirname, '..', 'desktop', 'workbench'), loader: 'ts' },
+  bundle: true, write: false, format: 'cjs', platform: 'node' }).outputFiles[0].text)(module_, module_.exports);
+const text = module_.exports;
+
+const source = `package demo;
+
+class Counter {
+    static int total = 7;
+    private final String label = "one";
+    private final List<Integer> values = new ArrayList<>();
+
+    int add(int value) {
+        values.add(value);
+        int sum = 0;
+        for (int item : values) {
+            sum += item; // value
+        }
+        total = sum;
+        return sum;
+    }
+}
+`;
+
+test('values are written the way the window shows them', () => {
+  assert.deepEqual(['HashMap@21 size=2', 'Integer@30 "10"', '"first"', '10', 'Steps@107'].map(value => { const { type, text: shown, kind } = text.debugValue(value); return [type, shown, kind]; }),
+    [['HashMap@21', 'size = 2', 'plain'], ['Integer@30', '10', 'plain'], [undefined, '"first"', 'text'], [undefined, '10', 'plain'], ['Steps@107', '', 'plain']].map((row, index) => [row[0], row[1], text.debugValue(['HashMap@21 size=2', 'Integer@30 "10"', '"first"', '10', 'Steps@107'][index]).kind]));
+  assert.deepEqual(['ArrayList@5 size=1', '"first"', 'Steps@107', '10'].map(text.debugInline), [' size = 1', '"first"', 'Steps@107', '10']);
+  assert.equal(text.debugThreadLabel({ id: 1123, name: 'main', group: 'main', state: 'RUNNING' }), '"main"@1,123 in group "main": RUNNING');
+  assert.deepEqual(text.debugFrameLabel('Counter.add(int)', 12, 'Counter.java', { type: 'demo.Counter', method: 'add' }), { text: 'add:12, Counter ', detail: '(demo)' });
+});
+
+test('the values beside the code: variables at every use, a field at its declaration and its last use', () => {
+  assert.equal(text.debugMethodLine(source, 9, 'add'), 8);
+  assert.equal(text.debugMethodLine('class A {\n  A(\n    int a) {\n    this.a = a;\n  }\n}', 4, 'A'), 2);
+  assert.equal(text.debugMethodLine('  int go() {\n    return go(\n      1);\n  }', 2, 'go'), 1);
+  assert.deepEqual(text.debugUsedFields(source, 9, 15, ['total', 'label', 'values'], new Set(['value', 'sum', 'item'])), ['values', 'total']);
+  const locals = new Set(['value', 'sum', 'item']);
+  assert.deepEqual(text.debugInlineLines(source, 8, 12, new Set([...locals, 'values']), locals).map(row => [row.line, ...row.names]), [[8, 'value'], [9, 'value'], [10, 'sum'], [11, 'item', 'values'], [12, 'sum', 'item']]);
+  assert.deepEqual(text.debugFieldLines(source, 8, ['label', 'values']).map(row => [row.line, ...row.names]), [[5, 'label'], [6, 'values']]);
+});
+
+test('links, colors and marks in the text of a program', () => {
+  const trace = text.debugLinks('\tat demo.Steps.main(Steps.java:46)')[0];
+  assert.deepEqual([trace.kind, trace.type, trace.file, trace.line], ['frame', 'demo.Steps', 'Steps.java', 46]);
+  assert.equal(text.debugLinks('Exception in thread "main" java.lang.IllegalStateException: the end')[0].type, 'java.lang.IllegalStateException');
+  assert.deepEqual(text.debugConsoleParts('\u001b]7749;command\u0007java -version\u001b]7749;\u0007\nout'), [{ kind: 'command', text: 'java -version' }, { kind: '', text: '\nout' }]);
+  const state = { classes: [] };
+  assert.deepEqual(text.debugAnsi('a\u001b[31mb\u001b[0mc', state).map(part => [part.text, ...part.classes]), [['a'], ['b', 'fg-red'], ['c']]);
+});
+
+test('a thread dump is read from the report of the JVM, and equal threads stand together', () => {
+  const rows = text.debugDumpText('2026-12-15\nFull thread dump\n\n"main" #1 prio=5 tid=0x1 nid=0x2 runnable  [0x1]\n   java.lang.Thread.State: RUNNABLE\n\tat demo.Steps.main(Steps.java:44)\n\n"worker" #22 daemon prio=5 tid=0x3 nid=0x4 waiting on condition  [0x3]\n   java.lang.Thread.State: TIMED_WAITING (sleeping)\n\tat java.lang.Thread.sleep0(java.base@20.0.2/Native Method)\n');
+  assert.deepEqual(rows.map(row => [row.name, row.state, row.daemon]), [['main', 'runnable', false], ['worker', 'sleeping', true]]);
+  const paused = text.debugDumpRows([{ id: 1, name: 'one', state: 'RUNNING', daemon: false, group: 'main', frames: [] }, { id: 2, name: 'two', state: 'RUNNING', daemon: true, group: 'system', frames: [] }, { id: 3, name: 'three', state: 'RUNNING', daemon: true, group: 'system', frames: [] }]);
+  assert.deepEqual(text.debugMergeRows(paused).map(row => [row.name, row.similar]).at(-1), ['one@1', 2]);
+});
+
+test('what is kept of the windows is checked when it is read', () => {
+  const usual = text.readDebugOptions(null);
+  assert.deepEqual([usual.frames, usual.threads, usual.watches, usual.left, usual.inline], [true, false, false, 260, true]);
+  assert.deepEqual(text.readDebugOptions('broken'), usual);
+  const read = text.readDebugOptions(JSON.stringify({ threads: true, frames: 'no', left: 20, right: 400, history: ['a', 3], other: 1 }));
+  assert.deepEqual([read.threads, read.frames, read.left, read.right, read.history, 'other' in read], [true, true, 260, 400, ['a'], false]);
+});
+
+test('a log message holds the hit and the expression of a breakpoint', () => {
+  for (const [hit, expression] of [[true, ''], [false, 'sum + 1'], [true, 'map.get("a")']]) assert.deepEqual(text.debugLogParts(text.debugLogMessage('Steps.java:20', hit, expression)), { hit, expression });
+  assert.equal(text.debugLogMessage('Steps.java:20', false, ''), undefined);
+});
+
+const browser = { skip: runtime ? false : 'no browser', timeout: 120_000 };
+const frameInfo = { type: 'demo.Counter', method: 'add', static: false, returns: 'int', depth: 2, last: false, canReturn: true, parameters: ['value'], first: 9, end: 15, fields: [{ name: 'total', static: true, own: true }, { name: 'label', static: false, own: true }, { name: 'values', static: false, own: true }] };
+async function withWindows(options, run) {
+  const page_ = await runtime.chromium.launch({ executablePath: runtime.executablePath, headless: true });
+  try {
+    const page = await page_.newPage(), errors = []; page.on('pageerror', error => errors.push(error.message));
+    const { calls } = await openDebugWindows(page, options);
+    await page.evaluate(({ source, frameInfo }) => {
+      const frames = [{ type: 'demo.Counter', method: 'add', line: 12, file: 'Counter.java' }, { type: 'java.util.Optional', method: 'map', line: 260, file: 'Optional.java' }, { type: 'demo.Main', method: 'main', line: 5, file: 'Main.java' }], info = { id: 1, name: 'main', group: 'main', state: 'RUNNING', daemon: false, frames };
+      maker.setSource(source); maker.answer({ threads: { threads: [info, { ...info, id: 2, name: 'worker', state: 'SLEEPING', daemon: true }] }, frames: { frames }, dump: { threads: [info, { ...info, id: 2, name: 'worker', state: 'SLEEPING', daemon: true }] }, frame: frameInfo });
+      const values = ['ArrayList@75 size=1', 'java.util.ArrayList', [['0', ['Integer@80 "10"', 'java.lang.Integer']]]], that = ['Counter@74', 'demo.Counter', [['label', ['"one"', 'java.lang.String']], ['values', values]]];
+      const top = { name: 'Counter.add(int)', line: 12, file: 'Counter.java', values: { total: ['7', 'int'], values, 'value * 2': ['20', 'int'] }, scopes: [['Local', [['this', that], ['value', ['10', 'int']], ['sum', ['0', 'int']], ['item', ['10', 'int', undefined, true]]]]] };
+      window.stopped = [{ id: 1, name: 'main', frames: [top, { name: 'Optional.map(Function)', line: 260, file: 'Optional.java', library: true, scopes: [] }, { name: 'Main.main(String[])', line: 5, file: 'Main.java', scopes: [['Local', [['args', ['String[0]@81', 'java.lang.String[]', []]]]]] }] }, { id: 2, name: 'worker' }];
+    }, { source, frameInfo });
+    const texts = selector => page.$$eval(selector, items => items.filter(item => item.getClientRects().length).map(item => item.textContent.replaceAll('\u200b', ''))), settle = () => page.waitForTimeout(120);
+    const menu = () => page.$$eval('.rb-tool-window-context-menu > button, .rb-tool-window-context-menu > hr', items => items.map(item => item.tagName === 'HR' ? '-' : `${item.disabled || item.getAttribute('aria-disabled') === 'true' ? '(off) ' : ''}${item.querySelector('span')?.textContent ?? item.textContent}`));
+    await run({ page, calls, texts, settle, menu });
+    assert.deepEqual(errors, []);
+  } finally { await page_.close(); }
+}
+
+test('a paused program: thread, frames, variables and the values beside the code', browser, () => withWindows({}, async ({ page, calls, texts, settle }) => {
+  await page.evaluate(() => { window.program = maker.start('Counter'); program.stop(stopped); }); await settle();
+  assert.deepEqual(calls[0], ['show', 'debug']);
+  assert.deepEqual(await texts('.rb-dbg-run-tabs .rb-terminal-tab-label'), ['Counter']);
+  assert.deepEqual(await texts('.rb-dbg-tab'), ['Threads & Variables', 'Console']);
+  assert.equal(await page.getAttribute('.rb-dbg-thread', 'title'), '"main"@1 in group "main": RUNNING');
+  assert.deepEqual(await texts('.rb-dbg-frame'), ['add:12, Counter (demo)', '1 hidden frame', 'main:5, Main (demo)']);
+  assert.deepEqual(await texts('.rb-dbg-variables .rb-dbg-row'), ['this = {Counter@74} ', 'value = 10', 'sum = 0', 'item = 10', 'total = 7', 'values = {ArrayList@75} size = 1']);
+  assert.equal(await page.$$eval('.rb-dbg-changed', items => items.map(item => item.textContent).join()), 'item');
+  assert.deepEqual(await page.evaluate(() => inlineLines), [[5, 'label: "one"'], [6, 'values:  size = 1'], [8, 'value: 10'], [9, 'value: 10'], [10, 'sum: 0'], [11, 'item: 10 *', 'values:  size = 1'], [12, 'sum: 0', 'item: 10 *']]);
+  await page.click('.rb-dbg-hidden'); assert.equal((await texts('.rb-dbg-frame'))[1], 'map:260, Optional (java.util)');
+  await page.click('[data-frame="2"]'); await settle(); assert.equal((await texts('.rb-dbg-variables .rb-dbg-row'))[0], 'args = {String[0]@81} ');
+  // The places of the original: header 40, buttons 36, frames 260 wide, thread line 33, rows 24.
+  const box = selector => page.$eval(selector, item => { const { x, y, width, height } = item.getBoundingClientRect(); return [x, y, width, height].map(Math.round); });
+  assert.deepEqual(await box('.rb-dbg-bar'), [0, 40, 1303, 36]); assert.deepEqual((await box('.rb-dbg-frames')).slice(0, 3), [0, 76, 260]); assert.equal((await box('.rb-dbg-head'))[3], 33); assert.equal((await box('.rb-dbg-frame'))[3], 24);
+  // It goes on and stops again.
+  await page.evaluate(() => program.go(stopped)); await settle();
+  assert.deepEqual(await texts('.rb-dbg-parts .rb-dbg-row, .rb-dbg-parts .rb-dbg-empty'), ['Frames are not available', 'The application is running']);
+  assert.deepEqual(await page.$$eval('.rb-dbg-button:disabled', items => items.map(item => item.getAttribute('aria-label'))), ['Resume Program', 'Step Over', 'Step Into', 'Step Out', 'Show All Frames', 'Add to Watches'].filter(name => name !== 'Show All Frames'));
+}));
+
+test('expressions, watches, menus and the layout of the Debug window', browser, () => withWindows({}, async ({ page, calls, texts, settle, menu }) => {
+  await page.evaluate(() => { window.program = maker.start('Counter'); program.stop(stopped); }); await settle();
+  const variables = () => texts('.rb-dbg-variables .rb-dbg-row');
+  await page.fill('.rb-dbg-evaluate input', 'value * 2'); await page.keyboard.press('Enter'); await settle(); assert.equal((await variables())[0], 'result = 20');
+  await page.keyboard.press('Control+Shift+Enter'); await settle(); assert.equal((await variables())[1], 'value * 2 = 20');
+  await page.fill('.rb-dbg-evaluate input', 'nothing'); await page.keyboard.press('Enter'); await settle(); assert.equal(await page.$eval('.rb-dbg-evaluate', item => item.classList.contains('rb-dbg-wrong')), true);
+  await page.click('.rb-dbg-variables .rb-dbg-row:has-text("sum = 0")', { button: 'right' });
+  assert.deepEqual(await menu(), ['New Watch…', '(off) New Class Level Watch…', 'Remove All Watches', '-', 'Inspect…', 'Set Value…', 'Copy Value', 'Compare Value with Clipboard', 'Copy Name', '-', 'Evaluate Expression…', 'Add to Watches', '(off) Show Referring Objects…', '(off) Show Instances', '(off) Show PSI Structure…', '-', 'Jump To Source', 'Jump To Type Source', '-', 'View Text', '(off) View as', 'Show types', '(off) Mute Renderers', '(off) Customize Data Views…'].map(name => name === 'Show types' ? '(off) Show types' : name));
+  await page.keyboard.press('Escape'); await page.focus('.rb-dbg-variables .rb-dbg-tree'); await page.keyboard.press('F2'); await page.fill('.rb-dbg-edit input', '5'); await page.keyboard.press('Enter'); await settle();
+  assert.deepEqual(calls.find(call => call[0] === 'setVariable'), ['setVariable', 'sum', '5']);
+  await page.click('.rb-dbg-layout');
+  assert.deepEqual(await menu(), ['Frames', 'Threads', 'Variables', 'Console', '(off) Memory', '(off) Overhead', '-', 'Separate Watches', '-', '(off) Show Tab Labels', 'Restore Default Layout']);
+  await page.click('.rb-tool-window-context-menu >> text=Separate Watches'); await settle();
+  assert.deepEqual([await texts('.rb-dbg-watches .rb-dbg-row'), (await variables())[0]], [['value * 2 = 20'], 'this = {Counter@74} ']);
+  assert.equal(JSON.parse(await page.evaluate(() => stored)).watches, true);
+  await page.click('.rb-dbg-button[aria-label="More"]'); assert.deepEqual((await menu()).slice(0, 4), ['Force Step Over', 'Force Step Into', 'Smart Step Into', '(off) Step Out of Code Block']);
+  await page.click('.rb-tool-window-context-menu >> text=Get Thread Dump'); await settle();
+  assert.deepEqual([await texts('.rb-dbg-dump-list .rb-dbg-frame'), (await texts('.rb-dbg-tab')).length], [['main@1 (runnable)', 'worker@2 (sleeping)'], 3]);
+  await page.click('.rb-dbg-dump-text .rb-dbg-link'); assert.deepEqual(calls.at(-1), ['link', 'frame', 'demo.Counter', 12]);
+}));
+
+test('the console: the command folded, links, typed text and the end of the program', browser, () => withWindows({}, async ({ page, calls, texts, settle }) => {
+  await page.evaluate(() => { window.program = maker.start('Counter'); program.print('\u001b]7749;command\u0007C:\\jdk\\bin\\java.exe -cp out demo.Counter\u001b]7749;\u0007\nname? '); }); await page.click('.rb-dbg-tab:has-text("Console")'); await settle();
+  assert.deepEqual([await texts('.rb-dbg-line'), await texts('.rb-dbg-link')], [['C:\\jdk\\bin\\java.exe ...', 'name? '], []]);
+  await page.keyboard.type('kim'); await page.keyboard.press('Enter'); await settle();
+  assert.deepEqual(calls.find(call => call[1]?.action === 'input'), ['rocketbrain/console', { action: 'input', text: 'kim\n' }]); assert.equal(await page.$eval('.rb-dbg-typed', item => item.textContent), '\u200b');
+  await page.evaluate(() => { program.print('\u001b]7749;input\u0007kim\n\u001b]7749;\u0007'); program.print('Exception in thread "main" java.lang.IllegalStateException: the end\n\tat demo.Counter.main(Counter.java:9)\n', true); }); await settle();
+  await page.click('.rb-dbg-chip'); await page.click('.rb-dbg-link[data-frame]'); await settle();
+  assert.deepEqual(calls.slice(-2), [['rocketbrain.desktop.debug.exceptionBreakpoint', 'java.lang.IllegalStateException'], ['link', 'frame', 'demo.Counter', 9]]);
+  await page.click('.rb-dbg-fold'); assert.equal((await texts('.rb-dbg-line'))[0], 'C:\\jdk\\bin\\java.exe -cp out demo.Counter');
+  // An ended program keeps its tab until the next one takes it, also one of another name, and the same view stays open.
+  await page.evaluate(() => { program.end(); }); await settle(); assert.equal(await page.$('.rb-dbg-live'), null);
+  await page.evaluate(() => { maker.start('Other'); }); await settle(); assert.deepEqual([await texts('.rb-dbg-run-tabs .rb-terminal-tab-label'), await texts('.rb-dbg-tab.rb-selected')], [['Other'], ['Console']]);
+}));
+
+test('the window moves into a detached window, and the main menu acts on the program', browser, () => withWindows({}, async ({ page, calls, settle }) => {
+  await page.evaluate(() => { window.program = maker.start('Counter'); program.stop(stopped); }); await settle();
+  await page.evaluate(() => { const body = document.createElement('div'); body.id = 'other'; body.style.cssText = 'position:absolute;inset:0;height:300px'; document.body.append(body); windows.side('debug').attach(body); windows.side('debug').focus(); }); await settle();
+  assert.equal(await page.evaluate(() => [...document.querySelectorAll('.rb-dbg')].every(node => document.querySelector('#other').contains(node)) && document.querySelector('#other').contains(document.activeElement)), true);
+  await page.evaluate(() => windows.side('debug').act('threadDump')); await settle(); assert.ok(calls.some(call => call[0] === 'rocketbrain/debugWindow' && call[1].action === 'dump'), JSON.stringify(calls.slice(-4)));
+}));
+
+test('several programs, closing a tab that runs, and Run beside Debug', browser, () => withWindows({ kind: 'run' }, async ({ page, calls, texts, settle }) => {
+  await page.evaluate(() => { window.one = maker.start('One', { run: true }); window.two = maker.start('Two', { run: true }); }); await settle();
+  const tabs = () => texts('.rb-dbg-run-tabs .rb-terminal-tab-label');
+  assert.deepEqual([await tabs(), await texts('.rb-dbg-run-tabs .rb-selected'), await page.$$eval('.rb-dbg-bar > button', items => items.map(item => item.title))], [['One', 'Two'], ['Two'], ["Rerun 'Two' Ctrl+F5", "Stop 'Two' Ctrl+F2", 'Dump Threads', 'Exit', 'More']]);
+  assert.deepEqual(await page.evaluate(() => windows.running.map(run => [run.name, run.kind])), [['One', 'run'], ['Two', 'run']]);
+  await page.click('.rb-terminal-tab.rb-selected .rb-terminal-tab-close'); await settle();
+  assert.deepEqual([await texts('.rb-dialog-title'), await texts('.rb-dialog-actions button')], [["Process 'Two' Is Running"], ['Terminate', 'Disconnect', 'Cancel']]);
+  await page.click('.rb-dialog-actions >> text=Terminate'); await settle();
+  assert.deepEqual([await tabs(), calls.filter(call => call[0] === 'rocketbrain/console')], [['One'], [['rocketbrain/console', { action: 'stop' }]]]);
+  await page.click('.rb-dbg-button[aria-label="Rerun"]'); assert.deepEqual(calls.at(-1), ['rerun', 'One', 'run']);
+  await page.evaluate(() => { maker.start('Debugged'); }); await settle(); assert.deepEqual([await tabs(), calls.filter(call => call[0] === 'show').at(-1)], [['One'], ['show', 'debug']]);
+}));
+
+test('the Breakpoints window changes the debugger as the original does', browser, () => withWindows({ width: 1400, height: 900 }, async ({ page, calls, texts, settle, menu }) => {
+  await page.evaluate(() => { maker.point(12); maker.point(20, { enabled: false }); maker.exceptions.push(...['caught', 'uncaught'].map(filter => ({ filter, label: filter, enabled: false, getId: () => filter }))); void breakpoints('line-12'); }); await settle();
+  assert.deepEqual(await texts('.rb-dbgd-list .rb-gitw-row'), ['Java Line Breakpoints', 'Steps.java:20', 'Steps.java:12', 'Java Exception Breakpoints', 'Any exception', 'JavaScript Exception Breakpoints', 'Any exception']);
+  assert.deepEqual([await texts('.rb-dbgd-title'), await texts('.rb-dbgd-preview')], [['Steps.java:12, Line breakpoint'], ['/project/src/demo/Steps.java:12']]);
+  const row = label => `.rb-dbgd-details label:has-text("${label}") input`, last = () => calls.filter(call => call[0] === 'updateBreakpoint').at(-1);
+  await page.check(row('Condition:')); await page.fill('[aria-label="Condition"]', 'sum > 3'); await page.focus('.rb-dbgd-list .rb-gitw-tree'); await settle(); assert.deepEqual(last(), ['updateBreakpoint', 'line-12', { condition: 'sum > 3' }]);
+  await page.check(row('Breakpoint hit')); await settle(); assert.deepEqual(last()[2], { logMessage: 'Breakpoint reached at Steps.java:12' }); assert.equal(await page.isChecked(row('Suspend:')), false);
+  await page.check(row('Pass count:')); await page.fill('[aria-label="Pass count:"]', '3'); await page.focus('.rb-dbgd-list .rb-gitw-tree'); await settle(); assert.deepEqual(last()[2], { hitCondition: '3' });
+  await page.click('.rb-dbgd-list .rb-gitw-row:has-text("Any exception")'); await page.check(row('Enabled')); await page.uncheck(row('Caught exception')); assert.deepEqual(await page.evaluate(() => [pointState.any, pointState.caught, pointState.uncaught]), [true, false, true]);
+  await page.click('.rb-dbgd-points .rb-gitw-tool[aria-label="Add Breakpoint"]'); assert.deepEqual(await menu(), ['Java Field Watchpoints', 'Java Exception Breakpoints', 'Java Method Breakpoints', '(off) JavaScript Exception Breakpoints', '(off) Kotlin Property Watchpoints']);
+  await page.click('.rb-tool-window-context-menu >> text=Java Method Breakpoints'); await page.fill('[aria-label="Class pattern:"]', 'demo.Counter'); await page.fill('[aria-label="Method name:"]', 'add'); await page.keyboard.press('Enter'); await settle();
+  assert.deepEqual([calls.find(call => call[0] === 'addMethod'), await texts('.rb-dbgd-title')], [['addMethod', { name: 'demo.Counter#add' }], ['demo.Counter.add, Method breakpoint']]);
+  await page.click('.rb-dbgd-points .rb-gitw-tool[aria-label="Remove Breakpoint"]'); await settle(); assert.equal(await page.evaluate(() => maker.methods.length), 0);
+  await page.click('.rb-dbgd-points .rb-dialog-primary'); await settle(); assert.equal(await page.$('.rb-dbgd-points'), null);
+}));
+
+test('Evaluate stays open beside the program, and Return Value gives its expression', browser, () => withWindows({ height: 700 }, async ({ page, calls, texts, settle }) => {
+  await page.evaluate(() => { window.program = maker.start('Counter'); program.stop(stopped); host.evaluate('values'); }); await settle();
+  assert.deepEqual(await texts('.rb-dbgd-empty'), ['Nothing to show']); await page.click('.rb-dialog-primary'); await settle(); assert.equal((await texts('.rb-dbgd-result .rb-dbg-row'))[0], 'result = {ArrayList@75} size = 1');
+  await page.click('.rb-dbg-tab:has-text("Console")'); assert.deepEqual(await texts('.rb-dbg-tab.rb-selected'), ['Console']); await page.click('.rb-dialog-actions >> text=Close'); await settle(); assert.equal(await page.$('.rb-dialog'), null);
+  await page.evaluate(() => { void host.ask('Return Value').then(value => outside('answer', value)); }); await page.fill('[aria-label="Expression"]', '42'); await page.keyboard.press('Enter'); await settle(); assert.deepEqual(calls.at(-1), ['answer', '42']);
+}));

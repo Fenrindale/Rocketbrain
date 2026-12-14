@@ -11,7 +11,7 @@ function displayText(value, limit = 4096) {
   return value.length > limit ? value.slice(0, limit) + '…' : value;
 }
 
-function createExpressionEvaluation(vscode, { getState, ensureTrusted }) {
+function createExpressionEvaluation(vscode, { getState, ensureTrusted, desktop = false }) {
   const targets = new WeakMap();
   const results = new WeakMap();
   const evaluations = new Set();
@@ -117,6 +117,8 @@ function createExpressionEvaluation(vscode, { getState, ensureTrusted }) {
       const selection = editor?.document.languageId === 'java' && !editor.selection.isEmpty
         ? editor.document.getText(editor.selection) : '';
       const expression = selection.length <= expressionLimit ? selection : '';
+      // The desktop app has the Evaluate window of its Debug tool window.
+      if (desktop) return await vscode.commands.executeCommand('rocketbrain.desktop.debug.evaluate', expression);
       const review = await inspect();
       opened?.panel.dispose();
       const panel = vscode.window.createWebviewPanel('rocketbrain.java.evaluateExpression', 'Evaluate Expression',

@@ -412,7 +412,7 @@ const newBindings = [
   ['alt+4', 'workbench.view.extension.rocketbrain-java-run', workspace + ' && !inQuickInput && rocketbrain.workspaceMode == intellij'],
   ['alt+4', 'rocketbrain.desktop.focusFilesTool', workspace + ' && !inQuickInput && rocketbrain.workspaceMode == datagrip'],
   ['alt+5', 'workbench.view.extension.rocketbrain-java-debug', workspace + ' && rocketbrain.workspaceMode == intellij'],
-  ['alt+5', 'workbench.view.debug', databaseWorkspace + ' && (rocketbrain.oracleSourceReady || debugType == rocketbrain-oracle-probe)'],
+  ['alt+5', 'workbench.view.extension.rocketbrain-java-debug', databaseWorkspace + ' && (rocketbrain.oracleSourceReady || debugType == rocketbrain-oracle-probe)'],
   ['alt+6', 'workbench.actions.view.problems', workspace],
   ['alt+7', 'rocketbrain.desktop.focusStructureToolWindow', workspace + ' && !inQuickInput'],
   ['alt+8', 'rocketbrain.java.servicesTool.focus', workspace + ' && !inQuickInput && rocketbrain.workspaceMode == intellij'],
@@ -473,15 +473,16 @@ const newBindings = [
   ['alt+shift+f9', 'rocketbrain.java.workbench.debug', javaWorkspace + ' && !inDebugMode'],
   ['ctrl+alt+f5', 'rocketbrain.java.attachProcess', javaWorkspace + ' && !inDebugMode'],
   ['ctrl+alt+f5', 'rocketbrain.oracle.attachProcess', databaseWorkspace + ' && !inDebugMode && ' + outsideResults],
-  ['ctrl+f2', 'workbench.action.debug.stop', workspace + ' && rocketbrain.workspaceMode == intellij && inDebugMode'],
-  ['ctrl+f2', 'workbench.action.debug.stop', oracleDebug + ' && inDebugMode && !rocketbrain.sqlToolbarCanCancel && !listFocus'],
+  ['ctrl+f2', 'rocketbrain.desktop.debug.stop', workspace + ' && rocketbrain.workspaceMode == intellij && inDebugMode'],
+  ['ctrl+f2', 'rocketbrain.desktop.debug.stop', oracleDebug + ' && inDebugMode && !rocketbrain.sqlToolbarCanCancel && !listFocus'],
   ['shift+f9', 'rocketbrain.oracle.debugRoutine', databaseWorkspace + ' && !inDebugMode && rocketbrain.oracleSourceReady && ' + editorFocus],
   ['alt+shift+f9', 'rocketbrain.oracle.chooseDebugConfiguration', databaseWorkspace + ' && !inDebugMode && rocketbrain.oracleSourceReady && ' + editorFocus],
   ['ctrl+f8', 'editor.debug.action.toggleBreakpoint', editor + ' && debuggersAvailable'],
   ['ctrl+f8', 'rocketbrain.editor.toggleLineBreakpoint', editorJava + ' && isWorkspaceTrusted'],
   ['ctrl+f8', 'rocketbrain.editor.toggleLineBreakpoint', oracleBreakpointEditor + ' && resourceScheme == file'],
-  ['ctrl+shift+f8', 'workbench.debug.action.focusBreakpointsView', workspace + ' && rocketbrain.workspaceMode == intellij'],
-  ['ctrl+shift+f8', 'workbench.debug.action.focusBreakpointsView', databaseWorkspace + ' && (rocketbrain.oracleSourceReady || debugType == rocketbrain-oracle-probe)'],
+  ['ctrl+f5', 'rocketbrain.desktop.debug.rerun', javaWorkspace + ' && !inQuickInput && focusedView != rocketbrain.java.findResults'],
+  ['ctrl+shift+f8', 'rocketbrain.desktop.debug.breakpoints', workspace + ' && rocketbrain.workspaceMode == intellij'],
+  ['ctrl+shift+f8', 'rocketbrain.desktop.debug.breakpoints', databaseWorkspace + ' && (rocketbrain.oracleSourceReady || debugType == rocketbrain-oracle-probe)'],
   ['ctrl+shift+f8', 'editor.debug.action.editBreakpoint', editorJava + ' && editorLangId == java && debuggersAvailable'],
   ['ctrl+shift+f8', 'rocketbrain.oracle.editBreakpoint', oracleBreakpointEditor],
   ['ctrl+alt+shift+f8', 'rocketbrain.java.toggleTemporaryBreakpoint', editorJava + ' && editorLangId == java && !editorReadonly && isWorkspaceTrusted'],
@@ -596,6 +597,20 @@ for (const binding of [...newBindings]) {
 // Shift+Escape hides the terminal as it hides other bottom tool windows.
 terminalIdeBindings.push(['shift+escape', 'workbench.action.closePanel', '!inQuickOpen && terminalFocus']);
 newBindings.push(...terminalIdeBindings);
+// The key of a tool window hides the window that has the focus, also from one of its text fields.
+const toolWindowViews = {
+  'alt+0': { intellij: 'rocketbrain.gitCommit', datagrip: 'workbench.scm' },
+  'alt+1': { intellij: 'rocketbrain.project', datagrip: 'rocketbrain.databases' }, 'alt+3': { intellij: 'rocketbrain.java.findResults', datagrip: 'workbench.view.search' },
+  'alt+4': { intellij: 'rocketbrain.java.runTool', datagrip: 'rocketbrain.dbFiles' }, 'alt+5': 'rocketbrain.java.debugTool', 'alt+6': 'workbench.panel.markers.view', 'alt+7': 'outline',
+  'alt+8': { intellij: 'rocketbrain.java.servicesTool', datagrip: 'rocketbrain.results' }, 'alt+9': 'rocketbrain.gitLog'
+};
+for (const binding of [...newBindings]) {
+  const [key, , when] = binding, views = toolWindowViews[key];
+  if (!views || !when.startsWith(workspace)) continue;
+  const view = typeof views === 'string' ? views : views[when.includes(databaseMode) ? 'datagrip' : 'intellij'];
+  binding[2] = when.replace(workspace, workspace + ` && focusedView != ${view}`);
+  newBindings.push([key, 'rocketbrain.desktop.hideActiveToolWindow', when.replace(workspace, `!inQuickOpen && !terminalFocus && !editorTextFocus && focusedView == ${view}`)]);
+}
 // The terminal hands a key to the workbench only when its command is listed in terminal.integrated.commandsToSkipShell.
 const terminalIdeCommands = [...new Set(terminalIdeBindings.map(([, command]) => command))];
 

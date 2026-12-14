@@ -14,7 +14,8 @@ import type { RecordedMenuEntry } from './rocketbrainToolWindowLayouts.js';
 type GitWindowHandle = ReturnType<typeof createGitWindow>;
 // Branches: a search box with Fetch and Settings, the actions of the project, then Recent, Local, Remote and Tags.
 export async function showGitBranches(host: GitWindowHost, window: GitWindowHandle, anchor: HTMLElement, commit: () => void): Promise<(() => void) | undefined> {
-	await window.reload();
+	// What is known is shown at once, and read again behind it.
+	const fresh = window.reload(); if (!window.repo()) await fresh;
 	if (!window.repo()) { host.notify('info', 'This project has no Git repository'); return undefined; }
 	const document = host.root.ownerDocument, view = document.defaultView!, { actions } = window, option = (name: string) => window.option(name) !== false;
 	const popup = gitPart(document, 'div', 'rb-gitb'), head = gitPart(document, 'div', 'rb-gitb-head'), box = gitPart(document, 'div', 'rb-gitw-searching'), search = gitPart(document, 'input', 'rb-gitw-search'), closed = new Set(['local', 'remote', 'tags']);
@@ -55,7 +56,7 @@ export async function showGitBranches(host: GitWindowHost, window: GitWindowHand
 		if (event.key === 'Escape') { close(); anchor.focus(); } else if (event.target === search && event.key === 'ArrowDown') { const [chosen] = tree.picked(), first = chosen ?? tree.rows()[0]; tree.node.focus(); if (first) tree.select(first.key); }
 		else if (event.target === search && event.key === 'Enter') { const [row] = tree.picked(); if (row) open(row); } else return; event.preventDefault(); event.stopPropagation();
 	});
-	draw(); host.root.append(popup); const at = anchor.getBoundingClientRect();
+	draw(); host.root.append(popup); void fresh.then(() => { if (popup.isConnected) draw(); }); const at = anchor.getBoundingClientRect();
 	popup.style.left = `${Math.max(8, Math.min(at.left, view.innerWidth - popup.offsetWidth - 8))}px`; popup.style.top = `${at.bottom + 2}px`; popup.style.maxHeight = `${Math.max(160, view.innerHeight - at.bottom - 16)}px`;
 	document.addEventListener('pointerdown', outside, true); search.focus(); return close;
 }

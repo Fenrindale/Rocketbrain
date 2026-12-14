@@ -6,9 +6,7 @@ const test = require('node:test');
 const { createWorkbench, layoutDialog } = require('./support/desktop-workbench-harness.js');
 
 test('a named Java layout reopens Project and Run in their saved view modes', async () => {
-  const workbench = createWorkbench('intellij', false, 1, [], { externalCommands: {
-    'rocketbrain.java.runTool.snapshot': () => ({ revision: 1, sessions: [] }),
-  } });
+  const workbench = createWorkbench('intellij', false, 1, []);
   await flush();
   const chooseMode = (slot, index) => {
     workbench.toolHeader(slot).children.find(child =>

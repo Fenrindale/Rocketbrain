@@ -16,14 +16,14 @@ const modules = [
   'rocketbrainFilesHeader.ts',
   'rocketbrainSettingsCatalog.ts', 'rocketbrainProjectStructure.ts', 'rocketbrainSqlConsoleToolbar.ts',
   'rocketbrainToolWindowLayouts.ts', 'rocketbrainHomeRecentGroups.ts', 'rocketbrainHomeRecentIcons.ts',
-  'rocketbrainCloneRepository.ts', 'rocketbrainFileActions.ts', 'rocketbrainEditorBanner.ts', 'rocketbrainCodeVision.ts', 'rocketbrainInlayHintsPage.ts', 'rocketbrainGitDialogs.ts', 'rocketbrainGitMenus.ts', 'rocketbrainGitWindow.ts', 'rocketbrainGitBranches.ts', 'rocketbrainMenusToolbars.ts',
+  'rocketbrainCloneRepository.ts', 'rocketbrainFileActions.ts', 'rocketbrainEditorBanner.ts', 'rocketbrainCodeVision.ts', 'rocketbrainInlayHintsPage.ts', 'rocketbrainGitDialogs.ts', 'rocketbrainGitMenus.ts', 'rocketbrainGitWindow.ts', 'rocketbrainGitBranches.ts', 'rocketbrainDebugText.ts', 'rocketbrainDebugConsole.ts', 'rocketbrainDebugTree.ts', 'rocketbrainDebugWindow.ts', 'rocketbrainDebugDialogs.ts', 'rocketbrainDebugConnect.ts', 'rocketbrainMenusToolbars.ts',
   'rocketbrainQuickListsPage.ts', 'rocketbrainSettingsTree.ts', 'rocketbrainCodeStylePage.ts', 'rocketbrainActionsOnSavePage.ts', 'rocketbrainFontPage.ts', 'rocketbrainFileEncodingsPage.ts', 'rocketbrainCodeStyleLanguagePages.ts', 'rocketbrainNewElement.ts', 'rocketbrainFileTemplatesPage.ts', 'rocketbrainSqlCodeStylePage.ts', 'rocketbrainPostfixPage.ts', 'rocketbrainTemplateField.ts', 'rocketbrainRunConfigurations.ts', 'rocketbrainLiveTemplatesPage.ts', 'rocketbrainHttpProxyPage.ts', 'rocketbrainFileStatusColorsPage.ts', 'rocketbrainCommitPage.ts', 'rocketbrainIssueNavigationPage.ts', 'rocketbrainDatabaseMiscPages.ts', 'rocketbrainAppearancePages.ts', 'rocketbrainFileColors.ts', 'rocketbrainRecordedPages.ts', 'rocketbrainColorSchemeData.ts', 'rocketbrainColorSchemeSamples.ts', 'rocketbrainColorSchemePages.ts', 'rocketbrainSystemSettingsPages.ts',
 ];
 
 test('source patch inventory covers every copied workbench module', () => {
   const patch = fs.readFileSync(path.join(repository, 'desktop/patch-workbench.cjs'), 'utf8');
   const manifest = fs.readFileSync(path.join(repository, 'scripts/source-patch-manifest.cjs'), 'utf8');
-  const copied = [...patch.matchAll(/const \w+Module = 'browser\/(rocketbrain\w+\.ts)'/g)].map(match => match[1]);
+  const copied = [...patch.matchAll(/const \w+Module = 'browser\/(rocketbrain\w+\.ts)'|const debugModules = \[([^\]]*)\]/g)].flatMap(match => match[1] ?? [...match[2].matchAll(/'(\w+)'/g)].map(([, name]) => `rocketbrainDebug${name}.ts`));
   const added = manifest.match(/const added = \[([\s\S]*?)\]\.map/);
   assert.ok(added, 'Source patch inventory is missing.');
   const attested = [...added[1].matchAll(/'([^']+\.ts)'/g)].map(match => match[1]);

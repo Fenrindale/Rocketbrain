@@ -19,9 +19,8 @@ function registerIndependentJavaTools(context, vscode, { java, desktop, backgrou
     }
   };
   let testing;
-  const debugTool = desktop && register('Java debugger', () => require('./debug-tool-vscode')
-    .registerJavaDebugTool(vscode,
-      { debuggerController: java.debug, getMode, workspaceState: context.workspaceState }));
+  const debugWindow = desktop && register('Run and Debug windows', () => require('./debug-window')
+    .registerJavaDebugWindow(vscode, { java, workbench: java.workbench, debugTools: java.debug }));
 
   const temporaryRuns = desktop && register('Temporary Java run configurations', () =>
     require('./temporary-run-configurations').createTemporaryRunConfigurations(), false);
@@ -67,7 +66,7 @@ function registerIndependentJavaTools(context, vscode, { java, desktop, backgrou
     require('./context-launch-vscode').registerJavaContextLaunch(vscode,
       { java, testing, getMode, temporaryConfigurations: temporaryRuns }));
 
-  const tools = { debugTool, temporaryRuns, runTools, fx, inspections, sourceAnalysis,
+  const tools = { debugWindow, temporaryRuns, runTools, fx, inspections, sourceAnalysis,
     jvmDiagnostics, navigation, editing, utilities, springRegistration,
     springProjects, testing, testResults, contextLaunch };
   registrations.set(context, tools);

@@ -106,7 +106,7 @@ function evaluateProfile(compiled, raw = false, sourceRules = incoming) {
 function matchesWhen(clause, state) {
   if (!clause) return true;
   const compact = clause.replace(/\s+/g, '');
-  const tokens = clause.match(/&&|\|\||==|!=|>=|<=|[!()><]|[\w.]+/g) || [];
+  const tokens = clause.match(/&&|\|\||==|!=|>=|<=|[!()><]|[\w.]+(?:-[\w.]+)*/g) || [];
   assert.equal(tokens.join(''), compact, `Unparsed key context: ${clause}`);
   const values = tokens.map((token, index) => {
     const operators = ['&&', '||', '==', '!=', '>=', '<=', '>', '<', '!', '(', ')'];
@@ -174,6 +174,21 @@ test('Alt+1 resolves to a native Project command that reopens a hidden Java tool
     assert.equal(workbench.visible.get(0), 'workbench.view.extension.rocketbrain');
     assert.equal(workbench.projectTree.visible, true);
     assert.ok(workbench.events.some(event => event[0] === 'open-view' && event[1] === 'rocketbrain.project'));
+  }
+});
+
+test('the key of a tool window hides it while it has the focus', () => {
+  for (const compiled of [false, true]) {
+    const rules = evaluateProfile(compiled, true), at = { inQuickOpen: false, inQuickInput: false, terminalFocus: false, inputFocus: false, editorTextFocus: false };
+    const java = { ...at, 'rocketbrain.workspaceMode': 'intellij' }, database = { ...at, 'rocketbrain.workspaceMode': 'datagrip' };
+    for (const [key, mode, view, show] of [['alt+1', java, 'rocketbrain.project', 'rocketbrain.desktop.focusProjectToolWindow'],
+      ['alt+1', database, 'rocketbrain.databases', 'rocketbrain.databases.focus'], ['alt+4', java, 'rocketbrain.java.runTool', 'workbench.view.extension.rocketbrain-java-run'],
+      ['alt+5', java, 'rocketbrain.java.debugTool', 'workbench.view.extension.rocketbrain-java-debug'], ['alt+9', java, 'rocketbrain.gitLog', 'rocketbrain.vcs.log.show'],
+      ['alt+9', database, 'rocketbrain.gitLog', 'rocketbrain.vcs.log.show']]) {
+      assert.equal(resolveProfileKey(rules, key, mode), show, key);
+      assert.equal(resolveProfileKey(rules, key, { ...mode, focusedView: 'outline' }), show, key);
+      for (const inputFocus of [false, true]) assert.equal(resolveProfileKey(rules, key, { ...mode, inputFocus, focusedView: view }), 'rocketbrain.desktop.hideActiveToolWindow', key);
+    }
   }
 });
 
@@ -1000,7 +1015,8 @@ test('IDE keys route by active editor, focused database object, and Java debug s
   expectRule('ctrl+b', 'rocketbrain.openSelectedTableSource', /datagrip.*focusedView == rocketbrain.databases/);
   expectRule('f4', 'rocketbrain.sql.openTableData', /editorTextFocus.*editorLangId == sql.*datagrip.*sqlToolbarActiveCatalog.*resourceScheme == untitled/);
   expectRule('ctrl+shift+f10', 'rocketbrain.connections.selectSourceConsole', /datagrip.*focusedView == rocketbrain.connections/);
-  expectRule('ctrl+f2', 'workbench.action.debug.stop', /intellij.*inDebugMode/);
+  expectRule('ctrl+f2', 'rocketbrain.desktop.debug.stop', /intellij.*inDebugMode/);
+  expectRule('ctrl+f5', 'rocketbrain.desktop.debug.rerun', /intellij.*!inQuickInput/);
   expectRule('ctrl+alt+f5', 'rocketbrain.oracle.attachProcess', /datagrip.*isWorkspaceTrusted.*!inDebugMode.*webviewId != rocketbrain.results/);
   expectRule('ctrl+f2', 'rocketbrain.cancelQuery', /datagrip.*sqlToolbarCanCancel.*editorTextFocus/);
   expectRule('ctrl+f2', 'rocketbrain.connections.disconnectSelectedSource', /datagrip.*isWorkspaceTrusted.*listFocus.*focusedView == rocketbrain.connections.*sourceSelected/);
@@ -1008,7 +1024,7 @@ test('IDE keys route by active editor, focused database object, and Java debug s
   expectRule('shift+f12', 'rocketbrain.desktop.resetToolWindowLayout', /^!inQuickOpen$/);
   expectRule('ctrl+`', 'rocketbrain.desktop.quickSwitchScheme', /!inQuickOpen.*!inQuickInput.*terminalFocus.*!isAuxiliaryWindowFocused/);
   expectRule('alt+8', 'rocketbrain.showDatabaseOutput', /workspaceMode == datagrip$/);
-  expectRule('ctrl+shift+f8', 'workbench.debug.action.focusBreakpointsView', /intellij/);
+  expectRule('ctrl+shift+f8', 'rocketbrain.desktop.debug.breakpoints', /intellij/);
   expectRule('ctrl+shift+f8', 'rocketbrain.oracle.editBreakpoint', /datagrip.*isWorkspaceTrusted.*oracleSourceReady.*debugType == rocketbrain-oracle-probe.*editorTextFocus/);
   expectRule('ctrl+alt+shift+f8', 'rocketbrain.oracle.toggleTemporaryBreakpoint', /datagrip.*oracleSourceReady.*!inDebugMode.*debugType == rocketbrain-oracle-probe.*editorTextFocus/);
   expectRule('alt+f9', 'rocketbrain.oracle.runToCursor', /datagrip.*debugType == rocketbrain-oracle-probe.*debugState == stopped.*oracleSourceReady.*editorTextFocus/);

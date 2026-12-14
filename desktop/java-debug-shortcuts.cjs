@@ -16,7 +16,7 @@ function patchDebugEditorActions(source, compiled = false) {
   if (compiled) {
     const anchor = 'let r=n.getBreakpoints({lineNumber:i.lineNumber});if(r.length===0)return;';
     const patched = 'let r=n.getBreakpoints({uri:e.getModel().uri,lineNumber:i.lineNumber});' +
-      'if(r.length===0){await o.get(ye).executeCommand("workbench.debug.action.focusBreakpointsView");return;}';
+      'if(r.length===0){await o.get(ye).executeCommand("rocketbrain.desktop.debug.breakpoints");return;}';
     return replaceUnique(source, anchor, patched);
   }
   const importAnchor = "import { ServicesAccessor } from '../../../../platform/instantiation/common/instantiation.js';";
@@ -27,7 +27,7 @@ function patchDebugEditorActions(source, compiled = false) {
   return replaceUnique(withImport, anchor,
     'const lineBreakpoints = debugModel.getBreakpoints({ uri: editor.getModel().uri, lineNumber: position.lineNumber });\n' +
     '\t\tif (lineBreakpoints.length === 0) {\n' +
-    "\t\t\tawait accessor.get(ICommandService).executeCommand('workbench.debug.action.focusBreakpointsView');\n" +
+    "\t\t\tawait accessor.get(ICommandService).executeCommand('rocketbrain.desktop.debug.breakpoints');\n" +
     '\t\t\treturn;\n\t\t}');
 }
 

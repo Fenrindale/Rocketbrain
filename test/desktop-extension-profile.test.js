@@ -69,7 +69,7 @@ test('Desktop projection removes exclusive extension contributions and leaves or
   for (const id of ['rocketbrain-java-run', 'rocketbrain-java-services']) {
     assert.ok(contributions.viewsContainers.panel.some(item => item.id === id));
     assert.equal(contributions.views[id][0].when, 'rocketbrain.workspaceMode == intellij');
-    assert.equal(contributions.views[id][0].type, 'webview');
+    assert.equal(contributions.views[id][0].type, id === 'rocketbrain-java-run' ? undefined : 'webview');
     if (id === 'rocketbrain-java-run') {
       assert.deepEqual(contributions.views[id].map(view => view.id),
         ['rocketbrain.java.runTool', 'rocketbrain.java.testResults']);

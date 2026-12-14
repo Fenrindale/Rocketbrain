@@ -11,7 +11,7 @@ test('Java Run, Test, navigation, and Spring register once per activation contex
   const calls = [], commands = new Map();
   const disposable = () => ({ dispose() {} });
   const specs = [
-    ['./debug-tool-vscode', 'registerJavaDebugTool'],
+    ['./debug-window', 'registerJavaDebugWindow'],
     ['./run-configuration-dialog-vscode', 'registerRunConfigurationDialog'],
     ['./run-tools', 'registerJavaRunTools'],
     ['./javafx-vscode', 'registerJavaFx'],
@@ -72,7 +72,7 @@ test('a failing optional Java registrar leaves Run, Test, navigation and databas
     workspace: { workspaceFolders: [] }
   };
   const javaRegistrars = [
-    ['./debug-tool-vscode', 'registerJavaDebugTool'],
+    ['./debug-window', 'registerJavaDebugWindow'],
     ['./run-configuration-dialog-vscode', 'registerRunConfigurationDialog'],
     ['./run-tools', 'registerJavaRunTools'],
     ['./javafx-vscode', 'registerJavaFx'],
@@ -97,7 +97,7 @@ test('a failing optional Java registrar leaves Run, Test, navigation and databas
     if (method === 'registerJavaFx' || method === 'registerJavaSourceAnalysis') {
       throw Error('synthetic ' + method + ' failure');
     }
-    if (method === 'registerJavaRunTools') commands.set('rocketbrain.java.runTool.action', () => 'run');
+    if (method === 'registerJavaDebugWindow') commands.set('rocketbrain.java.debugWindow.rerun', () => 'run');
     if (method === 'registerJavaTesting') commands.set('rocketbrain.java.testing.run', () => 'test');
     if (method === 'registerJavaNavigation') {
       assert.equal(args[2].inspectCopyReference, undefined);
@@ -162,7 +162,7 @@ test('a failing optional Java registrar leaves Run, Test, navigation and databas
   const activated = await extensionModule.exports.activate(context);
   assert.equal(activated.java, java);
   assert.equal(activated.database, database);
-  assert.equal(commands.get('rocketbrain.java.runTool.action')(), 'run');
+  assert.equal(commands.get('rocketbrain.java.debugWindow.rerun')(), 'run');
   assert.equal(commands.get('rocketbrain.java.testing.run')(), 'test');
   assert.equal(commands.get('rocketbrain.java.showUsagesPopup')(), 'navigate');
   assert.equal(commands.get('rocketbrain.java.runContextConfiguration')(), 'run-context');

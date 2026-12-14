@@ -6,6 +6,7 @@ const { independentJavaExecutable, argumentString, launchCommandMode, KOTLIN_LIN
   GROOVY_LINE_BUILDS } = require('./debug-runtime');
 const { applyManagedSpringLaunch } = require('./spring-launch');
 const { JavaDebugAdapter } = require('./debug-adapter');
+const { CONSOLE_MARKER } = require('./debug-console');
 const { createJavaBreakpointTools } = require('./debug-breakpoints');
 const { createTemporaryBreakpointTools } = require('./debug-temporary-breakpoints');
 const { createExceptionControls } = require('./debug-exceptions');
@@ -33,7 +34,7 @@ function processAttachTarget(selection) {
   }}:{})};
 }
 
-function registerJavaDebugger(vscode, api, output, request, workspaceState) {
+function registerJavaDebugger(vscode, api, output, request, workspaceState, { desktop = false } = {}) {
   const sessions = new Map(), pendingAttaches = new Map(), pendingKotlinLines = new Map(); let disposed = false;
   function record(session) {
     if (!sessions.has(session.id)) {
@@ -120,10 +121,10 @@ function registerJavaDebugger(vscode, api, output, request, workspaceState) {
     run: runReady, ensureTrusted, engineState: () => api.getState(), output,
     hasSessions: () => [...sessions.values()].some(info => info.state !== 'terminated')
   });
-  const smartStep = createSmartStep(vscode, { getState: id => sessions.get(id), ensureTrusted });
-  const frames = createFrameRestart(vscode, { getState: id => sessions.get(id), ensureTrusted });
-  const evaluation = createExpressionEvaluation(vscode, { getState: id => sessions.get(id), ensureTrusted });
-  const localValues = createLocalValueInspection(vscode, { getState: id => sessions.get(id), ensureTrusted });
+  const smartStep = createSmartStep(vscode, { getState: id => sessions.get(id), ensureTrusted, desktop });
+  const frames = createFrameRestart(vscode, { getState: id => sessions.get(id), ensureTrusted, desktop });
+  const evaluation = createExpressionEvaluation(vscode, { getState: id => sessions.get(id), ensureTrusted, desktop });
+  const localValues = createLocalValueInspection(vscode, { getState: id => sessions.get(id), ensureTrusted, desktop });
   const kotlinFrameOptions = { getState: id => sessions.get(id), ensureTrusted };
   const kotlinLocals = createKotlinLocalEditor(vscode, kotlinFrameOptions);
   const kotlinFields = createKotlinFieldInspector(vscode, kotlinFrameOptions);
@@ -132,6 +133,7 @@ function registerJavaDebugger(vscode, api, output, request, workspaceState) {
     assertManagedAttach(value, folder);
     const config = { ...value, type: DEBUG_TYPE, name: value.name || 'Rocketbrain Java', request: value.request || 'launch' };
     delete config[VERIFIED_ATTACH];
+    if (config[CONSOLE_MARKER]) { delete config[CONSOLE_MARKER]; delete config.console; }
     if (token?.isCancellationRequested) return undefined;
     const stepFilters = mergeStepFilters(vscode.workspace.getConfiguration?.('rocketbrain.java', folder?.uri).get('stepFilters'), value.stepFilters);
     if (Object.keys(stepFilters).length || value.stepFilters) config.stepFilters = stepFilters;
@@ -184,10 +186,18 @@ function registerJavaDebugger(vscode, api, output, request, workspaceState) {
     config.javaExec = config.javaExec || await run('vscode.java.resolveJavaExecutable', config.mainClass, config.projectName || '');
     config.javaExec = independentJavaExecutable(config.javaExec);
     config.cwd = config.cwd || folder?.uri.fsPath || path.dirname(active?.uri.fsPath || config.javaExec);
+    // A program without a terminal of its own has its console in the Run or Debug tool window.
+    const toolWindowConsole = desktop && (!config.console || config.console === 'internalConsole');
     config.console = config.console || 'internalConsole'; config.encoding = config.encoding || 'UTF-8'; config.sourcePaths = config.sourcePaths || [];
     applyManagedSpringLaunch(config);
     config.args = argumentString(config.args); config.vmArgs = argumentString(config.vmArgs);
     config.shortenCommandLine = launchCommandMode(config);
+    if (toolWindowConsole) {
+      const charset = config.encoding;
+      if (!/-Dsun\.stdout\.encoding=/u.test(config.vmArgs)) config.vmArgs = [`-Dsun.stdout.encoding=${charset} -Dsun.stderr.encoding=${charset} -Dstdout.encoding=${charset} -Dstderr.encoding=${charset} -Dstdin.encoding=${charset}`, config.vmArgs].filter(Boolean).join(' ');
+      config.console = 'integratedTerminal';
+      config[CONSOLE_MARKER] = true;
+    }
     return token?.isCancellationRequested ? undefined : config;
   }
   const provider = {
@@ -222,7 +232,8 @@ function registerJavaDebugger(vscode, api, output, request, workspaceState) {
       if (resumeCommands.has(message.command) || message.command === 'redefineClasses') evaluation.refresh();
     },evidence,KOTLIN_FIELD_VALUES_BUILDS.includes(info.debugBuild) && Number.isInteger(info.verifiedPid) &&
       session.configuration.hostName==='127.0.0.1' ? session.configuration.port : undefined,
-      evidence ? owned.target.port : undefined, temporary.refresh);
+      evidence ? owned.target.port : undefined, temporary.refresh,
+      session.configuration[CONSOLE_MARKER] === true ? session.configuration.encoding || 'UTF-8' : undefined);
     info.adapter = adapter;
     try { await temporary.prepare(session,adapter.temporaryBreakpoints); }
     catch (error) {

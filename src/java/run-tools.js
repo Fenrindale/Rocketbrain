@@ -1,26 +1,25 @@
 'use strict';
 
 const { randomBytes } = require('node:crypto');
-const { runToolsHtml } = require('./run-tools-view');
+const { plainConsoleText } = require('./debug-process');
+const { servicesToolHtml } = require('./run-tools-view');
 const { marker, springMarker } = require('./spring-launch');
 const { localActuatorPid, springServiceSummary, validPid } = require('./spring-services');
 
-const runViewId = 'rocketbrain.java.runTool';
 const servicesViewId = 'rocketbrain.java.servicesTool';
 const javaType = 'rocketbrain-java';
 const outputLimit = 64 * 1024;
 const historyLimit = 12;
 
+// The Java part of the Services tool window: the saved configurations, the runs of this window and the background tasks.
 function registerJavaRunTools(vscode, { workbench, getMode, backgroundTasks, springRuntime,
   resolveActuatorPid = localActuatorPid }) {
   const records = new Map();
-  const views = new Map();
+  let shown;
   const viewSubscriptions = new Set();
   let disposed = false;
   let refreshTimer;
-  let preferred;
   let runtimeEpoch = 0, runtimeLink;
-  let revision = 0;
 
   const isJava = () => !disposed && getMode() === 'intellij' && vscode.workspace.isTrusted;
   function activeConfigurations() {
@@ -30,35 +29,31 @@ function registerJavaRunTools(vscode, { workbench, getMode, backgroundTasks, spr
     catch { return []; }
   }
 
-  function state(kind) {
-    const services = kind === 'services';
+  function state() {
     const configurations = isJava() ? activeConfigurations() : [];
-    const sessions = isJava() ? [...records.values()].filter(record => services || record.noDebug).reverse().map(record => ({
+    const sessions = isJava() ? [...records.values()].reverse().map(record => ({
       id: record.session.id, label: record.label, state: record.state,
       output: (record.truncated ? '[Earlier output omitted]\n' : '') + record.output,
       canStop: !record.finished && record.state !== 'Stopping',
       canRerun: record.finished && configurations.some(config => config.id === record.configurationId),
-      ...(services && record.springBoot ? { spring: runtimeLink?.sessionId === record.session.id
+      ...(record.springBoot ? { spring: runtimeLink?.sessionId === record.session.id
         ? { linked: true, ...runtimeLink.summary }
         : { linked: false, pid: record.pid || null } } : {})
     })) : [];
     // Editor | General | Console: Use soft wraps in console.
     const softWrap = vscode.workspace.getConfiguration?.('rocketbrain.editor')?.get?.('consoleSoftWraps', false) === true;
-    return { type: 'java-run-tools-state', sessions, preferred, softWrap,
-      configurations: services ? configurations : [], tasks: services && isJava() ? backgroundTasks?.listActive?.('java') ?? [] : [] };
+    return { type: 'java-run-tools-state', sessions, softWrap, configurations, tasks: isJava() ? backgroundTasks?.listActive?.('java') ?? [] : [] };
   }
 
-  function publish(kind, view) {
-    if (!disposed && views.get(kind) === view) void Promise.resolve(view.webview.postMessage(state(kind))).catch(() => {});
+  function publish(view) {
+    if (!disposed && shown === view) void Promise.resolve(view.webview.postMessage(state())).catch(() => {});
   }
 
   function refresh() {
-    if (disposed) return;
-    revision++;
-    if (refreshTimer || !views.size) return;
+    if (disposed || refreshTimer || !shown) return;
     refreshTimer = setTimeout(() => {
       refreshTimer = undefined;
-      for (const [kind, view] of views) publish(kind, view);
+      publish(shown);
     }, 40);
   }
 
@@ -116,14 +111,6 @@ function registerJavaRunTools(vscode, { workbench, getMode, backgroundTasks, spr
       onWillReceiveMessage(message) {
         if (message.type !== 'request' || message.command !== 'launch' || records.get(session.id) !== record) return;
         record.noDebug = message.arguments?.noDebug === true || record.noDebug;
-        if (record.noDebug && isJava()) {
-          preferred = session.id;
-          const focusDock = () => vscode.commands.executeCommand(runViewId + '.focus', { preserveFocus: true });
-          void Promise.resolve(vscode.commands.executeCommand('rocketbrain.desktop.focusRunToolWindow'))
-            .catch(() => false)
-            .then(handled => handled === true ? undefined : focusDock())
-            .catch(() => {});
-        }
         refresh();
       },
       onDidSendMessage(message) {
@@ -139,8 +126,9 @@ function registerJavaRunTools(vscode, { workbench, getMode, backgroundTasks, spr
             if (record.springBoot) void linkRuntime();
           } else if (message.event === 'output' && ['stdout', 'stderr'].includes(message.body?.category) &&
               typeof message.body.output === 'string') {
-            record.truncated ||= record.output.length + message.body.output.length > outputLimit;
-            record.output = (record.output + message.body.output.slice(-outputLimit)).slice(-outputLimit);
+            const text = plainConsoleText(message.body.output);
+            record.truncated ||= record.output.length + text.length > outputLimit;
+            record.output = (record.output + text.slice(-outputLimit)).slice(-outputLimit);
           } else if (message.event === 'exited') finish(record, Number.isInteger(message.body?.exitCode) && message.body.exitCode !== 0);
           else if (message.event === 'terminated') finish(record);
           else if (!record.finished && record.state !== 'Stopping' && message.event === 'stopped') record.state = 'Paused';
@@ -153,30 +141,29 @@ function registerJavaRunTools(vscode, { workbench, getMode, backgroundTasks, spr
     };
   }
 
-  async function dispatch(kind, message) {
-    if (!isJava() || !message || typeof message.action !== 'string') return;
-    if (kind === 'services' && message.action === 'configure') {
+  async function dispatch(message) {
+    if (message.action === 'configure') {
       await vscode.commands.executeCommand('rocketbrain.java.workbench.configureRun');
       return;
     }
-    if (kind === 'services' && message.action === 'stop-background') {
+    if (message.action === 'stop-background') {
       await vscode.commands.executeCommand('rocketbrain.desktop.stopBackgroundProcesses');
       return;
     }
     if (typeof message.id !== 'string') return;
     const record = records.get(message.id);
-    if (kind === 'services' && record?.springBoot && !record.finished && message.action === 'spring-connect') {
+    if (record?.springBoot && !record.finished && message.action === 'spring-connect') {
       await vscode.commands.executeCommand('rocketbrain.spring.connectRuntime');
       return;
     }
-    if (kind === 'services' && runtimeLink?.sessionId === record?.session.id &&
+    if (runtimeLink?.sessionId === record?.session.id &&
         ['spring-refresh', 'spring-health', 'spring-beans'].includes(message.action)) {
       await vscode.commands.executeCommand({ 'spring-refresh': 'rocketbrain.spring.refreshRuntime',
         'spring-health': 'rocketbrain.spring.runtimeHealth',
         'spring-beans': 'rocketbrain.spring.runtimeBeans' }[message.action]);
       return;
     }
-    if (message.action === 'stop' && record && !record.finished && record.state !== 'Stopping' && (kind === 'services' || record.noDebug)) {
+    if (message.action === 'stop' && record && !record.finished && record.state !== 'Stopping') {
       const previous = record.state;
       record.state = 'Stopping';
       refresh();
@@ -190,8 +177,8 @@ function registerJavaRunTools(vscode, { workbench, getMode, backgroundTasks, spr
     }
     let configurationId;
     let debug = message.action === 'debug';
-    if (kind === 'services' && (message.action === 'run' || debug)) configurationId = message.id;
-    if (message.action === 'rerun' && record?.finished && (kind === 'services' || record.noDebug)) {
+    if (message.action === 'run' || debug) configurationId = message.id;
+    if (message.action === 'rerun' && record?.finished) {
       configurationId = record.configurationId;
       debug = !record.noDebug;
     }
@@ -199,41 +186,34 @@ function registerJavaRunTools(vscode, { workbench, getMode, backgroundTasks, spr
     await vscode.commands.executeCommand(`rocketbrain.java.workbench.${debug ? 'debug' : 'run'}`, { id: configurationId });
   }
 
-  async function handle(kind, view, message) {
-    if (!isJava() || views.get(kind) !== view || !message || typeof message.action !== 'string') return;
-    if (message.action === 'ready') return publish(kind, view);
-    return dispatch(kind, message);
+  async function handle(view, message) {
+    if (!isJava() || shown !== view || !message || typeof message.action !== 'string') return;
+    if (message.action === 'ready') return publish(view);
+    return dispatch(message);
   }
 
-  function provider(kind) {
-    return { resolveWebviewView(view) {
-      views.set(kind, view);
+  const provider = {
+    resolveWebviewView(view) {
+      shown = view;
       view.webview.options = { enableScripts: true, localResourceRoots: [] };
-      view.webview.html = runToolsHtml(kind, randomBytes(18).toString('base64'));
+      view.webview.html = servicesToolHtml(randomBytes(18).toString('base64'));
       const message = view.webview.onDidReceiveMessage(value => {
-        void handle(kind, view, value).catch(() => vscode.window.showErrorMessage('The selected Java action could not complete.'));
+        void handle(view, value).catch(() => vscode.window.showErrorMessage('The selected Java action could not complete.'));
       });
-      const visible = view.onDidChangeVisibility(() => { if (view.visible) publish(kind, view); });
+      const visible = view.onDidChangeVisibility(() => { if (view.visible) publish(view); });
       const disposal = view.onDidDispose(() => {
         teardown.dispose();
         viewSubscriptions.delete(teardown);
       });
       const teardown = { dispose() {
-        if (views.get(kind) === view) views.delete(kind);
+        if (shown === view) shown = undefined;
         message.dispose(); visible.dispose(); disposal.dispose();
       } };
       viewSubscriptions.add(teardown);
-    } };
-  }
+    }
+  };
 
-  const subscriptions = [vscode.commands.registerCommand('rocketbrain.java.runTool.snapshot', request => {
-    if (!isJava()) return { type: 'java-run-tools-state', revision, sessions: [], preferred: undefined };
-    if (request?.afterRevision === revision) return { revision, unchanged: true };
-    return { ...state('run'), revision };
-  }),
-    vscode.commands.registerCommand('rocketbrain.java.runTool.action', message => dispatch('run', message)),
-    vscode.window.registerWebviewViewProvider(runViewId, provider('run')),
-    vscode.window.registerWebviewViewProvider(servicesViewId, provider('services')),
+  const subscriptions = [vscode.window.registerWebviewViewProvider(servicesViewId, provider),
     vscode.debug.registerDebugAdapterTrackerFactory(javaType, { createDebugAdapterTracker: track }),
     vscode.debug.onDidStartDebugSession(session => {
       const record = recordFor(session);
@@ -250,7 +230,7 @@ function registerJavaRunTools(vscode, { workbench, getMode, backgroundTasks, spr
       if (record?.session === session) finish(record);
     }),
     vscode.workspace.onDidChangeWorkspaceFolders(() => {
-      records.clear(); preferred = undefined; runtimeEpoch++; runtimeLink = undefined; refresh();
+      records.clear(); runtimeEpoch++; runtimeLink = undefined; refresh();
     })];
   if (springRuntime?.onDidChange) subscriptions.push(springRuntime.onDidChange(snapshot => {
     void linkRuntime(snapshot);
@@ -271,4 +251,4 @@ function registerJavaRunTools(vscode, { workbench, getMode, backgroundTasks, spr
   } };
 }
 
-module.exports = { registerJavaRunTools, runViewId, servicesViewId };
+module.exports = { registerJavaRunTools, servicesViewId };

@@ -497,7 +497,7 @@ function registerOracleProbeWorkbench(vscode, { jdbc, getMode, createTransport =
       const temporary = reservedLine(path, hash, line);
       if (!edit) return await updateTemporary(target, temporary === undefined ? true : undefined);
       const ordinary = ordinaryBreakpoint(path, line);
-      if (!ordinary && temporary === undefined) return await vscode.commands.executeCommand('workbench.debug.action.focusBreakpointsView');
+      if (!ordinary && temporary === undefined) return await vscode.commands.executeCommand('rocketbrain.desktop.debug.breakpoints');
       const choices = [{ label: (ordinary?.enabled ?? temporary) ? 'Disable Breakpoint' : 'Enable Breakpoint', action: 'enabled' }];
       if (ordinary) choices.push(...breakpointFields.map(item => ({ ...item, description: ordinary[item.field] ? 'Set' : undefined })));
       else choices.push({ label: 'Remove One-shot Breakpoint', action: 'remove' });

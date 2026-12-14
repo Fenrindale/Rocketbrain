@@ -119,10 +119,11 @@ function registerDesktopEditorShortcuts(vscode, context, { getSqlOptions = () =>
     });
   }
 
-  async function scratchFile() {
+  async function scratchFile(text) {
     const language = await pickScratchLanguage(vscode, getMode());
     if (!language) return;
     const filename = await makeScratch(vscode, vscode.Uri.joinPath(context.globalStorageUri, 'scratches'), language.extension);
+    if (typeof text === 'string' && text) await vscode.workspace.fs.writeFile(filename, Buffer.from(text));
     onScratchCreated();
     await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(filename), { preview: false });
   }

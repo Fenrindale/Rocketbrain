@@ -120,7 +120,7 @@ function showGitPopup(host: GitWindowHost, anchor: HTMLElement, options: { label
 	document.addEventListener('pointerdown', outside, true); input.focus(); input.select();
 }
 // The line between two panes.
-function gitSash(document: Document, vertical: boolean, start: () => number, move: (size: number) => void, end: () => void, back = false): HTMLElement {
+export function gitSash(document: Document, vertical: boolean, start: () => number, move: (size: number) => void, end: () => void, back = false): HTMLElement {
 	const sash = gitPart(document, 'div', `rb-gitw-sash${vertical ? '' : ' rb-gitw-sash-flat'}`);
 	sash.setAttribute('role', 'separator'); sash.setAttribute('aria-orientation', vertical ? 'vertical' : 'horizontal');
 	sash.addEventListener('pointerdown', event => {

@@ -568,6 +568,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
       if (serviceId === 'customEditorLabelService') return customEditorLabelIdentifier;
       if (serviceId === 'accessibilitySignalService') return accessibilitySignalIdentifier;
       if (serviceId === 'themeService') return themeIdentifier;
+      if (['debugService', 'modelService', 'textModelService', 'openerService', 'instantiationService'].includes(serviceId)) return decorate;
       assert.equal(serviceId, 'nativeHostService');
       return nativeHostIdentifier;
     },
@@ -608,6 +609,8 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
     }
     if (id === 'rocketbrain.desktop.listRecentWorkingTreeChanges') return settings.externalChanges;
     if (settings.externalCommands?.[id]) return settings.externalCommands[id](...args);
+    // The debugger is not part of this workbench; test/desktop-debug-window.test.js has a stand-in for it.
+    if (id === 'rocketbrain.desktop.debug.connect') return;
     if (id.startsWith('rocketbrain.mode.')) {
       await commands.executeCommand('rocketbrain.desktop.captureCurrentLayout');
       updateContext('rocketbrain.workspaceMode', id.split('.').at(-1));

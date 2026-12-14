@@ -39,7 +39,7 @@ test('native Edit Breakpoint narrows closest-column selection to the active sour
   assert.deepEqual(opened, [[12, 3]]);
   active.uri = 'file:///new/Caller.java';
   await patched(service, editor);
-  assert.deepEqual(opened.at(-1), 'workbench.debug.action.focusBreakpointsView');
+  assert.deepEqual(opened.at(-1), 'rocketbrain.desktop.debug.breakpoints');
 });
 
 function fixtureTransport() {

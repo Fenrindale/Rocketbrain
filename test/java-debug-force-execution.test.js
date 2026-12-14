@@ -7,7 +7,7 @@ const path = require('node:path');
 const {pathToFileURL} = require('node:url');
 const {test} = require('node:test');
 const {createSmartStep,FORCE_OVER_REQUEST,FORCE_CURSOR_REQUEST} = require('../src/java/debug-step');
-const {FORCE_STEP_BUILD,FORCE_EXECUTION_BUILD,FORCE_EXECUTION_BUILDS,FORCE_CURSOR_COLD_BUILD,resolveDebugBundle} = require('../src/java/debug-runtime');
+const {FORCE_STEP_BUILD,FORCE_EXECUTION_BUILD,FORCE_EXECUTION_BUILDS,resolveDebugBundle} = require('../src/java/debug-runtime');
 const {resolveLaunch,serverSettings} = require('../src/java/runtime');
 const {DapClient} = require('./java-debug-dap');
 const {StdioLsp,until} = require('./helpers/stdio-lsp');
@@ -97,7 +97,7 @@ test('two real JDT/JDI Java sessions isolate forced steps and preserve condition
   if (!FORCE_EXECUTION_BUILDS.includes(build)) {
     return t.skip('The independent Java debugger needs the managed force-execution build.');
   }
-  const coldBuild = build === FORCE_CURSOR_COLD_BUILD;
+  const coldBuild = build !== FORCE_EXECUTION_BUILD;
   const temp = await fs.realpath(os.tmpdir());
   const root = await fs.mkdtemp(path.join(temp,'rb-java-force-execution-'));
   t.after(async () => {

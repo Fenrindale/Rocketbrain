@@ -180,7 +180,7 @@ export function gitFileRows(files: readonly GitFile[], options: { module?: strin
 interface GitDialogFrame<T> { readonly dialog: HTMLElement; readonly accept: HTMLButtonElement; readonly footer: HTMLElement; finish(value?: T): void; say(text?: string): void }
 // The frame of every dialog: a title, the body, Help at the left when the original has it, then the buttons. Enter presses the
 // main button and Escape closes; a second dialog can stand on top of the first.
-function gitDialog<T>(host: GitDialogHost, options: { title: string; width: number; height?: number; ok?: string; cancel?: string | null; help?: boolean; mark?: 'question' | 'warning'; text?: string; label?: string },
+export function gitDialog<T>(host: GitDialogHost, options: { title: string; width: number; height?: number; ok?: string; cancel?: string | null; help?: boolean; mark?: 'question' | 'warning'; text?: string; label?: string },
 	build: (body: HTMLElement, frame: GitDialogFrame<T>) => { focus?: HTMLElement; read(): T | undefined }): Promise<T | undefined> {
 	const document = host.root.ownerDocument, previous = document.activeElement as HTMLElement | null, outer = host.closeDialog;
 	const backdrop = gitPart(document, 'div', 'rb-dialog-backdrop rb-gitd-backdrop'), dialog = gitPart(document, 'div', `rb-dialog rb-gitd${options.mark ? ' rb-gitd-message' : ''}`);
@@ -228,17 +228,17 @@ function gitDialog<T>(host: GitDialogHost, options: { title: string; width: numb
 	if (built.focus instanceof document.defaultView!.HTMLInputElement) built.focus.select();
 	return new Promise(resolve => { settle = resolve; });
 }
-const gitField = (document: Document, label: string, control: HTMLElement) => {
+export const gitField = (document: Document, label: string, control: HTMLElement) => {
 	const row = gitPart(document, 'label', 'rb-gitd-field');
 	row.append(gitPart(document, 'span', 'rb-gitd-label', label), control);
 	return row;
 };
-const gitInput = (document: Document, value = '', label = '') => {
+export const gitInput = (document: Document, value = '', label = '') => {
 	const input = gitPart(document, 'input', 'rb-dialog-input');
 	input.type = 'text'; input.value = value; input.spellcheck = false; if (label) input.setAttribute('aria-label', label);
 	return input;
 };
-const gitChoice = (document: Document, type: 'checkbox' | 'radio', label: string, checked: boolean, name = '', note = '') => {
+export const gitChoice = (document: Document, type: 'checkbox' | 'radio', label: string, checked: boolean, name = '', note = '') => {
 	const row = gitPart(document, 'label', 'rb-dialog-choice'), input = gitPart(document, 'input', 'rb-dialog-choice-input'), text = gitPart(document, 'span', 'rb-dialog-choice-label', label);
 	input.type = type; input.checked = checked; if (name) input.name = name;
 	row.append(input, text); if (note) { row.classList.add('rb-gitd-noted'); text.append(gitPart(document, 'span', 'rb-gitd-note', note)); }

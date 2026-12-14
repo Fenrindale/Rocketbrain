@@ -93,7 +93,8 @@ function applyDesktopExtensionProfile(manifest) {
     }
     const existing = contributions.views[id] || [];
     contributions.views[id] = [
-      { id: viewId, name, type: 'webview', when: 'rocketbrain.workspaceMode == intellij' },
+      // The workbench draws the Run window itself, and Services is a webview.
+      { id: viewId, name, ...(id === 'rocketbrain-java-run' ? {} : { type: 'webview' }), when: 'rocketbrain.workspaceMode == intellij' },
       ...existing.filter(view => view.id !== viewId)
     ];
   }
@@ -147,6 +148,14 @@ function applyDesktopExtensionProfile(manifest) {
     'typescript.inlayHints.parameterNames.suppressWhenArgumentMatchesName': false,
     'typescript.inlayHints.variableTypes.suppressWhenTypeMatchesName': false,
     'typescript.inlayHints.enumMemberValues.enabled': true,
+    // The Debug and Run tool windows show the program, its console and its values; nothing else opens or changes color for a run.
+    'debug.toolBarLocation': 'hidden',
+    'debug.openDebug': 'neverOpen',
+    'debug.internalConsoleOptions': 'neverOpen',
+    'debug.showInStatusBar': 'never',
+    'debug.enableStatusBarColor': false,
+    'debug.inlineValues': 'off',
+    'debug.console.collapseIdenticalLines': false,
     'workbench.startupEditor': 'none',
     'window.commandCenter': false,
     'workbench.layoutControl.enabled': false,

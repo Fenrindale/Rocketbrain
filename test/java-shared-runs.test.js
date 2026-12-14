@@ -93,8 +93,12 @@ test('Java run groups start saved configurations in order and stop only their pr
   const started = await api.startRunGroup({ configurations });
   assert.deepEqual(started.runs.map(({ configurationId, debug }) => ({ configurationId, debug })), configurations);
   assert.equal(api.getSnapshot().runs.length, 2);
-  await assert.rejects(api.start({ configurationId: configurations[0].configurationId }), /current managed run/);
-  await api.stop({ runId: started.runs[0].runId });
+  await assert.rejects(api.startRunGroup({ configurations }), /current managed run/);
+  // Started again, a configuration ends the run before it and leaves the others alone.
+  const again = await api.start({ configurationId: configurations[0].configurationId });
+  assert.notEqual(again.runId, started.runs[0].runId);
+  assert.deepEqual(api.getSnapshot().runs.map(run => run.runId).sort(), [again.runId, started.runs[1].runId].sort());
+  await api.stop({ runId: again.runId });
   assert.equal(api.getSnapshot().runs.length, 1);
   await api.stop();
   const start = transport.vscode.debug.startDebugging;

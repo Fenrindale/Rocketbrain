@@ -1163,7 +1163,7 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
     if (!available()) throw Error('The Java language server changed during completion.');
     return result;
   };
-  debuggerController = registerJavaDebugger(vscode,api,output,refactoringRequest,context.workspaceState);
+  debuggerController = registerJavaDebugger(vscode,api,output,refactoringRequest,context.workspaceState,{desktop});
   api.debug = debuggerController;
   api.debug.asyncTrace = require('./async-trace-vscode').registerJavaAsyncTrace(context, vscode, debuggerController);
   subscriptions.push(debuggerController, api.debug.asyncTrace);

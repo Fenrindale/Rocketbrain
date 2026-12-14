@@ -1,0 +1,48 @@
+'use strict';
+
+// The Run and Debug windows (desktop/workbench/rocketbrainDebug*.ts) on a page of their own. A small stand-in for the debugger of
+// Code OSS holds the programs; `calls` keeps what leaves the windows.
+
+const fs = require('node:fs');
+const path = require('node:path');
+const esbuild = require('esbuild');
+
+const workbench = path.join(__dirname, '..', '..', 'desktop', 'workbench');
+const contents = `export * from './rocketbrainDebugWindow'; export * from './rocketbrainDebugDialogs'; export { showRecordedMenu } from './rocketbrainToolWindowLayouts';
+export { createDebugger } from ${JSON.stringify(path.join(__dirname, 'debug-window-debugger.js').replaceAll('\\', '/'))};`;
+let bundle;
+async function windowBundle() {
+  bundle ??= (await esbuild.build({ stdin: { contents, resolveDir: workbench, loader: 'ts' }, bundle: true, write: false, format: 'iife', globalName: 'dbg', platform: 'browser', logLevel: 'silent' })).outputFiles[0].text;
+  return bundle;
+}
+
+// The page has a header, the body of a tool window and the chosen side in it.
+async function openDebugWindows(page, { css = '', state = null, width = 1303, height = 319, kind = 'debug', answers = {} } = {}) {
+  const calls = [];
+  await page.exposeFunction('outside', (...args) => { calls.push(args); });
+  const colors = `:root{--vscode-disabledForeground:#6b6e75;--vscode-textLink-foreground:#6c95eb;--vscode-list-inactiveSelectionBackground:#393b40;--vscode-list-activeSelectionBackground:#2e436e;--vscode-list-activeSelectionForeground:#fff;--vscode-button-background:#3574f0;--vscode-button-foreground:#fff;--vscode-button-secondaryBackground:#2b2d30;--vscode-button-secondaryForeground:#d4d4d4;--vscode-menu-background:#2b2d30;--vscode-menu-foreground:#d4d4d4;--vscode-menu-separatorBackground:#43454a;--vscode-menu-border:#43454a;--vscode-menu-selectionBackground:#2e436e;--vscode-badge-background:#4e5157;--vscode-badge-foreground:#fff;--vscode-editorWidget-background:#2b2d30;--vscode-errorForeground:#f75464;--vscode-debugIcon-breakpointForeground:#db5c5c}`;
+  const styles = ['webview-palette.css', '../../desktop/workbench/rocketbrainWorkbench.css'].map(name => fs.readFileSync(path.join(__dirname, name), 'utf8')).join('\n');
+  await page.setViewportSize({ width, height });
+  await page.setContent(`<!doctype html><style>${styles}${colors}\nbody{margin:0}.monaco-workbench{position:relative;width:100vw;height:100vh;font-family:"Segoe UI",sans-serif;font-size:13px;color:var(--vscode-foreground);background:var(--vscode-editor-background)}
+.codicon{display:inline-block;width:16px;height:16px}.part{position:absolute;inset:0;display:flex;flex-direction:column}.part>.composite.title{display:flex;align-items:center;height:40px}.title-label{padding:0 12px;font-weight:600}.pane{flex:1;min-height:0;display:flex;flex-direction:column}.pane-body{flex:1;min-height:0;overflow:hidden}${css}</style>
+<div class="monaco-workbench rb-workbench vs-dark"><div class="part"><div class="composite title"><div class="title-label">${kind === 'run' ? 'Run' : 'Debug'}</div><button class="rb-tool-header-options">⋮</button></div><div class="pane"><div class="pane-body"></div></div></div></div>`);
+  await page.addScriptTag({ content: await windowBundle() });
+  await page.evaluate(({ state, kind, answers }) => {
+    const root = document.querySelector('.monaco-workbench'), maker = dbg.createDebugger((...args) => window.outside(...args));
+    let stored = state, wrap = false; const points = { any: false, caught: true, uncaught: true, types: [], filter: '' }, kept = { once: [], stay: [] };
+    const host = { root, closeDialog: undefined, debug: maker.debug, menu(point, label, entries) { window.closeMenu?.(); window.closeMenu = dbg.showRecordedMenu(root, point, label, entries); },
+      pickFile: async () => undefined, pickFolder: async () => undefined, expression: maker.expression, run: async (command, ...args) => { await window.outside(command, ...args); return maker.command(command); }, copy: text => window.outside('copy', text),
+      history(text) { if (text) options.history = [text, ...options.history.filter(item => item !== text)]; return options.history; }, say: error => window.outside('say', String(error?.message ?? error)), read: () => stored, write: value => { stored = window.stored = value; },
+      softWrap(value) { if (value !== undefined) wrap = value; return wrap; }, text: frame => maker.source(frame), inline: (frame, lines) => { window.inlineLines = lines.map(line => [line.line, ...line.values.map(value => `${value.name}: ${value.text}${value.changed ? ' *' : ''}`)]); },
+      reveal: (frame, line) => window.outside('reveal', frame.name, line), evaluate: expression => dbg.showDebugEvaluate(host, expression), ask: title => dbg.showDebugAsk(host, title), inspect: (name, value) => dbg.showDebugInspect(host, name, value), viewText: text => dbg.showDebugText(host, text),
+      async terminate(name) { if (answers.terminate) return answers.terminate; return (await dbg.showDebugTerminate(host, name))?.how; }, rerun: async (session, how) => window.outside('rerun', session.getLabel(), how), modify: session => window.outside('modify', session.getLabel()),
+      link: link => window.outside('link', link.kind, link.type ?? link.file, link.line ?? 0), show: which => window.outside('show', which), changed() { window.changes = (window.changes ?? 0) + 1; } };
+    const options = dbg.readDebugOptions(stored), windows = dbg.createDebugWindows(host, options);
+    const side = windows.side(kind); side.header(document.querySelector('.rb-tool-header-options'), true); side.attach(document.querySelector('.pane-body'));
+    Object.assign(window, { host, maker, windows, side, options, pointState: points });
+    window.breakpoints = first => dbg.showDebugBreakpoints(host, { java: () => true, exceptions: () => points, keep: next => Object.assign(points, next), option(id, name, value) { const list = kept[name]; if (value !== undefined && value !== list.includes(id)) { if (value) list.push(id); else list.splice(list.indexOf(id), 1); } return list.includes(id); },
+      locate: async point => ({ uri: maker.uri('/project/src/demo/Steps.java'), line: 16, asked: point }), preview(box, uri, line) { box.textContent = `${uri.path}:${line}`; return () => box.replaceChildren(); } }, first);
+  }, { state, kind, answers });
+  return { calls };
+}
+module.exports = { openDebugWindows };

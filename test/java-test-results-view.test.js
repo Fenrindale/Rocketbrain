@@ -66,7 +66,7 @@ test('F4 navigation prefers a workspace failure frame and rejects stale or forei
   try {
     const id=completed(h.store),target=nodeId('fixture','test-one');
     await h.api.navigate(id,target);
-    const shown=h.calls.at(-1);
+    const shown=h.calls.findLast(call=>call?.document);
     assert.equal(shown.options.selection.start.line,8);
     assert.equal(shown.document.uri.fsPath,'/fixture/Example.java');
     await assert.rejects(h.api.navigate('wrong',target),/no longer available/);

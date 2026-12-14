@@ -3,6 +3,7 @@ const net = require('node:net');
 const path = require('node:path');
 const { fileURLToPath } = require('node:url');
 const { TemporarySourceBreakpoints } = require('./debug-temporary-breakpoints');
+const { ProgramConsole } = require('./debug-console');
 
 function sameSource(raw, file) {
   if (typeof raw!=='string') return false;
@@ -14,7 +15,7 @@ function sameSource(raw, file) {
 
 // Own DAP transport: the public Java engine still owns Java/JDI semantics.
 class JavaDebugAdapter {
-  constructor(vscode, port, observe = () => {}, output, observeRequest = () => {}, sourceLines, verifiedFieldPort, sourceLinePort, onTemporaryChange = () => {}) {
+  constructor(vscode, port, observe = () => {}, output, observeRequest = () => {}, sourceLines, verifiedFieldPort, sourceLinePort, onTemporaryChange = () => {}, consoleEncoding) {
     this.emitter = new vscode.EventEmitter(); this.onDidSendMessage = this.emitter.event;
     this.buffer = Buffer.alloc(0); this.mutations = new Set(); this.disposed = false; this.observe = observe; this.output = output;
     this.observeRequest = observeRequest;
@@ -25,12 +26,14 @@ class JavaDebugAdapter {
     this.temporaryBreakpoints = new TemporarySourceBreakpoints({
       write: message => this.write(message), publish: message => this.send(message), onChange: onTemporaryChange
     });
+    if (consoleEncoding) this.program = new ProgramConsole({ encoding: consoleEncoding, send: message => this.send(message),
+      write: message => this.write(message), done: () => this.dispose() });
     this.socket = net.connect({ host: '127.0.0.1', port });
     this.socket.on('data', chunk => this.read(chunk));
     this.socket.on('error', error => this.fail(error));
-    this.socket.on('close', () => { if (!this.disposed) { if (this.terminated) this.dispose(); else this.fail(new Error('Java debugger connection closed.')); } });
+    this.socket.on('close', () => { if (!this.disposed && !this.program?.engineClosed()) { if (this.terminated) this.dispose(); else this.fail(new Error('Java debugger connection closed.')); } });
   }
-  send(message) { this.observe(message); this.emitter.fire(message); }
+  send(message) { if (this.disposed) return; this.observe(message); this.emitter.fire(message); }
   fail(error) {
     if (this.disposed) return;
     this.output?.appendLine(`Java debug transport: ${error.message}`);
@@ -57,11 +60,12 @@ class JavaDebugAdapter {
       }
       if (message.type === 'event' && message.event === 'terminated') this.terminated = true;
       const visible = this.temporaryBreakpoints.transform(message);
-      if (visible) this.send(visible);
+      const shown = visible && this.program ? this.program.fromEngine(visible) : visible;
+      if (shown) { this.send(shown); this.program?.afterEngine(shown); }
     }
   }
   handleMessage(message) {
-    if (this.disposed) return;
+    if (this.disposed || this.program?.fromClient(message)) return;
     let outgoing = message;
     if (message.type==='request' && message.command==='attach') {
       const args={...message.arguments};
@@ -109,6 +113,7 @@ class JavaDebugAdapter {
   dispose() {
     if (this.disposed) return;
     this.disposed = true;
+    this.program?.dispose();
     this.mutations.clear();
     this.temporaryBreakpoints.dispose();
     this.socket.destroy();

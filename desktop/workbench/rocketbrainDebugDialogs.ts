@@ -1,0 +1,221 @@
+import { createDebugTree } from './rocketbrainDebugTree.js';
+import type { DebugNode } from './rocketbrainDebugTree.js';
+import type { DebugWatch, DebugWindowHost } from './rocketbrainDebugWindow.js';
+import { createGitTree, gitButton, gitChoice, gitDialog, gitField, gitInput, gitPart } from './rocketbrainGitDialogs.js';
+import type { GitDialogHost, GitTreeRow } from './rocketbrainGitDialogs.js';
+import type { IBreakpoint, IDataBreakpoint, IDebugService, IExpression, IFunctionBreakpoint } from '../contrib/debug/common/debug.js';
+
+// BEGIN ROCKETBRAIN DEBUG DIALOGS
+// The windows that the Run and Debug tool windows open: Evaluate, Inspect, View Text, Breakpoints and the questions about a
+// running program, laid out as IntelliJ IDEA 2026.3 shows them (docs/desktop-02960-debug-window.md).
+
+export interface DebugExpressionHost extends GitDialogHost { history(text?: string): readonly string[] }
+// An expression with the button that makes room for several lines and the list of the last ones.
+function debugExpression(host: DebugExpressionHost, label: string, value = '', options: { enter?(): void; change?(): void } = {}) {
+	const document = host.root.ownerDocument, box = gitPart(document, 'div', 'rb-dbgd-expression'), input = gitPart(document, 'textarea', 'rb-dbgd-code');
+	input.rows = 1; input.value = value; input.spellcheck = false; input.setAttribute('aria-label', label);
+	const expand = gitButton(document, 'screen-full', 'Expand', () => { const open = box.classList.toggle('rb-dbgd-open'); input.rows = open ? 5 : 1; input.focus(); });
+	const recent = gitButton(document, 'chevron-down', 'Recent Expressions', () => {
+		const list = host.history(), at = box.getBoundingClientRect();
+		if (list.length) host.menu({ x: at.left, y: at.bottom + 2 }, 'Recent Expressions', list.map(text => ({ title: text, run: () => { input.value = text; input.focus(); options.change?.(); } })));
+	});
+	input.addEventListener('keydown', event => { if (event.key !== 'Enter' || event.shiftKey || box.classList.contains('rb-dbgd-open') && !event.ctrlKey) return; event.preventDefault(); if (options.enter) { event.stopPropagation(); options.enter(); } else options.change?.(); });
+	input.addEventListener('change', () => options.change?.());
+	box.append(input, expand, recent);
+	return { box, input, disable(off: boolean) { for (const item of [input, expand, recent]) item.disabled = off; box.classList.toggle('rb-dbgd-off', off); } };
+}
+
+// Return Value and Exception To Throw: one expression.
+export function showDebugAsk(host: DebugExpressionHost, title: string): Promise<string | undefined> {
+	return gitDialog(host, { title, width: 260 }, (body, frame) => {
+		const read = () => field.input.value.trim() || undefined, field = debugExpression(host, 'Expression', '', { enter: () => { const value = read(); if (value) frame.finish(value); } });
+		body.append(gitField(host.root.ownerDocument, 'Expression:', field.box)); body.classList.add('rb-dbgd-stacked');
+		return { focus: field.input, read: () => { const value = read(); if (value) host.history(value); return value; } };
+	});
+}
+export function showDebugTerminate(host: GitDialogHost, name: string): Promise<{ how: 'terminate' | 'disconnect'; again: boolean } | undefined> {
+	return gitDialog(host, { title: `Process '${name}' Is Running`, width: 440, ok: 'Terminate', mark: 'warning', text: `Do you want to terminate the process '${name}'?` }, (body, frame) => {
+		const document = host.root.ownerDocument, box = gitChoice(document, 'checkbox', "Don't ask again", false), leave = gitPart(document, 'button', 'rb-dialog-button', 'Disconnect');
+		leave.type = 'button'; leave.addEventListener('click', () => frame.finish({ how: 'disconnect', again: !box.input.checked })); body.append(box.row); frame.accept.after(leave);
+		return { read: () => ({ how: 'terminate' as const, again: !box.input.checked }) };
+	});
+}
+export function showDebugParallel(host: GitDialogHost, name: string): Promise<{ again: boolean } | undefined> {
+	return gitDialog(host, { title: `Process '${name}' Is Running`, width: 370, ok: 'Stop and Rerun', mark: 'question', text: `'${name}' is not allowed to run in parallel.\nWould you like to stop the running one?` }, body => {
+		const box = gitChoice(host.root.ownerDocument, 'checkbox', 'Do not show this dialog in the future', false); body.append(box.row);
+		return { read: () => ({ again: !box.input.checked }) };
+	});
+}
+export function showDebugText(host: GitDialogHost, text: string): void {
+	void gitDialog<string>(host, { title: 'View Text', width: 340, height: 306, ok: 'Close', cancel: null }, (body, frame) => {
+		const area = gitPart(host.root.ownerDocument, 'textarea', 'rb-dbgd-text'); area.readOnly = true; area.value = text; area.setAttribute('aria-label', 'Value'); body.append(area); frame.accept.classList.remove('rb-dialog-primary');
+		return { focus: area, read: () => text };
+	});
+}
+const debugResult = (name: string, value: IExpression, icon: DebugNode['icon'], failed = false): DebugNode => {
+	const walk = (key: string, item: IExpression, label: string, kind: DebugNode['icon']): DebugNode => ({ key, name: label, icon: kind, expression: item, value: item.value, type: item.type,
+		...item.hasChildren && !failed ? { children: async () => (await item.getChildren()).map(child => walk(`${key}/${child.name}`, child, child.name, 'object')) } : {} });
+	return { ...walk('value', value, name, icon), failed };
+};
+export function showDebugInspect(host: GitDialogHost, name: string, value: IExpression): void {
+	void gitDialog<never>(host, { title: `Inspect '${name}'`, width: 320, height: 600 }, (body, frame) => {
+		const document = host.root.ownerDocument, bar = gitPart(document, 'div', 'rb-dbgd-bar'), tree = createDebugTree(document, { label: name }); frame.dialog.classList.add('rb-dbg-free'); frame.footer.hidden = true;
+		for (const [icon, title] of [['folder-active', 'Set Value…'], ['arrow-left', 'Back'], ['arrow-right', 'Forward']]) { const button = gitButton(document, icon, title, () => undefined); button.disabled = true; bar.append(button); }
+		const item = debugResult(name, value, 'watch'); tree.show([item]); if (item.children) tree.toggle(item, true); tree.choose('value'); body.append(bar, tree.node);
+		return { focus: tree.node, read: () => undefined };
+	});
+}
+// Evaluate stays beside the editor while expressions are tried in the frame that has the focus.
+export function showDebugEvaluate(host: DebugWindowHost & DebugExpressionHost, expression: string): void {
+	void gitDialog<never>(host, { title: 'Evaluate', width: 500, height: 350, ok: 'Evaluate', cancel: 'Close', help: true }, (body, frame) => {
+		const document = host.root.ownerDocument, result = createDebugTree(document, { label: 'Result' }), empty = gitPart(document, 'div', 'rb-dbgd-empty', 'Nothing to show'), holder = gitPart(document, 'div', 'rb-dbgd-result'); let turn = 0;
+		const evaluate = async () => {
+			const text = field.input.value.trim(), now = ++turn; if (!text) return;
+			host.history(text); const value: DebugWatch = host.expression(text), at = host.debug.getViewModel().focusedStackFrame; await value.evaluate(at?.thread.session ?? host.debug.getViewModel().focusedSession, at, 'watch').catch(() => undefined); if (now !== turn) return;
+			const failed = value.available === false; field.box.classList.toggle('rb-dbgd-wrong', failed); const item = debugResult('result', value, 'result', failed); result.clearState(); result.show([item]); if (item.children) result.toggle(item, true); holder.replaceChildren(result.node);
+		};
+		const field = debugExpression(host, 'Expression', expression, { enter: () => void evaluate() }), note = gitPart(document, 'div', 'rb-dbgd-hint', 'Use Ctrl+Shift+Enter to add to Watches');
+		field.input.addEventListener('keydown', event => { if (event.key === 'Enter' && event.ctrlKey && event.shiftKey && field.input.value.trim()) { event.preventDefault(); event.stopPropagation(); host.debug.addWatchExpression(field.input.value.trim()); } }, true);
+		field.input.addEventListener('input', () => field.box.classList.remove('rb-dbgd-wrong')); frame.dialog.classList.add('rb-dbg-free', 'rb-dbgd-evaluate'); holder.append(empty);
+		body.append(gitPart(document, 'div', 'rb-dbgd-label', 'Expression:'), field.box, note, gitPart(document, 'div', 'rb-dbgd-label', 'Result:'), holder); field.input.setSelectionRange(0, field.input.value.length);
+		return { focus: field.input, read: () => { void evaluate(); return undefined; } };
+	});
+}
+
+export interface DebugExceptionState { any: boolean; caught: boolean; uncaught: boolean; types: { name: string; enabled: boolean }[]; filter: string }
+export interface DebugPoints {
+	java(): boolean;
+	exceptions(): DebugExceptionState;
+	keep(state: DebugExceptionState): void;
+	// `once` removes a breakpoint at its first hit, `stay` leaves it on after the breakpoint it waits for was hit.
+	option(id: string, name: 'once' | 'stay', value?: boolean): boolean;
+	locate(point: { class: string; member: string }): Promise<{ uri: IBreakpoint['uri']; line: number } | undefined>;
+	preview(box: HTMLElement, uri: IBreakpoint['uri'], line: number): () => void;
+}
+type DebugPointKind = 'line' | 'field' | 'method' | 'exception' | 'script';
+interface DebugPointRow { id: string; kind: DebugPointKind; group: string; text: string; title: string; enabled: boolean; fixed?: boolean; line?: IBreakpoint; field?: IDataBreakpoint; method?: IFunctionBreakpoint; type?: string }
+const debugPointIcons: Record<DebugPointKind, string> = { line: 'debug-breakpoint', field: 'eye', method: 'debug-breakpoint-function', exception: 'zap', script: 'zap' };
+const debugLineGroups: Record<string, string> = { java: 'Java Line Breakpoints', groovy: 'Java Line Breakpoints', kt: 'Kotlin Line Breakpoints', kts: 'Kotlin Line Breakpoints', js: 'JavaScript Line Breakpoints', mjs: 'JavaScript Line Breakpoints', cjs: 'JavaScript Line Breakpoints', jsx: 'JavaScript Line Breakpoints', ts: 'JavaScript Line Breakpoints', tsx: 'JavaScript Line Breakpoints', py: 'Python Line Breakpoints', sql: 'SQL Breakpoints' };
+const debugExceptionGroup = 'Java Exception Breakpoints', debugScriptGroup = 'JavaScript Exception Breakpoints';
+// What "Breakpoint hit" message and "Evaluate and log" write is one log message for the debugger, with expressions in braces.
+export function debugLogMessage(where: string, hit: boolean, expression: string): string | undefined { return [...hit ? [`Breakpoint reached at ${where}`] : [], ...expression ? [`{${expression}}`] : []].join(' ') || undefined; }
+export function debugLogParts(message: string | undefined): { hit: boolean; expression: string } {
+	const text = message ?? '', hit = /^Breakpoint reached at \S+ ?/u.exec(text), rest = text.slice(hit?.[0].length ?? 0);
+	return { hit: !!hit, expression: /^\{[^]*\}$/u.test(rest) ? rest.slice(1, -1) : rest ? JSON.stringify(rest) : '' };
+}
+export function debugPointRows(debug: IDebugService, state: DebugExceptionState, java: boolean): DebugPointRow[] {
+	const model = debug.getModel(), short = (name: string) => name.slice(name.lastIndexOf('.') + 1);
+	const lines = [...model.getBreakpoints()].reverse().map(point => { const file = point.uri.path.slice(point.uri.path.lastIndexOf('/') + 1), text = `${file}:${point.lineNumber}`; return { id: point.getId(), kind: 'line' as const, group: debugLineGroups[file.slice(file.lastIndexOf('.') + 1).toLowerCase()] ?? 'Line Breakpoints', text, title: `${text}, Line breakpoint`, enabled: point.enabled, line: point }; });
+	const fields = model.getDataBreakpoints().map(point => { const [type, member] = point.description.split('#'), text = member ? `${short(type)}.${member}` : point.description; return { id: point.getId(), kind: 'field' as const, group: 'Java Field Watchpoints', text, title: `${text}, Field watchpoint`, enabled: point.enabled, field: point }; });
+	const methods = model.getFunctionBreakpoints().map(point => { const text = point.name.replace('#', '.'); return { id: point.getId(), kind: 'method' as const, group: 'Java Method Breakpoints', text, title: `${text}, Method breakpoint`, enabled: point.enabled, method: point }; });
+	return [...lines, ...fields, ...methods, ...java ? [{ id: 'exception:', kind: 'exception' as const, group: debugExceptionGroup, text: 'Any exception', title: 'Any exception breakpoint', enabled: state.any, fixed: true },
+		...state.types.map(type => ({ id: `exception:${type.name}`, kind: 'exception' as const, group: debugExceptionGroup, text: type.name, title: `'${type.name}', Exception breakpoint`, enabled: type.enabled, type: type.name })),
+		{ id: 'script:', kind: 'script' as const, group: debugScriptGroup, text: 'Any exception', title: 'Any exception breakpoint', enabled: false, fixed: true }] : []];
+}
+
+export function showDebugBreakpoints(host: DebugWindowHost & DebugExpressionHost, points: DebugPoints, first?: string): void {
+	const document = host.root.ownerDocument, { debug } = host, model = debug.getModel(), closed = new Set<string>(), groups = { package: false, file: false, class: false };
+	let rows: DebugPointRow[] = [], shown: string | undefined, page: { dispose(): void } | undefined, turn = 0;
+	const fail = (task: Promise<unknown> | void) => { void Promise.resolve(task).catch(error => host.say(error)); };
+	const state = () => points.exceptions(), change = (next: Partial<DebugExceptionState>) => { points.keep({ ...state(), ...next }); draw(); };
+	const enable = (row: DebugPointRow, on: boolean) => {
+		if (row.enabled === on || row.kind === 'script') return;
+		if (row.kind === 'exception') points.keep(row.type ? { ...state(), types: state().types.map(type => type.name === row.type ? { ...type, enabled: on } : type) } : { ...state(), any: on });
+		else fail(debug.enableOrDisableBreakpoints(on, row.line ?? row.field ?? row.method));
+	};
+	const list = gitPart(document, 'div', 'rb-dbgd-list'), bar = gitPart(document, 'div', 'rb-dbgd-bar'), details = gitPart(document, 'div', 'rb-dbgd-details');
+	const rowOf = (key: string) => rows.find(row => row.id === key), leaves = (row: GitTreeRow): DebugPointRow[] => row.rows ? row.rows.flatMap(leaves) : [rowOf(row.key)!];
+	const tree = createGitTree(document, { label: 'Breakpoints', checks: true, closed, select: ([row]) => { if (row) show(row.key); }, check: () => {
+		for (const row of tree.rows()) { const inside = leaves(row), was = inside.length > 0 && inside.every(item => item.enabled) || row.rows && inside.some(item => item.enabled), on = tree.checked.has(row.key); if (!!was !== on) { for (const item of inside) enable(item, on); break; } } draw();
+	}, key: (event, [row]) => { if (event.key === 'Delete' && row && !row.rows) { remove(); return true; } return false; } });
+	const draw = () => {
+		rows = debugPointRows(debug, state(), points.java()); const top: GitTreeRow[] = [];
+		const leaf = (row: DebugPointRow): GitTreeRow => ({ key: row.id, text: row.text, icon: debugPointIcons[row.kind], color: row.enabled ? 'var(--vscode-debugIcon-breakpointForeground)' : 'var(--vscode-debugIcon-breakpointDisabledForeground)' });
+		// A group appears when it tells something apart; files are always named by their whole path.
+		const split = (items: DebugPointRow[], prefix: string, levels: (keyof typeof groups)[]): GitTreeRow[] => {
+			const [level, ...rest] = levels; if (!level) return items.map(leaf);
+			const name = (row: DebugPointRow) => { const path = row.line?.uri.fsPath ?? '', file = path.slice(Math.max(path.lastIndexOf('\\'), path.lastIndexOf('/')) + 1), type = (row.method?.name ?? row.field?.description ?? '').split('#')[0];
+				return level === 'file' ? path : level === 'class' ? file.replace(/\.\w+$/u, '') || type.slice(type.lastIndexOf('.') + 1) : /[\\/](?:java|src|kotlin|groovy|test)[\\/]((?:[\w$]+[\\/])+)[^\\/]+$/u.exec(path)?.[1].slice(0, -1).replace(/[\\/]/gu, '.') ?? type.slice(0, Math.max(0, type.lastIndexOf('.'))); };
+			const parts = new Map<string, DebugPointRow[]>(); for (const row of items) parts.set(name(row), [...parts.get(name(row)) ?? [], row]);
+			if (level !== 'file' && parts.size < 2) return split(items, prefix, rest);
+			return [...parts].flatMap(([text, inside]) => { const key = `${prefix}/${level}:${text}`; if (!text) return split(inside, prefix, rest); if (!known.has(key)) { known.add(key); closed.add(key); } return [{ key, text, icon: level === 'file' ? 'file-code' : level === 'class' ? 'symbol-class' : 'package', rows: split(inside, key, rest) }]; });
+		};
+		for (const group of new Set(rows.map(row => row.group))) { const items = rows.filter(row => row.group === group), { kind } = items[0]; top.push({ key: `group:${group}`, text: group, icon: debugPointIcons[kind], color: 'var(--vscode-debugIcon-breakpointForeground)', rows: kind === 'exception' || kind === 'script' ? items.map(leaf) : split(items, `group:${group}`, (['package', 'file', 'class'] as const).filter(level => groups[level])) }); }
+		tree.checked.clear(); const mark = (list: readonly GitTreeRow[]) => { for (const row of list) { if (leaves(row).some(item => item.enabled)) tree.checked.add(row.key); if (row.rows) mark(row.rows); } }; mark(top);
+		tree.show(top); for (const box of tree.node.querySelectorAll<HTMLElement>('.rb-gitw-row')) { const row = rowOf(box.dataset.key!); box.classList.toggle('rb-dbgd-disabled', !!row && !row.enabled); if (box.dataset.key?.startsWith('script:') || box.dataset.key === `group:${debugScriptGroup}`) box.querySelector('input')!.disabled = true; }
+		if (shown !== undefined && !rowOf(shown) && !shown.startsWith('group:')) { const index = Math.max(0, order.indexOf(shown)); shown = undefined; const next = tree.rows()[Math.min(index, tree.rows().length - 1)]; if (next) { tree.select(next.key); show(next.key); } }
+		order = tree.rows().map(row => row.key); buttons();
+	};
+	const known = new Set<string>(); let order: string[] = [];
+	const remove = () => {
+		const row = shown === undefined ? undefined : rowOf(shown); if (!row || row.fixed) return;
+		if (row.line) fail(debug.removeBreakpoints(row.id)); else if (row.field) fail(debug.removeDataBreakpoints(row.id)); else if (row.method) fail(debug.removeFunctionBreakpoints(row.id)); else change({ types: state().types.filter(type => type.name !== row.type) });
+	};
+	const add = async (kind: 'field' | 'exception' | 'method') => {
+		const two = (title: string, width: number, labels: [string, string], needed: RegExp) => gitDialog<[string, string]>(host, { title, width }, (body, frame) => { const inputs = labels.map(label => gitInput(document, '', label)); body.classList.add('rb-dbgd-stacked'); body.append(...inputs.map((input, index) => gitField(document, labels[index], input)));
+			const read = (): [string, string] => [inputs[0].value.trim(), inputs[1].value.trim()], check = () => { const [type, member] = read(); frame.accept.disabled = !needed.test(type) || !/^[\w$<>*]+$/u.test(member); }; for (const input of inputs) input.addEventListener('input', check); check(); return { focus: inputs[0], read }; });
+		if (kind === 'exception') {
+			const name = await gitDialog<string>(host, { title: 'Enter Exception Class', width: 541 }, (body, frame) => { const input = gitInput(document, '', 'Search by Name'); body.classList.add('rb-dbgd-stacked'); body.append(gitField(document, 'Search by Name', input)); const check = () => { frame.accept.disabled = !/^(?:[\w$]+\.)*[\w$]+$/u.test(input.value.trim()); }; input.addEventListener('input', check); check(); return { focus: input, read: () => input.value.trim() }; });
+			if (name) { change({ types: [...state().types.filter(type => type.name !== name), { name, enabled: true }] }); pick(`exception:${name}`); } return;
+		}
+		const answer = kind === 'field' ? await two('Add Field Watchpoint', 260, ['Fully qualified name of a class:', 'Field name:'], /^(?:[\w$]+\.)*[\w$]+$/u) : await two('Add Method Breakpoint', 340, ['Class pattern:', 'Method name:'], /^(?:[\w$*]+\.)*[\w$*]+$/u); if (!answer) return;
+		const name = answer.join('#'), before = new Set(rows.map(row => row.id)); if (kind === 'method') debug.addFunctionBreakpoint({ name }); else await debug.addDataBreakpoint({ description: name, src: { type: 0 as never, dataId: name }, canPersist: true, accessTypes: ['read', 'write', 'readWrite'], accessType: 'write' });
+		draw(); const added = rows.find(row => !before.has(row.id)); if (added) pick(added.id);
+	};
+	const pick = (key: string) => { tree.select(key); show(key); };
+	const plus = gitButton(document, 'add', 'Add Breakpoint', () => { const at = plus.getBoundingClientRect(), java = points.java(), when = (kind: 'field' | 'exception' | 'method') => java ? { run: () => fail(add(kind)) } : {}; host.menu({ x: at.left, y: at.bottom + 2 }, 'Add Breakpoint', [{ title: 'Java Field Watchpoints', ...when('field') }, { title: 'Java Exception Breakpoints', ...when('exception') }, { title: 'Java Method Breakpoints', ...when('method') }, { title: 'JavaScript Exception Breakpoints' }, { title: 'Kotlin Property Watchpoints' }]); });
+	const minus = gitButton(document, 'remove', 'Remove Breakpoint', remove), level = (icon: string, title: string, name: keyof typeof groups) => { const button = gitButton(document, icon, title, () => { groups[name] = !groups[name]; button.setAttribute('aria-pressed', String(groups[name])); draw(); }); button.setAttribute('aria-pressed', 'false'); return button; };
+	const buttons = () => { const row = shown === undefined ? undefined : rowOf(shown); minus.disabled = !row || !!row.fixed; };
+	bar.append(plus, minus, level('package', 'Group by Package', 'package'), level('file-code', 'Group by File', 'file'), level('symbol-class', 'Group by Class', 'class')); list.append(bar, tree.node);
+
+	// The right side: what the chosen breakpoint does.
+	const show = (key: string) => {
+		if (shown === key && details.childElementCount) { buttons(); return; }
+		shown = key; buttons(); page?.dispose(); page = undefined; const row = rowOf(key);
+		if (!row) { details.replaceChildren(gitPart(document, 'div', 'rb-dbgd-empty', 'Select a breakpoint')); return; }
+		// The pages of fields, methods and exceptions are longer, and the window grows for them.
+		if (row.kind !== 'line') details.closest<HTMLElement>('.rb-dialog')!.style.height = '710px';
+		page = fill(row);
+	};
+	const fill = (row: DebugPointRow) => {
+		const now = ++turn, undo: (() => void)[] = [], point = row.line ?? row.field ?? row.method, script = row.kind === 'script', canCondition = !!point, canLog = !!row.line;
+		const tick = (label: string, checked: boolean, changed?: (on: boolean) => void) => { const item = gitChoice(document, 'checkbox', label, checked); item.input.disabled = !changed; item.input.addEventListener('change', () => changed?.(item.input.checked)); return item; };
+		const line = (name: string, ...parts: (string | HTMLElement)[]) => { const box = gitPart(document, 'div', `rb-dbgd-line ${name}`); box.append(...parts); return box; };
+		const update = (data: { condition?: string; hitCondition?: string; logMessage?: string; triggeredBy?: string }) => { if (row.line) fail(debug.updateBreakpoints(row.line.originalUri, new Map([[row.id, data]]), false)); else if (row.field) fail(debug.updateDataBreakpoint(row.id, data)); else if (row.method) fail(debug.updateFunctionBreakpoint(row.id, { name: row.method.name, condition: row.method.condition, hitCondition: row.method.hitCondition, ...data })); };
+		const enabled = tick('Enabled', row.enabled, script ? undefined : on => { enable(row, on); draw(); });
+		const condition = point?.condition, log = debugLogParts(row.line?.logMessage), where = row.text;
+		const write = () => { update({ logMessage: debugLogMessage(where, hit.input.checked, logs.input.checked ? logged.input.value.trim() : '') }); suspend.input.checked = !hit.input.checked && !(logs.input.checked && logged.input.value.trim()); };
+		// The debugger goes on after it wrote a log, so a breakpoint either suspends or logs.
+		const suspend = tick('Suspend:', !row.line?.logMessage, canLog ? on => { hit.input.checked = !on; logs.input.checked = false; logged.disable(true); write(); } : undefined), all = gitChoice(document, 'radio', 'All', true, 'rb-dbgd-suspend'), thread = gitChoice(document, 'radio', 'Thread', false, 'rb-dbgd-suspend'); all.input.disabled = thread.input.disabled = true;
+		const conditions = tick('Condition:', !!condition, canCondition ? on => { expression.disable(!on); if (on) expression.input.focus(); update({ condition: on ? expression.input.value.trim() || undefined : undefined }); } : undefined), expression = debugExpression(host, 'Condition', condition ?? '', { change: () => { if (conditions.input.checked) { if (expression.input.value.trim()) host.history(expression.input.value.trim()); update({ condition: expression.input.value.trim() || undefined }); } } }); expression.disable(!condition);
+		const hit = tick('"Breakpoint hit" message', log.hit, canLog ? () => write() : undefined), stack = tick('Stack trace', false), logs = tick('Evaluate and log:', !!log.expression, canLog ? on => { logged.disable(!on); if (on) logged.input.focus(); write(); } : undefined), logged = debugExpression(host, 'Evaluate and log', log.expression, { change: () => write() }); logged.disable(!log.expression);
+		const once = tick('Remove once hit', points.option(row.id, 'once'), point ? on => points.option(row.id, 'once', on) : undefined), waits = gitPart(document, 'select', 'rb-dialog-input rb-dbgd-select'); waits.setAttribute('aria-label', 'Disable until hitting the following breakpoint'); waits.append(new (document.defaultView!.Option)('<None>', ''));
+		for (const other of rows) if (other.line && other.id !== row.id) waits.append(new (document.defaultView!.Option)(other.text, other.id, false, row.line?.triggeredBy === other.id)); waits.disabled = !row.line;
+		const again = gitChoice(document, 'radio', 'Disable again', !points.option(row.id, 'stay'), 'rb-dbgd-after'), stay = gitChoice(document, 'radio', 'Leave enabled', points.option(row.id, 'stay'), 'rb-dbgd-after'), after = () => { again.input.disabled = stay.input.disabled = !waits.value; }; after(); for (const item of [again, stay]) item.input.addEventListener('change', () => points.option(row.id, 'stay', stay.input.checked));
+		waits.addEventListener('change', () => { update({ triggeredBy: waits.value || undefined }); after(); });
+		const filter = (label: string, value = '', changed?: (text: string) => void, browse = true) => { const box = tick(label, !!value, changed ? on => { input.disabled = !on; if (on) input.focus(); changed(on ? input.value.trim() : ''); } : undefined), input = gitInput(document, value, label); input.disabled = !value; input.addEventListener('change', () => { if (box.input.checked) changed?.(input.value.trim()); }); const holder = gitPart(document, 'div', 'rb-dbgd-filter'); holder.append(input); if (browse) { const folder = gitButton(document, 'folder', 'Browse', () => undefined); folder.disabled = true; holder.append(folder); } return [box.row, holder]; };
+		const count = filter('Pass count:', point?.hitCondition ?? '', point ? text => update({ hitCondition: /^\d+$/u.test(text) && Number(text) > 0 ? text : undefined }) : undefined, false);
+		const left = gitPart(document, 'div', 'rb-dbgd-left'), right = gitPart(document, 'div', 'rb-dbgd-right'), columns = gitPart(document, 'div', 'rb-dbgd-columns'), exception = row.kind === 'exception' || script;
+		left.append(line('', 'Log:', hit.row, stack.row), logs.row, line('rb-dbgd-indent', logged.box), ...row.line || row.field ? [once.row] : [], gitPart(document, 'div', 'rb-dbgd-label', 'Disable until hitting the following breakpoint:'), line('rb-dbgd-half', waits), line('rb-dbgd-half', 'After hit:', again.row, stay.row));
+		right.append(...exception ? filter('Catch class filters:') : [], ...filter('Instance filters:'), ...row.kind === 'exception' ? filter('Class filters:', state().filter, text => points.keep({ ...state(), filter: text })) : filter('Class filters:'), ...count, ...filter('Caller filters:')); columns.append(left, right);
+		details.replaceChildren(gitPart(document, 'h3', 'rb-dbgd-title', row.title), enabled.row, line('rb-dbgd-suspend', suspend.row, all.row, thread.row), conditions.row, line('rb-dbgd-indent', expression.box), columns);
+		const section = (title: string, ...parts: HTMLElement[]) => { const box = gitPart(document, 'div', 'rb-dbgd-section'); box.append(gitPart(document, 'span', '', title), gitPart(document, 'hr')); details.append(box, ...parts.map(part => line('rb-dbgd-inner', part))); };
+		if (exception) section('Notifications', ...(['caught', 'uncaught'] as const).map(name => tick(name === 'caught' ? 'Caught exception' : 'Uncaught exception', script || state()[name], script ? undefined : on => points.keep({ ...state(), [name]: on })).row));
+		if (row.field) {
+			const { field } = row, access = { read: field.accessType !== 'write', write: field.accessType !== 'read' };
+			const set = (name: 'read' | 'write', on: boolean) => { access[name] = on; const accessType = access.read && access.write ? 'readWrite' : access.read ? 'read' : 'write'; if (!access.read && !access.write) { enable(row, false); draw(); return; } if (accessType === field.accessType) return; const key = row.id; shown = undefined; fail(debug.removeDataBreakpoints(key).then(() => debug.addDataBreakpoint({ description: field.description, src: field.src, canPersist: true, accessTypes: ['read', 'write', 'readWrite'], accessType, condition: field.condition, hitCondition: field.hitCondition })).then(() => { draw(); const same = rows.find(item => item.field?.description === field.description); if (same) pick(same.id); })); };
+			section('Watch', tick('Field access', access.read, on => set('read', on)).row, tick('Field modification', access.write, on => set('write', on)).row);
+		}
+		if (row.method) section('Watch', tick('Emulated', true).row, tick('Method entry', true).row, tick('Method exit', false).row);
+		const code = gitPart(document, 'div', 'rb-dbgd-preview'), place = row.line ? Promise.resolve({ uri: row.line.uri, line: row.line.lineNumber }) : point ? points.locate({ class: (row.method?.name ?? row.field!.description).split('#')[0], member: (row.method?.name ?? row.field!.description).split('#')[1] ?? '' }).catch(() => undefined) : Promise.resolve(undefined);
+		void place.then(found => { if (!found || now !== turn) return; details.append(code); undo.push(points.preview(code, found.uri, found.line)); });
+		return { dispose() { for (const item of undo) item(); } };
+	};
+
+	const listener = model.onDidChangeBreakpoints(() => draw());
+	void gitDialog<boolean>(host, { title: 'Breakpoints', width: 897, height: 624, ok: 'Done', cancel: null, help: true }, (body, frame) => {
+		frame.dialog.classList.add('rb-dbgd-points'); body.append(list, details); draw(); const start = first && rowOf(first) ? first : rows[0]?.id; if (start) pick(start); else details.append(gitPart(document, 'div', 'rb-dbgd-empty', 'Select a breakpoint'));
+		return { focus: tree.node, read: () => true };
+	}).then(() => { listener.dispose(); page?.dispose(); turn++; });
+}
+// END ROCKETBRAIN DEBUG DIALOGS

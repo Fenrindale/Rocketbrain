@@ -58,11 +58,10 @@ function runToolsClient() {
     }
   }
 
-  function list(select, rows, text, preferred) {
+  function list(select, rows, text) {
     const before = select.value;
     select.replaceChildren(...rows.map(row => new Option(text(row), row.id)));
-    select.value = rows.some(row => row.id === preferred) ? preferred :
-      rows.some(row => row.id === before) ? before : rows[0]?.id ?? '';
+    select.value = rows.some(row => row.id === before) ? before : rows[0]?.id ?? '';
   }
   function selectSession() {
     const active = state?.sessions.find(session => session.id === sessions.value);
@@ -96,10 +95,9 @@ function runToolsClient() {
   document.getElementById('stop-background')?.addEventListener('click', () => host.postMessage({ action: 'stop-background' }));
   window.addEventListener('message', event => {
     if (event.data?.type !== 'java-run-tools-state') return;
-    const previous = state?.preferred;
     state = event.data;
     output.classList.toggle('soft-wrap', state.softWrap === true);
-    list(sessions, state.sessions, row => row.label + ' · ' + row.state, previous === state.preferred ? undefined : state.preferred);
+    list(sessions, state.sessions, row => row.label + ' · ' + row.state);
     if (configurations) {
       list(configurations, state.configurations, row => (row.springBoot ? 'Spring Boot · ' : '') + row.label + ' · ' + row.mainClass);
       tasks.replaceChildren(...state.tasks.map(row => {
@@ -115,8 +113,7 @@ function runToolsClient() {
   host.postMessage({ action: 'ready' });
 }
 
-function runToolsHtml(kind, nonce) {
-  const services = kind === 'services';
+function servicesToolHtml(nonce) {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'nonce-${nonce}'; script-src 'nonce-${nonce}'">
 <style nonce="${nonce}">
@@ -132,26 +129,26 @@ ul{padding-inline-start:20px}#run-status,#spring-status{color:var(--vscode-descr
 #spring-service{border-top:1px solid var(--vscode-panel-border);margin-top:10px;padding-top:10px}
 #spring-service[hidden],#spring-details[hidden]{display:none}
 @media(max-width:430px){main{grid-template-columns:1fr}}
-</style></head><body><main data-run-tool="${kind}">
-<section aria-label="${services ? 'Java Services' : 'Run sessions'}">
-${services ? `<h2>Java Services</h2><button id="refresh-services">Refresh</button>
+</style></head><body><main data-run-tool="services">
+<section aria-label="Java Services">
+<h2>Java Services</h2><button id="refresh-services">Refresh</button>
 <label for="configurations">Saved run configurations</label><select id="configurations" size="4"></select>
 <button id="run-configuration" disabled>Run</button><button id="debug-configuration" disabled>Debug</button>
 <button id="add-configuration">Add Run Configuration</button>
 <h2>Background tasks</h2><ul id="background-tasks" aria-label="Background tasks"></ul>
-<button id="stop-background" disabled>Stop Background Processes</button>` : '<h2>Run sessions</h2>'}
-<label for="sessions">${services ? 'Java sessions' : 'Applications'}</label><select id="sessions" size="5"></select>
+<button id="stop-background" disabled>Stop Background Processes</button>
+<label for="sessions">Java sessions</label><select id="sessions" size="5"></select>
 <button id="stop-session" disabled>Stop session</button><button id="rerun-session" disabled>Rerun</button>
-${services ? `<div id="spring-service" hidden><h2>Spring Boot</h2><div id="spring-status" role="status"></div>
+<div id="spring-service" hidden><h2>Spring Boot</h2><div id="spring-status" role="status"></div>
 <button id="spring-connect">Connect Actuator</button><button id="spring-refresh" disabled>Refresh Actuator</button>
 <div role="group" aria-label="Spring service details"><button data-spring-category="Beans" disabled>Beans</button>
 <button data-spring-category="Health" disabled>Health</button><button data-spring-category="Mappings" disabled>Mappings</button>
 <button data-spring-category="Environment" disabled>Environment</button></div>
-<button id="spring-beans" disabled>Open Bean Source</button><button id="spring-health" disabled>Open Health</button></div>` : ''}
+<button id="spring-beans" disabled>Open Bean Source</button><button id="spring-health" disabled>Open Health</button></div>
 </section><section aria-label="Application output"><h2>Output</h2><div id="run-status" role="status">No Java session selected</div>
 <button id="focus-console">Console</button><pre id="session-output" aria-label="Application output" tabindex="0"></pre>
-${services ? '<div id="spring-details" hidden><h2>Beans</h2><ul aria-label="Spring observations"></ul></div>' : ''}</section>
+<div id="spring-details" hidden><h2>Beans</h2><ul aria-label="Spring observations"></ul></div></section>
 </main><script nonce="${nonce}">(${runToolsClient.toString()})();</script></body></html>`;
 }
 
-module.exports = { runToolsHtml };
+module.exports = { servicesToolHtml };

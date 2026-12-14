@@ -3,6 +3,7 @@
 const {randomBytes} = require('node:crypto');
 
 const VIEW_ID = 'rocketbrain.java.testResults';
+const RESULTS_KEY='rocketbrain.java.hasTestResults';
 const DIFF_SCHEME = 'rocketbrain-java-test-result-diff';
 const MAX_OPEN_DIFFS = 16;
 
@@ -217,13 +218,18 @@ function registerTestResultsView(vscode, testing) {
     void view.webview.postMessage({type:'rocketbrain-java-test-results',sessions:snapshot.sessions,
       detail:selectedSessionId ? store.detail(selectedSessionId) : null});
   }
+  // The results share the Run window, and take a part of it only once there are some.
+  async function show() {
+    await vscode.commands.executeCommand('setContext',RESULTS_KEY,true);
+    return vscode.commands.executeCommand(VIEW_ID+'.focus');
+  }
   function schedule() {
     const newest=store.snapshot().selectedSessionId;
     if(newest && newest !== lastRunId){
       lastRunId=newest;
       followingLatest=true;
       selectedSessionId=newest;
-      void Promise.resolve().then(()=>vscode.commands.executeCommand(VIEW_ID+'.focus')).catch(()=>{});
+      void Promise.resolve().then(show).catch(()=>{});
     }
     if (timer) return;
     timer=setTimeout(()=>{timer=undefined;publish();},100);
@@ -317,8 +323,7 @@ function registerTestResultsView(vscode, testing) {
       return comparison[match[2]];
     }
   }));
-  subscriptions.push(vscode.commands.registerCommand('rocketbrain.java.testing.showResults',()=>
-    vscode.commands.executeCommand(VIEW_ID+'.focus')));
+  subscriptions.push(vscode.commands.registerCommand('rocketbrain.java.testing.showResults',show));
   return {publish,rerun,navigate,openDiff,dispose(){if(disposed)return;disposed=true;clearTimeout(timer);diffs.clear();
     for(const item of subscriptions)item.dispose();}};
 }
