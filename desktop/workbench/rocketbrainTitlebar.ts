@@ -23,6 +23,7 @@ import { Registry } from '../../platform/registry/common/platform.js';
 import { IWorkspaceContextService } from '../../platform/workspace/common/workspace.js';
 import { IWorkspaceTrustManagementService } from '../../platform/workspace/common/workspaceTrust.js';
 import { IAccessibilitySignalService } from '../../platform/accessibilitySignal/browser/accessibilitySignalService.js';
+import { IThemeService } from '../../platform/theme/common/themeService.js';
 import { ISearchService } from '../services/search/common/search.js';
 import type { ISearchConfiguration, ITextQuery } from '../services/search/common/search.js';
 import { IWorkspacesService } from '../../platform/workspaces/common/workspaces.js';
@@ -44,6 +45,7 @@ import { createCsvFormatsPage, createDatabaseMiscPage, keepTableFocus, databaseA
 import { createMenusToolbarsController } from './rocketbrainMenusToolbars.js';
 import { createQuickListsPage } from './rocketbrainQuickListsPage.js';
 import { createFileColorPainter, createFileColorsPage, fileColorHook } from './rocketbrainFileColors.js';
+import { colorSchemePagePrefix, createColorSchemePages, type SchemeRule } from './rocketbrainColorSchemePages.js';
 import { buildSettingsTree, createSettingsTree } from './rocketbrainSettingsTree.js';
 import { createSqlCodeStylePage } from './rocketbrainSqlCodeStylePage.js';
 import { createPostfixTemplates } from './rocketbrainPostfixPage.js';
@@ -992,6 +994,8 @@ Registry.as<{ registerDefaultConfigurations(defaults: { overrides: Record<string
 		'workbench.list.openMode': 'doubleClick',
 		// Their Editor Tabs settings leave Enable preview tab off, so an opened file gets an ordinary tab.
 		'workbench.editor.enablePreview': false,
+		// Their editors draw brackets in the colors of Editor > Color Scheme, not in a color for each nesting level.
+		'editor.bracketPairColorization.enabled': false,
 		// Their Code Completion > Popup leaves Insert selected suggestion by pressing space, dot, or other context-dependent
 		// keys off: a dot or a space is typed, not used to accept the suggestion.
 		'editor.acceptSuggestionOnCommitCharacter': false,
@@ -1584,6 +1588,7 @@ class RocketbrainWorkbench {
 		@IFileService private readonly fileService: IFileService,
 		@INativeHostService private readonly nativeHost: INativeHostService,
 		@IAccessibilitySignalService private readonly accessibilitySignals: IAccessibilitySignalService,
+		@IThemeService private readonly themes: IThemeService,
 	) {
 		this.root = layout.mainContainer;
 		const collectWidgets = () => this.statusBarWidgetMenuItems();
@@ -15252,7 +15257,7 @@ class RocketbrainWorkbench {
 			(forNewProjects ? page.newProjectOnly === true : page.newProjectOnly !== true) && (
 			page.id === 'version-control' || page.id === 'github-accounts' ||
 			page.id === 'plugins' || page.id === 'keymap' || page.id === 'quick-lists' || page.id === 'file-colors' ||
-			page.id === 'menus-toolbars' || page.id === 'file-scopes' ||
+			page.id === 'menus-toolbars' || page.id === 'file-scopes' || page.id.startsWith(colorSchemePagePrefix) ||
 			page.note || page.fields.some(fieldAvailable))), this.currentMode());
 		const layoutValue = (key: string): boolean | string => {
 			if (key === mainMenuPlacementStorageKey) return this.compactMainMenu.compact ? 'hamburger' : this.mainMenuPlacement;
@@ -16070,7 +16075,8 @@ class RocketbrainWorkbench {
 		});
 		const codeStylePage = createCodeStylePage(this, { ...codeStyle, java: this.currentMode() === 'java' });
 		const otherFileTypesPage = createOtherFileTypesPage(this, codeStyle);
-		const fontPage = createFontPage(this, { content, value: stagedValue, stage: stageValue });
+		const fontPage = createFontPage(this, { content, value: stagedValue, stage: stageValue,
+			openPage: id => { selectedPage = id; renderNavigation(); renderPage(); } });
 		// File Encodings stages files.encoding for the user, the workspace, and the workspace's properties files.
 		const encodingDraft = (scope: EncodingScope) => scope === 'global' ? `${ConfigurationTarget.USER}:files.encoding`
 			: `${ConfigurationTarget.WORKSPACE}:${scope === 'properties' ? '[properties]' : ''}files.encoding`;
@@ -16162,12 +16168,28 @@ class RocketbrainWorkbench {
 		const databaseScopesPage = createDatabaseMiscPage(this, { content, title: 'Database › SQL Resolution Scopes', className: 'rb-dbmisc-scopes', height: 540,
 			rows: () => databaseScopeRows(configuration.inspect<unknown>('rocketbrain.sql.analysis.resolutionScopes')?.value) });
 		const databaseOtherPage = createDatabaseMiscPage(this, { content, title: 'Database › Other', rows: databaseOtherRows, className: 'rb-dbmisc-other', height: 740 });
-		const fileStatusColorsPage = createFileStatusColorsPage(this, {
-			content, value: stagedValue,
-			stage: (key, value) => {
-				const inspected = configuration.inspect<unknown>(key);
-				stageValue(key, value === '' && inspected?.userValue === undefined ? inspected?.defaultValue ?? '' : value);
+		// '' takes a customization setting out; one the user never had goes back to its default, so nothing stays to apply.
+		const stageCustomization = (key: string, value: unknown) => {
+			const inspected = configuration.inspect<unknown>(key);
+			stageValue(key, value === '' && inspected?.userValue === undefined ? inspected?.defaultValue ?? '' : value);
+		};
+		const colorSchemePages = createColorSchemePages(this, {
+			content, mode: () => this.currentMode(), value: stagedValue, stage: stageCustomization,
+			saved: key => configuration.inspect<unknown>(key)?.userValue,
+			themeName: () => { const theme = this.themes.getColorTheme() as any; return String(theme.settingsId ?? theme.label ?? ''); },
+			themeColor: key => {
+				const theme = this.themes.getColorTheme() as any;
+				const color = typeof theme.getDefault === 'function' ? theme.colorMap?.[key] ?? theme.getDefault(key) : theme.getColor(key);
+				return color === undefined || color === null ? undefined : String(color);
 			},
+			themeRules: () => ((this.themes.getColorTheme() as any).themeTokenColors ?? []) as readonly SchemeRule[],
+			openPage: path => {
+				const target = pages.find(page => page.path.join(' > ') === path);
+				if (target) { selectedPage = target.id; renderNavigation(); renderPage(); }
+			},
+		});
+		const fileStatusColorsPage = createFileStatusColorsPage(this, {
+			content, value: stagedValue, stage: stageCustomization,
 			saved: key => configuration.inspect<unknown>(key)?.userValue,
 			themeColor: key => {
 				const style = content.ownerDocument.defaultView?.getComputedStyle?.(content);
@@ -17082,6 +17104,8 @@ class RocketbrainWorkbench {
 		const advancedResets: { field: SettingField; row: HTMLElement; before: HTMLElement; make: () => HTMLElement; button?: HTMLElement }[] = [];
 		// A page has changes when one of its rows or its own list differs from what was last saved.
 		const pageChanged = (page: (typeof pages)[number]): boolean => {
+			if (colorSchemePages.owns(page.id)) return colorSchemePages.changed(page.id);
+			if (page.id === 'vcs-file-status-colors') return fileStatusColorsPage.changed();
 			const keys = new Set(page.fields.map(field => field.key));
 			if (Array.from(drafts.values()).some(draft => keys.has(draft.field.key))) return true;
 			switch (page.id) {
@@ -17102,7 +17126,9 @@ class RocketbrainWorkbench {
 		const revertPage = (page: (typeof pages)[number]) => {
 			if (busy || closed) return;
 			const keys = new Set(page.fields.map(field => field.key));
-			for (const [id, draft] of Array.from(drafts)) if (keys.has(draft.field.key)) drafts.delete(id);
+			if (colorSchemePages.owns(page.id)) colorSchemePages.revert(page.id);
+			else if (page.id === 'vcs-file-status-colors') fileStatusColorsPage.revert();
+			else for (const [id, draft] of Array.from(drafts)) if (keys.has(draft.field.key)) drafts.delete(id);
 			switch (page.id) {
 				case 'plugins': pluginDrafts.clear(); break;
 				case 'keymap': keybindingDrafts.clear(); break;
@@ -17209,6 +17235,7 @@ class RocketbrainWorkbench {
 			const page = pages.find(item => item.id === selectedPage);
 			if (!page) { settingsTree.renderGroupPage(content, selectedPage); return; }
 			if (page.id === 'plugins') { renderPluginPage(); return; }
+			if (colorSchemePages.owns(page.id)) { colorSchemePages.render(page.id); return; }
 			if (page.id === 'keymap') { renderKeymapPage(); return; }
 			if (page.id === 'quick-lists') { quickListsPage.render(); return; }
 			if (page.id === 'editor-font') {

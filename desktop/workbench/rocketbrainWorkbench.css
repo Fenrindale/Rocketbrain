@@ -7825,3 +7825,99 @@
 .monaco-workbench.rb-workbench .rb-settings-field-description > .rb-settings-link {
 	margin-left: 0;
 }
+/* Editor > Color Scheme and its pages (orig-idea/cs-*-0288.png, sweep-0287/editor-color-scheme-*.png): the scheme row with a line
+   under it, the attribute tree with 24 px rows, the options in a 249 px column at its right, and the preview that takes the rest. */
+.monaco-workbench.rb-workbench .rb-settings-content:has(> .rb-cs) { display: flex; flex-direction: column; padding-bottom: 16px; }
+.monaco-workbench.rb-workbench .rb-cs { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.monaco-workbench.rb-workbench .rb-cs-header {
+	box-sizing: border-box; position: relative; flex: none; display: flex; align-items: center; height: 33px; margin-top: 3px; padding-bottom: 2px;
+	border-bottom: 1px solid var(--vscode-panel-border, var(--rb-border));
+}
+.monaco-workbench.rb-workbench .rb-cs-scheme-label { flex: 0 0 59px; }
+.monaco-workbench.rb-workbench .rb-cs-scheme.rb-sql-scheme { width: auto; min-width: 194px; height: 28px; }
+.monaco-workbench.rb-workbench .rb-cs-scheme .rb-sql-scheme-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 400; }
+.monaco-workbench.rb-workbench .rb-cs-scheme .rb-sql-scheme-name.rb-sql-scheme-modified { font-weight: 600; }
+.monaco-workbench.rb-workbench .rb-cs-scheme .rb-sql-scheme-kind { white-space: nowrap; }
+.monaco-workbench.rb-workbench .rb-cs-actions { margin: 0 8px 0 9px; cursor: pointer; }
+.monaco-workbench.rb-workbench .rb-cs-actions:hover { background: var(--vscode-toolbar-hoverBackground); }
+.monaco-workbench.rb-workbench .rb-cs .rb-settings-link { margin: 0; padding: 0; border: 0; background: transparent; font: inherit; line-height: 17px; text-align: inherit; }
+.monaco-workbench.rb-workbench .rb-cs-header > .rb-font-help { margin-left: 6px; font-size: 16px; }
+.monaco-workbench.rb-workbench .rb-cs-menu { top: 32px; left: 261px; width: 148px; z-index: 5; }
+.monaco-workbench.rb-workbench .rb-cs-menu .rb-file-colors-add-item { justify-content: space-between; }
+.monaco-workbench.rb-workbench .rb-cs-menu .rb-file-colors-add-item:disabled { color: var(--vscode-disabledForeground); background: transparent; }
+.monaco-workbench.rb-workbench .rb-cs-menu-line { height: 1px; margin: 4px 0; background: var(--vscode-menu-separatorBackground, var(--rb-border)); }
+.monaco-workbench.rb-workbench .rb-cs-intro { margin: 14px 0 11px; line-height: 17px; }
+.monaco-workbench.rb-workbench .rb-cs-links { min-height: 0; overflow: auto; }
+.monaco-workbench.rb-workbench .rb-cs-main { flex: none; display: grid; grid-template-columns: minmax(0, 1fr) 249px; min-height: 222px; margin-top: 9px; }
+.monaco-workbench.rb-workbench .rb-cs-main:has(.rb-cs-panel) { grid-template-columns: minmax(0, 1fr) 260px; }
+.monaco-workbench.rb-workbench .rb-cs-main.rb-cs-wide { grid-template-columns: minmax(0, 1fr) 198px; height: 222px; }
+.monaco-workbench.rb-workbench .rb-cs-main.rb-cs-fill { flex: 1 1 auto; grid-template-rows: minmax(0, 1fr); }
+.monaco-workbench.rb-workbench .rb-cs-tree {
+	box-sizing: border-box; min-height: 0; height: 100%; max-height: 100%; padding: 6px 12px; overflow: auto; outline: none;
+	contain: size; border: 1px solid var(--vscode-settings-textInputBorder, var(--vscode-panel-border));
+}
+.monaco-workbench.rb-workbench .rb-cs-row { display: flex; align-items: center; height: 24px; border-radius: 4px; white-space: nowrap; cursor: default; }
+.monaco-workbench.rb-workbench .rb-cs-row[aria-selected="true"] { background: var(--vscode-list-inactiveSelectionBackground); }
+.monaco-workbench.rb-workbench .rb-cs-tree:focus .rb-cs-row[aria-selected="true"] { background: var(--vscode-list-activeSelectionBackground); color: var(--vscode-list-activeSelectionForeground); }
+.monaco-workbench.rb-workbench .rb-cs-twisty { flex: 0 0 19px; font-size: 14px; }
+.monaco-workbench.rb-workbench .rb-cs-name { padding-right: 6px; }
+.monaco-workbench.rb-workbench .rb-cs-side { min-width: 0; padding-left: 15px; }
+.monaco-workbench.rb-workbench .rb-cs-panel { position: relative; width: 229px; min-height: 358px; }
+.monaco-workbench.rb-workbench .rb-cs-check { display: flex; align-items: center; gap: 7px; height: 25px; white-space: nowrap; }
+.monaco-workbench.rb-workbench .rb-cs-check > input { flex: none; width: 16px; height: 16px; margin: 0; }
+.monaco-workbench.rb-workbench .rb-cs-off { color: var(--vscode-disabledForeground); }
+.monaco-workbench.rb-workbench .rb-cs-fonts { display: flex; gap: 15px; padding: 11px 0 1px 34px; }
+.monaco-workbench.rb-workbench .rb-cs-part { display: flex; align-items: center; justify-content: space-between; height: 40px; }
+.monaco-workbench.rb-workbench .rb-cs-swatch-holder { position: relative; flex: none; }
+.monaco-workbench.rb-workbench .rb-cs-swatch {
+	box-sizing: border-box; display: block; width: 63px; height: 28px; margin: 3px; padding: 0;
+	border: 1px solid var(--vscode-settings-textInputBorder, var(--vscode-panel-border)); border-radius: 4px; background: transparent;
+	font-family: var(--monaco-monospace-font); font-size: 11px; cursor: pointer;
+}
+.monaco-workbench.rb-workbench .rb-cs-swatch:disabled { cursor: default; }
+.monaco-workbench.rb-workbench .rb-cs-picker { position: absolute; left: 3px; bottom: 0; width: 0; height: 0; padding: 0; border: 0; opacity: 0; pointer-events: none; }
+.monaco-workbench.rb-workbench .rb-cs-effect { display: block; box-sizing: border-box; width: 141px; height: 28px; min-height: 0; margin: 7px 3px 0 auto; }
+.monaco-workbench.rb-workbench .rb-cs-effect:disabled { opacity: .6; }
+.monaco-workbench.rb-workbench .rb-cs-inherit { margin-top: 28px; }
+.monaco-workbench.rb-workbench .rb-cs-inherit-target { padding: 8px 8px 0 0; line-height: 17px; text-align: right; overflow-wrap: anywhere; }
+.monaco-workbench.rb-workbench .rb-cs-contrast { display: flex; gap: 6px; max-width: 200px; margin-top: 16px; line-height: 17px; }
+.monaco-workbench.rb-workbench .rb-cs-contrast > .codicon { color: var(--vscode-editorWarning-foreground); }
+.monaco-workbench.rb-workbench .rb-cs-semantic-check { margin: 9px 0 0 4px; }
+.monaco-workbench.rb-workbench .rb-cs-semantic-note { margin: 5px 0 2px; line-height: 17px; color: var(--vscode-disabledForeground); }
+.monaco-workbench.rb-workbench .rb-cs-semantic-color { display: flex; align-items: center; justify-content: space-between; height: 39px; padding-left: 36px; color: var(--vscode-disabledForeground); }
+.monaco-workbench.rb-workbench .rb-cs-diff.rb-cs-panel { width: 168px; min-height: 0; padding-top: 2px; }
+.monaco-workbench.rb-workbench .rb-cs-diff > .rb-cs-check { margin: 5px 0 0 4px; }
+.monaco-workbench.rb-workbench .rb-cs-diff-row { display: flex; align-items: center; justify-content: space-between; height: 39px; white-space: nowrap; }
+.monaco-workbench.rb-workbench .rb-cs-scope-column { display: flex; flex-direction: column; align-items: flex-start; }
+.monaco-workbench.rb-workbench .rb-cs-scope-column > .rb-cs-tree { flex: none; width: 100%; height: 330px; }
+.monaco-workbench.rb-workbench .rb-cs-manage { width: 224px; margin: 10px 3px 0; }
+.monaco-workbench.rb-workbench .rb-cs-preview {
+	flex: 1 1 0; min-height: 130px; box-sizing: border-box; margin-top: 8px; padding: 2px 11px; overflow: auto; line-height: 22px;
+	border: 1px solid var(--vscode-settings-textInputBorder, var(--vscode-panel-border)); white-space: pre; cursor: text;
+}
+.monaco-workbench.rb-workbench .rb-cs-line { min-height: 22px; }
+.monaco-workbench.rb-workbench .rb-cs-line-number { display: inline-block; width: 26px; margin-right: 12px; text-align: right; color: var(--vscode-editorLineNumber-foreground); }
+.monaco-workbench.rb-workbench .rb-cs-annotation { display: inline-block; box-sizing: border-box; width: 151px; height: 22px; padding-left: 2px; vertical-align: top; color: var(--vscode-descriptionForeground); }
+.monaco-workbench.rb-workbench .rb-cs-gutter { display: inline-block; width: 4px; height: 22px; margin-right: 8px; vertical-align: top; }
+.monaco-workbench.rb-workbench .rb-cs-diff-preview { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: 100%; gap: 18px; padding: 0; }
+.monaco-workbench.rb-workbench .rb-cs-diff-pane { overflow: hidden; }
+.monaco-workbench.rb-workbench .rb-cs-diff-lock { display: block; height: 28px; padding-left: 6px; border-bottom: 1px solid var(--vscode-panel-border, var(--rb-border)); line-height: 28px; text-align: left; }
+/* The line numbers of the left text are at its right, beside the middle one. */
+.monaco-workbench.rb-workbench .rb-cs-diff-line { display: flex; height: 22px; }
+.monaco-workbench.rb-workbench .rb-cs-diff-text { flex: 1 1 auto; min-width: 0; padding-left: 4px; overflow: hidden; }
+.monaco-workbench.rb-workbench .rb-cs-diff-line > .rb-cs-line-number { flex: none; }
+.monaco-workbench.rb-workbench .rb-cs-diff-pane:first-child .rb-cs-diff-line { flex-direction: row-reverse; }
+.monaco-workbench.rb-workbench .rb-cs-font-use { display: flex; align-items: center; gap: 5px; margin: 17px 0 16px 14px; }
+.monaco-workbench.rb-workbench .rb-cs-font-form { flex: none; padding-left: 35px; color: var(--vscode-disabledForeground); }
+.monaco-workbench.rb-workbench .rb-cs-font-line { display: flex; gap: 22px; }
+.monaco-workbench.rb-workbench .rb-cs-font-field { display: flex; align-items: center; gap: 8px; height: 34px; white-space: nowrap; }
+.monaco-workbench.rb-workbench .rb-cs-font-field > :is(input, select):disabled { opacity: .6; }
+.monaco-workbench.rb-workbench .rb-cs-font-family > select { width: 266px; height: 28px; }
+.monaco-workbench.rb-workbench .rb-cs-font-fallback > select { width: 160px; height: 28px; }
+.monaco-workbench.rb-workbench .rb-cs-font-field.rb-cs-font-size > .rb-settings-input { width: 44px; height: 28px; min-height: 0; }
+.monaco-workbench.rb-workbench .rb-cs-font-options { display: flex; justify-content: space-between; height: 34px; padding: 4px 0 0 41px; }
+.monaco-workbench.rb-workbench .rb-cs-font-note { width: 170px; font-size: 12px; line-height: 15px; }
+.monaco-workbench.rb-workbench .rb-cs-font-ligatures { margin: 22px 0 0 4px; }
+.monaco-workbench.rb-workbench .rb-cs-font-ligatures > .rb-font-help { margin-left: -1px; }
+.monaco-workbench.rb-workbench .rb-cs-font-reader { margin: 22px 0 7px; font-size: 12px; line-height: 15px; }
+.monaco-workbench.rb-workbench .rb-cs-font-sample { display: flex; flex-direction: column; padding: 0; overflow: hidden; }

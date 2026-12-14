@@ -1,3 +1,4 @@
+import { colorSchemePageOrder } from './rocketbrainColorSchemeData.js';
 // BEGIN ROCKETBRAIN SETTINGS CATALOG
 export interface RocketbrainQuickListItem { command?: string; separator?: true }
 export interface RocketbrainQuickList { id: string; name: string; description: string; items: RocketbrainQuickListItem[] }
@@ -168,6 +169,7 @@ export interface SettingsPage {
 	// Space in px under the page note, where the original's note is a label row rather than a comment (Inline).
 	noteGap?: number;
 }
+const colorSchemePaths = (mode: 'java' | 'database') => colorSchemePageOrder[mode].map(name => `Editor > Color Scheme > ${name}`);
 // The Settings tree as recorded in IntelliJ IDEA 2026.3 (java) and DataGrip 2026.3 (database), every row expanded
 // (orig-idea/settings-tree-0226.json, orig-dg/settings-tree-0226.json). Pages are listed in this order.
 export const settingsTreeOrder: Record<'java' | 'database', readonly string[]> = {
@@ -188,7 +190,7 @@ export const settingsTreeOrder: Record<'java' | 'database', readonly string[]> =
 		'Editor > General > Code Completion > Inline', 'Editor > General > Code Folding',
 		'Editor > General > Console', 'Editor > General > Editor Tabs', 'Editor > General > Gutter Icons',
 		'Editor > General > Postfix Completion', 'Editor > General > Smart Keys', 'Editor > General > Sticky Lines',
-		'Editor > Code Editing', 'Editor > Font', 'Editor > Color Scheme', 'Editor > Code Style',
+		'Editor > Code Editing', 'Editor > Font', 'Editor > Color Scheme', ...colorSchemePaths('java'), 'Editor > Code Style',
 		'Editor > Code Style > Java', 'Editor > Code Style > Kotlin', 'Editor > Code Style > EditorConfig',
 		'Editor > Code Style > Gradle Declarative Configuration', 'Editor > Code Style > Groovy',
 		'Editor > Code Style > HTML', 'Editor > Code Style > HTTP Request', 'Editor > Code Style > JavaScript',
@@ -262,7 +264,7 @@ export const settingsTreeOrder: Record<'java' | 'database', readonly string[]> =
 		'Editor > General > Code Completion > Inline', 'Editor > General > Code Folding',
 		'Editor > General > Editor Tabs', 'Editor > General > Gutter Icons', 'Editor > General > Output Console',
 		'Editor > General > Postfix Completion', 'Editor > General > Smart Keys', 'Editor > General > Sticky Lines',
-		'Editor > Code Editing', 'Editor > Font', 'Editor > Color Scheme', 'Editor > Code Style',
+		'Editor > Code Editing', 'Editor > Font', 'Editor > Color Scheme', ...colorSchemePaths('database'), 'Editor > Code Style',
 		'Editor > Code Style > SQL', 'Editor > Code Style > SQL > General', 'Editor > Code Style > SQL > SQL:2016, Generic',
 		'Editor > Code Style > SQL > Apache Derby', 'Editor > Code Style > SQL > Db2', 'Editor > Code Style > SQL > H2',
 		'Editor > Code Style > SQL > HSQLDB', 'Editor > Code Style > SQL > MS SQL Server, MS Azure',
@@ -1514,6 +1516,15 @@ export function createSettingsPages(keys: { mainMenuPlacementStorageKey: string;
 		{ key: 'editor.fontLigatures', label: 'Enable ligatures', kind: 'checkbox', description: '' },
 		{ key: 'editor.fontWeight', label: 'Main weight', kind: 'select', description: '' },
 	] },
+	// Editor > Color Scheme and its pages (rocketbrainColorSchemePages.ts draws them). The colors go to the three customization settings.
+	{ id: 'color-scheme:', path: ['Editor', 'Color Scheme'], fields: [
+		{ key: 'editor.tokenColorCustomizations', label: 'Scheme:', kind: 'text', unsetWhenEmpty: true, description: '' },
+		{ key: 'editor.semanticTokenColorCustomizations', label: 'Colors of code', kind: 'text', unsetWhenEmpty: true, description: '' },
+	] },
+	...[...new Set([...colorSchemePageOrder.java, ...colorSchemePageOrder.database])].map((name): SettingsPage => ({
+		id: `color-scheme:${name}`, path: ['Editor', 'Color Scheme', name], fields: [],
+		...!colorSchemePageOrder.database.includes(name) ? { mode: 'java' as const } : !colorSchemePageOrder.java.includes(name) ? { mode: 'database' as const } : {},
+	})),
 	// Editor > File Encodings (rocketbrainFileEncodingsPage.ts draws it): files.encoding for the user (Global Encoding), for the
 	// workspace (Project Encoding) and for the workspace's properties files.
 	{ id: 'file-encodings', path: ['Editor', 'File Encodings'], fields: [

@@ -7,12 +7,14 @@ const vm = require('node:vm');
 const { transformSync } = require('esbuild');
 const test = require('node:test');
 
-const source = fs.readFileSync(path.join(__dirname, '../desktop/workbench/rocketbrainSettingsCatalog.ts'), 'utf8');
-const registration = transformSync(source, { loader: 'ts', format: 'cjs', target: 'es2022' }).code;
-const moduleScope = { module: { exports: {} } };
-moduleScope.exports = moduleScope.module.exports;
-vm.runInNewContext(registration, moduleScope);
-const catalog = moduleScope.module.exports;
+const load = name => {
+  const source = fs.readFileSync(path.join(__dirname, '../desktop/workbench', name.replace(/^\.\//, '').replace(/\.js$/, '.ts')), 'utf8');
+  const moduleScope = { module: { exports: {} }, require: load };
+  moduleScope.exports = moduleScope.module.exports;
+  vm.runInNewContext(transformSync(source, { loader: 'ts', format: 'cjs', target: 'es2022' }).code, moduleScope);
+  return moduleScope.module.exports;
+};
+const catalog = load('./rocketbrainSettingsCatalog.js');
 
 test('Settings catalog retains the actual tree paths and caller-owned layout keys', () => {
   const pages = catalog.createSettingsPages({
@@ -62,12 +64,13 @@ test('Settings pages follow the recorded IntelliJ IDEA and DataGrip tree order',
     hideToolWindowsOnEditorTabDoubleClickStorageKey: 'c' });
   const ordered = mode => Array.from(catalog.orderSettingsPages(pages.filter(page => (!page.mode || page.mode === mode) &&
     !page.newProjectOnly), mode), page => page.id);
+  const colors = mode => ['color-scheme:', ...load('./rocketbrainColorSchemeData.js').colorSchemePageOrder[mode].map(name => `color-scheme:${name}`)];
   // orig-idea/settings-tree-0226.json: Appearance & Behavior, Keymap, Editor, Plugins, Version Control, Build, Execution,
   // Deployment, Languages & Frameworks, ..., Advanced Settings. The Database pages the original does not list come last.
   assert.deepEqual(ordered('java'), ['appearance', 'accessibility', 'menus-toolbars', 'system-settings-java', 'data-sharing', 'date-formats', 'http-proxy',
     'language-region', 'passwords', 'process-elevation', 'server-certificates', 'updates', 'file-colors', 'file-scopes', 'notifications', 'data-editor-appearance', 'quick-lists', 'required-plugins', 'trusted-locations',
     'path-variables', 'presentation-assistant', 'keymap',
-    'editor-general', 'editor-auto-import', 'editor-appearance', 'editor-breadcrumbs', 'code-completion', 'code-completion-popup', 'code-completion-inline', 'editor-code-folding', 'editor-console', 'editor-tabs', 'editor-gutter-icons', 'editor-postfix-completion', 'editor-smart-keys', 'editor-sticky-lines', 'editor-code-editing', 'editor-font', 'editor-code-style', 'code-style-other', 'file-encodings', 'editor-live-templates', 'file-types', 'copyright', 'copyright-formatting', 'emmet', 'emmet-css', 'emmet-html', 'emmet-jsx', 'language-injections', 'natural-languages', 'grammar-style', 'spelling', 'reader-mode', 'textmate-bundles', 'todo', 'plugins', 'vcs-changelists', 'vcs-commit', 'vcs-confirmation-java', 'version-control', 'vcs-file-status-colors', 'vcs-issue-navigation', 'vcs-shelf', 'git',
+    'editor-general', 'editor-auto-import', 'editor-appearance', 'editor-breadcrumbs', 'code-completion', 'code-completion-popup', 'code-completion-inline', 'editor-code-folding', 'editor-console', 'editor-tabs', 'editor-gutter-icons', 'editor-postfix-completion', 'editor-smart-keys', 'editor-sticky-lines', 'editor-code-editing', 'editor-font', ...colors('java'), 'editor-code-style', 'code-style-other', 'file-encodings', 'editor-live-templates', 'file-types', 'copyright', 'copyright-formatting', 'emmet', 'emmet-css', 'emmet-html', 'emmet-jsx', 'language-injections', 'natural-languages', 'grammar-style', 'spelling', 'reader-mode', 'textmate-bundles', 'todo', 'plugins', 'vcs-changelists', 'vcs-commit', 'vcs-confirmation-java', 'version-control', 'vcs-file-status-colors', 'vcs-issue-navigation', 'vcs-shelf', 'git',
     'github-accounts', 'build-tools-maven', 'build-tools-maven-importing', 'build-tools-maven-runner', 'build-tools-gradle', 'java',
     'actions-on-save-java', 'tools-terminal', 'advanced-settings', 'database-query-execute', 'data-editor-viewer']);
   // orig-dg/settings-tree-0226.json: Database first, then Appearance & Behavior, Keymap, Editor, Plugins, Version Control,
@@ -78,7 +81,7 @@ test('Settings pages follow the recorded IntelliJ IDEA and DataGrip tree order',
     'system-settings-datagrip', 'data-sharing', 'date-formats', 'http-proxy', 'kerberos', 'language-region', 'passwords',
     'server-certificates', 'updates', 'file-colors', 'file-scopes', 'notifications',
     'data-editor-appearance', 'quick-lists', 'required-plugins', 'trusted-locations', 'path-variables', 'presentation-assistant', 'keymap', 'editor-general', 'editor-auto-import', 'editor-appearance', 'editor-breadcrumbs', 'code-completion', 'code-completion-popup', 'code-completion-inline', 'editor-code-folding', 'editor-tabs', 'editor-gutter-icons', 'editor-output-console', 'editor-postfix-completion', 'editor-smart-keys', 'editor-sticky-lines', 'editor-code-editing',
-    'editor-font', 'editor-code-style', 'sql-code-style', 'code-style-other', 'file-encodings', 'editor-live-templates', 'file-types', 'editor-inlay-hints', 'duplicates', 'language-injections', 'natural-languages', 'grammar-style', 'spelling', 'reader-mode', 'textmate-bundles', 'todo', 'plugins', 'vcs-changelists', 'vcs-commit', 'vcs-confirmation-datagrip', 'version-control', 'vcs-file-status-colors', 'vcs-issue-navigation', 'vcs-shelf', 'git',
+    'editor-font', ...colors('database'), 'editor-code-style', 'sql-code-style', 'code-style-other', 'file-encodings', 'editor-live-templates', 'file-types', 'editor-inlay-hints', 'duplicates', 'language-injections', 'natural-languages', 'grammar-style', 'spelling', 'reader-mode', 'textmate-bundles', 'todo', 'plugins', 'vcs-changelists', 'vcs-commit', 'vcs-confirmation-datagrip', 'version-control', 'vcs-file-status-colors', 'vcs-issue-navigation', 'vcs-shelf', 'git',
     'actions-on-save-datagrip', 'tools-terminal', 'advanced-settings']);
   // A page the original does not have goes after the rows of its nearest recorded group.
   assert.deepEqual(Array.from(catalog.orderSettingsPages([{ path: ['Editor', 'Extra'] }, { path: ['Keymap'] },

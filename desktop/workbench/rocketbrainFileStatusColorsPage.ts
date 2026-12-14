@@ -85,7 +85,11 @@ export function createFileStatusColorsPage(host: any, ctx: FileStatusColorsConte
 		ctx.stage(customizationsKey, Object.keys(next).length ? next : '');
 		render();
 	};
-	const page = { controls: new Map<string, HTMLElement>(), render: () => render(), reset: () => { selected = 0; } };
+	const statusKeys = fileStatusRows.flatMap(row => row[2] ? [row[2]] : []);
+	const page = { controls: new Map<string, HTMLElement>(), render: () => render(), reset: () => { selected = 0; },
+		// Editor > Color Scheme stages the same setting, so only this page's own colors count as its changes.
+		changed: () => statusKeys.some(key => own(key) !== savedOwn(key)),
+		revert: () => { for (const key of statusKeys) if (own(key) !== savedOwn(key)) put(key, savedOwn(key)); } };
 	const render = () => {
 		const content = ctx.content;
 		content.replaceChildren(); page.controls.clear();

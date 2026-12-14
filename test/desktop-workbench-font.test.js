@@ -54,7 +54,8 @@ test('Editor > Font shows the font, size, line height, ligatures, the Reader mod
   assert.ok(view.one('rb-font-help').title);
   const note = view.one('rb-font-hint');
   assert.deepEqual(note.children.map(child => child.textContent), ['Also used by ', 'Reader mode']);
-  assert.equal(note.children[1].disabled, true);
+  assert.notEqual(note.children[1].disabled, true);
+  assert.ok(note.children[1].listeners.get('click'));
   const typography = view.one('rb-font-typography');
   assert.equal(typography.attributes.get('aria-expanded'), 'false');
   assert.equal(view.byClass('rb-font-typography-body').length, 0);

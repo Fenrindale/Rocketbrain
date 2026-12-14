@@ -127,7 +127,7 @@ function installedFonts(): Promise<FontList> {
 
 interface FontContext {
 	content: HTMLElement;
-	value(key: string): unknown; stage(key: string, value: unknown): void;
+	value(key: string): unknown; stage(key: string, value: unknown): void; openPage(id: string): void;
 }
 
 export function createFontPage(host: any, ctx: FontContext) {
@@ -236,9 +236,8 @@ export function createFontPage(host: any, ctx: FontContext) {
 		form.append(ligatures);
 		const reader = element('div', 'rb-font-hint');
 		const readerText = element('span', ''); readerText.textContent = 'Also used by ';
-		// Reader mode has no Rocketbrain page.
 		const readerLink = element('button', 'rb-settings-link rb-font-reader'); readerLink.type = 'button'; readerLink.textContent = 'Reader mode';
-		readerLink.disabled = true;
+		readerLink.addEventListener('click', () => ctx.openPage('reader-mode'));
 		reader.append(readerText, readerLink);
 		form.append(reader);
 		const toggle = element('button', 'rb-font-typography'); toggle.type = 'button';
