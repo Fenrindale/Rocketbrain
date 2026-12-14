@@ -66,4 +66,23 @@ Code vision
 
 ## 설치본 결과
 
-(설치본 확인 뒤에 적는다.)
+첫 설치본은 CI 실행 49285275664(커밋 5a7c816f), 중단점을 고친 배포본은 CI 실행 49293425056(커밋 e85bd7d4)이다. 둘 다 새 프로필로 띄워 눌러 보았다.
+
+첫 설치본
+
+- Java 파일에 사용 수, 구현 수, 작성자가 나온다. "5 usages"는 다섯 줄의 사용 목록을, "2 implementations"는 구현 고르기 팝업을 열고, 오른쪽 클릭하면 Hide와 Configure… 줄이 나온다.
+- 작성자를 누르면 작성자 열이 열린다. 열의 줄을 누르면 Git Log가 그 커밋을 고른 채 열린다.
+- TypeScript 파일에는 "Show usages"와 작성자가, Git에 없는 파일에는 작성자 없이 사용 수만 나온다.
+- Settings › Editor › Inlay Hints에서 Usages를 끄고 OK를 누르자 사용 수가 사라졌다. Database 모드에는 Code vision, Parameter names, Other가 있다. INSERT 값 힌트는 연결한 데이터 소스가 있어야 나와서 이번에 보지 않았다.
+- 빌드 파일이 없는 폴더와 Maven 폴더를 처음 열어도 package 줄에 오류가 없고, Eclipse 파일이 생기지 않는다.
+
+배포본
+
+- 거터 클릭과 Ctrl+F8로 중단점이 생긴다. 거터 메뉴는 Add Breakpoint, Add Conditional Breakpoint…, Add Logging Breakpoint…로 시작하고, 중단점 위에서는 Remove, Edit, Disable로 바뀐다.
+- 실행 아이콘의 Debug 'App.main()'이 중단점에서 멈췄고 F9로 끝까지 실행됐다.
+
+찾은 문제는 0.295.0에서 고친다.
+
+- 설치하고 처음 디버그한 직후 엔진이 1분쯤 답하지 않았다. 그때 연 파일에는 힌트와 구조가 나오지 않았고, 엔진이 돌아온 뒤에도 계속 비어 있었다. Code OSS가 그때 받은 빈 답을 파일 내용이 바뀔 때까지 다시 묻지 않기 때문이다. 같은 일을 다시 해 보니 지연이 없었고 힌트도 바로 나왔다.
+
+디버그 중에 보이는 떠 있는 도구 막대, Debug Console 패널, 파란 상태 막대는 VS Code의 것이다. Debug 도구 창을 다시 만들 때 바꾼다.
