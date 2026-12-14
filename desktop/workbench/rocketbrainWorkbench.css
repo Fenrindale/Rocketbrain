@@ -4167,7 +4167,6 @@
 }
 /* The colors of a scope open beside its row (orig-idea/settings-file-colors-add-colors-0286.png). */
 .monaco-workbench.rb-workbench .rb-file-colors-add-colors { left: 210px; width: 97px; }
-.monaco-workbench.rb-workbench .rb-file-colors-add-indent { padding-left: 28px; }
 .monaco-workbench.rb-workbench .rb-file-colors-add-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .monaco-workbench.rb-workbench .rb-file-colors-add-item {
 	display: flex;
@@ -4180,8 +4179,10 @@
 	border: 0;
 	background: transparent;
 	color: inherit;
+	font: inherit;
 	text-align: left;
 }
+.monaco-workbench.rb-workbench .rb-file-colors-add-item.rb-file-colors-add-indent { padding-left: 28px; }
 .monaco-workbench.rb-workbench .rb-file-colors-add-item:is(:hover, :focus, [aria-expanded="true"]) {
 	background: var(--vscode-menu-selectionBackground);
 	color: var(--vscode-menu-selectionForeground);
@@ -4192,7 +4193,9 @@
 	color: var(--vscode-descriptionForeground);
 	font-size: 12px;
 }
-.monaco-workbench.rb-workbench .rb-file-colors-manage { padding-left: 0; }
+.monaco-workbench.rb-workbench .rb-file-colors-manage { padding-left: 0; font: inherit; }
+/* Every row is 28 px and its color fills the cell. */
+.monaco-workbench.rb-workbench .rb-file-color-row input[type="checkbox"] { width: 16px; height: 16px; min-height: 0; margin: 0; vertical-align: middle; }
 .monaco-workbench.rb-workbench .rb-file-color-cell { position: relative; display: block; height: 28px; }
 .monaco-workbench.rb-workbench .rb-file-color-select { box-sizing: border-box; width: 100%; height: 28px; padding: 0 3px; border: 1px solid transparent; border-radius: 0; color: var(--vscode-foreground); }
 .monaco-workbench.rb-workbench .rb-file-color-select:focus { border-color: var(--vscode-focusBorder); outline: none; }
@@ -7530,26 +7533,28 @@
 .monaco-workbench.rb-workbench .rb-settings-radio-input:disabled:checked {
 	background: radial-gradient(circle, var(--vscode-disabledForeground, #8b8b8b) 0 3px, transparent 3.5px);
 }
-/* The scroll bars of the Font form and preview, of the SQL Code Style preview, and of the Settings tree, pages and lists are thin
+/* An empty check box of Settings is dark in a dark theme. */
+.monaco-workbench.rb-workbench:is(.vs-dark, .hc-black) .rb-settings-dialog input[type="checkbox"] { color-scheme: dark; }
+/* The scroll bars of the Font form and preview, of the SQL Code Style preview, of the empty Database Explorer, and of the Settings tree, pages and lists are thin
    and dim without arrows, as in the originals (orig-dg/settings-editor-font-typography-0245.png, settings-tree-fresh-0-0248.png). Chromium draws arrows with the standard scrollbar-width, so the
    bars are drawn with the scroll bar pseudo-elements. */
-.monaco-workbench.rb-workbench :is(.rb-font-form, .rb-font-sample, .rb-sql-preview, .rb-settings-dialog *)::-webkit-scrollbar {
+.monaco-workbench.rb-workbench :is(.rb-font-form, .rb-font-sample, .rb-sql-preview, .rb-settings-dialog *, .rb-database-quick-start)::-webkit-scrollbar {
 	width: 8px;
 	height: 8px;
 	background: transparent;
 }
-.monaco-workbench.rb-workbench :is(.rb-font-form, .rb-font-sample, .rb-sql-preview, .rb-settings-dialog *)::-webkit-scrollbar-thumb {
+.monaco-workbench.rb-workbench :is(.rb-font-form, .rb-font-sample, .rb-sql-preview, .rb-settings-dialog *, .rb-database-quick-start)::-webkit-scrollbar-thumb {
 	border: 1px solid transparent;
 	border-radius: 4px;
 	background: var(--vscode-scrollbarSlider-background) padding-box;
 }
-.monaco-workbench.rb-workbench :is(.rb-font-form, .rb-font-sample, .rb-sql-preview, .rb-settings-dialog *)::-webkit-scrollbar-thumb:hover {
+.monaco-workbench.rb-workbench :is(.rb-font-form, .rb-font-sample, .rb-sql-preview, .rb-settings-dialog *, .rb-database-quick-start)::-webkit-scrollbar-thumb:hover {
 	background: var(--vscode-scrollbarSlider-hoverBackground) padding-box;
 }
-.monaco-workbench.rb-workbench :is(.rb-font-form, .rb-font-sample, .rb-sql-preview, .rb-settings-dialog *)::-webkit-scrollbar-corner {
+.monaco-workbench.rb-workbench :is(.rb-font-form, .rb-font-sample, .rb-sql-preview, .rb-settings-dialog *, .rb-database-quick-start)::-webkit-scrollbar-corner {
 	background: transparent;
 }
-.monaco-workbench.rb-workbench :is(.rb-font-form, .rb-font-sample, .rb-sql-preview, .rb-settings-dialog *)::-webkit-scrollbar-button {
+.monaco-workbench.rb-workbench :is(.rb-font-form, .rb-font-sample, .rb-sql-preview, .rb-settings-dialog *, .rb-database-quick-start)::-webkit-scrollbar-button {
 	display: none;
 }
 /* The project mark at the right end of a Settings tree row and after a page title, as in the originals

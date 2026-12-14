@@ -144,6 +144,20 @@ test('tabs and Project rows take the color of the first scope in the list, and f
   assert.equal(page.color(tab), undefined);
 });
 
+test('rows of a view hidden during the change keep their place and get their color back', async () => {
+  const item = 'file:///workspace/demo/src/test/java/AppTest.java';
+  const page = setup('intellij', { files: { [item]: ['tests'] } });
+  const row = await page.draw({ rocketbrainItem: `1/${item}` });
+  assert.equal(page.color(row), 'var(--rb-file-color-green)');
+  // Database mode takes the Project view out of the page; its rows are not drawn again when it returns.
+  row.isConnected = false;
+  page.workbench.updateContext('rocketbrain.workspaceMode', 'datagrip'); await settle();
+  assert.equal(page.color(row), undefined);
+  page.workbench.updateContext('rocketbrain.workspaceMode', 'intellij'); await settle();
+  row.isConnected = true;
+  assert.equal(page.color(row), 'var(--rb-file-color-green)');
+});
+
 test('rows drawn before the extension runs are asked for again when its revision arrives, and each mode keeps its own rows', async () => {
   const item = 'file:///workspace/demo/src/test/java/AppTest.java';
   const page = setup('intellij', { files: { [item]: ['tests'] } });
@@ -224,4 +238,28 @@ test('a colored row is painted across the tree and a colored tab in full only wh
   await page.focus('#editor');
   const used = await read();
   assert.equal(used.active, 'rgb(29, 40, 29)'); assert.equal(used.old, 'rgb(29, 40, 29)'); assert.equal(used.other, away.other);
+});
+
+test('File Colors rows are 28 px with the color over the whole cell, and Add indents Production and Tests', { skip: runtime.skip }, async t => {
+  const stylesheet = fs.readFileSync(path.resolve(__dirname, '../desktop/workbench/rocketbrainWorkbench.css'), 'utf8');
+  const browser = await runtime.chromium.launch({ executablePath: runtime.executablePath, headless: true });
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 900, height: 600 } });
+  const item = (name, extra = '') => `<button class="rb-file-colors-add-item${extra}"><span class="codicon" style="width: 16px"></span><span class="rb-file-colors-add-name">${name}</span></button>`;
+  await page.setContent(`<main class="monaco-workbench rb-workbench vs-dark" style="font: 13px sans-serif"><div class="rb-settings-dialog" style="width: 800px"><div class="rb-settings-content">
+    <div class="rb-file-colors-table"><div class="rb-file-colors-list">${['a', 'b'].map(id => `<div class="rb-file-color-row" id="${id}"><span class="rb-settings-field-name">Tests</span>
+      <span class="rb-file-color-cell"><select class="rb-file-color-select"><option>Green</option></select></span><span><input class="rb-settings-input" type="checkbox" disabled></span></div>`).join('')}</div>
+      <div class="rb-file-colors-add-menu">${item('Scratches and Consoles')}${item('Production', ' rb-file-colors-add-indent')}</div></div></div></div></main>`);
+  await page.addStyleTag({ content: stylesheet });
+  const read = await page.evaluate(() => {
+    const box = element => { const b = element.getBoundingClientRect(); return [b.left, b.top, b.width, b.height]; };
+    const row = document.getElementById('a'), items = [...document.querySelectorAll('.rb-file-colors-add-item')], name = document.querySelector('.rb-file-colors-add-name');
+    return { row: box(row), next: box(document.getElementById('b')), cell: box(row.children[1]), select: box(row.querySelector('select')), share: box(row.querySelector('input')),
+      scheme: getComputedStyle(row.querySelector('input')).colorScheme, indent: items.map(element => getComputedStyle(element).paddingLeft), size: getComputedStyle(items[0]).fontSize, cut: name.scrollWidth > name.clientWidth };
+  });
+  // orig-idea/settings-file-colors-0286.png: rows at 168 and 196, the color from 470 to 671 without a gap above or below.
+  assert.equal(read.row[3], 28); assert.equal(read.next[1] - read.row[1], 28);
+  assert.deepEqual(read.select, read.cell);
+  assert.deepEqual(read.share.slice(2), [16, 16]); assert.equal(read.scheme, 'dark');
+  assert.deepEqual(read.indent, ['8px', '28px']); assert.equal(read.size, '13px'); assert.equal(read.cut, false);
 });

@@ -580,8 +580,6 @@ test('Project Enter opens the selected file through the stable TreeView selectio
   h.projectView.selection = [file];
   await h.treeSelection.fire({ selection: [file] });
   assert.equal(h.contextKeys.get('rocketbrain.project.fileSelected'), true);
-  await h.commands.get(COMMANDS.activate)(uri(h.file));
-  assert.equal(h.opened.length, 0, 'a single tree click selects without opening the file');
   await h.commands.get(COMMANDS.open)();
   assert.equal(h.opened.length, 1, h.errors.join('; '));
   assert.equal(h.opened[0].document.uri.fsPath, h.file);
@@ -589,6 +587,39 @@ test('Project Enter opens the selected file through the stable TreeView selectio
   h.projectView.selection = [];
   await h.treeSelection.fire({ selection: [] });
   assert.equal(h.contextKeys.get('rocketbrain.project.fileSelected'), false);
+});
+
+test('a double-click opens a Project file, and a click alone only when the user asks for it', async t => {
+  const h = await host(t);
+  const file = await h.project.findFile(uri(h.file));
+  // Code OSS calls the row's command once for a double-click (workbench.list.openMode is doubleClick in Rocketbrain).
+  await h.commands.get(COMMANDS.activate)(uri(h.file));
+  assert.equal(h.opened.length, 1, h.errors.join('; '));
+  assert.deepEqual(h.opened[0].options, { preview: false, preserveFocus: false });
+  // With singleClick in the user's settings each click is a call, and two of them are a double-click.
+  h.vscode.workspace.getConfiguration = section => ({ get: key => section === 'workbench.list' && key === 'openMode' ? 'singleClick' : undefined });
+  const other = path.join(path.dirname(h.file), 'Other.java');
+  await fs.writeFile(other, 'class Other {}'); h.project.refresh();
+  await h.commands.get(COMMANDS.activate)(uri(other));
+  assert.equal(h.opened.length, 1, 'the first click only selects');
+  await h.commands.get(COMMANDS.activate)(uri(other));
+  assert.equal(h.opened.length, 2, h.errors.join('; '));
+  delete h.vscode.workspace.getConfiguration;
+  // Open Files with Single Click: the row under the click or the arrow keys opens and the tree keeps the focus
+  // (orig-idea/project-single-click-on-0287.png).
+  h.projectView.activeItem = file;
+  await h.commands.get(COMMANDS.followRow)();
+  assert.equal(h.opened.length, 2, 'off until the option is chosen');
+  h.project.setOption('openSingleClick', true);
+  await h.activeItems.fire();
+  assert.equal(h.contextKeys.get('rocketbrain.project.openSingleClick'), true);
+  await h.commands.get(COMMANDS.followRow)();
+  assert.equal(h.opened.at(-1).document.uri.fsPath, h.file);
+  assert.deepEqual(h.opened.at(-1).options, { preview: false, preserveFocus: true });
+  const folder = await h.project.findPath(uri(path.dirname(h.file))), count = h.opened.length;
+  h.projectView.activeItem = folder;
+  await h.commands.get(COMMANDS.followRow)();
+  assert.equal(h.opened.length, count, 'a folder is only selected');
 });
 
 test('Open Files scope tracks editor tabs and Space requests a transient popup without opening a tab', async t => {
@@ -613,8 +644,6 @@ test('Open Files scope tracks editor tabs and Space requests a transient popup w
   assert.equal(h.previews[0].disposed, true);
   assert.equal(h.opened.length, 0);
   await h.commands.get(COMMANDS.activate)(uri(h.file));
-  assert.equal(h.opened.length, 0);
-  await h.commands.get(COMMANDS.activate)(uri(h.file));
   assert.equal(h.opened.length, 1);
   h.vscode.window.tabGroups.all[0].tabs = [];
   h.tabs.fire();
@@ -631,8 +660,9 @@ test('Preview Open in Editor and preview-tab double click have separate results'
   assert.deepEqual(h.opened[0].options, { preview: false, preserveFocus: false });
   h.project.setOption('previewTab', true);
   assert.throws(() => h.project.setOption('openSingleClick', false), /Disable Preview Tab/);
-  await h.commands.get(COMMANDS.activate)(uri(h.file));
-  assert.deepEqual(h.opened.at(-1).options, { preview: true, preserveFocus: false });
+  h.projectView.activeItem = file;
+  await h.commands.get(COMMANDS.followRow)();
+  assert.deepEqual(h.opened.at(-1).options, { preview: true, preserveFocus: true });
   await h.commands.get(COMMANDS.activate)(uri(h.file));
   assert.deepEqual(h.opened.at(-1).options, { preview: false, preserveFocus: false });
   h.selection.push(items => items.find(item => item.name === 'openSingleClick'));
@@ -984,9 +1014,7 @@ test('Project special files receive keyboard selection and open/rename/delete th
   assert.equal(h.contextKeys.get('rocketbrain.project.specialFileSelected'), true);
   assert.equal(h.contextKeys.get('rocketbrain.project.fileSelected'), false);
   await h.commands.get(COMMANDS.activateSpecial)(scratchItem);
-  assert.equal(h.opened.length, 0, 'a first click only selects when single-click opening is disabled');
-  await h.commands.get(COMMANDS.activateSpecial)(scratchItem);
-  assert.equal(h.opened.length, 1, 'the second click opens the file');
+  assert.equal(h.opened.length, 1, 'the double-click opens the file');
   const openedBeforePreview = h.opened.length;
   await h.commands.get(COMMANDS.previewSpecial)();
   assert.equal(h.previews.at(-1).payload.text, 'SELECT 1;');
@@ -999,8 +1027,6 @@ test('Project special files receive keyboard selection and open/rename/delete th
   await h.activeItems.fire();
   assert.equal(h.contextKeys.get('rocketbrain.project.comparableSelection'), false,
     'special files cannot trigger workspace-only Compare');
-  await h.commands.get(COMMANDS.activateSpecial)(consoleItem);
-  assert.equal(calls.length, 0, 'the first console click cannot connect to a database');
   h.projectView.activeItem = consoleItem;
   await h.activeItems.fire();
   assert.equal(h.contextKeys.get('rocketbrain.project.specialConsoleSelected'), true);

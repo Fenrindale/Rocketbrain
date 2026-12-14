@@ -20,7 +20,12 @@ interface FileColorPainterContext {
 export const fileColorValue = (color: string): string => color.startsWith('#') ? color : `var(--rb-file-color-${color})`;
 
 export function createFileColorPainter(ctx: FileColorPainterContext) {
-	const elements = new Set<HTMLElement>(), known = new Map<string, string | null>(), waiting = new Set<string>();
+	// A hidden view takes its rows out of the page and puts the same ones back, so a row is kept until it is gone for good.
+	const drawn = new WeakSet<HTMLElement>(), elements = new Set<WeakRef<HTMLElement>>();
+	const each = (run: (element: HTMLElement) => void) => {
+		for (const held of elements) { const element = held.deref(); if (element) run(element); else elements.delete(held); }
+	};
+	const known = new Map<string, string | null>(), waiting = new Set<string>();
 	let generation = 0, scheduled = false, disposed = false;
 	const itemOf = (element: HTMLElement) => element.dataset.rocketbrainResource || element.dataset.rocketbrainItem?.replace(/^1\//u, '') || '';
 	const clear = (element: HTMLElement) => {
@@ -58,24 +63,23 @@ export function createFileColorPainter(ctx: FileColorPainterContext) {
 		const answers: unknown[] = matches;
 		items.forEach((item, index) => { const scope = answers[index]; known.set(item, typeof scope === 'string' ? scope : null); });
 		const answered = new Set(items);
-		for (const element of elements) if (answered.has(itemOf(element))) paint(element, state);
+		each(element => { if (answered.has(itemOf(element))) paint(element, state); });
 		if (waiting.size) schedule();
 	};
 	return {
 		show(element: HTMLElement): void {
 			if (disposed) return;
-			elements.add(element); paint(element, ctx.state());
+			if (!drawn.has(element)) { drawn.add(element); elements.add(new WeakRef(element)); }
+			paint(element, ctx.state());
 		},
 		// The state, the mode, the scopes or the files changed: ask again for what is on screen.
 		refresh(): void {
 			if (disposed) return;
 			generation++; known.clear(); waiting.clear();
 			const state = ctx.state();
-			for (const element of [...elements]) {
-				if (element.isConnected === false) { clear(element); elements.delete(element); } else paint(element, state);
-			}
+			each(element => paint(element, state));
 		},
-		dispose(): void { disposed = true; for (const element of elements) clear(element); elements.clear(); known.clear(); waiting.clear(); },
+		dispose(): void { disposed = true; each(clear); elements.clear(); known.clear(); waiting.clear(); },
 	};
 }
 

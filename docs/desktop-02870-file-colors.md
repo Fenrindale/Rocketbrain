@@ -1,6 +1,6 @@
 # Desktop 0.287.0 File Colors
 
-File Colors와 Notifications 설정 페이지가 두 모드에 있다. File Colors는 원본처럼 색 이름과 범위 목록을 쓰고, 편집기 탭 전부와 Project·Files 트리의 줄을 칠한다. Project 머리글의 고른 탭은 둥근 상자다.
+File Colors와 Notifications 설정 페이지가 두 모드에 있다. File Colors는 원본처럼 색 이름과 범위 목록을 쓰고, 편집기 탭 전부와 Project·Files 트리의 줄을 칠한다. Project 머리글의 고른 탭은 둥근 상자다. Project 트리에서 파일을 더블클릭하면 다시 열린다.
 
 ## 원본 기록
 
@@ -20,6 +20,10 @@ File Colors와 Notifications 설정 페이지가 두 모드에 있다. File Colo
 - Notifications: `orig-idea/settings-notifications-0228.png`, `orig-dg/settings-notifications-0228.png`. 두 원본의 배치가 같다.
 - Project 머리글: `orig-idea/project-group-tabs-off-0285.png`. 고른 탭은 이름 양옆 8px의 둥근 상자이고 굵지 않다.
 
+- Project 트리에서 열기
+  - 파일을 한 번 누르면 선택만 되고 더블클릭하면 편집기에 초점이 가며 열린다.
+  - `orig-idea/project-single-click-on-0287.png`: Open Files with Single Click을 켜면 한 번 누르거나 방향키로 옮긴 파일이 열리고 초점은 트리에 남는다. 관찰 뒤 껐다.
+
 관찰하느라 IntelliJ IDEA의 격리 프로젝트에 테스트 클래스와 스크래치, 작은 라이브러리 프로젝트를 더했다가 모두 지웠다. 원본의 설정은 저장하지 않고 Escape로 닫았다.
 
 ## 바꾼 것
@@ -32,6 +36,8 @@ File Colors와 Notifications 설정 페이지가 두 모드에 있다. File Colo
 - `src/file-colors.js`: 탭과 트리 줄이 목록의 어느 범위에 먼저 드는지 답한다. 범위, 소스 루트, 열린 파일이 바뀌면 다시 묻게 한다.
 - `desktop/file-color-rows.cjs`: Code OSS의 트리와 편집기 탭 그리기가 줄과 탭에 파일 주소를 적어 넘기게 한다. 전에는 활성 탭 하나만 칠했다.
 - Notifications 페이지를 IntelliJ IDEA 모드에도 두고, Display balloon notifications를 끄면 두 모드에서 풍선 알림을 숨긴다.
+- Project 트리의 파일과 스크래치를 더블클릭으로 연다. 0.201.0부터 Code OSS가 더블클릭을 한 번만 알리는데 Project 보기는 두 번을 기다려, 0.286.0까지 IntelliJ IDEA 모드에서 더블클릭해도 열리지 않았다(Enter로는 열렸다). Open Files with Single Click은 누른 줄과 방향키로 옮긴 줄을 트리에 초점을 둔 채 연다.
+- 설정 창의 빈 체크 상자와 빈 Database Explorer의 스크롤 막대가 어두운 테마에서 어둡다.
 - Project 머리글의 고른 탭을 둥근 상자로 그리고, Show Hidden Tabs의 ⌄를 머리글 단추와 같은 아이콘으로 바꾼다.
 
 ## 시험
@@ -39,6 +45,7 @@ File Colors와 Notifications 설정 페이지가 두 모드에 있다. File Colo
 - `test/file-colors.test.js`(새 시험): 테스트 소스 루트와 그 위 폴더, 라이브러리, 프로젝트 밖 파일, 스크래치, 이름 있는 범위, 열린 파일의 판정과 다시 묻는 때.
 - `test/file-color-rows.test.js`(새 시험): 트리와 탭 그리기에 더한 줄. 고정한 Code OSS 1.143.1 소스 두 파일에도 적용해 문법을 확인했다.
 - `test/desktop-file-colors-settings.test.js`(다시 씀): 두 모드의 첫 줄, Add와 색 목록, 키보드, 순서, Custom, 탭과 줄의 색, 확장이 늦게 켜질 때, Notifications. 브라우저에서 줄과 탭의 실제 색을 잰다.
+- `test/project-window.test.js`, `test/desktop-project-row-follow.test.js`(새 시험): 더블클릭으로 열기와 Open Files with Single Click.
 - `test/desktop-settings-catalog.test.js`: 설정 트리의 순서와 0.287.0 전에 저장한 File Colors를 읽는 것.
 - `test/desktop-project-view-layout.test.js`: 고른 Project 탭의 상자.
 

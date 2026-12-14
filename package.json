@@ -606,6 +606,7 @@
       { "command": "rocketbrain.project.deleteSpecialConsole", "title": "Delete Query Console...", "category": "Project", "enablement": "isWorkspaceTrusted && rocketbrain.workspaceMode == intellij" },
       { "command": "rocketbrain.project.openInRightSplit", "title": "Open Project File in Right Split", "category": "Project" },
       { "command": "rocketbrain.project.activateFile", "title": "Activate Project File", "category": "Project" },
+      { "command": "rocketbrain.project.followRow", "title": "Follow Project Row", "category": "Project" },
       { "command": "rocketbrain.project.openLibraryEntry", "title": "Open Library Class", "category": "Project" },
       { "command": "rocketbrain.project.contextMenu", "title": "Project Item Actions", "category": "Project" },
       { "command": "rocketbrain.project.compareSelected", "title": "Compare Files or Directories", "category": "Project" },

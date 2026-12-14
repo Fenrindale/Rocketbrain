@@ -40,6 +40,7 @@ const COMMANDS = Object.freeze({
   moveSpecialConsole: 'rocketbrain.project.moveSpecialConsole',
   deleteSpecialConsole: 'rocketbrain.project.deleteSpecialConsole',
   activate: 'rocketbrain.project.activateFile',
+  followRow: 'rocketbrain.project.followRow',
   openLibraryEntry: 'rocketbrain.project.openLibraryEntry',
   revealUri: 'rocketbrain.project.revealUri',
   context: 'rocketbrain.project.contextMenu',
@@ -236,6 +237,8 @@ function registerProjectWindow(context, vscode, { project, projectView, getJavaW
       Boolean(specialFile && item.kind === 'console'));
     void vscode.commands.executeCommand('setContext', 'rocketbrain.project.specialFolderSelected', Boolean(specialFolder));
     void vscode.commands.executeCommand('setContext', 'rocketbrain.project.comparableSelection', Boolean(comparable));
+    void vscode.commands.executeCommand('setContext', 'rocketbrain.project.openSingleClick',
+      Boolean(projectView.visible && project.options.openSingleClick));
   };
 
   async function chooseView() {
@@ -444,17 +447,30 @@ function registerProjectWindow(context, vscode, { project, projectView, getJavaW
     const document = await vscode.workspace.openTextDocument(selected.resourceUri);
     if (disposed || !project.specialFilesShown() || document.isClosed) throw Error('The scratch file changed before opening.');
     return vscode.window.showTextDocument(document, {
-      preview: options.preview === true,
+      preview: options.preview === true, preserveFocus: options.preserveFocus === true,
       ...(options.right && vscode.ViewColumn?.Beside ? { viewColumn: vscode.ViewColumn.Beside } : {})
     });
   }
+  // Code OSS opens a tree row on a double-click here (workbench.list.openMode), so one call is one opening. A user who sets that
+  // back to singleClick gets a call for each click, and only the second click within 600 ms opens the file.
+  function opensNow(key) {
+    const now = Date.now(), again = activation?.key === key && now - activation.time <= 600;
+    activation = { key, time: now };
+    return again || vscode.workspace.getConfiguration?.('workbench.list')?.get?.('openMode') !== 'singleClick';
+  }
   async function activateSpecial(item) {
     const selected = await selectedSpecial(item);
-    const now = Date.now(), key = selected.resourceUri.toString();
-    const doubleClick = activation?.key === key && now - activation.time <= 600;
-    activation = { key, time: now };
-    if (!project.options.openSingleClick && !doubleClick) return;
-    return openSpecial(selected, { preview: project.options.previewTab && !doubleClick });
+    if (!opensNow(selected.resourceUri.toString())) return;
+    return openSpecial(selected);
+  }
+  // Open Files with Single Click: the row under the click or the arrow keys opens, and the tree keeps the focus
+  // (orig-idea/project-single-click-on-0287.png).
+  async function followRow() {
+    const item = projectView.activeItem || selectedItem();
+    if (disposed || !projectView.visible || !project.options.openSingleClick || !item) return;
+    const options = { preview: project.options.previewTab, preserveFocus: true };
+    if (item.nodeKind === 'specialFiles') return ['file', 'console'].includes(item.kind) ? openSpecial(item, options) : undefined;
+    if (item.contextValue === 'rocketbrain.project.file' || item.nodeKind === 'libraryEntry' && item.command) return open(item, options);
   }
   async function newSpecial(item) {
     const selected = await selectedSpecial(item, ['scratches', 'consoles', 'consoleSource', 'consoleDirectory']);
@@ -510,18 +526,16 @@ function registerProjectWindow(context, vscode, { project, projectView, getJavaW
       throw Error('The library source changed before opening.');
     }
     return vscode.window.showTextDocument(document, {
-      preview: false, ...(options.right && vscode.ViewColumn?.Beside ? { viewColumn: vscode.ViewColumn.Beside } : {})
+      preview: false, preserveFocus: options.preserveFocus === true,
+      ...(options.right && vscode.ViewColumn?.Beside ? { viewColumn: vscode.ViewColumn.Beside } : {})
     });
   }
   async function activate(uri) {
     if (!localUri(uri)) throw Error('Select a local Project file.');
     const item = await project.findFile(uri);
     if (!item) throw Error('The Project file is no longer in this view.');
-    const now = Date.now(), key = uri.toString();
-    const doubleClick = activation?.key === key && now - activation.time <= 600;
-    activation = { key, time: now };
-    if (!project.options.openSingleClick && !doubleClick) return;
-    return open(item, { preview: project.options.previewTab && !doubleClick });
+    if (!opensNow(uri.toString())) return;
+    return open(item);
   }
   async function revealUri(uri) {
     if (!localUri(uri) || !project.containingFolder(uri)) throw Error('Select a local Project path.');
@@ -699,6 +713,7 @@ function registerProjectWindow(context, vscode, { project, projectView, getJavaW
     return vscode.commands.executeCommand('rocketbrain.db.files.deleteConsole', selected);
   });
   command(COMMANDS.activate, activate);
+  command(COMMANDS.followRow, followRow);
   command(COMMANDS.openLibraryEntry, openLibraryEntry);
   command(COMMANDS.revealUri, revealUri);
   command(COMMANDS.context, contextMenu);
@@ -776,6 +791,7 @@ function registerProjectWindow(context, vscode, { project, projectView, getJavaW
       void vscode.commands.executeCommand('setContext', 'rocketbrain.project.specialConsoleSelected', false);
       void vscode.commands.executeCommand('setContext', 'rocketbrain.project.specialFolderSelected', false);
       void vscode.commands.executeCommand('setContext', 'rocketbrain.project.comparableSelection', false);
+      void vscode.commands.executeCommand('setContext', 'rocketbrain.project.openSingleClick', false);
       for (const subscription of subscriptions) subscription.dispose(); } };
   context.subscriptions?.push(api);
   return api;

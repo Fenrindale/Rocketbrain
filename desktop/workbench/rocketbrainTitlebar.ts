@@ -2595,6 +2595,17 @@ class RocketbrainWorkbench {
 		};
 		this.root.addEventListener('dblclick', handleWorkbenchDoubleClick, true);
 		this.disposables.add({ dispose: () => this.root.removeEventListener('dblclick', handleWorkbenchDoubleClick, true) });
+		// Project > Options > Behavior > Open Files with Single Click: trees open on a double-click, so the row of a plain click or of the
+		// arrow keys is passed on to the Project view.
+		const followProjectRow = (event: MouseEvent | KeyboardEvent) => {
+			const target = event.target as HTMLElement;
+			if (event.ctrlKey || event.shiftKey || event.altKey || event.metaKey || !this.context.getContextKeyValue('rocketbrain.project.openSingleClick')) return;
+			if ('button' in event ? event.button !== 0 || event.detail > 1 || !target.closest?.('.monaco-list-row[data-rocketbrain-item]') || target.closest('.monaco-tl-twistie') :
+				!/^(?:Arrow(?:Up|Down|Left|Right)|Home|End|Page(?:Up|Down))$/u.test(event.key) || !target.querySelector?.('.monaco-list-row[data-rocketbrain-item]')) return;
+			void this.commands.executeCommand('rocketbrain.project.followRow');
+		};
+		this.root.addEventListener('click', followProjectRow); this.root.addEventListener('keyup', followProjectRow);
+		this.disposables.add({ dispose: () => { this.root.removeEventListener('click', followProjectRow); this.root.removeEventListener('keyup', followProjectRow); } });
 		const keepDatabaseTableCollapsed = (event: MouseEvent) => this.keepDatabaseTableCollapsedOnDoubleClick(event);
 		this.root.addEventListener('click', keepDatabaseTableCollapsed, true);
 		this.disposables.add({ dispose: () => this.root.removeEventListener('click', keepDatabaseTableCollapsed, true) });
