@@ -53,4 +53,19 @@ Build Artifact
 
 ## 설치본 결과
 
-(설치본 확인 뒤에 적는다.)
+CI 실행 49259448798의 설치본(커밋 e7050ac7)을 새 프로필로 띄워 눌러 보았다. 설치 파일은 402MB, 설치한 폴더는 1.2GB다.
+
+- 폴더를 열자 아무것도 내려받거나 설정하지 않고 Java 엔진이 떴다. 메뉴와 명령에 Java Setup이 없다.
+- Project Structure의 여덟 페이지를 모두 열었다. 소스 폴더를 빼고 다른 폴더를 Sources로 표시해 Apply하니 편집기의 package 오류가 사라졌다.
+- SDK 목록에서 Download JDK… 창을 열어 배치를 보고 닫았다. Download는 누르지 않았다. New Project 창에도 Download JDK…가 있다.
+- Maven 모듈에서 Artifacts › + › JAR › From modules with dependencies…로 메인 클래스를 골라 아티팩트를 만들었다. Build Artifacts…의 Build로 생긴 JAR을 JDK 20으로 실행했고, Clean은 그 출력만 지웠고, Edit…는 Artifacts 페이지를 열었다.
+- 저장하지 않은 탭에 점이 없고, New Scratch File의 스크롤 막대가 어둡고, 드라이브 글자가 대문자다.
+- Create Resource Bundle의 화살표와 `2 spaces` 표시는 이번 설치본에서 다시 보지 않았다.
+
+찾은 문제는 0.294.0에서 고친다.
+
+- 빌드 파일이 없는 폴더에서 소스 루트를 `src/main/java`가 아니라 `src/main/java/demo`로 잡는다. 엔진에 어떤 Java 파일을 보고 시작했는지 알려 주지 않아서다. 새 프로필로 처음 열 때 package 줄에 오류가 보인다.
+- 같은 폴더에서 엔진 내부의 컴파일 폴더 `bin`이 External Libraries, Project Structure의 Libraries, JAR 배치에 라이브러리로 보인다.
+- 같은 폴더에서 JAR 만들기가 "컴파일 출력 폴더가 없다"며 멈춘다. Maven 모듈에서는 된다.
+
+그 밖에 볼 것: Maven 폴더를 열면 프로젝트 루트에 `.project`, `.classpath`, `.settings`가 생긴다. 원본은 `.idea`만 만든다. 이 파일이 있는 폴더를 새 프로필로 열면 Java가 검토를 기다리며 멈춘다.
