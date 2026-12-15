@@ -3567,6 +3567,16 @@ test('Context menus follow the recorded IntelliJ IDEA and DataGrip editor, tab a
   assert.ok(disabled(row(editor, 'Add to Agent Context')), 'a recorded row without an action stays visible and disabled');
   assert.ok(row(editor, 'Refactor').submenu, 'Refactor is a submenu as in the original');
   assert.equal(row(editor, 'Rename…').command.id, 'editor.action.rename');
+  // Every row of Database Explorer opens its own submenus, also where the names of the places begin alike.
+  const tree = createWorkbench('datagrip'), inTree = (id, viewItem) => tree.menuRegistry.getMenuItems(id)
+    .filter(item => !item.when || item.when.evaluate({ getValue: key => ({ view: 'rocketbrain.databases', viewItem })[key] ?? tree.contextValue(key) })).sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+  const under = (place, name) => inTree(row(inTree('view-item-context', `rocketbrain.tree.${place}`), name).submenu, `rocketbrain.tree.${place}`).map(title);
+  assert.deepEqual(under('mysql.table', 'Object Actions'), ['Modify Comment…', 'Modify Grants…', 'Truncate…', 'Drop Primary Key']);
+  assert.deepEqual(under('mysql.tables', 'Object Actions'), ['Truncate…']);
+  assert.deepEqual(under('mysql.trigger', 'Object Actions'), ['Drop Primary Key']);
+  assert.deepEqual(under('mysql.table', 'New').slice(0, 4), ['Query Console', 'Query File…', 'Column', 'Unique Key']);
+  assert.deepEqual(under('mysql.triggers', 'New').slice(0, 3), ['Query Console', 'Query File…', 'Trigger']);
+  assert.equal(under('sqlite.foreignKeys', 'New').length, under('sqlite.foreignKey', 'New').length);
   const tab = shown('editor-title-context');
   assert.deepEqual(tab.slice(0, 3).map(title), ['Close', 'Close Other Tabs', 'Close All Tabs']);
   assert.ok(disabled(row(tab, 'Split Down')), 'a recorded row stays in the menu and its hiding condition disables it');
@@ -3711,6 +3721,16 @@ test('failed Main Toolbar persistence keeps the Settings draft and the current h
   fail = false; button('Apply').click(); await flush();
   assert.equal(toolbar().children.some(element => element.attributes.get('aria-label') === 'Run SQL'), false);
   button('Cancel').click();
+});
+
+test('the strip beside the header opens the menu of the toolbar and not the one of Code OSS', () => {
+  const workbench = createWorkbench('intellij', false, 1);
+  const bar = workbench.part('workbench.parts.titlebar');
+  let stopped = 0;
+  const press = target => bar.listeners.get('contextmenu')({ clientX: 120, clientY: 2, target, preventDefault() { stopped++; }, stopImmediatePropagation() { stopped++; } });
+  press(workbench.header); assert.equal(stopped, 0, 'the header has its own');
+  press(bar); assert.equal(stopped, 2);
+  assert.equal(workbench.root.querySelector('.rb-workbench-toolbar-menu')?.attributes.get('aria-label'), 'Main Toolbar');
 });
 
 test('right-clicking the header opens Customize Toolbar at its actual location', async () => {

@@ -456,9 +456,16 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
   // The names the patched CustomEditorLabelService was given last (Database | Query Files and Consoles).
   const customEditorLabels = settings.customEditorLabelService ?? { names: undefined, setRocketbrainNames(names) { this.names = [...names]; } };
   const editorIdentifier = () => {};
-  // Every expression can be negated, as in Code OSS.
-  const negatable = expr => Object.assign(expr, { negate: () => negatable({ serialize: () => `!(${expr.serialize()})`,
-    evaluate: context => !expr.evaluate(context) }) });
+  // Every expression can be negated, as in Code OSS, which writes each one out as a list of alternatives. `terms` counts them and `opposite`
+  // those of its negation. A condition with very many stops the window for good, so it is an error here.
+  const negatable = expr => {
+    expr.terms ??= 1; expr.opposite ??= 1;
+    if (expr.terms > 5000) throw Error(`A condition with ${expr.terms} alternatives would stop the window.`);
+    return Object.assign(expr, { negate: () => negatable({ terms: expr.opposite, opposite: expr.terms, serialize: () => `!(${expr.serialize()})`,
+      evaluate: context => !expr.evaluate(context) }) });
+  };
+  const together = (list, join) => ({ terms: list.reduce((all, expr) => join === 'and' ? all * (expr.terms ?? 1) : all + (expr.terms ?? 1), join === 'and' ? 1 : 0),
+    opposite: list.reduce((all, expr) => join === 'and' ? all + (expr.opposite ?? 1) : all * (expr.opposite ?? 1), join === 'and' ? 0 : 1) });
   const contextKeyExpr = {
     false() { return negatable({ serialize: () => 'false', evaluate: () => false }); },
     equals(key, value) { return negatable({ key, value, serialize: () => `${key} == ${value}`,
@@ -467,10 +474,10 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
       evaluate: context => context.getValue(key) !== value }); },
     greater(key, value) { return negatable({ key, value, serialize: () => `${key} > ${value}`,
       evaluate: context => Number(context.getValue(key)) > value }); },
-    and(...expressions) { expressions = expressions.filter(Boolean); return negatable({ expressions,
+    and(...expressions) { expressions = expressions.filter(Boolean); return negatable({ expressions, ...together(expressions, 'and'),
       serialize: () => expressions.map(expr => expr.serialize()).join(' && '),
       evaluate: context => expressions.every(expr => expr.evaluate(context)) }); },
-    or(...expressions) { expressions = expressions.filter(Boolean); return negatable({ expressions,
+    or(...expressions) { expressions = expressions.filter(Boolean); return negatable({ expressions, ...together(expressions, 'or'),
       serialize: () => expressions.map(expr => expr.serialize()).join(' || '),
       evaluate: context => expressions.some(expr => expr.evaluate(context)) }); },
     regex(key, pattern) { return negatable({ key, serialize: () => `${key} =~ /${pattern.source}/${pattern.flags}`,

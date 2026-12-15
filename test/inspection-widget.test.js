@@ -13,6 +13,7 @@ const { sourcePath, edits, patchText, patchSource } = require('../desktop/proble
 
 const workbench = path.join(__dirname, '..', 'desktop', 'workbench'), runtime = browserRuntime(), options = { skip: runtime.skip };
 const contents = `${['IModelService', 'ICommandService', 'IContextKeyService', 'IKeybindingService', 'IMarkerService'].map(name => `export const ${name} = '${name}';`).join('\n')}
+export class StandardKeyboardEvent { constructor(event) { this.browserEvent = event; } }
 export class Range { constructor(...place) { this.place = place; } }
 export const HoverStartMode = { Immediate: 1 }, HoverStartSource = { Keyboard: 2 }, shownProblemFix = globalThis.rbFix = {}, ContextKeyExpr = { deserialize: text => text };
 export const ContentHoverController = { get: () => ({ showContentHover: (range, mode, source, focus) => globalThis.rbCalls.push(['tooltip', range.place.join(), mode, source, focus]) }) };
@@ -57,7 +58,7 @@ test('the count, its summary, the levels and the menu of the stripe', options, a
     window.caret = { lineNumber: 1, column: 1 };
     const editor = { focus() {}, getModel: () => ({ uri }), getPosition: () => caret, setPosition: place => { caret = place; }, revealPositionInCenterIfOutsideViewport() {}, getContainerDomNode: () => container, getScrolledVisiblePosition: () => ({ left: 60, top: 100, height: 22 }),
       addOverlayWidget: widget => container.querySelector('.overlayWidgets').append(widget.getDomNode()), layoutOverlayWidget() {}, removeOverlayWidget: widget => widget.getDomNode().remove(), onDidChangeModel: () => none, onDidDispose: () => none };
-    const services = { IMarkerService: service, IModelService: { getModel: () => undefined }, ICommandService: { executeCommand: async () => ({}) }, IKeybindingService: { lookupKeybinding: id => /next/.test(id) ? { getLabel: () => 'F2' } : undefined },
+    const services = { IMarkerService: service, IModelService: { getModel: () => undefined }, ICommandService: { executeCommand: async () => ({}) }, IKeybindingService: { softDispatch: ({ browserEvent: event }) => event.altKey && event.shiftKey && event.key === 'Enter' ? { kind: 2, commandId: 'rocketbrain.desktop.applyShownFix' } : { kind: 0 }, lookupKeybinding: id => /next/.test(id) ? { getLabel: () => 'F2' } : undefined },
       IContextKeyService: { getContextKeyValue: key => keys[key], onDidChangeContext: run => { contexts = run; return none; } } };
     let closeMenu;
     Object.assign(window, { rbCalls: [], uri, mark, service, store, power: value => { keys['rocketbrain.powerSave'] = value; contexts({ affectsSome: () => true }); } });
@@ -69,6 +70,10 @@ test('the count, its summary, the levels and the menu of the stripe', options, a
   // Without problems there is a check alone.
   assert.equal(await status.getAttribute('aria-label'), 'No problems found'); assert.equal(await steps.isVisible(), false); assert.equal(await status.locator('.codicon-check').count(), 1); await shot('inspections-clean');
   await page.evaluate(() => rbCommands['rocketbrain.desktop.nextProblem']()); assert.deepEqual(await calls(), [['hint', 'No errors found in this file', 1]]);
+  // The editor closes a tooltip on any key, so the key of its fix must not reach the editor.
+  await page.evaluate(() => { document.querySelector('.monaco-editor').tabIndex = 0; document.querySelector('.monaco-editor').addEventListener('keydown', event => rbCalls.push(['key', event.key])); document.querySelector('.monaco-editor').focus(); });
+  await page.evaluate(() => { rbFix.run = () => rbCalls.push(['fix']); }); await page.keyboard.press('Alt+Shift+Enter'); assert.deepEqual((await calls()).filter(([what, key]) => what === 'fix' || key === 'Enter'), [['fix']]);
+  await page.evaluate(() => { rbFix.run = undefined; }); await page.keyboard.press('Alt+Shift+Enter'); assert.deepEqual((await calls()).filter(([what, key]) => what === 'fix' || key === 'Enter'), [['key', 'Enter']]);
   await page.evaluate(() => { service.changeOne('jdt', uri, [mark(8, 4, String(0x40000000 + 5)), mark(4, 9), mark(4, 12), mark(1, 20)]); service.changeOne('lint', uri, [mark(2, 30, 'x', 'lint', 'Lint')]); });
   assert.deepEqual(await status.locator('.rb-inspections-count').allTextContents(), ['1', '2', '1']); assert.equal(await status.getAttribute('aria-label'), '1 error, 2 warnings, 1 weak warning');
   const box = await bar.boundingBox(), editor = await page.locator('.monaco-editor').boundingBox();

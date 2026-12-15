@@ -21,10 +21,11 @@ async function open(t, answers = {}) {
   const css = fs.readFileSync(path.join(workbenchDir, 'rocketbrainWorkbench.css'), 'utf8');
   await page.setContent(`<style>:root{${Object.entries(colors).map(([name, value]) => `--vscode-${name}:${value}`).join(';')}}body{margin:0;background:#1e1f22;color:#dfe1e5;font:13px Segoe UI}${css}</style>
     <div class="monaco-workbench rb-workbench" style="height:500px"><button class="before">x</button></div>`);
-  await page.addScriptTag({ content: buildSync({ stdin: { contents: "export * from './rocketbrainDatabaseDialogs';", resolveDir: workbenchDir, loader: 'ts' }, bundle: true, write: false, format: 'iife', globalName: 'made' }).outputFiles[0].text });
+  await page.addScriptTag({ content: buildSync({ stdin: { contents: "export * from './rocketbrainDatabaseDialogs'; export { keepDialogFocus } from './rocketbrainGitDialogs';", resolveDir: workbenchDir, loader: 'ts' }, bundle: true, write: false, format: 'iife', globalName: 'made' }).outputFiles[0].text });
   await page.evaluate(given => {
     window.commands = {}; window.ran = []; window.failed = []; window.given = given;
     const dialogs = { root: document.querySelector('.monaco-workbench'), closeDialog: undefined };
+    made.keepDialogFocus(dialogs.root);
     made.connectDatabaseDialogs({ dialogs, run: async (command, ...words) => { ran.push([command, ...words]); return given[command]; }, command: (id, run) => { commands[id.replace('rocketbrain.desktop.', '')] = run; }, fail: error => failed.push(error.message) });
   }, answers);
   return { page, dialog: page.locator('.rb-gitd'), run: name => page.evaluate(id => { void commands[id](); }, name), ran: () => page.evaluate(() => ran),
@@ -54,6 +55,8 @@ test('a path stays in the folder of the project and needs a driver', { skip: run
   const { page, dialog, run, ran, shot } = await open(t, { 'rocketbrain.db.files.placeFolder': 'D:\\work\\shop' });
   await run('newSourceInPath'); await dialog.waitFor();
   assert.equal(Math.round((await dialog.boundingBox()).width), 353);
+  // A press on the empty part of the window or beside it does not take the focus away.
+  const frame = await dialog.boundingBox(); await page.mouse.click(frame.x + 6, frame.y + 6); await page.mouse.click(5, 400);
   assert.equal(await page.evaluate(() => document.activeElement.value), 'new_file');
   assert.deepEqual(await dialog.locator('select option').allTextContents(), ['Apache Derby', 'DuckDB', 'H2', 'HSQLDB', 'SQLite']);
   await shot('source-path');

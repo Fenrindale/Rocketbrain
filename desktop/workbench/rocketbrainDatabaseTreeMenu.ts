@@ -79,7 +79,7 @@ function rowsOf(family: TreeFamily, place: TreePlace, sources: readonly MainMenu
 /** The recorded menus of both families. `sources` are the rows of New about data sources, which the menu of a data source has too. */
 export function databaseTreeMenus(sources: readonly MainMenuSpecRow[]): ContextMenuSpec[] {
 	return (['mysql', 'sqlite'] as const).flatMap(family => treePlaces.filter(place => family === 'mysql' || !/^routine/u.test(place)).map((place): ContextMenuSpec => ({
-		place: `database-${family}-${place}`, menu: 'tree', samples: [],
+		place: `database-${family}-${place}`, menu: 'tree', samples: [], whole: 'view == rocketbrain.databases && viewItem =~ /^rocketbrain\\.tree\\./',
 		scope: `view == rocketbrain.databases && viewItem =~ /^rocketbrain\\.tree\\.${family === 'mysql' ? 'mysql' : '(?:sqlite|jdbc)'}\\.${place}\\b/`,
 		items: rowsOf(family, place, sources)
 	})));

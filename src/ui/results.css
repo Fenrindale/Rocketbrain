@@ -441,6 +441,8 @@ td.result-cell-range-selected { box-shadow: inset 0 0 0 2px var(--vscode-focusBo
 #export-columns { width: 15em; }
 #grid .result-grid-sized { table-layout: fixed; min-width: 0; }
 #grid .result-grid-sized th, #grid .result-grid-sized td { max-width: none; }
+/* The cells show where the keyboard is; an empty grid has no frame of its own. */
+#grid:focus, #grid:focus-visible { outline: none; }
 #grid td[data-result-cell]:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: -2px; }
 .result-pinned {
   position: sticky;

@@ -1,3 +1,4 @@
+import { StandardKeyboardEvent } from '../../base/browser/keyboardEvent.js';
 import type { ICodeEditor, IOverlayWidget } from '../../editor/browser/editorBrowser.js';
 import { Range } from '../../editor/common/core/range.js';
 import { ContentHoverController } from '../../editor/contrib/hover/browser/contentHoverController.js';
@@ -122,6 +123,14 @@ export function connectInspectionWidget(host: InspectionWidgetHost) {
 			};
 			view.addEventListener(type, closed, true); drops.push({ dispose: () => view.removeEventListener(type, closed, true) });
 		}
+		// Code OSS closes the tooltip on every key before its command runs, so the key of the fix is taken while the tooltip is there.
+		const fix = (event: KeyboardEvent) => {
+			if (!shownProblemFix.run) return;
+			const found = keys.softDispatch(new StandardKeyboardEvent(event), event.target as HTMLElement) as { commandId?: string | null };
+			if (found.commandId !== 'rocketbrain.desktop.applyShownFix') return;
+			event.preventDefault(); event.stopPropagation(); shownProblemFix.run();
+		};
+		view.addEventListener('keydown', fix, true); drops.push({ dispose: () => view.removeEventListener('keydown', fix, true) });
 		on('rocketbrain.desktop.nextProblem', 'Next Highlighted Error', () => go(host.active(), false));
 		on('rocketbrain.desktop.previousProblem', 'Previous Highlighted Error', () => go(host.active(), true));
 		on('rocketbrain.desktop.applyShownFix', 'Apply the First Fix', () => shownProblemFix.run?.());

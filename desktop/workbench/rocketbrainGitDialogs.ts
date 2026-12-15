@@ -185,6 +185,15 @@ export function gitFileRows(files: readonly GitFile[], options: { module?: strin
 interface GitDialogFrame<T> { readonly dialog: HTMLElement; readonly accept: HTMLButtonElement; readonly footer: HTMLElement; finish(value?: T): void; say(text?: string): void }
 // The frame of every dialog: a title, the body, Help at the left when the original has it, then the buttons. Enter presses the
 // main button and Escape closes; a second dialog can stand on top of the first.
+/** A press beside the controls of a dialog, or beside the dialog, leaves the focus where it is, so that Escape still closes it. */
+export function keepDialogFocus(root: HTMLElement): { dispose(): void } {
+	const press = (event: MouseEvent) => {
+		const target = event.target as HTMLElement, backdrop = target.closest?.('.rb-dialog-backdrop'), control = target.closest?.('button, input, select, textarea, a, label, [tabindex], [contenteditable=true]');
+		if (backdrop && !(control && control !== backdrop && backdrop.contains(control))) event.preventDefault();
+	};
+	const document = root.ownerDocument;
+	document.addEventListener('mousedown', press); return { dispose: () => document.removeEventListener('mousedown', press) };
+}
 export function gitDialog<T>(host: GitDialogHost, options: { title: string; width: number; height?: number; ok?: string; cancel?: string | null; help?: boolean; mark?: 'question' | 'warning'; text?: string; label?: string },
 	build: (body: HTMLElement, frame: GitDialogFrame<T>) => { focus?: HTMLElement; read(): T | undefined }): Promise<T | undefined> {
 	const document = host.root.ownerDocument, previous = document.activeElement as HTMLElement | null, outer = host.closeDialog;

@@ -78,6 +78,7 @@ import type { FileActionsHost } from './rocketbrainFileActions.js';
 import { showEditorConfigDialog, showNewListPopup, showNewNamePopup, showRefusalDialog, showResourceBundleDialog, validLocale, validNewList, validNewName } from './rocketbrainNewElement.js';
 import type { NewListRequest, NewNameAnswer, NewNameRequest } from './rocketbrainNewElement.js';
 import { connectProjectDialogs } from './rocketbrainProjectDialogs.js';
+import { keepDialogFocus } from './rocketbrainGitDialogs.js';
 import { connectDatabaseDialogs } from './rocketbrainDatabaseDialogs.js';
 import { annotatedKey, annotateStorageKey, createCodeVision, type VisionEditor } from './rocketbrainCodeVision.js';
 import { connectDebug, debugSoftWrapSetting } from './rocketbrainDebugConnect.js';
@@ -2113,6 +2114,15 @@ class RocketbrainWorkbench {
 		statusPart?.addEventListener('contextmenu', statusMenu, true);
 		this.disposables.add({ dispose: () => statusPart?.removeEventListener('contextmenu', statusMenu, true) });
 		this.root.append(this.homeRightTools);
+		// The strip above and below the header belongs to the same bar and opens the same menu.
+		const barMenu = (event: MouseEvent) => {
+			if (header.contains(event.target as Node)) return;
+			event.preventDefault(); event.stopImmediatePropagation();
+			if (!this.homeSidebar || this.homeSidebar.hidden) this.showToolbarContextMenu(event.clientX, event.clientY);
+		};
+		const titlePart = this.layout.getContainer(this.root.ownerDocument.defaultView!, Parts.TITLEBAR_PART);
+		titlePart?.addEventListener('contextmenu', barMenu, true);
+		this.disposables.add({ dispose: () => titlePart?.removeEventListener('contextmenu', barMenu, true) });
 		this.titleBar?.append(header);
 		const homeTitleControls = this.group('Main toolbar menu', 'rb-home-title-controls');
 		const homeBrand = this.element('span', 'rb-home-title-brand');
@@ -2451,6 +2461,7 @@ class RocketbrainWorkbench {
 			showRefusalDialog(this.fileActionsHost(), String(title).slice(0, 200), String(detail ?? '').slice(0, 2000))));
 		connectProjectDialogs<URI>({ dialogs: Object.assign(this.fileActionsHost(), { focusBack: (previous: HTMLElement | null) => this.focusBack(previous) }), run: (command, ...args) => this.commands.executeCommand(command, ...args),
 			command: (id, run) => this.disposables.add(CommandsRegistry.registerCommand(id, (accessor, request: unknown) => run(request, accessor.get(IClipboardService)))) });
+		this.disposables.add(keepDialogFocus(this.root));
 		connectDatabaseDialogs({ dialogs: Object.assign(this.fileActionsHost(), { focusBack: (previous: HTMLElement | null) => this.focusBack(previous) }), run: (command, ...args) => this.commands.executeCommand(command, ...args),
 			command: (id, run) => this.disposables.add(CommandsRegistry.registerCommand(id, (_, request: unknown) => run(request))), fail: error => this.notifications.error(error instanceof Error ? error : String(error)) });
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.newEditorConfigDialog', () => showEditorConfigDialog(this.fileActionsHost())));
