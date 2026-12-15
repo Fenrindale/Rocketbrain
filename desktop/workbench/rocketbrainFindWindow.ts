@@ -65,7 +65,7 @@ const findMasks = { java: ['*.java', '*.properties', '*.jsp', '*.xml', '*.html',
 const findFilters: readonly (readonly [FindFilter, string])[] = [['anywhere', 'Anywhere'], ['comments', 'In Comments'], ['strings', 'In String Literals'], ['exceptComments', 'Except Comments'], ['exceptStrings', 'Except String Literals'], ['exceptBoth', 'Except Comments and String Literals']];
 
 export interface FindGrouping { directory: boolean; module: boolean; package: boolean; test: boolean; type: boolean; merge: boolean }
-export interface FindView { query: FindQuery; texts: string[]; replaces: string[]; folders: string[]; masks: string[]; pinned: boolean; newTab: boolean; split: number; preview: boolean; grouping: FindGrouping }
+export interface FindView { query: FindQuery; texts: string[]; replaces: string[]; folders: string[]; masks: string[]; pinned: boolean; newTab: boolean; split: number; preview: boolean; grouping: FindGrouping; mode?: 'java' | 'database' }
 export function readFindView(raw: string | null): FindView {
 	let saved: Record<string, unknown> = {};
 	try { const value = JSON.parse(raw ?? '{}'); if (value && typeof value === 'object') saved = value as Record<string, unknown>; } catch { /* Start with the usual choices. */ }
@@ -73,6 +73,7 @@ export function readFindView(raw: string | null): FindView {
 	const query = (saved.query && typeof saved.query === 'object' ? saved.query : {}) as Record<string, unknown>, grouping = (saved.grouping && typeof saved.grouping === 'object' ? saved.grouping : {}) as Record<string, unknown>;
 	const on = (value: unknown, usual: boolean) => typeof value === 'boolean' ? value : usual, word = (value: unknown) => typeof value === 'string' && value.length <= 2000 ? value : '';
 	return {
+		mode: saved.mode === 'java' || saved.mode === 'database' ? saved.mode : undefined,
 		query: { text: '', matchCase: on(query.matchCase, false), words: on(query.words, false), regex: on(query.regex, false), preserveCase: on(query.preserveCase, false), masked: on(query.masked, false), mask: word(query.mask), filter: 'anywhere',
 			kind: 'project', module: word(query.module), directory: word(query.directory), recursive: on(query.recursive, true), scope: word(query.scope) },
 		texts: list(saved.texts), replaces: list(saved.replaces), folders: list(saved.folders), masks: list(saved.masks), pinned: on(saved.pinned, false), newTab: on(saved.newTab, false), preview: on(saved.preview, true),
@@ -180,11 +181,13 @@ export interface FindWindowHandle { show(query: FindQuery, newTab: boolean): Pro
 export function showFindPopup(host: FindHost, view: FindView, start: FindStart, window: FindWindowHandle): () => void {
 	const document = host.root.ownerDocument, page = document.defaultView!, previous = document.activeElement as HTMLElement | null, database = host.mode() === 'database', name = start.replace ? 'Replace in Files' : 'Find in Files';
 	const query: FindQuery = { ...view.query, ...start.query, ...start.text ? { text: start.text } : {}, ...start.directory ? { kind: 'directory', directory: start.directory } : {} };
+	// The place and the mask of a search stay with the mode it was made in.
+	if (view.mode && view.mode !== host.mode()) { query.mask = ''; query.masked = false; if (!start.query && !start.directory) query.kind = 'project'; }
 	if (start.replace) query.replace ??= view.query.replace ?? ''; else delete query.replace;
 	// DataGrip has no buttons for the project and a module.
 	if (database && (query.kind === 'project' || query.kind === 'module')) query.kind = 'scope';
 	if (!query.mask) query.mask = findMasks[database ? 'database' : 'java'][0];
-	const save = () => { view.query = { ...query }; host.writeState(JSON.stringify(view)); };
+	const save = () => { view.query = { ...query }; view.mode = host.mode(); host.writeState(JSON.stringify(view)); };
 
 	const dialog = gitPart(document, 'div', 'rb-fd'), head = gitPart(document, 'div', 'rb-fd-head'), count = gitPart(document, 'span', 'rb-fd-count');
 	dialog.setAttribute('role', 'dialog'); dialog.setAttribute('aria-label', name); count.setAttribute('role', 'status');

@@ -49,6 +49,22 @@ test('Find in Files shows the matching lines, the file of the chosen one and ope
   assert.deepEqual(view.calls.at(-1), ['open', at('test/demo/CalcTest.java'), 4, 24, false, null]);
 });
 
+test('The icons keep their font and a folder opened with a capital drive letter gives short paths', options, async t => {
+  const own = '/d:/work/ps-tests', view = await open(t, { project: own, folder: '/D:/work/ps-tests', answers: { ...answers, 'rocketbrain.project.findGroups': {} } }), { page } = view;
+  await view.run('replaceInFilesDialog'); await view.type('calc');
+  const fonts = await page.locator('.rb-fd .codicon').evaluateAll(list => list.map(item => getComputedStyle(item).fontFamily));
+  assert.ok(fonts.length > 8); assert.deepEqual([...new Set(fonts)], ['codicon']);
+  assert.equal(await page.locator('.rb-fd-file').textContent(), 'Calc.javasrc/demo');
+});
+
+test('A search made in one mode does not leave its place and mask to the other', options, async t => {
+  const view = await open(t, { mode: 'database' }), { page } = view, chosen = () => page.locator('.rb-fd-kind[aria-pressed=true], .rb-fd-kind[aria-checked=true]').allTextContents();
+  await view.run('findInFilesDialog'); await view.type('calc'); assert.deepEqual(await chosen(), ['Scope']); await page.keyboard.press('Escape');
+  await page.evaluate(() => { window.mode = 'java'; });
+  await view.run('findInFilesDialog'); await view.type('calc'); assert.deepEqual(await chosen(), ['In Project']);
+  assert.equal(await page.getByRole('textbox', { name: 'File mask pattern' }).inputValue(), '*.java');
+});
+
 test('The options, the mask, the filter and the places narrow the search', options, async t => {
   const view = await open(t), { page } = view, last = () => page.evaluate(() => searches.at(-1)), empty = page.locator('.rb-fd-empty'), mask = page.getByRole('textbox', { name: 'File mask pattern' }), choice = page.locator('.rb-fd-choice');
   await view.run('findInFilesDialog'); await view.type('calc');

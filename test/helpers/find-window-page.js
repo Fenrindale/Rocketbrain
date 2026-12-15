@@ -16,7 +16,8 @@ export class CancellationTokenSource { token = { isCancellationRequested: false 
 export class URI {
   constructor(path) { this.scheme = 'file'; this.path = path; }
   get fsPath() { return /^\\/[a-z]:/i.test(this.path) ? this.path.slice(1).replaceAll('/', '\\\\') : this.path; }
-  toString() { return 'file://' + encodeURI(this.path); }
+  // Like Code OSS, the text of a URI has the drive letter in lower case and its path keeps the letter it was made with.
+  toString() { return 'file://' + encodeURI(this.path.replace(/^\\/[A-Z]:/, drive => drive.toLowerCase())); }
   static file(value) { const path = value.replaceAll('\\\\', '/'); return new URI(path.startsWith('/') ? path : '/' + path); }
   static parse(value) { return new URI(decodeURI(value.slice(7))); }
   static joinPath(base, ...parts) { const out = base.path.split('/'); for (const part of parts.join('/').split('/')) if (part === '..') out.pop(); else if (part && part !== '.') out.push(part); return new URI(out.join('/') || '/'); }
@@ -45,9 +46,9 @@ const colors = { foreground: '#dfe1e5', 'menu-background': '#2b2d30', 'panel-bor
   'input-background': '#26282b', 'input-foreground': '#dfe1e5', 'input-border': '#43454a', focusBorder: '#3574f0', 'toolbar-hoverBackground': '#393b40', 'toolbar-activeBackground': '#43454a', 'textLink-foreground': '#6c95eb', 'editor-findMatchHighlightBackground': '#ba9752', 'editor-findMatchBackground': '#2d543f' };
 
 // What runs on the page.
-function setUp({ files, mode, state, answers, project }) {
+function setUp({ files, mode, state, answers, project, folder }) {
   const { URI } = finding, root = document.querySelector('.monaco-workbench'), texts = new Map(Object.entries(files).map(([name, text]) => [`${project}/${name}`, { text, version: 1 }]));
-  Object.assign(window, { texts, stored: state, searches: [], settings: { 'rocketbrain.workbench.findPreviewMaxResults': 100 }, selection: undefined });
+  Object.assign(window, { texts, mode, stored: state, searches: [], settings: { 'rocketbrain.workbench.findPreviewMaxResults': 100 }, selection: undefined });
   window.rbRegex = (info, flags = 'g') => new RegExp((text => info.isWordMatch ? `\\b(?:${text})\\b` : text)(info.isRegExp ? info.pattern : info.pattern.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&')), `${flags}m${info.isCaseSensitive ? '' : 'i'}`);
   const regular = pattern => pattern.split(/(\*\*\/|\*\*|\*|\[.\])/).map(part => part === '**/' ? '(?:.*/)?' : part === '**' ? '.*' : part === '*' ? '[^/]*' : /^\[.\]$/.test(part) ? `\\${part[1]}` : part.replace(/[\\^$.+?()[\]{}|]/g, '\\$&')).join('');
   const glob = (patterns, name) => Object.keys(patterns).some(pattern => new RegExp(`^${regular(pattern)}$`, 'i').test(name));
@@ -63,7 +64,7 @@ function setUp({ files, mode, state, answers, project }) {
   const search = async (query, _token, progress) => {
     searches.push(JSON.parse(JSON.stringify(query))); const results = []; let count = 0;
     for (const [path, { text }] of texts) {
-      const folder = query.folderQueries.find(item => path.startsWith(item.folder.path.replace(/\/$/, '') + '/')); if (!folder) continue;
+      const folder = query.folderQueries.find(item => path.startsWith(URI.parse(item.folder.toString()).path.replace(/\/$/, '') + '/')); if (!folder) continue;
       const name = path.slice(folder.folder.path.length + 1);
       if (folder.includePattern && !glob(folder.includePattern, name) || query.includePattern && !glob(query.includePattern, name) || query.excludePattern && left(query.excludePattern, name)) continue;
       const matches = [], lines = text.split('\n');
@@ -100,7 +101,7 @@ function setUp({ files, mode, state, answers, project }) {
   const services = {
     ISearchService: { textSearch: search }, IBulkEditService: { apply }, IInstantiationService: { createInstance }, IModelService: { getModel: model },
     IConfigurationService: { getValue: key => typeof key === 'string' ? settings[key] : { files: { exclude: { '**/.git': true } }, search: { exclude: {}, useIgnoreFiles: true } } },
-    IWorkspaceContextService: { getWorkspace: () => ({ folders: project ? [{ uri: new URI(project), name: project.split('/').at(-1) }] : [] }) },
+    IWorkspaceContextService: { getWorkspace: () => ({ folders: project ? [{ uri: new URI(folder ?? project), name: project.split('/').at(-1) }] : [] }) },
     ITextModelService: { createModelReference: async uri => ({ object: { textEditorModel: model(uri) ?? missing() }, dispose() {} }) },
     IFileService: { stat: async uri => [...texts.keys()].some(path => path.startsWith(uri.path.replace(/\/$/, '') + '/')) ? { isDirectory: true } : missing(), readFile: async uri => ({ value: (texts.get(uri.path) ?? missing()).text }), writeFile: async (uri, value) => window.outside('write', uri.path, value.toString()) },
     IEditorService: { openEditor: (input, group) => window.outside('open', input.resource.path, input.options.selection.startLineNumber, input.options.selection.startColumn, input.options.preserveFocus, group ?? null) },
@@ -113,20 +114,20 @@ function setUp({ files, mode, state, answers, project }) {
     await window.outside('run', command, ...args); const answer = answers[command];
     return answer?.byId ? answer.byId[args[0].files ? `${args[0].id}?` : args[0].id] : answer;
   };
-  window.find = finding.connectFind({ root, dialogs, run: window.run, mode: () => mode, pane: () => document.querySelector('.pane'), changed: () => window.find?.update(button, true), read: () => window.stored, write: (_, value) => { window.stored = value; },
+  window.find = finding.connectFind({ root, dialogs, run: window.run, mode: () => window.mode, pane: () => document.querySelector('.pane'), changed: () => window.find?.update(button, true), read: () => window.stored, write: (_, value) => { window.stored = value; },
     menu(point, label, entries) { window.closeMenu?.(); window.closeMenu = finding.showRecordedMenu(root, point, label, entries); }, prompt: (severity, message) => window.outside('prompt', severity, message) });
   window.dialogs = dialogs; window.find.update(button, true); document.querySelector('.monaco-list').focus();
 }
 
 // files: path in the project and its text. answers: what the commands of the extension give.
-async function openFind(page, { files, mode = 'java', state = null, answers = {}, project = '/work/ps-tests', width = 1303, height = 900 }) {
+async function openFind(page, { files, mode = 'java', state = null, answers = {}, project = '/work/ps-tests', folder, width = 1303, height = 900 }) {
   const calls = []; await page.exposeFunction('outside', (...args) => { calls.push(args); }); await page.setViewportSize({ width, height });
   const css = ['webview-palette.css', '../../desktop/workbench/rocketbrainWorkbench.css'].map(name => fs.readFileSync(path.join(__dirname, name), 'utf8')).join('\n');
-  await page.setContent(`<!doctype html><style>${css}:root{--monaco-monospace-font:Consolas,monospace;${Object.entries(colors).map(([name, value]) => `--vscode-${name}:${value}`).join(';')}}body{margin:0}.codicon{display:inline-block;width:16px;height:16px}
+  await page.setContent(`<!doctype html><style>${css}:root{--monaco-monospace-font:Consolas,monospace;${Object.entries(colors).map(([name, value]) => `--vscode-${name}:${value}`).join(';')}}body{margin:0}.codicon{display:inline-block;width:16px;height:16px}.codicon[class*='codicon-']{font:normal normal normal 16px/1 codicon}
 .monaco-workbench{position:relative;width:100vw;height:100vh;background:#191a1c;color:#dfe1e5;font:13px "Segoe UI",sans-serif}.part{position:absolute;inset:auto 0 0;height:319px;display:flex;flex-direction:column}.part>.composite.title{display:flex;align-items:center;height:40px}.title-label{padding:0 12px;font-weight:600}.pane{flex:1;min-height:0;display:flex}.pane-body{flex:1;position:relative}.monaco-list{height:400px}</style>
 <div class="monaco-workbench rb-workbench vs-dark"><div class="monaco-list" tabindex="0"></div><div class="part"><div class="composite title"><div class="title-label">Find</div><button class="rb-tool-header-options">⋮</button></div><div class="pane"><div class="pane-body"></div></div></div></div>`);
   await page.addScriptTag({ content: await findBundle() });
-  await page.evaluate(setUp, { files, mode, state, answers, project });
+  await page.evaluate(setUp, { files, mode, state, answers, project, folder });
   return { calls, run: (command, ...args) => page.evaluate(([name, words]) => window.run(`rocketbrain.desktop.${name}`, ...words), [command, args]) };
 }
 

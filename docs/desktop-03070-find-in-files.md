@@ -25,6 +25,7 @@ Find in Files(Ctrl+Shift+F)와 Replace in Files(Ctrl+Shift+R)가 IntelliJ IDEA�
 - Java의 Find Usages 결과도 같은 도구 창에 나온다. Search Everywhere의 Open in Find Tool Window는 이 창을 연다.
 - Conflicts Detected의 Open in Find Window가 켜졌다. 원본처럼 Conflicts와 Safe Delete Conflicts 두 탭이 열리고, 뒤의 탭에서 Rerun Safe Delete, Refactor, Cancel을 누를 수 있다.
 - 트리에서 Ctrl+클릭이나 Shift+화살표로 고른 행들이 그대로 남는다. Code OSS의 목록은 고른 행 하나를 다시 그리면 그 아래 선택을 잊어서, 두 파일을 골라도 하나가 되었다(`desktop/tree-key-selection.cjs`).
+- 마지막에 찾은 곳과 파일 마스크는 모드마다 따로 남는다. Database 모드에서 찾은 뒤 Java 모드의 창을 열어도 In Project에서 시작한다.
 - 클래스 하나를 F5로 복사하는 창과 DataGrip의 Copy 창을 원본 배치(왼쪽 이름표, 대상 폴더, 아래 줄의 Open in editor)로 바꿨다. 클래스를 다른 소스 루트로 복사할 수 있다.
 
 ## 원본과 다른 점

@@ -180,7 +180,8 @@ export function connectFind(workbench: FindWorkbench) {
 
 		const host: FindHost = {
 			root: workbench.root, get closeDialog() { return workbench.dialogs.closeDialog; }, set closeDialog(value) { workbench.dialogs.closeDialog = value; }, mode: workbench.mode, menu: workbench.menu, say,
-			file: uri => { const own = URI.parse(uri), parts = own.path.split('/'), name = parts.at(-1)!, folder = folders().filter(item => own.path === item.uri.path || own.path.startsWith(item.uri.path.replace(/\/$/u, '') + '/')).sort((a, b) => b.uri.path.length - a.uri.path.length)[0]; return { name, path: own.fsPath, folder: parts.slice(0, -1).join('/').slice(folder ? folder.uri.path.replace(/\/$/u, '').length + 1 : 0) }; },
+			// The path of a folder keeps the drive letter as it was given, so the texts of the URIs are compared.
+			file: uri => { const own = URI.parse(uri), parts = own.path.split('/'), name = parts.at(-1)!, folder = folders().filter(item => { const at = item.uri.toString().replace(/\/$/u, ''), text = own.toString(); return text === at || text.startsWith(at + '/'); }).sort((a, b) => b.uri.path.length - a.uri.path.length)[0]; return { name, path: own.fsPath, folder: parts.slice(0, -1).join('/').slice(folder ? folder.uri.path.replace(/\/$/u, '').length + 1 : 0) }; },
 			search: async (query, limit, stop) => { const answer = await search(query, limit, stop); return answer; }, fill, replace,
 			preview: box => {
 				let editor: CodeEditorWidget | undefined, held: { uri: string; dispose(): void } | undefined, turn = 0, gone = false;
@@ -192,7 +193,7 @@ export function connectFind(workbench: FindWorkbench) {
 						if (held?.uri === place.uri) { marks(place, all); return; }
 						void texts.createModelReference(URI.parse(place.uri)).then(found => {
 							if (gone || own !== turn) { found.dispose(); return; }
-							editor ??= make.createInstance(CodeEditorWidget, box, { minimap: { enabled: false }, scrollBeyondLastLine: false, automaticLayout: true, lineNumbersMinChars: 4, folding: false, overviewRulerLanes: 0, stickyScroll: { enabled: false } }, {});
+							editor ??= make.createInstance(CodeEditorWidget, box, { minimap: { enabled: false }, scrollBeyondLastLine: false, automaticLayout: true, lineNumbersMinChars: 4, folding: false, codeLens: false, inlayHints: { enabled: 'off' }, overviewRulerLanes: 0, stickyScroll: { enabled: false } }, {});
 							decorations?.clear(); editor.setModel(found.object.textEditorModel); held?.dispose(); held = { uri: place.uri, dispose: () => found.dispose() }; marks(place, all);
 						}).catch(() => { if (!gone && own === turn) { editor?.setModel(null); held?.dispose(); held = undefined; } });
 					},
@@ -210,7 +211,7 @@ export function connectFind(workbench: FindWorkbench) {
 			save: async (name, text) => { const target = await pick.showSaveDialog({ title: 'Export to Text File', defaultUri: URI.joinPath(await pick.defaultFilePath(), name) }); if (target) await files.writeFile(target, VSBuffer.fromString(text)); },
 			usagesAgain: (usages, scope) => workbench.run(scope ? 'rocketbrain.java.findUsages.options' : 'rocketbrain.java.findUsages.rerun', { id: usages.id }),
 			act: action => workbench.run(action.command!, ...Array.isArray(action.args) ? action.args : []),
-			showWindow: () => workbench.run('rocketbrain.java.findResults.focus').then(() => workbench.changed()),
+			showWindow: () => workbench.run('rocketbrain.java.findResults.focus').then(() => { workbench.changed(); setTimeout(() => { if (window) workbench.changed(); }, 300); }),
 			limit: () => { const value = settings.getValue<number>('rocketbrain.workbench.findPreviewMaxResults'); return Number.isInteger(value) && value >= 1 && value <= 10000 ? value : 100; },
 			readState: () => workbench.read(findWindowStorageKey), writeState: value => workbench.write(findWindowStorageKey, value),
 		};

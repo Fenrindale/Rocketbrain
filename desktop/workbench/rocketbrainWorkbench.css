@@ -9265,7 +9265,8 @@
 /* Find in Files and the Find tool window (rocketbrainFindWindow.ts). */
 .monaco-workbench.rb-workbench :is(.rb-fd, .rb-fw) [hidden] { display: none !important; }
 .monaco-workbench.rb-workbench .rb-fd { position: absolute; z-index: 2550; display: flex; flex-direction: column; box-sizing: border-box; overflow: hidden; border: 1px solid var(--vscode-panel-border, var(--rb-border)); border-radius: 8px; background: var(--vscode-sideBar-background); color: var(--vscode-foreground); font-size: 13px; box-shadow: 0 8px 28px rgb(0 0 0 / 45%); }
-.monaco-workbench.rb-workbench .rb-fd :is(button, input, textarea) { font: inherit; color: inherit; }
+.monaco-workbench.rb-workbench .rb-fd :is(button:not(.codicon), input, textarea) { font: inherit; }
+.monaco-workbench.rb-workbench .rb-fd :is(button, input, textarea) { color: inherit; }
 .monaco-workbench.rb-workbench .rb-fd-head { flex: none; display: flex; align-items: center; box-sizing: border-box; height: 43px; padding: 0 12px 0 20px; white-space: nowrap; cursor: default; user-select: none; }
 .monaco-workbench.rb-workbench .rb-fd-count { margin-left: 12px; overflow: hidden; text-overflow: ellipsis; color: var(--vscode-descriptionForeground); }
 .monaco-workbench.rb-workbench .rb-fd-fill { flex: 1 1 0; }
