@@ -69,4 +69,21 @@ IntelliJ IDEA 2026.3과 DataGrip 2026.3을 숨긴 데스크톱에서 관찰했�
 
 ## 설치본 결과
 
-(설치본을 확인한 뒤에 쓴다.)
+CI 49435201455의 설치본을 내려받아 해시를 맞춰 보고 따로 설치했다. 0.299.0을 시험한 프로필과 ps-observe 프로젝트로 눌러 보았다.
+
+- 편집기 탭 줄 끝에는 ⋮ 하나만 있다. 메뉴는 Recent Files(Ctrl+E), Recent Locations(Ctrl+Shift+E), Go to File…(Ctrl+Shift+N), Close All Tabs, Close Unmodified Tabs, 흐린 Bookmark Open Tabs…, Configure Editor Tabs…다. Recent Files는 Recent Files 목록을, Configure Editor Tabs…는 Settings의 Editor Tabs를 연다.
+- Run/Debug Configurations에서 + 는 원본의 26개 종류를 보이고, 동작이 없는 종류는 흐리다. Application을 더하면 Main class 칸이 빨갛게 된다. Choose Main Class에서 App을 고르고 이름을 Lima로 바꾸고 Store as project file을 켜고 Apply를 누르면 `.run/Lima.run.xml`이 원본과 같은 모양으로 생긴다. Run을 누르면 창이 닫히고 Run 창의 Lima 탭에 프로그램 출력과 종료 코드 0이 나온다. 실행 위젯도 Lima를 보인다.
+- Edit configuration templates…는 템플릿 창을 열고, Remote JVM Debug 템플릿은 Debugger mode, Transport, Host, Port, 원격 JVM 인수, JDK 9 or later를 보인다.
+- Run 창을 View Mode › Window로 떼어 내고 탭을 오른쪽 클릭하면 탭 메뉴(Close Tab부터)가 열린다.
+- SQLite 콘솔의 SELECT는 확인 창 없이 실행되고 결과 표가 나온다.
+- Alt+Enter 목록 맨 위에 Rewrite 제목이 없다.
+- 두 테이블에 있는 열에서 Qualify identifier를 고르면 Qualify With… 목록이 커서 바로 아래에 열린다.
+- Database에서 Java로 돌아오면 Java 모드에서 열어 두었던 창이 그대로 돌아온다.
+
+다른 점(다음 버전에서 다룬다)
+
+- 떼어 낸 Run 창의 머리 줄을 오른쪽 클릭하면 Run 창의 메뉴가 아니라 도구 막대 단추의 메뉴(Hide, Move to, Show Tool Window Names)가 열린다.
+- Choose Main Class의 검색 칸이 한 줄이 아니라 목록 위를 크게 차지한다. Remote JVM Debug의 원격 JVM 인수 칸도 두 줄이 아니라 한 줄 높이이고 고정폭 글꼴이 아니다. 공통 입력칸의 규칙이 창의 규칙을 덮었다.
+- Working directory의 드라이브 문자가 `d:`처럼 소문자로 나온다.
+- 원본 IDEA의 같은 프로젝트는 오른쪽 막대에 Maven 단추가 없다. Rocketbrain은 Maven 프로젝트가 아닌데도 Maven 단추를 보이고, 앞서 열어 둔 빈 Maven 창이 Java 모드에 남아 있다.
+- Demo SQLite의 테이블 정보는 Alt+Enter에 쓰이지 않는다. `SELECT actor_id FROM actor, film_actor`에서는 Qualify identifier가 없다. 같은 콘솔에 만든 테이블에는 나온다.
