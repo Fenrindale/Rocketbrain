@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
-const { anchor, patchTreeKeys } = require('../desktop/tree-key-selection.cjs');
+const { anchor, marks, patchListMarks, patchTreeKeys } = require('../desktop/tree-key-selection.cjs');
 
 // Runs the added lines with a tree and a container that stand in for the ones of Code OSS.
 function made() {
@@ -29,8 +29,23 @@ test('Shift and Ctrl with an arrow key and the mouse keep their own selection', 
   assert.deepEqual(tree.selections, []);
 });
 
+test('a selected row that is drawn again leaves the rows below it selected', () => {
+  // The pinned copying of the marks, with the types taken out.
+  const body = ['const diff = elements.length - deleteCount, end = start + deleteCount, sortedIndexes = []; let i = 0;',
+    'while (i < this.sortedIndexes.length && this.sortedIndexes[i] < start) sortedIndexes.push(this.sortedIndexes[i++]);',
+    'for (let j = 0; j < elements.length; j++) if (elements[j]) sortedIndexes.push(j + start);',
+    marks, '\t\t\tsortedIndexes.push(this.sortedIndexes[i++] + diff);', '\t\t}', 'this.sortedIndexes = sortedIndexes;'].join('\n');
+  const after = (code, ...changes) => { const trait = { sortedIndexes: [8, 9, 12] }, splice = new Function('start', 'deleteCount', 'elements', code); for (const change of changes) splice.apply(trait, change); return trait.sortedIndexes; };
+  assert.deepEqual(after(body, [8, 1, [true]]), [8], 'what Code OSS does');
+  assert.deepEqual(after(patchListMarks(body), [8, 1, [true]]), [8, 9, 12]);
+  assert.deepEqual(after(patchListMarks(body), [12, 1, [true]], [9, 1, [true]], [8, 1, [true]], [3, 1, [false]]), [8, 9, 12]);
+  assert.deepEqual(after(patchListMarks(body), [8, 2, [false]]), [11], 'a removed row is not selected any more');
+  assert.throws(() => patchListMarks('x'), /not unique/u); assert.throws(() => patchListMarks(marks + marks), /not unique/u);
+});
+
 test('the source build applies the patch last, and refuses another source', () => {
   assert.throws(() => patchTreeKeys('x'), /not unique/u); assert.throws(() => patchTreeKeys(anchor + anchor), /not unique/u);
   const patcher = fs.readFileSync(path.join(__dirname, '..', 'desktop', 'patch-workbench.cjs'), 'utf8');
+  assert.match(patcher, /writeFileSync\(listFile, patchListMarks\(listPatched\)\)/u);
   assert.match(patcher, /patchTreeKeys\(patchTreeRows\(patchSchemaCountAction\(schemaCountAction\)\)\)/u);
 });

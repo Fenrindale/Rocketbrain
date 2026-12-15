@@ -21,4 +21,18 @@ function patchTreeKeys(source) {
     '}));', ''].map(line => line && '\t\t' + line).join('\n') + source.slice(start);
 }
 
-module.exports = { anchor, patchTreeKeys };
+// When one selected row is drawn again, such as after a menu condition changed, the list of Code OSS forgets every selected row below
+// it: the replaced row ends the copying of the old marks. Two files chosen with Ctrl or Shift then became one.
+const marks = '\t\twhile (i < this.sortedIndexes.length && this.sortedIndexes[i] >= end) {';
+
+function patchListMarks(source) {
+  const start = source.indexOf(marks);
+  if (start < 0 || source.indexOf(marks, start + marks.length) >= 0) throw new Error('The pinned list mark insertion point was not unique.');
+  return source.slice(0, start) + [
+    '// The marks of the replaced rows came with `elements`; those below them follow.',
+    'while (i < this.sortedIndexes.length && this.sortedIndexes[i] < end) {',
+    '\ti++;',
+    '}', '', ''].map(line => line && '\t\t' + line).join('\n') + source.slice(start);
+}
+
+module.exports = { anchor, marks, patchListMarks, patchTreeKeys };

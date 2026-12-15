@@ -32,7 +32,7 @@ const { patchBody: patchEditorBreadcrumbs } = require('./editor-breadcrumbs.cjs'
 const { sourcePath: schemaCountActionPath, sourceSha256: schemaCountActionSha256,
   patchSchemaCountAction } = require('./schema-count-action.cjs');
 const { patchTreeRows, patchEditorTabs } = require('./file-color-rows.cjs');
-const { patchTreeKeys } = require('./tree-key-selection.cjs');
+const { patchListMarks, patchTreeKeys } = require('./tree-key-selection.cjs');
 const { sourcePath: editorMinSizePath, sourceSha256: editorMinSizeSha256,
   patchSource: patchEditorMinSizeSource } = require('./editor-min-size.cjs');
 const { files: detectedIndentFiles, patchSource: patchDetectedIndentSource } = require('./detected-indent.cjs');
@@ -545,7 +545,7 @@ function installSourcePatch(checkout) {
   fs.writeFileSync(keybindingLabelsFile, keybindingLabelsPatched);
   fs.writeFileSync(suggestControllerFile, patchJavaCompletionAcceptance(suggestController));
   fs.writeFileSync(welcomeFile, welcomePatched);
-  fs.writeFileSync(listFile, listPatched);
+  fs.writeFileSync(listFile, patchListMarks(listPatched));
   fs.writeFileSync(actionListFile, actionListPatched);
   fs.writeFileSync(viewControllerFile, viewControllerPatched);
   fs.writeFileSync(mouseHandlerFile, mouseHandlerPatched);
