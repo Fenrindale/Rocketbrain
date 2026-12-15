@@ -7,7 +7,7 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const { javaPackageName, javaPackages } = require('./java/copy-class');
 const { copyProjectFile } = require('./db/project-file-copy');
-const { conflictRow, contained, copyForm, deleteForm, describeTarget, engineEdits, moveForm, moveQuestion, nameProblem, packageEdit, packageQuestion, pathRows, renameForm, same, shownPath, topMost } = require('./project-files');
+const { conflictRow, contained, copyForm, deleteForm, describeTarget, engineEdits, moveForm, moveQuestion, nameProblem, packageEdit, packageQuestion, pathRows, renameForm, safeDeleteForm, same, shownPath, topMost } = require('./project-files');
 
 const DIALOG = 'rocketbrain.desktop.projectItemDialog', REFUSE = 'rocketbrain.desktop.refusalDialog', CLIPBOARD = 'rocketbrain.desktop.fileClipboard';
 const FILE = 'rocketbrain.project.file', DIRECTORY = 'rocketbrain.project.directory';
@@ -150,8 +150,11 @@ function registerProjectFiles(context, vscode, { project, projectView, java, get
   }
 
   // ---- Delete ----
+  // The files of the safe deletes whose usages stand in the Find tool window.
+  const waiting = new Map();
+  let lastDelete = 0;
   async function usagesOf(targets, folder) {
-    const rows = [], symbols = new Map();
+    const rows = [], places = [], symbols = new Map();
     for (const target of targets.filter(item => item.kind === 'type')) {
       const before = target.text.slice(0, target.at), uri = vscode.Uri.file(target.file).toString();
       const found = await request('textDocument/references', { textDocument: { uri }, position: { line: before.split('\n').length - 1, character: target.at - (before.lastIndexOf('\n') + 1) }, context: { includeDeclaration: false } });
@@ -160,19 +163,47 @@ function registerProjectFiles(context, vscode, { project, projectView, java, get
         if (!localUri(at) || rows.length >= MAX_CONFLICTS || targets.some(other => contained(other.file, at.fsPath))) continue;
         if (!symbols.has(place.uri)) symbols.set(place.uri, await Promise.resolve(request('textDocument/documentSymbol', { textDocument: { uri: place.uri } })).catch(() => undefined));
         rows.push(conflictRow(await textOf(at.fsPath), { file: at.fsPath, range: place.range, project: folderOf(at.fsPath) ?? folder, symbols: symbols.get(place.uri) }));
+        const { start, end } = place.range;
+        places.push({ uri: place.uri, line: start.line + 1, column: start.character + 1, endLine: end.line + 1, endColumn: end.character + 1, type: 'Java reference' });
       }
     }
-    return rows;
+    return { rows, places };
   }
   async function remove(item, items) {
     const { targets, project: folder } = await chosen('Delete', item, items) ?? {};
     if (!targets) return;
     const answer = await ask(deleteForm(targets));
-    if (!answer) return;
-    if (answer.checks?.includes('safe')) {
-      const conflicts = await usagesOf(targets, folder);
-      if (conflicts.length && (await ask({ kind: 'conflicts', title: 'Conflicts Detected', ok: 'Refactor Anyway', conflicts }))?.action !== 'ok') return;
-    }
+    if (answer) return answer.checks?.includes('safe') ? removeUnused(targets, folder) : removeNow(targets);
+  }
+  async function removeUnused(targets, folder) {
+    const { rows: conflicts, places } = await usagesOf(targets, folder);
+    const answer = conflicts.length ? await ask({ kind: 'conflicts', title: 'Conflicts Detected', ok: 'Refactor Anyway', conflicts, find: true }) : { action: 'ok' };
+    if (answer?.action === 'find') return showConflicts(targets, places);
+    if (answer?.action === 'ok') return removeNow(targets);
+  }
+  // Open in Find Window gives the usages two tabs, as the original does. The second one can go on with the delete.
+  async function showConflicts(targets, places) {
+    const id = String(++lastDelete), [first] = targets, step = action => ({ command: 'rocketbrain.project.safeDelete', args: [{ id, action }] });
+    waiting.set(id, targets.map(target => target.file));
+    if (waiting.size > 20) waiting.delete(waiting.keys().next().value);
+    const shown = { where: 'Project Files', name: first.name, detail: targets.length > 1 ? `and ${targets.length - 1} more` : first.packageName ? `of ${first.packageName}` : undefined, places };
+    await execute('rocketbrain.desktop.findUsagesWindow', { ...shown, id: `conflicts-${id}`, title: 'Conflicts', caption: '', heading: 'Conflicts', actions: [{ label: 'Cancel' }] }, true);
+    await execute('rocketbrain.desktop.findUsagesWindow', { ...shown, id: `safe-delete-${id}`, title: 'Safe Delete Conflicts', caption: 'To be deleted', heading: 'Code that still uses it',
+      actions: [{ label: 'Rerun Safe Delete', again: true, ...step('rerun') }, { label: 'Refactor', ...step('refactor') }, { label: 'Cancel' }] }, true);
+  }
+  async function goOn({ id, action } = {}) {
+    const files = waiting.get(id);
+    waiting.delete(id);
+    if (!files) return;
+    // The files as they are now: they may have changed since the usages were found.
+    const rows = files.map(file => ({ resourceUri: vscode.Uri.file(file), contextValue: FILE }));
+    for (const file of files) if (!await fs.stat(file).catch(() => undefined)) throw Error(`'${path.basename(file)}' is not there any more.`);
+    const { targets, project: folder } = await chosen('Safe Delete', rows[0], rows) ?? {};
+    if (!targets) return;
+    if (action === 'refactor') return removeNow(targets);
+    if (action === 'rerun' && await ask(safeDeleteForm(targets))) return removeUnused(targets, folder);
+  }
+  async function removeNow(targets) {
     const edit = new vscode.WorkspaceEdit();
     for (const target of targets) edit.deleteFile(vscode.Uri.file(target.file), { recursive: target.directory, ignoreIfNotExists: false });
     if (!await vscode.workspace.applyEdit(edit, { isRefactoring: true })) throw Error('The editor could not delete the files.');
@@ -316,8 +347,10 @@ function registerProjectFiles(context, vscode, { project, projectView, java, get
     busy = true;
     try { return await action(...args); } catch (error) { await refuse('Project', error?.message ?? String(error)); return undefined; } finally { busy = false; }
   }));
+  command('rocketbrain.project.sourceRoots', sourceRoots);
   command('rocketbrain.project.rename', rename);
   command('rocketbrain.project.delete', remove);
+  command('rocketbrain.project.safeDelete', goOn);
   command('rocketbrain.project.moveSelected', (item, items) => move(item, items));
   command('rocketbrain.project.copySelected', (item, items) => copy(item, items));
   command('rocketbrain.project.cutFiles', take(true));

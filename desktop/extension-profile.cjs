@@ -20,6 +20,9 @@ function databaseExplorerTitle(entry) {
   return when.includes(shared) ? [{ ...entry, when: when.replace(shared, 'view == rocketbrain.schemaCatalog') }] : [];
 }
 
+// The Find tool window is drawn by the workbench too (desktop/workbench/rocketbrainFindWindow.ts), with its own buttons and menu.
+const findResultsEntry = entry => !/\bview == rocketbrain\.java\.findResults\b/.test(entry.when || '');
+
 function desktopKeybinding(binding) {
   if (isDesktopExcludedContribution(binding.command)) return false;
   if (['rocketbrain.searchEverywhere', 'rocketbrain.runQuery'].includes(binding.command)) return false;
@@ -114,7 +117,7 @@ function applyDesktopExtensionProfile(manifest) {
   }
   contributions.keybindings = (contributions.keybindings || []).filter(desktopKeybinding);
   contributions.menus = Object.fromEntries(Object.entries(contributions.menus || {})
-    .map(([id, entries]) => [id, entries.flatMap(desktopMenuEntry).flatMap(entry => id === 'view/title' ? databaseExplorerTitle(entry) : [entry])])
+    .map(([id, entries]) => [id, entries.flatMap(desktopMenuEntry).filter(findResultsEntry).flatMap(entry => id === 'view/title' ? databaseExplorerTitle(entry) : [entry])])
     .filter(([, entries]) => entries.length > 0));
   contributeCopyReference(contributions);
   contributions.viewsWelcome = (contributions.viewsWelcome || [])

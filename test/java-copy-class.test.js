@@ -87,27 +87,35 @@ test('F5 opens Copy Class for a class and writes the renamed copy to the chosen 
       showErrorMessage: async (message, ...actions) => { errors.push(message); return actions.includes('Reopen Copy Class') && errors.length === 1 ? 'Reopen Copy Class' : undefined; } },
     commands: {
       registerCommand(id, handler) { assert.equal(id, 'rocketbrain.java.copy'); command = handler; return { dispose() {} }; },
-      async executeCommand(id, request) { requests.push([id, request]); return respond(request); }
+      async executeCommand(id, request) { if (id === 'rocketbrain.project.sourceRoots') return [java, path.join(root, 'src', 'test', 'java')]; requests.push([id, request]); return respond(request); }
     },
     Uri: { file: uri }
   };
   registerJavaCopy(vscode, { mode: () => 'intellij' });
   respond = (() => {
     const answers = [
-      { action: 'copy', values: { newName: 'App', destinationPackage: 'demo.app', openInEditor: true } },
-      { action: 'copy', values: { newName: 'Copy', destinationPackage: 'demo.copied', openInEditor: true } }];
+      { action: 'ok', checks: [], name: 'App', package: 'demo.app', folder: java, open: true },
+      { action: 'ok', checks: [], name: 'Copy', package: 'demo.copied', folder: java, open: true }];
     return () => answers.shift();
   })();
   const result = await command();
-  assert.deepEqual(requests.map(([id, request]) => [id, request.qualifiedName, request.name, request.packageName]), [
-    ['rocketbrain.desktop.copyClassDialog', 'demo.app.App', 'App', 'demo.app'],
-    ['rocketbrain.desktop.copyClassDialog', 'demo.app.App', 'App', 'demo.app']]);
-  assert.deepEqual(requests[0][1].packages, ['demo.app', 'demo']);
+  assert.deepEqual(requests.map(([id, request]) => [id, request.heading, request.name.value, request.package.value]), [
+    ['rocketbrain.desktop.projectItemDialog', 'Copy class demo.app.App', 'App', 'demo.app'],
+    ['rocketbrain.desktop.projectItemDialog', 'Copy class demo.app.App', 'App', 'demo.app']]);
+  assert.deepEqual(requests[0][1].package.names, ['demo.app', 'demo']);
+  assert.deepEqual(requests[0][1].folder.choices.map(choice => path.relative(root, choice).split(path.sep).join('/')), ['src/main/java', 'src/test/java']);
   assert.deepEqual(errors, ['Copy Class: App.java already exists in demo.app.'], 'the same name in the same package reopens the dialog');
   const target = path.join(java, 'demo', 'copied', 'Copy.java');
   assert.equal(result.fsPath, target);
   assert.match(fs.readFileSync(target, 'utf8'), /package demo\.copied;[\s\S]*public class Copy \{/);
   assert.deepEqual(opened, [target]);
+
+  // Another source root takes the copy with the folders of its package; a directory outside the project does not.
+  respond = () => ({ action: 'ok', checks: [], name: 'AppTest', package: 'demo.app', folder: path.join(root, 'src', 'test', 'java'), open: false });
+  assert.equal((await command()).fsPath, path.join(root, 'src', 'test', 'java', 'demo', 'app', 'AppTest.java'));
+  errors.length = 0; respond = () => ({ action: 'ok', checks: [], name: 'Away', package: 'demo.app', folder: path.join(root, '..', 'elsewhere'), open: false });
+  errors.push('earlier'); assert.equal(await command(), undefined); assert.equal(errors.at(-1), 'Copy Class: The directory is outside the project.');
+  errors.length = 0;
 
   // pom.xml opens the Copy dialog with the project's folders.
   vscode.window.activeTextEditor = { document: { uri: uri(path.join(root, 'pom.xml')) } };

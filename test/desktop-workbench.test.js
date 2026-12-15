@@ -51,58 +51,10 @@ const toolName = element => [['play', 'Run Java'], ['debug-alt', 'Debug Java']].
 const runState = more => ({ configurations: [], selected: null, recent: [], pinned: [], expanded: false,
   file: { name: 'Main.java', runnable: true }, context: { name: 'Main' }, ...more });
 
-test('IntelliJ Find in Files previews bounded workspace matches and carries masks into Find', async () => {
-  const searches = [], opened = [];
-  const resource = { scheme: 'file', path: '/project/src/Worker.java', toString: () => 'file:///project/src/Worker.java' };
-  const workbench = createWorkbench('intellij', false, 1, [], {
-    workspaceFolders: [{ uri: { scheme: 'file', path: '/project', toString: () => 'file:///project' } }],
-    searchService: { async textSearch(query, token) {
-      searches.push([query, token]);
-      return { limitHit: false, results: [{ resource, results: [{ previewText: 'return answer();',
-        rangeLocations: [{ source: { startLineNumber: 3, startColumn: 8 } }] }] }] };
-    } },
-    externalCommands: {
-      'workbench.action.findInFiles': options => opened.push(['find', options]),
-      'vscode.open': (...args) => opened.push(['file', ...args]),
-    },
-  });
-  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
-  const dialog = () => workbench.root.querySelector('.rb-find-files-backdrop')?.children[0];
-  const field = label => descendants(dialog()).find(element => element.attributes.get('aria-label') === label);
-  const button = label => descendants(dialog()).find(element => element.tag === 'button' && element.textContent === label);
-  await workbench.commands.executeCommand('rocketbrain.desktop.findInFilesDialog');
-  assert.equal(dialog().attributes.get('aria-label'), 'Find in Files');
-  field('Text to find').value = 'answer'; field('Text to find').listeners.get('input')();
-  field('File mask').checked = true; field('File mask').listeners.get('change')();
-  field('File mask pattern').value = '*.java,!Test*.java';
-  field('File mask pattern').listeners.get('input')();
-  await new Promise(resolve => setTimeout(resolve, 225)); await flush();
-  assert.equal(searches.length, 1);
-  assert.equal(searches[0][0].contentPattern.pattern, 'answer');
-  assert.deepEqual(Object.keys(searches[0][0].includePattern), ['**/*.java']);
-  assert.deepEqual(Object.keys(searches[0][0].excludePattern), ['**/Test*.java']);
-  assert.equal(descendants(dialog()).some(element => element.textContent === 'Worker.java:3'), true);
-  button('Open in Find Window').click(); await flush();
-  assert.equal(dialog(), undefined);
-  assert.equal(opened[0][0], 'find');
-  assert.equal(opened[0][1].filesToInclude, '*.java');
-  assert.equal(opened[0][1].filesToExclude, 'Test*.java');
-
-  await workbench.commands.executeCommand('rocketbrain.desktop.findInFilesDialog');
-  field('Text to find').value = 'answer'; field('Text to find').listeners.get('input')();
-  await new Promise(resolve => setTimeout(resolve, 225)); await flush();
-  descendants(dialog()).find(element => element.className === 'rb-find-files-row').click(); await flush();
-  assert.equal(opened[1][0], 'file');
-  assert.equal(opened[1][1].path, resource.path);
-  assert.equal(opened[1][2].selection.start.line, 2);
-});
-
-test('Advanced Settings Find / Replace limit stages changes and caps the Find in Files preview', async () => {
+test('Advanced Settings Find / Replace limit stages changes', async () => {
   const key = 'rocketbrain.workbench.findPreviewMaxResults';
   const label = 'Maximum number of results to show in Find in Files/Show Usages preview';
-  const user = new Map(), searches = [];
-  const resource = { scheme: 'file', path: '/project/src/Worker.java',
-    toString: () => 'file:///project/src/Worker.java' };
+  const user = new Map();
   const workbench = createWorkbench('intellij', false, 1, [], {
     configurationService: {
       keys: () => ({default: [key]}),
@@ -111,13 +63,6 @@ test('Advanced Settings Find / Replace limit stages changes and caps the Find in
       async updateValue(selected, value) {user.set(selected, value);},
     },
     workspaceFolders: [{uri: {scheme: 'file', path: '/project'}}],
-    searchService: {async textSearch(query) {
-      searches.push(query);
-      return {limitHit: true, results: [{resource, results: [{previewText: 'needle',
-        rangeLocations: Array.from({length: 25}, (_, index) => ({
-          source: {startLineNumber: index + 1, startColumn: 1}
-        }))}]}]};
-    }},
   });
   const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
   const settingsDialog = () => workbench.root.querySelector('.rb-settings-backdrop')?.children[0];
@@ -140,211 +85,6 @@ test('Advanced Settings Find / Replace limit stages changes and caps the Find in
   button('Apply').click(); await flush(); await flush();
   assert.equal(user.get(key), 20);
   button('Cancel').click();
-  await workbench.commands.executeCommand('rocketbrain.desktop.findInFilesDialog');
-  const findDialog = workbench.root.querySelector('.rb-find-files-backdrop').children[0];
-  const searchInput = descendants(findDialog).find(element => element.attributes.get('aria-label') === 'Text to find');
-  searchInput.value = 'needle'; searchInput.listeners.get('input')();
-  await new Promise(resolve => setTimeout(resolve, 225)); await flush();
-  assert.equal(searches[0].maxResults, 21);
-  assert.equal(descendants(findDialog).filter(element => element.className === 'rb-find-files-row').length, 20);
-  assert.ok(descendants(findDialog).some(element => element.className === 'rb-find-files-status' &&
-    element.textContent === '20+ matching lines'));
-});
-
-test('IntelliJ Find preview uses each folder’s configured excludes, ignore files, encoding, and symlinks', async () => {
-  const searches = [];
-  const workbench = createWorkbench('intellij', false, 1, [], {
-    workspaceFolders: [
-      { uri: { scheme: 'file', path: '/project-one' } },
-      { uri: { scheme: 'file', path: '/project-two' } },
-    ],
-    folderConfigurations: {
-      '/project-one': { files: { exclude: { '**/generated/**': true, '**/shared/**': false }, encoding: 'utf8' },
-        search: { exclude: { '**/shared/**': true, '**/scratch/**': true }, useIgnoreFiles: true,
-          useGlobalIgnoreFiles: false, useParentIgnoreFiles: true, followSymlinks: true } },
-      '/project-two': { files: { exclude: { '**/vendor/**': true }, encoding: 'utf16le' },
-        search: { useIgnoreFiles: false, useGlobalIgnoreFiles: true,
-          useParentIgnoreFiles: false, followSymlinks: false } },
-    },
-    searchService: { async textSearch(query) { searches.push(query); return { results: [], limitHit: false }; } },
-  });
-  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
-  const dialog = () => workbench.root.querySelector('.rb-find-files-backdrop')?.children[0];
-  await workbench.commands.executeCommand('rocketbrain.desktop.findInFilesDialog');
-  const searchInput = descendants(dialog()).find(element => element.attributes.get('aria-label') === 'Text to find');
-  searchInput.value = 'needle'; searchInput.listeners.get('input')();
-  await new Promise(resolve => setTimeout(resolve, 225)); await flush();
-  assert.equal(searches.length, 1);
-  assert.equal(searches[0].folderQueries.length, 2);
-  assert.deepEqual({ ...searches[0].folderQueries[0].excludePattern[0].pattern }, {
-    '**/generated/**': true, '**/shared/**': true, '**/scratch/**': true,
-  });
-  assert.equal(searches[0].folderQueries[0].fileEncoding, 'utf8');
-  assert.equal(searches[0].folderQueries[0].disregardIgnoreFiles, false);
-  assert.equal(searches[0].folderQueries[0].disregardGlobalIgnoreFiles, true);
-  assert.equal(searches[0].folderQueries[0].disregardParentIgnoreFiles, false);
-  assert.equal(searches[0].folderQueries[0].ignoreSymlinks, false);
-  assert.deepEqual({ ...searches[0].folderQueries[1].excludePattern[0].pattern }, { '**/vendor/**': true });
-  assert.equal(searches[0].folderQueries[1].fileEncoding, 'utf16le');
-  assert.equal(searches[0].folderQueries[1].disregardIgnoreFiles, true);
-  assert.equal(searches[0].folderQueries[1].disregardGlobalIgnoreFiles, false);
-  assert.equal(searches[0].folderQueries[1].disregardParentIgnoreFiles, true);
-  assert.equal(searches[0].folderQueries[1].ignoreSymlinks, true);
-});
-
-test('IntelliJ Replace in Files cancels invalid masks and transfers replacement for review', async () => {
-  const opened = [], searches = [];
-  const searchView = { searchAndReplaceWidget: {
-    toggleReplace(value) { opened.push(['replace-visible', value]); },
-    focus() { opened.push(['focus']); },
-  }, setSearchParameters(options) { opened.push(['parameters', options]); },
-  toggleQueryDetails(moveFocus, show) { opened.push(['details', moveFocus, show]); } };
-  const workbench = createWorkbench('intellij', false, 1, [], {
-    workspaceFolders: [{ uri: { scheme: 'file', path: '/project' } }],
-    searchService: { async textSearch(query) { searches.push(query); return { results: [], limitHit: false }; } },
-    searchView,
-  });
-  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
-  const dialog = () => workbench.root.querySelector('.rb-find-files-backdrop')?.children[0];
-  const field = label => descendants(dialog()).find(element => element.attributes.get('aria-label') === label);
-  const button = label => descendants(dialog()).find(element => element.tag === 'button' && element.textContent === label);
-  await workbench.commands.executeCommand('rocketbrain.desktop.replaceInFilesDialog');
-  field('Text to find').value = 'old'; field('Text to find').listeners.get('input')();
-  field('Replace with').value = 'new';
-  field('File mask').checked = true; field('File mask').listeners.get('change')();
-  field('File mask pattern').value = '../*.java'; field('File mask pattern').listeners.get('input')();
-  await new Promise(resolve => setTimeout(resolve, 225)); await flush();
-  assert.equal(searches.length, 0);
-  assert.equal(button('Open in Find Window').disabled, true);
-  dialog().listeners.get('keydown')({ key: 'Escape', preventDefault() {}, stopPropagation() {} });
-  assert.equal(dialog(), undefined);
-  assert.equal(opened.length, 0);
-  await workbench.commands.executeCommand('rocketbrain.desktop.replaceInFilesDialog');
-  field('Text to find').value = 'old'; field('Text to find').listeners.get('input')();
-  field('Replace with').value = 'new';
-  await new Promise(resolve => setTimeout(resolve, 225)); await flush();
-  button('Open in Find Window').click(); await flush();
-  assert.deepEqual(opened.map(entry => entry[0]), ['replace-visible', 'parameters', 'details', 'focus']);
-  assert.equal(opened[0][1], true);
-  assert.equal(opened[1][1].query, 'old');
-  assert.equal(opened[1][1].replace, 'new');
-  assert.equal(opened[1][1].triggerSearch, true);
-  assert.equal(workbench.events.some(event => event[0] === 'command' && event[1] === 'workbench.action.findInFiles'), false);
-});
-
-test('IntelliJ Replace in Files preserves replacement across configured Search View and Editor modes', async () => {
-  for (const searchMode of ['view', 'newEditor', 'reuseEditor']) {
-    const received = [];
-    const workbench = createWorkbench('intellij', false, 1, [], {
-      searchMode,
-      workspaceFolders: [{ uri: { scheme: 'file', path: '/project' } }],
-      searchView: { searchAndReplaceWidget: {
-        toggleReplace(visible) { received.push(['visible', visible]); },
-        focus() { received.push(['focus']); },
-      }, setSearchParameters(options) { received.push(['parameters', options]); },
-      toggleQueryDetails(_moveFocus, show) { received.push(['details', show]); } },
-    });
-    const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
-    await workbench.commands.executeCommand('rocketbrain.desktop.replaceInFilesDialog');
-    const dialog = workbench.root.querySelector('.rb-find-files-backdrop').children[0];
-    const field = label => descendants(dialog).find(element => element.attributes.get('aria-label') === label);
-    field('Text to find').value = 'before'; field('Text to find').listeners.get('input')();
-    field('Replace with').value = 'after';
-    await new Promise(resolve => setTimeout(resolve, 225)); await flush();
-    descendants(dialog).find(element => element.textContent === 'Open in Find Window').click(); await flush();
-    assert.equal(received[0][1], true, searchMode);
-    assert.equal(received[1][1].replace, 'after', searchMode);
-    assert.equal(received[1][1].query, 'before', searchMode);
-    assert.equal(workbench.events.some(event => event[0] === 'open-view' && event[1] === 'workbench.view.search'), true, searchMode);
-    assert.equal(workbench.events.some(event => event[0] === 'command' && event[1] === 'workbench.action.findInFiles'), false, searchMode);
-  }
-});
-
-test('DataGrip Find in Files owns the dialog and previews an attached SQL file', async () => {
-  const searches = [], opened = [];
-  const resource = { scheme: 'file', path: '/project/queries/report.sql',
-    toString: () => 'file:///project/queries/report.sql' };
-  const workbench = createWorkbench('datagrip', false, 1, [], {
-    workspaceFolders: [{ uri: { scheme: 'file', path: '/project' } }],
-    searchService: { async textSearch(query) {
-      searches.push(query);
-      return { limitHit: false, results: [{ resource, results: [{ previewText: 'select name from customer',
-        rangeLocations: [{ source: { startLineNumber: 4, startColumn: 8 } }] }] }] };
-    } },
-    externalCommands: { 'vscode.open': (...args) => opened.push(args) },
-  });
-  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
-  const dialog = () => workbench.root.querySelector('.rb-find-files-backdrop')?.children[0];
-  const field = label => descendants(dialog()).find(element => element.attributes.get('aria-label') === label);
-  assert.equal(workbench.menus.filter(row => row.id?.id === 'RocketbrainFindMenu' &&
-    row.item.command?.id === 'rocketbrain.desktop.findInFilesDialog').length, 2);
-  await workbench.commands.executeCommand('rocketbrain.desktop.findInFilesDialog');
-  assert.equal(dialog().attributes.get('aria-label'), 'Find in Files');
-  assert.equal(field('File mask pattern').placeholder, '*.sql,!generated/**');
-  field('Text to find').value = 'customer'; field('Text to find').listeners.get('input')();
-  field('File mask').checked = true; field('File mask').listeners.get('change')();
-  field('File mask pattern').value = '*.sql'; field('File mask pattern').listeners.get('input')();
-  await new Promise(resolve => setTimeout(resolve, 225)); await flush();
-  assert.equal(searches.length, 1);
-  assert.equal(searches[0].onlyFileScheme, true);
-  assert.equal(searches[0].contentPattern.pattern, 'customer');
-  assert.deepEqual(Object.keys(searches[0].includePattern), ['**/*.sql']);
-  assert.equal(descendants(dialog()).some(element => element.textContent === 'report.sql:4'), true);
-  descendants(dialog()).find(element => element.className === 'rb-find-files-row').click(); await flush();
-  assert.equal(dialog(), undefined);
-  assert.equal(opened[0][0].path, resource.path);
-  assert.equal(opened[0][1].selection.start.line, 3);
-});
-
-test('DataGrip Replace in Files transfers SQL replacement for review and Escape leaves files untouched', async () => {
-  const calls = [];
-  const searchView = { searchAndReplaceWidget: {
-    toggleReplace(value) { calls.push(['replace-visible', value]); },
-    focus() { calls.push(['focus']); },
-  }, setSearchParameters(options) { calls.push(['parameters', options]); },
-  toggleQueryDetails(moveFocus, show) { calls.push(['details', moveFocus, show]); } };
-  const workbench = createWorkbench('datagrip', false, 1, [], {
-    workspaceFolders: [{ uri: { scheme: 'file', path: '/project' } }], searchView,
-  });
-  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
-  const dialog = () => workbench.root.querySelector('.rb-find-files-backdrop')?.children[0];
-  const field = label => descendants(dialog()).find(element => element.attributes.get('aria-label') === label);
-  const button = label => descendants(dialog()).find(element => element.tag === 'button' && element.textContent === label);
-  await workbench.commands.executeCommand('rocketbrain.desktop.replaceInFilesDialog');
-  field('Text to find').value = 'old'; field('Text to find').listeners.get('input')();
-  field('Replace with').value = 'new';
-  field('File mask').checked = true; field('File mask').listeners.get('change')();
-  field('File mask pattern').value = '*.sql'; field('File mask pattern').listeners.get('input')();
-  dialog().listeners.get('keydown')({ key: 'Escape', preventDefault() {}, stopPropagation() {} });
-  assert.equal(dialog(), undefined);
-  assert.equal(calls.length, 0);
-  await workbench.commands.executeCommand('rocketbrain.desktop.replaceInFilesDialog');
-  field('Text to find').value = 'old'; field('Text to find').listeners.get('input')();
-  field('Replace with').value = 'new';
-  field('File mask').checked = true; field('File mask').listeners.get('change')();
-  field('File mask pattern').value = '*.sql'; field('File mask pattern').listeners.get('input')();
-  await new Promise(resolve => setTimeout(resolve, 225)); await flush();
-  button('Open in Find Window').click(); await flush();
-  assert.deepEqual(calls.map(row => row[0]), ['replace-visible', 'parameters', 'details', 'focus']);
-  assert.equal(calls[1][1].query, 'old');
-  assert.equal(calls[1][1].replace, 'new');
-  assert.equal(calls[1][1].filesToInclude, '*.sql');
-  assert.equal(workbench.events.some(row => row[0] === 'command' && row[1] === 'workbench.action.replaceInFiles'), false);
-});
-
-test('Find in Files reports a project-folder requirement in an empty DataGrip project', async () => {
-  let searches = 0;
-  const workbench = createWorkbench('datagrip', false, 0, [], {
-    workspaceFolders: [], searchService: { async textSearch() { searches++; return { results: [] }; } },
-  });
-  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
-  await workbench.commands.executeCommand('rocketbrain.desktop.findInFilesDialog');
-  const dialog = workbench.root.querySelector('.rb-find-files-backdrop')?.children[0];
-  assert.ok(dialog);
-  assert.equal(descendants(dialog).find(element => element.className === 'rb-find-files-status').textContent,
-    'Open or attach a local project folder to search files.');
-  assert.equal(descendants(dialog).find(element => element.textContent === 'Open in Find Window').disabled, true);
-  assert.equal(searches, 0);
 });
 
 const dataSourcesBackdrop = workbench => workbench.auxiliaryWindows
@@ -3972,53 +3712,9 @@ test('Code, Refactor, Build and Tools main menus follow the recorded IntelliJ ID
   assert.ok(ids(extractRow().submenu.id).includes('rocketbrain.java.extractMethod'));
 });
 
-test('DataGrip Copy dialog keeps the documented field order, browse shortcut, cancel, and reopen choices', async () => {
-  const chosen = String.raw`C:\project\archive`;
-  const picks = [];
-  const workbench = createWorkbench('datagrip', false, 1, [], {
-    fileDialogService: { async showOpenDialog(options) {
-      picks.push(options);
-      return [{ fsPath: chosen }];
-    } },
-  });
-  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
-  const dialog = () => workbench.root.querySelector('.rb-dialog-backdrop')?.children[0];
-  const button = label => descendants(dialog()).find(element => element.tag === 'button' && element.textContent === label);
-  const request = { name: 'source.sql', directory: String.raw`C:\project`,
-    destinations: [{ label: 'project', path: String.raw`C:\project` }] };
-  assert.ok(workbench.menuRegistry.getMenuItems({ id: 'RocketbrainRefactorMenu' })
-    .some(item => item.command?.id === 'rocketbrain.db.files.copyItem'));
-  const first = workbench.commands.executeCommand('rocketbrain.desktop.copyProjectFileDialog', request);
-  assert.equal(dialog().attributes.get('aria-label'), 'Copy');
-  assert.deepEqual(descendants(dialog()).filter(element => element.className === 'rb-dialog-caption')
-    .map(element => element.textContent), ['New name', 'To directory', 'Open in editor']);
-  assert.ok(descendants(dialog()).some(element => element.className.includes('rb-dialog-form-single')));
-  button('Cancel').click();
-  assert.equal((await first).action, 'cancel');
-  assert.equal(dialog(), undefined);
-  const reopened = workbench.commands.executeCommand('rocketbrain.desktop.copyProjectFileDialog', request);
-  const name = descendants(dialog()).find(element => element.tag === 'input' && element.type === 'text');
-  const directory = descendants(dialog()).find(element => element.tag === 'select');
-  const open = descendants(dialog()).find(element => element.tag === 'input' && element.type === 'checkbox');
-  assert.equal(name.value, 'source.sql');
-  assert.equal(directory.value, String.raw`C:\project`);
-  assert.equal(open.checked, true);
-  let prevented = false;
-  directory.listeners.get('keydown')({ key: 'Enter', shiftKey: true,
-    preventDefault() { prevented = true; }, stopPropagation() {} });
-  await flush();
-  assert.equal(prevented, true);
-  assert.equal(picks[0].title, 'Select target directory');
-  assert.equal(picks[0].canSelectFolders, true);
-  assert.equal(picks[0].canSelectFiles, false);
-  assert.equal(directory.value, chosen);
-  name.value = 'copied.sql'; open.checked = false;
-  button('OK').click();
-  const copied = await reopened;
-  assert.equal(copied.action, 'copy');
-  assert.equal(copied.values.newName, 'copied.sql');
-  assert.equal(copied.values.directory, chosen);
-  assert.equal(copied.values.openInEditor, false);
+test('Copy… of DataGrip copies the item of the Files view', () => {
+  const workbench = createWorkbench('datagrip', false, 1);
+  assert.ok(workbench.menuRegistry.getMenuItems({ id: 'RocketbrainRefactorMenu' }).some(item => item.command?.id === 'rocketbrain.db.files.copyItem'));
 });
 
 test('failed Main Toolbar persistence keeps the Settings draft and the current header', async () => {
@@ -5208,7 +4904,7 @@ test('Search Everywhere header and Navigate entry open one central popup with ta
   button('Files').click(); await flush();
   button('Open in Find').click(); await flush();
   assert.equal(dialog(), undefined);
-  assert.ok(workbench.events.some(event => event[1] === 'workbench.action.findInFiles' && event[2]?.query === 'needle'));
+  assert.ok(workbench.events.some(event => event[1] === 'rocketbrain.desktop.findWindow.show' && event[2]?.text === 'needle'));
 });
 
 test('Search Everywhere Text filter exposes case, word and regex controls to its collector', async () => {
@@ -5236,11 +4932,9 @@ test('Search Everywhere Text filter exposes case, word and regex controls to its
   const input = find(element => element.attributes.get('aria-label') === 'Search Everywhere query');
   input.value = 'n\\w+dle'; input.listeners.get('input')(); button('Text').click(); await flush();
   button('Open in Find').click(); await flush();
-  const findCommand = workbench.events.find(event => event[1] === 'workbench.action.findInFiles');
-  assert.equal(findCommand[2].query, 'n\\w+dle');
-  assert.equal(findCommand[2].isRegex, true);
-  assert.equal(findCommand[2].isCaseSensitive, true);
-  assert.equal(findCommand[2].matchWholeWord, true);
+  const findCommand = workbench.events.find(event => event[1] === 'rocketbrain.desktop.findWindow.show');
+  assert.equal(findCommand[2].text, 'n\\w+dle');
+  assert.deepEqual([findCommand[2].regex, findCommand[2].matchCase, findCommand[2].words], [true, true, true]);
 });
 
 test('DataGrip Search Everywhere filters current database kinds without claiming All Places', async () => {
@@ -5370,11 +5064,8 @@ test('Search Everywhere Text handoff preserves file types and starts a scoped Fi
   sqlCheckbox.checked = true; sqlCheckbox.listeners.get('change')(); await flush();
   assert.equal(button('Open in Find').disabled, false);
   button('Open in Find').click(); await flush();
-  const findCommand = workbench.events.find(event => event[1] === 'workbench.action.findInFiles');
-  assert.deepEqual(JSON.parse(JSON.stringify(findCommand[2])), { query: 'order', isCaseSensitive: false,
-    matchWholeWord: false, isRegex: false, filesToInclude: '**/*.{sql}',
-    filesToExclude: '**/{node_modules,.git}/**', showIncludesExcludes: true,
-    triggerSearch: true });
+  const findCommand = workbench.events.find(event => event[1] === 'rocketbrain.desktop.findWindow.show');
+  assert.deepEqual(JSON.parse(JSON.stringify(findCommand[2])), { text: 'order', matchCase: false, words: false, regex: false, mask: '*.sql' });
 });
 
 test('Search Everywhere discards late results and Escape closes the popup session', async () => {

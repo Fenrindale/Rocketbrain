@@ -45,6 +45,9 @@ function controlWindows() {
 test('Workbench Java and Database action targets resolve to a declared or registered command', () => {
   const sources = sourceFiles(path.join(root, 'src')).map(file => [file, fs.readFileSync(file, 'utf8')]);
   const native = new Set([...modules.matchAll(/CommandsRegistry\.registerCommand\('([^']+)'/gu)].map(match => match[1]));
+  // Find in Files registers its commands from a table (rocketbrainFindConnect.ts).
+  assert.ok(modules.includes('CommandsRegistry.registerCommand(`rocketbrain.desktop.${name}`, action'));
+  for (const [, name] of modules.matchAll(/(\w+Dialog): asked\(/gu)) native.add(`rocketbrain.desktop.${name}`);
   const commands = [...controlCommands()].filter(id => id.startsWith('rocketbrain.'));
   const unresolved = commands.filter(id => !commandIds.has(id) && !native.has(id) &&
     !(id.startsWith('rocketbrain.desktop.navigationBar.') &&
@@ -105,7 +108,7 @@ test('Workbench view providers have manifest entries', () => {
       if (id?.startsWith('rocketbrain.')) providers.push({ id, file: path.relative(root, file) });
     }
   }
-  // The Debug and Run windows are drawn by the workbench, so they have no provider here.
-  assert.ok(providers.length >= 26, 'the test must enumerate actual view providers');
+  // The Debug and Run windows and the test results are drawn by the workbench, so they have no provider here.
+  assert.ok(providers.length >= 25, `the test must enumerate actual view providers, not ${providers.length}`);
   assert.deepEqual(providers.filter(item => !viewIds.has(item.id)), []);
 });

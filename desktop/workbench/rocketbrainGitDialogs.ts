@@ -10,11 +10,15 @@ export interface GitDialogHost {
 	menu(point: { x: number; y: number }, label: string, entries: RecordedMenuEntry[]): void;
 	pickFile(file: string): Promise<string | undefined>;
 	pickFolder(folder: string): Promise<string | undefined>;
+	// Where the focus goes when the dialog closes; what had it before when this is missing.
+	focusBack?(previous: HTMLElement | null): void;
 }
 export interface GitFile { status: string; path: string; previous?: string; merged?: boolean }
 export interface GitTreeRow {
 	key: string; text: string; icon?: string; color?: string; file?: string; detail?: string; right?: string;
 	parts?: { text: string; color: string }[]; arrow?: boolean; gap?: boolean; rows?: GitTreeRow[]; data?: unknown;
+	// The text in parts of their own look, and a class of the row.
+	pieces?: readonly { text: string; className?: string }[]; className?: string;
 }
 export const gitPart = <K extends keyof HTMLElementTagNameMap>(document: Document, tag: K, className = '', text = ''): HTMLElementTagNameMap[K] => {
 	const element = document.createElement(tag);
@@ -61,7 +65,7 @@ export function createGitTree(document: Document, options: {
 		for (const key of chosen) if (!visible.has(key)) chosen.delete(key);
 		const top = node.scrollTop;
 		node.replaceChildren(...shown.map(({ row, level }) => {
-			const line = gitPart(document, 'div', row.gap ? 'rb-gitw-row rb-gitw-gap' : 'rb-gitw-row');
+			const line = gitPart(document, 'div', `rb-gitw-row${row.gap ? ' rb-gitw-gap' : ''}${row.className ? ' ' + row.className : ''}`);
 			line.dataset.key = row.key; line.setAttribute('role', 'treeitem'); line.setAttribute('aria-level', String(level + 1));
 			line.setAttribute('aria-selected', String(chosen.has(row.key))); line.style.paddingLeft = `${6 + 19 * level}px`;
 			const twisty = gitPart(document, 'span', 'rb-gitw-twisty');
@@ -75,7 +79,8 @@ export function createGitTree(document: Document, options: {
 			}
 			if (row.icon) { const icon = gitPart(document, 'span', `rb-gitw-icon codicon codicon-${row.icon}`); if (row.color) icon.style.color = row.color; line.append(icon); }
 			const text = gitPart(document, 'span', row.file === undefined ? 'rb-gitw-text' : `rb-gitw-text ${gitFileIcon(row.file)}`);
-			const name = gitPart(document, 'span', '', row.text);
+			const name = gitPart(document, 'span', '', row.pieces ? '' : row.text);
+			if (row.pieces) name.append(...row.pieces.map(piece => gitPart(document, 'span', piece.className, piece.text)));
 			if (row.file !== undefined && row.color) name.style.color = row.color;
 			text.append(name); line.append(text);
 			if (row.detail) line.append(gitPart(document, 'span', 'rb-gitw-detail', row.detail));
@@ -205,7 +210,7 @@ export function gitDialog<T>(host: GitDialogHost, options: { title: string; widt
 		if (finished) return;
 		finished = true;
 		if (host.closeDialog === close) host.closeDialog = outer;
-		backdrop.remove(); previous?.focus?.(); settle(value);
+		backdrop.remove(); if (host.focusBack && !outer) host.focusBack(previous); else previous?.focus?.(); settle(value);
 	};
 	const close = () => finish();
 	const built = build(body, { dialog, accept, footer, finish, say: text => { error.textContent = text ?? ''; error.hidden = !text; } });

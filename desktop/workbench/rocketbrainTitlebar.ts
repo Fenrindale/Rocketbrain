@@ -24,8 +24,6 @@ import { IWorkspaceContextService } from '../../platform/workspace/common/worksp
 import { IWorkspaceTrustManagementService } from '../../platform/workspace/common/workspaceTrust.js';
 import { IAccessibilitySignalService } from '../../platform/accessibilitySignal/browser/accessibilitySignalService.js';
 import { IThemeService } from '../../platform/theme/common/themeService.js';
-import { ISearchService } from '../services/search/common/search.js';
-import type { ISearchConfiguration, ITextQuery } from '../services/search/common/search.js';
 import { IWorkspacesService } from '../../platform/workspaces/common/workspaces.js';
 import { IHostService } from '../services/host/browser/host.js';
 import { IHistoryService } from '../services/history/common/history.js';
@@ -85,6 +83,7 @@ import { connectDebug, debugSoftWrapSetting } from './rocketbrainDebugConnect.js
 import { createRunWidget } from './rocketbrainRunWidget.js';
 import type { RunWidgetHost, RunWidgetState } from './rocketbrainRunWidget.js';
 import { connectGit } from './rocketbrainGitBranches.js';
+import { connectFind } from './rocketbrainFindConnect.js';
 import { createInlayHintsPage, inlayHintOptions, inlayHintsKey, storedInlayHints } from './rocketbrainInlayHintsPage.js';
 import './rocketbrainInspectionProblems.js';
 import './rocketbrainIntentionFilter.js';
@@ -351,13 +350,6 @@ interface DialogField {
 	maxLength?: number;
 	options?: { label: string; value: string }[];
 	disabled?: boolean;
-	browseDirectory?: boolean;
-	// Select the name without its extension when the dialog opens, as the Copy dialogs do.
-	selectStem?: boolean;
-	// Values a text field offers in its drop-down while staying editable, like the originals' editable combo boxes.
-	suggestions?: string[];
-	// A check box in the button row, left of the buttons, as Open in editor sits in the Copy dialogs.
-	footer?: boolean;
 }
 
 interface DialogRequest {
@@ -366,8 +358,6 @@ interface DialogRequest {
 	fields: DialogField[];
 	actions: { id: string; label: string; primary?: boolean }[];
 	singleColumn?: boolean;
-	// The originals' help button at the left of the button row. Rocketbrain has no help pages, so it is disabled.
-	help?: boolean;
 }
 
 interface DialogResult {
@@ -512,34 +502,6 @@ interface RunAnythingCatalog {
 	defaultDirectory?: string;
 }
 
-interface FindPreviewRow { resource: URI; line: number; column: number; text: string; }
-type FindPreviewFolderQuery = ITextQuery['folderQueries'][number];
-function findPreviewFolderQuery(folder: URI, config: ISearchConfiguration | undefined): FindPreviewFolderQuery {
-	// Match QueryBuilder.getFolderQueryForRoot: SearchService does not add these folder settings.
-	const excluded = { ...(config?.files?.exclude || {}), ...(config?.search?.exclude || {}) };
-	return { folder,
-		...(Object.keys(excluded).length ? { excludePattern: [{ pattern: excluded }] } : {}),
-		fileEncoding: config?.files?.encoding,
-		disregardIgnoreFiles: !config?.search?.useIgnoreFiles,
-		disregardGlobalIgnoreFiles: !config?.search?.useGlobalIgnoreFiles,
-		disregardParentIgnoreFiles: !config?.search?.useParentIgnoreFiles,
-		ignoreSymlinks: !config?.search?.followSymlinks };
-}
-function findFileMasks(value: string): { include?: Record<string, true>; exclude?: Record<string, true>;
-	filesToInclude?: string; filesToExclude?: string } {
-	if (!value.trim()) return {};
-	const parts = value.split(',').map(part => part.trim());
-	if (parts.length > 12 || parts.some(part => !part || part.length > 80 ||
-		!/^!?[\p{L}\p{N}_.*?-]+$/u.test(part) || part === '!')) {
-		throw new Error('Use up to 12 comma-separated file masks such as *.java,!Test*.java.');
-	}
-	const positive = parts.filter(part => !part.startsWith('!'));
-	const negative = parts.filter(part => part.startsWith('!')).map(part => part.slice(1));
-	const globs = (patterns: string[]) => Object.fromEntries(patterns.map(pattern => [`**/${pattern}`, true])) as Record<string, true>;
-	return { ...(positive.length ? { include: globs(positive), filesToInclude: positive.join(', ') } : {}),
-		...(negative.length ? { exclude: globs(negative), filesToExclude: negative.join(', ') } : {}) };
-}
-
 const settingsPages = createSettingsPages({ mainMenuPlacementStorageKey,
   keepPopupsOpenForToggleItemsStorageKey, hideToolWindowsOnEditorTabDoubleClickStorageKey });
 
@@ -589,6 +551,7 @@ const documentationContainer = 'workbench.view.extension.rocketbrain-java-docume
 const todoContainer = 'workbench.view.extension.rocketbrain-db-todo';
 const dbDocumentationContainer = 'workbench.view.extension.rocketbrain-db-documentation';
 const gitLogContainer = 'workbench.view.extension.rocketbrain-git-log';
+const findContainer = 'workbench.view.extension.rocketbrain-find-panel';
 const gitCommitContainer = 'workbench.view.extension.rocketbrain-git-commit';
 const infrastructureContainer = 'workbench.view.extension.rocketbrain-infrastructure';
 const filesContainer = 'workbench.view.extension.rocketbrain-database-files';
@@ -1658,7 +1621,6 @@ class RocketbrainWorkbench {
 		@IConfigurationService private readonly configuration: IConfigurationService,
 		@IActionWidgetService private readonly actionWidgets: IActionWidgetService,
 		@IWebviewService private readonly webviews: IWebviewService,
-		@ISearchService private readonly searchService: ISearchService,
 		@IHostService private readonly hostService: IHostService,
 		@IStatusbarService private readonly statusbar: IStatusbarService,
 		@ITextFileService private readonly textFiles: ITextFileService,
@@ -1943,8 +1905,8 @@ class RocketbrainWorkbench {
 			{ label: 'SQL Generator', icon: 'wand', category: 'Query', command: 'rocketbrain.db.sqlGenerator', enabled: connected },
 		);
 		this.commonActions.push(
-			{ label: 'Find in Files', icon: 'search', category: 'Find', command: 'workbench.action.findInFiles' },
-			{ label: 'Replace in Files', icon: 'replace', category: 'Find', command: 'workbench.action.replaceInFiles' },
+			{ label: 'Find in Files', icon: 'search', category: 'Find', command: 'rocketbrain.desktop.findInFilesDialog' },
+			{ label: 'Replace in Files', icon: 'replace', category: 'Find', command: 'rocketbrain.desktop.replaceInFilesDialog' },
 			{ label: 'Show Bookmarks', icon: 'bookmark', category: 'Navigate', command: 'rocketbrain.bookmarks.show' },
 			{ label: 'Toggle Line Bookmark', icon: 'bookmark', category: 'Navigate', command: 'rocketbrain.bookmarks.toggle' },
 			{ label: 'Show Git Log', icon: 'git-branch', category: 'Version Control', command: 'rocketbrain.vcs.log.show', enabled: trusted },
@@ -2486,50 +2448,14 @@ class RocketbrainWorkbench {
 		}));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.refusalDialog', (_, title: string, detail: string) =>
 			showRefusalDialog(this.fileActionsHost(), String(title).slice(0, 200), String(detail ?? '').slice(0, 2000))));
-		connectProjectDialogs<URI>({ dialogs: this.fileActionsHost(), run: (command, ...args) => this.commands.executeCommand(command, ...args),
+		connectProjectDialogs<URI>({ dialogs: Object.assign(this.fileActionsHost(), { focusBack: (previous: HTMLElement | null) => this.focusBack(previous) }), run: (command, ...args) => this.commands.executeCommand(command, ...args),
 			command: (id, run) => this.disposables.add(CommandsRegistry.registerCommand(id, (accessor, request: unknown) => run(request, accessor.get(IClipboardService)))) });
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.newEditorConfigDialog', () => showEditorConfigDialog(this.fileActionsHost())));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.newResourceBundleDialog', (_, request?: { locales?: string[] }) =>
 			showResourceBundleDialog(this.fileActionsHost(), Array.isArray(request?.locales) ? request.locales.filter(validLocale).slice(0, 200) : [])));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.showFilePath', (_, resource?: URI) => this.showFilePath(resource)));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.stretchTool', (_, direction: StretchDirection) => this.stretchTool(direction)));
-		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.promptForm', (accessor, request: DialogRequest) =>
-			this.promptForm(request, accessor.get(IFileDialogService))));
-		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.copyProjectFileDialog', (accessor,
-			request: { name: string; directory: string; destinations: { label: string; path: string }[] }) => {
-			// DataGrip's Copy (F5, Save As…) and IntelliJ IDEA's Copy for a file that is not a class.
-			if (!request || typeof request.name !== 'string' ||
-				typeof request.directory !== 'string' || !Array.isArray(request.destinations) ||
-				request.destinations.length > 100 || request.destinations.some(row => !row ||
-					typeof row.label !== 'string' || typeof row.path !== 'string' || row.path.length > 8192)) {
-				throw new Error('Choose a project file to copy.');
-			}
-			const separator = request.directory.includes('\\') || !request.directory.includes('/') ? '\\' : '/';
-			return this.promptForm({ title: 'Copy', singleColumn: true,
-				description: `Copy file ${request.directory.replace(/[\\/]+$/, '').replace(/^[a-z]:/, drive => drive.toUpperCase())}${separator}${request.name}`, fields: [
-				{ name: 'newName', label: 'New name', type: 'text', value: request.name, required: true, maxLength: 255, selectStem: true },
-				{ name: 'directory', label: 'To directory', type: 'select', value: request.directory,
-					options: request.destinations.map(row => ({ label: row.label, value: row.path })), browseDirectory: true },
-				{ name: 'openInEditor', label: 'Open in editor', type: 'checkbox', value: true, footer: true },
-			], actions: [{ id: 'copy', label: 'OK', primary: true }, { id: 'cancel', label: 'Cancel' }], help: true },
-				accessor.get(IFileDialogService));
-		}));
-		// IntelliJ IDEA's Copy Class (F5 on a class): New name, Destination package and Open in editor.
-		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.copyClassDialog', (_,
-			request: { qualifiedName: string; name: string; packageName: string; packages: string[] }) => {
-			if (this.currentMode() !== 'java' || !request || typeof request.qualifiedName !== 'string' || request.qualifiedName.length > 1024 ||
-				typeof request.name !== 'string' || request.name.length > 255 || typeof request.packageName !== 'string' ||
-				request.packageName.length > 1024 || !Array.isArray(request.packages) || request.packages.length > 100 ||
-				request.packages.some(name => typeof name !== 'string' || name.length > 1024)) {
-				throw new Error('Choose a Java class to copy.');
-			}
-			return this.promptForm({ title: 'Copy Class', singleColumn: true, description: `Copy class ${request.qualifiedName}`, fields: [
-				{ name: 'newName', label: 'New name', type: 'text', value: request.name, required: true, maxLength: 255, selectStem: true },
-				{ name: 'destinationPackage', label: 'Destination package', type: 'text', value: request.packageName, maxLength: 1024,
-					suggestions: request.packages },
-				{ name: 'openInEditor', label: 'Open in editor', type: 'checkbox', value: true, footer: true },
-			], actions: [{ id: 'copy', label: 'OK', primary: true }, { id: 'cancel', label: 'Cancel' }], help: true });
-		}));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.promptForm', (_, request: DialogRequest) => this.promptForm(request)));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.confirmDropDialog',
 			(_, request: ConfirmDropRequest) => this.confirmDropDialog(request)));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.createDatabaseObjectDialog',
@@ -2632,10 +2558,6 @@ class RocketbrainWorkbench {
 			(_, options?: { tab?: SearchEverywhereTab }) => this.openSearchEverywhereDialog(options)));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.runAnythingDialog', () =>
 			this.openRunAnythingDialog()));
-		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.findInFilesDialog', () =>
-			this.openFindFilesDialog(false)));
-		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.replaceInFilesDialog', () =>
-			this.openFindFilesDialog(true)));
 		const recordToolFocus = (event?: FocusEvent) => {
 			this.recordToolFocus();
 			if (event) { this.markActiveToolWindow(event.target); this.recordLastPlace(event.target); }
@@ -2756,6 +2678,12 @@ class RocketbrainWorkbench {
 			pane: () => (this.views.getActiveViewPaneContainerWithId?.(gitLogContainer) as unknown as { panes?: readonly { element?: HTMLElement }[] } | null)?.panes?.[0]?.element,
 			read: key => this.layoutStorage?.getItem(key) ?? null, write: (key, value) => { try { this.layoutStorage?.setItem(key, value); } catch { /* Keep the current window choice. */ } } });
 		this.disposables.add(this.git);
+		this.finding = connectFind({ root: this.root, dialogs: this.fileActionsHost(), run: (command, ...args) => this.commands.executeCommand(command, ...args),
+			menu: (point, label, entries) => { this.closeToolWindowMenu?.(); this.closeToolWindowMenu = showRecordedMenu(this.root, point, label, entries); },
+			prompt: (severity, message, choices) => void this.notifications.prompt(severity, message, choices), mode: () => this.currentMode(), changed: () => this.updateToolWindowHeaders(),
+			pane: () => (this.views.getActiveViewPaneContainerWithId?.(findContainer)?.getView?.('rocketbrain.java.findResults') as unknown as { element?: HTMLElement } | undefined)?.element,
+			read: key => this.layoutStorage?.getItem(key) ?? null, write: (key, value) => { try { this.layoutStorage?.setItem(key, value); } catch { /* Keep the current window choice. */ } } });
+		this.disposables.add(this.finding);
 		this.debugging = connectDebug({ root: this.root, dialogs: this.fileActionsHost(), run: (command, ...args) => this.commands.executeCommand(command, ...args),
 			menu: (point, label, entries) => { const own = this.runDetachedHost?.auxiliary; this.closeToolWindowMenu?.(); this.closeToolWindowMenu = showRecordedMenu(own?.window.document.hasFocus() ? own.container : this.root, point, label, entries); },
 			closeMenu: () => this.closeToolWindowMenu?.(), prompt: (severity, message, choices) => void this.notifications.prompt(severity, message, choices),
@@ -3106,7 +3034,20 @@ class RocketbrainWorkbench {
 		});
 	}
 
-	private promptForm(request: DialogRequest, fileDialog?: IFileDialogService): Promise<DialogResult | undefined> {
+	// A dialog opened from a menu row had the row's focus, which is gone with the menu. The originals return to the editor
+	// then, as they do after a key opened the dialog there.
+	private focusBack(previous: HTMLElement | null): void {
+		const gone = !previous || previous === previous.ownerDocument?.body || previous.isConnected === false ||
+			typeof previous.closest === 'function' && Boolean(previous.closest('.monaco-menu-container, .menubar'));
+		// A maximized tool window hides the editor, so the focus goes back to that tool window instead.
+		if (!gone) previous.focus?.();
+		else if (this.layout.isPanelMaximized?.() && this.layout.isVisible(Parts.PANEL_PART)) {
+			this.layout.focusPart(Parts.PANEL_PART, this.root.ownerDocument.defaultView!);
+		}
+		else (this.editors.activeTextEditorControl as ICodeEditor | undefined)?.focus?.();
+	}
+
+	private promptForm(request: DialogRequest): Promise<DialogResult | undefined> {
 		if (this.closeDialog || !request || typeof request.title !== 'string' || request.title.length > 160 ||
 			!Array.isArray(request.fields) || request.fields.length > 24 || !Array.isArray(request.actions) ||
 			request.actions.length < 1 || request.actions.length > 5) {
@@ -3119,11 +3060,7 @@ class RocketbrainWorkbench {
 				!['text', 'password', 'number', 'checkbox', 'select'].includes(field.type) ||
 				field.type === 'select' && (!Array.isArray(field.options) || field.options.length > 100 ||
 					field.options.some(option => typeof option?.label !== 'string' || typeof option.value !== 'string' ||
-						option.value.length > 8192)) ||
-				field.browseDirectory === true && (field.type !== 'select' || !fileDialog) ||
-				field.suggestions !== undefined && (field.type !== 'text' || !Array.isArray(field.suggestions) || field.suggestions.length > 100 ||
-					field.suggestions.some(value => typeof value !== 'string' || value.length > 1024)) ||
-				field.footer === true && field.type !== 'checkbox') {
+						option.value.length > 8192))) {
 				throw new Error('The dialog contains an invalid field.');
 			}
 			names.add(field.name);
@@ -3149,7 +3086,6 @@ class RocketbrainWorkbench {
 		}
 		const form = this.element('form', request.singleColumn ? 'rb-dialog-form rb-dialog-form-single' : 'rb-dialog-form');
 		const controls = new Map<string, HTMLInputElement | HTMLSelectElement>();
-		const footerFields: HTMLElement[] = [];
 		for (const field of request.fields) {
 			const label = this.element('label', 'rb-dialog-field');
 			const caption = this.element('span', 'rb-dialog-caption');
@@ -3171,63 +3107,13 @@ class RocketbrainWorkbench {
 				control.value = typeof field.value === 'string' ? field.value : '';
 			}
 			if (field.placeholder) control.setAttribute('placeholder', field.placeholder.slice(0, 160));
-			let suggestions: HTMLDataListElement | undefined;
-			if (field.suggestions?.length) {
-				suggestions = this.element('datalist', '');
-				suggestions.id = `rb-dialog-${field.name}-suggestions`;
-				for (const value of field.suggestions) {
-					const option = this.element('option', '');
-					option.value = value;
-					suggestions.append(option);
-				}
-				control.setAttribute('list', suggestions.id);
-			}
 			control.required = field.required === true;
 			control.disabled = field.disabled === true;
-			if (field.footer) {
-				label.className = 'rb-dialog-footer-field';
-				label.replaceChildren(control, caption);
-				footerFields.push(label);
-				controls.set(field.name, control);
-				continue;
-			}
-			if (field.browseDirectory) {
-				const browse = this.element('button', 'rb-dialog-button rb-dialog-browse');
-				browse.type = 'button'; browse.textContent = '…';
-				browse.setAttribute('aria-label', 'Browse target directory');
-				const chooseDirectory = () => { void (async () => {
-					const picked = await fileDialog!.showOpenDialog({ title: 'Select target directory',
-						canSelectFiles: false, canSelectFolders: true, canSelectMany: false,
-						defaultUri: URI.file(control.value) });
-					if (!picked?.[0] || !this.root.contains(backdrop)) return;
-					const chosen = picked[0].fsPath;
-					if (!chosen || chosen.length > 8192) return;
-					if (field.type === 'select' && ![...control.children].some(option => (option as HTMLOptionElement).value === chosen)) {
-						const option = this.element('option', ''); option.value = chosen; option.textContent = chosen;
-						control.append(option);
-					}
-					control.value = chosen; control.focus();
-				})().catch(error => this.notifications.error(error)); };
-				browse.addEventListener('click', chooseDirectory);
-				control.addEventListener('keydown', event => {
-					if (event.key === 'Enter' && event.shiftKey) {
-						event.preventDefault(); event.stopPropagation(); chooseDirectory();
-					}
-				});
-				const pair = this.element('div', 'rb-dialog-browse-row'); pair.append(control, browse);
-				label.append(pair);
-			} else label.append(control);
-			if (suggestions) label.append(suggestions);
+			label.append(control);
 			form.append(label);
 			controls.set(field.name, control);
 		}
-		const footer = this.element('div', request.help || footerFields.length ? 'rb-dialog-actions rb-dialog-actions-with-help' : 'rb-dialog-actions');
-		if (request.help) {
-			const help = this.element('button', 'rb-dialog-button rb-dialog-help');
-			help.type = 'button'; help.textContent = '?'; help.disabled = true; help.setAttribute('aria-label', 'Help');
-			footer.append(help);
-		}
-		footer.append(...footerFields);
+		const footer = this.element('div', 'rb-dialog-actions');
 		const buttons: HTMLButtonElement[] = [];
 		for (const action of request.actions) {
 			const button = this.element('button', 'rb-dialog-button');
@@ -3249,16 +3135,7 @@ class RocketbrainWorkbench {
 				finished = true;
 				this.closeDialog = undefined;
 				backdrop.remove();
-				// A dialog opened from a menu row had the row's focus, which is gone with the menu. The originals return to
-				// the editor then, as they do after a key opened the dialog there.
-				const gone = !previous || previous === previous.ownerDocument?.body || previous.isConnected === false ||
-					typeof previous.closest === 'function' && Boolean(previous.closest('.monaco-menu-container, .menubar'));
-				// A maximized tool window hides the editor, so the focus goes back to that tool window instead.
-				if (!gone) previous.focus?.();
-				else if (this.layout.isPanelMaximized?.() && this.layout.isVisible(Parts.PANEL_PART)) {
-					this.layout.focusPart(Parts.PANEL_PART, this.root.ownerDocument.defaultView!);
-				}
-				else (this.editors.activeTextEditorControl as ICodeEditor | undefined)?.focus?.();
+				this.focusBack(previous);
 				resolve(result);
 			};
 			this.closeDialog = () => finish();
@@ -3300,12 +3177,6 @@ class RocketbrainWorkbench {
 				buttons.find(button => button.classList.contains('rb-dialog-primary'))?.click();
 			});
 			(controls.values().next().value ?? buttons[0]).focus();
-			const stem = request.fields.find(field => field.selectStem && field.type === 'text');
-			const stemControl = stem && controls.get(stem.name);
-			if (stemControl instanceof HTMLInputElement) {
-				const dot = stemControl.value.lastIndexOf('.');
-				stemControl.setSelectionRange?.(0, dot > 0 ? dot : stemControl.value.length);
-			}
 		});
 	}
 
@@ -7267,6 +7138,7 @@ class RocketbrainWorkbench {
 	// The usages, inheritors and author beside a declaration, and who wrote every line at the left (rocketbrainCodeVision.ts).
 	private codeVision!: ReturnType<typeof createCodeVision>;
 	private debugging?: ReturnType<typeof connectDebug>; // The Run and Debug tool windows (rocketbrainDebugConnect.ts).
+	private finding!: ReturnType<typeof connectFind>; // Find in Files and the Find tool window (rocketbrainFindConnect.ts).
 	private git!: ReturnType<typeof connectGit>; // The Git tool window and the Branches popup (rocketbrainGitBranches.ts).
 	private connectCodeVision(): void {
 		const annotatedContext = this.context.createKey<boolean>(annotatedKey, false);
@@ -14161,202 +14033,6 @@ class RocketbrainWorkbench {
 		updateContext(); updateFooter(); input.focus();
 	}
 
-	private openFindFilesDialog(replace: boolean): void {
-		if (this.closeDialog || this.disposed) return;
-		const configuredPreviewMax = this.configuration.getValue<number>('rocketbrain.workbench.findPreviewMaxResults');
-		const previewMax = Number.isInteger(configuredPreviewMax) && configuredPreviewMax >= 1 && configuredPreviewMax <= 10000
-			? configuredPreviewMax : 100;
-		const folders = this.workspace.getWorkspace().folders.filter(folder => folder.uri.scheme === 'file');
-		const databaseMode = this.currentMode() === 'database';
-		const document = this.root.ownerDocument;
-		const window = document.defaultView!;
-		const previous = document.activeElement as HTMLElement | null;
-		const backdrop = this.element('div', 'rb-clone-backdrop rb-find-files-backdrop');
-		const dialog = this.element('div', 'rb-clone-dialog rb-find-files-dialog');
-		dialog.setAttribute('role', 'dialog'); dialog.setAttribute('aria-modal', 'true');
-		dialog.setAttribute('aria-label', replace ? 'Replace in Files' : 'Find in Files');
-		const heading = this.element('div', 'rb-find-files-heading');
-		const title = this.element('strong', ''); title.textContent = replace ? 'Replace in Files' : 'Find in Files';
-		const closeButton = this.element('button', 'rb-clone-close'); closeButton.type = 'button';
-		closeButton.textContent = '×'; closeButton.setAttribute('aria-label', 'Close Find in Files');
-		heading.append(title, closeButton);
-		const form = this.element('div', 'rb-find-files-form');
-		const searchInput = this.element('input', 'rb-find-files-input'); searchInput.type = 'search';
-		searchInput.placeholder = 'Text to find'; searchInput.setAttribute('aria-label', 'Text to find');
-		const searchLabel = this.element('label', 'rb-find-files-field');
-		const searchName = this.element('span', ''); searchName.textContent = 'Find';
-		searchLabel.append(searchName, searchInput); form.append(searchLabel);
-		let replacement: HTMLInputElement | undefined;
-		if (replace) {
-			replacement = this.element('input', 'rb-find-files-input'); replacement.type = 'text';
-			replacement.placeholder = 'Replace with'; replacement.setAttribute('aria-label', 'Replace with');
-			const label = this.element('label', 'rb-find-files-field');
-			const name = this.element('span', ''); name.textContent = 'Replace';
-			label.append(name, replacement); form.append(label);
-		}
-		const controls = this.element('div', 'rb-find-files-controls');
-		const checkbox = (label: string) => {
-			const wrapper = this.element('label', 'rb-find-files-check');
-			const input = this.element('input', ''); input.type = 'checkbox'; input.setAttribute('aria-label', label);
-			const name = this.element('span', ''); name.textContent = label;
-			wrapper.append(input, name); controls.append(wrapper); return input;
-		};
-		const matchCase = checkbox('Match case');
-		const wholeWords = checkbox('Words');
-		const regex = checkbox('Regex');
-		const maskEnabled = checkbox('File mask');
-		const maskInput = this.element('input', 'rb-find-files-mask'); maskInput.type = 'text';
-		maskInput.placeholder = databaseMode ? '*.sql,!generated/**' : '*.java,*.xml,!Test*.java';
-		maskInput.setAttribute('aria-label', 'File mask pattern');
-		maskInput.disabled = true; controls.append(maskInput);
-		const preview = this.element('div', 'rb-find-files-preview'); preview.setAttribute('role', 'listbox');
-		preview.setAttribute('aria-label', 'Find in Files preview');
-		const footer = this.element('div', 'rb-find-files-footer');
-		const status = this.element('span', 'rb-find-files-status'); status.setAttribute('role', 'status');
-		const openButton = this.element('button', 'rb-find-files-button'); openButton.type = 'button';
-		openButton.textContent = 'Open in Find Window'; openButton.disabled = true;
-		const cancelButton = this.element('button', 'rb-find-files-button'); cancelButton.type = 'button';
-		cancelButton.textContent = 'Cancel'; footer.append(status, openButton, cancelButton);
-		dialog.append(heading, form, controls, preview, footer); backdrop.append(dialog); this.root.append(backdrop);
-		let generation = 0, timer: number | undefined, cancellation: CancellationTokenSource | undefined;
-		let closed = false, busy = false, rows: FindPreviewRow[] = [], limitHit = false, message = '';
-		const stopSearch = () => { cancellation?.cancel(); cancellation?.dispose(); cancellation = undefined; };
-		const close = () => {
-			if (closed) return;
-			closed = true; ++generation;
-			if (timer !== undefined) window.clearTimeout(timer);
-			stopSearch(); backdrop.remove();
-			if (this.closeDialog === close) this.closeDialog = undefined;
-			previous?.focus?.();
-		};
-		this.closeDialog = close;
-		const updateStatus = () => {
-			status.textContent = message || (busy ? 'Searching…' : searchInput.value
-				? `${rows.length}${limitHit ? '+' : ''} matching lines` : 'Type to find text.');
-			openButton.disabled = !searchInput.value || busy || !!message;
-		};
-		const showRows = () => {
-			preview.replaceChildren();
-			for (const row of rows) {
-				const button = this.element('button', 'rb-find-files-row'); button.type = 'button';
-				button.setAttribute('role', 'option');
-				const location = this.element('span', 'rb-find-files-location');
-				location.textContent = `${row.resource.path.split('/').at(-1)}:${row.line}`;
-				const text = this.element('span', 'rb-find-files-snippet'); text.textContent = row.text;
-				button.append(location, text);
-				button.addEventListener('click', () => {
-					close();
-					void this.commands.executeCommand('vscode.open', row.resource, { selection: {
-						start: { line: row.line - 1, character: row.column - 1 },
-						end: { line: row.line - 1, character: row.column - 1 }
-					} }).catch(error => this.notifications.error(error));
-				});
-				preview.append(button);
-			}
-			updateStatus();
-		};
-		const schedule = () => {
-			const ticket = ++generation;
-			if (timer !== undefined) window.clearTimeout(timer);
-			stopSearch(); rows = []; limitHit = false; busy = false; message = '';
-			if (!folders.length) {
-				message = 'Open or attach a local project folder to search files.'; showRows(); return;
-			}
-			const pattern = searchInput.value;
-			if (!pattern) { showRows(); return; }
-			if (pattern.length > 500) { message = 'Search text is limited to 500 characters.'; showRows(); return; }
-			let masks: ReturnType<typeof findFileMasks>;
-			try { masks = findFileMasks(maskEnabled.checked ? maskInput.value : ''); }
-			catch (error) { message = String(error instanceof Error ? error.message : error); showRows(); return; }
-			busy = true; updateStatus();
-			timer = window.setTimeout(() => {
-				timer = undefined;
-				const source = new CancellationTokenSource(); cancellation = source;
-				const search: ITextQuery = { type: 2,
-					folderQueries: folders.map(folder => findPreviewFolderQuery(folder.uri,
-						this.configuration.getValue<ISearchConfiguration>({ resource: folder.uri }))),
-					contentPattern: { pattern, isRegExp: regex.checked, isWordMatch: wholeWords.checked,
-						isCaseSensitive: matchCase.checked }, maxResults: previewMax + 1, onlyFileScheme: true,
-					previewOptions: { matchLines: 1, charsPerLine: 260 },
-					...(masks.include ? { includePattern: masks.include } : {}),
-					...(masks.exclude ? { excludePattern: masks.exclude } : {}) };
-				void this.searchService.textSearch(search, source.token).then(result => {
-					if (closed || generation !== ticket || source.token.isCancellationRequested) return;
-					const lines = new Map<string, FindPreviewRow>();
-					for (const file of result.results) {
-						if (file.resource.scheme !== 'file') continue;
-						for (const found of file.results || []) {
-							if (!('rangeLocations' in found)) continue;
-							for (const location of found.rangeLocations) {
-								const line = location.source.startLineNumber, column = location.source.startColumn;
-								const key = `${file.resource.toString()}:${line}`;
-								if (!lines.has(key)) lines.set(key, { resource: file.resource, line, column,
-									text: found.previewText.replace(/\s+/g, ' ').slice(0, 260) });
-								if (lines.size >= previewMax) break;
-							}
-							if (lines.size >= previewMax) break;
-						}
-						if (lines.size >= previewMax) break;
-					}
-					rows = [...lines.values()]; limitHit = !!result.limitHit || result.results.length > previewMax;
-					busy = false; showRows();
-				}, error => {
-					if (closed || generation !== ticket || source.token.isCancellationRequested) return;
-					busy = false; message = error instanceof Error ? error.message : String(error); showRows();
-				}).finally(() => { if (cancellation === source) { cancellation = undefined; source.dispose(); } });
-			}, 180);
-		};
-		const openFindWindow = () => {
-			if (openButton.disabled || closed) return;
-			const masks = findFileMasks(maskEnabled.checked ? maskInput.value : '');
-			const options = { query: searchInput.value, ...(replace ? { replace: replacement!.value } : {}),
-				isCaseSensitive: matchCase.checked, matchWholeWord: wholeWords.checked, isRegex: regex.checked,
-				filesToInclude: masks.filesToInclude, filesToExclude: masks.filesToExclude,
-				showIncludesExcludes: !!(masks.filesToInclude || masks.filesToExclude), triggerSearch: true };
-			close();
-			if (replace) {
-				// findInFiles drops `replace` when search.mode uses a Search Editor.
-				// The pinned Search View supports replacement in every configured search mode.
-				void this.views.openView('workbench.view.search', false).then(view => {
-					if (!view) throw new Error('Find Window could not be opened.');
-					const searchView = view as unknown as {
-						searchAndReplaceWidget: { toggleReplace(show: boolean): void; focus(): void };
-						setSearchParameters(args: typeof options): void;
-						toggleQueryDetails(moveFocus: boolean, show: boolean): void;
-					};
-					searchView.searchAndReplaceWidget.toggleReplace(true);
-					searchView.setSearchParameters(options);
-					searchView.toggleQueryDetails(false, options.showIncludesExcludes);
-					searchView.searchAndReplaceWidget.focus();
-				}).catch(error => this.notifications.error(error));
-			} else {
-				void this.commands.executeCommand('workbench.action.findInFiles', options)
-					.catch(error => this.notifications.error(error));
-			}
-		};
-		for (const input of [searchInput, matchCase, wholeWords, regex, maskEnabled, maskInput]) {
-			input.addEventListener(input.type === 'checkbox' ? 'change' : 'input', () => {
-				if (input === maskEnabled) maskInput.disabled = !maskEnabled.checked;
-				schedule();
-			});
-		}
-		openButton.addEventListener('click', openFindWindow);
-		cancelButton.addEventListener('click', close); closeButton.addEventListener('click', close);
-		dialog.addEventListener('keydown', event => {
-			if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(); }
-			else if (event.key === 'Enter' && document.activeElement === searchInput) {
-				event.preventDefault(); event.stopPropagation(); openFindWindow();
-			}
-		});
-		const editor = this.editors.activeTextEditorControl as ICodeEditor | undefined;
-		const selection = editor?.getSelection?.(), model = editor?.getModel?.();
-		if (selection && !selection.isEmpty() && model) {
-			const selected = model.getValueInRange(selection);
-			if (selected && selected.length <= 500 && !/[\r\n]/.test(selected)) searchInput.value = selected;
-		}
-		schedule(); searchInput.focus();
-	}
-
 	private openSearchEverywhereDialog(options: { tab?: SearchEverywhereTab } = {}): void {
 		if (this.closeDialog || this.disposed) return;
 		const document = this.root.ownerDocument;
@@ -14709,13 +14385,10 @@ class RocketbrainWorkbench {
 			const selectedExtensions = Object.entries(textExtensions)
 				.filter(([family]) => fileTypes.has(family)).flatMap(([, extensions]) => extensions);
 			const options = currentTab === 'text'
-				? { query: term, isCaseSensitive: textOptions.matchCase,
-					matchWholeWord: textOptions.wholeWords, isRegex: textOptions.regex,
-					filesToInclude: `**/*.{${selectedExtensions.join(',')}}`,
-					filesToExclude: '**/{node_modules,.git}/**', showIncludesExcludes: true,
-					triggerSearch: true }
-				: { query: term };
-			void this.commands.executeCommand('workbench.action.findInFiles', options);
+				? { text: term, matchCase: textOptions.matchCase, words: textOptions.wholeWords, regex: textOptions.regex,
+					mask: selectedExtensions.map(extension => `*.${extension}`).join(', ') }
+				: { text: term };
+			void this.commands.executeCommand('rocketbrain.desktop.findWindow.show', options);
 		});
 		closeButton.addEventListener('click', closeSelf);
 		dialog.addEventListener('keydown', event => {
@@ -15374,7 +15047,8 @@ class RocketbrainWorkbench {
 		const settingPage = pages.find(page => page.fields.some(field => field.key === options.settingKey && !field.override));
 		let lastPage: string | null | undefined;
 		try { lastPage = forNewProjects ? undefined : this.layoutStorage?.getItem(settingsLastPageKey); } catch { lastPage = undefined; }
-		let selectedPage = pages.some(page => page.id === options.page) ? options.page!
+		const askedPage = options.page && pages.find(page => page.id === options.page || page.path.join(' > ') === options.page);
+		let selectedPage = askedPage ? askedPage.id
 			: settingPage?.id || (lastPage && buildSettingsTree(pages).byId.has(lastPage) ? lastPage : undefined) ||
 			pages[0]?.id || 'plugins';
 		let initialSettingFocus: HTMLElement | undefined;
@@ -18884,6 +18558,7 @@ class RocketbrainWorkbench {
 			updateTodoHeader(button, part === Parts.PANEL_PART && target?.id === todoContainer, this.context.getContextKeyValue('rocketbrain.todo.tab'),
 				(id, ...args) => this.commands.executeCommand(id, ...args));
 			this.git?.update(button, target?.id === gitLogContainer);
+			this.finding?.update(button, part === Parts.PANEL_PART && target?.label === 'Find');
 			if (!this.runDetachedHost) this.debugging?.update('run', button, target?.id === javaRunContainer);
 			this.debugging?.update('debug', button, target?.id === javaDebugContainer);
 			if (button.parentElement) this.renderProjectViewSwitcher(button.parentElement,

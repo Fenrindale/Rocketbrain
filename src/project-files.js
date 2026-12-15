@@ -64,6 +64,11 @@ function deleteForm(targets) {
   return { kind: 'form', title: 'Delete', width: 400, ok: 'OK', label, checks: [{ id: 'safe', label: 'Safe delete (with usage search)', checked: types, off: !types, wide: true }, COMMENTS, ...types ? [OCCURRENCES] : []], columns: 2 };
 }
 
+/** Asked when the Find tool window runs a safe delete once more. */
+function safeDeleteForm(targets) {
+  return { ...deleteForm(targets), title: 'Safe Delete', label: deleteForm(targets).label.replace(/\?$/u, ' if nothing uses it?'), checks: [COMMENTS, OCCURRENCES] };
+}
+
 function moveForm(targets, { packages, roots, folder, project }) {
   const [first] = targets;
   if (targets.every(target => target.kind === 'type')) {
@@ -78,6 +83,10 @@ function moveForm(targets, { packages, roots, folder, project }) {
 }
 const moveQuestion = (target, project) => ({ kind: 'question', title: 'Move Directory', width: 432, text: `${shortPath(project, target.file)}\n\nMove it to another source root, or to another directory?`,
   buttons: [{ id: 'directory', label: 'To Directory' }, { id: 'root', label: 'To Source Root' }] });
+/** Copy Class: the new name, the package and the source root of the copy. */
+const copyClassForm = (target, { name, packageName, packages, root, roots }) => ({ kind: 'form', title: 'Copy Class', ok: 'OK', width: 460, heading: `Copy ${target.word} ${qualified(target)}`,
+  name: { value: name, caption: 'New name:' }, package: { value: packageName, names: packages, caption: 'Destination package:' },
+  folder: { value: shownPath(root), choices: roots.map(shownPath), caption: 'Target destination directory:', pick: true }, open: true });
 const copyForm = (targets, { name, folder }) => ({ kind: 'form', title: 'Copy', ok: 'OK', width: 516,
   heading: targets.length === 1 ? `Copy ${targets[0].directory ? 'directory' : 'file'} ${shownPath(targets[0].file)}` : targets.some(target => target.directory) ? 'Copy specified files and directories' : 'Copy specified files',
   ...targets.length === 1 && { name: { value: name, stem: targets[0].directory ? undefined : path.parse(name).name.length, caption: 'New name:' } },
@@ -143,4 +152,4 @@ function conflictRow(text, { file, range, project, symbols }) {
     detail: String(line + 1), file: shownPath(file), text: code.trim().slice(0, 300), line, from: range.start.character, to: range.end.line === line ? range.end.character : code.length, source: lines.slice(first, line + 41).map(row => row.slice(0, 2000)), first };
 }
 
-module.exports = { conflictRow, methodAt, contained, copyForm, deleteForm, describeTarget, engineEdits, moveForm, moveQuestion, nameProblem, packageEdit, packageQuestion, pathRows, renameForm, same, shownPath, topMost };
+module.exports = { conflictRow, methodAt, contained, copyClassForm, copyForm, deleteForm, describeTarget, engineEdits, moveForm, moveQuestion, nameProblem, packageEdit, packageQuestion, pathRows, renameForm, safeDeleteForm, same, shownPath, topMost };

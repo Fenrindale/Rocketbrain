@@ -157,6 +157,21 @@ test('a safe delete shows the usages first and deletes only when told to', async
   assert.equal(await exists(view.at('src/demo/Calc.java')), false);
 });
 
+test('the usages a safe delete found go to the Find tool window, which can go on with the delete', async t => {
+  const view = await host(t), calc = view.row('src/demo/Calc.java');
+  view.answers.set('textDocument/references', () => [{ uri: view.link('test/demo/CalcTest.java'), range: rangeAt(TEST, 'Calc', TEST.indexOf('adds')) }]);
+  const shown = async () => { view.ran.length = 0; view.steps.push(ok({ checks: ['safe'] }), { action: 'find', checks: [] }); await view.run('delete', calc); return view.ran.map(([, usages, newTab]) => { assert.equal(newTab, true); return usages; }); };
+  const [conflicts, safe] = await shown();
+  assert.deepEqual([conflicts.title, conflicts.caption, conflicts.actions], ['Conflicts', '', [{ label: 'Cancel' }]]);
+  assert.deepEqual([safe.title, safe.name, safe.detail, safe.actions.map(action => action.label)], ['Safe Delete Conflicts', 'Calc', 'of demo', ['Rerun Safe Delete', 'Refactor', 'Cancel']]);
+  assert.deepEqual(safe.places, [{ uri: view.link('test/demo/CalcTest.java'), line: 6, column: 23, endLine: 6, endColumn: 27, type: 'Java reference' }]);
+  const press = (usages, label) => { const { args } = usages.actions.find(action => action.label === label); return view.run('safeDelete', ...args); };
+  view.steps.push(undefined); assert.equal(await press(safe, 'Rerun Safe Delete'), undefined);
+  assert.deepEqual([view.asked.at(-1).title, await exists(view.at('src/demo/Calc.java'))], ['Safe Delete', true]);
+  assert.equal(await press(safe, 'Refactor'), undefined, 'a button works once'); assert.equal(await exists(view.at('src/demo/Calc.java')), true);
+  const [, again] = await shown(); assert.deepEqual(await press(again, 'Refactor'), { deleted: 1 }); assert.equal(await exists(view.at('src/demo/Calc.java')), false);
+});
+
 test('Delete takes a directory with what is in it, once, and never the project itself', async t => {
   const view = await host(t);
   view.steps.push({ action: 'ok', checks: [] });

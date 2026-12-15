@@ -10,6 +10,7 @@ export interface ProjectDialogHost {
 	readonly root: HTMLElement;
 	closeDialog: (() => void) | undefined;
 	pickFolder(folder: string): Promise<string | undefined>;
+	focusBack?(previous: HTMLElement | null): void;
 }
 // wide: alone in its line.
 export interface ProjectCheck { id: string; label: string; checked?: boolean; off?: boolean; wide?: boolean }
@@ -21,12 +22,16 @@ export interface ProjectDialogRequest {
 	// A form: the bold heading or the plain label, then the fields that are there, in this order.
 	heading?: string; label?: string;
 	name?: { value: string; stem?: number; caption?: string };
-	package?: { value: string; names: string[] };
-	folder?: { value: string; choices: string[]; caption: string; under?: boolean; hint?: boolean };
+	// caption: a field of its own, as in Copy Class; without it the two targets of Move.
+	package?: { value: string; names: string[]; caption?: string };
+	// under: a list below its caption; pick: a list beside it.
+	folder?: { value: string; choices: string[]; caption: string; under?: boolean; pick?: boolean; hint?: boolean };
 	checks?: ProjectCheck[]; columns?: number; scope?: boolean; preview?: 'on' | 'off'; open?: boolean;
 	// A question: its text and its buttons, the main one first.
 	text?: string; buttons?: { id: string; label: string }[];
 	conflicts?: ProjectConflict[];
+	// The usages can go to the Find tool window, which answers with 'find'.
+	find?: boolean;
 	paths?: { id: string; label: string; shortcut?: string; detail: string; separator?: boolean }[];
 }
 export interface ProjectDialogAnswer { action: string; name?: string; package?: string; folder?: string; checks: string[]; open?: boolean }
@@ -36,7 +41,7 @@ const projectTexts = (value: unknown, count: number): value is string[] => Array
 export function validProjectDialog(request: ProjectDialogRequest): boolean {
 	return Boolean(request) && ['form', 'question', 'conflicts', 'paths'].includes(request.kind) && projectText(request.title, 200) &&
 		[request.heading, request.label, request.text, request.ok].every(value => value === undefined || projectText(value)) &&
-		(!request.name || projectText(request.name.value, 1024)) && (!request.package || projectText(request.package.value, 1024) && projectTexts(request.package.names, 2000)) &&
+		(!request.name || projectText(request.name.value, 1024)) && (!request.package || projectText(request.package.value, 1024) && projectTexts(request.package.names, 2000) && (request.package.caption === undefined || projectText(request.package.caption, 120))) &&
 		(!request.folder || projectText(request.folder.value) && projectText(request.folder.caption, 120) && projectTexts(request.folder.choices, 200)) &&
 		(!request.checks || Array.isArray(request.checks) && request.checks.length <= 12 && request.checks.every(item => item && projectText(item.id, 40) && projectText(item.label, 120))) &&
 		(request.kind !== 'question' || Array.isArray(request.buttons) && request.buttons.length > 0 && request.buttons.length <= 4 && request.buttons.every(item => item && projectText(item.id, 40) && projectText(item.label, 120))) &&
@@ -60,21 +65,31 @@ export function createProjectClipboard<T extends { toString(): string }>() {
 	};
 }
 
-export function connectProjectDialogs<T extends { toString(): string }>(workbench: { dialogs: Pick<ProjectDialogHost, 'root' | 'closeDialog'>; run(command: string, ...args: unknown[]): Promise<unknown>;
+export function connectProjectDialogs<T extends { toString(): string }>(workbench: { dialogs: Pick<ProjectDialogHost, 'root' | 'closeDialog' | 'focusBack'>; run(command: string, ...args: unknown[]): Promise<unknown>;
 	command(id: string, run: (request: unknown, clipboard: ProjectClipboard<T>) => unknown): void }): void {
 	const { dialogs } = workbench, clipboard = createProjectClipboard<T>();
-	const host: ProjectDialogHost = { root: dialogs.root, get closeDialog() { return dialogs.closeDialog; }, set closeDialog(value) { dialogs.closeDialog = value; },
+	const host: ProjectDialogHost = { root: dialogs.root, get closeDialog() { return dialogs.closeDialog; }, set closeDialog(value) { dialogs.closeDialog = value; }, focusBack: dialogs.focusBack,
 		pickFolder: folder => workbench.run('rocketbrain.desktop.pickPath', { folder }).then(value => typeof value === 'string' ? value : undefined) };
 	workbench.command('rocketbrain.desktop.projectItemDialog', request => {
 		if (!validProjectDialog(request as ProjectDialogRequest)) throw new Error('Choose a file of the project.');
 		return showProjectDialog(host, request as ProjectDialogRequest);
+	});
+	// Copy of one file: F5 and Save As… of DataGrip, and F5 in the editor of IntelliJ IDEA.
+	workbench.command('rocketbrain.desktop.copyProjectFileDialog', request => {
+		const { name, directory, destinations } = (request ?? {}) as { name?: string; directory?: string; destinations?: { path: string }[] };
+		if (!projectText(name, 1024) || !projectText(directory) || !Array.isArray(destinations) || destinations.length > 100 || !destinations.every(row => projectText(row?.path))) throw new Error('Choose a project file to copy.');
+		const folder = directory.replace(/[\\/]+$/u, '').replace(/^[a-z]:/u, drive => drive.toUpperCase()), slash = directory.includes('\\') || !directory.includes('/') ? '\\' : '/';
+		const dot = name.lastIndexOf('.');
+		return showProjectDialog(host, { kind: 'form', title: 'Copy', ok: 'OK', width: 516, heading: `Copy file ${folder}${slash}${name}`, name: { value: name, stem: dot > 0 ? dot : name.length, caption: 'New name:' },
+			folder: { value: directory, choices: destinations.map(row => row.path), caption: 'To directory:', hint: true }, open: true })
+			.then(answer => answer && { action: 'copy', values: { newName: answer.name, directory: answer.folder, openInEditor: answer.open === true } });
 	});
 	workbench.command('rocketbrain.desktop.fileClipboard', (request, files) => clipboard(files, request as ProjectClipboardRequest<T>));
 }
 
 export function showProjectDialog(outer: ProjectDialogHost, request: ProjectDialogRequest): Promise<ProjectDialogAnswer | undefined> {
 	if (outer.closeDialog) return Promise.resolve(undefined);
-	const host: GitDialogHost = { root: outer.root, get closeDialog() { return outer.closeDialog; }, set closeDialog(value) { outer.closeDialog = value; },
+	const host: GitDialogHost = { root: outer.root, get closeDialog() { return outer.closeDialog; }, set closeDialog(value) { outer.closeDialog = value; }, focusBack: outer.focusBack,
 		menu: () => undefined, pickFile: () => Promise.resolve(undefined), pickFolder: folder => outer.pickFolder(folder) };
 	return request.kind === 'form' ? projectForm(host, request) : request.kind === 'question' ? projectQuestion(host, request)
 		: request.kind === 'conflicts' ? projectConflicts(host, request) : projectPaths(outer, request);
@@ -97,6 +112,8 @@ function projectForm(host: GitDialogHost, request: ProjectDialogRequest): Promis
 				if (input instanceof document.defaultView!.HTMLSelectElement && ![...input.options].some(option => option.value === value)) { const option = gitPart(document, 'option', '', value); option.value = value; input.append(option); }
 				input.value = value; input.focus(); check();
 			}); });
+			// Shift+Enter presses the button, as in the originals.
+			(input as HTMLElement).addEventListener('keydown', event => { if (event.key === 'Enter' && event.shiftKey && !off) { event.preventDefault(); event.stopPropagation(); button.click(); } });
 			box.append(input, button); return box;
 		};
 		const check = () => { frame.accept.disabled = Boolean(made.name && !made.name.value.trim() || made.folder && !made.folder.value.trim()); };
@@ -108,13 +125,17 @@ function projectForm(host: GitDialogHost, request: ProjectDialogRequest): Promis
 			body.append(request.name.caption ? gitField(document, request.name.caption, made.name) : made.name);
 		}
 		if (request.package) {
-			made.pack = gitInput(document, request.package.value, 'To package'); made.pack.setAttribute('list', words('packages', request.package.names));
+			made.pack = gitInput(document, request.package.value, request.package.caption ?? 'To package'); made.pack.setAttribute('list', words('packages', request.package.names));
+		}
+		if (request.package?.caption) body.append(gitField(document, request.package.caption, browse(made.pack!, true)));
+		else if (made.pack) {
 			const to = gitChoice(document, 'radio', 'To package', true, 'rb-pd-target'), inner = gitChoice(document, 'radio', 'Make inner class of', false, 'rb-pd-target');
 			inner.input.disabled = true;
 			const line = gitPart(document, 'div', 'rb-pd-target'), other = gitPart(document, 'div', 'rb-pd-target');
 			const pick = gitPart(document, 'button', 'rb-dialog-button rb-pd-more', '…'); pick.type = 'button'; pick.disabled = true; pick.setAttribute('aria-label', 'Choose Class');
 			line.append(to.row, browse(made.pack, true)); other.append(inner.row, pick); body.append(line, other);
 		}
+		if (request.package?.caption) body.classList.add('rb-pd-fields');
 		const checks = (request.checks ?? []).map(item => {
 			const made = gitChoice(document, 'checkbox', item.label, item.checked === true); made.input.disabled = item.off === true; if (item.wide) made.row.classList.add('rb-pd-wide'); return { ...made, id: item.id };
 		});
@@ -122,11 +143,11 @@ function projectForm(host: GitDialogHost, request: ProjectDialogRequest): Promis
 		grid.append(...checks.map(item => item.row));
 		const folder = () => {
 			if (!request.folder) return;
-			const { value, choices, caption, under, hint } = request.folder, all = [...new Set([value, ...choices])];
-			if (under) {
+			const { value, choices, caption, under, pick, hint } = request.folder, all = [...new Set([value, ...choices])];
+			if (under || pick) {
 				made.folder = gitPart(document, 'select', 'rb-dialog-input'); made.folder.setAttribute('aria-label', caption);
 				made.folder.append(...all.map(choice => { const option = gitPart(document, 'option', '', choice); option.value = choice; return option; }));
-				body.append(gitPart(document, 'div', 'rb-pd-label', caption), browse(made.folder));
+				if (pick) body.append(gitField(document, caption, browse(made.folder))); else body.append(gitPart(document, 'div', 'rb-pd-label', caption), browse(made.folder));
 			} else {
 				made.folder = gitInput(document, value, caption); made.folder.setAttribute('list', words('folders', all));
 				body.append(gitField(document, caption, browse(made.folder)));
@@ -203,7 +224,7 @@ function projectConflicts(host: GitDialogHost, request: ProjectDialogRequest): P
 			gitPart(document, 'span', 'rb-pd-count', `${conflicts.length} ${conflicts.length === 1 ? 'conflict' : 'conflicts'}`));
 		body.classList.add('rb-pd-conflicts'); body.append(bar, tree.node, head, code);
 		tree.show(rows); go(0);
-		const find = gitPart(document, 'button', 'rb-dialog-button rb-pd-find', 'Open in Find Window'); find.type = 'button'; find.disabled = true; frame.accept.before(find);
+		const find = gitPart(document, 'button', 'rb-dialog-button rb-pd-find', 'Open in Find Window'); find.type = 'button'; find.disabled = !request.find; find.addEventListener('click', () => frame.finish({ action: 'find', checks: [] })); frame.accept.before(find);
 		return { focus: tree.node, read: () => ({ action: 'ok', checks: [] }) };
 	});
 }

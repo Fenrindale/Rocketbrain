@@ -232,6 +232,9 @@ const newBindings = [
   ['ctrl+alt+shift+n', 'rocketbrain.sql.goToSymbol', databaseSqlEditor],
   ['ctrl+f', 'actions.find', editor],
   ['ctrl+r', 'editor.action.startFindReplaceAction', editable],
+  ['ctrl+shift+f', 'rocketbrain.project.findInFiles', javaProjectTree], ['ctrl+shift+r', 'rocketbrain.project.replaceInFiles', javaProjectTree],
+  ['ctrl+shift+f', 'rocketbrain.project.findInFiles', databaseWorkspace + ' && focusedView == rocketbrain.dbFiles && listFocus && !inputFocus'],
+  ['ctrl+shift+r', 'rocketbrain.project.replaceInFiles', databaseWorkspace + ' && focusedView == rocketbrain.dbFiles && listFocus && !inputFocus'],
   ['ctrl+shift+f', 'rocketbrain.desktop.findInFilesDialog', workspace + ' && rocketbrain.workspaceMode == intellij'],
   ['ctrl+shift+r', 'rocketbrain.desktop.replaceInFilesDialog', workspace + ' && rocketbrain.workspaceMode == intellij'],
   ['ctrl+shift+f', 'rocketbrain.desktop.findInFilesDialog', workspace + ' && rocketbrain.workspaceMode == datagrip'],
@@ -397,8 +400,11 @@ const newBindings = [
   ['ctrl+alt+p', 'rocketbrain.sql.introduceRoutineParameter', sqlStatement + ' && editorHasSelection'],
   ['alt+delete', 'rocketbrain.java.safeDelete', editableJava],
   ['alt+f7', 'rocketbrain.java.findUsages', editorJava + ' && isWorkspaceTrusted'],
-  ['f4', 'rocketbrain.java.findUsages.jump', javaWorkspace + ' && !inQuickInput && listFocus && focusedView == rocketbrain.java.findResults'],
-  ['ctrl+f5', 'rocketbrain.java.findUsages.rerun', javaWorkspace + ' && !inQuickInput && focusedView == rocketbrain.java.findResults'],
+  // The tree of the Find tool window takes its own keys; these work beside it.
+  ['ctrl+f5', 'rocketbrain.desktop.findWindow.rerun', workspace + ' && !inQuickInput && focusedView == rocketbrain.java.findResults'],
+  ['ctrl+alt+shift+f7', 'rocketbrain.desktop.findWindow.settings', workspace + ' && !inQuickInput && focusedView == rocketbrain.java.findResults'],
+  ['ctrl+alt+down', 'rocketbrain.desktop.findWindow.next', workspace + ' && !inQuickInput && !terminalFocus && view.rocketbrain.java.findResults.visible'],
+  ['ctrl+alt+up', 'rocketbrain.desktop.findWindow.previous', workspace + ' && !inQuickInput && !terminalFocus && view.rocketbrain.java.findResults.visible'],
   ['alt+f7', 'editor.action.referenceSearch.trigger', editor + ' && editorHasReferenceProvider && !(editorLangId == java || editorLangId == kotlin)'],
   ['ctrl+alt+f7', 'rocketbrain.java.showUsagesPopup', editorJava + ' && isWorkspaceTrusted && workspaceFolderCount > 0 && !rocketbrain.java.usagePopupVisible'],
   ['ctrl+alt+f7', 'rocketbrain.java.showUsagesPopup', 'rocketbrain.java.usagePopupVisible && rocketbrain.workspaceMode == intellij && isWorkspaceTrusted && workspaceFolderCount > 0'],
@@ -422,7 +428,7 @@ const newBindings = [
   ['alt+8', 'rocketbrain.showDatabaseOutput', workspace + ' && !inQuickInput && ' + databaseMode],
   ['alt+9', 'rocketbrain.vcs.log.show', workspace],
   ['alt+3', 'workbench.view.extension.rocketbrain-find-panel', workspace + ' && !inQuickInput && rocketbrain.workspaceMode == intellij'],
-  ['alt+3', 'workbench.view.search', workspace + ' && !inQuickInput && rocketbrain.workspaceMode == datagrip'],
+  ['alt+3', 'workbench.view.extension.rocketbrain-find-panel', workspace + ' && !inQuickInput && rocketbrain.workspaceMode == datagrip'],
   ['ctrl+alt+down', 'search.action.focusNextSearchResult', workspaceSearch],
   ['ctrl+alt+up', 'search.action.focusPreviousSearchResult', workspaceSearch],
   ['ctrl+alt+down', 'goToNextReference', '!inQuickInput && !terminalFocus && referenceSearchVisible && ' + outsideResults],
@@ -603,7 +609,7 @@ newBindings.push(...terminalIdeBindings);
 // The key of a tool window hides the window that has the focus, also from one of its text fields.
 const toolWindowViews = {
   'alt+0': { intellij: 'rocketbrain.gitCommit', datagrip: 'workbench.scm' },
-  'alt+1': { intellij: 'rocketbrain.project', datagrip: 'rocketbrain.databases' }, 'alt+3': { intellij: 'rocketbrain.java.findResults', datagrip: 'workbench.view.search' },
+  'alt+1': { intellij: 'rocketbrain.project', datagrip: 'rocketbrain.databases' }, 'alt+3': { intellij: 'rocketbrain.java.findResults', datagrip: 'rocketbrain.java.findResults' },
   'alt+4': { intellij: 'rocketbrain.java.runTool', datagrip: 'rocketbrain.dbFiles' }, 'alt+5': 'rocketbrain.java.debugTool', 'alt+6': 'workbench.panel.markers.view', 'alt+7': 'outline',
   'alt+8': { intellij: 'rocketbrain.java.servicesTool', datagrip: 'rocketbrain.results' }, 'alt+9': 'rocketbrain.gitLog'
 };
@@ -637,7 +643,8 @@ function expression(registry, parser, conditions) {
       'rocketbrain.project.newSpecial', 'rocketbrain.project.newItem',
       'rocketbrain.project.renameSpecialConsole', 'rocketbrain.project.deleteSpecialConsole',
       'rocketbrain.project.rename', 'rocketbrain.project.delete', 'rocketbrain.project.moveSelected', 'rocketbrain.project.copySelected',
-      'rocketbrain.project.cutFiles', 'rocketbrain.project.copyFiles', 'rocketbrain.project.pasteFiles', 'rocketbrain.project.openPathPopup']);
+      'rocketbrain.project.cutFiles', 'rocketbrain.project.copyFiles', 'rocketbrain.project.pasteFiles', 'rocketbrain.project.openPathPopup',
+      'rocketbrain.project.findInFiles', 'rocketbrain.project.replaceInFiles']);
     const databaseAndProjectOverrides = new Set(['rocketbrain.java.gradle.unlinkProject',
       'rocketbrain.db.explorer.drop', 'rocketbrain.db.explorer.removeSource',
       'rocketbrain.db.explorer.openSelectedDefaultConsole', 'rocketbrain.db.explorer.diagram',

@@ -153,21 +153,25 @@ function registerJavaCopy(vscode, { mode, roots = () => (vscode.workspace.worksp
   async function copyClass(uri, text, info, name) {
     const root = javaSourceRoot(uri.fsPath, info.packageName);
     const packages = root ? await javaPackages(root, info.packageName) : [info.packageName];
-    const qualifiedName = info.packageName ? info.packageName + '.' + name : name;
-    let newName = name, newPackage = info.packageName;
+    const { contained, copyClassForm } = require('../project-files');
+    const found = await Promise.resolve(vscode.commands.executeCommand('rocketbrain.project.sourceRoots')).catch(() => undefined);
+    const ownRoot = root ?? path.dirname(uri.fsPath), places = [ownRoot, ...(Array.isArray(found) ? found : []).filter(place => path.relative(ownRoot, place))];
+    let newName = name, newPackage = info.packageName, newRoot = ownRoot;
     for (;;) {
-      const response = await vscode.commands.executeCommand('rocketbrain.desktop.copyClassDialog',
-        { qualifiedName, name: newName, packageName: newPackage, packages });
-      if (!response || response.action !== 'copy') return;
-      newName = String(response.values?.newName ?? '').trim();
-      newPackage = String(response.values?.destinationPackage ?? '').trim();
+      const response = await vscode.commands.executeCommand('rocketbrain.desktop.projectItemDialog',
+        copyClassForm({ word: info.type?.kind ?? 'class', name, packageName: info.packageName }, { name: newName, packageName: newPackage, packages, root: newRoot, roots: places }));
+      if (!response || response.action !== 'ok') return;
+      newName = String(response.name ?? '').trim();
+      newPackage = String(response.package ?? '').trim();
+      newRoot = path.resolve(String(response.folder || ownRoot).trim());
       let target;
       try {
         trusted();
         if (!javaIdentifier(newName)) throw Error(`${newName || 'The name'} is not a valid Java class name.`);
         if (!javaPackageName(newPackage)) throw Error(`${newPackage} is not a valid package name.`);
         if (!root && newPackage !== info.packageName) throw Error('The class is not in a folder that matches its package.');
-        const folder = root ? path.join(root, ...newPackage.split('.').filter(Boolean)) : path.dirname(uri.fsPath);
+        if (path.relative(ownRoot, newRoot) && !roots().filter(Boolean).some(folder => contained(folder, newRoot))) throw Error('The directory is outside the project.');
+        const folder = root ? path.join(newRoot, ...newPackage.split('.').filter(Boolean)) : newRoot;
         target = path.join(folder, newName + '.java');
         await fs.promises.mkdir(folder, { recursive: true });
         await fs.promises.writeFile(target, copiedJavaSource(await sourceText(uri), { oldName: name, newName, newPackage }), { flag: 'wx' });
@@ -177,7 +181,7 @@ function registerJavaCopy(vscode, { mode, roots = () => (vscode.workspace.worksp
         if (retry !== 'Reopen Copy Class') return;
         continue;
       }
-      if (response.values?.openInEditor === true) await openCopy(target);
+      if (response.open === true) await openCopy(target);
       return vscode.Uri.file(target);
     }
   }

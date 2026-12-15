@@ -9,7 +9,7 @@ const path = require('node:path');
 const test = require('node:test');
 const { buildSync } = require('esbuild');
 const { browserRuntime } = require('./helpers/browser-runtime');
-const { conflictRow, copyForm, deleteForm, describeTarget, moveForm, moveQuestion, packageQuestion, pathRows, renameForm } = require('../src/project-files');
+const { conflictRow, copyClassForm, copyForm, deleteForm, describeTarget, moveForm, moveQuestion, packageQuestion, pathRows, renameForm } = require('../src/project-files');
 
 const workbenchDir = path.join(__dirname, '..', 'desktop', 'workbench');
 const runtime = browserRuntime();
@@ -34,6 +34,7 @@ async function open(t) {
     const commands = {};
     window.dialogs = { root: document.querySelector('.monaco-workbench'), closeDialog: undefined }; window.results = []; window.ran = [];
     made.connectProjectDialogs({ dialogs, run: async (...words) => { ran.push(words); return '/work/ps-tests/other'; }, command: (id, run) => { commands[id] = run; } });
+    window.copyOne = request => { void commands['rocketbrain.desktop.copyProjectFileDialog'](request).then(answer => results.push(answer ?? null)); };
     window.ask = request => { void commands['rocketbrain.desktop.projectItemDialog'](request).then(answer => results.push(answer ?? null)); };
     window.files = (request, clipboard) => commands['rocketbrain.desktop.fileClipboard'](request, clipboard);
     document.querySelector('.monaco-list').focus();
@@ -123,12 +124,47 @@ test('Copy of a file asks for its name and directory, several files for the dire
   assert.deepEqual(await dialog.locator('.rb-gitd-label').allTextContents(), ['To directory:']);
 });
 
+test('Copy Class asks for the name, the package and the source root, with Open in editor beside the buttons', { skip: runtime.skip }, async t => {
+  const view = await open(t), { page, dialog } = view, other = path.join(project, 'test');
+  await view.ask(copyClassForm(target(at('Level.java'), classText('enum')), { name: 'Level', packageName: 'demo', packages: ['demo', 'demo.tools'], root: source, roots: [source, other] }));
+  await view.shot('copy-class');
+  assert.equal(await dialog.locator('.rb-dialog-title, h2').first().textContent(), 'Copy Class');
+  assert.equal(await dialog.locator('.rb-pd-heading').textContent(), 'Copy enum demo.Level');
+  assert.deepEqual(await dialog.locator('.rb-gitd-label').allTextContents(), ['New name:', 'Destination package:', 'Target destination directory:']);
+  const left = await dialog.locator('.rb-gitd-field .rb-dialog-input').evaluateAll(list => list.map(item => Math.round(item.getBoundingClientRect().left)));
+  assert.equal(new Set(left).size, 1, 'the fields stand under each other');
+  assert.deepEqual(await page.locator('datalist option').evaluateAll(list => list.map(item => item.value)), ['demo', 'demo.tools']);
+  assert.deepEqual(await view.labels(), ['Open in editor']);
+  await page.keyboard.type('Grade');
+  await dialog.locator('select').selectOption({ index: 1 });
+  await dialog.locator('.rb-gitd-field input').nth(1).fill('demo.tools');
+  await page.keyboard.press('Enter');
+  assert.deepEqual(await view.results(), [{ action: 'ok', checks: [], name: 'Grade', package: 'demo.tools', folder: other, open: true }]);
+});
+
+test('Copy of one file from the editor or DataGrip uses the same dialog, and Shift+Enter chooses the directory', { skip: runtime.skip }, async t => {
+  const view = await open(t), { page, dialog } = view, request = { name: 'source.sql', directory: 'c:\\project\\', destinations: [{ label: 'project', path: 'c:\\project\\' }] };
+  await page.evaluate(value => copyOne(value), request);
+  assert.equal(await dialog.locator('.rb-pd-heading').textContent(), 'Copy file C:\\project\\source.sql');
+  assert.deepEqual(await dialog.locator('.rb-gitd-label').allTextContents(), ['New name:', 'To directory:']);
+  await page.waitForFunction(() => document.activeElement.selectionEnd === 6, undefined, { timeout: 5000 });
+  await page.keyboard.type('copied');
+  await dialog.locator('.rb-gitd-field input').nth(1).press('Shift+Enter');
+  await page.waitForFunction(() => document.querySelectorAll('.rb-gitd-field input')[1].value === '/work/ps-tests/other');
+  await page.keyboard.press('Enter');
+  assert.deepEqual(await view.results(), [{ action: 'copy', values: { newName: 'copied.sql', directory: '/work/ps-tests/other', openInEditor: true } }]);
+  await page.evaluate(value => copyOne(value), request);
+  await page.keyboard.press('Escape');
+  assert.equal((await view.results())[1], null);
+  await assert.rejects(page.evaluate(() => copyOne({ name: 'source.sql' })), /Choose a project file to copy/u);
+});
+
 test('Conflicts Detected shows each usage in its class with the source below', { skip: runtime.skip }, async t => {
   const view = await open(t), { page, dialog } = view, file = path.join(project, 'test', 'demo', 'CalcTest.java');
   const text = 'package demo;\n\nclass CalcTest {\n  void adds() {\n    Calc.add(1, 2);\n  }\n  void doubles() {\n    Calc.twice(2);\n  }\n}\n';
   const symbols = [{ kind: 5, name: 'CalcTest', range: { start: { line: 2, character: 0 }, end: { line: 9, character: 1 } }, children: [[3, 'adds()'], [6, 'doubles()']].map(([line, name]) => ({ kind: 6, name, range: { start: { line, character: 2 }, end: { line: line + 2, character: 3 } } })) }];
   const row = line => conflictRow(text, { file, project, symbols, range: { start: { line, character: 4 }, end: { line, character: 8 } } });
-  await view.ask({ kind: 'conflicts', title: 'Conflicts Detected', ok: 'Refactor Anyway', conflicts: [row(4), row(7)] });
+  await view.ask({ kind: 'conflicts', title: 'Conflicts Detected', ok: 'Refactor Anyway', conflicts: [row(4), row(7)], find: true });
   await view.shot('conflicts');
   const box = await dialog.boundingBox();
   assert.deepEqual([box.width, box.height], [800, 600]);
@@ -140,9 +176,11 @@ test('Conflicts Detected shows each usage in its class with the source below', {
   assert.equal(await dialog.locator('.rb-pd-here mark').textContent(), 'Calc');
   assert.equal(await dialog.locator('.rb-pd-here').textContent(), '8    Calc.twice(2);');
   assert.equal(await dialog.getByRole('button', { name: 'Next Occurrence' }).isDisabled(), true);
-  assert.deepEqual(await view.buttons(), ['Open in Find Window (off)', 'Refactor Anyway', 'Cancel']);
+  assert.deepEqual(await view.buttons(), ['Open in Find Window', 'Refactor Anyway', 'Cancel']);
   await dialog.getByRole('button', { name: 'Refactor Anyway' }).click();
-  assert.deepEqual(await view.results(), [{ action: 'ok', checks: [] }]);
+  await view.ask({ kind: 'conflicts', title: 'Conflicts Detected', conflicts: [row(4)], find: true });
+  await dialog.getByRole('button', { name: 'Open in Find Window' }).click();
+  assert.deepEqual(await view.results(), [{ action: 'ok', checks: [] }, { action: 'find', checks: [] }]);
   assert.equal(await page.locator('.rb-gitd').count(), 0);
 });
 

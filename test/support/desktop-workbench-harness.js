@@ -612,7 +612,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
     if (id === 'rocketbrain.desktop.listRecentWorkingTreeChanges') return settings.externalChanges;
     if (settings.externalCommands?.[id]) return settings.externalCommands[id](...args);
     // The debugger is not part of this workbench; test/desktop-debug-window.test.js has a stand-in for it.
-    if (id === 'rocketbrain.desktop.debug.connect') return;
+    if (['rocketbrain.desktop.debug.connect', 'rocketbrain.desktop.find.connect'].includes(id)) return;
     if (id.startsWith('rocketbrain.mode.')) {
       await commands.executeCommand('rocketbrain.desktop.captureCurrentLayout');
       updateContext('rocketbrain.workspaceMode', id.split('.').at(-1));
@@ -857,7 +857,6 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
     configurationService,
     actionWidgetService,
     settings.webviewService,
-    settings.searchService ?? { async textSearch() { return { results: [], limitHit: false }; } },
     settings.hostService ?? { async openWindow(openables, options) { events.push(['open-window', openables, options]); },
       onDidChangeFocus: () => ({ dispose() {} }) },
     statusbarService,

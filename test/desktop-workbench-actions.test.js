@@ -135,30 +135,6 @@ test('File Path lists the file and the folders above it and opens the chosen one
   workbench.dispose();
 });
 
-test('the DataGrip Copy dialog names the file, selects the name without its extension and puts OK first', async () => {
-  const workbench = createWorkbench('datagrip', false, 1, [], {});
-  await flush();
-  const running = workbench.commandRegistry.getCommand('rocketbrain.desktop.copyProjectFileDialog').handler(
-    { get: () => ({}) }, { name: 'observe.sql', directory: 'd:\\Work\\menu-observe',
-      destinations: [{ label: 'menu-observe', path: 'D:\\Work\\menu-observe' }] });
-  await flush();
-  const dialog = workbench.root.querySelector('.rb-dialog-backdrop').children[0];
-  assert.equal(dialog.children[0].textContent, 'Copy');
-  assert.equal(dialog.children[1].textContent, 'Copy file D:\\Work\\menu-observe\\observe.sql');
-  const form = dialog.children[2];
-  const name = form.children[0].children[1];
-  assert.equal(name.value, 'observe.sql');
-  assert.deepEqual(name.selection, [0, 7]);
-  const footer = form.children.at(-1);
-  // As in the originals: ?, Open in editor, then OK and Cancel.
-  assert.deepEqual(footer.children.map(child => child.textContent ?? child.children[1].textContent), ['?', 'Open in editor', 'OK', 'Cancel']);
-  assert.equal(footer.children[0].disabled, true);
-  assert.equal(footer.children[1].children[0].checked, true);
-  footer.children[2].click();
-  assert.equal((await running).action, 'copy');
-  workbench.dispose();
-});
-
 test('a Java file shows Project JDK is not defined, and Setup SDK lists the JDKs found, Download JDK… and Add JDK from disk…', async () => {
   // A code editor: its container holds the banner and the editor, and layout() sets the editor's size.
   const layouts = [], focused = [];
@@ -247,89 +223,33 @@ test('a Java file shows Project JDK is not defined, and Setup SDK lists the JDKs
   workbench.dispose();
 });
 
-test('IntelliJ IDEA F5 opens Copy Class for a class and the same Copy dialog as DataGrip for other files', async () => {
-  let panelMaximized = false;
-  const settings = { layout: { isPanelMaximized: () => panelMaximized } };
+test('a form opened from a menu row gives the focus to the editor, or to a maximized tool window', async () => {
+  let panelMaximized = false, editorFocused = 0, rowFocused = 0;
+  const settings = { layout: { isPanelMaximized: () => panelMaximized }, activeTextEditorControl: { focus() { editorFocused++; } } };
   const workbench = createWorkbench('intellij', false, 1, [], settings);
   await flush();
-  const handler = id => workbench.commandRegistry.getCommand(id).handler;
-  let running = handler('rocketbrain.desktop.copyClassDialog')({ get: () => ({}) },
-    { qualifiedName: 'demo.app.App', name: 'App', packageName: 'demo.app', packages: ['demo.app', 'demo', 'demo.model'] });
-  await flush();
-  let dialog = workbench.root.querySelector('.rb-dialog-backdrop').children[0];
-  assert.equal(dialog.children[0].textContent, 'Copy Class');
-  assert.equal(dialog.children[1].textContent, 'Copy class demo.app.App');
-  const form = dialog.children[2];
-  const [name, destination] = form.children;
-  assert.deepEqual([name, destination].map(field => field.children[0].textContent), ['New name', 'Destination package']);
-  const footer = form.children.at(-1);
-  const open = footer.children[1];
-  assert.equal(form.children.length, 3, 'New name, Destination package and the button row');
-  assert.equal(name.children[1].value, 'App');
-  assert.deepEqual(name.children[1].selection, [0, 3], 'the whole name is selected');
-  const packageInput = destination.children[1];
-  assert.equal(packageInput.value, 'demo.app');
-  const list = destination.children[2];
-  assert.equal(list.tag, 'datalist');
-  assert.equal(packageInput.attributes.get('list'), list.id, 'the package stays editable and offers the project\'s packages');
-  assert.deepEqual(list.children.map(option => option.value), ['demo.app', 'demo', 'demo.model']);
-  assert.equal(open.children[1].textContent, 'Open in editor');
-  assert.equal(open.children[0].checked, true);
-  assert.deepEqual(footer.children.map(child => child.textContent ?? '[Open in editor]'), ['?', '[Open in editor]', 'OK', 'Cancel']);
-  name.children[1].value = 'Copy'; packageInput.value = 'demo.copied';
-  footer.children[2].click();
-  assert.deepEqual({ ...(await running).values }, { newName: 'Copy', destinationPackage: 'demo.copied', openInEditor: true });
+  const menuRow = () => ({ isConnected: true, focus() { rowFocused++; }, closest: selector => selector.includes('.monaco-menu-container') ? {} : null });
+  const ask = async () => {
+    workbench.root.ownerDocument.activeElement = menuRow();
+    const running = workbench.commandRegistry.getCommand('rocketbrain.desktop.promptForm').handler({ get: () => ({}) }, { title: 'Name', fields: [{ name: 'first', label: 'First', type: 'text', value: '' }, { name: 'second', label: 'Second', type: 'text', value: '' }],
+      actions: [{ id: 'save', label: 'OK', primary: true }, { id: 'cancel', label: 'Cancel' }] });
+    await flush();
+    const dialog = workbench.root.querySelector('.rb-dialog-backdrop').children[0], inputs = dialog.children.at(-1).children.slice(0, 2).map(field => field.children[1]);
+    return { running, inputs, key: (key, target) => dialog.listeners.get('keydown')({ key, target, preventDefault() {}, stopPropagation() {} }) };
+  };
   // Enter in a field presses OK, although the form has two text fields and no submit button.
-  running = handler('rocketbrain.desktop.copyClassDialog')({ get: () => ({}) },
-    { qualifiedName: 'demo.app.App', name: 'App', packageName: 'demo.app', packages: [] });
-  await flush();
-  dialog = workbench.root.querySelector('.rb-dialog-backdrop').children[0];
-  const nameInput = dialog.children[2].children[0].children[1];
-  nameInput.value = 'Entered';
-  let stopped = false;
-  dialog.listeners.get('keydown')({ key: 'Enter', target: nameInput, preventDefault() {}, stopPropagation() { stopped = true; } });
-  const entered = await running;
-  assert.equal(entered.action, 'copy');
-  assert.equal(entered.values.newName, 'Entered');
-  assert.equal(stopped, true);
-  // Opened from a menu row, whose focus is gone with the menu, the dialog returns the focus to the editor.
-  let editorFocused = 0, rowFocused = 0;
-  settings.activeTextEditorControl = { focus() { editorFocused++; } };
-  workbench.root.ownerDocument.activeElement = { isConnected: true, focus() { rowFocused++; },
-    closest: selector => selector.includes('.monaco-menu-container') ? {} : null };
-  running = handler('rocketbrain.desktop.copyClassDialog')({ get: () => ({}) },
-    { qualifiedName: 'demo.app.App', name: 'App', packageName: 'demo.app', packages: [] });
-  await flush();
-  workbench.root.querySelector('.rb-dialog-backdrop').children[0].listeners.get('keydown')({ key: 'Escape', preventDefault() {}, stopPropagation() {} });
-  assert.equal((await running), undefined);
-  assert.equal(editorFocused, 1);
-  assert.equal(rowFocused, 0, 'not the menu row that had the focus');
+  let form = await ask();
+  form.inputs[1].value = 'Entered'; form.key('Enter', form.inputs[1]);
+  assert.deepEqual({ ...(await form.running).values }, { first: '', second: 'Entered' });
+  form = await ask(); form.key('Escape');
+  assert.equal(await form.running, undefined);
+  assert.deepEqual([editorFocused, rowFocused], [2, 0], 'not the menu row that had the focus');
   // A maximized tool window hides the editor, so that tool window gets the focus back.
   await workbench.openView('terminal');
-  panelMaximized = true;
-  workbench.events.length = 0;
-  workbench.root.ownerDocument.activeElement = { isConnected: true, focus() { rowFocused++; },
-    closest: selector => selector.includes('.monaco-menu-container') ? {} : null };
-  running = handler('rocketbrain.desktop.copyClassDialog')({ get: () => ({}) },
-    { qualifiedName: 'demo.app.App', name: 'App', packageName: 'demo.app', packages: [] });
-  await flush();
-  workbench.root.querySelector('.rb-dialog-backdrop').children[0].listeners.get('keydown')({ key: 'Escape', preventDefault() {}, stopPropagation() {} });
-  assert.equal((await running), undefined);
+  panelMaximized = true; workbench.events.length = 0;
+  form = await ask(); form.key('Escape'); await form.running;
   assert.deepEqual(workbench.events.filter(event => event[0] === 'focus-part'), [['focus-part', 'workbench.parts.panel']]);
-  assert.equal(editorFocused, 1);
-  panelMaximized = false;
-
-  running = handler('rocketbrain.desktop.copyProjectFileDialog')({ get: () => ({}) }, { name: 'pom.xml', directory: 'D:\\Work\\menu-observe',
-    destinations: [{ label: 'menu-observe', path: 'D:\\Work\\menu-observe' }] });
-  await flush();
-  dialog = workbench.root.querySelector('.rb-dialog-backdrop').children[0];
-  assert.equal(dialog.children[1].textContent, 'Copy file D:\\Work\\menu-observe\\pom.xml');
-  assert.deepEqual(dialog.children[2].children[0].children[1].selection, [0, 3]);
-  dialog.children[2].children.at(-1).children[3].click();
-  assert.equal((await running).action, 'cancel');
-  workbench.updateContext('rocketbrain.workspaceMode', 'datagrip');
-  assert.throws(() => handler('rocketbrain.desktop.copyClassDialog')({ get: () => ({}) },
-    { qualifiedName: 'App', name: 'App', packageName: '', packages: [] }), /Choose a Java class to copy/);
+  assert.equal(editorFocused, 2);
   workbench.dispose();
 });
 

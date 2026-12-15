@@ -2,9 +2,9 @@
 
 const assert = require('node:assert/strict');
 const {test} = require('node:test');
-const {buildGroups, COMMANDS, VIEW_ID, createUsageResultsView} = require('../src/java/usage-results-view');
+const {buildGroups, COMMANDS, VIEW_ID, createUsageResultsView, desktopUsages} = require('../src/java/usage-results-view');
 
-function fixture() {
+function fixture({desktop} = {}) {
   const commands = new Map(), calls = {opened: [], revealed: [], errors: [], queries: []};
   let selectionListener, pick, inspectError, inspectOverride;
   const view = {selection: [], dispose() {}, async reveal(node, options) {calls.revealed.push({node, options});},
@@ -19,7 +19,7 @@ function fixture() {
       async showQuickPick(options) {return options.find(item => item.mode === pick || item.scope === pick);},
       async showErrorMessage(message) {calls.errors.push(message);}},
     commands: {registerCommand(id, action) {assert.equal(commands.has(id), false); commands.set(id, action); return {dispose() {commands.delete(id);}};},
-      async executeCommand(id) {calls.opened.push(id);}}
+      async executeCommand(id, ...args) {calls.opened.push(desktop ? [id, ...args] : id);}}
   };
   const report = (count = 2) => ({symbol: 'echo', scope: 'folder', notes: [], targets: [
     {id: 0, uri: 'file:///project/src/main/java/com/example/Service.java',
@@ -33,12 +33,34 @@ function fixture() {
     inspect: async query => {calls.queries.push(query); if (inspectError) throw inspectError;
       return inspectOverride ? inspectOverride(query) : report(1);},
     reveal: async (found, id, options) => {calls.opened.push({found, id, options}); return found.targets[id];},
-    progress: async (_label, work) => work({isCancellationRequested: false})
+    progress: async (_label, work) => work({isCancellationRequested: false}), desktop
   });
   return {vscode, commands, calls, view, service, report, setPick(value) {pick = value;},
     failInspect(error) {inspectError = error;}, setInspect(action) {inspectOverride = action;},
     select(node) {view.selection = [node]; selectionListener?.({selection: [node]});}};
 }
+
+test('the desktop build gets the usages for its own Find tool window, and searches again by the id of a tab', async () => {
+  const f = fixture({desktop: true}), uri = {fsPath: '/project/src/main/java/com/example/Service.java'};
+  const session = await f.service.present(f.report(), {uri, position: {line: 1, character: 2}, scope: 'folder'});
+  assert.deepEqual(f.calls.opened, [['rocketbrain.desktop.findUsagesWindow', desktopUsages(session)]]);
+  assert.deepEqual(f.calls.revealed, [], 'the tree of the extension stays out of it');
+  await f.service.present(f.report(1), {uri, position: {line: 2, character: 1}, scope: 'file'});
+  await f.commands.get(COMMANDS.pin)({id: String(session.id)});
+  const second = await f.service.present(f.report(1), {uri, position: {line: 3, character: 1}, scope: 'file'});
+  f.calls.opened.length = 0;
+  await f.commands.get(COMMANDS.rerun)({id: String(second.id)});
+  assert.deepEqual(f.calls.queries.at(-1).position, {line: 3, character: 1});
+  assert.deepEqual(f.calls.opened.map(([id, usages]) => [id, usages.id, usages.places.length]), [['rocketbrain.desktop.findUsagesWindow', String(second.id), 1]]);
+  f.service.dispose();
+});
+
+test('a usage report names the symbol, its owner, the scope and each place with lines from 1', () => {
+  const report = {...fixture().report(1), symbol: 'demo.Calc.add'};
+  assert.deepEqual(desktopUsages({id: 3, report, query: {scope: 'file'}}), {id: '3', title: 'demo.Calc.add in Current File', caption: 'Symbol', name: 'add', detail: 'of demo.Calc', where: 'Current File',
+    places: [{uri: 'file:///project/src/main/java/com/example/Service.java', line: 6, column: 3, endLine: 6, endColumn: 7, type: 'Java reference'}]});
+  assert.equal('detail' in desktopUsages({id: 1, report: {...report, symbol: 'echo'}, query: {scope: 'folder'}}), false);
+});
 
 test('Find tree keeps result sessions, groups targets and opens verified source', async () => {
   const f = fixture(), uri = {fsPath: '/project/src/main/java/com/example/Service.java'};

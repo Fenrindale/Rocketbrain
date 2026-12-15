@@ -1,0 +1,452 @@
+import { createGitTree, gitButton, gitCount, gitFileIcon, gitPart } from './rocketbrainGitDialogs.js';
+import type { GitTreeRow } from './rocketbrainGitDialogs.js';
+import type { RecordedMenuEntry } from './rocketbrainToolWindowLayouts.js';
+
+// BEGIN ROCKETBRAIN FIND WINDOW
+// Find in Files, Replace in Files and the Find tool window, laid out as IntelliJ IDEA and DataGrip 2026.3 show them
+// (orig-idea/pages-0307). rocketbrainFindConnect.ts searches, shows and opens files and replaces text for them.
+
+export type FindFilter = 'anywhere' | 'comments' | 'strings' | 'exceptComments' | 'exceptStrings' | 'exceptBoth';
+export type FindKind = 'project' | 'module' | 'directory' | 'scope';
+export interface FindQuery {
+	text: string; replace?: string; matchCase: boolean; words: boolean; regex: boolean; preserveCase: boolean;
+	masked: boolean; mask: string; filter: FindFilter;
+	kind: FindKind; module: string; directory: string; recursive: boolean; scope: string;
+	// The settings files of the project (.idea, *.iml) too; without it they are left out, as the originals do.
+	settings?: boolean;
+}
+// Lines and columns count from 1. text is the line without its indent, and from and to the found part in it.
+export interface FindRange { uri: string; line: number; column: number; endLine: number; endColumn: number }
+export interface FindPlace extends FindRange { text: string; from: number; to: number }
+// skipped: the settings files of the project hold the text too.
+export interface FindAnswer { places: FindPlace[]; more: boolean; skipped?: boolean }
+export interface FindGroup { module?: string; package?: string; test?: boolean }
+export interface FindScope { id: string; label: string; off?: boolean; group?: string }
+export interface FindPreview { show(place: FindPlace | undefined, places: readonly FindPlace[]): void; dispose(): void }
+// What Find Usages found, for the same window. run: the command that searches again.
+// A button below the usages. again: it asks for the usages once more, as the gear does.
+export interface FindAction { label: string; command?: string; args?: unknown[]; again?: boolean }
+// heading: the words above the usages. Without a caption there is no row for what was looked for.
+export interface FindUsages { heading?: string; actions?: FindAction[]; id: string; title: string; caption: string; name: string; detail?: string; where: string; places: (FindRange & { type: string })[]; notes?: string[] }
+export interface FindHost {
+	readonly root: HTMLElement;
+	closeDialog: (() => void) | undefined;
+	mode(): 'java' | 'database';
+	menu(point: { x: number; y: number }, label: string, entries: RecordedMenuEntry[]): void;
+	say(error: unknown): void;
+	// The name of a file and its folder in the project.
+	file(uri: string): { name: string; folder: string; path: string };
+	search(query: FindQuery, limit: number, stop: AbortSignal): Promise<FindAnswer>;
+	fill(places: readonly FindRange[]): Promise<FindPlace[]>;
+	preview(box: HTMLElement): FindPreview;
+	open(place: FindPlace, how?: { split?: boolean; keep?: boolean }): Promise<unknown>;
+	modules(): Promise<string[]>;
+	scopes(): Promise<FindScope[]>;
+	editScopes(): void;
+	pickFolder(folder: string): Promise<string | undefined>;
+	groups(files: readonly string[]): Promise<Record<string, FindGroup>>;
+	// Returns the edits that were made, in the places' own order.
+	replace(places: readonly FindPlace[], query: FindQuery): Promise<FindEdit[]>;
+	confirm(request: { title: string; text: string; ok: string }): Promise<boolean>;
+	save(name: string, text: string): Promise<unknown>;
+	usagesAgain(usages: FindUsages, scope: boolean): Promise<unknown>;
+	act(action: FindAction): Promise<unknown>;
+	// Brings the Find tool window to the front.
+	showWindow(): Promise<unknown>;
+	limit(): number;
+	readState(): string | null;
+	writeState(value: string): void;
+}
+export interface FindEdit extends FindRange { text: string }
+
+export const findWindowStorageKey = 'rocketbrain.workbench.find.v1';
+export const findWindowLimit = 5000;
+const findMasks = { java: ['*.java', '*.properties', '*.jsp', '*.xml', '*.html', '*.css'], database: ['*.sql', '*.tpb', '*.tps', '*.fnc', '*.prc', '*.trg', '*.vw', '*.pkb', '*.pck', '*.pks', '*.ddl', '*.pls'] };
+const findFilters: readonly (readonly [FindFilter, string])[] = [['anywhere', 'Anywhere'], ['comments', 'In Comments'], ['strings', 'In String Literals'], ['exceptComments', 'Except Comments'], ['exceptStrings', 'Except String Literals'], ['exceptBoth', 'Except Comments and String Literals']];
+
+export interface FindGrouping { directory: boolean; module: boolean; package: boolean; test: boolean; type: boolean; merge: boolean }
+export interface FindView { query: FindQuery; texts: string[]; replaces: string[]; folders: string[]; masks: string[]; pinned: boolean; newTab: boolean; split: number; preview: boolean; grouping: FindGrouping }
+export function readFindView(raw: string | null): FindView {
+	let saved: Record<string, unknown> = {};
+	try { const value = JSON.parse(raw ?? '{}'); if (value && typeof value === 'object') saved = value as Record<string, unknown>; } catch { /* Start with the usual choices. */ }
+	const list = (value: unknown) => Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string' && item.length > 0 && item.length <= 2000).slice(0, 30) : [];
+	const query = (saved.query && typeof saved.query === 'object' ? saved.query : {}) as Record<string, unknown>, grouping = (saved.grouping && typeof saved.grouping === 'object' ? saved.grouping : {}) as Record<string, unknown>;
+	const on = (value: unknown, usual: boolean) => typeof value === 'boolean' ? value : usual, word = (value: unknown) => typeof value === 'string' && value.length <= 2000 ? value : '';
+	return {
+		query: { text: '', matchCase: on(query.matchCase, false), words: on(query.words, false), regex: on(query.regex, false), preserveCase: on(query.preserveCase, false), masked: on(query.masked, false), mask: word(query.mask), filter: 'anywhere',
+			kind: 'project', module: word(query.module), directory: word(query.directory), recursive: on(query.recursive, true), scope: word(query.scope) },
+		texts: list(saved.texts), replaces: list(saved.replaces), folders: list(saved.folders), masks: list(saved.masks), pinned: on(saved.pinned, false), newTab: on(saved.newTab, false), preview: on(saved.preview, true),
+		split: typeof saved.split === 'number' && saved.split > 0.1 && saved.split < 0.9 ? saved.split : 0.36,
+		grouping: { directory: on(grouping.directory, false), module: on(grouping.module, true), package: on(grouping.package, true), test: on(grouping.test, false), type: on(grouping.type, true), merge: on(grouping.merge, true) },
+	};
+}
+const remember = (list: string[], value: string) => { if (value) list.splice(0, list.length, value, ...list.filter(item => item !== value).slice(0, 29)); };
+
+// Why a pattern cannot be used, or nothing.
+export function findPatternProblem(query: Pick<FindQuery, 'text' | 'regex'>): string | undefined {
+	if (!query.regex || !query.text) return undefined;
+	try { new RegExp(query.text, 'u'); return undefined; } catch (first) {
+		// What only the strict form refuses is left to the search itself.
+		try { new RegExp(query.text); return undefined; } catch { const reason = String((first as Error).message).split(': ').at(-1)!; return `"${query.text}" is not a valid pattern: ${reason[0].toLowerCase()}${reason.slice(1)}`; }
+	}
+}
+export const findDirectoryProblem = (directory: string) => directory.trim() ? `There is no directory ${directory.trim()}.` : 'Enter the directory to search.';
+export const findCount = (count: number, files: number, more: boolean) => `${count}${more ? '+' : ''} ${count === 1 && !more ? 'match' : 'matches'} in ${files}${more ? '+' : ''} ${files === 1 && !more ? 'file' : 'files'}`;
+
+// The found places of one line stand in one row.
+export interface FindLine { uri: string; line: number; text: string; marks: [number, number][]; places: FindPlace[] }
+export function findLines(places: readonly FindPlace[], merge = true): FindLine[] {
+	const lines: FindLine[] = [];
+	for (const place of places) {
+		const last = lines.at(-1);
+		if (merge && last && last.uri === place.uri && last.line === place.line && last.text === place.text) { last.places.push(place); last.marks.push([place.from, place.to]); }
+		else lines.push({ uri: place.uri, line: place.line, text: place.text, marks: [[place.from, place.to]], places: [place] });
+	}
+	return lines;
+}
+export function findPieces(text: string, marks: readonly (readonly [number, number])[], className: string): { text: string; className?: string }[] {
+	const pieces: { text: string; className?: string }[] = []; let at = 0;
+	for (const [from, to] of [...marks].sort((a, b) => a[0] - b[0])) {
+		const start = Math.max(at, Math.min(from, text.length)), end = Math.max(start, Math.min(to, text.length));
+		if (start > at) pieces.push({ text: text.slice(at, start) });
+		if (end > start) pieces.push({ text: text.slice(start, end), className });
+		at = Math.max(at, end);
+	}
+	if (at < text.length) pieces.push({ text: text.slice(at) });
+	return pieces;
+}
+
+// Where the places stand after the edits. An edited place itself goes.
+export function moveFindPlaces<T extends FindRange>(places: readonly T[], edits: readonly FindEdit[]): T[] {
+	const before = (a: FindRange, line: number, column: number) => a.endLine < line || a.endLine === line && a.endColumn <= column;
+	const ordered = [...edits].sort((a, b) => b.line - a.line || b.column - a.column);
+	return places.flatMap(place => {
+		// base: the line whose earlier edits still move the column.
+		let { line, column, endLine, endColumn } = place, base = place.line;
+		for (const edit of ordered) {
+			if (edit.uri !== place.uri) continue;
+			if (!before(edit, place.line, place.column)) { if (edit.line > place.endLine || edit.line === place.endLine && edit.column >= place.endColumn) continue; return []; }
+			const rows = edit.text.split('\n'), added = rows.length - 1 - (edit.endLine - edit.line), shift = rows.length === 1 ? edit.column + rows[0].length - edit.endColumn : rows.at(-1)!.length + 1 - edit.endColumn;
+			if (edit.endLine === base) { if (place.endLine === place.line) endColumn += shift; column += shift; base = rows.length === 1 ? edit.line : -1; }
+			line += added; endLine += added;
+		}
+		return [{ ...place, line, column, endLine, endColumn }];
+	});
+}
+
+export const findWhere = (query: FindQuery, scopes: readonly FindScope[] = []) => query.kind === 'project' ? 'Project' : query.kind === 'module' ? `Module '${query.module}'` : query.kind === 'directory' ? `Directory ${query.directory}` : scopes.find(scope => scope.id === query.scope)?.label ?? 'Project Files';
+export const findTitle = (query: FindQuery) => query.replace === undefined ? `Occurrences of '${query.text}'` : `Replace Occurrences of '${query.text}' with '${query.replace}'`;
+
+// What one tab of the tool window shows.
+export interface FindFound { title: string; caption: string; name: string; detail?: string; where: string; heading?: string; places: (FindPlace & { type?: string })[]; more: boolean; usages: boolean }
+export function findRows(found: FindFound, options: { mode: 'java' | 'database'; grouping: FindGrouping; groups: Record<string, FindGroup>; excluded: ReadonlySet<FindPlace>; file(uri: string): { name: string; folder: string } }): GitTreeRow[] {
+	const { grouping, groups, excluded } = options, results = (count: number) => `${count}${found.more ? '+' : ''} ${count === 1 ? 'result' : 'results'}`;
+	const root: GitTreeRow = { key: 'found', text: '', rows: [] }, places = new Map<GitTreeRow, FindPlace[]>();
+	const under = (parent: GitTreeRow, key: string, row: Omit<GitTreeRow, 'key'>) => { let next = parent.rows!.find(item => item.key === key); if (!next) { next = { key, ...row, rows: [] }; parent.rows!.push(next); } return next; };
+	for (const { uri, line, text, marks, places: own } of findLines(found.places, grouping.merge)) {
+		const { name, folder } = options.file(uri), group = groups[uri] ?? {}, type = (own[0] as { type?: string }).type ?? 'Unclassified'; let at = root; const path = [root];
+		const go = (key: string, row: Omit<GitTreeRow, 'key'>) => { at = under(at, `${at.key}\0${key}`, row); path.push(at); };
+		if (grouping.type) go(`type:${type}`, { text: type });
+		if (grouping.test && options.mode === 'java') go(`test:${group.test === true}`, { text: group.test ? 'Test' : 'Production' });
+		if (grouping.module && group.module) go(`module:${group.module}`, { text: group.module, icon: 'folder-library' });
+		if (grouping.package && group.package !== undefined) go(`package:${group.package}`, { text: group.package || '<default>', icon: 'package' });
+		else if (grouping.directory || grouping.package) go(`folder:${folder}`, { text: folder, icon: 'folder' });
+		go(`file:${uri}`, { text: name, file: name });
+		const out = own.every(place => excluded.has(place));
+		at.rows!.push({ key: `${at.key}\0${line}:${own[0].column}`, text, pieces: [{ text: `${line} `, className: 'rb-fd-number' }, ...findPieces(text, marks, 'rb-fd-bold')], className: out ? 'rb-fd-out' : undefined, data: own });
+		for (const row of path) { const list = places.get(row); if (list) list.push(...own); else places.set(row, [...own]); }
+	}
+	for (const [row, own] of places) { row.detail = results(own.length); row.data = own; if (own.every(place => excluded.has(place))) row.className = 'rb-fd-out'; }
+	const targets: GitTreeRow = { key: 'targets', text: found.usages ? found.caption : 'Targets', className: 'rb-fd-root', rows: [{ key: 'target', text: found.name, detail: found.detail, icon: found.usages ? 'symbol-class' : 'search' }] };
+	// DataGrip puts the kinds of usages beside Targets.
+	if (options.mode === 'database' && grouping.type && !found.usages) return [targets, ...root.rows!.map(row => ({ ...row, className: `rb-fd-root${row.className ? ' ' + row.className : ''}` }))];
+	return [...found.caption ? [targets] : [], { ...root, text: found.heading ?? (found.usages ? `Usages in ${found.where}` : `Found occurrences in ${found.where}`), detail: results(found.places.length), data: found.places, className: 'rb-fd-root' }];
+}
+
+// Dragging the line between two parts. done gets the share of the first one.
+function findSplitter(document: Document, upright: boolean, box: () => HTMLElement, move: (share: number) => void): HTMLElement {
+	const line = gitPart(document, 'div', `rb-fd-split${upright ? ' rb-fd-upright' : ''}`); line.setAttribute('role', 'separator'); line.setAttribute('aria-orientation', upright ? 'vertical' : 'horizontal');
+	line.addEventListener('pointerdown', event => {
+		event.preventDefault(); line.setPointerCapture?.(event.pointerId); const area = box().getBoundingClientRect();
+		const drag = (next: PointerEvent) => move(Math.max(0.12, Math.min(0.88, upright ? (next.clientX - area.left) / area.width : (next.clientY - area.top) / area.height)));
+		const end = () => { line.removeEventListener('pointermove', drag); line.removeEventListener('pointerup', end); line.removeEventListener('pointercancel', end); };
+		line.addEventListener('pointermove', drag); line.addEventListener('pointerup', end); line.addEventListener('pointercancel', end);
+	});
+	return line;
+}
+
+export interface FindStart { replace: boolean; text?: string; directory?: string; query?: FindQuery }
+export interface FindWindowHandle { show(query: FindQuery, newTab: boolean): Promise<void> }
+export function showFindPopup(host: FindHost, view: FindView, start: FindStart, window: FindWindowHandle): () => void {
+	const document = host.root.ownerDocument, page = document.defaultView!, previous = document.activeElement as HTMLElement | null, database = host.mode() === 'database', name = start.replace ? 'Replace in Files' : 'Find in Files';
+	const query: FindQuery = { ...view.query, ...start.query, ...start.text ? { text: start.text } : {}, ...start.directory ? { kind: 'directory', directory: start.directory } : {} };
+	if (start.replace) query.replace ??= view.query.replace ?? ''; else delete query.replace;
+	// DataGrip has no buttons for the project and a module.
+	if (database && (query.kind === 'project' || query.kind === 'module')) query.kind = 'scope';
+	if (!query.mask) query.mask = findMasks[database ? 'database' : 'java'][0];
+	const save = () => { view.query = { ...query }; host.writeState(JSON.stringify(view)); };
+
+	const dialog = gitPart(document, 'div', 'rb-fd'), head = gitPart(document, 'div', 'rb-fd-head'), count = gitPart(document, 'span', 'rb-fd-count');
+	dialog.setAttribute('role', 'dialog'); dialog.setAttribute('aria-label', name); count.setAttribute('role', 'status');
+	const width = database ? 556 : 630, height = Math.min(page.innerHeight - 24, start.replace ? 646 : 578);
+	dialog.style.width = `${width}px`; dialog.style.height = `${height}px`; dialog.style.left = `${Math.max(8, Math.round((page.innerWidth - width) / 2))}px`; dialog.style.top = `${Math.max(8, Math.round((page.innerHeight - height) / 3))}px`;
+
+	let closed = false, timer = 0, stop: AbortController | undefined, places: FindPlace[] = [], lines: FindLine[] = [], chosen = 0, more = false, message = '', scopes: FindScope[] = [], modules: string[] = [];
+	const toggle = (label: string, key: string, icon: string, field: 'matchCase' | 'words' | 'regex' | 'preserveCase') => {
+		const button = gitButton(document, icon, `${label} ${key}`, () => { query[field] = !query[field]; button.setAttribute('aria-pressed', String(query[field])); (field === 'preserveCase' ? replacing! : searching).focus(); if (field !== 'preserveCase') schedule(); }, 'rb-fd-toggle');
+		button.setAttribute('aria-label', label); button.setAttribute('aria-pressed', String(query[field])); return button;
+	};
+	const list = (anchor: HTMLElement, label: string, values: readonly string[], run: (value: string) => void) => { if (!values.length) return; const box = anchor.getBoundingClientRect(); host.menu({ x: box.left, y: box.bottom + 2 }, label, values.map(value => ({ title: value.split('\n')[0], run: () => run(value) }))); };
+
+	// The text to find, and what replaces it.
+	const field = (label: string, value: string, history: () => string[], change: (value: string) => void, tools: HTMLElement[]) => {
+		const box = gitPart(document, 'div', 'rb-fd-field'), area = gitPart(document, 'textarea', 'rb-fd-text'); area.rows = 1; area.value = value; area.spellcheck = false; area.placeholder = label === 'Search' ? '' : label; area.setAttribute('aria-label', label); area.wrap = 'off';
+		const fit = () => { area.rows = Math.max(1, Math.min(8, area.value.split('\n').length)); clear.hidden = !area.value; };
+		const set = (text: string) => { area.value = text; fit(); change(text); area.focus(); };
+		const clear = gitButton(document, 'close', 'Clear', () => set(''), 'rb-fd-clear'); fit();
+		const past = gitButton(document, 'search', `${label} History Alt+Down`, () => list(past, `${label} History`, history(), set), 'rb-fd-past'); past.setAttribute('aria-label', `${label} History`);
+		const line = gitButton(document, 'newline', 'New Line Ctrl+Shift+Enter', () => { area.setRangeText('\n', area.selectionStart, area.selectionEnd, 'end'); fit(); change(area.value); area.focus(); }); line.setAttribute('aria-label', 'New Line');
+		area.addEventListener('input', () => { fit(); change(area.value); });
+		box.append(past, area, ...label === 'Search' ? [clear] : [], line, ...tools); return { box, area, past, line };
+	};
+	const look = field('Search', query.text, () => view.texts, value => { query.text = value; schedule(); }, [toggle('Match case', 'Alt+C', 'case-sensitive', 'matchCase'), toggle('Words', 'Alt+W', 'whole-word', 'words'), toggle('Regex', 'Alt+X', 'regex', 'regex')]), searching = look.area;
+	const swap = start.replace ? field('Replace', query.replace ?? '', () => view.replaces, value => { query.replace = value; }, [toggle('Preserve case', 'Alt+E', 'preserve-case', 'preserveCase')]) : undefined, replacing = swap?.area;
+
+	// File mask, the filter and the pin.
+	const masked = gitPart(document, 'input', ''), maskName = gitPart(document, 'label', 'rb-fd-mask-name'), mask = gitPart(document, 'input', 'rb-fd-mask'), maskList = gitButton(document, 'chevron-down', 'File masks', () => list(maskBox, 'File mask', [...new Set([...view.masks, ...findMasks[database ? 'database' : 'java']])], value => { mask.value = query.mask = value; schedule(); })), maskBox = gitPart(document, 'span', 'rb-fd-combo rb-fd-mask-box');
+	masked.type = 'checkbox'; masked.checked = query.masked; masked.setAttribute('aria-label', 'File mask'); maskName.append(masked, 'File mask:'); mask.type = 'text'; mask.value = query.mask; mask.spellcheck = false; mask.setAttribute('aria-label', 'File mask pattern'); maskBox.append(mask, maskList);
+	const masking = () => { mask.disabled = maskList.disabled = !masked.checked; maskBox.classList.toggle('rb-fd-off', !masked.checked); }; masking();
+	masked.addEventListener('change', () => { query.masked = masked.checked; masking(); if (masked.checked) { mask.focus(); mask.select(); } schedule(); }); mask.addEventListener('input', () => { query.mask = mask.value; schedule(); });
+	const funnel = gitButton(document, 'filter', 'Filter Search Results Ctrl+Alt+F', () => { const box = funnel.getBoundingClientRect(); host.menu({ x: box.left, y: box.bottom + 2 }, 'Filter Search Results', findFilters.map(([id, title]) => ({ title, checked: query.filter === id, run: () => { query.filter = id; funnel.setAttribute('aria-pressed', String(id !== 'anywhere')); schedule(); } }))); });
+	funnel.setAttribute('aria-label', 'Filter Search Results'); funnel.setAttribute('aria-pressed', String(query.filter !== 'anywhere'));
+	const pin = gitButton(document, 'pin', 'Pin Window', () => { view.pinned = !view.pinned; pin.setAttribute('aria-pressed', String(view.pinned)); hold(); save(); }); pin.setAttribute('aria-pressed', String(view.pinned));
+	head.append(gitPart(document, 'strong', '', name), count, gitPart(document, 'span', 'rb-fd-fill'), maskName, maskBox, funnel, pin);
+	head.addEventListener('pointerdown', event => {
+		if ((event.target as HTMLElement).closest('button, input, label, .rb-fd-combo')) return; event.preventDefault(); head.setPointerCapture?.(event.pointerId); const left = dialog.offsetLeft - event.clientX, top = dialog.offsetTop - event.clientY;
+		const drag = (next: PointerEvent) => { dialog.style.left = `${Math.max(40 - dialog.offsetWidth, Math.min(page.innerWidth - 40, left + next.clientX))}px`; dialog.style.top = `${Math.max(0, Math.min(page.innerHeight - 40, top + next.clientY))}px`; };
+		const end = () => { head.removeEventListener('pointermove', drag); head.removeEventListener('pointerup', end); head.removeEventListener('pointercancel', end); }; head.addEventListener('pointermove', drag); head.addEventListener('pointerup', end); head.addEventListener('pointercancel', end);
+	});
+
+	// Where to search.
+	const bar = gitPart(document, 'div', 'rb-fd-scopes'), kinds = gitPart(document, 'div', 'rb-fd-kinds'), detail = gitPart(document, 'div', 'rb-fd-where'); kinds.setAttribute('role', 'toolbar'); kinds.setAttribute('aria-label', 'Where to search');
+	const choices: readonly (readonly [FindKind, string, string])[] = database ? [['scope', 'Scope', 's'], ['directory', 'Directory', 'd']] : [['project', 'In Project', 'p'], ['module', 'Module', 'm'], ['directory', 'Directory', 'd'], ['scope', 'Scope', 's']];
+	const chooseKind = (kind: FindKind) => { query.kind = kind; drawWhere(); schedule(); };
+	const kindButtons = choices.map(([kind, label, key]) => {
+		const button = gitPart(document, 'button', 'rb-fd-kind'), at = label.toLowerCase().indexOf(key); button.type = 'button'; button.setAttribute('aria-label', label); button.append(label.slice(0, at), gitPart(document, 'u', '', label[at]), label.slice(at + 1));
+		button.addEventListener('click', () => chooseKind(kind)); return { kind, key, button };
+	});
+	kinds.append(...kindButtons.map(item => item.button)); bar.append(kinds, detail);
+	const combo = (label: string, value: string, open: (anchor: HTMLElement) => void) => { const button = gitPart(document, 'button', 'rb-fd-combo rb-fd-choice'); button.type = 'button'; button.setAttribute('aria-label', label); button.setAttribute('aria-haspopup', 'menu'); button.append(gitPart(document, 'span', '', value), gitPart(document, 'span', 'codicon codicon-chevron-down')); button.addEventListener('click', () => open(button)); return button; };
+	const dots = (label: string, run: () => void) => { const button = gitPart(document, 'button', 'rb-fd-dots', '…'); button.type = 'button'; button.title = label; button.setAttribute('aria-label', label); button.addEventListener('click', run); return button; };
+	const scopeEntries = (): RecordedMenuEntry[] => { const entries: RecordedMenuEntry[] = []; let group: string | undefined; for (const scope of scopes) { if (scope.group !== group) { if (entries.length) entries.push('-'); if (scope.group) entries.push({ caption: scope.group }); group = scope.group; } entries.push({ title: scope.label, checked: scope.id === query.scope, ...scope.off ? {} : { run: () => { query.scope = scope.id; drawWhere(); schedule(); } } }); } return entries; };
+	const drawWhere = () => {
+		for (const { kind, button } of kindButtons) button.setAttribute('aria-pressed', String(kind === query.kind));
+		if (query.kind === 'module') { if (!modules.includes(query.module)) query.module = modules[0] ?? ''; detail.replaceChildren(combo('Module', query.module, anchor => list(anchor, 'Module', modules, value => { query.module = value; drawWhere(); schedule(); }))); }
+		else if (query.kind === 'scope') { if (!scopes.some(scope => scope.id === query.scope && !scope.off)) query.scope = scopes.find(scope => scope.id === 'project')?.id ?? ''; detail.replaceChildren(combo('Scope', scopes.find(scope => scope.id === query.scope)?.label ?? 'Project Files', anchor => { const box = anchor.getBoundingClientRect(); host.menu({ x: box.left, y: box.bottom + 2 }, 'Scope', scopeEntries()); }), dots('Edit Scopes', () => { shut(false); host.editScopes(); })); }
+		else if (query.kind === 'directory') {
+			const box = gitPart(document, 'span', 'rb-fd-combo rb-fd-folder'), input = gitPart(document, 'input', ''), set = (value: string) => { input.value = query.directory = value; schedule(); }; input.type = 'text'; input.value = query.directory; input.spellcheck = false; input.setAttribute('aria-label', 'Directory'); input.addEventListener('input', () => { query.directory = input.value; schedule(); });
+			const past = gitButton(document, 'chevron-down', 'Recent directories', () => list(box, 'Directory', view.folders, set)), browse = () => void host.pickFolder(query.directory).then(folder => { if (folder && !closed) set(folder); if (!closed) input.focus(); }, host.say);
+			const deep = gitButton(document, 'list-tree', 'Search recursively in subdirectories Alt+Y', () => { query.recursive = !query.recursive; deep.setAttribute('aria-pressed', String(query.recursive)); schedule(); }, 'rb-fd-deep'); deep.setAttribute('aria-label', 'Search recursively in subdirectories'); deep.setAttribute('aria-pressed', String(query.recursive));
+			input.addEventListener('keydown', event => { if (event.key === 'Enter' && event.shiftKey) { event.preventDefault(); event.stopPropagation(); browse(); } }); box.append(input, past); detail.replaceChildren(box, dots('Select Directory Shift+Enter', browse), deep);
+		} else detail.replaceChildren();
+	};
+
+	// The results, and the file of the chosen one below them.
+	const main = gitPart(document, 'div', 'rb-fd-main'), results = gitPart(document, 'div', 'rb-fd-results'), lower = gitPart(document, 'div', 'rb-fd-lower'), file = gitPart(document, 'div', 'rb-fd-file'), box = gitPart(document, 'div', 'rb-fd-preview'), empty = gitPart(document, 'div', 'rb-fd-empty');
+	results.setAttribute('role', 'listbox'); results.setAttribute('aria-label', 'Results'); let preview: FindPreview | undefined;
+	const share = (value: number) => { view.split = value; results.style.flex = `0 0 ${Math.round(value * 100)}%`; }, line = findSplitter(document, false, () => main, share); share(view.split); lower.append(file, box); main.append(results, line, lower, empty);
+	const select = (index: number) => {
+		chosen = Math.max(0, Math.min(lines.length - 1, index)); for (const [at, row] of [...results.children].entries()) row.setAttribute('aria-selected', String(at === chosen)); results.children[chosen]?.scrollIntoView({ block: 'nearest' });
+		const row = lines[chosen]; if (!row) { file.replaceChildren(); return; }
+		const { name: title, folder } = host.file(row.uri); file.replaceChildren(gitPart(document, 'span', `rb-fd-file-name show-file-icons ${gitFileIcon(title)}`, title), gitPart(document, 'span', 'rb-fd-file-folder', folder));
+		preview ??= host.preview(box); preview.show(row.places[0], places.filter(place => place.uri === row.uri));
+	};
+	const used = () => [query.matchCase && 'Match case', query.words && 'Words', query.regex && 'Regex'].filter((item): item is string => !!item);
+	const clearOptions = () => { query.matchCase = query.words = query.regex = false; for (const button of look.box.querySelectorAll('.rb-fd-toggle')) button.setAttribute('aria-pressed', 'false'); searching.focus(); schedule(); };
+	const draw = (searched: boolean) => {
+		detail.querySelector('.rb-fd-folder')?.classList.toggle('rb-fd-bad', message.length > 0 && message === findDirectoryProblem(query.directory));
+		lines = findLines(places); const files = new Set(places.map(place => place.uri)).size; count.textContent = places.length ? findCount(places.length, files, more) : '';
+		results.replaceChildren(...lines.map((row, index) => {
+			const item = gitPart(document, 'div', 'rb-fd-row'), text = gitPart(document, 'span', 'rb-fd-code'), { name: title } = host.file(row.uri); item.setAttribute('role', 'option');
+			text.append(...findPieces(row.text, row.marks, 'rb-fd-mark').map(piece => gitPart(document, 'span', piece.className, piece.text)));
+			const at = gitPart(document, 'span', 'rb-fd-at'); at.append(gitPart(document, 'span', lines[index - 1]?.uri === row.uri ? 'rb-fd-again' : '', title), ` ${row.line}`); item.append(text, at);
+			item.addEventListener('mousedown', event => { if (event.button !== 0) return; event.preventDefault(); select(index); }); item.addEventListener('dblclick', () => go()); return item;
+		}));
+		main.classList.toggle('rb-fd-none', !lines.length); empty.replaceChildren(); openButton.disabled = !query.text || !!message; for (const button of changing) button.disabled = !lines.length;
+		if (lines.length) { select(0); return; }
+		preview?.show(undefined, []); if (!searched && !message) { empty.append(gitPart(document, 'div', '', query.text ? 'Searching…' : 'Type the text to look for.')); return; }
+		empty.append(gitPart(document, 'div', '', message || 'Nothing found')); const options = used();
+		if (options.length) { const clear = gitPart(document, 'button', 'rb-fd-link', options.length === 1 ? 'Clear option' : 'Clear options'), row = gitPart(document, 'div', ''); clear.type = 'button'; clear.addEventListener('click', clearOptions); row.append(clear, gitPart(document, 'span', 'rb-fd-key', 'Alt+Shift+Backspace')); empty.append(gitPart(document, 'div', 'rb-fd-used', `Search ${options.length === 1 ? 'option' : 'options'} used: ${options.join(', ')}`), row); }
+	};
+	const schedule = () => {
+		page.clearTimeout(timer); stop?.abort(); stop = undefined; message = findPatternProblem(query) ?? '';
+		if (!query.text || message) { places = []; more = false; draw(true && !!message); return; }
+		openButton.disabled = false;
+		timer = page.setTimeout(() => {
+			const own = stop = new AbortController();
+			host.search({ ...query }, host.limit(), own.signal).then(found => { if (closed || own.signal.aborted) return; places = found.places; more = found.more; draw(true); }, error => { if (closed || own.signal.aborted) return; places = []; more = false; message = error instanceof Error ? error.message : String(error); draw(true); });
+		}, 150);
+	};
+
+	// The bottom row.
+	const foot = gitPart(document, 'div', 'rb-fd-foot'), tabName = gitPart(document, 'label', 'rb-fd-check'), tab = gitPart(document, 'input', ''); tab.type = 'checkbox'; tab.checked = view.newTab; tab.addEventListener('change', () => { view.newTab = tab.checked; save(); }); tabName.append(tab, 'Open results in new tab');
+	const push = (label: string, title: string, run: () => void, primary = false) => { const button = gitPart(document, 'button', `rb-dialog-button${primary ? ' rb-dialog-primary' : ''}`, label); button.type = 'button'; button.title = title; button.addEventListener('click', run); return button; };
+	const keep = () => { remember(view.texts, query.text); if (query.replace !== undefined) remember(view.replaces, query.replace); if (query.masked) remember(view.masks, query.mask); if (query.kind === 'directory') remember(view.folders, query.directory); save(); };
+	const toWindow = () => { if (openButton.disabled) return; keep(); const asked = { ...query }; shut(false); void window.show(asked, view.newTab).catch(host.say); };
+	const go = () => { const row = lines[chosen]; if (!row) return; keep(); const pinned = view.pinned; if (!pinned) shut(false); void host.open(row.places[0], { keep: pinned }).catch(host.say); };
+	const replaceOne = () => { const place = lines[chosen]?.places[0]; if (!place) return; keep(); const at = places.indexOf(place); void host.replace([place], { ...query }).then(async edits => { if (closed) return; places = await host.fill(moveFindPlaces(places.filter(item => item !== place), edits)); draw(true); const next = places[Math.min(at, places.length - 1)]; if (next) select(lines.findIndex(row => row.places.includes(next) || row.uri === next.uri && row.line === next.line)); }).catch(host.say); };
+	const replaceAll = async () => {
+		if (!lines.length) return; keep(); const asked = { ...query }, all = more ? await host.search(asked, findWindowLimit, new AbortController().signal) : { places, more }; const files = new Set(all.places.map(place => place.uri)).size;
+		asking = true; const yes = await host.confirm({ title: 'Replace All', ok: 'Replace All', text: `Replace ${gitCount(all.places.length, 'occurrence')} of '${asked.text}' in ${gitCount(files, 'file')} with '${asked.replace}'?` }); asking = false;
+		if (!yes) { if (!closed) searching.focus(); return; } await host.replace(all.places, asked); if (!closed) { if (view.pinned) schedule(); else shut(); }
+	};
+	let asking = false;
+	const openButton = push('Open in Find Window', 'Ctrl+Enter', toWindow), changing = start.replace ? [push('Replace All', 'Alt+Shift+Enter', () => void replaceAll().catch(host.say)), push('Replace', 'Alt+Enter', replaceOne, true)] : [];
+	foot.append(tabName, gitPart(document, 'span', 'rb-fd-fill'), gitPart(document, 'span', 'rb-fd-key', 'Ctrl+Enter'), openButton, ...changing);
+
+	const outside = (event: Event) => { const target = event.target as HTMLElement; if (!view.pinned && !asking && !dialog.contains(target) && !target.closest?.('.rb-tool-window-context-menu, .rb-dialog-backdrop')) shut(false); };
+	const shut = (back = true) => { if (closed) return; closed = true; save(); page.clearTimeout(timer); stop?.abort(); preview?.dispose(); document.removeEventListener('pointerdown', outside, true); dialog.remove(); if (host.closeDialog === close) host.closeDialog = undefined; if (back) previous?.focus?.(); };
+	const close = () => shut();
+	// A pinned window lets other dialogs open beside it.
+	const hold = () => { if (!view.pinned) host.closeDialog ??= close; else if (host.closeDialog === close) host.closeDialog = undefined; };
+	dialog.addEventListener('keydown', event => {
+		const target = event.target as HTMLElement, area = target === searching || target === replacing, inEditor = box.contains(target), key = event.key.toLowerCase(), plain = !event.ctrlKey && !event.altKey && !event.shiftKey && !event.metaKey;
+		const press = (button: HTMLElement | null | undefined) => { button?.click(); return !!button; }, toggles = look.box.querySelectorAll<HTMLElement>('.rb-fd-toggle');
+		const done = event.key === 'Escape' ? (shut(), true)
+			: inEditor ? false
+			: event.key === 'Enter' && event.ctrlKey && event.shiftKey ? press((target === replacing ? swap : look)!.line)
+			: event.key === 'Enter' && event.ctrlKey ? (toWindow(), true)
+			: event.key === 'Enter' && event.altKey && changing.length ? press(changing[event.shiftKey ? 0 : 1])
+			: event.key === 'Enter' && plain && !target.matches('button') ? (go(), true)
+			: event.key === 'Backspace' && event.altKey && event.shiftKey ? (clearOptions(), true)
+			: event.key === 'ArrowDown' && event.altKey && area ? press((target === replacing ? swap : look)!.past)
+			: (event.key === 'ArrowDown' || event.key === 'ArrowUp') && plain && !(area && (target as HTMLTextAreaElement).value.includes('\n')) && !target.matches('button') ? (select(chosen + (event.key === 'ArrowDown' ? 1 : -1)), true)
+			: (event.key === 'PageDown' || event.key === 'PageUp') && plain ? (select(chosen + (event.key === 'PageDown' ? 1 : -1) * Math.max(1, Math.floor(results.clientHeight / 24) - 1)), true)
+			: event.altKey && event.ctrlKey && key === 'f' ? press(funnel)
+			: event.altKey && !event.ctrlKey && !event.shiftKey ? key === 'c' ? press(toggles[0]) : key === 'w' ? press(toggles[1]) : key === 'x' ? press(toggles[2]) : key === 'e' ? press(swap?.box.querySelector<HTMLElement>('.rb-fd-toggle')) : key === 'y' ? press(detail.querySelector<HTMLElement>('.rb-fd-deep')) : press(kindButtons.find(item => item.key === key)?.button)
+			: false;
+		if (event.key === 'Tab' && !inEditor) {
+			const stops = [...dialog.querySelectorAll<HTMLElement>('button, input, textarea')].filter(item => !(item as HTMLButtonElement).disabled && item.tabIndex >= 0 && item.getClientRects().length), edge = event.shiftKey ? stops[0] : stops.at(-1);
+			if (document.activeElement === edge) { (event.shiftKey ? stops.at(-1) : stops[0])?.focus(); event.preventDefault(); }
+		}
+		if (done) event.preventDefault();
+		// The keys of the workbench stay out; those of the editor below go on.
+		if (done || !inEditor) event.stopPropagation();
+	});
+	dialog.append(head, look.box, ...swap ? [swap.box] : [], bar, main, foot); host.root.append(dialog); hold(); document.addEventListener('pointerdown', outside, true);
+	drawWhere(); draw(false); searching.focus(); searching.select();
+	void Promise.all([host.scopes(), database ? [] : host.modules()]).then(([foundScopes, foundModules]) => { if (closed) return; scopes = foundScopes; modules = foundModules; if (query.kind === 'scope' || query.kind === 'module') { const before = query.kind === 'module' ? query.module : query.scope; drawWhere(); if (before !== (query.kind === 'module' ? query.module : query.scope)) schedule(); } }).catch(host.say);
+	if (query.text) schedule();
+	return close;
+}
+
+interface FindTab { id: number; node: HTMLElement; title(): string; show(): void; focus(): void; same(query: FindQuery | undefined, usages: FindUsages | undefined): void; next(step: 1 | -1): void; rerun(): Promise<void>; settings(): void; dispose(): void }
+
+// The Find tool window: one tab for each search.
+export function createFindWindow(host: FindHost, view: FindView, popup: (start: FindStart) => void) {
+	const document = host.root.ownerDocument, node = gitPart(document, 'div', 'rb-gitw rb-fw'), blank = gitPart(document, 'div', 'rb-gitw-blank', 'Results of Find in Files and Find Usages appear here.');
+	let tabs: FindTab[] = [], active: FindTab | undefined, strip: HTMLElement | undefined, options: HTMLButtonElement | undefined, number = 0;
+	const save = () => host.writeState(JSON.stringify(view));
+
+	const create = (first: FindQuery | undefined, firstUsages: FindUsages | undefined): FindTab => {
+		let query = first, usages = firstUsages, found: FindFound | undefined, groups: Record<string, FindGroup> = {}, preview: FindPreview | undefined, stop: AbortController | undefined, rows: GitTreeRow[] = [];
+		const closed = new Set<string>(), excluded = new Set<FindPlace>(), own = gitPart(document, 'div', 'rb-fw-tab'), side = gitPart(document, 'div', 'rb-gitw-side'), body = gitPart(document, 'div', 'rb-fw-body'), left = gitPart(document, 'div', 'rb-fw-left'), right = gitPart(document, 'div', 'rb-fw-right'), foot = gitPart(document, 'div', 'rb-fw-foot');
+		const note = gitPart(document, 'div', 'rb-fw-note'), include = gitPart(document, 'button', 'rb-fw-link', 'Include them'); let noteTimer = 0;
+		include.type = 'button'; include.addEventListener('click', () => { if (query) { query = { ...query, settings: true }; void load().then(() => tree.node.focus()).catch(host.say); } });
+		note.append(gitPart(document, 'span', 'codicon codicon-search'), gitPart(document, 'span', '', 'The settings files of the project were left out.'), include); note.hidden = true; note.setAttribute('role', 'status');
+		const tell = (skipped: boolean) => { const view = document.defaultView!; view.clearTimeout(noteTimer); note.hidden = !skipped; if (skipped) noteTimer = view.setTimeout(() => { note.hidden = true; }, 10000); };
+		const placesOf = (row: GitTreeRow | undefined) => (row?.data as FindPlace[] | undefined) ?? [], leaf = (row: GitTreeRow | undefined) => row && !row.rows && placesOf(row).length > 0 ? row : undefined;
+		const picked = () => [...new Set(tree.picked().flatMap(placesOf))];
+		const open = (how?: { split?: boolean; keep?: boolean }) => { const [place] = picked(); if (place) void host.open(place, how).catch(host.say); };
+		const leaves = () => { const all: GitTreeRow[] = []; const walk = (list: GitTreeRow[]) => { for (const row of list) if (row.rows) walk(row.rows); else if (leaf(row)) all.push(row); }; walk(rows); return all; };
+		const draw = (keepKey?: string) => {
+			if (!found) return; rows = findRows(found, { mode: host.mode(), grouping: view.grouping, groups, excluded, file: host.file }); tree.show(rows);
+			const all = leaves(), want = all.find(row => row.key === keepKey) ?? all[0]; if (want) { reveal(want.key); tree.select(want.key); } else preview?.show(undefined, []); press();
+		};
+		const reveal = (key: string) => { let part = ''; for (const piece of key.split('\0')) { part = part ? `${part}\0${piece}` : piece; closed.delete(part); } tree.show(rows); };
+		// Every file but the first is closed at the start.
+		const fold = () => { closed.clear(); rows = findRows(found!, { mode: host.mode(), grouping: view.grouping, groups, excluded, file: host.file }); let first = true; const walk = (list: GitTreeRow[]) => { for (const row of list) if (row.rows) { if (row.file !== undefined) { if (!first) closed.add(row.key); first = false; } walk(row.rows); } }; walk(rows); };
+		const exclude = () => { const list = picked(), out = list.every(place => excluded.has(place)); for (const place of list) if (out) excluded.delete(place); else excluded.add(place); draw(tree.picked()[0]?.key); };
+		const remove = (list = picked()) => { if (!found || !list.length) return; const gone = new Set(list), all = leaves(), at = all.findIndex(row => placesOf(row).some(place => gone.has(place))); found.places = found.places.filter(place => !gone.has(place)); const next = all.slice(at + 1).find(row => placesOf(row).some(place => !gone.has(place))) ?? all.slice(0, Math.max(0, at)).at(-1); draw(next?.key); };
+		const next = (step: 1 | -1) => { const all = leaves(), [row] = tree.picked(), at = all.findIndex(item => item === row || item.key === row?.key), to = at < 0 ? all[step > 0 ? 0 : all.length - 1] : all[at + step]; if (!to) return; reveal(to.key); tree.select(to.key); open({ keep: true }); };
+		const text = () => { const out: string[] = []; const walk = (list: GitTreeRow[], level: number) => { for (const row of list) { out.push(`${'    '.repeat(level)}${row.pieces ? row.pieces.map(piece => piece.text).join('') : row.text}${row.detail ? `  (${row.detail})` : ''}`); if (row.rows) walk(row.rows, level + 1); } }; walk(rows, 0); return out.join('\n') + '\n'; };
+		const group = (name: keyof FindGrouping) => { const value = !view.grouping[name]; view.grouping[name] = value; if (value && name === 'directory') view.grouping.package = false; if (value && name === 'package') view.grouping.directory = false; save(); for (const tab of tabs) tab.show(); };
+		const grouping = (): RecordedMenuEntry[] => { const row = (title: string, name: keyof FindGrouping, key?: string) => ({ title, key, checked: view.grouping[name], run: () => group(name) });
+			return [{ caption: 'Group By' }, row('Directory Structure', 'directory', 'Ctrl+Alt+D'), { title: 'File Structure', key: 'Ctrl+Alt+F', checked: true }, ...host.mode() === 'java' ? [row('Module', 'module', 'Ctrl+Alt+M'), { title: 'Flatten Modules', key: 'Ctrl+Alt+O', checked: true }, row('Package', 'package', 'Ctrl+Alt+P'), row('Production/Test', 'test')] : [], row('Usage Type', 'type', 'Ctrl+Alt+T'), '-', row('Merge Usages from the Same Line', 'merge', 'Ctrl+L')]; };
+		const entries = (): RecordedMenuEntry[] => { const list = picked(), has = list.length > 0, out = has && list.every(place => excluded.has(place)), run = (action: () => void) => has ? { run: action } : {};
+			return [{ title: 'Rerun', key: 'Ctrl+F5', ...usages?.actions ? {} : { run: () => void rerun().catch(host.say) } }, '-', { title: 'Jump to Source', key: 'F4', ...run(() => open()) }, { title: 'Open in Right Split', key: 'Shift+Enter', ...run(() => open({ split: true })) }, { title: out ? 'Include' : 'Exclude', key: 'Delete', ...run(exclude) }, { title: 'Remove', key: 'Ctrl+X', ...run(() => remove()) }, '-', { title: 'Recent Find Usages', key: 'Alt+Down' }, '-', { title: 'Export to Text File', key: 'Alt+O', run: exporting }]; };
+		const exporting = () => void host.save('occurrences.txt', text()).catch(host.say);
+		const keys: Record<string, () => void> = { 'ctrl+f5': () => void rerun().catch(host.say), 'f4': () => open(), 'shift+enter': () => open({ split: true }), 'delete': exclude, 'ctrl+x': () => remove(), 'alt+o': exporting, 'ctrl+alt+arrowdown': () => next(1), 'ctrl+alt+arrowup': () => next(-1), 'ctrl+alt+d': () => group('directory'), 'ctrl+alt+m': () => { if (host.mode() === 'java') group('module'); }, 'ctrl+alt+p': () => { if (host.mode() === 'java') group('package'); }, 'ctrl+alt+t': () => group('type'), 'ctrl+l': () => group('merge'), 'ctrl+alt+shift+f7': () => settings(), 'alt+enter': () => { if (query?.replace !== undefined) void replace(picked()).catch(host.say); }, 'alt+shift+enter': () => { if (query?.replace !== undefined) void replace().catch(host.say); } };
+		const tree = createGitTree(document, { label: 'Usages', many: true, closed, menu: (_rows, point) => host.menu(point, 'Usage', entries()), open: () => open(),
+			select: list => { const row = leaf(list[0]), [place] = placesOf(row); press(); if (!view.preview) return; if (place) preview ??= host.preview(box); preview?.show(place, place ? found!.places.filter(item => item.uri === place.uri) : []); hint.hidden = !!place; },
+			key: event => { const run = keys[`${event.ctrlKey ? 'ctrl+' : ''}${event.altKey ? 'alt+' : ''}${event.shiftKey ? 'shift+' : ''}${event.key.toLowerCase()}`]; run?.(); return !!run; } });
+		const box = gitPart(document, 'div', 'rb-fw-preview'), hint = gitPart(document, 'div', 'rb-gitw-blank', 'Choose an occurrence to see its file here.'); right.append(box, hint);
+		const button = (icon: string, label: string, key: string, run: (button: HTMLButtonElement) => void) => { const made = gitButton(document, icon, key ? `${label} ${key}` : label, run); made.setAttribute('aria-label', label); return made; };
+		const up = button('arrow-up', 'Previous Occurrence', 'Ctrl+Alt+Up', () => next(-1)), down = button('arrow-down', 'Next Occurrence', 'Ctrl+Alt+Down', () => next(1)), all = (shut: boolean) => { const walk = (list: GitTreeRow[]) => { for (const row of list) if (row.rows) { if (shut && row.key !== 'found' && row.key !== 'targets') closed.add(row.key); else closed.delete(row.key); walk(row.rows); } }; walk(rows); tree.show(rows); };
+		const eye = button('layout-sidebar-right', 'Preview Source', '', () => { view.preview = !view.preview; save(); arrange(); const [row] = tree.picked(); if (row) tree.select(row.key); });
+		const arrange = () => { eye.setAttribute('aria-pressed', String(view.preview)); right.hidden = line.hidden = !view.preview; left.style.flex = view.preview ? '0 0 50%' : '1 1 0'; };
+		const line = findSplitter(document, true, () => body, share => { left.style.flex = `0 0 ${Math.round(share * 100)}%`; });
+		const press = () => { const list = leaves(), at = list.findIndex(row => row.key === tree.picked()[0]?.key); up.disabled = at <= 0 || !list.length; down.disabled = !list.length || at === list.length - 1; for (const item of changing) item.disabled = !list.length; };
+		const refresh = button('refresh', 'Rerun', 'Ctrl+F5', () => void rerun().catch(host.say)), gear = button('gear', 'Settings…', 'Ctrl+Alt+Shift+F7', () => settings()), gearLine = gitPart(document, 'hr');
+		side.append(refresh, up, down, gearLine, gear, gitPart(document, 'hr'), button('eye', 'Group By', '', made => { const at = made.getBoundingClientRect(); host.menu({ x: at.right + 2, y: at.top }, 'Group By', grouping()); }), button('expand-all', 'Expand All', '', () => all(false)), button('collapse-all', 'Collapse All', '', () => all(true)), gitPart(document, 'hr'), eye);
+		const change = (label: string, title: string, run: () => void) => { const made = gitPart(document, 'button', 'rb-dialog-button', label); made.type = 'button'; made.title = title; made.addEventListener('click', run); return made; };
+		const changing = [change('Replace All', 'Alt+Shift+Enter', () => void replace().catch(host.say)), change('Replace', 'Alt+Enter', () => void replace(picked()).catch(host.say))], enter = gitPart(document, 'span', 'rb-fd-key', 'Alt+Enter');
+		const act = (action: FindAction) => { close(tab); if (action.command) void host.act(action).catch(host.say); };
+		// The buttons below the tree: Replace, or those that came with the usages.
+		const dress = () => { const own = usages?.actions; refresh.hidden = !!own; gear.hidden = gearLine.hidden = !!own && !own.some(action => action.again); foot.hidden = !own && query?.replace === undefined; foot.replaceChildren(...own ? own.map(action => change(action.label, '', () => act(action))) : [...changing, enter]); };
+		left.append(tree.node); body.append(left, line, right); const main = gitPart(document, 'div', 'rb-fw-main'); main.append(body, foot, note); own.append(side, main); arrange();
+
+		const replace = async (list: readonly FindPlace[] = found?.places ?? []) => {
+			if (!found || !query) return; const want = list.filter(place => !excluded.has(place)); if (!want.length) return;
+			const edits = await host.replace(want, query), gone = new Set(want), rest = found.places.filter(place => !gone.has(place)); excluded.clear(); found.places = await host.fill(moveFindPlaces(rest, edits)); const at = tree.picked()[0]?.key; draw(at);
+		};
+		const load = async () => {
+			tell(false); stop?.abort(); const asked = stop = new AbortController(), scopes = await host.scopes().catch(() => []); if (asked.signal.aborted) return;
+			if (query) { const answer = await host.search(query, findWindowLimit, asked.signal), where = findWhere(query, scopes); if (asked.signal.aborted) return; found = { title: findTitle(query), caption: 'Targets', name: `${findTitle(query)} in ${where}`, where, places: answer.places, more: answer.more, usages: false }; tell(answer.skipped === true); }
+			else if (usages) { const shown = usages, filled = await host.fill(shown.places); if (asked.signal.aborted) return; const types = new Map(shown.places.map(place => [`${place.uri}:${place.line}:${place.column}`, place.type])); found = { title: shown.title, caption: shown.caption, name: shown.name, detail: shown.detail, where: shown.where, heading: shown.heading, places: filled.map(place => ({ ...place, type: types.get(`${place.uri}:${place.line}:${place.column}`) })), more: false, usages: true }; }
+			if (!found) return; groups = await host.groups([...new Set(found.places.map(place => place.uri))]).catch(() => ({})); if (asked.signal.aborted) return;
+			excluded.clear(); dress(); fold(); draw(); hint.hidden = found.places.length > 0;
+		};
+		const rerun = async () => { if (usages?.actions) return; if (usages) await host.usagesAgain(usages, false); else await load(); };
+		const settings = () => { const again = usages?.actions?.find(action => action.again); if (again) act(again); else if (usages?.actions) return; else if (usages) void host.usagesAgain(usages, true).catch(host.say); else if (query) popup({ replace: query.replace !== undefined, query }); };
+		dress();
+		const tab: FindTab = { id: ++number, node: own, title: () => query ? findTitle(query) : usages?.title ?? '', show: () => { arrange(); if (found) draw(tree.picked()[0]?.key); }, focus: () => tree.node.focus(), next, rerun, settings,
+			same: (nextQuery, nextUsages) => { query = nextQuery; usages = nextUsages; void load().then(() => tree.node.focus()).catch(host.say); }, dispose: () => { tell(false); stop?.abort(); preview?.dispose(); preview = undefined; } };
+		void load().then(() => { if (active === tab) tree.node.focus(); }).catch(host.say); return tab;
+	};
+
+	const select = (tab: FindTab | undefined) => { active = tab; node.replaceChildren(tab ? tab.node : blank); if (tab) tab.show(); drawTabs(); };
+	const close = (tab: FindTab) => { const index = tabs.indexOf(tab); if (index < 0) return; tabs.splice(index, 1); tab.dispose(); if (active === tab) select(tabs[Math.min(index, tabs.length - 1)]); else drawTabs(); };
+	const drawTabs = () => {
+		if (!strip) return; const element = (className: string, label: string) => { const button = gitPart(document, 'button', className); button.type = 'button'; button.title = label; button.setAttribute('aria-label', label); return button; };
+		strip.replaceChildren(...tabs.map(tab => {
+			const item = gitPart(document, 'div', `rb-terminal-tab${tab === active ? ' rb-selected' : ''}`), shut = element('rb-terminal-tab-close codicon codicon-close', 'Close Tab'); item.setAttribute('role', 'tab'); item.setAttribute('aria-selected', String(tab === active)); item.setAttribute('aria-label', tab.title()); item.title = tab.title();
+			shut.addEventListener('click', event => { event.stopPropagation(); close(tab); }); item.append(gitPart(document, 'span', 'rb-terminal-tab-label', tab.title()), shut);
+			item.addEventListener('mousedown', event => { if (event.button === 1) { event.preventDefault(); close(tab); } }); item.addEventListener('click', () => { if (tab !== active) select(tab); tab.focus(); }); return item;
+		}));
+	};
+	const open = async (query: FindQuery | undefined, usages: FindUsages | undefined, newTab: boolean) => {
+		const before = usages ? tabs.find(tab => usageTabs.get(tab) === usages.id) : undefined, reuse = before ?? (newTab ? undefined : active);
+		if (reuse) { reuse.same(query, usages); if (usages) usageTabs.set(reuse, usages.id); else usageTabs.delete(reuse); select(reuse); } else { const tab = create(query, usages); tabs.push(tab); if (usages) usageTabs.set(tab, usages.id); select(tab); }
+		await host.showWindow();
+	};
+	const usageTabs = new WeakMap<FindTab, string>(); node.append(blank);
+	return {
+		show: (query: FindQuery, newTab: boolean) => open(query, undefined, newTab), usages: (usages: FindUsages, newTab: boolean) => open(undefined, usages, newTab),
+		attach(body: HTMLElement | undefined) { if (!body || node.parentElement === body) return; body.classList.add('rb-gitw-body'); body.append(node); },
+		// The tabs stand in the title of the tool window, before Options and Hide.
+		header(button: HTMLButtonElement, shown: boolean) {
+			const title = button.parentElement; if (!shown || !title) { if (options === button) { strip?.remove(); strip = options = undefined; title?.parentElement?.classList.remove('rb-terminal-header'); } return; }
+			if (!strip) { strip = gitPart(document, 'div', 'rb-terminal-tabs rb-gitw-tabs'); strip.setAttribute('role', 'tablist'); strip.setAttribute('aria-label', 'Find'); }
+			options = button; title.parentElement?.classList.add('rb-terminal-header'); if (strip.parentElement !== title) { title.insertBefore(strip, title.querySelector(':scope > .title-label')?.nextSibling ?? title.firstChild); drawTabs(); }
+		},
+		tab(name: 'next' | 'previous' | 'close' | 'closeAll' | 'closeOthers') {
+			const index = tabs.indexOf(active!); if (index < 0) return;
+			if (name === 'next' || name === 'previous') { const tab = tabs[(index + (name === 'next' ? 1 : tabs.length - 1)) % tabs.length]; select(tab); tab.focus(); } else if (name === 'close') close(active!); else for (const tab of [...tabs]) if (name === 'closeAll' || tab !== active) close(tab);
+		},
+		// For the keys that work outside the window.
+		next: (step: 1 | -1) => active?.next(step), rerun: () => active?.rerun(), settings: () => active?.settings(), get filled() { return tabs.length > 0; },
+		focus: () => active?.focus(), dispose() { for (const tab of tabs) tab.dispose(); tabs = []; strip?.remove(); node.remove(); },
+	};
+}
+// END ROCKETBRAIN FIND WINDOW

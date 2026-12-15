@@ -18,6 +18,16 @@ const GROUPS = Object.freeze({
   module: 'Module', testProduction: 'Test / Production', provider: 'Reference source'
 });
 const MAX_SESSIONS = 12;
+// The desktop build draws the Find tool window itself (desktop/workbench/rocketbrainFindWindow.ts).
+const DESKTOP_COMMAND = 'rocketbrain.desktop.findUsagesWindow';
+
+function desktopUsages({ id, report, query }) {
+  const symbol = report.symbol || 'Usages', name = symbol.split('.').at(-1) || symbol, owner = name === symbol ? '' : symbol.slice(0, -name.length - 1);
+  const where = query.scope === 'file' ? 'Current File' : 'Project Files';
+  return { id: String(id), title: `${symbol} in ${where}`, caption: 'Symbol', name, ...(owner ? { detail: `of ${owner}` } : {}), where,
+    places: report.targets.map(({ uri, range, label, provider }) => ({ uri, line: range.start.line + 1, column: range.start.character + 1,
+      endLine: range.end.line + 1, endColumn: range.end.character + 1, type: label || provider || 'Unclassified' })) };
+}
 
 function groupKeys(target, mode, vscode) {
   const display = target.displayPath.replaceAll('\\', '/');
@@ -74,7 +84,7 @@ function buildGroups(session, vscode) {
   return roots;
 }
 
-function createUsageResultsView(vscode, {inspect, reveal, progress}) {
+function createUsageResultsView(vscode, {inspect, reveal, progress, desktop = false}) {
   if (!vscode.window.createTreeView || !vscode.EventEmitter || !vscode.TreeItem || !vscode.commands?.registerCommand) return null;
   const changed = new vscode.EventEmitter();
   const sessions = [];
@@ -114,7 +124,7 @@ function createUsageResultsView(vscode, {inspect, reveal, progress}) {
   const view = vscode.window.createTreeView(VIEW_ID, {treeDataProvider: provider, showCollapseAll: true});
   const subscriptions = [view, changed];
   const reportError = error => void vscode.window.showErrorMessage('Find Usages: ' + error.message);
-  const selectedSession = node => node?.session || (node?.kind === 'session' ? node : undefined) ||
+  const selectedSession = node => (desktop && node?.id !== undefined ? sessions.find(item => String(item.id) === String(node.id)) : undefined) || node?.session || (node?.kind === 'session' ? node : undefined) ||
     view.selection?.[0]?.session || (view.selection?.[0]?.kind === 'session' ? view.selection[0] : undefined) || active;
   const selectedTarget = node => node?.kind === 'target' ? node : view.selection?.find(item => item.kind === 'target');
 
@@ -127,6 +137,13 @@ function createUsageResultsView(vscode, {inspect, reveal, progress}) {
     }
     active = chosen.session;
     return reveal(chosen.session.report, chosen.target.id, {preserveFocus});
+  }
+
+  async function show(session, panel = false) {
+    changed.fire();
+    if (desktop) { await vscode.commands.executeCommand(DESKTOP_COMMAND, desktopUsages(session)); return; }
+    if (panel) await vscode.commands.executeCommand(PANEL_COMMAND);
+    await view.reveal?.(session, {focus: true, expand: true});
   }
 
   async function present(report, query) {
@@ -145,9 +162,7 @@ function createUsageResultsView(vscode, {inspect, reveal, progress}) {
       if (index < 0) break;
       sessions.splice(index, 1);
     }
-    changed.fire();
-    await vscode.commands.executeCommand(PANEL_COMMAND);
-    await view.reveal?.(session, {focus: true, expand: true});
+    await show(session, true);
     return session;
   }
 
@@ -162,8 +177,7 @@ function createUsageResultsView(vscode, {inspect, reveal, progress}) {
     session.report = report;
     session.generation++;
     active = session;
-    changed.fire();
-    await view.reveal?.(session, {focus: true, expand: true});
+    await show(session);
     return report;
   }
 
@@ -185,8 +199,7 @@ function createUsageResultsView(vscode, {inspect, reveal, progress}) {
     session.report = report;
     session.generation++;
     active = session;
-    changed.fire();
-    await view.reveal?.(session, {focus: true, expand: true});
+    await show(session);
     return report;
   }
 
@@ -254,4 +267,4 @@ function createUsageResultsView(vscode, {inspect, reveal, progress}) {
     dispose() { if (disposed) return; disposed = true; previewGeneration++; for (const item of subscriptions) item.dispose(); }};
 }
 
-module.exports = {VIEW_ID, COMMANDS, GROUPS, buildGroups, createUsageResultsView};
+module.exports = {VIEW_ID, COMMANDS, GROUPS, buildGroups, createUsageResultsView, desktopUsages};

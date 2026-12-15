@@ -526,11 +526,12 @@ test('IDEA Find tool keys target its results view without stealing DataGrip F4 a
   const binding = (key, command) => bindings.find(row => row[0] === key && row[1] === command);
   assert.match(binding('alt+3', 'workbench.view.extension.rocketbrain-find-panel')[2],
     /rocketbrain.workspaceMode == intellij/);
-  assert.match(binding('alt+3', 'workbench.view.search')[2], /rocketbrain.workspaceMode == datagrip/);
-  assert.match(binding('f4', 'rocketbrain.java.findUsages.jump')[2],
-    /listFocus && focusedView == rocketbrain.java.findResults/);
-  assert.match(binding('ctrl+f5', 'rocketbrain.java.findUsages.rerun')[2],
+  assert.equal(bindings.some(row => row[0] === 'alt+3' && row[1] === 'workbench.view.search'), false);
+  assert.ok(bindings.some(row => row[0] === 'alt+3' && row[1] === 'workbench.view.extension.rocketbrain-find-panel' && /rocketbrain.workspaceMode == datagrip/.test(row[2])));
+  assert.match(binding('ctrl+f5', 'rocketbrain.desktop.findWindow.rerun')[2],
     /focusedView == rocketbrain.java.findResults/);
+  assert.match(binding('ctrl+alt+down', 'rocketbrain.desktop.findWindow.next')[2], /view\.rocketbrain\.java\.findResults\.visible/);
+  assert.match(binding('ctrl+shift+f', 'rocketbrain.project.findInFiles')[2], /focusedView == rocketbrain.project/);
   assert.ok(binding('f4', 'rocketbrain.connections.openFocusedDatabaseObject'));
   assert.ok(binding('ctrl+f5', 'rocketbrain.db.explorer.refresh'));
 });

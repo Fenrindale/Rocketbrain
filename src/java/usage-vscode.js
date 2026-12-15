@@ -8,6 +8,7 @@ const { parseJavaFile } = require('../spring/java');
 const { CONFIG,xmlAnchors,configurationAnchors,javaValueAnchors } = require('./usage-spring');
 const { createUsageResultsView } = require('./usage-results-view');
 const { createUsagePopup } = require('./usage-popup-vscode');
+const { isRocketbrainDesktop } = require('../workspace-mode');
 
 const SCOPE = {file:'Current File',folder:'Containing Workspace Folder',workspace:'Open Workspace'};
 const LABEL = {java:'Java reference',kotlin:'Kotlin reference','spring-class':'Spring XML bean class',
@@ -278,7 +279,7 @@ function createUsageSearch(vscode,java,progress) {
     return report.targets[id];
   }
 
-  const resultsView = createUsageResultsView(vscode,{inspect,reveal,progress});
+  const resultsView = createUsageResultsView(vscode,{inspect,reveal,progress,desktop:isRocketbrainDesktop(vscode) && !vscode.env?.remoteName});
   async function describeTarget(report,id) {
     const target = reports.get(report)?.observed[id];
     if (!target || !sameSource(target.source,await localEvidence(vscode,target.uri).catch(() => null))) return null;
