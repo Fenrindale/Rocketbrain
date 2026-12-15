@@ -43,7 +43,7 @@ async function host(t, { mode = 'java', trusted = true } = {}) {
     Uri: { file: uri, from: value => uri(value.fsPath), parse: text => uri(fileURLToPath(text)) },
     env: { clipboard: { writeText: async text => { copied.push(text); } }, openExternal: async file => { ran.push(['external', path.basename(file.fsPath)]); } },
     workspace: {
-      workspaceFolders: [{ uri: uri(root), name: 'sample' }], isTrusted: trusted, textDocuments: [], saveAll: async () => true,
+      workspaceFolders: [{ uri: uri(root), name: 'sample' }], isTrusted: trusted, textDocuments: [], saveAll: async () => true, // No editor shows the changed files.
       async openTextDocument(file) { return { uri: file }; },
       async applyEdit(edit, options) {
         assert.deepEqual(options, { isRefactoring: true });
@@ -52,9 +52,14 @@ async function host(t, { mode = 'java', trusted = true } = {}) {
           let text = await fs.readFile(file.fsPath, 'utf8');
           const offset = ({ line, character }) => text.split('\n').slice(0, line).reduce((sum, row) => sum + row.length + 1, 0) + character;
           for (const { start, end, newText } of edits.map(item => ({ start: offset(item.range.start), end: offset(item.range.end), newText: item.newText })).sort((a, b) => b.start - a.start)) text = text.slice(0, start) + newText + text.slice(end);
-          await fs.writeFile(file.fsPath, text);
+          const document = { uri: file, isDirty: true, async save() { await fs.writeFile(this.uri.fsPath, text); this.isDirty = false; return true; } };
+          vscode.workspace.textDocuments = [...vscode.workspace.textDocuments, document];
         }
-        for (const [kind, from, to] of edit.files) if (kind === 'rename') await fs.rename(from.fsPath, to.fsPath); else await fs.rm(from.fsPath, { recursive: to.recursive });
+        for (const [kind, from, to] of edit.files) {
+          if (kind !== 'rename') { await fs.rm(from.fsPath, { recursive: to.recursive }); continue; }
+          await fs.rename(from.fsPath, to.fsPath);
+          for (const document of vscode.workspace.textDocuments) { const inside = path.relative(from.fsPath, document.uri.fsPath); if (!inside.startsWith('..')) document.uri = uri(path.join(to.fsPath, inside)); }
+        }
         return true;
       }
     },
@@ -67,7 +72,7 @@ async function host(t, { mode = 'java', trusted = true } = {}) {
         if (id === 'rocketbrain.desktop.refusalDialog') { refusals.push(args); return undefined; }
         if (id === 'rocketbrain.desktop.fileClipboard') { const [request] = args; if (request.action === 'read') return clipboard; clipboard = { files: request.files ?? [], cut: request.cut === true }; return undefined; }
         if (id === 'rocketbrain.project.revealUri') { revealed.push(path.relative(root, args[0].fsPath).split(path.sep).join('/')); return true; }
-        ran.push([id, ...args.map(item => item?.fsPath ? path.relative(root, item.fsPath) : item?.cwd ? path.relative(root, item.cwd.fsPath) : item)]);
+        ran.push([id, ...args.map(item => item?.fsPath ? path.relative(root, item.fsPath) : item?.cwd ? path.relative(root, item.cwd) : item)]);
         return undefined;
       }
     }

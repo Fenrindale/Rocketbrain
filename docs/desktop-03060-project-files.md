@@ -30,6 +30,7 @@ IntelliJ IDEA 2026.3에서 시험용 프로젝트의 클래스, 열거형, 인�
 - 다른 소스 루트로 옮기는 창은 트리 대신 목록이다.
 - Conflicts Detected의 사용처 행에는 설명 대신 그 줄의 코드가 나온다. Open in Find Window와 보기 옵션은 꺼져 있다.
 - 쓸 수 없는 이름을 넣으면 알림을 닫은 뒤 창이 다시 열린다.
+- Undo는 묻지 않고 바로 되돌리고, 바뀐 파일을 편집기에 연다. 원본은 먼저 묻는다.
 - 잘라낸 표시는 같은 창에서만 이어진다. 프로젝트 밖의 파일은 붙여 넣지 않는다.
 - Copy Path/Reference…에 Toolbox URL이 없다.
 - Find Usages, Find in Files…, Replace in Files…, Safe Delete…, Reformat Code, Optimize Imports, Local History는 이 메뉴에서 아직 꺼져 있다.

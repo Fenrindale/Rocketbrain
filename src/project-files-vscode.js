@@ -82,7 +82,8 @@ function registerProjectFiles(context, vscode, { project, projectView, java, get
     const uris = moves.map(([from, to]) => [vscode.Uri.file(from), vscode.Uri.file(to)]);
     for (const [from, to] of uris) edit.renameFile(from, to, { overwrite: false, ignoreIfExists: false });
     if (!await java.projectFiles.guard.during(uris, () => vscode.workspace.applyEdit(edit, { isRefactoring: true }))) throw Error('The editor could not change the files.');
-    await vscode.workspace.saveAll(false);
+    // saveAll leaves out what no editor shows, such as the sources of a moved directory.
+    for (const document of vscode.workspace.textDocuments) if (document.isDirty && localUri(document.uri)) await document.save();
     project.refresh();
   }
   const reveal = async file => { await Promise.resolve(execute('rocketbrain.project.revealUri', vscode.Uri.file(file))).catch(() => {}); };
@@ -327,7 +328,7 @@ function registerProjectFiles(context, vscode, { project, projectView, java, get
   command('rocketbrain.project.openInExplorer', first(entry => execute('revealFileInOS', vscode.Uri.file(entry.file))));
   command('rocketbrain.project.openInApplication', first(entry => vscode.env.openExternal(vscode.Uri.file(entry.file))));
   command('rocketbrain.project.openPathPopup', first(entry => execute('rocketbrain.desktop.showFilePath', vscode.Uri.file(entry.file))));
-  command('rocketbrain.project.openInTerminal', first(entry => execute('workbench.action.terminal.newWithCwd', { cwd: vscode.Uri.file(entry.directory ? entry.file : path.dirname(entry.file)) })));
+  command('rocketbrain.project.openInTerminal', first(entry => execute('workbench.action.terminal.newWithCwd', { cwd: entry.directory ? entry.file : path.dirname(entry.file) })));
   command('rocketbrain.project.reloadFromDisk', () => project.refresh());
   const disposable = { dispose() { disposed = true; subscriptions.forEach(item => item.dispose()); } };
   context.subscriptions.push(disposable);

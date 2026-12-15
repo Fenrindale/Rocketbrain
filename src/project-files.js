@@ -61,7 +61,7 @@ function deleteForm(targets) {
   const words = [...new Set(targets.map(target => target.word))].sort((a, b) => (a === 'file') - (b === 'file')), types = targets.some(target => target.kind === 'type');
   const label = targets.length === 1 ? `Delete ${targets[0].word} "${targets[0].name}"?` : `Delete ${words.map(word => counted(targets.filter(target => target.word === word).length, word)).join(' and ')}?`;
   // A usage search needs the Java engine, which knows types and not other files.
-  return { kind: 'form', title: 'Delete', width: 365, ok: 'OK', label, checks: [{ id: 'safe', label: 'Safe delete (with usage search)', checked: types, off: !types, wide: true }, COMMENTS, ...types ? [OCCURRENCES] : []], columns: 2 };
+  return { kind: 'form', title: 'Delete', width: 400, ok: 'OK', label, checks: [{ id: 'safe', label: 'Safe delete (with usage search)', checked: types, off: !types, wide: true }, COMMENTS, ...types ? [OCCURRENCES] : []], columns: 2 };
 }
 
 function moveForm(targets, { packages, roots, folder, project }) {

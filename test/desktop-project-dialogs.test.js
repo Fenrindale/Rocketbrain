@@ -133,6 +133,7 @@ test('Conflicts Detected shows each usage in its class with the source below', {
   assert.deepEqual([box.width, box.height], [800, 600]);
   assert.deepEqual(await dialog.locator('.rb-gitw-text').allTextContents(), ['ps-tests', 'demo', 'CalcTest', 'adds()', 'Calc.add(1, 2);', 'doubles()', 'Calc.twice(2);']);
   assert.equal(await dialog.locator('.rb-pd-count').textContent(), '2 conflicts');
+  assert.equal(await dialog.evaluate(node => node.scrollWidth - node.clientWidth), 0, 'nothing to scroll sideways');
   assert.equal(await dialog.locator('.rb-pd-here').textContent(), '5    Calc.add(1, 2);');
   await dialog.getByRole('button', { name: 'Next Occurrence' }).click();
   assert.equal(await dialog.locator('.rb-pd-here mark').textContent(), 'Calc');
