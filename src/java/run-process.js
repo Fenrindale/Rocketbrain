@@ -8,6 +8,25 @@ const { ProgramConsole } = require('./debug-console');
 
 const PROCESS_TYPE = 'rocketbrain-process', TOKEN = '__rocketbrainProcess', OWNER = 'rocketbrainConfiguration', WINDOW = 'rocketbrainRunWindow';
 
+// Work done here that shows in the Run tool window like a program: `task` gets `write(text, category)` and a stop signal and
+// gives back an exit code.
+class TaskProgram {
+  constructor(task, { output, closed }) {
+    this.args = ['task']; this.finished = false; this.closed = closed; this.controller = new AbortController();
+    const write = (text, category = 'stdout') => { if (!this.finished) output(category, text); };
+    Promise.resolve().then(() => task({ write, signal: this.controller.signal }))
+      .then(code => this.end(Number.isInteger(code) ? code : 0), error => { write(`${error?.message || error}\n`, 'stderr'); this.end(1); });
+  }
+  end(code) { if (this.finished) return; this.finished = true; this.closed(code); }
+  get pid() { return undefined; }
+  started() { return Promise.resolve(undefined); }
+  input() { return false; }
+  endInput() {}
+  feed(stream) { stream.destroy?.(); }
+  async stop() { this.controller.abort(); }
+  kill() { this.controller.abort(); this.end(1); }
+}
+
 class ProcessSession {
   constructor(vscode, program, { done = () => {}, start } = {}) {
     this.emitter = new vscode.EventEmitter(); this.onDidSendMessage = this.emitter.event;
@@ -62,19 +81,21 @@ function createProcessRuns(vscode, { start } = {}) {
       const token = session.configuration?.[TOKEN], run = waiting.get(token);
       if (!run || !vscode.workspace.isTrusted) throw Error('Start this program from its run configuration.');
       waiting.delete(token);
-      return new vscode.DebugAdapterInlineImplementation(new ProcessSession(vscode, run.program, { done: run.ended, start }));
+      const own = run.task && (options => new TaskProgram(run.task, options));
+      return new vscode.DebugAdapterInlineImplementation(new ProcessSession(vscode, run.program, { done: run.ended, start: own ?? start }));
     } }),
     vscode.debug.onDidStartDebugSession?.(session => { if (session.type === PROCESS_TYPE) sessions.add(session); }),
     vscode.debug.onDidTerminateDebugSession?.(session => sessions.delete(session))
   ].filter(Boolean);
   return {
     // `finished` tells the exit code, or nothing when the program was cut off.
-    async run({ name, owner, folder, window, ...program }) {
+    async run({ name, owner, folder, window, task, ...program }) {
       if (!vscode.workspace.isTrusted) throw Error('Trust this workspace before running its programs.');
       const token = randomUUID();
       let ended;
       const finished = new Promise(resolve => { ended = resolve; });
-      waiting.set(token, { program, ended });
+      if (task) Object.assign(program, { args: [name], options: { ...program.options, quiet: true } });
+      waiting.set(token, { program, ended, task });
       const started = await vscode.debug.startDebugging(folder, { type: PROCESS_TYPE, request: 'launch', name, [TOKEN]: token, ...(owner && { [OWNER]: owner }),
         ...(window && { [WINDOW]: window }), noDebug: true, internalConsoleOptions: 'neverOpen' }, { noDebug: true, suppressSaveBeforeStart: true });
       if (!started) { waiting.delete(token); ended(undefined); throw Error(`${name} could not be started.`); }
@@ -84,4 +105,4 @@ function createProcessRuns(vscode, { start } = {}) {
   };
 }
 
-module.exports = { OWNER, PROCESS_TYPE, ProcessSession, WINDOW, createProcessRuns };
+module.exports = { OWNER, PROCESS_TYPE, ProcessSession, TaskProgram, WINDOW, createProcessRuns };

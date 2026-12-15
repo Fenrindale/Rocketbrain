@@ -17,7 +17,7 @@ const fail = message => Object.assign(Error(message), { code: 'ROCKETBRAIN_RUN_C
 const java = process.platform === 'win32' ? 'java.exe' : 'java';
 const build = (java, request) => java.executeWorkspaceCommand('vscode.java.buildWorkspace', JSON.stringify(request));
 
-function createRunConfigurationRunner(vscode, { store, java: engine, workbench, processes, testing = () => null, temporaryStart = null, artifacts = null, output = null }) {
+function createRunConfigurationRunner(vscode, { store, java: engine, workbench, processes, testing = () => null, temporaryStart = null, artifacts = null, output = null, databaseScripts = () => null }) {
   const active = new Map(), endings = new Map();
   // How a program of the Java debugger ends is told by its session, which may be over before anybody asks.
   const ending = id => {
@@ -44,7 +44,7 @@ function createRunConfigurationRunner(vscode, { store, java: engine, workbench, 
 
   async function expanded(values, context) {
     const read = value => expand(value, context), result = { ...values };
-    for (const [key, value] of Object.entries(values)) if (typeof value === 'string' && !['projectUri', 'projectName', 'module'].includes(key)) result[key] = await read(value);
+    for (const [key, value] of Object.entries(values)) if (typeof value === 'string' && !['projectUri', 'projectName', 'module', 'scriptText'].includes(key)) result[key] = await read(value);
     if (values.env) {
       const env = {};
       for (const file of values.envFiles ?? []) {
@@ -170,6 +170,15 @@ function createRunConfigurationRunner(vscode, { store, java: engine, workbench, 
     return { finished: new Promise(resolve => { const closed = vscode.window.onDidCloseTerminal(item => { if (item === terminal) { closed.dispose(); resolve(item.exitStatus?.code); } }); subscriptions.push(closed); }) };
   }
 
+  // SQL on the target data sources; its lines go to the Run tool window like the output of a program.
+  async function script(row, values) {
+    const scripts = databaseScripts();
+    if (!scripts) throw fail('The database tools have not started.');
+    if (!await finishEarlier(row, false)) return undefined;
+    return processes.run({ name: row.name, owner: row.id, folder: folderOf(), window: windowOptions(values),
+      task: ({ write, signal }) => scripts.run({ targets: values.targets, scriptMode: values.scriptMode, scriptText: values.scriptText, files: values.files, write, signal }) });
+  }
+
   async function launch(row, debug, trail) {
     const { values } = row, project = workbench.getSnapshot().projects.find(item => item.uri === values.projectUri), context = { ...macroContext(vscode, { root: store.root(), project, jdk: values.jre }), project };
     const trouble = Model.problem(row.type, row.name, values, { projects: store.projects(), configurations: store.list(), exists: fs.existsSync });
@@ -184,6 +193,7 @@ function createRunConfigurationRunner(vscode, { store, java: engine, workbench, 
     if (['maven', 'gradle', 'npm'].includes(row.type)) return runProcess(row, ready, command(row.type, ready));
     if (row.type === 'jar') return jar(row, ready, debug, context);
     if (row.type === 'shell') return shell(row, ready);
+    if (row.type === 'database-script') return script(row, ready);
     if (row.type === 'remote') {
       if (!await finishEarlier(row, true)) return undefined;
       return session(row, ready, { request: 'attach', hostName: ready.host.trim(), port: Number(ready.port), projectName: project?.name, sourcePaths: project ? sources(project) : store.projects().flatMap(sources) });

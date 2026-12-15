@@ -30,7 +30,7 @@ function registerIndependentJavaTools(context, vscode, { java, desktop, backgrou
     .registerRunConfigurations(vscode, { context, java, temporary: temporaryRuns, launch: () => contextLaunch, testing: () => testing }));
   if (runs) register('Run configuration dialog', () => require('./run-configuration-dialog-vscode')
     .registerRunConfigurationDialog(vscode, { store: runs.store, runner: () => runs.runner, workbench: java.workbench, selection: runSelection,
-      sdks: () => java.projectSdks?.list() ?? [], testing: () => testing, changed: () => runWidget?.refresh(),
+      sdks: () => java.projectSdks?.list() ?? [], testing: () => testing, changed: () => runWidget?.refresh(), databaseScripts: () => java.databaseScripts,
       failed: error => vscode.window.showErrorMessage(error.message) }));
   const runTools = desktop && register('Java run tools', () => require('./run-tools')
     .registerJavaRunTools(vscode,

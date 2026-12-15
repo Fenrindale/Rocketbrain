@@ -77,6 +77,7 @@ async function open(t, { change = value => value, options = {} } = {}) {
         if (id === 'mainClasses') return [{ name: 'demo.App', projectName: 'demo', module: 'demo', projectUri: request.projectUri ?? 'file:///D:/work/demo' }, { name: 'demo.tools.Tool', projectName: 'demo', module: 'demo', projectUri: 'file:///D:/work/demo' }];
         if (id === 'macros') return [{ name: 'PROJECT_DIR', about: 'Folder of the project', preview: 'D:\\work\\demo' }, { name: 'USER_HOME', about: 'Home folder of the user', preview: 'D:\\home\\solo' }];
         if (id === 'environment') return [{ name: 'PATH', value: 'C:\\bin' }];
+        if (id === 'dataSources') return [{ id: 'demo', name: 'Demo', namespace: 'main' }, { id: 'shop', name: 'Shop', namespace: 'shop' }];
         if (id === 'testClasses') return { classes: ['demo.AppTest'], methods: { 'demo.AppTest': ['works'] }, packages: ['demo'] };
         if (id === 'apply') {
           const ids = {};
@@ -302,6 +303,53 @@ test('the environment, macros, folders, the templates and Run', { skip }, async 
   assert.deepEqual(applies.at(-1)[1].rows.map(row => [row.type, row.name, row.folder]), [['application', 'Echo', 'Tools'], ['junit', 'Unnamed', '']]);
   assert.deepEqual(applies.at(-1)[1].rows[0].values.env, { MODE: 'fast' });
   assert.deepEqual((await calls('run')).map(([, request]) => [request.id, request.debug]), [['kilo', true]]);
+});
+
+test('Show this page opens the form alone as Edit Configuration and runs from it', { skip }, async t => {
+  const { page, calls, dialog, box } = await open(t, { options: { selectedId: 'kilo', run: true } });
+  assert.equal(await page.locator('.rb-runc-title').innerText(), 'Edit Configuration');
+  assert.equal(await dialog.getAttribute('aria-label'), 'Edit Configuration');
+  assert.equal(await page.locator('.rb-runc-left').isHidden(), true);
+  assert.deepEqual((await box(dialog)).slice(2), [650, 706]);
+  assert.deepEqual(await page.locator('.rb-runc-footer > button').allInnerTexts(), ['Run', 'Cancel', 'Apply']);
+  assert.equal(await page.locator('.rb-runc-page input[aria-label=Name]').inputValue(), 'Kilo');
+  await page.locator('.rb-runc-footer').getByRole('button', { name: 'Run', exact: true }).click();
+  await page.waitForFunction(() => !document.querySelector('.rb-runc'));
+  assert.deepEqual((await calls('run')).map(call => call[1]), [{ action: 'run', sessionId: 'session-1', id: 'kilo', debug: false }]);
+});
+
+test('Database Script: the Add list of the Database mode, the target data sources, the SQL or its files and Before launch', { skip }, async t => {
+  const { page, calls, button, popup, choose, tree } = await open(t, { change: value => ({ ...value, configurations: [] }), options: { database: true } });
+  await page.locator('.rb-runc-tools').getByRole('button', { name: 'Add New Configuration' }).click();
+  assert.deepEqual(await popup(), ['Compound', 'Database Script', 'tSQLt Test', 'utPLSQL Test', 'XSLT']);
+  await choose('Database Script');
+  assert.deepEqual(await tree(), ['Database Script', 'Unnamed']);
+  assert.equal(await page.locator('.rb-runc-top').getByText('Allow multiple instances').count(), 1);
+  const targets = page.locator('.rb-runc-db-list').first();
+  assert.equal(await targets.locator('.rb-runc-list-empty').innerText(), 'Add the data sources to run on');
+  await targets.getByRole('button', { name: 'Add' }).click();
+  assert.deepEqual(await popup(), ['Demo\nmain', 'Shop\nshop']);
+  await choose('Demo');
+  assert.deepEqual(await targets.locator('.rb-runc-list-row').allInnerTexts(), ['Demo / main']);
+  await targets.getByRole('button', { name: 'Recent' }).click();
+  assert.deepEqual(await popup(), ['Nothing to add']);
+  await page.keyboard.press('Escape');
+  assert.equal(await page.locator('.rb-runc-db-execute input[type=radio]:checked + span').innerText(), 'Script text');
+  await page.locator('.rb-runc-db-script').fill('SELECT 1;');
+  await page.locator('.rb-runc-db-execute').getByText('Script files', { exact: true }).click();
+  const files = page.locator('.rb-runc-db-list').nth(1);
+  await files.getByRole('button', { name: 'Add' }).click();
+  assert.deepEqual(await files.locator('.rb-runc-list-row').allInnerTexts(), ['D:\\work\\demo\\input.txt']);
+  assert.deepEqual((await calls('pick')).map(call => call[1]), [{ title: 'Select Path' }]);
+  await page.locator('.rb-runc-before-section').getByRole('button', { name: 'Add' }).click();
+  assert.deepEqual(await popup(), ['Run Another Configuration', 'Launch Web Browser', 'Run External tool', 'Disconnect Data Source']);
+  await page.keyboard.press('Escape');
+  await button('Apply').click();
+  await page.waitForFunction(() => calls.some(call => call[0] === 'apply'));
+  const [[, applied]] = await calls('apply');
+  assert.equal(applied.rows[0].type, 'database-script');
+  assert.deepEqual([applied.rows[0].values.targets, applied.rows[0].values.scriptMode, applied.rows[0].values.scriptText, applied.rows[0].values.files],
+    [[{ id: 'demo', namespace: 'main' }], 'files', 'SELECT 1;', ['D:\\work\\demo\\input.txt']]);
 });
 
 test('the older forms: Remote JVM Debug, JAR Application, Shell Script and Compound', { skip }, async t => {

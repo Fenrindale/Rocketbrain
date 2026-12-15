@@ -316,7 +316,11 @@ function registerSqlScripts(context,vscode,{database,analysisOnly=()=>false}={})
       catch (error) { discardPresetReview(plan.id); throw error; }
       const report=await api.run(plan.id,{allowImplicitCommit:plan.requiresImplicitCommitApproval===true,allowUnboundedDml,
         allowTransactionCommit:block?.requiresCommitApproval===true,
-        approvePreset:Boolean(plan.savedPreset),cancellation:execution?.signal});await database.showResults();
+        approvePreset:Boolean(plan.savedPreset),cancellation:execution?.signal});
+      // A run configuration tells the statements in its own console.
+      if(execution?.quiet)return {resultId:report.resultId,state:report.state,completed:report.completed,failed:report.failed,notRun:report.notRun,durationMs:report.durationMs,
+        statements:report.statements.map(s=>({index:s.index,sql:s.sql,status:s.status,durationMs:s.durationMs??0,rowCount:s.result?.rowCount??0,affectedRows:s.result?.affectedRows??0,error:s.error?.message??''}))};
+      await database.showResults();
       if(report.state!=='completed')await vscode.window.showWarningMessage('Script '+report.state+': '+report.completed+' completed, '+report.failed+' failed, '+report.notRun+' not run. Inspect the summary before retrying.');
       return {resultId:report.resultId,state:report.state,completed:report.completed,failed:report.failed,notRun:report.notRun};
     }catch(error){if(execution)throw error;if(!closed)await vscode.window.showErrorMessage('Rocketbrain SQL: '+error.message);}
@@ -342,7 +346,7 @@ function registerSqlScripts(context,vscode,{database,analysisOnly=()=>false}={})
   }));
   const api={describe:tracked(describe),describeCurrent:tracked(describeCurrent),
     preview:tracked((id,parameters,options)=>preview(id,parameters,options)),run:tracked(run),openStatement:tracked(openStatement),
-    runDocument: (document, assertCurrent, signal) => command(false, undefined, undefined, { document, assertCurrent, signal }),
+    runDocument: (document, assertCurrent, signal, { quiet = false } = {}) => command(false, undefined, undefined, { document, assertCurrent, signal, quiet }),
     matchingPresets,savePreset:tracked(savePreset),previewPreset:tracked(previewPreset),
     removePreset:tracked(removePreset),
     async dispose(){closed=true;for(const controller of controllers)controller.abort();await Promise.allSettled([...operations]);descriptions.clear();reviews.clear();runs.clear();priorValues.clear();for(const item of subscriptions)item.dispose();}};return api;

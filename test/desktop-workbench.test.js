@@ -8206,6 +8206,10 @@ test('the header of the detached Run window opens the Run tool window menu', asy
     .find(element => element.className === 'rb-tool-window-context-menu');
   assert.equal(prevented, true);
   assert.equal(menu?.attributes.get('aria-label'), 'Run tool window');
+  // The menu of the header, as the docked window has it, not the menu of the bar button.
+  const rows = descendants(menu).filter(element => element.attributes?.get('role') === 'menuitem').map(element => element.textContent);
+  assert.equal(rows[0], 'Close All');
+  assert.ok(!rows.includes('Show Tool Window Names'), rows.join());
   workbench.auxiliaryWindows[0].closeByUser(); await flush();
 });
 
@@ -16217,6 +16221,20 @@ test('the right side comes back as Java mode left it after Database mode', async
   assert.equal(workbench.visible.get(2), 'workbench.view.extension.rocketbrain-database-files');
   await click('Java Mode');
   assert.equal(workbench.visible.has(2), false);
+});
+
+test('a Maven window left open does not come back in a project without Maven', async () => {
+  const maven = 'workbench.view.extension.rocketbrain-maven-tools';
+  const workbench = createWorkbench('intellij', false, 1, []);
+  await flush();
+  workbench.visible.set(2, maven);
+  workbench.updateContext('rocketbrain.mavenProject', true);
+  await flush();
+  assert.equal(workbench.visible.get(2), maven, 'a Maven project keeps its Maven window');
+  workbench.updateContext('rocketbrain.mavenProject', false);
+  await flush();
+  assert.equal(workbench.visible.has(2), false);
+  assert.equal(workbench.javaRightTools.children.find(child => child.attributes.get('aria-label') === 'Maven').hidden, true);
 });
 
 test('Structure stays visible through mode switches after the user opens it', async () => {

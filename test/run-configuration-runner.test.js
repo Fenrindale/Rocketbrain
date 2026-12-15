@@ -112,13 +112,40 @@ test('a program that is no Java program has a session with its console, its inpu
   }
 });
 
+test('work done here shows in a session with its own lines only, its exit code and its stop', async t => {
+  const root = folder(t), f = host(t, root), runs = createProcessRuns(f.vscode); t.after(() => runs.dispose());
+  const done = await runs.run({ name: 'Script', owner: 'script', task: async ({ write }) => { write('first\n'); write('wrong\n', 'stderr'); return 2; } });
+  assert.equal(await done.finished, 2);
+  assert.equal(f.sessions.at(-1).output, 'first\nwrong\n');
+  const failed = await runs.run({ name: 'Broken', task: async () => { throw Error('No data source.'); } });
+  assert.equal(await failed.finished, 1);
+  assert.equal(f.sessions.at(-1).output, 'No data source.\n');
+  let stopped;
+  const long = await runs.run({ name: 'Long', task: ({ signal }) => new Promise(resolve => signal.addEventListener('abort', () => { stopped = true; resolve(130); })) });
+  await until(() => f.sessions.length === 3);
+  await f.vscode.debug.stopDebugging(f.sessions.at(-1));
+  assert.equal(await long.finished, 130);
+  assert.equal(stopped, true);
+});
+
+test('the project folder of the configurations has a capital drive letter, as Windows writes it', t => {
+  const { registerRunConfigurations } = require('../src/java/run-configurations-vscode');
+  const none = { dispose() {} }, event = () => none;
+  const vscode = { workspace: { isTrusted: true, workspaceFolders: [{ uri: { scheme: 'file', fsPath: 'd:\\work\\demo' } }], onDidChangeWorkspaceFolders: event, onDidGrantWorkspaceTrust: event },
+    debug: { registerDebugAdapterDescriptorFactory: () => none, onDidStartDebugSession: event, onDidTerminateDebugSession: event }, window: {}, commands: {} };
+  const memory = new Map(), context = { workspaceState: { get: (key, fallback) => memory.get(key) ?? fallback, update: async (key, value) => { memory.set(key, value); } }, secrets: { get: async () => undefined, store: async () => {} } };
+  const runs = registerRunConfigurations(vscode, { context, java: { workbench: { getSnapshot: () => ({ projects: [] }) } }, delay: 60000 });
+  t.after(() => runs.dispose());
+  assert.equal(runs.store.root(), 'D:\\work\\demo');
+});
+
 test('a JAR file starts with -jar, whatever the debugger made of it', () => {
   const started = [], console = new ProgramConsole({ send() {}, write() {}, done() {}, encoding: 'UTF-8', options: { jar: 'C:\\a b.jar' }, start: ({ launch }) => { started.push(launch.args); return { started: () => new Promise(() => {}), kill() {} }; } });
   console.launch({ seq: 1, arguments: { args: ['java', '-Xmx1g', '-cp', 'C:\\a b.jar', 'demo.App', 'x'], cwd: '.', env: {} } });
   assert.deepEqual(started, [['java', '-Xmx1g', '-jar', 'C:\\a b.jar', 'x']]);
 });
 
-function fixture(t, rows) {
+function fixture(t, rows, more = {}) {
   const root = folder(t), f = host(t, root), starts = [], tests = [], builds = [], javaHome = jdk(root);
   const project = { uri: pathToFileURL(root).href, name: 'shop', root, jdk: javaHome, sourceRoots: [{ path: path.join(root, 'src') }] };
   const all = rows(root).map(item => ({ id: item.name, folder: '', ...item, values: of(item.type, { projectUri: project.uri, ...item.values }) }));
@@ -127,10 +154,24 @@ function fixture(t, rows) {
   const java = { async start() {}, getState: () => ({ javaHome }), async executeWorkspaceCommand(_id, text) { builds.push(JSON.parse(text)); return result; } };
   const workbench = { getSnapshot: () => ({ projects: [project] }), buildTools: () => ({}), async start(options) { starts.push(options); const session = { id: 'java-' + starts.length, type: 'rocketbrain-java', configuration: { [OWNER]: options.configurationId } }; return { runId: 'r', sessionId: session.id }; } };
   const testing = { snapshot: () => ({ state: 'ready', projects: [{ id: 'p', framework: 'junit', workspace: root }], tests: [{ id: '1', nativeId: 'n1', projectId: 'p', className: 'demo.CasesTest' }, { id: '2', parentId: '1', nativeId: 'n2', projectId: 'p', className: 'demo.CasesTest', methodName: 'adds' }, { id: '3', nativeId: 'n3', projectId: 'p', className: 'other.MoreTest' }] }), async run(options) { tests.push(options); return { projects: [{ summary: { testsFailed: 1 } }] }; } };
-  const processes = createProcessRuns(f.vscode), runner = createRunConfigurationRunner(f.vscode, { store, java, workbench, processes, testing: () => testing });
+  const processes = createProcessRuns(f.vscode), runner = createRunConfigurationRunner(f.vscode, { store, java, workbench, processes, testing: () => testing, ...more });
   t.after(() => { runner.dispose(); processes.dispose(); });
   return { ...f, root, project, javaHome, runner, starts, tests, builds, all, set result(value) { result = value; }, set answer(value) { f.answer = value; } };
 }
+test('a Database Script runs its SQL on its data sources and its lines go to its Run window session', async t => {
+  const asked = [];
+  const scripts = { async run({ write, ...request }) { asked.push(request); write('[time] SELECT $PROJECT_DIR$\n'); return 0; } };
+  const f = fixture(t, () => [{ type: 'database-script', name: 'Load', values: { targets: [{ id: 'demo', namespace: 'main' }], scriptText: 'SELECT $PROJECT_DIR$', activate: false } }],
+    { databaseScripts: () => scripts });
+  const started = await f.runner.run('Load');
+  assert.equal(await started.finished, 0);
+  assert.deepEqual(asked, [{ targets: [{ id: 'demo', namespace: 'main' }], scriptMode: 'text', scriptText: 'SELECT $PROJECT_DIR$', files: [], signal: asked[0].signal }]);
+  const session = f.sessions.at(-1);
+  assert.equal(session.output, '[time] SELECT $PROJECT_DIR$\n');
+  assert.deepEqual([session.configuration.name, session.configuration[OWNER], session.configuration[WINDOW].activate], ['Load', 'Load', false]);
+  await assert.rejects(f.runner.run('Load', { debug: true }), /cannot be debugged/u);
+});
+
 const shell = (name, script, more = {}) => ({ type: 'shell', name, values: { scriptKind: 'file', script, interpreter: process.execPath, terminal: false, ...more } });
 
 test('a Java program starts with the fields of its configuration after its build', async t => {

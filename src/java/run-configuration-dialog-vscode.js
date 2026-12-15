@@ -12,7 +12,7 @@ const FILE_LIMIT = 1024 * 1024;
 
 // What the Run/Debug Configurations dialog works with. The dialog keeps its drafts itself; here they are checked and stored, and
 // here is what can be chosen in its fields.
-function registerRunConfigurationDialog(vscode, { store, runner = () => null, workbench, sdks = () => [], selection = null, testing = () => null, changed = () => {}, failed = () => {} }) {
+function registerRunConfigurationDialog(vscode, { store, runner = () => null, workbench, sdks = () => [], selection = null, testing = () => null, changed = () => {}, failed = () => {}, databaseScripts = () => null }) {
   let session;
   const folder = uri => { try { return fileURLToPath(uri); } catch { return ''; } };
   const projects = () => store.projects().map(({ uri, name, tool, jdk, root, buildOnly }) => ({ uri, name, tool, jdk: jdk || null, root: root || folder(uri), buildOnly: buildOnly === true }));
@@ -55,6 +55,8 @@ function registerRunConfigurationDialog(vscode, { store, runner = () => null, wo
       if (typeof packageJson !== 'string' || path.basename(packageJson) !== 'package.json' || !(fs.statSync(packageJson, { throwIfNoEntry: false })?.size < FILE_LIMIT)) return [];
       try { return Object.keys(JSON.parse(fs.readFileSync(packageJson, 'utf8')).scripts ?? {}); } catch { return []; }
     },
+    // The data sources a Database Script may run on, each with its schema.
+    dataSources: () => databaseScripts()?.dataSources() ?? [],
     async packages() { return (await vscode.workspace.findFiles('**/package.json', '**/node_modules/**', 100)).map(uri => uri.fsPath).sort(); },
     async macros({ projectUri, jdk }) {
       const context = macroContext(vscode, { root: store.root(), project: store.projects().find(item => item.uri === projectUri), jdk });

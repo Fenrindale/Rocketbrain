@@ -13,7 +13,7 @@ const KINDS = {
   application: ['Application', 'Application'], 'spring-boot': ['SpringBootApplicationConfigurationType', 'Spring Boot'],
   junit: ['JUnit', 'JUnit'], testng: ['TestNG', 'TestNG'], maven: ['MavenRunConfiguration', 'Maven'],
   gradle: ['GradleRunConfiguration', 'Gradle'], jar: ['JarApplication'], remote: ['Remote', 'Remote'],
-  compound: ['CompoundRunConfigurationType'], shell: ['ShConfigurationType'], npm: ['js.build_tools.npm']
+  compound: ['CompoundRunConfigurationType'], shell: ['ShConfigurationType'], npm: ['js.build_tools.npm'], 'database-script': ['DatabaseScript']
 };
 const typeOf = kind => Object.keys(KINDS).find(type => KINDS[type][0] === kind);
 
@@ -245,6 +245,19 @@ const CODECS = {
       set('package-json', folded(values.packageJson, at)); set('command', values.command); setChild(node, 'scripts', scripts.length ? element('scripts', {}, scripts.map(text => element('script', { value: text }))) : undefined);
       set('arguments', values.args); set('node-interpreter', values.node ? folded(values.node, at) : 'project'); set('node-options', values.nodeOptions); set('package-manager', folded(values.manager, at));
       writeEnv(node, values.env, true);
+    }
+  },
+  // DataGrip keeps the text in script-text, each file in a script-file, FILE in script-mode for files, and each target in a data-source.
+  'database-script': {
+    read: (node, at) => ({ scriptMode: child(node, 'script-mode')?.text.trim() === 'FILE' ? 'files' : 'text', scriptText: child(node, 'script-text')?.text ?? '',
+      files: node.children.filter(item => item.name === 'script-file' && item.attributes.value).map(item => unfolded(item.attributes.value, at)),
+      targets: node.children.filter(item => item.name === 'data-source' && item.attributes.id).map(item => ({ id: item.attributes.id, namespace: item.attributes.namespace })) }),
+    write(node, values, at) {
+      const own = ['script-text', 'script-file', 'script-mode', 'data-source'], made = (name, text) => ({ ...element(name), text });
+      node.children = [...values.scriptText ? [made('script-text', values.scriptText)] : [], ...values.files.map(file => element('script-file', { value: folded(file, at) })),
+        ...values.scriptMode === 'files' ? [made('script-mode', 'FILE')] : [],
+        ...values.targets.map(target => element('data-source', { id: target.id, ...(target.namespace && { namespace: target.namespace }) })),
+        ...node.children.filter(item => !own.includes(item.name))];
     }
   }
 };

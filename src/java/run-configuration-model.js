@@ -32,11 +32,13 @@ const TYPES = Object.freeze({
   shell: { label: 'Shell Script', values: { ...COMMON, scriptKind: 'file', script: text, scriptText: text, scriptOptions: text, workingDirectory: text, env: map,
     parentEnv: true, interpreter: text, interpreterOptions: text, terminal: true } },
   npm: { label: 'npm', values: { ...COMMON, packageJson: text, command: 'run', scripts: text, args: text, node: text, nodeOptions: text, manager: text,
-    env: map, parentEnv: true } }
+    env: map, parentEnv: true } },
+  // SQL run on one data source after another: its own text or files. A target is a data source and, if chosen, a schema of it.
+  'database-script': { label: 'Database Script', values: { ...COMMON, targets: list, scriptMode: 'text', scriptText: text, files: list } }
 });
 const CHOICES = { testKind: ['all', 'package', 'class', 'method'], shorten: ['', 'none', 'jarmanifest', 'argfile'], profileSource: ['environment', 'jvm', 'arguments'],
   outputLevel: ['debug', 'info', 'warn', 'error', 'fatal', 'disabled'], checksum: ['', 'fail', 'warn'], failPolicy: ['', 'fast', 'end', 'never'],
-  jdk: ['9', '5', '1.4', '1.3'], scriptKind: ['file', 'text'] };
+  jdk: ['9', '5', '1.4', '1.3'], scriptKind: ['file', 'text'], scriptMode: ['text', 'files'] };
 const STEPS = new Set(['build', 'buildProject', 'buildNoCheck', 'configuration', 'browser', 'npm', 'maven', 'gradle', 'artifact']);
 const TEXT_LIMIT = 32768, ROWS = 200;
 const JAVA_NAME = /^(?:[\p{L}_$][\p{L}\p{N}_$]*\.)*[\p{L}_$][\p{L}\p{N}_$]*$/u;
@@ -51,6 +53,8 @@ const ROW_SHAPES = {
   classpath: value => object(value) && plain(value.path) && value.path ? { path: value.path, ...(value.exclude === true && { exclude: true }) } : undefined,
   properties: value => object(value) && plain(value.key) && value.key ? { key: value.key, value: plain(value.value) ? value.value : '', enabled: value.enabled !== false } : undefined,
   envFiles: value => plain(value) && value ? value : undefined,
+  files: value => plain(value) && value ? value : undefined,
+  targets: value => object(value) && plain(value.id) && value.id ? { id: value.id, ...(plain(value.namespace) && value.namespace && { namespace: value.namespace }) } : undefined,
   configurations: value => plain(value) && value ? value : undefined
 };
 function environment(value) {
@@ -121,6 +125,12 @@ function problem(type, name, values, { projects = [], configurations = [], exist
     : !values.script ? 'Choose a script.' : missing(values.script) ? `There is no file ${values.script}.` : '';
   if (type === 'npm') return !values.packageJson ? 'Choose a package.json file.' : missing(values.packageJson) ? `There is no file ${values.packageJson}.`
     : ['run', 'run-script'].includes(values.command) && !values.scripts.trim() ? 'Choose a script.' : '';
+  if (type === 'database-script') {
+    const files = values.scriptMode === 'files', gone = files && values.files.find(missing);
+    if (files ? !values.files.length : !values.scriptText.trim()) return 'There is no SQL to run.';
+    if (gone) return `There is no file ${gone}.`;
+    return values.targets.length ? '' : 'Choose a data source to run the SQL on.';
+  }
   return '';
 }
 

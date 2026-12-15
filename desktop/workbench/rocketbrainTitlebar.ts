@@ -2710,7 +2710,7 @@ class RocketbrainWorkbench {
 			if (event.affectsSome(fileColorStateKeys)) this.fileColors.refresh();
 			if (event.affectsSome(editorBannerStateKeys)) this.updateEditorBanners();
 			if (event.affectsSome(viewingModeStateKeys)) this.updateViewingModeMenu();
-			if (event.affectsSome(toolWindowBarStateKeys)) this.updateToolButtons();
+			if (event.affectsSome(toolWindowBarStateKeys)) { this.closeAbsentBuildToolWindows(); this.updateToolButtons(); }
 			if (event.affectsSome(todoTabKeys)) this.updateToolWindowHeaders();
 			if (event.affectsSome(stateKeys)) {
 				if (event.affectsSome(modeStateKeys)) this.syncFirstRunMode();
@@ -9626,7 +9626,7 @@ class RocketbrainWorkbench {
 			pick: async ({ title, folder, path }) => (await fileDialog.showOpenDialog({ title, canSelectFiles: !folder, canSelectFolders: folder === true, canSelectMany: false, defaultUri: path ? URI.file(path) : undefined }))?.[0]?.fsPath,
 			changed: () => { void this.refreshHeaderWidgets(); },
 			fail: message => this.notifications.error(message)
-		}, options);
+		}, { ...options, database: this.currentMode() === 'database' });
 	}
 
 	private async refreshHeaderWidgets(): Promise<void> {
@@ -11473,9 +11473,11 @@ class RocketbrainWorkbench {
 				this.descriptors.moveViewToLocation(descriptor, location, 'rocketbrain-workbench-user');
 			}
 		}
+		const skipped = new Set<string>();
 		for (const slot of ['sidebar', 'auxiliary', 'panel'] as const) {
 			const id = slot === 'sidebar' ? this.modeSidebarId(mode, snapshot.visible[slot], snapshot.locations) : snapshot.visible[slot];
-			if (snapshot.parts[slot] === true && id) {
+			if (snapshot.parts[slot] === true && id && this.absentBuildTool(id)) skipped.add(slot);
+			else if (snapshot.parts[slot] === true && id) {
 				if (layoutViewIds.includes(id) && this.descriptors.getViewDescriptorById(id)) {
 					await this.views.openView(id);
 				} else if (this.descriptors.getViewContainerById(id)) {
@@ -11489,7 +11491,7 @@ class RocketbrainWorkbench {
 		for (const [slot, part] of [
 			['sidebar', Parts.SIDEBAR_PART], ['auxiliary', Parts.AUXILIARYBAR_PART], ['panel', Parts.PANEL_PART]
 		] as const) {
-			if (snapshot.parts[slot] === false && this.layout.isVisible(part)) this.layout.setPartHidden(true, part);
+			if ((snapshot.parts[slot] === false || skipped.has(slot)) && this.layout.isVisible(part)) this.layout.setPartHidden(true, part);
 			const size = snapshot.sizes?.[slot];
 			if (this.layout.isVisible(part) && size && Number.isFinite(size.width) && Number.isFinite(size.height) &&
 				size.width >= 100 && size.height >= 100 && size.width <= 10000 && size.height <= 10000) {
@@ -13605,7 +13607,7 @@ class RocketbrainWorkbench {
 			if (!tab && target !== header && target !== title) return;
 			event.preventDefault(); event.stopPropagation();
 			this.showToolWindowContextMenu(options, 'Run', javaRunContainer, 'container', { x: event.clientX, y: event.clientY }, undefined,
-				!tab ? undefined : tab.querySelector('button') ? 'tab' : 'fixedTab');
+				!tab ? 'header' : tab.querySelector('button') ? 'tab' : 'fixedTab');
 		}, true);
 		const body = this.element('div', 'rb-project-detached-body');
 		shell.append(header, body);
@@ -19773,6 +19775,23 @@ class RocketbrainWorkbench {
 				}
 			},
 		};
+	}
+
+	// IntelliJ IDEA has no Maven or Gradle tool window in a project without Maven or Gradle, so one left open in a layout
+	// saved earlier does not come back empty. The keys are unset until the project has been read.
+	private absentBuildTool(id: string): boolean {
+		const key = id === mavenContainer ? 'rocketbrain.mavenProject' : id === gradleContainer ? 'rocketbrain.gradleProject' : undefined;
+		return !!key && this.context.getContextKeyValue(key) === false;
+	}
+
+	private closeAbsentBuildToolWindows(): void {
+		for (const id of [mavenContainer, gradleContainer]) {
+			if (!this.absentBuildTool(id) || !this.views.isViewContainerVisible(id)) continue;
+			const descriptor = this.descriptors.getViewContainerById(id);
+			const location = descriptor && this.descriptors.getViewContainerLocation(descriptor);
+			this.layout.setPartHidden(true, location === ViewContainerLocation.Sidebar ? Parts.SIDEBAR_PART
+				: location === ViewContainerLocation.Panel ? Parts.PANEL_PART : Parts.AUXILIARYBAR_PART);
+		}
 	}
 
 	private updateToolButtons(): void {

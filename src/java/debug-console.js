@@ -75,7 +75,8 @@ class ProgramConsole {
     const reply = (success, details) => this.write({ type: 'response', seq: 0, request_seq: message.seq, command: 'runInTerminal', success, ...details });
     if (!Array.isArray(args) || !args.length || this.program) return reply(false, { message: 'The program could not be started.' });
     if (options.saveTo) this.save(options.saveTo);
-    this.say('console', marked('command', options.whole ? args.at(-1).replace(/^"|"$/gu, '') : commandText(args)) + '\n');
+    // A task of Rocketbrain itself, such as SQL run on a data source, writes its own lines and has no command line.
+    if (!options.quiet) this.say('console', marked('command', options.whole ? args.at(-1).replace(/^"|"$/gu, '') : commandText(args)) + '\n');
     try {
       this.program = this.start({ launch: { args, cwd, env, encoding: this.encoding, inherit: options.inherit !== false, whole: options.whole === true },
         output: (category, text) => this.say(category, text), closed: (code, error) => this.closed(code, error) });
@@ -96,7 +97,7 @@ class ProgramConsole {
     if (error && code === null) this.say('stderr', `${error.message}\n`);
     else {
       if (this.connected) this.say('console', `Disconnected from the target VM, address: '${this.program.address}', transport: 'socket'\n`);
-      this.say('console', `\nProcess finished with exit code ${code}\n`);
+      if (!this.options.quiet) this.say('console', `\nProcess finished with exit code ${code}\n`);
       this.send({ type: 'event', seq: 0, event: 'exited', body: { exitCode: code } });
     }
     const ended = this.ended ?? { type: 'event', seq: 0, event: 'terminated', body: {} };

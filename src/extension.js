@@ -370,6 +370,8 @@ async function activate(context) {
   if (desktop) {
     const configurations = require('./db/sql-run-configurations-vscode').registerSqlRunConfigurations(context, vscode,
       { database, dbConnections, sqlScripts });
+    // Database Script of Run/Debug Configurations runs through them.
+    java.databaseScripts = configurations.scriptRuns;
     context.subscriptions.push(configurations, require('./db/sql-file-move').registerSqlFileMove(vscode,
       { database, configurations, getMode: () => workspaceMode }));
   }

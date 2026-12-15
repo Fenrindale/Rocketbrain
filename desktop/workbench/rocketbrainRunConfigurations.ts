@@ -28,7 +28,8 @@ export interface RunConfigurationModel {
 	projects: RunConfigurationProject[]; jdks: { path: string; version: string; name: string }[]; root: string;
 }
 export interface RunConfigurationStep { kind: string; id?: string; url?: string; command?: string; workingDirectory?: string; packageJson?: string; script?: string; scriptArgs?: string; name?: string }
-export interface RunConfigurationsOptions { selectedId?: string; run?: boolean; debug?: boolean }
+// `database`: the Add list of DataGrip, as the Database mode shows it.
+export interface RunConfigurationsOptions { selectedId?: string; run?: boolean; debug?: boolean; database?: boolean }
 
 const runcCommands = { open: 'rocketbrain.java.runConfigDialog.open', action: 'rocketbrain.java.runConfigDialog.action' };
 
@@ -46,7 +47,16 @@ export const runcKinds: readonly RuncKind[] = [
 	{ id: 'openapi', label: 'OpenAPI/Swagger Code Generator', icon: 'symbol-interface' }, { id: 'remote', label: 'Remote JVM Debug', icon: 'remote', live: true },
 	{ id: 'shell', label: 'Shell Script', icon: 'terminal', live: true }, { id: 'spring-boot', label: 'Spring Boot', icon: 'symbol-event', live: true },
 	{ id: 'testng', label: 'TestNG', icon: 'beaker', live: true }, { id: 'xslt', label: 'XSLT', icon: 'code' }];
-const runcKindOf = (type: string) => runcKinds.find(kind => kind.id === type);
+// The Add New Configuration list of DataGrip 2026.3 (_local/qa-0165-claude/orig-dg/pages-0301).
+export const runcDatabaseKinds: readonly RuncKind[] = [
+	{ id: 'compound', label: 'Compound', icon: 'layers', live: true }, { id: 'database-script', label: 'Database Script', icon: 'database', live: true },
+	{ id: 'tsqlt', label: 'tSQLt Test', icon: 'beaker' }, { id: 'utplsql', label: 'utPLSQL Test', icon: 'beaker' }, { id: 'xslt', label: 'XSLT', icon: 'code' }];
+// The kinds of the tree: those of the list shown first, then the others, so that every stored configuration has its group.
+export const runcKindsFor = (database: boolean): RuncKind[] => { const first = database ? runcDatabaseKinds : runcKinds, rest = database ? runcKinds : runcDatabaseKinds;
+	return [...first, ...rest.filter(kind => !first.some(item => item.id === kind.id))]; };
+const runcKindOf = (type: string) => runcKinds.find(kind => kind.id === type) ?? runcDatabaseKinds.find(kind => kind.id === type);
+interface RuncSource { id: string; name: string; namespace: string }
+interface RuncTarget { id: string; namespace?: string }
 const runcLabel = (type: string) => runcKindOf(type)?.label ?? type;
 // The kinds with the newer form: fields without labels, Modify options and chips.
 const runcNewForm = new Set(['application', 'spring-boot', 'junit', 'maven', 'gradle']);
@@ -375,6 +385,10 @@ export async function openRunConfigurationsDialog(host: RunConfigurationsHost, a
 	let selected = '', checkTimer: number | undefined, closeOptions: (() => void) | undefined;
 	// The row chosen in each list of a form and the tab of each older form, by configuration; the Alt shortcuts of the form in front.
 	const picks = new Map<string, number>(), tabState = new Map<string, string>();
+	// The kinds of the mode: its Add list, and the groups of the tree with the other mode's kinds after them.
+	const addKinds = options.database ? runcDatabaseKinds : runcKinds, treeKinds = runcKindsFor(options.database === true);
+	// The data sources a Database Script may run on, read once when such a form is shown first.
+	let sources: RuncSource[] | undefined, sourcesRead: Promise<void> | undefined;
 	let shortcut: ((letter: string) => boolean) | undefined;
 	// Folders by kind in the order they stand; a new one stands first. One without configurations is not kept.
 	const folders = new Map<string, string[]>();
@@ -382,8 +396,10 @@ export async function openRunConfigurationsDialog(host: RunConfigurationsHost, a
 	const opened = new Set<string>(), collapsed = new Set<string>();
 	const folderKey = (type: string, name: string) => `folder:${type}\u0000${name}`;
 
-	const backdrop = el('div', 'rb-dialog-backdrop rb-runc-backdrop'), dialog = el('div', 'rb-ps-dialog rb-runc');
-	dialog.setAttribute('role', 'dialog'); dialog.setAttribute('aria-modal', 'true'); dialog.setAttribute('aria-label', 'Run/Debug Configurations');
+	// "Show this page" opens the form of the configuration alone, without the tree, before it runs.
+	const title = options.run ? 'Edit Configuration' : 'Run/Debug Configurations';
+	const backdrop = el('div', 'rb-dialog-backdrop rb-runc-backdrop'), dialog = el('div', options.run ? 'rb-ps-dialog rb-runc rb-runc-edit' : 'rb-ps-dialog rb-runc');
+	dialog.setAttribute('role', 'dialog'); dialog.setAttribute('aria-modal', 'true'); dialog.setAttribute('aria-label', title);
 	const body = el('div', 'rb-runc-body'), left = el('div', 'rb-runc-left'), tools = el('div', 'rb-runc-tools'), tree = el('div', 'rb-runc-tree'), page = el('div', 'rb-runc-page');
 	const problemLine = el('div', 'rb-runc-problem'), footer = el('div', 'rb-ps-footer rb-runc-footer');
 	tree.tabIndex = 0; tree.setAttribute('role', 'tree'); tree.setAttribute('aria-label', 'Run configurations'); tools.setAttribute('role', 'toolbar');
@@ -391,13 +407,13 @@ export async function openRunConfigurationsDialog(host: RunConfigurationsHost, a
 	const templatesLink = link('Edit configuration templates…', () => openTemplates(), 'rb-runc-templates-link');
 	const right = el('div', 'rb-runc-right');
 	left.append(tools, tree, templatesLink); right.append(page, problemLine); body.append(left, el('div', 'rb-runc-splitter'), right);
-	dialog.append(el('div', 'rb-ps-title rb-runc-title', 'Run/Debug Configurations'), body, footer); backdrop.append(dialog);
+	dialog.append(el('div', 'rb-ps-title rb-runc-title', title), body, footer); backdrop.append(dialog);
 
 	interface RuncNode { kind: 'group' | 'folder' | 'row'; type: string; folder: string; draft?: RuncDraft; level: number; key: string }
 	const foldersOf = (type: string) => [...folders.get(type) ?? [], ...drafts.filter(draft => draft.type === type && draft.folder).map(draft => draft.folder)].filter((name, index, all) => all.indexOf(name) === index);
 	const nodes = (): RuncNode[] => {
 		const out: RuncNode[] = [];
-		for (const kind of runcKinds) {
+		for (const kind of treeKinds) {
 			const rows = drafts.filter(draft => draft.type === kind.id), names = foldersOf(kind.id);
 			if (!rows.length && !names.length) continue;
 			const group = `group:${kind.id}`;
@@ -416,7 +432,7 @@ export async function openRunConfigurationsDialog(host: RunConfigurationsHost, a
 	const currentDraft = () => drafts.find(draft => draft.key === selected);
 	const nameOf = (id: string) => { const draft = drafts.find(item => item.key === id || item.id === id); return draft ? `${runcLabel(draft.type)} '${draft.name}'` : id; };
 	const dirty = () => removed.length > 0 || orderChanged || drafts.some(draft => draft.changed);
-	const order = () => runcKinds.flatMap(kind => { const rows = drafts.filter(draft => draft.type === kind.id); return [...foldersOf(kind.id).flatMap(name => rows.filter(row => row.folder === name)), ...rows.filter(row => !row.folder)]; }).map(draft => draft.key);
+	const order = () => treeKinds.flatMap(kind => { const rows = drafts.filter(draft => draft.type === kind.id); return [...foldersOf(kind.id).flatMap(name => rows.filter(row => row.folder === name)), ...rows.filter(row => !row.folder)]; }).map(draft => draft.key);
 	const open = (draft: RuncDraft) => { opened.add(`group:${draft.type}`); if (draft.folder) opened.add(folderKey(draft.type, draft.folder)); };
 
 	// Every draft is checked by the Java extension a moment after a change.
@@ -473,8 +489,8 @@ export async function openRunConfigurationsDialog(host: RunConfigurationsHost, a
 
 	// The toolbar over the tree. Save Configuration stands between Copy and the folder while a temporary configuration is chosen.
 	const add = (anchor: { x: number; y: number }) => {
-		void popup(runcKinds.map(kind => ({ id: kind.id, label: kind.label, icon: kind.icon, disabled: !kind.live && !kind.rows, rows: kind.rows?.map(row => ({ id: row.id, label: row.label, icon: row.icon, disabled: true })) })),
-			anchor, 'Add New Configuration', undefined, 'Add New Configuration').then(type => { if (type && runcKindOf(type)?.live) create(type); });
+		void popup(addKinds.map(kind => ({ id: kind.id, label: kind.label, icon: kind.icon, disabled: !kind.live && !kind.rows, rows: kind.rows?.map(row => ({ id: row.id, label: row.label, icon: row.icon, disabled: true })) })),
+			anchor, 'Add New Configuration', addKinds.some(kind => kind.id === currentDraft()?.type) ? currentDraft()?.type : undefined, 'Add New Configuration').then(type => { if (type && runcKindOf(type)?.live) create(type); });
 	};
 	const create = (type: string) => {
 		const node = current(), folder = node && node.type === type ? node.folder : '', values = structuredClone(templates[type] ?? {});
@@ -729,9 +745,10 @@ export async function openRunConfigurationsDialog(host: RunConfigurationsHost, a
 		};
 		// Before launch: chips in the newer forms, a list with its own toolbar in the older ones.
 		const addStep = (anchor: { x: number; y: number }, index = steps().length) => {
-			const rows: StructureRow[] = [['configuration', 'Run Another Configuration', 'play'], ['browser', 'Launch Web Browser', 'globe'], ['external', 'Run External tool', 'tools', true], ['grunt', 'Run Grunt task', 'symbol-event', true],
+			const rows: StructureRow[] = (draft.type === 'database-script' ? [['configuration', 'Run Another Configuration', 'play'], ['browser', 'Launch Web Browser', 'globe'], ['external', 'Run External tool', 'tools', true],
+				['disconnect', 'Disconnect Data Source', 'debug-disconnect', true]] : [['configuration', 'Run Another Configuration', 'play'], ['browser', 'Launch Web Browser', 'globe'], ['external', 'Run External tool', 'tools', true], ['grunt', 'Run Grunt task', 'symbol-event', true],
 				['gulp', 'Run gulp task', 'symbol-event', true], ['npm', 'Run npm script', 'package'], ['typescript', 'Compile TypeScript', 'symbol-namespace', true], ['build', 'Build', 'tools'], ['buildProject', 'Build Project', 'tools'],
-				['buildNoCheck', 'Build, no error check', 'tools'], ['artifact', 'Build Artifacts', 'package', true], ['maven', 'Run Maven Goal', 'symbol-namespace'], ['gradle', 'Run Gradle task', 'tools']]
+				['buildNoCheck', 'Build, no error check', 'tools'], ['artifact', 'Build Artifacts', 'package', true], ['maven', 'Run Maven Goal', 'symbol-namespace'], ['gradle', 'Run Gradle task', 'tools']])
 				.map(([id, label, glyph, off]) => ({ id: id as string, label: label as string, icon: glyph as string, disabled: off === true }));
 			void popup(rows, anchor, 'Add New Task', undefined, 'Add New Task').then(async kind => {
 				if (!kind) return;
@@ -947,6 +964,61 @@ export async function openRunConfigurationsDialog(host: RunConfigurationsHost, a
 				list.append(item);
 			});
 			frame.append(bar, list); box.append(frame);
+		} else if (draft.type === 'database-script') {
+			// DataGrip's Database Script: the data sources to run on, the SQL as text or as files, then Before launch.
+			sourcesRead ??= call<RuncSource[]>('dataSources').then(found => { sources = found; }, () => { sources = []; }).then(() => { if (!closed) redraw(); });
+			const targets = runcList<RuncTarget>(values.targets), files = runcList<string>(values.files), mode = text('scriptMode') === 'files' ? 'files' : 'text';
+			const listOf = <T>(name: string, label: string, key: string, rows: T[], draw: (row: T) => HTMLElement[], add: (anchor: HTMLElement) => void, empty: string, more: HTMLButtonElement[] = []) => {
+				const frame = el('div', 'rb-runc-list rb-runc-db-list'), bar = el('div', 'rb-runc-list-tools'), list = el('div', 'rb-runc-list-rows'), chosen = pick(name, rows.length);
+				list.tabIndex = 0; list.setAttribute('role', 'listbox'); list.setAttribute('aria-label', label);
+				const move = (by: number) => { const next = [...rows], to = chosen + by; if (to < 0 || to >= next.length) return; [next[chosen], next[to]] = [next[to], next[chosen]]; picks.set(`${draft.key}:${name}`, to); set(key, next, true); };
+				const plus = tool('Add', 'add', () => add(plus)), minus = tool('Remove', 'remove', () => set(key, rows.filter((_, at) => at !== chosen), true));
+				const up = tool('Move Up', 'arrow-up', () => move(-1)), down = tool('Move Down', 'arrow-down', () => move(1));
+				minus.disabled = chosen < 0; up.disabled = chosen <= 0; down.disabled = chosen < 0 || chosen >= rows.length - 1;
+				bar.append(plus, minus, up, down, ...more);
+				if (!rows.length) list.append(el('div', 'rb-runc-list-empty', empty));
+				rows.forEach((row, index) => {
+					const item = el('div', 'rb-runc-list-row');
+					item.setAttribute('role', 'option'); item.setAttribute('aria-selected', String(index === chosen)); item.append(...draw(row));
+					item.addEventListener('mousedown', () => choosePick(name, index));
+					list.append(item);
+				});
+				frame.append(bar, list);
+				return frame;
+			};
+			const addTarget = (found: RuncSource[], anchor: HTMLElement, title?: string) => {
+				const free = found.filter(item => !targets.some(target => target.id === item.id));
+				void popup(free.length ? free.map(item => ({ id: item.id, label: item.name, icon: 'database', detail: item.namespace })) : [{ id: '', label: 'Nothing to add', disabled: true }], below(anchor), 'Data sources', undefined, title)
+					.then(id => { const chosen = free.find(item => item.id === id); if (chosen) { picks.set(`${draft.key}:target`, targets.length); set('targets', [...targets, { id: chosen.id, namespace: chosen.namespace }], true); } });
+			};
+			const recent: HTMLButtonElement = tool('Recent', 'history', () => {
+				const used = drafts.filter(item => item !== draft && item.type === 'database-script').flatMap(item => runcList<RuncTarget>(item.values.targets));
+				addTarget((sources ?? []).filter(item => used.some(target => target.id === item.id)), recent, 'Recent');
+			});
+			const targetRow = (target: RuncTarget) => {
+				const found = sources?.find(item => item.id === target.id), schema = el('span', 'rb-runc-target-schema', ` / ${target.namespace || found?.namespace || ''}`);
+				const name = el('span', '', found?.name ?? target.id);
+				if (target.namespace || found?.namespace) name.append(schema);
+				return [icon(found || !sources ? 'database' : 'warning'), name];
+			};
+			box.append(el('div', 'rb-runc-label rb-runc-db-label', 'Target data source / schema:'),
+				listOf('target', 'Target data source / schema', 'targets', targets, targetRow, anchor => addTarget(sources ?? [], anchor), 'Add the data sources to run on', [recent]));
+			const execute = el('div', 'rb-runc-inline rb-runc-db-execute'), group = `runc-execute-${draft.key}`;
+			execute.append(el('span', 'rb-runc-label', 'Execute:'), tick('Script text', mode === 'text', on => { if (on) set('scriptMode', 'text', true); }, 'radio', group),
+				tick('Script files', mode === 'files', on => { if (on) set('scriptMode', 'files', true); }, 'radio', group));
+			box.append(execute);
+			if (mode === 'text') {
+				const area = el('textarea', 'rb-ps-input rb-runc-script rb-runc-db-script');
+				area.value = text('scriptText'); area.spellcheck = false; area.placeholder = 'SQL to run'; area.setAttribute('aria-label', 'Script text');
+				area.addEventListener('input', () => set('scriptText', area.value));
+				box.append(area);
+			} else {
+				const fileRow = (file: string) => { const name = el('span', 'rb-runc-db-file', file); name.title = file; return [icon('file'), name]; };
+				box.append(listOf('file', 'Script files', 'files', files, fileRow, () => {
+					void actions.pick({ title: 'Select Path' }).then(file => { if (file && !files.includes(file)) { picks.set(`${draft.key}:file`, files.length); set('files', [...files, file], true); } });
+				}, 'Add the SQL files to run'));
+			}
+			if (!template) box.append(beforeList());
 		} else {
 			// The older forms: tabs over the fields, then Before launch.
 			const tabNames = draft.type === 'npm' ? ['Configuration', 'Browser / Live Edit', 'Stepping'] : draft.type === 'remote' ? ['Configuration', 'Logs'] : draft.type === 'shell' ? [] : ['Configuration', 'Code Coverage', 'Logs'];
@@ -1259,7 +1331,7 @@ export async function openRunConfigurationsDialog(host: RunConfigurationsHost, a
 		void popup([{ id: 'debug', label: `Debug '${draft.name}'`, icon: 'debug-alt', detail: 'Shift+F9' }, { id: 'coverage', label: `Run '${draft.name}' with Coverage`, icon: 'beaker', disabled: true }], below(more), 'Run')
 			.then(id => { if (id === 'debug') void start(true); });
 	});
-	footer.append(help, runPart, ok, cancel, applyButton);
+	if (options.run) footer.append(ok, cancel, applyButton); else footer.append(help, runPart, ok, cancel, applyButton);
 	const renderFooter = () => {
 		const draft = currentDraft(), remote = draft?.type === 'remote';
 		runPart.hidden = !draft || draft.type === 'compound' || options.run === true;
@@ -1321,7 +1393,7 @@ export async function openRunConfigurationsDialog(host: RunConfigurationsHost, a
 
 	// Run/Debug Configuration Templates: the kinds on the left, the form of the chosen one without its name.
 	const openTemplates = () => {
-		let kind = currentDraft()?.type ?? runcKinds.find(item => item.live)!.id;
+		let kind = currentDraft()?.type ?? addKinds.find(item => item.live)!.id;
 		const own: Record<string, RuncDraft> = {};
 		const draftOf = (type: string) => own[type] ??= runcDraft({ id: '', type, name: '', values: structuredClone(templates[type] ?? {}) }, `template:${type}`);
 		void runcChild<boolean>(host, { title: 'Run/Debug Configuration Templates', width: 853, height: 700, help: true, className: 'rb-runc-templates' }, (inner, okButton, done) => {
@@ -1329,7 +1401,7 @@ export async function openRunConfigurationsDialog(host: RunConfigurationsHost, a
 			list.tabIndex = 0; list.setAttribute('role', 'tree'); list.setAttribute('aria-label', 'Templates');
 			const draw = () => {
 				list.replaceChildren();
-				for (const item of runcKinds.filter(entry => entry.live)) {
+				for (const item of addKinds.filter(entry => entry.live)) {
 					const row = el('div', 'rb-runc-node rb-runc-group rb-runc-level-0');
 					row.setAttribute('role', 'treeitem'); row.setAttribute('aria-selected', String(item.id === kind));
 					row.append(el('span', 'rb-runc-twisty'), icon(item.icon, 'rb-runc-node-icon'), el('span', 'rb-runc-node-text', item.label));
@@ -1339,7 +1411,7 @@ export async function openRunConfigurationsDialog(host: RunConfigurationsHost, a
 				side.replaceChildren(el('div', 'rb-runc-info', 'A new configuration of this kind starts with these settings.'), form(draftOf(kind), true, draw));
 			};
 			list.addEventListener('keydown', event => {
-				const live = runcKinds.filter(entry => entry.live), index = live.findIndex(entry => entry.id === kind), to = event.key === 'ArrowDown' ? index + 1 : event.key === 'ArrowUp' ? index - 1 : -1;
+				const live = addKinds.filter(entry => entry.live), index = live.findIndex(entry => entry.id === kind), to = event.key === 'ArrowDown' ? index + 1 : event.key === 'ArrowUp' ? index - 1 : -1;
 				if (to < 0 || to >= live.length) return;
 				kind = live[to].id; draw(); event.preventDefault(); event.stopPropagation();
 			});

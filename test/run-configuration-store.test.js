@@ -98,6 +98,7 @@ test('every kind comes back from its file with the same fields', t => {
     maven: { command: 'clean verify -Dx=1', workingDirectory: root, profiles: 'dev -slow', offline: true, skipTests: true, threads: '2', properties: [{ key: 'a', value: 'b', enabled: true }], jre: path.join(root, 'jdk') },
     gradle: { command: ':web:test --info', workingDirectory: root, vmArgs: '-Xmx1g' }, jar: { jar: path.join(root, 'app.jar'), args: 'x' }, remote: { host: 'build', port: '8000' },
     shell: { scriptKind: 'text', scriptText: 'echo 1\necho 2', terminal: false, interpreter: path.join(root, 'sh') }, npm: { packageJson: path.join(root, 'package.json'), scripts: 'dev', args: '--host', nodeOptions: '--inspect' } };
+  filled['database-script'] = { scriptText: 'select 1;\n  select 2;', targets: [{ id: 'source-1', namespace: 'main' }, { id: 'source-2' }] };
   for (const type of Object.keys(Model.TYPES)) {
     const values = { ...Model.defaults(type), ...filled[type], ...('env' in Model.defaults(type) && { env: { A: 'x<y', B: '' } }), showSettings: true, activate: false, showStderr: true, steps: [{ kind: 'configuration', id: 'one' }, { kind: 'gradle', command: 'build', workingDirectory: root }, { kind: 'browser', url: 'http://localhost/' }] };
     const text = Xml.writeFile({ type, name: 'One', folder: '', values }, at), back = Xml.readFile(text, at).rows[0];
@@ -106,6 +107,27 @@ test('every kind comes back from its file with the same fields', t => {
     assert.equal(Xml.writeFile({ ...back, values }, at, text), text, type);
     assert.ok(!text.includes(root), `${type} names no folder of this computer`);
   }
+});
+
+test('a Database Script of DataGrip reads with its files and data sources and writes back the same', t => {
+  const { root } = fixture(t), at = { root, home: os.homedir() };
+  const source = `<component name="ProjectRunConfigurationManager">
+  <configuration default="false" name="observe.sql" type="DatabaseScript" editBeforeRun="true">
+    <script-file value="$PROJECT_DIR$/observe.sql" />
+    <script-file value="$PROJECT_DIR$/more/load.sql" />
+    <script-mode>FILE</script-mode>
+    <data-source id="0b8f2c55" />
+    <method v="2" />
+  </configuration>
+</component>`;
+  const { rows: [found] } = Xml.readFile(source, at);
+  assert.deepEqual([found.type, found.values.scriptMode, found.values.files, found.values.targets, found.values.showSettings],
+    ['database-script', 'files', [path.join(root, 'observe.sql'), path.join(root, 'more', 'load.sql')], [{ id: '0b8f2c55' }], true]);
+  assert.equal(Xml.writeFile(found, at, source), source);
+  const text = Xml.writeFile({ ...found, values: { ...found.values, scriptMode: 'text', scriptText: 'select 1', files: [] } }, at, source);
+  assert.match(text, /<script-text>select 1<\/script-text>\n    <data-source id="0b8f2c55" \/>/u);
+  assert.doesNotMatch(text, /script-mode|script-file/u);
+  assert.equal(Model.problem('database-script', 'One', { ...Model.defaults('database-script'), scriptText: 'select 1' }), 'Choose a data source to run the SQL on.');
 });
 
 test('all kinds stand in one list, and the values of environment variables stay in the secret storage', async t => {

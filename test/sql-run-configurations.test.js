@@ -94,7 +94,7 @@ function harness({ state = new Map(), mysql, activate = true } = {}) {
     return { state: 'completed' };
   } };
   const app = registerSqlRunConfigurations(context, vscode, { database, dbConnections: { list: () => savedProfiles }, sqlScripts });
-  Object.assign(instance, { errors, reports, status, openings, vscode, state, row, database, sqlScripts,
+  Object.assign(instance, { app, errors, reports, status, openings, vscode, state, row, database, sqlScripts,
     use(resource, text) {
       const document = { uri: uri(resource), version: 1, languageId: 'sql', getText: () => text, isClosed: false };
       documents.set(document.uri.toString(), document);
@@ -109,6 +109,42 @@ function harness({ state = new Map(), mysql, activate = true } = {}) {
   });
   return instance;
 }
+
+test('a Database Script of Run/Debug Configurations connects its data source and tells each statement in the Run window', async t => {
+  const h = harness({ activate: false }); t.after(() => h.close());
+  const { scriptRuns } = h.app, lines = [], seen = [];
+  assert.deepEqual(scriptRuns.dataSources(), [{ id: 'profile-01', name: 'Fixture database', namespace: 'rocketbrain_fixture' }]);
+  const open = h.vscode.workspace.openTextDocument;
+  h.vscode.workspace.openTextDocument = async resource => resource.content === undefined ? open(resource)
+    : { uri: uri('untitled:Script-1'), version: 1, languageId: 'sql', isClosed: false, getText: () => resource.content };
+  h.vscode.Uri.file = file => uri('file://' + file);
+  let answer = { state: 'completed', completed: 2, failed: 0, notRun: 0, durationMs: 7, statements: [
+    { sql: 'SELECT\n  1', status: 'completed', durationMs: 3, rowCount: 1, affectedRows: 0 },
+    { sql: 'DELETE FROM t', status: 'completed', durationMs: 4, rowCount: 0, affectedRows: 2 }] };
+  h.sqlScripts.runDocument = async (document, check, signal, options) => { check(); seen.push([document.getText(), options.quiet]); return answer; };
+  const write = (text, category = 'stdout') => {
+    assert.match(text, /^\[\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\] /u);
+    lines.push(category + ' ' + text.slice(22).trimEnd());
+  };
+  assert.equal(await scriptRuns.run({ targets: [{ id: 'profile-01' }], scriptText: 'SELECT 1; DELETE FROM t', write }), 0);
+  assert.deepEqual(seen, [['SELECT 1; DELETE FROM t', true]]);
+  assert.ok(h.status.includes('activated'), 'the data source was connected');
+  assert.deepEqual(lines, ['stdout Connecting to Fixture database (rocketbrain_fixture)', 'stdout Running the SQL of this configuration', 'stdout SELECT 1',
+    'stdout   done in 3 ms, 1 rows', 'stdout DELETE FROM t', 'stdout   done in 4 ms, 2 rows changed', 'stdout 2 of 2 statements ran in 7 ms']);
+  // Files run in their order and a failed statement ends the run.
+  h.use('file:///workspace/one.sql', 'SELECT 2;');
+  answer = { state: 'failed', completed: 0, failed: 1, notRun: 1, durationMs: 2, statements: [{ sql: 'SELECT nope', status: 'failed', durationMs: 2, error: 'Unknown column' }] };
+  lines.length = 0;
+  assert.equal(await scriptRuns.run({ targets: [{ id: 'profile-01', namespace: 'rocketbrain_fixture' }], scriptMode: 'files', files: ['/workspace/one.sql'], write }), 1);
+  assert.deepEqual(lines.slice(1), ['stdout Running /workspace/one.sql', 'stdout SELECT nope', 'stderr Unknown column', 'stdout 0 of 2 statements ran in 2 ms, 1 failed, 1 not run']);
+  // A closed review runs nothing.
+  answer = undefined; lines.length = 0;
+  assert.equal(await scriptRuns.run({ targets: [{ id: 'profile-01' }], scriptText: 'UPDATE t SET a = 1', write }), 1);
+  assert.equal(lines.at(-1), 'stderr Not run: the review was closed.');
+  await assert.rejects(scriptRuns.run({ targets: [{ id: 'gone' }], scriptText: 'SELECT 1', write }), /no longer exists/u);
+  await assert.rejects(scriptRuns.run({ targets: [{ id: 'profile-01', namespace: 'other' }], scriptText: 'SELECT 1', write }), /rocketbrain_fixture only/u);
+  await assert.rejects(scriptRuns.run({ targets: [], scriptText: 'SELECT 1', write }), /Choose a data source/u);
+});
 
 function newConfiguration(app, name, files) {
   app.pick = (items, title) => {
