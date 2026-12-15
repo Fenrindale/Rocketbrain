@@ -7,6 +7,8 @@ const { createOverlayStore, overlayScope, buildOverlay } = require('./virtual-sc
 const { callCompletions, callSignature } = require('./sql-call-completion');
 const { sqlEditorForAction } = require('./sql-editor-target');
 const overlaySourceScheme='rocketbrain-virtual-schema-source';
+// What the analysis did with a file is nothing the file has wrong. The desktop app marks only problems, as DataGrip does.
+const NOTES=new Set(['sql.script.sessionMode','sql.script.incomplete','sql.script.catalog','sql.virtual.overlay.active','sql.catalog.cached']);
 
 function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChangeDatabase,output,joinCatalog,joinLogicalRelationships,objectDefinition,managedObjectDefinition,objectColumnOrigin,liveCatalogIdentity,completeRelations,confirmObjectReference,routineArgumentTypes,captureProfileSqlTypeCatalog,captureManagedSqlResolveCatalog,isManagedSql=()=>false,managedResolveMode=()=>undefined,desktop=false,
   openTableData,revealDatabaseObject,isProfileConsole=isVirtualProfileConsole,onDidChangeSqlFileProfile,profileCatalog,liveDialect,onDidChangeProfileSessions,
@@ -222,7 +224,7 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
         'Supported changes are modeled for later statements in this editor. No DDL was sent to the database.',vscode.DiagnosticSeverity.Information);
       item.source='Rocketbrain SQL (script catalog)';item.code='sql.script.catalog';diagnostics.push(item);
     }
-    collection.set(document.uri,diagnostics.slice(0,500));
+    collection.set(document.uri,(desktop?diagnostics.filter(item=>!NOTES.has(item.code)):diagnostics).slice(0,500));
     const states=statements.map(s=>s.model.state),value={state:states.includes('invalid')?'invalid':states.includes('unknown')||contextChanged||parts.length>100||split?.unknown.length?'unknown':'known',contextMayChange:contextChanged,unknown:split?.unknown||[],catalogObservedAt:metadata?.loadedAt||null,catalogVisibility:metadata?.visibility||'not-observed',validityVerified:false,executedSql:false,statements};
     if(virtual)Object.assign(value,{state:virtual.state,contextMayChange:virtual.contextMayChange,
       unknown:virtual.unknown,catalogObservedAt:seed.loadedAt||null,catalogVisibility:seed.visibility,

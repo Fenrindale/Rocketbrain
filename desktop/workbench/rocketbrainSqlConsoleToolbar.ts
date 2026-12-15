@@ -77,7 +77,7 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 		const resource = options.activeResource();
 		return options.mode() === 'database' && resource?.scheme === 'rocketbrain-object-source' &&
 			resource.query?.startsWith('rbDdlProfile=') &&
-			/^\/Database\/[^/]+\/[^/]+\/(?:tables|views)\/[^/]+$/.test(resource.path ?? '');
+			/^\/Database\/[^/]+\/[^/]+\/(?:tables|views|triggers|routines)\/[^/]+$/.test(resource.path ?? '');
 	};
 	const activeBreadcrumbRow = (): HTMLElement | undefined => {
 		const activeGroup = root.querySelector<HTMLElement>('.part.editor .editor-group-container.active') ??
@@ -125,7 +125,7 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 	};
 	const refresh = () => {
 		const ddlRow = managedDdlActive() ? activeBreadcrumbRow() : undefined;
-		const view = /\/views\/[^/]+$/.test(options.activeResource()?.path ?? '');
+		const view = /\/(?:views|triggers|routines)\/[^/]+$/.test(options.activeResource()?.path ?? '');
 		if (ddlHost !== ddlRow || ddlView !== view) {
 			ddlView = view;
 			ddlToolbar?.remove(); ddlHost?.classList.remove('rb-ddl-source-host');
@@ -135,7 +135,7 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 			ddlToolbar = element('div', 'rb-ddl-source-toolbar');
 			ddlToolbar.setAttribute('role', 'toolbar');
 			ddlToolbar.setAttribute('aria-label', 'Database Object Definition');
-			// A view is written here in the original; changing one is not possible yet, so those buttons stay off.
+			// Views, triggers and routines are written here in the original; changing one is not possible yet, so those buttons stay off.
 			for (const [label, icon, command] of [
 				...view ? [['Submit', 'arrow-up', '']] as const : [],
 				['Refresh', 'refresh', 'rocketbrain.db.refreshObjectSource'],

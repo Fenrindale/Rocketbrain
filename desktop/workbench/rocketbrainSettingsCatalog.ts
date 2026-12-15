@@ -769,7 +769,7 @@ const confirmationFields = (mode: 'java' | 'database'): SettingField[] => {
 			toggleValues: { enabled: 'all', disabled: 'none' }, description: 'Mark added, changed and removed lines beside the line numbers.' },
 		{ key: 'scm.diffDecorations', label: 'Highlight modified lines in error stripe on the scrollbar', kind: 'checkbox', section: gutter,
 			indent: true, pairValues: { checked: 'all', unchecked: 'gutter' }, requires: 'scm.diffDecorations',
-			description: 'Mark the changed lines on the scrollbar and the minimap as well.' },
+			description: 'Mark the changed lines on the scrollbar as well.' },
 		fixed('whitespace', 'Highlight lines with whitespace-only modifications with a different color', true, { section: gutter, indent: true }),
 	];
 };

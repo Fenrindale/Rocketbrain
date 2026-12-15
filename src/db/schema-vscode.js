@@ -52,6 +52,26 @@ function registerSchemaRename(context,vscode,{database,sqlAnalysis}={}) {
     try{await database.refreshSchema();}catch(error){result.metadataError=error.message;}
     return result;
   }
+  /**
+   * The changes in the SQL files of the project that go with the new name of a table or column: `target` is { kind, database, table, column }.
+   * They are found before the database changes. Gives undefined when no file uses the name, otherwise `write()`, which gives false for what it left alone.
+   */
+  async function sourceRename(target,newName){
+    trusted();
+    const options={includeEmbeddedJava:vscode.workspace.getConfiguration?.('rocketbrain.sql.project')?.get('renameEmbeddedJava',false)};
+    const {references=[]}=await sqlAnalysis.findCatalogReferences(target,undefined,options);
+    if(!references.length)return undefined;
+    let plan;
+    try{plan=await sqlAnalysis.planCatalogRename(target,newName,undefined,options);}catch{return {write:async()=>false};}
+    const changed=plan.documents.filter(file=>file.edits?.length),edits=await sqlAnalysis.catalogRenameEdit(plan.id,undefined,{reviewed:true});
+    return {async write(){
+      for(const file of changed){
+        const document=await vscode.workspace.openTextDocument(vscode.Uri.parse(file.uri));
+        if(document.version!==file.version)return false;
+      }
+      return vscode.workspace.applyEdit(edits);
+    }};
+  }
   function reviewText(plan){
     const ddl=plan.ddl,files=plan.sourceDocuments.map(file=>file.uri),coverage=plan.references?.coverage;
     return ['-- Rocketbrain schema rename review','-- '+ddl.kind+': '+ddl.table+(ddl.column?'.'+ddl.column:'')+' → '+ddl.newName,
@@ -110,6 +130,6 @@ function registerSchemaRename(context,vscode,{database,sqlAnalysis}={}) {
   }
   subscriptions.push(vscode.commands.registerCommand('rocketbrain.schema.renameTable',item=>command('table',item)),vscode.commands.registerCommand('rocketbrain.schema.renameColumn',item=>command('column',item)));
   const tracked=fn=>(...args)=>{const work=fn(...args);operations.add(work);void work.finally(()=>operations.delete(work)).catch(()=>{});return work;};
-  const api={preview:tracked(preview),apply:tracked(apply),async dispose(){closed=true;plans.clear();await Promise.allSettled([...operations]);for(const sub of subscriptions)sub.dispose();}};return api;
+  const api={preview:tracked(preview),apply:tracked(apply),sourceRename:tracked(sourceRename),async dispose(){closed=true;plans.clear();await Promise.allSettled([...operations]);for(const sub of subscriptions)sub.dispose();}};return api;
 }
 module.exports={registerSchemaRename};

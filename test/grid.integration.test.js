@@ -274,3 +274,60 @@ live('LIVE GRID: a console result is changed as one unit, in automatic and in ma
   await service.commit({ sessionId: 'grid' });
   assert.deepEqual(await labels(), ['1 Waiting', '7 Seven']);
 }));
+
+live('LIVE TABLE: the tab of a table pages, sorts, edits and follows foreign keys', () => withGrid(async ({ service, observer, name }) => {
+  const { LiveGrid } = require('../src/live-grid'), { LiveTables } = require('../src/live-table');
+  const { MysqlTables } = require('../src/db/live/mysql-tables'), { ResultsView } = require('../src/results');
+  const vscode = { Uri: { joinPath: (base, ...parts) => path.posix.join(base, ...parts) }, ViewColumn: { Active: -1 }, commands: { executeCommand: async () => {} }, workspace: { isTrusted: true },
+    window: { createWebviewPanel: (_type, title) => ({ title, active: true, visible: true, reveal() {}, dispose() {}, onDidDispose: () => ({ dispose() {} }), onDidChangeViewState: () => ({ dispose() {} }),
+      webview: { html: '', cspSource: 'x', asWebviewUri: uri => uri, onDidReceiveMessage: () => ({ dispose() {} }), postMessage: async () => {} } }) } };
+  let grid, tables;
+  const results = new ResultsView(vscode, { extensionUri: '/virtual', subscriptions: [], workspaceState: { get: () => undefined, update: async () => {} } }, { editAction: (id, message) => tables.handle(id, message), resultPaged: id => tables.paged(id) });
+  grid = new LiveGrid({ results, withSession: () => { throw Error('A table has its own session.'); }, ask: async () => true });
+  tables = new LiveTables({ results, grid, pageSize: () => 2 });
+  const sessions = new MysqlTables(), child = name + '_child', { database } = service.getSessionState();
+  const show = (object, where) => tables.open({ key: object.name, source: { id: 's1', name: 'fixture' }, table: object.name, schema: object.schema ?? database, kind: 'table', dialect: 'mysql', where, openRelated: show, createService: () => sessions.service(service) });
+  const open = async object => { const id = await show(object); return results.history.find(record => record.id === id); };
+  const text = value => ({ kind: 'value', text: value });
+  await observer.query('CREATE TABLE ' + q(child) + '(id INT PRIMARY KEY, parent_id BIGINT UNSIGNED, note VARCHAR(9), CONSTRAINT ' + q(child + '_fk') + ' FOREIGN KEY(parent_id) REFERENCES ' + q(name) + '(id)) ENGINE=InnoDB');
+  try {
+    await observer.query('INSERT INTO ' + q(name) + " (id, label) VALUES (2, 'Two')");
+    await observer.query('INSERT INTO ' + q(child) + ' (id, parent_id) VALUES (1, 1), (2, 9007199254740993), (3, 1), (4, NULL)');
+    const record = await open({ name: child });
+    assert.equal(record.state, 'done', record.error);
+    assert.deepEqual([record.sql, record.result.rows.length, record.result.truncated], ['SELECT t.*\nFROM ' + child + ' t\nLIMIT 3', 2, true]);
+    assert.deepEqual(record.result.edit.columns.map(column => [column.name, column.primaryKey, column.foreignKey]), [['id', true, false], ['parent_id', false, true], ['note', false, false]]);
+    await results.fetchResultPage(record, 2, 2);
+    assert.deepEqual([record.result.rows.map(row => Number(row[0])), record.result.totalRowCount], [[3, 4], 4]);
+    await tables.handle(record.id, { type: 'queryTable', where: 'parent_id = 1', order: 'id DESC' });
+    assert.deepEqual(record.result.rows.map(row => Number(row[0])), [3, 1]);
+
+    await tables.handle(record.id, { type: 'setTransactionMode', mode: 'manual' });
+    await tables.handle(record.id, { type: 'submitChanges', requestId: 'r', draftRevision: 1, changes: { updates: [{ rowId: record.result.edit.rowIds[0], values: { parent_id: text('2') } }], inserts: [], deletes: [] } });
+    assert.equal(record.gridError, undefined);
+    assert.equal((await observer.query('SELECT parent_id FROM ' + q(child) + ' WHERE id=3'))[0][0].parent_id, '1', 'nobody else sees it before Commit');
+    await tables.handle(record.id, { type: 'commitChanges' });
+    assert.equal((await observer.query('SELECT parent_id FROM ' + q(child) + ' WHERE id=3'))[0][0].parent_id, '2');
+
+    await tables.handle(record.id, { type: 'queryTable', where: 'id = 1', order: '' });
+    assert.equal(await grid.related(record.id, { modelId: record.result.edit.modelId, column: 1, rowIds: record.result.edit.rowIds }), undefined);
+    const parent = results.history.find(item => item.tableKey === name);
+    assert.deepEqual([parent.tableQuery.where, parent.result.rows.map(row => Number(row[0]))], ['id = 1', [1]]);
+    await grid.related(parent.id, { modelId: parent.result.edit.modelId, column: 0, rowIds: parent.result.edit.rowIds });
+    assert.equal(record.tableQuery.where, 'parent_id = 1');
+    await tables.handle(record.id, { type: 'queryTable', where: 'id = 2', order: '' });
+    await grid.related(record.id, { modelId: record.result.edit.modelId, column: 1, rowIds: record.result.edit.rowIds });
+    assert.deepEqual([parent.tableQuery.where, parent.result.rows.map(row => row[1])], ['id = 9007199254740993', ['Beta']], 'a large number keeps all its digits');
+
+    // A cancelled or lost connection comes back with the next read.
+    await service.cancel([...service._sessions.keys()].find(id => id.startsWith('live-table-')));
+    await tables.handle(record.id, { type: 'queryTable', where: '', order: '' });
+    assert.deepEqual([record.gridError, record.result.rows.length], [undefined, 2]);
+    await tables.handle(record.id, { type: 'queryTable', where: 'nothing = 1', order: '' });
+    assert.match(record.gridError.message, /Unknown column/u);
+  } finally {
+    await tables.dispose();
+    await observer.query('DROP TABLE ' + q(child));
+  }
+  assert.deepEqual([...service._sessions.keys()].filter(id => id.startsWith('live-table-')), [], 'a closed table leaves no session');
+}));

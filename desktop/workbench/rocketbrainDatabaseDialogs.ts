@@ -1,4 +1,4 @@
-import { gitDialog, gitField, gitInput, gitPart, showGitConfirm } from './rocketbrainGitDialogs.js';
+import { gitChoice, gitDialog, gitField, gitInput, gitPart, showGitConfirm } from './rocketbrainGitDialogs.js';
 import type { GitDialogHost } from './rocketbrainGitDialogs.js';
 
 // BEGIN ROCKETBRAIN DATABASE DIALOGS
@@ -94,6 +94,84 @@ export function showQueryFile(host: GitDialogHost, request: { folder: string }):
 	});
 }
 
+// Confirm Drop, Truncate Table and Rename of a row in Database Explorer, as DataGrip 2026.3 shows them (orig-dg/pages-0313).
+
+/** The heading of the statements a window will run, which folds them, with a button at its right end. */
+const previewPart = (document: Document, content: HTMLElement, open: boolean, more?: HTMLElement) => {
+	const head = gitPart(document, 'div', 'rb-dbd-preview-head'), fold = gitPart(document, 'button', 'rb-dbd-preview-fold'), arrow = gitPart(document, 'span', '');
+	const show = (shown: boolean) => { content.hidden = !shown; fold.setAttribute('aria-expanded', String(shown)); arrow.className = `codicon codicon-chevron-${shown ? 'down' : 'right'}`; };
+	fold.type = 'button'; fold.append(arrow, gitPart(document, 'span', '', 'Preview')); show(open);
+	fold.addEventListener('click', () => show(Boolean(content.hidden)));
+	head.append(fold, gitPart(document, 'span', 'rb-dbd-preview-line'), ...more ? [more] : []);
+	return head;
+};
+const previewText = (document: Document, label: string) => {
+	const text = gitPart(document, 'textarea', 'rb-dbd-preview');
+	text.readOnly = true; text.spellcheck = false; text.setAttribute('aria-label', label);
+	return text;
+};
+
+/**
+ * `texts` holds the statements for every choice. Its key is the way names are written (auto, never or always, with `qualify`) and 1 or 0 for each box,
+ * with dots between them. `reformat` adds the box that writes a statement over several lines.
+ */
+export interface StatementsRequest { title: string; qualify?: boolean; boxes?: readonly string[]; reformat?: boolean; texts: Readonly<Record<string, string>> }
+export interface StatementsChoice { key: string; text: string; console: boolean }
+export function showStatements(host: GitDialogHost, request: StatementsRequest): Promise<StatementsChoice | undefined> {
+	const document = host.root.ownerDocument;
+	return gitDialog<StatementsChoice>(host, { title: request.title, width: 340 }, (body, frame) => {
+		const names = gitPart(document, 'select', 'rb-dialog-input'), boxes = (request.boxes ?? []).map(label => gitChoice(document, 'checkbox', label, false)), reformat = gitChoice(document, 'checkbox', 'Reformat generated code', true);
+		names.setAttribute('aria-label', 'Qualify objects with schema names');
+		names.append(...['Auto', 'Never', 'Always'].map(label => { const option = gitPart(document, 'option', '', label); option.value = label.toLowerCase(); return option; }));
+		names.value = 'auto'; body.classList.add('rb-dbd-statements');
+		const preview = previewText(document, 'Preview'), open = gitPart(document, 'button', 'rb-dbd-preview-open codicon codicon-link-external');
+		open.type = 'button'; open.title = 'Open query in console'; open.setAttribute('aria-label', open.title);
+		const key = () => [...request.qualify ? [names.value] : [], ...boxes.map(box => box.input.checked ? 1 : 0)].join('.');
+		const read = () => ({ key: key(), text: preview.value, console: false });
+		const write = () => { const text = request.texts[key()] ?? ''; preview.value = request.reformat && !reformat.input.checked ? text.replace(/([^\n])\n +/gu, '$1 ') : text; };
+		for (const control of [names, reformat.input, ...boxes.map(box => box.input)]) control.addEventListener('change', write);
+		open.addEventListener('click', () => frame.finish({ ...read(), console: true }));
+		write();
+		body.append(...request.qualify ? [gitField(document, 'Qualify objects with schema names:', names)] : [], ...boxes.map(box => box.row), ...request.reformat ? [reformat.row] : [], previewPart(document, preview, true, open), preview);
+		return { focus: frame.accept, read };
+	});
+}
+
+/** `preview(name)` gives the statements for a new name. */
+export interface ObjectRenameRequest { kind: string; name: string }
+export function showObjectRename(host: GitDialogHost, request: ObjectRenameRequest, preview: (name: string) => Promise<string>): Promise<{ name: string } | undefined> {
+	const document = host.root.ownerDocument;
+	return gitDialog<{ name: string }>(host, { title: 'Rename', width: 427, ok: 'Refactor', help: true }, (body, frame) => {
+		const name = gitInput(document, request.name, 'New name'), options = gitPart(document, 'div', 'rb-dbd-rename-options'), statements = previewText(document, 'Preview'), later = gitPart(document, 'button', 'rb-dialog-button', 'Preview');
+		body.classList.add('rb-dbd-rename');
+		// The definitions of other objects and the text of files are not searched, so these say what is done and cannot be changed.
+		const loaded = gitChoice(document, 'checkbox', 'Search in loaded sources', false), comments = gitChoice(document, 'checkbox', 'Search in comments and strings', false), occurrences = gitChoice(document, 'checkbox', 'Search for text occurrences', false);
+		for (const box of [loaded, comments, occurrences]) box.input.disabled = true;
+		options.append(loaded.row, occurrences.row, comments.row);
+		const scope = gitPart(document, 'select', 'rb-dialog-input'), files = gitPart(document, 'option', '', 'Project Files');
+		scope.append(files); scope.disabled = true; scope.setAttribute('aria-label', 'Scope');
+		const place = gitPart(document, 'div', 'rb-pd-scope'), more = gitPart(document, 'button', 'rb-dialog-button rb-pd-more', '…'), field = gitField(document, `Rename ${request.kind} '${request.name}' and its usages to:`, name);
+		place.append(gitPart(document, 'span', '', 'Scope:')); more.type = 'button'; more.disabled = true; more.setAttribute('aria-label', 'Choose a scope'); field.classList.add('rb-dbd-stacked');
+		later.type = 'button'; later.disabled = true; frame.accept.after(later);
+		let asked = 0;
+		const check = async () => {
+			const now = ++asked, next = name.value.trim(), same = !next || next === request.name;
+			frame.accept.disabled = true;
+			frame.say(same ? 'Nothing to rename' : undefined);
+			if (same) { statements.value = ''; return; }
+			let text = '', problem: string | undefined;
+			try { text = await preview(next); } catch (error) { problem = error instanceof Error ? error.message : String(error); }
+			// An answer for a name that was typed over is too late.
+			if (now !== asked) return;
+			statements.value = text; frame.say(problem); frame.accept.disabled = Boolean(problem) || !text;
+		};
+		name.addEventListener('input', () => { void check(); });
+		void check();
+		body.append(field, options, place, line(document, scope, more), previewPart(document, statements, false), statements);
+		return { focus: name, read: () => ({ name: name.value.trim() }) };
+	});
+}
+
 export function connectDatabaseDialogs(workbench: DatabaseDialogsWorkbench): void {
 	const { dialogs } = workbench, text = (value: unknown) => typeof value === 'string' ? value : undefined;
 	const host: GitDialogHost = { root: dialogs.root, get closeDialog() { return dialogs.closeDialog; }, set closeDialog(value) { dialogs.closeDialog = value; }, focusBack: dialogs.focusBack, menu: () => undefined,
@@ -118,6 +196,22 @@ export function connectDatabaseDialogs(workbench: DatabaseDialogsWorkbench): voi
 		const { title, message, ok = 'Yes', cancel = 'No' } = (request ?? {}) as Record<string, unknown>;
 		if (dialogs.closeDialog || !text(title)) return false;
 		return !!await showGitConfirm(host, { title: text(title)!, text: text(message) ?? '', ok: text(ok), cancel: text(cancel) });
+	});
+	const record = (value: unknown) => (typeof value === 'object' && value !== null ? value : {}) as Record<string, unknown>;
+	workbench.command('rocketbrain.desktop.statements', async request => {
+		const { title, qualify, boxes, reformat, texts } = record(request);
+		if (dialogs.closeDialog || !text(title)) return undefined;
+		return showStatements(host, { title: text(title)!, qualify: qualify === true, boxes: Array.isArray(boxes) ? boxes.filter((item): item is string => typeof item === 'string') : [], reformat: reformat === true, texts: record(texts) as Record<string, string> });
+	});
+	// `preview` names the command of the extension that writes the statements for a name.
+	workbench.command('rocketbrain.desktop.renameObject', async request => {
+		const { kind, name, preview } = record(request);
+		if (dialogs.closeDialog || !text(kind) || !text(name) || !text(preview)) return undefined;
+		return showObjectRename(host, { kind: text(kind)!, name: text(name)! }, async next => {
+			const answer = record(await workbench.run(text(preview)!, next));
+			if (text(answer.error)) throw Error(text(answer.error));
+			return text(answer.text) ?? '';
+		});
 	});
 	task('newDriver', () => open({ section: 'Drivers', addDriver: true }));
 	task('dataSourceTemplates', () => open({ section: 'Data Source Templates' }));

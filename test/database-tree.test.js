@@ -99,7 +99,8 @@ test('a MySQL table shows its unique keys, its other indexes, checks and trigger
     indexes: [{ name: 'code', unique: true, columns: [{ name: 'code', prefixLength: 4 }] }, { name: 'PRIMARY', primaryKey: true, unique: true, columns: [{ name: 'id' }] }],
     checks: [{ name: 'id_ok', expression: 'id > 0' }] }, [{ name: 'orders_in', table: 'orders', timing: 'BEFORE', event: 'INSERT' }, { name: 'other', table: 'lines', timing: 'AFTER', event: 'UPDATE' }]);
   assert.deepEqual(detail.keys.map(key => key.name), ['PRIMARY', 'code']);
-  assert.deepEqual(detail.indexes, [{ name: 'code', unique: true, columns: ['code(4)'] }]);
+  // The index of the primary key stands among the indexes too, as in the original.
+  assert.deepEqual(detail.indexes.map(({ name, unique, columns }) => [name, unique, columns]), [['PRIMARY', true, ['id']], ['code', true, ['code(4)']]]);
   assert.deepEqual([detail.columns[0].autoIncrement, detail.columns[1].indexed, detail.checks, detail.triggers], [true, true, [{ name: 'id_ok', text: '(id > 0)' }], [{ name: 'orders_in', event: 'before insert' }]]);
 });
 

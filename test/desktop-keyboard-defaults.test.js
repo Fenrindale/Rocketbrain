@@ -104,6 +104,8 @@ function evaluateProfile(compiled, raw = false, sourceRules = incoming) {
 
 function matchesWhen(clause, state) {
   if (!clause) return true;
+  // A key that is matched against a pattern counts as a key of its own.
+  clause = clause.replace(/([\w.]+) =~ \/((?:\\.|[^/\\])+)\//g, (_all, name, pattern) => String(new RegExp(pattern).test(state[name] ?? '')));
   const compact = clause.replace(/\s+/g, '');
   const tokens = clause.match(/&&|\|\||==|!=|>=|<=|[!()><]|[\w.]+(?:-[\w.]+)*/g) || [];
   assert.equal(tokens.join(''), compact, `Unparsed key context: ${clause}`);
@@ -252,13 +254,12 @@ test('DataGrip Explorer, DB Files and Gradle keys resolve only in their owning c
     listFocus: true, editorTextFocus: false, inputFocus: false,
     inQuickInput: false, inQuickOpen: false, terminalFocus: false,
     isWorkspaceTrusted: true, workspaceFolderCount: 1, webviewId: undefined,
-    'rocketbrain.mysqlConnected': true, 'rocketbrain.databaseDroppableSelected': true,
+    'rocketbrain.mysqlConnected': true, 'rocketbrain.databaseTreePlace': 'mysql.table',
     'rocketbrain.offlineMetadataActive': false, 'rocketbrain.db.explorer.profileSelected': false,
     'rocketbrain.db.explorer.consoleSourceSelected': false,
     'rocketbrain.connections.sourceSelected': false,
   };
   const files = { ...database, focusedView: 'rocketbrain.dbFiles',
-    'rocketbrain.databaseDroppableSelected': false,
     'rocketbrain.dbFiles.consoleSelected': true,
     'rocketbrain.dbFiles.providerConsoleSelected': false };
   const gradle = { ...database, 'rocketbrain.workspaceMode': 'intellij',
@@ -266,18 +267,31 @@ test('DataGrip Explorer, DB Files and Gradle keys resolve only in their owning c
   for (const compiled of [false, true]) {
     const bindings = evaluateProfile(compiled, true);
     const resolves = (chord, state) => resolveProfileKey(bindings, chord, state);
-    assert.equal(resolves('delete', database), 'rocketbrain.db.explorer.drop');
+    const at = (chord, place) => { const command = resolves(chord, { ...database, 'rocketbrain.databaseTreePlace': place }); return command?.startsWith('rocketbrain.db.tree.') ? command.slice(20) : undefined; };
+    for (const [chord, command, on, off] of [
+      ['delete', 'drop', ['mysql.table', 'mysql.column', 'mysql.foreignKeys', 'sqlite.index', 'sqlite.tables', 'jdbc.view', 'mysql.table.other'], ['mysql.schema', 'sqlite.column', 'jdbc.key', 'mysql.table.fixed', 'sqlite.table.fixed', '']],
+      ['shift+f6', 'rename', ['mysql.table', 'mysql.check', 'sqlite.trigger', 'jdbc.column'], ['mysql.tables', 'sqlite.key', 'jdbc.view', 'sqlite.view.fixed', '']],
+      ['ctrl+f6', 'modifyTable', ['mysql.table', 'mysql.column'], ['mysql.view', 'sqlite.table', 'mysql.table.other', 'mysql.table.fixed', '']],
+      ['f4', 'editData', ['mysql.table', 'sqlite.view', 'jdbc.foreignKey', 'mysql.view.other.fixed'], ['mysql.tables', 'mysql.trigger', 'mysql.routine', '']],
+      ['ctrl+b', 'goToDdl', ['mysql.table', 'sqlite.index', 'jdbc.key', 'mysql.routine'], ['mysql.schema', 'sqlite.indexes', '']],
+      ['ctrl+alt+shift+c', 'copyReference', ['mysql.schema', 'sqlite.column'], ['mysql.tables', '']],
+      ['ctrl+alt+shift+g', 'copyDdl', ['mysql.schema', 'mysql.triggers', 'sqlite.keys'], ['mysql.column', 'sqlite.columns', '']],
+      ['ctrl+alt+shift+b', 'ddlToConsole', ['mysql.trigger', 'sqlite.tables', 'jdbc.table'], ['mysql.columns', 'sqlite.trigger', 'sqlite.triggers', '']],
+      ['ctrl+f5', 'refresh', ['mysql.schema', 'sqlite.columns', 'jdbc.index.fixed'], ['']]
+    ]) {
+      for (const place of on) assert.equal(at(chord, place), command, `${chord} on ${place}`);
+      for (const place of off) assert.equal(at(chord, place), undefined, `${chord} on ${place}`);
+    }
     assert.equal(resolves('delete', { ...database,
-      'rocketbrain.databaseDroppableSelected': false,
+      'rocketbrain.databaseTreePlace': '',
       'rocketbrain.db.explorer.profileSelected': true }), 'rocketbrain.db.explorer.removeSource');
     assert.equal(resolves('f4', { ...database,
-      'rocketbrain.databaseDroppableSelected': false,
+      'rocketbrain.databaseTreePlace': '',
       'rocketbrain.db.explorer.consoleSourceSelected': true }),
     'rocketbrain.db.explorer.openSelectedDefaultConsole');
     assert.equal(resolves('ctrl+alt+u', database), 'rocketbrain.db.explorer.diagramPopup');
     assert.equal(resolves('ctrl+alt+shift+u', database), 'rocketbrain.db.explorer.diagram');
     assert.equal(resolves('ctrl+c', { ...database,
-      'rocketbrain.databaseDroppableSelected': false,
       'rocketbrain.db.explorer.profileSelected': true }), 'rocketbrain.db.explorer.copyDataSource');
     assert.equal(resolves('ctrl+v', database), 'rocketbrain.desktop.importDataSourceFromClipboard');
     assert.equal(resolves('ctrl+alt+shift+s', database), 'rocketbrain.desktop.dataSourcesDialog');
@@ -298,7 +312,7 @@ test('DataGrip Explorer, DB Files and Gradle keys resolve only in their owning c
     assert.equal(resolves('ctrl+alt+]', gradle), 'rocketbrain.desktop.nextProjectWindow');
     assert.equal(resolves('ctrl+alt+[', gradle), 'rocketbrain.desktop.previousProjectWindow');
     assert.notEqual(resolves('delete', { ...database, editorTextFocus: true,
-      listFocus: false }), 'rocketbrain.db.explorer.drop');
+      listFocus: false }), 'rocketbrain.db.tree.drop');
     assert.notEqual(resolves('ctrl+c', { ...database, 'rocketbrain.workspaceMode': 'intellij' }),
       'rocketbrain.db.explorer.copyDataSource');
     assert.notEqual(resolves('delete', { ...gradle, isWorkspaceTrusted: false }),
@@ -509,7 +523,7 @@ test('Ctrl+B resolves to one declaration route per editor context in both deskto
     assert.deepEqual(active({ isWorkspaceTrusted: false }), ['editor.action.revealDefinition']);
     assert.deepEqual(active({ editorHasDefinitionProvider: false, editorHasReferenceProvider: false }), []);
     assert.deepEqual(active({ editorTextFocus: false, listFocus: true }), []);
-    for (const command of ['rocketbrain.openSelectedTableSource', 'rocketbrain.schemaCatalog.openFocused']) {
+    for (const command of ['rocketbrain.db.tree.goToDdl', 'rocketbrain.schemaCatalog.openFocused']) {
       const row = bindings.find(item => item[1] === command);
       assert.match(row?.[2] || '', /listFocus && !editorTextFocus/);
     }
@@ -587,7 +601,6 @@ test('test and Database Explorer keys use separate mode, focus, and selection gu
     /datagrip.*focusedView == rocketbrain.connections.*sourceSelected/);
   for (const [key, command] of [
     ['ctrl+alt+shift+g', 'rocketbrain.db.explorer.copyDdl'],
-    ['ctrl+alt+shift+b', 'rocketbrain.db.explorer.ddlToConsole'],
     ['ctrl+shift+f5', 'rocketbrain.db.explorer.forceRefresh']
   ]) {
     const when = find(key, command);
@@ -645,9 +658,9 @@ test('DataGrip DDL keys use source and table scope observed in Database Explorer
   const copy = bindings.find(row => row[0] === 'ctrl+alt+shift+g' &&
     row[1] === 'rocketbrain.db.explorer.copyDdl');
   const console = bindings.find(row => row[0] === 'ctrl+alt+shift+b' &&
-    row[1] === 'rocketbrain.db.explorer.ddlToConsole');
-  assert.match(copy?.[2] ?? '', /rocketbrain\.connections\.sourceSelected \|\| rocketbrain\.databaseTableSelected/);
-  assert.match(console?.[2] ?? '', /rocketbrain\.databaseTableSelected/);
+    row[1] === 'rocketbrain.db.tree.ddlToConsole');
+  assert.match(copy?.[2] ?? '', /rocketbrain\.connections\.sourceSelected/);
+  assert.match(console?.[2] ?? '', /rocketbrain\.databaseTreePlace/);
   assert.doesNotMatch(console?.[2] ?? '', /rocketbrain\.connections\.sourceSelected/);
 });
 
@@ -832,7 +845,7 @@ test('Desktop source and bundled resolvers select the same familiar defaults', (
   for (const [command, context] of [
     ['rocketbrain.sql.copyReference', 'editorLangId == sql'],
     ['rocketbrain.desktop.copySelectedFileReference', 'filesExplorerFocus'],
-    ['rocketbrain.db.copyObjectReference', 'focusedView == rocketbrain.databases'],
+    ['rocketbrain.db.tree.copyReference', 'focusedView == rocketbrain.databases'],
     ['rocketbrain.schemaCatalog.copyReference', 'focusedView == rocketbrain.schemaCatalog'],
     ['rocketbrain.connections.copyReference', 'focusedView == rocketbrain.connections']
   ]) {
@@ -1011,9 +1024,8 @@ test('IDE keys route by active editor, focused database object, and Java debug s
   expectRule('ctrl+alt+n', 'rocketbrain.java.inlineMethod', /editorTextFocus.*intellij.*editorLangId == java.*!editorReadonly.*isWorkspaceTrusted/);
   expectRule('f6', 'rocketbrain.java.moveSelected', /editorTextFocus.*intellij.*editorLangId == java.*!editorReadonly.*isWorkspaceTrusted/);
   expectRule('f6', 'rocketbrain.project.moveSelected', /intellij.*focusedView == rocketbrain.project.*listFocus && !editorTextFocus.*!inQuickInput.*project.(?:directory|file)Selected/);
-  expectRule('ctrl+f6', 'rocketbrain.modifySelectedTable', /datagrip.*listFocus.*databaseTableSelected/);
-  expectRule('ctrl+b', 'rocketbrain.openSelectedTableSource', /datagrip.*focusedView == rocketbrain.databases/);
-  expectRule('ctrl+b', 'rocketbrain.db.explorer.goToDdl', /datagrip.*focusedView == rocketbrain.databases && rocketbrain.databaseDefinitionSelected && !rocketbrain.databaseTableSelected/);
+  expectRule('ctrl+f6', 'rocketbrain.db.tree.modifyTable', /datagrip.*listFocus.*databaseTreePlace/);
+  expectRule('ctrl+b', 'rocketbrain.db.tree.goToDdl', /datagrip.*focusedView == rocketbrain.databases && rocketbrain.databaseTreePlace/);
   expectRule('f4', 'rocketbrain.sql.openTableData', /editorTextFocus.*editorLangId == sql.*datagrip.*sqlToolbarActiveCatalog.*resourceScheme == untitled/);
   expectRule('ctrl+shift+f10', 'rocketbrain.connections.selectSourceConsole', /datagrip.*focusedView == rocketbrain.connections/);
   expectRule('ctrl+f2', 'rocketbrain.desktop.debug.stop', /intellij.*inDebugMode/);
@@ -1080,7 +1092,7 @@ test('DB tree and text editor shortcuts have disjoint scope and preserve results
   expect('rocketbrain.schemaCatalog.refresh', 'ctrl+f5', ...tree, 'rocketbrain.mysqlConnected', 'focusedView == rocketbrain.schemaCatalog');
   expect('rocketbrain.connections.disconnectSelectedSource', 'ctrl+f2', ...tree, savedView);
   expect('rocketbrain.cancelQuery', 'ctrl+f2', ...text, 'rocketbrain.sqlToolbarCanCancel');
-  expect('rocketbrain.openSelectedTableSource', 'ctrl+b', ...tree, 'focusedView == rocketbrain.databases');
+  expect('rocketbrain.db.tree.goToDdl', 'ctrl+b', ...tree, 'focusedView == rocketbrain.databases');
   expect('editor.action.revealDefinition', 'ctrl+b', ...text, 'editorHasDefinitionProvider');
   expect('rocketbrain.goToDeclarationOrUsages', 'ctrl+b', ...text, '!codeActionMenuVisible',
     '(editorLangId == java || editorLangId == sql)', '(editorHasDefinitionProvider || editorHasReferenceProvider)');
@@ -1108,6 +1120,8 @@ test('Database F4 survives a delayed saved-profile selection context update', ()
     'rocketbrain.db.explorer.openSelectedDefaultConsole',
     'rocketbrain.connections.openFocusedDatabaseObject',
     'rocketbrain.connections.openSelectedConsole',
+    // This one passes the key on when the selected row is a data source.
+    'rocketbrain.db.tree.editData',
   ]);
   assert.match(tree[0][2], /rocketbrain\.db\.explorer\.consoleSourceSelected/);
   const clause = tree[1][2];
@@ -1130,8 +1144,8 @@ test('shared desktop shortcuts preserve exact selections, viewport arguments and
   assert.deepEqual(JSON.parse(pick('ctrl+shift+pagedown', 'cursorMove')[3]), { to: 'viewPortBottom', select: true });
   assert.match(pick('ctrl+alt+l', 'editor.action.formatSelection')[2], /editorHasSelection.*editorHasDocumentSelectionFormattingProvider/);
   assert.match(pick('ctrl+alt+l', 'editor.action.formatDocument')[2], /!editorHasSelection.*editorHasDocumentFormattingProvider/);
-  assert.match(pick('f2', 'editor.action.marker.next')[2], /editorTextFocus/);
-  assert.match(pick('shift+f2', 'editor.action.marker.prev')[2], /editorTextFocus/);
+  assert.match(pick('f2', 'rocketbrain.desktop.nextProblem')[2], /editorTextFocus/);
+  assert.match(pick('shift+f2', 'rocketbrain.desktop.previousProblem')[2], /editorTextFocus/);
   assert.match(pick('ctrl+numpad_subtract', 'editor.fold')[2], /editorTextFocus/);
   assert.match(pick('f7', 'workbench.action.compareEditor.nextChange')[2], /editorTextFocus.*isInDiffEditor/);
   assert.match(pick('ctrl+f12', 'rocketbrain.sql.fileStructure')[2], /editorTextFocus.*editorLangId == sql.*datagrip/);

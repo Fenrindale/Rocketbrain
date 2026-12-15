@@ -3,6 +3,7 @@
 const { createTreeRows } = require('./source-tree');
 const { defaults } = require('./explorer-view-options');
 const { mysqlDetail } = require('./mysql-tree-detail');
+const { treePlace, placeValue } = require('./tree-place');
 
 const KIND_FOLDERS = { table: 'tables', view: 'views', procedure: 'procedures', function: 'functions' };
 
@@ -68,7 +69,9 @@ class SchemaTree {
       item.collapsibleState = this.vscode.TreeItemCollapsibleState.Collapsed;
       item.command = undefined;
     }
-    return item;
+    // The context menu of a row below a source goes by its place. The row itself keeps the value its own actions look for.
+    const place = this.state.desktop && placeValue(treePlace(item));
+    return place ? Object.assign(Object.create(Object.getPrototypeOf(item)), item, { contextValue: place }) : item;
   }
   getParent(item) { return item.parent; }
   setQuickStartVisible(visible) {

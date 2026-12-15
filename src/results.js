@@ -844,7 +844,9 @@ class ResultsView {
       } else if (msg.type === 'saveLayout') {
         await this.saveLayout(record.id, msg.modelId, msg.columns);
       } else if (msg.type === 'openRelatedRows') {
-        await this.relatedAction?.(record.id, { modelId:msg.modelId, rowId:msg.rowId });
+        const direct = record.result?.edit?.direct === true, { modelId, rowId, column, rowIds, target } = msg;
+        const found = await this.relatedAction?.(record.id, direct ? { modelId, column, rowIds, target } : { modelId, rowId });
+        if (direct && Array.isArray(found)) await view.webview.postMessage({ type: 'relatedTargets', id: record.id, modelId, column, rowIds, targets: found });
       } else if (msg.type === 'openCellQuickLink') {
         if (!liveSurface() || !v.workspace?.isTrusted || activeRecord() !== record) {
           throw Error('Select a current grid cell in a trusted workspace.');

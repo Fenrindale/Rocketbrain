@@ -20,7 +20,7 @@ function databaseOutputSummary(result, sql = '') {
   const split = time && [result.executionMs, result.fetchingMs].every(value => Number.isFinite(value) && value >= 0)
     ? ` (execution: ${duration(result.executionMs)}, fetching: ${duration(result.fetchingMs)})` : '';
   const lines = [Number.isSafeInteger(rows) && rows >= 0
-    ? `${plural(rows, 'row')} retrieved starting from ${result.fromEnd ? -result.fromEnd : Number.isSafeInteger(offset) && offset >= 0 ? offset + 1 : 1}${time}${split}`
+    ? `${plural(rows, 'row')} retrieved${rows === 0 ? '' : ` starting from ${result.fromEnd ? -result.fromEnd : Number.isSafeInteger(offset) && offset >= 0 ? offset + 1 : 1}`}${time}${split}`
     : Number.isSafeInteger(result.affectedRows) && result.affectedRows >= 0 && (result.affectedRows > 0 || CHANGES.has(words(sql, 'generic')[0]?.word))
       ? `${plural(result.affectedRows, 'row')} affected${time}` : `completed${time}`];
   // What the server said: notices, PRINT lines and warnings.

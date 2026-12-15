@@ -60,6 +60,16 @@ async function scenario(t, run, { dialect, big, box }) {
     await service.commit({ sessionId: 'a' });
     await service.setAutocommit(true, { sessionId: 'a' });
   });
+  await t.test('foreign keys are read from both ends', async () => {
+    const part = box + '_part';
+    await run(`CREATE TABLE ${part}(id INTEGER PRIMARY KEY, box_id INT, FOREIGN KEY(box_id) REFERENCES ${box}(id))`);
+    try {
+      const links = async table => (await service.gridLinks({ table, ...(await service.gridTable({ table }, 'a')) }, 'a')).map(({ table: other, columns, referenced, incoming }) => [other, columns, referenced, incoming]);
+      assert.deepEqual(await links(part), [[box, ['box_id'], ['id'], false]]);
+      assert.deepEqual(await links(box), [[part, ['id'], ['box_id'], true]]);
+      assert.deepEqual((await service.gridTable({ table: part }, 'a')).columns.map(column => column.foreignKey), [false, true]);
+    } finally { await run(`DROP TABLE ${part}`); }
+  });
 }
 const numbers = 'WITH RECURSIVE c(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM c WHERE i < 600) SELECT i FROM c UNION ALL SELECT i + 600 FROM c';
 

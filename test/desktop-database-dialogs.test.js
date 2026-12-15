@@ -23,7 +23,7 @@ async function open(t, answers = {}) {
     <div class="monaco-workbench rb-workbench" style="height:500px"><button class="before">x</button></div>`);
   await page.addScriptTag({ content: buildSync({ stdin: { contents: "export * from './rocketbrainDatabaseDialogs';", resolveDir: workbenchDir, loader: 'ts' }, bundle: true, write: false, format: 'iife', globalName: 'made' }).outputFiles[0].text });
   await page.evaluate(given => {
-    window.commands = {}; window.ran = []; window.failed = [];
+    window.commands = {}; window.ran = []; window.failed = []; window.given = given;
     const dialogs = { root: document.querySelector('.monaco-workbench'), closeDialog: undefined };
     made.connectDatabaseDialogs({ dialogs, run: async (command, ...words) => { ran.push([command, ...words]); return given[command]; }, command: (id, run) => { commands[id.replace('rocketbrain.desktop.', '')] = run; }, fail: error => failed.push(error.message) });
   }, answers);
@@ -94,4 +94,64 @@ test('a question of the extension answers with its first button only', { skip: r
   assert.equal(await page.evaluate(() => answer), true);
   await ask(); await dialog.waitFor(); await page.keyboard.press('Escape'); await dialog.waitFor({ state: 'detached' });
   assert.equal(await page.evaluate(() => answer), false);
+});
+
+test('a window shows the statements it will run, for every choice in it', { skip: runtime.skip }, async t => {
+  const { page, dialog, shot } = await open(t);
+  const texts = { 'auto.0.0': 'alter table crate\n    drop column note;', 'always.0.0': 'alter table main.crate\n    drop column note;', 'always.1.0': 'with if exists' };
+  const ask = request => page.evaluate(given => { window.answer = 'open'; void commands.statements(given).then(value => { window.answer = value; }); }, request), answer = () => page.evaluate(() => answer);
+  const request = { title: 'Confirm Drop', qualify: true, boxes: ['Use IF EXISTS syntax', 'Use DROP CASCADE syntax'], reformat: true, texts };
+  await ask(request); await dialog.waitFor();
+  assert.equal(Math.round((await dialog.boundingBox()).width), 340);
+  assert.deepEqual(await dialog.locator('.rb-dialog-choice-label').allTextContents(), ['Use IF EXISTS syntax', 'Use DROP CASCADE syntax', 'Reformat generated code']);
+  const preview = dialog.locator('textarea');
+  assert.equal(await preview.inputValue(), texts['auto.0.0']);
+  assert.equal(await page.evaluate(() => document.activeElement.textContent), 'OK');
+  await shot('drop');
+  await dialog.locator('select').selectOption('always');
+  assert.equal(await preview.inputValue(), texts['always.0.0']);
+  await dialog.getByLabel('Reformat generated code').uncheck();
+  assert.equal(await preview.inputValue(), 'alter table main.crate drop column note;');
+  await dialog.getByLabel('Use IF EXISTS syntax').check();
+  assert.equal(await preview.inputValue(), 'with if exists');
+  await dialog.locator('.rb-dbd-preview-fold').click();
+  assert.equal(await preview.isVisible(), false);
+  await dialog.locator('.rb-dbd-preview-fold').click();
+  await dialog.getByLabel('Open query in console').click();
+  assert.deepEqual(await answer(), { key: 'always.1.0', text: 'with if exists', console: true });
+  await ask({ title: 'Truncate Table', boxes: ['Use DELETE statement instead of TRUNCATE'], texts: { 0: 'truncate table crate;', 1: 'delete\nfrom crate;' } }); await dialog.waitFor();
+  assert.equal(await dialog.locator('select').count(), 0);
+  await shot('truncate');
+  await page.keyboard.press('Enter');
+  assert.deepEqual(await answer(), { key: '0', text: 'truncate table crate;', console: false });
+  await ask(request); await dialog.waitFor(); await page.keyboard.press('Escape');
+  assert.equal(await answer(), undefined);
+});
+
+test('Rename writes its statements while the name is typed', { skip: runtime.skip }, async t => {
+  const { page, dialog, shot } = await open(t);
+  await page.evaluate(() => { window.asked = []; commands.preview = undefined; });
+  const ask = () => page.evaluate(() => { window.answer = 'open'; void commands.renameObject({ kind: 'table', name: 'crate', preview: 'the.preview' }).then(value => { window.answer = value; }); });
+  await ask(); await dialog.waitFor();
+  assert.equal(Math.round((await dialog.boundingBox()).width), 427);
+  assert.equal(await dialog.locator('.rb-gitd-label').first().textContent(), "Rename table 'crate' and its usages to:");
+  const button = name => dialog.getByRole('button', { name, exact: true }), refactor = button('Refactor');
+  assert.deepEqual([await refactor.isDisabled(), await dialog.locator('.rb-gitd-error').textContent(), await dialog.locator('textarea').isVisible()], [true, 'Nothing to rename', false]);
+  assert.equal(await page.evaluate(() => getSelection().toString() || document.activeElement.value), 'crate');
+  await shot('rename');
+  await page.evaluate(() => { given['the.preview'] = { text: 'alter table crate\n    rename to box;' }; });
+  await page.keyboard.type('box');
+  await page.waitForFunction(() => !document.querySelector('.rb-dialog-primary').disabled);
+  await dialog.locator('.rb-dbd-preview-fold').click();
+  assert.equal(await dialog.locator('textarea').inputValue(), 'alter table crate\n    rename to box;');
+  await shot('rename-preview');
+  await page.evaluate(() => { given['the.preview'] = { error: 'There is another box.' }; });
+  await dialog.locator('input[type=text]').fill('boxes');
+  await page.waitForFunction(() => document.querySelector('.rb-gitd-error').textContent === 'There is another box.');
+  assert.equal(await refactor.isDisabled(), true);
+  await page.evaluate(() => { given['the.preview'] = { text: 'x' }; });
+  await dialog.locator('input[type=text]').fill(' box '); await page.waitForFunction(() => !document.querySelector('.rb-dialog-primary').disabled);
+  await refactor.click();
+  assert.deepEqual(await page.evaluate(() => answer), { name: 'box' });
+  assert.deepEqual(await page.evaluate(() => ran.map(call => call[1])), ['box'.slice(0, 1), 'bo', 'box', 'boxes', 'box']);
 });

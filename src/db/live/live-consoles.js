@@ -1,6 +1,7 @@
 'use strict';
 
 const { LiveConsoleService } = require('./console-service');
+const { runStatements } = require('../run-statements');
 const { createSqliteSource } = require('./sqlite-source');
 const { dialectOf } = require('./jdbc-source');
 
@@ -72,16 +73,16 @@ function createLiveConsoles({ execute, database, sources, sqliteTree, sqliteAdap
     if (!connect) return undefined;
     return database.openLiveConsole({ profile: { id: item.id, name: item.name }, label: item.name, endpoint: item.endpoint ?? item.label, routeKey: `${item.engine}:${item.id}:${item.revision}`,
       dialect: item.dialect, createService: reporters => new LiveConsoleService(connect(), reporters), changed: change => changed(item, change),
-      ...(item.engine === 'sqlite' && { openDefinition: ({ name }) => openDefinition(item, name) }) }, options);
+      ...(item.engine === 'sqlite' && { openDefinition: ({ name }) => openDefinition(item, name) }), openRelated: (object, where) => openTable(item, object, where) }, options);
   }
   const openDefinition = (item, name, kind) => execute('rocketbrain.sqlite.openSavedDefinition', { profileId: item.id, revision: item.revision, name, kind });
-  /** Opens the data of a table or view with a connection of its own. `object`: { name, schema, catalog, kind } as Database Explorer read it. */
-  async function openTable(item, object) {
+  /** Opens the data of a table or view with a connection of its own. `object`: { name, schema, catalog, kind } as Database Explorer read it, `where`: the filter to show it with. */
+  async function openTable(item, object, where) {
     if (typeof object?.name !== 'string' || !object.name) throw Error('Select a table or view in Database Explorer.');
     const connect = await connector(item), schema = object.schema || object.catalog || (item.engine === 'sqlite' ? 'main' : undefined);
     if (!connect) return undefined;
     return database.openLiveTable({ key: JSON.stringify([item.engine, item.id, schema ?? '', object.name]), source: { id: item.id, name: item.name }, table: object.name, schema, kind: object.kind,
-      dialect: item.dialect, createService: () => new LiveConsoleService(connect()), changed: change => changed(item, change),
+      dialect: item.dialect, createService: () => new LiveConsoleService(connect()), changed: change => changed(item, change), where, openRelated: (other, filter) => openTable(item, other, filter),
       ...(item.engine === 'sqlite' && { openDefinition: () => openDefinition(item, object.name, object.kind) }) });
   }
   // Database Explorer shows a SQLite file as it was when it was read.
@@ -89,6 +90,16 @@ function createLiveConsoles({ execute, database, sources, sqliteTree, sqliteAdap
     if (item.engine !== 'sqlite' || !change.schema) return;
     sqliteTree?.forget(item.id);
     database.refreshDatabaseExplorer?.();
+  }
+  /** Runs statements that change the objects of a data source, then reads it again for Database Explorer. */
+  async function run(item, statements, options) {
+    const connect = await connector(item);
+    if (!connect) throw Error(`Connect ${item.name} in Database Explorer first.`);
+    const service = new LiveConsoleService(connect());
+    let outcome;
+    try { outcome = await runStatements(service, statements, options); } finally { await service.dispose(); }
+    if (item.engine === 'sqlite') changed(item, { schema: true }); else if (outcome.attempted) await refresh(item);
+    return outcome;
   }
   /** Reads a data source again for Database Explorer, with the password it was connected with. One without a connection connects. */
   function refresh(item) {
@@ -101,7 +112,7 @@ function createLiveConsoles({ execute, database, sources, sqliteTree, sqliteAdap
   const ofFile = uri => find(database.describeEditorFile?.(uri)?.profileId);
   /** Ends the connection of Database Explorer. The consoles end theirs in the workbench. */
   const close = async item => { if (item.active()) await item.close(); };
-  return { rows, find, ofNode, ofFile, openConsole, openTable, refresh, remove, close, kinds: new Set(['sqlite-profile', 'jdbc-profile', ...Object.values(ENGINES).map(item => item.kind)]) };
+  return { rows, find, ofNode, ofFile, openConsole, openTable, run, refresh, remove, close, kinds: new Set(['sqlite-profile', 'jdbc-profile', ...Object.values(ENGINES).map(item => item.kind)]) };
 }
 
 module.exports = { createLiveConsoles, ENGINES };

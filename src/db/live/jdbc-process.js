@@ -44,6 +44,14 @@ function take(answer, tag, fields) {
     case 'U': results.push({ updated: Number(fields[0]) }); break;
     case 'W': (answer.messages ??= []).push({ state: fields[0], code: Number(fields[1]) || 0, text: fields[2] ?? '' }); break;
     case 'N': (answer.names ??= []).push({ name: fields[0], catalog: fields[1] ?? null }); break;
+    case 'L': {
+      const [way, sequence, name, catalog, schema, table, column, other] = fields, links = answer.links ??= [], incoming = way === 'X';
+      let last = links.at(-1);
+      // Each key begins with the part numbered 1. Parts of one key follow each other.
+      if (!last || Number(sequence) === 1 || last.incoming !== incoming || last.table !== table || last.name !== name) links.push(last = { name, catalog, schema, table, columns: [], referenced: [], incoming });
+      last.columns.push(column); last.referenced.push(other);
+      break;
+    }
     case 'T': (answer.tables ??= []).push({ catalog: fields[0], schema: fields[1], name: fields[2], kind: fields[3], comment: fields[4] || '' }); break;
     case 'F': (answer.columns ??= []).push({ catalog: fields[0], schema: fields[1], table: fields[2], name: fields[3], jdbcType: number(fields[4]), typeName: fields[5] ?? '',
       precision: number(fields[6]), scale: number(fields[7]), nullable: fields[8] === 'YES' ? true : fields[8] === 'NO' ? false : null, defaultValue: fields[9], autoIncrement: fields[10] === 'YES', generated: fields[11] === 'YES' }); break;
@@ -131,6 +139,8 @@ async function startJdbcProcess({ javaHome, profile, signal, onExit } = {}) {
       columns: async ({ catalog = '', schema = '', table = '', limit = 20000 } = {}) => { const { columns = [], truncated = false } = await ask(['columns', catalog, schema, table, limit], { timeoutMs: READ_MS }); return { columns, truncated }; },
       /** The names of the columns of the primary key. */
       keys: async ({ catalog = '', schema = '', table }) => ((await ask(['keys', catalog, schema, table], { timeoutMs: READ_MS })).names ?? []).map(item => item.name),
+      /** The foreign keys of a table, and with `incoming` those of other tables that point at it. */
+      links: async ({ catalog = '', schema = '', table, incoming = false }) => (await ask(['links', catalog, schema, table, incoming ? 1 : 0], { timeoutMs: READ_MS })).links ?? [],
       /** What Database Explorer reads, in the shape of runJdbc. */
       report: async ({ operation, sql = '', object = {}, maxRows = 200, signal: abort }) => readReport((await ask(['report', operation,
         ...operation === 'query' ? [sql, maxRows] : [object.catalog ?? '', object.schema ?? '', object.name ?? '']], { signal: abort, timeoutMs: READ_MS })).report ?? [], operation),

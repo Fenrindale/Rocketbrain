@@ -1,0 +1,270 @@
+'use strict';
+
+const { treePlace, upwards } = require('./tree-place');
+const { targetOf, targetsOf, tablesOf, dependentsFirst, namesOf, dropSql, truncateSql, renamer, template, statements } = require('./tree-objects');
+const { readScript } = require('./sqlite-profile-tree');
+const { jdbcTable } = require('./jdbc-ddl');
+const { inOrder, placeOf } = require('./table-ddl');
+
+const PREVIEW = 'rocketbrain.db.tree.renamePreview';
+// The rows the actions of MySQL and MariaDB know. A key, an index or a folder stands for the nearest of them above it.
+const ACTIONS = {
+  newConsole: ['rocketbrain.db.explorer.newConsole', 'table', 'catalogObject', 'schema', 'catalogSchema', 'profile'],
+  newTable: ['rocketbrain.db.explorer.newTable', 'schema'], newView: ['rocketbrain.db.explorer.newView', 'schema'], newSchema: ['rocketbrain.db.explorer.newSchema', 'schema', 'catalogSchema', 'profile'],
+  newColumn: ['rocketbrain.db.explorer.newColumn', 'table'], newForeignKey: ['rocketbrain.db.explorer.newForeignKey', 'table'], newIndex: ['rocketbrain.db.explorer.newIndex', 'column', 'table'],
+  modifyTable: ['rocketbrain.db.explorer.modifyTable', 'column', 'table'], refresh: ['rocketbrain.db.explorer.refresh', 'column', 'table', 'catalogObject', 'schema', 'catalogSchema', 'profile'],
+  documentation: ['rocketbrain.sql.documentationFromExplorer', 'column', 'table'], findUsages: ['rocketbrain.db.findCatalogUsages', 'table'], sqlGenerator: ['rocketbrain.db.explorer.sqlGenerator', 'table'],
+  selectSchema: ['rocketbrain.db.explorer.selectSchema', 'profile'], generatePojos: ['rocketbrain.db.explorer.generatePojos', 'table'], importData: ['rocketbrain.db.explorer.importData', 'table'],
+  diagram: ['rocketbrain.db.explorer.diagram', 'column', 'table', 'schema'], diagramPopup: ['rocketbrain.db.explorer.diagramPopup', 'column', 'table', 'schema'],
+  diagnosticFiles: ['rocketbrain.db.explorer.generateIntrospectorDiagnostics', 'profile']
+};
+const WORDS = { foreignKey: 'foreign key' };
+const plain = ({ kind, schema, name, table, columns, primary, unique, text }) => ({ kind, schema, name, table, columns, primary, unique, text });
+
+/** The actions of the rows below a data source in Database Explorer, for every engine. `renames` is registerSchemaRename. */
+function createTreeObjects(vscode, { database, dbConnections, objectSources, renames }) {
+  const execute = (command, ...values) => vscode.commands.executeCommand(command, ...values);
+  const live = () => dbConnections.liveConsoles, children = async row => await database.databaseExplorerChildren(row) ?? [];
+  const selected = item => {
+    const row = item ?? database.selectedDatabaseExplorerItem?.();
+    if (!row || !treePlace(row)) throw Error('Select an object in Database Explorer.');
+    return row;
+  };
+  /** The rows a command works on: all selected ones when the row it was called for is among them. */
+  const several = (item, items) => {
+    const row = selected(item), all = items?.length ? items : database.selectedDatabaseExplorerItems?.() ?? [];
+    return all.length > 1 && all.includes(row) ? all : [row];
+  };
+
+  /** The data source of a row: how it writes names, what it runs statements with, and where its definitions come from. */
+  function sourceOf(row) {
+    if (!vscode.workspace.isTrusted) throw Error('Trust this workspace before using the database connection.');
+    const { family } = treePlace(row);
+    if (family === 'mysql') return mysqlSource(row);
+    const item = live()?.ofNode(row);
+    if (!item) throw Error('This data source was removed or changed. Refresh Database Explorer.');
+    const detailOf = node => [...upwards(node)].find(at => at.details)?.details() ?? {};
+    const script = family === 'sqlite' ? (what, options) => readScript(item.route().file, plain(what), options) : async (what, options) => {
+      if (what.kind === 'view') throw Error('The JDBC driver gives no definition of a view.');
+      return jdbcTable({ name: what.table ?? what.name, detail: await detailOf(what.node), dialect: item.dialect, schema: what.schema, qualified: true, heading: false, ...(what.table && { only: what }), ...options });
+    };
+    return { family, id: item.id, name: item.name, item, names: namesOf({ family, dialect: item.dialect, current: item.database }), script, detailOf,
+      run: (sql, options) => live().run(item, sql, options), assertCurrent() { if (live().find(item.id)?.revision !== item.revision) throw Error('The data source changed. Select the object again.'); } };
+  }
+  function mysqlSource(row) {
+    const at = [...upwards(row)].find(node => node.catalogConnection), profile = database.activeConnectionProfile?.();
+    const assertCurrent = () => {
+      const now = database.liveCatalogIdentity?.();
+      if (!at || !now || at.catalogOffline || at.catalogConnection !== now.connection || at.catalogEpoch !== now.epoch || at.catalogDatabase !== now.database || database.activeConnectionProfile?.()?.id !== profile?.id) {
+        throw Error('The selected database catalog is disconnected or changed. Refresh and select it again.');
+      }
+    };
+    assertCurrent();
+    if (!profile) throw Error('Select a saved data source.');
+    return { family: 'mysql', id: profile.id, name: profile.name, names: namesOf({ family: 'mysql', dialect: database.liveCatalogSnapshot()?.dialect, current: at.catalogDatabase }), assertCurrent,
+      script: (what, options) => objectSources.script(plain(what), options), run: (sql, options) => database.runCatalogStatements({ statements: sql, assertSource: assertCurrent, ...options }) };
+  }
+  const sameSource = rows => {
+    const source = sourceOf(rows[0]);
+    if (rows.some(row => sourceOf(row).id !== source.id)) throw Error('Select objects of one data source.');
+    return source;
+  };
+
+  /** A new console of the source with this text, or its last one with a template on a line of its own at the end. */
+  async function newConsole(source, text) {
+    const uri = await execute('rocketbrain.db.files.newConsole', { profileId: source.id });
+    if (!uri) return undefined;
+    const document = await vscode.workspace.openTextDocument(uri), start = new vscode.Position(0, 0);
+    if (document.getText() !== '') throw Error('The new query console is not empty.');
+    const editor = await vscode.window.showTextDocument(document, { preview: false });
+    if (!await editor.edit(builder => builder.insert(start, text))) throw Error('The statement could not be written into the query console.');
+    editor.selection = new vscode.Selection(start, start);
+    editor.revealRange(new vscode.Range(start, start));
+    return document.uri;
+  }
+  async function write(kind, item) {
+    const row = selected(item), source = sourceOf(row), target = targetOf(row), object = target?.table ? { ...target, name: target.table } : target;
+    if (!object) throw Error('Select a table or view in Database Explorer.');
+    const columns = kind !== 'insertRows' ? [] : row.table?.columns ?? (await source.detailOf?.(row))?.columns ?? [];
+    const text = template(kind, object, source.names, columns.map(column => column.name));
+    await execute('rocketbrain.db.files.openDefaultConsole', { profileId: source.id });
+    const editor = vscode.window.activeTextEditor;
+    if (!editor || editor.document.languageId !== 'sql') throw Error('The query console of this data source could not be opened.');
+    const last = editor.document.lineAt(editor.document.lineCount - 1);
+    return editor.insertSnippet(new vscode.SnippetString((last.text.trim() ? '\n' : '') + text), last.range.end);
+  }
+
+  /** Statements that make everything a row stands for. `original` keeps the text the server or the file holds. */
+  async function ddlOf(row, { original = false } = {}) {
+    const source = sourceOf(row), { family, place } = treePlace(row), options = { original };
+    if (['schema', 'tables', 'views', 'routines'].includes(place)) {
+      if (family === 'jdbc') return jdbcScript(source, row);
+      const special = row.prefixFolder || row.objectKind === 'virtual table', names = special ? (await targetsOf(row, children)).map(target => target.name) : undefined;
+      const schema = [...upwards(row)].map(node => node.schemaName ?? (node.kind === 'source-schema' ? node.label : undefined)).find(Boolean) ?? source.names.current;
+      return source.script({ kind: place, schema, names }, options);
+    }
+    const targets = await targetsOf(row, children), texts = [];
+    for (const target of targets) texts.push(await source.script(target, options));
+    return texts.join('');
+  }
+  async function jdbcScript(source, row) {
+    const every = treePlace(row).place === 'schema', tables = await tablesOf(row, children), made = [];
+    for (const target of tables) made.push({ name: target.name, detail: await source.detailOf(target.node), target });
+    if (!made.length) throw Error('The JDBC driver gives no definition of these objects.');
+    return inOrder(made, ({ detail }) => (detail.foreignKeys ?? []).map(link => link.table))
+      .map(({ name, detail, target }) => jdbcTable({ name, detail, dialect: source.names.dialect, schema: target.schema, qualified: !every, heading: false })).join('');
+  }
+  async function ddlOfAll(item, items, options) {
+    const rows = several(item, items), texts = [];
+    sameSource(rows);
+    for (const row of rows) texts.push(await ddlOf(row, options));
+    return texts.join('');
+  }
+  const copy = async text => { await vscode.env.clipboard.writeText(text); };
+
+  /** Runs statements with a notification that can stop them. What was not run stays in a console. */
+  async function run(source, sql, title) {
+    const outcome = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title, cancellable: true }, async (_progress, token) => {
+      const stop = new AbortController(), listener = token.onCancellationRequested(() => stop.abort());
+      try { return await source.run(sql, { signal: stop.signal }); } finally { listener.dispose(); }
+    });
+    if (!outcome.failure) return { state: 'applied' };
+    const left = sql.slice(outcome.completed);
+    if (outcome.completed) await newConsole(source, statements(left) + '\n');
+    void vscode.window.showErrorMessage(outcome.failure.message + (outcome.completed ? ` ${outcome.completed} of ${sql.length} statements ran. The others are in a new query console.` : ''));
+    return { state: outcome.completed ? 'partial' : 'rejected' };
+  }
+
+  /** Asks with a window that shows the statements, then runs them or leaves them in a console. `write(choices)` gives them for the ticked boxes. */
+  async function confirm(source, { title, qualify = false, boxes = [], reformat = false }, write) {
+    const lists = new Map();
+    for (const way of qualify ? ['auto', 'never', 'always'] : ['']) for (let bits = 0; bits < 2 ** boxes.length; bits++) {
+      const ticked = boxes.map((_box, at) => (bits >> at) & 1);
+      lists.set([...qualify ? [way] : [], ...ticked].join('.'), write(way, ...ticked.map(Boolean)));
+    }
+    const answer = await execute('rocketbrain.desktop.statements', { title, qualify, boxes, reformat, texts: Object.fromEntries([...lists].map(([key, list]) => [key, statements(list)])) });
+    const sql = answer && lists.get(answer.key);
+    if (!sql) return { state: 'cancelled' };
+    source.assertCurrent();
+    if (answer.console) { await newConsole(source, answer.text + '\n'); return { state: 'opened-in-console' }; }
+    return run(source, sql, title);
+  }
+  // The tables SQLite keeps for itself stay out when a folder stands for its tables.
+  const ownOnes = (source, targets) => targets.length < 2 || source.family !== 'sqlite' ? targets : targets.filter(target => !/^sqlite_/iu.test(target.name));
+  const assertWritable = rows => { if (rows.some(row => treePlace(row).fixed)) throw Error('The selected data source is read only.'); };
+
+  async function drop(item, items) {
+    const rows = several(item, items), source = sameSource(rows);
+    assertWritable(rows);
+    const targets = await dependentsFirst(ownOnes(source, (await Promise.all(rows.map(row => targetsOf(row, children)))).flat()));
+    return confirmDrop(source, targets);
+  }
+  function confirmDrop(source, targets) {
+    if (!targets.length) throw Error('There is nothing to drop here.');
+    return confirm(source, { title: 'Confirm Drop', qualify: true, boxes: ['Use IF EXISTS syntax', 'Use DROP CASCADE syntax'], reformat: true },
+      (qualify, ifExists, cascade) => targets.map(target => dropSql(target, source.names, { qualify, ifExists, cascade })));
+  }
+  async function dropPrimaryKey(item) {
+    const row = selected(item), target = targetOf(row);
+    assertWritable([row]);
+    if (row.table && !row.table.indexes?.some(index => index.primaryKey)) throw Error('This table has no primary key.');
+    return confirmDrop(sourceOf(row), [{ kind: 'key', primary: true, name: 'PRIMARY', schema: target.schema, table: target.table ?? target.name }]);
+  }
+  async function truncate(item, items) {
+    const rows = several(item, items), source = sameSource(rows);
+    assertWritable(rows);
+    const targets = await dependentsFirst(ownOnes(source, (await Promise.all(rows.map(row => tablesOf(row, children)))).flat()));
+    if (!targets.length) throw Error('There are no tables to empty here.');
+    return confirm(source, { title: 'Truncate Table', boxes: source.family === 'sqlite' ? [] : ['Use DELETE statement instead of TRUNCATE'] }, (_way, useDelete) => targets.map(target => truncateSql(target, source.names, { useDelete })));
+  }
+
+  let preview;
+  async function rename(item) {
+    const row = selected(item), source = sourceOf(row), target = targetOf(row);
+    if (!target || target.kind === 'schema') throw Error('Select an object to rename.');
+    assertWritable([row]);
+    const writer = await renamer(target, source.names, source.script);
+    preview = writer;
+    let answer;
+    try { answer = await execute('rocketbrain.desktop.renameObject', { kind: WORDS[target.kind] ?? target.type ?? target.kind, name: target.name ?? `${target.kind} #${target.number}`, preview: PREVIEW }); }
+    finally { if (preview === writer) preview = undefined; }
+    if (!answer?.name) return { state: 'cancelled' };
+    source.assertCurrent();
+    // The names of tables and columns also stand in the SQL files of the project.
+    const named = source.family === 'mysql' && !target.other && (target.kind === 'table' || target.kind === 'column' && target.tableKind === 'table');
+    const files = named && await renames().sourceRename({ kind: target.kind, database: target.schema, table: target.table ?? target.name, ...(target.kind === 'column' && { column: target.name }) }, answer.name).catch(() => undefined);
+    const result = await run(source, writer(answer.name), 'Rename');
+    if (files && result.state === 'applied' && !await files.write()) {
+      void vscode.window.showWarningMessage(`SQL files of the project still use the name '${target.name}'.`);
+    }
+    return result;
+  }
+
+  /** Opens the definition of an object with the caret on it. A part is shown in the definition of its table. */
+  function goToDdl(item) {
+    const row = selected(item), source = sourceOf(row), target = targetOf(row);
+    if (!target) throw Error('Select one object to go to.');
+    const { kind, schema, name, table, tableKind } = target, place = table && kind !== 'trigger' ? { kind, name } : undefined;
+    if (source.family === 'mysql') {
+      const object = { schema, name: place ? table : name, kind: place ? tableKind : kind };
+      return objectSources.openTableDefinition(object, place, kind === 'trigger' ? { name: table, kind: 'table' } : undefined);
+    }
+    if (source.family === 'sqlite') return execute('rocketbrain.sqlite.openSavedDefinition', { profileId: source.id, revision: source.item.revision, name: place ? table : name, kind: kind === 'trigger' ? kind : place ? tableKind : kind, table, place });
+    if ((place ? tableKind : kind) !== 'table') throw Error('The JDBC driver gives no definition of this object.');
+    const own = place ? table : name, { label } = source.names;
+    const read = async () => {
+      const text = jdbcTable({ name: own, detail: await source.detailOf(row), dialect: source.names.dialect, schema });
+      return { text, at: place ? place.name == null ? 0 : placeOf(text, kind, label(name)) : placeOf(text, 'table', label(own)), dialect: source.names.dialect };
+    };
+    return objectSources.openSourceDefinition({ key: `${source.item.engine}:${source.id}`, object: { schema, name: own, kind: 'table' }, source: source.name, read,
+      alive: () => live().find(source.id)?.revision === source.item.revision, openData: () => live().openTable(source.item, { name: own, schema, kind: 'table' }) });
+  }
+  function editData(item) {
+    // F4 can arrive before the keys know that a data source was selected after an object.
+    if (!item && !treePlace(database.selectedDatabaseExplorerItem?.())) return execute('rocketbrain.connections.openFocusedDatabaseObject');
+    const row = selected(item), source = sourceOf(row), target = targetOf(row), name = target?.table ?? target?.name, kind = target?.table ? target.tableKind : target?.kind;
+    if (!['table', 'view'].includes(kind)) throw Error('Select a table or view in Database Explorer.');
+    if (source.family === 'mysql') return database.openMysqlObjectData({ schema: target.schema, name, kind });
+    return live().openTable(source.item, [...upwards(row)].find(node => node.objectTarget)?.objectTarget.object ?? { name, schema: target.schema, kind });
+  }
+  function copyReference(item, items) {
+    const rows = several(item, items);
+    return copy(rows.map(row => {
+      const { names } = sourceOf(row), target = targetOf(row);
+      return (target.kind === 'schema' ? [target.name] : [target.schema, target.table, target.name]).filter(part => part !== undefined && part !== null).map(names.label).join('.');
+    }).join('\n'));
+  }
+  function runRoutine(item) {
+    const row = selected(item), { kind } = targetOf(row);
+    return execute(kind === 'function' ? 'rocketbrain.db.explorer.runFunction' : 'rocketbrain.db.explorer.runProcedure', row);
+  }
+
+  const passed = Object.fromEntries(Object.entries(ACTIONS).map(([name, [command, ...kinds]]) => [name, (item, items) => {
+    const row = selected(item), at = treePlace(row).family === 'mysql' ? [...upwards(row)].find(node => kinds.includes(node.kind)) : row;
+    if (!at) throw Error('Select another object in Database Explorer.');
+    return execute(command, at, ...(at === row && items?.length > 1 ? [items] : []));
+  }]));
+  // A data source has no place in this tree; its Refresh is the one of the source.
+  const refresh = item => treePlace(item ?? database.selectedDatabaseExplorerItem?.()) ? passed.refresh(item) : execute('rocketbrain.db.explorer.refresh', ...(item ? [item] : []));
+  return { ...passed, refresh, editData, goToDdl, copyReference, runRoutine, rename, drop, dropPrimaryKey, truncate,
+    selectAll: item => write('selectAll', item), selectFirst: item => write('selectFirst', item), insertRows: item => write('insertRows', item), updateRows: item => write('updateRows', item), deleteRows: item => write('deleteRows', item),
+    viewDefinition: item => write('viewDefinition', item),
+    copyDdl: async (item, items) => copy(await ddlOfAll(item, items)), copyOriginalDdl: async (item, items) => copy(await ddlOfAll(item, items, { original: true })),
+    ddlToConsole: async (item, items) => { const row = selected(item), text = await ddlOfAll(row, items); return newConsole(sourceOf(row), text); },
+    renamePreview: name => {
+      if (!preview) return { error: 'The window was closed.' };
+      try { return { text: statements(preview(String(name))) }; } catch (error) { return { error: error.message }; }
+    } };
+}
+
+function registerTreeObjects(context, vscode, dependencies) {
+  const actions = createTreeObjects(vscode, dependencies);
+  for (const [name, action] of Object.entries(actions)) {
+    context.subscriptions.push(vscode.commands.registerCommand(`rocketbrain.db.tree.${name}`, async (...values) => {
+      try { return await action(...values); } catch (error) { void vscode.window.showErrorMessage(error.message); return undefined; }
+    }));
+  }
+  return actions;
+}
+
+module.exports = { createTreeObjects, registerTreeObjects };

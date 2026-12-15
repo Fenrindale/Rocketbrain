@@ -1,0 +1,218 @@
+{
+ "engine": "InnoDB",
+ "collation": "utf8mb4_unicode_ci",
+ "collations": {
+  "latin1": "latin1_swedish_ci",
+  "utf8mb3": "utf8mb3_general_ci",
+  "utf8mb4": "utf8mb4_general_ci"
+ },
+ "objects": [
+  {
+   "name": "한글_테이블",
+   "kind": "table",
+   "source": "CREATE TABLE `한글_테이블` (\n  `id` int(11) NOT NULL,\n  `값` varchar(100) DEFAULT NULL,\n  PRIMARY KEY (`id`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+   "text": "create table 한글_테이블\n(\n    id int          not null\n        primary key,\n    값  varchar(100) null\n);"
+  },
+  {
+   "name": "active_people",
+   "kind": "view",
+   "source": "CREATE ALGORITHM=UNDEFINED DEFINER=`root`@`127.0.0.1` SQL SECURITY DEFINER VIEW `active_people` AS select `people`.`id` AS `id`,`people`.`name` AS `name`,`people`.`department_id` AS `department_id` from `people` where `people`.`status` = 'active'",
+   "query": "select `rocketbrain_fixture`.`people`.`id` AS `id`,`rocketbrain_fixture`.`people`.`name` AS `name`,`rocketbrain_fixture`.`people`.`department_id` AS `department_id` from `rocketbrain_fixture`.`people` where `rocketbrain_fixture`.`people`.`status` = 'active'",
+   "text": "create definer = root@`127.0.0.1` view active_people as\nselect `rocketbrain_fixture`.`people`.`id`            AS `id`,\n       `rocketbrain_fixture`.`people`.`name`          AS `name`,\n       `rocketbrain_fixture`.`people`.`department_id` AS `department_id`\nfrom `rocketbrain_fixture`.`people`\nwhere `rocketbrain_fixture`.`people`.`status` = 'active';"
+  },
+  {
+   "name": "audit_probe",
+   "kind": "table",
+   "source": "CREATE TABLE `audit_probe` (\n  `id` int(11) NOT NULL AUTO_INCREMENT,\n  `person_id` bigint(20) unsigned DEFAULT NULL,\n  `action_name` varchar(20) DEFAULT NULL,\n  PRIMARY KEY (`id`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+   "text": "create table audit_probe\n(\n    id          int auto_increment\n        primary key,\n    person_id   bigint unsigned null,\n    action_name varchar(20)     null\n);"
+  },
+  {
+   "name": "departments",
+   "kind": "table",
+   "source": "CREATE TABLE `departments` (\n  `id` int(11) NOT NULL,\n  `name` varchar(80) NOT NULL,\n  PRIMARY KEY (`id`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+   "text": "create table departments\n(\n    id   int         not null\n        primary key,\n    name varchar(80) not null\n);"
+  },
+  {
+   "name": "memberships",
+   "kind": "table",
+   "source": "CREATE TABLE `memberships` (\n  `person_id` bigint(20) unsigned NOT NULL,\n  `department_id` int(11) NOT NULL,\n  `role` varchar(50) DEFAULT NULL,\n  PRIMARY KEY (`person_id`,`department_id`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+   "text": "create table memberships\n(\n    person_id     bigint unsigned not null,\n    department_id int             not null,\n    role          varchar(50)     null,\n    primary key (person_id, department_id)\n);"
+  },
+  {
+   "name": "order",
+   "kind": "table",
+   "source": "CREATE TABLE `order` (\n  `id` int(11) NOT NULL,\n  `select` varchar(80) DEFAULT NULL,\n  PRIMARY KEY (`id`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+   "text": "create table `order`\n(\n    id       int         not null\n        primary key,\n    `select` varchar(80) null\n);"
+  },
+  {
+   "name": "people",
+   "kind": "table",
+   "source": "CREATE TABLE `people` (\n  `id` bigint(20) unsigned NOT NULL,\n  `department_id` int(11) DEFAULT NULL,\n  `name` varchar(160) NOT NULL,\n  `email` varchar(180) DEFAULT NULL,\n  `status` enum('new','active','closed') NOT NULL DEFAULT 'new',\n  `amount` decimal(24,8) NOT NULL DEFAULT 0.00000000,\n  `details` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL CHECK (json_valid(`details`)),\n  `payload` blob DEFAULT NULL,\n  `created_at` datetime(6) NOT NULL,\n  `name_length` int(11) GENERATED ALWAYS AS (char_length(`name`)) STORED,\n  PRIMARY KEY (`id`),\n  UNIQUE KEY `uq_people_email` (`email`),\n  KEY `ix_people_status_name` (`status`,`name`),\n  KEY `fk_people_department` (`department_id`),\n  CONSTRAINT `fk_people_department` FOREIGN KEY (`department_id`) REFERENCES `departments` (`id`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+   "text": "create table people\n(\n    id            bigint unsigned                                     not null\n        primary key,\n    department_id int                                                 null,\n    name          varchar(160)                                        not null,\n    email         varchar(180)                                        null,\n    status        enum ('new', 'active', 'closed') default 'new'      not null,\n    amount        decimal(24, 8)                   default 0.00000000 not null,\n    details       longtext collate utf8mb4_bin                        null\n        check (json_valid(`details`)),\n    payload       blob                                                null,\n    created_at    datetime(6)                                         not null,\n    name_length   int as (char_length(`name`)) stored,\n    constraint uq_people_email\n        unique (email),\n    constraint fk_people_department\n        foreign key (department_id) references departments (id)\n);\n\ncreate index ix_people_status_name\n    on people (status, name);"
+  },
+  {
+   "name": "qa310",
+   "kind": "table",
+   "source": "CREATE TABLE `qa310` (\n  `id` int(11) NOT NULL,\n  `label` varchar(20) DEFAULT NULL,\n  PRIMARY KEY (`id`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+   "text": "create table qa310\n(\n    id    int         not null\n        primary key,\n    label varchar(20) null\n);"
+  },
+  {
+   "name": "qa_box",
+   "kind": "table",
+   "source": "CREATE TABLE `qa_box` (\n  `id` int(11) NOT NULL,\n  `label` varchar(20) DEFAULT NULL,\n  PRIMARY KEY (`id`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+   "text": "create table qa_box\n(\n    id    int         not null\n        primary key,\n    label varchar(20) null\n);"
+  },
+  {
+   "name": "qa_item",
+   "kind": "table",
+   "source": "CREATE TABLE `qa_item` (\n  `id` int(11) NOT NULL,\n  `box_id` int(11) DEFAULT NULL,\n  `other_id` int(11) DEFAULT NULL,\n  `note` varchar(20) DEFAULT NULL,\n  PRIMARY KEY (`id`),\n  KEY `box_id` (`box_id`),\n  KEY `other_id` (`other_id`),\n  CONSTRAINT `qa_item_ibfk_1` FOREIGN KEY (`box_id`) REFERENCES `qa_box` (`id`),\n  CONSTRAINT `qa_item_ibfk_2` FOREIGN KEY (`other_id`) REFERENCES `qa_box` (`id`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+   "text": "create table qa_item\n(\n    id       int         not null\n        primary key,\n    box_id   int         null,\n    other_id int         null,\n    note     varchar(20) null,\n    constraint qa_item_ibfk_1\n        foreign key (box_id) references qa_box (id),\n    constraint qa_item_ibfk_2\n        foreign key (other_id) references qa_box (id)\n);\n\ncreate index box_id\n    on qa_item (box_id);\n\ncreate index other_id\n    on qa_item (other_id);"
+  },
+  {
+   "name": "qd_child",
+   "kind": "table",
+   "source": "CREATE TABLE `qd_child` (\n  `id` int(10) unsigned NOT NULL AUTO_INCREMENT COMMENT 'the key',\n  `pa` int(11) DEFAULT NULL,\n  `pb` varchar(10) DEFAULT NULL,\n  `pc` int(11) DEFAULT 5,\n  `made` timestamp NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),\n  `half` int(11) GENERATED ALWAYS AS (`pa` / 2) VIRTUAL COMMENT 'half of it',\n  `txt` varchar(5) CHARACTER SET latin1 COLLATE latin1_swedish_ci DEFAULT 'it''s',\n  `flags` set('x','y') DEFAULT 'x,y',\n  `tiny` tinyint(1) NOT NULL DEFAULT 1,\n  `big` tinyint(3) unsigned zerofill DEFAULT NULL,\n  `bits` bit(3) DEFAULT b'101',\n  PRIMARY KEY (`id`),\n  KEY `fk_two` (`pa`,`pb`),\n  KEY `fk_one` (`pc`),\n  CONSTRAINT `fk_one` FOREIGN KEY (`pc`) REFERENCES `qd_parent` (`c`) ON DELETE SET NULL,\n  CONSTRAINT `fk_two` FOREIGN KEY (`pa`, `pb`) REFERENCES `qd_parent` (`a`, `b`) ON DELETE CASCADE ON UPDATE SET NULL,\n  CONSTRAINT `ck_pc` CHECK (`txt` <> 'q' and `tiny` < 5)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='a child''s table'",
+   "text": "create table qd_child\n(\n    id    int unsigned auto_increment comment 'the key'\n        primary key,\n    pa    int                                                   null,\n    pb    varchar(10)                                           null,\n    pc    int                       default 5                   null,\n    made  timestamp                 default current_timestamp() null on update current_timestamp(),\n    half  int as (`pa` / 2) comment 'half of it',\n    txt   varchar(5) charset latin1 default 'it''s'             null,\n    flags set ('x', 'y')            default 'x,y'               null,\n    tiny  tinyint(1)                default 1                   not null,\n    big   tinyint unsigned zerofill                             null,\n    bits  bit(3)                    default b'101'              null,\n    constraint fk_one\n        foreign key (pc) references qd_parent (c)\n            on delete set null,\n    constraint fk_two\n        foreign key (pa, pb) references qd_parent (a, b)\n            on update set null on delete cascade,\n    constraint ck_pc\n        check (`txt` <> 'q' and `tiny` < 5)\n)\n    comment 'a child''s table';"
+  },
+  {
+   "name": "qd_keys",
+   "kind": "table",
+   "source": "CREATE TABLE `qd_keys` (\n  `id` int(11) DEFAULT NULL,\n  `n` varchar(50) NOT NULL,\n  `t` text DEFAULT NULL,\n  `g` geometry NOT NULL,\n  `m` mediumtext DEFAULT NULL,\n  `u` datetime DEFAULT current_timestamp(),\n  `d` double DEFAULT 1.5,\n  `f` float(7,2) DEFAULT NULL,\n  UNIQUE KEY `two` (`n`,`id`),\n  KEY `pre` (`n`(5),`t`(10)),\n  KEY `des` (`id` DESC,`n`),\n  SPATIAL KEY `sp` (`g`),\n  KEY `com` (`n`) COMMENT 'why',\n  FULLTEXT KEY `ft` (`t`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+   "text": "create table qd_keys\n(\n    id int                                  null,\n    n  varchar(50)                          not null,\n    t  text                                 null,\n    g  geometry                             not null,\n    m  mediumtext                           null,\n    u  datetime default current_timestamp() null,\n    d  double   default 1.5                 null,\n    f  float(7, 2)                          null,\n    constraint two\n        unique (n, id)\n);\n\ncreate index com\n    on qd_keys (n)\n    comment 'why';\n\ncreate index des\n    on qd_keys (id desc, n asc);\n\ncreate fulltext index ft\n    on qd_keys (t);\n\ncreate index pre\n    on qd_keys (n(5), t(10));\n\ncreate spatial index sp\n    on qd_keys (g);"
+  },
+  {
+   "name": "qd_opts",
+   "kind": "table",
+   "source": "CREATE TABLE `qd_opts` (\n  `id` bigint(20) NOT NULL,\n  `my col` int(11) DEFAULT NULL,\n  `select` int(11) DEFAULT NULL,\n  `uid` uuid DEFAULT uuid(),\n  KEY `h` (`id`) USING HASH\n) ENGINE=MEMORY DEFAULT CHARSET=latin1 COLLATE=latin1_bin",
+   "text": "create table qd_opts\n(\n    id       bigint              not null,\n    `my col` int                 null,\n    `select` int                 null,\n    uid      uuid default uuid() null\n)\n    engine = MEMORY\n    collate = latin1_bin;\n\ncreate index h\n    on qd_opts (id);"
+  },
+  {
+   "name": "qd_parent",
+   "kind": "table",
+   "source": "CREATE TABLE `qd_parent` (\n  `a` int(11) NOT NULL,\n  `b` varchar(10) NOT NULL,\n  `c` int(11) DEFAULT NULL,\n  PRIMARY KEY (`a`,`b`),\n  UNIQUE KEY `c` (`c`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+   "text": "create table qd_parent\n(\n    a int         not null,\n    b varchar(10) not null,\n    c int         null,\n    primary key (a, b),\n    constraint c\n        unique (c)\n);"
+  },
+  {
+   "name": "qd_plain",
+   "kind": "table",
+   "options": "row_format=DYNAMIC transactional=0",
+   "source": "CREATE TABLE `qd_plain` (\n  `id` int(11) NOT NULL AUTO_INCREMENT,\n  `y` year(4) DEFAULT NULL,\n  `k` int(11) DEFAULT NULL,\n  UNIQUE KEY `odd key` (`k`),\n  KEY `id` (`id`)\n) ENGINE=Aria AUTO_INCREMENT=100 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci PAGE_CHECKSUM=1 ROW_FORMAT=DYNAMIC",
+   "text": "create table qd_plain\n(\n    id int,\n    y  year null,\n    k  int  null,\n    constraint `odd key`\n        unique (k)\n)\n    engine = Aria\n    row_format = DYNAMIC\n    transactional = 0;\n\ncreate index id\n    on qd_plain (id);\n\nalter table qd_plain\n    modify id int auto_increment;"
+  },
+  {
+   "name": "qd_trig",
+   "kind": "table",
+   "source": "CREATE TABLE `qd_trig` (\n  `id` int(11) NOT NULL,\n  `n` int(11) DEFAULT NULL,\n  PRIMARY KEY (`id`),\n  CONSTRAINT `CONSTRAINT_1` CHECK (`n` > 0)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+   "text": "create table qd_trig\n(\n    id int not null\n        primary key,\n    n  int null,\n    check (`n` > 0)\n);"
+  },
+  {
+   "name": "qe_all",
+   "kind": "table",
+   "options": "min_rows=5 max_rows=500 avg_row_length=40 pack_keys=1 checksum=1 delay_key_write=1 row_format=FIXED",
+   "source": "CREATE TABLE `qe_all` (\n  `id` int(11) NOT NULL,\n  KEY `id` (`id`)\n) ENGINE=MyISAM DEFAULT CHARSET=latin1 COLLATE=latin1_swedish_ci MIN_ROWS=5 MAX_ROWS=500 AVG_ROW_LENGTH=40 PACK_KEYS=1 CHECKSUM=1 DELAY_KEY_WRITE=1 ROW_FORMAT=FIXED COMMENT='all of them'",
+   "text": "create table qe_all\n(\n    id int not null\n)\n    comment 'all of them' engine = MyISAM\n                          charset = latin1\n                          avg_row_length = 40\n                          checksum = 1\n                          delay_key_write = 1\n                          max_rows = 500\n                          min_rows = 5\n                          pack_keys = 1\n                          row_format = FIXED;\n\ncreate index id\n    on qe_all (id);"
+  },
+  {
+   "name": "qe_cols",
+   "kind": "table",
+   "source": "CREATE TABLE `qe_cols` (\n  `id` int(11) NOT NULL COMMENT 'a ''quote'' and a \\\\ and\\na line',\n  `two` varchar(20) CHARACTER SET latin1 COLLATE latin1_bin NOT NULL DEFAULT '' COMMENT 'c',\n  `s` datetime(3) NOT NULL DEFAULT current_timestamp(3) ON UPDATE current_timestamp(3) COMMENT 'd',\n  `hid` int(11) INVISIBLE DEFAULT 3,\n  `e` int(11) DEFAULT (1 + 2),\n  `st` int(11) GENERATED ALWAYS AS (`id` + 1) STORED,\n  `num` decimal(10,0) DEFAULT -1,\n  `f` float unsigned DEFAULT NULL,\n  `dd` double(8,3) DEFAULT NULL,\n  `n1` int(11) DEFAULT NULL CHECK (`n1` > 0),\n  `b` binary(16) DEFAULT NULL,\n  `vb` varbinary(10) DEFAULT 'ab',\n  `ni` int(5) unsigned zerofill DEFAULT NULL,\n  `se` bigint(20) unsigned NOT NULL AUTO_INCREMENT,\n  `ch` char(1) DEFAULT 'x',\n  `nc` varchar(5) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci DEFAULT NULL,\n  UNIQUE KEY `se` (`se`),\n  UNIQUE KEY `u_pre` (`two`(3)) COMMENT 'u',\n  UNIQUE KEY `u_desc` (`id` DESC,`e`),\n  CONSTRAINT `CONSTRAINT_1` CHECK (`id` > `e`),\n  CONSTRAINT `CONSTRAINT_2` CHECK (`num` < 5),\n  CONSTRAINT `odd check` CHECK (`f` <> 1)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+   "text": "create table qe_cols\n(\n    id  int                                                         not null comment 'a ''quote'' and a \\ and\na line',\n    two varchar(20) collate latin1_bin default ''                   not null comment 'c',\n    s   datetime(3)                    default current_timestamp(3) not null on update current_timestamp(3) comment 'd',\n    hid int                            default 3                    null invisible,\n    e   int                            default (1 + 2)              null,\n    st  int as (`id` + 1) stored,\n    num decimal                        default -1                   null,\n    f   float unsigned                                              null,\n    dd  double(8, 3)                                                null,\n    n1  int                                                         null\n        check (`n1` > 0),\n    b   binary(16)                                                  null,\n    vb  varbinary(10)                  default 'ab'                 null,\n    ni  int(5) unsigned zerofill                                    null,\n    se  bigint unsigned auto_increment,\n    ch  char                           default 'x'                  null,\n    nc  varchar(5) charset utf8mb3                                  null,\n    constraint se\n        unique (se),\n    constraint u_desc\n        unique (id desc, e asc),\n    constraint u_pre\n        unique (two(3)) comment 'u',\n    check (`id` > `e`),\n    check (`num` < 5),\n    constraint `odd check`\n        check (`f` <> 1)\n);"
+  },
+  {
+   "name": "qe_inno",
+   "kind": "table",
+   "options": "stats_persistent=1 stats_auto_recalc=0 stats_sample_pages=9 row_format=COMPRESSED key_block_size=8",
+   "source": "CREATE TABLE `qe_inno` (\n  `id` int(11) NOT NULL\n) ENGINE=InnoDB DEFAULT CHARSET=latin1 COLLATE=latin1_swedish_ci STATS_PERSISTENT=1 STATS_AUTO_RECALC=0 STATS_SAMPLE_PAGES=9 ROW_FORMAT=COMPRESSED KEY_BLOCK_SIZE=8 COMMENT='two'",
+   "text": "create table qe_inno\n(\n    id int not null\n)\n    comment 'two' charset = latin1\n                  key_block_size = 8\n                  row_format = COMPRESSED\n                  stats_auto_recalc = 0\n                  stats_persistent = 1\n                  stats_sample_pages = 9;"
+  },
+  {
+   "name": "qe_join",
+   "kind": "view",
+   "source": "CREATE ALGORITHM=UNDEFINED DEFINER=`rb_fixture`@`127.0.0.1` SQL SECURITY DEFINER VIEW `qe_join` AS select `p`.`id` AS `id`,`p`.`name` AS `name`,concat(`d`.`name`,' x') AS `dep`,count(0) AS `n` from (`people` `p` left join `departments` `d` on(`d`.`id` = `p`.`department_id` and `d`.`name` <> 'q')) where `p`.`status` in ('new','active') and (`p`.`amount` > 1 or `p`.`email` is null) group by `p`.`id`,`p`.`name` having count(0) > 0 order by `p`.`name` desc limit 5",
+   "query": "select `p`.`id` AS `id`,`p`.`name` AS `name`,concat(`d`.`name`,' x') AS `dep`,count(0) AS `n` from (`rocketbrain_fixture`.`people` `p` left join `rocketbrain_fixture`.`departments` `d` on(`d`.`id` = `p`.`department_id` and `d`.`name` <> 'q')) where `p`.`status` in ('new','active') and (`p`.`amount` > 1 or `p`.`email` is null) group by `p`.`id`,`p`.`name` having count(0) > 0 order by `p`.`name` desc limit 5",
+   "text": "create definer = rb_fixture@`127.0.0.1` view qe_join as\nselect `p`.`id` AS `id`, `p`.`name` AS `name`, concat(`d`.`name`, ' x') AS `dep`, count(0) AS `n`\nfrom (`rocketbrain_fixture`.`people` `p` left join `rocketbrain_fixture`.`departments` `d`\n      on (`d`.`id` = `p`.`department_id` and `d`.`name` <> 'q'))\nwhere `p`.`status` in ('new', 'active')\n  and (`p`.`amount` > 1 or `p`.`email` is null)\ngroup by `p`.`id`, `p`.`name`\nhaving count(0) > 0\norder by `p`.`name` desc\nlimit 5;"
+  },
+  {
+   "name": "qe_long",
+   "kind": "table",
+   "source": "CREATE TABLE `qe_long` (\n  `id` int(11) NOT NULL,\n  `a` int(11) DEFAULT NULL,\n  `b` int(11) DEFAULT NULL,\n  `c` int(11) DEFAULT NULL,\n  PRIMARY KEY (`id`),\n  KEY `a` (`a`),\n  KEY `zz` (`b`),\n  CONSTRAINT `qe_long_ibfk_1` FOREIGN KEY (`a`) REFERENCES `qe_long` (`id`) ON UPDATE CASCADE,\n  CONSTRAINT `zz` FOREIGN KEY (`b`) REFERENCES `qd_parent` (`c`) ON UPDATE NO ACTION\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+   "text": "create table qe_long\n(\n    id int not null\n        primary key,\n    a  int null,\n    b  int null,\n    c  int null,\n    constraint qe_long_ibfk_1\n        foreign key (a) references qe_long (id)\n            on update cascade,\n    constraint zz\n        foreign key (b) references qd_parent (c)\n);\n\ncreate index a\n    on qe_long (a);"
+  },
+  {
+   "name": "qe_part",
+   "kind": "table",
+   "options": "partitioned",
+   "source": "CREATE TABLE `qe_part` (\n  `id` int(11) NOT NULL,\n  `y` int(11) NOT NULL,\n  PRIMARY KEY (`id`,`y`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci\n PARTITION BY RANGE (`y`)\n(PARTITION `p0` VALUES LESS THAN (10) ENGINE = InnoDB,\n PARTITION `p1` VALUES LESS THAN MAXVALUE ENGINE = InnoDB)",
+   "text": "create table qe_part\n(\n    id int not null,\n    y  int not null,\n    primary key (id, y)\n)\n    partition by range (`y`);"
+  },
+  {
+   "name": "qe_small",
+   "kind": "view",
+   "source": "CREATE ALGORITHM=UNDEFINED DEFINER=`rb_fixture`@`127.0.0.1` SQL SECURITY DEFINER VIEW `qe_small` AS select 1 AS `one`",
+   "query": "select 1 AS `one`",
+   "text": "create definer = rb_fixture@`127.0.0.1` view qe_small as\nselect 1 AS `one`;"
+  },
+  {
+   "name": "qe_upper",
+   "kind": "table",
+   "source": "CREATE TABLE `qe_upper` (\n  `Id` int(11) NOT NULL,\n  `Name` varchar(5) DEFAULT NULL,\n  `Key` int(11) DEFAULT NULL,\n  `1st` int(11) DEFAULT NULL,\n  `a-b` int(11) DEFAULT NULL,\n  `date` int(11) DEFAULT NULL,\n  `Order` int(11) DEFAULT NULL,\n  `value` int(11) DEFAULT NULL,\n  `user` int(11) DEFAULT NULL,\n  `group` int(11) DEFAULT NULL,\n  `type` int(11) DEFAULT NULL,\n  `status` int(11) DEFAULT NULL,\n  `count` int(11) DEFAULT NULL,\n  `year` int(11) DEFAULT NULL,\n  `desc` int(11) DEFAULT NULL,\n  `rank` int(11) DEFAULT NULL,\n  `index` int(11) DEFAULT NULL,\n  `text` int(11) DEFAULT NULL,\n  `level` int(11) DEFAULT NULL,\n  `name2$` int(11) DEFAULT NULL,\n  `comment` int(11) DEFAULT NULL,\n  `timestamp` int(11) DEFAULT NULL,\n  `password` int(11) DEFAULT NULL,\n  `role` int(11) DEFAULT NULL,\n  `position` int(11) DEFAULT NULL,\n  `data` int(11) DEFAULT NULL,\n  `end` int(11) DEFAULT NULL,\n  `row` int(11) DEFAULT NULL,\n  `rows` int(11) DEFAULT NULL,\n  `window` int(11) DEFAULT NULL,\n  `offset` int(11) DEFAULT NULL,\n  `limit` int(11) DEFAULT NULL,\n  `match` int(11) DEFAULT NULL,\n  `show` int(11) DEFAULT NULL,\n  `use` int(11) DEFAULT NULL,\n  `sum` int(11) DEFAULT NULL,\n  `left` int(11) DEFAULT NULL,\n  `if` int(11) DEFAULT NULL,\n  `uuid` int(11) DEFAULT NULL,\n  `json` int(11) DEFAULT NULL,\n  `enum` int(11) DEFAULT NULL,\n  `at` int(11) DEFAULT NULL,\n  `action` int(11) DEFAULT NULL,\n  `begin` int(11) DEFAULT NULL,\n  `select1` int(11) DEFAULT NULL,\n  PRIMARY KEY (`Id`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+   "text": "create table qe_upper\n(\n    Id        int        not null\n        primary key,\n    Name      varchar(5) null,\n    `Key`     int        null,\n    `1st`     int        null,\n    `a-b`     int        null,\n    date      int        null,\n    `Order`   int        null,\n    value     int        null,\n    user      int        null,\n    `group`   int        null,\n    type      int        null,\n    status    int        null,\n    count     int        null,\n    year      int        null,\n    `desc`    int        null,\n    rank      int        null,\n    `index`   int        null,\n    text      int        null,\n    level     int        null,\n    name2$    int        null,\n    comment   int        null,\n    timestamp int        null,\n    password  int        null,\n    role      int        null,\n    position  int        null,\n    data      int        null,\n    end       int        null,\n    row       int        null,\n    `rows`    int        null,\n    `window`  int        null,\n    `offset`  int        null,\n    `limit`   int        null,\n    `match`   int        null,\n    `show`    int        null,\n    `use`     int        null,\n    sum       int        null,\n    `left`    int        null,\n    `if`      int        null,\n    uuid      int        null,\n    json      int        null,\n    enum      int        null,\n    at        int        null,\n    action    int        null,\n    begin     int        null,\n    select1   int        null\n);"
+  },
+  {
+   "name": "qf_cols",
+   "kind": "view",
+   "source": "CREATE ALGORITHM=TEMPTABLE DEFINER=`rb_fixture`@`127.0.0.1` SQL SECURITY DEFINER VIEW `qf_cols` AS select `departments`.`id` AS `one`,`departments`.`name` AS `two` from `departments` union all select 1 AS `1`,2 AS `2` from (select 3 AS `q`) `s` where exists(select 1 from `t` where `t`.`a` = `s`.`q` limit 1)",
+   "query": "select `rocketbrain_fixture`.`departments`.`id` AS `one`,`rocketbrain_fixture`.`departments`.`name` AS `two` from `rocketbrain_fixture`.`departments` union all select 1 AS `1`,2 AS `2` from (select 3 AS `q`) `s` where exists(select 1 from `rocketbrain_fixture`.`t` where `rocketbrain_fixture`.`t`.`a` = `s`.`q` limit 1)",
+   "text": "create definer = rb_fixture@`127.0.0.1` view qf_cols as\nselect `rocketbrain_fixture`.`departments`.`id` AS `one`, `rocketbrain_fixture`.`departments`.`name` AS `two`\nfrom `rocketbrain_fixture`.`departments`\nunion all\nselect 1 AS `1`, 2 AS `2`\nfrom (select 3 AS `q`) `s`\nwhere exists(select 1 from `rocketbrain_fixture`.`t` where `rocketbrain_fixture`.`t`.`a` = `s`.`q` limit 1);"
+  },
+  {
+   "name": "qf_merge",
+   "kind": "view",
+   "source": "CREATE ALGORITHM=MERGE DEFINER=`rb_fixture`@`127.0.0.1` SQL SECURITY INVOKER VIEW `qf_merge` AS select `people`.`id` AS `id` from `people` where `people`.`id` > 1 WITH LOCAL CHECK OPTION",
+   "query": "select `rocketbrain_fixture`.`people`.`id` AS `id` from `rocketbrain_fixture`.`people` where `rocketbrain_fixture`.`people`.`id` > 1",
+   "text": "create definer = rb_fixture@`127.0.0.1` view qf_merge as\nselect `rocketbrain_fixture`.`people`.`id` AS `id`\nfrom `rocketbrain_fixture`.`people`\nwhere `rocketbrain_fixture`.`people`.`id` > 1;"
+  },
+  {
+   "name": "t",
+   "kind": "table",
+   "source": "CREATE TABLE `t` (\n  `a` int(11) NOT NULL\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+   "text": "create table t\n(\n    a int not null\n);"
+  },
+  {
+   "name": "transaction_probe",
+   "kind": "table",
+   "source": "CREATE TABLE `transaction_probe` (\n  `id` int(11) NOT NULL,\n  `value_text` varchar(100) NOT NULL,\n  `version` int(11) NOT NULL DEFAULT 0,\n  PRIMARY KEY (`id`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+   "text": "create table transaction_probe\n(\n    id         int           not null\n        primary key,\n    value_text varchar(100)  not null,\n    version    int default 0 not null\n);"
+  },
+  {
+   "name": "fixture_people_count",
+   "kind": "procedure",
+   "source": "CREATE DEFINER=`root`@`127.0.0.1` PROCEDURE `fixture_people_count`()\nSELECT COUNT(*) AS people_count FROM people",
+   "text": "create\n    definer = root@`127.0.0.1` procedure fixture_people_count()\nSELECT COUNT(*) AS people_count FROM people;"
+  },
+  {
+   "name": "qe_add",
+   "kind": "function",
+   "source": "CREATE DEFINER=`rb_fixture`@`127.0.0.1` FUNCTION `qe_add`(a INT, b VARCHAR(10)) RETURNS int(11)\n    DETERMINISTIC\n    COMMENT 'adds'\nRETURN a + 1",
+   "text": "create\n    definer = rb_fixture@`127.0.0.1` function qe_add(a int, b varchar(10)) returns int comment 'adds' deterministic\n    RETURN a + 1;"
+  },
+  {
+   "name": "qe_do",
+   "kind": "procedure",
+   "source": "CREATE DEFINER=`rb_fixture`@`127.0.0.1` PROCEDURE `qe_do`(IN a INT, OUT b INT, INOUT c VARCHAR(5))\nBEGIN\n  DECLARE x INT DEFAULT 1;\n  IF a > 1 THEN\n    SET b = x;\n  END IF;\nEND",
+   "text": "create\n    definer = rb_fixture@`127.0.0.1` procedure qe_do(IN a int, OUT b int, INOUT c varchar(5))\nBEGIN\n  DECLARE x INT DEFAULT 1;\n  IF a > 1 THEN\n    SET b = x;\n  END IF;\nEND;"
+  },
+  {
+   "name": "qf_begin",
+   "kind": "function",
+   "source": "CREATE DEFINER=`rb_fixture`@`127.0.0.1` FUNCTION `qf_begin`() RETURNS varchar(20) CHARSET latin1 COLLATE latin1_swedish_ci\n    READS SQL DATA\n    SQL SECURITY INVOKER\nBEGIN\n  RETURN 'x';\nEND",
+   "text": "create\n    definer = rb_fixture@`127.0.0.1` function qf_begin() returns varchar(20) sql security invoker reads sql data\nBEGIN\n  RETURN 'x';\nEND;"
+  },
+  {
+   "name": "qf_read",
+   "kind": "procedure",
+   "source": "CREATE DEFINER=`rb_fixture`@`127.0.0.1` PROCEDURE `qf_read`(a DECIMAL(10,2) UNSIGNED)\n    MODIFIES SQL DATA\n    COMMENT 'it''s'\nSELECT a",
+   "text": "create\n    definer = rb_fixture@`127.0.0.1` procedure qf_read(IN a decimal(10, 2) unsigned) comment 'it''s' modifies sql data\nSELECT a;"
+  }
+ ]
+}

@@ -1,0 +1,202 @@
+'use strict';
+
+// What the context menu of a row below a data source in Database Explorer does (src/db/tree-objects-vscode.js), with a real SQLite file.
+
+const assert = require('node:assert/strict');
+const fs = require('node:fs/promises');
+const os = require('node:os');
+const path = require('node:path');
+const test = require('node:test');
+const { DatabaseSync } = require('node:sqlite');
+const { SchemaTree } = require('../src/db/database-explorer-tree');
+const { createSqliteProfileTree } = require('../src/db/sqlite-profile-tree');
+const { createLiveConsoles } = require('../src/db/live/live-consoles');
+const { createTreeObjects } = require('../src/db/tree-objects-vscode');
+const { treePlace, placeValue } = require('../src/db/tree-place');
+const { dropSql, truncateSql, renamer, template, namesOf, statements } = require('../src/db/tree-objects');
+const { runStatements } = require('../src/db/run-statements');
+
+const mysql = namesOf({ family: 'mysql', dialect: 'mariadb', current: 'shop' });
+const part = (kind, name, more) => ({ kind, name, schema: 'shop', table: 'orders', ...more });
+
+test('drop and truncate are written as DataGrip writes them', () => {
+  const table = { kind: 'table', name: 'orders', schema: 'shop' };
+  assert.equal(dropSql(table, mysql), 'drop table orders;');
+  assert.equal(dropSql(table, mysql, { qualify: 'always', ifExists: true, cascade: true }), 'drop table if exists shop.orders cascade;');
+  assert.equal(dropSql({ ...table, schema: 'other' }, mysql), 'drop table other.orders;');
+  assert.equal(dropSql({ ...table, schema: 'other' }, mysql, { qualify: 'never' }), 'drop table orders;');
+  assert.deepEqual([part('column', 'note'), part('key', 'PRIMARY', { primary: true }), part('key', 'two'), part('foreignKey', 'fk'), part('check', 'ck'), part('index', 'ix')].map(target => dropSql(target, mysql)), [
+    'alter table orders\n    drop column note;', 'alter table orders\n    drop primary key;', 'alter table orders\n    drop key two;', 'alter table orders\n    drop foreign key fk;',
+    'alter table orders\n    drop constraint ck;', 'drop index ix on orders;']);
+  assert.equal(truncateSql(table, mysql), 'truncate table orders;');
+  assert.equal(truncateSql(table, mysql, { useDelete: true }), 'delete\nfrom orders;');
+  assert.equal(truncateSql({ ...table, schema: 'main' }, namesOf({ family: 'sqlite', dialect: 'sqlite', current: 'main' })), 'delete\nfrom orders;');
+  assert.throws(() => dropSql({ kind: 'schema', name: 'shop' }, mysql), /no statement to drop a schema/u);
+});
+
+test('a new name is a statement of its own, or the object is made again', async () => {
+  const write = async (target, names, name, script) => statements((await renamer(target, names, script))(name));
+  assert.equal(await write({ kind: 'table', name: 'orders', schema: 'shop' }, mysql, 'order lines'), 'rename table orders to `order lines`;');
+  assert.equal(await write(part('column', 'note'), namesOf({ family: 'jdbc', dialect: 'sqlserver', current: 'shop' }), "it's"), "exec sp_rename 'orders.note', 'it''s', 'COLUMN';");
+  const asked = [], again = await write(part('key', 'two'), mysql, 'pair', async (_what, { renamed }) => { asked.push(renamed); return `alter table orders\n    add constraint \`${renamed}\`\n        unique (a, b);\n\n`; });
+  assert.equal(again, 'alter table orders\n    drop key two;\n\nalter table orders\n    add constraint pair\n        unique (a, b);');
+  assert.equal(asked.length, 1);
+  await assert.rejects(write({ kind: 'view', name: 'v', schema: 'shop' }, namesOf({ family: 'jdbc', dialect: 'postgresql', current: 'shop' }), 'w'), /cannot rename a view/u);
+});
+
+test('templates leave gaps where the statement is not known yet', () => {
+  const target = { kind: 'table', name: 'a$b', schema: 'shop' };
+  assert.equal(template('selectFirst', target, mysql), 'select *\nfrom ${1:a\\$b}\nlimit $2;');
+  assert.equal(template('insertRows', target, mysql, ['id', 'order']), 'insert into ${1:a\\$b} (id, `order`)\nvalues ($2);');
+});
+
+test('statements stop at the one that fails, and say how many ran', async () => {
+  const calls = [], service = { openSession: async id => { calls.push('open'); return { id, autocommit: false }; }, setAutocommit: async on => { calls.push(`auto ${on}`); },
+    query: async sql => { calls.push(sql); if (sql === 'two') throw Error('no such table'); }, closeSession: async () => { calls.push('close'); }, cancel: async () => { calls.push('cancel'); } };
+  const { completed, failure } = await runStatements(service, ['one', 'two', 'three']);
+  assert.deepEqual([completed, failure.message, calls], [1, 'no such table', ['open', 'auto true', 'one', 'two', 'close']]);
+  const gone = await runStatements(service, ['one'], { guard: () => { throw Error('The selected connection changed.'); } });
+  assert.deepEqual([gone.completed, gone.attempted, gone.failure.message], [0, false, 'The selected connection changed.']);
+  const stop = new AbortController(); stop.abort();
+  assert.equal((await runStatements(service, ['one'], { signal: stop.signal })).failure.code, 'ROCKETBRAIN_CANCELLED');
+});
+
+const below = async (tree, row) => (await Promise.all((await tree.getChildren(row)).map(async child => [child, ...await below(tree, child)]))).flat();
+class EventEmitter { constructor() { this.event = () => ({ dispose() {} }); } fire() {} dispose() {} }
+class TreeItem { constructor(label, collapsibleState) { this.label = label; this.collapsibleState = collapsibleState; } }
+class ThemeIcon { constructor(id) { this.id = id; } }
+class Position { constructor(line, character) { this.line = line; this.character = character; } }
+class Range { constructor(start, end) { this.start = start; this.end = end; } }
+class SnippetString { constructor(value) { this.value = value; } }
+
+async function explorer(t) {
+  const folder = await fs.mkdtemp(path.join(os.tmpdir(), 'rb-tree-objects-')), file = path.join(folder, 'shop.sqlite');
+  const sql = text => { const db = new DatabaseSync(file); try { return /^select/iu.test(text) ? db.prepare(text).all() : db.exec(text); } finally { db.close(); } };
+  sql(`create table box(id integer primary key, label text);
+    create table item(id integer primary key, box_id integer references box(id), note text);
+    create index item_note on item(note);
+    create view labels as select label from box;
+    create trigger item_seen after insert on item begin update box set label = 'seen'; end;
+    insert into box values (1, 'a'); insert into item values (1, 1, 'x');`);
+  const ran = [], written = [], errors = [], answers = {};
+  let console = '';
+  const editor = uri => ({ document: { uri, languageId: 'sql', getText: () => uri === 'default' ? 'select 1' : '', lineCount: 1, lineAt: () => ({ text: 'select 1', range: { end: new Position(0, 8) } }) },
+    edit: async change => { change({ insert: (_at, text) => { console += text; } }); return true; }, revealRange() {}, insertSnippet: async (snippet, at) => { written.push([snippet.value, at.character]); return true; } });
+  const vscode = { EventEmitter, TreeItem, ThemeIcon, Position, Range, Selection: Range, SnippetString, ProgressLocation: { Notification: 15 }, TreeItemCollapsibleState: { None: 0, Collapsed: 1, Expanded: 2 },
+    workspace: { isTrusted: true, openTextDocument: async uri => editor(uri).document }, env: { clipboard: { writeText: async text => { written.push(text); } } },
+    window: { activeTextEditor: undefined, showTextDocument: async document => editor(document.uri), showErrorMessage: async text => { errors.push(text); },
+      withProgress: async (_options, task) => task({}, { onCancellationRequested: () => ({ dispose() {} }) }) },
+    commands: { executeCommand: async (command, ...values) => {
+      ran.push([command, ...values]);
+      if (command === 'rocketbrain.db.files.newConsole') return 'new';
+      if (command === 'rocketbrain.db.files.openDefaultConsole') vscode.window.activeTextEditor = editor('default');
+      const answer = answers[command]; return typeof answer === 'function' ? answer(...values) : answer;
+    } } };
+  const saved = [{ id: 'lite', revision: 'r1', profile: { id: 'lite', name: 'shop.sqlite', file } }], adapter = { list: () => saved };
+  const source = createSqliteProfileTree(vscode, { adapter }), tree = new SchemaTree({ desktop: true, mysql: false, sampleData: false }, vscode);
+  tree.attachSqliteSource(source);
+  const opened = [], live = createLiveConsoles({ execute: vscode.commands.executeCommand, database: { openLiveTable: async (...values) => { opened.push(values[0]); return 'opened'; } }, sources: {}, sqliteTree: source, sqliteAdapter: adapter });
+  let selected = [];
+  const actions = createTreeObjects(vscode, { dbConnections: { liveConsoles: live }, objectSources: {}, database: { databaseExplorerChildren: row => tree.getChildren(row), selectedDatabaseExplorerItem: () => selected[0], selectedDatabaseExplorerItems: () => selected } });
+  t.after(async () => { tree.dispose(); await fs.rm(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); });
+  const all = async () => below(tree, (await tree.getChildren())[0]);
+  const at = async (place, label) => (await all()).find(row => treePlace(row)?.place === place && (label === undefined || row.label === label));
+  return { tree, vscode, actions, answers, ran, written, errors, opened, sql, all, at, select: rows => { selected = rows; }, console: () => console.replace(/\r/gu, '') };
+}
+const names = sql => sql("select name from sqlite_master where name not like 'sqlite%' order by name").map(row => row.name);
+
+test('every row below a source says its place to the context menu', async t => {
+  const { tree, all, at } = await explorer(t);
+  const places = [...new Set((await all()).map(row => placeValue(treePlace(row))).filter(Boolean))].map(value => value.replace('rocketbrain.tree.sqlite.', ''));
+  assert.deepEqual(places.sort(), ['column', 'columns', 'foreignKey', 'foreignKeys', 'index', 'indexes', 'key', 'keys', 'schema', 'table', 'tables', 'trigger', 'triggers', 'view', 'views']);
+  const row = await at('table', 'box');
+  assert.deepEqual([tree.getTreeItem(row).contextValue, row.contextValue], ['rocketbrain.tree.sqlite.table', 'rocketbrain.sqliteObject'], 'the row keeps what its own actions look for');
+});
+
+test('Drop shows every form of its statements and runs the chosen one', async t => {
+  const { actions, answers, ran, at, sql, select, console } = await explorer(t);
+  answers['rocketbrain.desktop.statements'] = undefined;
+  assert.deepEqual(await actions.drop(await at('tables')), { state: 'cancelled' });
+  const [, asked] = ran.at(-1);
+  assert.deepEqual([asked.title, asked.qualify, asked.reformat, asked.boxes, Object.keys(asked.texts).length], ['Confirm Drop', true, true, ['Use IF EXISTS syntax', 'Use DROP CASCADE syntax'], 12]);
+  assert.equal(asked.texts['auto.0.0'], 'drop table item;\n\ndrop table box;', 'a table that refers to another goes first');
+  assert.equal(asked.texts['always.1.0'], 'drop table if exists main.item;\n\ndrop table if exists main.box;');
+  assert.equal(names(sql).length, 5);
+  // The button at the preview leaves the statement in a console.
+  answers['rocketbrain.desktop.statements'] = { key: 'auto.0.0', text: 'drop index item_note;', console: true };
+  assert.deepEqual(await actions.drop(await at('index', 'item_note')), { state: 'opened-in-console' });
+  assert.equal(console(), 'drop index item_note;\n');
+  assert.equal(names(sql).length, 5);
+  // Only the statements the extension wrote can run.
+  answers['rocketbrain.desktop.statements'] = { key: 'auto.0.0', text: 'drop table box;', console: false };
+  const rows = [await at('view', 'labels'), await at('index', 'item_note')];
+  select(rows);
+  assert.deepEqual(await actions.drop(rows[0]), { state: 'applied' });
+  assert.deepEqual(names(sql), ['box', 'item', 'item_seen']);
+});
+
+test('a statement that fails leaves the others in a console', async t => {
+  const { actions, answers, at, sql, select, errors, console } = await explorer(t);
+  answers['rocketbrain.desktop.statements'] = { key: 'auto.0.0', text: '', console: false };
+  const rows = [await at('index', 'item_note'), await at('view', 'labels'), await at('trigger', 'item_seen')];
+  sql('drop view labels'); select(rows);
+  assert.deepEqual(await actions.drop(rows[0]), { state: 'partial' });
+  assert.match(errors[0], /no such view.*1 of 3 statements ran/u);
+  assert.equal(console(), 'drop view labels;\n\ndrop trigger item_seen;\n');
+});
+
+test('Truncate empties the tables of a folder, one that refers to others first', async t => {
+  const { actions, answers, ran, at, sql } = await explorer(t);
+  answers['rocketbrain.desktop.statements'] = ({ texts }) => ({ key: '', text: texts[''], console: false });
+  assert.deepEqual(await actions.truncate(await at('schema')), { state: 'applied' });
+  assert.deepEqual([ran.find(call => call[0] === 'rocketbrain.desktop.statements')[1].boxes, ran.find(call => call[0] === 'rocketbrain.desktop.statements')[1].texts], [[], { '': 'delete\nfrom item;\n\ndelete\nfrom box;' }]);
+  assert.deepEqual([sql('select * from box').length, sql('select * from item').length], [0, 0]);
+});
+
+test('Rename shows its statements for each name that is typed', async t => {
+  const { actions, answers, at, sql } = await explorer(t), seen = [];
+  const rename = async (place, label, name) => {
+    answers['rocketbrain.desktop.renameObject'] = ({ kind, name: old, preview }) => { seen.push([kind, old, preview, actions.renamePreview(name).text]); return { name }; };
+    return actions.rename(await at(place, label));
+  };
+  assert.deepEqual(await rename('table', 'box', 'crate box'), { state: 'applied' });
+  assert.deepEqual(seen[0], ['table', 'box', 'rocketbrain.db.tree.renamePreview', 'alter table box\n    rename to "crate box";']);
+  await rename('column', 'note', 'remark');
+  assert.equal(seen[1][3], 'alter table item\n    rename column note to remark;');
+  await rename('index', 'item_note', 'by_remark');
+  assert.equal(seen[2][3], 'drop index item_note;\n\ncreate index by_remark\n    on item (remark);');
+  await rename('trigger', 'item_seen', 'after_item');
+  assert.deepEqual(names(sql), ['after_item', 'by_remark', 'crate box', 'item', 'labels']);
+  assert.deepEqual(actions.renamePreview('late'), { error: 'The window was closed.' });
+  await assert.rejects(rename('tables'), /Select an object to rename/u);
+});
+
+test('SQL Scripts writes definitions and templates', async t => {
+  const { actions, at, written, console } = await explorer(t);
+  await actions.copyDdl(await at('index', 'item_note'));
+  assert.equal(written.pop().trim(), 'create index main.item_note\n    on item (note);');
+  await actions.copyDdl(await at('tables'));
+  assert.match(written.pop(), /^create table main\.box\n\([\s\S]*create table main\.item\n\([\s\S]*references box/u);
+  await actions.copyOriginalDdl(await at('view', 'labels'));
+  assert.match(written.pop(), /create view labels as select label from box/iu);
+  await actions.ddlToConsole(await at('schema'));
+  assert.match(console(), /create table box\n[\s\S]*create view labels/iu);
+  await actions.insertRows(await at('table', 'box'));
+  assert.deepEqual(written.pop(), ['\ninsert into ${1:box} (id, label)\nvalues ($2);', 8]);
+  await actions.copyReference(await at('column', 'note'));
+  assert.equal(written.pop(), 'main.item.note');
+});
+
+test('a part of a table opens the data and the definition of its table', async t => {
+  const { actions, at, opened, ran, select } = await explorer(t);
+  assert.equal(await actions.editData(await at('foreignKey')), 'opened');
+  assert.deepEqual([opened[0].table, opened[0].schema], ['item', 'main']);
+  await actions.goToDdl(await at('column', 'note'));
+  assert.deepEqual(ran.at(-1), ['rocketbrain.sqlite.openSavedDefinition', { profileId: 'lite', revision: 'r1', name: 'item', kind: 'table', table: 'item', place: { kind: 'column', name: 'note' } }]);
+  await actions.goToDdl(await at('trigger', 'item_seen'));
+  assert.deepEqual([ran.at(-1)[1].name, ran.at(-1)[1].kind, ran.at(-1)[1].table], ['item_seen', 'trigger', 'item']);
+  // F4 on a data source that was selected a moment ago.
+  select([{ kind: 'sqlite-profile', profileId: 'lite' }]);
+  await actions.editData();
+  assert.deepEqual(ran.at(-1), ['rocketbrain.connections.openFocusedDatabaseObject']);
+});

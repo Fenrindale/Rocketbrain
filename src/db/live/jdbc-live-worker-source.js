@@ -242,6 +242,20 @@ module.exports = oneShot.slice(0, boundary).replace(reader, () => reader + '    
         }
     }
 
+    // Foreign keys: "I" rows lead out of the table, "X" rows come from others that point at it.
+    private static void links(String id, Connection connection, String catalog, String schema, String table, boolean incoming) throws Exception {
+        DatabaseMetaData about = connection.getMetaData();
+        try (ResultSet found = about.getImportedKeys(catalog, schema, table)) {
+            for (int count = 0; count < 500 && found.next(); count++) say(id, "L", "I", found.getString("KEY_SEQ"), maybe(() -> found.getString("FK_NAME"), null),
+                found.getString("PKTABLE_CAT"), found.getString("PKTABLE_SCHEM"), found.getString("PKTABLE_NAME"), found.getString("FKCOLUMN_NAME"), found.getString("PKCOLUMN_NAME"));
+        }
+        if (!incoming) return;
+        try (ResultSet found = about.getExportedKeys(catalog, schema, table)) {
+            for (int count = 0; count < 2000 && found.next(); count++) say(id, "L", "X", found.getString("KEY_SEQ"), maybe(() -> found.getString("FK_NAME"), null),
+                found.getString("FKTABLE_CAT"), found.getString("FKTABLE_SCHEM"), found.getString("FKTABLE_NAME"), found.getString("PKCOLUMN_NAME"), found.getString("FKCOLUMN_NAME"));
+        }
+    }
+
     private static String present(String text) { return text.isEmpty() ? null : text; }
 
     // What Database Explorer reads: the same readers, rows and limits as in the one-shot worker.
@@ -265,6 +279,7 @@ module.exports = oneShot.slice(0, boundary).replace(reader, () => reader + '    
             case "tables" -> tables(id, connection, present(fields[0]), present(fields[1]), Integer.parseInt(fields[2]));
             case "columns" -> columns(id, connection, present(fields[0]), present(fields[1]), present(fields[2]), Integer.parseInt(fields[3]));
             case "keys" -> keys(id, connection, present(fields[0]), present(fields[1]), fields[2]);
+            case "links" -> links(id, connection, present(fields[0]), present(fields[1]), fields[2], "1".equals(fields[3]));
             case "run" -> execute(live, id, fields[0], Integer.parseInt(fields[1]), Integer.parseInt(fields[2]), Long.parseLong(fields[3]));
             case "commit" -> { if (!connection.getAutoCommit()) connection.commit(); live.dirty = false; }
             case "rollback" -> { if (!connection.getAutoCommit()) connection.rollback(); live.dirty = false; }

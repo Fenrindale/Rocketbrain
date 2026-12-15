@@ -5,7 +5,7 @@
 const { Worker, isMainThread, parentPort, workerData } = require('node:worker_threads');
 const readline = require('node:readline');
 
-const { sqliteDefinition } = require('./sqlite-definition');
+const { sqliteDefinition, sqliteScript } = require('./sqlite-definition');
 const { sqliteOutline } = require('./sqlite-outline');
 const CLIP = 512 * 1024;
 const SYSTEM = /^sqlite_/iu;
@@ -56,7 +56,9 @@ function database() {
       const rows = [], result = { columns: about.map(item => ({ name: item.name, typeName: item.type ?? '', nullable: null, precision: 0, scale: 0,
         table: item.table ?? '', schema: item.database ?? '', column: item.column ?? '' })), rows, done: true, truncated: false };
       let count = 0, bytes = 0;
-      const take = row => { const cells = row.map(shown); for (const cell of cells) bytes += cell === null ? 4 : cell.length; return cells; };
+      // An expression has no type of its own; the first value tells it, as it does for a driver.
+      const typed = row => row.forEach((value, at) => { const column = result.columns[at]; if (!column.typeName && column.numeric === undefined && value !== null) column.numeric = typeof value !== 'string' && !(value instanceof Uint8Array); });
+      const take = row => { typed(row); const cells = row.map(shown); for (const cell of cells) bytes += cell === null ? 4 : cell.length; return cells; };
       // A negative skip asks for the last rows: everything is read, and only the end is kept.
       const end = skipRows < 0 ? [] : undefined;
       for (const row of statement.iterate()) {
@@ -80,10 +82,30 @@ function database() {
     isolation() {},
     schemas: () => ({ names: all('PRAGMA database_list').map(item => ({ name: item.name, catalog: null })) }),
     outline: () => ({ outline: sqliteOutline(all) }),
-    definition: ({ name }) => ({ definition: sqliteDefinition(all, name) }),
+    definition: ({ name, options }) => ({ definition: sqliteDefinition(all, name, options) }),
+    script: ({ what, options }) => ({ script: sqliteScript(all, what, options) }),
     tables: ({ schema, limit }) => {
       const found = all('PRAGMA table_list').filter(item => (!schema || item.schema === schema) && !SYSTEM.test(item.name)).sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
       return { tables: found.slice(0, limit).map(item => ({ catalog: null, schema: item.schema, name: item.name, kind: item.type === 'view' ? 'VIEW' : 'TABLE', comment: '' })), truncated: found.length > limit };
+    },
+    // The foreign keys of a table, and with `incoming` those of other tables that point at it.
+    links: ({ schema, table, incoming }) => {
+      const links = [], same = (one, other) => one.toLowerCase() === other.toLowerCase();
+      const primary = name => all(`PRAGMA ${quote(schema)}.table_info(${quote(name)})`).filter(column => column.pk > 0).sort((one, other) => one.pk - other.pk).map(column => column.name);
+      const read = owner => {
+        const found = new Map();
+        for (const part of all(`PRAGMA ${quote(schema)}.foreign_key_list(${quote(owner)})`)) {
+          if (!found.has(part.id)) found.set(part.id, { table: part.table, from: [], to: [] });
+          found.get(part.id).from.push(part.from); found.get(part.id).to.push(part.to);
+        }
+        // A foreign key without columns points at the primary key. SQLite counts the keys from the last one written.
+        return [...found].sort(([one], [other]) => other - one).map(([, link]) => ({ ...link, to: link.to.some(name => name == null) ? primary(link.table) : link.to }));
+      };
+      for (const link of read(table)) links.push({ catalog: null, schema, table: link.table, columns: link.from, referenced: link.to, incoming: false });
+      if (incoming) for (const item of all('PRAGMA table_list').filter(item => item.schema === schema && item.type === 'table' && !SYSTEM.test(item.name)).sort((a, b) => a.name < b.name ? -1 : 1)) {
+        for (const link of read(item.name)) if (same(link.table, table)) links.push({ catalog: null, schema, table: item.name, columns: link.to, referenced: link.from, incoming: true });
+      }
+      return { links: links.filter(link => link.columns.length && link.columns.length === link.referenced.length) };
     },
     columns: ({ schema, table, limit }) => {
       const columns = [];

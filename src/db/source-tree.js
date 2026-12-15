@@ -60,7 +60,7 @@ function createTreeRows(vscode, options = () => defaults) {
   function element(parent, kind, item, at, owner) {
     const detail = options().commentsInsteadOfDetails ? item.comment || undefined : [owner ? `on ${owner}` : '', detailOf(kind, item)].filter(Boolean).join(' ');
     const icon = kind === 'column' ? item.primaryKey ? 'key' : item.foreignKey ? 'references' : ICONS.column : ICONS[kind];
-    return row(parent, nameOf(kind, item), { id: `${kind}:${at}`, kind: 'source-element', icon, description: detail, elementKind: kind, element: item, ...item.row });
+    return row(parent, nameOf(kind, item), { id: `${kind}:${at}`, kind: 'source-element', icon, description: detail, elementKind: kind, element: item, owner, ...item.row });
   }
   /** The folders in a table, or its elements themselves when they are not grouped. */
   function elements(parent, detail, only) {
@@ -77,7 +77,7 @@ function createTreeRows(vscode, options = () => defaults) {
   /** One table or view. `object.row` is what the actions of its engine look for, `details()` reads what is inside it. */
   function objectRow(parent, object, at) {
     const icon = KINDS.find(([kind]) => kind === object.kind)?.[2] ?? 'table';
-    return row(parent, object.name, { id: `${object.kind}:${at}:${object.name}`, kind: 'source-object', icon, tooltip: object.tooltip, description: options().commentsInsteadOfDetails ? object.comment : object.note, ...object.row,
+    return row(parent, object.name, { id: `${object.kind}:${at}:${object.name}`, kind: 'source-object', icon, tooltip: object.tooltip, description: options().commentsInsteadOfDetails ? object.comment : object.note, ...object.row, details: object.details,
       children: self => settled(object.details(), detail => elements(self, detail, options().elementsUnderSchema ? ['column', 'projection'] : undefined)) });
   }
   /** Names that share their start up to the first "_" stand in a folder of that start. */

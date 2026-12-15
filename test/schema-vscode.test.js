@@ -23,3 +23,22 @@ test('hidden dependency acknowledgment is explicit and a rejected default does n
  const h=host();h.database.previewSchemaRename=async request=>({...request,schema:'fixture',reviewId:'ddl',connectionEpoch:7,requiresUnverifiedDependencyApproval:true,expiresAt:Date.now()+120000});
  try{const plan=await h.api.preview({kind:'table',table:'people',newName:'members'});await assert.rejects(h.api.apply(plan.id),/acknowledge/);assert.equal(h.counts.ddlCalls,0);const result=await h.api.apply(plan.id,{allowUnverifiedDependencies:true});assert.equal(result.state,'applied');assert.equal(h.counts.ddlCalls,1);}finally{await h.api.dispose();}
 });
+test('the SQL files that use a name are changed after the database, unless one of them was edited meanwhile', async () => {
+  const h = host(), target = { kind: 'table', database: 'fixture', table: 'people' };
+  try {
+    assert.equal(await h.api.sourceRename(target, 'members'), undefined);
+    h.sqlAnalysis.findCatalogReferences = async () => ({ coverage: { complete: true }, references: [{}] });
+    const document = { version: 3 };
+    h.vscode.workspace.openTextDocument = async () => document;
+    h.sqlAnalysis.planCatalogRename = async () => ({ id: 'source', documents: [{ uri: 'file:///query.sql', version: 3, edits: [{}] }] });
+    const files = await h.api.sourceRename(target, 'members');
+    assert.equal(h.counts.sourceCalls, 0);
+    assert.equal(await files.write(), true);
+    assert.equal(h.counts.sourceCalls, 1);
+    document.version = 4;
+    assert.equal(await files.write(), false);
+    h.sqlAnalysis.planCatalogRename = async () => { throw Error('incomplete'); };
+    assert.equal(await (await h.api.sourceRename(target, 'members')).write(), false);
+    assert.deepEqual(h.counts, { ddlCalls: 0, sourceCalls: 1, refreshCalls: 0 });
+  } finally { await h.api.dispose(); }
+});

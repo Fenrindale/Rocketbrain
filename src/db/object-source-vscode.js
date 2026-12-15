@@ -6,7 +6,9 @@ const { inspectSequence, sequenceDetailsText } = require('./sequence-details');
 const { searchDatabaseText, textHash } = require('./unified-search');
 const { sourceTokens, sourceRange } = require('./sql-analysis');
 const { ddlDefinitionLocation, ddlUsageTargetAt } = require('./sql-ddl-location');
-const { renderManagedTable } = require('./managed-table-definition');
+const { renderDefinition, mysqlScript } = require('./managed-table-definition');
+const { mysqlName } = require('./mysql-ddl');
+const { placeOf } = require('./table-ddl');
 const { isApplicationSchema, limits: viewImpactLimits } = require('./view-impact');
 const { registerViewImpact } = require('./view-impact-vscode');
 const { registerCatalogUsages } = require('./catalog-usages-vscode');
@@ -20,8 +22,8 @@ function displayPathPart(value) {
 
 function managedTablePath(object, sourceLabel) {
   const label = displayPathPart(sourceLabel);
-  return '/Database/' + label + '/' + displayPathPart(object.schema) + (object.kind === 'view' ? '/views/' : '/tables/') +
-    displayPathPart(object.name);
+  const folder = { view: 'views', trigger: 'triggers', procedure: 'routines', function: 'routines' }[object.kind] ?? 'tables';
+  return '/Database/' + label + '/' + displayPathPart(object.schema) + '/' + folder + '/' + displayPathPart(object.name);
 }
 const maxDocuments = 16;
 const invalidated = '-- This database source is no longer available on the current connection. Open the object source again.';
@@ -217,7 +219,7 @@ function registerObjectSources(vscode, { database, captureFileUsages, savedSourc
 
   async function loadManagedSource(query, context, object, sqlMode) {
     const value = await loadSource(query, context, object);
-    if (object.kind === 'table') value.displayText = await renderManagedTable(value, query, sqlMode);
+    if (object.kind === 'table') value.displayText = await renderDefinition(value, query);
     return value;
   }
 
@@ -380,8 +382,11 @@ function registerObjectSources(vscode, { database, captureFileUsages, savedSourc
     return { documentUri: document.uri.toString() };
   }
 
-  /** Opens a table of the MySQL or MariaDB source that Database Explorer shows, with the caret on its name or on that of a column. */
-  async function openTableDefinition(object, column) {
+  /**
+   * Opens an object of the MySQL or MariaDB source that Database Explorer shows, with the caret on its name. `place` is { kind, name } of a
+   * part of a table, whose name gets the caret; one without a name there leaves it at the start. `owner` is the table of a trigger.
+   */
+  async function openTableDefinition(object, place, owner) {
     const profile = database.activeConnectionProfile(), execute = (...command) => vscode.commands.executeCommand(...command);
     const shown = () => database.activeConnectionProfile()?.id === profile.id;
     const connect = async () => {
@@ -390,12 +395,22 @@ function registerObjectSources(vscode, { database, captureFileUsages, savedSourc
     };
     const read = async () => {
       await connect();
-      const { value } = await inspect((query, context) => loadManagedSource(query, context, object));
-      const anchor = ddlDefinitionLocation({ ...value, source: value.displayText }, column && { kind: 'column', name: column });
-      return { text: value.displayText, raw: value.source, at: anchor?.start, dialect: value.dialect, settings: value.settings };
+      const { value } = await inspect(async (query, context) => { const loaded = await loadSource(query, context, object); return { ...loaded, text: await renderDefinition(loaded, query) }; });
+      const { kind, name } = place ?? object, at = name === undefined ? 0 : placeOf(value.text, kind, mysqlName(name, value.dialect, 'IGNORE_SPACE')) || (place ? 0 : placeOf(value.text, kind, '`' + name.replaceAll('`', '``') + '`'));
+      return { text: value.text, raw: value.source, at, dialect: value.dialect, settings: value.settings };
     };
     return openSourceDefinition({ key: 'mysql:' + profile.id, object, source: profile.name, read, alive: () => !disposed, shown,
-      openData: async () => { await connect(); return execute('rocketbrain.openTable', object.name); } });
+      openData: async () => {
+        await connect();
+        if (['procedure', 'function'].includes(object.kind)) throw Error('A routine has no rows to show.');
+        return database.openMysqlObjectData({ schema: object.schema, ...(owner ?? { name: object.name, kind: object.kind }) });
+      } });
+  }
+
+  /** Statements that make what a row of Database Explorer stands for, see mysqlScript. */
+  async function script(what, options) {
+    const { value } = await inspect((query, context) => mysqlScript(what, query, object => loadSource(query, context, object), options));
+    return value;
   }
 
   async function openSequenceDetails(object, frame = generation) {
@@ -435,7 +450,7 @@ function registerObjectSources(vscode, { database, captureFileUsages, savedSourc
     if (item?.table?.name) {
       const schema = database.catalogSnapshot()?.database;
       if (desktop && item.table.kind === 'table' && database.activeConnectionProfile?.()) {
-        return openTableDefinition({ schema, name: item.table.name, kind: 'table' }, item.column?.name);
+        return openTableDefinition({ schema, name: item.table.name, kind: 'table' }, item.column && { kind: 'column', name: item.column.name });
       }
       return open({ schema, name: item.table.name, kind: item.table.kind }, frame);
     }
@@ -592,6 +607,7 @@ function registerObjectSources(vscode, { database, captureFileUsages, savedSourc
     definition,
     definitionForManagedConsole,
     openTableDefinition,
+    script,
     columnOrigin,
     openSequenceDetails,
     search(options, assertActive = () => {}) {

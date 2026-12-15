@@ -3,6 +3,7 @@
 const { randomUUID } = require('node:crypto');
 const { gridSource } = require('./db/grid-source');
 const { gridStatements, previewText, quoteName, writable } = require('./db/grid-statements');
+const { relationsOf, relationWhere } = require('./live-relations');
 
 const rowsOf = changes => {
   if (!changes || !['updates', 'inserts', 'deletes'].every(key => Array.isArray(changes[key])) || Buffer.byteLength(JSON.stringify(changes), 'utf8') > 1024 * 1024) throw Error('The changes of this grid cannot be read. Reload the page.');
@@ -18,6 +19,7 @@ class LiveGrid {
   constructor({ results, withSession, ask, changed = () => {} }) {
     Object.assign(this, { results, withSession, ask, changed });
     this.grids = new Map();
+    this.links = new WeakMap();
   }
   has(id) { return this.grids.has(id); }
   forget(id) { this.grids.delete(id); }
@@ -36,7 +38,7 @@ class LiveGrid {
         result.edit = { ...base, table: source.table, canEdit: false, columns: result.columns.map(name => ({ name, type: '', kind: 'text', nullable: true, editable: false, insertable: false })) };
         return;
       }
-      result.edit = { ...base, table: table.table, schema: table.schema, canEdit: !table.readOnly, keySize: table.keySize,
+      result.edit = { ...base, table: table.table, schema: table.schema, ...(table.catalog && { catalog: table.catalog }), relations: Boolean(console.openRelated), canEdit: !table.readOnly, keySize: table.keySize,
         name: (table.current || !table.schema ? '' : quoteName(table.schema, console.dialect) + '.') + quoteName(table.table, console.dialect),
         columns: columns.map(column => ({ ...column, sqlName: quoteName(column.name, console.dialect), editable: !column.generated, insertable: !column.generated, required: false })) };
     } catch { /* The result stays as it is. */ }
@@ -49,6 +51,7 @@ class LiveGrid {
     const record = this.results.history.find(item => item.id === id);
     if (!record?.result?.edit?.direct) { this.grids.delete(id); return; }
     this.grids.set(id, console);
+    void this._related(record, console);
     this.results.editState(id, { readOnly: false, hasDraft: false, draftCount: 0, draftRevision: 0, review: undefined, gridError: undefined });
   }
 
@@ -60,6 +63,37 @@ class LiveGrid {
   openDefinition(id) {
     const { console, record } = this._open(id), { schema, table } = record.result.edit;
     return console.openDefinition({ schema, name: table });
+  }
+
+  _links({ service, sessionId }, { table, schema, catalog }) {
+    const links = Promise.resolve(service.gridLinks({ table, schema, catalog }, sessionId)), known = this.links.get(service) ?? new Map();
+    this.links.set(service, known.set(JSON.stringify([catalog, schema, table]), links));
+    return links;
+  }
+  /** Tells the grid which columns lead to other tables. A console of a JDBC source is not kept waiting for it; there a key column counts. */
+  async _related(record, console) {
+    const { edit } = record.result;
+    if (!console.openRelated || !edit.table || !console.service.gridLinks || !console.table && !['sqlite', 'mysql', 'mariadb'].includes(console.dialect)) return;
+    try {
+      const links = await (this.links.get(console.service)?.get(JSON.stringify([edit.catalog, edit.schema, edit.table])) ?? this._links(console, edit));
+      const relatedColumns = edit.columns.filter(column => relationsOf(links, column.name, edit.columns).length).map(column => column.name);
+      if (record.result.edit === edit && JSON.stringify(record.relatedColumns) !== JSON.stringify(relatedColumns)) this.results.editState(record.id, { relatedColumns });
+    } catch { /* F4 reads them again and tells what is wrong. */ }
+  }
+  /**
+   * Related Rows: the data of the table a foreign key of the cell's column leads to, filtered by the chosen rows. One table opens
+   * at once. Of several the answer is the list to choose from, and the grid asks again with `target`, the place of the chosen one.
+   */
+  async related(id, { modelId, column, rowIds, target }) {
+    const { console, record } = this._open(id), { edit, rows } = record.result, name = edit.columns[column]?.name;
+    if (edit.modelId !== modelId || !edit.table || !name || !console.openRelated) return undefined;
+    const chosen = (Array.isArray(rowIds) ? rowIds.slice(0, 500) : []).map(rowId => rows[edit.rowIds.indexOf(rowId)]);
+    if (!chosen.length || !chosen.every(Boolean)) throw Error('The rows changed. Choose the cell again.');
+    const links = relationsOf(await this._links(console, edit), name, edit.columns);
+    const link = links.length === 1 ? links[0] : links[target];
+    if (!link) return links.length ? links.map(item => ({ table: item.table, columns: item.incoming ? item.referenced : item.columns })) : undefined;
+    await console.openRelated({ name: link.table, schema: link.schema ?? undefined, catalog: link.catalog ?? undefined, kind: 'table' }, relationWhere(link, { shown: edit.columns, rows: chosen, dialect: console.dialect }));
+    return undefined;
   }
 
   _open(id) {

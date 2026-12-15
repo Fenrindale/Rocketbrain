@@ -4,8 +4,8 @@
 // and from the text that made it; a view keeps its own text. The layout is the one recorded in _local/qa-0312/observed.md.
 
 const { pieces, parts, closing, plain } = require('./sqlite-outline');
+const { HEADER, constraint, addConstraint, createTable, createIndex, inOrder, placeOf } = require('../table-ddl');
 
-const HEADER = '-- auto-generated definition\n';
 // Names SQLite does not take without quotes.
 const RESERVED = new Set(('ADD ALL ALTER AND AS AUTOINCREMENT BETWEEN CASE CHECK COLLATE COMMIT CONSTRAINT CREATE DEFAULT DEFERRABLE DELETE DISTINCT DROP ELSE ESCAPE EXCEPT EXISTS ' +
   'FOREIGN FROM GROUP HAVING IN INDEX INSERT INTERSECT INTO IS ISNULL JOIN LIMIT NOT NOTHING NOTNULL NULL ON OR ORDER PRIMARY REFERENCES RETURNING SELECT SET TABLE THEN TO TRANSACTION ' +
@@ -134,59 +134,52 @@ function tableParts(sql) {
   return found;
 }
 
-/** A constraint with its name above it, when it has one. The lines of the clause go four places deeper then. */
-function constraint(name, lines, indent) {
-  const pad = ' '.repeat(indent);
-  return name === undefined ? lines.map(line => pad + line) : [`${pad}constraint ${quoted(name)}`, ...lines.map(line => `${pad}    ${line}`)];
-}
+const constraintOf = (name, lines, indent) => constraint(name === undefined ? undefined : quoted(name), lines, indent);
 const keyLines = (word, key, inline) => [word + (inline ? key.columns[0].more && ` ${key.columns[0].more}` : ` (${key.columns.map(one => quoted(one.name) + (one.more && ` ${one.more}`)).join(', ')})`),
   ...(key.conflict ? [`    ${key.conflict}`] : [])];
+const missing = part => Error(`${part.name ?? 'This part'} is no longer in the table. Refresh Database Explorer.`);
 
-/** `info` are the rows of table_xinfo and `keysOf` gives the primary key of a table. */
-function tableDefinition({ name, sql, info, keysOf = () => [] }) {
-  const made = tableParts(sql), shown = info.filter(column => column.hidden !== 1);
+/**
+ * `info` are the rows of table_xinfo and `keysOf` gives the primary key of a table. `prefix` is the schema in front of its own name, with its dot;
+ * SQLite takes none in front of the table another one refers to or an index is on.
+ * `only`: { kind: 'key' | 'foreignKey' | 'check', name, columns, primary, text } asks for the statement that adds this part.
+ */
+function tableDefinition({ name, sql, info, keysOf = () => [], prefix = '', only }) {
+  const made = tableParts(sql), shown = info.filter(column => column.hidden !== 1), parts = [];
   const rows = shown.map(column => {
     const own = made.columns.get(column.name.toLowerCase()) ?? { type: column.type ?? '', initial: column.dflt_value ?? undefined };
-    return { name: column.name, label: quoted(column.name), type: own.type, initial: own.initial, generated: own.generated, collate: own.collate, notNull: column.notnull === 1, below: [] };
+    return { name: column.name, label: quoted(column.name), type: own.type, initial: own.initial, more: [own.collate && `collate ${own.collate}`, own.generated].filter(Boolean).join(' '),
+      mark: column.notnull === 1 ? 'not null' : undefined, below: [] };
   });
   const rowOf = key => key.columns.length === 1 ? rows.find(row => row.name.toLowerCase() === (key.columns[0].name ?? key.columns[0]).toLowerCase()) : undefined;
-  const inList = [];
-  if (made.primary) {
-    const row = rowOf(made.primary);
-    if (row) row.below.push(...constraint(made.primary.name, keyLines('primary key', made.primary, true), 8));
-    else inList.push(constraint(made.primary.name, keyLines('primary key', made.primary), 4));
-  }
-  for (const key of made.unique) {
-    const row = rowOf(key);
-    if (row) row.below.push(...constraint(key.name, keyLines('unique', key, true), 8));
-    else inList.push(constraint(key.name, keyLines('unique', key), 4));
+  const list = [];
+  const keep = (kind, item, lines) => { parts.push({ kind, name: item.name, columns: item.columns?.map(one => one.name ?? one), primary: item.primary, text: item.text, lines: constraintOf(item.name, lines, 4) }); return lines; };
+  for (const [key, word] of [...(made.primary ? [[{ ...made.primary, primary: true }, 'primary key']] : []), ...made.unique.map(key => [key, 'unique'])]) {
+    const row = rowOf(key), whole = keep('key', key, keyLines(word, key));
+    if (row) row.below.push(...constraintOf(key.name, keyLines(word, key, true), 8)); else list.push(constraintOf(key.name, whole, 4));
   }
   const links = made.foreign.map(link => {
     const referenced = link.referenced && !same(link.referenced, keysOf(link.table)) ? ` (${link.referenced.map(quoted).join(', ')})` : '';
     const actions = link.actions.join(' '), plainAction = link.actions.length === 1 && !link.defer ? '    ' : '', row = rowOf(link);
-    const lines = [`${row ? '' : `foreign key (${link.columns.map(quoted).join(', ')}) `}references ${quoted(link.table)}${referenced}`,
-      ...[actions, link.defer].filter(Boolean).map(line => plainAction + line)];
-    return { row, lines: constraint(link.name, lines, row ? 8 : 4) };
+    const target = `references ${quoted(link.table)}${referenced}`, more = [actions, link.defer].filter(Boolean).map(line => plainAction + line);
+    const whole = keep('foreignKey', link, [`foreign key (${link.columns.map(quoted).join(', ')}) ${target}`, ...more]);
+    return { row, lines: constraintOf(link.name, row ? [target, ...more] : whole, row ? 8 : 4) };
   }).reverse();
-  for (const { row, lines } of links) if (row) row.below.push(...lines); else inList.push(lines);
+  for (const { row, lines } of links) if (row) row.below.push(...lines); else list.push(lines);
   for (const check of [...made.checks.filter(check => check.name === undefined), ...made.checks.filter(check => check.name !== undefined).sort((one, other) => one.name < other.name ? -1 : 1)]) {
-    inList.push(constraint(check.name, [`check ${check.text}`], 4));
+    list.push(constraintOf(check.name, keep('check', check, [`check ${check.text}`]), 4));
   }
-  const widest = (list, of) => Math.max(0, ...list.map(row => of(row).length));
-  const names = widest(rows, row => row.label), types = widest(rows.filter(row => row.initial !== undefined), row => row.type);
-  for (const row of rows) {
-    row.head = [row.initial !== undefined ? `${row.type.padEnd(types)} default ${row.initial}`.trimStart() : row.type, row.collate && `collate ${row.collate}`, row.generated].filter(Boolean).join(' ');
+  const title = prefix + quoted(name);
+  if (only) {
+    const ofKind = parts.filter(part => part.kind === only.kind), found = only.name !== undefined && ofKind.find(part => part.name !== undefined && part.name.toLowerCase() === only.name.toLowerCase()) ||
+      only.columns && ofKind.find(part => part.columns && same(part.columns, only.columns) && (only.kind !== 'key' || Boolean(part.primary) === Boolean(only.primary))) || only.text && ofKind.find(part => part.text === only.text);
+    if (!found) throw missing(only);
+    return addConstraint(title, found.lines);
   }
-  const heads = widest(rows.filter(row => row.notNull), row => row.head);
-  const columns = rows.map(row => {
-    const head = row.notNull ? `${row.head.padEnd(heads)}${heads ? ' ' : ''}not null` : row.head;
-    return [`    ${head ? `${row.label.padEnd(names)} ${head}` : row.label}`, ...row.below];
-  });
-  const options = made.options.length ? `)\n    ${made.options.join(', ')};` : ');';
-  return `create table ${quoted(name)}\n(\n${[...columns, ...inList].map(lines => lines.join('\n')).join(',\n')}\n${options}\n\n`;
+  return createTable(title, { rows, list, options: made.options.length ? [made.options.join(', ')] : [] });
 }
 
-function indexDefinition(sql) {
+function indexDefinition(sql, prefix = '', renamed) {
   const list = pieces(sql), on = list.findIndex((item, at) => at > 1 && item.word === 'ON'), open = list.findIndex((item, at) => at > on && item.text === '(');
   if (on < 0 || open < 0) return `${sql};\n\n`;
   const { items, end } = parts(list, open), where = list.findIndex((item, at) => at > end && item.word === 'WHERE');
@@ -196,37 +189,83 @@ function indexDefinition(sql) {
     if (to > 2 && item[to - 2].word === 'COLLATE') { collate = ` collate ${collation(plain(item[to - 1].text))}`; to -= 2; }
     return { text: (to === 1 ? quoted(plain(item[0].text)) : spaced(sql, item.slice(0, to))) + collate, order };
   });
-  const directed = columns.some(column => column.order === 'desc');
-  const unique = list[1].word === 'UNIQUE' ? 'unique ' : '';
-  return `create ${unique}index ${quoted(plain(list[on - 1].text))}\n    on ${quoted(plain(list[on + 1].text))} (${columns.map(({ text, order }) => directed ? `${text} ${order || 'asc'}` : text).join(', ')})` +
-    `${where < 0 ? '' : `\n    where ${spaced(sql, list.slice(where + 1).filter(item => item.text !== ';'))}`};\n\n`;
+  return createIndex(prefix + quoted(renamed ?? plain(list[on - 1].text)), quoted(plain(list[on + 1].text)), { kind: list[1].word === 'UNIQUE' ? 'unique' : '', columns,
+    more: where < 0 ? [] : [`where ${spaced(sql, list.slice(where + 1).filter(item => item.text !== ';'))}`] });
 }
 
-function virtualDefinition(name, sql) {
+function virtualDefinition(name, sql, prefix = '') {
   const list = pieces(sql), using = list.findIndex(item => item.word === 'USING'), open = list.findIndex((item, at) => at > using && item.text === '(');
-  const head = `create virtual table ${quoted(name)} using ${list[using + 1]?.text ?? ''}`;
+  const head = `create virtual table ${prefix}${quoted(name)} using ${list[using + 1]?.text ?? ''}`;
   if (open < 0) return `${head};\n\n`;
   const { items } = parts(list, open);
   return `${head}\n(\n${items.map(item => `    ${sql.slice(item[0].start, item.at(-1).end)}`).join(',\n')}\n);\n\n`;
 }
 
-/** `all` runs a statement and gives its rows as objects. The name of the object stands at `at` in the text. */
-function sqliteDefinition(all, name, schema = 'main') {
-  const where = `"${String(schema).replaceAll('"', '""')}"`, table = /^sqlite_(?:master|schema)$/iu.test(name) ? 'sqlite_schema' : name;
-  const xinfo = of => all(`PRAGMA ${where}.table_xinfo("${String(of).replaceAll('"', '""')}")`);
+const own = sql => `${sql.trimEnd()};\n\n`, virtual = object => /^\s*CREATE\s+VIRTUAL\b/iu.test(object.sql ?? '');
+/** What the definitions of one schema need of SQLite. `all` runs a statement and gives its rows as objects. */
+function schemaReader(all, schema) {
+  const where = `"${String(schema).replaceAll('"', '""')}"`, xinfo = of => all(`PRAGMA ${where}.table_xinfo("${String(of).replaceAll('"', '""')}")`);
   const keysOf = of => xinfo(of).filter(column => column.pk > 0).sort((one, other) => one.pk - other.pk).map(column => column.name);
-  const found = all(`SELECT type, name, sql FROM ${where}.sqlite_schema WHERE type IN ('table','view') AND name = ? COLLATE NOCASE`, name)[0];
-  if (!found && table !== 'sqlite_schema') throw Error(`There is no table or view ${name}.`);
-  let text;
-  if (found?.type === 'view') text = `${found.sql.trimEnd()};\n\n`;
-  else if (/^\s*CREATE\s+VIRTUAL\b/iu.test(found?.sql ?? '')) text = HEADER + virtualDefinition(found.name, found.sql);
-  else {
-    const indexes = found ? all(`SELECT name, sql FROM ${where}.sqlite_schema WHERE type = 'index' AND tbl_name = ? AND sql IS NOT NULL ORDER BY name`, found.name) : [];
-    text = HEADER + tableDefinition({ name: found?.name ?? 'sqlite_master', sql: found?.sql ?? '', info: xinfo(table), keysOf }) + indexes.map(index => indexDefinition(index.sql)).join('');
-  }
-  // The caret goes to the name.
-  const before = /^(?:--[^\n]*\n)?\s*create\s+(?:temp(?:orary)?\s+)?(?:virtual\s+)?(?:table|view)\s+/iu.exec(text);
-  return { name: found?.name ?? 'sqlite_master', kind: found?.type === 'view' ? 'view' : 'table', text, at: before?.[0].length ?? 0 };
+  return {
+    find: (name, types) => all(`SELECT type, name, tbl_name, sql FROM ${where}.sqlite_schema WHERE type IN (${types.map(type => `'${type}'`).join(', ')}) AND name = ? COLLATE NOCASE`, name)[0],
+    objects: () => all(`SELECT type, name, sql FROM ${where}.sqlite_schema WHERE type IN ('table', 'view')`),
+    /** A table with its indexes, or a part of it. */
+    table(object, { prefix = '', only } = {}) {
+      if (virtual(object)) return virtualDefinition(object.name, object.sql, prefix);
+      const system = object.name === 'sqlite_master', text = tableDefinition({ name: object.name, sql: object.sql ?? '', info: xinfo(system ? 'sqlite_schema' : object.name), keysOf, prefix, only });
+      const indexes = only || system ? [] : all(`SELECT name, sql FROM ${where}.sqlite_schema WHERE type = 'index' AND tbl_name = ? AND sql IS NOT NULL ORDER BY name`, object.name);
+      return text + indexes.map(index => indexDefinition(index.sql, prefix)).join('');
+    }
+  };
 }
 
-module.exports = { sqliteDefinition, tableDefinition, indexDefinition, virtualDefinition };
+/** The text of a table, view or trigger for the DDL editor. The name of the object, or of the part `place` names, stands at `at` in it. */
+function sqliteDefinition(all, name, { schema = 'main', kind, place } = {}) {
+  const read = schemaReader(all, schema), master = /^sqlite_(?:master|schema)$/iu.test(name), found = master ? { type: 'table', name: 'sqlite_master' } : read.find(name, kind === 'trigger' ? ['trigger'] : ['table', 'view']);
+  if (!found) throw Error(`There is no ${kind ?? 'table or view'} ${name}.`);
+  const text = found.type === 'table' ? HEADER + read.table(found) : own(found.sql), at = place && place.name !== undefined && found.type !== 'trigger' ? placeOf(text, place.kind, quoted(place.name)) : placeOf(text, found.type, quoted(found.name));
+  return { name: found.name, kind: found.type, text, at: place && place.name === undefined ? 0 : at };
+}
+
+/**
+ * Statements that make what a row of Database Explorer stands for. `what`: { kind, name, table, columns, primary, text } with the kinds schema,
+ * tables, views, table, view, index, trigger, key, foreignKey and check. `original` gives the text the file holds instead, `renamed` the
+ * statement that makes a view, index or trigger under another name.
+ */
+function sqliteScript(all, what, { schema = 'main', original = false, renamed } = {}) {
+  const read = schemaReader(all, schema), { kind } = what, wanted = name => what.names === undefined || what.names.includes(name);
+  if (['schema', 'tables', 'views'].includes(kind)) {
+    // Virtual tables have a folder of their own, which names them.
+    const inside = object => kind === 'schema' ? !/^sqlite_/iu.test(object.name) : wanted(object.name) && (kind === 'views') === (object.type === 'view') && (what.names !== undefined || !virtual(object));
+    const objects = read.objects().filter(inside);
+    if (kind === 'tables' && wanted('sqlite_master')) objects.push({ type: 'table', name: 'sqlite_master' });
+    const prefix = kind === 'schema' ? '' : `${quoted(schema)}.`, tables = inOrder(objects.filter(object => object.type === 'table' && !virtual(object)), object => tableParts(object.sql ?? '').foreign.map(link => link.table));
+    const views = objects.filter(object => object.type === 'view').sort((one, other) => one.name < other.name ? -1 : 1), others = objects.filter(virtual);
+    if (original) return [...tables, ...views, ...others].filter(object => object.sql).map(object => own(object.sql)).join('');
+    return [...tables.map(object => read.table(object, { prefix })), ...views.map(object => own(object.sql)), ...others.map(object => read.table(object, { prefix }))].join('');
+  }
+  const prefix = `${quoted(schema)}.`, master = what.name === 'sqlite_master' || what.table === 'sqlite_master';
+  const found = master ? { type: 'table', name: 'sqlite_master' } : ['key', 'foreignKey', 'check'].includes(kind) ? read.find(what.table, ['table']) : read.find(what.name, [kind]);
+  if (!found) {
+    // SQLite makes the indexes of keys itself.
+    if (kind === 'index' && what.columns && !original) return createIndex(prefix + quoted(what.name), prefix + quoted(what.table), { kind: what.unique ? 'unique' : '', columns: what.columns.map(name => ({ text: quoted(name), order: '' })) });
+    throw Error(`${what.name ?? what.table} is no longer in the file. Refresh Database Explorer.`);
+  }
+  if (renamed !== undefined) return renamedText(found, renamed);
+  if (['key', 'foreignKey', 'check'].includes(kind)) return read.table(found, { prefix, only: what });
+  if (original) { if (!found.sql) throw Error(`SQLite keeps no text for ${found.name}.`); return own(found.sql); }
+  return kind === 'table' ? read.table(found, { prefix }) : kind === 'index' && found.sql ? indexDefinition(found.sql, prefix) : kind === 'index' ? sqliteScriptOfKey(found, what, prefix) : own(found.sql);
+}
+/** The stored text of an object with another name. Its name follows the words CREATE [UNIQUE | TEMP] VIEW | INDEX | TRIGGER [IF NOT EXISTS] [schema.]. */
+function renamedText(object, name) {
+  if (!object.sql || object.type === 'table') throw Error(`${object.name} cannot be renamed.`);
+  if (object.type === 'index') return indexDefinition(object.sql, '', name);
+  const list = pieces(object.sql);
+  let at = list.findIndex(item => ['VIEW', 'TRIGGER'].includes(item.word)) + 1;
+  if (list[at].word === 'IF') at += 3;
+  if (list[at + 1]?.text === '.') at += 2;
+  return own(object.sql.slice(0, list[at].start) + quoted(name) + object.sql.slice(list[at].end));
+}
+const sqliteScriptOfKey = (found, what, prefix) => createIndex(prefix + quoted(found.name), prefix + quoted(found.tbl_name), { kind: 'unique', columns: (what.columns ?? []).map(name => ({ text: quoted(name), order: '' })) });
+
+module.exports = { sqliteName: quoted, sqliteDefinition, sqliteScript, tableDefinition, indexDefinition, virtualDefinition };

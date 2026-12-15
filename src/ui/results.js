@@ -3652,6 +3652,8 @@
     const left = pending?.kind === 'default' || row.inserted && !pending ? untouchedValue(column, pending) : undefined;
     presentValue(cell, left ?? value);
     if (left) cell.classList.add('null');
+    // The values of a column of numbers stand at its right end, an empty one too.
+    if (directEditing(record)) cell.classList.toggle('numeric', Boolean(record.chart?.numeric?.includes(index)) && !(typeof value === 'string' && !Number.isFinite(Number(value))));
     if (!pending && !row.inserted) presentBoolean(cell, record, index, value);
     const display = !pending && !row.inserted && value !== null ? columnDisplayType(record, index) : 'number';
     const shown = display !== 'number' && timestampText(value, display);
@@ -4636,7 +4638,8 @@
         revision: record.chart?.revision, column: position.column })), 'Ctrl+Alt+B', parent);
       add('Row…', record.result.rows.length > 0, run(() => openRowPicker(record, position)), 'Ctrl+G', parent);
       separator(parent);
-      add('Related Rows', Boolean(related && !related.disabled), run(() => related.click()), 'F4', parent);
+      if (directEditing(record)) add('Related Rows', leadsToRows(record, position), run(() => openRelatedRows(record, position)), 'F4', parent);
+      else add('Related Rows', Boolean(related && !related.disabled), run(() => related.click()), 'F4', parent);
       add('Open URL', linkKind === 'url', run(() => openCellQuickLink(record, position, 'url', 'f4')), 'F4', parent);
       add('Open File URI', linkKind === 'file', run(() => openCellQuickLink(record, position, 'file', 'f4')), 'F4', parent);
     });
@@ -4840,6 +4843,51 @@
 
   // DataGrip's Data Extractors popup. The chosen extractor is what Export Table to Clipboard writes; rows Rocketbrain does
   // not provide yet are shown disabled in their places.
+  // Whether the column of a cell is part of a foreign key, or of a key that another table points at.
+  function leadsToRows(record, position) {
+    const { edit } = record.result, column = edit.columns[position?.column];
+    if (!edit.relations || !column || position.inserted) return false;
+    return record.relatedColumns ? record.relatedColumns.includes(column.name) : Boolean(column.foreignKey || column.primaryKey);
+  }
+  function openRelatedRows(record, position, target) {
+    if (!position || position.inserted || !record.result.edit.relations) return;
+    const rows = target?.rowIds ?? selectedGridRows(record).filter(row => !row.inserted).map(row => row.rowId);
+    send('openRelatedRows', { modelId: record.result.edit.modelId, column: position.column, rowIds: rows.length ? rows : [position.rowId], ...(target && { target: target.index }) });
+  }
+  // Choose Target: the tables the column of the cell leads to, below the cell.
+  function chooseRelatedTarget({ id, modelId, column, rowIds, targets }) {
+    const record = current();
+    if (record?.id !== id || record.result?.edit?.modelId !== modelId || !Array.isArray(targets)) return;
+    const position = { column, rowId: rowIds[0] }, cell = gridTabCell?.isConnected && cellPositions.get(gridTabCell)?.column === column ? gridTabCell : $('grid');
+    closeDataExtractors();
+    const popup = document.createElement('div'), title = document.createElement('div'), note = document.createElement('div');
+    popup.id = 'result-extractor-popup';
+    popup.className = 'result-related-popup';
+    popup.setAttribute('role', 'menu');
+    popup.setAttribute('aria-label', 'Choose Target');
+    title.className = 'result-extractor-title';
+    title.textContent = 'Choose Target';
+    note.className = 'result-extractor-note';
+    note.textContent = 'Ctrl+Q shows what is known about the cell';
+    popup.append(title, ...targets.map(({ table, columns }, index) => {
+      const button = document.createElement('button'), mark = document.createElement('span'), name = document.createElement('span'), part = document.createElement('span');
+      button.type = 'button'; button.tabIndex = -1;
+      button.setAttribute('role', 'menuitem');
+      mark.className = 'result-related-table';
+      name.textContent = table + ':';
+      part.className = 'result-related-columns';
+      part.textContent = '(' + columns.join(', ') + ')';
+      button.append(mark, name, part);
+      button.onclick = () => { closeDataExtractors(true); openRelatedRows(record, position, { rowIds, index }); };
+      return button;
+    }), note);
+    document.body.append(popup);
+    extractorCell = cell;
+    const at = cell.getBoundingClientRect();
+    popup.style.left = Math.max(4, Math.min(at.left, innerWidth - popup.offsetWidth - 4)) + 'px';
+    popup.style.top = Math.max(4, Math.min(cell === $('grid') ? at.top : at.bottom, innerHeight - popup.offsetHeight - 4)) + 'px';
+    popup.querySelector('button').focus({ preventScroll: true });
+  }
   function closeDataExtractors(restoreFocus = false) {
     const popup = document.getElementById('result-extractor-popup');
     if (!popup) return;
@@ -5844,6 +5892,7 @@
       th.scope = 'col';
       th.dataset.resultColumn = String(index);
       const info = result.edit?.columns[index];
+      if (direct && info) th.dataset.columnMark = info.primaryKey ? 'primary' : info.foreignKey ? 'foreign' : 'plain';
       if (info) th.title = `${info.type}${info.primaryKey ? ' · primary key (updates disabled)' : ''}${info.generated ? ' · generated (read only)' : ''}`;
       if (columnSortable(active, index)) {
         const name = result.columns[index];
@@ -6193,7 +6242,8 @@
     const mode = active.readOnly ? 'read only' : result.state?.autocommit ? 'writes · auto commit' : 'writes · manual commit';
     const transaction = result.state?.inTransaction ? ' · transaction active when completed' : '';
     $('status').textContent = `${result.columns.length ? `${result.rowCount} ${result.rowCount === 1 ? 'row' : 'rows'}` : `${result.affectedRows || 0} ${result.affectedRows === 1 ? 'row' : 'rows'} affected`}${result.truncated ? ' · limit reached, more rows available' : ''}   ·   ${Number(result.durationMs).toFixed(1)} ms   ·   ${mode}${transaction}${result.warningCount ? ` · ${result.warningCount} warnings` : ''}`;
-    if (!rows.length) $('message').textContent = result.columns.length ? 'Query completed. No rows returned.' : `Statement completed. ${result.affectedRows || 0} rows affected.`;
+    // An empty table shows its heads alone, as DataGrip leaves it.
+    if (!rows.length && !active.live) $('message').textContent = result.columns.length ? 'Query completed. No rows returned.' : `Statement completed. ${result.affectedRows || 0} rows affected.`;
     if (result.state?.needsReconnect) $('message').textContent += ' Session closed; reconnect explicitly before running another statement.';
     if (editingCell?.inline) attachInlineCell(inlineFocused);
     else if (!editingCell) restoreCellFocus(returnFocus);
@@ -6222,6 +6272,7 @@
     send('scrollTable', { direction, modelId: record.result.edit.modelId });
   }
   window.addEventListener('message', event => {
+    if (event.data?.type === 'relatedTargets') { chooseRelatedTarget(event.data); return; }
     if (event.data?.type === 'clientSessions') {
       clientSessions = event.data.sessions ?? {};
       syncOutputPaneTools();
@@ -7378,6 +7429,7 @@
       else if (key === 'f4' && !event.shiftKey) action = () => {
         const linkKind = position && selectedCellLinkKind(record, position, false);
         if (linkKind) openCellQuickLink(record, position, linkKind, 'f4');
+        else if (directEditing(record)) openRelatedRows(record, position);
         else row?.querySelector('button[aria-label^="Open related rows "]')?.click();
       };
     }

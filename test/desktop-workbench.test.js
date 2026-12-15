@@ -474,68 +474,6 @@ test('Create Test modal previews selections and cancels without apply before a f
   assert.equal(dialog(), undefined);
 });
 
-test('Confirm Drop keeps an editable SQL preview and separates cancel, console, and OK actions', async () => {
-  const workbench = createWorkbench('datagrip');
-  const request = { schema: 'app', name: 'orders', kind: 'table', provider: 'mysql', sql: 'DROP TABLE `orders`;' };
-  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
-  const dialog = () => workbench.root.querySelector('.rb-confirm-drop-backdrop')?.children[0];
-  const find = label => descendants(dialog()).find(element => element.attributes.get('aria-label') === label);
-  const button = label => descendants(dialog()).find(element => element.tag === 'button' && element.textContent === label);
-  let pending = workbench.commands.executeCommand('rocketbrain.desktop.confirmDropDialog', request);
-  await flush();
-  assert.equal(dialog().attributes.get('aria-modal'), 'true');
-  assert.equal(find('Preview SQL').value, 'DROP TABLE `orders`;');
-  find('Qualify objects with schema names').value = 'always';
-  find('Qualify objects with schema names').listeners.get('change')();
-  find('Use IF EXISTS syntax').checked = true;
-  find('Use IF EXISTS syntax').listeners.get('change')();
-  assert.equal(find('Preview SQL').value, 'DROP TABLE IF EXISTS `app`.`orders`;');
-  button('Open query in console').click();
-  let outcome = await pending;
-  assert.equal(outcome.action, 'console');
-  assert.equal(outcome.sql, 'DROP TABLE IF EXISTS `app`.`orders`;');
-  assert.equal(dialog(), undefined);
-  pending = workbench.commands.executeCommand('rocketbrain.desktop.confirmDropDialog', request);
-  await flush();
-  find('Preview SQL').value = 'DROP TABLE `orders`;';
-  button('OK').click();
-  outcome = await pending;
-  assert.equal(outcome.action, 'ok');
-  assert.equal(outcome.sql, 'DROP TABLE `orders`;');
-  pending = workbench.commands.executeCommand('rocketbrain.desktop.confirmDropDialog', request);
-  await flush();
-  dialog().listeners.get('keydown')({ key: 'Escape', preventDefault() {}, stopPropagation() {} });
-  assert.equal((await pending).action, 'cancel');
-});
-
-test('Confirm Drop reviews a selected table and view in one preview without changing the single-object dialog', async () => {
-  const workbench = createWorkbench('datagrip');
-  const targets = [{ schema: 'app', name: 'orders', kind: 'table' },
-    { schema: 'app', name: 'orders_view', kind: 'view' }];
-  const request = { targets, provider: 'mysql', sql: 'DROP TABLE `orders`;\nDROP VIEW `orders_view`;' };
-  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
-  const dialog = () => workbench.root.querySelector('.rb-confirm-drop-backdrop')?.children[0];
-  const find = label => descendants(dialog()).find(element => element.attributes.get('aria-label') === label);
-  const button = label => descendants(dialog()).find(element => element.tag === 'button' && element.textContent === label);
-  let pending = workbench.commands.executeCommand('rocketbrain.desktop.confirmDropDialog', request);
-  await flush();
-  assert.match(descendants(dialog()).find(element =>
-    element.className === 'rb-confirm-drop-object')?.textContent || '', /2 objects/);
-  assert.equal(find('Preview SQL').value, request.sql);
-  find('Qualify objects with schema names').value = 'always';
-  find('Qualify objects with schema names').listeners.get('change')();
-  find('Use IF EXISTS syntax').checked = true;
-  find('Use IF EXISTS syntax').listeners.get('change')();
-  assert.equal(find('Preview SQL').value,
-    'DROP TABLE IF EXISTS `app`.`orders`;\nDROP VIEW IF EXISTS `app`.`orders_view`;');
-  button('Open query in console').click();
-  assert.equal((await pending).action, 'console');
-  pending = workbench.commands.executeCommand('rocketbrain.desktop.confirmDropDialog', request);
-  await flush();
-  button('Cancel').click();
-  assert.equal((await pending).action, 'cancel');
-});
-
 test('Create Database and View dialogs expose Name, Source Text, editable Preview, and cancel or OK', async () => {
   const workbench = createWorkbench('datagrip');
   const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
@@ -16554,7 +16492,7 @@ test('confirmations use the in-window dialog by default, as IntelliJ draws its o
   assert.deepEqual(JSON.parse(JSON.stringify(workbench.configurationDefaults)),
     [{ overrides: { 'window.dialogStyle': 'custom', 'workbench.tree.expandMode': 'doubleClick',
       'workbench.list.openMode': 'doubleClick', 'workbench.editor.enablePreview': false, 'editor.bracketPairColorization.enabled': false, 'diffEditor.hideUnchangedRegions.contextLineCount': 4, 'diffEditor.useInlineViewWhenSpaceIsLimited': false,
-      'editor.acceptSuggestionOnCommitCharacter': false, 'breadcrumbs.filePath': 'off', 'editor.foldingImportsByDefault': true, 'terminal.integrated.tabs.enabled': false, 'editor.wordWrapColumn': 120, 'editor.rulers': [120],
+      'editor.acceptSuggestionOnCommitCharacter': false, 'breadcrumbs.filePath': 'off', 'editor.foldingImportsByDefault': true, 'editor.minimap.enabled': false, 'terminal.integrated.tabs.enabled': false, 'editor.wordWrapColumn': 120, 'editor.rulers': [120],
       'window.confirmBeforeClose': 'keyboardOnly' } }]);
 });
 
@@ -16563,13 +16501,13 @@ test('Database Explorer has the toolbar of DataGrip, in its order', () => {
   const rows = workbench.menus.filter(row => row.id === 'view-title').map(row => row.item);
   assert.deepEqual(rows.map(item => [item.command.title, item.command.id, item.command.icon?.id ?? null]), [
     ['New', 'rocketbrain.db.explorer.newObject', 'add'], ['Data Sources…', 'rocketbrain.desktop.dataSourcesDialog', 'database'],
-    ['Refresh', 'rocketbrain.db.explorer.refresh', 'refresh'], ['Deactivate', 'rocketbrain.db.explorer.disconnectSource', 'debug-disconnect'],
-    ['Jump to Query Console…', 'rocketbrain.connections.selectSourceConsole', 'terminal'], ['Edit Data', 'rocketbrain.db.explorer.editData', 'table'],
-    ['DDL', 'rocketbrain.db.explorer.goToDdl', null], ['Compare Schema Structure', 'rocketbrain.desktop.compareSchemaStructure', 'diff'],
+    ['Refresh', 'rocketbrain.db.tree.refresh', 'refresh'], ['Deactivate', 'rocketbrain.db.explorer.disconnectSource', 'debug-disconnect'],
+    ['Jump to Query Console…', 'rocketbrain.connections.selectSourceConsole', 'terminal'], ['Edit Data', 'rocketbrain.db.tree.editData', 'table'],
+    ['DDL', 'rocketbrain.db.tree.goToDdl', null], ['Compare Schema Structure', 'rocketbrain.desktop.compareSchemaStructure', 'diff'],
     ['View Options', 'rocketbrain.schemaCatalog.viewOptions', 'eye']]);
   assert.deepEqual(rows.map(item => [item.group, item.order]), rows.map((_item, order) => ['navigation', order]));
   // Without a selected row only New, Data Sources… and View Options can be pressed.
   const needs = (item, name) => JSON.stringify(item.command.precondition ?? null).includes(name);
-  assert.deepEqual(rows.map(item => ['databaseRow', 'connections.source', 'databaseObjectData', 'databaseDefinition'].find(name => needs(item, `rocketbrain.${name}Selected`)) ?? ''),
-    ['', '', 'databaseRow', 'connections.source', 'connections.source', 'databaseObjectData', 'databaseDefinition', '', '']);
+  assert.deepEqual(rows.map(item => ['databaseRowSelected', 'connections.sourceSelected', 'databaseTreePlace'].find(name => needs(item, `rocketbrain.${name}`)) ?? ''),
+    ['', '', 'databaseRowSelected', 'connections.sourceSelected', 'connections.sourceSelected', 'databaseTreePlace', 'databaseTreePlace', '', '']);
 });

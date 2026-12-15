@@ -1,0 +1,345 @@
+{
+ "sqlite.schema": {
+  "": "New>; Copy/Paste>; Refresh [Ctrl+F5]; |; ~Rename… [Shift+F6]; Set Color>; |; Quick Documentation [Ctrl+Q]; Compare Schema Structure With… [Ctrl+D]; Navigation>; Find Usages [Alt+F7]; |; SQL Scripts>; Object Actions>; Tools>; Import/Export>; Diagrams>; |; Diagnostics>; |; ~Drop… [Delete]",
+  "New": "Query Console [Ctrl+Shift+Q]; Query File… [Ctrl+Alt+Shift+Q]; |; Table; View; |; Virtual View; |; Data Source>; Data Source from Cloud Provider>; Data Source Templates; Workspace Data Source; Data Source from File/Folder; Data Source from URL; DDL Data Source; |; Driver",
+  "Copy/Paste": "Copy Reference [Ctrl+Alt+Shift+C]",
+  "Navigation": "Go to DDL [Ctrl+B]; Related Symbol… [Ctrl+Alt+B]; Jump to Query Console… [Ctrl+Shift+F10]",
+  "SQL Scripts": "SQL Generator… [Ctrl+Alt+G]; |; ~Request and Copy Original DDL; Generate DDL to Clipboard [Ctrl+Alt+Shift+G]; Generate DDL to Query Console [Ctrl+Alt+Shift+B]; |; Run SQL Script…",
+  "Object Actions": "Truncate…",
+  "Tools": "Manage Shown Schemas…; Full-Text Search… [Ctrl+Alt+Shift+F]; Add Bookmark [F11]; |; Hide Schemas; |; Scripted Extensions>",
+  "Import/Export": "Import Data from File(s)…; Dump to DDL Data Source",
+  "Diagrams": "Show Diagram… [Ctrl+Alt+Shift+U]; Show Diagram Popup… [Ctrl+Alt+U]"
+ },
+ "sqlite.tables": {
+  "": "New>; ~Copy/Paste>; Refresh [Ctrl+F5]; |; ~Rename… [Shift+F6]; |; Open the List [F4]; ~Quick Documentation [Ctrl+Q]; ~Compare Schema Structure [Ctrl+D]; |; SQL Scripts>; Object Actions>; Tools>; Import/Export>; Diagrams>; |; Diagnostics>; |; Drop… [Delete]",
+  "New": "Query Console [Ctrl+Shift+Q]; Query File… [Ctrl+Alt+Shift+Q]; |; Table; View; |; Virtual View; |; Data Source>; Data Source from Cloud Provider>; Data Source Templates; Workspace Data Source; Data Source from File/Folder; Data Source from URL; DDL Data Source; |; Driver",
+  "SQL Scripts": "SQL Generator… [Ctrl+Alt+G]; |; Request and Copy Original DDL; Generate DDL to Clipboard [Ctrl+Alt+Shift+G]; Generate DDL to Query Console [Ctrl+Alt+Shift+B]; |; Run SQL Script…",
+  "Object Actions": "Truncate…",
+  "Tools": "Manage Shown Schemas…; Full-Text Search… [Ctrl+Alt+Shift+F]; |; Scripted Extensions>",
+  "Import/Export": "Export Data to Files; Import Data from File(s)…",
+  "Diagrams": "Show Diagram… [Ctrl+Alt+Shift+U]; Show Diagram Popup… [Ctrl+Alt+U]"
+ },
+ "sqlite.table": {
+  "": "New>; Modify Table… [Ctrl+F6]; Copy/Paste>; Edit Data [F4]; Refresh [Ctrl+F5]; Join Across Data Sources…; |; Rename… [Shift+F6]; Set Color>; |; Quick Documentation [Ctrl+Q]; Compare Schema Structure With… [Ctrl+D]; Navigation>; Find Usages [Alt+F7]; |; SQL Scripts>; Object Actions>; Tools>; Import/Export>; Diagrams>; |; Diagnostics>; |; Drop… [Delete]",
+  "New": "Query Console [Ctrl+Shift+Q]; Query File… [Ctrl+Alt+Shift+Q]; |; Column; Index; Table; View; |; Virtual Column; Virtual Foreign Key; Virtual View; |; Data Source>; Data Source from Cloud Provider>; Data Source Templates; Workspace Data Source; Data Source from File/Folder; Data Source from URL; DDL Data Source; |; Driver",
+  "Copy/Paste": "Copy Reference [Ctrl+Alt+Shift+C]",
+  "Navigation": "Go to DDL [Ctrl+B]; Related Symbol… [Ctrl+Alt+B]; Jump to Query Console… [Ctrl+Shift+F10]",
+  "SQL Scripts": "SQL Generator… [Ctrl+Alt+G]; |; Request and Copy Original DDL; Generate DDL to Clipboard [Ctrl+Alt+Shift+G]; Generate DDL to Query Console [Ctrl+Alt+Shift+B]; |; Select all rows from a table; Select first N rows from a table; Insert rows into a table; Update values in a table; Delete rows from a table; New view definition",
+  "Object Actions": "Truncate…",
+  "Tools": "Manage Shown Schemas…; Full-Text Search… [Ctrl+Alt+Shift+F]; Add Bookmark [F11]; |; Scripted Extensions>",
+  "Import/Export": "Export Data to File; Import Data from File(s)…; Copy Table to… [F5]; Dump to DDL Data Source",
+  "Diagrams": "Show Diagram… [Ctrl+Alt+Shift+U]; Show Diagram Popup… [Ctrl+Alt+U]"
+ },
+ "sqlite.columns": {
+  "": "New>; ~Copy/Paste>; Refresh [Ctrl+F5]; |; ~Rename… [Shift+F6]; |; Open the List [F4]; ~Quick Documentation [Ctrl+Q]; ~Compare Schema Structure [Ctrl+D]; |; SQL Scripts>; Tools>; Import/Export>; Diagrams>; |; Diagnostics>; |; ~Drop… [Delete]",
+  "New": "Query Console [Ctrl+Shift+Q]; Query File… [Ctrl+Alt+Shift+Q]; |; Column; Index; Table; View; |; Virtual Column; Virtual Foreign Key; Virtual View; |; Data Source>; Data Source from Cloud Provider>; Data Source Templates; Workspace Data Source; Data Source from File/Folder; Data Source from URL; DDL Data Source; |; Driver",
+  "SQL Scripts": "SQL Generator… [Ctrl+Alt+G]; |; ~Request and Copy Original DDL; Generate DDL to Clipboard [Ctrl+Alt+Shift+G]",
+  "Tools": "Manage Shown Schemas…; |; Scripted Extensions>",
+  "Import/Export": "Import Data from File(s)…; Copy Table to… [F5]",
+  "Diagrams": "Show Diagram… [Ctrl+Alt+Shift+U]; Show Diagram Popup… [Ctrl+Alt+U]"
+ },
+ "sqlite.column": {
+  "": "New>; Modify Column… [Ctrl+F6]; Copy/Paste>; Edit Data [F4]; Refresh [Ctrl+F5]; |; Rename… [Shift+F6]; Set Color>; |; Quick Documentation [Ctrl+Q]; Compare Schema Structure With… [Ctrl+D]; Navigation>; Find Usages [Alt+F7]; |; SQL Scripts>; Tools>; Import/Export>; Diagrams>; |; Diagnostics>; |; ~Drop… [Delete]",
+  "New": "Query Console [Ctrl+Shift+Q]; Query File… [Ctrl+Alt+Shift+Q]; |; Column; Index; Table; View; |; Virtual Column; Virtual Foreign Key; Virtual View; |; Data Source>; Data Source from Cloud Provider>; Data Source Templates; Workspace Data Source; Data Source from File/Folder; Data Source from URL; DDL Data Source; |; Driver",
+  "Copy/Paste": "Copy Reference [Ctrl+Alt+Shift+C]",
+  "Navigation": "Go to DDL [Ctrl+B]; Related Symbol… [Ctrl+Alt+B]; Jump to Query Console… [Ctrl+Shift+F10]",
+  "SQL Scripts": "SQL Generator… [Ctrl+Alt+G]; |; ~Request and Copy Original DDL; Generate DDL to Clipboard [Ctrl+Alt+Shift+G]; |; Select all rows from a table; Select first N rows from a table; Insert rows into a table; Update values in a table; Delete rows from a table; New view definition",
+  "Tools": "Manage Shown Schemas…; Add Bookmark [F11]; |; Scripted Extensions>",
+  "Import/Export": "Dump to DDL Data Source",
+  "Diagrams": "Show Diagram… [Ctrl+Alt+Shift+U]; Show Diagram Popup… [Ctrl+Alt+U]"
+ },
+ "sqlite.keys": {
+  "": "New>; ~Copy/Paste>; Refresh [Ctrl+F5]; |; ~Rename… [Shift+F6]; |; Open the List [F4]; ~Quick Documentation [Ctrl+Q]; ~Compare Schema Structure [Ctrl+D]; |; SQL Scripts>; Tools>; Import/Export>; Diagrams>; |; Diagnostics>; |; ~Drop… [Delete]",
+  "New": "Query Console [Ctrl+Shift+Q]; Query File… [Ctrl+Alt+Shift+Q]; |; Column; Index; Table; View; |; Virtual Column; Virtual Foreign Key; Virtual View; |; Data Source>; Data Source from Cloud Provider>; Data Source Templates; Workspace Data Source; Data Source from File/Folder; Data Source from URL; DDL Data Source; |; Driver",
+  "SQL Scripts": "SQL Generator… [Ctrl+Alt+G]; |; ~Request and Copy Original DDL; Generate DDL to Clipboard [Ctrl+Alt+Shift+G]; Generate DDL to Query Console [Ctrl+Alt+Shift+B]",
+  "Tools": "Manage Shown Schemas…; |; Scripted Extensions>",
+  "Import/Export": "Import Data from File(s)…; Copy Table to… [F5]",
+  "Diagrams": "Show Diagram… [Ctrl+Alt+Shift+U]; Show Diagram Popup… [Ctrl+Alt+U]"
+ },
+ "sqlite.key": {
+  "": "New>; Copy/Paste>; Edit Data [F4]; Refresh [Ctrl+F5]; |; ~Rename… [Shift+F6]; Set Color>; |; Quick Documentation [Ctrl+Q]; Compare Schema Structure With… [Ctrl+D]; Navigation>; Find Usages [Alt+F7]; |; SQL Scripts>; Tools>; Import/Export>; Diagrams>; |; Diagnostics>; |; ~Drop… [Delete]",
+  "New": "Query Console [Ctrl+Shift+Q]; Query File… [Ctrl+Alt+Shift+Q]; |; Column; Index; Table; View; |; Virtual Column; Virtual Foreign Key; Virtual View; |; Data Source>; Data Source from Cloud Provider>; Data Source Templates; Workspace Data Source; Data Source from File/Folder; Data Source from URL; DDL Data Source; |; Driver",
+  "Copy/Paste": "Copy Reference [Ctrl+Alt+Shift+C]",
+  "Navigation": "Go to DDL [Ctrl+B]; Related Symbol… [Ctrl+Alt+B]; Jump to Query Console… [Ctrl+Shift+F10]",
+  "SQL Scripts": "SQL Generator… [Ctrl+Alt+G]; |; ~Request and Copy Original DDL; Generate DDL to Clipboard [Ctrl+Alt+Shift+G]; Generate DDL to Query Console [Ctrl+Alt+Shift+B]; |; Select all rows from a table; Select first N rows from a table; Insert rows into a table; Update values in a table; Delete rows from a table; New view definition",
+  "Tools": "Manage Shown Schemas…; Add Bookmark [F11]; |; Scripted Extensions>",
+  "Import/Export": "Dump to DDL Data Source",
+  "Diagrams": "Show Diagram… [Ctrl+Alt+Shift+U]; Show Diagram Popup… [Ctrl+Alt+U]"
+ },
+ "sqlite.foreignKey": {
+  "": "New>; Copy/Paste>; Edit Data [F4]; Refresh [Ctrl+F5]; |; ~Rename… [Shift+F6]; Set Color>; |; Quick Documentation [Ctrl+Q]; Compare Schema Structure With… [Ctrl+D]; Navigation>; Find Usages [Alt+F7]; |; SQL Scripts>; Tools>; Import/Export>; Diagrams>; |; Diagnostics>; |; ~Drop… [Delete]",
+  "New": "Query Console [Ctrl+Shift+Q]; Query File… [Ctrl+Alt+Shift+Q]; |; Column; Index; Table; View; |; Virtual Column; Virtual Foreign Key; Virtual View; |; Data Source>; Data Source from Cloud Provider>; Data Source Templates; Workspace Data Source; Data Source from File/Folder; Data Source from URL; DDL Data Source; |; Driver",
+  "Copy/Paste": "Copy Reference [Ctrl+Alt+Shift+C]",
+  "Navigation": "Go to DDL [Ctrl+B]; Related Symbol… [Ctrl+Alt+B]; Jump to Query Console… [Ctrl+Shift+F10]",
+  "SQL Scripts": "SQL Generator… [Ctrl+Alt+G]; |; ~Request and Copy Original DDL; Generate DDL to Clipboard [Ctrl+Alt+Shift+G]; Generate DDL to Query Console [Ctrl+Alt+Shift+B]; |; Select all rows from a table; Select first N rows from a table; Insert rows into a table; Update values in a table; Delete rows from a table; New view definition",
+  "Tools": "Manage Shown Schemas…; Add Bookmark [F11]; |; Scripted Extensions>",
+  "Import/Export": "Dump to DDL Data Source",
+  "Diagrams": "Show Diagram… [Ctrl+Alt+Shift+U]; Show Diagram Popup… [Ctrl+Alt+U]"
+ },
+ "sqlite.foreignKeys": {
+  "": "New>; ~Copy/Paste>; Refresh [Ctrl+F5]; |; ~Rename… [Shift+F6]; |; Open the List [F4]; ~Quick Documentation [Ctrl+Q]; ~Compare Schema Structure [Ctrl+D]; |; SQL Scripts>; Tools>; Import/Export>; Diagrams>; |; Diagnostics>; |; ~Drop… [Delete]",
+  "New": "Query Console [Ctrl+Shift+Q]; Query File… [Ctrl+Alt+Shift+Q]; |; Column; Index; Table; View; |; Virtual Column; Virtual Foreign Key; Virtual View; |; Data Source>; Data Source from Cloud Provider>; Data Source Templates; Workspace Data Source; Data Source from File/Folder; Data Source from URL; DDL Data Source; |; Driver",
+  "SQL Scripts": "SQL Generator… [Ctrl+Alt+G]; |; ~Request and Copy Original DDL; Generate DDL to Clipboard [Ctrl+Alt+Shift+G]; Generate DDL to Query Console [Ctrl+Alt+Shift+B]",
+  "Tools": "Manage Shown Schemas…; |; Scripted Extensions>",
+  "Import/Export": "Import Data from File(s)…; Copy Table to… [F5]",
+  "Diagrams": "Show Diagram… [Ctrl+Alt+Shift+U]; Show Diagram Popup… [Ctrl+Alt+U]"
+ },
+ "sqlite.views": {
+  "": "New>; ~Copy/Paste>; Refresh [Ctrl+F5]; |; ~Rename… [Shift+F6]; |; Open the List [F4]; ~Quick Documentation [Ctrl+Q]; ~Compare Schema Structure [Ctrl+D]; |; SQL Scripts>; Tools>; Import/Export>; Diagrams>; |; Diagnostics>; |; Drop… [Delete]",
+  "New": "Query Console [Ctrl+Shift+Q]; Query File… [Ctrl+Alt+Shift+Q]; |; View; Table; |; Virtual View; |; Data Source>; Data Source from Cloud Provider>; Data Source Templates; Workspace Data Source; Data Source from File/Folder; Data Source from URL; DDL Data Source; |; Driver",
+  "SQL Scripts": "SQL Generator… [Ctrl+Alt+G]; |; Request and Copy Original DDL; Generate DDL to Clipboard [Ctrl+Alt+Shift+G]; Generate DDL to Query Console [Ctrl+Alt+Shift+B]; |; Run SQL Script…",
+  "Tools": "Manage Shown Schemas…; Full-Text Search… [Ctrl+Alt+Shift+F]; |; Scripted Extensions>",
+  "Import/Export": "Export Data to Files; Import Data from File(s)…",
+  "Diagrams": "Show Diagram… [Ctrl+Alt+Shift+U]; Show Diagram Popup… [Ctrl+Alt+U]"
+ },
+ "sqlite.view": {
+  "": "New>; Modify View… [Ctrl+F6]; Copy/Paste>; Edit Data [F4]; Refresh [Ctrl+F5]; Join Across Data Sources…; |; Rename… [Shift+F6]; Set Color>; |; Quick Documentation [Ctrl+Q]; Compare Schema Structure With… [Ctrl+D]; Navigation>; Find Usages [Alt+F7]; |; SQL Scripts>; Tools>; Import/Export>; Diagrams>; |; Diagnostics>; |; Drop… [Delete]",
+  "New": "Query Console [Ctrl+Shift+Q]; Query File… [Ctrl+Alt+Shift+Q]; |; View; Table; |; Virtual Column; Virtual Foreign Key; Virtual View; |; Data Source>; Data Source from Cloud Provider>; Data Source Templates; Workspace Data Source; Data Source from File/Folder; Data Source from URL; DDL Data Source; |; Driver",
+  "Copy/Paste": "Copy Reference [Ctrl+Alt+Shift+C]",
+  "Navigation": "Go to DDL [Ctrl+B]; Related Symbol… [Ctrl+Alt+B]; Jump to Query Console… [Ctrl+Shift+F10]",
+  "SQL Scripts": "SQL Generator… [Ctrl+Alt+G]; |; Request and Copy Original DDL; Generate DDL to Clipboard [Ctrl+Alt+Shift+G]; Generate DDL to Query Console [Ctrl+Alt+Shift+B]; |; Select all rows from a table; Select first N rows from a table; Insert rows into a table; Update values in a table; Delete rows from a table; New view definition",
+  "Tools": "Manage Shown Schemas…; Full-Text Search… [Ctrl+Alt+Shift+F]; Add Bookmark [F11]; |; Scripted Extensions>",
+  "Import/Export": "Export Data to File; Copy Table to… [F5]; Dump to DDL Data Source",
+  "Diagrams": "Show Diagram… [Ctrl+Alt+Shift+U]; Show Diagram Popup… [Ctrl+Alt+U]"
+ },
+ "sqlite.index": {
+  "": "New>; Modify Index… [Ctrl+F6]; Copy/Paste>; Edit Data [F4]; Refresh [Ctrl+F5]; |; Rename… [Shift+F6]; Set Color>; |; Quick Documentation [Ctrl+Q]; Compare Schema Structure With… [Ctrl+D]; Navigation>; Find Usages [Alt+F7]; |; SQL Scripts>; Tools>; Import/Export>; Diagrams>; |; Diagnostics>; |; Drop… [Delete]",
+  "New": "Query Console [Ctrl+Shift+Q]; Query File… [Ctrl+Alt+Shift+Q]; |; Index; Column; Table; View; |; Virtual Column; Virtual Foreign Key; Virtual View; |; Data Source>; Data Source from Cloud Provider>; Data Source Templates; Workspace Data Source; Data Source from File/Folder; Data Source from URL; DDL Data Source; |; Driver",
+  "Copy/Paste": "Copy Reference [Ctrl+Alt+Shift+C]",
+  "Navigation": "Go to DDL [Ctrl+B]; Related Symbol… [Ctrl+Alt+B]; Jump to Query Console… [Ctrl+Shift+F10]",
+  "SQL Scripts": "SQL Generator… [Ctrl+Alt+G]; |; Request and Copy Original DDL; Generate DDL to Clipboard [Ctrl+Alt+Shift+G]; Generate DDL to Query Console [Ctrl+Alt+Shift+B]; |; Select all rows from a table; Select first N rows from a table; Insert rows into a table; Update values in a table; Delete rows from a table; New view definition",
+  "Tools": "Manage Shown Schemas…; Add Bookmark [F11]; |; Scripted Extensions>",
+  "Import/Export": "Dump to DDL Data Source",
+  "Diagrams": "Show Diagram… [Ctrl+Alt+Shift+U]; Show Diagram Popup… [Ctrl+Alt+U]"
+ },
+ "sqlite.indexes": {
+  "": "New>; ~Copy/Paste>; Refresh [Ctrl+F5]; |; ~Rename… [Shift+F6]; |; Open the List [F4]; ~Quick Documentation [Ctrl+Q]; ~Compare Schema Structure [Ctrl+D]; |; SQL Scripts>; Tools>; Import/Export>; Diagrams>; |; Diagnostics>; |; Drop… [Delete]",
+  "New": "Query Console [Ctrl+Shift+Q]; Query File… [Ctrl+Alt+Shift+Q]; |; Index; Column; Table; View; |; Virtual Column; Virtual Foreign Key; Virtual View; |; Data Source>; Data Source from Cloud Provider>; Data Source Templates; Workspace Data Source; Data Source from File/Folder; Data Source from URL; DDL Data Source; |; Driver",
+  "SQL Scripts": "SQL Generator… [Ctrl+Alt+G]; |; Request and Copy Original DDL; Generate DDL to Clipboard [Ctrl+Alt+Shift+G]; Generate DDL to Query Console [Ctrl+Alt+Shift+B]",
+  "Tools": "Manage Shown Schemas…; |; Scripted Extensions>",
+  "Import/Export": "Import Data from File(s)…; Copy Table to… [F5]",
+  "Diagrams": "Show Diagram… [Ctrl+Alt+Shift+U]; Show Diagram Popup… [Ctrl+Alt+U]"
+ },
+ "sqlite.trigger": {
+  "": "New>; Copy/Paste>; Refresh [Ctrl+F5]; |; Rename… [Shift+F6]; Set Color>; |; Quick Documentation [Ctrl+Q]; Compare Schema Structure With… [Ctrl+D]; Navigation>; Find Usages [Alt+F7]; |; SQL Scripts>; Tools>; Import/Export>; Diagrams>; |; Diagnostics>; |; Drop… [Delete]",
+  "New": "Query Console [Ctrl+Shift+Q]; Query File… [Ctrl+Alt+Shift+Q]; |; Column; Index; Table; View; |; Virtual Column; Virtual Foreign Key; Virtual View; |; Data Source>; Data Source from Cloud Provider>; Data Source Templates; Workspace Data Source; Data Source from File/Folder; Data Source from URL; DDL Data Source; |; Driver",
+  "Copy/Paste": "Copy Reference [Ctrl+Alt+Shift+C]",
+  "Navigation": "Go to DDL [Ctrl+B]; Related Symbol… [Ctrl+Alt+B]; Jump to Query Console… [Ctrl+Shift+F10]",
+  "SQL Scripts": "SQL Generator… [Ctrl+Alt+G]; |; Request and Copy Original DDL; Generate DDL to Clipboard [Ctrl+Alt+Shift+G]; |; Select all rows from a table; Select first N rows from a table; Insert rows into a table; Update values in a table; Delete rows from a table; New view definition",
+  "Tools": "Manage Shown Schemas…; Add Bookmark [F11]; |; Scripted Extensions>",
+  "Import/Export": "Dump to DDL Data Source",
+  "Diagrams": "Show Diagram… [Ctrl+Alt+Shift+U]; Show Diagram Popup… [Ctrl+Alt+U]"
+ },
+ "sqlite.triggers": {
+  "": "New>; ~Copy/Paste>; Refresh [Ctrl+F5]; |; ~Rename… [Shift+F6]; |; Open the List [F4]; ~Quick Documentation [Ctrl+Q]; ~Compare Schema Structure [Ctrl+D]; |; SQL Scripts>; Tools>; Import/Export>; Diagrams>; |; Diagnostics>; |; Drop… [Delete]",
+  "New": "Query Console [Ctrl+Shift+Q]; Query File… [Ctrl+Alt+Shift+Q]; |; Column; Index; Table; View; |; Virtual Column; Virtual Foreign Key; Virtual View; |; Data Source>; Data Source from Cloud Provider>; Data Source Templates; Workspace Data Source; Data Source from File/Folder; Data Source from URL; DDL Data Source; |; Driver",
+  "SQL Scripts": "SQL Generator… [Ctrl+Alt+G]; |; Request and Copy Original DDL; Generate DDL to Clipboard [Ctrl+Alt+Shift+G]",
+  "Tools": "Manage Shown Schemas…; |; Scripted Extensions>",
+  "Import/Export": "Import Data from File(s)…; Copy Table to… [F5]",
+  "Diagrams": "Show Diagram… [Ctrl+Alt+Shift+U]; Show Diagram Popup… [Ctrl+Alt+U]"
+ },
+ "mysql.schema": {
+  "": "New>; Modify Schema… [Ctrl+F6]; Copy/Paste>; Refresh [Ctrl+F5]; |; ~Rename… [Shift+F6]; Set Color>; |; Quick Documentation [Ctrl+Q]; Compare Schema Structure With… [Ctrl+D]; Navigation>; Find Usages [Alt+F7]; |; Introspection Level>; |; SQL Scripts>; Object Actions>; Tools>; Import/Export>; Diagrams>; |; Diagnostics>; |; Drop… [Delete]",
+  "New": "Query Console [Ctrl+Shift+Q]; Query File… [Ctrl+Alt+Shift+Q]; |; Table; View; Sequence; Schema; User; Role; |; Virtual View; |; Data Source>; Data Source from Cloud Provider>; Data Source Templates; Workspace Data Source; Data Source from File/Folder; Data Source from URL; DDL Data Source; |; Driver",
+  "Copy/Paste": "Copy Reference [Ctrl+Alt+Shift+C]",
+  "Navigation": "Go to DDL [Ctrl+B]; Related Symbol… [Ctrl+Alt+B]; Jump to Query Console… [Ctrl+Shift+F10]",
+  "Introspection Level": "Default (Auto select); |; Level 1: Names only; Level 2: Skip sources; Level 3: Everything",
+  "SQL Scripts": "SQL Generator… [Ctrl+Alt+G]; |; Request and Copy Original DDL; Generate DDL to Clipboard [Ctrl+Alt+Shift+G]; Generate DDL to Query Console [Ctrl+Alt+Shift+B]; |; Run SQL Script…",
+  "Object Actions": "Modify Grants…; |; Truncate…",
+  "Tools": "Manage Shown Schemas…; Full-Text Search… [Ctrl+Alt+Shift+F]; Add Bookmark [F11]; |; Hide Schemas; |; Scripted Extensions>",
+  "Import/Export": "Import Data from File(s)…; Dump to DDL Data Source; |; Export with 'mariadb-dump'…; Restore with 'mysql'…",
+  "Diagrams": "Show Diagram… [Ctrl+Alt+Shift+U]; Show Diagram Popup… [Ctrl+Alt+U]"
+ },
+ "mysql.tables": {
+  "": "New>; ~Copy/Paste>; Refresh [Ctrl+F5]; |; ~Rename… [Shift+F6]; |; Open the List [F4]; ~Quick Documentation [Ctrl+Q]; ~Compare Schema Structure [Ctrl+D]; |; Introspection Level>; |; SQL Scripts>; Object Actions>; Tools>; Import/Export>; Diagrams>; |; Diagnostics>; |; Drop… [Delete]",
+  "New": "Query Console [Ctrl+Shift+Q]; Query File… [Ctrl+Alt+Shift+Q]; |; Table; View; Sequence; Schema; User; Role; |; Virtual View; |; Data Source>; Data Source from Cloud Provider>; Data Source Templates; Workspace Data Source; Data Source from File/Folder; Data Source from URL; DDL Data Source; |; Driver",
+  "Introspection Level": "~Default (Auto select); |; ~Level 1: Names only; ~Level 2: Skip sources; ~Level 3: Everything",
+  "SQL Scripts": "SQL Generator… [Ctrl+Alt+G]; |; Request and Copy Original DDL; Generate DDL to Clipboard [Ctrl+Alt+Shift+G]; Generate DDL to Query Console [Ctrl+Alt+Shift+B]; |; Run SQL Script…",
+  "Object Actions": "Truncate…",
+  "Tools": "Manage Shown Schemas…; Full-Text Search… [Ctrl+Alt+Shift+F]; |; Scripted Extensions>",
+  "Import/Export": "Export Data to Files; Import Data from File(s)…",
+  "Diagrams": "Show Diagram… [Ctrl+Alt+Shift+U]; Show Diagram Popup… [Ctrl+Alt+U]"
+ },
+ "mysql.table": {
+  "": "New>; Modify Table… [Ctrl+F6]; Copy/Paste>; Edit Data [F4]; Refresh [Ctrl+F5]; Join Across Data Sources…; |; Rename… [Shift+F6]; Set Color>; |; Quick Documentation [Ctrl+Q]; Compare Schema Structure With… [Ctrl+D]; Navigation>; Find Usages [Alt+F7]; |; Introspection Level>; |; SQL Scripts>; Object Actions>; Tools>; Import/Export>; Diagrams>; |; Diagnostics>; |; Drop… [Delete]",
+  "New": "Query Console [Ctrl+Shift+Q]; Query File… [Ctrl+Alt+Shift+Q]; |; Column; Unique Key; Foreign Key; Index; Check; Trigger; Table; View; Sequence; Schema; User; Role; |; Virtual Column; Virtual Foreign Key; Virtual View; |; Data Source>; Data Source from Cloud Provider>; Data Source Templates; Workspace Data Source; Data Source from File/Folder; Data Source from URL; DDL Data Source; |; Driver",
+  "Copy/Paste": "Copy Reference [Ctrl+Alt+Shift+C]",
+  "Navigation": "Go to DDL [Ctrl+B]; Related Symbol… [Ctrl+Alt+B]; Jump to Query Console… [Ctrl+Shift+F10]",
+  "Introspection Level": "~Default (Auto select); |; ~Level 1: Names only; ~Level 2: Skip sources; ~Level 3: Everything",
+  "SQL Scripts": "SQL Generator… [Ctrl+Alt+G]; |; Request and Copy Original DDL; Generate DDL to Clipboard [Ctrl+Alt+Shift+G]; Generate DDL to Query Console [Ctrl+Alt+Shift+B]; |; Select all rows from a table; Select first N rows from a table; Insert rows into a table; Update values in a table; Delete rows from a table; New view definition",
+  "Object Actions": "Modify Comment…; Modify Grants…; |; Truncate…; Drop Primary Key",
+  "Tools": "Manage Shown Schemas…; Full-Text Search… [Ctrl+Alt+Shift+F]; Add Bookmark [F11]; |; Scripted Extensions>",
+  "Import/Export": "Export Data to File; Import Data from File(s)…; Copy Table to… [F5]; Dump to DDL Data Source; |; Export with 'mariadb-dump'…",
+  "Diagrams": "Show Diagram… [Ctrl+Alt+Shift+U]; Show Diagram Popup… [Ctrl+Alt+U]"
+ },
+ "mysql.views": {
+  "": "New>; Modify View… [Ctrl+F6]; ~Copy/Paste>; Refresh [Ctrl+F5]; |; ~Rename… [Shift+F6]; |; Open the List [F4]; ~Quick Documentation [Ctrl+Q]; ~Compare Schema Structure [Ctrl+D]; |; Introspection Level>; |; SQL Scripts>; Object Actions>; Tools>; Import/Export>; Diagrams>; |; Diagnostics>; |; Drop… [Delete]",
+  "New": "Query Console [Ctrl+Shift+Q]; Query File… [Ctrl+Alt+Shift+Q]; |; View; Table; Sequence; Schema; User; Role; |; Virtual View; |; Data Source>; Data Source from Cloud Provider>; Data Source Templates; Workspace Data Source; Data Source from File/Folder; Data Source from URL; DDL Data Source; |; Driver",
+  "Introspection Level": "~Default (Auto select); |; ~Level 1: Names only; ~Level 2: Skip sources; ~Level 3: Everything",
+  "SQL Scripts": "SQL Generator… [Ctrl+Alt+G]; |; Request and Copy Original DDL; Generate DDL to Clipboard [Ctrl+Alt+Shift+G]; Generate DDL to Query Console [Ctrl+Alt+Shift+B]; |; Run SQL Script…",
+  "Object Actions": "Modify Grants…",
+  "Tools": "Manage Shown Schemas…; Full-Text Search… [Ctrl+Alt+Shift+F]; |; Scripted Extensions>",
+  "Import/Export": "Export Data to File; Import Data from File(s)…",
+  "Diagrams": "Show Diagram… [Ctrl+Alt+Shift+U]; Show Diagram Popup… [Ctrl+Alt+U]"
+ },
+ "mysql.view": {
+  "": "New>; Modify View… [Ctrl+F6]; Copy/Paste>; Edit Data [F4]; Refresh [Ctrl+F5]; Join Across Data Sources…; |; Rename… [Shift+F6]; Set Color>; |; Quick Documentation [Ctrl+Q]; Compare Schema Structure With… [Ctrl+D]; Navigation>; Find Usages [Alt+F7]; |; Introspection Level>; |; SQL Scripts>; Object Actions>; Tools>; Import/Export>; Diagrams>; |; Diagnostics>; |; Drop… [Delete]",
+  "New": "Query Console [Ctrl+Shift+Q]; Query File… [Ctrl+Alt+Shift+Q]; |; View; Table; Sequence; Schema; User; Role; |; Virtual Column; Virtual Foreign Key; Virtual View; |; Data Source>; Data Source from Cloud Provider>; Data Source Templates; Workspace Data Source; Data Source from File/Folder; Data Source from URL; DDL Data Source; |; Driver",
+  "Copy/Paste": "Copy Reference [Ctrl+Alt+Shift+C]",
+  "Navigation": "Go to DDL [Ctrl+B]; Related Symbol… [Ctrl+Alt+B]; Jump to Query Console… [Ctrl+Shift+F10]",
+  "Introspection Level": "~Default (Auto select); |; ~Level 1: Names only; ~Level 2: Skip sources; ~Level 3: Everything",
+  "SQL Scripts": "SQL Generator… [Ctrl+Alt+G]; |; Request and Copy Original DDL; Generate DDL to Clipboard [Ctrl+Alt+Shift+G]; Generate DDL to Query Console [Ctrl+Alt+Shift+B]; |; Select all rows from a table; Select first N rows from a table; Insert rows into a table; Update values in a table; Delete rows from a table; New view definition",
+  "Object Actions": "Modify Grants…",
+  "Tools": "Manage Shown Schemas…; Full-Text Search… [Ctrl+Alt+Shift+F]; Add Bookmark [F11]; |; Scripted Extensions>",
+  "Import/Export": "Export Data to File; Copy Table to… [F5]; Dump to DDL Data Source; |; Export with 'mariadb-dump'…",
+  "Diagrams": "Show Diagram… [Ctrl+Alt+Shift+U]; Show Diagram Popup… [Ctrl+Alt+U]"
+ },
+ "mysql.routines": {
+  "": "New>; ~Copy/Paste>; Refresh [Ctrl+F5]; |; ~Rename… [Shift+F6]; |; Open the List [F4]; ~Quick Documentation [Ctrl+Q]; ~Compare Schema Structure [Ctrl+D]; |; Introspection Level>; |; SQL Scripts>; Object Actions>; Tools>; Import/Export>; Diagrams>; |; Diagnostics>; |; Drop… [Delete]",
+  "New": "Query Console [Ctrl+Shift+Q]; Query File… [Ctrl+Alt+Shift+Q]; |; Table; View; Sequence; Schema; User; Role; |; Virtual View; |; Data Source>; Data Source from Cloud Provider>; Data Source Templates; Workspace Data Source; Data Source from File/Folder; Data Source from URL; DDL Data Source; |; Driver",
+  "Introspection Level": "~Default (Auto select); |; ~Level 1: Names only; ~Level 2: Skip sources; ~Level 3: Everything",
+  "SQL Scripts": "SQL Generator… [Ctrl+Alt+G]; |; Request and Copy Original DDL; Generate DDL to Clipboard [Ctrl+Alt+Shift+G]; Generate DDL to Query Console [Ctrl+Alt+Shift+B]; |; Run SQL Script…",
+  "Object Actions": "Modify Grants…",
+  "Tools": "Manage Shown Schemas…; |; Scripted Extensions>",
+  "Import/Export": "Import Data from File(s)…",
+  "Diagrams": "Show Diagram… [Ctrl+Alt+Shift+U]; Show Diagram Popup… [Ctrl+Alt+U]"
+ },
+ "mysql.routine": {
+  "": "New>; Copy/Paste>; Refresh [Ctrl+F5]; |; Rename… [Shift+F6]; Set Color>; |; Quick Documentation [Ctrl+Q]; Compare Schema Structure With… [Ctrl+D]; Navigation>; Find Usages [Alt+F7]; |; Introspection Level>; |; Run Procedure…; |; SQL Scripts>; Object Actions>; Tools>; Import/Export>; Diagrams>; |; Diagnostics>; |; Drop… [Delete]",
+  "New": "Query Console [Ctrl+Shift+Q]; Query File… [Ctrl+Alt+Shift+Q]; |; Table; View; Sequence; Schema; User; Role; |; Virtual View; |; Data Source>; Data Source from Cloud Provider>; Data Source Templates; Workspace Data Source; Data Source from File/Folder; Data Source from URL; DDL Data Source; |; Driver",
+  "Copy/Paste": "Copy Reference [Ctrl+Alt+Shift+C]",
+  "Navigation": "Go to DDL [Ctrl+B]; Related Symbol… [Ctrl+Alt+B]; Jump to Query Console… [Ctrl+Shift+F10]",
+  "Introspection Level": "~Default (Auto select); |; ~Level 1: Names only; ~Level 2: Skip sources; ~Level 3: Everything",
+  "SQL Scripts": "SQL Generator… [Ctrl+Alt+G]; |; Request and Copy Original DDL; Generate DDL to Clipboard [Ctrl+Alt+Shift+G]; Generate DDL to Query Console [Ctrl+Alt+Shift+B]; |; Select all rows from a table; Select first N rows from a table; Insert rows into a table; Update values in a table; Delete rows from a table; New view definition",
+  "Object Actions": "Modify Comment…; Modify Grants…",
+  "Tools": "Manage Shown Schemas…; Add Bookmark [F11]; |; Scripted Extensions>",
+  "Import/Export": "Dump to DDL Data Source",
+  "Diagrams": "Show Diagram… [Ctrl+Alt+Shift+U]; Show Diagram Popup… [Ctrl+Alt+U]"
+ },
+ "mysql.columns": {
+  "": "New>; ~Copy/Paste>; Refresh [Ctrl+F5]; |; ~Rename… [Shift+F6]; |; Open the List [F4]; ~Quick Documentation [Ctrl+Q]; ~Compare Schema Structure [Ctrl+D]; |; Introspection Level>; |; SQL Scripts>; Tools>; Import/Export>; Diagrams>; |; Diagnostics>; |; Drop… [Delete]",
+  "New": "Query Console [Ctrl+Shift+Q]; Query File… [Ctrl+Alt+Shift+Q]; |; Column; Unique Key; Foreign Key; Index; Check; Trigger; Table; View; Sequence; Schema; User; Role; |; Virtual Column; Virtual Foreign Key; Virtual View; |; Data Source>; Data Source from Cloud Provider>; Data Source Templates; Workspace Data Source; Data Source from File/Folder; Data Source from URL; DDL Data Source; |; Driver",
+  "Introspection Level": "~Default (Auto select); |; ~Level 1: Names only; ~Level 2: Skip sources; ~Level 3: Everything",
+  "SQL Scripts": "SQL Generator… [Ctrl+Alt+G]; |; ~Request and Copy Original DDL; Generate DDL to Clipboard [Ctrl+Alt+Shift+G]",
+  "Tools": "Manage Shown Schemas…; |; Scripted Extensions>",
+  "Import/Export": "Import Data from File(s)…; Copy Table to… [F5]",
+  "Diagrams": "Show Diagram… [Ctrl+Alt+Shift+U]; Show Diagram Popup… [Ctrl+Alt+U]"
+ },
+ "mysql.column": {
+  "": "New>; Modify Column… [Ctrl+F6]; Copy/Paste>; Edit Data [F4]; Refresh [Ctrl+F5]; |; Rename… [Shift+F6]; Set Color>; |; Quick Documentation [Ctrl+Q]; Compare Schema Structure With… [Ctrl+D]; Navigation>; Find Usages [Alt+F7]; |; Introspection Level>; |; SQL Scripts>; Object Actions>; Tools>; Import/Export>; Diagrams>; |; Diagnostics>; |; Drop… [Delete]",
+  "New": "Query Console [Ctrl+Shift+Q]; Query File… [Ctrl+Alt+Shift+Q]; |; Column; Unique Key; Foreign Key; Index; Check; Trigger; Table; View; Sequence; Schema; User; Role; |; Virtual Column; Virtual Foreign Key; Virtual View; |; Data Source>; Data Source from Cloud Provider>; Data Source Templates; Workspace Data Source; Data Source from File/Folder; Data Source from URL; DDL Data Source; |; Driver",
+  "Copy/Paste": "Copy Reference [Ctrl+Alt+Shift+C]",
+  "Navigation": "Go to DDL [Ctrl+B]; Related Symbol… [Ctrl+Alt+B]; Jump to Query Console… [Ctrl+Shift+F10]",
+  "Introspection Level": "~Default (Auto select); |; ~Level 1: Names only; ~Level 2: Skip sources; ~Level 3: Everything",
+  "SQL Scripts": "SQL Generator… [Ctrl+Alt+G]; |; ~Request and Copy Original DDL; Generate DDL to Clipboard [Ctrl+Alt+Shift+G]; |; Select all rows from a table; Select first N rows from a table; Insert rows into a table; Update values in a table; Delete rows from a table; New view definition",
+  "Object Actions": "Modify Comment…; Modify Grants…; |; Drop Primary Key",
+  "Tools": "Manage Shown Schemas…; Add Bookmark [F11]; |; Scripted Extensions>",
+  "Import/Export": "Dump to DDL Data Source",
+  "Diagrams": "Show Diagram… [Ctrl+Alt+Shift+U]; Show Diagram Popup… [Ctrl+Alt+U]"
+ },
+ "mysql.keys": {
+  "": "New>; Modify Key… [Ctrl+F6]; ~Copy/Paste>; Refresh [Ctrl+F5]; |; ~Rename… [Shift+F6]; |; Open the List [F4]; ~Quick Documentation [Ctrl+Q]; ~Compare Schema Structure [Ctrl+D]; |; Introspection Level>; |; SQL Scripts>; Tools>; Import/Export>; Diagrams>; |; Diagnostics>; |; Drop… [Delete]",
+  "New": "Query Console [Ctrl+Shift+Q]; Query File… [Ctrl+Alt+Shift+Q]; |; Unique Key; Column; Foreign Key; Index; Check; Trigger; Table; View; Sequence; Schema; User; Role; |; Virtual Column; Virtual Foreign Key; Virtual View; |; Data Source>; Data Source from Cloud Provider>; Data Source Templates; Workspace Data Source; Data Source from File/Folder; Data Source from URL; DDL Data Source; |; Driver",
+  "Introspection Level": "~Default (Auto select); |; ~Level 1: Names only; ~Level 2: Skip sources; ~Level 3: Everything",
+  "SQL Scripts": "SQL Generator… [Ctrl+Alt+G]; |; ~Request and Copy Original DDL; Generate DDL to Clipboard [Ctrl+Alt+Shift+G]; Generate DDL to Query Console [Ctrl+Alt+Shift+B]",
+  "Tools": "Manage Shown Schemas…; |; Scripted Extensions>",
+  "Import/Export": "Import Data from File(s)…; Copy Table to… [F5]",
+  "Diagrams": "Show Diagram… [Ctrl+Alt+Shift+U]; Show Diagram Popup… [Ctrl+Alt+U]"
+ },
+ "mysql.key": {
+  "": "New>; Modify Key… [Ctrl+F6]; Copy/Paste>; Edit Data [F4]; Refresh [Ctrl+F5]; |; Rename… [Shift+F6]; Set Color>; |; Quick Documentation [Ctrl+Q]; Compare Schema Structure With… [Ctrl+D]; Navigation>; Find Usages [Alt+F7]; |; Introspection Level>; |; SQL Scripts>; Object Actions>; Tools>; Import/Export>; Diagrams>; |; Diagnostics>; |; Drop… [Delete]",
+  "New": "Query Console [Ctrl+Shift+Q]; Query File… [Ctrl+Alt+Shift+Q]; |; Unique Key; Column; Foreign Key; Index; Check; Trigger; Table; View; Sequence; Schema; User; Role; |; Virtual Column; Virtual Foreign Key; Virtual View; |; Data Source>; Data Source from Cloud Provider>; Data Source Templates; Workspace Data Source; Data Source from File/Folder; Data Source from URL; DDL Data Source; |; Driver",
+  "Copy/Paste": "Copy Reference [Ctrl+Alt+Shift+C]",
+  "Navigation": "Go to DDL [Ctrl+B]; Related Symbol… [Ctrl+Alt+B]; Jump to Query Console… [Ctrl+Shift+F10]",
+  "Introspection Level": "~Default (Auto select); |; ~Level 1: Names only; ~Level 2: Skip sources; ~Level 3: Everything",
+  "SQL Scripts": "SQL Generator… [Ctrl+Alt+G]; |; ~Request and Copy Original DDL; Generate DDL to Clipboard [Ctrl+Alt+Shift+G]; Generate DDL to Query Console [Ctrl+Alt+Shift+B]; |; Select all rows from a table; Select first N rows from a table; Insert rows into a table; Update values in a table; Delete rows from a table; New view definition",
+  "Object Actions": "Drop Primary Key",
+  "Tools": "Manage Shown Schemas…; Add Bookmark [F11]; |; Scripted Extensions>",
+  "Import/Export": "Dump to DDL Data Source",
+  "Diagrams": "Show Diagram… [Ctrl+Alt+Shift+U]; Show Diagram Popup… [Ctrl+Alt+U]"
+ },
+ "mysql.foreignKeys": {
+  "": "New>; ~Copy/Paste>; Refresh [Ctrl+F5]; |; ~Rename… [Shift+F6]; |; Open the List [F4]; ~Quick Documentation [Ctrl+Q]; ~Compare Schema Structure [Ctrl+D]; |; Introspection Level>; |; SQL Scripts>; Tools>; Import/Export>; Diagrams>; |; Diagnostics>; |; Drop… [Delete]",
+  "New": "Query Console [Ctrl+Shift+Q]; Query File… [Ctrl+Alt+Shift+Q]; |; Foreign Key; Column; Unique Key; Index; Check; Trigger; Table; View; Sequence; Schema; User; Role; |; Virtual Column; Virtual Foreign Key; Virtual View; |; Data Source>; Data Source from Cloud Provider>; Data Source Templates; Workspace Data Source; Data Source from File/Folder; Data Source from URL; DDL Data Source; |; Driver",
+  "Introspection Level": "~Default (Auto select); |; ~Level 1: Names only; ~Level 2: Skip sources; ~Level 3: Everything",
+  "SQL Scripts": "SQL Generator… [Ctrl+Alt+G]; |; ~Request and Copy Original DDL; Generate DDL to Clipboard [Ctrl+Alt+Shift+G]; Generate DDL to Query Console [Ctrl+Alt+Shift+B]",
+  "Tools": "Manage Shown Schemas…; |; Scripted Extensions>",
+  "Import/Export": "Import Data from File(s)…; Copy Table to… [F5]",
+  "Diagrams": "Show Diagram… [Ctrl+Alt+Shift+U]; Show Diagram Popup… [Ctrl+Alt+U]"
+ },
+ "mysql.foreignKey": {
+  "": "New>; Modify Foreign Key… [Ctrl+F6]; Copy/Paste>; Edit Data [F4]; Refresh [Ctrl+F5]; |; Rename… [Shift+F6]; Set Color>; |; Quick Documentation [Ctrl+Q]; Compare Schema Structure With… [Ctrl+D]; Navigation>; Find Usages [Alt+F7]; |; Introspection Level>; |; SQL Scripts>; Object Actions>; Tools>; Import/Export>; Diagrams>; |; Diagnostics>; |; Drop… [Delete]",
+  "New": "Query Console [Ctrl+Shift+Q]; Query File… [Ctrl+Alt+Shift+Q]; |; Foreign Key; Column; Unique Key; Index; Check; Trigger; Table; View; Sequence; Schema; User; Role; |; Virtual Column; Virtual Foreign Key; Virtual View; |; Data Source>; Data Source from Cloud Provider>; Data Source Templates; Workspace Data Source; Data Source from File/Folder; Data Source from URL; DDL Data Source; |; Driver",
+  "Copy/Paste": "Copy Reference [Ctrl+Alt+Shift+C]",
+  "Navigation": "Go to DDL [Ctrl+B]; Related Symbol… [Ctrl+Alt+B]; Jump to Query Console… [Ctrl+Shift+F10]",
+  "Introspection Level": "~Default (Auto select); |; ~Level 1: Names only; ~Level 2: Skip sources; ~Level 3: Everything",
+  "SQL Scripts": "SQL Generator… [Ctrl+Alt+G]; |; ~Request and Copy Original DDL; Generate DDL to Clipboard [Ctrl+Alt+Shift+G]; Generate DDL to Query Console [Ctrl+Alt+Shift+B]; |; Select all rows from a table; Select first N rows from a table; Insert rows into a table; Update values in a table; Delete rows from a table; New view definition",
+  "Object Actions": "Drop Primary Key",
+  "Tools": "Manage Shown Schemas…; Add Bookmark [F11]; |; Scripted Extensions>",
+  "Import/Export": "Dump to DDL Data Source",
+  "Diagrams": "Show Diagram… [Ctrl+Alt+Shift+U]; Show Diagram Popup… [Ctrl+Alt+U]"
+ },
+ "mysql.indexes": {
+  "": "New>; ~Copy/Paste>; Refresh [Ctrl+F5]; |; ~Rename… [Shift+F6]; |; Open the List [F4]; ~Quick Documentation [Ctrl+Q]; ~Compare Schema Structure [Ctrl+D]; |; Introspection Level>; |; SQL Scripts>; Tools>; Import/Export>; Diagrams>; |; Diagnostics>; |; Drop… [Delete]",
+  "New": "Query Console [Ctrl+Shift+Q]; Query File… [Ctrl+Alt+Shift+Q]; |; Index; Column; Unique Key; Foreign Key; Check; Trigger; Table; View; Sequence; Schema; User; Role; |; Virtual Column; Virtual Foreign Key; Virtual View; |; Data Source>; Data Source from Cloud Provider>; Data Source Templates; Workspace Data Source; Data Source from File/Folder; Data Source from URL; DDL Data Source; |; Driver",
+  "Introspection Level": "~Default (Auto select); |; ~Level 1: Names only; ~Level 2: Skip sources; ~Level 3: Everything",
+  "SQL Scripts": "SQL Generator… [Ctrl+Alt+G]; |; ~Request and Copy Original DDL; Generate DDL to Clipboard [Ctrl+Alt+Shift+G]; Generate DDL to Query Console [Ctrl+Alt+Shift+B]",
+  "Tools": "Manage Shown Schemas…; |; Scripted Extensions>",
+  "Import/Export": "Import Data from File(s)…; Copy Table to… [F5]",
+  "Diagrams": "Show Diagram… [Ctrl+Alt+Shift+U]; Show Diagram Popup… [Ctrl+Alt+U]"
+ },
+ "mysql.index": {
+  "": "New>; Modify Index… [Ctrl+F6]; Copy/Paste>; Edit Data [F4]; Refresh [Ctrl+F5]; |; Rename… [Shift+F6]; Set Color>; |; Quick Documentation [Ctrl+Q]; Compare Schema Structure With… [Ctrl+D]; Navigation>; Find Usages [Alt+F7]; |; Introspection Level>; |; SQL Scripts>; Object Actions>; Tools>; Import/Export>; Diagrams>; |; Diagnostics>; |; Drop… [Delete]",
+  "New": "Query Console [Ctrl+Shift+Q]; Query File… [Ctrl+Alt+Shift+Q]; |; Index; Column; Unique Key; Foreign Key; Check; Trigger; Table; View; Sequence; Schema; User; Role; |; Virtual Column; Virtual Foreign Key; Virtual View; |; Data Source>; Data Source from Cloud Provider>; Data Source Templates; Workspace Data Source; Data Source from File/Folder; Data Source from URL; DDL Data Source; |; Driver",
+  "Copy/Paste": "Copy Reference [Ctrl+Alt+Shift+C]",
+  "Navigation": "Go to DDL [Ctrl+B]; Related Symbol… [Ctrl+Alt+B]; Jump to Query Console… [Ctrl+Shift+F10]",
+  "Introspection Level": "~Default (Auto select); |; ~Level 1: Names only; ~Level 2: Skip sources; ~Level 3: Everything",
+  "SQL Scripts": "SQL Generator… [Ctrl+Alt+G]; |; ~Request and Copy Original DDL; Generate DDL to Clipboard [Ctrl+Alt+Shift+G]; Generate DDL to Query Console [Ctrl+Alt+Shift+B]; |; Select all rows from a table; Select first N rows from a table; Insert rows into a table; Update values in a table; Delete rows from a table; New view definition",
+  "Object Actions": "Modify Comment…; |; Drop Primary Key",
+  "Tools": "Manage Shown Schemas…; Add Bookmark [F11]; |; Scripted Extensions>",
+  "Import/Export": "Dump to DDL Data Source",
+  "Diagrams": "Show Diagram… [Ctrl+Alt+Shift+U]; Show Diagram Popup… [Ctrl+Alt+U]"
+ },
+ "mysql.checks": {
+  "": "New>; Modify Check… [Ctrl+F6]; ~Copy/Paste>; Refresh [Ctrl+F5]; |; ~Rename… [Shift+F6]; |; Open the List [F4]; ~Quick Documentation [Ctrl+Q]; ~Compare Schema Structure [Ctrl+D]; |; Introspection Level>; |; SQL Scripts>; Tools>; Import/Export>; Diagrams>; |; Diagnostics>; |; Drop… [Delete]",
+  "New": "Query Console [Ctrl+Shift+Q]; Query File… [Ctrl+Alt+Shift+Q]; |; Check; Column; Unique Key; Foreign Key; Index; Trigger; Table; View; Sequence; Schema; User; Role; |; Virtual Column; Virtual Foreign Key; Virtual View; |; Data Source>; Data Source from Cloud Provider>; Data Source Templates; Workspace Data Source; Data Source from File/Folder; Data Source from URL; DDL Data Source; |; Driver",
+  "Introspection Level": "~Default (Auto select); |; ~Level 1: Names only; ~Level 2: Skip sources; ~Level 3: Everything",
+  "SQL Scripts": "SQL Generator… [Ctrl+Alt+G]; |; ~Request and Copy Original DDL; Generate DDL to Clipboard [Ctrl+Alt+Shift+G]; Generate DDL to Query Console [Ctrl+Alt+Shift+B]",
+  "Tools": "Manage Shown Schemas…; |; Scripted Extensions>",
+  "Import/Export": "Import Data from File(s)…; Copy Table to… [F5]",
+  "Diagrams": "Show Diagram… [Ctrl+Alt+Shift+U]; Show Diagram Popup… [Ctrl+Alt+U]"
+ },
+ "mysql.check": {
+  "": "New>; Modify Check… [Ctrl+F6]; Copy/Paste>; Edit Data [F4]; Refresh [Ctrl+F5]; |; Rename… [Shift+F6]; Set Color>; |; Quick Documentation [Ctrl+Q]; Compare Schema Structure With… [Ctrl+D]; Navigation>; Find Usages [Alt+F7]; |; Introspection Level>; |; SQL Scripts>; Object Actions>; Tools>; Import/Export>; Diagrams>; |; Diagnostics>; |; Drop… [Delete]",
+  "New": "Query Console [Ctrl+Shift+Q]; Query File… [Ctrl+Alt+Shift+Q]; |; Check; Column; Unique Key; Foreign Key; Index; Trigger; Table; View; Sequence; Schema; User; Role; |; Virtual Column; Virtual Foreign Key; Virtual View; |; Data Source>; Data Source from Cloud Provider>; Data Source Templates; Workspace Data Source; Data Source from File/Folder; Data Source from URL; DDL Data Source; |; Driver",
+  "Copy/Paste": "Copy Reference [Ctrl+Alt+Shift+C]",
+  "Navigation": "Go to DDL [Ctrl+B]; Related Symbol… [Ctrl+Alt+B]; Jump to Query Console… [Ctrl+Shift+F10]",
+  "Introspection Level": "~Default (Auto select); |; ~Level 1: Names only; ~Level 2: Skip sources; ~Level 3: Everything",
+  "SQL Scripts": "SQL Generator… [Ctrl+Alt+G]; |; ~Request and Copy Original DDL; Generate DDL to Clipboard [Ctrl+Alt+Shift+G]; Generate DDL to Query Console [Ctrl+Alt+Shift+B]; |; Select all rows from a table; Select first N rows from a table; Insert rows into a table; Update values in a table; Delete rows from a table; New view definition",
+  "Object Actions": "Drop Primary Key",
+  "Tools": "Manage Shown Schemas…; Add Bookmark [F11]; |; Scripted Extensions>",
+  "Import/Export": "Dump to DDL Data Source",
+  "Diagrams": "Show Diagram… [Ctrl+Alt+Shift+U]; Show Diagram Popup… [Ctrl+Alt+U]"
+ },
+ "mysql.triggers": {
+  "": "New>; Modify Trigger… [Ctrl+F6]; ~Copy/Paste>; Refresh [Ctrl+F5]; |; ~Rename… [Shift+F6]; |; Open the List [F4]; ~Quick Documentation [Ctrl+Q]; ~Compare Schema Structure [Ctrl+D]; |; Introspection Level>; |; SQL Scripts>; Tools>; Import/Export>; Diagrams>; |; Diagnostics>; |; Drop… [Delete]",
+  "New": "Query Console [Ctrl+Shift+Q]; Query File… [Ctrl+Alt+Shift+Q]; |; Trigger; Column; Unique Key; Foreign Key; Index; Check; Table; View; Sequence; Schema; User; Role; |; Virtual Column; Virtual Foreign Key; Virtual View; |; Data Source>; Data Source from Cloud Provider>; Data Source Templates; Workspace Data Source; Data Source from File/Folder; Data Source from URL; DDL Data Source; |; Driver",
+  "Introspection Level": "~Default (Auto select); |; ~Level 1: Names only; ~Level 2: Skip sources; ~Level 3: Everything",
+  "SQL Scripts": "SQL Generator… [Ctrl+Alt+G]; |; Request and Copy Original DDL; Generate DDL to Clipboard [Ctrl+Alt+Shift+G]; Generate DDL to Query Console [Ctrl+Alt+Shift+B]",
+  "Tools": "Manage Shown Schemas…; |; Scripted Extensions>",
+  "Import/Export": "Import Data from File(s)…; Copy Table to… [F5]",
+  "Diagrams": "Show Diagram… [Ctrl+Alt+Shift+U]; Show Diagram Popup… [Ctrl+Alt+U]"
+ },
+ "mysql.trigger": {
+  "": "New>; Modify Trigger… [Ctrl+F6]; Copy/Paste>; Refresh [Ctrl+F5]; |; Rename… [Shift+F6]; Set Color>; |; Quick Documentation [Ctrl+Q]; Compare Schema Structure With… [Ctrl+D]; Navigation>; Find Usages [Alt+F7]; |; Introspection Level>; |; SQL Scripts>; Object Actions>; Tools>; Import/Export>; Diagrams>; |; Diagnostics>; |; Drop… [Delete]",
+  "New": "Query Console [Ctrl+Shift+Q]; Query File… [Ctrl+Alt+Shift+Q]; |; Trigger; Column; Unique Key; Foreign Key; Index; Check; Table; View; Sequence; Schema; User; Role; |; Virtual Column; Virtual Foreign Key; Virtual View; |; Data Source>; Data Source from Cloud Provider>; Data Source Templates; Workspace Data Source; Data Source from File/Folder; Data Source from URL; DDL Data Source; |; Driver",
+  "Copy/Paste": "Copy Reference [Ctrl+Alt+Shift+C]",
+  "Navigation": "Go to DDL [Ctrl+B]; Related Symbol… [Ctrl+Alt+B]; Jump to Query Console… [Ctrl+Shift+F10]",
+  "Introspection Level": "~Default (Auto select); |; ~Level 1: Names only; ~Level 2: Skip sources; ~Level 3: Everything",
+  "SQL Scripts": "SQL Generator… [Ctrl+Alt+G]; |; Request and Copy Original DDL; Generate DDL to Clipboard [Ctrl+Alt+Shift+G]; Generate DDL to Query Console [Ctrl+Alt+Shift+B]; |; Select all rows from a table; Select first N rows from a table; Insert rows into a table; Update values in a table; Delete rows from a table; New view definition",
+  "Object Actions": "Drop Primary Key",
+  "Tools": "Manage Shown Schemas…; Add Bookmark [F11]; |; Scripted Extensions>",
+  "Import/Export": "Dump to DDL Data Source",
+  "Diagrams": "Show Diagram… [Ctrl+Alt+Shift+U]; Show Diagram Popup… [Ctrl+Alt+U]"
+ }
+}

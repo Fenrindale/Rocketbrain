@@ -9,10 +9,16 @@ async function readOutline(file) {
   try { return await connection.outline(); } finally { await connection.close(); }
 }
 
-/** Reads the definition of one table or view the same way. */
-async function readDefinition(file, name) {
+/** Reads the definition of one table, view or trigger the same way. */
+async function readDefinition(file, name, options) {
   const connection = await createSqliteSource({ file }).connect({ readOnly: true });
-  try { return await connection.definition(name); } finally { await connection.close(); }
+  try { return await connection.definition(name, options); } finally { await connection.close(); }
+}
+
+/** Reads statements that make the objects of the file, see sqliteScript. */
+async function readScript(file, what, options) {
+  const connection = await createSqliteSource({ file }).connect({ readOnly: true });
+  try { return await connection.script(what, options); } finally { await connection.close(); }
 }
 
 /** The rows of the saved SQLite files. Each file is read when its row is opened for the first time, and again after `forget`. */
@@ -60,4 +66,4 @@ function createSqliteProfileTree(vscode, { adapter, options, read = readOutline 
   };
 }
 
-module.exports = { createSqliteProfileTree, readDefinition };
+module.exports = { createSqliteProfileTree, readDefinition, readScript };

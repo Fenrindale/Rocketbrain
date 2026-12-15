@@ -6,7 +6,6 @@ const { performance } = require('node:perf_hooks');
 const { AsyncLocalStorage } = require('node:async_hooks');
 const { validateQuery, validateReadQuery, parameters, tokenize } = require('./sql-policy');
 const { describeStatement } = require('./sql-lexis');
-const { validateDropSql } = require('./confirm-drop');
 const { operationOf, outcomeOf, driverActivity } = require('./activity-log');
 const { readMetadata, attachCheckMetadata, readForeignKeyTargetCatalog, readRelationshipJoinCatalog } = require('./metadata');
 const { readCatalogRefresh } = require('./catalog-refresh');
@@ -549,43 +548,6 @@ class MysqlService {
       if (queryError) { queryError.state = this._state(session); throw queryError; }
       result.state = this._state(session); return result;
     });
-  }
-  async dropCatalogObject({ sql, schema, name, kind, guard } = {}) {
-    validateDropSql(sql, { schema, name, kind });
-    if (typeof guard !== 'function') throw Error('Confirm Drop requires a current database object.');
-    const id = 'drop-' + randomUUID();
-    const check = () => { if (guard() === false) throw Error('The selected object changed. Open Confirm Drop again.'); };
-    let opened = false, attempted = false, acknowledged = false, failure;
-    let result;
-    check();
-    try {
-      await this.openSession(id, { readOnly: false }); opened = true;
-      check();
-      const observed = await this.query(
-        'SELECT TABLE_TYPE FROM information_schema.TABLES WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ?',
-        { sessionId: id, values: [schema, name], maxRows: 2, timeoutMs: 5000 });
-      const expected = kind === 'view' ? 'VIEW' : 'BASE TABLE';
-      if (observed.truncated || observed.rows.length !== 1 || observed.rows[0][0] !== expected) {
-        throw Error('The server object type or identity changed. Refresh Database Explorer.');
-      }
-      check();
-      attempted = true;
-      result = await this.query(sql, { sessionId: id, maxRows: 1, timeoutMs: 15000 });
-      acknowledged = true;
-    } catch (error) {
-      failure = error;
-      if (attempted && !acknowledged && (this.getSessionState(id)?.outcomeUnknown ||
-          ['ROCKETBRAIN_TIMEOUT', 'ROCKETBRAIN_CONNECTION_LOST', 'ROCKETBRAIN_STATE_UNAVAILABLE'].includes(error.code))) {
-        failure.outcomeUnknown = true;
-      }
-    } finally {
-      if (opened && !this._disposed) {
-        try { await this.closeSession(id); }
-        catch (error) { if (!failure) failure = error; }
-      }
-    }
-    if (failure) { failure.ddlAttempted = attempted; throw failure; }
-    return result;
   }
   async createCatalogObject({ sql, schema, name, kind, guard } = {}) {
     const { validateCreateSql } = require('./confirm-create');
@@ -1701,14 +1663,35 @@ class MysqlService {
   async gridTable({ table, schema }, sessionId) {
     const session = this._session(sessionId), place = schema || session.database;
     if (!place || session.temporaryNames) return undefined;
+    const links = this._links({ table, schema: place }).catch(() => []);
     const { rows } = await this._metadataQuery('SELECT c.COLUMN_NAME,c.COLUMN_TYPE,c.IS_NULLABLE,c.COLUMN_DEFAULT,c.COLUMN_KEY,c.EXTRA,c.GENERATION_EXPRESSION,c.CHARACTER_SET_NAME,c.COLLATION_NAME ' +
       "FROM information_schema.COLUMNS c JOIN information_schema.TABLES t ON t.TABLE_SCHEMA=c.TABLE_SCHEMA AND t.TABLE_NAME=c.TABLE_NAME WHERE c.TABLE_SCHEMA=? AND c.TABLE_NAME=? AND t.TABLE_TYPE='BASE TABLE' ORDER BY c.ORDINAL_POSITION", [place, table]);
     if (!rows.length) return undefined;
     // MariaDB writes the text NULL where there is no default.
     const columns = rows.map(row => columnDefinition(row)).map(column => ({ name: column.name, type: column.type, kind: column.kind === 'unsupported' ? 'text' : column.kind, nullable: column.nullable,
       defaultValue: column.nullable && column.defaultValue === 'NULL' ? null : column.defaultValue, primaryKey: column.primaryKey, autoIncrement: column.autoIncrement, generated: column.generated }));
+    const linked = new Set((await links).flatMap(link => link.columns));
+    for (const column of columns) column.foreignKey = linked.has(column.name);
     return { table, schema: place, current: place === session.database, keySize: columns.filter(column => column.primaryKey).length, columns,
       readOnly: session.readOnly || Boolean(tableProtection(this._writeProtection, place, table)) };
+  }
+  async _links({ table, schema }, incoming = false) {
+    const ends = [['TABLE_SCHEMA', 'TABLE_NAME', 'COLUMN_NAME'], ['REFERENCED_TABLE_SCHEMA', 'REFERENCED_TABLE_NAME', 'REFERENCED_COLUMN_NAME']];
+    const [here, there] = incoming ? ends.reverse() : ends;
+    const { rows } = await this._metadataQuery(`SELECT CONSTRAINT_SCHEMA,TABLE_NAME,CONSTRAINT_NAME,${there.join()},${here[2]} FROM information_schema.KEY_COLUMN_USAGE ` +
+      `WHERE ${here[0]}=? AND ${here[1]}=? AND REFERENCED_TABLE_NAME IS NOT NULL ORDER BY CONSTRAINT_SCHEMA,TABLE_NAME,CONSTRAINT_NAME,ORDINAL_POSITION`, [schema, table]);
+    const found = new Map();
+    for (const [owner, from, name, place, other, referenced, column] of rows) {
+      const key = JSON.stringify([owner, from, name]);
+      if (!found.has(key)) found.set(key, { name, catalog: null, schema: place, table: other, columns: [], referenced: [], incoming });
+      found.get(key).columns.push(column); found.get(key).referenced.push(referenced);
+    }
+    return [...found.values()];
+  }
+  /** The foreign keys of a table and those of other tables that point at it, like LiveConsoleService.gridLinks. */
+  async gridLinks({ table, schema }) {
+    const place = schema || this._options.database;
+    return [...await this._links({ table, schema: place }), ...await this._links({ table, schema: place }, true)];
   }
   /** Runs the statements of one Submit as one unit, like LiveConsoleService.submitRows. */
   submitRows(statements, { sessionId, report = () => () => {} }) {

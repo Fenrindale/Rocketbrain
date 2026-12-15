@@ -107,6 +107,9 @@ const oracleDebug = databaseWorkspace + ' && debugType == rocketbrain-oracle-pro
 const oracleBreakpointEditor = databaseWorkspace + ' && rocketbrain.oracleSourceReady && (!inDebugMode || (debugType == rocketbrain-oracle-probe && debugState == stopped)) && ' + editorInput;
 const databaseTree = databaseWorkspace + ' && listFocus && !editorTextFocus && ' + outsideResults;
 const liveTable = databaseTree + ' && focusedView == rocketbrain.databases && rocketbrain.databaseTableSelected';
+// A row below a data source: its keys go by its place, as its context menu does (src/db/tree-place.js).
+const treeRow = places => databaseTree + ` && focusedView == rocketbrain.databases && rocketbrain.databaseTreePlace =~ /^(?:${places})\\b/`;
+const treeParts = 'column|key|foreignKey|index|check|trigger', treeFree = ' && !(rocketbrain.databaseTreePlace =~ /\\.fixed/)';
 const savedSource = databaseTree +
   ' && (focusedView == rocketbrain.databases || focusedView == rocketbrain.connections) && rocketbrain.connections.sourceSelected';
 const sqlEditor = editor + ' && !codeActionMenuVisible && isWorkspaceTrusted && editorLangId == sql';
@@ -159,10 +162,8 @@ const newBindings = [
   // filters extension-owned defaults. Keep them scoped to their owning tree
   // or dialog; Code OSS clipboard, editor and source-selection routes remain
   // available outside those contexts.
-  ['delete', 'rocketbrain.db.explorer.drop', databaseTree +
-    ' && focusedView == rocketbrain.databases && rocketbrain.mysqlConnected && rocketbrain.databaseDroppableSelected && !rocketbrain.db.explorer.profileSelected && !rocketbrain.offlineMetadataActive'],
   ['delete', 'rocketbrain.db.explorer.removeSource', databaseTree +
-    ' && focusedView == rocketbrain.databases && (rocketbrain.db.explorer.profileSelected || rocketbrain.db.explorer.consoleSourceSelected) && !rocketbrain.databaseDroppableSelected && !inQuickOpen'],
+    ' && focusedView == rocketbrain.databases && (rocketbrain.db.explorer.profileSelected || rocketbrain.db.explorer.consoleSourceSelected) && !inQuickOpen'],
   ['f4', 'rocketbrain.db.explorer.openSelectedDefaultConsole', databaseTree +
     ' && focusedView == rocketbrain.databases && rocketbrain.db.explorer.consoleSourceSelected'],
   ['ctrl+alt+shift+u', 'rocketbrain.db.explorer.diagram', databaseTree +
@@ -413,8 +414,11 @@ const newBindings = [
   // After the two above, because the last rule that fits is the one that runs.
   ['alt+left', 'rocketbrain.project.previousView', javaProjectTree],
   ['alt+right', 'rocketbrain.project.nextView', javaProjectTree],
-  ['f2', 'editor.action.marker.next', editor],
-  ['shift+f2', 'editor.action.marker.prev', editor],
+  ['f2', 'rocketbrain.desktop.nextProblem', editor],
+  ['shift+f2', 'rocketbrain.desktop.previousProblem', editor],
+  // The first fix of the tooltip that F2 or the pointer opened.
+  ['alt+shift+enter', 'rocketbrain.desktop.applyShownFix', editor + ' && editorHoverVisible'],
+  ['ctrl+alt+shift+h', 'rocketbrain.desktop.fileAnalysis', editor],
   ['alt+1', 'rocketbrain.desktop.focusProjectToolWindow', workspace + ' && rocketbrain.workspaceMode == intellij'],
   ['alt+4', 'rocketbrain.desktop.focusRunToolWindow', workspace + ' && !inQuickInput && rocketbrain.workspaceMode == intellij'],
   ['alt+4', 'rocketbrain.desktop.focusFilesTool', workspace + ' && !inQuickInput && rocketbrain.workspaceMode == datagrip'],
@@ -449,18 +453,22 @@ const newBindings = [
   ['f4', 'rocketbrain.sql.openTableData', databaseSqlEditor + ' && rocketbrain.sqlToolbarActiveCatalog && (resourceScheme == file || resourceScheme == untitled)'],
   ['f4', 'rocketbrain.sql.documentationSource', 'rocketbrain.workspaceMode == datagrip && focusedView == rocketbrain.db.documentation && !editorTextFocus && isWorkspaceTrusted'],
   ['alt+shift+b', 'rocketbrain.sql.revealObjectInDatabaseExplorer', databaseSqlEditor],
-  ['ctrl+alt+shift+c', 'rocketbrain.db.copyObjectReference', liveTable],
   ['ctrl+alt+shift+c', 'rocketbrain.schemaCatalog.copyReference', databaseTree + ' && focusedView == rocketbrain.schemaCatalog && rocketbrain.mysqlConnected'],
   ['ctrl+alt+shift+c', 'rocketbrain.connections.copyReference', savedSource],
-  ['ctrl+alt+shift+g', 'rocketbrain.db.explorer.copyDdl', databaseTree + ' && focusedView == rocketbrain.databases && (rocketbrain.connections.sourceSelected || rocketbrain.databaseTableSelected) && rocketbrain.mysqlConnected'],
-  ['ctrl+alt+shift+b', 'rocketbrain.db.explorer.ddlToConsole', liveTable + ' && rocketbrain.mysqlConnected'],
+  ['ctrl+alt+shift+g', 'rocketbrain.db.explorer.copyDdl', databaseTree + ' && focusedView == rocketbrain.databases && rocketbrain.connections.sourceSelected && rocketbrain.mysqlConnected'],
   ['ctrl+f5', 'rocketbrain.db.explorer.refresh', databaseTree + ' && (rocketbrain.mysqlConnected || rocketbrain.db.explorer.consoleSourceSelected) && focusedView == rocketbrain.databases'],
   ['ctrl+shift+f5', 'rocketbrain.db.explorer.forceRefresh', databaseTree + ' && rocketbrain.mysqlConnected && focusedView == rocketbrain.databases'],
   ['ctrl+f5', 'rocketbrain.schemaCatalog.refresh', databaseTree + ' && rocketbrain.mysqlConnected && focusedView == rocketbrain.schemaCatalog'],
-  ['ctrl+b', 'rocketbrain.db.explorer.goToDdl', databaseTree + ' && focusedView == rocketbrain.databases && rocketbrain.databaseDefinitionSelected && !rocketbrain.databaseTableSelected'],
-  ['ctrl+b', 'rocketbrain.openSelectedTableSource', liveTable],
   ['ctrl+b', 'rocketbrain.schemaCatalog.openFocused', databaseTree + ' && focusedView == rocketbrain.schemaCatalog && rocketbrain.mysqlConnected'],
-  ['ctrl+f6', 'rocketbrain.modifySelectedTable', liveTable],
+  ['delete', 'rocketbrain.db.tree.drop', treeRow('mysql\\.(?!schema)|(?:sqlite|jdbc)\\.(?:tables?|views?|index(?:es)?|triggers?)') + treeFree],
+  ['shift+f6', 'rocketbrain.db.tree.rename', treeRow(`mysql\\.(?:table|view|routine|${treeParts})|sqlite\\.(?:table|column|view|index|trigger)|jdbc\\.(?:table|column)`) + treeFree],
+  ['ctrl+f6', 'rocketbrain.db.tree.modifyTable', treeRow('mysql\\.(?:table|column)') + treeFree + ' && !(rocketbrain.databaseTreePlace =~ /\\.other/)'],
+  ['f4', 'rocketbrain.db.tree.editData', treeRow(`\\w+\\.(?:table|view|${treeParts.replace('|trigger', '')})`)],
+  ['ctrl+b', 'rocketbrain.db.tree.goToDdl', treeRow(`\\w+\\.(?:table|view|routine|${treeParts})`)],
+  ['ctrl+alt+shift+c', 'rocketbrain.db.tree.copyReference', treeRow(`\\w+\\.(?:schema|table|view|routine|${treeParts})`)],
+  ['ctrl+alt+shift+g', 'rocketbrain.db.tree.copyDdl', treeRow('\\w+\\.(?!columns?)')],
+  ['ctrl+alt+shift+b', 'rocketbrain.db.tree.ddlToConsole', treeRow('mysql\\.(?!columns?)|(?:sqlite|jdbc)\\.(?!columns?|triggers?)')],
+  ['ctrl+f5', 'rocketbrain.db.tree.refresh', treeRow('\\w+')],
   ['ctrl+alt+g', 'rocketbrain.generateSelectedTableDdl', liveTable],
   ['ctrl+alt+shift+s', 'rocketbrain.connections.editSelectedSource', savedSource],
   ['ctrl+shift+f10', 'rocketbrain.connections.selectSourceConsole', savedSource],
@@ -651,7 +659,7 @@ function expression(registry, parser, conditions) {
       'rocketbrain.project.cutFiles', 'rocketbrain.project.copyFiles', 'rocketbrain.project.pasteFiles', 'rocketbrain.project.openPathPopup',
       'rocketbrain.project.findInFiles', 'rocketbrain.project.replaceInFiles']);
     const databaseAndProjectOverrides = new Set(['rocketbrain.java.gradle.unlinkProject',
-      'rocketbrain.db.explorer.drop', 'rocketbrain.db.explorer.removeSource',
+      'rocketbrain.db.explorer.removeSource',
       'rocketbrain.db.explorer.openSelectedDefaultConsole', 'rocketbrain.db.explorer.diagram',
       'rocketbrain.db.explorer.diagramPopup', 'rocketbrain.db.files.newConsole',
       'rocketbrain.db.files.renameConsole', 'rocketbrain.db.files.duplicateConsole',
@@ -678,7 +686,7 @@ function expression(registry, parser, conditions) {
         keybinding, command, when: ${conditions}(when), commandArgs,
         extensionId: null, isBuiltinExtension: false,
         weight1: wordNavigationOverrides.has(command) || clipboardHistoryOverrides.has(command) ||
-          projectTreeOverrides.has(command) || databaseAndProjectOverrides.has(command) ? 101 :
+          projectTreeOverrides.has(command) || databaseAndProjectOverrides.has(command) || command.startsWith('rocketbrain.db.tree.') ? 101 :
           command === javaCompletionOverride ? 191 : 0, weight2: 0
       });
     }

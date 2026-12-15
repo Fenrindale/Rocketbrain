@@ -315,8 +315,9 @@ export function updateProblemsHeader(options: HTMLButtonElement, view: ProblemsV
 }
 
 type ProblemsTab = 'file' | 'errors';
-function showProblems(view: ProblemsViewLike, tab: ProblemsTab): void {
-	const filters = view.filters!, saved = problemsFileSeverities.get(view)!;
+export function showProblems(view: ProblemsViewLike, tab: ProblemsTab): void {
+	const filters = view.filters, saved = problemsFileSeverities.get(view);
+	if (!filters || !saved) return;
 	if (tab === 'errors' && filters.activeFile) { saved.warnings = filters.showWarnings; saved.infos = filters.showInfos; }
 	filters.activeFile = tab === 'file';
 	filters.showErrors = true;

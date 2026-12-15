@@ -473,6 +473,8 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
     or(...expressions) { expressions = expressions.filter(Boolean); return negatable({ expressions,
       serialize: () => expressions.map(expr => expr.serialize()).join(' || '),
       evaluate: context => expressions.some(expr => expr.evaluate(context)) }); },
+    regex(key, pattern) { return negatable({ key, serialize: () => `${key} =~ /${pattern.source}/${pattern.flags}`,
+      evaluate: context => pattern.test(String(context.getValue(key) ?? '')) }); },
     // The subset of the Code OSS syntax the menus use: ==, !=, =~ /re/, !, &&, || and parentheses.
     deserialize(text) {
       const tokens = text.match(/\/(?:\\.|[^/])+\/[a-z]*|&&|\|\||==|!=|=~|[()!]|[^\s()!&|=]+/g) ?? [];

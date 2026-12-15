@@ -5,13 +5,16 @@
  * An empty result means "visible to this account", never "globally absent".
  * Version-specific routine/trigger/index visibility is reported independently.
  */
+// The plain comparison lets the server read the one schema. The exact one then tells names apart that differ in case only.
+const exactly = column => `${column} = ? AND CAST(${column} AS BINARY) = CAST(? AS BINARY)`;
+const twice = values => values.flatMap(value => [value, value]);
+
 async function readMetadata(query, database, revision, onlyTable, { exactScope = false } = {}) {
   const warnings = [], coverage = {};
-  const equality = column => exactScope ? 'CAST(' + column + ' AS BINARY) = CAST(? AS BINARY)' : column + ' = ?';
+  const equality = column => exactScope ? exactly(column) : column + ' = ?';
   const target = column => onlyTable ? ' AND ' + equality(column) : '';
-  const joined = name => exactScope ? 'CAST(r.' + name + ' AS BINARY) = CAST(k.' + name + ' AS BINARY)' : 'r.' + name + ' = k.' + name;
-  const values = onlyTable ? [database, onlyTable] : [database];
-  const fetch = async (area, sql, optional = false) => {
+  const names = onlyTable ? [database, onlyTable] : [database], scope = exactScope ? twice(names) : names;
+  const fetch = async (area, sql, optional = false, values = scope) => {
     try { const result = await query(sql, values); coverage[area] = 'loaded'; return result.rows; }
     catch (error) {
       coverage[area] = 'unavailable';
@@ -33,17 +36,19 @@ async function readMetadata(query, database, revision, onlyTable, { exactScope =
     if (!index) table.indexes.push(index = { name, unique: Number(nonUnique) === 0, primaryKey: name === 'PRIMARY', type, columns: [] });
     index.columns.push({ name: column, ordinal: Number(ordinal), prefixLength, collation });
   }
-  const fkRows = await fetch('foreignKeys', 'SELECT k.TABLE_NAME, k.CONSTRAINT_NAME, k.COLUMN_NAME, k.ORDINAL_POSITION, k.REFERENCED_TABLE_SCHEMA, k.REFERENCED_TABLE_NAME, k.REFERENCED_COLUMN_NAME, r.UPDATE_RULE, r.DELETE_RULE FROM information_schema.KEY_COLUMN_USAGE k LEFT JOIN information_schema.REFERENTIAL_CONSTRAINTS r ON ' +
-    ['CONSTRAINT_SCHEMA', 'TABLE_NAME', 'CONSTRAINT_NAME'].map(joined).join(' AND ') + ' WHERE ' + equality('k.CONSTRAINT_SCHEMA') +
-    target('k.TABLE_NAME') + ' AND k.REFERENCED_TABLE_NAME IS NOT NULL ORDER BY k.TABLE_NAME, k.CONSTRAINT_NAME, k.ORDINAL_POSITION', true);
-  for (const [tableName, name, column, ordinal, referencedSchema, referencedTable, referencedColumn, onUpdate, onDelete] of fkRows) {
+  // Two reads, not a join: MariaDB opens every table again for each row of a joined one.
+  const fkRows = await fetch('foreignKeys', 'SELECT TABLE_NAME, CONSTRAINT_NAME, COLUMN_NAME, ORDINAL_POSITION, REFERENCED_TABLE_SCHEMA, REFERENCED_TABLE_NAME, REFERENCED_COLUMN_NAME FROM information_schema.KEY_COLUMN_USAGE WHERE ' +
+    equality('TABLE_SCHEMA') + target('TABLE_NAME') + ' AND REFERENCED_TABLE_NAME IS NOT NULL ORDER BY TABLE_NAME, CONSTRAINT_NAME, ORDINAL_POSITION', true);
+  const ruleRows = fkRows.length ? await fetch('foreignKeys', 'SELECT TABLE_NAME, CONSTRAINT_NAME, UPDATE_RULE, DELETE_RULE FROM information_schema.REFERENTIAL_CONSTRAINTS WHERE ' + equality('CONSTRAINT_SCHEMA') + target('TABLE_NAME'), true) : [];
+  const rules = new Map(ruleRows.map(([table, name, onUpdate, onDelete]) => [JSON.stringify([table, name]), { onUpdate, onDelete }]));
+  for (const [tableName, name, column, ordinal, referencedSchema, referencedTable, referencedColumn] of fkRows) {
     const table = objects.get(tableName); if (!table) continue;
     let fk = table.foreignKeys.find(item => item.name === name);
-    if (!fk) table.foreignKeys.push(fk = { name, referencedSchema, referencedTable, onUpdate, onDelete, columns: [] });
+    if (!fk) table.foreignKeys.push(fk = { name, referencedSchema, referencedTable, onUpdate: null, onDelete: null, ...rules.get(JSON.stringify([tableName, name])), columns: [] });
     fk.columns.push({ name: column, referencedColumn, ordinal: Number(ordinal) });
   }
-  const routineRows = onlyTable ? [] : await fetch('routines', 'SELECT ROUTINE_NAME, ROUTINE_TYPE, DATA_TYPE, IS_DETERMINISTIC, SQL_DATA_ACCESS, SECURITY_TYPE, ROUTINE_COMMENT FROM information_schema.ROUTINES WHERE ROUTINE_SCHEMA = ? ORDER BY ROUTINE_NAME', true);
-  const triggerRows = onlyTable ? [] : await fetch('triggers', 'SELECT TRIGGER_NAME, EVENT_OBJECT_TABLE, ACTION_TIMING, EVENT_MANIPULATION FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA = ? ORDER BY TRIGGER_NAME', true);
+  const routineRows = onlyTable ? [] : await fetch('routines', 'SELECT ROUTINE_NAME, ROUTINE_TYPE, DATA_TYPE, IS_DETERMINISTIC, SQL_DATA_ACCESS, SECURITY_TYPE, ROUTINE_COMMENT FROM information_schema.ROUTINES WHERE ROUTINE_SCHEMA = ? ORDER BY ROUTINE_NAME', true, [database]);
+  const triggerRows = onlyTable ? [] : await fetch('triggers', 'SELECT TRIGGER_NAME, EVENT_OBJECT_TABLE, ACTION_TIMING, EVENT_MANIPULATION FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA = ? ORDER BY TRIGGER_NAME', true, [database]);
   const all = [...objects.values()];
   return { database, revision, loadedAt: new Date().toISOString(), scope: onlyTable ? 'table' : 'database',
     ...(onlyTable ? { selectedTable: onlyTable } : {}), visibility: 'current-account',
@@ -58,16 +63,16 @@ async function attachCheckMetadata(query, catalog, onlyTable) {
   const maria = catalog.dialect === 'mariadb';
   const table = maria ? 'TABLE_NAME' : 'tc.TABLE_NAME';
   const checkSql = maria ?
-    'SELECT TABLE_NAME, CONSTRAINT_NAME, CHECK_CLAUSE, NULL FROM information_schema.CHECK_CONSTRAINTS WHERE CAST(CONSTRAINT_SCHEMA AS BINARY) = CAST(? AS BINARY)' :
+    'SELECT TABLE_NAME, CONSTRAINT_NAME, CHECK_CLAUSE, NULL FROM information_schema.CHECK_CONSTRAINTS WHERE ' + exactly('CONSTRAINT_SCHEMA') :
     'SELECT tc.TABLE_NAME, tc.CONSTRAINT_NAME, cc.CHECK_CLAUSE, tc.ENFORCED FROM information_schema.TABLE_CONSTRAINTS tc ' +
     'JOIN information_schema.CHECK_CONSTRAINTS cc ON CAST(cc.CONSTRAINT_SCHEMA AS BINARY) = CAST(tc.CONSTRAINT_SCHEMA AS BINARY) ' +
     'AND CAST(cc.CONSTRAINT_NAME AS BINARY) = CAST(tc.CONSTRAINT_NAME AS BINARY) ' +
-    "WHERE CAST(tc.TABLE_SCHEMA AS BINARY) = CAST(? AS BINARY) AND tc.CONSTRAINT_TYPE = 'CHECK'";
+    'WHERE ' + exactly('tc.TABLE_SCHEMA') + " AND tc.CONSTRAINT_TYPE = 'CHECK'";
   for (const object of [...catalog.tables, ...catalog.views]) object.checks = [];
   const objects = new Map(catalog.tables.map(object => [object.name, object]));
   try {
-    const values = onlyTable === undefined ? [catalog.database] : [catalog.database, onlyTable];
-    const { rows } = await query(checkSql + (onlyTable === undefined ? '' : ' AND CAST(' + table + ' AS BINARY) = CAST(? AS BINARY)') +
+    const values = twice(onlyTable === undefined ? [catalog.database] : [catalog.database, onlyTable]);
+    const { rows } = await query(checkSql + (onlyTable === undefined ? '' : ' AND ' + exactly(table)) +
       ' ORDER BY ' + table + ',' + (maria ? 'CONSTRAINT_NAME' : 'tc.CONSTRAINT_NAME'), values);
     for (const [owner, name, expression, enforced] of rows) {
       if (objects.has(owner)) objects.get(owner).checks.push({ name, expression, enforced: enforced == null ? null : enforced === 'YES' });

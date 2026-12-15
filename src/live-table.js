@@ -41,15 +41,22 @@ class LiveTables {
 
   /**
    * Opens the tab of a table, or shows the one it has. `source`: { id, name }, `createService` makes the connection,
-   * `openDefinition` opens its DDL, `changed` is called after rows were written.
+   * `openDefinition` opens its DDL, `openRelated(object, where)` another table, `changed` is called after rows were written.
+   * `where` replaces the WHERE the tab has.
    */
-  async open({ key, source, table, schema, kind, dialect, createService, openDefinition, changed = () => {} }) {
+  async open({ key, source, table, schema, kind, dialect, createService, openDefinition, openRelated, changed = () => {}, where }) {
     if (this.disposed || !this.trusted()) throw Error('Trust this workspace to open table data.');
     const existing = this.results.tableRecord(key);
-    if (existing) { this.results.openTablePanel(existing.id); return existing.id; }
+    if (existing) {
+      this.results.openTablePanel(existing.id);
+      const item = this.tables.get(existing.id);
+      if (item && where !== undefined) await this._apply(item, { where });
+      return existing.id;
+    }
     const kept = this.kept.get(key), before = this.memory.read(key) ?? {};
-    const item = kept?.item ?? { key, source, table, schema, kind, dialect, openDefinition, changed, where: before.where ?? '', order: before.order ?? '', service: createService(), connected: false };
+    const item = kept?.item ?? { key, source, table, schema, kind, dialect, openDefinition, openRelated, changed, where: before.where ?? '', order: before.order ?? '', service: createService(), connected: false };
     this.kept.delete(key);
+    if (where !== undefined) item.where = where;
     Object.assign(item, { total: undefined, limit: this.pageSize(), name: item.name ?? quoteName(table, dialect) });
     item.counter = () => {
       const sql = ['SELECT COUNT(*)', `FROM ${item.name} t`, item.where && `WHERE ${item.where}`].filter(Boolean).join('\n') + '\n';
@@ -101,7 +108,7 @@ class LiveTables {
     return result;
   }
   _console(item) {
-    return { service: item.service, sessionId: SESSION, dialect: item.dialect, sql: '', table: { table: item.table, schema: item.schema }, run: action => action(SESSION, item.service),
+    return { service: item.service, sessionId: SESSION, dialect: item.dialect, sql: '', table: { table: item.table, schema: item.schema }, openRelated: item.openRelated, run: action => action(SESSION, item.service),
       changed: change => { item.total = undefined; return item.changed(change); },
       current: () => { if (this.tables.get(item.id) !== item) throw Error('This table is closed. Open it again.'); } };
   }
@@ -141,7 +148,7 @@ class LiveTables {
     try { await this.results.fetchResultPage(record, 0, record.pageLimit ?? item.limit, { again: true }); }
     catch (error) {
       // The rows stay. The fields keep what was typed, so that it can be corrected.
-      this.results.editState(item.id, { gridError: { message: error.message } });
+      this.results.editState(item.id, { gridError: { message: error.message, details: `${error.message}\n\n${this._statement(item, 0, item.limit)};` } });
       const typed = { where: item.where, order: item.order };
       Object.assign(item, previous);
       this.results.editState(item.id, { tableQuery: { ...typed, sort: sortColumns(item.order, record.result.columns) } });

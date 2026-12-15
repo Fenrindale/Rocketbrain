@@ -1,6 +1,7 @@
 import type { URI } from '../../base/common/uri.js';
 import { IModelService } from '../../editor/common/services/model.js';
 import { CommandsRegistry, ICommandService } from '../../platform/commands/common/commands.js';
+import type { ServicesAccessor } from '../../platform/instantiation/common/instantiation.js';
 import { IMarkerService } from '../../platform/markers/common/markers.js';
 
 // BEGIN ROCKETBRAIN INSPECTION PROBLEMS
@@ -9,6 +10,8 @@ import { IMarkerService } from '../../platform/markers/common/markers.js';
 // place when the inspection is off for the file, and otherwise gets the severity the profile gives it. src/inspections sends the table.
 
 type ProblemLevel = 'error' | 'warning' | 'info' | 'none';
+// How much of a file is examined (the summary of the analysis widget): nothing, only whether the text can be read, or everything.
+export type HighlightLevel = 'none' | 'syntax' | 'all';
 interface ProblemState { readonly on: boolean; readonly shown: ProblemLevel; readonly look: string }
 interface ProblemRow extends ProblemState { readonly name: string; readonly scopes?: readonly (ProblemState & { readonly name: string })[] }
 export interface ProblemTable {
@@ -49,13 +52,21 @@ export function inImport(line: (number: number) => string | undefined, at: numbe
 	return false;
 }
 
+// An error in the text itself, which no inspection finds.
+export function syntaxError(marker: Pick<ProblemMarker, 'code' | 'source' | 'severity'>, inspection: boolean): boolean {
+	const family = problemFamily(marker), code = Number(problemCode(marker));
+	// Both compilers number their syntax errors apart.
+	return marker.severity === 8 && !inspection && (family === 'java' ? (code & 0x40000000) !== 0 : family === 'script' ? code >= 1000 && code < 2000 : true);
+}
+
 export function createInspectionProblems(markers: ProblemMarkers, ctx: ProblemContext) {
 	interface Raw { owner: string; resource: URI; data: ProblemMarker[]; options?: unknown }
-	const raw = new Map<string, Raw>(), scopes = new Map<string, ReadonlySet<string> | undefined>();
+	const raw = new Map<string, Raw>(), scopes = new Map<string, ReadonlySet<string> | undefined>(), levels = new Map<string, HighlightLevel>();
 	const changeOne = markers.changeOne.bind(markers), changeAll = markers.changeAll.bind(markers);
 	let table: ProblemTable | undefined, asking = false;
 	const keyOf = (owner: string, resource: URI) => `${owner}\n${resource.toString()}`;
 	const known = (data: readonly ProblemMarker[]) => data.some(marker => problemFamily(marker) !== undefined);
+	const kept = (resource: URI, data: readonly ProblemMarker[]) => data.length > 0 && levels.has(resource.toString()) || known(data);
 
 	const rowOf = (marker: ProblemMarker, resource: URI): ProblemRow | undefined => {
 		const family = problemFamily(marker), code = problemCode(marker);
@@ -71,8 +82,9 @@ export function createInspectionProblems(markers: ProblemMarkers, ctx: ProblemCo
 		if (found === undefined) { if (!scopes.has(address)) { scopes.set(address, undefined); ask(); } return row; }
 		return row.scopes.find(scope => found.has(scope.name)) ?? row;
 	};
-	const shown = (resource: URI, data: readonly ProblemMarker[]): ProblemMarker[] => data.flatMap(marker => {
+	const shown = (resource: URI, data: readonly ProblemMarker[]): ProblemMarker[] => levels.get(resource.toString()) === 'none' ? [] : data.flatMap(marker => {
 		const row = rowOf(marker, resource);
+		if (levels.get(resource.toString()) === 'syntax' && !syntaxError(marker, row !== undefined)) return [];
 		if (!row) return [marker];
 		const state = stateOf(row, resource);
 		if (!state.on || state.shown === 'none') return [];
@@ -105,7 +117,7 @@ export function createInspectionProblems(markers: ProblemMarkers, ctx: ProblemCo
 	const replace = <K extends 'changeOne' | 'changeAll'>(name: K, value: ProblemMarkers[K]) => { markers[name] = value; Object.defineProperty(markers, name, { value, configurable: true, writable: true }); };
 	replace('changeOne', (owner, resource, data, options) => {
 		const key = keyOf(owner, resource);
-		if (!known(data)) { raw.delete(key); changeOne(owner, resource, data, options); return; }
+		if (!kept(resource, data)) { raw.delete(key); changeOne(owner, resource, data, options); return; }
 		const item = { owner, resource, data, options };
 		raw.set(key, item); show(item);
 	});
@@ -116,7 +128,7 @@ export function createInspectionProblems(markers: ProblemMarkers, ctx: ProblemCo
 			const key = keyOf(owner, resource), item = own.get(key) ?? { owner, resource, data: [] };
 			item.data.push(marker); own.set(key, item);
 		}
-		for (const [key, item] of own) if (known(item.data)) raw.set(key, item);
+		for (const [key, item] of own) if (kept(item.resource, item.data)) raw.set(key, item);
 		changeAll(owner, [...own.values()].flatMap(item => shown(item.resource, item.data).map(marker => ({ resource: item.resource, marker }))));
 	});
 	// What was there before the first profile arrived.
@@ -131,19 +143,36 @@ export function createInspectionProblems(markers: ProblemMarkers, ctx: ProblemCo
 			table = next; scopes.clear();
 			for (const item of [...raw.values()]) show(item);
 		},
+		level: (resource: URI): HighlightLevel => levels.get(resource.toString()) ?? 'all',
+		// The level of a file from an earlier session, before its problems arrive.
+		keepLevel(address: string, level: HighlightLevel): void { levels.set(address, level); for (const item of [...raw.values()]) if (item.resource.toString() === address) show(item); },
+		setLevel(resource: URI, level: HighlightLevel): void {
+			const address = resource.toString();
+			// The problems that no inspection has are only looked after while a level can hold them back.
+			if (level !== 'all' && !levels.has(address)) {
+				const held = new Set(raw.keys());
+				for (const marker of markers.read({ resource })) {
+					const key = keyOf(marker.owner, resource); if (held.has(key)) continue;
+					const item = raw.get(key) ?? { owner: marker.owner, resource, data: [] }; item.data.push(marker); raw.set(key, item);
+				}
+			}
+			if (level === 'all') levels.delete(address); else levels.set(address, level);
+			for (const [key, item] of [...raw]) if (item.resource.toString() === address) { show(item); if (!kept(resource, item.data)) raw.delete(key); }
+		},
 		// The inspection of a problem and its name in the list, for the menus that lead to the page.
 		inspection: (marker: ProblemMarker, resource: URI) => rowOf(marker, resource)?.name,
 	};
 }
 
 let inspectionProblems: ReturnType<typeof createInspectionProblems> | undefined;
-CommandsRegistry.registerCommand('rocketbrain.desktop.inspections.use', (accessor, table: ProblemTable) => {
-	if (!table || typeof table !== 'object' || !table.problems || !table.rows) return;
+export function inspectionProblemsOf(accessor: ServicesAccessor): ReturnType<typeof createInspectionProblems> {
 	const models = accessor.get(IModelService), commands = accessor.get(ICommandService);
-	inspectionProblems ??= createInspectionProblems(accessor.get(IMarkerService) as unknown as ProblemMarkers, {
+	return inspectionProblems ??= createInspectionProblems(accessor.get(IMarkerService) as unknown as ProblemMarkers, {
 		line: (resource, line) => { const model = models.getModel(resource); return model && line <= model.getLineCount() ? model.getLineContent(line) : undefined; },
 		scopes: addresses => commands.executeCommand<Record<string, string[]>>('rocketbrain.inspections.scopes', addresses),
 	});
-	inspectionProblems.use(table);
+}
+CommandsRegistry.registerCommand('rocketbrain.desktop.inspections.use', (accessor, table: ProblemTable) => {
+	if (table && typeof table === 'object' && table.problems && table.rows) inspectionProblemsOf(accessor).use(table);
 });
 // END ROCKETBRAIN INSPECTION PROBLEMS

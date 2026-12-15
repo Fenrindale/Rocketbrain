@@ -115,7 +115,7 @@ class LiveConsoleService {
     const grid = item => ({ columns: item.columns.map(column => column.name), rows: item.rows, rowCount: item.rows.length, truncated: Boolean(item.truncated),
       durationMs: Math.round((ended - started) * 100) / 100, affectedRows: 0, warningCount: messages.length,
       fields: item.columns.map(column => ({ name: column.name, schema: column.schema, table: column.table, originalTable: column.table, originalName: column.column || column.name,
-        type: typeText(column), numeric: NUMERIC.has(column.jdbcType) || column.jdbcType === undefined && /int|real|double|float|numeric|decimal/iu.test(column.typeName) })),
+        type: typeText(column), numeric: column.numeric === true || NUMERIC.has(column.jdbcType) || column.jdbcType === undefined && /int|real|double|float|numeric|decimal/iu.test(column.typeName) })),
       executionMs: Math.round(executedAt - started), fetchingMs: Math.round(ended - executedAt), ...(before(item) > 0 && { startRow: before(item) + 1 }) });
     const affectedRows = updated.reduce((sum, item) => sum + Math.max(0, item.updated), 0);
     const first = shown.length ? { ...grid(shown[0]), affectedRows } : { columns: [], rows: [], rowCount: 0, truncated: false, durationMs: Math.round((ended - started) * 100) / 100, affectedRows, warningCount: messages.length, fields: [] };
@@ -134,9 +134,16 @@ class LiveConsoleService {
     const places = new Set(columns.map(item => JSON.stringify([item.catalog, item.schema])));
     if (!columns.length || truncated || places.size > 1) return undefined;
     const found = columns[0], key = connection.keys ? await connection.keys({ catalog: found.catalog ?? '', schema: found.schema ?? '', table: found.table }) : columns.filter(item => item.primaryKey).map(item => item.name);
-    return { table: found.table, schema: found.schema ?? undefined, current: !found.schema || found.schema === at.schema, keySize: key.length, readOnly: session.readOnly,
+    const links = connection.links ? await connection.links({ catalog: found.catalog ?? '', schema: found.schema ?? '', table: found.table }).catch(() => []) : [];
+    const linked = new Set(links.flatMap(link => link.columns).map(name => name.toLowerCase()));
+    return { table: found.table, schema: found.schema ?? undefined, catalog: found.catalog ?? undefined, current: !found.schema || found.schema === at.schema, keySize: key.length, readOnly: session.readOnly,
       columns: columns.map(item => ({ name: item.name, type: typeText(item), kind: kindOf(item.typeName, item.jdbcType ?? undefined), nullable: item.nullable !== false, defaultValue: item.defaultValue ?? null,
-        primaryKey: key.includes(item.name), autoIncrement: item.autoIncrement === true, generated: item.generated === true })) };
+        primaryKey: key.includes(item.name), autoIncrement: item.autoIncrement === true, generated: item.generated === true, foreignKey: linked.has(item.name.toLowerCase()) })) };
+  }
+  /** The foreign keys of a table and those of other tables that point at it: [{ columns, catalog, schema, table, referenced, incoming }]. */
+  async gridLinks({ table, schema, catalog }, sessionId) {
+    const { connection } = await this._idle(sessionId);
+    return connection.links ? connection.links({ catalog: catalog ?? '', schema: schema ?? '', table, incoming: true }) : [];
   }
   /**
    * Runs the statements of one Submit as one unit. Each has to touch one row; otherwise everything is taken back.

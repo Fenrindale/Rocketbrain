@@ -189,9 +189,8 @@ test('managed SQL definitions use their own profile source and invalidate after 
       const query = async sql => {
         if (sql.startsWith('SELECT VERSION()')) return { rows: [['8.4.13', 'app']] };
         if (sql.startsWith('SELECT TABLE_NAME')) return { rows: [['people']] };
-        if (sql.startsWith('SELECT @@session.default_storage_engine')) return {
-          rows: [['InnoDB', 'utf8mb4', 'utf8mb4_unicode_ci', 'utf8mb4_unicode_ci', '', null]]
-        };
+        if (sql.startsWith('SELECT @@session.default_storage_engine')) return { rows: [['InnoDB', 'utf8mb4_unicode_ci', '']] };
+        if (/^SELECT (?:CHARACTER_SET_NAME|CREATE_OPTIONS)/.test(sql)) return { rows: [] };
         assert.match(sql, /^SHOW CREATE TABLE /);
         return { rows: [['people', source]], columns: ['Table', 'Create Table'] };
       };
@@ -202,6 +201,7 @@ test('managed SQL definitions use their own profile source and invalidate after 
   };
   const app = registerObjectSources(vscode, { database, savedSourceCount: () => savedSources });
   const object = { schema: 'app', name: 'people', kind: 'table' };
+  const shown = (...columns) => `-- auto-generated definition\ncreate table people\n(\n${columns.map(column => '    ' + column).join(',\n')}\n);\n\n`;
   try {
     const first = await app.definitionForManagedConsole({ key: 'first' }, { object });
     const second = await app.definitionForManagedConsole({ key: 'second' }, { object });
@@ -215,9 +215,9 @@ test('managed SQL definitions use their own profile source and invalidate after 
     assert.notEqual(first.uri.fragment, second.uri.fragment);
     assert.deepEqual(languageSelections, ['sql', 'sql']);
     assert.equal(providers.get(first.uri.scheme).provideTextDocumentContent(first.uri),
-      '-- auto-generated definition\n' + sources.first);
+      shown('id bigint null'));
     assert.equal(providers.get(second.uri.scheme).provideTextDocumentContent(second.uri),
-      '-- auto-generated definition\n' + sources.second);
+      shown('id int null'));
     // Server-form table names are unqualified. A refresh must format the new contents
     // and resolve a column in its displayed position while still returning SHOW CREATE.
     sources.first = 'CREATE TABLE `people` (`id` int(11) NOT NULL, `label` varchar(20) NOT NULL, PRIMARY KEY (`id`))';
@@ -230,8 +230,7 @@ test('managed SQL definitions use their own profile source and invalidate after 
     assert.deepEqual(member.range.start, { line: 5, character: 4 });
     assert.deepEqual(member.range.end, { line: 5, character: 9 });
     sources.first = 'CREATE TABLE `app`.`people` (`id` bigint)';
-    assert.deepEqual(first.range.start, { line: 1, character: sources.first.indexOf('`people`') });
-    assert.deepEqual(first.range.end, { line: 1, character: sources.first.indexOf('`people`') + '`people`'.length });
+    assert.deepEqual([first.range.start, first.range.end], [{ line: 1, character: 13 }, { line: 1, character: 19 }], 'the name in "create table people"');
     assert.equal(globalReads, 0);
     savedSources = 0;
     const unknownCount = await app.definitionForManagedConsole({ key: 'first' }, { object });
@@ -248,9 +247,9 @@ test('managed SQL definitions use their own profile source and invalidate after 
     assert.equal((await app.refresh(first.uri)).documentUri, first.uri.toString());
     assert.equal(inactiveReads, 2);
     assert.equal(providers.get(first.uri.scheme).provideTextDocumentContent(first.uri),
-      '-- auto-generated definition\n' + sources.first);
+      shown('id   bigint      null', 'name varchar(80) null'));
     assert.equal(providers.get(second.uri.scheme).provideTextDocumentContent(second.uri),
-      '-- auto-generated definition\n' + sources.second, 'refresh cannot read another profile source');
+      shown('id int null'), 'refresh cannot read another profile source');
     assert.equal(await routes.get('rocketbrain.db.openDdlTableData')(first.uri), 'owned-table-grid');
     assert.deepEqual(openedTable.object, object);
     assert.equal(openedTable.origin.key, 'first');
@@ -268,12 +267,12 @@ test('managed SQL definitions use their own profile source and invalidate after 
     assert.equal(renamed.uri.query, 'rbDdlProfile=Renamed Maria');
     // A source that is read in another way gives its own text, its place of the name and its own rows.
     let text = 'create view latest as select 1;', saved = true;
-    const shown = [];
-    vscode.window.showTextDocument = async (document, options) => { shown.push([document.uri.path, options.selection.start]); vscode.window.activeTextEditor = { document }; };
+    const places = [];
+    vscode.window.showTextDocument = async (document, options) => { places.push([document.uri.path, options.selection.start]); vscode.window.activeTextEditor = { document }; };
     const given = { key: 'sqlite:one', object: { schema: 'main', name: 'LATEST', kind: 'table' }, source: 'Local', alive: () => saved,
       read: async () => ({ text, at: 12, kind: 'view', name: 'latest', dialect: 'sqlite' }), openData: () => 'own-rows' };
     const outside = await app.openSourceDefinition(given), outsideUri = vscode.window.activeTextEditor.document.uri;
-    assert.deepEqual(shown, [['/Database/Local/main/views/latest', { line: 0, character: 12 }]]);
+    assert.deepEqual(places, [['/Database/Local/main/views/latest', { line: 0, character: 12 }]]);
     assert.equal((await app.openSourceDefinition(given)).documentUri, outside.documentUri, 'the same definition keeps its tab');
     text = 'create view latest as select 2;';
     await app.refresh(outsideUri);
@@ -284,16 +283,16 @@ test('managed SQL definitions use their own profile source and invalidate after 
     saved = false; events.profiles.fire();
     assert.match(outsideText(), /no longer available/);
     assert.equal(providers.get(renamed.uri.scheme).provideTextDocumentContent(renamed.uri),
-      '-- auto-generated definition\n' + sources.first);
+      shown('id smallint null'));
     events.database.fire({ mysql: false, epoch: 2 });
     assert.equal(providers.get(first.uri.scheme).provideTextDocumentContent(first.uri),
-      '-- auto-generated definition\n' + sources.first);
+      shown('id smallint null'));
     alive.first = false;
     events.profiles.fire();
     assert.match(providers.get(first.uri.scheme).provideTextDocumentContent(first.uri), /no longer available/);
     assert.match(providers.get(renamed.uri.scheme).provideTextDocumentContent(renamed.uri), /no longer available/);
     assert.equal(providers.get(second.uri.scheme).provideTextDocumentContent(second.uri),
-      '-- auto-generated definition\n' + sources.second);
+      shown('id int null'));
     alive.second = false;
     events.mode.fire();
     assert.match(providers.get(second.uri.scheme).provideTextDocumentContent(second.uri), /no longer available/);
@@ -311,10 +310,10 @@ test('Database Explorer opens a table of its MySQL source in the same definition
   vscode.window.showTextDocument = async (document, options) => { shown.push([document.uri.path, options.selection.start.line, options.selection.start.character]); vscode.window.activeTextEditor = { document }; };
   const connection = {}, db = { _metadataSession: { connection }, _metadataQuery: async sql => sql.startsWith('SELECT VERSION()') ? { rows: [['8.4.13', 'app']] }
     : sql.startsWith('SELECT TABLE_NAME') ? { rows: [['people']] }
-      : sql.startsWith('SELECT @@session.default_storage_engine') ? { rows: [['InnoDB', 'utf8mb4', 'utf8mb4_unicode_ci', 'utf8mb4_unicode_ci', '', null]] }
+      : sql.startsWith('SELECT @@session.default_storage_engine') ? { rows: [['InnoDB', 'utf8mb4_unicode_ci', '']] } : /^SELECT (?:CHARACTER_SET_NAME|CREATE_OPTIONS)/.test(sql) ? { rows: [] }
         : { rows: [['people', source]], columns: ['Table', 'Create Table'] } };
   const app = registerObjectSources(vscode, { desktop: true, savedSourceCount: () => 2, database: {
-    onDidChangeDatabase: events.database.event, activeConnectionProfile: () => profile, catalogSnapshot: () => ({ database: 'app' }),
+    onDidChangeDatabase: events.database.event, activeConnectionProfile: () => profile, catalogSnapshot: () => ({ database: 'app' }), openMysqlObjectData: async object => { ran.push(['data', object]); return 'ran'; },
     withDatabaseAdmin: async action => action({ guard: () => true, epoch: 1, db }) } });
   try {
     const browse = routes.get('rocketbrain.db.openObjectSource'), table = { name: 'people', kind: 'table' };
@@ -325,7 +324,7 @@ test('Database Explorer opens a table of its MySQL source in the same definition
     assert.deepEqual(shown, [['/Database/Orders/app/tables/people', 1, 13], ['/Database/Orders/app/tables/people', 5, 4]], 'a column opens the same tab with the caret on its name');
     assert.deepEqual(app.captureNavigationTarget(vscode.window.activeTextEditor.document).object, { schema: 'app', name: 'people', kind: 'table' });
     assert.equal(await routes.get('rocketbrain.db.openDdlTableData')(uri), 'ran');
-    assert.deepEqual(ran, [['rocketbrain.openTable', 'people']]);
+    assert.deepEqual(ran, [['data', { schema: 'app', name: 'people', kind: 'table' }]]);
     // Another source in the tree leaves the text. Refresh connects the own one again.
     profile = { id: 'two', name: 'Other' }; events.database.fire({ mysql: true, epoch: 8 });
     assert.match(text(), /create table people/u);

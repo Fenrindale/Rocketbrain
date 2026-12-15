@@ -555,3 +555,13 @@ test('DML providers keep local aliases local and use live scoped DDL for remote 
     assert.equal(ddl,2);
   }finally{h.api.dispose();}
 });
+
+test('the desktop app marks problems and not what the analysis did with a file', () => {
+  const codes = options => {
+    const h = host('CREATE TABLE people(id INT);', undefined, options);
+    try { h.vscode.workspace.isTrusted = true; h.connection.fire({ mysql: true, metadata: { ...catalog, dialect: 'mysql', sqlMode: [], serverVersion: '8.0.36', semanticContextObserved: true } }); h.api.analyzeDocument(h.doc); return h.diagnostics().map(item => item.code); }
+    finally { h.api.dispose(); }
+  };
+  assert.deepEqual(codes({}), ['sql.script.incomplete']);
+  assert.deepEqual(codes({ desktop: true }), []);
+});

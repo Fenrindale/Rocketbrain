@@ -13,7 +13,7 @@ function mysqlDetail(table, triggers = []) {
       autoIncrement: /auto_increment/iu.test(column.extra ?? ''), foreignKey: linked.has(fold(column.name)), indexed: indexed.has(fold(column.name)) })),
     keys: unique.map(index => ({ name: index.name, primary: index.primaryKey === true, columns: index.columns.map(column => column.name) })),
     foreignKeys: foreignKeys.map(key => ({ name: key.name, table: key.referencedTable, columns: key.columns.map(column => column.name), referenced: key.columns.map(column => column.referencedColumn) })),
-    indexes: indexes.filter(index => !index.primaryKey).map(index => ({ name: index.name, unique: index.unique, columns: index.columns.map(part) })),
+    indexes: [...indexes].sort((one, other) => Number(other.primaryKey === true) - Number(one.primaryKey === true)).map(index => ({ name: index.name, unique: index.unique, columns: index.columns.map(part) })),
     checks: list(table.checks).map(check => ({ name: check.name, text: /^\(.*\)$/su.test(check.expression ?? '') ? check.expression : `(${check.expression ?? ''})` })),
     triggers: triggers.filter(trigger => trigger.table === table.name).map(trigger => ({ name: trigger.name, event: `${trigger.timing} ${trigger.event}`.toLowerCase() }))
   };

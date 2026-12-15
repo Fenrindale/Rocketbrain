@@ -62,7 +62,7 @@ import { installCompactMainMenu, createMainMenuSpec, mainMenuSpecUnavailablePref
 	datagripMainMenuSpec, intellijMainMenuSpec, desktopExcludedSubmenus, mainMenuEditorKeys, arrangeAddBreakpointRows, nameMainMenuRunRows, nameProjectTestRows, nameZoomRow } from './rocketbrainTitlebarMenu.js';
 import type { MainMenuSpecItem, MainMenuSpecMode } from './rocketbrainTitlebarMenu.js';
 import { createFirstRunFrame, mountFirstRun } from './rocketbrainFirstRunFocus.js';
-import { openDatabaseFiles, openProblemsSpeedSearch, removeFilesHeader, updateFilesHeader, updateProblemsHeader, updateTerminalHeader, updateTodoHeader } from './rocketbrainFilesHeader.js';
+import { openDatabaseFiles, openProblemsSpeedSearch, removeFilesHeader, showProblems, updateFilesHeader, updateProblemsHeader, updateTerminalHeader, updateTodoHeader } from './rocketbrainFilesHeader.js';
 import type { ProblemsViewLike, TerminalViewLike } from './rocketbrainFilesHeader.js';
 import type { DataSourceDialogState, DataSourcesStart } from './rocketbrainDataSourceDialogState.js';
 import { readHomeRecentGroups } from './rocketbrainHomeRecentGroups.js';
@@ -86,6 +86,7 @@ import type { RunWidgetHost, RunWidgetState } from './rocketbrainRunWidget.js';
 import { connectGit } from './rocketbrainGitBranches.js';
 import { connectFind } from './rocketbrainFindConnect.js';
 import { connectMenuCommands } from './rocketbrainMenuCommands.js';
+import { connectInspectionWidget } from './rocketbrainInspectionWidget.js';
 import type { ActiveTool } from './rocketbrainMenuCommands.js';
 import { recentToolNames, showRecentFiles } from './rocketbrainRecentFiles.js';
 import { showDatabaseViewOptions } from './rocketbrainDatabaseExplorer.js';
@@ -369,26 +370,6 @@ interface DialogRequest {
 interface DialogResult {
 	action: string;
 	values: Record<string, string | boolean>;
-}
-
-interface ConfirmDropTarget {
-	schema: string;
-	name: string;
-	kind: 'table' | 'view';
-}
-
-interface ConfirmDropRequest {
-	schema?: string;
-	name?: string;
-	kind?: 'table' | 'view';
-	targets?: ConfirmDropTarget[];
-	sql: string;
-	provider: string;
-}
-
-interface ConfirmDropResponse {
-	action: 'ok' | 'console' | 'cancel';
-	sql: string;
 }
 
 interface CreateDatabaseObjectRequest {
@@ -1020,6 +1001,8 @@ Registry.as<{ registerDefaultConfigurations(defaults: { overrides: Record<string
 		'breadcrumbs.filePath': 'off',
 		// Their Code Folding > Fold by default > Imports is checked: a file opens with its imports folded.
 		'editor.foldingImportsByDefault': true,
+		// They have no small picture of the text at the right of an editor.
+		'editor.minimap.enabled': false,
 		// Their Terminal sessions are tabs in the tool window header (updateTerminalHeader), not a list beside the terminal.
 		'terminal.integrated.tabs.enabled': false,
 		// Editor > Code Style: the originals hard-wrap at 120 columns and draw that right margin line in the editor
@@ -1345,14 +1328,15 @@ MenuRegistry.appendMenuItems([
 CommandsRegistry.registerCommand('rocketbrain.desktop.compareSchemaStructure', () => undefined);
 {
 	const trusted = ContextKeyExpr.equals('isWorkspaceTrusted', true), selected = (what: string) => ContextKeyExpr.and(trusted, ContextKeyExpr.equals(`rocketbrain.${what}Selected`, true)), source = selected('connections.source');
+	const place = (kinds: string) => ContextKeyExpr.and(trusted, ContextKeyExpr.regex('rocketbrain.databaseTreePlace', new RegExp(`\\.(?:${kinds})\\b`)));
 	const rows: [string, string, string | undefined, typeof trusted | undefined][] = [
 		['rocketbrain.db.explorer.newObject', 'New', 'add', trusted],
 		['rocketbrain.desktop.dataSourcesDialog', 'Data Sources…', 'database', undefined],
-		['rocketbrain.db.explorer.refresh', 'Refresh', 'refresh', selected('databaseRow')],
+		['rocketbrain.db.tree.refresh', 'Refresh', 'refresh', selected('databaseRow')],
 		['rocketbrain.db.explorer.disconnectSource', 'Deactivate', 'debug-disconnect', source],
 		['rocketbrain.connections.selectSourceConsole', 'Jump to Query Console…', 'terminal', source],
-		['rocketbrain.db.explorer.editData', 'Edit Data', 'table', selected('databaseObjectData')],
-		['rocketbrain.db.explorer.goToDdl', 'DDL', undefined, selected('databaseDefinition')],
+		['rocketbrain.db.tree.editData', 'Edit Data', 'table', place('table|view|column|key|foreignKey|index|check')],
+		['rocketbrain.db.tree.goToDdl', 'DDL', undefined, place('table|view|routine|column|key|foreignKey|index|check|trigger')],
 		['rocketbrain.desktop.compareSchemaStructure', 'Compare Schema Structure', 'diff', ContextKeyExpr.false()],
 		['rocketbrain.schemaCatalog.viewOptions', 'View Options', 'eye', undefined],
 	];
@@ -2475,8 +2459,6 @@ class RocketbrainWorkbench {
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.showFilePath', (_, resource?: URI) => this.showFilePath(resource)));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.stretchTool', (_, direction: StretchDirection) => this.stretchTool(direction)));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.promptForm', (_, request: DialogRequest) => this.promptForm(request)));
-		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.confirmDropDialog',
-			(_, request: ConfirmDropRequest) => this.confirmDropDialog(request)));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.createDatabaseObjectDialog',
 			(_, request: CreateDatabaseObjectRequest) => this.createDatabaseObjectDialog(request)));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.executeRoutineDialog',
@@ -2711,6 +2693,11 @@ class RocketbrainWorkbench {
 			list: (point, label, rows) => { this.closeToolWindowMenu?.(); this.closeToolWindowMenu = showRecordedMenu(this.root, point, label, rows); }, closeFirstNotification: () => this.notificationFeedModel()?.notifications[0]?.close(),
 			zoomed: () => notifyMainMenuChanged([mainMenuId(MenuId.MenubarViewMenu)]), read: key => this.layoutStorage?.getItem(key) ?? null, write: (key, value) => { try { this.layoutStorage?.setItem(key, value); } catch { /* Keep the current window choice. */ } } });
 		this.disposables.add(this.menuCommands);
+		this.inspectionWidget = connectInspectionWidget({ root: this.root, editors: () => this.plainEditors(), active: () => { const all = this.plainEditors(); return all.find(editor => editor === (this.editors as { activeTextEditorControl?: unknown }).activeTextEditorControl) ?? all[0]; },
+			run: (command, ...args) => this.commands.executeCommand(command, ...args), list: (point, label, rows) => { this.closeToolWindowMenu?.(); this.closeToolWindowMenu = showRecordedMenu(this.root, point, label, rows); },
+			problems: () => void this.toggleProblems().catch(error => this.notifications.error(error)),
+			read: key => this.layoutStorage?.getItem(key) ?? null, write: (key, value) => { try { this.layoutStorage?.setItem(key, value); } catch { /* Keep the current window choice. */ } } });
+		this.disposables.add(this.inspectionWidget);
 		nameZoomRow(() => this.menuCommands?.zoom() ?? 100);
 		this.debugging = connectDebug({ root: this.root, dialogs: this.fileActionsHost(), run: (command, ...args) => this.commands.executeCommand(command, ...args),
 			menu: (point, label, entries) => { const own = this.runDetachedHost?.auxiliary; this.closeToolWindowMenu?.(); this.closeToolWindowMenu = showRecordedMenu(own?.window.document.hasFocus() ? own.container : this.root, point, label, entries); },
@@ -2960,107 +2947,6 @@ class RocketbrainWorkbench {
 				}
 			});
 			name.focus();
-		});
-	}
-
-	private confirmDropDialog(request: ConfirmDropRequest): Promise<ConfirmDropResponse> {
-		const targets = Array.isArray(request?.targets) ? request.targets : [request as ConfirmDropTarget];
-		if (this.disposed || this.closeDialog || !request || !Array.isArray(targets) ||
-			targets.length < 1 || targets.length > 16 || request.targets && targets.length < 2 ||
-			targets.some(target => !target || !['table', 'view'].includes(target.kind) ||
-				typeof target.schema !== 'string' || typeof target.name !== 'string' ||
-				!target.schema || !target.name || target.schema.length > 64 || target.name.length > 64 ||
-				target.schema !== targets[0].schema) ||
-			typeof request.sql !== 'string' || request.sql.length > targets.length * 4096) {
-			throw new Error('The Confirm Drop request is invalid or another dialog is open.');
-		}
-		const document = this.root.ownerDocument;
-		const previous = document.activeElement as HTMLElement | null;
-		const backdrop = this.element('div', 'rb-clone-backdrop rb-confirm-drop-backdrop');
-		const dialog = this.element('div', 'rb-clone-dialog rb-confirm-drop-dialog');
-		dialog.setAttribute('role', 'dialog');
-		dialog.setAttribute('aria-modal', 'true');
-		dialog.setAttribute('aria-label', 'Confirm Drop');
-		const header = this.element('div', 'rb-clone-header');
-		const title = this.element('h2', 'rb-clone-title');
-		title.textContent = 'Confirm Drop';
-		const close = this.element('button', 'rb-clone-close');
-		close.type = 'button'; close.textContent = '×'; close.setAttribute('aria-label', 'Close');
-		header.append(title, close);
-		const body = this.element('div', 'rb-confirm-drop-body');
-		const object = this.element('p', 'rb-confirm-drop-object');
-		object.textContent = targets.length === 1 ?
-			`${targets[0].kind === 'view' ? 'View' : 'Table'}: ${targets[0].schema}.${targets[0].name}` :
-			`${targets.length} objects: ${targets.map(target => `${target.schema}.${target.name}`).join(', ')}`;
-		body.append(object);
-		const qualification = this.element('label', 'rb-confirm-drop-option');
-		const qualificationLabel = this.element('span', '');
-		qualificationLabel.textContent = 'Qualify objects with schema names';
-		const qualify = this.element('select', 'rb-dialog-input');
-		qualify.setAttribute('aria-label', 'Qualify objects with schema names');
-		for (const [value, label] of [['auto', 'Auto'], ['never', 'Never'], ['always', 'Always']]) {
-			const option = this.element('option', ''); option.value = value; option.textContent = label;
-			qualify.append(option);
-		}
-		qualify.value = 'auto'; qualification.append(qualificationLabel, qualify); body.append(qualification);
-		const existsLabel = this.element('label', 'rb-confirm-drop-checkbox');
-		const ifExists = this.element('input', ''); ifExists.type = 'checkbox';
-		ifExists.setAttribute('aria-label', 'Use IF EXISTS syntax');
-		const existsText = this.element('span', ''); existsText.textContent = 'Use IF EXISTS syntax';
-		existsLabel.append(ifExists, existsText); body.append(existsLabel);
-		const previewHeading = this.element('div', 'rb-confirm-drop-preview-heading');
-		const previewLabel = this.element('span', ''); previewLabel.textContent = 'Preview';
-		const openConsole = this.element('button', 'rb-confirm-drop-console');
-		openConsole.type = 'button'; openConsole.textContent = 'Open query in console';
-		openConsole.setAttribute('aria-label', 'Open query in console');
-		previewHeading.append(previewLabel, openConsole); body.append(previewHeading);
-		const preview = this.element('textarea', 'rb-confirm-drop-preview');
-		preview.setAttribute('aria-label', 'Preview SQL');
-		preview.setAttribute('spellcheck', 'false'); preview.maxLength = targets.length * 4096; preview.value = request.sql;
-		body.append(preview);
-		const note = this.element('p', 'rb-confirm-drop-note');
-		note.textContent = 'MySQL and MariaDB DROP commits on the server. Review the statement before clicking OK.';
-		body.append(note);
-		const footer = this.element('div', 'rb-clone-footer');
-		const actions = this.element('div', 'rb-clone-actions');
-		const cancel = this.element('button', 'rb-dialog-button'); cancel.type = 'button'; cancel.textContent = 'Cancel';
-		const ok = this.element('button', 'rb-dialog-button rb-dialog-primary'); ok.type = 'button'; ok.textContent = 'OK';
-		actions.append(cancel, ok); footer.append(actions);
-		dialog.append(header, body, footer); backdrop.append(dialog); this.root.append(backdrop);
-		const quote = (value: string) => '`' + value.replaceAll('`', '``') + '`';
-		const regenerate = () => {
-			preview.value = targets.map(target => {
-				const name = qualify.value === 'always' ?
-					`${quote(target.schema)}.${quote(target.name)}` : quote(target.name);
-				return `DROP ${target.kind.toUpperCase()}${ifExists.checked ? ' IF EXISTS' : ''} ${name};`;
-			}).join('\n');
-		};
-		qualify.addEventListener('change', regenerate);
-		ifExists.addEventListener('change', regenerate);
-		return new Promise(resolve => {
-			let finished = false;
-			const finish = (action: ConfirmDropResponse['action']) => {
-				if (finished) return;
-				finished = true; this.closeDialog = undefined; backdrop.remove(); previous?.focus?.();
-				resolve({ action, sql: preview.value });
-			};
-			this.closeDialog = () => finish('cancel');
-			close.addEventListener('click', () => finish('cancel'));
-			cancel.addEventListener('click', () => finish('cancel'));
-			ok.addEventListener('click', () => finish('ok'));
-			openConsole.addEventListener('click', () => finish('console'));
-			dialog.addEventListener('keydown', event => {
-				if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); finish('cancel'); }
-				else if (event.key === 'Tab') {
-					const focusable = [close, qualify, ifExists, openConsole, preview, cancel, ok];
-					if (event.shiftKey && document.activeElement === focusable[0]) {
-						event.preventDefault(); focusable.at(-1)?.focus();
-					} else if (!event.shiftKey && document.activeElement === focusable.at(-1)) {
-						event.preventDefault(); focusable[0].focus();
-					}
-				}
-			});
-			preview.focus();
 		});
 	}
 
@@ -7125,6 +7011,7 @@ class RocketbrainWorkbench {
 			const visible = this.editors.onDidVisibleEditorsChange?.(() => this.updateEditorBanners());
 			if (visible) this.disposables.add(visible);
 		}
+		this.inspectionWidget?.update();
 		const spec = javaSdkBannerSpec(this.context.getContextKeyValue(javaSdkBannerKey));
 		const mode = this.currentMode();
 		const wanted = new Set<ICodeEditor>();
@@ -7169,6 +7056,12 @@ class RocketbrainWorkbench {
 	private codeVision!: ReturnType<typeof createCodeVision>;
 	private debugging?: ReturnType<typeof connectDebug>; // The Run and Debug tool windows (rocketbrainDebugConnect.ts).
 	private menuCommands: ReturnType<typeof connectMenuCommands> | undefined; // rocketbrainMenuCommands.ts
+	private inspectionWidget: ReturnType<typeof connectInspectionWidget> | undefined; // rocketbrainInspectionWidget.ts
+	// A click on the count of problems opens the Problems window on its File tab, and the next one closes it.
+	private async toggleProblems(): Promise<void> {
+		const action = this.javaToolActions.find(item => item.label === 'Problems'), opened = action?.pressed?.() !== true; await action?.run?.();
+		const view = opened ? this.views.getActiveViewWithId?.('workbench.panel.markers.view') as unknown as ProblemsViewLike | null : undefined; if (view) showProblems(view, 'file');
+	}
 	private closeRecentFiles: (() => void) | undefined;
 	private finding!: ReturnType<typeof connectFind>; // Find in Files and the Find tool window (rocketbrainFindConnect.ts).
 	private git!: ReturnType<typeof connectGit>; // The Git tool window and the Branches popup (rocketbrainGitBranches.ts).
@@ -7485,7 +7378,7 @@ class RocketbrainWorkbench {
 	/** Query consoles and table data stand below their data source, not in the folder Rocketbrain keeps them in. */
 	private databasePath(resource: URI | undefined): string[] | undefined {
 		// The editor of a definition names its place itself; one without a data source has no place to show.
-		if (resource?.scheme === 'rocketbrain-object-source') return resource.query?.startsWith('rbDdlProfile=') && /^\/Database\/[^/]+\/[^/]+\/(?:tables|views)\/[^/]+$/.test(resource.path) ? resource.path.slice(1).split('/') : [];
+		if (resource?.scheme === 'rocketbrain-object-source') return resource.query?.startsWith('rbDdlProfile=') && /^\/Database\/[^/]+\/[^/]+\/(?:tables|views|triggers|routines)\/[^/]+$/.test(resource.path) ? resource.path.slice(1).split('/') : [];
 		if (resource?.scheme === 'webview-panel') {
 			try {
 				const path = JSON.parse(String(this.context.getContextKeyValue('rocketbrain.navigationPath') ?? '[]'));

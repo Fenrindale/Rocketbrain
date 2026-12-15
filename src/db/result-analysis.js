@@ -9,6 +9,7 @@ function numericColumns(result) {
   return result.columns.flatMap((_, index) => {
     const kind = result.edit?.columns?.[index]?.kind;
     if (kind) return measureKinds.has(kind) ? [index] : [];
+    if (typeof protocols?.[index]?.numeric === 'boolean') return protocols[index].numeric ? [index] : [];
     if (protocols?.length) {
       const type = protocols[index]?.type;
       return [0, 1, 2, 3, 4, 5, 8, 9, 13, 246].includes(type) ? [index] : [];

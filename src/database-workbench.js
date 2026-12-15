@@ -13,6 +13,8 @@ const { TableEditor } = require('./table-editor');
 const { LiveGrid } = require('./live-grid');
 const { LiveTables } = require('./live-table');
 const { relatedRowsFromObservation } = require('./db/related-rows');
+const { treePlace, placeValue } = require('./db/tree-place');
+const { runStatements } = require('./db/run-statements');
 const { crossLogicalKey } = require('./db/cross-schema-logical');
 const { keyParameters } = require('./db/sql-related-source');
 const { randomUUID } = require('node:crypto');
@@ -129,7 +131,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     openDefinition: record => (liveTables.canOpenDefinition(record.id) ? liveTables : liveGrid).openDefinition(record.id),
     tableTransaction: (clientId, action) => liveTables.transaction(clientId, action),
     leaveGridChanges: id => liveGrid.leaveChanges(id),
-    relatedAction: chooseRelatedRows,
+    relatedAction: (id, selection) => liveGrid.has(id) ? liveGrid.related(id, selection) : chooseRelatedRows(id, selection),
     relatedReturn: returnToRelatedSource,
     focusQueryEditor,
     querySessionForEditor: editor => sqlActionContext(editor?.document)?.binding,
@@ -165,6 +167,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       return desktop ? await vscode.commands.executeCommand('rocketbrain.desktop.question', { title, message }) === true :
         await vscode.window.showWarningMessage(title, { modal: true, detail: message }, 'Yes') === 'Yes';
     } });
+  const mysqlTables = new (require('./db/live/mysql-tables').MysqlTables)();
   const tableQueries = 'rocketbrain.database.tableQueries';
   liveTables = new LiveTables({ results, grid: liveGrid, trusted: () => vscode.workspace.isTrusted && !state.disposed,
     pageSize: () => { const size = vscode.workspace.getConfiguration('rocketbrain.database').get('dataEditor.pageSize', 500); return Number.isInteger(size) && size >= 1 && size <= 5000 ? size : 500; },
@@ -350,8 +353,18 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
   const databaseGuard=(db,epoch)=>()=>vscode.workspace.isTrusted&&!state.disposed&&!state.switching&&state.db===db&&state.epoch===epoch;
   function assertExclusiveReady(){reconcileStreamTransactions();if(!vscode.workspace.isTrusted||!state.mysql||state.disposed||state.switching)throw new Error('Connect to MySQL or MariaDB in a trusted workspace first.');if(state.running.size||state.connecting.size)throw new Error('Finish the current database operation or pending import transaction first.');}
   function streamFor(db){let manager=streamManagers.get(db);if(!manager){manager=new(require('./db/import-stream').StreamImporter)(db,{onStateChange:()=>{reconcileStreamTransactions();updateStatus();}});streamManagers.set(db,manager);}return manager;}
-  async function closeDatabaseResources(db){const manager=streamManagers.get(db);if(manager){await manager.dispose();streamManagers.delete(db);}await db.dispose();}
-  async function refreshAfterSchemaAttempt(db,epoch,report){if(state.disposed||db!==state.db||epoch!==state.epoch)return;state.metadata=null;state.schema=[];schemaTree.refresh();connectionEvents.fire({epoch,mysql:true,metadata:null});try{await refreshSchema();if(report)report.metadataRefresh={state:'refreshed'};}catch{if(report)report.metadataRefresh={state:'failed',message:'Refresh database metadata explicitly before further schema work.'};}}
+  async function closeDatabaseResources(db){const manager=streamManagers.get(db);if(manager){await manager.dispose();streamManagers.delete(db);}await mysqlTables.retire(db,()=>db.dispose());}
+  /** Reads the schema again after its objects changed. The rows of Database Explorer stay until the new ones are there; when they cannot be read, none are left. */
+  async function refreshAfterSchemaAttempt(db, epoch, report) {
+    const current = () => !state.disposed && db === state.db && epoch === state.epoch;
+    if (!current()) return;
+    let found = { state: 'refreshed' };
+    try { await refreshSchema(); } catch {
+      found = { state: 'failed', message: 'Refresh database metadata explicitly before further schema work.' };
+      if (current()) { state.metadata = null; state.schema = []; schemaTree.refresh(); connectionEvents.fire({ epoch, mysql: true, metadata: null }); }
+    }
+    if (report) report.metadataRefresh = found;
+  }
   const previousToolbar = new Map();
   // Editor tab names follow the console's data source and current database (Database | Query Files and Consoles).
   let editorFilesChanged, consoleConnector, nameConsole;
@@ -598,6 +611,13 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     return results.history.some(record => tableEditor.contexts.get(record.id)?.db === state.db &&
       (record.hasDraft || record.review || record.bulkDraft || record.editBusy));
   }
+  /** Changing objects commits on MySQL and MariaDB, so it waits for the transactions of the consoles. */
+  function assertNoOpenWork(db) {
+    for (const binding of bindings.values()) {
+      const session = binding.db === db && db.getSessionState(binding.id);
+      if (session?.inTransaction || session?.outcomeUnknown || session?.needsReconnect) throw Error('Resolve active or uncertain console transactions before changing database objects.');
+    }
+  }
   async function switchDatabase(next, label, mysql, schema, expectedEpoch = state.epoch,metadata=null,profile=null,tableLayoutConnection,selectedSource) {
     reconcileStreamTransactions();
     if (state.disposed) throw connectionError('The workspace has closed.');
@@ -813,7 +833,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     return liveDialect(document) ?? (state.mysql || isProfileConsole(document) ? 'mysql' : 'sqlite');
   }
   /** A console of a data source whose engine is neither MySQL nor MariaDB. `createService` makes its connection. */
-  async function openLiveConsole({ profile, label, endpoint, routeKey, dialect, createService, changed, openDefinition }, { fileUri, right = false, preview = false, shown = false } = {}) {
+  async function openLiveConsole({ profile, label, endpoint, routeKey, dialect, createService, changed, openDefinition, openRelated }, { fileUri, right = false, preview = false, shown = false } = {}) {
     if (!vscode.workspace.isTrusted || state.disposed || state.switching) throw connectionError('Trust this open workspace before opening a query console.');
     if (exclusiveDatabaseWork()) throw connectionError('Finish the current database operation before opening a query console.');
     if (typeof fileUri !== 'string' || fileUri.length > 4096) throw connectionError('Choose an application-owned SQL console file.');
@@ -827,7 +847,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     try {
       const { database } = await db.openSession(id, { readOnly: false });
       if (!vscode.workspace.isTrusted || state.disposed || state.switching) throw connectionError('The workspace changed while opening the query console.');
-      profileSessions.set(id, { db, epoch, label, endpoint, routeKey, dialect, changed, openDefinition, sessionControl: 'dedicated', ownsDb: true,
+      profileSessions.set(id, { db, epoch, label, endpoint, routeKey, dialect, changed, openDefinition, openRelated, sessionControl: 'dedicated', ownsDb: true,
         profile: { id: profile.id, name: profile.name, database } });
       const editor = await openManagedProfileEditor(id, uri, { right, preview, shown });
       return { sessionId: id, uri: editor.document.uri.toString(), profile: { id: profile.id, name: profile.name, database } };
@@ -1314,7 +1334,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
         profileBindings.delete(key);
         if (binding.documentClosed && isVirtualProfileConsole({ uri: binding.uri })) profileFiles.remove(binding.uri);
       }
-      if (target.ownsDb !== false) return target.db.dispose();
+      if (target.ownsDb !== false) return mysqlTables.retire(target.db, () => target.db.dispose());
     }
     const tables = tableBindingsForSession(id);
     const db = target?.db || tables[0]?.db || state.db;
@@ -1518,7 +1538,8 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     };
     const owner = dedicated ? profileSessions.get(binding.id) : undefined;
     const gridConsole = dedicated && db.gridTable ? { service: db, sessionId: binding.id, dialect: live ?? 'mysql', sql: executionSql, current: sameConsole,
-      openDefinition: live ? owner?.openDefinition : desktop && owner?.profile ? object => openConsoleDefinition(owner.profile, object) : undefined } : undefined;
+      openDefinition: live ? owner?.openDefinition : desktop && owner?.profile ? object => openConsoleDefinition(owner.profile, object) : undefined,
+      openRelated: live ? owner?.openRelated : desktop && owner?.profile ? (object, where) => openMysqlData(owner, object, where) : undefined } : undefined;
     try {
       const scope = session && !session.readOnly ? live ? db.inspectDmlScope(executionSql) : inspectDmlScope(executionSql) : undefined;
       const allowUnboundedDml = scope && !scope.hasWhere;
@@ -1896,8 +1917,17 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       assertTable();
       return runSql(sql, editor.document);
     }
+    if (desktop && state.profile?.id) return openMysqlData({ db, profile: state.profile }, { name, schema: state.metadata?.database, kind: table.kind });
     const key = JSON.stringify([epoch, state.metadata?.database || state.profile?.database || '', name]);
     return openMysqlTable({ db, epoch, name, key, sql, assertTable });
+  }
+  /** The data of a MySQL or MariaDB table in the tab every other engine has too. `owner`: { db, profile }, the connection it is read from. */
+  function openMysqlData({ db, profile }, { name, schema, kind }, where) {
+    const place = schema || profile.database;
+    return liveTables.open({ key: JSON.stringify(['mysql', profile.id, place, name]), source: { id: profile.id, name: profile.name }, table: name, schema: place, kind, dialect: 'mysql', where,
+      // A source that is connected in Database Explorer by now is the one to read from.
+      createService: () => mysqlTables.service(state.mysql && state.profile?.id === profile.id ? state.db : db),
+      openDefinition: () => openConsoleDefinition(profile, { schema: place, name }), openRelated: (object, filter) => openMysqlData({ db, profile }, object, filter) });
   }
   async function openMysqlTable({ db, epoch, name, key, sql, assertTable, connection, profileSessionId }) {
     const existing = results.tableRecord(key);
@@ -2026,6 +2056,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       if (!table) throw Error('The table changed. Refresh the catalog and choose it again.');
       return openTable({ table }, assertTableData);
     }
+    if (desktop && state.profile?.id) return openMysqlData({ db, profile: state.profile }, { name: object.name, schema: object.schema, kind: object.kind });
     // The normal table editor uses the session's default schema. Use an exact,
     // qualified SELECT in a new read-only session for objects in another schema.
     const sql = `SELECT * FROM ${qualifiedSqlName('mysql', object.schema, object.name)} LIMIT 200;`;
@@ -2201,6 +2232,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     await refreshSchema();
     return { state: 'refreshed', database: state.metadata?.database ?? null };
   });
+  // A refresh says nothing unless something could not be read, as in DataGrip.
   function describeRefresh(report) {
     const detail = report.refreshed.length + ' refreshed · ' + report.unchanged.length + ' unchanged · ' +
       (report.removedFromView.length + report.notVisible.length) + ' not visible to this account';
@@ -2209,7 +2241,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       void vscode.window.showWarningMessage('Metadata refresh · ' + detail + ' · coverage incomplete' + (problems ? ' · ' + problems : ''));
     } else if (report.definitionsUnavailable.length) {
       void vscode.window.showInformationMessage('Metadata refresh · ' + detail + ' · some source definitions were unavailable');
-    } else void vscode.window.showInformationMessage('Metadata refresh · ' + detail);
+    }
     return report;
   }
   command('rocketbrain.db.refreshIncrementalMetadata', async () => describeRefresh(await refreshLiveObjects()));
@@ -2231,7 +2263,11 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     catch (error) { if (state.db !== next) await next.dispose(); throw error; }
     finally { state.candidates.delete(next); }
   }
-  const disconnect = () => disconnectDatabase();
+  async function disconnect() {
+    const profile = state.profile;
+    await disconnectDatabase();
+    if (profile) await liveTables.closeSource(profile.id);
+  }
   async function disconnectProfileSource(profileId, confirm) {
     if (!profileId || state.switching) throw connectionError('Choose an available data source again.');
     function inspect() {
@@ -2422,16 +2458,13 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     }
     function publishTableSelection() {
       void vscode.commands.executeCommand('setContext', 'rocketbrain.databaseTableSelected', Boolean(selectedTable()));
-      void vscode.commands.executeCommand('setContext', 'rocketbrain.databaseDroppableSelected',
-        Boolean(selectedTable() && ['rocketbrain.table', 'rocketbrain.view'].includes(selectedTable().contextValue) &&
-          !state.profile?.writeProtection?.connectionReadOnly));
       void vscode.commands.executeCommand('setContext', 'rocketbrain.databaseObjectDataSelected',
         Boolean(selectedTable() || selectedJdbcObject() || view.visible && view.activeItem?.objectTarget));
-      // The toolbar's Refresh needs a selected row and its DDL an object that has a definition, as in DataGrip.
+      // The toolbar's Refresh needs a selected row, its Edit Data and DDL one that is or belongs to an object.
       const row = view.visible ? view.activeItem : undefined;
       void vscode.commands.executeCommand('setContext', 'rocketbrain.databaseRowSelected', Boolean(row?.kind && row.kind !== 'group'));
-      void vscode.commands.executeCommand('setContext', 'rocketbrain.databaseDefinitionSelected',
-        Boolean(selectedTable() || row && ['column', 'catalogObject', 'sqlite-object'].includes(row.kind) && !row.catalogOffline));
+      const place = treePlace(row);
+      void vscode.commands.executeCommand('setContext', 'rocketbrain.databaseTreePlace', place ? placeValue(place).replace('rocketbrain.tree.', '') : '');
       databaseTreeSelectionEvents.fire();
     }
     // A refresh forgets the selected row until the view has asked for the rows again.
@@ -2444,14 +2477,6 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       if (item && vscode.workspace.isTrusted) return vscode.commands.executeCommand('rocketbrain.openTable', item);
       const jdbc = selectedJdbcObject();
       if (jdbc && vscode.workspace.isTrusted) return vscode.commands.executeCommand('rocketbrain.jdbc.openObjectData', jdbc);
-    });
-    command('rocketbrain.openSelectedTableSource', () => {
-      const item = selectedTable();
-      if (item && vscode.workspace.isTrusted) return vscode.commands.executeCommand('rocketbrain.db.openObjectSource', item);
-    });
-    command('rocketbrain.modifySelectedTable', () => {
-      const item = selectedTable();
-      if (item?.table.kind === 'table' && vscode.workspace.isTrusted) return vscode.commands.executeCommand('rocketbrain.schema.editTable', item);
     });
     command('rocketbrain.generateSelectedTableDdl', () => {
       const item = selectedTable();
@@ -2591,6 +2616,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
         }
         // The edit engine writes to the configured database. A qualified name
         // from another schema goes through the schema-qualified read-only path.
+        if (desktop) return openMysqlData(record, { name: object.name, schema: object.schema, kind: 'table' });
         if (object.schema !== record.profile.database) return undefined;
         const connection = () => profileSessions.get(sessionId) === record && !state.disposed && !state.switching
           ? { mysql: true, db: record.db, epoch: record.epoch, label: record.label, tableLayoutConnection: record.routeKey }
@@ -2693,6 +2719,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       return databaseTreeView.selection?.length ? [...databaseTreeView.selection] :
         databaseTreeView.activeItem ? [databaseTreeView.activeItem] : [];
     },
+    databaseExplorerChildren: row => schemaTree.getChildren(row),
     onDidChangeDatabaseTreeSelection: databaseTreeSelectionEvents.event,
     async revealDatabaseTreeItem(item) {
       if (!databaseTreeView?.visible || !vscode.workspace.isTrusted) return false;
@@ -2756,114 +2783,28 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     catalogSnapshot:()=>analysisMetadata()?structuredClone(analysisMetadata()):null,
     liveCatalogSnapshot:()=>state.mysql&&!state.offlineMetadata&&state.metadata?structuredClone(state.metadata):null,
     liveCatalogIdentity, revealDatabaseObject, routineArgumentTypes,
-    async applyCatalogDrop(request) {
-      const { validateDropSql } = require('./db/confirm-drop');
-      assertExclusiveReady();
-      if (pendingTableDraft()) throw Error('Apply or discard pending table drafts before dropping a database object.');
-      if (typeof request?.assertSource !== 'function') throw Error('Select a current table or view in Database Explorer.');
-      request.assertSource();
-      const { schema, name, kind, sql, connectionEpoch, catalogConnection } = request;
-      validateDropSql(sql, { schema, name, kind });
-      const identity = liveCatalogIdentity();
-      if (!identity || identity.database !== schema || identity.epoch !== connectionEpoch ||
-          identity.connection !== catalogConnection || !state.schema.some(table => table.name === name && table.kind === kind)) {
-        throw Error('The selected database object or connection changed. Refresh Database Explorer.');
-      }
-      const db = state.db, epoch = state.epoch;
-      for (const binding of bindings.values()) {
-        if (binding.db !== db) continue;
-        const session = db.getSessionState(binding.id);
-        if (session?.inTransaction || session?.outcomeUnknown || session?.needsReconnect) {
-          throw Error('Resolve active or uncertain console transactions before dropping an object.');
-        }
-      }
-      const check = () => {
-        request.assertSource();
-        const current = liveCatalogIdentity();
-        if (!vscode.workspace.isTrusted || db !== state.db || epoch !== state.epoch ||
-            current?.connection !== catalogConnection || current.database !== schema) {
-          throw Error('The selected connection changed. Open Confirm Drop again.');
-        }
-      };
-      let attempted = false, result, failure;
-      const report = { state: 'rejected', object: { schema, name, kind }, implicitCommit: true,
-        metadataRefresh: { state: 'not-run' } };
-      state.running.add('schema-migration'); updateStatus();
-      try {
-        check();
-        result = await db.dropCatalogObject({ sql, schema, name, kind, guard: check });
-        attempted = true;
-      } catch (error) {
-        failure = error;
-        attempted = error.ddlAttempted === true;
-      } finally {
-        state.running.delete('schema-migration'); updateStatus();
-        if (attempted) await refreshAfterSchemaAttempt(db, epoch, report);
-      }
-      if (failure) throw failure;
-      report.warningCount = result.warningCount;
-      report.verified = report.metadataRefresh.state === 'refreshed' &&
-        !state.schema.some(table => table.name === name && table.kind === kind);
-      report.state = report.verified ? 'applied' : 'unknown';
-      return report;
+    /** The rows of any table or view of the source Database Explorer shows. */
+    openMysqlObjectData(object) {
+      if (!state.mysql || !state.profile?.id) throw Error('Connect the data source in Database Explorer first.');
+      return openMysqlData({ db: state.db, profile: state.profile }, object);
     },
-    async applyCatalogDropBatch(request) {
-      const { validateDropBatchSql, executeDropBatch } = require('./db/confirm-drop');
+    /** Runs statements that change objects of the connected source and reads its schema again. `assertSource` throws when the source is gone. */
+    async runCatalogStatements({ statements, assertSource, signal }) {
       assertExclusiveReady();
-      if (pendingTableDraft()) throw Error('Apply or discard pending table drafts before dropping database objects.');
-      if (typeof request?.assertSource !== 'function') throw Error('Select current tables or views in Database Explorer.');
-      request.assertSource();
-      const { targets, sql, connectionEpoch, catalogConnection } = request;
-      const plans = validateDropBatchSql(sql, targets);
-      const identity = liveCatalogIdentity();
-      if (!identity || identity.database !== targets[0].schema || identity.epoch !== connectionEpoch ||
-          identity.connection !== catalogConnection || targets.some(target =>
-            !state.schema.some(object => object.name === target.name && object.kind === target.kind))) {
-        throw Error('The selected database objects or connection changed. Refresh Database Explorer.');
-      }
-      const db = state.db, epoch = state.epoch;
-      for (const binding of bindings.values()) {
-        if (binding.db !== db) continue;
-        const session = db.getSessionState(binding.id);
-        if (session?.inTransaction || session?.outcomeUnknown || session?.needsReconnect) {
-          throw Error('Resolve active or uncertain console transactions before dropping objects.');
-        }
-      }
-      const check = () => {
-        request.assertSource();
-        const current = liveCatalogIdentity();
-        if (!vscode.workspace.isTrusted || db !== state.db || epoch !== state.epoch ||
-            current?.connection !== catalogConnection || current.epoch !== connectionEpoch ||
-            current.database !== targets[0].schema) {
-          throw Error('The selected connection changed. Open Confirm Drop again.');
-        }
-      };
-      const report = { state: 'rejected', objectCount: targets.length, completedStatements: 0,
-        attemptedStatements: 0, verifiedRemoved: 0, implicitCommit: true,
-        metadataRefresh: { state: 'not-run' } };
+      if (pendingTableDraft()) throw Error('Apply or discard pending table drafts before changing database objects.');
+      if (state.profile?.writeProtection?.connectionReadOnly) throw Error('The selected data source is read only.');
+      assertSource();
+      const { db, epoch } = state;
+      assertNoOpenWork(db);
+      const guard = () => { assertSource(); if (!vscode.workspace.isTrusted || db !== state.db || epoch !== state.epoch) throw Error('The selected connection changed.'); };
       state.running.add('schema-migration'); updateStatus();
       let outcome;
-      try {
-        check();
-        outcome = await executeDropBatch(plans, plan => db.dropCatalogObject({
-          sql: plan.sql, schema: plan.schema, name: plan.name, kind: plan.kind, guard: check
-        }), check);
-      } finally {
+      try { outcome = await runStatements(db, statements, { guard, signal }); }
+      finally {
         state.running.delete('schema-migration'); updateStatus();
-        if (outcome?.attempted) await refreshAfterSchemaAttempt(db, epoch, report);
+        if (outcome?.attempted) await refreshAfterSchemaAttempt(db, epoch, {});
       }
-      if (outcome.failure && !outcome.attempted) throw outcome.failure;
-      report.completedStatements = outcome.completed;
-      report.attemptedStatements = outcome.attempted;
-      report.stopped = Boolean(outcome.failure);
-      if (report.metadataRefresh.state === 'refreshed') {
-        report.verifiedRemoved = targets.filter(target =>
-          !state.schema.some(object => object.name === target.name)).length;
-        report.state = !outcome.failure && outcome.completed === targets.length &&
-          report.verifiedRemoved === targets.length ? 'applied' :
-          report.verifiedRemoved > 0 && report.verifiedRemoved < targets.length ? 'partial' : 'unknown';
-      } else report.state = outcome.attempted ? 'unknown' : 'rejected';
-      return report;
+      return outcome;
     },
     async applyCatalogCreate(request) {
       const { validateCreateSql } = require('./db/confirm-create');
@@ -2880,13 +2821,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
         throw Error('The selected data source changed or is read only. Select it again.');
       }
       const db = state.db, epoch = state.epoch;
-      for (const binding of bindings.values()) {
-        if (binding.db !== db) continue;
-        const session = db.getSessionState(binding.id);
-        if (session?.inTransaction || session?.outcomeUnknown || session?.needsReconnect) {
-          throw Error('Resolve active or uncertain console transactions before creating an object.');
-        }
-      }
+      assertNoOpenWork(db);
       const check = () => {
         request.assertSource();
         const current = liveCatalogIdentity();
@@ -3270,10 +3205,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       try{return report=await db.applySchemaMigration({reviewId:request.reviewId,allowImplicitCommit:true,cancellation:request.cancellation,guard:()=>vscode.workspace.isTrusted&&!state.disposed&&!state.switching&&db===state.db&&epoch===state.epoch});}
       finally{
         state.running.delete(key);updateStatus();
-        if(!state.disposed&&db===state.db&&epoch===state.epoch){
-          state.metadata=null;state.schema=[];schemaTree.refresh();connectionEvents.fire({epoch,mysql:true,metadata:null});
-          try{await refreshSchema();if(report)report.metadataRefresh={state:'refreshed'};}catch{if(report)report.metadataRefresh={state:'failed',message:'Refresh database metadata explicitly before further schema work.'};}
-        }
+        await refreshAfterSchemaAttempt(db,epoch,report);
       }
     },
     async discardSchemaMigration(reviewId) {const saved=schemaMigrations.get(reviewId);schemaMigrations.delete(reviewId);if(saved)await saved.db.discardSchemaMigration(reviewId);},

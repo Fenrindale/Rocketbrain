@@ -1,8 +1,6 @@
 'use strict';
 
 const { qualifiedSqlName } = require('./object-reference');
-const { generatedDropSql, validateDropSql, generatedDropBatchSql,
-  validateDropBatchSql, maxDropTargets } = require('./confirm-drop');
 const { validateCreateSql } = require('./confirm-create');
 const { generatePojoSource, writePojoSource, validatePojoBatch,
   preflightPojoSources, writePojoSources } = require('./pojo-source');
@@ -36,7 +34,6 @@ const commands = Object.freeze({
   newForeignKey: 'rocketbrain.db.explorer.newForeignKey',
   modifyTable: 'rocketbrain.db.explorer.modifyTable',
   rename: 'rocketbrain.db.explorer.rename',
-  drop: 'rocketbrain.db.explorer.drop',
   copyReference: 'rocketbrain.db.explorer.copyReference',
   copyDataSource: 'rocketbrain.db.explorer.copyDataSource',
   importData: 'rocketbrain.db.explorer.importData',
@@ -193,7 +190,7 @@ function createDatabaseExplorerActions(vscode, { database, dbConnections, schema
   }
   async function refresh(item) {
     const selected = item ?? database.selectedDatabaseExplorerItem?.();
-    if (!selected) return execute('rocketbrain.db.refreshIncrementalMetadata');
+    if (!selected) return execute('rocketbrain.db.forceRefreshMetadata');
     const other = otherSource(selected);
     if (other) return dbConnections.liveConsoles.refresh(other);
     if (kindOf(selected) === 'uninspectedSchema') {
@@ -222,7 +219,7 @@ function createDatabaseExplorerActions(vscode, { database, dbConnections, schema
     if (context.kind === 'table' || context.kind === 'column') {
       return execute('rocketbrain.db.refreshObjectMetadata', { table: selected.table });
     }
-    return execute('rocketbrain.db.refreshIncrementalMetadata');
+    return execute('rocketbrain.db.forceRefreshMetadata');
   }
   async function forceRefresh(item) {
     const selected = item ?? database.selectedDatabaseExplorerItem?.();
@@ -377,71 +374,6 @@ function createDatabaseExplorerActions(vscode, { database, dbConnections, schema
       : execute('rocketbrain.schema.renameTable', { table: item.table,
         database: context.catalog.database, assertSource: context.assertSource });
   }
-  async function drop(item) {
-    const selected = item ?? database.selectedDatabaseExplorerItem?.();
-    const selection = database.selectedDatabaseExplorerItems?.();
-    const items = Array.isArray(selection) && selection.length > 1 &&
-      (!item || selection.includes(item)) ? [...selection] : [selected];
-    if (items.length > maxDropTargets) throw Error('Choose at most 16 objects for Confirm Drop.');
-    const contexts = items.map(node => requireKind(active(node, { object: true, writable: true }), 'table'));
-    const context = contexts[0];
-    const targets = contexts.map(entry => {
-      if (!['table', 'view'].includes(entry.table.kind)) throw Error('Choose current tables or views.');
-      const target = { schema: entry.catalog.database, name: entry.table.name, kind: entry.table.kind };
-      if (entry.table.schema && entry.table.schema !== target.schema) {
-        throw Error('The selected object belongs to another schema. Refresh Database Explorer.');
-      }
-      if (entry.row.id !== context.row.id || entry.row.revision !== context.row.revision ||
-          entry.catalog.connection !== context.catalog.connection || entry.catalog.epoch !== context.catalog.epoch ||
-          entry.catalog.database !== context.catalog.database) {
-        throw Error('Confirm Drop requires objects from one current data source.');
-      }
-      return target;
-    });
-    const multi = targets.length > 1;
-    const assertSource = () => {
-      if (multi) {
-        const current = database.selectedDatabaseExplorerItems?.();
-        if (!Array.isArray(current) || current.length !== items.length ||
-            items.some((node, index) => current[index] !== node)) {
-          throw Error('The Confirm Drop selection changed. Open the dialog again.');
-        }
-      }
-      for (const entry of contexts) entry.assertSource();
-    };
-    const response = await execute('rocketbrain.desktop.confirmDropDialog', multi ? {
-      targets, sql: generatedDropBatchSql(targets), provider: context.row.profile.engine || 'mysql'
-    } : { ...targets[0], sql: generatedDropSql(targets[0]),
-      provider: context.row.profile.engine || 'mysql' });
-    if (!response || response.action === 'cancel') return { state: 'cancelled' };
-    if (!['ok', 'console'].includes(response.action)) throw Error('Confirm Drop returned an unsupported action.');
-    if (multi) validateDropBatchSql(response.sql, targets);
-    else validateDropSql(response.sql, targets[0]);
-    assertSource();
-    if (response.action === 'console') {
-      const uri = await execute('rocketbrain.db.files.newConsole', { profileId: context.row.id });
-      if (!uri) return { state: 'cancelled' };
-      assertSource();
-      const document = await vscode.workspace.openTextDocument(uri);
-      if (document.getText() !== '') throw Error('The new query console is not empty. Review it before inserting SQL.');
-      const editor = await vscode.window.showTextDocument(document, { preview: false });
-      if (!await editor.edit(builder => builder.insert(new vscode.Position(0, 0), response.sql + '\n'))) {
-        throw Error('The DROP statement could not be inserted into the query console.');
-      }
-      return { state: 'opened-in-console', executedSql: false, uri: uri.toString() };
-    }
-    const request = { sql: response.sql,
-      connectionEpoch: context.catalog.epoch, catalogConnection: context.catalog.connection,
-      assertSource };
-    const result = multi ? await database.applyCatalogDropBatch({ ...request, targets }) :
-      await database.applyCatalogDrop({ ...request, ...targets[0] });
-    if (result.state === 'applied') await vscode.window.showInformationMessage(multi ?
-      `${targets.length} objects dropped.` : `${context.table.kind === 'view' ? 'View' : 'Table'} dropped.`);
-    else await vscode.window.showWarningMessage(multi && result.state === 'partial' ?
-      `Only ${result.verifiedRemoved} of ${targets.length} selected objects were verified removed. Refresh Database Explorer and inspect the remaining objects before retrying.` :
-      'The server outcome is not verified. Refresh Database Explorer and inspect the objects before retrying.');
-    return result;
-  }
   async function copyReference(item) {
     const other = otherSource(item);
     if (other && !item?.objectTarget) return vscode.env.clipboard.writeText(other.name);
@@ -579,7 +511,7 @@ function createDatabaseExplorerActions(vscode, { database, dbConnections, schema
     removeSource, newConsole, refresh, forceRefresh, copyDdl, ddlToConsole, editData, goToDdl,
     runFunction, runProcedure, newObject,
     newDatabase, newSchema, newView, newTable,
-    newColumn, newIndex, newPrimaryKey, newForeignKey, modifyTable, rename, drop,
+    newColumn, newIndex, newPrimaryKey, newForeignKey, modifyTable, rename,
     copyReference, copyDataSource, importData, diagram, diagramPopup, generatePojos, sqlGenerator, exportDdl,
     generateIntrospectorDiagnostics };
 }

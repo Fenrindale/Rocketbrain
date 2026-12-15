@@ -358,15 +358,18 @@ test('join metadata reads only a qualified table and its observed endpoints, and
       return { rows:indexes.flatMap(i => i.columns.map(c => [table.name, i.name, i.unique ? 0 : 1,
         c.ordinal, c.name, c.prefixLength, 'BTREE', 'A'])) };
     }
+    if (sql.includes('information_schema.REFERENTIAL_CONSTRAINTS')) {
+      return { rows:table.foreignKeys.map(f => [table.name, f.name, 'RESTRICT', 'RESTRICT']) };
+    }
     assert.match(sql, /information_schema\.KEY_COLUMN_USAGE/);
     return { rows:table.foreignKeys.flatMap(f => f.columns.map(c => [table.name, f.name, c.name, c.ordinal,
-      f.referencedSchema, f.referencedTable, c.referencedColumn, 'RESTRICT', 'RESTRICT'])) };
+      f.referencedSchema, f.referencedTable, c.referencedColumn])) };
   }
   const request = { joinSchema:remote, joinTable:bridge.name };
   const result = await readRelationshipJoinCatalog(query, database, request, 2);
   assert.deepEqual(result.targets.map(item => [item.database, item.selectedTable]), [[database, local.name], [remote, parent.name]]);
   assert.deepEqual(reads, [remote + '.' + bridge.name, database + '.' + local.name, remote + '.' + parent.name,
-    remote + '.' + bridge.name].flatMap(value => Array(4).fill(value)));
+    remote + '.' + bridge.name].flatMap(value => Array(tables.get(value).foreignKeys.length ? 5 : 4).fill(value)));
   reads.length = 0;
   drift = true;
   await assert.rejects(readRelationshipJoinCatalog(query, database, request, 3), /changed during inspection/);

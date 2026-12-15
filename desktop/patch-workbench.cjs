@@ -35,6 +35,7 @@ const { patchTreeRows, patchEditorTabs } = require('./file-color-rows.cjs');
 const { patchListMarks, patchTreeKeys } = require('./tree-key-selection.cjs');
 const { sourcePath: editorMinSizePath, sourceSha256: editorMinSizeSha256,
   patchSource: patchEditorMinSizeSource } = require('./editor-min-size.cjs');
+const { sourcePath: problemTooltipPath, sourceSha256: problemTooltipSha256, patchSource: patchProblemTooltipSource } = require('./problem-tooltip.cjs');
 const { files: detectedIndentFiles, patchSource: patchDetectedIndentSource } = require('./detected-indent.cjs');
 const { menubarPath: nativeMenubarPath, menuPath: nativeMenuPath, actionsPath: nativeMenuActionsPath,
   sourceSha256: nativeToggleSourceSha256, patchNativeToggleSources, patchNativeToggleCompiled } = require('./native-toggle-menus.cjs');
@@ -94,7 +95,7 @@ const gitWindowSource = path.join(__dirname, 'workbench', 'rocketbrainGitWindow.
 const gitBranchesModule = 'browser/rocketbrainGitBranches.ts';
 const gitBranchesSource = path.join(__dirname, 'workbench', 'rocketbrainGitBranches.ts');
 // The Run and Debug tool windows, in the order their parts need each other, and the inspections.
-const debugModules = ['DebugText', 'DebugConsole', 'DebugTree', 'TestRunner', 'DebugWindow', 'DebugDialogs', 'DebugConnect', 'InspectionProblems', 'InspectionsPage', 'IntentionsPage', 'IntentionFilter', 'RunWidget', 'ProjectDialogs', 'DatabaseDialogs', 'FindWindow', 'FindConnect', 'RecentFiles', 'MenuCommands', 'DatabaseExplorer'].map(name => ({ tag: name.replace(/(?!^)[A-Z]/g, ' $&').toUpperCase(),
+const debugModules = ['DebugText', 'DebugConsole', 'DebugTree', 'TestRunner', 'DebugWindow', 'DebugDialogs', 'DebugConnect', 'InspectionProblems', 'InspectionsPage', 'IntentionsPage', 'IntentionFilter', 'RunWidget', 'ProjectDialogs', 'DatabaseDialogs', 'FindWindow', 'FindConnect', 'RecentFiles', 'MenuCommands', 'DatabaseExplorer', 'DatabaseTreeMenu', 'InspectionWidget'].map(name => ({ tag: name.replace(/(?!^)[A-Z]/g, ' $&').toUpperCase(),
   module: `browser/rocketbrain${name}.ts`, source: path.join(__dirname, 'workbench', `rocketbrain${name}.ts`) }));
 const menusToolbarsModule = 'browser/rocketbrainMenusToolbars.ts';
 const menusToolbarsSource = path.join(__dirname, 'workbench', 'rocketbrainMenusToolbars.ts');
@@ -411,6 +412,7 @@ function installSourcePatch(checkout) {
   const ddlToolbarRowFile = path.join(checkout, ddlToolbarRowPath);
   const schemaCountActionFile = path.join(checkout, schemaCountActionPath);
   const editorMinSizeFile = path.join(checkout, editorMinSizePath);
+  const problemTooltipFile = path.join(checkout, problemTooltipPath);
   const javaDefinitionFile = path.join(checkout, javaDefinitionPreviewPath);
   const javaLinkGestureFile = path.join(checkout, javaLinkGesturePath);
   const javaNavigationActionFile = path.join(checkout, javaNavigationActionPath);
@@ -438,6 +440,7 @@ function installSourcePatch(checkout) {
   const ddlToolbarRow = fs.readFileSync(ddlToolbarRowFile, 'utf8').replaceAll('\r\n', '\n');
   const schemaCountAction = fs.readFileSync(schemaCountActionFile, 'utf8').replaceAll('\r\n', '\n');
   const editorMinSize = fs.readFileSync(editorMinSizeFile, 'utf8').replaceAll('\r\n', '\n');
+  const problemTooltip = fs.readFileSync(problemTooltipFile, 'utf8').replaceAll('\r\n', '\n');
   const detectedIndents = detectedIndentFiles.map(file => ({ name: path.join(checkout, file.sourcePath),
     text: patchDetectedIndentSource(file, fs.readFileSync(path.join(checkout, file.sourcePath), 'utf8')) }));
   const javaDefinition = fs.readFileSync(javaDefinitionFile, 'utf8').replaceAll('\r\n', '\n');
@@ -461,6 +464,7 @@ function installSourcePatch(checkout) {
   verify(breakpointGutterPath, digest(breakpointGutter), breakpointGutterSha256);
   verify(schemaCountActionPath, digest(schemaCountAction), schemaCountActionSha256);
   verify(editorMinSizePath, digest(editorMinSize), editorMinSizeSha256);
+  verify(problemTooltipPath, digest(problemTooltip), problemTooltipSha256);
   verify(ddlTabLabelPath, digest(ddlTabLabel), ddlTabLabelSha256);
   verify(editorTabNamesPath, digest(editorTabNames), editorTabNamesSha256);
   verify(ddlToolbarRowPath, digest(ddlToolbarRow), ddlToolbarRowSha256);
@@ -561,6 +565,7 @@ function installSourcePatch(checkout) {
   fs.writeFileSync(ddlToolbarRowFile, patchEditorBreadcrumbs(patchDdlToolbarRowSource(ddlToolbarRow)));
   fs.writeFileSync(schemaCountActionFile, patchTreeKeys(patchTreeRows(patchSchemaCountAction(schemaCountAction))));
   fs.writeFileSync(editorMinSizeFile, patchEditorMinSizeSource(editorMinSize));
+  fs.writeFileSync(problemTooltipFile, patchProblemTooltipSource(problemTooltip));
   for (const { name, text } of detectedIndents) fs.writeFileSync(name, text);
   fs.writeFileSync(javaDefinitionFile, patchJavaNavigationActionTrace(
     patchJavaDefinitionFailureMessage(patchJavaDefinitionPreview(javaDefinition))));

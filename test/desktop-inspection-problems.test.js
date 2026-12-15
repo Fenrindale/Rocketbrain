@@ -14,7 +14,7 @@ const code = buildSync({ entryPoints: [path.join(__dirname, '../desktop/workbenc
   external: ['../../base/*', '../../editor/*', '../../platform/*'] }).outputFiles[0].text;
 new Function('module', 'exports', 'require', code)(module_, module_.exports, name => /commands\.js$/.test(name) ? { CommandsRegistry: { registerCommand: (id, run) => commands.set(id, run) }, ICommandService: 'commands' }
   : /model\.js$/.test(name) ? { IModelService: 'models' } : { IMarkerService: 'markers' });
-const { createInspectionProblems, inImport, problemFamily } = module_.exports;
+const { createInspectionProblems, inImport, problemFamily, syntaxError } = module_.exports;
 
 const uri = name => ({ toString: () => `file:///${name}` });
 const state = (on, shown = 'warning', look = '') => ({ on, shown, look });
@@ -120,4 +120,25 @@ test('the sources of the tools are known, and the command keeps one filter', () 
   const calls = markers.calls.length; use(rows(false));
   assert.equal(markers.calls.length, calls + 1, 'written once');
   assert.deepEqual(markers.list('jdt', 'A'), []);
+});
+
+test('a file at the level None shows nothing and at Syntax only what cannot be read; All Problems brings everything back', () => {
+  const before = [{ source: 'Lint', code: 'x', severity: 4, owner: 'lint', resource: uri('A.java'), startLineNumber: 3 }];
+  const markers = service(before), problems = createInspectionProblems(markers.api, { line: () => undefined, scopes: async () => ({}) });
+  markers.api.changeOne('lint', uri('A.java'), before);
+  const own = [java(String(0x40000000 + 240), { severity: 8 }), java('50', { severity: 8 }), java('1'), java('2', { severity: 8 })];
+  markers.api.changeOne('jdt', uri('A.java'), own); markers.api.changeOne('jdt', uri('B.java'), [java('1')]);
+  problems.use({ scoped: false, problems: { 'java:2': 'Two' }, rows: { Two: { name: 'Two', ...state(true, 'error') } } });
+  assert.equal(problems.level(uri('A.java')), 'all');
+  problems.setLevel(uri('A.java'), 'none');
+  assert.deepEqual([markers.list('jdt', 'A.java'), markers.list('lint', 'A.java'), markers.list('jdt', 'B.java').length], [[], [], 1]);
+  // What arrives meanwhile is kept for later.
+  markers.api.changeOne('lint', uri('A.java'), [{ source: 'Lint', code: 'y', severity: 4 }, { source: 'Lint', code: 'z', severity: 8 }]); assert.deepEqual(markers.list('lint', 'A.java'), []);
+  problems.setLevel(uri('A.java'), 'syntax'); assert.equal(problems.level(uri('A.java')), 'syntax');
+  assert.deepEqual([markers.list('jdt', 'A.java').map(([code]) => Number(code)), markers.list('lint', 'A.java')], [[0x40000000 + 240], [['z', 8]]]);
+  problems.setLevel(uri('A.java'), 'all');
+  assert.deepEqual([markers.list('jdt', 'A.java').length, markers.list('lint', 'A.java')], [4, [['y', 4], ['z', 8]]]);
+  // The level of an earlier session is there before the problems are.
+  problems.keepLevel('file:///C.java', 'none'); markers.api.changeOne('lint', uri('C.java'), [{ source: 'Lint', code: 'y', severity: 4 }]); assert.deepEqual(markers.list('lint', 'C.java'), []);
+  assert.deepEqual([syntaxError({ source: 'ts', code: '1005', severity: 8 }, false), syntaxError({ source: 'ts', code: '2304', severity: 8 }, false)], [true, false]);
 });

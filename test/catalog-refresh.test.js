@@ -19,8 +19,8 @@ test('check metadata branches by dialect and keeps the exact table association',
     const catalog = { database: 'app', dialect, tables: [{ name: 'p' }, { name: 'P' }],
       views: [], coverage: {}, warnings: [], complete: true };
     await attachCheckMetadata(async (sql, parameters) => {
-      assert.deepEqual(parameters, ['app', 'p']);
-      assert.match(sql, dialect === 'mariadb' ? /WHERE CAST\(CONSTRAINT_SCHEMA AS BINARY\)/ : /tc.ENFORCED/);
+      assert.deepEqual(parameters, ['app', 'app', 'p', 'p']);
+      assert.match(sql, dialect === 'mariadb' ? /WHERE CONSTRAINT_SCHEMA = \? AND CAST\(CONSTRAINT_SCHEMA AS BINARY\)/ : /tc.ENFORCED/);
       return { rows: [['p', 'bounded', 'id > 0', dialect === 'mysql' ? 'YES' : null]] };
     }, catalog, 'p');
     assert.deepEqual(catalog.tables[0].checks, [{ name: 'bounded', expression: 'id > 0', enforced: dialect === 'mysql' ? true : null }]);
