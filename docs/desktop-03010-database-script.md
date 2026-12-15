@@ -56,4 +56,20 @@ DataGrip 2026.3을 숨긴 데스크톱에서 관찰했다. 원본에는 아무�
 
 ## 설치본 결과
 
-(설치본을 확인한 뒤에 쓴다.)
+CI 49444064871의 설치본을 내려받아 해시를 맞춰 보고 따로 설치했다. 0.300.0을 시험한 프로필과 ps-observe 프로젝트, 시험용 MariaDB 11.4로 눌러 보았다.
+
+- Java 모드로 열면 Maven 창이 없고, 오른쪽 막대에는 Notifications와 Database Explorer만 있다.
+- Database 모드에서 Run/Debug Configurations의 + 는 Compound, Database Script, 흐린 tSQLt Test, utPLSQL Test, XSLT를 보인다.
+- 새 Database Script는 대상 목록, Execute의 두 단추, SQL 칸, Before launch를 보이고, 아래쪽에 SQL이 없다는 오류가 나온다.
+- 대상 + 는 MariaDB 프로필을 보이고, 고른 줄은 이름 뒤에 회색 기울임의 " / rocketbrain_fixture"를 붙인다.
+- SQL 칸에 두 문장을 쓰고 Run을 누르면 구성 이름의 Run 탭에 연결, 실행, 문장마다 걸린 시간과 행 수, "2 of 2 statements" 요약이 시각과 함께 나온다. 탭 위에는 Rerun, Stop, More가, 콘솔 왼쪽에는 Up/Down the Stack Trace, Soft-Wrap, Scroll to End, Print, Clear All이 있다.
+- 떼어 낸 Run 창의 머리 줄을 오른쪽 클릭하면 Close All, View Mode, Move to, Resize, Remove from Sidebar, Hide, Help 메뉴가 열린다.
+- Java 모드에서 새 Application의 Working directory는 대문자 드라이브로 시작한다. Choose Main Class의 검색 칸은 한 줄(30px, 13px 글꼴)이다.
+
+다른 점(다음 버전에서 다룬다)
+
+- Database 모드에서 Run을 누르면 실행은 되지만 Run 창이 열리지 않는다. Run 창은 Java 모드에만 있어서 Java 모드로 바꾼 뒤에야 줄이 보였다. DataGrip은 아래쪽에 Run 창을 연다.
+- 실행할 때마다 SQL 칸의 글이 이름 없는 편집기 탭으로 열린다.
+- 행이 하나일 때도 "1 rows"라고 쓴다.
+
+Script files 방식, Recent 단추, Remote JVM Debug의 원격 JVM 인수 칸은 설치본에서 누르지 않았다.
