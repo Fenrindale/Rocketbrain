@@ -5,18 +5,17 @@ const { NAME, CARET, sqlIntentions } = require('./sql-intentions');
 
 const LANGUAGES = { sql: 'mysql', 'rocketbrain-sqlite': 'sqlite', 'duckdb-sql': 'duckdb', 'rocketbrain-jdbc': 'generic' };
 const RUN = { sql: 'rocketbrain.runQuery', 'rocketbrain-sqlite': 'rocketbrain.sqlite.run', 'duckdb-sql': 'rocketbrain.duckdb.run', 'rocketbrain-jdbc': 'rocketbrain.jdbc.run' };
-const PROVIDERS = { sqlserver: 'mssql', oracle: 'oracle', clickhouse: 'clickhouse', jdbc: 'generic' };
 const command = 'rocketbrain.sql.applyIntention';
 
 // Alt+Enter in SQL files and consoles. The catalog of a console is the one of its own session; a SQLite console has the one of the open snapshot.
-function registerSqlIntentions(vscode, { database, consoleCatalog, sqliteCatalog, providerConsole, readOnly = () => false }) {
+function registerSqlIntentions(vscode, { database, consoleCatalog, sqliteCatalog, consoleDialect, readOnly = () => false }) {
   const parsed = new WeakMap(), kind = vscode.CodeActionKind.RefactorRewrite;
   function contextOf(document) {
-    const provider = document.languageId === 'sql' ? providerConsole?.(document.uri) : undefined, session = document.languageId === 'sql' && !provider && database.isProfileSql?.(document);
-    const catalog = document.languageId === 'rocketbrain-sqlite' ? sqliteCatalog?.() ?? undefined : document.languageId !== 'sql' || provider ? undefined : session ? consoleCatalog?.(document) : database.catalogSnapshot?.() ?? undefined;
-    const dialect = provider ? PROVIDERS[provider] ?? 'generic' : catalog?.dialect ?? LANGUAGES[document.languageId], ansiQuotes = (catalog?.sqlMode ?? []).includes?.('ANSI_QUOTES') === true;
+    const live = document.languageId === 'sql' ? consoleDialect?.(document.uri) : undefined, session = document.languageId === 'sql' && (live || database.isProfileSql?.(document));
+    const catalog = document.languageId === 'rocketbrain-sqlite' ? sqliteCatalog?.() ?? undefined : document.languageId !== 'sql' ? undefined : session ? consoleCatalog?.(document) : database.catalogSnapshot?.() ?? undefined;
+    const dialect = live ?? catalog?.dialect ?? LANGUAGES[document.languageId], ansiQuotes = (catalog?.sqlMode ?? []).includes?.('ANSI_QUOTES') === true;
     let entry = parsed.get(document); if (entry?.version !== document.version || entry.dialect !== dialect || entry.ansiQuotes !== ansiQuotes) { entry = { version: document.version, dialect, ansiQuotes, value: parseSql(document.getText(), { dialect, ansiQuotes }) }; parsed.set(document, entry); }
-    return { dialect, catalog, ansiQuotes, parsed: entry.value, runnable: !provider && document.languageId === 'sql' && database.canRunSql?.(document) === true };
+    return { dialect, catalog, ansiQuotes, parsed: entry.value, runnable: document.languageId === 'sql' && database.canRunSql?.(document) === true };
   }
   function edit(document, edits, name) {
     const change = new vscode.WorkspaceEdit(), range = item => new vscode.Range(document.positionAt(item.start), document.positionAt(item.end));

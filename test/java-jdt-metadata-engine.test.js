@@ -87,6 +87,7 @@ test('Desktop Java reopens its own JDT-generated Maven metadata but reviews an e
   const imports = new Map([
     ['node:path', path], ['node:fs', fs], ['node:crypto', require('node:crypto')],
     ['node:worker_threads', { Worker: class {} }],
+    ['../project-files-vscode', require('../src/project-files-vscode')],
     ['./local-storage', { resolveJavaStorage: () => ({ globalPath: path.join(base, 'global'),
       workspacePath: path.join(base, 'cache'), hasWorkspaceStorage: false }) }],
     ['./runtime', { resolveLaunch(options) {

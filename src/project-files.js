@@ -92,11 +92,10 @@ const copyForm = (targets, { name, folder }) => ({ kind: 'form', title: 'Copy', 
   ...targets.length === 1 && { name: { value: name, stem: targets[0].directory ? undefined : path.parse(name).name.length, caption: 'New name:' } },
   folder: { value: shownPath(folder), choices: [], caption: 'To directory:', hint: true }, open: !targets.some(target => target.directory) });
 
-/** The rows of Copy Path/Reference… for one row of the tree. */
 /** The rows of the Copy window; line is that of the caret when an editor asks, repository the folder of the Git repository. */
-function pathRows(target, { folder, line, repository } = {}) {
+function pathRows(target, { folder, line, repository, sourceRoot } = {}) {
   const relative = (root, file) => path.relative(root, file).split(path.sep).join('/') || '.';
-  const content = folder && relative(folder, target.file), source = target.sourceRoot && contained(target.sourceRoot, target.file) ? relative(target.sourceRoot, target.file) : undefined;
+  const root = target.sourceRoot ?? sourceRoot, content = folder && relative(folder, target.file), source = root && contained(root, target.file) && !same(root, target.file) ? relative(root, target.file) : undefined;
   const places = [...line ? [{ id: 'line', label: 'Path with Line Number', detail: `${source ?? content ?? [path.basename(path.dirname(target.file)), path.basename(target.file)].join('/')}:${line}` }] : [],
     ...content ? [{ id: 'content', label: 'Path from Content Root', detail: content }] : [], ...source ? [{ id: 'source', label: 'Path from Source Root', detail: source }] : [],
     ...repository && contained(repository, target.file) ? [{ id: 'repository', label: 'Path From Repository Root', detail: relative(repository, target.file) }] : []];

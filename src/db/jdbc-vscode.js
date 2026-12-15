@@ -15,7 +15,6 @@ const { createJdbcConnectionDiagnostics } = require('./jdbc-connection-diagnosti
 const { createJdbcDriverLogCapture, supportedJdbcLogProvider } = require('./jdbc-driver-log-capture');
 const { createJdbcLogSettingsState } = require('./jdbc-log-settings-state');
 const { safeJdbcError } = require('./jdbc-safe-error');
-const { openProviderDefaultConsole, providerDefaultConsoleType } = require('./provider-default-console');
 
 const language = 'rocketbrain-jdbc';
 const scheme = 'rocketbrain-jdbc-output';
@@ -32,9 +31,9 @@ function expirePreviousPasswordOnOpen(api, passwordStore) {
   };
 }
 function registerJdbc(vscode, context, database, { profileState = context.workspaceState,
-  getJavaHome = () => vscode.workspace.getConfiguration('rocketbrain.java').get('javaHome') } = {}) {
+  getJavaHome = () => vscode.workspace.getConfiguration('rocketbrain.java').get('javaHome'), sources } = {}) {
   const api = createJdbcProfiles({ state: profileState, isTrusted: () => vscode.workspace.isTrusted,
-    getJavaHome });
+    getJavaHome, ...(sources && { read: sources.run }) });
   const passwordStore = createPostgreSqlPasswordStore(profileState, context.secrets,
     { sessionId: vscode.env?.sessionId });
   const removeProfile = api.remove.bind(api);
@@ -52,7 +51,6 @@ function registerJdbc(vscode, context, database, { profileState = context.worksp
   const persistedLogSettings = createJdbcLogSettingsState(profileState);
   const restoredLogSettings = new Map();
   const output = new Map();
-  const defaultConsoleBindings = new Map();
   const planPreviews = new Map();
   const command = (name, fn) => context.subscriptions.push(vscode.commands.registerCommand('rocketbrain.jdbc.' + name, async (...args) => {
     try { return await fn(...args); }
@@ -71,9 +69,6 @@ function registerJdbc(vscode, context, database, { profileState = context.worksp
     provideTextDocumentContent(uri) { return output.get(uri.path.split('/')[1]) || 'This JDBC result has expired.'; }
   }));
   context.subscriptions.push({ dispose: () => { connectionDiagnostics.clear(); driverLogCapture.clear(); } });
-  context.subscriptions.push(vscode.workspace.onDidCloseTextDocument?.(document=>
-    defaultConsoleBindings.delete(document.uri.toString()))||{dispose(){}});
-
   function logIdentity(source, profile) {
     const row = source ? api.list().find(item => item.id === source.profile.driverId) : profile;
     if (!row) throw dialogError('The approved JDBC driver changed. Reopen diagnostics.');
@@ -122,11 +117,6 @@ function registerJdbc(vscode, context, database, { profileState = context.worksp
   function jdbcSql() {
     const editor = vscode.window.activeTextEditor;
     if (editor?.document.languageId !== language) throw Error('Open a JDBC query editor first.');
-    if (providerDefaultConsoleType(context,vscode,editor.document.uri)==='jdbc') {
-      const binding=defaultConsoleBindings.get(editor.document.uri.toString());
-      if(!binding)throw staleConsoleError();
-      binding.assertCurrent();
-    }
     return editor.selection.isEmpty ? editor.document.getText() : editor.document.getText(editor.selection);
   }
 
@@ -281,13 +271,7 @@ function registerJdbc(vscode, context, database, { profileState = context.worksp
       if (parent.profileId !== api.active()?.id ||
           parent.sourceId && sourceAdapter.active()?.id !== parent.sourceId) return [];
       if (parent.kind === 'jdbc-profile') {
-        const console = new vscode.TreeItem('New Query Console', vscode.TreeItemCollapsibleState.None);
-        console.id = 'jdbc-console:' + parent.profileId;
-        console.kind = 'jdbc-console';
-        console.parent = parent;
-        console.iconPath = new vscode.ThemeIcon('terminal');
-        console.command = { command: 'rocketbrain.jdbc.newQuery', title: 'New Query Console' };
-        return [console, ...api.catalog().objects.map((object, index) => {
+        return api.catalog().objects.map((object, index) => {
           const node = new vscode.TreeItem(object.name, vscode.TreeItemCollapsibleState.Collapsed);
           node.id = 'jdbc-object:' + (parent.sourceId || parent.profileId) + ':' + index;
           node.kind = 'jdbc-object';
@@ -303,7 +287,7 @@ function registerJdbc(vscode, context, database, { profileState = context.worksp
               ? 'rocketbrain.jdbcObjectTable' : 'rocketbrain.jdbcObjectView';
           }
           return node;
-        })];
+        });
       }
       if (parent.kind !== 'jdbc-object') return [];
       return api.describe(parent.objectIndex).then(details => details.columns.map((column, index) => {
@@ -594,37 +578,9 @@ function registerJdbc(vscode, context, database, { profileState = context.worksp
       captureSummary: connectionDiagnostics.isEnabled(key, scope) };
   });
   command('newQuery', async () => {
-    if (!api.active()) throw Error('Open a saved JDBC connection first.');
-    const document = await vscode.workspace.openTextDocument({ language, content: 'SELECT 1;\n' });
-    await vscode.window.showTextDocument(document);
-    return document.uri.toString();
-  });
-  command('openDefaultQuery', async target => {
-    if (!vscode.workspace.isTrusted) throw dialogError('Trust this workspace before opening a query console.');
-    const source = target?.sourceId && sourceAdapter.list().find(item=>
-      item.id===target.sourceId && item.revision===target.revision);
-    const profile = !target?.sourceId && api.dialogAdapter.list().find(item=>
-      item.id===target?.profileId && item.revision===target?.revision);
-    const connectionId = api.connectionId();
-    if (!connectionId || !source && !profile)
-      throw staleConsoleError();
-    const assertCurrent = () => {
-      if (!vscode.workspace.isTrusted || api.connectionId()!==connectionId ||
-          source && (!sourceAdapter.list().some(item=>item.id===source.id&&
-            item.revision===source.revision&&item.profile.driverId===source.profile.driverId) ||
-            sourceAdapter.active()?.id!==source.id ||
-            sourceAdapter.active()?.revision!==source.revision) ||
-          profile && (!api.dialogAdapter.list().some(item=>item.id===profile.id&&
-            item.revision===profile.revision) || api.active()?.id!==profile.id ||
-            sourceAdapter.active())) {
-        throw staleConsoleError();
-      }
-    };
-    assertCurrent();
-    return openProviderDefaultConsole(context,vscode,{provider:'jdbc',
-      profileId:source?.id||profile.id,content:'SELECT 1;\n',language,
-      fileUri:target.fileUri,right:target.right,preview:target.preview,
-      assertCurrent,bind:document=>defaultConsoleBindings.set(document.uri.toString(),{assertCurrent})});
+    const opened = sourceAdapter.active() || api.active();
+    if (!opened) throw Error('Open a saved JDBC connection first.');
+    return vscode.commands.executeCommand('rocketbrain.db.files.newConsole', { profileId: opened.id });
   });
   command('run', async () => {
     const sql = jdbcSql();
@@ -717,10 +673,6 @@ function registerJdbc(vscode, context, database, { profileState = context.worksp
     return show('table-columns.json', await progress('Inspecting JDBC Columns', signal => api.describe(selected.index, { signal })));
   });
   command('close', () => { api.close(); output.clear(); planPreviews.clear(); });
-  api.releaseDefaultConsoleBinding = uri => {
-    if (providerDefaultConsoleType(context,vscode,uri)==='jdbc')
-      defaultConsoleBindings.delete(uri.toString());
-  };
   return api;
 }
 

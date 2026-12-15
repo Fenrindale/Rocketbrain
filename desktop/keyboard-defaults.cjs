@@ -141,8 +141,6 @@ const newBindings = [
   ['enter', 'rocketbrain.project.openSpecial', javaProjectTree + ' && rocketbrain.project.specialFileSelected && isWorkspaceTrusted'],
   ['shift+enter', 'rocketbrain.project.openSpecialRight', javaProjectTree + ' && rocketbrain.project.specialFileSelected && isWorkspaceTrusted'],
   ['space', 'rocketbrain.project.previewSpecial', javaProjectTree + ' && rocketbrain.project.specialFileSelected && isWorkspaceTrusted'],
-  ['alt+left', 'rocketbrain.project.previousView', javaProjectTree],
-  ['alt+right', 'rocketbrain.project.nextView', javaProjectTree],
   ['alt+down', 'rocketbrain.desktop.showProjectViewList', javaProjectTree],
   ['alt+insert', 'rocketbrain.project.newSpecial', javaProjectTree + ' && rocketbrain.project.specialFolderSelected && isWorkspaceTrusted'],
   ['alt+insert', 'rocketbrain.project.newItem', databaseWorkspace + ' && focusedView == rocketbrain.dbFiles && listFocus && isWorkspaceTrusted && !inputFocus'],
@@ -164,7 +162,7 @@ const newBindings = [
   ['delete', 'rocketbrain.db.explorer.drop', databaseTree +
     ' && focusedView == rocketbrain.databases && rocketbrain.mysqlConnected && rocketbrain.databaseDroppableSelected && !rocketbrain.db.explorer.profileSelected && !rocketbrain.offlineMetadataActive'],
   ['delete', 'rocketbrain.db.explorer.removeSource', databaseTree +
-    ' && focusedView == rocketbrain.databases && rocketbrain.db.explorer.profileSelected && !rocketbrain.databaseDroppableSelected && !inQuickOpen'],
+    ' && focusedView == rocketbrain.databases && (rocketbrain.db.explorer.profileSelected || rocketbrain.db.explorer.consoleSourceSelected) && !rocketbrain.databaseDroppableSelected && !inQuickOpen'],
   ['f4', 'rocketbrain.db.explorer.openSelectedDefaultConsole', databaseTree +
     ' && focusedView == rocketbrain.databases && rocketbrain.db.explorer.consoleSourceSelected'],
   ['ctrl+alt+shift+u', 'rocketbrain.db.explorer.diagram', databaseTree +
@@ -177,15 +175,11 @@ const newBindings = [
   ['shift+f6', 'rocketbrain.db.files.renameConsole', databaseWorkspace +
     ' && focusedView == rocketbrain.dbFiles && listFocus && rocketbrain.dbFiles.consoleSelected && !inputFocus'],
   ['shift+f6', 'rocketbrain.db.files.renameConsole', databaseWorkspace +
-    ' && focusedView == rocketbrain.dbFiles && listFocus && rocketbrain.dbFiles.providerConsoleSelected && !inputFocus'],
-  ['shift+f6', 'rocketbrain.db.files.renameConsole', databaseWorkspace +
     ' && editorTextFocus && rocketbrain.dbFiles.managedConsoleActive'],
   ['ctrl+d', 'rocketbrain.db.files.duplicateConsole', databaseWorkspace +
     ' && focusedView == rocketbrain.dbFiles && listFocus && rocketbrain.dbFiles.consoleSelected && !inputFocus'],
   ['delete', 'rocketbrain.db.files.deleteConsole', databaseWorkspace +
     ' && focusedView == rocketbrain.dbFiles && listFocus && rocketbrain.dbFiles.consoleSelected && !inputFocus'],
-  ['delete', 'rocketbrain.db.files.deleteConsole', databaseWorkspace +
-    ' && focusedView == rocketbrain.dbFiles && listFocus && rocketbrain.dbFiles.providerConsoleSelected && !inputFocus'],
   ['ctrl+alt+shift+s', 'rocketbrain.desktop.dataSourcesDialog',
     'rocketbrain.workspaceMode == datagrip && !inputFocus && !inQuickOpen && !inQuickInput && !terminalFocus' +
     ' && !(listFocus && (focusedView == rocketbrain.databases || focusedView == rocketbrain.connections) && rocketbrain.connections.sourceSelected)'],
@@ -415,6 +409,9 @@ const newBindings = [
   ['ctrl+alt+right', 'workbench.action.navigateForward', workspace],
   ['alt+left', 'workbench.action.previousEditor', workspace],
   ['alt+right', 'workbench.action.nextEditor', workspace],
+  // After the two above, because the last rule that fits is the one that runs.
+  ['alt+left', 'rocketbrain.project.previousView', javaProjectTree],
+  ['alt+right', 'rocketbrain.project.nextView', javaProjectTree],
   ['f2', 'editor.action.marker.next', editor],
   ['shift+f2', 'editor.action.marker.prev', editor],
   ['alt+1', 'rocketbrain.desktop.focusProjectToolWindow', workspace + ' && rocketbrain.workspaceMode == intellij'],
@@ -456,7 +453,7 @@ const newBindings = [
   ['ctrl+alt+shift+c', 'rocketbrain.connections.copyReference', savedSource],
   ['ctrl+alt+shift+g', 'rocketbrain.db.explorer.copyDdl', databaseTree + ' && focusedView == rocketbrain.databases && (rocketbrain.connections.sourceSelected || rocketbrain.databaseTableSelected) && rocketbrain.mysqlConnected'],
   ['ctrl+alt+shift+b', 'rocketbrain.db.explorer.ddlToConsole', liveTable + ' && rocketbrain.mysqlConnected'],
-  ['ctrl+f5', 'rocketbrain.db.explorer.refresh', databaseTree + ' && rocketbrain.mysqlConnected && focusedView == rocketbrain.databases'],
+  ['ctrl+f5', 'rocketbrain.db.explorer.refresh', databaseTree + ' && (rocketbrain.mysqlConnected || rocketbrain.db.explorer.consoleSourceSelected) && focusedView == rocketbrain.databases'],
   ['ctrl+shift+f5', 'rocketbrain.db.explorer.forceRefresh', databaseTree + ' && rocketbrain.mysqlConnected && focusedView == rocketbrain.databases'],
   ['ctrl+f5', 'rocketbrain.schemaCatalog.refresh', databaseTree + ' && rocketbrain.mysqlConnected && focusedView == rocketbrain.schemaCatalog'],
   ['ctrl+b', 'rocketbrain.openSelectedTableSource', liveTable],

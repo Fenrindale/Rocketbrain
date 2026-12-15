@@ -333,7 +333,12 @@ function registerJavaDebugger(vscode, api, output, request, workspaceState, { de
     })), { title: 'Attach to Local Java Process' });
     if (chosen) return attachProcess(chosen.candidate);
   }),
-  breakpointCommand('rocketbrain.java.addMethodBreakpoint',() => breakpoints.addMethod(activeSelection())),
+  breakpointCommand('rocketbrain.java.addMethodBreakpoint',async () => {
+    // Run > Toggle Breakpoint: a method that has its breakpoint loses it.
+    const found = await breakpoints.addMethod(activeSelection());
+    if (!found.added) vscode.debug.removeBreakpoints([found.breakpoint]);
+    return found;
+  }),
   breakpointCommand('rocketbrain.java.toggleTemporaryBreakpoint', () => temporary.toggle(activeSelection())),
   breakpointCommand('rocketbrain.java.addInlineBreakpoints',async () => {
     const report = await breakpoints.inspectInline(activeSelection());

@@ -289,11 +289,6 @@ test('DataGrip Explorer, DB Files and Gradle keys resolve only in their owning c
     assert.equal(resolves('shift+f6', files), 'rocketbrain.db.files.renameConsole');
     assert.equal(resolves('ctrl+d', files), 'rocketbrain.db.files.duplicateConsole');
     assert.equal(resolves('delete', files), 'rocketbrain.db.files.deleteConsole');
-    const providerConsole = { ...files,
-      'rocketbrain.dbFiles.consoleSelected': false,
-      'rocketbrain.dbFiles.providerConsoleSelected': true };
-    assert.equal(resolves('shift+f6', providerConsole), 'rocketbrain.db.files.renameConsole');
-    assert.equal(resolves('delete', providerConsole), 'rocketbrain.db.files.deleteConsole');
     const managedConsoleEditor = { ...files, listFocus: false,
       editorTextFocus: true, inputFocus: true,
       'rocketbrain.dbFiles.consoleSelected': false,
@@ -1080,7 +1075,7 @@ test('DB tree and text editor shortcuts have disjoint scope and preserve results
   const savedView = '(focusedView == rocketbrain.databases || focusedView == rocketbrain.connections)';
   expect('rocketbrain.connections.openFocusedDatabaseObject', 'f4', ...tree, 'focusedView == rocketbrain.databases');
   expect('rocketbrain.sql.openTableData', 'f4', ...text, 'editorLangId == sql', 'rocketbrain.sqlToolbarActiveCatalog');
-  expect('rocketbrain.db.explorer.refresh', 'ctrl+f5', ...tree, 'rocketbrain.mysqlConnected', 'focusedView == rocketbrain.databases');
+  expect('rocketbrain.db.explorer.refresh', 'ctrl+f5', ...tree, '(rocketbrain.mysqlConnected || rocketbrain.db.explorer.consoleSourceSelected)', 'focusedView == rocketbrain.databases');
   expect('rocketbrain.schemaCatalog.refresh', 'ctrl+f5', ...tree, 'rocketbrain.mysqlConnected', 'focusedView == rocketbrain.schemaCatalog');
   expect('rocketbrain.connections.disconnectSelectedSource', 'ctrl+f2', ...tree, savedView);
   expect('rocketbrain.cancelQuery', 'ctrl+f2', ...text, 'rocketbrain.sqlToolbarCanCancel');

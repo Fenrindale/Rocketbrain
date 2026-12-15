@@ -3,16 +3,12 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
-const fs = require('node:fs/promises');
-const fsSync = require('node:fs');
-const os = require('node:os');
 const { randomUUID } = require('node:crypto');
 const { registerConnectionProfiles } = require('../src/db/connection-profiles-vscode');
 const { createDeclarationOrUsages } = require('../src/declaration-or-usages');
 const { storageKey, driverClass } = require('../src/db/clickhouse-dialog-adapter');
 
-test('central ClickHouse tree actions route Connect, Edit, Duplicate, console and table result', async () => {
-  const storage = await fs.mkdtemp(path.join(os.tmpdir(), 'rb-clickhouse-default-'));
+test('central ClickHouse tree actions route Connect, Edit, Duplicate, consoles and table result', async () => {
   const id = randomUUID(), revision = randomUUID(), jar = path.resolve('test', 'fixtures', 'approved-clickhouse.jar');
   const object = { catalog: 'fixture', schema: '', name: 'events', kind: 'TABLE' };
   const saved = { id, revision, name: 'ClickHouse fixture', user: 'sa', jar, connectionType: 'default',
@@ -20,12 +16,12 @@ test('central ClickHouse tree actions route Connect, Edit, Duplicate, console an
     approved: { jar, sha256: 'a'.repeat(64), size: 1200, driverClass,
       libraries: [], classpathFingerprint: 'b'.repeat(64) } };
   const values = new Map([[storageKey, { version: 1, profiles: [saved] }]]);
-  const commands = new Map(), dialogs = [], documents = [], published = [], errors = [], destinations = [],
-    contentProviders = new Map(), fileDocuments = new Map();
+  const commands = new Map(), dialogs = [], documents = [], errors = [], destinations = [], newConsoles = [], consoles = [],
+    contentProviders = new Map();
   const openOptions = [];
   let passwordPrompts = 0;
   const noop = () => ({ dispose() {} });
-  let tree, queryRunner, focused, opened, tableRequest, definitionProvider, projectionRequest, disconnected = false;
+  let tree, focused, opened, tableRequest, definitionProvider, projectionRequest, disconnected = false;
   const vscode = {
     Position: class { constructor(line, character) { this.line = line; this.character = character; } },
     Location: class { constructor(uri, position) { this.uri = uri; this.range = { start: position, end: position }; } },
@@ -35,31 +31,13 @@ test('central ClickHouse tree actions route Connect, Edit, Duplicate, console an
     workspace: { isTrusted: true, onDidCloseTextDocument: noop,
       registerTextDocumentContentProvider(scheme, provider) { contentProviders.set(scheme, provider); return noop(); },
       async openTextDocument(input) {
-        if (input.scheme === 'file') {
-          let document = fileDocuments.get(input.fsPath);
-          if (!document) {
-            document = { uri: input, languageId: 'sql', version: 1,
-              offsetAt: position => position.character,
-              getText: () => fsSync.readFileSync(input.fsPath, 'utf8') };
-            fileDocuments.set(input.fsPath, document); documents.push(document);
-          }
-          return document;
-        }
-        if (input.scheme === 'rocketbrain-clickhouse-projection') {
-          const document = { uri: input, getText: () => contentProviders.get(input.scheme)
-            .provideTextDocumentContent(input) };
-          documents.push(document); return document;
-        }
-        const { language, content } = input;
-        assert.equal(language, 'sql');
-        const document = { uri: { scheme: 'untitled', toString: () => 'untitled:clickhouse-' + documents.length },
-          languageId: language, version: 1, text: content,
-          offsetAt: position => position.character, getText() { return this.text; } };
+        assert.equal(input.scheme, 'rocketbrain-clickhouse-projection');
+        const document = { uri: input, getText: () => contentProviders.get(input.scheme).provideTextDocumentContent(input) };
         documents.push(document); return document;
       } },
     EventEmitter: class { event = noop; fire() {} dispose() {} },
     languages: { registerDefinitionProvider(selector, provider) {
-      assert.deepEqual(selector, [{ language: 'sql', scheme: 'untitled' }, { language: 'sql', scheme: 'file' }]);
+      assert.deepEqual(selector, [{ language: 'sql', scheme: 'file' }]);
       definitionProvider = provider; return noop();
     } },
     TreeItem: class { constructor(label, state) { this.label = label; this.collapsibleState = state; } },
@@ -69,9 +47,9 @@ test('central ClickHouse tree actions route Connect, Edit, Duplicate, console an
       executeCommand(name, ...args) {
         if (name === 'rocketbrain.desktop.dataSourcesDialog') { dialogs.push(args[0]); return 'central-dialog'; }
         if (name === 'vscode.executeDefinitionProvider') {
-          const document = documents.find(item => item.uri.toString() === args[0].toString());
-          return definitionProvider.provideDefinition(document, args[1], {}).then(value => value ? [value] : []);
+          return definitionProvider.provideDefinition(clickhouseDocument, args[1], {}).then(value => value ? [value] : []);
         }
+        if (name === 'rocketbrain.db.files.newConsole') { newConsoles.push(args[0]); return 'new-console'; }
         if (name === 'editor.action.goToLocations') { destinations.push(args[2]); return; }
         return commands.get(name)?.(...args);
       } },
@@ -82,18 +60,21 @@ test('central ClickHouse tree actions route Connect, Edit, Duplicate, console an
       async showTextDocument(document, options) { openOptions.push(options); this.activeTextEditor = {
         document, selection: { isEmpty: true } }; } }
   };
-  const context = { subscriptions: [], globalStorageUri: vscode.Uri.file(storage), workspaceState: {
+  const context = { subscriptions: [], workspaceState: {
     get: (key, fallback) => values.get(key) ?? fallback,
     async update(key, value) { values.set(key, structuredClone(value)); }
   }, secrets: { async get() {}, async store() {}, async delete() {} } };
   const database = { connectMysql() { assert.fail('ClickHouse must not connect through MySQL'); },
     disconnectMysql() {}, activeConnectionProfile: () => null, onDidChangeDatabase: noop,
     attachClickHouseSource(source) { tree = source; },
-    attachClickHouseQueryRunner(handler) { queryRunner = handler; },
     selectedDatabaseExplorerItem: () => focused,
     refreshDatabaseExplorer() {},
     openJdbcTableData(request) { tableRequest = request; return 'central-table'; },
-    publishJdbcResult(value) { published.push(value); return 'bottom-result'; } };
+    describeEditorFile: uri => uri?.toString() === 'file:///console.sql' ? { profileId: id } : undefined,
+    async openLiveConsole(config, options) { consoles.push({ config, options }); return 'console'; } };
+  // A console file of this data source.
+  const clickhouseDocument = { uri: { scheme: 'file', toString: () => 'file:///console.sql' }, languageId: 'sql', version: 1,
+    text: 'ALTER TABLE fixture.events MATERIALIZE PROJECTION by_day', offsetAt: position => position.character, getText() { return this.text; } };
   const api = registerConnectionProfiles(context, vscode, { database, desktop: true,
     getMode: () => 'datagrip' });
   try {
@@ -110,9 +91,9 @@ test('central ClickHouse tree actions route Connect, Edit, Duplicate, console an
       return { key: 'table', table: 'events', sql: 'SELECT * FROM "fixture"."events"',
         source: 'ClickHouse fixture', load: async () => ({ columns: [{ name: 'ID' }], rows: [['1']] }) };
     };
-    adapter.querySaved = async request => {
-      assert.equal(request.connectionId, opened.connectionId);
-      return { columns: [{ name: 'ID' }], rows: [['1']], truncated: false };
+    adapter.consoleRoute = target => {
+      assert.deepEqual(target, { id, revision });
+      return { profile: { name: 'fixture' }, credential: { url: 'jdbc:clickhouse:fixture', user: 'sa', password: '' }, database: 'fixture' };
     };
     adapter.describeObject = async () => ({ columns: [{ name: 'id', typeName: 'UInt64' }] });
     adapter.listProjections = async () => [{ name: 'by_day', type: 'Normal' }];
@@ -142,15 +123,11 @@ test('central ClickHouse tree actions route Connect, Edit, Duplicate, console an
     assert.equal(await vscode.commands.executeCommand('rocketbrain.clickhouse.openObject',
       children.find(node => node.kind === 'clickhouse-object')), 'central-table');
     assert.equal(tableRequest.table, 'events');
-    await vscode.commands.executeCommand('rocketbrain.clickhouse.newQuery');
-    assert.equal(documents.length, 1);
-    assert.equal(documents[0].getText(), 'SELECT * FROM "fixture"."events";\n');
-    assert.deepEqual(await queryRunner(vscode.window.activeTextEditor),
-      { handled: true, result: 'bottom-result' });
-    assert.equal(published[0].source, 'ClickHouse fixture');
-    const clickhouseDocument = documents[0];
-    clickhouseDocument.text = 'ALTER TABLE fixture.events MATERIALIZE PROJECTION by_day';
-    clickhouseDocument.version++;
+    assert.equal(await vscode.commands.executeCommand('rocketbrain.clickhouse.newQuery'), 'new-console');
+    assert.deepEqual(newConsoles, [{ profileId: id }]);
+    assert.equal(await vscode.commands.executeCommand('rocketbrain.connections.openDedicatedConsole',
+      { profileId: id, fileUri: 'file:///console.sql', shown: true, quiet: true }), 'console');
+    assert.deepEqual([consoles[0].config.dialect, consoles[0].options.shown], ['clickhouse', true]);
     const point = { line: 0, character: clickhouseDocument.text.indexOf('by_day') + 2 };
     const definition = await definitionProvider.provideDefinition(clickhouseDocument, point, {});
     assert.equal(projectionRequest.connectionId, opened.connectionId);
@@ -164,7 +141,7 @@ test('central ClickHouse tree actions route Connect, Edit, Duplicate, console an
     assert.equal(destinations.at(-1)[0].uri.toString().split('/')[0],
       'rocketbrain-clickhouse-projection:');
     assert.equal(await definitionProvider.provideDefinition({ ...clickhouseDocument,
-      uri: { scheme: 'untitled', toString: () => 'untitled:other-sql' } }, point, {}), undefined,
+      uri: { scheme: 'file', toString: () => 'file:///other.sql' } }, point, {}), undefined,
     'an unrelated SQL editor must keep its own definition route');
     assert.equal(await definitionProvider.provideDefinition(clickhouseDocument, point,
       { isCancellationRequested: true }), undefined);
@@ -186,25 +163,6 @@ test('central ClickHouse tree actions route Connect, Edit, Duplicate, console an
     assert.equal(await definitionProvider.provideDefinition(clickhouseDocument, point, {}), undefined,
       'unavailable metadata must not fabricate a target');
     adapter.projectionDefinition = projectionDefinition;
-    focused = tree.getChildren()[0];
-    const firstDefault = await vscode.commands.executeCommand('rocketbrain.db.explorer.openSelectedDefaultConsole');
-    const secondDefault = await vscode.commands.executeCommand('rocketbrain.db.explorer.openSelectedDefaultConsole');
-    assert.equal(secondDefault, firstDefault);
-    assert.equal(documents.length, 2, 'F4 reopens one ClickHouse default editor');
-    assert.equal(fileDocuments.size, 1);
-    assert.deepEqual(await queryRunner(vscode.window.activeTextEditor),
-      { handled: true, result: 'bottom-result' });
-    const defaultDocument = vscode.window.activeTextEditor.document;
-    const defaultSql = 'ALTER TABLE fixture.events MATERIALIZE PROJECTION by_day';
-    await fs.writeFile(defaultDocument.uri.fsPath, defaultSql);
-    assert.match((await definitionProvider.provideDefinition(defaultDocument,
-      { line: 0, character: defaultSql.indexOf('by_day') + 2 }, {})).uri.toString(),
-    /^rocketbrain-clickhouse-projection:\//,
-    'the F4 default console is bound to the same saved source');
-    await fs.writeFile(defaultDocument.uri.fsPath, 'SELECT * FROM "fixture"."events";\n');
-    opened = { ...opened, connectionId: randomUUID() };
-    await assert.rejects(queryRunner(vscode.window.activeTextEditor), /connection changed/);
-    await vscode.commands.executeCommand('rocketbrain.db.explorer.openSelectedDefaultConsole');
     const table = children.find(node => node.kind === 'clickhouse-object');
     const tableChildren = await tree.getChildren(table);
     const group = tableChildren.find(node => node.kind === 'clickhouse-projections');
@@ -217,5 +175,5 @@ test('central ClickHouse tree actions route Connect, Edit, Duplicate, console an
     assert.deepEqual(openOptions.at(-1), { preview: false });
     await vscode.commands.executeCommand('rocketbrain.clickhouse.disconnect');
     assert.equal(disconnected, true);
-  } finally { await api.dispose(); await fs.rm(storage, { recursive: true, force: true }); }
+  } finally { await api.dispose(); }
 });

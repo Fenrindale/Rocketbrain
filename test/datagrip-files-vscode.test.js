@@ -6,7 +6,6 @@ const os = require('node:os');
 const path = require('node:path');
 const { test } = require('node:test');
 const { commands, viewId, registerDataGripFiles } = require('../src/db/datagrip-files-vscode');
-const { ensureDefaultConsole } = require('../src/db/provider-default-console');
 const manifest = require('../package.json');
 const { createDefaultProject } = require('../src/db/datagrip-default-project');
 const { ProjectTree } = require('../src/project-tree');
@@ -25,7 +24,7 @@ class EventEmitter {
 class TreeItem { constructor(label, collapsibleState) { this.label = label; this.collapsibleState = collapsibleState; } }
 
 async function host({ storage, profiles, choose, onCommand, onError, projectAnalysis, blank = false,
-  providers = {}, jdbc, inputValue } = {}) {
+  providers = {}, inputValue } = {}) {
   const root = storage || await fs.mkdtemp(path.join(os.tmpdir(), 'rb-dbfiles-'));
   const project = path.join(root, 'project');
   await fs.mkdir(project, { recursive: true });
@@ -101,7 +100,7 @@ async function host({ storage, profiles, choose, onCommand, onError, projectAnal
     onDidChangeSources: events.changed.event, ...providers };
   const defaultProject = blank ? createDefaultProject(root) : undefined;
   const api = registerDataGripFiles({ globalStorageUri: uri(root) }, vscode,
-    { database, dbConnections, jdbc, defaultProject, projectAnalysis, isDataGripMode: () => true });
+    { database, dbConnections, defaultProject, projectAnalysis, isDataGripMode: () => true });
   return { root, project, vscode, api, database, dbConnections, calls, rows, handlers, defaultProject,
     choose(value) { pick = value; },
     async dispose() { api.dispose(); if (ownsStorage) await fs.rm(root, { recursive: true, force: true }); } };
@@ -509,7 +508,7 @@ test('Project right split request reaches the managed console session path', asy
     await h.api.openConsole(item, { right: true });
     assert.equal(h.calls.shownOptions.at(-1).viewColumn, 2);
     assert.equal(h.calls.executed.at(-1).id, 'rocketbrain.connections.openDedicatedConsole');
-    assert.equal(h.calls.executed.at(-1).argument.right, true);
+    assert.equal(h.calls.executed.at(-1).argument.shown, true);
     h.database.managedConsoleSession = () => ({ sessionId: 'profile-console-1', profileId });
     await h.api.openConsole(item, { right: true });
     assert.equal(h.calls.executed.at(-1).id, 'rocketbrain.connections.revealSession');
@@ -517,16 +516,16 @@ test('Project right split request reaches the managed console session path', asy
   } finally { await h.dispose(); }
 });
 
-test('managed console opens once in the requested group and keeps the file editable after connection error', async () => {
+test('managed console opens once in the requested group, then connects, and keeps the file editable after connection error', async () => {
   const opened = await host({ onCommand: id => id === 'rocketbrain.connections.openDedicatedConsole' ?
     { sessionId: 'profile-console-1' } : undefined });
   try {
     const file = uri(await opened.api.managed.createConsole(profileId));
     await opened.api.openConsole({ kind: 'console', resourceUri: file, profileId },
       { right: true, preview: true });
-    assert.equal(opened.calls.shown.length, 0, 'the database session owns the one editor opening');
-    assert.equal(opened.calls.executed.at(-1).argument.right, true);
-    assert.equal(opened.calls.executed.at(-1).argument.preview, true);
+    assert.deepEqual(opened.calls.shown, [file.toString()]);
+    assert.deepEqual(opened.calls.shownOptions, [{ preview: true, viewColumn: 2 }]);
+    assert.equal(opened.calls.executed.at(-1).argument.shown, true, 'the connection joins the editor that is open');
   } finally { await opened.dispose(); }
   const failed = await host({ onCommand: id => {
     if (id === 'rocketbrain.connections.openDedicatedConsole') throw Error('connection unavailable');
@@ -637,131 +636,75 @@ test('Files commands register and dispose without changing the stored files', as
   } finally { await ui.dispose(); }
 });
 
-test('Files and Project expose five provider default consoles and route the selected source', async () => {
-  const ids = Array.from({ length: 5 }, () => require('node:crypto').randomUUID());
-  const revision = 'saved-1';
-  const postgres = [{ id: ids[0], revision, profile: { name: 'PostgreSQL reports' } }];
-  const custom = [{ id: ids[1], revision, profile: { name: 'Custom JDBC reports', driverId: 'driver' } }];
-  const sqlserver = [{ id: ids[2], revision, profile: { name: 'SQL Server reports' } }];
-  const oracle = [{ id: ids[3], revision, profile: { name: 'Oracle reports' } }];
-  const clickhouse = [{ id: ids[4], revision, profile: { name: 'ClickHouse reports' } }];
-  const opened = { jdbc: null, custom: null, sqlserver: null, oracle: null, clickhouse: null };
-  const routed = [];
-  const jdbc = { dialogAdapter: { list: () => postgres },
-    dialogSourceAdapter: { list: () => custom, active: () => opened.custom },
-    active: () => opened.jdbc };
-  const adapters = {
-    sqlServerDialogAdapter: { list: () => sqlserver, session: () => opened.sqlserver },
-    oracleDialogAdapter: { list: () => oracle, active: () => opened.oracle },
-    clickhouseDialogAdapter: { list: () => clickhouse, session: () => opened.clickhouse }
-  };
-  const h = await host({ jdbc, providers: adapters, onCommand(id, target) {
-    routed.push({ id, target });
-    if (id === 'rocketbrain.jdbc.openProfile') opened.jdbc = { id: target.profileId };
-    if (id === 'rocketbrain.jdbc.openSource') {
-      opened.jdbc = { id: 'driver' }; opened.custom = { id: target.sourceId, revision };
-    }
-    if (id === 'rocketbrain.sqlServer.openSaved')
-      opened.sqlserver = { profileId: target.profileId, revision };
-    if (id === 'rocketbrain.oracle.openSaved') opened.oracle = { id: target.profileId, revision };
-    if (id === 'rocketbrain.clickhouse.openSaved')
-      opened.clickhouse = { profileId: target.profileId, revision };
-    return id.endsWith('.openDefaultQuery') ? 'bound-provider-file' : { connected: true };
-  } });
+// The saved data sources of the other engines, as live-consoles.js lists them.
+const liveSources = rows => ({ rows: () => rows, ofNode: node => rows.find(row => row.id === node?.profileId) });
+const liveRow = (name, label) => ({ id: require('node:crypto').randomUUID(), revision: 'saved-1', name, label });
+
+test('every data source keeps its consoles in the one Consoles folder, whatever its engine', async () => {
+  const rows = [liveRow('Reports', 'PostgreSQL'), liveRow('Ledger', 'Oracle'), liveRow('Notes', 'SQLite')];
+  const h = await host({ inputValue: 'renamed.sql', providers: { liveConsoles: liveSources(rows) },
+    onCommand: (id, target) => id === 'rocketbrain.connections.openDedicatedConsole' ? { opened: target } : undefined });
   try {
-    const context = { globalStorageUri: uri(h.root) };
-    for (const [provider, id] of [
-      ['jdbc', ids[0]], ['jdbc', ids[1]], ['sqlserver', ids[2]],
-      ['oracle', ids[3]], ['clickhouse', ids[4]]
-    ]) await ensureDefaultConsole(context, h.vscode,
-      { provider, profileId: id, content: 'SELECT 1;\n' });
-    const special = (await h.api.provider.getChildren()).at(-1);
-    const consoles = (await h.api.provider.getChildren(special))[1];
-    const all = await h.api.provider.getChildren(consoles);
-    const providerSources = all.filter(item => item.kind === 'providerConsoleSource');
-    assert.deepEqual(providerSources.map(item => item.label), [
-      'PostgreSQL reports', 'Custom JDBC reports', 'SQL Server reports',
-      'Oracle reports', 'ClickHouse reports']);
-    const menu = manifest.contributes.menus['view/item/context'];
-    for (const command of [commands.openConsole, commands.renameConsole, commands.deleteConsole]) {
-      assert.ok(menu.some(row => row.command === command &&
-        row.when.includes('viewItem == rocketbrain.dbFiles.providerConsole')));
-    }
-    assert.ok(menu.some(row => row.command === 'rocketbrain.project.openSpecial' &&
-      row.when.includes('viewItem == rocketbrain.dbFiles.providerConsole')));
-    assert.ok(manifest.contributes.keybindings.some(row => row.key === 'shift+f6' &&
-      row.when.includes('rocketbrain.dbFiles.providerConsoleSelected')));
-    assert.ok(manifest.contributes.keybindings.some(row => row.key === 'delete' &&
-      row.when.includes('rocketbrain.dbFiles.providerConsoleSelected')));
-    const project = await h.api.projectProvider.getChildren(consoles);
-    assert.equal(project.filter(item => item.kind === 'providerConsoleSource').length, 5);
-    for (const source of providerSources) {
-      const [file] = await h.api.provider.getChildren(source);
-      assert.equal(file.label, 'console.sql');
-      assert.equal(file.contextValue, 'rocketbrain.dbFiles.providerConsole');
-      assert.equal((await h.api.projectProvider.getChildren(source))[0].id, file.id);
-      assert.equal(await h.api.openConsole(file), 'bound-provider-file');
-      const query = routed.at(-1);
-      assert.equal(query.target.fileUri.toString(), file.resourceUri.toString());
-      assert.equal(query.target.revision, revision);
-      assert.equal(query.target.sourceId || query.target.profileId, source.profileId);
-    }
-    assert.equal(routed.filter(item => item.id.endsWith('.openDefaultQuery')).length, 5);
-    const [first] = await h.api.provider.getChildren(providerSources[0]);
-    await assert.rejects(h.api.openConsole({ ...first, profileId: ids[2] }), /another data source/);
-    postgres.length = 0;
-    const retained = await h.api.provider.getChildren(consoles);
-    const orphan = retained.find(item => item.provider === 'jdbc' && item.profileId === ids[0]);
-    assert.equal(orphan.kind, 'providerConsoleSourceOrphan');
-    assert.equal((await h.api.projectProvider.getChildren(consoles))
-      .some(item => item.provider === 'jdbc' && item.profileId === ids[0]), false);
-    const [offline] = await h.api.provider.getChildren(orphan);
-    assert.equal((await h.api.openConsole(offline)).state, 'offline-source-removed');
+    const consoles = (await h.api.provider.getChildren((await h.api.provider.getChildren()).at(-1)))[1];
+    const sources = await h.api.provider.getChildren(consoles);
+    assert.deepEqual(sources.map(item => [item.label, item.kind]), ['Local', 'Second', 'Reports', 'Ledger', 'Notes'].map(name => [name, 'consoleSource']));
+    assert.deepEqual((await h.api.projectProvider.getChildren(consoles)).map(item => item.label), sources.map(item => item.label));
+    const source = sources[2], first = await h.api.newConsole(source), second = await h.api.newConsole(source);
+    assert.deepEqual([first, second].map(file => path.basename(file.fsPath)), ['console.sql', 'console_1.sql']);
+    const files = await h.api.provider.getChildren(source);
+    assert.deepEqual(files.map(item => item.contextValue), ['rocketbrain.dbFiles.console', 'rocketbrain.dbFiles.console']);
+    // The file is shown first. Then it connects, if nothing has to be asked.
+    assert.equal(h.calls.shown.at(-1), second.toString());
+    assert.deepEqual(h.calls.executed.at(-1), { id: 'rocketbrain.connections.openDedicatedConsole',
+      argument: { profileId: rows[0].id, fileUri: second.toString(), shown: true, quiet: true } });
+    const renamed = await h.api.renameConsole(files[0]);
+    assert.deepEqual(await h.api.deleteConsole({ ...files[0], resourceUri: renamed }), { state: 'deleted', uri: renamed.toString() });
+    // The files of a data source that is gone stay, and open without a connection.
+    rows.shift();
+    const orphan = (await h.api.provider.getChildren(consoles)).find(item => item.profileId === source.profileId);
+    assert.equal(orphan.kind, 'consoleSourceOrphan');
+    assert.equal((await h.api.projectProvider.getChildren(consoles)).some(item => item.profileId === source.profileId), false);
+    h.calls.executed.length = 0;
+    await h.api.openConsole((await h.api.provider.getChildren(orphan))[0]);
+    assert.equal(h.calls.executed.some(call => call.id === 'rocketbrain.connections.openDedicatedConsole'), false);
+    assert.deepEqual(h.calls.errors, []);
   } finally { await h.dispose(); }
 });
 
-test('provider console rename and delete release bindings and reject stale source revisions', async () => {
-  const id = require('node:crypto').randomUUID();
-  const saved = [{ id, revision: 1, profile: { name: 'SQL Server files' } }];
-  const released = [], routed = [];
-  const h = await host({ inputValue: 'renamed.sql', providers: {
-    sqlServerDialogAdapter: { list: () => saved,
-      session: () => ({ profileId: id, revision: saved[0]?.revision }) },
-    releaseProviderConsoleBinding(value) { released.push(value.toString()); }
-  }, onCommand(command, target) {
-    routed.push({ command, target });
-    return command === 'rocketbrain.sqlServer.openDefaultQuery' ? 'rebound' : undefined;
-  } });
+test('New Query Console belongs to the data source in focus and asks only when there is none', async () => {
+  const row = liveRow('Reports', 'PostgreSQL'), h = await host({ providers: { liveConsoles: liveSources([row]) }, choose: 'Second' });
+  const create = async () => path.basename(path.dirname((await h.api.newConsole()).fsPath));
   try {
-    await ensureDefaultConsole({ globalStorageUri: uri(h.root) }, h.vscode,
-      { provider: 'sqlserver', profileId: id, content: 'SELECT 1;\n' });
-    const special = (await h.api.provider.getChildren()).at(-1);
-    const consoles = (await h.api.provider.getChildren(special))[1];
-    const source = (await h.api.provider.getChildren(consoles))
-      .find(item => item.provider === 'sqlserver');
-    const [file] = await h.api.provider.getChildren(source);
-    const document = await h.vscode.workspace.openTextDocument(file.resourceUri);
-    await h.vscode.window.showTextDocument(document);
-    saved[0].revision = 2;
-    await assert.rejects(h.api.renameConsole(file), /data source changed/);
-    assert.equal((await fs.stat(file.resourceUri.fsPath)).isFile(), true);
-    saved[0].revision = 1;
-    const renamed = await h.api.renameConsole(file);
-    assert.equal(path.basename(renamed.fsPath), 'renamed.sql');
-    assert.equal(released.length, 1);
-    assert.equal(released[0], file.resourceUri.toString());
-    assert.equal(routed.at(-1).command, 'rocketbrain.sqlServer.openDefaultQuery');
-    assert.equal(routed.at(-1).target.fileUri.toString(), renamed.toString());
-    await assert.rejects(fs.stat(file.resourceUri.fsPath), { code: 'ENOENT' });
-    const [renamedNode] = await h.api.provider.getChildren(source);
-    assert.equal(renamedNode.label, 'renamed.sql');
-    assert.deepEqual(await h.api.deleteConsole(renamedNode),
-      { state: 'deleted', uri: renamed.toString() });
-    assert.equal(released.length, 2);
-    await assert.rejects(fs.stat(renamed.fsPath), { code: 'ENOENT' });
-    assert.deepEqual(await h.api.provider.getChildren(source), []);
-    assert.equal(h.calls.released.length, 0, 'provider files must not release MySQL sessions');
+    let node, file;
+    h.database.selectedDatabaseExplorerItem = () => node;
+    h.database.describeEditorFile = () => file;
+    assert.equal(await create(), secondId, 'nothing is in focus, so it asks');
+    file = { profileId: row.id };
+    assert.equal(await create(), row.id, 'the source of the editor in front');
+    node = { kind: 'table', parent: { kind: 'schema', parent: { kind: 'profile', profileId } } };
+    assert.equal(await create(), profileId, 'the source selected in Database Explorer');
+    node = { kind: 'jdbc-profile', profileId: row.id }; file = undefined;
+    assert.equal(await create(), row.id);
+    node = undefined; h.choose('nothing'); h.rows.length = 0;
+    assert.equal(await create(), row.id, 'the only source');
   } finally { await h.dispose(); }
+});
+
+test('the console files of earlier versions move to the folder of their data source', async () => {
+  const row = liveRow('Reports', 'PostgreSQL'), storage = await fs.mkdtemp(path.join(os.tmpdir(), 'rb-earlier-'));
+  const before = path.join(storage, 'provider-query-consoles', 'jdbc', row.id), after = path.join(storage, 'query-consoles', row.id);
+  await fs.mkdir(before, { recursive: true }); await fs.mkdir(after, { recursive: true });
+  await fs.writeFile(path.join(before, 'console.sql'), 'SELECT 1;'); await fs.writeFile(path.join(before, 'report.sql'), 'SELECT 2;');
+  await fs.writeFile(path.join(after, 'console.sql'), 'SELECT 3;');
+  const h = await host({ storage, providers: { liveConsoles: liveSources([row]) } });
+  try {
+    const consoles = (await h.api.provider.getChildren((await h.api.provider.getChildren()).at(-1)))[1];
+    const source = (await h.api.provider.getChildren(consoles)).find(item => item.profileId === row.id);
+    assert.deepEqual((await h.api.provider.getChildren(source)).map(item => item.label), ['console.sql', 'console_1.sql', 'report.sql']);
+    assert.equal(await fs.readFile(path.join(after, 'console.sql'), 'utf8'), 'SELECT 3;');
+    assert.equal(await fs.readFile(path.join(after, 'console_1.sql'), 'utf8'), 'SELECT 1;');
+    await assert.rejects(fs.stat(path.join(storage, 'provider-query-consoles')), { code: 'ENOENT' });
+  } finally { await h.dispose(); await fs.rm(storage, { recursive: true, force: true }); }
 });
 
 test('F5 in Files copies the selected Files item even when an editor shows another file', async () => {

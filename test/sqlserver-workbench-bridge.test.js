@@ -9,6 +9,9 @@ const { registerDatabaseWorkbench } = require('../src/database-workbench');
 const { SchemaTree } = require('../src/db/database-explorer-tree');
 const { createSqlServerProfileTree } = require('../src/db/sqlserver-profile-tree');
 const { workstation } = require('./sql-file-profiles-host');
+const { DatabaseSync } = require('node:sqlite');
+const { LiveConsoleService } = require('../src/db/live/console-service');
+const { createSqliteSource } = require('../src/db/live/sqlite-source');
 
 test('saved SQL Server profile reaches the registered database Explorer through the workbench API', async () => {
   const shell = workstation(path.resolve(__dirname, 'fixtures'), new Map());
@@ -56,56 +59,40 @@ test('saved SQL Server profile reaches the registered database Explorer through 
   }
 });
 
-test('Ctrl+Enter query command delegates an attached SQL Server console before MySQL routing', async () => {
-  const folder = await fs.mkdtemp(path.join(os.tmpdir(), 'rocketbrain-sqlserver-console-'));
-  const file = path.join(folder, 'query.sql');
-  await fs.writeFile(file, 'SELECT 1;\n');
-  const shell = workstation(folder, new Map());
+test('Run in a console file connects it to its own data source', async t => {
+  const folder = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'rocketbrain-live-console-')));
+  const profileId = '4cd0c83a-629e-4870-852b-98a12f8ca589', database = path.join(folder, 'live.sqlite');
+  const seed = new DatabaseSync(database); seed.exec("CREATE TABLE city(name TEXT); INSERT INTO city VALUES ('Busan')"); seed.close();
+  const shell = workstation(folder, new Map()), nothing = { dispose() {} };
   shell.vscode.window.createStatusBarItem = () => ({ show() {}, hide() {}, dispose() {} });
-  class ProjectTree { refresh() {} dispose() {} }
+  shell.vscode.window.createTreeView = () => ({ onDidChangeSelection: () => nothing, onDidChangeVisibility: () => nothing, onDidExpandElement: () => nothing, onDidCollapseElement: () => nothing,
+    onDidChangeActiveItem: () => nothing, selection: [], dispose() {} });
+  // The Project window is not part of this.
+  class ProjectTree { constructor() { return new Proxy({}, { get: () => () => undefined }); } }
   class BoundSchemaTree extends SchemaTree { constructor(state) { super(state, shell.vscode); } }
   const api = await registerDatabaseWorkbench(shell.context, shell.vscode, ProjectTree, BoundSchemaTree,
-    () => false, () => false, { sampleData: false, datasetWorkflows: false });
-  try {
+    () => false, () => false, { sampleData: false, datasetWorkflows: false, desktop: true });
+  t.after(async () => { await api.dispose(); await fs.rm(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); });
+  const asked = [];
+  const open = async () => {
+    const file = path.join(folder, 'global-storage', 'query-consoles', profileId, 'console.sql');
+    await fs.mkdir(path.dirname(file), { recursive: true });
+    await fs.writeFile(file, "UPDATE city SET name = 'Daegu' WHERE name = 'Busan';\n");
     const document = await shell.vscode.workspace.openTextDocument(shell.vscode.Uri.file(file));
     await shell.vscode.window.showTextDocument(document);
-    let received;
-    api.attachSqlServerQueryRunner(async editor => {
-      received = editor;
-      return { handled: true, result: 'sqlserver-result' };
-    });
-    assert.equal(await shell.run('rocketbrain.runQuery'), 'sqlserver-result');
-    assert.equal(received.document, document);
-    assert.deepEqual(shell.errors, []);
-  } finally {
-    await api.dispose();
-    assert.equal(path.dirname(folder), path.resolve(os.tmpdir()));
-    await fs.rm(folder, { recursive: true, force: true });
-  }
-});
-
-test('an unbound renamed provider SQL file cannot fall through to the active MySQL runner', async () => {
-  const folder = await fs.mkdtemp(path.join(os.tmpdir(), 'rocketbrain-provider-file-'));
-  const file = path.join(folder, 'global-storage', 'provider-query-consoles', 'sqlserver',
-    '4cd0c83a-629e-4870-852b-98a12f8ca589', 'renamed.sql');
-  await fs.mkdir(path.dirname(file), { recursive: true });
-  await fs.writeFile(file, 'SELECT 1;\n');
-  const shell = workstation(folder, new Map());
-  shell.vscode.window.createStatusBarItem = () => ({ show() {}, hide() {}, dispose() {} });
-  class ProjectTree { refresh() {} dispose() {} }
-  class BoundSchemaTree extends SchemaTree { constructor(state) { super(state, shell.vscode); } }
-  const api = await registerDatabaseWorkbench(shell.context, shell.vscode, ProjectTree, BoundSchemaTree,
-    () => false, () => false, { sampleData: false, datasetWorkflows: false });
-  try {
-    const document = await shell.vscode.workspace.openTextDocument(shell.vscode.Uri.file(file));
-    await shell.vscode.window.showTextDocument(document);
-    assert.equal(await shell.run('rocketbrain.runQuery'), undefined);
-    assert.match(shell.errors.at(-1), /from Database Explorer to bind its current data source/u);
-    api.attachSqlServerQueryRunner(async () => ({ handled: true, result: 'bound-provider-result' }));
-    assert.equal(await shell.run('rocketbrain.runQuery'), 'bound-provider-result');
-    assert.equal(shell.errors.length, 1);
-  } finally {
-    await api.dispose();
-    await fs.rm(folder, { recursive: true, force: true });
-  }
+    return document;
+  };
+  api.attachConsoleConnector({ available: id => id === profileId, dialect: () => 'sqlite', async connect(uri) {
+    asked.push(uri.toString());
+    return api.openLiveConsole({ profile: { id: profileId, name: 'Local' }, label: 'Local', endpoint: database, routeKey: 'sqlite', dialect: 'sqlite',
+      createService: reporters => new LiveConsoleService(createSqliteSource({ file: database }), reporters) }, { fileUri: uri.toString(), shown: true });
+  } });
+  const document = await open();
+  await shell.run('rocketbrain.runQuery');
+  assert.deepEqual(shell.errors, []);
+  assert.deepEqual(asked, [document.uri.toString()]);
+  assert.equal(api.liveConsoleDialect(document), 'sqlite');
+  const after = new DatabaseSync(database, { readOnly: true });
+  assert.equal(after.prepare('SELECT name FROM city').get().name, 'Daegu');
+  after.close();
 });

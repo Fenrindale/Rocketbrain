@@ -7,6 +7,7 @@ const path = require('node:path');
 const os = require('node:os');
 const { spawn } = require('node:child_process');
 const { createDerbyDialogAdapter } = require('../src/db/derby-dialog-adapter');
+const { consoleQuery } = require('./support/live-console');
 const { createDataSourceDialogSession } = require('../src/db/data-source-dialog-session');
 const { derbyProfile, derbyJdbcUrl, derbyLibraries } = require('../src/db/derby-jdbc-route');
 const { providerFor } = require('../src/db/data-source-provider-catalog');
@@ -71,22 +72,15 @@ test('central dialog and persistent Embedded Derby session', { skip: !enabled, t
   assert.ok(saved);
   const opened = await adapter.openSaved({ id: saved.id, revision: saved.revision, password: '' });
   assert.ok(opened.objects.some(object => object.name === 'SAMPLE'));
-  const result = await adapter.querySaved({ connectionId: opened.connectionId,
-    sql: 'SELECT ID, LABEL FROM APP.SAMPLE ORDER BY ID' });
+  const result = await consoleQuery(adapter, 'derby', opened, 'SELECT ID, LABEL FROM APP.SAMPLE ORDER BY ID', { javaHome });
   assert.deepEqual(result.rows, [['1', 'alpha'], ['2', 'beta']]);
-  await assert.rejects(adapter.querySaved({ connectionId: opened.connectionId,
-    sql: 'SELECT MISSING FROM APP.SAMPLE' }));
-  await assert.rejects(adapter.querySaved({ connectionId: opened.connectionId,
-    sql: 'DELETE FROM APP.SAMPLE' }));
-  assert.deepEqual((await adapter.querySaved({ connectionId: opened.connectionId,
-    sql: 'SELECT ID, LABEL FROM APP.SAMPLE ORDER BY ID' })).rows, result.rows);
+  await assert.rejects(consoleQuery(adapter, 'derby', opened, 'SELECT MISSING FROM APP.SAMPLE', { javaHome }));
+  assert.deepEqual((await consoleQuery(adapter, 'derby', opened, 'SELECT ID, LABEL FROM APP.SAMPLE ORDER BY ID', { javaHome })).rows, result.rows);
   await adapter.closeSaved();
-  await assert.rejects(adapter.querySaved({ connectionId: opened.connectionId,
-    sql: 'SELECT ID FROM APP.SAMPLE' }), /connection changed/);
+  assert.throws(() => adapter.consoleRoute({ id: opened.profileId, revision: opened.revision }), /Connect to the/);
   const reopened = await adapter.openSaved({ id: saved.id, revision: saved.revision, password: '' });
   assert.notEqual(reopened.connectionId, opened.connectionId);
-  assert.deepEqual((await adapter.querySaved({ connectionId: reopened.connectionId,
-    sql: 'SELECT ID, LABEL FROM APP.SAMPLE ORDER BY ID' })).rows, result.rows);
+  assert.deepEqual((await consoleQuery(adapter, 'derby', reopened, 'SELECT ID, LABEL FROM APP.SAMPLE ORDER BY ID', { javaHome })).rows, result.rows);
   await adapter.closeSaved();
   const remoteProfile = { id: randomUUID(), name: 'Owned Derby Remote', user: 'APP',
     jar: path.join(directory, 'derbytools.jar'), connectionType: 'remote',

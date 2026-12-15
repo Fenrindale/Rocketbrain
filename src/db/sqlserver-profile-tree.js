@@ -28,22 +28,7 @@ function createSqlServerProfileTree(vscode, { adapter }) {
       if (!opened || parent.profileId !== opened.profileId ||
           parent.profileRevision && parent.profileRevision !== opened.revision) return [];
       if (parent.kind === 'sqlserver-profile') {
-        const console = item('New Query Console', 'sqlserver-console:' + opened.profileId,
-          'sqlserver-console', None);
-        console.parent = parent;
-        console.iconPath = new vscode.ThemeIcon('terminal');
-        console.command = { command: 'rocketbrain.sqlServer.newQuery', title: 'New Query Console' };
-        const run = item('Run Current Query', 'sqlserver-run:' + opened.profileId,
-          'sqlserver-run', None);
-        run.parent = parent;
-        run.iconPath = new vscode.ThemeIcon('play');
-        run.command = { command: 'rocketbrain.sqlServer.run', title: 'Run Current Query' };
-        const disconnect = item('Disconnect', 'sqlserver-disconnect:' + opened.profileId,
-          'sqlserver-disconnect', None);
-        disconnect.parent = parent;
-        disconnect.iconPath = new vscode.ThemeIcon('debug-disconnect');
-        disconnect.command = { command: 'rocketbrain.sqlServer.disconnect', title: 'Disconnect' };
-        return [console, run, disconnect, ...opened.objects.map((object, index) => {
+        return opened.objects.map((object, index) => {
           const node = item(object.name, 'sqlserver-object:' + opened.profileId + ':' + index,
             'sqlserver-object', Collapsed);
           node.parent = parent;
@@ -56,7 +41,7 @@ function createSqlServerProfileTree(vscode, { adapter }) {
           node.command = { command: 'rocketbrain.sqlServer.openObject', title: 'Open Data',
             arguments: [node.objectTarget] };
           return node;
-        })];
+        });
       }
       if (parent.kind !== 'sqlserver-object') return [];
       return adapter.describeObject(parent.objectTarget).then(detail => detail.columns.map((column, index) => {

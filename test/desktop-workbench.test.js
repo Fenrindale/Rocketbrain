@@ -281,7 +281,7 @@ test('managed SQL consoles alone replace breadcrumbs with working local controls
   assert.equal(row.children[0], breadcrumbs);
   activeGroup = group;
   workbench.updateContext('rocketbrain.workspaceMode', 'intellij');
-  assert.equal(row.children[0], breadcrumbs, 'Java mode cannot retain the SQL controls');
+  assert.equal(row.children[0].getAttribute('aria-label'), 'SQL Console', 'a console has the same bar in Java mode');
 });
 
 test('managed SQL Parameters auxiliary window confirms values and uses Execute or Close for a later run', async () => {
@@ -16600,6 +16600,6 @@ test('Database Explorer has the toolbar of DataGrip, in its order', () => {
   assert.deepEqual(rows.map(item => [item.group, item.order]), rows.map((_item, order) => ['navigation', order]));
   // Without a selected row only New, Data Sources… and View Options can be pressed.
   const needs = (item, name) => JSON.stringify(item.command.precondition ?? null).includes(name);
-  assert.deepEqual(rows.map(item => ['databaseRow', 'connections.source', 'databaseTable', 'databaseDefinition'].find(name => needs(item, `rocketbrain.${name}Selected`)) ?? ''),
-    ['', '', 'databaseRow', 'connections.source', 'connections.source', 'databaseTable', 'databaseDefinition', '', '']);
+  assert.deepEqual(rows.map(item => ['databaseRow', 'connections.source', 'databaseObjectData', 'databaseDefinition'].find(name => needs(item, `rocketbrain.${name}Selected`)) ?? ''),
+    ['', '', 'databaseRow', 'connections.source', 'connections.source', 'databaseObjectData', 'databaseDefinition', '', '']);
 });

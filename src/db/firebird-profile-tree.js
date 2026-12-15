@@ -25,15 +25,7 @@ function createFirebirdProfileTree(vscode, { adapter }) {
       if (!opened || parent.profileId !== opened.profileId ||
           parent.profileRevision && parent.profileRevision !== opened.revision) return [];
       if (parent.kind === 'firebird-profile') {
-        const console = item('New Query Console', 'firebird-console:' + opened.profileId, 'firebird-console', None);
-        console.parent = parent;
-        console.iconPath = new vscode.ThemeIcon('terminal');
-        console.command = { command: 'rocketbrain.firebird.newQuery', title: 'New Query Console' };
-        const disconnect = item('Disconnect', 'firebird-disconnect:' + opened.profileId, 'firebird-disconnect', None);
-        disconnect.parent = parent;
-        disconnect.iconPath = new vscode.ThemeIcon('debug-disconnect');
-        disconnect.command = { command: 'rocketbrain.firebird.disconnect', title: 'Disconnect' };
-        return [console, disconnect, ...opened.objects.map((object, index) => {
+        return opened.objects.map((object, index) => {
           const node = item(object.name, 'firebird-object:' + opened.profileId + ':' + index,
             'firebird-object', Collapsed);
           node.parent = parent;
@@ -46,7 +38,7 @@ function createFirebirdProfileTree(vscode, { adapter }) {
           node.command = { command: 'rocketbrain.firebird.openObject', title: 'Open Data',
             arguments: [node.objectTarget] };
           return node;
-        })];
+        });
       }
       if (parent.kind !== 'firebird-object') return [];
       return adapter.describeObject(parent.objectTarget).then(detail => detail.columns.map((column, index) => {

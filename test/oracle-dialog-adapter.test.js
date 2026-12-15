@@ -129,32 +129,18 @@ test('saved Oracle Explorer first node connects with a fresh password and shows 
   assert.equal(tree.getChildren().length, 0);
 });
 
-test('Oracle console accepts only observed simple table SELECT and expires with its connection', async () => {
+test('the consoles of an Oracle source get its driver and password, and only while it is connected', async () => {
   const f = fixture();
   const saved = await f.adapter.save({ profile: profile() });
   await f.adapter.openSaved({ id: saved.id, revision: saved.revision, password: 'one-time' });
-  const connectionId = f.adapter.active().connectionId;
-  const report = await f.adapter.querySaved({ connectionId, sql: 'SELECT ID FROM DEVELOPER.TASKS;' });
-  assert.deepEqual(report.rows, [['7']]);
-  assert.equal(f.calls.run.at(-1).operation, 'query');
-  assert.equal(f.calls.run.at(-1).sql, 'SELECT ID FROM DEVELOPER.TASKS');
-  assert.equal(f.calls.run.at(-1).profile.sha256, digest);
-  assert.equal(f.calls.run.at(-1).credential.password, 'one-time');
+  const route = f.adapter.consoleRoute({ id: saved.id, revision: saved.revision });
+  assert.equal(route.profile.sha256, digest);
+  assert.equal(route.credential.password, 'one-time');
+  assert.match(route.credential.url, /^jdbc:oracle:/u);
   assert.equal(JSON.stringify(f.data.get(storageKey)).includes('one-time'), false);
-  for (const sql of ['DELETE FROM DEVELOPER.TASKS', 'CALL HACK()',
-    'SELECT HACK() FROM DEVELOPER.TASKS',
-    'SELECT * FROM DEVELOPER.UNKNOWN', 'SELECT * FROM DEVELOPER.TASKS WHERE ID=1',
-    'SELECT * FROM DEVELOPER.TASKS@REMOTE',
-    'SELECT /* comment */ * FROM DEVELOPER.TASKS',
-    'SELECT * FROM DEVELOPER.TASKS -- comment',
-    'SELECT * FROM DEVELOPER.TASKS; DELETE FROM DEVELOPER.TASKS',
-    'SELECT * FROM DEVELOPER.TASKS;;']) {
-    await assert.rejects(f.adapter.querySaved({ connectionId, sql }), error =>
-      typeof error.code === 'string' && error.code.startsWith('ROCKETBRAIN_'));
-  }
-  assert.equal(f.calls.run.filter(item => item.operation === 'query').length, 1);
+  assert.throws(() => f.adapter.consoleRoute({ id: saved.id, revision: 'other' }), /Connect to the Oracle data source first/u);
   f.adapter.closeSaved();
-  await assert.rejects(f.adapter.querySaved({ connectionId, sql: 'SELECT * FROM DEVELOPER.TASKS' }), /changed/);
+  assert.throws(() => f.adapter.consoleRoute({ id: saved.id, revision: saved.revision }), /Connect to the Oracle data source first/u);
   assert.equal(f.adapter.active(), null);
 });
 

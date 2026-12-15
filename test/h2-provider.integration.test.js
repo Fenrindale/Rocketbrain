@@ -6,6 +6,7 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { createH2DialogAdapter } = require('../src/db/h2-dialog-adapter');
+const { consoleQuery } = require('./support/live-console');
 
 const jar = process.env.ROCKETBRAIN_H2_TEST_JAR;
 const file = process.env.ROCKETBRAIN_H2_TEST_FILE;
@@ -30,8 +31,7 @@ test('approved H2 JAR opens a disposable existing file, catalogs tables and read
     const session = await adapter.openSaved({ id: saved.id, revision: saved.revision, password: '' });
     const table = session.objects.find(object => object.name === 'EVENTS');
     assert.ok(table, 'the disposable EVENTS table should appear in the catalog');
-    const query = await adapter.querySaved({ connectionId: session.connectionId,
-      sql: 'SELECT ID, NOTE FROM EVENTS ORDER BY ID;' });
+    const query = await consoleQuery(adapter, 'h2', session, 'SELECT ID, NOTE FROM EVENTS ORDER BY ID;', { javaHome });
     assert.equal(query.rows[0][0], '1');
     assert.equal(query.rows[0][1], 'ready');
     const target = { profileId: session.profileId, revision: session.revision,
@@ -58,8 +58,7 @@ test('approved H2 JAR reads a disposable loopback TCP H2 server',
     assert.match(tested.serverVersion, /^2\.2\./);
     const saved = await adapter.save({ profile });
     const opened = await adapter.openSaved({ id: saved.id, revision: saved.revision, password: '' });
-    const result = await adapter.querySaved({ connectionId: opened.connectionId,
-      sql: 'SELECT NOTE FROM EVENTS WHERE ID = 1;' });
+    const result = await consoleQuery(adapter, 'h2', opened, 'SELECT NOTE FROM EVENTS WHERE ID = 1;', { javaHome });
     assert.equal(result.rows[0][0], 'remote-ready');
     adapter.closeSaved(); adapter.dispose();
   });
@@ -78,9 +77,8 @@ test('URL only opens a disposable H2 file with enforced existing-file and read-o
     assert.match(tested.serverVersion, /^2\.2\./);
     const saved = await adapter.save({ profile });
     const opened = await adapter.openSaved({ id: saved.id, revision: saved.revision, password: '' });
-    const result = await adapter.querySaved({ connectionId: opened.connectionId,
-      sql: 'SELECT NOTE FROM EVENTS WHERE ID = 1;' });
-    assert.equal(result.rows[0][0], 'ready');
     assert.equal(await digest(file), before);
+    const result = await consoleQuery(adapter, 'h2', opened, 'SELECT NOTE FROM EVENTS WHERE ID = 1;', { javaHome });
+    assert.equal(result.rows[0][0], 'ready');
     adapter.closeSaved(); adapter.dispose();
   });

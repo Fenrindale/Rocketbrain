@@ -522,6 +522,20 @@ export function updateToolWindowBarButtons(actions: readonly BarAction[], used: 
 	}
 	return changed;
 }
+// A button stands on the bar of the side its tool window is on (orig-idea/pages-0310): Move to puts it after the others at the left
+// and at the right, and above the others at the bottom. One that only came back to its own bar takes its recorded place again.
+type PlacedAction = { button?: HTMLElement; dragTarget?: { id: string } };
+export function placeToolWindowButtons<T extends PlacedAction>(actions: readonly T[], bars: Record<'left' | 'right' | 'bottom', HTMLElement>,
+	sideOf: (action: T) => 'left' | 'right' | 'bottom' | undefined, moved: ReadonlySet<string>, home: Map<HTMLElement, { bar: HTMLElement; at: number }>): void {
+	if (!home.size) for (const bar of Object.values(bars)) Array.from(bar.children).forEach((button, at) => home.set(button as HTMLElement, { bar, at }));
+	for (const action of actions) {
+		const button = action.button, own = button && home.get(button), side = own && sideOf(action), bar = side && bars[side];
+		if (!button || !own || !bar || button.parentElement === bar) continue;
+		const buttons = Array.from(bar.children) as HTMLElement[], recorded = own.bar === bar && !moved.has(action.dragTarget?.id ?? '');
+		const next = recorded ? buttons.find(other => { const place = home.get(other); return place?.bar === bar && place.at > own.at; }) : side === 'bottom' ? buttons[0] : undefined;
+		bar.insertBefore(button, next ?? null);
+	}
+}
 export function readUsedToolWindows(raw: string | null | undefined, workspace: string): Set<string> {
 	try {
 		const list: unknown = JSON.parse(raw ?? '{}')?.[workspace];

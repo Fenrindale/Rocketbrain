@@ -217,6 +217,8 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
         get firstElementChild() { return this.children[0] ?? null; },
         append(...elements) { for (const element of elements) { element.parentElement = this; this.children.push(element); } },
         insertBefore(element, reference) {
+          const left = element.parentElement?.children, from = left ? left.indexOf(element) : -1;
+          if (from >= 0) left.splice(from, 1);
           const index = reference ? this.children.indexOf(reference) : -1;
           element.parentElement = this;
           if (index < 0) this.children.push(element);

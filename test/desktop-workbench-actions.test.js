@@ -261,3 +261,24 @@ test('DataGrip File > Save Asâ€¦ opens Copy even though Code OSS has a Save Asâ€
   assert.equal(row.command.id, 'rocketbrain.db.files.copyItem', 'the recorded row keeps its own command, not workbench.action.files.saveAs');
   workbench.dispose();
 });
+
+test('the button of a moved tool window stands on the bar of its side', async () => {
+  const workbench = createWorkbench('intellij');
+  await flush();
+  const labels = bar => workbench[bar].children.filter(item => !item.hidden).map(item => item.attributes.get('aria-label'));
+  const move = async (label, side) => {
+    workbench.button(label).listeners.get('contextmenu')({ clientX: 60, clientY: 10, preventDefault() {}, stopPropagation() {} });
+    const menu = workbench.root.children.findLast(child => child.className === 'rb-tool-window-context-menu'), row = menu.children.find(child => child.children[0]?.textContent === 'Move to');
+    row.children[0].listeners.get('mouseenter')();
+    row.children[1].children.find(child => child.textContent === side).click();
+    await flush();
+  };
+  const right = labels('javaRightTools');
+  await move('Project', 'Right Top');
+  assert.deepEqual([labels('javaTools'), labels('javaRightTools')], [['Structure'], [...right, 'Project']], 'after the others at the right');
+  await move('Project', 'Bottom Left');
+  assert.deepEqual([labels('javaBottomTools')[0], labels('javaRightTools')], ['Project', right], 'above the others at the bottom');
+  await move('Project', 'Left Top');
+  assert.deepEqual(labels('javaTools'), ['Structure', 'Project'], 'after the others at the left');
+  workbench.dispose();
+});

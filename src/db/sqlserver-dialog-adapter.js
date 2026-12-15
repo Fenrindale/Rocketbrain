@@ -216,16 +216,12 @@ function createSqlServerDialogAdapter({
     observedObject(target);
     return detail;
   }
-  async function querySaved({ connectionId, sql }) {
+  /** The approved driver and the credentials of the open connection, for the consoles of this source. */
+  function consoleRoute({ id, revision }) {
     const opened = current();
-    if (!opened || opened.connectionId !== connectionId) throw fail('The SQL Server connection changed. Reopen the query console.');
-    if (typeof sql !== 'string' || !sql.trim()) throw fail('Enter a SQL Server SELECT query.');
-    validateSqlServerSelect(sql);
-    const saved = stored().find(item => item.id === opened.id && item.revision === opened.revision);
-    const report = await run({ javaHome: getJavaHome(), profile: saved.approved,
-      credential: opened.credential, operation: 'query', sql, maxRows: 500 });
-    if (current()?.connectionId !== connectionId) throw fail('The SQL Server connection changed while running the query.');
-    return report;
+    const saved = opened && stored().find(item => item.id === opened.id && item.revision === opened.revision);
+    if (!saved || opened.id !== id || opened.revision !== revision) throw fail('Connect to the SQL Server data source first.');
+    return { profile: saved.approved, credential: { ...opened.credential }, database: opened.connection?.schema || opened.connection?.catalog || '' };
   }
   function closeSaved() { trusted(); if (active) { active = undefined; changed(); } }
   async function save({ profile, expectedRevision, rememberPassword }) {
@@ -263,7 +259,7 @@ function createSqlServerDialogAdapter({
       return { removed: true };
     });
   }
-  return { list, normalize, test, save, remove, openSaved, session, objectRequest, describeObject, querySaved,
+  return { list, normalize, test, save, remove, openSaved, session, objectRequest, describeObject, consoleRoute,
     closeSaved, dispose() { disposed = true; active = undefined; approvals.clear(); } };
 }
 

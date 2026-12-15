@@ -1119,12 +1119,11 @@ test('Explorer manifest contributes each command at its supported node and remov
   for (const command of Object.values(commands)) assert.ok(contributed.has(command), command);
   const placed = (command, node) => menus.some(item => item.command === command &&
     (item.when.includes('viewItem == ' + node) ||
-      (node === 'rocketbrain.connectionProfile' && item.when.includes('connectionProfile(?:Active)?'))));
+      (node === 'rocketbrain.connectionProfile' && /connection(?:\|[^/]*)?\)?Profile\(\?:Active\)\?/u.test(item.when))));
   assert.ok(placed(commands.newConsole, 'rocketbrain.connectionProfile'));
   assert.ok(menus.some(item => item.command === commands.selectSchema && item.group === 'inline@3' &&
     item.when.includes('viewItem == rocketbrain.connectionProfileActive')));
-  assert.ok(!menus.some(item => item.command === commands.connectSource &&
-    item.when.includes('viewItem == rocketbrain.connectionProfileActive')));
+  assert.ok(!menus.some(item => item.command === commands.connectSource), 'Refresh connects, as in the original');
   const newMenu = manifest.contributes.menus['rocketbrain.db.explorer.newObjectMenu'];
   assert.ok(menus.some(item => item.submenu === 'rocketbrain.db.explorer.newObjectMenu' &&
     item.when.includes('viewItem == rocketbrain.schema') && item.when.includes('viewItem == rocketbrain.table')));

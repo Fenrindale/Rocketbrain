@@ -8,7 +8,7 @@ const { execFileSync } = require('node:child_process');
 const { randomUUID } = require('node:crypto');
 const test = require('node:test');
 const { examineJdbcDriver, openJdbcSession } = require('../src/db/jdbc');
-const { createClickHouseDialogAdapter, validateClickHouseSelect, storageKey } =
+const { createClickHouseDialogAdapter, storageKey } =
   require('../src/db/clickhouse-dialog-adapter');
 const { createClickHouseProfileTree } = require('../src/db/clickhouse-profile-tree');
 
@@ -62,19 +62,13 @@ test('ClickHouse dialog and persistent session run the actual JDBC worker withou
       assert.equal(nodes.find(node => node.label === 'events_remote').iconPath.id, 'cloud');
       assert.equal(nodes.find(node => node.label === 'labels').iconPath.id, 'book');
       assert.equal(nodes.find(node => node.label === 'system_events').iconPath.id, 'gear');
-      for (const row of opened.objects)
-        assert.equal(validateClickHouseSelect('SELECT * FROM fixture.' + row.name, opened.objects),
-          'SELECT * FROM fixture.' + row.name);
       const target = { profileId: saved.id, revision: saved.revision, connectionId: opened.connectionId,
         objectIndex: 0, object: opened.objects[0] };
       assert.deepEqual(await adapter.listProjections(target), [{ name: 'by_day', type: 'Normal' }]);
       assert.match(await adapter.projectionDefinition({ ...target, projectionName: 'by_day' }),
         /PROJECTION "by_day" \(\nSELECT id ORDER BY day\n\)/);
       assert.deepEqual((await adapter.objectRequest(target).load()).rows, [['7']]);
-      assert.deepEqual((await adapter.querySaved({ connectionId: opened.connectionId,
-        sql: 'SELECT id FROM fixture.events;' })).rows, [['7']]);
-      await assert.rejects(adapter.querySaved({ connectionId: opened.connectionId,
-        sql: 'DELETE FROM fixture.events' }), /simple SELECT/);
+      assert.match(adapter.consoleRoute({ id: saved.id, revision: saved.revision }).credential.url, /^jdbc:clickhouse:/);
       assert.equal(driverApprovals, 1);
       assert.equal(endpointApprovals, 1);
       assert.equal(JSON.stringify(values.get(storageKey)).includes('ephemeral'), false);
@@ -86,8 +80,7 @@ test('ClickHouse dialog and persistent session run the actual JDBC worker withou
       const anonymousOpened = await adapter.openSaved({ id: anonymousSaved.id,
         revision: anonymousSaved.revision });
       assert.equal(anonymousOpened.connection.product, 'ClickHouse');
-      assert.deepEqual((await adapter.querySaved({ connectionId: anonymousOpened.connectionId,
-        sql: 'SELECT id FROM fixture.events;' })).rows, [['7']]);
+      assert.equal(adapter.consoleRoute({ id: anonymousSaved.id, revision: anonymousSaved.revision }).credential.user, '');
       assert.equal(values.get(storageKey).profiles.find(row => row.id === anonymousSaved.id).authMode,
         'no-auth');
 

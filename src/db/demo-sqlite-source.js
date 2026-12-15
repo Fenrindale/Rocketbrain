@@ -25,7 +25,7 @@ function createDemoSqliteSource({ directory, wasmFile, adapter, sqlite, openQuer
     path.dirname(row.profile.file) === directory && filePattern.test(path.basename(row.profile.file));
   const open = async row => {
     const source = await sqlite.open(row.profile.file);
-    await openQuery('actor');
+    await openQuery(row);
     return { row, source, reused: true };
   };
 

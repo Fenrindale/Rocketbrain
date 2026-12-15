@@ -145,24 +145,18 @@ test('saved custom JDBC source is the explorer node and its query result uses th
   const openRoot = explorer.getChildren()[0];
   assert.equal(openRoot.collapsibleState, 1);
   const children = explorer.getChildren(openRoot);
-  assert.deepEqual(children.map(node => node.label), ['New Query Console', 'BOOKS']);
-  assert.equal(children[1].sourceId, saved.id);
+  assert.deepEqual(children.map(node => node.label), ['BOOKS']);
+  assert.equal(children[0].sourceId, saved.id);
   await vscode.commands.executeCommand('rocketbrain.jdbc.run');
   assert.equal(published.source, 'Reports Source');
   assert.deepEqual(published.report.rows, [['observed']]);
-  const firstDefault = await vscode.commands.executeCommand('rocketbrain.jdbc.openDefaultQuery',
-    { sourceId: saved.id, revision: saved.revision });
-  const secondDefault = await vscode.commands.executeCommand('rocketbrain.jdbc.openDefaultQuery',
-    { sourceId: saved.id, revision: saved.revision });
-  assert.equal(secondDefault, firstDefault);
-  assert.equal(fileDocuments.size, 1);
-  assert.equal(vscode.window.activeTextEditor.document.languageId, 'rocketbrain-jdbc');
+  const consoles = [];
+  registered.set('rocketbrain.db.files.newConsole', value => { consoles.push(value); });
+  await vscode.commands.executeCommand('rocketbrain.jdbc.newQuery');
+  assert.deepEqual(consoles, [{ profileId: saved.id }]);
 
   const visibleErrors = [];
   vscode.window.showErrorMessage = async message => { visibleErrors.push(message); };
-  api.releaseDefaultConsoleBinding(vscode.window.activeTextEditor.document.uri);
-  assert.equal(await vscode.commands.executeCommand('rocketbrain.jdbc.run'), undefined);
-  assert.match(visibleErrors.at(-1), /data source changed/u);
   api.open = async () => { throw Error('fixture-secret jdbc:fixture://private-host'); };
   await vscode.commands.executeCommand('rocketbrain.jdbc.openSource', { sourceId: saved.id });
   modalQueue.push({ action: 'view', values: {} });

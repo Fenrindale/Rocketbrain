@@ -28,15 +28,7 @@ function createClickHouseProfileTree(vscode, { adapter }) {
       if (!opened || parent.profileId !== opened.profileId ||
           parent.profileRevision && parent.profileRevision !== opened.revision) return [];
       if (parent.kind === 'clickhouse-profile') {
-        const console = item('New Query Console', 'clickhouse-console:' + opened.profileId, 'clickhouse-console', None);
-        console.parent = parent;
-        console.iconPath = new vscode.ThemeIcon('terminal');
-        console.command = { command: 'rocketbrain.clickhouse.newQuery', title: 'New Query Console' };
-        const disconnect = item('Disconnect', 'clickhouse-disconnect:' + opened.profileId, 'clickhouse-disconnect', None);
-        disconnect.parent = parent;
-        disconnect.iconPath = new vscode.ThemeIcon('debug-disconnect');
-        disconnect.command = { command: 'rocketbrain.clickhouse.disconnect', title: 'Disconnect' };
-        return [console, disconnect, ...opened.objects.map((object, index) => {
+        return opened.objects.map((object, index) => {
           const node = item(object.name, 'clickhouse-object:' + opened.profileId + ':' + index,
             'clickhouse-object', Collapsed);
           node.parent = parent;
@@ -49,7 +41,7 @@ function createClickHouseProfileTree(vscode, { adapter }) {
           node.command = { command: 'rocketbrain.clickhouse.openObject', title: 'Open Data',
             arguments: [node.objectTarget] };
           return node;
-        })];
+        });
       }
       if (parent.kind === 'clickhouse-projections') {
         if (parent.connectionId !== opened.connectionId) return [];

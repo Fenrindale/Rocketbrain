@@ -6,7 +6,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
 const { firebirdProfile, firebirdJdbcUrl } = require('../src/db/firebird-jdbc-route');
-const { createFirebirdDialogAdapter, validateFirebirdSelect, driverClass, storageKey } =
+const { createFirebirdDialogAdapter, driverClass, storageKey } =
   require('../src/db/firebird-dialog-adapter');
 const { createDataSourceDialogSession } = require('../src/db/data-source-dialog-session');
 const { providers } = require('../src/db/data-source-provider-catalog');
@@ -59,23 +59,14 @@ test('Firebird Test is transient; Apply stores only profile and exact JAR; stale
     connectionId: opened.connectionId, objectIndex: 0, object: opened.objects[0] };
   assert.equal((await adapter.describeObject(target)).columns[0].name, 'ID');
   assert.equal((await adapter.objectRequest(target).load()).rows[0][0], '1');
-  assert.equal((await adapter.querySaved({ connectionId: opened.connectionId,
-    sql: 'SELECT ID FROM EVENTS WHERE ID = 1;' })).rows[0][0], '1');
+  const route = { id: opened.profileId, revision: opened.revision };
+  assert.equal(adapter.consoleRoute(route).credential.url, firebirdJdbcUrl(draft));
   assert.ok(calls.every(call => call.profile.driverClass === driverClass));
   assert.ok(calls.filter(call => call.operation === 'query').every(call => call.credential.url === firebirdJdbcUrl(draft)));
   adapter.closeSaved();
-  await assert.rejects(adapter.querySaved({ connectionId: opened.connectionId,
-    sql: 'SELECT * FROM EVENTS' }), /connection changed/);
+  assert.throws(() => adapter.consoleRoute(route), /Connect to the Firebird/);
   assert.throws(() => adapter.objectRequest(target), /connection changed/);
   adapter.dispose();
-});
-
-test('Firebird console accepts observed simple SELECT only', () => {
-  assert.equal(validateFirebirdSelect('SELECT ID FROM EVENTS WHERE ID = 1;', [observed]),
-    'SELECT ID FROM EVENTS WHERE ID = 1');
-  assert.throws(() => validateFirebirdSelect('DELETE FROM EVENTS', [observed]), /read-only|SELECT/i);
-  assert.throws(() => validateFirebirdSelect('SELECT * FROM UNKNOWN', [observed]), /observed/);
-  assert.throws(() => validateFirebirdSelect('SELECT * FROM EVENTS; DROP TABLE EVENTS', [observed]), /one statement|simple SELECT/i);
 });
 
 test('a delayed older Connect cannot replace the newest Firebird source or revive a disconnect', async () => {

@@ -18,7 +18,9 @@ function databaseOutputSummary(result) {
     ? `${plural(rows, 'row')} retrieved starting from ${Number.isSafeInteger(offset) && offset >= 0 ? offset + 1 : 1}${time}${split}`
     : Number.isSafeInteger(result.affectedRows) && result.affectedRows >= 0
       ? `${plural(result.affectedRows, 'row')} affected${time}` : `completed${time}`];
-  if (Number.isSafeInteger(result.warningCount) && result.warningCount > 0) lines.push(plural(result.warningCount, 'warning'));
+  // What the server said: notices, PRINT lines and warnings.
+  if (result.messages?.length) lines.push(...result.messages);
+  else if (Number.isSafeInteger(result.warningCount) && result.warningCount > 0) lines.push(plural(result.warningCount, 'warning'));
   return lines.join('\n');
 }
 

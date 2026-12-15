@@ -278,6 +278,7 @@ test('the words of the dialogs follow what is selected', () => {
   assert.equal(label([directory('a'), type('enum')]), 'Delete directory "a"?');
   assert.equal(moveForm([make('notes.txt'), directory('a')], { packages: [], roots: [], folder: source, project: root }).heading, 'Move specified elements');
   assert.deepEqual(pathRows(directory('docs'), { folder: root }).map(item => item.id), ['absolute', 'name', 'content', 'reference']);
+  assert.equal(pathRows(make('notes.txt'), { folder: root, sourceRoot: source }).find(item => item.id === 'source').detail, 'demo/notes.txt', 'any file of a source root has a path in it');
   assert.deepEqual([nameProblem(type('enum'), 'A-b') !== undefined, nameProblem(make('notes.txt'), 'a/b') !== undefined, nameProblem(make('notes.txt'), 'b.txt')], [true, true, undefined]);
   const entries = [['a', true], ['a/b.txt', false], ['ab.txt', false], ['ab.txt', false]].map(([name, isDirectory]) => ({ file: path.join(root, name), directory: isDirectory }));
   assert.deepEqual(topMost(entries).map(entry => path.basename(entry.file)), ['a', 'ab.txt']);

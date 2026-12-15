@@ -496,7 +496,7 @@ function registerNewElements(context, vscode, { project, projectView, getMode, f
     vscode.commands.registerCommand(COMMANDS.newElement, guarded((id, row) => create(typeof id === 'string' ? id : undefined, row))),
     vscode.commands.registerCommand(COMMANDS.list, guarded(showList)),
     // The folder the small windows of File > New start with.
-    vscode.commands.registerCommand('rocketbrain.db.files.placeFolder', () => placeOf().then(place => place.directory, () => undefined)),
+    vscode.commands.registerCommand('rocketbrain.db.files.placeFolder', () => placeOf().then(place => place.directory.replace(/^[a-z]:/u, drive => drive.toUpperCase()), () => undefined)),
     ...require('./db/database-files').registerDatabaseFiles(vscode),
     vscode.commands.registerCommand(COMMANDS.templates, () => BUILTIN.map(template => ({ ...template }))),
     vscode.commands.registerCommand(COMMANDS.answer, async request => {

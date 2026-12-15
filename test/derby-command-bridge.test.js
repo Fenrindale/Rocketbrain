@@ -8,7 +8,7 @@ const { registerConnectionProfiles } = require('../src/db/connection-profiles-vs
 const { storageKey } = require('../src/db/derby-dialog-adapter');
 const { derbyDriverClass } = require('../src/db/derby-jdbc-route');
 
-test('central Derby tree actions route Connect, Edit, Duplicate, console and table result', async () => {
+test('central Derby tree actions route Connect, Edit, Duplicate, consoles and table result', async () => {
   const id = randomUUID(), revision = randomUUID(), jar = path.resolve('test', 'fixtures', 'derbytools.jar');
   const object = { catalog: '', schema: 'APP', name: 'EVENTS', kind: 'TABLE' };
   const saved = { id, revision, name: 'Derby fixture', user: 'APP', jar, connectionType: 'embedded',
@@ -20,17 +20,11 @@ test('central Derby tree actions route Connect, Edit, Duplicate, console and tab
       classpathFingerprint: 'b'.repeat(64) } };
   assert.equal(derbyDriverClass(saved), saved.approved.driverClass);
   const values = new Map([[storageKey, { version: 1, profiles: [saved] }]]);
-  const commands = new Map(), dialogs = [], documents = [], published = [];
+  const commands = new Map(), dialogs = [], newConsoles = [], consoles = [];
   const noop = () => ({ dispose() {} });
-  let tree, queryRunner, focused, opened, tableRequest, disconnected = false;
+  let tree, focused, opened, tableRequest, disconnected = false;
   const vscode = {
-    workspace: { isTrusted: true, onDidCloseTextDocument: noop,
-      async openTextDocument({ language, content }) {
-        assert.equal(language, 'sql');
-        const document = { uri: { toString: () => 'untitled:derby-' + documents.length },
-          languageId: language, getText: () => content };
-        documents.push(document); return document;
-      } },
+    workspace: { isTrusted: true, onDidCloseTextDocument: noop },
     EventEmitter: class { event = noop; fire() {} dispose() {} },
     TreeItem: class { constructor(label, state) { this.label = label; this.collapsibleState = state; } },
     ThemeIcon: class { constructor(name) { this.id = name; } },
@@ -38,13 +32,12 @@ test('central Derby tree actions route Connect, Edit, Duplicate, console and tab
     commands: { registerCommand(name, handler) { commands.set(name, handler); return noop(); },
       executeCommand(name, ...args) {
         if (name === 'rocketbrain.desktop.dataSourcesDialog') { dialogs.push(args[0]); return 'central-dialog'; }
+        if (name === 'rocketbrain.db.files.newConsole') { newConsoles.push(args[0]); return 'new-console'; }
         return commands.get(name)?.(...args);
       } },
     window: { registerTreeDataProvider: noop, createTreeView: () => ({ visible: true,
       onDidChangeActiveItem: noop, onDidChangeVisibility: noop, dispose() {} }),
-      async showInputBox() { return ''; },
-      async showTextDocument(document) { this.activeTextEditor = {
-        document, selection: { isEmpty: true } }; } }
+      async showInputBox() { return ''; } }
   };
   const context = { subscriptions: [], workspaceState: {
     get: (key, fallback) => values.get(key) ?? fallback,
@@ -53,11 +46,10 @@ test('central Derby tree actions route Connect, Edit, Duplicate, console and tab
   const database = { connectMysql() { assert.fail('Derby must not connect through MySQL'); },
     disconnectMysql() {}, activeConnectionProfile: () => null, onDidChangeDatabase: noop,
     attachDerbySource(source) { tree = source; },
-    attachDerbyQueryRunner(handler) { queryRunner = handler; },
     selectedDatabaseExplorerItem: () => focused,
     refreshDatabaseExplorer() {},
     openJdbcTableData(request) { tableRequest = request; return 'central-table'; },
-    publishJdbcResult(value) { published.push(value); return 'bottom-result'; } };
+    async openLiveConsole(config, options) { consoles.push({ config, options }); return 'console'; } };
   const api = registerConnectionProfiles(context, vscode, { database, desktop: true });
   try {
     const adapter = api.derbyDialogAdapter;
@@ -73,9 +65,9 @@ test('central Derby tree actions route Connect, Edit, Duplicate, console and tab
       return { key: 'table', table: 'EVENTS', sql: 'SELECT * FROM "APP"."EVENTS"',
         source: 'Derby fixture', load: async () => ({ columns: [{ name: 'ID' }], rows: [['1']] }) };
     };
-    adapter.querySaved = async request => {
-      assert.equal(request.connectionId, opened.connectionId);
-      return { columns: [{ name: 'ID' }], rows: [['1']], truncated: false };
+    adapter.consoleRoute = target => {
+      assert.deepEqual(target, { id, revision });
+      return { profile: { name: 'fixture' }, credential: { url: 'jdbc:fixture', user: 'sa', password: '' }, database: '' };
     };
     adapter.closeSaved = () => { disconnected = true; opened = undefined; };
     focused = tree.getChildren()[0];
@@ -90,13 +82,19 @@ test('central Derby tree actions route Connect, Edit, Duplicate, console and tab
     assert.equal(await vscode.commands.executeCommand('rocketbrain.derby.openObject',
       children.find(node => node.kind === 'derby-object')), 'central-table');
     assert.equal(tableRequest.table, 'EVENTS');
-    await vscode.commands.executeCommand('rocketbrain.derby.newQuery');
-    assert.equal(documents.length, 1);
-    assert.equal(documents[0].getText(), 'SELECT * FROM "APP"."EVENTS";\n');
-    assert.deepEqual(await queryRunner(vscode.window.activeTextEditor),
-      { handled: true, result: 'bottom-result' });
-    assert.equal(published[0].source, 'Derby fixture');
+    assert.equal(await vscode.commands.executeCommand('rocketbrain.derby.newQuery'), 'new-console');
+    assert.deepEqual(newConsoles, [{ profileId: id }]);
+    // The console file opens with a connection of its own, on the dialect of the engine.
+    assert.equal(await vscode.commands.executeCommand('rocketbrain.connections.openDedicatedConsole',
+      { profileId: id, fileUri: 'file:///console.sql', shown: true, quiet: true }), 'console');
+    const [{ config, options }] = consoles;
+    assert.deepEqual([config.profile, config.dialect, config.routeKey], [{ id, name: 'Derby fixture' }, 'derby', `derby:${id}:${revision}`]);
+    assert.deepEqual(options, { fileUri: 'file:///console.sql', right: false, preview: false, shown: true });
     await vscode.commands.executeCommand('rocketbrain.derby.disconnect');
     assert.equal(disconnected, true);
+    // Opening a console file quietly asks for nothing, so it waits for its first statement.
+    assert.equal(await vscode.commands.executeCommand('rocketbrain.connections.openDedicatedConsole',
+      { profileId: id, fileUri: 'file:///console.sql', quiet: true }), undefined);
+    assert.equal(consoles.length, 1);
   } finally { await api.dispose(); }
 });

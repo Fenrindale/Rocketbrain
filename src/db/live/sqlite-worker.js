@@ -1,0 +1,103 @@
+'use strict';
+
+// The process of one SQLite console. It opens the file itself with the SQLite of its Node runtime, so what a statement writes
+// is in the file at once. The database runs on a second thread and this one listens, so a statement can be cancelled between rows.
+const { Worker, isMainThread, parentPort, workerData } = require('node:worker_threads');
+const readline = require('node:readline');
+
+const CLIP = 512 * 1024;
+const SYSTEM = /^sqlite_/iu;
+
+function database() {
+  const { DatabaseSync } = require('node:sqlite');
+  const stop = new Int32Array(workerData.stop);
+  let db, manual = false, queryOnly = false;
+  const quote = name => '"' + String(name).replaceAll('"', '""') + '"';
+  const all = (sql, ...values) => db.prepare(sql).all(...values);
+  const state = () => ({ open: Boolean(db?.isOpen), autocommit: !manual, inTransaction: Boolean(db?.isOpen && db.isTransaction), readOnly: queryOnly, isolation: 'SERIALIZABLE', catalog: null, schema: 'main' });
+  const shown = value => {
+    if (value === null || value === undefined) return null;
+    if (value instanceof Uint8Array) return '0x' + Buffer.from(value.buffer, value.byteOffset, Math.min(value.byteLength, CLIP / 2)).toString('hex');
+    const text = typeof value === 'number' && Number.isInteger(value) && Math.abs(value) < 1e15 ? value.toFixed(1) : String(value);
+    return text.length > CLIP ? text.slice(0, CLIP) : text;
+  };
+  const firstWord = sql => /^(?:\s+|--[^\n]*(?:\n|$)|\/\*[\s\S]*?\*\/)*([a-z]+)/iu.exec(sql)?.[1]?.toUpperCase() ?? '';
+  const actions = {
+    open({ file, readOnly, autocommit }) {
+      db = new DatabaseSync(file, { readOnly: Boolean(readOnly), timeout: 5000, enableForeignKeyConstraints: false, enableDoubleQuotedStringLiterals: true });
+      manual = autocommit === false; queryOnly = Boolean(readOnly);
+      const [{ version }] = all('SELECT sqlite_version() AS version');
+      // The first read is what tells a file that is no database.
+      all('SELECT count(*) FROM sqlite_schema');
+      return { server: { product: 'SQLite', version, driver: 'SQLite', driverVersion: version, quote: '"', transactions: true } };
+    },
+    run({ sql, skipRows, maxRows, maxBytes }) {
+      const word = firstWord(sql);
+      // Outside auto-commit the first statement opens the transaction; these keep their own.
+      if (manual && !db.isTransaction && !['BEGIN', 'COMMIT', 'END', 'ROLLBACK', 'PRAGMA', 'VACUUM', 'ATTACH', 'DETACH'].includes(word)) db.exec('BEGIN');
+      const statement = db.prepare(sql), about = statement.columns();
+      if (!about.length) {
+        // What the triggers of the statement changed is not counted.
+        const { changes } = statement.run();
+        return { results: [{ updated: ['INSERT', 'REPLACE', 'UPDATE', 'DELETE', 'WITH'].includes(word) ? Number(changes) : 0 }], executedAt: true };
+      }
+      statement.setReturnArrays(true); statement.setReadBigInts(true);
+      const rows = [], result = { columns: about.map(item => ({ name: item.name, typeName: item.type ?? '', nullable: null, precision: 0, scale: 0,
+        table: item.table ?? '', schema: item.database ?? '', column: item.column ?? '' })), rows, done: true, truncated: false };
+      let count = 0, bytes = 0;
+      for (const row of statement.iterate()) {
+        if (Atomics.load(stop, 0)) throw Object.assign(Error('The statement was cancelled.'), { code: 'ROCKETBRAIN_CANCELLED' });
+        if (count++ < skipRows) continue;
+        if (rows.length >= maxRows || bytes > maxBytes) { result.truncated = true; break; }
+        const cells = row.map(shown);
+        for (const cell of cells) bytes += cell === null ? 4 : cell.length;
+        rows.push(cells);
+      }
+      return { results: [result], executedAt: true };
+    },
+    commit() { if (db.isTransaction) db.exec('COMMIT'); },
+    rollback() { if (db.isTransaction) db.exec('ROLLBACK'); },
+    autocommit({ on }) { if (on && db.isTransaction) db.exec('COMMIT'); manual = !on; },
+    readonly({ on }) { db.exec('PRAGMA query_only = ' + (on ? 'ON' : 'OFF')); queryOnly = Boolean(on); },
+    isolation() {},
+    schemas: () => ({ names: all('PRAGMA database_list').map(item => ({ name: item.name, catalog: null })) }),
+    tables: ({ schema, limit }) => {
+      const found = all('PRAGMA table_list').filter(item => (!schema || item.schema === schema) && !SYSTEM.test(item.name)).sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
+      return { tables: found.slice(0, limit).map(item => ({ catalog: null, schema: item.schema, name: item.name, kind: item.type === 'view' ? 'VIEW' : 'TABLE', comment: '' })), truncated: found.length > limit };
+    },
+    columns: ({ schema, table, limit }) => {
+      const columns = [];
+      for (const item of all('PRAGMA table_list')) {
+        if (schema && item.schema !== schema || table && item.name !== table || SYSTEM.test(item.name)) continue;
+        for (const column of all(`PRAGMA ${quote(item.schema)}.table_xinfo(${quote(item.name)})`)) {
+          if (columns.length >= limit) return { columns, truncated: true };
+          if (column.hidden !== 1) columns.push({ catalog: null, schema: item.schema, table: item.name, name: column.name, jdbcType: null, typeName: column.type, precision: null, scale: null,
+            nullable: !column.notnull, defaultValue: column.dflt_value, primaryKey: column.pk > 0 });
+        }
+      }
+      return { columns, truncated: false };
+    }
+  };
+  parentPort.on('message', ({ id, action, values }) => {
+    let answer;
+    Atomics.store(stop, 0, 0);
+    try { answer = actions[action](values ?? {}) ?? {}; }
+    catch (error) { answer = { error: { message: error.message, code: error.code === 'ROCKETBRAIN_CANCELLED' ? error.code : 'ROCKETBRAIN_DATABASE', vendorCode: error.errcode ?? 0 } }; }
+    parentPort.postMessage(JSON.stringify({ id, ...answer, state: state() }));
+  });
+}
+
+function main() {
+  const stop = new SharedArrayBuffer(4), worker = new Worker(__filename, { workerData: { stop } });
+  const end = () => process.exit(0);
+  worker.on('message', line => process.stdout.write(line + '\n'));
+  worker.on('error', error => { process.stderr.write(String(error?.message)); process.exit(1); });
+  readline.createInterface({ input: process.stdin }).on('line', line => {
+    const message = JSON.parse(line);
+    if (message.action === 'cancel') Atomics.store(new Int32Array(stop), 0, 1);
+    else if (message.action === 'bye') worker.terminate().then(end, end);
+    else worker.postMessage(message);
+  }).on('close', () => worker.terminate().then(end, end));
+}
+
+if (isMainThread) main(); else database();

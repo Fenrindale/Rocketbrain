@@ -2,9 +2,8 @@
 
 const fs = require('node:fs/promises');
 const path = require('node:path');
-const { randomUUID, createHash } = require('node:crypto');
+const { randomUUID } = require('node:crypto');
 const { examineJdbcDriver, runJdbc } = require('./jdbc');
-const { validateQuery } = require('./sql-policy');
 const { h2Profile, h2JdbcUrl, validJar } = require('./h2-jdbc-route');
 
 const storageKey = 'rocketbrain.h2.profiles.v1';
@@ -14,28 +13,6 @@ const fail = message => connectionValidationError('ROCKETBRAIN_H2_DIALOG', messa
 const validId = value => typeof value === 'string' && /^[a-f0-9-]{36}$/iu.test(value);
 const hash = value => typeof value === 'string' && /^[a-f0-9]{64}$/u.test(value);
 const selectedKinds = new Set(['TABLE', 'BASE TABLE']);
-const identifier = '(?:"(?:[^"]|""){1,128}"|[A-Za-z][A-Za-z0-9_$]{0,127})';
-const projection = `(?:\\*|${identifier}(?:\\s*,\\s*${identifier})*)`;
-const literal = "(?:'(?:[^']|'')*'|[+-]?\\d+(?:\\.\\d+)?|TRUE|FALSE|NULL)";
-const predicate = `${identifier}\\s*(?:=|<>|!=|<=|>=|<|>)\\s*${literal}`;
-const ordering = `${identifier}(?:\\s+(?:ASC|DESC))?(?:\\s*,\\s*${identifier}(?:\\s+(?:ASC|DESC))?)*`;
-const simpleSelect = new RegExp(`^\\s*SELECT\\s+${projection}\\s+FROM\\s+(?<first>${identifier})(?:\\.(?<second>${identifier}))?` +
-  `(?:\\s+WHERE\\s+${predicate}(?:\\s+AND\\s+${predicate})*)?` +
-  `(?:\\s+ORDER\\s+BY\\s+${ordering})?\\s*;?\\s*$`, 'iu');
-const sqlName = value => value?.startsWith('"') ? value.slice(1, -1).replaceAll('""', '"') : value?.toUpperCase();
-
-function validateH2Select(sql, objects) {
-  validateQuery(sql, { readOnly: true, allowOptimizerHints: false });
-  const match = simpleSelect.exec(sql);
-  if (!match) throw fail('This H2 console accepts a simple SELECT of observed table columns only.');
-  const schema = match.groups.second ? sqlName(match.groups.first) : null;
-  const table = sqlName(match.groups.second || match.groups.first);
-  if (!Array.isArray(objects) || !objects.some(object => selectedKinds.has(object.kind) &&
-      object.name === table && (!schema || object.schema === schema))) {
-    throw fail('Select an observed ordinary H2 table before running SQL.');
-  }
-  return sql.trim().replace(/;$/u, '').trimEnd();
-}
 
 function createH2DialogAdapter({ state, isTrusted = () => true, changed = () => {}, getJavaHome,
   approve = async () => false, approveSource = async () => false,
@@ -87,58 +64,27 @@ function createH2DialogAdapter({ state, isTrusted = () => true, changed = () => 
         throw fail('The H2 file path contains a link. Choose a regular local file.');
       }
     }
-    let actual, before;
     try {
-      actual = await fileSystem.realpath(file);
-      before = await fileSystem.stat(actual);
-      if (!before.isFile()) throw Error('not a file');
-    } catch { throw fail('Choose an existing local H2 .mv.db file.'); }
-    const digest = createHash('sha256'), buffer = Buffer.allocUnsafe(1024 * 1024);
-    const handle = await fileSystem.open(actual, 'r');
-    try {
-      for (;;) {
-        const { bytesRead } = await handle.read(buffer, 0, buffer.length, null);
-        if (!bytesRead) break;
-        digest.update(buffer.subarray(0, bytesRead));
-      }
-    } finally { await handle.close(); }
-    const after = await fileSystem.stat(actual);
-    if (after.size !== before.size || after.mtimeMs !== before.mtimeMs ||
-        (await fileSystem.realpath(file)).toLowerCase() !== actual.toLowerCase()) {
-      throw fail('The H2 file changed while it was being reviewed. Try again.');
-    }
-    return { file: actual, sha256: digest.digest('hex'), size: after.size };
+      const actual = await fileSystem.realpath(file);
+      if ((await fileSystem.stat(actual)).isFile()) return actual;
+    } catch { /* The message below says it. */ }
+    throw fail('Choose an existing local H2 .mv.db file.');
   }
-  async function sourceApproval(profile, fileEvidence) {
+  async function sourceApproval(profile, file) {
     trusted();
     const endpoint = h2JdbcUrl(profile);
+    // The database Database Explorer is connected to is read again without asking.
+    if (active?.id === profile.id && active.credential.url === endpoint) return;
     const cached = sourceApprovals.get(profile.id);
-    if (cached?.endpoint === endpoint && cached.sha256 === fileEvidence?.sha256 &&
-        cached.expires > Date.now()) return;
+    if (cached?.endpoint === endpoint && cached.expires > Date.now()) return;
     if (!await approveSource({ name: profile.name, connectionType: profile.connectionType,
-      endpoint, file: fileEvidence?.file, sha256: fileEvidence?.sha256,
+      endpoint, file,
       warning: 'H2 databases can contain Java aliases that execute with server privileges during reads. Connect only to a database you trust.' })) {
       throw fail('The H2 database trust approval was cancelled.');
     }
     trusted();
-    sourceApprovals.set(profile.id, { endpoint, sha256: fileEvidence?.sha256,
+    sourceApprovals.set(profile.id, { endpoint,
       expires: Date.now() + 5 * 60 * 1000 });
-  }
-  async function assertFileUnchanged(opened) {
-    if (!opened.fileEvidence) return;
-    const saved = stored().find(item => item.id === opened.id && item.revision === opened.revision);
-    if (!saved) throw fail('The H2 data source changed. Reopen Database Explorer.');
-    const currentEvidence = await existingFile(saved);
-    if (currentEvidence.sha256 !== opened.fileEvidence.sha256) {
-      active = undefined; changed();
-      throw fail('The H2 file changed since approval. Reopen and approve its new SHA-256.');
-    }
-  }
-  async function assertApprovedFile(profile, fileEvidence) {
-    if (!fileEvidence) return;
-    const currentEvidence = await existingFile(profile);
-    if (currentEvidence.sha256 !== fileEvidence.sha256)
-      throw fail('The H2 file changed since approval. Review and approve its new SHA-256.');
   }
   async function driver(profile) {
     trusted();
@@ -170,14 +116,12 @@ function createH2DialogAdapter({ state, isTrusted = () => true, changed = () => 
     const reviewed = h2Profile(profile);
     if (password == null) password = '';
     if (typeof password !== 'string') throw fail('Enter the H2 password for this test, or leave it empty.');
-    const fileEvidence = await existingFile(reviewed);
+    const file = await existingFile(reviewed);
     const approved = await driver(reviewed);
-    await sourceApproval(reviewed, fileEvidence);
-    await assertApprovedFile(reviewed, fileEvidence);
+    await sourceApproval(reviewed, file);
     const catalog = await run({ javaHome: getJavaHome(), profile: approved,
       credential: { url: h2JdbcUrl(reviewed), user: reviewed.user, password }, operation: 'catalog' });
     trusted();
-    await assertApprovedFile(reviewed, fileEvidence);
     const connection = connectionDetails(catalog);
     return { database: connection.catalog || '', serverVersion: connection.version || '' };
   }
@@ -194,19 +138,17 @@ function createH2DialogAdapter({ state, isTrusted = () => true, changed = () => 
     const saved = stored().find(item => item.id === id && item.revision === revision);
     if (!saved) throw fail('The H2 data source changed. Reopen Database Explorer.');
     if (typeof password !== 'string') throw fail('Enter the H2 password for this connection, or leave it empty.');
-    const fileEvidence = await existingFile(saved);
-    await sourceApproval(saved, fileEvidence);
-    await assertApprovedFile(saved, fileEvidence);
+    const file = await existingFile(saved);
+    await sourceApproval(saved, file);
     const credential = { url: h2JdbcUrl(saved), user: saved.user, password };
     const catalog = await run({ javaHome: getJavaHome(), profile: saved.approved,
       credential, operation: 'catalog' });
     trusted();
-    await assertApprovedFile(saved, fileEvidence);
     if (!stored().some(item => item.id === id && item.revision === revision)) {
       throw fail('The H2 data source changed while connecting. Reopen Database Explorer.');
     }
     const connection = connectionDetails(catalog);
-    active = { id, revision, connectionId: randomUUID(), connection, credential, fileEvidence,
+    active = { id, revision, connectionId: randomUUID(), connection, credential,
       objects: catalog.objects.filter(object => selectedKinds.has(object.kind) &&
         object.schema !== 'INFORMATION_SCHEMA' && typeof object.name === 'string'),
       truncated: catalog.truncated === true };
@@ -243,36 +185,27 @@ function createH2DialogAdapter({ state, isTrusted = () => true, changed = () => 
       source: stored().find(item => item.id === opened.id).name,
       async load() {
         observedObject(target);
-        await assertFileUnchanged(opened);
         const saved = stored().find(item => item.id === opened.id && item.revision === opened.revision);
         const report = await run({ javaHome: getJavaHome(), profile: saved.approved,
           credential: opened.credential, operation: 'query', sql, maxRows: 500 });
-        await assertFileUnchanged(opened);
         observedObject(target);
         return report;
       } };
   }
   async function describeObject(target) {
     const { opened, object } = observedObject(target);
-    await assertFileUnchanged(opened);
     const saved = stored().find(item => item.id === opened.id && item.revision === opened.revision);
     const detail = await run({ javaHome: getJavaHome(), profile: saved.approved,
       credential: opened.credential, operation: 'describe', object });
-    await assertFileUnchanged(opened);
     observedObject(target);
     return detail;
   }
-  async function querySaved({ connectionId, sql }) {
+  /** The approved driver and the credentials of the open connection, for the consoles of this source. */
+  function consoleRoute({ id, revision }) {
     const opened = current();
-    if (!opened || opened.connectionId !== connectionId) throw fail('The H2 connection changed. Open a new console.');
-    sql = validateH2Select(sql, opened.objects);
-    await assertFileUnchanged(opened);
-    const saved = stored().find(item => item.id === opened.id && item.revision === opened.revision);
-    const report = await run({ javaHome: getJavaHome(), profile: saved.approved,
-      credential: opened.credential, operation: 'query', sql, maxRows: 500 });
-    await assertFileUnchanged(opened);
-    if (current()?.connectionId !== connectionId) throw fail('The H2 connection changed while running SQL.');
-    return report;
+    const saved = opened && stored().find(item => item.id === opened.id && item.revision === opened.revision);
+    if (!saved || opened.id !== id || opened.revision !== revision) throw fail('Connect to the H2 data source first.');
+    return { profile: saved.approved, credential: { ...opened.credential }, database: opened.connection?.schema || opened.connection?.catalog || '' };
   }
   function closeSaved() { trusted(); if (active) { active = undefined; changed(); } }
   async function save({ profile, expectedRevision, rememberPassword }) {
@@ -310,8 +243,8 @@ function createH2DialogAdapter({ state, isTrusted = () => true, changed = () => 
     });
   }
   return { list, normalize: h2Profile, test, save, remove, openSaved, session, objectRequest,
-    describeObject, querySaved, closeSaved, dispose() { disposed = true; active = undefined;
+    describeObject, consoleRoute, closeSaved, dispose() { disposed = true; active = undefined;
       approvals.clear(); sourceApprovals.clear(); } };
 }
 
-module.exports = { createH2DialogAdapter, validateH2Select, storageKey, driverClass };
+module.exports = { createH2DialogAdapter, storageKey, driverClass };

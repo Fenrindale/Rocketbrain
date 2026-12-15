@@ -80,6 +80,7 @@ test('Desktop source shortcuts use the focused saved profile and leave other pro
       registerCommand(id, handler) { commands.set(id, handler); return noOp(); },
       async executeCommand(id, ...args) {
         if (id === 'setContext') return keys.set(...args);
+        if (id === 'rocketbrain.db.files.openDefaultConsole') return opened.push(args[0].profileId);
         return commands.get(id)(...args);
       }
     },
@@ -104,15 +105,7 @@ test('Desktop source shortcuts use the focused saved profile and leave other pro
     },
     onDidChangeDatabase: noOp,
     profileSessionList: () => sessions,
-    async openProfileConsole(config) {
-      assert.equal(config.database, schema);
-      sessions.push({ id: 'source-session', profileId: source.profile.id, linkedEditors: 1 });
-      opened.push('created');
-    },
-    async revealProfileSession(selection) {
-      assert.deepEqual(selection, { profileId: source.profile.id, sessionId: 'source-session' });
-      opened.push('revealed');
-    }
+    openProfileConsole() { assert.fail('The console file makes its own connection.'); }
   };
   const api = registerConnectionProfiles({ ...storage(source, active), subscriptions: [] }, vscode, { database, desktop: true });
   t.after(() => api.dispose());
@@ -146,7 +139,7 @@ test('Desktop source shortcuts use the focused saved profile and leave other pro
   assert.equal(keys.get(sourceKey), false);
   await shortcut();
   await disconnect();
-  assert.deepEqual(opened, ['created', 'revealed']);
+  assert.deepEqual(opened, [source.profile.id, source.profile.id], 'its console file');
   assert.deepEqual(disconnected, [source.profile.id, source.profile.id]);
 });
 

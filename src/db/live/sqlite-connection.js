@@ -1,0 +1,61 @@
+'use strict';
+
+const path = require('node:path');
+const { spawn } = require('node:child_process');
+const { createLineProcess, failure } = require('./process-lines');
+
+const OPEN_MS = 20000, READ_MS = 60000;
+const MAX_BYTES = 4 * 1024 * 1024;
+// A statement inside SQLite cannot be stopped between two rows that take long to find; its process is ended instead.
+const CANCEL_GRACE_MS = 1500;
+
+/** The worker as a file of its own: next to the bundled extension, or next to this module in the sources. */
+const workerFile = () => path.join(__dirname, path.basename(__dirname) === 'live' ? 'sqlite-worker.js' : 'sqlite-console-worker.js');
+
+function read(line) {
+  const { id, ...given } = JSON.parse(line);
+  return [id, answer => {
+    Object.assign(answer, given);
+    if (given.executedAt) answer.executedAt = performance.now();
+    if (given.error) answer.error = Object.assign(Error(given.error.message), { code: given.error.code, vendorCode: given.error.vendorCode, sessionState: given.state });
+    return true;
+  }];
+}
+
+/** Opens a SQLite file for a console. The shape is that of a JDBC connection of jdbc-process.js. */
+async function openSqliteConnection({ file, autocommit = true, readOnly = false, signal, executable = process.execPath, worker = workerFile() } = {}) {
+  const allowed = new Set(['SYSTEMROOT', 'WINDIR', 'TEMP', 'TMP', 'TMPDIR', 'LANG', 'LC_ALL']);
+  const child = spawn(executable, ['--no-warnings', worker], { windowsHide: true, shell: false, stdio: ['pipe', 'pipe', 'ignore'],
+    env: { ...Object.fromEntries(Object.entries(process.env).filter(([name]) => allowed.has(name.toUpperCase()))), ELECTRON_RUN_AS_NODE: '1' } });
+  const listeners = new Set();
+  const put = (target, message) => { try { target.stdin.write(JSON.stringify(message) + '\n'); } catch { /* The exit tells it. */ } };
+  const lines = createLineProcess(child, { read, cancelGraceMs: CANCEL_GRACE_MS, onExit(error) { for (const listener of listeners) listener(error); },
+    write: (target, id, [action, values]) => put(target, { id, action, values }), cancel: target => put(target, { action: 'cancel' }), bye: target => put(target, { action: 'bye' }) });
+  let state, tail = Promise.resolve();
+  const ask = (message, options) => {
+    const job = tail.then(async () => {
+      try { const answer = await lines.request(message, options); state = answer.state; return answer; }
+      catch (error) { state = error.sessionState ?? state; throw error; }
+    });
+    tail = job.catch(() => {});
+    return job;
+  };
+  const simple = (action, values) => ask([action, values], { timeoutMs: READ_MS }).then(() => state);
+  let server;
+  try { ({ server } = await ask(['open', { file, readOnly, autocommit }], { signal, timeoutMs: OPEN_MS })); }
+  catch (error) { lines.stop(error); await lines.close(0); throw error; }
+  return {
+    server, state: () => ({ ...state, open: state.open && !lines.closed() }), closed: lines.closed,
+    onLost: listener => { listeners.add(listener); },
+    run: (sql, { skipRows = 0, maxRows = 500, maxBytes = MAX_BYTES, signal: abort, timeoutMs } = {}) => ask(['run', { sql, skipRows, maxRows, maxBytes }], { signal: abort, timeoutMs }),
+    commit: () => simple('commit'), rollback: () => simple('rollback'), setAutocommit: on => simple('autocommit', { on }), setReadOnly: on => simple('readonly', { on }),
+    setIsolation: () => simple('isolation'),
+    setSchema: () => { throw failure('ROCKETBRAIN_DATABASE', 'SQLite has no current schema.'); },
+    schemas: async () => (await ask(['schemas'], { timeoutMs: READ_MS })).names ?? [], catalogs: async () => [],
+    tables: async ({ schema = '', limit = 2000 } = {}) => { const { tables, truncated } = await ask(['tables', { schema, limit }], { timeoutMs: READ_MS }); return { tables, truncated }; },
+    columns: async ({ schema = '', table = '', limit = 20000 } = {}) => { const { columns, truncated } = await ask(['columns', { schema, table, limit }], { timeoutMs: READ_MS }); return { columns, truncated }; },
+    close: () => lines.close(2000)
+  };
+}
+
+module.exports = { openSqliteConnection };

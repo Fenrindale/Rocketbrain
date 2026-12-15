@@ -7,7 +7,8 @@ const fs = require('node:fs/promises');
 const os = require('node:os');
 const { randomUUID } = require('node:crypto');
 const { h2Profile, h2JdbcUrl } = require('../src/db/h2-jdbc-route');
-const { createH2DialogAdapter, validateH2Select, storageKey, driverClass } = require('../src/db/h2-dialog-adapter');
+const { createH2DialogAdapter, storageKey, driverClass } = require('../src/db/h2-dialog-adapter');
+const { consoleUrl } = require('../src/db/live/jdbc-source');
 const { createH2ProfileTree } = require('../src/db/h2-profile-tree');
 const { createDataSourceDialogSession } = require('../src/db/data-source-dialog-session');
 
@@ -61,7 +62,7 @@ test('H2 route keeps three supported modes bounded and refuses ephemeral in-memo
     jdbcUrl: 'jdbc:h2:tcp://localhost:9092/fixture;PASSWORD=secret' }), /side effects/);
 });
 
-test('H2 central dialog Test, Apply, Cancel, reopen and read-only query keep passwords transient', async () => {
+test('H2 central dialog Test, Apply, Cancel, reopen and the console route keep passwords transient', async () => {
   const f = fixture(), dialog = createDataSourceDialogSession(f.manager, { engine: 'H2', h2Adapter: f.adapter });
   let view = dialog.snapshot();
   assert.equal(view.selected.engine, 'h2');
@@ -84,11 +85,9 @@ test('H2 central dialog Test, Apply, Cancel, reopen and read-only query keep pas
   const saved = f.adapter.list()[0];
   const opened = await f.adapter.openSaved({ id: saved.id, revision: saved.revision, password: '' });
   assert.equal(opened.objects.length, 1);
-  const report = await f.adapter.querySaved({ connectionId: opened.connectionId, sql: 'SELECT ID FROM EVENTS;' });
-  assert.deepEqual(report.rows, [['1']]);
-  assert.throws(() => validateH2Select('UPDATE EVENTS SET ID=2'), /read-only|SELECT/i);
-  assert.throws(() => validateH2Select('SELECT NEXT VALUE FOR S'), /simple SELECT/);
-  assert.throws(() => validateH2Select('SELECT FILE_READ(\'secret\') FROM EVENTS'), /simple SELECT/);
+  const route = f.adapter.consoleRoute({ id: saved.id, revision: saved.revision });
+  assert.equal(consoleUrl(route.credential.url), 'jdbc:h2:tcp://127.0.0.1:9092/fixture;IFEXISTS=TRUE', 'a console can write');
+  assert.throws(() => f.adapter.consoleRoute({ id: saved.id, revision: randomUUID() }), /Connect to the H2/);
   assert.equal(f.calls.at(-1).credential.url, 'jdbc:h2:tcp://127.0.0.1:9092/fixture;IFEXISTS=TRUE;ACCESS_MODE_DATA=r');
   await dialog.dispatch({ action: 'edit', values: { name: 'Discarded' } });
   assert.deepEqual(await dialog.dispatch({ action: 'cancel' }), { closed: true, applied: true });
@@ -121,7 +120,7 @@ test('H2 Explorer uses saved source and observed table identity', async () => {
   assert.throws(() => f.adapter.objectRequest(object.objectTarget), /connection changed/);
 });
 
-test('H2 URL-only file requires a real file and reapproves its exact bytes after a change', async () => {
+test('H2 URL-only file requires a real file, which its consoles may change', async () => {
   const folder = await fs.mkdtemp(path.join(os.tmpdir(), 'rocketbrain-h2-'));
   const file = path.join(folder, 'fixture.mv.db');
   try {
@@ -141,16 +140,11 @@ test('H2 URL-only file requires a real file and reapproves its exact bytes after
     await adapter.test({ profile });
     assert.equal(approvals.length, 1);
     assert.equal(approvals[0].file, await fs.realpath(file));
-    assert.match(approvals[0].sha256, /^[a-f0-9]{64}$/);
     const saved = await adapter.save({ profile });
-    const opened = await adapter.openSaved({ id: saved.id, revision: saved.revision, password: '' });
-    assert.equal(approvals.length, 1, 'unchanged file reuses its approval');
-    await fs.writeFile(file, 'changed version');
-    await assert.rejects(adapter.querySaved({ connectionId: opened.connectionId,
-      sql: 'SELECT ID FROM EVENTS' }), /changed since approval/);
     await adapter.openSaved({ id: saved.id, revision: saved.revision, password: '' });
-    assert.equal(approvals.length, 2, 'changed SHA-256 requires a new explicit approval');
-    assert.notEqual(approvals[0].sha256, approvals[1].sha256);
+    await fs.writeFile(file, 'changed by a statement');
+    await adapter.openSaved({ id: saved.id, revision: saved.revision, password: '' });
+    assert.equal(approvals.length, 1, 'the file was approved, whatever its consoles write to it');
     adapter.dispose();
   } finally { await fs.unlink(file); await fs.rmdir(folder); }
 });
@@ -192,11 +186,10 @@ test('H2 accepts a regular file alias resolved to another spelling but rejects l
 test('H2 Explorer context actions are declared at the H2 profile and table', () => {
   const manifest = require('../package.json');
   const commands = new Set(manifest.contributes.commands.map(item => item.command));
-  for (const name of ['rocketbrain.h2.openSaved', 'rocketbrain.h2.newQuery',
-    'rocketbrain.h2.openObject', 'rocketbrain.h2.disconnect',
-    'rocketbrain.connections.editSelectedSource', 'rocketbrain.connections.duplicateSelectedSource']) {
+  for (const name of ['rocketbrain.h2.openObject', 'rocketbrain.db.explorer.newConsole', 'rocketbrain.db.explorer.refresh', 'rocketbrain.db.explorer.disconnectSource',
+    'rocketbrain.db.explorer.properties', 'rocketbrain.db.explorer.duplicateSource', 'rocketbrain.db.explorer.removeSource']) {
     assert.ok(commands.has(name), name);
     assert.ok(manifest.contributes.menus['view/item/context'].some(item => item.command === name &&
-      /h2(?:Profile|Object)/u.test(item.when)), name);
+      /rocketbrain\.h2Object|\|h2\|/u.test(item.when)), name);
   }
 });

@@ -6,7 +6,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
 const { clickhouseProfile, clickhouseJdbcUrl } = require('../src/db/clickhouse-jdbc-route');
-const { createClickHouseDialogAdapter, validateClickHouseSelect, driverClass, storageKey } =
+const { createClickHouseDialogAdapter, driverClass, storageKey } =
   require('../src/db/clickhouse-dialog-adapter');
 const { createDataSourceDialogSession } = require('../src/db/data-source-dialog-session');
 const { providers } = require('../src/db/data-source-provider-catalog');
@@ -97,23 +97,16 @@ test('Test and Apply keep passwords transient; Connect verifies database and sta
   const target = { profileId: saved.id, revision: saved.revision,
     connectionId: opened.connectionId, objectIndex: 0, object: opened.objects[0] };
   assert.equal((await adapter.objectRequest(target).load()).rows[0][0], '1');
-  assert.equal((await adapter.querySaved({ connectionId: opened.connectionId,
-    sql: 'SELECT id FROM fixture.events;' })).rows[0][0], '1');
+  const route = { id: opened.profileId, revision: opened.revision };
+  assert.match(adapter.consoleRoute(route).credential.url, /^jdbc:clickhouse:/);
   assert.ok(calls.every(call => call.profile.driverClass === driverClass));
   assert.ok(warnings[0].warning.includes('No verified TLS'));
   adapter.closeSaved();
-  await assert.rejects(adapter.querySaved({ connectionId: opened.connectionId,
-    sql: 'SELECT * FROM events' }), /connection changed/);
+  assert.throws(() => adapter.consoleRoute(route), /Connect to the ClickHouse/);
   adapter.dispose();
 });
 
-test('wrong selected database and unobserved or write SQL are rejected', async () => {
-  assert.equal(validateClickHouseSelect('SELECT id FROM fixture.events;', [object]),
-    'SELECT id FROM fixture.events');
-  for (const sql of ['DELETE FROM fixture.events', 'SELECT * FROM other.events',
-    'SELECT * FROM private', 'SELECT * FROM events; DROP TABLE events']) {
-    assert.throws(() => validateClickHouseSelect(sql, [object]));
-  }
+test('a database other than the requested one is rejected', async () => {
   const adapter = createClickHouseDialogAdapter({
     state: state(), getJavaHome: () => os.tmpdir(), inspect: approved,
     approve: async () => true, approveSource: async () => true,

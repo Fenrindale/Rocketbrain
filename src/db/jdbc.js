@@ -238,6 +238,9 @@ function response(output, operation, onDriverLog) {
   return operation === 'query' ? { columns, rows, truncated } : { columns, truncated };
 }
 
+/** The answer of a reader that ran in a console process, checked like the answer of the one-shot worker. */
+const readReport = (lines, operation) => response(lines.map(([tag, ...fields]) => [protocol, tag, ...fields.map(field => field === null ? '-' : wire(field))].join('\t')).join('\n'), operation);
+
 function execute(java, operation, directory, args, signal, onDriverLog) {
   if (signal?.aborted) return Promise.reject(fail('CANCELLED', 'JDBC operation cancelled.'));
   const allowed = new Set(['SYSTEMROOT', 'WINDIR', 'TEMP', 'TMP', 'TMPDIR', 'LANG', 'LC_ALL']);
@@ -288,6 +291,12 @@ async function awaitSessionExit(child, termination, graceMs = 5000) {
   } finally { clearTimeout(killTimer); clearTimeout(limitTimer); }
 }
 
+/** Database Explorer sends reading statements only. */
+function reportQuery(url, sql) {
+  if (/^jdbc:postgresql:/iu.test(url)) validatePostgreSqlQuery(sql);
+  else validateQuery(sql, { readOnly: true, allowOptimizerHints: false });
+}
+
 async function runJdbc({ javaHome, profile, credential, operation, sql = '', object = {}, grid, planApproval,
   maxRows = 200, signal, logLevel = '', onDriverLog }) {
   const isPlan = planOperations.has(operation);
@@ -309,10 +318,7 @@ async function runJdbc({ javaHome, profile, credential, operation, sql = '', obj
       /(?:[?;&])(?:logger|profileSQL|traceProtocol)=/iu.test(auth.url)) {
     throw fail('LOG_UNSUPPORTED', 'Remove conflicting JDBC URL logging properties before enabling managed driver logging.');
   }
-  if (operation === 'query') {
-    if (/^jdbc:postgresql:/i.test(auth.url)) validatePostgreSqlQuery(sql);
-    else validateQuery(sql, { readOnly: true, allowOptimizerHints: false });
-  }
+  if (operation === 'query') reportQuery(auth.url, sql);
   if (isPlan && (!profile.postgresql || driver !== 'org.postgresql.Driver')) {
     throw fail('PLAN_SCOPE', 'Open an approved PostgreSQL JDBC profile to estimate a plan.');
   }
@@ -488,4 +494,4 @@ async function openJdbcSession({ javaHome, profile, credential, signal }) {
   }
 }
 
-module.exports = { examineJdbcDriver, runJdbc, openJdbcSession, credentials, classpathFingerprint, maxLibraries, javaExecutable, copyJdbcDriverArtifact: driverCopy };
+module.exports = { examineJdbcDriver, runJdbc, openJdbcSession, readReport, reportQuery, inspectClasspath, credentials, classpathFingerprint, maxLibraries, javaExecutable, copyJdbcDriverArtifact: driverCopy };

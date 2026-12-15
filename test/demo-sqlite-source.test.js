@@ -50,7 +50,7 @@ test('Demo SQLite one-click action creates, saves and reopens one local sample',
   assert.equal(f.adapter.list()[0].profile.file, first.row.profile.file);
   assert.equal(path.dirname(first.row.profile.file), f.directory);
   assert.equal((await fs.stat(first.row.profile.file)).size > 0, true);
-  assert.deepEqual(f.queries, ['actor']);
+  assert.deepEqual(f.queries.map(row => row.id), [first.row.id], 'its console opens');
 
   const restartedAdapter = createSqliteDialogAdapter({ state: f.state });
   const restarted = createDemoSqliteSource({ directory: f.directory, adapter: restartedAdapter,
@@ -59,7 +59,7 @@ test('Demo SQLite one-click action creates, saves and reopens one local sample',
   assert.equal(reopened.reused, true);
   assert.equal(reopened.row.id, first.row.id);
   assert.deepEqual(f.opened, [first.row.profile.file, first.row.profile.file]);
-  assert.deepEqual(f.queries, ['actor', 'actor']);
+  assert.deepEqual(f.queries.map(row => row.id), [first.row.id, first.row.id]);
   assert.equal((await fs.readdir(f.directory)).length, 1);
 });
 

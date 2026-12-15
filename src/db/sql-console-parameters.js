@@ -1,6 +1,7 @@
 'use strict';
 
 const { createHash } = require('node:crypto');
+const { parameters } = require('./sql-lexis');
 
 const LIMITS = Object.freeze({ sqlBytes: 128 * 1024, occurrences: 2000, names: 1000,
   valueBytes: 128 * 1024, combinedValueBytes: 1024 * 1024 });
@@ -10,12 +11,23 @@ const wordStart = c => /[A-Za-z_]/.test(c || '');
 const wordPart = c => /[A-Za-z0-9_]/.test(c || '');
 
 /** Read placeholders from an editor draft. This never parses values or runs SQL. */
-function scanSqlConsoleParameters(text, { sqlMode = [] } = {}) {
+function scanSqlConsoleParameters(text, { sqlMode = [], dialect } = {}) {
   if (typeof text !== 'string' || text.includes('\0') || Buffer.byteLength(text, 'utf8') > LIMITS.sqlBytes) {
     throw error('ROCKETBRAIN_PARAMETERS_INPUT', 'Use a SQL draft of at most 128 KiB without NUL.');
   }
   if (!Array.isArray(sqlMode) || sqlMode.some(mode => typeof mode !== 'string')) {
     throw error('ROCKETBRAIN_PARAMETERS_INPUT', 'Observed SQL mode must be a string list.');
+  }
+  if (dialect) {
+    const found = new Map(), list = parameters(text, dialect);
+    for (const { kind, key, start, end } of list) {
+      const known = found.get(key);
+      if (known) known.occurrences++;
+      else found.set(key, { key, name: key, kind, statementKind: 'SQL', statementKinds: ['SQL'], statement: 0, occurrences: 1, start, end });
+    }
+    if (found.size > LIMITS.names) throw error('ROCKETBRAIN_PARAMETERS_LIMIT', 'The draft has too many distinct parameters.');
+    const styles = new Set(list.map(item => item.kind));
+    return { style: styles.size > 1 ? 'mixed' : [...styles][0] ?? 'none', rows: [...found.values()] };
   }
   const modes = new Set(sqlMode.map(mode => mode.toUpperCase()));
   const backslash = !modes.has('NO_BACKSLASH_ESCAPES');

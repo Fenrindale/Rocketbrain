@@ -2,9 +2,8 @@
 
 const fs = require('node:fs/promises');
 const path = require('node:path');
-const { randomUUID, createHash } = require('node:crypto');
+const { randomUUID } = require('node:crypto');
 const { examineJdbcDriver, runJdbc } = require('./jdbc');
-const { validateQuery } = require('./sql-policy');
 const { hsqldbProfile, hsqldbJdbcUrl, validJar } = require('./hsqldb-jdbc-route');
 
 const storageKey = 'rocketbrain.hsqldb.profiles.v1';
@@ -14,29 +13,6 @@ const fail = message => connectionValidationError('ROCKETBRAIN_HSQLDB_DIALOG', m
 const validId = value => typeof value === 'string' && /^[a-f0-9-]{36}$/iu.test(value);
 const hash = value => typeof value === 'string' && /^[a-f0-9]{64}$/u.test(value);
 const selectedKinds = new Set(['TABLE', 'BASE TABLE']);
-const identifier = '(?:"(?:[^"]|""){1,128}"|[A-Za-z][A-Za-z0-9_$]{0,127})';
-const projection = `(?:\\*|${identifier}(?:\\s*,\\s*${identifier})*)`;
-const literal = "(?:'(?:[^']|'')*'|[+-]?\\d+(?:\\.\\d+)?|TRUE|FALSE|NULL)";
-const predicate = `${identifier}\\s*(?:=|<>|!=|<=|>=|<|>)\\s*${literal}`;
-const ordering = `${identifier}(?:\\s+(?:ASC|DESC))?(?:\\s*,\\s*${identifier}(?:\\s+(?:ASC|DESC))?)*`;
-const simpleSelect = new RegExp(`^\\s*SELECT\\s+${projection}\\s+FROM\\s+(?<first>${identifier})(?:\\.(?<second>${identifier}))?` +
-  `(?:\\s+WHERE\\s+${predicate}(?:\\s+AND\\s+${predicate})*)?` +
-  `(?:\\s+ORDER\\s+BY\\s+${ordering})?\\s*;?\\s*$`, 'iu');
-const sqlName = value => value?.startsWith('"') ? value.slice(1, -1).replaceAll('""', '"') : value?.toUpperCase();
-
-function validateHSQLDBSelect(sql, objects) {
-  validateQuery(sql, { readOnly: true, allowOptimizerHints: false });
-  const match = simpleSelect.exec(sql);
-  if (!match) throw fail('This HSQLDB console accepts a simple SELECT of observed table columns only.');
-  if (!match.groups.second) throw fail('Qualify the HSQLDB table with an observed schema.');
-  const schema = sqlName(match.groups.first);
-  const table = sqlName(match.groups.second || match.groups.first);
-  if (!Array.isArray(objects) || !objects.some(object => selectedKinds.has(object.kind) &&
-      object.name === table && (!schema || object.schema === schema))) {
-    throw fail('Select an observed ordinary HSQLDB table before running SQL.');
-  }
-  return sql.trim().replace(/;$/u, '').trimEnd();
-}
 
 function createHSQLDBDialogAdapter({ state, isTrusted = () => true, changed = () => {}, getJavaHome,
   approve = async () => false, approveSource = async () => false,
@@ -72,7 +48,7 @@ function createHSQLDBDialogAdapter({ state, isTrusted = () => true, changed = ()
   const list = () => stored().map(({ revision, approved, ...profile }) => ({
     id: profile.id, profile, revision, engine: 'hsqldb', hasSavedPassword: false
   }));
-  async function existingFile(profile, hashContents = true) {
+  async function existingFile(profile) {
     if (profile.connectionType !== 'embedded') return null;
     const base = path.join(profile.path, profile.database);
     const file = base + '.properties';
@@ -87,74 +63,30 @@ function createHSQLDBDialogAdapter({ state, isTrusted = () => true, changed = ()
         throw fail('The HSQLDB database path contains a link. Choose regular local files.');
       }
     }
-    const digest = hashContents ? createHash('sha256') : null;
-    let size = 0;
-    const files = [];
     for (const suffix of ['.properties', '.script', '.data', '.log', '.lobs']) {
-      const candidate = base + suffix;
-      let before;
-      try { before = await fileSystem.lstat(candidate); }
-      catch (error) {
-        if (suffix === '.properties' || suffix === '.script')
-          throw fail('Choose an existing local HSQLDB database (.properties and .script).');
-        if (error?.code === 'ENOENT') continue;
-        throw error;
-      }
-      if (!before.isFile() || before.isSymbolicLink())
-        throw fail('The HSQLDB database must contain regular local files.');
-      const actual = await fileSystem.realpath(candidate);
-      if (hashContents) {
-        digest.update(suffix);
-        const buffer = Buffer.allocUnsafe(1024 * 1024), handle = await fileSystem.open(actual, 'r');
-        try {
-          for (;;) {
-            const { bytesRead } = await handle.read(buffer, 0, buffer.length, null);
-            if (!bytesRead) break;
-            digest.update(buffer.subarray(0, bytesRead));
-          }
-        } finally { await handle.close(); }
-      }
-      const after = await fileSystem.stat(actual);
-      if (after.size !== before.size || after.mtimeMs !== before.mtimeMs ||
-          after.ctimeMs !== before.ctimeMs ||
-          (await fileSystem.realpath(candidate)).toLowerCase() !== actual.toLowerCase())
-        throw fail('The HSQLDB file changed while it was being reviewed. Try again.');
-      size += after.size;
-      files.push({ suffix, path: actual, size: after.size,
-        mtimeMs: after.mtimeMs, ctimeMs: after.ctimeMs });
+      const found = await fileSystem.lstat(base + suffix).catch(error => {
+        if (suffix === '.properties' || suffix === '.script') throw fail('Choose an existing local HSQLDB database (.properties and .script).');
+        if (error?.code !== 'ENOENT') throw error;
+      });
+      if (found && (!found.isFile() || found.isSymbolicLink())) throw fail('The HSQLDB database must contain regular local files.');
     }
-    return { file, sha256: digest?.digest('hex'), size, files };
+    return file;
   }
-  async function sourceApproval(profile, fileEvidence) {
+  async function sourceApproval(profile, file) {
     trusted();
     const endpoint = hsqldbJdbcUrl(profile);
+    // The database Database Explorer is connected to is read again without asking.
+    if (active?.id === profile.id && active.credential.url === endpoint) return;
     const cached = sourceApprovals.get(profile.id);
-    if (cached?.endpoint === endpoint && cached.sha256 === fileEvidence?.sha256 &&
-        cached.expires > Date.now()) return;
+    if (cached?.endpoint === endpoint && cached.expires > Date.now()) return;
     if (!await approveSource({ name: profile.name, connectionType: profile.connectionType,
-      endpoint, file: fileEvidence?.file, sha256: fileEvidence?.sha256,
+      endpoint, file,
       warning: 'Connect only to an HSQLDB database and server you trust.' })) {
       throw fail('The HSQLDB database trust approval was cancelled.');
     }
     trusted();
-    sourceApprovals.set(profile.id, { endpoint, sha256: fileEvidence?.sha256,
+    sourceApprovals.set(profile.id, { endpoint,
       expires: Date.now() + 5 * 60 * 1000 });
-  }
-  async function assertFileUnchanged(opened) {
-    if (!opened.fileEvidence) return;
-    const saved = stored().find(item => item.id === opened.id && item.revision === opened.revision);
-    if (!saved) throw fail('The HSQLDB data source changed. Reopen Database Explorer.');
-    const currentEvidence = await existingFile(saved, false);
-    if (JSON.stringify(currentEvidence.files) !== JSON.stringify(opened.fileEvidence.files)) {
-      active = undefined; changed();
-      throw fail('The HSQLDB file metadata changed since approval. Reopen and approve its new SHA-256.');
-    }
-  }
-  async function assertApprovedFile(profile, fileEvidence) {
-    if (!fileEvidence) return;
-    const currentEvidence = await existingFile(profile);
-    if (currentEvidence.sha256 !== fileEvidence.sha256)
-      throw fail('The HSQLDB file changed since approval. Review and approve its new SHA-256.');
   }
   async function driver(profile) {
     trusted();
@@ -193,14 +125,12 @@ function createHSQLDBDialogAdapter({ state, isTrusted = () => true, changed = ()
     const reviewed = hsqldbProfile(profile);
     if (password == null) password = '';
     if (typeof password !== 'string') throw fail('Enter the HSQLDB password for this test, or leave it empty.');
-    const fileEvidence = await existingFile(reviewed);
+    const file = await existingFile(reviewed);
     const approved = await driver(reviewed);
-    await sourceApproval(reviewed, fileEvidence);
-    await assertApprovedFile(reviewed, fileEvidence);
+    await sourceApproval(reviewed, file);
     const catalog = await run({ javaHome: getJavaHome(), profile: approved,
       credential: { url: hsqldbJdbcUrl(reviewed), user: reviewed.user, password }, operation: 'catalog' });
     trusted();
-    await assertApprovedFile(reviewed, fileEvidence);
     const connection = connectionDetails(catalog);
     return { database: connection.catalog || '', serverVersion: connection.version || '' };
   }
@@ -217,19 +147,17 @@ function createHSQLDBDialogAdapter({ state, isTrusted = () => true, changed = ()
     const saved = stored().find(item => item.id === id && item.revision === revision);
     if (!saved) throw fail('The HSQLDB data source changed. Reopen Database Explorer.');
     if (typeof password !== 'string') throw fail('Enter the HSQLDB password for this connection, or leave it empty.');
-    const fileEvidence = await existingFile(saved);
-    await sourceApproval(saved, fileEvidence);
-    await assertApprovedFile(saved, fileEvidence);
+    const file = await existingFile(saved);
+    await sourceApproval(saved, file);
     const credential = { url: hsqldbJdbcUrl(saved), user: saved.user, password };
     const catalog = await run({ javaHome: getJavaHome(), profile: saved.approved,
       credential, operation: 'catalog' });
     trusted();
-    await assertApprovedFile(saved, fileEvidence);
     if (!stored().some(item => item.id === id && item.revision === revision)) {
       throw fail('The HSQLDB data source changed while connecting. Reopen Database Explorer.');
     }
     const connection = connectionDetails(catalog);
-    active = { id, revision, connectionId: randomUUID(), connection, credential, fileEvidence,
+    active = { id, revision, connectionId: randomUUID(), connection, credential,
       objects: catalog.objects.filter(object => selectedKinds.has(object.kind) &&
         object.schema !== 'INFORMATION_SCHEMA' && typeof object.name === 'string'),
       truncated: catalog.truncated === true };
@@ -266,36 +194,27 @@ function createHSQLDBDialogAdapter({ state, isTrusted = () => true, changed = ()
       source: stored().find(item => item.id === opened.id).name,
       async load() {
         observedObject(target);
-        await assertFileUnchanged(opened);
         const saved = stored().find(item => item.id === opened.id && item.revision === opened.revision);
         const report = await run({ javaHome: getJavaHome(), profile: saved.approved,
           credential: opened.credential, operation: 'query', sql, maxRows: 500 });
-        await assertFileUnchanged(opened);
         observedObject(target);
         return report;
       } };
   }
   async function describeObject(target) {
     const { opened, object } = observedObject(target);
-    await assertFileUnchanged(opened);
     const saved = stored().find(item => item.id === opened.id && item.revision === opened.revision);
     const detail = await run({ javaHome: getJavaHome(), profile: saved.approved,
       credential: opened.credential, operation: 'describe', object });
-    await assertFileUnchanged(opened);
     observedObject(target);
     return detail;
   }
-  async function querySaved({ connectionId, sql }) {
+  /** The approved driver and the credentials of the open connection, for the consoles of this source. */
+  function consoleRoute({ id, revision }) {
     const opened = current();
-    if (!opened || opened.connectionId !== connectionId) throw fail('The HSQLDB connection changed. Open a new console.');
-    sql = validateHSQLDBSelect(sql, opened.objects);
-    await assertFileUnchanged(opened);
-    const saved = stored().find(item => item.id === opened.id && item.revision === opened.revision);
-    const report = await run({ javaHome: getJavaHome(), profile: saved.approved,
-      credential: opened.credential, operation: 'query', sql, maxRows: 500 });
-    await assertFileUnchanged(opened);
-    if (current()?.connectionId !== connectionId) throw fail('The HSQLDB connection changed while running SQL.');
-    return report;
+    const saved = opened && stored().find(item => item.id === opened.id && item.revision === opened.revision);
+    if (!saved || opened.id !== id || opened.revision !== revision) throw fail('Connect to the HSQLDB data source first.');
+    return { profile: saved.approved, credential: { ...opened.credential }, database: opened.connection?.schema || opened.connection?.catalog || '' };
   }
   function closeSaved() { trusted(); if (active) { active = undefined; changed(); } }
   async function save({ profile, expectedRevision, rememberPassword }) {
@@ -333,8 +252,8 @@ function createHSQLDBDialogAdapter({ state, isTrusted = () => true, changed = ()
     });
   }
   return { list, normalize: hsqldbProfile, test, save, remove, openSaved, session, objectRequest,
-    describeObject, querySaved, closeSaved, dispose() { disposed = true; active = undefined;
+    describeObject, consoleRoute, closeSaved, dispose() { disposed = true; active = undefined;
       approvals.clear(); sourceApprovals.clear(); } };
 }
 
-module.exports = { createHSQLDBDialogAdapter, validateHSQLDBSelect, storageKey, driverClass };
+module.exports = { createHSQLDBDialogAdapter, storageKey, driverClass };

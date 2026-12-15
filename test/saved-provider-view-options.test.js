@@ -82,7 +82,7 @@ function fixture() {
   return { catalog, commands, context, duckdb, duckDbAdapter, sqlite, sqliteAdapter, state, storage, tree };
 }
 
-test('saved SQLite View Options filters its real tree and preserves query console', async () => {
+test('saved SQLite View Options filters its real tree', async () => {
   const f = fixture();
   const root = f.tree.sqliteSource.getChildren()[0];
   f.state.selected = root;
@@ -91,17 +91,17 @@ test('saved SQLite View Options filters its real tree and preserves query consol
   assert.deepEqual(initial.capabilities, ['filterKinds']);
   assert.deepEqual(initial.kinds.map(item => item.kind), ['table', 'view']);
   assert.deepEqual((await f.tree.getChildren(root)).map(item => item.label),
-    ['New Query Console', 'people', 'people_view']);
+    ['people', 'people_view']);
   await f.commands.get('rocketbrain.schemaCatalog.viewOptions')({ operation: 'set',
     offer: initial.offer, id: 'filterKinds', hiddenKinds: ['view'] });
   assert.deepEqual((await f.tree.getChildren(root)).map(item => item.label),
-    ['New Query Console', 'people']);
+    ['people']);
   const next = await f.catalog.viewOptionsSnapshot();
   assert.deepEqual(next.options.hiddenKinds, ['view']);
   assert.deepEqual(f.storage.get('rocketbrain.savedProviderViewOptions.v1.sqlite:sqlite-1'), ['view']);
   await f.catalog.setViewOption({ offer: next.offer, id: 'filterKind', kind: 'view', value: true });
   assert.deepEqual((await f.tree.getChildren(root)).map(item => item.label),
-    ['New Query Console', 'people', 'people_view']);
+    ['people', 'people_view']);
   f.catalog.dispose();
 });
 
@@ -180,7 +180,7 @@ test('saved filter persists across disconnect and reopen but rejects an old snap
   const reopened = f.tree.sqliteSource.getChildren()[0];
   f.state.selected = reopened;
   assert.deepEqual((await f.tree.getChildren(reopened)).map(item => item.label),
-    ['New Query Console', 'people_view']);
+    ['people_view']);
   const latest = await f.catalog.viewOptionsSnapshot();
   assert.deepEqual(latest.options.hiddenKinds, ['table']);
   f.catalog.dispose();
@@ -207,7 +207,7 @@ test('same SQLite file and SHA reject a menu offer after disconnect and reconnec
   assert.notEqual(current.offer.sessionGeneration, prior.offer.sessionGeneration);
   await f.catalog.setViewOption({ offer: current.offer, id: 'filterKinds', hiddenKinds: ['view'] });
   assert.deepEqual((await f.tree.getChildren(reopened)).map(item => item.label),
-    ['New Query Console', 'people']);
+    ['people']);
   f.catalog.dispose();
 });
 

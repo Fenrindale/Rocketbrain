@@ -24,13 +24,7 @@ function createCockroachProfileTree(vscode, { adapter }) {
       if (!opened || parent.profileId !== opened.profileId ||
           parent.profileRevision && parent.profileRevision !== opened.revision) return [];
       if (parent.kind === 'cockroach-profile') {
-        const console = item('New Query Console', 'cockroach-console:' + opened.profileId, 'cockroach-console', None);
-        console.parent = parent; console.iconPath = new vscode.ThemeIcon('terminal');
-        console.command = { command: 'rocketbrain.cockroach.newQuery', title: 'New Query Console' };
-        const disconnect = item('Disconnect', 'cockroach-disconnect:' + opened.profileId, 'cockroach-disconnect', None);
-        disconnect.parent = parent; disconnect.iconPath = new vscode.ThemeIcon('debug-disconnect');
-        disconnect.command = { command: 'rocketbrain.cockroach.disconnect', title: 'Disconnect' };
-        return [console, disconnect, ...opened.objects.map((object, index) => {
+        return opened.objects.map((object, index) => {
           const node = item(object.name, 'cockroach-object:' + opened.profileId + ':' + index,
             'cockroach-object', Collapsed);
           node.parent = parent; node.profileId = opened.profileId;
@@ -41,7 +35,7 @@ function createCockroachProfileTree(vscode, { adapter }) {
           node.description = [object.schema, object.kind].filter(Boolean).join(' · ');
           node.command = { command: 'rocketbrain.cockroach.openObject', title: 'Open Data', arguments: [node.objectTarget] };
           return node;
-        })];
+        });
       }
       if (parent.kind !== 'cockroach-object') return [];
       return adapter.describeObject(parent.objectTarget).then(detail => detail.columns.map((column, index) => {

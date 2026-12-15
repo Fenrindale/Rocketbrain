@@ -84,6 +84,7 @@ test(`saved source index (${failureCause}) preserves or restores ordinary import
     ['node:path', path],
     ['node:crypto', require('node:crypto')],
     ['node:worker_threads', { Worker: class {} }],
+    ['../project-files-vscode', require('../src/project-files-vscode')],
     ['./project-sdks', { createSdkTable: () => ({ list: () => [], update() {} }) }],
     ['./source-root-start', { triggerFiles: async () => [], addTestFolders: async () => {} }],
     ['./local-storage', { resolveJavaStorage: () => ({ globalPath: path.join(base, 'global'),

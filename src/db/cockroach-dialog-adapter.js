@@ -65,6 +65,8 @@ function createCockroachDialogAdapter({ state, getJavaHome, isTrusted = () => tr
   }
   async function sourceApproval(profile) {
     trusted();
+    // The cluster Database Explorer is connected to is read again without asking. Connecting still compares its CA file.
+    if (active?.id === profile.id && active.credential.url === cockroachJdbcUrl(profile)) return;
     const caSha256 = await caFingerprint(profile);
     const endpoint = `${profile.host}:${profile.port}/${profile.database}`;
     const cached = sourceApprovals.get(profile.id);
@@ -160,14 +162,14 @@ function createCockroachDialogAdapter({ state, getJavaHome, isTrusted = () => tr
       trusted();
       const saved = stored().find(item => item.id === id && item.revision === revision);
       if (!saved) throw fail('The CockroachDB data source changed. Reopen Database Explorer.');
-      await closeActive();
       await sourceApproval(saved);
+      await closeActive();
       const jdbc = await connect(saved, saved.approved, password);
       try {
         trusted();
         if (!stored().some(item => item.id === id && item.revision === revision))
           throw fail('The CockroachDB data source changed while connecting.');
-        active = { id, revision, connectionId: randomUUID(), jdbc,
+        active = { id, revision, connectionId: randomUUID(), jdbc, credential: { url: cockroachJdbcUrl(saved), user: saved.user, password },
           connection: jdbc.catalog.connection,
           objects: jdbc.catalog.objects.filter(object => object.catalog === saved.database &&
             object.schema === saved.schema && tableKinds.has(object.kind)),
@@ -216,15 +218,12 @@ function createCockroachDialogAdapter({ state, getJavaHome, isTrusted = () => tr
     const detail = await opened.jdbc.run({ operation: 'describe', object });
     observedObject(target); return detail;
   }
-  async function querySaved({ connectionId, sql }) {
+  /** The approved driver and the credentials of the open connection, for the consoles of this source. */
+  function consoleRoute({ id, revision }) {
     const opened = current();
-    if (!opened || opened.connectionId !== connectionId)
-      throw fail('The CockroachDB connection changed. Open a new query console.');
-    validatePostgreSqlQuery(sql);
-    const report = await opened.jdbc.run({ operation: 'query', sql, maxRows: 500 });
-    if (current()?.connectionId !== connectionId)
-      throw fail('The CockroachDB connection changed while running SQL.');
-    return report;
+    const saved = opened && stored().find(item => item.id === opened.id && item.revision === opened.revision);
+    if (!saved || opened.id !== id || opened.revision !== revision) throw fail('Connect to the CockroachDB data source first.');
+    return { profile: saved.approved, credential: { ...opened.credential }, database: opened.connection?.schema || opened.connection?.catalog || '' };
   }
   async function save({ profile, expectedRevision, rememberPassword }) {
     trusted();
@@ -262,7 +261,7 @@ function createCockroachDialogAdapter({ state, getJavaHome, isTrusted = () => tr
     });
   }
   return { list, normalize: cockroachProfile, test, save, remove, openSaved, session,
-    objectRequest, describeObject, querySaved, closeSaved,
+    objectRequest, describeObject, consoleRoute, closeSaved,
     async dispose() { disposed = true; await pending; await closeActive();
       driverApprovals.clear(); sourceApprovals.clear(); } };
 }

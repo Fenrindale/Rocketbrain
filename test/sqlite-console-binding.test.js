@@ -131,7 +131,9 @@ test('SQLite F4 consoles never execute on another selected or reopened owned fil
   const root = tree.getChildren().find(item => item.label === 'Owned A');
   const children = await tree.getChildren(root);
   assert.equal(children.some(item => item.label === 'probe'), true);
-  const aUri = await vscode.commands.executeCommand(children[0].command.command);
+
+  // The consoles of the opened copy, which Open SQLite File still has.
+  const aUri = await vscode.commands.executeCommand('rocketbrain.sqlite.newQuery');
   const aDocument = documents.get(aUri);
   aDocument.setText('SELECT value_text FROM probe;');
   await vscode.window.showTextDocument(aDocument);
@@ -144,9 +146,7 @@ test('SQLite F4 consoles never execute on another selected or reopened owned fil
   assert.equal(results.length, 1, 'the old console must not run against B');
   assert.match(errors.at(-1), /another SQLite snapshot|selected data source/);
 
-  const bRoot = tree.getChildren().find(item => item.label === 'Owned B');
-  const bChildren = await tree.getChildren(bRoot);
-  const bUri = await vscode.commands.executeCommand(bChildren[0].command.command);
+  const bUri = await vscode.commands.executeCommand('rocketbrain.sqlite.newQuery');
   const bDocument = documents.get(bUri);
   bDocument.setText('SELECT value_text FROM probe;');
   await vscode.window.showTextDocument(bDocument);

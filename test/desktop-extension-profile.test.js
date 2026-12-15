@@ -189,22 +189,16 @@ test('Desktop projection preserves Java, database, navigation, settings and upda
     assert.ok(contributes.menus['view/item/context'].some(entry => entry.command === command &&
       entry.when.includes('view == rocketbrain.connections')), command);
   }
-  for (const command of ['rocketbrain.db.explorer.connectSource', 'rocketbrain.db.explorer.newConsole',
+  for (const command of ['rocketbrain.db.explorer.newConsole',
     'rocketbrain.db.explorer.properties', 'rocketbrain.db.explorer.removeSource',
     'rocketbrain.db.explorer.copyReference']) {
     assert.ok(contributes.menus['view/item/context'].some(entry => entry.command === command &&
       entry.when.includes('view == rocketbrain.databases') &&
-      (entry.when.includes('viewItem == rocketbrain.connectionProfile') ||
+      (entry.when.includes('viewItem == rocketbrain.connectionProfile') || entry.when.includes('(?:jdbc|connection|') ||
         entry.when.includes('connectionProfile(?:Active)?'))), command);
   }
-  for (const [command, contextValue] of [
-    ['rocketbrain.jdbc.openProfile', 'rocketbrain.jdbcProfile'],
-    ['rocketbrain.jdbc.newQuery', 'rocketbrain.jdbcProfileActive'],
-    ['rocketbrain.jdbc.close', 'rocketbrain.jdbcProfileActive'],
-  ]) {
-    assert.ok(contributes.menus['view/item/context'].some(entry => entry.command === command &&
-      entry.when.includes('view == rocketbrain.databases') && entry.when.includes('viewItem == ' + contextValue)), command);
-  }
+  // Every engine has the same rows, and no row has buttons of its own.
+  assert.ok(!contributes.menus['view/item/context'].some(entry => /^rocketbrain\.(?:jdbc|oracle|h2|hsqldb|derby|cockroach|firebird|clickhouse|sqlServer)\.(?:openProfile|openSaved|newQuery|close|disconnect)$/u.test(entry.command)));
   assert.deepEqual(contributes.views['rocketbrain-java-tools'].map(view => view.id),
     ['rocketbrain.analysis', 'rocketbrain.javaProjects', 'rocketbrain.kotlinCoroutines']);
   assert.deepEqual(contributes.views['rocketbrain-infrastructure'].map(view => view.id),

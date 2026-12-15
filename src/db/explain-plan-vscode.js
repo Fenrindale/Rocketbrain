@@ -578,6 +578,7 @@ function registerExplainPlans(context, vscode, { database, outputOnly: lowerOnly
   context.subscriptions.push(vscode.commands.registerCommand(VISUAL_EXPLAIN, async resource => {
     try {
       const editor = sqlEditorForAction(vscode, resource);
+      if (editor && await database.connectConsole?.(editor.document) === false) return;
       return await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: 'Explain Plan', cancellable: true },
         (_, cancellation) => open({ document: editor?.document, selection: editor?.selection, cancellation }));
     } catch (error) { await vscode.window.showErrorMessage(error.message); }

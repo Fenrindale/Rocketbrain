@@ -87,7 +87,7 @@ test('Cancel, failed Test, stale revision and untrusted workspace do not save a 
 });
 
 test('extension bridge saves and reopens a local SQLite profile without MySQL or network access', async t => {
-  const data = fixture(t), commands = new Map(), opened = [], errors = [], tableRequests = [], queryNames = [];
+  const data = fixture(t), commands = new Map(), opened = [], errors = [], tableRequests = [], consoles = [];
   let sqliteTree, cancelProgress = false;
   const noOp = () => ({ dispose() {} });
   const vscode = { workspace: { isTrusted: true },
@@ -106,7 +106,7 @@ test('extension bridge saves and reopens a local SQLite profile without MySQL or
       },
       async showOpenDialog() { return [{ scheme: 'file', authority: '', fsPath: data.file }]; } }
   };
-  commands.set('rocketbrain.sqlite.newQuery', name => { queryNames.push(name); return 'query-opened'; });
+  commands.set('rocketbrain.db.files.openDefaultConsole', value => { consoles.push(value.profileId); return 'query-opened'; });
   const context = { subscriptions: [], workspaceState: data.state,
     extensionPath: path.join(__dirname, '..'), globalStorageUri: { fsPath: path.dirname(data.file) },
     secrets: { async get() {}, async store() { assert.fail('SQLite has no stored password.'); }, async delete() {} } };
@@ -151,7 +151,7 @@ test('extension bridge saves and reopens a local SQLite profile without MySQL or
       { profileId: row.id, revision: row.revision });
     assert.deepEqual(opened, [data.file]);
     const source = sqliteTree.getChildren()[0];
-    const object = (await sqliteTree.getChildren(source))[1];
+    const object = (await sqliteTree.getChildren(source))[0];
     assert.equal(object.label, 'probe');
     const directResult = await vscode.commands.executeCommand('rocketbrain.sqlite.openSavedObject', object.objectTarget);
     assert.deepEqual(errors, []);
@@ -168,11 +168,11 @@ test('extension bridge saves and reopens a local SQLite profile without MySQL or
     assert.equal(demo.reused, false);
     assert.equal(api.sqliteDialogAdapter.list().filter(item => item.profile.name === 'Demo SQLite').length, 1);
     assert.equal(await fs.promises.stat(demo.row.profile.file).then(item => item.size > 0), true);
-    assert.deepEqual(queryNames, ['actor']);
+    assert.deepEqual(consoles, [demo.row.id]);
     const repeated = await vscode.commands.executeCommand('rocketbrain.connections.demoSqlite');
     assert.equal(repeated.reused, true);
     assert.equal(repeated.row.id, demo.row.id);
-    assert.deepEqual(queryNames, ['actor', 'actor']);
+    assert.deepEqual(consoles, [demo.row.id, demo.row.id]);
     await vscode.commands.executeCommand('rocketbrain.connections.dialogAction',
       { sessionId: start.sessionId, action: 'cancel' });
     assert.deepEqual(errors, []);

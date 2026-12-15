@@ -69,7 +69,7 @@ import { readHomeRecentGroups } from './rocketbrainHomeRecentGroups.js';
 import type { HomeRecentGroup } from './rocketbrainHomeRecentGroups.js';
 import { homeProjectIconMaxFileBytes, homeProjectIconMaxDataUrlLength, homeProjectIconMaxSaved,
 	homeProjectIconPngPattern, readHomeRecentIcons } from './rocketbrainHomeRecentIcons.js';
-import { readUsedToolWindows, structureFollowsCursorKey, structureSingleClickKey, toolWindowBarStateKeys, updateToolWindowBarButtons, usedToolWindowsStorageKey, writeUsedToolWindows,
+import { readUsedToolWindows, structureFollowsCursorKey, structureSingleClickKey, toolWindowBarStateKeys, placeToolWindowButtons, updateToolWindowBarButtons, usedToolWindowsStorageKey, writeUsedToolWindows,
 	arrangeToolWindowMenu, arrangeToolWindowRows, showSwitcher, switcherToolKeys, captureToolWindowLayouts, focusToolWindowMenu, keepClearOfRightToolWindowBar, setTitleInView, showRecordedMenu, statusBarWidgetEntries, statusBarWidgetRows, projectOptionRows, projectToolWindowViewModes, readToolWindowLayouts, toolWindowMenuFor, toolWindowMenuItems, structureViewOptions } from './rocketbrainToolWindowLayouts.js';
 import type { RecordedMenuEntry, StructureSort, SwitcherRow, ToolWindowLayouts, ToolWindowMenuPlace, ToolWindowViewMode } from './rocketbrainToolWindowLayouts.js';
 import { openCloneRepositoryDialog } from './rocketbrainCloneRepository.js';
@@ -631,7 +631,7 @@ const stateKeys = new Set(['rocketbrain.dbFiles.canSelectOpenedFile',
 	modeKey, 'isWorkspaceTrusted', 'workspaceFolderCount', 'inDebugMode',
 	'gitOpenRepositoryCount',
 	'rocketbrain.sqlToolbarRunnable', 'rocketbrain.sqlToolbarPendingTransaction',
-	'rocketbrain.sqlToolbarAutocommit', 'rocketbrain.sqlToolbarCanCancel',
+	'rocketbrain.sqlToolbarAutocommit', 'rocketbrain.sqlToolbarExplainable', 'rocketbrain.sqlToolbarCanCancel',
 	'rocketbrain.sqlToolbarSchema', 'rocketbrain.sqlToolbarIntrospectedSchema', 'rocketbrain.sqlToolbarResolveMode',
 	'rocketbrain.sqlInEditorResults', 'rocketbrain.dbFiles.managedConsoleActive', 'rocketbrain.profileDdlEditor',
 	'rocketbrain.databaseQuickStart',
@@ -1342,7 +1342,7 @@ CommandsRegistry.registerCommand('rocketbrain.desktop.compareSchemaStructure', (
 		['rocketbrain.db.explorer.refresh', 'Refresh', 'refresh', selected('databaseRow')],
 		['rocketbrain.db.explorer.disconnectSource', 'Deactivate', 'debug-disconnect', source],
 		['rocketbrain.connections.selectSourceConsole', 'Jump to Query Console…', 'terminal', source],
-		['rocketbrain.db.explorer.editData', 'Edit Data', 'table', selected('databaseTable')],
+		['rocketbrain.db.explorer.editData', 'Edit Data', 'table', selected('databaseObjectData')],
 		['rocketbrain.db.explorer.goToDdl', 'DDL', undefined, selected('databaseDefinition')],
 		['rocketbrain.desktop.compareSchemaStructure', 'Compare Schema Structure', 'diff', ContextKeyExpr.false()],
 		['rocketbrain.schemaCatalog.viewOptions', 'View Options', 'eye', undefined],
@@ -19374,7 +19374,18 @@ class RocketbrainWorkbench {
 		}
 	}
 
+	private readonly movedToolWindows = new Set<string>();
+	private readonly toolButtonHomes = new Map<HTMLElement, { bar: HTMLElement; at: number }>();
+	private toolSide({ id, kind }: { id: string; kind: 'view' | 'container' }): 'left' | 'right' | 'bottom' | undefined {
+		const container = kind === 'container' ? this.descriptors.getViewContainerById(id) : undefined;
+		const location = kind === 'container' ? container ? this.descriptors.getViewContainerLocation(container) : undefined : this.descriptors.getViewLocationById(id);
+		if (location === ViewContainerLocation.Panel) return 'bottom';
+		return location === ViewContainerLocation.Sidebar ? this.sidePart('left') === Parts.SIDEBAR_PART ? 'left' : 'right'
+			: location === ViewContainerLocation.AuxiliaryBar ? this.sidePart('left') === Parts.SIDEBAR_PART ? 'right' : 'left' : undefined;
+	}
+
 	private async moveToolWindow(id: string, kind: 'view' | 'container', destination: ToolWindowDestination): Promise<void> {
+		this.movedToolWindows.add(id);
 		const mode = this.currentMode();
 		const leftIsPrimary = this.layout.getSideBarPosition() === Position.LEFT;
 		const location = destination === 'top' || destination === 'bottom' ? ViewContainerLocation.Panel
@@ -19565,6 +19576,8 @@ class RocketbrainWorkbench {
 		}
 		if (this.javaToolActions?.[0]?.button) this.javaToolActions[0].button.hidden = this.projectRemovedFromSidebar;
 		if (this.databaseRunTool?.button) this.databaseRunTool.button.hidden = this.databaseRunWindowContext?.get() !== true;
+		if (this.javaBottomTools && this.currentMode() === 'java') placeToolWindowButtons([...this.javaToolActions, ...this.javaSupplementaryActions],
+			{ left: this.javaTools, right: this.javaRightTools, bottom: this.javaBottomTools }, action => this.toolSide(action.dragTarget!), this.movedToolWindows, this.toolButtonHomes);
 		if (this.javaSupplementaryActions && updateToolWindowBarButtons([...this.javaToolActions, ...this.javaSupplementaryActions], this.usedToolWindows,
 			key => this.context.getContextKeyValue(key))) {
 			this.layoutStorage?.setItem(usedToolWindowsStorageKey, writeUsedToolWindows(this.layoutStorage.getItem(usedToolWindowsStorageKey),

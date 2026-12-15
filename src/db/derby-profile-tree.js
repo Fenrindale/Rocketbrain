@@ -24,13 +24,7 @@ function createDerbyProfileTree(vscode, { adapter }) {
       if (!opened || parent.profileId !== opened.profileId ||
           parent.profileRevision && parent.profileRevision !== opened.revision) return [];
       if (parent.kind === 'derby-profile') {
-        const console = item('New Query Console', 'derby-console:' + opened.profileId, 'derby-console', None);
-        console.parent = parent; console.iconPath = new vscode.ThemeIcon('terminal');
-        console.command = { command: 'rocketbrain.derby.newQuery', title: 'New Query Console' };
-        const disconnect = item('Disconnect', 'derby-disconnect:' + opened.profileId, 'derby-disconnect', None);
-        disconnect.parent = parent; disconnect.iconPath = new vscode.ThemeIcon('debug-disconnect');
-        disconnect.command = { command: 'rocketbrain.derby.disconnect', title: 'Disconnect' };
-        return [console, disconnect, ...opened.objects.map((object, index) => {
+        return opened.objects.map((object, index) => {
           const node = item(object.name, 'derby-object:' + opened.profileId + ':' + index,
             'derby-object', Collapsed);
           node.parent = parent; node.profileId = opened.profileId;
@@ -41,7 +35,7 @@ function createDerbyProfileTree(vscode, { adapter }) {
           node.description = [object.schema, object.kind].filter(Boolean).join(' · ');
           node.command = { command: 'rocketbrain.derby.openObject', title: 'Open Data', arguments: [node.objectTarget] };
           return node;
-        })];
+        });
       }
       if (parent.kind !== 'derby-object') return [];
       return adapter.describeObject(parent.objectTarget).then(detail => detail.columns.map((column, index) => {

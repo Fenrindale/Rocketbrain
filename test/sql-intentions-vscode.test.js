@@ -72,7 +72,7 @@ test('a console uses the catalog of its session; a text of another database its 
   assert.ok(snapshot.actions('select actor|_id from actor, film_actor;').some(action => action.title === 'Qualify identifier'));
   assert.ok(!sqlite.actions('select actor|_id from actor, film_actor;').some(action => action.title === 'Qualify identifier'));
   const oracle = editor();
-  registerSqlIntentions(oracle.vscode, { database: { catalogSnapshot: () => assert.fail('not this one') }, providerConsole: () => 'oracle' });
+  registerSqlIntentions(oracle.vscode, { database: { catalogSnapshot: () => assert.fail('not this one') }, consoleDialect: () => 'oracle' });
   assert.deepEqual(plain(oracle.actions('select na|me from people;')[0]), [[7, 11, '"NAME"']]);
 });
 

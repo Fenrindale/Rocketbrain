@@ -1,0 +1,241 @@
+'use strict';
+
+const { driverText, unfilteredChange, countRows } = require('../sql-lexis');
+const { failure } = require('./process-lines');
+
+// java.sql.Types that a grid puts to the right.
+const NUMERIC = new Set([-7, -6, -5, 2, 3, 4, 5, 6, 7, 8]);
+const fail = failure;
+let connectionNumber = 0;
+
+const typeText = column => {
+  const name = column.typeName || '';
+  if (!column.precision || /[()]/u.test(name) || !/char|binary|numeric|decimal|number/iu.test(name) || column.precision > 100000) return name;
+  return column.scale > 0 && /numeric|decimal|number/iu.test(name) ? `${name}(${column.precision}, ${column.scale})` : `${name}(${column.precision})`;
+};
+
+/**
+ * The consoles of one data source whose engine is not MySQL or MariaDB. It answers what the console path asks of MysqlService,
+ * over a connection of jdbc-process.js or sqlite-connection.js for each console.
+ *
+ * `source`: { engine, dialect, label, switches: 'schema' | 'catalog' | null, connect({ autocommit, readOnly, signal }) -> connection, close() }
+ */
+class LiveConsoleService {
+  constructor(source, { reportActivity = () => {}, reportSession = () => {}, readOnly = false } = {}) {
+    this._source = source; this._reportActivity = reportActivity; this._reportSession = reportSession;
+    this._defaultReadOnly = readOnly; this._sessions = new Map(); this._disposed = false; this._revision = 0;
+    this._metadataConnection = undefined;
+  }
+  get engine() { return this._source.engine; }
+  get dialect() { return this._source.dialect; }
+  get consoleQueryLimits() { return { maxRows: 500, timeoutMs: 0 }; }
+  getSessionControl() { return 'dedicated'; }
+  getPendingSessionControl() { return null; }
+  clientSessionId(_kind, clientId) { return clientId; }
+  /** The change without a WHERE that Unsafe query asks about. */
+  inspectDmlScope(sql) { return unfilteredChange(sql, this.dialect); }
+  countRowsSql(sql) { return countRows(sql, this.dialect); }
+  /** The isolation level the connection began with. */
+  defaultTransactionIsolation(id) { return this._session(id).defaultIsolation; }
+
+  _open() { if (this._disposed) throw fail('ROCKETBRAIN_DATABASE', 'The connection of this data source is closed.'); }
+  _session(id) {
+    this._open();
+    const session = this._sessions.get(id);
+    if (!session) throw fail('ROCKETBRAIN_DATABASE', 'Open this console before running SQL.');
+    return session;
+  }
+  _name(state) { return (this._source.switches === 'catalog' ? state?.catalog : state?.schema) ?? state?.catalog ?? this._source.database ?? ''; }
+  _state(session) {
+    const state = session.connection?.state(), connected = Boolean(state?.open);
+    return { id: session.id, readOnly: session.readOnly, autocommit: session.autocommit, inTransaction: connected && state.inTransaction,
+      transactionState: connected && state.inTransaction ? 'active' : 'idle', transactionIsolation: state?.isolation ?? null,
+      transactionIsolationSelection: session.isolation ? 'explicit' : 'database-default', connected, connectionId: session.connectionId,
+      database: session.database, schemaRevision: session.schemaRevision, outcomeUnknown: false, needsReconnect: false, busy: Boolean(session.controller) };
+  }
+  getSessionState(id) { return this._state(this._session(id)); }
+  getMetadataSessionState() { return { connected: Boolean(this._metadataConnection), inTransaction: false, outcomeUnknown: false }; }
+
+  async openSession(id, { readOnly = this._defaultReadOnly } = {}) {
+    this._open();
+    let session = this._sessions.get(id);
+    if (!session) this._sessions.set(id, session = { id, readOnly, autocommit: true, isolation: undefined, connection: undefined, connectionId: null, database: '', schema: undefined, schemaRevision: 0 });
+    try { await this._connect(session); } catch (error) { if (!session.connectionId) this._sessions.delete(id); throw error; }
+    return this._state(session);
+  }
+  /** Connects a console, also again after its connection was lost, with the settings its user chose. */
+  async _connect(session, signal) {
+    this._open();
+    if (session.connection && !session.connection.closed() && session.connection.state().open) return session.connection;
+    session.connecting ??= (async () => {
+      const connection = await this._source.connect({ autocommit: session.autocommit, readOnly: session.readOnly, signal });
+      if (this._disposed || !this._sessions.has(session.id)) { await connection.close(); throw fail('ROCKETBRAIN_DATABASE', 'The console was closed while connecting.'); }
+      session.connection = connection; session.connectionId = ++connectionNumber; session.defaultIsolation = connection.state().isolation;
+      connection.onLost(() => { if (session.connection === connection) { session.schemaRevision++; this._reportSession(); } });
+      if (session.isolation) await connection.setIsolation(session.isolation).catch(() => {});
+      if (session.schema && session.schema !== this._name(connection.state())) await this._switch(connection, session.schema).catch(() => {});
+      this._observe(session);
+      return connection;
+    })().finally(() => { session.connecting = undefined; });
+    return session.connecting;
+  }
+  _observe(session) {
+    const name = this._name(session.connection?.state());
+    if (name !== session.database) { session.database = name; session.schemaRevision++; }
+    this._reportSession();
+  }
+  _switch(connection, name) { return this._source.switches === 'catalog' ? connection.setCatalog(name) : connection.setSchema(name); }
+
+  async query(sql, { sessionId, maxRows = 500, skipRows = 0, timeoutMs = 0, allowUnboundedDml = false } = {}) {
+    const session = this._session(sessionId);
+    if (session.controller) throw fail('ROCKETBRAIN_SESSION_BUSY', 'This console already has a running query.');
+    const scope = this.inspectDmlScope(sql);
+    if (scope && !scope.hasWhere && !allowUnboundedDml) throw fail('ROCKETBRAIN_UNBOUNDED_DML', `Review the ${scope.command} without an outer WHERE clause before running it.`);
+    const controller = session.controller = new AbortController(), text = driverText(sql, this.dialect);
+    const timer = timeoutMs ? setTimeout(() => controller.abort(), timeoutMs) : undefined;
+    const started = performance.now();
+    let answer;
+    try {
+      const connection = await this._connect(session, controller.signal);
+      answer = await connection.run(text, { skipRows, maxRows, signal: controller.signal });
+    } catch (error) {
+      const cancelled = controller.signal.aborted && error.code !== 'ROCKETBRAIN_CANCELLED' ? fail('ROCKETBRAIN_CANCELLED', error.message) : error;
+      if (error.sqlState && !cancelled.message.startsWith('[')) cancelled.message = `[${[error.sqlState, error.vendorCode || ''].filter(Boolean).join('][')}] ${cancelled.message}`;
+      this._observe(session);
+      cancelled.state = this._state(session);
+      throw cancelled;
+    } finally { clearTimeout(timer); session.controller = undefined; }
+    const ended = performance.now();
+    this._revision++;
+    this._observe(session);
+    return this._result(answer, { session, skipRows, started, ended });
+  }
+  _result(answer, { session, skipRows, started, ended }) {
+    const all = answer.results ?? [], shown = all.filter(item => item.columns), updated = all.filter(item => item.updated !== undefined);
+    const messages = (answer.messages ?? []).map(item => item.text).filter(Boolean);
+    const executedAt = answer.executedAt ?? ended;
+    const grid = item => ({ columns: item.columns.map(column => column.name), rows: item.rows, rowCount: item.rows.length, truncated: Boolean(item.truncated),
+      durationMs: Math.round((ended - started) * 100) / 100, affectedRows: 0, warningCount: messages.length,
+      fields: item.columns.map(column => ({ name: column.name, schema: column.schema, table: column.table, originalTable: column.table, originalName: column.column || column.name,
+        type: typeText(column), numeric: NUMERIC.has(column.jdbcType) || column.jdbcType === undefined && /int|real|double|float|numeric|decimal/iu.test(column.typeName) })),
+      executionMs: Math.round(executedAt - started), fetchingMs: Math.round(ended - executedAt), ...(skipRows > 0 && { startRow: skipRows + 1 }) });
+    const affectedRows = updated.reduce((sum, item) => sum + Math.max(0, item.updated), 0);
+    const first = shown.length ? { ...grid(shown[0]), affectedRows } : { columns: [], rows: [], rowCount: 0, truncated: false, durationMs: Math.round((ended - started) * 100) / 100, affectedRows, warningCount: messages.length, fields: [] };
+    if (shown.length && !shown[0].truncated) first.totalRowCount = skipRows + shown[0].rows.length;
+    return Object.assign(first, { state: this._state(session), ...(messages.length && { messages }), ...(shown.length > 1 && { more: shown.slice(1).map(grid) }) });
+  }
+
+  async observeSqlExecutionContext(id) {
+    const session = this._session(id), connection = await this._connect(session);
+    return { sqlMode: [], serverVersion: connection.server.version, dialect: this.dialect, database: session.database, serverConnectionId: String(session.connectionId), connectionId: session.connectionId };
+  }
+  observeSqlReferenceContext(id) { return this.observeSqlExecutionContext(id); }
+  canFollowSqlResult() { return false; }
+  captureSqlRowSource() { throw fail('ROCKETBRAIN_UNSUPPORTED', 'Related rows are read from MySQL and MariaDB results.'); }
+
+  async _idle(id) {
+    const session = this._session(id), connection = await this._connect(session);
+    if (session.controller) throw fail('ROCKETBRAIN_SESSION_BUSY', 'Finish the running query of this console first.');
+    return { session, connection };
+  }
+  _expect(session, expected) {
+    if (expected !== undefined && session.connectionId !== expected) throw fail('ROCKETBRAIN_DATABASE', 'This console reconnected after its menu opened. Open the menu again.');
+  }
+  async _change(id, expectedConnectionId, action) {
+    const { session, connection } = await this._idle(id);
+    this._expect(session, expectedConnectionId);
+    try { await action(connection, session); }
+    catch (error) { this._observe(session); error.state = this._state(session); throw error; }
+    this._observe(session);
+    return this._state(session);
+  }
+  commit({ sessionId, expectedConnectionId } = {}) { return this._change(sessionId, expectedConnectionId, connection => connection.commit()); }
+  rollback({ sessionId, expectedConnectionId } = {}) { return this._change(sessionId, expectedConnectionId, connection => connection.rollback()); }
+  begin({ sessionId } = {}) { return this.setAutocommit(false, { sessionId }); }
+  setAutocommit(enabled, { sessionId, expectedConnectionId, beforeChange } = {}) {
+    return this._change(sessionId, expectedConnectionId, async (connection, session) => {
+      if (connection.state().inTransaction) throw fail('ROCKETBRAIN_DATABASE', 'Commit or roll back before changing the transaction mode.');
+      beforeChange?.();
+      await connection.setAutocommit(enabled); session.autocommit = enabled;
+    });
+  }
+  setReadOnly(readOnly, { sessionId } = {}) {
+    return this._change(sessionId, undefined, async (connection, session) => {
+      if (connection.state().inTransaction) throw fail('ROCKETBRAIN_DATABASE', 'Commit or roll back before changing the console mode.');
+      await connection.setReadOnly(readOnly); session.readOnly = readOnly;
+    });
+  }
+  async getTransactionIsolation({ sessionId } = {}) { const { session } = await this._idle(sessionId); return this._state(session); }
+  setTransactionIsolation(level, { sessionId, expectedConnectionId, beforeChange, selection = 'explicit' } = {}) {
+    return this._change(sessionId, expectedConnectionId, async (connection, session) => {
+      if (connection.state().inTransaction) throw fail('ROCKETBRAIN_DATABASE', 'Commit or roll back before changing the isolation level.');
+      beforeChange?.();
+      await connection.setIsolation(level); session.isolation = selection === 'explicit' ? level : undefined;
+    });
+  }
+
+  async inspectConsoleSchemas(id) {
+    const { session, connection } = await this._idle(id);
+    const found = (this._source.switches === 'catalog' ? await connection.catalogs() : await connection.schemas()).map(item => item.name).filter(Boolean);
+    const available = [...new Set([...found, ...(session.database ? [session.database] : [])])].sort((a, b) => a < b ? -1 : a > b ? 1 : 0);
+    return { id, connectionId: session.connectionId, database: session.database, introspected: this._source.database ?? session.database, available };
+  }
+  setConsoleSchema(schema, { sessionId, expectedConnectionId, expectedDatabase, beforeChange } = {}) {
+    return this._change(sessionId, expectedConnectionId, async (connection, session) => {
+      if (session.database !== expectedDatabase) throw fail('ROCKETBRAIN_DATABASE', 'The console changed. Open its schema list again.');
+      if (schema === session.database) return;
+      if (!this._source.switches) throw fail('ROCKETBRAIN_UNSUPPORTED', `${connection.server.product} has no current schema to change.`);
+      beforeChange?.();
+      await this._switch(connection, schema); session.schema = schema;
+    });
+  }
+
+  /** Tables and columns for completion and inspections, read beside the consoles so that none of them waits. */
+  async metadata(database) {
+    this._open();
+    const connection = await this._reader(), name = database ?? this._name(connection.state());
+    const where = this._source.switches === 'catalog' ? { catalog: name } : { catalog: connection.state().catalog ?? '', schema: name };
+    const [{ tables, truncated }, { columns }] = [await connection.tables({ ...where, limit: 5000 }), await connection.columns({ ...where, limit: 50000 })];
+    const objects = new Map(tables.map(item => [item.name, { name: item.name, kind: /VIEW/u.test(item.kind ?? '') ? 'view' : 'table', comment: item.comment, columns: [], indexes: [], foreignKeys: [], checks: [] }]));
+    for (const column of columns) objects.get(column.table)?.columns.push({ name: column.name, type: typeText(column), primaryKey: column.primaryKey === true, nullable: column.nullable !== false, defaultValue: column.defaultValue, extra: '', comment: '', ordinal: objects.get(column.table).columns.length + 1 });
+    const all = [...objects.values()];
+    return { database: name, dialect: this.dialect, serverVersion: connection.server.version, revision: this._revision, loadedAt: new Date().toISOString(), scope: 'database', visibility: 'current-account',
+      tables: all.filter(item => item.kind !== 'view'), views: all.filter(item => item.kind === 'view'), routines: [], triggers: [], coverage: { tables: 'loaded', columns: 'loaded' }, warnings: [], complete: !truncated, limitations: [] };
+  }
+  captureSqlTypeCompletionCatalog(_id, schema) { return this.metadata(schema).then(async catalog => ({ catalog, referenceContext: { sqlMode: [], serverVersion: catalog.serverVersion, dialect: this.dialect, database: catalog.database } })); }
+  async _reader() {
+    if (this._metadataConnection && !this._metadataConnection.closed()) return this._metadataConnection;
+    this._reading ??= this._source.connect({ autocommit: true, readOnly: false })
+      .then(async connection => { if (this._disposed) { await connection.close(); this._open(); } return this._metadataConnection = connection; }).finally(() => { this._reading = undefined; });
+    return this._reading;
+  }
+
+  async cancel(id) { const session = this._session(id); session.controller?.abort(); return this._state(session); }
+  async reconnect(id) {
+    const session = this._session(id);
+    if (session.controller) throw fail('ROCKETBRAIN_SESSION_BUSY', 'Cancel or finish the current query before reconnecting.');
+    const previous = session.connection; session.connection = undefined;
+    await previous?.close();
+    await this._connect(session);
+    return this._state(session);
+  }
+  async closeSession(id) {
+    const session = this._sessions.get(id);
+    if (!session) return;
+    this._sessions.delete(id); session.controller?.abort();
+    await session.connection?.close();
+  }
+  async dispose() {
+    if (this._disposed) return;
+    this._disposed = true;
+    const sessions = [...this._sessions.values()]; this._sessions.clear();
+    await Promise.allSettled([...sessions.map(session => { session.controller?.abort(); return session.connection?.close(); }), this._metadataConnection?.close()]);
+    await this._source.close?.();
+  }
+}
+
+for (const name of ['explainQueryPlan', 'measureQueryPlan', 'explainGroundedQuery', 'previewScript', 'runScript', 'describeScript', 'discardScript']) {
+  LiveConsoleService.prototype[name] = async function unsupported() { throw fail('ROCKETBRAIN_UNSUPPORTED', 'This action reads MySQL and MariaDB data sources.'); };
+}
+
+module.exports = { LiveConsoleService };

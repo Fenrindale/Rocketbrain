@@ -1196,6 +1196,10 @@
 	outline: 1px solid var(--vscode-focusBorder);
 }
 
+/* Code OSS folds the header buttons of the right side into "…" unless their row has room; the name takes only what it needs. */
+.monaco-workbench.rb-workbench .part.auxiliarybar > .composite.title:not(.rb-files-right-header) > .title-actions { flex: 1 1 auto; }
+.monaco-workbench.rb-workbench .part.auxiliarybar > .composite.title:not(.rb-files-right-header) > :is(.title-label, .rb-project-view-switcher) { flex: 0 1 auto; }
+.monaco-workbench.rb-workbench :is(.part.auxiliarybar, .part.panel) > .composite.title > .title-actions .action-item.disabled:last-child { display: none; }
 .monaco-workbench.rb-workbench .pane-composite-part > .composite.title.rb-project-view-header > .title-label,
 .rb-project-detached-header.rb-project-view-header > .rb-project-detached-title {
 	display: none;
@@ -1481,6 +1485,8 @@
 	box-shadow: 0 8px 28px rgba(0, 0, 0, .38);
 	-webkit-app-region: no-drag;
 }
+/* The menu of a tool window bar button keeps each row on one line (orig-idea/pages-0310). */
+.monaco-workbench.rb-workbench .rb-tool-window-context-menu[aria-label$=" tool window"] { width: max-content; min-width: 180px; }
 .monaco-workbench.rb-workbench .rb-tool-window-context-menu.rb-database-bar-context-menu {
 	width: 226px;
 }
@@ -7895,8 +7901,9 @@
 	-webkit-appearance: none;
 	margin: 0;
 }
-/* Settings lists have the arrow at the right end of the original combo boxes, also when they are disabled
-   (orig-dg/settings-code-editing-0247.png: The 'Next Error' action goes through). */
+/* Lists of the settings and of the other dialogs have the arrow at the right end of the original combo boxes, also when they are
+   disabled (orig-dg/settings-code-editing-0247.png: The 'Next Error' action goes through). */
+.monaco-workbench.rb-workbench .rb-gitd select.rb-dialog-input:not([multiple]):not([size]),
 .monaco-workbench.rb-workbench .rb-settings-dialog select:not([multiple]):not([size]) {
 	padding-right: 28px;
 	background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Cpath d='M4 6l4 4 4-4' fill='none' stroke='%238c8c8c' stroke-width='1.3'/%3E%3C/svg%3E");

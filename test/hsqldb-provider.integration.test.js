@@ -11,6 +11,7 @@ const { promisify } = require('node:util');
 const { once } = require('node:events');
 const { randomUUID, createHash } = require('node:crypto');
 const { createHSQLDBDialogAdapter } = require('../src/db/hsqldb-dialog-adapter');
+const { consoleQuery } = require('./support/live-console');
 
 const runFile = promisify(execFile);
 const jar = process.env.ROCKETBRAIN_HSQLDB_TEST_JAR;
@@ -123,10 +124,9 @@ test('HSQLDB existing local file reaches Test, saved Explorer, columns, SQL and 
       connectionId: opened.connectionId, objectIndex: index, object: opened.objects[index] };
     assert.ok((await api.describeObject(target)).columns.some(column => column.name === 'NOTE'));
     assert.equal((await api.objectRequest(target).load()).rows[0][1], 'ready');
-    assert.equal((await api.querySaved({ connectionId: opened.connectionId,
-      sql: 'SELECT NOTE FROM PUBLIC.EVENTS WHERE ID = 1;' })).rows[0][0], 'ready');
+    assert.equal(await filesHash(folder), before, 'Database Explorer must not change database files');
+    assert.equal((await consoleQuery(api, 'hsqldb', opened, 'SELECT NOTE FROM PUBLIC.EVENTS WHERE ID = 1;', { javaHome })).rows[0][0], 'ready');
     api.closeSaved();
-    assert.equal(await filesHash(folder), before, 'read-only operations must not change database files');
     const reopened = adapter(storage);
     t.after(() => reopened.dispose());
     const row = reopened.list()[0];
@@ -134,8 +134,7 @@ test('HSQLDB existing local file reaches Test, saved Explorer, columns, SQL and 
     const restored = await reopened.openSaved({ id: row.id, revision: row.revision, password: '' });
     assert.ok(restored.objects.some(object => object.name === 'EVENTS'));
     await fs.appendFile(reviewedJar, 'changed-driver');
-    await assert.rejects(reopened.querySaved({ connectionId: restored.connectionId,
-      sql: 'SELECT NOTE FROM PUBLIC.EVENTS;' }), /artifact|bytes changed|Review the driver/i);
+    await assert.rejects(consoleQuery(reopened, 'hsqldb', restored, 'SELECT NOTE FROM PUBLIC.EVENTS;', { javaHome }), /artifact|bytes changed|Review the driver/i);
     reopened.closeSaved();
   });
 
@@ -154,8 +153,7 @@ test('HSQLDB loopback server reaches Test, Explorer and SQL, then stops cleanly'
       const saved = await api.save({ profile });
       const opened = await api.openSaved({ id: saved.id, revision: saved.revision, password: '' });
       assert.ok(opened.objects.some(object => object.name === 'EVENTS'));
-      assert.equal((await api.querySaved({ connectionId: opened.connectionId,
-        sql: 'SELECT NOTE FROM PUBLIC.EVENTS WHERE ID = 1;' })).rows[0][0], 'ready');
+      assert.equal((await consoleQuery(api, 'hsqldb', opened, 'SELECT NOTE FROM PUBLIC.EVENTS WHERE ID = 1;', { javaHome })).rows[0][0], 'ready');
       api.closeSaved();
     } finally {
       api.dispose();

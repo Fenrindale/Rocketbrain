@@ -1,6 +1,12 @@
 'use strict';
 // Delimit SQL using visible editor syntax; execution is additionally checked by each backend.
 function statementRangeAt(text, offset, { dialect = 'mysql' } = {}) {
+  // The other engines have their own quotes, comments and bodies. Their statement is the one at or before the caret.
+  if (dialect !== 'mysql' && dialect !== 'sqlite') {
+    const statements = require('./db/query-execution-settings').splitVisibleStatements(text, { dialect });
+    const at = statements.find(item => offset <= item.end) ?? statements.at(-1);
+    return at ? { sql: at.sql, start: at.start, end: at.end } : { sql: '', start: offset, end: offset };
+  }
   const ranges = [];
   let start = 0, quote = '', lineComment = false, blockComment = false;
   for (let i = 0; i < text.length; i++) {

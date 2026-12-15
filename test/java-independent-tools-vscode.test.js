@@ -156,6 +156,7 @@ test('a failing optional Java registrar leaves Run, Test, navigation and databas
     ['./db/local-storage-uri', { localGlobalStorageUri: () => ({ fsPath: 'C:\\test-storage' }) }],
     ['./db/datagrip-project-profile-state', { createDataGripProjectProfileState: async () => ({}) }],
     ['./db/java-home', { createDatabaseJavaHome: () => () => undefined }],
+    ['./db/live/jdbc-source', { createJdbcSources: () => ({ dispose() {} }) }],
     ['./db/jdbc-vscode', { registerJdbc: () => {
       events.push('database-jdbc');
       throw Error('synthetic stop after database activation reached JDBC');

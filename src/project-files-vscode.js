@@ -47,9 +47,10 @@ function registerProjectFiles(context, vscode, { project, projectView, java, get
     return topMost(rows.filter(row => localUri(row?.resourceUri) && [FILE, DIRECTORY].includes(row.contextValue) && folderOf(row.resourceUri.fsPath))
       .map(row => ({ file: path.normalize(row.resourceUri.fsPath), directory: row.contextValue === DIRECTORY })));
   }
+  const rootOf = (file, roots) => roots.filter(root => contained(root, file)).sort((a, b) => b.length - a.length)[0];
   async function targetsOf(entries, roots) {
     return Promise.all(entries.map(async entry => {
-      const sourceRoot = roots.filter(root => contained(root, entry.file)).sort((a, b) => b.length - a.length)[0];
+      const sourceRoot = rootOf(entry.file, roots);
       const text = !entry.directory && /\.java$/iu.test(entry.file) ? await textOf(entry.file).catch(() => undefined) : undefined;
       return describeTarget(entry, { text, sourceRoot });
     }));
@@ -342,8 +343,8 @@ function registerProjectFiles(context, vscode, { project, projectView, java, get
     const front = vscode.window.activeTextEditor, uri = localUri(given) ? given : front ? front.document.uri : vscode.window.tabGroups?.activeTabGroup?.activeTab?.input?.uri;
     const editor = front && String(front.document.uri) === String(uri) ? front : undefined;
     if (!localUri(uri)) return;
-    const [target] = await targetsOf([{ file: path.normalize(uri.fsPath), directory: false }], await sourceRoots().catch(() => []));
-    const rows = pathRows(target, { folder: folderOf(target.file), line: (editor?.selection?.active?.line ?? 0) + 1, repository: await repositoryOf(target.file) });
+    const roots = await sourceRoots().catch(() => []), [target] = await targetsOf([{ file: path.normalize(uri.fsPath), directory: false }], roots);
+    const rows = pathRows(target, { folder: folderOf(target.file), sourceRoot: rootOf(target.file, roots), line: (editor?.selection?.active?.line ?? 0) + 1, repository: await repositoryOf(target.file) });
     const answer = await ask({ kind: 'paths', title: 'Copy', paths: rows });
     if (!answer) return;
     const language = editor?.document.languageId, text = answer.action === 'reference' ? rows.find(row => row.id === 'line').detail : rows.find(row => row.id === answer.action)?.detail;
@@ -354,10 +355,10 @@ function registerProjectFiles(context, vscode, { project, projectView, java, get
   }
   async function copyPath(item, items) {
     if (disposed || getMode() === 'database') return;
-    const entries = entriesOf(item, items), targets = entries.length ? await targetsOf(entries, await sourceRoots()) : [];
+    const entries = entriesOf(item, items), roots = entries.length ? await sourceRoots() : [], targets = await targetsOf(entries, roots);
     if (!targets.length) return;
-    const roots = await Promise.all(targets.map(target => repositoryOf(target.file)));
-    const rows = targets.map((target, at) => pathRows(target, { folder: folderOf(target.file), repository: roots[at] })), answer = await ask({ kind: 'paths', title: 'Copy', paths: rows[0] });
+    const repositories = await Promise.all(targets.map(target => repositoryOf(target.file)));
+    const rows = targets.map((target, at) => pathRows(target, { folder: folderOf(target.file), repository: repositories[at], sourceRoot: rootOf(target.file, roots) })), answer = await ask({ kind: 'paths', title: 'Copy', paths: rows[0] });
     if (!answer) return;
     const text = rows.map(list => list.find(row => row.id === answer.action)?.detail).filter(Boolean).join('\n');
     await vscode.env.clipboard.writeText(text);

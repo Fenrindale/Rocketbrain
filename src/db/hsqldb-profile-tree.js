@@ -24,13 +24,7 @@ function createHSQLDBProfileTree(vscode, { adapter }) {
       if (!opened || parent.profileId !== opened.profileId ||
           parent.profileRevision && parent.profileRevision !== opened.revision) return [];
       if (parent.kind === 'hsqldb-profile') {
-        const console = item('New Query Console', 'hsqldb-console:' + opened.profileId, 'hsqldb-console', None);
-        console.parent = parent; console.iconPath = new vscode.ThemeIcon('terminal');
-        console.command = { command: 'rocketbrain.hsqldb.newQuery', title: 'New Query Console' };
-        const disconnect = item('Disconnect', 'hsqldb-disconnect:' + opened.profileId, 'hsqldb-disconnect', None);
-        disconnect.parent = parent; disconnect.iconPath = new vscode.ThemeIcon('debug-disconnect');
-        disconnect.command = { command: 'rocketbrain.hsqldb.disconnect', title: 'Disconnect' };
-        return [console, disconnect, ...opened.objects.map((object, index) => {
+        return opened.objects.map((object, index) => {
           const node = item(object.name, 'hsqldb-object:' + opened.profileId + ':' + index,
             'hsqldb-object', Collapsed);
           node.parent = parent; node.profileId = opened.profileId;
@@ -41,7 +35,7 @@ function createHSQLDBProfileTree(vscode, { adapter }) {
           node.description = [object.schema, object.kind].filter(Boolean).join(' · ');
           node.command = { command: 'rocketbrain.hsqldb.openObject', title: 'Open Data', arguments: [node.objectTarget] };
           return node;
-        })];
+        });
       }
       if (parent.kind !== 'hsqldb-object') return [];
       return adapter.describeObject(parent.objectTarget).then(detail => detail.columns.map((column, index) => {

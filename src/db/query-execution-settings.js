@@ -32,6 +32,8 @@ const SUPPORTED = Object.freeze({
   splitGenericAnsi: Object.freeze([])
 });
 const BOOLEAN_KEYS = Object.freeze(['reviewParameters', 'showExecutionTime', 'warnUnsafeQueries']);
+const { TRAITS, lexemeAt, createBody, batchEnd } = require('./sql-lexis');
+
 const MAX_SQL_BYTES = 128 * 1024;
 const MAX_STATEMENTS = 100;
 
@@ -76,7 +78,9 @@ function boundedText(text) {
 
 function splitVisibleStatements(text, { dialect = 'mysql', noBackslashEscapes } = {}) {
   boundedText(text);
-  if (!['mysql', 'mariadb', 'sqlite'].includes(dialect)) throw fail('The SQL dialect is not supported by this execution scope.');
+  if (!Object.hasOwn(TRAITS, dialect)) throw fail('The SQL dialect is not supported by this execution scope.');
+  // MySQL and MariaDB read their quotes by the server's SQL mode, below. The other dialects bring their own quotes, comments and bodies.
+  const foreign = !['mysql', 'mariadb'].includes(dialect), body = foreign && createBody(dialect);
   const statements = [];
   let start = 0, firstCode = -1, lastCode = -1, code = '', codeStart = -1, quote = '', quoteStart = -1;
   let lineComment = false, blockComment = false, depth = 0, nestedQuery = false;
@@ -92,6 +96,7 @@ function splitVisibleStatements(text, { dialect = 'mysql', noBackslashEscapes } 
     }
     start = end; firstCode = lastCode = -1; code = ''; depth = 0; nestedQuery = false; parens = []; nestedRanges = [];
     operators = []; tail = [];
+    body && body.reset();
   };
   const mark = (at, width = 1) => {
     if (firstCode < 0) firstCode = at;
@@ -108,10 +113,22 @@ function splitVisibleStatements(text, { dialect = 'mysql', noBackslashEscapes } 
     }
     if (depth === 0 && /^(?:UNION|INTERSECT|EXCEPT)$/i.test(code)) { operators.push({ start: codeStart, end: codeStart + code.length }); tail = []; }
     if (depth === 0 && operators.length && /^(?:ORDER|LIMIT)$/i.test(code)) tail.push(codeStart);
+    if (code && body) body.word(code);
     code = '';
   };
   for (let i = 0; i < text.length; i++) {
     const c = text[i], next = text[i + 1];
+    if (foreign) {
+      const after = batchEnd(text, i, dialect);
+      if (after) { word(); finish(i); start = after; i = after - 1; continue; }
+      const skip = lexemeAt(text, i, dialect);
+      if (skip) {
+        word();
+        if (!skip.closed) throw fail(skip.kind === 'quote' ? `The SQL quote at offset ${i} is not closed.` : 'The SQL block comment is not closed.');
+        if (skip.kind === 'quote') { mark(i); mark(skip.end - 1); }
+        i = skip.end - 1; continue;
+      }
+    }
     if (lineComment) { if (c === '\n' || c === '\r') lineComment = false; continue; }
     if (blockComment) {
       if (c === '*' && next === '/') { blockComment = false; i++; }
@@ -119,7 +136,7 @@ function splitVisibleStatements(text, { dialect = 'mysql', noBackslashEscapes } 
     }
     if (quote) {
       mark(i);
-      if (c === '\\' && quote !== '`' && dialect !== 'sqlite') {
+      if (c === '\\' && quote !== '`') {
         if (noBackslashEscapes === undefined) throw fail('Observe the server SQL mode before splitting quoted backslashes.');
         if (!noBackslashEscapes) { if (next === undefined) throw fail('The SQL quote is not closed.'); mark(++i); continue; }
       }
@@ -131,19 +148,19 @@ function splitVisibleStatements(text, { dialect = 'mysql', noBackslashEscapes } 
     }
     if (/[A-Za-z0-9_$]/.test(c)) { if (!code) codeStart = i; code += c; mark(i); continue; }
     word();
-    if (c === '-' && next === '-' && (dialect === 'sqlite' || /\s/.test(text[i + 2] || ' '))) {
+    if (c === '-' && next === '-' && /\s/.test(text[i + 2] || ' ')) {
       lineComment = true; i++; continue;
     }
-    if ((dialect === 'mysql' || dialect === 'mariadb') && c === '#') { lineComment = true; continue; }
+    if (c === '#') { lineComment = true; continue; }
     if (c === '/' && next === '*') { blockComment = true; i++; continue; }
-    if (c === "'" || c === '"' || c === '`') { quote = c; quoteStart = i; mark(i); continue; }
+    if (!foreign && (c === "'" || c === '"' || c === '`')) { quote = c; quoteStart = i; mark(i); continue; }
     if (c === '(') { depth++; parens.push({ start: i, query: false, operators: [] }); mark(i); continue; }
     if (c === ')') {
       const open = parens.pop();
       if (open?.query) nestedRanges.push({ start: open.start, end: i + 1, operators: open.operators });
       depth = Math.max(0, depth - 1); mark(i); continue;
     }
-    if (c === ';') { mark(i); finish(i + 1); continue; }
+    if (c === ';') { mark(i); if (!body || !body.open()) finish(i + 1); continue; }
     if (!/\s|\uFEFF/.test(c)) mark(i);
   }
   word();

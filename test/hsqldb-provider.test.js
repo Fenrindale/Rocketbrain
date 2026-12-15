@@ -7,8 +7,9 @@ const os = require('node:os');
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
 const { hsqldbProfile, hsqldbJdbcUrl } = require('../src/db/hsqldb-jdbc-route');
-const { createHSQLDBDialogAdapter, validateHSQLDBSelect, driverClass } =
+const { createHSQLDBDialogAdapter, driverClass } =
   require('../src/db/hsqldb-dialog-adapter');
+const { consoleUrl } = require('../src/db/live/jdbc-source');
 const { providers } = require('../src/db/data-source-provider-catalog');
 
 const jar = path.join(os.tmpdir(), 'approved-hsqldb.jar');
@@ -73,23 +74,17 @@ test('HSQLDB Test, Apply, Explorer metadata, query and Cancel keep credentials t
     objectIndex: 0, object: opened.objects[0] };
   assert.equal((await adapter.describeObject(target)).columns[0].name, 'ID');
   assert.equal((await adapter.objectRequest(target).load()).rows[0][0], '1');
-  assert.equal((await adapter.querySaved({ connectionId: opened.connectionId,
-    sql: 'SELECT ID FROM PUBLIC.EVENTS WHERE ID = 1;' })).rows[0][0], '1');
-  assert.equal(fullReads, readsAtOpen, 'queries inspect file metadata without rehashing the entire database');
+  assert.equal(fullReads, readsAtOpen, 'reading a table does not read the database files');
   assert.ok(operations.every(request => request.profile.driverClass === driverClass));
   assert.ok(operations.filter(request => request.operation === 'query').every(request =>
     request.credential.url.includes('readonly=true')));
-  assert.throws(() => validateHSQLDBSelect('DELETE FROM PUBLIC.EVENTS', opened.objects), /read-only|SELECT/i);
-  assert.throws(() => validateHSQLDBSelect('SELECT * FROM EVENTS', opened.objects), /Qualify/);
-  assert.throws(() => validateHSQLDBSelect('SELECT * FROM OTHER.EVENTS', opened.objects), /observed/);
+  const route = { id: saved.id, revision: saved.revision };
+  assert.match(consoleUrl(adapter.consoleRoute(route).credential.url), /^jdbc:hsqldb:file:(?!.*readonly).*;shutdown=true$/u);
   await fs.appendFile(path.join(folder, 'sample.script'), 'CHANGED\n');
-  await assert.rejects(adapter.querySaved({ connectionId: opened.connectionId,
-    sql: 'SELECT ID FROM PUBLIC.EVENTS;' }), /changed since approval/);
-  assert.equal(adapter.session(), null);
+  assert.equal((await adapter.objectRequest(target).load()).rows[0][0], '1', 'a console may change the files');
   adapter.closeSaved();
   assert.equal(adapter.session(), null);
-  await assert.rejects(adapter.querySaved({ connectionId: opened.connectionId,
-    sql: 'SELECT ID FROM PUBLIC.EVENTS' }), /connection changed/);
+  assert.throws(() => adapter.consoleRoute(route), /Connect to the HSQLDB/);
   adapter.dispose();
 });
 

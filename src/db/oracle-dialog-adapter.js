@@ -131,7 +131,16 @@ function createOracleDialogAdapter({ state, isTrusted = () => true, changed = ()
     return result;
   }
   const activeSource = () => active && list().some(item => item.id === active.id && item.revision === active.revision) ? active : null;
-  async function querySaved({ connectionId, sql }) {
+  /** The approved driver and the credentials of the open connection, for the consoles of this source. */
+  function consoleRoute({ id, revision }) {
+    trusted();
+    const opened = activeSource(), row = opened && list().find(item => item.id === id && item.revision === revision);
+    if (!row || opened.id !== id || opened.revision !== revision || activePassword === null) throw fail('Connect to the Oracle data source first.');
+    const reviewed = normalize(row.profile);
+    return { profile: { jar: reviewed.jar, sha256: reviewed.sha256, size: reviewed.size, classpathFingerprint: reviewed.classpathFingerprint, driverClass, libraries: [] },
+      credential: { url: reviewed.jdbcUrl, user: reviewed.user, password: activePassword }, database: opened.catalog?.connection?.schema || reviewed.user.toUpperCase() };
+  }
+  async function readTable({ connectionId, sql }) {
     trusted();
     const opened = activeSource();
     if (!opened || opened.connectionId !== connectionId || activePassword === null)
@@ -164,10 +173,10 @@ function createOracleDialogAdapter({ state, isTrusted = () => true, changed = ()
     const source = list().find(row => row.id === opened.id && row.revision === opened.revision)?.profile.name;
     return { key: JSON.stringify(['oracle', opened.id, opened.revision, opened.connectionId,
       object.catalog, object.schema, object.name]), table: object.name, sql, source,
-    load: () => querySaved({ connectionId: opened.connectionId, sql }) };
+    load: () => readTable({ connectionId: opened.connectionId, sql }) };
   }
   function closeSaved() { trusted(); if (active) { active = null; activePassword = null; changed(); } }
-  return { list, normalize, test, save, remove, openSaved, querySaved, objectRequest, closeSaved, active: activeSource,
+  return { list, normalize, test, save, remove, openSaved, consoleRoute, objectRequest, closeSaved, active: activeSource,
     dispose() { disposed = true; active = null; activePassword = null; approvals.clear(); } };
 }
 

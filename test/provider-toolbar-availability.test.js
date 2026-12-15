@@ -7,7 +7,7 @@ const { registerConnectionProfiles } = require('../src/db/connection-profiles-vs
 
 const disposable = { dispose() {} };
 
-test('Explorer toolbar opens central settings for a selected SQLite source without offering a MySQL console', async () => {
+test('Explorer toolbar opens central settings for a selected source, and a SQLite source has consoles', async () => {
   const sqliteId = '11111111-1111-4111-8111-111111111111';
   const revision = '22222222-2222-4222-8222-222222222222';
   const state = new Map([['rocketbrain.sqlite.profiles.v1', { version: 1, profiles: [{
@@ -15,7 +15,8 @@ test('Explorer toolbar opens central settings for a selected SQLite source witho
     file: path.resolve('test', 'fixtures', 'provider-toolbar.sqlite')
   }] }]]);
   const commands = new Map(), contexts = new Map(), centralCalls = [], errors = [], openedTables = [];
-  let activeFile = null, consoleOpened = 0;
+  const consolesOpened = [];
+  let activeFile = null;
   let selected = { kind: 'sqlite-profile', profileId: sqliteId }, selectionChanged;
   const view = { visible: false, activeItem: undefined, onDidChangeActiveItem: () => disposable,
     onDidChangeVisibility: () => disposable, dispose() {} };
@@ -51,9 +52,9 @@ test('Explorer toolbar opens central settings for a selected SQLite source witho
     async readTable() { return { columns: ['id'], rows: [['1']], rowCount: 1, truncated: false, durationMs: 1 }; } };
   const api = registerConnectionProfiles(context, vscode, { database, desktop: true, sqlite });
   try {
-    commands.set('rocketbrain.sqlite.newQuery', () => { consoleOpened++; return 'sqlite-console'; });
+    commands.set('rocketbrain.db.files.openDefaultConsole', value => { consolesOpened.push(value); return 'sqlite-console'; });
     assert.equal(contexts.get('rocketbrain.hasDatabaseProfiles'), true);
-    assert.equal(contexts.get('rocketbrain.dedicatedConsoleAvailable'), false);
+    assert.equal(contexts.get('rocketbrain.dedicatedConsoleAvailable'), true);
     const toolbar = require('../package.json').contributes.menus['view/title']
       .find(row => row.command === 'rocketbrain.connections.openDedicatedConsole' &&
         row.when.includes('view == rocketbrain.databases'));
@@ -74,10 +75,11 @@ test('Explorer toolbar opens central settings for a selected SQLite source witho
     assert.deepEqual(centralCalls.slice(1), [{ selectedId: 'sqlserver-id' },
       { selectedId: 'oracle-id' }, {}]);
     await vscode.commands.executeCommand('rocketbrain.connections.openDedicatedConsole');
-    assert.match(errors[0], /Save a MySQL or MariaDB data source/);
+    assert.match(errors[0], /Add a data source before opening a query console/);
     selected = { kind: 'sqlite-profile', profileId: sqliteId, profileRevision: revision };
     assert.equal(await vscode.commands.executeCommand('rocketbrain.connections.openFocusedDatabaseObject'), 'sqlite-console');
-    assert.equal(consoleOpened, 1);
+    assert.deepEqual(consolesOpened, [{ profileId: sqliteId }]);
+    activeFile = path.resolve('test', 'fixtures', 'provider-toolbar.sqlite');
     selected = { kind: 'sqlite-object', objectTarget: { profileId: sqliteId, revision,
       objectIndex: 0, object: { name: 'probe', kind: 'table' }, snapshotSha256: 'owned-sha' } };
     assert.deepEqual((await vscode.commands.executeCommand('rocketbrain.connections.openFocusedDatabaseObject')).rows,
@@ -87,7 +89,7 @@ test('Explorer toolbar opens central settings for a selected SQLite source witho
   } finally { await api.dispose(); }
 });
 
-test('a selected new-provider node hides the console toolbar even when a MySQL source exists', async () => {
+test('the console button follows the selected data source', async () => {
   const mysqlId = '33333333-3333-4333-8333-333333333333';
   const sqliteId = '44444444-4444-4444-8444-444444444444';
   const state = new Map([
@@ -126,17 +128,17 @@ test('a selected new-provider node hides the console toolbar even when a MySQL s
   try {
     assert.equal(api.list().length, 1);
     assert.equal(contexts.get('rocketbrain.hasDatabaseProfiles'), true);
-    assert.equal(contexts.get('rocketbrain.dedicatedConsoleAvailable'), false);
+    assert.equal(contexts.get('rocketbrain.dedicatedConsoleAvailable'), true);
+    const asked = [];
+    commands.set('rocketbrain.db.files.newConsole', value => { asked.push(value); });
     await vscode.commands.executeCommand('rocketbrain.connections.openDedicatedConsole', { profileId: sqliteId });
-    assert.match(errors.at(-1), /Dedicated SQL consoles are not available/);
     await vscode.commands.executeCommand('rocketbrain.connections.openDedicatedConsole');
-    assert.match(errors.at(-1), /Dedicated SQL consoles are not available/);
-    selected = { kind: 'sqlserver-profile', profileId: 'sqlserver-id' };
+    assert.deepEqual(asked, [{ profileId: sqliteId }, { profileId: sqliteId }]);
+    selected = { kind: 'duckdb-profile', profileId: 'duckdb-id' };
     selectionChanged();
     assert.equal(contexts.get('rocketbrain.dedicatedConsoleAvailable'), false);
-    selected = { kind: 'oracle-profile', profileId: 'oracle-id' };
-    selectionChanged();
-    assert.equal(contexts.get('rocketbrain.dedicatedConsoleAvailable'), false);
+    await vscode.commands.executeCommand('rocketbrain.connections.openDedicatedConsole');
+    assert.match(errors.at(-1), /Open this data source from Database Explorer/u);
     selected = { kind: 'profile', profileId: mysqlId };
     selectionChanged();
     assert.equal(contexts.get('rocketbrain.dedicatedConsoleAvailable'), true);

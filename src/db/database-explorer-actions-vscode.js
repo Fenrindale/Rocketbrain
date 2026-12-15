@@ -152,14 +152,17 @@ function createDatabaseExplorerActions(vscode, { database, dbConnections, schema
     return context;
   }
   function active(item, options = {}) { return capture(item, { live: true, ...options }); }
+  // A data source whose engine is neither MySQL nor MariaDB, also from a row inside it.
+  const otherSource = item => vscode.workspace.isTrusted ? dbConnections?.liveConsoles?.ofNode(item ?? database.selectedDatabaseExplorerItem?.()) : undefined;
+  const dataSources = options => execute('rocketbrain.desktop.dataSourcesDialog', options);
   async function sourceCommand(item, command) {
     requireKind(capture(item), 'profile');
     trusted();
     return execute(command, item);
   }
-  const connectSource = item => sourceCommand(item, 'rocketbrain.connections.connect');
-  const properties = item => sourceCommand(item, 'rocketbrain.connections.edit');
-  const duplicateSource = item => sourceCommand(item, 'rocketbrain.connections.duplicate');
+  const connectSource = async item => { const other = otherSource(item); return other ? dbConnections.liveConsoles.refresh(other) : sourceCommand(item, 'rocketbrain.connections.connect'); };
+  const properties = async item => { const other = otherSource(item); return other ? dataSources({ selectedId: other.id }) : sourceCommand(item, 'rocketbrain.connections.edit'); };
+  const duplicateSource = async item => { const other = otherSource(item); return other ? dataSources({ selectedId: other.id, startDuplicate: true }) : sourceCommand(item, 'rocketbrain.connections.duplicate'); };
   async function selectSchema(item) {
     const context = requireKind(capture(item), 'profile');
     trusted();
@@ -169,10 +172,14 @@ function createDatabaseExplorerActions(vscode, { database, dbConnections, schema
     }
     return execute('rocketbrain.connections.selectSchema', item);
   }
-  const disconnectSource = item => sourceCommand(item, 'rocketbrain.connections.disconnectSelectedSource');
-  const removeSource = item => sourceCommand(item ?? database.selectedDatabaseExplorerItem?.(),
-    'rocketbrain.connections.remove');
+  const disconnectSource = async item => otherSource(item) ? execute('rocketbrain.connections.disconnectSelectedSource', item) : sourceCommand(item, 'rocketbrain.connections.disconnectSelectedSource');
+  async function removeSource(item) {
+    const other = otherSource(item);
+    return other ? execute('rocketbrain.connections.remove', { profileId: other.id }) : sourceCommand(item ?? database.selectedDatabaseExplorerItem?.(), 'rocketbrain.connections.remove');
+  }
   async function newConsole(item) {
+    const other = otherSource(item);
+    if (other) return execute('rocketbrain.db.files.newConsole', { profileId: other.id });
     const context = capture(item);
     trusted();
     const row = context.row;
@@ -184,6 +191,8 @@ function createDatabaseExplorerActions(vscode, { database, dbConnections, schema
   async function refresh(item) {
     const selected = item ?? database.selectedDatabaseExplorerItem?.();
     if (!selected) return execute('rocketbrain.db.refreshIncrementalMetadata');
+    const other = otherSource(selected);
+    if (other) return dbConnections.liveConsoles.refresh(other);
     if (kindOf(selected) === 'uninspectedSchema') {
       trusted();
       const row = savedSource(selected);
@@ -227,6 +236,8 @@ function createDatabaseExplorerActions(vscode, { database, dbConnections, schema
   const copyDdl = item => execute('rocketbrain.schema.copyDdl', ddlTarget(item));
   const ddlToConsole = item => execute('rocketbrain.schema.ddlToConsole', ddlTarget(item));
   async function editData(item) {
+    const selected = item ?? database.selectedDatabaseExplorerItem?.();
+    if (selected && otherSource(selected) && kindOf(selected) !== 'table') return execute('rocketbrain.connections.openFocusedDatabaseObject');
     requireKind(active(item), 'table');
     return execute('rocketbrain.openTable', item);
   }
@@ -337,7 +348,7 @@ function createDatabaseExplorerActions(vscode, { database, dbConnections, schema
     } else if (writable && context?.kind === 'column' && context.table?.kind === 'table') {
       add('Index', newIndex);
     }
-    if (context && !['column', 'catalogSchema'].includes(context.kind)) add('Query Console', newConsole);
+    if (context ? !['column', 'catalogSchema'].includes(context.kind) : selected && otherSource(selected)) add('Query Console', newConsole);
     add('Data Source', () => execute('rocketbrain.connections.add'));
     if (getMode() === 'datagrip') {
       add('Import from Clipboard', () => execute('rocketbrain.desktop.importDataSourceFromClipboard'));
@@ -427,6 +438,8 @@ function createDatabaseExplorerActions(vscode, { database, dbConnections, schema
     return result;
   }
   async function copyReference(item) {
+    const other = otherSource(item);
+    if (other && !item?.objectTarget) return vscode.env.clipboard.writeText(other.name);
     const context = capture(item, { allowStaleObject: true });
     if (context.kind === 'profile') return vscode.env.clipboard.writeText(context.row.profile.name);
     if (context.kind === 'catalogSchema' || context.kind === 'catalogObject') {

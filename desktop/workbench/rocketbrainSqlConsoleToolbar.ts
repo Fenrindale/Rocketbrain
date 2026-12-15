@@ -64,9 +64,9 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 	const invoke = (id: string) => {
 		void options.execute(id, options.activeResource()).catch(options.error);
 	};
-	const managedActive = () => options.mode() === 'database' &&
-		(options.context('rocketbrain.dbFiles.managedConsoleActive') === true ||
-			['Playground', 'Script'].includes(String(options.context('rocketbrain.sqlToolbarResolveMode'))));
+	// Both IDEs show this bar above a query console.
+	const managedActive = () => options.context('rocketbrain.dbFiles.managedConsoleActive') === true ||
+		['Playground', 'Script'].includes(String(options.context('rocketbrain.sqlToolbarResolveMode')));
 	const managedDdlActive = () => {
 		const resource = options.activeResource();
 		return options.mode() === 'database' && resource?.scheme === 'rocketbrain-object-source' &&
@@ -181,7 +181,8 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 		const ready = options.context('rocketbrain.sqlToolbarRunnable') === true;
 		const auto = options.context('rocketbrain.sqlToolbarAutocommit') === true;
 		executeButton!.disabled = !ready;
-		explainButton!.disabled = !ready || options.context('isWorkspaceTrusted') !== true;
+		explainButton!.disabled = !ready || options.context('isWorkspaceTrusted') !== true ||
+			options.context('rocketbrain.sqlToolbarExplainable') === false;
 		parametersButton!.disabled = !ready || options.context('isWorkspaceTrusted') !== true;
 		transactionButton!.disabled = !ready;
 		const transactionLabel = auto ? 'Tx Auto' : 'Tx Manual';

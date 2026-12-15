@@ -19,7 +19,6 @@ const { createMetadataCache, observeCatalogIdentity } = require('./db/metadata-c
 const { runCatalogOperation } = require('./db/catalog-refresh');
 const { sqlEditorForAction } = require('./db/sql-editor-target');
 const { scanSqlConsoleParameters, createSqlConsoleParameterReview } = require('./db/sql-console-parameters');
-const { providerDefaultConsoleType } = require('./db/provider-default-console');
 const { qualifiedSqlName } = require('./db/object-reference');
 const { SELECT_IN, selectInProject, selectOpenedFileInProject, COPY_REFERENCE, COPY_PATH, copyProjectReference } = require('./project-tree');
 const demoHistoryKey = require('node:crypto').createHash('sha256').update('rocketbrain:sqlite-demo').digest('hex');
@@ -326,7 +325,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
   async function refreshAfterSchemaAttempt(db,epoch,report){if(state.disposed||db!==state.db||epoch!==state.epoch)return;state.metadata=null;state.schema=[];schemaTree.refresh();connectionEvents.fire({epoch,mysql:true,metadata:null});try{await refreshSchema();if(report)report.metadataRefresh={state:'refreshed'};}catch{if(report)report.metadataRefresh={state:'failed',message:'Refresh database metadata explicitly before further schema work.'};}}
   const previousToolbar = new Map();
   // Editor tab names follow the console's data source and current database (Database | Query Files and Consoles).
-  let editorFilesChanged;
+  let editorFilesChanged, consoleConnector;
   function updateStatus() {
     editorFilesChanged?.();
     const document = currentDocument(), dedicated = isProfileConsole(document);
@@ -362,7 +361,9 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       sqlInEditorResults: document?.languageId === 'sql' &&
         results.resultsLocation(document.uri.toString()) === 'editor',
       sqlToolbarRunnable: Boolean(action?.run),
-      sqlToolbarAutocommit: Boolean(session?.autocommit),
+      sqlToolbarAutocommit: session ? Boolean(session.autocommit) : dedicated && Boolean(action?.run),
+      // Plans are read from MySQL and MariaDB.
+      sqlToolbarExplainable: Boolean(action?.run) && !liveDialect(document),
       sqlToolbarSchema: dedicated && session?.connected ? session.database : undefined,
       sqlToolbarIntrospectedSchema: dedicated && binding ? profileSessions.get(binding.id)?.profile.database : undefined,
       sqlToolbarResolveMode: managedResolveMode(document),
@@ -749,7 +750,8 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       throw error;
     }
   }
-  async function openManagedProfileEditor(id, uri, { right = false, preview = false } = {}) {
+  // `shown`: the editor is already in its place, so only the document is joined to the session.
+  async function openManagedProfileEditor(id, uri, { right = false, preview = false, shown = false } = {}) {
     const record = profileSessions.get(id);
     if (!record || profileBindings.has(uri.toString())) throw Error('This query console already has a live session.');
     await managedConsoles.assertFile(uri, record.profile.id);
@@ -761,6 +763,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
           profileSessions.get(id) !== record || !vscode.workspace.isTrusted) {
         throw Error('The managed query console changed while opening.');
       }
+      if (shown) { binding.documentClosed = false; return { document }; }
       const editor = await vscode.window.showTextDocument(document, {
         preview, ...(right && vscode.ViewColumn?.Beside ? { viewColumn: vscode.ViewColumn.Beside } : {})
       });
@@ -772,7 +775,44 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       throw error;
     }
   }
-  async function openProfileConsole(config, { fileUri, right = false, preview = false } = {}) {
+  // The engine of a console: the dialect of its live connection, MySQL for the services built on MySQL, SQLite for the demo.
+  function consoleDialect(document) {
+    return liveDialect(document) ?? (state.mysql || isProfileConsole(document) ? 'mysql' : 'sqlite');
+  }
+  /** A console of a data source whose engine is neither MySQL nor MariaDB. `createService` makes its connection. */
+  async function openLiveConsole({ profile, label, endpoint, routeKey, dialect, createService, changed }, { fileUri, right = false, preview = false, shown = false } = {}) {
+    if (!vscode.workspace.isTrusted || state.disposed || state.switching) throw connectionError('Trust this open workspace before opening a query console.');
+    if (exclusiveDatabaseWork()) throw connectionError('Finish the current database operation before opening a query console.');
+    if (typeof fileUri !== 'string' || fileUri.length > 4096) throw connectionError('Choose an application-owned SQL console file.');
+    const uri = vscode.Uri.parse(fileUri);
+    await managedConsoles.assertFile(uri, profile.id);
+    if (profileBindings.has(uri.toString())) throw connectionError('This query console already has a live session.');
+    if (profileSessions.size + state.connecting.size >= 12) throw connectionError('Close an unused query console before opening another.');
+    const epoch = ++sequence, id = 'profile-console-' + epoch;
+    const db = createService({ reportActivity: activityLog.createReporter(), reportSession: updateStatus });
+    state.connecting.add(id); state.candidates.add(db); pendingProfileSources.set(db, profile.id);
+    try {
+      const { database } = await db.openSession(id, { readOnly: false });
+      if (!vscode.workspace.isTrusted || state.disposed || state.switching) throw connectionError('The workspace changed while opening the query console.');
+      profileSessions.set(id, { db, epoch, label, endpoint, routeKey, dialect, changed, sessionControl: 'dedicated', ownsDb: true,
+        profile: { id: profile.id, name: profile.name, database } });
+      const editor = await openManagedProfileEditor(id, uri, { right, preview, shown });
+      return { sessionId: id, uri: editor.document.uri.toString(), profile: { id: profile.id, name: profile.name, database } };
+    } catch (error) {
+      profileSessions.delete(id);
+      await db.dispose();
+      throw error;
+    } finally {
+      state.connecting.delete(id); state.candidates.delete(db); pendingProfileSources.delete(db);
+      updateStatus();
+    }
+  }
+  // These connections come back by themselves: after a cancelled SQLite statement or a lost process the next run connects again.
+  async function readyLiveConsole(document) {
+    const binding = existingBinding(document), record = binding && profileSessions.get(binding.id);
+    if (record?.dialect && record.epoch === binding.epoch && !state.running.has(binding.id)) await record.db.observeSqlExecutionContext(binding.id);
+  }
+  async function openProfileConsole(config, { fileUri, right = false, preview = false, shown = false } = {}) {
     if (!vscode.workspace.isTrusted || state.disposed || state.switching) throw connectionError('Trust this open workspace before opening a profile console.');
     if (exclusiveDatabaseWork()) throw connectionError('Finish the current database operation before opening a profile console.');
     const profile = require('./db/connection-security').connectionProfile(config);
@@ -795,7 +835,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
         const [id, record] = existing;
         if (record.routeKey !== tableLayoutConnectionKey(config, profile) ||
             record.profile.database !== config.database) throw connectionError('The saved source changed. Reconnect its shared session.');
-        const editor = managedUri ? await openManagedProfileEditor(id, managedUri, { right, preview }) :
+        const editor = managedUri ? await openManagedProfileEditor(id, managedUri, { right, preview, shown }) :
           await openProfileEditor(id, '-- Shared profile: ' + record.label.replace(/[\r\n]/g, ' ') + '\nSELECT DATABASE() AS current_schema;\n');
         return { sessionId: id, uri: editor.document.uri.toString(), profile: { ...record.profile } };
       }
@@ -817,7 +857,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       await openOwnedSession(db, sessionId);
       if (!vscode.workspace.isTrusted || state.disposed || state.switching) throw connectionError('The workspace changed while opening the profile console.');
       profileSessions.set(sessionId, record);
-      const editor = managedUri ? await openManagedProfileEditor(sessionId, managedUri, { right, preview }) :
+      const editor = managedUri ? await openManagedProfileEditor(sessionId, managedUri, { right, preview, shown }) :
         await openProfileEditor(sessionId, '-- ' + (['dedicated', 'legacy'].includes(sessionControl) ? 'Dedicated' : 'Shared') +
           ' profile: ' + label.replace(/[\r\n]/g, ' ') + '\nSELECT DATABASE() AS current_schema;\n');
       return { sessionId, uri: editor.document.uri.toString(), profile: { ...record.profile } };
@@ -1405,6 +1445,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     if (!dedicated && (state.offlineMetadata || !state.mysql && !sampleData)) {
       throw Error('Connect to a data source to run SQL.');
     }
+    if (dedicated) await readyLiveConsole(document);
     const documentVersion = document?.version;
     if ((state.mysql || dedicated) && !vscode.workspace.isTrusted) throw new Error('Trust this workspace before using a database.');
     if (connectionEpoch !== undefined && (connectionEpoch !== state.epoch ||
@@ -1415,7 +1456,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     assertBinding(document, binding);
     assertRunnable(document);
     if (!dedicated && state.offlineMetadata) throw Error('The database switched to offline metadata. Connect before running SQL.');
-    const db = consoleDatabase(binding.id);
+    const db = consoleDatabase(binding.id), dialect = consoleDialect(document), live = profileSessions.get(binding.id)?.dialect;
     if (state.running.has(binding.id)) throw new Error('This console already has a running query.');
     const session = state.mysql || dedicated ? db.getSessionState(binding.id) : null;
     const historyTarget = userQuery && !saved && !dedicated && (session?.readOnly ?? true) ? savedQueryTarget() : null;
@@ -1423,7 +1464,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     let executionSql = sql, executionValues, parameterExecutionContext;
     if (dedicated && userQuery && /[:?]/.test(sql)) {
       const parseContext = await db.observeSqlExecutionContext(binding.id);
-      const parameterRows = scanSqlConsoleParameters(sql, { sqlMode: parseContext.sqlMode }).rows;
+      const parameterRows = scanSqlConsoleParameters(sql, { sqlMode: parseContext.sqlMode, dialect: live }).rows;
       if (parameterRows.length) {
         const source = parameterSource({ document }, sql);
         let entry = matchingParameterValues(source, parseContext.sqlMode);
@@ -1444,6 +1485,12 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
           parameterValues.delete(source.uri);
           throw Error('The SQL document or connection changed while reviewing parameters. Run it again.');
         }
+        if (live) {
+          executionSql = require('./db/sql-lexis').withParameters(sql, live, item => {
+            const value = entry.style === 'positional' ? entry.parameters[Number(item.key) - 1] : entry.parameters[item.key];
+            return value?.kind === 'text' ? value.value : null;
+          });
+        } else {
         const script = require('./db/sql-script');
         const bound = script.bindScript(script.analyzeScript(sql,
           { sqlMode: observed.sqlMode, readOnly: session.readOnly }), entry.parameters);
@@ -1452,6 +1499,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
         executionValues = bound.statements[0].values;
         parameterExecutionContext = { expectedSqlMode: [...observed.sqlMode],
           expectedConnectionId: observed.connectionId };
+        }
       } else {
         parameterValues.delete(document.uri.toString());
       }
@@ -1464,7 +1512,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       .get('openToolWindowAfterQueryExecution', 'allOutput'));
     let id, finished = false, queryAnchor, inlineQuery = false;
     try {
-      const scope = session && !session.readOnly ? inspectDmlScope(sql) : undefined;
+      const scope = session && !session.readOnly ? live ? db.inspectDmlScope(sql) : inspectDmlScope(sql) : undefined;
       const allowUnboundedDml = scope && !scope.hasWhere;
       if (allowUnboundedDml) {
         const action = 'Run ' + scope.command;
@@ -1482,7 +1530,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
         const executedSelection = !selection.isEmpty && document.getText(selection).trim() === sql.trim();
         const end = executedSelection ? document.offsetAt(selection.end) :
           statementRangeAt(document.getText(), document.offsetAt(selection.active),
-            { dialect: state.mysql || dedicated ? 'mysql' : 'sqlite' }).end;
+            { dialect }).end;
         afterLineNumber = document.positionAt(end).line + 1;
         queryAnchor = { uri: document.uri.toString(), afterLineNumber };
       }
@@ -1514,7 +1562,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
             const current = profileSessions.has(binding.id) ? profileSessions.get(binding.id).epoch === binding.epoch : binding.epoch === state.epoch;
             if (!current || consoleDatabase(binding.id) !== db) throw Error('The console connection changed. Run the statement again.');
           };
-          const countSql = require('./db/count-rows-sql').countRowsSql(executionSql);
+          const countSql = live ? db.countRowsSql(executionSql) : require('./db/count-rows-sql').countRowsSql(executionSql);
           return {
             fetchPage: (skipRows, maxRows) => { sameConsole(); return withSession(binding.id, (sessionId, database) =>
               database.query(executionSql, { sessionId, ...database.consoleQueryLimits, maxRows, skipRows })); },
@@ -1554,6 +1602,8 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       }
       results.finish(id, result);
       finished = true;
+      // A statement may answer with several result sets. Each gets its tab.
+      for (const more of result.more ?? []) results.finish(results.begin(sql, source, { readOnly: session?.readOnly ?? true, sessionId: binding.id }), { ...more, state: result.state });
       if (!inlineQuery && outputOpenOption !== 'allOutput' && shouldOpenDatabaseOutput(outputOpenOption, { result })) {
         await results.show(queryAnchor, undefined, { automatic: true });
       }
@@ -1571,6 +1621,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     } finally {
       if (dedicated && id && !session?.readOnly && changesSchema(sql)) consoleSchemaChanges++;
       state.running.delete(binding.id); updateStatus();
+      if (live && id && !session?.readOnly) profileSessions.get(binding.id)?.changed?.({ schema: changesSchema(sql) });
     }
     return id;
   }
@@ -1585,7 +1636,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     if (!editor || editor.document.isClosed || editor.document.languageId !== 'sql') throw new Error('Open a SQL editor first.');
     assertRunnable(editor.document);
     if (!allowProfile && isProfileConsole(editor.document)) throw Error('This operation requires a console on the active database.');
-    return editor.selection.isEmpty ? statementAt(editor.document.getText(), editor.document.offsetAt(editor.selection.active), { dialect: state.mysql || isProfileConsole(editor.document) ? 'mysql' : 'sqlite' }) : editor.document.getText(editor.selection);
+    return editor.selection.isEmpty ? statementAt(editor.document.getText(), editor.document.offsetAt(editor.selection.active), { dialect: consoleDialect(editor.document) }) : editor.document.getText(editor.selection);
   }
   function parameterSource(editor, sql = selectedSql(editor, { allowProfile: true })) {
     const document = editor?.document;
@@ -1617,13 +1668,15 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     const editor = sqlEditorForAction(vscode, resource);
     const sql = typeof request?.sql === 'string' ? request.sql : selectedSql(editor, { allowProfile: true });
     if (!sql.trim()) return null;
+    if (editor && !await connectConsole(editor.document)) return null;
     const source = parameterSource(editor, sql);
     const binding = existingBinding(editor.document);
     const observed = await consoleDatabase(binding.id).observeSqlExecutionContext(binding.id);
     if (!sameExplainTarget(source.target, captureExplainTarget(editor.document))) {
       throw Error('The SQL connection changed. Open Parameters again.');
     }
-    let review = createSqlConsoleParameterReview(source, { sqlMode: observed.sqlMode });
+    const parsing = { sqlMode: observed.sqlMode, dialect: profileSessions.get(binding.id)?.dialect };
+    let review = createSqlConsoleParameterReview(source, parsing);
     if (!review) return null;
     const retained = matchingParameterValues(source, observed.sqlMode);
     if (retained) {
@@ -1636,7 +1689,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
         }
       } catch {
         review.cancel(); parameterValues.delete(source.uri);
-        review = createSqlConsoleParameterReview(source, { sqlMode: observed.sqlMode });
+        review = createSqlConsoleParameterReview(source, parsing);
       }
     }
     while (parameterReviews.size >= 8) {
@@ -1679,9 +1732,23 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     for (const { review } of parameterReviews.values()) review.cancel();
     parameterReviews.clear(); parameterValues.clear();
   } });
+  // A query console whose data source still exists runs also before it is connected: running connects it.
+  function connectable(document) {
+    if (!consoleConnector) return false;
+    try { return consoleConnector.available(managedConsoles.inspectFile(document?.uri).profileId); } catch { return false; }
+  }
+  // The dialect of a console whose engine is neither MySQL nor MariaDB, also before it is connected.
+  function liveDialect(document) {
+    const binding = existingBinding(document);
+    if (binding) return profileSessions.get(binding.id)?.dialect;
+    return connectable(document) ? consoleConnector.dialect(managedConsoles.inspectFile(document.uri).profileId) : undefined;
+  }
+  async function connectConsole(document) {
+    if (existingBinding(document) || !connectable(document)) return true;
+    return Boolean(await consoleConnector.connect(document.uri));
+  }
   function sqlActionContext(document) {
     if (document?.languageId !== 'sql' || document.isClosed) return null;
-    if (providerDefaultConsoleType(context,vscode,document.uri)) return null;
     const route = fileProfiles.get(document.uri);
     const dedicated = isProfileConsole(document);
     const binding = existingBinding(document);
@@ -1695,7 +1762,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       !sqlDrafts.isRecovered(document) &&
       !require('./db/federated-select').isFederatedDocument(document);
     const live = operational && !dedicated && state.mysql && !state.offlineMetadata && vscode.workspace.isTrusted;
-    const run = operational && (dedicated ? vscode.workspace.isTrusted && (Boolean(route) || consoleOpen) :
+    const run = operational && (dedicated ? vscode.workspace.isTrusted && (Boolean(route) || consoleOpen || connectable(document)) :
       !state.offlineMetadata && (state.mysql || sampleData) && (vscode.workspace.isTrusted || !state.mysql));
     return { run, edit, live, offlineDemo: sampleData && !dedicated && !state.mysql && !state.offlineMetadata,
       epoch: state.epoch, binding: binding?.id, profile: route?.id, profileRevision: route?.key,
@@ -1750,38 +1817,20 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     if (!vscode.workspace.isTrusted) throw Error('Trust the workspace before copying a result from Context Actions.');
     return results.copyResult(results.requireActionTarget(expected));
   });
-  let workspaceQueryRunner, sqlServerQueryRunner, oracleQueryRunner, h2QueryRunner, hsqldbQueryRunner, derbyQueryRunner, cockroachQueryRunner, firebirdQueryRunner, clickhouseQueryRunner, dynamoDbLocalQueryRunner;
+  let workspaceQueryRunner, dynamoDbLocalQueryRunner;
   command('rocketbrain.runQuery', async resource => {
     const editor = sqlEditorForAction(vscode, resource);
     const workspaceResult = await workspaceQueryRunner?.(editor);
     if (workspaceResult?.handled) return workspaceResult.result;
-    const sqlServer = await sqlServerQueryRunner?.(editor);
-    if (sqlServer?.handled) return sqlServer.result;
-    const oracle = await oracleQueryRunner?.(editor);
-    if (oracle?.handled) return oracle.result;
-    const h2 = await h2QueryRunner?.(editor);
-    if (h2?.handled) return h2.result;
-    const hsqldb = await hsqldbQueryRunner?.(editor);
-    if (hsqldb?.handled) return hsqldb.result;
-    const derby = await derbyQueryRunner?.(editor);
-    if (derby?.handled) return derby.result;
-    const cockroach = await cockroachQueryRunner?.(editor);
-    if (cockroach?.handled) return cockroach.result;
-    const firebird = await firebirdQueryRunner?.(editor);
-    if (firebird?.handled) return firebird.result;
-    const clickhouse = await clickhouseQueryRunner?.(editor);
-    if (clickhouse?.handled) return clickhouse.result;
     const dynamoDbLocal = await dynamoDbLocalQueryRunner?.(editor);
     if (dynamoDbLocal?.handled) return dynamoDbLocal.result;
-    if (providerDefaultConsoleType(context,vscode,editor?.document?.uri))
-      throw Error('Open this default console from Database Explorer to bind its current data source.');
     if (sqlDrafts.isRecovered(editor?.document)) {
       void vscode.window.showInformationMessage('This is an offline SQL draft. Copy the reviewed text to a console connected to the intended database.');
       return;
     }
     assertRunnable(editor?.document);
     const dedicated = isProfileConsole(editor?.document);
-    if ((state.mysql || dedicated) && editor?.document.languageId === 'sql' &&
+    if ((state.mysql || dedicated) && !liveDialect(editor?.document) && editor?.document.languageId === 'sql' &&
         /^\uFEFF?[ \t]*DELIMITER(?=[ \t\r]|$)/im.test(editor.document.getText())) {
       if (dedicated) throw Error('DELIMITER calls and reviewed scripts use the active database console.');
       const {document,selection}=editor;
@@ -1798,6 +1847,8 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     }
     if (desktop && isManagedConsole(editor?.document)) {
       const document = editor.document, version = document.version;
+      if (!await connectConsole(document)) return;
+      await readyLiveConsole(document);
       const target = captureExplainTarget(document);
       const binding = existingBinding(document);
       const observed = await consoleDatabase(binding.id).observeSqlExecutionContext(binding.id);
@@ -2362,7 +2413,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
         Boolean(selectedTable() && ['rocketbrain.table', 'rocketbrain.view'].includes(selectedTable().contextValue) &&
           !state.profile?.writeProtection?.connectionReadOnly));
       void vscode.commands.executeCommand('setContext', 'rocketbrain.databaseObjectDataSelected',
-        Boolean(selectedTable() || selectedJdbcObject()));
+        Boolean(selectedTable() || selectedJdbcObject() || view.visible && view.activeItem?.objectTarget));
       // The toolbar's Refresh needs a selected row and its DDL an object that has a definition, as in DataGrip.
       const row = view.visible ? view.activeItem : undefined;
       void vscode.commands.executeCommand('setContext', 'rocketbrain.databaseRowSelected', Boolean(row?.kind && row.kind !== 'group'));
@@ -2554,6 +2605,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
   const api = {
     ...require('./db/authoring-facade').authoringFacade({state,assertReady:assertExclusiveReady,pendingDraft:pendingTableDraft,isTrusted:()=>vscode.workspace.isTrusted,sessions:()=>[...bindings.values()].map(binding=>state.db.getSessionState(binding.id)),updateStatus,refresh:refreshAfterSchemaAttempt}),
     dispose:disposeDatabase,disconnectMysql:disconnect,applySessionMode,activityLog,
+    openLiveConsole,
     activeConnectionProfile:()=>state.profile?structuredClone(state.profile):null,
     activeSessionMode:()=>state.mysql?{ mode:state.db.getSessionControl(),
       pending:state.db.getPendingSessionControl() }:null,
@@ -2590,22 +2642,16 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     attachWorkspaceDataSource(source) { schemaTree.attachWorkspaceSource(source); },
     attachWorkspaceQueryRunner(runner) { workspaceQueryRunner = runner; },
     attachSqlServerSource(source) { schemaTree.attachSqlServerSource(source); },
-    attachSqlServerQueryRunner(runner) { sqlServerQueryRunner = runner; },
     attachOracleSource(source) { schemaTree.attachOracleSource(source); },
-    attachOracleQueryRunner(runner) { oracleQueryRunner = runner; },
     attachH2Source(source) { schemaTree.attachH2Source(source); },
-    attachH2QueryRunner(runner) { h2QueryRunner = runner; },
     attachHSQLDBSource(source) { schemaTree.attachHSQLDBSource(source); },
-    attachHSQLDBQueryRunner(runner) { hsqldbQueryRunner = runner; },
     attachDerbySource(source) { schemaTree.attachDerbySource(source); },
-    attachDerbyQueryRunner(runner) { derbyQueryRunner = runner; },
     attachCockroachSource(source) { schemaTree.attachCockroachSource(source); },
-    attachCockroachQueryRunner(runner) { cockroachQueryRunner = runner; },
     attachFirebirdSource(source) { schemaTree.attachFirebirdSource(source); },
-    attachFirebirdQueryRunner(runner) { firebirdQueryRunner = runner; },
     attachClickHouseSource(source) { schemaTree.attachClickHouseSource(source); },
-    attachClickHouseQueryRunner(runner) { clickhouseQueryRunner = runner; },
     attachDynamoDbLocalSource(source) { schemaTree.attachDynamoDbLocalSource(source); },
+    /** Connects the query console of a saved data source: `connect(uri)`, asking for a password when it must. */
+    attachConsoleConnector(connector) { consoleConnector = connector; updateStatus(); },
     attachDynamoDbLocalQueryRunner(runner) { dynamoDbLocalQueryRunner = runner; },
     attachSchemaCatalog(catalog) { schemaTree.attachSchemaCatalog(catalog); },
     refreshDatabaseExplorer() { schemaTree.refresh(); },
@@ -2676,7 +2722,9 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     isManagedSql: isManagedConsole,
     managedResolveMode,
     isProfileSql: document => isProfileConsole(document) || fileProfiles.busy(document?.uri),
-    captureExplainTarget,
+    captureExplainTarget, connectConsole,
+    /** The dialect of a console whose engine is neither MySQL nor MariaDB. */
+    liveConsoleDialect: document => document ? liveDialect(document) : undefined,
     changeSqlFileProfile, reserveSqlFileMove, onDidChangeSqlFileProfile: sqlFileProfileEvents.event,
     onDidChangeProfileSessions: profileSessionEvents.event,
     onDidChangeManagedSqlSource: managedSqlSourceEvents.event,
@@ -3298,8 +3346,10 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     }
     return document;
   };
-  command('rocketbrain.consoleToolbar.transactionState', resource =>
-    api.inspectConsoleIsolation(managedToolbarDocument(resource)));
+  command('rocketbrain.consoleToolbar.transactionState', async resource => {
+    const document = managedToolbarDocument(resource);
+    if (await connectConsole(document)) return api.inspectConsoleIsolation(document);
+  });
   command('rocketbrain.consoleToolbar.setResolveMode', ({ resource, mode, expectedMode } = {}) => {
     const document = managedToolbarDocument(resource);
     if (!['Playground', 'Script'].includes(mode) || managedResolveMode(document) !== expectedMode) {
@@ -3312,8 +3362,9 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     updateStatus();
     return { mode };
   });
-  command('rocketbrain.consoleToolbar.schemaState', resource => {
+  command('rocketbrain.consoleToolbar.schemaState', async resource => {
     const document = managedToolbarDocument(resource);
+    if (!await connectConsole(document)) return;
     if (!isProfileConsole(document)) throw Error('Open a dedicated profile SQL console to choose its schema.');
     const binding = existingBinding(document), record = binding && profileSessions.get(binding.id);
     if (!record || record.epoch !== binding.epoch) throw Error('Reconnect this SQL console before choosing its schema.');
@@ -3389,6 +3440,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
         if (current.connectionId !== observed.connectionId || current.inTransaction || current.outcomeUnknown) {
           throw Error('The transaction state changed. Open the transaction menu again.');
         }
+        if (db.defaultTransactionIsolation) return db.defaultTransactionIsolation(id);
         const result = await db.query("SHOW GLOBAL VARIABLES WHERE Variable_name IN ('transaction_isolation', 'tx_isolation')",
           { sessionId: id, maxRows: 2, timeoutMs: 5000 });
         return require('./db/transaction-isolation').serverIsolationLevel(result);

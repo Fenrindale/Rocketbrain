@@ -7,6 +7,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { createCockroachDialogAdapter } = require('../src/db/cockroach-dialog-adapter');
+const { consoleQuery } = require('./support/live-console');
 const { cockroachProfile, cockroachJdbcUrl } = require('../src/db/cockroach-jdbc-route');
 const { createDataSourceDialogSession } = require('../src/db/data-source-dialog-session');
 const { providerFor } = require('../src/db/data-source-provider-catalog');
@@ -195,12 +196,8 @@ test('central Add, Test, Apply, Explorer and SQL read owned CockroachDB',
     const request = adapter.objectRequest(target);
     assert.deepEqual((await request.load()).rows, [['1', 'alpha'], ['2', 'beta']]);
     assert.ok((await adapter.describeObject(target)).columns.some(column => column.name === 'id'));
-    assert.deepEqual((await adapter.querySaved({ connectionId: opened.connectionId,
-      sql: 'SELECT id, label FROM public.sample ORDER BY id' })).rows,
+    assert.deepEqual((await consoleQuery(adapter, 'cockroach', opened, 'SELECT id, label FROM public.sample ORDER BY id', { javaHome: fixture.java })).rows,
     [['1', 'alpha'], ['2', 'beta']]);
-    await assert.rejects(adapter.querySaved({ connectionId: opened.connectionId,
-      sql: 'DELETE FROM public.sample' }));
     await adapter.closeSaved();
-    await assert.rejects(adapter.querySaved({ connectionId: opened.connectionId,
-      sql: 'SELECT id FROM public.sample' }), /connection changed/);
+    assert.throws(() => adapter.consoleRoute({ id: opened.profileId, revision: opened.revision }), /Connect to the/);
   });

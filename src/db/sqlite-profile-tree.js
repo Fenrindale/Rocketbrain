@@ -30,12 +30,8 @@ function createSqliteProfileTree(vscode, { adapter, sqlite }) {
       const row = adapter.list().find(item => item.id === parent.profileId && item.revision === parent.profileRevision);
       const snapshot = sqlite.source();
       if (!row || !sameFile(sqlite.file(), row.profile.file) || !snapshot) return [];
-      const query = item('New Query Console', 'sqlite-console:' + row.id, 'sqlite-console', None);
-      query.parent = parent;
-      query.iconPath = new vscode.ThemeIcon('terminal');
-      query.command = { command: 'rocketbrain.sqlite.newQuery', title: 'New SQLite Query' };
       const snapshotSha256 = snapshot.snapshotSha256;
-      return Promise.resolve(sqlite.catalog()).then(catalog => [query, ...catalog.objects.map((object, index) => {
+      return Promise.resolve(sqlite.catalog()).then(catalog => catalog.objects.map((object, index) => {
         const node = item(object.name, 'sqlite-object:' + row.id + ':' + index, 'sqlite-object', None);
         node.parent = parent;
         node.iconPath = new vscode.ThemeIcon(object.kind === 'view' ? 'eye' : 'table');
@@ -46,7 +42,7 @@ function createSqliteProfileTree(vscode, { adapter, sqlite }) {
         node.command = { command: 'rocketbrain.sqlite.openSavedObject', title: 'Open SQLite Object',
           arguments: [node.objectTarget] };
         return node;
-      })]).catch(() => [query]);
+      })).catch(() => []);
     }
   };
 }

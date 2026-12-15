@@ -31,12 +31,12 @@ test('saved SQLite source appears in Database Explorer and exposes only the acti
   const connected = tree.getChildren()[0];
   assert.equal(connected.collapsibleState, vscode.TreeItemCollapsibleState.Collapsed);
   const children = await tree.getChildren(connected);
-  assert.deepEqual(children.map(item => item.label), ['New Query Console', 'probe', 'view_probe']);
-  assert.equal(children[1].command.command, 'rocketbrain.sqlite.openSavedObject');
-  assert.deepEqual(children[1].command.arguments, [{ profileId: profile.id, revision: profile.revision,
+  assert.deepEqual(children.map(item => item.label), ['probe', 'view_probe']);
+  assert.equal(children[0].command.command, 'rocketbrain.sqlite.openSavedObject');
+  assert.deepEqual(children[0].command.arguments, [{ profileId: profile.id, revision: profile.revision,
     objectIndex: 0, object: { name: 'probe', kind: 'table' }, snapshotSha256: 'snapshot-sha' }]);
-  assert.equal(children[1].contextValue, 'rocketbrain.sqliteObject');
-  assert.deepEqual(children[1].objectTarget, children[1].command.arguments[0]);
+  assert.equal(children[0].contextValue, 'rocketbrain.sqliteObject');
+  assert.deepEqual(children[0].objectTarget, children[0].command.arguments[0]);
   currentRevision = 'revision-2';
   assert.deepEqual(await tree.getChildren(connected), []);
   vscode.workspace.isTrusted = false;

@@ -9,7 +9,7 @@ const { sqlEditorForAction } = require('./sql-editor-target');
 const overlaySourceScheme='rocketbrain-virtual-schema-source';
 
 function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChangeDatabase,output,joinCatalog,joinLogicalRelationships,objectDefinition,managedObjectDefinition,objectColumnOrigin,liveCatalogIdentity,completeRelations,confirmObjectReference,routineArgumentTypes,captureProfileSqlTypeCatalog,captureManagedSqlResolveCatalog,isManagedSql=()=>false,managedResolveMode=()=>undefined,desktop=false,
-  openTableData,revealDatabaseObject,isProfileConsole=isVirtualProfileConsole,onDidChangeSqlFileProfile,profileCatalog,onDidChangeProfileSessions,
+  openTableData,revealDatabaseObject,isProfileConsole=isVirtualProfileConsole,onDidChangeSqlFileProfile,profileCatalog,liveDialect,onDidChangeProfileSessions,
   isProjectExcluded=()=>false,onProjectExclusionsChanged,inspectionOn=()=>false,onInspectionsChanged}={}) {
   const collection=vscode.languages.createDiagnosticCollection('rocketbrain-sql');
   const events=new vscode.EventEmitter(),subscriptions=[collection,events];
@@ -43,13 +43,27 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
       try { scope = inspectDmlScope(text.slice(part.start, part.end), part.sqlMode??sqlMode); }
       catch { return []; }
       if (!scope || scope.hasWhere) return [];
-      const range = new vscode.Range(document.positionAt(part.start + scope.start), document.positionAt(part.start + scope.end));
-      const item = new vscode.Diagnostic(range, scope.command + ' has no outer WHERE clause.' +
-        (scope.hasLimit ? ' LIMIT constrains rows but does not select them by predicate.' : ' It may affect every target row.'),
-      vscode.DiagnosticSeverity.Warning);
-      item.source = 'Rocketbrain SQL';
-      item.code = 'sql.dml.noWhere';
-      return [item];
+      return [noWhere(document, part.start, scope)];
+    });
+  }
+  function noWhere(document, start, scope) {
+    const range = new vscode.Range(document.positionAt(start + scope.start), document.positionAt(start + scope.end));
+    const item = new vscode.Diagnostic(range, scope.command + ' has no outer WHERE clause.' +
+      (scope.hasLimit ? ' LIMIT constrains rows but does not select them by predicate.' : ' It may affect every target row.'),
+    vscode.DiagnosticSeverity.Warning);
+    item.source = 'Rocketbrain SQL';
+    item.code = 'sql.dml.noWhere';
+    return item;
+  }
+  // The consoles of the other engines: an UPDATE or DELETE without WHERE, by the rules of their own dialect.
+  function unfilteredChanges(document,text,dialect){
+    const {unfilteredChange}=require('./sql-lexis');
+    let parts;
+    // A text with an open quote or comment is being written: nothing is said about it yet.
+    try{parts=require('./query-execution-settings').splitVisibleStatements(text,{dialect});}catch{return [];}
+    return parts.flatMap(part=>{
+      const scope=unfilteredChange(part.sql,dialect);
+      return scope&&!scope.hasWhere?[noWhere(document,part.start,scope)]:[];
     });
   }
   function statementModels(text,base,opts,parts){
@@ -96,7 +110,7 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
       if(consoleReads.get(key)!==read)return;
       consoleReads.delete(key);
       if(disposed||document.isClosed)return;
-      if(profileCatalog.key(document)===id){consoleCatalogs.set(key,{id,catalog:catalog?.semanticContextObserved?catalog:kept,until:Date.now()+(catalog?120000:30000)});events.fire(document);}
+      if(profileCatalog.key(document)===id){consoleCatalogs.set(key,{id,catalog:catalog?.semanticContextObserved||catalog&&liveDialect?.(document)?catalog:kept,until:Date.now()+(catalog?120000:30000)});events.fire(document);}
       inspectConsole(document);
     },350);
     read.unref?.();consoleReads.set(key,read);
@@ -107,6 +121,8 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
     if(seen?.version===document.version&&seen.base===base)return;
     consoleReports.set(key,{version:document.version,base});
     if(Buffer.byteLength(text)>128*1024){collection.delete(document.uri);return;}
+    const live=liveDialect?.(document);
+    if(live){collection.set(document.uri,unfilteredChanges(document,text,live));return;}
     const opts=catalogOptions(base),known=base&&['mysql','mariadb'].includes(base.dialect),ddlModel=require('./ddl-model');
     const split=engine().statementRanges(text,{...opts,documentSqlModes:Boolean(known)&&ddlModel.scriptCatalogSupported(base)});
     if(!known){collection.set(document.uri,dmlDiagnostics(document,text,split.statements,undefined));return;}
@@ -906,6 +922,7 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
     return { model, start: scope.start, offset: scope.offset, options: observedOptions, catalog: snapshot, isCurrent };
   }
   async function captureDedicatedCompletion(document, position) {
+    if (liveDialect?.(document)) return;
     const version = document.version;
     const managed = isManagedSql(document);
     const resolveMode = managed ? managedResolveMode(document) : undefined;

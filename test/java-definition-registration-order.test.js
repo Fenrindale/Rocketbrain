@@ -63,6 +63,7 @@ test('a failed Quick Definition command leaves Java activated and native definit
   const imports = new Map([
     ['node:path', path],
     ['node:worker_threads', { Worker: class {} }],
+    ['../project-files-vscode', require('../src/project-files-vscode')],
     ['./project-sdks', { createSdkTable: () => ({ list: () => [], update() {} }) }],
     ['./source-root-start', { triggerFiles: async () => [], addTestFolders: async () => {} }],
     ['./local-storage', { resolveJavaStorage: () => ({ globalPath: 'C:\\test', workspacePath: 'C:\\test-workspace' }) }],

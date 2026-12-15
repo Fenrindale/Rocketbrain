@@ -177,25 +177,17 @@ test('saved SQL Server source opens observed objects, read-only data and query r
   const root = tree.getChildren()[0];
   assert.equal(root.collapsibleState, 1);
   const children = tree.getChildren(root);
-  assert.deepEqual(children.slice(0, 3).map(item => item.label),
-    ['New Query Console', 'Run Current Query', 'Disconnect']);
-  assert.equal(children[3].command.command, 'rocketbrain.sqlServer.openObject');
-  assert.deepEqual((await tree.getChildren(children[3])).map(item => item.label), ['id']);
+  assert.equal(children[0].command.command, 'rocketbrain.sqlServer.openObject');
+  assert.deepEqual((await tree.getChildren(children[0])).map(item => item.label), ['id']);
   const request = f.adapter.objectRequest(target);
   assert.equal(request.sql, 'SELECT * FROM [user]]schema].[order]]s]');
   assert.deepEqual((await request.load()).rows, [['1']]);
   assert.equal(f.calls.at(-1).operation, 'query');
   assert.equal(f.calls.at(-1).maxRows, 500);
   assert.deepEqual((await f.adapter.describeObject(target)).columns.map(column => column.name), ['id']);
-  assert.deepEqual((await f.adapter.querySaved({ connectionId: opened.connectionId,
-    sql: 'SELECT TOP (1) * FROM [user]]schema].[order]]s]' })).rows, [['1']]);
-  assert.equal(f.calls.at(-1).credential.password, 'private-pass');
-  for (const sql of ['DELETE FROM [user]]schema].[order]]s]',
-    'SELECT * INTO copied FROM [user]]schema].[order]]s]',
-    'SELECT NEXT VALUE FOR dbo.counter',
-    'SELECT * FROM OPENROWSET(BULK \'secret\', SINGLE_BLOB) AS source']) {
-    await assert.rejects(f.adapter.querySaved({ connectionId: opened.connectionId, sql }));
-  }
+  const row = f.adapter.list()[0], route = f.adapter.consoleRoute({ id: row.id, revision: row.revision });
+  assert.equal(route.credential.password, 'private-pass');
+  assert.throws(() => f.adapter.consoleRoute({ id: row.id, revision: 'other' }), /Connect to the SQL Server data source first/u);
   assert.throws(() => f.adapter.objectRequest({ ...target, object: { ...object, name: 'other' } }), /changed/);
   f.adapter.closeSaved();
   assert.equal(f.adapter.session(), null);

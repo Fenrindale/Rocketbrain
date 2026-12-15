@@ -90,7 +90,8 @@ function normalizeStoredProfiles(value) {
   return { version: 2, profiles };
 }
 
-function createJdbcProfiles({ state, isTrusted, getJavaHome }) {
+/** `read` answers what Database Explorer asks about the open connection: runJdbc, or the process of its consoles. */
+function createJdbcProfiles({ state, isTrusted, getJavaHome, read = runJdbc }) {
   const approvals = new Map();
   const captures = new Map();
   const planReviews = new Map();
@@ -361,7 +362,8 @@ function createJdbcProfiles({ state, isTrusted, getJavaHome }) {
         if (!item) throw fail('Select a current approved JDBC profile.');
         const profile = view(item);
         const credential = credentials(profile.postgresql ? { ...input, url: postgresJdbcUrl(profile.postgresql) } : input);
-        const catalog = await runJdbc({ javaHome: getJavaHome(), profile, credential, operation: 'catalog',
+        // Only a process of its own can write a driver log.
+        const catalog = await (logLevel ? runJdbc : read)({ javaHome: getJavaHome(), profile, credential, operation: 'catalog',
           signal: cancellation, logLevel, onDriverLog });
         trusted();
         if (cancellation.aborted) throw fail('The JDBC operation was cancelled.');
@@ -372,19 +374,25 @@ function createJdbcProfiles({ state, isTrusted, getJavaHome }) {
     },
     active() { return active && isTrusted() ? { id: active.profile.id, name: active.profile.name } : null; },
     connectionId() { return active && isTrusted() ? active.connectionId : null; },
+    /** The approved driver and the credentials of the open connection, for the consoles of this source. */
+    consoleRoute() {
+      trusted();
+      const { profile, credential, catalog } = current();
+      return { profile, credential: { ...credential }, database: catalog.connection.schema || catalog.connection.catalog || '' };
+    },
     catalog() { trusted(); return structuredClone(current().catalog); },
     describe(index, { signal } = {}) {
       return run(async cancellation => {
         const { profile, credential, catalog } = current();
         const table = Number.isInteger(index) && catalog.objects[index];
         if (!table) throw fail('Select a table or view from the active JDBC catalog.');
-        return runJdbc({ javaHome: getJavaHome(), profile, credential, operation: 'describe', object: table, signal: cancellation });
+        return read({ javaHome: getJavaHome(), profile, credential, operation: 'describe', object: table, signal: cancellation });
       }, signal);
     },
     query(sql, { maxRows, signal } = {}) {
       return run(cancellation => {
         const { profile, credential } = current();
-        return runJdbc({ javaHome: getJavaHome(), profile, credential, operation: 'query', sql, maxRows, signal: cancellation });
+        return read({ javaHome: getJavaHome(), profile, credential, operation: 'query', sql, maxRows, signal: cancellation });
       }, signal);
     },
     supportsPostgreSqlPlans() { return Boolean(isTrusted() && active?.profile.postgresql); },

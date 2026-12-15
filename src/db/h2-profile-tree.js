@@ -24,13 +24,7 @@ function createH2ProfileTree(vscode, { adapter }) {
       if (!opened || parent.profileId !== opened.profileId ||
           parent.profileRevision && parent.profileRevision !== opened.revision) return [];
       if (parent.kind === 'h2-profile') {
-        const console = item('New Query Console', 'h2-console:' + opened.profileId, 'h2-console', None);
-        console.parent = parent; console.iconPath = new vscode.ThemeIcon('terminal');
-        console.command = { command: 'rocketbrain.h2.newQuery', title: 'New Query Console' };
-        const disconnect = item('Disconnect', 'h2-disconnect:' + opened.profileId, 'h2-disconnect', None);
-        disconnect.parent = parent; disconnect.iconPath = new vscode.ThemeIcon('debug-disconnect');
-        disconnect.command = { command: 'rocketbrain.h2.disconnect', title: 'Disconnect' };
-        return [console, disconnect, ...opened.objects.map((object, index) => {
+        return opened.objects.map((object, index) => {
           const node = item(object.name, 'h2-object:' + opened.profileId + ':' + index,
             'h2-object', Collapsed);
           node.parent = parent; node.profileId = opened.profileId;
@@ -41,7 +35,7 @@ function createH2ProfileTree(vscode, { adapter }) {
           node.description = [object.schema, object.kind].filter(Boolean).join(' · ');
           node.command = { command: 'rocketbrain.h2.openObject', title: 'Open Data', arguments: [node.objectTarget] };
           return node;
-        })];
+        });
       }
       if (parent.kind !== 'h2-object') return [];
       return adapter.describeObject(parent.objectTarget).then(detail => detail.columns.map((column, index) => {

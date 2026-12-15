@@ -17,7 +17,7 @@ test('central PostgreSQL adapter lists and edits an approved profile without sto
     versions: [{ id, name: 'Initial driver', jar: path.resolve('postgresql.jar'),
       driverClass: 'org.postgresql.Driver', sha256: 'b'.repeat(64), size: 1024, libraries: [] }],
     postgresql: { host: '127.0.0.1', port: 5432, database: 'postgres', schema: 'public', tls: 'loopback' } }] };
-  const commands = new Map(), disposable = { dispose() {} };
+  const commands = new Map(), executed = [], disposable = { dispose() {} };
   let refreshes = 0, explorerSource;
   const vscode = {
     Uri: { file: file => ({ scheme: 'file', fsPath: file, toString: () => 'file:' + file }) },
@@ -28,7 +28,7 @@ test('central PostgreSQL adapter lists and edits an approved profile without sto
       document.languageId = languageId; return document;
     } },
     commands: { registerCommand(name, handler) { commands.set(name, handler); return disposable; },
-      executeCommand: () => undefined },
+      executeCommand: (...call) => { executed.push(call); } },
     window: { async showOpenDialog() { return [{ scheme: 'file', authority: '', fsPath: path.resolve('selected.jar') }]; },
       async showTextDocument(document) { this.activeTextEditor = { document }; },
       async showErrorMessage(message) { assert.fail(message); } },
@@ -99,32 +99,19 @@ test('central PostgreSQL adapter lists and edits an approved profile without sto
   ] });
   api.supportsPostgreSqlPlans = () => true;
   const connected = explorerSource.getChildren().find(item => item.label === 'Warehouse');
-  const firstDefault = await commands.get('rocketbrain.jdbc.openDefaultQuery')({
-    profileId: urlOnly.id, revision: urlOnly.revision });
-  const secondDefault = await commands.get('rocketbrain.jdbc.openDefaultQuery')({
-    profileId: urlOnly.id, revision: urlOnly.revision });
-  assert.equal(secondDefault, firstDefault);
-  assert.equal(vscode.window.activeTextEditor.document.languageId, 'rocketbrain-jdbc');
+  await commands.get('rocketbrain.jdbc.newQuery')();
+  assert.deepEqual(executed.filter(call => call[0] === 'rocketbrain.db.files.newConsole'), [['rocketbrain.db.files.newConsole', { profileId: urlOnly.id }]]);
   const objects = explorerSource.getChildren(connected);
-  assert.equal(objects[0].command.command, 'rocketbrain.jdbc.newQuery');
-  assert.equal(objects[1].contextValue, 'rocketbrain.jdbcObjectTable');
-  assert.equal(objects[1].command, undefined, 'selecting a row must not open its data before double-click or F4');
-  assert.equal(objects[2].contextValue, 'rocketbrain.jdbcObjectView');
-  assert.equal(objects[2].command, undefined);
+  assert.equal(objects[0].contextValue, 'rocketbrain.jdbcObjectTable');
+  assert.equal(objects[0].command, undefined, 'selecting a row must not open its data before double-click or F4');
+  assert.equal(objects[1].contextValue, 'rocketbrain.jdbcObjectView');
+  assert.equal(objects[1].command, undefined);
   await assert.rejects(adapter.save({ profile: { ...changed.profile, name: 'Stale' },
     expectedRevision: original.revision }), /changed/);
   await adapter.save({ profile: { ...urlOnly.profile, name: 'Warehouse Updated' },
     expectedRevision: urlOnly.revision });
   const errors = [];
   vscode.window.showErrorMessage = async message => { errors.push(message); };
-  api.query = () => assert.fail('A changed source must not execute SQL.');
-  assert.equal(await commands.get('rocketbrain.jdbc.run')(), undefined);
-  assert.equal(errors.length, 1);
-  assert.match(errors[0], /data source changed/u);
-  assert.equal(await commands.get('rocketbrain.jdbc.openDefaultQuery')({
-    profileId: urlOnly.id, revision: urlOnly.revision }), undefined);
-  assert.equal(errors.length, 2);
-  assert.match(errors[1], /data source changed/u);
   assert.equal(await commands.get('rocketbrain.jdbc.openProfile')({
     profileId: urlOnly.id, revision: urlOnly.revision }), undefined);
   assert.match(errors.at(-1), /data source changed/u);

@@ -2,7 +2,6 @@
 
 const { randomUUID } = require('node:crypto');
 const { examineJdbcDriver, runJdbc } = require('./jdbc');
-const { validateQuery } = require('./sql-policy');
 const { firebirdProfile, firebirdJdbcUrl, validJar } = require('./firebird-jdbc-route');
 
 const storageKey = 'rocketbrain.firebird.profiles.v1';
@@ -11,33 +10,6 @@ const fail = message => Object.assign(Error(message), { code: 'ROCKETBRAIN_FIREB
 const validId = value => typeof value === 'string' && /^[a-f0-9-]{36}$/iu.test(value);
 const hash = value => typeof value === 'string' && /^[a-f0-9]{64}$/u.test(value);
 const objectKinds = new Set(['TABLE', 'BASE TABLE', 'VIEW']);
-const identifier = '(?:"(?:[^"]|""){1,128}"|[A-Za-z][A-Za-z0-9_$]{0,127})';
-const projection = `(?:\\*|${identifier}(?:\\s*,\\s*${identifier})*)`;
-const literal = "(?:'(?:[^']|'')*'|[+-]?\\d+(?:\\.\\d+)?|TRUE|FALSE|NULL)";
-const predicate = `${identifier}\\s*(?:=|<>|!=|<=|>=|<|>)\\s*${literal}`;
-const ordering = `${identifier}(?:\\s+(?:ASC|DESC))?(?:\\s*,\\s*${identifier}(?:\\s+(?:ASC|DESC))?)*`;
-const simpleSelect = new RegExp(`^\\s*SELECT\\s+${projection}\\s+FROM\\s+(?<first>${identifier})(?:\\.(?<second>${identifier}))?` +
-  `(?:\\s+WHERE\\s+${predicate}(?:\\s+AND\\s+${predicate})*)?` +
-  `(?:\\s+ORDER\\s+BY\\s+${ordering})?\\s*;?\\s*$`, 'iu');
-const sqlName = value => value?.startsWith('"') ? value.slice(1, -1).replaceAll('""', '"') : value?.toUpperCase();
-
-function validateFirebirdSelect(sql, objects) {
-  try { validateQuery(sql, { readOnly: true, allowOptimizerHints: false }); }
-  catch (error) {
-    if (error.code === 'ROCKETBRAIN_READ_ONLY')
-      throw fail('The Firebird console accepts only simple SELECT syntax. This restriction is not a write sandbox.');
-    throw error;
-  }
-  const match = simpleSelect.exec(sql);
-  if (!match) throw fail('This Firebird console accepts one simple SELECT of an observed table or view.');
-  const schema = match.groups.second ? sqlName(match.groups.first) : null;
-  const name = sqlName(match.groups.second || match.groups.first);
-  if (!Array.isArray(objects) || !objects.some(object => objectKinds.has(object.kind) &&
-      object.name === name && (schema === null || (object.schema || '') === schema))) {
-    throw fail('Select an observed Firebird table or view before running SQL.');
-  }
-  return sql.trim().replace(/;$/u, '').trimEnd();
-}
 
 function createFirebirdDialogAdapter({ state, isTrusted = () => true, changed = () => {}, getJavaHome,
   approve = async () => false, approveSource = async () => false,
@@ -100,6 +72,8 @@ function createFirebirdDialogAdapter({ state, isTrusted = () => true, changed = 
   async function sourceApproval(profile) {
     trusted();
     const endpoint = firebirdJdbcUrl(profile), cached = sourceApprovals.get(profile.id);
+    // The database Database Explorer is connected to is read again without asking.
+    if (active?.id === profile.id && active.credential.url === endpoint) return;
     if (cached?.endpoint === endpoint && cached.expires > Date.now()) return;
     if (!await approveSource({ name: profile.name, endpoint,
       warning: 'No verified TLS or SSH is configured. Server identity is not verified; do not assume this connection is encrypted. SELECT can invoke server-side code with effects. Use a least-privilege database account on a server you trust.' })) {
@@ -202,15 +176,12 @@ function createFirebirdDialogAdapter({ state, isTrusted = () => true, changed = 
     observedObject(target);
     return detail;
   }
-  async function querySaved({ connectionId, sql }) {
+  /** The approved driver and the credentials of the open connection, for the consoles of this source. */
+  function consoleRoute({ id, revision }) {
     const opened = current();
-    if (!opened || opened.connectionId !== connectionId) throw fail('The Firebird connection changed. Open a new console.');
-    sql = validateFirebirdSelect(sql, opened.objects);
-    const saved = stored().find(item => item.id === opened.id && item.revision === opened.revision);
-    const report = await run({ javaHome: getJavaHome(), profile: saved.approved,
-      credential: opened.credential, operation: 'query', sql, maxRows: 500 });
-    if (current()?.connectionId !== connectionId) throw fail('The Firebird connection changed while running SQL.');
-    return report;
+    const saved = opened && stored().find(item => item.id === opened.id && item.revision === opened.revision);
+    if (!saved || opened.id !== id || opened.revision !== revision) throw fail('Connect to the Firebird data source first.');
+    return { profile: saved.approved, credential: { ...opened.credential }, database: opened.connection?.schema || opened.connection?.catalog || '' };
   }
   function closeSaved() { trusted(); connectGeneration++; if (active) { active = undefined; changed(); } }
   async function save({ profile, expectedRevision, rememberPassword }) {
@@ -249,8 +220,8 @@ function createFirebirdDialogAdapter({ state, isTrusted = () => true, changed = 
     });
   }
   return { list, normalize: firebirdProfile, test, save, remove, openSaved, session,
-    objectRequest, describeObject, querySaved, closeSaved,
+    objectRequest, describeObject, consoleRoute, closeSaved,
     dispose() { disposed = true; connectGeneration++; active = undefined; approvals.clear(); sourceApprovals.clear(); } };
 }
 
-module.exports = { createFirebirdDialogAdapter, validateFirebirdSelect, storageKey, driverClass };
+module.exports = { createFirebirdDialogAdapter, storageKey, driverClass };
