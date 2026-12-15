@@ -169,11 +169,15 @@ test('Desktop projection preserves Java, database, navigation, settings and upda
     ['rocketbrain.databases', 'rocketbrain.schemaCatalog', 'rocketbrain.connections']);
   assert.equal(contributes.views['rocketbrain-database'].find(view => view.id === 'rocketbrain.connections').when,
     'rocketbrain.workspaceMode == all');
+  // The workbench draws DataGrip's Database Explorer toolbar. The extension's buttons leave it, and their commands stay for Find Action.
+  assert.deepEqual(contributes.menus['view/title'].filter(entry => /\bview == rocketbrain\.databases\b/.test(entry.when || '')), []);
+  assert.ok(contributes.menus['view/title'].some(entry => entry.submenu === 'rocketbrain.db.schemaToolsMenu' &&
+    entry.when.startsWith('view == rocketbrain.schemaCatalog && ')));
   for (const command of ['rocketbrain.db.explorer.newObject', 'rocketbrain.connections.openDedicatedConsole',
     'rocketbrain.connections.edit', 'rocketbrain.connections.refresh', 'rocketbrain.connections.import',
     'rocketbrain.connections.export', 'rocketbrain.connections.disconnect', 'rocketbrain.jdbc.addDriver']) {
-    assert.ok(contributes.menus['view/title'].some(entry => entry.command === command &&
-      entry.when.includes('view == rocketbrain.databases')), command);
+    assert.ok(commands.has(command), command);
+    assert.ok(!(contributes.menus.commandPalette || []).some(entry => entry.command === command && entry.when === 'false'), command);
   }
   assert.ok(!contributes.menus['view/title'].some(entry =>
     entry.command === 'rocketbrain.connections.add' && entry.when.includes('view == rocketbrain.databases')),

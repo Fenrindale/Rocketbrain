@@ -11,6 +11,15 @@ function desktopMenuEntry(entry) {
   return [primary];
 }
 
+// Database Explorer's toolbar is DataGrip's, drawn by the workbench (desktop/workbench/rocketbrainTitlebar.ts); the extension's
+// own buttons leave it. One shared with Schema Catalog stays there.
+function databaseExplorerTitle(entry) {
+  const when = entry.when || '';
+  if (!/\bview == rocketbrain\.databases\b/.test(when)) return [entry];
+  const shared = '(view == rocketbrain.databases || view == rocketbrain.schemaCatalog)';
+  return when.includes(shared) ? [{ ...entry, when: when.replace(shared, 'view == rocketbrain.schemaCatalog') }] : [];
+}
+
 function desktopKeybinding(binding) {
   if (isDesktopExcludedContribution(binding.command)) return false;
   if (['rocketbrain.searchEverywhere', 'rocketbrain.runQuery'].includes(binding.command)) return false;
@@ -101,7 +110,7 @@ function applyDesktopExtensionProfile(manifest) {
   }
   contributions.keybindings = (contributions.keybindings || []).filter(desktopKeybinding);
   contributions.menus = Object.fromEntries(Object.entries(contributions.menus || {})
-    .map(([id, entries]) => [id, entries.flatMap(desktopMenuEntry)])
+    .map(([id, entries]) => [id, entries.flatMap(desktopMenuEntry).flatMap(entry => id === 'view/title' ? databaseExplorerTitle(entry) : [entry])])
     .filter(([, entries]) => entries.length > 0));
   contributeCopyReference(contributions);
   contributions.viewsWelcome = (contributions.viewsWelcome || [])

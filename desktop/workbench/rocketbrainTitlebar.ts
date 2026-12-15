@@ -1040,6 +1040,8 @@ Registry.as<{ registerDefaultConfigurations(defaults: { overrides: Record<string
 		'editor.bracketPairColorization.enabled': false,
 		// Their Tools > Diff & Merge leaves Context lines at 4.
 		'diffEditor.hideUnchangedRegions.contextLineCount': 4,
+		// Their side-by-side viewer keeps its two columns in a narrow editor.
+		'diffEditor.useInlineViewWhenSpaceIsLimited': false,
 		// Their Code Completion > Popup leaves Insert selected suggestion by pressing space, dot, or other context-dependent
 		// keys off: a dot or a space is typed, not used to accept the suggestion.
 		'editor.acceptSuggestionOnCommitCharacter': false,
@@ -1358,6 +1360,29 @@ MenuRegistry.appendMenuItems([
 	{ id: activeToolWindowMenu, item: { group: 'navigation', order: 3, command: { id: 'rocketbrain.desktop.activeToolViewMode', title: 'View Mode...' } } },
 	{ id: layoutsMenu, item: { group: 'save', order: 0, command: { id: 'rocketbrain.desktop.saveNewLayout', title: 'Save Current Layout as New' } } },
 ]);
+// Database Explorer's toolbar, as DataGrip and the Database tool window of IntelliJ IDEA have it (orig-dg/tree-header-0217.json):
+// New, Data Sources… | Refresh, Deactivate | Jump to Query Console…, Edit Data, DDL, Compare Schema Structure | View Options.
+// Rocketbrain compares schema snapshots and not two selected objects, so Compare Schema Structure stays off, as its row in the
+// context menu does. The desktop profile leaves the extension's own buttons out of this toolbar (desktop/extension-profile.cjs);
+// the groups are drawn by rocketbrainWorkbench.css.
+CommandsRegistry.registerCommand('rocketbrain.desktop.compareSchemaStructure', () => undefined);
+{
+	const trusted = ContextKeyExpr.equals('isWorkspaceTrusted', true), source = ContextKeyExpr.and(trusted, ContextKeyExpr.equals('rocketbrain.connections.sourceSelected', true));
+	const rows: [string, string, string | undefined, typeof trusted | undefined][] = [
+		['rocketbrain.db.explorer.newObject', 'New', 'add', trusted],
+		['rocketbrain.desktop.dataSourcesDialog', 'Data Sources…', 'database', undefined],
+		['rocketbrain.db.explorer.refresh', 'Refresh', 'refresh', trusted],
+		['rocketbrain.db.explorer.disconnectSource', 'Deactivate', 'debug-disconnect', source],
+		['rocketbrain.connections.selectSourceConsole', 'Jump to Query Console…', 'terminal', source],
+		['rocketbrain.db.explorer.editData', 'Edit Data', 'table', ContextKeyExpr.and(trusted, ContextKeyExpr.equals('rocketbrain.databaseTableSelected', true))],
+		['rocketbrain.db.explorer.goToDdl', 'DDL', undefined, trusted],
+		['rocketbrain.desktop.compareSchemaStructure', 'Compare Schema Structure', 'diff', ContextKeyExpr.false()],
+		['rocketbrain.schemaCatalog.viewOptions', 'View Options', 'eye', undefined],
+	];
+	MenuRegistry.appendMenuItems(rows.map(([id, title, icon, precondition], order) => ({ id: MenuId.ViewTitle, item: {
+		group: 'navigation', order, when: ContextKeyExpr.equals('view', 'rocketbrain.databases'),
+		command: { id, title, ...icon ? { icon: { id: icon } } : {}, ...precondition ? { precondition } : {} } } })));
+}
 
 class RocketbrainWorkbench {
 	private readonly disposables = new DisposableStore();

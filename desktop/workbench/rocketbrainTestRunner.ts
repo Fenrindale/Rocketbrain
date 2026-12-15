@@ -138,11 +138,11 @@ export function createTestRunner(host: TestRunnerHost, runId: string, live: () =
 		return { out, children };
 	};
 	const select = (id: string, reveal = true) => { chosen = id; draw(); if (reveal) tree.querySelector<HTMLElement>('.rb-tr-row.rb-selected')?.scrollIntoView?.({ block: 'nearest' }); };
-	// What the console shows for a node: the whole output for the run, its own output and failure for a test, those of its tests for a suite.
+	// What the console shows for a node: its own output, reason and failure, and then those of everything under it. Nothing chosen is the run.
 	const piece = (id: string, value: string, severity = 0): DebugConsoleElement => ({ getId: () => `${id}:${value.length}`, value, severity, toString: () => value });
 	const textOf = (item: TestRunnerNode | undefined, children: Map<string, TestRunnerNode[]>): DebugConsoleElement[] => {
 		if (!run) return [];
-		if (!item || item.kind === 'project' && run.nodes.filter(each => each.kind === 'project').length < 2) return run.output ? [piece('run', run.output)] : [];
+		if (!item) { const all = run.nodes.filter(each => each.kind === 'project').flatMap(each => textOf(each, children)); return all.length || !run.output ? all : [piece('run', run.output)]; }
 		const own = [...item.output ? [piece(`${item.id}:out`, item.output)] : [], ...item.reason ? [piece(`${item.id}:reason`, `${item.reason}\n`)] : [],
 			...item.failure ? [piece(`${item.id}:failure`, testRunnerFailureText(item.failure), 3)] : []];
 		return item.kind === 'test' ? own : [...own, ...(children.get(item.id) ?? []).flatMap(child => textOf(child, children))];

@@ -5704,6 +5704,26 @@
 	margin-right: 0;
 }
 
+/* Database Explorer's toolbar groups, as in DataGrip: New, Data Sources… | Refresh, Deactivate | Jump to Query Console…, Edit Data,
+   DDL, Compare Schema Structure | View Options. DDL is a text button. */
+.monaco-workbench.rb-workbench .pane-composite-part.rb-database-explorer-row .pane-header .actions .action-item:has(> .action-label:is([aria-label^="Data Sources"], [aria-label^="Deactivate"], [aria-label^="Compare Schema Structure"])) {
+	display: flex;
+	align-items: center;
+}
+.monaco-workbench.rb-workbench .pane-composite-part.rb-database-explorer-row .pane-header .actions .action-item:has(> .action-label:is([aria-label^="Data Sources"], [aria-label^="Deactivate"], [aria-label^="Compare Schema Structure"]))::after {
+	content: '';
+	width: 1px;
+	height: 16px;
+	margin: 0 4px;
+	background: var(--vscode-menu-separatorBackground, rgba(128, 128, 128, 0.35));
+}
+.monaco-workbench.rb-workbench .pane-composite-part.rb-database-explorer-row .pane-header .actions .action-label[aria-label^="DDL"] {
+	width: auto;
+	padding: 0 6px;
+	font-size: 12px;
+	line-height: 22px;
+}
+
 /* Database Explorer alone: its buttons are the row under the header, so the part header leaves them out. */
 .monaco-workbench.rb-workbench .pane-composite-part.rb-database-explorer-row > .composite.title > .title-actions {
 	display: none !important;

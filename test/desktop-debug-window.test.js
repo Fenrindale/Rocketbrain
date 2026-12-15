@@ -196,9 +196,9 @@ test('a test run shows the test runner of IntelliJ IDEA in its Run tab: buttons,
     : `${(item.querySelector(':scope > button') ?? item).disabled ? '(off) ' : ''}${((item.querySelector(':scope > button') ?? item).querySelector('span') ?? item.querySelector(':scope > button') ?? item).textContent}`));
   await page.evaluate(() => {
     const node = (id, parentId, kind, label, status, durationMs, more = {}) => ({ id, parentId, kind, label, status, durationMs, output: '', failure: null, order: Number(id.slice(1)), ...more });
-    const run = { id: 'r1', title: 'demo in ps-tests', state: 'completed', startedAt: 1000, endedAt: 1890, runningNodeId: null, output: 'the whole output\n', nodes: [
-      node('n0', null, 'project', 'demo', 'failed', null), node('n1', 'n0', 'suite', 'CalcTest', 'failed', null, { className: 'demo.CalcTest' }),
-      node('n2', 'n1', 'test', 'laterCase', 'skipped', 0, { methodName: 'laterCase' }), node('n3', 'n1', 'test', 'addsTwoNumbers', 'passed', 3, { methodName: 'addsTwoNumbers' }),
+    const run = { id: 'r1', title: 'demo in ps-tests', state: 'completed', startedAt: 1000, endedAt: 1890, runningNodeId: null, output: 'before the tests\ndoubling\n', nodes: [
+      node('n0', null, 'project', 'demo', 'failed', null, { output: 'before the tests\n' }), node('n1', 'n0', 'suite', 'CalcTest', 'failed', null, { className: 'demo.CalcTest' }),
+      node('n2', 'n1', 'test', 'laterCase', 'skipped', 0, { methodName: 'laterCase', reason: 'not ready' }), node('n3', 'n1', 'test', 'addsTwoNumbers', 'passed', 3, { methodName: 'addsTwoNumbers' }),
       node('n4', 'n1', 'test', 'doublesANumber', 'failed', 5, { methodName: 'doublesANumber', output: 'doubling\n', failure: { message: 'expected:<8> but was:<12>', expected: '8', actual: '12',
         stack: 'java.lang.AssertionError: expected:<8> but was:<12>\n\tat org.junit.Assert.fail(Assert.java:89)\n\tat demo.CalcTest.doublesANumber(CalcTest.java:17)' } })] };
     maker.answer({ 'rocketbrain.java.testRunner.state': { run, history: [{ id: 'r1', title: 'demo in ps-tests', startedAt: 1000 }, { id: 'r0', title: 'CalcTest', startedAt: 500 }] } });
@@ -211,7 +211,8 @@ test('a test run shows the test runner of IntelliJ IDEA in its Run tab: buttons,
   assert.equal(await page.$eval('.rb-dbg-run-tabs .rb-dbg-tab-icon', item => item.classList.contains('codicon-error')), true);
   assert.deepEqual(await texts('.rb-tr-row'), ['demo890 ms', 'CalcTest8 ms', 'laterCase0 ms', 'addsTwoNumbers3 ms', 'doublesANumber5 ms']);
   assert.equal((await texts('.rb-tr-status'))[0], '1 test failed, 1 passed, 1 ignored3 tests total, 890 ms');
-  assert.deepEqual(await texts('.rb-dbg-line'), ['the whole output', '']);
+  // The root shows the output of no test, then what every test under it says: the reason it was ignored, its output, its failure.
+  assert.deepEqual((await texts('.rb-dbg-line')).slice(0, 7), ['before the tests', 'not ready', 'doubling', 'java.lang.AssertionError: ', 'Expected :8', 'Actual   :12', '<Click to see difference>']);
   // A failed test shows its output, the values that differ with the link to the comparison, and its stack.
   await page.click('.rb-tr-row:has-text("doublesANumber")'); await settle();
   assert.deepEqual(await texts('.rb-dbg-line'), ['doubling', 'java.lang.AssertionError: ', 'Expected :8', 'Actual   :12', '<Click to see difference>', '', '\tat org.junit.Assert.fail(Assert.java:89)', '\tat demo.CalcTest.doublesANumber(CalcTest.java:17)', '']);

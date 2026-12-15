@@ -412,4 +412,4 @@ function registerJavaContextLaunch(vscode,{java,testing,getMode = ()=>'intellij'
 }
 
 module.exports = {RUN_CONTEXT,DEBUG_CONTEXT,RUN_TEST_CONTEXT,GUTTER_LAUNCH,GUTTER_TARGETS,
-  mainAtCursor,mainCodeLensOffsets,sourceScopes,testsAtCursor,registerJavaContextLaunch};
+  annotatedTests,fileClass,mainAtCursor,mainCodeLensOffsets,sourceScopes,testsAtCursor,registerJavaContextLaunch};

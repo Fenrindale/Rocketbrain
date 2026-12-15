@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const {pathToFileURL} = require('node:url');
-const {projectTestRows,registerProjectTests,rowTests,testClasses} = require('../src/java/project-tests-vscode');
+const {projectTestRows,registerProjectTests,rowTests,sourceTestClass,testClasses} = require('../src/java/project-tests-vscode');
 
 const app = path.resolve('/work/app'), root = path.join(app, 'src', 'test', 'java');
 const file = (...parts) => path.join(root, ...parts);
@@ -28,6 +28,33 @@ test('each folder and file with tests gets the name IntelliJ IDEA gives its run 
   const rows = new Map(projectTestRows(snapshot(), target => target));
   assert.deepEqual([...rows.keys()], [file('demo', 'CalcTest.java'), file('demo'), root, path.dirname(root), path.join(app, 'src'), app, file('demo', 'deep', 'DeepTest.java'), file('demo', 'deep')]);
   assert.equal(rows.get(path.join(app, 'src')), 'All Tests');
+});
+
+test('the rows come from the test sources before the first discovery, and follow them as they change', async () => {
+  const junit = (name, pack) => `package ${pack};\nimport org.junit.Test;\npublic class ${name} { @Test public void runs() {} }\n`;
+  const text = new Map([[file('demo', 'CalcTest.java'), junit('CalcTest', 'demo')],
+    [file('demo', 'Helper.java'), 'package demo;\npublic class Helper {}\n'],
+    [file('demo', 'Misplaced.java'), junit('Misplaced', 'other.place')]]);
+  assert.deepEqual(sourceTestClass(file('demo', 'CalcTest.java'), text.get(file('demo', 'CalcTest.java')), { id: 'x' }),
+    { file: file('demo', 'CalcTest.java'), root, packages: ['demo'], project: { id: 'x' }, name: 'CalcTest' });
+  const at = target => ({ scheme: 'file', fsPath: target, toString: () => uri(target) });
+  const sent = [], watch = {};
+  const vscode = { Uri: { file: at, parse: value => at(require('node:url').fileURLToPath(value)) }, window: {},
+    commands: { registerCommand: () => ({ dispose() {} }), executeCommand: async (_id, value) => { sent.push(value.rows); } },
+    workspace: { isTrusted: true, getWorkspaceFolder: () => ({ name: 'app', uri: at(app) }), findFiles: async () => [...text.keys()].map(at),
+      createFileSystemWatcher: () => ({ dispose() {}, onDidCreate: next => { watch.create = next; return { dispose() {} }; },
+        onDidChange: next => { watch.change = next; return { dispose() {} }; }, onDidDelete: next => { watch.remove = next; return { dispose() {} }; } }),
+      fs: { readFile: async target => { if (!text.has(target.fsPath)) throw Error('gone'); return Buffer.from(text.get(target.fsPath)); } } } };
+  const tools = registerProjectTests(vscode, { testing: { snapshot: () => ({ state: 'stale', projects: [], tests: [] }) } });
+  await tools.ready;
+  const rows = new Map(sent.at(-1));
+  assert.deepEqual([rows.get(uri(file('demo', 'CalcTest.java'))), rows.get(uri(file('demo'))), rows.get(uri(root)), rows.get(uri(app))],
+    ['CalcTest', "Tests in 'demo'", 'All Tests', 'All Tests']);
+  assert.deepEqual([rows.has(uri(file('demo', 'Helper.java'))), rows.has(uri(file('demo', 'Misplaced.java')))], [false, false]);
+  text.delete(file('demo', 'CalcTest.java')); watch.remove(at(file('demo', 'CalcTest.java')));
+  await new Promise(resolve => setTimeout(resolve, 400));
+  assert.deepEqual(sent.at(-1), []);
+  tools.dispose();
 });
 
 test('the commands run the classes under a Project row, discover again first when a run left discovery stale, and tell the workbench the rows', async () => {

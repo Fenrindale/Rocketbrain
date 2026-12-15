@@ -114,10 +114,10 @@ function createTestResultsStore() {
     if (!run || run.state !== 'running') return false;
     const text = (typeof value === 'string' ? value : String(value ?? '')).slice(-MAX_OUTPUT);
     run.output = (run.output + text).slice(-MAX_OUTPUT);
-    if (projectId && testId) {
-      const node = run.nodes.get(nodeId(projectId, testId));
-      if (node) node.output = (node.output + text).slice(-MAX_OUTPUT);
-    }
+    // Output of no test belongs to its project: the console of the root shows it before that of the tests.
+    const node = projectId && testId && run.nodes.get(nodeId(projectId, testId)) || projectId && run.nodes.get(nodeId(projectId, '@project')) ||
+      [...run.nodes.values()].find(item => item.kind === 'project');
+    if (node) node.output = (node.output + text).slice(-MAX_OUTPUT);
     changed();
     return true;
   }

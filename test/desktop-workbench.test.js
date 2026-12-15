@@ -16889,7 +16889,19 @@ test('confirmations use the in-window dialog by default, as IntelliJ draws its o
   // The registration runs in its own realm, so compare plain copies.
   assert.deepEqual(JSON.parse(JSON.stringify(workbench.configurationDefaults)),
     [{ overrides: { 'window.dialogStyle': 'custom', 'workbench.tree.expandMode': 'doubleClick',
-      'workbench.list.openMode': 'doubleClick', 'workbench.editor.enablePreview': false, 'editor.bracketPairColorization.enabled': false, 'diffEditor.hideUnchangedRegions.contextLineCount': 4,
+      'workbench.list.openMode': 'doubleClick', 'workbench.editor.enablePreview': false, 'editor.bracketPairColorization.enabled': false, 'diffEditor.hideUnchangedRegions.contextLineCount': 4, 'diffEditor.useInlineViewWhenSpaceIsLimited': false,
       'editor.acceptSuggestionOnCommitCharacter': false, 'breadcrumbs.filePath': 'off', 'editor.foldingImportsByDefault': true, 'terminal.integrated.tabs.enabled': false, 'editor.wordWrapColumn': 120, 'editor.rulers': [120],
       'window.confirmBeforeClose': 'keyboardOnly' } }]);
+});
+
+test('Database Explorer has the toolbar of DataGrip, in its order', () => {
+  const workbench = createWorkbench('database');
+  const rows = workbench.menus.filter(row => row.id === 'view-title').map(row => row.item);
+  assert.deepEqual(rows.map(item => [item.command.title, item.command.id, item.command.icon?.id ?? null]), [
+    ['New', 'rocketbrain.db.explorer.newObject', 'add'], ['Data Sources…', 'rocketbrain.desktop.dataSourcesDialog', 'database'],
+    ['Refresh', 'rocketbrain.db.explorer.refresh', 'refresh'], ['Deactivate', 'rocketbrain.db.explorer.disconnectSource', 'debug-disconnect'],
+    ['Jump to Query Console…', 'rocketbrain.connections.selectSourceConsole', 'terminal'], ['Edit Data', 'rocketbrain.db.explorer.editData', 'table'],
+    ['DDL', 'rocketbrain.db.explorer.goToDdl', null], ['Compare Schema Structure', 'rocketbrain.desktop.compareSchemaStructure', 'diff'],
+    ['View Options', 'rocketbrain.schemaCatalog.viewOptions', 'eye']]);
+  assert.deepEqual(rows.map(item => [item.group, item.order]), rows.map((_item, order) => ['navigation', order]));
 });

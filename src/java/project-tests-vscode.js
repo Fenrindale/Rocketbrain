@@ -3,9 +3,11 @@
 // The tests of a Project view row. IntelliJ IDEA offers Run 'CalcTest' on a test class file, Run 'Tests in 'demo''
 // on a package and Run 'All Tests' on a source root or a module, each also under Ctrl+Shift+F10, and no run rows on
 // a row without tests (docs/desktop-03040-project-tests.md). The workbench names those rows from the table this
-// module sends after each discovery; the commands run the discovered test classes under the row.
+// module sends. The table comes from the test sources as soon as the project opens, as in IntelliJ IDEA, and from each
+// discovery; the commands run the discovered test classes under the row.
 const path = require('node:path');
 const {fileURLToPath} = require('node:url');
+const {annotatedTests, fileClass} = require('./context-launch-vscode');
 
 const PROJECT_TESTS = 'rocketbrain.desktop.projectTests';
 const PROJECT_FOCUS = 'rocketbrain.desktop.projectFocus';
@@ -13,10 +15,32 @@ const RUN = 'rocketbrain.java.runProjectTests';
 const DEBUG = 'rocketbrain.java.debugProjectTests';
 const COVERAGE = 'rocketbrain.java.coverageProjectTests';
 const MAX_ROWS = 20000;
+// The sources discovery reads (src/java/testing-vscode.js).
+const TEST_SOURCES = '**/src/test/**/*.java';
+const NOT_SOURCES = '**/{node_modules,target,build,out,bin,.git,.gradle}/**';
+const MAX_SOURCES = 5000;
 
 const filePath = uri => { try { return typeof uri === 'string' && uri.startsWith('file:') ? fileURLToPath(uri) : null; } catch { return null; } };
 const within = (root, file) => { const relative = path.relative(root, file); return relative === '' || !!relative && !relative.startsWith('..') && !path.isAbsolute(relative); };
 const same = (a, b) => process.platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b;
+
+// The folder the packages of a file start from; null when the folders are not those packages.
+function sourceRoot(file, packages) {
+  let root = path.dirname(file);
+  for (const part of [...packages].reverse()) {
+    if (!same(path.basename(root), part)) return null;
+    root = path.dirname(root);
+  }
+  return root;
+}
+
+// The test class a source file holds, read from its text.
+function sourceTestClass(file, source, project) {
+  if (!annotatedTests(source)) return null;
+  const { name, mainClass } = fileClass(source, file), packages = mainClass.split('.').slice(0, -1);
+  const root = sourceRoot(file, packages);
+  return root && { file, root, packages, project, name };
+}
 
 // The top-level test classes, each with its file, the source root its package starts from, and its project.
 function testClasses(snapshot) {
@@ -27,11 +51,7 @@ function testClasses(snapshot) {
     const file = filePath(test.uri), project = projects.get(test.projectId);
     if (!file || !project || !test.nativeId) continue;
     const packages = test.className.split('.').slice(0, -1);
-    let root = path.dirname(file);
-    for (const part of [...packages].reverse()) {
-      if (!same(path.basename(root), part)) { root = null; break; }
-      root = path.dirname(root);
-    }
+    const root = sourceRoot(file, packages);
     if (!root) continue;
     result.push({ file, root, packages, project, nativeId: test.nativeId, name: path.basename(file, path.extname(file)) });
   }
@@ -45,8 +65,7 @@ function rowTests(classes, target) {
   const [first] = chosen;
   if (chosen.every(item => same(item.file, target))) return { row: first.name, run: first.name, classes: chosen };
   const projects = new Set(chosen.map(item => item.project.id));
-  const inside = chosen.filter(item => within(item.root, target) && !same(item.root, target));
-  if (inside.length === chosen.length && projects.size === 1) {
+  if (chosen.every(item => same(item.root, first.root) && within(item.root, target) && !same(item.root, target))) {
     const depth = path.relative(first.root, target).split(path.sep).length;
     const name = first.packages.slice(0, depth).join('.');
     return { row: `Tests in '${name}'`, run: `${name} in ${first.project.label}`, classes: chosen };
@@ -55,8 +74,9 @@ function rowTests(classes, target) {
 }
 
 // Every folder and file that holds tests, from the test classes up to the project folders.
-function projectTestRows(snapshot, toUri) {
-  const classes = testClasses(snapshot), seen = new Set(), rows = [];
+function projectTestRows(snapshot, toUri, sources = []) {
+  const found = testClasses(snapshot), seen = new Set(), rows = [];
+  const classes = [...found, ...sources.filter(item => !found.some(entry => same(entry.file, item.file)))];
   const add = target => {
     const key = process.platform === 'win32' ? target.toLowerCase() : target;
     if (seen.has(key) || rows.length >= MAX_ROWS) return;
@@ -76,15 +96,35 @@ function projectTestRows(snapshot, toUri) {
 }
 
 function registerProjectTests(vscode, { testing }) {
-  let disposed = false, sent = '';
+  let disposed = false, sent = '', timer;
+  const sources = new Map(), changed = new Set();
   const toUri = target => vscode.Uri.file(target).toString();
   const publish = snapshot => {
     if (disposed) return;
-    const rows = vscode.workspace.isTrusted ? projectTestRows(snapshot, toUri) : [];
+    const rows = vscode.workspace.isTrusted ? projectTestRows(snapshot, toUri, [...sources.values()]) : [];
     const text = JSON.stringify(rows);
     if (text === sent) return;
     sent = text;
     void Promise.resolve(vscode.commands.executeCommand(PROJECT_TESTS, { rows })).catch(() => {});
+  };
+  const read = async uri => {
+    const file = uri.fsPath, folder = vscode.workspace.getWorkspaceFolder(uri);
+    let found = null;
+    try { if (folder) found = sourceTestClass(file, Buffer.from(await vscode.workspace.fs.readFile(uri)).toString('utf8'),
+      { id: folder.uri.toString(), label: folder.name, workspace: folder.uri.fsPath }); } catch { /* The file went away, or is not text. */ }
+    if (found) sources.set(file, found); else sources.delete(file);
+  };
+  const readAll = async uris => {
+    for (let at = 0; at < uris.length && !disposed; at += 32) await Promise.all(uris.slice(at, at + 32).map(read));
+    publish(testing.snapshot());
+  };
+  const scan = async () => {
+    if (disposed || !vscode.workspace.isTrusted || !vscode.workspace.findFiles) return;
+    await readAll(await vscode.workspace.findFiles(TEST_SOURCES, NOT_SOURCES, MAX_SOURCES));
+  };
+  const again = uri => {
+    changed.add(uri.toString()); clearTimeout(timer);
+    timer = setTimeout(() => { const uris = [...changed].map(text => vscode.Uri.parse(text)); changed.clear(); if (vscode.workspace.isTrusted) void readAll(uris); }, 300);
   };
   const targetOf = async item => {
     const uri = item?.resourceUri ?? (item?.scheme ? item : typeof item === 'string' ? vscode.Uri.parse(item) : undefined)
@@ -107,12 +147,15 @@ function registerProjectTests(vscode, { testing }) {
       catch (error) { if (!disposed) void vscode.window.showErrorMessage('Rocketbrain Java: ' + error.message); }
     }));
   const listening = testing.onDidDiscover?.(publish);
-  const trust = vscode.workspace.onDidGrantWorkspaceTrust?.(() => publish(testing.snapshot()));
+  const trust = vscode.workspace.onDidGrantWorkspaceTrust?.(() => { publish(testing.snapshot()); void scan().catch(() => {}); });
+  const watcher = vscode.workspace.createFileSystemWatcher?.(TEST_SOURCES);
+  const watching = watcher ? [watcher, watcher.onDidCreate(again), watcher.onDidChange(again), watcher.onDidDelete(again)] : [];
   publish(testing.snapshot());
-  return { rows: () => projectTestRows(testing.snapshot(), toUri), dispose() {
-    disposed = true;
-    for (const item of [...commands, listening, trust]) item?.dispose();
+  const ready = scan().catch(() => {});
+  return { ready, rows: () => projectTestRows(testing.snapshot(), toUri, [...sources.values()]), dispose() {
+    disposed = true; clearTimeout(timer);
+    for (const item of [...commands, listening, trust, ...watching]) item?.dispose();
   } };
 }
 
-module.exports = { PROJECT_TESTS, PROJECT_FOCUS, RUN, DEBUG, COVERAGE, testClasses, rowTests, projectTestRows, registerProjectTests };
+module.exports = { PROJECT_TESTS, PROJECT_FOCUS, RUN, DEBUG, COVERAGE, sourceTestClass, testClasses, rowTests, projectTestRows, registerProjectTests };

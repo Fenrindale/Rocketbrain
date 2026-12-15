@@ -31,6 +31,7 @@ test('run results keep a session-bound project tree, failure detail, and exact r
   assert.deepEqual(store.targets(id,'one',nodeId('one','pass')),['native-pass']);
   assert.equal(snapshot.nodes.find(node=>node.id===nodeId('one','fail')).failure.expected,'7');
   assert.equal(snapshot.output,'failure output');
+  assert.equal(snapshot.nodes.find(node=>node.id===nodeId('one','@project')).output,'failure output','output of no test belongs to the project');
   assert.equal(store.record(id,'one',{type:'finished',state:'passed',test:failing}),false);
   store.dispose();
 });
