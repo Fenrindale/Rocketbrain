@@ -131,15 +131,30 @@ module.exports = oneShot.slice(0, boundary).replace(reader, () => reader + '    
         int count = 0;
         long bytes = 0;
         boolean more = false;
+        if (skip < 0) {
+            // The last rows: everything is read, and only the end is kept.
+            java.util.ArrayDeque<String[]> kept = new java.util.ArrayDeque<>();
+            for (; !live.stopped && result.next(); count++) {
+                String[] values = new String[width];
+                for (int i = 0; i < width; i++) { values[i] = shown(result, i + 1, types[i], names[i]); bytes += size(values[i]); }
+                kept.add(values);
+                while (kept.size() > maxRows || kept.size() > 1 && bytes > maxBytes) for (String value : kept.remove()) bytes -= size(value);
+            }
+            for (String[] values : kept) say(id, "R", values);
+            say(id, "Z", "false", String.valueOf(count - kept.size()));
+            return;
+        }
         while (!live.stopped && result.next()) {
             if (count++ < skip) continue;
             if (count - skip > maxRows || bytes > maxBytes) { more = true; break; }
             String[] values = new String[width];
-            for (int i = 0; i < width; i++) { values[i] = shown(result, i + 1, types[i], names[i]); bytes += values[i] == null ? 4 : values[i].length(); }
+            for (int i = 0; i < width; i++) { values[i] = shown(result, i + 1, types[i], names[i]); bytes += size(values[i]); }
             say(id, "R", values);
         }
         say(id, "Z", Boolean.toString(more));
     }
+
+    private static int size(String value) { return value == null ? 4 : value.length(); }
 
     private static void warnings(String id, java.sql.SQLWarning first) {
         int count = 0;
@@ -153,7 +168,7 @@ module.exports = oneShot.slice(0, boundary).replace(reader, () => reader + '    
         try (Statement statement = connection.createStatement()) {
             // Braces and colons belong to the database, not to JDBC.
             maybe(() -> { statement.setEscapeProcessing(false); return true; }, false);
-            maybe(() -> { statement.setMaxRows(skip + maxRows + 1); return true; }, false);
+            if (skip >= 0) maybe(() -> { statement.setMaxRows(skip + maxRows + 1); return true; }, false);
             live.running = statement;
             if (live.stopped) throw new SQLException("The statement was cancelled.", "57014");
             if (!live.automatic()) live.dirty = true;
@@ -214,10 +229,17 @@ module.exports = oneShot.slice(0, boundary).replace(reader, () => reader + '    
                 if (++count > limit) break;
                 say(id, "F", found.getString("TABLE_CAT"), found.getString("TABLE_SCHEM"), found.getString("TABLE_NAME"), found.getString("COLUMN_NAME"),
                     found.getString("DATA_TYPE"), found.getString("TYPE_NAME"), found.getString("COLUMN_SIZE"), found.getString("DECIMAL_DIGITS"),
-                    found.getString("IS_NULLABLE"), maybe(() -> found.getString("COLUMN_DEF"), null));
+                    found.getString("IS_NULLABLE"), maybe(() -> found.getString("COLUMN_DEF"), null),
+                    maybe(() -> found.getString("IS_AUTOINCREMENT"), null), maybe(() -> found.getString("IS_GENERATEDCOLUMN"), null));
             }
         }
         say(id, "Z", Boolean.toString(count > limit));
+    }
+
+    private static void keys(String id, Connection connection, String catalog, String schema, String table) throws Exception {
+        try (ResultSet found = connection.getMetaData().getPrimaryKeys(catalog, schema, table)) {
+            for (int count = 0; count < 100 && found.next(); count++) say(id, "N", found.getString("COLUMN_NAME"));
+        }
     }
 
     private static String present(String text) { return text.isEmpty() ? null : text; }
@@ -242,6 +264,7 @@ module.exports = oneShot.slice(0, boundary).replace(reader, () => reader + '    
             case "report" -> report(id, connection, fields);
             case "tables" -> tables(id, connection, present(fields[0]), present(fields[1]), Integer.parseInt(fields[2]));
             case "columns" -> columns(id, connection, present(fields[0]), present(fields[1]), present(fields[2]), Integer.parseInt(fields[3]));
+            case "keys" -> keys(id, connection, present(fields[0]), present(fields[1]), fields[2]);
             case "run" -> execute(live, id, fields[0], Integer.parseInt(fields[1]), Integer.parseInt(fields[2]), Long.parseLong(fields[3]));
             case "commit" -> { if (!connection.getAutoCommit()) connection.commit(); live.dirty = false; }
             case "rollback" -> { if (!connection.getAutoCommit()) connection.rollback(); live.dirty = false; }

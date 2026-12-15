@@ -12,33 +12,35 @@ class ThemeIcon { constructor(id) { this.id = id; } }
 const vscode = { EventEmitter, TreeItem, ThemeIcon, workspace: { isTrusted: true },
   TreeItemCollapsibleState: { None: 0, Collapsed: 1, Expanded: 2 } };
 
-test('a saved SQLite source connects from its row and opens the tables of its own file alone', async t => {
-  const saved = { id: 'saved-sqlite', profile: { id: 'saved-sqlite', name: 'Owned SQLite', file: 'C:\\owned\\probe.sqlite', connectionType: 'default' } };
-  let file = null, revision = 'revision-1';
-  const reads = [];
-  const object = (name, kind) => ({ name, kind, columns: [], keys: [], indexes: [], foreignKeys: [], checks: [], triggers: [] });
-  const sqlite = { file: () => file, source: () => file && { name: 'probe.sqlite', snapshotSha256: 'snapshot-sha' },
-    catalog: async () => ({ objects: [{ name: 'probe', kind: 'table' }, { name: 'view_probe', kind: 'view' }] }) };
-  const source = createSqliteProfileTree(vscode, { adapter: { list: () => [{ ...saved, revision }] }, sqlite,
-    read: async name => { reads.push(name); return { schemas: [{ name: 'main', objects: [object('probe', 'table'), object('view_probe', 'view')] }], server: {} }; } });
+const object = (name, kind) => ({ name, kind, columns: [], keys: [], indexes: [], foreignKeys: [], checks: [], triggers: [] });
+
+test('every saved SQLite file has its own tree, read when its row is opened and again after a refresh', async t => {
+  const reads = [], saved = ['first', 'second'].map(id => ({ id, revision: 'revision-1', profile: { id, name: id + '.sqlite', file: `C:\\owned\\${id}.sqlite`, connectionType: 'default' } }));
+  const source = createSqliteProfileTree(vscode, { adapter: { list: () => saved },
+    read: async name => { reads.push(name); if (/second/u.test(name) && reads.length < 3) throw Error('unable to open database file'); return { schemas: [{ name: 'main', objects: [object('probe', 'table'), object('view_probe', 'view')] }], server: {} }; } });
   const tree = new SchemaTree({ desktop: true, mysql: false, sampleData: false }, vscode);
   t.after(() => { tree.dispose(); vscode.workspace.isTrusted = true; });
   tree.attachSqliteSource(source);
-  const [closed] = await tree.getChildren();
-  assert.equal(closed.kind, 'sqlite-profile');
-  assert.deepEqual([closed.command.command, closed.command.arguments], ['rocketbrain.sqlite.openSaved', [{ profileId: saved.id, revision }]]);
-  file = saved.profile.file;
-  const [connected] = await tree.getChildren();
-  assert.equal(connected.collapsibleState, vscode.TreeItemCollapsibleState.Collapsed);
-  const objects = (await rowsBelow(tree, connected)).filter(row => row.kind === 'sqlite-object');
-  assert.deepEqual(objects.map(row => row.label), ['probe', 'view_probe']);
-  assert.deepEqual(reads, [saved.profile.file]);
-  assert.equal(objects[0].contextValue, 'rocketbrain.sqliteObject');
-  assert.equal(objects[0].command.command, 'rocketbrain.sqlite.openSavedObject');
-  assert.deepEqual(objects[0].command.arguments, [{ profileId: saved.id, revision, objectIndex: 0, object: { name: 'probe', kind: 'table' }, snapshotSha256: 'snapshot-sha' }]);
-  assert.deepEqual(objects[0].objectTarget, objects[0].command.arguments[0]);
-  revision = 'revision-2';
-  assert.deepEqual(await tree.getChildren(connected), []);
+  const [first, second] = await tree.getChildren();
+  assert.deepEqual([first.kind, first.collapsibleState, first.description, first.command, reads.length], ['sqlite-profile', vscode.TreeItemCollapsibleState.Collapsed, '1', undefined, 0]);
+  const objects = async row => (await rowsBelow(tree, row)).filter(item => item.kind === 'sqlite-object');
+  const found = await objects(first);
+  assert.deepEqual(found.map(row => row.label), ['probe', 'view_probe']);
+  assert.equal(found[0].contextValue, 'rocketbrain.sqliteObject');
+  assert.deepEqual([found[0].command.command, found[0].command.arguments], ['rocketbrain.sqlite.openSavedObject', [{ profileId: 'first', revision: 'revision-1', object: { name: 'probe', kind: 'table' } }]]);
+  assert.deepEqual(found[0].objectTarget, found[0].command.arguments[0]);
+  // A file that cannot be read says so below its row, and the other keeps its tables.
+  assert.deepEqual((await tree.getChildren(second)).map(row => [row.kind, row.label]), [['source-problem', 'unable to open database file']]);
+  assert.equal((await objects(first)).length, 2);
+  assert.equal(reads.length, 2);
+  await source.refresh('second', 'revision-1');
+  assert.deepEqual([(await objects(second)).length, reads.length], [2, 3]);
+  source.forget('first');
+  await objects(first);
+  assert.equal(reads.length, 4);
+  saved[0].revision = 'revision-2';
+  assert.deepEqual(await tree.getChildren(first), []);
+  await assert.rejects(source.refresh('first', 'revision-1'), /changed/u);
   vscode.workspace.isTrusted = false;
   assert.deepEqual(source.getChildren(), []);
 });

@@ -64,6 +64,8 @@ class SchemaTree {
   getTreeItem(item) {
     if (item?.command?.title === 'Connect') {
       item.connectCommand = item.command;
+      // Its arrow opens to nothing until Refresh has read the source.
+      item.collapsibleState = this.vscode.TreeItemCollapsibleState.Collapsed;
       item.command = undefined;
     }
     return item;
@@ -462,14 +464,15 @@ class SchemaTree {
     }
     if (parent?.kind === 'group') return this.profileItems(parent);
     if (parent?.kind === 'profile') {
-      const sessions = this.connectionTree?.getChildren(parent) || [];
+      // The consoles of a source stand in Services, not below its schemas.
+      const sessions = state.desktop ? [] : this.connectionTree?.getChildren(parent) || [];
       return state.mysql && state.profile?.id === parent.profileId
         ? [...this.schemaItems(parent), ...sessions] : sessions;
     }
     if (!parent) {
       const groups = this.connectionTree?.getChildren() || [];
       const sources = state.desktop ? groups.flatMap(group => group.kind === 'group' && group.group === ''
-        ? this.profileItems(group, true) : [group]) : groups;
+        ? this.profileItems(group, true) : [group.kind === 'group' ? Object.assign(group, { description: undefined }) : group]) : groups;
       const savedActive = state.profile?.id && groups.some(group => group.kind === 'group' &&
         this.connectionTree.getChildren(group).some(profile => profile.profileId === state.profile.id));
       const jdbc = this.jdbcSource?.getChildren() || [];

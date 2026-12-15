@@ -38,7 +38,7 @@ function take(answer, tag, fields) {
       const list = answer.tables ?? answer.columns;
       if (list) { answer.truncated = fields[0] === 'true'; break; }
       if (!results.at(-1)?.columns || results.at(-1).done) results.push({ columns: [], rows: [] });
-      Object.assign(results.at(-1), { done: true, truncated: fields[0] === 'true' });
+      Object.assign(results.at(-1), { done: true, truncated: fields[0] === 'true', ...(fields[1] && { start: Number(fields[1]) }) });
       break;
     }
     case 'U': results.push({ updated: Number(fields[0]) }); break;
@@ -46,7 +46,7 @@ function take(answer, tag, fields) {
     case 'N': (answer.names ??= []).push({ name: fields[0], catalog: fields[1] ?? null }); break;
     case 'T': (answer.tables ??= []).push({ catalog: fields[0], schema: fields[1], name: fields[2], kind: fields[3], comment: fields[4] || '' }); break;
     case 'F': (answer.columns ??= []).push({ catalog: fields[0], schema: fields[1], table: fields[2], name: fields[3], jdbcType: number(fields[4]), typeName: fields[5] ?? '',
-      precision: number(fields[6]), scale: number(fields[7]), nullable: fields[8] === 'YES' ? true : fields[8] === 'NO' ? false : null, defaultValue: fields[9] }); break;
+      precision: number(fields[6]), scale: number(fields[7]), nullable: fields[8] === 'YES' ? true : fields[8] === 'NO' ? false : null, defaultValue: fields[9], autoIncrement: fields[10] === 'YES', generated: fields[11] === 'YES' }); break;
     case '=': (answer.report ??= []).push(fields); break;
     case 'E': answer.error = Object.assign(Error(fields[2] || 'The statement failed.'), { code: 'ROCKETBRAIN_DATABASE', sqlState: fields[0] ?? undefined, vendorCode: Number(fields[1]) || 0 }); break;
     case 'D': if (answer.error) Object.assign(answer.error, { sessionState: answer.state, results: answer.results, messages: answer.messages }); return true;
@@ -129,6 +129,8 @@ async function startJdbcProcess({ javaHome, profile, signal, onExit } = {}) {
       catalogs: async () => (await ask(['catalogs'], { timeoutMs: READ_MS })).names ?? [],
       tables: async ({ catalog = '', schema = '', limit = 2000 } = {}) => { const { tables = [], truncated = false } = await ask(['tables', catalog, schema, limit], { timeoutMs: READ_MS }); return { tables, truncated }; },
       columns: async ({ catalog = '', schema = '', table = '', limit = 20000 } = {}) => { const { columns = [], truncated = false } = await ask(['columns', catalog, schema, table, limit], { timeoutMs: READ_MS }); return { columns, truncated }; },
+      /** The names of the columns of the primary key. */
+      keys: async ({ catalog = '', schema = '', table }) => ((await ask(['keys', catalog, schema, table], { timeoutMs: READ_MS })).names ?? []).map(item => item.name),
       /** What Database Explorer reads, in the shape of runJdbc. */
       report: async ({ operation, sql = '', object = {}, maxRows = 200, signal: abort }) => readReport((await ask(['report', operation,
         ...operation === 'query' ? [sql, maxRows] : [object.catalog ?? '', object.schema ?? '', object.name ?? '']], { signal: abort, timeoutMs: READ_MS })).report ?? [], operation),

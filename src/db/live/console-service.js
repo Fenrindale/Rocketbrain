@@ -2,6 +2,7 @@
 
 const { driverText, unfilteredChange, countRows } = require('../sql-lexis');
 const { typeText } = require('../column-type');
+const { kindOf, writable } = require('../grid-statements');
 const { failure } = require('./process-lines');
 
 // java.sql.Types that a grid puts to the right.
@@ -110,15 +111,71 @@ class LiveConsoleService {
     const all = answer.results ?? [], shown = all.filter(item => item.columns), updated = all.filter(item => item.updated !== undefined);
     const messages = (answer.messages ?? []).map(item => item.text).filter(Boolean);
     const executedAt = answer.executedAt ?? ended;
+    const before = item => item.start ?? Math.max(0, skipRows);
     const grid = item => ({ columns: item.columns.map(column => column.name), rows: item.rows, rowCount: item.rows.length, truncated: Boolean(item.truncated),
       durationMs: Math.round((ended - started) * 100) / 100, affectedRows: 0, warningCount: messages.length,
       fields: item.columns.map(column => ({ name: column.name, schema: column.schema, table: column.table, originalTable: column.table, originalName: column.column || column.name,
         type: typeText(column), numeric: NUMERIC.has(column.jdbcType) || column.jdbcType === undefined && /int|real|double|float|numeric|decimal/iu.test(column.typeName) })),
-      executionMs: Math.round(executedAt - started), fetchingMs: Math.round(ended - executedAt), ...(skipRows > 0 && { startRow: skipRows + 1 }) });
+      executionMs: Math.round(executedAt - started), fetchingMs: Math.round(ended - executedAt), ...(before(item) > 0 && { startRow: before(item) + 1 }) });
     const affectedRows = updated.reduce((sum, item) => sum + Math.max(0, item.updated), 0);
     const first = shown.length ? { ...grid(shown[0]), affectedRows } : { columns: [], rows: [], rowCount: 0, truncated: false, durationMs: Math.round((ended - started) * 100) / 100, affectedRows, warningCount: messages.length, fields: [] };
-    if (shown.length && !shown[0].truncated) first.totalRowCount = skipRows + shown[0].rows.length;
+    if (shown.length && !shown[0].truncated) first.totalRowCount = before(shown[0]) + shown[0].rows.length;
     return Object.assign(first, { state: this._state(session), ...(messages.length && { messages }), ...(shown.length > 1 && { more: shown.slice(1).map(grid) }) });
+  }
+
+  /** The columns of the table behind a result, with what its grid has to know to change them. Undefined where this is no table of its own. */
+  async gridTable({ table, schema, catalog }, sessionId) {
+    const session = this._session(sessionId);
+    if (!writable(this.dialect) || session.controller || !session.connection || session.connection.closed()) return undefined;
+    const connection = session.connection, at = connection.state(), byCatalog = this._source.switches === 'catalog';
+    const place = { catalog: catalog ?? (byCatalog ? at.catalog : undefined) ?? '', schema: schema ?? (byCatalog ? undefined : at.schema) ?? '' };
+    let { columns, truncated } = await connection.columns({ ...place, table, limit: 2000 });
+    // Without a schema in the statement the driver may find the name in several.
+    const places = new Set(columns.map(item => JSON.stringify([item.catalog, item.schema])));
+    if (!columns.length || truncated || places.size > 1) return undefined;
+    const found = columns[0], key = connection.keys ? await connection.keys({ catalog: found.catalog ?? '', schema: found.schema ?? '', table: found.table }) : columns.filter(item => item.primaryKey).map(item => item.name);
+    return { table: found.table, schema: found.schema ?? undefined, current: !found.schema || found.schema === at.schema, keySize: key.length, readOnly: session.readOnly,
+      columns: columns.map(item => ({ name: item.name, type: typeText(item), kind: kindOf(item.typeName, item.jdbcType ?? undefined), nullable: item.nullable !== false, defaultValue: item.defaultValue ?? null,
+        primaryKey: key.includes(item.name), autoIncrement: item.autoIncrement === true, generated: item.generated === true })) };
+  }
+  /**
+   * Runs the statements of one Submit as one unit. Each has to touch one row; otherwise everything is taken back.
+   * `report(statement)` is called before each and answers a function for its outcome.
+   */
+  async submitRows(statements, { sessionId, report = () => () => {} }) {
+    const { session, connection } = await this._idle(sessionId);
+    const controller = session.controller = new AbortController(), own = session.autocommit, mark = 'rocketbrain_grid', server = this.dialect === 'sqlserver';
+    let marked = false, at;
+    try {
+      if (own) await connection.setAutocommit(false);
+      else { await connection.run(server ? `SAVE TRANSACTION ${mark}` : this.dialect === 'derby' ? `SAVEPOINT ${mark} ON ROLLBACK RETAIN CURSORS` : `SAVEPOINT ${mark}`, { maxRows: 1, signal: controller.signal }); marked = true; }
+      for (const statement of statements) {
+        at = statement;
+        const done = report(statement), started = performance.now();
+        try {
+          const answer = await connection.run(statement.line, { maxRows: 1, signal: controller.signal });
+          const actual = (answer.results ?? []).reduce((sum, item) => sum + Math.max(0, item.updated ?? 0), 0);
+          if (actual !== 1) throw fail('ROCKETBRAIN_GRID_COUNT', `Unexpected update count received (Actual: ${actual}, Expected: 1). All changes will be rolled back.`);
+          done({ affectedRows: actual, durationMs: performance.now() - started });
+        } catch (error) {
+          if (error.sqlState && !error.message.startsWith('[')) error.message = `[${[error.sqlState, error.vendorCode || ''].filter(Boolean).join('][')}] ${error.message}`;
+          done(undefined, error);
+          throw error;
+        }
+      }
+      at = undefined;
+      if (own) await connection.commit();
+    } catch (error) {
+      if (own) await connection.rollback().catch(() => {});
+      else if (marked) await connection.run(server ? `ROLLBACK TRANSACTION ${mark}` : `ROLLBACK TO SAVEPOINT ${mark}`, { maxRows: 1 }).catch(() => {});
+      if (at) error.statement = at;
+      throw error;
+    } finally {
+      if (own) await connection.setAutocommit(true).catch(() => {});
+      session.controller = undefined;
+      this._revision++;
+      this._observe(session);
+    }
   }
 
   async observeSqlExecutionContext(id) {

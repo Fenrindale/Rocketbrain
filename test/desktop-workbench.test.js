@@ -123,11 +123,15 @@ test('managed DataGrip table DDL uses a two-action row below tabs', async () => 
   const toolbar = row.children[0];
   assert.equal(toolbar.getAttribute('aria-label'), 'Database Object Definition');
   assert.deepEqual(toolbar.children.map(child => child.getAttribute('aria-label')),
-    ['Refresh Database Object Source', 'Open Table Data']);
+    ['Refresh', 'Edit Data']);
   assert.equal(row.classList.contains('rb-ddl-source-host'), true);
   assert.equal(workbench.button('Run SQL').hidden, true);
   toolbar.children[0].click(); toolbar.children[1].click(); await flush();
   assert.deepEqual(calls, [['refresh', resource], ['table', resource]]);
+  settings.activeEditor = { resource: { ...resource, path: '/Database/Owned Maria/fixture/views/latest', toString: () => 'rocketbrain-object-source:/Database/Owned%20Maria/fixture/views/latest?rbDdlProfile=Owned%20Maria' } };
+  workbench.updateContext('rocketbrain.profileDdlEditor', false); workbench.updateContext('rocketbrain.profileDdlEditor', true);
+  assert.deepEqual(row.children[0].children.map(child => [child.getAttribute('aria-label'), child.disabled]),
+    [['Submit', true], ['Refresh', false], ['Roll back', true], ['Compare', true], ['Edit Data', false]]);
   settings.activeEditor = { resource: { scheme: 'file', path: '/fixture/query.sql', toString: () => 'file:/fixture/query.sql' } };
   workbench.updateContext('rocketbrain.profileDdlEditor', false);
   assert.equal(row.classList.contains('rb-ddl-source-host'), false);
@@ -5569,11 +5573,14 @@ test('IDEA Navigation Bar defaults to the status bar and View placement changes 
 
 test('the Navigation Bar places query consoles and table data below their data source', async () => {
   const resource = { scheme: 'file', path: '/storage/query-consoles/4f/console.sql', toString: () => 'file:/console.sql' };
-  const settings = { activeEditor: { resource, getName: () => 'console [second.sqlite]' } };
+  let name = 'console.sql', named;
+  const settings = { activeEditor: { resource, getName: () => name, onDidChangeLabel: listener => { named = listener; return { dispose() {} }; } } };
   const workbench = createWorkbench('datagrip', false, 1, [], settings);
   workbench.updateContext('rocketbrain.dbFiles.managedConsoleActive', true);
   const bar = workbench.statusItems.children[0], labels = () => bar.children.filter(child => child.tag === 'button').map(child => child.textContent);
-  assert.deepEqual(labels(), ['Database Consoles', 'second.sqlite', 'console [second.sqlite]']);
+  assert.deepEqual(labels(), ['Database Consoles', 'console.sql']);
+  name = 'console [second.sqlite]'; named();
+  assert.deepEqual(labels(), ['Database Consoles', 'second.sqlite', 'console [second.sqlite]'], 'the name of a restored console comes later');
   bar.children[0].click(); await flush();
   assert.ok(workbench.events.some(event => event[0] === 'open-view' && event[1] === 'rocketbrain.databases'));
   settings.activeEditor = { resource: { scheme: 'webview-panel', path: 'webview-rocketbrain.tableData-1' }, getName: () => 'crate' };

@@ -27,6 +27,9 @@ export async function showDatabaseViewOptions(button: HTMLElement, host: Explore
 	host.opened(showRecordedMenu(host.container(), point, 'Database Explorer View Options', rows));
 }
 
+/** The icons the tree gives the kinds (src/db/source-tree.js). */
+const KIND_ICONS: Record<string, string> = { column: 'symbol-field', key: 'key', 'foreign key': 'references', index: 'list-ordered', check: 'checklist', trigger: 'zap', collation: 'sort-precedence', module: 'package',
+	routine: 'symbol-function', table: 'table', 'virtual table': 'table', view: 'eye', 'materialized view': 'eye' };
 /** The kinds with a check box each, and All, None and Invert below them. Every change shows in the tree at once. */
 export function showKindFilter(root: HTMLElement, point: { x: number; y: number }, kinds: ExplorerKind[], changed: (hidden: string[]) => void): () => void {
 	const document = root.ownerDocument, view = document.defaultView!, maker = (view.opener as Window | null | undefined)?.document ?? document;
@@ -34,10 +37,10 @@ export function showKindFilter(root: HTMLElement, point: { x: number; y: number 
 	const popup = create('div', 'rb-db-filter'), list = create('div', 'rb-db-filter-list'), buttons = create('div', 'rb-db-filter-buttons');
 	popup.setAttribute('role', 'dialog'); popup.setAttribute('aria-label', 'Filter');
 	const boxes = kinds.map(({ kind, label, shown }) => {
-		const row = create('label', 'rb-db-filter-row'), box = create('input', ''), name = create('span', '');
-		box.type = 'checkbox'; box.checked = shown; name.textContent = label;
+		const row = create('label', 'rb-db-filter-row'), box = create('input', ''), icon = create('span', `rb-db-filter-icon codicon codicon-${KIND_ICONS[kind] ?? 'table'}`), name = create('span', '');
+		box.type = 'checkbox'; box.checked = shown; name.textContent = label; icon.setAttribute('aria-hidden', 'true');
 		box.addEventListener('change', tell);
-		row.append(box, name); list.append(row);
+		row.append(box, icon, name); list.append(row);
 		return { kind, box };
 	});
 	function tell(): void { changed(boxes.filter(({ box }) => !box.checked).map(({ kind }) => kind)); }

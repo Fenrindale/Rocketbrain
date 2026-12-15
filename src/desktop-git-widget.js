@@ -1,18 +1,20 @@
 'use strict';
 
 const { inside } = require('./vcs/changelist-git');
+const { repositoryAbove } = require('./vcs/repository-above');
 
 const commandId = 'rocketbrain.desktop.gitBranch';
 const refreshCommandId = 'rocketbrain.desktop.refreshGitHeader';
 const unavailable = Object.freeze({ label: 'Git', available: false });
 
-function registerDesktopGitWidget(vscode) {
+function registerDesktopGitWidget(vscode, { above = repositoryAbove } = {}) {
   let latest = unavailable;
   let disposed = false;
   let apiWithListeners;
   let refreshTimer;
   const listeners = [];
   const repositoryListeners = new Map();
+  const lookedAbove = new Set();
 
   function scheduleRefresh() {
     if (disposed || refreshTimer) return;
@@ -48,6 +50,17 @@ function registerDesktopGitWidget(vscode) {
     for (const listener of [opened, closed, state]) if (listener) listeners.push(listener);
   }
 
+  // A project folder inside a repository uses that repository, without the question Code OSS asks at the start.
+  async function openAbove(api) {
+    if (!vscode.workspace.isTrusted) return;
+    for (const { uri } of vscode.workspace.workspaceFolders || []) {
+      if (uri?.scheme !== 'file' || lookedAbove.has(uri.fsPath)) continue;
+      lookedAbove.add(uri.fsPath);
+      const root = await above(uri.fsPath, { git: api.git?.path });
+      if (root && !disposed) await api.openRepository?.(vscode.Uri.file(root));
+    }
+  }
+
   for (const listener of [
     vscode.window.onDidChangeActiveTextEditor?.(scheduleRefresh),
     vscode.workspace.onDidChangeWorkspaceFolders?.(scheduleRefresh),
@@ -63,6 +76,7 @@ function registerDesktopGitWidget(vscode) {
       const api = extension.exports?.getAPI(1);
       if (!api) return latest = unavailable;
       listenForGitChanges(api);
+      openAbove(api).catch(() => { /* The header then shows no branch. */ });
 
       const getRepository = uri => {
         try { return api.getRepository?.(uri); } catch { return undefined; }

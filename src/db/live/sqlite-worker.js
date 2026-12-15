@@ -5,6 +5,7 @@
 const { Worker, isMainThread, parentPort, workerData } = require('node:worker_threads');
 const readline = require('node:readline');
 
+const { sqliteDefinition } = require('./sqlite-definition');
 const { sqliteOutline } = require('./sqlite-outline');
 const CLIP = 512 * 1024;
 const SYSTEM = /^sqlite_/iu;
@@ -55,13 +56,20 @@ function database() {
       const rows = [], result = { columns: about.map(item => ({ name: item.name, typeName: item.type ?? '', nullable: null, precision: 0, scale: 0,
         table: item.table ?? '', schema: item.database ?? '', column: item.column ?? '' })), rows, done: true, truncated: false };
       let count = 0, bytes = 0;
+      const take = row => { const cells = row.map(shown); for (const cell of cells) bytes += cell === null ? 4 : cell.length; return cells; };
+      // A negative skip asks for the last rows: everything is read, and only the end is kept.
+      const end = skipRows < 0 ? [] : undefined;
       for (const row of statement.iterate()) {
         if (Atomics.load(stop, 0)) throw Object.assign(Error('The statement was cancelled.'), { code: 'ROCKETBRAIN_CANCELLED' });
+        if (end) { end[count++ % maxRows] = row; continue; }
         if (count++ < skipRows) continue;
         if (rows.length >= maxRows || bytes > maxBytes) { result.truncated = true; break; }
-        const cells = row.map(shown);
-        for (const cell of cells) bytes += cell === null ? 4 : cell.length;
-        rows.push(cells);
+        rows.push(take(row));
+      }
+      if (end) {
+        for (let at = count - 1; at >= Math.max(0, count - maxRows) && bytes <= maxBytes; at--) rows.push(take(end[at % maxRows]));
+        rows.reverse();
+        result.start = count - rows.length;
       }
       return { results: [result], executedAt: true };
     },
@@ -72,18 +80,21 @@ function database() {
     isolation() {},
     schemas: () => ({ names: all('PRAGMA database_list').map(item => ({ name: item.name, catalog: null })) }),
     outline: () => ({ outline: sqliteOutline(all) }),
+    definition: ({ name }) => ({ definition: sqliteDefinition(all, name) }),
     tables: ({ schema, limit }) => {
       const found = all('PRAGMA table_list').filter(item => (!schema || item.schema === schema) && !SYSTEM.test(item.name)).sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
       return { tables: found.slice(0, limit).map(item => ({ catalog: null, schema: item.schema, name: item.name, kind: item.type === 'view' ? 'VIEW' : 'TABLE', comment: '' })), truncated: found.length > limit };
     },
     columns: ({ schema, table, limit }) => {
       const columns = [];
+      const counted = item => /\bAUTOINCREMENT\b/iu.test(all(`SELECT sql FROM ${quote(item.schema)}.sqlite_schema WHERE type = 'table' AND name = ?`, item.name)[0]?.sql ?? '');
       for (const item of all('PRAGMA table_list')) {
         if (schema && item.schema !== schema || table && item.name !== table || SYSTEM.test(item.name)) continue;
+        const numbered = table && counted(item);
         for (const column of all(`PRAGMA ${quote(item.schema)}.table_xinfo(${quote(item.name)})`)) {
           if (columns.length >= limit) return { columns, truncated: true };
           if (column.hidden !== 1) columns.push({ catalog: null, schema: item.schema, table: item.name, name: column.name, jdbcType: null, typeName: column.type, precision: null, scale: null,
-            nullable: !column.notnull, defaultValue: column.dflt_value, primaryKey: column.pk > 0 });
+            nullable: !column.notnull, defaultValue: column.dflt_value, primaryKey: column.pk > 0, autoIncrement: Boolean(numbered && column.pk), generated: column.hidden > 1 });
         }
       }
       return { columns, truncated: false };

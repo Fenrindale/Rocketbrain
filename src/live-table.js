@@ -1,0 +1,216 @@
+'use strict';
+
+const { quoteName, writable } = require('./db/grid-statements');
+
+// Engines that take the page into the statement. The driver skips the rows of the others.
+const PAGED = new Set(['sqlite', 'mysql', 'mariadb', 'postgresql', 'cockroach', 'h2', 'hsqldb', 'clickhouse']);
+const SESSION = 'table';
+
+/** The statement that reads one page of a table, in the lines DataGrip writes it. One row more tells whether another page follows. */
+function tableStatement({ name, dialect }, { where, order, limit, skip = 0 }) {
+  return ['SELECT t.*', `FROM ${name} t`, where && `WHERE ${where}`, order && `ORDER BY ${order}`,
+    ...(limit && PAGED.has(dialect) ? [`LIMIT ${limit + 1}`, skip > 0 && `OFFSET ${skip}`] : [])].filter(Boolean).join('\n');
+}
+
+const PART = /^\s*("(?:[^"]|"")+"|`(?:[^`]|``)+`|\[[^\]]+\]|[^\s"`[\],()]+)(?:\s+(asc|desc))?\s*$/iu;
+/** The columns an ORDER BY text sorts by, as far as it names columns. The heads of the grid show them. */
+function sortColumns(order, columns) {
+  const found = [];
+  for (const part of order.match(/(?:"(?:[^"]|"")*"|`(?:[^`]|``)*`|\[[^\]]*\]|\([^)]*\)|[^,])+/gu) ?? []) {
+    const match = PART.exec(part);
+    if (!match) continue;
+    const quoted = /^["`[]/u.test(match[1]), name = quoted ? match[1].slice(1, -1).replace(/(["`])\1/gu, '$1') : match[1];
+    const column = columns.find(item => item === name) ?? (quoted ? undefined : columns.find(item => item.toLowerCase() === name.toLowerCase()));
+    if (column !== undefined) found.push({ column, direction: /^desc$/iu.test(match[2] ?? '') ? 'desc' : 'asc' });
+  }
+  return found;
+}
+
+/**
+ * The data of a table in an editor tab, the same for every engine: each tab has a connection of its own, WHERE and ORDER BY are
+ * written into the statement, and LiveGrid sends the changes.
+ *
+ * `memory` keeps the WHERE and ORDER BY of a table: { read(key), write(key, value) }.
+ */
+class LiveTables {
+  constructor({ results, grid, trusted = () => true, pageSize = () => 500, memory = { read: () => undefined, write: () => {} } }) {
+    Object.assign(this, { results, grid, trusted, pageSize, memory });
+    this.tables = new Map(); this.kept = new Map(); this.disposed = false;
+  }
+  has(id) { return this.tables.has(id); }
+
+  /**
+   * Opens the tab of a table, or shows the one it has. `source`: { id, name }, `createService` makes the connection,
+   * `openDefinition` opens its DDL, `changed` is called after rows were written.
+   */
+  async open({ key, source, table, schema, kind, dialect, createService, openDefinition, changed = () => {} }) {
+    if (this.disposed || !this.trusted()) throw Error('Trust this workspace to open table data.');
+    const existing = this.results.tableRecord(key);
+    if (existing) { this.results.openTablePanel(existing.id); return existing.id; }
+    const kept = this.kept.get(key), before = this.memory.read(key) ?? {};
+    const item = kept?.item ?? { key, source, table, schema, kind, dialect, openDefinition, changed, where: before.where ?? '', order: before.order ?? '', service: createService(), connected: false };
+    this.kept.delete(key);
+    Object.assign(item, { total: undefined, limit: this.pageSize(), name: item.name ?? quoteName(table, dialect) });
+    item.counter = () => {
+      const sql = ['SELECT COUNT(*)', `FROM ${item.name} t`, item.where && `WHERE ${item.where}`].filter(Boolean).join('\n') + '\n';
+      return { sql, run: () => this._reading(item, async () => { const result = await item.service.query(sql, { sessionId: SESSION, maxRows: 1 }); item.total = Number(result.rows[0]?.[0]); return result; }) };
+    };
+    const sql = this._statement(item, 0, item.limit);
+    const id = item.id = this.results.beginLiveTable({ key, table, schema, kind, sql, source: source.name, clientId: item.clientId, pager: {
+      statement: (skip, limit) => this._statement(item, skip, limit),
+      fetch: (skip, limit) => this._read(item, skip, limit),
+      get count() { return item.counter(); },
+      get outputSchema() { return item.database; }
+    } });
+    item.clientId = this._record(id).clientId;
+    this.tables.set(id, item);
+    this._show(item);
+    await this._first(item);
+    return id;
+  }
+  _record(id) { return this.results.history.find(record => record.id === id); }
+  _statement(item, skip, limit) { return tableStatement(item, { where: item.where, order: item.order, limit, skip }); }
+  _show(item) { this.results.editState(item.id, { tableQuery: { where: item.where, order: item.order, sort: sortColumns(item.order, this._record(item.id)?.result?.columns ?? []) } }); }
+
+  async _connect(item) {
+    if (item.connected) return;
+    const { database } = await item.service.openSession(SESSION, { readOnly: false });
+    Object.assign(item, { connected: true, database, });
+    // A table of another schema than the connection's own needs its schema in the statements.
+    if (item.schema && database && item.schema !== database) item.name = `${quoteName(item.schema, item.dialect)}.${quoteName(item.table, item.dialect)}`;
+  }
+  /** Reading alone begins no transaction: the one a driver opens for it in Manual mode ends with it. */
+  async _reading(item, action) {
+    const before = this._state(item)?.inTransaction === true, end = () => !before && this._state(item)?.inTransaction ? item.service.rollback({ sessionId: SESSION }) : undefined;
+    let result;
+    try { result = await action(); } catch (error) { await Promise.resolve(end()).catch(() => {}); throw error; }
+    const state = await end();
+    if (state) result.state = state;
+    return result;
+  }
+  _read(item, skip, limit) { return this._reading(item, () => this._page(item, skip, limit)); }
+  async _page(item, skip, limit) {
+    const paged = PAGED.has(item.dialect), sql = this._statement(item, skip, limit);
+    const result = await item.service.query(sql, { sessionId: SESSION, maxRows: limit, skipRows: paged ? 0 : skip });
+    delete result.startRow;
+    delete result.totalRowCount;
+    if (!result.truncated) item.total = skip + result.rows.length;
+    if (item.total !== undefined) result.totalRowCount = item.total;
+    await this.grid.describe(this._console(item), result);
+    if (result.edit && (/view/iu.test(item.kind ?? '') || !writable(item.dialect))) result.edit.canEdit = false;
+    return result;
+  }
+  _console(item) {
+    return { service: item.service, sessionId: SESSION, dialect: item.dialect, sql: '', table: { table: item.table, schema: item.schema }, run: action => action(SESSION, item.service),
+      changed: change => { item.total = undefined; return item.changed(change); },
+      current: () => { if (this.tables.get(item.id) !== item) throw Error('This table is closed. Open it again.'); } };
+  }
+  async _first(item) {
+    const { id } = item;
+    try {
+      await this._connect(item);
+      if (this.tables.get(id) !== item) return;
+      const record = this._record(id), sql = this._statement(item, 0, item.limit);
+      this.results.queryCancellations.set(record, () => item.service.cancel(SESSION));
+      const log = this.results.logLiveTable(record, sql);
+      let result;
+      try { result = await this._read(item, 0, item.limit); } catch (error) { log(undefined, error); throw error; }
+      log(result);
+      if (this.tables.get(id) !== item) return;
+      record.sql = sql;
+      record.pageLimit = item.limit;
+      this.results.finish(id, result);
+      this.grid.bind(id, this._console(item));
+      this._show(item);
+      this.memory.write(item.key, { where: item.where, order: item.order });
+    } catch (error) {
+      if (this.tables.get(id) === item) this.results.finish(id, undefined, error.message || String(error), this._state(item));
+    }
+  }
+  _state(item) { try { return item.service.getSessionState(SESSION); } catch { return undefined; } }
+  /** After a page was read: the grid can be changed again, and the heads show the sort. */
+  paged(id) { const item = this.tables.get(id); if (item) { this.grid.bind(id, this._console(item)); this._show(item); } }
+
+  async _apply(item, { where = item.where, order = item.order }) {
+    const record = this._record(item.id), previous = { where: item.where, order: item.order, total: item.total };
+    if (record.paging || record.editBusy) return;
+    if (record.hasDraft && !await this.grid.leaveChanges(item.id)) { this._show(item); return; }
+    Object.assign(item, { where: where.trim(), order: order.trim() });
+    if (item.where !== previous.where) { item.total = undefined; this.results.forgetCount(record); }
+    if (record.state !== 'done') { this.results.editState(item.id, { state: 'running', error: undefined }); await this._first(item); return; }
+    try { await this.results.fetchResultPage(record, 0, record.pageLimit ?? item.limit, { again: true }); }
+    catch (error) {
+      // The rows stay. The fields keep what was typed, so that it can be corrected.
+      this.results.editState(item.id, { gridError: { message: error.message } });
+      const typed = { where: item.where, order: item.order };
+      Object.assign(item, previous);
+      this.results.editState(item.id, { tableQuery: { ...typed, sort: sortColumns(item.order, record.result.columns) } });
+      return;
+    }
+    this.memory.write(item.key, { where: item.where, order: item.order });
+  }
+  async _transaction(item, action) {
+    const { id, service } = item, record = this._record(id);
+    const session = action === 'auto' || action === 'manual' ? await service.setAutocommit(action === 'auto', { sessionId: SESSION }) : await service[action]({ sessionId: SESSION });
+    this.results.noteLiveTable(record, action === 'auto' ? 'Auto transaction mode ON' : action === 'manual' ? 'Manual transaction mode ON'
+      : `transaction ${action === 'commit' ? 'committed' : 'rolled back'}: @${record.clientLabel}`, session);
+    this.results.editState(id, { sessionState: session });
+    if (action === 'commit') item.changed({ schema: false });
+  }
+  async handle(id, message) {
+    const item = this.tables.get(id), record = this._record(id);
+    if (!item || !record || record.closing) return;
+    try {
+      if (message.type === 'queryTable') {
+        if (![message.where, message.order].every(value => typeof value === 'string' && value.length <= 8192)) return;
+        await this._apply(item, message);
+      } else if (message.type === 'reloadTable' && record.state === 'error') await this._apply(item, {});
+      else if (message.type === 'setTransactionMode') await this._transaction(item, message.mode === 'manual' ? 'manual' : 'auto');
+      else if (message.type === 'commitChanges' || message.type === 'submitCommitChanges') {
+        if (message.changes && record.hasDraft) {
+          await this.grid.handle(id, { ...message, type: 'submitChanges' });
+          if (record.gridError) return;
+        }
+        if (this._state(item)?.inTransaction) await this._transaction(item, 'commit');
+      } else if (message.type === 'rollbackChanges') {
+        if (record.hasDraft && !await this.grid.leaveChanges(id)) return;
+        await this._transaction(item, 'rollback');
+        item.total = undefined;
+        this.results.forgetCount(record);
+        await this.results.reloadResult(id);
+      } else await this.grid.handle(id, message);
+    } catch (error) { this.results.editState(id, { gridError: { message: error.message } }); }
+    finally { if (message.requestId && this.tables.has(id)) this.results.editState(id, { editResponseId: message.requestId }); }
+  }
+  /** Commit, Roll back and the transaction mode, pressed in Output. Answers whether the client is a table. */
+  async transaction(clientId, action) {
+    const item = [...this.tables.values()].find(entry => entry.clientId === clientId);
+    if (item) await this.handle(item.id, action === 'commit' || action === 'rollback' ? { type: action + 'Changes' } : { type: 'setTransactionMode', mode: action });
+    return Boolean(item);
+  }
+  /** The sessions of the open tables, as Output and Deactivate need them. */
+  sessions() {
+    return [...this.tables.values(), ...[...this.kept.values()].map(entry => entry.item)].filter(item => item.connected).map(item => ({ key: item.key, clientId: item.clientId, sourceId: item.source.id, state: this._state(item) }));
+  }
+  canOpenDefinition(id) { return Boolean(this.tables.get(id)?.openDefinition); }
+  openDefinition(id) { return this.tables.get(id)?.openDefinition?.(); }
+
+  /** A closed tab ends its connection. One with an open transaction keeps it, and the table opened again goes on with it. */
+  closed(id) {
+    const item = this.tables.get(id);
+    if (!item) return;
+    this.tables.delete(id);
+    this.grid.forget(id);
+    if (!this.disposed && this._state(item)?.inTransaction) this.kept.set(item.key, { item });
+    else void item.service.dispose().catch(() => {});
+  }
+  /** Closes the tables of one data source with their transactions, or all of them. */
+  async closeSource(sourceId) {
+    const closing = [...this.tables.values(), ...[...this.kept.values()].map(entry => entry.item)].filter(item => sourceId === undefined || item.source.id === sourceId);
+    for (const item of closing) { this.tables.delete(item.id); this.kept.delete(item.key); this.grid.forget(item.id); this.results.dropTableResult(item.id); }
+    await Promise.allSettled(closing.map(item => item.service.dispose()));
+  }
+  async dispose() { this.disposed = true; await this.closeSource(); }
+}
+
+module.exports = { LiveTables, tableStatement, sortColumns };

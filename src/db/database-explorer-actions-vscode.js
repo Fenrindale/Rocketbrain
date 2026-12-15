@@ -249,6 +249,8 @@ function createDatabaseExplorerActions(vscode, { database, dbConnections, schema
       capture(item);
       return schemaCatalog.open(item.object);
     }
+    const selected = item ?? database.selectedDatabaseExplorerItem?.();
+    if (selected?.kind === 'sqlite-object') return execute('rocketbrain.sqlite.openSavedDefinition', { ...selected.objectTarget, ...selected.objectTarget.object });
     requireKind(active(item), 'table', 'column');
     return execute('rocketbrain.db.openObjectSource', item);
   }

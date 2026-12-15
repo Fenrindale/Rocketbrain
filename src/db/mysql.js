@@ -32,7 +32,8 @@ const { collectRoutineResults, maxBytes: maxRoutineResultBytes } = require('./ro
 const {randomUUID}=require('node:crypto');
 const { normalizeRdsIam, validateRdsIamRoute, createRdsIamHandshake, handshakeTimeout } = require('./rds-iam');
 const azureEntra = require('./azure-mysql-entra');
-const { normalizeWriteProtection, protectionError, requireConnectionMode, requireStatementScope,verifyCallableScope } = require('./write-protection');
+const { normalizeWriteProtection, protectionError, requireConnectionMode, requireStatementScope,tableProtection,verifyCallableScope } = require('./write-protection');
+const { columnDefinition } = require('./grid');
 const { sessionLifecycle, initializationStatements } = require('./session-lifecycle');
 const { MODES, sessionControl, sessionOwner, sessionModeChange } = require('./session-control');
 const { observeServerTls, reviewedTls, guardBeforeAuthentication, changedPeer } = require('./server-tls-trust');
@@ -55,7 +56,8 @@ function limits(options = {}) {
   const maxRows = options.maxRows ?? 500, timeoutMs = options.timeoutMs ?? 5000, skipRows = options.skipRows ?? 0;
   if (!Number.isInteger(maxRows) || maxRows < 1 || maxRows > 5000) throw new Error('maxRows must be an integer from 1 to 5000.');
   if (!Number.isInteger(timeoutMs) || timeoutMs < 10 || timeoutMs > MAX_TIMEOUT_MS) throw new Error('timeoutMs must be an integer from 10 to ' + MAX_TIMEOUT_MS + '.');
-  if (!Number.isSafeInteger(skipRows) || skipRows < 0) throw new Error('skipRows must be a non-negative integer.');
+  // -maxRows asks for the last rows.
+  if (!Number.isSafeInteger(skipRows) || skipRows < 0 && skipRows !== -maxRows) throw new Error('skipRows must be a non-negative integer.');
   return { maxRows, timeoutMs, skipRows };
 }
 function connectionOptions(config) {
@@ -1456,6 +1458,7 @@ class MysqlService {
       const timer = setTimeout(() => this._lose(session, fail('ROCKETBRAIN_TIMEOUT', 'The query exceeded ' + timeoutMs + ' ms. Its server session was closed; reconnect explicitly.')), timeoutMs);
       // Rows before a requested page are read and dropped, as DataGrip's Next Page runs the statement again.
       let skipped = 0, leading = 0;
+      const end = skipRows < 0 ? [] : undefined;
       const truncate = message => {
         result.truncated = true; result.warning = message;
         this._lose(session, fail('ROCKETBRAIN_RESULT_LIMIT', message), mayWrite, false); finish();
@@ -1491,7 +1494,12 @@ class MysqlService {
             return;
           }
           if (target === result && leading < skipRows) { leading++; return; }
+          // The last rows: everything is read, and only the end is kept.
+          if (end && target === result) { end[leading++ % maxRows] = row; return; }
           if (target.truncated || target.rows.length >= maxRows) { skip(); return; }
+          take(row);
+        });
+        const take = row => {
           let normalized;
           const cells = {};
           try {
@@ -1518,14 +1526,21 @@ class MysqlService {
             result.spatial.push(spatial);
           }
           bytes += rowBytes; target.rows.push(normalized);
-        });
+        };
         query.on('error', error => {
           if (error?.fatal) this._lose(session, safeError(error, session.connection?._handshakePacket?.serverVersion), mayWrite);
           else finish(error);
         });
         query.on('end', () => {
           // Every dropped row was read, so the whole count is known for Count Rows.
-          if (!more.length && (skipped || leading)) result.totalRowCount = leading + result.rows.length + skipped;
+          if (end) {
+            if (finished) return;
+            target = result;
+            const first = Math.max(0, leading - maxRows);
+            for (let at = first; at < leading && !finished; at++) take(end[at % maxRows]);
+            if (first) result.startRow = first + 1;
+            if (!more.length) result.totalRowCount = leading;
+          } else if (!more.length && (skipped || leading)) result.totalRowCount = leading + result.rows.length + skipped;
           finish();
         });
       } catch (error) { if (error?.fatal) this._lose(session, safeError(error), mayWrite); else finish(error); }
@@ -1681,6 +1696,52 @@ class MysqlService {
   }
   serverTlsEvidence() {
     return this._metadataSession.connected ? this._metadataSession.tlsEvidence || null : null;
+  }
+  /** The columns of the table behind a console result, in the shape of LiveConsoleService.gridTable. */
+  async gridTable({ table, schema }, sessionId) {
+    const session = this._session(sessionId), place = schema || session.database;
+    if (!place || session.temporaryNames) return undefined;
+    const { rows } = await this._metadataQuery('SELECT c.COLUMN_NAME,c.COLUMN_TYPE,c.IS_NULLABLE,c.COLUMN_DEFAULT,c.COLUMN_KEY,c.EXTRA,c.GENERATION_EXPRESSION,c.CHARACTER_SET_NAME,c.COLLATION_NAME ' +
+      "FROM information_schema.COLUMNS c JOIN information_schema.TABLES t ON t.TABLE_SCHEMA=c.TABLE_SCHEMA AND t.TABLE_NAME=c.TABLE_NAME WHERE c.TABLE_SCHEMA=? AND c.TABLE_NAME=? AND t.TABLE_TYPE='BASE TABLE' ORDER BY c.ORDINAL_POSITION", [place, table]);
+    if (!rows.length) return undefined;
+    // MariaDB writes the text NULL where there is no default.
+    const columns = rows.map(row => columnDefinition(row)).map(column => ({ name: column.name, type: column.type, kind: column.kind === 'unsupported' ? 'text' : column.kind, nullable: column.nullable,
+      defaultValue: column.nullable && column.defaultValue === 'NULL' ? null : column.defaultValue, primaryKey: column.primaryKey, autoIncrement: column.autoIncrement, generated: column.generated }));
+    return { table, schema: place, current: place === session.database, keySize: columns.filter(column => column.primaryKey).length, columns,
+      readOnly: session.readOnly || Boolean(tableProtection(this._writeProtection, place, table)) };
+  }
+  /** Runs the statements of one Submit as one unit, like LiveConsoleService.submitRows. */
+  submitRows(statements, { sessionId, report = () => () => {} }) {
+    const session = this._session(sessionId);
+    return this._enqueue(session, async () => {
+      if (session.readOnly) throw fail('ROCKETBRAIN_READ_ONLY', 'This console is read-only.');
+      await this._ensureConnection(session);
+      const own = session.autocommit, mark = 'rocketbrain_grid';
+      let at;
+      await this._control(session, own ? 'START TRANSACTION' : 'SAVEPOINT ' + mark, 5000, true);
+      try {
+        for (const statement of statements) {
+          at = statement;
+          const done = report(statement), started = performance.now();
+          try {
+            const { affectedRows = 0 } = await this._stream(session, statement.line, [], { maxRows: 1, timeoutMs: MAX_TIMEOUT_MS }, true, { category: 'query', operation: statement.kind.toUpperCase(), direct: true });
+            if (affectedRows !== 1) throw fail('ROCKETBRAIN_GRID_COUNT', `Unexpected update count received (Actual: ${affectedRows}, Expected: 1). All changes will be rolled back.`);
+            done({ affectedRows, durationMs: performance.now() - started });
+          } catch (error) { done(undefined, error); throw error; }
+        }
+        at = undefined;
+        if (own) await this._control(session, 'COMMIT', 5000, true);
+      } catch (error) {
+        // A deadlock has taken the transaction back already; then the server knows no such savepoint.
+        if (session.connected) await this._control(session, own ? 'ROLLBACK' : 'ROLLBACK TO SAVEPOINT ' + mark, 5000, true).catch(() => {});
+        if (at) error.statement = at;
+        throw error;
+      } finally {
+        if (session.connected) await this._refreshState(session).catch(() => {});
+        this._editor.invalidate(session.id);
+        this._reportSession?.();
+      }
+    });
   }
   async _metadataQuery(sql, values = []) {
     const session = this._metadataSession;

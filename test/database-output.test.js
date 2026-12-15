@@ -296,9 +296,9 @@ test('a result tab is named after the table of its rows and gives way to the nex
   const vscode = { window: {}, workspace: { getConfiguration: () => ({ get: (key, fallback) => key === 'openResultsInNewTab' ? false : fallback }) } };
   const results = new ResultsView(vscode, { extensionUri: '/extension', subscriptions: [] });
   const options = { sessionId: 'a', queryEditor: { uri: 'file:/console.sql' }, clientName: 'console [shop]' };
-  const fields = [{ name: 'id', schema: 'main', originalTable: 'box' }, { name: 'n', schema: '', originalTable: '' }];
+  const fields = [{ name: 'id', schema: 'main', originalTable: 'box' }, { name: 'n', schema: 'main', originalTable: 'box' }];
   const rows = { columns: ['id', 'n'], rows: [[1, 2]], rowCount: 1, fields };
-  const first = results.begin('select id, 1 as n from box', 'shop', options);
+  const first = results.begin('select id, n from box', 'shop', options);
   results.finish(first, rows);
   assert.equal(results.history[0].tableLabel, 'main.box');
   assert.equal(results.history[0].clientLabel, 'console [shop]');
@@ -311,4 +311,6 @@ test('a result tab is named after the table of its rows and gives way to the nex
   results.finish(next, rows);
   assert.equal(results.hasResult(first), false);
   assert.equal(results.history.at(-1).tableLabel, undefined, 'a join has no table of its own');
+  results.finish(results.begin('select id, 1 as n from box', 'shop', options), { ...rows, fields: [fields[0], { name: 'n', schema: '', originalTable: '' }] });
+  assert.equal(results.history.at(-1).tableLabel, undefined, 'an expression belongs to no table');
 });

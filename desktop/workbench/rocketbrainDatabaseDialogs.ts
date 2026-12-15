@@ -1,4 +1,4 @@
-import { gitDialog, gitField, gitInput, gitPart } from './rocketbrainGitDialogs.js';
+import { gitDialog, gitField, gitInput, gitPart, showGitConfirm } from './rocketbrainGitDialogs.js';
 import type { GitDialogHost } from './rocketbrainGitDialogs.js';
 
 // BEGIN ROCKETBRAIN DATABASE DIALOGS
@@ -113,6 +113,12 @@ export function connectDatabaseDialogs(workbench: DatabaseDialogsWorkbench): voi
 		if (engine) await open({ engine, file }); else { const made = await showSourceInPath(host, { folder: file.replace(/[\\/][^\\/]*$/u, '') }); if (made) await open(made); }
 	});
 	task('newQueryFile', async () => { const made = await showQueryFile(host, { folder: await place() }); if (made) await workbench.run('rocketbrain.db.files.newQueryFile', made); });
+	// A question of the extension in a window of the workbench: true for its first button.
+	workbench.command('rocketbrain.desktop.question', async request => {
+		const { title, message, ok = 'Yes', cancel = 'No' } = (request ?? {}) as Record<string, unknown>;
+		if (dialogs.closeDialog || !text(title)) return false;
+		return !!await showGitConfirm(host, { title: text(title)!, text: text(message) ?? '', ok: text(ok), cancel: text(cancel) });
+	});
 	task('newDriver', () => open({ section: 'Drivers', addDriver: true }));
 	task('dataSourceTemplates', () => open({ section: 'Data Source Templates' }));
 }

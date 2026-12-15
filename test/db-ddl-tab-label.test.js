@@ -35,6 +35,12 @@ test('DDL source tab title uses the raw profile query and plain object path leaf
   }
 });
 
+test('the tab of a view has no DDL mark', () => {
+  const view = { scheme: 'rocketbrain-object-source', path: '/Database/Local/main/views/latest', query: queryPrefix + 'Local', fragment: 'one' };
+  assert.equal(titleFor(view), 'latest [Local]');
+  assert.equal(titleFor({ ...view, fragment: 'one.plain' }), 'latest');
+});
+
 test('DDL tab override leaves unrelated virtual documents and invalid labels alone', () => {
   const base = { path: '/Database/p/s/tables/departments', query: queryPrefix + 'prod' };
   assert.equal(titleFor({ ...base, scheme: 'another-scheme' }, 'native label'), 'native label');

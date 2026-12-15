@@ -156,4 +156,4 @@ function sqliteOutline(all, schema = 'main') {
     routines: sorted(list('function_list').map(item => ({ name: item.name, arguments: item.narg }))) } };
 }
 
-module.exports = { sqliteOutline, tableText, indexText, triggerText };
+module.exports = { sqliteOutline, tableText, indexText, triggerText, pieces, parts, closing, plain };

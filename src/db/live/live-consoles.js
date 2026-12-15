@@ -22,15 +22,14 @@ const ENGINES = {
  *
  * `adapters` holds the saved data sources by engine, `sources` is createJdbcSources.
  */
-function createLiveConsoles({ execute, database, sources, sqlite, sqliteAdapter, jdbc, adapters = {}, isTrusted = () => true }) {
+function createLiveConsoles({ execute, database, sources, sqliteTree, sqliteAdapter, jdbc, adapters = {}, isTrusted = () => true }) {
   const row = (engine, item, more) => ({ engine, id: item.id, revision: item.revision, name: item.profile.name, ...more });
   function rows() {
     if (!isTrusted()) return [];
     const found = [];
     for (const item of sqliteAdapter?.list() ?? []) found.push(row('sqlite', item, { label: 'SQLite', kind: 'sqlite-profile', dialect: 'sqlite', database: 'main',
-      endpoint: item.profile.file, open: 'rocketbrain.sqlite.openSaved', target: { profileId: item.id, revision: item.revision }, shown: () => sqlite?.file() === item.profile.file, adapter: sqliteAdapter,
-      active: () => true, route: () => ({ file: item.profile.file }),
-      close: () => sqlite?.file() === item.profile.file ? execute('rocketbrain.sqlite.close') : undefined }));
+      endpoint: item.profile.file, open: 'rocketbrain.sqlite.openSaved', target: { profileId: item.id, revision: item.revision }, adapter: sqliteAdapter,
+      active: () => true, route: () => ({ file: item.profile.file }), close: () => {} }));
     for (const item of jdbc?.dialogAdapter?.list() ?? []) if (item.engine === 'postgresql') found.push(row('postgresql', item, { label: 'PostgreSQL', kind: 'jdbc-profile', dialect: 'postgresql',
       database: item.profile.schema || item.profile.database, adapter: jdbc.dialogAdapter, open: 'rocketbrain.jdbc.openProfile', target: { profileId: item.id, revision: item.revision },
       active: () => jdbc.active()?.id === item.id && !jdbc.dialogSourceAdapter?.active(), route: () => jdbc.consoleRoute(), close: () => jdbc.close() }));
@@ -54,28 +53,42 @@ function createLiveConsoles({ execute, database, sources, sqlite, sqliteAdapter,
     return undefined;
   }
   const assertSaved = item => { if (find(item.id)?.revision !== item.revision) throw Error('The data source changed. Open its console again.'); };
-  /** Opens the console file of a data source with a connection of its own. Undefined when its user gave no password. */
-  async function openConsole(item, options) {
-    let connect;
+  /** What makes a connection to a data source. Undefined when its user gave no password. */
+  async function connector(item) {
     if (item.engine === 'sqlite') {
       const { file } = item.route();
-      connect = () => createSqliteSource({ file });
-    } else {
-      if (!item.active()) { await execute(item.open, item.target); if (!item.active()) return undefined; }
       assertSaved(item);
-      const route = item.route();
-      // Two consoles of a source share its process, so closing one leaves the other.
-      connect = () => ({ ...sources.source({ engine: item.engine, dialect: item.dialect, profile: route.profile, credential: route.credential, database: route.database }), close: async () => {} });
+      return () => createSqliteSource({ file });
     }
+    if (!item.active()) { await execute(item.open, item.target); if (!item.active()) return undefined; }
     assertSaved(item);
+    const route = item.route();
+    // Two consoles of a source share its process, so closing one leaves the other.
+    return () => ({ ...sources.source({ engine: item.engine, dialect: item.dialect, profile: route.profile, credential: route.credential, database: route.database }), close: async () => {} });
+  }
+  /** Opens the console file of a data source with a connection of its own. */
+  async function openConsole(item, options) {
+    const connect = await connector(item);
+    if (!connect) return undefined;
     return database.openLiveConsole({ profile: { id: item.id, name: item.name }, label: item.name, endpoint: item.endpoint ?? item.label, routeKey: `${item.engine}:${item.id}:${item.revision}`,
-      dialect: item.dialect, createService: reporters => new LiveConsoleService(connect(), reporters), changed: change => changed(item, change) }, options);
+      dialect: item.dialect, createService: reporters => new LiveConsoleService(connect(), reporters), changed: change => changed(item, change),
+      ...(item.engine === 'sqlite' && { openDefinition: ({ name }) => openDefinition(item, name) }) }, options);
+  }
+  const openDefinition = (item, name, kind) => execute('rocketbrain.sqlite.openSavedDefinition', { profileId: item.id, revision: item.revision, name, kind });
+  /** Opens the data of a table or view with a connection of its own. `object`: { name, schema, catalog, kind } as Database Explorer read it. */
+  async function openTable(item, object) {
+    if (typeof object?.name !== 'string' || !object.name) throw Error('Select a table or view in Database Explorer.');
+    const connect = await connector(item), schema = object.schema || object.catalog || (item.engine === 'sqlite' ? 'main' : undefined);
+    if (!connect) return undefined;
+    return database.openLiveTable({ key: JSON.stringify([item.engine, item.id, schema ?? '', object.name]), source: { id: item.id, name: item.name }, table: object.name, schema, kind: object.kind,
+      dialect: item.dialect, createService: () => new LiveConsoleService(connect()), changed: change => changed(item, change),
+      ...(item.engine === 'sqlite' && { openDefinition: () => openDefinition(item, object.name, object.kind) }) });
   }
   // Database Explorer shows a SQLite file as it was when it was read.
-  async function changed(item, change) {
-    if (item.engine !== 'sqlite' || sqlite?.file() !== item.route().file) return;
-    await sqlite.refresh().catch(() => {});
-    if (change.schema) database.refreshDatabaseExplorer?.();
+  function changed(item, change) {
+    if (item.engine !== 'sqlite' || !change.schema) return;
+    sqliteTree?.forget(item.id);
+    database.refreshDatabaseExplorer?.();
   }
   /** Reads a data source again for Database Explorer, with the password it was connected with. One without a connection connects. */
   function refresh(item) {
@@ -88,7 +101,7 @@ function createLiveConsoles({ execute, database, sources, sqlite, sqliteAdapter,
   const ofFile = uri => find(database.describeEditorFile?.(uri)?.profileId);
   /** Ends the connection of Database Explorer. The consoles end theirs in the workbench. */
   const close = async item => { if (item.active()) await item.close(); };
-  return { rows, find, ofNode, ofFile, openConsole, refresh, remove, close, kinds: new Set(['sqlite-profile', 'jdbc-profile', ...Object.values(ENGINES).map(item => item.kind)]) };
+  return { rows, find, ofNode, ofFile, openConsole, openTable, refresh, remove, close, kinds: new Set(['sqlite-profile', 'jdbc-profile', ...Object.values(ENGINES).map(item => item.kind)]) };
 }
 
 module.exports = { createLiveConsoles, ENGINES };

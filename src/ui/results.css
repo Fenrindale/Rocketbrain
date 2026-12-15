@@ -1,5 +1,5 @@
 :root{color-scheme:dark light}*{box-sizing:border-box}body{margin:0;color:var(--vscode-foreground);background:var(--vscode-editor-background);font:var(--vscode-font-size)/1.5 var(--vscode-font-family);height:100vh;display:flex;flex-direction:column}header{display:flex;align-items:center;gap:14px;min-height:42px;padding:8px 14px;border-bottom:1px solid var(--vscode-panel-border);background:var(--vscode-sideBar-background)}.brand{font-size:10px;letter-spacing:1.5px;font-weight:700;color:var(--vscode-descriptionForeground)}#source{font-size:12px}.spacer{flex:1}button{background:transparent;color:var(--vscode-foreground);border:1px solid var(--vscode-panel-border);border-radius:4px;padding:4px 9px;cursor:pointer;font:inherit;font-size:11px}button:hover{background:var(--vscode-toolbar-hoverBackground)}button:focus-visible{outline:1px solid var(--vscode-focusBorder);outline-offset:2px}button:disabled{opacity:.4;cursor:default}#tabs{display:flex;gap:0;min-height:30px;border-bottom:1px solid var(--vscode-panel-border);overflow-x:auto}#tabs button{border:0;border-radius:0;padding:6px 16px;color:var(--vscode-descriptionForeground)}#tabs button.active{color:var(--vscode-foreground);border-bottom:2px solid var(--vscode-focusBorder);background:var(--vscode-tab-activeBackground)}#message{padding:4px 14px;color:var(--vscode-descriptionForeground);font-size:12px}#message:empty{display:none}#message.error{color:var(--vscode-errorForeground);white-space:pre-wrap;padding:14px}#grid{overflow:auto;flex:1;min-height:50px}table{border-collapse:separate;border-spacing:0;min-width:100%;font:12px/1.6 var(--vscode-editor-font-family)}th,td{white-space:pre;max-width:450px;overflow:hidden;text-overflow:ellipsis;padding:5px 14px;text-align:left;border-right:1px solid var(--vscode-panel-border);border-bottom:1px solid var(--vscode-panel-border);user-select:text}th{position:sticky;top:0;background:var(--vscode-sideBar-background);font-weight:500;color:var(--vscode-descriptionForeground);z-index:1}tr:hover td{background:var(--vscode-list-hoverBackground)}td.numeric{text-align:right;color:var(--vscode-charts-blue)}td.null{font-style:italic;color:var(--vscode-descriptionForeground)}.row-number{width:44px;min-width:44px;text-align:right;padding:5px 10px;color:var(--vscode-descriptionForeground);background:var(--vscode-sideBar-background);position:sticky;left:0}th.row-number{z-index:2}footer{padding:5px 14px;color:var(--vscode-descriptionForeground);font-size:11px;border-top:1px solid var(--vscode-panel-border);background:var(--vscode-sideBar-background)}@media(max-width:600px){header{gap:7px;flex-wrap:wrap}.brand{display:none}#source{font-size:11px}th,td{padding:5px 8px}}
-:where([hidden]){display:none!important}#edit-tools{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:7px 14px;border-bottom:1px solid var(--vscode-panel-border)}#draft-count,#edit-status{font-size:12px;color:var(--vscode-descriptionForeground)}#edit-status{padding:5px 14px;white-space:pre-wrap}#edit-status.error{color:var(--vscode-errorForeground)}#review-panel{max-height:200px;overflow:auto;padding:8px 14px;border-bottom:1px solid var(--vscode-panel-border)}#review-panel strong{font-size:12px}#review-sql{font:12px/1.5 var(--vscode-editor-font-family);white-space:pre-wrap;overflow-wrap:anywhere}#cell-editor{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 14px;border-bottom:1px solid var(--vscode-focusBorder)}#cell-value{flex:1;min-width:120px;background:var(--vscode-input-background);color:var(--vscode-input-foreground);border:1px solid var(--vscode-input-border);padding:6px;font:inherit}td.editable{cursor:text}td.editable:focus{outline:1px solid var(--vscode-focusBorder);outline-offset:-2px}td.modified{background:var(--vscode-diffEditor-insertedTextBackground);box-shadow:inset 0 -2px var(--vscode-charts-yellow)}tr.deleted td{text-decoration:line-through;opacity:.65}tr.inserted td{background:var(--vscode-diffEditor-insertedTextBackground)}td.row-number button{margin-left:5px;padding:1px 5px;font-size:11px}
+:where([hidden]){display:none!important}#edit-tools{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:7px 14px;border-bottom:1px solid var(--vscode-panel-border)}#draft-count,#edit-status{font-size:12px;color:var(--vscode-descriptionForeground)}#edit-status{padding:5px 14px;white-space:pre-wrap}#edit-status.error{color:var(--vscode-errorForeground)}#review-panel{max-height:200px;overflow:auto;padding:8px 14px;border-bottom:1px solid var(--vscode-panel-border)}#review-panel strong{font-size:12px}#review-sql{font:12px/1.5 var(--vscode-editor-font-family);white-space:pre-wrap;overflow-wrap:anywhere}#cell-editor{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 14px;border-bottom:1px solid var(--vscode-focusBorder)}#cell-value{flex:1;min-width:120px;background:var(--vscode-input-background);color:var(--vscode-input-foreground);border:1px solid var(--vscode-input-border);padding:6px;font:inherit}td.editable{cursor:text}td.editable:focus{outline:1px solid var(--vscode-focusBorder);outline-offset:-2px}td.modified,tr.updated td.row-number{background:color-mix(in srgb,var(--vscode-charts-blue) 32%,var(--vscode-editor-background))}tr.deleted td{color:var(--vscode-disabledForeground);background:color-mix(in srgb,var(--vscode-disabledForeground) 22%,var(--vscode-editor-background))}tr.inserted td{background:color-mix(in srgb,var(--vscode-charts-green) 28%,var(--vscode-editor-background))}tr.failed td.row-number,tr.failed.inserted td,tr.failed.deleted td,tr.failed td.modified{background:color-mix(in srgb,var(--vscode-charts-red) 38%,var(--vscode-editor-background))}.direct-editing{display:none!important}td.row-number button{margin-left:5px;padding:1px 5px;font-size:11px}
 #source{min-width:0;overflow-wrap:anywhere}#grid{min-width:0}#cell-editor label{font-size:12px}
 #result-content { display:flex; flex-direction:column; flex:1; min-height:0; }
 #result-content { overflow-y:auto; }
@@ -423,10 +423,13 @@ td.result-cell-range-selected { box-shadow: inset 0 0 0 2px var(--vscode-focusBo
   font-size: 11px; opacity: .7; }
 .result-dialog-actions { display: flex; gap: 6px; }
 #review-panel:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: -2px; }
-#review-panel { position: fixed; z-index: 8; width: min(720px, calc(100vw - 12px)); max-height: min(45vh, 430px);
-  overflow: auto; background: var(--vscode-editorWidget-background, var(--vscode-sideBar-background));
+#review-panel { position: fixed; z-index: 8; top: 50%; left: 50%; transform: translate(-50%, -50%); width: min(560px, calc(100vw - 12px)); max-height: calc(100vh - 12px); box-sizing: border-box;
+  display: flex; flex-direction: column; gap: 8px; padding: 10px 14px; border-radius: 6px; overflow: hidden; background: var(--vscode-editorWidget-background, var(--vscode-sideBar-background));
   color: var(--vscode-editorWidget-foreground, var(--vscode-foreground));
   border: 1px solid var(--vscode-focusBorder); box-shadow: 0 8px 28px rgba(0, 0, 0, .35); }
+#review-panel strong { text-align: center; }
+#review-panel #review-sql { flex: 1 1 auto; min-height: 80px; margin: 0; padding: 8px; overflow: auto; background: var(--vscode-editor-background); border: 1px solid var(--vscode-panel-border); }
+#review-panel .result-dialog-actions { justify-content: flex-end; }
 #transaction-mode { background: var(--vscode-input-background); color: var(--vscode-input-foreground);
   border: 1px solid var(--vscode-input-border); padding: 3px; font: inherit; font-size: 11px; }
 #grid tr.result-row-selected td { box-shadow: inset 0 -1px var(--vscode-focusBorder); }
@@ -899,6 +902,16 @@ body[data-result-surface="output"] #result-toolbar,
 body[data-result-surface="output"] #result-cell-tools { display: none !important; }
 /* The edit row keeps only what the toolbar does not show yet; Add Row, Revert, Preview, Submit and Reload are in the toolbar. */
 body[data-result-surface="output"] #edit-tools > :is(#add-row, #revert-selected, #review, #submit-changes, #reload) { display: none !important; }
+body[data-live-table="true"] :is(#database-output-tabs, #tabs, #output-toolbar #pin-result, #output-toolbar #open-result-editor) { display: none !important; }
+body[data-result-surface="output"] { padding: 0; }
+body[data-result-surface="output"] #result-layout { padding: 0; border: 0; }
+body[data-result-surface="output"] #result-row-navigation { padding: 4px 8px; }
+#table-query-bar { display: flex; flex: 0 0 30px; border-bottom: 1px solid var(--vscode-panel-border); font: 12px var(--vscode-editor-font-family, monospace); }
+.table-query-half { display: flex; flex: 1 1 50%; align-items: center; min-width: 0; padding: 0 4px; box-sizing: border-box; }
+.table-query-half + .table-query-half { border-left: 1px solid var(--vscode-panel-border); }
+.table-query-half label { flex: none; padding: 0 6px 0 2px; color: var(--vscode-symbolIcon-keywordForeground, #cf8e6d); }
+.table-query-half input { flex: 1 1 auto; min-width: 0; height: 24px; padding: 0; color: var(--vscode-editor-foreground); background: transparent; border: 0; outline: 0; font: inherit; }
+body[data-result-surface="output"] :is(#result-local-filter-status, #status[data-finished="true"]) { display: none; }
 body[data-result-pane="output"] #output-toolbar, body[data-result-pane="plan"] #output-toolbar { display: none; }
 #output-toolbar { display: flex; align-items: center; gap: 1px; min-height: 30px; padding: 2px 6px; box-sizing: border-box;
   overflow-x: auto; overflow-y: hidden; scrollbar-width: none; border-bottom: 1px solid var(--vscode-panel-border); }
@@ -958,7 +971,7 @@ body[data-result-surface="output"] #database-output-show-plan:disabled { display
 
 /* 0.193: in the Database Output tool window the row starts with the title, like DataGrip's header, and ends with
    Options and Hide. */
-body[data-tool-window-header="true"] #database-output-title { flex: 0 0 auto; padding: 0 14px 0 4px; font-size: 13px; font-weight: 600;
+body[data-tool-window-header="true"] #database-output-title { flex: 0 0 auto; padding: 0 14px 0 6px; font-size: 13px; font-weight: 600;
   white-space: nowrap; }
 /* A narrow row scrolls the result tabs and shortens the client button; tab titles stay on one line. */
 body[data-result-surface="output"] #database-output-tabs > #tabs { scrollbar-width: none; }
@@ -1001,3 +1014,16 @@ body[data-grid-alternate-rows="true"] #grid tbody tr.result-row-alternate:not(:h
   border-color: var(--vscode-checkbox-selectBorder, var(--vscode-focusBorder)); position: relative; }
 #grid td.result-boolean > .result-boolean-box[data-checked="true"]::after { content: ''; position: absolute; left: 3.5px; top: 0.5px; width: 3px; height: 7px;
   border: solid var(--vscode-checkbox-foreground, var(--vscode-editor-background)); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+#grid-error { flex: 0 0 auto; display: flex; align-items: flex-start; gap: 12px; max-height: 96px; overflow: auto; padding: 8px 10px 8px 14px; font-size: 12px; line-height: 1.5;
+  color: var(--vscode-foreground); background: color-mix(in srgb, var(--vscode-charts-red) 24%, var(--vscode-editor-background)); }
+#grid-error-text { flex: 1 1 auto; min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+#grid-error button { flex: none; margin: 0; padding: 0 2px; border: 0; background: transparent; color: var(--vscode-textLink-foreground); font: inherit; cursor: pointer; }
+#grid-error button:hover { text-decoration: underline; }
+#grid-error #grid-error-close { color: inherit; font-size: 15px; line-height: 18px; text-decoration: none; }
+#query-error { width: min(790px, calc(100vw - 24px)); height: min(506px, calc(100vh - 24px)); box-sizing: border-box; padding: 10px 14px; color: var(--vscode-foreground);
+  background: var(--vscode-editorWidget-background); border: 1px solid var(--vscode-widget-border, var(--vscode-panel-border)); border-radius: 6px; }
+#query-error[open] { display: flex; flex-direction: column; gap: 10px; }
+#query-error strong { text-align: center; font-size: 13px; }
+#query-error-text { flex: 1 1 auto; min-height: 0; resize: none; padding: 8px; font: 12px/1.5 var(--vscode-editor-font-family); color: var(--vscode-input-foreground);
+  background: var(--vscode-input-background); border: 1px solid var(--vscode-input-border, var(--vscode-panel-border)); }
+#query-error .result-dialog-actions { justify-content: flex-end; }

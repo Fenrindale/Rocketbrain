@@ -15,11 +15,12 @@ function databaseOutputSummary(result, sql = '') {
   const time = Number.isFinite(result.durationMs) && result.durationMs >= 0 ? ` in ${duration(result.durationMs)}` : '';
   const plural = (count, word) => `${count} ${count === 1 ? word : word + 's'}`;
   const rows = result.columns?.length ? result.rowCount ?? result.rows?.length : undefined;
+  // The last page of a console is asked for from the end: "starting from -500".
   const offset = result.browse?.offset ?? (Number.isSafeInteger(result.startRow) ? result.startRow - 1 : undefined);
   const split = time && [result.executionMs, result.fetchingMs].every(value => Number.isFinite(value) && value >= 0)
     ? ` (execution: ${duration(result.executionMs)}, fetching: ${duration(result.fetchingMs)})` : '';
   const lines = [Number.isSafeInteger(rows) && rows >= 0
-    ? `${plural(rows, 'row')} retrieved starting from ${Number.isSafeInteger(offset) && offset >= 0 ? offset + 1 : 1}${time}${split}`
+    ? `${plural(rows, 'row')} retrieved starting from ${result.fromEnd ? -result.fromEnd : Number.isSafeInteger(offset) && offset >= 0 ? offset + 1 : 1}${time}${split}`
     : Number.isSafeInteger(result.affectedRows) && result.affectedRows >= 0 && (result.affectedRows > 0 || CHANGES.has(words(sql, 'generic')[0]?.word))
       ? `${plural(result.affectedRows, 'row')} affected${time}` : `completed${time}`];
   // What the server said: notices, PRINT lines and warnings.

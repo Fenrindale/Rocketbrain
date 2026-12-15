@@ -457,6 +457,7 @@ const newBindings = [
   ['ctrl+f5', 'rocketbrain.db.explorer.refresh', databaseTree + ' && (rocketbrain.mysqlConnected || rocketbrain.db.explorer.consoleSourceSelected) && focusedView == rocketbrain.databases'],
   ['ctrl+shift+f5', 'rocketbrain.db.explorer.forceRefresh', databaseTree + ' && rocketbrain.mysqlConnected && focusedView == rocketbrain.databases'],
   ['ctrl+f5', 'rocketbrain.schemaCatalog.refresh', databaseTree + ' && rocketbrain.mysqlConnected && focusedView == rocketbrain.schemaCatalog'],
+  ['ctrl+b', 'rocketbrain.db.explorer.goToDdl', databaseTree + ' && focusedView == rocketbrain.databases && rocketbrain.databaseDefinitionSelected && !rocketbrain.databaseTableSelected'],
   ['ctrl+b', 'rocketbrain.openSelectedTableSource', liveTable],
   ['ctrl+b', 'rocketbrain.schemaCatalog.openFocused', databaseTree + ' && focusedView == rocketbrain.schemaCatalog && rocketbrain.mysqlConnected'],
   ['ctrl+f6', 'rocketbrain.modifySelectedTable', liveTable],

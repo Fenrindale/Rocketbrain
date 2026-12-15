@@ -32,9 +32,9 @@ const profiles = {
   },
   sqlite: {
     connection: bounded('central', 'Saved local file profile opens a bounded read-only snapshot.', ['src/db/sqlite-dialog-adapter.js', 'src/db/connection-profiles-vscode.js']),
-    explorer: bounded('central', 'Saved file profile, query entry and snapshot tables/views.', ['src/db/sqlite-profile-tree.js', 'src/db/connection-profiles-vscode.js']),
+    explorer: bounded('central', 'Saved file profile, query entry and the tables/views of the file.', ['src/db/sqlite-profile-tree.js', 'src/db/connection-profiles-vscode.js']),
     sqlExecution: bounded('central', 'Read-only SQL against the opened local snapshot.', ['src/db/sqlite-file-vscode.js', 'src/db/sqlite-read.js']),
-    resultGrid: bounded('central', 'Snapshot results and separately reviewed single-cell file edits for eligible rows.', ['src/db/sqlite-object-data.js', 'src/db/sqlite-edit-vscode.js']),
+    resultGrid: bounded('central', 'Table data on a connection of its own, with changes submitted as one unit.', ['src/live-table.js', 'src/live-grid.js']),
     introspection: bounded('central', 'Snapshot table/view catalog with bounded column detail.', ['src/db/sqlite-file.js', 'src/db/sqlite-profile-tree.js'])
   },
   sqlserver: {

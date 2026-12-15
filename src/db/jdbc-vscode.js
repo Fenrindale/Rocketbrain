@@ -641,8 +641,11 @@ function registerJdbc(vscode, context, database, { profileState = context.worksp
     if (!right) return;
     return show('postgresql-plan-comparison.json', api.comparePostgreSqlPlans(left.id, right.id));
   });
+  let tableOpener;
+  /** Opens tables with a connection of their own: `open(object)`. */
+  api.attachTableOpener = open => { tableOpener = open; };
   command('openPostgreSqlGrid', table => openPostgreSqlGrid({ vscode, api, progress, table }));
-  command('openObjectData', target => openPostgreSqlObjectData({ api, target, progress,
+  command('openObjectData', target => tableOpener ? tableOpener(observedPostgreSqlObject(api, target).object) : openPostgreSqlObjectData({ api, target, progress,
     ...(database?.openJdbcTableData && { openTable: value => database.openJdbcTableData(value) }),
     publish: database?.publishJdbcResult ? value => database.publishJdbcResult(value) :
       value => show('query-results.json', value.report) }));

@@ -1424,6 +1424,7 @@ class RocketbrainWorkbench {
 	private readonly navigationBar: HTMLElement;
 	private navigationBarEditorListener: { dispose(): void } | undefined;
 	private navigationBarModelListener: { dispose(): void } | undefined;
+	private navigationBarLabelListener: { dispose(): void } | undefined;
 	private navigationBarUpdateSequence = 0;
 	private readonly projectGroupTabsContext: IContextKey<boolean>;
 	private readonly panelWebviewFocusContext: IContextKey<boolean>;
@@ -2222,6 +2223,7 @@ class RocketbrainWorkbench {
 			this.firstRunFocus?.dispose();
 			this.navigationBarEditorListener?.dispose();
 			this.navigationBarModelListener?.dispose();
+			this.navigationBarLabelListener?.dispose();
 			for (const element of [style, header, homeTitleControls, rail, this.navigationBar]) {
 				element.remove();
 			}
@@ -7467,6 +7469,9 @@ class RocketbrainWorkbench {
 		this.navigationBarModelListener?.dispose();
 		this.navigationBarEditorListener = undefined;
 		this.navigationBarModelListener = undefined;
+		// A console that opens with the window gets the name with its data source a little later.
+		this.navigationBarLabelListener?.dispose();
+		this.navigationBarLabelListener = this.editors.activeEditor?.onDidChangeLabel?.(() => this.renderNavigationBar());
 		const editor = this.editors.activeTextEditorControl as ICodeEditor | undefined;
 		if (editor && typeof editor.onDidChangeCursorPosition === 'function') {
 			this.navigationBarEditorListener = editor.onDidChangeCursorPosition(() => this.renderNavigationBar());
@@ -7480,7 +7485,7 @@ class RocketbrainWorkbench {
 	/** Query consoles and table data stand below their data source, not in the folder Rocketbrain keeps them in. */
 	private databasePath(resource: URI | undefined): string[] | undefined {
 		// The editor of a definition names its place itself; one without a data source has no place to show.
-		if (resource?.scheme === 'rocketbrain-object-source') return resource.query?.startsWith('rbDdlProfile=') && /^\/Database\/[^/]+\/[^/]+\/tables\/[^/]+$/.test(resource.path) ? resource.path.slice(1).split('/') : [];
+		if (resource?.scheme === 'rocketbrain-object-source') return resource.query?.startsWith('rbDdlProfile=') && /^\/Database\/[^/]+\/[^/]+\/(?:tables|views)\/[^/]+$/.test(resource.path) ? resource.path.slice(1).split('/') : [];
 		if (resource?.scheme === 'webview-panel') {
 			try {
 				const path = JSON.parse(String(this.context.getContextKeyValue('rocketbrain.navigationPath') ?? '[]'));

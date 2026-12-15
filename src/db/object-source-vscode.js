@@ -20,13 +20,13 @@ function displayPathPart(value) {
 
 function managedTablePath(object, sourceLabel) {
   const label = displayPathPart(sourceLabel);
-  return '/Database/' + label + '/' + displayPathPart(object.schema) + '/tables/' +
+  return '/Database/' + label + '/' + displayPathPart(object.schema) + (object.kind === 'view' ? '/views/' : '/tables/') +
     displayPathPart(object.name);
 }
 const maxDocuments = 16;
 const invalidated = '-- This database source is no longer available on the current connection. Open the object source again.';
 
-function registerObjectSources(vscode, { database, captureFileUsages, savedSourceCount }) {
+function registerObjectSources(vscode, { database, captureFileUsages, savedSourceCount, desktop = false }) {
   const changed = new vscode.EventEmitter(), documents = new Map();
   let generation = 0, disposed = false;
   let inspectionTail = Promise.resolve();
@@ -87,6 +87,7 @@ function registerObjectSources(vscode, { database, captureFileUsages, savedSourc
 
   function captureNavigationTarget(document) {
     const key = document?.uri.toString(), retained = documents.get(key), frame = generation;
+    if (retained?.external && !retained.external.shown?.()) return;
     if (retained?.sourceAlive && !retained.sourceAlive()) return;
     const original = retained?.source.replaceAll('\r\n', '\n');
     const rawSource = retained?.rawSource;
@@ -95,6 +96,7 @@ function registerObjectSources(vscode, { database, captureFileUsages, savedSourc
     return { object: { ...retained.object }, assertCurrent() {
       if (retained.sourceAlive) {
         if (!retained.sourceAlive()) throw Error('The database profile changed. Open the object source again.');
+        if (retained.external && !retained.external.shown()) throw Error('Database Explorer shows another data source. Open the object source again.');
       } else check(frame);
       if (documents.get(key) !== retained || retained.sourceAlive && !retained.sourceAlive() ||
           retained.rawSource !== rawSource || retained.source.replaceAll('\r\n', '\n') !== original || !matches()) {
@@ -137,7 +139,7 @@ function registerObjectSources(vscode, { database, captureFileUsages, savedSourc
       changed.fire(existing.uri);
     }
     const filename = [value.object.schema, value.object.name, value.object.kind].join('.').replace(/[\\/:]/g, '_');
-    const uri = existing?.uri || vscode.Uri.from(sourceLabel && presentation === 'source' && value.object.kind === 'table'
+    const uri = existing?.uri || vscode.Uri.from(sourceLabel && presentation === 'source'
       ? { scheme, path: managedTablePath(value.object, sourceLabel),
         query: 'rbDdlProfile=' + sourceLabel, fragment: randomUUID() + (singleSourceTitle ? '.plain' : '') }
       : { scheme, path: '/' + randomUUID() + '/' + filename + (presentation === 'source' ? '.sql' : '.txt') });
@@ -160,7 +162,7 @@ function registerObjectSources(vscode, { database, captureFileUsages, savedSourc
     retained.opening = (retained.opening || 0) + 1;
     try {
       let document = await vscode.workspace.openTextDocument(uri);
-      if (sourceLabel && presentation === 'source' && value.object.kind === 'table' && document.languageId !== 'sql') {
+      if (sourceLabel && presentation === 'source' && document.languageId !== 'sql') {
         document = await vscode.languages.setTextDocumentLanguage(document, 'sql');
       }
       check(frame);
@@ -305,6 +307,12 @@ function registerObjectSources(vscode, { database, captureFileUsages, savedSourc
   async function refresh(uri = vscode.window.activeTextEditor?.document.uri) {
     const current = uri?.scheme === scheme && documents.get(uri.toString());
     if (!current) throw Error('Open the database object source before refreshing it.');
+    if (current.external) {
+      const { text, raw = text } = await current.external.read();
+      if (documents.get(uri.toString()) !== current) throw Error('The definition was closed while it was read.');
+      if (current.source !== text) { current.source = text; current.rawSource = raw; changed.fire(uri); }
+      return { object: current.object, source: text, documentUri: uri.toString() };
+    }
     if (current.sourceAlive) {
       const assertSource = () => {
         if (vscode.window.activeTextEditor?.document.uri.toString() !== uri.toString() ||
@@ -336,6 +344,7 @@ function registerObjectSources(vscode, { database, captureFileUsages, savedSourc
 
   async function openManagedTableData(uri = vscode.window.activeTextEditor?.document.uri) {
     const current = uri?.scheme === scheme && documents.get(uri.toString());
+    if (current?.external) return current.external.openData();
     if (!current?.sourceAlive || !current.managedOrigin || !current.sourceLabel ||
         current.object.kind !== 'table' ||
         vscode.window.activeTextEditor?.document.uri.toString() !== uri.toString()) {
@@ -351,6 +360,42 @@ function registerObjectSources(vscode, { database, captureFileUsages, savedSourc
     if (!assertCurrent()) throw Error('The table definition changed. Resolve it again from its SQL console.');
     return database.openManagedSqlObjectTableData({ origin: current.managedOrigin, object: current.object,
       sourceKey: current.epoch, sourceLabel: current.sourceLabel, assertCurrent });
+  }
+
+  /**
+   * Opens the definition of a table or view of a source that is not read through the metadata connection.
+   * `read` gives its { text, at, dialect }, `openData` opens its rows, and `alive` says whether the saved source is still the same.
+   * `shown` says whether Database Explorer shows the source, so that the object can be selected there.
+   */
+  async function openSourceDefinition({ key, object, source, read, openData, alive, shown }) {
+    const { text, raw = text, at = 0, kind = object.kind, name = object.name, dialect, settings = {} } = await read();
+    let single = false;
+    try { single = savedSourceCount?.() === 1; } catch { /* Keep the name of the source in the title. */ }
+    const value = { object: { ...object, kind, name }, source: text, rawSource: raw, dialect, settings };
+    const document = await retainDocument(value, 'external:' + key, generation, false, undefined, 'source', undefined, alive, source, single);
+    const retained = documents.get(document.uri.toString());
+    if (retained) retained.external = { read, openData, shown };
+    const place = document.positionAt(at);
+    await vscode.window.showTextDocument(document, { preview: false, selection: new vscode.Range(place, place) });
+    return { documentUri: document.uri.toString() };
+  }
+
+  /** Opens a table of the MySQL or MariaDB source that Database Explorer shows, with the caret on its name or on that of a column. */
+  async function openTableDefinition(object, column) {
+    const profile = database.activeConnectionProfile(), execute = (...command) => vscode.commands.executeCommand(...command);
+    const shown = () => database.activeConnectionProfile()?.id === profile.id;
+    const connect = async () => {
+      if (!shown()) await execute('rocketbrain.connections.connect', profile.id);
+      if (!shown()) throw Error('Connect ' + profile.name + ' in Database Explorer to read this table.');
+    };
+    const read = async () => {
+      await connect();
+      const { value } = await inspect((query, context) => loadManagedSource(query, context, object));
+      const anchor = ddlDefinitionLocation({ ...value, source: value.displayText }, column && { kind: 'column', name: column });
+      return { text: value.displayText, raw: value.source, at: anchor?.start, dialect: value.dialect, settings: value.settings };
+    };
+    return openSourceDefinition({ key: 'mysql:' + profile.id, object, source: profile.name, read, alive: () => !disposed, shown,
+      openData: async () => { await connect(); return execute('rocketbrain.openTable', object.name); } });
   }
 
   async function openSequenceDetails(object, frame = generation) {
@@ -389,6 +434,9 @@ function registerObjectSources(vscode, { database, captureFileUsages, savedSourc
     const frame = generation;
     if (item?.table?.name) {
       const schema = database.catalogSnapshot()?.database;
+      if (desktop && item.table.kind === 'table' && database.activeConnectionProfile?.()) {
+        return openTableDefinition({ schema, name: item.table.name, kind: 'table' }, item.column?.name);
+      }
       return open({ schema, name: item.table.name, kind: item.table.kind }, frame);
     }
 
@@ -535,6 +583,7 @@ function registerObjectSources(vscode, { database, captureFileUsages, savedSourc
       return value;
     },
     open,
+    openSourceDefinition,
     captureNavigationTarget,
     captureDeclarationReference,
     confirmObjectReference,
@@ -542,6 +591,7 @@ function registerObjectSources(vscode, { database, captureFileUsages, savedSourc
     catalogUsages: { inspect: catalogUsages.capture, open: catalogUsages.open },
     definition,
     definitionForManagedConsole,
+    openTableDefinition,
     columnOrigin,
     openSequenceDetails,
     search(options, assertActive = () => {}) {

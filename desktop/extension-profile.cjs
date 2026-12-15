@@ -178,6 +178,9 @@ function applyDesktopExtensionProfile(manifest) {
     // Values that need toString are asked for by themselves.
     'debug.autoExpandLazyVariables': 'on',
     'debug.console.collapseIdenticalLines': false,
+    // Tabs and trees of the originals mark a file by its color, without letters or numbers behind the name.
+    'workbench.editor.decorations.badges': false,
+    'explorer.decorations.badges': false,
     'workbench.startupEditor': 'none',
     'window.commandCenter': false,
     'workbench.layoutControl.enabled': false,
@@ -202,6 +205,8 @@ function applyDesktopExtensionProfile(manifest) {
     // Settings > Version Control > Commit: the first line of a commit message has no limit of its own until Limit subject line is
     // on, so it follows the body limit like the other lines.
     'git.inputValidationSubjectLength': null,
+    // src/desktop-git-widget.js opens the repository of a project folder inside it; the toast that asks is left out.
+    'git.openRepositoryInParentFolders': 'never',
     // Settings > Editor > Emmet: the originals expand an abbreviation with Tab.
     'emmet.triggerExpansionOnTab': true,
     // Settings > System Settings: the originals save files when the IDE loses focus.

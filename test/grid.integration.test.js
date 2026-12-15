@@ -221,3 +221,56 @@ live('LIVE GRID: refresh failure after mutation rolls back before commit and kee
   assert.equal((await observer.query('SELECT label FROM ' + q(name) + ' WHERE id=1'))[0][0].label, 'Alpha');
   assert.equal((await service.previewTable(name)).rows[0][1], 'Alpha');
 }));
+
+live('LIVE GRID: a console result is changed as one unit, in automatic and in manual mode', () => withGrid(async ({ service, observer, name }) => {
+  const { LiveGrid } = require('../src/live-grid');
+  const { ResultsView } = require('../src/results');
+  const vscode = { Uri: { joinPath: (base, ...parts) => path.posix.join(base, ...parts) }, commands: { executeCommand: async () => {} }, window: {}, workspace: { isTrusted: true } };
+  let grid;
+  const results = new ResultsView(vscode, { extensionUri: '/virtual', subscriptions: [], workspaceState: { get: () => undefined, update: async () => {} } }, { editAction: (id, message) => grid.handle(id, message), resultPaged: id => grid.rebind(id) });
+  grid = new LiveGrid({ results, withSession: (id, action) => action(id, service), ask: async () => true });
+  await service.openSession('grid', { readOnly: false });
+  const open = async (sql, sessionId = 'grid') => {
+    const console = { service, sessionId, dialect: 'mariadb', sql, current() {} };
+    const id = results.begin(sql, 'fixture', { readOnly: false, fetchPage: async (skipRows, maxRows) => { const page = await service.query(sql, { sessionId, skipRows, maxRows }); await grid.describe(console, page); return page; } });
+    const result = await service.query(sql, { sessionId, maxRows: 500 });
+    await grid.describe(console, result);
+    results.finish(id, result);
+    grid.bind(id, console);
+    return results.history.find(record => record.id === id);
+  };
+  const submit = (record, changes) => grid.handle(record.id, { type: 'submitChanges', requestId: 'r', draftRevision: 1, changes: { updates: [], inserts: [], deletes: [], ...changes } });
+  const labels = async () => (await observer.query('SELECT id, label FROM ' + q(name) + ' ORDER BY id'))[0].map(row => row.id + ' ' + row.label);
+  const text = value => ({ kind: 'value', text: value });
+
+  const record = await open('select id, label, nullable_text, exact_value from ' + q(name) + ' order by id'), [one, two] = record.result.edit.rowIds;
+  assert.equal(record.result.edit.canEdit, true);
+  assert.deepEqual(record.result.edit.columns.map(column => [column.name, column.primaryKey, column.nullable]), [['id', true, false], ['label', false, false], ['nullable_text', false, true], ['exact_value', false, false]]);
+  await submit(record, { updates: [{ rowId: one, values: { label: text("O'Neil \\ x"), nullable_text: text('') } }], deletes: [two], inserts: [{ values: { id: text('7'), label: text('Seven'), exact_value: text('7.5') } }] });
+  assert.equal(record.gridError, undefined);
+  assert.deepEqual(await labels(), ["1 O'Neil \\ x", '7 Seven']);
+  assert.equal(record.result.rows.length, 2);
+
+  // The value a row already has counts as one changed row, as it does in DataGrip.
+  await submit(record, { updates: [{ rowId: record.result.edit.rowIds[1], values: { label: text('Seven') } }] });
+  assert.equal(record.gridError, undefined);
+
+  // The second statement fails, so the first one is taken back.
+  await submit(record, { updates: [{ rowId: record.result.edit.rowIds[0], values: { label: text('Changed') } }], inserts: [{ values: { id: text('7'), label: text('Again'), exact_value: text('1') } }] });
+  assert.match(record.gridError.message, /Duplicate entry/u);
+  assert.equal(record.gridError.rows[0].kind, 'insert');
+  assert.deepEqual(await labels(), ["1 O'Neil \\ x", '7 Seven']);
+  assert.equal(service.getSessionState('grid').inTransaction, false);
+
+  await service.setAutocommit(false, { sessionId: 'grid' });
+  const manual = await open('select * from ' + q(name) + ' order by id');
+  await submit(manual, { updates: [{ rowId: manual.result.edit.rowIds[0], values: { label: text('Waiting') } }] });
+  assert.equal(manual.gridError, undefined);
+  assert.equal(service.getSessionState('grid').inTransaction, true);
+  assert.deepEqual(await labels(), ["1 O'Neil \\ x", '7 Seven']);
+  await submit(manual, { inserts: [{ values: { id: text('7'), label: text('Again'), exact_value: text('1') } }] });
+  assert.match(manual.gridError.message, /Duplicate entry/u);
+  assert.equal(manual.result.rows[0][1], 'Waiting');
+  await service.commit({ sessionId: 'grid' });
+  assert.deepEqual(await labels(), ['1 Waiting', '7 Seven']);
+}));

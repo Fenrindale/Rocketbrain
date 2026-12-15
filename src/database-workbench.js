@@ -10,6 +10,8 @@ const { completeSql } = require('./db/completion');
 const { normalizeDatabaseOutputOption, shouldOpenDatabaseOutput } = require('./db/output-open-policy');
 const { markClosedTableDraft, scheduleClosedTableSettle } = require('./db/table-close-settle');
 const { TableEditor } = require('./table-editor');
+const { LiveGrid } = require('./live-grid');
+const { LiveTables } = require('./live-table');
 const { relatedRowsFromObservation } = require('./db/related-rows');
 const { crossLogicalKey } = require('./db/cross-schema-logical');
 const { keyParameters } = require('./db/sql-related-source');
@@ -117,21 +119,26 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
   const completedUserSql = new vscode.EventEmitter();
   context.subscriptions.push(completedUserSql, sqlFileProfileEvents, databaseTreeSelectionEvents);
   let sequence = 0;
-  let projectTree, tableEditor, transferLease, databaseTreeView, revealCatalogObject, resolveResultObjectDefinition;
+  let projectTree, tableEditor, liveGrid, liveTables, transferLease, databaseTreeView, revealCatalogObject, resolveResultObjectDefinition, openTableDefinition;
   const relatedSources = new Map();
   const project = new ProjectTree(vscode, { generatedMetadataForDirectory }), explorerOptions = createExplorerViewOptions({ state: context.workspaceState, changed: id => { void vscode.commands.executeCommand('setContext', 'rocketbrain.databaseBoldSources', explorerOptions.read().boldSources); schemaTree.refresh(); explorerOptionEvents.fire(id); } }),
     explorerOptionEvents = new vscode.EventEmitter(), schemaTree = Object.assign(new SchemaTree(state, vscode, explorerOptions.read), { queryFilesOf: fileProfiles.filesOf }), results = new ResultsView(vscode, context, {
-    editAction: (id, message) => tableEditor.handle(id, message),
+    editAction: (id, message) => liveTables.has(id) ? liveTables.handle(id, message) : liveGrid.has(id) ? liveGrid.handle(id, message) : tableEditor.handle(id, message),
+    resultPaged: id => liveTables.has(id) ? liveTables.paged(id) : liveGrid.rebind(id),
+    canOpenDefinition: record => liveTables.canOpenDefinition(record.id) || liveGrid.canOpenDefinition(record.id),
+    openDefinition: record => (liveTables.canOpenDefinition(record.id) ? liveTables : liveGrid).openDefinition(record.id),
+    tableTransaction: (clientId, action) => liveTables.transaction(clientId, action),
+    leaveGridChanges: id => liveGrid.leaveChanges(id),
     relatedAction: chooseRelatedRows,
     relatedReturn: returnToRelatedSource,
     focusQueryEditor,
     querySessionForEditor: editor => sqlActionContext(editor?.document)?.binding,
-    clientSessions: () => [...profileBindings].flatMap(([uri, binding]) => {
+    clientSessions: () => [...liveTables.sessions().filter(item => item.state).map(({ clientId, state: { autocommit, inTransaction, connected, busy } }) => ({ clientId, autocommit, inTransaction, connected, running: busy })), ...[...profileBindings].flatMap(([uri, binding]) => {
       const record = profileSessions.get(binding.id);
       if (!record || record.epoch !== binding.epoch) return [];
       const { autocommit, inTransaction, connected } = record.db.getSessionState(binding.id);
       return [{ uri, sessionId: binding.id, autocommit, inTransaction: Boolean(inTransaction), connected: Boolean(connected), running: state.running.has(binding.id) }];
-    }),
+    })],
     canFocusQueryEditor: editor => {
       try { return Boolean(resolveQueryEditor(editor)); } catch { return false; }
     },
@@ -149,9 +156,24 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     },
     revealObject: desktop ? revealResultObject : undefined,
     openObjectDefinition: desktop ? openResultObjectDefinition : undefined,
-    resultClosed: id => { relatedSources.delete(id); tableEditor.forget(id); },
-    tablePanelClosed: record => onTablePanelClosed(record)
+    resultClosed: id => { relatedSources.delete(id); tableEditor.forget(id); liveGrid.forget(id); liveTables.closed(id); },
+    tablePanelClosed: record => liveTables.has(record.id) ? results.dropTableResult(record.id) : onTablePanelClosed(record)
   });
+  liveGrid = new LiveGrid({ results, withSession, changed: ({ sessionId }) => profileSessions.get(sessionId)?.changed?.({ schema: false }),
+    ask: async () => {
+      const title = 'Ignore Unsubmitted Changes', message = 'The changes of this result are not submitted and will be lost. Continue?';
+      return desktop ? await vscode.commands.executeCommand('rocketbrain.desktop.question', { title, message }) === true :
+        await vscode.window.showWarningMessage(title, { modal: true, detail: message }, 'Yes') === 'Yes';
+    } });
+  const tableQueries = 'rocketbrain.database.tableQueries';
+  liveTables = new LiveTables({ results, grid: liveGrid, trusted: () => vscode.workspace.isTrusted && !state.disposed,
+    pageSize: () => { const size = vscode.workspace.getConfiguration('rocketbrain.database').get('dataEditor.pageSize', 500); return Number.isInteger(size) && size >= 1 && size <= 5000 ? size : 500; },
+    memory: { read: key => context.workspaceState.get(tableQueries, {})[key],
+      write(key, value) {
+        const { [key]: _, ...others } = context.workspaceState.get(tableQueries, {});
+        return context.workspaceState.update(tableQueries, Object.fromEntries([...(value.where || value.order ? [[key, value]] : []), ...Object.entries(others)].slice(0, 100)));
+      } } });
+  context.subscriptions.push({ dispose: () => { void liveTables.dispose(); } });
   tableEditor = new TableEditor({ results, connection: () => state, withSession, trusted: () => vscode.workspace.isTrusted,
     catalogIdentity: liveCatalogIdentity,
     pageSize: () => vscode.workspace.getConfiguration('rocketbrain.database').get('dataEditor.pageSize', 500),
@@ -791,7 +813,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     return liveDialect(document) ?? (state.mysql || isProfileConsole(document) ? 'mysql' : 'sqlite');
   }
   /** A console of a data source whose engine is neither MySQL nor MariaDB. `createService` makes its connection. */
-  async function openLiveConsole({ profile, label, endpoint, routeKey, dialect, createService, changed }, { fileUri, right = false, preview = false, shown = false } = {}) {
+  async function openLiveConsole({ profile, label, endpoint, routeKey, dialect, createService, changed, openDefinition }, { fileUri, right = false, preview = false, shown = false } = {}) {
     if (!vscode.workspace.isTrusted || state.disposed || state.switching) throw connectionError('Trust this open workspace before opening a query console.');
     if (exclusiveDatabaseWork()) throw connectionError('Finish the current database operation before opening a query console.');
     if (typeof fileUri !== 'string' || fileUri.length > 4096) throw connectionError('Choose an application-owned SQL console file.');
@@ -805,7 +827,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     try {
       const { database } = await db.openSession(id, { readOnly: false });
       if (!vscode.workspace.isTrusted || state.disposed || state.switching) throw connectionError('The workspace changed while opening the query console.');
-      profileSessions.set(id, { db, epoch, label, endpoint, routeKey, dialect, changed, sessionControl: 'dedicated', ownsDb: true,
+      profileSessions.set(id, { db, epoch, label, endpoint, routeKey, dialect, changed, openDefinition, sessionControl: 'dedicated', ownsDb: true,
         profile: { id: profile.id, name: profile.name, database } });
       const editor = await openManagedProfileEditor(id, uri, { right, preview, shown });
       return { sessionId: id, uri: editor.document.uri.toString(), profile: { id: profile.id, name: profile.name, database } };
@@ -1490,6 +1512,13 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     const outputOpenOption = normalizeDatabaseOutputOption(vscode.workspace.getConfiguration('rocketbrain.database')
       .get('openToolWindowAfterQueryExecution', 'allOutput'));
     let id, finished = false, queryAnchor, inlineQuery = false, mark, startedAt;
+    const sameConsole = () => {
+      const current = profileSessions.has(binding.id) ? profileSessions.get(binding.id).epoch === binding.epoch : binding.epoch === state.epoch;
+      if (!current || consoleDatabase(binding.id) !== db) throw Error('The console connection changed. Run the statement again.');
+    };
+    const owner = dedicated ? profileSessions.get(binding.id) : undefined;
+    const gridConsole = dedicated && db.gridTable ? { service: db, sessionId: binding.id, dialect: live ?? 'mysql', sql: executionSql, current: sameConsole,
+      openDefinition: live ? owner?.openDefinition : desktop && owner?.profile ? object => openConsoleDefinition(owner.profile, object) : undefined } : undefined;
     try {
       const scope = session && !session.readOnly ? live ? db.inspectDmlScope(executionSql) : inspectDmlScope(executionSql) : undefined;
       const allowUnboundedDml = scope && !scope.hasWhere;
@@ -1543,14 +1572,14 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
         // DataGrip's page buttons run the statement again on the same console and read another page;
         // Count Rows runs its COUNT statement there.
         ...(session && db.consoleQueryLimits && (() => {
-          const sameConsole = () => {
-            const current = profileSessions.has(binding.id) ? profileSessions.get(binding.id).epoch === binding.epoch : binding.epoch === state.epoch;
-            if (!current || consoleDatabase(binding.id) !== db) throw Error('The console connection changed. Run the statement again.');
-          };
           const countSql = live ? db.countRowsSql(executionSql) : require('./db/count-rows-sql').countRowsSql(executionSql);
           return {
-            fetchPage: (skipRows, maxRows) => { sameConsole(); return withSession(binding.id, (sessionId, database) =>
-              database.query(executionSql, { sessionId, ...database.consoleQueryLimits, maxRows, skipRows })); },
+            fetchPage: async (skipRows, maxRows) => {
+              sameConsole();
+              const page = await withSession(binding.id, (sessionId, database) => database.query(executionSql, { sessionId, ...database.consoleQueryLimits, maxRows, skipRows }));
+              if (gridConsole) await liveGrid.describe(gridConsole, page);
+              return page;
+            },
             ...(countSql && { countRows: { sql: countSql, run: () => { sameConsole(); return withSession(binding.id, (sessionId, database) =>
               database.query(countSql, { sessionId, ...database.consoleQueryLimits, maxRows: 1 })); } } })
           };
@@ -1582,7 +1611,9 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
           if (relatedRows) result.relatedRows = relatedRows;
         }
       }
+      if (gridConsole) await liveGrid.describe(gridConsole, result);
       results.finish(id, result);
+      if (gridConsole) liveGrid.bind(id, gridConsole);
       finished = true;
       mark?.done(result.durationMs ?? performance.now() - startedAt);
       // A statement may answer with several result sets. Each gets its tab.
@@ -2032,12 +2063,20 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     if (!item || !resolveResultObjectDefinition || !vscode.workspace.isTrusted) {
       throw Error('Select a result from a visible table or view in the current database.');
     }
+    if (item.kind === 'table' && openTableDefinition && state.profile) return openTableDefinition({ schema, name, kind: 'table' });
     const location = await resolveResultObjectDefinition({ object: { schema, name, kind: item.kind } }, assertSource);
     assertSource();
     if (!location) throw Error('The exact database definition is currently unavailable.');
     const document = await vscode.workspace.openTextDocument(location.uri);
     assertSource();
     return vscode.window.showTextDocument(document, { preview: false, selection: location.range });
+  }
+  // The definition is read by Database Explorer, so the data source of the console has to be the one it shows.
+  async function openConsoleDefinition(profile, { schema, name }) {
+    const shown = () => state.profile?.id === profile.id ? liveCatalogIdentity() : null;
+    if (!shown()) await vscode.commands.executeCommand('rocketbrain.connections.connect', profile.id);
+    const capture = shown();
+    if (capture) await openResultObjectDefinition(capture, { schema: schema ?? capture.database, name }, () => {});
   }
   async function revealDatabaseObject(object, column, document, assertSource) {
     const { validName } = require('./db/join-catalog');
@@ -2214,12 +2253,14 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
         const { connectionId, inTransaction, outcomeUnknown, needsReconnect } = db.getSessionState(id);
         return { id, connectionId, inTransaction, outcomeUnknown, needsReconnect, editorCount: linkedEditors(id).length };
       }
-      const risks = [...sessions.map(([id, record]) => inspectSession(record.db, id)),
+      const tables = liveTables.sessions().filter(item => item.sourceId === profileId);
+      const risks = [...tables.map(({ key, state: { connectionId, inTransaction } = {} }) => ({ id: key, connectionId, inTransaction: Boolean(inTransaction), outcomeUnknown: false, needsReconnect: false, editorCount: 0 })),
+        ...sessions.map(([id, record]) => inspectSession(record.db, id)),
         ...[...catalogSessionIds].map(id => inspectSession(activeCatalog, id))];
-      return { sessions, activeCatalog, risks };
+      return { sessions, tables, activeCatalog, risks };
     }
     const selection = inspect(), epoch = state.epoch;
-    if (!selection.activeCatalog && !selection.sessions.length) return { state: 'already-disconnected' };
+    if (!selection.activeCatalog && !selection.sessions.length && !selection.tables.length) return { state: 'already-disconnected' };
     const risk = {
       inTransaction: selection.risks.some(session => session.inTransaction),
       outcomeUnknown: selection.risks.some(session => session.outcomeUnknown),
@@ -2235,7 +2276,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
         }
       },
       async closeSessions() {
-        const closed = await Promise.allSettled(selection.sessions.map(([id]) => closeConsoleBindings(id)));
+        const closed = await Promise.allSettled([...selection.sessions.map(([id]) => closeConsoleBindings(id)), liveTables.closeSource(profileId)]);
         updateStatus();
         const failure = closed.find(result => result.status === 'rejected');
         if (failure) throw failure.reason;
@@ -2390,7 +2431,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       const row = view.visible ? view.activeItem : undefined;
       void vscode.commands.executeCommand('setContext', 'rocketbrain.databaseRowSelected', Boolean(row?.kind && row.kind !== 'group'));
       void vscode.commands.executeCommand('setContext', 'rocketbrain.databaseDefinitionSelected',
-        Boolean(selectedTable() || row && ['column', 'catalogObject'].includes(row.kind) && !row.catalogOffline));
+        Boolean(selectedTable() || row && ['column', 'catalogObject', 'sqlite-object'].includes(row.kind) && !row.catalogOffline));
       databaseTreeSelectionEvents.fire();
     }
     // A refresh forgets the selected row until the view has asked for the rows again.
@@ -2667,6 +2708,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       await results.show();
       return id;
     },
+    openLiveTable: input => liveTables.open(input),
     ...(desktop && { openReadOnlyTableData, async openJdbcTableData({ key, table, sql, source, load, kind }) {
       return openReadOnlyTableData({ key, table, sql, source, kind, async load() {
         const report = await load();
@@ -2879,7 +2921,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       return report;
     },
     setCatalogReveal(reveal) { if (desktop) revealCatalogObject = reveal; },
-    setResultObjectDefinition(resolve) { if (desktop) resolveResultObjectDefinition = resolve; },
+    setResultObjectDefinition(resolve, openTable) { if (desktop) { resolveResultObjectDefinition = resolve; openTableDefinition = openTable; } },
     refreshObjects: ({ names } = {}) => {
       if (!names) throw Error('Select tables or views to refresh.');
       return refreshLiveObjects(names);

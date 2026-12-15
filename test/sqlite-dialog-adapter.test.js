@@ -114,17 +114,10 @@ test('extension bridge saves and reopens a local SQLite profile without MySQL or
   const database = { connectMysql() { assert.fail('SQLite must not open MySQL.'); },
     disconnectMysql() {}, activeConnectionProfile: () => null, onDidChangeDatabase: noOp,
     attachSqliteSource(source) { assert.equal(typeof source.getChildren, 'function'); sqliteTree = source; },
-    async openReadOnlyTableData(request) { tableRequests.push(request); return request.load(); },
+    async openLiveTable(request) { tableRequests.push(request); return 'table-opened'; },
     refreshDatabaseExplorer() {} };
   const sqlite = { async open(file) { opened.push(file); return { name: path.basename(file) }; },
-    file: () => opened.at(-1) || null,
-    source: () => opened.length && { name: path.basename(opened.at(-1)), snapshotSha256: 'owned-sha' },
-    async catalog() { return { objects: [{ name: 'probe', kind: 'table', columns: 2 }] }; },
-    async readTable(sql, options) {
-      assert.equal(sql, 'SELECT * FROM main."probe" LIMIT 501');
-      assert.equal(options.maxRows, 500);
-      return { columns: ['id', 'value_text'], rows: [[1, 'safe']], rowCount: 1, truncated: false, durationMs: 1 };
-    } };
+    file: () => opened.at(-1) || null };
   const api = registerConnectionProfiles(context, vscode, { database, sqlite });
   try {
     assert.equal(await vscode.commands.executeCommand('rocketbrain.connections.sqlitePickFile'), data.file);
@@ -150,14 +143,15 @@ test('extension bridge saves and reopens a local SQLite profile without MySQL or
     assert.equal(row.profile.file, data.file);
     await vscode.commands.executeCommand('rocketbrain.sqlite.openSaved',
       { profileId: row.id, revision: row.revision });
-    assert.deepEqual(opened, [data.file]);
+    assert.deepEqual(opened, [], 'the tree reads the file without the snapshot');
     const source = sqliteTree.getChildren()[0];
     const object = (await rowsBelow(sqliteTree, source)).find(item => item.kind === 'sqlite-object');
     assert.equal(object.label, 'probe');
-    const directResult = await vscode.commands.executeCommand('rocketbrain.sqlite.openSavedObject', object.objectTarget);
+    const openedTable = await vscode.commands.executeCommand('rocketbrain.sqlite.openSavedObject', object.objectTarget);
     assert.deepEqual(errors, []);
-    assert.deepEqual(directResult.rows, [[1, 'safe']]);
-    assert.equal(tableRequests.length, 1);
+    assert.equal(openedTable, 'table-opened');
+    assert.deepEqual(tableRequests.map(({ key, source, table, schema, kind, dialect }) => [JSON.parse(key), source.name, table, schema, kind, dialect]),
+      [[['sqlite', row.id, 'main', 'probe'], 'Owned file', 'probe', 'main', 'table', 'sqlite']]);
     cancelProgress = true;
     assert.equal(await vscode.commands.executeCommand('rocketbrain.connections.demoSqlite'), undefined);
     assert.equal(api.sqliteDialogAdapter.list().length, 1);

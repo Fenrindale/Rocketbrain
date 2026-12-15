@@ -699,6 +699,11 @@ test('console statements read a 500-row page, skip to a later page and run witho
     assert.equal(second.startRow, 501); assert.equal(second.truncated, true); assert.equal(second.totalRowCount, 1200);
     const last = await service.query('SELECT x FROM t', { ...service.consoleQueryLimits, skipRows: 1000 });
     assert.deepEqual([last.rows[0], last.rows.length, last.truncated, last.totalRowCount], [[1001], 200, false, 1200]);
+    // The last page is read from the end of the statement.
+    const end = await service.query('SELECT x FROM t', { ...service.consoleQueryLimits, skipRows: -500 });
+    assert.deepEqual([end.rows[0], end.rows.at(-1), end.rows.length, end.startRow, end.truncated, end.totalRowCount], [[701], [1200], 500, 701, false, 1200]);
+    const whole = await service.query('SELECT x FROM t', { ...service.consoleQueryLimits, maxRows: 5000, skipRows: -5000 });
+    assert.deepEqual([whole.rows.length, whole.startRow, whole.totalRowCount], [1200, undefined, 1200]);
     await assert.rejects(service.query('SELECT 1', { skipRows: -1 }), /skipRows must be a non-negative integer/);
     await assert.rejects(service.query('SELECT 1', { timeoutMs: 24 * 60 * 60 * 1000 + 1 }), /timeoutMs must be an integer from 10 to 86400000/);
   });

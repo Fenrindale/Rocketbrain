@@ -81,3 +81,17 @@ test('New Query File asks for a name and a location', { skip: runtime.skip }, as
   await page.keyboard.press('Control+A'); await page.keyboard.type('orders'); await page.keyboard.press('Enter'); await dialog.waitFor({ state: 'detached' });
   assert.deepEqual((await ran()).at(-1), ['rocketbrain.db.files.newQueryFile', { name: 'orders', folder: 'D:\\work\\shop' }]);
 });
+
+test('a question of the extension answers with its first button only', { skip: runtime.skip }, async t => {
+  const { page, dialog, shot } = await open(t);
+  const ask = () => page.evaluate(() => { window.answer = undefined; void commands.question({ title: 'Ignore Unsubmitted Changes', message: 'They will be lost. Continue?' }).then(value => { window.answer = value; }); });
+  await ask(); await dialog.waitFor();
+  assert.equal(await dialog.locator('.rb-dialog-title').textContent(), 'Ignore Unsubmitted Changes');
+  assert.match(await dialog.textContent(), /They will be lost\. Continue\?/u);
+  assert.deepEqual((await dialog.locator('button').allTextContents()).filter(Boolean).slice(-2), ['Yes', 'No']);
+  await shot('question');
+  await dialog.getByRole('button', { name: 'Yes' }).click(); await dialog.waitFor({ state: 'detached' });
+  assert.equal(await page.evaluate(() => answer), true);
+  await ask(); await dialog.waitFor(); await page.keyboard.press('Escape'); await dialog.waitFor({ state: 'detached' });
+  assert.equal(await page.evaluate(() => answer), false);
+});

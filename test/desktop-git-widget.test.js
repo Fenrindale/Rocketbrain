@@ -14,7 +14,7 @@ function event() {
 }
 
 function host({ active = true, activationFails = false, getRepositoryThrows = false,
-  roots = [], folders = [], editor } = {}) {
+  roots = [], folders = [], editor, above, trusted = false } = {}) {
   const commands = new Map();
   const notifications = [];
   const opened = event();
@@ -36,6 +36,8 @@ function host({ active = true, activationFails = false, getRepositoryThrows = fa
     repositories,
     onDidOpenRepository: opened.on,
     onDidCloseRepository: closed.on,
+    askedToOpen: [],
+    async openRepository(uri) { this.askedToOpen.push(uri.fsPath); },
     getRepository(uri) {
       if (getRepositoryThrows) throw Error('Git repository lookup failed');
       return repositories.find(item => uri.fsPath === item.rootUri.fsPath ||
@@ -55,7 +57,8 @@ function host({ active = true, activationFails = false, getRepositoryThrows = fa
         return api;
       } }
     } : undefined },
-    workspace: { workspaceFolders: folders.map(path => ({ uri: { scheme: 'file', fsPath: path } })),
+    Uri: { file: fsPath => ({ scheme: 'file', fsPath }) },
+    workspace: { isTrusted: trusted, workspaceFolders: folders.map(path => ({ uri: { scheme: 'file', fsPath: path } })),
       onDidChangeWorkspaceFolders: foldersChanged.on },
     window: { activeTextEditor: editor && { document: { uri: { scheme: 'file', fsPath: editor } } },
       onDidChangeActiveTextEditor: editorChanged.on },
@@ -64,8 +67,8 @@ function host({ active = true, activationFails = false, getRepositoryThrows = fa
       return { dispose: () => commands.delete(id) };
     }, async executeCommand(id) { notifications.push(id); return commands.get(id)?.(); } }
   };
-  const registration = registerDesktopGitWidget(vscode);
-  return { vscode, registration, repositories, commands, notifications,
+  const registration = registerDesktopGitWidget(vscode, above && { above });
+  return { vscode, api, registration, repositories, commands, notifications,
     open(path, branch) { const repo = createRepository(path, branch); repositories.push(repo); opened.fire(repo); return repo; },
     close(repo) { repositories.splice(repositories.indexOf(repo), 1); closed.fire(repo); },
     changeBranch(repo, name) { repo.state.HEAD = name ? { name } : undefined; repo.changed.fire(); },
@@ -84,6 +87,19 @@ test('branch follows the repository containing the active editor', async () => {
   assert.deepEqual([...fixture.commands.keys()], [commandId]);
   fixture.registration.dispose();
   assert.equal(fixture.commands.size, 0);
+});
+
+test('a project folder inside a repository opens it once, in a trusted project only', async () => {
+  const asked = [], above = async folder => { asked.push(folder); return folder === 'C:\\work\\repo\\app' ? 'C:\\work\\repo' : undefined; };
+  const fixture = host({ folders: ['C:\\work\\repo\\app', 'C:\\other'], above, trusted: true });
+  await fixture.read(); await fixture.read(); await delay(5);
+  assert.deepEqual(asked, ['C:\\work\\repo\\app', 'C:\\other']);
+  assert.deepEqual(fixture.api.askedToOpen, ['C:\\work\\repo']);
+  fixture.registration.dispose();
+  const closed = host({ folders: ['C:\\work\\repo\\app'], above: () => assert.fail('an untrusted project runs no Git') });
+  await closed.read(); await delay(5);
+  assert.deepEqual(closed.api.askedToOpen, []);
+  closed.registration.dispose();
 });
 
 test('single workspace repository is used without an active editor', async () => {

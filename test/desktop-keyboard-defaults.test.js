@@ -1013,6 +1013,7 @@ test('IDE keys route by active editor, focused database object, and Java debug s
   expectRule('f6', 'rocketbrain.project.moveSelected', /intellij.*focusedView == rocketbrain.project.*listFocus && !editorTextFocus.*!inQuickInput.*project.(?:directory|file)Selected/);
   expectRule('ctrl+f6', 'rocketbrain.modifySelectedTable', /datagrip.*listFocus.*databaseTableSelected/);
   expectRule('ctrl+b', 'rocketbrain.openSelectedTableSource', /datagrip.*focusedView == rocketbrain.databases/);
+  expectRule('ctrl+b', 'rocketbrain.db.explorer.goToDdl', /datagrip.*focusedView == rocketbrain.databases && rocketbrain.databaseDefinitionSelected && !rocketbrain.databaseTableSelected/);
   expectRule('f4', 'rocketbrain.sql.openTableData', /editorTextFocus.*editorLangId == sql.*datagrip.*sqlToolbarActiveCatalog.*resourceScheme == untitled/);
   expectRule('ctrl+shift+f10', 'rocketbrain.connections.selectSourceConsole', /datagrip.*focusedView == rocketbrain.connections/);
   expectRule('ctrl+f2', 'rocketbrain.desktop.debug.stop', /intellij.*inDebugMode/);

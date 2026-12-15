@@ -1,0 +1,146 @@
+'use strict';
+
+/**
+ * What the changes of a result grid become in SQL. DataGrip writes one statement for each row: first the deleted rows,
+ * then the changed ones, then the new ones. DML Preview shows them over several lines and Output in one.
+ */
+const fail = (message, rowId) => Object.assign(Error(message), { code: 'ROCKETBRAIN_GRID_VALUE', ...(rowId !== undefined && { rowId }) });
+const MAX_ROWS = 500, MAX_CELL = 1024 * 1024;
+
+// How a name without quotes is stored, and the marks around one with them.
+const FOLD = { postgresql: 'lower', cockroach: 'lower', duckdb: 'any', mysql: 'any', mariadb: 'any', sqlite: 'any', sqlserver: 'any',
+  oracle: 'upper', h2: 'upper', hsqldb: 'upper', derby: 'upper', firebird: 'upper' };
+const PLAIN = { lower: /^[a-z_][a-z0-9_]*$/u, upper: /^[A-Z][A-Z0-9_]*$/u, any: /^[A-Za-z_][A-Za-z0-9_]*$/u };
+const KEYWORDS = new Set(('ALL ALTER ANALYZE AND ANY AS ASC BETWEEN BOTH BY CASE CAST CHECK COLLATE COLUMN CONSTRAINT CREATE CROSS CURRENT_DATE CURRENT_TIME CURRENT_TIMESTAMP CURRENT_USER ' +
+  'CURSOR DATABASE DATE DEFAULT DELETE DESC DESCRIBE DISTINCT DROP ELSE END ESCAPE EXCEPT EXEC EXECUTE EXISTS EXPLAIN FALSE FETCH FILE FOR FOREIGN FROM FULL FUNCTION GRANT GROUP GROUPS HAVING IN INDEX ' +
+  'INNER INSERT INTERSECT INTERVAL INTO IS JOIN KEY KEYS LATERAL LEADING LEFT LEVEL LIKE LIMIT MINUS MODE NATURAL NOT NULL NUMBER OF OFFSET ON OPTION OR ORDER OUTER OVER PARTITION PRIMARY PROCEDURE RANGE ' +
+  'RANK READ RECURSIVE REFERENCES RETURNING REVOKE RIGHT ROW ROWNUM ROWS SCHEMA SELECT SESSION SESSION_USER SET SIZE SOME SYNONYM SYSTEM TABLE THEN TIME TIMESTAMP TO TRAILING TRIGGER TRUE TRUNCATE UID ' +
+  'UNION UNIQUE UPDATE USER USING VALUE VALUES VARCHAR VIEW WHEN WHERE WINDOW WITH YEAR').split(' '));
+
+/** Whether the rows of this engine can be changed from a grid. */
+const writable = dialect => Object.hasOwn(FOLD, dialect);
+
+function quoteName(name, dialect) {
+  const text = String(name);
+  if (PLAIN[FOLD[dialect] ?? 'any'].test(text) && !KEYWORDS.has(text.toUpperCase())) return text;
+  if (dialect === 'mysql' || dialect === 'mariadb') return '`' + text.replaceAll('`', '``') + '`';
+  if (dialect === 'sqlserver') return '[' + text.replaceAll(']', ']]') + ']';
+  return '"' + text.replaceAll('"', '""') + '"';
+}
+
+/** integer, decimal, float, boolean, binary, json, datetime, text: what a value of this column type is. */
+function kindOf(type, jdbcType) {
+  const base = /^[a-z_ ]+/u.exec(String(type ?? '').toLowerCase())?.[0].trim() ?? '';
+  if ([-2, -3, -4, 2004].includes(jdbcType) || /blob|binary|bytea|^raw|^long raw|^image|^rowversion/u.test(base)) return 'binary';
+  if ([16].includes(jdbcType) || /^bool/u.test(base)) return 'boolean';
+  if ([91, 92, 93, 2013, 2014].includes(jdbcType) || /^(?:date|time|year$|timestamp|smalldatetime)/u.test(base)) return 'datetime';
+  if (/^json/u.test(base)) return 'json';
+  if ([-6, -5, 4, 5].includes(jdbcType) || /int|serial/u.test(base) && !/^(?:interval|point)/u.test(base)) return 'integer';
+  if ([2, 3].includes(jdbcType) || /^(?:dec|num|money|smallmoney|fixed)/u.test(base)) return 'decimal';
+  if ([6, 7, 8].includes(jdbcType) || /^(?:real|float|double|binary_)/u.test(base)) return 'float';
+  return 'text';
+}
+
+const NUMBER = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/u;
+function quoteText(text, dialect) {
+  const escaped = text.replaceAll("'", "''");
+  if (dialect === 'mysql' || dialect === 'mariadb') return "'" + escaped.replaceAll('\\', '\\\\') + "'";
+  // A national literal, so that no character outside the code page of the database is lost.
+  if (dialect === 'sqlserver' && /[^\x00-\x7f]/u.test(text)) return "N'" + escaped + "'";
+  return "'" + escaped + "'";
+}
+function quoteBytes(hex, dialect) {
+  if (['mysql', 'mariadb', 'sqlserver'].includes(dialect)) return '0x' + hex;
+  if (dialect === 'postgresql' || dialect === 'cockroach') return "'\\x" + hex + "'";
+  if (dialect === 'oracle') return "HEXTORAW('" + hex + "')";
+  return "X'" + hex + "'";
+}
+/** The value of a cell in SQL. `value` is null or the text the grid shows. */
+function literal(value, column, dialect) {
+  if (value === null) return 'null';
+  const text = String(value), kind = column.kind ?? 'text';
+  if (text.length > MAX_CELL) throw fail(`The value of ${column.name} is longer than 1 MiB.`);
+  if (kind === 'binary' && /^0x(?:[0-9a-f]{2})*$/iu.test(text)) return quoteBytes(text.slice(2), dialect);
+  if (['integer', 'decimal', 'float'].includes(kind) && NUMBER.test(text)) return text;
+  // SQLite keeps what it is given in a column without a type.
+  if (dialect === 'sqlite' && !column.type && NUMBER.test(text)) return text;
+  if (kind === 'boolean') {
+    if (/^(?:true|false)$/iu.test(text) && !['mysql', 'mariadb', 'sqlserver', 'oracle'].includes(dialect)) return text.toLowerCase();
+    if (/^(?:true|false)$/iu.test(text)) return /^t/iu.test(text) ? '1' : '0';
+    if (NUMBER.test(text) && dialect !== 'postgresql' && dialect !== 'cockroach') return text;
+  }
+  if (dialect === 'oracle' && kind === 'datetime' && /^\d{4}-\d\d-\d\d(?: \d\d:\d\d:\d\d(?:\.\d+)?)?$/u.test(text))
+    return text.length === 10 ? `DATE '${text}'` : `TIMESTAMP '${text}'`;
+  return quoteText(text, dialect);
+}
+
+/** What the user put into a cell: null, text, the default of the column, or an expression. */
+function given(input, column, dialect) {
+  if (input === null || input?.kind === 'null') return 'null';
+  if (input?.kind === 'default') return 'DEFAULT';
+  if (input?.kind === 'expression' && typeof input.text === 'string' && input.text.trim()) return input.text.trim();
+  const text = typeof input === 'string' ? input : input?.kind === 'value' && typeof input.text === 'string' ? input.text : undefined;
+  if (text === undefined) throw fail(`Enter a value for ${column.name}.`);
+  return literal(text, column, dialect);
+}
+
+/**
+ * The columns that find a row again: the key where the result has all of it, else every column.
+ */
+function locators({ columns, keySize }) {
+  const key = columns.filter(column => column.primaryKey);
+  return key.length && key.length === (keySize ?? key.length) ? key : columns;
+}
+
+/**
+ * `target`: { dialect, name (the written table), columns: [{ name, kind, type, primaryKey }], keySize (columns in the key of the table), rowIds, rows }
+ * `changes`: { deletes: [rowId], updates: [{ rowId, values: { column: input } }], inserts: [{ values }] }
+ * Answers [{ kind, rowId or insert, sql, line }].
+ */
+function gridStatements(target, { deletes = [], updates = [], inserts = [] }) {
+  const { dialect, name, columns, rowIds, rows } = target;
+  if (!writable(dialect)) throw fail('The rows of this data source cannot be changed from the grid.');
+  if (deletes.length + updates.length + inserts.length > MAX_ROWS) throw fail(`Submit at most ${MAX_ROWS} changed rows at a time.`);
+  const named = new Map(columns.map(column => [column.name, column])), finders = locators(target), statements = [];
+  const columnOf = (key, rowId) => {
+    const column = named.get(key);
+    if (!column || column.editable === false) throw fail(`${key} cannot be changed.`, rowId);
+    return column;
+  };
+  const rowOf = rowId => {
+    const row = rows[rowIds.indexOf(rowId)];
+    if (!row) throw fail('The rows changed. Reload the page and make the change again.', rowId);
+    return row;
+  };
+  const where = row => finders.map(column => {
+    const value = row[columns.indexOf(column)];
+    return quoteName(column.name, dialect) + (value === null ? ' IS NULL' : ' = ' + literal(value, column, dialect));
+  });
+  const push = (kind, about, sql, line) => statements.push({ kind, ...about, sql, line });
+  for (const rowId of deletes) {
+    const found = where(rowOf(rowId));
+    push('delete', { rowId }, `DELETE\nFROM ${name}\nWHERE ${found.join('\n  AND ')}`, `DELETE FROM ${name} WHERE ${found.join(' AND ')}`);
+  }
+  for (const { rowId, values } of updates) {
+    const found = where(rowOf(rowId)), set = Object.entries(values).map(([key, input]) => { const column = columnOf(key, rowId); return [quoteName(key, dialect), given(input, column, dialect)]; });
+    if (!set.length) continue;
+    const width = Math.max(...set.map(([key]) => key.length));
+    push('update', { rowId }, `UPDATE ${name}\nSET ${set.map(([key, value]) => `${key.padEnd(width)} = ${value}`).join(',\n    ')}\nWHERE ${found.join('\n  AND ')}`,
+      `UPDATE ${name} SET ${set.map(pair => pair.join(' = ')).join(', ')} WHERE ${found.join(' AND ')}`);
+  }
+  inserts.forEach(({ values = {} }, insert) => {
+    // A generated or default value is the server's to give; every other column that was left alone is null.
+    const list = columns.filter(column => column.insertable !== false).map(column => [column, values[column.name]])
+      .filter(([column, input]) => input === undefined ? !column.autoIncrement && column.defaultValue == null : input?.kind !== 'default')
+      .map(([column, input]) => [quoteName(column.name, dialect), given(input === undefined ? null : input, column, dialect)]);
+    const empty = dialect === 'mysql' || dialect === 'mariadb' ? '() VALUES ()' : 'DEFAULT VALUES';
+    const [head, tail] = list.length ? [`INSERT INTO ${name} (${list.map(([key]) => key).join(', ')})`, `VALUES (${list.map(([, value]) => value).join(', ')})`] : [`INSERT INTO ${name}`, empty];
+    push('insert', { insert }, `${head}\n${tail}`, `${head} ${tail}`);
+  });
+  return statements;
+}
+
+/** The text of DML Preview. */
+const previewText = statements => statements.map(({ sql }) => sql + ';\n\n').join('');
+
+module.exports = { gridStatements, kindOf, literal, previewText, quoteName, writable };

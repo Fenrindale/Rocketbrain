@@ -59,6 +59,7 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 	let schemaBanner: HTMLElement | undefined;
 	let ddlToolbar: HTMLElement | undefined;
 	let ddlHost: HTMLElement | undefined;
+	let ddlView = false;
 	let closeMenu: (() => void) | undefined;
 	let closeParametersDialog: (() => void) | undefined;
 	const element = <T extends HTMLElement>(tag: string, className: string): T => {
@@ -76,7 +77,7 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 		const resource = options.activeResource();
 		return options.mode() === 'database' && resource?.scheme === 'rocketbrain-object-source' &&
 			resource.query?.startsWith('rbDdlProfile=') &&
-			/^\/Database\/[^/]+\/[^/]+\/tables\/[^/]+$/.test(resource.path ?? '');
+			/^\/Database\/[^/]+\/[^/]+\/(?:tables|views)\/[^/]+$/.test(resource.path ?? '');
 	};
 	const activeBreadcrumbRow = (): HTMLElement | undefined => {
 		const activeGroup = root.querySelector<HTMLElement>('.part.editor .editor-group-container.active') ??
@@ -124,7 +125,9 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 	};
 	const refresh = () => {
 		const ddlRow = managedDdlActive() ? activeBreadcrumbRow() : undefined;
-		if (ddlHost !== ddlRow) {
+		const view = /\/views\/[^/]+$/.test(options.activeResource()?.path ?? '');
+		if (ddlHost !== ddlRow || ddlView !== view) {
+			ddlView = view;
 			ddlToolbar?.remove(); ddlHost?.classList.remove('rb-ddl-source-host');
 			ddlToolbar = ddlHost = undefined;
 		}
@@ -132,21 +135,24 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 			ddlToolbar = element('div', 'rb-ddl-source-toolbar');
 			ddlToolbar.setAttribute('role', 'toolbar');
 			ddlToolbar.setAttribute('aria-label', 'Database Object Definition');
+			// A view is written here in the original; changing one is not possible yet, so those buttons stay off.
 			for (const [label, icon, command] of [
-				['Refresh Database Object Source', 'refresh', 'rocketbrain.db.refreshObjectSource'],
-				['Open Table Data', 'table', 'rocketbrain.db.openDdlTableData'],
+				...view ? [['Submit', 'arrow-up', '']] as const : [],
+				['Refresh', 'refresh', 'rocketbrain.db.refreshObjectSource'],
+				...view ? [['Roll back', 'discard', ''], ['Compare', 'diff', '']] as const : [],
+				['Edit Data', 'table', 'rocketbrain.db.openDdlTableData'],
 			] as const) {
 				const button = element<HTMLButtonElement>('button', 'rb-ddl-source-action');
 				button.type = 'button'; button.title = label; button.setAttribute('aria-label', label);
 				const symbol = element('span', `codicon codicon-${icon}`);
 				symbol.setAttribute('aria-hidden', 'true'); button.append(symbol);
-				button.addEventListener('click', () => invoke(command));
+				if (command) button.addEventListener('click', () => invoke(command)); else button.dataset.absent = '';
 				ddlToolbar.append(button);
 			}
 			ddlRow.classList.add('rb-ddl-source-host'); ddlRow.prepend(ddlToolbar); ddlHost = ddlRow;
 		}
 		for (const child of ddlToolbar?.children ?? []) (child as HTMLButtonElement).disabled =
-			options.context('isWorkspaceTrusted') !== true;
+			(child as HTMLElement).dataset.absent !== undefined || options.context('isWorkspaceTrusted') !== true;
 		const row = ddlRow ? undefined : managedActive() ? activeBreadcrumbRow() : undefined;
 		const globalExecute = options.globalExecute();
 		if (globalExecute) globalExecute.hidden = Boolean(row || ddlRow);
@@ -396,7 +402,7 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 		try {
 			const availableHeight = window.screen?.availHeight ?? window.innerHeight;
 			auxiliary = await options.openParametersWindow({ width: 440,
-				height: Math.min(Math.max(134, 108 + review.rows.length * 26), 520, Math.max(134, availableHeight - 32)) });
+				height: Math.min(Math.max(134, 107 + review.rows.length * 27), 520, Math.max(134, availableHeight - 32)) });
 		} catch (error) {
 			if (closeParametersDialog === cancelOpening) closeParametersDialog = undefined;
 			await cancelReview();

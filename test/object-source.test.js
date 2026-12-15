@@ -125,7 +125,8 @@ test('retained routine usages require the same live definition before and after 
   } finally { app.dispose(); }
 });
 
-test('managed SQL definitions use their own profile source and invalidate after that session closes', async () => {
+// The parts of VS Code that the definition editors use.
+function definitionHost() {
   const providers = new Map(), events = {}, routes = new Map(), closeListeners = new Set();
   const languageSelections = [];
   const noop = () => ({ dispose() {} });
@@ -165,6 +166,11 @@ test('managed SQL definitions use their own profile source and invalidate after 
       } }
   };
   events.database = new Emitter(); events.profiles = new Emitter(); events.mode = new Emitter();
+  return { vscode, providers, events, routes, languageSelections };
+}
+
+test('managed SQL definitions use their own profile source and invalidate after that session closes', async () => {
+  const { vscode, providers, events, routes, languageSelections } = definitionHost();
   const alive = { first: true, second: true }, labels = {
     first: 'RB Maria Page 01566', second: 'RB Maria Page 01566'
   }, sources = {
@@ -260,6 +266,23 @@ test('managed SQL definitions use their own profile source and invalidate after 
       'the same live session must not reuse the old tab title after a profile rename');
     assert.equal(renamed.uri.path, '/Database/Renamed Maria/app/tables/people');
     assert.equal(renamed.uri.query, 'rbDdlProfile=Renamed Maria');
+    // A source that is read in another way gives its own text, its place of the name and its own rows.
+    let text = 'create view latest as select 1;', saved = true;
+    const shown = [];
+    vscode.window.showTextDocument = async (document, options) => { shown.push([document.uri.path, options.selection.start]); vscode.window.activeTextEditor = { document }; };
+    const given = { key: 'sqlite:one', object: { schema: 'main', name: 'LATEST', kind: 'table' }, source: 'Local', alive: () => saved,
+      read: async () => ({ text, at: 12, kind: 'view', name: 'latest', dialect: 'sqlite' }), openData: () => 'own-rows' };
+    const outside = await app.openSourceDefinition(given), outsideUri = vscode.window.activeTextEditor.document.uri;
+    assert.deepEqual(shown, [['/Database/Local/main/views/latest', { line: 0, character: 12 }]]);
+    assert.equal((await app.openSourceDefinition(given)).documentUri, outside.documentUri, 'the same definition keeps its tab');
+    text = 'create view latest as select 2;';
+    await app.refresh(outsideUri);
+    const outsideText = () => providers.get(outsideUri.scheme).provideTextDocumentContent(outsideUri);
+    assert.equal(outsideText(), text);
+    assert.equal(await routes.get('rocketbrain.db.openDdlTableData')(outsideUri), 'own-rows');
+    assert.equal(app.captureNavigationTarget(vscode.window.activeTextEditor.document), undefined);
+    saved = false; events.profiles.fire();
+    assert.match(outsideText(), /no longer available/);
     assert.equal(providers.get(renamed.uri.scheme).provideTextDocumentContent(renamed.uri),
       '-- auto-generated definition\n' + sources.first);
     events.database.fire({ mysql: false, epoch: 2 });
@@ -274,5 +297,44 @@ test('managed SQL definitions use their own profile source and invalidate after 
     alive.second = false;
     events.mode.fire();
     assert.match(providers.get(second.uri.scheme).provideTextDocumentContent(second.uri), /no longer available/);
+  } finally { app.dispose(); }
+});
+
+test('Database Explorer opens a table of its MySQL source in the same definition editor', async () => {
+  const { vscode, providers, events, routes } = definitionHost(), ran = [], shown = [];
+  let profile = { id: 'one', name: 'Orders' }, source = 'CREATE TABLE `people` (`id` int(11) NOT NULL, `label` varchar(20) NOT NULL, PRIMARY KEY (`id`))', reconnect = true;
+  vscode.commands.executeCommand = async (...command) => {
+    ran.push(command);
+    if (command[0] === 'rocketbrain.connections.connect' && reconnect) { profile = { id: command[1], name: 'Orders' }; events.database.fire({ mysql: true, epoch: 9 }); }
+    return 'ran';
+  };
+  vscode.window.showTextDocument = async (document, options) => { shown.push([document.uri.path, options.selection.start.line, options.selection.start.character]); vscode.window.activeTextEditor = { document }; };
+  const connection = {}, db = { _metadataSession: { connection }, _metadataQuery: async sql => sql.startsWith('SELECT VERSION()') ? { rows: [['8.4.13', 'app']] }
+    : sql.startsWith('SELECT TABLE_NAME') ? { rows: [['people']] }
+      : sql.startsWith('SELECT @@session.default_storage_engine') ? { rows: [['InnoDB', 'utf8mb4', 'utf8mb4_unicode_ci', 'utf8mb4_unicode_ci', '', null]] }
+        : { rows: [['people', source]], columns: ['Table', 'Create Table'] } };
+  const app = registerObjectSources(vscode, { desktop: true, savedSourceCount: () => 2, database: {
+    onDidChangeDatabase: events.database.event, activeConnectionProfile: () => profile, catalogSnapshot: () => ({ database: 'app' }),
+    withDatabaseAdmin: async action => action({ guard: () => true, epoch: 1, db }) } });
+  try {
+    const browse = routes.get('rocketbrain.db.openObjectSource'), table = { name: 'people', kind: 'table' };
+    await browse({ table });
+    const uri = vscode.window.activeTextEditor.document.uri, text = () => providers.get(uri.scheme).provideTextDocumentContent(uri);
+    assert.match(text(), /^-- auto-generated definition\ncreate table people\n\(/u);
+    await browse({ table, column: { name: 'label' } });
+    assert.deepEqual(shown, [['/Database/Orders/app/tables/people', 1, 13], ['/Database/Orders/app/tables/people', 5, 4]], 'a column opens the same tab with the caret on its name');
+    assert.deepEqual(app.captureNavigationTarget(vscode.window.activeTextEditor.document).object, { schema: 'app', name: 'people', kind: 'table' });
+    assert.equal(await routes.get('rocketbrain.db.openDdlTableData')(uri), 'ran');
+    assert.deepEqual(ran, [['rocketbrain.openTable', 'people']]);
+    // Another source in the tree leaves the text. Refresh connects the own one again.
+    profile = { id: 'two', name: 'Other' }; events.database.fire({ mysql: true, epoch: 8 });
+    assert.match(text(), /create table people/u);
+    assert.equal(app.captureNavigationTarget(vscode.window.activeTextEditor.document), undefined);
+    source = source.replace('varchar(20)', 'varchar(40)');
+    await app.refresh(uri);
+    assert.match(text(), /varchar\(40\)/u);
+    assert.deepEqual(ran.at(-1), ['rocketbrain.connections.connect', 'one']);
+    profile = null; reconnect = false;
+    await assert.rejects(app.refresh(uri), /Connect Orders in Database Explorer/u);
   } finally { app.dispose(); }
 });

@@ -23,7 +23,6 @@ const { createDuckDbProfileTree } = require('./duckdb-profile-tree');
 const { createSqlServerProfileTree, createOracleProfileTree, createH2ProfileTree, createHSQLDBProfileTree, createDerbyProfileTree, createCockroachProfileTree, createFirebirdProfileTree, createClickHouseProfileTree } = require('./engine-trees');
 const { duckDbObjectTableRequest } = require('./duckdb-object-data');
 const { createSqliteProfileTree } = require('./sqlite-profile-tree');
-const { sqliteObjectTableRequest } = require('./sqlite-object-data');
 const { createSqlServerDialogAdapter } = require('./sqlserver-dialog-adapter');
 const { createLocalDbSetupAdapter } = require('./localdb-setup');
 const { createOracleDialogAdapter } = require('./oracle-dialog-adapter');
@@ -406,8 +405,10 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
    'Trust this ClickHouse database before connecting?',
    {modal:true,detail:[source.name,source.endpoint,source.warning].join('\n\n')},
    'Trust ClickHouse Database')==='Trust ClickHouse Database'});
- const live=createLiveConsoles({execute:(id,...args)=>vscode.commands.executeCommand(id,...args),isTrusted:()=>!closed&&vscode.workspace.isTrusted,database,sources,sqlite,sqliteAdapter,jdbc,
+ const sqliteTree=sqliteAdapter&&createSqliteProfileTree(vscode,{adapter:sqliteAdapter,options:viewOptions});
+ const live=createLiveConsoles({sqliteTree,execute:(id,...args)=>vscode.commands.executeCommand(id,...args),isTrusted:()=>!closed&&vscode.workspace.isTrusted,database,sources,sqliteAdapter,jdbc,
   adapters:{sqlserver:sqlServerAdapter,oracle:oracleAdapter,h2:h2Adapter,hsqldb:hsqldbAdapter,derby:derbyAdapter,cockroach:cockroachAdapter,firebird:firebirdAdapter,clickhouse:clickhouseAdapter}});
+ if(database.openLiveTable)jdbc?.attachTableOpener?.(object=>live.openTable(live.rows().find(row=>row.kind==='jdbc-profile'&&row.active()),object));
  // A console file connects when it is opened without questions, else when it runs.
  database.attachConsoleConnector?.({available:id=>Boolean(live.find(id))||manager.list().some(row=>row.id===id),dialect:id=>live.find(id)?.dialect,
   connect:uri=>vscode.commands.executeCommand('rocketbrain.connections.openDedicatedConsole',{profileId:database.describeEditorFile(uri)?.profileId,fileUri:uri.toString(),shown:true})});
@@ -438,7 +439,7 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
   const roots=mysqlTree.getChildren();
   return [...roots,...(duckDbSource?.getChildren()||[])];
  }};
- if(sqliteAdapter)database.attachSqliteSource?.(createSqliteProfileTree(vscode,{adapter:sqliteAdapter,options:viewOptions,sqlite}));
+ if(sqliteAdapter)database.attachSqliteSource?.(sqliteTree);
  if(duckDbSource)database.attachDuckDbSource?.(duckDbSource);
  database.attachSqlServerSource?.(createSqlServerProfileTree(vscode,{adapter:sqlServerAdapter,options:viewOptions}));
  subscriptions.push(vscode.workspace.onDidCloseTextDocument?.(document=>{
@@ -820,6 +821,15 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
   if(file.scheme!=='file'||file.authority)throw Error('Choose a local ClickHouse JDBC JAR on this extension host.');
   return file.fsPath;
  });
+ // The table opens with a connection of its own, after the catalog it was chosen from proved to be the current one.
+ const tableOf=adapter=>async target=>{
+  trusted();
+  const at=target?.objectTarget||target,request=adapter.objectRequest(at);
+  if(database.openLiveTable)return live.openTable(live.find(at.profileId),at.object);
+  if(database.openJdbcTableData)return database.openJdbcTableData(request);
+  const report=await request.load();
+  return database.publishJdbcResult?.({sql:request.sql,source:request.source,report});
+ };
  command('rocketbrain.sqlServer.openSaved',async target=>{
   trusted();
   const row=sqlServerAdapter.list().find(item=>item.id===target?.profileId&&item.revision===target.revision);
@@ -830,13 +840,7 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
   return sqlServerAdapter.openSaved({id:row.id,revision:row.revision,password});
  });
  command('rocketbrain.sqlServer.disconnect',()=>{trusted();sqlServerAdapter.closeSaved();});
- command('rocketbrain.sqlServer.openObject',async target=>{
-  trusted();
-  const request=sqlServerAdapter.objectRequest(target);
-  if(database.openJdbcTableData)return database.openJdbcTableData(request);
-  const report=await request.load();
-  return database.publishJdbcResult?.({sql:request.sql,source:request.source,report});
- });
+ command('rocketbrain.sqlServer.openObject',tableOf(sqlServerAdapter));
  command('rocketbrain.sqlServer.newQuery',consoleOf('SQL Server',sqlServerAdapter));
  command('rocketbrain.connections.oraclePickDriverJar',async()=>{
   trusted();
@@ -870,13 +874,7 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
  });
  command('rocketbrain.h2.disconnect',()=>{trusted();h2Adapter.closeSaved();});
  command('rocketbrain.h2.newQuery',consoleOf('H2',h2Adapter));
- command('rocketbrain.h2.openObject',async target=>{
-  trusted();
-  const request=h2Adapter.objectRequest(target?.objectTarget||target);
-  if(database.openJdbcTableData)return database.openJdbcTableData(request);
-  const report=await request.load();
-  return database.publishJdbcResult?.({sql:request.sql,source:request.source,report});
- });
+ command('rocketbrain.h2.openObject',tableOf(h2Adapter));
  command('rocketbrain.hsqldb.openSaved',async target=>{
   trusted();
   const row=hsqldbAdapter.list().find(item=>item.id===target?.profileId&&
@@ -889,13 +887,7 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
  });
  command('rocketbrain.hsqldb.disconnect',()=>{trusted();hsqldbAdapter.closeSaved();});
  command('rocketbrain.hsqldb.newQuery',consoleOf('HSQLDB',hsqldbAdapter));
- command('rocketbrain.hsqldb.openObject',async target=>{
-  trusted();
-  const request=hsqldbAdapter.objectRequest(target?.objectTarget||target);
-  if(database.openJdbcTableData)return database.openJdbcTableData(request);
-  const report=await request.load();
-  return database.publishJdbcResult?.({sql:request.sql,source:request.source,report});
- });
+ command('rocketbrain.hsqldb.openObject',tableOf(hsqldbAdapter));
  command('rocketbrain.derby.openSaved',async target=>{
   trusted();
   const row=derbyAdapter.list().find(item=>item.id===target?.profileId&&
@@ -908,13 +900,7 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
  });
  command('rocketbrain.derby.disconnect',()=>{trusted();return derbyAdapter.closeSaved();});
  command('rocketbrain.derby.newQuery',consoleOf('Apache Derby',derbyAdapter));
- command('rocketbrain.derby.openObject',async target=>{
-  trusted();
-  const request=derbyAdapter.objectRequest(target?.objectTarget||target);
-  if(database.openJdbcTableData)return database.openJdbcTableData(request);
-  const report=await request.load();
-  return database.publishJdbcResult?.({sql:request.sql,source:request.source,report});
- });
+ command('rocketbrain.derby.openObject',tableOf(derbyAdapter));
  command('rocketbrain.cockroach.openSaved',async target=>{
   trusted();
   const row=cockroachAdapter.list().find(item=>item.id===target?.profileId&&
@@ -928,13 +914,7 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
  });
  command('rocketbrain.cockroach.disconnect',()=>{trusted();return cockroachAdapter.closeSaved();});
  command('rocketbrain.cockroach.newQuery',consoleOf('CockroachDB',cockroachAdapter));
- command('rocketbrain.cockroach.openObject',async target=>{
-  trusted();
-  const request=cockroachAdapter.objectRequest(target?.objectTarget||target);
-  if(database.openJdbcTableData)return database.openJdbcTableData(request);
-  const report=await request.load();
-  return database.publishJdbcResult?.({sql:request.sql,source:request.source,report});
- });
+ command('rocketbrain.cockroach.openObject',tableOf(cockroachAdapter));
  command('rocketbrain.dynamodbLocal.openSaved',async target=>{
   trusted();
   const row=dynamoDbLocalAdapter.list().find(item=>item.id===target?.profileId&&
@@ -994,13 +974,7 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
  });
  command('rocketbrain.firebird.disconnect',()=>{trusted();return firebirdAdapter.closeSaved();});
  command('rocketbrain.firebird.newQuery',consoleOf('Firebird',firebirdAdapter));
- command('rocketbrain.firebird.openObject',async target=>{
-  trusted();
-  const request=firebirdAdapter.objectRequest(target?.objectTarget||target);
-  if(database.openJdbcTableData)return database.openJdbcTableData(request);
-  const report=await request.load();
-  return database.publishJdbcResult?.({sql:request.sql,source:request.source,report});
- });
+ command('rocketbrain.firebird.openObject',tableOf(firebirdAdapter));
  command('rocketbrain.clickhouse.openSaved',async target=>{
   trusted();
   const row=clickhouseAdapter.list().find(item=>item.id===target?.profileId&&
@@ -1014,27 +988,15 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
  });
  command('rocketbrain.clickhouse.disconnect',()=>{trusted();return clickhouseAdapter.closeSaved();});
  command('rocketbrain.clickhouse.newQuery',consoleOf('ClickHouse',clickhouseAdapter));
- command('rocketbrain.clickhouse.openObject',async target=>{
-  trusted();
-  const request=clickhouseAdapter.objectRequest(target?.objectTarget||target);
-  if(database.openJdbcTableData)return database.openJdbcTableData(request);
-  const report=await request.load();
-  return database.publishJdbcResult?.({sql:request.sql,source:request.source,report});
- });
- command('rocketbrain.oracle.openObject',async target=>{
-  trusted();
-  const request=oracleAdapter.objectRequest(target?.objectTarget||target);
-  if(database.openJdbcTableData)return database.openJdbcTableData(request);
-  const report=await request.load();
-  return database.publishJdbcResult?.({sql:request.sql,source:request.source,report});
- });
+ command('rocketbrain.clickhouse.openObject',tableOf(clickhouseAdapter));
+ command('rocketbrain.oracle.openObject',tableOf(oracleAdapter));
  command('rocketbrain.sqlite.openSaved',async target=>{
   trusted();
   const row=sqliteAdapter?.list().find(item=>item.id===target?.profileId&&item.revision===target.revision);
   if(!row)throw Error('The SQLite data source changed. Reopen Database Explorer.');
-  const source=await sqlite.open(row.profile.file);
+  // A file that cannot be read says so in its row.
+  await sqliteTree.refresh(row.id,row.revision).catch(()=>{});
   database.refreshDatabaseExplorer?.();
-  return source;
  });
  command('rocketbrain.duckdb.openSavedQuery',async target=>{
   trusted();
@@ -1060,15 +1022,21 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
   return database.publishJdbcResult?.({sql:request.sql,source:request.source,
    report:{...report,columns:report.columns.map(name=>({name}))}});
  });
+ let openDefinition;
+ command('rocketbrain.sqlite.openSavedDefinition',async target=>{
+  trusted();
+  const row=sqliteAdapter?.list().find(item=>item.id===target?.profileId&&item.revision===target.revision);
+  if(!row)throw Error('The SQLite data source changed. Reopen Database Explorer.');
+  const {readDefinition}=require('./sqlite-profile-tree');
+  const alive=()=>Boolean(sqliteAdapter.list().find(item=>item.id===row.id&&item.revision===row.revision));
+  return openDefinition({key:'sqlite:'+row.id,object:{schema:'main',name:target.name,kind:'table'},source:row.profile.name,alive,
+   read:async()=>({...await readDefinition(row.profile.file,target.name),dialect:'sqlite'}),openData:()=>live.openTable(live.find(row.id),{name:target.name,schema:'main',kind:target.kind})});
+ });
  command('rocketbrain.sqlite.openSavedObject',async target=>{
   trusted();
-  const request=await sqliteObjectTableRequest({adapter:sqliteAdapter,sqlite,target,
-   editCell:sqlite.editing?.editFromGrid});
-  if(database.openReadOnlyTableData)return database.openReadOnlyTableData(request);
-  const detail=await sqlite.describe(request.table);
-  const document=await vscode.workspace.openTextDocument(vscode.Uri.parse(detail.schemaUri));
-  await vscode.window.showTextDocument(document,{preview:true,viewColumn:vscode.ViewColumn.Beside});
-  return detail;
+  const row=live.find(target?.profileId);
+  if(!row||row.revision!==target.revision)throw Error('The SQLite data source changed. Reopen Database Explorer.');
+  return live.openTable(row,target.object);
  });
  command('rocketbrain.connections.add',engine=>desktop?
   vscode.commands.executeCommand('rocketbrain.desktop.dataSourcesDialog',{startAdd:true,engine}):openEditor());
@@ -1397,6 +1365,7 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
   onDidChangeSources:events.event,
   otherSourceOf,liveConsoles:live,
   attachSchemaCatalog(catalog){schemaCatalog=catalog;},
+  attachDefinitions(open){openDefinition=open;},
    oracleDialogAdapter:oracleAdapter,h2DialogAdapter:h2Adapter,hsqldbDialogAdapter:hsqldbAdapter,derbyDialogAdapter:derbyAdapter,cockroachDialogAdapter:cockroachAdapter,firebirdDialogAdapter:firebirdAdapter,clickhouseDialogAdapter:clickhouseAdapter,dynamoDbLocalDialogAdapter:dynamoDbLocalAdapter,
   openEditor,handle,chooseSchemaComparisonOrigin,captureSource,revealSource,
   closeEditor(id){editors.get(id)?.panel.dispose();},editors:()=>[...editors.keys()],tree,

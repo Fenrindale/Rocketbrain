@@ -883,14 +883,13 @@ test('actual result Webview renders database values as text and routes history/c
     } finally { host.openQueryPanel = original; }
   });
 
-  await t.test('a narrow Database Output panel keeps the first SQL row above its status footer', async () => {
+  await t.test('a narrow Database Output panel shows the first SQL row', async () => {
     await page.setViewportSize({ width: 660, height: 300 });
     try {
       await page.locator('#result-content').evaluate(element => { element.scrollTop = 0; });
       const row = await page.locator('#grid tbody tr').first().boundingBox();
-      const footer = await page.locator('#status').boundingBox();
-      assert.ok(row && footer && row.y >= 0 && row.y + row.height <= footer.y,
-        'The first query row is hidden below the Database Output footer.');
+      assert.ok(row && row.y >= 0 && row.y + row.height <= 300, 'The first query row is cut off.');
+      assert.equal(await page.locator('#status').isVisible(), false);
     } finally {
       await page.setViewportSize({ width: 1280, height: 800 });
     }
@@ -900,7 +899,7 @@ test('actual result Webview renders database values as text and routes history/c
     assert.equal(await page.locator('#source').textContent(), '<b>MySQL source</b>');
     assert.equal(await page.locator('thead th').nth(1).textContent(), heading);
     assert.equal(await page.locator('tbody td').nth(1).textContent(), attack);
-    assert.equal(await page.locator('tbody td.null').textContent(), 'NULL');
+    assert.equal(await page.locator('tbody td.null').textContent(), '<null>');
     assert.equal(await page.locator('tbody td').nth(3).textContent(), longText);
     assert.equal(await page.locator('tbody td').nth(3).getAttribute('title'), longText);
     assert.equal(await page.locator('#grid img, #grid svg, #source b').count(), 0);
@@ -962,6 +961,15 @@ test('actual result Webview renders database values as text and routes history/c
     assert.match(await log.locator('.database-output-statement').textContent(),
       /^\[\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}:\d{3}\] <b>MySQL source<\/b>> SELECT '<payload>' AS test$/);
     assert.match(await log.locator('.database-output-message').textContent(), /^\[[^\]]+\] 1 row retrieved starting from 1 in 2 ms$/);
+    // The further lines of a statement begin two columns behind the time.
+    const entries = host.databaseOutput.snapshot;
+    host.databaseOutput.snapshot = () => entries.call(host.databaseOutput).map(entry => ({ ...entry, sql: 'SELECT 1\nFROM dual\r\n  LIMIT 1' }));
+    host.sendDatabaseOutput();
+    await log.locator('.database-output-sql', { hasText: 'FROM dual' }).waitFor();
+    assert.equal(await log.locator('.database-output-sql').textContent(), 'SELECT 1\n' + ' '.repeat(28) + 'FROM dual\n' + ' '.repeat(30) + 'LIMIT 1');
+    host.databaseOutput.snapshot = entries;
+    host.sendDatabaseOutput();
+    await log.locator('.database-output-sql', { hasText: 'payload' }).waitFor();
     assert.equal(await log.locator('b').count(), 0);
     assert.equal(await log.evaluate(element => getComputedStyle(element).whiteSpace), 'pre');
     const names = selector => page.locator(selector + ' button').evaluateAll(buttons => buttons
@@ -1441,7 +1449,7 @@ test('actual result Webview renders database values as text and routes history/c
     assert.equal(await page.locator('#copy').isDisabled(), true);
     assert.equal(await page.locator('#export').isDisabled(), true);
     await page.getByRole('tab', { name: `Result ${firstId}`, exact: true }).click();
-    assert.equal(await page.locator('tbody td.null').textContent(), 'NULL');
+    assert.equal(await page.locator('tbody td.null').textContent(), '<null>');
     assert.equal(await page.getByRole('tab', { name: `Result ${firstId}`, exact: true }).getAttribute('aria-selected'), 'true');
     assert.equal(await page.locator('#copy').isDisabled(), false);
   });
@@ -1645,9 +1653,9 @@ test('actual result Webview renders database values as text and routes history/c
       assert.equal(await edited('one', 'note').count(), 1, 'grid remains after source action');
     } finally { vscode.workspace.isTrusted = previousTrust; }
     await edited('one', 'note').press('Control+Alt+n');
-    assert.equal(await edited('one', 'note').textContent(), 'NULL');
+    assert.equal(await edited('one', 'note').textContent(), '<null>');
     await edited('one', 'label').press('Control+Alt+d');
-    assert.equal(await edited('one', 'label').textContent(), 'DEFAULT');
+    assert.equal(await edited('one', 'label').textContent(), '<default>');
     await edited('one', 'note').press('Control+Alt+z');
     await edited('one', 'label').press('Control+Alt+z');
     assert.equal(await edited('one', 'note').textContent(), 'First');
@@ -1785,9 +1793,7 @@ test('actual result Webview renders database values as text and routes history/c
     try {
       await page.locator('#result-content').evaluate(element => { element.scrollTop = 0; });
       const firstEditableRow = await page.locator('#grid tbody tr').first().boundingBox();
-      const footer = await page.locator('#status').boundingBox();
-      assert.ok(firstEditableRow && footer && firstEditableRow.y + firstEditableRow.height <= footer.y,
-        'The first editable table row is hidden below the Database Output footer.');
+      assert.ok(firstEditableRow && firstEditableRow.y + firstEditableRow.height <= 300, 'The first editable table row is cut off.');
       const sections = await page.locator('#result-content').evaluate(content =>
         [...content.children].filter(element => element.getClientRects().length &&
           getComputedStyle(element).display !== 'none').map(element => ({
@@ -1890,13 +1896,13 @@ test('actual result Webview renders database values as text and routes history/c
     await page.locator('#cell-null').check();
     await page.getByRole('button', { name: 'Stage Cell' }).click();
     await showResultAs(page, 'record');
-    assert.equal(await page.getByRole('button', { name: 'Edit row a column note' }).textContent(), 'NULL');
+    assert.equal(await page.getByRole('button', { name: 'Edit row a column note' }).textContent(), '<null>');
     await page.locator('#result-row-next').click();
     assert.equal(await page.getByRole('button', { name: 'Edit row b column label' }).textContent(), 'Second');
 
     await page.getByRole('navigation', { name: 'Result toolbar' }).getByRole('button', { name: 'Add Row', exact: true }).click();
     assert.match(await page.locator('#result-row-status').textContent(), /New row 1.*local draft/);
-    assert.equal(await page.getByRole('button', { name: 'Edit new row new-1 column label' }).textContent(), 'DEFAULT');
+    assert.equal(await page.getByRole('button', { name: 'Edit new row new-1 column label' }).textContent(), '<null>');
     await page.getByRole('button', { name: 'Delete new row new-1' }).click();
     await page.getByRole('button', { name: 'Delete row b' }).click();
     assert.match(await page.locator('#result-row-status').textContent(), /deletion staged/);
@@ -1953,7 +1959,7 @@ test('actual result Webview renders database values as text and routes history/c
     await page.locator('#chart-operation').selectOption('sum');
     await page.getByText('0.000000000000004', { exact: true }).waitFor();
     assert.match(await page.locator('#chart-status').textContent(), /30 captured rows.*28 plotted categories.*preview can omit other rows/);
-    assert.deepEqual(await page.locator('.chart-data tbody tr').nth(1).locator('td').allTextContents(), ['NULL', '1', '0', 'NULL']);
+    assert.deepEqual(await page.locator('.chart-data tbody tr').nth(1).locator('td').allTextContents(), ['NULL', '1', '0', '<null>']);
     await page.locator('#chart-shape').selectOption('line');
     assert.ok(await page.locator('.result-chart-canvas').evaluate(canvas => canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data.some(value => value > 0)));
     await page.getByRole('button', { name: 'Next Categories' }).click();
@@ -2308,7 +2314,7 @@ test('actual result Webview renders database values as text and routes history/c
     // DataGrip's page buttons run the statement again and read that page from the server; Output logs each read.
     const reads = [];
     const all = Array.from({ length: 1200 }, (_, index) => [index + 1]);
-    const pageOf = (skipRows, maxRows) => ({ columns: ['n'], rows: all.slice(skipRows, skipRows + maxRows),
+    const pageOf = (skip, maxRows, skipRows = skip < 0 ? all.length + skip : skip) => ({ columns: ['n'], rows: all.slice(skipRows, skipRows + maxRows),
       rowCount: Math.min(maxRows, Math.max(0, all.length - skipRows)), truncated: skipRows + maxRows < all.length,
       totalRowCount: all.length, durationMs: 4, executionMs: 1, fetchingMs: 3, startRow: skipRows + 1,
       state: { connected: true, connectionId: 7 } });
@@ -2326,8 +2332,8 @@ test('actual result Webview renders database values as text and routes history/c
     assert.equal(await size.textContent(), '1-500 ▾');
     assert.equal(await total.textContent(), 'of 501+');
     assert.equal(await page.locator('#page-next').isDisabled(), false);
-    // The count is unknown until Count Rows runs DataGrip's COUNT statement on the server; then Last Page knows where to go.
-    assert.equal(await page.locator('#query-page-last').isDisabled(), true);
+    // The count is unknown until Count Rows runs DataGrip's COUNT statement on the server. Last Page does not need it.
+    assert.equal(await page.locator('#query-page-last').isDisabled(), false);
     assert.equal(await total.isDisabled(), false);
     await total.click();
     await page.waitForFunction(() => document.querySelector('#query-row-total')?.textContent === 'of 1,200');
@@ -2346,17 +2352,19 @@ test('actual result Webview renders database values as text and routes history/c
     assert.equal(host.databaseOutput.snapshot().at(-1).message, '500 rows retrieved starting from 501 in 4 ms (execution: 1 ms, fetching: 3 ms)');
     assert.equal(host.databaseOutput.snapshot().at(-1).sql, 'SELECT n FROM twelve_hundred_served');
     await page.locator('#query-page-last').click();
-    await page.waitForFunction(() => document.querySelector('#query-page-size')?.textContent === '1,001-1,200 ▾');
-    assert.deepEqual(reads.at(-1), [1000, 500]);
-    assert.equal(await page.locator('#grid tbody tr:visible').count(), 200);
+    // The last page holds the last 500 rows: the statement is read to its end.
+    await page.waitForFunction(() => document.querySelector('#query-page-size')?.textContent === '701-1,200 ▾');
+    assert.deepEqual(reads.at(-1), [-500, 500]);
+    assert.equal(await page.locator('#grid tbody tr:visible').count(), 500);
     assert.equal(await total.textContent(), 'of 1,200');
     assert.equal(await page.locator('#page-next').isDisabled(), true);
     assert.equal(await page.locator('#query-page-last').isDisabled(), true);
-    assert.equal(host.databaseOutput.snapshot().at(-1).message, '200 rows retrieved starting from 1001 in 4 ms (execution: 1 ms, fetching: 3 ms)');
+    assert.equal(host.databaseOutput.snapshot().at(-1).message, '500 rows retrieved starting from -500 in 4 ms (execution: 1 ms, fetching: 3 ms)');
+    // The pages before it keep their size and end at the first row.
     await page.locator('#page-previous').click();
-    await page.waitForFunction(() => document.querySelector('#query-page-size')?.textContent === '501-1,000 ▾');
-    assert.deepEqual(reads.at(-1), [500, 500]);
-    await page.locator('#query-page-first').click();
+    await page.waitForFunction(() => document.querySelector('#query-page-size')?.textContent === '201-700 ▾');
+    assert.deepEqual(reads.at(-1), [200, 500]);
+    await page.locator('#page-previous').click();
     await page.waitForFunction(() => document.querySelector('#query-page-size')?.textContent === '1-500 ▾');
     assert.deepEqual(reads.at(-1), [0, 500]);
     assert.equal(await firstRow(), '1');
@@ -2707,7 +2715,7 @@ test('actual result Webview renders database values as text and routes history/c
     await page.keyboard.press('ArrowDown');
     await page.keyboard.press('Enter');
     assert.equal((await cells())[0], '1970-01-01 00:00:30.000');
-    assert.equal((await cells())[2], 'NULL');
+    assert.equal((await cells())[2], '<null>');
     assert.equal(await submenu.isVisible(), true, 'the menus stay open with the new check');
     assert.equal(await submenu.getByRole('menuitemradio', { checked: true }).textContent(), '✓Timestamp (Seconds)');
     await page.keyboard.press('ArrowDown');
@@ -2793,8 +2801,8 @@ test('actual result Webview renders database values as text and routes history/c
         document.activeElement.blur();
         window.dispatchEvent(new Event('focus'));
         await new Promise(resolve => setTimeout(resolve, 20));
-        return document.activeElement.hasAttribute('data-result-cell');
-      }), true);
+        return document.activeElement.id;
+      }), 'grid', 'no cell is selected yet');
       // Focus that went into a control of the view stays there.
       assert.equal(await page.evaluate(async () => {
         // In a narrow panel the local filter button is behind »; View as stays in the row.

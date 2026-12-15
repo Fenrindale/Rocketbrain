@@ -54,6 +54,8 @@ async function openSqliteConnection({ file, autocommit = true, readOnly = false,
     schemas: async () => (await ask(['schemas'], { timeoutMs: READ_MS })).names ?? [], catalogs: async () => [],
     /** The tables, views and server objects with everything Database Explorer shows of them. */
     outline: async () => (await ask(['outline'], { timeoutMs: READ_MS })).outline,
+    /** The text of a table or view for the DDL editor. */
+    definition: async name => (await ask(['definition', { name }], { timeoutMs: READ_MS })).definition,
     tables: async ({ schema = '', limit = 2000 } = {}) => { const { tables, truncated } = await ask(['tables', { schema, limit }], { timeoutMs: READ_MS }); return { tables, truncated }; },
     columns: async ({ schema = '', table = '', limit = 20000 } = {}) => { const { columns, truncated } = await ask(['columns', { schema, table, limit }], { timeoutMs: READ_MS }); return { columns, truncated }; },
     close: () => lines.close(2000)

@@ -6,6 +6,8 @@
   const inEditorResult = document.body.dataset.resultSurface === 'inline';
   const detachedResult = document.body.dataset.resultSurface === 'query-tab';
   const outputSurface = document.body.dataset.resultSurface === 'output';
+  // The editor tab of a table: the toolbar, the paging and the grid of a console result, with WHERE and ORDER BY above the rows.
+  const liveTable = document.body.dataset.liveTable === 'true';
   let history = [], visibleResultIds = null, outputOnly = false, currentId = null, editingCell = null, pendingImplicitCell = null, requestSequence = 0;
   let workspaceTrusted = false;
   let databaseOutputEntries = [], queryPlans = [], activeClientId, clientFilter = 'active', selectedOutputClient, outputClients = new Map(), clientSessions = {};
@@ -13,6 +15,8 @@
   const planViewState = new Map();
   let renderedWindow, scrollTop = 0;
   let gridTabCell;
+  // Whether the rows on screen take changes now; renderTools decides it.
+  let gridWritable = false;
   let quickCell;
   let selectedGridRange = [];
   let gridRangeAnchor;
@@ -439,12 +443,16 @@
     tool(refresh, 'output-auto-refresh', 'Table Result Auto Refresh', '◷', (event, button) => openAutoRefreshMenu(button), { popup: true });
     tool(refresh, 'output-cancel', 'Cancel Running Statements', '■', () => cancelRunningResult());
     tool(edits, 'output-add-row', 'Add Row', '+', () => $('add-row').click());
-    tool(edits, 'output-delete-row', 'Delete Row', '−', () => selectedRowDelete()?.click());
+    tool(edits, 'output-delete-row', 'Delete Row', '−', () => directEditing(current()) ? deleteGridRows(current()) : selectedRowDelete()?.click());
     tool(edits, 'output-revert', 'Revert Selected', '↶', () => $('revert-selected').click());
     tool(edits, 'output-preview', 'Preview Pending Changes', '◉', () => $('review').click());
     tool(edits, 'output-submit', 'Submit', '↑', () => $('submit-changes').click());
-    const transactionPlaceholder = tool(transaction, 'output-transaction', 'Tx: Auto', 'Tx: Auto', () => {}, { word: true });
+    const transactionPlaceholder = tool(transaction, 'output-transaction', 'Tx: Auto', 'Tx: Auto', (event, button) => openTableTransactionMenu(button), { word: true, popup: liveTable });
     transactionPlaceholder.disabled = true;
+    if (liveTable) {
+      tool(transaction, 'table-commit', 'Commit', '✓', () => send('submitCommitChanges', { changes: changes(draft(current())) }));
+      tool(transaction, 'table-rollback', 'Roll Back', '↺', () => send('rollbackChanges'));
+    }
     const transactionMode = $('transaction-mode');
     transaction.append($('transaction-mode-label'), transactionMode);
     transactionMode.tabIndex = -1;
@@ -466,6 +474,14 @@
     }, { pressed: true });
     tool(grid, 'output-coloring', 'Table Coloring Options', '◐', (event, button) => openColoringMenu(button), { popup: true });
     tool(grid, 'output-geo', 'Show Geo Viewer', '◎', () => toggleMode('map'), { pressed: true });
+    if (liveTable) {
+      const chart = $('output-switch-chart') ?? views.querySelector('#output-switch-chart');
+      chart.title = 'Show Chart';
+      chart.setAttribute('aria-label', 'Show Chart');
+      chart.onclick = () => { if (!chart.disabled) toggleMode('chart'); };
+      grid.append(chart);
+      views.hidden = true;
+    }
     move(query, 'show-result-sql').classList.add('output-word-tool');
     move(query, 'open-result-editor', 'Open in Editor Tab', '⧉');
     tool(extractor, 'output-extractor', 'Data Extractor', 'CSV ▾', (event, button) => {
@@ -480,6 +496,7 @@
     tool(settings, 'output-view-as', 'View as', '◑', (event, button) => openViewAsMenu(button), { popup: true });
     tool(settings, 'output-options', 'Show Options Menu', '⚙', (event, button) => openOptionsMenu(button), { popup: true });
     $('tabs').after(outputToolbar);
+    if (liveTable) buildTableQueryBar();
     // DataGrip keeps the result tabs in the Database Output title row after Output, and ends that row with the output
     // client button (the client's name and its last run time) and Open Client in Editor.
     $('database-output-show-output').after($('tabs'));
@@ -579,19 +596,43 @@
     for (const id of ['edit-tools', 'running-result-tools'])
       new MutationObserver(() => syncOutputToolbar()).observe($(id), { attributes: true, attributeFilter: ['hidden'] });
   }
+  // A console result takes changes at once; a table tab of MySQL first asks for its read/write mode.
+  const directEditing = record => record?.result?.edit?.direct === true;
+  /** The rows of the selection, or the one of the focused cell. */
+  function selectedGridRows(record) {
+    if (!record?.result) return [];
+    const cells = selectedGridRange.filter(cell => cell.isConnected && cell.classList.contains('result-cell-range-selected'));
+    if (!cells.length && gridTabCell?.isConnected) cells.push(gridTabCell);
+    const rows = new Map();
+    for (const cell of cells) {
+      const position = cellPositions.get(cell);
+      if (position?.result === record.id && position.rowId !== undefined) rows.set(position.rowId, position);
+    }
+    return [...rows.values()];
+  }
+  function deletableRows(record) {
+    if (!directEditing(record) || !gridWritable) return [];
+    const { deletes } = draft(record);
+    return selectedGridRows(record).filter(row => !deletes.has(row.rowId));
+  }
+  function deleteGridRows(record) {
+    const rows = deletableRows(record), item = record && draft(record);
+    if (!rows.length) return;
+    const added = new Set(rows.filter(row => row.inserted).map(row => row.rowId));
+    item.inserts = item.inserts.filter(row => !added.has(row.id));
+    for (const row of rows) if (!row.inserted) item.deletes.add(row.rowId);
+    changed(record, selectedCells.get(record.id));
+  }
   function selectedRowDelete() {
     const row = (gridTabCell?.isConnected ? gridTabCell : document.activeElement)?.closest?.('#grid tbody tr');
     return row?.querySelector('button[aria-label^="Delete "]');
   }
-  // The review panel opens under the row it belongs to and shrinks rather than covering that row.
-  function placeReviewPanel() {
-    const panel = $('review-panel');
-    if (panel.hidden) return;
-    const toolbar = (centralTable ? $('result-toolbar') : $('edit-tools')).getBoundingClientRect();
-    const top = Math.max(4, Math.min(toolbar.bottom + 4, window.innerHeight - 120));
-    panel.style.top = top + 'px';
-    panel.style.maxHeight = Math.min(430, Math.max(110, window.innerHeight - top - 6)) + 'px';
-    panel.style.left = Math.max(4, toolbar.left + 4) + 'px';
+  // DML Preview stands in the middle of the page. Its Submit has the focus when it opens.
+  let shownReview;
+  function placeReviewPanel(record) {
+    if (shownReview === record.review.reviewId || $('apply').disabled) return;
+    shownReview = record.review.reviewId;
+    queueMicrotask(() => { if (!$('review-panel').hidden && !$('apply').disabled) $('apply').focus({ preventScroll: true }); });
   }
   function outputClientRecord() {
     const clientId = selectedClientId();
@@ -655,6 +696,107 @@
       ['Manual', { checked: manual, action: () => { if (!manual) choose('manual'); } }],
       ['%', manual ? 'Changes remain pending until you commit or roll back' : 'Changes submitted to the database are auto-committed']]);
   }
+  // WHERE and ORDER BY of a table stand above its rows, half of the width each, with the earlier ones behind the icon.
+  let shownTableQuery;
+  function buildTableQueryBar() {
+    const bar = document.createElement('section');
+    bar.id = 'table-query-bar';
+    bar.setAttribute('aria-label', 'WHERE and ORDER BY');
+    for (const [kind, label, icon] of [['where', 'WHERE', '▽'], ['order', 'ORDER BY', '≡']]) {
+      const half = document.createElement('div'), history = document.createElement('button'), caption = document.createElement('label'), input = document.createElement('input'), clear = document.createElement('button');
+      half.className = 'table-query-half';
+      history.type = clear.type = 'button';
+      history.className = clear.className = 'output-tool';
+      history.id = `table-${kind}-history`;
+      history.dataset.icon = icon;
+      history.title = 'Show History';
+      history.setAttribute('aria-label', `${label} history`);
+      history.setAttribute('aria-haspopup', 'menu');
+      history.setAttribute('aria-expanded', 'false');
+      history.onclick = () => {
+        const record = current(), entries = record && filterBarHistory.get(filterBarKey(record))?.[kind] || [];
+        if (entries.length) openToolbarMenu(history, 'Show History', entries.map(text => [text, { action: () => queryTable(record, { [kind]: text }) }]));
+      };
+      caption.htmlFor = input.id = `table-${kind}`;
+      caption.textContent = label;
+      Object.assign(input, { type: 'text', autocomplete: 'off', spellcheck: false, maxLength: 8192 });
+      input.onkeydown = event => {
+        if (event.isComposing || event.ctrlKey || event.metaKey) return;
+        if (event.key === 'Enter' && !event.altKey && !event.shiftKey) { event.preventDefault(); event.stopPropagation(); queryTable(current(), { [kind]: input.value }, true); }
+        else if (event.key === 'ArrowDown' && event.altKey) { event.preventDefault(); event.stopPropagation(); history.click(); }
+        else if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); keepPagingFocus(); }
+      };
+      input.oninput = () => { clear.hidden = !input.value; };
+      clear.id = `table-${kind}-clear`;
+      clear.dataset.icon = '×';
+      clear.title = 'Clear';
+      clear.setAttribute('aria-label', `Clear ${label}`);
+      clear.onclick = () => { input.value = ''; clear.hidden = true; if (current()?.tableQuery?.[kind]) queryTable(current(), { [kind]: '' }); else input.focus(); };
+      half.append(history, caption, input, clear);
+      bar.append(half);
+    }
+    outputToolbar.after(bar);
+  }
+  const tableQueryBlocked = record => Boolean(record.state === 'running' || record.paging || record.editBusy || draft(record).pendingRequestId || editingCell?.id === record.id);
+  function queryTable(record, change, fromField = false) {
+    if (!record?.tableQuery || tableQueryBlocked(record)) return;
+    const { where, order } = { ...record.tableQuery, ...change };
+    if (!fromField && where === record.tableQuery.where && order === record.tableQuery.order) return;
+    shownTableQuery = undefined;
+    vscode.postMessage({ type: 'queryTable', id: record.id, where, order });
+  }
+  function renderTableQueryBar(record) {
+    const query = record.tableQuery ?? { where: '', order: '' }, shown = JSON.stringify([query.where, query.order]);
+    if (record.tableQuery && record.state === 'done' && !record.gridError) for (const kind of ['where', 'order']) {
+      const known = filterBarHistory.get(filterBarKey(record))?.[kind] || [];
+      if (query[kind] && known[0] !== query[kind]) rememberFilterBar(record, kind, query[kind]);
+    }
+    if (shown === shownTableQuery) return;
+    shownTableQuery = shown;
+    for (const kind of ['where', 'order']) { $('table-' + kind).value = query[kind]; $(`table-${kind}-clear`).hidden = !query[kind]; }
+  }
+  const columnSql = (record, name) => record.result?.edit?.columns?.find(column => column.name === name)?.sqlName ?? (/^[A-Za-z_]\w*$/u.test(name) ? name : '"' + name.replaceAll('"', '""') + '"');
+  function tableFilterItems(record, cell, parent, add, separator) {
+    const position = cellPositions.get(cell), name = record.result.columns[position.column], column = record.result.edit?.columns?.[position.column];
+    const value = record.result.rows[sourceRowIndex(cell)]?.[position.column], sql = columnSql(record, name);
+    const numeric = ['integer', 'decimal', 'float'].includes(column?.kind), literal = value === null || value === undefined ? undefined
+      : numeric && /^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/iu.test(String(value)) ? String(value) : barLiteral(value);
+    const joined = clause => { const before = record.tableQuery.where; return before ? before + ' AND ' + clause : clause; };
+    const row = clause => add(clause, true, () => { closeCellMenu(true); queryTable(record, { where: joined(clause) }); }, '', parent);
+    row(sql + ' IS NULL');
+    row(sql + ' IS NOT NULL');
+    separator(parent);
+    for (const operator of ['=', '<>', '>', '<', ...(numeric ? [] : ['LIKE', 'NOT LIKE'])]) {
+      if (literal !== undefined) row(`${sql} ${operator} ${operator.endsWith('LIKE') ? barLiteral('%' + value + '%') : literal}`);
+      add(`${sql} ${operator} ...`, true, () => {
+        closeCellMenu();
+        const input = $('table-where'), text = joined(`${sql} ${operator} ` + (numeric ? '' : "''")), caret = numeric ? text.length : text.length - 1;
+        input.value = text;
+        $('table-where-clear').hidden = false;
+        input.focus();
+        input.setSelectionRange(caret, caret);
+      }, '', parent);
+    }
+  }
+  function openTableTransactionMenu(anchor) {
+    const record = current();
+    if (!record?.result?.edit) return;
+    const manual = record.sessionState?.autocommit === false;
+    const choose = mode => () => { if (manual !== (mode === 'manual')) send('setTransactionMode', { mode }); };
+    openToolbarMenu(anchor, 'Transaction Mode', [['#', 'Transaction Mode'], ['Auto', { checked: !manual, action: choose('auto') }], ['Manual', { checked: manual, action: choose('manual') }],
+      ['%', manual ? 'Changes remain pending until you commit or roll back' : 'Changes submitted to the database are auto-committed']]);
+  }
+  function syncTableTransaction(record) {
+    const session = record?.sessionState, manual = session?.autocommit === false, idle = Boolean(record?.result?.edit && !tableQueryBlocked(record)), button = $('output-transaction');
+    const label = 'Tx: ' + (manual ? 'Manual' : 'Auto');
+    button.textContent = label + ' ▾';
+    button.title = label;
+    button.setAttribute('aria-label', label);
+    button.disabled = !idle || session?.inTransaction === true;
+    for (const id of ['table-commit', 'table-rollback']) $(id).hidden = !manual;
+    $('table-commit').disabled = !idle || !(session?.inTransaction || record.result.edit && count(draft(record)) > 0);
+    $('table-rollback').disabled = !idle || session?.inTransaction !== true;
+  }
   function syncOutputToolbar() {
     if (!outputToolbar) return;
     syncOutputPaneTools();
@@ -675,20 +817,29 @@
     // DataGrip leaves Add Row … Submit, Tx and DDL out of the toolbar for a result it cannot edit.
     for (const name of ['edits', 'transaction']) outputToolbar.querySelector(`[data-group="${name}"]`).hidden = !editing;
     outputToolbar.querySelector('[data-group="definition"]').hidden = !editing && !record?.canOpenTableDdl;
-    set('output-reload', usable('reload'));
-    set('output-auto-refresh', usable('reload') || autoRefresh.seconds > 0);
+    const reloadable = Boolean(record && !$('reload').disabled && (editing || record.canReload));
+    set('output-reload', reloadable);
+    set('output-auto-refresh', reloadable || autoRefresh.seconds > 0);
     set('output-cancel', record?.state === 'running' && !$('running-result-tools').hidden && !$('cancel-result-query').disabled);
     set('output-add-row', usable('add-row'));
-    const remove = selectedRowDelete();
-    set('output-delete-row', editing && Boolean(remove && !remove.disabled));
+    if (directEditing(record)) {
+      const rows = deletableRows(record), label = selectedGridRows(record).length === 1 ? 'Delete Row' : 'Delete Rows';
+      set('output-delete-row', rows.length > 0);
+      $('output-delete-row').title = label;
+      $('output-delete-row').setAttribute('aria-label', label);
+    } else {
+      const remove = selectedRowDelete();
+      set('output-delete-row', editing && Boolean(remove && !remove.disabled));
+    }
     set('output-revert', usable('revert-selected'));
     set('output-preview', usable('review'));
     set('output-submit', usable('submit-changes'));
     // The Tx selector moved out of the edit row; it shows only while that row is active, otherwise the disabled Tx button.
-    const transactionShown = editing && !$('transaction-mode').hidden;
+    const transactionShown = editing && !liveTable && !$('transaction-mode').hidden;
     $('output-transaction').hidden = transactionShown;
     $('output-transaction').parentElement.dataset.editing = String(transactionShown);
     $('output-transaction').textContent = 'Tx: ' + ($('transaction-mode').value === 'manual' ? 'Manual' : 'Auto');
+    if (liveTable) syncTableTransaction(record);
     set('output-ddl', Boolean(record?.canOpenTableDdl && record.state === 'done' && !record.editBusy));
     set('output-find', ready && mode === 'grid' && Boolean($('grid').querySelector('tbody tr:not([hidden]) td:not(.row-number)')));
     set('output-record', ready && available('record') && Boolean(result.rows.length), mode === 'record');
@@ -705,8 +856,7 @@
     if (!document.getElementById('result-extractor-popup')) extractorButton.setAttribute('aria-expanded', 'false');
     // DataGrip shows its toolbar actions disabled rather than removing them.
     for (const element of outputToolbar.querySelectorAll('[data-moved]')) if (element.hidden) { element.hidden = false; element.disabled = true; }
-    if (!ready || !usable('reload')) stopAutoRefresh();
-    placeReviewPanel();
+    if (!ready || !reloadable) stopAutoRefresh();
     applyTableColoring(record);
     layoutOutputToolbar();
   }
@@ -1421,6 +1571,8 @@
     const entries = clientId ? databaseOutputEntries.filter(entry => entry.clientId === clientId) : databaseOutputEntries;
     // DataGrip writes "[2026-12-11 10:27:09:042] main> SELECT …" when a statement starts and
     // "[2026-12-11 10:27:09:392] 500 rows retrieved starting from 1 in 350 ms" when it ends.
+    // The further lines of a statement begin two columns behind the time.
+    const hanging = '\n' + ' '.repeat(showOutputTimestamp ? '[2026-12-11 10:27:09:042] '.length + 2 : 2);
     const line = (className, time) => {
       const element = document.createElement('div');
       element.className = className;
@@ -1452,7 +1604,7 @@
       prompt.className = 'database-output-prompt';
       prompt.textContent = (entry.schema || entry.sourceLabel || '') + '> ';
       sql.className = 'database-output-sql';
-      sql.append(...sqlParts(entry.sql));
+      sql.append(...sqlParts(entry.sql?.replaceAll(/\r?\n/gu, hanging)));
       statement.append(prompt, sql);
       item.append(statement);
       if (entry.status !== 'running') {
@@ -1997,15 +2149,25 @@
           active.sessionState?.outcomeUnknown || active.sessionState?.needsReconnect ||
           draft(active).pendingRequestId) return;
       const prior = draft(active), previousCount = count(prior), previousRevision = prior.revision;
+      // Enter on an unchanged value leaves the cell alone and goes on to the row below.
+      const unchanged = directEditing(active) && input.value === source;
       try {
-        stageCell(active, editingCell, validateCellText(input.value, column));
+        if (!unchanged) stageCell(active, editingCell, validateCellText(input.value, column));
       } catch (error) {
         input.setCustomValidity(error.message);
         input.setAttribute('aria-invalid', 'true');
         input.reportValidity();
         return;
       }
-      changed(active, closeCellEditor());
+      const edited = closeCellEditor();
+      if (unchanged) render(edited); else changed(active, edited);
+      if (directEditing(active) && !submit) {
+        let below = findDataCell(edited)?.parentElement.nextElementSibling;
+        while (below?.hidden) below = below.nextElementSibling;
+        const next = [...(below?.cells || [])].find(item => cellPositions.get(item)?.column === edited.column);
+        if (next) focusGridCell(next);
+        return;
+      }
       if (submit) {
         const button = $(event.altKey ? 'submit-commit' : 'submit-changes');
         if (!button.hidden && !button.disabled) button.click();
@@ -2043,9 +2205,9 @@
     const expression = expressionText !== false && (expressionText !== undefined || pending?.kind === 'expression');
     const source = expression ? typeof expressionText === 'string' ? expressionText : pending?.kind === 'expression' ? pending.text : ''
       : expressionText === false && pending?.kind === 'expression' ? pending.text
-        : value === null || value === undefined ? '' : String(value);
-    if (centralTable && position?.mode === 'grid' && !separate && !expression && value !== null &&
-        value !== undefined && !['binary', 'json', 'unsupported'].includes(column.kind) &&
+        : pending?.kind === 'default' ? '' : value === null || value === undefined ? '' : String(value);
+    if ((centralTable && value !== null && value !== undefined || directEditing(record)) && position?.mode === 'grid' && !separate && !expression &&
+        !['binary', 'json', 'unsupported'].includes(column.kind) &&
         source.length <= 2048 && !/[\r\n\x00-\x1f]/.test(source)) {
       openInlineCell(record, rowId, column, source, inserted, position);
       return;
@@ -2089,10 +2251,28 @@
         const value = event.clipboardData?.getData('text/plain');
         if (typeof value !== 'string') return;
         event.preventDefault();
+        if (directEditing(record)) { pasteIntoGrid(record, cellPositions.get(td), value); return; }
         send('prepareBulk', { operation: 'paste', modelId: record.result.edit.modelId, text: value, delimiter: '\t',
           anchorRowId: rowId, anchorColumn: column.name, ...pasteDraft(record) });
       };
     }
+  }
+  // Cells from the clipboard fill the grid from the focused cell on, as far as it has rows and columns.
+  function pasteIntoGrid(record, position, value) {
+    const lines = value.replace(/\r?\n$/, '').split(/\r?\n/).map(line => line.split('\t'));
+    const rows = [...$('grid').querySelectorAll('tbody tr:not([hidden])')], from = rows.indexOf(findDataCell(position)?.parentElement);
+    const columns = columnOrder(resultLayout(record)).filter(index => !resultLayout(record).hidden.has(index)), first = columns.indexOf(position.column);
+    try {
+      for (const [down, cells] of lines.entries()) {
+        const row = cellPositions.get(rows[from + down]?.cells[1]);
+        if (!row || draft(record).deletes.has(row.rowId)) continue;
+        for (const [right, text] of cells.entries()) {
+          const column = record.result.edit.columns[columns[first + right]];
+          if (column?.editable) stageCell(record, { ...row, column }, validateCellText(text, column));
+        }
+      }
+      changed(record, position);
+    } catch (error) { record.gridError = { message: error.message }; render(position); }
   }
   function pasteDraft(record) {
     const item = draft(record);
@@ -2119,6 +2299,7 @@
     $('bulk-null-token').disabled=blocked||!form.nullEnabled;$('bulk-stage').disabled=blocked||!xlsx&&!form.text||(form.mode==='import'&&!form.sourceId)||form.mode==='paste'&&(!form.anchorRowId||!form.anchorColumn);
   }
   function filterBarKey(record) {
+    if (record.tableQuery) return record.tableKey;
     return record.tableLayout?.key || JSON.stringify([record.clientId || '', record.result.edit.table]);
   }
   function rememberFilterBar(record, kind, value) {
@@ -2359,7 +2540,7 @@
     let state = queryPages.get(record.id);
     if (!state) {
       state = { enabled: inEditorResult ? dataEditorPreferences.inEditorPagingByDefault : true,
-        page: 0, pageSize: outputSurface ? dataEditorPreferences.pageSize : 200 };
+        page: 0, start: 0, pageSize: outputSurface ? dataEditorPreferences.pageSize : 200 };
       queryPages.set(record.id, state);
     }
     return state;
@@ -2423,18 +2604,18 @@
       state.counted = true;
       render();
     };
-    outputPaging.first.onclick = () => goOutputPage(0);
+    outputPaging.first.onclick = () => goOutputPage('first');
     outputPaging.last.onclick = () => goOutputPage('last');
     outputPaging.size.onclick = () => {
       const record = current(), state = record && queryPages.get(record.id);
       if (!state) return;
       // A new page size starts again from the first row, read from the server when the rows on hand do not hold it.
       const choose = size => () => {
-        state.pageSize = size; state.page = 0;
+        state.pageSize = size; state.start = 0;
         if (current() !== record || record.paging) return;
         const view = outputPageWindow(record, state, record.result.rows);
         if (!view.local(0) && view.reachable(0)) {
-          vscode.postMessage({ type: 'fetchResultPage', id: record.id, skipRows: 0, maxRows: size });
+          vscode.postMessage({ type: 'fetchResultPage', id: record.id, skipRows: 0, maxRows: size || 5000 });
           return;
         }
         render();
@@ -2475,7 +2656,7 @@
   // The rows on hand are one window of the result from result.startRow. A page outside it is read from the server
   // when the host can run the statement again (DataGrip's page buttons do); otherwise only the window's pages are reachable.
   function outputPageWindow(record, state, rows) {
-    const loaded = rows.filter(row => localFilterVisible(record, row)), result = record.result;
+    const loaded = rows.filter(row => !row.inserted && localFilterVisible(record, row)), result = record.result;
     const offset = Number.isSafeInteger(result.startRow) && result.startRow > 1 ? result.startRow - 1 : 0;
     const more = result.truncated === true, windowEnd = offset + loaded.length;
     // A server Count Rows gives the whole count; otherwise the client may know it from the rows it read past the page.
@@ -2483,54 +2664,53 @@
     const known = more ? counted ?? (Number.isSafeInteger(result.totalRowCount) ? result.totalRowCount : undefined) : windowEnd;
     const canFetch = record.canFetchPages === true && !record.paging;
     const all = !(state.pageSize > 0), size = all ? Math.max(1, loaded.length) : state.pageSize;
-    const lastPage = all ? 0 : canFetch ? (known === undefined ? undefined : Math.max(0, Math.ceil(known / size) - 1))
-      : Math.max(0, Math.ceil(windowEnd / size) - 1);
-    const local = page => all ? page === 0 : page * size >= offset && page * size < Math.max(windowEnd, offset + 1) &&
-      (!canFetch || Math.min((page + 1) * size, known ?? Infinity) <= windowEnd);
-    const reachable = page => page >= 0 && (lastPage === undefined || page <= lastPage) &&
-      (page === 0 || page * size < (known ?? Infinity)) && (local(page) || canFetch);
-    return { loaded, offset, more, windowEnd, known, counted, all, size, lastPage, local, reachable };
+    // Pages are named by the row they begin with. The last one holds the last rows, wherever the pages before it ended.
+    const last = all ? offset : Math.max(0, (canFetch ? known ?? Infinity : windowEnd) - size);
+    const local = start => start >= offset && start < Math.max(windowEnd, offset + 1) &&
+      (!canFetch || (all ? !more : Math.min(start + size, known ?? Infinity) <= windowEnd));
+    const reachable = start => start >= 0 && (start === 0 || start < (canFetch ? known ?? Infinity : windowEnd)) && (local(start) || canFetch);
+    return { loaded, offset, more, windowEnd, known, all, size, last, canFetch, local, reachable };
   }
-  function goOutputPage(page) {
+  function goOutputPage(where) {
     const record = current(), state = record && queryPages.get(record.id);
     if (!state?.enabled || !record.result || record.result.browse || record.paging) return;
     const view = outputPageWindow(record, state, record.result.rows);
-    if (page === 'last') page = view.lastPage;
-    if (!Number.isSafeInteger(page) || !view.reachable(page)) return;
-    if (!view.local(page)) {
-      vscode.postMessage({ type: 'fetchResultPage', id: record.id, skipRows: page * view.size, maxRows: view.size });
+    const start = { first: 0, previous: Math.max(0, state.start - view.size), next: state.start + view.size, last: view.last }[where];
+    if (where !== 'last' && !view.reachable(start)) return;
+    if (!view.local(start)) {
+      if (view.canFetch) vscode.postMessage({ type: 'fetchResultPage', id: record.id, skipRows: where === 'last' ? -view.size : start, maxRows: view.size });
       return;
     }
-    state.page = page;
+    state.start = start;
     render();
     keepPagingFocus();
   }
   function renderOutputPaging(record, result, rows, state) {
-    const view = outputPageWindow(record, state, rows), { loaded, offset, more, windowEnd, known, size, lastPage } = view;
-    // After a server read the window holds the requested page; a page the window lacks follows the window.
-    if (!view.local(state.page)) state.page = view.all ? 0 : Math.floor(offset / size);
-    if (lastPage !== undefined) state.page = Math.max(0, Math.min(state.page, lastPage));
-    const start = view.all ? offset : state.page * size, end = Math.min(windowEnd, view.all ? windowEnd : start + size);
-    const paged = more || offset > 0 || (lastPage ?? 1) > 0;
+    const view = outputPageWindow(record, state, rows), { loaded, offset, more, windowEnd, known, size } = view;
+    // Rows read from the server begin with the page that was asked for.
+    if (state.offset !== offset || state.start < offset || state.start > offset && state.start >= windowEnd) state.start = offset;
+    state.offset = offset;
+    const start = view.all ? offset : state.start, end = Math.min(windowEnd, view.all ? windowEnd : start + size);
+    const paged = more || offset > 0 || !view.all && windowEnd > size;
     $('browse-pagination').hidden = false;
     document.body.dataset.paginationVisible = 'true';
     document.body.dataset.pagedQuery = String(paged);
     $('continuous-scroll-choice').hidden = true;
     outputPaging.size.textContent = (paged ? `${(start + 1).toLocaleString('en-US')}-${end.toLocaleString('en-US')}`
       : `${loaded.length.toLocaleString('en-US')} ${loaded.length === 1 ? 'row' : 'rows'}`) + ' ▾';
-    outputPaging.total.textContent = paged ? 'of ' + (more ? ((state.counted || view.counted !== undefined) && known !== undefined ? known.toLocaleString('en-US')
-      : `${(offset + result.rowCount + 1).toLocaleString('en-US')}+`) : windowEnd.toLocaleString('en-US')) : '';
+    outputPaging.total.textContent = paged ? 'of ' + (more ? ((state.counted || Number.isSafeInteger(record.countedRows)) && known !== undefined ? known.toLocaleString('en-US')
+      : `${Math.max(offset + result.rowCount + 1, record.seenRows ?? 0).toLocaleString('en-US')}+`) : windowEnd.toLocaleString('en-US')) : '';
     // A result whose connection closed past the page has no count; a complete capture already shows all of it.
     outputPaging.total.disabled = !more || record.paging === true || known === undefined && record.canCountRows !== true;
     outputPaging.total.title = more && known === undefined && record.canCountRows !== true ? 'Count Rows is not available for this result' : 'Count Rows';
     outputPaging.size.disabled = record.paging === true;
-    outputPaging.first.disabled = state.page === 0 || !view.reachable(0);
-    $('page-previous').disabled = !view.reachable(state.page - 1);
-    $('page-next').disabled = !view.reachable(state.page + 1);
-    outputPaging.last.disabled = lastPage === undefined || state.page >= lastPage || !view.reachable(lastPage);
+    outputPaging.first.disabled = start === 0 || !view.reachable(0);
+    $('page-previous').disabled = start === 0 || !view.reachable(Math.max(0, start - size));
+    $('page-next').disabled = view.all || !view.reachable(start + size);
+    outputPaging.last.disabled = $('page-next').disabled;
     // While a page is read from the server the bar waits for it.
     if (record.paging) for (const button of [outputPaging.first, $('page-previous'), $('page-next'), outputPaging.last]) button.disabled = true;
-    return new Set(loaded.slice(Math.max(0, start - offset), Math.max(0, end - offset)));
+    return new Set([...loaded.slice(Math.max(0, start - offset), Math.max(0, end - offset)), ...rows.filter(row => row.inserted)]);
   }
   function renderSortRules(sortOptions, scalar, form, blocked, select, remove) {
     const columns = sortOptions?.columns || scalar;
@@ -2768,8 +2948,12 @@
   }
   function renderTools(record, result) {
     const model = result.edit, item = draft(record), session = record.sessionState || result.state;
+    const direct = directEditing(record);
+    gridWritable = false;
     $('edit-tools').hidden = !model; $('edit-status').hidden = !model; $('review-panel').hidden = !model || !record.review;
-    if (!model) { $('reload').disabled = !record.externalTable; return; }
+    for (const id of ['edit-tools', 'edit-status']) $(id).classList.toggle('direct-editing', direct);
+    renderGridError(record);
+    if (!model) { $('reload').disabled = !record.externalTable && !(record.canReload && !record.paging); return; }
     const cellOpen = editingCell?.id === record.id;
     const unavailableDraft = record.localDraftUnavailable && record.hasDraft && count(item) === 0;
     const blocked = Boolean(record.editBusy || item.pendingRequestId || record.editExpired || session?.needsReconnect || session?.outcomeUnknown || unavailableDraft || record.draftRecoveryPending);
@@ -2779,7 +2963,8 @@
     $('enable-edit').disabled = blocked || !model.canEdit;
     $('restore-browsing').hidden = record.readOnly;
     $('restore-browsing').disabled = blocked || dirty || cellOpen;
-    $('transaction-mode-label').hidden = $('transaction-mode').hidden = !centralTable && record.readOnly;
+    $('transaction-mode-label').hidden = $('transaction-mode').hidden = direct || !centralTable && record.readOnly;
+    gridWritable = Boolean(enabled && !cellOpen);
     $('transaction-mode').value = session?.autocommit === false ? 'manual' : 'auto';
     $('transaction-mode').disabled = !enabled || dirty || Boolean(record.review) || cellOpen;
     $('transaction-mode').title = session?.inTransaction
@@ -2804,8 +2989,8 @@
     $('apply').disabled = !enabled || !record.review || cellOpen;
     $('commit').disabled = !enabled || dirty || !session?.inTransaction || cellOpen;
     $('rollback').disabled = !enabled || dirty || !session?.inTransaction || cellOpen;
-    $('reload').disabled = blocked || dirty || cellOpen;
-    if (dirty || cellOpen) {
+    $('reload').disabled = blocked || dirty && !direct || cellOpen || direct && Boolean(record.paging || !record.canReload);
+    if ((dirty || cellOpen) && !direct) {
       $('copy').disabled = $('export').disabled = true;
       $('copy').title = $('export').title = 'Apply or discard local drafts before copying the server result.';
     } else $('copy').title = $('export').title = 'Use all captured rows and columns, including hidden columns.';
@@ -2815,13 +3000,48 @@
     $('edit-status').textContent = record.draftRecoveryPending ? 'A final edit from the closed tab may still be arriving. Wait for the draft, then resume it, or explicitly discard it.' :
       unavailableDraft ? 'The last local draft exceeded the recovery limit. Discard it explicitly before editing this table again.' :
       record.editError || record.editMessage || model.reason || (record.readOnly ? 'Enable Editing to stage changes.' : 'Use Enter to edit a cell and Ctrl+Enter to submit pending changes. Preview Pending Changes shows the SQL first.');
+    // A grid that is changed in place says nothing while all is well.
+    if (direct && !(record.draftRecoveryPending || unavailableDraft || record.editError || record.editMessage || model.reason || session?.outcomeUnknown || session?.needsReconnect)) $('edit-status').hidden = true;
     if (session?.outcomeUnknown) $('edit-status').textContent += ' Write outcome unknown. Inspect the server before retrying.';
     if (session?.needsReconnect) $('edit-status').textContent += ' Reconnect this console explicitly; then discard drafts and reload.';
     if (record.review) {
-      $('review-sql').textContent = record.review.statements.map((statement, index) => `${index + 1}. ${statement.sql}\nBound values: ${JSON.stringify(statement.parameters)}\n`).join('\n');
-      placeReviewPanel();
+      $('review-sql').textContent = record.review.text ?? record.review.statements.map((statement, index) => `${index + 1}. ${statement.sql}\nBound values: ${JSON.stringify(statement.parameters)}\n`).join('\n');
+      placeReviewPanel(record);
     }
     return enabled;
+  }
+  /** The number a row shows: new rows count on from the last row of the page. */
+  const shownRowNumber = (record, row) => row.inserted ? rowNumber(record.result, record.result.rows.length - 1 + row.number) : row.number;
+  // A refused Submit stands in a red bar under the rows until it is closed or the changes go out again.
+  function renderGridError(record) {
+    const error = record.gridError, bar = $('grid-error');
+    bar.hidden = !error;
+    if (!error) return;
+    $('grid-error-text').textContent = error.message;
+    $('grid-error-details').hidden = !error.details;
+    const first = error.focus && error.rows?.length === 1 ? failedGridRow(record, error.rows[0]) : undefined, focus = $('grid-error-focus');
+    focus.hidden = !first;
+    if (first) focus.textContent = 'Focus row:' + shownRowNumber(record, first);
+  }
+  function failedGridRow(record, { rowId, insert }) {
+    return resultRows(record).find(row => insert === undefined ? !row.inserted && row.id === rowId : row.inserted && row.number === insert + 1);
+  }
+  function failedGridRows(record) {
+    return new Map((record.gridError?.rows || []).map(item => [failedGridRow(record, item)?.id, item]));
+  }
+  function focusFailedGridRow() {
+    const record = current(), error = record?.gridError?.rows?.[0], row = error && failedGridRow(record, error);
+    if (!row) return;
+    const cell = [...$('grid').querySelectorAll('tbody tr')].find(item => cellPositions.get(item.cells[1])?.rowId === row.id)?.cells[1];
+    if (cell) focusGridCell(cell);
+  }
+  function closeGridError() {
+    const record = current();
+    if (!record?.gridError) return;
+    record.gridError = undefined;
+    vscode.postMessage({ type: 'dismissGridError', id: record.id });
+    render(selectedCells.get(record.id));
+    if (!document.activeElement || document.activeElement === document.body) keepPagingFocus();
   }
   function resultLayout(record) {
     const columns = record.result.columns;
@@ -3236,7 +3456,7 @@
     cell.classList.remove('numeric'); cell.classList.add('result-boolean');
   }
   function presentValue(cell, value) {
-    cell.textContent = text(value);
+    cell.textContent = value === null ? '<null>' : text(value);
     cell.title = cell.textContent;
     if (value === null) cell.classList.add('null');
     else if (typeof value === 'number') cell.classList.add('numeric');
@@ -3420,11 +3640,18 @@
       : state.rules.size ? 'Local filters paused' : '';
   }
 
+  /** What a cell the database fills shows before Submit. */
+  function untouchedValue(column, pending) {
+    if (column?.autoIncrement || column?.generated) return '<generated>';
+    return pending || column?.defaultValue !== null && column?.defaultValue !== undefined ? '<default>' : '<null>';
+  }
   function presentDataCell(cell, record, row, index, enabled) {
     const column = record.result.edit?.columns[index];
     const pending = column && row.pending && Object.hasOwn(row.pending, column.name) ? row.pending[column.name] : undefined;
     const value = pending ? pending.kind === 'null' ? null : pending.text : row.values[index];
-    presentValue(cell, pending?.kind === 'default' || row.inserted && !pending ? 'DEFAULT' : value);
+    const left = pending?.kind === 'default' || row.inserted && !pending ? untouchedValue(column, pending) : undefined;
+    presentValue(cell, left ?? value);
+    if (left) cell.classList.add('null');
     if (!pending && !row.inserted) presentBoolean(cell, record, index, value);
     const display = !pending && !row.inserted && value !== null ? columnDisplayType(record, index) : 'number';
     const shown = display !== 'number' && timestampText(value, display);
@@ -3446,23 +3673,6 @@
         const edits = [column.nullable && 'Control+Alt+N', !column.required && !column.autoIncrement && 'Control+Alt+D'].filter(Boolean);
         if (edits.length) cell.setAttribute('aria-keyshortcuts', [cell.getAttribute('aria-keyshortcuts'), ...edits].join(' '));
       }
-    } else if (record.externalCellEdit && record.result.externalEditableColumns?.includes(index) &&
-        record.surface === 'table' && !record.editBusy &&
-        !row.inserted && !row.deleted && Number.isSafeInteger(row.number)) {
-      cell.classList.add('editable');
-      cell.setAttribute('role', 'button');
-      cell.setAttribute('aria-label', `Review SQLite row ${row.number} column ${record.result.columns[index]} edit`);
-      cell.setAttribute('aria-keyshortcuts', cell.getAttribute('aria-keyshortcuts') + ' Enter F2');
-      cell.title = 'Review a supported SQLite cell edit';
-      const review = () => send('externalCellEdit', { revision: record.chart?.revision,
-        rowNumber: row.number, column: index, expectedValue: row.values[index] });
-      cell.ondblclick = review;
-      cell.onkeydown = event => {
-        if (event.target !== cell || event.isComposing || event.defaultPrevented || event.ctrlKey ||
-            event.altKey || event.metaKey || event.shiftKey || !['Enter', 'F2'].includes(event.key)) return;
-        event.preventDefault(); event.stopPropagation();
-        if (!event.repeat) review();
-      };
     }
   }
 
@@ -3585,6 +3795,7 @@
     cell.tabIndex = 0;
     cell.classList.add('result-cell-selected');
     const position = cellPositions.get(cell);
+    position.place = cell.closest('tr')?.sectionRowIndex;
     selectedCells.set(position.result, position);
     const selectedRow = selectedRows.get(position.result);
     if (selectedRow && !sameCellRow(position, selectedRow)) {
@@ -4021,6 +4232,7 @@
             const position = loaded.findIndex(item => item.number === Number(match[2]));
             if (state?.enabled && position >= 0) {
               state.page = Math.floor(position / state.pageSize);
+              state.start = (state.offset ?? 0) + state.page * state.pageSize;
               rowPicker = undefined;
               $('result-row-picker').close();
               render();
@@ -4098,6 +4310,8 @@
     $('view-cell-record').disabled = !cell || busy;
     $('edit-selected-cell').hidden = !cell?.ondblclick;
     $('edit-selected-cell').disabled = busy;
+    // Delete Row and Revert Selected follow the selected cell.
+    if (outputToolbar && directEditing(current())) queueMicrotask(syncOutputToolbar);
   }
 
   // The row of the captured result that a grid cell shows. Local sorting changes the order on screen, not the result.
@@ -4408,7 +4622,8 @@
       run(() => copyAggregationResult(record)), 'Ctrl+Shift+C');
     separator();
     add('Add Row', editTools && !$('add-row').disabled, run(() => addGridRow()), 'Alt+Insert');
-    add('Delete Row', Boolean(deleteButton && !deleteButton.disabled), run(() => deleteButton.click()), 'Ctrl+Y');
+    if (directEditing(record)) add(selectedGridRows(record).length > 1 ? 'Delete Rows' : 'Delete Row', deletableRows(record).length > 0, run(() => deleteGridRows(record)), 'Ctrl+Y');
+    else add('Delete Row', Boolean(deleteButton && !deleteButton.disabled), run(() => deleteButton.click()), 'Ctrl+Y');
     add('Clone Row', editTools && !$('add-row').disabled && Boolean(record.result.edit), run(() => cloneGridRow(record, cell)), 'Ctrl+D');
     separator();
     submenu('Go To', true, parent => {
@@ -4425,8 +4640,8 @@
       add('Open URL', linkKind === 'url', run(() => openCellQuickLink(record, position, 'url', 'f4')), 'F4', parent);
       add('Open File URI', linkKind === 'file', run(() => openCellQuickLink(record, position, 'file', 'f4')), 'F4', parent);
     });
-    if (!$('browse-tools').hidden) {
-      submenu('Filter by', Boolean(tableCellFilter(cell, 'isNull')), parent => filterByItems(record, cell, parent, add, separator));
+    if (record.tableQuery || !$('browse-tools').hidden) {
+      submenu('Filter by', record.tableQuery ? !position.inserted && !tableQueryBlocked(record) : Boolean(tableCellFilter(cell, 'isNull')), parent => filterByItems(record, cell, parent, add, separator));
     }
     add('Full-Text Search…', true, run(() => send('searchRows')), 'Ctrl+Alt+Shift+F');
     add('Export Table to Clipboard', record.chart?.revision !== undefined && !record.hasDraft,
@@ -4451,6 +4666,7 @@
   // Filter by: IS NULL and IS NOT NULL, then each comparison with the cell's value and with "...", which puts the
   // condition in the WHERE field for the value to be typed. LIKE rows are offered for text columns.
   function filterByItems(record, cell, parent, add, separator) {
+    if (record.tableQuery) { tableFilterItems(record, cell, parent, add, separator); return; }
     const position = cellPositions.get(cell), column = record.result.edit.columns[position.column];
     const value = record.result.rows[sourceRowIndex(cell)]?.[position.column];
     const name = barIdentifier(column.name), numeric = ['integer', 'decimal', 'float'].includes(column.kind);
@@ -4732,8 +4948,8 @@
       (!result.browse.sortOptions?.columns || result.browse.sortOptions.columns.some(option => option.name === info.name)));
   }
 
-  const sortThroughOrderBy = record => Boolean(record.result.browse && localFilterState(record).sortViaOrderBy);
-  const appliedSort = record => sortThroughOrderBy(record) ? record.result.browse.sort || [] : localFilterState(record).sort;
+  const sortThroughOrderBy = record => Boolean(record.tableQuery || record.result.browse && localFilterState(record).sortViaOrderBy);
+  const appliedSort = record => record.tableQuery ? record.tableQuery.sort : sortThroughOrderBy(record) ? record.result.browse.sort || [] : localFilterState(record).sort;
   // ORDER BY names a table's columns. Sorting the loaded rows keeps the column's index too, because a query result can
   // have two columns of the same name.
   const sortRuleIndex = (record, rule) => Number.isInteger(rule.index) ? rule.index : record.result.columns.indexOf(rule.column);
@@ -4742,6 +4958,7 @@
   const columnSortRule = (record, index) => appliedSort(record)[columnSortRuleAt(record, index)];
 
   function sortBlocked(record) {
+    if (record.tableQuery) return tableQueryBlocked(record);
     if (record.result.browse && $('browse-tools').hidden) return true;
     if (sortThroughOrderBy(record)) return $('apply-browse').disabled;
     return Boolean(record.editBusy || draft(record).pendingRequestId || editingCell?.id === record.id);
@@ -4758,6 +4975,10 @@
       return;
     }
     if (!direction && !previous) return;
+    if (record.tableQuery) {
+      queryTable(record, { order: [...other, ...(direction ? [{ column, direction }] : [])].map(rule => columnSql(record, rule.column) + (rule.direction === 'desc' ? ' DESC' : '')).join(', ') });
+      return;
+    }
     if (sortThroughOrderBy(record)) {
       const browse = record.result.browse;
       const sort = [...other, ...(direction ? [{ ...(previous || { column }), direction }] : [])];
@@ -4799,6 +5020,12 @@
     return row && !row.hidden && ([...row.cells].find(cell => cellPositions.get(cell)?.column === position.column) || row.cells[1]);
   }
 
+  /** The cell that stands where the selected one stood. Rows that were read again, sorted or paged keep the selection at its place. */
+  function cellAtPlace(position) {
+    const row = position.mode === 'grid' && !position.window && $('grid').querySelector('table')?.tBodies[0]?.rows[position.place];
+    return row && !row.hidden ? [...row.cells].find(cell => cellPositions.get(cell)?.column === position.column) : undefined;
+  }
+
   function restoreCellFocus(position) {
     if (!position) return;
     const cell = findDataCell(position), record = current();
@@ -4810,8 +5037,7 @@
     if (cell) cell.focus({ preventScroll: true });
     else if (loading) return;
     else if (waited && gridTabCell?.isConnected) {
-      // The same column in the first of the new rows.
-      const sameColumn = Number.isInteger(position.column) &&
+      const sameColumn = cellAtPlace(position) || Number.isInteger(position.column) &&
         $('grid').querySelector(`tbody tr:not([hidden]) td[data-result-column="${position.column}"]`);
       (sameColumn || gridTabCell).focus({ preventScroll: true });
     }
@@ -5595,7 +5821,8 @@
     const pins = new Map();
     const lastPinned = columns.filter(index => layout.pinned.has(index)).at(-1);
     const lastRowNumber = rows.reduce((max, row) => Math.max(max, row.number || 0), 1);
-    const numberWidth = enabled ? 104 : 22 + String(lastRowNumber).length * 4;
+    const direct = directEditing(active), failed = failedGridRows(active);
+    const numberWidth = enabled && !direct ? 104 : 22 + String(lastRowNumber).length * 4;
     let width = numberWidth;
     corner.style.width = numberWidth + 'px';
     for (const index of columns) {
@@ -5626,7 +5853,8 @@
         button.type = 'button';
         button.className = 'result-sort-indicator';
         button.dataset.direction = position < 0 ? 'none' : applied[position].direction;
-        button.dataset.level = position < 0 ? '' : String(position + 1);
+        // The order of the columns matters only when several are sorted.
+        button.dataset.level = position < 0 || applied.length < 2 ? '' : String(position + 1);
         button.setAttribute('aria-label', `Sort ${name}`);
         button.setAttribute('aria-description', 'Click to cycle sorting. Alt+click keeps other sort columns.');
         button.title = position < 0 ? 'Sort ascending · Alt+click to add to sorting'
@@ -5667,8 +5895,10 @@
       if (row.inserted) tr.classList.add('inserted');
       const number = tr.insertCell();
       number.className = 'row-number';
-      number.textContent = row.inserted ? '+' : String(row.number);
-      if (enabled) addRowEditActions(number, active, row);
+      number.textContent = direct ? row.pending && !row.inserted && !row.deleted ? '' : String(shownRowNumber(active, row)) : row.inserted ? '+' : String(row.number);
+      if (direct && row.pending && !row.inserted && !row.deleted) tr.classList.add('updated');
+      if (failed.has(row.id)) tr.classList.add('failed');
+      if (enabled && !direct) addRowEditActions(number, active, row);
       addRelatedRowAction(number, active, row, true);
       for (const index of columns) {
         const td = tr.insertCell();
@@ -5693,9 +5923,11 @@
       for (const cell of selectedGridRange) cell.classList.add('result-cell-range-selected');
     }
     const selected = selectedCells.get(active.id);
-    const preferred = selected && findDataCell(selected);
-    setGridTabCell((preferred && !preferred.closest('tr')?.hidden && preferred) ||
-      [...body.rows].find(row => !row.hidden)?.cells[1]);
+    const preferred = selected && (findDataCell(selected) || cellAtPlace(selected));
+    const first = [...body.rows].find(row => !row.hidden)?.cells[1];
+    // Rows open without a selected cell. Tab still reaches the first one.
+    if (!selected && first) first.tabIndex = 0;
+    else setGridTabCell((preferred && !preferred.closest('tr')?.hidden && preferred) || first);
     if (!gridTabCell) $('grid').tabIndex = 0;
   }
 
@@ -5904,8 +6136,10 @@
     browseQueryBar.hidden = true;
     if (!active) { closeCellEditor(); $('source').textContent = 'No result selected'; $('message').textContent = 'Run SQL from the editor with Ctrl+Enter.'; $('status').textContent = 'Ready'; restoreCellFocus(returnFocus); return; }
     $('source').textContent = active.source;
+    if (liveTable) renderTableQueryBar(active);
     $('message').textContent = active.state === 'running' ? 'Running query…' : active.error || '';
     $('message').className = active.state === 'error' ? 'error' : '';
+    delete $('status').dataset.finished;
     if (!active.result) {
       $('table-load-error-actions').hidden = !(centralTable && active.state === 'error');
       $('retry-table-load').disabled = Boolean(active.editBusy || active.sessionState?.outcomeUnknown);
@@ -5917,6 +6151,8 @@
       restoreCellFocus(returnFocus);
       return;
     }
+    // Output has the count and the time of a finished statement, so only trouble is said below the grid.
+    $('status').dataset.finished = String(!active.result.state?.needsReconnect && !active.sessionState?.needsReconnect && !active.sessionState?.outcomeUnknown);
     const result = active.result, enabled = renderTools(active, result), layout = resultLayout(active);
     const item = draft(active), cellOpen = editingCell?.id === active.id;
     const busy = Boolean(cellOpen || item.pendingRequestId || active.editBusy || active.sessionState?.outcomeUnknown || bulkForms.get(active.id)?.open);
@@ -5934,7 +6170,8 @@
         renderDockedRecord(active, rows, columns, enabled);
         renderDockedChart(active, busy);
       }
-      $('result-cell-tools').hidden = !gridTabCell;
+      $('result-cell-tools').hidden = !$('grid').querySelector('tbody tr:not([hidden]) [data-result-cell]');
+      if (!gridTabCell) updateCellTools();
       if (windowId) {
         grid.tabIndex = 0;
         renderedWindow = windowId;
@@ -6176,7 +6413,7 @@
     }
     if (event.data.showResults) clientFilter = 'active';
     const wasWaiting = withoutTab(history.find(record => record.id === event.data.selectedResultId) ?? {});
-    const previous = visibleHistory().at(-1)?.id, keepEditor = editingCell || current()?.result?.edit && !current().readOnly;
+    const previous = visibleHistory().at(-1)?.id, keepEditor = editingCell || current()?.result?.edit && !current().readOnly && !directEditing(current());
     history = event.data.history;
     outputOnly = event.data.outputOnly === true;
     document.body.dataset.resultOutputOnly = String(outputOnly);
@@ -6408,7 +6645,18 @@
   $('transaction-mode').onchange = () => send('setTransactionMode', { mode: $('transaction-mode').value });
   $('review').onclick = () => send('reviewChanges', { changes: changes(draft(current())) });
   $('submit-changes').onclick = () => send('submitChanges', { changes: changes(draft(current())) });
-  $('apply').onclick = () => send('applyChanges', { reviewId: current()?.review?.reviewId });
+  $('apply').onclick = () => { const record = current(); send('applyChanges', { reviewId: record?.review?.reviewId, ...(directEditing(record) && { changes: changes(draft(record)) }) }); };
+  $('grid-error-close').onclick = () => closeGridError();
+  $('grid-error-focus').onclick = () => focusFailedGridRow();
+  $('grid-error-details').onclick = () => {
+    $('query-error-text').value = current()?.gridError?.details || '';
+    $('query-error').showModal();
+    $('query-error-close').focus();
+  };
+  $('query-error-copy').onclick = () => vscode.postMessage({ type: 'copyGridError', id: current()?.id });
+  $('query-error-copy-close').onclick = () => { vscode.postMessage({ type: 'copyGridError', id: current()?.id }); $('query-error').close(); };
+  $('query-error-close').onclick = () => $('query-error').close();
+  $('query-error').onclose = () => keepPagingFocus();
   $('submit-commit').onclick = () => send('submitCommitChanges', { changes: changes(draft(current())) });
   $('close-review').onclick = () => {
     const record = current(); if (!record) return;
@@ -6417,6 +6665,7 @@
     render();
   };
   $('review-panel').onkeydown = event => {
+    if (event.key === 'Escape' && plainKey(event) && !event.isComposing) { event.preventDefault(); event.stopPropagation(); $('close-review').click(); return; }
     if (event.isComposing || event.defaultPrevented || !submitShortcut(event)) return;
     const button = $(event.altKey ? 'submit-commit' : 'apply');
     if (button.hidden || button.disabled || $('review-panel').hidden) return;
@@ -6430,7 +6679,12 @@
     event.preventDefault(); event.stopPropagation();
     if (!event.repeat) button.click();
   };
-  for (const [id, type] of [['enable-edit', 'enableEdit'], ['restore-browsing', 'restoreBrowsing'], ['commit', 'commitChanges'], ['rollback', 'rollbackChanges'], ['reload', 'reloadTable'], ['retry-table-load', 'reloadTable']]) $(id).onclick = () => send(type);
+  for (const [id, type] of [['enable-edit', 'enableEdit'], ['restore-browsing', 'restoreBrowsing'], ['commit', 'commitChanges'], ['rollback', 'rollbackChanges'], ['retry-table-load', 'reloadTable']]) $(id).onclick = () => send(type);
+  $('reload').onclick = () => {
+    const record = current();
+    if (record?.canReload && !record.result?.edit) vscode.postMessage({ type: 'reloadResult', id: record.id });
+    else send('reloadTable');
+  };
   $('copy').onclick = () => send('copy');
   $('export').onclick = () => openExportData(current());
   // Export Data follows DataGrip's dialog: source, extractor and its options on the left, a preview on the right,
@@ -6867,7 +7121,7 @@
     if (!view) {
       const state = record && queryPages.get(record.id);
       if (!state?.enabled) return;
-      if (outputSurface) { goOutputPage(state.page + (direction === 'next' ? 1 : -1)); return; }
+      if (outputSurface) { goOutputPage(direction); return; }
       state.page += direction === 'next' ? 1 : -1;
       render();
       return;
@@ -6903,6 +7157,11 @@
   $('grid').addEventListener('pointerdown', event => {
     gridRangeAnchor = event.shiftKey ? gridTabCell : undefined;
   });
+  $('grid').addEventListener('keydown', event => {
+    if (event.target !== $('grid') || gridTabCell || !event.key.startsWith('Arrow') || event.ctrlKey || event.altKey || event.metaKey) return;
+    const first = $('grid').querySelector('tbody tr:not([hidden]) [data-result-cell]');
+    if (first) { event.preventDefault(); event.stopPropagation(); focusGridCell(first); }
+  });
   $('grid').addEventListener('click', event => {
     const cell = event.target.closest('[data-result-cell]');
     if (cell && cellPositions.get(cell)?.mode === 'grid' && !event.shiftKey) {
@@ -6928,7 +7187,9 @@
   window.addEventListener('focus', () => setTimeout(() => {
     const active = document.activeElement;
     if (active && active !== document.body) return;
-    if (document.querySelector('dialog[open]') || !gridTabCell?.isConnected || !gridTabCell.getClientRects().length) return;
+    if (document.querySelector('dialog[open]')) return;
+    if (!gridTabCell && $('grid').querySelector('table') && $('grid').getClientRects().length) { $('grid').focus({ preventScroll: true }); return; }
+    if (!gridTabCell?.isConnected || !gridTabCell.getClientRects().length) return;
     gridTabCell.focus({ preventScroll: true });
   }));
   document.addEventListener('pointerdown', event => {
@@ -7095,7 +7356,7 @@
         else if (key === 'g') action = () => openRowPicker(record, position);
         else if (key === 'f12') action = () => openColumnPicker(record, position);
         else if (key === 'f5') action = () => { if (!$('reload').disabled) $('reload').click(); };
-        else if (key === 'y') action = () => row?.querySelector('button[aria-label^="Delete "]')?.click();
+        else if (key === 'y') action = () => directEditing(record) ? deleteGridRows(record) : row?.querySelector('button[aria-label^="Delete "]')?.click();
         else if (key === 'd' && position && !$('edit-tools').hidden && !$('add-row').disabled) action = () => cloneGridRow(record, cell);
         else if (key === 'enter') action = () => {
           if (!$('edit-tools').hidden && !$('submit-changes').disabled) $('submit-changes').click();
@@ -7110,7 +7371,7 @@
       action = () => vscode.postMessage({ type: 'revealResultObject', id: record.id,
         revision: record.chart?.revision, column: position?.column });
     } else if (event.altKey && !event.ctrlKey && !event.shiftKey) {
-      if (key === 'delete') action = () => row?.querySelector('button[aria-label^="Delete "]')?.click();
+      if (key === 'delete') action = () => directEditing(record) ? deleteGridRows(record) : row?.querySelector('button[aria-label^="Delete "]')?.click();
       else if (key === 'insert') action = addGridRow;
     } else if (!event.ctrlKey && !event.altKey) {
       if (key === ' ' && event.shiftKey && position) action = () => selectGridRow(cell, position);
@@ -7131,6 +7392,11 @@
     if (event.key === 'Escape' && plainKey(event) && !event.isComposing && !quickToolbar.hidden) {
       event.preventDefault(); event.stopPropagation();
       closeCellQuickToolbar();
+      return;
+    }
+    if (event.key === 'Escape' && plainKey(event) && !event.isComposing && !editingCell && current()?.gridError) {
+      event.preventDefault(); event.stopPropagation();
+      closeGridError();
       return;
     }
     if ((position?.mode === 'grid' || cell === $('grid')) && routeGridShortcut(event, cell, position)) return;

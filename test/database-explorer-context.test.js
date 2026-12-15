@@ -449,6 +449,7 @@ test('Desktop Explorer keeps ungrouped sources at root while preserving grouped 
   // As in DataGrip, a single click only selects the row; the Explorer keeps Connect for the double-click.
   const shown = tree.getTreeItem(root[0]);
   assert.equal(shown.command, undefined);
+  assert.equal(shown.collapsibleState, vscode.TreeItemCollapsibleState.Collapsed);
   assert.deepEqual(shown.connectCommand, { command: 'rocketbrain.connections.connect', title: 'Connect', arguments: [{ profileId: 'alpha' }] });
   assert.equal(tree.getTreeItem(root[1]).connectCommand, undefined, 'a connected source has nothing to connect');
   await new Promise(resolve => setImmediate(resolve));
@@ -456,12 +457,9 @@ test('Desktop Explorer keeps ungrouped sources at root while preserving grouped 
   assert.equal(current[1].id, root[1].id);
   assert.equal(current[1].description, '1 of 3');
   const children = tree.getChildren(current[1]);
-  assert.deepEqual(children.map(item => item.kind), ['schema', 'session']);
+  assert.deepEqual(children.map(item => item.kind), ['schema'], 'consoles stand in Services');
+  assert.equal(current[2].description, undefined);
   assert.equal(tree.getParent(children[0]), current[1]);
-  assert.equal(tree.getParent(children[1]), current[1]);
-  assert.match(children[1].description, /Reconnect required/);
-  assert.equal(children[1].command.command, 'rocketbrain.connections.revealSession');
-  assert.deepEqual(children[1].command.arguments, [{ profileId: 'beta', sessionId: 'console-beta-1' }]);
   const grouped = tree.getChildren(current[2]);
   assert.deepEqual(grouped.map(item => item.id), ['profile:team']);
   assert.equal(tree.getParent(grouped[0]), current[2]);

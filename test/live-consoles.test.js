@@ -24,6 +24,9 @@ async function sqlite(t) {
 
 test('a SQLite console runs any statement, a page at a time', async t => {
   const { service, run } = await sqlite(t);
+  const end = await run('SELECT * FROM city ORDER BY id;', { maxRows: 2, skipRows: -2 }), whole = await run('SELECT * FROM city ORDER BY id;', { maxRows: 500, skipRows: -500 });
+  assert.deepEqual([end.rows, end.startRow, end.totalRowCount, end.truncated], [whole.rows.slice(-2), whole.rows.length > 2 ? whole.rows.length - 1 : undefined, whole.rows.length, false]);
+  assert.deepEqual([whole.startRow, whole.totalRowCount], [undefined, whole.rows.length]);
   const page = await run('SELECT * FROM city ORDER BY id;', { maxRows: 1, skipRows: 1 });
   assert.deepEqual(page.columns, ['id', 'name']);
   assert.deepEqual(page.rows.map(row => String(row[1])), ['Daegu']);
@@ -157,6 +160,11 @@ test('a console connects its data source first and stops when no password is giv
   assert.deepEqual(ran[0], ['rocketbrain.oracle.openSaved', { profileId: 'ora-1', revision: 'r1' }]);
   assert.equal(opened[0].record.dialect, 'oracle');
   assert.equal(opened[0].record.routeKey, 'oracle:ora-1:r1');
+  assert.equal(opened[0].record.openDefinition, undefined);
+  // The DDL button of a SQLite result opens the definition of its table.
+  await live.openConsole(live.find('lite-1'), { fileUri: 'file:///d.sql' });
+  await opened[1].record.openDefinition({ schema: 'main', name: 'crate' });
+  assert.deepEqual(ran.at(-1), ['rocketbrain.sqlite.openSavedDefinition', { profileId: 'lite-1', revision: 'r1', name: 'crate', kind: undefined }]);
   const refused = consoles({ answers: false });
   assert.equal(await refused.live.openConsole(refused.live.find('ora-1'), {}), undefined);
   assert.equal(refused.opened.length, 0);
