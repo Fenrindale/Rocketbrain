@@ -3730,7 +3730,7 @@ test('the strip beside the header opens the menu of the toolbar and not the one 
   const press = target => bar.listeners.get('contextmenu')({ clientX: 120, clientY: 2, target, preventDefault() { stopped++; }, stopImmediatePropagation() { stopped++; } });
   press(workbench.header); assert.equal(stopped, 0, 'the header has its own');
   press(bar); assert.equal(stopped, 2);
-  assert.equal(workbench.root.querySelector('.rb-workbench-toolbar-menu')?.attributes.get('aria-label'), 'Main Toolbar');
+  assert.equal(workbench.root.querySelector('.rb-tool-window-context-menu')?.attributes.get('aria-label'), 'Main Toolbar');
 });
 
 test('right-clicking the header opens Customize Toolbar at its actual location', async () => {
@@ -3738,12 +3738,11 @@ test('right-clicking the header opens Customize Toolbar at its actual location',
   let prevented = 0;
   workbench.header.listeners.get('contextmenu')({ clientX: 120, clientY: 30,
     preventDefault() { prevented++; }, stopPropagation() {} });
-  const menu = workbench.root.querySelector('.rb-workbench-toolbar-menu');
+  const menu = workbench.root.querySelector('.rb-tool-window-context-menu');
   assert.equal(prevented, 1);
   assert.equal(menu?.attributes.get('role'), 'menu');
-  assert.ok(menu.children.some(child => child.textContent === 'Add Action to Main Toolbar'));
   menu.children.find(child => child.textContent === 'Customize Toolbar…').click(); await flush();
-  assert.equal(workbench.root.querySelector('.rb-workbench-toolbar-menu'), undefined);
+  assert.equal(workbench.root.querySelector('.rb-tool-window-context-menu'), undefined);
   const dialog = workbench.root.querySelector('.rb-settings-backdrop')?.children[0];
   assert.ok(dialog);
   const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
@@ -3848,68 +3847,62 @@ test('Settings rows whose recorded name ends with a colon do not get a second on
   assert.match(css, /\.rb-settings-field\.rb-settings-punctuated\[data-kind\]:not\(\[data-kind="checkbox"\]\) > \.rb-settings-field-name::after \{\n\tcontent: '';/);
 });
 
-test('header Add Action submenu installs an available action and restores it in each mode', async () => {
+// The rows of the menu of the main toolbar, with those of its submenus after their own.
+const toolbarMenu = (workbench, point = { clientX: 120, clientY: 30 }) => {
+  workbench.header.listeners.get('contextmenu')({ ...point, preventDefault() {}, stopPropagation() {} });
+  const menu = workbench.root.querySelector('.rb-tool-window-context-menu'), rows = [];
+  const walk = (container, above) => { for (const child of container.children) {
+    if (child.className === 'rb-tool-window-context-separator') rows.push({ title: '-' });
+    else if (child.className === 'rb-tool-window-context-parent') { rows.push({ title: child.children[0].textContent + ' ▸', item: child.children[0] }); walk(child.children[1], child.children[0].textContent); }
+    else rows.push({ title: child.textContent, above, off: child.disabled, checked: child.attributes.get('aria-checked'), item: child });
+  } };
+  walk(menu); return rows;
+};
+
+test('the menu of the main toolbar has the rows of the original', async () => {
+  const add = ['Back / Forward', 'Update Project / Push', 'Commit…', 'Show History…', 'Rollback…', 'Build'], places = ['Main Menu ▸', 'Hide under Hamburger Button', 'Merge with Main Toolbar', 'Show above Main Toolbar', '-', 'Change Project Color', 'Set Custom Project Icon…', 'Show Project Gradient'];
+  for (const mode of ['intellij', 'datagrip']) {
+    const workbench = createWorkbench(mode, false, 1), rows = toolbarMenu(workbench);
+    assert.deepEqual(rows.map(row => row.title), ['Customize Toolbar…', 'Add Action to Main Toolbar ▸', ...add, ...mode === 'datagrip' ? ['Run Widget'] : [], 'Save All', ...places]);
+    assert.deepEqual(rows.filter(row => row.off).map(row => row.title), ['Show History…', 'Rollback…', ...mode === 'datagrip' ? ['Build', 'Run Widget'] : [], ...places.slice(5)]);
+    assert.deepEqual(rows.filter(row => row.checked === 'true').map(row => row.title), ['Merge with Main Toolbar']);
+    rows.find(row => row.title === 'Hide under Hamburger Button').item.click(); await flush();
+    assert.deepEqual(toolbarMenu(workbench).filter(row => row.checked === 'true').map(row => row.title), ['Hide under Hamburger Button']);
+  }
+});
+
+test('Add Action puts a button on the main toolbar and keeps it for each mode', async () => {
   const profileStorage = new Map();
   let workbench = createWorkbench('intellij', false, 1, [], { profileStorage });
-  const openMenu = () => {
-    workbench.header.listeners.get('contextmenu')({ clientX: 120, clientY: 30,
-      preventDefault() {}, stopPropagation() {} });
-    return workbench.root.querySelector('.rb-workbench-toolbar-menu');
-  };
-  const toolbarLabels = index => workbench.header.children
-    .filter(child => child.className === 'rb-workbench-actions')[index].children
-    .map(child => child.attributes.get('aria-label') || child.textContent);
-  let menu = openMenu();
-  let add = menu.children.find(child => child.textContent === 'Add Action to Main Toolbar');
-  add.listeners.get('pointerenter')();
-  let choices = menu.children.find(child => child.attributes.get('aria-label') === 'Add Action to Main Toolbar');
-  assert.equal(add.attributes.get('aria-expanded'), 'true');
-  assert.ok(choices.children.some(child => child.textContent === 'Build'));
-  assert.equal(choices.children.some(child => child.textContent === 'Run Java'), false,
-    'already pinned actions do not appear again');
-  choices.children.find(child => child.textContent === 'Build').click(); await flush();
-  assert.equal(workbench.root.querySelector('.rb-workbench-toolbar-menu'), undefined);
+  const toolbarLabels = index => workbench.header.children.filter(child => child.className === 'rb-workbench-actions')[index].children.map(child => child.attributes.get('aria-label') || child.textContent);
+  const row = title => toolbarMenu(workbench).find(item => item.title === title);
+  row('Build').item.click(); await flush();
+  assert.equal(workbench.root.querySelector('.rb-tool-window-context-menu'), undefined);
   assert.ok(toolbarLabels(0).includes('Build'));
   assert.ok(JSON.parse(profileStorage.get('rocketbrain.workbench.mainToolbar.v1')).java.includes('Build'));
   workbench = createWorkbench('intellij', false, 1, [], { profileStorage });
   assert.ok(toolbarLabels(0).includes('Build'), 'the added button survives reopening');
-  menu = openMenu(); add = menu.children.find(child => child.textContent === 'Add Action to Main Toolbar');
-  add.click(); choices = menu.children.find(child => child.attributes.get('aria-label') === 'Add Action to Main Toolbar');
-  assert.equal(choices.children.some(child => child.textContent === 'Build'), false,
-    'the saved action cannot be duplicated');
+  assert.equal(row('Build').off, true, 'an action on the bar cannot be added again');
   workbench.button('Database Mode').click(); await flush();
-  menu = openMenu(); add = menu.children.find(child => child.textContent === 'Add Action to Main Toolbar');
-  add.click(); choices = menu.children.find(child => child.attributes.get('aria-label') === 'Add Action to Main Toolbar');
-  choices.children.find(child => child.textContent === 'Open SQL Console').click(); await flush();
-  assert.ok(toolbarLabels(1).includes('Open SQL Console'));
+  row('Back / Forward').item.click(); await flush();
+  assert.deepEqual(toolbarLabels(1).slice(-2), ['Back', 'Forward']);
   workbench = createWorkbench('datagrip', false, 1, [], { profileStorage });
-  assert.ok(toolbarLabels(1).includes('Open SQL Console'));
-  assert.ok(toolbarLabels(0).includes('Build'), 'database customization does not replace Java actions');
+  assert.deepEqual(toolbarLabels(1).slice(-2), ['Back', 'Forward']);
+  assert.ok(toolbarLabels(0).includes('Build') && !toolbarLabels(0).includes('Back'), 'each mode has its own bar');
 });
 
-test('header Add Action retains its choice when toolbar storage rejects the write', () => {
-  const profileStorage = new Map();
-  const errors = [];
-  const workbench = createWorkbench('intellij', false, 1, [], {
-    profileStorage, onNotificationError: error => errors.push(error),
-  });
+test('Add Action says when the toolbar cannot be saved', () => {
+  const profileStorage = new Map(), errors = [];
+  const workbench = createWorkbench('intellij', false, 1, [], { profileStorage, onNotificationError: error => errors.push(error) });
   const originalSet = profileStorage.set.bind(profileStorage);
   profileStorage.set = (key, value) => {
     if (key === 'rocketbrain.workbench.mainToolbar.v1') throw new Error('storage unavailable');
     return originalSet(key, value);
   };
-  workbench.header.listeners.get('contextmenu')({ clientX: 120, clientY: 30,
-    preventDefault() {}, stopPropagation() {} });
-  const menu = workbench.root.querySelector('.rb-workbench-toolbar-menu');
-  menu.children.find(child => child.textContent === 'Add Action to Main Toolbar').click();
-  const choices = menu.children.find(child => child.attributes.get('aria-label') === 'Add Action to Main Toolbar');
-  choices.children.find(child => child.textContent === 'Build').click();
-  assert.equal(workbench.root.querySelector('.rb-workbench-toolbar-menu'), menu,
-    'the menu stays available for another attempt');
+  toolbarMenu(workbench).find(row => row.title === 'Build').item.click();
   assert.equal(profileStorage.has('rocketbrain.workbench.mainToolbar.v1'), false);
   assert.equal(errors.length, 1);
-  assert.equal(workbench.header.children.filter(child => child.className === 'rb-workbench-actions')[0].children
-    .some(child => child.attributes.get('aria-label') === 'Build'), false);
+  assert.equal(toolbarMenu(workbench).find(row => row.title === 'Build').off, false, 'it can be tried again');
 });
 
 test('Keymap stages edits, checks conflicts, applies through persistent bindings, and survives reopening', async () => {

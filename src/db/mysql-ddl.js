@@ -91,34 +91,29 @@ function typeOf(read) {
   return [base + (args === undefined ? '' : `(${args.split(',').map(item => item.trim()).join(', ')})`), ...words].join(' ');
 }
 
+const same = (one, other) => String(one).toLowerCase() === String(other).toLowerCase();
+
 /**
- * `facts`: { engine, collation, collations, options }: the default engine, the collation of the schema, the default collation of each
- * character set, and the options information_schema names. `prefix` is the schema in front of the names, with its dot.
- * `only`: { kind: 'key' | 'foreignKey' | 'check' | 'index', name } asks for the statement that adds this part, under the name `renamed` if there is one.
+ * What a SHOW CREATE TABLE statement says: { name, rows, primary, keys, options, comment, partition }. `label` writes a name.
+ * A row is { name, type, set, collation, notNull, initial, counted, hidden, comment, generated, stored, checks } with the words around "on update" in `before` and `after`.
  */
-function tableDdl(sql, { dialect = 'mysql', prefix = '', facts = {}, heading = true, only: wanted, renamed } = {}) {
-  const read = reader(sql), label = name => mysqlName(name, dialect, facts.mode), collations = facts.collations ?? {}, same = (one, other) => String(one).toLowerCase() === String(other).toLowerCase();
+function parseTable(sql, label = name => mysqlName(name)) {
+  const read = reader(sql);
   read.need('CREATE'); read.need('TABLE');
   let name = read.name();
   if (read.take('.')) name = read.name();
   const rows = [], keys = { unique: [], plain: [], foreign: [], checks: [] };
   let primary;
-  /** What to write for a character set and a collation next to those of the table. */
-  const charset = (set, collation, outer) => {
-    const own = collation ?? collations[set], from = set ?? own?.split('_')[0];
-    if (!own || same(own, outer)) return undefined;
-    return collations[from] === undefined || same(collations[from], own) ? `charset ${from}` : `collate ${own}`;
-  };
   const listed = () => read.items(() => {
     let text;
     if (read.is('(')) text = read.bracket();
     else { text = label(read.name()); if (read.is('(')) text += read.bracket(); }
     return { name: text, text, order: read.take('DESC') ? 'desc' : read.take('ASC') ? 'asc' : '' };
   });
-  const keyOptions = () => {
+  const keyOptions = (key = {}) => {
     const more = [];
     for (;;) {
-      if (read.take('USING')) read.any();
+      if (read.take('USING')) key.using = read.any().text.toLowerCase();
       else if (read.take('COMMENT')) more.push(`comment ${read.string()}`);
       else if (read.take('KEY_BLOCK_SIZE')) { read.take('='); more.push(`key_block_size = ${read.any().text}`); }
       else if (read.take('WITH', 'PARSER')) more.push(`with parser ${label(read.name())}`);
@@ -128,43 +123,39 @@ function tableDdl(sql, { dialect = 'mysql', prefix = '', facts = {}, heading = t
   };
   const check = () => { const text = read.bracket(); return `check ${text}${read.take('NOT', 'ENFORCED') ? ' not enforced' : (read.take('ENFORCED'), '')}`; };
   function column() {
-    const row = { name: read.name(), type: typeOf(read), below: [], more: '' }, tail = [];
-    let set, collation, comment, invisible = false, mark = 'null', generated;
+    const row = { name: read.name(), type: typeOf(read), before: [], after: [], checks: [] };
+    const beside = text => (row.onUpdate === undefined ? row.before : row.after).push(text);
     for (;;) {
-      if (read.take('CHARACTER', 'SET') || read.take('CHARSET')) set = read.name();
-      else if (read.take('COLLATE')) collation = read.name();
-      else if (read.take('NOT', 'NULL')) mark = 'not null';
-      else if (read.take('NULL')) mark = 'null';
+      if (read.take('CHARACTER', 'SET') || read.take('CHARSET')) row.set = read.name();
+      else if (read.take('COLLATE')) row.collation = read.name();
+      else if (read.take('NOT', 'NULL')) row.notNull = true;
+      else if (read.take('NULL')) row.notNull = false;
       else if (read.take('DEFAULT')) { const value = read.value(); if (!/^null$/iu.test(value)) row.initial = value; }
-      else if (read.take('ON', 'UPDATE')) tail.push(`on update ${read.value()}`);
+      else if (read.take('ON', 'UPDATE')) row.onUpdate = read.value();
       else if (read.take('AUTO_INCREMENT')) row.counted = true;
-      else if (read.take('COMMENT')) comment = `comment ${read.string()}`;
+      else if (read.take('COMMENT')) row.comment = read.string();
       else if (read.take('GENERATED', 'ALWAYS', 'AS') || read.take('AS')) {
-        generated = `as ${read.bracket()}`;
-        if (read.take('STORED') || read.take('PERSISTENT')) generated += ' stored'; else read.take('VIRTUAL');
-      } else if (read.take('CHECK')) { const text = read.bracket(); row.below.push(`        check ${text}`); }
-      else if (read.take('INVISIBLE')) invisible = true;
-      else if (read.take('SRID')) tail.push(`srid ${read.any().text}`);
-      else if (read.is('COMPRESSED')) tail.push(read.any().text.toLowerCase());
-      else if (read.is('COLUMN_FORMAT') || read.is('STORAGE')) tail.push(`${read.any().text.toLowerCase()} ${read.any().text.toLowerCase()}`);
+        row.generated = read.bracket();
+        if (read.take('STORED') || read.take('PERSISTENT')) row.stored = true; else read.take('VIRTUAL');
+      } else if (read.take('CHECK')) row.checks.push(read.bracket());
+      else if (read.take('INVISIBLE')) row.hidden = true;
+      else if (read.take('SRID')) beside(`srid ${read.any().text}`);
+      else if (read.is('COMPRESSED')) beside(read.any().text.toLowerCase());
+      else if (read.is('COLUMN_FORMAT') || read.is('STORAGE')) beside(`${read.any().text.toLowerCase()} ${read.any().text.toLowerCase()}`);
       else if (read.take('VISIBLE')) continue;
       else break;
     }
-    Object.assign(row, { label: label(row.name), set, collation });
-    if (generated) row.more = [generated, mark === 'not null' && 'not null', invisible && 'invisible', comment].filter(Boolean).join(' ');
-    else if (row.counted) row.comment = [invisible && 'invisible', comment].filter(Boolean).join(' ');
-    else { row.mark = mark; row.tail = [...tail, invisible && 'invisible', comment].filter(Boolean).join(' '); }
     rows.push(row);
   }
   read.items(() => {
     if (read.next?.kind === 'name') return column();
-    if (read.take('PRIMARY', 'KEY')) { primary = { columns: listed(), more: keyOptions() }; return undefined; }
+    if (read.take('PRIMARY', 'KEY')) { primary = { columns: listed() }; primary.more = keyOptions(primary); return undefined; }
     const kind = ['UNIQUE', 'FULLTEXT', 'SPATIAL'].find(word => read.take(word));
     if (kind || read.is('KEY')) {
       read.need('KEY');
       const key = { name: read.name(), kind: kind?.toLowerCase(), columns: undefined, more: undefined };
-      if (read.take('USING')) read.any();
-      key.columns = listed(); key.more = keyOptions();
+      if (read.take('USING')) key.using = read.any().text.toLowerCase();
+      key.columns = listed(); key.more = keyOptions(key);
       return (kind === 'UNIQUE' ? keys.unique : keys.plain).push(key);
     }
     const own = read.take('CONSTRAINT') ? read.name() : undefined;
@@ -185,13 +176,6 @@ function tableDdl(sql, { dialect = 'mysql', prefix = '', facts = {}, heading = t
     return keys.foreign.push(link);
   });
 
-  let only = wanted;
-  if (only && renamed !== undefined) {
-    const part = { index: [...keys.unique, ...keys.plain], key: keys.unique, foreignKey: keys.foreign, check: keys.checks }[only.kind]?.find(item => item.name === only.name);
-    if (!part) throw Error(`${only.name ?? 'This part'} cannot be renamed.`);
-    part.name = renamed; only = { ...only, name: renamed };
-  }
-
   const options = {};
   let comment, partition;
   while (!read.done && !read.is(';')) {
@@ -203,9 +187,50 @@ function tableDdl(sql, { dialect = 'mysql', prefix = '', facts = {}, heading = t
     read.take('=');
     if (key.word === 'COMMENT') comment = read.string(); else options[key.text.toLowerCase()] = read.value();
   }
-  const lines = [], { engine, charset: set, collate } = options, outer = collate ?? collations[set] ?? facts.collation, versioned = Object.hasOwn(options, 'with system versioning');
+  return { name, rows, primary, keys, options, comment, partition };
+}
+
+/** What to write for a character set and a collation next to those of what is around them. */
+function charset({ collations = {} }, set, collation, outer) {
+  const own = collation ?? collations[set], from = set ?? own?.split('_')[0];
+  if (!own || same(own, outer)) return undefined;
+  return collations[from] === undefined || same(collations[from], own) ? `charset ${from}` : `collate ${own}`;
+}
+
+/** The words of a column as `createTable` takes them. `outer` is the collation of its table; the counter of a column stands apart in `counter`. */
+function columnWords(row, label, facts = {}, outer) {
+  const { set, collation, generated, notNull } = row, own = charset(facts, set, collation, outer), hidden = row.hidden && 'invisible', comment = row.comment !== undefined && `comment ${row.comment}`;
+  const words = { label: label(row.name), type: row.type + (own ? ` ${own}` : ''), initial: row.initial, more: '', below: row.checks.map(text => `        check ${text}`) }, join = (...list) => list.filter(Boolean).join(' ');
+  if (generated) words.more = join(`as ${generated}${row.stored ? ' stored' : ''}`, notNull && 'not null', hidden, comment);
+  else if (row.counted) words.more = join(hidden, comment);
+  else { words.mark = notNull ? 'not null' : 'null'; words.tail = join(...row.before, row.onUpdate !== undefined && `on update ${row.onUpdate}`, ...row.after, hidden, comment); }
+  return words;
+}
+
+/**
+ * `facts`: { engine, collation, collations, options }: the default engine, the collation of the schema, the default collation of each
+ * character set, and the options information_schema names. `prefix` is the schema in front of the names, with its dot.
+ * `only`: { kind: 'key' | 'foreignKey' | 'check' | 'index', name } asks for the statement that adds this part, under the name `renamed` if there is one.
+ */
+function tableDdl(sql, options = {}) {
+  const label = name => mysqlName(name, options.dialect, options.facts?.mode);
+  return writeTable(parseTable(sql, label), { ...options, label });
+}
+function writeTable(parsed, options) {
+  return tableStatements(parsed, options).join('');
+}
+/** The table, its indexes and what can only follow them, as a list of statements. */
+function tableStatements({ name, rows: read, primary, keys, options: given, comment, partition }, { prefix = '', facts = {}, heading = true, only: wanted, renamed, label }) {
+  const options = { ...given };
+  let only = wanted;
+  if (only && renamed !== undefined) {
+    const part = { index: [...keys.unique, ...keys.plain], key: keys.unique, foreignKey: keys.foreign, check: keys.checks }[only.kind]?.find(item => item.name === only.name);
+    if (!part) throw Error(`${only.name ?? 'This part'} cannot be renamed.`);
+    part.name = renamed; only = { ...only, name: renamed };
+  }
+  const lines = [], { engine, charset: set, collate } = options, outer = collate ?? facts.collations?.[set] ?? facts.collation, versioned = Object.hasOwn(options, 'with system versioning');
   if (engine && facts.engine && !same(engine, facts.engine)) lines.push(`engine = ${engine}`);
-  if (facts.collation && charset(set, collate, facts.collation)) lines.push(charset(set, collate, facts.collation).replace(' ', ' = '));
+  if (facts.collation && charset(facts, set, collate, facts.collation)) lines.push(charset(facts, set, collate, facts.collation).replace(' ', ' = '));
   // The server counts on from this number, and checks its pages, without the table being another one for it.
   for (const key of ['engine', 'charset', 'collate', 'auto_increment', 'page_checksum', 'with system versioning']) delete options[key];
   if (/(?:^| )transactional=0(?: |$)/u.test(facts.options ?? '')) options.transactional = '0';
@@ -218,20 +243,18 @@ function tableDdl(sql, { dialect = 'mysql', prefix = '', facts = {}, heading = t
   if (versioned) lines.push('with system versioning');
   if (partition) lines.push(...partition);
 
-  for (const row of rows) {
-    const own = charset(row.set, row.collation, outer);
-    if (own) row.type += ` ${own}`;
-  }
+  const rows = read.map(row => ({ counted: row.counted, ...columnWords(row, label, facts, outer) }));
   // A counter needs a key. One that is made after the table gets its counter after the key.
-  const first = key => key.columns[0].name, late = rows.filter(row => row.counted && ![...primary ? [primary] : [], ...keys.unique].some(key => first(key) === row.label));
-  for (const row of rows.filter(item => item.counted && !late.includes(item))) row.more = ['auto_increment', row.comment].filter(Boolean).join(' ');
-  for (const row of late) row.more = row.comment;
+  const first = key => key.columns[0]?.name, late = rows.filter(row => row.counted && ![...primary ? [primary] : [], ...keys.unique].some(key => first(key) === row.label) && keys.plain.some(key => first(key) === row.label));
+  const counter = row => ['auto_increment', row.more].filter(Boolean).join(' ');
+  for (const row of rows) if (row.counted && !late.includes(row)) row.more = counter(row);
   const order = (one, other) => one.name < other.name ? -1 : one.name > other.name ? 1 : 0, list = [], made = new Map();
   const add = (kind, name, lines, shown = true) => { if (shown) list.push(lines); made.set(`${kind} ${name}`, lines); };
-  const single = primary?.columns.length === 1 && rows.find(row => row.label === primary.columns[0].text);
+  // The server forgets the name of a primary key, so only a statement that makes one has it, and beside a column it cannot have one.
+  const single = primary?.columns.length === 1 && rows.find(row => row.label === primary.columns[0].text), own = primary?.name && label(primary.name);
   if (single) single.below.unshift(...constraint(undefined, [['primary key', ...primary.more].join(' ')], 8));
-  if (primary) add('key', 'PRIMARY', constraint(undefined, [[`primary key ${keyColumns(primary.columns)}`, ...primary.more].join(' ')], 4), !single);
-  for (const key of keys.unique.sort(order)) add('key', key.name, constraint(label(key.name), [[`unique ${keyColumns(key.columns)}`, ...key.more].join(' ')], 4));
+  if (primary) add('key', 'PRIMARY', constraint(own, [[`primary key ${keyColumns(primary.columns)}`, ...primary.more].join(' ')], 4), !single);
+  for (const key of keys.unique.sort(order)) add('key', key.name, constraint(key.name ? label(key.name) : undefined, [[`unique ${keyColumns(key.columns)}`, ...key.more].join(' ')], 4));
   for (const link of keys.foreign.sort(order)) {
     const target = link.schema ? `${label(link.schema)}.` : prefix, actions = ['update', 'delete'].filter(when => link.actions[when]).map(when => `on ${when} ${link.actions[when]}`).join(' ');
     add('foreignKey', link.name, constraint(link.name && label(link.name), [`foreign key (${link.columns.map(label).join(', ')}) references ${target}${label(link.table)} (${link.referenced.map(label).join(', ')})`, ...actions ? [`    ${actions}`] : []], 4));
@@ -242,17 +265,17 @@ function tableDdl(sql, { dialect = 'mysql', prefix = '', facts = {}, heading = t
   const title = prefix + label(name);
   if (only) {
     const index = only.kind === 'index' && (only.name === 'PRIMARY' ? primary && { name: 'PRIMARY', kind: 'unique', ...primary } : [...keys.unique, ...keys.plain].find(key => key.name === only.name));
-    if (index) return createIndex(index.name === 'PRIMARY' ? '`PRIMARY`' : label(index.name), title, { kind: index.kind, columns: index.columns, more: index.more });
+    if (index) return [createIndex(index.name === 'PRIMARY' ? '`PRIMARY`' : label(index.name), title, { kind: index.kind, columns: index.columns, more: index.more })];
     // The check of one column is known by its text.
     const lines = made.get(`${only.kind} ${only.name}`) ?? (only.kind === 'check' && rows.flatMap(row => row.below).includes(`        check ${only.text}`) ? [`    check ${only.text}`] : undefined);
     if (!lines) throw Error(`${only.name ?? 'This part'} is no longer in the table. Refresh Database Explorer.`);
-    return addConstraint(title, lines);
+    return [addConstraint(title, lines)];
   }
   // The server makes the index of a foreign key itself.
   const indexes = keys.plain.filter(key => !keys.foreign.some(link => link.name === key.name)).sort(order);
-  return (heading ? HEADER : '') + createTable(title, { rows, list, options: lines }) +
-    indexes.map(key => createIndex(label(key.name), title, { kind: key.kind, columns: key.columns, more: key.more })).join('') +
-    late.map(row => `alter table ${title}\n    modify ${row.label} ${[row.type, 'auto_increment', row.comment].filter(Boolean).join(' ')};\n\n`).join('');
+  return [(heading ? HEADER : '') + createTable(title, { rows, list, options: lines }),
+    ...indexes.map(key => createIndex(label(key.name), title, { kind: key.kind, columns: key.columns, more: key.more })),
+    ...late.map(row => `alter table ${title}\n    modify ${row.label} ${row.type} ${counter(row)};\n\n`)];
 }
 
 /** The way a table is divided, and its parts with one on each line. The original leaves the parts out, which the server refuses for a range or a list. */
@@ -279,20 +302,24 @@ function definer(read, label) {
 
 /** `format` lays out the query of the view. Everything the server needs to make the same view again is kept. */
 function viewDdl(sql, { dialect = 'mysql', prefix = '', query, format = text => text, renamed } = {}) {
-  const read = reader(sql), label = name => mysqlName(name, dialect), head = ['create'];
+  const view = viewParts(sql, { dialect }), head = ['create', view.algorithm && `algorithm = ${view.algorithm}`, view.definer && `definer = ${view.definer}`, view.security && `sql security ${view.security}`].filter(Boolean);
+  const body = format(query ?? view.body).trim().replace(/;$/u, '');
+  return `${head.join(' ')} view ${prefix}${mysqlName(renamed ?? view.name, dialect)}${view.columns} as\n${body}${view.check ? `\nwith ${view.check} check option` : ''};\n\n`;
+}
+/** The parts of a CREATE VIEW statement. What the server does by itself is left out. */
+function viewParts(sql, { dialect = 'mysql' } = {}) {
+  const read = reader(sql), found = {};
   read.need('CREATE');
-  if (read.take('ALGORITHM')) { read.need('='); const how = read.any().text.toLowerCase(); if (how !== 'undefined') head.push(`algorithm = ${how}`); }
-  const by = definer(read, label);
-  if (by) head.push(`definer = ${by}`);
-  if (read.take('SQL', 'SECURITY')) { const who = read.any().text.toLowerCase(); if (who !== 'definer') head.push(`sql security ${who}`); }
+  if (read.take('ALGORITHM')) { read.need('='); const how = read.any().text.toLowerCase(); if (how !== 'undefined') found.algorithm = how; }
+  found.definer = definer(read, name => mysqlName(name, dialect));
+  if (read.take('SQL', 'SECURITY')) { const who = read.any().text.toLowerCase(); if (who !== 'definer') found.security = who; }
   read.need('VIEW');
-  let name = read.name();
-  if (read.take('.')) name = read.name();
-  const columns = read.is('(') ? ` ${read.bracket()}` : '';
+  found.name = read.name();
+  if (read.take('.')) found.name = read.name();
+  found.columns = read.is('(') ? ` ${read.bracket()}` : '';
   read.need('AS');
   const own = read.rest().replace(/;\s*$/u, ''), check = /\s+WITH\s+(CASCADED|LOCAL)\s+CHECK\s+OPTION\s*$/iu.exec(own);
-  const body = format(query ?? (check ? own.slice(0, check.index) : own)).trim().replace(/;$/u, '');
-  return `${head.join(' ')} view ${prefix}${label(renamed ?? name)}${columns} as\n${body}${check ? `\nwith ${check[1].toLowerCase()} check option` : ''};\n\n`;
+  return { ...found, body: check ? own.slice(0, check.index) : own, check: check?.[1].toLowerCase() };
 }
 
 /** A procedure or function. Its body stays as it was written. */
@@ -366,4 +393,4 @@ async function ddlFacts(query, schema, table) {
   return { engine, collation, mode, collations: Object.fromEntries(sets.rows), options: options?.rows[0]?.[0] ?? '' };
 }
 
-module.exports = { mysqlName, tableDdl, viewDdl, routineDdl, triggerDdl, ddlFacts };
+module.exports = { mysqlName, reader, definer, parseTable, writeTable, tableStatements, columnWords, charset, tableDdl, viewDdl, viewParts, routineDdl, triggerDdl, ddlFacts };

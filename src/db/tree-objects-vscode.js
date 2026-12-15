@@ -2,7 +2,9 @@
 
 const { treePlace, upwards } = require('./tree-place');
 const { targetOf, targetsOf, tablesOf, dependentsFirst, namesOf, dropSql, truncateSql, renamer, template, statements } = require('./tree-objects');
-const { readScript } = require('./sqlite-profile-tree');
+const { readScript, readTable } = require('./sqlite-profile-tree');
+const { createTableEditor, sqliteTableModel } = require('./table-editor-vscode');
+const { mysqlView, sqliteView } = require('./view-model');
 const { jdbcTable } = require('./jdbc-ddl');
 const { inOrder, placeOf } = require('./table-ddl');
 
@@ -10,9 +12,8 @@ const PREVIEW = 'rocketbrain.db.tree.renamePreview';
 // The rows the actions of MySQL and MariaDB know. A key, an index or a folder stands for the nearest of them above it.
 const ACTIONS = {
   newConsole: ['rocketbrain.db.explorer.newConsole', 'table', 'catalogObject', 'schema', 'catalogSchema', 'profile'],
-  newTable: ['rocketbrain.db.explorer.newTable', 'schema'], newView: ['rocketbrain.db.explorer.newView', 'schema'], newSchema: ['rocketbrain.db.explorer.newSchema', 'schema', 'catalogSchema', 'profile'],
-  newColumn: ['rocketbrain.db.explorer.newColumn', 'table'], newForeignKey: ['rocketbrain.db.explorer.newForeignKey', 'table'], newIndex: ['rocketbrain.db.explorer.newIndex', 'column', 'table'],
-  modifyTable: ['rocketbrain.db.explorer.modifyTable', 'column', 'table'], refresh: ['rocketbrain.db.explorer.refresh', 'column', 'table', 'catalogObject', 'schema', 'catalogSchema', 'profile'],
+  newSchema: ['rocketbrain.db.explorer.newSchema', 'schema', 'catalogSchema', 'profile'],
+  refresh: ['rocketbrain.db.explorer.refresh', 'column', 'table', 'catalogObject', 'schema', 'catalogSchema', 'profile'],
   documentation: ['rocketbrain.sql.documentationFromExplorer', 'column', 'table'], findUsages: ['rocketbrain.db.findCatalogUsages', 'table'], sqlGenerator: ['rocketbrain.db.explorer.sqlGenerator', 'table'],
   selectSchema: ['rocketbrain.db.explorer.selectSchema', 'profile'], generatePojos: ['rocketbrain.db.explorer.generatePojos', 'table'], importData: ['rocketbrain.db.explorer.importData', 'table'],
   diagram: ['rocketbrain.db.explorer.diagram', 'column', 'table', 'schema'], diagramPopup: ['rocketbrain.db.explorer.diagramPopup', 'column', 'table', 'schema'],
@@ -49,6 +50,8 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
       return jdbcTable({ name: what.table ?? what.name, detail: await detailOf(what.node), dialect: item.dialect, schema: what.schema, qualified: true, heading: false, ...(what.table && { only: what }), ...options });
     };
     return { family, id: item.id, name: item.name, item, names: namesOf({ family, dialect: item.dialect, current: item.database }), script, detailOf,
+      tableModel: async ({ name }) => sqliteTableModel(await readTable(item.route().file, name)),
+      viewModel: async ({ name }) => { const { view } = await readTable(item.route().file, name); if (!view) throw Error(`${name} is no longer a view. Refresh Database Explorer.`); return sqliteView(view); },
       run: (sql, options) => live().run(item, sql, options), assertCurrent() { if (live().find(item.id)?.revision !== item.revision) throw Error('The data source changed. Select the object again.'); } };
   }
   function mysqlSource(row) {
@@ -62,7 +65,8 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
     assertCurrent();
     if (!profile) throw Error('Select a saved data source.');
     return { family: 'mysql', id: profile.id, name: profile.name, names: namesOf({ family: 'mysql', dialect: database.liveCatalogSnapshot()?.dialect, current: at.catalogDatabase }), assertCurrent,
-      script: (what, options) => objectSources.script(plain(what), options), run: (sql, options) => database.runCatalogStatements({ statements: sql, assertSource: assertCurrent, ...options }) };
+      script: (what, options) => objectSources.script(plain(what), options), tableModel: what => objectSources.tableModel(what),
+      viewModel: async what => { const { sql, dialect } = await objectSources.viewSource(what); return mysqlView(sql, { dialect }); }, run: (sql, options) => database.runCatalogStatements({ statements: sql, assertSource: assertCurrent, ...options }) };
   }
   const sameSource = rows => {
     const source = sourceOf(rows[0]);
@@ -122,17 +126,30 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
   }
   const copy = async text => { await vscode.env.clipboard.writeText(text); };
 
+  const withProgress = (title, work) => vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title, cancellable: true }, async (_progress, token) => {
+    const stop = new AbortController(), listener = token.onCancellationRequested(() => stop.abort());
+    try { return await work(stop.signal); } finally { listener.dispose(); }
+  });
   /** Runs statements with a notification that can stop them. What was not run stays in a console. */
   async function run(source, sql, title) {
-    const outcome = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title, cancellable: true }, async (_progress, token) => {
-      const stop = new AbortController(), listener = token.onCancellationRequested(() => stop.abort());
-      try { return await source.run(sql, { signal: stop.signal }); } finally { listener.dispose(); }
-    });
+    const outcome = await withProgress(title, signal => source.run(sql, { signal }));
     if (!outcome.failure) return { state: 'applied' };
     const left = sql.slice(outcome.completed);
     if (outcome.completed) await newConsole(source, statements(left) + '\n');
     void vscode.window.showErrorMessage(outcome.failure.message + (outcome.completed ? ` ${outcome.completed} of ${sql.length} statements ran. The others are in a new query console.` : ''));
     return { state: outcome.completed ? 'partial' : 'rejected' };
+  }
+
+  /** Selects a row under its new name. The tree is read again after a rename, so it is looked for from the top. */
+  async function selectRenamed(row, name) {
+    const path = [...upwards(row)].reverse(), textOf = node => String(node.label?.label ?? node.label);
+    let found;
+    for (const old of path) {
+      const text = old === row ? name : textOf(old);
+      found = (await database.databaseExplorerChildren(found) ?? []).find(node => node.kind === old.kind && textOf(node) === text);
+      if (!found) return;
+    }
+    await database.revealDatabaseTreeItem?.(found);
   }
 
   /** Asks with a window that shows the statements, then runs them or leaves them in a console. `write(choices)` gives them for the ticked boxes. */
@@ -178,6 +195,20 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
     return confirm(source, { title: 'Truncate Table', boxes: source.family === 'sqlite' ? [] : ['Use DELETE statement instead of TRUNCATE'] }, (_way, useDelete) => targets.map(target => truncateSql(target, source.names, { useDelete })));
   }
 
+  const editors = createTableEditor({ execute, newConsole, withProgress, say: message => { void vscode.window.showErrorMessage(message); } });
+  /** The Create window, or the Modify window of the table a row stands for or is in. `add` is the kind of a part it begins with. */
+  async function editObject(item, { create, add } = {}) {
+    const row = selected(item), source = sourceOf(row), target = targetOf(row);
+    if (source.family === 'jdbc') throw Error('Rocketbrain writes these statements for MySQL, MariaDB and SQLite.');
+    assertWritable([row]);
+    const around = [...upwards(row)], schema = target?.schema ?? around.map(node => node.schemaName ?? (node.kind === 'source-schema' ? node.label : undefined)).find(Boolean) ?? source.names.current;
+    if (create) return create === 'view' ? editors.openView(source, { schema }) : editors.open(source, { schema, add });
+    if (!add && target?.kind === 'view') return editors.openView(source, { schema, name: target.name });
+    const owner = target?.table ?? (target?.kind === 'table' ? target.name : around.map(node => treePlace(node) && targetOf(node)).find(found => found?.kind === 'table')?.name);
+    if (!owner || target?.tableKind === 'view') throw Error('Select a table in Database Explorer.');
+    return editors.open(source, { schema, name: owner, add, target: target?.table ? target : undefined });
+  }
+
   let preview;
   async function rename(item) {
     const row = selected(item), source = sourceOf(row), target = targetOf(row);
@@ -197,6 +228,7 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
     if (files && result.state === 'applied' && !await files.write()) {
       void vscode.window.showWarningMessage(`SQL files of the project still use the name '${target.name}'.`);
     }
+    if (result.state === 'applied') await selectRenamed(row, answer.name).catch(() => undefined);
     return result;
   }
 
@@ -246,7 +278,8 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
   }]));
   // A data source has no place in this tree; its Refresh is the one of the source.
   const refresh = item => treePlace(item ?? database.selectedDatabaseExplorerItem?.()) ? passed.refresh(item) : execute('rocketbrain.db.explorer.refresh', ...(item ? [item] : []));
-  return { ...passed, refresh, editData, goToDdl, copyReference, runRoutine, rename, drop, dropPrimaryKey, truncate,
+  const adds = Object.fromEntries(Object.entries({ newColumn: 'column', newKey: 'key', newForeignKey: 'foreignKey', newIndex: 'index', newCheck: 'check', newTrigger: 'trigger' }).map(([name, add]) => [name, item => editObject(item, { add })]));
+  return { ...passed, ...adds, newTable: item => editObject(item, { create: 'table' }), newView: item => editObject(item, { create: 'view' }), modify: item => editObject(item), editorPreview: editors.preview, editorApply: editors.apply, refresh, editData, goToDdl, copyReference, runRoutine, rename, drop, dropPrimaryKey, truncate,
     selectAll: item => write('selectAll', item), selectFirst: item => write('selectFirst', item), insertRows: item => write('insertRows', item), updateRows: item => write('updateRows', item), deleteRows: item => write('deleteRows', item),
     viewDefinition: item => write('viewDefinition', item),
     copyDdl: async (item, items) => copy(await ddlOfAll(item, items)), copyOriginalDdl: async (item, items) => copy(await ddlOfAll(item, items, { original: true })),

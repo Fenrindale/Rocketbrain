@@ -271,7 +271,7 @@ test('DataGrip Explorer, DB Files and Gradle keys resolve only in their owning c
     for (const [chord, command, on, off] of [
       ['delete', 'drop', ['mysql.table', 'mysql.column', 'mysql.foreignKeys', 'sqlite.index', 'sqlite.tables', 'jdbc.view', 'mysql.table.other'], ['mysql.schema', 'sqlite.column', 'jdbc.key', 'mysql.table.fixed', 'sqlite.table.fixed', '']],
       ['shift+f6', 'rename', ['mysql.table', 'mysql.check', 'sqlite.trigger', 'jdbc.column'], ['mysql.tables', 'sqlite.key', 'jdbc.view', 'sqlite.view.fixed', '']],
-      ['ctrl+f6', 'modifyTable', ['mysql.table', 'mysql.column'], ['mysql.view', 'sqlite.table', 'mysql.table.other', 'mysql.table.fixed', '']],
+      ['ctrl+f6', 'modify', ['mysql.table', 'mysql.column', 'mysql.view', 'mysql.trigger', 'mysql.table.other', 'sqlite.table', 'sqlite.index'], ['mysql.tables', 'mysql.routine', 'sqlite.key', 'jdbc.table', 'mysql.table.fixed', '']],
       ['f4', 'editData', ['mysql.table', 'sqlite.view', 'jdbc.foreignKey', 'mysql.view.other.fixed'], ['mysql.tables', 'mysql.trigger', 'mysql.routine', '']],
       ['ctrl+b', 'goToDdl', ['mysql.table', 'sqlite.index', 'jdbc.key', 'mysql.routine'], ['mysql.schema', 'sqlite.indexes', '']],
       ['ctrl+alt+shift+c', 'copyReference', ['mysql.schema', 'sqlite.column'], ['mysql.tables', '']],
@@ -1024,7 +1024,7 @@ test('IDE keys route by active editor, focused database object, and Java debug s
   expectRule('ctrl+alt+n', 'rocketbrain.java.inlineMethod', /editorTextFocus.*intellij.*editorLangId == java.*!editorReadonly.*isWorkspaceTrusted/);
   expectRule('f6', 'rocketbrain.java.moveSelected', /editorTextFocus.*intellij.*editorLangId == java.*!editorReadonly.*isWorkspaceTrusted/);
   expectRule('f6', 'rocketbrain.project.moveSelected', /intellij.*focusedView == rocketbrain.project.*listFocus && !editorTextFocus.*!inQuickInput.*project.(?:directory|file)Selected/);
-  expectRule('ctrl+f6', 'rocketbrain.db.tree.modifyTable', /datagrip.*listFocus.*databaseTreePlace/);
+  expectRule('ctrl+f6', 'rocketbrain.db.tree.modify', /datagrip.*listFocus.*databaseTreePlace/);
   expectRule('ctrl+b', 'rocketbrain.db.tree.goToDdl', /datagrip.*focusedView == rocketbrain.databases && rocketbrain.databaseTreePlace/);
   expectRule('f4', 'rocketbrain.sql.openTableData', /editorTextFocus.*editorLangId == sql.*datagrip.*sqlToolbarActiveCatalog.*resourceScheme == untitled/);
   expectRule('ctrl+shift+f10', 'rocketbrain.connections.selectSourceConsole', /datagrip.*focusedView == rocketbrain.connections/);

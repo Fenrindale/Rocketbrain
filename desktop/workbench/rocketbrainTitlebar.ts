@@ -80,6 +80,7 @@ import type { NewListRequest, NewNameAnswer, NewNameRequest } from './rocketbrai
 import { connectProjectDialogs } from './rocketbrainProjectDialogs.js';
 import { keepDialogFocus } from './rocketbrainGitDialogs.js';
 import { connectDatabaseDialogs } from './rocketbrainDatabaseDialogs.js';
+import { connectTableEditor } from './rocketbrainTableEditor.js';
 import { annotatedKey, annotateStorageKey, createCodeVision, type VisionEditor } from './rocketbrainCodeVision.js';
 import { connectDebug, debugSoftWrapSetting } from './rocketbrainDebugConnect.js';
 import { createRunWidget } from './rocketbrainRunWidget.js';
@@ -455,10 +456,6 @@ const toolbarDefaultLabels: Record<ToolbarSection, string[]> = {
 	java: ['Run Java', 'Debug Java', 'Stop'], database: [],
 	common: ['Search Everywhere', 'Settings', 'Check for Updates'],
 };
-const toolbarPopularLabels: Record<'java' | 'database', string[]> = {
-	java: ['Build', 'Test', 'Rebuild Project', 'Go to Code Target', 'Find Usages'],
-	database: ['New Connection', 'Open SQL Console', 'Run SQL Script…', 'Commit', 'Rollback'],
-};
 const toolbarIconChoices = ['tools', 'play', 'debug-alt', 'debug-stop', 'beaker', 'gear', 'plug',
 	'terminal', 'file-code', 'check', 'discard', 'search', 'settings-gear', 'cloud-download',
 	'folder', 'repo-clone', 'refresh', 'symbol-method', 'symbol-class', 'references',
@@ -614,7 +611,7 @@ const splitViewTops: Record<string, Record<WorkspaceMode, string>> = {
 const navigationPathKeys = new Set(['rocketbrain.navigationPath', 'rocketbrain.dbFiles.managedConsoleActive']);
 const stateKeys = new Set(['rocketbrain.dbFiles.canSelectOpenedFile',
 	modeKey, 'isWorkspaceTrusted', 'workspaceFolderCount', 'inDebugMode',
-	'gitOpenRepositoryCount',
+	'gitOpenRepositoryCount', 'canNavigateBack', 'canNavigateForward',
 	'rocketbrain.sqlToolbarRunnable', 'rocketbrain.sqlToolbarPendingTransaction',
 	'rocketbrain.sqlToolbarAutocommit', 'rocketbrain.sqlToolbarExplainable', 'rocketbrain.sqlToolbarCanCancel',
 	'rocketbrain.sqlToolbarSchema', 'rocketbrain.sqlToolbarIntrospectedSchema', 'rocketbrain.sqlToolbarResolveMode',
@@ -1912,6 +1909,17 @@ class RocketbrainWorkbench {
 			{ label: 'Show Commit', icon: 'git-commit', category: 'Version Control', command: 'rocketbrain.vcs.commit.show', enabled: trusted },
 		);
 
+		// Both modes offer what the menu of the bar adds (Add Action to Main Toolbar).
+		const when = (key: string) => () => this.context.getContextKeyValue(key) === true, repository = () => trusted() && Number(this.context.getContextKeyValue('gitOpenRepositoryCount')) > 0;
+		for (const actions of [this.javaActions, this.databaseActions]) actions.push(
+			{ label: 'Back', icon: 'arrow-left', category: 'Navigate', command: 'workbench.action.navigateBack', enabled: when('canNavigateBack'), compact: true },
+			{ label: 'Forward', icon: 'arrow-right', category: 'Navigate', command: 'workbench.action.navigateForward', enabled: when('canNavigateForward'), compact: true },
+			{ label: 'Update Project…', icon: 'arrow-down', category: 'Version Control', run: () => this.commands.executeCommand('rocketbrain.desktop.git', 'update'), enabled: repository, compact: true },
+			{ label: 'Push…', icon: 'arrow-up', category: 'Version Control', run: () => this.commands.executeCommand('rocketbrain.desktop.git', 'push'), enabled: repository, compact: true },
+			{ label: 'Commit…', icon: 'git-commit', category: 'Version Control', command: 'rocketbrain.vcs.commit.show', enabled: repository, compact: true },
+			{ label: 'Save All', icon: 'save-all', category: 'Project', command: 'rocketbrain.desktop.saveAll', compact: true },
+		);
+
 		const header = this.element('div', 'rb-workbench-header');
 		const modes = this.group('Workspace mode', 'rb-workbench-modes');
 		this.javaMode = this.button({ label: 'Java Mode', icon: 'symbol-class', run: () => this.switchMode('java') });
@@ -2464,6 +2472,8 @@ class RocketbrainWorkbench {
 		this.disposables.add(keepDialogFocus(this.root));
 		connectDatabaseDialogs({ dialogs: Object.assign(this.fileActionsHost(), { focusBack: (previous: HTMLElement | null) => this.focusBack(previous) }), run: (command, ...args) => this.commands.executeCommand(command, ...args),
 			command: (id, run) => this.disposables.add(CommandsRegistry.registerCommand(id, (_, request: unknown) => run(request))), fail: error => this.notifications.error(error instanceof Error ? error : String(error)) });
+		connectTableEditor({ dialogs: Object.assign(this.fileActionsHost(), { focusBack: (previous: HTMLElement | null) => this.focusBack(previous), menu: (point: { x: number; y: number }, label: string, entries: RecordedMenuEntry[]) => { showRecordedMenu(this.root, point, label, entries); } }),
+			run: (command, ...args) => this.commands.executeCommand(command, ...args), command: (id, run) => this.disposables.add(CommandsRegistry.registerCommand(id, (_, request: unknown) => run(request))) });
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.newEditorConfigDialog', () => showEditorConfigDialog(this.fileActionsHost())));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.newResourceBundleDialog', (_, request?: { locales?: string[] }) =>
 			showResourceBundleDialog(this.fileActionsHost(), Array.isArray(request?.locales) ? request.locales.filter(validLocale).slice(0, 200) : [])));
@@ -7537,74 +7547,26 @@ class RocketbrainWorkbench {
 		this.layout.layout();
 	}
 
+	// The rows of the original's menu, in its order (_local/qa-0314/observed.md). Rows without a command here are off.
 	private showToolbarContextMenu(x: number, y: number): void {
 		this.closeToolbarMenu?.();
-		const menu = this.element('div', 'rb-workbench-toolbar-menu');
-		menu.setAttribute('role', 'menu'); menu.setAttribute('aria-label', 'Main Toolbar');
-		menu.style.left = `${Math.max(0, x)}px`; menu.style.top = `${Math.max(0, y)}px`;
-		const addAction = this.element('button', 'rb-workbench-toolbar-menu-item');
-		addAction.type = 'button'; addAction.textContent = 'Add Action to Main Toolbar';
-		addAction.setAttribute('role', 'menuitem');
-		addAction.setAttribute('aria-haspopup', 'menu'); addAction.setAttribute('aria-expanded', 'false');
-		const choices = this.element('div', 'rb-workbench-toolbar-menu rb-workbench-toolbar-submenu');
-		choices.setAttribute('role', 'menu'); choices.setAttribute('aria-label', 'Add Action to Main Toolbar');
-		choices.hidden = true;
-		if (x > (this.root.ownerDocument.defaultView?.innerWidth ?? 0) - 440) choices.classList.add('rb-workbench-toolbar-submenu-left');
-		const customize = this.element('button', 'rb-workbench-toolbar-menu-item');
-		customize.type = 'button'; customize.textContent = 'Customize Toolbar…';
-		customize.setAttribute('role', 'menuitem');
-		const close = () => {
-			menu.remove(); this.root.removeEventListener('pointerdown', outside);
-			this.closeToolbarMenu = undefined;
+		const section = this.currentMode() === 'database' ? 'database' : 'java', offered = new Set(this.toolbarActions(section).map(action => action.label));
+		const add = (title: string, ...labels: string[]): RecordedMenuEntry => {
+			const left = labels.filter(label => offered.has(label) && !this.toolbarState[section].includes(label));
+			return { title, run: left.length ? () => {
+				try { this.saveToolbarState({ ...this.toolbarState, [section]: [...this.toolbarState[section], ...left] }); }
+				catch (error) { this.notifications.error(error); }
+			} : undefined };
 		};
-		const outside = (event: PointerEvent) => { if (!menu.contains(event.target as Node)) close(); };
-		const showChoices = () => {
-			const section = this.currentMode() === 'database' ? 'database' : 'java';
-			const available = new Map(this.toolbarActions(section)
-				.filter(action => !this.toolbarState[section].includes(action.label))
-				.map(action => [action.label, action]));
-			choices.replaceChildren();
-			for (const label of toolbarPopularLabels[section]) {
-				const action = available.get(label);
-				if (!action) continue;
-				const button = this.element('button', 'rb-workbench-toolbar-menu-item');
-				button.type = 'button'; button.textContent = action.label;
-				button.setAttribute('role', 'menuitem');
-				button.addEventListener('click', () => {
-					try {
-						this.saveToolbarState({ ...this.toolbarState,
-							[section]: [...this.toolbarState[section], action.label] });
-						close();
-					} catch (error) { this.notifications.error(error); }
-				});
-				choices.append(button);
-			}
-			if (!choices.children.length) {
-				const empty = this.element('div', 'rb-workbench-toolbar-menu-empty');
-				empty.textContent = 'No popular actions available'; choices.append(empty);
-			}
-			choices.hidden = false; addAction.setAttribute('aria-expanded', 'true');
-		};
-		addAction.addEventListener('pointerenter', showChoices);
-		addAction.addEventListener('click', showChoices);
-		addAction.addEventListener('keydown', event => {
-			if (event.key === 'ArrowRight') {
-				event.preventDefault(); showChoices(); choices.querySelector<HTMLButtonElement>('button')?.focus();
-			}
-		});
-		choices.addEventListener('keydown', event => {
-			if (event.key === 'Escape' || event.key === 'ArrowLeft') {
-				event.preventDefault(); event.stopPropagation(); choices.hidden = true;
-				addAction.setAttribute('aria-expanded', 'false'); addAction.focus();
-			}
-		});
-		customize.addEventListener('click', () => {
-			close(); void this.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'menus-toolbars', actionGroup: 'Main Toolbar' });
-		});
-		menu.addEventListener('keydown', event => { if (event.key === 'Escape') { event.preventDefault(); close(); } });
-		menu.append(addAction, choices, customize); this.root.append(menu);
-		this.root.addEventListener('pointerdown', outside);
-		this.closeToolbarMenu = close; addAction.focus();
+		const place = (title: string, placement: MainMenuPlacement, command: string): RecordedMenuEntry =>
+			({ title, checked: this.mainMenuPlacement === placement, run: () => { void this.commands.executeCommand(command); } });
+		this.closeToolbarMenu = showRecordedMenu(this.root, { x, y }, 'Main Toolbar', [
+			{ title: 'Customize Toolbar…', run: () => { void this.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'menus-toolbars', actionGroup: 'Main Toolbar' }); } },
+			{ title: 'Add Action to Main Toolbar', rows: [add('Back / Forward', 'Back', 'Forward'), add('Update Project / Push', 'Update Project…', 'Push…'), add('Commit…', 'Commit…'),
+				{ title: 'Show History…' }, { title: 'Rollback…' }, add('Build', 'Build'), ...section === 'database' ? [{ title: 'Run Widget' }] : [], add('Save All', 'Save All')] },
+			{ title: 'Main Menu', rows: [place('Hide under Hamburger Button', 'hamburger', 'rocketbrain.desktop.hideMainMenuUnderHamburger'),
+				place('Merge with Main Toolbar', 'merge', 'rocketbrain.desktop.mergeMainMenu'), place('Show above Main Toolbar', 'above', 'rocketbrain.desktop.showMainMenuAbove')] },
+			'-', { title: 'Change Project Color' }, { title: 'Set Custom Project Icon…' }, { title: 'Show Project Gradient' }]);
 	}
 
 	private showMainGearMenu(): void {

@@ -5,7 +5,7 @@
 const { Worker, isMainThread, parentPort, workerData } = require('node:worker_threads');
 const readline = require('node:readline');
 
-const { sqliteDefinition, sqliteScript } = require('./sqlite-definition');
+const { sqliteDefinition, sqliteScript, sqliteTable } = require('./sqlite-definition');
 const { sqliteOutline } = require('./sqlite-outline');
 const CLIP = 512 * 1024;
 const SYSTEM = /^sqlite_/iu;
@@ -84,6 +84,7 @@ function database() {
     outline: () => ({ outline: sqliteOutline(all) }),
     definition: ({ name, options }) => ({ definition: sqliteDefinition(all, name, options) }),
     script: ({ what, options }) => ({ script: sqliteScript(all, what, options) }),
+    table: ({ name, options }) => ({ table: sqliteTable(all, name ?? undefined, options) }),
     tables: ({ schema, limit }) => {
       const found = all('PRAGMA table_list').filter(item => (!schema || item.schema === schema) && !SYSTEM.test(item.name)).sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
       return { tables: found.slice(0, limit).map(item => ({ catalog: null, schema: item.schema, name: item.name, kind: item.type === 'view' ? 'VIEW' : 'TABLE', comment: '' })), truncated: found.length > limit };

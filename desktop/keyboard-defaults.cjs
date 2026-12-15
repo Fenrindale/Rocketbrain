@@ -462,7 +462,7 @@ const newBindings = [
   ['ctrl+b', 'rocketbrain.schemaCatalog.openFocused', databaseTree + ' && focusedView == rocketbrain.schemaCatalog && rocketbrain.mysqlConnected'],
   ['delete', 'rocketbrain.db.tree.drop', treeRow('mysql\\.(?!schema)|(?:sqlite|jdbc)\\.(?:tables?|views?|index(?:es)?|triggers?)') + treeFree],
   ['shift+f6', 'rocketbrain.db.tree.rename', treeRow(`mysql\\.(?:table|view|routine|${treeParts})|sqlite\\.(?:table|column|view|index|trigger)|jdbc\\.(?:table|column)`) + treeFree],
-  ['ctrl+f6', 'rocketbrain.db.tree.modifyTable', treeRow('mysql\\.(?:table|column)') + treeFree + ' && !(rocketbrain.databaseTreePlace =~ /\\.other/)'],
+  ['ctrl+f6', 'rocketbrain.db.tree.modify', treeRow(`mysql\\.(?:table|view|${treeParts})|sqlite\\.(?:table|view|column|index)`) + treeFree],
   ['f4', 'rocketbrain.db.tree.editData', treeRow(`\\w+\\.(?:table|view|${treeParts.replace('|trigger', '')})`)],
   ['ctrl+b', 'rocketbrain.db.tree.goToDdl', treeRow(`\\w+\\.(?:table|view|routine|${treeParts})`)],
   ['ctrl+alt+shift+c', 'rocketbrain.db.tree.copyReference', treeRow(`\\w+\\.(?:schema|table|view|routine|${treeParts})`)],

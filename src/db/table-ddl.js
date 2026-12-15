@@ -56,6 +56,16 @@ function inOrder(objects, refs) {
   return [...found, ...waiting];
 }
 
+/** A text between brackets, unless it is one pair of them already. */
+function brackets(value) {
+  const text = String(value ?? '').trim();
+  let depth = 0, end = 0;
+  for (const { 0: piece, index } of text.matchAll(/'(?:[^'\\]|\\.|'')*'|"(?:[^"\\]|\\.|"")*"|`(?:[^`]|``)*`|[()]/gu)) {
+    if (piece === '(') depth++; else if (piece === ')' && !--depth) { end = index + 1; break; }
+  }
+  return text.startsWith('(') && end === text.length ? text : `(${text})`;
+}
+
 const escaped = text => text.replace(/[\\^$.*+?()[\]{}|]/gu, '\\$&');
 /** Where the name of an object or of one of its parts stands in a definition, or 0 when the part has no name there. `label` is the name as it is written. */
 function placeOf(text, kind, label) {
@@ -65,4 +75,4 @@ function placeOf(text, kind, label) {
   return found ? found.index + found[0].length : 0;
 }
 
-module.exports = { HEADER, constraint, addConstraint, createTable, createIndex, keyColumns, inOrder, placeOf };
+module.exports = { HEADER, constraint, addConstraint, createTable, createIndex, keyColumns, inOrder, placeOf, brackets };

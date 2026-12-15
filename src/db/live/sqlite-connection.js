@@ -58,6 +58,8 @@ async function openSqliteConnection({ file, autocommit = true, readOnly = false,
     definition: async (name, options) => (await ask(['definition', { name, options }], { timeoutMs: READ_MS })).definition,
     /** Statements that make what a row of Database Explorer stands for. */
     script: async (what, options) => (await ask(['script', { what, options }], { timeoutMs: READ_MS })).script,
+    /** What the Create and Modify window needs of the file and of one table. */
+    table: async (name, options) => (await ask(['table', { name, options }], { timeoutMs: READ_MS })).table,
     tables: async ({ schema = '', limit = 2000 } = {}) => { const { tables, truncated } = await ask(['tables', { schema, limit }], { timeoutMs: READ_MS }); return { tables, truncated }; },
     columns: async ({ schema = '', table = '', limit = 20000 } = {}) => { const { columns, truncated } = await ask(['columns', { schema, table, limit }], { timeoutMs: READ_MS }); return { columns, truncated }; },
     links: async ({ schema = '', table, incoming = false }) => (await ask(['links', { schema: schema || 'main', table, incoming }], { timeoutMs: READ_MS })).links ?? [],

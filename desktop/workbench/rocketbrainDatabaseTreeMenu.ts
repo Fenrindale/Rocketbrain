@@ -17,19 +17,19 @@ const folders = new Set<TreePlace>(['tables', 'views', 'routines', 'columns', 'k
 const parts = new Set<TreePlace>(['column', 'key', 'foreignKey', 'index', 'check', 'trigger']), partFolders = new Set<TreePlace>(['columns', 'keys', 'foreignKeys', 'indexes', 'checks', 'triggers']);
 const row = (t: string, k?: string, c?: string, e?: string): MainMenuSpecRow => ({ t, ...(k ? { k } : {}), ...(c ? { c: c.includes('.') ? c : `rocketbrain.db.tree.${c}` } : {}), ...(e ? { e } : {}) });
 const sub = (t: string, s: MainMenuSpecRow[]): MainMenuSpecRow => ({ t, s });
-const free = '!(viewItem =~ /\\.fixed/)', own = '!(viewItem =~ /\\.other/)', change = `${free} && ${own}`;
+const free = '!(viewItem =~ /\\.fixed/)', own = '!(viewItem =~ /\\.other/)', change = `${free} && ${own}`, told = '!(viewItem =~ /\\.tree\\.jdbc/)';
 
 function rowsOf(family: TreeFamily, place: TreePlace, sources: readonly MainMenuSpecRow[]): MainMenuSpecRow[] {
 	const mysql = family === 'mysql', folder = folders.has(place), part = parts.has(place), inTable = part || partFolders.has(place) || place === 'table';
 	const data = place === 'table' || place === 'view', object = data || place === 'routine', only = (command: string) => mysql ? command : undefined;
 
 	// New begins with what the row itself holds.
-	const made: Record<string, string | undefined> = { Column: only('newColumn'), 'Foreign Key': only('newForeignKey'), Index: only('newIndex'), Table: only('newTable'), View: only('newView'), Schema: only('newSchema') };
+	const made: Record<string, string | undefined> = { Column: 'newColumn', 'Unique Key': 'newKey', 'Foreign Key': 'newForeignKey', Index: 'newIndex', Check: 'newCheck', Trigger: 'newTrigger', Table: 'newTable', View: 'newView', Schema: only('newSchema') };
 	const inside = mysql ? ['Column', 'Unique Key', 'Foreign Key', 'Index', 'Check', 'Trigger'] : ['Column', 'Index'], around = ['Table', 'View', ...mysql ? ['Sequence', 'Schema', 'User', 'Role'] : []];
 	const first = mysql && /^key/u.test(place) ? 'Unique Key' : mysql && /^foreign/u.test(place) ? 'Foreign Key' : /^index/u.test(place) ? 'Index' : mysql && /^check/u.test(place) ? 'Check' : mysql && /^trigger/u.test(place) ? 'Trigger' : /^view/u.test(place) ? 'View' : undefined;
 	const kinds = [...inTable ? inside : [], ...around], ordered = first ? [first, ...kinds.filter(kind => kind !== first)] : kinds;
 	const create = sub('New', [row('Query Console', 'Ctrl+Shift+Q', 'newConsole'), row('Query File…', 'Ctrl+Alt+Shift+Q', 'rocketbrain.desktop.newQueryFile'), '-',
-		...ordered.map(kind => row(kind, undefined, made[kind], made[kind] && change)), '-',
+		...ordered.map(kind => row(kind, undefined, made[kind], made[kind] && (kind === 'Schema' ? change : `${free} && ${told}`))), '-',
 		...inTable || place === 'view' ? [row('Virtual Column'), row('Virtual Foreign Key')] : [], row('Virtual View'), '-', ...sources, '-', row('Driver', undefined, 'rocketbrain.desktop.newDriver')]);
 
 	const name = { schema: 'Schema', table: 'Table', view: 'View', views: 'View', column: 'Column', key: 'Key', keys: 'Key', foreignKey: 'Foreign Key', index: 'Index', check: 'Check', checks: 'Check', trigger: 'Trigger', triggers: 'Trigger' }[place as string];
@@ -37,7 +37,7 @@ function rowsOf(family: TreeFamily, place: TreePlace, sources: readonly MainMenu
 	const colors = sub('Set Color', [row('Auto (Current)'), '-', ...['No Color', 'Blue', 'Teal', 'Green', 'Yellow', 'Orange', 'Red', 'Purple', 'Gray', 'Custom'].map(color => row(color)), '-', row('Share through VCS'), row('Apply to Children'), '-', row('Settings…')]);
 
 	// What a driver of another engine cannot tell or do stays off there.
-	const told = '!(viewItem =~ /\\.tree\\.jdbc/)', renamed = object || place === 'column' || (mysql ? part : place === 'index' || place === 'trigger') ? 'rename' : undefined;
+	const renamed = object || place === 'column' || (mysql ? part : place === 'index' || place === 'trigger') ? 'rename' : undefined;
 	const renames = data && place !== 'view' || place === 'column' || mysql ? free : `${free} && ${told}`, views = /^views?$/u.test(place) ? told : undefined;
 	const about: MainMenuSpecRow[] = folder
 		? [row('Open the List', 'F4'), row('Quick Documentation', 'Ctrl+Q'), row('Compare Schema Structure', 'Ctrl+D')]
@@ -68,7 +68,7 @@ function rowsOf(family: TreeFamily, place: TreePlace, sources: readonly MainMenu
 	const diagram = place === 'schema' || inTable && !part && !folder || place === 'view' ? (id: string) => only(id) : () => undefined;
 	const drops = mysql ? place !== 'schema' : /^(?:table|view|trigger)s?$|^index/u.test(place);
 
-	return [create, ...modifies ? [row(`Modify ${modifies}…`, 'Ctrl+F6', place === 'table' || place === 'column' ? only('modifyTable') : undefined, change)] : [],
+	return [create, ...modifies ? [row(`Modify ${modifies}…`, 'Ctrl+F6', data || part ? 'modify' : undefined, `${free} && ${told}`)] : [],
 		...folder ? [{ t: 'Copy/Paste', s: [], u: 1 } as MainMenuSpecRow] : [sub('Copy/Paste', [row('Copy Reference', 'Ctrl+Alt+Shift+C', 'copyReference')])],
 		...data || part && place !== 'trigger' ? [row('Edit Data', 'F4', 'editData')] : [], row('Refresh', 'Ctrl+F5', 'refresh'), ...data ? [row('Join Across Data Sources…')] : [], '-',
 		row('Rename…', 'Shift+F6', renamed, renames), ...folder ? [] : [colors], '-', ...about, '-', ...levels, ...place === 'routine' ? [row('Run Procedure…', undefined, 'runRoutine', own), '-' as const] : [],

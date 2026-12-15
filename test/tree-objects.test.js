@@ -97,11 +97,12 @@ async function explorer(t) {
   tree.attachSqliteSource(source);
   const opened = [], live = createLiveConsoles({ execute: vscode.commands.executeCommand, database: { openLiveTable: async (...values) => { opened.push(values[0]); return 'opened'; } }, sources: {}, sqliteTree: source, sqliteAdapter: adapter });
   let selected = [];
-  const actions = createTreeObjects(vscode, { dbConnections: { liveConsoles: live }, objectSources: {}, database: { databaseExplorerChildren: row => tree.getChildren(row), selectedDatabaseExplorerItem: () => selected[0], selectedDatabaseExplorerItems: () => selected } });
+  const shown = [];
+  const actions = createTreeObjects(vscode, { dbConnections: { liveConsoles: live }, objectSources: {}, database: { databaseExplorerChildren: row => tree.getChildren(row), selectedDatabaseExplorerItem: () => selected[0], selectedDatabaseExplorerItems: () => selected, revealDatabaseTreeItem: async row => { shown.push(row); } } });
   t.after(async () => { tree.dispose(); await fs.rm(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); });
   const all = async () => below(tree, (await tree.getChildren())[0]);
   const at = async (place, label) => (await all()).find(row => treePlace(row)?.place === place && (label === undefined || row.label === label));
-  return { tree, vscode, actions, answers, ran, written, errors, opened, sql, all, at, select: rows => { selected = rows; }, console: () => console.replace(/\r/gu, '') };
+  return { tree, vscode, actions, answers, ran, written, errors, opened, shown, sql, all, at, select: rows => { selected = rows; }, console: () => console.replace(/\r/gu, '') };
 }
 const names = sql => sql("select name from sqlite_master where name not like 'sqlite%' order by name").map(row => row.name);
 
@@ -154,7 +155,7 @@ test('Truncate empties the tables of a folder, one that refers to others first',
 });
 
 test('Rename shows its statements for each name that is typed', async t => {
-  const { actions, answers, at, sql } = await explorer(t), seen = [];
+  const { actions, answers, at, sql, shown } = await explorer(t), seen = [];
   const rename = async (place, label, name) => {
     answers['rocketbrain.desktop.renameObject'] = ({ kind, name: old, preview }) => { seen.push([kind, old, preview, actions.renamePreview(name).text]); return { name }; };
     return actions.rename(await at(place, label));
@@ -167,8 +168,44 @@ test('Rename shows its statements for each name that is typed', async t => {
   assert.equal(seen[2][3], 'drop index item_note;\n\ncreate index by_remark\n    on item (remark);');
   await rename('trigger', 'item_seen', 'after_item');
   assert.deepEqual(names(sql), ['after_item', 'by_remark', 'crate box', 'item', 'labels']);
+  assert.deepEqual(shown.map(row => [row.label, treePlace(row).place]), [['crate box', 'table'], ['remark', 'column'], ['by_remark', 'index'], ['after_item', 'trigger']], 'the renamed row is selected again');
   assert.deepEqual(actions.renamePreview('late'), { error: 'The window was closed.' });
   await assert.rejects(rename('tables'), /Select an object to rename/u);
+});
+
+test('New and Modify open the window of a table or view and run what it says', async t => {
+  const { actions, answers, at, sql, errors } = await explorer(t), asked = [];
+  // Answers for the window: changes the model, reads the preview and presses OK.
+  const window = change => async request => {
+    asked.push(request); const model = change(structuredClone(request.model), request), { text, error } = await actions.editorPreview({ id: request.id, model });
+    asked.push(error ?? text); return actions.editorApply({ id: request.id, model });
+  };
+  answers['rocketbrain.desktop.tableEditor'] = window(model => { model.columns.find(column => column.name === 'note').notNull = true; return model; });
+  assert.deepEqual(await actions.modify(await at('column', 'note')), { state: 'applied' });
+  const { title, place, chosen, model } = asked.shift();
+  assert.deepEqual([title, place, chosen], ['Modify', 'main [shop.sqlite]', { kind: 'columns', id: model.columns[2].id }]);
+  assert.match(asked.shift(), /^create table item_tmp\n[\s\S]*alter table item_tmp\n +rename to item;/u);
+  assert.match(sql("select sql from sqlite_master where name = 'item'")[0].sql, /note +text +not null/u);
+  assert.deepEqual([sql('select * from item').length, sql("select name from sqlite_master where tbl_name = 'item' and type in ('index', 'trigger') order by name").map(row => row.name)], [1, ['item_note', 'item_seen']], 'the rows, the index and the trigger stay');
+
+  answers['rocketbrain.desktop.tableEditor'] = window((_model, { add }) => ({ family: 'sqlite', table: { name: 'shelf' }, columns: [{ id: 'n1', name: add ?? 'id', type: 'integer', kind: 'NORMAL', expression: '' }], keys: [], foreignKeys: [], indexes: [], checks: [], triggers: [] }));
+  assert.deepEqual(await actions.newTable(await at('tables')), { state: 'applied' });
+  assert.equal(asked[0].title, 'Create'); assert.equal(asked[0].model, undefined); assert.equal(asked[1], 'create table shelf\n(\n    id integer\n);');
+  answers['rocketbrain.desktop.tableEditor'] = async request => { asked.push(request); };
+  assert.deepEqual(await actions.newIndex(await at('table', 'box')), { state: 'cancelled' });
+  assert.equal(asked.at(-1).add, 'indexes');
+
+  answers['rocketbrain.desktop.viewEditor'] = async ({ id, name, source }) => actions.editorApply({ id, model: { name: `${name}2`, definer: '', source: `${source} limit 5` } });
+  assert.deepEqual(await actions.modify(await at('view', 'labels')), { state: 'applied' });
+  assert.deepEqual(await actions.newView(await at('views')), { state: 'applied' });
+  assert.deepEqual(sql("select name from sqlite_master where type = 'view' order by name").map(row => row.name), ['labels2', 'view_name2']);
+
+  // A statement the file refuses leaves the window open with the message.
+  let refused;
+  answers['rocketbrain.desktop.tableEditor'] = async ({ id }) => { refused = await actions.editorApply({ id, model: { table: { name: 'box' }, columns: [{ id: 'n1', name: 'id', type: 'integer', kind: 'NORMAL', expression: '' }], keys: [], foreignKeys: [], indexes: [], checks: [], triggers: [] } }); };
+  await actions.newTable(await at('schema'));
+  assert.match(refused.error, /already exists/u); assert.deepEqual(errors, []);
+  assert.deepEqual(await actions.editorPreview({ id: 'x' }), { error: 'The window was closed.' });
 });
 
 test('SQL Scripts writes definitions and templates', async t => {

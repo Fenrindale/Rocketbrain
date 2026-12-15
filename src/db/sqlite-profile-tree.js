@@ -21,6 +21,12 @@ async function readScript(file, what, options) {
   try { return await connection.script(what, options); } finally { await connection.close(); }
 }
 
+/** Reads a table for the Create and Modify window, see sqliteTable. */
+async function readTable(file, name, options) {
+  const connection = await createSqliteSource({ file }).connect({ readOnly: true });
+  try { return await connection.table(name, options); } finally { await connection.close(); }
+}
+
 /** The rows of the saved SQLite files. Each file is read when its row is opened for the first time, and again after `forget`. */
 function createSqliteProfileTree(vscode, { adapter, options, read = readOutline }) {
   const rows = createTreeRows(vscode, options), { Collapsed } = vscode.TreeItemCollapsibleState, kept = new Map();
@@ -66,4 +72,4 @@ function createSqliteProfileTree(vscode, { adapter, options, read = readOutline 
   };
 }
 
-module.exports = { createSqliteProfileTree, readDefinition, readScript };
+module.exports = { createSqliteProfileTree, readDefinition, readScript, readTable };

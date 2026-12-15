@@ -7,6 +7,7 @@ const { searchDatabaseText, textHash } = require('./unified-search');
 const { sourceTokens, sourceRange } = require('./sql-analysis');
 const { ddlDefinitionLocation, ddlUsageTargetAt } = require('./sql-ddl-location');
 const { renderDefinition, mysqlScript } = require('./managed-table-definition');
+const { readMysqlTable } = require('./mysql-table-model');
 const { mysqlName } = require('./mysql-ddl');
 const { placeOf } = require('./table-ddl');
 const { isApplicationSchema, limits: viewImpactLimits } = require('./view-impact');
@@ -413,6 +414,17 @@ function registerObjectSources(vscode, { database, captureFileUsages, savedSourc
     return value;
   }
 
+  /** The statement that makes a view, as the server gives it. */
+  async function viewSource({ schema, name }) {
+    const { value } = await inspect(async (query, context) => ({ sql: (await loadSource(query, context, { schema, name, kind: 'view' })).source, dialect: context.dialect }));
+    return value;
+  }
+  /** What the Create and Modify window needs of a schema and of the table it changes, see readMysqlTable. */
+  async function tableModel({ schema, name }) {
+    const { value } = await inspect(async (query, context) => ({ ...await readMysqlTable(query, object => loadSource(query, context, object), { schema, name, dialect: context.dialect }), dialect: context.dialect }));
+    return value;
+  }
+
   async function openSequenceDetails(object, frame = generation) {
     const { value, epoch } = await inspect((query, context) => inspectSequence(query, context, object), frame);
     const text = sequenceDetailsText(value);
@@ -607,7 +619,7 @@ function registerObjectSources(vscode, { database, captureFileUsages, savedSourc
     definition,
     definitionForManagedConsole,
     openTableDefinition,
-    script,
+    script, tableModel, viewSource,
     columnOrigin,
     openSequenceDetails,
     search(options, assertActive = () => {}) {

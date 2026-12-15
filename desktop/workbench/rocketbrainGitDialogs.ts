@@ -194,11 +194,13 @@ export function keepDialogFocus(root: HTMLElement): { dispose(): void } {
 	const document = root.ownerDocument;
 	document.addEventListener('mousedown', press); return { dispose: () => document.removeEventListener('mousedown', press) };
 }
-export function gitDialog<T>(host: GitDialogHost, options: { title: string; width: number; height?: number; ok?: string; cancel?: string | null; help?: boolean; mark?: 'question' | 'warning'; text?: string; label?: string },
-	build: (body: HTMLElement, frame: GitDialogFrame<T>) => { focus?: HTMLElement; read(): T | undefined }): Promise<T | undefined> {
+export function gitDialog<T>(host: GitDialogHost, options: { title: string; width: number; height?: number; ok?: string; cancel?: string | null; help?: boolean; mark?: 'question' | 'warning'; text?: string; label?: string; free?: boolean },
+	build: (body: HTMLElement, frame: GitDialogFrame<T>) => { focus?: HTMLElement; read(): T | undefined; leave?(): Promise<boolean> }): Promise<T | undefined> {
+	// A free dialog leaves the window behind it usable, and others can be opened beside it.
 	const document = host.root.ownerDocument, previous = document.activeElement as HTMLElement | null, outer = host.closeDialog;
 	const backdrop = gitPart(document, 'div', 'rb-dialog-backdrop rb-gitd-backdrop'), dialog = gitPart(document, 'div', `rb-dialog rb-gitd${options.mark ? ' rb-gitd-message' : ''}`);
-	dialog.setAttribute('role', options.mark ? 'alertdialog' : 'dialog'); dialog.setAttribute('aria-modal', 'true'); dialog.setAttribute('aria-label', options.title);
+	dialog.setAttribute('role', options.mark ? 'alertdialog' : 'dialog'); dialog.setAttribute('aria-modal', String(!options.free)); dialog.setAttribute('aria-label', options.title);
+	if (options.free) { dialog.classList.add('rb-dbg-free'); backdrop.classList.add('rb-gitd-free'); }
 	dialog.style.width = `${options.width}px`;
 	if (options.height) dialog.style.height = `${options.height}px`;
 	const heading = gitPart(document, 'h2', 'rb-dialog-title', options.title), body = gitPart(document, 'div', 'rb-gitd-body'), error = gitPart(document, 'div', 'rb-gitd-error');
@@ -219,9 +221,15 @@ export function gitDialog<T>(host: GitDialogHost, options: { title: string; widt
 		if (finished) return;
 		finished = true;
 		if (host.closeDialog === close) host.closeDialog = outer;
-		backdrop.remove(); if (host.focusBack && !outer) host.focusBack(previous); else previous?.focus?.(); settle(value);
+		const inside = previous?.isConnected && previous.closest?.('.rb-dialog-backdrop');
+		backdrop.remove(); if (host.focusBack && !outer && !inside) host.focusBack(previous); else previous?.focus?.(); settle(value);
 	};
-	const close = () => finish();
+	let asking = false;
+	const close = () => {
+		if (!built.leave) { finish(); return; }
+		if (asking) return;
+		asking = true; void built.leave().then(gone => { asking = false; if (gone) finish(); }, () => { asking = false; });
+	};
 	const built = build(body, { dialog, accept, footer, finish, say: text => { error.textContent = text ?? ''; error.hidden = !text; } });
 	const answer = () => { if (accept.disabled) return; const value = built.read(); if (value !== undefined) finish(value); };
 	accept.addEventListener('click', answer); cancel.addEventListener('click', close);
@@ -237,10 +245,31 @@ export function gitDialog<T>(host: GitDialogHost, options: { title: string; widt
 		} else { event.stopPropagation(); return; }
 		event.preventDefault(); event.stopPropagation();
 	});
-	host.root.append(backdrop); host.closeDialog = close;
+	moveDialog(heading, dialog);
+	if (options.free) {
+		// The one that was pressed last stands before the others.
+		dialog.addEventListener('mousedown', () => { for (const other of host.root.querySelectorAll<HTMLElement>('.rb-dialog-backdrop.rb-gitd-first')) other.classList.remove('rb-gitd-first'); backdrop.classList.add('rb-gitd-first'); }, true);
+	}
+	host.root.append(backdrop); if (!options.free) host.closeDialog = close;
 	(built.focus ?? accept).focus();
 	if (built.focus instanceof document.defaultView!.HTMLInputElement) built.focus.select();
 	return new Promise(resolve => { settle = resolve; });
+}
+// A dialog is moved by its title, as a window is.
+function moveDialog(heading: HTMLElement, dialog: HTMLElement): void {
+	let left = 0, top = 0;
+	heading.addEventListener('pointerdown', event => {
+		if (event.button !== 0) return;
+		const view = heading.ownerDocument.defaultView!, box = dialog.getBoundingClientRect(), from = { x: event.clientX - left, y: event.clientY - top }, free = { left: left - box.left, top: top - box.top };
+		heading.setPointerCapture?.(event.pointerId);
+		const move = (next: PointerEvent) => {
+			// Some of the title stays in the window, so that the dialog can be taken back.
+			left = Math.max(free.left + 60 - box.width, Math.min(view.innerWidth - 60 + free.left, next.clientX - from.x)); top = Math.max(free.top, Math.min(view.innerHeight - 40 + free.top, next.clientY - from.y));
+			dialog.style.translate = `${left}px ${top}px`;
+		};
+		const end = () => { heading.removeEventListener('pointermove', move); heading.removeEventListener('pointerup', end); heading.removeEventListener('pointercancel', end); };
+		heading.addEventListener('pointermove', move); heading.addEventListener('pointerup', end); heading.addEventListener('pointercancel', end);
+	});
 }
 export const gitField = (document: Document, label: string, control: HTMLElement) => {
 	const row = gitPart(document, 'label', 'rb-gitd-field');

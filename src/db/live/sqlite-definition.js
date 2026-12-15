@@ -114,7 +114,7 @@ function tableParts(sql) {
         at += 2;
         references(listed().map(one => one.name));
       } else if (word === 'REFERENCES' && own) references(own);
-      else if (word === 'NOT' && next === 'NULL') { at += 2; conflict(); name = undefined; }
+      else if (word === 'NOT' && next === 'NULL') { at += 2; const clash = conflict(); if (column && clash) column.nullConflict = clash; name = undefined; }
       else if (word === 'COLLATE' && column) { column.collate = collation(plain(item[at + 1]?.text ?? '')); at += 2; name = undefined; }
       else if (word === 'DEFAULT' && column) {
         const from = ++at;
@@ -145,12 +145,17 @@ const missing = part => Error(`${part.name ?? 'This part'} is no longer in the t
  * `only`: { kind: 'key' | 'foreignKey' | 'check', name, columns, primary, text } asks for the statement that adds this part.
  */
 function tableDefinition({ name, sql, info, keysOf = () => [], prefix = '', only }) {
-  const made = tableParts(sql), shown = info.filter(column => column.hidden !== 1), parts = [];
+  const made = tableParts(sql), shown = info.filter(column => column.hidden !== 1);
   const rows = shown.map(column => {
     const own = made.columns.get(column.name.toLowerCase()) ?? { type: column.type ?? '', initial: column.dflt_value ?? undefined };
     return { name: column.name, label: quoted(column.name), type: own.type, initial: own.initial, more: [own.collate && `collate ${own.collate}`, own.generated].filter(Boolean).join(' '),
-      mark: column.notnull === 1 ? 'not null' : undefined, below: [] };
+      mark: column.notnull === 1 ? ['not null', own.nullConflict].filter(Boolean).join(' ') : undefined, below: [] };
   });
+  return tableText({ name, rows, made, keysOf, prefix, only });
+}
+/** The same for a table that only stands in a window: its `rows` as `createTable` takes them, with their names, and the other parts as `tableParts` gives them. */
+function tableText({ name, rows, made, keysOf = () => [], prefix = '', only }) {
+  const parts = [];
   const rowOf = key => key.columns.length === 1 ? rows.find(row => row.name.toLowerCase() === (key.columns[0].name ?? key.columns[0]).toLowerCase()) : undefined;
   const list = [];
   const keep = (kind, item, lines) => { parts.push({ kind, name: item.name, columns: item.columns?.map(one => one.name ?? one), primary: item.primary, text: item.text, lines: constraintOf(item.name, lines, 4) }); return lines; };
@@ -256,6 +261,22 @@ function sqliteScript(all, what, { schema = 'main', original = false, renamed } 
   if (original) { if (!found.sql) throw Error(`SQLite keeps no text for ${found.name}.`); return own(found.sql); }
   return kind === 'table' ? read.table(found, { prefix }) : kind === 'index' && found.sql ? indexDefinition(found.sql, prefix) : kind === 'index' ? sqliteScriptOfKey(found, what, prefix) : own(found.sql);
 }
+/** What the Create and Modify window needs: the tables with their primary keys, the names that are taken, and all the file says of the table or view `name`. */
+function sqliteTable(all, name, { schema = 'main' } = {}) {
+  const where = quoted(schema), xinfo = of => all(`PRAGMA ${where}.table_xinfo("${String(of).replaceAll('"', '""')}")`), objects = all(`SELECT type, name, tbl_name, sql FROM ${where}.sqlite_schema ORDER BY name`);
+  const tables = objects.filter(object => object.type === 'table' && !/^sqlite_/iu.test(object.name)).map(object => { const columns = xinfo(object.name); return { name: object.name, columns: columns.map(column => column.name), key: columns.filter(column => column.pk > 0).sort((one, other) => one.pk - other.pk).map(column => column.name) }; });
+  const found = { tables, names: objects.map(object => object.name) };
+  if (name === undefined) return found;
+  const inside = type => objects.filter(object => object.type === type && object.tbl_name === name && object.sql).map(object => ({ name: object.name, sql: object.sql }));
+  const view = objects.find(object => object.type === 'view' && object.name === name);
+  if (view) return { ...found, view: { name, sql: view.sql, triggers: inside('trigger') } };
+  const table = objects.find(object => object.type === 'table' && object.name === name);
+  if (!table) throw Error(`There is no table or view ${name}.`);
+  if (virtual(table)) throw Error(`${name} is a virtual table, which cannot be changed this way.`);
+  // SQLite makes an index for a key itself.
+  const automatic = objects.filter(object => object.type === 'index' && object.tbl_name === name && !object.sql).map(object => ({ name: object.name, columns: all(`PRAGMA ${where}.index_info("${object.name.replaceAll('"', '""')}")`).map(column => column.name) }));
+  return { ...found, table: { name, sql: table.sql, info: xinfo(name).map(column => ({ ...column })), indexes: inside('index'), triggers: inside('trigger'), automatic } };
+}
 /** The stored text of an object with another name. Its name follows the words CREATE [UNIQUE | TEMP] VIEW | INDEX | TRIGGER [IF NOT EXISTS] [schema.]. */
 function renamedText(object, name) {
   if (!object.sql || object.type === 'table') throw Error(`${object.name} cannot be renamed.`);
@@ -268,4 +289,4 @@ function renamedText(object, name) {
 }
 const sqliteScriptOfKey = (found, what, prefix) => createIndex(prefix + quoted(found.name), prefix + quoted(found.tbl_name), { kind: 'unique', columns: (what.columns ?? []).map(name => ({ text: quoted(name), order: '' })) });
 
-module.exports = { sqliteName: quoted, sqliteDefinition, sqliteScript, tableDefinition, indexDefinition, virtualDefinition };
+module.exports = { sqliteName: quoted, sameNames: same, spaced, tableParts, tableText, sqliteDefinition, sqliteScript, sqliteTable, tableDefinition, indexDefinition, virtualDefinition };
