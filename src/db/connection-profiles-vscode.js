@@ -18,27 +18,21 @@ const { providers, userJdbcEntryAvailable } = require('./data-source-provider-ca
 const { createSqliteDialogAdapter } = require('./sqlite-dialog-adapter');
 const { createDemoSqliteSource } = require('./demo-sqlite-source');
 const { createDuckDbDialogAdapter } = require('./duckdb-dialog-adapter');
+const { defaults: viewDefaults } = require('./explorer-view-options');
 const { createDuckDbProfileTree } = require('./duckdb-profile-tree');
+const { createSqlServerProfileTree, createOracleProfileTree, createH2ProfileTree, createHSQLDBProfileTree, createDerbyProfileTree, createCockroachProfileTree, createFirebirdProfileTree, createClickHouseProfileTree } = require('./engine-trees');
 const { duckDbObjectTableRequest } = require('./duckdb-object-data');
 const { createSqliteProfileTree } = require('./sqlite-profile-tree');
 const { sqliteObjectTableRequest } = require('./sqlite-object-data');
 const { createSqlServerDialogAdapter } = require('./sqlserver-dialog-adapter');
 const { createLocalDbSetupAdapter } = require('./localdb-setup');
-const { createSqlServerProfileTree } = require('./sqlserver-profile-tree');
 const { createOracleDialogAdapter } = require('./oracle-dialog-adapter');
-const { createOracleProfileTree } = require('./oracle-profile-tree');
 const { createH2DialogAdapter } = require('./h2-dialog-adapter');
-const { createH2ProfileTree } = require('./h2-profile-tree');
 const { createHSQLDBDialogAdapter } = require('./hsqldb-dialog-adapter');
-const { createHSQLDBProfileTree } = require('./hsqldb-profile-tree');
 const { createDerbyDialogAdapter } = require('./derby-dialog-adapter');
-const { createDerbyProfileTree } = require('./derby-profile-tree');
 const { createCockroachDialogAdapter } = require('./cockroach-dialog-adapter');
-const { createCockroachProfileTree } = require('./cockroach-profile-tree');
 const { createFirebirdDialogAdapter } = require('./firebird-dialog-adapter');
-const { createFirebirdProfileTree } = require('./firebird-profile-tree');
 const { createClickHouseDialogAdapter } = require('./clickhouse-dialog-adapter');
-const { createClickHouseProfileTree } = require('./clickhouse-profile-tree');
 const { projectionAt, projectionTarget } = require('./clickhouse-projection-navigation');
 const { createDynamoDbLocalDialogAdapter } = require('./dynamodb-local-dialog-adapter');
 const { createDynamoDbLocalProfileTree } = require('./dynamodb-local-profile-tree');
@@ -290,6 +284,7 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
   ? createConnectionProfiles({state:globalProfileState,...managerOptions}) : null;
  const manager=globalManager ? createScopedConnectionProfiles({project:projectManager,
   global:globalManager,activeProfile:database.activeConnectionProfile}) : projectManager;
+ const viewOptions=()=>database.explorerViewOptions?.read()??viewDefaults;
  const editors=new Map(),dialogSessions=new Map(),dialogAutoConsoles=new Map(),subscriptions=[];let closed=false,schemaCatalog;
  const dynamoDbLocalConsoles=new Map();
  const clickhouseProjectionDocuments=new Map(),clickhouseProjectionScheme='rocketbrain-clickhouse-projection';
@@ -417,12 +412,12 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
  database.attachConsoleConnector?.({available:id=>Boolean(live.find(id))||manager.list().some(row=>row.id===id),dialect:id=>live.find(id)?.dialect,
   connect:uri=>vscode.commands.executeCommand('rocketbrain.connections.openDedicatedConsole',{profileId:database.describeEditorFile(uri)?.profileId,fileUri:uri.toString(),shown:true})});
  // DuckDB runs through its own program and DynamoDB through its own language.
- const otherConsoleSource=node=>/^(?:duckdb|dynamodb-local)-/u.test(node?.kind??'');
+ const otherSourceOf=node=>{for(let at=node;at;at=at.parent)if(['duckdb-profile','dynamodb-local-profile'].includes(at.kind))return at;};
  function publishConsoleAvailability(){
   const focused=database.selectedDatabaseExplorerItem?.();
   void vscode.commands.executeCommand?.('setContext','rocketbrain.dedicatedConsoleAvailable',Boolean(vscode.workspace.isTrusted&&(
    live.ofNode(focused)||focused?.kind==='dynamodb-local-profile'&&dynamoDbLocalAdapter.session()?.profileId===focused.profileId||
-   manager.list().length>0&&!otherConsoleSource(focused))));
+   manager.list().length>0&&!otherSourceOf(focused))));
  }
  function publishProfiles() {
   void vscode.commands.executeCommand?.('setContext', 'rocketbrain.hasDatabaseProfiles',
@@ -436,28 +431,28 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
  const listSessions = database.profileSessionList || (() => []);
  const mysqlTree = createProfileTree(vscode, { changes: events.event, listProfiles: manager.list,
   activeProfile: database.activeConnectionProfile, listSessions });
- const duckDbSource=duckDbAdapter&&duckdb&&createDuckDbProfileTree(vscode,{adapter:duckDbAdapter,duckdb});
+ const duckDbSource=duckDbAdapter&&duckdb&&createDuckDbProfileTree(vscode,{adapter:duckDbAdapter,options:viewOptions,duckdb});
  const tree = {...mysqlTree,getChildren(parent){
-  if(parent?.kind?.startsWith('duckdb-'))return duckDbSource?.getChildren(parent)||[];
+  if(parent?.children)return parent.children();
   if(parent)return mysqlTree.getChildren(parent);
   const roots=mysqlTree.getChildren();
   return [...roots,...(duckDbSource?.getChildren()||[])];
  }};
- if(sqliteAdapter)database.attachSqliteSource?.(createSqliteProfileTree(vscode,{adapter:sqliteAdapter,sqlite}));
+ if(sqliteAdapter)database.attachSqliteSource?.(createSqliteProfileTree(vscode,{adapter:sqliteAdapter,options:viewOptions,sqlite}));
  if(duckDbSource)database.attachDuckDbSource?.(duckDbSource);
- database.attachSqlServerSource?.(createSqlServerProfileTree(vscode,{adapter:sqlServerAdapter}));
+ database.attachSqlServerSource?.(createSqlServerProfileTree(vscode,{adapter:sqlServerAdapter,options:viewOptions}));
  subscriptions.push(vscode.workspace.onDidCloseTextDocument?.(document=>{
   if(document.uri.scheme===clickhouseProjectionScheme)
    clickhouseProjectionDocuments.delete(document.uri.path.split('/')[1]);
   dynamoDbLocalConsoles.delete(document.uri.toString());
  })||{dispose(){}});
- database.attachOracleSource?.(createOracleProfileTree(vscode,{adapter:oracleAdapter}));
- database.attachH2Source?.(createH2ProfileTree(vscode,{adapter:h2Adapter}));
- database.attachHSQLDBSource?.(createHSQLDBProfileTree(vscode,{adapter:hsqldbAdapter}));
- database.attachDerbySource?.(createDerbyProfileTree(vscode,{adapter:derbyAdapter}));
- database.attachCockroachSource?.(createCockroachProfileTree(vscode,{adapter:cockroachAdapter}));
- database.attachFirebirdSource?.(createFirebirdProfileTree(vscode,{adapter:firebirdAdapter}));
- database.attachClickHouseSource?.(createClickHouseProfileTree(vscode,{adapter:clickhouseAdapter}));
+ database.attachOracleSource?.(createOracleProfileTree(vscode,{adapter:oracleAdapter,options:viewOptions}));
+ database.attachH2Source?.(createH2ProfileTree(vscode,{adapter:h2Adapter,options:viewOptions}));
+ database.attachHSQLDBSource?.(createHSQLDBProfileTree(vscode,{adapter:hsqldbAdapter,options:viewOptions}));
+ database.attachDerbySource?.(createDerbyProfileTree(vscode,{adapter:derbyAdapter,options:viewOptions}));
+ database.attachCockroachSource?.(createCockroachProfileTree(vscode,{adapter:cockroachAdapter,options:viewOptions}));
+ database.attachFirebirdSource?.(createFirebirdProfileTree(vscode,{adapter:firebirdAdapter,options:viewOptions}));
+ database.attachClickHouseSource?.(createClickHouseProfileTree(vscode,{adapter:clickhouseAdapter,options:viewOptions}));
  subscriptions.push(vscode.workspace.registerTextDocumentContentProvider?.(clickhouseProjectionScheme,{
   provideTextDocumentContent(uri){
    if(closed||!vscode.workspace.isTrusted)return '-- ClickHouse projection definition unavailable.';
@@ -492,7 +487,7 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
    return new vscode.Location(uri,new vscode.Position(3,0));
   }catch{return;}
  }})||{dispose(){}});
- database.attachDynamoDbLocalSource?.(createDynamoDbLocalProfileTree(vscode,{adapter:dynamoDbLocalAdapter}));
+ database.attachDynamoDbLocalSource?.(createDynamoDbLocalProfileTree(vscode,{adapter:dynamoDbLocalAdapter,options:viewOptions}));
  let showCatalog;
  async function chooseSession(value) {
   if (value?.profileId && value?.sessionId) return { profileId: value.profileId, sessionId: value.sessionId,
@@ -1124,7 +1119,7 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
    const other=duckDbAdapter?.list().some(row=>row.id===requestedId);
    throw Error(other?'DuckDB opens its own query editor. Use its row in Database Explorer.':'This connection profile no longer exists.');
   }
-  if(!requestedId&&otherConsoleSource(focused))throw Error('Open this data source from Database Explorer to query it.');
+  if(!requestedId&&otherSourceOf(focused))throw Error('Open this data source from Database Explorer to query it.');
   if(!manager.list().length)throw Error('Add a data source before opening a query console.');
   const selected=await choose(value);
   if(!selected)return;
@@ -1264,26 +1259,10 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
   }
   // The row of a data source itself, not of something inside it.
   const consoleSource = node => Boolean(node && !node.parent?.profileId && (node.kind === 'profile' || live.kinds.has(node.kind)));
-  function selectedDialogSource() {
-   const focused=database.selectedDatabaseExplorerItem?.();
-   if(vscode.workspace.isTrusted&&focused?.sourceId&&
-     jdbc?.dialogSourceAdapter?.list().some(row=>row.id===focused.sourceId))
-    return focused.sourceId;
-   if(focused?.kind==='h2-profile'&&h2Adapter.list().some(row=>row.id===focused.profileId))
-    return focused.profileId;
-   if(focused?.kind==='hsqldb-profile'&&hsqldbAdapter.list().some(row=>row.id===focused.profileId))
-    return focused.profileId;
-   if(focused?.kind==='derby-profile'&&derbyAdapter.list().some(row=>row.id===focused.profileId))
-     return focused.profileId;
-   if(focused?.kind==='cockroach-profile'&&cockroachAdapter.list().some(row=>row.id===focused.profileId))
-    return focused.profileId;
-   if(focused?.kind==='firebird-profile'&&firebirdAdapter.list().some(row=>row.id===focused.profileId))
-    return focused.profileId;
-   if(focused?.kind==='clickhouse-profile'&&clickhouseAdapter.list().some(row=>row.id===focused.profileId))
-    return focused.profileId;
-   if(focused?.kind==='dynamodb-local-profile'&&dynamoDbLocalAdapter.list().some(row=>row.id===focused.profileId))
-    return focused.profileId;
-   return selectedSource();
+  /** The data source the focused row belongs to, whatever its engine. */
+  function selectedDialogSource(node=database.selectedDatabaseExplorerItem?.()) {
+   if(node?.kind==='profile')return node.profileId;
+   return vscode.workspace.isTrusted&&(live.ofNode(node)?.id??otherSourceOf(node)?.profileId)||selectedSource();
   }
   captureSource = () => {
    const own = view.visible && view.activeItem?.kind === 'profile' ? view.activeItem : undefined;
@@ -1328,12 +1307,14 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
    const row = manager.list().find(entry => entry.id === id);
    if (row) return vscode.env.clipboard.writeText(row.profile.name);
   });
-  command('rocketbrain.connections.openSelectedConsole', () => {
-   const focused=database.selectedDatabaseExplorerItem?.();
+  const openOtherConsole=source=>source.kind==='duckdb-profile'?vscode.commands.executeCommand('rocketbrain.duckdb.openSavedQuery',{profileId:source.profileId,revision:source.profileRevision}):
+   vscode.commands.executeCommand('rocketbrain.connections.openDedicatedConsole',{profileId:source.profileId});
+  command('rocketbrain.connections.openSelectedConsole', item => {
+   const focused=item??database.selectedDatabaseExplorerItem?.();
    const liveRow=vscode.workspace.isTrusted&&live.ofNode(focused);
    if(liveRow)return vscode.commands.executeCommand('rocketbrain.db.files.openDefaultConsole',{profileId:liveRow.id});
-   if(focused?.kind==='dynamodb-local-profile'&&vscode.workspace.isTrusted)
-    return vscode.commands.executeCommand('rocketbrain.connections.openDedicatedConsole',{profileId:focused.profileId});
+   const other=vscode.workspace.isTrusted&&otherSourceOf(focused);
+   if(other)return openOtherConsole(other);
    const profileId = selectedSource();
    if (profileId && vscode.workspace.isTrusted) {
     return vscode.commands.executeCommand('rocketbrain.db.files.openDefaultConsole',{profileId});
@@ -1347,51 +1328,13 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
   });
   command('rocketbrain.connections.openFocusedDatabaseObject', () => {
    const focused = database.selectedDatabaseExplorerItem?.();
-   if(focused?.kind==='oracle-object'&&focused.objectTarget)return vscode.commands.executeCommand(
-    'rocketbrain.oracle.openObject',focused.objectTarget);
-   if(focused?.kind==='h2-object'&&focused.objectTarget)return vscode.commands.executeCommand(
-    'rocketbrain.h2.openObject',focused.objectTarget);
-   if(focused?.kind==='hsqldb-object'&&focused.objectTarget)return vscode.commands.executeCommand(
-    'rocketbrain.hsqldb.openObject',focused.objectTarget);
-   if(focused?.kind==='derby-object'&&focused.objectTarget)return vscode.commands.executeCommand(
-    'rocketbrain.derby.openObject',focused.objectTarget);
-   if(focused?.kind==='cockroach-object'&&focused.objectTarget)return vscode.commands.executeCommand(
-    'rocketbrain.cockroach.openObject',focused.objectTarget);
-   if(focused?.kind==='h2-profile')return vscode.commands.executeCommand(
-    'rocketbrain.connections.openSelectedConsole');
-   if(focused?.kind==='hsqldb-profile')return vscode.commands.executeCommand(
-    'rocketbrain.connections.openSelectedConsole');
-   if(focused?.kind==='derby-profile')return vscode.commands.executeCommand(
-    'rocketbrain.connections.openSelectedConsole');
-   if(focused?.kind==='cockroach-profile')return vscode.commands.executeCommand(
-    'rocketbrain.connections.openSelectedConsole');
-   if(focused?.kind==='firebird-object')return vscode.commands.executeCommand(
-    'rocketbrain.firebird.openObject',focused.objectTarget);
-   if(focused?.kind==='clickhouse-object')return vscode.commands.executeCommand(
-    'rocketbrain.clickhouse.openObject',focused.objectTarget);
-   if(focused?.kind==='dynamodb-local-table')return vscode.commands.executeCommand(
-    'rocketbrain.dynamodbLocal.openObject',focused.objectTarget);
-   if(focused?.kind==='firebird-profile')return vscode.commands.executeCommand(
-    'rocketbrain.connections.openSelectedConsole');
-   if(focused?.kind==='clickhouse-profile')return vscode.commands.executeCommand(
-    'rocketbrain.connections.openSelectedConsole');
-   if(focused?.kind==='dynamodb-local-profile')return vscode.commands.executeCommand(
-    'rocketbrain.connections.openSelectedConsole');
-   if(focused?.kind==='oracle-profile')return vscode.commands.executeCommand(
-    'rocketbrain.connections.openSelectedConsole');
-   if(focused?.kind==='sqlserver-object')return vscode.commands.executeCommand(
-    'rocketbrain.sqlServer.openObject',focused.objectTarget);
-   if(focused?.kind==='sqlserver-profile')return vscode.commands.executeCommand(
-    'rocketbrain.connections.openSelectedConsole');
-   if(focused?.sourceId&&focused.kind==='jdbc-profile')return vscode.commands.executeCommand(
-    'rocketbrain.connections.openSelectedConsole');
+   if(focused?.objectTarget)return focused.command&&vscode.commands.executeCommand(focused.command.command,...focused.command.arguments);
    if (focused?.kind === 'jdbc-object' &&
        ['rocketbrain.jdbcObjectTable', 'rocketbrain.jdbcObjectView'].includes(focused.contextValue) &&
        vscode.workspace.isTrusted) {
     return vscode.commands.executeCommand('rocketbrain.jdbc.openObjectData', focused);
    }
-   if(focused?.kind==='sqlite-object')return vscode.commands.executeCommand('rocketbrain.sqlite.openSavedObject',focused.objectTarget);
-   if(focused?.kind==='sqlite-profile')return vscode.commands.executeCommand('rocketbrain.connections.openSelectedConsole');
+   if(live.ofNode(focused)||otherSourceOf(focused))return live.kinds.has(focused.kind)||focused===otherSourceOf(focused)?vscode.commands.executeCommand('rocketbrain.connections.openSelectedConsole'):undefined;
    const profileId = selectedSource();
    return profileId ? vscode.commands.executeCommand('rocketbrain.connections.openSelectedConsole') :
     vscode.commands.executeCommand('rocketbrain.openSelectedTable');
@@ -1412,7 +1355,8 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
     if(result?.state!=='retained')await live.close(liveRow);
     return result;
    })();
-   if(focused?.kind==='dynamodb-local-profile'&&vscode.workspace.isTrusted)return dynamoDbLocalAdapter.closeSaved();
+   const other=vscode.workspace.isTrusted&&otherSourceOf(focused);
+   if(other)return other.kind==='duckdb-profile'?vscode.commands.executeCommand('rocketbrain.duckdb.close'):dynamoDbLocalAdapter.closeSaved();
    const profileId = value === undefined ? selectedSource() : value?.kind === 'profile' ? value.profileId : undefined;
    if (!profileId || !vscode.workspace.isTrusted) return;
    const selected = manager.list().find(row => row.id === profileId);
@@ -1420,12 +1364,12 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
    return database.disconnectProfileSource(profileId, risk => askDisconnect(selected.profile.name, risk)).then(result=>{if(result?.state==='disconnected'||result?.state==='already-disconnected')manager.expireSessionPassword(profileId);return result;});
   });
   command('rocketbrain.connections.editSelectedSource', value => {
-   const profileId = value?.sourceId||(['h2-profile','hsqldb-profile','derby-profile','cockroach-profile','firebird-profile','clickhouse-profile','dynamodb-local-profile'].includes(value?.kind)?value.profileId:selectedDialogSource());
+   const profileId = selectedDialogSource(value);
    if (profileId) return vscode.commands.executeCommand('rocketbrain.desktop.dataSourcesDialog',{selectedId:profileId});
   });
   command('rocketbrain.connections.duplicateSelectedSource', value => {
    trusted();
-   const profileId = value?.sourceId||(['h2-profile','hsqldb-profile','derby-profile','cockroach-profile','firebird-profile','clickhouse-profile','dynamodb-local-profile'].includes(value?.kind)?value.profileId:selectedDialogSource());
+   const profileId = selectedDialogSource(value);
    if (!profileId) throw Error('Select a saved data source in Database Explorer.');
    return vscode.commands.executeCommand('rocketbrain.desktop.dataSourcesDialog',
     {selectedId:profileId,startDuplicate:true});
@@ -1433,7 +1377,8 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
   command('rocketbrain.connections.createSourceConsole', () => {
    const focused=database.selectedDatabaseExplorerItem?.(),liveRow=live.ofNode(focused);
    if(liveRow)return newConsole(liveRow.id);
-   if(focused?.kind==='dynamodb-local-profile')return vscode.commands.executeCommand('rocketbrain.connections.openSelectedConsole');
+   const other=otherSourceOf(focused);
+   if(other)return openOtherConsole(other);
    const profileId = selectedSource();
    if (profileId) return newConsole(profileId);
   });
@@ -1450,7 +1395,7 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
  const api={...manager,savedSourceCount,sqliteDialogAdapter:sqliteAdapter,duckDbDialogAdapter:duckDbAdapter,sqlServerDialogAdapter:sqlServerAdapter,
   localDbSetupAdapter:localDbAdapter,
   onDidChangeSources:events.event,
-  liveConsoles:live,
+  otherSourceOf,liveConsoles:live,
   attachSchemaCatalog(catalog){schemaCatalog=catalog;},
    oracleDialogAdapter:oracleAdapter,h2DialogAdapter:h2Adapter,hsqldbDialogAdapter:hsqldbAdapter,derbyDialogAdapter:derbyAdapter,cockroachDialogAdapter:cockroachAdapter,firebirdDialogAdapter:firebirdAdapter,clickhouseDialogAdapter:clickhouseAdapter,dynamoDbLocalDialogAdapter:dynamoDbLocalAdapter,
   openEditor,handle,chooseSchemaComparisonOrigin,captureSource,revealSource,

@@ -8,7 +8,7 @@
   const outputSurface = document.body.dataset.resultSurface === 'output';
   let history = [], visibleResultIds = null, outputOnly = false, currentId = null, editingCell = null, pendingImplicitCell = null, requestSequence = 0;
   let workspaceTrusted = false;
-  let databaseOutputEntries = [], queryPlans = [], activeClientId, clientFilter = 'active', selectedOutputClient, outputClients = new Map();
+  let databaseOutputEntries = [], queryPlans = [], activeClientId, clientFilter = 'active', selectedOutputClient, outputClients = new Map(), clientSessions = {};
   let showOutputTimestamp = true, consoleSoftWrap = false;
   const planViewState = new Map();
   let renderedWindow, scrollTop = 0;
@@ -548,6 +548,8 @@
     outputControls.setAttribute('role', 'toolbar');
     outputControls.setAttribute('aria-label', 'Output actions');
     tool(outputControls, 'database-output-transaction', 'Tx: Auto', 'Tx', (event, button) => openOutputTransactionMenu(button), { popup: true, word: true });
+    tool(outputControls, 'database-output-commit', 'Commit', '✓', () => endOutputTransaction('commit'));
+    tool(outputControls, 'database-output-rollback', 'Roll back', '↺', () => endOutputTransaction('rollback'));
     tool(outputControls, 'database-output-cancel', 'Cancel Running Statements', '■', () => cancelOutputClient());
     tool(outputControls, 'database-output-restore-layout', 'Restore Default Layout', '◫', () => restoreOutputLayout());
     const outputBody = document.createElement('div'), outputSide = document.createElement('div');
@@ -598,14 +600,30 @@
   function syncOutputPaneTools() {
     const transaction = $('database-output-transaction'), log = $('database-output-log');
     if (!transaction) return;
-    const record = outputClientRecord(), label = 'Tx: ' + (record?.sessionState?.autocommit === false ? 'Manual' : 'Auto');
+    const record = outputClientRecord(), session = outputClientSession(), manual = session?.autocommit === false;
+    const label = 'Tx: ' + (manual ? 'Manual' : 'Auto');
     transaction.title = label;
     transaction.setAttribute('aria-label', label);
-    transaction.disabled = !(record?.hasQueryEditor && record.sessionState && record.state !== 'running' && workspaceTrusted);
+    const idle = Boolean(session && !session.running && record?.state !== 'running' && workspaceTrusted);
+    // DataGrip lets the mode change only between transactions, and shows Commit and Roll back in Manual mode.
+    transaction.disabled = !idle || session.inTransaction === true;
+    for (const id of ['database-output-commit', 'database-output-rollback']) {
+      $(id).hidden = !manual;
+      $(id).disabled = !idle || session.inTransaction !== true;
+    }
     $('database-output-cancel').disabled = !(record?.state === 'running' && record.canCancelQuery);
     // Like IntelliJ's Scroll to End toggle, it is on while the log shows its last line.
     const atEnd = log.scrollHeight > log.clientHeight && log.scrollHeight - log.clientHeight - log.scrollTop < 4;
     $('database-output-scroll-end').setAttribute('aria-pressed', String(atEnd));
+  }
+  /** The transaction state of the client Output shows, also before its first statement. */
+  function outputClientSession() {
+    const id = selectedClientId(), record = outputClientRecord();
+    return (id && clientSessions[id]) ?? (record?.hasQueryEditor ? record.sessionState : undefined);
+  }
+  function endOutputTransaction(action) {
+    const clientId = selectedClientId() ?? outputClientRecord()?.clientId;
+    if (clientId) vscode.postMessage({ type: 'endOutputTransaction', clientId, action });
   }
   function toggleOutputScrollToEnd() {
     const log = $('database-output-log');
@@ -628,10 +646,10 @@
     if (record?.state === 'running' && record.canCancelQuery) vscode.postMessage({ type: 'cancelResultQuery', id: record.id });
   }
   function openOutputTransactionMenu(anchor) {
-    const record = outputClientRecord();
-    if (!record?.sessionState) return;
-    const manual = record.sessionState.autocommit === false;
-    const choose = mode => vscode.postMessage({ type: 'setOutputTransactionMode', id: record.id, mode });
+    const session = outputClientSession(), clientId = selectedClientId() ?? outputClientRecord()?.clientId;
+    if (!session || !clientId) return;
+    const manual = session.autocommit === false;
+    const choose = mode => vscode.postMessage({ type: 'setOutputTransactionMode', clientId, mode });
     openToolbarMenu(anchor, 'Transaction Mode', [['#', 'Transaction Mode'],
       ['Auto', { checked: !manual, action: () => { if (manual) choose('auto'); } }],
       ['Manual', { checked: manual, action: () => { if (!manual) choose('manual'); } }],
@@ -952,7 +970,7 @@
     if (outputSurface) tabs.push({ element: $('database-output-show-output'), label: 'Output', selected: pane === 'output', show: () => showDatabaseOutput(true, true) });
     for (const record of visibleHistory()) {
       const element = $('query-result-' + record.id);
-      if (element && !element.disabled) tabs.push({ element, label: record.tabName || 'Result ' + record.id, selected: pane === 'result' && record.id === currentId,
+      if (element && !element.disabled) tabs.push({ element, label: record.tabName || record.tableLabel || 'Result ' + record.id, selected: pane === 'result' && record.id === currentId,
         show: focusGrid => { element.click(); if (focusGrid) ($('grid').querySelector('[data-result-cell][tabindex="0"]') || $('result-content')).focus({ preventScroll: true }); } });
     }
     if (outputSurface && !$('database-output-show-plan').disabled) tabs.push({ element: $('database-output-show-plan'), label: 'Query Plan', selected: pane === 'plan',
@@ -1359,11 +1377,11 @@
     const button = $('database-output-client-button');
     if (!button) return;
     const id = selectedClientId(), client = id && clients.get(id);
-    const last = id && history.findLast(record => record.clientId === id && record.result && Number.isFinite(Number(record.result.durationMs)));
+    const last = id && history.findLast(record => record.clientId === id && Number.isFinite(record.elapsedMs ?? Number(record.result?.durationMs)));
     const name = document.createElement('span'), time = document.createElement('span'), arrow = document.createElement('span');
     name.textContent = client?.label || (clientFilter === 'all' ? 'All clients' : 'No client');
     time.className = 'output-client-time';
-    time.textContent = last ? Math.round(Number(last.result.durationMs)) + ' ms' : '';
+    time.textContent = last ? duration(last.elapsedMs ?? Number(last.result.durationMs)) : '';
     arrow.setAttribute('aria-hidden', 'true');
     arrow.textContent = '▾';
     button.replaceChildren(name, time, arrow);
@@ -1423,12 +1441,18 @@
         connected.append('Connected');
         item.append(connected);
       }
+      if (entry.status === 'note') {
+        const note = line('database-output-message', entry.timestamp);
+        note.append(entry.message);
+        item.append(note); items.append(item);
+        continue;
+      }
       const statement = line('database-output-statement', entry.timestamp);
       const prompt = document.createElement('span'), sql = document.createElement('span');
       prompt.className = 'database-output-prompt';
       prompt.textContent = (entry.schema || entry.sourceLabel || '') + '> ';
       sql.className = 'database-output-sql';
-      sql.textContent = entry.sql;
+      sql.append(...sqlParts(entry.sql));
       statement.append(prompt, sql);
       item.append(statement);
       if (entry.status !== 'running') {
@@ -1443,6 +1467,32 @@
     $('database-output-empty').hidden = entries.length > 0;
     $('database-output-clear').disabled = entries.length === 0;
     syncOutputPaneTools();
+  }
+  const SQL_WORDS = new Set(('add all alter analyze and any as asc attach begin between bigint binary blob boolean by call cascade case cast char character check collate column commit conflict ' +
+    'constraint create cross current_date current_time current_timestamp cursor database date datetime decimal declare default delete desc describe detach distinct do double drop each else end ' +
+    'escape except exec execute exists explain false fetch float for foreign from full function generated grant group having identity if ignore in index inner insert int integer intersect into is ' +
+    'join json key language left like limit materialized merge natural no not null nulls numeric offset on or order outer over partition pragma precision primary procedure real recursive references ' +
+    'rename replace restrict returning returns revoke right rollback row rows schema select sequence set show smallint start table temp temporary text then time timestamp tinyint to transaction ' +
+    'trigger true truncate type union unique unsigned update use using vacuum values varchar view when where while window with without').split(' '));
+  /** A statement in the colors of the editor: key words, strings, numbers and comments. */
+  function sqlParts(text) {
+    const parts = [], found = /(--[^\n]*|\/\*[\s\S]*?(?:\*\/|$))|('(?:[^']|'')*'?)|("(?:[^"]|"")*"?|`[^`]*`?|\[[^\]\n]*\])|(\b\d+(?:\.\d+)?\b)|([A-Za-z_][\w$]*)/gu;
+    const put = (className, value) => { const span = document.createElement('span'); span.className = className; span.textContent = value; parts.push(span); };
+    let from = 0;
+    for (const match of String(text).matchAll(found)) {
+      const kind = match[1] ? 'sql-comment' : match[2] ? 'sql-string' : match[4] ? 'sql-number' : match[5] && SQL_WORDS.has(match[5].toLowerCase()) ? 'sql-word' : '';
+      if (!kind) continue;
+      if (match.index > from) parts.push(text.slice(from, match.index));
+      put(kind, match[0]);
+      from = match.index + match[0].length;
+    }
+    if (from < text.length) parts.push(text.slice(from));
+    return parts;
+  }
+  /** 329 ms, 1 s 38 ms, 2 m 43 s 593 ms. */
+  function duration(ms) {
+    const all = Math.max(0, Math.round(ms)), minutes = Math.floor(all / 60000), seconds = Math.floor(all % 60000 / 1000);
+    return [minutes && minutes + ' m', (minutes || seconds) && seconds + ' s', all % 1000 + ' ms'].filter(Boolean).join(' ');
   }
   function outputTimestamp(value) {
     const date = new Date(value);
@@ -1720,7 +1770,9 @@
     control.value = selected ?? '';
   }
   const text = value => value === null ? 'NULL' : typeof value === 'object' ? JSON.stringify(value) : Object.is(value, -0) ? '-0' : String(value);
-  const visibleHistory = () => outputOnly ? [] : visibleResultIds ? history.filter(row => visibleResultIds.has(row.id)) : history;
+  // In the tool window only a statement with rows gets a tab; what the others did is in Output.
+  const withoutTab = row => outputSurface && row.hasQueryEditor && !row.result?.columns?.length;
+  const visibleHistory = () => outputOnly ? [] : history.filter(row => !withoutTab(row) && (!visibleResultIds || visibleResultIds.has(row.id)));
   const current = () => visibleHistory().find(row => row.id === currentId) || visibleHistory().at(-1);
   function draft(record) {
     const key = record.result?.edit?.modelId;
@@ -5664,7 +5716,7 @@
     const restore = list.contains(previous) && previous !== list;
     const focused = restore ? previous.id : undefined;
     list.replaceChildren(...visibleHistory().map(record => {
-      const button = document.createElement('button'), label = record.tabName || 'Result ' + record.id;
+      const button = document.createElement('button'), label = record.tabName || record.tableLabel || 'Result ' + record.id;
       const selected = record.id === currentId;
       button.id = 'query-result-' + record.id;
       button.textContent = label + (record.state === 'running' ? ' …' : record.state === 'error' ? ' !' : '');
@@ -5933,7 +5985,13 @@
     send('scrollTable', { direction, modelId: record.result.edit.modelId });
   }
   window.addEventListener('message', event => {
+    if (event.data?.type === 'clientSessions') {
+      clientSessions = event.data.sessions ?? {};
+      syncOutputPaneTools();
+      return;
+    }
     if (event.data?.type === 'databaseOutput') {
+      if (event.data.sessions) clientSessions = event.data.sessions;
       if (Array.isArray(event.data.entries)) databaseOutputEntries = event.data.entries;
       showOutputTimestamp = event.data.showTimestamp === true;
       // A changed Use soft wraps in console setting rewraps the log; a Soft-Wrap press stays until the setting changes again.
@@ -6116,7 +6174,8 @@
       applyGridAppearance();
       if (positionChanged) positionPagination();
     }
-    if (event.data.showResults) { clientFilter = 'active'; showDatabaseOutput(false); }
+    if (event.data.showResults) clientFilter = 'active';
+    const wasWaiting = withoutTab(history.find(record => record.id === event.data.selectedResultId) ?? {});
     const previous = visibleHistory().at(-1)?.id, keepEditor = editingCell || current()?.result?.edit && !current().readOnly;
     history = event.data.history;
     outputOnly = event.data.outputOnly === true;
@@ -6125,6 +6184,12 @@
     visibleResultIds = Array.isArray(event.data.visibleResultIds) ? new Set(event.data.visibleResultIds) : null;
     const visible = visibleHistory();
     if (outputOnly) showDatabaseOutput(true);
+    else {
+      const asked = history.find(record => record.id === event.data.selectedResultId);
+      // A running statement leaves the pane as it is, or shows Output where no tab is open. Its rows show their tab.
+      if (asked && withoutTab(asked)) { if (!visible.length) showDatabaseOutput(true); }
+      else if (event.data.showResults || asked && wasWaiting && asked.clientId === event.data.activeClientId && !editingCell) showDatabaseOutput(false);
+    }
     activeClientId = event.data.activeClientId;
     renderClientSelector();
     renderDatabaseOutput();

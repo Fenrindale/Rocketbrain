@@ -11,6 +11,7 @@ const { createDataSourceDialogSession } = require('../src/db/data-source-dialog-
 const { createSqliteDialogAdapter } = require('../src/db/sqlite-dialog-adapter');
 const { createSqliteProfileTree } = require('../src/db/sqlite-profile-tree');
 const { registerSqliteFile } = require('../src/db/sqlite-file-vscode');
+const { rowsBelow } = require('./helpers/tree-rows');
 
 const noop = () => ({ dispose() {} });
 
@@ -129,7 +130,7 @@ test('SQLite F4 consoles never execute on another selected or reopened owned fil
     'Alt+Enter in the console knows the tables of the opened snapshot');
   const tree = createSqliteProfileTree(vscode, { adapter, sqlite });
   const root = tree.getChildren().find(item => item.label === 'Owned A');
-  const children = await tree.getChildren(root);
+  const children = await rowsBelow(tree, root);
   assert.equal(children.some(item => item.label === 'probe'), true);
 
   // The consoles of the opened copy, which Open SQLite File still has.

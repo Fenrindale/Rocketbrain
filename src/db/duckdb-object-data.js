@@ -41,7 +41,7 @@ async function duckDbObjectTableRequest({ adapter, duckdb, target }) {
   const key = JSON.stringify(['duckdb', row.id, row.revision, session.sessionToken,
     object.schema, object.kind, object.name]);
   return {
-    key, table: object.name, sql, source: row.profile.name,
+    key, table: object.name, kind: object.kind, sql, source: row.profile.name,
     async load() {
       await currentDuckDbObject({ adapter, duckdb, target });
       const started = performance.now();

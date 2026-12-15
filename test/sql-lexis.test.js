@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { driverText, words, unfilteredChange, parameters, withParameters, countRows } = require('../src/db/sql-lexis');
+const { driverText, words, unfilteredChange, describeStatement, parameters, parameterContext, withParameters, countRows } = require('../src/db/sql-lexis');
 const { splitVisibleStatements } = require('../src/db/query-execution-settings');
 
 const split = (dialect, text) => splitVisibleStatements(text, { dialect }).map(item => item.sql.replace(/\s+/gu, ' ').trim());
@@ -46,11 +46,26 @@ test('an UPDATE or DELETE without a WHERE of its own is found', () => {
   assert.equal(unfilteredChange("-- delete from t\nselect 'update t'", 'sqlite'), undefined);
 });
 
-test('placeholders are found outside quotes, and values are written as literals', () => {
+test('placeholders are found outside quotes, and their values go in as they were typed', () => {
   assert.deepEqual(parameters("select :a, '?', x::int, ?, a ?| b, ':no', :b_1 where t = ?", 'postgresql').map(item => item.key), ['a', '1', 'b_1', '2']);
-  const given = { a: '5', b: "it's", c: null };
+  const given = { a: '5', b: "'it''s'", c: null };
   assert.equal(withParameters("select :a, :b, :c, ':a'", 'postgresql', item => given[item.key]), "select 5, 'it''s', NULL, ':a'");
-  assert.equal(withParameters('select :p', 'clickhouse', () => 'a\\b'), "select 'a\\\\b'");
+  assert.equal(withParameters('select * from box where label = :name', 'sqlite', () => 'keep'), 'select * from box where label = keep');
+});
+
+test('the context of a placeholder is the expression around it', () => {
+  const context = (sql, dialect = 'mysql') => parameters(sql, dialect).map(item => parameterContext(sql, item, dialect));
+  assert.deepEqual(context('select * from box where label = :name'), ['label = _']);
+  assert.deepEqual(context('select * from t where a = ?\n  and b >  ? + 1 order by c'), ['a = _', 'b > _ + 1']);
+  assert.deepEqual(context('insert into a(b) values (:v, :w)'), ['', '']);
+});
+
+test('a console knows of a statement only whether it may write and what it changes without a WHERE', () => {
+  assert.deepEqual(describeStatement('select 1', 'mysql'), { sql: 'select 1', first: 'SELECT', mayWrite: false });
+  assert.equal(describeStatement("call refill('a')", 'mysql').mayWrite, true);
+  assert.equal(describeStatement('-- note\nuse shop', 'mysql').first, 'USE');
+  assert.equal(describeStatement('delete from box', 'mysql').unboundedDml.command, 'DELETE');
+  assert.equal(describeStatement('delete from box where id = 1', 'mysql').unboundedDml, undefined);
 });
 
 test('Count Rows wraps queries only', () => {

@@ -5,8 +5,18 @@
 const { Worker, isMainThread, parentPort, workerData } = require('node:worker_threads');
 const readline = require('node:readline');
 
+const { sqliteOutline } = require('./sqlite-outline');
 const CLIP = 512 * 1024;
 const SYSTEM = /^sqlite_/iu;
+// The result codes of sqlite3.h in their order.
+const CODES = ['OK', 'ERROR', 'INTERNAL', 'PERM', 'ABORT', 'BUSY', 'LOCKED', 'NOMEM', 'READONLY', 'INTERRUPT', 'IOERR', 'CORRUPT', 'NOTFOUND', 'FULL', 'CANTOPEN', 'PROTOCOL', 'EMPTY', 'SCHEMA',
+  'TOOBIG', 'CONSTRAINT', 'MISMATCH', 'MISUSE', 'NOLFS', 'AUTH', 'FORMAT', 'RANGE', 'NOTADB'];
+/** [1] [SQLITE_ERROR] SQL logic error (no such table: box): the code, its name, what SQLite calls it, and what was wrong. */
+function serverWords({ errcode, errstr, message }) {
+  const code = errcode & 255, name = CODES[code];
+  if (!errcode || !name) return message;
+  return `[${code}] [SQLITE_${name}] ${!errstr || errstr === message ? message : `${errstr} (${message})`}`;
+}
 
 function database() {
   const { DatabaseSync } = require('node:sqlite');
@@ -61,6 +71,7 @@ function database() {
     readonly({ on }) { db.exec('PRAGMA query_only = ' + (on ? 'ON' : 'OFF')); queryOnly = Boolean(on); },
     isolation() {},
     schemas: () => ({ names: all('PRAGMA database_list').map(item => ({ name: item.name, catalog: null })) }),
+    outline: () => ({ outline: sqliteOutline(all) }),
     tables: ({ schema, limit }) => {
       const found = all('PRAGMA table_list').filter(item => (!schema || item.schema === schema) && !SYSTEM.test(item.name)).sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
       return { tables: found.slice(0, limit).map(item => ({ catalog: null, schema: item.schema, name: item.name, kind: item.type === 'view' ? 'VIEW' : 'TABLE', comment: '' })), truncated: found.length > limit };
@@ -82,7 +93,7 @@ function database() {
     let answer;
     Atomics.store(stop, 0, 0);
     try { answer = actions[action](values ?? {}) ?? {}; }
-    catch (error) { answer = { error: { message: error.message, code: error.code === 'ROCKETBRAIN_CANCELLED' ? error.code : 'ROCKETBRAIN_DATABASE', vendorCode: error.errcode ?? 0 } }; }
+    catch (error) { answer = { error: { message: serverWords(error), code: error.code === 'ROCKETBRAIN_CANCELLED' ? error.code : 'ROCKETBRAIN_DATABASE', vendorCode: error.errcode ?? 0 } }; }
     parentPort.postMessage(JSON.stringify({ id, ...answer, state: state() }));
   });
 }

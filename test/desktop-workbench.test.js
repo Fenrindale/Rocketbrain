@@ -185,8 +185,9 @@ test('managed SQL consoles alone replace breadcrumbs with working local controls
   assert.deepEqual(toolbar.children.filter(child => child.tag === 'button').map(child =>
     child.getAttribute('aria-label')), ['Execute Ctrl+Enter', 'Explain',
     'Browse Query History Ctrl+Alt+E', 'View Parameters', 'Query Execution Settings',
-    'In-Editor Results', 'Tx Auto', 'Cancel Running Statements Ctrl+F2', 'Playground',
+    'In-Editor Results', 'Tx: Auto', 'Commit Ctrl+Alt+Shift+Enter', 'Roll back', 'Cancel Running Statements Ctrl+F2', 'Playground',
     'Write, Explain, or Improve SQL with AI (Double Ctrl)', 'rocketbrain_fixture']);
+  assert.deepEqual([button('Commit Ctrl+Alt+Shift+Enter').hidden, button('Roll back').hidden], [true, true], 'Auto mode has no transaction to end');
   assert.equal(button('Write, Explain, or Improve SQL with AI (Double Ctrl)').disabled, true);
   button('Playground').click();
   const resolveMenu = workbench.root.querySelector('.rb-sql-console-resolve-menu');
@@ -228,7 +229,7 @@ test('managed SQL consoles alone replace breadcrumbs with working local controls
   await flush();
   assert.ok(workbench.events.some(event => event[1] === 'rocketbrain.sql.measurePlan' &&
     event[2]?.toString() === 'console-a'));
-  button('Tx Auto').click(); await flush();
+  button('Tx: Auto').click(); await flush();
   const menu = workbench.root.querySelector('.rb-sql-console-menu');
   assert.match(workbench.root.querySelector('.rb-workbench-style').textContent,
     /\.rb-sql-console-menu \{[^}]*width: 180px; min-width: 180px; max-width: 180px/u);
@@ -243,7 +244,7 @@ test('managed SQL consoles alone replace breadcrumbs with working local controls
   assert.equal(menu.children.find(child => child.textContent === 'Database Default').title,
     'Effective server isolation: REPEATABLE READ');
   observed.transactionIsolationSelection = 'explicit';
-  button('Tx Auto').click(); await flush();
+  button('Tx: Auto').click(); await flush();
   const explicitMenu = workbench.root.querySelector('.rb-sql-console-menu');
   assert.equal(checked(explicitMenu, 'Database Default'), 'false');
   assert.equal(checked(explicitMenu, 'Repeatable Read'), 'true');
@@ -252,10 +253,22 @@ test('managed SQL consoles alone replace breadcrumbs with working local controls
     [{ observed, enabled: false }]);
   observed.autocommit = false;
   workbench.updateContext('rocketbrain.sqlToolbarAutocommit', false);
-  assert.ok(button('Tx Manual'));
-  button('Tx Manual').click(); await flush();
+  assert.ok(button('Tx: Manual'));
+  button('Tx: Manual').click(); await flush();
   assert.equal(workbench.root.querySelector('.rb-sql-console-menu').children.at(-1).textContent,
     'Changes remain pending until you commit or roll back');
+  const [commit, rollback] = [button('Commit Ctrl+Alt+Shift+Enter'), button('Roll back')];
+  assert.deepEqual([commit.hidden, commit.disabled, rollback.disabled, button('Tx: Manual').disabled], [false, true, true, false]);
+  workbench.updateContext('rocketbrain.sqlToolbarPendingTransaction', true);
+  assert.deepEqual([commit.disabled, rollback.disabled, button('Tx: Manual').disabled], [false, false, true], 'the mode waits for the end of the transaction');
+  rollback.click(); await flush();
+  assert.ok(workbench.events.some(event => event[1] === 'rocketbrain.rollback'));
+  workbench.updateContext('rocketbrain.sqlToolbarPendingTransaction', false);
+  observed.isolationLevels = false;
+  button('Tx: Manual').click(); await flush();
+  assert.deepEqual(workbench.root.querySelector('.rb-sql-console-menu').children.map(child => child.textContent).filter(Boolean),
+    ['Transaction Mode', 'Auto', 'Manual', 'Changes remain pending until you commit or roll back'], 'SQLite has no isolation levels to choose');
+  delete observed.isolationLevels;
   observed.autocommit = true;
   workbench.updateContext('rocketbrain.sqlToolbarAutocommit', true);
   workbench.updateContext('rocketbrain.sqlToolbarCanCancel', true);
@@ -264,7 +277,7 @@ test('managed SQL consoles alone replace breadcrumbs with working local controls
   assert.ok(workbench.events.some(event => event[1] === 'rocketbrain.cancelQuery'));
   assert.ok(workbench.events.some(event => event[1] === 'rocketbrain.results.enableInEditorForFile'));
   delayedState = new Promise(resolve => { releaseState = resolve; });
-  button('Tx Auto').click();
+  button('Tx: Auto').click();
   settings.activeEditor = { resource: { toString: () => 'console-b' } };
   releaseState(observed); await flush();
   assert.equal(workbench.root.querySelector('.rb-sql-console-menu'), undefined,
@@ -294,7 +307,7 @@ test('managed SQL Parameters auxiliary window confirms values and uses Execute o
     'rocketbrain.sql.inspectParameters': request => {
       calls.push(['inspect', request]);
       return { reviewId: 'review-1', rows: [{ key: 'rb_probe_param', name: 'rb_probe_param',
-        statementKind: 'SELECT', displayValue: savedValue }] };
+        context: 'label = _', displayValue: savedValue }] };
     },
     'rocketbrain.sql.setParameterValue': input => { calls.push(['set', input]); savedValue = input.value; return true; },
     'rocketbrain.sql.confirmParameters': input => { calls.push(['confirm', input]); return true; },
@@ -325,7 +338,7 @@ test('managed SQL Parameters auxiliary window confirms values and uses Execute o
   assert.match(latest().container.querySelector('.rb-workbench-style').textContent,
     /\.rb-sql-parameters-window \.rb-sql-parameters-dialog \{[^}]*height: 100%/u);
   const fields = dialog.children[1].children[0].children;
-  assert.deepEqual(fields.map(child => child.textContent), ['rb_probe_param', 'SELECT', '<null>']);
+  assert.deepEqual(fields.map(child => child.textContent), ['rb_probe_param', 'label = _', '<null>']);
   fields[2].click();
   const input = fields[2].children[0]; input.value = 'safe probe';
   dialog.children[2].children[1].click();
@@ -345,6 +358,19 @@ test('managed SQL Parameters auxiliary window confirms values and uses Execute o
   assert.equal(calls.at(-1)[0], 'cancel');
 
   const executeRequest = { resource, sql: 'SELECT :rb_probe_param;', purpose: 'execute' };
+  savedValue = '<null>';
+  const emptyExecute = workbench.commands.executeCommand('rocketbrain.desktop.parametersDialog', executeRequest);
+  await flush();
+  const [status, execute, close] = backdrop().children[0].children[2].children;
+  const value = backdrop().children[0].children[1].children[0].children[2].children[0];
+  assert.equal(value.tag, 'input', 'the first value without a text waits for one');
+  assert.deepEqual([status.tag, execute.textContent, execute.disabled], ['span', 'Execute', true]);
+  value.value = '7'; value.listeners.get('input')({});
+  assert.equal(execute.disabled, false);
+  close.click();
+  assert.equal(await emptyExecute, false);
+  savedValue = 'safe probe';
+
   const firstExecute = workbench.commands.executeCommand('rocketbrain.desktop.parametersDialog', executeRequest);
   await flush();
   const executionDialog = backdrop()?.children[0];
@@ -5538,17 +5564,31 @@ test('IDEA Navigation Bar defaults to the status bar and View placement changes 
   await reopened.commands.executeCommand('rocketbrain.desktop.navigationBar.status');
   assert.equal(reopened.statusItems.children[0].hidden, false);
   reopened.updateContext('rocketbrain.workspaceMode', 'datagrip');
-  assert.equal(reopened.statusItems.children[0].hidden, true);
+  assert.equal(reopened.statusItems.children[0].hidden, false, 'DataGrip shows the path in its status bar too');
+});
+
+test('the Navigation Bar places query consoles and table data below their data source', async () => {
+  const resource = { scheme: 'file', path: '/storage/query-consoles/4f/console.sql', toString: () => 'file:/console.sql' };
+  const settings = { activeEditor: { resource, getName: () => 'console [second.sqlite]' } };
+  const workbench = createWorkbench('datagrip', false, 1, [], settings);
+  workbench.updateContext('rocketbrain.dbFiles.managedConsoleActive', true);
+  const bar = workbench.statusItems.children[0], labels = () => bar.children.filter(child => child.tag === 'button').map(child => child.textContent);
+  assert.deepEqual(labels(), ['Database Consoles', 'second.sqlite', 'console [second.sqlite]']);
+  bar.children[0].click(); await flush();
+  assert.ok(workbench.events.some(event => event[0] === 'open-view' && event[1] === 'rocketbrain.databases'));
+  settings.activeEditor = { resource: { scheme: 'webview-panel', path: 'webview-rocketbrain.tableData-1' }, getName: () => 'crate' };
+  workbench.updateContext('rocketbrain.dbFiles.managedConsoleActive', false);
+  assert.equal(bar.hidden, true, 'a page without a place has no path');
+  workbench.updateContext('rocketbrain.navigationPath', JSON.stringify(['Database', 'second.sqlite', 'main', 'tables', 'crate']));
+  assert.deepEqual(labels(), ['Database', 'second.sqlite', 'main', 'tables', 'crate']);
+  assert.equal(bar.hidden, false);
 });
 
 test('DataGrip managed table DDL shows its clickable object path at the bottom', async () => {
   const resource = { scheme: 'rocketbrain-object-source',
     path: '/Database/RB Maria 01630/rocketbrain_fixture/tables/departments',
     query: 'rbDdlProfile=RB Maria 01630' };
-  const profileStorage = new Map([['rocketbrain.workbench.navigationBarPlacement.v1', 'top']]);
-  const workbench = createWorkbench('datagrip', false, 1, [], {
-    activeEditor: { resource }, profileStorage,
-  });
+  const workbench = createWorkbench('datagrip', false, 1, [], { activeEditor: { resource } });
   const bar = workbench.statusItems.children[0];
   assert.equal(bar.hidden, false);
   assert.equal(bar.parentElement, workbench.statusItems, 'DataGrip DDL path stays in the status bar');
@@ -5556,16 +5596,10 @@ test('DataGrip managed table DDL shows its clickable object path at the bottom',
     ['Database', 'RB Maria 01630', 'rocketbrain_fixture', 'tables', 'departments']);
   bar.children.find(child => child.textContent === 'tables').click(); await flush();
   assert.ok(workbench.events.some(event => event[0] === 'open-view' && event[1] === 'rocketbrain.databases'));
-  bar.children.find(child => child.textContent === 'departments').click(); await flush();
-  assert.ok(workbench.events.some(event => event[0] === 'open-editor' && event[1].resource === resource));
-
-  for (const invalid of [
-    { scheme: 'rocketbrain-object-source', path: resource.path, query: '' },
-    { scheme: 'file', path: '/project/query.sql' },
-  ]) {
-    const ordinary = createWorkbench('datagrip', false, 1, [], { activeEditor: { resource: invalid } });
-    assert.equal(ordinary.statusItems.children[0].hidden, true);
-  }
+  const unplaced = createWorkbench('datagrip', false, 1, [], { activeEditor: { resource: { scheme: 'rocketbrain-object-source', path: resource.path, query: '' } } });
+  assert.equal(unplaced.statusItems.children[0].hidden, true);
+  const ordinary = createWorkbench('datagrip', false, 1, [], { activeEditor: { resource: { scheme: 'file', path: '/project/query.sql' } } });
+  assert.equal(ordinary.statusItems.children[0].hidden, false);
 });
 
 test('View Appearance Status Bar Widgets lists the recorded widgets and toggles the entries behind them', async () => {
@@ -6344,15 +6378,14 @@ test('IDEA right Database Explorer opens its tree, closes, and restores independ
   assert.equal(restarted.visible.get(0), 'workbench.view.extension.rocketbrain');
 });
 
+const explorerOptions = { groups: [{ title: 'View in Groups', rows: [{ label: 'Schema Objects', id: 'groupSchemaObjects', value: true }, null, { label: 'Sort Folders and Data Sources', id: 'sortSources', value: false }] },
+  { title: 'Show Elements', rows: [{ label: 'Virtual Objects', id: null, value: true }] }], kinds: [{ kind: 'table', label: 'Table', shown: true }, { kind: 'view', label: 'View', shown: false }] };
+const optionRows = menu => menu.children.map(row => row.attributes.get('role') === 'separator' ? '-' : row.textContent);
+
 test('IDEA right Database Explorer opens View Options in its toolbar menu', async () => {
   const workbench = createWorkbench('intellij', false, 1, [], {
     auxiliaryPaneTitles: ['Database Explorer'], databaseViewOptionsAction: true,
-    externalCommands: { 'rocketbrain.schemaCatalog.viewOptions': request => {
-      assert.equal(request.operation, 'snapshot');
-      return { active: true, offer: { generation: 1 }, kinds: [{ kind: 'table', label: 'Tables' }],
-        options: { hiddenKinds: [], groupSchemaObjects: true, allNamespaces: false,
-          showEmptyGroups: true, commentsInsteadOfDetails: false, schemaRefreshTime: false } };
-    } },
+    externalCommands: { 'rocketbrain.schemaCatalog.viewOptions': request => { assert.equal(request.operation, 'snapshot'); return structuredClone(explorerOptions); } },
   });
   await flush();
   workbench.javaRightTools.children.find(child =>
@@ -6367,11 +6400,8 @@ test('IDEA right Database Explorer opens View Options in its toolbar menu', asyn
     stopImmediatePropagation() {} });
   await flush(); await flush();
   assert.equal(intercepted, true);
-  const menu = workbench.root.children.find(child =>
-    child.className.includes('rb-database-view-options-menu'));
-  assert.ok(menu, 'the Java right toolbar opens the same anchored View Options menu');
-  assert.deepEqual(menu.children.map(row => row.children[0].textContent),
-    ['Filter', 'View in Groups', 'Show Elements', 'Node Details']);
+  const menu = workbench.root.children.find(child => child.attributes?.get('aria-label') === 'Database Explorer View Options');
+  assert.deepEqual(optionRows(menu), ['Filter', '-', 'View in Groups', 'Schema Objects', '-', 'Sort Folders and Data Sources', '-', 'Show Elements', 'Virtual Objects']);
 });
 
 test('a pre-right-rail default Java profile migrates Database Explorer without changing a custom layout', async () => {
@@ -6750,90 +6780,23 @@ test('DataGrip Explorer keeps one visible title while retaining its view action 
   assert.equal(explorerHeader.classList.contains('rb-database-explorer-header'), true);
 });
 
-test('Database Explorer toolbar View Options opens anchored functional submenus', async () => {
-  const options = { hiddenKinds: [], groupSchemaObjects: true, allNamespaces: false,
-    showEmptyGroups: true, commentsInsteadOfDetails: false, schemaRefreshTime: false };
+test('a row of View Options changes its option and one without an effect is disabled', async () => {
   const calls = [];
-  let generation = 1;
   const workbench = createWorkbench('datagrip', false, 1, [], {
     sidebarPaneTitles: ['Database Explorer'], databaseViewOptionsAction: true,
-    externalCommands: { 'rocketbrain.schemaCatalog.viewOptions': request => {
-      calls.push(request);
-      if (request.operation === 'snapshot') return { active: true, offer: { generation },
-        kinds: [{ kind: 'table', label: 'Tables' }, { kind: 'view', label: 'Views' }],
-        options: structuredClone(options) };
-      assert.equal(request.offer.generation, generation);
-      if (request.id === 'filterKinds') options.hiddenKinds = [...request.hiddenKinds];
-      else options[request.id] = request.value;
-      generation++;
-      return request.value;
-    } },
+    externalCommands: { 'rocketbrain.schemaCatalog.viewOptions': request => { calls.push(request); return request.operation === 'snapshot' ? structuredClone(explorerOptions) : request.value; } },
   });
   await flush();
   const pane = workbench.part('workbench.parts.sidebar').querySelectorAll('.monaco-pane-view .pane-header')[0];
   const action = pane.children.find(child => child.className === 'actions').children[0];
-  let intercepted = false;
-  pane.listeners.get('click')({ target: action, preventDefault() { intercepted = true; },
-    stopImmediatePropagation() {} });
+  const open = async () => { pane.listeners.get('click')({ target: action, preventDefault() {}, stopImmediatePropagation() {} }); await flush(); await flush();
+    return workbench.root.children.find(child => child.attributes?.get('aria-label') === 'Database Explorer View Options'); };
+  const menu = await open(), row = title => menu.children.find(child => child.textContent === title);
+  assert.deepEqual(['Schema Objects', 'Sort Folders and Data Sources', 'Virtual Objects'].map(title => [row(title).attributes.get('aria-checked'), row(title).disabled === true]), [['true', false], ['false', false], ['true', true]]);
+  row('Sort Folders and Data Sources').listeners.get('click')();
   await flush(); await flush();
-  assert.equal(intercepted, true);
-  let menu = workbench.root.children.find(child =>
-    child.className.includes('rb-database-view-options-menu'));
-  assert.ok(menu);
-  assert.equal(menu.attributes.get('aria-label'), 'Database Explorer View Options');
-  assert.deepEqual(menu.children.map(row => row.children[0].textContent),
-    ['Filter', 'View in Groups', 'Show Elements', 'Node Details']);
-  const filter = menu.children[0];
-  filter.children[0].listeners.get('click')();
-  const table = filter.children[1].children[0].children[0];
-  assert.equal(table.attributes.get('aria-checked'), 'true');
-  table.listeners.get('click')(); await flush(); await flush();
-  assert.deepEqual(options.hiddenKinds, [], 'Filter stages choices until the Explorer is clicked');
-  assert.equal(menu.parentElement, workbench.root, 'the menu remains at the toolbar while filtering');
-  assert.equal(menu.children[0].children[1].children[0].children[0].attributes.get('aria-checked'), 'false');
-  workbench.documentListeners.get('pointerdown')({ target: pane });
-  await flush(); await flush();
-  assert.deepEqual(options.hiddenKinds, ['table']);
+  assert.deepEqual(structuredClone(calls.at(-1)), { operation: 'set', id: 'sortSources', value: true });
   assert.equal(menu.parentElement, undefined);
-  pane.listeners.get('click')({ target: action, preventDefault() {}, stopImmediatePropagation() {} });
-  await flush(); await flush();
-  menu = workbench.root.children.find(child => child.className.includes('rb-database-view-options-menu'));
-  assert.equal(menu.children[0].children[1].children[0].children[0].attributes.get('aria-checked'), 'false');
-  menu.children[1].children[0].listeners.get('click')();
-  menu.children[1].children[1].children[0].children[0].listeners.get('click')();
-  await flush(); await flush();
-  assert.equal(options.groupSchemaObjects, false);
-  assert.equal(calls.filter(call => call.operation === 'set').length, 2);
-  menu.children[0].children[0].listeners.get('click')();
-  menu.children[0].children[1].children[1].children[0].listeners.get('click')();
-  workbench.documentListeners.get('keydown')({ key: 'Escape', preventDefault() {}, stopPropagation() {} });
-  assert.deepEqual(options.hiddenKinds, ['table'], 'Escape discards an unapplied Filter change');
-});
-
-test('saved read-only provider View Options shows only its observed Filter category', async () => {
-  const workbench = createWorkbench('datagrip', false, 1, [], {
-    sidebarPaneTitles: ['Database Explorer'], databaseViewOptionsAction: true,
-    externalCommands: { 'rocketbrain.schemaCatalog.viewOptions': request => {
-      assert.equal(request.operation, 'snapshot');
-      return { active: true, offer: { engine: 'sqlite' },
-        kinds: [{ kind: 'table', label: 'Tables' }, { kind: 'view', label: 'Views' }],
-        capabilities: ['filterKinds'],
-        options: { hiddenKinds: [], groupSchemaObjects: false, allNamespaces: false,
-          showEmptyGroups: false, commentsInsteadOfDetails: false, schemaRefreshTime: false } };
-    } }
-  });
-  await flush();
-  const pane = workbench.part('workbench.parts.sidebar')
-    .querySelectorAll('.monaco-pane-view .pane-header')[0];
-  const action = pane.children.find(child => child.className === 'actions').children[0];
-  pane.listeners.get('click')({ target: action, preventDefault() {}, stopImmediatePropagation() {} });
-  await flush(); await flush();
-  const menu = workbench.root.children.find(child =>
-    child.className.includes('rb-database-view-options-menu'));
-  assert.ok(menu);
-  assert.deepEqual(menu.children.map(row => row.children[0].textContent), ['Filter']);
-  assert.deepEqual(menu.children[0].children[1].children.map(row => row.children[0].textContent),
-    ['Tables', 'Views']);
 });
 
 test('the editor tab strip ends with one ⋮ that opens the recorded tab rows', async () => {

@@ -10,6 +10,7 @@ const { randomUUID } = require('node:crypto');
 const { createSqliteDialogAdapter } = require('../src/db/sqlite-dialog-adapter');
 const { createDataSourceDialogSession } = require('../src/db/data-source-dialog-session');
 const { registerConnectionProfiles } = require('../src/db/connection-profiles-vscode');
+const { rowsBelow } = require('./helpers/tree-rows');
 
 function fixture(t) {
   const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'rocketbrain-sqlite-dialog-'));
@@ -151,7 +152,7 @@ test('extension bridge saves and reopens a local SQLite profile without MySQL or
       { profileId: row.id, revision: row.revision });
     assert.deepEqual(opened, [data.file]);
     const source = sqliteTree.getChildren()[0];
-    const object = (await sqliteTree.getChildren(source))[0];
+    const object = (await rowsBelow(sqliteTree, source)).find(item => item.kind === 'sqlite-object');
     assert.equal(object.label, 'probe');
     const directResult = await vscode.commands.executeCommand('rocketbrain.sqlite.openSavedObject', object.objectTarget);
     assert.deepEqual(errors, []);

@@ -1,18 +1,13 @@
 'use strict';
 
 const { driverText, unfilteredChange, countRows } = require('../sql-lexis');
+const { typeText } = require('../column-type');
 const { failure } = require('./process-lines');
 
 // java.sql.Types that a grid puts to the right.
 const NUMERIC = new Set([-7, -6, -5, 2, 3, 4, 5, 6, 7, 8]);
 const fail = failure;
 let connectionNumber = 0;
-
-const typeText = column => {
-  const name = column.typeName || '';
-  if (!column.precision || /[()]/u.test(name) || !/char|binary|numeric|decimal|number/iu.test(name) || column.precision > 100000) return name;
-  return column.scale > 0 && /numeric|decimal|number/iu.test(name) ? `${name}(${column.precision}, ${column.scale})` : `${name}(${column.precision})`;
-};
 
 /**
  * The consoles of one data source whose engine is not MySQL or MariaDB. It answers what the console path asks of MysqlService,
@@ -51,6 +46,7 @@ class LiveConsoleService {
     return { id: session.id, readOnly: session.readOnly, autocommit: session.autocommit, inTransaction: connected && state.inTransaction,
       transactionState: connected && state.inTransaction ? 'active' : 'idle', transactionIsolation: state?.isolation ?? null,
       transactionIsolationSelection: session.isolation ? 'explicit' : 'database-default', connected, connectionId: session.connectionId,
+      ...(this.engine === 'sqlite' && { isolationLevels: false }),
       database: session.database, schemaRevision: session.schemaRevision, outcomeUnknown: false, needsReconnect: false, busy: Boolean(session.controller) };
   }
   getSessionState(id) { return this._state(this._session(id)); }

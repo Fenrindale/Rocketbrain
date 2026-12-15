@@ -58,7 +58,7 @@ async function sqliteObjectTableRequest({ adapter, sqlite, target, editCell }) {
     }
   };
   return {
-    key, table: object.name, sql, source: row.profile.name,
+    key, table: object.name, schema: 'main', kind: object.kind, sql, source: row.profile.name,
     async load() {
       assertCurrent();
       const latest = (await sqlite.catalog()).objects?.[target.objectIndex];

@@ -6,6 +6,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { test } = require('node:test');
 const { SchemaTree } = require('../src/db/database-explorer-tree');
+const { defaults } = require('../src/db/explorer-view-options');
 const { createProfileTree } = require('../src/db/profile-session-view');
 const { activeDatabaseTreeSchema } = require('../src/database-workbench');
 const { commands, createDatabaseExplorerActions, registerDatabaseExplorerActions } =
@@ -26,7 +27,7 @@ const profile = { id: 'saved', name: 'Saved source', database: 'app', writeProte
 const table = { name: 'orders', kind: 'table', columns: [{ name: 'id', type: 'INT', primaryKey: true }],
   indexes: [{ name: 'PRIMARY', primaryKey: true, unique: true, columns: [{ name: 'id' }] }] };
 
-function fixture({ withoutPrimaryKey = false, desktop = false } = {}) {
+function fixture({ withoutPrimaryKey = false, desktop = false, options = {} } = {}) {
   const calls = [], errors = [], registered = new Map();
   const row = { id: profile.id, revision: 3, profile: structuredClone(profile) };
   const state = { mysql: true, desktop, sampleData: false, label: 'Live source', profile: structuredClone(profile),
@@ -51,7 +52,7 @@ function fixture({ withoutPrimaryKey = false, desktop = false } = {}) {
   const connectionTree = { onDidChangeTreeData: () => ({ dispose() {} }), getChildren(parent) {
     return !parent ? [group] : parent.kind === 'group' ? [saved] : [];
   } };
-  const tree = new SchemaTree(state, vscode);
+  const tree = new SchemaTree(state, vscode, () => ({ ...defaults, ...options }));
   tree.attachConnectionTree(connectionTree);
   const database = { liveCatalogIdentity: () => state.mysql ?
     { connection: state.tableLayoutConnection, epoch: state.epoch, database: state.metadata.database } : null,
@@ -63,7 +64,7 @@ function fixture({ withoutPrimaryKey = false, desktop = false } = {}) {
   const schema = tree.getChildren(saved).find(item => item.kind === 'schema');
   const tableParent = desktop ? tree.getChildren(schema).find(item => item.objectKind === 'table') : schema;
   const tableNode = tree.getChildren(tableParent)[0];
-  const column = tree.getChildren(tableNode)[0];
+  const column = tree.findColumn(tableNode, 'id');
   return { calls, errors, registered, row, state, vscode, tree, saved, schema, tableParent, tableNode, column,
     database, dbConnections, actions };
 }
@@ -263,13 +264,11 @@ test('Desktop Explorer shows schema count on the source and groups active tables
 });
 
 test('Database Explorer View Options change object visibility, grouping, empty folders, and node details', async () => {
-  const f = fixture({ desktop: true });
-  const options = { hiddenKinds: [], groupSchemaObjects: true, showEmptyGroups: true,
-    commentsInsteadOfDetails: false, schemaRefreshTime: false };
+  const options = { showEmptyGroups: true }, f = fixture({ desktop: true, options });
   f.state.schema[0].comment = 'Order records';
   f.state.schema[0].columns[0].comment = 'Order key';
   f.state.metadata.loadedAt = '2026-12-06T09:00:00Z';
-  const catalog = { treeViewOptions: () => options, selection: () => ({ schemas: ['app'] }),
+  const catalog = { selection: () => ({ schemas: ['app'] }),
     onDidChange: () => ({ dispose() {} }),
     async visibleSchemas() { return { names: ['app'], kinds: [{ kind: 'table' }, { kind: 'view' }] }; },
     async list() { return { items: [], next: '' }; } };
@@ -285,11 +284,23 @@ test('Database Explorer View Options change object visibility, grouping, empty f
   const direct = await groups();
   assert.deepEqual(direct.map(item => item.label), ['orders']);
   assert.equal(f.tree.findActiveTable(f.schema, { name: 'orders' }).label, 'orders');
-  assert.equal(f.tree.getChildren(direct[0])[0].description, 'INT · PK');
+  const parts = () => f.tree.getChildren(direct[0]).map(item => [item.label, item.description]);
+  assert.deepEqual(parts(), [['columns', '1'], ['keys', '1']]);
+  assert.equal(f.tree.findColumn(direct[0], 'id').description, 'INT');
+  options.showEmptyGroups = true;
+  assert.deepEqual(parts(), [['columns', '1'], ['keys', '1'], ['foreign keys', undefined], ['indexes', undefined], ['checks', undefined], ['triggers', undefined]]);
+  options.showEmptyGroups = false;
+  options.objectElements = false;
+  assert.deepEqual(parts(), [['id', 'INT'], ['PRIMARY', '(id)']]);
+  options.objectElements = true;
+  options.elementsUnderSchema = true;
+  assert.deepEqual(parts(), [['columns', '1']]);
+  assert.deepEqual((await groups()).slice(1).map(item => item.label), ['keys', 'foreign keys', 'indexes', 'checks', 'triggers']);
+  options.elementsUnderSchema = false;
   options.commentsInsteadOfDetails = true;
   const withComments = await groups();
   assert.equal(withComments[0].description, 'Order records');
-  assert.equal(f.tree.getChildren(withComments[0])[0].description, 'Order key');
+  assert.equal(f.tree.findColumn(withComments[0], 'id').description, 'Order key');
   options.schemaRefreshTime = true;
   assert.equal(f.tree.schemaItem(f.saved).description,
     `Refreshed ${new Date('2026-12-06T09:00:00Z').toLocaleString()}`);
@@ -337,13 +348,12 @@ test('Explorer shows Run Function and Run Procedure only on current routine rows
 });
 
 test('All Namespaces shows gray uninspected schemas below the source and Refresh targets the focused node', async () => {
-  const f = fixture({ desktop: true });
-  let enabled = false, changed, truncated = false;
+  const options = {}, f = fixture({ desktop: true, options });
+  let changed, truncated = false;
   const introspected = [];
   const catalog = {
     selection: () => ({ schemas: ['app'] }),
     onDidChange(handler) { changed = handler; return { dispose() {} }; },
-    allNamespacesEnabled: () => enabled,
     currentOffer: () => ({ connection: f.state.tableLayoutConnection, epoch: f.state.epoch,
       database: f.state.metadata.database, generation: 1 }),
     async visibleSchemas() { return { names: ['app', 'audit', 'reporting'], kinds: [], truncated }; },
@@ -354,7 +364,7 @@ test('All Namespaces shows gray uninspected schemas below the source and Refresh
   assert.deepEqual(f.tree.getChildren(source).map(item => item.kind), ['schema']);
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(f.tree.getChildren({ kind: 'group', group: '' })[0].description, '1 of 3');
-  enabled = true;
+  options.allNamespaces = true;
   truncated = true;
   changed();
   f.tree.getChildren(source);
@@ -385,12 +395,12 @@ test('All Namespaces shows gray uninspected schemas below the source and Refresh
   f.state.epoch++;
   await assert.rejects(actions.refresh(gray), /no longer shown/);
   f.state.epoch--;
-  enabled = false;
+  options.allNamespaces = false;
   changed();
   f.tree.getChildren(source);
   await new Promise(resolve => setImmediate(resolve));
   assert.deepEqual(f.tree.getChildren(source).map(item => item.kind), ['schema']);
-  enabled = true;
+  options.allNamespaces = true;
   changed();
   f.state.offlineMetadata = { catalog: {} };
   assert.deepEqual(f.tree.getChildren(source).map(item => item.kind), ['schema']);
@@ -623,7 +633,8 @@ test('Explorer selects table without opening an editor and retains the exact tab
   assert.equal(f.tree.getChildren(f.saved)[0].kind, 'schema');
   assert.equal(f.tree.getParent(f.schema), f.saved);
   assert.equal(f.tree.getParent(f.tableNode), f.schema);
-  assert.equal(f.tree.getParent(f.column), f.tableNode);
+  assert.equal(f.tree.getParent(f.tree.getParent(f.column)), f.tableNode);
+  assert.equal(f.tree.getParent(f.column).label, 'columns');
   assert.equal(f.schema.contextValue, 'rocketbrain.schema');
   assert.equal(f.column.contextValue, 'rocketbrain.tableColumn');
   assert.equal(f.tableNode.command, undefined);
@@ -725,7 +736,7 @@ test('Explorer projects selected schemas and paged object kinds into the same da
       kinds: [{ kind: 'table', label: 'Tables' }, { kind: 'view', label: 'Views' }] }; },
     async list(schema, kind, after) {
       assert.equal(schema, 'audit');
-      assert.equal(kind, 'table');
+      if (kind === 'view') return { items: [{ schema, kind, name: 'recent' }], next: '' };
       return after ? { items: [{ schema, kind, name: 'events_archive' }], next: '' } :
         { items: [{ schema, kind, name: 'events' }], next: 'page-2' };
     } };
@@ -738,7 +749,7 @@ test('Explorer projects selected schemas and paged object kinds into the same da
   const audit = children[2];
   assert.equal(audit.schemaName, 'audit');
   const groups = await f.tree.getChildren(audit);
-  assert.deepEqual(groups.map(item => item.label), ['Tables', 'Views']);
+  assert.deepEqual(groups.map(item => [item.label, item.description]), [['tables', '1+'], ['views', '1']]);
   const first = await f.tree.getChildren(groups[0]);
   assert.deepEqual(first.map(item => item.label), ['events', 'More…']);
   assert.deepEqual((await f.tree.getChildren(first[1])).map(item => item.label), ['events_archive']);
@@ -922,7 +933,7 @@ test('Explorer New excludes read-only and view nodes while retaining their inspe
   f.state.profile.writeProtection.connectionReadOnly = true;
   const readOnlySchema = f.tree.getChildren(f.saved).find(item => item.kind === 'schema');
   const readOnlyTable = f.tree.getChildren(readOnlySchema)[0];
-  const readOnlyColumn = f.tree.getChildren(readOnlyTable)[0];
+  const readOnlyColumn = f.tree.findColumn(readOnlyTable, 'id');
   assert.deepEqual([readOnlySchema.contextValue, readOnlyTable.contextValue, readOnlyColumn.contextValue],
     ['rocketbrain.schemaReadOnly', 'rocketbrain.tableReadOnly', 'rocketbrain.tableColumnReadOnly']);
   f.state.pickLabel = 'Column';
@@ -932,7 +943,7 @@ test('Explorer New excludes read-only and view nodes while retaining their inspe
   f.state.profile.writeProtection.connectionReadOnly = false;
   f.state.schema = [{ name: 'orders_view', kind: 'view', columns: [{ name: 'id', type: 'INT' }], indexes: [] }];
   const view = f.tree.getChildren(f.schema)[0];
-  const viewColumn = f.tree.getChildren(view)[0];
+  const viewColumn = f.tree.findColumn(view, 'id');
   assert.deepEqual([view.contextValue, viewColumn.contextValue], ['rocketbrain.view', 'rocketbrain.viewColumn']);
   await f.actions.newObject(view);
   assert.ok(!f.state.picks.some(item => item.label === 'Column'));
@@ -950,7 +961,7 @@ test('Explorer New excludes read-only and view nodes while retaining their inspe
   assert.ok(commandMenus(commands.goToDdl).some(menu => menuMatchesNode(menu, viewColumn.contextValue)));
   f.state.profile.writeProtection.connectionReadOnly = true;
   const readOnlyView = f.tree.getChildren(f.schema)[0];
-  const readOnlyViewColumn = f.tree.getChildren(readOnlyView)[0];
+  const readOnlyViewColumn = f.tree.findColumn(readOnlyView, 'id');
   assert.deepEqual([readOnlyView.contextValue, readOnlyViewColumn.contextValue],
     ['rocketbrain.viewReadOnly', 'rocketbrain.viewColumnReadOnly']);
   for (const item of [readOnlyView, readOnlyViewColumn]) {

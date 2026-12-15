@@ -15,6 +15,9 @@ const { createJdbcConnectionDiagnostics } = require('./jdbc-connection-diagnosti
 const { createJdbcDriverLogCapture, supportedJdbcLogProvider } = require('./jdbc-driver-log-capture');
 const { createJdbcLogSettingsState } = require('./jdbc-log-settings-state');
 const { safeJdbcError } = require('./jdbc-safe-error');
+const { createTreeRows } = require('./source-tree');
+const { driverDetail, schemasOf } = require('./engine-tree');
+const { defaults: viewDefaults } = require('./explorer-view-options');
 
 const language = 'rocketbrain-jdbc';
 const scheme = 'rocketbrain-jdbc-output';
@@ -245,8 +248,8 @@ function registerJdbc(vscode, context, database, { profileState = context.worksp
           profile.postgresql, profile.selectedVersion]);
         node.contextValue = active ? 'rocketbrain.jdbcProfileActive' : 'rocketbrain.jdbcProfile';
         node.iconPath = new vscode.ThemeIcon('database');
-        node.description = (profile.postgresql ? 'PostgreSQL' : 'JDBC') + (active ? ' · connected' : '');
-        if (!active) node.command = { command: 'rocketbrain.jdbc.openProfile', title: 'Connect', arguments: [profile.id] };
+        if (active) { node.description = '1'; node.children = () => connectedRows(node); }
+        else node.command = { command: 'rocketbrain.jdbc.openProfile', title: 'Connect', arguments: [profile.id] };
         return node;
        });
        const custom = sourceAdapter.list().map(row => {
@@ -260,47 +263,31 @@ function registerJdbc(vscode, context, database, { profileState = context.worksp
          node.sourceRevision = row.revision;
          node.contextValue = active ? 'rocketbrain.jdbcProfileActive' : 'rocketbrain.jdbcProfile';
          node.iconPath = new vscode.ThemeIcon('database');
-         node.description = row.driverStatus === 'ready' ? 'JDBC' + (active ? ' · connected' : '') :
-           'JDBC · driver ' + row.driverStatus;
-         if (!active) node.command = { command: 'rocketbrain.jdbc.openSource',
+         if (row.driverStatus !== 'ready') node.tooltip = 'JDBC driver ' + row.driverStatus;
+         if (active) { node.description = '1'; node.children = () => connectedRows(node); }
+         else node.command = { command: 'rocketbrain.jdbc.openSource',
            title: 'Connect', arguments: [{ sourceId: row.id }] };
          return node;
        });
        return approved.concat(custom);
       }
-      if (parent.profileId !== api.active()?.id ||
-          parent.sourceId && sourceAdapter.active()?.id !== parent.sourceId) return [];
-      if (parent.kind === 'jdbc-profile') {
-        return api.catalog().objects.map((object, index) => {
-          const node = new vscode.TreeItem(object.name, vscode.TreeItemCollapsibleState.Collapsed);
-          node.id = 'jdbc-object:' + (parent.sourceId || parent.profileId) + ':' + index;
-          node.kind = 'jdbc-object';
-          node.profileId = parent.profileId;
-          node.sourceId = parent.sourceId;
-          node.objectIndex = index;
-          node.object = { ...object };
-          node.parent = parent;
-          node.iconPath = new vscode.ThemeIcon(object.kind === 'VIEW' ? 'eye' : 'table');
-          node.description = [object.schema, object.kind].filter(Boolean).join(' · ');
-          if (api.supportsPostgreSqlPlans() && ['TABLE', 'BASE TABLE', 'VIEW', 'MATERIALIZED VIEW'].includes(object.kind)) {
-            node.contextValue = ['TABLE', 'BASE TABLE'].includes(object.kind)
-              ? 'rocketbrain.jdbcObjectTable' : 'rocketbrain.jdbcObjectView';
-          }
-          return node;
-        });
-      }
-      if (parent.kind !== 'jdbc-object') return [];
-      return api.describe(parent.objectIndex).then(details => details.columns.map((column, index) => {
-        const node = new vscode.TreeItem(column.name, vscode.TreeItemCollapsibleState.None);
-        node.id = parent.id + ':column:' + index;
-        node.kind = 'jdbc-column';
-        node.parent = parent;
-        node.iconPath = new vscode.ThemeIcon('symbol-field');
-        node.description = column.typeName + (column.nullable === false ? ' · NOT NULL' : '');
-        return node;
-      }));
+      return parent.children?.() ?? [];
     }
   };
+  const treeRows = createTreeRows(vscode, () => database?.explorerViewOptions?.read() ?? viewDefaults);
+  let catalogSeen;
+  /** The rows below a connected source: the catalog its connection read. */
+  function connectedRows(parent) {
+    const here = () => parent.profileId === api.active()?.id && (!parent.sourceId || sourceAdapter.active()?.id === parent.sourceId);
+    if (!here()) return [];
+    const catalog = api.catalog(), connectionId = api.connectionId();
+    if (catalogSeen?.connectionId !== connectionId) catalogSeen = { connectionId, at: new Date().toISOString() };
+    const plans = api.supportsPostgreSqlPlans();
+    return treeRows.outlineRows(parent, { loadedAt: catalogSeen.at, schemas: schemasOf(catalog.objects, catalog.connection, (object, index) => {
+      const contextValue = !plans ? undefined : ['TABLE', 'BASE TABLE'].includes(object.kind) ? 'rocketbrain.jdbcObjectTable' : ['VIEW', 'MATERIALIZED VIEW'].includes(object.kind) ? 'rocketbrain.jdbcObjectView' : undefined;
+      return { row: { kind: 'jdbc-object', objectIndex: index, object: { ...object }, contextValue }, details: async () => here() ? driverDetail(await api.describe(index)) : { columns: [] } };
+    }) });
+  }
   database?.attachJdbcSource(explorer);
 
   command('addDriver', async kindHint => {

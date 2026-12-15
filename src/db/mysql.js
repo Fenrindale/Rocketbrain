@@ -5,6 +5,7 @@ const {SchemaObjectEditor}=require('./object-editor');
 const { performance } = require('node:perf_hooks');
 const { AsyncLocalStorage } = require('node:async_hooks');
 const { validateQuery, validateReadQuery, parameters, tokenize } = require('./sql-policy');
+const { describeStatement } = require('./sql-lexis');
 const { validateDropSql } = require('./confirm-drop');
 const { operationOf, outcomeOf, driverActivity } = require('./activity-log');
 const { readMetadata, attachCheckMetadata, readForeignKeyTargetCatalog, readRelationshipJoinCatalog } = require('./metadata');
@@ -83,7 +84,7 @@ function connectionOptions(config) {
     flags: '-LOCAL_FILES', decimalNumbers: false,
   };
 }
-function safeError(error, serverVersion = error?.serverVersion) {
+function safeError(error, serverVersion = error?.serverVersion, direct = false) {
   const code = typeof error?.code === 'string' ? error.code : '';
   if (code.startsWith('ROCKETBRAIN_')) return error;
   const messages = {
@@ -113,6 +114,10 @@ function safeError(error, serverVersion = error?.serverVersion) {
     CERT_HAS_EXPIRED: 'The MySQL TLS certificate has expired.',
   };
   const publicCode = /^[A-Z][A-Z0-9_]{0,70}$/.test(code) ? code : 'MYSQL_ERROR';
+  // A console shows its user what the server answered to their own statement: [42S02][1146] Table 'shop.box' doesn't exist
+  if (direct && typeof error?.sqlMessage === 'string' && error.sqlMessage && Number.isInteger(error.errno)) {
+    return fail(publicCode, `[${error.sqlState || 'HY000'}][${error.errno}] ${error.sqlMessage}`, { fatal: Boolean(error.fatal), ...driverDetails(error, serverVersion) });
+  }
   return fail(publicCode, messages[code] || 'The MySQL operation failed (' + publicCode + ').',
     { fatal: Boolean(error?.fatal), ...driverDetails(error, serverVersion) });
 }
@@ -130,7 +135,7 @@ function preserveNativeResult(field, next) {
 }
 function newSession(id, readOnly, database) {
   return { id, readOnly, database, schemaRevision: 0, autocommit: true, inTransaction: false, transactionState: 'idle',
-    everWritable: !readOnly,
+    temporaryNames: false,
     transactionIsolation: null, transactionIsolationSelection: 'database-default',
     outcomeUnknown: false, needsReconnect: false, connected: false, connection: null, connectionId: null,
     queue: Promise.resolve(), active: null, closed: false, cancellationVersion: 0 };
@@ -415,7 +420,7 @@ class MysqlService {
               : fail('ROCKETBRAIN_RDS_IAM', 'The server did not authenticate this connection with the RDS IAM token.'));
             return;
           }
-          session.connected = true; session.connectionId = connection.threadId ?? null; finish();
+          session.connected = true; session.connectionId = connection.threadId ?? null; session.temporaryNames = false; finish();
         });
       } catch (error) { this._lose(session, connectionError(error)); }
     });
@@ -513,14 +518,16 @@ class MysqlService {
         }
         sqlMode = observed.sqlMode;
       }
-      const policy = validateQuery(sql, { readOnly: session.readOnly, ...(sqlMode && { sqlMode }) });
+      // A writable console sends what its user wrote, whatever it is. `direct` is how the console path asks for that.
+      const direct = options.direct === true && !session.readOnly;
+      const policy = direct ? describeStatement(sql, 'mysql') : validateQuery(sql, { readOnly: session.readOnly, ...(sqlMode && { sqlMode }) });
       if (bounded.skipRows && policy.mayWrite) throw fail('ROCKETBRAIN_PAGE_WRITE', 'Only a statement that reads rows can fetch another page.');
       if (policy.unboundedDml && options.allowUnboundedDml !== true) {
         throw fail('ROCKETBRAIN_UNBOUNDED_DML', 'Review the ' + policy.unboundedDml.command + ' without an outer WHERE clause before running it.');
       }
       await this._ensureConnection(session);
       let result, queryError;
-      try { result = await this._stream(session, sql, values, bounded, policy.mayWrite, { category: 'query', operation: policy.first }); }
+      try { result = await this._stream(session, sql, values, bounded, policy.mayWrite, { category: 'query', operation: policy.first, ...(options.direct === true && { direct: true }) }); }
       catch (error) { queryError = error; }
       if (session.connected) {
         try { await this._refreshState(session); }
@@ -530,6 +537,13 @@ class MysqlService {
         }
       }
       if (policy.mayWrite) this._editor.invalidate(session.id);
+      // USE moves the console to another schema, and DROP DATABASE may leave it without one.
+      if (direct && ['USE', 'DROP'].includes(policy.first) && !queryError && session.connected) {
+        try {
+          const { database } = await this._scriptContext(session);
+          if ((database ?? '') !== session.database) { session.database = database ?? ''; session.schemaRevision++; }
+        } catch { /* The statement ran. The next one observes the session again. */ }
+      }
       if (queryError) { queryError.state = this._state(session); throw queryError; }
       result.state = this._state(session); return result;
     });
@@ -667,7 +681,7 @@ class MysqlService {
         throw Error('Use an idle connected SQL console to read its metadata.');
       }
       if (requireReadOnly && !this.canFollowSqlResult(id, connectionId)) {
-        throw Error('Open a fresh read-only console to complete types against its permanent catalog.');
+        throw Error('This console may hold temporary tables. Reconnect it to complete types against its permanent catalog.');
       }
       const context = await this._scriptContext(session);
       if (session.inTransaction) throw Error('Finish the console transaction before reading its metadata.');
@@ -1405,6 +1419,9 @@ class MysqlService {
     const userSql = activity?.category === 'query' || activity?.category === 'script';
     const target = requireStatementScope(this._writeProtection, sql, session.database,
       { mayWrite, readOnly: session.readOnly, userSql, sqlMode: activity?.sqlMode });
+    // A temporary table hides the table of its name, so results and completion of this session can no longer rely on the
+    // catalog. A routine or a prepared statement may make one too.
+    if (userSql && !session.readOnly && mayWrite && (/\btemporary\b/iu.test(sql) || ['CALL', 'PREPARE', 'EXECUTE'].includes(describeStatement(sql, 'mysql').first))) session.temporaryNames = true;
     const execute = left => this._executeStream(session, sql, values, { maxRows, skipRows, timeoutMs: left }, mayWrite, activity);
     return target ? this._pinnedProtectedWrite(session, target, timeoutMs, execute) : execute(timeoutMs);
   }
@@ -1413,19 +1430,24 @@ class MysqlService {
     const started = performance.now();
     return new Promise((resolve, reject) => {
       let finished = false, bytes = 0, reportOutcome, fieldsAt;
+      // A CALL may answer with several result sets: the first is the result, the others follow in `more`.
+      const more = [];
+      let target;
       const result = { columns: [], rows: [], rowCount: 0, truncated: false, durationMs: 0, affectedRows: 0, warningCount: 0, fields: [],
         ...(skipRows > 0 && { startRow: skipRows + 1 }) };
+      target = result;
       const finish = error => {
         if (finished) return;
         finished = true; clearTimeout(timer);
         if (session.active === active) session.active = null;
         try { reportOutcome?.(outcomeOf(error && (error.code || true), result.truncated)); } catch { /* Recording is independent of the query. */ }
-        if (error) reject(safeError(error, session.connection?._handshakePacket?.serverVersion));
+        if (error) reject(safeError(error, session.connection?._handshakePacket?.serverVersion, activity?.direct));
         else {
           const ended = performance.now();
           result.rowCount = result.rows.length; result.durationMs = Math.round((ended - started) * 100) / 100;
           // DataGrip splits a row result's time into execution (until the columns arrive) and fetching (the rows).
           if (fieldsAt !== undefined) { result.executionMs = Math.round(fieldsAt - started); result.fetchingMs = Math.round(ended - fieldsAt); }
+          if (more.length) result.more = more.map(item => ({ ...item, rowCount: item.rows.length, durationMs: result.durationMs, executionMs: result.executionMs, fetchingMs: result.fetchingMs }));
           resolve(result);
         }
       };
@@ -1439,7 +1461,7 @@ class MysqlService {
         this._lose(session, fail('ROCKETBRAIN_RESULT_LIMIT', message), mayWrite, false); finish();
       };
       const skip = () => {
-        result.truncated = true;
+        target.truncated = true;
         if (++skipped > MAX_SKIPPED_ROWS) truncate('The result has more than ' + MAX_SKIPPED_ROWS + ' rows past the page. This console connection was closed; reconnect before running more SQL.');
       };
       try {
@@ -1450,13 +1472,14 @@ class MysqlService {
         reportOutcome = this._activity(session, activity || driverActivity(sql));
         query.on('fields', fields => {
           if (finished || !fields) return;
+          if (fieldsAt !== undefined) more.push(target = { columns: [], rows: [], truncated: false, affectedRows: 0, warningCount: 0, fields: [] });
           fieldsAt ??= performance.now();
-          result.columns = fields.map(field => String(field.name));
-          result.fields = fields.map(field => ({ name: String(field.name), schema: field.schema || '', table: field.table || '',
+          target.columns = fields.map(field => String(field.name));
+          target.fields = fields.map(field => ({ name: String(field.name), schema: field.schema || '', table: field.table || '',
             originalTable: field.orgTable || '', originalName: field.orgName || '', type: field.columnType ?? null, length: field.columnLength ?? null,
             flags: field.flags ?? 0,
             characterSet: field.characterSet ?? null }));
-          bytes = Buffer.byteLength(JSON.stringify(result.columns) + JSON.stringify(result.fields), 'utf8');
+          bytes += Buffer.byteLength(JSON.stringify(target.columns) + JSON.stringify(target.fields), 'utf8');
           if (bytes > MAX_RESULT_BYTES) this._lose(session, fail('ROCKETBRAIN_RESULT_LIMIT', 'The result column metadata exceeds 4 MiB.'), mayWrite);
         });
         query.on('result', row => {
@@ -1467,13 +1490,13 @@ class MysqlService {
             if (row.insertId != null) result.insertId = String(row.insertId);
             return;
           }
-          if (leading < skipRows) { leading++; return; }
-          if (result.truncated || result.rows.length >= maxRows) { skip(); return; }
+          if (target === result && leading < skipRows) { leading++; return; }
+          if (target.truncated || target.rows.length >= maxRows) { skip(); return; }
           let normalized;
           const cells = {};
           try {
             normalized = row.map((value, column) => {
-              const type = result.fields[column]?.type;
+              const type = target.fields[column]?.type;
               if (type === vectorType) return vectorResultText(value);
               const geometry = type === geometryType ? captureGeometry(value) : undefined;
               if (!geometry) return cellValue(value);
@@ -1482,11 +1505,11 @@ class MysqlService {
             });
           }
           catch { this._lose(session, fail('ROCKETBRAIN_RESULT_INVALID', 'A result cell could not be represented.'), mayWrite); return; }
-          const spatial = Object.keys(cells).length ? { row: result.rows.length, cells } : undefined;
+          const spatial = target === result && Object.keys(cells).length ? { row: result.rows.length, cells } : undefined;
           const rowBytes = Buffer.byteLength(JSON.stringify(normalized), 'utf8') +
             (spatial ? Buffer.byteLength(JSON.stringify(spatial), 'utf8') : 0);
           if (bytes + rowBytes > MAX_RESULT_BYTES) {
-            if (!result.rows.length) this._lose(session, fail('ROCKETBRAIN_RESULT_LIMIT', 'One result row exceeds the 4 MiB preview limit.'), mayWrite);
+            if (!target.rows.length) this._lose(session, fail('ROCKETBRAIN_RESULT_LIMIT', 'One result row exceeds the 4 MiB preview limit.'), mayWrite);
             else skip();
             return;
           }
@@ -1494,7 +1517,7 @@ class MysqlService {
             result.spatial ||= [];
             result.spatial.push(spatial);
           }
-          bytes += rowBytes; result.rows.push(normalized);
+          bytes += rowBytes; target.rows.push(normalized);
         });
         query.on('error', error => {
           if (error?.fatal) this._lose(session, safeError(error, session.connection?._handshakePacket?.serverVersion), mayWrite);
@@ -1502,7 +1525,7 @@ class MysqlService {
         });
         query.on('end', () => {
           // Every dropped row was read, so the whole count is known for Count Rows.
-          if (skipped || leading) result.totalRowCount = leading + result.rows.length + skipped;
+          if (!more.length && (skipped || leading)) result.totalRowCount = leading + result.rows.length + skipped;
           finish();
         });
       } catch (error) { if (error?.fatal) this._lose(session, safeError(error), mayWrite); else finish(error); }
@@ -1543,7 +1566,7 @@ class MysqlService {
       await this._ensureConnection(session);
       if (session.inTransaction) throw new Error('Commit or roll back before changing the console read/write mode.');
       const result = await this._control(session, 'SET SESSION TRANSACTION ' + (readOnly ? 'READ ONLY' : 'READ WRITE'));
-      this._observe(session, result); session.readOnly = readOnly; session.everWritable ||= !readOnly;
+      this._observe(session, result); session.readOnly = readOnly;
       this._editor.invalidate(session.id); return this._state(session);
     });
   }
@@ -1905,7 +1928,7 @@ class MysqlService {
   canFollowSqlResult(sessionId, connectionId) {
     const session = this._sessions.get(sessionId);
     return Boolean(session && session.connectionId === connectionId && session.connected && !session.closed &&
-      session.readOnly && !session.everWritable && session.autocommit && !session.inTransaction &&
+      !session.temporaryNames && session.autocommit && !session.inTransaction &&
       !session.needsReconnect && !session.outcomeUnknown);
   }
   _sqlRelatedServer(session) {

@@ -19,7 +19,7 @@ function fixture(total = 3) {
   const storage = new Map(), handlers = new Map(), errors = [], calls = [];
   const changes = new EventEmitter();
   const state = { connection: 'connection-1', epoch: 7, database: 'app', trusted: true,
-    picks: ['Show Elements', 'All Namespaces'] };
+    picks: ['All Namespaces'] };
   const context = { workspaceState: {
     get: key => storage.get(key), async update(key, value) { storage.set(key, structuredClone(value)); }
   } };
@@ -57,7 +57,7 @@ test('All Namespaces is persisted and a gray-node Refresh explicitly selects its
   assert.deepEqual(f.catalog.selection(), { schemas: ['app'], excluded: [] });
   await f.handlers.get('rocketbrain.schemaCatalog.viewOptions')();
   assert.equal(f.catalog.allNamespacesEnabled(), true);
-  assert.equal(f.storage.get('rocketbrain.schemaCatalog.allNamespaces.v1'), true);
+  assert.equal(f.storage.get('rocketbrain.databaseExplorer.viewOptions.v1').allNamespaces, true);
   assert.deepEqual((await f.catalog.visibleSchemas()).names, ['app', 'audit', 'reporting']);
   assert.deepEqual(f.catalog.selection(), { schemas: ['app'], excluded: [] });
   assert.ok(!f.calls.some(call => call[0] === 'listObjects'), 'listing a gray name must not introspect it');
@@ -71,44 +71,21 @@ test('All Namespaces is persisted and a gray-node Refresh explicitly selects its
   f.catalog.dispose();
 });
 
-test('View Options exposes supported kinds and persists checked tree settings for one connection', async () => {
+test('View Options are one list for the whole project, whatever source is connected', async () => {
   const f = fixture();
-  const initial = await f.catalog.viewOptionsSnapshot();
-  assert.deepEqual(initial.kinds.map(item => item.kind), ['table']);
-  assert.equal(initial.options.groupSchemaObjects, true);
-  await f.catalog.setViewOption({ offer: initial.offer, id: 'filterKind', kind: 'table', value: false });
-  let current = await f.catalog.viewOptionsSnapshot();
-  assert.deepEqual(current.options.hiddenKinds, ['table']);
-  await f.catalog.setViewOption({ offer: current.offer, id: 'groupSchemaObjects', value: false });
-  current = await f.catalog.viewOptionsSnapshot();
-  assert.equal(current.options.groupSchemaObjects, false);
-  await f.catalog.setViewOption({ offer: current.offer, id: 'schemaRefreshTime', value: true });
-  assert.equal(f.catalog.treeViewOptions().schemaRefreshTime, true);
-  current = await f.catalog.viewOptionsSnapshot();
-  await f.catalog.setViewOption({ offer: current.offer, id: 'filterKinds', hiddenKinds: [] });
-  assert.deepEqual(f.catalog.treeViewOptions().hiddenKinds, []);
+  const options = operation => f.handlers.get('rocketbrain.schemaCatalog.viewOptions')(operation);
+  const value = async id => (await options({ operation: 'snapshot' })).groups.flatMap(group => group.rows).find(row => row?.id === id).value;
+  const { groups, kinds } = await options({ operation: 'snapshot' });
+  assert.deepEqual(groups.map(group => group.title), ['View in Groups', 'Show Elements', 'Node Details']);
+  assert.equal(kinds.every(kind => kind.shown), true);
+  assert.deepEqual([await value('groupSchemaObjects'), await value('showEmptyGroups'), await value('naturalOrder')], [true, false, true]);
+  await options({ operation: 'set', id: 'groupSchemaObjects', value: false });
+  await options({ operation: 'set', id: 'hiddenKinds', value: ['view', 'trigger'] });
   f.state.connection = 'connection-2';
   f.changes.fire();
-  assert.deepEqual(f.catalog.treeViewOptions().hiddenKinds, []);
-  assert.equal(f.catalog.treeViewOptions().groupSchemaObjects, true);
-  await assert.rejects(f.catalog.setViewOption({ offer: initial.offer, id: 'showEmptyGroups', value: false }),
-    /catalog changed/);
-  f.catalog.dispose();
-});
-
-test('View Options rejects unknown database kinds and untrusted changes', async () => {
-  const f = fixture();
-  const snapshot = await f.catalog.viewOptionsSnapshot();
-  await assert.rejects(f.catalog.setViewOption({ offer: snapshot.offer, id: 'filterKind', kind: 'trigger', value: false }),
-    /supported by this database/);
-  await assert.rejects(f.catalog.setViewOption({ offer: snapshot.offer, id: 'filterKinds', hiddenKinds: ['trigger'] }),
-    /supported by this database/);
-  await assert.rejects(f.catalog.setViewOption({ offer: snapshot.offer, id: 'notImplemented', value: true }),
-    /supported Database Explorer/);
-  f.state.trusted = false;
-  await assert.rejects(f.catalog.setViewOption({ offer: snapshot.offer, id: 'allNamespaces', value: true }),
-    /catalog changed/);
-  assert.equal(f.catalog.allNamespacesEnabled(), false);
+  assert.equal(await value('groupSchemaObjects'), false);
+  assert.deepEqual((await options({ operation: 'snapshot' })).kinds.filter(kind => !kind.shown).map(kind => kind.kind), ['trigger', 'view']);
+  for (const [id, wrong] of [['hiddenKinds', ['nothing']], ['notImplemented', true], ['showEmptyGroups', 'yes']]) await assert.rejects(f.catalog.setViewOption({ id, value: wrong }), /no option of Database Explorer/);
   f.catalog.dispose();
 });
 

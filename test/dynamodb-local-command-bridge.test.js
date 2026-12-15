@@ -5,6 +5,7 @@ const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
 const { registerConnectionProfiles } = require('../src/db/connection-profiles-vscode');
 const { storageKey } = require('../src/db/dynamodb-local-dialog-adapter');
+const { rowsBelow } = require('./helpers/tree-rows');
 
 test('DynamoDB Local tree connects, edits, opens a table grid and runs its console', async () => {
   const id = randomUUID(), revision = randomUUID(), table = 'Orders';
@@ -69,7 +70,7 @@ test('DynamoDB Local tree connects, edits, opens a table grid and runs its conso
     assert.deepEqual(dialogs.at(-1), { selectedId: id });
     assert.equal(await vscode.commands.executeCommand('rocketbrain.dynamodbLocal.openSaved', focused), opened);
     focused = tree.getChildren()[0];
-    const child = tree.getChildren(focused).find(node => node.kind === 'dynamodb-local-table');
+    const child = (await rowsBelow(tree, focused)).find(node => node.kind === 'dynamodb-local-table');
     assert.equal(child.label, table);
     assert.equal(await vscode.commands.executeCommand('rocketbrain.dynamodbLocal.openObject', child), 'central-table');
     assert.equal(tableRequest.table, table);

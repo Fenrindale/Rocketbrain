@@ -49,6 +49,12 @@ function registerEditorTabNames(vscode, { describe, desktop }) {
     Promise.resolve(vscode.commands.executeCommand('rocketbrain.desktop.editorTabNames', JSON.parse(next)))
       .then(accepted => { if (accepted === false) sent = '[]'; }, () => { sent = '[]'; });
   };
+  /** The name of one console or query file, also while its tab is closed. */
+  const nameOf = uri => {
+    let file;
+    try { file = describe(uri); } catch { file = undefined; }
+    return tabName(file, settings().get('tabTemplate', defaultTemplate), true);
+  };
   const refresh = () => { if (!disposed && !timer) timer = setTimeout(send, 50); };
   const subscriptions = [
     vscode.window.tabGroups?.onDidChangeTabs?.(refresh),
@@ -58,7 +64,7 @@ function registerEditorTabNames(vscode, { describe, desktop }) {
   ].filter(Boolean);
   refresh();
   return {
-    refresh, names,
+    refresh, names, nameOf,
     dispose() {
       disposed = true;
       if (timer) clearTimeout(timer);

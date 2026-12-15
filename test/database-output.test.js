@@ -262,15 +262,53 @@ test('the Output pane Tx button switches its client console through the console 
     } }
   };
   const results = new ResultsView(vscode, { extensionUri: '/extension', subscriptions: [] });
-  const id = results.begin('SELECT 1', 'MySQL QA · fixture', { sessionId: 'session-a', outputSchema: 'fixture',
+  results.clientSessions = () => [{ uri: 'file:/console.sql', sessionId: 'session-a', autocommit: true, inTransaction: false, connected: true, running: false }];
+  const id = results.begin('SELECT 1;', 'MySQL QA · fixture', { sessionId: 'session-a', outputSchema: 'fixture',
     queryEditor: { uri: 'file:/console.sql' } });
   results.finish(id, { columns: ['n'], rows: [[1]], rowCount: 1, state: { autocommit: true } });
+  const { clientId } = results.history[0];
+  assert.deepEqual(results.clientSessionStates(), { [clientId]: { autocommit: true, inTransaction: false, connected: true, running: false } });
+  assert.equal(results.databaseOutput.snapshot()[0].sql, 'SELECT 1', 'Output leaves the semicolon out');
   assert.equal(results.databaseOutput.snapshot()[0].schema, 'fixture');
-  await results.setOutputTransactionMode(id, 'manual');
+  await results.setOutputTransactionMode(clientId, 'manual');
   assert.deepEqual(shown, [[document, { preserveFocus: true, preview: false, viewColumn: 2 }]], 'the console becomes active without taking focus');
   assert.deepEqual(calls, [['rocketbrain.consoleToolbar.transactionState', document.uri],
     ['rocketbrain.consoleToolbar.setAutocommit', { resource: document.uri, observed, enabled: false }]]);
   assert.equal(results.history.find(record => record.id === id).sessionState.autocommit, false);
   document.isClosed = true;
-  await assert.rejects(results.setOutputTransactionMode(id, 'auto'), /Open the client console/);
+  await assert.rejects(results.setOutputTransactionMode(clientId, 'auto'), /Open the client console/);
+});
+
+test('Output says what a statement did, and when a transaction changes', () => {
+  const output = createDatabaseOutput(), client = { clientId: 'a', clientLabel: 'console [shop]', source: 'shop' };
+  output.note({ ...client, id: 'n1' }, 'Manual transaction mode ON', { connected: true, connectionId: 4 });
+  for (const [id, sql, result] of [[1, 'create table box(id int);', { durationMs: 1 }], [2, "insert into box values (1)", { durationMs: 1038.2, affectedRows: 1 }], [3, 'delete from box where id = 9;', { durationMs: 2, affectedRows: 0 }]]) {
+    output.begin({ ...client, id, sql });
+    output.finish(id, { columns: [], rows: [], affectedRows: 0, ...result, state: { connected: true, connectionId: 4 } });
+  }
+  output.note({ ...client, id: 'n2' }, 'transaction committed: @console [shop]', { connected: true, connectionId: 4 });
+  const lines = output.snapshot();
+  assert.deepEqual(lines.map(entry => entry.message), ['Manual transaction mode ON', 'completed in 1 ms', '1 row affected in 1 s 38 ms', '0 rows affected in 2 ms', 'transaction committed: @console [shop]']);
+  assert.deepEqual(lines.map(entry => entry.connected), [true, undefined, undefined, undefined, undefined]);
+});
+
+test('a result tab is named after the table of its rows and gives way to the next result only', () => {
+  const vscode = { window: {}, workspace: { getConfiguration: () => ({ get: (key, fallback) => key === 'openResultsInNewTab' ? false : fallback }) } };
+  const results = new ResultsView(vscode, { extensionUri: '/extension', subscriptions: [] });
+  const options = { sessionId: 'a', queryEditor: { uri: 'file:/console.sql' }, clientName: 'console [shop]' };
+  const fields = [{ name: 'id', schema: 'main', originalTable: 'box' }, { name: 'n', schema: '', originalTable: '' }];
+  const rows = { columns: ['id', 'n'], rows: [[1, 2]], rowCount: 1, fields };
+  const first = results.begin('select id, 1 as n from box', 'shop', options);
+  results.finish(first, rows);
+  assert.equal(results.history[0].tableLabel, 'main.box');
+  assert.equal(results.history[0].clientLabel, 'console [shop]');
+  const failed = results.begin('select * from nowhere', 'shop', options);
+  results.finish(failed, undefined, '[1] [SQLITE_ERROR] SQL logic error (no such table: nowhere)', undefined, 12);
+  assert.deepEqual(results.history.map(record => record.id), [first, failed], 'an error leaves the tab of the last result');
+  assert.equal(results.history[1].elapsedMs, 12);
+  const next = results.begin('select id from box join rack on true', 'shop', options);
+  assert.ok(results.hasResult(first), 'the tab stays while the next statement runs');
+  results.finish(next, rows);
+  assert.equal(results.hasResult(first), false);
+  assert.equal(results.history.at(-1).tableLabel, undefined, 'a join has no table of its own');
 });

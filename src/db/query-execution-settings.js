@@ -80,7 +80,9 @@ function splitVisibleStatements(text, { dialect = 'mysql', noBackslashEscapes } 
   boundedText(text);
   if (!Object.hasOwn(TRAITS, dialect)) throw fail('The SQL dialect is not supported by this execution scope.');
   // MySQL and MariaDB read their quotes by the server's SQL mode, below. The other dialects bring their own quotes, comments and bodies.
-  const foreign = !['mysql', 'mariadb'].includes(dialect), body = foreign && createBody(dialect);
+  const foreign = !['mysql', 'mariadb'].includes(dialect), body = createBody(dialect);
+  // The mysql client's DELIMITER line: what ends a statement until the next one. The line itself is not sent.
+  let delimiter = ';';
   const statements = [];
   let start = 0, firstCode = -1, lastCode = -1, code = '', codeStart = -1, quote = '', quoteStart = -1;
   let lineComment = false, blockComment = false, depth = 0, nestedQuery = false;
@@ -96,7 +98,7 @@ function splitVisibleStatements(text, { dialect = 'mysql', noBackslashEscapes } 
     }
     start = end; firstCode = lastCode = -1; code = ''; depth = 0; nestedQuery = false; parens = []; nestedRanges = [];
     operators = []; tail = [];
-    body && body.reset();
+    body.reset();
   };
   const mark = (at, width = 1) => {
     if (firstCode < 0) firstCode = at;
@@ -113,7 +115,7 @@ function splitVisibleStatements(text, { dialect = 'mysql', noBackslashEscapes } 
     }
     if (depth === 0 && /^(?:UNION|INTERSECT|EXCEPT)$/i.test(code)) { operators.push({ start: codeStart, end: codeStart + code.length }); tail = []; }
     if (depth === 0 && operators.length && /^(?:ORDER|LIMIT)$/i.test(code)) tail.push(codeStart);
-    if (code && body) body.word(code);
+    if (code) body.word(code);
     code = '';
   };
   for (let i = 0; i < text.length; i++) {
@@ -146,6 +148,13 @@ function splitVisibleStatements(text, { dialect = 'mysql', noBackslashEscapes } 
       }
       continue;
     }
+    if (!foreign) {
+      if (!code && firstCode < 0 && (c === 'D' || c === 'd') && (start === 0 || delimiter !== ';' || /[\r\n][ \t]*$/u.test(text.slice(start, i)))) {
+        const line = /^DELIMITER[ \t]+(\S+)[ \t]*(?=\r|\n|$)/iu.exec(text.slice(i, i + 200));
+        if (line) { delimiter = line[1]; start = i + line[0].length; i = start - 1; continue; }
+      }
+      if (delimiter !== ';' && text.startsWith(delimiter, i)) { word(); finish(i); start = i + delimiter.length; i = start - 1; continue; }
+    }
     if (/[A-Za-z0-9_$]/.test(c)) { if (!code) codeStart = i; code += c; mark(i); continue; }
     word();
     if (c === '-' && next === '-' && /\s/.test(text[i + 2] || ' ')) {
@@ -160,7 +169,7 @@ function splitVisibleStatements(text, { dialect = 'mysql', noBackslashEscapes } 
       if (open?.query) nestedRanges.push({ start: open.start, end: i + 1, operators: open.operators });
       depth = Math.max(0, depth - 1); mark(i); continue;
     }
-    if (c === ';') { mark(i); if (!body || !body.open()) finish(i + 1); continue; }
+    if (c === ';') { mark(i); if (delimiter === ';' && !body.open()) finish(i + 1); continue; }
     if (!/\s|\uFEFF/.test(c)) mark(i);
   }
   word();
@@ -238,7 +247,9 @@ function resolveQueryExecution(input, settingsInput = DEFAULTS) {
     } else if (settings.executeSelection !== 'Exactly as separate statements') {
       throw fail('This selection execution policy is not implemented yet. Choose an enabled policy.');
     }
+    const inside = text.slice(start, end);
     return { kind: 'execute', scope: 'selection', statements: statements.map(item => item.sql),
+      marks: statements.map(item => ({ start: start + item.firstCode, end: start + codeEnd(inside, item) })),
       ranges: statements.map(item => ({ start: start + item.start, end: start + item.end })) };
   }
   const statements = splitVisibleStatements(text, { dialect, noBackslashEscapes });
@@ -260,6 +271,7 @@ function resolveQueryExecution(input, settingsInput = DEFAULTS) {
       statement: current.sql, range: { start: current.start, end: current.end }, candidates: statementCandidates(text, current, at) };
   }
   return { kind: 'execute', scope: 'statement', statements: [current.sql],
+    marks: [{ start: current.firstCode, end: codeEnd(text, current) }],
     ranges: [{ start: current.start, end: current.end }] };
 }
 

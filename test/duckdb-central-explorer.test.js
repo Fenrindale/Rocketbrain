@@ -10,6 +10,7 @@ const { duckDbObjectTableRequest } = require('../src/db/duckdb-object-data');
 const { SchemaTree } = require('../src/db/database-explorer-tree');
 const { openDuckDb } = require('../src/db/duckdb-cli');
 const { fixture } = require('./duckdb-fixture');
+const { rowsBelow } = require('./helpers/tree-rows');
 
 const noOp = () => ({ dispose() {} });
 const vscode = () => ({
@@ -47,20 +48,20 @@ test('saved DuckDB expands through schema, kind, object and columns in Database 
     const root = explorer.getChildren().find(item => item.kind === 'duckdb-profile');
     assert.equal(root.collapsibleState, 1);
     const children = await explorer.getChildren(root);
-    assert.deepEqual(children.map(item => item.label), ['New Query Console', 'fixtures', 'other']);
+    assert.deepEqual(children.map(item => item.label), ['fixtures', 'other']);
     const fixtures = children.find(item => item.label === 'fixtures');
     const kinds = await explorer.getChildren(fixtures);
-    assert.deepEqual(kinds.map(item => item.label), ['Tables', 'Views']);
+    assert.deepEqual(kinds.map(item => [item.label, item.description]), [['tables', '1'], ['views', '1']]);
     const [table] = await explorer.getChildren(kinds[0]);
     assert.equal(table.label, 'events table');
     assert.deepEqual(table.command.arguments[0].object,
       { schema: 'fixtures', name: 'events table', kind: 'table' });
-    const columns = await explorer.getChildren(table);
-    assert.deepEqual(columns.map(item => [item.label, item.description]), [['id', 'BIGINT · NOT NULL']]);
+    const [columns] = await explorer.getChildren(table);
+    assert.deepEqual((await explorer.getChildren(columns)).map(item => [item.label, item.description]), [['id', 'BIGINT']]);
     active = { ...active, sessionToken: 4 };
-    assert.deepEqual(await explorer.getChildren(fixtures), []);
+    assert.deepEqual(await explorer.getChildren(root), []);
     listed = [{ ...row, revision: randomUUID() }];
-    assert.deepEqual(await explorer.getChildren(table), []);
+    await assert.rejects(explorer.getChildren(table), /changed/);
     host.workspace.isTrusted = false;
     assert.deepEqual(explorer.getChildren().filter(item => item.kind === 'duckdb-profile'), []);
   } finally { explorer.dispose(); }
@@ -118,11 +119,11 @@ test('real saved DuckDB catalog and shared table request preserve exact data and
       const host = vscode(), source = createDuckDbProfileTree(host, { adapter, duckdb });
       const root = source.getChildren()[0];
       const schemas = await source.getChildren(root);
-      assert.deepEqual(schemas.map(item => item.label), ['New Query Console', 'fixtures']);
-      const tables = (await source.getChildren(schemas[1])).find(item => item.label === 'Tables');
-      const object = (await source.getChildren(tables))[0];
+      assert.deepEqual(schemas.map(item => item.label), ['fixtures']);
+      const object = (await rowsBelow(source, root)).find(item => item.kind === 'duckdb-object');
       assert.equal(object.label, 'events table');
-      assert.deepEqual((await source.getChildren(object)).map(item => item.label), ['id', 'cents', 'detail']);
+      const [columns] = await source.getChildren(object);
+      assert.deepEqual((await source.getChildren(columns)).map(item => item.label), ['id', 'cents', 'detail']);
       const request = await duckDbObjectTableRequest({ adapter, duckdb, target: object.objectTarget });
       const result = await request.load();
       assert.deepEqual(result.columns, ['id', 'cents', 'detail']);

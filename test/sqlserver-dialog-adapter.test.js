@@ -5,8 +5,9 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 const { createSqlServerDialogAdapter, sqlServerJdbcUrl, driverClass, storageKey } =
   require('../src/db/sqlserver-dialog-adapter');
-const { createSqlServerProfileTree } = require('../src/db/sqlserver-profile-tree');
+const { createSqlServerProfileTree } = require('../src/db/engine-trees');
 const { createDataSourceDialogSession } = require('../src/db/data-source-dialog-session');
+const { rowsBelow } = require('./helpers/tree-rows');
 
 function fixture({ execute } = {}) {
   const values = new Map(), calls = [];
@@ -176,9 +177,10 @@ test('saved SQL Server source opens observed objects, read-only data and query r
   const tree = createSqlServerProfileTree(vscode, { adapter: f.adapter });
   const root = tree.getChildren()[0];
   assert.equal(root.collapsibleState, 1);
-  const children = tree.getChildren(root);
-  assert.equal(children[0].command.command, 'rocketbrain.sqlServer.openObject');
-  assert.deepEqual((await tree.getChildren(children[0])).map(item => item.label), ['id']);
+  const table = (await rowsBelow(tree, root)).find(row => row.kind === 'sqlserver-object');
+  assert.equal(table.command.command, 'rocketbrain.sqlServer.openObject');
+  const [columns] = await tree.getChildren(table);
+  assert.deepEqual((await tree.getChildren(columns)).map(item => item.label), ['id']);
   const request = f.adapter.objectRequest(target);
   assert.equal(request.sql, 'SELECT * FROM [user]]schema].[order]]s]');
   assert.deepEqual((await request.load()).rows, [['1']]);

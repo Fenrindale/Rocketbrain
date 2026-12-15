@@ -155,14 +155,37 @@ function parameters(sql, dialect) {
   return found;
 }
 
-/** Puts values in place of the placeholders: a number as it is, other text as a string, null as NULL. */
+const EDGES = new Set(['SELECT', 'DISTINCT', 'FROM', 'WHERE', 'AND', 'OR', 'ON', 'USING', 'HAVING', 'BY', 'ORDER', 'GROUP', 'LIMIT', 'OFFSET', 'FETCH', 'SET', 'VALUES', 'WHEN', 'THEN', 'ELSE', 'END',
+  'JOIN', 'INNER', 'LEFT', 'RIGHT', 'FULL', 'CROSS', 'UNION', 'INTERSECT', 'EXCEPT', 'RETURNING', 'INTO', 'CALL', 'WITH', 'AS']);
+/** The expression a placeholder stands in, with _ in its place, as in `label = _`. Empty where it stands alone. */
+function parameterContext(sql, at, dialect) {
+  let from = 0, to = sql.length;
+  for (let i = 0; i < sql.length; i++) {
+    const skip = lexemeAt(sql, i, dialect);
+    if (skip) { if (skip.kind === 'comment') { if (skip.end <= at.start) from = skip.end; else if (i >= at.end) to = Math.min(to, i); } i = skip.end - 1; continue; }
+    if (!'(),;'.includes(sql[i])) continue;
+    if (i < at.start) from = i + 1; else if (i >= at.end) to = Math.min(to, i);
+  }
+  for (const item of words(sql, dialect)) if (EDGES.has(item.word)) {
+    if (item.end <= at.start) from = Math.max(from, item.end); else if (item.start >= at.end) to = Math.min(to, item.start);
+  }
+  const context = (sql.slice(from, at.start) + '_' + sql.slice(at.end, to)).replace(/\s+/gu, ' ').trim();
+  return context === '_' ? '' : context.slice(0, 80);
+}
+
+/** What a console has to know of a statement that it sends as its user wrote it. Its server alone judges it. */
+function describeStatement(sql, dialect) {
+  const all = words(sql, dialect), first = all[0]?.word ?? '', scope = unfilteredChange(sql, dialect);
+  const reads = ['SELECT', 'WITH', 'TABLE', 'VALUES', 'SHOW', 'DESCRIBE', 'DESC', 'EXPLAIN'].includes(first) &&
+    !all.some(item => ['INSERT', 'UPDATE', 'DELETE', 'REPLACE', 'OUTFILE', 'DUMPFILE'].includes(item.word));
+  return { sql, first, mayWrite: !reads, ...(scope && !scope.hasWhere && { unboundedDml: scope }) };
+}
+
+/** Puts the text given for each placeholder in its place as it is; one without a text becomes NULL. */
 function withParameters(sql, dialect, value) {
   let out = '', from = 0;
   for (const item of parameters(sql, dialect)) {
-    const given = value(item);
-    const literal = given === null || given === undefined ? 'NULL' : /^-?\d+(?:\.\d+)?$/u.test(given) ? given
-      : "'" + (traitsOf(dialect).backslash ? given.replaceAll('\\', '\\\\') : given).replaceAll("'", "''") + "'";
-    out += sql.slice(from, item.start) + literal; from = item.end;
+    out += sql.slice(from, item.start) + (value(item) ?? 'NULL'); from = item.end;
   }
   return out + sql.slice(from);
 }
@@ -177,4 +200,4 @@ function countRows(sql, dialect) {
   return `SELECT COUNT(*) FROM (${(order >= 0 && !limited ? text.slice(0, top[order].start) : text).trim()}) t`;
 }
 
-module.exports = { TRAITS, countRows, lexemeAt, createBody, batchEnd, driverText, words, unfilteredChange, parameters, withParameters };
+module.exports = { TRAITS, countRows, lexemeAt, createBody, batchEnd, driverText, words, unfilteredChange, describeStatement, parameters, parameterContext, withParameters };

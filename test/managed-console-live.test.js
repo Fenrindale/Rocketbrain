@@ -224,10 +224,10 @@ for (const [engine, start] of engines) test(`managed SQL file opens in ${engine}
           document.text = 'SELECT :rb_probe_param AS bound_value;';
           document.version++;
           const parameterReview = await shell.run('rocketbrain.sql.inspectParameters', address);
-          assert.deepEqual(parameterReview.rows.map(row => [row.name, row.statementKind, row.displayValue]),
-            [['rb_probe_param', 'SELECT', '<null>']]);
+          assert.deepEqual(parameterReview.rows.map(row => [row.name, row.context, row.displayValue]),
+            [['rb_probe_param', '', '<null>']]);
           assert.equal(await shell.run('rocketbrain.sql.setParameterValue',
-            { reviewId: parameterReview.reviewId, key: 'rb_probe_param', value: 'bound-' + engine }), true);
+            { reviewId: parameterReview.reviewId, key: 'rb_probe_param', value: "'bound-" + engine + "'" }), true);
           assert.equal(await shell.run('rocketbrain.sql.confirmParameters',
             { reviewId: parameterReview.reviewId }), true);
           const boundId = await shell.run('rocketbrain.runQuery');
@@ -235,7 +235,7 @@ for (const [engine, start] of engines) test(`managed SQL file opens in ${engine}
           assert.deepEqual(boundResult?.result?.rows, [['bound-' + engine]],
             boundResult?.error || 'The reviewed parameter value was not bound to the owned server.');
           const retainedReview = await shell.run('rocketbrain.sql.inspectParameters', address);
-          assert.deepEqual(retainedReview.rows.map(row => row.displayValue), ['bound-' + engine],
+          assert.deepEqual(retainedReview.rows.map(row => row.displayValue), ["'bound-" + engine + "'"],
             'the next execution review must show the last confirmed value');
           await shell.run('rocketbrain.sql.cancelParameters', { reviewId: retainedReview.reviewId });
           document.text = 'SELECT DATABASE() AS current_schema;\n';

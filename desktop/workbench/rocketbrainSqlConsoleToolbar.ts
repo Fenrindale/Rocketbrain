@@ -26,7 +26,7 @@ interface SqlConsoleToolbarOptions {
 
 interface SqlConsoleStatementRequest { statements?: { label?: unknown; start?: unknown; end?: unknown }[] }
 
-interface SqlConsoleParameterRow { key: string; name: string; statementKind: string; displayValue: string }
+interface SqlConsoleParameterRow { key: string; name: string; context: string; displayValue: string }
 interface SqlConsoleParameterReview { reviewId: string; rows: SqlConsoleParameterRow[] }
 interface SqlConsoleSchemaState {
 	id: string; connectionId: number; database: string; introspected: string;
@@ -38,7 +38,8 @@ type SqlConsoleParameterRequest = { toString(): string } | {
 
 export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 	refresh(): void; showParameters(request?: SqlConsoleParameterRequest): Promise<boolean>;
-	chooseStatement(request?: SqlConsoleStatementRequest): Promise<number | undefined>; dispose(): void
+	chooseStatement(request?: SqlConsoleStatementRequest): Promise<number | undefined>;
+	showError(request?: { resource?: string; message?: string }): void; dispose(): void
 } {
 	const { root, window } = options;
 	let toolbar: HTMLElement | undefined;
@@ -48,7 +49,11 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 	let parametersButton: HTMLButtonElement | undefined;
 	let transactionButton: HTMLButtonElement | undefined;
 	let resultsButton: HTMLButtonElement | undefined;
+	let commitButton: HTMLButtonElement | undefined;
+	let rollbackButton: HTMLButtonElement | undefined;
 	let cancelButton: HTMLButtonElement | undefined;
+	let errorBar: HTMLElement | undefined;
+	const consoleErrors = new Map<string, string>();
 	let resolveButton: HTMLButtonElement | undefined;
 	let schemaButton: HTMLButtonElement | undefined;
 	let schemaBanner: HTMLElement | undefined;
@@ -87,10 +92,35 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 		closeParametersDialog?.();
 		toolbar?.remove();
 		schemaBanner?.remove(); schemaBanner = undefined;
+		errorBar?.remove(); errorBar = undefined;
 		host?.classList.remove('rb-sql-console-host');
 		toolbar = host = undefined;
-		executeButton = explainButton = parametersButton = transactionButton = resultsButton = cancelButton =
+		executeButton = explainButton = parametersButton = transactionButton = commitButton = rollbackButton = resultsButton = cancelButton =
 			resolveButton = schemaButton = undefined;
+	};
+	/** The answer of the server to a statement it refused, in a bar under the editor, until it is closed or the text changes. */
+	const drawError = (row: HTMLElement) => {
+		const key = options.activeResource()?.toString(), message = key === undefined ? undefined : consoleErrors.get(key);
+		const editor = row.closest<HTMLElement>('.editor-group-container')?.querySelector<HTMLElement>(':scope > .editor-container') ?? undefined;
+		if (!message || !editor) { errorBar?.remove(); errorBar = undefined; return; }
+		if (errorBar?.parentElement === editor && errorBar.dataset.message === message) return;
+		errorBar?.remove();
+		const bar = element('div', 'rb-sql-console-error');
+		bar.setAttribute('role', 'alert'); bar.dataset.message = message;
+		const text = element('span', 'rb-sql-console-error-text'); text.textContent = message; text.title = message;
+		const copy = element<HTMLButtonElement>('button', 'rb-sql-console-error-copy');
+		copy.type = 'button'; copy.textContent = 'Copy';
+		copy.addEventListener('click', () => void options.execute('rocketbrain.desktop.copyConsoleError', message).catch(options.error));
+		const close = element<HTMLButtonElement>('button', 'rb-sql-console-error-close codicon codicon-close');
+		close.type = 'button'; close.title = 'Close'; close.setAttribute('aria-label', 'Close');
+		close.addEventListener('click', () => { consoleErrors.delete(key!); drawError(row); options.focusEditor?.(); });
+		bar.append(text, copy, close); editor.append(bar); errorBar = bar;
+	};
+	const showError = (request?: { resource?: string; message?: string }) => {
+		if (typeof request?.resource !== 'string') return;
+		if (typeof request.message === 'string' && request.message) consoleErrors.set(request.resource, request.message.slice(0, 4000));
+		else consoleErrors.delete(request.resource);
+		if (host) drawError(host);
 	};
 	const refresh = () => {
 		const ddlRow = managedDdlActive() ? activeBreadcrumbRow() : undefined;
@@ -138,10 +168,12 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 				toolbar!.append(button);
 				return button;
 			};
+			const separator = () => toolbar!.append(element('span', 'rb-sql-console-separator'));
 			executeButton = action('Execute Ctrl+Enter', 'play', () => invoke('rocketbrain.runQuery'));
 			executeButton.setAttribute('aria-keyshortcuts', 'Control+Enter');
 			explainButton = action('Explain', 'graph', () => openExplainMenu(explainButton!));
 			explainButton.setAttribute('aria-haspopup', 'menu');
+			separator();
 			const history = action('Browse Query History Ctrl+Alt+E', 'history', () => invoke('rocketbrain.sql.queryHistory'));
 			history.setAttribute('aria-keyshortcuts', 'Control+Alt+E');
 			parametersButton = action('View Parameters', 'symbol-parameter', () => {
@@ -150,17 +182,25 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 			action('Query Execution Settings', 'gear', () => {
 				void options.execute('rocketbrain.desktop.settingsDialog', { page: 'database-query-execute' }).catch(options.error);
 			});
+			separator();
 			resultsButton = action('In-Editor Results', 'layout-panel', () => {
 				invoke(options.context('rocketbrain.sqlInEditorResults') === true
 					? 'rocketbrain.results.disableInEditorForFile' : 'rocketbrain.results.enableInEditorForFile');
 			});
-			transactionButton = action('Tx Auto', 'chevron-down', () => void openTransactionMenu(transactionButton!));
+			separator();
+			transactionButton = action('Tx: Auto', 'chevron-down', () => void openTransactionMenu(transactionButton!));
 			transactionButton.setAttribute('aria-haspopup', 'menu');
 			const modeLabel = element('span', 'rb-sql-console-mode-label');
-			modeLabel.textContent = 'Tx Auto';
+			modeLabel.textContent = 'Tx: Auto';
 			transactionButton.append(modeLabel);
+			commitButton = action('Commit Ctrl+Alt+Shift+Enter', 'check', () => invoke('rocketbrain.commit'));
+			commitButton.classList.add('rb-sql-console-commit');
+			rollbackButton = action('Roll back', 'discard', () => invoke('rocketbrain.rollback'));
+			rollbackButton.classList.add('rb-sql-console-rollback');
+			separator();
 			cancelButton = action('Cancel Running Statements Ctrl+F2', 'debug-stop', () => invoke('rocketbrain.cancelQuery'));
 			cancelButton.setAttribute('aria-keyshortcuts', 'Control+F2');
+			separator();
 			resolveButton = action('Playground', 'chevron-down', () => openResolveMenu(resolveButton!));
 			resolveButton.classList.add('rb-sql-console-resolve');
 			resolveButton.setAttribute('aria-haspopup', 'menu');
@@ -184,8 +224,12 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 		explainButton!.disabled = !ready || options.context('isWorkspaceTrusted') !== true ||
 			options.context('rocketbrain.sqlToolbarExplainable') === false;
 		parametersButton!.disabled = !ready || options.context('isWorkspaceTrusted') !== true;
-		transactionButton!.disabled = !ready;
-		const transactionLabel = auto ? 'Tx Auto' : 'Tx Manual';
+		// The mode changes only between transactions. Commit and Roll back stand beside it in Manual mode.
+		const pending = options.context('rocketbrain.sqlToolbarPendingTransaction') === true;
+		transactionButton!.disabled = !ready || pending;
+		for (const button of [commitButton!, rollbackButton!]) { button.hidden = auto; button.disabled = !pending; }
+		drawError(row);
+		const transactionLabel = auto ? 'Tx: Auto' : 'Tx: Manual';
 		transactionButton!.title = transactionLabel;
 		transactionButton!.setAttribute('aria-label', transactionLabel);
 		if (transactionButton!.lastElementChild!.textContent !== transactionLabel)
@@ -395,12 +439,18 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 			const value = save ? input.value : original;
 			if (save) changes.set(key, value);
 			cell.textContent = value === null ? '<null>' : value;
-			cell.focus();
+			cell.focus(); syncOk();
 		};
+		// Execute waits until every parameter has a value.
+		const valueOf = (row: SqlConsoleParameterRow) => activeEdit?.key === row.key ? activeEdit.input.value
+			: changes.has(row.key) ? changes.get(row.key) : row.displayValue === '<null>' ? null : row.displayValue;
+		const syncOk = () => { ok.disabled = executeOnConfirm && review.rows.some(row => !valueOf(row)); };
+		const ok = element<HTMLButtonElement>('button', 'rb-sql-parameters-ok');
+		let editFirst: (() => void) | undefined;
 		for (const row of review.rows) {
 			const line = element('div', 'rb-sql-parameters-row');
 			const name = element('span', 'rb-sql-parameters-name'); name.textContent = row.name;
-			const kind = element('span', 'rb-sql-parameters-kind'); kind.textContent = row.statementKind;
+			const kind = element('span', 'rb-sql-parameters-kind'); kind.textContent = row.context;
 			const value = element('button', 'rb-sql-parameters-value');
 			value.setAttribute('type', 'button'); value.setAttribute('aria-label', `Value for ${row.name}`);
 			value.textContent = row.displayValue;
@@ -417,15 +467,16 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 					if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); stopEdit(false); }
 					if (event.key === 'Enter') { event.preventDefault(); stopEdit(true); }
 				});
+				input.addEventListener('input', syncOk);
 				input.focus(); input.select?.();
 			};
+			if (row.displayValue === '<null>') editFirst ??= edit;
 			value.addEventListener('click', edit);
 			line.append(name, kind, value); list.append(line);
 		}
 		const footer = element('div', 'rb-sql-parameters-footer');
 		const status = element('span', 'rb-sql-parameters-status'); status.setAttribute('role', 'status');
-		const ok = element<HTMLButtonElement>('button', 'rb-sql-parameters-ok');
-		ok.type = 'button'; ok.textContent = executeOnConfirm ? 'Execute' : 'OK'; footer.append(status, ok);
+		ok.type = 'button'; ok.textContent = executeOnConfirm ? 'Execute' : 'OK'; footer.append(status, ok); syncOk();
 		const dismiss = executeOnConfirm ? element<HTMLButtonElement>('button', 'rb-sql-parameters-dismiss') : undefined;
 		if (dismiss) { dismiss.type = 'button'; dismiss.textContent = 'Close'; footer.append(dismiss); }
 		dialog.append(header, list, footer); backdrop.append(dialog); auxiliary.container.append(backdrop);
@@ -484,6 +535,7 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 			void auxiliary.whenStylesHaveLoaded.then(() => {
 				if (completed) return;
 				auxiliary.window.focus(); dialog.focus();
+				if (executeOnConfirm) editFirst?.();
 			}).catch(error => { options.error(error); cancel(); });
 		});
 	};
@@ -539,7 +591,7 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 			id: string; connectionEpoch: number; connectionId: number | string | null;
 			autocommit: boolean; transactionIsolation: string;
 			transactionIsolationSelection: 'database-default' | 'explicit' | 'unknown'; inTransaction: boolean;
-			outcomeUnknown: boolean; needsReconnect: boolean;
+			outcomeUnknown: boolean; needsReconnect: boolean; isolationLevels?: boolean;
 		}>('rocketbrain.consoleToolbar.transactionState', resource);
 		if (!observed || transactionButton !== opener || options.activeResource()?.toString() !== resourceKey ||
 			!managedActive()) return;
@@ -580,8 +632,9 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 		heading('Transaction Mode');
 		item('Auto', observed.autocommit, changeable, 'rocketbrain.consoleToolbar.setAutocommit', { enabled: true });
 		item('Manual', !observed.autocommit, changeable, 'rocketbrain.consoleToolbar.setAutocommit', { enabled: false });
-		heading('Transaction Isolation', true);
-		for (const [label, level] of [
+		// SQLite has one isolation level, so its list holds the mode alone.
+		if (observed.isolationLevels !== false) heading('Transaction Isolation', true);
+		for (const [label, level] of observed.isolationLevels === false ? [] : [
 			['Database Default', 'DATABASE DEFAULT'], ['Read Uncommitted', 'READ UNCOMMITTED'],
 			['Read Committed', 'READ COMMITTED'], ['Repeatable Read', 'REPEATABLE READ'],
 			['Serializable', 'SERIALIZABLE']
@@ -690,7 +743,7 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 			list.focus();
 		});
 	};
-	return { refresh, showParameters, chooseStatement, dispose() {
+	return { refresh, showParameters, chooseStatement, showError, dispose() {
 		closeStatements?.();
 		editorChange?.dispose(); observer?.disconnect(); discard();
 		ddlToolbar?.remove(); ddlHost?.classList.remove('rb-ddl-source-host');

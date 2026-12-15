@@ -47,7 +47,7 @@ function createRenderer(actions, run) {
 test('the pinned source renderer patches the schema count as a separate control', () => {
   const patched = patchSchemaCountAction(sourceFixture);
   assert.match(patched, /readonly schemaCount: HTMLButtonElement/);
-  assert.match(patched, /node\.contextValue === 'rocketbrain\.connectionProfileActive'/);
+  assert.match(patched, /ProfileActive\$\/\.test\(node\.contextValue/);
   assert.match(patched, /this\.treeViewId === 'rocketbrain\.databases'/);
   assert.match(patched, /description: displayDescription/);
   assert.match(patched, /action\.id !== schemaSelectAction\.id/);
@@ -84,6 +84,17 @@ test('schema count click invokes the row handle while pointer and keyboard event
   assert.equal(template.schemaCount.onclick, null);
 });
 
+test('the count of a source without a choice of schemas is a box that cannot be pressed', () => {
+  const renderer = createRenderer([{ id: 'rocketbrain.db.explorer.newConsole' }], () => assert.fail('a plain count opened schemas'));
+  const template = renderer.renderTemplate({ classList: { add() {} } });
+  renderer.renderElement({ element: { handle: 'h2', contextValue: 'rocketbrain.h2ProfileActive', description: '1' } }, 0, template);
+  assert.deepEqual([template.schemaCount.hidden, template.schemaCount.disabled, template.schemaCount.textContent, template.schemaCount.onclick], [false, true, '1', null]);
+  assert.equal(template.resourceLabel.lastResource.description, undefined);
+  renderer.renderElement({ element: { handle: 'table', contextValue: 'rocketbrain.h2Object', description: '1' } }, 0, template);
+  assert.equal(template.schemaCount.hidden, true);
+  assert.equal(template.resourceLabel.lastResource.description, '1');
+});
+
 test('inactive and unavailable rows keep their description without a schema count button', () => {
   const action = { id: 'rocketbrain.db.explorer.selectSchema' };
   const renderer = createRenderer([action], () => assert.fail('inactive row opened schemas'));
@@ -98,6 +109,5 @@ test('inactive and unavailable rows keep their description without a schema coun
   const unavailable = createRenderer([], () => assert.fail('unavailable action opened schemas'));
   const unavailableTemplate = unavailable.renderTemplate({ classList: { add() {} } });
   unavailable.renderElement({ element: { handle: 'profile-10', contextValue: 'rocketbrain.connectionProfileActive', description: '1 of 3' } }, 0, unavailableTemplate);
-  assert.equal(unavailableTemplate.schemaCount.hidden, true, 'an unavailable action leaves the count as text');
-  assert.equal(unavailableTemplate.resourceLabel.lastResource.description, '1 of 3');
+  assert.deepEqual([unavailableTemplate.schemaCount.hidden, unavailableTemplate.schemaCount.disabled], [false, true], 'without its action the count is a plain box');
 });

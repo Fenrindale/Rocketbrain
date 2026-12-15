@@ -187,6 +187,7 @@ const newBindings = [
     ' && focusedView == rocketbrain.databases && !inQuickOpen'],
   ['ctrl+c', 'rocketbrain.db.explorer.copyDataSource', databaseTree +
     ' && focusedView == rocketbrain.databases && rocketbrain.db.explorer.profileSelected && !inQuickOpen'],
+  ['ctrl+alt+shift+enter', 'rocketbrain.commit', 'editorTextFocus && rocketbrain.sqlToolbarResolveMode && rocketbrain.sqlToolbarPendingTransaction'],
   ['ctrl+s', 'workbench.action.files.saveFiles', workspace],
   ['ctrl+shift+z', 'redo', editor],
   ['alt+f4', 'workbench.action.closeWindow', ''],
@@ -217,7 +218,7 @@ const newBindings = [
   ['ctrl+tab', 'rocketbrain.desktop.switchEditorOrTool', workspace + ' && !inQuickInput'],
   // The original terminal opens the Switcher too; the terminal hands the key over through commandsToSkipShell.
   ['ctrl+tab', 'rocketbrain.desktop.switchEditorOrTool', 'terminalFocus && !inQuickOpen && !inQuickInput'],
-  ['alt+home', 'rocketbrain.desktop.focusNavigationBar', workspace + ' && rocketbrain.workspaceMode == intellij && !inQuickInput'],
+  ['alt+home', 'rocketbrain.desktop.focusNavigationBar', workspace + ' && !inQuickInput'],
   ['alt+shift+c', 'rocketbrain.desktop.recentChanges', workspace + ' && !inQuickInput && workspaceFolderCount > 0'],
   ['f12', 'rocketbrain.desktop.focusLastTool', workspace + ' && !inQuickInput'],
   ['ctrl+n', 'rocketbrain.goToClass', javaWorkspace],

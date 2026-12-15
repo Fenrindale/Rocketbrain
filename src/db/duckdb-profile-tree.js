@@ -1,116 +1,48 @@
 'use strict';
 
-const path = require('node:path');
 const { currentSavedSession, currentDuckDbObject } = require('./duckdb-object-data');
+const { createTreeRows } = require('./source-tree');
 
-function createDuckDbProfileTree(vscode, { adapter, duckdb }) {
-  const { Collapsed, None } = vscode.TreeItemCollapsibleState;
-  const item = (label, id, kind, state, parent) => Object.assign(new vscode.TreeItem(label, state),
-    { id, kind, parent });
-  const targetFor = (row, session) => ({ profileId: row.id, revision: row.revision,
-    sessionToken: session.sessionToken });
+function createDuckDbProfileTree(vscode, { adapter, duckdb, options }) {
+  const rows = createTreeRows(vscode, options), { Collapsed, None } = vscode.TreeItemCollapsibleState;
   const current = target => currentSavedSession(adapter, duckdb, target);
-  const message = (parent, label) => item(label, parent.id + ':message:' + label,
-    'duckdb-message', None, parent);
-  const unavailable = parent => {
-    try { current(parent.catalogTarget || parent.objectTarget); }
-    catch { return []; }
-    return [message(parent, 'Catalog unavailable · refresh to retry')];
-  };
-
+  let seen;
+  const isCurrent = target => { try { current(target); return true; } catch { return false; } };
+  async function details(objectTarget) {
+    const { object } = await currentDuckDbObject({ adapter, duckdb, target: objectTarget }), detail = await duckdb.describe(object);
+    current(objectTarget);
+    return { columns: detail.columns.map(column => ({ name: column.name, type: column.type, nullable: column.nullable !== false, defaultValue: column.defaultValue, primaryKey: column.primaryKey === true })) };
+  }
+  async function children(node) {
+    const target = node.catalogTarget;
+    if (!isCurrent(target)) return [];
+    try {
+      const catalog = await duckdb.catalog(), schemas = new Map();
+      current(target);
+      if (seen?.token !== target.sessionToken) seen = { token: target.sessionToken, at: new Date().toISOString() };
+      catalog.objects.forEach((object, index) => {
+        const objectTarget = { ...target, schema: object.schema, kind: object.kind, objectIndex: index, object: { schema: object.schema, name: object.name, kind: object.kind } };
+        if (!schemas.has(object.schema)) schemas.set(object.schema, []);
+        schemas.get(object.schema).push({ name: object.name, kind: object.kind, details: () => details(objectTarget), row: { kind: 'duckdb-object', contextValue: 'rocketbrain.duckdbObject', objectTarget,
+          command: { command: 'rocketbrain.duckdb.openSavedObject', title: 'Open Data', arguments: [objectTarget] } } });
+      });
+      if (!schemas.size) schemas.set('main', []);
+      return rows.outlineRows(node, { loadedAt: seen.at, schemas: [...schemas].map(([name, objects]) => ({ name, objects })) });
+    } catch (error) { return isCurrent(target) ? [rows.row(node, error.message, { id: 'problem', kind: 'source-problem', icon: 'error' })] : []; }
+  }
   return {
     getChildren(parent) {
       if (!vscode.workspace.isTrusted) return [];
-      if (!parent) return adapter.list().map(row => {
-        const session = duckdb?.savedSession?.();
-        const active = session?.profileId === row.id && session.revision === row.revision &&
-          session.profileClient === row.profile.client && session.profileFile === row.profile.file;
-        const node = item(row.profile.name, 'duckdb-profile:' + row.id, 'duckdb-profile',
-          active ? Collapsed : None);
-        node.profileId = row.id; node.profileRevision = row.revision;
-        node.contextValue = active ? 'rocketbrain.duckdbProfileActive' : 'rocketbrain.duckdbProfile';
-        node.iconPath = new vscode.ThemeIcon('database');
-        node.description = 'DuckDB · ' + path.basename(row.profile.file) +
-          (active ? ' · catalog open' : ' · read-only');
-        node.tooltip = row.profile.name + '\n' + row.profile.file +
-          '\nOpen a bounded read-only query and catalog from this saved source.';
-        if (active) node.catalogTarget = targetFor(row, session);
-        else node.command = { command: 'rocketbrain.duckdb.openSavedQuery', title: 'Open Read-Only Query',
-          arguments: [{ profileId: row.id, revision: row.revision }] };
+      if (parent) return parent.children?.() ?? [];
+      return adapter.list().map(row => {
+        const session = duckdb?.savedSession?.(), active = session?.profileId === row.id && session.revision === row.revision && session.profileClient === row.profile.client && session.profileFile === row.profile.file;
+        const node = new vscode.TreeItem(row.profile.name, active ? Collapsed : None);
+        Object.assign(node, { id: 'duckdb-profile:' + row.id, kind: 'duckdb-profile', profileId: row.id, profileRevision: row.revision, contextValue: `rocketbrain.duckdbProfile${active ? 'Active' : ''}`,
+          iconPath: new vscode.ThemeIcon('database'), tooltip: row.profile.name + '\n' + row.profile.file });
+        if (active) { node.catalogTarget = { profileId: row.id, revision: row.revision, sessionToken: session.sessionToken }; node.children = () => children(node); }
+        else node.command = { command: 'rocketbrain.duckdb.openSavedQuery', title: 'Connect', arguments: [{ profileId: row.id, revision: row.revision }] };
         return node;
       });
-      if (!parent.kind?.startsWith('duckdb-')) return [];
-      return (async () => {
-      const target = parent.objectTarget || parent.catalogTarget;
-      try { current(target); } catch { return []; }
-      if (parent.kind === 'duckdb-profile') {
-        try {
-          const catalog = await duckdb.catalog();
-          current(target);
-          const query = item('New Query Console', parent.id + ':query', 'duckdb-console', None, parent);
-          query.iconPath = new vscode.ThemeIcon('terminal');
-          query.command = { command: 'rocketbrain.duckdb.openSavedQuery', title: 'New Query Console',
-            arguments: [{ profileId: target.profileId, revision: target.revision }] };
-          const schemas = [...new Set(catalog.objects.map(object => object.schema))].map(name => {
-            const node = item(name, parent.id + ':schema:' + name, 'duckdb-schema', Collapsed, parent);
-            node.catalogTarget = { ...target, schema: name };
-            node.iconPath = new vscode.ThemeIcon('symbol-namespace');
-            return node;
-          });
-          const extra = catalog.truncated ? [message(parent, 'First 500 objects shown')] : [];
-          return [query, ...schemas, ...extra];
-        } catch { return unavailable(parent); }
-      }
-      if (parent.kind === 'duckdb-schema') {
-        try {
-          const catalog = await duckdb.catalog();
-          current(target);
-          const objects = catalog.objects.filter(object => object.schema === target.schema);
-          return [['table', 'Tables'], ['view', 'Views']].filter(([kind]) =>
-            objects.some(object => object.kind === kind)).map(([kind, label]) => {
-            const node = item(label, parent.id + ':kind:' + kind, 'duckdb-kind', Collapsed, parent);
-            node.catalogTarget = { ...target, kind };
-            node.description = String(objects.filter(object => object.kind === kind).length);
-            node.iconPath = new vscode.ThemeIcon('folder');
-            return node;
-          });
-        } catch { return unavailable(parent); }
-      }
-      if (parent.kind === 'duckdb-kind') {
-        try {
-          const catalog = await duckdb.catalog();
-          current(target);
-          return catalog.objects.flatMap((object, index) => {
-            if (object.schema !== target.schema || object.kind !== target.kind) return [];
-            const node = item(object.name, parent.id + ':object:' + index, 'duckdb-object',
-              Collapsed, parent);
-            node.objectTarget = { ...target, objectIndex: index,
-              object: { schema: object.schema, name: object.name, kind: object.kind } };
-            node.contextValue = 'rocketbrain.duckdbObject';
-            node.iconPath = new vscode.ThemeIcon(object.kind === 'view' ? 'eye' : 'table');
-            node.description = object.kind;
-            node.command = { command: 'rocketbrain.duckdb.openSavedObject', title: 'Open Data',
-              arguments: [node.objectTarget] };
-            return [node];
-          });
-        } catch { return unavailable(parent); }
-      }
-      if (parent.kind === 'duckdb-object') {
-        try {
-          const { object } = await currentDuckDbObject({ adapter, duckdb, target: parent.objectTarget });
-          const detail = await duckdb.describe(object);
-          current(parent.objectTarget);
-          return [...detail.columns.map((column, index) => {
-            const node = item(column.name, parent.id + ':column:' + index,
-              'duckdb-column', None, parent);
-            node.iconPath = new vscode.ThemeIcon('symbol-field');
-            node.description = column.type + (column.nullable === false ? ' · NOT NULL' : '');
-            return node;
-          }), ...(detail.truncated ? [message(parent, 'First 200 columns shown')] : [])];
-        } catch { return unavailable(parent); }
-      }
-      return [];
-      })();
     }
   };
 }

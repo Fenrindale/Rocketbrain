@@ -9,8 +9,9 @@ const { randomUUID } = require('node:crypto');
 const { h2Profile, h2JdbcUrl } = require('../src/db/h2-jdbc-route');
 const { createH2DialogAdapter, storageKey, driverClass } = require('../src/db/h2-dialog-adapter');
 const { consoleUrl } = require('../src/db/live/jdbc-source');
-const { createH2ProfileTree } = require('../src/db/h2-profile-tree');
+const { createH2ProfileTree } = require('../src/db/engine-trees');
 const { createDataSourceDialogSession } = require('../src/db/data-source-dialog-session');
+const { rowsBelow } = require('./helpers/tree-rows');
 
 const jar = path.resolve('test', 'fixtures', 'approved-h2.jar');
 const makeProfile = () => ({ id: randomUUID(), name: 'H2 local', user: 'sa', jar,
@@ -109,7 +110,7 @@ test('H2 Explorer uses saved source and observed table identity', async () => {
   assert.equal(node.command.command, 'rocketbrain.h2.openSaved');
   assert.equal(tree.getChildren(node).length, 0);
   await f.adapter.openSaved({ id: saved.id, revision: saved.revision, password: '' });
-  const active = tree.getChildren()[0], children = tree.getChildren(active);
+  const active = tree.getChildren()[0], children = await rowsBelow(tree, active);
   assert.equal(children.find(child => child.kind === 'h2-object').label, 'EVENTS');
   const object = children.find(child => child.kind === 'h2-object');
   const request = f.adapter.objectRequest(object.objectTarget);

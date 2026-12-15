@@ -88,6 +88,8 @@ import { connectFind } from './rocketbrainFindConnect.js';
 import { connectMenuCommands } from './rocketbrainMenuCommands.js';
 import type { ActiveTool } from './rocketbrainMenuCommands.js';
 import { recentToolNames, showRecentFiles } from './rocketbrainRecentFiles.js';
+import { showDatabaseViewOptions } from './rocketbrainDatabaseExplorer.js';
+import type { ExplorerOptions } from './rocketbrainDatabaseExplorer.js';
 import { createInlayHintsPage, inlayHintOptions, inlayHintsKey, storedInlayHints } from './rocketbrainInlayHintsPage.js';
 import './rocketbrainInspectionProblems.js';
 import './rocketbrainIntentionFilter.js';
@@ -627,6 +629,7 @@ const splitViewTops: Record<string, Record<WorkspaceMode, string>> = {
 	'rocketbrain.bookmarks.view': { java: projectContainer, database: databaseContainer },
 	outline: { java: projectContainer, database: filesContainer },
 };
+const navigationPathKeys = new Set(['rocketbrain.navigationPath', 'rocketbrain.dbFiles.managedConsoleActive']);
 const stateKeys = new Set(['rocketbrain.dbFiles.canSelectOpenedFile',
 	modeKey, 'isWorkspaceTrusted', 'workspaceFolderCount', 'inDebugMode',
 	'gitOpenRepositoryCount',
@@ -639,7 +642,7 @@ const stateKeys = new Set(['rocketbrain.dbFiles.canSelectOpenedFile',
 const modeStateKeys = new Set([modeKey]);
 const editorBannerStateKeys = new Set([modeKey, javaSdkBannerKey]);
 // The TODO tool window's chosen tab, kept by the extension (src/db/todo-vscode.js) for the header's tabs.
-const todoTabKeys = new Set(['rocketbrain.todo.tab']);
+const todoTabKeys = new Set(['rocketbrain.todo.tab']), boldSourceKeys = new Set(['rocketbrain.databaseBoldSources']);
 const projectWindowStateKeys = new Set([modeKey, 'workspaceFolderCount']);
 // src/file-colors.js counts this up when the scopes, the source roots or the open files changed.
 const fileColorStateKeys = new Set([modeKey, 'rocketbrain.fileColors.revision']);
@@ -1087,6 +1090,12 @@ CommandsRegistry.registerCommand('rocketbrain.desktop.copyActiveFilePath', async
 	await commands.executeCommand('rocketbrain.editor.rememberClipboardText', resource.fsPath);
 });
 
+CommandsRegistry.registerCommand('rocketbrain.desktop.copyConsoleError', async (accessor, text: unknown) => {
+	if (typeof text !== 'string' || !text) return;
+	const commands = accessor.get(ICommandService);
+	await accessor.get(IClipboardService).writeText(text);
+	await commands.executeCommand('rocketbrain.editor.rememberClipboardText', text);
+});
 CommandsRegistry.registerCommand('rocketbrain.desktop.copySelectedFilePath', async accessor => {
 	const resources = accessor.get(IExplorerService).getContext(true, true)
 		.map(item => item.resource).filter(resource => resource.scheme === 'file');
@@ -2539,6 +2548,8 @@ class RocketbrainWorkbench {
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.chooseSqlStatement',
 			(_, request?: { statements?: { label?: unknown; start?: unknown; end?: unknown }[] }) =>
 				this.sqlConsoleToolbarController?.chooseStatement(request) ?? Promise.resolve(undefined)));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.consoleError', (_, request?: { resource?: string; message?: string }) =>
+			this.sqlConsoleToolbarController?.showError(request)));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.pluginsDialog', () =>
 			this.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'plugins' })));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.notificationsSnapshot', () =>
@@ -2715,6 +2726,8 @@ class RocketbrainWorkbench {
 			if (event.affectsSome(viewingModeStateKeys)) this.updateViewingModeMenu();
 			if (event.affectsSome(toolWindowBarStateKeys)) { this.closeAbsentBuildToolWindows(); this.updateToolButtons(); }
 			if (event.affectsSome(todoTabKeys)) this.updateToolWindowHeaders();
+			if (event.affectsSome(navigationPathKeys)) this.renderNavigationBar();
+			if (event.affectsSome(boldSourceKeys)) this.root.classList.toggle('rb-database-bold-sources', this.context.getContextKeyValue('rocketbrain.databaseBoldSources') === true);
 			if (event.affectsSome(stateKeys)) {
 				if (event.affectsSome(modeStateKeys)) this.syncFirstRunMode();
 				this.updateActions();
@@ -4274,14 +4287,14 @@ class RocketbrainWorkbench {
 							if (urlInput) urlInput.readOnly = true;
 							row(url);
 						}
-						const note = this.element('p', 'rb-datasources-note');
-						note.textContent = duckdb ? duckdbType === 'in-memory' ?
+						const note = duckdb ? this.element('p', 'rb-datasources-note') : undefined;
+						if (note) note.textContent = duckdbType === 'in-memory' ?
 							'Open an empty in-memory DuckDB for bounded read-only queries. Each query is isolated; tables created in one query are not retained.' :
 							duckdbType === 'url-only' ?
 							'Use jdbc:duckdb:<absolute local file> or jdbc:duckdb: for bounded read-only queries. Other URL options are unavailable.' :
-							'Choose an existing local DuckDB file and installed DuckDB CLI. Test and Apply verify a bounded read-only connection.' :
-							'Choose an existing local SQLite file. Test and Save verify a bounded read-only snapshot; new files, WAL mode and URL-only connections are unavailable.';
-						general.append(note); fields.append(general);
+							'Choose an existing local DuckDB file and installed DuckDB CLI. Test and Apply verify a bounded read-only connection.';
+						if (note) general.append(note);
+						fields.append(general);
 						if (duckdb) {
 							const saved = state.dataSources.find(row => row.id === state.selectedId);
 							fields.append(makeButton('Open Read-Only Query', () => { void (async () => {
@@ -7436,21 +7449,16 @@ class RocketbrainWorkbench {
 	}
 
 	private syncNavigationBarVisibility(): void {
-		const java = this.currentMode() === 'java';
-		const resource = this.editors.activeEditor?.resource ??
-			(this.editors.activeTextEditorControl as ICodeEditor | undefined)?.getModel?.()?.uri;
-		const ddl = !java && resource?.scheme === 'rocketbrain-object-source' &&
-			resource.query?.startsWith('rbDdlProfile=') && /^\/Database\/[^/]+\/[^/]+\/tables\/[^/]+$/.test(resource.path);
 		const status = this.layout.getContainer(this.root.ownerDocument.defaultView!, Parts.STATUSBAR_PART);
 		const statusLeft = status?.querySelector<HTMLElement>('.left-items') ?? status;
-		if (ddl && statusLeft && this.navigationBar.parentElement !== statusLeft) statusLeft.prepend(this.navigationBar);
-		else if (java && this.navigationBarPlacement === 'top' && this.titleBar &&
-			this.navigationBar.parentElement !== this.titleBar) this.titleBar.append(this.navigationBar);
+		const top = this.navigationBarPlacement === 'top';
+		if (top && this.titleBar && this.navigationBar.parentElement !== this.titleBar) this.titleBar.append(this.navigationBar);
+		else if (!top && statusLeft && this.navigationBar.parentElement !== statusLeft) statusLeft.prepend(this.navigationBar);
 		const hasPath = this.navigationBar.children.length > 0;
 		const wasTop = this.root.classList.contains('rb-navigation-top');
-		this.navigationBar.hidden = (!java && !ddl) || !hasPath || (java && this.navigationBarPlacement === 'hidden');
-		this.root.classList.toggle('rb-navigation-top', java && hasPath && this.navigationBarPlacement === 'top');
-		this.root.classList.toggle('rb-navigation-status', java && hasPath && this.navigationBarPlacement === 'status');
+		this.navigationBar.hidden = !hasPath || this.navigationBarPlacement === 'hidden';
+		this.root.classList.toggle('rb-navigation-top', hasPath && top);
+		this.root.classList.toggle('rb-navigation-status', hasPath && this.navigationBarPlacement === 'status');
 		if (wasTop !== this.root.classList.contains('rb-navigation-top')) this.layout.layout();
 	}
 
@@ -7469,13 +7477,26 @@ class RocketbrainWorkbench {
 		this.renderNavigationBar();
 	}
 
+	/** Query consoles and table data stand below their data source, not in the folder Rocketbrain keeps them in. */
+	private databasePath(resource: URI | undefined): string[] | undefined {
+		// The editor of a definition names its place itself; one without a data source has no place to show.
+		if (resource?.scheme === 'rocketbrain-object-source') return resource.query?.startsWith('rbDdlProfile=') && /^\/Database\/[^/]+\/[^/]+\/tables\/[^/]+$/.test(resource.path) ? resource.path.slice(1).split('/') : [];
+		if (resource?.scheme === 'webview-panel') {
+			try {
+				const path = JSON.parse(String(this.context.getContextKeyValue('rocketbrain.navigationPath') ?? '[]'));
+				return Array.isArray(path) ? path.map(String) : [];
+			} catch { return []; }
+		}
+		if (resource?.scheme !== 'file' || this.context.getContextKeyValue('rocketbrain.dbFiles.managedConsoleActive') !== true) return undefined;
+		const name = this.editors.activeEditor?.getName?.() ?? '', source = /\[(.+)\]$/u.exec(name)?.[1];
+		return ['Database Consoles', ...source ? [source] : [], name];
+	}
+
 	private renderNavigationBar(): void {
 		const sequence = ++this.navigationBarUpdateSequence;
 		const editor = this.editors.activeTextEditorControl as ICodeEditor | undefined;
 		const activeResource = this.editors.activeEditor?.resource ?? editor?.getModel?.()?.uri;
 		const resource = activeResource && typeof activeResource.path === 'string' ? activeResource : undefined;
-		const ddl = this.currentMode() === 'database' && resource?.scheme === 'rocketbrain-object-source' &&
-			resource.query?.startsWith('rbDdlProfile=') && /^\/Database\/[^/]+\/[^/]+\/tables\/[^/]+$/.test(resource.path);
 		const folders = this.workspace.getWorkspace?.()?.folders ?? [];
 		const comparablePath = (uri: URI) => isWindows && uri.scheme === 'file' ? uri.path.toLocaleLowerCase() : uri.path;
 		const resourcePath = resource ? comparablePath(resource) : '';
@@ -7484,11 +7505,16 @@ class RocketbrainWorkbench {
 				resourcePath.startsWith(comparablePath(candidate.uri).replace(/\/$/, '') + '/')))
 			.sort((left, right) => right.uri.path.length - left.uri.path.length)[0] : folders[0];
 		const segments: { label: string; kind: string; run: () => void | Promise<void> }[] = [];
-		if (folder) segments.push({ label: folder.name, kind: 'project', run: async () => {
+		const database = this.databasePath(resource);
+		if (database) database.forEach((label, index) => segments.push({ label, kind: index === database.length - 1 ? 'file' : 'database', run: async () => {
+			if (index === database.length - 1) this.editors.activeEditorPane?.focus();
+			else await this.views.openView('rocketbrain.databases', true);
+		} }));
+		else if (folder) segments.push({ label: folder.name, kind: 'project', run: async () => {
 			await this.views.openView('rocketbrain.project', true);
 			await this.commands.executeCommand('rocketbrain.project.revealUri', folder.uri);
 		} });
-		if (resource) {
+		if (resource && !database) {
 			const relative = folder ? resource.path.slice(folder.uri.path.replace(/\/$/, '').length).replace(/^\//, '') :
 				resource.path.replace(/^\//, '');
 			const parts = relative.split('/').filter(Boolean);
@@ -7500,7 +7526,6 @@ class RocketbrainWorkbench {
 				segments.push({ label: parts[index], kind: file ? 'file' : 'directory', run: file
 					? () => this.editors.openEditor({ resource })
 					: async () => {
-						if (ddl) { await this.views.openView('rocketbrain.databases', true); return; }
 						await this.views.openView('rocketbrain.project', true);
 						await this.commands.executeCommand('rocketbrain.project.revealUri', uri);
 					} });
@@ -7524,7 +7549,7 @@ class RocketbrainWorkbench {
 		for (const segment of segments) appendSegment(segment.label, segment.kind, segment.run);
 		this.syncNavigationBarVisibility();
 		const caret = editor?.getPosition?.();
-		if (!resource || !caret || this.currentMode() !== 'java') return;
+		if (!resource || database || !caret || this.currentMode() !== 'java') return;
 		void this.commands.executeCommand<NavigationBarSymbol[]>('vscode.executeDocumentSymbolProvider', resource)
 			.then(symbols => {
 				if (sequence !== this.navigationBarUpdateSequence || !Array.isArray(symbols)) return;
@@ -7565,7 +7590,7 @@ class RocketbrainWorkbench {
 	}
 
 	private focusNavigationBar(): boolean {
-		if (this.currentMode() !== 'java' || this.navigationBarPlacement === 'hidden') return false;
+		if (this.navigationBarPlacement === 'hidden') return false;
 		if (this.navigationBarPlacement === 'status' && !this.layout.isVisible(Parts.STATUSBAR_PART)) return false;
 		const first = Array.from(this.navigationBar.children).find((child): child is HTMLButtonElement =>
 			child instanceof HTMLButtonElement);
@@ -18723,155 +18748,20 @@ class RocketbrainWorkbench {
 	}
 
 	private async showDatabaseViewOptionsMenu(button: HTMLElement): Promise<void> {
-		const requestId = ++this.databaseViewOptionsRequest;
-		const mode = this.currentMode();
+		const requestId = ++this.databaseViewOptionsRequest, mode = this.currentMode(), command = 'rocketbrain.schemaCatalog.viewOptions';
 		this.closeToolWindowMenu?.();
-		await this.extensions.activateByEvent('onCommand:rocketbrain.schemaCatalog.viewOptions');
-		type ViewSnapshot = { active: boolean; offer: unknown; kinds: { kind: string; label: string }[];
-			capabilities?: string[]; inactiveReason?: string;
-			options: { hiddenKinds: string[]; groupSchemaObjects: boolean; allNamespaces: boolean;
-				showEmptyGroups: boolean; commentsInsteadOfDetails: boolean; schemaRefreshTime: boolean } };
-		const command = 'rocketbrain.schemaCatalog.viewOptions';
-		let snapshot = await this.commands.executeCommand<ViewSnapshot>(command, { operation: 'snapshot' });
-		if (requestId !== this.databaseViewOptionsRequest ||
-			this.currentMode() !== mode || !button.parentElement) return;
-		const draftHiddenKinds = new Set(snapshot.options.hiddenKinds);
-		let header = button.parentElement;
-		while (header && !header.classList.contains('pane-header')) header = header.parentElement;
-		const explorerPane = header?.parentElement;
-		const document = button.ownerDocument;
-		const window = document.defaultView!;
-		const menuHost = document === this.root.ownerDocument ? this.root :
-			this.databaseDetachedHost?.auxiliary?.container ?? document.body;
-		const menu = this.element('div', 'rb-tool-window-context-menu rb-database-view-options-menu');
-		menu.setAttribute('role', 'menu');
-		menu.setAttribute('aria-label', 'Database Explorer View Options');
-		let category: HTMLButtonElement | undefined;
-		let submenu: HTMLElement | undefined;
-		let selected = '';
-		const close = () => {
-			menu.remove();
-			document.removeEventListener('pointerdown', outside, true);
-			document.removeEventListener('focusin', focusOutside, true);
-			document.removeEventListener('keydown', keydown, true);
-			if (this.closeToolWindowMenu === close) this.closeToolWindowMenu = undefined;
-		};
-		const focusOutside = (event: FocusEvent) => { if (!menu.contains(event.target as Node)) close(); };
-		const outside = (event: PointerEvent) => {
-			if (menu.contains(event.target as Node)) return;
-			const apply = explorerPane?.contains(event.target as Node) &&
-				JSON.stringify([...draftHiddenKinds].sort()) !== JSON.stringify([...snapshot.options.hiddenKinds].sort());
-			close();
-			if (apply) void this.commands.executeCommand(command, { operation: 'set', offer: snapshot.offer,
-				id: 'filterKinds', hiddenKinds: [...draftHiddenKinds] })
-				.catch(error => this.notifications.error(error));
-		};
-		const menuItems = (parent: HTMLElement): HTMLButtonElement[] => Array.from(parent.children)
-			.map(child => child.firstElementChild as HTMLButtonElement | null)
-			.filter((item): item is HTMLButtonElement => !!item && item.getAttribute('role')?.startsWith('menuitem') === true);
-		const open = (id: string, focus = false) => {
-			selected = id;
-			for (const row of Array.from(menu.children)) {
-				const item = row.firstElementChild as HTMLButtonElement | null;
-				const child = row.children[1] as HTMLElement | undefined;
-				if (!item || !child) continue;
-				const active = item.dataset.category === id;
-				child.hidden = !active;
-				item.setAttribute('aria-expanded', String(active));
-				if (active) { category = item; submenu = child; }
-			}
-			if (focus) menuItems(submenu!)[0]?.focus();
-		};
-		const render = () => {
-			menu.replaceChildren();
-			const add = (title: string, id: string, choices: { label: string; key: string; value: boolean; kind?: string }[]) => {
-				if (!choices.length) return;
-				const row = this.element('div', 'rb-tool-window-context-parent');
-				const parent = this.element('button', 'rb-tool-window-context-item');
-				parent.type = 'button'; parent.textContent = title; parent.dataset.category = id;
-				parent.setAttribute('role', 'menuitem'); parent.setAttribute('aria-haspopup', 'menu');
-				parent.setAttribute('aria-expanded', 'false');
-				const child = this.element('div', 'rb-tool-window-context-submenu');
-				child.setAttribute('role', 'menu'); child.setAttribute('aria-label', title); child.hidden = true;
-				parent.addEventListener('mouseenter', () => open(id));
-				parent.addEventListener('click', () => open(id, true));
-				for (const choice of choices) {
-					const wrapper = this.element('div', 'rb-tool-window-context-parent');
-					const item = this.contextItem(choice.label, 'menuitemcheckbox');
-					item.setAttribute('aria-checked', String(choice.value));
-					item.addEventListener('click', () => {
-						if (choice.key === 'filterKind') {
-							if (draftHiddenKinds.has(choice.kind!)) draftHiddenKinds.delete(choice.kind!);
-							else draftHiddenKinds.add(choice.kind!);
-							item.setAttribute('aria-checked', String(!draftHiddenKinds.has(choice.kind!)));
-							return;
-						}
-						void this.commands.executeCommand(command, { operation: 'set', offer: snapshot.offer,
-							id: choice.key, kind: choice.kind, value: !choice.value })
-							.then(async () => {
-								snapshot = await this.commands.executeCommand<ViewSnapshot>(command, { operation: 'snapshot' });
-								if (!menu.parentElement) return;
-								render(); open(id, true);
-							})
-							.catch(error => { close(); this.notifications.error(error); });
-					});
-					wrapper.append(item); child.append(wrapper);
-				}
-				row.append(parent, child); menu.append(row);
-			};
-			if (snapshot.active) {
-				const supports = (name: string) => !snapshot.capabilities || snapshot.capabilities.includes(name);
-				if (supports('filterKinds')) add('Filter', 'filter', snapshot.kinds.map(kind => ({ label: kind.label,
-					key: 'filterKind', kind: kind.kind,
-					value: !draftHiddenKinds.has(kind.kind) })));
-				if (supports('groupSchemaObjects')) add('View in Groups', 'groups', [{ label: 'Schema Objects', key: 'groupSchemaObjects',
-					value: snapshot.options.groupSchemaObjects }]);
-				if (supports('showElements')) add('Show Elements', 'elements', [
-					{ label: 'All Namespaces', key: 'allNamespaces', value: snapshot.options.allNamespaces },
-					{ label: 'Empty Groups', key: 'showEmptyGroups', value: snapshot.options.showEmptyGroups }]);
-				if (supports('nodeDetails')) add('Node Details', 'details', [
-					{ label: 'Comments Instead of Details', key: 'commentsInsteadOfDetails',
-						value: snapshot.options.commentsInsteadOfDetails },
-					{ label: 'Schema Refresh Time', key: 'schemaRefreshTime',
-						value: snapshot.options.schemaRefreshTime }]);
-			} else {
-				const info = this.element('div', 'rb-database-view-options-info');
-				info.textContent = snapshot.inactiveReason ||
-					'Connect a MySQL/MariaDB data source to configure this explorer.';
-				menu.append(info);
-			}
-		};
-		const keydown = (event: KeyboardEvent) => {
-			if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(); button.focus(); return; }
-			const focused = document.activeElement as HTMLButtonElement | null;
-			if (!focused || !menu.contains(focused)) return;
-			if (event.key === 'ArrowRight' && focused.dataset.category) {
-				event.preventDefault(); open(focused.dataset.category, true);
-			} else if (event.key === 'ArrowLeft' && submenu?.contains(focused)) {
-				event.preventDefault(); submenu.hidden = true; category?.setAttribute('aria-expanded', 'false'); category?.focus();
-			} else if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
-				const items = submenu?.contains(focused) ? menuItems(submenu) : menuItems(menu);
-				const index = items.indexOf(focused);
-				if (index < 0 || !items.length) return;
-				event.preventDefault();
-				items[(index + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length].focus();
-			} else if (event.key === 'Enter' || event.key === ' ') {
-				event.preventDefault(); focused.click();
-			}
-		};
-		render();
-		const rect = button.getBoundingClientRect();
-		const x = Math.max(8, Math.min(rect.left, window.innerWidth - 198));
-		const y = Math.max(8, Math.min(rect.bottom, window.innerHeight - 180));
-		menu.style.left = `${x}px`; menu.style.top = `${y}px`;
-		menu.classList.toggle('rb-tool-window-context-flip', x + 420 > window.innerWidth);
-		menu.classList.toggle('rb-tool-window-context-up', y + 400 > window.innerHeight - 8);
-		menuHost.append(menu);
-		document.addEventListener('pointerdown', outside, true);
-		document.addEventListener('focusin', focusOutside, true);
-		document.addEventListener('keydown', keydown, true);
-		this.closeToolWindowMenu = close;
-		menuItems(menu)[0]?.focus();
+		await this.extensions.activateByEvent(`onCommand:${command}`);
+		await showDatabaseViewOptions(button, {
+			container: () => button.ownerDocument === this.root.ownerDocument ? this.root :
+				this.databaseDetachedHost?.auxiliary?.container ?? button.ownerDocument.body,
+			options: async () => {
+				const options = await this.commands.executeCommand<ExplorerOptions>(command, { operation: 'snapshot' });
+				return requestId === this.databaseViewOptionsRequest && this.currentMode() === mode ? options : undefined;
+			},
+			set: (id, value) => this.commands.executeCommand(command, { operation: 'set', id, value }),
+			opened: close => { this.closeToolWindowMenu = close; },
+			failed: error => this.notifications.error(error as Error),
+		});
 	}
 
 	private registerToolWindowDrag(button: HTMLButtonElement, target: { id: string; kind: 'view' | 'container' }): void {

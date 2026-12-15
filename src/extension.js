@@ -194,6 +194,7 @@ async function activate(context) {
       return { ...file, dataSource: row?.profile?.name || file.label || '' };
     } });
   database.onEditorFilesChange?.(editorTabNames.refresh);
+  database.nameConsoles?.(editorTabNames.nameOf);
   context.subscriptions.push(editorTabNames);
   dataGripTodo = require('./db/todo-vscode').registerDataGripTodo(context, vscode,
     { defaultProject: defaultDataGripProject, fileScopes: fileScopes(), specialRoots: dataGripFiles.specialRoots,

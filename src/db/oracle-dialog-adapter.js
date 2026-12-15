@@ -159,7 +159,7 @@ function createOracleDialogAdapter({ state, isTrusted = () => true, changed = ()
     if (activeSource()?.connectionId !== connectionId) throw fail('The Oracle connection changed while running the query.');
     return report;
   }
-  function objectRequest(target) {
+  function observedObject(target) {
     trusted();
     const opened = activeSource();
     if (!opened || opened.id !== target?.profileId || opened.revision !== target.revision ||
@@ -168,15 +168,25 @@ function createOracleDialogAdapter({ state, isTrusted = () => true, changed = ()
     const object = opened.catalog?.objects?.[target.objectIndex];
     if (!object || ['catalog', 'schema', 'name', 'kind'].some(key => object[key] !== target.object?.[key]))
       throw fail('The Oracle table changed. Refresh Database Explorer.');
+    return { opened, object };
+  }
+  async function describeObject(target) {
+    const { opened, object } = observedObject(target), { profile, credential } = consoleRoute(opened);
+    const detail = await run({ javaHome: getJavaHome(), profile, credential, operation: 'describe', object });
+    observedObject(target);
+    return detail;
+  }
+  function objectRequest(target) {
+    const { opened, object } = observedObject(target);
     const sql = `SELECT * FROM ${object.schema}.${object.name}`;
     validateOracleSelect(sql, opened.catalog.objects);
     const source = list().find(row => row.id === opened.id && row.revision === opened.revision)?.profile.name;
     return { key: JSON.stringify(['oracle', opened.id, opened.revision, opened.connectionId,
-      object.catalog, object.schema, object.name]), table: object.name, sql, source,
+      object.catalog, object.schema, object.name]), table: object.name, kind: object.kind, sql, source,
     load: () => readTable({ connectionId: opened.connectionId, sql }) };
   }
   function closeSaved() { trusted(); if (active) { active = null; activePassword = null; changed(); } }
-  return { list, normalize, test, save, remove, openSaved, consoleRoute, objectRequest, closeSaved, active: activeSource,
+  return { list, normalize, test, save, remove, openSaved, consoleRoute, objectRequest, describeObject, closeSaved, active: activeSource,
     dispose() { disposed = true; active = null; activePassword = null; approvals.clear(); } };
 }
 

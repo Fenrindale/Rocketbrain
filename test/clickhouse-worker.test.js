@@ -10,7 +10,8 @@ const test = require('node:test');
 const { examineJdbcDriver, openJdbcSession } = require('../src/db/jdbc');
 const { createClickHouseDialogAdapter, storageKey } =
   require('../src/db/clickhouse-dialog-adapter');
-const { createClickHouseProfileTree } = require('../src/db/clickhouse-profile-tree');
+const { createClickHouseProfileTree } = require('../src/db/engine-trees');
+const { rowsBelow } = require('./helpers/tree-rows');
 
 // The real worker requires JDK 25. Keep CI without this fixture JDK functional.
 const javaHome = process.env.ROCKETBRAIN_TEST_JAVA_HOME;
@@ -55,13 +56,11 @@ test('ClickHouse dialog and persistent session run the actual JDBC worker withou
         } },
         ThemeIcon: class { constructor(id) { this.id = id; } } };
       const tree = createClickHouseProfileTree(vscode, { adapter });
-      const nodes = tree.getChildren(tree.getChildren()[0]).filter(node => node.kind === 'clickhouse-object');
-      assert.deepEqual(nodes.map(node => [node.label, node.objectTarget.object.kind]),
-        opened.objects.map(row => [row.name, row.kind]));
-      assert.equal(nodes.find(node => node.label === 'events_mv').iconPath.id, 'eye');
-      assert.equal(nodes.find(node => node.label === 'events_remote').iconPath.id, 'cloud');
-      assert.equal(nodes.find(node => node.label === 'labels').iconPath.id, 'book');
-      assert.equal(nodes.find(node => node.label === 'system_events').iconPath.id, 'gear');
+      const nodes = await rowsBelow(tree, tree.getChildren()[0]);
+      assert.deepEqual(nodes.filter(node => node.kind === 'source-folder').map(node => [node.label, node.description]),
+        [['tables', '6'], ['views', '1'], ['materialized views', '1'], ['dictionaries', '1']]);
+      assert.deepEqual(nodes.filter(node => node.kind === 'clickhouse-object').map(node => node.label).sort(), opened.objects.map(row => row.name).sort());
+      for (const node of nodes) if (node.objectTarget) assert.deepEqual(opened.objects[node.objectTarget.objectIndex], node.objectTarget.object);
       const target = { profileId: saved.id, revision: saved.revision, connectionId: opened.connectionId,
         objectIndex: 0, object: opened.objects[0] };
       assert.deepEqual(await adapter.listProjections(target), [{ name: 'by_day', type: 'Normal' }]);

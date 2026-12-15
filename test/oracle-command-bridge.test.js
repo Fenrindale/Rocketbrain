@@ -7,6 +7,7 @@ const { randomUUID } = require('node:crypto');
 const { registerConnectionProfiles } = require('../src/db/connection-profiles-vscode');
 const { storageKey } = require('../src/db/oracle-dialog-adapter');
 const manifest = require('../package.json');
+const { rowsBelow } = require('./helpers/tree-rows');
 
 test('Oracle Explorer profile opens its tables and its query consoles', async () => {
   const id = randomUUID(), revision = randomUUID();
@@ -75,8 +76,8 @@ test('Oracle Explorer profile opens its tables and its query consoles', async ()
     assert.equal(passwordUsed, 'one-time-secret');
     assert.equal(JSON.stringify(values.get(storageKey)).includes(passwordUsed), false);
     focused = tree.getChildren()[0];
-    const [table] = tree.getChildren(focused);
-    assert.equal(table.contextValue, 'rocketbrain.oracleTable');
+    const table = (await rowsBelow(tree, focused)).find(row => row.kind === 'oracle-object');
+    assert.equal(table.contextValue, 'rocketbrain.oracleObject');
     focused = table;
     assert.equal(await vscode.commands.executeCommand('rocketbrain.connections.openFocusedDatabaseObject'),
       'central-table');

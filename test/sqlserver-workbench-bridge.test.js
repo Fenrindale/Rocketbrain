@@ -7,7 +7,7 @@ const fs = require('node:fs/promises');
 const os = require('node:os');
 const { registerDatabaseWorkbench } = require('../src/database-workbench');
 const { SchemaTree } = require('../src/db/database-explorer-tree');
-const { createSqlServerProfileTree } = require('../src/db/sqlserver-profile-tree');
+const { createSqlServerProfileTree } = require('../src/db/engine-trees');
 const { workstation } = require('./sql-file-profiles-host');
 const { DatabaseSync } = require('node:sqlite');
 const { LiveConsoleService } = require('../src/db/live/console-service');
@@ -27,7 +27,7 @@ test('saved SQL Server profile reaches the registered database Explorer through 
     return { dispose() {} };
   };
   class ProjectTree { refresh() {} dispose() {} }
-  class BoundSchemaTree extends SchemaTree { constructor(state) { super(state, shell.vscode); } }
+  class BoundSchemaTree extends SchemaTree { constructor(state, _vscode, options) { super(state, shell.vscode, options); } }
   const api = await registerDatabaseWorkbench(shell.context, shell.vscode, ProjectTree, BoundSchemaTree,
     () => false, () => false, { sampleData: false, datasetWorkflows: false });
   try {
@@ -69,7 +69,7 @@ test('Run in a console file connects it to its own data source', async t => {
     onDidChangeActiveItem: () => nothing, selection: [], dispose() {} });
   // The Project window is not part of this.
   class ProjectTree { constructor() { return new Proxy({}, { get: () => () => undefined }); } }
-  class BoundSchemaTree extends SchemaTree { constructor(state) { super(state, shell.vscode); } }
+  class BoundSchemaTree extends SchemaTree { constructor(state, _vscode, options) { super(state, shell.vscode, options); } }
   const api = await registerDatabaseWorkbench(shell.context, shell.vscode, ProjectTree, BoundSchemaTree,
     () => false, () => false, { sampleData: false, datasetWorkflows: false, desktop: true });
   t.after(async () => { await api.dispose(); await fs.rm(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); });

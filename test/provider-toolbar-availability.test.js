@@ -80,8 +80,9 @@ test('Explorer toolbar opens central settings for a selected source, and a SQLit
     assert.equal(await vscode.commands.executeCommand('rocketbrain.connections.openFocusedDatabaseObject'), 'sqlite-console');
     assert.deepEqual(consolesOpened, [{ profileId: sqliteId }]);
     activeFile = path.resolve('test', 'fixtures', 'provider-toolbar.sqlite');
-    selected = { kind: 'sqlite-object', objectTarget: { profileId: sqliteId, revision,
-      objectIndex: 0, object: { name: 'probe', kind: 'table' }, snapshotSha256: 'owned-sha' } };
+    const objectTarget = { profileId: sqliteId, revision,
+      objectIndex: 0, object: { name: 'probe', kind: 'table' }, snapshotSha256: 'owned-sha' };
+    selected = { kind: 'sqlite-object', objectTarget, command: { command: 'rocketbrain.sqlite.openSavedObject', arguments: [objectTarget] } };
     assert.deepEqual((await vscode.commands.executeCommand('rocketbrain.connections.openFocusedDatabaseObject')).rows,
       [['1']]);
     assert.equal(openedTables.length, 1);

@@ -195,7 +195,7 @@ function createSqlServerDialogAdapter({
     const { opened, object } = observedObject(target);
     const sql = 'SELECT * FROM ' + quoted(object.schema) + '.' + quoted(object.name);
     return { key: JSON.stringify(['sqlserver', opened.id, opened.revision, opened.connectionId,
-      object.catalog, object.schema, object.name, object.kind]), table: object.name, sql,
+      object.catalog, object.schema, object.name, object.kind]), table: object.name, kind: object.kind, sql,
       source: stored().find(item => item.id === opened.id).name,
       async load() {
         observedObject(target);

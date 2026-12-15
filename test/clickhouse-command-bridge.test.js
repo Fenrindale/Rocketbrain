@@ -7,6 +7,7 @@ const { randomUUID } = require('node:crypto');
 const { registerConnectionProfiles } = require('../src/db/connection-profiles-vscode');
 const { createDeclarationOrUsages } = require('../src/declaration-or-usages');
 const { storageKey, driverClass } = require('../src/db/clickhouse-dialog-adapter');
+const { rowsBelow } = require('./helpers/tree-rows');
 
 test('central ClickHouse tree actions route Connect, Edit, Duplicate, consoles and table result', async () => {
   const id = randomUUID(), revision = randomUUID(), jar = path.resolve('test', 'fixtures', 'approved-clickhouse.jar');
@@ -118,7 +119,7 @@ test('central ClickHouse tree actions route Connect, Edit, Duplicate, consoles a
     assert.equal(await vscode.commands.executeCommand('rocketbrain.clickhouse.openSaved', focused), opened);
     assert.equal(passwordPrompts, 1);
     focused = tree.getChildren()[0];
-    const children = tree.getChildren(focused);
+    const children = await rowsBelow(tree, focused);
     assert.equal(children.find(node => node.kind === 'clickhouse-object').label, 'events');
     assert.equal(await vscode.commands.executeCommand('rocketbrain.clickhouse.openObject',
       children.find(node => node.kind === 'clickhouse-object')), 'central-table');
@@ -165,8 +166,8 @@ test('central ClickHouse tree actions route Connect, Edit, Duplicate, consoles a
     adapter.projectionDefinition = projectionDefinition;
     const table = children.find(node => node.kind === 'clickhouse-object');
     const tableChildren = await tree.getChildren(table);
-    const group = tableChildren.find(node => node.kind === 'clickhouse-projections');
-    const projection = tree.getChildren(group)[0];
+    const group = tableChildren.find(node => node.label === 'projections');
+    const projection = (await tree.getChildren(group))[0];
     const definitionUri = await vscode.commands.executeCommand(projection.command.command,
       ...projection.command.arguments);
     assert.deepEqual(errors, []);

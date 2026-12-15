@@ -207,7 +207,7 @@ function createCockroachDialogAdapter({ state, getJavaHome, isTrusted = () => tr
     const { opened, object } = observedObject(target);
     const sql = 'SELECT * FROM ' + quoted(object.schema) + '.' + quoted(object.name);
     return { key: JSON.stringify(['cockroach', opened.id, opened.revision,
-      opened.connectionId, object.schema, object.name]), table: object.name, sql,
+      opened.connectionId, object.schema, object.name]), table: object.name, kind: object.kind, sql,
       source: stored().find(item => item.id === opened.id).name,
       async load() { observedObject(target);
         const report = await opened.jdbc.run({ operation: 'query', sql, maxRows: 500 });

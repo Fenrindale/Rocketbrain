@@ -6,6 +6,7 @@ const path = require('node:path');
 const { randomUUID } = require('node:crypto');
 const { registerConnectionProfiles } = require('../src/db/connection-profiles-vscode');
 const { storageKey, driverClass } = require('../src/db/firebird-dialog-adapter');
+const { rowsBelow } = require('./helpers/tree-rows');
 
 test('central Firebird tree actions route Connect, Edit, Duplicate, consoles and table result', async () => {
   const id = randomUUID(), revision = randomUUID(), jar = path.resolve('test', 'fixtures', 'approved-firebird.jar');
@@ -72,7 +73,7 @@ test('central Firebird tree actions route Connect, Edit, Duplicate, consoles and
     assert.deepEqual(dialogs.at(-1), { selectedId: id, startDuplicate: true });
     assert.equal(await vscode.commands.executeCommand('rocketbrain.firebird.openSaved', focused), opened);
     focused = tree.getChildren()[0];
-    const children = tree.getChildren(focused);
+    const children = await rowsBelow(tree, focused);
     assert.equal(children.find(node => node.kind === 'firebird-object').label, 'EVENTS');
     assert.equal(await vscode.commands.executeCommand('rocketbrain.firebird.openObject',
       children.find(node => node.kind === 'firebird-object')), 'central-table');

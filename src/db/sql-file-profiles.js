@@ -32,7 +32,10 @@ function createSqlFileProfiles(state) {
     return write;
   }
 
-  return { set, get: uri => routes.get(uri?.toString()), busy: uri => pending.has(uri?.toString()) };
+  /** The files that are attached to a data source. */
+  const filesOf = id => [...routes].filter(([, route]) => route.id === id).map(([key]) => key).sort();
+
+  return { set, filesOf, get: uri => routes.get(uri?.toString()), busy: uri => pending.has(uri?.toString()) };
 }
 
 module.exports = { createSqlFileProfiles };

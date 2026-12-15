@@ -2,39 +2,30 @@
 
 const { identifier } = require('./schema-rename');
 const { qualifiedSqlName } = require('./object-reference');
-const { createSavedProviderViewOptions } = require('./saved-provider-view-options');
+const { createExplorerViewOptions } = require('./explorer-view-options');
 
 const prefix = 'rocketbrain.schemaCatalog.';
-const allNamespacesKey = prefix + 'allNamespaces.v1';
-const viewOptionsKey = prefix + 'viewOptions.v1.';
-const viewDefaults = Object.freeze({ groupSchemaObjects: true, showEmptyGroups: true,
-  commentsInsteadOfDetails: false, schemaRefreshTime: false });
 const maxSchemas = 16;
 const maxExcluded = 500;
 const maxVisiblePages = 5;
 const identityOf = object => JSON.stringify([object.schema, object.kind, object.name]);
 
-function registerSchemaCatalog(context, vscode, { database, objectSources, sqlite, duckdb,
-  dbConnections, desktop = false }) {
+/** The flat list of the original: `id` is an option of explorer-view-options.js; a row without one has nothing behind it here and keeps its recorded mark. */
+const OPTION_ROWS = [['View in Groups', [['Databases and Schemas', 'databasesAndSchemas'], ['Server and Database Objects', 'serverObjects'], ['Schema Objects', 'groupSchemaObjects'], ['Object Elements', 'objectElements'],
+  ['Schema Objects by Prefix', 'objectsByPrefix'], '-', ['Separate Procedures and Functions', 'separateRoutines'], ['Place Table Elements Under Schema', 'elementsUnderSchema'], ['Use Natural Order When Sorting', 'naturalOrder'],
+  ['Sort Folders and Data Sources', 'sortSources']]],
+['Show Elements', [['All Namespaces', 'allNamespaces'], ['Empty Groups', 'showEmptyGroups'], ['Single-Object Levels', null, true], ['Generated Objects', null, true], ['Virtual Objects', null, true], ['Query Files', 'queryFiles']]],
+['Node Details', [['Comments Instead of Details', 'commentsInsteadOfDetails'], ['Schema Refresh Time', 'schemaRefreshTime'], ['Introspection Level Icons', null, false], ['Bold Folders and Data Sources', 'boldSources']]]];
+
+function registerSchemaCatalog(context, vscode, { database, objectSources, desktop = false }) {
   const events = new vscode.EventEmitter();
   const cursors = new Map();
   let generation = 0;
   let disposed = false;
   let pending = Promise.resolve();
   let namespacePageCount = 1;
-  const savedViewOptions = createSavedProviderViewOptions({ context, vscode, database, sqlite, duckdb,
-    sqliteAdapter: dbConnections?.sqliteDialogAdapter,
-    duckDbAdapter: dbConnections?.duckDbDialogAdapter, changed: invalidate });
-  const allNamespacesEnabled = () => context.workspaceState.get(allNamespacesKey) === true;
-
-  function treeViewOptions(offer = frame()) {
-    const stored = offer && context.workspaceState.get(viewOptionsKey + offer.connection);
-    const hiddenKinds = Array.isArray(stored?.hiddenKinds) ? stored.hiddenKinds.filter(kind =>
-      typeof kind === 'string' && /^[a-z][a-z-]{0,30}$/.test(kind)) : [];
-    return { ...viewDefaults, ...Object.fromEntries(Object.keys(viewDefaults).map(key =>
-      [key, typeof stored?.[key] === 'boolean' ? stored[key] : viewDefaults[key]])),
-      hiddenKinds: [...new Set(hiddenKinds)], allNamespaces: allNamespacesEnabled() };
-  }
+  const viewOptions = database.explorerViewOptions ?? createExplorerViewOptions({ state: context.workspaceState });
+  const allNamespacesEnabled = () => viewOptions.read().allNamespaces;
 
   function frame() {
     const live = database.liveCatalogIdentity();
@@ -102,61 +93,19 @@ function registerSchemaCatalog(context, vscode, { database, objectSources, sqlit
   async function setAllNamespaces(enabled) {
     if (typeof enabled !== 'boolean') throw Error('Choose whether to show all namespaces.');
     if (allNamespacesEnabled() === enabled) return enabled;
-    await context.workspaceState.update(allNamespacesKey, enabled);
+    await viewOptions.set('allNamespaces', enabled);
     namespacePageCount = 1;
     invalidate();
     return enabled;
   }
 
-  async function viewOptionsSnapshot() {
-    if (savedViewOptions.selectionIsSavedProvider()) {
-      return await savedViewOptions.snapshot() || { offer: null, kinds: [],
-        options: treeViewOptions(null), active: false,
-        inactiveReason: 'Open the selected saved data source to configure View Options.' };
-    }
-    const offer = frame();
-    if (!offer) return { offer: null, kinds: [], options: treeViewOptions(null), active: false };
-    const kinds = await queued(offer, async () => {
-      const result = await objectSources.listSchemas({ after: '' });
-      return result.kinds.filter(item => item.kind !== 'schema').map(item => ({ kind: item.kind, label: item.label }));
-    });
-    return { offer, kinds, options: treeViewOptions(offer), active: true };
+  /** The View Options with their marks. */
+  function viewOptionsSnapshot() {
+    const now = viewOptions.read();
+    return { groups: OPTION_ROWS.map(([title, rows]) => ({ title, rows: rows.map(row => row === '-' ? null : { label: row[0], id: row[1], value: row[1] ? now[row[1]] : row[2] }) })),
+      kinds: viewOptions.kinds.map(([kind, label]) => ({ kind, label, shown: !now.hiddenKinds.includes(kind) })) };
   }
-
-  async function setViewOption(request) {
-    if (request?.offer?.engine === 'sqlite' || request?.offer?.engine === 'duckdb') {
-      return savedViewOptions.set(request);
-    }
-    const { offer, id, value, kind } = request || {};
-    if (id !== 'filterKinds' && typeof value !== 'boolean') {
-      throw Error('Choose whether to show this Database Explorer option.');
-    }
-    guard(offer);
-    if (id === 'allNamespaces') return setAllNamespaces(value);
-    const current = treeViewOptions(offer);
-    const next = { ...current };
-    delete next.allNamespaces;
-    if (id === 'filterKind' || id === 'filterKinds') {
-      if (id === 'filterKind' && typeof kind !== 'string') throw Error('Choose a database object type to filter.');
-      const { kinds } = await queued(offer, async () => objectSources.listSchemas({ after: '' }));
-      const allowed = new Set(kinds.filter(item => item.kind !== 'schema').map(item => item.kind));
-      if (id === 'filterKind' && !allowed.has(kind)) {
-        throw Error('Choose an object type supported by this database.');
-      }
-      if (id === 'filterKinds' && (!Array.isArray(request.hiddenKinds) ||
-          request.hiddenKinds.some(item => typeof item !== 'string' || !allowed.has(item)))) {
-        throw Error('Choose object types supported by this database.');
-      }
-      const hidden = id === 'filterKinds' ? new Set(request.hiddenKinds) : new Set(current.hiddenKinds);
-      if (id === 'filterKind') { if (value) hidden.delete(kind); else hidden.add(kind); }
-      next.hiddenKinds = [...hidden].sort();
-    } else if (Object.hasOwn(viewDefaults, id)) {
-      next[id] = value;
-    } else throw Error('Choose a supported Database Explorer view option.');
-    await queued(offer, () => context.workspaceState.update(viewOptionsKey + offer.connection, next));
-    invalidate();
-    return value;
-  }
+  const setViewOption = ({ id, value } = {}) => id === 'allNamespaces' ? setAllNamespaces(value) : viewOptions.set(id, value);
 
   async function loadMoreNamespaces(offer = frame()) {
     if (!allNamespacesEnabled()) throw Error('Enable All Namespaces first.');
@@ -345,38 +294,12 @@ function registerSchemaCatalog(context, vscode, { database, objectSources, sqlit
     command('viewOptions', async request => {
       if (request?.operation === 'snapshot') return viewOptionsSnapshot();
       if (request?.operation === 'set') return setViewOption(request);
-      const snapshot = await viewOptionsSnapshot();
-      if (!snapshot.active) {
-        return vscode.window.showInformationMessage(snapshot.inactiveReason ||
-          'Connect a MySQL/MariaDB data source to configure Database Explorer View Options.');
-      }
-      const categories = [
-        { label: 'Filter', id: 'filter' },
-        { label: 'View in Groups', id: 'groups' },
-        { label: 'Show Elements', id: 'elements' },
-        { label: 'Node Details', id: 'details' }
-      ];
-      const category = await vscode.window.showQuickPick(snapshot.capabilities ?
-        categories.filter(item => item.id === 'filter' && snapshot.capabilities.includes('filterKinds')) :
-        categories, { title: 'View Options' });
-      if (!category) return;
-      const check = (label, id, value, kind) => ({ label: `${value ? '$(check) ' : ''}${label}`,
-        id, kind, value, description: value ? 'On' : 'Off' });
-      let choices = [];
-      if (category.id === 'filter') choices = snapshot.kinds.map(item =>
-        check(item.label, 'filterKind', !snapshot.options.hiddenKinds.includes(item.kind), item.kind));
-      if (category.id === 'groups') choices = [
-        check('Schema Objects', 'groupSchemaObjects', snapshot.options.groupSchemaObjects)];
-      if (category.id === 'elements') choices = [
-        check('All Namespaces', 'allNamespaces', snapshot.options.allNamespaces),
-        check('Empty Groups', 'showEmptyGroups', snapshot.options.showEmptyGroups)];
-      if (category.id === 'details') choices = [
-        check('Comments Instead of Details', 'commentsInsteadOfDetails', snapshot.options.commentsInsteadOfDetails),
-        check('Schema Refresh Time', 'schemaRefreshTime', snapshot.options.schemaRefreshTime)];
-      if (!choices.length) return;
-      const chosen = await vscode.window.showQuickPick(choices, { title: `View Options › ${category.label}` });
-      if (chosen) return setViewOption({ offer: snapshot.offer, id: chosen.id, kind: chosen.kind,
-        value: !chosen.value });
+      const snapshot = viewOptionsSnapshot(), check = (label, value, more) => ({ label: (value ? '$(check) ' : '') + label, value, ...more });
+      const chosen = await vscode.window.showQuickPick([{ label: 'Filter' }, ...snapshot.groups.flatMap(group => group.rows.filter(row => row?.id).map(row => check(row.label, row.value, { id: row.id, description: group.title })))], { title: 'View Options' });
+      if (chosen?.id) return setViewOption({ id: chosen.id, value: !chosen.value });
+      if (!chosen) return;
+      const kinds = await vscode.window.showQuickPick(snapshot.kinds.map(item => ({ label: item.label, kind: item.kind, picked: item.shown })), { title: 'Filter', canPickMany: true });
+      if (kinds) return setViewOption({ id: 'hiddenKinds', value: snapshot.kinds.map(item => item.kind).filter(kind => !kinds.some(item => item.kind === kind)) });
     }),
     command('toggleAllNamespaces', value => setAllNamespaces(value === undefined ? !allNamespacesEnabled() : value)),
     command('loadMoreNamespaces', item => loadMoreNamespaces(item?.schemaCatalogOffer ?? frame())),
@@ -417,8 +340,7 @@ function registerSchemaCatalog(context, vscode, { database, objectSources, sqlit
 
   return { select, list, open, setExcluded, reveal, onDidChange: events.event,
     allNamespacesEnabled, setAllNamespaces, loadMoreNamespaces, introspectSchema,
-    treeViewOptions, viewOptionsSnapshot, setViewOption,
-    savedProviderHiddenKindsFor: savedViewOptions.hiddenKindsFor,
+    viewOptionsSnapshot, setViewOption,
     currentOffer: frame,
     captureFocusedSchema() {
       const item = view?.visible && view.activeItem;
@@ -440,7 +362,6 @@ function registerSchemaCatalog(context, vscode, { database, objectSources, sqlit
     dispose() {
       if (disposed) return;
       disposed = true;
-      savedViewOptions.dispose();
       cursors.clear();
       for (const subscription of subscriptions) subscription.dispose();
     } };

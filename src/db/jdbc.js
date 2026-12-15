@@ -157,7 +157,7 @@ function wire(value) { return Buffer.from(String(value), 'utf8').toString('base6
 function response(output, operation, onDriverLog) {
   const isPlan = planOperations.has(operation);
   const lines = output.trimEnd().split(/\r?\n/);
-  const columns = [], rows = [], objects = [];
+  const columns = [], rows = [], objects = [], keys = [], links = [], indexes = [];
   let connection, truncated, plan, relation, updated;
   for (const line of lines) {
     const [marker, type, ...encoded] = line.split('\t');
@@ -220,7 +220,13 @@ function response(output, operation, onDriverLog) {
       columns.push({ name, jdbcType: Number(jdbcType), typeName, nullable: nullable === '1' || nullable === 'YES' ? true :
         nullable === '0' || nullable === 'NO' ? false : null,
       precision: precision === null ? null : Number(precision), scale: scale === null ? null : Number(scale) });
-    } else if (type === 'R' && operation === 'query' && rows.length < 500 && fields.length === columns.length) rows.push(fields);
+    } else if (type === 'A' && operation === 'describe' && columns.length && fields.length === 3) {
+      const [comment, defaultValue, autoIncrement] = fields;
+      Object.assign(columns.at(-1), { ...(comment && { comment }), ...(defaultValue && { defaultValue: defaultValue.trim() }), ...(autoIncrement === 'YES' && { autoIncrement: true }) });
+    } else if (type === 'K' && operation === 'describe' && fields.length === 3) keys.push(fields);
+    else if (type === 'X' && operation === 'describe' && fields.length === 6) links.push(fields);
+    else if (type === 'N' && operation === 'describe' && fields.length === 4) indexes.push(fields);
+    else if (type === 'R' && operation === 'query' && rows.length < 500 && fields.length === columns.length) rows.push(fields);
     else if (type === 'D' && !isPlan && operation !== 'grid-update' && fields.length === 1 && ['true', 'false'].includes(fields[0]) &&
         truncated === undefined) truncated = fields[0] === 'true';
     else throw fail('PROTOCOL', 'The JDBC driver returned an unsupported response.');
@@ -235,7 +241,25 @@ function response(output, operation, onDriverLog) {
   if (operation === 'grid-update') return updated;
   if (operation === 'grid-read') return { relation, columns, rows, truncated };
   if (operation === 'catalog') return { connection, objects, truncated };
-  return operation === 'query' ? { columns, rows, truncated } : { columns, truncated };
+  return operation === 'query' ? { columns, rows, truncated } : { columns, ...constraints(keys, links, indexes), truncated };
+}
+
+/** The rows of a driver, one for each column, as the keys, foreign keys and indexes of a table. */
+function constraints(keys, links, indexes) {
+  const bySequence = (one, other) => Number(one[0]) - Number(other[0]), found = { keys: [], foreignKeys: [], indexes: [] };
+  if (keys.length) found.keys.push({ name: keys[0][1] || null, primary: true, columns: [...keys].sort(bySequence).map(([, , column]) => column) });
+  for (const [sequence, name, schema, table, column, referenced] of links) {
+    let link = found.foreignKeys.at(-1);
+    // A driver without names starts every key with its first column.
+    if (!link || Number(sequence) === 1 || link.name !== (name || null)) found.foreignKeys.push(link = { name: name || null, schema: schema || undefined, table, columns: [], referenced: [] });
+    link.columns.push(column); link.referenced.push(referenced);
+  }
+  for (const [name, unique, column, where] of indexes) {
+    let index = found.indexes.find(item => item.name === name);
+    if (!index) found.indexes.push(index = { name, unique: unique === 'true', columns: [], where: where || '' });
+    index.columns.push(column);
+  }
+  return found;
 }
 
 /** The answer of a reader that ran in a console process, checked like the answer of the one-shot worker. */

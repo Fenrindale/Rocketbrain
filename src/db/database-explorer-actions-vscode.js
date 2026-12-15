@@ -154,6 +154,8 @@ function createDatabaseExplorerActions(vscode, { database, dbConnections, schema
   function active(item, options = {}) { return capture(item, { live: true, ...options }); }
   // A data source whose engine is neither MySQL nor MariaDB, also from a row inside it.
   const otherSource = item => vscode.workspace.isTrusted ? dbConnections?.liveConsoles?.ofNode(item ?? database.selectedDatabaseExplorerItem?.()) : undefined;
+  // DuckDB and DynamoDB have consoles of their own.
+  const ownConsole = item => vscode.workspace.isTrusted && Boolean(dbConnections?.otherSourceOf?.(item ?? database.selectedDatabaseExplorerItem?.()));
   const dataSources = options => execute('rocketbrain.desktop.dataSourcesDialog', options);
   async function sourceCommand(item, command) {
     requireKind(capture(item), 'profile');
@@ -172,7 +174,7 @@ function createDatabaseExplorerActions(vscode, { database, dbConnections, schema
     }
     return execute('rocketbrain.connections.selectSchema', item);
   }
-  const disconnectSource = async item => otherSource(item) ? execute('rocketbrain.connections.disconnectSelectedSource', item) : sourceCommand(item, 'rocketbrain.connections.disconnectSelectedSource');
+  const disconnectSource = async item => otherSource(item) || ownConsole(item) ? execute('rocketbrain.connections.disconnectSelectedSource', item) : sourceCommand(item, 'rocketbrain.connections.disconnectSelectedSource');
   async function removeSource(item) {
     const other = otherSource(item);
     return other ? execute('rocketbrain.connections.remove', { profileId: other.id }) : sourceCommand(item ?? database.selectedDatabaseExplorerItem?.(), 'rocketbrain.connections.remove');
@@ -180,6 +182,7 @@ function createDatabaseExplorerActions(vscode, { database, dbConnections, schema
   async function newConsole(item) {
     const other = otherSource(item);
     if (other) return execute('rocketbrain.db.files.newConsole', { profileId: other.id });
+    if (ownConsole(item)) return execute('rocketbrain.connections.openSelectedConsole', item);
     const context = capture(item);
     trusted();
     const row = context.row;

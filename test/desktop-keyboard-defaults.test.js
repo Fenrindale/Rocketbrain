@@ -426,12 +426,12 @@ test('Java Implement and Override use the IntelliJ Windows keys only in a writab
   }
 });
 
-test('Alt+Home focuses the IDEA Navigation Bar in source and compiled Windows profiles', () => {
+test('Alt+Home focuses the Navigation Bar of both modes in source and compiled Windows profiles', () => {
   for (const compiled of [false, true]) {
     const rows = evaluateProfile(compiled).filter(([key, command]) =>
       key === 'alt+home' && command === 'rocketbrain.desktop.focusNavigationBar');
     assert.equal(rows.length, 1);
-    assert.match(rows[0][2], /rocketbrain.workspaceMode == intellij/);
+    assert.doesNotMatch(rows[0][2], /rocketbrain.workspaceMode/);
     assert.match(rows[0][2], /!inQuickInput/);
   }
 });

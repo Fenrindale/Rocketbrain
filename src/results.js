@@ -3,6 +3,7 @@ const crypto = require('node:crypto');
 const os = require('node:os');
 const path = require('node:path');
 const { spreadsheetText } = require('./sql');
+const { words } = require('./db/sql-lexis');
 const { createResultExport } = require('./db/result-export');
 const { createResultExtract, extractors: dataExtractors } = require('./db/result-extract');
 const { createResultLayouts, resultTableKey } = require('./db/result-layouts');
@@ -34,6 +35,19 @@ function sqlClientId(uri, sessionId) {
   const key = sessionId ? sessionId + '\0' + uri : uri;
   return crypto.createHash('sha256').update(String(key)).digest('hex').slice(0, 16);
 }
+/** The table all rows of a query come from, as main.box: the name of its result tab. */
+function singleTable(result, sql) {
+  const tables = new Set((result?.columns?.length ? result.fields ?? [] : []).filter(field => field.originalTable || field.table)
+    .map(field => [field.schema, field.originalTable || field.table].filter(Boolean).join('.')));
+  const found = tables.size === 1 ? words(sql, 'mysql') : [];
+  return found.filter(item => item.word === 'FROM').length === 1 && !found.some(item => item.word === 'JOIN') ? [...tables][0].slice(0, 100) : undefined;
+}
+const NAME = '(?:"(?:[^"]|"")*"|`(?:[^`]|``)*`|\\[(?:[^\\]]|\\]\\])*\\]|[^\\s.;"`\\[\\]]+)', FROM = new RegExp(`\\bfrom\\s+(${NAME}(?:\\s*\\.\\s*${NAME})*)`, 'iu');
+/** The place of an open table in its data source, as the path below the editor names it. */
+function tablePath({ sql, sourceLabel, tableName, tableSchema, tableKind }) {
+  const names = [...(FROM.exec(sql)?.[1] ?? '').matchAll(new RegExp(NAME, 'gu'))].map(([name]) => /^["`[]/u.test(name) ? name.slice(1, -1).replace(/(["`\]])\1/gu, '$1') : name);
+  return ['Database', sourceLabel, names.at(-2) ?? tableSchema, /view/iu.test(tableKind) ? 'views' : 'tables', tableName].filter(Boolean);
+}
 function outputClientLabel(queryEditor, table, source) {
   if (typeof table === 'string' && table) return table.slice(0, 100);
   if (typeof queryEditor?.uri === 'string') {
@@ -51,7 +65,7 @@ function resultName(value) {
   return value.trim();
 }
 class ResultsView {
-  constructor(vscode, context, { editAction, relatedAction, relatedReturn, datasetAction, resultClosed, tablePanelClosed, focusQueryEditor, canFocusQueryEditor, querySessionForEditor,
+  constructor(vscode, context, { editAction, relatedAction, relatedReturn, datasetAction, resultClosed, tablePanelClosed, focusQueryEditor, canFocusQueryEditor, clientSessions, querySessionForEditor,
     revealObject, openObjectDefinition, streamImportAction } = {}) {
     this.vscode = vscode; this.context = context; this.history = []; this.view = null; this.panelView = null;
     this.windowView = null; this.windowToken = crypto.randomBytes(32).toString('hex');
@@ -77,7 +91,7 @@ class ResultsView {
     this.streamImportAction = streamImportAction;
     this.focusQueryEditor = focusQueryEditor;
     this.canFocusQueryEditor = canFocusQueryEditor;
-    this.querySessionForEditor = querySessionForEditor;
+    this.querySessionForEditor = querySessionForEditor; this.clientSessions = clientSessions; this.editorSql = new WeakMap(); this.replacedTabs = new WeakMap();
     this.selectedResultId = undefined;
     this.databaseOutput = createDatabaseOutput();
     this.queryPlans = [];
@@ -534,8 +548,15 @@ class ResultsView {
       }
       if (msg.type === 'setOutputTransactionMode') {
         // The Output pane's Tx button switches the client console's transaction mode, as DataGrip's does.
-        if (liveOutputSurface() && Number.isSafeInteger(msg.id) && ['auto', 'manual'].includes(msg.mode)) {
-          await this.setOutputTransactionMode(msg.id, msg.mode);
+        if (liveOutputSurface() && typeof msg.clientId === 'string' && ['auto', 'manual'].includes(msg.mode)) {
+          await this.setOutputTransactionMode(msg.clientId, msg.mode);
+        }
+        return;
+      }
+      if (msg.type === 'endOutputTransaction') {
+        if (liveOutputSurface() && typeof msg.clientId === 'string' && ['commit', 'rollback'].includes(msg.action)) {
+          const document = await this.showClientConsole(msg.clientId);
+          await v.commands.executeCommand('rocketbrain.' + msg.action, document.uri);
         }
         return;
       }
@@ -1028,7 +1049,7 @@ class ResultsView {
     if (this.queryPanels.size >= 12) throw Error('Close a result editor tab before opening another.');
     const v = this.vscode;
     if (typeof v.window?.createWebviewPanel !== 'function') throw Error('The result editor tab is unavailable.');
-    const panel = v.window.createWebviewPanel('rocketbrain.queryResult', record.tabName || `Result ${id}`,
+    const panel = v.window.createWebviewPanel('rocketbrain.queryResult', record.tabName || record.tableLabel || `Result ${id}`,
       { viewColumn: v.ViewColumn?.Active, preserveFocus: false },
       { enableScripts: true, retainContextWhenHidden: true,
         localResourceRoots: [v.Uri.joinPath(this.context.extensionUri, 'dist')] });
@@ -1058,6 +1079,10 @@ class ResultsView {
     this.send();
     return panel;
   }
+  placeTable(id, { schema, kind }) {
+    const record = this.history.find(item => item.id === id);
+    if (record) Object.assign(record, { tableSchema: schema, tableKind: kind });
+  }
   openTablePanel(id) {
     const record = this.history.find(item => item.id === id && item.surface === 'table' && !item.closing);
     if (!record) throw Error('The table data editor is no longer available. Open the table again.');
@@ -1070,6 +1095,14 @@ class ResultsView {
       { enableScripts: true, retainContextWhenHidden: true, localResourceRoots: [v.Uri.joinPath(this.context.extensionUri, 'dist')] });
     const entry = { panel, id, ready: false };
     this.tablePanels.set(id, entry);
+    const locate = active => {
+      if (!active && this.locatedTable !== entry) return;
+      this.locatedTable = active ? entry : undefined;
+      void v.commands?.executeCommand?.('setContext', 'rocketbrain.navigationPath', active ? JSON.stringify(tablePath(record)) : undefined);
+    };
+    locate(true);
+    panel.onDidChangeViewState?.(event => locate(event.webviewPanel.active));
+    panel.onDidDispose?.(() => locate(false));
     this.buildWebview(panel, 'table');
     this.bindWebviewMessages(panel, id);
     panel.onDidDispose?.(() => {
@@ -1098,7 +1131,7 @@ class ResultsView {
     this.resultClosed?.(id);
     this.send();
   }
-  async openReadOnlyTable({ key, table, sql, source, load, editCell }) {
+  async openReadOnlyTable({ key, table, sql, source, load, editCell, schema, kind }) {
     if (typeof key !== 'string' || !key || typeof table !== 'string' || !table ||
         typeof sql !== 'string' || !sql || typeof source !== 'string' || !source ||
         typeof load !== 'function' || editCell !== undefined && typeof editCell !== 'function') {
@@ -1108,6 +1141,7 @@ class ResultsView {
     if (existing) { this.openTablePanel(existing.id); return existing.id; }
     const id = this.begin(sql, source + (editCell ? ' · reviewed cell edit' : ' · read only'),
       { readOnly: true, table, tableKey: key, surface: 'table', externalTable: true });
+    Object.assign(this.history.find(item => item.id === id), { tableSchema: schema, tableKind: kind });
     this.externalTableLoads.set(id, load);
     if (editCell) {
       this.externalTableEdits.set(id, editCell);
@@ -1256,7 +1290,9 @@ class ResultsView {
         ?.get?.('showTimestampForQueryOutput', true) !== false;
       // Editor | General | Console: Use soft wraps in console sets how the Output log starts and what Restore Default Layout returns to.
       const softWrap = this.vscode.workspace?.getConfiguration?.('rocketbrain.editor')?.get?.('consoleSoftWraps', false) === true;
-      const payload = { type: 'databaseOutput', entries: this.databaseOutput.snapshot(),
+      const sessions = this.clientSessionStates();
+      this.sentClientSessions = JSON.stringify(sessions);
+      const payload = { type: 'databaseOutput', entries: this.databaseOutput.snapshot(), sessions,
         activeClientId: this.activeClientId, selectedClient: this.outputClient, showTimestamp, softWrap,
         selectClient: this.forceOutputClient, ...(followEditor && { followEditor: true }),
         ...(selectCompletedClient && { selectCompletedClient: true }) };
@@ -1582,22 +1618,27 @@ class ResultsView {
       await this.vscode.commands.executeCommand('revealFileInOS', this.vscode.Uri.parse(url.href));
     }
   }
-  async setOutputTransactionMode(id, mode) {
-    const v = this.vscode, record = this.history.find(item => item.id === id && !item.closing && item.surface !== 'table');
-    const owner = record && this.queryEditors.get(record);
-    const document = owner?.uri && v.workspace?.textDocuments?.find(item => item.uri?.toString?.() === owner.uri && !item.isClosed);
-    if (!document || v.workspace?.isTrusted !== true) throw Error('Open the client console to change its transaction mode.');
+  /** The console of an output client, shown so that its transaction commands find it. */
+  async showClientConsole(clientId) {
+    const v = this.vscode, uri = this.clientSessions?.().find(item => sqlClientId(item.uri, item.sessionId) === clientId)?.uri ??
+      this.queryEditors.get(this.history.findLast(item => item.clientId === clientId && !item.closing && this.queryEditors.has(item)))?.uri;
+    const document = uri && v.workspace?.textDocuments?.find(item => item.uri?.toString?.() === uri && !item.isClosed);
+    if (!document || v.workspace?.isTrusted !== true) throw Error('Open the client console to change its transaction.');
     if (v.window?.activeTextEditor?.document !== document) {
       const visible = v.window?.visibleTextEditors?.find(editor => editor.document === document);
       await v.window.showTextDocument(document, { preserveFocus: true, preview: false, ...(visible && { viewColumn: visible.viewColumn }) });
     }
+    return document;
+  }
+  async setOutputTransactionMode(clientId, mode) {
+    const v = this.vscode, document = await this.showClientConsole(clientId);
     const observed = await v.commands.executeCommand('rocketbrain.consoleToolbar.transactionState', document.uri);
     const enabled = mode === 'auto';
     const state = observed?.autocommit === enabled ? observed : await v.commands.executeCommand('rocketbrain.consoleToolbar.setAutocommit',
       { resource: document.uri, observed, enabled });
     const autocommit = typeof state?.autocommit === 'boolean' ? state.autocommit : enabled;
     for (const item of this.history) {
-      if (item.sessionState && item.sessionId !== undefined && item.sessionId === record.sessionId) item.sessionState = { ...item.sessionState, autocommit };
+      if (item.sessionState && item.sessionId !== undefined && item.clientId === clientId) item.sessionState = { ...item.sessionState, autocommit };
     }
     this.send();
   }
@@ -1621,20 +1662,20 @@ class ResultsView {
         record.sessionId !== undefined && this.querySessionForEditor?.(editor) !== record.sessionId) {
       throw Error('The source SQL console or database session changed. Open the original console before rerunning.');
     }
-    const source = document.getText();
+    const source = document.getText(), sql = this.editorSql.get(record) ?? record.sql;
     const matches = [];
-    for (let at = source.indexOf(record.sql); at !== -1; at = source.indexOf(record.sql, at + record.sql.length)) {
+    for (let at = source.indexOf(sql); at !== -1; at = source.indexOf(sql, at + sql.length)) {
       matches.push(at);
       if (matches.length > 100) break;
     }
     let match = matches.length === 1 ? matches[0] : undefined;
     if (matches.length > 1 && Number.isSafeInteger(owner.afterLineNumber)) {
-      const anchored = matches.filter(at => document.positionAt(at + record.sql.length).line + 1 === owner.afterLineNumber);
+      const anchored = matches.filter(at => document.positionAt(at + sql.length).line + 1 === owner.afterLineNumber);
       if (anchored.length === 1) match = anchored[0];
     }
     if (match === undefined) throw Error('The captured SQL is missing or ambiguous in its source. Select the intended statement in the editor.');
     const version = document.version;
-    editor.selection = new this.vscode.Selection(document.positionAt(match), document.positionAt(match + record.sql.length));
+    editor.selection = new this.vscode.Selection(document.positionAt(match), document.positionAt(match + sql.length));
     if (document.isClosed || document.version !== version ||
         this.vscode.window?.activeTextEditor !== editor) {
       throw Error('The SQL editor changed while preparing the query. Select the statement and run it again.');
@@ -1655,15 +1696,18 @@ class ResultsView {
       return false;
     }
   }
-  begin(sql, source, { readOnly = true, sessionId, tableLayoutConnection, table, tableKey, surface, externalTable, scriptCapture, relatedOrigin, queryEditor, cancelQuery, catalogIdentity, outputSchema, fetchPage, countRows } = {}) {
+  begin(sql, source, { readOnly = true, sessionId, tableLayoutConnection, table, tableKey, surface, externalTable, scriptCapture, relatedOrigin, queryEditor, cancelQuery, catalogIdentity, outputSchema, fetchPage, countRows, editorSql, clientName, followsResult } = {}) {
     const active = this.activeResult();
     const editorResults = this.resultsLocation(queryEditor?.uri) === 'editor';
     const clientKey = table ? `table-result:${this.sequence + 1}` : sessionId || source;
     const clientId = queryEditor?.uri && !table ? sqlClientId(queryEditor.uri, sessionId) :
       crypto.createHash('sha256').update(String(clientKey)).digest('hex').slice(0, 16);
-    if (queryEditor?.uri && !scriptCapture && !relatedOrigin && !table && !tableLayoutConnection &&
+    // DataGrip puts a new result in the tab of the console's last one once it arrives; a statement that fails or returns
+    // no rows leaves that tab as it is.
+    let reusable;
+    if (queryEditor?.uri && !scriptCapture && !relatedOrigin && !table && !tableLayoutConnection && !followsResult &&
         this.reusableQuery(sql) && !this.openResultsInNewTab()) {
-      const reusable = this.history.findLast(record => record.clientId === clientId &&
+      reusable = this.history.findLast(record => record.clientId === clientId &&
         record.sessionId === sessionId && record.source === source &&
         this.queryEditors.get(record)?.uri === queryEditor.uri &&
         (!editorResults ||
@@ -1672,20 +1716,17 @@ class ResultsView {
         this.reusableQuery(record.sql) && record.state === 'done' &&
         Boolean(record.result?.columns?.length) && !record.result?.edit &&
         !record.tabPinned && !record.closing && !this.queryPanels.has(record.id) && !this.protectedResult(record));
-      if (reusable) {
-        this.history.splice(this.history.indexOf(reusable), 1);
-        this.releaseAllRetiredQueryPanels(reusable.id);
-        this.disposeInlineView(reusable.id);
-        this.resultClosed?.(reusable.id);
-      }
     }
     if (surface === 'table') {
       if (this.history.filter(record => record.surface === 'table').length >= 12) {
         throw Error('Close a table data editor before opening another table. Up to twelve tables can remain open.');
       }
     } else while (this.history.filter(record => record.surface !== 'table').length >= 8) {
-      const removable = this.history.findIndex(record => record.surface !== 'table' && record.id !== relatedOrigin?.id &&
-        !record.closing && !record.tabPinned && !this.queryPanels.has(record.id) && !this.protectedResult(record));
+      const free = record => record.surface !== 'table' && record.id !== relatedOrigin?.id && record !== reusable &&
+        !record.closing && !record.tabPinned && !this.queryPanels.has(record.id) && !this.protectedResult(record);
+      // Statements without a result have no tab, so they go before any tab does.
+      const hidden = this.history.findIndex(record => free(record) && this.queryEditors.has(record) && !record.result?.columns?.length);
+      const removable = hidden >= 0 ? hidden : this.history.findIndex(free);
       if (removable < 0) throw new Error('All eight result tabs are pinned or contain active work. Unpin or close a result before opening another.');
       const [removed] = this.history.splice(removable, 1);
       this.releaseAllRetiredQueryPanels(removed.id);
@@ -1693,11 +1734,13 @@ class ResultsView {
       this.resultClosed?.(removed.id);
     }
     const sourceLabel = String(source || 'Data source').split(' · ')[0].slice(0, 100);
-    const clientLabel = outputClientLabel(queryEditor, table, source);
+    const clientLabel = !table && clientName || outputClientLabel(queryEditor, table, source);
     const record = { id: ++this.sequence, sql: sql.slice(0, 4000), sqlTruncated: sql.length > 4000,
       source, state: 'running', readOnly, sessionId,
       clientId, clientLabel, sourceLabel, ...(surface === 'table' && { surface, tableKey, tableName: table,
         ...(externalTable && { externalTable: true }) }) };
+    if (editorSql) this.editorSql.set(record, editorSql);
+    if (reusable) this.replacedTabs.set(record, reusable);
     if (scriptCapture) record.scriptCapture = scriptCapture;
     if (relatedOrigin) record.relatedOrigin = relatedOrigin;
     if (queryEditor) this.queryEditors.set(record, queryEditor);
@@ -1719,7 +1762,8 @@ class ResultsView {
         this.activeClientId = clientId;
         this.selectedResultId = active?.result?.edit && !active.readOnly && this.history.includes(active) ? active.id : record.id;
       }
-      this.databaseOutput.begin({ ...record, clientUri: queryEditor?.uri, outputSchema });
+      // A CALL is one line of Output, whatever number of results it has.
+      if (!followsResult) this.databaseOutput.begin({ ...record, clientUri: queryEditor?.uri, outputSchema });
       this.sendDatabaseOutput();
     }
     this.send(surface !== 'table' && selectedQuery);
@@ -1740,7 +1784,7 @@ class ResultsView {
     if (normalizedName !== undefined) record.tabName = normalizedName || undefined;
     if (pinned !== undefined) record.tabPinned = pinned || undefined;
     const detached = this.queryPanels.get(id);
-    if (detached) detached.panel.title = record.tabName || `Result ${id}`;
+    if (detached) detached.panel.title = record.tabName || record.tableLabel || `Result ${id}`;
     this.send();
     return { id, name: record.tabName, pinned: record.tabPinned === true };
   }
@@ -1894,7 +1938,22 @@ class ResultsView {
     await this.sorts.remove(entry.key, name);
     this.send();
   }
-  finish(id, result, error, sessionState) {
+  /** Writes a line of its own to the Output of a console. */
+  noteClient({ uri, sessionId, source, clientName }, text, state) {
+    this.databaseOutput.note({ id: `note:${crypto.randomUUID()}`, clientId: sqlClientId(uri, sessionId), clientLabel: clientName || outputClientLabel({ uri }, undefined, source), sessionId, source, clientUri: uri }, text, state);
+    this.sendDatabaseOutput();
+  }
+  /** The transaction state of the open consoles by output client, for the Tx, Commit and Roll back buttons of Output. */
+  clientSessionStates() {
+    return Object.fromEntries((this.clientSessions?.() ?? []).map(({ uri, sessionId, ...state }) => [sqlClientId(uri, sessionId), state]));
+  }
+  sendClientSessions() {
+    const sessions = this.clientSessionStates(), key = JSON.stringify(sessions);
+    if (key === this.sentClientSessions) return;
+    this.sentClientSessions = key;
+    for (const view of new Set([this.viewReady && this.view, this.panelViewReady && this.panelView])) view && view.webview.postMessage({ type: 'clientSessions', sessions });
+  }
+  finish(id, result, error, sessionState, elapsedMs) {
     const record = this.history.find(h => h.id === id);
     if (record) {
       this.queryCancellations.delete(record);
@@ -1902,6 +1961,17 @@ class ResultsView {
       record.result = result;
       record.error = error;
       record.sessionState = sessionState || result?.state;
+      record.elapsedMs = elapsedMs ?? result?.durationMs;
+      record.tableLabel = singleTable(result, record.sql);
+      const replaced = this.replacedTabs.get(record);
+      this.replacedTabs.delete(record);
+      if (replaced && result?.columns?.length && this.history.includes(replaced) && !replaced.tabPinned && !replaced.closing &&
+          !this.queryPanels.has(replaced.id) && !this.protectedResult(replaced)) {
+        this.history.splice(this.history.indexOf(replaced), 1);
+        this.releaseAllRetiredQueryPanels(replaced.id);
+        this.disposeInlineView(replaced.id);
+        this.resultClosed?.(replaced.id);
+      }
       record.chart = result?.columns?.length ? { revision: ++this.resultSequence, numeric: numericColumns(result),
         integer: integerColumns(result) } : undefined;
       record.mapColumns = mapColumns(result);

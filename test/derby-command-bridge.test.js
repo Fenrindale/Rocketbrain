@@ -7,6 +7,7 @@ const { randomUUID } = require('node:crypto');
 const { registerConnectionProfiles } = require('../src/db/connection-profiles-vscode');
 const { storageKey } = require('../src/db/derby-dialog-adapter');
 const { derbyDriverClass } = require('../src/db/derby-jdbc-route');
+const { rowsBelow } = require('./helpers/tree-rows');
 
 test('central Derby tree actions route Connect, Edit, Duplicate, consoles and table result', async () => {
   const id = randomUUID(), revision = randomUUID(), jar = path.resolve('test', 'fixtures', 'derbytools.jar');
@@ -77,7 +78,7 @@ test('central Derby tree actions route Connect, Edit, Duplicate, consoles and ta
     assert.deepEqual(dialogs.at(-1), { selectedId: id, startDuplicate: true });
     assert.equal(await vscode.commands.executeCommand('rocketbrain.derby.openSaved', focused), opened);
     focused = tree.getChildren()[0];
-    const children = tree.getChildren(focused);
+    const children = await rowsBelow(tree, focused);
     assert.equal(children.find(node => node.kind === 'derby-object').label, 'EVENTS');
     assert.equal(await vscode.commands.executeCommand('rocketbrain.derby.openObject',
       children.find(node => node.kind === 'derby-object')), 'central-table');

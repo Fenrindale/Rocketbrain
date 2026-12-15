@@ -1,48 +1,60 @@
 'use strict';
 
 const path = require('node:path');
+const { createTreeRows } = require('./source-tree');
+const { createSqliteSource } = require('./live/sqlite-source');
 
 const sameFile = (first, second) => process.platform === 'win32'
   ? path.normalize(first || '').toLowerCase() === path.normalize(second || '').toLowerCase()
   : path.normalize(first || '') === path.normalize(second || '');
 
-function createSqliteProfileTree(vscode, { adapter, sqlite }) {
-  const { Collapsed, None } = vscode.TreeItemCollapsibleState;
-  const item = (label, id, kind, state) => Object.assign(new vscode.TreeItem(label, state), { id, kind });
+/** Reads the structure of a SQLite file in a process of its own. */
+async function readOutline(file) {
+  const connection = await createSqliteSource({ file }).connect({ readOnly: true });
+  try { return await connection.outline(); } finally { await connection.close(); }
+}
+
+function createSqliteProfileTree(vscode, { adapter, sqlite, options, read = readOutline }) {
+  const rows = createTreeRows(vscode, options), { Collapsed, None } = vscode.TreeItemCollapsibleState;
+  let kept;
+  // The structure belongs to the state of the file the source was read with, so both always show the same tables.
+  function outline(row, snapshotSha256) {
+    const key = JSON.stringify([row.id, row.revision, snapshotSha256]);
+    if (kept?.key !== key) {
+      const reading = kept = { key, outline: read(row.profile.file).then(found => ({ ...found, loadedAt: new Date().toISOString() })) };
+      reading.outline.catch(() => { if (kept === reading) kept = undefined; });
+    }
+    return kept.outline;
+  }
+  /** The table as the editor opens it. The snapshot leaves out SQLite's own tables. */
+  function objectRow(row, catalog, snapshotSha256, object) {
+    const index = catalog.objects.findIndex(item => item.name === object.name), found = catalog.objects[index];
+    if (!found) return { kind: 'sqlite-object', contextValue: 'rocketbrain.sqliteObjectReadOnly' };
+    const objectTarget = { profileId: row.id, revision: row.revision, objectIndex: index, object: { name: found.name, kind: found.kind }, snapshotSha256 };
+    return { kind: 'sqlite-object', contextValue: 'rocketbrain.sqliteObject', objectTarget, command: { command: 'rocketbrain.sqlite.openSavedObject', title: 'Open Data', arguments: [objectTarget] } };
+  }
+  async function children(node) {
+    const row = adapter.list().find(item => item.id === node.profileId && item.revision === node.profileRevision), snapshot = sqlite.source();
+    if (!row || !snapshot || !sameFile(sqlite.file(), row.profile.file)) return [];
+    const { snapshotSha256 } = snapshot;
+    try {
+      const [found, catalog] = await Promise.all([outline(row, snapshotSha256), sqlite.catalog()]);
+      return rows.outlineRows(node, { ...found, schemas: found.schemas.map(schema => ({ ...schema,
+        objects: schema.objects.map(object => ({ name: object.name, kind: object.kind, details: () => object, row: objectRow(row, catalog, snapshotSha256, object) })) })) });
+    } catch (error) { return [rows.row(node, error.message, { id: 'problem', kind: 'source-problem', icon: 'error' })]; }
+  }
   return {
     getChildren(parent) {
       if (!vscode.workspace.isTrusted) return [];
-      if (!parent) return adapter.list().map(row => {
-        const active = sameFile(sqlite.file(), row.profile.file) && Boolean(sqlite.source());
-        const node = item(row.profile.name, 'sqlite-profile:' + row.id, 'sqlite-profile', active ? Collapsed : None);
-        node.profileId = row.id;
-        node.profileRevision = row.revision;
-        node.contextValue = active ? 'rocketbrain.sqliteProfileActive' : 'rocketbrain.sqliteProfile';
-        node.iconPath = new vscode.ThemeIcon('database');
-        node.description = 'SQLite · ' + path.basename(row.profile.file) + (active ? ' · read-only snapshot' : '');
-        node.tooltip = row.profile.name + '\n' + row.profile.file + '\n' +
-          'Open a bounded read-only snapshot. The file is rechecked on every open.';
-        if (!active) node.command = { command: 'rocketbrain.sqlite.openSaved', title: 'Open SQLite Snapshot',
-          arguments: [{ profileId: row.id, revision: row.revision }] };
+      if (parent) return parent.children?.() ?? [];
+      return adapter.list().map(row => {
+        const active = sameFile(sqlite.file(), row.profile.file) && Boolean(sqlite.source()), node = new vscode.TreeItem(row.profile.name, active ? Collapsed : None);
+        Object.assign(node, { id: 'sqlite-profile:' + row.id, kind: 'sqlite-profile', profileId: row.id, profileRevision: row.revision, contextValue: `rocketbrain.sqliteProfile${active ? 'Active' : ''}`,
+          iconPath: new vscode.ThemeIcon('database'), tooltip: row.profile.name + '\n' + row.profile.file });
+        if (active) { node.description = '1'; node.children = () => children(node); }
+        else node.command = { command: 'rocketbrain.sqlite.openSaved', title: 'Connect', arguments: [{ profileId: row.id, revision: row.revision }] };
         return node;
       });
-      if (parent.kind !== 'sqlite-profile') return [];
-      const row = adapter.list().find(item => item.id === parent.profileId && item.revision === parent.profileRevision);
-      const snapshot = sqlite.source();
-      if (!row || !sameFile(sqlite.file(), row.profile.file) || !snapshot) return [];
-      const snapshotSha256 = snapshot.snapshotSha256;
-      return Promise.resolve(sqlite.catalog()).then(catalog => catalog.objects.map((object, index) => {
-        const node = item(object.name, 'sqlite-object:' + row.id + ':' + index, 'sqlite-object', None);
-        node.parent = parent;
-        node.iconPath = new vscode.ThemeIcon(object.kind === 'view' ? 'eye' : 'table');
-        node.description = object.kind + ' · ' + object.columns + ' columns';
-        node.contextValue = 'rocketbrain.sqliteObject';
-        node.objectTarget = { profileId: row.id, revision: row.revision, objectIndex: index,
-          object: { name: object.name, kind: object.kind }, snapshotSha256 };
-        node.command = { command: 'rocketbrain.sqlite.openSavedObject', title: 'Open SQLite Object',
-          arguments: [node.objectTarget] };
-        return node;
-      })).catch(() => []);
     }
   };
 }

@@ -296,6 +296,41 @@ class DriverWorker {
 
     static String nullText(String text) { return text == null ? "" : text; }
 
+    interface Read { void run() throws Exception; }
+
+    // What a driver does not know or the account may not see is left out; the columns are shown all the same.
+    static void optional(Read read) { try { read.run(); } catch (Exception | LinkageError error) { } }
+
+    static String field(ResultSet result, String name) { try { return result.getString(name); } catch (SQLException error) { return null; } }
+
+    static String brief(String text) { return text != null && text.length() > 1000 ? text.substring(0, 1000) : text; }
+
+    // The keys, foreign keys and indexes of one table: K place, name, column; X place, name, schema, table, column, its column; N name, unique, column, condition.
+    static void constraints(DatabaseMetaData metadata, String catalog, String schema, String object) {
+        String inCatalog = catalog.isEmpty() ? null : catalog, inSchema = schema.isEmpty() ? null : schema;
+        optional(() -> {
+            try (ResultSet keys = metadata.getPrimaryKeys(inCatalog, inSchema, object)) {
+                for (int rows = 0; rows < 100 && keys.next(); rows++) emit("K", field(keys, "KEY_SEQ"), field(keys, "PK_NAME"), keys.getString("COLUMN_NAME"));
+            }
+        });
+        optional(() -> {
+            try (ResultSet links = metadata.getImportedKeys(inCatalog, inSchema, object)) {
+                for (int rows = 0; rows < 500 && links.next(); rows++) emit("X", field(links, "KEY_SEQ"), field(links, "FK_NAME"), field(links, "PKTABLE_SCHEM"),
+                    links.getString("PKTABLE_NAME"), links.getString("FKCOLUMN_NAME"), links.getString("PKCOLUMN_NAME"));
+            }
+        });
+        // Estimates are enough here: Oracle would otherwise collect statistics first.
+        optional(() -> {
+            try (ResultSet indexes = metadata.getIndexInfo(inCatalog, inSchema, object, false, true)) {
+                for (int rows = 0; rows < 500 && indexes.next(); rows++) {
+                    String name = indexes.getString("INDEX_NAME"), column = indexes.getString("COLUMN_NAME");
+                    if (name != null && column != null) emit("N", name, Boolean.toString(!indexes.getBoolean("NON_UNIQUE")),
+                        "D".equals(field(indexes, "ASC_OR_DESC")) ? column + " desc" : column, brief(field(indexes, "FILTER_CONDITION")));
+                }
+            }
+        });
+    }
+
     static void describe(DatabaseMetaData metadata, String catalog, String schema, String object) throws Exception {
         int rows = 0;
         String escape = metadata.getSearchStringEscape();
@@ -305,10 +340,14 @@ class DriverWorker {
                 if (!object.equals(columns.getString("TABLE_NAME")) || !catalog.equals(nullText(columns.getString("TABLE_CAT"))) ||
                         !schema.equals(nullText(columns.getString("TABLE_SCHEM")))) continue;
                 if (++rows > 250) break;
-                emit("C", columns.getString("COLUMN_NAME"), columns.getString("DATA_TYPE"), columns.getString("TYPE_NAME"),
-                    columns.getString("IS_NULLABLE"), columns.getString("COLUMN_SIZE"), columns.getString("DECIMAL_DIGITS"));
+                // Some drivers give the default as a stream, which the columns after it would close.
+                String name = columns.getString("COLUMN_NAME"), type = columns.getString("DATA_TYPE"), typeName = columns.getString("TYPE_NAME"),
+                    size = columns.getString("COLUMN_SIZE"), digits = columns.getString("DECIMAL_DIGITS"), comment = field(columns, "REMARKS"), standard = field(columns, "COLUMN_DEF");
+                emit("C", name, type, typeName, columns.getString("IS_NULLABLE"), size, digits);
+                emit("A", brief(comment), brief(standard), field(columns, "IS_AUTOINCREMENT"));
             }
         }
+        constraints(metadata, catalog, schema, object);
         emit("D", Boolean.toString(rows > 250));
     }
 

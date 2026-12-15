@@ -52,6 +52,8 @@ async function openSqliteConnection({ file, autocommit = true, readOnly = false,
     setIsolation: () => simple('isolation'),
     setSchema: () => { throw failure('ROCKETBRAIN_DATABASE', 'SQLite has no current schema.'); },
     schemas: async () => (await ask(['schemas'], { timeoutMs: READ_MS })).names ?? [], catalogs: async () => [],
+    /** The tables, views and server objects with everything Database Explorer shows of them. */
+    outline: async () => (await ask(['outline'], { timeoutMs: READ_MS })).outline,
     tables: async ({ schema = '', limit = 2000 } = {}) => { const { tables, truncated } = await ask(['tables', { schema, limit }], { timeoutMs: READ_MS }); return { tables, truncated }; },
     columns: async ({ schema = '', table = '', limit = 20000 } = {}) => { const { columns, truncated } = await ask(['columns', { schema, table, limit }], { timeoutMs: READ_MS }); return { columns, truncated }; },
     close: () => lines.close(2000)

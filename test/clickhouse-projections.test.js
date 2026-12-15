@@ -7,7 +7,8 @@ const path = require('node:path');
 const { randomUUID } = require('node:crypto');
 const projections = require('../src/db/clickhouse-projection-catalog');
 const { createClickHouseDialogAdapter } = require('../src/db/clickhouse-dialog-adapter');
-const { createClickHouseProfileTree } = require('../src/db/clickhouse-profile-tree');
+const { createClickHouseProfileTree } = require('../src/db/engine-trees');
+const { rowsBelow } = require('./helpers/tree-rows');
 
 const names = columns => columns.map(name => ({ name }));
 const listReport = rows => ({ columns: names(['database', 'table', 'name', 'type']), rows });
@@ -83,12 +84,11 @@ test('saved table projection group opens its bounded read-only definition and re
       this.label = label; this.collapsibleState = collapsibleState;
     } }, ThemeIcon: class { constructor(id) { this.id = id; } } };
   const tree = createClickHouseProfileTree(vscode, { adapter });
-  const table = tree.getChildren(tree.getChildren()[0]).find(node => node.kind === 'clickhouse-object');
+  const table = (await rowsBelow(tree, tree.getChildren()[0])).find(node => node.kind === 'clickhouse-object');
   const children = await tree.getChildren(table);
-  assert.equal(children.find(node => node.kind === 'clickhouse-column').label, 'id');
-  const group = children.find(node => node.kind === 'clickhouse-projections');
-  assert.equal(group.label, 'projections');
-  const projection = tree.getChildren(group)[0];
+  assert.deepEqual(children.map(node => [node.label, node.description]), [['columns', '1'], ['projections', '1']]);
+  assert.equal((await tree.getChildren(children[0]))[0].label, 'id');
+  const projection = (await tree.getChildren(children[1]))[0];
   assert.equal(projection.label, 'by_day');
   assert.equal(projection.command.command, 'rocketbrain.clickhouse.openProjection');
   assert.match(await adapter.projectionDefinition(projection.projectionTarget), /PROJECTION "by_day"/);
@@ -99,7 +99,7 @@ test('saved table projection group opens its bounded read-only definition and re
   adapter.dispose();
 });
 
-test('projection metadata denial stays visible while ordinary table columns remain available', async () => {
+test('a server that denies its projections still shows the columns of a table', async () => {
   const { adapter, profile } = fixture({ projectionFailure: true });
   const saved = await adapter.save({ profile });
   await adapter.openSaved({ id: saved.id, revision: saved.revision });
@@ -108,9 +108,8 @@ test('projection metadata denial stays visible while ordinary table columns rema
       this.label = label; this.collapsibleState = collapsibleState;
     } }, ThemeIcon: class { constructor(id) { this.id = id; } } };
   const tree = createClickHouseProfileTree(vscode, { adapter });
-  const table = tree.getChildren(tree.getChildren()[0]).find(node => node.kind === 'clickhouse-object');
+  const table = (await rowsBelow(tree, tree.getChildren()[0])).find(node => node.kind === 'clickhouse-object');
   const children = await tree.getChildren(table);
-  assert.deepEqual(children.map(node => node.kind),
-    ['clickhouse-column', 'clickhouse-projections-unavailable']);
+  assert.deepEqual(children.map(node => node.label), ['columns']);
   adapter.dispose();
 });

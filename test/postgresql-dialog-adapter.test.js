@@ -6,6 +6,7 @@ const path = require('node:path');
 const fs = require('node:fs/promises');
 const os = require('node:os');
 const { registerJdbc } = require('../src/db/jdbc-vscode');
+const { rowsBelow } = require('./helpers/tree-rows');
 
 test('central PostgreSQL adapter lists and edits an approved profile without storing credentials', async t => {
   const storage = await fs.mkdtemp(path.join(os.tmpdir(), 'rb-postgres-default-'));
@@ -101,7 +102,7 @@ test('central PostgreSQL adapter lists and edits an approved profile without sto
   const connected = explorerSource.getChildren().find(item => item.label === 'Warehouse');
   await commands.get('rocketbrain.jdbc.newQuery')();
   assert.deepEqual(executed.filter(call => call[0] === 'rocketbrain.db.files.newConsole'), [['rocketbrain.db.files.newConsole', { profileId: urlOnly.id }]]);
-  const objects = explorerSource.getChildren(connected);
+  const objects = (await rowsBelow(explorerSource, connected)).filter(row => row.kind === 'jdbc-object');
   assert.equal(objects[0].contextValue, 'rocketbrain.jdbcObjectTable');
   assert.equal(objects[0].command, undefined, 'selecting a row must not open its data before double-click or F4');
   assert.equal(objects[1].contextValue, 'rocketbrain.jdbcObjectView');

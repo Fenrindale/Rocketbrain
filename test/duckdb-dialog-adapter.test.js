@@ -8,6 +8,7 @@ const { createDuckDbDialogAdapter, storageKey } = require('../src/db/duckdb-dial
 const { createDataSourceDialogSession } = require('../src/db/data-source-dialog-session');
 const { registerConnectionProfiles } = require('../src/db/connection-profiles-vscode');
 const { SchemaTree } = require('../src/db/database-explorer-tree');
+const { rowsBelow } = require('./helpers/tree-rows');
 
 const client = path.resolve('test', 'duckdb.exe');
 const file = path.resolve('test', 'owned.duckdb');
@@ -142,16 +143,14 @@ test('saved DuckDB source opens the real DuckDB query command path with revision
     explorer.attachConnectionTree(api.tree);
     const saved = explorer.getChildren().find(item => item.kind === 'duckdb-profile');
     assert.equal(saved?.label, entry.name);
-    assert.match(saved.description, /DuckDB.*owned\.duckdb.*read-only/);
+    assert.equal(saved.description, undefined);
     assert.deepEqual(saved.command.arguments, [{ profileId: entry.id, revision }]);
     assert.equal(await vscode.commands.executeCommand(saved.command.command,...saved.command.arguments),
       'duckdb-sql-editor');
     assert.deepEqual(opened, [[client, file]]);
     explorer.attachDuckDbSource(duckDbSource);
     const active = explorer.getChildren().find(item => item.kind === 'duckdb-profile');
-    const schema = (await explorer.getChildren(active)).find(item => item.kind === 'duckdb-schema');
-    const kind = (await explorer.getChildren(schema))[0];
-    const object = (await explorer.getChildren(kind))[0];
+    const object = (await rowsBelow(explorer, active)).find(item => item.kind === 'duckdb-object');
     assert.equal(await vscode.commands.executeCommand(object.command.command, ...object.command.arguments),
       'common-result-tab');
     assert.deepEqual(published.rows, [['7']]);

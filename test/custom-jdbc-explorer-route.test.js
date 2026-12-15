@@ -11,6 +11,7 @@ const { classpathFingerprint } = require('../src/db/jdbc');
 const { registerJdbc } = require('../src/db/jdbc-vscode');
 const { STORAGE_KEY: JDBC_LOG_SETTINGS_KEY } = require('../src/db/jdbc-log-settings-state');
 const manifest = require('../package.json');
+const { rowsBelow } = require('./helpers/tree-rows');
 
 test('saved custom JDBC source is the explorer node and its query result uses the source identity', async t => {
   const storage = await fs.mkdtemp(path.join(os.tmpdir(), 'rb-jdbc-default-'));
@@ -144,9 +145,9 @@ test('saved custom JDBC source is the explorer node and its query result uses th
   assert.doesNotMatch(virtualText, /fixture-secret|jdbc:fixture/u);
   const openRoot = explorer.getChildren()[0];
   assert.equal(openRoot.collapsibleState, 1);
-  const children = explorer.getChildren(openRoot);
-  assert.deepEqual(children.map(node => node.label), ['BOOKS']);
-  assert.equal(children[0].sourceId, saved.id);
+  const children = await rowsBelow(explorer, openRoot);
+  assert.deepEqual(children.map(node => [node.label, node.description]), [['PUBLIC', undefined], ['tables', '1'], ['BOOKS', undefined]]);
+  assert.equal(children[2].sourceId, saved.id);
   await vscode.commands.executeCommand('rocketbrain.jdbc.run');
   assert.equal(published.source, 'Reports Source');
   assert.deepEqual(published.report.rows, [['observed']]);

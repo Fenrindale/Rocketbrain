@@ -6,6 +6,7 @@ const path = require('node:path');
 const { randomUUID } = require('node:crypto');
 const { registerConnectionProfiles } = require('../src/db/connection-profiles-vscode');
 const { storageKey, driverClass } = require('../src/db/sqlserver-dialog-adapter');
+const { rowsBelow } = require('./helpers/tree-rows');
 
 test('central SQL Server profile commands reach Explorer, table tab and query consoles', async () => {
   const id = randomUUID(), revision = randomUUID(), jar = path.resolve('test', 'fixtures', 'approved-mssql-jdbc.jar');
@@ -74,9 +75,9 @@ test('central SQL Server profile commands reach Explorer, table tab and query co
     assert.equal(passwordUsed, 'one-time-secret');
     assert.equal(JSON.stringify(values.get(storageKey)).includes(passwordUsed), false);
     focused = tree.getChildren()[0];
-    const children = tree.getChildren(focused);
-    assert.equal(children[0].label, 'people');
-    focused = children[0];
+    const children = await rowsBelow(tree, focused);
+    focused = children.find(node => node.kind === 'sqlserver-object');
+    assert.equal(focused.label, 'people');
     assert.equal(await vscode.commands.executeCommand('rocketbrain.connections.openFocusedDatabaseObject'),
       'central-table');
     assert.equal(tableRequest.table, 'people');

@@ -181,7 +181,7 @@ function createH2DialogAdapter({ state, isTrusted = () => true, changed = () => 
     const { opened, object } = observedObject(target);
     const sql = 'SELECT * FROM ' + quoted(object.schema) + '.' + quoted(object.name);
     return { key: JSON.stringify(['h2', opened.id, opened.revision, opened.connectionId,
-      object.catalog, object.schema, object.name]), table: object.name, sql,
+      object.catalog, object.schema, object.name]), table: object.name, kind: object.kind, sql,
       source: stored().find(item => item.id === opened.id).name,
       async load() {
         observedObject(target);

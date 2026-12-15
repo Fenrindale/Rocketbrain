@@ -75,6 +75,16 @@ body[data-result-surface="output"] #database-output-controls { align-items: cent
 body[data-result-surface="output"] #database-output-empty { display: none; }
 .result-toolbar-menu-note { max-width: 180px; padding: 6px 10px 4px; font-size: 11px; white-space: normal; color: var(--vscode-descriptionForeground); }
 #database-output-log [data-status="error"] .database-output-message { color: var(--vscode-errorForeground); }
+#database-output-log .sql-word { color: #CF8E6D; }
+#database-output-log .sql-string { color: #6AAB73; }
+#database-output-log .sql-number { color: #2AACB8; }
+#database-output-log .sql-comment { color: #7A7E85; }
+body.vscode-light #database-output-log .sql-word { color: #0033B3; }
+body.vscode-light #database-output-log .sql-string { color: #067D17; }
+body.vscode-light #database-output-log .sql-number { color: #1750EB; }
+body.vscode-light #database-output-log .sql-comment { color: #8C8C8C; }
+#database-output-commit:not(:disabled) { color: #57965C; }
+#database-output-rollback:not(:disabled) { color: #DB5C5C; }
 #database-query-plan { display:flex; flex-direction:column; flex:1; min-height:0; }
 #database-plan-heading { padding:5px 12px; border-bottom:1px solid var(--vscode-panel-border); }
 #database-plan-workspace { display:flex; flex:1; min-height:0; }
