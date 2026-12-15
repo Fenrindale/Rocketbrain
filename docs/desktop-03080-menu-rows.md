@@ -46,4 +46,34 @@ IntelliJ IDEA와 DataGrip 2026.3에서 행을 눌러 보고 화면과 부품 목
 
 ## 설치본 결과
 
-(설치본을 확인한 뒤에 쓴다.)
+설치한 0.308.0으로 Maven 시험 프로젝트를 열고 원래 자리에서 행을 눌렀다.
+
+주 메뉴를 모두 열어 세었다.
+
+| 모드 | 0.307.0 | 0.308.0 |
+| --- | --- | --- |
+| Java | 켜짐 273, 꺼짐 238 | 켜짐 318, 꺼짐 199 |
+| Database | 켜짐 179, 꺼짐 131 | 켜짐 216, 꺼짐 103 |
+
+된 것
+
+- Recent Files와 Recently Changed Files: 두 모드의 목록, 글자로 거르기, Show edited only, Git 색.
+- Editor Tabs: 다음 탭, 고정, 나누기, 나눈 방향 바꾸기, 모두 합치기.
+- Active Tool Window: Hide Side, Hide All, Project를 오른쪽과 왼쪽으로 옮기기, View Mode 표시.
+- Active Editor의 줄 번호·안내선·글자 크기, 글 방향, Context Info, Cyclic Expand Word, Reformat Code, CRLF 바꾸기.
+- Processes › Show, Power Save Mode의 알림, Zoom IDE 목록, SQL Dialects와 SQL Resolution Scopes 쪽, Attach Directory, Workspace Data Source, Unquote Identifier.
+
+원본과 다른 것. 모두 0.309.0에서 고친다.
+
+- Recent Files에 파일 아이콘이 보이지 않는다.
+- 데이터 소스가 없는 Database Explorer는 Alt+1이나 F12로 열어도 포커스를 받지 않는다. Hide Active Tool Window도 그때는 동작하지 않는다.
+- 고정한 탭에서 Pin Tab 행이 Unpin Tab으로 바뀌지 않는다.
+- Presentation Assistant가 키로 실행한 동작을 대부분 보이지 않고, 글자의 아랫부분이 잘린다.
+- Expand All to Level N이 커서가 있는 메서드를 접지 않는다.
+- Project를 오른쪽으로 옮기면 왼쪽에 Code OSS의 Explorer가 나타난다.
+- Project 보기에서 Alt+↓, Alt+←, Alt+→가 보기를 바꾸지 않는다.
+- Save All이 이름 없는 문서의 저장 창을 띄운다.
+- 편집기에서 Copy Path/Reference…가 창을 열지 않고 절대 경로를 바로 복사한다.
+- New › Query Console이 SQLite 데이터 소스를 알지 못한다.
+
+누르지 않은 것: Help의 웹 페이지 행, 클립보드를 쓰는 행, Run 창의 탭 이동과 닫기, File Properties의 BOM.
