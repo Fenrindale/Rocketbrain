@@ -150,6 +150,7 @@ test('Create makes a SQLite table, and a folder shows its parts in a table', { s
   await dialog.getByRole('button', { name: 'OK' }).click();
   await page.waitForFunction(() => document.querySelector('.rb-te-window .rb-gitd-error').textContent);
   assert.equal(await dialog.locator('.rb-gitd-error').textContent(), 'near "x": syntax error');
+  assert.equal(await page.evaluate(() => document.activeElement.textContent), 'OK', 'the focus stays on the button, so that Escape reaches the window');
   await dialog.getByRole('button', { name: 'OK' }).click();
   assert.deepEqual(await done, { state: 'applied' });
   assert.equal(ran[1][0], 'begin immediate;'); assert.equal(ran[1].at(-1), 'commit;');
@@ -175,6 +176,9 @@ test('the settings change how the statements are written', { skip: runtime.skip 
   // A column that may not be empty and has no default needs the table to be made again.
   await field('Not Null').check();
   await page.waitForFunction(() => document.querySelector('.rb-te-window .rb-gitd-error').textContent);
+  // Escape still belongs to the window after its switched off button was pressed and the focus is nowhere.
+  await page.evaluate(() => document.activeElement.blur()); await page.keyboard.press('Escape');
+  const question = page.getByRole('alertdialog'); await question.waitFor(); await question.getByRole('button', { name: 'Cancel' }).click();
   assert.match(await dialog.locator('.rb-gitd-error').textContent(), /Allow object recreation/); assert.equal(await dialog.getByRole('button', { name: 'OK' }).isDisabled(), true);
   // Without Edit On Selection, Enter shows the part that is selected.
   await dialog.getByRole('button', { name: 'Edit On Selection' }).click(); await dialog.locator('.rb-gitw-row', { hasText: 'label' }).first().click();

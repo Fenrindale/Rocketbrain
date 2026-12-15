@@ -53,13 +53,15 @@ function sqliteModel({ name, sql, info, indexes = [], triggers = [], automatic =
     checks: made.checks.map((check, at) => ({ id: `h${at}`, name: check.name ?? '', predicate: check.text.slice(1, -1) })),
     triggers: triggers.map((trigger, at) => ({ id: `t${at}`, name: trigger.name, sql: trigger.sql }))
   };
-  const lost = lostWords(sql, writeTable(model, name, { prefix: '' }, () => []));
+  // A key of one column is written beside its column, which then does not name it again (nor says "foreign key").
+  const beside = [...made.unique, ...(made.primary ? [made.primary] : [])].flatMap(key => key.columns.map(column => column.name)).concat(made.foreign.flatMap(link => ['foreign', 'key', ...link.columns]));
+  const lost = lostWords(sql, writeTable(model, name, { prefix: '' }, () => []), beside);
   return { ...model, ...(lost.length && { lost }) };
 }
 const conflictOf = words => words?.replace(/^on conflict /u, '') ?? '';
 
 /** Words of a statement that its table does not have when it is written again. What says nothing new is left out first. */
-function lostWords(sql, written) {
+function lostWords(sql, written, beside) {
   const words = source => {
     const list = pieces(source), open = list.findIndex(item => item.text === '(');
     return list.slice(open).filter(item => /^["'`[\p{L}\p{N}_$]/u.test(item.text)).map(item => fold(plain(item.text))).join('\n')
@@ -67,7 +69,7 @@ function lostWords(sql, written) {
       .replace(/(^|\n)(?!not\n|default\n|set\n|is\n)([^\n]+)\nnull(?=\n|$)/gu, '$1$2').split('\n').filter(Boolean);
   };
   const there = new Map();
-  for (const word of words(written)) there.set(word, (there.get(word) ?? 0) + 1);
+  for (const word of [...words(written), ...beside.map(fold)]) there.set(word, (there.get(word) ?? 0) + 1);
   return words(sql).filter(word => { const count = there.get(word) ?? 0; there.set(word, count - 1); return count <= 0; });
 }
 

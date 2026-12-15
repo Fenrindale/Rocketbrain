@@ -235,8 +235,10 @@ CREATE TRIGGER box_touch after insert on box begin update shelf set room = 'B' w
 
 test('SQLite keeps what stands only in the text of a table, or refuses to write it again', t => {
   const { run, read, statements } = file(t, `create table a (id integer primary key autoincrement, b int not null on conflict ignore, c text as (b || 'x') stored, d int references a deferrable initially deferred, unique (b, d) on conflict replace) strict;
+    create table short(id integer primary key, a_id int, code text not null default 'x', other int, unique(code), foreign key(a_id) references a(id), unique(other));
     create table odd (id integer primary key, b int constraint never not null, c int);`.replace('b int not null on conflict ignore', 'b int not null on conflict ignore').replace(/ strict;/u, ';'));
   assert.equal(read('a').lost, undefined);
+  assert.deepEqual(read('short').lost ?? [], [], 'a key of one column is written beside it and does not name it again');
   const list = run('a', model => { model.columns[1].type = 'bigint'; });
   assert.equal(list[0], `create table a_tmp
 (

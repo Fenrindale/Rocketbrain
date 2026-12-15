@@ -192,7 +192,18 @@ export function keepDialogFocus(root: HTMLElement): { dispose(): void } {
 		if (backdrop && !(control && control !== backdrop && backdrop.contains(control))) event.preventDefault();
 	};
 	const document = root.ownerDocument;
-	document.addEventListener('mousedown', press); return { dispose: () => document.removeEventListener('mousedown', press) };
+	// A button that is switched off while it has the focus, or is pressed while it is off, leaves the focus nowhere. Escape still belongs to the dialog that had it.
+	let kept: HTMLElement | null = null;
+	const focused = (event: Event) => { kept = (event.target as HTMLElement).closest?.('.rb-dialog-backdrop') ?? null; };
+	const escape = (event: KeyboardEvent) => {
+		// The one that is sent on below passes here too, with the dialog as its target.
+		if (event.key !== 'Escape' || !kept?.isConnected || kept.contains(event.target as HTMLElement) || document.activeElement && document.activeElement !== document.body) return;
+		const Key = document.defaultView!.KeyboardEvent;
+		event.preventDefault(); event.stopImmediatePropagation();
+		(kept.querySelector('.rb-dialog') ?? kept).dispatchEvent(new Key('keydown', { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true }));
+	};
+	document.addEventListener('mousedown', press); document.addEventListener('focusin', focused); document.addEventListener('keydown', escape, true);
+	return { dispose: () => { document.removeEventListener('mousedown', press); document.removeEventListener('focusin', focused); document.removeEventListener('keydown', escape, true); } };
 }
 export function gitDialog<T>(host: GitDialogHost, options: { title: string; width: number; height?: number; ok?: string; cancel?: string | null; help?: boolean; mark?: 'question' | 'warning'; text?: string; label?: string; free?: boolean },
 	build: (body: HTMLElement, frame: GitDialogFrame<T>) => { focus?: HTMLElement; read(): T | undefined; leave?(): Promise<boolean> }): Promise<T | undefined> {

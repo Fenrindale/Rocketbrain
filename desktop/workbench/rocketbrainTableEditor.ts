@@ -99,10 +99,13 @@ function finishing(host: GitDialogHost, frame: { readonly accept: HTMLButtonElem
 	let working = false;
 	const apply = async () => {
 		if (working) return;
+		const pressed = frame.accept.ownerDocument.activeElement === frame.accept;
 		working = true; frame.accept.disabled = true; frame.say();
 		const answer = await options.apply().catch(error => ({ state: undefined, error: error instanceof Error ? error.message : String(error) }));
 		working = false; frame.accept.disabled = false;
-		if (answer.error) frame.say(answer.error); else frame.finish({ state: answer.state });
+		if (!answer.error) { frame.finish({ state: answer.state }); return; }
+		// A button that is switched off loses the focus, and Escape would no longer reach the window.
+		frame.say(answer.error); if (pressed) frame.accept.focus();
 	};
 	return { read: () => { void apply(); return undefined; },
 		leave: async () => !working && (!options.changed() || !!await showGitConfirm(host, { title: 'Warning', text: 'The changes in this window were not applied. Close the window and lose them?', ok: 'OK', cancel: 'Cancel', mark: 'warning' })) };

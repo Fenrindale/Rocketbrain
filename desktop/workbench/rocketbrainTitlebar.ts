@@ -2197,12 +2197,7 @@ class RocketbrainWorkbench {
 		if (this.statusBarHidden !== undefined && this.layout.isVisible(Parts.STATUSBAR_PART) === this.statusBarHidden) {
 			this.layout.setPartHidden(this.statusBarHidden, Parts.STATUSBAR_PART);
 		}
-		window.requestAnimationFrame?.(() => {
-			if (!this.disposed && this.titleBar) {
-				this.syncCompactMenubar();
-				this.layout.layout();
-			}
-		});
+		window.requestAnimationFrame?.(() => { if (!this.disposed && this.titleBar) this.layout.layout(); });
 		this.disposables.add({ dispose: () => {
 			this.disposed = true;
 			this.closeToolbarMenu?.();
@@ -2210,7 +2205,6 @@ class RocketbrainWorkbench {
 			this.closeHomeRecentMenu?.();
 			this.closeHomeRecentGroupDialog?.();
 			this.root.classList.remove('rb-workbench');
-			this.root.classList.remove('rb-main-menu-hamburger');
 			this.root.classList.remove('rb-main-menu-merge');
 			this.root.classList.remove('rb-main-menu-above');
 			this.root.classList.remove('rb-navigation-top');
@@ -7287,28 +7281,19 @@ class RocketbrainWorkbench {
 	}
 
 	private applyMainMenuPlacementVisuals(): void {
-		this.root.classList.toggle('rb-main-menu-hamburger', this.mainMenuPlacement === 'hamburger');
-		this.root.classList.toggle('rb-main-menu-merge', this.mainMenuPlacement === 'merge');
+		// The menu under the button stands in the same row as the merged one.
+		this.root.classList.toggle('rb-main-menu-merge', this.mainMenuPlacement !== 'above');
 		this.root.classList.toggle('rb-main-menu-above', this.mainMenuPlacement === 'above');
-		this.syncCompactMenubar();
 	}
 
 	private ensureMainMenuVisibility(): void {
-		const visibility = this.mainMenuPlacement === 'hamburger' ? 'compact' : 'visible';
-		const current = this.configuration.getValue?.<string>('window.menuBarVisibility');
+		// Every placement shows the menu of the title bar; Rocketbrain's own button folds it (rocketbrainTitlebarMenu.ts).
+		const visibility = 'visible', current = this.configuration.getValue?.<string>('window.menuBarVisibility');
 		if (!this.mainMenuPlacementCustomized) return;
 		if (current === visibility || current === undefined) return;
 		void this.configuration.updateValue('window.menuBarVisibility', visibility, ConfigurationTarget.USER)
-			.then(() => { if (!this.disposed) { this.syncCompactMenubar(); this.layout.layout(); } })
+			.then(() => { if (!this.disposed) this.layout.layout(); })
 			.catch(error => this.notifications.error(error));
-	}
-
-	private syncCompactMenubar(): void {
-		if (this.mainMenuPlacement !== 'hamburger' || !this.titleBar) return;
-		const left = this.titleBar.querySelector<HTMLElement>(':scope > .titlebar-left');
-		const activity = this.layout.getContainer(this.root.ownerDocument.defaultView!, Parts.ACTIVITYBAR_PART);
-		const compact = activity?.querySelector<HTMLElement>(':scope > .menubar');
-		if (left && compact && compact.parentElement !== left) left.prepend(compact);
 	}
 
 	private async saveMainMenuPlacement(value: string): Promise<void> {
@@ -7317,7 +7302,7 @@ class RocketbrainWorkbench {
 		}
 		if (!this.layoutStorage) throw new Error('Main menu placement storage is unavailable.');
 		const previousVisibility = this.configuration.getValue?.<string>('window.menuBarVisibility');
-		const visibility = value === 'hamburger' ? 'compact' : 'visible';
+		const visibility = 'visible';
 		if (previousVisibility !== visibility) {
 			await this.configuration.updateValue('window.menuBarVisibility', visibility, ConfigurationTarget.USER);
 		}
@@ -7335,7 +7320,6 @@ class RocketbrainWorkbench {
 		this.applyMainMenuPlacementVisuals();
 		this.updateHomeMenuHeader();
 		this.layout.layout();
-		this.root.ownerDocument.defaultView?.requestAnimationFrame(() => this.syncCompactMenubar());
 	}
 
 	private setNavigationBarPlacement(placement: NavigationBarPlacement): void {
@@ -7559,7 +7543,7 @@ class RocketbrainWorkbench {
 			} : undefined };
 		};
 		const place = (title: string, placement: MainMenuPlacement, command: string): RecordedMenuEntry =>
-			({ title, checked: this.mainMenuPlacement === placement, run: () => { void this.commands.executeCommand(command); } });
+			({ title, checked: (this.compactMainMenu.compact ? 'hamburger' : this.mainMenuPlacement) === placement, run: () => { void this.commands.executeCommand(command); } });
 		this.closeToolbarMenu = showRecordedMenu(this.root, { x, y }, 'Main Toolbar', [
 			{ title: 'Customize Toolbar…', run: () => { void this.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'menus-toolbars', actionGroup: 'Main Toolbar' }); } },
 			{ title: 'Add Action to Main Toolbar', rows: [add('Back / Forward', 'Back', 'Forward'), add('Update Project / Push', 'Update Project…', 'Push…'), add('Commit…', 'Commit…'),
@@ -7940,8 +7924,8 @@ class RocketbrainWorkbench {
 		const mode = this.currentMode();
 		const project = !!Number(this.context.getContextKeyValue('workspaceFolderCount')) || !!this.editors.activeEditor;
 		const visibility = this.configuration.getValue?.<string>('window.menuBarVisibility');
-		const inline = !this.mainMenuPlacementCustomized &&
-			(visibility === undefined || visibility === 'visible' || visibility === 'classic');
+		const inline = this.mainMenuPlacementCustomized ? this.mainMenuPlacement === 'hamburger' :
+			visibility === undefined || visibility === 'visible' || visibility === 'classic';
 		let scope: 'home' | WorkspaceMode | undefined;
 		// The originals keep the hamburger after tool windows are hidden, moved or resized.
 		if (inline && home) scope = 'home';

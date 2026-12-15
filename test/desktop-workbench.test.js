@@ -1324,18 +1324,12 @@ test('Appearance moves the actual main menu among merged, separate, and hamburge
   const profileStorage = new Map();
   let visibility = 'visible';
   let workbench;
-  let compact;
   const configurationService = {
     keys: () => ({ default: [] }), inspect: () => ({}),
     getValue: key => key === 'window.menuBarVisibility' ? visibility : undefined,
     async updateValue(key, value, target) {
       assert.equal(key, 'window.menuBarVisibility'); assert.equal(target, 2);
       visibility = value;
-      if (value === 'compact') {
-        compact = workbench.part('workbench.parts.activitybar').ownerDocument.createElement('div');
-        compact.className = 'menubar';
-        workbench.part('workbench.parts.activitybar').prepend(compact);
-      } else compact?.remove();
     },
   };
   workbench = createWorkbench('intellij', false, 1, [], { profileStorage, configurationService });
@@ -1345,7 +1339,6 @@ test('Appearance moves the actual main menu among merged, separate, and hamburge
   const button = label => find(element => element.tag === 'button' && element.textContent === label);
   const field = () => find(element => element.attributes.get('aria-label') === 'Main menu');
   const placementKey = 'rocketbrain.workbench.mainMenuPlacement.v1';
-  const left = workbench.part('workbench.parts.titlebar').children[0].children[0];
   assert.equal(workbench.root.classList.contains('rb-main-menu-merge'), true);
   await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'appearance' });
   assert.deepEqual(field().children.map(option => option.textContent),
@@ -1372,14 +1365,12 @@ test('Appearance moves the actual main menu among merged, separate, and hamburge
   await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'appearance' });
   field().value = 'hamburger'; field().listeners.get('change')();
   button('Apply').click(); await flush();
-  assert.equal(visibility, 'compact');
-  assert.equal(workbench.root.classList.contains('rb-main-menu-hamburger'), true);
-  assert.equal(compact.parentElement, left, 'the compact Code OSS menu moves into the top left title bar');
+  assert.equal(visibility, 'visible', 'the button opens the menu of the title bar, which stays');
+  assert.equal(workbench.root.classList.contains('rb-home-compact-menu'), true);
   assert.equal(profileStorage.get(placementKey), 'hamburger');
   field().value = 'merge'; field().listeners.get('change')();
   button('OK').click(); await flush();
-  assert.equal(visibility, 'visible');
-  assert.equal(compact.parentElement, undefined, 'the old compact menu is removed by Code OSS');
+  assert.equal(workbench.root.classList.contains('rb-home-compact-menu'), false);
   assert.equal(workbench.root.classList.contains('rb-main-menu-merge'), true);
   assert.equal(profileStorage.get(placementKey), 'merge');
 
@@ -1401,9 +1392,8 @@ test('Appearance moves the actual main menu among merged, separate, and hamburge
   assert.equal(workbench.root.classList.contains('rb-main-menu-above'), true,
     'choosing the selected menu placement again leaves it selected');
   await workbench.commands.executeCommand('rocketbrain.desktop.hideMainMenuUnderHamburger');
-  assert.equal(workbench.root.classList.contains('rb-main-menu-hamburger'), true);
+  assert.equal(workbench.root.classList.contains('rb-home-compact-menu'), true);
   assert.equal(workbench.contextValue('rocketbrain.mainMenuPlacement'), 'hamburger');
-  assert.equal(visibility, 'compact');
   await workbench.commands.executeCommand('rocketbrain.desktop.mergeMainMenu');
   assert.equal(workbench.root.classList.contains('rb-main-menu-merge'), true);
   assert.equal(visibility, 'visible');
@@ -1489,8 +1479,8 @@ test('opened Java and Database projects use the native File menu in the top left
       const saved = createWorkbench(mode, false, 1, [], { profileStorage: new Map([
         ['rocketbrain.workbench.mainMenuPlacement.v1', placement],
       ]) });
-      assert.equal(saved.root.classList.contains('rb-home-compact-menu'), false);
-      assert.equal(saved.root.classList.contains(`rb-main-menu-${placement}`), true);
+      assert.equal(saved.root.classList.contains('rb-home-compact-menu'), placement === 'hamburger');
+      assert.equal(saved.root.classList.contains('rb-main-menu-above'), placement === 'above');
     }
     const key = `rocketbrain.workbench.layout.${mode === 'intellij' ? 'java' : 'database'}`;
     const custom = createWorkbench(mode, false, 1, [], { profileStorage: new Map([[key, 'custom']]) });

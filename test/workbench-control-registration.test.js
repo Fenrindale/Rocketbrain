@@ -48,6 +48,8 @@ test('Workbench Java and Database action targets resolve to a declared or regist
   // Find in Files registers its commands from a table (rocketbrainFindConnect.ts).
   assert.ok(modules.includes('CommandsRegistry.registerCommand(`rocketbrain.desktop.${name}`, action'));
   for (const [, name] of modules.matchAll(/(\w+Dialog): asked\(/gu)) native.add(`rocketbrain.desktop.${name}`);
+  // The rows of the main menu register theirs with a helper (rocketbrainMenuCommands.ts).
+  for (const [, id] of modules.matchAll(/\bon\('(rocketbrain\.[^']+)', '/gu)) native.add(id);
   const commands = [...controlCommands()].filter(id => id.startsWith('rocketbrain.'));
   const unresolved = commands.filter(id => !commandIds.has(id) && !native.has(id) &&
     !(id.startsWith('rocketbrain.desktop.navigationBar.') &&

@@ -48,6 +48,16 @@ DataGrip 2026.3에서 MariaDB 테이블, SQLite 테이블, 두 엔진의 뷰로 
 - `test/tree-objects.test.js`: 트리에서 창을 열어 실제 SQLite 파일을 고쳤다. 행, 인덱스, 트리거가 남는다.
 - `test/desktop-table-editor.test.js`: 창을 실제 브라우저에서 눌렀다.
 
+## 첫 빌드에서 찾아 고친 것
+
+첫 0.314.0 빌드(6aa3f332)는 설치해서 써 보다가 아래 결함을 찾아 배포하지 않았다. 고친 뒤 같은 번호로 다시 빌드했다.
+
+- 도구 막대의 Main Menu ▸ Hide under Hamburger Button을 고르면 메인 메뉴가 사라졌다. 이제 처음 켰을 때와 같은 단추 하나로 바뀐다.
+- 도구 막대의 메뉴에서 긴 이름이 두 줄로 나뉘었고, 햄버거 단추가 보이는데도 Merge에 표시가 있었다.
+- Show Tool Window Names를 켜고 창이 좁으면 도구 창 이름이 옆 단추를 덮었다. 이제 이름이 줄어든다.
+- 만들기·고치기 창에서 문장이 거절된 뒤 Escape가 듣지 않았다.
+- 열이 하나인 `UNIQUE(code)`를 표 끝에 적은 SQLite 표를 고칠 수 없었다.
+
 ## 설치본 결과
 
 설치본 확인 전.
