@@ -56,4 +56,23 @@ DataGrip 2026.3의 SQLite 소스에서 봤다. 기록은 `orig-dg/pages-0311/`�
 
 ## 설치본 결과
 
-설치본 확인 전.
+Maven 시험 프로젝트, SQLite 파일 두 개, MariaDB 11.4로 눌러 봤다.
+
+된 것
+
+- SQLite 콘솔: UPDATE를 실행하면 체크, 시간, 테두리가 남는다. Tx를 Manual로 바꾸면 Commit과 Roll back이 나오고, 넣은 행이 Roll back으로 없어진다. 없는 테이블을 읽으면 편집기 아래에 붉은 줄이 나온다.
+- 매개변수 창: 문맥이 나오고, 값이 다 찰 때까지 Execute가 눌리지 않는다. `'z'`와 `0`을 넣어 실행했고 결과 탭의 이름은 `main.crate`다.
+- MariaDB 콘솔: 모드를 바꾸지 않고 INSERT가 실행된다.
+- 트리: Demo SQLite와 MariaDB가 같은 묶음으로 펼쳐진다. View Options의 목록과 Filter가 열린다. 소스 메뉴의 New와 Navigation › Jump to Query Console…이 열린다.
+- 상태 표시줄의 경로가 콘솔, 테이블 데이터, 파일에서 나온다. SQLite 데이터 소스 창에 안내문이 없다.
+- 주 메뉴의 켜진 행: Java 333개(꺼짐 187), Database 226개(꺼짐 93).
+
+다른 점
+
+- 매개변수 창의 꺼진 Execute가 켜진 것처럼 보인다. 두 번째 줄이 반만 보이고, `label = _`가 `label =…`로 잘린다.
+- 매개변수 창과 Filter 목록의 스크롤 막대가 흰색이다. Filter는 한 번에 여섯 줄만 보인다.
+- SQLite 소스는 Refresh를 한 소스 하나만 펼쳐진다. 다른 소스를 Refresh하면 앞의 트리가 접힌다. 앱을 다시 켜면 Refresh 전까지 펼칠 수 없다.
+- 소스를 묶은 폴더 옆에 원본에 없는 "1 live session"이 나온다.
+- tables 같은 묶음에는 오른쪽 클릭 메뉴가 없다.
+
+0.312.0에서 고친다. DuckDB와 DynamoDB의 콘솔, 오류 줄의 Copy, New › Query File…은 누르지 않았다.
