@@ -175,7 +175,7 @@ function createRunConfigurationRunner(vscode, { store, java: engine, workbench, 
     const scripts = databaseScripts();
     if (!scripts) throw fail('The database tools have not started.');
     if (!await finishEarlier(row, false)) return undefined;
-    return processes.run({ name: row.name, owner: row.id, folder: folderOf(), window: windowOptions(values),
+    return processes.run({ name: row.name, owner: row.id, folder: folderOf(), window: { ...windowOptions(values), icon: 'database' },
       task: ({ write, signal }) => scripts.run({ targets: values.targets, scriptMode: values.scriptMode, scriptText: values.scriptText, files: values.files, write, signal }) });
   }
 

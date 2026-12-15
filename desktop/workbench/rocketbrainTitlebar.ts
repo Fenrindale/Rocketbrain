@@ -1370,6 +1370,7 @@ class RocketbrainWorkbench {
 	private readonly databaseToolActions: WorkbenchAction[];
 	private readonly javaSupplementaryActions: WorkbenchAction[];
 	private readonly databaseSupplementaryActions: WorkbenchAction[];
+	private readonly databaseRunTool: WorkbenchAction;
 	private readonly toolActions: WorkbenchAction[];
 	private readonly notificationFeedIds = new WeakMap<object, number>();
 	private nextNotificationFeedId = 0;
@@ -1575,6 +1576,8 @@ class RocketbrainWorkbench {
 	private draggingToolWindow: string | undefined;
 	private runWidget!: ReturnType<typeof createRunWidget>;
 	private runnableFileContext: IContextKey<boolean> | undefined;
+	// DataGrip opens the Run tool window for a Database Script; the Run view stays available in the Database mode from then on.
+	private databaseRunWindowContext: IContextKey<boolean> | undefined;
 	private headerRefresh = 0;
 	private readonly inlineResultSlots = new Map<number | 'legacy', {
 		webview: IOverlayWebview; targetWindow: CodeWindow; token: string;
@@ -1790,6 +1793,7 @@ class RocketbrainWorkbench {
 		this.context.createKey('rocketbrain.currentWindowId', this.nativeHost.windowId);
 		this.navigationBarPlacementContext = this.context.createKey('rocketbrain.navigationBarPlacement', this.navigationBarPlacement);
 		this.runnableFileContext = this.context.createKey('rocketbrain.runnableFile', false);
+		this.databaseRunWindowContext = this.context.createKey('rocketbrain.databaseRunWindow', false);
 		this.navigationBarShowMembersContext = this.context.createKey('rocketbrain.navigationBarShowMembers', this.navigationBarShowMembers);
 		this.projectGroupTabsContext = this.context.createKey('rocketbrain.project.groupTabs', this.projectGroupTabs);
 		// Code OSS draws a webview over its part, not in the part's element, so panelFocus is false while the Database
@@ -2037,6 +2041,7 @@ class RocketbrainWorkbench {
 			structureTool,
 			gitTool,
 		];
+		this.databaseRunTool = this.toolWindow('Run', 'play', javaRunContainer, Parts.PANEL_PART, 'container');
 		this.toolActions = [...this.javaToolActions, ...this.databaseToolActions, ...this.javaSupplementaryActions,
 			...this.databaseSupplementaryActions.filter(action => action !== infrastructure && action !== bookmarksTool &&
 				action !== structureTool && action !== gitTool)];
@@ -2063,7 +2068,7 @@ class RocketbrainWorkbench {
 		this.databaseTools.append(...this.databaseToolActions.map(action => this.button(action)),
 			this.button(this.databaseSupplementaryActions[0]));
 		this.databaseBottomTools = this.group('Database lower tool windows', 'rb-workbench-tool-group rb-database-bottom-tools');
-		this.databaseBottomTools.append(this.button(this.databaseSupplementaryActions[1]),
+		this.databaseBottomTools.append(this.button(this.databaseSupplementaryActions[1]), this.button(this.databaseRunTool),
 			this.button(this.databaseSupplementaryActions[2]));
 		const moreTools: WorkbenchAction = { label: 'More Tools', icon: 'ellipsis', run: () => this.openMoreTools(moreTools.button), compact: true };
 		rail.append(this.javaTools, this.databaseTools,
@@ -19796,11 +19801,12 @@ class RocketbrainWorkbench {
 
 	private updateToolButtons(): void {
 		const live = new Set<string | undefined>(this.debugging?.running().map(item => item.kind === 'run' ? javaRunContainer : javaDebugContainer));
-		for (const action of [...this.toolActions, ...this.databaseTopActions]) {
+		for (const action of [...this.toolActions, ...this.databaseTopActions, ...this.databaseRunTool ? [this.databaseRunTool] : []]) {
 			action.button?.setAttribute('aria-pressed', String(action.pressed?.() === true));
 			action.button?.classList.toggle('rb-tool-live', live.has(action.dragTarget?.id));
 		}
 		if (this.javaToolActions?.[0]?.button) this.javaToolActions[0].button.hidden = this.projectRemovedFromSidebar;
+		if (this.databaseRunTool?.button) this.databaseRunTool.button.hidden = this.databaseRunWindowContext?.get() !== true;
 		if (this.javaSupplementaryActions && updateToolWindowBarButtons([...this.javaToolActions, ...this.javaSupplementaryActions], this.usedToolWindows,
 			key => this.context.getContextKeyValue(key))) {
 			this.layoutStorage?.setItem(usedToolWindowsStorageKey, writeUsedToolWindows(this.layoutStorage.getItem(usedToolWindowsStorageKey),
@@ -19812,6 +19818,11 @@ class RocketbrainWorkbench {
 	// The Run or Debug window opens with the program, as in IntelliJ IDEA: not before it was built, and not for a run that fails to start.
 	private async showRun(kind: 'run' | 'debug', focus = false): Promise<void> {
 		if (kind === 'run' && this.currentMode() === 'java' && this.isRunDetachedMode()) { await this.openRunDetachedHost(); return; }
+		if (kind === 'run' && this.currentMode() === 'database' && this.databaseRunWindowContext?.get() !== true) {
+			this.databaseRunWindowContext?.set(true);
+			this.updateToolButtons();
+			await Promise.resolve();
+		}
 		this.dockPanelAtBottom();
 		await this.views.openViewContainer(kind === 'run' ? javaRunContainer : javaDebugContainer, focus);
 	}

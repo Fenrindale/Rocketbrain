@@ -65,6 +65,12 @@ test('a console uses the catalog of its session; a text of another database its 
   registerSqlIntentions(sqlite.vscode, { database: { catalogSnapshot: () => assert.fail('not this one') } });
   const list = sqlite.actions('select na|me from people;');
   assert.deepEqual(plain(list[0]).concat(list.map(action => action.command?.command).filter(Boolean)), [[7, 11, '"name"'], 'rocketbrain.sqlite.run']);
+  // A SQLite console knows the tables of the open snapshot: a column of two of them can be qualified.
+  const snapshot = editor({ language: 'rocketbrain-sqlite' });
+  registerSqlIntentions(snapshot.vscode, { database: { catalogSnapshot: () => assert.fail('not this one') }, sqliteCatalog: () => ({ dialect: 'sqlite', database: 'main',
+    tables: [{ name: 'actor', schema: 'main', columns: [{ name: 'actor_id' }, { name: 'name' }] }, { name: 'film_actor', schema: 'main', columns: [{ name: 'actor_id' }, { name: 'film_id' }] }] }) });
+  assert.ok(snapshot.actions('select actor|_id from actor, film_actor;').some(action => action.title === 'Qualify identifier'));
+  assert.ok(!sqlite.actions('select actor|_id from actor, film_actor;').some(action => action.title === 'Qualify identifier'));
   const oracle = editor();
   registerSqlIntentions(oracle.vscode, { database: { catalogSnapshot: () => assert.fail('not this one') }, providerConsole: () => 'oracle' });
   assert.deepEqual(plain(oracle.actions('select na|me from people;')[0]), [[7, 11, '"NAME"']]);

@@ -27,7 +27,20 @@ const textSql = (source, metadata) => {
 
 function registerSqliteFile(context, vscode, database) {
   let selected, attempt, generation = 0, disposed = false;
-  const notes = new Map(), reviewed = new Map(), queryBindings = new Map();
+  const notes = new Map(), reviewed = new Map(), queryBindings = new Map(), intentionCatalogs = new WeakMap();
+  // Alt+Enter in a SQLite console knows the tables and columns of the snapshot, as a DataGrip console knows its data source.
+  // The snapshot does not change, so they are read once while it opens, before a query can use the session; up to 64 objects.
+  async function intentionCatalogOf(session, signal) {
+    try {
+      const { objects } = await session.catalog({ signal }), tables = [], views = [];
+      for (const object of objects.slice(0, 64)) {
+        const { columns } = await session.describe(object.name, { signal });
+        (object.kind === 'view' ? views : tables).push({ name: object.name, schema: 'main',
+          columns: columns.filter(column => !column.hidden).map(column => ({ name: column.name })) });
+      }
+      return { dialect: 'sqlite', database: 'main', tables, views };
+    } catch { return undefined; }
+  }
   const trusted = () => { if (disposed || !vscode.workspace.isTrusted) throw closed(); };
   const connected = () => {
     void vscode.commands.executeCommand('setContext', 'rocketbrain.sqliteConnected', Boolean(selected?.source));
@@ -59,6 +72,8 @@ function registerSqliteFile(context, vscode, database) {
     let candidate;
     try {
       candidate = await openSqliteSnapshot(file, { signal: openAttempt.signal });
+      const intentionCatalog = await intentionCatalogOf(candidate, openAttempt.signal);
+      if (intentionCatalog) intentionCatalogs.set(candidate, intentionCatalog);
       trusted();
       if (fresh !== generation || openAttempt.signal.aborted) throw closed();
       const previous = selected;
@@ -159,7 +174,8 @@ function registerSqliteFile(context, vscode, database) {
     file: () => vscode.workspace.isTrusted ? selected?.file || null : null,
     sessionGeneration: () => vscode.workspace.isTrusted && selected?.source ? generation : null,
     refresh: options => open(active().file, options), catalog: options => use(session => session.catalog(options)),
-    describe, prepare, run, discard, readTable };
+    describe, prepare, run, discard, readTable,
+    intentionCatalog: () => vscode.workspace.isTrusted && selected?.source ? intentionCatalogs.get(selected) : undefined };
   api.editing = require('./sqlite-edit-vscode').registerSqliteCellEditor(context, vscode, { fileApi: api, currentSnapshot() {
     const session = active();
     return { session, file: session.file, fileIdentity: session.source.fileIdentity, name: session.source.name };

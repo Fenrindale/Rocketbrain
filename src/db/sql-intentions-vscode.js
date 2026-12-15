@@ -8,12 +8,12 @@ const RUN = { sql: 'rocketbrain.runQuery', 'rocketbrain-sqlite': 'rocketbrain.sq
 const PROVIDERS = { sqlserver: 'mssql', oracle: 'oracle', clickhouse: 'clickhouse', jdbc: 'generic' };
 const command = 'rocketbrain.sql.applyIntention';
 
-// Alt+Enter in SQL files and consoles. The catalog of a console is the one of its own session.
-function registerSqlIntentions(vscode, { database, consoleCatalog, providerConsole, readOnly = () => false }) {
+// Alt+Enter in SQL files and consoles. The catalog of a console is the one of its own session; a SQLite console has the one of the open snapshot.
+function registerSqlIntentions(vscode, { database, consoleCatalog, sqliteCatalog, providerConsole, readOnly = () => false }) {
   const parsed = new WeakMap(), kind = vscode.CodeActionKind.RefactorRewrite;
   function contextOf(document) {
     const provider = document.languageId === 'sql' ? providerConsole?.(document.uri) : undefined, session = document.languageId === 'sql' && !provider && database.isProfileSql?.(document);
-    const catalog = document.languageId !== 'sql' || provider ? undefined : session ? consoleCatalog?.(document) : database.catalogSnapshot?.() ?? undefined;
+    const catalog = document.languageId === 'rocketbrain-sqlite' ? sqliteCatalog?.() ?? undefined : document.languageId !== 'sql' || provider ? undefined : session ? consoleCatalog?.(document) : database.catalogSnapshot?.() ?? undefined;
     const dialect = provider ? PROVIDERS[provider] ?? 'generic' : catalog?.dialect ?? LANGUAGES[document.languageId], ansiQuotes = (catalog?.sqlMode ?? []).includes?.('ANSI_QUOTES') === true;
     let entry = parsed.get(document); if (entry?.version !== document.version || entry.dialect !== dialect || entry.ansiQuotes !== ansiQuotes) { entry = { version: document.version, dialect, ansiQuotes, value: parseSql(document.getText(), { dialect, ansiQuotes }) }; parsed.set(document, entry); }
     return { dialect, catalog, ansiQuotes, parsed: entry.value, runnable: !provider && document.languageId === 'sql' && database.canRunSql?.(document) === true };

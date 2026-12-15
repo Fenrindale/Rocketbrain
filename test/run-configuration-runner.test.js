@@ -168,7 +168,8 @@ test('a Database Script runs its SQL on its data sources and its lines go to its
   assert.deepEqual(asked, [{ targets: [{ id: 'demo', namespace: 'main' }], scriptMode: 'text', scriptText: 'SELECT $PROJECT_DIR$', files: [], signal: asked[0].signal }]);
   const session = f.sessions.at(-1);
   assert.equal(session.output, '[time] SELECT $PROJECT_DIR$\n');
-  assert.deepEqual([session.configuration.name, session.configuration[OWNER], session.configuration[WINDOW].activate], ['Load', 'Load', false]);
+  // Its Run tab has the database icon.
+  assert.deepEqual([session.configuration.name, session.configuration[OWNER], session.configuration[WINDOW].activate, session.configuration[WINDOW].icon], ['Load', 'Load', false, 'database']);
   await assert.rejects(f.runner.run('Load', { debug: true }), /cannot be debugged/u);
 });
 

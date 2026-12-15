@@ -125,6 +125,8 @@ test('SQLite F4 consoles never execute on another selected or reopened owned fil
   assert.equal(adapter.list().length, 2);
 
   await sqlite.open(file('source-a'));
+  assert.deepEqual(sqlite.intentionCatalog(), { dialect: 'sqlite', database: 'main', tables: [{ name: 'probe', schema: 'main', columns: [{ name: 'value_text' }] }], views: [] },
+    'Alt+Enter in the console knows the tables of the opened snapshot');
   const tree = createSqliteProfileTree(vscode, { adapter, sqlite });
   const root = tree.getChildren().find(item => item.label === 'Owned A');
   const children = await tree.getChildren(root);

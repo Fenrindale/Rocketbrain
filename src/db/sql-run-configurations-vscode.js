@@ -5,6 +5,8 @@ const { tableLayoutConnectionKey } = require('./result-layouts');
 const { isSqlFile } = require('./sql-file-move');
 
 const storageKey = 'rocketbrain.databaseScriptConfigurations.v1';
+// The SQL typed in a Database Script is read from here; an untitled document would open as an editor tab.
+const scriptScheme = 'rocketbrain-database-script';
 const commands = {
   runContext: 'rocketbrain.sql.runContextConfiguration',
   pick: 'rocketbrain.sql.pickRunConfiguration',
@@ -22,7 +24,7 @@ function registerSqlRunConfigurations(context, vscode, { database, dbConnections
     if (disposed || !vscode.workspace.isTrusted) throw Error('Trust the workspace to run a database script configuration.');
   };
   function capture(document) {
-    if (document?.languageId !== 'sql' || document.isClosed || !['file', 'untitled'].includes(document.uri.scheme) ||
+    if (document?.languageId !== 'sql' || document.isClosed || !['file', 'untitled', scriptScheme].includes(document.uri.scheme) ||
         database.isProfileSql(document)) throw Error('Open SQL in a file or scratch editor that uses the active data source.');
     const { version } = document;
     return { document, assertCurrent() {
@@ -293,8 +295,9 @@ function registerSqlRunConfigurations(context, vscode, { database, dbConnections
       trusted();
       if (handling || moving || updatingMoves) throw Error('Another database script is running. Start this one when it has finished.');
       handling = true;
+      const typed = [];
       const when = () => { const now = new Date(), two = value => String(value).padStart(2, '0');
-        return `[${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())} ${two(now.getHours())}:${two(now.getMinutes())}:${two(now.getSeconds())}]`; };
+        return `[${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())} ${two(now.getHours())}:${two(now.getMinutes())}:${two(now.getSeconds())}:${String(now.getMilliseconds()).padStart(3, '0')}]`; };
       const say = (text, category) => write(`${when()} ${text}\n`, category);
       try {
         const sources = [];
@@ -312,7 +315,10 @@ function registerSqlRunConfigurations(context, vscode, { database, dbConnections
             validateFiles([uri]);
             scripts.push({ name: file, frame: capture(await vscode.workspace.openTextDocument(uri)) });
           }
-        } else scripts.push({ name: 'the SQL of this configuration', frame: capture(await vscode.workspace.openTextDocument({ language: 'sql', content: scriptText })) });
+        } else {
+          const key = randomUUID(); scriptTexts.set(key, scriptText); typed.push(key);
+          scripts.push({ name: 'the SQL of this configuration', frame: capture(await vscode.workspace.openTextDocument(vscode.Uri.from({ scheme: scriptScheme, path: `/${key}/script.sql` }))) });
+        }
         let failed = false;
         for (const source of sources) {
           say(`Connecting to ${source.label} (${source.target.schema})`);
@@ -331,18 +337,19 @@ function registerSqlRunConfigurations(context, vscode, { database, dbConnections
               const line = statement.sql.replace(/\s+/g, ' ').trim();
               say(line.length > 200 ? line.slice(0, 199) + '…' : line);
               if (statement.status === 'failed') say(statement.error || 'The statement failed.', 'stderr');
-              else if (statement.status === 'completed') say(`  done in ${Math.round(statement.durationMs)} ms${statement.affectedRows ? `, ${statement.affectedRows} rows changed` : statement.rowCount ? `, ${statement.rowCount} rows` : ''}`);
+              else if (statement.status === 'completed') say(`  done in ${Math.round(statement.durationMs)} ms${statement.affectedRows ? `, ${count(statement.affectedRows, 'row')} changed` : statement.rowCount ? `, ${count(statement.rowCount, 'row')}` : ''}`);
             }
             const all = result.completed + result.failed + result.notRun;
-            say(`${result.completed} of ${all} statements ran in ${Math.round(result.durationMs ?? Date.now() - started)} ms${result.failed ? `, ${result.failed} failed` : ''}${result.notRun ? `, ${result.notRun} not run` : ''}`);
+            say(`${result.completed} of ${count(all, 'statement')} ran in ${Math.round(result.durationMs ?? Date.now() - started)} ms${result.failed ? `, ${result.failed} failed` : ''}${result.notRun ? `, ${result.notRun} not run` : ''}`);
             if (result.state !== 'completed') { failed = true; break; }
           }
           if (failed) break;
         }
         return failed ? 1 : 0;
-      } finally { handling = false; void updateRenamedFiles(); }
+      } finally { handling = false; for (const key of typed) scriptTexts.delete(key); void updateRenamedFiles(); }
     }
   };
+  const scriptTexts = new Map(), count = (value, word) => `${value} ${word}${value === 1 ? '' : 's'}`;
   const subscriptions = Object.entries({ runContext, pick, runPickedFile }).map(([id, action]) => vscode.commands.registerCommand(commands[id], async argument => {
     if (handling || moving || updatingMoves) return;
     handling = true;
@@ -358,6 +365,7 @@ function registerSqlRunConfigurations(context, vscode, { database, dbConnections
     }
     void updateRenamedFiles();
   }));
+  if (vscode.workspace.registerTextDocumentContentProvider) subscriptions.push(vscode.workspace.registerTextDocumentContentProvider(scriptScheme, { provideTextDocumentContent: uri => scriptTexts.get(uri.path.split('/')[1]) ?? '' }));
   return { planFileMove, reserveFileMove, scriptRuns, dispose() {
     disposed = true; active?.abort(); renames.length = 0;
     for (const subscription of subscriptions) subscription.dispose();

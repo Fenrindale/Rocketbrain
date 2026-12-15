@@ -19,7 +19,7 @@ const uri = text => {
 
 function harness({ state = new Map(), mysql, activate = true } = {}) {
   const commands = new Map(), documents = new Map(), errors = [], reports = [], status = [], savedProfiles = [];
-  const openings = [];
+  const openings = [], providers = new Map();
   const instance = { pick: () => undefined, input: () => undefined, chooseFiles: () => undefined, run: (...args) => commands.get(args.shift())(...args) };
   const row = { id: 'profile-01', revision: 1, profile: { id: 'profile-01', name: 'Fixture database', host: '127.0.0.1',
     port: 3306, user: 'rb_fixture', database: 'rocketbrain_fixture' } };
@@ -35,7 +35,7 @@ function harness({ state = new Map(), mysql, activate = true } = {}) {
       isTrusted: true,
       getWorkspaceFolder: resource => resource.path.startsWith('/workspace/') ? { uri: uri('file:///workspace/') } : undefined,
       onDidCloseTextDocument: () => ({ dispose() {} }),
-      registerTextDocumentContentProvider: () => ({ dispose() {} }),
+      registerTextDocumentContentProvider: (scheme, provider) => { providers.set(scheme, provider); return { dispose() {} }; },
       async openTextDocument(resource) {
         openings.push(resource.toString());
         if (resource.scheme === 'rocketbrain-script-review') return { uri: resource };
@@ -94,7 +94,7 @@ function harness({ state = new Map(), mysql, activate = true } = {}) {
     return { state: 'completed' };
   } };
   const app = registerSqlRunConfigurations(context, vscode, { database, dbConnections: { list: () => savedProfiles }, sqlScripts });
-  Object.assign(instance, { app, errors, reports, status, openings, vscode, state, row, database, sqlScripts,
+  Object.assign(instance, { app, errors, reports, status, openings, providers, vscode, state, row, database, sqlScripts,
     use(resource, text) {
       const document = { uri: uri(resource), version: 1, languageId: 'sql', getText: () => text, isClosed: false };
       documents.set(document.uri.toString(), document);
@@ -114,23 +114,26 @@ test('a Database Script of Run/Debug Configurations connects its data source and
   const h = harness({ activate: false }); t.after(() => h.close());
   const { scriptRuns } = h.app, lines = [], seen = [];
   assert.deepEqual(scriptRuns.dataSources(), [{ id: 'profile-01', name: 'Fixture database', namespace: 'rocketbrain_fixture' }]);
-  const open = h.vscode.workspace.openTextDocument;
-  h.vscode.workspace.openTextDocument = async resource => resource.content === undefined ? open(resource)
-    : { uri: uri('untitled:Script-1'), version: 1, languageId: 'sql', isClosed: false, getText: () => resource.content };
+  // The typed SQL comes from a document of its own scheme; an untitled document would open as an editor tab.
+  const open = h.vscode.workspace.openTextDocument, { providers } = h;
+  h.vscode.Uri.from = parts => ({ ...parts, toString: () => `${parts.scheme}:${parts.path}` });
+  h.vscode.workspace.openTextDocument = async resource => resource.scheme !== 'rocketbrain-database-script' ? open(resource)
+    : { uri: resource, version: 1, languageId: 'sql', isClosed: false, getText: () => providers.get(resource.scheme).provideTextDocumentContent(resource) };
   h.vscode.Uri.file = file => uri('file://' + file);
   let answer = { state: 'completed', completed: 2, failed: 0, notRun: 0, durationMs: 7, statements: [
     { sql: 'SELECT\n  1', status: 'completed', durationMs: 3, rowCount: 1, affectedRows: 0 },
     { sql: 'DELETE FROM t', status: 'completed', durationMs: 4, rowCount: 0, affectedRows: 2 }] };
   h.sqlScripts.runDocument = async (document, check, signal, options) => { check(); seen.push([document.getText(), options.quiet]); return answer; };
   const write = (text, category = 'stdout') => {
-    assert.match(text, /^\[\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\] /u);
-    lines.push(category + ' ' + text.slice(22).trimEnd());
+    // The time of each line goes to the millisecond, as in DataGrip.
+    assert.match(text, /^\[\d{4}-\d\d-\d\d \d\d:\d\d:\d\d:\d{3}\] /u);
+    lines.push(category + ' ' + text.slice(26).trimEnd());
   };
   assert.equal(await scriptRuns.run({ targets: [{ id: 'profile-01' }], scriptText: 'SELECT 1; DELETE FROM t', write }), 0);
   assert.deepEqual(seen, [['SELECT 1; DELETE FROM t', true]]);
   assert.ok(h.status.includes('activated'), 'the data source was connected');
   assert.deepEqual(lines, ['stdout Connecting to Fixture database (rocketbrain_fixture)', 'stdout Running the SQL of this configuration', 'stdout SELECT 1',
-    'stdout   done in 3 ms, 1 rows', 'stdout DELETE FROM t', 'stdout   done in 4 ms, 2 rows changed', 'stdout 2 of 2 statements ran in 7 ms']);
+    'stdout   done in 3 ms, 1 row', 'stdout DELETE FROM t', 'stdout   done in 4 ms, 2 rows changed', 'stdout 2 of 2 statements ran in 7 ms']);
   // Files run in their order and a failed statement ends the run.
   h.use('file:///workspace/one.sql', 'SELECT 2;');
   answer = { state: 'failed', completed: 0, failed: 1, notRun: 1, durationMs: 2, statements: [{ sql: 'SELECT nope', status: 'failed', durationMs: 2, error: 'Unknown column' }] };

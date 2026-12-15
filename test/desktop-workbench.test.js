@@ -8191,6 +8191,23 @@ test('Run Window comes back after a mode switch and remembers closed bounds', as
   restarted.auxiliaryWindows[0].closeByUser(); await flush();
 });
 
+test('a run in the Database mode opens the Run window at the bottom and puts Run on the lower bar, as DataGrip does', async () => {
+  const workbench = createWorkbench('datagrip');
+  await flush();
+  const lower = workbench.rail.children.find(item => item.className.includes('rb-database-bottom-tools'));
+  const labels = items => items.map(item => item.attributes.get('aria-label'));
+  assert.deepEqual(labels(lower.children), ['TODO', 'Run', 'Notifications']);
+  const run = lower.children.find(item => item.attributes.get('aria-label') === 'Run');
+  assert.equal(run.hidden, true, 'nothing has run yet');
+  assert.equal(workbench.contextValue('rocketbrain.databaseRunWindow'), false);
+  await workbench.instance.showRun('run');
+  await flush();
+  assert.equal(workbench.contextValue('rocketbrain.databaseRunWindow'), true);
+  assert.deepEqual(workbench.events.filter(([kind]) => kind === 'open-container').at(-1), ['open-container', 'workbench.view.extension.rocketbrain-java-run']);
+  assert.equal(run.hidden, false);
+  workbench.dispose();
+});
+
 test('the header of the detached Run window opens the Run tool window menu', async () => {
   const workbench = createWorkbench('intellij', false, 1, [], { pick: 'Window' });
   await flush();

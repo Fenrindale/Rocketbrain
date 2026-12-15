@@ -72,6 +72,8 @@ type DebugWindowSide = ReturnType<typeof createDebugSide>;
 let debugRunCount = 0;
 
 const debugJava = (session: IDebugSession) => session.configuration.type === 'rocketbrain-java';
+// A tab shows the icon of its kind of configuration; a Database Script has the database one, as in DataGrip.
+const tabIcon = (run: { session: IDebugSession }) => (run.session.configuration as { rocketbrainRunWindow?: { icon?: string } }).rocketbrainRunWindow?.icon === 'database' ? 'database' : 'window';
 const debugClock = (document: Document) => new Intl.DateTimeFormat(document.defaultView?.navigator.language, { timeStyle: 'medium' }).format(new Date());
 
 export function createDebugWindows(host: DebugWindowHost, options = readDebugOptions(host.read())) {
@@ -122,7 +124,7 @@ function createDebugSide(host: DebugWindowHost, kind: DebugKind, options: DebugO
 	const drawTabs = () => {
 		if (!strip) return;
 		strip.replaceChildren(...runs.map(run => {
-			const tab = gitPart(document, 'div', `rb-terminal-tab${run === active ? ' rb-selected' : ''}`), icon = gitPart(document, 'span', `rb-dbg-tab-icon codicon codicon-window${run.ended ? '' : ' rb-dbg-live'}`), close = gitPart(document, 'button', 'rb-terminal-tab-close codicon codicon-close');
+			const tab = gitPart(document, 'div', `rb-terminal-tab${run === active ? ' rb-selected' : ''}`), icon = gitPart(document, 'span', `rb-dbg-tab-icon codicon codicon-${tabIcon(run)}${run.ended ? '' : ' rb-dbg-live'}`), close = gitPart(document, 'button', 'rb-terminal-tab-close codicon codicon-close');
 			tab.setAttribute('role', 'tab'); tab.setAttribute('aria-selected', String(run === active)); tab.tabIndex = run === active ? 0 : -1; tab.setAttribute('aria-label', run.name);
 			close.type = 'button'; close.setAttribute('aria-label', `Close ${run.name}`); close.addEventListener('click', event => { event.stopPropagation(); fail(closeRun(run)); });
 			tab.append(icon, gitPart(document, 'span', 'rb-terminal-tab-label', run.name), close);
