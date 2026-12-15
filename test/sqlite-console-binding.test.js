@@ -148,11 +148,8 @@ test('SQLite F4 consoles never execute on another selected or reopened owned fil
   const bDocument = documents.get(bUri);
   bDocument.setText('SELECT value_text FROM probe;');
   await vscode.window.showTextDocument(bDocument);
+  // The console runs at once, without a review to confirm.
   confirmation = undefined;
-  assert.equal(await vscode.commands.executeCommand('rocketbrain.sqlite.run'), undefined);
-  assert.equal(results.length, 1, 'canceling the review must not publish a result');
-  confirmation = 'Run Reviewed Query';
-  await vscode.window.showTextDocument(bDocument);
   assert.deepEqual((await vscode.commands.executeCommand('rocketbrain.sqlite.run')).rows, [['from-b']]);
   assert.equal(results.length, 2);
 

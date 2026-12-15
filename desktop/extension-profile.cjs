@@ -180,6 +180,8 @@ function applyDesktopExtensionProfile(manifest) {
     'editor.smoothScrolling': true,
     // Settings > Editor > Code Editing: tooltips show after 500 ms in the originals.
     'editor.hover.delay': 500,
+    // Alt+Enter: the originals list intentions and fixes without a heading over each kind.
+    'editor.codeActionWidget.showHeaders': false,
     // Settings > Version Control > Commit: the first line of a commit message has no limit of its own until Limit subject line is
     // on, so it follows the body limit like the other lines.
     'git.inputValidationSubjectLength': null,

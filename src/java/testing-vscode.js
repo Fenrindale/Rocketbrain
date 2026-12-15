@@ -206,7 +206,7 @@ function registerJavaTesting(context,vscode,{java,backend,backgroundTasks}={}) {
           }catch(error){handlerError=error;cancellation.cancel();}
         };
         for(const record of items.values())if(record.project===project&&record.data.kind==='test'&&(!selectors||selectors.some(s=>within(record.data.id,s.value)))&&!excludes.some(s=>within(record.data.id,s.value))){run.enqueued(record.item);pendingItems.set(record.item.id,record.item);}
-        const config={...project,env:{...project.env,...options.env},jvmArgs:options.jvmArgs||project.jvmArgs};
+        const config={...project,env:{...project.env,...options.env},jvmArgs:options.jvmArgs||project.jvmArgs,workingDirectory:options.workingDirectory,inheritEnv:options.inheritEnv};
         const backendOptions={selectors,excludes,coverage:Boolean(options.coverage||options.perTestCoverage),perTestCoverage:Boolean(options.perTestCoverage),moduleReview:project.moduleReview,cancellation:cancellation.token,onEvent:eventHandler,onOutput:text=>{const value=String(text).replace(/\r?\n/g,'\r\n');run.appendOutput(value);testResults.appendOutput(resultSessionId,value);}};
         const result=await(options.debug?testDebugger.runTests(config,backendOptions,engine()):engine().runTests(config,backendOptions));
         trusted();if(handlerError)throw handlerError;if(result.state==='cancelled')cancellation.cancel();

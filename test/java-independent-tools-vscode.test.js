@@ -12,6 +12,7 @@ test('Java Run, Test, navigation, and Spring register once per activation contex
   const disposable = () => ({ dispose() {} });
   const specs = [
     ['./debug-window', 'registerJavaDebugWindow'],
+    ['./run-configurations-vscode', 'registerRunConfigurations'],
     ['./run-configuration-dialog-vscode', 'registerRunConfigurationDialog'],
     ['./run-widget-vscode', 'registerRunWidget'],
     ['./run-tools', 'registerJavaRunTools'],
@@ -75,6 +76,7 @@ test('a failing optional Java registrar leaves Run, Test, navigation and databas
   };
   const javaRegistrars = [
     ['./debug-window', 'registerJavaDebugWindow'],
+    ['./run-configurations-vscode', 'registerRunConfigurations'],
     ['./run-configuration-dialog-vscode', 'registerRunConfigurationDialog'],
     ['./run-widget-vscode', 'registerRunWidget'],
     ['./run-tools', 'registerJavaRunTools'],

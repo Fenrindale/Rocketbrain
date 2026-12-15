@@ -28,7 +28,7 @@ function editor({ language = 'sql', text = '', trusted = true } = {}) {
     workspace: { isTrusted: trusted, textDocuments: [document], applyEdit: async change => { applied.push(change); return true; }, getConfiguration: () => ({ get: (_key, fallback) => fallback }),
       onDidChangeTextDocument: events.change.event, onDidCloseTextDocument: events.close.event, onDidOpenTextDocument: events.open.event, onDidChangeConfiguration: nothing },
     window: { activeTextEditor: { document }, showQuickPick: async (items, options) => { ran.push(options.title); return items[1]; } },
-    commands: { registerCommand: (id, run) => { commands.set(id, run); return { dispose: () => commands.delete(id) }; }, executeCommand: async id => { ran.push(id); } },
+    commands: { registerCommand: (id, run) => { commands.set(id, run); return { dispose: () => commands.delete(id) }; }, executeCommand: async (id, request) => { if (id !== 'rocketbrain.desktop.newListPopup') { ran.push(id); return undefined; } ran.push(request.title, request.rows.map(row => row.label)); return request.rows[1].id; } },
     languages: new Proxy({ createDiagnosticCollection: () => ({ set: (uri, list) => problems.set(uri.toString(), list), delete: uri => problems.delete(uri.toString()), clear: () => problems.clear(), dispose() { } }),
       registerCodeActionsProvider: (selector, own, options) => { provider = own; kind = options.providedCodeActionKinds[0]; return { dispose() { } }; } }, { get: (target, key) => target[key] ?? nothing }),
   };
@@ -77,7 +77,7 @@ test('the list of tables, the previews and a text that changed in between', asyn
   const qualify = host.actions('select ci|ty from people p, orders;').find(action => action.title === 'Qualify identifier');
   assert.equal(qualify.edit, undefined);
   assert.equal(await run(qualify), true);
-  assert.deepEqual(host.ran, ['Qualify With…']);
+  assert.deepEqual(host.ran, ['Qualify With…', ['p', 'orders']]);
   assert.deepEqual(plain({ edit: host.applied[0] }), [[7, 7, 'orders.']]);
   const preview = host.actions('delete from peo|ple where id = 1;').find(action => action.title === 'Preview delete');
   assert.equal(await run(preview), 7);

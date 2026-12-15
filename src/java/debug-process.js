@@ -58,14 +58,18 @@ function decoder(encoding) {
 }
 
 class ProgramProcess {
-  constructor({ args, cwd, env, encoding }, { output, closed, spawn = childProcess.spawn, soft = interrupt, platform = process.platform }) {
+  // `inherit`: the program gets the environment of this one too. `whole`: the last argument is a command line for cmd.exe.
+  constructor({ args, cwd, env, encoding, inherit = true, whole = false }, { output, closed, spawn = childProcess.spawn, soft = interrupt, platform = process.platform }) {
     this.args = args;
     this.address = debugAddress(args);
     this.soft = soft;
     this.platform = platform;
     this.spawn = spawn;
+    // cmd.exe would ask whether to end the batch file.
+    this.whole = whole;
     this.finished = false;
-    this.child = spawn(args[0], args.slice(1), { cwd: cwd || undefined, env: programEnvironment(env), windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
+    this.child = spawn(args[0], args.slice(1), { cwd: cwd || undefined, env: programEnvironment(env, inherit ? process.env : {}), windowsHide: true,
+      stdio: ['pipe', 'pipe', 'pipe'], ...(whole && { windowsVerbatimArguments: true }) });
     for (const [category, stream] of [['stdout', this.child.stdout], ['stderr', this.child.stderr]]) {
       const read = decoder(encoding);
       stream.on('data', chunk => { const text = read.decode(chunk, { stream: true }); if (text) output(category, text); });
@@ -89,12 +93,14 @@ class ProgramProcess {
     return true;
   }
   endInput() { if (!this.finished) this.child.stdin.end(); }
+  // Standard input comes from a file.
+  feed(stream) { stream.once('error', () => this.endInput()); stream.pipe(this.child.stdin); }
   // The first time the program may finish its work; after that it is ended.
   async stop() {
     if (this.finished) return;
     if (this.stopping) return this.kill();
     this.stopping = true;
-    if (!await this.soft(this.pid) && !this.finished) this.kill();
+    if (this.whole || !await this.soft(this.pid) && !this.finished) this.kill();
   }
   kill() {
     if (this.finished) return;

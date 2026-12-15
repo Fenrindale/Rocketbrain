@@ -6,7 +6,7 @@ const { independentJavaExecutable, argumentString, launchCommandMode, KOTLIN_LIN
   GROOVY_LINE_BUILDS } = require('./debug-runtime');
 const { applyManagedSpringLaunch } = require('./spring-launch');
 const { JavaDebugAdapter } = require('./debug-adapter');
-const { CONSOLE_MARKER } = require('./debug-console');
+const { CONSOLE_MARKER, LAUNCH_OPTIONS } = require('./debug-console');
 const { createJavaBreakpointTools } = require('./debug-breakpoints');
 const { createTemporaryBreakpointTools } = require('./debug-temporary-breakpoints');
 const { createExceptionControls } = require('./debug-exceptions');
@@ -32,6 +32,21 @@ function processAttachTarget(selection) {
   return {processId:pid,...(reviewed?{[PROCESS_SELECTION]:{
     pid,startedAt:reviewed.startedAt,hostName:reviewed.hostName,port:reviewed.port
   }}:{})};
+}
+
+// What the configuration changes in the classpath: entries put in or left out, and no module path.
+function changeClasspath(config) {
+  const { changes = [], noModulePath } = config.rocketbrainClasspath ?? {};
+  if (noModulePath && config.modulePaths?.length) {
+    config.classPaths = [...config.modulePaths, ...config.classPaths ?? []];
+    config.modulePaths = [];
+    config.mainClass = config.mainClass.replace(/^[^/]*\//u, '');
+  }
+  const same = (one, other) => path.relative(one, other) === '';
+  for (const { path: file, exclude } of changes) {
+    if (exclude) for (const key of ['classPaths', 'modulePaths']) config[key] = (config[key] ?? []).filter(item => !same(item, file));
+    else if (!(config.classPaths ?? []).some(item => same(item, file))) config.classPaths = [...config.classPaths ?? [], file];
+  }
 }
 
 function registerJavaDebugger(vscode, api, output, request, workspaceState, { desktop = false } = {}) {
@@ -173,15 +188,22 @@ function registerJavaDebugger(vscode, api, output, request, workspaceState, { de
       const main = selected.candidate || selected; config.mainClass = main.mainClass; config.projectName = config.projectName || main.projectName;
     }
     if (typeof config.mainClass !== 'string' || !config.mainClass.trim()) throw new Error('Launch requires a Java mainClass.');
-    if (vscode.workspace.textDocuments.some(document => document.languageId === 'java' && document.isDirty)) throw new Error('Save the modified Java source files before debugging so breakpoints and compiled classes agree.');
-    const build = await run('vscode.java.buildWorkspace', JSON.stringify({ mainClass: config.mainClass, projectName: config.projectName || '', isFullBuild: false }));
-    if (token?.isCancellationRequested) return undefined;
-    if (build !== 'SUCCEED' && build !== 1) throw new Error(`Java build did not succeed (${String(build)}). Fix compilation errors before debugging.`);
+    const unsaved = () => vscode.workspace.textDocuments.some(document => document.languageId === 'java' && document.isDirty);
+    // The desktop saves the files before a run, as IntelliJ IDEA does.
+    if (desktop && unsaved()) await vscode.workspace.saveAll?.(false);
+    // A run configuration has its own list of things to do first, so its launch builds nothing.
+    if (config.rocketbrainBuild !== 'none') {
+      if (unsaved()) throw new Error('Save the modified Java source files before debugging so breakpoints and compiled classes agree.');
+      const build = await run('vscode.java.buildWorkspace', JSON.stringify({ mainClass: config.mainClass, projectName: config.projectName || '', isFullBuild: false }));
+      if (token?.isCancellationRequested) return undefined;
+      if (build !== 'SUCCEED' && build !== 1) throw new Error(`Java build did not succeed (${String(build)}). Fix compilation errors before debugging.`);
+    }
     if (!config.classPaths?.length && !config.modulePaths?.length) {
       const paths = await run('vscode.java.resolveClasspath', config.mainClass, config.projectName || '');
       if (!Array.isArray(paths) || !Array.isArray(paths[0]) || !Array.isArray(paths[1])) throw new Error('Java engine did not resolve launch classpaths.');
       [config.modulePaths, config.classPaths] = paths;
     }
+    changeClasspath(config);
     if (!config.classPaths?.length && !config.modulePaths?.length) throw new Error('No Java launch classpath was found.');
     config.javaExec = config.javaExec || await run('vscode.java.resolveJavaExecutable', config.mainClass, config.projectName || '');
     config.javaExec = independentJavaExecutable(config.javaExec);
@@ -233,7 +255,7 @@ function registerJavaDebugger(vscode, api, output, request, workspaceState, { de
     },evidence,KOTLIN_FIELD_VALUES_BUILDS.includes(info.debugBuild) && Number.isInteger(info.verifiedPid) &&
       session.configuration.hostName==='127.0.0.1' ? session.configuration.port : undefined,
       evidence ? owned.target.port : undefined, temporary.refresh,
-      session.configuration[CONSOLE_MARKER] === true ? session.configuration.encoding || 'UTF-8' : undefined);
+      session.configuration[CONSOLE_MARKER] === true ? session.configuration.encoding || 'UTF-8' : undefined, session.configuration[LAUNCH_OPTIONS]);
     info.adapter = adapter;
     try { await temporary.prepare(session,adapter.temporaryBreakpoints); }
     catch (error) {
@@ -343,4 +365,4 @@ function registerJavaDebugger(vscode, api, output, request, workspaceState, { de
     dispose() { disposed = true; pendingAttaches.clear(); pendingKotlinLines.clear(); void this.stopSessions(); for (const item of disposables) item.dispose(); } };
 }
 
-module.exports = { DEBUG_TYPE, KMP_DEBUG_MARKER, GROOVY_DEBUG_MARKER, registerJavaDebugger, processAttachTarget };
+module.exports = { changeClasspath, DEBUG_TYPE, KMP_DEBUG_MARKER, GROOVY_DEBUG_MARKER, registerJavaDebugger, processAttachTarget };

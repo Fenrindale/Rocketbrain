@@ -607,3 +607,28 @@ test('cancelling an explicit configuration wait cancels its request and never re
 test('late import dispatches once and polls only read metadata until the asynchronous target is observed',async t=>{const f=F.fixture(t),s=F.fakeVscode(f),api=registerJavaWorkbench(s.context,s.vscode,s.java,s.output,{runner:s.runner});t.after(()=>api.dispose());const nested=path.join(f.root,'late-async');fs.mkdirSync(nested);fs.writeFileSync(path.join(nested,'pom.xml'),'<project/>');const base=s.java.requestWorkspaceCommand;let imports=0,reads=0;s.java.requestWorkspaceCommand=async(name,args)=>{const value=await base(name,args);if(name==='java.project.changeImportedProjects')imports++;if(name==='java.project.getAll'&&imports){reads++;return reads<3?value:[...value,require('node:url').pathToFileURL(nested).href];}return value;};const result=await api.resyncProject({projectUri:nested,allowProjectExecution:true});assert.equal(imports,1);assert.ok(reads>=3);assert.ok(result.projects.some(p=>path.relative(p.root,nested)===''));});
 test('configured JDK physical drive alias is accepted while a different unlisted JDK remains refused',async t=>{const f=F.fixture(t),s=F.fakeVscode(f),api=registerJavaWorkbench(s.context,s.vscode,s.java,s.output,{runner:s.runner});t.after(()=>api.dispose());await api.refresh();const alias=process.platform==='win32'?f.javaHome[0]===f.javaHome[0].toUpperCase()?f.javaHome[0].toLowerCase()+f.javaHome.slice(1):f.javaHome[0].toUpperCase()+f.javaHome.slice(1):f.javaHome,saved=await api.saveRunConfiguration({projectUri:f.uri,name:'Physical JDK',mainClass:'demo.Main',javaHome:alias});assert.equal(path.relative(saved.javaHome,f.javaHome),'');const other=path.join(f.parent,'unlisted-independent-jdk');fs.cpSync(f.javaHome,other,{recursive:true});await assert.rejects(api.saveRunConfiguration({projectUri:f.uri,name:'Unlisted JDK',mainClass:'demo.Main',javaHome:other}),/Choose an observed or configured independent JDK/);});
 test('only the observed JDT settings-read readiness race retries within explicit resync, never import or other errors',async t=>{const f=F.fixture(t),s=F.fakeVscode(f),api=registerJavaWorkbench(s.context,s.vscode,s.java,s.output,{runner:s.runner});t.after(()=>api.dispose());const base=s.java.requestWorkspaceCommand;let settingReads=0,mode='transient',mutations=0;s.java.requestWorkspaceCommand=async(name,args)=>{if(name==='java.project.changeImportedProjects')mutations++;if(name==='java.project.getSettings'){settingReads++;if(mode==='transient'&&settingReads===1)throw Object.assign(Error('Path must include project and resource name: /owned-project'),{code:-32001});if(mode==='other')throw Object.assign(Error('Actual configuration error'),{code:-32001});if(mode==='ordinary')throw Object.assign(Error('Path must include project and resource name: /owned-project'),{code:-32001});}return base(name,args);};await api.resyncProject({projectUri:f.uri,allowProjectExecution:true});assert.equal(settingReads,2);assert.equal(mutations,1);mode='other';await assert.rejects(api.resyncProject({projectUri:f.uri,allowProjectExecution:true}),/Actual configuration error/);assert.equal(mutations,2);mode='ordinary';await assert.rejects(api.refresh(),/Path must include project/);assert.equal(mutations,2);});
+test('a whole configuration is kept as it is and starts with what its runner prepared',async t=>{
+ const f=F.fixture(t),s=F.fakeVscode(f),api=registerJavaWorkbench(s.context,s.vscode,s.java,s.output,{runner:s.runner,desktopRunTools:true});t.after(()=>api.dispose());await api.refresh();
+ const asked=[],hook=api.setConfigurationRunner((id,debug)=>{asked.push([id,debug]);return'runner';});
+ const kept=await api.storeRunConfiguration({id:'daily',name:'Daily',projectUri:f.uri,mainClass:'demo.Main',args:['a'],env:{TOKEN:'fixture-private-value','odd name':'x'},
+  springBoot:{profiles:[],profileSource:'jvm',properties:[{key:'a.b',value:'fixture-property',source:'jvm'}]},options:{folder:'Tools',values:{redirect:true}}});
+ assert.deepEqual([kept.options.folder,kept.environmentKeys],['Tools',['TOKEN','odd name']]);
+ assert.equal(/fixture-private-value|fixture-property/.test(JSON.stringify(s.state.get(CONFIG_KEY))),false);
+ const whole=await api.readRunConfiguration('daily');
+ assert.deepEqual([whole.env,whole.springBoot.properties[0].value,whole.options.values],[{TOKEN:'fixture-private-value','odd name':'x'},'fixture-property',{redirect:true}]);
+ // Without a class it is kept as well; only a run asks for it.
+ await api.storeRunConfiguration({id:'draft',name:'Draft',options:{values:{}}});
+ assert.equal(api.listRunConfigurations().length,2);
+ assert.equal(await api.start({configurationId:'daily',debug:true}),'runner');
+ assert.deepEqual([asked,s.starts.length],[[['daily',true]],0]);
+ const cwd=path.join(f.root,'src'),run=await api.start({configurationId:'daily',prepared:true,launch:{args:['b'],vmArgs:['-Xmx1g'],env:{A:'1'},cwd,spring:null,settings:{rocketbrainBuild:'none'}}});
+ const launch=s.starts[0].configuration;
+ assert.deepEqual([launch.args,launch.vmArgs,launch.env,launch.cwd,launch.rocketbrainBuild],[['b'],['-Xmx1g'],{A:'1'},cwd,'none']);
+ await api.stop({runId:run.runId});
+ const record={id:'temporary:1',name:'Try',projectUri:f.uri,mainClass:'demo.Main',projectName:'',javaHome:f.javaHome};
+ const made=await api.start({record,prepared:true,launch:{args:[],vmArgs:[],env:{},spring:null}});
+ assert.deepEqual([made.configurationId,s.starts[1].configuration.name],['temporary:1','Try']);await api.stop({runId:made.runId});
+ await api.storeRunConfiguration({id:'daily',name:'Daily two',projectUri:f.uri,mainClass:'demo.Main'});
+ assert.deepEqual([...s.secrets.values()].filter(value=>/fixture/.test(value)),[]);
+ hook.dispose();
+});

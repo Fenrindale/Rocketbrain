@@ -1,44 +1,104 @@
 'use strict';
 
 const crypto = require('node:crypto');
-const { createRunConfigurationDialog } = require('./run-configuration-dialog');
-const { createRunConfigurationTemplates } = require('./run-configuration-templates');
+const fs = require('node:fs');
+const path = require('node:path');
+const { fileURLToPath } = require('node:url');
+const Model = require('./run-configuration-model');
+const { catalog, expand, macroContext } = require('./run-macros');
 
-const COMMANDS = Object.freeze({ open: 'rocketbrain.java.runConfigDialog.open',
-  action: 'rocketbrain.java.runConfigDialog.action' });
+const COMMANDS = Object.freeze({ open: 'rocketbrain.java.runConfigDialog.open', action: 'rocketbrain.java.runConfigDialog.action' });
+const FILE_LIMIT = 1024 * 1024;
 
-function registerRunConfigurationDialog(vscode, workbench, temporaryConfigurations = null,
-  {workspaceState=null,testing=()=>null,selection=null,changed=()=>{}}={}) {
-  const subscriptions = [];
-  let session = null;
-  const register = (name, handler) => subscriptions.push(vscode.commands.registerCommand(name, handler));
-  const additional=workspaceState&&createRunConfigurationTemplates(workspaceState,workbench,testing,
-    ()=>vscode.workspace.isTrusted);
-  register(COMMANDS.open, options => {
-    if (session) return { sessionId: session.id, ...session.model.snapshot() };
-    const id = crypto.randomUUID();
-    const model = createRunConfigurationDialog(workbench, {
-      isTrusted: () => vscode.workspace.isTrusted, selectedId: options?.selectedId,
-      temporaryConfigurations,additional,replaced: (old, id) => selection?.replace(old, id)
-    });
-    session = { id, model };
-    return { sessionId: id, ...model.snapshot() };
-  });
-  register(COMMANDS.action, async request => {
-    if (!session || request?.sessionId !== session.id) {
-      throw Error('Reopen Run/Debug Configurations.');
-    }
-    const { sessionId, ...action } = request;
-    const result = await session.model.dispatch(action);
-    if (result?.closed && result.started?.configurationId) await selection?.used(result.started.configurationId);
-    changed();
-    if (result?.closed) { session.model.dispose(); session = null; }
-    return result;
-  });
-  return { additional, dispose() {
-    session?.model.dispose(); session = null;
-    for (const subscription of subscriptions) subscription.dispose();
-  } };
+// What the Run/Debug Configurations dialog works with. The dialog keeps its drafts itself; here they are checked and stored, and
+// here is what can be chosen in its fields.
+function registerRunConfigurationDialog(vscode, { store, runner = () => null, workbench, sdks = () => [], selection = null, testing = () => null, changed = () => {}, failed = () => {} }) {
+  let session;
+  const folder = uri => { try { return fileURLToPath(uri); } catch { return ''; } };
+  const projects = () => store.projects().map(({ uri, name, tool, jdk, root, buildOnly }) => ({ uri, name, tool, jdk: jdk || null, root: root || folder(uri), buildOnly: buildOnly === true }));
+  // A JDK that has gone, or the table itself, must not keep the dialog from opening.
+  const jdks = () => { try { return sdks().map(({ path: home, version, name }) => ({ path: home, version: version || '', name: name || path.basename(home) })); } catch { return []; } };
+  const trusted = () => { if (!vscode.workspace.isTrusted) throw Error('Trust this workspace before changing its run configurations.'); };
+
+  const ACTIONS = {
+    // The message of every draft that cannot run, by its key.
+    check({ rows = [] }) {
+      const all = rows.map(({ key, type, name }) => ({ id: key, type, name })), known = store.projects(), found = {};
+      for (const { key, type, name, values } of rows) {
+        const message = Model.problem(type, name, Model.shape(type, values), { projects: known, configurations: all, exists: fs.existsSync });
+        if (message) found[key] = message;
+      }
+      return found;
+    },
+    async mainClasses({ projectUri }) {
+      const wanted = store.projects().filter(item => !item.buildOnly && (!projectUri || item.uri === projectUri)), rows = [];
+      for (const project of wanted) {
+        for (const found of await workbench.mainClasses({ projectUri: project.uri })) rows.push({ name: found.mainClass, projectName: found.projectName, module: project.name, projectUri: project.uri });
+      }
+      return rows.sort((a, b) => a.name.localeCompare(b.name));
+    },
+    async testClasses({ type, projectUri }) {
+      const engine = testing();
+      if (!engine?.snapshot) return { classes: [], methods: {}, packages: [] };
+      if (engine.snapshot().state !== 'ready') await engine.discover();
+      const { projects: all = [], tests = [] } = engine.snapshot(), root = projectUri && folder(projectUri), methods = {};
+      const ids = new Set(all.filter(item => item.framework === type && (!root || path.relative(root, item.workspace) === '')).map(item => item.id));
+      for (const { projectId, className, methodName } of tests) {
+        if (!ids.has(projectId) || !className) continue;
+        methods[className] ??= [];
+        if (methodName && !methods[className].includes(methodName)) methods[className].push(methodName);
+      }
+      const classes = Object.keys(methods).sort((a, b) => a.localeCompare(b));
+      return { classes, methods, packages: [...new Set(classes.map(name => name.split('.').slice(0, -1).join('.')).filter(Boolean))] };
+    },
+    scripts({ packageJson }) {
+      if (typeof packageJson !== 'string' || path.basename(packageJson) !== 'package.json' || !(fs.statSync(packageJson, { throwIfNoEntry: false })?.size < FILE_LIMIT)) return [];
+      try { return Object.keys(JSON.parse(fs.readFileSync(packageJson, 'utf8')).scripts ?? {}); } catch { return []; }
+    },
+    async packages() { return (await vscode.workspace.findFiles('**/package.json', '**/node_modules/**', 100)).map(uri => uri.fsPath).sort(); },
+    async macros({ projectUri, jdk }) {
+      const context = macroContext(vscode, { root: store.root(), project: store.projects().find(item => item.uri === projectUri), jdk });
+      return Promise.all(catalog().map(async macro => {
+        const whole = `$${macro.name}$`, text = macro.asks ? whole : await expand(whole, context, { preview: true });
+        return { ...macro, preview: text === whole ? '' : text };
+      }));
+    },
+    environment: () => Object.entries(process.env).filter(([name]) => name && !name.startsWith('=')).map(([name, value]) => ({ name, value })).sort((a, b) => a.name.localeCompare(b.name)),
+    async apply({ rows, removed, order, templates, selected }) {
+      trusted();
+      const ids = await store.apply({ rows, removed, order, templates });
+      for (const id of removed ?? []) await selection?.drop(id);
+      for (const { key, id } of rows ?? []) if (id && ids[key] !== id) await selection?.replace(id, ids[key]);
+      // The configuration in front is the chosen one afterwards.
+      const front = ids[selected] ?? selected;
+      if (front && store.get(front)) await selection?.select(front);
+      changed();
+      return { ids, configurations: await store.all() };
+    },
+    async run({ id, debug }) {
+      trusted();
+      await selection?.used(id);
+      // The dialog closes; the steps before the launch may take long.
+      void Promise.resolve(runner()?.run(id, { debug: debug === true, asked: true })).catch(failed);
+      return true;
+    },
+    close() { session = undefined; return true; }
+  };
+
+  const subscriptions = [
+    vscode.commands.registerCommand(COMMANDS.open, async (options = {}) => {
+      await store.sync();
+      session = crypto.randomUUID();
+      const configurations = await store.all(), wanted = options?.selectedId ?? selection?.get().selected;
+      return { sessionId: session, restricted: !vscode.workspace.isTrusted, selectedId: configurations.some(row => row.id === wanted) ? wanted : null, configurations,
+        templates: store.templates(), projects: projects(), jdks: jdks(), root: store.root() ?? '' };
+    }),
+    vscode.commands.registerCommand(COMMANDS.action, async ({ sessionId, action, ...request } = {}) => {
+      if (!session || sessionId !== session || !Object.hasOwn(ACTIONS, action)) throw Error('Open Run/Debug Configurations again.');
+      return ACTIONS[action](request);
+    })
+  ];
+  return { dispose() { session = undefined; for (const item of subscriptions) item.dispose(); } };
 }
 
 module.exports = { COMMANDS, registerRunConfigurationDialog };

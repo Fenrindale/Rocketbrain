@@ -249,15 +249,11 @@ function registerSqliteFile(context, vscode, database) {
       throw Error('This SQLite query console belongs to another SQLite snapshot. Open a new console from the selected data source.');
     const sql = editor.selection.isEmpty ? statementAt(document.getText(), document.offsetAt(editor.selection.active), { dialect: 'sqlite' }) :
       document.getText(editor.selection);
-    const preview = await progress('Reviewing SQLite Query', options => prepare(sql, options));
+    // The console runs the statement at once, as DataGrip does; the snapshot only takes queries that read.
+    const preview = await progress('Preparing SQLite Query', options => prepare(sql, options));
     try {
-      const note = await showNote(preview.reviewUri);
-      if (!note.getText().endsWith(preview.sql)) throw Error('The exact SQLite review is unavailable. Prepare again.');
-      const choice = await vscode.window.showInformationMessage('Run this read-only query on the reviewed SQLite snapshot?',
-        { modal: true }, 'Run Reviewed Query');
-      if (choice !== 'Run Reviewed Query') return;
-      if (document.version !== version || document.isClosed) throw Error('The SQLite SQL editor changed after review. Prepare again.');
-      return await progress('Running Reviewed SQLite Query', options => run(preview.reviewId, options));
+      if (document.version !== version || document.isClosed) throw Error('The SQLite SQL editor changed while the query was prepared. Run it again.');
+      return await progress('Running SQLite Query', options => run(preview.reviewId, options));
     } finally { discard(preview.reviewId); }
   });
 

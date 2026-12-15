@@ -46,7 +46,7 @@ function fixture(t, options = {}) {
     },
       registerCommand(id, handler) { commands.set(id, handler); return { dispose: () => commands.delete(id) }; } },
     debug: { onDidStartDebugSession: started.subscribe, onDidTerminateDebugSession: terminated.subscribe,
-      registerDebugAdapterTrackerFactory(kind, value) { type = kind; factory = value; return { dispose() {} }; },
+      registerDebugAdapterTrackerFactory(kind, value) { type ??= kind; factory = value; return { dispose() {} }; },
       async stopDebugging(session) { stopped.push(session); } },
     window: { registerWebviewViewProvider(id, provider) { providers.set(id, provider); return { dispose() {} }; },
       showErrorMessage(error) { assert.fail(error); } }

@@ -5,6 +5,7 @@ const {fileURLToPath} = require('node:url');
 const {localUri} = require('./dependency-workspace');
 const {lexJava} = require('../spring/java');
 const {requestLocations,samePoint} = require('./navigation-symbols');
+const {OWNER} = require('./run-process');
 
 const RUN_CONTEXT = 'rocketbrain.java.runContextConfiguration';
 const DEBUG_CONTEXT = 'rocketbrain.java.debugContextConfiguration';
@@ -117,7 +118,7 @@ function testsAtCursor(tests,symbols,kinds,position) {
 }
 
 function registerJavaContextLaunch(vscode,{java,testing,getMode = ()=>'intellij',temporaryConfigurations = null,
-  selection = null}) {
+  selection = null,runs = null}) {
   let disposed = false, selecting = false;
   const languageKinds = vscode.SymbolKind;
   // Programs started from a source, without a saved configuration. Different programs run beside each other.
@@ -137,9 +138,9 @@ function registerJavaContextLaunch(vscode,{java,testing,getMode = ()=>'intellij'
   }
 
   // Starts a main class without a saved configuration.
-  async function startSource(folder,{name,mainClass,projectName},debug) {
+  async function startSource(folder,{id,name,mainClass,projectName},debug) {
     const configuration={type:'rocketbrain-java',request:'launch',
-      name,mainClass,...(projectName && {projectName}),rocketbrainSourceRun:true,
+      name,mainClass,...(projectName && {projectName}),rocketbrainSourceRun:true,...(id && {[OWNER]:id}),
       noDebug:!debug,...(!debug && {internalConsoleOptions:'neverOpen'})};
     if (!await finishEarlier(configuration,debug)) return;
     return vscode.debug.startDebugging(folder,configuration,{noDebug:!debug});
@@ -230,21 +231,20 @@ function registerJavaContextLaunch(vscode,{java,testing,getMode = ()=>'intellij'
           }).sort((a,b)=>String(a.name).localeCompare(String(b.name)));
           if (saved) return async()=>{
             await selection?.used(saved.id);
-            return java.workbench.start({configurationId:saved.id,debug});
+            return runs ? runs.runner.run(saved.id,{debug}) : java.workbench.start({configurationId:saved.id,debug});
           };
           return async()=>{
-            const started=await startSource(folder,{name,mainClass:main.mainClass,projectName:main.projectName},debug);
-            if (started && temporaryConfigurations) {
-              const projects=java.workbench.getSnapshot?.().projects || [];
-              const project=projects.filter(item=>{
-                try { const root=fileURLToPath(item.uri); return root===uri.fsPath || localPath(root,uri.fsPath); }
-                catch { return false; }
-              }).sort((a,b)=>b.uri.length-a.uri.length)[0];
-              const made=temporaryConfigurations.record({projectUri:project?.uri || folder.uri.toString(),
-                name,mainClass:main.mainClass,projectName:main.projectName || ''});
-              await selection?.used(made.id);
-            }
-            return started;
+            if (!temporaryConfigurations) return startSource(folder,{name,mainClass:main.mainClass,projectName:main.projectName},debug);
+            const projects=java.workbench.getSnapshot?.().projects || [];
+            const project=projects.filter(item=>{
+              try { const root=fileURLToPath(item.uri); return root===uri.fsPath || localPath(root,uri.fsPath); }
+              catch { return false; }
+            }).sort((a,b)=>b.uri.length-a.uri.length)[0];
+            const made=temporaryConfigurations.record({projectUri:project?.uri || folder.uri.toString(),
+              name,mainClass:main.mainClass,projectName:main.projectName || ''});
+            await selection?.used(made.id);
+            // One that was changed in the dialog runs with its fields.
+            return made.values && runs ? runs.runner.run(made.id,{debug}) : startSource(folder,made,debug);
           };
         });
       if (start && isCurrent()) return await start();

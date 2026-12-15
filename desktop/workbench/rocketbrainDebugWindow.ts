@@ -42,7 +42,7 @@ export interface DebugWindowHost extends GitDialogHost {
 	rerun(session: IDebugSession, kind: DebugKind): Promise<void>;
 	modify(session: IDebugSession): void;
 	link(link: DebugLink, session: IDebugSession): void;
-	show(kind: DebugKind): void;
+	show(kind: DebugKind, focus?: boolean): void;
 	changed(): void;
 }
 interface DebugOptions { frames: boolean; threads: boolean; variables: boolean; console: boolean; watches: boolean; library: boolean; hint: boolean; inline: boolean; sort: boolean; unmute: boolean; preview: boolean;
@@ -114,10 +114,10 @@ function createDebugSide(host: DebugWindowHost, kind: DebugKind, options: DebugO
 	const ask = async <T>(session: IDebugSession, request: string, args: object) => (await session.customRequest(request, args))?.body as T | undefined;
 
 	// The runs and their tabs in the header.
-	const select = (run: DebugRun | undefined, show = false) => {
+	const select = (run: DebugRun | undefined, show = false, focusWindow = false) => {
 		active = run; drawTabs(); draw();
 		if (run && !run.ended) { const thread = stoppedThread(run); if (focus.focusedSession && !inRun(run).includes(focus.focusedSession)) fail(debug.focusStackFrame(undefined, thread, run.session)); }
-		if (show) host.show(kind);
+		if (show) host.show(kind, focusWindow);
 	};
 	const drawTabs = () => {
 		if (!strip) return;
@@ -469,7 +469,9 @@ function createDebugSide(host: DebugWindowHost, kind: DebugKind, options: DebugO
 			if (runs.some(item => item.session === session)) return;
 			// A run takes the tab of one that has ended.
 			if (old) { for (const item of old.drop) item(); runs.splice(runs.indexOf(old), 1, run); } else runs.push(run);
-			opened(run); select(run, !quiet);
+			// A run configuration may keep its tool window closed, or move the focus there.
+			const place = (session.configuration as { rocketbrainRunWindow?: { activate?: boolean; focus?: boolean } }).rocketbrainRunWindow;
+			opened(run); select(run, !quiet && place?.activate !== false, place?.focus === true);
 		},
 		started(session: IDebugSession) {
 			const run = runs.find(item => item.session === session); if (!run) { refresh(); return; } run.started = true; run.ended = session.state === 0;

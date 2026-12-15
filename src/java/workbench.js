@@ -167,14 +167,17 @@ function registerJavaWorkbench(context,vscode,java,output,{runner,backgroundTask
   let parsed;
   try{parsed=JSON.parse(raw||'{}');}
   catch{throw M.fail('The saved run environment is unavailable. Review the configuration.');}
-  return M.environment(parsed);
+  return value.options?parsed:M.environment(parsed);
  }
  async function readSpringSettings(value){
   if(!value?.springBoot)return null;
-  if(!value.springBoot.properties?.length)return Spring.restoreSpringLaunch(value.springBoot,[]);
+  // The dialog may keep a Spring Boot configuration without profiles and properties.
+  if(!value.springBoot.properties?.length)return value.options?{...value.springBoot,properties:[]}:Spring.restoreSpringLaunch(value.springBoot,[]);
   let values;
   try{values=JSON.parse(await context.secrets.get(SPRING_SECRET_PREFIX+value.springSecretId));}
   catch{throw M.fail('The saved Spring launch values are unavailable. Review the configuration and enter the values again.');}
+  if(value.options&&Array.isArray(values)&&values.length===value.springBoot.properties.length)
+   return {...value.springBoot,properties:value.springBoot.properties.map((property,index)=>({...property,value:String(values[index])}))};
   return Spring.restoreSpringLaunch(value.springBoot,values);
  }
  let treeRoots=[];const refreshTree=()=>{treeRoots=rebuild();changed.fire(undefined);};
@@ -419,7 +422,7 @@ function registerJavaWorkbench(context,vscode,java,output,{runner,backgroundTask
    if(!main)throw M.fail('Choose a Java main class observed by the current engine.');
    const existing=configurations(),old=options.configurationId&&existing.find(c=>c.id===options.configurationId);
    if(options.configurationId&&!old)throw M.fail('This run configuration no longer exists.');
-   if(!old&&existing.length>=M.LIMITS.configurations)throw M.fail('Store at most 30 Java run configurations.');
+   if(!old&&existing.length>=M.LIMITS.configurations)throw M.fail(`Store at most ${M.LIMITS.configurations} Java run configurations.`);
    if(typeof options.name!=='string'||!options.name.trim()||options.name.length>120||/[\r\n\0]/.test(options.name))
     throw M.fail('Give the run configuration a short name.');
    const args=M.argumentsList(options.args),vmArgs=M.argumentsList(options.vmArgs);
@@ -444,7 +447,9 @@ function registerJavaWorkbench(context,vscode,java,output,{runner,backgroundTask
    const value={format:'RocketbrainJavaRunConfiguration',formatVersion:1,id,name:options.name.trim(),projectUri:p.uri,
     mainClass:main.mainClass,projectName:main.projectName,javaHome:path.dirname(path.dirname(javaExec)),args,vmArgs,prelaunch,
     environmentKeys:Object.keys(env),...(environmentSecretId?{environmentSecretId}:{}),
-    ...(spring?{springBoot:Spring.describeSpringLaunch(spring)}:{}),...(nextSpringSecret?{springSecretId:nextSpringSecret}:{})};
+    ...(spring?{springBoot:Spring.describeSpringLaunch(spring)}:{}),...(nextSpringSecret?{springSecretId:nextSpringSecret}:{}),
+    ...(old?.options?{options:{...old.options,values:{...old.options.values,args:joinArguments(args),vmArgs:joinArguments(vmArgs),
+     ...(options.javaHome?{jre:path.dirname(path.dirname(javaExec))}:{})}}}:{})};
    let springStored=false,environmentStored=false;
    try{
     if(changedSpring&&nextSpringSecret){
@@ -470,6 +475,30 @@ function registerJavaWorkbench(context,vscode,java,output,{runner,backgroundTask
    refreshTree();
    return structuredClone(publicConfiguration(value));
   });
+ }
+
+ // What the dialog or a project file says is kept as it is, also when the module or the class is missing; a run checks it.
+ function storeRunConfiguration({id=crypto.randomUUID(),name,projectUri='',mainClass='',projectName='',javaHome='',args=[],vmArgs=[],env={},springBoot=null,options={}}){
+  return serialConfigWrite(async()=>{
+   trusted();
+   const existing=configurations(),old=existing.find(value=>value.id===id);
+   if(!old&&existing.length>=M.LIMITS.configurations)throw M.fail(`Store at most ${M.LIMITS.configurations} Java run configurations.`);
+   const keys=Object.keys(env),environmentSecretId=keys.length?crypto.randomUUID():undefined,springSecretId=springBoot?.properties.length?crypto.randomUUID():undefined;
+   const value={format:'RocketbrainJavaRunConfiguration',formatVersion:1,id,name,projectUri,mainClass,projectName,javaHome,args,vmArgs,prelaunch:null,environmentKeys:keys,
+    ...(environmentSecretId&&{environmentSecretId}),...(springBoot&&{springBoot:Spring.describeSpringLaunch(springBoot)}),...(springSecretId&&{springSecretId}),options};
+   if(environmentSecretId)await context.secrets.store(runEnvironmentKey(value),JSON.stringify(env));
+   if(springSecretId)await context.secrets.store(SPRING_SECRET_PREFIX+springSecretId,JSON.stringify(springBoot.properties.map(property=>property.value)));
+   const at=existing.findIndex(item=>item.id===id);
+   await context.workspaceState.update(CONFIG_KEY,at<0?[...existing,value]:existing.with(at,value));
+   if(old)await Promise.allSettled([runEnvironmentKey(old),old.springSecretId&&SPRING_SECRET_PREFIX+old.springSecretId].filter(Boolean).map(key=>context.secrets.delete(key)));
+   refreshTree();
+   return structuredClone(publicConfiguration(value));
+  });
+ }
+ // A configuration with its environment and the values of its Spring properties.
+ async function readRunConfiguration(id){
+  const saved=configurations().find(value=>value.id===id);
+  return saved&&{...structuredClone(publicConfiguration(saved)),env:await readRunEnvironment(saved),springBoot:await readSpringSettings(saved)??(saved.springBoot?structuredClone(saved.springBoot):null)};
  }
 
  function deleteRunConfiguration(configurationId){
@@ -537,7 +566,71 @@ function registerJavaWorkbench(context,vscode,java,output,{runner,backgroundTask
   if(earlier.some(record=>active.has(record.runId)))throw M.fail('The earlier run of this configuration has not ended.');
   return true;
  }
- async function start(options,group){trusted();if(busy||tasks.running||compound!==group)throw M.fail('Finish the current managed run/build before starting another.');const saved=configurations().find(v=>v.id===options.configurationId);if(!saved)throw M.fail('Choose a saved Java run configuration.');const ticket=generation,launchTicket=launchGeneration;let pendingRunId;busy=true;try{if(!await finishEarlier(saved,options.debug===true))return undefined;const p=await ensureProject(saved.projectUri);if(vscode.workspace.textDocuments.some(d=>d.languageId==='java'&&d.isDirty))throw M.fail('Save modified Java sources before managed build/run.');if(saved.prelaunch){let list=tasks.list(p);if(!list.some(t=>t.name===saved.prelaunch.name))list=await tasks.discover(p,{allowProjectExecution:true,cancellation:options.cancellation});const task=list.find(t=>t.name===saved.prelaunch.name&&t.tool===saved.prelaunch.tool);if(!task)throw M.fail('The saved prelaunch task is no longer available.');const built=await tasks.run(p,task.id,{allowProjectExecution:true,cancellation:options.cancellation});if(built.state!=='succeeded')throw M.fail('The prelaunch build failed or was cancelled; no application was started.');}trusted();if(ticket!==generation||launchTicket!==launchGeneration||M.cancelled(options.cancellation))throw M.fail('Managed Java startup was cancelled or the workspace changed.');const main=(await mainClasses({projectUri:p.uri})).find(m=>m.mainClass===saved.mainClass&&m.projectName===saved.projectName);if(!main)throw M.fail('The saved main class changed. Review the run configuration.');trusted();if(ticket!==generation||launchTicket!==launchGeneration)throw M.fail('Managed startup context changed.');const env=await readRunEnvironment(saved);const spring=await readSpringSettings(saved);if(spring)Spring.projectSpringLaunch({args:saved.args,vmArgs:saved.vmArgs,env},spring);trusted();if(ticket!==generation||launchTicket!==launchGeneration||M.cancelled(options.cancellation)||JSON.stringify(configurations().find(value=>value.id===saved.id))!==JSON.stringify(saved))throw M.fail('Managed startup or saved configuration changed.');const runId=crypto.randomUUID(),debug=options.debug===true,launch={type:'rocketbrain-java',request:'launch',name:saved.name,mainClass:saved.mainClass,projectName:saved.projectName,javaExec:independentJavaExecutable(path.join(saved.javaHome,'bin',process.platform==='win32'?'java.exe':'java')),args:saved.args,vmArgs:saved.vmArgs,env,cwd:p.root,sourcePaths:p.sourceRoots.filter(s=>!s.unavailable).map(s=>s.path),[RUN_MARKER]:runId,...(spring?{[Spring.springMarker]:true}:{}),noDebug:!debug,...(desktopRunTools&&!debug?{internalConsoleOptions:'neverOpen'}:{})};let resolve;const begun=new Promise(r=>{resolve=r;});pendingRunId=runId;pendingStarts.set(runId,{resolve,configurationId:saved.id,debug,cancelled:false});if(spring)Spring.retainSpringLaunch(runId,spring);const ok=await vscode.debug.startDebugging(vscode.workspace.getWorkspaceFolder(vscode.Uri.parse(p.uri)),launch,{noDebug:!debug});if(!ok){pendingStarts.delete(runId);throw M.fail('The managed Java launch did not start. Check Java output.');}let timer;try{const record=await Promise.race([begun,new Promise((_,reject)=>{timer=setTimeout(()=>reject(M.fail('The Java launch has not reported its owned session.')),10000);})]);if(record.cancelled||launchTicket!==launchGeneration||disposed){await vscode.debug.stopDebugging(record.session);throw M.fail('The managed launch was stopped during startup.');}return{runId,configurationId:saved.id,sessionId:record.session.id,state:record.state,debug};}finally{clearTimeout(timer);pendingStarts.delete(runId);}}finally{if(pendingRunId){Spring.discardSpringLaunch(pendingRunId);pendingStarts.delete(pendingRunId);}busy=false;refreshTree();}}
+ // The list of things before a launch, the macros and the options of a configuration belong to its runner, which comes back here
+ // with `prepared`, and with `launch` for what it made of the fields. `record` is a configuration that is not kept here.
+ let configurationRunner;
+ async function start(options,group){
+  trusted();
+  if(configurationRunner&&!options.prepared&&!group)return configurationRunner(options.configurationId,options.debug===true);
+  if(busy||tasks.running||compound!==group)throw M.fail('Finish the current managed run/build before starting another.');
+  const {record,launch:made={}}=options,saved=record??configurations().find(value=>value.id===options.configurationId);
+  if(!saved)throw M.fail('Choose a saved Java run configuration.');
+  const debug=options.debug===true,ticket=generation,launchTicket=launchGeneration;
+  const current=(message='Managed Java startup was cancelled or the workspace changed.')=>{
+   trusted();
+   if(ticket!==generation||launchTicket!==launchGeneration||M.cancelled(options.cancellation))throw M.fail(message);
+  };
+  let pendingRunId;
+  busy=true;
+  try{
+   if(!options.parallel&&!await finishEarlier(saved,debug))return undefined;
+   const p=await ensureProject(saved.projectUri),unsaved=()=>vscode.workspace.textDocuments.some(document=>document.languageId==='java'&&document.isDirty);
+   if(desktopRunTools&&unsaved())await vscode.workspace.saveAll?.(false);
+   if(unsaved())throw M.fail('Save modified Java sources before managed build/run.');
+   if(saved.prelaunch&&!options.prepared)await prelaunch(p,saved.prelaunch,options.cancellation);
+   current();
+   const main=(await mainClasses({projectUri:p.uri})).find(item=>item.mainClass===saved.mainClass&&(!saved.projectName||item.projectName===saved.projectName));
+   if(!main)throw M.fail('The saved main class changed. Review the run configuration.');
+   current('Managed startup context changed.');
+   const env=made.env??await readRunEnvironment(saved),args=made.args??saved.args,vmArgs=made.vmArgs??saved.vmArgs;
+   const spring=made.spring===undefined?await readSpringSettings(saved):made.spring;
+   if(spring)Spring.projectSpringLaunch({args,vmArgs,env},spring);
+   current();
+   if(!record&&JSON.stringify(configurations().find(value=>value.id===saved.id))!==JSON.stringify(saved))throw M.fail('Managed startup or saved configuration changed.');
+   const runId=crypto.randomUUID(),javaExec=independentJavaExecutable(path.join(made.javaHome||saved.javaHome||p.jdk||java.getState().javaHome,'bin',process.platform==='win32'?'java.exe':'java'));
+   const launch={type:'rocketbrain-java',request:'launch',name:saved.name,mainClass:saved.mainClass,projectName:main.projectName,javaExec,args,vmArgs,env,cwd:made.cwd||p.root,
+    sourcePaths:p.sourceRoots.filter(source=>!source.unavailable).map(source=>source.path),...made.settings,[RUN_MARKER]:runId,...(spring?{[Spring.springMarker]:true}:{}),noDebug:!debug,
+    ...(desktopRunTools&&!debug?{internalConsoleOptions:'neverOpen'}:{})};
+   let resolve;
+   const begun=new Promise(done=>{resolve=done;});
+   pendingRunId=runId;
+   pendingStarts.set(runId,{resolve,configurationId:saved.id,debug,cancelled:false});
+   if(spring)Spring.retainSpringLaunch(runId,spring);
+   const ok=await vscode.debug.startDebugging(vscode.workspace.getWorkspaceFolder(vscode.Uri.parse(p.uri)),launch,{noDebug:!debug});
+   if(!ok){pendingStarts.delete(runId);throw M.fail('The managed Java launch did not start. Check Java output.');}
+   let timer;
+   try{
+    const found=await Promise.race([begun,new Promise((_,reject)=>{timer=setTimeout(()=>reject(M.fail('The Java launch has not reported its owned session.')),10000);})]);
+    if(found.cancelled||launchTicket!==launchGeneration||disposed){
+     await vscode.debug.stopDebugging(found.session);
+     throw M.fail('The managed launch was stopped during startup.');
+    }
+    return{runId,configurationId:saved.id,sessionId:found.session.id,state:found.state,debug};
+   }finally{clearTimeout(timer);pendingStarts.delete(runId);}
+  }finally{
+   if(pendingRunId){Spring.discardSpringLaunch(pendingRunId);pendingStarts.delete(pendingRunId);}
+   busy=false;
+   refreshTree();
+  }
+ }
+ async function prelaunch(p,wanted,cancellation){
+  let list=tasks.list(p);
+  if(!list.some(task=>task.name===wanted.name))list=await tasks.discover(p,{allowProjectExecution:true,cancellation});
+  const task=list.find(item=>item.name===wanted.name&&item.tool===wanted.tool);
+  if(!task)throw M.fail('The saved prelaunch task is no longer available.');
+  const built=await tasks.run(p,task.id,{allowProjectExecution:true,cancellation});
+  if(built.state!=='succeeded')throw M.fail('The prelaunch build failed or was cancelled; no application was started.');
+ }
  async function stop(options={}){if(options.runId&&!active.has(options.runId))throw M.fail('Choose a run owned by Java Projects.');launchGeneration++;for(const [id,p] of pendingStarts){p.cancelled=true;Spring.discardSpringLaunch(id);}await tasks.stop();const runs=options.runId?[active.get(options.runId)]:[...active.values()];await Promise.all(runs.map(r=>vscode.debug.stopDebugging(r.session)));return{stopped:runs.length,taskRunning:tasks.running};}
  subscriptions.push(vscode.debug.onDidStartDebugSession(session=>{const runId=session.configuration?.[RUN_MARKER],pending=pendingStarts.get(runId);if(session.type!=='rocketbrain-java'||!pending)return;const record={runId,session,configurationId:pending.configurationId,debug:pending.debug,state:'running',cancelled:pending.cancelled||disposed};active.set(runId,record);pending.resolve(record);refreshTree();}),vscode.debug.onDidTerminateDebugSession(session=>{for(const [id,r]of active)if(r.session===session){active.delete(id);refreshTree();}}));
  async function chooseProject(arg){if(arg?.projectUri||arg?.projectId)return project(arg.projectUri||arg.projectId);const nodeValue=typeof arg==='string'?nodes.get(arg):arg?.id&&nodes.get(arg.id);if(nodeValue)return project(nodeValue.projectId||nodeValue.id);if(!snapshot.projects.length)await refresh();const chosen=await vscode.window.showQuickPick(snapshot.projects.map(p=>({label:p.name,description:p.tool,project:p})),{title:'Java Projects · Select project'});return chosen?.project;}
@@ -709,6 +802,9 @@ function registerJavaWorkbench(context,vscode,java,output,{runner,backgroundTask
  subscriptions.push(mixed);
  refreshTree();let disposing;return{onDidChange:changed.event,
   sourceFallbackDetached:()=>importer.sourceFallbackDetached(),awaitWorkspaceReset:()=>workspaceReset,
+  storeRunConfiguration,readRunConfiguration,buildTools:()=>({mavenHome:config().get('mavenHome'),gradleHome:config().get('gradleHome'),
+   mavenRunnerJavaHome:config().get('mavenRunnerJavaHome',''),jdks:(config().get('projectJdks',[])||[]).filter(item=>item?.path)}),
+  setConfigurationRunner(run){configurationRunner=run;return{dispose(){if(configurationRunner===run)configurationRunner=undefined;}};},
   runConfigurationForSession:session=>[...active.values()].find(record=>record.session===session)?.configurationId,
   sourceTarget:{inspect:options=>track(()=>sourceTarget.inspect(options)),
   show:(id,cancellation)=>track(()=>sourceTarget.show(id,cancellation)),openBuild:(id,index,cancellation)=>track(()=>sourceTarget.openBuild(id,index,cancellation)),

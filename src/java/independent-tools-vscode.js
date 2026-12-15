@@ -18,20 +18,23 @@ function registerIndependentJavaTools(context, vscode, { java, desktop, backgrou
       return undefined;
     }
   };
-  let testing, runWidget;
+  let testing, runWidget, runs, contextLaunch;
   const debugWindow = desktop && register('Run and Debug windows', () => require('./debug-window')
-    .registerJavaDebugWindow(vscode, { java, workbench: java.workbench, debugTools: java.debug }));
+    .registerJavaDebugWindow(vscode, { java, workbench: java.workbench, debugTools: java.debug, runs: () => runs }));
 
   const temporaryRuns = desktop && register('Temporary Java run configurations', () =>
     require('./temporary-run-configurations').createTemporaryRunConfigurations(context.workspaceState), false);
   const runSelection = desktop && register('Chosen Java run configuration', () =>
     require('./run-selection').createRunSelection(context.workspaceState), false);
-  const runDialog = desktop && register('Java run configuration dialog', () => require('./run-configuration-dialog-vscode')
-    .registerRunConfigurationDialog(vscode, java.workbench, temporaryRuns,
-      { workspaceState: context.workspaceState, testing: () => testing, selection: runSelection, changed: () => runWidget?.refresh() }));
+  runs = desktop && register('Run configurations', () => require('./run-configurations-vscode')
+    .registerRunConfigurations(vscode, { context, java, temporary: temporaryRuns, launch: () => contextLaunch, testing: () => testing }));
+  if (runs) register('Run configuration dialog', () => require('./run-configuration-dialog-vscode')
+    .registerRunConfigurationDialog(vscode, { store: runs.store, runner: () => runs.runner, workbench: java.workbench, selection: runSelection,
+      sdks: () => java.projectSdks?.list() ?? [], testing: () => testing, changed: () => runWidget?.refresh(),
+      failed: error => vscode.window.showErrorMessage(error.message) }));
   const runTools = desktop && register('Java run tools', () => require('./run-tools')
     .registerJavaRunTools(vscode,
-      { workbench: java.workbench, getMode, backgroundTasks, springRuntime: java.spring.runtime }));
+      { workbench: java.workbench, getMode, backgroundTasks, springRuntime: java.spring.runtime, runs }));
 
   const fx = register('JavaFX', () => require('./javafx-vscode').registerJavaFx(vscode, { java, context }));
   if (fx) java.fx = fx;
@@ -64,14 +67,13 @@ function registerIndependentJavaTools(context, vscode, { java, desktop, backgrou
     .registerJavaTesting(context, vscode, { java, backgroundTasks }));
   const testResults = desktop && testing && register('Java test results', () =>
     require('./test-results-vscode').registerTestResultsView(vscode, testing));
-  const contextLaunch = desktop && register('Java context launch', () =>
+  contextLaunch = desktop && register('Java context launch', () =>
     require('./context-launch-vscode').registerJavaContextLaunch(vscode,
-      { java, testing, getMode, temporaryConfigurations: temporaryRuns, selection: runSelection }));
-  runWidget = desktop && register('Java run widget', () => require('./run-widget-vscode')
-    .registerRunWidget(vscode, { workbench: java.workbench, selection: runSelection, temporary: temporaryRuns,
-      additional: runDialog?.additional, launch: () => contextLaunch, getMode }));
+      { java, testing, getMode, temporaryConfigurations: temporaryRuns, selection: runSelection, runs }));
+  runWidget = runs && register('Java run widget', () => require('./run-widget-vscode')
+    .registerRunWidget(vscode, { ...runs, workbench: java.workbench, selection: runSelection, launch: () => contextLaunch, getMode }));
 
-  const tools = { debugWindow, temporaryRuns, runSelection, runWidget, runTools, fx, inspections, sourceAnalysis,
+  const tools = { debugWindow, temporaryRuns, runSelection, runs, runWidget, runTools, fx, inspections, sourceAnalysis,
     jvmDiagnostics, navigation, editing, utilities, springRegistration,
     springProjects, testing, testResults, contextLaunch };
   registrations.set(context, tools);

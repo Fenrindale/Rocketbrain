@@ -125,6 +125,7 @@ test('Desktop projection removes exclusive extension contributions and leaves or
   assert.equal(contributions.configurationDefaults['editor.smoothScrolling'], true);
   // Settings > Editor > Code Editing (docs/desktop-02470-code-editing.md).
   assert.equal(contributions.configurationDefaults['editor.hover.delay'], 500);
+  assert.equal(contributions.configurationDefaults['editor.codeActionWidget.showHeaders'], false);
   // An extension cannot set an application setting's default; the workbench sets the exit confirmation.
   assert.equal(contributions.configurationDefaults['window.confirmBeforeClose'], undefined);
   assert.equal(contributions.configurationDefaults['workbench.editor.limit.excludeDirty'], false);

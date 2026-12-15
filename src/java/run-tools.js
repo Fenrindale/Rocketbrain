@@ -2,6 +2,7 @@
 
 const { randomBytes } = require('node:crypto');
 const { plainConsoleText } = require('./debug-process');
+const { OWNER, PROCESS_TYPE } = require('./run-process');
 const { servicesToolHtml } = require('./run-tools-view');
 const { marker, springMarker } = require('./spring-launch');
 const { localActuatorPid, springServiceSummary, validPid } = require('./spring-services');
@@ -12,7 +13,7 @@ const outputLimit = 64 * 1024;
 const historyLimit = 12;
 
 // The Java part of the Services tool window: the saved configurations, the runs of this window and the background tasks.
-function registerJavaRunTools(vscode, { workbench, getMode, backgroundTasks, springRuntime,
+function registerJavaRunTools(vscode, { workbench, getMode, backgroundTasks, springRuntime, runs = null,
   resolveActuatorPid = localActuatorPid }) {
   const records = new Map();
   let shown;
@@ -23,9 +24,8 @@ function registerJavaRunTools(vscode, { workbench, getMode, backgroundTasks, spr
 
   const isJava = () => !disposed && getMode() === 'intellij' && vscode.workspace.isTrusted;
   function activeConfigurations() {
-    try { return workbench.listRunConfigurations().map(config => ({
-      id: config.id, label: config.name, mainClass: config.mainClass, springBoot: Boolean(config.springBoot)
-    })); }
+    try { return runs ? runs.store.list().map(row => ({ id: row.id, label: row.name, mainClass: row.values.mainClass ?? '', springBoot: row.type === 'spring-boot' }))
+      : workbench.listRunConfigurations().map(config => ({ id: config.id, label: config.name, mainClass: config.mainClass, springBoot: Boolean(config.springBoot) })); }
     catch { return []; }
   }
 
@@ -80,7 +80,7 @@ function registerJavaRunTools(vscode, { workbench, getMode, backgroundTasks, spr
   }
 
   function recordFor(session) {
-    if (disposed || !session?.id || session.type !== javaType || typeof session.configuration?.debugServer === 'number') return;
+    if (disposed || !session?.id || ![javaType, PROCESS_TYPE].includes(session.type) || typeof session.configuration?.debugServer === 'number') return;
     const folder = session.workspaceFolder?.uri.toString();
     if (folder && !vscode.workspace.workspaceFolders?.some(item => item.uri.toString() === folder)) return;
     let record = records.get(session.id);
@@ -183,7 +183,8 @@ function registerJavaRunTools(vscode, { workbench, getMode, backgroundTasks, spr
       debug = !record.noDebug;
     }
     if (!activeConfigurations().some(config => config.id === configurationId)) return;
-    await vscode.commands.executeCommand(`rocketbrain.java.workbench.${debug ? 'debug' : 'run'}`, { id: configurationId });
+    if (runs) void runs.runner.run(configurationId, { debug }).catch(error => vscode.window.showErrorMessage(error.message));
+    else await vscode.commands.executeCommand(`rocketbrain.java.workbench.${debug ? 'debug' : 'run'}`, { id: configurationId });
   }
 
   async function handle(view, message) {
@@ -214,11 +215,11 @@ function registerJavaRunTools(vscode, { workbench, getMode, backgroundTasks, spr
   };
 
   const subscriptions = [vscode.window.registerWebviewViewProvider(servicesViewId, provider),
-    vscode.debug.registerDebugAdapterTrackerFactory(javaType, { createDebugAdapterTracker: track }),
+    ...[javaType, PROCESS_TYPE].map(type => vscode.debug.registerDebugAdapterTrackerFactory(type, { createDebugAdapterTracker: track })),
     vscode.debug.onDidStartDebugSession(session => {
       const record = recordFor(session);
       if (record) {
-        record.configurationId = workbench.runConfigurationForSession(session);
+        record.configurationId = session.configuration?.[OWNER] ?? workbench.runConfigurationForSession(session);
         record.springBoot = record.springCandidate && activeConfigurations().some(config =>
           config.id === record.configurationId && config.springBoot);
         if (record.springBoot && validPid(record.pid)) void linkRuntime();
@@ -237,6 +238,7 @@ function registerJavaRunTools(vscode, { workbench, getMode, backgroundTasks, spr
   }));
   if (backgroundTasks?.onDidChange) subscriptions.push(backgroundTasks.onDidChange(refresh));
   if (workbench.onDidChange) subscriptions.push(workbench.onDidChange(refresh));
+  if (runs) subscriptions.push(runs.store.onDidChange(refresh));
   const settingChanged = vscode.workspace.onDidChangeConfiguration?.(event => {
     if (event.affectsConfiguration?.('rocketbrain.editor.consoleSoftWraps')) refresh();
   });

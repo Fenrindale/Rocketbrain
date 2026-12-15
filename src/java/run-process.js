@@ -1,0 +1,87 @@
+'use strict';
+
+const { randomUUID } = require('node:crypto');
+const { ProgramConsole } = require('./debug-console');
+
+// A run whose program is no Java program of the debug engine: a build tool, a package manager, a script or a JAR file. It is a
+// session like any other, so the Run tool window shows its console, its end and its buttons.
+
+const PROCESS_TYPE = 'rocketbrain-process', TOKEN = '__rocketbrainProcess', OWNER = 'rocketbrainConfiguration', WINDOW = 'rocketbrainRunWindow';
+
+class ProcessSession {
+  constructor(vscode, program, { done = () => {}, start } = {}) {
+    this.emitter = new vscode.EventEmitter(); this.onDidSendMessage = this.emitter.event;
+    this.program = program; this.done = done; this.sequence = 1;
+    this.console = new ProgramConsole({ encoding: program.encoding, options: program.options, send: message => this.send(message), write: message => this.launched(message),
+      done: () => this.dispose(), ...(start && { start }) });
+    // Nothing but the program itself tells its end.
+    this.console.detached = this.console.engineGone = true;
+  }
+  send(message) {
+    if (this.disposed) return;
+    if (message.type === 'event' && message.event === 'exited') this.code = message.body.exitCode;
+    this.emitter.fire({ ...message, seq: this.sequence++ });
+    if (message.type === 'event' && message.event === 'terminated') this.finish();
+  }
+  finish() { const { done } = this; this.done = () => {}; done(this.code); }
+  answer(request, body) { this.send({ type: 'response', request_seq: request.seq, command: request.command, success: true, body: body ?? {} }); }
+  launched(message) {
+    const request = this.request;
+    if (!request || message.command !== 'runInTerminal') return;
+    this.request = undefined;
+    if (message.success) { this.answer(request); return; }
+    this.send({ type: 'response', request_seq: request.seq, command: 'launch', success: false, message: message.message });
+    this.finish();
+  }
+  handleMessage(message) {
+    if (this.disposed || message.type !== 'request') return;
+    const { command } = message;
+    if (command === 'initialize') { this.answer(message, { supportsConfigurationDoneRequest: true }); this.send({ type: 'event', event: 'initialized' }); return; }
+    if (command === 'launch') {
+      this.request = message;
+      const { args, cwd, env } = this.program;
+      this.console.launch({ seq: message.seq, arguments: { args, cwd, env } });
+      return;
+    }
+    if (command === 'threads') { this.answer(message, { threads: [] }); return; }
+    if (this.console.fromClient(message)) return;
+    this.answer(message, command === 'setBreakpoints' ? { breakpoints: (message.arguments?.breakpoints ?? []).map(() => ({ verified: false })) } : undefined);
+    if (command === 'disconnect') this.dispose();
+  }
+  dispose() {
+    if (this.disposed) return;
+    this.disposed = true;
+    this.console.dispose(); this.finish(); this.emitter.dispose();
+  }
+}
+
+function createProcessRuns(vscode, { start } = {}) {
+  const waiting = new Map(), sessions = new Set();
+  const subscriptions = [
+    vscode.debug.registerDebugAdapterDescriptorFactory(PROCESS_TYPE, { createDebugAdapterDescriptor(session) {
+      const token = session.configuration?.[TOKEN], run = waiting.get(token);
+      if (!run || !vscode.workspace.isTrusted) throw Error('Start this program from its run configuration.');
+      waiting.delete(token);
+      return new vscode.DebugAdapterInlineImplementation(new ProcessSession(vscode, run.program, { done: run.ended, start }));
+    } }),
+    vscode.debug.onDidStartDebugSession?.(session => { if (session.type === PROCESS_TYPE) sessions.add(session); }),
+    vscode.debug.onDidTerminateDebugSession?.(session => sessions.delete(session))
+  ].filter(Boolean);
+  return {
+    // `finished` tells the exit code, or nothing when the program was cut off.
+    async run({ name, owner, folder, window, ...program }) {
+      if (!vscode.workspace.isTrusted) throw Error('Trust this workspace before running its programs.');
+      const token = randomUUID();
+      let ended;
+      const finished = new Promise(resolve => { ended = resolve; });
+      waiting.set(token, { program, ended });
+      const started = await vscode.debug.startDebugging(folder, { type: PROCESS_TYPE, request: 'launch', name, [TOKEN]: token, ...(owner && { [OWNER]: owner }),
+        ...(window && { [WINDOW]: window }), noDebug: true, internalConsoleOptions: 'neverOpen' }, { noDebug: true, suppressSaveBeforeStart: true });
+      if (!started) { waiting.delete(token); ended(undefined); throw Error(`${name} could not be started.`); }
+      return { finished };
+    },
+    dispose() { for (const item of subscriptions) item.dispose(); waiting.clear(); }
+  };
+}
+
+module.exports = { OWNER, PROCESS_TYPE, ProcessSession, WINDOW, createProcessRuns };

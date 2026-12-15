@@ -31,7 +31,7 @@ export interface DebugWorkbench {
 	prompt(severity: number, message: string, choices: { label: string; run(): void }[]): void;
 	copy(text: string): void;
 	mode(): 'java' | 'database';
-	show(kind: DebugKind): void;
+	show(kind: DebugKind, focus?: boolean): void;
 	pane(kind: DebugKind): HTMLElement | undefined;
 	changed(): void;
 	setting(key: string): unknown;

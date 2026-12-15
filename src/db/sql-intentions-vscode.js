@@ -31,7 +31,9 @@ function registerSqlIntentions(vscode, { database, consoleCatalog, providerConso
   const subscriptions = [vscode.commands.registerCommand(command, async ({ uri, version, title, choices, sql } = {}) => {
     const document = vscode.workspace.textDocuments.find(item => item.uri.toString() === uri); if (!supported(document) || document.version !== version) return false;
     if (sql) return database.runSqlText(document, sql);
-    const choice = await vscode.window.showQuickPick(choices.map(item => ({ label: item.label, edits: item.edits })), { title });
+    // The list opens under the caret, as in the originals.
+    const picked = await vscode.commands.executeCommand('rocketbrain.desktop.newListPopup', { title, rows: choices.map((item, index) => ({ id: String(index), label: item.label, icon: 'table' })) });
+    const choice = typeof picked === 'string' ? choices[Number(picked)] : undefined;
     return choice && document.version === version ? vscode.workspace.applyEdit(edit(document, choice.edits, '')) : false;
   }), vscode.languages.registerCodeActionsProvider(Object.keys(LANGUAGES).map(language => ({ language })), {
     provideCodeActions(document, range, context) {

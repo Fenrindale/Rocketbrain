@@ -1,6 +1,7 @@
 'use strict';
 
 const { exceptionPolicy } = require('./debug-exceptions');
+const { OWNER } = require('./run-process');
 
 const JAVA_TYPE = /^(?:[$_\p{ID_Start}][$\p{ID_Continue}]*\.)*[$_\p{ID_Start}][$\p{ID_Continue}]*$/u;
 const JAVA_FILE = /^[$_\p{ID_Continue}-]+\.(?:java|kt|kts|groovy|scala)$/u;
@@ -9,7 +10,7 @@ const escaped = name => name.replace(/\$/gu, '\\$');
 
 // What the Run and Debug tool windows need from the Java side: the configuration of a run, the source of a line of a stack
 // trace or of a class, and the classes whose exceptions stop the program.
-function registerJavaDebugWindow(vscode, { java, workbench, debugTools, output }) {
+function registerJavaDebugWindow(vscode, { java, workbench, debugTools, output, runs = () => null }) {
   const owners = new Map(), texts = new Map();
   let compared = 0;
   const run = (name, action) => vscode.commands.registerCommand('rocketbrain.java.debugWindow.' + name, async value => {
@@ -20,14 +21,14 @@ function registerJavaDebugWindow(vscode, { java, workbench, debugTools, output }
 
   // A run that has ended still belongs to its configuration.
   const remember = session => {
-    const id = workbench.runConfigurationForSession(session);
+    const id = session.configuration?.[OWNER] ?? workbench.runConfigurationForSession(session);
     if (!id) return;
     owners.set(session.id, id);
     if (owners.size > REMEMBERED) owners.delete(owners.keys().next().value);
   };
   const configuration = sessionId => {
     const id = owners.get(sessionId);
-    return id && workbench.listRunConfigurations().find(item => item.id === id);
+    return id && (runs()?.store.get(id) ?? workbench.listRunConfigurations().find(item => item.id === id));
   };
 
   // `type` is the binary name of a class and `line` a line of its file.
@@ -71,7 +72,8 @@ function registerJavaDebugWindow(vscode, { java, workbench, debugTools, output }
     run('rerun', async ({ session, debug } = {}) => {
       const found = configuration(session);
       if (!found) return false;
-      await vscode.commands.executeCommand(`rocketbrain.java.workbench.${debug ? 'debug' : 'run'}`, { id: found.id });
+      if (runs()) void runs().runner.run(found.id, { debug: debug === true }).catch(error => vscode.window.showErrorMessage(error.message));
+      else await vscode.commands.executeCommand(`rocketbrain.java.workbench.${debug ? 'debug' : 'run'}`, { id: found.id });
       return true;
     }),
     run('openFrame', open),

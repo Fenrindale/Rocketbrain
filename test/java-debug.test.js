@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const net = require('node:net');
-const { registerJavaDebugger } = require('../src/java/debug');
+const { changeClasspath, registerJavaDebugger } = require('../src/java/debug');
 const { independentJavaExecutable, resolveDebugBundles } = require('../src/java/debug-runtime');
 
 function setup(trusted = true, port = 40001) {
@@ -76,4 +76,14 @@ test('Java application launch rejects embedded JBR and the original unpatched de
   fs.writeFileSync(path.join(dir, 'release'), 'JAVA_VERSION="21.0.1"\nIMPLEMENTOR="JetBrains s.r.o."\n'); assert.throws(() => independentJavaExecutable(java), /JetBrains Runtime/);
   fs.writeFileSync(path.join(dir, 'release'), 'JAVA_VERSION="21.0.1"\nIMPLEMENTOR="Eclipse Adoptium"\n'); assert.equal(independentJavaExecutable(java), fs.realpathSync(java));
   const jar = path.join(dir, 'unpatched.jar'); fs.writeFileSync(jar, 'Original or unverified bundle'); assert.throws(() => resolveDebugBundles(jar), /loopback-only build/);
+});
+
+test('a run configuration changes the classpath of its launch', () => {
+  const entry = name => path.resolve('lib', name), config = { mainClass: 'shop/demo.App', modulePaths: [entry('shop')], classPaths: [entry('a.jar'), entry('b.jar')],
+    rocketbrainClasspath: { changes: [{ path: entry('b.jar'), exclude: true }, { path: entry('c.jar') }, { path: entry('a.jar') }], noModulePath: true } };
+  changeClasspath(config);
+  assert.deepEqual([config.mainClass, config.modulePaths, config.classPaths], ['demo.App', [], [entry('shop'), entry('a.jar'), entry('c.jar')]]);
+  const plain = { mainClass: 'demo.App', modulePaths: [], classPaths: [entry('a.jar')] };
+  changeClasspath(plain);
+  assert.deepEqual(plain, { mainClass: 'demo.App', modulePaths: [], classPaths: [entry('a.jar')] });
 });

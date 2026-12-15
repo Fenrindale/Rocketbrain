@@ -1,0 +1,203 @@
+'use strict';
+
+// Run configurations of every kind: what they keep, their project files, the common storage and the commands of the dialog.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { pathToFileURL } = require('node:url');
+const Model = require('../src/java/run-configuration-model');
+const Xml = require('../src/java/run-configuration-xml');
+const { expand, macroContext } = require('../src/java/run-macros');
+const { createRunConfigurationStore, OTHERS_KEY } = require('../src/java/run-configuration-store');
+const { createTemporaryRunConfigurations } = require('../src/java/temporary-run-configurations');
+const { createRunSelection } = require('../src/java/run-selection');
+const { COMMANDS, registerRunConfigurationDialog } = require('../src/java/run-configuration-dialog-vscode');
+
+const memory = (values = new Map()) => ({ values, get: (key, usual) => structuredClone(values.get(key) ?? usual), update: async (key, value) => { values.set(key, structuredClone(value)); } });
+const vault = (values = new Map()) => ({ values, get: async key => values.get(key), store: async (key, value) => { values.set(key, value); }, delete: async key => { values.delete(key); } });
+
+function fixture(t, { trusted = () => true } = {}) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'rb-runs-')); t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const project = { uri: pathToFileURL(root).href, name: 'shop', tool: 'maven', root, jdk: path.join(root, 'jdk'), buildOnly: false };
+  const state = memory(), secrets = vault(), records = [], secretOf = new Map();
+  // The part of the workbench that keeps Java programs.
+  const workbench = { getSnapshot: () => ({ projects: [project] }), listRunConfigurations: () => structuredClone(records),
+    async storeRunConfiguration({ env, ...value }) { const row = { prelaunch: null, environmentKeys: Object.keys(env), ...structuredClone(value) }, at = records.findIndex(item => item.id === value.id); secretOf.set(value.id, env); if (at < 0) records.push(row); else records[at] = row; return row; },
+    async readRunConfiguration(id) { const row = records.find(item => item.id === id); return row && { ...structuredClone(row), env: secretOf.get(id) ?? {} }; },
+    async deleteRunConfiguration(id) { records.splice(records.findIndex(item => item.id === id), 1); },
+    async mainClasses() { return [{ mainClass: 'demo.Zoo', projectName: 'shop' }, { mainClass: 'demo.App', projectName: 'shop' }]; } };
+  const temporary = createTemporaryRunConfigurations(state);
+  const open = () => createRunConfigurationStore({ workspaceState: state, secrets, workbench, temporary, root: () => root, trusted });
+  return { root, project, state, secrets, records, workbench, temporary, store: open(), open };
+}
+const row = (type, name, values = {}, more = {}) => ({ type, name, folder: '', values: { ...Model.defaults(type), ...values }, ...more });
+const write = (root, name, text) => { const file = path.join(root, name); fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, text); return file; };
+
+test('a configuration keeps only what its kind has, and says what keeps it from running', () => {
+  const values = Model.shape('application', { mainClass: 'demo.App', vmArgs: 7, shorten: 'other', env: { A: '1', '': 'x', 'B=': 'y', C: 3 }, steps: [{ kind: 'build', extra: 1 }, { kind: 'format' }], host: 'x', allowMultiple: 'yes' });
+  assert.deepEqual([values.mainClass, values.vmArgs, values.shorten, values.env, values.steps, values.host, values.allowMultiple], ['demo.App', '', '', { A: '1' }, [{ kind: 'build' }], undefined, false]);
+  const told = (type, change, about = {}) => Model.problem(type, 'One', { ...Model.defaults(type), ...change }, { projects: [{ uri: 'p', name: 'shop' }], ...about });
+  assert.equal(told('application', {}), 'Choose a main class.');
+  assert.equal(told('application', { mainClass: 'demo.App' }), 'Choose a module.');
+  assert.equal(told('application', { mainClass: 'demo.App', projectUri: 'p' }), '');
+  assert.match(told('application', { mainClass: 'demo.App', projectUri: 'p', args: '"open' }), /quot|Quot|unclosed/u);
+  assert.match(told('jar', { jar: 'C:/none.jar' }, { exists: () => false }), /There is no file/u);
+  assert.equal(told('remote', { port: '70000' }), 'Enter a port from 1 to 65535.');
+  assert.equal(told('compound', { configurations: ['gone'] }), 'Add a configuration to run.');
+  assert.equal(told('shell', { workingDirectory: '$PROJECT_DIR$', scriptKind: 'text', scriptText: 'dir' }, { exists: () => false }), '', 'a macro is told only when it runs');
+  assert.deepEqual(Model.split(Model.join(['a b', '', 'c"d', 'C:\\x'])), ['a b', '', 'c"d', 'C:\\x']);
+  assert.deepEqual(Model.envFile('# no\nexport A=1 # one\nB="x\\ny"\nC=\'$z\'\n bad line\n'), { A: '1', B: 'x\ny', C: '$z' });
+});
+
+test('macros stand for the file, the module and the project, and a question answered with nothing ends the run', async () => {
+  const root = path.resolve('shop'), file = path.join(root, 'web', 'src', 'App.java');
+  const vscode = { window: { activeTextEditor: { document: { uri: { scheme: 'file', fsPath: file }, getText: () => 'chosen' }, selection: { active: { line: 4, character: 2 }, start: { line: 4, character: 0 }, end: { line: 4, character: 2 } } }, showInputBox: async () => undefined } };
+  const context = macroContext(vscode, { root, project: { name: 'web', root: path.join(root, 'web') } });
+  assert.equal(await expand('$FileName$:$LineNumber$ $ModuleName$ $MODULE_WORKING_DIR$ $SelectedText$ $Nothing$ 5$', context), `App.java:5 web ${path.join(root, 'web')} chosen $Nothing$ 5$`);
+  assert.equal(await expand('$/FileRelativePath$ $UnixSeparators(a\\b)$', context), 'web/src/App.java a/b');
+  assert.equal(await expand('$Prompt(Name)$', context, { preview: true }), '$Prompt(Name)$');
+  await assert.rejects(expand('$Prompt(Name)$', context), /cancelled/u);
+});
+
+test('a project file is read and written back as it was, with what is unknown here', t => {
+  const { root } = fixture(t), home = os.homedir(), at = { root, home };
+  const source = `<component name="ProjectRunConfigurationManager">
+  <configuration default="false" name="Web &amp; &lt;one&gt;" type="Application" factoryName="Application" folderName="Servers" singleton="false">
+    <option name="ALTERNATIVE_JRE_PATH" value="$USER_HOME$/jdk" />
+    <option name="ALTERNATIVE_JRE_PATH_ENABLED" value="true" />
+    <option name="MAIN_CLASS_NAME" value="demo.Web" />
+    <module name="shop" />
+    <option name="PROGRAM_PARAMETERS" value="--port=1 &quot;a b&quot;" />
+    <option name="WORKING_DIRECTORY" value="$PROJECT_DIR$/web" />
+    <extension name="coverage">
+      <pattern>
+        <option name="PATTERN" value="demo.*" />
+      </pattern>
+    </extension>
+    <method v="2">
+      <option name="Make" enabled="true" />
+      <option name="ToolBeforeRunTask" enabled="true" actionId="Tool_x" />
+    </method>
+  </configuration>
+</component>`;
+  const { rows: [found], unknown } = Xml.readFile(source, at);
+  assert.deepEqual([found.type, found.name, found.folder, found.values.module, found.values.args, found.values.allowMultiple, unknown], ['application', 'Web & <one>', 'Servers', 'shop', '--port=1 "a b"', true, []]);
+  assert.deepEqual([found.values.workingDirectory, found.values.jre, found.values.steps], [path.join(root, 'web'), path.join(home, 'jdk'), [{ kind: 'build' }]]);
+  assert.equal(Xml.writeFile(found, at, source), source);
+  assert.deepEqual(Xml.readFile(source.replace('type="Application"', 'type="Other"'), at), { rows: [], unknown: ['Web & <one>'] });
+  assert.throws(() => Xml.readFile('<!DOCTYPE a [<!ENTITY b "c">]><component/>', at));
+});
+
+test('every kind comes back from its file with the same fields', t => {
+  const { root } = fixture(t), at = { root, home: os.homedir(), configurations: [{ id: 'one', type: 'application', name: 'Web' }] };
+  const filled = { application: { mainClass: 'demo.App', noModulePath: true, shorten: 'argfile', changeClasspath: true, classpath: [{ path: path.join(root, 'a.jar') }, { path: path.join(root, 'b.jar'), exclude: true }], redirect: true, input: path.join(root, 'in.txt'), envFiles: [path.join(root, '.env')] },
+    'spring-boot': { mainClass: 'demo.App', profiles: 'dev,local', properties: [{ key: 'server.port', value: '0', enabled: false }], hideBanner: true, debugOutput: true, noOptimization: true },
+    junit: { testKind: 'method', className: 'demo.CasesTest', methodName: 'adds', packageName: 'demo' }, testng: { testKind: 'package', packageName: 'demo' },
+    maven: { command: 'clean verify -Dx=1', workingDirectory: root, profiles: 'dev -slow', offline: true, skipTests: true, threads: '2', properties: [{ key: 'a', value: 'b', enabled: true }], jre: path.join(root, 'jdk') },
+    gradle: { command: ':web:test --info', workingDirectory: root, vmArgs: '-Xmx1g' }, jar: { jar: path.join(root, 'app.jar'), args: 'x' }, remote: { host: 'build', port: '8000' },
+    shell: { scriptKind: 'text', scriptText: 'echo 1\necho 2', terminal: false, interpreter: path.join(root, 'sh') }, npm: { packageJson: path.join(root, 'package.json'), scripts: 'dev', args: '--host', nodeOptions: '--inspect' } };
+  for (const type of Object.keys(Model.TYPES)) {
+    const values = { ...Model.defaults(type), ...filled[type], ...('env' in Model.defaults(type) && { env: { A: 'x<y', B: '' } }), showSettings: true, activate: false, showStderr: true, steps: [{ kind: 'configuration', id: 'one' }, { kind: 'gradle', command: 'build', workingDirectory: root }, { kind: 'browser', url: 'http://localhost/' }] };
+    const text = Xml.writeFile({ type, name: 'One', folder: '', values }, at), back = Xml.readFile(text, at).rows[0];
+    const want = { ...values, steps: [{ ...values.steps[0], id: 'application:Web' }, ...values.steps.slice(1)], ...(type === 'junit' && { packageName: 'demo' }) };
+    assert.deepEqual(back.values, want, type);
+    assert.equal(Xml.writeFile({ ...back, values }, at, text), text, type);
+    assert.ok(!text.includes(root), `${type} names no folder of this computer`);
+  }
+});
+
+test('all kinds stand in one list, and the values of environment variables stay in the secret storage', async t => {
+  const f = fixture(t), { store } = f;
+  const app = await store.save(row('application', 'App', { mainClass: 'demo.App', projectUri: f.project.uri, args: 'a "b c"', vmArgs: '-Xmx1g', env: { TOKEN: 'secret-one' }, redirect: true, input: 'in.txt' }));
+  const maven = await store.save(row('maven', 'Build', { command: 'verify', workingDirectory: f.root, env: { PASS: 'secret-two' } }, { folder: 'Tools' }));
+  f.temporary.record({ projectUri: f.project.uri, mainClass: 'demo.Try', projectName: 'shop', name: 'Try' });
+  assert.deepEqual(store.list().map(item => [item.type, item.name, item.folder, item.temporary === true]), [['application', 'App', '', false], ['application', 'Try', '', true], ['maven', 'Build', 'Tools', false]]);
+  assert.deepEqual([f.records[0].args, f.records[0].vmArgs, f.records[0].javaHome, f.records[0].projectName], [['a', 'b c'], ['-Xmx1g'], f.project.jdk, '']);
+  assert.ok(!JSON.stringify([...f.state.values]).includes('secret-'), 'nothing of a value is in the project state');
+  assert.deepEqual([store.get(maven).values.env, (await store.read(maven)).values.env, (await store.read(app)).values.env], [{}, { PASS: 'secret-two' }, { TOKEN: 'secret-one' }]);
+  assert.deepEqual([(await store.read(app)).values.args, store.get(app).values.redirect, store.get(app).values.module], ['a "b c"', true, 'shop']);
+  await store.save({ ...await store.read(maven), values: { ...(await store.read(maven)).values, env: {} } });
+  assert.equal(f.secrets.values.size, 0);
+  await store.remove(maven);
+  assert.deepEqual(f.open().list().map(item => item.name), ['App', 'Try']);
+});
+
+test('configurations of earlier versions are taken over', async t => {
+  const f = fixture(t);
+  f.records.push({ id: 'old', name: 'Old', projectUri: f.project.uri, mainClass: 'demo.App', projectName: 'shop', javaHome: f.project.jdk, args: ['a b'], vmArgs: [], environmentKeys: [], prelaunch: { tool: 'maven', name: 'compile' } });
+  f.state.values.set('rocketbrain.java.runDialog.templates.v1', [{ id: 'cases', type: 'junit', name: 'Cases', projectUri: f.project.uri, testKind: 'method', className: 'demo.Cases', methodName: 'adds', packageName: '' }, { id: 'task', type: 'gradle', name: 'Task', projectUri: f.project.uri, taskName: ':test' }, { id: 'bad', type: 'other' }]);
+  const rows = Object.fromEntries(f.store.list().map(item => [item.id, item]));
+  assert.deepEqual([rows.old.values.args, rows.old.values.jre, rows.old.values.steps], ['"a b"', '', [{ kind: 'maven', workingDirectory: f.root, command: 'compile' }, { kind: 'build' }]]);
+  assert.deepEqual([rows.cases.values.methodName, rows.task.values.command, rows.task.values.workingDirectory, rows.bad], ['adds', ':test', f.root.replace(/[\\/]$/u, ''), undefined]);
+  await f.store.save({ ...rows.task, name: 'Tests' });
+  assert.deepEqual(f.state.values.get(OTHERS_KEY).map(item => item.name), ['Cases', 'Tests']);
+});
+
+test('a temporary configuration keeps its changes and stays temporary until it is saved', async t => {
+  const f = fixture(t), made = f.temporary.record({ projectUri: f.project.uri, mainClass: 'demo.App', projectName: 'shop', name: 'App' });
+  const change = { ...f.store.get(made.id), name: 'App two', temporary: true };
+  change.values = { ...change.values, args: '--x', env: { A: 'secret-one' } };
+  assert.equal(await f.store.save(change), made.id);
+  assert.deepEqual([f.store.get(made.id).temporary, f.store.get(made.id).values.args, f.records.length], [true, '--x', 0]);
+  assert.deepEqual([(await f.store.read(made.id)).values.env, JSON.stringify([...f.state.values]).includes('secret-')], [{ A: 'secret-one' }, false]);
+  // Started again from its source it is the same one.
+  assert.deepEqual([f.temporary.record({ projectUri: f.project.uri, mainClass: 'demo.App', projectName: 'shop', name: 'App' }).name, f.temporary.list().length], ['App two', 1]);
+  const saved = await f.store.save({ ...await f.store.read(made.id), temporary: false });
+  assert.notEqual(saved, made.id);
+  assert.deepEqual([f.store.list().map(item => [item.name, item.temporary === true]), (await f.store.read(saved)).values.env, f.secrets.values.size], [[['App two', false]], { A: 'secret-one' }, 0]);
+});
+
+test('a shared configuration is a file of the project, and the file is right when the two differ', async t => {
+  const f = fixture(t), { store, root } = f, changes = []; store.onDidChange(() => changes.push(1));
+  const web = await store.save(row('application', 'Web one', { mainClass: 'demo.Web', projectUri: f.project.uri }, { shared: true }));
+  const file = path.join(root, '.run', 'Web_one.run.xml');
+  assert.equal(store.get(web).shared, '.run/Web_one.run.xml');
+  assert.match(fs.readFileSync(file, 'utf8'), /name="MAIN_CLASS_NAME" value="demo\.Web"/u);
+  const before = changes.length;
+  assert.deepEqual([await store.sync(), changes.length], [false, before], 'its own file is no news');
+  fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace('demo.Web', 'demo.Other'));
+  assert.deepEqual([await store.sync(), store.get(web).values.mainClass], [true, 'demo.Other']);
+  // Files of the team: one names the other by kind and name.
+  write(root, '.idea/runConfigurations/All.xml', '<component name="ProjectRunConfigurationManager"><configuration default="false" name="All" type="CompoundRunConfigurationType"><toRun name="Web one" type="Application" /><toRun name="Gone" type="Application" /><method v="2" /></configuration></component>');
+  write(root, '.run/broken.run.xml', '<component');
+  await store.sync();
+  const all = store.list().find(item => item.name === 'All');
+  assert.deepEqual([all.type, all.shared, all.values.configurations], ['compound', '.idea/runConfigurations/All.xml', [web, 'application:Gone']]);
+  fs.rmSync(path.join(root, all.shared)); await store.sync();
+  assert.equal(store.get(all.id), undefined);
+  await store.save({ ...await store.read(web), shared: null });
+  assert.deepEqual([fs.existsSync(file), store.get(web).shared], [false, null]);
+  await assert.rejects(store.save(row('jar', 'Out', {}, { shared: '../out.xml' })), /file of this project/u);
+});
+
+test('the dialog gets every configuration, checks its drafts and stores them together', async t => {
+  const trust = { on: true }, f = fixture(t, { trusted: () => trust.on }), commands = new Map(), ran = [], selection = createRunSelection(f.state);
+  const vscode = { workspace: { get isTrusted() { return trust.on; } }, window: {}, commands: { registerCommand(name, run) { commands.set(name, run); return { dispose: () => commands.delete(name) }; } } };
+  const testing = { snapshot: () => ({ state: 'ready', projects: [{ id: 'p', framework: 'junit', workspace: f.root }], tests: [{ projectId: 'p', className: 'demo.CasesTest', methodName: 'adds' }, { projectId: 'p', className: 'demo.CasesTest' }, { projectId: 'q', className: 'demo.Other' }] }) };
+  const dialog = registerRunConfigurationDialog(vscode, { store: f.store, runner: () => ({ run: async (id, options) => ran.push([id, options]) }), workbench: f.workbench, selection, testing: () => testing, sdks: () => { throw Error('gone'); } });
+  t.after(() => dialog.dispose());
+  const web = await f.store.save(row('application', 'Web', { mainClass: 'demo.Web', projectUri: f.project.uri })), gone = await f.store.save(row('shell', 'Gone', { scriptKind: 'text', scriptText: 'x' }));
+  const state = await commands.get(COMMANDS.open)({ selectedId: web }), act = (action, request) => commands.get(COMMANDS.action)({ sessionId: state.sessionId, action, ...request });
+  assert.deepEqual([state.selectedId, state.restricted, state.configurations.map(item => item.name), state.projects[0].name, state.jdks, state.templates.jar.workingDirectory, state.templates.application.module],
+    [web, false, ['Web', 'Gone'], 'shop', [], f.root, 'shop']);
+  const all = row('compound', 'All', { configurations: ['new-1', web] }, { key: 'new-2' }), lib = row('gradle', 'Lib', { command: 'build', workingDirectory: f.root, steps: [{ kind: 'configuration', id: web }] }, { key: 'new-1' });
+  assert.deepEqual(await act('check', { rows: [all, lib, row('npm', 'Dev', {}, { key: 'new-3' })] }), { 'new-3': 'Choose a package.json file.' });
+  assert.deepEqual((await act('mainClasses', {})).map(item => [item.name, item.module]), [['demo.App', 'shop'], ['demo.Zoo', 'shop']]);
+  assert.deepEqual(await act('testClasses', { type: 'junit', projectUri: f.project.uri }), { classes: ['demo.CasesTest'], methods: { 'demo.CasesTest': ['adds'] }, packages: ['demo'] });
+  assert.deepEqual(await act('scripts', { packageJson: write(f.root, 'package.json', '{"scripts":{"dev":"x","test":"y"}}') }), ['dev', 'test']);
+  assert.deepEqual(await act('scripts', { packageJson: write(f.root, 'other.json', '{"scripts":{"dev":"x"}}') }), []);
+  assert.equal((await act('macros', {})).find(item => item.name === 'PROJECT_DIR').preview, f.root);
+  await selection.used(gone);
+  const { ids, configurations } = await act('apply', { rows: [all, lib], removed: [gone], order: [web, 'new-1', 'new-2'], templates: { jar: { ...Model.defaults('jar'), vmArgs: '-Xmx2g' } }, selected: 'new-2' });
+  assert.deepEqual(configurations.map(item => [item.type, item.name]), [['application', 'Web'], ['compound', 'All'], ['gradle', 'Lib']]);
+  assert.deepEqual([f.store.get(ids['new-2']).values.configurations, selection.get(), f.store.template('jar').vmArgs], [[ids['new-1'], web], { selected: ids['new-2'], recent: [], pinned: [], expanded: false }, '-Xmx2g']);
+  await assert.rejects(act('apply', { rows: [row('gradle', ' Lib ', {}, { key: 'again' })] }), /two configurations named Lib/u);
+  await act('run', { id: web, debug: true });
+  assert.deepEqual([ran, selection.get().recent], [[[web, { debug: true, asked: true }]], [web]]);
+  trust.on = false;
+  await assert.rejects(act('apply', { rows: [lib] }), /Trust this workspace/u);
+  await act('close');
+  await assert.rejects(act('check', { rows: [] }), /Open Run\/Debug Configurations again/u);
+});

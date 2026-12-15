@@ -8,22 +8,16 @@ const COMMANDS = Object.freeze({ state: 'rocketbrain.java.runWidget.state', sele
   run: 'rocketbrain.java.runWidget.run', save: 'rocketbrain.java.runWidget.save', remove: 'rocketbrain.java.runWidget.remove',
   pin: 'rocketbrain.java.runWidget.pin', expand: 'rocketbrain.java.runWidget.expand' });
 const UPDATE = 'rocketbrain.desktop.runWidget.update';
-const TYPE_ORDER = ['application', 'gradle', 'junit', 'maven', 'spring-boot', 'testng'];
 
-function registerRunWidget(vscode, { workbench, selection, temporary = null, additional = null, launch = () => null,
+function registerRunWidget(vscode, { store, runner, workbench, selection, launch = () => null,
   getMode = () => 'intellij', delay = 200 }) {
   const subscriptions = [];
   let disposed = false, timer, sent;
   const trusted = () => { if (!vscode.workspace.isTrusted) throw Error('Trust this workspace before using run configurations.'); };
 
-  // By type and name; the ones made by running a source stand last.
-  const rows = () => [
-    ...workbench.listRunConfigurations().map(row => ({ id: row.id, name: row.name, type: row.springBoot ? 'spring-boot' : 'application',
-      mainClass: row.mainClass })),
-    ...(additional?.list() || []).map(row => ({ id: row.id, name: row.name, type: row.type })),
-    ...(temporary?.list() || []).map(row => ({ id: row.id, name: row.name, type: 'application', temporary: true, mainClass: row.mainClass }))
-  ].sort((a, b) => Number(a.temporary === true) - Number(b.temporary === true) ||
-    TYPE_ORDER.indexOf(a.type) - TYPE_ORDER.indexOf(b.type) || a.name.localeCompare(b.name));
+  // As in the dialog, with the ones made by running a source last.
+  const rows = () => store.list().map(({ id, name, type, folder, temporary, values }) => ({ id, name, type, ...(folder && { folder }), ...(temporary && { temporary }),
+    ...(values.mainClass && { mainClass: values.mainClass }) })).sort((a, b) => Number(a.temporary === true) - Number(b.temporary === true));
 
   // The file in front, also while the focus is in a tool window.
   const document = () => {
@@ -70,30 +64,23 @@ function registerRunWidget(vscode, { workbench, selection, temporary = null, add
     if (id === null) return context
       ? vscode.commands.executeCommand(debug ? 'rocketbrain.java.debugContextConfiguration' : 'rocketbrain.java.runContextConfiguration')
       : launch()?.current(debug);
-    const row = find(id);
+    find(id);
     await selection.used(id);
-    if (row.temporary) return launch()?.start(temporary.get(id), debug);
-    if (['application', 'spring-boot'].includes(row.type)) {
-      return vscode.commands.executeCommand(debug ? 'rocketbrain.java.workbench.debug' : 'rocketbrain.java.workbench.run', { id });
-    }
-    return additional.run(id, { debug });
+    // The steps before the launch and the program itself may take long; the widget does not wait for them.
+    void runner.run(id, { debug }).catch(error => vscode.window.showErrorMessage(error.message));
   }
   async function save(id) {
     trusted();
-    const made = temporary?.get(id);
-    if (!made) throw Error('This temporary configuration no longer exists.');
-    const stored = await workbench.saveRunConfiguration({ projectUri: made.projectUri, name: made.name, mainClass: made.mainClass,
-      projectName: made.projectName, args: [], vmArgs: [] });
-    await selection.replace(id, stored.id);
-    temporary.remove(id);
-    return { id: stored.id };
+    const made = await store.read(id);
+    if (!made?.temporary) throw Error('This temporary configuration no longer exists.');
+    const stored = await store.save({ ...made, temporary: false });
+    await selection.replace(id, stored);
+    return { id: stored };
   }
   async function remove(id) {
     trusted();
-    const row = find(id);
-    if (row.temporary) temporary.remove(id);
-    else if (additional?.get(id)) await additional.remove(id);
-    else await workbench.deleteRunConfiguration(id);
+    find(id);
+    await store.remove(id);
     await selection.drop(id);
   }
 
@@ -110,7 +97,7 @@ function registerRunWidget(vscode, { workbench, selection, temporary = null, add
   command(COMMANDS.pin, async ({ id, pinned }) => { find(id); await selection.pin(id, pinned === true); });
   command(COMMANDS.expand, on => selection.expand(on === true));
 
-  for (const listener of [selection.onDidChange(() => later()), temporary?.onDidChange(() => later()), workbench.onDidChange?.(() => later()),
+  for (const listener of [selection.onDidChange(() => later()), store.onDidChange(() => later()), workbench.onDidChange?.(() => later()),
     vscode.window.onDidChangeActiveTextEditor?.(() => later()), vscode.window.tabGroups?.onDidChangeTabs?.(() => later()),
     vscode.workspace.onDidChangeTextDocument?.(event => { if (event.document === document()) later(delay); }),
     vscode.workspace.onDidGrantWorkspaceTrust?.(() => later())]) if (listener) subscriptions.push(listener);

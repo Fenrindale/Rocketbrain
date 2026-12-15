@@ -15,7 +15,7 @@ function sameSource(raw, file) {
 
 // Own DAP transport: the public Java engine still owns Java/JDI semantics.
 class JavaDebugAdapter {
-  constructor(vscode, port, observe = () => {}, output, observeRequest = () => {}, sourceLines, verifiedFieldPort, sourceLinePort, onTemporaryChange = () => {}, consoleEncoding) {
+  constructor(vscode, port, observe = () => {}, output, observeRequest = () => {}, sourceLines, verifiedFieldPort, sourceLinePort, onTemporaryChange = () => {}, consoleEncoding, consoleOptions) {
     this.emitter = new vscode.EventEmitter(); this.onDidSendMessage = this.emitter.event;
     this.buffer = Buffer.alloc(0); this.mutations = new Set(); this.disposed = false; this.observe = observe; this.output = output;
     this.observeRequest = observeRequest;
@@ -26,7 +26,7 @@ class JavaDebugAdapter {
     this.temporaryBreakpoints = new TemporarySourceBreakpoints({
       write: message => this.write(message), publish: message => this.send(message), onChange: onTemporaryChange
     });
-    if (consoleEncoding) this.program = new ProgramConsole({ encoding: consoleEncoding, send: message => this.send(message),
+    if (consoleEncoding) this.program = new ProgramConsole({ encoding: consoleEncoding, options: consoleOptions, send: message => this.send(message),
       write: message => this.write(message), done: () => this.dispose() });
     this.socket = net.connect({ host: '127.0.0.1', port });
     this.socket.on('data', chunk => this.read(chunk));

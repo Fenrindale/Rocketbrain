@@ -1,416 +1,1385 @@
-import type { ICommandService } from '../../platform/commands/common/commands.js';
+import { showStructurePopup } from './rocketbrainProjectStructure.js';
+import type { StructureRow } from './rocketbrainProjectStructure.js';
 
 // BEGIN ROCKETBRAIN RUN CONFIGURATIONS DIALOG
-// Run | Edit Configurations: the Run/Debug Configurations dialog over the configurations the Java extension keeps
-// (rocketbrain.java.runConfigDialog.*). Moved out of rocketbrainTitlebar.ts unchanged; the workbench is its host.
+// Run | Edit Configurations… and Edit configuration templates…: the Run/Debug Configurations dialog laid out as IntelliJ IDEA 2026.3
+// shows it (_local/qa-0165-claude/orig-idea/pages-0300). The dialog keeps its drafts until OK, Apply or Run; the Java extension checks,
+// stores and runs them (rocketbrain.java.runConfigDialog.*, src/java/run-configuration-dialog-vscode.js). Kinds and options without a
+// Rocketbrain run stay where the original has them, unavailable.
 
 export interface RunConfigurationsHost {
-	closeDialog: (() => void) | undefined;
-	readonly disposed: boolean;
 	readonly root: HTMLElement;
-	readonly commands: ICommandService;
+	closeDialog: (() => void) | undefined;
 	element<K extends keyof HTMLElementTagNameMap>(tag: K, className: string): HTMLElementTagNameMap[K];
-	refreshHeaderWidgets(): void;
+}
+export interface RunConfigurationsActions {
+	execute<T>(command: string, request?: unknown): Promise<T>;
+	// A file or a folder chosen in the system's dialog.
+	pick(request: { title: string; folder?: boolean; path?: string }): Promise<string | undefined>;
+	// The run widget and the menus read the configurations again.
+	changed(): void;
+	fail(message: string): void;
+}
+export type RunConfigurationValues = Record<string, unknown>;
+export interface RunConfigurationRow { id: string; type: string; name: string; folder?: string; shared?: string | null; temporary?: boolean; values: RunConfigurationValues }
+export interface RunConfigurationProject { uri: string; name: string; tool: string; jdk: string | null; root: string; buildOnly: boolean }
+export interface RunConfigurationModel {
+	sessionId: string; restricted: boolean; selectedId: string | null; configurations: RunConfigurationRow[]; templates: Record<string, RunConfigurationValues>;
+	projects: RunConfigurationProject[]; jdks: { path: string; version: string; name: string }[]; root: string;
+}
+export interface RunConfigurationStep { kind: string; id?: string; url?: string; command?: string; workingDirectory?: string; packageJson?: string; script?: string; scriptArgs?: string; name?: string }
+export interface RunConfigurationsOptions { selectedId?: string; run?: boolean; debug?: boolean }
+
+const runcCommands = { open: 'rocketbrain.java.runConfigDialog.open', action: 'rocketbrain.java.runConfigDialog.action' };
+
+interface RuncKind { id: string; label: string; icon: string; live?: boolean; rows?: RuncKind[] }
+// The Add New Configuration list of the original, in its order. The groups of the tree follow it too.
+export const runcKinds: readonly RuncKind[] = [
+	{ id: 'application', label: 'Application', icon: 'window', live: true }, { id: 'node-attach', label: 'Attach to Node.js/Chrome', icon: 'debug-disconnect' },
+	{ id: 'compound', label: 'Compound', icon: 'layers', live: true }, { id: 'cypress', label: 'Cypress', icon: 'beaker' },
+	{ id: 'docker', label: 'Docker', icon: 'package', rows: [{ id: 'dockerfile', label: 'Dockerfile', icon: 'file' }, { id: 'docker-image', label: 'Docker Image', icon: 'file-binary' }, { id: 'docker-compose', label: 'Docker Compose', icon: 'files' }] },
+	{ id: 'gradle', label: 'Gradle', icon: 'tools', live: true }, { id: 'groovy', label: 'Groovy', icon: 'symbol-misc' }, { id: 'grunt', label: 'Grunt.js', icon: 'symbol-event' },
+	{ id: 'gulp', label: 'Gulp.js', icon: 'symbol-event' }, { id: 'http', label: 'HTTP Request', icon: 'globe' }, { id: 'jar', label: 'JAR Application', icon: 'file-zip', live: true },
+	{ id: 'scratch', label: 'Java Scratch', icon: 'note' }, { id: 'js-debug', label: 'JavaScript Debug', icon: 'debug-alt' }, { id: 'junit', label: 'JUnit', icon: 'beaker', live: true },
+	{ id: 'kotlin', label: 'Kotlin', icon: 'symbol-keyword' }, { id: 'kotlin-script', label: 'Kotlin script', icon: 'symbol-keyword' }, { id: 'ktor', label: 'Ktor', icon: 'server' },
+	{ id: 'maven', label: 'Maven', icon: 'symbol-namespace', live: true }, { id: 'npm', label: 'npm', icon: 'package', live: true }, { id: 'nwjs', label: 'NW.js', icon: 'window' },
+	{ id: 'openapi', label: 'OpenAPI/Swagger Code Generator', icon: 'symbol-interface' }, { id: 'remote', label: 'Remote JVM Debug', icon: 'remote', live: true },
+	{ id: 'shell', label: 'Shell Script', icon: 'terminal', live: true }, { id: 'spring-boot', label: 'Spring Boot', icon: 'symbol-event', live: true },
+	{ id: 'testng', label: 'TestNG', icon: 'beaker', live: true }, { id: 'xslt', label: 'XSLT', icon: 'code' }];
+const runcKindOf = (type: string) => runcKinds.find(kind => kind.id === type);
+const runcLabel = (type: string) => runcKindOf(type)?.label ?? type;
+// The kinds with the newer form: fields without labels, Modify options and chips.
+const runcNewForm = new Set(['application', 'spring-boot', 'junit', 'maven', 'gradle']);
+const runcBuildKinds = new Set(['build', 'buildProject', 'buildNoCheck']);
+
+const runcText = (value: unknown): string => typeof value === 'string' ? value : '';
+const runcList = <T>(value: unknown): T[] => Array.isArray(value) ? value as T[] : [];
+const runcMap = (value: unknown): Record<string, string> => value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, string> : {};
+const runcMessage = (error: unknown): string => error instanceof Error ? error.message : String(error || 'The configurations could not be read.');
+export function runcUniqueName(base: string, taken: readonly string[]): string {
+	if (!taken.includes(base)) return base;
+	for (let count = 1; ; count++) if (!taken.includes(`${base} (${count})`)) return `${base} (${count})`;
+}
+// The environment field: the .env files, then NAME=value, with ; between them.
+export function runcEnvText(env: Record<string, string>, files: readonly string[]): string {
+	return [...files, ...Object.entries(env).map(([name, value]) => `${name}=${value.replace(/[;\\]/g, found => `\\${found}`)}`)].join(';');
+}
+export function runcEnvParse(text: string): { env: Record<string, string>; envFiles: string[] } {
+	const env: Record<string, string> = {}, envFiles: string[] = [];
+	for (const part of text.split(/(?<!\\);/)) {
+		const item = part.trim(), at = item.indexOf('=');
+		if (!item) continue;
+		if (at > 0) env[item.slice(0, at).trim()] = item.slice(at + 1).replace(/\\([;\\])/g, '$1');
+		else envFiles.push(item);
+	}
+	return { env, envFiles };
+}
+// What the program to debug is started with, for the JDK chosen.
+export function runcRemoteArguments(jdk: string, port: string): string {
+	const options = `transport=dt_socket,server=y,suspend=n,address=${jdk === '9' ? `*:${port}` : port}`;
+	return jdk === '9' || jdk === '5' ? `-agentlib:jdwp=${options}` : jdk === '1.4' ? `-Xdebug -Xrunjdwp:${options}` : `-Xnoagent -Djava.compiler=NONE -Xdebug -Xrunjdwp:${options}`;
+}
+export function runcStepLabel(step: RunConfigurationStep, name: (id: string) => string): string {
+	switch (step.kind) {
+		case 'build': return 'Build';
+		case 'buildProject': return 'Build Project';
+		case 'buildNoCheck': return 'Build, no error check';
+		case 'configuration': return `Run '${name(step.id ?? '')}'`;
+		case 'browser': return `Launch Web Browser: ${step.url ?? ''}`;
+		case 'npm': return `Run npm script '${step.script ?? ''}'`;
+		case 'maven': return `Run Maven Goal '${step.command ?? ''}'`;
+		case 'gradle': return `Run Gradle task '${step.command ?? ''}'`;
+		default: return `Build '${step.name ?? ''}' artifact`;
+	}
+}
+const runcStepIcon = (kind: string) => ({ configuration: 'play', browser: 'globe', npm: 'package', maven: 'symbol-namespace', gradle: 'tools' } as Record<string, string>)[kind] ?? 'tools';
+
+// One row of Add Run Options. `row` shows a part of the form, `flag` is a value turned on or off, `choice` a value from a list; `build` and
+// `before` are the Before launch tasks. A row with none of them has no Rocketbrain function: `mark` is its recorded check mark and
+// `chip` says that the original shows it as a chip.
+interface RuncOption {
+	id: string; label: string; about: string; keys?: string; detail?: string; row?: string; flag?: string; choice?: { key: string; rows: [string, string][] };
+	build?: boolean; before?: boolean; mark?: boolean; chip?: boolean; arrow?: boolean;
+}
+const runcOption = (id: string, label: string, about: string, more: Partial<RuncOption> = {}): RuncOption => ({ id, label, about, ...more });
+const runcFixed = (option: RuncOption, mark = false, chip = false): RuncOption => ({ id: option.id, label: option.label, about: option.about, keys: option.keys, detail: option.detail, mark, chip });
+const runcMultiple = runcOption('allowMultiple', 'Allow multiple instances', 'Starts one more copy while another runs, instead of stopping the first.', { keys: 'Alt+U', flag: 'allowMultiple' });
+const runcEnvironment = runcOption('env', 'Environment variables', 'Variables the program starts with, and .env files to read more from.', { keys: 'Alt+E', row: 'env' });
+const runcRedirect = runcOption('redirect', 'Redirect input', 'The program reads its standard input from a file.', { row: 'redirect' });
+const runcWorkingDirectory = runcOption('workingDirectory', 'Working directory', 'The folder the program starts in.', { keys: 'Alt+W', row: 'workingDirectory' });
+const runcNoBuild = runcOption('noBuild', 'Do not build before run', 'Starts without building the project first.', { build: true });
+const runcModule = runcOption('module', 'Use classpath of module', 'The classes and libraries of the chosen module make the class path.', { keys: 'Alt+O', mark: true });
+const runcClasspath = runcOption('classpath', 'Modify classpath', 'Puts more entries on the class path, or leaves some out.', { row: 'classpath' });
+const runcProvided = runcOption('provided', 'Add dependencies with “provided” scope to classpath', 'Libraries the build marks as provided are on the class path too.');
+const runcImplicit = runcOption('implicit', 'Implicitly declared class', 'Runs a source file whose class has no declaration.');
+const runcModulePath = runcOption('noModulePath', 'Do not use --module-path option', 'Modules go on the class path instead of the module path.', { flag: 'noModulePath' });
+const runcShorten = runcOption('shorten', 'Shorten command line', 'How a class path too long for the command line is handed over.', { row: 'shorten' });
+const runcVm = runcOption('vmArgs', 'Add VM options', 'Options for the Java virtual machine.', { keys: 'Alt+V', row: 'vmArgs' });
+const runcLogs = [runcOption('logs', 'Specify logs to be shown in the console', 'Shows log files in tabs beside the console.'),
+	runcOption('saveOutput', 'Save console output to file', 'Writes what the console shows to a file as well.', { row: 'saveOutput' }),
+	runcOption('showStdout', 'Show console when a message is printed to stdout', 'Brings the console to the front when the program writes to its output.', { flag: 'showStdout' }),
+	runcOption('showStderr', 'Show console when a message is printed to stderr', 'Brings the console to the front when the program writes an error.', { flag: 'showStderr' })];
+const runcCoverage = [runcOption('coverageInclude', 'Specify classes and packages', 'Measures coverage for these classes and packages only.'),
+	runcOption('coverageExclude', 'Exclude classes and packages', 'Leaves these classes and packages out of the coverage.')];
+const runcAddBefore = runcOption('before', 'Add before launch task', 'Things done before the start, such as a build or another configuration.', { before: true });
+const runcBeforeRows = [runcOption('activate', 'Open run/debug tool window when started', 'Shows the Run or Debug tool window when it starts.', { flag: 'activate' }),
+	runcOption('focus', 'Focus run/debug tool window when started', 'Moves the keyboard focus to that tool window when it starts.', { flag: 'focus' }),
+	runcOption('showSettings', 'Show the run/debug configuration settings before start', 'Opens this dialog before every start.', { flag: 'showSettings' })];
+
+export function runcOptionGroups(type: string): [string, RuncOption[]][] {
+	const before = [runcAddBefore, ...runcBeforeRows];
+	switch (type) {
+		case 'application': return [['Operating System', [runcMultiple, runcEnvironment, runcRedirect]],
+			['Java', [runcNoBuild, runcModule, runcClasspath, runcFixed(runcProvided), runcFixed(runcImplicit), runcModulePath, runcShorten, runcVm]],
+			['Logs', runcLogs], ['Code Coverage', runcCoverage], ['Before Launch', before]];
+		case 'spring-boot': return [['Spring', [runcOption('profiles', 'Active profiles', 'The Spring profiles the application starts with.', { row: 'profiles' }),
+			runcOption('debugOutput', 'Enable debug output', 'Spring Boot reports how it configured itself.', { keys: 'Alt+D', detail: '-Ddebug', flag: 'debugOutput' }),
+			runcOption('hideBanner', 'Hide banner', 'The application starts without its banner.', { keys: 'Alt+H', detail: '-Dspring.main.banner-mode=OFF', flag: 'hideBanner' }),
+			runcFixed(runcOption('scheduled', 'Enable Scheduled Debugger', 'Debugs scheduled tasks one at a time.', { keys: 'Alt+S', detail: '-agentpath:…/libshared.so' })),
+			runcOption('noOptimization', 'Disable launch optimization', 'Starts the JVM without the options that make it start faster.', { keys: 'Alt+Z', detail: '-XX:TieredStopAtLevel=1 -noverify', flag: 'noOptimization' }),
+			runcOption('properties', 'Override configuration properties', 'Values that replace those of the application properties.', { keys: 'Alt+P', row: 'properties' })]],
+			['Operating System', [runcMultiple, runcWorkingDirectory, runcEnvironment]],
+			['Java', [runcNoBuild, runcModule, runcClasspath, runcVm, runcOption('args', 'Program arguments', 'Arguments handed to the main method.', { keys: 'Alt+R', row: 'args' }), runcFixed(runcProvided, true, true), runcShorten]],
+			['Logs', runcLogs], ['Code Coverage', runcCoverage], ['Before Launch', before]];
+		case 'junit': return [['Operating System', [runcMultiple, runcEnvironment]],
+			['Java', [runcNoBuild, runcModule, runcFixed(runcClasspath), runcFixed(runcShorten), runcFixed(runcModulePath), runcVm]],
+			['Tests', [{ ...runcOption('search', 'Search for tests', 'Where tests of the chosen kind are looked for.', { detail: 'In single module', arrow: true }), chip: true },
+				runcOption('repeat', 'Repeat', 'How often the tests run.', { detail: 'Once', arrow: true }), runcOption('fork', 'Fork mode', 'Whether the tests run in more than one JVM.', { detail: 'None', arrow: true }),
+				runcFixed(runcOption('async', 'Print async stack trace for exceptions', 'Adds where an asynchronous call came from to stack traces.'), true, true)]],
+			['Logs', runcLogs.map(option => runcFixed(option))], ['Code Coverage', runcCoverage], ['Before Launch', before]];
+		case 'maven': return [['Operating System', [runcMultiple]],
+			['Maven', [runcOption('userSettings', 'User settings', 'The settings.xml Maven reads.', { keys: 'Alt+R', row: 'userSettings' }),
+				runcOption('localRepository', 'Local repository', 'The folder Maven keeps downloaded artifacts in.', { keys: 'Alt+L', row: 'localRepository' }),
+				runcOption('threads', 'Thread count', 'How many modules Maven builds at once.', { keys: 'Alt+T', row: 'threads' }),
+				runcOption('multiModule', 'Multi Module Directory', 'The folder of the parent project.', { keys: 'Alt+M', row: 'multiModule' }),
+				runcOption('stackTraces', 'Print exception stack traces', 'Maven shows the stack trace of an error.', { keys: 'Alt+E', flag: 'stackTraces' }),
+				runcOption('updateSnapshots', 'Always update snapshots', 'Maven downloads snapshot versions again.', { keys: 'Alt+S', flag: 'updateSnapshots' }),
+				runcOption('nonRecursive', 'Execute goals non recursively', 'The goals run for this project and not its modules.', { keys: 'Alt+G', flag: 'nonRecursive' }),
+				runcOption('offline', 'Work offline', 'Maven does not download anything.', { keys: 'Alt+O', flag: 'offline' }),
+				runcOption('checksum', 'Checksum policy', 'What happens when a checksum does not match.', { choice: { key: 'checksum', rows: [['', 'No Global Policy'], ['fail', 'Fail'], ['warn', 'Warn']] } }),
+				runcOption('failPolicy', 'Multi-project build fail policy', 'What happens when a module fails.', { choice: { key: 'failPolicy', rows: [['', 'Default'], ['fast', 'Fail Fast'], ['end', 'Fail At End'], ['never', 'Never Fail']] } })]],
+			['Java', [runcOption('jre', 'JRE', 'The JDK Maven runs with.', { keys: 'Alt+J', row: 'jre' }), runcEnvironment, runcVm,
+				runcOption('properties', 'Properties', 'Values handed to Maven with -D.', { keys: 'Alt+R', row: 'properties' }),
+				runcOption('skipTests', 'Skip Tests', 'Maven does not run the tests.', { keys: 'Alt+T', flag: 'skipTests' }),
+				runcFixed(runcOption('workspace', 'Resolve Workspace artifacts', 'Modules of the project are taken from their folders.', { keys: 'Alt+W' }))]],
+			['Logs', runcLogs], ['Before Launch', before]];
+		case 'gradle': return [['Operating System', [runcMultiple]], ['Java', [runcVm]], ['Logs', runcLogs], ['Code Coverage', runcCoverage],
+			['Gradle', [runcFixed(runcOption('debugScripts', 'Debug Gradle scripts', 'Stops at breakpoints in the build scripts.'), true, true),
+				...[['Debug forked Gradle tasks in separate debug tabs', 'Each forked task gets its own tab.'], ['Debug all Gradle tasks on the execution graph', 'Every task of the build can be debugged.'],
+					['Run as test', 'The tasks are shown as tests.'], ['Debugging disabled', 'The tasks run without the debugger.'], ['Profiling disabled', 'The tasks run without the profiler.'],
+					['Coverage disabled', 'The tasks run without coverage.']].map(([label, about], index) => runcOption(`gradle${index}`, label, about))]],
+			['Before Launch', [...runcBeforeRows, runcAddBefore]]];
+		default: return [];
+	}
+}
+const runcOptionsOf = (type: string) => runcOptionGroups(type).flatMap(([, rows]) => rows);
+// Rows of the form that a new configuration of a kind shows.
+const runcDefaultRows: Record<string, string[]> = { application: ['env'], 'spring-boot': ['profiles'], junit: ['env', 'vmArgs'], maven: ['jre'] };
+// What a row of the form is back to when Add Run Options takes it away.
+const runcReset: Record<string, RunConfigurationValues> = {
+	vmArgs: { vmArgs: '' }, args: { args: '' }, env: { env: {}, envFiles: [], parentEnv: true }, redirect: { redirect: false, input: '' }, workingDirectory: { workingDirectory: '' },
+	classpath: { changeClasspath: false, classpath: [] }, shorten: { shorten: '' }, saveOutput: { saveOutput: false, outputFile: '' }, profiles: { profiles: '' }, properties: { properties: [] },
+	userSettings: { userSettings: '' }, localRepository: { localRepository: '' }, threads: { threads: '' }, multiModule: { multiModule: '' }, jre: { jre: '' } };
+const runcShows: Record<string, (values: RunConfigurationValues) => boolean> = {
+	vmArgs: values => Boolean(values.vmArgs), args: values => Boolean(values.args), redirect: values => values.redirect === true, workingDirectory: values => Boolean(values.workingDirectory),
+	env: values => Object.keys(runcMap(values.env)).length > 0 || runcList(values.envFiles).length > 0 || values.parentEnv === false,
+	classpath: values => values.changeClasspath === true || runcList(values.classpath).length > 0, shorten: values => Boolean(values.shorten), saveOutput: values => values.saveOutput === true,
+	profiles: values => Boolean(values.profiles), properties: values => runcList(values.properties).length > 0, userSettings: values => Boolean(values.userSettings),
+	localRepository: values => Boolean(values.localRepository), threads: values => Boolean(values.threads), multiModule: values => Boolean(values.multiModule), jre: values => Boolean(values.jre) };
+const runcShownRows = (type: string, values: RunConfigurationValues) => new Set([...runcDefaultRows[type] ?? [],
+	...runcOptionsOf(type).filter(option => option.row && runcShows[option.row]?.(values)).map(option => option.row!)]);
+// The chips stand in the order they were turned on; Open run/debug tool window comes first, as in the original.
+const runcChipsOf = (type: string, values: RunConfigurationValues): string[] => {
+	const on = runcOptionsOf(type).filter(option => option.chip || option.flag && values[option.flag] === true || option.choice && values[option.choice.key]);
+	return [...on.filter(option => option.id === 'activate'), ...on.filter(option => option.id !== 'activate')].map(option => option.id);
+};
+
+interface RuncDraft {
+	key: string; id?: string; type: string; name: string; folder: string; temporary: boolean; values: RunConfigurationValues;
+	store: boolean; shared: string | null; place: string; changed: boolean; shown: Set<string>; before: boolean; chips: string[];
+}
+const runcDraft = (row: RunConfigurationRow, key = row.id): RuncDraft => {
+	const values = structuredClone(row.values ?? {});
+	return { key, id: row.id || undefined, type: row.type, name: row.name, folder: row.folder ?? '', temporary: row.temporary === true, values, store: Boolean(row.shared), shared: row.shared ?? null,
+		place: '', changed: false, shown: runcShownRows(row.type, values), before: runcList<RunConfigurationStep>(values.steps).some(step => step.kind !== 'build'), chips: runcChipsOf(row.type, values) };
+};
+const runcSteps = (draft: RuncDraft) => runcList<RunConfigurationStep>(draft.values.steps);
+const runcFileName = (name: string) => name.trim().replace(/[<>:"/\\|?*\u0000-\u001f]/g, '_') || 'configuration';
+
+interface RuncMacro { name: string; about: string; asks?: boolean; preview: string }
+interface RuncClass { name: string; projectName?: string; module?: string; projectUri?: string }
+interface RuncChoice { label: string; detail?: string; right?: string; value: string; data?: unknown }
+
+// A dialog on top of Run/Debug Configurations: the title, the body, then OK and Cancel.
+function runcChild<T>(host: RunConfigurationsHost, options: { title: string; width: number; height?: number; ok?: string; help?: boolean; className?: string },
+	build: (body: HTMLElement, ok: HTMLButtonElement, finish: (value?: T) => void) => { focus?: HTMLElement; read: () => T | undefined }): Promise<T | undefined> {
+	const document = host.root.ownerDocument, previous = document.activeElement as HTMLElement | null, outer = host.closeDialog;
+	const backdrop = host.element('div', 'rb-dialog-backdrop rb-runc-child-backdrop'), dialog = host.element('div', `rb-ps-dialog rb-runc-child${options.className ? ` ${options.className}` : ''}`);
+	dialog.setAttribute('role', 'dialog'); dialog.setAttribute('aria-modal', 'true'); dialog.setAttribute('aria-label', options.title);
+	dialog.style.width = `min(${options.width}px, calc(100vw - 16px))`;
+	if (options.height) dialog.style.height = `min(${options.height}px, calc(100vh - 16px))`;
+	const title = host.element('div', 'rb-ps-title rb-runc-title'), body = host.element('div', 'rb-runc-child-body'), footer = host.element('div', 'rb-ps-footer rb-runc-footer');
+	const ok = host.element('button', 'rb-ps-button rb-ps-primary'), cancel = host.element('button', 'rb-ps-button');
+	title.textContent = options.title; ok.type = cancel.type = 'button'; ok.textContent = options.ok ?? 'OK'; cancel.textContent = 'Cancel';
+	if (options.help) { const help = host.element('button', 'rb-ps-help codicon codicon-question'); help.type = 'button'; help.disabled = true; help.setAttribute('aria-label', 'Help'); footer.append(help); }
+	footer.append(ok, cancel);
+	dialog.append(title, body, footer); backdrop.append(dialog); host.root.append(backdrop);
+	return new Promise(resolve => {
+		let finished = false;
+		const finish = (value?: T) => {
+			if (finished) return;
+			finished = true;
+			if (host.closeDialog === close) host.closeDialog = outer;
+			backdrop.remove(); previous?.focus?.(); resolve(value);
+		};
+		const close = () => finish();
+		host.closeDialog = close;
+		const { focus, read } = build(body, ok, finish);
+		const accept = () => { if (ok.disabled) return; const value = read(); if (value !== undefined) finish(value); };
+		ok.addEventListener('click', accept); cancel.addEventListener('click', close);
+		dialog.addEventListener('keydown', event => {
+			const target = event.target as HTMLElement;
+			if (event.key === 'Escape') close();
+			else if (event.key === 'Enter' && !target.matches('button, textarea')) { event.preventDefault(); accept(); }
+			else if (event.key === 'Tab') runcTrap(dialog, event);
+			else { event.stopPropagation(); return; }
+			event.stopPropagation();
+		});
+		(focus ?? ok).focus();
+	});
+}
+// Tab goes round inside the dialog.
+function runcTrap(dialog: HTMLElement, event: KeyboardEvent): void {
+	const stops = [...dialog.querySelectorAll<HTMLElement>('button, input, textarea, [tabindex="0"]')].filter(item => !(item as HTMLButtonElement).disabled && item.tabIndex >= 0 && item.getClientRects().length);
+	const edge = event.shiftKey ? stops[0] : stops.at(-1);
+	if (!stops.length || dialog.ownerDocument.activeElement !== edge) return;
+	event.preventDefault();
+	(event.shiftKey ? stops.at(-1) : stops[0])?.focus();
 }
 
-export interface RunConfigurationDialogState {
-	sessionId: string; selectedId: string | null; restricted: boolean; busy: boolean;
-	configurations: { id: string; name: string; type: string; dirty: boolean; created: boolean; temporary?: boolean; invalid: boolean }[];
-	selected: { id: string; type: string; name: string; projectUri: string; mainClass: string;
-		projectName: string; javaHome: string; args: string[]; vmArgs: string[]; created: boolean; temporary?: boolean;
-		testKind: string; className: string; methodName: string; packageName: string; taskName: string;
-		buildTaskChoices: { id: string; name: string; tool: string }[];
-		springProfiles: string[]; springProfileSource: string;
-		environmentKeys: string[]; beforeLaunch: { tool?: string; name?: string } | null; beforeLaunchTaskId: string | null;
-		beforeLaunchChoices: { id: string; name: string; tool: string }[] } | null;
-	templates: { id: string; label: string; create: boolean; reason?: string }[];
-	projects: { uri: string; name: string; tool: string; jdk: string | null; buildOnly: boolean }[];
-	problem: { step: string; message: string } | null;
-	lastApply: { attempted: number; applied: number; partial: boolean } | null;
-	actions: { add: boolean; apply: boolean; ok: boolean; run: boolean; debug: boolean; saveTemporary?: boolean; cancel: boolean };
-}
-
-export function openRunConfigurationsDialog(host: RunConfigurationsHost, options?: { selectedId?: string }): void {
-	if (host.closeDialog || host.disposed) return;
-	const document = host.root.ownerDocument;
-	const previous = document.activeElement as HTMLElement | null;
-	const backdrop = host.element('div', 'rb-clone-backdrop');
-	const dialog = host.element('div', 'rb-clone-dialog rb-run-config-dialog');
-	dialog.setAttribute('role', 'dialog');
-	dialog.setAttribute('aria-modal', 'true');
-	dialog.setAttribute('aria-label', 'Run/Debug Configurations');
-	const header = host.element('div', 'rb-clone-header');
-	const title = host.element('h2', 'rb-clone-title'); title.textContent = 'Run/Debug Configurations';
-	const closeButton = host.element('button', 'rb-clone-close');
-	closeButton.type = 'button'; closeButton.textContent = '×'; closeButton.setAttribute('aria-label', 'Close');
-	header.append(title, closeButton);
-	const body = host.element('div', 'rb-clone-body');
-	const sidebar = host.element('div', 'rb-run-config-sidebar');
-	const content = host.element('div', 'rb-run-config-content');
-	body.append(sidebar, content);
-	const footer = host.element('div', 'rb-clone-footer');
-	const status = host.element('div', 'rb-clone-status');
-	status.setAttribute('role', 'status'); status.setAttribute('aria-live', 'polite');
-	const actions = host.element('div', 'rb-clone-actions');
-	footer.append(status, actions); dialog.append(header, body, footer);
-	backdrop.append(dialog); host.root.append(backdrop);
-	let state: RunConfigurationDialogState | undefined;
-	let closed = false, working = false, error = '', choosingTemplate = false;
-	let fields: Record<string, HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement> | undefined;
-	const finish = () => {
-		if (closed) return;
-		closed = true; host.closeDialog = undefined; backdrop.remove(); previous?.focus?.();
-		void host.refreshHeaderWidgets();
-	};
-	const command = async (action: string, extra: Record<string, unknown> = {}) => {
-		if (!state) throw Error('Run configurations are still loading.');
-		return host.commands.executeCommand<RunConfigurationDialogState | { closed: true }>(
-			'rocketbrain.java.runConfigDialog.action', { sessionId: state.sessionId, action, ...extra });
-	};
-	const button = (label: string, onClick: () => void, primary = false) => {
-		const control = host.element('button', 'rb-clone-button' + (primary ? ' rb-clone-primary' : ''));
-		control.type = 'button'; control.textContent = label; control.addEventListener('click', onClick);
-		return control;
-	};
-	const statusMessage = () => {
-		const message = error || state?.problem?.message || (state?.lastApply?.partial
-			? 'Some changes were applied. Review the remaining edits before continuing.'
-			: state?.restricted ? 'Trust this workspace before editing run configurations.' : '');
-		status.textContent = message;
-		status.classList.toggle('rb-clone-error', Boolean(error || state?.problem));
-	};
-	const flushFields = async () => {
-		if (!state?.selected || !fields) return;
-		const selected = state.selected;
-		if (['junit', 'testng', 'maven', 'gradle'].includes(selected.type)) {
-			const values = ['junit', 'testng'].includes(selected.type)
-				? { name: fields.name.value, projectUri: fields.projectUri.value,
-					testKind: fields.testKind.value, className: fields.className.value,
-					methodName: fields.methodName.value, packageName: fields.packageName.value }
-				: { name: fields.name.value, projectUri: fields.projectUri.value, taskName: fields.taskName.value };
-			const old = ['junit', 'testng'].includes(selected.type)
-				? { name: selected.name, projectUri: selected.projectUri, testKind: selected.testKind,
-					className: selected.className, methodName: selected.methodName, packageName: selected.packageName }
-				: { name: selected.name, projectUri: selected.projectUri, taskName: selected.taskName };
-			if (JSON.stringify(values) !== JSON.stringify(old)) {
-				const result = await command('edit', { values });
-				if (result && !('closed' in result)) state = { ...result, sessionId: state.sessionId };
+// Add Run Options: the groups of options with their marks; it stays open while options are turned on and off, and the line at the
+// bottom says what the chosen one does.
+function runcOptionsPopup(host: RunConfigurationsHost, groups: [string, RuncOption[]][], anchor: { x: number; y: number },
+	state: { on(option: RuncOption): boolean; live(option: RuncOption): boolean; detail(option: RuncOption): string | undefined; toggle(option: RuncOption): void; choose(option: RuncOption, value: string): void }): () => void {
+	const document = host.root.ownerDocument, view = document.defaultView!, previous = document.activeElement as HTMLElement | null;
+	const popup = host.element('div', 'rb-runc-options'), list = host.element('div', 'rb-runc-options-list'), about = host.element('div', 'rb-runc-options-about');
+	const title = host.element('div', 'rb-runc-options-title');
+	title.textContent = 'Add Run Options';
+	popup.setAttribute('role', 'dialog'); popup.setAttribute('aria-label', 'Add Run Options'); list.setAttribute('role', 'listbox'); list.setAttribute('aria-label', 'Add Run Options'); list.tabIndex = 0;
+	popup.append(title, list, about);
+	let items: { option: RuncOption; row: HTMLElement }[] = [], selected = -1, closed = false, child: Promise<string | undefined> | undefined;
+	const draw = () => {
+		list.replaceChildren(); items = [];
+		groups.forEach(([heading, options], index) => {
+			if (index) list.append(host.element('div', 'rb-runc-options-line'));
+			const head = host.element('div', 'rb-runc-options-heading'); head.textContent = heading; list.append(head);
+			for (const option of options) {
+				const row = host.element('div', 'rb-runc-options-row'), mark = host.element('span', 'rb-runc-options-mark codicon codicon-check'), label = host.element('span', 'rb-runc-options-label');
+				const live = state.live(option), detail = state.detail(option);
+				row.setAttribute('role', 'option'); row.setAttribute('aria-checked', String(state.on(option))); row.setAttribute('aria-disabled', String(!live));
+				row.id = `rb-runc-option-${option.id}`; label.textContent = option.label; mark.style.visibility = state.on(option) ? 'visible' : 'hidden';
+				row.append(mark, label);
+				if (detail) { const text = host.element('span', 'rb-runc-options-detail'); text.textContent = detail; row.append(text); }
+				if (option.keys) { const keys = host.element('span', 'rb-runc-options-keys'); keys.textContent = option.keys; row.append(keys); }
+				if (option.choice || option.arrow) row.append(host.element('span', 'rb-runc-options-arrow codicon codicon-chevron-right'));
+				const index = items.length;
+				row.addEventListener('mousemove', () => { if (selected !== index) select(index); });
+				row.addEventListener('click', () => { select(index); accept(); });
+				items.push({ option, row }); list.append(row);
 			}
+		});
+		select(Math.max(0, selected), false);
+	};
+	const select = (index: number, scroll = true) => {
+		if (!items[index]) return;
+		selected = index;
+		items.forEach(({ row }, position) => row.setAttribute('aria-selected', String(position === index)));
+		list.setAttribute('aria-activedescendant', items[index].row.id);
+		about.textContent = items[index].option.about;
+		if (scroll) items[index].row.scrollIntoView?.({ block: 'nearest' });
+	};
+	const accept = () => {
+		const item = items[selected];
+		if (!item || !state.live(item.option)) return;
+		if (item.option.choice) {
+			const box = item.row.getBoundingClientRect(), choice = item.option.choice;
+			child = showStructurePopup(host, choice.rows.map(([value, label]) => ({ id: value || '-', label })), { x: popup.getBoundingClientRect().right - 2, y: box.top },
+				{ label: item.option.label, selected: state.detail(item.option) ? choice.rows.find(([, label]) => label === state.detail(item.option))?.[0] || '-' : '-', submenu: true });
+			void child.then(value => { child = undefined; if (value !== undefined && !closed) { state.choose(item.option, value === '-' ? '' : value); draw(); list.focus(); } });
 			return;
 		}
-		const values: Record<string, string | string[]> = {
-			name: fields.name.value, javaHome: fields.javaHome.value,
-			args: fields.args.value.split(/\r?\n/).filter(value => value.length > 0),
-			vmArgs: fields.vmArgs.value.split(/\r?\n/).filter(value => value.length > 0),
-		};
-		if (selected.type !== 'spring-boot' || selected.created) {
-			values.projectUri = fields.projectUri.value;
-			values.mainClass = fields.mainClass.value;
-			values.projectName = fields.projectName.value;
-		}
-		const old = { name: selected.name, javaHome: selected.javaHome,
-			args: selected.args, vmArgs: selected.vmArgs,
-			...(selected.type === 'spring-boot' && !selected.created ? {} : { projectUri: selected.projectUri,
-				mainClass: selected.mainClass, projectName: selected.projectName }) };
-		if (JSON.stringify(values) !== JSON.stringify(old)) {
-			const result = await command('edit', { values });
-			if (result && !('closed' in result)) state = { ...result, sessionId: state.sessionId };
-		}
-		if (selected.type === 'spring-boot' && selected.created && fields.springProfiles && fields.springProfileSource) {
-			const profiles = fields.springProfiles.value.split(',').map(value => value.trim()).filter(Boolean);
-			const profileSource = fields.springProfileSource.value;
-			if (JSON.stringify(profiles) !== JSON.stringify(selected.springProfiles) || profileSource !== selected.springProfileSource) {
-				const result = await command('setSpringProfiles', { profiles, profileSource });
-				if (result && !('closed' in result)) state = { ...result, sessionId: state.sessionId };
-			}
-		}
+		state.toggle(item.option); draw();
 	};
-	const perform = async (action: string, extra: Record<string, unknown> = {}, flush = true) => {
-		if (closed || working || !state) return;
-		working = true; error = ''; statusMessage();
-		try {
-			if (flush) await flushFields();
-			const result = await command(action, extra);
-			if (closed) return;
-			if (result && 'closed' in result) { finish(); return; }
-			if (result) state = { ...result, sessionId: state.sessionId };
-		} catch (failure) { error = failure instanceof Error ? failure.message : String(failure); }
-		finally { working = false; if (!closed) render(); }
+	const finish = () => {
+		if (closed) return;
+		closed = true;
+		document.removeEventListener('pointerdown', outside, true);
+		popup.remove(); previous?.focus?.();
 	};
-	const cancel = async () => {
-		if (closed || working) return;
-		if (state) {
-			try { await command('cancel'); }
-			catch { /* Closing the local view is still safe if its session expired. */ }
-		}
-		finish();
-	};
-	host.closeDialog = () => { void cancel(); };
-	const row = (label: string, control: HTMLElement) => {
-		const wrapper = host.element('label', 'rb-run-config-field');
-		const caption = host.element('span', 'rb-run-config-label'); caption.textContent = label;
-		wrapper.append(caption, control); return wrapper;
-	};
-	const input = (name: string, value: string, tag: 'input' | 'textarea' = 'input') => {
-		const control = host.element(tag, 'rb-run-config-input');
-		control.value = value || ''; control.setAttribute('aria-label', name);
-		return control;
-	};
-	const showTemplates = async () => {
-		if (!state || working || !state.actions.add) return;
-		working = true; error = '';
-		try { await flushFields(); choosingTemplate = true; }
-		catch (failure) { error = failure instanceof Error ? failure.message : String(failure); }
-		finally {
-			working = false; render();
-			if (choosingTemplate) document.defaultView?.requestAnimationFrame(() =>
-				sidebar.querySelector<HTMLElement>('.rb-run-config-template-chooser button:not([disabled])')?.focus());
-		}
-	};
-	const render = () => {
-		sidebar.replaceChildren(); content.replaceChildren(); actions.replaceChildren(); fields = undefined;
-		if (!state) { const loading = host.element('p', 'rb-run-config-note'); loading.textContent = 'Loading configurations…'; content.append(loading); statusMessage(); return; }
-		const tools = host.element('div', 'rb-run-config-tools');
-		const add = button('+', () => { void showTemplates(); });
-		add.title = 'Add configuration'; add.setAttribute('aria-label', 'Add configuration'); add.disabled = !state.actions.add;
-		const duplicate = button('⧉', () => { void perform('duplicate'); });
-		duplicate.title = 'Duplicate'; duplicate.setAttribute('aria-label', 'Duplicate'); duplicate.disabled = !state.selected || state.restricted;
-		const remove = button('−', () => { void perform('remove'); });
-		remove.title = 'Remove'; remove.setAttribute('aria-label', 'Remove'); remove.disabled = !state.selected || state.restricted;
-		duplicate.disabled = !state.selected || Boolean(state.selected.temporary) || state.restricted;
-		tools.append(add, duplicate, remove); sidebar.append(tools);
-		if (choosingTemplate) {
-			const chooser = host.element('div', 'rb-run-config-template-chooser');
-			for (const template of state.templates || []) {
-				const choice = button(template.label, () => { choosingTemplate = false; void perform('add', { template: template.id }, false); });
-				choice.className = 'rb-run-config-tree-item'; choice.disabled = !template.create;
-				choice.title = template.reason || template.label; choice.setAttribute('aria-label', `Add ${template.label}`);
-				chooser.append(choice);
-			}
-			sidebar.append(chooser);
-		}
-		const application = host.element('div', 'rb-run-config-tree-heading'); application.textContent = 'Application'; sidebar.append(application);
-		for (const configuration of state.configurations.filter(item => item.type === 'application' && !item.temporary)) {
-			const item = button(configuration.name + (configuration.dirty ? ' *' : ''), () => {
-				void perform('select', { id: configuration.id });
-			});
-			item.className = 'rb-run-config-tree-item' + (configuration.id === state.selectedId ? ' rb-run-config-selected' : '');
-			item.setAttribute('aria-label', configuration.name);
-			sidebar.append(item);
-		}
-		const spring = state.configurations.filter(item => item.type === 'spring-boot');
-		if (spring.length) {
-			const springHeading = host.element('div', 'rb-run-config-tree-heading'); springHeading.textContent = 'Spring Boot'; sidebar.append(springHeading);
-			for (const configuration of spring) {
-				const item = button(configuration.name + (configuration.dirty ? ' *' : ''), () => {
-					void perform('select', { id: configuration.id });
-				});
-				item.className = 'rb-run-config-tree-item' + (configuration.id === state.selectedId ? ' rb-run-config-selected' : '');
-				item.setAttribute('aria-label', configuration.name); sidebar.append(item);
-			}
-		}
-		for (const [kind, label] of [['junit', 'JUnit'], ['testng', 'TestNG'],
-			['maven', 'Maven'], ['gradle', 'Gradle']] as const) {
-			const configured = state.configurations.filter(item => item.type === kind);
-			if (!configured.length) continue;
-			const group = host.element('div', 'rb-run-config-tree-heading'); group.textContent = label; sidebar.append(group);
-			for (const configuration of configured) {
-				const item = button(configuration.name + (configuration.dirty ? ' *' : ''), () => {
-					void perform('select', { id: configuration.id });
-				});
-				item.className = 'rb-run-config-tree-item' + (configuration.id === state.selectedId ? ' rb-run-config-selected' : '');
-				item.setAttribute('aria-label', configuration.name); sidebar.append(item);
-			}
-		}
-		const temporary = state.configurations.filter(item => item.temporary);
-		if (temporary.length) {
-			const temporaryHeading = host.element('div', 'rb-run-config-tree-heading'); temporaryHeading.textContent = 'Temporary'; sidebar.append(temporaryHeading);
-			for (const configuration of temporary) {
-				const item = button(configuration.name, () => { choosingTemplate = false; void perform('select', { id: configuration.id }, false); });
-				item.className = 'rb-run-config-tree-item' + (configuration.id === state.selectedId ? ' rb-run-config-selected' : '');
-				item.setAttribute('aria-label', `Temporary ${configuration.name}`); sidebar.append(item);
-			}
-		}
-		const selection = state.selected;
-		if (selection?.temporary) {
-			const heading = host.element('h3', 'rb-run-config-heading'); heading.textContent = `Temporary · ${selection.name}`; content.append(heading);
-			const note = host.element('p', 'rb-run-config-note'); note.textContent = `${selection.mainClass} · A temporary configuration makes way for newer ones. Save it to keep it.`; content.append(note);
-			const save = button('Save configuration', () => { void perform('saveTemporary', {}, false); }, true);
-			save.disabled = !state.actions.saveTemporary; content.append(save);
-		} else if (selection && ['junit', 'testng', 'maven', 'gradle'].includes(selection.type)) {
-			const heading = host.element('h3', 'rb-run-config-heading');
-			heading.textContent = selection.type === 'testng' ? 'TestNG' :
-				selection.type === 'junit' ? 'JUnit' : selection.type === 'maven' ? 'Maven' : 'Gradle';
-			content.append(heading);
-			const controls: Record<string, HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement> = {};
-			const name = input('Name', selection.name) as HTMLInputElement;
-			name.disabled = state.restricted; controls.name = name; content.append(row('Name', name));
-			const project = host.element('select', 'rb-run-config-input');
-			project.setAttribute('aria-label', 'Project'); project.disabled = state.restricted;
-			for (const candidate of state.projects.filter(candidate =>
-				['junit', 'testng'].includes(selection.type) ? !candidate.buildOnly : candidate.tool === selection.type)) {
-				const option = host.element('option', ''); option.value = candidate.uri;
-				option.textContent = candidate.name; project.append(option);
-			}
-			project.value = selection.projectUri; controls.projectUri = project; content.append(row('Project', project));
-			if (['junit', 'testng'].includes(selection.type)) {
-				const kind = host.element('select', 'rb-run-config-input'); kind.setAttribute('aria-label', 'Test kind');
-				for (const [value, label] of [['package', 'All in package'],
-					['class', 'Class'], ['method', 'Method']] as const) {
-					const option = host.element('option', ''); option.value = value; option.textContent = label; kind.append(option);
-				}
-				kind.value = selection.testKind; kind.disabled = state.restricted;
-				controls.testKind = kind; content.append(row('Test kind', kind));
-				for (const [key, label] of [['packageName', 'Package'], ['className', 'Class'],
-					['methodName', 'Method']] as const) {
-					const field = input(label, selection[key]) as HTMLInputElement;
-					field.disabled = state.restricted; controls[key] = field; content.append(row(label, field));
-				}
-				const note = host.element('p', 'rb-run-config-note');
-				note.textContent = selection.type === 'junit'
-					? 'Uses the imported project JDK and discovered classpath. Directory, Pattern, Category, Tags and UniqueId are not available here.'
-					: 'Uses the imported project JDK and discovered classpath. Pattern, Group and Suite are not available here.';
-				content.append(note);
-			} else {
-				const task = host.element('select', 'rb-run-config-input');
-				task.setAttribute('aria-label', selection.type === 'maven' ? 'Run goal' : 'Run task');
-				const empty = host.element('option', ''); empty.value = ''; empty.textContent = 'Choose an observed task'; task.append(empty);
-				if (selection.taskName && !selection.buildTaskChoices.some(item => item.name === selection.taskName)) {
-					const current = host.element('option', ''); current.value = selection.taskName;
-					current.textContent = selection.taskName + ' (saved; discover to review)'; task.append(current);
-				}
-				for (const choice of selection.buildTaskChoices) {
-					const option = host.element('option', ''); option.value = choice.name;
-					option.textContent = choice.name; task.append(option);
-				}
-				task.value = selection.taskName; task.disabled = state.restricted;
-				controls.taskName = task; content.append(row(selection.type === 'maven' ? 'Run goal' : 'Run task', task));
-				const discover = button('Discover tasks and goals', () => { void perform('listBuildTasks'); });
-				discover.disabled = state.restricted; content.append(discover);
-				const note = host.element('p', 'rb-run-config-note');
-				note.textContent = 'Runs one observed task in the imported project. Additional arguments, profiles, remote targets and build-script debugging are not available here.';
-				content.append(note);
-			}
-			fields = controls;
-		} else if (selection) {
-			const heading = host.element('h3', 'rb-run-config-heading'); heading.textContent = selection.type === 'spring-boot' ? 'Spring Boot' : 'Application';
-			content.append(heading);
-			const controls: Record<string, HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement> = {};
-			for (const [name, label, value] of [
-				['name', 'Name', selection.name], ['mainClass', 'Main class', selection.mainClass],
-				['projectName', 'Module', selection.projectName], ['javaHome', 'JRE', selection.javaHome]
-			]) {
-				const field = input(label, value); field.disabled = state.restricted || selection.type === 'spring-boot' && !selection.created && (name === 'mainClass' || name === 'projectName');
-				controls[name] = field; content.append(row(label, field));
-			}
-			const project = host.element('select', 'rb-run-config-input');
-			project.setAttribute('aria-label', 'Project'); project.disabled = state.restricted || selection.type === 'spring-boot' && !selection.created;
-			for (const candidate of state.projects) {
-				const option = host.element('option', ''); option.value = candidate.uri;
-				option.textContent = candidate.name + (candidate.buildOnly ? ' (build only)' : ''); option.disabled = candidate.buildOnly;
-				project.append(option);
-			}
-			project.value = selection.projectUri; controls.projectUri = project;
-				content.insertBefore(row('Project', project), content.children[2] || null);
-			for (const [name, label, values] of [
-				['args', 'Program arguments (one per line)', selection.args],
-				['vmArgs', 'VM options (one per line)', selection.vmArgs]
-			] as const) {
-				const field = input(label, values.join('\n'), 'textarea'); field.disabled = state.restricted;
-				controls[name] = field; content.append(row(label, field));
-			}
-			fields = controls;
-			if (selection.type === 'spring-boot' && selection.created) {
-				const profiles = input('Active profiles (comma separated)', selection.springProfiles.join(', '));
-				profiles.disabled = state.restricted; controls.springProfiles = profiles;
-				content.append(row('Active profiles', profiles));
-				const source = host.element('select', 'rb-run-config-input'); source.setAttribute('aria-label', 'Profile source');
-				for (const [value, label] of [['environment', 'Environment'], ['jvm', 'VM options'], ['arguments', 'Program arguments']] as const) {
-					const option = host.element('option', ''); option.value = value; option.textContent = label; source.append(option);
-				}
-				source.value = selection.springProfileSource; source.disabled = state.restricted;
-				controls.springProfileSource = source; content.append(row('Profile source', source));
-			}
-			const before = host.element('section', 'rb-run-config-section');
-			const beforeHeading = host.element('h4', ''); beforeHeading.textContent = 'Before launch'; before.append(beforeHeading);
-			const beforeText = host.element('p', 'rb-run-config-note');
-			const currentBefore = selection.beforeLaunch;
-			beforeText.textContent = currentBefore?.name ? `${currentBefore.tool || 'Build'} · ${currentBefore.name}` : 'No task selected.';
-			before.append(beforeText);
-			const beforeChoices = host.element('select', 'rb-run-config-input');
-			beforeChoices.setAttribute('aria-label', 'Before launch task');
-			const none = host.element('option', ''); none.value = ''; none.textContent = 'None'; beforeChoices.append(none);
-			for (const choice of selection.beforeLaunchChoices) {
-				const option = host.element('option', ''); option.value = choice.id;
-				option.textContent = `${choice.tool} · ${choice.name}`; beforeChoices.append(option);
-			}
-			beforeChoices.value = selection.beforeLaunchTaskId || '';
-			beforeChoices.disabled = state.restricted;
-			beforeChoices.addEventListener('change', () => { void perform('setBeforeLaunch', { taskId: beforeChoices.value || null }); });
-			const discover = button('Discover build tasks', () => { void perform('listBeforeLaunch'); });
-			discover.disabled = state.restricted;
-			before.append(beforeChoices, discover); content.append(before);
-			const environment = host.element('section', 'rb-run-config-section');
-			const environmentHeading = host.element('h4', ''); environmentHeading.textContent = 'Environment variables'; environment.append(environmentHeading);
-			const keys = host.element('p', 'rb-run-config-note');
-			keys.textContent = selection.environmentKeys.length ? `Saved names: ${selection.environmentKeys.join(', ')}. Values are hidden.` : 'No variables saved.';
-			environment.append(keys);
-			const editEnvironment = button('Replace values…', () => {
-				const editor = host.element('div', 'rb-run-config-environment-editor');
-				const pairs: { key: HTMLInputElement; value: HTMLInputElement }[] = [];
-				const addPair = () => {
-					const pair = host.element('div', 'rb-run-config-environment-pair');
-					const key = input('Variable name', '') as HTMLInputElement;
-					const value = input('Variable value', '') as HTMLInputElement; value.type = 'password';
-					pairs.push({ key, value }); pair.append(key, value); editor.append(pair);
-				};
-				addPair();
-				const addVariable = button('Add variable', addPair);
-				const replace = button('Replace all', () => {
-					const values: Record<string, string> = Object.create(null);
-					for (const pair of pairs) if (pair.key.value.trim()) values[pair.key.value.trim()] = pair.value.value;
-					void perform('setEnvironment', { values });
-					for (const pair of pairs) pair.value.value = '';
-				});
-				editor.append(addVariable, replace); environment.append(editor); editEnvironment.disabled = true;
-			});
-			editEnvironment.disabled = state.restricted; environment.append(editEnvironment); content.append(environment);
-		} else {
-			const empty = host.element('p', 'rb-run-config-note'); empty.textContent = 'Select a configuration or add one from a template.'; content.append(empty);
-		}
-		const run = button('Run', () => { void perform('run', { debug: false }); }, true);
-		const debug = button('Debug', () => { void perform('run', { debug: true }); });
-		const apply = button('Apply', () => { void perform('apply'); });
-		const ok = button('OK', () => { void perform('ok'); }, true);
-		const cancelButton = button('Cancel', () => { void cancel(); });
-		run.disabled = !state.actions.run; debug.disabled = !state.actions.debug;
-		apply.disabled = ok.disabled = state.restricted;
-		actions.append(run, debug, apply, ok, cancelButton); statusMessage();
-	};
-	closeButton.addEventListener('click', () => { void cancel(); });
-	dialog.addEventListener('keydown', event => {
-		if (event.altKey && event.key === 'Insert' && state?.actions.add) {
-			event.preventDefault(); event.stopPropagation(); void showTemplates();
-		} else if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); if (choosingTemplate) { choosingTemplate = false; render(); } else void cancel(); }
-		else if (event.key === 'Tab') {
-			const focusable = [...dialog.querySelectorAll<HTMLElement>('button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled])')];
-			const first = focusable[0], last = focusable.at(-1);
-			if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
-			else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
-		}
+	const outside = (event: Event) => { const target = event.target as Element | null; if (!popup.contains(target) && !target?.closest?.('.rb-ps-popup')) finish(); };
+	list.addEventListener('keydown', event => {
+		const step = (from: number, by: number) => { let next = from; for (let count = 0; count < items.length; count++) { next = (next + by + items.length) % items.length; if (state.live(items[next].option)) return next; } return from; };
+		if (event.key === 'ArrowDown') select(step(selected, 1));
+		else if (event.key === 'ArrowUp') select(step(selected, -1));
+		else if (event.key === 'Enter' || event.key === 'ArrowRight' && items[selected]?.option.choice) accept();
+		else if (event.key === 'Escape' || event.key === 'Tab') finish();
+		else if (event.altKey && /^[a-z]$/i.test(event.key)) {
+			const found = items.findIndex(({ option }) => option.keys === `Alt+${event.key.toUpperCase()}` && state.live(option));
+			if (found < 0) return;
+			select(found); accept();
+		} else return;
+		event.preventDefault(); event.stopPropagation();
 	});
-	render();
-	void host.commands.executeCommand<RunConfigurationDialogState>('rocketbrain.java.runConfigDialog.open', options)
-		.then(result => {
-			if (closed) {
-				if (result?.sessionId) void host.commands.executeCommand('rocketbrain.java.runConfigDialog.action',
-					{ sessionId: result.sessionId, action: 'cancel' }).catch(() => {});
-				return;
+	popup.addEventListener('keydown', event => event.stopPropagation());
+	host.root.append(popup);
+	draw();
+	const size = popup.getBoundingClientRect();
+	popup.style.left = `${Math.max(4, Math.min(Math.round(anchor.x), view.innerWidth - size.width - 4))}px`;
+	popup.style.top = `${Math.max(4, Math.min(Math.round(anchor.y), view.innerHeight - size.height - 4))}px`;
+	select(Math.max(0, items.findIndex(({ option }) => state.live(option))));
+	document.addEventListener('pointerdown', outside, true);
+	list.focus();
+	return finish;
+}
+
+export async function openRunConfigurationsDialog(host: RunConfigurationsHost, actions: RunConfigurationsActions, options: RunConfigurationsOptions = {}): Promise<void> {
+	if (host.closeDialog) return;
+	let model: RunConfigurationModel;
+	try { model = await actions.execute<RunConfigurationModel>(runcCommands.open, { selectedId: options.selectedId }); }
+	catch (error) { actions.fail(runcMessage(error)); return; }
+	if (!model?.sessionId || !Array.isArray(model.configurations) || host.closeDialog) return;
+	const session = model.sessionId;
+	const call = <T>(action: string, request: object = {}) => actions.execute<T>(runcCommands.action, { sessionId: session, action, ...request });
+	const document = host.root.ownerDocument, view = document.defaultView!, previous = document.activeElement as HTMLElement | null;
+	const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className = '', text = ''): HTMLElementTagNameMap[K] => {
+		const item = host.element(tag, className);
+		if (text) item.textContent = text;
+		return item;
+	};
+	const icon = (name: string, className = '') => { const item = el('span', `codicon codicon-${name}${className ? ` ${className}` : ''}`); item.setAttribute('aria-hidden', 'true'); return item; };
+	const tool = (label: string, name: string, run: () => void, keys = '') => {
+		const button = el('button', 'rb-ps-tool');
+		button.type = 'button'; button.title = keys ? `${label} (${keys})` : label; button.setAttribute('aria-label', label);
+		button.append(icon(name)); button.addEventListener('click', run);
+		return button;
+	};
+	const button = (text: string, run: () => void, className = '') => { const item = el('button', `rb-ps-button${className ? ` ${className}` : ''}`, text); item.type = 'button'; item.addEventListener('click', run); return item; };
+	const link = (text: string, run: () => void, className = '') => { const item = el('button', `rb-runc-link${className ? ` ${className}` : ''}`, text); item.type = 'button'; item.addEventListener('click', run); return item; };
+	const below = (element: HTMLElement) => { const box = element.getBoundingClientRect(); return { x: box.left, y: box.bottom + 2, width: box.width, above: box.top - 2 }; };
+	const popup = (rows: StructureRow[], anchor: { x: number; y: number; width?: number; above?: number }, label: string, selected?: string, title?: string) =>
+		showStructurePopup(host, rows, anchor, { label, selected, title });
+
+	let templates: Record<string, RunConfigurationValues> = structuredClone(model.templates ?? {});
+	let drafts = model.configurations.map(row => runcDraft(row));
+	let removed: string[] = [], orderChanged = false, problems: Record<string, string> = {}, failure = '', busy = false, closed = false, made = 0;
+	let selected = '', checkTimer: number | undefined, closeOptions: (() => void) | undefined;
+	// The row chosen in each list of a form and the tab of each older form, by configuration; the Alt shortcuts of the form in front.
+	const picks = new Map<string, number>(), tabState = new Map<string, string>();
+	let shortcut: ((letter: string) => boolean) | undefined;
+	// Folders by kind in the order they stand; a new one stands first. One without configurations is not kept.
+	const folders = new Map<string, string[]>();
+	for (const draft of drafts) if (draft.folder && !folders.get(draft.type)?.includes(draft.folder)) folders.set(draft.type, [...folders.get(draft.type) ?? [], draft.folder]);
+	const opened = new Set<string>(), collapsed = new Set<string>();
+	const folderKey = (type: string, name: string) => `folder:${type}\u0000${name}`;
+
+	const backdrop = el('div', 'rb-dialog-backdrop rb-runc-backdrop'), dialog = el('div', 'rb-ps-dialog rb-runc');
+	dialog.setAttribute('role', 'dialog'); dialog.setAttribute('aria-modal', 'true'); dialog.setAttribute('aria-label', 'Run/Debug Configurations');
+	const body = el('div', 'rb-runc-body'), left = el('div', 'rb-runc-left'), tools = el('div', 'rb-runc-tools'), tree = el('div', 'rb-runc-tree'), page = el('div', 'rb-runc-page');
+	const problemLine = el('div', 'rb-runc-problem'), footer = el('div', 'rb-ps-footer rb-runc-footer');
+	tree.tabIndex = 0; tree.setAttribute('role', 'tree'); tree.setAttribute('aria-label', 'Run configurations'); tools.setAttribute('role', 'toolbar');
+	problemLine.setAttribute('role', 'alert');
+	const templatesLink = link('Edit configuration templates…', () => openTemplates(), 'rb-runc-templates-link');
+	const right = el('div', 'rb-runc-right');
+	left.append(tools, tree, templatesLink); right.append(page, problemLine); body.append(left, el('div', 'rb-runc-splitter'), right);
+	dialog.append(el('div', 'rb-ps-title rb-runc-title', 'Run/Debug Configurations'), body, footer); backdrop.append(dialog);
+
+	interface RuncNode { kind: 'group' | 'folder' | 'row'; type: string; folder: string; draft?: RuncDraft; level: number; key: string }
+	const foldersOf = (type: string) => [...folders.get(type) ?? [], ...drafts.filter(draft => draft.type === type && draft.folder).map(draft => draft.folder)].filter((name, index, all) => all.indexOf(name) === index);
+	const nodes = (): RuncNode[] => {
+		const out: RuncNode[] = [];
+		for (const kind of runcKinds) {
+			const rows = drafts.filter(draft => draft.type === kind.id), names = foldersOf(kind.id);
+			if (!rows.length && !names.length) continue;
+			const group = `group:${kind.id}`;
+			out.push({ kind: 'group', type: kind.id, folder: '', level: 0, key: group });
+			if (!opened.has(group)) continue;
+			for (const name of names) {
+				const key = folderKey(kind.id, name);
+				out.push({ kind: 'folder', type: kind.id, folder: name, level: 1, key });
+				if (opened.has(key)) for (const draft of rows.filter(row => row.folder === name)) out.push({ kind: 'row', type: kind.id, folder: name, draft, level: 2, key: draft.key });
 			}
-			if (!result?.sessionId) throw Error('Run configuration dialog did not return a session.');
-			state = result; render();
-			document.defaultView?.requestAnimationFrame(() => sidebar.querySelector<HTMLElement>('.rb-run-config-tree-item')?.focus() || closeButton.focus());
-		})
-		.catch(failure => { if (!closed) { error = failure instanceof Error ? failure.message : String(failure); render(); } });
+			for (const draft of rows.filter(row => !row.folder)) out.push({ kind: 'row', type: kind.id, folder: '', draft, level: 1, key: draft.key });
+		}
+		return out;
+	};
+	const current = () => nodes().find(node => node.key === selected);
+	const currentDraft = () => drafts.find(draft => draft.key === selected);
+	const nameOf = (id: string) => { const draft = drafts.find(item => item.key === id || item.id === id); return draft ? `${runcLabel(draft.type)} '${draft.name}'` : id; };
+	const dirty = () => removed.length > 0 || orderChanged || drafts.some(draft => draft.changed);
+	const order = () => runcKinds.flatMap(kind => { const rows = drafts.filter(draft => draft.type === kind.id); return [...foldersOf(kind.id).flatMap(name => rows.filter(row => row.folder === name)), ...rows.filter(row => !row.folder)]; }).map(draft => draft.key);
+	const open = (draft: RuncDraft) => { opened.add(`group:${draft.type}`); if (draft.folder) opened.add(folderKey(draft.type, draft.folder)); };
+
+	// Every draft is checked by the Java extension a moment after a change.
+	const check = () => {
+		if (checkTimer !== undefined) view.clearTimeout(checkTimer);
+		checkTimer = view.setTimeout(() => {
+			checkTimer = undefined;
+			void call<Record<string, string>>('check', { rows: drafts.map(draft => ({ key: draft.key, type: draft.type, name: draft.name, values: draft.values })) }).then(found => {
+				if (closed) return;
+				problems = found ?? {}; renderTree(); markFields(); renderProblem();
+			}, () => undefined);
+		}, 150);
+	};
+
+	// The tree: kinds in bold, their folders and configurations; a temporary configuration is dimmed and one that cannot run has a red mark.
+	const renderTree = () => {
+		const list = nodes();
+		tree.replaceChildren();
+		list.forEach((node, index) => {
+			const item = el('div', `rb-runc-node rb-runc-level-${node.level}${node.kind === 'group' ? ' rb-runc-group' : ''}${node.draft?.temporary ? ' rb-runc-temporary' : ''}`);
+			item.id = `rb-runc-node-${index}`; item.setAttribute('role', 'treeitem'); item.setAttribute('aria-level', String(node.level + 1)); item.setAttribute('aria-selected', String(node.key === selected));
+			if (node.kind !== 'row') {
+				const twisty = icon(opened.has(node.key) ? 'chevron-down' : 'chevron-right', 'rb-runc-twisty');
+				twisty.addEventListener('mousedown', event => { event.stopPropagation(); event.preventDefault(); toggle(node.key); });
+				item.setAttribute('aria-expanded', String(opened.has(node.key))); item.append(twisty);
+			} else item.append(el('span', 'rb-runc-twisty'));
+			const glyph = icon(node.kind === 'folder' ? 'folder' : runcKindOf(node.type)?.icon ?? 'gear', 'rb-runc-node-icon');
+			if (node.draft && problems[node.draft.key]) glyph.append(icon('close', 'rb-runc-bad'));
+			item.append(glyph, el('span', 'rb-runc-node-text', node.kind === 'group' ? runcLabel(node.type) : node.kind === 'folder' ? node.folder : node.draft!.name));
+			item.addEventListener('mousedown', event => { if (event.button === 0) { select(node.key); tree.focus(); } });
+			item.addEventListener('dblclick', () => { if (node.kind !== 'row') toggle(node.key); });
+			tree.append(item);
+			if (node.key === selected) { tree.setAttribute('aria-activedescendant', item.id); item.scrollIntoView?.({ block: 'nearest' }); }
+		});
+	};
+	const toggle = (key: string) => { if (opened.has(key)) opened.delete(key); else opened.add(key); if (!nodes().some(node => node.key === selected)) selected = key; render(); };
+	const select = (key: string) => { if (selected === key) return; closeOptions?.(); selected = key; render(); };
+	tree.addEventListener('keydown', event => {
+		const list = nodes(), index = list.findIndex(node => node.key === selected), node = list[index];
+		const go = (to: number) => { const next = list[Math.max(0, Math.min(list.length - 1, to))]; if (next) select(next.key); };
+		if (event.key === 'ArrowDown') go(index + 1);
+		else if (event.key === 'ArrowUp') go(index - 1);
+		else if (event.key === 'Home') go(0);
+		else if (event.key === 'End') go(list.length - 1);
+		else if (event.key === 'ArrowRight' && node && node.kind !== 'row') { if (opened.has(node.key)) go(index + 1); else toggle(node.key); }
+		else if (event.key === 'ArrowLeft' && node) {
+			if (node.kind !== 'row' && opened.has(node.key)) toggle(node.key);
+			else { const parent = list.slice(0, index).reverse().find(item => item.level < node.level); if (parent) select(parent.key); }
+		} else if (event.key === 'Delete' && !event.altKey && !event.ctrlKey) remove();
+		else if (event.key === 'Enter' && node && node.kind !== 'row') toggle(node.key);
+		else return;
+		event.preventDefault(); event.stopPropagation();
+	});
+
+	// The toolbar over the tree. Save Configuration stands between Copy and the folder while a temporary configuration is chosen.
+	const add = (anchor: { x: number; y: number }) => {
+		void popup(runcKinds.map(kind => ({ id: kind.id, label: kind.label, icon: kind.icon, disabled: !kind.live && !kind.rows, rows: kind.rows?.map(row => ({ id: row.id, label: row.label, icon: row.icon, disabled: true })) })),
+			anchor, 'Add New Configuration', undefined, 'Add New Configuration').then(type => { if (type && runcKindOf(type)?.live) create(type); });
+	};
+	const create = (type: string) => {
+		const node = current(), folder = node && node.type === type ? node.folder : '', values = structuredClone(templates[type] ?? {});
+		const draft = runcDraft({ id: '', type, name: runcUniqueName(type === 'npm' ? 'run' : 'Unnamed', drafts.filter(item => item.type === type).map(item => item.name)), folder, values }, `new:${++made}`);
+		draft.changed = true;
+		drafts.push(draft);
+		opened.clear(); open(draft); selected = draft.key;
+		render(); check(); tree.focus();
+	};
+	const remove = () => {
+		const node = current();
+		if (!node || node.kind === 'group') return;
+		const list = nodes(), index = list.findIndex(item => item.key === node.key);
+		if (node.kind === 'folder') {
+			for (const draft of drafts) if (draft.type === node.type && draft.folder === node.folder) { draft.folder = ''; draft.changed = true; }
+			folders.set(node.type, (folders.get(node.type) ?? []).filter(name => name !== node.folder));
+		} else {
+			if (node.draft!.id) removed.push(node.draft!.id);
+			drafts = drafts.filter(draft => draft !== node.draft);
+		}
+		const rest = nodes();
+		selected = (rest[Math.min(index, rest.length - 1)] ?? rest.at(-1))?.key ?? '';
+		if (rest.length && !rest.some(item => item.key === selected)) selected = rest[0].key;
+		render(); check();
+	};
+	const copy = () => {
+		const draft = currentDraft();
+		if (!draft) return;
+		const twin = runcDraft({ id: '', type: draft.type, name: runcUniqueName(draft.name, drafts.filter(item => item.type === draft.type).map(item => item.name)), folder: draft.folder, values: draft.values }, `new:${++made}`);
+		twin.changed = true; twin.shown = new Set(draft.shown); twin.before = draft.before; twin.chips = [...draft.chips];
+		drafts.splice(drafts.indexOf(draft) + 1, 0, twin);
+		selected = twin.key; render(); check();
+	};
+	const save = () => { const draft = currentDraft(); if (!draft?.temporary) return; draft.temporary = false; draft.changed = true; render(); };
+	const newFolder = () => {
+		const node = current();
+		if (!node) return;
+		const name = runcUniqueName('New Folder', foldersOf(node.type));
+		folders.set(node.type, [name, ...folders.get(node.type) ?? []]);
+		if (node.draft) { node.draft.folder = name; node.draft.changed = true; }
+		opened.add(`group:${node.type}`); opened.add(folderKey(node.type, name));
+		selected = folderKey(node.type, name); render();
+		page.querySelector<HTMLInputElement>('.rb-runc-folder-name input')?.focus();
+	};
+	const sort = () => {
+		const node = current();
+		if (!node || node.kind === 'row') return;
+		const inside = drafts.filter(draft => draft.type === node.type && (node.kind === 'group' || draft.folder === node.folder));
+		const sorted = [...inside].sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
+		let next = 0;
+		drafts = drafts.map(draft => inside.includes(draft) ? sorted[next++] : draft);
+		orderChanged = true; render();
+	};
+	const addButton = tool('Add New Configuration', 'add', () => add(below(addButton)), 'Alt+Insert'), removeButton = tool('Remove Configuration', 'remove', remove, 'Delete');
+	const copyButton = tool('Copy Configuration', 'copy', copy, 'Ctrl+D'), saveButton = tool('Save Configuration', 'save', save), folderButton = tool('Move into New Folder / Create New Folder', 'new-folder', newFolder);
+	const sortButton = tool('Sort Configurations', 'sort-precedence', sort);
+	const renderTools = () => {
+		const node = current();
+		removeButton.disabled = !node || node.kind === 'group'; copyButton.disabled = node?.kind !== 'row'; folderButton.disabled = !node; sortButton.disabled = !node || node.kind === 'row';
+		tools.replaceChildren(addButton, removeButton, copyButton, ...node?.draft?.temporary ? [saveButton] : [], folderButton, sortButton);
+	};
+
+	// The right side: a kind, a folder, or the form of a configuration.
+	const renderPage = () => {
+		const active = document.activeElement as HTMLElement | null, label = active && page.contains(active) ? active.getAttribute('aria-label') : null;
+		page.replaceChildren();
+		const node = current();
+		if (!node || node.kind === 'group') {
+			const empty = el('div', 'rb-runc-empty');
+			empty.append(link('Add new run configuration…', () => add(below(empty.firstElementChild as HTMLElement))), el('div', 'rb-runc-empty-text', 'or select run configuration to edit'));
+			page.append(empty);
+		} else if (node.kind === 'folder') {
+			const field = el('label', 'rb-runc-folder-name'), input = el('input', 'rb-ps-input');
+			input.type = 'text'; input.value = node.folder; input.setAttribute('aria-label', 'Folder name'); input.spellcheck = false;
+			input.addEventListener('change', () => renameFolder(node.type, node.folder, input.value.trim()));
+			field.append(el('span', 'rb-runc-label', 'Folder name:'), input);
+			page.append(field, el('div', 'rb-runc-note', 'A folder without configurations is not kept.'));
+		} else page.append(form(node.draft!, false, renderPage));
+		if (label) [...page.querySelectorAll<HTMLElement>('[aria-label]')].find(item => item.getAttribute('aria-label') === label)?.focus();
+		markFields();
+	};
+	const renameFolder = (type: string, from: string, to: string) => {
+		if (!to || to === from || foldersOf(type).includes(to)) { renderPage(); return; }
+		for (const draft of drafts) if (draft.type === type && draft.folder === from) { draft.folder = to; draft.changed = true; }
+		folders.set(type, (folders.get(type) ?? []).map(name => name === from ? to : name));
+		if (opened.delete(folderKey(type, from))) opened.add(folderKey(type, to));
+		selected = folderKey(type, to); render();
+	};
+
+	// The form of one configuration, or of a template when `template` is set.
+	const form = (draft: RuncDraft, template: boolean, redraw: () => void): HTMLElement => {
+		const box = el('div', `rb-runc-form${runcNewForm.has(draft.type) ? ' rb-runc-new' : ' rb-runc-old'}`);
+		box.dataset.type = draft.type;
+		const values = draft.values, text = (key: string) => runcText(values[key]);
+		// A change of a value; `layout` draws the form again for one that adds or takes away a part.
+		const changed = (_draft: RuncDraft, layout = false) => {
+			draft.changed = true;
+			if (layout) redraw();
+			if (!template) { renderFooter(); check(); }
+		};
+		const set = (key: string, value: unknown, layout = false) => { values[key] = value; changed(draft, layout); };
+		const pick = (list: string, length: number) => Math.min(length - 1, picks.get(`${draft.key}:${list}`) ?? 0);
+		const choosePick = (list: string, index: number) => { picks.set(`${draft.key}:${list}`, index); redraw(); };
+		const fieldBox = (label: string, input: HTMLInputElement | HTMLTextAreaElement, icons: [string, string, (input: HTMLInputElement | HTMLTextAreaElement) => void][], key = '') => {
+			const field = el('div', 'rb-runc-field');
+			field.dataset.hint = label; if (key) field.dataset.key = key;
+			field.append(input);
+			if (icons.length) {
+				const end = el('span', 'rb-runc-field-icons');
+				for (const [name, title, run] of icons) { const item = tool(title, name, () => run(input)); item.classList.add('rb-runc-field-icon'); end.append(item); }
+				field.append(end); field.style.setProperty('--rb-runc-icons', String(icons.length));
+			}
+			return field;
+		};
+		const textInput = (label: string, value: string, change: (value: string) => void, placeholder = '') => {
+			const input = el('input', 'rb-ps-input rb-runc-input');
+			input.type = 'text'; input.value = value; input.spellcheck = false; input.setAttribute('aria-label', label);
+			if (placeholder) input.placeholder = placeholder;
+			input.addEventListener('input', () => change(input.value));
+			return input;
+		};
+		type Icon = [string, string, (input: HTMLInputElement | HTMLTextAreaElement) => void];
+		const insert = (input: HTMLInputElement | HTMLTextAreaElement, value: string) => {
+			const start = input.selectionStart ?? input.value.length, end = input.selectionEnd ?? start;
+			input.value = `${input.value.slice(0, start)}${value}${input.value.slice(end)}`;
+			input.dispatchEvent(new view.Event('input')); input.focus();
+		};
+		const replace = (input: HTMLInputElement | HTMLTextAreaElement, value: string) => { input.value = value; input.dispatchEvent(new view.Event('input')); input.focus(); };
+		const macrosIcon = (old = !runcNewForm.has(draft.type)): Icon => [old ? 'add' : 'list-flat', 'Insert Macros', input => { void macros(draft).then(value => { if (value) insert(input, value); }); }];
+		const expandIcon: Icon = ['screen-full', 'Expand', input => expand(input)];
+		const folderIcon = (title: string): Icon => ['folder', 'Browse…', input => { void actions.pick({ title, folder: true, path: input.value }).then(value => { if (value) replace(input, value); }); }];
+		const fileIcon = (title: string): Icon => ['folder', 'Browse…', input => { void actions.pick({ title, path: input.value }).then(value => { if (value) replace(input, value); }); }];
+		const plain = (label: string, key: string, icons: Icon[] = [], placeholder = '') => fieldBox(label, textInput(label, text(key), value => set(key, value), placeholder), icons, key);
+		const labeled = (label: string, control: HTMLElement, note = '') => {
+			const row = el('div', 'rb-runc-row');
+			row.append(el('span', 'rb-runc-label', label), control);
+			if (note) row.append(el('span', 'rb-runc-hint', note));
+			return row;
+		};
+		const combo = (label: string, shown: { text: string; detail?: string; icon?: string }, rows: () => StructureRow[] | Promise<StructureRow[]>, choose: (id: string) => void, enabled = true, key = '') => {
+			const item = el('button', 'rb-ps-combo rb-runc-combo');
+			item.type = 'button'; item.setAttribute('role', 'combobox'); item.setAttribute('aria-label', label); item.setAttribute('aria-haspopup', 'listbox'); item.disabled = !enabled;
+			if (key) item.dataset.key = key;
+			if (shown.icon) item.append(icon(shown.icon));
+			item.append(el('span', 'rb-runc-combo-text', shown.text));
+			if (shown.detail) item.append(el('span', 'rb-ps-dim', ` - ${shown.detail}`));
+			item.append(icon('chevron-down'));
+			const show = () => { void Promise.resolve(rows()).then(list => popup(list, below(item), label, list.find(row => row.label === shown.text)?.id)).then(id => { if (id !== undefined) choose(id); }); };
+			item.addEventListener('click', show);
+			item.addEventListener('keydown', event => { if (event.key === 'ArrowDown' && event.altKey || event.key === 'F4') { event.preventDefault(); event.stopPropagation(); show(); } });
+			return item;
+		};
+		const tick = (label: string, on: boolean, change?: (on: boolean) => void, type: 'checkbox' | 'radio' = 'checkbox', name = '') => {
+			const row = el('label', 'rb-ps-check rb-runc-check'), input = el('input', 'rb-ps-check-input');
+			input.type = type; input.checked = on; input.disabled = !change; if (name) input.name = name;
+			if (change) input.addEventListener('change', () => change(input.checked));
+			row.append(input, el('span', '', label));
+			return row;
+		};
+		const hint = (value: string) => el('div', 'rb-runc-hint', value);
+		const project = () => model.projects.find(item => item.uri === values.projectUri);
+		const jdkOf = (path: string) => model.jdks.find(item => item.path.toLowerCase() === path.toLowerCase());
+		const jre = (label = 'JRE', fallback = 'module not specified') => {
+			const own = text('jre'), found = own ? jdkOf(own) : undefined, module = project();
+			const shown = own ? { text: found ? found.name : own, detail: found?.version } : module ? { text: module.jdk ? jdkOf(module.jdk)?.name ?? module.jdk : 'Project SDK', detail: `SDK of '${module.name}' module` } : { text: fallback };
+			return combo(label, shown, () => [{ id: '', label: module ? `SDK of '${module.name}' module` : fallback }, ...model.jdks.map((jdk, index) => ({ id: String(index), label: jdk.name, detail: jdk.version, icon: 'folder-library', separator: index === 0 })),
+				{ id: 'other', label: 'Select alternative JRE…', separator: true }],
+			id => { if (id === 'other') void actions.pick({ title: 'Select alternative JRE', folder: true, path: own }).then(path => { if (path) set('jre', path, true); }); else set('jre', id ? model.jdks[Number(id)].path : '', true); });
+		};
+		const module = (label = 'Use classpath of module', empty = '<no module>', key = 'module') => {
+			const found = project();
+			return combo(label, { text: found ? (runcNewForm.has(draft.type) ? `-cp ${found.name}` : found.name) : empty }, () => [...model.projects.filter(item => !item.buildOnly).map(item => ({ id: item.uri, label: runcNewForm.has(draft.type) ? `-cp ${item.name}` : item.name, icon: 'folder' })),
+				{ id: '', label: empty, separator: model.projects.length > 0 }],
+			id => { const chosen = model.projects.find(item => item.uri === id); values.projectUri = chosen?.uri ?? ''; values.module = chosen?.name ?? ''; if ('projectName' in values) values.projectName = chosen?.name ?? ''; changed(draft, true); }, true, key);
+		};
+		const envField = (label = 'Environment variables', placeholder = 'Environment variables or .env files', withFiles = true) => {
+			const input = textInput(label, runcEnvText(runcMap(values.env), runcList<string>(values.envFiles)), value => { const parsed = runcEnvParse(value); values.env = parsed.env; values.envFiles = withFiles ? parsed.envFiles : []; changed(draft); }, placeholder);
+			const show = () => { input.value = runcEnvText(runcMap(values.env), runcList<string>(values.envFiles)); changed(draft); };
+			const files: Icon = ['folder', 'Browse…', () => { void actions.pick({ title: 'Select .env file' }).then(file => { if (file) { values.envFiles = [...runcList<string>(values.envFiles), file]; show(); } }); }];
+			const table: Icon = ['list-flat', 'Edit Environment Variables', () => { void editEnvironment(draft).then(answer => { if (answer) { values.env = answer.env; values.parentEnv = answer.parentEnv; show(); } }); }];
+			return fieldBox(label, input, withFiles ? [files, table] : [table], 'env');
+		};
+		const envHint = () => hint('Put ; between variables: NAME=value; OTHER=value');
+		const altHint = () => hint('Hold Alt to see the name of each field');
+		const steps = () => runcSteps(draft);
+		const setSteps = (list: RunConfigurationStep[], layout = true) => set('steps', list, layout);
+
+		// Name, Allow multiple instances in the older forms, and Store as project file with the place of its file behind the gear.
+		if (!template) {
+			const top = el('div', 'rb-runc-top'), name = textInput('Name', draft.name, value => { draft.name = value; changed(draft); renderTree(); });
+			name.classList.add('rb-runc-name');
+			top.append(el('span', 'rb-runc-label', 'Name:'), name, el('span', 'rb-runc-gap'));
+			if (!runcNewForm.has(draft.type) && draft.type !== 'compound') top.append(tick('Allow multiple instances', values.allowMultiple === true, on => set('allowMultiple', on)));
+			const gear = tool('Store configuration file in', 'gear', () => storePlace(draft, gear));
+			gear.disabled = !draft.store;
+			top.append(tick('Store as project file', draft.store, on => { draft.store = on; gear.disabled = !on; changed(draft); }), gear);
+			box.append(top, el('div', 'rb-runc-rule'));
+		}
+
+		// The newer forms: Before launch, Modify options and the chips.
+		const options = runcOptionGroups(draft.type);
+		const optionOn = (option: RuncOption) => option.row ? draft.shown.has(option.row) : option.flag ? values[option.flag] === true : option.build ? !steps().some(step => runcBuildKinds.has(step.kind))
+			: option.before ? draft.before || steps().some(step => step.kind !== 'build') : option.choice ? Boolean(values[option.choice.key]) : option.mark === true;
+		const optionLive = (option: RuncOption) => Boolean(option.row || option.flag || option.choice || option.build || option.before);
+		const optionDetail = (option: RuncOption) => option.choice ? option.choice.rows.find(([value]) => value === text(option.choice!.key))?.[1] ?? option.choice.rows[0][1] : option.detail;
+		const toggleOption = (option: RuncOption) => {
+			if (!optionLive(option)) return;
+			const on = optionOn(option);
+			if (option.row) { if (on) { draft.shown.delete(option.row); Object.assign(values, structuredClone(runcReset[option.row] ?? {})); } else { draft.shown.add(option.row); if (option.row === 'redirect') values.redirect = true; if (option.row === 'saveOutput') values.saveOutput = true; if (option.row === 'classpath') values.changeClasspath = true; } }
+			else if (option.flag) values[option.flag] = !on;
+			else if (option.build) values.steps = on ? [{ kind: 'build' }, ...steps()] : steps().filter(step => !runcBuildKinds.has(step.kind));
+			else if (option.before) { draft.before = !on; if (on) values.steps = steps().filter(step => runcBuildKinds.has(step.kind)); }
+			if (option.flag || option.choice) draft.chips = on ? draft.chips.filter(id => id !== option.id) : [...draft.chips.filter(id => id !== option.id), option.id];
+			changed(draft, true);
+		};
+		const chooseOption = (option: RuncOption, value: string) => { values[option.choice!.key] = value; draft.chips = value ? [...draft.chips.filter(id => id !== option.id), option.id] : draft.chips.filter(id => id !== option.id); changed(draft, true); };
+		// The Alt shortcuts of Add Run Options turn their option on and off from the form too.
+		if (!template) shortcut = letter => {
+			const option = options.flatMap(([, rows]) => rows).find(item => item.keys === `Alt+${letter}` && optionLive(item) && !item.choice);
+			if (!option) return false;
+			toggleOption(option);
+			return true;
+		};
+		const modify = (groups: [string, RuncOption[]][], anchor: HTMLElement) => {
+			closeOptions?.();
+			const box = anchor.getBoundingClientRect();
+			closeOptions = runcOptionsPopup(host, groups, { x: box.left, y: box.bottom + 2 }, { on: optionOn, live: optionLive, detail: optionDetail, toggle: toggleOption, choose: chooseOption });
+		};
+		const modifyLink = (title: string, groups: [string, RuncOption[]][], keys = '') => {
+			const part = el('span', 'rb-runc-modify'), open = link(title, () => modify(groups, open), 'rb-runc-modify-link');
+			open.append(icon('chevron-down')); open.setAttribute('aria-label', title); part.append(open);
+			if (keys) part.append(el('span', 'rb-runc-keys', keys));
+			return part;
+		};
+		const head = (title: string) => { const row = el('div', 'rb-runc-head'); if (title) row.append(el('span', 'rb-runc-head-title', title)); row.append(modifyLink('Modify options', options, 'Alt+M')); return row; };
+		const chips = () => {
+			const row = el('div', 'rb-runc-chips'), all = runcOptionsOf(draft.type), on = all.filter(option => option.chip || option.flag && values[option.flag] === true || option.choice && values[option.choice.key]);
+			const sorted = [...draft.chips.map(id => on.find(option => option.id === id)).filter((option): option is RuncOption => Boolean(option)), ...on.filter(option => !draft.chips.includes(option.id))];
+			for (const option of sorted) {
+				const chip = el('span', 'rb-runc-chip');
+				chip.append(el('span', 'rb-runc-chip-text', option.choice || option.arrow ? `${option.label}:` : option.label));
+				if (option.choice || option.arrow) {
+					const value = link(optionDetail(option) ?? '', () => { void popup(option.choice!.rows.map(([id, label]) => ({ id: id || '-', label })), below(value), option.label).then(id => { if (id !== undefined) chooseOption(option, id === '-' ? '' : id); }); }, 'rb-runc-chip-value');
+					value.append(icon('chevron-down')); value.disabled = !option.choice; chip.append(value);
+				}
+				const shut = el('button', 'rb-runc-chip-remove codicon codicon-close');
+				shut.type = 'button'; shut.setAttribute('aria-label', `Remove option ${option.label}`); shut.title = 'Remove option'; shut.disabled = !optionLive(option);
+				shut.addEventListener('click', () => { if (option.choice) chooseOption(option, ''); else toggleOption(option); });
+				chip.append(shut); row.append(chip);
+			}
+			return row;
+		};
+		// Before launch: chips in the newer forms, a list with its own toolbar in the older ones.
+		const addStep = (anchor: { x: number; y: number }, index = steps().length) => {
+			const rows: StructureRow[] = [['configuration', 'Run Another Configuration', 'play'], ['browser', 'Launch Web Browser', 'globe'], ['external', 'Run External tool', 'tools', true], ['grunt', 'Run Grunt task', 'symbol-event', true],
+				['gulp', 'Run gulp task', 'symbol-event', true], ['npm', 'Run npm script', 'package'], ['typescript', 'Compile TypeScript', 'symbol-namespace', true], ['build', 'Build', 'tools'], ['buildProject', 'Build Project', 'tools'],
+				['buildNoCheck', 'Build, no error check', 'tools'], ['artifact', 'Build Artifacts', 'package', true], ['maven', 'Run Maven Goal', 'symbol-namespace'], ['gradle', 'Run Gradle task', 'tools']]
+				.map(([id, label, glyph, off]) => ({ id: id as string, label: label as string, icon: glyph as string, disabled: off === true }));
+			void popup(rows, anchor, 'Add New Task', undefined, 'Add New Task').then(async kind => {
+				if (!kind) return;
+				const step = runcBuildKinds.has(kind) ? { kind } : await editStep(draft, { kind });
+				if (step) { const list = [...steps()]; list.splice(index, 0, step); draft.before = true; setSteps(list); }
+			});
+		};
+		const changeStep = (index: number) => {
+			const step = steps()[index];
+			if (!step || runcBuildKinds.has(step.kind)) return;
+			void editStep(draft, step).then(next => { if (next) setSteps(steps().map((item, at) => at === index ? next : item)); });
+		};
+		const beforeChips = () => {
+			const row = el('div', 'rb-runc-before');
+			row.append(el('span', 'rb-runc-label', 'Before launch:'));
+			steps().forEach((step, index) => {
+				const chip = el('span', 'rb-runc-chip rb-runc-step');
+				chip.append(icon(runcStepIcon(step.kind)), el('span', 'rb-runc-chip-text', `${index + 1}. ${runcStepLabel(step, nameOf)}`));
+				chip.addEventListener('dblclick', () => changeStep(index));
+				const shut = el('button', 'rb-runc-chip-remove codicon codicon-close');
+				shut.type = 'button'; shut.setAttribute('aria-label', `Remove task ${index + 1}`);
+				shut.addEventListener('click', () => setSteps(steps().filter((_, at) => at !== index)));
+				chip.append(shut); row.append(chip);
+			});
+			const plus = tool('Add', 'add', () => addStep(below(plus)));
+			row.append(plus);
+			return row;
+		};
+		const beforeList = () => {
+			const section = el('div', 'rb-runc-before-section'), headRow = el('div', 'rb-runc-section-head'), shut = collapsed.has('before');
+			const twisty = link('Before launch', () => { if (shut) collapsed.delete('before'); else collapsed.add('before'); redraw(); }, 'rb-runc-section-title');
+			twisty.prepend(icon(shut ? 'chevron-right' : 'chevron-down')); twisty.setAttribute('aria-expanded', String(!shut));
+			headRow.append(twisty, el('span', 'rb-runc-section-line')); section.append(headRow);
+			if (!shut) {
+				const frame = el('div', 'rb-runc-list'), bar = el('div', 'rb-runc-list-tools'), list = el('div', 'rb-runc-list-rows');
+				const chosen = pick('step', steps().length);
+				list.tabIndex = 0; list.setAttribute('role', 'listbox'); list.setAttribute('aria-label', 'Before launch');
+				const move = (by: number) => { const list = [...steps()], to = chosen + by; if (to < 0 || to >= list.length) return; [list[chosen], list[to]] = [list[to], list[chosen]]; picks.set(`${draft.key}:step`, to); setSteps(list); };
+				const plus = tool('Add', 'add', () => addStep(below(plus))), minus = tool('Remove', 'remove', () => { setSteps(steps().filter((_, at) => at !== chosen)); });
+				const edit = tool('Edit', 'edit', () => changeStep(chosen)), up = tool('Move Up', 'arrow-up', () => move(-1)), down = tool('Move Down', 'arrow-down', () => move(1));
+				minus.disabled = chosen < 0; edit.disabled = chosen < 0 || runcBuildKinds.has(steps()[chosen]?.kind ?? 'build'); up.disabled = chosen <= 0; down.disabled = chosen < 0 || chosen >= steps().length - 1;
+				bar.append(plus, minus, edit, up, down);
+				if (!steps().length) list.append(el('div', 'rb-runc-list-empty', 'Nothing is done before the start'));
+				steps().forEach((step, index) => {
+					const item = el('div', 'rb-runc-list-row');
+					item.setAttribute('role', 'option'); item.setAttribute('aria-selected', String(index === chosen));
+					item.append(icon(runcStepIcon(step.kind)), el('span', '', runcStepLabel(step, nameOf)));
+					item.addEventListener('mousedown', () => choosePick('step', index));
+					item.addEventListener('dblclick', () => changeStep(index));
+					list.append(item);
+				});
+				frame.append(bar, list); section.append(frame);
+			}
+			const flags = el('div', 'rb-runc-flags');
+			flags.append(tick('Show this page', values.showSettings === true, on => set('showSettings', on)), tick('Activate tool window', values.activate !== false, on => set('activate', on)),
+				tick('Focus tool window', values.focus === true, on => set('focus', on)));
+			section.append(flags);
+			return section;
+		};
+		const classpathList = () => {
+			const frame = el('div', 'rb-runc-list rb-runc-classpath'), bar = el('div', 'rb-runc-list-tools'), list = el('div', 'rb-runc-list-rows'), entries = runcList<{ path: string; exclude?: boolean }>(values.classpath);
+			const chosen = pick('entry', entries.length);
+			list.tabIndex = 0; list.setAttribute('role', 'listbox'); list.setAttribute('aria-label', 'Modify classpath');
+			const store = (next: { path: string; exclude?: boolean }[]) => set('classpath', next, true);
+			const plus = tool('Add', 'add', () => { void popup([{ id: 'include', label: 'Include', icon: 'add' }, { id: 'exclude', label: 'Exclude', icon: 'remove' }], below(plus), 'Add').then(kind => {
+				if (kind) void actions.pick({ title: kind === 'include' ? 'Include in the class path' : 'Leave out of the class path' }).then(path => { if (path) { picks.set(`${draft.key}:entry`, entries.length); store([...entries, { path, ...(kind === 'exclude' && { exclude: true }) }]); } });
+			}); });
+			const minus = tool('Remove', 'remove', () => store(entries.filter((_, at) => at !== chosen)));
+			const move = (by: number) => { const next = [...entries], to = chosen + by; if (to < 0 || to >= next.length) return; [next[chosen], next[to]] = [next[to], next[chosen]]; picks.set(`${draft.key}:entry`, to); store(next); };
+			const up = tool('Move Up', 'arrow-up', () => move(-1)), down = tool('Move Down', 'arrow-down', () => move(1));
+			minus.disabled = chosen < 0; up.disabled = chosen <= 0; down.disabled = chosen < 0 || chosen >= entries.length - 1;
+			bar.append(plus, minus, up, down);
+			if (!entries.length) list.append(el('div', 'rb-runc-list-empty', 'Nothing to show'));
+			entries.forEach((entry, index) => {
+				const item = el('div', 'rb-runc-list-row');
+				item.setAttribute('role', 'option'); item.setAttribute('aria-selected', String(index === chosen));
+				item.append(icon(entry.exclude ? 'remove' : 'add'), el('span', '', entry.path));
+				item.addEventListener('mousedown', () => choosePick('entry', index));
+				list.append(item);
+			});
+			frame.append(bar, list);
+			return labeled('Modify classpath:', frame);
+		};
+		const propertiesTable = (label: string) => {
+			const frame = el('div', 'rb-runc-list rb-runc-table'), bar = el('div', 'rb-runc-list-tools'), list = el('div', 'rb-runc-list-rows');
+			const rows = runcList<{ key: string; value: string; enabled?: boolean }>(values.properties).map(row => ({ ...row }));
+			const store = (layout: boolean) => { values.properties = rows.filter(row => row.key.trim()).map(row => ({ key: row.key.trim(), value: row.value, enabled: row.enabled !== false })); changed(draft, layout); };
+			bar.append(tool('Add', 'add', () => { rows.push({ key: '', value: '', enabled: true }); values.properties = rows; redraw(); [...list.querySelectorAll<HTMLInputElement>('input[type="text"]')].at(-2)?.focus(); }));
+			const head = el('div', 'rb-runc-table-head'); head.append(el('span', '', ''), el('span', '', 'Name'), el('span', '', 'Value')); list.append(head);
+			rows.forEach((row, index) => {
+				const line = el('div', 'rb-runc-table-row'), on = el('input', 'rb-ps-check-input'), name = textInput(`Property ${index + 1} name`, row.key, value => { row.key = value; store(false); }), value = textInput(`Property ${index + 1} value`, row.value, text => { row.value = text; store(false); });
+				on.type = 'checkbox'; on.checked = row.enabled !== false; on.setAttribute('aria-label', `Use property ${index + 1}`); on.addEventListener('change', () => { row.enabled = on.checked; store(false); });
+				const drop = tool('Remove', 'close', () => { rows.splice(index, 1); store(true); });
+				line.append(on, name, value, drop); list.append(line);
+			});
+			if (!rows.length) list.append(el('div', 'rb-runc-list-empty', 'Nothing to show'));
+			frame.append(bar, list);
+			return labeled(label, frame);
+		};
+		const saveOutput = () => labeled('Save console output to file:', plain('Save console output to file', 'outputFile', [fileIcon('Save console output to file')]));
+		const shorten = () => {
+			const rows: [string, string, string, boolean?][] = [['', 'none', 'java [options] className [args]'], ['jarmanifest', 'JAR manifest', 'java -cp classpath.jar className [args]'],
+				['classpathfile', 'classpath file', 'java WrapperClass classpath.file className [args]', true], ['argfile', '@argfile (Java 9+)', 'java @argfile className [args]']];
+			const now = rows.find(([id]) => id === (text('shorten') === 'none' ? '' : text('shorten'))) ?? rows[0];
+			return combo('Shorten command line', { text: now[1], detail: now[2] }, () => rows.map(([id, label, detail, off]) => ({ id: id || 'none', label, detail, disabled: off === true })), id => set('shorten', id === 'none' ? '' : id, true));
+		};
+		const testKind = (kinds: [string, string, boolean][]) => {
+			const kind = text('testKind') || 'class', shown = kinds.find(([id]) => id === (kind === 'all' ? 'package' : kind)) ?? kinds[0];
+			return combo('Test kind', { text: shown[1] }, () => kinds.map(([id, label, live]) => ({ id, label, disabled: !live })), id => set('testKind', id === 'package' && !text('packageName') ? 'all' : id, true), true, 'testKind');
+		};
+		const chooser = (title: string, load: () => Promise<RuncChoice[]>, chosen: (row: RuncChoice) => void, glyph = 'list-flat'): Icon => [glyph, title, () => { void choose(title, load).then(row => { if (row) chosen(row); }); }];
+		const testClasses = () => call<{ classes: string[]; methods: Record<string, string[]>; packages: string[] }>('testClasses', { type: draft.type, projectUri: values.projectUri || undefined });
+		const simple = (name: string) => ({ label: name.split('.').at(-1)!, detail: name.includes('.') ? `of ${name.split('.').slice(0, -1).join('.')}` : undefined, value: name });
+		const testTarget = (old: boolean) => {
+			const kind = text('testKind') || 'class', parts: HTMLElement[] = [];
+			const className = () => fieldBox('Class', textInput('Class', text('className'), value => set('className', value)), [chooser('Choose Test Class', async () => (await testClasses()).classes.map(simple), row => set('className', row.value, true), old ? 'ellipsis' : 'list-flat')], 'className');
+			if (kind === 'class' || kind === 'method') parts.push(className());
+			if (kind === 'method') parts.push(fieldBox('Method', textInput('Method', text('methodName'), value => set('methodName', value)), [chooser('Choose Test Method', async () => ((await testClasses()).methods[text('className')] ?? []).map(name => ({ label: name, value: name })), row => set('methodName', row.value, true), old ? 'ellipsis' : 'list-flat')], 'methodName'));
+			if (kind === 'package' || kind === 'all') parts.push(fieldBox('Package', textInput('Package', text('packageName'), value => { values.packageName = value; values.testKind = value ? 'package' : 'all'; changed(draft); }), [chooser('Choose Package', async () => (await testClasses()).packages.map(name => ({ label: name, value: name })), row => { values.packageName = row.value; values.testKind = 'package'; changed(draft, true); }, old ? 'ellipsis' : 'list-flat')], 'packageName'));
+			return parts;
+		};
+
+		if (draft.type === 'application' || draft.type === 'spring-boot') {
+			const spring = draft.type === 'spring-boot';
+			if (draft.before) box.append(beforeChips());
+			// The heading shows once there is more than the main fields: VM options or tasks before launch.
+			box.append(head(draft.before || draft.shown.has('vmArgs') ? 'Run' : ''));
+			const pair = el('div', 'rb-runc-pair'); pair.append(jre(), module()); box.append(pair);
+			if (draft.shown.has('vmArgs')) box.append(plain('VM options', 'vmArgs', [macrosIcon(), expandIcon], 'VM options'));
+			box.append(plain('Main class', 'mainClass', [chooser('Choose Main Class', async () => (await call<RuncClass[]>('mainClasses', { projectUri: values.projectUri || undefined })).map(found => ({ ...simple(found.name), right: found.module ?? found.projectName, data: found })),
+				row => { const found = row.data as RuncClass | undefined; values.mainClass = row.value; if (found?.projectUri) { values.projectUri = found.projectUri; values.module = found.module ?? ''; values.projectName = found.projectName ?? found.module ?? ''; } changed(draft, true); })], 'Main class'));
+			if (!spring || draft.shown.has('args')) box.append(plain('Program arguments', 'args', [macrosIcon(), expandIcon], 'Program arguments'));
+			box.append(altHint());
+			if (!spring || draft.shown.has('workingDirectory')) box.append(labeled('Working directory:', plain('Working directory', 'workingDirectory', [folderIcon('Working directory'), macrosIcon()])));
+			if (draft.shown.has('env')) box.append(labeled('Environment variables:', envField()), envHint());
+			if (spring && draft.shown.has('profiles')) box.append(labeled('Active profiles:', plain('Active profiles', 'profiles')), hint('Profiles with , between them'));
+			if (spring && draft.shown.has('properties')) box.append(propertiesTable('Override configuration properties:'));
+			if (draft.shown.has('redirect')) box.append(labeled('Redirect input from:', plain('Redirect input from', 'input', [macrosIcon(), fileIcon('Redirect input from')])));
+			if (draft.shown.has('classpath')) box.append(classpathList());
+			if (draft.shown.has('shorten')) box.append(labeled('Shorten command line:', shorten()));
+			if (draft.shown.has('saveOutput')) box.append(saveOutput());
+			box.append(chips());
+		} else if (draft.type === 'junit') {
+			if (draft.before) box.append(beforeChips());
+			box.append(head(draft.before ? 'Run' : ''));
+			const pair = el('div', 'rb-runc-pair'); pair.append(jre(), module()); box.append(pair);
+			if (draft.shown.has('vmArgs')) box.append(plain('VM options', 'vmArgs', [macrosIcon(), expandIcon], 'VM options'));
+			const target = el('div', 'rb-runc-target');
+			target.append(testKind([['package', 'All in package', true], ['directory', 'All in directory', false], ['pattern', 'Pattern', false], ['class', 'Class', true], ['method', 'Method', true],
+				['category', 'Category', false], ['tags', 'Tags', false], ['uniqueId', 'UniqueId', false]]), ...testTarget(false));
+			box.append(target, altHint(), labeled('Working directory:', plain('Working directory', 'workingDirectory', [folderIcon('Working directory'), macrosIcon()])));
+			if (draft.shown.has('env')) box.append(labeled('Environment variables:', envField('Environment variables', 'Environment variables', false)), envHint());
+			box.append(chips());
+		} else if (draft.type === 'maven') {
+			if (draft.before) box.append(beforeChips());
+			box.append(head('Run'), plain('Command line', 'command', [macrosIcon()], 'Command line'), altHint(),
+				labeled('Working directory:', plain('Working directory', 'workingDirectory', [folderIcon('Working directory')])),
+				labeled('Profiles:', plain('Profiles', 'profiles')), hint('Profiles with spaces between them; a - before a name turns it off, as in -test'), chips());
+			const section = (title: string, group: string, parts: () => HTMLElement[]) => {
+				const wrap = el('div', 'rb-runc-section'), row = el('div', 'rb-runc-section-head'), shut = collapsed.has(group);
+				const twisty = link(title, () => { if (shut) collapsed.delete(group); else collapsed.add(group); redraw(); }, 'rb-runc-section-title');
+				twisty.prepend(icon(shut ? 'chevron-right' : 'chevron-down')); twisty.setAttribute('aria-expanded', String(!shut));
+				row.append(twisty, el('span', 'rb-runc-section-line'), modifyLink('Modify', options.filter(([name]) => name === group)));
+				wrap.append(row);
+				if (!shut) wrap.append(...parts());
+				return wrap;
+			};
+			const inheritMaven = !text('mavenHome') && (text('outputLevel') || 'info') === 'info' && !draft.shown.has('mavenOwn');
+			const levels: [string, string][] = [['debug', 'Debug'], ['info', 'Info'], ['warn', 'Warn'], ['error', 'Error'], ['fatal', 'Fatal'], ['disabled', 'Disabled']];
+			box.append(section('Maven', 'Maven', () => [
+				tick('Inherit from settings', inheritMaven, on => { if (on) { draft.shown.delete('mavenOwn'); values.mavenHome = ''; values.outputLevel = 'info'; } else draft.shown.add('mavenOwn'); changed(draft, true); }),
+				labeled('Maven home:', combo('Maven home', { text: text('mavenHome') || 'Automatic' }, () => [{ id: '', label: 'Automatic' }, ...text('mavenHome') ? [{ id: text('mavenHome'), label: text('mavenHome') }] : [], { id: 'other', label: 'Select…', separator: true }],
+					id => { if (id === 'other') void actions.pick({ title: 'Maven home', folder: true, path: text('mavenHome') }).then(path => { if (path) set('mavenHome', path, true); }); else set('mavenHome', id, true); }, !inheritMaven)),
+				labeled('Output level:', combo('Output level', { text: levels.find(([id]) => id === (text('outputLevel') || 'info'))![1] }, () => levels.map(([id, label]) => ({ id, label })), id => set('outputLevel', id, true), !inheritMaven)),
+				...draft.shown.has('userSettings') ? [labeled('User settings file:', plain('User settings file', 'userSettings', [fileIcon('User settings file')]))] : [],
+				...draft.shown.has('localRepository') ? [labeled('Local repository:', plain('Local repository', 'localRepository', [folderIcon('Local repository')]))] : [],
+				...draft.shown.has('threads') ? [labeled('Thread count:', plain('Thread count', 'threads'))] : [],
+				...draft.shown.has('multiModule') ? [labeled('Multi module directory:', plain('Multi module directory', 'multiModule', [folderIcon('Multi module directory')]))] : []]));
+			box.append(section('Java', 'Java', () => [
+				...draft.shown.has('jre') ? [tick('Inherit from settings', !text('jre') && !draft.shown.has('jreOwn'), on => { if (on) { draft.shown.delete('jreOwn'); values.jre = ''; } else draft.shown.add('jreOwn'); changed(draft, true); }),
+					(() => { const item = labeled('JRE:', jre('JRE', 'Project SDK')); item.querySelector<HTMLButtonElement>('.rb-runc-combo')!.disabled = !text('jre') && !draft.shown.has('jreOwn'); return item; })()] : [],
+				...draft.shown.has('env') ? [labeled('Environment variables:', envField('Environment variables', 'Environment variables', false)), envHint()] : [],
+				...draft.shown.has('vmArgs') ? [labeled('VM options:', plain('VM options', 'vmArgs', [macrosIcon(), expandIcon]))] : [],
+				...draft.shown.has('properties') ? [propertiesTable('Properties:')] : []]));
+			if (draft.shown.has('saveOutput')) box.append(saveOutput());
+		} else if (draft.type === 'gradle') {
+			if (draft.before) box.append(beforeChips());
+			box.append(head('Run'), plain('Tasks and arguments', 'command', [macrosIcon()], 'Tasks and arguments'), altHint(),
+				labeled('Gradle project:', plain('Gradle project', 'workingDirectory', [folderIcon('Gradle project')])),
+				labeled('Environment variables:', envField('Environment variables', 'Environment variables', false)), envHint());
+			if (draft.shown.has('vmArgs')) box.append(labeled('VM options:', plain('VM options', 'vmArgs', [macrosIcon(), expandIcon])));
+			if (draft.shown.has('saveOutput')) box.append(saveOutput());
+			box.append(chips());
+		} else if (draft.type === 'compound') {
+			const frame = el('div', 'rb-runc-list rb-runc-members'), bar = el('div', 'rb-runc-list-tools'), list = el('div', 'rb-runc-list-rows'), members = runcList<string>(values.configurations);
+			const chosen = pick('member', members.length);
+			list.tabIndex = 0; list.setAttribute('role', 'listbox'); list.setAttribute('aria-label', 'Configurations to run');
+			const plus = tool('Add', 'add', () => {
+				const others = drafts.filter(item => item !== draft && item.type !== 'compound' && !members.includes(item.id ?? item.key));
+				void popup(others.length ? others.map(item => ({ id: item.id ?? item.key, label: item.name, icon: runcKindOf(item.type)?.icon, detail: runcLabel(item.type) })) : [{ id: '', label: 'Nothing to add', disabled: true }], below(plus), 'Add')
+					.then(id => { if (id) { picks.set(`${draft.key}:member`, members.length); set('configurations', [...members, id], true); } });
+			});
+			const minus = tool('Remove', 'remove', () => set('configurations', members.filter((_, at) => at !== chosen), true));
+			const edit = tool('Edit', 'edit', () => { const target = drafts.find(item => item.id === members[chosen] || item.key === members[chosen]); if (target) { open(target); select(target.key); } });
+			minus.disabled = edit.disabled = chosen < 0;
+			bar.append(plus, minus, edit);
+			if (!members.length) list.append(el('div', 'rb-runc-list-empty', 'Nothing to show'));
+			members.forEach((id, index) => {
+				const target = drafts.find(item => item.id === id || item.key === id), item = el('div', 'rb-runc-list-row');
+				item.setAttribute('role', 'option'); item.setAttribute('aria-selected', String(index === chosen));
+				item.append(icon(runcKindOf(target?.type ?? '')?.icon ?? 'question'), el('span', '', target ? target.name : id));
+				item.addEventListener('mousedown', () => choosePick('member', index));
+				list.append(item);
+			});
+			frame.append(bar, list); box.append(frame);
+		} else {
+			// The older forms: tabs over the fields, then Before launch.
+			const tabNames = draft.type === 'npm' ? ['Configuration', 'Browser / Live Edit', 'Stepping'] : draft.type === 'remote' ? ['Configuration', 'Logs'] : draft.type === 'shell' ? [] : ['Configuration', 'Code Coverage', 'Logs'];
+			const grid = el('div', 'rb-runc-grid');
+			const row = (label: string, control: HTMLElement) => { grid.append(el('span', 'rb-runc-label', label), control); };
+			const live = new Set(['Configuration', 'Logs']);
+			if (tabNames.length) {
+				const tabs = el('div', 'rb-runc-tabs');
+				tabs.setAttribute('role', 'tablist');
+				for (const name of tabNames) {
+					const item = button(name, () => { tabState.set(draft.key, name); redraw(); }, 'rb-runc-tab');
+					item.setAttribute('role', 'tab'); item.setAttribute('aria-selected', String(name === (tabState.get(draft.key) ?? tabNames[0]))); item.disabled = !live.has(name);
+					tabs.append(item);
+				}
+				box.append(tabs);
+			}
+			const shownTab = tabNames.length ? tabState.get(draft.key) ?? tabNames[0] : 'Configuration';
+			if (shownTab === 'Logs') {
+				const outputRow = el('div', 'rb-runc-inline');
+				outputRow.append(tick('Save console output to file:', values.saveOutput === true, on => set('saveOutput', on, true)), plain('Save console output to file', 'outputFile', [fileIcon('Save console output to file')]));
+				(outputRow.lastElementChild as HTMLElement).classList.toggle('rb-runc-off', values.saveOutput !== true);
+				grid.classList.add('rb-runc-logs');
+				grid.append(outputRow, tick('Show console when a message is printed to standard output stream', values.showStdout === true, on => set('showStdout', on)),
+					tick('Show console when a message is printed to standard error stream', values.showStderr === true, on => set('showStderr', on)));
+			} else if (draft.type === 'jar') {
+				row('Path to JAR:', plain('Path to JAR', 'jar', [fileIcon('Path to JAR')]));
+				row('VM options:', plain('VM options', 'vmArgs', [macrosIcon(), expandIcon]));
+				row('Program arguments:', plain('Program arguments', 'args', [macrosIcon(), expandIcon]));
+				row('Working directory:', plain('Working directory', 'workingDirectory', [macrosIcon(), folderIcon('Working directory')]));
+				row('Environment variables:', envField('Environment variables', 'Environment variables', false));
+				const redirect = tick('Redirect input from:', values.redirect === true, on => set('redirect', on, true));
+				grid.append(redirect, plain('Redirect input from', 'input', [macrosIcon(), fileIcon('Redirect input from')]));
+				row('JRE:', jre('JRE', 'Default (<no JRE> - module not specified)'));
+				row('Search sources using module\'s classpath:', module('Search sources using module\'s classpath', '<whole project>'));
+			} else if (draft.type === 'remote') {
+				const jdk = text('jdk') || '9', jdks: [string, string][] = [['9', 'JDK 9 or later'], ['5', 'JDK 5 - 8'], ['1.4', 'JDK 1.4.x'], ['1.3', 'JDK 1.3.x']];
+				const short = (control: HTMLElement) => { const box = el('div', 'rb-runc-short'); box.append(control); return box; };
+				row('Debugger mode:', short(combo('Debugger mode', { text: 'Attach to remote JVM' }, () => [{ id: 'attach', label: 'Attach to remote JVM' }, { id: 'listen', label: 'Listen to remote JVM', disabled: true }], () => undefined)));
+				row('Transport:', short(combo('Transport', { text: 'Socket' }, () => [{ id: 'socket', label: 'Socket' }, { id: 'memory', label: 'Shared memory', disabled: true }], () => undefined)));
+				const place = el('div', 'rb-runc-inline rb-runc-host');
+				place.append(plain('Host', 'host'), el('span', 'rb-runc-label', 'Port:'), plain('Port', 'port'));
+				row('Host:', place);
+				const argsHead = el('div', 'rb-runc-args-head');
+				const version = link(jdks.find(([id]) => id === jdk)![1], () => { void popup(jdks.map(([id, label]) => ({ id, label })), below(version), 'JDK of the remote JVM', jdk).then(id => { if (id) set('jdk', id, true); }); }, 'rb-runc-modify-link');
+				version.append(icon('chevron-down')); version.setAttribute('aria-label', 'JDK of the remote JVM'); version.setAttribute('aria-haspopup', 'listbox');
+				argsHead.append(el('span', '', 'Command line arguments for remote JVM:'), version);
+				const args = el('textarea', 'rb-ps-input rb-runc-args');
+				args.readOnly = true; args.value = runcRemoteArguments(jdk, text('port') || '5005'); args.setAttribute('aria-label', 'Command line arguments for remote JVM'); args.rows = 2;
+				grid.append(argsHead, args, el('span', ''), el('div', 'rb-runc-hint', 'Start the program to debug with these arguments, then attach to it.'));
+				row('Use module classpath:', module('Use module classpath', '<no module>'));
+			} else if (draft.type === 'testng') {
+				row('Test kind:', testKind([['package', 'All in package', true], ['suite', 'Suite', false], ['class', 'Class', true], ['method', 'Method', true], ['group', 'Group', false], ['pattern', 'Pattern', false]]));
+				for (const part of testTarget(true)) row(`${part.dataset.hint}:`, part);
+				row('Output directory:', fieldBox('Output directory', (() => { const input = textInput('Output directory', '', () => undefined); input.disabled = true; return input; })(), []));
+				grid.append(el('span', ''), tick('Async stack trace', true));
+				const inner = el('div', 'rb-runc-tabs rb-runc-subtabs');
+				for (const name of ['JDK Settings', 'Parameters', 'Listeners']) { const item = button(name, () => undefined, 'rb-runc-tab'); item.setAttribute('aria-selected', String(name === 'JDK Settings')); item.disabled = name !== 'JDK Settings'; inner.append(item); }
+				grid.append(inner);
+				row('VM options:', plain('VM options', 'vmArgs', [macrosIcon(), expandIcon]));
+				row('Test runner params:', fieldBox('Test runner params', (() => { const input = textInput('Test runner params', '', () => undefined); input.disabled = true; return input; })(), []));
+				row('Working directory:', plain('Working directory', 'workingDirectory', [macrosIcon(), folderIcon('Working directory')]));
+				row('Environment variables:', envField('Environment variables', 'Environment variables', false));
+				row('Use classpath of module:', module('Use classpath of module', '<no module>'));
+				grid.append(el('span', ''), tick('Use module path', true));
+				row('JRE:', jre('JRE', 'Default (<no JRE> - module not specified)'));
+			} else if (draft.type === 'shell') {
+				const kind = text('scriptKind') || 'file', choice = el('div', 'rb-runc-inline');
+				choice.append(tick('Script file', kind === 'file', on => { if (on) set('scriptKind', 'file', true); }, 'radio', `runc-script-${draft.key}`), tick('Script text', kind === 'text', on => { if (on) set('scriptKind', 'text', true); }, 'radio', `runc-script-${draft.key}`));
+				row('Execute:', choice);
+				if (kind === 'text') {
+					const area = el('textarea', 'rb-ps-input rb-runc-script');
+					area.value = text('scriptText'); area.spellcheck = false; area.setAttribute('aria-label', 'Script text'); area.rows = 4;
+					area.addEventListener('input', () => set('scriptText', area.value));
+					row('Script text:', fieldBox('Script text', area, []));
+				} else row('Script path:', plain('Script path', 'script', [fileIcon('Script path')]));
+				row('Script options:', plain('Script options', 'scriptOptions'));
+				row('Working directory:', plain('Working directory', 'workingDirectory', [folderIcon('Working directory')]));
+				row('Environment variables:', envField('Environment variables', 'Environment variables', false));
+				const heading = el('div', 'rb-runc-section-head rb-runc-grid-wide');
+				heading.append(el('span', 'rb-runc-section-title', 'Interpreter'), el('span', 'rb-runc-section-line'));
+				grid.append(heading);
+				row('Interpreter path:', plain('Interpreter path', 'interpreter', [fileIcon('Interpreter path')], 'powershell.exe'));
+				row('Interpreter options:', plain('Interpreter options', 'interpreterOptions'));
+				grid.append(el('span', ''), tick('Execute in the terminal', values.terminal !== false, on => set('terminal', on)));
+			} else if (draft.type === 'npm') {
+				const packages = () => call<string[]>('packages').then(found => found.map(path => ({ id: path, label: path })));
+				const packageRow = el('div', 'rb-runc-inline rb-runc-grow');
+				packageRow.append(combo('package.json', { text: text('packageJson') || ' ' }, packages, id => set('packageJson', id, true)), tool('Browse…', 'ellipsis', () => { void actions.pick({ title: 'package.json', path: text('packageJson') }).then(path => { if (path) set('packageJson', path, true); }); }));
+				row('package.json:', packageRow);
+				const commands = ['run', 'install', 'ci', 'test', 'start', 'update', 'publish', 'pack', 'link'];
+				row('Command:', combo('Command', { text: text('command') || 'run' }, () => commands.map(id => ({ id, label: id })), id => set('command', id, true)));
+				if (['run', 'run-script'].includes(text('command') || 'run')) row('Scripts:', fieldBox('Scripts', textInput('Scripts', text('scripts'), value => set('scripts', value)), [['chevron-down', 'Scripts', input => {
+					void call<string[]>('scripts', { packageJson: text('packageJson') }).then(found => popup(found.length ? found.map(name => ({ id: name, label: name })) : [{ id: '', label: 'No scripts', disabled: true }], below(input as HTMLElement), 'Scripts')).then(name => { if (name) set('scripts', name, true); });
+				}]], 'scripts'));
+				row('Arguments:', plain('Arguments', 'args', [expandIcon]));
+				row('Node interpreter:', plain('Node interpreter', 'node', [fileIcon('Node interpreter')], 'Project node'));
+				row('Node options:', plain('Node options', 'nodeOptions', [expandIcon]));
+				row('Package manager:', combo('Package manager', { text: text('manager') || 'Project' }, () => [['', 'Project'], ['npm', 'npm'], ['yarn', 'yarn'], ['pnpm', 'pnpm']].map(([id, label]) => ({ id: id || '-', label })), id => set('manager', id === '-' ? '' : id, true)));
+				row('Environment:', envField('Environment', 'Environment variables', false));
+			}
+			box.append(grid);
+			if (!template) box.append(beforeList());
+		}
+		return box;
+	};
+
+	// The expanded editor of an argument field: one line of the field is one line here.
+	const expand = (input: HTMLInputElement | HTMLTextAreaElement) => {
+		const area = el('textarea', 'rb-ps-input rb-runc-expanded'), box = input.getBoundingClientRect();
+		area.value = input.value.split(/ (?=-)/).join('\n'); area.spellcheck = false; area.setAttribute('aria-label', input.getAttribute('aria-label') ?? 'Text');
+		area.style.left = `${box.left}px`; area.style.top = `${box.top}px`; area.style.width = `${box.width}px`;
+		const finish = (keep: boolean) => {
+			document.removeEventListener('pointerdown', outside, true);
+			if (keep) { input.value = area.value.split(/\r?\n/).map(line => line.trim()).filter(Boolean).join(' '); input.dispatchEvent(new view.Event('input')); }
+			area.remove(); input.focus();
+		};
+		const outside = (event: Event) => { if (event.target !== area) finish(true); };
+		area.addEventListener('keydown', event => { if (event.key === 'Escape') finish(false); else if (event.key === 'Enter' && event.shiftKey) finish(true); else { event.stopPropagation(); return; } event.preventDefault(); event.stopPropagation(); });
+		host.root.append(area); document.addEventListener('pointerdown', outside, true); area.focus();
+	};
+	// Macros: the macros with what they stand for, and a preview of the chosen one.
+	const macros = (draft: RuncDraft) => runcChild<string>(host, { title: 'Macros', width: 440, height: 606, ok: 'Insert' }, (inner, ok, finish) => {
+		const list = el('div', 'rb-runc-pick-list'), preview = el('div', 'rb-runc-macro-preview');
+		list.tabIndex = 0; list.setAttribute('role', 'listbox'); list.setAttribute('aria-label', 'Macros');
+		inner.append(el('div', 'rb-runc-pick-heading', 'Macros'), list, el('div', 'rb-runc-pick-heading', 'Macro preview'), preview);
+		let rows: RuncMacro[] = [], chosen = 0;
+		const draw = () => {
+			list.replaceChildren();
+			rows.forEach((row, index) => {
+				const item = el('div', 'rb-runc-pick-row');
+				item.setAttribute('role', 'option'); item.setAttribute('aria-selected', String(index === chosen));
+				item.append(el('span', '', `${row.name} - ${row.about}`));
+				item.addEventListener('mousedown', () => { chosen = index; draw(); });
+				item.addEventListener('dblclick', () => finish(`$${row.name}$`));
+				list.append(item);
+				if (index === chosen) item.scrollIntoView?.({ block: 'nearest' });
+			});
+			preview.textContent = rows[chosen]?.preview ?? '';
+			ok.disabled = !rows[chosen];
+		};
+		list.addEventListener('keydown', event => { const to = event.key === 'ArrowDown' ? chosen + 1 : event.key === 'ArrowUp' ? chosen - 1 : -1; if (to < 0 || to >= rows.length) return; chosen = to; draw(); event.preventDefault(); event.stopPropagation(); });
+		ok.disabled = true;
+		void call<RuncMacro[]>('macros', { projectUri: draft.values.projectUri || undefined, jdk: draft.values.jre || undefined }).then(found => { rows = found ?? []; draw(); }, error => { preview.textContent = runcMessage(error); });
+		return { focus: list, read: () => rows[chosen] ? `$${rows[chosen].name}$` : undefined };
+	});
+	// Environment Variables: the variables of the configuration, and those of the system it starts with.
+	const editEnvironment = (draft: RuncDraft) => runcChild<{ env: Record<string, string>; parentEnv: boolean }>(host, { title: 'Environment Variables', width: 500, height: 500 }, inner => {
+		const rows = Object.entries(runcMap(draft.values.env)).map(([name, value]) => ({ name, value }));
+		let chosen = -1;
+		const userBar = el('div', 'rb-runc-list-tools'), user = el('div', 'rb-runc-list-rows rb-runc-env-table'), frame = el('div', 'rb-runc-list rb-runc-env');
+		const draw = () => {
+			user.replaceChildren();
+			const head = el('div', 'rb-runc-table-head'); head.append(el('span', '', 'Name'), el('span', '', 'Value')); user.append(head);
+			rows.forEach((row, index) => {
+				const line = el('div', 'rb-runc-table-row'), name = el('input', 'rb-ps-input'), value = el('input', 'rb-ps-input');
+				name.type = value.type = 'text'; name.value = row.name; value.value = row.value; name.spellcheck = value.spellcheck = false;
+				name.setAttribute('aria-label', `Name ${index + 1}`); value.setAttribute('aria-label', `Value ${index + 1}`); line.setAttribute('aria-selected', String(index === chosen));
+				name.addEventListener('input', () => { row.name = name.value; }); value.addEventListener('input', () => { row.value = value.value; });
+				for (const input of [name, value]) input.addEventListener('focus', () => { chosen = index; minus.disabled = false; });
+				line.append(name, value); user.append(line);
+			});
+			if (!rows.length) user.append(el('div', 'rb-runc-list-empty', 'No variables'));
+			minus.disabled = chosen < 0;
+		};
+		const plus = tool('Add', 'add', () => { rows.push({ name: '', value: '' }); chosen = rows.length - 1; draw(); [...user.querySelectorAll<HTMLInputElement>('input')].at(-2)?.focus(); });
+		const minus = tool('Remove', 'remove', () => { if (chosen >= 0) rows.splice(chosen, 1); chosen = -1; draw(); });
+		const copyRows = tool('Copy', 'copy', () => undefined), paste = tool('Paste', 'clippy', () => undefined);
+		copyRows.disabled = paste.disabled = true;
+		userBar.append(plus, minus, copyRows, paste); frame.append(userBar, user);
+		const include = el('input', 'rb-ps-check-input'), includeRow = el('label', 'rb-ps-check rb-runc-check');
+		include.type = 'checkbox'; include.checked = draft.values.parentEnv !== false;
+		includeRow.append(include, el('span', '', 'Include system environment variables:'));
+		const systemFrame = el('div', 'rb-runc-list rb-runc-env'), systemBar = el('div', 'rb-runc-list-tools'), system = el('div', 'rb-runc-list-rows rb-runc-env-table');
+		for (const [label, glyph] of [['Copy', 'copy'], ['Paste', 'clippy'], ['Revert', 'discard']]) { const item = tool(label, glyph, () => undefined); item.disabled = true; systemBar.append(item); }
+		systemFrame.append(systemBar, system);
+		void call<{ name: string; value: string }[]>('environment').then(found => {
+			const head = el('div', 'rb-runc-table-head'); head.append(el('span', '', 'Name'), el('span', '', 'Value')); system.append(head);
+			for (const row of found ?? []) { const line = el('div', 'rb-runc-table-row rb-runc-table-text'); line.append(el('span', '', row.name), el('span', '', row.value)); system.append(line); }
+		}, () => undefined);
+		include.addEventListener('change', () => systemFrame.classList.toggle('rb-runc-off', !include.checked));
+		systemFrame.classList.toggle('rb-runc-off', !include.checked);
+		inner.classList.add('rb-runc-env-body');
+		inner.append(el('div', 'rb-runc-pick-heading', 'User environment variables:'), frame, includeRow, systemFrame);
+		draw();
+		return { focus: plus, read: () => ({ env: Object.fromEntries(rows.filter(row => row.name.trim() && !/[=\0]/.test(row.name)).map(row => [row.name.trim(), row.value])), parentEnv: include.checked }) };
+	});
+	// Choose Main Class, and the lists of test classes, methods and packages: found by name as it is typed.
+	const choose = (title: string, load: () => Promise<RuncChoice[]>) => runcChild<RuncChoice>(host, { title, width: 541, height: 455 }, (inner, ok, finish) => {
+		const tabs = el('div', 'rb-runc-tabs rb-runc-pick-tabs'), byName = button('Search by Name', () => undefined, 'rb-runc-tab'), byTree = button('Project', () => undefined, 'rb-runc-tab');
+		byName.setAttribute('aria-selected', 'true'); byTree.disabled = true; tabs.append(byName, byTree);
+		const outside = el('label', 'rb-ps-check rb-runc-check rb-runc-pick-outside'), outsideInput = el('input', 'rb-ps-check-input');
+		outsideInput.type = 'checkbox'; outsideInput.disabled = true; outside.append(outsideInput, el('span', '', 'Include non-project items'));
+		const top = el('div', 'rb-runc-pick-top'); top.append(tabs, outside);
+		const search = el('input', 'rb-ps-input rb-runc-pick-search'), list = el('div', 'rb-runc-pick-list');
+		search.type = 'text'; search.spellcheck = false; search.setAttribute('aria-label', 'Search by Name');
+		list.setAttribute('role', 'listbox'); list.setAttribute('aria-label', title);
+		inner.append(top, search, list);
+		let rows: RuncChoice[] = [], shown: RuncChoice[] = [], chosen = 0;
+		const draw = () => {
+			const wanted = search.value.trim().toLowerCase();
+			shown = rows.filter(row => !wanted || row.label.toLowerCase().includes(wanted) || row.value.toLowerCase().includes(wanted));
+			chosen = Math.max(0, Math.min(chosen, shown.length - 1));
+			list.replaceChildren();
+			shown.forEach((row, index) => {
+				const item = el('div', 'rb-runc-pick-row');
+				item.setAttribute('role', 'option'); item.setAttribute('aria-selected', String(index === chosen));
+				item.append(icon('symbol-class'), el('span', '', row.label));
+				if (row.detail) item.append(el('span', 'rb-ps-dim', ` ${row.detail}`));
+				if (row.right) item.append(el('span', 'rb-runc-pick-right', row.right));
+				item.addEventListener('mousedown', () => { chosen = index; draw(); });
+				item.addEventListener('dblclick', () => finish(row));
+				list.append(item);
+				if (index === chosen) item.scrollIntoView?.({ block: 'nearest' });
+			});
+			if (!shown.length) list.append(el('div', 'rb-runc-list-empty', rows.length ? 'Nothing found' : 'Searching…'));
+			ok.disabled = !shown[chosen];
+		};
+		search.addEventListener('input', () => { chosen = 0; draw(); });
+		search.addEventListener('keydown', event => { const to = event.key === 'ArrowDown' ? chosen + 1 : event.key === 'ArrowUp' ? chosen - 1 : -1; if (to < 0 || to >= shown.length) return; chosen = to; draw(); event.preventDefault(); event.stopPropagation(); });
+		ok.disabled = true;
+		void load().then(found => { rows = found; draw(); if (!found.length) list.replaceChildren(el('div', 'rb-runc-list-empty', 'Nothing found')); }, error => { list.replaceChildren(el('div', 'rb-runc-list-empty', runcMessage(error))); });
+		return { focus: search, read: () => shown[chosen] };
+	});
+	// The task of Before launch that needs more than its kind.
+	const editStep = (draft: RuncDraft, step: RunConfigurationStep): Promise<RunConfigurationStep | undefined> => {
+		if (step.kind === 'configuration') return choose('Choose Configuration to Run', async () => drafts.filter(item => item !== draft && item.type !== 'compound').map(item => ({ label: item.name, detail: runcLabel(item.type), value: item.id ?? item.key })))
+			.then(row => row ? { kind: 'configuration', id: row.value } : undefined);
+		const fields: Record<string, [string, string, string][]> = {
+			browser: [['url', 'URL', '']], npm: [['packageJson', 'package.json', 'file'], ['command', 'Command', ''], ['script', 'Scripts', ''], ['scriptArgs', 'Arguments', '']],
+			maven: [['workingDirectory', 'Working directory', 'folder'], ['command', 'Command line', '']], gradle: [['workingDirectory', 'Gradle project', 'folder'], ['command', 'Tasks and arguments', '']] };
+		const titles: Record<string, string> = { browser: 'Launch Web Browser', npm: 'NPM Script', maven: 'Select Maven Goal', gradle: 'Select Gradle Task' };
+		const list = fields[step.kind], needed = ({ browser: 'url', npm: 'packageJson', maven: 'command', gradle: 'command' } as Record<string, keyof RunConfigurationStep>)[step.kind];
+		if (!list) return Promise.resolve(undefined);
+		return runcChild<RunConfigurationStep>(host, { title: titles[step.kind], width: 520 }, (inner, ok) => {
+			const next: RunConfigurationStep = { ...step, ...step.kind === 'npm' && !step.command ? { command: 'run' } : {}, ...(step.kind === 'maven' || step.kind === 'gradle') && !step.workingDirectory ? { workingDirectory: runcText(draft.values.workingDirectory) || model.root } : {} };
+			const grid = el('div', 'rb-runc-grid');
+			for (const [key, label, browse] of list) {
+				const input = el('input', 'rb-ps-input'), field = el('div', 'rb-runc-field');
+				input.type = 'text'; input.value = runcText(next[key as keyof RunConfigurationStep]); input.spellcheck = false; input.setAttribute('aria-label', label);
+				input.addEventListener('input', () => { (next as unknown as Record<string, string>)[key] = input.value; ok.disabled = !runcText(next[needed]).trim(); });
+				field.append(input);
+				if (browse) { const end = el('span', 'rb-runc-field-icons'), item = tool('Browse…', 'folder', () => { void actions.pick({ title: label, folder: browse === 'folder', path: input.value }).then(path => { if (path) { input.value = path; input.dispatchEvent(new view.Event('input')); } }); }); end.append(item); field.append(end); field.style.setProperty('--rb-runc-icons', '1'); }
+				grid.append(el('span', 'rb-runc-label', `${label}:`), field);
+			}
+			inner.append(grid);
+			const first = grid.querySelector<HTMLInputElement>('input')!;
+			first.dispatchEvent(new view.Event('input'));
+			return { focus: first, read: () => ok.disabled ? undefined : next };
+		});
+	};
+	// Store as project file: the folder its file goes to, in a balloon under the gear.
+	const storePlace = (draft: RuncDraft, gear: HTMLElement) => {
+		const balloon = el('div', 'rb-runc-balloon'), field = el('div', 'rb-runc-field'), input = el('input', 'rb-ps-input'), box = gear.getBoundingClientRect();
+		const folderOf = draft.place || (draft.shared?.includes('/') ? `${model.root}\\${draft.shared.slice(0, draft.shared.lastIndexOf('/')).replace(/\//g, '\\')}` : `${model.root}\\.run`);
+		input.type = 'text'; input.value = folderOf; input.setAttribute('aria-label', 'Store configuration file in'); input.spellcheck = false;
+		const end = el('span', 'rb-runc-field-icons'); end.append(tool('Browse…', 'folder', () => { void actions.pick({ title: 'Store configuration file in', folder: true, path: input.value }).then(path => { if (path) input.value = path; }); }));
+		field.append(input, end); field.style.setProperty('--rb-runc-icons', '1');
+		const finish = (keep: boolean) => { document.removeEventListener('pointerdown', outside, true); balloon.remove(); if (keep && input.value.trim() !== folderOf) { draft.place = input.value.trim(); draft.changed = true; renderFooter(); } gear.focus(); };
+		const outside = (event: Event) => { if (!balloon.contains(event.target as Node)) finish(false); };
+		balloon.append(el('div', 'rb-runc-balloon-text', 'Store configuration file in:'), field, button('Done', () => finish(true), 'rb-ps-primary'));
+		balloon.addEventListener('keydown', event => { if (event.key === 'Escape') finish(false); else if (event.key === 'Enter') finish(true); else { event.stopPropagation(); return; } event.preventDefault(); event.stopPropagation(); });
+		host.root.append(balloon);
+		const size = balloon.getBoundingClientRect();
+		balloon.style.left = `${Math.max(4, Math.min(box.right - size.width + 14, view.innerWidth - size.width - 4))}px`; balloon.style.top = `${box.bottom + 6}px`;
+		document.addEventListener('pointerdown', outside, true); input.focus(); input.select();
+	};
+	const sharedOf = (draft: RuncDraft): string | boolean | null => {
+		if (!draft.store) return null;
+		if (!draft.place) return draft.shared ?? true;
+		const root = model.root.replace(/[\\/]+$/, ''), inside = draft.place.toLowerCase().startsWith(root.toLowerCase()) ? draft.place.slice(root.length).replace(/^[\\/]+/, '') : draft.place;
+		return `${inside ? `${inside.replace(/\\/g, '/')}/` : ''}${runcFileName(draft.name)}.run.xml`;
+	};
+
+	// A red border on the field the message of the configuration is about.
+	const markFields = () => {
+		const draft = currentDraft(), message = draft ? problems[draft.key] ?? '' : '';
+		const key = /main class|class name/i.test(message) ? 'mainClass' : /module/i.test(message) ? 'module' : /working directory|Gradle project|no folder/i.test(message) ? 'workingDirectory' : /JAR/.test(message) ? 'jar'
+			: /test class/i.test(message) ? 'className' : /test method/i.test(message) ? 'methodName' : /package\b(?!\.json)/i.test(message) ? 'packageName' : /package\.json/i.test(message) ? 'packageJson'
+			: /host/i.test(message) ? 'host' : /port/i.test(message) ? 'port' : /script/i.test(message) ? 'script' : /input/i.test(message) ? 'input' : /console output/i.test(message) ? 'outputFile' : '';
+		let marked = false;
+		for (const item of page.querySelectorAll<HTMLElement>('[data-key]')) {
+			const wrong = Boolean(key) && item.dataset.key === key;
+			item.classList.toggle('rb-runc-wrong', wrong);
+			if (wrong) { item.title = message; marked = true; } else item.removeAttribute('title');
+		}
+		return marked;
+	};
+	// The newer forms show a problem on its field only; the older ones and problems without a field get the line under the form.
+	const newer = (type: string) => ['application', 'spring-boot', 'junit', 'maven', 'gradle'].includes(type);
+	const renderProblem = () => {
+		const draft = currentDraft(), message = failure || (draft ? problems[draft.key] ?? '' : '') || (model.restricted ? 'Trust this workspace to change its run configurations.' : '');
+		problemLine.replaceChildren();
+		problemLine.hidden = !message || Boolean(!failure && draft && newer(draft.type) && markFields());
+		if (problemLine.hidden) return;
+		const prefix = failure || !draft ? '' : newer(draft.type) ? 'Run Configuration Error: ' : 'Error: ';
+		const text = el('span', 'rb-runc-problem-text');
+		text.append(...prefix ? [el('strong', '', prefix)] : [], message);
+		problemLine.append(icon('error', 'rb-runc-problem-icon'), text);
+	};
+
+	// The buttons: Run with its list (Debug for Remote JVM Debug, none for Compound), OK, Cancel and Apply.
+	const help = el('button', 'rb-ps-help codicon codicon-question'), run = el('button', 'rb-ps-button rb-runc-run'), more = el('button', 'rb-ps-button rb-runc-run-more');
+	help.type = run.type = more.type = 'button'; help.disabled = true; help.setAttribute('aria-label', 'Help'); more.setAttribute('aria-label', 'More run options'); more.append(icon('chevron-down'));
+	const ok = button(options.run ? (options.debug ? 'Debug' : 'Run') : 'OK', () => { void accept(); }, 'rb-ps-primary'), cancel = button('Cancel', () => finish()), applyButton = button('Apply', () => { void apply(); });
+	const runPart = el('span', 'rb-runc-run-part'); runPart.append(run, more);
+	run.addEventListener('click', () => { const draft = currentDraft(); if (draft) void start(draft.type === 'remote'); });
+	more.addEventListener('click', () => {
+		const draft = currentDraft();
+		if (!draft) return;
+		void popup([{ id: 'debug', label: `Debug '${draft.name}'`, icon: 'debug-alt', detail: 'Shift+F9' }, { id: 'coverage', label: `Run '${draft.name}' with Coverage`, icon: 'beaker', disabled: true }], below(more), 'Run')
+			.then(id => { if (id === 'debug') void start(true); });
+	});
+	footer.append(help, runPart, ok, cancel, applyButton);
+	const renderFooter = () => {
+		const draft = currentDraft(), remote = draft?.type === 'remote';
+		runPart.hidden = !draft || draft.type === 'compound' || options.run === true;
+		run.replaceChildren(icon(remote ? 'debug-alt' : 'play'), el('span', '', remote ? 'Debug' : 'Run'));
+		more.hidden = remote;
+		run.disabled = more.disabled = busy || model.restricted;
+		applyButton.disabled = busy || !dirty() || model.restricted;
+		ok.disabled = busy;
+	};
+	const render = () => { renderTools(); renderTree(); renderPage(); renderProblem(); renderFooter(); };
+
+	// Apply hands every changed draft over at once; the drafts are read back with the ids they got.
+	const apply = async (): Promise<boolean> => {
+		if (busy) return false;
+		if (!dirty()) return true;
+		const rows = drafts.filter(draft => draft.changed).map(draft => ({ key: draft.key, ...draft.id ? { id: draft.id } : {}, type: draft.type, name: draft.name.trim(), folder: draft.folder, shared: sharedOf(draft), temporary: draft.temporary, values: draft.values }));
+		const was = currentDraft();
+		busy = true; failure = ''; renderFooter();
+		try {
+			const answer = await call<{ ids: Record<string, string>; configurations: RunConfigurationRow[] }>('apply', { rows, removed, order: order(), selected: currentDraft()?.id ?? currentDraft()?.key });
+			if (closed) return true;
+			const before = new Map(drafts.map(draft => [answer.ids[draft.key] ?? draft.id ?? draft.key, draft]));
+			drafts = answer.configurations.map(row => { const old = before.get(row.id), next = runcDraft(row); if (old) { next.shown = old.shown; next.before = old.before; next.chips = old.chips; } return next; });
+			if (was) selected = answer.ids[was.key] ?? was.id ?? selected;
+			for (const [type, names] of folders) folders.set(type, names.filter(name => drafts.some(draft => draft.type === type && draft.folder === name)));
+			removed = []; orderChanged = false; problems = {};
+			actions.changed();
+			return true;
+		} catch (error) {
+			failure = runcMessage(error);
+			return false;
+		} finally {
+			busy = false;
+			if (!closed) { render(); check(); }
+		}
+	};
+	const start = async (debug: boolean) => {
+		const key = currentDraft()?.key;
+		if (!key || !await apply()) return;
+		const draft = drafts.find(item => item.key === selected || item.key === key);
+		if (!draft?.id) return;
+		try { await call('run', { id: draft.id, debug }); finish(); }
+		catch (error) { failure = runcMessage(error); renderProblem(); }
+	};
+	const accept = async () => {
+		if (options.run) { await start(options.debug === true); return; }
+		if (await apply()) finish();
+	};
+	const finish = () => {
+		if (closed || busy) return;
+		closed = true;
+		if (checkTimer !== undefined) view.clearTimeout(checkTimer);
+		closeOptions?.();
+		if (host.closeDialog === finish) host.closeDialog = undefined;
+		view.removeEventListener('blur', blur);
+		backdrop.remove(); previous?.focus?.();
+		void call('close').catch(() => undefined);
+	};
+
+	// Run/Debug Configuration Templates: the kinds on the left, the form of the chosen one without its name.
+	const openTemplates = () => {
+		let kind = currentDraft()?.type ?? runcKinds.find(item => item.live)!.id;
+		const own: Record<string, RuncDraft> = {};
+		const draftOf = (type: string) => own[type] ??= runcDraft({ id: '', type, name: '', values: structuredClone(templates[type] ?? {}) }, `template:${type}`);
+		void runcChild<boolean>(host, { title: 'Run/Debug Configuration Templates', width: 853, height: 700, help: true, className: 'rb-runc-templates' }, (inner, okButton, done) => {
+			const list = el('div', 'rb-runc-tree rb-runc-kinds'), side = el('div', 'rb-runc-page'), split = el('div', 'rb-runc-body');
+			list.tabIndex = 0; list.setAttribute('role', 'tree'); list.setAttribute('aria-label', 'Templates');
+			const draw = () => {
+				list.replaceChildren();
+				for (const item of runcKinds.filter(entry => entry.live)) {
+					const row = el('div', 'rb-runc-node rb-runc-group rb-runc-level-0');
+					row.setAttribute('role', 'treeitem'); row.setAttribute('aria-selected', String(item.id === kind));
+					row.append(el('span', 'rb-runc-twisty'), icon(item.icon, 'rb-runc-node-icon'), el('span', 'rb-runc-node-text', item.label));
+					row.addEventListener('mousedown', () => { kind = item.id; draw(); });
+					list.append(row);
+				}
+				side.replaceChildren(el('div', 'rb-runc-info', 'A new configuration of this kind starts with these settings.'), form(draftOf(kind), true, draw));
+			};
+			list.addEventListener('keydown', event => {
+				const live = runcKinds.filter(entry => entry.live), index = live.findIndex(entry => entry.id === kind), to = event.key === 'ArrowDown' ? index + 1 : event.key === 'ArrowUp' ? index - 1 : -1;
+				if (to < 0 || to >= live.length) return;
+				kind = live[to].id; draw(); event.preventDefault(); event.stopPropagation();
+			});
+			const store = async () => {
+				const next = { ...templates };
+				for (const [type, draft] of Object.entries(own)) if (draft.changed) next[type] = structuredClone(draft.values);
+				try { await call('apply', { rows: [], removed: [], order: [], templates: next }); templates = next; for (const draft of Object.values(own)) draft.changed = false; return true; }
+				catch (error) { actions.fail(runcMessage(error)); return false; }
+			};
+			okButton.parentElement!.append(button('Apply', () => { void store(); }));
+			okButton.addEventListener('click', () => { void store().then(stored => { if (stored) done(true); }); });
+			split.append(list, el('div', 'rb-runc-splitter'), side); inner.append(split);
+			draw();
+			return { focus: list, read: () => undefined };
+		});
+	};
+
+	dialog.addEventListener('keydown', event => {
+		const target = event.target as HTMLElement;
+		if (event.key === 'Alt') { page.classList.add('rb-runc-hints'); return; }
+		if (event.key === 'Escape') finish();
+		else if (event.key === 'Enter' && !target.matches('button, textarea, a') && !event.shiftKey) { event.preventDefault(); void accept(); }
+		else if (event.key === 'Insert' && event.altKey) add(below(addButton));
+		else if (event.key.toLowerCase() === 'd' && event.ctrlKey && !event.altKey && !target.matches('input, textarea')) copy();
+		else if (event.key.toLowerCase() === 'm' && event.altKey && !event.ctrlKey && page.querySelector('.rb-runc-head .rb-runc-modify-link')) page.querySelector<HTMLElement>('.rb-runc-head .rb-runc-modify-link')!.click();
+		else if (event.key === 'F9' && event.shiftKey) { const draft = currentDraft(); if (!draft || draft.type === 'compound') return; void start(true); }
+		else if (event.key === 'Tab') { runcTrap(dialog, event); event.stopPropagation(); return; }
+		else if (!(event.altKey && /^[a-z]$/i.test(event.key) && currentDraft() && shortcut?.(event.key.toUpperCase()))) { event.stopPropagation(); return; }
+		event.preventDefault(); event.stopPropagation();
+	});
+	dialog.addEventListener('keyup', event => { if (event.key === 'Alt') page.classList.remove('rb-runc-hints'); });
+	const blur = () => page.classList.remove('rb-runc-hints');
+	view.addEventListener('blur', blur);
+
+	// The configuration asked for, or the one chosen in the run widget, is selected and its kind is open.
+	const first = drafts.find(draft => draft.id === (options.selectedId ?? model.selectedId)) ?? drafts[0];
+	if (first) { open(first); selected = first.key; } else selected = '';
+	host.root.append(backdrop);
+	host.closeDialog = finish;
+	render(); check();
+	tree.focus();
 }
 // END ROCKETBRAIN RUN CONFIGURATIONS DIALOG

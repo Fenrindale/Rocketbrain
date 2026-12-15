@@ -2,7 +2,7 @@
 const childProcess = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
-const { ProgramProcess, commandText, marked } = require('./debug-process');
+const { ProgramProcess, commandText, marked, plainConsoleText } = require('./debug-process');
 
 // Stands between the editor and the Java debug engine while a program has its console in the Run or Debug tool window.
 // The engine asks for a terminal, and the program is started here instead; its end is told after the last of its text.
@@ -21,16 +21,24 @@ function threadDump(java, pid, { run = childProcess.execFile, exists = fs.exists
     (error, stdout) => error && !stdout ? reject(error) : resolve(String(stdout))));
 }
 
+// What the configuration asks of the console: `input` and `saveTo` are files, `inherit` false leaves out the environment of this
+// program, and `jar` is started with -jar.
+const LAUNCH_OPTIONS = 'rocketbrainConsole';
+function jarCommand(args, jar) {
+  const at = args.findIndex((value, index) => ['-cp', '-classpath'].includes(value) && args[index + 1] === jar);
+  return at < 0 ? args : [...args.slice(0, at), '-jar', jar, ...args.slice(at + 3)];
+}
+
 class ProgramConsole {
   // `send` goes to the editor and `write` to the engine; `done` runs when the editor was told of the end and lets go.
-  constructor({ send, write, done, encoding, start = options => new ProgramProcess(options.launch, options), dump = threadDump,
+  constructor({ send, write, done, encoding, options = {}, start = options => new ProgramProcess(options.launch, options), dump = threadDump,
     setTimer = setTimeout, clearTimer = clearTimeout }) {
-    Object.assign(this, { send, write, done, encoding, start, dump, setTimer, clearTimer });
+    Object.assign(this, { send, write, done, encoding, options, start, dump, setTimer, clearTimer });
     this.sequence = 0x70000000;
     this.own = new Set();
   }
   get running() { return Boolean(this.program) && !this.program.finished; }
-  say(category, output) { if (!this.left) this.send({ type: 'event', seq: 0, event: 'output', body: { category, output } }); }
+  say(category, output) { this.log?.write(plainConsoleText(output)); if (!this.left) this.send({ type: 'event', seq: 0, event: 'output', body: { category, output } }); }
   answer(request, body, error) {
     this.send({ type: 'response', seq: 0, request_seq: request.seq, command: request.command, success: !error,
       ...(error ? { message: error } : { body: body ?? {} }) });
@@ -62,18 +70,25 @@ class ProgramConsole {
     }
   }
   launch(message) {
-    const { args, cwd, env } = message.arguments ?? {};
+    const { cwd, env } = message.arguments ?? {}, { options } = this;
+    const args = options.jar && Array.isArray(message.arguments?.args) ? jarCommand(message.arguments.args, options.jar) : message.arguments?.args;
     const reply = (success, details) => this.write({ type: 'response', seq: 0, request_seq: message.seq, command: 'runInTerminal', success, ...details });
     if (!Array.isArray(args) || !args.length || this.program) return reply(false, { message: 'The program could not be started.' });
-    this.say('console', marked('command', commandText(args)) + '\n');
+    if (options.saveTo) this.save(options.saveTo);
+    this.say('console', marked('command', options.whole ? args.at(-1).replace(/^"|"$/gu, '') : commandText(args)) + '\n');
     try {
-      this.program = this.start({ launch: { args, cwd, env, encoding: this.encoding },
+      this.program = this.start({ launch: { args, cwd, env, encoding: this.encoding, inherit: options.inherit !== false, whole: options.whole === true },
         output: (category, text) => this.say(category, text), closed: (code, error) => this.closed(code, error) });
     } catch (error) { return reply(false, { message: error.message }); }
     this.program.started().then(pid => {
+      if (options.input) this.program.feed(fs.createReadStream(options.input));
       this.send({ type: 'event', seq: 0, event: 'process', body: { name: args[0], systemProcessId: pid, isLocalProcess: true, startMethod: 'launch' } });
       reply(true, { body: { processId: pid } });
     }, error => reply(false, { message: error.message }));
+  }
+  save(file) {
+    const failed = error => { this.log = undefined; this.say('stderr', `${error.message}\n`); };
+    try { fs.mkdirSync(path.dirname(file), { recursive: true }); this.log = fs.createWriteStream(file).once('error', failed); } catch (error) { failed(error); }
   }
   closed(code, error) {
     this.clearTimer(this.timer);
@@ -93,6 +108,7 @@ class ProgramConsole {
     if (this.told) return;
     this.told = true;
     this.clearTimer(this.timer);
+    this.log?.end(); this.log = undefined;
     this.send(message);
   }
   // The engine lost the program, which still writes or closes.
@@ -155,4 +171,4 @@ class ProgramConsole {
   dispose() { this.clearTimer(this.timer); if (this.running && !this.left) this.program.kill(); }
 }
 
-module.exports = { CONSOLE_MARKER, ProgramConsole, REQUEST, threadDump };
+module.exports = { CONSOLE_MARKER, LAUNCH_OPTIONS, ProgramConsole, REQUEST, threadDump };

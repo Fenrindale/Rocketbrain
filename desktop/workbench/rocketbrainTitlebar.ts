@@ -94,7 +94,7 @@ import type { DownloadJdkInfo, EditorBannerSpec, SdkPopupJdk } from './rocketbra
 import { openStructureDialog, showBuildArtifacts } from './rocketbrainProjectStructure.js';
 import type { StructureActions } from './rocketbrainProjectStructure.js';
 import { openRunConfigurationsDialog } from './rocketbrainRunConfigurations.js';
-import type { RunConfigurationsHost } from './rocketbrainRunConfigurations.js';
+import type { RunConfigurationsOptions } from './rocketbrainRunConfigurations.js';
 import { advancedSettingsMatch, advancedSettingsQueryStems, createSettingsPages, defaultFileColors, readFileColors, quickListsSetting,
   quickListCommandPrefix, quickListActionNumber, readQuickLists, orderSettingsPages } from './rocketbrainSettingsCatalog.js';
 import type { FileColorsState, RocketbrainQuickList, SettingField } from './rocketbrainSettingsCatalog.js';
@@ -955,9 +955,21 @@ const customizedMainMenuItems = (menu: Parameters<typeof nativeMenuItems>[0], it
 		return [{ ...customized, group: `rocketbrain_custom_${String(group).padStart(3, '0')}`, order }];
 	});
 };
+// IntelliJ IDEA and DataGrip end the editor tab strip with a single ⋮ button. Code OSS's split and overflow actions are
+// not there; the buttons Rocketbrain gives its own consoles stay in front of it. A diff or merge editor keeps its change arrows
+// and view options, which IntelliJ IDEA shows in the diff's own toolbar.
+const editorTabsMenuCommand = 'rocketbrain.desktop.editorTabsMenu';
+const comparingEditor = /\b(?:textCompareEditor(?:Active|Visible)|isInDiff(?:Left|Right)?Editor|isMergeEditor|multiDiffEditor\w*)\b/;
+const editorTitleItems = (items: DesktopMenuItem[]): DesktopMenuItem[] => [
+	...items.filter(item => comparingEditor.test(item.when?.serialize() ?? '') || item.group === 'navigation' &&
+		('submenu' in item ? mainMenuId(item.submenu) : item.command.id).startsWith('rocketbrain.')),
+	{ group: 'navigation', order: Number.MAX_SAFE_INTEGER, command: { id: editorTabsMenuCommand,
+		title: 'Recent Files, Tab Actions, and More', icon: { id: 'kebab-vertical' } } },
+];
 MenuRegistry.getMenuItems = menu => {
 	if (mainMenuId(menu) === windowMenu.id) requestOpenProjectWindowMenuRefresh?.();
 	const standard = customizedMainMenuItems(menu, defaultDesktopMenuItems(menu));
+	if (mainMenuId(menu) === mainMenuId(MenuId.EditorTitle)) return editorTitleItems(standard);
 	if (mainMenuId(menu) === mainMenuId(MenuId.MenubarViewMenu)) return [
 		...standard.map(item => ({ ...item, when: item.when
 			? ContextKeyExpr.and(item.when, standardFileMenuWhen) : standardFileMenuWhen })),
@@ -1528,6 +1540,8 @@ class RocketbrainWorkbench {
 	private databaseExplorerToolbarVisible = true;
 	private appliedMode: WorkspaceMode | undefined;
 	private restoreStructure = false;
+	// The right side as Java mode left it: '' when it was closed, undefined once it is back.
+	private javaAuxiliary: string | undefined;
 	private hiddenToolWindows: { parts: ToolWindowPart[]; maximizedAuxiliaryBar: boolean } | undefined;
 	private pending = Promise.resolve();
 	private disposed = false;
@@ -2498,8 +2512,9 @@ class RocketbrainWorkbench {
 			this.openProjectFileNestingDialog()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.projectStructureDialog', () => this.openProjectStructure()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.buildArtifactsDialog', () => this.openBuildArtifacts()));
-		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.runConfigurationsDialog', (_, options?: { selectedId?: string }) =>
-			this.openRunConfigurations(options)));
+		// Run | Edit Configurations…; the Java extension opens it too, to show a configuration before it starts.
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.runConfigurationsDialog', (accessor, options?: RunConfigurationsOptions) =>
+			this.openRunConfigurations(accessor.get(IFileDialogService), options)));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.pickRunConfiguration', () => this.runWidget.pick(false)));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.pickDebugConfiguration', () => this.runWidget.pick(true)));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.showRunningList', () => this.runWidget.list()));
@@ -2540,6 +2555,7 @@ class RocketbrainWorkbench {
 			this.clearNotifications()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.settingsForNewProjects', () =>
 			this.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'new-project-defaults', scope: 'newProjects' })));
+		this.disposables.add(CommandsRegistry.registerCommand(editorTabsMenuCommand, () => this.showEditorTabsMenu()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.configureEditorTabs', () =>
 			this.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'editor-tabs' })));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.importSettingsDialog', () =>
@@ -2683,7 +2699,7 @@ class RocketbrainWorkbench {
 		this.debugging = connectDebug({ root: this.root, dialogs: this.fileActionsHost(), run: (command, ...args) => this.commands.executeCommand(command, ...args),
 			menu: (point, label, entries) => { const own = this.runDetachedHost?.auxiliary; this.closeToolWindowMenu?.(); this.closeToolWindowMenu = showRecordedMenu(own?.window.document.hasFocus() ? own.container : this.root, point, label, entries); },
 			closeMenu: () => this.closeToolWindowMenu?.(), prompt: (severity, message, choices) => void this.notifications.prompt(severity, message, choices),
-			copy: text => void this.nativeHost.writeClipboardText(text), mode: () => this.currentMode(), show: kind => void this.showRun(kind).catch(error => this.notifications.error(error)),
+			copy: text => void this.nativeHost.writeClipboardText(text), mode: () => this.currentMode(), show: (kind, focus) => void this.showRun(kind, focus).catch(error => this.notifications.error(error)),
 			pane: kind => (this.views.getActiveViewPaneContainerWithId?.(kind === 'run' ? javaRunContainer : javaDebugContainer)?.getView?.(`rocketbrain.java.${kind}Tool`) as unknown as { element?: HTMLElement } | undefined)?.element,
 			changed: () => { this.updateActions(); this.updateToolButtons(); }, setting: key => this.configuration.getValue?.(key), change: (key, value) => void this.configuration.updateValue(key, value),
 			read: key => this.layoutStorage?.getItem(key) ?? null, write: (key, value) => { try { this.layoutStorage?.setItem(key, value); } catch { /* Keep the current window choice. */ } } });
@@ -8401,14 +8417,38 @@ class RocketbrainWorkbench {
 		this.saveHomeRecentGroups();
 	}
 
+	// The ⋮ at the end of the editor tab strip opens the rows recorded in IntelliJ IDEA and DataGrip under it.
+	private showEditorTabsMenu(): void {
+		const document = this.root.ownerDocument;
+		const active = document.activeElement as HTMLElement | null;
+		const anchor = active?.closest?.('.editor-actions') ? active : document.querySelector?.<HTMLElement>(
+			'.editor-group-container.active .editor-actions .codicon-kebab-vertical') ?? undefined;
+		const box = anchor?.getBoundingClientRect();
+		const run = (command: string, ...args: unknown[]) => () => this.commands.executeCommand(command, ...args).then(() => undefined);
+		const line = { label: '-', run: () => undefined };
+		this.showHomeRecentMenu(box ? { x: box.left, y: box.bottom + 2 } : { x: 200, y: 80 }, [
+			{ label: 'Recent Files', shortcut: 'Ctrl+E', run: run('rocketbrain.desktop.homeRecentFiles') },
+			{ label: 'Recent Locations', shortcut: 'Ctrl+Shift+E', run: run('rocketbrain.desktop.homeRecentLocations') },
+			{ label: 'Go to File…', shortcut: 'Ctrl+Shift+N', run: run('rocketbrain.desktop.searchEverywhereDialog', { tab: 'files' }) },
+			line,
+			{ label: 'Close All Tabs', run: run('workbench.action.closeEditorsInGroup') },
+			{ label: 'Close Unmodified Tabs', run: run('workbench.action.closeUnmodifiedEditors') },
+			line,
+			{ label: 'Bookmark Open Tabs…', enabled: false, run: () => undefined },
+			line,
+			{ label: 'Configure Editor Tabs…', run: run('rocketbrain.desktop.configureEditorTabs') },
+		], anchor, 'Recent Files, Tab Actions, and More');
+	}
+
 	private showHomeRecentMenu(point: { x: number; y: number },
-		items: { label: string; run: () => void | Promise<void> }[], returnFocus?: HTMLElement): void {
+		items: { label: string; run: () => void | Promise<void>; shortcut?: string; enabled?: boolean }[], returnFocus?: HTMLElement,
+		name = 'Recent project actions'): void {
 		this.closeHomeRecentMenu?.();
 		const document = this.root.ownerDocument;
 		const window = document.defaultView!;
 		const menu = this.element('div', 'rb-tool-window-context-menu rb-home-recent-menu');
 		menu.setAttribute('role', 'menu');
-		menu.setAttribute('aria-label', 'Recent project actions');
+		menu.setAttribute('aria-label', name);
 		const close = () => {
 			menu.remove();
 			document.removeEventListener('pointerdown', outside, true);
@@ -8421,7 +8461,7 @@ class RocketbrainWorkbench {
 			if (event.key === 'Escape') { event.preventDefault(); close(); }
 			else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
 				event.preventDefault();
-				const buttons = [...menu.querySelectorAll<HTMLButtonElement>('button')];
+				const buttons = [...menu.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')];
 				const index = buttons.indexOf(document.activeElement as HTMLButtonElement);
 				buttons[(index + (event.key === 'ArrowDown' ? 1 : -1) + buttons.length) % buttons.length]?.focus();
 			}
@@ -8434,6 +8474,8 @@ class RocketbrainWorkbench {
 			const button = this.element('button', 'rb-tool-window-context-item');
 			button.type = 'button'; button.setAttribute('role', 'menuitem');
 			button.textContent = item.label;
+			if (item.shortcut) button.setAttribute('aria-keyshortcuts', item.shortcut);
+			button.disabled = item.enabled === false;
 			button.addEventListener('click', () => {
 				close();
 				void Promise.resolve().then(item.run).catch(error => this.notifications.error(error));
@@ -9518,7 +9560,7 @@ class RocketbrainWorkbench {
 			ready: () => !this.disposed && this.currentMode() === 'java' && this.context.getContextKeyValue('isWorkspaceTrusted') === true &&
 				Number(this.context.getContextKeyValue('workspaceFolderCount')) > 0,
 			script: () => { const path = this.currentMode() === 'database' ? this.editors.activeEditor?.resource?.path : undefined; return path && /\.sql$/iu.test(path) ? path.slice(path.lastIndexOf('/') + 1) : undefined; },
-			edit: id => { this.openRunConfigurations(id ? { selectedId: id } : undefined); }, show: item => this.debugging?.reveal(item),
+			edit: id => { void this.commands.executeCommand('rocketbrain.desktop.runConfigurationsDialog', id ? { selectedId: id } : undefined); }, show: item => this.debugging?.reveal(item),
 			read: key => this.layoutStorage?.getItem(key) ?? null, write: (key, value) => this.layoutStorage?.setItem(key, value),
 			named: names => { nameMainMenuRunRows(names); this.runnableFileContext?.set(names?.context !== undefined); notifyMainMenuChanged([mainMenuId(MenuId.MenubarDebugMenu)]); } };
 	}
@@ -9578,8 +9620,13 @@ class RocketbrainWorkbench {
 		catch (error) { this.notifications.error(error as Error); }
 	}
 
-	private openRunConfigurations(options?: { selectedId?: string }): void {
-		openRunConfigurationsDialog(this as unknown as RunConfigurationsHost, options);
+	private openRunConfigurations(fileDialog: IFileDialogService, options?: RunConfigurationsOptions): Promise<void> {
+		return openRunConfigurationsDialog(this.fileActionsHost(), {
+			execute: (command, request) => this.commands.executeCommand(command, request),
+			pick: async ({ title, folder, path }) => (await fileDialog.showOpenDialog({ title, canSelectFiles: !folder, canSelectFolders: folder === true, canSelectMany: false, defaultUri: path ? URI.file(path) : undefined }))?.[0]?.fsPath,
+			changed: () => { void this.refreshHeaderWidgets(); },
+			fail: message => this.notifications.error(message)
+		}, options);
 	}
 
 	private async refreshHeaderWidgets(): Promise<void> {
@@ -11167,6 +11214,7 @@ class RocketbrainWorkbench {
 
 	private async resetToolWindowLayout(): Promise<void> {
 		this.restoreStructure = false;
+		this.javaAuxiliary = undefined;
 		const mode = this.currentMode();
 		if (mode === 'java') {
 			await this.disposeProjectDetachedHost(true, false);
@@ -11634,7 +11682,9 @@ class RocketbrainWorkbench {
 		const filesVisible = auxiliaryBarVisible && files && this.descriptors.getViewContainerLocation(files) === ViewContainerLocation.AuxiliaryBar && this.views.isViewContainerVisible(filesContainer);
 		if (database && this.appliedMode === 'java') {
 			this.restoreStructure = structureVisible;
+			this.javaAuxiliary = auxiliaryBarVisible ? auxiliaryContainer?.id ?? '' : '';
 		}
+		const fromDatabase = !database && this.appliedMode === 'database';
 
 		if (database || this.layout.isVisible(Parts.PANEL_PART)) {
 			this.dockPanelAtBottom();
@@ -11683,6 +11733,14 @@ class RocketbrainWorkbench {
 			}
 			if (firstJavaLayout || auxiliaryUnavailable || filesVisible || restoredEmptyStructure || this.restoreStructure) {
 				this.layout.setPartHidden(true, Parts.AUXILIARYBAR_PART);
+			}
+			// Database Files leaves the right side when Database mode ends, and Code OSS puts the next window there (Maven, even
+			// without a Maven project). The right side comes back as Java mode left it.
+			if (fromDatabase && this.javaAuxiliary !== undefined) {
+				const wanted = this.javaAuxiliary;
+				this.javaAuxiliary = undefined;
+				if (!wanted) this.layout.setPartHidden(true, Parts.AUXILIARYBAR_PART);
+				else if (this.views.getVisibleViewContainer(ViewContainerLocation.AuxiliaryBar)?.id !== wanted) await this.views.openViewContainer(wanted);
 			}
 		}
 		const targetWidth = mode === 'java' && this.homeSidebarAdjustedWidth !== undefined
@@ -13541,6 +13599,14 @@ class RocketbrainWorkbench {
 		hide.type = 'button'; hide.setAttribute('aria-label', 'Hide Run tool window');
 		hide.addEventListener('click', () => void this.hideRunDetachedHost().catch(error => this.notifications.error(error)));
 		header.append(title, options, hide);
+		// A program's tab and the header open the tool window menu here as they do in the main window.
+		header.addEventListener('contextmenu', event => {
+			const target = event.target as HTMLElement | null, tab = target?.closest?.('.rb-terminal-tab');
+			if (!tab && target !== header && target !== title) return;
+			event.preventDefault(); event.stopPropagation();
+			this.showToolWindowContextMenu(options, 'Run', javaRunContainer, 'container', { x: event.clientX, y: event.clientY }, undefined,
+				!tab ? undefined : tab.querySelector('button') ? 'tab' : 'fixedTab');
+		}, true);
 		const body = this.element('div', 'rb-project-detached-body');
 		shell.append(header, body);
 		const listeners = new DisposableStore();
@@ -19725,10 +19791,10 @@ class RocketbrainWorkbench {
 	}
 
 	// The Run or Debug window opens with the program, as in IntelliJ IDEA: not before it was built, and not for a run that fails to start.
-	private async showRun(kind: 'run' | 'debug'): Promise<void> {
+	private async showRun(kind: 'run' | 'debug', focus = false): Promise<void> {
 		if (kind === 'run' && this.currentMode() === 'java' && this.isRunDetachedMode()) { await this.openRunDetachedHost(); return; }
 		this.dockPanelAtBottom();
-		await this.views.openViewContainer(kind === 'run' ? javaRunContainer : javaDebugContainer);
+		await this.views.openViewContainer(kind === 'run' ? javaRunContainer : javaDebugContainer, focus);
 	}
 
 	dispose(): void {
