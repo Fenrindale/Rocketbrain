@@ -46,4 +46,24 @@ Find in Files(Ctrl+Shift+F)와 Replace in Files(Ctrl+Shift+R)가 IntelliJ IDEA�
 
 ## 설치본 결과
 
-(설치본을 확인한 뒤에 쓴다.)
+Maven 시험 프로젝트에서 확인했다. 첫 빌드에서 찾은 차이를 고쳐 다시 빌드했다.
+
+둘째 빌드
+
+- 창의 아이콘이 모두 보이고, 결과와 미리 보기의 폴더가 프로젝트 안의 짧은 경로로 나온다. 미리 보기에 코드 렌즈가 없다.
+- Database 모드에서 찾은 뒤 Java 모드의 창을 열면 In Project에서 시작한다.
+- Open results in new tab을 켜면 결과가 새 탭에 나온다. 핀을 켜면 창 밖을 눌러도 창이 남는다.
+- 앞뒤 결과 단추가 결과를 하나씩 옮긴다.
+- DataGrip의 Copy 창이 원본 배치로 열린다.
+- 주 메뉴를 모두 펼쳐 세었다. Java 모드는 켜진 행 273개와 꺼진 행 238개, Database 모드는 179개와 131개다.
+
+첫 빌드
+
+- 두 창에서 찾기, 파일 마스크, 찾을 곳, 결과의 파일 고치기와 Find 도구 창의 행 메뉴, Group By 목록, 다시 찾기, Include them을 확인했다.
+- Replace All은 세 파일을 바꾸고 Undo로 되돌렸다.
+- Find Usages, Safe delete의 Conflicts 탭, 클래스 복사, Ctrl+클릭과 Shift+화살표의 여러 행 선택을 확인했다.
+- Database 모드에서 Find 도구 창의 머리 줄이 한 번 보이지 않았다. 다시 일어나지 않아 원인은 모른다. 창을 연 뒤 머리 줄을 한 번 더 그리게 했다.
+
+다른 점(0.308.0에서 고친다)
+
+- DataGrip의 Copy 창 아래에 가로 스크롤바가 나오고, 대상 폴더의 드라이브 문자가 소문자다.
