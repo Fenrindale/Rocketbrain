@@ -50,4 +50,29 @@ DataGrip 2026.3과 IntelliJ IDEA 2026.3에서 봤다. 기록은 `orig-dg/pages-0
 
 ## 설치본 결과
 
-설치본 확인 전.
+Maven 시험 프로젝트와 SQLite 파일 두 개로 눌러 봤다. MariaDB 11.4는 콘솔과 소스 메뉴만 봤다.
+
+된 것
+
+- File › New › Query Console이 연결하지 않은 SQLite 소스의 콘솔 파일을 만든다. 실행하면 연결한다.
+- SELECT, CREATE TABLE, INSERT가 파일에 바로 실행된다. Tx를 Manual로 바꾸고 넣은 행이 롤백으로 없어진다. 매개변수 창이 열리고, Ctrl+Space가 테이블 이름을 내놓는다.
+- 앱을 다시 열어도 콘솔 파일이 자기 소스를 기억하고 실행된다. Java 모드에서도 같은 도구 막대로 실행된다.
+- SQLite 소스의 오른쪽 클릭 메뉴에서 Refresh, Deactivate(열린 트랜잭션이 있으면 묻는다), Properties, Delete 키의 질문까지 된다. "New Query Console"과 "Disconnect" 줄은 없다.
+- 0.309.0의 차이: Driver 화살표, 대문자 드라이브, Alt+←와 Alt+→, 메서드 중단점 끄기, 오른쪽으로 옮긴 Project의 버튼과 머리글, 한 줄 메뉴, Query.sql의 Copy 창.
+- 주 메뉴의 켜진 행은 0.309.0과 같다: Java 333개(꺼짐 187), Database 223개(꺼짐 96).
+
+다른 점
+
+- MySQL과 MariaDB의 콘솔이 읽기 전용으로 열려 INSERT와 DDL이 거절된다. 상태 표시줄에서 바꿔야 쓸 수 있다. 원본은 소스의 Read-only를 켰을 때만 막는다.
+- 매개변수 값이 글자로 들어간다. 원본은 값을 SQL 그대로 넣는다. 이름 옆의 흐린 글도 "SQL"이 아니라 `label = _` 같은 자리의 문맥이다.
+- 커밋과 롤백 단추가 Tx 옆이 아니라 편집기 탭 줄 끝에 있다.
+- Output의 문장이 원본과 다르다. 원본은 DDL에 "completed in", 트랜잭션에 "transaction committed"와 "transaction rolled back"을 쓰고, 문장 끝의 세미콜론을 빼고, 서버의 오류 글을 그대로 보인다.
+- 결과 집합이 없는 문장도 Result 탭을 만든다. 한 테이블의 결과 탭 이름은 원본에서 `main.crate`다.
+- 오류가 편집기 아래의 붉은 줄이 아니라 알림으로 나온다.
+- SQLite의 Tx 목록에 원본에 없는 격리 수준이 있다.
+- SQLite 소스를 골라도 도구 막대의 Deactivate와 Jump to Query Console이 꺼져 있다. 소스 메뉴의 New에서 Query File과 Data Source from URL 같은 행이 꺼져 있다.
+- 콘솔 파일과 테이블 데이터의 이동 경로가 내부 폴더 이름을 보인다.
+- 코드 완성이 글자를 칠 때는 저절로 나오지 않는다.
+- Java 모드에서 Database Output이 아주 낮은 높이로 열린다.
+
+0.311.0에서 고친다. DuckDB와 다른 엔진의 콘솔, Remove, 클립보드를 쓰는 행은 누르지 않았다.
