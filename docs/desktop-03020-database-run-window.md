@@ -34,4 +34,15 @@ DataGrip 2026.3의 기록은 0.301.0과 같은 `orig-dg/pages-0301`이다(`notes
 
 ## 설치본 결과
 
-(설치본을 확인한 뒤에 쓴다.)
+CI 49451854337의 설치본을 내려받아 해시를 맞춰 보고 따로 설치했다. 0.301.0을 시험한 프로필과 ps-observe 프로젝트, 시험용 MariaDB 11.4로 눌러 보았다.
+
+- Database 모드에서 Run/Debug Configurations의 Database Script "Unnamed"를 Run으로 실행하면 아래쪽에 Run 창이 열리고, 데이터베이스 아이콘이 붙은 "Unnamed" 탭에 연결, 두 문장, "done in 0 ms, 1 row", "2 of 2 statements ran in 2 ms"가 밀리초가 붙은 시각과 함께 나온다.
+- 실행해도 편집기에 이름 없는 탭이 생기지 않는다.
+- Database 모드의 아래 막대에는 TODO, Run, Notifications가 있고 Run이 눌린 상태다. 이 프로필은 DataGrip 프로필처럼 도구 창 막대를 감추고 있어서 막대는 화면에 나오지 않는다.
+- Java 모드로 돌아오면 떼어 둔 Run 창에 같은 "Unnamed" 탭과 줄이 그대로 있다.
+- Demo SQLite에서 F4로 연 콘솔에 `SELECT actor_id FROM actor, film_actor`를 쓰고 actor_id에서 Alt+Enter를 누르면 Qualify identifier가 맨 위에 나오고, 고르면 Qualify With… 목록에 actor와 film_actor가 커서 바로 아래에 나온다.
+
+다른 점(다음 버전에서 다룬다)
+
+- Database Explorer에서 Demo SQLite를 고르고 Open SQL Console 단추를 누르면 SQLite가 아니라 연결된 MariaDB의 콘솔이 열린다. DataGrip은 고른 데이터 소스의 콘솔을 연다. F4는 고른 소스의 콘솔을 연다.
+- 콘솔 탭 이름이 DataGrip의 "console"이 아니라 첫 줄의 글이고, 이름 없는 문서(Untitled-1)로 표시된다.
