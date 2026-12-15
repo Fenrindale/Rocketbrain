@@ -39,4 +39,21 @@ IntelliJ IDEA 2026.3에서 `_local/qa-0302/ps-tests`(JUnit 4, CalcTest와 LabelT
 
 ## 설치본 결과
 
-(설치본을 확인한 뒤에 쓴다.)
+CI 49455389634의 설치본을 내려받아 해시를 맞춰 보고 따로 설치했다. ps-tests의 테스트를 Maven 배치로 옮긴 `_local/qa-0303/mvn-tests`(JUnit 4.13.2)에서 눌러 보았다.
+
+- CalcTest.java의 doublesANumber에서 Ctrl+Shift+F10을 누르면 Run 창에 실패 아이콘이 붙은 "CalcTest.doublesANumber" 탭이 생긴다. 왼쪽 트리, "1 test failed"와 "1 test total, 803 ms" 상태 줄, 빨간 막대, 콘솔이 나온다.
+- 단추 줄은 Rerun, Rerun Failed Tests, Rerun Automatically(꺼짐), Stop, Show Passed, Show Ignored, Sorting Options, Scroll to Running Test, Import Tests from File…(꺼짐), Test History, Dump Threads, Exit, More 순서다.
+- 실패한 테스트를 고르면 콘솔에 예외 이름, Expected, Actual, "<Click to see difference>" 링크, 스택이 나오고 Create breakpoint 칩은 없다.
+- 행 메뉴는 View assertEquals Difference | Run 'doublesANumber()', Debug 'doublesANumber()', More Run/Debug | Jump to Source다. More와 Sorting Options 목록도 기록과 같다.
+- 트리에서 F4를 누르면 CalcTest.java의 실패한 줄(16행)로 간다.
+
+다른 점(다음 버전에서 다룬다)
+
+- JUnit 4의 `assertEquals(8, 12)`처럼 값을 따로 주지 않는 실패에서 Expected와 Actual이 비어 있다. IntelliJ IDEA는 메시지 "expected:<8> but was:<12>"에서 8과 12를 읽는다.
+- 트리 행에 시간이 없다. 엔진이 테스트마다 걸린 시간을 주지 않는다.
+- 트리에 JUnit Vintage, JUnit Platform Suite, JUnit Jupiter 엔진 줄이 보인다. IntelliJ IDEA는 클래스와 테스트만 보인다.
+- 실행이 끝난 뒤 Rerun Failed Tests를 누르면 다시 돌리지 않고 "Refresh Java test discovery…" 오류를 낸다. 실행이 테스트 탐색을 오래된 것으로 표시하기 때문이다.
+- 루트 콘솔에 JUnit Vintage의 탐색 안내(INFO) 줄이 나온다.
+- Project 보기에서 패키지를 고르고 Ctrl+Shift+F10을 눌러도 아무 일이 없고, 메뉴에도 Run 'Tests in …'이 없다.
+- IntelliJ IDEA의 .iml 프로젝트(ps-tests처럼 `test/`가 테스트 루트인 배치)에서는 테스트를 찾지 못한다.
+- 비교 링크와 Rerun, Test History는 위 문제 때문에 설치본에서 끝까지 눌러 보지 못했다.
