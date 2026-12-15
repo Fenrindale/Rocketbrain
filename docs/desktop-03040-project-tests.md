@@ -37,4 +37,19 @@ IntelliJ IDEA 2026.3에서 `_local/qa-0302/ps-tests`를 열고 Project 보기의
 
 ## 설치본 결과
 
-(설치본을 확인한 뒤에 쓴다.)
+CI 49462997773의 설치본을 내려받아 해시를 맞춰 보고 따로 설치했다. 0.303.0 때와 같은 `_local/qa-0303/mvn-tests`(JUnit 4.13.2)에서 눌러 보았다.
+
+- Project 보기에서 오른쪽 클릭하면 Delete… 묶음과 Open In 묶음 사이에 실행 행이 나온다. `demo` 패키지는 Run 'Tests in 'demo''(Ctrl+Shift+F10), Debug 'Tests in 'demo'', More Run/Debug다. CalcTest.java와 LabelTest.java는 클래스 이름, `src`와 `src/test/java`는 'All Tests'를 쓴다. `src/main`, `.vscode`, pom.xml에는 없다.
+- More Run/Debug에는 Run 'All Tests' with Coverage와 꺼진 Modify Run Configuration…이 있다.
+- `demo`에서 Ctrl+Shift+F10을 누르면 "demo in mvn-tests" 탭이 생기고 루트는 "demo"다. `src/test/java`의 메뉴로 실행하면 "All in mvn-tests" 탭에 루트는 "<default package>"다.
+- 트리의 행마다 시간이 있고 엔진 줄은 없다. 콘솔에 JUnit Vintage 안내도 없다.
+- doublesANumber의 콘솔에 Expected :8, Actual :12가 나온다. "<Click to see difference>"를 누르면 본 창에 Comparison Failure 탭이 열려 8과 12를 비교한다. 무시된 laterCase의 콘솔은 "not ready"다.
+- Rerun Failed Tests를 누르면 실패한 두 테스트만 다시 돈다. Test History에 앞선 실행이 나온다.
+
+다른 점(다음 버전에서 다룬다)
+
+- 프로젝트를 열고 테스트를 한 번도 실행하지 않았으면 Project 보기의 메뉴에 실행 행이 없다. 행을 컴파일한 테스트의 탐색 결과로 만들기 때문이다. IntelliJ IDEA는 소스만 보고 바로 보인다.
+- 루트와 클래스의 콘솔에는 표준 출력만 나온다. IntelliJ IDEA는 실행한 명령 줄, 무시한 이유, 아래 테스트의 실패를 이어서 보인다.
+- 비교는 편집기가 좁으면 한 열로 열린다. IntelliJ IDEA는 늘 두 열이다.
+- Project 보기 메뉴의 Cut, Copy, Copy Path/Reference…, Paste, Find Usages, Find in Files…, Replace in Files…, Rename…, Reformat Code, Optimize Imports, Delete…, Reload from Disk가 꺼져 있다. 0.168.0에서 자리만 맞춘 행이다.
+- pom.xml 메뉴에 Convert Java to Kotlin이 나온다. 기록이 Java 파일의 메뉴라서다.
