@@ -1367,15 +1367,15 @@ MenuRegistry.appendMenuItems([
 // the groups are drawn by rocketbrainWorkbench.css.
 CommandsRegistry.registerCommand('rocketbrain.desktop.compareSchemaStructure', () => undefined);
 {
-	const trusted = ContextKeyExpr.equals('isWorkspaceTrusted', true), source = ContextKeyExpr.and(trusted, ContextKeyExpr.equals('rocketbrain.connections.sourceSelected', true));
+	const trusted = ContextKeyExpr.equals('isWorkspaceTrusted', true), selected = (what: string) => ContextKeyExpr.and(trusted, ContextKeyExpr.equals(`rocketbrain.${what}Selected`, true)), source = selected('connections.source');
 	const rows: [string, string, string | undefined, typeof trusted | undefined][] = [
 		['rocketbrain.db.explorer.newObject', 'New', 'add', trusted],
 		['rocketbrain.desktop.dataSourcesDialog', 'Data Sources…', 'database', undefined],
-		['rocketbrain.db.explorer.refresh', 'Refresh', 'refresh', trusted],
+		['rocketbrain.db.explorer.refresh', 'Refresh', 'refresh', selected('databaseRow')],
 		['rocketbrain.db.explorer.disconnectSource', 'Deactivate', 'debug-disconnect', source],
 		['rocketbrain.connections.selectSourceConsole', 'Jump to Query Console…', 'terminal', source],
-		['rocketbrain.db.explorer.editData', 'Edit Data', 'table', ContextKeyExpr.and(trusted, ContextKeyExpr.equals('rocketbrain.databaseTableSelected', true))],
-		['rocketbrain.db.explorer.goToDdl', 'DDL', undefined, trusted],
+		['rocketbrain.db.explorer.editData', 'Edit Data', 'table', selected('databaseTable')],
+		['rocketbrain.db.explorer.goToDdl', 'DDL', undefined, selected('databaseDefinition')],
 		['rocketbrain.desktop.compareSchemaStructure', 'Compare Schema Structure', 'diff', ContextKeyExpr.false()],
 		['rocketbrain.schemaCatalog.viewOptions', 'View Options', 'eye', undefined],
 	];

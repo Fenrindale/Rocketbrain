@@ -585,6 +585,19 @@ function menuMatchesNode(item, contextValue) {
     (pattern && new RegExp(pattern).test(contextValue)));
 }
 
+test('Refresh connects a data source that is not connected, as in DataGrip', async () => {
+  const f = fixture();
+  await f.actions.refresh(f.saved);
+  f.state.mysql = false;
+  await f.actions.refresh(f.saved);
+  f.state.mysql = true; f.state.profile.id = 'other';
+  await f.actions.refresh(f.saved);
+  await f.actions.refresh({ kind: 'h2-profile', connectCommand: { command: 'rocketbrain.h2.connect', title: 'Connect', arguments: ['one'] } });
+  assert.deepEqual(f.calls.map(call => call[0]), ['rocketbrain.db.refreshIncrementalMetadata', 'rocketbrain.connections.connect', 'rocketbrain.connections.connect', 'rocketbrain.h2.connect']);
+  assert.equal(f.calls[1][1], f.saved);
+  assert.equal(f.calls[3][1], 'one');
+});
+
 test('keyboard DDL and force refresh resolve the active Explorer node and retain its source guard', async () => {
   const f = fixture();
   f.database.selectedDatabaseExplorerItem = () => f.tableNode;

@@ -196,6 +196,13 @@ function createDatabaseExplorerActions(vscode, { database, dbConnections, schema
       if (!schemaCatalog?.introspectSchema) throw Error('Schema selection is unavailable.');
       return schemaCatalog.introspectSchema(selected);
     }
+    // DataGrip's Refresh also connects a source that has no connection (orig-dg/pages-0305/refreshed.png).
+    if (kindOf(selected) === 'profile' && (!database.liveCatalogIdentity?.() || !database.liveCatalogSnapshot?.() ||
+        database.activeConnectionProfile?.()?.id !== selected.profileId)) return connectSource(selected);
+    if (selected.connectCommand && kindOf(selected) !== 'profile') {
+      trusted();
+      return execute(selected.connectCommand.command, ...(selected.connectCommand.arguments || []));
+    }
     const context = active(selected, { allowStaleObject: true });
     if (context.kind === 'catalogSchema' || context.kind === 'catalogObject') {
       return execute('rocketbrain.schemaCatalog.refresh');

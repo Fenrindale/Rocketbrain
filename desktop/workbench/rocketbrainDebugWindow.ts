@@ -204,7 +204,7 @@ function createDebugSide(host: DebugWindowHost, kind: DebugKind, options: DebugO
 	const again = (run: DebugRun) => run.testRun && !(run.session.configuration as { rocketbrainConfiguration?: string }).rocketbrainConfiguration
 		? host.run('rocketbrain.java.testRunner.act', { id: run.testRun, action: 'rerun' }) : host.rerun(run.session, kind);
 	const testHost = () => ({ document, menu: host.menu, copy: host.copy, say: host.say, softWrap: host.softWrap,
-		open: (link: DebugLink) => { if (link.kind === 'difference') { const run = active; if (run?.testRun && run.tests?.chosen) fail(host.run('rocketbrain.java.testRunner.act', { id: run.testRun, action: 'difference', nodeId: run.tests.chosen.id })); } else if (active) host.link(link, active.session); },
+		open: (link: DebugLink) => { if (active) host.link(link, active.session); },
 		scratch: (text: string) => fail(host.run('rocketbrain.editor.scratchFile', text)),
 		search: (text: string) => fail(host.run('rocketbrain.desktop.debug.search', text)), compare: (text: string) => fail(host.run('rocketbrain.java.debugWindow.compare', text)),
 		state: (id: string) => host.run('rocketbrain.java.testRunner.state', id) as Promise<{ run: TestRunnerRun | null; history: TestRunnerPast[] } | undefined>,

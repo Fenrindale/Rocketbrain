@@ -190,6 +190,24 @@ test('several programs, closing a tab that runs, and Run beside Debug', browser,
   await page.evaluate(() => { maker.start('Debugged'); }); await settle(); assert.deepEqual([await tabs(), calls.filter(call => call[0] === 'show').at(-1)], [['One'], ['show', 'debug']]);
 }));
 
+test('each comparison link in the console of a suite opens the values of its own test', browser, () => withWindows({ kind: 'run' }, async ({ page, calls, texts, settle }) => {
+  await page.evaluate(() => {
+    const node = (id, parentId, kind, label, more = {}) => ({ id, parentId, kind, label, status: 'failed', durationMs: 1, output: '', failure: null, order: Number(id.slice(1)), ...more });
+    const failure = (expected, actual) => ({ message: 'differs', expected, actual, stack: 'java.lang.AssertionError: differs' });
+    const run = { id: 'r2', title: 'demo in ps-tests', state: 'completed', startedAt: 1000, endedAt: 1890, runningNodeId: null, output: '', nodes: [node('n0', null, 'project', 'demo'), node('n1', 'n0', 'suite', 'CalcTest', { className: 'demo.CalcTest' }),
+      node('n2', 'n1', 'test', 'one', { methodName: 'one', failure: failure('1', '2') }), node('n3', 'n1', 'test', 'two', { methodName: 'two', failure: { message: 'broken', expected: null, actual: null, stack: 'java.lang.Error: broken' } }),
+      node('n4', 'n1', 'test', 'three', { methodName: 'three', failure: failure('3', '4') })] };
+    maker.answer({ 'rocketbrain.java.testRunner.state': { run, history: [] } });
+    window.program = maker.start('demo in ps-tests', { run: true, window: { icon: 'test', testRun: 'r2' } }); program.end();
+  });
+  await settle(); await settle();
+  assert.equal((await texts('.rb-dbg-link[data-kind="difference"]')).length, 2);
+  for (const [index, nodeId] of [[1, 'n4'], [0, 'n2']]) {
+    await page.locator('.rb-dbg-link[data-kind="difference"]').nth(index).click(); await settle();
+    assert.deepEqual(calls.at(-1), ['rocketbrain.java.testRunner.act', { id: 'r2', action: 'difference', nodeId }]);
+  }
+}));
+
 test('a test run shows the test runner of IntelliJ IDEA in its Run tab: buttons, tree, status line and the console of a test', browser, () => withWindows({ kind: 'run' }, async ({ page, calls, texts, settle }) => {
   // The rows of the menu, those that open a submenu too.
   const menu = () => page.$$eval('.rb-tool-window-context-menu > :is(button, hr, .rb-tool-window-context-parent)', items => items.map(item => item.tagName === 'HR' ? '-'

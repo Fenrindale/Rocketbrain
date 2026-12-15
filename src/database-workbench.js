@@ -2363,6 +2363,11 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
           !state.profile?.writeProtection?.connectionReadOnly));
       void vscode.commands.executeCommand('setContext', 'rocketbrain.databaseObjectDataSelected',
         Boolean(selectedTable() || selectedJdbcObject()));
+      // The toolbar's Refresh needs a selected row and its DDL an object that has a definition, as in DataGrip.
+      const row = view.visible ? view.activeItem : undefined;
+      void vscode.commands.executeCommand('setContext', 'rocketbrain.databaseRowSelected', Boolean(row?.kind && row.kind !== 'group'));
+      void vscode.commands.executeCommand('setContext', 'rocketbrain.databaseDefinitionSelected',
+        Boolean(selectedTable() || row && ['column', 'catalogObject'].includes(row.kind) && !row.catalogOffline));
       databaseTreeSelectionEvents.fire();
     }
     context.subscriptions.push(view, view.onDidChangeActiveItem(publishTableSelection), view.onDidChangeVisibility(publishTableSelection),

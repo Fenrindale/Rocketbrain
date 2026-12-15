@@ -90,6 +90,10 @@ function applyDesktopExtensionProfile(manifest) {
   for (const view of contributions.views?.['rocketbrain-query-panel'] || []) {
     if (view.id === 'rocketbrain.results') view.name = 'Database Output';
   }
+  // Database Explorer is one tree in DataGrip; it already holds what the Schema Catalog view lists.
+  for (const view of contributions.views?.['rocketbrain-database'] || []) {
+    if (view.id === 'rocketbrain.schemaCatalog') view.when = 'false';
+  }
   contributions.viewsContainers ??= {};
   contributions.viewsContainers.panel ??= [];
   contributions.views ??= {};

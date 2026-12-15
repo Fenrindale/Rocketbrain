@@ -79,7 +79,12 @@ export function createTestRunner(host: TestRunnerHost, runId: string, live: () =
 	progress.append(bar); left.append(tree); left.style.width = `${options.left}px`;
 	let run: TestRunnerRun | null = null, history: TestRunnerPast[] = [], chosen = '', shown = '', asking = false, again = false, disposed = false, finished = false;
 	const closed = new Set<string>(), fail = (task: Promise<unknown> | void) => { void Promise.resolve(task).catch(error => host.say(error)); };
-	const says: DebugConsole = createDebugConsole({ ...host, running: () => false, clear: () => says.sync([]) }, { fold: false, label: 'Test Output' });
+	// The console of a suite shows the failures of all its tests, so a link to a comparison belongs to the test whose text it stands in.
+	let compared: string[] = [];
+	const says: DebugConsole = createDebugConsole({ ...host, running: () => false, clear: () => says.sync([]), open: (link, after = 0) => {
+		if (link.kind !== 'difference') { host.open(link); return; }
+		const id = compared.at(-1 - after); if (id) fail(host.act(runId, 'difference', id));
+	} }, { fold: false, label: 'Test Output' });
 	right.append(status, progress, says.node);
 	node.append(left, gitSash(document, true, () => left.offsetWidth, size => { options.left = Math.max(120, size); left.style.width = `${options.left}px`; }, save), right);
 
@@ -152,6 +157,7 @@ export function createTestRunner(host: TestRunnerHost, runId: string, live: () =
 		if (key === shown) return; const moved = !shown.startsWith(`${item?.id ?? ''}\u0000`); shown = key;
 		if (moved) says.sync([]);
 		says.sync(elements);
+		compared = elements.flatMap(each => (each.value ?? '').match(/^<Click to see difference>$/gmu)?.map(() => each.getId().replace(/:(?:out|reason|failure):\d+$/u, '')) ?? []);
 		if (moved) { const box = says.node.querySelector<HTMLElement>('.rb-dbg-scroll'); if (box) box.scrollTop = options.scrollTo === 'bottom' ? box.scrollHeight : 0; }
 	};
 	const drawStatus = () => {

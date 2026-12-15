@@ -158,6 +158,8 @@ test('Desktop projection preserves Java, database, navigation, settings and upda
   }
   const expectedViews = structuredClone(manifest.contributes.views);
   expectedViews['rocketbrain-query-panel'].find(view => view.id === 'rocketbrain.results').name = 'Database Output';
+  // DataGrip has no second view under Database Explorer.
+  expectedViews['rocketbrain-database'].find(view => view.id === 'rocketbrain.schemaCatalog').when = 'false';
   delete expectedViews['rocketbrain-java-run'];
   delete expectedViews['rocketbrain-java-services'];
   const { 'rocketbrain-java-run': run, 'rocketbrain-java-services': services,

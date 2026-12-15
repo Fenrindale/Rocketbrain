@@ -16,7 +16,8 @@ export interface DebugConsoleHost {
 	endInput?(): void;
 	running(): boolean;
 	copy(text: string): void;
-	open(link: DebugLink): void;
+	// after: how many links of the same kind stand below this one; a comparison is found by it.
+	open(link: DebugLink, after?: number): void;
 	// The chip after the name of an exception; the console of a test has none (orig-idea/pages-0302/run-calc.png).
 	breakpoint?(type: string): void;
 	scratch(text: string): void;
@@ -78,7 +79,7 @@ export function createDebugConsole(host: DebugConsoleHost, options: { fold: bool
 			const value = piece.node.textContent!, start = Math.max(0, link.from - piece.from), stop = Math.min(value.length, link.to - piece.from), part = gitPart(document, 'span', 'rb-dbg-link', value.slice(start, stop));
 			part.dataset.kind = link.kind; if (link.kind === 'frame') part.dataset.frame = `${link.type}:${link.line}`;
 			if (link.kind === 'frame' && /^(?:javax?|jdk|sun|com\.sun)\./u.test(link.type ?? '')) part.classList.add('rb-dbg-library');
-			part.addEventListener('click', event => { event.preventDefault(); if (link.kind === 'frame') { at = links().indexOf(part); } if (link.kind !== 'exception') host.open(link); });
+			part.addEventListener('click', event => { event.preventDefault(); if (link.kind === 'frame') { at = links().indexOf(part); } if (link.kind === 'exception') return; const alike = [...text.querySelectorAll(`.rb-dbg-link[data-kind="${link.kind}"]`)]; host.open(link, alike.length - 1 - alike.indexOf(part)); });
 			piece.node.replaceWith(...value.slice(0, start) ? [document.createTextNode(value.slice(0, start))] : [], part, ...value.slice(stop) ? [document.createTextNode(value.slice(stop))] : []);
 			if (link.kind === 'exception' && index === inside.length - 1 && host.breakpoint) {
 				const button = gitPart(document, 'button', 'rb-dbg-chip', 'Create breakpoint'); button.type = 'button'; button.setAttribute('contenteditable', 'false'); button.addEventListener('click', () => host.breakpoint?.(link.type!)); part.after(button);
