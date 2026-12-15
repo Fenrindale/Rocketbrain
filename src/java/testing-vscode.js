@@ -5,7 +5,7 @@ const {resolveTestingProjects,inside}=require('./testing-projects');
 const {createTestDebugger}=require('./testing-debug');
 const {createTestHistory,describeFailure,historicalSelection,MAX_FAILURES}=require('./testing-history');
 const {registerTestHistoryView}=require('./testing-history-vscode');
-const {createTestResultsStore}=require('./test-results-model');
+const {createTestResultsStore,runName}=require('./test-results-model');
 const {trackCancellationSource}=require('../desktop-background-tasks');
 
 function registerJavaTesting(context,vscode,{java,backend,backgroundTasks}={}) {
@@ -159,8 +159,12 @@ function registerJavaTesting(context,vscode,{java,backend,backgroundTasks}={}) {
       return chosen&&(!chosen.selectors?.length||chosen.selectors.some(selector=>id===selector.value||id.startsWith(selector.value+'/')))&&
         !chosen.excludes?.some(selector=>id===selector.value||id.startsWith(selector.value+'/'));
     }).map(record=>({projectId:record.project.id,data:record.data,nativeId:record.item.id}));
-    const resultSessionId=testResults.begin({title,projects:[...selection.keys()].map(project=>({id:project.id,
-      label:project.label,framework:project.framework})),tests:resultTests,selectionNativeIds:resultSelectionIds});
+    // The Run window tab takes the name of the configuration, or of the one test, class or package that was chosen.
+    const chosenTests=[...selection].flatMap(([project,chosen])=>chosen.items?.length?chosen.items.map(item=>({project,data:items.get(item.id)?.data})):
+      chosen.selectors?.length?chosen.selectors.map(selector=>({project,data:items.get(itemId(project,selector.value))?.data})):[{project,data:{kind:'suite',label:'All'}}]);
+    const runTitle=typeof options.name==='string'&&options.name?options.name:chosenTests.length===1?runName([chosenTests[0].data],chosenTests[0].project.label)??title:title;
+    const resultSessionId=testResults.begin({title:runTitle,projects:[...selection.keys()].map(project=>({id:project.id,
+      label:project.label,framework:project.framework})),tests:resultTests,selectionNativeIds:resultSelectionIds,owner:typeof options.owner==='string'?options.owner:null,debug:Boolean(options.debug)});
     const external=token?.onCancellationRequested(()=>cancellation.cancel()),run=controller.createTestRun(request,title);
     if(token?.isCancellationRequested)cancellation.cancel();
     const lease=trackTestOperation(title,cancellation);

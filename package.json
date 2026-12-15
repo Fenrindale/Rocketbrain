@@ -2,7 +2,7 @@
   "name": "rocketbrain",
   "displayName": "Rocketbrain",
   "description": "Independent Java/Spring and MySQL/MariaDB workbench with reviewed Java refactoring, project/build/run tools and database authoring.",
-  "version": "0.305.161",
+  "version": "0.305.162",
   "repository": { "type": "git", "url": "https://github.com/Fenrindale/Rocketbrain.git" },
   "homepage": "https://github.com/Fenrindale/Rocketbrain",
   "bugs": { "url": "https://github.com/Fenrindale/Rocketbrain/issues" },
@@ -40,7 +40,6 @@
     "onCommand:rocketbrain.editor.quickDefinition",
     "onCommand:rocketbrain.sql.quickDefinition",
     "onCommand:rocketbrain.sql.typeInfo",
-    "onCommand:rocketbrain.java.testing.showResults",
     "onCommand:rocketbrain.vcs.log.show",
     "onCommand:rocketbrain.vcs.tag.new",
     "onCommand:rocketbrain.vcs.commit.show",
@@ -143,7 +142,6 @@
     "onView:rocketbrain.javaProjects",
     "onView:rocketbrain.mavenProjects",
     "onView:rocketbrain.gradleProjects",
-    "onView:rocketbrain.java.testResults",
     "onView:rocketbrain.java.debugTool",
     "onView:rocketbrain.java.bytecode",
     "onView:rocketbrain.gitLog",
@@ -1240,7 +1238,6 @@
         "category": "Rocketbrain",
         "enablement": "isWorkspaceTrusted"
       },
-      { "command": "rocketbrain.java.testing.showResults", "title": "Show Java Test Results", "category": "Run", "icon": "$(beaker)", "enablement": "isWorkspaceTrusted" },
       {
         "command": "rocketbrain.java.testing.clearHistory",
         "title": "Clear Java Test Run History",
@@ -2091,12 +2088,6 @@
           "id": "rocketbrain.java.runTool",
           "name": "Run",
           "when": "rocketbrain.workspaceMode != datagrip || rocketbrain.databaseRunWindow"
-        },
-        {
-          "id": "rocketbrain.java.testResults",
-          "name": "Test Results",
-          "type": "webview",
-          "when": "rocketbrain.workspaceMode != datagrip && rocketbrain.java.hasTestResults"
         }
       ],
       "rocketbrain-java-debug": [

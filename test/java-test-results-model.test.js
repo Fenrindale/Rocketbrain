@@ -82,3 +82,17 @@ test('console, sessions, and rendered nodes stay bounded', () => {
   assert.ok(store.detail(latest).omittedNodes>0);
   store.dispose();
 });
+
+test('a run keeps the configuration that started it and whether it was debugged, and is named as IntelliJ IDEA names it', () => {
+  const {runName}=require('../src/java/test-results-model');
+  const store=createTestResultsStore();
+  const id=store.begin({title:'CalcTest',projects:[project],owner:'config-7',debug:true});
+  assert.deepEqual([store.detail(id).owner,store.detail(id).debug],['config-7',true]);
+  assert.deepEqual(store.snapshot().sessions.map(item=>[item.owner,item.debug]),[['config-7',true]]);
+  assert.deepEqual([store.detail(store.begin({title:'plain',projects:[project]})).owner,store.detail(store.snapshot().selectedSessionId).debug],[null,false]);
+  assert.equal(runName([{kind:'test',className:'demo.CalcTest',methodName:'addsTwoNumbers'}]),'CalcTest.addsTwoNumbers');
+  assert.equal(runName([{kind:'suite',className:'demo.CalcTest',label:'CalcTest'}]),'CalcTest');
+  assert.equal(runName([{kind:'suite',label:'demo'}],'ps-tests'),'demo in ps-tests');
+  assert.equal(runName([{kind:'test'},{kind:'test'}]),undefined);
+  store.dispose();
+});

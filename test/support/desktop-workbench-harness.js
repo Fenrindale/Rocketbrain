@@ -38,7 +38,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
     ['workbench.view.extension.rocketbrain-db-services-panel', 1], ['rocketbrain.results', 1],
     ['workbench.view.extension.rocketbrain-db-todo', 1], ['rocketbrain.todo.view', 1],
     ['workbench.view.extension.rocketbrain-db-notifications', 1], ['rocketbrain.db.notifications', 1],
-    ['workbench.view.scm', 0], ['workbench.panel.output', 1], ['rocketbrain.java.runTool', 1], ['rocketbrain.java.testResults', 1],
+    ['workbench.view.scm', 0], ['workbench.panel.output', 1], ['rocketbrain.java.runTool', 1],
     ['rocketbrain.java.debugTool', 1], ['rocketbrain.java.documentation', 1], ['rocketbrain.gitLog', 1], ['rocketbrain.gitCommit', 0], ['rocketbrain.bookmarks.view', 0],
     ['rocketbrain.java.servicesTool', 1], ['rocketbrain.java.findResults', 1],
     ['rocketbrain.dbServices', 1], ['rocketbrain.db.documentation', 1],

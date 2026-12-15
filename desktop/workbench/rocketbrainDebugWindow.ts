@@ -7,6 +7,8 @@ import type { DebugNode, DebugTree } from './rocketbrainDebugTree.js';
 import { gitButton, gitPart } from './rocketbrainGitDialogs.js';
 import type { GitDialogHost } from './rocketbrainGitDialogs.js';
 import { gitSash } from './rocketbrainGitWindow.js';
+import { createTestRunner } from './rocketbrainTestRunner.js';
+import type { TestRunner, TestRunnerPast, TestRunnerRun } from './rocketbrainTestRunner.js';
 import type { RecordedMenuEntry } from './rocketbrainToolWindowLayouts.js';
 import type { IDebugService, IDebugSession, IExpression, IStackFrame, IThread } from '../contrib/debug/common/debug.js';
 
@@ -44,6 +46,8 @@ export interface DebugWindowHost extends GitDialogHost {
 	link(link: DebugLink, session: IDebugSession): void;
 	show(kind: DebugKind, focus?: boolean): void;
 	changed(): void;
+	// A stored value of the Run window apart from its options, such as those of the test runner.
+	keep?(key: string, value?: string): string | null;
 }
 interface DebugOptions { frames: boolean; threads: boolean; variables: boolean; console: boolean; watches: boolean; library: boolean; hint: boolean; inline: boolean; sort: boolean; unmute: boolean; preview: boolean;
 	left: number; right: number; dumps: number; merge: boolean; groups: boolean; platform: boolean; byName: boolean; history: string[] }
@@ -67,13 +71,17 @@ interface DebugDump { id: string; title: string; rows: DebugDumpRow[]; node?: HT
 interface DebugRun {
 	session: IDebugSession; kind: DebugKind; name: string; order: number; ended: boolean; started: boolean; view: string; message: string; console?: DebugConsole; dumps: DebugDump[]; result?: DebugWatch; failed?: boolean;
 	threads: DebugThreadInfo[]; frames: Map<number, DebugDumpFrame[]>; info: Map<string, Promise<DebugFrameInfo | undefined>>; ticket: number; drop: (() => void)[]; all?: boolean; stopping?: boolean; paused?: boolean;
+	// A run of tests: the test runner stands in place of the console, and its id names the run in the extension.
+	tests?: TestRunner; testRun?: string;
 }
 type DebugWindowSide = ReturnType<typeof createDebugSide>;
 let debugRunCount = 0;
 
 const debugJava = (session: IDebugSession) => session.configuration.type === 'rocketbrain-java';
 // A tab shows the icon of its kind of configuration; a Database Script has the database one, as in DataGrip.
-const tabIcon = (run: { session: IDebugSession }) => (run.session.configuration as { rocketbrainRunWindow?: { icon?: string } }).rocketbrainRunWindow?.icon === 'database' ? 'database' : 'window';
+const tabIcon = (run: { session: IDebugSession; tests?: TestRunner }) => run.tests ? run.tests.result ?? 'beaker'
+	: (run.session.configuration as { rocketbrainRunWindow?: { icon?: string } }).rocketbrainRunWindow?.icon === 'database' ? 'database' : 'window';
+const testRunOf = (session: IDebugSession) => { const id = (session.configuration as { rocketbrainRunWindow?: { testRun?: unknown } }).rocketbrainRunWindow?.testRun; return typeof id === 'string' && id ? id : undefined; };
 const debugClock = (document: Document) => new Intl.DateTimeFormat(document.defaultView?.navigator.language, { timeStyle: 'medium' }).format(new Date());
 
 export function createDebugWindows(host: DebugWindowHost, options = readDebugOptions(host.read())) {
@@ -184,20 +192,43 @@ function createDebugSide(host: DebugWindowHost, kind: DebugKind, options: DebugO
 
 	const tool = (icon: string, title: string, key: string, run: () => void, className = '') => { const button = gitButton(document, icon, title, run, `rb-dbg-button${className ? ` ${className}` : ''}`); if (key) button.title = `${title} ${key}`; return button; };
 	const line = () => gitPart(document, 'span', 'rb-dbg-line-between');
-	const rerun = tool('debug-rerun', 'Rerun', 'Ctrl+F5', () => { const run = active; if (run) fail(host.rerun(run.session, kind)); }, `rb-dbg-rerun-${kind}`), halt = tool('debug-stop', 'Stop', 'Ctrl+F2', () => { if (active) fail(stop(active)); }, 'rb-dbg-stop');
+	const rerun = tool('debug-rerun', 'Rerun', 'Ctrl+F5', () => { const run = active; if (run) fail(again(run)); }, `rb-dbg-rerun-${kind}`), halt = tool('debug-stop', 'Stop', 'Ctrl+F2', () => { if (active) fail(stop(active)); }, 'rb-dbg-stop');
 	const resume = tool('debug-continue', 'Resume Program', 'F9', command('workbench.action.debug.continue'), 'rb-dbg-resume'), pause = tool('debug-pause', 'Pause Program', '', () => { const run = active, thread = run && threadsOf(run)[0]; if (thread) fail(thread.pause()); });
 	const over = tool('debug-step-over', 'Step Over', 'F8', command('workbench.action.debug.stepOver')), into = tool('debug-step-into', 'Step Into', 'F7', command('workbench.action.debug.stepInto')), out = tool('debug-step-out', 'Step Out', 'Shift+F8', command('workbench.action.debug.stepOut'));
 	const points = tool('record', 'View Breakpoints…', 'Ctrl+Shift+F8', () => fail(host.run('rocketbrain.desktop.debug.breakpoints')), 'rb-dbg-points'), mute = tool('circle-slash', 'Mute Breakpoints', '', () => fail(debug.setBreakpointsActivated(!model.areBreakpointsActivated())), 'rb-dbg-mute');
 	const shot = tool('device-camera', 'Dump Threads', '', () => { if (active) fail(dump(active)); }), exit = tool('sign-out', 'Exit', '', () => { const run = active; if (run) fail(ask(run.session, debugConsoleRequest, { action: 'exit' }).catch(() => debug.stopSession(run.session))); }, 'rb-dbg-exit');
 	const more = tool('kebab-vertical', 'More', '', () => showMenu(more, 'More', moreRows())), layout = tool('editor-layout', 'Layout Settings', '', () => showMenu(layout, 'Layout Settings', layoutRows()), 'rb-dbg-layout');
 	const tabs = gitPart(document, 'div', 'rb-dbg-tabs'); tabs.setAttribute('role', 'tablist');
-	bar.append(rerun, halt, line(), ...kind === 'debug' ? [resume, pause, over, into, out, line(), points, mute] : [shot, exit], more, tabs, ...kind === 'debug' ? [layout] : []);
+	const gap = line();
+	// A test run without a configuration starts its tests again; one with a configuration runs the configuration, as IntelliJ IDEA does.
+	const again = (run: DebugRun) => run.testRun && !(run.session.configuration as { rocketbrainConfiguration?: string }).rocketbrainConfiguration
+		? host.run('rocketbrain.java.testRunner.act', { id: run.testRun, action: 'rerun' }) : host.rerun(run.session, kind);
+	const testHost = () => ({ document, menu: host.menu, copy: host.copy, say: host.say, softWrap: host.softWrap,
+		open: (link: DebugLink) => { if (link.kind === 'difference') { const run = active; if (run?.testRun && run.tests?.chosen) fail(host.run('rocketbrain.java.testRunner.act', { id: run.testRun, action: 'difference', nodeId: run.tests.chosen.id })); } else if (active) host.link(link, active.session); },
+		scratch: (text: string) => fail(host.run('rocketbrain.editor.scratchFile', text)),
+		search: (text: string) => fail(host.run('rocketbrain.desktop.debug.search', text)), compare: (text: string) => fail(host.run('rocketbrain.java.debugWindow.compare', text)),
+		state: (id: string) => host.run('rocketbrain.java.testRunner.state', id) as Promise<{ run: TestRunnerRun | null; history: TestRunnerPast[] } | undefined>,
+		act: (id: string, action: string, nodeId?: string, settings?: object) => host.run('rocketbrain.java.testRunner.act', { id, action, ...nodeId ? { nodeId } : {}, ...settings ? { settings } : {} }),
+		modify: () => { if (active) host.modify(active.session); }, read: (key: string) => host.keep?.(key) ?? null, write: (key: string, value: string) => { host.keep?.(key, value); },
+		changed: () => { drawTabs(); updateTools(); } });
+	// The buttons of the test runner stand between those of the Run window while its run is on show.
+	let placed: HTMLElement[] = [];
+	const placeTools = () => {
+		const tests = active?.tests, wanted = tests ? [...tests.before, ...tests.after] : [];
+		if (placed.length !== wanted.length || placed.some((item, index) => item !== wanted[index])) {
+			for (const item of placed) item.remove();
+			if (tests) { halt.before(...tests.before); halt.after(...tests.after); }
+			placed = wanted;
+		}
+		gap.hidden = !!tests; tests?.tools();
+	};
+	bar.append(rerun, halt, gap, ...kind === 'debug' ? [resume, pause, over, into, out, line(), points, mute] : [shot, exit], more, tabs, ...kind === 'debug' ? [layout] : []);
 	const showMenu = (at: HTMLElement, name: string, rows: RecordedMenuEntry[]) => { const box = at.getBoundingClientRect(); host.menu({ x: box.left, y: box.bottom + 2 }, name, rows); };
 	const paused = () => !!active && !!stoppedThread(active), java = () => !!active && debugJava(active.session);
 	const when = <T>(value: boolean, run: T) => value ? { run } : {};
 	const moreRows = (): RecordedMenuEntry[] => {
 		const run = active, modify: RecordedMenuEntry = { title: 'Modify Run Configuration…', ...when(!!run, () => host.modify(run!.session)) };
-		if (kind === 'run') return [modify];
+		if (kind === 'run') return run?.tests ? run.tests.moreRows(modify) : [modify];
 		const can = paused() && java(), top = !!onTop(run);
 		return [{ title: 'Force Step Over', key: 'Alt+Shift+F8', ...when(can, command('rocketbrain.java.forceStepOver')) }, { title: 'Force Step Into', key: 'Alt+Shift+F7', ...when(can, command('rocketbrain.java.forceStepInto')) },
 			{ title: 'Smart Step Into', key: 'Shift+F7', ...when(can, command('rocketbrain.java.smartStepInto')) }, { title: 'Step Out of Code Block' }, '-',
@@ -448,6 +479,7 @@ function createDebugSide(host: DebugWindowHost, kind: DebugKind, options: DebugO
 		}));
 	};
 	const updateTools = () => {
+		placeTools();
 		const run = active, live = !!run && !run.ended, thread = run && stoppedThread(run), name = run ? ` '${run.name}'` : '';
 		rerun.disabled = !run; halt.disabled = exit.disabled = !live; shot.disabled = !live || !java(); rerun.title = `Rerun${name} Ctrl+F5`; halt.title = `Stop${name} Ctrl+F2`; resume.disabled = over.disabled = into.disabled = out.disabled = !thread; pause.disabled = !live || !!thread || !threadsOf(run!).length; more.disabled = !run;
 		const muted = !model.areBreakpointsActivated(); mute.setAttribute('aria-pressed', String(muted)); mute.title = 'Mute Breakpoints';
@@ -455,11 +487,11 @@ function createDebugSide(host: DebugWindowHost, kind: DebugKind, options: DebugO
 	const draw = () => {
 		if (disposed) return; drawViews(); updateTools(); const run = active;
 		if (!run) { content.replaceChildren(gitPart(document, 'div', 'rb-dbg-empty rb-dbg-nothing', kind === 'run' ? 'Nothing has run yet' : 'Nothing has been debugged yet')); return; }
-		const entry = run.dumps.find(item => item.id === run.view), part = run.view === 'console' ? consoleOf(run).node : entry ? dumpNode(run, entry) : (parts ??= createParts()).node;
-		if (content.firstElementChild !== part || content.childElementCount !== 1) { content.replaceChildren(part); if (run.view === 'console') run.console!.shown(); }
+		const entry = run.dumps.find(item => item.id === run.view), part = run.view === 'console' ? run.tests?.node ?? consoleOf(run).node : entry ? dumpNode(run, entry) : (parts ??= createParts()).node;
+		if (content.firstElementChild !== part || content.childElementCount !== 1) { content.replaceChildren(part); if (run.view === 'console') (run.tests ?? run.console!).shown(); }
 		if (part === parts?.node) { parts!.frames(); fail(parts!.values()); } else if (kind === 'debug') (parts ??= createParts()), fail(parts.values());
 	};
-	const focusView = () => { if (!active) return; if (active.view === 'console') active.console?.focus(); else if (active.view === 'frames') parts?.variables.node.focus(); };
+	const focusView = () => { if (!active) return; if (active.view === 'console') (active.tests ?? active.console)?.focus(); else if (active.view === 'frames') parts?.variables.node.focus(); };
 	// Several events tell the same change, so the page is drawn once for them.
 	const refresh = (values = false) => { if (values) deep = true; else due = true; frame ||= window.setTimeout(() => { frame = 0; if (disposed) return; const threads = due; deep = due = false; draw(); if (threads && active && !active.ended && kind === 'debug') void readThreads(active); }, 20); };
 
@@ -473,6 +505,8 @@ function createDebugSide(host: DebugWindowHost, kind: DebugKind, options: DebugO
 			if (old) { for (const item of old.drop) item(); runs.splice(runs.indexOf(old), 1, run); } else runs.push(run);
 			// A run configuration may keep its tool window closed, or move the focus there.
 			const place = (session.configuration as { rocketbrainRunWindow?: { activate?: boolean; focus?: boolean } }).rocketbrainRunWindow;
+			const testRun = kind === 'run' ? testRunOf(session) : undefined;
+			if (testRun) { run.testRun = testRun; run.tests = createTestRunner(testHost(), testRun, () => !run.ended); const tests = run.tests; run.drop.push(() => tests.dispose()); }
 			opened(run); select(run, !quiet && place?.activate !== false, place?.focus === true);
 		},
 		started(session: IDebugSession) {
@@ -487,7 +521,8 @@ function createDebugSide(host: DebugWindowHost, kind: DebugKind, options: DebugO
 		resumed() { if (active) { if (active.paused) active.message = 'The application is running'; active.paused = false; active.result = undefined; active.info.clear(); active.frames.clear(); active.all = false; } },
 		// The same commands stand in the main menu.
 		act(name: 'resetFrame' | 'forceReturn' | 'throwException' | 'threadDump') { const run = active; if (!run || run.ended) return; if (name === 'threadDump') fail(dump(run)); else if (name === 'forceReturn') fail(forceReturn(run)); else if (name === 'throwException') fail(throwing(run)); else if (canReset(run)) reset(frameOf(run)); },
-		tab: tabCommand, get active() { return active; }, stop: () => active ? stop(active) : undefined, rerun: () => active ? host.rerun(active.session, kind) : undefined, stopRun: stop,
+		tab: tabCommand, get active() { return active; }, stop: () => active ? stop(active) : undefined, rerun: () => active ? again(active) : undefined,
+		testChanged(id: string) { for (const run of runs) if (run.testRun === id) run.tests?.refresh(); }, stopRun: stop,
 		attach(body: HTMLElement | undefined) { if (!body || node.parentElement === body) return; body.classList.add('rb-dbg-body'); body.append(node); draw(); },
 		header(button: HTMLButtonElement, shown: boolean) {
 			const title = button.parentElement; if (!shown || !title) { if (holder === button) { strip?.remove(); strip = holder = undefined; title?.parentElement?.classList.remove('rb-terminal-header'); } return; }

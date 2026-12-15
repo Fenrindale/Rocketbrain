@@ -23,7 +23,7 @@ function registerRunConfigurations(vscode, { context, java, temporary = null, la
     vscode.workspace.onDidChangeWorkspaceFolders?.(later), vscode.workspace.onDidGrantWorkspaceTrust?.(later),
     workbench.setConfigurationRunner?.((id, debug) => runner.run(id, { debug }))].filter(Boolean);
   later();
-  return { store, runner, dispose() { disposed = true; clearTimeout(timer); for (const item of subscriptions) item.dispose(); } };
+  return { store, runner, processes, dispose() { disposed = true; clearTimeout(timer); for (const item of subscriptions) item.dispose(); } };
 }
 
 module.exports = { SHARED_FILES, registerRunConfigurations };

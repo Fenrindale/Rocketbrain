@@ -9089,6 +9089,37 @@
 .monaco-workbench.rb-workbench .rb-dbg-icon-frame::before { content: '\eb5d'; font-size: 14px; color: var(--vscode-descriptionForeground); }
 .monaco-workbench.rb-workbench .rb-dbg-icon-dump.rb-dbg-icon-sleep::before { opacity: .5; }
 
+/* The test runner of a test run (rocketbrainTestRunner.ts, orig-idea/pages-0302): the tree on the left, the status line, a 3px bar and the console on the right. */
+.monaco-workbench.rb-workbench .rb-tr { display: flex; }
+.monaco-workbench.rb-workbench .rb-tr-left { flex: none; display: flex; flex-direction: column; min-width: 0; overflow: hidden; }
+.monaco-workbench.rb-workbench .rb-tr-tree { flex: 1 1 0; min-height: 0; overflow: auto; padding: 2px 0; outline: none; }
+.monaco-workbench.rb-workbench .rb-tr-row { display: flex; align-items: center; gap: 4px; height: 24px; padding-right: 8px; white-space: nowrap; cursor: default; }
+.monaco-workbench.rb-workbench .rb-tr-row.rb-selected { background: var(--vscode-list-inactiveSelectionBackground); }
+.monaco-workbench.rb-workbench .rb-tr-tree:focus .rb-tr-row.rb-selected { background: var(--vscode-list-activeSelectionBackground); color: var(--vscode-list-activeSelectionForeground); }
+.monaco-workbench.rb-workbench .rb-tr-twist { flex: none; width: 16px; font-size: 14px; }
+.monaco-workbench.rb-workbench .rb-tr-icon { flex: none; font-size: 14px; }
+.monaco-workbench.rb-workbench .rb-tr-icon.rb-tr-passed { color: var(--vscode-testing-iconPassed, #73c991); }
+.monaco-workbench.rb-workbench .rb-tr-icon:is(.rb-tr-failed, .rb-tr-errored) { color: var(--vscode-testing-iconFailed, #f14c4c); }
+.monaco-workbench.rb-workbench .rb-tr-icon:is(.rb-tr-skipped, .rb-tr-pending, .rb-tr-terminated) { color: var(--vscode-descriptionForeground); }
+.monaco-workbench.rb-workbench .rb-tr-icon.rb-tr-running::before { display: inline-block; animation: codicon-spin 1.5s steps(30) infinite; }
+.monaco-workbench.rb-workbench .rb-tr-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.monaco-workbench.rb-workbench .rb-tr-time { flex: none; margin-left: auto; padding-left: 12px; font-size: 12px; color: var(--vscode-descriptionForeground); }
+.monaco-workbench.rb-workbench .rb-tr-right { flex: 1 1 0; display: flex; flex-direction: column; min-width: 0; }
+.monaco-workbench.rb-workbench .rb-tr-status { flex: 0 0 34px; display: flex; align-items: center; padding: 0 10px; overflow: hidden; white-space: pre; }
+.monaco-workbench.rb-workbench .rb-tr-status-icon { margin-right: 6px; font-size: 14px; }
+.monaco-workbench.rb-workbench .rb-tr-status-icon.codicon-pass { color: var(--vscode-testing-iconPassed, #73c991); }
+.monaco-workbench.rb-workbench .rb-tr-status-icon.codicon-error, .monaco-workbench.rb-workbench .rb-tr-red { color: var(--vscode-testing-iconFailed, #f14c4c); }
+.monaco-workbench.rb-workbench .rb-tr-yellow { color: var(--vscode-editorWarning-foreground, #cca700); }
+.monaco-workbench.rb-workbench .rb-tr-gray { margin-left: 10px; color: var(--vscode-descriptionForeground); }
+.monaco-workbench.rb-workbench .rb-tr-progress { flex: 0 0 3px; }
+.monaco-workbench.rb-workbench .rb-tr-progress-done { width: 0; height: 100%; background: var(--vscode-testing-iconPassed, #73c991); }
+.monaco-workbench.rb-workbench .rb-tr-progress-red .rb-tr-progress-done { background: var(--vscode-testing-iconFailed, #f14c4c); }
+.monaco-workbench.rb-workbench .rb-tr .rb-dbg-console { flex: 1 1 0; min-height: 0; }
+/* In the test runner the buttons of the console stand on its right. */
+.monaco-workbench.rb-workbench .rb-tr .rb-dbg-strip { order: 2; border-right: 0; border-left: 1px solid var(--vscode-panel-border); }
+.monaco-workbench.rb-workbench .rb-tr-tool[aria-pressed="true"] { background: var(--vscode-toolbar-activeBackground, var(--vscode-toolbar-hoverBackground)); }
+.monaco-workbench.rb-workbench .rb-dbg-link[data-kind="difference"] { color: var(--vscode-textLink-foreground); text-decoration: underline; cursor: pointer; }
+
 /* The console. */
 .monaco-workbench.rb-workbench .rb-dbg-console { display: flex; }
 .monaco-workbench.rb-workbench .rb-dbg-strip { flex: none; display: flex; flex-direction: column; align-items: center; box-sizing: border-box; width: 38px; padding: 5px 0; overflow: hidden auto; scrollbar-width: none; border-right: 1px solid var(--vscode-panel-border, var(--rb-border)); }

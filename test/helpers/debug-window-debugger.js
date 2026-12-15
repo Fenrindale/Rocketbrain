@@ -23,9 +23,9 @@ export function createDebugger(say) {
   const maker = {
     expression, uri: uriOf, breakpoints, methods, fields, exceptions, source: frame => frame.source.uri.scheme === 'file' ? source : undefined, setSource(text) { source = text; }, answer(values) { Object.assign(answers, values); }, command: name => answers[name],
     // A program appears; `threads` are the ones it shows while it is stopped.
-    start(name, { run = false, quiet = false, type = 'rocketbrain-java' } = {}) {
+    start(name, { run = false, quiet = false, type = 'rocketbrain-java', window } = {}) {
       const id = `session-${ids++}`, output = [], repl = emitter(), renamed = emitter(); let threads = [];
-      const session = { configuration: { name, type, noDebug: run }, unresolvedConfiguration: undefined, state: 0, root: undefined, getId: () => id, getLabel: () => name, getAllThreads: () => threads, getReplElements: () => output, onDidChangeReplElements: repl.event, onDidChangeName: renamed.event,
+      const session = { configuration: { name, type, noDebug: run, ...window && { rocketbrainRunWindow: window } }, unresolvedConfiguration: undefined, state: 0, root: undefined, getId: () => id, getLabel: () => name, getAllThreads: () => threads, getReplElements: () => output, onDidChangeReplElements: repl.event, onDidChangeName: renamed.event,
         removeReplExpressions() { output.length = 0; repl.fire(); }, addReplExpression: async (frame, text) => say('repl', text), async disconnect(restart, suspend) { await say('disconnect', restart, suspend); }, evaluate: async text => ({ body: { result: `text of ${text}` } }),
         async customRequest(request, args) { await say(request, args); const answer = answers[args.action]; if (answer instanceof Error) throw answer; return { body: typeof answer === 'function' ? answer(args) : answer }; } };
       const program = { session, print(text, error = false) { output.push({ value: text, severity: error ? 3 : 1, getId: () => `out-${ids++}`, toString: () => text }); repl.fire(); },

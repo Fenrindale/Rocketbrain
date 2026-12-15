@@ -7,7 +7,7 @@ export interface DebugThreadInfo { id: number; name: string; group: string; stat
 export interface DebugFrameInfo { type: string; method: string; static: boolean; returns: string; depth: number; last: boolean; canReturn: boolean; parameters: string[]; first: number; end: number;
 	fields: { name: string; static: boolean; own: boolean }[] }
 export interface DebugDumpRow { name: string; state: string; kind: 'run' | 'wait' | 'sleep' | 'io' | 'lock'; daemon: boolean; platform: boolean; text: string; similar: number }
-export interface DebugLink { from: number; to: number; kind: 'frame' | 'file' | 'url' | 'exception'; type?: string; file?: string; line?: number; column?: number; library?: boolean }
+export interface DebugLink { from: number; to: number; kind: 'frame' | 'file' | 'url' | 'exception' | 'difference'; type?: string; file?: string; line?: number; column?: number; library?: boolean }
 
 const debugBoxes = /^(?:Integer|Long|Short|Byte|Double|Float|Character|Boolean)@\d+$/u;
 // The engine writes `HashMap@21 size=2`, the window `{HashMap@21} size = 2`.
@@ -121,6 +121,8 @@ export function debugMergeRows(rows: readonly DebugDumpRow[]): DebugDumpRow[] {
 export function debugLinks(line: string): DebugLink[] {
 	const links: DebugLink[] = [];
 	if (line.length > 4000) return links;
+	// The test runner writes this line under the expected and actual values of a failed comparison.
+	if (line === '<Click to see difference>') return [{ from: 0, to: line.length, kind: 'difference' }];
 	const frame = /^\s*(?:\[[^\]]*\]\s*)?at (?:[\w.-]*(?:@[\w.-]+)?\/)*([\w$.<>]+)\.[\w$<>]+\((?:[\w.]+(?:@[\w.+-]+)?\/)?([\w$.-]+\.(?:java|kt|kts|groovy|scala)):(\d+)\)/u.exec(line);
 	if (frame) {
 		const [, type, file, row] = frame, open = line.indexOf('(', frame.index), from = open + 1, to = line.indexOf(')', open);

@@ -39,9 +39,10 @@ function createTestResultsStore() {
     run.nodes.set(id, node);
     return node;
   }
-  function begin({title, projects = [], tests = [], selectionNativeIds = []}) {
+  // A run started by a run configuration keeps its id as owner; a debug run is shown by the Debug window.
+  function begin({title, projects = [], tests = [], selectionNativeIds = [], owner = null, debug = false}) {
     const run = {
-      id: randomUUID(), title: bounded(title, 256), startedAt: Date.now(), endedAt: null,
+      id: randomUUID(), title: bounded(title, 256), owner: typeof owner === 'string' ? bounded(owner, 4096) : null, debug: debug === true, startedAt: Date.now(), endedAt: null,
       state: 'running', projects: projects.map(item => ({id:item.id, label:bounded(item.label,256),
         framework:item.framework === 'testng' ? 'testng' : 'junit'})),
       nodes: new Map(), output: '', selectionNativeIds: [...new Set(selectionNativeIds)], omittedNodes: 0,
@@ -137,7 +138,7 @@ function createTestResultsStore() {
   function snapshot() {
     const selected = sessions[0];
     return {revision, selectedSessionId:selected?.id || null,
-      sessions:sessions.map(run => ({id:run.id,title:run.title,startedAt:run.startedAt,endedAt:run.endedAt,
+      sessions:sessions.map(run => ({id:run.id,title:run.title,owner:run.owner,debug:run.debug,startedAt:run.startedAt,endedAt:run.endedAt,
         state:run.state,projects:run.projects,selectionNativeIds:run.selectionNativeIds})),
       current:selected ? detail(selected.id) : null};
   }
@@ -155,7 +156,7 @@ function createTestResultsStore() {
         node.kind === 'project' ? null : nodeId(node.projectId,'@project'),
       status:statusOf(run,node,children)
     }));
-    return {id:run.id,title:run.title,state:run.state,startedAt:run.startedAt,endedAt:run.endedAt,
+    return {id:run.id,title:run.title,owner:run.owner,debug:run.debug,state:run.state,startedAt:run.startedAt,endedAt:run.endedAt,
       projects:run.projects,selectionNativeIds:[...run.selectionNativeIds],runningNodeId:run.runningNodeId,nodes,
       omittedNodes:Math.max(0,run.nodes.size - nodes.length),output:run.output};
   }
@@ -176,4 +177,15 @@ function createTestResultsStore() {
     dispose(){listeners.clear();sessions.length=0;}};
 }
 
-module.exports = {createTestResultsStore,nodeId,MAX_SESSIONS,MAX_VIEW_NODES,MAX_OUTPUT};
+const simpleName = value => String(value || '').split('.').at(-1);
+// IntelliJ IDEA names a run of one test `Class.method`, of one class by the class and of a package `package in project`.
+function runName(nodes, project) {
+  if (nodes.length !== 1 || !nodes[0]) return undefined;
+  const [node] = nodes;
+  if (node.kind === 'test' && node.methodName) return `${simpleName(node.className)}.${node.methodName}`;
+  if (node.className && !node.methodName) return simpleName(node.className);
+  if (!node.label) return undefined;
+  return project ? `${node.label} in ${project}` : node.label;
+}
+
+module.exports = {createTestResultsStore,runName,nodeId,MAX_SESSIONS,MAX_VIEW_NODES,MAX_OUTPUT};

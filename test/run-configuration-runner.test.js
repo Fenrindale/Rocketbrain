@@ -218,7 +218,7 @@ test('tests, a JAR file, a remote JVM and a terminal script start with their own
   const f = fixture(t, root => [{ type: 'junit', name: 'Cases', values: { testKind: 'method', className: 'demo.CasesTest', methodName: 'adds', vmArgs: '-ea -Xmx1g', env: { A: '1' }, workingDirectory: '$MODULE_WORKING_DIR$', steps: [] } }, { type: 'junit', name: 'Package', values: { testKind: 'package', packageName: 'demo', steps: [] } }, { type: 'junit', name: 'None', values: { className: 'demo.Gone', steps: [] } },
     { type: 'remote', name: 'There', values: { host: 'build', port: '8000' } }, shell('Term', write(root, 'x.js', ''), { terminal: true, scriptOptions: 'a', focus: true }), { type: 'shell', name: 'Text', values: { scriptKind: 'text', scriptText: 'echo 1', workingDirectory: root } }, { type: 'jar', name: 'Asks', values: { jar: write(root, 'a.jar'), showSettings: true } }]);
   const cases = await f.runner.run('Cases', { debug: true });
-  assert.deepEqual(f.tests, [{ includeIds: ['n2'], debug: true, jvmArgs: ['-ea', '-Xmx1g'], env: { A: '1' }, inheritEnv: true, workingDirectory: f.root }]);
+  assert.deepEqual(f.tests, [{ includeIds: ['n2'], debug: true, name: 'Cases', owner: 'Cases', jvmArgs: ['-ea', '-Xmx1g'], env: { A: '1' }, inheritEnv: true, workingDirectory: f.root }]);
   assert.equal(await cases.finished, 1);
   await f.runner.run('Package'); assert.deepEqual(f.tests[1].includeIds, ['n1']);
   await assert.rejects(f.runner.run('None'), /No tests were found/u);

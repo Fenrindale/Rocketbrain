@@ -190,6 +190,53 @@ test('several programs, closing a tab that runs, and Run beside Debug', browser,
   await page.evaluate(() => { maker.start('Debugged'); }); await settle(); assert.deepEqual([await tabs(), calls.filter(call => call[0] === 'show').at(-1)], [['One'], ['show', 'debug']]);
 }));
 
+test('a test run shows the test runner of IntelliJ IDEA in its Run tab: buttons, tree, status line and the console of a test', browser, () => withWindows({ kind: 'run' }, async ({ page, calls, texts, settle }) => {
+  // The rows of the menu, those that open a submenu too.
+  const menu = () => page.$$eval('.rb-tool-window-context-menu > :is(button, hr, .rb-tool-window-context-parent)', items => items.map(item => item.tagName === 'HR' ? '-'
+    : `${(item.querySelector(':scope > button') ?? item).disabled ? '(off) ' : ''}${((item.querySelector(':scope > button') ?? item).querySelector('span') ?? item.querySelector(':scope > button') ?? item).textContent}`));
+  await page.evaluate(() => {
+    const node = (id, parentId, kind, label, status, durationMs, more = {}) => ({ id, parentId, kind, label, status, durationMs, output: '', failure: null, order: Number(id.slice(1)), ...more });
+    const run = { id: 'r1', title: 'demo in ps-tests', state: 'completed', startedAt: 1000, endedAt: 1890, runningNodeId: null, output: 'the whole output\n', nodes: [
+      node('n0', null, 'project', 'demo', 'failed', null), node('n1', 'n0', 'suite', 'CalcTest', 'failed', null, { className: 'demo.CalcTest' }),
+      node('n2', 'n1', 'test', 'laterCase', 'skipped', 0, { methodName: 'laterCase' }), node('n3', 'n1', 'test', 'addsTwoNumbers', 'passed', 3, { methodName: 'addsTwoNumbers' }),
+      node('n4', 'n1', 'test', 'doublesANumber', 'failed', 5, { methodName: 'doublesANumber', output: 'doubling\n', failure: { message: 'expected:<8> but was:<12>', expected: '8', actual: '12',
+        stack: 'java.lang.AssertionError: expected:<8> but was:<12>\n\tat org.junit.Assert.fail(Assert.java:89)\n\tat demo.CalcTest.doublesANumber(CalcTest.java:17)' } })] };
+    maker.answer({ 'rocketbrain.java.testRunner.state': { run, history: [{ id: 'r1', title: 'demo in ps-tests', startedAt: 1000 }, { id: 'r0', title: 'CalcTest', startedAt: 500 }] } });
+    window.program = maker.start('demo in ps-tests', { run: true, window: { icon: 'test', testRun: 'r1' } }); program.end();
+  });
+  await settle(); await settle();
+  // The buttons in the order IntelliJ IDEA has them, and the tab that tells the result.
+  assert.deepEqual(await page.$$eval('.rb-dbg-bar > button', items => items.filter(item => !item.hidden).map(item => item.getAttribute('aria-label'))),
+    ['Rerun', 'Rerun Failed Tests', 'Rerun Automatically', 'Stop', 'Show Passed', 'Show Ignored', 'Sorting Options', 'Scroll to Running Test', 'Import Tests from File…', 'Test History', 'Dump Threads', 'Exit', 'More']);
+  assert.equal(await page.$eval('.rb-dbg-run-tabs .rb-dbg-tab-icon', item => item.classList.contains('codicon-error')), true);
+  assert.deepEqual(await texts('.rb-tr-row'), ['demo890 ms', 'CalcTest8 ms', 'laterCase0 ms', 'addsTwoNumbers3 ms', 'doublesANumber5 ms']);
+  assert.equal((await texts('.rb-tr-status'))[0], '1 test failed, 1 passed, 1 ignored3 tests total, 890 ms');
+  assert.deepEqual(await texts('.rb-dbg-line'), ['the whole output', '']);
+  // A failed test shows its output, the values that differ with the link to the comparison, and its stack.
+  await page.click('.rb-tr-row:has-text("doublesANumber")'); await settle();
+  assert.deepEqual(await texts('.rb-dbg-line'), ['doubling', 'java.lang.AssertionError: ', 'Expected :8', 'Actual   :12', '<Click to see difference>', '', '\tat org.junit.Assert.fail(Assert.java:89)', '\tat demo.CalcTest.doublesANumber(CalcTest.java:17)', '']);
+  await page.click('.rb-dbg-link[data-kind="difference"]'); await settle();
+  assert.deepEqual(calls.at(-1), ['rocketbrain.java.testRunner.act', { id: 'r1', action: 'difference', nodeId: 'n4' }]);
+  await page.click('.rb-tr-row:has-text("doublesANumber")', { button: 'right' });
+  assert.deepEqual(await menu(), ['View assertEquals Difference', '-', "Run 'doublesANumber()'", "Debug 'doublesANumber()'", 'More Run/Debug', '-', 'Jump to Source']);
+  await page.click('.rb-tool-window-context-menu >> text=Jump to Source'); await settle();
+  assert.deepEqual(calls.at(-1), ['rocketbrain.java.testRunner.act', { id: 'r1', action: 'jump', nodeId: 'n4', settings: { sourceAtException: true } }]);
+  await page.click('.rb-dbg-button[aria-label="Rerun Failed Tests"]'); await settle();
+  assert.deepEqual(calls.at(-1), ['rocketbrain.java.testRunner.act', { id: 'r1', action: 'rerunFailed', settings: { nonStarted: true } }]);
+  await page.click('.rb-dbg-button[aria-label="Rerun"]'); await settle();
+  assert.deepEqual(calls.at(-1), ['rocketbrain.java.testRunner.act', { id: 'r1', action: 'rerun' }]);
+  // Show Passed hides the passed tests; Sorting Options and Test History are lists under their buttons.
+  await page.click('.rb-dbg-button[aria-label="Show Passed"]'); await settle();
+  assert.deepEqual(await texts('.rb-tr-row'), ['demo890 ms', 'CalcTest8 ms', 'laterCase0 ms', 'doublesANumber5 ms']);
+  await page.click('.rb-dbg-button[aria-label="Sorting Options"]');
+  assert.deepEqual(await menu(), ['Suites Always on Top', 'Sort Alphabetically', 'Sort By Declaration Order', 'Sort By Duration']);
+  await page.keyboard.press('Escape'); await page.click('.rb-dbg-button[aria-label="Test History"]');
+  assert.equal((await menu()).length, 1);
+  await page.keyboard.press('Escape'); await page.click('.rb-dbg-button[aria-label="More"]');
+  assert.deepEqual(await menu(), ['Expand All', 'Collapse All', '-', 'Previous Failed Test', 'Next Failed Test', '(off) Export Test Results…', '-', 'Test Runner Settings', 'Modify Run Configuration…']);
+  await page.keyboard.press('Escape');
+}));
+
 test('with several programs the button opens the list under it, and the same key stops them all', browser, () => withWindows({}, async ({ page, calls, texts, settle }) => {
   await page.addScriptTag({ content: await connectBundle() });
   await page.evaluate(() => {

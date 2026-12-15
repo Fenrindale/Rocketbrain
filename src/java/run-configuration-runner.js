@@ -157,7 +157,7 @@ function createRunConfigurationRunner(vscode, { store, java: engine, workbench, 
       values.testKind === 'class' && item.className === values.className || values.testKind === 'method' && item.className === values.className && item.methodName === values.methodName));
     const ids = new Set(matches.map(item => item.id)), targets = [...new Set(matches.filter(item => !ids.has(item.parentId)).map(item => item.nativeId))];
     if (!targets.length) throw fail('No tests were found.');
-    const started = engineTests.run({ includeIds: targets, debug, jvmArgs: Model.split(values.vmArgs), env: values.env, inheritEnv: values.parentEnv, workingDirectory: values.workingDirectory || undefined });
+    const started = engineTests.run({ includeIds: targets, debug, name: row.name, owner: row.id, jvmArgs: Model.split(values.vmArgs), env: values.env, inheritEnv: values.parentEnv, workingDirectory: values.workingDirectory || undefined });
     // The tests go on while the caller is told that they run.
     return { finished: started.then(result => (result?.projects ?? []).some(item => item.summary?.testsFailed || item.summary?.containersFailed) ? 1 : 0) };
   }

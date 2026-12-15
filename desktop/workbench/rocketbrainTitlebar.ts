@@ -639,7 +639,7 @@ const layoutContainerIds = [projectContainer, databaseContainer, javaToolsContai
 	javaDebugContainer, documentationContainer, dbDocumentationContainer, todoContainer, gitLogContainer, gitCommitContainer, infrastructureContainer,
 	filesContainer, debugContainer, resultsContainer, sourceControlContainer];
 const layoutViewIds = ['outline', databaseFilesView, 'rocketbrain.bookmarks.view', 'workbench.panel.output',
-	'rocketbrain.java.runTool', 'rocketbrain.java.testResults', 'rocketbrain.java.debugTool',
+	'rocketbrain.java.runTool', 'rocketbrain.java.debugTool',
 	'rocketbrain.java.documentation', 'rocketbrain.db.documentation', 'rocketbrain.todo.view',
 	'rocketbrain.gitLog', 'rocketbrain.gitCommit', 'rocketbrain.java.findResults', 'workbench.panel.markers.view',
 	'rocketbrain.java.servicesTool', 'rocketbrain.dbServices',

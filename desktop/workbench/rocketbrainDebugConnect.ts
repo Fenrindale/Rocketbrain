@@ -101,6 +101,7 @@ export function connectDebug(workbench: DebugWorkbench) {
 				else if (link.kind === 'frame') fail(workbench.run('rocketbrain.java.debugWindow.openFrame', { type: link.type, file: link.file, line: link.line }));
 			},
 			show: workbench.show, changed: workbench.changed,
+			keep: (key, value) => { if (value !== undefined) workbench.write(key, value); return workbench.read(key); },
 		};
 
 		// Exception breakpoints are kept here; the debugger has one pair of filters and one list of classes for all of them.
@@ -147,6 +148,8 @@ export function connectDebug(workbench: DebugWorkbench) {
 			exceptionBreakpoint: (name: string) => { if (!store.types.some(type => type.name === name && type.enabled)) points.keep({ ...points.exceptions(), types: [...store.types.filter(type => type.name !== name), { name, enabled: true }] }); showDebugBreakpoints(host, points, `exception:${name}`); },
 			parallel: async (name: string) => { if (!asks('parallel')) return true; const answer = await showDebugParallel(host, name); if (answer && !answer.again) asks('parallel', false); return !!answer; },
 			...Object.fromEntries((['resetFrame', 'forceReturn', 'throwException', 'threadDump'] as const).map(name => [name, () => windows!.side('debug').act(name)])),
+			// The extension tells that a test run changed; its tab asks for the run again.
+			testRunner: (id: string) => { if (typeof id === 'string') windows?.side('run').testChanged(id); },
 			stop: () => stop(), rerun: () => { const [last] = (['run', 'debug'] as const).map(kind => windows!.side(kind)).filter(side => side.active).sort((a, b) => b.active!.order - a.active!.order); return last?.rerun(); },
 		};
 		for (const [name, action] of Object.entries(commands)) { const item = CommandsRegistry.registerCommand(`rocketbrain.desktop.debug.${name}`, (_: ServicesAccessor, ...args: unknown[]) => action(...args as never[])); drops.push(() => item.dispose()); }
