@@ -59,7 +59,7 @@ import { createFileEncodingsPage, type EncodingScope } from './rocketbrainFileEn
 import { createSqlConsoleToolbar } from './rocketbrainSqlConsoleToolbar.js';
 import { createConnectionTestFeedback } from './rocketbrainConnectionTestFeedback.js';
 import { installCompactMainMenu, createMainMenuSpec, mainMenuSpecUnavailablePrefix, desktopCommandAvailable,
-	datagripMainMenuSpec, intellijMainMenuSpec, desktopExcludedSubmenus, mainMenuEditorKeys, arrangeAddBreakpointRows, nameMainMenuRunRows, nameProjectTestRows } from './rocketbrainTitlebarMenu.js';
+	datagripMainMenuSpec, intellijMainMenuSpec, desktopExcludedSubmenus, mainMenuEditorKeys, arrangeAddBreakpointRows, nameMainMenuRunRows, nameProjectTestRows, nameZoomRow } from './rocketbrainTitlebarMenu.js';
 import type { MainMenuSpecItem, MainMenuSpecMode } from './rocketbrainTitlebarMenu.js';
 import { createFirstRunFrame, mountFirstRun } from './rocketbrainFirstRunFocus.js';
 import { openDatabaseFiles, openProblemsSpeedSearch, removeFilesHeader, updateFilesHeader, updateProblemsHeader, updateTerminalHeader, updateTodoHeader } from './rocketbrainFilesHeader.js';
@@ -71,7 +71,7 @@ import { homeProjectIconMaxFileBytes, homeProjectIconMaxDataUrlLength, homeProje
 	homeProjectIconPngPattern, readHomeRecentIcons } from './rocketbrainHomeRecentIcons.js';
 import { readUsedToolWindows, structureFollowsCursorKey, structureSingleClickKey, toolWindowBarStateKeys, updateToolWindowBarButtons, usedToolWindowsStorageKey, writeUsedToolWindows,
 	arrangeToolWindowMenu, arrangeToolWindowRows, showSwitcher, switcherToolKeys, captureToolWindowLayouts, focusToolWindowMenu, keepClearOfRightToolWindowBar, setTitleInView, showRecordedMenu, statusBarWidgetEntries, statusBarWidgetRows, projectOptionRows, projectToolWindowViewModes, readToolWindowLayouts, toolWindowMenuFor, toolWindowMenuItems, structureViewOptions } from './rocketbrainToolWindowLayouts.js';
-import type { RecordedMenuEntry, StructureSort, ToolWindowLayouts, ToolWindowMenuPlace, ToolWindowViewMode } from './rocketbrainToolWindowLayouts.js';
+import type { RecordedMenuEntry, StructureSort, SwitcherRow, ToolWindowLayouts, ToolWindowMenuPlace, ToolWindowViewMode } from './rocketbrainToolWindowLayouts.js';
 import { openCloneRepositoryDialog } from './rocketbrainCloneRepository.js';
 import { filePathRows, reformatFileCommands, showFilePathPopup, showReformatFileDialog } from './rocketbrainFileActions.js';
 import type { FileActionsHost } from './rocketbrainFileActions.js';
@@ -84,6 +84,9 @@ import { createRunWidget } from './rocketbrainRunWidget.js';
 import type { RunWidgetHost, RunWidgetState } from './rocketbrainRunWidget.js';
 import { connectGit } from './rocketbrainGitBranches.js';
 import { connectFind } from './rocketbrainFindConnect.js';
+import { connectMenuCommands } from './rocketbrainMenuCommands.js';
+import type { ActiveTool } from './rocketbrainMenuCommands.js';
+import { recentToolNames, showRecentFiles } from './rocketbrainRecentFiles.js';
 import { createInlayHintsPage, inlayHintOptions, inlayHintsKey, storedInlayHints } from './rocketbrainInlayHintsPage.js';
 import './rocketbrainInspectionProblems.js';
 import './rocketbrainIntentionFilter.js';
@@ -2382,6 +2385,8 @@ class RocketbrainWorkbench {
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.quickSwitchLayout', () => this.quickSwitchLayout()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.homeRecentFiles', accessor =>
 			this.openHomeRecentFiles(accessor.get(IHistoryService))));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.recentlyChangedFiles', accessor => this.openHomeRecentFiles(accessor.get(IHistoryService), true)));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.zoom', () => this.openHomeZoomSwitch()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.homeRecentLocations', () => this.openHomeRecentLocations()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.projectRecentDiagnostics',
 			(_accessor, clear: boolean = false) => this.projectRecentDiagnostics(clear)));
@@ -2684,6 +2689,13 @@ class RocketbrainWorkbench {
 			pane: () => (this.views.getActiveViewPaneContainerWithId?.(findContainer)?.getView?.('rocketbrain.java.findResults') as unknown as { element?: HTMLElement } | undefined)?.element,
 			read: key => this.layoutStorage?.getItem(key) ?? null, write: (key, value) => { try { this.layoutStorage?.setItem(key, value); } catch { /* Keep the current window choice. */ } } });
 		this.disposables.add(this.finding);
+		this.menuCommands = connectMenuCommands({ root: this.root, run: (command, ...args) => this.commands.executeCommand(command, ...args), say: (message, choices) => void this.notifications.prompt(1, message, choices ?? []), tool: () => this.activeTool(),
+			sides: () => ({ left: this.layout.isVisible(this.sidePart('left')), right: this.layout.isVisible(this.sidePart('right')) }), hideSide: side => { this.layout.setPartHidden(true, this.sidePart(side)); this.keepToolLayout(); },
+			maximize: side => side === 'bottom' ? this.toggleMaximizedPanel() : this.toggleMaximizedSidePart(this.sidePart(side)),
+			list: (point, label, rows) => { this.closeToolWindowMenu?.(); this.closeToolWindowMenu = showRecordedMenu(this.root, point, label, rows); }, closeFirstNotification: () => this.notificationFeedModel()?.notifications[0]?.close(),
+			zoomed: () => notifyMainMenuChanged([mainMenuId(MenuId.MenubarViewMenu)]), read: key => this.layoutStorage?.getItem(key) ?? null, write: (key, value) => { try { this.layoutStorage?.setItem(key, value); } catch { /* Keep the current window choice. */ } } });
+		this.disposables.add(this.menuCommands);
+		nameZoomRow(() => this.menuCommands?.zoom() ?? 100);
 		this.debugging = connectDebug({ root: this.root, dialogs: this.fileActionsHost(), run: (command, ...args) => this.commands.executeCommand(command, ...args),
 			menu: (point, label, entries) => { const own = this.runDetachedHost?.auxiliary; this.closeToolWindowMenu?.(); this.closeToolWindowMenu = showRecordedMenu(own?.window.document.hasFocus() ? own.container : this.root, point, label, entries); },
 			closeMenu: () => this.closeToolWindowMenu?.(), prompt: (severity, message, choices) => void this.notifications.prompt(severity, message, choices),
@@ -7138,6 +7150,8 @@ class RocketbrainWorkbench {
 	// The usages, inheritors and author beside a declaration, and who wrote every line at the left (rocketbrainCodeVision.ts).
 	private codeVision!: ReturnType<typeof createCodeVision>;
 	private debugging?: ReturnType<typeof connectDebug>; // The Run and Debug tool windows (rocketbrainDebugConnect.ts).
+	private menuCommands: ReturnType<typeof connectMenuCommands> | undefined; // rocketbrainMenuCommands.ts
+	private closeRecentFiles: (() => void) | undefined;
 	private finding!: ReturnType<typeof connectFind>; // Find in Files and the Find tool window (rocketbrainFindConnect.ts).
 	private git!: ReturnType<typeof connectGit>; // The Git tool window and the Branches popup (rocketbrainGitBranches.ts).
 	private connectCodeVision(): void {
@@ -10274,12 +10288,12 @@ class RocketbrainWorkbench {
 
 	private openHomeZoomSwitch(): void {
 		const level = this.configuration.getValue<number>('window.zoomLevel');
-		const percent = Number.isFinite(level) ? Math.pow(1.2, level) * 100 : 100;
+		const percent = this.menuCommands?.zoom() ?? (Number.isFinite(level) ? Math.pow(1.2, level) * 100 : 100);
 		const choices = [70, 80, 90, 100, 110, 125, 150, 175, 200].map(value => ({
 			label: `${value}%`,
-			selected: Math.abs(percent - value) < 0.5,
-			run: () => this.configuration.updateValue('window.zoomLevel',
-				Math.log(value / 100) / Math.log(1.2), ConfigurationTarget.USER),
+			selected: Math.abs(percent - value) < 1,
+			// Zoom In and Zoom Out change this window alone; the reset gives it back to the setting.
+			run: async () => { await this.commands.executeCommand('workbench.action.zoomReset'); await this.configuration.updateValue('window.zoomLevel', Math.log(value / 100) / Math.log(1.2), ConfigurationTarget.USER); },
 		}));
 		this.openHomeSwitchList('Zoom', 'Quick Switch Zoom', choices, 'zoom');
 	}
@@ -10542,42 +10556,54 @@ class RocketbrainWorkbench {
 		} });
 	}
 
-	private openHomeRecentFiles(history: IHistoryService): void | Promise<void> {
-		if (this.context.getContextKeyValue(homeFileMenuKey) === true) {
-			this.openHomeRecentPopup('files'); return;
-		}
-		if (this.currentMode() === 'java' && this.workspace.getWorkspace().folders.length) {
-			return this.openProjectRecentFiles(history);
-		}
-		void this.commands.executeCommand('rocketbrain.recentFiles').catch(error => this.notifications.error(error));
+	private async openHomeRecentFiles(history: IHistoryService, editedOnly = false): Promise<void> {
+		if (this.context.getContextKeyValue(homeFileMenuKey) === true) { this.openHomeRecentPopup('files'); return; }
+		if (this.closeDialog || this.disposed) return;
+		const places = new Map<SwitcherRow, URI>(), seen = new Set<string>(), active = this.editors.activeEditor;
+		const row = (input: EditorInput | { resource: URI }): SwitcherRow[] => {
+			const { resource } = input, editor = 'getName' in input && !input.isDisposed() ? input : undefined, key = resource?.toString() ?? editor?.getName();
+			if (!key || seen.has(key) || !resource && !editor) return [];
+			seen.add(key);
+			const open = (group?: number) => editor ? this.editors.openEditor(editor, { pinned: true }, group) : this.editors.openEditor({ resource: resource!, options: { pinned: true } }, group);
+			const found: SwitcherRow = { label: editor?.getName() ?? resource!.path.split('/').at(-1)!, icon: 'file', detail: resource?.scheme === 'file' ? resource.fsPath.replace(/[\\/][^\\/]*$/, '') : editor?.getDescription() ?? '',
+				open: () => open(), openToSide: () => open(-2) };
+			if (resource) places.set(found, resource);
+			return [found];
+		};
+		const there = async (rows: SwitcherRow[]) => {
+			const found = await Promise.all(rows.slice(0, 60).map(item => { const resource = places.get(item); return resource?.scheme === 'file' ? this.fileService.exists(resource).catch(() => false) : true; }));
+			return rows.filter((_, index) => found[index]).slice(0, 50);
+		};
+		let recent: readonly (EditorInput | { resource: URI })[] = [];
+		try { recent = history.getHistory() as typeof recent; } catch { /* Still show the active file. */ }
+		const files = await there([...active ? [active] : [], ...recent].flatMap(row)); seen.clear();
+		const edited = await there((this.menuCommands?.edited() ?? []).flatMap(resource => row({ resource })));
+		if (this.closeDialog || this.disposed) return;
+		this.closeRecentFiles?.();
+		this.closeRecentFiles = showRecentFiles(this.root, { tools: this.recentTools(), files, edited, editedOnly, locations: only => this.openHomeRecentLocations(only),
+			dress: (item, element, label) => { const resource = places.get(item); if (!resource) return; this.menuCommands?.dressFile(resource, element, label); element.dataset.rocketbrainResource = resource.toString(); this.fileColors.show(element); } });
 	}
 
-	private openHomeRecentLocations(): void | Promise<void> {
+	// The tool windows of Recent Files, in the order of the originals. Some are there only while they have something to show.
+	private recentTools(): SwitcherRow[] {
+		const mode = this.currentMode(), rows = new Map(this.moreToolWindowRows(mode).map(row => [row.label, row])), git = Number(this.context.getContextKeyValue('gitOpenRepositoryCount')) > 0;
+		const actions = mode === 'java' ? [...this.javaToolActions, ...this.javaSupplementaryActions] : [...this.databaseToolActions, ...this.databaseSupplementaryActions];
+		return recentToolNames[mode].flatMap(name => {
+			const row = rows.get(name), always = !name.endsWith('?') ? row : rows.get(name.slice(0, -1)), label = always?.label ?? '';
+			if (!always?.run || label === 'Project' && this.projectRemovedFromSidebar || label === 'Commit' && !git) return [];
+			return row || actions.find(action => action.label === label)?.button?.hidden === false ? [{ label: label === 'Version Control' && git ? 'Git' : label, icon: always.icon, shortcut: always.shortcut, open: always.run }] : [];
+		});
+	}
+
+	private openHomeRecentLocations(edited = false): void | Promise<void> {
 		if (this.context.getContextKeyValue(homeFileMenuKey) === true) {
 			this.openHomeRecentPopup('locations'); return;
 		}
 		// IntelliJ IDEA and DataGrip both open Recent Locations from Ctrl+Shift+E, even with no locations yet.
-		if (this.workspace.getWorkspace().folders.length) return this.openProjectRecentLocations();
+		if (this.workspace.getWorkspace().folders.length) return this.openProjectRecentLocations(edited);
 	}
 
-	private async openProjectRecentFiles(history: IHistoryService): Promise<void> {
-		if (this.closeDialog || this.disposed) return;
-		const active = this.editors.activeEditor?.resource;
-		const candidates: URI[] = [];
-		const seen = new Set<string>();
-		let recent: readonly (EditorInput | { resource: URI })[] = [];
-		try { recent = history.getHistory().slice(0, 250); } catch { /* Still show the active file. */ }
-		for (const resource of [active, ...recent.map(input => input.resource)]) {
-			if (!this.projectRecentResource(resource) || seen.has(resource.toString())) continue;
-			seen.add(resource.toString()); candidates.push(resource);
-			if (candidates.length === 60) break;
-		}
-		const existing = await Promise.all(candidates.map(resource => this.fileService.exists(resource).catch(() => false)));
-		if (this.closeDialog || this.disposed || this.currentMode() !== 'java') return;
-		this.renderProjectRecentPopup('files', candidates.filter((_, index) => existing[index]).slice(0, 50));
-	}
-
-	private async openProjectRecentLocations(): Promise<void> {
+	private async openProjectRecentLocations(edited: boolean): Promise<void> {
 		if (this.closeDialog || this.disposed) return;
 		this.noteProjectRecent('popup-request');
 		const entries = this.projectRecentLocations.filter(entry => this.projectRecentResource(entry.resource)).slice(0, 50);
@@ -10588,35 +10614,28 @@ class RocketbrainWorkbench {
 			} catch { return undefined; }
 		}));
 		if (this.closeDialog || this.disposed) return;
-		this.renderProjectRecentPopup('locations', entries.flatMap((entry, index) => {
+		this.renderProjectRecentPopup(entries.flatMap((entry, index) => {
 			const preview = previews[index];
 			return preview === undefined ? [] : [{ ...entry, preview }];
-		}));
+		}), edited);
 	}
 
-	private renderProjectRecentPopup(kind: 'files', entries: URI[]): void;
-	private renderProjectRecentPopup(kind: 'locations', entries: (ProjectRecentLocation & { preview: string })[]): void;
-	private renderProjectRecentPopup(kind: 'files' | 'locations', entries: URI[] | (ProjectRecentLocation & { preview: string })[]): void {
+	private renderProjectRecentPopup(entries: (ProjectRecentLocation & { preview: string })[], editedOnly: boolean): void {
 		if (this.closeDialog || this.disposed) return;
 		const document = this.root.ownerDocument;
 		const previous = document.activeElement as HTMLElement | null;
-		const files = kind === 'files';
 		const backdrop = this.element('div', 'rb-home-popup-backdrop');
-		const popup = this.element('div', files ? 'rb-home-recent-popup rb-project-recent-files' :
-			'rb-home-recent-popup rb-project-recent-locations');
+		const popup = this.element('div', 'rb-home-recent-popup rb-project-recent-locations');
 		popup.setAttribute('role', 'dialog'); popup.setAttribute('aria-modal', 'true');
-		popup.setAttribute('aria-label', files ? 'Recent Files' : 'Recent Locations'); popup.tabIndex = -1;
+		popup.setAttribute('aria-label', 'Recent Locations'); popup.tabIndex = -1;
 		const heading = this.element('div', 'rb-home-recent-heading');
 		const title = this.element('strong', 'rb-home-recent-title');
-		title.textContent = files ? 'Recent Files' : `Recent Locations (${entries.length})`;
 		heading.append(title);
 		const body = this.element('div', 'rb-home-recent-body');
 		const list = this.element('div', 'rb-project-recent-list');
 		list.setAttribute('role', 'listbox');
 		const footer = this.element('div', 'rb-project-recent-footer');
-		let displayed: typeof entries = entries;
-		let selected = files && entries.length > 1 ? 1 : 0;
-		let closed = false;
+		let displayed = entries, selected = 0, closed = false;
 		const close = () => {
 			if (closed) return;
 			closed = true; if (this.closeDialog === close) this.closeDialog = undefined;
@@ -10627,92 +10646,51 @@ class RocketbrainWorkbench {
 			if (!rows.length) { footer.textContent = ''; return; }
 			selected = (index + rows.length) % rows.length;
 			rows.forEach((row, at) => row.setAttribute('aria-selected', String(at === selected)));
-			const entry = displayed[selected];
-			const resource = files ? entry as URI : (entry as ProjectRecentLocation).resource;
-			footer.textContent = this.projectRecentPath(resource);
+			footer.textContent = this.projectRecentPath(displayed[selected].resource);
 		};
 		const open = (index: number) => {
-			const entry = displayed[index];
-			if (!entry) return;
+			const location = displayed[index];
+			if (!location) return;
 			close();
-			const resource = files ? entry as URI : (entry as ProjectRecentLocation).resource;
-			const location = files ? undefined : entry as ProjectRecentLocation;
-			void this.editors.openEditor({ resource, options: { pinned: true,
-				...(location ? { selection: { startLineNumber: location.line, startColumn: location.column,
-					endLineNumber: location.line, endColumn: location.column } } : {}) } })
+			void this.editors.openEditor({ resource: location.resource, options: { pinned: true,
+				selection: { startLineNumber: location.line, startColumn: location.column,
+					endLineNumber: location.line, endColumn: location.column } } })
 				.catch(error => this.notifications.error(error));
 		};
-		if (files) {
-			const sidebar = this.element('div', 'rb-home-recent-sidebar');
-			const links: { label: string; shortcut?: string; run?: () => Promise<unknown> | void }[] = [
-				{ label: 'Local History' },
-				{ label: 'Project', shortcut: 'Alt+1', run: () => this.focusProjectToolWindow() },
-				{ label: 'Build', run: () => this.commands.executeCommand('rocketbrain.java.workbench.revealBuildOutput') },
-				{ label: 'Problems', shortcut: 'Alt+6', run: () => this.commands.executeCommand('workbench.actions.view.problems') },
-				{ label: 'Structure', shortcut: 'Alt+7', run: () => this.commands.executeCommand('rocketbrain.desktop.focusStructureToolWindow') },
-				{ label: 'Database', run: () => this.views.openView('rocketbrain.databases') },
-				{ label: 'Terminal', shortcut: 'Alt+F12', run: () => this.commands.executeCommand('workbench.action.terminal.toggleTerminal') },
-				{ label: 'Notifications', run: () => this.commands.executeCommand('notifications.showList') },
-				{ label: 'Recent Locations', shortcut: 'Ctrl+Shift+E', run: () => this.openHomeRecentLocations() },
-			];
-			for (const link of links) {
-				const button = this.element('button', 'rb-home-recent-link'); button.type = 'button';
-				button.setAttribute('aria-label', link.label); button.title = link.label;
-				const label = this.element('span', 'rb-home-recent-link-label'); label.textContent = link.label;
-				button.append(label);
-				if (link.shortcut) { const hint = this.element('span', 'rb-home-recent-shortcut');
-					hint.textContent = link.shortcut; button.append(hint); }
-				button.disabled = !link.run;
-				button.addEventListener('click', () => { if (!link.run) return;
-					close(); void Promise.resolve(link.run()).catch(error => this.notifications.error(error)); });
-				sidebar.append(button);
-			}
-			body.append(sidebar);
-		}
 		const renderRows = () => {
 			list.replaceChildren(); rows.length = 0;
+			title.textContent = `Recent Locations (${displayed.length})`;
 			if (!displayed.length) {
 				const empty = this.element('div', 'rb-home-recent-empty');
-				empty.textContent = files ? 'No recent files' : 'No matching items found.';
+				empty.textContent = 'No matching items found.';
 				list.append(empty);
 			}
-			for (const [index, entry] of displayed.entries()) {
-				const resource = files ? entry as URI : (entry as ProjectRecentLocation).resource;
-				const row = this.element('button', files ? 'rb-project-recent-row' : 'rb-project-recent-row rb-project-recent-location');
+			for (const [index, location] of displayed.entries()) {
+				const row = this.element('button', 'rb-project-recent-row rb-project-recent-location');
 				row.type = 'button'; row.setAttribute('role', 'option');
 				const filename = this.element('strong', 'rb-project-recent-name');
-				filename.textContent = resource.path.split('/').at(-1) || resource.path;
-				const path = this.element('span', 'rb-project-recent-path'); path.textContent = this.projectRecentPath(resource);
-				row.append(filename, path);
-				if (!files) {
-					const location = entry as ProjectRecentLocation & { preview: string };
-					const age = Math.max(0, Math.floor((Date.now() - location.at) / 60000));
-					const time = this.element('span', 'rb-project-recent-time');
-					time.textContent = age < 1 ? 'just now' : age < 60 ? `${age} min ago` : `${Math.floor(age / 60)} hr ago`;
-					const preview = this.element('pre', 'rb-project-recent-preview'); preview.textContent = location.preview;
-					row.append(time, preview);
-				}
+				filename.textContent = location.resource.path.split('/').at(-1) || location.resource.path;
+				const path = this.element('span', 'rb-project-recent-path'); path.textContent = this.projectRecentPath(location.resource);
+				const age = Math.max(0, Math.floor((Date.now() - location.at) / 60000));
+				const time = this.element('span', 'rb-project-recent-time');
+				time.textContent = age < 1 ? 'just now' : age < 60 ? `${age} min ago` : `${Math.floor(age / 60)} hr ago`;
+				const preview = this.element('pre', 'rb-project-recent-preview'); preview.textContent = location.preview;
+				row.append(filename, path, time, preview);
 				row.addEventListener('click', () => open(index));
 				row.addEventListener('mouseenter', () => select(index));
 				rows.push(row); list.append(row);
 			}
 			select(selected);
 		};
-		if (!files) {
-			const edited = this.element('label', 'rb-home-recent-edited');
-			const checkbox = this.element('input', ''); checkbox.type = 'checkbox';
-			checkbox.setAttribute('aria-label', 'Show edited only');
-			const label = this.element('span', ''); label.textContent = 'Show edited only';
-			const shortcut = this.element('span', 'rb-home-recent-shortcut'); shortcut.textContent = 'Ctrl+Shift+E';
-			edited.append(checkbox, label, shortcut); heading.append(edited);
-			checkbox.addEventListener('change', () => {
-				displayed = checkbox.checked ?
-					(entries as (ProjectRecentLocation & { preview: string })[]).filter(entry => entry.edited) : entries;
-				title.textContent = `Recent Locations (${displayed.length})`;
-				selected = 0; renderRows();
-			});
-		}
-		renderRows();
+		const edited = this.element('label', 'rb-home-recent-edited');
+		const checkbox = this.element('input', ''); checkbox.type = 'checkbox'; checkbox.checked = editedOnly;
+		checkbox.setAttribute('aria-label', 'Show edited only');
+		const label = this.element('span', ''); label.textContent = 'Show edited only';
+		const shortcut = this.element('span', 'rb-home-recent-shortcut'); shortcut.textContent = 'Ctrl+Shift+E';
+		edited.append(checkbox, label, shortcut); heading.append(edited);
+		const filter = () => { displayed = checkbox.checked ? entries.filter(entry => entry.edited) : entries; selected = 0; renderRows(); };
+		checkbox.addEventListener('change', filter);
+		filter();
 		body.append(list); popup.append(heading, body, footer); backdrop.append(popup); this.root.append(backdrop);
 		this.closeDialog = close;
 		backdrop.addEventListener('click', event => { if (event.target === backdrop) close(); });
@@ -11089,17 +11067,51 @@ class RocketbrainWorkbench {
 			void this.hideRunDetachedHost().catch(error => this.notifications.error(error));
 			return;
 		}
-		const part = this.focusedToolPart();
+		const part = this.focusedToolPart() ?? this.markedToolPart();
 		if (!part) return;
-		const focused = this.views.getFocusedView()?.id;
+		const focused = this.views.getFocusedView()?.id ?? this.markedView(part);
 		const target = focused && this.leftBottomSplit(focused) ? { id: focused, kind: 'view' as const } : this.activeToolWindowAt(part);
 		if (target?.kind === 'container') {
 			if (!this.hideSplitTop(target.id)) this.views.closeViewContainer(target.id);
 		} else if (target?.kind === 'view') this.closeToolView(target.id);
 		else this.layout.setPartHidden(true, part);
+		this.keepToolLayout();
+	}
+
+	private keepToolLayout(): void {
 		this.rememberLayout('custom');
 		this.captureModeLayout(this.currentMode());
 		this.updateToolButtons();
+	}
+
+	private sidePart(side: 'left' | 'right'): ToolWindowPart {
+		return (side === 'left') === (this.layout.getSideBarPosition() === Position.LEFT) ? Parts.SIDEBAR_PART : Parts.AUXILIARYBAR_PART;
+	}
+
+	// The marked tool window stays the active one while a menu or a popup has the focus.
+	private markedToolPart(): ToolWindowPart | undefined {
+		const element = this.activeToolWindowElement, view = this.root.ownerDocument.defaultView!;
+		return element?.getClientRects?.().length ? toolWindowParts.find(part => this.layout.isVisible(part) && this.layout.getContainer(view, part)?.contains(element)) : undefined;
+	}
+
+	// The view of the marked tool window when it is one split below another.
+	private markedView(part: ToolWindowPart): string | undefined {
+		const id = this.views.getVisibleViewContainer(toolWindowLocations[part])?.id;
+		const container = id ? this.views.getActiveViewPaneContainerWithId?.(id) as unknown as { panes?: readonly { id: string; element?: HTMLElement }[] } | null : undefined;
+		return this.activeToolWindowElement && container?.panes?.find(pane => pane.element === this.activeToolWindowElement)?.id;
+	}
+
+	// The tool window the rows of Window > Active Tool Window are about.
+	private activeTool(): ActiveTool | undefined {
+		const part = this.focusedToolPart() ?? this.markedToolPart(), view = part && this.markedView(part), split = view && this.leftBottomSplit(view);
+		const target = split ? { id: view, kind: 'view' as const } : part && this.activeToolWindowAt(part), element = this.activeToolWindowElement ?? (part && this.layout.getContainer(this.root.ownerDocument.defaultView!, part));
+		if (!part || !target || !element) return undefined;
+		const id = target.id, five = projectToolWindowViewModes.map(mode => mode.id as string), side = part === Parts.PANEL_PART ? 'bottom' as const : part === this.sidePart('left') ? 'left' as const : 'right' as const;
+		const modes: Record<string, [string, readonly string[], (mode: any) => Promise<void>] | undefined> = {
+			[projectContainer]: [this.projectToolWindowViewMode, five, mode => this.setProjectToolWindowViewMode(mode)], [databaseContainer]: [this.databaseToolWindowViewMode, five, mode => this.setDatabaseToolWindowViewMode(mode)],
+			[javaRunContainer]: [this.runToolWindowViewMode, five, mode => this.setRunToolWindowViewMode(mode)], [resultsContainer]: [this.resultToolWindowViewMode(), ['dock-pinned', 'window'], mode => this.setResultToolWindowViewMode(mode)] };
+		const [viewMode, viewModes, setViewMode] = modes[id] ?? ['dock-pinned', ['dock-pinned'], async () => undefined];
+		return { element, side, kind: id === projectContainer ? 'project' : id === javaRunContainer || id === javaDebugContainer ? 'run' : 'other', viewMode, viewModes, setViewMode: mode => setViewMode(mode), move: to => this.moveToolWindow(id, target.kind, to) };
 	}
 
 	// The results view draws the Database Output header row (see setTitleInView), and its Options and Hide buttons come here.
@@ -12861,6 +12873,7 @@ class RocketbrainWorkbench {
 		this.activeToolWindowElement?.classList.remove('rb-tool-window-active');
 		element?.classList.add('rb-tool-window-active');
 		this.activeToolWindowElement = element;
+		this.menuCommands?.changed();
 	}
 
 	private structureSingleClick(): boolean {
@@ -13669,7 +13682,7 @@ class RocketbrainWorkbench {
 		else await this.setRunToolWindowViewMode(selected.id);
 	}
 
-	private stretchTool(direction: StretchDirection, part = this.focusedToolPart()): void {
+	private stretchTool(direction: StretchDirection, part = this.focusedToolPart() ?? this.markedToolPart()): void {
 		if (!part || !['left', 'right', 'up', 'down'].includes(direction)) {
 			return;
 		}
@@ -19530,6 +19543,7 @@ class RocketbrainWorkbench {
 	}
 
 	private updateToolButtons(): void {
+		this.menuCommands?.changed();
 		const live = new Set<string | undefined>(this.debugging?.running().map(item => item.kind === 'run' ? javaRunContainer : javaDebugContainer));
 		for (const action of [...this.toolActions, ...this.databaseTopActions, ...this.databaseRunTool ? [this.databaseRunTool] : []]) {
 			action.button?.setAttribute('aria-pressed', String(action.pressed?.() === true));

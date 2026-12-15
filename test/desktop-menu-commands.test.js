@@ -1,0 +1,135 @@
+'use strict';
+
+// The commands behind the main menu rows (desktop/workbench/rocketbrainMenuCommands.ts) and the Recent Files popup
+// (desktop/workbench/rocketbrainRecentFiles.ts), on a page with small stand-ins for the services of Code OSS.
+
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const test = require('node:test');
+const esbuild = require('esbuild');
+const { browserRuntime } = require('./helpers/browser-runtime');
+
+const workbench = path.join(__dirname, '..', 'desktop', 'workbench'), runtime = browserRuntime(), options = { skip: runtime.skip };
+const services = ['ICodeEditorService', 'ILanguageService', 'IModelService', 'ICommandService', 'IConfigurationService', 'IContextKeyService', 'IKeybindingService', 'IDecorationsService', 'IEditorGroupsService', 'IEditorService', 'ITextFileService'];
+const contents = `${services.map(name => `export const ${name} = '${name}';`).join('\n')}
+export const getZoomLevel = () => globalThis.zoomLevel ?? 0, onDidChangeZoomLevel = () => ({ dispose() {} }), getIconClasses = () => ['file-icon'];
+export class StandardKeyboardEvent { constructor(event) { this.target = event.target; this.key = event.key; } }
+export const EditorZoom = { setZoomLevel() {} }, EndOfLineSequence = { LF: 0, CRLF: 1 }, TextDirection = { LTR: 0, RTL: 1 }, FoldingController = { get: () => null };
+export const ConfigurationTarget = { USER: 2, MEMORY: 8 }, GroupDirection = { UP: 0, DOWN: 1, LEFT: 2, RIGHT: 3 }, EncodingMode = { Encode: 0 }, ContextKeyExpr = { deserialize: text => text };
+export const MenuRegistry = { own: new Map(), addCommand(item) { this.own.set(item.id, item); return { dispose: () => this.own.delete(item.id) }; }, getCommand(id) { return this.own.get(id); } };
+export const CommandsRegistry = { registerCommand(id, run) { (globalThis.rbCommands ??= {})[id] = run; return { dispose() { delete globalThis.rbCommands[id]; } }; } };
+export class ProgressService { async withProgress(options, task) { return task({ report() {} }); } }`;
+const codeOss = { name: 'code-oss', setup(build) {
+  build.onResolve({ filter: /^\.\.\/(?:\.\.|contrib|services)\// }, () => ({ path: 'all', namespace: 'code-oss' }));
+  build.onLoad({ filter: /.*/, namespace: 'code-oss' }, () => ({ contents, loader: 'js' }));
+} };
+const entry = "export * from './rocketbrainMenuCommands'; export * from './rocketbrainRecentFiles'; export { ProgressService, MenuRegistry } from '../services/progress/browser/progressService.js';";
+let bundle;
+const build = async more => (await esbuild.build({ stdin: { contents: entry, resolveDir: workbench, loader: 'ts' }, plugins: [codeOss], bundle: true, write: false, logLevel: 'silent', ...more })).outputFiles[0].text;
+
+const colors = { foreground: '#dfe1e5', 'menu-background': '#2b2d30', 'menu-foreground': '#dfe1e5', 'menu-selectionBackground': '#2e436e', 'menu-selectionForeground': '#dfe1e5', 'list-activeSelectionBackground': '#2e436e', 'list-activeSelectionForeground': '#dfe1e5', descriptionForeground: '#868a91', 'editor-background': '#191a1c',
+  'widget-border': '#43454a', 'button-background': '#3574f0', 'button-foreground': '#fff', 'input-background': '#26282b', 'testing-iconPassed': '#5fad65', 'progressBar-background': '#3574f0' };
+async function open(t, html = '') {
+  const browser = await runtime.chromium.launch({ executablePath: runtime.executablePath, headless: true }); t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 1303, height: 900 } }), errors = []; page.on('pageerror', error => errors.push(error.message));
+  await page.setContent(`<!doctype html><style>${fs.readFileSync(path.join(workbench, 'rocketbrainWorkbench.css'), 'utf8')}:root{${Object.entries(colors).map(([name, value]) => `--vscode-${name}:${value}`).join(';')}}body{margin:0}.codicon{display:inline-block;width:16px;height:16px}
+.monaco-workbench{position:relative;width:100vw;height:100vh;background:#191a1c;color:#dfe1e5;font:13px "Segoe UI",sans-serif}</style><div class="monaco-workbench rb-workbench vs-dark" tabindex="0">${html}</div>`);
+  await page.addScriptTag({ content: bundle ??= await build({ format: 'iife', globalName: 'menu', platform: 'browser' }) });
+  return { page, errors, shot: async name => { if (process.env.RB_PD_SHOTS) await page.screenshot({ path: path.join(process.env.RB_PD_SHOTS, `${name}.png`) }); } };
+}
+
+test('words, folds, marks and directions', async () => {
+  const module_ = { exports: {} }; new Function('module', 'exports', await build({ format: 'cjs', platform: 'node' }))(module_, module_.exports);
+  const { expandWords, hiddenDeclarations, encodeMarkup, firstDirection, recentMatches } = module_.exports;
+  // The nearest word before the caret comes first, then the ones after it, then the other files; backward turns that around.
+  assert.deepEqual(expandWords('count counter co', ' country', ['cobalt count'], 'co'), ['counter', 'count', 'country', 'cobalt']);
+  assert.deepEqual(expandWords('count counter co', ' country', [], 'co', true), ['country', 'counter', 'count']);
+  const method = { selectionRange: { startLineNumber: 10 }, range: { startLineNumber: 8, endLineNumber: 60 } };
+  const type = { selectionRange: { startLineNumber: 3 }, range: { startLineNumber: 3, endLineNumber: 90 }, children: [method, { selectionRange: { startLineNumber: 70 }, range: { startLineNumber: 70, endLineNumber: 80 } }] };
+  assert.deepEqual(hiddenDeclarations([type], 40, 20), [10, 3], 'the innermost one out of sight comes first');
+  assert.deepEqual(hiddenDeclarations([type], 40, 5), [3]);
+  assert.equal(encodeMarkup('<a href="x">&\'</a>'), '&lt;a href=&quot;x&quot;&gt;&amp;&#39;&lt;/a&gt;');
+  assert.deepEqual(['  12 שלום', 'a שלום', '12 ='].map(firstDirection), ['rtl', 'ltr', undefined]);
+  assert.deepEqual(recentMatches([{ label: 'Shape.java' }, { label: 'pom.xml' }], 'AP').map(found => [found.row.label, found.at]), [['Shape.java', 2]]);
+});
+
+test('Recent Files stands as recorded, filters by typed letters and turns to the edited files', options, async t => {
+  const { page, errors, shot } = await open(t);
+  await page.evaluate(() => {
+    window.done = []; const tool = (label, icon, shortcut) => ({ label, icon, shortcut, open: () => done.push(label) });
+    const file = (label, detail) => ({ label, icon: 'file', detail, open: () => done.push(label), openToSide: () => done.push(`${label} beside`) });
+    const files = [file('Shape.java', 'D:\\projects\\ps-observe\\src\\main\\java\\demo\\kit'), file('Report.java', 'D:\\projects\\ps-observe\\src\\main\\java\\demo'), file('pom.xml', 'D:\\projects\\ps-observe')];
+    window.request = { tools: [tool('Commit', 'git-commit', 'Alt+0'), tool('Project', 'files', 'Alt+1'), tool('Terminal', 'terminal', 'Alt+F12'), tool('Run', 'play', 'Alt+4'), tool('Problems', 'warning', 'Alt+6'), tool('Structure', 'symbol-class', 'Alt+7'),
+      tool('Services', 'server', 'Alt+8'), tool('Git', 'git-merge', 'Alt+9'), tool('Bookmarks', 'bookmark', 'Alt+2'), tool('Notifications', 'bell'), tool('TODO', 'checklist')],
+    files, edited: [files[2]], editedOnly: false, locations: edited => done.push(`locations ${edited}`) };
+    window.show = () => menu.showRecentFiles(document.querySelector('.monaco-workbench'), request); show();
+  });
+  const popup = page.locator('.rb-recent-files'), chosen = () => popup.locator('.rb-switcher-row.rb-selected').getAttribute('aria-label'), names = () => popup.getByRole('listbox', { name: 'Files' }).getByRole('option').evaluateAll(list => list.map(row => row.getAttribute('aria-label')));
+  await shot('recent-files'); const box = await popup.boundingBox();
+  assert.equal(box.width, 500); assert.ok(Math.abs(box.x + box.width / 2 - 651.5) <= 1 && Math.abs(box.y + box.height / 2 - 450) <= 1, 'in the middle of the window');
+  assert.equal(await popup.evaluate(element => element.scrollWidth <= element.clientWidth), true);
+  assert.equal(await chosen(), 'Report.java', 'the file before the active one is chosen');
+  await page.keyboard.type('sh'); assert.deepEqual(await names(), ['Shape.java']); assert.equal(await popup.locator('mark').first().textContent(), 'Sh'); await shot('recent-files-typed');
+  assert.deepEqual(await popup.boundingBox(), box, 'the popup keeps its size');
+  await page.keyboard.press('Escape'); assert.equal((await names()).length, 3);
+  await page.keyboard.press('Control+e'); assert.deepEqual(await names(), ['pom.xml']); assert.equal(await popup.getByRole('checkbox').isChecked(), true);
+  await page.keyboard.press('Enter'); assert.equal(await popup.count(), 0);
+  await page.evaluate(() => show()); await page.keyboard.press('Shift+Enter');
+  await page.evaluate(() => show()); await page.keyboard.press('ArrowLeft'); await page.keyboard.press('Home'); await page.keyboard.press('Enter');
+  await page.evaluate(() => show()); await popup.getByRole('button', { name: 'Recent Locations' }).click();
+  await page.evaluate(() => show()); await page.keyboard.press('Escape');
+  assert.deepEqual(await page.evaluate(() => done), ['pom.xml', 'Report.java beside', 'Commit', 'locations false']); assert.equal(await popup.count(), 0); assert.deepEqual(errors, []);
+});
+
+const tabs = names => `<div class="tool"><div role="tablist">${names.map((name, at) => `<div role="tab" aria-selected="${!at}" style="display:inline-block;padding:4px"><span class="rb-terminal-tab-label">${name}</span><button class="codicon codicon-close"></button></div>`).join('')}</div></div>`;
+async function connect(page, kind = 'run') {
+  await page.evaluate(kind => {
+    const root = document.querySelector('.monaco-workbench'), tool = document.querySelector('.tool'), store = new Map(), none = { dispose() {} }, event = () => none;
+    Object.assign(window, { calls: [], keys: {}, store, settings: {}, text: 'shape Sharp sha', version: 1 });
+    tool?.addEventListener('click', event => { const tab = event.target.closest('[role=tab]'); if (event.target.matches('.codicon-close')) tab.remove(); else for (const other of tool.querySelectorAll('[role=tab]')) other.setAttribute('aria-selected', String(other === tab)); });
+    const position = { lineNumber: 1, column: 16 }, uri = { toString: () => 'file:///a.txt' };
+    const model = { uri, getVersionId: () => version, getValue: () => text, getLineContent: () => text, getValueLength: () => text.length, mightContainRTL: () => false, pushStackElement() {}, pushEOL: kind => calls.push(`eol ${kind}`) };
+    const editor = { getModel: () => model, getPosition: () => position, setPosition: at => Object.assign(position, at), getSelection: () => ({ isEmpty: () => true }), pushUndoStop() {}, updateOptions: look => { window.look = look; }, onDidChangeModel: event, onDidChangeModelContent: event, onDidDispose: event,
+      executeEdits(_, [{ range, text: next }]) { text = text.slice(0, range.startColumn - 1) + next + text.slice(range.endColumn - 1); version++; } };
+    const services = { IContextKeyService: { createKey(name, value) { keys[name] = value; return { get: () => keys[name], set(next) { keys[name] = next; } }; } },
+      IConfigurationService: { getValue: key => key === 'editor' ? { lineNumbers: 'on', glyphMargin: true, guides: { indentation: true }, fontSize: 13, lineHeight: 0 } : settings[key], updateValue(key, value) { settings[key] = value; }, onDidChangeConfiguration: event },
+      IEditorService: { activeEditor: { resource: uri, isReadonly: () => false }, onDidActiveEditorChange: event }, IEditorGroupsService: { activeGroup: {} }, ITextFileService: { files: { get: () => ({ getEncoding: () => 'utf8', setEncoding: encoding => calls.push(encoding) }), onDidChangeEncoding: event, onDidChangeDirty: event } },
+      ICodeEditorService: { getActiveCodeEditor: () => editor, getFocusedCodeEditor: () => null, listCodeEditors: () => [editor], onCodeEditorAdd: event }, IKeybindingService: { softDispatch: () => ({ commandId: null }), lookupKeybinding: () => undefined }, ICommandService: { onDidExecuteCommand: event } };
+    window.run = async (id, ...args) => rbCommands[id] ? rbCommands[id]({ get: name => services[name] }, ...args) : void calls.push([id, ...args].join(' '));
+    const own = tool && { element: tool, side: 'bottom', kind, viewMode: 'dock-pinned', viewModes: ['dock-pinned', 'float'], setViewMode: mode => calls.push(mode), move: side => calls.push(side) };
+    window.made = menu.connectMenuCommands({ root, run: window.run, say: text => calls.push(text), tool: () => own, sides: () => ({ left: true, right: true }), hideSide: side => calls.push(`hide ${side}`), maximize: side => calls.push(`maximize ${side}`),
+      list: (_, label, rows) => calls.push(`${label}: ${rows.map(row => `${row.checked ? '*' : ''}${row.title}`)}`), closeFirstNotification() {}, zoomed() {}, read: key => store.get(key) ?? null, write: (key, value) => store.set(key, value) });
+  }, kind);
+}
+
+test('the rows of the active tool window work on its tabs', options, async t => {
+  const { page, errors } = await open(t, tabs(['App', 'Tests', 'Maven'])); await connect(page);
+  const run = id => page.evaluate(id => window.run(`rocketbrain.desktop.tool.${id}`), id), left = () => page.locator('.tool [role=tab]').evaluateAll(list => list.map(tab => `${tab.getAttribute('aria-selected') === 'true' ? '*' : ''}${tab.textContent}`));
+  assert.deepEqual(await page.evaluate(() => [keys['rocketbrain.tool.kind'], keys['rocketbrain.tool.tabs'], keys['rocketbrain.tool.closable'], keys['rocketbrain.tool.viewModes']]), ['run', 3, 3, 'dock-pinned float']);
+  await run('nextTab'); assert.deepEqual(await left(), ['App', '*Tests', 'Maven']); await run('previousTab'); await run('previousTab'); assert.deepEqual(await left(), ['App', 'Tests', '*Maven'], 'the tabs go round');
+  await run('tabList'); await run('closeOtherTabs'); assert.deepEqual(await left(), ['*Maven']); await run('closeAllTabs'); assert.deepEqual(await left(), []);
+  await run('hideSide'); await run('maximize'); await run('viewMode.float'); await run('move.left');
+  assert.deepEqual(await page.evaluate(() => calls), ['Tabs: App,Tests,*Maven', 'hide left', 'maximize bottom', 'float', 'left']); assert.deepEqual(errors, []);
+});
+
+test('the editor rows, words, Power Save Mode and the two windows of the Window and View menus', options, async t => {
+  const { page, errors, shot } = await open(t); await connect(page); const run = id => page.evaluate(id => window.run(`rocketbrain.desktop.${id}`), id);
+  await run('editor.lineNumbers'); await run('editor.increaseFont');
+  assert.deepEqual(await page.evaluate(() => [look.lineNumbers, look.glyphMargin, look.fontSize, keys['rocketbrain.view.lineNumbers']]), ['off', true, 14, false]);
+  await run('editor.lineNumbers'); await run('editor.resetFonts'); assert.deepEqual(await page.evaluate(() => [look.lineNumbers, look.fontSize]), ['on', 13]);
+  const typed = async id => { await run(id); return page.evaluate(() => text); };
+  assert.equal(await typed('expandWord'), 'shape Sharp shape'); assert.equal(await typed('expandWord'), 'shape Sharp sha', 'what was typed comes back after the last word');
+  await run('file.addBom'); await run('file.crlf'); await run('fold.allToLevel2'); await run('reformat');
+  assert.deepEqual(await page.evaluate(() => calls.splice(0)), ['utf8bom', 'eol 1', 'editor.unfoldAll', 'editor.foldLevel3', 'editor.action.formatDocument']);
+  await run('powerSave'); assert.deepEqual(await page.evaluate(() => [settings['problems.visibility'], settings['editor.codeLens'], keys['rocketbrain.powerSave'], calls.length]), [false, false, true, 1]);
+  await run('powerSave'); assert.equal(await page.evaluate(() => settings['problems.visibility']), undefined);
+  await run('processes.show'); const box = await page.locator('.rb-processes').boundingBox(); assert.deepEqual([box.width, box.height, box.x + box.width], [300, 139, 1291]);
+  assert.match(await page.locator('.rb-processes').textContent(), /Nothing is running/);
+  // A task with a title shows up while it runs, and Cancel reaches it.
+  await page.evaluate(() => { window.job = new menu.ProgressService().withProgress({ title: 'Building again', cancellable: true }, progress => { progress.report({ message: 'Shape.java', increment: 40 }); return new Promise(done => { window.end = done; }); }, () => window.end()); });
+  assert.equal(await page.locator('.rb-processes-name').textContent(), 'Building again'); assert.equal(await page.locator('.rb-processes-bar > span').evaluate(bar => bar.style.width), '40%'); await run('presentationAssistant'); await shot('processes');
+  await page.getByRole('button', { name: 'Cancel Building again' }).click(); await page.evaluate(() => window.job); assert.match(await page.locator('.rb-processes').textContent(), /Nothing is running/);
+  assert.deepEqual(await page.locator('.rb-presentation-assistant').evaluate(element => [element.getBoundingClientRect().height, element.textContent]), [57, 'Presentation Assistant']);
+  await page.evaluate(() => made.dispose()); assert.equal(await page.locator('.rb-processes, .rb-presentation-assistant').count(), 0); assert.deepEqual(errors, []);
+});

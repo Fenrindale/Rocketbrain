@@ -372,7 +372,7 @@ export function statusBarWidgetRows(mode: 'java' | 'database', popup: boolean): 
 // no widget in Rocketbrain and stay disabled.
 export const statusBarWidgetEntries: Record<string, string> = {
 	'Status Text': 'rocketbrain-local.rocketbrain', 'Line:Column Number': 'status.editor.selection',
-	'Line Separator': 'status.editor.eol', 'File Encoding': 'status.editor.encoding', Indentation: 'status.editor.indentation',
+	'Line Separator': 'status.editor.eol', 'File Encoding': 'status.editor.encoding', Indentation: 'status.editor.indentation', 'Editor Selection Mode': 'status.editor.columnSelectionMode',
 	'Read-Only Attribute': 'rocketbrain-local.rocketbrain.readOnlyAttribute', Notifications: 'status.notifications',
 };
 // A popup of recorded rows, such as the status bar's own menu. A row runs, checks or opens a submenu; a row with

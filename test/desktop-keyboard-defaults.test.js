@@ -59,7 +59,6 @@ const incoming = [
   rule('f4', 'rocketbrain.connections.openSelectedConsole', extension, 'focusedView == rocketbrain.connections'),
   rule('f4', 'rocketbrain.openSelectedTable', extension, 'focusedView == rocketbrain.databases'),
   rule('ctrl+shift+a', 'rocketbrain.searchEverywhere', extension),
-  rule('ctrl+e', 'rocketbrain.recentFiles', extension),
   rule('ctrl+shift+f10 r', 'rocketbrain.runQuery', extension, 'rocketbrain.keyboardProfile.enabled'),
   rule('ctrl+k ctrl+shift+a', 'rocketbrain.contextActions', extension),
   rule('ctrl+alt+p', 'unrelated.command', 'example.extension'),
@@ -208,9 +207,11 @@ test('every projected Desktop keybinding has a native same-chord route or a docu
       binding.command === 'rocketbrain.searchEverywhere',
     nativeSqlRun: binding => binding.key === 'ctrl+enter' &&
       binding.command === 'rocketbrain.runQuery',
+    nativeRecentFiles: binding => binding.key === 'ctrl+e' &&
+      binding.command === 'rocketbrain.recentFiles',
   };
   const removed = { legacyProfile: 0, removedChordLayer: 0,
-    nativeFindAction: 0, nativeSqlRun: 0 };
+    nativeFindAction: 0, nativeSqlRun: 0, nativeRecentFiles: 0 };
   for (const binding of source) {
     const id = sourceId(binding), retained = projectedRows.get(id) || 0;
     if (retained) { projectedRows.set(id, retained - 1); continue; }
@@ -220,7 +221,7 @@ test('every projected Desktop keybinding has a native same-chord route or a docu
     removed[reasons[0]]++;
   }
   assert.deepEqual(removed, { legacyProfile: 52, removedChordLayer: 7,
-    nativeFindAction: 1, nativeSqlRun: 1 });
+    nativeFindAction: 1, nativeSqlRun: 1, nativeRecentFiles: 1 });
   // A deliberate exception must name its command, chord and why the Desktop
   // action differs. Keep this empty while all projected routes are connected.
   const documentedSuppressions = new Map();
@@ -858,7 +859,7 @@ test('Desktop source and bundled resolvers select the same familiar defaults', (
     assert.deepEqual(keys(id), ['shift+escape']);
     assert.equal(source.find(row => row[1] === id)[2], '!inQuickOpen && ' + focus);
   }
-  assert.deepEqual(keys('rocketbrain.desktop.homeRecentFiles'), ['ctrl+e', 'ctrl+e']);
+  assert.deepEqual(keys('rocketbrain.desktop.homeRecentFiles'), ['ctrl+e', 'ctrl+e', 'ctrl+e']);
   const fileRoutes = source.filter(row => row[1] === 'rocketbrain.desktop.homeRecentFiles');
   assert.match(fileRoutes[0][2], /rocketbrain\.homeFileMenu/,
     'IntelliJ Home Ctrl+E uses its centered empty Recent Files popup');
@@ -868,9 +869,8 @@ test('Desktop source and bundled resolvers select the same familiar defaults', (
   const locationRoutes = source.filter(row => row[1] === 'rocketbrain.desktop.homeRecentLocations');
   assert.match(locationRoutes[0][2], /rocketbrain\.homeFileMenu/);
   assert.match(locationRoutes[1][2], /!rocketbrain\.homeFileMenu.*workspaceFolderCount > 0/);
-  assert.deepEqual(keys('rocketbrain.recentFiles'), ['ctrl+e']);
-  assert.match(source.find(row => row[1] === 'rocketbrain.recentFiles')[2],
-    /rocketbrain\.workspaceMode == datagrip/, 'Database keeps its existing file picker');
+  assert.deepEqual(keys('rocketbrain.recentFiles'), []);
+  assert.match(fileRoutes[2][2], /rocketbrain\.workspaceMode == datagrip/, 'Database opens the same Recent Files popup');
   assert.doesNotMatch(source.find(row => row[1] === 'rocketbrain.desktop.quickSwitchScheme')[2], /workspaceFolderCount/,
     'IntelliJ Home Ctrl+backtick remains reachable without an open project');
   assert.deepEqual(keys('workbench.action.quickOpen'), []);

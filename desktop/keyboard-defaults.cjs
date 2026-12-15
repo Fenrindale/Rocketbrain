@@ -212,7 +212,7 @@ const newBindings = [
     ' && rocketbrain.workspaceMode == intellij && rocketbrain.homeFileMenu && !inQuickInput'],
   ['ctrl+e', 'rocketbrain.desktop.homeRecentFiles', workspace +
     ' && rocketbrain.workspaceMode == intellij && !rocketbrain.homeFileMenu && workspaceFolderCount > 0 && !inQuickInput'],
-  ['ctrl+e', 'rocketbrain.recentFiles', workspace +
+  ['ctrl+e', 'rocketbrain.desktop.homeRecentFiles', workspace +
     ' && rocketbrain.workspaceMode == datagrip && !inQuickInput'],
   ['ctrl+shift+e', 'rocketbrain.desktop.homeRecentLocations', workspace +
     ' && rocketbrain.workspaceMode == intellij && rocketbrain.homeFileMenu && !inQuickInput'],
@@ -566,6 +566,12 @@ const newBindings = [
   ["ctrl+shift+'", 'rocketbrain.desktop.toggleMaximizedPanel', bottomToolFocus + ' && !inQuickInput'],
   ["ctrl+shift+'", 'rocketbrain.desktop.toggleMaximizedAuxiliaryBar', 'auxiliaryBarFocus && !inQuickInput'],
   ["ctrl+shift+'", 'rocketbrain.desktop.toggleMaximizedSideBar', 'sideBarFocus && !inQuickInput'],
+  // The tabs of the active tool window (Window > Active Tool Window). The terminal has keys of its own.
+  ...[['alt+right', 'nextTab', 'tabs > 1'], ['alt+left', 'previousTab', 'tabs > 1'], ['alt+down', 'tabList', 'tabs > 0'], ['ctrl+shift+f4', 'closeTab', 'closable > 0']]
+    .map(([key, command, tabs]) => [key, 'rocketbrain.desktop.tool.' + command, '!inQuickOpen && !inQuickInput && !inputFocus && !editorTextFocus && !terminalFocus && rocketbrain.tool.' + tabs]),
+  ['alt+q', 'rocketbrain.desktop.contextInfo', editor + ' && rocketbrain.workspaceMode == intellij'],
+  ['alt+/', 'rocketbrain.desktop.expandWord', editable + ' && rocketbrain.workspaceMode == intellij'],
+  ['alt+shift+/', 'rocketbrain.desktop.expandWordBackward', editable + ' && rocketbrain.workspaceMode == intellij'],
   // Original keys that reach a Code OSS action.
   ['ctrl+shift+f4', 'workbench.action.terminal.kill', 'terminalFocus && !inQuickInput'],
   ['ctrl+j', 'editor.action.insertSnippet', editable + ' && rocketbrain.workspaceMode == intellij'],

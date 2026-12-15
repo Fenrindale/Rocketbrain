@@ -1773,8 +1773,8 @@ test('Java Home opens centered Quick Switch and empty Recent popups', async () =
   await home.commands.executeCommand('rocketbrain.desktop.homeRecentFiles');
   await flush();
   assert.equal(popup(), undefined);
-  assert.ok(home.events.some(event => event[0] === 'command' && event[1] === 'rocketbrain.recentFiles'),
-    'a context-only workspace without an actual project folder retains the file picker');
+  assert.ok(home.root.children.some(child => child.className === 'rb-switcher rb-recent-files'),
+    'outside Home, Ctrl+E opens the Recent Files of a project even before it has a folder');
 
   const css = fs.readFileSync(path.join(__dirname, '../desktop/workbench/rocketbrainWorkbench.css'), 'utf8');
   assert.match(css, /\.rb-home-switch-popup\s*\{\s*width:\s*160px;\s*max-width:[^;]+;\s*min-width:\s*0/);
@@ -1784,8 +1784,8 @@ test('Java Home opens centered Quick Switch and empty Recent popups', async () =
   assert.match(css, /\.rb-home-recent-link-label\s*\{[^}]*white-space:\s*nowrap/);
 });
 
-test('Java project Recent Files uses real editor history, skips stale or outside files, and opens the previous file', async () => {
-  const uri = path => ({ scheme: 'file', path, toString: () => `file://${path}` });
+test('Java project Recent Files uses real editor history, skips stale files, and opens the previous file', async () => {
+  const uri = path => ({ scheme: 'file', path, fsPath: path, toString: () => `file://${path}` });
   const app = uri('/project/src/App.java'), greeter = uri('/project/src/Greeter.java');
   const missing = uri('/project/src/Missing.java'), outside = uri('/other/Outside.java');
   const settings = {
@@ -1799,28 +1799,31 @@ test('Java project Recent Files uses real editor history, skips stale or outside
       async exists(resource) { return resource !== missing; } },
   };
   const workbench = createWorkbench('intellij', false, 1, [], settings);
-  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
-  const popup = () => workbench.root.querySelector('.rb-home-popup-backdrop');
-  const key = value => popup().listeners.get('keydown')({ key: value,
-    preventDefault() {}, stopPropagation() {} });
+  const popup = () => workbench.root.children.find(child => child.className === 'rb-switcher rb-recent-files');
+  const key = (value, more = {}) => workbench.windowListeners.get('keydown')({ key: value,
+    preventDefault() {}, stopImmediatePropagation() {}, ...more });
+  const lists = () => popup().children.find(child => child.className === 'rb-switcher-body').children;
+  const names = list => list.children.map(row => row.attributes.get('aria-label')).filter(Boolean);
   await workbench.commands.executeCommand('rocketbrain.desktop.homeRecentFiles');
-  const dialog = popup().children[0];
-  assert.match(dialog.className, /rb-project-recent-files/);
-  const rows = descendants(dialog).filter(element => element.className === 'rb-project-recent-row');
-  assert.deepEqual(rows.map(row => row.children[0].textContent), ['Greeter.java', 'App.java']);
-  assert.equal(rows[1].attributes.get('aria-selected'), 'true', 'the previous file is selected initially');
-  assert.equal(descendants(dialog).find(element => element.className === 'rb-project-recent-footer').textContent,
-    'src/App.java');
-  assert.deepEqual(descendants(dialog).filter(element => element.className === 'rb-home-recent-link')
-    .map(element => element.children[0].textContent),
-  ['Local History', 'Project', 'Build', 'Problems', 'Structure', 'Database',
-    'Terminal', 'Notifications', 'Recent Locations']);
-  key('Enter'); await flush();
+  assert.deepEqual(names(lists()[1]), ['Greeter.java', 'App.java', 'Outside.java']);
+  assert.equal(lists()[1].children[1].attributes.get('aria-selected'), 'true', 'the previous file is selected initially');
+  assert.equal(popup().children.at(-1).title, '/project/src');
+  // Find, Run, Debug and Build are there only while they have a button, and Commit only with a Git repository.
+  assert.deepEqual(names(lists()[0]), ['Project', 'Terminal', 'Problems', 'Structure', 'Services', 'Version Control', 'Bookmarks',
+    'Notifications', 'TODO', 'Recent Locations']);
+  key('p'); key('p');
+  assert.deepEqual(names(lists()[1]), ['App.java'], 'typed letters keep the files that have them');
+  key('Escape');
+  assert.equal(lists()[1].children.length, 3, 'Escape takes the typed letters away first');
+  key('e', { ctrlKey: true, code: 'KeyE' });
+  assert.equal(lists()[1].children[0].textContent, 'No recent files', 'nothing was edited yet');
+  key('e', { ctrlKey: true, code: 'KeyE' });
+  key('Home'); key('ArrowDown'); key('Enter'); await flush();
   assert.equal(popup(), undefined);
   assert.equal(workbench.events.findLast(event => event[0] === 'open-editor')[1].resource, app);
 
   await workbench.commands.executeCommand('rocketbrain.desktop.homeRecentFiles');
-  key('ArrowDown'); key('Enter'); await flush();
+  key('ArrowUp'); key('Enter'); await flush();
   assert.equal(workbench.events.findLast(event => event[0] === 'open-editor')[1].resource, greeter);
   await workbench.commands.executeCommand('rocketbrain.desktop.homeRecentFiles');
   key('Escape'); assert.equal(popup(), undefined);
@@ -2027,7 +2030,7 @@ test('Java project Recent Locations records explicit API jumps once per position
 });
 
 test('Java project Recent popups remain empty for absent history and failed file reads', async () => {
-  const uri = path => ({ scheme: 'file', path, toString: () => `file://${path}` });
+  const uri = path => ({ scheme: 'file', path, fsPath: path, toString: () => `file://${path}` });
   const app = uri('/project/src/App.java'), greeter = uri('/project/src/Greeter.java');
   const listeners = new Set();
   const settings = {
@@ -2043,9 +2046,9 @@ test('Java project Recent popups remain empty for absent history and failed file
   const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
   const popup = () => workbench.root.querySelector('.rb-home-popup-backdrop');
   await workbench.commands.executeCommand('rocketbrain.desktop.homeRecentFiles');
-  assert.equal(descendants(popup()).find(element => element.className === 'rb-home-recent-empty').textContent,
-    'No recent files');
-  popup().listeners.get('keydown')({ key: 'Escape', preventDefault() {}, stopPropagation() {} });
+  const files = workbench.root.children.find(child => child.className === 'rb-switcher rb-recent-files');
+  assert.ok(descendants(files).some(element => element.textContent === 'No recent files'));
+  workbench.windowListeners.get('keydown')({ key: 'Escape', preventDefault() {}, stopImmediatePropagation() {} });
   settings.activeEditor = { resource: greeter };
   settings.activeTextEditorControl = { getModel: () => ({ uri: greeter }),
     getPosition: () => ({ lineNumber: 1, column: 1 }) };
@@ -3665,10 +3668,10 @@ test('Code, Refactor, Build and Tools main menus follow the recorded IntelliJ ID
     [5.1, 5.2, 5.3, 6.5], 'new roots bracket the native Run menu and precede VCS');
   assert.equal(roots().includes('MenubarSelectionMenu'), false);
   assert.equal(roots().includes('MenubarTerminalMenu'), false);
-  assert.ok(ids(code).includes('editor.action.formatDocument'));
+  assert.ok(ids(code).includes('rocketbrain.desktop.reformat'));
   assert.ok(ids(code).includes('rocketbrain.java.generateMembers'));
   // The rows show the recorded IntelliJ IDEA shortcuts.
-  assert.equal(workbench.menuKeys().get('editor.action.formatDocument'), 'ctrl+alt+l');
+  assert.equal(workbench.menuKeys().get('rocketbrain.desktop.reformat'), 'ctrl+alt+l');
   assert.equal(workbench.menuKeys().get('rocketbrain.java.generateMembers'), 'alt+insert');
   // A row the original shows without a shortcut, such as Edit > Copy Path/Reference…, shows none.
   assert.equal(workbench.menuKeys().get('rocketbrain.desktop.copyActiveFilePath'), '');

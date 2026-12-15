@@ -500,6 +500,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
   getGutterActionsGenerators() { return [...this.generators]; } };
   // The registration's global object; menu rows publish their recorded shortcuts there.
   const registrationGlobal = {
+    getZoomLevel: () => Number(configurationService.getValue?.('window.zoomLevel')) || 0,
     D: contextKeyExpr,
     P: Store,
     L: {
@@ -612,7 +613,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
     if (id === 'rocketbrain.desktop.listRecentWorkingTreeChanges') return settings.externalChanges;
     if (settings.externalCommands?.[id]) return settings.externalCommands[id](...args);
     // The debugger is not part of this workbench; test/desktop-debug-window.test.js has a stand-in for it.
-    if (['rocketbrain.desktop.debug.connect', 'rocketbrain.desktop.find.connect'].includes(id)) return;
+    if (['rocketbrain.desktop.debug.connect', 'rocketbrain.desktop.find.connect', 'rocketbrain.desktop.menu.connect'].includes(id)) return;
     if (id.startsWith('rocketbrain.mode.')) {
       await commands.executeCommand('rocketbrain.desktop.captureCurrentLayout');
       updateContext('rocketbrain.workspaceMode', id.split('.').at(-1));

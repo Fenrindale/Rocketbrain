@@ -25,7 +25,7 @@ const findResultsEntry = entry => !/\bview == rocketbrain\.java\.findResults\b/.
 
 function desktopKeybinding(binding) {
   if (isDesktopExcludedContribution(binding.command)) return false;
-  if (['rocketbrain.searchEverywhere', 'rocketbrain.runQuery'].includes(binding.command)) return false;
+  if (['rocketbrain.searchEverywhere', 'rocketbrain.runQuery', 'rocketbrain.recentFiles'].includes(binding.command)) return false;
   if (/\brocketbrain\.keyboardProfile\.enabled\b/.test(binding.when || '')) return false;
   // Desktop has separate native workspace actions and no Rocketbrain chord layer.
   return !['key', 'win', 'linux', 'mac'].some(platform =>

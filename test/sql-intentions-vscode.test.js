@@ -94,6 +94,22 @@ test('the list of tables, the previews and a text that changed in between', asyn
   assert.deepEqual([sent.length, host.applied.length], [1, 1]);
 });
 
+test('the rows of Edit > Refactor work on the caret and say when there is nothing to do', async () => {
+  const host = editor(), said = [], outside = host.vscode.commands.executeCommand;
+  host.vscode.commands.executeCommand = async (id, ...args) => host.commands.has(id) ? host.commands.get(id)(...args) : outside(id, ...args);
+  host.vscode.window.setStatusBarMessage = text => { said.push(text); };
+  host.vscode.window.activeTextEditor.selection = { active: { offset: 8 } };
+  registerSqlIntentions(host.vscode, { database: { catalogSnapshot: () => catalog, isProfileSql: () => false, canRunSql: () => true } });
+  const refactor = (marked, name) => { host.actions(marked); host.vscode.window.activeTextEditor.selection.active.offset = marked.indexOf('|'); return host.commands.get('rocketbrain.sql.refactorAtCaret')(name); };
+  assert.equal(await refactor('select |* from people;', 'Expand Column List'), true);
+  assert.equal(await refactor('select id from people where id |= 1;', 'Flip Expression'), true);
+  assert.deepEqual(host.applied.map(edit => plain({ edit })), [[[7, 8, 'id, city']], [[28, 30, '1'], [33, 34, 'id']]]);
+  assert.equal(await refactor('select ci|ty from people p, orders;', 'Qualify Identifier'), true);
+  assert.deepEqual(host.ran, ['Qualify With…', ['p', 'orders']], 'a column of two tables asks for its table');
+  assert.equal(await refactor('select 1|;', 'Expand Column List'), false);
+  assert.deepEqual(said, ['Expand Column List: nothing at the caret to change.']);
+});
+
 test('nothing runs from a folder that is not trusted, or without a console to run in', () => {
   const titles = options => { const host = editor(options); registerSqlIntentions(host.vscode, { database: { catalogSnapshot: () => catalog, isProfileSql: () => false, canRunSql: () => options.run !== false } }); return host.actions('delete from peo|ple where id = 1;').map(action => action.title); };
   assert.deepEqual(titles({}), ['Qualify identifier', 'Quote identifier', 'Preview delete', 'Run query in console']);

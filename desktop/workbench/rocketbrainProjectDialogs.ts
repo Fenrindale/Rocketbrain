@@ -78,11 +78,11 @@ export function connectProjectDialogs<T extends { toString(): string }>(workbenc
 	workbench.command('rocketbrain.desktop.copyProjectFileDialog', request => {
 		const { name, directory, destinations } = (request ?? {}) as { name?: string; directory?: string; destinations?: { path: string }[] };
 		if (!projectText(name, 1024) || !projectText(directory) || !Array.isArray(destinations) || destinations.length > 100 || !destinations.every(row => projectText(row?.path))) throw new Error('Choose a project file to copy.');
-		const folder = directory.replace(/[\\/]+$/u, '').replace(/^[a-z]:/u, drive => drive.toUpperCase()), slash = directory.includes('\\') || !directory.includes('/') ? '\\' : '/';
+		const named = (path: string) => path.replace(/^[a-z]:/u, drive => drive.toUpperCase()), folder = named(directory.replace(/[\\/]+$/u, '')), slash = directory.includes('\\') || !directory.includes('/') ? '\\' : '/';
 		const dot = name.lastIndexOf('.');
 		return showProjectDialog(host, { kind: 'form', title: 'Copy', ok: 'OK', width: 516, heading: `Copy file ${folder}${slash}${name}`, name: { value: name, stem: dot > 0 ? dot : name.length, caption: 'New name:' },
-			folder: { value: directory, choices: destinations.map(row => row.path), caption: 'To directory:', hint: true }, open: true })
-			.then(answer => answer && { action: 'copy', values: { newName: answer.name, directory: answer.folder, openInEditor: answer.open === true } });
+			folder: { value: named(directory), choices: destinations.map(row => named(row.path)), caption: 'To directory:', hint: true }, open: true })
+			.then(answer => answer && { action: 'copy', values: { newName: answer.name, directory: [directory, ...destinations.map(row => row.path)].find(path => named(path) === answer.folder) ?? answer.folder, openInEditor: answer.open === true } });
 	});
 	workbench.command('rocketbrain.desktop.fileClipboard', (request, files) => clipboard(files, request as ProjectClipboardRequest<T>));
 }

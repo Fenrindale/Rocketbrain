@@ -1,0 +1,415 @@
+import { getZoomLevel, onDidChangeZoomLevel } from '../../base/browser/browser.js';
+import { StandardKeyboardEvent } from '../../base/browser/keyboardEvent.js';
+import type { URI } from '../../base/common/uri.js';
+import type { ICodeEditor } from '../../editor/browser/editorBrowser.js';
+import { ICodeEditorService } from '../../editor/browser/services/codeEditorService.js';
+import { EditorZoom } from '../../editor/common/config/editorZoom.js';
+import { ILanguageService } from '../../editor/common/languages/language.js';
+import { EndOfLineSequence, TextDirection } from '../../editor/common/model.js';
+import type { ITextModel } from '../../editor/common/model.js';
+import { getIconClasses } from '../../editor/common/services/getIconClasses.js';
+import { IModelService } from '../../editor/common/services/model.js';
+import { FoldingController } from '../../editor/contrib/folding/browser/folding.js';
+import { MenuRegistry } from '../../platform/actions/common/actions.js';
+import { CommandsRegistry, ICommandService } from '../../platform/commands/common/commands.js';
+import { ConfigurationTarget, IConfigurationService } from '../../platform/configuration/common/configuration.js';
+import { ContextKeyExpr, IContextKeyService } from '../../platform/contextkey/common/contextkey.js';
+import type { ServicesAccessor } from '../../platform/instantiation/common/instantiation.js';
+import { IKeybindingService } from '../../platform/keybinding/common/keybinding.js';
+import { IDecorationsService } from '../services/decorations/common/decorations.js';
+import { GroupDirection, IEditorGroupsService } from '../services/editor/common/editorGroupsService.js';
+import { IEditorService } from '../services/editor/common/editorService.js';
+import { ProgressService } from '../services/progress/browser/progressService.js';
+import { EncodingMode, ITextFileService } from '../services/textfile/common/textfiles.js';
+
+// BEGIN ROCKETBRAIN MENU COMMANDS
+// The main menu rows of IntelliJ IDEA and DataGrip that Code OSS has no command for: the active tool window, the editor tabs, the
+// active editor, line separators and the BOM, Power Save Mode, the Presentation Assistant, the process window and the rest.
+
+type Side = 'left' | 'right' | 'bottom';
+export interface ActiveTool {
+	readonly element: HTMLElement;
+	readonly side: Side;
+	// Project has views in place of tabs, and a run has more rows than other tabs.
+	readonly kind: 'project' | 'run' | 'other';
+	readonly viewMode: string;
+	readonly viewModes: readonly string[];
+	setViewMode(mode: string): unknown;
+	move(side: Side): unknown;
+}
+export interface MenuCommandsHost {
+	readonly root: HTMLElement;
+	run<T>(command: string, ...args: unknown[]): Promise<T | undefined>;
+	say(message: string, choices?: { label: string; run(): void }[]): void;
+	tool(): ActiveTool | undefined;
+	sides(): { left: boolean; right: boolean };
+	hideSide(side: 'left' | 'right'): void;
+	maximize(side: Side): void;
+	list(point: { x: number; y: number }, label: string, rows: { title: string; checked?: boolean; run(): void }[]): void;
+	closeFirstNotification(): void;
+	// The zoom of the window, which the View menu names, changed.
+	zoomed(): void;
+	read(key: string): string | null;
+	write(key: string, value: string): void;
+}
+
+// ----- Words, folds and lines
+
+// The words Cyclic Expand Word goes through: those before the caret from the nearest on, then those after it, then the other
+// texts. Backward starts after the caret.
+export function expandWords(before: string, after: string, others: readonly string[], prefix: string, backward = false): string[] {
+	const words = (text: string) => (text.match(/[\p{L}\p{N}_$]+/gu) ?? []).filter(word => word.length > prefix.length && word.startsWith(prefix));
+	const near = words(before).reverse(), far = words(after);
+	return [...new Set([...backward ? [...far, ...near] : [...near, ...far], ...others.flatMap(words)])];
+}
+
+// The declarations around a line whose own line is above the first shown one, from the innermost to the outermost.
+export interface DeclarationLine { readonly selectionRange: { startLineNumber: number }; readonly range: { startLineNumber: number; endLineNumber: number }; readonly children?: readonly DeclarationLine[] }
+export function hiddenDeclarations(symbols: readonly DeclarationLine[], line: number, first: number): number[] {
+	const found: number[] = [], visit = (list: readonly DeclarationLine[]) => {
+		for (const symbol of list) if (symbol.range.startLineNumber <= line && line <= symbol.range.endLineNumber) {
+			if (symbol.selectionRange.startLineNumber < first) found.unshift(symbol.selectionRange.startLineNumber);
+			visit(symbol.children ?? []);
+		}
+	};
+	visit(symbols);
+	return [...new Set(found)];
+}
+
+export const encodeMarkup = (text: string): string => text.replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', '\'': '&#39;' })[char]!);
+
+// The direction of a line by its first letter that has one.
+export const firstDirection = (text: string): 'ltr' | 'rtl' | undefined => {
+	const letter = /[\p{L}]/u.exec(text)?.[0];
+	return letter === undefined ? undefined : /[\p{Script=Hebrew}\p{Script=Arabic}\p{Script=Syriac}\p{Script=Thaana}\p{Script=Nko}]/u.test(letter) ? 'rtl' : 'ltr';
+};
+
+// ----- Background work
+
+// Code OSS shows each task where its caller asked for it and keeps no list. Every task goes through one method of one class.
+export interface BackgroundJob { title: string; message: string; percent?: number; cancel?: () => void }
+export const backgroundJobs = new Set<BackgroundJob>();
+let jobsChanged: ((job: BackgroundJob, began: boolean) => void) | undefined;
+let following = false;
+export function followProgress(service: { withProgress(options: any, task: (progress: any) => Promise<unknown>, cancelled?: (choice?: number) => void): Promise<unknown> }): void {
+	if (following) return;
+	following = true;
+	const own = service.withProgress;
+	service.withProgress = function (this: unknown, options, task, cancelled) {
+		return own.call(this, options, async progress => {
+			const job: BackgroundJob = { title: typeof options?.title === 'string' ? options.title : '', message: '', ...options?.cancellable && cancelled ? { cancel: () => cancelled() } : {} };
+			backgroundJobs.add(job); jobsChanged?.(job, true);
+			try {
+				return await task({ report: (step: { message?: string; increment?: number }) => {
+					if (step?.message !== undefined) job.message = step.message;
+					if (typeof step?.increment === 'number') job.percent = Math.min(100, (job.percent ?? 0) + step.increment);
+					progress.report(step); jobsChanged?.(job, false);
+				} });
+			} finally { backgroundJobs.delete(job); jobsChanged?.(job, false); }
+		}, cancelled);
+	};
+}
+
+// ----- The commands
+
+const powerSaving: Readonly<Record<string, unknown>> = { 'editor.semanticHighlighting.enabled': false, 'editor.inlayHints.enabled': 'off', 'editor.codeLens': false,
+	'editor.occurrencesHighlight': 'off', 'editor.lightbulb.enabled': 'off', 'problems.visibility': false };
+const autoShowKey = 'rocketbrain.workbench.processes.autoShow', assistantKey = 'rocketbrain.workbench.presentationAssistant', quietPowerKey = 'rocketbrain.workbench.powerSave.quiet',
+	directionKey = 'rocketbrain.workbench.textDirection';
+const directions = ['content', 'ltr', 'rtl'] as const;
+// Moving, typing and the keys of lists and fields say nothing about what the program can do.
+const quietCommands = /^(?:cursor|delete(?:Left|Right|All|Word)|type$|tab$|outdent$|scroll|list\.|quickInput\.|selectNext|selectPrev|acceptSelected|hideSuggest|lineBreak|noop|removeSecondaryCursors|cancelSelection|closeFind|notebook\.cell\.quitEdit)/;
+
+export function connectMenuCommands(host: MenuCommandsHost) {
+	const drops: { dispose(): void }[] = [], touched = new Map<string, URI>();
+	let services: { models: IModelService; languages: ILanguageService; decorations: IDecorationsService } | undefined;
+	let shut: (() => void) | undefined, changed: (() => void) | undefined, lastSide: 'left' | 'right' = 'left';
+	const shown = (element: HTMLElement) => element.getClientRects().length > 0;
+
+	// The tabs in the header of the active tool window.
+	const tabs = (): HTMLElement[] => {
+		for (const list of host.tool()?.element.querySelectorAll<HTMLElement>('[role="tablist"]') ?? []) {
+			const found = shown(list) ? [...list.querySelectorAll<HTMLElement>('[role="tab"]')].filter(shown) : [];
+			if (found.length) return found;
+		}
+		return [];
+	};
+	const chosen = (tab: HTMLElement) => tab.getAttribute('aria-selected') === 'true';
+	const cross = (tab: HTMLElement) => tab.querySelector<HTMLElement>('.codicon-close, [aria-label^="Close"]') ?? undefined;
+	const step = (by: 1 | -1) => {
+		if (host.tool()?.kind === 'project') return void host.run(by === 1 ? 'rocketbrain.project.nextView' : 'rocketbrain.project.previousView');
+		const all = tabs(), at = all.findIndex(chosen); if (all.length > 1) all[(Math.max(0, at) + by + all.length) % all.length].click();
+	};
+	const closeTabs = async (which: 'active' | 'others' | 'all') => {
+		// A closed tab draws the strip again, so the next one is looked up each time.
+		for (let turns = 0; turns < 60; turns++) {
+			const next = tabs().find(tab => cross(tab) && (which === 'all' || chosen(tab) === (which === 'active')));
+			if (!next) return;
+			cross(next)!.click();
+			if (which === 'active') return;
+			await new Promise(done => setTimeout(done, 20));
+		}
+	};
+	const tabName = (tab: HTMLElement) => tab.querySelector('.rb-terminal-tab-label, .rb-problems-tab-label')?.textContent?.trim() || tab.getAttribute('aria-label') || tab.textContent?.trim() || '';
+
+	const start = (accessor: ServicesAccessor) => {
+		if (changed) return;
+		followProgress(ProgressService.prototype as unknown as Parameters<typeof followProgress>[0]);
+		const contexts = accessor.get(IContextKeyService), settings = accessor.get(IConfigurationService), editors = accessor.get(IEditorService), groups = accessor.get(IEditorGroupsService),
+			texts = accessor.get(ITextFileService), code = accessor.get(ICodeEditorService), keys = accessor.get(IKeybindingService), commands = accessor.get(ICommandService);
+		services = { models: accessor.get(IModelService), languages: accessor.get(ILanguageService), decorations: accessor.get(IDecorationsService) };
+		const document = host.root.ownerDocument, view = document.defaultView!;
+		const create = (tag: string, className: string, text?: string): HTMLElement => { const element = document.createElement(tag); element.className = className; if (text !== undefined) element.textContent = text; return element; };
+		const context = {
+			tool: contexts.createKey('rocketbrain.tool.active', false), tabs: contexts.createKey('rocketbrain.tool.tabs', 0), closable: contexts.createKey('rocketbrain.tool.closable', 0),
+			side: contexts.createKey('rocketbrain.tool.side', false), place: contexts.createKey<string>('rocketbrain.tool.place', ''), kind: contexts.createKey<string>('rocketbrain.tool.kind', ''), mode: contexts.createKey<string>('rocketbrain.tool.viewMode', ''), modes: contexts.createKey<string>('rocketbrain.tool.viewModes', ''), lines: contexts.createKey('rocketbrain.view.lineNumbers', true), gutter: contexts.createKey('rocketbrain.view.gutterIcons', true),
+			guides: contexts.createKey('rocketbrain.view.indentGuides', true), bom: contexts.createKey<'yes' | 'no' | ''>('rocketbrain.file.bom', ''), power: contexts.createKey('rocketbrain.powerSave', false),
+			assistant: contexts.createKey('rocketbrain.presentationAssistant', false), auto: contexts.createKey('rocketbrain.processes.autoShow', false), direction: contexts.createKey<string>('rocketbrain.textDirection', 'content'),
+		};
+		const on = (id: string, title: string, run: (...args: any[]) => unknown, precondition?: string, toggled?: string) => {
+			const when = (text: string | undefined) => text === undefined ? undefined : ContextKeyExpr.deserialize(text);
+			drops.push(CommandsRegistry.registerCommand(id, (_accessor, ...args) => run(...args)), MenuRegistry.addCommand({ id, title, ...precondition ? { precondition: when(precondition) } : {}, ...toggled ? { toggled: when(toggled) } : {} }));
+		};
+		const listen = (target: EventTarget, type: string, run: (event: any) => void) => { target.addEventListener(type, run, true); drops.push({ dispose: () => target.removeEventListener(type, run, true) }); };
+
+		// ----- The active tool window
+		changed = () => {
+			const tool = host.tool(), own = tool ? tabs() : [], { left, right } = host.sides();
+			if (tool && tool.side !== 'bottom') lastSide = tool.side;
+			context.tool.set(!!tool); context.tabs.set(own.length); context.closable.set(own.filter(cross).length); context.side.set(left || right); context.place.set(tool?.side ?? '');
+			context.kind.set(tool?.kind ?? ''); context.mode.set(tool?.viewMode ?? ''); context.modes.set(tool?.viewModes.join(' ') ?? '');
+		};
+		// What a click or Alt leads to may be the menu, so the rows are judged before it opens.
+		listen(view, 'pointerdown', () => changed?.()); listen(view, 'keydown', event => { if (event.key === 'Alt' || event.key === 'F10') changed?.(); });
+		on('rocketbrain.desktop.tool.hideSide', 'Hide Side Tool Windows', () => { const sides = host.sides(), side = sides[lastSide] ? lastSide : sides.left ? 'left' : 'right'; if (sides[side]) host.hideSide(side); }, 'rocketbrain.tool.side');
+		on('rocketbrain.desktop.tool.maximize', 'Maximize Tool Window', () => { const tool = host.tool(); if (tool) host.maximize(tool.side); }, 'rocketbrain.tool.active');
+		on('rocketbrain.desktop.tool.nextTab', 'Select Next Tool Window Tab', () => step(1), 'rocketbrain.tool.active');
+		on('rocketbrain.desktop.tool.previousTab', 'Select Previous Tool Window Tab', () => step(-1), 'rocketbrain.tool.active');
+		on('rocketbrain.desktop.tool.closeTab', 'Close Active Tool Window Tab', () => closeTabs('active'), 'rocketbrain.tool.active');
+		on('rocketbrain.desktop.tool.closeOtherTabs', 'Close Other Tool Window Tabs', () => closeTabs('others'), 'rocketbrain.tool.closable > 1');
+		on('rocketbrain.desktop.tool.closeAllTabs', 'Close All Tool Window Tabs', () => closeTabs('all'), 'rocketbrain.tool.closable > 0');
+		for (const [mode, title] of [['dock-pinned', 'Dock Pinned'], ['dock-unpinned', 'Dock Unpinned'], ['undock', 'Undock'], ['float', 'Float'], ['window', 'Window']] as const)
+			on(`rocketbrain.desktop.tool.viewMode.${mode}`, `Tool Window View Mode: ${title}`, () => host.tool()?.setViewMode(mode), `rocketbrain.tool.viewModes =~ /(?:^| )${mode}(?: |$)/`, `rocketbrain.tool.viewMode == '${mode}'`);
+		for (const side of ['left', 'right', 'bottom'] as const) on(`rocketbrain.desktop.tool.move.${side}`, `Move Tool Window to the ${side[0].toUpperCase()}${side.slice(1)}`, () => host.tool()?.move(side), `rocketbrain.tool.active && rocketbrain.tool.place != '${side}'`);
+		// The places and the splits of the originals that Code OSS has no room for.
+		on('rocketbrain.desktop.tool.none', 'Tool Window', () => undefined, 'false');
+		on('rocketbrain.desktop.tool.tabList', 'Show List of Tool Window Tabs', () => {
+			if (host.tool()?.kind === 'project') return void host.run('rocketbrain.desktop.showProjectViewList');
+			const all = tabs(); if (!all.length) return;
+			const box = (all.find(chosen) ?? all[0]).getBoundingClientRect();
+			host.list({ x: box.left, y: box.bottom + 2 }, 'Tabs', all.map(tab => ({ title: tabName(tab), checked: chosen(tab), run: () => tab.click() })));
+		}, 'rocketbrain.tool.tabs > 0');
+
+		// ----- Editor tabs and splits
+		on('rocketbrain.desktop.editors.closeAll', 'Close All Tabs', () => groups.activeGroup.closeAllEditors(), 'editorIsOpen');
+		on('rocketbrain.desktop.editors.closeUnpinned', 'Close All but Pinned', () => groups.activeGroup.closeAllEditors({ excludeSticky: true }), 'editorIsOpen');
+		on('rocketbrain.desktop.editors.closeReadOnly', 'Close All Read-Only', () => { const group = groups.activeGroup; return group.closeEditors(group.editors.filter(editor => editor.isReadonly())); }, 'editorIsOpen');
+		const stretch = (way: 'up' | 'down' | 'left' | 'right') => {
+			// The line between two splits goes 50 pixels that way, whichever of the two is active.
+			const active = groups.activeGroup, size = groups.getSize(active), side = way === 'left' || way === 'right', forward = way === 'right' || way === 'down';
+			const after = groups.findGroup({ direction: side ? GroupDirection.RIGHT : GroupDirection.DOWN }, active), before = groups.findGroup({ direction: side ? GroupDirection.LEFT : GroupDirection.UP }, active);
+			if (!after && !before) return;
+			const by = (after ? forward : !forward) ? 50 : -50;
+			groups.setSize(active, side ? { width: size.width + by, height: size.height } : { width: size.width, height: size.height + by });
+		};
+		for (const [way, name] of [['up', 'Top'], ['left', 'Left'], ['down', 'Bottom'], ['right', 'Right']] as const) on(`rocketbrain.desktop.editors.stretch.${way}`, `Stretch Editor to ${name}`, () => stretch(way), 'multipleEditorGroups');
+
+		// ----- The active editor
+		interface Look { lines?: boolean; gutter?: boolean; guides?: boolean; grown?: number }
+		const looks = new Map<string, Look>(), dressed = new WeakSet<object>();
+		const active = (): ICodeEditor | undefined => code.getActiveCodeEditor() ?? code.getFocusedCodeEditor() ?? undefined;
+		const name = (editor: ICodeEditor | undefined) => editor?.getModel()?.uri.toString();
+		const dress = () => {
+			const editor = active(), key = name(editor), look = key ? looks.get(key) : undefined, model = editor?.getModel();
+			const own = (model ? settings.getValue<any>('editor', { resource: model.uri }) : undefined) ?? {}, lines = own.lineNumbers !== 'off', guides = own.guides?.indentation !== false;
+			context.lines.set(look?.lines ?? lines); context.gutter.set(look?.gutter ?? own.glyphMargin !== false); context.guides.set(look?.guides ?? guides);
+			if (!editor || !look && !dressed.has(editor)) return;
+			dressed.add(editor);
+			// A line height in pixels grows with the font; 0 and a factor follow it by themselves.
+			const size = Math.max(4, Math.min(72, (own.fontSize ?? 14) + (look?.grown ?? 0))), height = own.lineHeight > 8 ? Math.round(own.lineHeight * size / (own.fontSize ?? 14)) : own.lineHeight ?? 0;
+			editor.updateOptions({ lineNumbers: (look?.lines ?? lines) ? lines ? own.lineNumbers ?? 'on' : 'on' : 'off', glyphMargin: look?.gutter ?? own.glyphMargin !== false,
+				guides: { ...own.guides, indentation: look?.guides ?? guides }, fontSize: size, lineHeight: height });
+		};
+		const change = (make: (look: Look) => void) => { const key = name(active()); if (!key) return; const look = looks.get(key) ?? {}; make(look); looks.set(key, look); dress(); };
+		on('rocketbrain.desktop.editor.lineNumbers', 'Show Line Numbers', () => change(look => { look.lines = !context.lines.get(); }), 'editorIsOpen', 'rocketbrain.view.lineNumbers');
+		on('rocketbrain.desktop.editor.gutterIcons', 'Show Gutter Icons', () => change(look => { look.gutter = !context.gutter.get(); }), 'editorIsOpen', 'rocketbrain.view.gutterIcons');
+		on('rocketbrain.desktop.editor.indentGuides', 'Show Indent Guides', () => change(look => { look.guides = !context.guides.get(); }), 'editorIsOpen', 'rocketbrain.view.indentGuides');
+		on('rocketbrain.desktop.editor.increaseFont', 'Increase Font Size', () => change(look => { look.grown = Math.min(58, (look.grown ?? 0) + 1); }), 'editorIsOpen');
+		on('rocketbrain.desktop.editor.decreaseFont', 'Decrease Font Size', () => change(look => { look.grown = Math.max(-10, (look.grown ?? 0) - 1); }), 'editorIsOpen');
+		on('rocketbrain.desktop.editor.resetFonts', 'Reset Font Size in All Editors', () => { EditorZoom.setZoomLevel(0); for (const look of looks.values()) delete look.grown; dress(); });
+
+		for (const level of [1, 2, 3, 4, 5]) {
+			on(`rocketbrain.desktop.fold.toLevel${level}`, `Expand to Level ${level}`, async () => { await host.run('editor.foldRecursively'); await host.run('editor.unfold', { levels: level, direction: 'down' }); }, 'editorIsOpen');
+			on(`rocketbrain.desktop.fold.allToLevel${level}`, `Expand All to Level ${level}`, async () => { await host.run('editor.unfoldAll'); await host.run(`editor.foldLevel${level + 1}`); }, 'editorIsOpen');
+		}
+		// The menu row works on the whole file when nothing is selected, as the key does.
+		on('rocketbrain.desktop.reformat', 'Reformat Code', () => host.run(active()?.getSelection()?.isEmpty() === false ? 'editor.action.formatSelection' : 'editor.action.formatDocument'), 'editorIsOpen && !activeEditorIsReadonly');
+
+		// ----- The file of the editor
+		on('rocketbrain.desktop.saveAll', 'Save All', () => host.run('workbench.action.files.saveAll'));
+		const separators = (kind: EndOfLineSequence) => {
+			const editor = active(), model = editor?.getModel(); if (!model || editors.activeEditor?.isReadonly()) return;
+			model.pushStackElement(); model.pushEOL(kind); model.pushStackElement();
+		};
+		on('rocketbrain.desktop.file.crlf', 'CRLF Line Separators', () => separators(EndOfLineSequence.CRLF), 'editorIsOpen && !activeEditorIsReadonly');
+		on('rocketbrain.desktop.file.lf', 'LF Line Separators', () => separators(EndOfLineSequence.LF), 'editorIsOpen && !activeEditorIsReadonly');
+		const file = () => { const resource = editors.activeEditor?.resource; return resource ? texts.files.get(resource) : undefined; };
+		const readBom = () => { const encoding = file()?.getEncoding(); context.bom.set(encoding === 'utf8bom' ? 'yes' : encoding === 'utf8' ? 'no' : ''); };
+		const writeBom = async (encoding: 'utf8' | 'utf8bom') => { await file()?.setEncoding(encoding, EncodingMode.Encode); readBom(); };
+		on('rocketbrain.desktop.file.addBom', 'Add BOM', () => writeBom('utf8bom'), 'rocketbrain.file.bom == no && !activeEditorIsReadonly');
+		on('rocketbrain.desktop.file.removeBom', 'Remove BOM', () => writeBom('utf8'), 'rocketbrain.file.bom == yes && !activeEditorIsReadonly');
+		drops.push(texts.files.onDidChangeEncoding(readBom));
+		const visited = () => { dress(); readBom(); };
+		// Show edited only of Recent Files: the files changed in this window, the last one first.
+		const touch = (resource: URI) => { const key = resource.toString(); touched.delete(key); touched.set(key, resource); if (touched.size > 100) touched.delete(touched.keys().next().value!); };
+		drops.push(texts.files.onDidChangeDirty(model => { if (model.isDirty()) touch(model.resource); }));
+		drops.push(editors.onDidActiveEditorChange(visited), settings.onDidChangeConfiguration(event => { if (event.affectsConfiguration('editor')) setTimeout(dress, 0); }));
+
+		// ----- Text
+		const edit = (editor: ICodeEditor, range: { startLineNumber: number; startColumn: number; endLineNumber: number; endColumn: number }, text: string) => { editor.pushUndoStop(); editor.executeEdits('rocketbrain.menu', [{ range, text }]); editor.pushUndoStop(); };
+		on('rocketbrain.desktop.encodeMarkup', 'Encode XML/HTML Special Characters', () => {
+			const editor = active(), model = editor?.getModel(), selection = editor?.getSelection();
+			if (editor && model && selection && !selection.isEmpty()) edit(editor, selection, encodeMarkup(model.getValueInRange(selection)));
+		}, 'editorIsOpen && editorHasSelection && !activeEditorIsReadonly && editorLangId =~ /^(?:xml|html|xsl|jsp|svg|vue)$/');
+		let cycle: { model: ITextModel; version: number; line: number; column: number; words: string[]; at: number; length: number } | undefined;
+		const expandWord = (backward: boolean) => {
+			const editor = active(), model = editor?.getModel(), caret = editor?.getPosition(); if (!editor || !model || !caret || editors.activeEditor?.isReadonly()) return;
+			if (!cycle || cycle.model !== model || cycle.version !== model.getVersionId() || caret.lineNumber !== cycle.line || caret.column !== cycle.column + cycle.length) {
+				const prefix = /[\p{L}\p{N}_$]+$/u.exec(model.getLineContent(caret.lineNumber).slice(0, caret.column - 1))?.[0] ?? ''; if (!prefix) return;
+				const text = model.getValue(1), at = text.split('\n').slice(0, caret.lineNumber - 1).reduce((sum, line) => sum + line.length + 1, 0) + caret.column - 1;
+				const others = [...new Set(code.listCodeEditors().map(other => other.getModel()))].filter((other): other is ITextModel => !!other && other !== model && other.getValueLength() < 2_000_000).map(other => other.getValue(1));
+				const words = expandWords(text.slice(0, at - prefix.length), text.slice(at), others, prefix, backward); if (!words.length) return;
+				// After the last word comes what was typed.
+				cycle = { model, version: 0, line: caret.lineNumber, column: caret.column - prefix.length, words: [...words, prefix], at: -1, length: prefix.length };
+			}
+			cycle.at = cycle.at < 0 ? 0 : (cycle.at + (backward ? -1 : 1) + cycle.words.length) % cycle.words.length;
+			const word = cycle.words[cycle.at];
+			edit(editor, { startLineNumber: cycle.line, startColumn: cycle.column, endLineNumber: cycle.line, endColumn: cycle.column + cycle.length }, word);
+			cycle.length = word.length; cycle.version = model.getVersionId(); editor.setPosition({ lineNumber: cycle.line, column: cycle.column + word.length });
+		};
+		on('rocketbrain.desktop.expandWord', 'Cyclic Expand Word', () => expandWord(false), 'editorIsOpen && !activeEditorIsReadonly');
+		on('rocketbrain.desktop.expandWordBackward', 'Cyclic Expand Word (Backward)', () => expandWord(true), 'editorIsOpen && !activeEditorIsReadonly');
+		on('rocketbrain.desktop.expandDocComments', 'Expand Doc Comments', async () => {
+			const editor = active(), model = editor?.getModel(), folds = editor && await FoldingController.get(editor)?.getFoldingModel(); if (!editor || !model || !folds) return;
+			const closed = [...Array(folds.regions.length).keys()].filter(at => folds.regions.isCollapsed(at) && model.getLineContent(folds.regions.getStartLineNumber(at)).trim().startsWith('/**'));
+			if (closed.length) folds.toggleCollapseState(closed.map(at => folds.regions.toRegion(at)));
+		}, 'editorIsOpen');
+		on('rocketbrain.desktop.scrollWhileTyping', 'Scroll to Results During Typing', () => settings.updateValue('editor.find.cursorMoveOnType', settings.getValue('editor.find.cursorMoveOnType') === false, ConfigurationTarget.USER), undefined, 'config.editor.find.cursorMoveOnType');
+
+		// Context Info: the line of the declaration around the caret that is scrolled out of sight. Again, it goes one further out.
+		let hint: { element: HTMLElement; lines: number[]; at: number } | undefined;
+		const dropHint = () => { hint?.element.remove(); hint = undefined; };
+		on('rocketbrain.desktop.contextInfo', 'Context Info', async () => {
+			const editor = active(), model = editor?.getModel(), caret = editor?.getPosition(); if (!editor || !model || !caret) return;
+			const lines = hint?.lines ?? hiddenDeclarations(await host.run<DeclarationLine[]>('_executeDocumentSymbolProvider', model.uri) ?? [], caret.lineNumber, editor.getVisibleRanges()[0]?.startLineNumber ?? 1);
+			const at = hint ? (hint.at + 1) % Math.max(1, lines.length) : 0, line = lines[at]; dropHint(); if (!line) return;
+			const box = editor.getContainerDomNode().getBoundingClientRect(), left = editor.getLayoutInfo().contentLeft, element = create('div', 'rb-context-info monaco-editor'), text = create('span', 'rb-context-info-code'), font = editor.getDomNode();
+			model.tokenization.forceTokenization(line);
+			const tokens = model.tokenization.getLineTokens(line), content = model.getLineContent(line); let from = 0;
+			for (let token = 0; token < tokens.getCount(); token++) { const to = tokens.getEndOffset(token); text.append(create('span', tokens.getClassName(token), content.slice(from, to))); from = to; }
+			const number = create('span', 'rb-context-info-line', String(line)); number.style.width = `${Math.max(20, left - 16)}px`;
+			element.setAttribute('role', 'status'); element.append(number, text); element.style.left = `${box.left}px`; element.style.top = `${Math.max(0, box.top - 27)}px`; element.style.maxWidth = `${box.width}px`;
+			const style = font?.querySelector('.view-lines'); if (style) { const own = view.getComputedStyle(style); element.style.fontFamily = own.fontFamily; element.style.fontSize = own.fontSize; }
+			host.root.append(element); hint = { element, lines, at };
+		}, 'editorIsOpen');
+		listen(view, 'keydown', event => { if (hint && !['Alt', 'Control', 'Shift', 'Meta'].includes(event.key) && !(event.altKey && event.code === 'KeyQ')) dropHint(); }); listen(view, 'pointerdown', dropHint); listen(view, 'wheel', dropHint);
+
+		// ----- The direction of the text
+		const painted = new Map<ICodeEditor, { clear(): void; set(list: any[]): unknown }>();
+		const turn = (editor: ICodeEditor) => {
+			const way = context.direction.get() ?? 'content', model = editor.getModel(); painted.get(editor)?.clear(); if (!model || way === 'content' && !model.mightContainRTL()) return;
+			const decorate = (line: number, last: number, direction: TextDirection) => ({ range: { startLineNumber: line, startColumn: 1, endLineNumber: last, endColumn: model.getLineMaxColumn(last) }, options: { description: 'rocketbrain-direction', isWholeLine: true, textDirection: direction } });
+			const list = way !== 'content' ? [decorate(1, model.getLineCount(), way === 'rtl' ? TextDirection.RTL : TextDirection.LTR)]
+				: Array.from({ length: Math.min(20_000, model.getLineCount()) }, (_, at) => at + 1).filter(line => firstDirection(model.getLineContent(line)) === 'rtl').map(line => decorate(line, line, TextDirection.RTL));
+			const own = painted.get(editor) ?? editor.createDecorationsCollection(); painted.set(editor, own); own.set(list);
+		};
+		const turnAll = () => { for (const editor of code.listCodeEditors()) turn(editor); };
+		const meet = (editor: ICodeEditor) => {
+			const model = editor.onDidChangeModel(() => turn(editor)), typed = editor.onDidChangeModelContent(event => { const resource = editor.getModel()?.uri; if (resource && !event.isFlush && editor.hasTextFocus() && texts.files.get(resource)) touch(resource); });
+			editor.onDidDispose(() => { model.dispose(); typed.dispose(); painted.delete(editor); }); turn(editor);
+		};
+		for (const editor of code.listCodeEditors()) meet(editor); drops.push(code.onCodeEditorAdd(meet));
+		const kept = host.read(directionKey); context.direction.set(directions.find(way => way === kept) ?? 'content'); if (kept && kept !== 'content') turnAll();
+		for (const [way, title] of [['content', 'Content-Based'], ['ltr', 'Left-to-Right'], ['rtl', 'Right-to-Left']] as const) on(`rocketbrain.desktop.textDirection.${way}`, `${title} Text Direction`, () => { context.direction.set(way); host.write(directionKey, way); turnAll(); }, undefined, `rocketbrain.textDirection == ${way}`);
+
+		// ----- Power Save Mode
+		const save = (value: boolean) => {
+			context.power.set(value); host.root.classList.toggle('rb-power-save', value);
+			for (const [key, quiet] of Object.entries(powerSaving)) void settings.updateValue(key, value ? quiet : undefined, ConfigurationTarget.MEMORY);
+			if (value && host.read(quietPowerKey) !== 'true') host.say('Power Save Mode is on. The editor shows no problems, hints or semantic colors until it is off.', [{ label: 'Don\'t Show Again', run: () => host.write(quietPowerKey, 'true') }, { label: 'Turn Off', run: () => save(false) }]);
+		};
+		on('rocketbrain.desktop.powerSave', 'Power Save Mode', () => save(!context.power.get()), undefined, 'rocketbrain.powerSave');
+
+		// ----- The zoom of the window, and pages on the web
+		drops.push(onDidChangeZoomLevel(() => host.zoomed()));
+		for (const [name, title, page] of [['help', 'Help', '#readme'], ['new', 'What\'s New', '/releases'], ['issues', 'Issues', '/issues']] as const)
+			on(`rocketbrain.desktop.web.${name}`, title, () => host.run('vscode.open', `https://github.com/Fenrindale/Rocketbrain${page}`));
+
+		// ----- The process window
+		let processes: HTMLElement | undefined;
+		const drawProcesses = () => {
+			if (!processes) return;
+			const body = processes.querySelector<HTMLElement>('.rb-processes-body')!, jobs = [...backgroundJobs].filter(job => job.title || job.message);
+			body.replaceChildren(...jobs.length ? jobs.map(job => {
+				const row = create('div', 'rb-processes-row'), head = create('div', 'rb-processes-head'), bar = create('div', `rb-processes-bar${job.percent === undefined ? ' rb-busy' : ''}`), done = create('span', ''); head.append(create('span', 'rb-processes-name', job.title || job.message));
+				if (job.cancel) { const stop = create('button', 'rb-processes-stop codicon codicon-close'); stop.title = 'Cancel'; stop.setAttribute('aria-label', `Cancel ${job.title}`); stop.addEventListener('click', () => job.cancel?.()); head.append(stop); }
+				if (job.percent !== undefined) done.style.width = `${job.percent}%`; bar.append(done); row.append(head, bar, create('div', 'rb-processes-message', job.title ? job.message : '')); return row;
+			}) : [(() => { const none = create('div', 'rb-processes-none'); none.append(create('span', 'codicon codicon-pass-filled'), create('span', '', 'Nothing is running in the background')); return none; })()]);
+		};
+		const hideProcesses = () => { processes?.remove(); processes = undefined; };
+		const showProcesses = () => {
+			if (!processes) {
+				processes = create('div', 'rb-processes'); processes.setAttribute('role', 'dialog'); processes.setAttribute('aria-label', 'Processes');
+				const title = create('div', 'rb-processes-title', 'Processes'), hide = create('button', 'rb-processes-hide codicon codicon-chrome-minimize'); hide.title = 'Hide'; hide.setAttribute('aria-label', 'Hide'); hide.addEventListener('click', hideProcesses);
+				title.append(hide); processes.append(title, create('div', 'rb-processes-body')); host.root.append(processes);
+			}
+			drawProcesses();
+		};
+		context.auto.set(host.read(autoShowKey) === 'true');
+		jobsChanged = (job, began) => { drawProcesses(); if (began && context.auto.get() && !processes) setTimeout(() => { if (backgroundJobs.has(job) && (job.title || job.message)) showProcesses(); }, 500); };
+		on('rocketbrain.desktop.processes.show', 'Show Processes', () => processes ? hideProcesses() : showProcesses());
+		on('rocketbrain.desktop.processes.autoShow', 'Show Processes Automatically', () => { const value = !context.auto.get(); context.auto.set(value); host.write(autoShowKey, String(value)); }, undefined, 'rocketbrain.processes.autoShow');
+		on('rocketbrain.desktop.notifications.closeFirst', 'Close First Notification', () => host.closeFirstNotification(), 'notificationToastsVisible');
+
+		// ----- The Presentation Assistant
+		let banner: HTMLElement | undefined, fading: ReturnType<typeof setTimeout> | undefined, menuClick = 0;
+		const present = (label: string, key: string | undefined) => {
+			banner?.remove(); clearTimeout(fading); banner = create('div', 'rb-presentation-assistant'); banner.setAttribute('role', 'status'); banner.append(create('span', 'rb-presentation-name', label));
+			if (key) banner.append(create('span', 'rb-presentation-key', `via ${key}`));
+			host.root.append(banner); const own = banner; fading = setTimeout(() => { own.remove(); if (banner === own) banner = undefined; }, 4000);
+		};
+		const title = (command: string) => { const own = MenuRegistry.getCommand(command)?.title, text = typeof own === 'string' ? own : own?.value; return quietCommands.test(command) ? undefined : text?.replace(/&&/g, '').replace(/(?:…|\.\.\.)$/u, ''); };
+		const presentCommand = (command: string, key?: string) => { const label = title(command); if (label) present(label, key ?? keys.lookupKeybinding(command)?.getLabel() ?? undefined); };
+		listen(view, 'keydown', event => {
+			if (!context.assistant.get() || ['Alt', 'Control', 'Shift', 'Meta'].includes(event.key)) return;
+			const own = new StandardKeyboardEvent(event), found = keys.softDispatch(own, own.target) as { commandId?: string | null };
+			if (found.commandId) presentCommand(found.commandId, keys.resolveKeyboardEvent(own).getLabel() ?? undefined);
+		});
+		listen(view, 'click', event => { if ((event.target as HTMLElement | null)?.closest?.('[role="menuitem"], [role="menuitemcheckbox"]')) menuClick = Date.now(); });
+		drops.push(commands.onDidExecuteCommand(({ commandId }) => { if (context.assistant.get() && Date.now() - menuClick < 400 && title(commandId)) { menuClick = 0; presentCommand(commandId); } }));
+		const assist = (value: boolean) => { context.assistant.set(value); host.write(assistantKey, String(value)); if (!value) { banner?.remove(); banner = undefined; } };
+		context.assistant.set(host.read(assistantKey) === 'true');
+		on('rocketbrain.desktop.presentationAssistant', 'Presentation Assistant', () => { assist(!context.assistant.get()); if (context.assistant.get()) present('Presentation Assistant', undefined); }, undefined, 'rocketbrain.presentationAssistant');
+
+		visited(); changed();
+		shut = () => { dropHint(); hideProcesses(); banner?.remove(); clearTimeout(fading); jobsChanged = undefined; for (const [editor, own] of painted) if (editor.getModel()) own.clear(); };
+	};
+	const opened = CommandsRegistry.registerCommand('rocketbrain.desktop.menu.connect', start); drops.push(opened);
+	void host.run('rocketbrain.desktop.menu.connect').catch(() => undefined);
+	return {
+		// The active tool window or the shown sides changed.
+		changed: () => changed?.(),
+		// The zoom of the window in percent.
+		zoom: () => Math.round(1.2 ** getZoomLevel(host.root.ownerDocument.defaultView!) * 100),
+		// The files changed in this window, the last one first.
+		edited: (): URI[] => [...touched.values()].reverse(),
+		// A row of a list of files gets the icon and the Git color of its file.
+		dressFile(resource: URI, row: HTMLElement, label: HTMLElement) {
+			const icon = row.querySelector<HTMLElement>('.rb-switcher-icon'); if (!services) return;
+			if (icon) icon.className = `rb-switcher-icon monaco-icon-label ${getIconClasses(services.models, services.languages, resource).join(' ')}`;
+			const own = services.decorations.getDecoration(resource, false)?.labelClassName.split(' ').filter(Boolean); if (own?.length) label.classList.add(...own);
+		},
+		dispose() { shut?.(); shut = changed = services = undefined; for (const drop of drops.splice(0)) drop.dispose(); },
+	};
+}
+// END ROCKETBRAIN MENU COMMANDS

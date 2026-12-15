@@ -35,6 +35,14 @@ function registerSqlIntentions(vscode, { database, consoleCatalog, sqliteCatalog
     const picked = await vscode.commands.executeCommand('rocketbrain.desktop.newListPopup', { title, rows: choices.map((item, index) => ({ id: String(index), label: item.label, icon: 'table' })) });
     const choice = typeof picked === 'string' ? choices[Number(picked)] : undefined;
     return choice && document.version === version ? vscode.workspace.applyEdit(edit(document, choice.edits, '')) : false;
+  }), vscode.commands.registerCommand('rocketbrain.sql.refactorAtCaret', async name => {
+    // Edit > Refactor of DataGrip has some of these actions as rows. They work on the caret, as Alt+Enter does.
+    const editor = vscode.window.activeTextEditor, document = editor?.document, wanted = String(name).toLowerCase();
+    const named = title => wanted === 'flip expression' ? title.startsWith('Flip ') : title.toLowerCase() === wanted;
+    const item = supported(document) ? sqlIntentions(document.getText(), document.offsetAt(editor.selection.active), contextOf(document)).find(item => named(item.title)) : undefined;
+    if (!item) { vscode.window.setStatusBarMessage(`${name}: nothing at the caret to change.`, 4000); return false; }
+    const own = { uri: document.uri.toString(), version: document.version };
+    return item.choices ? vscode.commands.executeCommand(command, { ...own, title: 'Qualify With…', choices: item.choices }) : vscode.workspace.applyEdit(edit(document, item.edits, item.name ?? ''));
   }), vscode.languages.registerCodeActionsProvider(Object.keys(LANGUAGES).map(language => ({ language })), {
     provideCodeActions(document, range, context) {
       if (!supported(document) || !range.isEmpty || context?.only && !context.only.contains(kind)) return [];
