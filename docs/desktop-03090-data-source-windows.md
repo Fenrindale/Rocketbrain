@@ -45,4 +45,25 @@ IntelliJ IDEA와 DataGrip 2026.3에서 창을 열고 닫으며 남겼다. 기록
 
 ## 설치본 결과
 
-(설치본을 확인한 뒤에 쓴다.)
+2026-12-15에 빌드 49531382574를 새로 설치해 Maven 시험 프로젝트에서 눌렀다.
+
+된 것
+
+- Data Source from URL: PostgreSQL 주소를 넣으면 드라이버가 바뀌고, Data Sources and Drivers에 호스트, 포트, 사용자, 데이터베이스가 채워진 초안이 생긴다. 비밀번호는 버려지고 그렇다는 글이 나온다.
+- Data Source in Path: 드라이버를 고르지 않으면 고르라고 한다. SQLite 파일로 초안을 만들고 OK로 저장했다.
+- New Query File이 편집기의 파일이 있는 폴더에 Query.sql을 만든다. Driver와 Data Source Templates는 그 자리를 연다.
+- Recent Files의 아이콘과 대문자 드라이브, 고정한 탭의 Unpin Tab, Presentation Assistant의 이름, Expand All to Level 1, 이름을 묻지 않는 Save All, Database Explorer의 Shift+Escape, 편집기의 Copy 창.
+- Project를 오른쪽으로 옮겨도 왼쪽에 Code OSS의 Explorer가 나오지 않는다.
+- 새로 연결한 Java 행은 눌렀을 때 저마다의 목록이나 결과가 나왔다.
+- 주 메뉴에서 켜진 행은 Java 모드 333개(꺼진 행 187개), Database 모드 223개(96개)다. 0.308.0은 318개(199개), 216개(103개)였다.
+
+다른 것 (0.310.0부터 고친다)
+
+- Project 보기에서 Alt+←와 Alt+→는 보기가 아니라 편집기 탭을 바꾼다. Alt+↓는 보기 목록을 연다.
+- 오른쪽으로 옮긴 Project의 단추가 왼쪽 막대에 남고, 창 머리에 도구 단추가 없다.
+- Method Breakpoint를 다시 눌러도 지워지지 않고, 표시가 마름모가 아니라 원이다.
+- 새 창들의 Driver 칸에 펼침 화살표가 없다. New Query File의 위치가 소문자 드라이브로 시작한다.
+- 소스 루트에 있는 SQL 파일의 Copy 창에 Path from Source Root가 없다.
+- Pull Members Up과 Push Members Down은 같은 패키지의 바로 위나 아래 클래스만 된다. Code Cleanup은 범위를 묻지 않고 지금 파일만 고친다.
+
+누르지 않은 것: Data Source from File/Folder(Windows 파일 창), Vulnerable Dependencies, Compile and Reload Modified Files, 데이터 소스가 하나도 없는 Database Explorer의 포커스, 클립보드에 쓰는 행.
