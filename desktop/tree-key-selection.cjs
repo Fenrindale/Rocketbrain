@@ -1,0 +1,24 @@
+'use strict';
+
+// In the trees of IntelliJ IDEA and DataGrip the arrow keys and a typed name select the row they go to. The trees of Code OSS move the
+// focus only, so Delete or Rename would act on the row that was clicked before. Runs after the other patches of the same file.
+const anchor = '\t\tthis.treeDisposables.add(this.tree.onDidChangeSelection(e => {';
+
+function patchTreeKeys(source) {
+  const start = source.indexOf(anchor);
+  if (start < 0 || source.indexOf(anchor, start + anchor.length) >= 0) throw new Error('The pinned tree key insertion point was not unique.');
+  return source.slice(0, start) + [
+    '// The row the arrow keys or a typed name go to is selected too. Shift with an arrow key extends the selection by itself.',
+    'let rocketbrainKey: KeyboardEvent | undefined;',
+    "this.treeDisposables.add(DOM.addDisposableListener(this.treeContainer!, 'keydown', e => { rocketbrainKey = e; }, true));",
+    "this.treeDisposables.add(DOM.addDisposableListener(this.treeContainer!, 'mousedown', () => { rocketbrainKey = undefined; }, true));",
+    'this.treeDisposables.add(this.tree.onDidChangeFocus(e => {',
+    '\tconst key = rocketbrainKey;',
+    '\tif (!key || !e.elements.length || key.ctrlKey || key.altKey || key.metaKey || key.shiftKey && key.key.length > 1) {',
+    '\t\treturn;',
+    '\t}',
+    '\tthis.tree?.setSelection(e.elements);',
+    '}));', ''].map(line => line && '\t\t' + line).join('\n') + source.slice(start);
+}
+
+module.exports = { anchor, patchTreeKeys };

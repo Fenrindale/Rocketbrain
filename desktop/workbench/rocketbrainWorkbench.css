@@ -9268,6 +9268,8 @@
 /* Rename, Delete, Move and Copy of the Project tool window, Conflicts Detected and Copy Path/Reference. */
 .monaco-workbench.rb-workbench .rb-pd-heading { font-weight: 600; line-height: 18px; overflow-wrap: anywhere; }
 .monaco-workbench.rb-workbench .rb-pd-label { line-height: 18px; overflow-wrap: anywhere; }
+.monaco-workbench.rb-workbench .rb-pd-form > :not(.rb-pd-checks) { width: 0; min-width: 100%; box-sizing: border-box; }
+.monaco-workbench.rb-workbench .rb-pd-form .rb-dialog-choice { white-space: nowrap; }
 .monaco-workbench.rb-workbench .rb-pd-checks { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px 12px; }
 .monaco-workbench.rb-workbench .rb-pd-checks.rb-pd-two { grid-template-columns: max-content minmax(0, 1fr); }
 .monaco-workbench.rb-workbench .rb-pd-checks > .rb-pd-wide { grid-column: 1 / -1; }

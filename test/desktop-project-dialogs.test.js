@@ -76,6 +76,7 @@ test('Delete asks about types with a usage search and about directories with a q
   await view.ask(deleteForm([target(at('Level.java'), classText('enum'))]));
   await view.shot('delete-enum');
   assert.deepEqual(await view.labels(), ['Safe delete (with usage search)', 'Search in comments and strings', 'Search for text occurrences']);
+  assert.ok(Math.max(...await page.locator('.rb-gitd .rb-dialog-choice-label').evaluateAll(list => list.map(item => item.getBoundingClientRect().height))) < 24, 'each option stays on one line');
   await page.keyboard.press('Enter');
   await view.ask(deleteForm([target(source + path.sep + 'demo')]));
   await view.shot('delete-directory');

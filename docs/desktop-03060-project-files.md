@@ -19,6 +19,7 @@ IntelliJ IDEA 2026.3에서 시험용 프로젝트의 클래스, 열거형, 인�
 - `desktop/workbench/rocketbrainProjectDialogs.ts`: 위 창과 목록을 그린다. 고른 답만 돌려준다.
 - `src/project-files.js`: 고른 행에 맞는 문구와 선택 항목, 엔진이 준 수정의 정리, 사용처 행.
 - `src/project-files-vscode.js`: 실제 작업. 클래스 이름은 Java 엔진의 이름 바꾸기로, 파일과 패키지의 이동은 엔진이 주는 import와 package 줄의 수정과 함께 한 번에 적용한다. 편집기의 Undo로 되돌릴 수 있다.
+- `desktop/tree-key-selection.cjs`: 트리에서 화살표 키와 글자 입력으로 옮긴 행이 선택된다. Code OSS의 트리는 초점만 옮겨서, 전에 클릭한 행에 Delete와 Rename이 걸렸다.
 - 메뉴에서 켜진 행: Cut, Copy, Copy Path/Reference…, Paste, Rename…, Delete…, Refactor의 Rename…·Move…·Copy…, Open In의 Explorer·Open in Associated Application·Path Popup·Terminal, Reload from Disk.
 - `desktop/keyboard-defaults.cjs`: Project 트리의 Shift+F6, Delete, F6, F5, Ctrl+X, Ctrl+C, Ctrl+V, Ctrl+Alt+F12.
 
@@ -39,6 +40,7 @@ IntelliJ IDEA 2026.3에서 시험용 프로젝트의 클래스, 열거형, 인�
 
 - `node --test test/project-files.test.js`
 - `node --test test/desktop-project-dialogs.test.js`
+- `node --test test/tree-key-selection.test.js`
 - `node --test test/desktop-keyboard-defaults.test.js test/java-copy-class.test.js`
 
 ## 설치본 결과

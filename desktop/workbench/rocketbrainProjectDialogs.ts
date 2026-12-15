@@ -100,6 +100,7 @@ function projectForm(host: GitDialogHost, request: ProjectDialogRequest): Promis
 			box.append(input, button); return box;
 		};
 		const check = () => { frame.accept.disabled = Boolean(made.name && !made.name.value.trim() || made.folder && !made.folder.value.trim()); };
+		frame.dialog.style.minWidth = `${request.width ?? 427}px`; frame.dialog.style.width = 'max-content'; body.classList.add('rb-pd-form');
 		if (request.heading) body.append(gitPart(document, 'div', 'rb-pd-heading', request.heading));
 		if (request.label) body.append(gitPart(document, 'div', 'rb-pd-label', request.label));
 		if (request.name) {

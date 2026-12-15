@@ -32,6 +32,7 @@ const { patchBody: patchEditorBreadcrumbs } = require('./editor-breadcrumbs.cjs'
 const { sourcePath: schemaCountActionPath, sourceSha256: schemaCountActionSha256,
   patchSchemaCountAction } = require('./schema-count-action.cjs');
 const { patchTreeRows, patchEditorTabs } = require('./file-color-rows.cjs');
+const { patchTreeKeys } = require('./tree-key-selection.cjs');
 const { sourcePath: editorMinSizePath, sourceSha256: editorMinSizeSha256,
   patchSource: patchEditorMinSizeSource } = require('./editor-min-size.cjs');
 const { files: detectedIndentFiles, patchSource: patchDetectedIndentSource } = require('./detected-indent.cjs');
@@ -558,7 +559,7 @@ function installSourcePatch(checkout) {
   fs.writeFileSync(ddlTabLabelFile, patchDdlTabLabelSource(ddlTabLabel));
   fs.writeFileSync(editorTabNamesFile, patchEditorTabNamesSource(editorTabNames));
   fs.writeFileSync(ddlToolbarRowFile, patchEditorBreadcrumbs(patchDdlToolbarRowSource(ddlToolbarRow)));
-  fs.writeFileSync(schemaCountActionFile, patchTreeRows(patchSchemaCountAction(schemaCountAction)));
+  fs.writeFileSync(schemaCountActionFile, patchTreeKeys(patchTreeRows(patchSchemaCountAction(schemaCountAction))));
   fs.writeFileSync(editorMinSizeFile, patchEditorMinSizeSource(editorMinSize));
   for (const { name, text } of detectedIndents) fs.writeFileSync(name, text);
   fs.writeFileSync(javaDefinitionFile, patchJavaNavigationActionTrace(
