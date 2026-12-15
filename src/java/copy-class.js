@@ -55,10 +55,10 @@ function* javaTokens(text) {
 }
 
 // The package declaration (its name and where the name is written) and whether a top-level class, interface,
-// enum or record has the given name.
+// enum or record has the given name, with its kind and where the name is written.
 function describeJavaSource(text, typeName) {
   const tokens = [...javaTokens(text)].filter(token => token.kind === 'name' || token.kind === 'other' && /\S/.test(token.text));
-  let packageName = '', packageRange, depth = 0, hasType = false;
+  let packageName = '', packageRange, depth = 0, hasType = false, type;
   for (let index = 0; index < tokens.length; index++) {
     const token = tokens[index];
     if (token.kind === 'other') {
@@ -81,9 +81,12 @@ function describeJavaSource(text, typeName) {
     }
     const previous = tokens[index - 1];
     if (depth === 0 && token.text === typeName && previous?.kind === 'name' &&
-      ['class', 'interface', 'enum', 'record'].includes(previous.text)) hasType = true;
+      ['class', 'interface', 'enum', 'record'].includes(previous.text)) {
+      hasType = true;
+      type ??= { kind: previous.text === 'interface' && tokens[index - 2]?.text === '@' ? 'annotation' : previous.text, start: token.start, end: token.end };
+    }
   }
-  return { packageName, packageRange, hasType };
+  return { packageName, packageRange, hasType, ...(type && { type }) };
 }
 
 // The copy's text: the type and every use of its simple name renamed, and the package declaration changed.

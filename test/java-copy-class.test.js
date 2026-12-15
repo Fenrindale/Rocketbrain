@@ -28,7 +28,7 @@ const source = [
   ''].join('\n');
 
 test('Copy Class reads the package and the top-level type, outside comments and strings', () => {
-  assert.deepEqual({ ...describeJavaSource(source, 'App'), packageRange: undefined }, { packageName: 'demo.app', packageRange: undefined, hasType: true });
+  assert.deepEqual({ ...describeJavaSource(source, 'App'), packageRange: undefined }, { packageName: 'demo.app', packageRange: undefined, hasType: true, type: { kind: 'class', start: source.indexOf('class App') + 6, end: source.indexOf('class App') + 9 } });
   assert.equal(describeJavaSource(source, 'Inner').hasType, false, 'a nested class is not the file\'s class');
   assert.equal(describeJavaSource('// class App\nclass Other {}', 'App').hasType, false);
   assert.equal(describeJavaSource('record Point(int x, int y) {}', 'Point').hasType, true);

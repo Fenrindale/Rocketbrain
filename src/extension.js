@@ -300,6 +300,8 @@ async function activate(context) {
   if (desktop && database.projectTree?.()) context.subscriptions.push(require('./project-new-elements').registerNewElements(context, vscode,
     { ...database.projectTree(), getMode: () => workspaceMode === 'datagrip' ? 'database' : 'java', filesSelection: dataGripFiles.selectedItem,
       copyrightHeader: javaUtilities.defaultCopyrightHeader, refreshFiles: dataGripFiles.refresh }));
+  if (desktop && database.projectTree?.()) context.subscriptions.push(require('./project-files-vscode').registerProjectFiles(context, vscode,
+    { ...database.projectTree(), java, getMode: () => workspaceMode === 'datagrip' ? 'database' : 'java' }));
   const httpTools = require('./http/vscode').registerHttpTools(context,vscode);
   const webdav = require('./http/webdav-vscode').registerWebDav(context,vscode);
   context.subscriptions.push(webdav);

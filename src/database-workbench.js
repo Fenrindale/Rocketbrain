@@ -2408,36 +2408,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     if (desktop) command(COPY_PATH, copyProjectReference(vscode, projectView, { absolute: true }));
     command('rocketbrain.project.newInSelectedDirectory', () => projectView.visible && projectView.activeItem?.resourceUri?.scheme === 'file' ?
       vscode.commands.executeCommand('rocketbrain.project.newItem', projectView.activeItem) : undefined);
-    function projectMoveTarget() {
-      const item = projectView.activeItem;
-      const uri = item?.resourceUri;
-      if (!projectView.visible || uri?.scheme !== 'file') return;
-      const folder = vscode.workspace.getWorkspaceFolder(uri);
-      if (!folder || folder.uri.toString() === uri.toString()) return;
-      const directory = item.contextValue === 'rocketbrain.project.directory';
-      if (directory ? /^[$A-Za-z_][\w$]*$/.test(uri.path.split('/').at(-1)) : uri.fsPath.endsWith('.java')) {
-        return { uri, directory };
-      }
-    }
-    function publishProjectMoveTarget() {
-      void vscode.commands.executeCommand('setContext', 'rocketbrain.project.moveTargetSelected', Boolean(projectMoveTarget()));
-    }
-    context.subscriptions.push(projectView, projectView.onDidChangeActiveItem(publishProjectMoveTarget),
-      projectView.onDidChangeVisibility(publishProjectMoveTarget), project.onDidChangeTreeData(publishProjectMoveTarget));
-    command('rocketbrain.project.moveSelected', () => {
-      const target = projectMoveTarget();
-      if (target && vscode.workspace.isTrusted) {
-        return vscode.commands.executeCommand(target.directory ? 'rocketbrain.java.movePackage' : 'rocketbrain.java.move', target.uri);
-      }
-    });
-    // F5 in the Project tool window copies the selected file (src/java/copy-class.js).
-    command('rocketbrain.project.copySelected', () => {
-      const uri = projectView.visible ? projectView.activeItem?.resourceUri : undefined;
-      if (uri?.scheme === 'file' && projectView.activeItem.contextValue !== 'rocketbrain.project.directory' && vscode.workspace.isTrusted) {
-        return vscode.commands.executeCommand('rocketbrain.java.copy', uri);
-      }
-    });
-    publishProjectMoveTarget();
+    context.subscriptions.push(projectView);
   } else {
     context.subscriptions.push(vscode.window.registerTreeDataProvider('rocketbrain.databases', schemaTree),
       vscode.window.registerTreeDataProvider('rocketbrain.project', project));

@@ -39,6 +39,7 @@ const { filterJdtPostfix, postfixSettings } = require('./jdt-postfix-filter');
 const { reviewGradleSourceFallback, createGradleSourceShadow, validGradleSourceShadow,
   removeGradleSourceShadow } = require('./gradle-source-fallback');
 const { createGradleSourceFallbackClient } = require('./gradle-source-fallback-client');
+const projectMoves = require('../project-files-vscode').createMoveGuard();
 const { reviewEclipseIsolatedModel, createEclipseIsolatedModel,
   hasEclipseMetadata, inspectEclipseMetadata, validEclipseIsolatedModel,
   refreshEclipseIsolatedModelDigests, jdtMetadataKey,
@@ -702,7 +703,8 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections } 
           },
           workspace:{willRenameFiles(event,next){
             // This exact folder change already includes approved JDT-equivalent text edits.
-            return api.refactoring?.isApplyingPackageRename(event.files)?undefined:next(event);
+            // The same holds for the files the Project view renames and moves (src/project-files-vscode.js).
+            return api.refactoring?.isApplyingPackageRename(event.files)||projectMoves.covers(event.files)?undefined:next(event);
           }},
           provideInlayHints(document,range,token,next) {
             return api.codeHints?.available(document)?[]:next(document,range,token);
@@ -1179,6 +1181,11 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections } 
   api.debug.asyncTrace = require('./async-trace-vscode').registerJavaAsyncTrace(context, vscode, debuggerController);
   subscriptions.push(debuggerController, api.debug.asyncTrace);
   api.refactoring=require('./refactoring').registerJavaRefactoring(context,vscode,{request:refactoringRequest});
+  api.projectFiles={guard:projectMoves,request:async(method,params)=>{
+    await api.start();
+    if(!await definitionReadiness?.wait())throw Error('The Java engine has not finished reading the project. Try again in a moment.');
+    return refactoringRequest(method,params);
+  }};
   subscriptions.push(api.refactoring);
   api.formatting=registerJavaFormatting(vscode,{java:api,output,request:async (method,params,cancellation) => {
     const server=client;

@@ -396,6 +396,11 @@ test('Project Enter, Shift+Enter and Space resolve through the native desktop ke
     const directory = { ...file, 'rocketbrain.project.fileSelected': false,
       'rocketbrain.project.directorySelected': true };
     assert.equal(resolved('alt+insert', directory), 'rocketbrain.project.newItem');
+    for (const row of [file, directory]) for (const [key, command] of [['shift+f6', 'rename'], ['delete', 'delete'], ['f6', 'moveSelected'], ['f5', 'copySelected'],
+      ['ctrl+x', 'cutFiles'], ['ctrl+c', 'copyFiles'], ['ctrl+v', 'pasteFiles'], ['ctrl+alt+f12', 'openPathPopup']]) {
+      assert.equal(resolved(key, row), 'rocketbrain.project.' + command);
+      assert.notEqual(resolved(key, { ...row, inputFocus: true }), 'rocketbrain.project.' + command);
+    }
     const specialFolder = { ...directory, 'rocketbrain.project.directorySelected': false,
       'rocketbrain.project.specialFolderSelected': true };
     assert.equal(resolved('alt+insert', specialFolder), 'rocketbrain.project.newSpecial');
@@ -1010,7 +1015,7 @@ test('IDE keys route by active editor, focused database object, and Java debug s
   }
   expectRule('ctrl+alt+n', 'rocketbrain.java.inlineMethod', /editorTextFocus.*intellij.*editorLangId == java.*!editorReadonly.*isWorkspaceTrusted/);
   expectRule('f6', 'rocketbrain.java.moveSelected', /editorTextFocus.*intellij.*editorLangId == java.*!editorReadonly.*isWorkspaceTrusted/);
-  expectRule('f6', 'rocketbrain.project.moveSelected', /intellij.*!inQuickInput.*listFocus && !editorTextFocus.*focusedView == rocketbrain.project.*project.moveTargetSelected/);
+  expectRule('f6', 'rocketbrain.project.moveSelected', /intellij.*focusedView == rocketbrain.project.*listFocus && !editorTextFocus.*!inQuickInput.*project.(?:directory|file)Selected/);
   expectRule('ctrl+f6', 'rocketbrain.modifySelectedTable', /datagrip.*listFocus.*databaseTableSelected/);
   expectRule('ctrl+b', 'rocketbrain.openSelectedTableSource', /datagrip.*focusedView == rocketbrain.databases/);
   expectRule('f4', 'rocketbrain.sql.openTableData', /editorTextFocus.*editorLangId == sql.*datagrip.*sqlToolbarActiveCatalog.*resourceScheme == untitled/);

@@ -147,6 +147,10 @@ const newBindings = [
   ['alt+insert', 'rocketbrain.project.newSpecial', javaProjectTree + ' && rocketbrain.project.specialFolderSelected && isWorkspaceTrusted'],
   ['alt+insert', 'rocketbrain.project.newItem', databaseWorkspace + ' && focusedView == rocketbrain.dbFiles && listFocus && isWorkspaceTrusted && !inputFocus'],
   ...['directorySelected', 'fileSelected'].map(selected => ['alt+insert', 'rocketbrain.project.newItem', `${javaProjectTree} && rocketbrain.project.${selected} && isWorkspaceTrusted`]),
+  // The files and directories of the Project tree.
+  ...['directorySelected', 'fileSelected'].flatMap(selected => [['shift+f6', 'rename'], ['delete', 'delete'], ['f6', 'moveSelected'], ['f5', 'copySelected'],
+    ['ctrl+x', 'cutFiles'], ['ctrl+c', 'copyFiles'], ['ctrl+v', 'pasteFiles'], ['ctrl+alt+f12', 'openPathPopup']]
+    .map(([key, command]) => [key, 'rocketbrain.project.' + command, `${javaProjectTree} && rocketbrain.project.${selected} && isWorkspaceTrusted`])),
   ['shift+f6', 'rocketbrain.project.renameSpecialConsole', javaProjectTree + ' && rocketbrain.project.specialConsoleSelected && isWorkspaceTrusted'],
   ['delete', 'rocketbrain.project.deleteSpecialConsole', javaProjectTree + ' && rocketbrain.project.specialConsoleSelected && isWorkspaceTrusted'],
   ['delete', 'rocketbrain.java.gradle.unlinkProject',
@@ -309,7 +313,6 @@ const newBindings = [
   ['f5', 'rocketbrain.db.files.copyItem', '!inQuickOpen && focusedView == rocketbrain.dbFiles && listFocus && !inputFocus && rocketbrain.workspaceMode == datagrip && isWorkspaceTrusted', { source: 'files' }],
   // IntelliJ IDEA's Copy… (F5): Copy Class for a Java class, Copy for any other file, from the editor or the Project tool window.
   ['f5', 'rocketbrain.java.copy', editor + javaModeFile + ' && isWorkspaceTrusted && workspaceFolderCount > 0'],
-  ['f5', 'rocketbrain.project.copySelected', javaWorkspace + ' && !inQuickInput && listFocus && !inputFocus && !editorTextFocus && focusedView == rocketbrain.project'],
   ['ctrl+shift+backspace', 'workbench.action.navigateToLastEditLocation', workspace],
   ['ctrl+b', 'editor.action.revealDefinition', editor + ' && !codeActionMenuVisible && editorHasDefinitionProvider && !(isWorkspaceTrusted && (editorLangId == java || editorLangId == sql))'],
   ['ctrl+b', 'rocketbrain.goToDeclarationOrUsages', editor + ' && !codeActionMenuVisible && isWorkspaceTrusted && (editorLangId == java || editorLangId == sql) && (editorHasDefinitionProvider || editorHasReferenceProvider)'],
@@ -376,7 +379,6 @@ const newBindings = [
   ['ctrl+alt+n', 'rocketbrain.java.inlineMethod', javaRefactoring],
   ['ctrl+alt+p', 'rocketbrain.java.introduceParameter', javaRefactoring],
   ['f6', 'rocketbrain.java.moveSelected', javaRefactoring],
-  ['f6', 'rocketbrain.project.moveSelected', javaWorkspace + ' && !inQuickInput && listFocus && !editorTextFocus && focusedView == rocketbrain.project && rocketbrain.project.moveTargetSelected'],
   ['f6', 'rocketbrain.sql.moveFile', editor + ' && ' + databaseMode + ' && isWorkspaceTrusted && resourceScheme == file'],
   ['f6', 'rocketbrain.desktop.moveSelectedFile', databaseWorkspace + ' && filesExplorerFocus && foldersViewVisible && listFocus && !inputFocus && !explorerResourceIsFolder && resourceScheme == file'],
   ['ctrl+u', 'rocketbrain.java.goToSuperMethod', editorJava + ' && editorLangId == java && isWorkspaceTrusted'],
@@ -633,7 +635,9 @@ function expression(registry, parser, conditions) {
       'rocketbrain.project.previewSpecial', 'rocketbrain.project.previousView',
       'rocketbrain.project.nextView', 'rocketbrain.desktop.showProjectViewList',
       'rocketbrain.project.newSpecial', 'rocketbrain.project.newItem',
-      'rocketbrain.project.renameSpecialConsole', 'rocketbrain.project.deleteSpecialConsole']);
+      'rocketbrain.project.renameSpecialConsole', 'rocketbrain.project.deleteSpecialConsole',
+      'rocketbrain.project.rename', 'rocketbrain.project.delete', 'rocketbrain.project.moveSelected', 'rocketbrain.project.copySelected',
+      'rocketbrain.project.cutFiles', 'rocketbrain.project.copyFiles', 'rocketbrain.project.pasteFiles', 'rocketbrain.project.openPathPopup']);
     const databaseAndProjectOverrides = new Set(['rocketbrain.java.gradle.unlinkProject',
       'rocketbrain.db.explorer.drop', 'rocketbrain.db.explorer.removeSource',
       'rocketbrain.db.explorer.openSelectedDefaultConsole', 'rocketbrain.db.explorer.diagram',

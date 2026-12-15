@@ -79,6 +79,7 @@ import { filePathRows, reformatFileCommands, showFilePathPopup, showReformatFile
 import type { FileActionsHost } from './rocketbrainFileActions.js';
 import { showEditorConfigDialog, showNewListPopup, showNewNamePopup, showRefusalDialog, showResourceBundleDialog, validLocale, validNewList, validNewName } from './rocketbrainNewElement.js';
 import type { NewListRequest, NewNameAnswer, NewNameRequest } from './rocketbrainNewElement.js';
+import { connectProjectDialogs } from './rocketbrainProjectDialogs.js';
 import { annotatedKey, annotateStorageKey, createCodeVision, type VisionEditor } from './rocketbrainCodeVision.js';
 import { connectDebug, debugSoftWrapSetting } from './rocketbrainDebugConnect.js';
 import { createRunWidget } from './rocketbrainRunWidget.js';
@@ -2485,6 +2486,8 @@ class RocketbrainWorkbench {
 		}));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.refusalDialog', (_, title: string, detail: string) =>
 			showRefusalDialog(this.fileActionsHost(), String(title).slice(0, 200), String(detail ?? '').slice(0, 2000))));
+		connectProjectDialogs<URI>({ dialogs: this.fileActionsHost(), run: (command, ...args) => this.commands.executeCommand(command, ...args),
+			command: (id, run) => this.disposables.add(CommandsRegistry.registerCommand(id, (accessor, request: unknown) => run(request, accessor.get(IClipboardService)))) });
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.newEditorConfigDialog', () => showEditorConfigDialog(this.fileActionsHost())));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.newResourceBundleDialog', (_, request?: { locales?: string[] }) =>
 			showResourceBundleDialog(this.fileActionsHost(), Array.isArray(request?.locales) ? request.locales.filter(validLocale).slice(0, 200) : [])));

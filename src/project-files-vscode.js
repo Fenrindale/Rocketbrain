@@ -1,0 +1,337 @@
+'use strict';
+
+// The file operations of the Project tool window in the Java mode: Rename (Shift+F6), Delete, Move (F6), Copy (F5), Cut, Copy and
+// Paste, Copy Path/Reference… and Reload from Disk. The workbench draws the dialogs (desktop/workbench/rocketbrainProjectDialogs.ts);
+// the Java engine finds the usages that change with a type or a package, and every change goes through the editor's own undo.
+const fs = require('node:fs/promises');
+const path = require('node:path');
+const { javaPackageName, javaPackages } = require('./java/copy-class');
+const { copyProjectFile } = require('./db/project-file-copy');
+const { conflictRow, contained, copyForm, deleteForm, describeTarget, engineEdits, moveForm, moveQuestion, nameProblem, packageEdit, packageQuestion, pathRows, renameForm, same, shownPath, topMost } = require('./project-files');
+
+const DIALOG = 'rocketbrain.desktop.projectItemDialog', REFUSE = 'rocketbrain.desktop.refusalDialog', CLIPBOARD = 'rocketbrain.desktop.fileClipboard';
+const FILE = 'rocketbrain.project.file', DIRECTORY = 'rocketbrain.project.directory';
+const MAX_SOURCES = 5000, MAX_CONFLICTS = 500;
+const localUri = uri => uri?.scheme === 'file' && !uri.authority && !uri.query && !uri.fragment && path.isAbsolute(uri.fsPath);
+
+/** The moves the Java engine has already given its edits for: the editor asks it again on every rename, and must not. */
+function createMoveGuard() {
+  const moving = new Set(), key = (from, to) => `${path.normalize(from.fsPath)}\0${path.normalize(to.fsPath)}`.toLowerCase();
+  return {
+    covers: files => Boolean(files?.length) && files.every(file => localUri(file.oldUri) && localUri(file.newUri) && moving.has(key(file.oldUri, file.newUri))),
+    async during(moves, work) {
+      const keys = moves.map(([from, to]) => key(from, to));
+      keys.forEach(item => moving.add(item));
+      try { return await work(); } finally { keys.forEach(item => moving.delete(item)); }
+    }
+  };
+}
+
+function registerProjectFiles(context, vscode, { project, projectView, java, getMode }) {
+  const execute = (id, ...args) => vscode.commands.executeCommand(id, ...args), subscriptions = [];
+  let disposed = false, busy = false;
+  const ask = request => execute(DIALOG, request), refuse = (title, detail) => execute(REFUSE, title, detail);
+  const exists = file => fs.lstat(file).then(() => true, error => { if (error.code === 'ENOENT') return false; throw error; });
+  const folderOf = file => (vscode.workspace.workspaceFolders || []).filter(folder => localUri(folder.uri) && contained(folder.uri.fsPath, file))
+    .sort((a, b) => b.uri.fsPath.length - a.uri.fsPath.length)[0]?.uri.fsPath;
+  const textOf = async file => {
+    const open = (vscode.workspace.textDocuments || []).find(document => !document.isClosed && localUri(document.uri) && same(document.uri.fsPath, file));
+    return open ? open.getText() : fs.readFile(file, 'utf8');
+  };
+  const sourceRoots = async () => (await project.availableSourceRoots({ includeFallback: false })).map(uri => uri.fsPath).filter(root => path.basename(root).toLowerCase() !== 'resources');
+  const request = (method, params) => java.projectFiles.request(method, params);
+
+  // ---- The selected rows ----
+  function entriesOf(item, items) {
+    const rows = Array.isArray(items) && items.length ? items : item?.resourceUri ? [item] : projectView.selection?.length ? projectView.selection : [projectView.activeItem];
+    return topMost(rows.filter(row => localUri(row?.resourceUri) && [FILE, DIRECTORY].includes(row.contextValue) && folderOf(row.resourceUri.fsPath))
+      .map(row => ({ file: path.normalize(row.resourceUri.fsPath), directory: row.contextValue === DIRECTORY })));
+  }
+  async function targetsOf(entries, roots) {
+    return Promise.all(entries.map(async entry => {
+      const sourceRoot = roots.filter(root => contained(root, entry.file)).sort((a, b) => b.length - a.length)[0];
+      const text = !entry.directory && /\.java$/iu.test(entry.file) ? await textOf(entry.file).catch(() => undefined) : undefined;
+      return describeTarget(entry, { text, sourceRoot });
+    }));
+  }
+  /** What an operation works on; undefined when there is nothing to do, or when the project's own folder is selected. */
+  async function chosen(title, item, items) {
+    if (disposed || getMode() === 'database') return undefined;
+    const entries = entriesOf(item, items);
+    if (!entries.length) return undefined;
+    if (!vscode.workspace.isTrusted) throw Error('Trust the project before changing its files.');
+    if (entries.some(entry => same(entry.file, folderOf(entry.file)))) { await refuse(title, 'This is the folder of the project itself.'); return undefined; }
+    const roots = await sourceRoots();
+    return { roots, targets: await targetsOf(entries, roots), project: folderOf(entries[0].file) };
+  }
+
+  // ---- Changing files ----
+  async function sourcesUnder(folder, found = []) {
+    for (const entry of await fs.readdir(folder, { withFileTypes: true })) {
+      if (found.length >= MAX_SOURCES) break;
+      const file = path.join(folder, entry.name);
+      if (entry.isDirectory()) await sourcesUnder(file, found); else if (entry.isFile() && /\.java$/iu.test(entry.name)) found.push(file);
+    }
+    return found;
+  }
+  const rangeOf = range => new vscode.Range(range.start.line, range.start.character, range.end.line, range.end.character);
+  /** One change of the editor: the texts first, then the files that get another place. Every file is saved. */
+  async function change(texts, moves) {
+    const edit = new vscode.WorkspaceEdit();
+    for (const [uri, edits] of texts) edit.set(vscode.Uri.parse(uri), edits.map(item => new vscode.TextEdit(rangeOf(item.range), item.newText)));
+    const uris = moves.map(([from, to]) => [vscode.Uri.file(from), vscode.Uri.file(to)]);
+    for (const [from, to] of uris) edit.renameFile(from, to, { overwrite: false, ignoreIfExists: false });
+    if (!await java.projectFiles.guard.during(uris, () => vscode.workspace.applyEdit(edit, { isRefactoring: true }))) throw Error('The editor could not change the files.');
+    await vscode.workspace.saveAll(false);
+    project.refresh();
+  }
+  const reveal = async file => { await Promise.resolve(execute('rocketbrain.project.revealUri', vscode.Uri.file(file))).catch(() => {}); };
+  async function open(files) { for (const file of files) await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(vscode.Uri.file(file)), { preview: false }); }
+
+  /** The edits the engine gives for files and directories with another place, with the package lines it leaves out. */
+  async function movedTexts(moves, roots) {
+    const sources = [];
+    for (const [from, to] of moves) for (const file of (await fs.stat(from)).isDirectory() ? await sourcesUnder(from) : /\.java$/iu.test(from) ? [from] : []) sources.push([file, path.join(to, path.relative(from, file))]);
+    const rootOf = file => roots.filter(root => contained(root, file)).sort((a, b) => b.length - a.length)[0];
+    if (!sources.some(([from]) => rootOf(from))) return new Map();
+    const { texts } = engineEdits(await request('workspace/willRenameFiles', { files: moves.map(([from, to]) => ({ oldUri: vscode.Uri.file(from).toString(), newUri: vscode.Uri.file(to).toString() })) }));
+    for (const [from, to] of sources) {
+      const root = rootOf(to);
+      if (!rootOf(from) || !root) continue;
+      const uri = vscode.Uri.file(from).toString(), key = [...texts.keys()].find(text => same(vscode.Uri.parse(text).fsPath, from)) ?? uri;
+      const own = packageEdit(await textOf(from), path.parse(from).name, path.relative(root, path.dirname(to)).split(path.sep).filter(Boolean).join('.'), texts.get(key));
+      if (own) texts.set(key, [...texts.get(key) ?? [], own]);
+    }
+    return texts;
+  }
+
+  // ---- Rename ----
+  async function rename(item, items) {
+    const { targets: [target, ...more] = [], roots, project: folder } = await chosen('Rename', item, items) ?? {};
+    if (!target || more.length) return;
+    let places = [target.file];
+    if (target.kind === 'package') {
+      const all = (await Promise.all(roots.map(async root => { const place = path.join(root, ...target.packageName.split('.')); return await exists(place) ? place : undefined; }))).filter(Boolean);
+      if (all.length > 1) {
+        const answer = await ask(packageQuestion(target.packageName, all, target.file));
+        if (!answer) return;
+        if (answer.action === 'all') places = [target.file, ...all.filter(place => !same(place, target.file))];
+      }
+    }
+    let name = target.name;
+    for (;;) {
+      const answer = await ask(renameForm(target, name));
+      if (!answer || answer.name === target.name) return;
+      name = answer.name;
+      const problem = nameProblem(target, name) ?? await taken(target, places, name);
+      if (!problem) break;
+      await refuse('Cannot Rename', problem);
+    }
+    await vscode.workspace.saveAll(false);
+    const ending = target.kind === 'type' ? path.extname(target.file) : '', moves = places.map(place => [place, path.join(path.dirname(place), name + ending)]);
+    let texts = new Map();
+    if (target.kind === 'type') {
+      const before = target.text.slice(0, target.at), uri = vscode.Uri.file(target.file).toString(), line = before.split('\n').length - 1;
+      texts = engineEdits(await request('textDocument/rename', { textDocument: { uri }, position: { line, character: target.at - (before.lastIndexOf('\n') + 1) }, newName: name })).texts;
+      if (!texts.size) throw Error(`The Java engine cannot rename ${target.name} now. Wait until it has read the project.`);
+    } else if (target.directory) texts = await movedTexts(moves, roots);
+    await change(texts, moves);
+    await reveal(moves[0][1]);
+    return { renamed: moves.length, files: texts.size, folder };
+  }
+  async function taken(target, places, name) {
+    for (const place of places) {
+      const file = path.join(path.dirname(place), name + (target.kind === 'type' ? path.extname(place) : ''));
+      // A name that differs in its capital letters only is the same file on Windows.
+      if (file.toLowerCase() !== place.toLowerCase() && await exists(file)) return `'${path.basename(file)}' is already there.`;
+    }
+    return undefined;
+  }
+
+  // ---- Delete ----
+  async function usagesOf(targets, folder) {
+    const rows = [], symbols = new Map();
+    for (const target of targets.filter(item => item.kind === 'type')) {
+      const before = target.text.slice(0, target.at), uri = vscode.Uri.file(target.file).toString();
+      const found = await request('textDocument/references', { textDocument: { uri }, position: { line: before.split('\n').length - 1, character: target.at - (before.lastIndexOf('\n') + 1) }, context: { includeDeclaration: false } });
+      for (const place of found ?? []) {
+        const at = vscode.Uri.parse(place.uri);
+        if (!localUri(at) || rows.length >= MAX_CONFLICTS || targets.some(other => contained(other.file, at.fsPath))) continue;
+        if (!symbols.has(place.uri)) symbols.set(place.uri, await Promise.resolve(request('textDocument/documentSymbol', { textDocument: { uri: place.uri } })).catch(() => undefined));
+        rows.push(conflictRow(await textOf(at.fsPath), { file: at.fsPath, range: place.range, project: folderOf(at.fsPath) ?? folder, symbols: symbols.get(place.uri) }));
+      }
+    }
+    return rows;
+  }
+  async function remove(item, items) {
+    const { targets, project: folder } = await chosen('Delete', item, items) ?? {};
+    if (!targets) return;
+    const answer = await ask(deleteForm(targets));
+    if (!answer) return;
+    if (answer.checks?.includes('safe')) {
+      const conflicts = await usagesOf(targets, folder);
+      if (conflicts.length && (await ask({ kind: 'conflicts', title: 'Conflicts Detected', ok: 'Refactor Anyway', conflicts }))?.action !== 'ok') return;
+    }
+    const edit = new vscode.WorkspaceEdit();
+    for (const target of targets) edit.deleteFile(vscode.Uri.file(target.file), { recursive: target.directory, ignoreIfNotExists: false });
+    if (!await vscode.workspace.applyEdit(edit, { isRefactoring: true })) throw Error('The editor could not delete the files.');
+    // Their tabs go with the files.
+    const gone = (vscode.window.tabGroups?.all || []).flatMap(group => group.tabs).filter(tab => localUri(tab.input?.uri) && targets.some(target => contained(target.file, tab.input.uri.fsPath)));
+    if (gone.length) await vscode.window.tabGroups.close(gone);
+    project.refresh();
+    return { deleted: targets.length };
+  }
+
+  // ---- Move ----
+  async function move(item, items, to) {
+    const { targets, roots, project: folder } = await chosen('Move', item, items) ?? {};
+    if (!targets) return;
+    const [first] = targets, types = targets.every(target => target.kind === 'type');
+    if (!to && targets.length === 1 && first.kind === 'package') {
+      const answer = await ask(moveQuestion(first, folder));
+      if (!answer) return;
+      if (answer.action === 'root') return moveToRoot(first, roots);
+    }
+    const packages = types && first.sourceRoot ? await javaPackages(first.sourceRoot, first.packageName) : [first.packageName ?? ''];
+    const request = moveForm(targets, { packages, roots, folder: to ?? path.dirname(first.file), project: folder });
+    if (to && types) { const root = roots.filter(place => contained(place, to)).sort((a, b) => b.length - a.length)[0]; if (root) { request.folder.value = shownPath(root); request.package.value = path.relative(root, to).split(path.sep).filter(Boolean).join('.'); } }
+    if (to && !types) request.folder.value = shownPath(to);
+    for (;;) {
+      const answer = await ask(request);
+      if (!answer) return;
+      request.folder.value = answer.folder; if (request.package) request.package.value = answer.package ?? '';
+      const problem = await moveProblem(targets, answer, folder);
+      if (problem) { await refuse('Cannot Move', problem); continue; }
+      const directory = path.join(path.resolve(answer.folder), ...types ? answer.package.split('.').filter(Boolean) : []), moves = targets.map(target => [target.file, path.join(directory, path.basename(target.file))]).filter(([from, place]) => !same(from, place));
+      if (!moves.length) return;
+      const clash = []; for (const [, place] of moves) if (await exists(place)) clash.push(path.basename(place));
+      if (clash.length) { await refuse('Cannot Move', `'${clash[0]}' is already there.`); continue; }
+      return finishMove(moves, roots, answer.open);
+    }
+  }
+  async function finishMove(moves, roots, opened) {
+    await vscode.workspace.saveAll(false);
+    for (const [, place] of moves) await fs.mkdir(path.dirname(place), { recursive: true });
+    await change(await movedTexts(moves, roots), moves);
+    await reveal(moves[0][1]);
+    if (opened) await open(moves.map(([, place]) => place));
+    return { moved: moves.length };
+  }
+  async function moveProblem(targets, answer, folder) {
+    if (typeof answer.package === 'string' && !javaPackageName(answer.package)) return `Java cannot use '${answer.package}' as a package name.`;
+    if (!path.isAbsolute(answer.folder)) return 'Write the whole path of the directory.';
+    const directory = path.resolve(answer.folder);
+    if (!folderOf(directory)) return `The directory is outside the project ${path.basename(folder)}.`;
+    if (targets.some(target => target.directory && contained(target.file, directory) && !same(path.dirname(target.file), directory) && !same(target.file, directory))) return 'A directory cannot go into itself.';
+    return undefined;
+  }
+  async function moveToRoot(target, roots) {
+    const own = path.relative(target.sourceRoot, target.file), places = roots.map(root => path.join(root, own)).filter(place => !same(place, target.file));
+    if (!places.length) { await refuse('Cannot Move', 'The project has no other source root.'); return; }
+    const answer = await ask({ kind: 'form', title: 'Move Directory to Source Root', ok: 'OK', width: 516, label: `Move:   ${shownPath(target.file)}`, folder: { value: shownPath(places[0]), choices: places.map(shownPath), caption: 'Source Roots', under: true } });
+    if (!answer) return;
+    const place = path.resolve(answer.folder);
+    if (!places.some(item => same(item, place))) { await refuse('Cannot Move', 'Choose a source root of the project.'); return; }
+    if (await exists(place)) { await refuse('Cannot Move', `'${shownPath(place)}' is already there.`); return; }
+    return finishMove([[target.file, place]], roots, false);
+  }
+
+  // ---- Copy ----
+  async function copy(item, items, to) {
+    const { targets, roots } = await chosen('Copy', item, items) ?? {};
+    if (!targets) return;
+    const [first] = targets;
+    // One class has a dialog of its own (src/java/copy-class.js).
+    if (targets.length === 1 && first.kind === 'type' && !to) return execute('rocketbrain.java.copy', vscode.Uri.file(first.file));
+    const name = path.basename(first.file), form = copyForm(targets, { name, folder: to ?? path.dirname(first.file) });
+    for (;;) {
+      const answer = await ask(form);
+      if (!answer) return;
+      form.folder.value = answer.folder; if (form.name) form.name.value = answer.name;
+      try {
+        if (!path.isAbsolute(answer.folder)) throw Error('Write the whole path of the directory.');
+        const directory = path.resolve(answer.folder), made = [];
+        if (!folderOf(directory)) throw Error('The directory is outside the project.');
+        const names = targets.map(target => targets.length === 1 ? answer.name : path.basename(target.file));
+        for (const each of names) if (await exists(path.join(directory, each))) throw Error(`'${each}' is already there.`);
+        await vscode.workspace.saveAll(false);
+        await fs.mkdir(directory, { recursive: true });
+        for (const [index, target] of targets.entries()) made.push(await copyProjectFile({ source: target.file, directory, name: names[index], roots: (vscode.workspace.workspaceFolders || []).map(folder => folder.uri.fsPath) }));
+        await packagesOfCopies(made, roots);
+        project.refresh();
+        await reveal(made[0]);
+        if (answer.open) await open(made.filter((_file, index) => !targets[index].directory));
+        return { copied: made.length };
+      } catch (error) { await refuse('Cannot Copy', error.message); }
+    }
+  }
+  /** Copied sources get the package of the directory they are in now. */
+  async function packagesOfCopies(files, roots) {
+    for (const file of files) for (const source of (await fs.stat(file)).isDirectory() ? await sourcesUnder(file) : /\.java$/iu.test(file) ? [file] : []) {
+      const root = roots.filter(place => contained(place, source)).sort((a, b) => b.length - a.length)[0];
+      if (!root) continue;
+      const text = await fs.readFile(source, 'utf8'), edit = packageEdit(text, path.parse(source).name, path.relative(root, path.dirname(source)).split(path.sep).filter(Boolean).join('.'));
+      if (!edit) continue;
+      const lines = text.split('\n'), offset = ({ line, character }) => lines.slice(0, line).reduce((sum, row) => sum + row.length + 1, 0) + character;
+      await fs.writeFile(source, text.slice(0, offset(edit.range.start)) + edit.newText + text.slice(offset(edit.range.end)));
+    }
+  }
+
+  // ---- Cut, Copy, Paste and the paths ----
+  const take = cut => async (item, items) => {
+    if (disposed || getMode() === 'database') return;
+    const files = entriesOf(item, items).filter(entry => !same(entry.file, folderOf(entry.file))).map(entry => vscode.Uri.file(entry.file));
+    if (files.length) await execute(CLIPBOARD, { action: 'write', files, cut });
+    return files.length;
+  };
+  async function paste(item, items) {
+    if (disposed || getMode() === 'database') return;
+    const [entry] = entriesOf(item, items), held = await execute(CLIPBOARD, { action: 'read' });
+    const rows = (held?.files || []).map(file => vscode.Uri.from(file)).filter(localUri);
+    if (!entry || !rows.length) return;
+    const to = entry.directory ? entry.file : path.dirname(entry.file), found = [];
+    for (const uri of rows) { const stat = await fs.stat(uri.fsPath).catch(() => undefined); if (stat) found.push({ resourceUri: uri, contextValue: stat.isDirectory() ? DIRECTORY : FILE }); }
+    if (!found.length) return;
+    if (found.some(row => !folderOf(row.resourceUri.fsPath))) { await refuse('Cannot Paste', 'Only files of the open project can be pasted.'); return; }
+    if (!held.cut) return copy(undefined, found, to);
+    const result = await move(undefined, found, to);
+    if (result) await execute(CLIPBOARD, { action: 'clear' });
+    return result;
+  }
+  async function copyPath(item, items) {
+    if (disposed || getMode() === 'database') return;
+    const entries = entriesOf(item, items), targets = entries.length ? await targetsOf(entries, await sourceRoots()) : [];
+    if (!targets.length) return;
+    const rows = targets.map(target => pathRows(target, { folder: folderOf(target.file) })), answer = await ask({ kind: 'paths', title: 'Copy', paths: rows[0] });
+    if (!answer) return;
+    const text = rows.map(list => list.find(row => row.id === answer.action)?.detail).filter(Boolean).join('\n');
+    await vscode.env.clipboard.writeText(text);
+    return text;
+  }
+
+  const command = (id, action) => subscriptions.push(vscode.commands.registerCommand(id, async (...args) => {
+    // One dialog and one change at a time.
+    if (busy) return;
+    busy = true;
+    try { return await action(...args); } catch (error) { await refuse('Project', error?.message ?? String(error)); return undefined; } finally { busy = false; }
+  }));
+  command('rocketbrain.project.rename', rename);
+  command('rocketbrain.project.delete', remove);
+  command('rocketbrain.project.moveSelected', (item, items) => move(item, items));
+  command('rocketbrain.project.copySelected', (item, items) => copy(item, items));
+  command('rocketbrain.project.cutFiles', take(true));
+  command('rocketbrain.project.copyFiles', take(false));
+  command('rocketbrain.project.pasteFiles', paste);
+  command('rocketbrain.project.copyPathReference', copyPath);
+  const first = run => async (item, items) => { const [entry] = entriesOf(item, items); if (entry) return run(entry); };
+  command('rocketbrain.project.openInExplorer', first(entry => execute('revealFileInOS', vscode.Uri.file(entry.file))));
+  command('rocketbrain.project.openInApplication', first(entry => vscode.env.openExternal(vscode.Uri.file(entry.file))));
+  command('rocketbrain.project.openPathPopup', first(entry => execute('rocketbrain.desktop.showFilePath', vscode.Uri.file(entry.file))));
+  command('rocketbrain.project.openInTerminal', first(entry => execute('workbench.action.terminal.newWithCwd', { cwd: vscode.Uri.file(entry.directory ? entry.file : path.dirname(entry.file)) })));
+  command('rocketbrain.project.reloadFromDisk', () => project.refresh());
+  const disposable = { dispose() { disposed = true; subscriptions.forEach(item => item.dispose()); } };
+  context.subscriptions.push(disposable);
+  return disposable;
+}
+
+module.exports = { createMoveGuard, registerProjectFiles };
