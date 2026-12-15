@@ -64,7 +64,7 @@ import type { MainMenuSpecItem, MainMenuSpecMode } from './rocketbrainTitlebarMe
 import { createFirstRunFrame, mountFirstRun } from './rocketbrainFirstRunFocus.js';
 import { openDatabaseFiles, openProblemsSpeedSearch, removeFilesHeader, updateFilesHeader, updateProblemsHeader, updateTerminalHeader, updateTodoHeader } from './rocketbrainFilesHeader.js';
 import type { ProblemsViewLike, TerminalViewLike } from './rocketbrainFilesHeader.js';
-import type { DataSourceDialogState } from './rocketbrainDataSourceDialogState.js';
+import type { DataSourceDialogState, DataSourcesStart } from './rocketbrainDataSourceDialogState.js';
 import { readHomeRecentGroups } from './rocketbrainHomeRecentGroups.js';
 import type { HomeRecentGroup } from './rocketbrainHomeRecentGroups.js';
 import { homeProjectIconMaxFileBytes, homeProjectIconMaxDataUrlLength, homeProjectIconMaxSaved,
@@ -78,6 +78,7 @@ import type { FileActionsHost } from './rocketbrainFileActions.js';
 import { showEditorConfigDialog, showNewListPopup, showNewNamePopup, showRefusalDialog, showResourceBundleDialog, validLocale, validNewList, validNewName } from './rocketbrainNewElement.js';
 import type { NewListRequest, NewNameAnswer, NewNameRequest } from './rocketbrainNewElement.js';
 import { connectProjectDialogs } from './rocketbrainProjectDialogs.js';
+import { connectDatabaseDialogs } from './rocketbrainDatabaseDialogs.js';
 import { annotatedKey, annotateStorageKey, createCodeVision, type VisionEditor } from './rocketbrainCodeVision.js';
 import { connectDebug, debugSoftWrapSetting } from './rocketbrainDebugConnect.js';
 import { createRunWidget } from './rocketbrainRunWidget.js';
@@ -770,7 +771,7 @@ const homeFileMenuItems: DesktopMenuItem[] = ([
 	{ group: '03_settings', order: 2, command: { id: 'rocketbrain.desktop.pluginsDialog', title: 'Plugins…' } },
 	{ group: '03_settings', order: 3, submenu: filePropertiesMenu, title: 'File Properties' },
 	{ group: '04_history', order: 0, submenu: homeLocalHistoryMenu, title: 'Local History' },
-	{ group: '05_file', order: 0, command: { id: 'workbench.action.files.saveAll', title: 'Save All' } },
+	{ group: '05_file', order: 0, command: { id: 'workbench.action.files.saveFiles', title: 'Save All' } },
 	{ group: '05_file', order: 1, command: { id: 'rocketbrain.desktop.homeReloadAllFromDisk',
 		title: 'Reload All from Disk' } },
 	{ group: '05_file', order: 2, command: { id: 'rocketbrain.recovery.repairIde', title: 'Repair IDE…' } },
@@ -2455,6 +2456,8 @@ class RocketbrainWorkbench {
 			showRefusalDialog(this.fileActionsHost(), String(title).slice(0, 200), String(detail ?? '').slice(0, 2000))));
 		connectProjectDialogs<URI>({ dialogs: Object.assign(this.fileActionsHost(), { focusBack: (previous: HTMLElement | null) => this.focusBack(previous) }), run: (command, ...args) => this.commands.executeCommand(command, ...args),
 			command: (id, run) => this.disposables.add(CommandsRegistry.registerCommand(id, (accessor, request: unknown) => run(request, accessor.get(IClipboardService)))) });
+		connectDatabaseDialogs({ dialogs: Object.assign(this.fileActionsHost(), { focusBack: (previous: HTMLElement | null) => this.focusBack(previous) }), run: (command, ...args) => this.commands.executeCommand(command, ...args),
+			command: (id, run) => this.disposables.add(CommandsRegistry.registerCommand(id, (_, request: unknown) => run(request))), fail: error => this.notifications.error(error instanceof Error ? error : String(error)) });
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.newEditorConfigDialog', () => showEditorConfigDialog(this.fileActionsHost())));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.newResourceBundleDialog', (_, request?: { locales?: string[] }) =>
 			showResourceBundleDialog(this.fileActionsHost(), Array.isArray(request?.locales) ? request.locales.filter(validLocale).slice(0, 200) : [])));
@@ -2512,7 +2515,7 @@ class RocketbrainWorkbench {
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.runWidget.update', (_accessor, state: RunWidgetState) => { this.runWidget.update(state); this.updateActions(); }));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.runSelected', () => this.launchSelected(false)));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.debugSelected', () => this.launchSelected(true)));
-		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.dataSourcesDialog', (_, options?: { selectedId?: string; engine?: string; startAdd?: boolean; startDuplicate?: boolean; importFromClipboard?: boolean }) =>
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.dataSourcesDialog', (_, options?: DataSourcesStart) =>
 			this.openDataSourcesAndDrivers(options)));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.importDataSourceFromClipboard', () =>
 			this.openDataSourcesAndDrivers({ importFromClipboard: true })));
@@ -3321,7 +3324,7 @@ class RocketbrainWorkbench {
 		document.defaultView?.requestAnimationFrame(() => menu.focus());
 	}
 
-	private async openDataSourcesAndDrivers(options: { selectedId?: string; engine?: string; startAdd?: boolean; startDuplicate?: boolean; importFromClipboard?: boolean } = {}): Promise<void> {
+	private async openDataSourcesAndDrivers(options: DataSourcesStart = {}): Promise<void> {
 		if (this.closeDialog || this.disposed) return;
 		let state: DataSourceDialogState | undefined;
 		try {
@@ -13087,9 +13090,17 @@ class RocketbrainWorkbench {
 				{ label: 'Demo SQLite', icon: 'database', command: 'rocketbrain.connections.demoSqlite' },
 			]);
 			overlay.hidden = true;
+			overlay.tabIndex = -1;
 			this.databaseQuickStart = overlay;
 		}
-		if (this.databaseQuickStart.parentElement !== container) container.append(this.databaseQuickStart);
+		if (this.databaseQuickStart.parentElement !== container) {
+			container.append(this.databaseQuickStart);
+			// The tree behind the list has nothing to choose.
+			container.addEventListener('focusin', event => {
+				const list = this.databaseQuickStart;
+				if (list?.parentElement === container && !list.hidden && !list.contains(event.target as Node)) list.focus({ preventScroll: true });
+			});
+		}
 		this.databaseQuickStart.hidden = false;
 		container.classList.add('rb-database-quick-start-host');
 	}
@@ -19369,6 +19380,8 @@ class RocketbrainWorkbench {
 		const location = destination === 'top' || destination === 'bottom' ? ViewContainerLocation.Panel
 			: destination === 'left' ? (leftIsPrimary ? ViewContainerLocation.Sidebar : ViewContainerLocation.AuxiliaryBar)
 				: (leftIsPrimary ? ViewContainerLocation.AuxiliaryBar : ViewContainerLocation.Sidebar);
+		// Code OSS opens another container where this one was; the originals leave the place empty.
+		const left = toolWindowParts.find(part => this.layout.isVisible(part) && this.activeToolWindowAt(part)?.id === id);
 		if (kind === 'container') {
 			const descriptor = this.descriptors.getViewContainerById(id);
 			if (!descriptor) return;
@@ -19386,6 +19399,7 @@ class RocketbrainWorkbench {
 			this.layout.setPanelPosition(destination === 'top' ? Position.TOP : Position.BOTTOM);
 		}
 		await (kind === 'container' ? this.views.openViewContainer(id, true) : this.views.openView(id, true));
+		if (left && this.layout.isVisible(left) && this.activeToolWindowAt(left)?.id !== id) this.layout.setPartHidden(true, left);
 		if (id === projectContainer && this.projectDetachedHost?.mode === 'undock') {
 			this.positionUndockProjectHost(this.projectDetachedHost.root);
 			this.rehostProjectTree();

@@ -85,11 +85,12 @@ test('empty DataGrip Explorer quick actions occupy wide rows below the native to
       const heading = rect('.rb-database-quick-start-group:nth-child(2) h3');
       return { left: buttons[0].left - overlay.left, width: buttons[0].width, height: buttons[0].height,
         rowStep: buttons[1].top - buttons[0].top, groupGap: heading.top - buttons.at(-1).bottom,
-        nativeVisibility: getComputedStyle(document.querySelector('#native-tree')).visibility,
+        // The tree behind can still take the focus, but is not seen and takes no click.
+        native: [getComputedStyle(document.querySelector('#native-tree')).opacity, getComputedStyle(document.querySelector('#native-tree')).pointerEvents],
         disabled: getComputedStyle(document.querySelector('button:disabled')).opacity };
     });
     assert.deepEqual(layout, { left: 15, width: 425, height: 34, rowStep: 42,
-      groupGap: 39, nativeVisibility: 'hidden', disabled: '0.72' });
+      groupGap: 39, native: ['0', 'none'], disabled: '0.72' });
     await page.locator('#tree').evaluate(tree => tree.classList.remove('rb-database-quick-start-host'));
-    assert.equal(await page.locator('#native-tree').evaluate(tree => getComputedStyle(tree).visibility), 'visible');
+    assert.equal(await page.locator('#native-tree').evaluate(tree => getComputedStyle(tree).opacity), '1');
   });

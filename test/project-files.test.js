@@ -81,7 +81,7 @@ async function host(t, { mode = 'java', trusted = true } = {}) {
   const api = registerProjectFiles({ subscriptions: [] }, vscode, { projectView, getMode: () => mode, project: { availableSourceRoots: async () => [uri(at('src')), uri(at('test'))], refresh() { refreshed++; } },
     java: { projectFiles: { guard, async request(method, params) { requests.push([method, params]); return answers.get(method)?.(params); } } } });
   t.after(() => api.dispose());
-  return { root, at, row, steps, asked, refusals, requests, answers, opened, revealed, closed, ran, copied, projectView, refreshed: () => refreshed, covered: () => covered, clipboard: () => clipboard,
+  return { vscode, root, at, row, steps, asked, refusals, requests, answers, opened, revealed, closed, ran, copied, projectView, refreshed: () => refreshed, covered: () => covered, clipboard: () => clipboard,
     run: (name, item, items) => commands.get('rocketbrain.project.' + name)(item, items), read: file => fs.readFile(at(file), 'utf8'), link: file => pathToFileURL(at(file)).href };
 }
 const ok = (more = {}) => request => ({ action: 'ok', checks: [], ...request.folder && { folder: request.folder.value }, ...request.package && { package: request.package.value }, ...request.name && { name: request.name.value }, ...more });
@@ -241,6 +241,18 @@ test('Copy Path/Reference writes the chosen form, and Open In hands the file ove
   assert.deepEqual(view.copied, ['demo/Calc.java', 'demo'], 'a file inside a selected directory is part of it');
   for (const name of ['openInExplorer', 'openInApplication', 'openPathPopup', 'openInTerminal']) await view.run(name, calc);
   assert.deepEqual(view.ran, [['revealFileInOS', path.join('src', 'demo', 'Calc.java')], ['external', 'Calc.java'], ['rocketbrain.desktop.showFilePath', path.join('src', 'demo', 'Calc.java')], ['workbench.action.terminal.newWithCwd', path.join('src', 'demo')]]);
+});
+
+test('the Copy window of the editor knows the line of the caret, the repository and files outside the project', async t => {
+  const view = await host(t, { mode: 'database' }), uri = view.row('src/demo/Calc.java').resourceUri;
+  view.vscode.extensions = { getExtension: () => ({ isActive: true, exports: { getAPI: () => ({ getRepository: () => ({ rootUri: { fsPath: path.dirname(view.root) } }) }) } }) };
+  view.vscode.window.activeTextEditor = { document: { uri, languageId: 'java' }, selection: { active: { line: 4 } } };
+  view.steps.push({ action: 'line', checks: [] }, { action: 'repository', checks: [] }, { action: 'reference', checks: [] }, undefined);
+  for (let turn = 0; turn < 4; turn++) await view.run('copyEditorPath');
+  assert.deepEqual(view.copied, ['demo/Calc.java:5', `${path.basename(view.root)}/src/demo/Calc.java`]);
+  assert.deepEqual(view.ran, [['rocketbrain.java.copyReference']]);
+  view.vscode.window.activeTextEditor = undefined; await view.run('copyEditorPath', { ...uri, scheme: 'untitled' });
+  assert.equal(view.asked.length, 4, 'a document without a file has no path');
 });
 
 test('nothing changes in Database mode or in a project that is not trusted', async t => {

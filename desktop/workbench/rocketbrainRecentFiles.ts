@@ -42,7 +42,7 @@ export function showRecentFiles(root: HTMLElement, request: RecentFilesRequest):
 	let side: Side = 'files', index = 0;
 	const previous = document.activeElement as HTMLElement | null;
 
-	const popup = create('div', 'rb-switcher rb-recent-files');
+	const popup = create('div', 'rb-switcher rb-recent-files show-file-icons');
 	popup.setAttribute('role', 'dialog');
 	popup.setAttribute('aria-label', 'Recent Files');
 	popup.tabIndex = -1;
@@ -81,7 +81,7 @@ export function showRecentFiles(root: HTMLElement, request: RecentFilesRequest):
 			item.setAttribute('aria-selected', String(chosen));
 		});
 		const row = shown[side][index].row;
-		place.textContent = side === 'tools' ? `Activate tool window: ${row.label}` : row.detail ?? '';
+		place.textContent = side === 'tools' ? `Activate tool window: ${row.label}` : (row.detail ?? '').replace(/^[a-z]:/, drive => drive.toUpperCase());
 		footer.title = place.textContent;
 		items[side][index].scrollIntoView?.({ block: 'nearest' });
 	};

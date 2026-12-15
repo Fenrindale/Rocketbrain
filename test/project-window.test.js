@@ -828,12 +828,12 @@ test('Project title, item menu and navigation keys stay in the IntelliJ Project 
     assert.match(keys.get(command).when, /rocketbrain\.workspaceMode == intellij/);
   }
   for (const id of [COMMANDS.previousView, COMMANDS.nextView]) {
-    assert.match(keys.get(id).when, /rocketbrain\.project\.groupTabs == false/);
+    assert.doesNotMatch(keys.get(id).when, /groupTabs/, 'the keys also work with Group Tabs');
   }
   const viewList = manifest.contributes.keybindings.find(item =>
     item.command === 'rocketbrain.desktop.showProjectViewList');
   assert.equal(viewList.key, 'alt+down');
-  assert.match(viewList.when, /rocketbrain\.project\.groupTabs == false/);
+  assert.doesNotMatch(viewList.when, /groupTabs/);
 });
 
 test('Production, Tests and Markdown keep the folders on the way to their files and an empty view links back to Project', async t => {

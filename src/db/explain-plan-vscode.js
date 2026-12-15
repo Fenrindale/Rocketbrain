@@ -54,7 +54,8 @@ async function writeNewFile(filePath, contents) {
   }
 }
 
-function registerExplainPlans(context, vscode, { database }) {
+// outputOnly: the plan goes to the Query Plan tab of Database Output and nowhere else, as in DataGrip.
+function registerExplainPlans(context, vscode, { database, outputOnly: lowerOnly = false }) {
   const panels = new Map(), comparisons = new Map(), reviews = new Map();
   const seriesPanels = new Map(), seriesReviews = new Map();
   const signingKeys = reviewKeyStore(context.secrets);
@@ -161,7 +162,7 @@ function registerExplainPlans(context, vscode, { database }) {
   async function capture({ source, target, cancellation, measured = false }) {
     trusted(cancellation);
     if (opening) throw Error('Wait for the current visual EXPLAIN capture.');
-    const outputOnly = measured && target?.kind === 'profile';
+    const outputOnly = lowerOnly || measured && target?.kind === 'profile';
     if (!outputOnly && panels.size >= MAX_PANELS) throw Error('Close a visual EXPLAIN panel before opening another.');
     const unchanged = () => checkCapture(source, target, cancellation);
     opening = true;
@@ -577,7 +578,7 @@ function registerExplainPlans(context, vscode, { database }) {
   context.subscriptions.push(vscode.commands.registerCommand(VISUAL_EXPLAIN, async resource => {
     try {
       const editor = sqlEditorForAction(vscode, resource);
-      return await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: 'Capture visual EXPLAIN', cancellable: true },
+      return await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: 'Explain Plan', cancellable: true },
         (_, cancellation) => open({ document: editor?.document, selection: editor?.selection, cancellation }));
     } catch (error) { await vscode.window.showErrorMessage(error.message); }
   }));

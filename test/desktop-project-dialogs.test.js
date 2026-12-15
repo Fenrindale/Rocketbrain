@@ -192,6 +192,12 @@ test('Copy Path/Reference lists every form of the path', { skip: runtime.skip },
   assert.deepEqual((await page.locator('.rb-pd-paths .rb-pd-path').allTextContents()).slice(1), ['Level.java', 'src/demo/Level.java', 'demo/Level.java', 'demo.Level']);
   await page.keyboard.press('ArrowUp'); await page.keyboard.press('Enter');
   assert.deepEqual(await view.results(), [{ action: 'reference', checks: [] }]);
+  // From an editor there is the line of the caret, and the reference is looked for after the choice.
+  const rows = pathRows(target(at('Level.java'), classText('enum')), { folder: project, line: 3, repository: path.dirname(project) });
+  assert.deepEqual(rows.map(row => [row.label, Boolean(row.separator), row.detail]).slice(1), [['File Name', false, 'Level.java'], ['Path with Line Number', true, 'demo/Level.java:3'], ['Path from Content Root', false, 'src/demo/Level.java'],
+    ['Path from Source Root', false, 'demo/Level.java'], ['Path From Repository Root', false, 'ps-tests/src/demo/Level.java'], ['Copy Reference', true, '']]);
+  assert.deepEqual(pathRows({ file: path.resolve('/consoles/one/console.sql'), kind: 'file' }, { line: 1 }).map(row => [row.id, row.detail]).slice(1), [['name', 'console.sql'], ['line', 'one/console.sql:1'], ['reference', '']]);
+  await view.ask({ kind: 'paths', title: 'Copy', paths: rows }); await view.shot('paths-editor'); await page.keyboard.press('Escape');
   await view.ask({ kind: 'paths', title: 'Copy', paths: [] }).then(() => assert.fail('an empty list is refused'), () => {});
 });
 

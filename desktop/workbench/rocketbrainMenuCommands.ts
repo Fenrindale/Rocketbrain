@@ -2,6 +2,7 @@ import { getZoomLevel, onDidChangeZoomLevel } from '../../base/browser/browser.j
 import { StandardKeyboardEvent } from '../../base/browser/keyboardEvent.js';
 import type { URI } from '../../base/common/uri.js';
 import type { ICodeEditor } from '../../editor/browser/editorBrowser.js';
+import { EditorExtensionsRegistry } from '../../editor/browser/editorExtensions.js';
 import { ICodeEditorService } from '../../editor/browser/services/codeEditorService.js';
 import { EditorZoom } from '../../editor/common/config/editorZoom.js';
 import { ILanguageService } from '../../editor/common/languages/language.js';
@@ -21,6 +22,7 @@ import { GroupDirection, IEditorGroupsService } from '../services/editor/common/
 import { IEditorService } from '../services/editor/common/editorService.js';
 import { ProgressService } from '../services/progress/browser/progressService.js';
 import { EncodingMode, ITextFileService } from '../services/textfile/common/textfiles.js';
+import { datagripMainMenuSpec, intellijMainMenuSpec, type MainMenuSpecRow } from './rocketbrainTitlebarMenu.js';
 
 // BEGIN ROCKETBRAIN MENU COMMANDS
 // The main menu rows of IntelliJ IDEA and DataGrip that Code OSS has no command for: the active tool window, the editor tabs, the
@@ -198,7 +200,7 @@ export function connectMenuCommands(host: MenuCommandsHost) {
 			const all = tabs(); if (!all.length) return;
 			const box = (all.find(chosen) ?? all[0]).getBoundingClientRect();
 			host.list({ x: box.left, y: box.bottom + 2 }, 'Tabs', all.map(tab => ({ title: tabName(tab), checked: chosen(tab), run: () => tab.click() })));
-		}, 'rocketbrain.tool.tabs > 0');
+		}, "rocketbrain.tool.tabs > 0 || rocketbrain.tool.kind == 'project'");
 
 		// ----- Editor tabs and splits
 		on('rocketbrain.desktop.editors.closeAll', 'Close All Tabs', () => groups.activeGroup.closeAllEditors(), 'editorIsOpen');
@@ -240,13 +242,17 @@ export function connectMenuCommands(host: MenuCommandsHost) {
 
 		for (const level of [1, 2, 3, 4, 5]) {
 			on(`rocketbrain.desktop.fold.toLevel${level}`, `Expand to Level ${level}`, async () => { await host.run('editor.foldRecursively'); await host.run('editor.unfold', { levels: level, direction: 'down' }); }, 'editorIsOpen');
-			on(`rocketbrain.desktop.fold.allToLevel${level}`, `Expand All to Level ${level}`, async () => { await host.run('editor.unfoldAll'); await host.run(`editor.foldLevel${level + 1}`); }, 'editorIsOpen');
+			on(`rocketbrain.desktop.fold.allToLevel${level}`, `Expand All to Level ${level}`, async () => {
+				// What lies deeper is folded too, the method of the caret included.
+				const editor = active(), folds = editor && await FoldingController.get(editor)?.getFoldingModel();
+				folds?.toggleCollapseState(folds.getRegionsInside(null, (region, depth) => region.isCollapsed !== depth > level));
+			}, 'editorIsOpen');
 		}
 		// The menu row works on the whole file when nothing is selected, as the key does.
 		on('rocketbrain.desktop.reformat', 'Reformat Code', () => host.run(active()?.getSelection()?.isEmpty() === false ? 'editor.action.formatSelection' : 'editor.action.formatDocument'), 'editorIsOpen && !activeEditorIsReadonly');
 
 		// ----- The file of the editor
-		on('rocketbrain.desktop.saveAll', 'Save All', () => host.run('workbench.action.files.saveAll'));
+		on('rocketbrain.desktop.saveAll', 'Save All', () => host.run('workbench.action.files.saveFiles'));
 		const separators = (kind: EndOfLineSequence) => {
 			const editor = active(), model = editor?.getModel(); if (!model || editors.activeEditor?.isReadonly()) return;
 			model.pushStackElement(); model.pushEOL(kind); model.pushStackElement();
@@ -378,7 +384,18 @@ export function connectMenuCommands(host: MenuCommandsHost) {
 			if (key) banner.append(create('span', 'rb-presentation-key', `via ${key}`));
 			host.root.append(banner); const own = banner; fading = setTimeout(() => { own.remove(); if (banner === own) banner = undefined; }, 4000);
 		};
-		const title = (command: string) => { const own = MenuRegistry.getCommand(command)?.title, text = typeof own === 'string' ? own : own?.value; return quietCommands.test(command) ? undefined : text?.replace(/&&/g, '').replace(/(?:…|\.\.\.)$/u, ''); };
+		// An action has the name its main menu row has, then the name Code OSS gives it.
+		let rowNames: Map<string, string> | undefined;
+		const title = (command: string) => {
+			if (quietCommands.test(command)) return undefined;
+			if (!rowNames) {
+				const names = rowNames = new Map<string, string>();
+				const walk = (rows: readonly MainMenuSpecRow[]) => { for (const row of rows) if (row !== '-') { if (row.c && !names.has(row.c)) names.set(row.c, row.t); if (row.s) walk(row.s); } };
+				for (const menu of [...intellijMainMenuSpec, ...datagripMainMenuSpec]) walk(menu.items);
+			}
+			const own = MenuRegistry.getCommand(command)?.title, text = rowNames.get(command) ?? (typeof own === 'string' ? own : own?.value) ?? [...EditorExtensionsRegistry.getEditorActions()].find(action => action.id === command)?.label;
+			return text?.replace(/&&/g, '').replace(/(?:…|\.\.\.)$/u, '');
+		};
 		const presentCommand = (command: string, key?: string) => { const label = title(command); if (label) present(label, key ?? keys.lookupKeybinding(command)?.getLabel() ?? undefined); };
 		listen(view, 'keydown', event => {
 			if (!context.assistant.get() || ['Alt', 'Control', 'Shift', 'Meta'].includes(event.key)) return;

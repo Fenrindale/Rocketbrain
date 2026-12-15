@@ -1352,7 +1352,9 @@
 }
 
 .monaco-workbench.rb-workbench .rb-database-quick-start-host > :not(.rb-database-quick-start) {
-	visibility: hidden;
+	/* It still takes the focus that opening the tool window gives, and passes it to the list in front. */
+	opacity: 0;
+	pointer-events: none;
 }
 
 .monaco-workbench.rb-workbench .rb-database-quick-start {
@@ -1364,6 +1366,10 @@
 	padding: 22px 15px 16px;
 	background: var(--vscode-sideBar-background);
 	color: var(--vscode-sideBar-foreground);
+}
+
+.monaco-workbench.rb-workbench .rb-database-quick-start:focus {
+	outline: none;
 }
 
 .monaco-workbench.rb-workbench .rb-database-quick-start[hidden] {
@@ -9237,6 +9243,11 @@
 .monaco-workbench.rb-workbench .rb-pd-target > .rb-dialog-choice { flex: 0 0 140px; }
 .monaco-workbench.rb-workbench .rb-pd-target:not(:has(.rb-pd-browse)) > .rb-dialog-choice { flex: 1 1 auto; }
 .monaco-workbench.rb-workbench .rb-pd-fields .rb-gitd-label { min-width: 162px; }
+.monaco-workbench.rb-workbench .rb-dbd-source .rb-gitd-label { min-width: 37px; }
+.monaco-workbench.rb-workbench .rb-dbd-source .rb-gitd-field { min-height: 34px; margin-bottom: 5px; }
+.monaco-workbench.rb-workbench .rb-dbd-query .rb-gitd-label { min-width: 52px; }
+.monaco-workbench.rb-workbench .rb-dbd-query .rb-gitd-field { min-height: 34px; margin-bottom: 6px; }
+.monaco-workbench.rb-workbench .rb-dbd-kind { flex: none; width: 16px; transform: rotate(90deg); color: var(--vscode-descriptionForeground); }
 .monaco-workbench.rb-workbench .rb-pd-fields .rb-gitd-field { min-height: 32px; }
 .monaco-workbench.rb-workbench .rb-pd-hint { box-sizing: border-box; margin: -4px 0 0; padding-left: 92px; font-size: 12px; color: var(--vscode-descriptionForeground); }
 .monaco-workbench.rb-workbench .rb-pd-scope { display: flex; align-items: center; gap: 8px; }
@@ -9386,7 +9397,7 @@
 .monaco-workbench.rb-workbench .rb-processes-none > .codicon { color: var(--vscode-testing-iconPassed, #4f9e5b); }
 /* The Presentation Assistant names each action near the bottom of the window. */
 .monaco-workbench.rb-workbench .rb-presentation-assistant { position: fixed; z-index: 2600; left: 50%; bottom: 44px; display: flex; align-items: center; gap: 12px; box-sizing: border-box; height: 57px; max-width: 90vw; padding: 0 20px; transform: translateX(-50%); border-radius: 8px; background: var(--vscode-button-background); color: var(--vscode-button-foreground); white-space: nowrap; pointer-events: none; }
-.monaco-workbench.rb-workbench .rb-presentation-name { font-size: 24px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
+.monaco-workbench.rb-workbench .rb-presentation-name { font-size: 24px; font-weight: 600; line-height: 34px; overflow: hidden; text-overflow: ellipsis; }
 .monaco-workbench.rb-workbench .rb-presentation-key { font-size: 16px; }
 /* Power Save Mode leaves out what is found in the background. */
 .monaco-workbench.rb-workbench.rb-power-save .monaco-editor :is(.squiggly-error, .squiggly-warning, .squiggly-info, .squiggly-hint) { background: none; border-bottom: 0; }

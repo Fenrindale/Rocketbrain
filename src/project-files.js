@@ -93,12 +93,16 @@ const copyForm = (targets, { name, folder }) => ({ kind: 'form', title: 'Copy', 
   folder: { value: shownPath(folder), choices: [], caption: 'To directory:', hint: true }, open: !targets.some(target => target.directory) });
 
 /** The rows of Copy Path/Reference… for one row of the tree. */
-function pathRows(target, { folder }) {
+/** The rows of the Copy window; line is that of the caret when an editor asks, repository the folder of the Git repository. */
+function pathRows(target, { folder, line, repository } = {}) {
   const relative = (root, file) => path.relative(root, file).split(path.sep).join('/') || '.';
-  const content = relative(folder, target.file), source = target.sourceRoot && contained(target.sourceRoot, target.file) ? relative(target.sourceRoot, target.file) : undefined;
+  const content = folder && relative(folder, target.file), source = target.sourceRoot && contained(target.sourceRoot, target.file) ? relative(target.sourceRoot, target.file) : undefined;
+  const places = [...line ? [{ id: 'line', label: 'Path with Line Number', detail: `${source ?? content ?? [path.basename(path.dirname(target.file)), path.basename(target.file)].join('/')}:${line}` }] : [],
+    ...content ? [{ id: 'content', label: 'Path from Content Root', detail: content }] : [], ...source ? [{ id: 'source', label: 'Path from Source Root', detail: source }] : [],
+    ...repository && contained(repository, target.file) ? [{ id: 'repository', label: 'Path From Repository Root', detail: relative(repository, target.file) }] : []];
+  if (places.length) places[0].separator = true;
   return [{ id: 'absolute', label: 'Absolute Path', shortcut: 'Ctrl+Shift+C', detail: shownPath(target.file) }, { id: 'name', label: 'File Name', detail: path.basename(target.file) },
-    { id: 'content', label: 'Path from Content Root', detail: content, separator: true }, ...source ? [{ id: 'source', label: 'Path from Source Root', detail: source }] : [],
-    { id: 'reference', label: 'Copy Reference', detail: target.kind === 'type' ? qualified(target) : target.kind === 'package' ? target.packageName : content, separator: true }];
+    ...places, { id: 'reference', label: 'Copy Reference', detail: line ? '' : target.kind === 'type' ? qualified(target) : target.kind === 'package' ? target.packageName : content, separator: true }];
 }
 
 // ---- Edits of the Java engine ----

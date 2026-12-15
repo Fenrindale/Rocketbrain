@@ -1,0 +1,65 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs/promises');
+const os = require('node:os');
+const path = require('node:path');
+const { readSourceFile, readSourceUrl } = require('../src/db/data-source-url');
+const { createQueryFile, kindOfDatabase } = require('../src/db/database-files');
+
+test('a URL fills the fields of its driver and names the source after the database and the host', () => {
+  const values = (engine, url) => { const { values, name } = readSourceUrl(engine, url); return { ...values, name }; };
+  assert.deepEqual(values('postgresql', 'jdbc:postgresql://localhost:5433/shop'), { host: 'localhost', port: 5433, database: 'shop', name: 'shop@localhost' });
+  assert.deepEqual(values('postgresql', 'postgres://sam@db.example/shop?sslmode=disable'), { host: 'db.example', port: 5432, database: 'shop', user: 'sam', name: 'shop@db.example' });
+  assert.deepEqual(values('mysql', 'jdbc:mysql://127.0.0.1'), { host: '127.0.0.1', port: 3306, name: '@127.0.0.1' });
+  assert.deepEqual(values('mariadb', 'jdbc:mariadb://[::1]:3307/shop'), { host: '::1', port: 3307, database: 'shop', name: 'shop@::1' });
+  assert.deepEqual(values('sqlserver', 'jdbc:sqlserver://host\\SQLEXPRESS:1444;databaseName=shop;user=sam'), { host: 'host', port: 1444, database: 'shop', user: 'sam', instance: 'SQLEXPRESS', name: 'shop@host' });
+  assert.deepEqual(values('oracle', 'jdbc:oracle:thin:@host:1521:ORCL'), { host: 'host', port: 1521, connectionType: 'sid', sid: 'ORCL', name: 'ORCL@host' });
+  assert.deepEqual(values('oracle', 'jdbc:oracle:thin:@//host:1522/shop.example'), { host: 'host', port: 1522, connectionType: 'service', service: 'shop.example', name: 'shop.example@host' });
+  assert.deepEqual(values('h2', 'jdbc:h2:tcp://localhost/~/shop'), { host: 'localhost', port: 9092, database: '~/shop', connectionType: 'remote', name: '~/shop@localhost' });
+  assert.deepEqual(values('h2', 'jdbc:h2:file:C:/data/shop;MODE=MySQL'), { connectionType: 'embedded', file: 'C:/data/shop', name: 'shop' });
+  assert.deepEqual(values('hsqldb', 'jdbc:hsqldb:hsql://localhost/shop'), { host: 'localhost', port: 9001, database: 'shop', connectionType: 'remote', name: 'shop@localhost' });
+  assert.deepEqual(values('derby', 'jdbc:derby://localhost:1527/shop;create=true'), { host: 'localhost', port: 1527, database: 'shop', connectionType: 'remote', name: 'shop@localhost' });
+  assert.deepEqual(values('cockroach', 'jdbc:postgresql://localhost:26257/defaultdb'), { host: 'localhost', port: 26257, database: 'defaultdb', name: 'defaultdb@localhost' });
+  assert.deepEqual(values('clickhouse', 'jdbc:ch:http://localhost:8123/shop'), { host: 'localhost', port: 8123, database: 'shop', name: 'shop@localhost' });
+  assert.deepEqual(values('sqlite', 'jdbc:sqlite:C:\\data\\shop.sqlite'), { file: 'C:\\data\\shop.sqlite', name: 'shop.sqlite' });
+});
+
+test('a password in the URL is left out and said', () => {
+  for (const [engine, url] of [['postgresql', 'postgres://sam:hidden@localhost/shop'], ['mysql', 'jdbc:mysql://localhost/shop?user=sam&password=hidden'], ['sqlserver', 'jdbc:sqlserver://localhost;password=hidden'], ['oracle', 'jdbc:oracle:thin:sam/hidden@host:1521:ORCL'], ['derby', 'jdbc:derby:C:/shop;password=hidden']]) {
+    const found = readSourceUrl(engine, url);
+    assert.equal(found.secret, true, url);
+    assert.doesNotMatch(JSON.stringify(found), /hidden/, url);
+  }
+});
+
+test('a URL of another driver or without a host is refused', () => {
+  for (const [engine, url] of [['mysql', 'jdbc:postgresql://localhost/shop'], ['postgresql', 'jdbc:postgresql://'], ['postgresql', 'jdbc:postgresql://localhost:99999/shop'], ['h2', 'jdbc:h2:mem:shop'], ['oracle', 'jdbc:oracle:thin:nowhere'], ['sqlite', '']])
+    assert.throws(() => readSourceUrl(engine, url), error => error.code === 'ROCKETBRAIN_DIALOG', url);
+});
+
+test('a path becomes the file or the directory of its driver', () => {
+  assert.deepEqual(readSourceFile('h2', 'C:\\data\\shop.mv.db'), { values: { connectionType: 'embedded', file: 'C:\\data\\shop' }, secret: false, name: 'shop.mv.db' });
+  assert.deepEqual(readSourceFile('hsqldb', 'C:/data/shop.script').values, { connectionType: 'embedded', path: 'C:/data/shop' });
+  assert.deepEqual(readSourceFile('duckdb', 'C:/data/shop.duckdb').values, { file: 'C:/data/shop.duckdb' });
+  assert.throws(() => readSourceFile('postgresql', 'C:/data/shop'), /does not open files/);
+});
+
+test('database files are known by their content, and a query file never replaces another', async t => {
+  const folder = await fs.mkdtemp(path.join(os.tmpdir(), 'rocketbrain-files-'));
+  t.after(() => fs.rm(folder, { recursive: true, force: true }));
+  const write = async (name, data) => { const file = path.join(folder, name); await fs.writeFile(file, data); return file; };
+  assert.equal(await kindOfDatabase(await write('a.bin', Buffer.concat([Buffer.from('SQLite format 3\0'), Buffer.alloc(84)]))), 'SQLite');
+  assert.equal(await kindOfDatabase(await write('b.bin', Buffer.concat([Buffer.alloc(8), Buffer.from('DUCK'), Buffer.alloc(20)]))), 'DuckDB');
+  assert.equal(await kindOfDatabase(await write('c.mv.db', 'H:2,block:0')), 'H2');
+  assert.equal(await kindOfDatabase(await write('d.script', 'SET DATABASE UNIQUE NAME D')), 'HSQLDB');
+  assert.equal(await kindOfDatabase(await write('e.txt', 'hello')), undefined);
+  await fs.mkdir(path.join(folder, 'derby')); await write(path.join('derby', 'service.properties'), '');
+  assert.equal(await kindOfDatabase(path.join(folder, 'derby')), 'Apache Derby');
+  assert.equal(await kindOfDatabase(path.join(folder, 'missing')), undefined);
+  assert.equal(path.basename(await createQueryFile({ name: 'Query', folder })), 'Query.sql');
+  await assert.rejects(createQueryFile({ name: 'Query.sql', folder }), /already exists/);
+  await assert.rejects(createQueryFile({ name: '..\\x', folder }), /valid file name/);
+  await assert.rejects(createQueryFile({ name: 'x', folder: path.join(folder, 'none') }), /existing directory/);
+});

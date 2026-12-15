@@ -1773,7 +1773,7 @@ test('Java Home opens centered Quick Switch and empty Recent popups', async () =
   await home.commands.executeCommand('rocketbrain.desktop.homeRecentFiles');
   await flush();
   assert.equal(popup(), undefined);
-  assert.ok(home.root.children.some(child => child.className === 'rb-switcher rb-recent-files'),
+  assert.ok(home.root.children.some(child => child.className === 'rb-switcher rb-recent-files show-file-icons'),
     'outside Home, Ctrl+E opens the Recent Files of a project even before it has a folder');
 
   const css = fs.readFileSync(path.join(__dirname, '../desktop/workbench/rocketbrainWorkbench.css'), 'utf8');
@@ -1799,7 +1799,7 @@ test('Java project Recent Files uses real editor history, skips stale files, and
       async exists(resource) { return resource !== missing; } },
   };
   const workbench = createWorkbench('intellij', false, 1, [], settings);
-  const popup = () => workbench.root.children.find(child => child.className === 'rb-switcher rb-recent-files');
+  const popup = () => workbench.root.children.find(child => child.className === 'rb-switcher rb-recent-files show-file-icons');
   const key = (value, more = {}) => workbench.windowListeners.get('keydown')({ key: value,
     preventDefault() {}, stopImmediatePropagation() {}, ...more });
   const lists = () => popup().children.find(child => child.className === 'rb-switcher-body').children;
@@ -2046,7 +2046,7 @@ test('Java project Recent popups remain empty for absent history and failed file
   const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
   const popup = () => workbench.root.querySelector('.rb-home-popup-backdrop');
   await workbench.commands.executeCommand('rocketbrain.desktop.homeRecentFiles');
-  const files = workbench.root.children.find(child => child.className === 'rb-switcher rb-recent-files');
+  const files = workbench.root.children.find(child => child.className === 'rb-switcher rb-recent-files show-file-icons');
   assert.ok(descendants(files).some(element => element.textContent === 'No recent files'));
   workbench.windowListeners.get('keydown')({ key: 'Escape', preventDefault() {}, stopImmediatePropagation() {} });
   settings.activeEditor = { resource: greeter };
@@ -3674,7 +3674,7 @@ test('Code, Refactor, Build and Tools main menus follow the recorded IntelliJ ID
   assert.equal(workbench.menuKeys().get('rocketbrain.desktop.reformat'), 'ctrl+alt+l');
   assert.equal(workbench.menuKeys().get('rocketbrain.java.generateMembers'), 'alt+insert');
   // A row the original shows without a shortcut, such as Edit > Copy Path/Reference…, shows none.
-  assert.equal(workbench.menuKeys().get('rocketbrain.desktop.copyActiveFilePath'), '');
+  assert.equal(workbench.menuKeys().get('rocketbrain.project.copyEditorPath'), '');
   assert.ok(ids(code).includes('rocketbrain.java.implementMethods'));
   assert.ok(ids(code).includes('rocketbrain.java.overrideMethods'));
   assert.ok(ids(refactor).includes('rocketbrain.java.changeSignature'));

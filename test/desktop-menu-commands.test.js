@@ -15,7 +15,7 @@ const services = ['ICodeEditorService', 'ILanguageService', 'IModelService', 'IC
 const contents = `${services.map(name => `export const ${name} = '${name}';`).join('\n')}
 export const getZoomLevel = () => globalThis.zoomLevel ?? 0, onDidChangeZoomLevel = () => ({ dispose() {} }), getIconClasses = () => ['file-icon'];
 export class StandardKeyboardEvent { constructor(event) { this.target = event.target; this.key = event.key; } }
-export const EditorZoom = { setZoomLevel() {} }, EndOfLineSequence = { LF: 0, CRLF: 1 }, TextDirection = { LTR: 0, RTL: 1 }, FoldingController = { get: () => null };
+export const EditorZoom = { setZoomLevel() {} }, EndOfLineSequence = { LF: 0, CRLF: 1 }, TextDirection = { LTR: 0, RTL: 1 }, FoldingController = { get: () => globalThis.folds && { getFoldingModel: async () => globalThis.folds } }, EditorExtensionsRegistry = { getEditorActions: () => [{ id: 'editor.action.someEdit', label: 'Some Edit' }] };
 export const ConfigurationTarget = { USER: 2, MEMORY: 8 }, GroupDirection = { UP: 0, DOWN: 1, LEFT: 2, RIGHT: 3 }, EncodingMode = { Encode: 0 }, ContextKeyExpr = { deserialize: text => text };
 export const MenuRegistry = { own: new Map(), addCommand(item) { this.own.set(item.id, item); return { dispose: () => this.own.delete(item.id) }; }, getCommand(id) { return this.own.get(id); } };
 export const CommandsRegistry = { registerCommand(id, run) { (globalThis.rbCommands ??= {})[id] = run; return { dispose() { delete globalThis.rbCommands[id]; } }; } };
@@ -95,7 +95,7 @@ async function connect(page, kind = 'run') {
     const services = { IContextKeyService: { createKey(name, value) { keys[name] = value; return { get: () => keys[name], set(next) { keys[name] = next; } }; } },
       IConfigurationService: { getValue: key => key === 'editor' ? { lineNumbers: 'on', glyphMargin: true, guides: { indentation: true }, fontSize: 13, lineHeight: 0 } : settings[key], updateValue(key, value) { settings[key] = value; }, onDidChangeConfiguration: event },
       IEditorService: { activeEditor: { resource: uri, isReadonly: () => false }, onDidActiveEditorChange: event }, IEditorGroupsService: { activeGroup: {} }, ITextFileService: { files: { get: () => ({ getEncoding: () => 'utf8', setEncoding: encoding => calls.push(encoding) }), onDidChangeEncoding: event, onDidChangeDirty: event } },
-      ICodeEditorService: { getActiveCodeEditor: () => editor, getFocusedCodeEditor: () => null, listCodeEditors: () => [editor], onCodeEditorAdd: event }, IKeybindingService: { softDispatch: () => ({ commandId: null }), lookupKeybinding: () => undefined }, ICommandService: { onDidExecuteCommand: event } };
+      ICodeEditorService: { getActiveCodeEditor: () => editor, getFocusedCodeEditor: () => null, listCodeEditors: () => [editor], onCodeEditorAdd: event }, IKeybindingService: { softDispatch: own => ({ commandId: { d: 'editor.action.duplicateSelection', e: 'rocketbrain.desktop.homeRecentFiles', s: 'editor.action.someEdit', ArrowLeft: 'cursorLeft' }[own.key] ?? null }), resolveKeyboardEvent: own => ({ getLabel: () => `Ctrl+${own.key.toUpperCase()}` }), lookupKeybinding: () => undefined }, ICommandService: { onDidExecuteCommand: event } };
     window.run = async (id, ...args) => rbCommands[id] ? rbCommands[id]({ get: name => services[name] }, ...args) : void calls.push([id, ...args].join(' '));
     const own = tool && { element: tool, side: 'bottom', kind, viewMode: 'dock-pinned', viewModes: ['dock-pinned', 'float'], setViewMode: mode => calls.push(mode), move: side => calls.push(side) };
     window.made = menu.connectMenuCommands({ root, run: window.run, say: text => calls.push(text), tool: () => own, sides: () => ({ left: true, right: true }), hideSide: side => calls.push(`hide ${side}`), maximize: side => calls.push(`maximize ${side}`),
@@ -120,8 +120,9 @@ test('the editor rows, words, Power Save Mode and the two windows of the Window 
   await run('editor.lineNumbers'); await run('editor.resetFonts'); assert.deepEqual(await page.evaluate(() => [look.lineNumbers, look.fontSize]), ['on', 13]);
   const typed = async id => { await run(id); return page.evaluate(() => text); };
   assert.equal(await typed('expandWord'), 'shape Sharp shape'); assert.equal(await typed('expandWord'), 'shape Sharp sha', 'what was typed comes back after the last word');
-  await run('file.addBom'); await run('file.crlf'); await run('fold.allToLevel2'); await run('reformat');
-  assert.deepEqual(await page.evaluate(() => calls.splice(0)), ['utf8bom', 'eol 1', 'editor.unfoldAll', 'editor.foldLevel3', 'editor.action.formatDocument']);
+  await run('file.addBom'); await run('file.crlf'); await run('reformat');
+  await page.evaluate(() => { const all = [[1, true], [2, false], [3, false], [4, true]].map(([level, isCollapsed]) => ({ level, isCollapsed })); window.folds = { getRegionsInside: (_, filter) => all.filter(region => filter(region, region.level)), toggleCollapseState: list => calls.push(`folds ${list.map(region => region.level)}`) }; }); await run('fold.allToLevel2');
+  assert.deepEqual(await page.evaluate(() => calls.splice(0)), ['utf8bom', 'eol 1', 'editor.action.formatDocument', 'folds 1,3']);
   await run('powerSave'); assert.deepEqual(await page.evaluate(() => [settings['problems.visibility'], settings['editor.codeLens'], keys['rocketbrain.powerSave'], calls.length]), [false, false, true, 1]);
   await run('powerSave'); assert.equal(await page.evaluate(() => settings['problems.visibility']), undefined);
   await run('processes.show'); const box = await page.locator('.rb-processes').boundingBox(); assert.deepEqual([box.width, box.height, box.x + box.width], [300, 139, 1291]);
@@ -131,5 +132,7 @@ test('the editor rows, words, Power Save Mode and the two windows of the Window 
   assert.equal(await page.locator('.rb-processes-name').textContent(), 'Building again'); assert.equal(await page.locator('.rb-processes-bar > span').evaluate(bar => bar.style.width), '40%'); await run('presentationAssistant'); await shot('processes');
   await page.getByRole('button', { name: 'Cancel Building again' }).click(); await page.evaluate(() => window.job); assert.match(await page.locator('.rb-processes').textContent(), /Nothing is running/);
   assert.deepEqual(await page.locator('.rb-presentation-assistant').evaluate(element => [element.getBoundingClientRect().height, element.textContent]), [57, 'Presentation Assistant']);
+  // Keys show the name of their main menu row, or the one Code OSS gives.
+  for (const [key, shown] of [['d', 'Duplicate Linevia Ctrl+D'], ['e', 'Recent Filesvia Ctrl+E'], ['s', 'Some Editvia Ctrl+S'], ['ArrowLeft', 'Some Editvia Ctrl+S']]) { await page.keyboard.press(key); assert.equal(await page.locator('.rb-presentation-assistant').textContent(), shown); }
   await page.evaluate(() => made.dispose()); assert.equal(await page.locator('.rb-processes, .rb-presentation-assistant').count(), 0); assert.deepEqual(errors, []);
 });

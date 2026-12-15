@@ -584,7 +584,7 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
    const id=randomUUID();
    const provider=providerFor(driverId);
    const name=userJdbcEntryAvailable(provider,driverAdapter,customJdbcAdapter)
-    ?provider.name:'New JDBC Driver';
+    ?provider.name:'User Driver';
    driverDrafts.set(id,{profile:{id,name,driverClass:'',jar:'',
     libraries:[],urlTemplate:'',user:''},revision:null,created:true,dirty:true,test:null,
     selectedVersion:null,versions:[]});

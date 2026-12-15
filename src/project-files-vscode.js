@@ -330,11 +330,34 @@ function registerProjectFiles(context, vscode, { project, projectView, java, get
     if (result) await execute(CLIPBOARD, { action: 'clear' });
     return result;
   }
+  async function repositoryOf(file) {
+    try {
+      const extension = vscode.extensions?.getExtension?.('vscode.git');
+      const git = (extension?.isActive ? extension.exports : await extension?.activate?.())?.getAPI?.(1);
+      return git?.getRepository?.(vscode.Uri.file(file))?.rootUri?.fsPath;
+    } catch { return undefined; }
+  }
+  // The same window for the file of the editor, with the line of the caret. It stands in both modes.
+  async function copyEditorPath(given) {
+    const front = vscode.window.activeTextEditor, uri = localUri(given) ? given : front ? front.document.uri : vscode.window.tabGroups?.activeTabGroup?.activeTab?.input?.uri;
+    const editor = front && String(front.document.uri) === String(uri) ? front : undefined;
+    if (!localUri(uri)) return;
+    const [target] = await targetsOf([{ file: path.normalize(uri.fsPath), directory: false }], await sourceRoots().catch(() => []));
+    const rows = pathRows(target, { folder: folderOf(target.file), line: (editor?.selection?.active?.line ?? 0) + 1, repository: await repositoryOf(target.file) });
+    const answer = await ask({ kind: 'paths', title: 'Copy', paths: rows });
+    if (!answer) return;
+    const language = editor?.document.languageId, text = answer.action === 'reference' ? rows.find(row => row.id === 'line').detail : rows.find(row => row.id === answer.action)?.detail;
+    if (answer.action === 'reference' && language === 'java') return execute('rocketbrain.java.copyReference');
+    if (!text) return;
+    await vscode.env.clipboard.writeText(text);
+    return text;
+  }
   async function copyPath(item, items) {
     if (disposed || getMode() === 'database') return;
     const entries = entriesOf(item, items), targets = entries.length ? await targetsOf(entries, await sourceRoots()) : [];
     if (!targets.length) return;
-    const rows = targets.map(target => pathRows(target, { folder: folderOf(target.file) })), answer = await ask({ kind: 'paths', title: 'Copy', paths: rows[0] });
+    const roots = await Promise.all(targets.map(target => repositoryOf(target.file)));
+    const rows = targets.map((target, at) => pathRows(target, { folder: folderOf(target.file), repository: roots[at] })), answer = await ask({ kind: 'paths', title: 'Copy', paths: rows[0] });
     if (!answer) return;
     const text = rows.map(list => list.find(row => row.id === answer.action)?.detail).filter(Boolean).join('\n');
     await vscode.env.clipboard.writeText(text);
@@ -357,6 +380,7 @@ function registerProjectFiles(context, vscode, { project, projectView, java, get
   command('rocketbrain.project.copyFiles', take(false));
   command('rocketbrain.project.pasteFiles', paste);
   command('rocketbrain.project.copyPathReference', copyPath);
+  command('rocketbrain.project.copyEditorPath', copyEditorPath);
   const first = run => async (item, items) => { const [entry] = entriesOf(item, items); if (entry) return run(entry); };
   command('rocketbrain.project.openInExplorer', first(entry => execute('revealFileInOS', vscode.Uri.file(entry.file))));
   command('rocketbrain.project.openInApplication', first(entry => vscode.env.openExternal(vscode.Uri.file(entry.file))));

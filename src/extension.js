@@ -231,7 +231,7 @@ async function activate(context) {
     { database, dbConnections, schemaCatalog, getMode: () => workspaceMode,
       diagnosticsStorage: context.globalStorageUri?.fsPath });
   const databaseSearch = require('./db/unified-search-vscode').registerUnifiedSearch(context, vscode, { database, objectSources, schemaCatalog, desktop });
-  const explainPlans=require('./db/explain-plan-vscode').registerExplainPlans(context,vscode,{database});
+  const explainPlans=require('./db/explain-plan-vscode').registerExplainPlans(context,vscode,{database,outputOnly:desktop});
   let localSqlAssistant, sqlProposalReview;
   if (allows('sqlAssistant')) {
     localSqlAssistant = require('./db/local-sql-assistant-vscode').registerLocalSqlAssistant(context, vscode, database);

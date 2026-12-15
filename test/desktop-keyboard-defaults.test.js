@@ -408,8 +408,7 @@ test('Project Enter, Shift+Enter and Space resolve through the native desktop ke
     const specialConsole = { ...special, 'rocketbrain.project.specialConsoleSelected': true };
     assert.equal(resolved('shift+f6', specialConsole), 'rocketbrain.project.renameSpecialConsole');
     assert.equal(resolved('delete', specialConsole), 'rocketbrain.project.deleteSpecialConsole');
-    assert.notEqual(resolved('alt+left', { ...file, 'rocketbrain.project.groupTabs': 'true' }),
-      'rocketbrain.project.previousView');
+    assert.equal(resolved('alt+left', { ...file, 'rocketbrain.project.groupTabs': 'true' }), 'rocketbrain.project.previousView');
     for (const state of [
       { ...file, focusedView: 'rocketbrain.gradleProjects' },
       { ...file, inputFocus: true },

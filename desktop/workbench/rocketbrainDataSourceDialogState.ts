@@ -2,6 +2,9 @@ export interface ConnectionTestDiagnostics {
 	dbms: string; message: string; endpoint?: string; serverVersion?: string; sqlState?: string; code?: string;
 }
 
+// How Data Sources and Drivers opens: on a source, with a new one (of a driver, from a URL or from a file), or on another section.
+export interface DataSourcesStart { selectedId?: string; engine?: string; startAdd?: boolean; startDuplicate?: boolean; importFromClipboard?: boolean; url?: string; file?: string; section?: string; addDriver?: boolean }
+
 export interface DataSourceDialogState {
 	sessionId?: string;
 	autoConsoleProfileIds?: string[];

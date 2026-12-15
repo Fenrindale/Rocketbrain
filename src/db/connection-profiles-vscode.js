@@ -10,6 +10,7 @@ const { createProfileTree, registerProfileCatalogViewer, sessionDescription } = 
 const { isConsoleSource, openSelectedExplorerDefaultConsole } = require('./explorer-default-console');
 const { openProviderDefaultConsole, providerDefaultConsoleType } = require('./provider-default-console');
 const { createDataSourceDialogSession } = require('./data-source-dialog-session');
+const { readSourceFile, readSourceUrl } = require('./data-source-url');
 const { parseDataSourceSnippet } = require('./datagrip-project-files');
 const { createDataSourceTemplates } = require('./data-source-templates');
 const { safeJdbcError } = require('./jdbc-safe-error');
@@ -744,8 +745,28 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
     return connected;
    }
   });
+  let notice;
+  try{
+   // The rows of New: a source from a URL or a file, and the window on another of its sections.
+   if(options?.url!==undefined||options?.file!==undefined){
+    trusted();
+    const row=session.snapshot().selected;
+    if(!row?.engine)throw Error('This driver cannot be set up from a URL or a file yet.');
+    const found=options.url!==undefined?readSourceUrl(row.engine,options.url):readSourceFile(row.engine,options.file);
+    const taken=new Set(session.snapshot().dataSources.filter(item=>item.id!==row.profile.id).map(item=>item.name.toLocaleLowerCase()));
+    let name=found.name.slice(0,120),number=2;
+    while(taken.has(name.toLocaleLowerCase()))name=`${found.name.slice(0,110)} [${number++}]`;
+    await session.dispatch({action:'edit',values:{...found.values,name}});
+    if(found.secret)notice={kind:'url',message:'The password in the URL was left out. Enter it in Password.'};
+   }
+   if(['Drivers','Data Source Templates','DDL Mappings'].includes(options?.section)){
+    await session.dispatch({action:'section',value:options.section});
+    if(options.section==='Drivers'&&options.addDriver===true)await session.dispatch({action:'driverAdd'});
+   }
+  }catch(error){session.dispose();throw error;}
   dialogSessions.set(sessionId,session);
-  return {sessionId,...session.snapshot()};
+  const opened=session.snapshot();
+  return {sessionId,...opened,problem:opened.problem??notice??null};
  });
  command('rocketbrain.connections.dialogAction',async request=>{
   if(closed)throw Error('Connection management is closed.');
