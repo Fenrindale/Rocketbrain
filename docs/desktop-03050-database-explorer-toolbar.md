@@ -54,4 +54,25 @@ New, Open SQL Console, Refresh Connections, Show Query Results, Search SQL Files
 
 ## 설치본 결과
 
-(설치본을 확인한 뒤에 쓴다.)
+첫 빌드(CI 49468220684)를 설치해 네 가지 결함을 찾았다. 고친 빌드(CI 49474413095, 0cabfd99)를 새 폴더에 설치하고 해시를 맞춰 본 뒤 다시 눌러 보았다.
+
+Database 모드(MariaDB 11.4)
+
+- 단추 순서는 기록과 같고 더보기 단추가 없다. 연결하기 전과 뒤에 세로줄이 그대로 있고, Schema Catalog 칸은 나타나지 않는다.
+- 고른 행이 없으면 New, Data Sources…, View Options만 켜진다. 데이터 소스를 고르면 Refresh, Deactivate, Jump to Query Console…이 켜진다.
+- 연결되지 않은 소스에서 Refresh를 누르면 연결된다.
+- View Options에서 Filter, View in Groups, Show Elements, Node Details 메뉴가 열린다.
+- 첫 빌드에서 확인한 것: Data Sources…는 창을 열고, Jump to Query Console…은 고른 소스의 콘솔 목록을, Edit Data는 테이블을, DDL은 테이블의 SQL을 연다. Deactivate는 연결을 끊는다.
+
+Java 모드(`_local/qa-0303/mvn-tests`, JUnit 4.13.2)
+
+- 프로젝트를 열고 테스트를 한 번도 돌리지 않아도 `src`의 메뉴에 Run 'All Tests'가 있다. pom.xml에는 없다.
+- `src`에서 Ctrl+Shift+F10을 누르면 루트 콘솔에 출력, 무시한 이유, 두 실패가 이어서 나온다.
+- 루트를 고른 채 두 `<Click to see difference>`를 차례로 누르면 8과 12, seven과 n7의 비교가 두 열로 열린다.
+
+다른 점(다음 버전에서 다룬다)
+
+- 테스트가 찍은 줄(checking zero)이 그 테스트 자리가 아니라 콘솔의 맨 위에 있다.
+- 비교를 열 때마다 탭이 하나씩 늘어난다.
+- New는 DataGrip의 메뉴가 아니라 검색 칸이 있는 목록으로 열린다.
+- MySQL이나 MariaDB 소스가 연결되지 않았으면 View Options는 안내만 보인다.
