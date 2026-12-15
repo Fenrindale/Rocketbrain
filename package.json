@@ -2,7 +2,7 @@
   "name": "rocketbrain",
   "displayName": "Rocketbrain",
   "description": "Independent Java/Spring and MySQL/MariaDB workbench with reviewed Java refactoring, project/build/run tools and database authoring.",
-  "version": "0.305.162",
+  "version": "0.305.163",
   "repository": { "type": "git", "url": "https://github.com/Fenrindale/Rocketbrain.git" },
   "homepage": "https://github.com/Fenrindale/Rocketbrain",
   "bugs": { "url": "https://github.com/Fenrindale/Rocketbrain/issues" },
@@ -1699,6 +1699,9 @@
       },
       { "command": "rocketbrain.java.runContextConfiguration", "title": "Run Current Java Context", "category": "Rocketbrain", "enablement": "rocketbrain.workspaceMode == intellij && isWorkspaceTrusted" },
       { "command": "rocketbrain.java.runTestAtContext", "title": "Run Test at Caret", "category": "Rocketbrain", "enablement": "rocketbrain.workspaceMode == intellij && editorLangId == java && isWorkspaceTrusted && !inDebugMode" },
+      { "command": "rocketbrain.java.runProjectTests", "title": "Run Tests Under Project Item", "category": "Rocketbrain", "enablement": "rocketbrain.workspaceMode == intellij && isWorkspaceTrusted" },
+      { "command": "rocketbrain.java.debugProjectTests", "title": "Debug Tests Under Project Item", "category": "Rocketbrain", "enablement": "rocketbrain.workspaceMode == intellij && isWorkspaceTrusted" },
+      { "command": "rocketbrain.java.coverageProjectTests", "title": "Run Tests Under Project Item with Coverage", "category": "Rocketbrain", "enablement": "rocketbrain.workspaceMode == intellij && isWorkspaceTrusted" },
       { "command": "rocketbrain.java.debugContextConfiguration", "title": "Debug Current Java Context", "category": "Rocketbrain", "enablement": "rocketbrain.workspaceMode == intellij && isWorkspaceTrusted" },
       {
         "command": "rocketbrain.java.workbench.stop",

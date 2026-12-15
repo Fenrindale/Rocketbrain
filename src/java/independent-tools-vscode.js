@@ -68,6 +68,9 @@ function registerIndependentJavaTools(context, vscode, { java, desktop, backgrou
   // Test runs show in the Run window, as in IntelliJ IDEA.
   const testRunner = desktop && testing && runs && register('Java test runner', () =>
     require('./test-runner-vscode').registerTestRunner(vscode, { testing, processes: runs.processes }));
+  // The Project view runs the tests under a folder or a class file.
+  const projectTests = desktop && testing && register('Java Project view tests', () =>
+    require('./project-tests-vscode').registerProjectTests(vscode, { testing }));
   contextLaunch = desktop && register('Java context launch', () =>
     require('./context-launch-vscode').registerJavaContextLaunch(vscode,
       { java, testing, getMode, temporaryConfigurations: temporaryRuns, selection: runSelection, runs }));
@@ -76,7 +79,7 @@ function registerIndependentJavaTools(context, vscode, { java, desktop, backgrou
 
   const tools = { debugWindow, temporaryRuns, runSelection, runs, runWidget, runTools, fx, inspections, sourceAnalysis,
     jvmDiagnostics, navigation, editing, utilities, springRegistration,
-    springProjects, testing, testRunner, contextLaunch };
+    springProjects, testing, testRunner, projectTests, contextLaunch };
   registrations.set(context, tools);
   if (failures.length) {
     try {

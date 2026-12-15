@@ -128,7 +128,13 @@ test('Rerun, Rerun Failed Tests and Run on a row start the tests they name, and 
       [['native-calc'], 'CalcTest', true]]);
     testing.snapshot = () => ({ state: 'ready', projects: [project], tests: [] });
     await assert.rejects(act({ id: live, action: 'rerunFailed' }), /The tests changed/);
-    testing.snapshot = () => ({ state: 'stale', projects: [project], tests: [] });
+    // Tests marked out of date by a run are discovered again first.
+    let state = 'stale';
+    testing.snapshot = () => ({ state, projects: [project], tests: discovered.map(([data, nativeId]) => ({ ...data, projectId: 'one', nativeId })) });
+    testing.discover = async () => { state = 'ready'; };
+    await act({ id: live, action: 'rerunFailed', settings: { nonStarted: false } });
+    assert.deepEqual([state, ran.at(-1).includeIds], ['ready', ['native-doubles']]);
+    state = 'running';
     await assert.rejects(act({ id: live, action: 'rerun' }), /Refresh Java test discovery/);
   } finally { runner.dispose(); store.dispose(); }
 });

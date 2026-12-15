@@ -464,6 +464,8 @@ const newBindings = [
   ['ctrl+f9', 'rocketbrain.java.workbench.build', javaWorkspace],
   ['ctrl+shift+f9', 'rocketbrain.java.workbench.rebuildProject', javaWorkspace + ' && !inDebugMode'],
   ['ctrl+shift+f10', 'rocketbrain.java.runContextConfiguration', javaContextLaunch],
+  // On a Project view row that holds tests, as its Run row shows.
+  ['ctrl+shift+f10', 'rocketbrain.java.runProjectTests', javaWorkspace + ' && focusedView == rocketbrain.project && rocketbrain.project.tests'],
   ['shift+f10', 'rocketbrain.desktop.runSelected', javaLaunch],
   ['shift+f10', 'rocketbrain.sql.runContextConfiguration', databaseWorkspace + ' && !inDebugMode && !rocketbrain.profileConsole && editorLangId == sql && ' + editorInput],
   ['shift+f9', 'rocketbrain.desktop.debugSelected', javaLaunch],

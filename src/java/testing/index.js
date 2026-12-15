@@ -150,7 +150,7 @@ async function perform(mode,input,options={}){
   let execution;
   if(config.jdkNotice)options.onOutput?.(config.jdkNotice+'\n');
   try{
-    const args=[...config.jvmArgs,...(debug?['-agentlib:jdwp=transport=dt_socket,server=y,suspend=y,address=127.0.0.1:'+debug.port]:[]),...(coverage?['-javaagent:'+config.runtime.jacocoAgentJar+'=output=none,dumponexit=false,sessionid='+nonce]:[]),'-Dfile.encoding=UTF-8','-Dstdout.encoding=UTF-8','-Dstderr.encoding=UTF-8',...(moduleSession?.arguments||[]),'-cp',cp,'rocketbrain.testing.Runner',pathToFileURL(configFile).href];
+    const args=[...config.jvmArgs,...(debug?['-agentlib:jdwp=transport=dt_socket,server=y,suspend=y,address=127.0.0.1:'+debug.port]:[]),...(coverage?['-javaagent:'+config.runtime.jacocoAgentJar+'=output=none,dumponexit=false,sessionid='+nonce]:[]),'-Dfile.encoding=UTF-8','-Dstdout.encoding=UTF-8','-Dstderr.encoding=UTF-8','-Djunit.vintage.discovery.issue.reporting.enabled=false',...(moduleSession?.arguments||[]),'-cp',cp,'rocketbrain.testing.Runner',pathToFileURL(configFile).href];
     if(moduleSession&&args.reduce((size,arg)=>size+arg.length+3,0)>24000)throw new TestingError('MODULE_INPUT_LIMIT','The named test JVM command is too large.');
     execution=await execute(path.join(config.javaHome,'bin','java'+(process.platform==='win32'?'.exe':'')),args,{cwd:config.workingDirectory||config.workspace,env:childEnv,timeoutMs:config.timeoutMs,onOutput:options.onOutput,cancellation:abort.signal,onStarted:debug?details=>debug.onStarted({...details,port:debug.port}):undefined});
     await readEvents();await readEvents();tail+=decoder.end();if(protocolError)throw protocolError;if(tail.trim())throw new TestingError('EVENT_PROTOCOL','Java testing event file ended mid-record.');

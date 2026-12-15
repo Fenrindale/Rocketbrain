@@ -237,6 +237,23 @@ test('a test run shows the test runner of IntelliJ IDEA in its Run tab: buttons,
   await page.keyboard.press('Escape');
 }));
 
+test('a run of one test shows its class as the root without the rows of the test engines, and an ignored test shows why', browser, () => withWindows({ kind: 'run' }, async ({ page, texts, settle }) => {
+  await page.evaluate(() => {
+    const node = (id, parentId, kind, label, status, durationMs, more = {}) => ({ id, parentId, kind, label, status, durationMs, output: '', failure: null, order: Number(id.slice(1)), ...more });
+    const run = { id: 'r2', title: 'CalcTest.doublesANumber', state: 'completed', startedAt: 1000, endedAt: 1900, runningNodeId: null, output: '', nodes: [
+      node('n0', null, 'project', 'mvn-tests', 'failed', null), node('n1', 'n0', 'suite', 'JUnit Vintage', 'failed', 40, { testId: '[engine:junit-vintage]' }),
+      node('n2', 'n0', 'suite', 'JUnit Jupiter', 'passed', 1, { testId: '[engine:junit-jupiter]' }), node('n3', 'n1', 'suite', 'CalcTest', 'failed', 30, { testId: '[engine:junit-vintage]/[runner:demo.CalcTest]' }),
+      node('n4', 'n3', 'test', 'doublesANumber', 'failed', 12, { failure: { message: 'expected:<8> but was:<12>', expected: '8', actual: '12', stack: '' } }),
+      node('n5', 'n3', 'test', 'laterCase', 'skipped', 0, { reason: 'not ready' })] };
+    maker.answer({ 'rocketbrain.java.testRunner.state': { run, history: [] } });
+    window.program = maker.start('CalcTest.doublesANumber', { run: true, window: { icon: 'test', testRun: 'r2' } }); program.end();
+  });
+  await settle(); await settle();
+  assert.deepEqual(await texts('.rb-tr-row'), ['CalcTest900 ms', 'doublesANumber12 ms', 'laterCase0 ms']);
+  await page.click('.rb-tr-row:has-text("laterCase")'); await settle();
+  assert.deepEqual(await texts('.rb-dbg-line'), ['not ready', '']);
+}));
+
 test('with several programs the button opens the list under it, and the same key stops them all', browser, () => withWindows({}, async ({ page, calls, texts, settle }) => {
   await page.addScriptTag({ content: await connectBundle() });
   await page.evaluate(() => {

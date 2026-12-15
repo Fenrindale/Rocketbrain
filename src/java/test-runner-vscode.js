@@ -113,11 +113,17 @@ function registerTestRunner(vscode, { testing, processes }) {
     const at = new vscode.Position(line, 0);
     return vscode.window.showTextDocument(document, { preview: true, selection: new vscode.Range(at, at) });
   }
+  // A run marks the discovered tests as possibly out of date; they are read again before tests run from the Run window.
+  async function fresh() {
+    if (testing.snapshot().state === 'stale' && testing.discover) await testing.discover();
+    trusted();
+  }
   async function act({ id, action, nodeId, settings = {} } = {}) {
     trusted();
     if (action === 'show') { if (!store.detail(id)) throw Error('This test run is no longer kept.'); open(id, true); return true; }
     if (action === 'jump') return jump(id, nodeId, settings.sourceAtException !== false);
     if (action === 'difference') return difference(id, nodeId);
+    ended(id); await fresh();
     const run = ended(id), project = run.projects.length === 1 ? run.projects[0].label : undefined;
     if (action === 'rerun') return testing.run({ includeIds: targetsOf(run, undefined, 'all'), build: false, name: run.title });
     if (action === 'rerunFailed') return testing.run({ includeIds: targetsOf(run, undefined, 'failed', settings.nonStarted !== false), build: false, name: run.title });

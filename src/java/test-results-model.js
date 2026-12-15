@@ -9,6 +9,15 @@ const MAX_OUTPUT = 262144;
 const MAX_FAILURE = 16384;
 
 const bounded = (value, limit) => typeof value === 'string' ? value.slice(0, limit) : '';
+// The values of a failed comparison: those the runner gives, or those the message of JUnit 4 or JUnit 5 names
+// ("expected:<8> but was:<12>", "expected: <8> but was: <12>"), as IntelliJ IDEA reads them.
+function compared(error, limit) {
+  if (typeof error.expected === 'string' && typeof error.actual === 'string' && (error.expected || error.actual)) {
+    return { expected: error.expected.slice(0, limit), actual: error.actual.slice(0, limit) };
+  }
+  const found = /expected: ?<([\s\S]*)> but was: ?<([\s\S]*)>$/u.exec(String(error.message || '').trim());
+  return found ? { expected: found[1].slice(0, limit), actual: found[2].slice(0, limit) } : { expected: null, actual: null };
+}
 const nodeId = (projectId, testId) => JSON.stringify([projectId, testId]);
 const failureStatus = value => ['failed', 'error', 'errored'].includes(value);
 const skippedStatus = value => ['skipped', 'ignored', 'aborted', 'ABORTED'].includes(value);
@@ -67,25 +76,26 @@ function createTestResultsStore() {
     if (!node) return false;
     if (nativeId) node.nativeId = nativeId;
     if (event.type === 'start' || event.type === 'started') {
-      node.status = 'running';
+      node.status = 'running'; node.startedAt = Date.now();
       if (node.kind === 'test') {
         run.activeTests.delete(node.id);
         run.activeTests.set(node.id,true);
         run.runningNodeId = node.id;
       }
     }
-    else if (event.type === 'skipped') node.status = 'skipped';
+    else if (event.type === 'skipped') { node.status = 'skipped'; node.reason = bounded(event.reason, 4096) || null; }
     else if (event.type === 'finish' || event.type === 'finished') {
       const result = event.status || event.state;
       node.status = ['SUCCESSFUL', 'passed', 'succeeded'].includes(result) ? 'passed' :
         skippedStatus(result) ? 'skipped' : 'failed';
-      node.durationMs = Number.isFinite(event.durationMs) && event.durationMs >= 0 ? event.durationMs : null;
+      // The runner may give no time; then the time from its start event to this one stands for it.
+      node.durationMs = Number.isFinite(event.durationMs) && event.durationMs >= 0 ? event.durationMs : Number.isFinite(node.startedAt) ? Math.max(0, Date.now() - node.startedAt) : null;
       if (node.status === 'failed') {
         const error = event.error || event.failure || {};
         node.failure = {
           message: bounded(error.message || event.message || 'Java test failed', 2048),
           stack: bounded(error.stack, MAX_FAILURE),
-          expected: bounded(error.expected, MAX_FAILURE), actual: bounded(error.actual, MAX_FAILURE),
+          ...compared(error, MAX_FAILURE),
           frames: Array.isArray(error.frames) ? error.frames.slice(0, 20).map(frame => ({
             uri: bounded(frame.uri, 4096), line: Number.isInteger(frame.line) ? frame.line : null
           })) : []

@@ -1,0 +1,61 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const {pathToFileURL} = require('node:url');
+const {projectTestRows,registerProjectTests,rowTests,testClasses} = require('../src/java/project-tests-vscode');
+
+const app = path.resolve('/work/app'), root = path.join(app, 'src', 'test', 'java');
+const file = (...parts) => path.join(root, ...parts);
+const uri = target => pathToFileURL(target).href;
+const snapshot = (state = 'ready') => ({ state, projects: [{ id: 'one', label: 'app', workspace: app }], tests: [
+  { kind: 'container', label: 'JUnit Vintage', id: '[engine:junit-vintage]', projectId: 'one', nativeId: 'engine' },
+  { kind: 'container', label: 'CalcTest', className: 'demo.CalcTest', uri: uri(file('demo', 'CalcTest.java')), projectId: 'one', nativeId: 'calc' },
+  { kind: 'test', label: 'adds', className: 'demo.CalcTest', methodName: 'adds', uri: uri(file('demo', 'CalcTest.java')), projectId: 'one', nativeId: 'calc-adds' },
+  { kind: 'container', label: 'Inner', className: 'demo.CalcTest$Inner', uri: uri(file('demo', 'CalcTest.java')), projectId: 'one', nativeId: 'calc-inner' },
+  { kind: 'container', label: 'DeepTest', className: 'demo.deep.DeepTest', uri: uri(file('demo', 'deep', 'DeepTest.java')), projectId: 'one', nativeId: 'deep' }] });
+
+test('each folder and file with tests gets the name IntelliJ IDEA gives its run row', () => {
+  const classes = testClasses(snapshot());
+  assert.deepEqual(classes.map(item => [item.nativeId, item.root]), [['calc', root], ['deep', root]]);
+  assert.deepEqual(rowTests(classes, file('demo', 'CalcTest.java')).row, 'CalcTest');
+  assert.deepEqual([rowTests(classes, file('demo')).row, rowTests(classes, file('demo')).run], ["Tests in 'demo'", 'demo in app']);
+  assert.deepEqual([rowTests(classes, file('demo', 'deep')).row, rowTests(classes, file('demo', 'deep')).run], ["Tests in 'demo.deep'", 'demo.deep in app']);
+  assert.deepEqual([rowTests(classes, root).row, rowTests(classes, root).run], ['All Tests', 'All in app']);
+  assert.deepEqual(rowTests(classes, app).classes.map(item => item.nativeId), ['calc', 'deep']);
+  assert.equal(rowTests(classes, path.join(app, 'lib')), null);
+  const rows = new Map(projectTestRows(snapshot(), target => target));
+  assert.deepEqual([...rows.keys()], [file('demo', 'CalcTest.java'), file('demo'), root, path.dirname(root), path.join(app, 'src'), app, file('demo', 'deep', 'DeepTest.java'), file('demo', 'deep')]);
+  assert.equal(rows.get(path.join(app, 'src')), 'All Tests');
+});
+
+test('the commands run the classes under a Project row, discover again first when a run left discovery stale, and tell the workbench the rows', async () => {
+  const commands = new Map(), sent = [], ran = [], errors = [];
+  let state = 'stale';
+  const vscode = {
+    workspace: { isTrusted: true },
+    Uri: { file: target => ({ scheme: 'file', fsPath: target, toString: () => uri(target) }), parse: text => ({ scheme: 'file', fsPath: require('node:url').fileURLToPath(text) }) },
+    window: { showErrorMessage: message => errors.push(message) },
+    commands: { registerCommand: (id, action) => { commands.set(id, action); return { dispose() {} }; },
+      executeCommand: async (id, value) => { if (id === 'rocketbrain.desktop.projectFocus') return uri(file('demo')); sent.push([id, value]); return true; } } };
+  let listener;
+  const testing = { snapshot: () => snapshot(state), discover: async () => { state = 'ready'; return snapshot(state); },
+    run: async options => { ran.push(options); return { state: 'completed' }; }, onDidDiscover: next => { listener = next; return { dispose() {} }; } };
+  const tools = registerProjectTests(vscode, { testing });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(sent[0][0], 'rocketbrain.desktop.projectTests');
+  assert.deepEqual(new Map(sent[0][1].rows).get(uri(file('demo'))), "Tests in 'demo'");
+  await commands.get('rocketbrain.java.runProjectTests')({ resourceUri: { scheme: 'file', fsPath: file('demo', 'CalcTest.java') } });
+  assert.deepEqual([state, ran.at(-1)], ['ready', { includeIds: ['calc'], name: 'CalcTest' }]);
+  // Ctrl+Shift+F10 gives no row; the focused Project row is asked for.
+  await commands.get('rocketbrain.java.debugProjectTests')();
+  assert.deepEqual(ran.at(-1), { debug: true, includeIds: ['calc', 'deep'], name: 'demo in app' });
+  await commands.get('rocketbrain.java.coverageProjectTests')({ resourceUri: { scheme: 'file', fsPath: path.join(app, 'lib') } });
+  assert.deepEqual([ran.length, errors], [2, ['Rocketbrain Java: No discovered Java tests are under the selected Project item.']]);
+  // The same rows are not sent twice.
+  listener(snapshot());
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(sent.length, 1);
+  tools.dispose();
+});

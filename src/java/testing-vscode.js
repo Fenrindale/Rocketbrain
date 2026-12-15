@@ -14,6 +14,7 @@ function registerJavaTesting(context,vscode,{java,backend,backgroundTasks}={}) {
   const subscriptions=[controller,channel],items=new Map(),projects=new Map(),failed=new Set(),coverageDetails=new WeakMap();
   const operations=new Set(),testDebugger=createTestDebugger(vscode,{java});
   const testResults=createTestResultsStore();
+  const discovered=vscode.EventEmitter?new vscode.EventEmitter():null;if(discovered)subscriptions.push(discovered);
   let generation=0,dirty=true,disposed=false,busy=false,activeCancellation,lastReport=null;
   const engine=()=>backend||require('./testing');
   const trusted=()=>{if(disposed)throw new Error('Java testing is closed.');if(!vscode.workspace.isTrusted)throw new Error('Trust the workspace before loading or executing Java tests.');};
@@ -80,7 +81,7 @@ function registerJavaTesting(context,vscode,{java,backend,backgroundTasks}={}) {
         const root=controller.createTestItem('project:'+crypto.createHash('sha256').update(project.id).digest('hex'),project.label,vscode.Uri.file(project.workspace));project.root=root;controller.items.add(root);projects.set(project.id,project);
         for(const test of result.tests||[])upsert(project,test);
       }
-      dirty=false;return snapshot();
+      dirty=false;const found=snapshot();discovered?.fire(found);return found;
     }finally{lease?.dispose();external?.dispose();cancellation.dispose();activeCancellation=undefined;busy=false;}
   }
   function track(work){operations.add(work);void work.finally(()=>operations.delete(work)).catch(()=>{});return work;}
@@ -277,7 +278,8 @@ function registerJavaTesting(context,vscode,{java,backend,backgroundTasks}={}) {
     subscriptions.push(sourceWatcher,sourceWatcher.onDidChange(changed),sourceWatcher.onDidCreate(changed),sourceWatcher.onDidDelete(changed));
   }
   let disposing;
-  return {controller,discover,run,snapshot,testResults,cancel:()=>activeCancellation?.cancel(),rerunFailed:options=>failed.size?run({...options,includeIds:[...failed]}):Promise.resolve({state:'no-failures'}),
+  // The Project view names its run rows from each discovery.
+  return {controller,discover,run,snapshot,testResults,onDidDiscover:listener=>discovered?discovered.event(listener):{dispose(){}},cancel:()=>activeCancellation?.cancel(),rerunFailed:options=>failed.size?run({...options,includeIds:[...failed]}):Promise.resolve({state:'no-failures'}),
     history:{list:()=>{trusted();return history.list();},replay:replayHistory,openDiff:historyView.openDiff},
     dispose(){if(!disposing){disposed=true;generation++;activeCancellation?.cancel();disposing=Promise.allSettled([...operations]).then(()=>testDebugger.dispose()).finally(()=>{for(const item of subscriptions)item.dispose();});}return disposing;}};
 }

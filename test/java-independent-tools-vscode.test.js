@@ -31,6 +31,7 @@ test('Java Run, Test, navigation, and Spring register once per activation contex
     ['../spring/project-vscode', 'registerSpringProjectTools'],
     ['./testing-vscode', 'registerJavaTesting'],
     ['./test-runner-vscode', 'registerTestRunner'],
+    ['./project-tests-vscode', 'registerProjectTests'],
     ['./context-launch-vscode', 'registerJavaContextLaunch']
   ];
   const imports = new Map(specs.map(([name, method]) => [name, { [method]: () => {
@@ -95,6 +96,7 @@ test('a failing optional Java registrar leaves Run, Test, navigation and databas
     ['../spring/project-vscode', 'registerSpringProjectTools'],
     ['./testing-vscode', 'registerJavaTesting'],
     ['./test-runner-vscode', 'registerTestRunner'],
+    ['./project-tests-vscode', 'registerProjectTests'],
     ['./context-launch-vscode', 'registerJavaContextLaunch']
   ];
   const javaImports = new Map(javaRegistrars.map(([name, method]) => [name, { [method]: (...args) => {

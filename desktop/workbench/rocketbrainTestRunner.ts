@@ -13,6 +13,8 @@ export interface TestRunnerFailure { message: string; stack?: string | null; exp
 export interface TestRunnerNode {
 	id: string; parentId: string | null; kind: 'project' | 'suite' | 'test'; label: string; status: string; durationMs: number | null;
 	output: string; failure: TestRunnerFailure | null; order: number; className?: string | null; methodName?: string | null;
+	// The id the test engine gives; why an ignored test did not run.
+	testId?: string; reason?: string | null;
 }
 export interface TestRunnerRun { id: string; title: string; state: string; startedAt: number; endedAt: number | null; runningNodeId: string | null; nodes: TestRunnerNode[]; output: string }
 export interface TestRunnerPast { id: string; title: string; startedAt: number }
@@ -82,9 +84,24 @@ export function createTestRunner(host: TestRunnerHost, runId: string, live: () =
 	node.append(left, gitSash(document, true, () => left.offsetWidth, size => { options.left = Math.max(120, size); left.style.width = `${options.left}px`; }, save), right);
 
 	const byId = () => new Map((run?.nodes ?? []).map(item => [item.id, item]));
+	// The rows of the test engines (JUnit Jupiter, JUnit Vintage) are not shown; what they hold stands under the project.
+	const engine = (item: TestRunnerNode | undefined) => !!item && item.kind === 'suite' && /^\[engine:[^\]/]+\]$/u.test(item.testId ?? '');
+	const projects = () => (run?.nodes ?? []).filter(item => item.kind === 'project');
+	// One project is shown by what ran, as IntelliJ IDEA names the root: the package, the class of a class or a method, or
+	// <default package> for all the tests of a project.
+	const rootName = () => { const title = run?.title ?? ''; return /^All in [^\s]/u.test(title) ? '<default package>' : /^(.+) in [^\s].*$/u.exec(title)?.[1] ?? /^([\w$]+)\.[\w$]+$/u.exec(title)?.[1] ?? title; };
+	const rowName = (item: TestRunnerNode) => item.kind === 'project' && projects().length === 1 && run?.title ? rootName() : testRunnerRow(item);
 	const childrenOf = () => {
 		const map = new Map<string, TestRunnerNode[]>(), known = byId();
-		for (const item of run?.nodes ?? []) if (item.parentId && known.has(item.parentId)) { const list = map.get(item.parentId) ?? []; list.push(item); map.set(item.parentId, list); }
+		for (const item of run?.nodes ?? []) {
+			if (engine(item)) continue;
+			let parent = item.parentId;
+			while (parent && engine(known.get(parent))) parent = known.get(parent)!.parentId;
+			if (parent && known.has(parent)) { const list = map.get(parent) ?? []; list.push(item); map.set(parent, list); }
+		}
+		// A run of one class or one of its tests shows the class as the root, not again under it.
+		const [root] = projects(), under = root && projects().length === 1 ? map.get(root.id) ?? [] : [];
+		if (under.length === 1 && under[0].kind === 'suite' && under[0].label === rowName(root)) { map.set(root.id, map.get(under[0].id) ?? []); map.delete(under[0].id); }
 		return map;
 	};
 	// A suite takes the time of its tests, or the time from its first start to its last end with wall time.
@@ -102,14 +119,14 @@ export function createTestRunner(host: TestRunnerHost, runId: string, live: () =
 	};
 	const ordered = (list: TestRunnerNode[], children: Map<string, TestRunnerNode[]>) => [...list].sort((a, b) => {
 		if (options.suitesFirst) { const suite = (item: TestRunnerNode) => (children.get(item.id)?.length ?? 0) > 0 ? 0 : 1; if (suite(a) !== suite(b)) return suite(a) - suite(b); }
-		if (options.sort === 'alphabet') return testRunnerRow(a).localeCompare(testRunnerRow(b));
+		if (options.sort === 'alphabet') return rowName(a).localeCompare(rowName(b));
 		if (options.sort === 'duration') return (duration(b, children) ?? -1) - (duration(a, children) ?? -1);
 		return a.order - b.order;
 	});
 	// The rows in the order they stand, with their depth.
 	const rows = () => {
 		const children = childrenOf(), out: { item: TestRunnerNode; depth: number; open: boolean; leaf: boolean }[] = [];
-		const known = byId(), roots = (run?.nodes ?? []).filter(item => !item.parentId || !known.has(item.parentId));
+		const known = byId(), roots = (run?.nodes ?? []).filter(item => !engine(item) && (!item.parentId || !known.has(item.parentId)));
 		// One project shows as the root; several stand under a root of the run.
 		const walk = (item: TestRunnerNode, depth: number) => {
 			if (!visible(item, children)) return;
@@ -126,7 +143,8 @@ export function createTestRunner(host: TestRunnerHost, runId: string, live: () =
 	const textOf = (item: TestRunnerNode | undefined, children: Map<string, TestRunnerNode[]>): DebugConsoleElement[] => {
 		if (!run) return [];
 		if (!item || item.kind === 'project' && run.nodes.filter(each => each.kind === 'project').length < 2) return run.output ? [piece('run', run.output)] : [];
-		const own = [...item.output ? [piece(`${item.id}:out`, item.output)] : [], ...item.failure ? [piece(`${item.id}:failure`, testRunnerFailureText(item.failure), 3)] : []];
+		const own = [...item.output ? [piece(`${item.id}:out`, item.output)] : [], ...item.reason ? [piece(`${item.id}:reason`, `${item.reason}\n`)] : [],
+			...item.failure ? [piece(`${item.id}:failure`, testRunnerFailureText(item.failure), 3)] : []];
 		return item.kind === 'test' ? own : [...own, ...(children.get(item.id) ?? []).flatMap(child => textOf(child, children))];
 	};
 	const show = (item: TestRunnerNode | undefined, children: Map<string, TestRunnerNode[]>) => {
@@ -158,7 +176,7 @@ export function createTestRunner(host: TestRunnerHost, runId: string, live: () =
 			row.style.paddingLeft = `${4 + depth * 18}px`; row.dataset.id = item.id;
 			const twist = gitPart(document, 'span', `rb-tr-twist codicon ${leaf ? '' : open ? 'codicon-chevron-down' : 'codicon-chevron-right'}`);
 			twist.addEventListener('mousedown', event => { if (leaf) return; event.preventDefault(); event.stopPropagation(); if (open) closed.add(item.id); else closed.delete(item.id); draw(); });
-			row.append(twist, gitPart(document, 'span', `rb-tr-icon codicon codicon-${testRunnerIcon(item.status)} rb-tr-${item.status}`), gitPart(document, 'span', 'rb-tr-name', testRunnerRow(item)));
+			row.append(twist, gitPart(document, 'span', `rb-tr-icon codicon codicon-${testRunnerIcon(item.status)} rb-tr-${item.status}`), gitPart(document, 'span', 'rb-tr-name', rowName(item)));
 			if (options.statistics && time !== null && !['pending', 'running'].includes(item.status)) row.append(gitPart(document, 'span', 'rb-tr-time', testRunnerTime(time)));
 			row.addEventListener('mousedown', event => { if (event.button > 2) return; tree.focus(); select(item.id, false); if (event.button === 0 && options.singleClick && item.kind === 'test') fail(host.act(runId, 'jump', item.id, { sourceAtException: options.sourceAtException })); });
 			row.addEventListener('dblclick', () => { if (leaf) fail(host.act(runId, 'jump', item.id, { sourceAtException: options.sourceAtException })); else { if (open) closed.add(item.id); else closed.delete(item.id); draw(); } });

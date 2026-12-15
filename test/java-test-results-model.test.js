@@ -96,3 +96,21 @@ test('a run keeps the configuration that started it and whether it was debugged,
   assert.equal(runName([{kind:'test'},{kind:'test'}]),undefined);
   store.dispose();
 });
+
+test('a failure without values takes them from the JUnit message, a test without a time gets one, and an ignored test keeps its reason', () => {
+  const store=createTestResultsStore();
+  const id=store.begin({title:'Example',projects:[project],tests:[{projectId:'one',data:suite,nativeId:'native-suite'},
+    {projectId:'one',data:passing,nativeId:'native-pass'},{projectId:'one',data:failing,nativeId:'native-fail'}]});
+  store.record(id,'one',{type:'started',test:failing},'native-fail');
+  store.record(id,'one',{type:'finished',state:'failed',test:failing,error:{message:'expected:<8> but was:<12>',expected:'',actual:''}},'native-fail');
+  store.record(id,'one',{type:'skipped',test:passing,reason:'not ready'},'native-pass');
+  store.finish(id,'completed');
+  const nodes=store.detail(id).nodes, fail=nodes.find(node=>node.id===nodeId('one','fail')), pass=nodes.find(node=>node.id===nodeId('one','pass'));
+  assert.deepEqual([fail.failure.expected,fail.failure.actual,Number.isFinite(fail.durationMs),pass.reason],['8','12',true,'not ready']);
+  const second=store.begin({title:'Example',projects:[project]});
+  store.record(second,'one',{type:'finished',state:'failed',test:failing,error:{message:'values differ ==> expected: <one> but was: <two>'}},'native-fail');
+  store.record(second,'one',{type:'finished',state:'failed',test:passing,error:{message:'boom'}},'native-pass');
+  const again=store.detail(second).nodes;
+  assert.deepEqual(again.filter(node=>node.failure).map(node=>[node.failure.expected,node.failure.actual,node.durationMs]),[['one','two',null],[null,null,null]]);
+  store.dispose();
+});
