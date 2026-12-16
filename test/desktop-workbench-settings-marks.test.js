@@ -11,7 +11,9 @@ const { createWorkbench } = require('./support/desktop-workbench-harness.js');
 
 const tooltip = 'Settings marked with this icon are only applied to the current project. Non-marked settings are applied to all projects.';
 const open = async (mode, page) => {
-  const workbench = createWorkbench(mode, false, 1, []);
+  // A page is only there when its settings are: Live Templates has one.
+  const configurationService = { getValue: () => undefined, inspect: key => key === 'rocketbrain.liveTemplates' ? { defaultValue: {} } : {}, updateValue: async () => {}, keys: () => ({ default: ['rocketbrain.liveTemplates'] }), onDidChangeConfiguration: () => ({ dispose() {} }) };
+  const workbench = createWorkbench(mode, false, 1, [], { configurationService });
   await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page });
   const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
   const all = () => descendants(workbench.root.querySelector('.rb-settings-backdrop'));
