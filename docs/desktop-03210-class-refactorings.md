@@ -84,4 +84,19 @@ IntelliJ IDEA 2026.3의 시험용 프로젝트에서 창을 열고 취소하며 
 
 ## 설치본 결과
 
-설치본 확인 전.
+설치한 0.321.0(커밋 01c60e9f)에서 실제 키로 다음을 눌러 봤다.
+
+- F6은 Move 창, F5는 Copy Class 창, Alt+Delete는 Safe Delete 창(449x152), Shift+F6은 편집기 안의 이름, Ctrl+Alt+Shift+T는 번호가 있는 Refactor This 창을 연다.
+- 재정의한 메서드에서 Ctrl+F6을 누르면 Super Method Found가 먼저 묻는다. Base Method를 고르고 이름을 바꿔 실행하니 기반 클래스의 선언, 하위 클래스의 선언과 호출이 함께 바뀌었다. Ctrl+Z 한 번으로 모두 돌아왔다.
+- Copy Class를 실행하니 이름과 형식 인수까지 바뀐 새 클래스가 생기고 열렸다.
+- Extract Interface, Extract Superclass, Pull Members Up, Push Members Down, Encapsulate Fields 창이 열린다. Pull Members Up에서 남는 메서드를 쓰는 메서드를 올리려 하면 Problems Detected가 그 이름을 알린다. 거기서 취소했고 코드는 그대로였다.
+- 앱을 끄고 다시 켠 뒤에도 이름 바꾸기가 선언과 사용처를 모두 찾았다.
+- Database 모드에서 SQLite 테이블이 열리고 행이 나온다.
+- 주 메뉴의 켜진 행: Java 357개(꺼짐 163), Database 233개(꺼짐 86).
+
+누르지 않은 것
+
+- Extract Interface, Extract Superclass, Push Members Down, Encapsulate Fields, Move의 실행. 설치본이 아니라 시험과 시험용 앱에서만 실행했다.
+- Find 창의 Preview로 이어지는 길도 시험용 앱에서만 봤다.
+
+시험 5,820개를 한꺼번에 돌렸을 때 5,322개가 통과하고 493개는 조건이 맞지 않아 건너뛰었다. 나머지 5개는 시간이 넘은 것이었고, 따로 돌리면 통과한다.
