@@ -25,24 +25,24 @@ export interface MacrosHost {
 	read(key: string): string | null;
 	write(key: string, value: string): void;
 }
-const storageKey = 'rocketbrain.workbench.macros.v1', limits = { macros: 200, steps: 5000, text: 100000 };
+const macroStorageKey = 'rocketbrain.workbench.macros.v1', macroLimits = { macros: 200, steps: 5000, text: 100000 };
 export const savedMacroPrefix = 'rocketbrain.desktop.macro.saved.';
 // The name of a macro as a part of a command. Two names never give one command.
 export const macroCommand = (name: string): string => savedMacroPrefix + [...name].map(char => /[A-Za-z0-9-]/.test(char) ? char : `_${char.codePointAt(0)!.toString(16)}_`).join('');
 
 const plain = (value: unknown): unknown => { try { const text = JSON.stringify(value); return text === undefined || text.length > 20000 ? undefined : JSON.parse(text); } catch { return undefined; } };
 export function readSteps(value: unknown): MacroStep[] {
-	return !Array.isArray(value) ? [] : value.slice(0, limits.steps).flatMap((step): MacroStep[] => {
+	return !Array.isArray(value) ? [] : value.slice(0, macroLimits.steps).flatMap((step): MacroStep[] => {
 		if (!step || typeof step !== 'object') return [];
 		if (typeof step.command === 'string' && step.command.length < 300) return [{ command: step.command, ...step.args === undefined ? {} : { args: step.args } }];
-		if (typeof step.text === 'string' && step.text) return [{ text: step.text.slice(0, limits.text) }];
+		if (typeof step.text === 'string' && step.text) return [{ text: step.text.slice(0, macroLimits.text) }];
 		return typeof step.key === 'string' ? [{ key: step.key, ...typeof step.code === 'string' ? { code: step.code } : {}, ...typeof step.keyCode === 'number' ? { keyCode: step.keyCode } : {}, ...step.ctrl ? { ctrl: true } : {}, ...step.shift ? { shift: true } : {}, ...step.alt ? { alt: true } : {} }] : [];
 	});
 }
 export function readMacros(text: string | null): { saved: Macro[]; last?: MacroStep[] } {
 	try {
 		const value = JSON.parse(text ?? '{}'), names = new Set<string>(), last = readSteps(value?.last);
-		const saved = (Array.isArray(value?.saved) ? value.saved as unknown[] : []).slice(0, limits.macros).flatMap((item): Macro[] => {
+		const saved = (Array.isArray(value?.saved) ? value.saved as unknown[] : []).slice(0, macroLimits.macros).flatMap((item): Macro[] => {
 			const { name, steps } = (item ?? {}) as Partial<Macro>; if (typeof name !== 'string' || !name.trim() || names.has(name)) return [];
 			names.add(name); return [{ name, steps: readSteps(steps) }];
 		});
@@ -134,10 +134,10 @@ const inner = /^(?:_|setContext$|vscode\.)|Snapshot$/;
 
 export function connectMacros(host: MacrosHost) {
 	const document = host.root.ownerDocument, view = document.defaultView!, drops: { dispose(): void }[] = [], own = new Map<string, { dispose(): void }>();
-	let { saved, last } = readMacros(host.read(storageKey)), recording: MacroStep[] | undefined, playing = false, clicked = 0, shown: (() => void) | undefined, title: (command: string) => string | undefined = () => undefined;
+	let { saved, last } = readMacros(host.read(macroStorageKey)), recording: MacroStep[] | undefined, playing = false, clicked = 0, shown: (() => void) | undefined, title: (command: string) => string | undefined = () => undefined;
 	const mine = (command: string) => command.startsWith('rocketbrain.desktop.macro.');
-	const keep = () => { host.write(storageKey, JSON.stringify({ saved, ...last ? { last } : {} })); register(); shown?.(); };
-	const add = (step: MacroStep) => { if (recording && recording.length < limits.steps) recording.push(step); };
+	const keep = () => { host.write(macroStorageKey, JSON.stringify({ saved, ...last ? { last } : {} })); register(); shown?.(); };
+	const add = (step: MacroStep) => { if (recording && recording.length < macroLimits.steps) recording.push(step); };
 
 	const play = async (steps: readonly MacroStep[]) => {
 		if (playing || recording) return;

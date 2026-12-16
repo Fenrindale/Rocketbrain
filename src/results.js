@@ -584,6 +584,12 @@ class ResultsView {
         await Promise.resolve(v.commands?.executeCommand?.('rocketbrain.desktop.gridStatus', status ?? undefined)).catch(() => {});
         return;
       }
+      // The focus left the grid for another part of the window: its open cell editor keeps the value. Another program in front leaves it open.
+      if (msg.type === 'cellLeft') {
+        await new Promise(resolve => setTimeout(resolve, 200));
+        if (v.window.state?.focused === true) await view.webview.postMessage({ type: 'keepCell', id: msg.id });
+        return;
+      }
       if (msg.type === 'toolWindowOptions') {
         if (view === this.panelView && Number.isFinite(msg.x) && Number.isFinite(msg.y)) {
           await v.commands.executeCommand('rocketbrain.desktop.toolWindowOptions', { x: msg.x, y: msg.y });

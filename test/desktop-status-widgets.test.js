@@ -25,7 +25,7 @@ test('the widgets follow the grid, power saving and the memory', t => {
   t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
   const { connectStatusWidgets, statusWidgetIds } = load(), commands = {}, shown = {}, hidden = [], ran = [], menus = [], back = [], kept = new Map(), styles = {}; let saving = false, used = 157286400;
   const item = id => ({ getBoundingClientRect: () => ({ left: 700, top: 820 }), style: { setProperty: (name, value) => { styles[id] = [name, value]; } }, classList: { toggle: (name, on) => { styles[id] = [name, on]; } } });
-  const root = { ownerDocument: { activeElement: 'the grid', defaultView: { performance: { memory: { get usedJSHeapSize() { return used; }, jsHeapSizeLimit: 2097152000 } } } }, querySelector: selector => item(/id="([^"]+)"/.exec(selector)[1]) };
+  const root = { ownerDocument: { activeElement: 'the grid', defaultView: { setInterval: (...args) => setInterval(...args), clearInterval: id => clearInterval(id), performance: { memory: { get usedJSHeapSize() { return used; }, jsHeapSizeLimit: 2097152000 } } } }, querySelector: selector => item(/id="([^"]+)"/.exec(selector)[1]) };
   const open = () => connectStatusWidgets({ root, command: (id, run) => { commands[id] = run; return { dispose: () => delete commands[id] }; }, run: async (...args) => { ran.push(args); }, menu: (point, label, entries) => menus.push([point, label, entries]),
     add: (widget, id) => { shown[id] = widget; return { update: next => { shown[id] = next; }, dispose: () => delete shown[id] }; }, visible: id => !hidden.includes(id), hide: id => hidden.push(id), saving: () => saving, focusBack: previous => back.push(previous), read: key => kept.get(key) ?? null, write: (key, value) => kept.set(key, value) });
   const widgets = open(), say = value => commands['rocketbrain.desktop.gridStatus'](value), texts = () => Object.fromEntries(Object.entries(shown).map(([id, widget]) => [id, widget.text]));
@@ -43,6 +43,8 @@ test('the widgets follow the grid, power saving and the memory', t => {
   entries.find(entry => entry.title === 'MAX').run(); assert.deepEqual(ran.at(-1), ['rocketbrain.db.gridStatusAction', 'MAX']);
   // What is no status says nothing, and a grid that took the focus in time keeps the widgets.
   for (const wrong of [{ ...status, row: '1' }, { ...status, aggregator: 'X' }, 'text', null]) { say(wrong); assert.equal(widgets.grid, false); }
+  // With nothing selected only the aggregator stands there.
+  say({ ...status, cells: 0, rows: 0, value: 'Not enough values' }); assert.deepEqual([shown[statusWidgetIds.aggregator].text, shown[statusWidgetIds.position]], ['SUM: Not enough values', undefined]);
   say(status); say(undefined); say({ ...status, row: 9 }); t.mock.timers.tick(400); assert.match(shown[statusWidgetIds.position].text, /9:2$/u);
   widgets.dispose(); assert.deepEqual([Object.keys(commands), Object.keys(shown)], [[], []]); open().dispose(); assert.deepEqual(hidden, []);
 });

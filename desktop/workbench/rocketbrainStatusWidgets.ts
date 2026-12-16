@@ -72,8 +72,9 @@ export function connectStatusWidgets(host: StatusWidgetsHost) {
 		element(statusWidgetIds.power)?.classList.toggle('rb-saving', on);
 	};
 	// The memory of this window's scripts, of what they may take at most.
+	const heap = () => (view.performance as unknown as { memory?: { usedJSHeapSize: number; jsHeapSizeLimit: number } } | undefined)?.memory;
 	const showMemory = () => {
-		const memory = (view.performance as unknown as { memory?: { usedJSHeapSize: number; jsHeapSizeLimit: number } }).memory;
+		const memory = heap();
 		if (!memory || entries.has(statusWidgetIds.memory) && !host.visible(statusWidgetIds.memory)) return;
 		const [used, most] = [memory.usedJSHeapSize, memory.jsHeapSizeLimit].map(bytes => Math.round(bytes / 1048576)), text = `${used} of ${most}M`;
 		show(statusWidgetIds.memory, { name: 'Memory Indicator', text, ariaLabel: `Memory: ${text}`, tooltip: `This window uses ${used} MB of at most ${most} MB` });
@@ -82,11 +83,11 @@ export function connectStatusWidgets(host: StatusWidgetsHost) {
 	// Both are off until they are chosen, as in the originals.
 	if (host.read(firstKey) === null) { host.hide(statusWidgetIds.power); host.hide(statusWidgetIds.memory); host.write(firstKey, '1'); }
 	showPower(); showMemory();
-	const clock = setInterval(showMemory, 2000);
+	const clock = heap() ? view.setInterval(showMemory, 2000) : 0;
 	return {
 		get grid() { return !!grid; },
 		refresh: showPower,
-		dispose() { clearInterval(clock); clearTimeout(leaving); for (const drop of [...drops.splice(0), ...entries.values()]) drop.dispose(); entries.clear(); },
+		dispose() { if (clock) view.clearInterval(clock); clearTimeout(leaving); for (const drop of [...drops.splice(0), ...entries.values()]) drop.dispose(); entries.clear(); },
 	};
 }
 // END ROCKETBRAIN STATUS WIDGETS

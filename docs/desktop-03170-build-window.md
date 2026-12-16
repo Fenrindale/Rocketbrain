@@ -23,6 +23,15 @@ IntelliJ IDEA 2026.3과 DataGrip 2026.3의 시험용 프로젝트에서 봤다. 
 - 여러 열을 고르고 Ctrl+C를 누르면 고른 데이터 추출기의 형식으로 복사한다. 열 하나는 값이 한 줄에 하나씩이다.
 - 숫자 열은 모든 엔진의 결과에서 오른쪽에 붙는다. 열은 이름과 값에 맞는 너비로 열리고, 거름망과 정렬 표시는 머리의 오른쪽 끝에 있다.
 
+### 셀 고치기
+
+- 셀에서 글자를 치면 그 글자로 편집이 시작된다. Enter와 F2는 있던 값을 고른 채로 연다.
+- Enter는 값을 남기고 아래로, Tab과 Shift+Tab은 옆으로, 위아래 화살표는 그 행으로 간다. Escape는 버린다.
+- 다른 셀을 누르거나 초점이 다른 곳으로 가도 값이 남는다. 표의 빈 아래쪽을 누르면 마지막 행의 셀이다.
+- 같은 타입의 셀을 여러 개 고르고 치면 모두 같은 값이 된다.
+- 숫자 열에 숫자가 아닌 것을 넣으면 붉은 테두리가 생기고 편집기가 닫히지 않는다. 비우면 null이다.
+- 편집 중이 아닐 때의 Tab은 다음 셀로 간다. 마지막 셀 다음은 첫 셀이다.
+
 ### 상태 표시줄
 
 - 표에 초점이 있으면 고른 셀의 합계와 자리가 나온다. 합계를 누르면 평균, 최솟값 같은 다른 계산을 고른다. 자리를 누르면 Go to Row가 열린다.
@@ -47,6 +56,7 @@ IntelliJ IDEA 2026.3과 DataGrip 2026.3의 시험용 프로젝트에서 봤다. 
 - 주 메뉴 단추를 누르면 편집기가 초점을 잃어서, 선택이 있어야 하는 줄이 꺼졌다.
 - Go to Row가 행과 열을 거꾸로 읽었다.
 - 저장한 구성에 프로그램 인자가 있으면 Java 실행이 실패했다(0.300.0부터).
+- 셀 편집기를 연 채 다른 셀을 누르면 편집기가 그대로 남았다.
 - SQLite의 식을 JSON으로 내보낼 때 숫자가 따옴표 안에 들어갔다.
 
 원본에서 보지 못해 스스로 정한 것은 다음과 같다.
@@ -55,6 +65,8 @@ IntelliJ IDEA 2026.3과 DataGrip 2026.3의 시험용 프로젝트에서 봤다. 
 - 아무 키도 누르지 않은 매크로 기록은 묻지 않고 끝난다. 이미 있는 이름이면 바꿀지 묻는다.
 - Ctrl+W로 열을 고른 뒤의 커서는 원래 셀에 남는다. 선택이 없을 때 Ctrl+클릭은 그냥 클릭과 같다.
 - 파일로 쓸 수 있는 것은 조회문뿐이고, 한 번에 하나다. 데이터를 바꾼 문장의 결과는 이미 읽은 행만 내보낸다.
+- null을 넣을 수 없는 숫자 열을 비우면 잘못된 값으로 본다.
+- 편집 중에 다른 프로그램의 창으로 가면 편집기가 열린 채로 남는다.
 - 미리 보기의 시험용 행은 이 프로젝트에서 만든 값이다.
 
 ## 원본과 다른 점
@@ -64,6 +76,8 @@ IntelliJ IDEA 2026.3과 DataGrip 2026.3의 시험용 프로젝트에서 봤다. 
 - Gradle의 작업 트리는 나오지 않는다.
 - Compare Data의 목록은 명령 팔레트 모양이다. 비교 탭에서 원래 행으로 가는 단추와 셀의 오른쪽 클릭 메뉴가 없다.
 - 열 머리를 끌어서 열의 차례를 바꿀 수 없다.
+- 셀에서 한글을 바로 치는 것은 실제 입력기로 확인하지 못했다. Enter로 편집기를 열고 치면 된다.
+- Shift+Enter는 옆의 Value 칸이 아니라 따로 뜨는 값 편집 창을 연다.
 - 매크로는 편집기 안의 마우스를 기록하지 않는다. 편집기 밖의 칸에서는 글자와 몇 개의 키만 기록한다.
 - Memory Indicator의 수는 이 창의 스크립트 메모리다. 눌러도 비우지 않는다.
 - 상태 표시줄 메뉴의 File System Sync, Language Services, MCP Server, JSON Schema, Encoding은 꺼져 있다.
@@ -73,6 +87,7 @@ IntelliJ IDEA 2026.3과 DataGrip 2026.3의 시험용 프로젝트에서 봤다. 
 
 - `test/java-build-window.test.js`, `test/desktop-build-window.test.js`, `test/java-workbench.test.js`: 빌드의 시작, 오류, 취소, 창의 트리와 글, 실행 전의 빌드.
 - `test/results.test.js`: 원본에서 본 차례로 표를 50번 넘게 누르고 합계와 자리, 채워진 셀을 확인했다. 여러 열의 복사와 열 너비도 있다.
+- `test/live-grid.test.js`: 실제 SQLite 파일의 결과에서 글자, Tab, 화살표, 다른 셀 누르기, 여러 셀, 틀린 숫자.
 - `test/data-compare.test.js`, `test/data-compare-page.test.js`: 행과 열의 짝, 늘어난 열, 허용 셀 수, 비교 탭의 화면.
 - `test/export-data-host.test.js`, `test/rows-in-parts.test.js`: 파일로 쓰기와 값의 종류.
 - `test/desktop-macros.test.js`, `test/desktop-status-widgets.test.js`, `test/detected-indent.test.js`, `test/desktop-bookmarks.test.js`, `test/desktop-titlebar-native-controls.test.js`.

@@ -396,7 +396,14 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
   const statusbarEntries = settings.statusbarEntries ?? [];
   const hiddenStatusbarEntries = settings.hiddenStatusbarEntries ?? new Set();
   const statusbarVisibilityListeners = new Set();
+  // What Rocketbrain itself adds, by id; a test reads the texts there.
+  const ownStatusbarEntries = settings.ownStatusbarEntries ?? new Map();
   const statusbarService = {
+    addEntry(entry, id) {
+      const own = { entry };
+      ownStatusbarEntries.set(id, own);
+      return { update(value) { own.entry = value; }, dispose() { if (ownStatusbarEntries.get(id) === own) ownStatusbarEntries.delete(id); } };
+    },
     getPart(container) {
       assert.equal(container, root);
       return { viewModel: { entries: statusbarEntries } };

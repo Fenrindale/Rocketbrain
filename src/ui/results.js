@@ -2117,54 +2117,100 @@
     }
     return { kind: 'value', text: value };
   }
+  // What is typed into a number column has to be a number, and nothing there means null, as in DataGrip.
+  function typedCellValue(record, value, column) {
+    const checked = directEditing(record) && ['integer', 'decimal', 'float'].includes(column.kind) && !/range|vector|money|\[|^_/iu.test(column.type ?? '');
+    if (!checked) return validateCellText(value, column);
+    const text = value.trim();
+    if (!text && column.nullable) return { kind: 'null' };
+    if (column.kind === 'integer' && !/^[+-]?\d+$/u.test(text)) throw Error('Enter a whole number.');
+    if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/iu.test(text) && !(column.kind === 'float' && /^(?:nan|[+-]?inf(?:inity)?)$/iu.test(text))) throw Error('Enter a number.');
+    return validateCellText(text, column);
+  }
+  // The other selected cells show what is typed into the open editor.
+  function paintInlineOthers() {
+    if (!editingCell?.touched) return;
+    for (const other of editingCell.others) {
+      const cell = findDataCell(other.position);
+      if (cell) cell.textContent = editingCell.inline.value;
+    }
+  }
+  // Keeps what the open cell editor holds and closes it. Nothing comes back when the value does not fit: the editor stays, marked.
+  function finishInlineCell(focus = true) {
+    const active = current(), editing = editingCell, input = editing.inline;
+    if (!active || active.id !== editing.id || active.readOnly || active.editBusy ||
+        active.result?.edit?.modelId !== editing.modelId ||
+        active.sessionState?.outcomeUnknown || active.sessionState?.needsReconnect ||
+        draft(active).pendingRequestId) return;
+    const prior = draft(active), previousCount = count(prior), previousRevision = prior.revision, { updates, inserts } = prior;
+    // Enter on an unchanged value leaves the cell alone and goes on to the row below.
+    const unchanged = directEditing(active) && input.value === editing.source && !(editing.others.length && editing.touched);
+    try {
+      if (!unchanged) for (const cell of [...editing.others, editing]) stageCell(active, cell, typedCellValue(active, input.value, cell.column));
+    } catch (error) {
+      Object.assign(prior, { updates, inserts });
+      input.setAttribute('aria-invalid', 'true');
+      if (directEditing(active)) input.title = error.message;
+      else { input.setCustomValidity(error.message); input.reportValidity(); }
+      return;
+    }
+    const several = gridSelections.has(active.id) && selectedGridCells().length > 1, edited = closeCellEditor();
+    if (unchanged) render(focus ? edited : undefined); else changed(active, focus ? edited : undefined);
+    return { active, edited, several, previousCount, previousRevision };
+  }
+  // Tab goes from cell to cell over the ends of the rows, and from the last cell to the first.
+  function gridCellBeside(cell, back) {
+    const rows = shownGridRows(), from = rows.indexOf(cell.parentElement), wide = cell.parentElement.cells.length - 1;
+    const column = cell.cellIndex + (back ? -1 : 1), over = column < 1 || column > wide;
+    const row = rows[(from + (over ? back ? -1 : 1 : 0) + rows.length) % rows.length];
+    return row?.cells[over ? back ? wide : 1 : column];
+  }
   function attachInlineCell(focus = false) {
     if (!editingCell?.inline || current()?.id !== editingCell.id) return;
     const cell = findDataCell(editingCell.position);
     if (!cell || !cell.classList.contains('editable')) return;
     cell.classList.add('inline-editing');
     if (cell.firstChild !== editingCell.inline) cell.replaceChildren(editingCell.inline);
+    paintInlineOthers();
     if (focus) editingCell.inline.focus({ preventScroll: true });
   }
-  function openInlineCell(record, rowId, column, source, inserted, position) {
+  function openInlineCell(record, rowId, column, source, inserted, position, typed) {
+    const own = findDataCell(position), columns = record.result.edit.columns;
+    // Several selected cells of one type take the value together.
+    const others = !directEditing(record) || !own ? [] : selectedExpressionCells(own).filter(cell => cell !== own).map(cell => {
+      const place = cellPositions.get(cell);
+      return { position: place, inserted: place.inserted, rowId: place.rowId, column: columns[place.column] };
+    });
     const input = document.createElement('input');
     input.type = 'text';
     input.className = 'inline-cell-input';
-    input.value = source;
+    input.value = typed ?? source;
     input.setAttribute('aria-label', `Edit row ${rowId} column ${column.name}`);
     editingCell = { id: record.id, rowId, column, inserted, modelId: record.result.edit.modelId,
-      mode: 'raw', position, inline: input };
-    input.oninput = () => { input.setCustomValidity(''); input.removeAttribute('aria-invalid'); };
+      mode: 'raw', position, inline: input, source, others, touched: typed !== undefined };
+    input.oninput = () => {
+      input.setCustomValidity(''); input.removeAttribute('aria-invalid'); input.title = '';
+      if (editingCell?.inline === input) { editingCell.touched = true; paintInlineOthers(); }
+    };
     input.onkeydown = event => {
-      const submit = submitShortcut(event);
+      const submit = submitShortcut(event), back = event.key === 'Tab' && event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey;
+      const leaves = directEditing(current()) && (back || plainKey(event) && ['Tab', 'ArrowUp', 'ArrowDown'].includes(event.key));
       if (event.isComposing || event.defaultPrevented ||
-          !(event.key === 'Escape' && plainKey(event) ||
+          !(event.key === 'Escape' && plainKey(event) || leaves ||
             event.key === 'Enter' && (plainKey(event) || submit))) return;
       event.preventDefault(); event.stopPropagation();
       if (event.repeat) return;
       if (event.key === 'Escape') { render(closeCellEditor()); return; }
-      const active = current();
-      if (!active || active.id !== record.id || active.readOnly || active.editBusy ||
-          active.result?.edit?.modelId !== editingCell?.modelId ||
-          active.sessionState?.outcomeUnknown || active.sessionState?.needsReconnect ||
-          draft(active).pendingRequestId) return;
-      const prior = draft(active), previousCount = count(prior), previousRevision = prior.revision;
-      // Enter on an unchanged value leaves the cell alone and goes on to the row below.
-      const unchanged = directEditing(active) && input.value === source;
-      try {
-        if (!unchanged) stageCell(active, editingCell, validateCellText(input.value, column));
-      } catch (error) {
-        input.setCustomValidity(error.message);
-        input.setAttribute('aria-invalid', 'true');
-        input.reportValidity();
-        return;
-      }
-      const edited = closeCellEditor();
-      if (unchanged) render(edited); else changed(active, edited);
+      const done = finishInlineCell();
+      if (!done) return;
+      const { active, edited, several, previousCount, previousRevision } = done;
       if (directEditing(active) && !submit) {
-        let below = findDataCell(edited)?.parentElement.nextElementSibling;
-        while (below?.hidden) below = below.nextElementSibling;
-        const next = [...(below?.cells || [])].find(item => cellPositions.get(item)?.column === edited.column);
-        if (next) focusGridCell(next);
+        const cell = findDataCell(edited), moves = event.key.startsWith('Arrow');
+        // Several selected cells stay selected, unless an arrow leads on.
+        if (!cell || several && !moves) return;
+        const rows = shownGridRows();
+        const next = event.key === 'Tab' ? gridCellBeside(cell, back) : rows[rows.indexOf(cell.parentElement) + (event.key === 'ArrowUp' ? -1 : 1)]?.cells[cell.cellIndex];
+        if (next) { clearGridRange(); focusGridCell(next); }
         return;
       }
       if (submit) {
@@ -2174,7 +2220,7 @@
     };
     render();
     attachInlineCell(true);
-    input.select();
+    if (typed === undefined) input.select(); else input.setSelectionRange(typed.length, typed.length);
   }
   function canBeginImplicitCell(record) {
     const session = record.sessionState || record.result?.state;
@@ -2185,7 +2231,7 @@
       !session.inTransaction && !session.outcomeUnknown && !session.needsReconnect &&
       session.transactionState !== 'unknown' && session.connectionId === record.result.state?.connectionId;
   }
-  function openCell(record, rowId, column, value, inserted, position, separate = false, expressionText, autoStage = false) {
+  function openCell(record, rowId, column, value, inserted, position, separate = false, expressionText, autoStage = false, typed) {
     if (editingCell) { focusCellEditor(); return; }
     if (centralTable && record.readOnly && !inserted && position?.mode === 'grid') {
       const model = record.result?.edit, rowIndex = model?.rowIds.indexOf(rowId);
@@ -2201,14 +2247,14 @@
     const item = draft(record);
     const pending = inserted ? item.inserts.find(row => row.id === rowId)?.values?.[column.name]
       : item.updates.get(rowId)?.[column.name];
-    const expression = expressionText !== false && (expressionText !== undefined || pending?.kind === 'expression');
+    const expression = typed === undefined && expressionText !== false && (expressionText !== undefined || pending?.kind === 'expression');
     const source = expression ? typeof expressionText === 'string' ? expressionText : pending?.kind === 'expression' ? pending.text : ''
       : expressionText === false && pending?.kind === 'expression' ? pending.text
         : pending?.kind === 'default' ? '' : value === null || value === undefined ? '' : String(value);
     if ((centralTable && value !== null && value !== undefined || directEditing(record)) && position?.mode === 'grid' && !separate && !expression &&
         !['binary', 'json', 'unsupported'].includes(column.kind) &&
-        source.length <= 2048 && !/[\r\n\x00-\x1f]/.test(source)) {
-      openInlineCell(record, rowId, column, source, inserted, position);
+        (typed !== undefined || source.length <= 2048 && !/[\r\n\x00-\x1f]/.test(source))) {
+      openInlineCell(record, rowId, column, source, inserted, position, typed);
       return;
     }
     const modes = column.kind === 'binary' ? ['hex', 'base64'] :
@@ -2217,8 +2263,8 @@
     editingCell = { id: record.id, rowId, column, inserted, modelId: record.result.edit.modelId, mode, modes,
       position, expression };
     $('cell-label').textContent = `${column.name} · ${column.type}`;
-    $('cell-value').value = encodeCell(source, mode);
-    $('cell-null').checked = !expression && value === null;
+    $('cell-value').value = encodeCell(typed ?? source, mode);
+    $('cell-null').checked = !expression && typed === undefined && value === null;
     options($('cell-format'), modes.map(value => ({ value, label: cellModes[value].label })), mode);
     showCellMode(mode);
     cellError();
@@ -2228,17 +2274,23 @@
       dialog.append(editor);
       dialog.showModal();
     }
-    render(); focusCellEditor(true);
+    render(); focusCellEditor(typed === undefined);
   }
   function editableCell(td, record, rowId, column, value, inserted) {
     if (td.tagName !== 'TD') td.tabIndex = 0;
     td.classList.add('editable'); td.setAttribute('role', 'button');
     td.setAttribute('aria-label', `Edit ${inserted ? 'new row' : 'row'} ${rowId} column ${column.name}`);
-    const edit = (separate = false) => openCell(record, rowId, column, value, inserted, cellPositions.get(td), separate);
+    const edit = (separate = false, typed) => openCell(record, rowId, column, value, inserted, cellPositions.get(td), separate, undefined, false, typed);
     td.ondblclick = () => edit();
     td.onkeydown = event => {
-      if (event.target !== td || event.isComposing || event.defaultPrevented || event.ctrlKey || event.altKey || event.metaKey ||
-          (event.key !== 'Enter' && (event.key !== 'F2' || event.shiftKey))) return;
+      if (event.target !== td || event.isComposing || event.defaultPrevented || event.ctrlKey || event.altKey || event.metaKey) return;
+      // A character opens the editor with itself in place of the old value.
+      if (event.key.length === 1 && !(event.key === ' ' && event.shiftKey) && directEditing(record) && column.kind !== 'binary' && cellPositions.get(td)?.mode === 'grid') {
+        event.preventDefault(); event.stopPropagation();
+        edit(false, event.key);
+        return;
+      }
+      if (event.key !== 'Enter' && (event.key !== 'F2' || event.shiftKey)) return;
       event.preventDefault();
       event.stopPropagation();
       if (!event.repeat) edit(event.shiftKey);
@@ -6238,6 +6290,7 @@
   window.addEventListener('message', event => {
     if (event.data?.type === 'relatedTargets') { chooseRelatedTarget(event.data); return; }
     if (event.data?.type === 'gridStatusAction') { gridStatusAction(event.data); return; }
+    if (event.data?.type === 'keepCell') { if (editingCell?.inline && editingCell.id === event.data.id && !document.hasFocus()) finishInlineCell(false); return; }
     if (event.data?.type === 'clientSessions') {
       clientSessions = event.data.sessions ?? {};
       syncOutputPaneTools();
@@ -6968,6 +7021,11 @@
   window.addEventListener('resize', positionCellQuickToolbar);
   window.addEventListener('focus', reportGridStatus);
   window.addEventListener('blur', reportGridStatus);
+  // The focus going elsewhere keeps the value of an open cell editor. Another window of Windows does not count, which only the host can tell.
+  document.addEventListener('pointerdown', event => {
+    if (editingCell?.inline && directEditing(current()) && !$('grid').contains(event.target)) finishInlineCell();
+  }, true);
+  window.addEventListener('blur', () => { if (editingCell?.inline && directEditing(current())) vscode.postMessage({ type: 'cellLeft', id: editingCell.id }); });
   $('grid').addEventListener('wheel', event => {
     if (Math.abs(event.deltaY) > Math.abs(event.deltaX) && !event.ctrlKey && !event.shiftKey) {
       moveScroll(event.deltaY > 0 ? 'next' : 'previous', true);
@@ -6979,10 +7037,31 @@
     if (cellPositions.get(event.target)?.mode === 'grid') setGridTabCell(event.target, true);
   });
   // Pressing a cell, a row number, a column head or the corner selects, as in DataGrip; what stands on them (sort mark, filter, buttons, an open editor) keeps its own press.
+  // An open cell editor keeps its value first; one whose value does not fit keeps the keyboard.
   $('grid').addEventListener('mousedown', event => {
-    const record = current(), target = event.target, cell = target.closest('[data-result-cell]');
+    const record = current(), edits = Boolean(editingCell?.inline) && directEditing(record);
+    let target = event.target;
     gridDrag = undefined;
-    if (event.button || !record?.result || resultLayout(record).mode !== 'grid' || !target.closest('table.result-grid-sized')) return;
+    if (event.button || !record?.result || resultLayout(record).mode !== 'grid' || edits && editingCell.inline.contains(target)) return;
+    if (edits) {
+      event.preventDefault();
+      if (!finishInlineCell()) { editingCell.inline.focus({ preventScroll: true }); return; }
+      target = document.elementFromPoint(event.clientX, event.clientY);
+      const button = target?.closest('#grid button');
+      if (button) { button.click(); return; }
+      if (!target?.closest('#grid')) return;
+    }
+    if (!target.closest('table.result-grid-sized')) {
+      // The empty place below the rows stands for the last row.
+      const last = shownGridRows().at(-1), box = $('grid').getBoundingClientRect(), inside = event.clientX < box.left + $('grid').clientWidth && event.clientY < box.top + $('grid').clientHeight;
+      const under = target === $('grid') && inside && last && event.clientY > last.getBoundingClientRect().bottom && [...last.cells].slice(1).find(item => {
+        const { left, right } = item.getBoundingClientRect();
+        return event.clientX >= left && event.clientX < right;
+      });
+      if (under) { event.preventDefault(); pressGridCell(under, { shift: event.shiftKey, ctrl: false }); }
+      return;
+    }
+    const cell = target.closest('[data-result-cell]');
     if (target.closest('button, input, select, textarea, a, [contenteditable], .result-column-resizer')) {
       if (cell) clearGridRange();
       return;
@@ -6990,7 +7069,7 @@
     const keys = { shift: event.shiftKey, ctrl: event.ctrlKey || event.metaKey }, plain = !keys.shift && !keys.ctrl;
     const head = target.closest('th'), row = target.closest('tbody > tr');
     if (cell) {
-      if (plain) clearGridRange(); else pressGridCell(cell, keys);
+      if (plain && !edits) clearGridRange(); else pressGridCell(cell, keys);
     } else if (head?.classList.contains('row-number')) pressGridCorner();
     else if (head) pressGridColumn(Number(head.dataset.resultColumn), keys);
     else if (row && target.closest('td.row-number')) pressGridRow(row, keys);
@@ -7269,6 +7348,11 @@
     let rowIndex = from, column = cell.cellIndex;
     const page = Math.max(1, Math.floor(($('grid').clientHeight - row.offsetHeight) / Math.max(1, row.offsetHeight)) - 1);
     switch (event.key) {
+      case 'Tab': {
+        event.preventDefault(); event.stopPropagation();
+        clearGridRange(); focusGridCell(gridCellBeside(cell, event.shiftKey));
+        return;
+      }
       case 'ArrowLeft': column--; break;
       case 'ArrowRight': column++; break;
       case 'ArrowUp': rowIndex--; break;

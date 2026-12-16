@@ -130,6 +130,83 @@ test('Reload Page asks before it drops changes', async t => {
   assert.equal(grid.has(record.id), true);
 });
 
+/** The page with the results of a host, as the panel shows them. */
+async function pageOf(t, host) {
+  const browser = await runtime.chromium.launch({ executablePath: runtime.executablePath, headless: true });
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 1100, height: 520 } }), errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.route('**/*', route => {
+    const name = path.posix.basename(route.request().url());
+    return /^results\.(?:js|css)$/u.test(name) ? route.fulfill({ status: 200, contentType: name.endsWith('.js') ? 'application/javascript' : 'text/css', body: fs.readFileSync(path.join(__dirname, '../src/ui', name)) }) : route.abort();
+  });
+  let receive, posted = Promise.resolve();
+  host.resolveWebviewView({ visible: true, show() {}, onDidDispose() {}, webview: { set html(value) { this.text = value; }, get html() { return this.text; }, cspSource: 'https://rocketbrain.test',
+    asWebviewUri: uri => `https://rocketbrain.test/assets/${path.posix.basename(uri)}`, onDidReceiveMessage: handler => { receive = handler; return { dispose() {} }; },
+    postMessage: data => (posted = posted.then(() => page.evaluate(payload => { window.dispatchEvent(new MessageEvent('message', { data: payload })); }, data))) } });
+  await page.exposeFunction('__post', message => receive(message));
+  await page.evaluate(() => { window.acquireVsCodeApi = () => ({ postMessage: message => { void window.__post(message); } }); });
+  await page.setContent(host.panelView.webview.html, { waitUntil: 'networkidle' });
+  return { page, errors, settled: async () => { for (let turn = 0; turn < 6; turn++) { await page.waitForTimeout(25); await posted; } } };
+}
+
+test('typing, Tab, the arrows and a press elsewhere edit the cells as DataGrip does', { skip: runtime.skip, timeout: 60000 }, async t => {
+  const { host, run, vscode } = await consoleOf(t), { page, errors, settled } = await pageOf(t, host);
+  await run('select id, weight, label from crate order by id');
+  await settled();
+  const cell = (row, column) => page.locator(`#grid tbody tr:nth-child(${row}) td:nth-child(${column + 1})`), input = page.locator('.inline-cell-input');
+  const rows = () => page.evaluate(() => [...document.querySelectorAll('#grid tbody tr')].map(row => [...row.cells].slice(1).map(item => item.querySelector('input')?.value ?? item.textContent).join('|')));
+  const at = () => page.evaluate(() => { const cell = document.activeElement.closest('td'); return cell && [cell.parentElement.sectionRowIndex + 1, cell.cellIndex, Boolean(document.activeElement.matches('input'))].join(':'); });
+  const keys = async (...list) => { for (const key of list) await page.keyboard.press(key); };
+  const steps = async list => { for (const [what, place, shown] of list) { if (typeof what === 'function') await what(); else await keys(...what); assert.deepEqual([await at(), await rows()], [place, shown], String(what)); } };
+
+  await cell(1, 3).click();
+  await steps([
+    // A character takes the place of the old value; Tab keeps it and goes on, over the end of the row.
+    [['q'], '1:3:true', ['1|2.0|q', '2|3.0|plums', '3|4.0|figs']],
+    [['Tab'], '2:1:false', ['1|2.0|q', '2|3.0|plums', '3|4.0|figs']],
+    [['Shift+Tab'], '1:3:false', ['1|2.0|q', '2|3.0|plums', '3|4.0|figs']],
+    [['a', 'b', 'ArrowLeft', 'c'], '1:3:true', ['1|2.0|acb', '2|3.0|plums', '3|4.0|figs']],
+    [['Escape'], '1:3:false', ['1|2.0|q', '2|3.0|plums', '3|4.0|figs']],
+    // Up and Down keep it too and go to the rows beside.
+    [['x', 'ArrowDown'], '2:3:false', ['1|2.0|x', '2|3.0|plums', '3|4.0|figs']],
+    [['Enter', 'ArrowUp'], '1:3:false', ['1|2.0|x', '2|3.0|plums', '3|4.0|figs']],
+    [['Backspace'], '1:3:false', ['1|2.0|x', '2|3.0|plums', '3|4.0|figs']],
+    // From the last cell to the first and back.
+    [['Control+End', 'Tab'], '1:1:false', ['1|2.0|x', '2|3.0|plums', '3|4.0|figs']],
+    [['Shift+Tab'], '3:3:false', ['1|2.0|x', '2|3.0|plums', '3|4.0|figs']],
+    [['e', 'Enter'], '3:3:false', ['1|2.0|x', '2|3.0|plums', '3|4.0|e']],
+    // A press on another cell keeps the value and selects that cell; so does one below the rows, in the last row.
+    [async () => { await keys('z'); await cell(2, 3).click(); }, '2:3:false', ['1|2.0|x', '2|3.0|plums', '3|4.0|z']],
+    [async () => { await keys('y'); const box = await cell(3, 2).boundingBox(); await page.mouse.click(box.x + 20, box.y + 90); }, '3:2:false', ['1|2.0|x', '2|3.0|y', '3|4.0|z']],
+    // A number has to be one, whatever is pressed; nothing means null.
+    [['r', 'Tab'], '3:2:true', ['1|2.0|x', '2|3.0|y', '3|r|z']],
+    [() => cell(1, 3).click(), '3:2:true', ['1|2.0|x', '2|3.0|y', '3|r|z']],
+    [['Escape', 'Enter', 'Delete', 'Enter'], '3:2:false', ['1|2.0|x', '2|3.0|y', '3|<null>|z']],
+    [['-', '1', '.', '5', 'ArrowUp'], '2:2:false', ['1|2.0|x', '2|3.0|y', '3|-1.5|z']],
+    // Several selected cells take the value together and stay selected, unless an arrow leads on.
+    [async () => { await cell(1, 3).click(); await cell(3, 3).click({ modifiers: ['Shift'] }); await keys('m'); }, '3:3:true', ['1|2.0|m', '2|3.0|m', '3|-1.5|m']],
+    [['Escape'], '3:3:false', ['1|2.0|x', '2|3.0|y', '3|-1.5|z']],
+    [['Enter', 'Enter'], '3:3:false', ['1|2.0|x', '2|3.0|y', '3|-1.5|z']],
+    [['n', 'Enter'], '3:3:false', ['1|2.0|n', '2|3.0|n', '3|-1.5|n']],
+    [['o', 'ArrowUp'], '2:3:false', ['1|2.0|o', '2|3.0|o', '3|-1.5|o']],
+    // Columns of different types: only the cell with the keyboard.
+    [async () => { await cell(1, 2).click(); await cell(2, 3).click({ modifiers: ['Shift'] }); await keys('5', 'Tab'); }, '2:3:false', ['1|2.0|o', '2|3.0|5', '3|-1.5|o']],
+  ]);
+  assert.equal(await page.locator('#grid .result-cell-range-selected').count(), 4);
+  await cell(1, 2).click(); await keys('w', 'Enter');
+  assert.deepEqual([await input.getAttribute('aria-invalid'), await input.getAttribute('title')], ['true', 'Enter a number.']);
+  await keys('Escape');
+  // The focus going to another part of the page or of the window keeps the value, another program in front does not.
+  await keys('7'); await page.locator('#status').dispatchEvent('pointerdown');
+  assert.deepEqual([await input.count(), (await rows())[0]], [0, '1|7|o']);
+  await cell(1, 2).click(); await keys('8');
+  const left = async focused => { vscode.window.state = { focused }; await page.evaluate(() => { document.hasFocus = () => false; window.dispatchEvent(new Event('blur')); }); await page.waitForTimeout(300); await settled(); return [await input.count(), (await rows())[0]]; };
+  assert.deepEqual(await left(false), [1, '1|8|o']);
+  assert.deepEqual(await left(true), [0, '1|8|o']);
+  assert.deepEqual(errors, []);
+});
+
 test('the grid of a console result takes changes as DataGrip does', { skip: runtime.skip, timeout: 60000 }, async t => {
   const { host, run, read, opened } = await consoleOf(t, [false, true]);
   const browser = await runtime.chromium.launch({ executablePath: runtime.executablePath, headless: true });

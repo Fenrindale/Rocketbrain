@@ -703,7 +703,8 @@ body[data-result-surface="table"] #focus-query-editor { display: none !important
   border: 1px solid var(--vscode-focusBorder); outline: none; border-radius: 0;
   color: var(--vscode-input-foreground); background: var(--vscode-input-background);
   font: 12px/1.6 var(--vscode-editor-font-family); }
-#grid .inline-cell-input[aria-invalid="true"] { border-color: var(--vscode-inputValidation-errorBorder, var(--vscode-errorForeground)); }
+#grid td.numeric .inline-cell-input { text-align: right; }
+#grid .inline-cell-input[aria-invalid="true"] { text-decoration: underline wavy var(--vscode-editorError-foreground, var(--vscode-errorForeground)); border-color: var(--vscode-inputValidation-errorBorder, var(--vscode-errorForeground)); }
 body[data-result-surface="table"] #result-toolbar {
   position: relative;
   flex: 0 0 34px;
