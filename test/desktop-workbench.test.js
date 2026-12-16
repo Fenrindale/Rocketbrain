@@ -3855,9 +3855,11 @@ test('the menu of the main toolbar has the rows of the original', async () => {
     const workbench = createWorkbench(mode, false, 1), rows = toolbarMenu(workbench);
     assert.deepEqual(rows.map(row => row.title), ['Customize Toolbar…', 'Add Action to Main Toolbar ▸', ...add, ...mode === 'datagrip' ? ['Run Widget'] : [], 'Save All', ...places]);
     assert.deepEqual(rows.filter(row => row.off).map(row => row.title), ['Show History…', 'Rollback…', ...mode === 'datagrip' ? ['Build', 'Run Widget'] : [], ...places.slice(5)]);
-    assert.deepEqual(rows.filter(row => row.checked === 'true').map(row => row.title), ['Merge with Main Toolbar']);
-    rows.find(row => row.title === 'Hide under Hamburger Button').item.click(); await flush();
-    assert.deepEqual(toolbarMenu(workbench).filter(row => row.checked === 'true').map(row => row.title), ['Hide under Hamburger Button']);
+    assert.deepEqual(rows.filter(row => row.checked === 'true').map(row => row.title), ['Hide under Hamburger Button']);
+    for (const title of ['Merge with Main Toolbar', 'Hide under Hamburger Button']) {
+      toolbarMenu(workbench).find(row => row.title === title).item.click(); await flush();
+      assert.deepEqual(toolbarMenu(workbench).filter(row => row.checked === 'true').map(row => row.title), [title]);
+    }
   }
 });
 

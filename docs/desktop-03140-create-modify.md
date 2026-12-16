@@ -60,4 +60,20 @@ DataGrip 2026.3에서 MariaDB 테이블, SQLite 테이블, 두 엔진의 뷰로 
 
 ## 설치본 결과
 
-설치본 확인 전.
+다시 빌드한 설치본(커밋 b9ba42be)을 Maven 시험 프로젝트, SQLite 파일 하나, MariaDB 11.4로 눌러 봤다.
+
+된 것
+
+- 트리에서 Ctrl+F6이 테이블의 창을 연다. New의 Table, Index, View, Unique Key, Foreign Key, Check, Trigger가 그 부분을 고른 채 연다. (Table부터 Trigger까지는 첫 빌드에서 눌렀다.)
+- SQLite 테이블 `ab_child`의 열 형식을 바꾸고 OK를 눌렀다. 테이블이 다시 만들어졌고 행 2개, 외래 키, `unique`, 인덱스, 트리거가 남았다.
+- 겹치는 열 이름으로 OK를 누르면 창이 남고 SQLite의 글이 나온다. 그 뒤의 Escape는 버릴지 묻고, 한 번 더 누르면 창으로 돌아간다.
+- Hide under Hamburger Button을 고르면 두 모드에서 단추 하나가 남고, 다시 켜도 그대로다. 표시는 지금의 자리에 있다.
+- Show Tool Window Names와 Merge를 함께 켜도 이름과 단추가 겹치지 않는다.
+- 주 메뉴의 켜진 행은 Java 332개(꺼짐 188), Database 226개(꺼짐 93)다. Java의 한 행 차이는 Last Edit Location이고, 이 실행에서는 고친 곳이 없어서 꺼져 있었다.
+
+다른 점
+
+- 창이 처음 뜨는 데 3초쯤 걸린다. 그사이 키를 다시 누르면 같은 창이 둘 뜬다.
+- 앱을 다시 켜고 Database 모드로 가면 Database Explorer가 아니라 Files가 앞에 나올 때가 있다.
+
+둘 다 다음 버전에서 고친다.
