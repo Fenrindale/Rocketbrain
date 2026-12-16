@@ -27,6 +27,7 @@ const { scanSqlConsoleParameters, createSqlConsoleParameterReview } = require('.
 const { createConsoleRunMarks } = require('./db/console-run-marks');
 const { qualifiedSqlName } = require('./db/object-reference');
 const { SELECT_IN, selectInProject, selectOpenedFileInProject, COPY_REFERENCE, COPY_PATH, copyProjectReference } = require('./project-tree');
+const { followDisk } = require('./follow-disk');
 const demoHistoryKey = require('node:crypto').createHash('sha256').update('rocketbrain:sqlite-demo').digest('hex');
 
 function rowSearchFocusedTable(target, activeItem, { profile, schema }) {
@@ -123,6 +124,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
   let sequence = 0;
   let projectTree, tableEditor, liveGrid, liveTables, transferLease, databaseTreeView, revealCatalogObject, resolveResultObjectDefinition, openTableDefinition;
   const relatedSources = new Map();
+  const projectDisk = followDisk(vscode, () => project.refresh());
   const project = new ProjectTree(vscode, { generatedMetadataForDirectory }), explorerOptions = createExplorerViewOptions({ state: context.workspaceState, changed: id => { void vscode.commands.executeCommand('setContext', 'rocketbrain.databaseBoldSources', explorerOptions.read().boldSources); schemaTree.refresh(); explorerOptionEvents.fire(id); } }),
     explorerOptionEvents = new vscode.EventEmitter(), schemaTree = Object.assign(new SchemaTree(state, vscode, explorerOptions.read), { queryFilesOf: fileProfiles.filesOf }), results = new ResultsView(vscode, context, {
     editAction: (id, message) => liveTables.has(id) ? liveTables.handle(id, message) : liveGrid.has(id) ? liveGrid.handle(id, message) : tableEditor.handle(id, message),
@@ -2493,6 +2495,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       context.subscriptions.push(projectWindow);
       projectTree = { project, projectView, newModule: projectWindow.newModule };
     }
+    project.onDidReadFolder = folder => projectDisk.add(folder);
     command(SELECT_IN, selectInProject(vscode, project, projectView));
     command('rocketbrain.project.selectOpenedFile', selectOpenedFileInProject(vscode, project, projectView));
     // File > Reload All from Disk reads the Project tree again.
@@ -2542,7 +2545,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       updateStatus();
     }),
     vscode.workspace.onDidChangeWorkspaceFolders(() => project.refresh()),
-    vscode.workspace.onDidCreateFiles(() => project.refresh()), vscode.workspace.onDidDeleteFiles(() => project.refresh()), vscode.workspace.onDidRenameFiles(() => project.refresh()),
+    vscode.workspace.onDidCreateFiles(() => project.refresh()), vscode.workspace.onDidDeleteFiles(() => project.refresh()), vscode.workspace.onDidRenameFiles(() => project.refresh()), projectDisk,
     vscode.languages.registerCompletionItemProvider('sql', { provideCompletionItems(document, position) {
       if(state.mysql||state.offlineMetadata||isProfileConsole(document)||isVirtualSqlPreview(document))return [];
       // Suggestions use the current statement and metadata; nested SQL name binding remains a later phase.

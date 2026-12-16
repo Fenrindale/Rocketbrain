@@ -31,6 +31,18 @@ IntelliJ IDEA 2026.3의 시험용 프로젝트에서 봤다. 기록은 `_local/q
 - 덤프 파일을 읽는다. `DELIMITER`, 트리거와 프로시저, `/*!50003 … */` 안의 문장, 1MB가 넘는 `insert`가 된다. 파일은 256MB까지다.
 - Run ▸ Run SQL Script…, 파일의 오른쪽 클릭 메뉴, Shift+F10, Database Script 구성이 모두 같은 실행기를 쓴다. 소스가 여러 개면 고르게 한다.
 
+### 첫 설치본에서 찾아 고친 것
+
+첫 빌드(`b91ff240`)는 공개하지 않았다. 설치해서 눌러 보니 다음이 틀렸고, 고쳐서 다시 빌드했다.
+
+- Local History 창이 하나도 열리지 않았다. 비교 편집기가 쓰는 서비스가 창 밖에서는 없었다.
+- 창의 단추가 아이콘 대신 네모로 나왔다.
+- File 메뉴의 Show History for Selection…이 늘 꺼져 있었다.
+- 새로 만든 파일의 첫 줄 위에 빈 빨간 줄이 하나 있었다. 지운 파일은 아직 있는 것처럼 비교했다.
+- 창을 닫아도 그 창의 문서가 열린 채로 남았다.
+- Project와 Files의 트리가 Git이나 빌드, 다른 프로그램이 만들고 지운 파일을 따라가지 않았다. 앞선 버전에도 있던 문제다.
+- Build Project가 프로젝트가 하나뿐인데도 고르라고 물었고, Maven의 위치를 정하지 않으면 아무 일도 하지 않았다. 이제 묻지 않고 IntelliJ IDEA처럼 직접 컴파일한다. Gradle 프로젝트는 Gradle에 맡긴다.
+
 원본에서 보지 못해 스스로 정한 것은 다음과 같다.
 
 - 되돌리기 전에 바뀔 파일의 수를 말하고 묻는다.
@@ -54,6 +66,7 @@ IntelliJ IDEA 2026.3의 시험용 프로젝트에서 봤다. 기록은 `_local/q
 - `test/desktop-local-history.test.js`: 파일과 프로젝트의 창, Put Label을 실제 브라우저에서 눌렀다.
 - `test/script-run.test.js`: 실제 SQLite 파일에서 스크립트 실행, 실패, 멈추기, 문장 3,503개.
 - `test/script-run-live.integration.test.js`: 시험용 MariaDB 11.4에서 트리거, 프로시저와 1MB가 넘는 `insert`가 있는 덤프.
+- `test/follow-disk.test.js`, `test/java-workbench.test.js`: 트리가 디스크를 따라가는 것, 묻지 않는 빌드.
 - `test/sql-run-configurations.test.js`, `test/tree-objects.test.js`: 메뉴와 단축키에서 실행기까지.
 
 ## 설치본 결과

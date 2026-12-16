@@ -673,6 +673,7 @@ class ProjectTree {
       localUri(uri) ? new Set(this.generatedMetadataForDirectory(uri.fsPath)) : new Set();
     // Editor | File Types | Ignored Files and Folders.
     const ignored = ignoredNameMatcher(ignoredPatterns(this.vscode));
+    this.onDidReadFolder?.(uri);
     const entries = (await workspace.fs.readDirectory(uri)).filter(([name]) =>
       !generated.has(name) && !ignored(name) && (!HIDDEN.has(name) ||
         this.viewMode === 'project' && this.options.excludedFiles && EXCLUDED.has(name)));

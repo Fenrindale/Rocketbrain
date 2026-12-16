@@ -8928,7 +8928,7 @@
 .monaco-workbench.rb-workbench .rb-gitd-message > .rb-gitd-body:empty { display: none; }
 .monaco-workbench.rb-workbench .rb-gitd-message > .rb-gitd-body { margin-top: 10px; }
 .monaco-workbench.rb-workbench .rb-gitd-shut { position: absolute; top: 8px; right: 8px; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 4px; background: transparent; cursor: pointer; }
-.monaco-workbench.rb-workbench :is(.rb-gitw, .rb-gitd, .rb-gitb) button.codicon { font: normal normal normal 16px/1 codicon; }
+.monaco-workbench.rb-workbench :is(.rb-gitw, .rb-gitd, .rb-gitb, .rb-lh) button.codicon { font: normal normal normal 16px/1 codicon; }
 .monaco-workbench.rb-workbench .rb-gitd-shut:hover { background: var(--vscode-toolbar-hoverBackground); }
 .monaco-workbench.rb-workbench .rb-gitd textarea.rb-gitd-message-text { height: 156px; resize: none; font: 13px/20px var(--vscode-editor-font-family, Consolas, monospace); }
 .monaco-workbench.rb-workbench .rb-gitd-link { padding: 0; border: 0; background: transparent; color: var(--vscode-textLink-foreground) !important; cursor: pointer; }

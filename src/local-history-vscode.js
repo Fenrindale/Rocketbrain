@@ -15,7 +15,8 @@ const GIT = [[/^checkout\b/u, 'Git checkout'], [/^merge\b/u, 'Git merge'], [/^ch
 const kindOfGit = name => ({ 'Git merge': 'merge', 'Git cherry-pick': 'cherry-pick', 'Git revert': 'revert' })[name];
 const fold = file => process.platform === 'win32' ? path.resolve(file).toLowerCase() : path.resolve(file);
 
-async function gitAction(root, since) {
+/** The command of Git behind changes heard since a time. Its log counts whole seconds and a busy PC tells of files late, so a line not seen before may be some seconds old. */
+async function gitAction(root, since, seen = {}) {
   for (let folder = root, last; folder !== last; last = folder, folder = path.dirname(folder)) {
     const stat = await fs.promises.stat(path.join(folder, '.git')).catch(() => undefined);
     if (!stat) continue;
@@ -26,7 +27,8 @@ async function gitAction(root, since) {
       const { size } = await log.stat(), part = Buffer.alloc(Math.min(size, 4096));
       await log.read(part, 0, part.length, size - part.length);
       const line = part.toString('utf8').trimEnd().split('\n').at(-1), found = /> (\d+) [+-]\d{4}\t(.*)$/u.exec(line);
-      return found && Number(found[1]) * 1000 >= since - 1000 ? GIT.find(([verb]) => verb.test(found[2]))?.[1] : undefined;
+      const late = line === seen.line ? 1000 : 10000; seen.line = line;
+      return found && Number(found[1]) * 1000 >= since - late ? GIT.find(([verb]) => verb.test(found[2]))?.[1] : undefined;
     } finally { await log.close(); }
   }
   return undefined;
@@ -44,7 +46,7 @@ function registerLocalHistory(vscode, { context, limits, settle = SETTLE, start 
     const project = workspace.workspaceFolders?.[0]?.uri.fsPath, whose = consoles.some(folder => fold(folder) === key) && project ? `${key}|${fold(project)}` : key;
     const history = new LocalHistoryStore({ root, directory: path.join(storage, 'local-history', createHash('sha256').update(whose).digest('hex').slice(0, 24)), limits });
     const stop = new AbortController(), watcher = workspace.createFileSystemWatcher(new vscode.RelativePattern(Uri.file(root), '**/*'));
-    found = { key, root, name, history, stop, watcher, heard: new Map(), since: 0, timer: undefined };
+    found = { key, root, name, history, stop, watcher, heard: new Map(), since: 0, timer: undefined, git: {} };
     stores.set(key, found);
     for (const event of [watcher.onDidCreate, watcher.onDidChange, watcher.onDidDelete]) event(uri => hear(found, uri.fsPath));
     // The files are read when the window has come up, or with the first change.
@@ -73,7 +75,7 @@ function registerLocalHistory(vscode, { context, limits, settle = SETTLE, start 
     const files = [...found.heard.values()], { since } = found;
     found.heard.clear();
     if (!files.length) return;
-    const name = found.doing ?? await gitAction(found.root, since).catch(() => undefined);
+    const name = found.doing ?? await gitAction(found.root, since, found.git).catch(() => undefined);
     await found.history.record(files, name ?? 'External change', { kind: kindOfGit(name) });
   }
   // One entry for what one command did to the files of a folder.
@@ -118,8 +120,9 @@ function registerLocalHistory(vscode, { context, limits, settle = SETTLE, start 
   }
   async function currentOf({ found }, file) {
     const uri = Uri.file(found.history.absolute(file)), document = workspace.textDocuments.find(one => one.uri.toString() === uri.toString());
-    if (document) return { state: 'text', text: document.getText(), uri: uri.toString(), name: file };
     const bytes = await fs.promises.readFile(uri.fsPath).catch(() => undefined);
+    // A document can outlive its file. Only one with unsaved text still stands for it then.
+    if (document && (bytes || document.isDirty)) return { state: 'text', text: document.getText(), uri: uri.toString(), name: file };
     return !bytes ? { state: 'none' } : isText(bytes) ? { state: 'text', text: await decode(bytes, uri), uri: uri.toString(), name: file } : { state: 'binary', name: file, uri: uri.toString() };
   }
   /** Both sides of one file. `next`: the right side is the state after the newest of the entries instead of the file as it is now. */

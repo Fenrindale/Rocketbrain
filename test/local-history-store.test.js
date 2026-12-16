@@ -45,6 +45,14 @@ test('the history of a file goes back through changes, a rename and its creation
   await assert.rejects(store.before('src/C.java', 'gone'), /no longer in the history/u);
 });
 
+test('a file that another program holds for a moment is written all the same', async t => {
+  const { directory, put, at, open, names } = await project(t, { 'a.txt': 'one' }), store = open(); t.after(() => store.dispose());
+  await store.scan(); const { rename } = fs.promises; let refused = 0;
+  t.mock.method(fs.promises, 'rename', async (...paths) => { if (refused < 3) { refused++; throw Object.assign(Error('held'), { code: 'EPERM' }); } return rename(...paths); });
+  await put('a.txt', 'two'); await store.record([at('a.txt')], 'Modify a.txt'); await store.settled();
+  assert.equal(refused, 3); assert.deepEqual(await names(store, 'a.txt'), ['Modify a.txt']); assert.deepEqual((await fs.promises.readdir(directory)).filter(name => /\.[0-9a-f]{8}$/u.test(name)), []);
+});
+
 test('deleted folders and changes from outside are found, also while nothing ran', async t => {
   const { root, put, at, open, text, names, later } = await project(t, { 'a/one.txt': '1', 'a/b/two.txt': '2', 'keep.txt': 'k', 'node_modules/x/index.js': 'x', 'target/App.class': 'c', 'src/build/Plan.java': 'p', 'module/pom.xml': '<p/>', 'module/target/x.class': 'x' });
   let store = open(); await store.scan();

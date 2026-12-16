@@ -633,7 +633,30 @@ function registerJavaWorkbench(context,vscode,java,output,{runner,backgroundTask
  }
  async function stop(options={}){if(options.runId&&!active.has(options.runId))throw M.fail('Choose a run owned by Java Projects.');launchGeneration++;for(const [id,p] of pendingStarts){p.cancelled=true;Spring.discardSpringLaunch(id);}await tasks.stop();const runs=options.runId?[active.get(options.runId)]:[...active.values()];await Promise.all(runs.map(r=>vscode.debug.stopDebugging(r.session)));return{stopped:runs.length,taskRunning:tasks.running};}
  subscriptions.push(vscode.debug.onDidStartDebugSession(session=>{const runId=session.configuration?.[RUN_MARKER],pending=pendingStarts.get(runId);if(session.type!=='rocketbrain-java'||!pending)return;const record={runId,session,configurationId:pending.configurationId,debug:pending.debug,state:'running',cancelled:pending.cancelled||disposed};active.set(runId,record);pending.resolve(record);refreshTree();}),vscode.debug.onDidTerminateDebugSession(session=>{for(const [id,r]of active)if(r.session===session){active.delete(id);refreshTree();}}));
- async function chooseProject(arg){if(arg?.projectUri||arg?.projectId)return project(arg.projectUri||arg.projectId);const nodeValue=typeof arg==='string'?nodes.get(arg):arg?.id&&nodes.get(arg.id);if(nodeValue)return project(nodeValue.projectId||nodeValue.id);if(!snapshot.projects.length)await refresh();const chosen=await vscode.window.showQuickPick(snapshot.projects.map(p=>({label:p.name,description:p.tool,project:p})),{title:'Java Projects · Select project'});return chosen?.project;}
+ async function chooseProject(arg){if(arg?.projectUri||arg?.projectId)return project(arg.projectUri||arg.projectId);const nodeValue=typeof arg==='string'?nodes.get(arg):arg?.id&&nodes.get(arg.id);if(nodeValue)return project(nodeValue.projectId||nodeValue.id);if(!snapshot.projects.length)await refresh();if(snapshot.projects.length===1)return snapshot.projects[0];const chosen=await vscode.window.showQuickPick(snapshot.projects.map(p=>({label:p.name,description:p.tool,project:p})),{title:'Java Projects · Select project'});return chosen?.project;}
+ // As in IntelliJ IDEA, Build Project compiles a Maven or a plain project itself and leaves a Gradle project to Gradle.
+ async function compileWorkspace(){
+  const result=await java.buildWorkspace(),good=result===1||result==='SUCCEED';
+  if(good)vscode.window.setStatusBarMessage?.('Build completed',10000);
+  else if(result!==3&&result!=='CANCELLED'){void vscode.commands.executeCommand('workbench.actions.view.problems');void vscode.window.showErrorMessage('The build found errors.');}
+  refreshTree();return result;
+ }
+ // Build Project and its rebuild ask nothing: they take the outermost projects, whose builds reach their modules.
+ async function eachBuilt(arg,own,work){
+  let built=[];
+  if(arg){const chosen=await chooseProject(arg);if(!chosen)return;built=[chosen];}
+  else{
+   if(!snapshot.projects.length)await refresh();
+   built=snapshot.projects.filter(one=>!snapshot.projects.some(other=>other.root!==one.root&&M.inside(other.root,one.root)));
+   if(!built.length)throw M.fail('There is no Java project to build.');
+  }
+  let result,workspace=false;
+  for(const one of built){
+   const here=own.includes(one.tool);if(here&&workspace)continue;
+   workspace||=here;result=await(here?compileWorkspace():work(one));
+  }
+  return result;
+ }
  async function chooseConfiguration(arg){const value=typeof arg==='string'?arg:arg?.id;if(value&&configurations().some(c=>c.id===value))return value;const chosen=await vscode.window.showQuickPick(configurations().map(c=>({label:c.name,description:c.mainClass,id:c.id})),{title:'Java Projects · Select run configuration'});return chosen?.id;}
  async function launchConfiguration(arg, debug) {
   if (configurations().length) {
@@ -746,17 +769,15 @@ function registerJavaWorkbench(context,vscode,java,output,{runner,backgroundTask
   await vscode.commands.executeCommand('revealInExplorer', vscode.Uri.file(item.path));
   return { path: item.path };
  }
- const handlers={revealProjectDependency,revealBuildOutput,mavenResolution:mavenResolution.command,sourceTarget:sourceTarget.command,refresh:()=>refresh(),resync:async a=>{const p=await chooseProject(a);return p&&resyncProject({projectUri:p.uri,allowProjectExecution:true});},tasks:async a=>{const p=await chooseProject(a);return p&&discoverTasks({projectUri:p.uri,allowProjectExecution:true});},runTask:async a=>{const p=await chooseProject(a);if(!p)return;let list=tasks.list(p);if(!list.length)list=await discoverTasks({projectUri:p.uri,allowProjectExecution:true});const chosen=await vscode.window.showQuickPick(list.map(t=>({label:t.name,description:t.group,task:t})),{title:'Run build task'});return chosen&&runTask({projectUri:p.uri,taskId:chosen.task.id,allowProjectExecution:true});},build:async a=>{const p=await chooseProject(a);if(!p)return;if(p.tool==='java')return java.buildWorkspace();let list=tasks.list(p);if(!list.length)list=await discoverTasks({projectUri:p.uri,allowProjectExecution:true});const target=list.find(t=>t.name===(p.tool==='maven'?'compile':':classes')||p.tool==='gradle'&&t.name==='classes');if(!target)throw M.fail('Select the appropriate build task for this project.');return runTask({projectUri:p.uri,taskId:target.id,allowProjectExecution:true});},configureRun,configureSpringRun:a=>configureRun(a,true),listRunConfigurations:listRunConfigurationsForHeader,selectRunConfiguration,getSelectedRunConfiguration,exportSharedRun:async a=>sharedRuns.exportCommand(await chooseConfiguration(a)),importSharedRun:()=>sharedRuns.importCommand(),startRunGroup:chooseRunGroup,run:a=>launchConfiguration(a,false),debug:a=>launchConfiguration(a,true),stop:()=>stop(),detachSourceIndex:()=>vscode.commands.executeCommand('rocketbrain.java.stopSourceFallback'),deleteRunConfiguration:async a=>{const id=await chooseConfiguration(a);return id&&deleteRunConfiguration(id);},openSource:async a=>{trusted();const n=nodes.get(typeof a==='string'?a:a?.id);if(n?.kind!=='file')throw M.fail('Choose a current Java source file.');M.workspacePath(n.path,roots(),{directory:false});return vscode.window.showTextDocument(await vscode.workspace.openTextDocument(vscode.Uri.parse(n.uri)));}};
- handlers.rebuildProject = async arg => {
-  const selected = await chooseProject(arg);
-  if (!selected) return;
+ const handlers={revealProjectDependency,revealBuildOutput,mavenResolution:mavenResolution.command,sourceTarget:sourceTarget.command,refresh:()=>refresh(),resync:async a=>{const p=await chooseProject(a);return p&&resyncProject({projectUri:p.uri,allowProjectExecution:true});},tasks:async a=>{const p=await chooseProject(a);return p&&discoverTasks({projectUri:p.uri,allowProjectExecution:true});},runTask:async a=>{const p=await chooseProject(a);if(!p)return;let list=tasks.list(p);if(!list.length)list=await discoverTasks({projectUri:p.uri,allowProjectExecution:true});const chosen=await vscode.window.showQuickPick(list.map(t=>({label:t.name,description:t.group,task:t})),{title:'Run build task'});return chosen&&runTask({projectUri:p.uri,taskId:chosen.task.id,allowProjectExecution:true});},build:a=>eachBuilt(a,['java','maven'],async p=>{let list=tasks.list(p);if(!list.length)list=await discoverTasks({projectUri:p.uri,allowProjectExecution:true});const target=list.find(t=>t.name===':classes'||t.name==='classes');if(!target)throw M.fail('Select the appropriate build task for this project.');return runTask({projectUri:p.uri,taskId:target.id,allowProjectExecution:true});}),configureRun,configureSpringRun:a=>configureRun(a,true),listRunConfigurations:listRunConfigurationsForHeader,selectRunConfiguration,getSelectedRunConfiguration,exportSharedRun:async a=>sharedRuns.exportCommand(await chooseConfiguration(a)),importSharedRun:()=>sharedRuns.importCommand(),startRunGroup:chooseRunGroup,run:a=>launchConfiguration(a,false),debug:a=>launchConfiguration(a,true),stop:()=>stop(),detachSourceIndex:()=>vscode.commands.executeCommand('rocketbrain.java.stopSourceFallback'),deleteRunConfiguration:async a=>{const id=await chooseConfiguration(a);return id&&deleteRunConfiguration(id);},openSource:async a=>{trusted();const n=nodes.get(typeof a==='string'?a:a?.id);if(n?.kind!=='file')throw M.fail('Choose a current Java source file.');M.workspacePath(n.path,roots(),{directory:false});return vscode.window.showTextDocument(await vscode.workspace.openTextDocument(vscode.Uri.parse(n.uri)));}};
+ handlers.rebuildProject = arg => eachBuilt(arg, [], async selected => {
   const project = await ensureProject(selected.uri);
   if (!['maven', 'gradle'].includes(project.tool)) throw M.fail('Rebuild is available for managed Maven and Gradle projects.');
   if (!tasks.list(project).length) await discoverTasks({ projectUri: project.uri, allowProjectExecution: true });
   const result = await tasks.rebuild(project, { allowProjectExecution: true });
   refreshTree();
   return result;
- };
+ });
  handlers.reviewRuntimes=async arg=>{const p=await chooseProject(arg);return p&&runtimeReview.show(p);};
  handlers.changeRuntime=changeRuntime;
  const runAnything = createRunAnything(vscode, { configurations, projects: () => snapshot.projects,

@@ -185,6 +185,24 @@ test('Run and Debug in an empty project open configuration choices without start
  assert.deepEqual(s.messages, []);
 });
 
+test('Build Project asks for no project and takes the outermost ones', async t => {
+ const f = F.fixture(t), s = F.fakeVscode(f), fs = require('node:fs'), path = require('node:path'), { pathToFileURL } = require('node:url');
+ // A module inside the project, as Maven reports it. The build of the project reaches it.
+ const module = path.join(f.root, 'module'), source = path.join(module, 'src', 'main', 'java');
+ fs.mkdirSync(source, { recursive: true }); fs.copyFileSync(path.join(f.root, 'pom.xml'), path.join(module, 'pom.xml'));
+ const ask = s.java.requestWorkspaceCommand, uri = pathToFileURL(module).href;
+ s.java.requestWorkspaceCommand = async (name, args) => name === 'java.project.getAll' ? [f.uri, uri] : name === 'java.project.getSettings' && args[0] === uri
+  ? { ...await ask(name, args), 'org.eclipse.jdt.ls.core.sourcePaths': [source] } : ask(name, args);
+ const workbench = registerJavaWorkbench(s.context, s.vscode, s.java, s.output, { runner: s.runner }); t.after(() => workbench.dispose());
+ assert.equal((await workbench.refresh()).projects.length, 2);
+ s.vscode.window.showQuickPick = async () => { throw Error('A build asks nothing.'); };
+ // A Maven project is compiled by the editor itself, as IntelliJ IDEA does it. A rebuild still runs Maven, once.
+ let built = 0; s.java.buildWorkspace = async () => { built++; return 1; };
+ await s.commands.get('rocketbrain.java.workbench.build')(); assert.equal(built, 1); assert.deepEqual(s.specs, []); assert.deepEqual(s.messages, []);
+ s.java.buildWorkspace = async () => 2; await s.commands.get('rocketbrain.java.workbench.build')(); assert.deepEqual(s.messages.length, 1);
+ await s.commands.get('rocketbrain.java.workbench.rebuildProject')(); assert.deepEqual(s.specs.map(spec => spec.cwd), [f.root]);
+});
+
 test('header run configuration selection persists and expires after edit or removal', async t => {
  const f=F.fixture(t),s=F.fakeVscode(f);
  const api=registerJavaWorkbench(s.context,s.vscode,s.java,s.output,{runner:s.runner});

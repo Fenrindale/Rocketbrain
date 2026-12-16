@@ -47,7 +47,7 @@ select * from box`;
   assert.equal(await scripts.run({ targets: [{ id: 'shop' }], scriptText, write }), 0);
   assert.deepEqual(rows('select * from box'), [[1, 'semi;colon'], [2, 'three'], [3, 'four!']]); assert.deepEqual(lent, [{ writes: true }]); assert.deepEqual(connected, ['shop']);
   assert.deepEqual(lines, ['Connecting to shop.sqlite (main)', 'Running the SQL of this configuration', 'create table box (id integer primary key, label text);', '  done in N ms',
-    "insert into box values (1, 'semi;colon'), (2, 'two');", '  done in N ms, 2 rows changed', "-- a comment update box set label = 'three' where id = 2;", '  done in N ms, 1 row changed',
+    "insert into box values (1, 'semi;colon'), (2, 'two');", '  done in N ms, 2 rows changed', "update box set label = 'three' where id = 2;", '  done in N ms, 1 row changed',
     "create trigger seen after insert on box begin update box set label = new.label || '!' where id = new.id; end;", '  done in N ms', "insert into box values (3, 'four');", '  done in N ms, 1 row changed', 'select * from box', '  done in N ms, 3 rows', '6 statements ran in N ms']);
 });
 

@@ -21,6 +21,19 @@ const base = file => file.slice(file.lastIndexOf('/') + 1);
 const under = (folder, file) => folder === '' || fold(file) === fold(folder) || fold(file).startsWith(`${fold(folder)}/`);
 const missing = error => ['ENOENT', 'ENOTDIR'].includes(error?.code);
 
+/** Puts a file in place in one step. Windows refuses that for a moment while another program, such as a virus scanner, has the old one open. */
+async function replace(file, content) {
+  const part = `${file}.${randomUUID().slice(0, 8)}`;
+  await fs.promises.writeFile(part, content);
+  for (let attempt = 1; ; attempt++) {
+    try { return await fs.promises.rename(part, file); }
+    catch (error) {
+      if (attempt === 10 || !['EPERM', 'EACCES', 'EBUSY'].includes(error.code)) { await fs.promises.rm(part, { force: true }).catch(() => {}); throw error; }
+      await new Promise(done => setTimeout(done, attempt * 20));
+    }
+  }
+}
+
 // A content is known by its hash. `null` stands for a file that was too large to keep, `undefined` for no file.
 class LocalHistoryStore {
   #entries = []; #files = new Map(); #modules = new Map(); #queue = Promise.resolve(); #ready; #saving; #dirty = false; #disposed = false;
@@ -62,8 +75,7 @@ class LocalHistoryStore {
     return { first: !seen };
   }
   async #rewrite() {
-    const file = path.join(this.directory, 'log.jsonl'), part = `${file}.${randomUUID().slice(0, 8)}`;
-    await fs.promises.writeFile(part, this.#entries.map(entry => `${JSON.stringify(entry)}\n`).join('')); await fs.promises.rename(part, file);
+    await replace(path.join(this.directory, 'log.jsonl'), this.#entries.map(entry => `${JSON.stringify(entry)}\n`).join(''));
   }
   async #sweep() {
     const used = new Set([...this.#files.values()].map(({ hash }) => hash));
@@ -77,8 +89,8 @@ class LocalHistoryStore {
     clearTimeout(this.#saving); this.#saving = undefined;
     if (!this.#dirty) return;
     this.#dirty = false;
-    const file = path.join(this.directory, 'files.json'), part = `${file}.${randomUUID().slice(0, 8)}`;
-    await fs.promises.writeFile(part, JSON.stringify({ files: [...this.#files.values()].map(({ name, size, time, hash }) => [name, size, time, hash]) })); await fs.promises.rename(part, file);
+    try { await replace(path.join(this.directory, 'files.json'), JSON.stringify({ files: [...this.#files.values()].map(({ name, size, time, hash }) => [name, size, time, hash]) })); }
+    catch (error) { this.#dirty = true; throw error; }
   }
   #changed() { this.#dirty = true; if (!this.#disposed) { this.#saving ??= setTimeout(() => { void this.#run(() => this.#save()).catch(() => {}); }, 5000); this.#saving.unref?.(); } }
 
@@ -86,8 +98,7 @@ class LocalHistoryStore {
     const hash = hashOf(bytes), folder = path.join(this.directory, 'content', hash.slice(0, 2)), file = path.join(folder, hash);
     if (fs.existsSync(file)) return hash;
     await fs.promises.mkdir(folder, { recursive: true });
-    const part = `${file}.${randomUUID().slice(0, 8)}`;
-    await fs.promises.writeFile(part, await gzip(bytes, { level: 1 })); await fs.promises.rename(part, file);
+    await replace(file, await gzip(bytes, { level: 1 }));
     return hash;
   }
   /** The bytes of a content, undefined when they were not kept. */

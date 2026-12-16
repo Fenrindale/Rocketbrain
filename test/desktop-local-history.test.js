@@ -56,6 +56,7 @@ test('the history of a file: rows, sides, search and revert', { skip: runtime.sk
   assert.equal(await page.evaluate(() => document.activeElement.getAttribute('aria-label')), 'Activity History'); assert.equal(await list.first().getAttribute('aria-selected'), 'true');
   await until(() => side('old'), 'one\ntwo\n'); assert.equal(await side('now'), 'one\ntwo\nthree\n'); assert.equal(await page.locator('.rb-lh-differences').textContent(), '1 difference');
   assert.match(await page.locator('.rb-lh-title').first().textContent(), /^Before /u); assert.equal(await page.locator('.rb-lh-title').last().textContent(), 'Current'); await shot('lh-file');
+  assert.match(await button('Create Patch…').evaluate(node => getComputedStyle(node).fontFamily), /^codicon/u, 'the buttons show icons');
   await page.keyboard.press('End'); await until(() => side('old'), 'one\n');
   // Several rows: from the oldest to the newest of them.
   await page.keyboard.press('Shift+ArrowUp'); await until(() => side('now'), 'one\ntwo\n'); assert.match(await page.locator('.rb-lh-title').last().textContent(), /^After /u);

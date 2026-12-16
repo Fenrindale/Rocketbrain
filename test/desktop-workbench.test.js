@@ -3502,6 +3502,10 @@ test('Main menu rows read the active editor through window keys', () => {
   assert.equal(row.command.title, 'File Structure');
   const enabled = () => row.command.precondition.evaluate({ getValue: key => key === 'isWorkspaceTrusted' || workbench.contextValue(key) });
   assert.equal(enabled(), true, 'the menu bar has no editorLangId, but the window key follows the active editor');
+  // The condition a recorded row carries itself is read the same way. It sits in a submenu that the main menu makes.
+  const under = workbench.menuRegistry.getMenuItems('file').find(item => item.submenu && /^Local History/u.test(String(item.title?.value ?? item.title))).submenu;
+  const lines = workbench.menuRegistry.getMenuItems(under).find(item => item.command?.id === 'rocketbrain.localHistory.showSelection');
+  assert.equal(lines.command.precondition.evaluate({ getValue: key => workbench.contextValue(key) }), true);
   settings.activeTextEditorLanguageId = 'sql';
   settings.activeEditor = { resource: { scheme: 'file', path: '/C:/Orders/query.sql' } };
   for (const listener of listeners) listener();

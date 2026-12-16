@@ -7,6 +7,7 @@ const { copyProjectFile, validateCopyName } = require('./project-file-copy');
 const {localGlobalStorageUri} = require('./local-storage-uri');
 const { makeScratch, pickScratchLanguage } = require('../scratch-files');
 const { moveEarlierConsoles } = require('./earlier-console-files');
+const { followDisk } = require('../follow-disk');
 
 async function relativeToTreeRoot(rootPath, targetPath) {
   const rootReal = await fs.realpath(rootPath);
@@ -58,6 +59,7 @@ function registerDataGripFiles(context, vscode, { database, dbConnections, defau
   };
   const earlier = moveEarlierConsoles(storageUri.fsPath, managed).catch(() => 0);
   const refresh = () => { if (!disposed) { events.fire(); if (view?.visible) publishOpenedFile(); } };
+  const disk = followDisk(vscode, refresh); subscriptions.push(disk);
   const node = (label, kind, parent, collapsible) => {
     const item = new vscode.TreeItem(label, collapsible ? vscode.TreeItemCollapsibleState.Collapsed : vscode.TreeItemCollapsibleState.None);
     item.kind = kind;
@@ -179,6 +181,7 @@ function registerDataGripFiles(context, vscode, { database, dbConnections, defau
         ['directory', 'defaultAttachedRoot'].includes(parent.kind) ? parent.resourceUri : undefined;
       if (!directory) return [];
       let children;
+      disk.add(directory);
       try { children = await vscode.workspace.fs.readDirectory(directory); }
       catch (error) {
         if (['scratches', 'defaultAttachedRoot'].includes(parent.kind) &&

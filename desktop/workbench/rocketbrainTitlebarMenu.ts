@@ -390,7 +390,7 @@ export function createMainMenuSpec<M, E extends MainMenuSpecExpr<E>>(host: MainM
 				if (toggled && typeof toggled === 'object' && 'title' in toggled) item = { ...item, command: { ...item.command!, toggled: undefined } };
 				if (!place && item.command?.precondition) item = { ...item, command: { ...item.command, precondition: windowCondition(item.command.precondition) } };
 				if (row.e && item.command) {
-					const on = host.expr.deserialize(row.e), before = item.command.precondition;
+					const own = host.expr.deserialize(row.e), on = own && !place ? windowCondition(own) : own, before = item.command.precondition;
 					item = { ...item, command: { ...item.command, precondition: before && on ? host.expr.and(before, on) ?? on : on ?? before } };
 				}
 				// Stop works only while a program runs.

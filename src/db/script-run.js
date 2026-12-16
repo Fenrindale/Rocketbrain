@@ -15,7 +15,9 @@ const two = (value, width = 2) => String(value).padStart(width, '0');
 /** The time of a line, to the millisecond. */
 const stamp = now => `[${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())} ${two(now.getHours())}:${two(now.getMinutes())}:${two(now.getSeconds())}:${two(now.getMilliseconds(), 3)}]`;
 const teller = write => (text, category) => write(`${stamp(new Date())} ${text}\n`, category);
-const inLine = sql => { const line = sql.slice(0, HEAD).replace(/\s+/gu, ' ').trim(); return line.length > WIDTH || sql.length > HEAD ? line.slice(0, WIDTH - 1) + '…' : line; };
+// A comment before the statement would swallow it once the lines are joined.
+const withoutHead = sql => sql.replace(/^(?:\s+|(?:--|#)[^\n]*(?:\n|$)|\/\*(?!!)[\s\S]*?\*\/)+/u, '') || sql;
+const inLine = sql => { const line = withoutHead(sql).slice(0, HEAD).replace(/\s+/gu, ' ').trim(); return line.length > WIDTH || sql.length > HEAD ? line.slice(0, WIDTH - 1) + '…' : line; };
 
 /** The text of a script file: by its byte order mark, else UTF-8, else what `decode` makes of it. */
 async function textOf(bytes, decode) {

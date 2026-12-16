@@ -31,6 +31,22 @@ test('saves, file operations, outside changes and Git have their names', async t
   await rig.call('show', rig.vscode.Uri.file(path.join(rig.root, '..', 'other.txt'))); assert.deepEqual(rig.errors, ['Local History: other.txt does not belong to the project.']);
 });
 
+test('a command of Git is known when its files are heard of late, and only once', async t => {
+  const rig = await setting(t, { 'a.txt': 'one\n' }), line = (ago, text) => `${'0'.repeat(40)} ${'1'.repeat(40)} Solo <solo@example.invalid> ${Math.floor(Date.now() / 1000) - ago} +0900\t${text}\n`;
+  const change = async text => { rig.put('a.txt', text); rig.outside('change', 'a.txt'); await rig.history.flush(); };
+  let rows; rig.answer(async ({ id }) => { rows = await rig.call('ask', { id, action: 'rows' }); });
+  rig.put('.git/logs/HEAD', line(5, 'checkout: moving from a to b')); await change('two\n'); await change('three\n');
+  rig.put('.git/logs/HEAD', line(60, 'reset: moving to HEAD~1')); await change('four four\n');
+  await rig.call('showProject'); assert.deepEqual(names(rows).filter(name => name.startsWith('Git')), ['Git checkout']); assert.equal(names(rows)[0], 'External change');
+});
+
+test('a deleted file is gone even while its document is still open', async t => {
+  const rig = await setting(t, { 'a.txt': 'one\n' }), doc = rig.document('a.txt'); let rows, sides;
+  require('node:fs').rmSync(rig.at('a.txt')); rig.outside('remove', 'a.txt'); await rig.history.flush();
+  rig.answer(async ({ id }) => { ({ rows } = await rig.call('ask', { id, action: 'rows' })); sides = await rig.call('ask', { id, action: 'sides', ids: [rows[0].id], file: 'a.txt' }); });
+  await rig.call('showProject'); assert.equal(doc.getText(), 'one\n'); assert.deepEqual([sides.left.text, sides.right.state], ['one\n', 'none']);
+});
+
 test('a window reads both sides, reverts and writes a patch', async t => {
   const rig = await setting(t, { 'a.txt': 'one\n', 'b.txt': 'b\n', 'image.png': Buffer.from([1, 0, 2]) }), { at, put, uri, events, history } = rig, store = () => history.storeOf(at('a.txt'));
   const doc = rig.document('a.txt'); doc.text = 'one\ntwo\n'; await doc.save(); await history.flush(); await rig.call('putLabel', 'middle');
