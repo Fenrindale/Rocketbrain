@@ -170,7 +170,7 @@ function classProject(t, { file = 'shop/Crate.java', caret, from = 0, select = '
   const positionOf = offset => { const { line, character } = pointAt(text, offset); return new Position(line, character); }, spot = positionOf(at), stop = positionOf(at + select.length), begin = () => ({ start: spot, end: stop, active: stop });
   const documentOf = place => { const body = textOf(place); return { uri: place, languageId: 'java', version: 1, isClosed: false, getText: () => body, offsetAt: point => offsetAt(body, point), positionAt: offset => { const { line, character } = pointAt(body, offset); return new Position(line, character); } }; };
   const document = documentOf(uri), editor = { document, options: { tabSize: 4, insertSpaces: true }, selection: begin() };
-  const handlers = new Map(), seen = { menus: [], names: [], windows: [], states: [], tabs: [], hints: [], asked: [], settings: {}, shown: [] }, answers = [], folder = { uri: Uri.file(root), name: 'shops', index: 0 };
+  const handlers = new Map(), seen = { menus: [], names: [], requests: [], windows: [], states: [], tabs: [], hints: [], asked: [], settings: {}, shown: [] }, answers = [], folder = { uri: Uri.file(root), name: 'shops', index: 0 };
   let written;
 
   const apply = edit => {
@@ -210,6 +210,7 @@ function classProject(t, { file = 'shop/Crate.java', caret, from = 0, select = '
   const wordAt = ({ textDocument, position }) => { const body = textOf(textDocument.uri), offset = offsetAt(body, position); return javaFile(body).tokens.find(token => token.start <= offset && offset <= token.end).value; };
   const above = item => [.../(?:extends|implements) ([\w<>, ]+?) ?(?:implements|\{)/u.exec(textOf(item.uri))?.[1].matchAll(/\w+/gu) ?? []].map(match => match[0]);
   const request = async (method, params) => {
+    seen.requests.push(method);
     if (method === 'textDocument/definition') return places(wordAt(params), true).slice(0, 1);
     if (method === 'textDocument/prepareTypeHierarchy') return places(wordAt(params), true).filter(item => item.uri === params.textDocument.uri).slice(0, 1).map(item => ({ uri: item.uri, selectionRange: item.range, word: wordAt(params) }));
     if (method === 'typeHierarchy/supertypes') return above(params.item).flatMap(word => places(word, true).slice(0, 1)).filter(item => item.uri !== params.item.uri).map(item => ({ uri: item.uri, selectionRange: item.range }));

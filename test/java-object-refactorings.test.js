@@ -484,6 +484,11 @@ test('every caller hands over the function', async t => {
 +        return both(1, 2, (first, second) -> first * second) + both(both(3, 4, (first, second) -> first * second), 5, (first, second) -> first * second);`);
 });
 
+test('the engine is asked to read the newest text before it begins', async t => {
+  const { seen } = await changeOf(t, 'functionalParameter', { ...whole('first * second'), engine: engineFor('int', ['int first', 'int second'], 'both') }, 'IntBinaryOperator');
+  assert.equal(seen.requests[seen.requests.findIndex(name => name.startsWith('java/')) - 1], 'textDocument/definition');
+});
+
 test('the windows begin as the originals do', async t => {
   const first = async (kind, place, ...before) => { let seen; await classProject(t, place).run(kind, ...before, async (values, request, check) => { seen = { values, title: request.title, width: request.width, state: await check(values) }; return undefined; }); return seen; };
   const { members, ...delegate } = (await first('extractDelegate', cart)).values; assert.deepEqual(members, { on: [], second: [] });

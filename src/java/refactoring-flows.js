@@ -17,7 +17,15 @@ class Hint extends Error {}
 
 const overlaps = (a, b) => a.start < b.end && b.start < a.end || a.start === b.start && a.end === b.end;
 
-function createRefactoringTools(vscode, { java, request, state, describe }) {
+function createRefactoringTools(vscode, { java, request: send, state, describe }) {
+  // The engine begins its refactorings without waiting for the newest text. So it is asked first for something that does wait, once for
+  // every change.
+  let known;
+  const request = async (method, params) => {
+    const uri = (params?.context?.textDocument ?? params?.textDocument)?.uri, now = vscode.workspace.textDocuments.map(item => `${item.uri} ${item.version}`).join('\n');
+    if (uri && method.startsWith('java/') && now !== known) { await send('textDocument/definition', { textDocument: { uri }, position: { line: 0, character: 0 } }).catch(() => {}); known = now; }
+    return send(method, params);
+  };
   const execute = (command, ...args) => vscode.commands.executeCommand(command, ...args), same = (a, b) => a.toString() === b.toString();
   const opened = uri => vscode.workspace.textDocuments.find(item => !item.isClosed && same(item.uri, uri));
   const read = async uri => opened(uri)?.getText() ?? (await fs.readFile(uri.fsPath, 'utf8')).replace(/^﻿/u, '');
