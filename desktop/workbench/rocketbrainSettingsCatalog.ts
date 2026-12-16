@@ -105,7 +105,7 @@ export interface SettingField {
 	checks?: { group: string; label: string; checked: boolean; icon?: string; key?: string }[];
 	// The template tree of Postfix Completion, drawn by rocketbrainPostfixPage.ts; the field's key holds the templates turned off.
 	templates?: boolean;
-	// The template tree of Live Templates, drawn by rocketbrainLiveTemplatesPage.ts; the key holds the templates turned off.
+	// The template tree of Live Templates, drawn by rocketbrainLiveTemplatesPage.ts; the key holds what differs from the built-in ones.
 	liveTemplates?: boolean;
 	// The original's name has no colon after it (Postfix Completion: Expand templates with).
 	unpunctuated?: boolean;
@@ -810,10 +810,8 @@ const shelfFields = (): SettingField[] => [
 		comment: true, description: '' },
 ];
 const liveTemplatesFields = (): SettingField[] => [
-	{ key: 'fixed:liveTemplates.expandWith', label: 'By default expand with', kind: 'select', fixed: 'tab', unpunctuated: true,
-		spaceBefore: 0, description: '',
-		options: [{ value: 'tab', label: 'Tab' }, { value: 'space', label: 'Space' }, { value: 'enter', label: 'Enter' }] },
-	{ key: 'rocketbrain.java.liveTemplatesDisabled', label: 'Live templates', kind: 'list', liveTemplates: true, bare: true,
+	// Both belong to one setting and are drawn together.
+	{ key: 'rocketbrain.liveTemplates', label: 'By default expand with', kind: 'list', liveTemplates: true, bare: true, spaceBefore: 0,
 		source: 'application', description: '' },
 ];
 // Editor > General > Console in IntelliJ IDEA and Output Console in DataGrip 2026.3 (orig-idea/settings-console-t-0255.json with

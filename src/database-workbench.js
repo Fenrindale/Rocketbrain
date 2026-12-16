@@ -1766,6 +1766,20 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     if (binding) return profileSessions.get(binding.id)?.dialect;
     return connectable(document) ? consoleConnector.dialect(managedConsoles.inspectFile(document.uri).profileId) : undefined;
   }
+  // A console that has no session yet is completed and checked with what its data source shows in Database Explorer, as in the
+  // originals. Nothing is connected for it.
+  function sourceCatalogKey(document) {
+    if (!vscode.workspace.isTrusted || state.disposed || !connectable(document)) return undefined;
+    const id = managedConsoles.inspectFile(document.uri).profileId;
+    if (state.profile?.id?.toLowerCase() === id.toLowerCase()) return state.mysql && !state.offlineMetadata && state.metadata
+      ? JSON.stringify(['source', id, state.epoch, state.metadata.revision ?? null, consoleSchemaChanges]) : undefined;
+    const key = consoleConnector.catalogKey?.(id);
+    return key ? JSON.stringify(['source', id, key, consoleSchemaChanges]) : undefined;
+  }
+  async function sourceCatalog(document) {
+    const id = managedConsoles.inspectFile(document.uri).profileId;
+    return state.profile?.id?.toLowerCase() === id.toLowerCase() ? structuredClone(state.metadata) : consoleConnector.catalog(id);
+  }
   async function connectConsole(document) {
     if (existingBinding(document) || !connectable(document)) return true;
     return Boolean(await consoleConnector.connect(document.uri));
@@ -2789,13 +2803,15 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     profileCatalog: {
       key(document) {
         const binding = isProfileConsole(document) ? existingBinding(document) : undefined;
-        if (!binding || !profileSessions.has(binding.id) || !vscode.workspace.isTrusted) return undefined;
+        if (!vscode.workspace.isTrusted) return undefined;
+        if (!binding || !profileSessions.has(binding.id)) return sourceCatalogKey(document);
         const { connected, connectionId, database, schemaRevision, needsReconnect } = consoleDatabase(binding.id).getSessionState(binding.id);
-        return connected && database && !needsReconnect ? JSON.stringify([binding.id, connectionId, database, schemaRevision, consoleSchemaChanges]) : undefined;
+        return connected && database && !needsReconnect ? JSON.stringify([binding.id, connectionId, database, schemaRevision, consoleSchemaChanges]) : sourceCatalogKey(document);
       },
       read(document) {
-        const db = consoleDatabase(existingBinding(document).id);
-        return db.metadata(db.getSessionState(existingBinding(document).id).database);
+        const binding = existingBinding(document), open = binding && profileSessions.has(binding.id) ? consoleDatabase(binding.id) : undefined;
+        const { connected, database, needsReconnect } = open?.getSessionState(binding.id) ?? {};
+        return connected && database && !needsReconnect ? open.metadata(database) : sourceCatalog(document);
       }
     },
     captureProfileSqlCopyCatalog: document => captureProfileSqlCatalog(document),

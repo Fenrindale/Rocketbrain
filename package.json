@@ -2,7 +2,7 @@
   "name": "rocketbrain",
   "displayName": "Rocketbrain",
   "description": "Independent Java/Spring and MySQL/MariaDB workbench with reviewed Java refactoring, project/build/run tools and database authoring.",
-  "version": "0.324.163",
+  "version": "0.325.163",
   "repository": { "type": "git", "url": "https://github.com/Fenrindale/Rocketbrain.git" },
   "homepage": "https://github.com/Fenrindale/Rocketbrain",
   "bugs": { "url": "https://github.com/Fenrindale/Rocketbrain/issues" },
@@ -647,7 +647,7 @@
       { "command": "rocketbrain.java.goToTest", "title": "Go to Test or Test Subject", "category": "Rocketbrain", "enablement": "editorLangId == java && resourceScheme == file && isWorkspaceTrusted" },
       { "command": "rocketbrain.java.createTest", "title": "Create Test", "category": "Java", "enablement": "editorLangId == java && resourceScheme == file && isWorkspaceTrusted" },
       { "command": "rocketbrain.java.evaluateExpression", "title": "Evaluate Java Expression", "category": "Rocketbrain", "enablement": "debugState == stopped && isWorkspaceTrusted" },
-      { "command": "rocketbrain.java.insertLiveTemplate", "title": "Insert Java Live Template", "category": "Rocketbrain", "enablement": "editorLangId == java && isWorkspaceTrusted" },
+      { "command": "rocketbrain.liveTemplates.insert", "title": "Insert Live Template…", "category": "Rocketbrain", "enablement": "!editorReadonly" },
       { "command": "rocketbrain.java.generateMembers", "title": "Generate Java Members", "category": "Rocketbrain", "enablement": "editorLangId == java && isWorkspaceTrusted" },
       { "command": "rocketbrain.java.implementMethods", "title": "Implement Methods", "category": "Code", "enablement": "editorLangId == java && resourceScheme == file && !editorReadonly && isWorkspaceTrusted" },
       { "command": "rocketbrain.java.overrideMethods", "title": "Override Methods", "category": "Code", "enablement": "editorLangId == java && resourceScheme == file && !editorReadonly && isWorkspaceTrusted" },
@@ -2455,7 +2455,7 @@
         { "command": "rocketbrain.results.removeSnapshot", "group": "manage@2" }
       ],
       "rocketbrain.idea.code": [
-        { "command": "rocketbrain.java.insertLiveTemplate", "when": "!editorReadonly", "group": "generate@1" },
+        { "command": "rocketbrain.liveTemplates.insert", "when": "!editorReadonly", "group": "generate@1" },
         { "command": "rocketbrain.java.addTypeImport", "when": "!editorReadonly", "group": "generate@2" },
         { "command": "rocketbrain.java.addStaticMemberImport", "when": "!editorReadonly", "group": "generate@3" },
         { "command": "rocketbrain.java.previewFormatting", "group": "editing@1" },
@@ -4356,6 +4356,7 @@
           "scope": "resource",
           "default": [],
           "description": "Additional Java snippets with a prefix, body and optional description.",
+          "deprecationMessage": "Use rocketbrain.liveTemplates (Editor | Live Templates).",
           "items": {
             "type": "object",
             "required": ["prefix", "body"],
@@ -4373,7 +4374,25 @@
           "uniqueItems": true,
           "default": [],
           "scope": "resource",
-          "description": "Editor | Live Templates: the built-in Java live templates that are not offered."
+          "description": "Editor | Live Templates: the built-in Java live templates that are not offered.",
+          "deprecationMessage": "Use rocketbrain.liveTemplates (Editor | Live Templates)."
+        },
+        "rocketbrain.liveTemplates": {
+          "type": "object",
+          "scope": "application",
+          "default": {},
+          "description": "Editor | Live Templates: one's own templates, changes of the built-in ones, and the templates that are off or taken away.",
+          "properties": {
+            "expandWith": { "type": "string", "enum": ["tab", "space", "enter"], "description": "The key that expands a template." },
+            "templates": { "type": "array", "items": { "type": "object", "required": ["abbreviation", "text"], "properties": {
+              "of": { "type": "string", "description": "The built-in template this one stands for, as Group/abbreviation." },
+              "group": { "type": "string" }, "abbreviation": { "type": "string" }, "description": { "type": "string" }, "text": { "type": "string", "description": "The text, with variables as $NAME$. $END$ is where the caret ends, $SELECTION$ the surrounded code." },
+              "variables": { "type": "array", "items": { "type": "object", "required": ["name"], "properties": { "name": { "type": "string" }, "expression": { "type": "string" }, "default": { "type": "string" }, "skip": { "type": "boolean" } } } },
+              "contexts": { "type": "array", "items": { "type": "string" } }, "reformat": { "type": "boolean" }, "staticImport": { "type": "boolean" }, "shorten": { "type": "boolean" }, "expandWith": { "type": "string", "enum": ["default", "space", "tab", "enter", "none"] } } } },
+            "groups": { "type": "array", "items": { "type": "string" }, "description": "Groups without a template." },
+            "removed": { "type": "array", "items": { "type": "string" }, "description": "Built-in templates that were taken away, as Group/abbreviation." },
+            "off": { "type": "array", "items": { "type": "string" }, "description": "Templates that aren't offered, as Group/abbreviation." }
+          }
         },
         "rocketbrain.java.postfixCompletion": {
           "type": "boolean",

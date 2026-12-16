@@ -49,7 +49,7 @@ import { colorSchemePagePrefix, createColorSchemePages, type SchemeRule } from '
 import { buildSettingsTree, createSettingsTree } from './rocketbrainSettingsTree.js';
 import { createSqlCodeStylePage } from './rocketbrainSqlCodeStylePage.js';
 import { createPostfixTemplates } from './rocketbrainPostfixPage.js';
-import { createLiveTemplates } from './rocketbrainLiveTemplatesPage.js';
+import { createLiveTemplates, liveTemplatesKey, showSaveAsLiveTemplate, type LiveTemplatesDescription, type LiveTemplatesState } from './rocketbrainLiveTemplatesPage.js';
 import { createTemplateFieldParts, createTemplatePreview, editorTabNameEntries } from './rocketbrainTemplateField.js';
 import { createCodeStylePage, createOtherFileTypesPage } from './rocketbrainCodeStylePage.js';
 import { createLanguageStylePages, languageStyleKeys, languageStyleLanguages } from './rocketbrainCodeStyleLanguagePages.js';
@@ -78,7 +78,7 @@ import type { FileActionsHost } from './rocketbrainFileActions.js';
 import { showEditorConfigDialog, showNewListPopup, showNewNamePopup, showRefusalDialog, showResourceBundleDialog, validLocale, validNewList, validNewName } from './rocketbrainNewElement.js';
 import type { NewListRequest, NewNameAnswer, NewNameRequest } from './rocketbrainNewElement.js';
 import { connectProjectDialogs } from './rocketbrainProjectDialogs.js';
-import { keepDialogFocus, openTreeSearch } from './rocketbrainGitDialogs.js';
+import { keepDialogFocus, openTreeSearch, type GitDialogHost } from './rocketbrainGitDialogs.js';
 import { connectDatabaseDialogs } from './rocketbrainDatabaseDialogs.js';
 import { connectTableEditor, type TableEditorWorkbench } from './rocketbrainTableEditor.js';
 import { connectDataTransfer } from './rocketbrainDataTransfer.js';
@@ -92,6 +92,7 @@ import { connectFind } from './rocketbrainFindConnect.js';
 import { connectBuild } from './rocketbrainBuildWindow.js';
 import { connectHierarchy } from './rocketbrainHierarchyWindow.js';
 import { connectRefactoring } from './rocketbrainRefactoring.js';
+import { connectLiveTemplates } from './rocketbrainLiveTemplates.js';
 import { connectMacros } from './rocketbrainMacros.js';
 import { connectStatusWidgets } from './rocketbrainStatusWidgets.js';
 import { connectMenuCommands } from './rocketbrainMenuCommands.js';
@@ -2753,6 +2754,7 @@ class RocketbrainWorkbench {
 			folder: () => { const folder = this.workspace.getWorkspace().folders[0]?.uri.fsPath ?? ''; return folder && folder + (folder.includes('\\') ? '\\' : '/'); },
 			read: key => this.layoutStorage?.getItem(key) ?? null, write: (key, value) => { try { this.layoutStorage?.setItem(key, value); } catch { /* Keep the current window choice. */ } } });
 		this.disposables.add(this.hierarchies);
+		this.disposables.add(connectLiveTemplates({ root: this.root, save: seed => this.saveAsLiveTemplate(seed), run: (command, ...args) => this.commands.executeCommand(command, ...args), say: error => void this.notifications.error(error instanceof Error ? error : String(error)) }));
 		this.disposables.add(connectRefactoring({ root: this.root, dialogs: Object.assign(this.fileActionsHost(), { focusBack: (previous: HTMLElement | null) => this.focusBack(previous) }), run: (command, ...args) => this.commands.executeCommand(command, ...args), say: error => void this.notifications.error(error as Error) }));
 		const macroSign = { entry: undefined as { dispose(): void } | undefined };
 		this.disposables.add(connectMacros({ root: this.root, dialogs: Object.assign(this.fileActionsHost(), { focusBack: (previous: HTMLElement | null) => this.focusBack(previous) }), run: (command, ...args) => this.commands.executeCommand(command, ...args), say: (severity, message) => void this.notifications.notify({ severity, message }),
@@ -7071,6 +7073,18 @@ class RocketbrainWorkbench {
 		this.closeDialog = finish;
 		render();
 		tabs.querySelector<HTMLElement>('.rb-remote-tab')?.focus();
+	}
+
+	/** What the live templates need of the workbench, over the window and over Settings. */
+	private liveTemplatesHost() {
+		const dialogs: GitDialogHost = Object.assign(this.fileActionsHost(), { focusBack: (previous: HTMLElement | null) => this.focusBack(previous), pickFile: () => Promise.resolve(undefined), pickFolder: () => Promise.resolve(undefined),
+			menu: (point: { x: number; y: number }, label: string, entries: RecordedMenuEntry[]) => { this.closeToolWindowMenu?.(); this.closeToolWindowMenu = showRecordedMenu(this.root, point, label, entries); } });
+		return { mode: this.currentMode() === 'java' ? 'java' as const : 'database' as const, usable: this.configuration.inspect<unknown>(liveTemplatesKey)?.policyValue === undefined, dialogs,
+			load: (setting: unknown) => this.commands.executeCommand<LiveTemplatesDescription>('rocketbrain.liveTemplates.describe', { setting: setting ?? {} }) };
+	}
+	private saveAsLiveTemplate(seed: { text: string; contexts: string[] }): Promise<void> {
+		return showSaveAsLiveTemplate(this, { ...this.liveTemplatesHost(), seed, value: () => this.configuration.inspect<unknown>(liveTemplatesKey)?.userValue,
+			write: value => this.configuration.updateValue(liveTemplatesKey, value, ConfigurationTarget.USER) });
 	}
 
 	private fileActionsHost(): FileActionsHost {
@@ -15042,7 +15056,8 @@ class RocketbrainWorkbench {
 		// Postfix Completion keeps its selected row, folded groups and tree scroll while the dialog is open.
 		const postfixState: { selected?: string; folded: Set<string>; scroll: number } = { folded: new Set(), scroll: 0 };
 		// Live Templates keeps its selected row, open groups and tree scroll the same way.
-		const liveTemplatesState: { selected?: string; open: Set<string>; scroll: number; boxes?: number } = { open: new Set(), scroll: 0 };
+		const liveTemplatesState: LiveTemplatesState = { open: new Set(), scroll: 0 };
+		let liveTemplatesPage: ReturnType<typeof createLiveTemplates> | undefined;
 		// Query Files and Consoles: the preview follows the template as it is typed (rocketbrainTemplateField.ts).
 		const previews = new Map<string, (template: string) => void>();
 		const revealListRow = (items: HTMLElement, chosen: HTMLElement | null | undefined) => {
@@ -15135,7 +15150,7 @@ class RocketbrainWorkbench {
 			pendingQueryChooserEscape = undefined;
 			quickListsPage.closePicker?.();
 			closeTodoChildDialog?.();
-			issueNavigationPage.reset(); fileTemplatesPage.reset(); inlayHintsPage.reset();
+			liveTemplatesPage?.dispose(); issueNavigationPage.reset(); fileTemplatesPage.reset(); inlayHintsPage.reset();
 			closeFileScopeChildDialog?.();
 			fileScopeLoadGeneration++;
 			if (closeGithubAccountDialog) void this.commands.executeCommand('rocketbrain.cancelCloneAuthentication').then(undefined, () => {});
@@ -16889,6 +16904,7 @@ class RocketbrainWorkbench {
 				case 'trusted-locations': trustedLocationsPage.reset(); break;
 				case 'editor-inspections': inspectionsPage.revert(); break;
 				case 'file-templates': fileTemplatesPage.reset(); break;
+				case 'editor-live-templates': liveTemplatesState.model = undefined; break;
 				case 'editor-inlay-hints-java': case 'editor-inlay-hints-database': inlayHintsPage.revert(); break;
 			}
 			recordedPage.state.customBrowser = false;
@@ -17234,10 +17250,24 @@ class RocketbrainWorkbench {
 					if (field.lift && !fields[index + 1]?.inline) row.style.marginTop = `-${field.lift}px`;
 					continue;
 				}
-				if (field.kind === 'list' && (field.templates || field.liveTemplates)) {
-					// Postfix Completion: the template tree and the code beside it (rocketbrainPostfixPage.ts); Live Templates: the tree
-					// and the template under it (rocketbrainLiveTemplatesPage.ts). Rocketbrain's Java templates stage the list of those
-					// turned off; Apply writes it like an edited list.
+				if (field.liveTemplates) {
+					// The key that expands, the tree and the template under it (rocketbrainLiveTemplatesPage.ts). They stage the whole setting.
+					const row = this.element('div', 'rb-settings-field'); row.dataset.kind = 'templates';
+					const draftKey = `${ConfigurationTarget.USER}:${field.key}`, saved = () => configuration.inspect<unknown>(field.key)?.userValue;
+					const templates = createLiveTemplates(this, { ...this.liveTemplatesHost(), state: liveTemplatesState,
+						value: () => { const draft = drafts.get(draftKey); return draft ? draft.value : saved(); },
+						stage: next => {
+							if (JSON.stringify(next) === JSON.stringify(saved())) drafts.delete(draftKey);
+							else drafts.set(draftKey, { field, value: next as string, target: ConfigurationTarget.USER });
+							message = ''; updateFooter();
+						} });
+					liveTemplatesPage?.dispose(); liveTemplatesPage = templates;
+					row.append(templates.element); container().append(templates.defaultRow, row); templates.attached();
+					continue;
+				}
+				if (field.kind === 'list' && field.templates) {
+					// Postfix Completion: the template tree and the code beside it (rocketbrainPostfixPage.ts). Rocketbrain's Java templates
+					// stage the list of those turned off; Apply writes it like an edited list.
 					const row = this.element('div', 'rb-settings-field'); row.dataset.kind = 'templates';
 					const draftKey = `${ConfigurationTarget.USER}:${field.key}`;
 					const inspected = configuration.inspect<unknown>(field.key);
@@ -17258,8 +17288,7 @@ class RocketbrainWorkbench {
 							message = ''; updateFooter();
 						},
 					};
-					const templates = field.liveTemplates ? createLiveTemplates(this, { ...shared, state: liveTemplatesState }) :
-						createPostfixTemplates(this, { ...shared, state: postfixState });
+					const templates = createPostfixTemplates(this, { ...shared, state: postfixState });
 					row.append(templates.element); container().append(row); templates.attached();
 					continue;
 				}
@@ -17753,7 +17782,7 @@ class RocketbrainWorkbench {
 					updateFooter(); return false;
 				}
 			}
-			const templatesProblem = fileTemplatesPage.problem();
+			const templatesProblem = fileTemplatesPage.problem() ?? (drafts.has(`${ConfigurationTarget.USER}:${liveTemplatesKey}`) ? liveTemplatesState.model?.problem() : undefined);
 			if (templatesProblem) { message = templatesProblem; updateFooter(); return false; }
 			for (const draft of drafts.values()) {
 				if (draft.field.key === 'rocketbrain.java.newProject.defaultParent') {

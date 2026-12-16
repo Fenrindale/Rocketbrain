@@ -1,5 +1,6 @@
 # 기능별 현재 상태
 
+- **Desktop 0.324.0 Live Templates**: 약어와 Tab으로 Java와 SQL 템플릿이 펼쳐지고 변수를 차례로 채운다. 설정 페이지에서 템플릿을 고치고 만들며, 고른 코드를 템플릿으로 저장한다. 설치본 확인 전. [기록과 검증](desktop-03240-live-templates.md).
 - **Desktop 0.323.0 Generate**: Alt+Insert의 Generate 팝업과 Override, Implement, Delegate Methods가 IntelliJ IDEA의 창으로 움직인다. 생성자, getter와 setter, equals()와 hashCode(), toString()을 원본의 템플릿대로 만든다. 설치본에서 창마다 실행하고 되돌려 확인했다. [기록과 검증](desktop-03230-generate.md).
 - **Desktop 0.322.0 메서드의 리팩터링, Rename File, Rearrange Code**: Make Static, Convert To Instance Method, Invert Boolean이 IntelliJ IDEA의 창으로 움직이고, 부르는 곳과 메서드 참조를 함께 고친다. Rename File은 열린 파일과 그 이름의 클래스를 바꾸고, Rearrange Code는 멤버를 원본의 기본 순서로 늘어놓는다. 설치본에서 하나씩 실행하고 되돌려 확인했다. [기록과 검증](desktop-03220-more-refactorings.md).
 - **Desktop 0.321.0 클래스의 리팩터링과 Refactor This**: Extract Interface, Extract Superclass, Pull Members Up, Push Members Down, Encapsulate Fields, Move, Copy Class, Safe Delete가 IntelliJ IDEA의 창으로 움직이고, Refactor This는 번호가 있는 작은 창이다. 다시 켠 뒤 Java 엔진이 낡은 색인을 읽어 이름 바꾸기와 사용처가 비던 문제를 고쳤다. 재정의한 메서드는 기반 메서드와 함께만 바꾼다. 설치본에서 키마다 창을 열고 Change Signature와 Copy Class를 실행해 확인했다. [기록과 검증](desktop-03210-class-refactorings.md).

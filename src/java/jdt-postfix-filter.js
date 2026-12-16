@@ -1,7 +1,7 @@
 'use strict';
 
 // Editor | General | Postfix Completion governs the postfix items the Java engine (JDT LS) offers after an expression and a dot,
-// as it governs Rocketbrain's own Java templates (live-templates.js). The engine names some templates differently from the
+// as it governs Rocketbrain's own Java templates (postfix-templates.js). The engine names some templates differently from the
 // originals' list; each is matched to the row of the page that does the same thing. Rocketbrain's own templates already cover
 // if, nn, null, for, var and not, so the engine's copies of those are left out and each template shows once.
 
@@ -27,12 +27,19 @@ function engineRow(vscode, document, position, item) {
   return /[\p{L}\p{N}_$)\]"'>]\s*\.[\p{L}\p{N}_$]*$/u.test(before) ? key : undefined;
 }
 
+// What the engine offers besides at a statement or among the members of a class. Rocketbrain's live templates (src/live-templates) and the
+// keywords stand for these, so that a word shows once and Tab writes what the page Live Templates says.
+const engineStatements = new Set(['sysout', 'syserr', 'systrace', 'foreach', 'fori', 'while', 'dowhile', 'if', 'ifelse', 'ifnull', 'ifnotnull', 'switch', 'try_catch',
+  'try_resources', 'ctor', 'method', 'static_method', 'field', 'main', 'new', 'sout', 'serr', 'soutm', 'iter', 'psvm', 'System.out.println()', 'System.err.println()',
+  'public static void main(String[] args)', 'io_println', 'io_print', 'void main()', 'iop', 'iopl']);
+
 // settings: { enabled: boolean, disabled: string[] } from rocketbrain.java.postfixCompletion and postfixDisabled.
 function filterJdtPostfix(vscode, document, position, result, settings) {
   const disabled = new Set(Array.isArray(settings?.disabled) ? settings.disabled : []);
   const keep = item => {
     const key = engineRow(vscode, document, position, item);
-    return !key || settings?.enabled !== false && !ownTemplates.has(key) && !disabled.has(key);
+    if (!key) return item?.kind !== vscode.CompletionItemKind.Snippet || !engineStatements.has(labelOf(item));
+    return settings?.enabled !== false && !ownTemplates.has(key) && !disabled.has(key);
   };
   if (Array.isArray(result)) return result.filter(keep);
   if (result && Array.isArray(result.items)) {
@@ -47,4 +54,4 @@ function postfixSettings(vscode) {
   return { enabled: settings?.get?.('postfixCompletion', true) !== false, disabled: settings?.get?.('postfixDisabled', []) || [] };
 }
 
-module.exports = { engineTemplates, engineRows, ownTemplates, engineRow, filterJdtPostfix, postfixSettings };
+module.exports = { engineStatements, engineTemplates, engineRows, ownTemplates, engineRow, filterJdtPostfix, postfixSettings };

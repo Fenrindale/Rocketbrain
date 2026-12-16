@@ -2,23 +2,28 @@
 
 // Editor > Live Templates as recorded in IntelliJ IDEA and DataGrip 2026.3 (orig-idea/settings-live-templates-0261.json with every
 // row in -allrows-0261.txt, the rows inside Java's two groups in -nested-0261.txt and Java's sout selected in -sout-0261.json;
-// orig-dg/settings-live-templates-0261.json, -allrows-0261.txt and SQL's col selected in -col-0261.json).
+// orig-dg/settings-live-templates-0261.json, -allrows-0261.txt and SQL's col selected in -col-0261.json), in the Settings dialog. What
+// can be done with the templates is in desktop-live-templates-page.test.js.
 
 const assert = require('node:assert/strict');
 const test = require('node:test');
 const { createWorkbench } = require('./support/desktop-workbench-harness.js');
-const { liveCandidates, listJavaLiveTemplates } = require('../src/java/live-templates.js');
+const { fakeDocument, fakeVscode } = require('./helpers/fake-document');
+const { registerLiveTemplates } = require('../src/live-templates');
 
+const key = 'rocketbrain.liveTemplates', later = () => new Promise(resolve => setImmediate(resolve));
 const open = async (mode, stored = {}) => {
   const writes = [], values = new Map(Object.entries(stored));
-  const defaults = new Map([['rocketbrain.java.liveTemplatesDisabled', []]]);
+  const defaults = new Map([[key, {}]]);
   const configurationService = {
     keys: () => ({ default: [...defaults.keys()] }),
     inspect: key => ({ defaultValue: defaults.get(key), userValue: values.get(key) }),
     async updateValue(key, value, ...rest) { writes.push([key, value, ...rest]); values.set(key, value); },
   };
-  const workbench = createWorkbench(mode, false, 1, [], { configurationService });
+  const { vscode } = fakeVscode(fakeDocument(''), { settings: { [key]: stored[key] ?? {} } }), templates = registerLiveTemplates(vscode);
+  const workbench = createWorkbench(mode, false, 1, [], { configurationService, externalCommands: { 'rocketbrain.liveTemplates.describe': request => templates.commands.describe(request) } });
   await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'editor-live-templates' });
+  for (let turn = 0; turn < 5; turn++) await later();
   const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
   const all = () => descendants(workbench.root.querySelector('.rb-settings-backdrop').children[0]);
   const classes = element => typeof element.className === 'string' ? element.className.split(' ') : [];
@@ -31,24 +36,24 @@ const open = async (mode, stored = {}) => {
   });
   const control = label => all().find(element => element.attributes.get('aria-label') === label);
   const button = text => all().find(element => element.tag === 'button' && element.textContent === text);
-  const press = async text => { button(text).click(); await new Promise(resolve => setImmediate(resolve)); };
-  const key = name => tree().listeners.get('keydown')({ key: name, preventDefault() {} });
+  const press = async text => { button(text).click(); await later(); await later(); };
+  const send = name => tree().listeners.get('keydown')({ key: name, preventDefault() {} });
   const pick = (name, level = '2') => rows().find(row => row.name === name && row.level === level).row.listeners.get('mousedown')();
-  const text = () => byClass('rb-live-templates-text-line').map(line => line.textContent);
+  const type = (label, value) => { const field = control(label); field.value = value; field.listeners.get('input')(); };
   const lower = () => byClass('rb-live-templates-lower')[0];
-  return { all, byClass, tree, rows, control, button, press, key, pick, text, lower, writes };
+  return { workbench, all, byClass, tree, rows, control, button, press, key: send, pick, type, lower, writes };
 };
 
-test('Live Templates has each original\'s language groups, folded at first, with the toolbar disabled and the note under it', async () => {
+test('Live Templates has each original\'s language groups, folded at first, with Add alone on and the note under it', async () => {
   const java = await open('intellij');
   assert.equal(java.control('By default expand with').value, 'tab');
-  assert.equal(java.control('By default expand with').disabled, true);
+  assert.equal(java.control('By default expand with').disabled, false);
   assert.deepEqual(java.rows().map(row => [row.name, row.expanded]), ['Groovy', 'HTML/XML', 'HTTP Request', 'Java', 'JavaScript',
     'JavaScript Testing', 'Kotlin', 'Maven', 'OpenAPI Specifications (.json)', 'OpenAPI Specifications (.yaml)', 'Shell Script', 'xsl',
     'Zen CSS', 'Zen HTML', 'Zen XSL'].map(name => [name, 'false']));
-  assert.ok(java.rows().every(row => row.checked && row.disabled));
+  assert.ok(java.rows().every(row => row.checked && row.disabled === (row.name !== 'Java')));
   assert.deepEqual(java.byClass('rb-file-colors-tool').map(button => [button.attributes.get('aria-label'), button.disabled]),
-    [['Add', true], ['Remove', true], ['Duplicate', true], ['Restore deleted default templates', true]]);
+    [['Add', false], ['Remove', true], ['Duplicate', true], ['Restore deleted default templates', true]]);
   assert.equal(java.byClass('rb-live-templates-empty')[0].textContent, 'No template is selected');
   // The part under the divider keeps the height IntelliJ IDEA first gives it (orig-idea/settings-live-templates-0261.json).
   assert.equal(java.lower().style.height, '239px');
@@ -61,45 +66,56 @@ test('Live Templates has each original\'s language groups, folded at first, with
   const templates = java.rows().filter(row => row.expanded === undefined);
   assert.equal(templates.length, 1113 - 2 + 8);
   assert.deepEqual(java.rows().filter(row => row.level === '3').map(row => row.name), ['main', 'maina', 'psvm', 'psvma', 'main', 'maina', 'psvm', 'psvma']);
-  // Rocketbrain's built-in Java templates are the rows that can change.
-  assert.deepEqual(java.rows().filter(row => !row.disabled).map(row => `${row.level} ${row.name}`), ['2 fori', '2 iter', '2 main', '2 serr', '2 sout']);
+  // Every recorded Java template but one is Rocketbrain's as well.
+  const start = java.rows().findIndex(row => row.name === 'Java'), end = java.rows().findIndex(row => row.name === 'JavaScript'), inJava = java.rows().slice(start + 1, end).filter(row => row.expanded === undefined);
+  assert.deepEqual(inJava.filter(row => row.disabled).map(row => row.name), ['sts']); assert.equal(inJava.length, 51);
+  assert.ok(java.rows().filter(row => !inJava.some(item => item.row === row.row)).every(row => row.disabled || ['Java'].includes(row.name) || row.name.startsWith('Instance')));
 
   const database = await open('datagrip');
   assert.deepEqual(database.rows().map(row => row.name), ['SQL', 'HTML/XML', 'xsl', 'Zen HTML', 'Zen XSL']);
   database.pick('SQL', '1'); database.key('ArrowRight');
   assert.deepEqual(database.rows().slice(1, 4).map(row => row.name), ['col', 'del', 'first']);
-  assert.ok(database.rows().every(row => row.disabled));
+  assert.equal(database.rows().filter(row => row.level === '2').length, 14); assert.ok(database.rows().filter(row => row.level === '2').every(row => !row.disabled));
   assert.equal(database.lower().style.height, '214px');
 });
 
-test('Live Templates shows the selected template, and turns off Rocketbrain\'s Java templates on Apply', async () => {
+test('Live Templates shows the selected template, and Apply, Revert and a mistake work as on the other pages', async () => {
   const java = await open('intellij');
   java.pick('Java', '1'); java.key('ArrowRight');
   java.pick('sout');
   assert.equal(java.control('Abbreviation').value, 'sout');
-  assert.equal(java.control('Description').value, 'Print a value');
-  assert.deepEqual(java.text(), ['System.out.println($value$);$END$']);
-  assert.equal(java.byClass('rb-live-templates-applies')[0].textContent, 'Applicable in Java files.');
+  assert.equal(java.control('Description').value, 'Print a line to System.out');
+  assert.equal(java.control('Template text').value, 'System.out.println($END$);');
+  assert.equal(java.byClass('rb-live-templates-sentence')[0].textContent, 'Applicable in Java: statement.');
   assert.deepEqual(java.byClass('rb-live-templates-option').map(row => row.children[0].attributes.get('aria-label')),
     ['Reformat according to style', 'Use static import if possible', 'Shorten FQ names']);
   assert.equal(java.lower().style.height, '264px');
   assert.equal(java.button('Edit Variables…').disabled, true);
 
-  // A row of the original keeps its abbreviation, without the original's description or text.
-  java.pick('C');
-  assert.deepEqual([java.control('Abbreviation').value, java.control('Description').value, java.text()], ['C', '', []]);
+  // A row of the original without a template of Rocketbrain's keeps its abbreviation, without the original's description or text.
+  java.pick('sts');
+  assert.deepEqual([java.control('Abbreviation').value, java.control('Description').value, java.control('Template text').value, java.control('Abbreviation').disabled], ['sts', '', '', true]);
   java.pick('sout');
   java.key(' ');
   assert.equal(java.rows().find(row => row.name === 'sout').checked, false);
   assert.equal(java.rows().find(row => row.name === 'Java').mixed, true);
   await java.press('Apply');
-  assert.equal(JSON.stringify(java.writes.map(([key, value]) => [key, value])), JSON.stringify([['rocketbrain.java.liveTemplatesDisabled', ['sout']]]));
+  assert.equal(JSON.stringify(java.writes.map(([key, value]) => [key, value])), JSON.stringify([[key, { off: ['Java/sout'] }]]));
+  // On again: the setting is taken out.
+  java.pick('sout'); java.key(' '); await java.press('Apply');
+  assert.equal(JSON.stringify(java.writes[1].slice(0, 2)), JSON.stringify([key, undefined]));
 
-  // A group inside Java opens with the right arrow; its rows keep the recorded mark. Left goes back to the group.
+  // A mistake is said when one applies, and nothing is written.
+  java.type('Abbreviation', 'so ut'); await java.press('Apply');
+  assert.equal(java.writes.length, 2); assert.ok(java.all().some(element => /'so ut' can't be an abbreviation/u.test(element.textContent ?? '')));
+  java.type('Abbreviation', 'sout'); java.type('Description', 'Mine'); await java.press('Apply');
+  assert.equal(java.writes.length, 3); assert.equal(java.writes[2][1].templates[0].description, 'Mine');
+
+  // A group inside Java opens with the right arrow. Left goes back to the group.
   java.pick("Instance 'main' methods for implicitly declared classes");
   java.key('ArrowRight');
   const inside = java.rows().filter(row => row.level === '3');
-  assert.deepEqual(inside.map(row => [row.name, row.checked, row.disabled]), ['main', 'maina', 'psvm', 'psvma'].map(name => [name, true, true]));
+  assert.deepEqual(inside.map(row => [row.name, row.checked, row.disabled]), ['main', 'maina', 'psvm', 'psvma'].map(name => [name, true, false]));
   inside[0].row.listeners.get('mousedown')();
   assert.equal(java.byClass('rb-live-templates-option').length, 3);
   java.key('ArrowLeft');
@@ -108,25 +124,13 @@ test('Live Templates shows the selected template, and turns off Rocketbrain\'s J
   assert.equal(java.byClass('rb-live-templates-empty').length, 1);
   assert.equal(java.lower().style.height, '264px');
 
-  const turnedOff = await open('intellij', { 'rocketbrain.java.liveTemplatesDisabled': ['main'] });
+  const turnedOff = await open('intellij', { [key]: { off: ['Java/main'] } });
   turnedOff.pick('Java', '1'); turnedOff.key('ArrowRight');
   assert.equal(turnedOff.rows().find(row => row.name === 'main' && row.level === '2').checked, false);
 
   const database = await open('datagrip');
   database.pick('SQL', '1'); database.key('ArrowRight'); database.pick('col');
-  assert.deepEqual([database.control('Abbreviation').value, database.control('Description').value], ['col', '']);
+  assert.deepEqual([database.control('Abbreviation').value, database.control('Template text').value.length > 0], ['col', true]);
   assert.deepEqual(database.byClass('rb-live-templates-option').map(row => row.children[0].attributes.get('aria-label')), ['Reformat according to style']);
   assert.equal(database.lower().style.height, '214px');
-});
-
-test('A built-in Java live template turned off on the page is not offered, and a custom one of the same name still is', () => {
-  const source = 'class A {\n  void run() {\n    sout\n  }\n}\n';
-  const cursor = source.indexOf('sout') + 4;
-  const offered = (custom, disabled) => liveCandidates(source, cursor, listJavaLiveTemplates(custom, disabled), false).map(item => item.prefix);
-  assert.deepEqual(offered([], []), ['sout']);
-  assert.deepEqual(offered([], ['sout']), []);
-  assert.deepEqual(offered([{ prefix: 'sout', body: 'System.out.print($0);' }], ['sout']), ['sout']);
-  const schema = [require('../package.json').contributes.configuration].flat()
-    .find(section => section.properties?.['rocketbrain.java.liveTemplatesDisabled']).properties['rocketbrain.java.liveTemplatesDisabled'];
-  assert.deepEqual(schema.items.enum, ['fori', 'iter', 'main', 'serr', 'sout']);
 });

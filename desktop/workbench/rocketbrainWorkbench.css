@@ -1470,6 +1470,7 @@
 .monaco-workbench.rb-workbench .monaco-editor .glyph-margin-widgets .codicon-rocketbrain-java-main::before { content: ''; }
 
 .monaco-workbench.rb-workbench .rb-tool-window-context-menu {
+	outline: none;
 	position: fixed;
 	z-index: 1000;
 	box-sizing: border-box;
@@ -6366,17 +6367,36 @@
 	line-height: 17px;
 }
 .monaco-workbench.rb-workbench .rb-live-templates-text {
+	position: relative;
 	flex: 1;
 	min-height: 0;
 	margin: 4px 0 8px;
-	overflow: auto;
+	overflow: hidden;
 	border: 1px solid var(--vscode-panel-border, var(--rb-border));
 	background: var(--vscode-editor-background);
+}
+/* The text in its colours lies under the field it is written in; both have the same letters in the same places. */
+.monaco-workbench.rb-workbench :is(.rb-live-templates-shown, .rb-live-templates-area) {
+	position: absolute;
+	inset: 0;
+	box-sizing: border-box;
+	width: 100%;
+	height: 100%;
+	margin: 0;
+	padding: 0;
+	border: 0;
 	font-family: var(--vscode-editor-font-family, Consolas, monospace);
 	font-size: 13px;
 	line-height: 22px;
+	letter-spacing: 0;
+	tab-size: 4;
 	white-space: pre;
 }
+.monaco-workbench.rb-workbench .rb-live-templates-shown { overflow: hidden; color: var(--vscode-editor-foreground); }
+.monaco-workbench.rb-workbench .rb-live-templates-area { overflow: auto; resize: none; outline: none; background: transparent; color: transparent; caret-color: var(--vscode-editorCursor-foreground, var(--vscode-editor-foreground)); }
+.monaco-workbench.rb-workbench .rb-live-templates-area::selection { background: var(--vscode-editor-selectionBackground); color: transparent; }
+.monaco-workbench.rb-workbench .rb-live-templates-text:focus-within { border-color: var(--vscode-focusBorder); }
+.monaco-workbench.rb-workbench .rb-live-templates-variable { color: var(--vscode-symbolIcon-fieldForeground, var(--vscode-textLink-foreground)); }
 .monaco-workbench.rb-workbench .rb-live-templates-change {
 	align-self: flex-start;
 	margin-top: 4px;
@@ -6414,6 +6434,7 @@
 }
 .monaco-workbench.rb-workbench .rb-live-templates-expand > .rb-live-templates-label {
 	flex: none;
+	white-space: nowrap;
 	width: 66px;
 	margin-right: 4px;
 }
@@ -6434,6 +6455,55 @@
 	height: 16px;
 	margin: 0;
 }
+/* One's own templates and the changed ones stand out (pages-0324/ses2.png). */
+.monaco-workbench.rb-workbench .rb-live-templates-own > .rb-live-templates-key { color: var(--vscode-textLink-foreground); }
+.monaco-workbench.rb-workbench .rb-live-templates-tree:focus .rb-live-templates-own[aria-selected="true"] > .rb-live-templates-key { color: inherit; }
+.monaco-workbench.rb-workbench .rb-live-templates-template.rb-live-templates-level-4 { padding-left: 93px; }
+.monaco-workbench.rb-workbench .rb-live-templates-group.rb-live-templates-level-3 { padding-left: 50px; }
+.monaco-workbench.rb-workbench .rb-live-templates-applies { display: flex; align-items: center; gap: 4px; white-space: nowrap; }
+.monaco-workbench.rb-workbench .rb-live-templates-sentence { overflow: hidden; text-overflow: ellipsis; }
+.monaco-workbench.rb-workbench .rb-live-templates-warning { flex: none; color: var(--vscode-editorWarning-foreground); }
+.monaco-workbench.rb-workbench .rb-live-templates-warning[hidden] { display: none; }
+.monaco-workbench.rb-workbench .rb-live-templates .rb-live-templates-change { display: flex; align-items: center; gap: 2px; margin-left: 0; cursor: pointer; }
+.monaco-workbench.rb-workbench .rb-live-templates-change[aria-disabled="true"] { cursor: default; opacity: .6; }
+.monaco-workbench.rb-workbench :is(.rb-live-templates-input, .rb-live-templates-expand-with) { padding: 4px 7px; border: 1px solid var(--vscode-input-border, var(--rb-border)); border-radius: 4px; background: var(--vscode-input-background); color: var(--vscode-input-foreground); font: inherit; }
+.monaco-workbench.rb-workbench .rb-live-templates-variables { border: 1px solid var(--vscode-panel-border, var(--rb-border)); border-radius: 4px; background: var(--vscode-button-secondaryBackground); color: var(--vscode-button-secondaryForeground); font: inherit; cursor: pointer; }
+.monaco-workbench.rb-workbench :is(.rb-live-templates-input, .rb-live-templates-expand-with, .rb-live-templates-variables):disabled { opacity: .5; cursor: default; }
+.monaco-workbench.rb-workbench .rb-live-templates-change > .codicon { font-size: 14px; }
+/* Change and Define: 540 x 500 px in IntelliJ IDEA and 326 x 500 px in DataGrip, rows of 24 px, 19 px further in for each level. */
+.monaco-workbench.rb-workbench .rb-live-templates-contexts { position: fixed; z-index: 10003; box-sizing: border-box; display: flex; flex-direction: column; border: 1px solid var(--vscode-editorWidget-border, var(--rb-border)); border-radius: 8px; background: var(--vscode-editorWidget-background, var(--rb-panel)); color: var(--vscode-editorWidget-foreground, inherit); box-shadow: 0 6px 18px rgb(0 0 0 / .36); font-size: 13px; overflow: hidden; }
+.monaco-workbench.rb-workbench .rb-live-templates-context-tree { flex: 1; min-height: 0; overflow: auto; padding: 4px 0; outline: none; }
+.monaco-workbench.rb-workbench .rb-live-templates-context { display: flex; align-items: center; height: 24px; white-space: nowrap; cursor: default; }
+.monaco-workbench.rb-workbench .rb-live-templates-context[aria-selected="true"] { background: var(--vscode-list-activeSelectionBackground); color: var(--vscode-list-activeSelectionForeground); }
+.monaco-workbench.rb-workbench .rb-live-templates-context[aria-disabled="true"] > :last-child { opacity: .6; }
+/* Edit Template Variables (pages-0324/var2.png): the buttons over a table with 100, 300, 100 and 100 px wide columns. */
+.monaco-workbench.rb-workbench .rb-live-templates-variable-box { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; border: 1px solid var(--vscode-panel-border, var(--rb-border)); }
+.monaco-workbench.rb-workbench .rb-live-templates-variable-tools { flex: none; display: flex; align-items: center; gap: 4px; box-sizing: border-box; height: 25px; padding: 0 4px; border-bottom: 1px solid var(--vscode-panel-border, var(--rb-border)); }
+.monaco-workbench.rb-workbench .rb-live-templates-variable-table { flex: 1 1 0; min-height: 0; overflow: auto; }
+.monaco-workbench.rb-workbench :is(.rb-live-templates-variable-head, .rb-live-templates-variable-row) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 3fr) minmax(0, 1fr) minmax(0, 1fr); box-sizing: border-box; height: 28px; border-bottom: 1px solid var(--vscode-panel-border, var(--rb-border)); }
+.monaco-workbench.rb-workbench .rb-live-templates-variable-head { position: sticky; top: 0; z-index: 1; height: 25px; background: var(--rb-panel, var(--vscode-editorWidget-background)); }
+.monaco-workbench.rb-workbench .rb-live-templates-variable-cell { display: flex; align-items: center; min-width: 0; padding: 0 4px; border-right: 1px solid var(--vscode-panel-border, var(--rb-border)); white-space: nowrap; overflow: hidden; }
+.monaco-workbench.rb-workbench .rb-live-templates-variable-cell:last-child { justify-content: center; border-right: 0; }
+.monaco-workbench.rb-workbench .rb-live-templates-variable-head > .rb-live-templates-variable-cell { justify-content: flex-start; padding: 0 8px; }
+.monaco-workbench.rb-workbench .rb-live-templates-variable-row[aria-selected="true"] > .rb-live-templates-variable-cell:first-child { background: var(--vscode-list-inactiveSelectionBackground); }
+.monaco-workbench.rb-workbench .rb-live-templates-variable-cell > .rb-live-templates-variable-input { flex: 1; min-width: 0; height: 100%; box-sizing: border-box; padding: 0; border: 0; outline: none; background: transparent; color: inherit; font: inherit; }
+.monaco-workbench.rb-workbench .rb-live-templates-variable-cell:focus-within { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
+.monaco-workbench.rb-workbench .rb-live-templates-variable-arrow { flex: none; width: 24px; height: 18px; padding: 0; border: 0; border-left: 1px solid var(--vscode-panel-border, var(--rb-border)); background: transparent; color: inherit; }
+/* Over Settings: the windows of the page, then its lists. */
+.monaco-workbench.rb-workbench .rb-clone-backdrop ~ .rb-gitd-backdrop { z-index: 10002; }
+.monaco-workbench.rb-workbench :is(.rb-dialog-backdrop, .rb-clone-backdrop) ~ .rb-numbered { z-index: 10003; }
+.monaco-workbench.rb-workbench .rb-live-templates-functions { position: fixed; z-index: 10003; box-sizing: border-box; max-height: 200px; overflow: auto; padding: 4px 0; border: 1px solid var(--vscode-editorWidget-border, var(--rb-border)); border-radius: 4px; background: var(--vscode-editorWidget-background, var(--rb-panel)); color: var(--vscode-editorWidget-foreground, inherit); box-shadow: 0 4px 12px rgb(0 0 0 / .36); font-size: 13px; }
+.monaco-workbench.rb-workbench .rb-live-templates-function { height: 22px; line-height: 22px; padding: 0 8px; white-space: nowrap; cursor: default; }
+.monaco-workbench.rb-workbench .rb-live-templates-function[aria-selected="true"] { background: var(--vscode-list-activeSelectionBackground); color: var(--vscode-list-activeSelectionForeground); }
+.monaco-workbench.rb-workbench .rb-live-templates-function[aria-disabled="true"] { opacity: .45; }
+.monaco-workbench.rb-workbench .rb-live-templates-ask { display: flex; flex-direction: column; gap: 4px; }
+.monaco-workbench.rb-workbench .rb-live-templates-ask-note { color: var(--vscode-descriptionForeground); font-size: 12px; }
+/* Save as Live Template… (pages-0324/save1w.png): the page fills the window, and the two fields share its width as 1 to 5. */
+.monaco-workbench.rb-workbench .rb-live-templates-window { gap: 0; }
+.monaco-workbench.rb-workbench .rb-live-templates-window > .rb-live-templates-default { display: flex; align-items: center; gap: 6px; padding: 0 0 6px; }
+.monaco-workbench.rb-workbench .rb-live-templates-window > .rb-live-templates { flex: 1 1 0; min-height: 0; height: auto; }
+.monaco-workbench.rb-workbench .rb-live-templates-window .rb-live-templates-abbreviation { flex: 1 1 0; width: auto; }
+.monaco-workbench.rb-workbench .rb-live-templates-window .rb-live-templates-description { flex: 5 1 0; }
 
 /* Editor > File Types (orig-idea/settings-file-types-0262.json, orig-dg/settings-file-types-0262.json and the -ignored states): a
    540 px tab pane with its tabs in a 40 px strip, the selected one in a 28 px pill. Recognized File Types: 5 px under the strip a
@@ -7872,7 +7942,8 @@
 	background: radial-gradient(circle, var(--vscode-disabledForeground, #8b8b8b) 0 3px, transparent 3.5px);
 }
 /* An empty check box or radio button of Settings is dark in a dark theme. */
-.monaco-workbench.rb-workbench:is(.vs-dark, .hc-black) :is(.rb-settings-dialog, .rb-ps-dialog, .rb-gitd) input:is([type="checkbox"], [type="radio"]) { color-scheme: dark; }
+.monaco-workbench.rb-workbench:is(.vs-dark, .hc-black) :is(.rb-settings-dialog, .rb-ps-dialog, .rb-gitd, .rb-live-templates-contexts) input:is([type="checkbox"], [type="radio"]) { color-scheme: dark; }
+.monaco-workbench.rb-workbench:is(.vs-dark, .hc-black) :is(.rb-live-templates-context-tree, .rb-live-templates-functions, .rb-live-templates-area) { color-scheme: dark; }
 /* The scroll bars of the Font form and preview, of the SQL Code Style preview, of the empty Database Explorer, and of the Settings tree, pages and lists are thin
    and dim without arrows, as in the originals (orig-dg/settings-editor-font-typography-0245.png, settings-tree-fresh-0-0248.png). Chromium draws arrows with the standard scrollbar-width, so the
    bars are drawn with the scroll bar pseudo-elements. */
@@ -7922,6 +7993,7 @@
 }
 /* Lists of the settings and of the other dialogs have the arrow at the right end of the original combo boxes, also when they are
    disabled (orig-dg/settings-code-editing-0247.png: The 'Next Error' action goes through). */
+.monaco-workbench.rb-workbench .rb-live-templates-window select:not([multiple]):not([size]),
 .monaco-workbench.rb-workbench .rb-gitd select.rb-dialog-input:not([multiple]):not([size]),
 .monaco-workbench.rb-workbench .rb-settings-dialog select:not([multiple]):not([size]) {
 	padding-right: 28px;
@@ -9710,7 +9782,7 @@
 .monaco-editor .rb-inplace-gear { font-family: codicon; }
 .monaco-editor .rb-inplace-rename { cursor: default; }
 .monaco-editor .rb-inplace-delegate { margin-left: 6px; border: 1px solid var(--vscode-widget-border, var(--rb-border)); border-radius: 4px; background: var(--vscode-editorWidget-background); }
-:is(.rb-inplace-list, .rb-inplace-balloon, .rb-inplace-options) { box-sizing: border-box; border: 1px solid var(--vscode-widget-border, var(--rb-border)); border-radius: 4px; background: var(--vscode-editorWidget-background); color: var(--vscode-editorWidget-foreground, var(--vscode-foreground)); font: 13px/20px var(--vscode-font-family, sans-serif); box-shadow: 0 2px 8px var(--vscode-widget-shadow, rgba(0, 0, 0, .3)); z-index: 50; }
+:is(.rb-inplace-list, .rb-inplace-balloon, .rb-inplace-options, .rb-template-list) { box-sizing: border-box; border: 1px solid var(--vscode-widget-border, var(--rb-border)); border-radius: 4px; background: var(--vscode-editorWidget-background); color: var(--vscode-editorWidget-foreground, var(--vscode-foreground)); font: 13px/20px var(--vscode-font-family, sans-serif); box-shadow: 0 2px 8px var(--vscode-widget-shadow, rgba(0, 0, 0, .3)); z-index: 50; }
 .rb-inplace-list { min-width: 160px; max-width: 480px; }
 .rb-inplace-list[hidden] { display: none; }
 .rb-inplace-rows { max-height: 220px; overflow-y: auto; padding: 2px 0; }
@@ -9721,6 +9793,18 @@
 .rb-inplace-hint > span:first-child { flex: 1 1 auto; }
 .rb-inplace-rows:not(:empty) + .rb-inplace-hint { border-top: 1px solid var(--vscode-widget-border, var(--rb-border)); }
 .rb-inplace-balloon { padding: 8px 12px; max-width: 640px; }
+/* Live templates: the boxes of the variables and the list at the caret. */
+.monaco-editor .rb-template-active { outline: 1px solid var(--vscode-focusBorder, #548af7); border-radius: 1px; }
+.monaco-editor .rb-template-other { outline: 1px solid var(--vscode-widget-border, var(--rb-border)); border-radius: 1px; }
+.rb-template-list { min-width: 160px; max-width: 560px; }
+.rb-template-choice { width: 500px; }
+.rb-template-rows { max-height: 314px; overflow-y: auto; padding: 4px; }
+.rb-template-row { display: flex; align-items: center; height: 24px; padding: 0 8px; border-radius: 4px; white-space: nowrap; cursor: default; font-family: var(--vscode-editor-font-family, Consolas, monospace); }
+.rb-template-row.rb-selected { background: var(--vscode-list-activeSelectionBackground); color: var(--vscode-list-activeSelectionForeground); }
+.rb-template-sign { flex: none; width: 20px; font-size: 14px; }
+.rb-template-name { flex: none; }
+.rb-template-detail { flex: 1 1 auto; margin-left: 24px; overflow: hidden; text-overflow: ellipsis; text-align: right; color: var(--vscode-descriptionForeground); }
+.rb-selected > .rb-template-detail { color: inherit; opacity: .8; }
 .rb-inplace-code { font-family: var(--vscode-editor-font-family, Consolas, monospace); white-space: pre; overflow: hidden; text-overflow: ellipsis; }
 .rb-inplace-options { padding: 8px 12px; }
 :is(.rb-inplace-balloon, .rb-inplace-options) .rb-dialog-choice { display: flex; align-items: center; gap: 6px; min-height: 24px; padding: 0; white-space: nowrap; }

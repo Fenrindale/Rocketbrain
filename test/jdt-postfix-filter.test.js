@@ -39,6 +39,12 @@ test('snippets that are not after a dot, and other items, are left alone', () =>
   assert.equal(engineRow(vscode, document('  list.get(0).'), at(14), { label: 'par', kind: Snippet }), 'par');
 });
 
+test('the engine\'s templates for a statement or a member give way to the live templates', () => {
+  const line = '        s', offered = [...items('sout', 'sysout', 'System.out.println()', 'if', 'ifelse', 'try_resources', 'psvm', 'class', 'record'), { label: 'sout', kind: Method }];
+  assert.deepEqual(filterJdtPostfix(vscode, document(line), at(line.length), offered, { enabled: true, disabled: [] }).map(item => [item.label, item.kind]), [['class', Snippet], ['record', Snippet], ['sout', Method]]);
+  assert.deepEqual(names(filterJdtPostfix(vscode, document(line), at(line.length), { items: offered.slice() }, { enabled: false, disabled: [] })), ['class', 'record', 'sout']);
+});
+
 test('every engine row is a page row that can be turned off, and the settings default to all on', () => {
   const configuration = require('../package.json').contributes.configuration;
   const schema = [configuration].flat().map(section => section.properties?.['rocketbrain.java.postfixDisabled']).find(Boolean);

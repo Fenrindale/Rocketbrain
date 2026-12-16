@@ -342,7 +342,8 @@ test('original keys reach Code OSS folding levels, inline suggestions, Git, Emme
         { commands: ['editor.unfoldAll', 'editor.foldLevel3'] });
     }
     assert.equal(resolves('ctrl+shift+numpad_multiply 5'), 'runCommands');
-    assert.equal(resolves('ctrl+j'), 'editor.action.insertSnippet');
+    assert.equal(resolves('ctrl+j'), 'rocketbrain.liveTemplates.insert');
+    assert.equal(resolves('ctrl+alt+j'), 'rocketbrain.liveTemplates.surround');
     assert.equal(resolves('shift+alt+\\'), 'editor.action.inlineSuggest.trigger');
     assert.equal(resolves('alt+]'), undefined, 'Alt+] needs a visible inline proposal');
     assert.equal(resolves('alt+]', { ...editorState, inlineSuggestionVisible: true }), 'editor.action.inlineSuggest.showNext');

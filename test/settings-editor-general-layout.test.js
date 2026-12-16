@@ -11,6 +11,8 @@ const path = require('node:path');
 const test = require('node:test');
 const { browserRuntime } = require('./helpers/browser-runtime');
 const { createWorkbench } = require('./support/desktop-workbench-harness.js');
+const { fakeDocument, fakeVscode } = require('./helpers/fake-document');
+const { registerLiveTemplates } = require('../src/live-templates');
 
 const runtime = browserRuntime();
 const css = fs.readFileSync(path.resolve(__dirname, '../desktop/workbench/rocketbrainWorkbench.css'), 'utf8');
@@ -52,7 +54,7 @@ const render = async (mode, page, prepare) => {
     ['rocketbrain.editor.consoleSoftWraps', false], ['rocketbrain.editor.gutterIcons', true], ['rocketbrain.editor.gutterRunLineMarker', true],
     ['rocketbrain.java.postfixCompletion', true], ['rocketbrain.java.postfixDisabled', []],
     ['rocketbrain.database.console.defaultFileName', 'console'], ['rocketbrain.database.console.tabTemplate', '$NAME$ [$DATASOURCE$]'],
-    ['rocketbrain.database.console.tabTemplateForQueryFiles', true], ['rocketbrain.java.liveTemplatesDisabled', []],
+    ['rocketbrain.database.console.tabTemplateForQueryFiles', true], ['rocketbrain.liveTemplates', {}],
     ['files.exclude', { '**/.git': true, '**/.svn': true, '**/.hg': true, '**/.DS_Store': true, '**/Thumbs.db': true }],
     ['terminal.integrated.cwd', undefined], ['terminal.integrated.fontSize', 14], ['terminal.integrated.lineHeight', 1],
     ['terminal.integrated.defaultProfile.windows', null], ['rocketbrain.terminal.defaultTabName', 'Local'], ['terminal.integrated.minimumContrastRatio', 4.5],
@@ -69,7 +71,9 @@ const render = async (mode, page, prepare) => {
   const configurationService = { keys: () => ({ default: [...defaults.keys()] }), inspect: key => ({ defaultValue: defaults.get(key) }), getValue: key => defaults.get(key),
     async updateValue() {} };
   // Editor > File Types asks the extension which ways of opening files it has.
-  const externalCommands = { 'rocketbrain.project.fileTypesState': () => ({ entries: [], languages: ['java', 'plaintext', 'sql'] }) };
+  const liveTemplates = registerLiveTemplates(fakeVscode(fakeDocument('')).vscode);
+  const externalCommands = { 'rocketbrain.project.fileTypesState': () => ({ entries: [], languages: ['java', 'plaintext', 'sql'] }),
+    'rocketbrain.liveTemplates.describe': request => liveTemplates.commands.describe(request) };
   // Appearance & Behavior > Trusted Locations lists the folders workspace trust trusts; two, as the recordings have two.
   const trustService = { getTrustedUris: () => ['D:\\Projects\\shop', 'D:\\Projects\\billing'].map(fsPath => ({ scheme: 'file', fsPath })),
     async setTrustedUris() {}, async setUrisTrust() {}, async getUriTrustInfo(uri) { return { uri, trusted: false }; } };

@@ -435,6 +435,8 @@ export function showRecordedMenu(root: HTMLElement, point: { x: number; y: numbe
 	const outside = (event: Event) => { if (!menu.contains(event.target as Node)) close(); };
 	const keydown = (event: KeyboardEvent) => {
 		const active = document.activeElement as HTMLElement | null;
+		// Escape closes the menu before anything behind it, also when none of its rows can be chosen.
+		if (event.key === 'Escape' && active !== null && !menu.contains(active) && menu.isConnected !== false) { close(); event.preventDefault(); event.stopPropagation(); return; }
 		if (!active || !menu.contains(active)) return;
 		const container = active.closest<HTMLElement>('[role=menu]')!;
 		const items = toolWindowMenuItems(container).filter(item => item.closest('[role=menu]') === container);
@@ -495,7 +497,7 @@ export function showRecordedMenu(root: HTMLElement, point: { x: number; y: numbe
 	menu.classList.toggle('rb-tool-window-context-flip', point.x + 420 > view.innerWidth);
 	document.addEventListener('pointerdown', outside, true);
 	document.addEventListener('keydown', keydown, true);
-	focusToolWindowMenu(menu);
+	if (!toolWindowMenuItems(menu).length) { menu.tabIndex = -1; menu.focus?.(); } else focusToolWindowMenu(menu);
 	return close;
 }
 // IntelliJ IDEA puts Run, Debug, Find and similar tool windows on the tool window bar only after they were first

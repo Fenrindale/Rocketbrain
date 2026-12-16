@@ -260,7 +260,7 @@ export interface RefactorWindowAnswer { action: 'refactor' | 'preview' | 'back';
 export interface RefactorWindowState { code?: string; error?: string; block?: boolean; off?: string[]; signs?: Record<string, { sign: 'error' | 'warning'; note: string }> }
 export interface RefactorWindowHost { readonly root: HTMLElement; closeDialog: (() => void) | undefined; focusBack?(previous: HTMLElement | null): void; run(command: string, ...args: unknown[]): Promise<unknown> }
 
-const javaWords = new Set('abstract boolean byte char class default double enum extends final float implements import int interface long native new null package private protected public record return sealed short static strictfp super synchronized this throw throws transient var void volatile while true false'.split(' '));
+export const javaWords: ReadonlySet<string> = new Set('abstract boolean byte char class default double enum extends final float implements import int interface long native new null package private protected public record return sealed short static strictfp super synchronized this throw throws transient var void volatile while true false'.split(' '));
 /** The words of Java in their own color. */
 export function refactorCode(document: Document, text: string): (HTMLElement | Text)[] {
 	return text.split(/([\p{L}_$][\p{L}\p{N}_$]*)/u).filter(Boolean).map(part => javaWords.has(part) ? gitPart(document, 'span', 'rb-sql-preview-keyword', part) : document.createTextNode(part));
@@ -482,7 +482,8 @@ export function showRefactorWindow(outer: RefactorWindowHost, request: RefactorW
 // ----- Refactor This
 
 // title: the name of the group that begins with this row. line: whether a line stands above it.
-export interface NumberedRow { label: string; key?: string; off?: boolean; title?: string; line?: boolean }
+// mnemonic: the letter that chooses the row when no other one has it.
+export interface NumberedRow { label: string; key?: string; off?: boolean; title?: string; line?: boolean; mnemonic?: string }
 /** A popup at the caret whose first ten rows can be chosen with a number, or without numbers when it is plain. Answers the place of the row. */
 export function chooseNumbered(root: HTMLElement, anchor: { x: number; y: number; top: number }, title: string, rows: readonly NumberedRow[], back: () => void, isPlain = false): { answer: Promise<number | undefined>; close(): void } {
 	const document = root.ownerDocument, view = document.defaultView!, popup = gitPart(document, 'div', `rb-numbered${isPlain ? ' rb-numbered-plain' : ''}`), list = gitPart(document, 'div', 'rb-numbered-list');
@@ -503,7 +504,8 @@ export function chooseNumbered(root: HTMLElement, anchor: { x: number; y: number
 	list.addEventListener('keydown', event => {
 		if (event.key === 'ArrowDown') move(selected, 1); else if (event.key === 'ArrowUp') move(selected < 0 ? 0 : selected, -1); else if (event.key === 'Home') move(-1, 1); else if (event.key === 'End') move(rows.length, -1);
 		else if (event.key === 'Enter') { if (selected >= 0) finish(selected); } else if (event.key === 'Escape') finish();
-		else if (!isPlain && /^[0-9]$/u.test(event.key) && !event.ctrlKey && !event.altKey) { const index = (Number(event.key) + 9) % 10; if (rows[index]) finish(index); } else return;
+		else if (!isPlain && /^[0-9]$/u.test(event.key) && !event.ctrlKey && !event.altKey) { const index = (Number(event.key) + 9) % 10; if (rows[index]) finish(index); }
+		else if (event.key.length === 1 && !event.ctrlKey && !event.altKey && rows.some(row => row.mnemonic?.toLowerCase() === event.key.toLowerCase())) { const same = rows.flatMap((row, index) => row.mnemonic?.toLowerCase() === event.key.toLowerCase() ? [index] : []); if (same.length === 1) finish(same[0]); else select(same.find(index => index > selected) ?? same[0]); } else return;
 		event.preventDefault(); event.stopPropagation();
 	});
 	popup.append(gitPart(document, 'div', 'rb-numbered-head', title), list); root.append(popup);

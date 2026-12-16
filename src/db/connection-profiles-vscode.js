@@ -410,7 +410,7 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
   adapters:{sqlserver:sqlServerAdapter,oracle:oracleAdapter,h2:h2Adapter,hsqldb:hsqldbAdapter,derby:derbyAdapter,cockroach:cockroachAdapter,firebird:firebirdAdapter,clickhouse:clickhouseAdapter}});
  if(database.openLiveTable)jdbc?.attachTableOpener?.(object=>live.openTable(live.rows().find(row=>row.kind==='jdbc-profile'&&row.active()),object));
  // A console file connects when it is opened without questions, else when it runs.
- database.attachConsoleConnector?.({available:id=>Boolean(live.find(id))||manager.list().some(row=>row.id===id),dialect:id=>live.find(id)?.dialect,
+ database.attachConsoleConnector?.({available:id=>Boolean(live.find(id))||manager.list().some(row=>row.id===id),dialect:id=>live.find(id)?.dialect,catalogKey:live.catalogKey,catalog:live.catalog,
   connect:uri=>vscode.commands.executeCommand('rocketbrain.connections.openDedicatedConsole',{profileId:database.describeEditorFile(uri)?.profileId,fileUri:uri.toString(),shown:true})});
  // DuckDB runs through its own program and DynamoDB through its own language.
  const otherSourceOf=node=>{for(let at=node;at;at=at.parent)if(['duckdb-profile','dynamodb-local-profile'].includes(at.kind))return at;};

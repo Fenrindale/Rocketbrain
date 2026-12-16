@@ -197,3 +197,12 @@ test('the menu of a data source row works for every engine', async () => {
   await live.remove(live.find('h2-1'));
   assert.deepEqual(removed, [{ id: 'h2-1', expectedRevision: 'r1' }]);
 });
+
+test('a console without a connection sees what its data source holds, and again after a change made here', async t => {
+  const { file } = await sqlite(t), live = createLiveConsoles({ execute: async () => {}, database: {}, sources: {}, sqliteAdapter: { list: () => [{ id: 'lite-1', revision: 'r1', profile: { name: 'Local', file } }] } });
+  const key = live.catalogKey('lite-1'), names = async () => { const { tables, views } = await live.catalog('lite-1'); return [...tables, ...views].map(item => item.name); };
+  assert.deepEqual(await names(), ['city', 'big']); assert.equal(live.catalogKey('lite-1'), key);
+  await live.run(live.find('lite-1'), ['CREATE TABLE crate(id INTEGER)']); assert.notEqual(live.catalogKey('lite-1'), key); assert.ok((await names()).includes('crate'));
+  // A source that isn't connected in Database Explorer is left alone.
+  const closed = consoles(); assert.equal(closed.live.catalogKey('ora-1'), undefined); await assert.rejects(closed.live.catalog('ora-1'), /Connect the data source/u); assert.deepEqual(closed.ran, []); assert.equal(closed.live.catalogKey('nobody'), undefined);
+});

@@ -3,7 +3,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { createHash } = require('node:crypto');
-const { registerJavaLiveTemplates } = require('./live-templates');
+const { registerJavaPostfixTemplates } = require('./postfix-templates');
 const { analyzeJavaSources } = require('./signature-compiler');
 const { inside, local } = require('./workbench-model');
 const { inspectClass, directMethods, delegateMethods, emitMembers, materializeMembers } = require('./member-generation');
@@ -35,7 +35,7 @@ function delegateOwner(model, field) {
 
 function registerJavaEditing(context, vscode, { java }) {
   let disposed = false;
-  const templates = registerJavaLiveTemplates(vscode);
+  const templates = registerJavaPostfixTemplates(vscode);
   const storagePath = path.join((context.storageUri || context.globalStorageUri).fsPath, 'java-member-generation');
 
   function trusted(cancellation) {

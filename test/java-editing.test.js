@@ -2,24 +2,14 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { listJavaLiveTemplates, liveCandidates } = require('../src/java/live-templates');
+const { postfixCandidates } = require('../src/java/postfix-templates');
 const { inspectClass, emitMembers, materializeMembers, delegateMethods } = require('../src/java/member-generation');
 
-function completion(text, prefix, custom) {
+function completion(text, prefix) {
   const cursor = text.indexOf('^');
   const source = text.replace('^', '');
-  return liveCandidates(source, cursor, listJavaLiveTemplates(custom)).find(item => item.prefix === prefix);
+  return postfixCandidates(source, cursor).find(item => item.prefix === prefix);
 }
-
-test('workspace live templates override by prefix while retaining native snippet variables', () => {
-  const custom = [{ prefix: 'sout', description: 'Debug line', body: '// ${TM_FILENAME_BASE}\nSystem.out.println(${1:probe});$0' }];
-  const item = completion('    so^\n', 'sout', custom);
-  assert.equal(item.form, 'live');
-  assert.deepEqual([item.start,item.end],[4,6]);
-  assert.match(item.body, /\$\{TM_FILENAME_BASE\}|\$\{1:probe\}/);
-  assert.equal(listJavaLiveTemplates(custom).filter(item => item.prefix === 'sout').length, 1);
-  assert.throws(() => listJavaLiveTemplates([{ prefix: '../oops', body: 'anything' }]), /letter-led/);
-});
 
 test('Java postfix completion replaces the bounded receiver and preserves expression shape, comments and semicolon ownership', () => {
   const text = '    bean.get("a$}").nn^; // retain';

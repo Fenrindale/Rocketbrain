@@ -82,13 +82,21 @@ test('Run in a console file connects it to its own data source', async t => {
     await shell.vscode.window.showTextDocument(document);
     return document;
   };
-  api.attachConsoleConnector({ available: id => id === profileId, dialect: () => 'sqlite', async connect(uri) {
+  const connect = async uri => {
     asked.push(uri.toString());
     return api.openLiveConsole({ profile: { id: profileId, name: 'Local' }, label: 'Local', endpoint: database, routeKey: 'sqlite', dialect: 'sqlite',
       createService: reporters => new LiveConsoleService(createSqliteSource({ file: database }), reporters) }, { fileUri: uri.toString(), shown: true });
-  } });
+  };
+  api.attachConsoleConnector({ available: id => id === profileId, dialect: () => 'sqlite', connect });
   const document = await open();
+  // Before it is connected the console knows what its data source shows, and doesn't connect for it.
+  assert.equal(api.profileCatalog.key(document), undefined);
+  let source = 'one'; const read = []; const connector = { available: id => id === profileId, dialect: () => 'sqlite', connect, catalogKey: id => id === profileId ? source : undefined, catalog: async id => { read.push(id); return { database: 'main', tables: [{ name: 'city' }] }; } };
+  api.attachConsoleConnector(connector);
+  const before = api.profileCatalog.key(document); assert.match(before, /"source".*"one"/u); assert.equal((await api.profileCatalog.read(document)).tables[0].name, 'city'); assert.deepEqual(read, [profileId]);
+  source = 'two'; assert.notEqual(api.profileCatalog.key(document), before); source = undefined; assert.equal(api.profileCatalog.key(document), undefined); source = 'one'; assert.deepEqual(asked, []);
   await shell.run('rocketbrain.runQuery');
+  assert.match(api.profileCatalog.key(document), /"main"/u); assert.ok(!api.profileCatalog.key(document).includes('source')); assert.deepEqual((await api.profileCatalog.read(document)).tables.map(item => item.name), ['city']); assert.equal(read.length, 1);
   assert.deepEqual(shell.errors, []);
   assert.deepEqual(asked, [document.uri.toString()]);
   assert.equal(api.liveConsoleDialect(document), 'sqlite');

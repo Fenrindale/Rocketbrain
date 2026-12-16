@@ -356,6 +356,9 @@ async function activate(context) {
     consoleDialect: uri => dbConnections?.liveConsoles?.ofFile(uri)?.dialect }));
   context.subscriptions.push(require('./db/live/console-completion').registerLiveCompletion(vscode, { dialectOf: database.liveConsoleDialect, catalogOf: sqlAnalysis.consoleCatalog }));
   if (desktop) context.subscriptions.push(require('./db/notifications-vscode').registerDatabaseNotifications(vscode));
+  context.subscriptions.push(require('./live-templates').registerLiveTemplates(vscode, { isDesktop: desktop,
+    releaseOf: document => require('./java/editor-statements-vscode').languageRelease(java, document.uri.fsPath),
+    dialectOf: document => database.liveConsoleDialect(document) ?? (sqlAnalysis.consoleCatalog?.(document)?.dialect || { 'rocketbrain-sqlite': 'sqlite', 'duckdb-sql': 'duckdb' }[document.languageId] || 'mysql') }));
   context.subscriptions.push(sqlAnalysis, sqlAnalysisOutput);
   if (desktop) {
     sqlInlayHints = require('./db/sql-inlay-hints-vscode').registerSqlInlayHints(vscode, {

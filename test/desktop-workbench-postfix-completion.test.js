@@ -7,7 +7,7 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
 const { createWorkbench } = require('./support/desktop-workbench-harness.js');
-const { liveCandidates, listJavaLiveTemplates } = require('../src/java/live-templates.js');
+const { postfixCandidates } = require('../src/java/postfix-templates.js');
 
 const open = async (mode, stored = {}) => {
   const writes = [], values = new Map(Object.entries(stored));
@@ -108,7 +108,7 @@ test('Selecting a template shows its code, the arrows fold and move, and Space t
 test('Java postfix completion leaves out the templates turned off, and offers none while it is off', () => {
   const source = 'class A { void f(boolean ready) {\n  ready.\n} }';
   const cursor = source.indexOf('ready.') + 'ready.'.length;
-  const offered = postfix => liveCandidates(source, cursor, listJavaLiveTemplates(), postfix).map(item => item.prefix);
+  const offered = postfix => postfixCandidates(source, cursor, postfix).map(item => item.prefix);
   assert.deepEqual(offered(true), ['if', 'nn', 'null', 'for', 'var', 'not']);
   assert.deepEqual(offered(['if', 'var']), ['nn', 'null', 'for', 'not']);
   assert.deepEqual(offered(false), []);
