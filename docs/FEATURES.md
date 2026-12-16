@@ -1,6 +1,6 @@
 # 기능별 현재 상태
 
-- **Desktop 0.325.0 인쇄, 설정 내보내기, 진단 메뉴**: 파일을 인쇄하고, 설정을 ZIP으로 내보내고 가져오고 처음으로 되돌린다. Help 메뉴에서 로그를 모으고 메모리와 로그 수준을 정하며 CPU와 스레드를 기록한다. 열린 파일이 없는 편집기는 원본처럼 단축키를 보인다. 설치본 확인 전. [기록과 검증](desktop-03250-menu-windows.md).
+- **Desktop 0.325.0 인쇄, 설정 내보내기, 진단 메뉴**: 파일을 인쇄하고, 설정을 ZIP으로 내보내고 가져오고 처음으로 되돌린다. Help 메뉴에서 로그를 모으고 메모리와 로그 수준을 정하며 CPU와 스레드를 기록한다. 열린 파일이 없는 편집기는 원본처럼 단축키를 보인다. 설치본에서 창과 메뉴를 확인했다. [기록과 검증](desktop-03250-menu-windows.md).
 - **Desktop 0.324.0 Live Templates**: 약어와 Tab으로 Java와 SQL 템플릿이 펼쳐지고 변수를 차례로 채운다. 설정 페이지에서 템플릿을 고치고 만들며, 고른 코드를 템플릿으로 저장한다. 설치본에서 Java와 SQL로 펼쳐 보고 확인했다. [기록과 검증](desktop-03240-live-templates.md).
 - **Desktop 0.323.0 Generate**: Alt+Insert의 Generate 팝업과 Override, Implement, Delegate Methods가 IntelliJ IDEA의 창으로 움직인다. 생성자, getter와 setter, equals()와 hashCode(), toString()을 원본의 템플릿대로 만든다. 설치본에서 창마다 실행하고 되돌려 확인했다. [기록과 검증](desktop-03230-generate.md).
 - **Desktop 0.322.0 메서드의 리팩터링, Rename File, Rearrange Code**: Make Static, Convert To Instance Method, Invert Boolean이 IntelliJ IDEA의 창으로 움직이고, 부르는 곳과 메서드 참조를 함께 고친다. Rename File은 열린 파일과 그 이름의 클래스를 바꾸고, Rearrange Code는 멤버를 원본의 기본 순서로 늘어놓는다. 설치본에서 하나씩 실행하고 되돌려 확인했다. [기록과 검증](desktop-03220-more-refactorings.md).

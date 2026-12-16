@@ -66,4 +66,18 @@ IntelliJ IDEA 2026.3과 DataGrip 2026.3에서 창을 하나씩 열어 크기와 
 
 ## 설치본 결과
 
-설치본 확인 전.
+설치한 0.325.0(커밋 49707940)에서 시험용 프로젝트로 확인했다.
+
+- 열린 파일이 없으면 Java에서는 다섯 줄의 단축키 안내가, Database에서는 세 단추와 안내 상자가 나온다. `settings.json`은 보통 탭으로 열리고 VS Code의 단추가 보이지 않는다.
+- Activity Monitor, Debug Log Settings, Special Files and Folders, Memory Settings, Export Settings, Restore Default Settings, Save File as Template, Run Configuration Templates 창이 메뉴의 원래 자리에서 열린다. Memory Settings는 Java에서 1024, Database에서 768을 보인다.
+- Dump Threads는 파일을 쓰고 알림에 링크를 남긴다.
+- Import Settings에서 내보낸 ZIP을 고르면 가져올 항목을 묻는다.
+- 인쇄는 Java 파일과 SQL 파일에서 쪽이 만들어지는 데까지 보았다. 시스템 인쇄 창은 열지 않았다.
+- 주 메뉴의 켜진 행은 Java 378개(꺼짐 142), Database 247개(꺼짐 72)다. 0.324.0에서는 363개와 233개였다. 새로 켜진 행은 16개와 14개이고, Java에서는 고친 자리가 없어서 꺼진 Last Edit Location 때문에 15개가 늘었다.
+
+누르지 않은 것
+
+- 내보내기와 가져오기의 OK, Restore and Restart, 메모리 값 저장, CPU 기록, 메모리 기록, 로그 모으기. 같은 코드로 만든 시험용 앱에서만 확인했다.
+- 바꾼 메모리 값이 JDBC 프로세스에 전해지는 것. 자동 시험에서만 확인했다.
+
+시험 5,918개를 한꺼번에 돌렸을 때 5,420개가 통과하고 494개는 조건이 맞지 않아 건너뛰었다. 실패한 넷 가운데 셋은 시간이 넘은 것이고 따로 돌리면 통과한다. 하나는 예전 묶음 방식을 검사하는 시험이 새 import를 걸러낸 것이다. 이 앱의 동작에는 영향이 없고 다음 버전에서 자리를 옮긴다.
