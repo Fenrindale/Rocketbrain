@@ -51,7 +51,7 @@ const samePath = (left, right) => process.platform === 'win32'
   ? path.normalize(left).toLowerCase() === path.normalize(right).toLowerCase()
   : path.normalize(left) === path.normalize(right);
 
-function registerJavaFeatures(context, vscode, { backgroundTasks, inspections } = {}) {
+function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, buildStarted } = {}) {
   const output = vscode.window.createOutputChannel('Rocketbrain Java', { log: true });
   const definitionTrace = globalThis.process?.env?.ROCKETBRAIN_JAVA_DEFINITION_TRACE === '1'
     ? createDefinitionTransportTrace(output, vscode.LogLevel.Trace) : undefined;
@@ -1058,6 +1058,7 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections } 
     executeWorkspaceCommand: async (command, ...args) => {
       await api.start();
       if (!client || state.state !== 'running') throw new Error(state.message);
+      if (command === 'vscode.java.buildWorkspace') buildStarted?.();
       return client.sendRequest('workspace/executeCommand', { command, arguments: args });
     },
     requestWorkspaceCommand: async(command,args,cancellation)=>{await api.start();if(!client||state.state!=='running')throw new Error(state.message);return client.sendRequest('workspace/executeCommand',{command,arguments:args},...(cancellation?[cancellation]:[]));},
@@ -1079,6 +1080,7 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections } 
         for(const uri of sources){if(cancellation?.isCancellationRequested)throw new Error('Java test preparation cancelled.');if(!vscode.workspace.isTrusted)throw new Error('Trust the workspace before loading test sources.');await vscode.workspace.openTextDocument(uri);}
       }
       if(!vscode.workspace.isTrusted)throw new Error('Trust the workspace before building Java tests.');
+      buildStarted?.();
       return client.sendRequest('java/buildWorkspace',refreshTestSources,...(cancellation?[cancellation]:[]));
     },
     spring,

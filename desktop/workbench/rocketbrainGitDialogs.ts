@@ -1,3 +1,4 @@
+import { elementDocument } from './rocketbrainToolWindowLayouts.js';
 import type { RecordedMenuEntry } from './rocketbrainToolWindowLayouts.js';
 
 // BEGIN ROCKETBRAIN GIT DIALOGS
@@ -21,7 +22,7 @@ export interface GitTreeRow {
 	pieces?: readonly { text: string; className?: string }[]; className?: string;
 }
 export const gitPart = <K extends keyof HTMLElementTagNameMap>(document: Document, tag: K, className = '', text = ''): HTMLElementTagNameMap[K] => {
-	const element = document.createElement(tag);
+	const element = elementDocument(document).createElement(tag);
 	if (className) element.className = className;
 	if (text) element.textContent = text;
 	return element;

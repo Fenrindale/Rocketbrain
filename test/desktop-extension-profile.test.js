@@ -91,6 +91,7 @@ test('Desktop projection removes exclusive extension contributions and leaves or
     item.command?.startsWith('rocketbrain.agentSessions.')));
   assert.equal(contributions.configurationDefaults['workbench.startupEditor'], 'none');
   assert.equal(contributions.configurationDefaults['window.commandCenter'], false);
+  assert.equal(contributions.configurationDefaults['workbench.localHistory.enabled'], false);
   assert.equal(contributions.configurationDefaults['workbench.layoutControl.enabled'], false);
   assert.equal(contributions.configurationDefaults['chat.disableAIFeatures'], true);
   assert.equal(contributions.configurationDefaults['extensions.ignoreRecommendations'], true);

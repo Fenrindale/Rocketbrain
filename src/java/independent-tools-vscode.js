@@ -28,6 +28,8 @@ function registerIndependentJavaTools(context, vscode, { java, desktop, backgrou
     require('./run-selection').createRunSelection(context.workspaceState), false);
   runs = desktop && register('Run configurations', () => require('./run-configurations-vscode')
     .registerRunConfigurations(vscode, { context, java, temporary: temporaryRuns, launch: () => contextLaunch, testing: () => testing }));
+  // Work of other tools that shows in the Run tool window like a program.
+  if (runs) java.runTask = options => runs.processes.run(options);
   if (runs) register('Run configuration dialog', () => require('./run-configuration-dialog-vscode')
     .registerRunConfigurationDialog(vscode, { store: runs.store, runner: () => runs.runner, workbench: java.workbench, selection: runSelection,
       sdks: () => java.projectSdks?.list() ?? [], testing: () => testing, changed: () => runWidget?.refresh(), databaseScripts: () => java.databaseScripts,

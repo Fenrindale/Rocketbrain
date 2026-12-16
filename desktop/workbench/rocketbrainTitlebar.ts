@@ -82,6 +82,7 @@ import { keepDialogFocus } from './rocketbrainGitDialogs.js';
 import { connectDatabaseDialogs } from './rocketbrainDatabaseDialogs.js';
 import { connectTableEditor, type TableEditorWorkbench } from './rocketbrainTableEditor.js';
 import { connectDataTransfer } from './rocketbrainDataTransfer.js';
+import { connectLocalHistoryWindows } from './rocketbrainLocalHistoryConnect.js';
 import { annotatedKey, annotateStorageKey, createCodeVision, type VisionEditor } from './rocketbrainCodeVision.js';
 import { connectDebug, debugSoftWrapSetting } from './rocketbrainDebugConnect.js';
 import { createRunWidget } from './rocketbrainRunWidget.js';
@@ -2470,6 +2471,7 @@ class RocketbrainWorkbench {
 		const windows: TableEditorWorkbench = { dialogs: Object.assign(this.fileActionsHost(), { focusBack: (previous: HTMLElement | null) => this.focusBack(previous), menu: (point: { x: number; y: number }, label: string, entries: RecordedMenuEntry[]) => { showRecordedMenu(this.root, point, label, entries); } }),
 			run: (command, ...args) => this.commands.executeCommand(command, ...args), command: (id, run) => this.disposables.add(CommandsRegistry.registerCommand(id, (_, request: unknown) => run(request))) };
 		connectTableEditor(windows); connectDataTransfer(windows);
+		this.disposables.add(connectLocalHistoryWindows({ dialogs: windows.dialogs, styles: shellStyles, run: (command, ...args) => this.commands.executeCommand(command, ...args), window: options => this.openSeparateWindow(options) }));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.newEditorConfigDialog', () => showEditorConfigDialog(this.fileActionsHost())));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.newResourceBundleDialog', (_, request?: { locales?: string[] }) =>
 			showResourceBundleDialog(this.fileActionsHost(), Array.isArray(request?.locales) ? request.locales.filter(validLocale).slice(0, 200) : [])));

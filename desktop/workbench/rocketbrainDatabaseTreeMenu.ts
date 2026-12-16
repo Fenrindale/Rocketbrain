@@ -54,7 +54,7 @@ function rowsOf(family: TreeFamily, place: TreePlace, sources: readonly MainMenu
 	const original = object || ['tables', 'views', 'routines'].includes(place) || /^trigger/u.test(place) || (mysql ? place === 'schema' : /^index/u.test(place));
 	const scripts = sub('SQL Scripts', [row('SQL Generator…', 'Ctrl+Alt+G', data ? only('sqlGenerator') : undefined, own), '-', row('Request and Copy Original DDL', undefined, original ? 'copyOriginalDdl' : undefined, mysql ? undefined : told), row('Generate DDL to Clipboard', 'Ctrl+Alt+Shift+G', /^column/u.test(place) ? undefined : 'copyDdl', views),
 		.../^column/u.test(place) || !mysql && /^trigger/u.test(place) ? [] : [row('Generate DDL to Query Console', 'Ctrl+Alt+Shift+B', 'ddlToConsole', views)],
-		...partFolders.has(place) ? [] : ['-' as const, ...place === 'schema' || folder ? [row('Run SQL Script…', undefined, only('runScript'), own)] : place === 'routine' ? templates.map(item => row((item as { t: string }).t)) : templates]]);
+		...partFolders.has(place) ? [] : ['-' as const, ...place === 'schema' || folder ? [row('Run SQL Script…', undefined, 'runScript', own)] : place === 'routine' ? templates.map(item => row((item as { t: string }).t)) : templates]]);
 
 	const truncate = row('Truncate…', undefined, 'truncate', free), grants = row('Modify Grants…'), comment = row('Modify Comment…'), key = row('Drop Primary Key', undefined, 'dropPrimaryKey', free);
 	const done: MainMenuSpecRow[] = mysql ? { schema: [grants, '-', truncate], tables: [truncate], table: [comment, grants, '-', truncate, key], views: [grants], view: [grants], routines: [grants], routine: [comment, grants],

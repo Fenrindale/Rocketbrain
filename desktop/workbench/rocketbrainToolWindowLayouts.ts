@@ -399,7 +399,7 @@ export function structureViewOptions(language: string | undefined, state: { sort
 	return [{ caption: 'Sort' }, { title: 'Alphabetically', ...toggle('name') }];
 }
 // A separate window refuses to make elements, so the main window makes them for it.
-function elementDocument(own: Document): Document { const main = (own.defaultView?.opener as Window | null | undefined)?.document; return main ?? own; }
+export function elementDocument(own: Document): Document { const main = (own.defaultView?.opener as Window | null | undefined)?.document; return main ?? own; }
 export function showRecordedMenu(root: HTMLElement, point: { x: number; y: number }, label: string,
 	entries: RecordedMenuEntry[]): () => void {
 	const document = root.ownerDocument, view = document.defaultView!, maker = elementDocument(document);

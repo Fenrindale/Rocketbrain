@@ -24,7 +24,7 @@ const WORDS = { foreignKey: 'foreign key' };
 const plain = ({ kind, schema, name, table, columns, primary, unique, text }) => ({ kind, schema, name, table, columns, primary, unique, text });
 
 /** The actions of the rows below a data source in Database Explorer, for every engine. `renames` is registerSchemaRename. */
-function createTreeObjects(vscode, { database, dbConnections, objectSources, renames, memory }) {
+function createTreeObjects(vscode, { database, dbConnections, objectSources, renames, memory, scripts = () => undefined }) {
   const execute = (command, ...values) => vscode.commands.executeCommand(command, ...values);
   const live = () => dbConnections.liveConsoles, children = async row => await database.databaseExplorerChildren(row) ?? [];
   const selected = item => {
@@ -83,6 +83,11 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
       const item = live()?.find(id);
       if (!item) throw Error('This data source is not connected. Connect it in Database Explorer.');
       return liveSource(item, item.engine === 'sqlite' ? 'sqlite' : 'jdbc');
+    },
+    /** The data sources a script can run on, with the schema it works in at first. */
+    runnable() {
+      const saved = (dbConnections.list?.() ?? []).map(({ id, profile }) => ({ id, name: profile.name, schema: profile.database || undefined }));
+      return [...saved, ...(live()?.rows() ?? []).filter(({ id }) => !saved.some(row => row.id === id)).map(({ id, name, engine, database: schema }) => ({ id, name, schema: engine === 'sqlite' ? 'main' : schema || undefined }))];
     },
     list() {
       const profile = connected() && database.activeConnectionProfile?.(), files = (live()?.rows() ?? []).filter(item => item.engine === 'sqlite').map(({ id, name }) => ({ id, name, schemas: async () => ['main'] }));
@@ -260,10 +265,9 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
     return transfer.importData({ from: files.map(file => ({ kind: 'file', path: file.fsPath })), to: { source: source.id, schema, ...(target?.kind === 'table' && { table: target.name }) } });
   }
   function runScript(item) {
-    const row = selected(item);
-    if (treePlace(row).family !== 'mysql') throw Error('Rocketbrain runs SQL scripts on MySQL and MariaDB.');
-    sourceOf(row).assertCurrent();
-    return execute('rocketbrain.sql.runPickedFile');
+    const row = selected(item), source = sourceOf(row);
+    source.assertCurrent();
+    return scripts().runOn({ id: source.id, namespace: [...upwards(row)].map(node => node.schemaName ?? (node.kind === 'source-schema' ? node.label : undefined)).find(Boolean) ?? source.names.current });
   }
 
   let preview;
@@ -336,7 +340,7 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
   // A data source has no place in this tree; its Refresh is the one of the source.
   const refresh = item => treePlace(item ?? database.selectedDatabaseExplorerItem?.()) ? passed.refresh(item) : execute('rocketbrain.db.explorer.refresh', ...(item ? [item] : []));
   const adds = Object.fromEntries(Object.entries({ newColumn: 'column', newKey: 'key', newForeignKey: 'foreignKey', newIndex: 'index', newCheck: 'check', newTrigger: 'trigger' }).map(([name, add]) => [name, item => editObject(item, { add })]));
-  return { ...passed, ...adds, newTable: item => editObject(item, { create: 'table' }), newView: item => editObject(item, { create: 'view' }), modify: item => editObject(item), editorPreview: editors.preview, editorApply: editors.apply, transfer: transfer.answer, exportData, copyTable, importFiles, runScript, refresh, editData, goToDdl, copyReference, runRoutine, rename, drop, dropPrimaryKey, truncate,
+  const actions = { ...passed, ...adds, newTable: item => editObject(item, { create: 'table' }), newView: item => editObject(item, { create: 'view' }), modify: item => editObject(item), editorPreview: editors.preview, editorApply: editors.apply, transfer: transfer.answer, exportData, copyTable, importFiles, runScript, refresh, editData, goToDdl, copyReference, runRoutine, rename, drop, dropPrimaryKey, truncate,
     selectAll: item => write('selectAll', item), selectFirst: item => write('selectFirst', item), insertRows: item => write('insertRows', item), updateRows: item => write('updateRows', item), deleteRows: item => write('deleteRows', item),
     viewDefinition: item => write('viewDefinition', item),
     copyDdl: async (item, items) => copy(await ddlOfAll(item, items)), copyOriginalDdl: async (item, items) => copy(await ddlOfAll(item, items, { original: true })),
@@ -345,6 +349,8 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
       if (!preview) return { error: 'The window was closed.' };
       try { return { text: statements(preview(String(name))) }; } catch (error) { return { error: error.message }; }
     } };
+  // Not a command: the data sources, for the other windows that work on them.
+  return Object.defineProperty(actions, 'places', { value: places });
 }
 
 function registerTreeObjects(context, vscode, dependencies) {

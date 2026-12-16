@@ -61,8 +61,9 @@ async function activate(context) {
     { getMode: () => workspaceMode });
   // Settings › Inspections: the profiles decide which problems the engines look for and how the workbench shows them.
   const inspections = desktop ? require('./inspections/inspections-vscode').registerInspections(context, vscode, { getMode: () => workspaceMode }) : undefined;
+  let localHistory;
   const { java, database, databaseError } = await registerCoreWorkbenches(
-    () => registerJavaFeatures(context, vscode, { backgroundTasks, inspections }),
+    () => registerJavaFeatures(context, vscode, { backgroundTasks, inspections, buildStarted: () => { void localHistory?.mark('Build started', { system: true }); } }),
     () => require("./database-workbench").registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTree,
       document=>sqlAnalysis?.virtualActive(document),document=>sqlAnalysis?.analysisOnly(document),
       { sampleData: allows('sampleData'), datasetWorkflows: allows('datasetWorkflows'), desktop, backgroundTasks,
@@ -266,6 +267,7 @@ async function activate(context) {
       onScratchCreated: () => dataGripFiles.refresh(), getMode: () => workspaceMode === 'datagrip' ? 'database' : 'java' });
   context.subscriptions.push(navigation);
   if (desktop) context.subscriptions.push(require('./desktop-recent-working-tree').registerRecentWorkingTreeChanges(vscode));
+  if (desktop) { localHistory = require('./local-history-vscode').registerLocalHistory(vscode, { context }); context.subscriptions.push(localHistory); }
   if (desktop) context.subscriptions.push(require('./bookmarks-vscode').registerBookmarks(vscode, context));
   const changelists = require('./vcs/changelists-vscode').registerChangelists(context, vscode);
   context.subscriptions.push(changelists);
@@ -376,15 +378,16 @@ async function activate(context) {
   context.subscriptions.push(sqlEditing);
   const schemaRename=require('./db/schema-vscode').registerSchemaRename(context,vscode,{database,sqlAnalysis});
   activeSchemaRename=schemaRename;context.subscriptions.push(schemaRename);
-  if (desktop) require('./db/tree-objects-vscode').registerTreeObjects(context, vscode, { database, dbConnections, objectSources, renames: () => schemaRename, memory: context.globalState });
+  let scriptRuns;
+  const treeObjects = desktop && require('./db/tree-objects-vscode').registerTreeObjects(context, vscode, { database, dbConnections, objectSources, renames: () => schemaRename, memory: context.globalState, scripts: () => scriptRuns });
   if (desktop) context.subscriptions.push(require('./db/sql-refactoring-vscode').registerSqlRefactorings(vscode, { database, sqlAnalysis }));
   const sqlScripts=require('./db/sql-script-vscode').registerSqlScripts(context,vscode,{database,analysisOnly:sqlAnalysis.analysisOnly});
   activeSqlScripts=sqlScripts;context.subscriptions.push(sqlScripts);
   if (desktop) {
     const configurations = require('./db/sql-run-configurations-vscode').registerSqlRunConfigurations(context, vscode,
-      { database, dbConnections, sqlScripts });
+      { database, dbConnections, places: treeObjects.places, runTask: options => java.runTask(options) });
     // Database Script of Run/Debug Configurations runs through them.
-    java.databaseScripts = configurations.scriptRuns;
+    scriptRuns = java.databaseScripts = configurations.scriptRuns;
     context.subscriptions.push(configurations, require('./db/sql-file-move').registerSqlFileMove(vscode,
       { database, configurations, getMode: () => workspaceMode }));
   }

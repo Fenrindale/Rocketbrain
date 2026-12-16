@@ -98,8 +98,8 @@ async function explorer(t) {
   tree.attachSqliteSource(source);
   const opened = [], live = createLiveConsoles({ execute: vscode.commands.executeCommand, database: { openLiveTable: async (...values) => { opened.push(values[0]); return 'opened'; } }, sources: {}, sqliteTree: source, sqliteAdapter: adapter });
   let selected = [];
-  const shown = [];
-  const actions = createTreeObjects(vscode, { dbConnections: { liveConsoles: live }, objectSources: {}, database: { databaseExplorerChildren: row => tree.getChildren(row), selectedDatabaseExplorerItem: () => selected[0], selectedDatabaseExplorerItems: () => selected, revealDatabaseTreeItem: async row => { shown.push(row); } } });
+  const shown = [], scripts = { runOn: async target => { shown.push(target); return 'started'; } };
+  const actions = createTreeObjects(vscode, { scripts: () => scripts, dbConnections: { liveConsoles: live }, objectSources: {}, database: { databaseExplorerChildren: row => tree.getChildren(row), selectedDatabaseExplorerItem: () => selected[0], selectedDatabaseExplorerItems: () => selected, revealDatabaseTreeItem: async row => { shown.push(row); } } });
   t.after(async () => { tree.dispose(); await fs.rm(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); });
   const all = async () => below(tree, (await tree.getChildren())[0]);
   const at = async (place, label) => (await all()).find(row => treePlace(row)?.place === place && (label === undefined || row.label === label));
@@ -269,4 +269,14 @@ test('pressing Modify twice opens one window', async t => {
   answers['rocketbrain.desktop.tableEditor'] = () => { opened++; };
   assert.deepEqual((await Promise.all([actions.modify(row), actions.modify(row)])).map(({ state }) => state).sort(), ['cancelled', 'opening']); assert.equal(opened, 1);
   await actions.modify(row); assert.equal(opened, 2);
+});
+
+test('Run SQL Script works on the source of the row, and the sources are told without being a command', async t => {
+  const { actions, at, shown, sql } = await explorer(t);
+  for (const row of [await at('schema'), await at('tables')]) assert.equal(await actions.runScript(row), 'started');
+  assert.deepEqual(shown, [{ id: 'lite', namespace: 'main' }, { id: 'lite', namespace: 'main' }]);
+  assert.ok(!Object.keys(actions).includes('places')); assert.deepEqual(actions.places.runnable(), [{ id: 'lite', name: 'shop.sqlite', schema: 'main' }]);
+  const write = () => {}, { runScripts } = require('../src/db/script-run'), source = actions.places.ofId('lite');
+  assert.equal(await source.lend(service => runScripts(service, [{ name: 'x', text: () => "update box set label = 'run';" }], { dialect: source.names.dialect, schema: 'main', write }), { writes: true }), 0);
+  assert.deepEqual(sql('select label from box').map(({ label }) => label), ['run']);
 });

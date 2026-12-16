@@ -153,6 +153,8 @@ function applyDesktopExtensionProfile(manifest) {
     // the preview's text is 13 px, and errors of the whole TypeScript project show.
     'editor.linkedEditing': true,
     'markdown.preview.fontSize': 13,
+    // Local History keeps the versions of the files (src/local-history-store.js); the one of Code OSS would keep them a second time.
+    'workbench.localHistory.enabled': false,
     // Checks that Code OSS leaves out; the inspection profile says which of them are shown (src/inspections).
     'markdown.validate.enabled': true,
     ...Object.fromEntries(['css', 'scss', 'less'].flatMap(language => ['duplicateProperties', 'zeroUnits'].map(check => [`${language}.lint.${check}`, 'warning']))),

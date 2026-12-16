@@ -1,21 +1,19 @@
 'use strict';
 
 const { randomUUID } = require('node:crypto');
+const { createScriptRuns } = require('./script-runs-vscode');
 const { tableLayoutConnectionKey } = require('./result-layouts');
 const { isSqlFile } = require('./sql-file-move');
 
 const storageKey = 'rocketbrain.databaseScriptConfigurations.v1';
-// The SQL typed in a Database Script is read from here; an untitled document would open as an editor tab.
-const scriptScheme = 'rocketbrain-database-script';
 const commands = {
   runContext: 'rocketbrain.sql.runContextConfiguration',
   pick: 'rocketbrain.sql.pickRunConfiguration',
   runPickedFile: 'rocketbrain.sql.runPickedFile'
 };
 
-function registerSqlRunConfigurations(context, vscode, { database, dbConnections, sqlScripts }) {
+function registerSqlRunConfigurations(context, vscode, { database, dbConnections, places, runTask }) {
   let disposed = false;
-  let active;
   let handling = false;
   let moving;
   let updatingMoves = false;
@@ -23,16 +21,7 @@ function registerSqlRunConfigurations(context, vscode, { database, dbConnections
   const trusted = () => {
     if (disposed || !vscode.workspace.isTrusted) throw Error('Trust the workspace to run a database script configuration.');
   };
-  function capture(document) {
-    if (document?.languageId !== 'sql' || document.isClosed || !['file', 'untitled', scriptScheme].includes(document.uri.scheme) ||
-        database.isProfileSql(document)) throw Error('Open SQL in a file or scratch editor that uses the active data source.');
-    const { version } = document;
-    return { document, assertCurrent() {
-      if (document.isClosed || document.version !== version || database.isProfileSql(document)) {
-        throw Error('A configured SQL document changed. Start the run again.');
-      }
-    } };
-  }
+  const unattached = document => document?.languageId === 'sql' && !document.isClosed && ['file', 'untitled'].includes(document.uri.scheme) && !database.isProfileSql(document);
 
   function configurations() {
     const rows = context.workspaceState.get(storageKey, []);
@@ -112,19 +101,6 @@ function registerSqlRunConfigurations(context, vscode, { database, dbConnections
     }
   }
 
-  async function ensureTarget(target) {
-    assertProfile(target);
-    let live = liveTarget();
-    if (!matches(target, live) && target.profileId) {
-      await vscode.commands.executeCommand('rocketbrain.connections.connect', target.profileId);
-      trusted();
-      assertProfile(target);
-      live = liveTarget();
-    }
-    if (!matches(target, live)) throw Error('Connect to the configured data source and schema before running this script.');
-    return live;
-  }
-
   function validateFiles(uris) {
     const files = [...new Set(uris.map(uri => uri.toString()))];
     if (!files.length || files.length > 16 || uris.some(uri => uri.scheme !== 'file' || !/\.sql$/i.test(uri.path) ||
@@ -194,68 +170,16 @@ function registerSqlRunConfigurations(context, vscode, { database, dbConnections
     }
   }
 
-  async function run(title, documents, origin, expectedTarget) {
-    const controller = new AbortController();
-    active = controller;
-    const assertCurrent = () => {
-      trusted();
-      controller.signal.throwIfAborted();
-      const live = liveTarget();
-      if (!live || live.epoch !== origin.epoch || live.connection !== origin.connection || live.database !== origin.database) {
-        throw Error('The database connection changed. Start the run again.');
-      }
-      if (expectedTarget) assertProfile(expectedTarget);
-      for (const frame of documents) frame.assertCurrent();
-    };
-    try {
-      return await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title, cancellable: true }, async (progress, token) => {
-        const cancel = () => controller.abort();
-        if (token.isCancellationRequested) cancel();
-        const listener = token.onCancellationRequested(cancel);
-        const results = [];
-        try {
-          for (const [index, frame] of documents.entries()) {
-            assertCurrent();
-            progress.report({ message: `${index + 1} / ${documents.length} · ${frame.document.uri.path.split('/').at(-1)}` });
-            const result = await sqlScripts.runDocument(frame.document, assertCurrent, controller.signal);
-            if (result) results.push(result);
-            if (!result || result.state !== 'completed') break;
-          }
-          return results;
-        } finally { listener.dispose(); }
-      });
-    } finally { active = undefined; }
+  async function runSaved({ name, target, files }) {
+    const paths = validateFiles(files.map(file => vscode.Uri.parse(file))).map(file => vscode.Uri.parse(file).fsPath);
+    assertProfile(target);
+    if (!target.profileId) throw Error('The configured data source changed. Choose its current profile in Edit Configurations.');
+    return scriptRuns.runFiles({ id: target.profileId, namespace: target.schema }, paths, name);
   }
 
-  async function runSaved(configuration) {
-    const uris = configuration.files.map(file => vscode.Uri.parse(file));
-    const documents = [];
-    for (const file of validateFiles(uris)) documents.push(capture(await vscode.workspace.openTextDocument(vscode.Uri.parse(file))));
-    trusted();
-    const origin = await ensureTarget(configuration.target);
-    return run(configuration.name, documents, origin, configuration.target);
-  }
-
-  async function runCurrent(frame, title = 'Run Current SQL File') {
-    let origin = liveTarget();
-    if (origin) return run(title, [frame], origin);
-    const selected = await chooseTarget();
-    if (!selected) return;
-    trusted();
-    frame.assertCurrent();
-    origin = await ensureTarget(selected.target);
-    return run(title, [frame], origin, selected.target);
-  }
-
-  async function runPickedFile(contextUri) {
-    const uris = contextUri?.scheme === 'file' ? [contextUri] : await vscode.window.showOpenDialog({
-      title: 'Run SQL Script', canSelectMany: false,
-      canSelectFiles: true, canSelectFolders: false, filters: { SQL: ['sql'] }, openLabel: 'Run' });
-    if (!uris?.length) return;
-    if (uris.length !== 1) throw Error('Choose one SQL script file.');
-    const [file] = validateFiles(uris);
-    const document = await vscode.workspace.openTextDocument(vscode.Uri.parse(file));
-    return runCurrent(capture(document), 'Run SQL Script · ' + document.uri.path.split('/').at(-1));
+  function runCurrent(document) {
+    if (!unattached(document)) throw Error('Open SQL in a file or scratch editor that is not a console.');
+    return document.uri.scheme === 'file' ? scriptRuns.runPicked(document.uri) : scriptRuns.runText(document.getText(), document.uri.path.split('/').at(-1) || 'SQL');
   }
 
   async function runContext() {
@@ -265,16 +189,14 @@ function registerSqlRunConfigurations(context, vscode, { database, dbConnections
     const saved = configurations().filter(item => item.files.includes(uri));
     if (saved.length === 1) return runSaved(saved[0]);
     if (saved.length > 1) return pick(saved, false);
-    return runCurrent(capture(document));
+    return runCurrent(document);
   }
 
   async function pick(rows = configurations(), includeActions = true) {
     const choices = rows.map(configuration => ({ label: configuration.name, description: configuration.target.schema, configuration }));
     if (includeActions) {
       const document = vscode.window.activeTextEditor?.document;
-      if (document?.languageId === 'sql' && ['file', 'untitled'].includes(document.uri.scheme) && !database.isProfileSql(document)) {
-        choices.push({ label: 'Current SQL File', frame: capture(document) });
-      }
+      if (unattached(document)) choices.push({ label: 'Current SQL File', document });
       choices.push({ label: 'Run SQL Script…', runFile: true });
       choices.push({ label: '0. Edit Configurations…' });
     }
@@ -282,79 +204,21 @@ function registerSqlRunConfigurations(context, vscode, { database, dbConnections
     if (!selected) return;
     trusted();
     if (selected.configuration) return runSaved(selected.configuration);
-    if (selected.frame) return runCurrent(selected.frame);
-    if (selected.runFile) return runPickedFile();
+    if (selected.document) return runCurrent(selected.document);
+    if (selected.runFile) return scriptRuns.runPicked();
     return edit();
   }
 
-  // A Database Script of Run/Debug Configurations: the data sources it may name, and its run, which writes its lines to the Run tool
-  // window. Each target runs the SQL in turn; the review of a script that changes data still asks first.
-  const scriptRuns = {
-    dataSources: () => profiles().map(({ label, target }) => ({ id: target.profileId, name: label, namespace: target.schema })),
-    async run({ targets = [], scriptMode = 'text', scriptText = '', files = [], write = () => {}, signal } = {}) {
-      trusted();
-      if (handling || moving || updatingMoves) throw Error('Another database script is running. Start this one when it has finished.');
-      handling = true;
-      const typed = [];
-      const when = () => { const now = new Date(), two = value => String(value).padStart(2, '0');
-        return `[${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())} ${two(now.getHours())}:${two(now.getMinutes())}:${two(now.getSeconds())}:${String(now.getMilliseconds()).padStart(3, '0')}]`; };
-      const say = (text, category) => write(`${when()} ${text}\n`, category);
-      try {
-        const sources = [];
-        for (const wanted of targets) {
-          const found = profiles().find(({ target }) => target.profileId === wanted.id);
-          if (!found) throw Error('A target data source of this configuration no longer exists. Choose it again.');
-          if (wanted.namespace && wanted.namespace !== found.target.schema) throw Error(`${found.label} works on ${found.target.schema} only; choose that schema.`);
-          sources.push(found);
-        }
-        if (!sources.length) throw Error('Choose a data source to run the SQL on.');
-        const scripts = [];
-        if (scriptMode === 'files') {
-          for (const file of files) {
-            const uri = vscode.Uri.file(file);
-            validateFiles([uri]);
-            scripts.push({ name: file, frame: capture(await vscode.workspace.openTextDocument(uri)) });
-          }
-        } else {
-          const key = randomUUID(); scriptTexts.set(key, scriptText); typed.push(key);
-          scripts.push({ name: 'the SQL of this configuration', frame: capture(await vscode.workspace.openTextDocument(vscode.Uri.from({ scheme: scriptScheme, path: `/${key}/script.sql` }))) });
-        }
-        let failed = false;
-        for (const source of sources) {
-          say(`Connecting to ${source.label} (${source.target.schema})`);
-          const origin = await ensureTarget(source.target);
-          const assertCurrent = () => {
-            trusted(); signal?.throwIfAborted();
-            const live = liveTarget();
-            if (!live || live.epoch !== origin.epoch || live.connection !== origin.connection || live.database !== origin.database) throw Error('The database connection changed. Start the run again.');
-            assertProfile(source.target);
-          };
-          for (const { name, frame } of scripts) {
-            say(`Running ${name}`);
-            const started = Date.now(), result = await sqlScripts.runDocument(frame.document, () => { assertCurrent(); frame.assertCurrent(); }, signal, { quiet: true });
-            if (!result) { say('Not run: the review was closed.', 'stderr'); failed = true; break; }
-            for (const statement of result.statements ?? []) {
-              const line = statement.sql.replace(/\s+/g, ' ').trim();
-              say(line.length > 200 ? line.slice(0, 199) + '…' : line);
-              if (statement.status === 'failed') say(statement.error || 'The statement failed.', 'stderr');
-              else if (statement.status === 'completed') say(`  done in ${Math.round(statement.durationMs)} ms${statement.affectedRows ? `, ${count(statement.affectedRows, 'row')} changed` : statement.rowCount ? `, ${count(statement.rowCount, 'row')}` : ''}`);
-            }
-            const all = result.completed + result.failed + result.notRun;
-            say(`${result.completed} of ${count(all, 'statement')} ran in ${Math.round(result.durationMs ?? Date.now() - started)} ms${result.failed ? `, ${result.failed} failed` : ''}${result.notRun ? `, ${result.notRun} not run` : ''}`);
-            if (result.state !== 'completed') { failed = true; break; }
-          }
-          if (failed) break;
-        }
-        return failed ? 1 : 0;
-      } finally { handling = false; for (const key of typed) scriptTexts.delete(key); void updateRenamedFiles(); }
-    }
-  };
-  const scriptTexts = new Map(), count = (value, word) => `${value} ${word}${value === 1 ? '' : 's'}`;
-  const subscriptions = Object.entries({ runContext, pick, runPickedFile }).map(([id, action]) => vscode.commands.registerCommand(commands[id], async argument => {
+  // Run SQL Script… and the Database Script of Run/Debug Configurations.
+  const scriptRuns = createScriptRuns(vscode, { places, runTask, async connect(id) {
+    const saved = dbConnections.list().some(row => row.id === id);
+    if (saved && !(database.liveCatalogIdentity() && database.activeConnectionProfile?.()?.id === id)) await vscode.commands.executeCommand('rocketbrain.connections.connect', id);
+  } });
+  const subscriptions = Object.entries({ runContext, pick, runPickedFile: scriptRuns.runPicked }).map(([id, action]) => vscode.commands.registerCommand(commands[id], async argument => {
     if (handling || moving || updatingMoves) return;
     handling = true;
     try { trusted(); return await (id === 'runPickedFile' ? action(argument) : action()); }
-    catch (error) { if (!disposed && error.name !== 'AbortError') await vscode.window.showErrorMessage('Database Script: ' + error.message); }
+    catch (error) { if (!disposed && error.name !== 'AbortError') void vscode.window.showErrorMessage('Database Script: ' + error.message); }
     finally { handling = false; void updateRenamedFiles(); }
   }));
   if (vscode.workspace.onDidRenameFiles) subscriptions.push(vscode.workspace.onDidRenameFiles(event => {
@@ -365,9 +229,8 @@ function registerSqlRunConfigurations(context, vscode, { database, dbConnections
     }
     void updateRenamedFiles();
   }));
-  if (vscode.workspace.registerTextDocumentContentProvider) subscriptions.push(vscode.workspace.registerTextDocumentContentProvider(scriptScheme, { provideTextDocumentContent: uri => scriptTexts.get(uri.path.split('/')[1]) ?? '' }));
   return { planFileMove, reserveFileMove, scriptRuns, dispose() {
-    disposed = true; active?.abort(); renames.length = 0;
+    disposed = true; renames.length = 0;
     for (const subscription of subscriptions) subscription.dispose();
   } };
 }

@@ -76,8 +76,19 @@ function boundedText(text) {
   return text;
 }
 
-function splitVisibleStatements(text, { dialect = 'mysql', noBackslashEscapes } = {}) {
+/** The statements the Statements popup and a console work with. */
+function splitVisibleStatements(text, options) {
   boundedText(text);
+  const list = [];
+  for (const statement of eachStatement(text, options)) {
+    if (list.length >= MAX_STATEMENTS) throw fail('Select at most 100 SQL statements.');
+    list.push(statement);
+  }
+  return list;
+}
+
+/** The statements of a text of any length, one after the other. */
+function* eachStatement(text, { dialect = 'mysql', noBackslashEscapes } = {}) {
   if (!Object.hasOwn(TRAITS, dialect)) throw fail('The SQL dialect is not supported by this execution scope.');
   // MySQL and MariaDB read their quotes by the server's SQL mode, below. The other dialects bring their own quotes, comments and bodies.
   const foreign = !['mysql', 'mariadb'].includes(dialect), body = createBody(dialect);
@@ -92,7 +103,6 @@ function splitVisibleStatements(text, { dialect = 'mysql', noBackslashEscapes } 
   let operators = [], tail = [];
   const finish = end => {
     if (firstCode >= 0) {
-      if (statements.length >= MAX_STATEMENTS) throw fail('Select at most 100 SQL statements.');
       statements.push({ start, end, firstCode, lastCode,
         sql: text.slice(start, end).trim(), nestedQuery, nestedRanges, operators, tail });
     }
@@ -119,6 +129,7 @@ function splitVisibleStatements(text, { dialect = 'mysql', noBackslashEscapes } 
     code = '';
   };
   for (let i = 0; i < text.length; i++) {
+    if (statements.length) yield statements.shift();
     const c = text[i], next = text[i + 1];
     if (foreign) {
       const after = batchEnd(text, i, dialect);
@@ -133,7 +144,7 @@ function splitVisibleStatements(text, { dialect = 'mysql', noBackslashEscapes } 
     }
     if (lineComment) { if (c === '\n' || c === '\r') lineComment = false; continue; }
     if (blockComment) {
-      if (c === '*' && next === '/') { blockComment = false; i++; }
+      if (c === '*' && next === '/') { i++; if (blockComment === 'code') mark(i); blockComment = false; }
       continue;
     }
     if (quote) {
@@ -161,7 +172,12 @@ function splitVisibleStatements(text, { dialect = 'mysql', noBackslashEscapes } 
       lineComment = true; i++; continue;
     }
     if (c === '#') { lineComment = true; continue; }
-    if (c === '/' && next === '*') { blockComment = true; i++; continue; }
+    if (c === '/' && next === '*') {
+      // MySQL and MariaDB run what stands in /*! … */ and /*M! … */; dumps keep their triggers in it.
+      blockComment = !foreign && /^M?!/u.test(text.slice(i + 2, i + 4)) ? 'code' : true;
+      if (blockComment === 'code') mark(i);
+      i++; continue;
+    }
     if (!foreign && (c === "'" || c === '"' || c === '`')) { quote = c; quoteStart = i; mark(i); continue; }
     if (c === '(') { depth++; parens.push({ start: i, query: false, operators: [] }); mark(i); continue; }
     if (c === ')') {
@@ -176,7 +192,7 @@ function splitVisibleStatements(text, { dialect = 'mysql', noBackslashEscapes } 
   if (quote) throw fail(`The SQL quote at offset ${quoteStart} is not closed.`);
   if (blockComment) throw fail('The SQL block comment is not closed.');
   finish(text.length);
-  return statements;
+  yield* statements;
 }
 
 // The branch of a UNION, INTERSECT or EXCEPT that holds the caret; the ORDER BY or LIMIT after the last branch belongs to none.
@@ -276,4 +292,4 @@ function resolveQueryExecution(input, settingsInput = DEFAULTS) {
 }
 
 module.exports = { OPTIONS, DEFAULTS, supportedChoices, validateSettings, readQueryExecutionSettings,
-  splitVisibleStatements, resolveQueryExecution };
+  eachStatement, splitVisibleStatements, resolveQueryExecution };

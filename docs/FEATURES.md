@@ -1,5 +1,6 @@
 # 기능별 현재 상태
 
+- **Desktop 0.316.0 Local History와 SQL 스크립트 실행**: 파일의 앞 내용을 이 PC에 남기고 IntelliJ IDEA의 Local History 창으로 본다. 파일, 폴더, 프로젝트, 선택한 줄의 기록을 비교하고 되돌리고 패치로 만들 수 있다. Run SQL Script…는 데이터를 바꾸는 스크립트와 덤프 파일을 MySQL, MariaDB, SQLite, JDBC 소스에서 실행하고 문장마다 결과를 Run 창에 적는다. 설치본 확인 전. [기록과 검증](desktop-03160-local-history.md).
 - **Desktop 0.315.0 내보내기, 가져오기, 테이블 복사**: Database Explorer에서 테이블과 뷰를 형식 18가지의 파일로 내보내고, CSV 같은 텍스트 파일을 테이블로 읽어 오고, F5로 테이블을 다른 소스에 복사한다. 창은 DataGrip의 배치다. 행을 넣을 수 있는 곳은 MySQL, MariaDB, SQLite다. 쿼리의 결과를 바로 테이블로 옮기는 것과 Excel 읽기는 아직 없다. 설치본에서 SQLite와 MariaDB 사이의 복사, CSV 가져오기, 내보내기를 눌러 확인했다. 트리의 Run SQL Script…는 데이터를 바꾸는 파일을 아직 실행하지 못한다. [기록과 검증](desktop-03150-export-import.md).
 - **Desktop 0.314.0 만들기와 고치기의 창**: 테이블과 뷰를 만들고 고치는 창이 DataGrip의 배치다. 한 창에서 열, 키, 외래 키, 인덱스, 검사, 트리거를 고치고 만들어지는 문장을 본다. MySQL, MariaDB, SQLite에서 쓰고 JDBC 엔진에서는 꺼져 있다. 위쪽 도구 막대의 오른쪽 클릭 메뉴가 원본의 줄을 갖는다. 설치본에서 SQLite와 MariaDB의 테이블로 창과 메뉴를 눌러 확인했다. [기록과 검증](desktop-03140-create-modify.md).
 - **Desktop 0.313.0 트리의 메뉴, 관계 이동, 문제 수**: Database Explorer의 스키마, 묶음, 테이블, 열, 키, 인덱스, 트리거, 뷰가 DataGrip의 오른쪽 클릭 메뉴를 갖는다. Drop, Truncate, Rename은 문장을 보이는 원본의 창을 연다. MySQL과 MariaDB의 테이블 데이터 탭이 다른 엔진과 같아졌고, F4가 관계된 행을 연다. 편집기 오른쪽 위에 문제의 수와 화살표가 있고, F2는 커서를 다음 문제로 옮겨 설명을 띄운다. 미니맵은 없다. 만들기와 고치기의 창은 아직 MySQL에만 있다. 설치본에서 메뉴, Truncate, DDL, F2와 고치기를 눌러 확인했다. [기록과 검증](desktop-03130-tree-menus.md).
