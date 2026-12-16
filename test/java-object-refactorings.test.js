@@ -484,6 +484,19 @@ test('every caller hands over the function', async t => {
 +        return both(1, 2, (first, second) -> first * second) + both(both(3, 4, (first, second) -> first * second), 5, (first, second) -> first * second);`);
 });
 
+test('the rows of the project tree start with the class of the file', async t => {
+  const now = classProject(t, { file: 'shop/Crate.java', caret: 'void fill', from: 6 });
+  await now.execute('rocketbrain.project.refactor.extractDelegate', [now.row('shop/Crate.java')], () => undefined); assert.equal(now.seen.windows.at(-1).title, 'Extract Delegate');
+  await now.execute('rocketbrain.project.refactor.replaceInheritanceWithDelegation', [now.row('shop/Sack.java')], () => undefined); assert.match(now.seen.windows.at(-1).title, /^Replace Inheritance/u); assert.deepEqual(now.seen.hints, []);
+});
+
+test('an error message that stays open does not hold up the next refactoring', { timeout: 5000 }, async t => {
+  const now = classProject(t, { file: 'shop/Crate.java', caret: 'class Crate', from: 6 }), messages = [], { openTextDocument } = now.vscode.workspace;
+  now.vscode.window.showErrorMessage = message => { messages.push(message); return new Promise(() => {}); };
+  now.vscode.workspace.openTextDocument = async () => { throw Error('gone'); }; await now.execute('rocketbrain.project.refactor.extractDelegate', [now.row('shop/Crate.java')]); assert.deepEqual(messages, ['Refactoring: gone']);
+  now.vscode.workspace.openTextDocument = openTextDocument; await now.run('extractDelegate', () => undefined); assert.equal(now.seen.windows.length, 1);
+});
+
 test('the engine is asked to read the newest text before it begins', async t => {
   const { seen } = await changeOf(t, 'functionalParameter', { ...whole('first * second'), engine: engineFor('int', ['int first', 'int second'], 'both') }, 'IntBinaryOperator');
   assert.equal(seen.requests[seen.requests.findIndex(name => name.startsWith('java/')) - 1], 'textDocument/definition');

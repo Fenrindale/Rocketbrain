@@ -182,7 +182,8 @@ function createRefactoringTools(vscode, { java, request: send, state, describe }
     running.set(kind, work);
     try { return await work; }
     catch (error) {
-      if (error instanceof Hint) await hint(error.message); else await vscode.window.showErrorMessage(`Refactoring: ${error.message}`);
+      // The message stays until it is closed, and the next refactoring doesn't wait for that.
+      if (error instanceof Hint) await hint(error.message); else void vscode.window.showErrorMessage(`Refactoring: ${error.message}`);
       return undefined;
     } finally { running.delete(kind); }
   };

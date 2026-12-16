@@ -173,7 +173,7 @@ function registerRefactoringWindows(vscode, { java, request, state, usages }) {
     const start = tools.command(kind, async item => {
       const uri = item?.resourceUri; if (!uri || !isJavaFile(uri)) throw new Hint('Choose a Java class first.');
       const document = await vscode.workspace.openTextDocument(uri), offset = classOffset(document.getText(), uri.path.split('/').at(-1)); if (offset === undefined) throw new Hint('There is no class in this file.');
-      tools.from(document, offset); return classes[kind]();
+      tools.from(document, offset); return (classes[kind] ?? objects[kind])();
     });
     registrations.push(vscode.commands.registerCommand(id, start));
   }
