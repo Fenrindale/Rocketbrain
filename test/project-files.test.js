@@ -157,6 +157,17 @@ test('a safe delete shows the usages first and deletes only when told to', async
   assert.equal(await exists(view.at('src/demo/Calc.java')), false);
 });
 
+test('Safe Delete in the Refactor menu of the tree asks once and looks for usages itself', async t => {
+  const view = await host(t), row = view.row('src/demo/Calc.java');
+  view.answers.set('textDocument/references', () => [{ uri: view.link('test/demo/CalcTest.java'), range: rangeAt(TEST, 'Calc', TEST.indexOf('adds')) }]);
+  view.steps.push(undefined); await view.run('safeDeleteSelected', row);
+  assert.deepEqual(view.asked.map(form => form.title), ['Safe Delete']);
+  view.steps.push(ok(), undefined); await view.run('safeDeleteSelected', row);
+  assert.deepEqual(view.asked.slice(1).map(form => form.title), ['Safe Delete', 'Conflicts Detected']); assert.equal(await exists(view.at('src/demo/Calc.java')), true);
+  view.answers.set('textDocument/references', () => []); view.steps.push(ok());
+  assert.deepEqual(await view.run('safeDeleteSelected', row), { deleted: 1 }); assert.equal(await exists(view.at('src/demo/Calc.java')), false);
+});
+
 test('the usages a safe delete found go to the Find tool window, which can go on with the delete', async t => {
   const view = await host(t), calc = view.row('src/demo/Calc.java');
   view.answers.set('textDocument/references', () => [{ uri: view.link('test/demo/CalcTest.java'), range: rangeAt(TEST, 'Calc', TEST.indexOf('adds')) }]);

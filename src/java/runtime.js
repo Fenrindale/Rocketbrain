@@ -21,10 +21,27 @@ function jdtLaunchArguments({ launcher, configuration, data, javaAgent, vmOption
     '-Declipse.product=org.eclipse.jdt.ls.core.product', '-Dlog.level=WARNING',
     // The engine's own project files stay in its data folder instead of the user's project.
     '-Djava.import.generatesMetadataFilesAtProjectRoot=false',
+    // The engine compares its saved index with the files by date when it starts. Without this it writes the index only when the next change
+    // arrives: what was changed last is missing in it, though its date is the newer one.
+    '-Djdt.core.indexManager.notifyIdleWait=-1',
     ...(!vmOptions.some(option => /^-Xmx/u.test(option)) ? ['-Xmx1G'] : []), ...vmOptions,
     '--add-modules=ALL-SYSTEM', '--add-opens', 'java.base/java.util=ALL-UNNAMED',
     '--add-opens', 'java.base/java.lang=ALL-UNNAMED', ...(javaAgent ? ['-javaagent:' + javaAgent] : []),
     '-jar', launcher, '-configuration', configuration, '-data', data];
+}
+
+/** Indexes that were written before the setting above may be older than their date says. Once, their dates are put back, and the engine reads the source files again. */
+function doubtOldIndexes(data) {
+  const folder = path.join(data, '.metadata', '.plugins', 'org.eclipse.jdt.core'), done = path.join(data, '.rocketbrain-index-dates');
+  let names;
+  try { names = fs.readdirSync(folder); } catch { names = []; }
+  if (fs.existsSync(done)) return 0;
+  const indexes = names.filter(name => /^\d+\.index$/u.test(name)), long = new Date('2000-01-01T00:00:00Z');
+  try {
+    for (const name of indexes) fs.utimesSync(path.join(folder, name), long, long);
+    fs.writeFileSync(done, '1\n');
+  } catch { /* An index that is in use keeps its date. */ }
+  return indexes.length;
 }
 
 function inspectJavaHome(value, platform = process.platform) {
@@ -84,6 +101,7 @@ function resolveLaunch(options) {
   fs.mkdirSync(configuration, { recursive: true });
   fs.cpSync(template, configuration, { recursive: true, force: false, errorOnExist: false });
   fs.mkdirSync(data, { recursive: true });
+  doubtOldIndexes(data);
   const env = { ...process.env, JAVA_HOME: javaHome };
   if (configuredGradleUserHome) env.GRADLE_USER_HOME = configuredGradleUserHome;
   // JDT LS interprets these variables as requests to use a socket or named pipe.
@@ -152,4 +170,4 @@ function serverSettings(projectJdks = [], options = {}) {
   };
 }
 
-module.exports = { JDT_VERSION, inspectJavaHome, inspectServerPath, resolveLaunch, serverSettings, jdtLaunchArguments };
+module.exports = { JDT_VERSION, doubtOldIndexes, inspectJavaHome, inspectServerPath, resolveLaunch, serverSettings, jdtLaunchArguments };

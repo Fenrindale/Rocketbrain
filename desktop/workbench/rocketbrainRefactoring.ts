@@ -223,7 +223,11 @@ export function startInplace(editor: ICodeEditor, request: InplaceRequest, root:
 
 // ----- The window
 
-export interface RefactorOption { id: string; label: string; off?: boolean }
+// beside: what stands behind a choice in the same line, such as the field it is about.
+export interface RefactorOption { id: string; label: string; off?: boolean; beside?: RefactorItem }
+// A member of a class in a table of boxes. second: the box in the column behind it.
+export interface RefactorMember { id: string; label: string; icon: string; visibility?: string; isStatic?: boolean; isOverriding?: boolean; on?: boolean; second?: boolean; secondOff?: boolean }
+export interface RefactorAccessor extends RefactorMember { getter: string; setter: string; setterOff?: boolean }
 export type RefactorItem =
 	| { kind: 'label'; text: string; strong?: boolean; width?: number; below?: string }
 	| { kind: 'field'; id: string; label?: string; value: string; code?: boolean; fixed?: boolean; off?: boolean; names?: string[]; more?: boolean; width?: number; beside?: number }
@@ -236,12 +240,16 @@ export type RefactorItem =
 	| { kind: 'parameters'; id: string; rows: RefactorParameter[] }
 	| { kind: 'types'; id: string; label: string; rows: string[] }
 	| { kind: 'slots'; id: string; rows: { from: number; type: string; types?: string[]; name: string; on: boolean; fixed?: boolean }[]; height: number }
-	| { kind: 'code'; id: string; height: number };
+	| { kind: 'code'; id: string; height: number }
+	| { kind: 'group'; title: string; items: RefactorItem[]; width?: number }
+	| { kind: 'members'; id: string; rows: RefactorMember[]; second?: string; height: number }
+	| { kind: 'accessors'; id: string; rows: RefactorAccessor[]; height: number };
 export interface RefactorParameter { from: number; type: string; name: string; value?: string }
-export interface RefactorWindowRequest { title: string; width: number; items: RefactorItem[]; ok?: string; preview?: boolean | 'off'; focus?: string; check?: string; token?: string }
+export interface RefactorWindowRequest { title: string; width: number; items: RefactorItem[]; ok?: string; preview?: boolean | string; previewOff?: boolean; focus?: string; foot?: { id: string; label: string; on?: boolean }; check?: string; token?: string }
 export interface RefactorWindowAnswer { action: 'refactor' | 'preview'; values: Record<string, unknown> }
 // What the extension says about the values: the text of the preview, what is missing, and what can't be chosen now.
-export interface RefactorWindowState { code?: string; error?: string; block?: boolean; off?: string[] }
+// signs: members that don't fit what is chosen, and why.
+export interface RefactorWindowState { code?: string; error?: string; block?: boolean; off?: string[]; signs?: Record<string, { sign: 'error' | 'warning'; note: string }> }
 export interface RefactorWindowHost { readonly root: HTMLElement; closeDialog: (() => void) | undefined; focusBack?(previous: HTMLElement | null): void; run(command: string, ...args: unknown[]): Promise<unknown> }
 
 const javaWords = new Set('abstract boolean byte char class default double enum extends final float implements import int interface long native new null package private protected public record return sealed short static strictfp super synchronized this throw throws transient var void volatile while true false'.split(' '));
@@ -258,13 +266,15 @@ export function showRefactorWindow(outer: RefactorWindowHost, request: RefactorW
 	const host: GitDialogHost = { root: outer.root, get closeDialog() { return outer.closeDialog; }, set closeDialog(value) { outer.closeDialog = value; }, focusBack: outer.focusBack, menu: () => undefined, pickFile: () => Promise.resolve(undefined), pickFolder: () => Promise.resolve(undefined) };
 	const document = outer.root.ownerDocument, view = document.defaultView!;
 	return gitDialog<RefactorWindowAnswer>(host, { title: request.title, width: request.width, ok: request.ok ?? 'Refactor', help: true }, (body, frame) => {
-		const read = new Map<string, () => unknown>(), off = new Map<string, (value: boolean) => void>(), focus = new Map<string, HTMLElement>(), codes: HTMLElement[] = [];
+		const read = new Map<string, () => unknown>(), off = new Map<string, (value: boolean) => void>(), focus = new Map<string, HTMLElement>(), codes: HTMLElement[] = [], signs = new Map<string, HTMLElement>();
+		const isPreviewOff = request.preview === 'off' || request.previewOff === true;
 		let preview: HTMLButtonElement | undefined, asked = 0, waiting: ReturnType<typeof setTimeout> | undefined;
 		const values = () => Object.fromEntries([...read].map(([id, value]) => [id, value()]));
 		const tell = (state: RefactorWindowState | undefined) => {
 			if (state?.code !== undefined) for (const code of codes) code.replaceChildren(...refactorCode(document, state.code));
-			frame.say(state?.error || undefined); frame.accept.disabled = state?.block === true; if (preview) preview.disabled = request.preview === 'off' || state?.block === true;
+			frame.say(state?.error || undefined); frame.accept.disabled = state?.block === true; if (preview) preview.disabled = isPreviewOff || state?.block === true;
 			for (const [id, set] of off) set(state?.off?.includes(id) === true);
+			for (const [id, mark] of signs) { const { sign, note = '' } = state?.signs?.[id] ?? {}; mark.className = `rb-rf-sign${sign ? ` codicon codicon-${sign === 'error' ? 'error' : 'warning'} rb-rf-${sign}` : ''}`; mark.title = note; if (sign) mark.setAttribute('aria-label', note); else mark.removeAttribute('aria-label'); }
 		};
 		const ask = async () => { waiting = undefined; if (!request.check) return; const number = ++asked, state = await outer.run(request.check, request.token, values()).catch(() => undefined) as RefactorWindowState | undefined; if (number === asked && body.isConnected) tell(state); };
 		// One question for all that changes at once.
@@ -341,6 +351,42 @@ export function showRefactorWindow(outer: RefactorWindowHost, request: RefactorW
 			box.addEventListener('keydown', event => { if (!event.altKey || event.ctrlKey || event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return; event.preventDefault(); event.stopPropagation(); move(event.key === 'ArrowUp' ? -1 : 1); });
 			box.append(bar, table); show(); read.set(item.id, () => rows.map(({ from, type, name, on }) => ({ from, type, name: name.trim(), on }))); return box;
 		};
+		// Members of a class: a box for each, its icons and its text, and for some tables a second box. Space turns the chosen rows.
+		const members = (item: Extract<RefactorItem, { kind: 'members' | 'accessors' }>) => {
+			const isFields = item.kind === 'accessors', box = gitPart(document, 'div', 'rb-rf-list rb-rf-members'), table = gitPart(document, 'table', 'rb-rf-table'), head = gitPart(document, 'thead'), inner = gitPart(document, 'tbody'), line = gitPart(document, 'tr');
+			const second = item.kind === 'members' ? item.second : undefined; let current = -1, anchor = -1;
+			line.append(gitPart(document, 'th'), gitPart(document, 'th', '', isFields ? 'Field' : 'Member'), ...isFields ? [gitPart(document, 'th', '', 'Getter'), gitPart(document, 'th', '', 'Setter')] : [], ...second ? [gitPart(document, 'th', 'rb-rf-second', second)] : []);
+			head.append(line); table.append(head, inner); box.append(table); box.style.height = `${item.height}px`; box.tabIndex = 0; box.setAttribute('role', 'group'); box.setAttribute('aria-label', isFields ? 'Fields' : 'Members');
+			const made = item.rows.map((row, index) => {
+				const tr = gitPart(document, 'tr'), boxOf = (label: string, on: boolean) => { const input = gitPart(document, 'input', 'rb-dialog-choice-input'); input.type = 'checkbox'; input.checked = on; input.tabIndex = -1; input.setAttribute('aria-label', label); return input; }, cell = (className: string, ...parts: HTMLElement[]) => { const td = gitPart(document, 'td', className); td.append(...parts); return td; };
+				const take = boxOf(row.label, row.on === true), name = gitPart(document, 'span', 'rb-rf-member'), icon = gitPart(document, 'span', `codicon codicon-${row.icon}`); icon.setAttribute('aria-hidden', 'true'); name.append(icon);
+				if (row.isStatic) icon.classList.add('rb-rf-static');
+				if (row.visibility) { const mark = gitPart(document, 'span', `rb-rf-visibility codicon codicon-${({ private: 'lock', protected: 'key', public: 'unlock' } as Record<string, string>)[row.visibility] ?? 'circle-small-filled'}`); mark.title = row.visibility === 'package' ? 'package local' : row.visibility; mark.setAttribute('aria-label', mark.title); name.append(mark); }
+				if (!isFields) { const over = gitPart(document, 'span', `rb-rf-over${row.isOverriding ? ' codicon codicon-arrow-small-up' : ''}`); if (row.isOverriding) over.title = 'Overrides a method'; name.append(over); }
+				name.append(gitPart(document, 'span', 'rb-rf-words', row.label)); name.title = row.label;
+				if (!isFields) { const sign = gitPart(document, 'span', 'rb-rf-sign'); signs.set(row.id, sign); name.append(sign); }
+				const other = second !== undefined && row.second !== undefined ? boxOf(`${second}: ${row.label}`, row.second) : undefined, access = row as RefactorAccessor;
+				const names = isFields ? [textOf(access.getter, `Getter of ${row.label}`), textOf(access.setter, `Setter of ${row.label}`)] : []; if (isFields && access.setterOff) names[1].value = '';
+				tr.append(cell('', take), cell('rb-rf-name', name), ...names.map(input => cell('', input)), ...second ? [cell('rb-rf-second', ...other ? [other] : [])] : []); inner.append(tr);
+				const press = () => { tr.classList.toggle('rb-rf-on', take.checked); if (other) other.disabled = row.secondOff === true || !take.checked; names.forEach((input, at) => { input.disabled = !take.checked || at === 1 && access.setterOff === true; }); };
+				take.addEventListener('change', () => { press(); changed(); }); other?.addEventListener('change', changed); press();
+				tr.addEventListener('mousedown', event => { if ((event.target as HTMLElement).matches('input[type="text"]')) return; select(index, event.shiftKey, true); if (!(event.target as HTMLElement).matches('input')) event.preventDefault(); box.focus({ preventScroll: true }); });
+				return { row, take, other, names, tr, press };
+			});
+			const select = (index: number, isMore = false, isSeen = false) => { current = Math.max(0, Math.min(made.length - 1, index)); if (!isMore || anchor < 0) anchor = current; made.forEach(({ tr }, at) => { const isIn = at >= Math.min(anchor, current) && at <= Math.max(anchor, current); tr.classList.toggle('rb-selected', isIn); tr.setAttribute('aria-selected', String(isIn)); }); if (!isSeen) made[current]?.tr.scrollIntoView?.({ block: 'nearest' }); };
+			box.addEventListener('focus', () => { if (current < 0 && made.length) select(Math.max(0, made.findIndex(({ take }) => take.checked))); });
+			box.addEventListener('keydown', event => {
+				if ((event.target as HTMLElement).matches('input[type="text"]') || event.altKey || !made.length) return;
+				if (event.key === 'ArrowDown' || event.key === 'ArrowUp') select(current + (event.key === 'ArrowDown' ? 1 : -1), event.shiftKey);
+				else if (event.key === 'Home') select(0, event.shiftKey); else if (event.key === 'End') select(made.length - 1, event.shiftKey);
+				else if (event.key === 'a' && event.ctrlKey) { anchor = 0; select(made.length - 1, true); }
+				else if (event.key === ' ') { const chosen = made.filter(({ tr }) => tr.classList.contains('rb-selected')), on = chosen.some(({ take }) => !take.checked); for (const one of chosen) { one.take.checked = on; one.press(); } changed(); }
+				else return;
+				event.preventDefault(); event.stopPropagation();
+			});
+			read.set(item.id, () => isFields ? made.map(({ row, take, names }) => ({ id: row.id, on: take.checked, getter: names[0].value.trim(), setter: names[1].value.trim() })) : { on: made.filter(({ take }) => take.checked).map(({ row }) => row.id), second: made.filter(({ take, other }) => take.checked && other?.checked).map(({ row }) => row.id) });
+			focus.set(item.id, box); return box;
+		};
 		const tabs = (item: Extract<RefactorItem, { kind: 'tabs' }>) => {
 			const box = gitPart(document, 'div', 'rb-rf-tabs'), strip = gitPart(document, 'div', 'rb-rf-strip'), pages = item.tabs.map(tab => { const page = gitPart(document, 'div', 'rb-rf-page'); page.style.height = `${item.height}px`; page.append(...tab.items.map(build)); return page; });
 			strip.setAttribute('role', 'tablist');
@@ -360,11 +406,15 @@ export function showRefactorWindow(outer: RefactorWindowHost, request: RefactorW
 				case 'list': { const select = listOf(item.options, item.value, item.label ?? item.id); select.disabled = item.off === true; read.set(item.id, () => select.value); focus.set(item.id, select); if (!item.off) off.set(item.id, value => { select.disabled = value; }); return width(named(item.label, item.more ? more(select) : select, item.beside), item.width); }
 				case 'check': { const { row, input } = gitChoice(document, 'checkbox', item.label, item.on === true); input.disabled = item.off === true; input.addEventListener('change', changed); read.set(item.id, () => input.checked); focus.set(item.id, input); if (!item.off) off.set(item.id, value => { input.disabled = value; }); if (item.indent) row.style.marginLeft = `${item.indent}px`; return row; }
 				case 'radio': {
-					const box = gitPart(document, 'div', `rb-rf-radio${item.row ? ' rb-rf-across' : ''}`), made = item.options.map(option => { const choice = gitChoice(document, 'radio', option.label, option.id === item.value, `rb-rf-${item.id}`); choice.input.disabled = option.off === true; choice.input.addEventListener('change', changed); off.set(`${item.id}.${option.id}`, value => { choice.input.disabled = value || option.off === true; }); return { ...choice, id: option.id }; });
+					const box = gitPart(document, 'div', `rb-rf-radio${item.row ? ' rb-rf-across' : ''}`), made = item.options.map(option => { const choice = gitChoice(document, 'radio', option.label, option.id === item.value, `rb-rf-${item.id}`); choice.input.disabled = option.off === true; choice.input.addEventListener('change', changed); off.set(`${item.id}.${option.id}`, value => { choice.input.disabled = value || option.off === true; }); if (option.beside) { const pair = gitPart(document, 'div', 'rb-rf-beside rb-rf-choice'); pair.append(choice.row, build(option.beside)); return { ...choice, row: pair, id: option.id }; } return { ...choice, id: option.id }; });
+					if (item.options.some(option => option.beside)) box.classList.add('rb-rf-pairs');
+					off.set(item.id, value => { box.classList.toggle('rb-rf-off', value); made.forEach((choice, index) => { choice.input.disabled = value || item.options[index].off === true; }); });
 					box.setAttribute('role', 'radiogroup'); if (item.label) { box.setAttribute('aria-label', item.label); box.append(gitPart(document, 'div', item.line ? 'rb-pd-scope' : 'rb-rf-caption', item.label)); }
 					box.append(...made.map(choice => choice.row)); read.set(item.id, () => made.find(choice => choice.input.checked)?.id); const main = made.find(choice => choice.input.checked)?.input; if (main) focus.set(item.id, main); return box;
 				}
 				case 'row': { const box = gitPart(document, 'div', 'rb-rf-line'); if (item.gap !== undefined) box.style.gap = `${item.gap}px`; box.append(...item.items.map(build)); return box; }
+				case 'group': { const box = gitPart(document, 'div', 'rb-rf-group'); box.setAttribute('role', 'group'); box.setAttribute('aria-label', item.title); box.append(gitPart(document, 'div', 'rb-pd-scope', item.title), ...item.items.map(build)); return width(box, item.width); }
+				case 'members': case 'accessors': return members(item);
 				case 'tabs': return tabs(item);
 				case 'parameters': return parameters(item);
 				case 'types': return typesOf(item);
@@ -373,11 +423,45 @@ export function showRefactorWindow(outer: RefactorWindowHost, request: RefactorW
 			}
 		};
 		frame.dialog.classList.add('rb-rf'); body.classList.add('rb-rf-body'); body.append(...request.items.map(build));
-		if (request.preview) { preview = gitPart(document, 'button', 'rb-dialog-button', 'Preview'); preview.type = 'button'; preview.disabled = request.preview === 'off'; preview.addEventListener('click', () => { if (!preview!.disabled) frame.finish({ action: 'preview', values: values() }); }); frame.accept.after(preview); }
-		changed();
-		const start = request.focus ? focus.get(request.focus) : [...focus.values()].find(element => !(element as HTMLInputElement).disabled);
+		if (request.preview) { preview = gitPart(document, 'button', 'rb-dialog-button', typeof request.preview === 'string' && request.preview !== 'off' ? request.preview : 'Preview'); preview.type = 'button'; preview.disabled = isPreviewOff; preview.addEventListener('click', () => { if (!preview!.disabled) frame.finish({ action: 'preview', values: values() }); }); frame.accept.after(preview); }
+		if (request.foot) { const { id, label, on = false } = request.foot, { row, input } = gitChoice(document, 'checkbox', label, on); row.classList.add('rb-rf-foot'); read.set(id, () => input.checked); frame.accept.before(row); }
+		focus.set('ok', frame.accept); changed();
+		const start = request.focus ? focus.get(request.focus) : [...focus].find(([id, element]) => id !== 'ok' && !(element as HTMLInputElement).disabled)?.[1] ?? frame.accept;
 		return { focus: start, read: () => ({ action: 'refactor', values: values() }) };
 	});
+}
+
+// ----- Refactor This
+
+// title: the name of the group that begins with this row. line: whether a line stands above it.
+export interface NumberedRow { label: string; key?: string; off?: boolean; title?: string; line?: boolean }
+/** A popup at the caret whose first ten rows can be chosen with a number. Answers the place of the row. */
+export function chooseNumbered(root: HTMLElement, anchor: { x: number; y: number; top: number }, title: string, rows: readonly NumberedRow[], back: () => void): { answer: Promise<number | undefined>; close(): void } {
+	const document = root.ownerDocument, view = document.defaultView!, popup = gitPart(document, 'div', 'rb-numbered'), list = gitPart(document, 'div', 'rb-numbered-list');
+	let settle!: (index: number | undefined) => void, done = false, selected = -1;
+	const answer = new Promise<number | undefined>(resolve => { settle = resolve; });
+	popup.setAttribute('role', 'dialog'); popup.setAttribute('aria-label', title); list.setAttribute('role', 'listbox'); list.setAttribute('aria-label', title); list.tabIndex = 0;
+	const finish = (index?: number) => { if (done || index !== undefined && rows[index]?.off) return; done = true; popup.remove(); document.removeEventListener('pointerdown', outside, true); back(); settle(index); };
+	const outside = (event: Event) => { if (!popup.contains(event.target as Node)) finish(); };
+	const items = rows.map((row, index) => {
+		if (row.line) list.append(gitPart(document, 'div', 'rb-numbered-line')); if (row.title) list.append(gitPart(document, 'div', 'rb-numbered-title', row.title));
+		const item = gitPart(document, 'div', `rb-numbered-row${row.off ? ' rb-numbered-off' : ''}`); item.setAttribute('role', 'option'); item.id = `rb-numbered-${index}`; if (row.off) item.setAttribute('aria-disabled', 'true');
+		item.append(gitPart(document, 'span', 'rb-numbered-number', index < 10 ? String((index + 1) % 10) : ''), gitPart(document, 'span', 'rb-numbered-label', row.label), gitPart(document, 'span', 'rb-numbered-key', row.key ?? ''));
+		item.addEventListener('mousemove', () => { if (!row.off && selected !== index) select(index); }); item.addEventListener('click', () => finish(index)); list.append(item); return item;
+	});
+	const select = (index: number) => { selected = index; items.forEach((item, at) => item.setAttribute('aria-selected', String(at === index))); list.setAttribute('aria-activedescendant', items[index].id); items[index].scrollIntoView?.({ block: 'nearest' }); };
+	// Rows that can't be chosen are stepped over.
+	const move = (from: number, step: number) => { for (let count = 1; count <= rows.length; count++) { const index = (from + step * count + rows.length * count) % rows.length; if (!rows[index].off) { select(index); return; } } };
+	list.addEventListener('keydown', event => {
+		if (event.key === 'ArrowDown') move(selected, 1); else if (event.key === 'ArrowUp') move(selected < 0 ? 0 : selected, -1); else if (event.key === 'Home') move(-1, 1); else if (event.key === 'End') move(rows.length, -1);
+		else if (event.key === 'Enter') { if (selected >= 0) finish(selected); } else if (event.key === 'Escape') finish();
+		else if (/^[0-9]$/u.test(event.key) && !event.ctrlKey && !event.altKey) { const index = (Number(event.key) + 9) % 10; if (rows[index]) finish(index); } else return;
+		event.preventDefault(); event.stopPropagation();
+	});
+	popup.append(gitPart(document, 'div', 'rb-numbered-head', title), list); root.append(popup);
+	const { offsetWidth: width, offsetHeight: height } = popup; popup.style.left = `${Math.max(4, Math.min(anchor.x, view.innerWidth - width - 4))}px`; popup.style.top = `${anchor.y + height <= view.innerHeight - 4 ? anchor.y : Math.max(4, anchor.top - height)}px`;
+	document.addEventListener('pointerdown', outside, true); list.focus(); if (rows.length) move(-1, 1);
+	return { answer, close: () => finish() };
 }
 
 // ----- Commands
@@ -387,7 +471,7 @@ export interface RefactoringWorkbench {
 	run(command: string, ...args: unknown[]): Promise<unknown>; say(error: unknown): void;
 }
 export function connectRefactoring(workbench: RefactoringWorkbench) {
-	const drops: { dispose(): void }[] = []; let session: InplaceSession | undefined;
+	const drops: { dispose(): void }[] = []; let session: InplaceSession | undefined, numbered: { close(): void } | undefined;
 	const on = (id: string, run: (accessor: ServicesAccessor, ...args: any[]) => unknown) => drops.push(CommandsRegistry.registerCommand(id, run));
 	const host: RefactorWindowHost = { root: workbench.root, get closeDialog() { return workbench.dialogs.closeDialog; }, set closeDialog(value) { workbench.dialogs.closeDialog = value; }, focusBack: previous => workbench.dialogs.focusBack?.(previous), run: (command, ...args) => workbench.run(command, ...args) };
 	on('rocketbrain.desktop.refactoring.window', (_, request?: RefactorWindowRequest) => { if (!validRefactorWindow(request)) throw new Error('Choose a refactoring.'); return showRefactorWindow(host, request); });
@@ -398,11 +482,17 @@ export function connectRefactoring(workbench: RefactoringWorkbench) {
 		session?.accept(); const made = session = startInplace(editor, request, workbench.root);
 		try { return await made.answer; } finally { if (session === made) session = undefined; }
 	});
+	on('rocketbrain.desktop.refactoring.choose', (accessor, request?: { title?: string; rows?: NumberedRow[] }) => {
+		const rows = Array.isArray(request?.rows) ? request!.rows.filter(row => typeof row?.label === 'string') : [], service = accessor.get(ICodeEditorService), editor = service.getFocusedCodeEditor() ?? service.getActiveCodeEditor(), node = editor?.getDomNode(), position = editor?.getPosition();
+		numbered?.close(); if (!rows.length || !editor || !node || !position) return undefined;
+		const place = editor.getScrolledVisiblePosition(position), box = node.getBoundingClientRect(), x = box.left + (place?.left ?? 60), top = box.top + (place?.top ?? 40);
+		const made = chooseNumbered(workbench.root, { x, top, y: top + (place?.height ?? 20) }, request?.title ?? 'Refactor This', rows, () => editor.focus()); numbered = made; return made.answer;
+	});
 	// The key of the refactoring pressed once more while its name is written: its window, or its options when it has none. The key of
 	// another one takes the name first.
 	on('rocketbrain.desktop.refactoring.again', async (_, request?: { kind?: string }) => { const now = session; if (!now) return false; if (now.kind === request?.kind) { now.again(); return true; } now.accept(); await now.answer; return false; });
 	// Why something isn't possible, at the caret.
 	on('rocketbrain.desktop.refactoring.hint', (accessor, request?: { message?: string }) => { const service = accessor.get(ICodeEditorService), editor = service.getFocusedCodeEditor() ?? service.getActiveCodeEditor(), position = editor?.getPosition(); if (!editor || !position || typeof request?.message !== 'string') return false; MessageController.get(editor)?.showMessage(request.message, position); return true; });
-	return { dispose() { session?.cancel(); for (const drop of drops.splice(0)) drop.dispose(); } };
+	return { dispose() { session?.cancel(); numbered?.close(); for (const drop of drops.splice(0)) drop.dispose(); } };
 }
 // END ROCKETBRAIN REFACTORING

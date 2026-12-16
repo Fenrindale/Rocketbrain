@@ -7,7 +7,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { resolveMavenImporterRuntime, parseMavenImporterVmOptions } =
   require('../src/java/maven-importer-runtime');
-const { resolveLaunch } = require('../src/java/runtime');
+const { doubtOldIndexes, jdtLaunchArguments, resolveLaunch } = require('../src/java/runtime');
 const { createFixtureSet } = require('../scripts/create-public-import-fixtures');
 
 function fixture(t) {
@@ -60,6 +60,19 @@ test('unsupported JDK and VM options block before JDT launch', t => {
     assert.throws(() => parseMavenImporterVmOptions(options),
       /unsupported|duplicate|one bounded line|unmatched|between 1 MiB|initial heap/);
   }
+});
+
+test('indexes that were saved too early are read again once, and new ones are saved at once', t => {
+  const data = fs.mkdtempSync(path.join(os.tmpdir(), 'rocketbrain-index-')); t.after(() => fs.rmSync(data, { recursive: true, force: true }));
+  const folder = path.join(data, '.metadata', '.plugins', 'org.eclipse.jdt.core'), year = name => fs.statSync(path.join(folder, name)).mtime.getUTCFullYear(), now = new Date().getUTCFullYear();
+  fs.mkdirSync(folder, { recursive: true });
+  for (const name of ['860412487.index', 'savedIndexNames.txt']) fs.writeFileSync(path.join(folder, name), 'x');
+  assert.equal(doubtOldIndexes(data), 1); assert.deepEqual([year('860412487.index'), year('savedIndexNames.txt')], [2000, now]);
+  fs.writeFileSync(path.join(folder, '860412487.index'), 'y');
+  assert.equal(doubtOldIndexes(data), 0); assert.equal(year('860412487.index'), now);
+  const fresh = path.join(data, 'fresh'); fs.mkdirSync(fresh);
+  assert.equal(doubtOldIndexes(fresh), 0); assert.deepEqual(fs.readdirSync(fresh), ['.rocketbrain-index-dates']);
+  assert.ok(jdtLaunchArguments({ launcher: 'l', configuration: 'c', data: 'd' }).includes('-Djdt.core.indexManager.notifyIdleWait=-1'));
 });
 
 test('public Maven reactor JDT launch uses selected importer JVM and options', t => {

@@ -6,6 +6,7 @@
 const { changed, constantNames, declarationAt, delegateEdit, expressionsAt, fieldEdits, givenName, isName, methodAround, methodEdits, methodNames, moved, movedPlaces, namePlaces, needsOf, replacedPlaces, signatureText, smallChange, staticNeeds, valueNames } = require('./introduce');
 const { javaFile } = require('./java-syntax');
 const { Hint } = require('./refactoring-flows');
+const { tidy } = require('./signature-window');
 
 const TITLES = { variable: 'Introduce Variable', constant: 'Introduce Constant', field: 'Introduce Field', parameter: 'Introduce Parameter', method: 'Extract Method' };
 const PLACES = { method: 'Current method', declaration: 'Field declaration', constructor: 'Class constructors' };
@@ -17,8 +18,8 @@ const REFUSED = {
 const word = visibility => visibility === 'package' ? '' : visibility;
 const badName = name => isName(name) ? undefined : name ? `'${name}' can't be a name in Java.` : 'A name is missing.';
 
-function createIntroduce(tools) {
-  const { engine, textAfter, ask, choose, settings, keep } = tools;
+function createIntroduce(tools, shown) {
+  const { engine, textAfter, ask, choose, settings, keep, baseOf, methodLabel } = tools;
 
   /** What is introduced: the selection, or one of the expressions around the caret. */
   async function expression(at, kind) {
@@ -44,7 +45,31 @@ function createIntroduce(tools) {
   }
 
   const COMMANDS = { variable: state => state.all ? 'extractVariableAllOccurrence' : 'extractVariable', constant: () => 'extractConstant', field: () => 'extractField', parameter: () => 'introduceParameter', method: () => 'extractMethod' };
-  const answerOf = async (kind, at, range, state) => textAfter(at, await engine(COMMANDS[kind](state), at, range, kind === 'field' ? [PLACES[state.place]] : []));
+  const answerOf = async (kind, at, range, state) => {
+    if (kind !== 'parameter') return textAfter(at, await engine(COMMANDS[kind](state), at, range, kind === 'field' ? [PLACES[state.place]] : []));
+    if (state.base) return byHead(at, range, state.base);
+    const answer = await engine('introduceParameter', at, range).then(found => textAfter(at, found)).catch(error => { if (error instanceof Hint) return undefined; throw error; });
+    return answer?.name ? answer : byHead(at, range);
+  };
+  /**
+   * A new parameter through the head of the method. The engine has no answer of its own when the method is overridden, overrides
+   * another one, or when the value uses the other parameters.
+   */
+  async function byHead(at, range, base) {
+    const method = methodAround(javaFile(at.text).parts, range[0]), guess = await textAfter(at, await engine('extractVariable', at, range)); if (!method || !guess?.name) return undefined;
+    const type = declarationAt(guess.after, namePlaces(at.text, guess.after, smallChange(at.text, guess.after), guess.name, guess.near)[0]?.[0] ?? guess.near)?.type, head = base ?? { uri: at.uri, text: at.text, offset: method.name[0] }, context = tools.context(head.uri, head.text, head.offset, head.offset); if (!type) return undefined;
+    const info = await tools.request('java/getChangeSignatureInfo', context); if (info?.errorMessage || !info?.methodIdentifier) throw new Hint(info?.errorMessage || REFUSED.parameter);
+    const taken = new Set(javaFile(at.text).tokens.map(token => token.value)), selected = at.text.slice(...range), parameters = info.parameters.map((item, index) => ({ type: item.type, name: item.name, defaultValue: '', originalIndex: index })); let { name } = guess;
+    for (let count = 2; taken.has(name); count++) name = `${guess.name}${count}`;
+    // Any number of values can only stand at the end.
+    parameters.splice(parameters.at(-1)?.type.endsWith('...') ? -1 : parameters.length, 0, { type, name, defaultValue: selected, originalIndex: -1 });
+    const result = await tools.request('java/getRefactorEdit', { command: 'changeSignature', context, options: at.options, commandArguments: [info.methodIdentifier, false, info.methodName, info.modifier, info.returnType, parameters, info.exceptions ?? [], false] });
+    if (result?.errorMessage) throw new Hint(result.errorMessage);
+    const plan = tidy(await tools.planOf(result?.edit), at.uri.toString(), [], at.options), file = plan.files.find(item => item.uri.toString() === at.uri.toString()); if (!file) return undefined;
+    const start = moved(range[0], file.edits), end = start + selected.length; if (file.after.slice(start, end) !== selected) return undefined;
+    const after = changed(file.after, [{ start, end, text: name }]);
+    return { plan: { ...plan, files: plan.files.map(item => item === file ? { ...file, after, edits: smallChange(file.before, after).edits } : item) }, after, name, near: start };
+  }
 
   /**
    * The text with the new thing in it, as the engine writes it and as the state asks for it.
@@ -123,6 +148,15 @@ function createIntroduce(tools) {
     state.all = index === 1;
     return true;
   }
+  /** A method that overrides another one gets the parameter together with that one: the engine can't change it alone. */
+  async function overridden(at, range, state) {
+    const method = methodAround(javaFile(at.text).parts, range[0]), base = method?.name && !method.isConstructor && await baseOf({ uri: at.uri, text: at.text, offset: method.name[0] });
+    if (!base) return true;
+    if (base.isLibrary) throw new Hint('This method overrides one of a library and can\'t get a parameter.');
+    if (state.always) throw new Hint('The value uses parameters of the method, and the callers of the overridden one don\'t know them.');
+    if (await choose('Choose Method to Add Parameter', [{ label: methodLabel(at.text, method.name[0]).label, keep: [method.name] }], { label: 'Refactor super method', on: true, off: true }) === undefined) return false;
+    Object.assign(state, { base, delegate: false }); return true;
+  }
   function request(kind, at, state, made) {
     const { edits, names, choices, declared, used, declaration } = made, primary = kind === 'variable' ? declared : used ?? declared;
     const base = { uri: at.uri.toString(), kind, edits, names, primary, choices: [made.name, ...choices.filter(name => name !== made.name)], ...used === undefined ? {} : { caret: used } };
@@ -133,7 +167,7 @@ function createIntroduce(tools) {
     }
     if (kind === 'constant') return { ...base, window: true, balloon: [declaration.start, declaration.end], hint: 'Ctrl+Alt+C opens the window with more choices', options: [{ id: 'move', label: 'Move to another class', off: true }] };
     if (kind === 'field') return { ...base, window: true, balloon: [declaration.start, declaration.end], hint: 'Ctrl+Alt+F opens the window with more choices' };
-    if (kind === 'parameter') return { ...base, window: true, back: true, sign: 'delegate', marks: [[declaration.start, declaration.end]], hint: 'Alt+Shift+O keeps the old method as well, Ctrl+Alt+P opens the window', options: [{ id: 'delegate', label: 'Delegate', on: state.delegate, off: state.always, again: true }] };
+    if (kind === 'parameter') return { ...base, window: true, back: true, sign: 'delegate', marks: [[declaration.start, declaration.end]], hint: 'Alt+Shift+O keeps the old method as well, Ctrl+Alt+P opens the window', options: [{ id: 'delegate', label: 'Delegate', on: state.delegate, off: state.always || !!state.base, again: true }] };
     return { ...base, window: true, sign: 'gear', marks: [[declaration.start, declaration.end]], link: { label: 'More options', key: 'Ctrl+Alt+M' }, options: [staticOption(state, made)] };
   }
   const staticOption = (state, made) => {
@@ -161,7 +195,7 @@ function createIntroduce(tools) {
   }
   async function parameterWindow(at, range, state, made) {
     const answer = await ask({ title: TITLES.parameter, width: 314, focus: 'name', preview: true, items: [{ kind: 'label', text: `Parameter of type: ${made.type}` }, nameField(made), { kind: 'check', id: 'final', label: 'Declare final', on: state.final },
-      { kind: 'check', id: 'delegate', label: 'Delegate via overloading method', on: state.delegate, off: state.always }] }, ({ name }) => ({ error: badName(name), block: !!badName(name) }));
+      { kind: 'check', id: 'delegate', label: 'Delegate via overloading method', on: state.delegate, off: state.always || !!state.base }] }, ({ name }) => ({ error: badName(name), block: !!badName(name) }));
     return answer && { name: answer.values.name, final: answer.values.final, delegate: state.always || answer.values.delegate, preview: answer.action === 'preview' };
   }
   async function methodWindow(at, range, state, made) {
@@ -182,8 +216,8 @@ function createIntroduce(tools) {
   async function finish(kind, at, range, state) {
     const made = await make(kind, at, range, state), plan = planWith(at, made);
     if (state.preview) {
-      const method = methodAround(javaFile(at.text).parts, range[0]), label = `${at.text.slice(...method.name)}(${method.parameters.map(item => item.type).join(', ')})`, usages = state.delegate ? [] : await tools.references(at.uri, at.text, method.name[0]);
-      return tools.preview({ caption: 'Method that gets the parameter', name: label, icon: 'symbol-method', heading: 'Calls to be changed', places: usages.map(item => tools.pointOf(item)) }, left => tools.write(plan, { left, calls: usages, label: TITLES[kind] }));
+      const method = methodAround(javaFile(at.text).parts, range[0]), label = `${at.text.slice(...method.name)}(${method.parameters.map(item => item.type).join(', ')})`, usages = state.delegate ? [] : state.base ? await tools.references(state.base.uri, state.base.text, state.base.offset) : await tools.references(at.uri, at.text, method.name[0]);
+      return tools.preview({ caption: 'Method that gets the parameter', name: label, icon: 'symbol-method', heading: 'Calls to be changed', places: shown ? await shown(usages, 'method') : usages.map(item => tools.pointOf(item)) }, left => tools.write(plan, { left, calls: usages, label: TITLES[kind] }));
     }
     await tools.write(plan, { label: TITLES[kind] });
     const { editor } = at, spot = made.used === undefined ? undefined : made.names[made.used][0];
@@ -196,6 +230,7 @@ function createIntroduce(tools) {
     const at = tools.place(), range = await expression(at, kind);
     if (!range) return;
     const state = startState(kind, at, range);
+    if (kind === 'parameter' && !await overridden(at, range, state)) return;
     if (!await occurrences(kind, at, range, state)) return;
     for (;;) {
       const made = await make(kind, at, range, state), answer = await tools.inplace(request(kind, at, state, made));

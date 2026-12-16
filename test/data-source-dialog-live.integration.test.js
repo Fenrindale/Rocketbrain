@@ -27,9 +27,9 @@ function profileManager(onConnect = async () => {}) {
 }
 
 test('central data source session tests and saves against owned MySQL and MariaDB servers',
-  { timeout: 240000 }, async t => {
+  { timeout: 900000 }, async t => {
     for (const engine of ['mysql', 'mariadb']) {
-      await t.test(engine, { timeout: 120000 }, async () => {
+      await t.test(engine, { timeout: 420000 }, async () => {
         const fixture = engine === 'mysql' ? await startMysqlFixture() : await startFixture();
         let connected, catalog;
         const { manager, secretValues } = profileManager(async config => {

@@ -53,7 +53,7 @@ async function fileContent(uri) {
   return { uri:uri.toString(),text:new TextDecoder('utf-8',{fatal:true}).decode(bytes),sha:signatures(bytes),bytes:bytes.length };
 }
 
-const INTRODUCED = Object.freeze({ extractConstant: 'constant', extractVariable: 'variable', extractField: 'field' });
+const INTRODUCED = Object.freeze({ extractConstant: 'constant', extractVariable: 'variable', extractField: 'field', extractInterface: 'extractInterface', encapsulateFields: 'encapsulate', pullUp: 'pullUp', pushDown: 'pushDown' });
 
 function registerJavaSourceAnalysis(context,vscode,{java}) {
   const owned = (context.storageUri || context.globalStorageUri).fsPath;

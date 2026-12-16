@@ -144,6 +144,18 @@ test('the Statements popup opens under the caret, marks the selected query and r
     assert.deepEqual(seen.calls, [['clear'], ['preview', [[0, 25]], []], ['clear'], ['focusEditor']]);
     assert.equal(await page.evaluate(() => window.controller.chooseUnwrap({})), undefined);
 
+    // Introduce Parameter in a method that overrides another one: the method, and a box below it.
+    await page.evaluate(() => {
+      window.result = 'pending'; window.calls.length = 0;
+      window.controller.chooseUnwrap({ name: 'Choose Method to Add Parameter', foot: { label: 'Refactor super method', on: true, off: true }, choices: [{ label: 'Below.twice(int, String)', keep: [[4, 9]] }] }).then(index => (window.result = index ?? 'none'));
+    });
+    seen = await state();
+    assert.deepEqual([seen.title, seen.rows, seen.focus], ['Choose Method to Add Parameter', ['Below.twice(int, String) *'], 'rb-sql-statement-list']);
+    assert.deepEqual(await page.evaluate(() => { const box = document.querySelector('.rb-sql-statement-foot input'), row = document.querySelector('.rb-sql-statement-foot'), popup = document.querySelector('.rb-unwrap-chooser'); return [row.textContent, box.checked, box.disabled, row.offsetHeight, popup.offsetWidth < 265, row.getBoundingClientRect().bottom <= popup.getBoundingClientRect().bottom]; }),
+      ['Refactor super method', true, true, 25, true, true]);
+    await page.keyboard.press('Enter');
+    assert.equal((await state()).result, 0);
+
     await page.evaluate(() => {
       window.result = 'pending'; window.calls.length = 0;
       window.controller.chooseRecentUsages({ choices: [{ label: "Field 'side of class demo.Square' in Project Files" }, { label: "Abstract method 'area(double, boolean) of interface demo.Shape' in Project Files" }] }).then(index => (window.result = index ?? 'none'));

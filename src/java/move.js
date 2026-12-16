@@ -69,7 +69,7 @@ function selectedMoveCommand(text, uri, offset) {
  return 'rocketbrain.java.move';
 }
 
-function registerJavaMove(context,vscode,{request,refactoring,runtime,synchronizeFiles}={}){
+function registerJavaMove(context,vscode,{request,refactoring,runtime,synchronizeFiles,windows}={}){
  const operations=new Set(),subscriptions=[];let closed=false;
  function trusted(token){if(closed)throw Error('Java Move is closed.');if(!vscode.workspace.isTrusted)throw Error('Trust the workspace before moving Java sources.');if(token?.isCancellationRequested)throw Error('Java Move cancelled.');}
  async function send(method,params,cancellation){trusted(cancellation);let timer;try{const value=await Promise.race([request(method,params,cancellation),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('Java Move request timed out. Wait for project import and try again.')),30000);})]);trusted(cancellation);return value;}finally{clearTimeout(timer);}}
@@ -170,6 +170,8 @@ function registerJavaMove(context,vscode,{request,refactoring,runtime,synchroniz
   }
  }));
  subscriptions.push(vscode.commands.registerCommand('rocketbrain.java.moveSelected',async()=>{
+  // The desktop app asks in windows of its own.
+  if (windows?.()) return windows().run('move');
   try {
    trusted();
    const editor = vscode.window.activeTextEditor;

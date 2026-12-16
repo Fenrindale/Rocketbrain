@@ -6,16 +6,28 @@
 const { changed, declarationAt, isName } = require('./introduce');
 const { createIntroduce } = require('./introduce-vscode');
 const { javaFile, partsAround } = require('./java-syntax');
+const { createClassWindows } = require('./class-windows');
+const { createMoveWindows } = require('./move-windows');
+const { createRefactorThis } = require('./refactor-this');
 const { Hint, createRefactoringTools } = require('./refactoring-flows');
 const { createSignatureWindows } = require('./signature-window');
 const { usageKinds } = require('./usage-kind');
 const { declaredAt, offsetAt, pointAt } = require('./usage-target');
 
-const RENAME = 'rocketbrain.refactoring.rename';
+/** How long Rename waits for the engine before it begins with the places that are marked in the file. */
+const SOON = 300;
+const RENAME = 'rocketbrain.refactoring.rename', SUPERCLASS = 'rocketbrain.java.extractSuperclass';
 const lowerFirst = text => text.slice(0, 1).toLowerCase() + text.slice(1);
 const ICONS = { method: 'symbol-method', constructor: 'symbol-method', class: 'symbol-class', interface: 'symbol-interface', field: 'symbol-field' };
 const whatOf = target => target.kind === 'class' || target.kind === 'interface' ? 'type' : target.kind === 'method' || target.kind === 'constructor' ? target.kind : 'field';
 const isJavaFile = uri => /\.java$/iu.test(uri.path);
+/** The refactorings of a class file in the project tree. */
+const OF_FILES = { extractInterface: 'rocketbrain.project.refactor.extractInterface', extractSuperclass: 'rocketbrain.project.refactor.extractSuperclass', pullUp: 'rocketbrain.project.refactor.pullUpMembers', pushDown: 'rocketbrain.project.refactor.pushDownMembers', encapsulate: 'rocketbrain.project.refactor.encapsulateFields' };
+/** Where the class of a file has its name. */
+function classOffset(text, fileName) {
+  const types = javaFile(text).parts.filter(node => node.type === 'type' && !node.parent), nameOf = node => text.slice(...node.name);
+  return (types.find(node => `${nameOf(node)}.java` === fileName) ?? types[0])?.name[0];
+}
 
 /** A name that stands nowhere else, to see where a new one would go. */
 const unusual = name => `${name.length > 80 ? name.slice(-80) : name}Rocketbrain`;
@@ -51,7 +63,7 @@ function registerRefactoringWindows(vscode, { java, request, state, usages }) {
       return pointOf(item, kind(offsetAt(text, item.range.start), what));
     }));
   }
-  const introduce = createIntroduce(tools), signature = createSignatureWindows(tools, shown);
+  const introduce = createIntroduce(tools, shown), signature = createSignatureWindows(tools, shown), classes = createClassWindows(tools, shown), moves = createMoveWindows(tools, shown, classes, { usages, withoutParameter: signature.withoutParameter });
 
   /**
    * What another name changes. The Java engine also says which file gets another name; it is asked itself, because an edit of the
@@ -65,15 +77,26 @@ function registerRefactoringWindows(vscode, { java, request, state, usages }) {
       return { files, resources: [], edit };
     } catch (error) { throw error instanceof Hint ? error : new Hint(error.message); }
   }
+  async function marked(at, position, name) {
+    const found = await execute('vscode.executeDocumentHighlights', at.uri, position).then(list => list ?? [], () => []);
+    return found.map(({ range }) => [offsetAt(at.text, range.start), offsetAt(at.text, range.end)]).filter(([start, end]) => at.text.slice(start, end) === name).sort(([a], [b]) => a - b);
+  }
   async function rename() {
     const at = place({ language: null }), isJava = at.document.languageId === 'java', position = at.editor.selection.active, nothing = 'There is no name at the caret that can be changed.';
     let prepared;
     try { prepared = await execute('vscode.prepareRename', at.uri, position); } catch (error) { throw new Hint(error.message || nothing); }
     const name = prepared?.placeholder ?? (prepared?.range && at.document.getText(prepared.range));
     if (!name) throw new Hint(nothing);
-    const next = unusual(name), trial = await planFor(at, position, next, isJava), own = trial.files.find(file => file.uri.toString() === at.uri.toString())?.edits ?? [];
-    if (!trial.files.length) throw new Hint('This name can\'t be changed here.');
-    const names = placesOf(at.text, own, name, next), primary = names.findIndex(([start, end]) => start <= at.caret && at.caret <= end);
+    // A name that many libraries have takes the engine a second or two. The places that are marked in the file begin the writing then.
+    // They are asked for first: the engine answers one thing after the other.
+    const marks = await marked(at, position, name), next = unusual(name), trial = planFor(at, position, next, isJava), isHere = ([start, end]) => start <= at.caret && at.caret <= end; trial.catch(() => {});
+    let timer, names = await Promise.race([trial.then(() => undefined), new Promise(resolve => { timer = setTimeout(resolve, SOON, true); })]) ? marks : undefined; clearTimeout(timer);
+    if (!names?.some(isHere)) {
+      const { files } = await trial, own = files.find(file => file.uri.toString() === at.uri.toString())?.edits ?? [];
+      if (!files.length) throw new Hint('This name can\'t be changed here.');
+      names = placesOf(at.text, own, name, next);
+    }
+    const primary = names.findIndex(isHere);
     let value = name, isWindow = primary < 0;
     if (!isWindow) {
       const answer = await tools.inplace({ uri: at.uri.toString(), kind: 'rename', edits: [], names, primary, sign: 'rename', back: true, window: true });
@@ -123,8 +146,20 @@ function registerRefactoringWindows(vscode, { java, request, state, usages }) {
 
   const run = { signature: tools.command('signature', signature.changeSignature), inline: tools.command('inline', signature.inline), rename: tools.command('rename', rename) };
   for (const kind of ['variable', 'constant', 'field', 'parameter', 'method']) run[kind] = tools.command(kind, () => introduce.run(kind));
-  const registration = vscode.commands.registerCommand(RENAME, () => run.rename());
-  return { run: kind => run[kind](), dispose() { registration.dispose(); tools.dispose(); } };
+  for (const kind of ['extractInterface', 'extractSuperclass', 'pullUp', 'pushDown', 'encapsulate']) run[kind] = tools.command(kind, classes[kind]);
+  for (const kind of ['move', 'safeDelete']) run[kind] = tools.command(kind, moves[kind]);
+  // What was chosen begins when the popup is done, or it would wait for itself.
+  const choose = tools.command('refactorThis', createRefactorThis(tools)); run.refactorThis = async () => (await choose())?.();
+  const registrations = [vscode.commands.registerCommand(RENAME, () => run.rename()), vscode.commands.registerCommand(SUPERCLASS, () => run.extractSuperclass())];
+  for (const [kind, id] of Object.entries(OF_FILES)) {
+    const start = tools.command(kind, async item => {
+      const uri = item?.resourceUri; if (!uri || !isJavaFile(uri)) throw new Hint('Choose a Java class first.');
+      const document = await vscode.workspace.openTextDocument(uri), offset = classOffset(document.getText(), uri.path.split('/').at(-1)); if (offset === undefined) throw new Hint('There is no class in this file.');
+      tools.from(document, offset); return classes[kind]();
+    });
+    registrations.push(vscode.commands.registerCommand(id, start));
+  }
+  return { run: kind => run[kind](), dispose() { for (const item of registrations) item.dispose(); tools.dispose(); } };
 }
 
-module.exports = { RENAME, isTaken, offsetEdits, placesOf, registerRefactoringWindows, unusual };
+module.exports = { OF_FILES, RENAME, isTaken, offsetEdits, placesOf, registerRefactoringWindows, unusual };

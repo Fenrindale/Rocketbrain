@@ -10,6 +10,8 @@ const path = require('node:path');
 const test = require('node:test');
 const esbuild = require('esbuild');
 const { browserRuntime } = require('./helpers/browser-runtime');
+const { classProject, take } = require('./helpers/class-project');
+const { placeAt, popupRows, refactoringsFor } = require('../src/java/refactor-this');
 
 const workbench = path.join(__dirname, '..', 'desktop', 'workbench'), runtime = browserRuntime(), options = { skip: runtime.skip };
 const contents = `export const ICodeEditorService = 'ICodeEditorService';
@@ -73,7 +75,8 @@ async function open(t, text) {
     // Answers what came out of it when it is over.
     window.begin = request => { window.answer = undefined; window.last = call('inplace', request).then(value => { window.answer = value; return value; }); };
   }, [fakeEditor.toString(), text]);
-  const see = run => page.evaluate(run), settle = () => page.waitForTimeout(30);
+  // The window asks the extension in a timer of the page, which can be late on a busy computer.
+  const see = run => page.evaluate(run), settle = async () => { await page.waitForTimeout(30); await page.evaluate(() => new Promise(done => { setTimeout(() => setTimeout(done, 5), 5); })); };
   return { page, see, settle, begin: request => page.evaluate(value => begin(value), request), done: () => page.evaluate(() => last), type: async word => { await page.evaluate(value => editor.type(value), word); await settle(); }, key: async (key, more) => { const taken = await page.evaluate(([key, more]) => editor.key(key, more), [key, more]); await settle(); return taken; },
     window: async (request, state) => { await page.evaluate(([request, state]) => { window.state = state; window.answer = undefined; window.last = call('window', request).then(value => { window.answer = value; return value; }); }, [request, state]); await page.locator('.rb-rf').waitFor(); await settle(); },
     shot: async name => { if (process.env.RB_PD_SHOTS) await page.screenshot({ path: path.join(process.env.RB_PD_SHOTS, `${name}.png`) }); } };
@@ -206,4 +209,61 @@ test('a field, its radio groups, and the parameters of an extracted method', opt
   assert.deepEqual((await r.done()).values.slots, [{ from: 1, type: 'int', name: 'times', on: true }, { from: 0, type: 'int', name: 'x', on: false }]);
   await r.window({ title: 'Inline Method', width: 427, items: [{ kind: 'radio', id: 'scope', value: 'all', options: [{ id: 'all', label: 'All' }, { id: 'one', label: 'One' }] }, { kind: 'check', id: 'comments', label: 'Search in comments and strings', off: true }] });
   await page.keyboard.press('Escape'); assert.equal(await r.done() ?? null, null);
+});
+
+/** The window of a class refactoring as the extension asks for it. */
+async function asked(t, kind, at) { const project = classProject(t, at); await project.run(kind, ...at.replies ?? []); return project.seen.windows.at(-1); }
+const sized = page => page.locator('.rb-rf').evaluate(dialog => dialog.offsetWidth);
+
+test('Extract Interface and Superclass: members with the keyboard, and Make Abstract only for chosen ones', options, async t => {
+  const r = await open(t, text), { page, see, settle } = r, request = await asked(t, 'extractInterface', { caret: 'class Crate', from: 7 }), row = name => page.locator('.rb-rf-members tbody tr').filter({ hasText: name });
+  await r.window(request); assert.equal(await sized(page), 530); await r.shot('extract-interface');
+  assert.deepEqual(await page.locator('.rb-rf-members th').allTextContents(), ['', 'Member', 'Make Abstract']); assert.equal(await page.getByLabel('Interface name:').evaluate(input => input === document.activeElement && input.selectionEnd - input.selectionStart === input.value.length), true);
+  assert.deepEqual(await row('doubled').locator('input').evaluateAll(list => list.map(input => [input.checked, input.disabled])), [[false, false], [true, true]]);
+  await page.locator('.rb-rf-members').focus(); await page.keyboard.press('ArrowDown'); await page.keyboard.press('Shift+ArrowDown'); await page.keyboard.press(' '); await settle();
+  const [, , values] = (await see(() => ran)).at(-1); assert.deepEqual(values.members.on.map(id => id.split(' ')[0]), ['method', 'method']); assert.equal(values.members.second.length, 1);
+  await page.keyboard.press('Escape'); assert.equal(await r.done() ?? null, null);
+
+  await r.window(await asked(t, 'extractSuperclass', { caret: 'class Crate', from: 7 }), { signs: {} }); assert.equal(await sized(page), 582);
+  assert.equal(await row('doubled').locator('input').nth(1).isDisabled(), true); await row('doubled').locator('input').first().check(); await settle(); assert.equal(await row('doubled').locator('input').nth(1).isDisabled(), false);
+  // The extension answers which members don't fit.
+  const weight = (await see(() => ran)).at(-1)[2].members.on[0]; await see(() => { window.state = undefined; }); await page.evaluate(id => { window.state = { signs: { [id]: { sign: 'error', note: 'Used by \'fill\'' } } }; }, weight);
+  await row('doubled').locator('input').nth(1).check(); await settle(); const sign = row('doubled').locator('.rb-rf-sign'); assert.deepEqual(await sign.evaluate(mark => [mark.title, mark.classList.contains('codicon-error')]), ['Used by \'fill\'', true]); await r.shot('extract-superclass');
+  await see(() => { window.state = {}; }); await row('words').locator('input').first().check(); await settle(); assert.equal(await sign.evaluate(mark => mark.className), 'rb-rf-sign');
+  await page.getByRole('button', { name: 'Refactor', exact: true }).click(); assert.equal((await r.done()).values.members.second.length, 1);
+});
+
+test('Pull Members Up, Push Members Down, Move and Encapsulate Fields stand as recorded', options, async t => {
+  const r = await open(t, text), { page, settle } = r;
+  for (const [kind, at, width, name] of [['pullUp', { file: 'shop/Sack.java', caret: 'void tear', from: 6 }, 582, 'pull-up'], ['pushDown', { caret: 'void fill', from: 6 }, 582, 'push-down'], ['move', { caret: 'both(int', from: 1 }, 573, 'move-members'], ['move', { caret: 'class Crate', from: 7 }, 440, 'move-class'], ['safeDelete', { caret: 'void fill', from: 6 }, 449, 'safe-delete'],
+    ['safeDelete', { caret: 'void fill', from: 6, replies: [values => values, () => undefined] }, undefined, 'usages-detected']]) {
+    await r.window(await asked(t, kind, at)); if (width) assert.equal(await sized(page), width, name); await r.shot(name);
+    assert.equal(await page.locator('.rb-rf').evaluate(dialog => [...dialog.querySelectorAll('*')].some(part => part.getBoundingClientRect().right > dialog.getBoundingClientRect().right + 1)), false, `${name}: nothing stands outside`);
+    await page.keyboard.press('Escape'); await r.done();
+  }
+  await r.window(await asked(t, 'encapsulate', { caret: 'label = "one"', from: 1 })); const fields = page.locator('.rb-rf-members tbody tr'), label = fields.filter({ hasText: 'label' });
+  assert.equal(await label.locator('input[type="checkbox"]').isChecked(), true); assert.equal(await page.getByLabel('Getter of label: String').isDisabled(), false); assert.equal(await fields.filter({ hasText: 'weight' }).locator('input[type="text"]').first().isDisabled(), true);
+  await page.getByLabel('Getter of label: String').fill('label'); await page.getByRole('radio', { name: 'Protected' }).nth(1).check(); await settle(); await r.shot('encapsulate'); await page.getByRole('button', { name: 'Refactor', exact: true }).click();
+  const { values } = await r.done(); assert.deepEqual(values.fields.filter(item => item.on).map(({ getter, setter }) => [getter, setter]), [['label', 'setLabel']]); assert.equal(values.method, 'protected');
+});
+
+test('the question about the base method has a second button that can be off', options, async t => {
+  const r = await open(t, text), { page } = r, request = { title: 'Super Method Found', width: 441, ok: 'Base Method', preview: 'Current Method', previewOff: true, focus: 'ok', items: [{ kind: 'label', text: 'Till.total(int) overrides a method of class p.Desk.' }, { kind: 'label', text: 'Change the base method?' }] };
+  await r.window(request); await r.shot('super-method');
+  assert.deepEqual(await page.locator('.rb-rf button').evaluateAll(all => all.filter(item => item.textContent !== '?').map(item => [item.textContent, item.disabled, item === document.activeElement])), [['Base Method', false, true], ['Current Method', true, false], ['Cancel', false, false]]);
+  await page.keyboard.press('Enter'); assert.equal((await r.done()).action, 'refactor');
+});
+test('Move has a box beside its buttons, and Refactor This is chosen with a number', options, async t => {
+  const r = await open(t, text), { page, settle } = r; await r.window(await asked(t, 'move', { caret: 'class Crate', from: 7 }));
+  const foot = page.locator('.rb-rf-foot'), [left, button] = await Promise.all([foot.boundingBox(), page.getByRole('button', { name: 'Refactor', exact: true }).boundingBox()]); assert.ok(left.x + left.width < button.x && Math.abs(left.y + left.height / 2 - button.y - button.height / 2) < 3);
+  await foot.locator('input').check(); await page.locator('.rb-rf input[type="text"]').first().fill('store'); await settle(); await page.keyboard.press('Enter'); const { values } = await r.done(); assert.deepEqual([values.package, values.open], ['store', true]);
+
+  const source = 'class A {\n    int a(int x) {\n        return x;\n    }\n}\n', rows = popupRows(refactoringsFor(placeAt(source, source.indexOf('a(int'), source.indexOf('a(int'), source.indexOf('a(int')), { symbol: 'method', hasSubtypes: false }));
+  await page.evaluate(() => { editor.getDomNode = () => editor.node; editor.getScrolledVisiblePosition = () => ({ left: 60, top: 40, height: 20 }); });
+  const choose = () => page.evaluate(value => { window.answer = undefined; window.last = call('choose', { title: 'Refactor This', rows: value }).then(index => { window.answer = index; return index ?? null; }); }, rows);
+  await choose(); await settle(); await r.shot('refactor-this'); assert.equal(await page.locator('.rb-numbered-row[aria-selected="true"] .rb-numbered-label').textContent(), 'Rename…'); assert.equal(await page.locator('.rb-numbered-title').textContent(), 'Extract/Introduce');
+  await page.keyboard.press('2'); assert.equal(await r.done(), 1); assert.equal(await page.locator('.rb-numbered').count(), 0);
+  // A row that can't be used is stepped over, and neither its number nor a click takes it.
+  const off = rows.findIndex(row => row.off); await choose(); await settle(); if (off < 10) await page.keyboard.press(String((off + 1) % 10)); await page.locator('.rb-numbered-row').nth(off).click({ force: true }); assert.equal(await page.locator('.rb-numbered').count(), 1);
+  await page.keyboard.press('End'); await page.keyboard.press('ArrowDown'); assert.equal(await page.locator('.rb-numbered-row[aria-selected="true"]').getAttribute('id'), 'rb-numbered-0'); await page.keyboard.press('Escape'); assert.equal(await r.done(), null); assert.equal(await page.evaluate(() => document.activeElement === editor.node), true);
 });

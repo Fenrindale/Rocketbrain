@@ -30,6 +30,7 @@ const { compactJavaDefinitionHover } = require('./definition-hover');
 const { inspectLocalDefinition, registerLocalDefinitionHover } = require('./local-definition');
 const { definitionFeedback, clearsDefinitionFeedback } = require('./definition-feedback');
 const { definitionPoint } = require('./navigation-symbols');
+const { isForgotten, readAgain } = require('./forgotten-usages');
 const { createDefinitionTransportTrace } = require('./definition-transport-trace');
 const { formatJavaNavigationTrace } = require('./navigation-diagnostics');
 const { createProjectAnalysisMonitor } = require('./project-analysis-core');
@@ -1151,7 +1152,7 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
     isAvailable: () => !definitionAvailability()
   }));
   const refactoringRequest=async(method,params,cancellation)=>{
-    if(!['textDocument/codeAction','codeAction/resolve','textDocument/documentSymbol','textDocument/definition','textDocument/references','textDocument/prepareRename','textDocument/rename','workspace/willRenameFiles','java/getChangeSignatureInfo','java/getRefactorEdit','java/move','java/getMoveDestinations'].includes(method)&&!(method==='workspace/executeCommand'&&['java.project.getClasspaths','java.project.getSettings','java.project.getAll'].includes(params?.command)))throw new Error('Unsupported Java refactoring request.');
+    if(!['textDocument/codeAction','codeAction/resolve','textDocument/documentSymbol','textDocument/definition','textDocument/references','textDocument/prepareRename','textDocument/rename','workspace/willRenameFiles','java/getChangeSignatureInfo','java/getRefactorEdit','java/move','java/getMoveDestinations','textDocument/prepareTypeHierarchy','typeHierarchy/supertypes','typeHierarchy/subtypes'].includes(method)&&!(method==='workspace/executeCommand'&&['java.project.getClasspaths','java.project.getSettings','java.project.getAll'].includes(params?.command)))throw new Error('Unsupported Java refactoring request.');
     await api.start();if(!vscode.workspace.isTrusted||!client||state.state!=='running')throw new Error('Start Java support in a trusted workspace before refactoring.');
     return client.sendRequest(method,params,...(cancellation?[cancellation]:[]));
   };
@@ -1173,9 +1174,31 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
     const document=['declaration','implementation'].includes(kind)?vscode.workspace.textDocuments?.find(item=>!item.isClosed&&item.uri.toString()===position?.textDocument?.uri):undefined;
     const place=document?.lineAt?{...position,position:definitionPoint(document.lineAt(position.position.line).text,position.position)}:position;
     const parameters=kind==='super'?{type:'superImplementation',position}:place;
-    const locations=await server.sendRequest(methods[kind],parameters,...(cancellation?[cancellation]:[]));
-    if(client!==server||!vscode.workspace.isTrusted)throw Error('The Java language server changed during navigation.');
+    const ask=(name,params)=>server.sendRequest(name,params,...(cancellation?[cancellation]:[]));
+    const isChanged=()=>client!==server||!vscode.workspace.isTrusted;
+    let locations=await ask(methods[kind],parameters);
+    if(isChanged())throw Error('The Java language server changed during navigation.');
+    if(kind==='references')locations=await recallUsages(parameters,locations,{ask,isChanged,cancellation});
     return locations;
+  };
+  // An answer without a place that the file itself shows comes from an old index. The file is then given to the engine once more.
+  const recallUsages=async(parameters,locations,{ask,isChanged,cancellation})=>{
+    const uri=vscode.Uri.parse(parameters?.textDocument?.uri??''),id=uri.toString(),fs=require('node:fs/promises');
+    if(uri.scheme!=='file'||!/\.java$/iu.test(uri.path)||Array.isArray(locations)&&locations.some(item=>vscode.Uri.parse(item.uri).toString()===id))return locations;
+    const opened=vscode.workspace.textDocuments?.find(item=>!item.isClosed&&item.uri.toString()===id);
+    const text=opened?.getText?.()??await fs.readFile(uri.fsPath,'utf8').catch(()=>undefined);
+    if(typeof text!=='string')return locations;
+    const isOld=found=>isForgotten({id,text,point:parameters.position,found:found??[],idOf:value=>vscode.Uri.parse(value).toString(),
+      define:position=>ask('textDocument/definition',{textDocument:parameters.textDocument,position})});
+    if(opened?.isDirty||!await isOld(locations))return locations;
+    output.appendLine(`Java index: ${vscode.workspace.asRelativePath?.(uri)??uri.fsPath} was read again because its usages were missing.`);
+    const isStopped=()=>isChanged()||cancellation?.isCancellationRequested;
+    const found=await readAgain({file:uri.fsPath,isStopped,ask:()=>ask('textDocument/references',parameters),
+      isFound:answer=>Array.isArray(answer)&&answer.some(item=>vscode.Uri.parse(item.uri).toString()===id),
+      tell:()=>client.sendNotification('workspace/didChangeWatchedFiles',{changes:[{uri:parameters.textDocument.uri,type:2}]})});
+    if(isStopped())throw Error('Java navigation changed or was cancelled while waiting for project indexing.');
+    if(found){api.codeHints?.refresh();return found;}
+    throw Error(`The Java engine doesn't see the usages in ${path.basename(uri.fsPath)}. Save the file once and try again.`);
   };
   api.hierarchy=async(method,params,cancellation)=>{
     if(!['textDocument/prepareTypeHierarchy','typeHierarchy/supertypes','typeHierarchy/subtypes','textDocument/prepareCallHierarchy','callHierarchy/incomingCalls'].includes(method))throw Error('Choose a supported Java hierarchy request.');
@@ -1201,7 +1224,7 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
   api.debug = debuggerController;
   api.debug.asyncTrace = require('./async-trace-vscode').registerJavaAsyncTrace(context, vscode, debuggerController);
   subscriptions.push(debuggerController, api.debug.asyncTrace);
-  api.refactoring=require('./refactoring').registerJavaRefactoring(context,vscode,{request:refactoringRequest});
+  api.refactoring=require('./refactoring').registerJavaRefactoring(context,vscode,{request:refactoringRequest,windows:()=>api.refactoringWindows});
   api.projectFiles={guard:projectMoves,request:async(method,params)=>{
     await api.start();
     if(!await definitionReadiness?.wait())throw Error('The Java engine has not finished reading the project. Try again in a moment.');
@@ -1246,12 +1269,12 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
     await api.start();if(!vscode.workspace.isTrusted||!client||state.state!=='running')throw Error('Start Java support before synchronizing reviewed resources.');
     await client.sendNotification('workspace/didChangeWatchedFiles',{changes});
   };
-  api.move=require('./move').registerJavaMove(context,vscode,{request:refactoringRequest,refactoring:api.refactoring,runtime:refactoringRuntime,synchronizeFiles:synchronizeRefactoringFiles});
+  api.move=require('./move').registerJavaMove(context,vscode,{request:refactoringRequest,refactoring:api.refactoring,runtime:refactoringRuntime,synchronizeFiles:synchronizeRefactoringFiles,windows:()=>api.refactoringWindows});
   api.typeRename=require('./java-type-rename-vscode').registerJavaTypeRename(vscode,{request:refactoringRequest,refactoring:api.refactoring,runtime:refactoringRuntime,synchronizeFiles:synchronizeRefactoringFiles,
     beginKotlin:(document,token)=>api.kotlinEditor.beginJavaTypeRename(document,token)});
   api.memberMove=require('./member-move').registerJavaMemberMove(context,vscode,{request:refactoringRequest,refactoring:api.refactoring,runtime:refactoringRuntime,synchronizeFiles:synchronizeRefactoringFiles});
   api.changeSignature=require('./change-signature').registerJavaChangeSignature(context,vscode,{request:refactoringRequest,refactoring:api.refactoring,getJavaHome:()=>api.getState().javaHome,windows:()=>api.refactoringWindows});
-  api.safeDelete=require('./safe-delete').registerJavaSafeDelete(context,vscode,{request:refactoringRequest,refactoring:api.refactoring,runtime:refactoringRuntime});
+  api.safeDelete=require('./safe-delete').registerJavaSafeDelete(context,vscode,{request:refactoringRequest,refactoring:api.refactoring,runtime:refactoringRuntime,windows:()=>api.refactoringWindows});
   subscriptions.push(api.move,api.memberMove,api.changeSignature,api.safeDelete);
   api.workbench=require('./workbench').registerJavaWorkbench(context,vscode,api,output,{backgroundTasks,desktopRunTools:desktop,
     onWorkspaceReset:({ok})=>{

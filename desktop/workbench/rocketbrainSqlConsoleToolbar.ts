@@ -27,7 +27,7 @@ interface SqlConsoleToolbarOptions {
 
 type CaretChoiceRange = [number, number];
 interface SqlConsoleStatementRequest { statements?: { label?: unknown; start?: unknown; end?: unknown }[] }
-interface CaretChoiceRequest { name?: string; choices?: { label?: unknown; keep?: CaretChoiceRange[]; gone?: CaretChoiceRange[] }[] }
+interface CaretChoiceRequest { name?: string; foot?: { label?: unknown; on?: boolean; off?: boolean }; choices?: { label?: unknown; keep?: CaretChoiceRange[]; gone?: CaretChoiceRange[] }[] }
 
 interface SqlConsoleParameterRow { key: string; name: string; context: string; displayValue: string }
 interface SqlConsoleParameterReview { reviewId: string; rows: SqlConsoleParameterRow[] }
@@ -686,7 +686,7 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 	// What can be taken away around the caret, the closest part first. The editor shows what goes and what stays.
 	const chooseUnwrap = (request?: CaretChoiceRequest): Promise<number | undefined> => {
 		const rows = (Array.isArray(request?.choices) ? request!.choices : []).filter(item => typeof item?.label === 'string');
-		return chooseAtCaret({ name: typeof request?.name === 'string' && request.name ? request.name : 'Unwrap or remove a part', labels: rows.map(row => String(row.label)), first: 0, customize: false, className: 'rb-unwrap-chooser',
+		return chooseAtCaret({ name: typeof request?.name === 'string' && request.name ? request.name : 'Unwrap or remove a part', labels: rows.map(row => String(row.label)), first: 0, customize: false, className: 'rb-unwrap-chooser', foot: typeof request?.foot?.label === 'string' ? { label: request.foot.label, on: request.foot.on === true, off: request.foot.off === true } : undefined,
 			mark: index => options.preview?.(rows[index].keep ?? [], rows[index].gone ?? []) });
 	};
 	// The searches of Find Usages made in this window, the last one first.
@@ -694,8 +694,8 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 		const rows = (Array.isArray(request?.choices) ? request!.choices : []).filter(item => typeof item?.label === 'string');
 		return chooseAtCaret({ name: 'Recent Find Usages', labels: rows.map(row => String(row.label)), first: 0, customize: false, className: 'rb-recent-usages', mark: () => undefined });
 	};
-	const chooseAtCaret = ({ name, labels, first, customize: hasCustomize, className, mark }: {
-		name: string; labels: string[]; first: number; customize: boolean; className?: string; mark(index: number): { dispose(): void } | undefined;
+	const chooseAtCaret = ({ name, labels, first, customize: hasCustomize, className, foot, mark }: {
+		name: string; labels: string[]; first: number; customize: boolean; className?: string; foot?: { label: string; on: boolean; off: boolean }; mark(index: number): { dispose(): void } | undefined;
 	}): Promise<number | undefined> => {
 		closeStatements?.();
 		closeMenu?.();
@@ -759,6 +759,10 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 				void options.execute('rocketbrain.desktop.settingsDialog', { page: 'database-query-execute' }).catch(options.error);
 			});
 			popup.append(title, list, ...hasCustomize ? [customize] : []);
+			if (foot) {
+				const row = element<HTMLLabelElement>('label', 'rb-sql-statement-foot'), box = element<HTMLInputElement>('input', ''), text = element('span', '');
+				box.type = 'checkbox'; box.checked = foot.on; box.disabled = foot.off; text.textContent = foot.label; row.append(box, text); popup.append(row);
+			}
 			root.append(popup);
 			const view = root.ownerDocument.defaultView, anchor = options.caretAnchor?.();
 			const width = popup.offsetWidth, height = popup.offsetHeight;

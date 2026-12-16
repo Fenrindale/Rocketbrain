@@ -176,6 +176,10 @@ function registerProjectFiles(context, vscode, { project, projectView, java, get
     const answer = await ask(deleteForm(targets));
     if (answer) return answer.checks?.includes('safe') ? removeUnused(targets, folder) : removeNow(targets);
   }
+  async function removeSafely(item, items) {
+    const { targets, project: folder } = await chosen('Safe Delete', item, items) ?? {};
+    if (targets && await ask(safeDeleteForm(targets))) return removeUnused(targets, folder);
+  }
   async function removeUnused(targets, folder) {
     const { rows: conflicts, places } = await usagesOf(targets, folder);
     const answer = conflicts.length ? await ask({ kind: 'conflicts', title: 'Conflicts Detected', ok: 'Refactor Anyway', conflicts, find: true }) : { action: 'ok' };
@@ -375,6 +379,7 @@ function registerProjectFiles(context, vscode, { project, projectView, java, get
   command('rocketbrain.project.rename', rename);
   command('rocketbrain.project.delete', remove);
   command('rocketbrain.project.safeDelete', goOn);
+  command('rocketbrain.project.safeDeleteSelected', removeSafely);
   command('rocketbrain.project.moveSelected', (item, items) => move(item, items));
   command('rocketbrain.project.copySelected', (item, items) => copy(item, items));
   command('rocketbrain.project.cutFiles', take(true));

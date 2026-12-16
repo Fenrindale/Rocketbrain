@@ -86,13 +86,21 @@ function keepMember(plan, uri, member) {
 }
 
 function createSignatureWindows(tools, shown) {
-  const { place, symbol, references, planOf, write, ask, preview, choose, settings, keep, request } = tools;
+  const { place, symbol, references, planOf, write, ask, preview, choose, settings, keep, request, baseOf, methodLabel } = tools;
 
   async function changeSignature() {
-    const at = place(), found = await symbol(at), kind = found?.target.kind;
+    const at = place(); let found = await symbol(at); const kind = found?.target.kind;
     if (!['method', 'constructor', 'parameter'].includes(kind)) throw new Hint('Put the caret on the name of a method.');
     if (found.target.isLibrary) throw new Hint('This method belongs to a library and can\'t be changed.');
-    const offset = kind === 'parameter' ? found.target.method : found.offset, method = javaFile(found.text).parts.find(node => node.type === 'method' && node.name?.[0] === offset);
+    let offset = kind === 'parameter' ? found.target.method : found.offset; const base = kind === 'constructor' ? undefined : await baseOf({ ...found, offset });
+    if (base) {
+      if (base.isLibrary) throw new Hint('This method overrides one of a library and can\'t be changed.');
+      // The engine changes a method together with all that override it, so the method can't be changed alone.
+      if (!await ask({ title: 'Super Method Found', width: 441, ok: 'Base Method', preview: 'Current Method', previewOff: true, focus: 'ok', items: [{ kind: 'label', text: `${methodLabel(found.text, offset).label} overrides a method of ${base.isInterface ? 'interface' : 'class'} ${base.owner}.` },
+        { kind: 'label', text: 'Change the base method and everything that overrides it?' }] })) return;
+      found = { ...found, ...base }; ({ offset } = base);
+    }
+    const method = javaFile(found.text).parts.find(node => node.type === 'method' && node.name?.[0] === offset);
     const context = tools.context(found.uri, found.text, offset, offset), info = method && await request('java/getChangeSignatureInfo', context);
     if (!info?.methodIdentifier) throw new Hint('The signature of this method can\'t be changed.');
     const known = info.exceptions ?? [], { isConstructor } = method, isStatic = method.modifiers.includes('static'), generics = /^<[^>]*>/u.exec(declarationAt(found.text, offset)?.type ?? '')?.[0] ?? '';
@@ -177,7 +185,17 @@ function createSignatureWindows(tools, shown) {
     await preview({ caption: `${kind === 'field' ? 'Field' : 'Method'} to inline`, name: target.name, detail: target.detail, icon: `symbol-${kind}`, heading: kind === 'field' ? 'References to be inlined' : 'Invocations to be inlined', places: await shown(places, kind) },
       async left => write(left.length ? await some(left) : plan, { label: title }));
   }
-  return { changeSignature, inline };
+  /** What taking a parameter away changes: the head, the calls and the comment. */
+  async function withoutParameter(found, options) {
+    const offset = found.target.method, context = tools.context(found.uri, found.text, offset, offset), info = await request('java/getChangeSignatureInfo', context);
+    if (!info?.methodIdentifier || found.target.isLibrary) throw new Hint('This parameter can\'t be deleted.');
+    const result = await request('java/getRefactorEdit', { command: 'changeSignature', context, options, commandArguments: [info.methodIdentifier, false, info.methodName, info.modifier, info.returnType,
+      info.parameters.flatMap((item, index) => index === found.target.index ? [] : [{ type: item.type, name: item.name, defaultValue: '', originalIndex: index }]), info.exceptions ?? [], false] });
+    if (result?.errorMessage) throw new Hint(result.errorMessage);
+    const plan = await planOf(result?.edit); if (!plan.files.length) throw new Hint('This parameter can\'t be deleted.');
+    return tidy(plan, found.uri.toString(), [], options);
+  }
+  return { changeSignature, inline, withoutParameter };
 }
 
 module.exports = { BLANK, createSignatureWindows, inlineOnce, isType, keepMember, missed, signatureProblem, spaced, tidy };

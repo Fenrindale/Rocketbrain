@@ -12,7 +12,7 @@ function binaryIdentity(file){const stat=fs.lstatSync(file,{bigint:true});if(!st
 function offset(text,position){if(!Number.isInteger(position?.line)||!Number.isInteger(position?.character)||position.line<0||position.character<0)throw Error('Invalid refactoring edit position.');const lines=text.split('\n');if(position.line>=lines.length)throw Error('Refactoring position exceeds the source file.');const line=lines[position.line].replace(/\r$/,'');if(position.character>line.length)throw Error('Refactoring position exceeds its source line.');return lines.slice(0,position.line).reduce((n,l)=>n+l.length+1,0)+position.character;}
 function editedText(text,edits){const spans=edits.map(edit=>{if(typeof edit.newText!=='string')throw Error('Invalid refactoring replacement.');return {start:offset(text,edit.range?.start),end:offset(text,edit.range?.end),text:edit.newText};}).sort((a,b)=>b.start-a.start||b.end-a.end);let previous=text.length+1,result=text;for(const span of spans){if(span.end<span.start||span.end>previous)throw Error('Overlapping refactoring edits were rejected.');result=result.slice(0,span.start)+span.text+result.slice(span.end);previous=span.start;}return result;}
 
-function registerJavaRefactoring(context,vscode,{request}={}) {
+function registerJavaRefactoring(context,vscode,{request,windows}={}) {
  const plans=new Map(),checkedPlans=new Map(),validators=new Map(),undoReceipts=new Map(),subscriptions=[],operations=new Set(),applyingPackageRenames=new Map();let closed=false,prepareConstant,previewView;
  const trusted=()=>{if(closed)throw Error('Java refactoring is closed.');if(!vscode.workspace.isTrusted)throw Error('Trust the workspace before refactoring Java sources.');};
  const cancelled=token=>{if(token?.isCancellationRequested)throw Error('Java refactoring was cancelled.');};
@@ -520,6 +520,8 @@ function registerJavaRefactoring(context,vscode,{request}={}) {
   return {state:'cancelled',id:plan.id};
  }
  subscriptions.push(vscode.commands.registerCommand('rocketbrain.java.refactor',async()=>{
+  // The desktop app has a popup with the refactorings of the place.
+  if(windows?.())return windows().run('refactorThis');
   try{
    const editor=vscode.window.activeTextEditor;
    if(!editor||editor.document.languageId!=='java')throw Error('Select Java source to refactor.');

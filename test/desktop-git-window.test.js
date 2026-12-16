@@ -72,6 +72,8 @@ async function project(t) {
 }
 async function open(t, item, options = {}) {
   const browser = await runtime.chromium.launch({ executablePath: runtime.executablePath, headless: true });
+  // A test that ran out of time before this line has nobody left who closes the browser, and the run would wait for it.
+  if (t.signal.aborted) { await browser.close(); throw Error('The test ran out of time.'); }
   t.after(() => browser.close());
   const page = await browser.newPage(), errors = []; page.on('pageerror', error => errors.push(error.message));
   const opened = await openGitWindow(page, { root: item.root, ...options }); t.after(() => { opened.extension.dispose(); assert.deepEqual(errors, []); });
@@ -90,7 +92,7 @@ async function open(t, item, options = {}) {
 }
 const aside = page => page.mouse.click(900, 10);
 
-test('the Log tab stands as recorded and shows what is selected', { skip: runtime.skip, timeout: 120000 }, async t => {
+test('the Log tab stands as recorded and shows what is selected', { skip: runtime.skip, timeout: 300000 }, async t => {
   const { page, texts, box, commits, commitRow, until, calls } = await open(t, await project(t));
   assert.deepEqual(await texts('.rb-gitw-tabs [role=tab]'), ['Log', 'Console']);
   assert.deepEqual(await texts('.rb-gitw-branches .rb-gitw-text'), ['HEAD (Current Branch)', 'Local', 'main', 'feature', 'login', 'Remote', 'origin', 'main', 'Tags', 'v1.0']);

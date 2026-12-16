@@ -11,7 +11,7 @@ const { changed, smallChange } = require('../src/java/introduce');
 const { declaredAt, offsetAt, pointAt, unknownTarget } = require('../src/java/usage-target');
 
 const WINDOW = 'rocketbrain.desktop.refactoring.window', INPLACE = 'rocketbrain.desktop.refactoring.inplace', HINT = 'rocketbrain.desktop.refactoring.hint', POPUP = 'rocketbrain.desktop.chooseUnwrap', TAB = 'rocketbrain.desktop.findUsagesWindow';
-class Uri { constructor(value) { this.value = value; } toString() { return this.value; } get fsPath() { return this.value; } get path() { return this.value.slice(7); } static parse(value) { return new Uri(value); } }
+class Uri { constructor(value) { this.value = value; } toString() { return this.value; } get fsPath() { return this.value; } get path() { return this.value.slice(7); } get scheme() { return this.value.slice(0, this.value.indexOf(":")); } static parse(value) { return new Uri(value); } }
 class Position { constructor(line, character) { this.line = line; this.character = character; } }
 class Range { constructor(start, end) { this.start = start; this.end = end; } }
 class WorkspaceEdit { constructor() { this.items = []; this.renamed = []; } replace(uri, range, text) { this.items.push({ uri: uri.toString(), range, text }); } renameFile(from, to) { this.renamed.push([from.toString(), to.toString()]); } createFile() {} }
@@ -146,6 +146,15 @@ test('a parameter is written with its callers, or with the old method above it',
 
 const info = { methodIdentifier: '=p/total', modifier: 'package', returnType: 'int', methodName: 'total', parameters: [{ type: 'int', name: 'first' }], exceptions: [] };
 const calls = params => [...uses(TILL, till, 'total', [0]), ...uses(SHOP, shop, 'total', [0])].filter(() => params);
+
+test('a parameter of an overridden method goes through the head of the method', async () => {
+  // The engine refuses such a method, but it changes the heads and the calls when it is asked for another signature.
+  const start = till.replace('return sum + first * 2 + sum;', 'return sum + 7;'), guess = start.replace('return sum + 7;', 'int first = 7;\n        return sum + first;'), heads = start.replace('total(int first)', 'total(int first, int first2)').replace('total(4)', 'total(4, 7)'), other = shop.replace('total(1)', 'total(1, 7)');
+  const asked = [], engine = { introduceParameter: () => ({ errorMessage: 'overridden' }), extractVariable: { changes: { [TILL]: guess }, named: guess.indexOf('first = 7'), length: 5 }, 'java/getChangeSignatureInfo': info, changeSignature: ({ commandArguments }) => { asked.push(commandArguments[5]); return { changes: { [TILL]: heads, [SHOP]: other } }; } };
+  const one = app({ files: { [TILL]: start, [SHOP]: shop }, engine, answers: { [INPLACE]: { action: 'done', name: 'extra', options: [] } } }); one.select('sum + 7', 6, 1); await one.run('parameter');
+  assert.deepEqual(asked[0], [{ type: 'int', name: 'first', defaultValue: '', originalIndex: 0 }, { type: 'int', name: 'first2', defaultValue: '7', originalIndex: -1 }]);
+  assert.ok(one.texts[TILL].includes('total(int first, int extra)') && one.texts[TILL].includes('return sum + extra;') && one.texts[TILL].includes('total(4, 7)') && one.texts[SHOP].includes('till.total(1, 7)'), one.texts[TILL]);
+});
 
 test('Change Signature shows the new head, refuses what is wrong and leaves blanks for a missing value', async () => {
   const more = till.replace('total(int first)', 'total(int first, long times)').replace('total(4)', 'total(4, rocketbrainBlankValue1)'), states = [];
@@ -290,6 +299,18 @@ test('a class takes its file along, and another language asks its own provider',
   assert.equal(two.texts[id], 'select x.a from t x'); assert.deepEqual(asked, ['firstRocketbrain', 'x']); assert.deepEqual(two.kinds(), []);
 });
 
+test('a slow engine doesn\'t keep Rename waiting', async () => {
+  const marks = text => uses(TILL, text, 'total').map(({ range }) => ({ range })), slow = { 'textDocument/rename': params => new Promise(resolve => { setTimeout(resolve, 900, { changes: renamed(params.newName) }); }) }; let began;
+  const start = Date.now(), answers = { ...prepared, 'vscode.executeDocumentHighlights': () => [...marks(till), { range: { start: { line: 0, character: 0 }, end: { line: 0, character: 5 } } }], [INPLACE]: () => { began = Date.now() - start; return { action: 'done', name: 'sumOf' }; } };
+  const one = app({ engine: slow, answers }); one.caret('total(4)', 2); await one.run('rename');
+  assert.ok(began >= 290 && began < 850, `began after ${began} ms`); const [request] = one.seen[INPLACE];
+  assert.deepEqual(request.names.map(([from, to]) => till.slice(from, to)), ['total', 'total']); assert.equal(request.primary, 1);
+  assert.ok(one.texts[TILL].includes('sumOf(4)') && one.texts[SHOP].includes('till.sumOf(1)'));
+  // Without marks at the caret the engine's own places are waited for.
+  const two = app({ engine: slow, answers: { ...answers, 'vscode.executeDocumentHighlights': () => { throw Error('none'); } } }); two.caret('total(4)', 2); await two.run('rename');
+  assert.equal(two.seen[INPLACE][0].names.length, 2); assert.ok(two.texts[SHOP].includes('till.sumOf(1)'));
+});
+
 test('the same key once more asks for the window; another refactoring waits for the first', async () => {
   let settle; const order = [], waiting = new Promise(resolve => { settle = resolve; });
   const one = app({ engine: { ...naming, ...introducing }, answers: { ...prepared, [POPUP]: 0, [INPLACE]: request => { order.push(request.kind); return request.kind === 'rename' ? waiting : { action: 'cancel' }; }, 'rocketbrain.desktop.refactoring.again': request => { order.push(`again ${request.kind}`); if (request.kind !== 'rename') settle({ action: 'done', name: 'sumOf' }); return true; } } });
@@ -313,4 +334,36 @@ test('changed code is not written over', async () => {
   await one.handlers.get(action.command)(...action.args);
   assert.match(one.seen[HINT][0].message, /changed in the meantime/u);
   assert.equal(one.texts[TILL], `// new\n${till}`);
+});
+
+test('a method that overrides another one is changed through the topmost one', async () => {
+  const BOX = 'file:///p/Box.java', box = 'package p;\n\ninterface Box {\n    int total(int first);\n}\n', start = till.replace('class Till {', 'class Till extends Desk {').replace('return sum + first * 2 + sum;', 'return sum + 7;');
+  const DESK = 'file:///p/Desk.java', desk = 'package p;\n\nclass Desk implements Box {\n    public int total(int first) {\n        return 0;\n    }\n}\n', files = { [TILL]: start, [DESK]: desk, [BOX]: box };
+  // Till.total overrides Desk.total, and that one Box.total.
+  const above = params => { const { uri } = params.textDocument, next = { [TILL]: DESK, [DESK]: BOX }[uri]; return next ? uses(next, files[next], 'total').slice(0, 1) : []; };
+  const changes = { [TILL]: start.replace('int total(int first)', 'int total(int first, int first2)'), [DESK]: desk.replace('(int first)', '(int first, int first2)'), [BOX]: box.replace('(int first)', '(int first, int first2)') }, asked = [];
+  const guess = start.replace('return sum + 7;', 'int first = 7;\n        return sum + first;');
+  const engine = { introduceParameter: () => ({ errorMessage: 'overrides' }), extractVariable: { changes: { [TILL]: guess }, named: guess.indexOf('first = 7'), length: 5 }, 'java/getChangeSignatureInfo': params => { asked.push(params.textDocument.uri); return info; }, changeSignature: () => ({ changes }) };
+  const added = { parameters: [{ from: 0, type: 'int', name: 'first' }, { from: -1, type: 'int', name: 'first2', value: '7' }] };
+
+  const one = app({ files, engine, places: { super: above }, answers: { [WINDOW]: request => request.title === 'Super Method Found' ? { action: 'refactor', values: {} } : pressing('refactor', added)(request) } });
+  one.caret('total(int', 2); await one.run('signature');
+  const [question, window] = one.seen[WINDOW];
+  assert.deepEqual([question.title, question.ok, question.preview, question.previewOff, question.items[0].text], ['Super Method Found', 'Base Method', 'Current Method', true, 'Till.total(int) overrides a method of interface p.Box.']);
+  assert.equal(window.title, 'Change Signature'); assert.deepEqual(asked, [BOX]); assert.deepEqual(one.texts, changes);
+  // Cancel in the question ends it.
+  const two = app({ files, engine, places: { super: above } }); two.caret('total(int', 2); await two.run('signature'); assert.equal(two.seen[WINDOW].length, 1); assert.deepEqual(two.texts, files);
+
+  const three = app({ files, engine, places: { super: above }, answers: { [POPUP]: 0, [INPLACE]: { action: 'done', name: 'extra', options: [] } } }); three.select('sum + 7', 6, 1); await three.run('parameter');
+  assert.deepEqual([three.seen[POPUP][0].name, three.seen[POPUP][0].choices.map(item => item.label), three.seen[POPUP][0].foot], ['Choose Method to Add Parameter', ['Till.total(int)'], { label: 'Refactor super method', on: true, off: true }]);
+  assert.ok(three.texts[TILL].includes('int total(int first, int extra)') && three.texts[TILL].includes('return sum + extra;'), three.texts[TILL]); assert.equal(three.texts[BOX], changes[BOX].replace('first2', 'extra'));
+  assert.equal(three.seen[INPLACE][0].options[0].off, true);
+  // Escape in the popup, and a value that the other callers don't know.
+  const four = app({ files, engine, places: { super: above } }); four.select('sum + 7', 6, 1); await four.run('parameter'); assert.equal(four.seen[INPLACE].length, 0); assert.deepEqual(four.texts, files);
+  four.select('first * 2'); await four.run('parameter'); assert.match(four.seen[HINT][0].message, /uses parameters/u);
+
+  // Nobody changes a library.
+  const five = app({ files, engine, places: { super: () => [{ uri: 'jdt://contents/rt.jar/java.lang/Comparable.class', range: { start: { line: 0, character: 0 }, end: { line: 0, character: 1 } } }] } });
+  five.caret('total(int', 2); await five.run('signature'); five.select('sum + 7', 6, 1); await five.run('parameter');
+  assert.deepEqual(five.seen[HINT].map(item => /one of a library/u.test(item.message)), [true, true]); assert.deepEqual(five.texts, files);
 });
