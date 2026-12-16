@@ -132,15 +132,17 @@ function namesIn({ text, tokens }, from, to) {
   return found.filter(item => text.slice(item.start, item.end) === item.name);
 }
 /** The variables that a member declares itself: parameters, locals and those of lambdas. */
-function localsIn({ tokens }, from, to) {
-  const names = new Set();
+const localsIn = (file, from, to) => new Set(localPlaces(file, from, to).map(item => item.name));
+/** The same with the place of each. */
+function localPlaces({ tokens }, from, to) {
+  const found = [];
   for (const [index, { value, start, end }] of tokens.entries()) {
     if (start < from || end > to || !isName(value)) continue;
     const before = tokens[index - 1], next = tokens[index + 1]?.value;
     const isDeclared = (isWord(before?.value) && !['return', 'throw', 'new', 'else', 'do', 'case', 'assert', 'instanceof', 'extends', 'implements', 'throws', 'package', 'import', 'class', 'interface', 'enum', 'record', 'yield'].includes(before.value) || ['>', ']', '...'].includes(before?.value) && before.end < start) && ['=', ';', ',', ')', ':', '['].includes(next);
-    if (isDeclared || next === '->' && ['(', ',', '=', 'return', undefined].includes(before?.value) || ['(', ','].includes(before?.value) && [',', ')'].includes(next) && isLambdaHead(tokens, index)) names.add(value);
+    if (isDeclared || next === '->' && ['(', ',', '=', 'return', undefined].includes(before?.value) || ['(', ','].includes(before?.value) && [',', ')'].includes(next) && isLambdaHead(tokens, index)) found.push({ name: value, start, end });
   }
-  return names;
+  return found;
 }
 function isLambdaHead(tokens, index) { let at = index; while (at < tokens.length && (isWord(tokens[at].value) || tokens[at].value === ',')) at++; return tokens[at]?.value === ')' && tokens[at + 1]?.value === '->'; }
 /** The other members of a class that a member names. */
@@ -326,4 +328,4 @@ function headRemovals(own, word, items) {
   return items.map(item => { const index = part.items.indexOf(item), next = part.items[index + 1]; return next ? { start: item.start, end: next.start, text: '' } : { start: part.items[index - 1].end, end: item.end, text: '' }; });
 }
 
-module.exports = { changed, classAt, classNamed, commentsBefore, eolOf, headEdit, headRemovals, headWords, importEdits, importsFor, importsOf, indented, insertions, localsIn, memberText, membersUsed, namesIn, removal, removals, shownMembers, simpleName, source, stepOf, unusedImports, visibilityIn };
+module.exports = { changed, classAt, classNamed, commentsBefore, eolOf, headEdit, headRemovals, headWords, importEdits, importsFor, importsOf, indented, insertions, localPlaces, localsIn, memberText, membersUsed, namesIn, removal, removals, shownMembers, simpleName, source, stepOf, unusedImports, visibilityIn };

@@ -220,7 +220,7 @@ function createClassWindows(tools, shown) {
     await finish(answer, plan, 'Encapsulate Fields', { caption: list.length === 1 ? 'Field to encapsulate' : 'Fields to encapsulate', name: list[0].member.name, detail: `of ${own.fullName}`, also: list.slice(1).map(({ member }) => ({ name: member.name, detail: `of ${own.fullName}` })), icon: 'symbol-field', heading: 'References to be changed', places: await shown(places, 'field'), without: left => build(left).plan });
   }
 
-  return { extractInterface: () => extract('interface'), extractSuperclass: () => extract('superclass'), pullUp, pushDown, encapsulate, agreed, joined, renamedOwners, start, typesIn, under, rows, chosen, finish, readFor };
+  return { extractInterface: () => extract('interface'), extractSuperclass: () => extract('superclass'), pullUp, pushDown, encapsulate, agreed, joined, related, renamedOwners, start, typesIn, under, rows, chosen, finish, readFor };
 }
 
 module.exports = { createClassWindows, idOf };

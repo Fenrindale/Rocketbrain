@@ -122,6 +122,19 @@ test('Rename of another file needs no engine and keeps its extension in the ques
   assert.deepEqual([await exists(view.at('src/demo/plan.txt')), view.requests], [true, []]);
 });
 
+test('Rename File names the whole file, and a class that is named after it goes with it', async t => {
+  const view = await host(t); view.vscode.window.activeTextEditor = { document: { uri: view.row('src/demo/Calc.java').resourceUri } };
+  view.answers.set('textDocument/rename', () => ({ documentChanges: [{ textDocument: { uri: view.link('src/demo/Calc.java') }, edits: [{ range: rangeAt(CALC, 'Calc'), newText: 'Sums' }] }, { kind: 'rename', oldUri: view.link('src/demo/Calc.java'), newUri: view.link('src/demo/Sums.java') }] }));
+  view.steps.push(ok({ name: 'a b.java' }), ok({ name: 'Sums.java' })); await view.run('renameFile');
+  const [first] = view.asked; assert.deepEqual([first.title, first.width, first.label, first.name], ['Rename', 374, 'Rename file \'Calc.java\' and its usages to:', { value: 'Calc.java', stem: 4 }]); assert.deepEqual(first.checks.map(item => item.label), ['Search for references', 'Search in comments and strings']);
+  assert.deepEqual(view.refusals, [['Cannot Rename', 'Java cannot use \'a b\' as a name.']]); assert.equal(await view.read('src/demo/Sums.java'), CALC.replace('Calc', 'Sums'));
+  // With another ending it is a file like any other, and Database mode has no classes.
+  view.steps.push(ok({ name: 'Sums.txt' })); await view.run('renameFile', view.row('src/demo/Sums.java')); assert.equal(await exists(view.at('src/demo/Sums.txt')), true); assert.equal(view.requests.length, 1);
+  const database = await host(t, { mode: 'database' }); database.steps.push(ok({ name: 'plan.sql' })); await database.run('renameFile', database.row('src/demo/notes.txt').resourceUri); assert.equal(await exists(database.at('src/demo/plan.sql')), true);
+  // A file that doesn't belong to the project isn't asked about.
+  view.vscode.window.activeTextEditor.document.uri = { ...view.row('src/demo/Sums.txt').resourceUri, scheme: 'untitled' }; assert.equal(await view.run('renameFile'), undefined); assert.equal(view.asked.length, 3);
+});
+
 test('Rename of a package in two source roots asks for which, and changes both with their package lines', async t => {
   const view = await host(t);
   view.answers.set('workspace/willRenameFiles', () => ({ changes: { [view.link('src/app/Main.java')]: [{ range: rangeAt(MAIN, 'demo'), newText: 'sums' }] } }));

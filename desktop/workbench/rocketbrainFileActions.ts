@@ -5,7 +5,7 @@
 export type ReformatFileScope = 'changes' | 'selection' | 'file';
 export interface ReformatFileChoice {
 	scope: ReformatFileScope;
-	optimizeImports: boolean;
+	optimizeImports: boolean; rearrangeCode: boolean;
 }
 export interface ReformatFileRequest {
 	fileName: string;
@@ -22,7 +22,7 @@ export interface FileActionsHost {
 
 export const reformatFileStorageKey = 'rocketbrain.workbench.reformatFile.v1';
 
-// Options the originals offer. Rocketbrain runs only Optimize imports; the others stay in place, unavailable.
+// Options the originals offer. Rocketbrain runs Optimize imports and Rearrange code; the others stay in place, unavailable.
 const reformatFileOptionRows = (mode: 'java' | 'database') => mode === 'java'
 	? [{ name: 'optimizeImports', label: 'Optimize imports' }, { name: 'rearrangeCode', label: 'Rearrange code' },
 		{ name: 'codeCleanup', label: 'Code cleanup' }, { name: 'doNotKeepLineBreaks', label: 'Do not keep line breaks' }]
@@ -31,16 +31,18 @@ const reformatFileOptionRows = (mode: 'java' | 'database') => mode === 'java'
 export function reformatFileCommands(choice: ReformatFileChoice, mode: 'java' | 'database'): string[] {
 	const commands: string[] = [];
 	if (mode === 'java' && choice.optimizeImports) commands.push('editor.action.organizeImports');
+	// Rearranging knows the selection and the file, not the lines that changed.
+	if (mode === 'java' && choice.rearrangeCode && choice.scope !== 'changes') commands.push('rocketbrain.java.rearrangeCode');
 	commands.push(choice.scope === 'selection' ? 'editor.action.formatSelection'
 		: choice.scope === 'changes' ? 'editor.action.formatChanges' : 'editor.action.formatDocument');
 	return commands;
 }
 
-function readReformatFileSettings(host: FileActionsHost): { optimizeImports: boolean; changes: boolean } {
+function readReformatFileSettings(host: FileActionsHost): { optimizeImports: boolean; rearrangeCode: boolean; changes: boolean } {
 	try {
 		const saved = JSON.parse(host.storage?.getItem(reformatFileStorageKey) ?? '{}');
-		return { optimizeImports: saved?.optimizeImports === true, changes: saved?.changes === true };
-	} catch { return { optimizeImports: false, changes: false }; }
+		return { optimizeImports: saved?.optimizeImports === true, rearrangeCode: saved?.rearrangeCode === true, changes: saved?.changes === true };
+	} catch { return { optimizeImports: false, rearrangeCode: false, changes: false }; }
 }
 
 export function showReformatFileDialog(host: FileActionsHost, request: ReformatFileRequest): Promise<ReformatFileChoice | undefined> {
@@ -83,8 +85,8 @@ export function showReformatFileDialog(host: FileActionsHost, request: ReformatF
 	const grid = host.element('div', 'rb-dialog-option-grid');
 	const optionInputs = new Map<string, HTMLInputElement>();
 	for (const option of reformatFileOptionRows(request.mode)) {
-		const row = choice('checkbox', option.name, 'on', option.label, option.name === 'optimizeImports');
-		row.input.checked = option.name === 'optimizeImports' && saved.optimizeImports;
+		const row = choice('checkbox', option.name, 'on', option.label, option.name === 'optimizeImports' || option.name === 'rearrangeCode');
+		row.input.checked = option.name === 'optimizeImports' && saved.optimizeImports || option.name === 'rearrangeCode' && saved.rearrangeCode;
 		optionInputs.set(option.name, row.input);
 		grid.append(row.row);
 	}
@@ -114,9 +116,10 @@ export function showReformatFileDialog(host: FileActionsHost, request: ReformatF
 		host.closeDialog = close;
 		const accept = () => {
 			const picked = [changes, selection, file].find(item => item.input.checked && !item.input.disabled)?.input.value as ReformatFileScope | undefined;
-			const result: ReformatFileChoice = { scope: picked ?? 'file', optimizeImports: optionInputs.get('optimizeImports')?.checked === true };
+			const result: ReformatFileChoice = { scope: picked ?? 'file', optimizeImports: optionInputs.get('optimizeImports')?.checked === true,
+				rearrangeCode: optionInputs.get('rearrangeCode')?.checked === true };
 			try {
-				host.storage?.setItem(reformatFileStorageKey, JSON.stringify({ optimizeImports: result.optimizeImports,
+				host.storage?.setItem(reformatFileStorageKey, JSON.stringify({ optimizeImports: result.optimizeImports, rearrangeCode: result.rearrangeCode,
 					changes: result.scope === 'changes' || (saved.changes && result.scope === 'selection') }));
 			} catch { /* The choice still runs when the profile storage is unavailable. */ }
 			finish(result);

@@ -17,7 +17,7 @@ const ROWS = {
   inline: ['Inline…', 'Ctrl+Alt+N', `${JAVA}inlineMethod`, 2], duplicates: ['Find Method Duplicates and Replace with Calls…', '', `${JAVA}findJavaDuplicates`, 2],
   move: ['Move…', 'F6', `${JAVA}moveSelected`, 3], copy: ['Copy Class…', 'F5', `${JAVA}copy`, 3], delete: ['Safe Delete…', 'Alt+Delete', `${JAVA}safeDelete`, 3],
   up: ['Pull Members Up…', '', `${JAVA}pullUpMembers`, 4], down: ['Push Members Down…', '', `${JAVA}pushDownMembers`, 4],
-  migration: ['Type Migration…', 'Ctrl+Shift+F6', undefined, 5], static: ['Make Static…', '', undefined, 5], instance: ['Convert To Instance Method…', '', undefined, 5],
+  migration: ['Type Migration…', 'Ctrl+Shift+F6', undefined, 5], static: ['Make Static…', '', `${JAVA}makeStatic`, 5], instance: ['Convert To Instance Method…', '', `${JAVA}convertToInstanceMethod`, 5],
   useInterface: ['Use Interface Where Possible…', '', undefined, 6], delegation: ['Replace Inheritance with Delegation…', '', undefined, 6], encapsulate: ['Encapsulate Fields…', '', `${JAVA}encapsulateFields`, 7]
 };
 const INLINE = { method: 'Inline Method…', constructor: 'Inline Method…', field: 'Inline Field…', parameter: 'Inline Parameter…', local: 'Inline Variable', symbol: 'Inline Variable', type: 'Inline to Anonymous Class' };

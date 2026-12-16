@@ -39,6 +39,8 @@ function renameForm(target, value) {
       : target.kind === 'package' ? [COMMENTS, OCCURRENCES] : [REFERENCES, COMMENTS],
     ...type && { columns: 2 } };
 }
+/** Rename File: the file by its whole name, whatever stands in it. */
+const renameFileForm = (target, value) => ({ ...renameForm({ ...target, kind: 'file', word: 'file', name: path.basename(target.file) }, value), width: 374 });
 const packageQuestion = (packageName, places, selected) => ({ kind: 'question', title: 'Rename Package Directories', width: 483,
   text: `The package '${packageName}' is made of these directories:\n\n${places.map(place => shownPath(place) + (same(place, selected) ? ' (selected)' : '')).join('\n')}\n\nRename it in all of them, or in the selected one only?`,
   buttons: [{ id: 'all', label: 'All Directories' }, { id: 'one', label: 'Selected Directory Only' }] });
@@ -155,4 +157,4 @@ function conflictRow(text, { file, range, project, symbols }) {
     detail: String(line + 1), file: shownPath(file), text: code.trim().slice(0, 300), line, from: range.start.character, to: range.end.line === line ? range.end.character : code.length, source: lines.slice(first, line + 41).map(row => row.slice(0, 2000)), first };
 }
 
-module.exports = { conflictRow, methodAt, contained, copyClassForm, copyForm, deleteForm, describeTarget, engineEdits, moveForm, moveQuestion, nameProblem, packageEdit, packageQuestion, pathRows, renameForm, safeDeleteForm, same, shownPath, topMost };
+module.exports = { conflictRow, methodAt, contained, copyClassForm, copyForm, deleteForm, describeTarget, engineEdits, moveForm, moveQuestion, nameProblem, packageEdit, packageQuestion, pathRows, renameFileForm, renameForm, safeDeleteForm, same, shownPath, topMost };

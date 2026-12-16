@@ -224,7 +224,7 @@ export function startInplace(editor: ICodeEditor, request: InplaceRequest, root:
 // ----- The window
 
 // beside: what stands behind a choice in the same line, such as the field it is about.
-export interface RefactorOption { id: string; label: string; off?: boolean; beside?: RefactorItem }
+export interface RefactorOption { id: string; label: string; icon?: string; off?: boolean; beside?: RefactorItem }
 // A member of a class in a table of boxes. second: the box in the column behind it.
 export interface RefactorMember { id: string; label: string; icon: string; visibility?: string; isStatic?: boolean; isOverriding?: boolean; on?: boolean; second?: boolean; secondOff?: boolean }
 export interface RefactorAccessor extends RefactorMember { getter: string; setter: string; setterOff?: boolean }
@@ -234,6 +234,7 @@ export type RefactorItem =
 	| { kind: 'list'; id: string; label?: string; value: string; options: RefactorOption[]; off?: boolean; more?: boolean; width?: number; beside?: number }
 	| { kind: 'check'; id: string; label: string; on?: boolean; off?: boolean; indent?: number; wide?: boolean }
 	| { kind: 'radio'; id: string; label?: string; value: string; options: RefactorOption[]; row?: boolean; line?: boolean }
+	| { kind: 'choices'; id: string; label: string; value: string; options: RefactorOption[]; width?: number; height: number }
 	| { kind: 'line'; text: string }
 	| { kind: 'row'; items: RefactorItem[]; gap?: number }
 	| { kind: 'tabs'; tabs: { label: string; items: RefactorItem[] }[]; height: number }
@@ -334,11 +335,11 @@ export function showRefactorWindow(outer: RefactorWindowHost, request: RefactorW
 		};
 		// What is handed to a new method: which values, of what type and under what name.
 		const slots = (item: Extract<RefactorItem, { kind: 'slots' }>) => {
-			const box = gitPart(document, 'div', 'rb-rf-list'), rows = item.rows.map(row => ({ ...row })), table = gitPart(document, 'table', 'rb-rf-table'), head = gitPart(document, 'thead'), inner = gitPart(document, 'tbody'), line = gitPart(document, 'tr'); let current = -1;
+			const box = gitPart(document, 'div', 'rb-rf-list'), rows = item.rows.map(row => ({ ...row })), table = gitPart(document, 'table', 'rb-rf-table'), head = gitPart(document, 'thead'), inner = gitPart(document, 'tbody'), line = gitPart(document, 'tr'); let current = -1, isOff = false;
 			line.append(gitPart(document, 'th'), gitPart(document, 'th', '', 'Type'), gitPart(document, 'th', '', 'Name')); head.append(line); table.append(head, inner); box.style.height = `${item.height}px`;
 			const move = (step: number) => { const to = current + step; if (current < 0 || to < 0 || to >= rows.length) return; const [row] = rows.splice(current, 1); rows.splice(to, 0, row); current = to; changed(); show(); };
 			const { bar, made } = tools([['arrow-up', 'Up', 'Alt+Up', () => move(-1)], ['arrow-down', 'Down', 'Alt+Down', () => move(1)]]);
-			const press = () => { made[0].disabled = current <= 0; made[1].disabled = current < 0 || current === rows.length - 1; [...inner.rows].forEach((row, index) => row.classList.toggle('rb-selected', index === current)); };
+			const press = () => { made[0].disabled = isOff || current <= 0; made[1].disabled = isOff || current < 0 || current === rows.length - 1; [...inner.rows].forEach((row, index) => row.classList.toggle('rb-selected', index === current)); };
 			const show = () => {
 				inner.replaceChildren(...rows.map((row, index) => {
 					const tr = gitPart(document, 'tr'), cells = [gitPart(document, 'td'), gitPart(document, 'td'), gitPart(document, 'td')], take = gitPart(document, 'input', 'rb-dialog-choice-input'); take.type = 'checkbox'; take.checked = row.on; take.disabled = row.fixed === true; take.setAttribute('aria-label', `Pass ${row.name}`);
@@ -346,10 +347,22 @@ export function showRefactorWindow(outer: RefactorWindowHost, request: RefactorW
 					const type = listOf((row.types ?? [row.type]).map(id => ({ id, label: id })), row.type, 'Type'); type.addEventListener('change', () => { row.type = type.value; }); cells[1].append(type);
 					const name = textOf(row.name, 'Name'); name.addEventListener('input', () => { row.name = name.value; }); cells[2].append(name);
 					tr.addEventListener('focusin', () => { current = index; press(); }); tr.addEventListener('mousedown', () => { current = index; press(); }); tr.append(...cells); return tr;
-				})); press();
+				})); dim(); press();
 			};
-			box.addEventListener('keydown', event => { if (!event.altKey || event.ctrlKey || event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return; event.preventDefault(); event.stopPropagation(); move(event.key === 'ArrowUp' ? -1 : 1); });
+			const dim = () => { box.classList.toggle('rb-rf-off', isOff); inner.querySelectorAll<HTMLInputElement | HTMLSelectElement>('input, select').forEach((control, index) => { control.disabled = isOff || index % 3 === 0 && rows[Math.floor(index / 3)].fixed === true; }); };
+			off.set(item.id, value => { if (value === isOff) return; isOff = value; if (isOff) current = -1; dim(); press(); });
+			box.addEventListener('keydown', event => { if (isOff || !event.altKey || event.ctrlKey || event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return; event.preventDefault(); event.stopPropagation(); move(event.key === 'ArrowUp' ? -1 : 1); });
 			box.append(bar, table); show(); read.set(item.id, () => rows.map(({ from, type, name, on }) => ({ from, type, name: name.trim(), on }))); return box;
+		};
+		// A list of which one row is chosen.
+		const choices = (item: Extract<RefactorItem, { kind: 'choices' }>) => {
+			const box = gitPart(document, 'div', 'rb-rf-list rb-rf-choices'), list = gitPart(document, 'div', 'rb-rf-choice-rows'); let current = Math.max(0, item.options.findIndex(option => option.id === item.value));
+			list.tabIndex = 0; list.setAttribute('role', 'listbox'); list.setAttribute('aria-label', item.label); box.style.height = `${item.height}px`;
+			const rows = item.options.map((option, index) => { const row = gitPart(document, 'div', 'rb-rf-choice', option.label); if (option.icon) row.prepend(gitPart(document, 'span', `codicon codicon-${option.icon}`)); row.id = `rb-rf-choice-${item.id}-${index}`; row.title = option.label; row.setAttribute('role', 'option'); row.addEventListener('mousedown', () => choose(index)); return row; });
+			const show = () => { rows.forEach((row, index) => { row.classList.toggle('rb-selected', index === current); row.setAttribute('aria-selected', String(index === current)); }); if (rows[current]) list.setAttribute('aria-activedescendant', rows[current].id); rows[current]?.scrollIntoView?.({ block: 'nearest' }); };
+			const choose = (index: number) => { const next = Math.max(0, Math.min(rows.length - 1, index)); if (next === current) return; current = next; show(); changed(); };
+			list.addEventListener('keydown', event => { const to = ({ ArrowUp: current - 1, ArrowDown: current + 1, Home: 0, End: rows.length - 1 } as Record<string, number>)[event.key]; if (to === undefined || event.ctrlKey || event.altKey) return; event.preventDefault(); event.stopPropagation(); choose(to); });
+			list.append(...rows); box.append(list); show(); read.set(item.id, () => item.options[current]?.id); focus.set(item.id, list); return width(box, item.width);
 		};
 		// Members of a class: a box for each, its icons and its text, and for some tables a second box. Space turns the chosen rows.
 		const members = (item: Extract<RefactorItem, { kind: 'members' | 'accessors' }>) => {
@@ -419,6 +432,7 @@ export function showRefactorWindow(outer: RefactorWindowHost, request: RefactorW
 				case 'parameters': return parameters(item);
 				case 'types': return typesOf(item);
 				case 'slots': return slots(item);
+				case 'choices': return choices(item);
 				case 'code': { const code = gitPart(document, 'pre', 'rb-rf-code'); code.tabIndex = 0; code.setAttribute('aria-label', 'Signature Preview'); code.style.height = `${item.height}px`; codes.push(code); return code; }
 			}
 		};

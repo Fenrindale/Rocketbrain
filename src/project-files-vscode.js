@@ -7,7 +7,7 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const { javaPackageName, javaPackages } = require('./java/copy-class');
 const { copyProjectFile } = require('./db/project-file-copy');
-const { conflictRow, contained, copyForm, deleteForm, describeTarget, engineEdits, moveForm, moveQuestion, nameProblem, packageEdit, packageQuestion, pathRows, renameForm, safeDeleteForm, same, shownPath, topMost } = require('./project-files');
+const { conflictRow, contained, copyForm, deleteForm, describeTarget, engineEdits, moveForm, moveQuestion, nameProblem, packageEdit, packageQuestion, pathRows, renameFileForm, renameForm, safeDeleteForm, same, shownPath, topMost } = require('./project-files');
 
 const DIALOG = 'rocketbrain.desktop.projectItemDialog', REFUSE = 'rocketbrain.desktop.refusalDialog', CLIPBOARD = 'rocketbrain.desktop.fileClipboard';
 const FILE = 'rocketbrain.project.file', DIRECTORY = 'rocketbrain.project.directory';
@@ -129,6 +129,9 @@ function registerProjectFiles(context, vscode, { project, projectView, java, get
       if (!problem) break;
       await refuse('Cannot Rename', problem);
     }
+    return renameTo(target, name, places, roots, folder);
+  }
+  async function renameTo(target, name, places, roots, folder) {
     await vscode.workspace.saveAll(false);
     const ending = target.kind === 'type' ? path.extname(target.file) : '', moves = places.map(place => [place, path.join(path.dirname(place), name + ending)]);
     let texts = new Map();
@@ -140,6 +143,21 @@ function registerProjectFiles(context, vscode, { project, projectView, java, get
     await change(texts, moves);
     await reveal(moves[0][1]);
     return { renamed: moves.length, files: texts.size, folder };
+  }
+  /** The file of a row or of the editor. A class that is named after its file gets the new name too, or it would no longer compile. */
+  async function renameFile(item) {
+    const uri = item?.resourceUri ?? (item?.scheme ? item : undefined) ?? vscode.window.activeTextEditor?.document.uri, file = uri && localUri(uri) ? path.normalize(uri.fsPath) : undefined, folder = file && folderOf(file); if (disposed || !folder) return;
+    if (!vscode.workspace.isTrusted) throw Error('Trust the project before changing its files.');
+    const roots = getMode() === 'database' ? [] : await sourceRoots(), [own] = await targetsOf([{ file, directory: false }], roots), target = { file, directory: false, kind: 'file', word: 'file', name: path.basename(file) };
+    let name = target.name;
+    for (;;) {
+      const answer = await ask(renameFileForm(target, name));
+      if (!answer || answer.name === target.name) return;
+      name = answer.name;
+      const next = path.parse(name), isType = own.kind === 'type' && getMode() !== 'database' && next.ext.toLowerCase() === '.java' && next.name !== own.name, problem = nameProblem(target, name) ?? (isType ? nameProblem(own, next.name) : undefined) ?? await taken(target, [file], name);
+      if (!problem) return isType ? renameTo(own, next.name, [file], roots, folder) : renameTo(target, name, [file], roots, folder);
+      await refuse('Cannot Rename', problem);
+    }
   }
   async function taken(target, places, name) {
     for (const place of places) {
@@ -377,6 +395,7 @@ function registerProjectFiles(context, vscode, { project, projectView, java, get
   }));
   command('rocketbrain.project.sourceRoots', sourceRoots);
   command('rocketbrain.project.rename', rename);
+  command('rocketbrain.project.renameFile', renameFile);
   command('rocketbrain.project.delete', remove);
   command('rocketbrain.project.safeDelete', goOn);
   command('rocketbrain.project.safeDeleteSelected', removeSafely);

@@ -7,6 +7,7 @@ const { changed, declarationAt, isName } = require('./introduce');
 const { createIntroduce } = require('./introduce-vscode');
 const { javaFile, partsAround } = require('./java-syntax');
 const { createClassWindows } = require('./class-windows');
+const { createMethodWindows } = require('./method-windows');
 const { createMoveWindows } = require('./move-windows');
 const { createRefactorThis } = require('./refactor-this');
 const { Hint, createRefactoringTools } = require('./refactoring-flows');
@@ -21,6 +22,8 @@ const lowerFirst = text => text.slice(0, 1).toLowerCase() + text.slice(1);
 const ICONS = { method: 'symbol-method', constructor: 'symbol-method', class: 'symbol-class', interface: 'symbol-interface', field: 'symbol-field' };
 const whatOf = target => target.kind === 'class' || target.kind === 'interface' ? 'type' : target.kind === 'method' || target.kind === 'constructor' ? target.kind : 'field';
 const isJavaFile = uri => /\.java$/iu.test(uri.path);
+/** The refactorings of a method or a variable that only the desktop build has. */
+const OF_METHODS = { makeStatic: 'rocketbrain.java.makeStatic', makeInstance: 'rocketbrain.java.convertToInstanceMethod', invertBoolean: 'rocketbrain.java.invertBoolean' };
 /** The refactorings of a class file in the project tree. */
 const OF_FILES = { extractInterface: 'rocketbrain.project.refactor.extractInterface', extractSuperclass: 'rocketbrain.project.refactor.extractSuperclass', pullUp: 'rocketbrain.project.refactor.pullUpMembers', pushDown: 'rocketbrain.project.refactor.pushDownMembers', encapsulate: 'rocketbrain.project.refactor.encapsulateFields' };
 /** Where the class of a file has its name. */
@@ -63,7 +66,7 @@ function registerRefactoringWindows(vscode, { java, request, state, usages }) {
       return pointOf(item, kind(offsetAt(text, item.range.start), what));
     }));
   }
-  const introduce = createIntroduce(tools, shown), signature = createSignatureWindows(tools, shown), classes = createClassWindows(tools, shown), moves = createMoveWindows(tools, shown, classes, { usages, withoutParameter: signature.withoutParameter });
+  const introduce = createIntroduce(tools, shown), signature = createSignatureWindows(tools, shown), classes = createClassWindows(tools, shown), methods = createMethodWindows(tools, shown, classes), moves = createMoveWindows(tools, shown, classes, { usages, withoutParameter: signature.withoutParameter });
 
   /**
    * What another name changes. The Java engine also says which file gets another name; it is asked itself, because an edit of the
@@ -148,9 +151,10 @@ function registerRefactoringWindows(vscode, { java, request, state, usages }) {
   for (const kind of ['variable', 'constant', 'field', 'parameter', 'method']) run[kind] = tools.command(kind, () => introduce.run(kind));
   for (const kind of ['extractInterface', 'extractSuperclass', 'pullUp', 'pushDown', 'encapsulate']) run[kind] = tools.command(kind, classes[kind]);
   for (const kind of ['move', 'safeDelete']) run[kind] = tools.command(kind, moves[kind]);
+  for (const kind of Object.keys(OF_METHODS)) run[kind] = tools.command(kind, methods[kind]);
   // What was chosen begins when the popup is done, or it would wait for itself.
   const choose = tools.command('refactorThis', createRefactorThis(tools)); run.refactorThis = async () => (await choose())?.();
-  const registrations = [vscode.commands.registerCommand(RENAME, () => run.rename()), vscode.commands.registerCommand(SUPERCLASS, () => run.extractSuperclass())];
+  const registrations = [vscode.commands.registerCommand(RENAME, () => run.rename()), vscode.commands.registerCommand(SUPERCLASS, () => run.extractSuperclass()), ...Object.entries(OF_METHODS).map(([kind, id]) => vscode.commands.registerCommand(id, () => run[kind]()))];
   for (const [kind, id] of Object.entries(OF_FILES)) {
     const start = tools.command(kind, async item => {
       const uri = item?.resourceUri; if (!uri || !isJavaFile(uri)) throw new Hint('Choose a Java class first.');

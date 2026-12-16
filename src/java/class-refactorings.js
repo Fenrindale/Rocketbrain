@@ -230,7 +230,8 @@ function usageOf(file, offset) {
     first = before;
   }
   const { start } = tokens[first], target = text.slice(start, tokens[at].start), next = tokens[at + 1], previous = tokens[first - 1];
-  const isStatement = previous && [';', '{', '}', ')', 'else', 'do', '->', ':'].includes(previous.value) && !(previous.value === ')' && isCast(tokens, first - 1));
+  const isForHead = previous?.value === '(' && tokens[first - 2]?.value === 'for';
+  const isStatement = isForHead || previous && [';', '{', '}', ')', 'else', 'do', '->', ':'].includes(previous.value) && !(previous.value === ')' && isCast(tokens, first - 1));
   if (['++', '--'].includes(next?.value)) return { kind: 'step', start, end: next.end, target, sign: next.value[0], isAlone: isStatement && [';', ')'].includes(tokens[at + 2]?.value) };
   if (['++', '--'].includes(previous?.value) && !/^[\p{L}\p{N}_$)\]]/u.test(tokens[first - 2]?.value ?? '')) { const around = tokens[first - 2]; return { kind: 'step', start: previous.start, end: tokens[at].end, target, sign: previous.value[0], isAlone: (!around || [';', '{', '}', ')', 'else', 'do', '->', ':'].includes(around.value)) && [';', ')'].includes(next?.value) }; }
   if (next && /^(?:=|[+\-*/%&|^]=|<<=|>>=|>>>=)$/u.test(next.value)) {

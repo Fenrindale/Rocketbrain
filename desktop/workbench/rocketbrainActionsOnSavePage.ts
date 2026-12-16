@@ -5,10 +5,10 @@
 // Configure scope… (settings-configure-scope-press-0244.png, Editor > Code Style on its Formatter tab); orig-idea/ has the
 // IntelliJ IDEA rows and their links (settings-actions-on-save-0244.png, -hover-cleanup-0244.png, -hover-copyright-0244.png).
 // A table lists the actions with the saves that run them; the links of a row show while the mouse is over it, and a list link
-// (with an arrow) shows all the time. Reformat code and Optimize imports run Rocketbrain's formatter and import cleanup;
+// (with an arrow) shows all the time. Reformat code, Optimize imports and Rearrange code run Rocketbrain's own;
 // the other rows keep their recorded state and are disabled.
 
-type SaveCheck = 'format' | 'imports' | 'off' | 'none';
+type SaveCheck = 'format' | 'imports' | 'rearrange' | 'off' | 'none';
 type SaveLink = readonly [text: string, kind: 'link' | 'list' | 'scope'];
 export type SaveAction = readonly [name: string, check: SaveCheck, links: readonly SaveLink[], hint?: string, activated?: string];
 
@@ -19,7 +19,7 @@ export const actionsOnSaveRows: Record<'java' | 'database', readonly SaveAction[
 	java: [
 		reformat,
 		['Optimize imports', 'imports', [['All file types', 'list']]],
-		['Rearrange code', 'off', [['Configure arrangement rules…', 'link']]],
+		['Rearrange code', 'rearrange', [['Configure arrangement rules…', 'link']]],
 		['Run code cleanup', 'off', [['Configure inspections…', 'link'], ['Project Profile', 'list']],
 			'Fixes what the code cleanup inspections find'],
 		['Run stylelint --fix', 'none', [['Enable Stylelint…', 'link']], 'Stylelint integration disabled'],
@@ -32,18 +32,17 @@ export const actionsOnSaveRows: Record<'java' | 'database', readonly SaveAction[
 };
 
 // editor.codeActionsOnSave may be an object of code action kinds or an older list of them.
-const organizeImports = 'source.organizeImports';
-export function importsOnSave(value: unknown): boolean {
-	if (Array.isArray(value)) return value.includes(organizeImports);
-	const setting = (value as Record<string, unknown> | undefined)?.[organizeImports];
+const organizeImports = 'source.organizeImports', rearrangeCode = 'source.rearrangeCode';
+export function importsOnSave(value: unknown, kind = organizeImports): boolean {
+	if (Array.isArray(value)) return value.includes(kind);
+	const setting = (value as Record<string, unknown> | undefined)?.[kind];
 	return setting === true || setting === 'always' || setting === 'explicit';
 }
 // "Any save" includes the saves Rocketbrain makes on its own when the window or editor loses focus, so the cleanup runs always.
-export function withImportsOnSave(value: unknown, on: boolean): unknown {
-	if (Array.isArray(value)) return on ? [...value.filter(kind => kind !== organizeImports), organizeImports]
-		: value.filter(kind => kind !== organizeImports);
+export function withImportsOnSave(value: unknown, on: boolean, kind = organizeImports): unknown {
+	if (Array.isArray(value)) return on ? [...value.filter(item => item !== kind), kind] : value.filter(item => item !== kind);
 	const next: Record<string, unknown> = { ...(value && typeof value === 'object' ? value as Record<string, unknown> : {}) };
-	if (on) next[organizeImports] = 'always'; else delete next[organizeImports];
+	if (on) next[kind] = 'always'; else delete next[kind];
 	return next;
 }
 
@@ -88,11 +87,12 @@ export function createActionsOnSavePage(host: any, ctx: ActionsOnSaveContext) {
 					box.checked = ctx.value('editor.formatOnSave') === true;
 					box.addEventListener('change', () => ctx.stage('editor.formatOnSave', box.checked));
 					page.controls.set('editor.formatOnSave', box);
-				} else if (check === 'imports') {
-					box.checked = importsOnSave(ctx.value('editor.codeActionsOnSave'));
+				} else if (check === 'imports' || check === 'rearrange') {
+					const kind = check === 'imports' ? organizeImports : rearrangeCode;
+					box.checked = importsOnSave(ctx.value('editor.codeActionsOnSave'), kind);
 					box.addEventListener('change', () =>
-						ctx.stage('editor.codeActionsOnSave', withImportsOnSave(ctx.value('editor.codeActionsOnSave'), box.checked)));
-					page.controls.set('editor.codeActionsOnSave', box);
+						ctx.stage('editor.codeActionsOnSave', withImportsOnSave(ctx.value('editor.codeActionsOnSave'), box.checked, kind)));
+					if (check === 'imports') page.controls.set('editor.codeActionsOnSave', box);
 				} else box.disabled = true;
 			}
 			const linkCell = element('span', 'rb-aos-links');

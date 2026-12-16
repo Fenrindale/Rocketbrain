@@ -6,6 +6,7 @@ const {createHash}=require('node:crypto');
 const { workspaceDependencyGraph, verifyDependencyLink, localUri, check } = require('./dependency-workspace');
 const { createSymbolNavigation } = require('./navigation-symbols');
 const { registerRefactoringWindows } = require('./refactoring-windows');
+const { registerRearrange } = require('./rearrange-vscode');
 const { createUsageSearch } = require('./usage-vscode');
 const { createHierarchy } = require('./hierarchy-vscode');
 const { createTestNavigation } = require('./test-navigation');
@@ -369,7 +370,7 @@ function registerJavaNavigation(context, vscode, { java, inspectCopyReference, d
     register(COMMANDS.super, () => symbols.choose('super')),
     register(COMMANDS.test, createTestNavigation(vscode, java, { canCreateTest: desktop })),
     register(COMMANDS.usages, () => usages.choose()),
-    ...(desktop ? [register(COMMANDS.usageSettings, () => usages.showSettings()), register(COMMANDS.recentUsages, () => usages.showRecent())] : []),
+    ...(desktop ? [register(COMMANDS.usageSettings, () => usages.showSettings()), register(COMMANDS.recentUsages, () => usages.showRecent()), ...registerRearrange(vscode)] : []),
     register(COMMANDS.quickUsages, () => usages.showPopup()),
     register(COMMANDS.reference, createCopyReference(vscode, java, inspectCopyReference), false)
   ];

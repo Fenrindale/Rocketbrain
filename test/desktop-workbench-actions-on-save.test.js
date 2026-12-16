@@ -66,7 +66,7 @@ test('IntelliJ IDEA lists its nine actions with their notes and links', async ()
   assert.deepEqual(view.rows(), [
     ['[ ]', 'Reformat code', 'Configure scope… | All file types v', '', 'Any save'],
     ['[ ]', 'Optimize imports', 'All file types v', '', 'Any save'],
-    ['[ ]-', 'Rearrange code', 'Configure arrangement rules…', '', 'Any save'],
+    ['[ ]', 'Rearrange code', 'Configure arrangement rules…', '', 'Any save'],
     ['[ ]-', 'Run code cleanup', 'Configure inspections… | Project Profile v', 'Fixes what the code cleanup inspections find', 'Any save'],
     ['', 'Run stylelint --fix', 'Enable Stylelint…', 'Stylelint integration disabled', 'Any save'],
     ['', 'Run eslint --fix', 'Enable ESLint…', 'ESLint integration disabled', 'Any save'],
@@ -82,17 +82,18 @@ test('Reformat code and Optimize imports stage the format and import settings, a
   const view = await open({ mode: 'intellij', values: new Map([['editor.codeActionsOnSave', { 'source.fixAll': 'explicit' }]]) });
   view.toggle(view.label('Reformat code'));
   view.toggle(view.label('Optimize imports'));
+  view.toggle(view.label('Rearrange code'));
   assert.deepEqual(view.writes, [], 'nothing is written before Apply');
   assert.ok(view.one('rb-settings-heading').children.some(child => classes(child).includes('rb-settings-revert-link')));
   view.button('Apply').click();
   await view.flush();
   assert.deepEqual(view.writes, [['editor.formatOnSave', true, 2],
-    ['editor.codeActionsOnSave', { 'source.fixAll': 'explicit', 'source.organizeImports': 'always' }, 2]]);
+    ['editor.codeActionsOnSave', { 'source.fixAll': 'explicit', 'source.organizeImports': 'always', 'source.rearrangeCode': 'always' }, 2]]);
   assert.equal(view.label('Optimize imports').checked, true);
   view.toggle(view.label('Optimize imports'));
   view.button('OK').click();
   await view.flush();
-  assert.deepEqual(view.writes.at(-1), ['editor.codeActionsOnSave', { 'source.fixAll': 'explicit' }, 2]);
+  assert.deepEqual(view.writes.at(-1), ['editor.codeActionsOnSave', { 'source.fixAll': 'explicit', 'source.rearrangeCode': 'always' }, 2]);
 });
 
 test('Optimize imports reads and keeps the older list form of the setting', async () => {

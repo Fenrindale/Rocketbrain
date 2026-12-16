@@ -9778,6 +9778,13 @@
 .monaco-workbench.rb-workbench .rb-rf-choice > :first-child { flex: 0 0 136px; }
 .monaco-workbench.rb-workbench .rb-rf-foot { margin: 0 auto 0 0; }
 .monaco-workbench.rb-workbench .rb-dialog-actions:has(> .rb-rf-foot) .rb-dialog-help { margin-right: 0; }
+.monaco-workbench.rb-workbench .rb-rf-list.rb-rf-off .rb-rf-table { opacity: 0.55; }
+.monaco-workbench.rb-workbench .rb-rf-choices { flex: none; box-sizing: border-box; }
+.monaco-workbench.rb-workbench .rb-rf-choice-rows { flex: 1 1 auto; overflow: auto; outline: none; padding: 2px 0; }
+.monaco-workbench.rb-workbench .rb-rf-choice { padding: 2px 8px; min-height: 20px; box-sizing: border-box; line-height: 18px; white-space: pre; overflow: hidden; text-overflow: ellipsis; }
+.monaco-workbench.rb-workbench .rb-rf-choice > .codicon { margin-right: 4px; vertical-align: text-bottom; }
+.monaco-workbench.rb-workbench .rb-rf-choice.rb-selected { background: var(--vscode-list-inactiveSelectionBackground); color: var(--vscode-list-inactiveSelectionForeground, inherit); }
+.monaco-workbench.rb-workbench .rb-rf-choice-rows:focus .rb-rf-choice.rb-selected { background: var(--vscode-list-activeSelectionBackground); color: var(--vscode-list-activeSelectionForeground, inherit); }
 .monaco-workbench.rb-workbench .rb-rf-members { flex: none; overflow: auto; outline: none; }
 .monaco-workbench.rb-workbench .rb-rf-members:focus-visible { border-color: var(--vscode-focusBorder, #548af7); }
 .monaco-workbench.rb-workbench .rb-rf-members .rb-rf-table { table-layout: fixed; }

@@ -117,7 +117,7 @@ public class Till {
 
 const isDeclared = (text, offset) => ['class', 'interface', 'method', 'constructor', 'field'].includes(declaredAt(text, offset)?.kind);
 const valueOf = item => item.kind === 'members' ? { on: item.rows.filter(row => row.on).map(row => row.id), second: item.rows.filter(row => row.on && row.second).map(row => row.id) }
-  : item.kind === 'accessors' ? item.rows.map(({ id, on, getter, setter }) => ({ id, on: on === true, getter, setter })) : item.value ?? item.on === true;
+  : item.kind === 'slots' ? item.rows.map(({ from, type, name, on }) => ({ from, type, name, on })) : item.kind === 'accessors' ? item.rows.map(({ id, on, getter, setter }) => ({ id, on: on === true, getter, setter })) : item.value ?? item.on === true;
 /** The values of a window as it opens. */
 const valuesOf = items => Object.assign({}, ...items.map(item => ({ ...item.items ? valuesOf(item.items) : {}, ...item.options ? valuesOf(item.options.flatMap(option => option.beside ?? [])) : {}, ...item.id ? { [item.id]: valueOf(item) } : {} })));
 /** The tables with the members of a class. */

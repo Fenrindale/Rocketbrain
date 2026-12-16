@@ -247,6 +247,27 @@ test('Pull Members Up, Push Members Down, Move and Encapsulate Fields stand as r
   const { values } = await r.done(); assert.deepEqual(values.fields.filter(item => item.on).map(({ getter, setter }) => [getter, setter]), [['label', 'setLabel']]); assert.equal(values.method, 'protected');
 });
 
+test('Make Static, Convert To Instance Method and Invert Boolean stand as recorded', options, async t => {
+  const r = await open(t, text), { page, see, settle } = r, part = (name, selector) => page.locator(selector).filter({ hasText: name });
+  await r.window(await asked(t, 'makeStatic', { caret: 'doubled(int', from: 1 }), { off: ['slots'] }); await settle(); assert.equal(await sized(page), 314); await r.shot('make-static');
+  // The table of the fields is gray until it is asked for.
+  const table = page.locator('.rb-rf-table'), states = () => table.locator('input, select').evaluateAll(list => list.map(item => item.disabled)); assert.deepEqual(await states(), [true, true, true]); assert.equal(await page.getByRole('button', { name: 'Refactor', exact: true }).evaluate(button => button === document.activeElement), true);
+  await see(() => { window.state = {}; }); await page.getByRole('checkbox', { name: 'Add parameters for fields:' }).check(); await settle(); assert.deepEqual(await states(), [false, false, false]);
+  await table.getByRole('textbox', { name: 'Name' }).fill('heavy'); await settle(); await page.getByRole('button', { name: 'Refactor', exact: true }).click();
+  assert.deepEqual((await r.done()).values, { object: true, name: 'crate', fields: true, slots: [{ from: 0, type: 'int', name: 'heavy', on: true }], delegate: false });
+
+  const request = await asked(t, 'makeInstance', { caret: 'both(int', from: 1 }), [, { items: [list] }] = request.items; list.options.unshift({ id: '0', label: 'Crate from' }, { id: '1', label: 'Sack to' }); list.value = '0';
+  await r.window(request); assert.equal(await sized(page), 314); const rows = page.getByRole('listbox', { name: 'Instance' }); assert.equal(await rows.evaluate(box => box === document.activeElement), true); await r.shot('make-instance');
+  const chosen = () => rows.locator('[aria-selected="true"]').textContent(); assert.equal(await chosen(), 'Crate from'); await page.keyboard.press('ArrowDown'); assert.equal(await chosen(), 'Sack to'); await page.keyboard.press('End'); assert.equal(await chosen(), 'this / new Crate()');
+  await part('Crate from', '.rb-rf-choice').click(); assert.equal(await chosen(), 'Crate from'); await page.getByRole('radio', { name: 'Public' }).check(); await page.getByRole('button', { name: 'Refactor', exact: true }).click(); assert.deepEqual((await r.done()).values, { target: '0', visibility: 'public' });
+
+  const flag = { file: 'Flag.java', own: { 'Flag.java': 'class Flag {\n    boolean open;\n    boolean ready(boolean quick) { boolean known = quick; return known; }\n}\n' } };
+  for (const [caret, width, name] of [['open;', 325, 'open'], ['ready(', 355, 'ready'], ['quick)', 355, 'quick'], ['known =', 371, 'known']]) {
+    await r.window(await asked(t, 'invertBoolean', { ...flag, caret, from: 1 })); assert.equal(await sized(page), width, name); await r.shot(`invert-${name}`);
+    assert.equal(await page.locator('.rb-rf input').evaluate(input => input === document.activeElement && input.value.slice(input.selectionStart, input.selectionEnd)), name); await page.keyboard.press('Escape'); await r.done();
+  }
+});
+
 test('the question about the base method has a second button that can be off', options, async t => {
   const r = await open(t, text), { page } = r, request = { title: 'Super Method Found', width: 441, ok: 'Base Method', preview: 'Current Method', previewOff: true, focus: 'ok', items: [{ kind: 'label', text: 'Till.total(int) overrides a method of class p.Desk.' }, { kind: 'label', text: 'Change the base method?' }] };
   await r.window(request); await r.shot('super-method');
