@@ -305,6 +305,16 @@ function registerBookmarks(vscode, context) {
     for (const name of [...lists]) await view.reveal({ isList: true, name }, { expand: true, select: false, focus: false });
   }
 
+  // The next or the previous line bookmark of the file in the editor. After the last one comes the first one again.
+  function step(direction) {
+    const editor = vscode.window.activeTextEditor;
+    if (!editor) return;
+    const uri = editor.document.uri.toString(), at = editor.selection.active.line;
+    const own = marks.filter(mark => mark.kind === 'line' && mark.uri === uri).sort((a, b) => (a.line - b.line) * direction);
+    const found = own.find(mark => (mark.line - at) * direction > 0) ?? own[0];
+    if (found) return open(found);
+  }
+
   async function moveToList(mark) {
     if (!marks.includes(mark)) return;
     const picked = await vscode.window.showQuickPick(lists.map(label => ({ label })),
@@ -367,6 +377,8 @@ function registerBookmarks(vscode, context) {
     register('show', () => show(false)),
     register('showMnemonics', () => show(true)),
     register('openFromView', mark => open(mark)),
+    register('previousLine', () => step(-1)),
+    register('nextLine', () => step(1)),
     register('toggleResource', contextItem => setResource(contextItem)),
     register('assignResource', assignResource),
     register('removeFromView', mark => { if (marks.includes(mark)) prune(item => item === mark); }),

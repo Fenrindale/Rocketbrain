@@ -1,0 +1,92 @@
+import type { RecordedMenuEntry } from './rocketbrainToolWindowLayouts.js';
+
+// BEGIN ROCKETBRAIN STATUS WIDGETS
+// Four widgets of the status bar: the aggregate of a grid's selected cells, the place in the grid, Power Save Mode and the
+// Memory Indicator. Notes of the original: docs/desktop-03170-build-window.md
+
+// What the grid with the focus says. Rows and columns count from one.
+export interface GridStatus { row: number; column: number; cells: number; rows: number; aggregator: string; value: string; all: boolean; copy: boolean }
+export interface StatusWidget { name: string; text: string; ariaLabel: string; tooltip: string; command?: string }
+export interface StatusWidgetsHost {
+	readonly root: HTMLElement;
+	command(id: string, run: (...args: unknown[]) => unknown): { dispose(): void };
+	run<T>(command: string, ...args: unknown[]): Promise<T | undefined>;
+	menu(point: { x: number; y: number }, label: string, entries: RecordedMenuEntry[]): void;
+	add(widget: StatusWidget, id: string): { update(widget: StatusWidget): void; dispose(): void };
+	visible(id: string): boolean;
+	hide(id: string): void;
+	saving(): boolean;
+	focusBack(previous: HTMLElement | null): void;
+	read(key: string): string | null;
+	write(key: string, value: string): void;
+}
+export const statusWidgetIds = { aggregator: 'rocketbrain.aggregator', position: 'rocketbrain.gridPosition', power: 'rocketbrain.powerSaveMode', memory: 'rocketbrain.memoryIndicator' };
+export const gridAggregators = ['AVG', 'COEFFICIENT_OF_VARIATION', 'COLS', 'COUNT', 'COUNT_NUMS', 'MAX', 'MEDIAN', 'MIN', 'ROWS', 'SUM'];
+const command = 'rocketbrain.desktop.statusWidget.', firstKey = 'rocketbrain.workbench.statusWidgets';
+
+export function gridStatusTexts(status: GridStatus): { aggregator: string; position: string } {
+	const count = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
+	return { aggregator: `${status.aggregator}: ${status.value}`, position: !status.cells ? '' : `${status.cells > 1 ? `${count(status.cells, 'cell')}, ${count(status.rows, 'row')}     ` : ''}${status.row}:${status.column}` };
+}
+function readGridStatus(value: unknown): GridStatus | undefined {
+	const given = value as GridStatus | undefined, number = (n: unknown) => typeof n === 'number' && Number.isSafeInteger(n) && n >= 0;
+	return given && typeof given === 'object' && [given.row, given.column, given.cells, given.rows].every(number) && gridAggregators.includes(given.aggregator) && typeof given.value === 'string'
+		? { ...given, value: given.value.slice(0, 60) } : undefined;
+}
+
+export function connectStatusWidgets(host: StatusWidgetsHost) {
+	const view = host.root.ownerDocument.defaultView!, drops: { dispose(): void }[] = [], entries = new Map<string, ReturnType<StatusWidgetsHost['add']>>();
+	let grid: GridStatus | undefined, frame: HTMLElement | null = null, leaving: ReturnType<typeof setTimeout> | undefined;
+	const show = (id: string, widget: StatusWidget | undefined) => {
+		const entry = entries.get(id);
+		if (!widget) { entry?.dispose(); entries.delete(id); }
+		else if (entry) entry.update(widget);
+		else entries.set(id, host.add(widget, id));
+	};
+	const element = (id: string) => host.root.querySelector<HTMLElement>(`.part.statusbar [id="${id}"]`);
+
+	const showGrid = () => {
+		const texts = grid && gridStatusTexts(grid);
+		show(statusWidgetIds.aggregator, texts && { name: 'Aggregator', text: texts.aggregator, ariaLabel: texts.aggregator, tooltip: 'The aggregate of the selected cells', command: command + 'aggregator' });
+		show(statusWidgetIds.position, texts?.position ? { name: 'Grid Position', text: texts.position, ariaLabel: `Grid position ${texts.position}`, tooltip: 'Go to Row', command: command + 'position' } : undefined);
+	};
+	// A press on a widget takes the focus out of the grid, so the widgets stay for a moment after the grid has lost it.
+	drops.push(host.command('rocketbrain.desktop.gridStatus', value => {
+		clearTimeout(leaving);
+		const status = readGridStatus(value);
+		if (status) { grid = status; frame = host.root.ownerDocument.activeElement as HTMLElement | null; showGrid(); }
+		else leaving = setTimeout(() => { grid = undefined; showGrid(); }, 400);
+	}));
+	const act = (action: string) => { host.focusBack(frame); void host.run('rocketbrain.db.gridStatusAction', action); };
+	drops.push(host.command(command + 'aggregator', () => {
+		if (!grid) return;
+		const { aggregator, all, copy } = grid, at = element(statusWidgetIds.aggregator)?.getBoundingClientRect();
+		host.menu({ x: at?.left ?? 0, y: at?.top ?? 0 }, 'Aggregator', [{ title: `Copy Aggregation Result (${aggregator})`, key: 'Ctrl+Shift+C', run: copy ? () => act('copy') : undefined }, '-',
+			...gridAggregators.map(name => ({ title: name, checked: name === aggregator, run: () => act(name) })), '-', { title: 'Show All Aggregators', run: all ? () => act('all') : undefined }]);
+	}), host.command(command + 'position', () => { if (grid) act('goToRow'); }));
+
+	const showPower = () => {
+		const on = host.saving(), text = `Power save mode: ${on ? 'on' : 'off'}`;
+		show(statusWidgetIds.power, { name: 'Power Save Mode', text: '$(eye)', ariaLabel: text, tooltip: text, command: 'rocketbrain.desktop.powerSave' });
+		// An eye while the code is inspected, a battery while power is saved.
+		element(statusWidgetIds.power)?.classList.toggle('rb-saving', on);
+	};
+	// The memory of this window's scripts, of what they may take at most.
+	const showMemory = () => {
+		const memory = (view.performance as unknown as { memory?: { usedJSHeapSize: number; jsHeapSizeLimit: number } }).memory;
+		if (!memory || entries.has(statusWidgetIds.memory) && !host.visible(statusWidgetIds.memory)) return;
+		const [used, most] = [memory.usedJSHeapSize, memory.jsHeapSizeLimit].map(bytes => Math.round(bytes / 1048576)), text = `${used} of ${most}M`;
+		show(statusWidgetIds.memory, { name: 'Memory Indicator', text, ariaLabel: `Memory: ${text}`, tooltip: `This window uses ${used} MB of at most ${most} MB` });
+		element(statusWidgetIds.memory)?.style.setProperty('--rb-memory', `${Math.min(100, 100 * used / most).toFixed(1)}%`);
+	};
+	// Both are off until they are chosen, as in the originals.
+	if (host.read(firstKey) === null) { host.hide(statusWidgetIds.power); host.hide(statusWidgetIds.memory); host.write(firstKey, '1'); }
+	showPower(); showMemory();
+	const clock = setInterval(showMemory, 2000);
+	return {
+		get grid() { return !!grid; },
+		refresh: showPower,
+		dispose() { clearInterval(clock); clearTimeout(leaving); for (const drop of [...drops.splice(0), ...entries.values()]) drop.dispose(); entries.clear(); },
+	};
+}
+// END ROCKETBRAIN STATUS WIDGETS

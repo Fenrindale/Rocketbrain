@@ -48,6 +48,9 @@ test('an empty table gives its columns once, and a failed or cancelled reading l
   const seen = [];
   assert.deepEqual(await service.readRows('select * from empty_one', { sessionId: 'reader' }, part => { seen.push(part); }), { rowCount: 0 });
   assert.deepEqual(seen.map(({ columns, rows }) => ({ columns, rows })), [{ columns: ['a'], rows: [] }]);
+  // An expression has no type; its first value tells whether a file writes it as a number.
+  await service.readRows("select 10 c, 'x' b, 1.5 d, null e", { sessionId: 'reader' }, ({ fields, rows }) => { seen.push(fields.map(field => [field.type, field.numeric]), rows); });
+  assert.deepEqual(seen.splice(-2), [[['', true], ['', false], ['', true], ['', false]], [['10', 'x', '1.5', null]]]);
   await assert.rejects(service.readRows('select * from many', { sessionId: 'reader' }, () => { throw Error('The disk is full.'); }), /The disk is full/u);
   const stop = new AbortController();
   let parts = 0;

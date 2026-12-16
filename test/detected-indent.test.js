@@ -38,13 +38,26 @@ test('tabs or a repeated width count as found indentation', () => {
 });
 
 test('the status bar names the indentation as the original does', () => {
-  const [before, after] = files[3].edits[0];
+  const [before, after] = files[3].edits.at(-1);
   const text = new Function('modelOpts', 'localize', `return (modelOpts.insertSpaces\n${after})`);
   const localize = (_key, message, ...values) => message.replace(/\{(\d)\}/g, (_whole, index) => values[index]);
   assert.equal(text({ insertSpaces: true, indentSize: 2, tabSize: 4 }, localize), '2 spaces');
   assert.equal(text({ insertSpaces: true, indentSize: 1, tabSize: 1 }, localize), '1 space');
   assert.equal(text({ insertSpaces: false, indentSize: 4, tabSize: 4 }, localize), 'Tab');
   assert.match(before, /Spaces: \{0\}/);
+});
+
+test('the status bar writes the place of the caret as the original does', () => {
+  const edits = files[3].edits.slice(0, -1), localize = (_key, message) => message;
+  const format = (message, ...values) => message.replace(/\{(\d)\}/g, (_whole, index) => values[index]);
+  const words = edits.slice(0, 4).map(([, after]) => new Function('localize', `return ${after}`)(localize));
+  assert.deepEqual([format(words[1], 5, 41), format(words[2], 3, 12), format(words[3], 2)], ['5:41', '3 carets', '2 carets']);
+  const { stripTypeScriptTypes } = require('node:module');
+  const label = (start, line, column, charactersSelected) => new Function('info', 'format', 'nlsSingleSelectionRange', `${stripTypeScriptTypes(`function f() {${edits[4][1]}}}`).replace(/^function f\(\) \{|\}$/g, '')}`)(
+    { charactersSelected, selections: [{ selectionStartLineNumber: start, positionLineNumber: line, positionColumn: column }] }, format, words[0]);
+  assert.equal(label(1, 1, 28, 1), '1:28 (1 char)');
+  assert.equal(label(1, 2, 24, 56), '2:24 (56 chars, 1 line break)');
+  assert.equal(label(4, 1, 1, 90), '1:1 (90 chars, 3 line breaks)');
 });
 
 test('the source build applies the indentation patch and lists its files', () => {

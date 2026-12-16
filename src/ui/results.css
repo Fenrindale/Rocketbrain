@@ -291,19 +291,6 @@ td.result-cell-selected { outline: 1px solid var(--vscode-focusBorder); outline-
 }
 .result-map-canvas:active { cursor: grabbing; }
 .result-map-canvas:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: 2px; }
-#compare-tools { padding: 8px 14px; border-bottom: 1px solid var(--vscode-panel-border); font-size: 12px; }
-.compare-top, .compare-pair, .compare-pages { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
-.compare-top label, .compare-pair label { display: inline-flex; align-items: center; gap: 4px; }
-#compare-tools select { max-width: min(35vw, 240px); color: var(--vscode-input-foreground); background: var(--vscode-input-background);
-  border: 1px solid var(--vscode-input-border, var(--vscode-panel-border)); padding: 4px; font: inherit; }
-#compare-mappings { max-height: 144px; overflow: auto; margin-top: 6px; }
-.compare-pair { margin: 4px 0; }
-#compare-status { margin-top: 6px; color: var(--vscode-descriptionForeground); }
-.comparison-data details { white-space: normal; }
-.comparison-data summary { cursor: pointer; }
-.comparison-values { display: grid; grid-template-columns: 78px 1fr; gap: 6px; font-size: 11px; }
-.comparison-values pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
-.compare-pages { padding: 7px 14px; }
 
 header label, #result-layout, #result-column-picker, #insert-export { font-size: 12px; }
 header { flex-wrap: wrap; gap: 8px; }
@@ -389,8 +376,11 @@ header select, #insert-export input, #result-column-picker input[type=number], #
   border: 1px solid var(--vscode-focusBorder);
 }
 #result-column-picker { width: min(560px, calc(100vw - 12px)); }
-#result-row-picker { width: 290px; }
-#result-row-range { color: var(--vscode-descriptionForeground); margin-top: 6px; }
+#result-row-picker { width: 330px; }
+#result-row-form { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 12px 8px; }
+#result-row-form > strong { grid-column: 1 / -1; text-align: center; font-weight: 600; }
+#result-row-form > input { width: 100%; min-width: 0; box-sizing: border-box; }
+#result-row-form > .result-dialog-actions { grid-column: 1 / -1; justify-content: flex-end; }
 #cell-value-dialog { width: 680px; }
 #cell-value-dialog #cell-editor { border-bottom: 0; }
 #cell-value-dialog #cell-value { width: 100%; flex-basis: 100%; resize: vertical; }
@@ -404,7 +394,14 @@ header select, #insert-export input, #result-column-picker input[type=number], #
 .cell-editor-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; }
 #cell-sql-expression[aria-pressed='true'] { border-color: var(--vscode-focusBorder); color: var(--vscode-focusBorder); }
 td.sql-expression::before { content: 'ƒx'; font-size: 10px; margin-inline-end: 5px; color: var(--vscode-textLink-foreground); }
-td.result-cell-range-selected { box-shadow: inset 0 0 0 2px var(--vscode-focusBorder); }
+/* A selection is filled, without a frame; a grid with more than one selected cell does not show which of them has the keyboard. */
+#grid table.result-grid-sized:not(.result-grid-ranged) td.result-cell-selected, #grid td.result-cell-range-selected {
+  background-color: color-mix(in srgb, var(--vscode-focusBorder) 42%, var(--vscode-editor-background)) !important; }
+#grid table.result-grid-sized td[data-result-cell] { user-select: none; }
+#grid table.result-grid-sized td.result-cell-selected, #grid table.result-grid-sized td[data-result-cell]:focus-visible { outline: none; }
+body.vscode-high-contrast #grid td.result-cell-selected, body.vscode-high-contrast #grid td.result-cell-range-selected,
+body.vscode-high-contrast-light #grid td.result-cell-selected, body.vscode-high-contrast-light #grid td.result-cell-range-selected {
+  outline: 1px solid var(--vscode-focusBorder) !important; outline-offset: -1px; }
 #result-header-menu { position: fixed; z-index: 11; min-width: 190px; max-width: calc(100vw - 8px); padding: 4px;
   box-sizing: border-box; max-height: calc(100vh - 8px); overflow-y: auto;
   color: var(--vscode-menu-foreground, var(--vscode-foreground));
@@ -436,11 +433,13 @@ td.result-cell-range-selected { box-shadow: inset 0 0 0 2px var(--vscode-focusBo
 #review-panel .result-dialog-actions { justify-content: flex-end; }
 #transaction-mode { background: var(--vscode-input-background); color: var(--vscode-input-foreground);
   border: 1px solid var(--vscode-input-border); padding: 3px; font: inherit; font-size: 11px; }
-#grid tr.result-row-selected td { box-shadow: inset 0 -1px var(--vscode-focusBorder); }
 #grid td.result-find-match { outline: 2px solid var(--vscode-editor-findMatchBorder, var(--vscode-focusBorder)); outline-offset: -2px; }
 #export-columns { width: 15em; }
 #grid .result-grid-sized { table-layout: fixed; min-width: 0; }
-#grid .result-grid-sized th, #grid .result-grid-sized td { max-width: none; }
+#grid .result-grid-sized th, #grid .result-grid-sized td { max-width: none; padding-block: 3px; }
+/* Values stand close to the lines. The funnel and the sort mark stand at the right end of a head, beside its name. */
+#grid .result-grid-sized td[data-result-cell] { padding-inline: 5px; }
+#grid .result-grid-sized th[data-result-column] { padding-inline: 6px 50px; }
 /* The cells show where the keyboard is; an empty grid has no frame of its own. */
 #grid:focus, #grid:focus-visible { outline: none; }
 #grid td[data-result-cell]:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: -2px; }
@@ -646,13 +645,14 @@ body[data-pagination-visible="true"][data-pagination-position^="gridBottom"] #gr
 th[data-column-mark]::before { content: ''; display: inline-block; box-sizing: border-box; width: 12px; height: 11px; margin-inline-end: 5px; vertical-align: -1px; border: 1px solid var(--vscode-descriptionForeground); border-left-width: 4px; border-radius: 2px; }
 th[data-column-mark="primary"]::before { background: radial-gradient(circle at 70% 65%, var(--vscode-charts-yellow, #d7a21f) 2.5px, transparent 3px); }
 th[data-column-mark="foreign"]::before { background: radial-gradient(circle at 70% 65%, var(--vscode-charts-blue, #548af7) 2.5px, transparent 3px); }
-th .result-sort-indicator { margin-inline-start: 6px; padding: 0 3px; min-width: 21px; border: 0; color: var(--vscode-descriptionForeground); vertical-align: middle; }
+th .result-sort-indicator, th .result-local-filter-icon { position: absolute; top: 50%; transform: translateY(-50%); }
+th .result-sort-indicator { right: 6px; padding: 0 2px; min-width: 19px; border: 0; color: var(--vscode-descriptionForeground); vertical-align: middle; }
 th .result-sort-indicator::after { content: '↕'; font-size: 12px; }
 th .result-sort-indicator[data-direction="asc"]::after { content: '↑ ' attr(data-level); color: var(--vscode-foreground); }
 th .result-sort-indicator[data-direction="desc"]::after { content: '↓ ' attr(data-level); color: var(--vscode-foreground); }
 #result-local-filter-toggle[aria-pressed="true"] { border-color: var(--vscode-focusBorder); }
 #result-local-filter-status { color: var(--vscode-descriptionForeground); font-size: 11px; }
-th .result-local-filter-icon { margin-inline-start: 5px; padding: 1px 3px; min-width: 21px; border: 0; color: var(--vscode-descriptionForeground); vertical-align: middle; }
+th .result-local-filter-icon { right: 27px; padding: 1px 2px; min-width: 18px; border: 0; color: var(--vscode-descriptionForeground); vertical-align: middle; }
 th .result-local-filter-icon::after { content: ''; display: block; width: 14px; height: 14px; background: currentColor; clip-path: polygon(0 8%, 100% 8%, 62% 50%, 62% 86%, 38% 100%, 38% 50%); }
 th .result-local-filter-icon[aria-pressed="true"] { color: var(--vscode-testing-iconPassed, #5fb56d); }
 #result-local-filter-popup { position: fixed; z-index: 12; box-sizing: border-box; display: flex; flex-direction: column; width: min(200px, calc(100vw - 8px)); height: min(500px, calc(100vh - 8px)); overflow: hidden; border: 1px solid var(--vscode-menu-border, var(--vscode-panel-border)); border-radius: 6px; background: var(--vscode-menu-background, var(--vscode-editor-background)); box-shadow: 0 3px 10px var(--vscode-widget-shadow); font-size: 12px; }
@@ -699,7 +699,7 @@ body[data-result-surface="table"] #close-result,
 body[data-result-surface="table"] #focus-query-editor { display: none !important; }
 
 #grid td.inline-editing { padding: 0; overflow: visible; }
-#grid .inline-cell-input { display: block; width: 100%; min-width: 120px; margin: 0; padding: 5px 13px;
+#grid .inline-cell-input { display: block; width: 100%; min-width: 120px; margin: 0; padding: 3px 4px;
   border: 1px solid var(--vscode-focusBorder); outline: none; border-radius: 0;
   color: var(--vscode-input-foreground); background: var(--vscode-input-background);
   font: 12px/1.6 var(--vscode-editor-font-family); }
@@ -881,32 +881,6 @@ body[data-result-surface="table"] #grid td { padding-block: 3px; }
 #grid .result-grid-sized td.row-number:focus-within > button[aria-label^="Open related rows"] {
   opacity:1;
 }
-/* Export Data: DataGrip's two-column dialog with settings on the left, a preview on the right and buttons below. */
-#export-data:not([hidden]) { position: fixed; inset: 0; z-index: 30; display: flex; flex-direction: column; box-sizing: border-box;
-  width: min(850px, calc(100vw - 16px)); height: min(653px, calc(100vh - 16px)); margin: auto; padding: 0 20px 16px;
-  color: var(--vscode-foreground); background: var(--vscode-editorWidget-background, var(--vscode-editor-background));
-  border: 1px solid var(--vscode-editorWidget-border, var(--vscode-panel-border)); border-radius: 6px;
-  box-shadow: 0 8px 28px var(--vscode-widget-shadow, rgba(0, 0, 0, .45)); }
-#export-data h2 { margin: 0 -20px 12px; padding: 10px 20px; font-size: 13px; font-weight: normal; }
-#export-data-body { display: flex; flex: 1; gap: 10px; min-height: 0; }
-#export-data-settings { display: flex; flex: 0 1 400px; flex-direction: column; gap: 4px; min-width: 0; }
-#export-data-settings > label { margin-top: 8px; }
-#export-data-settings input:not([type=checkbox]), #export-data-extractor { box-sizing: border-box; width: 100%; padding: 4px 6px; }
-#export-data-extractor { width: min(295px, 100%); }
-#export-data-options { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
-#export-data-options label { display: flex; align-items: center; gap: 4px; }
-#export-data-options .export-data-option-row { display: flex; align-items: center; gap: 10px; }
-#export-data-file-row { display: flex; align-items: center; gap: 4px; }
-#export-data-browse { flex: none; padding: 2px 6px; }
-#export-data-preview-pane { display: flex; flex: 1 1 400px; flex-direction: column; gap: 4px; min-width: 0; }
-#export-data-preview { flex: 1; min-height: 0; margin: 0; padding: 4px 8px; overflow: auto; white-space: pre;
-  font-family: var(--vscode-editor-font-family, monospace); font-size: var(--vscode-editor-font-size, 12px);
-  background: var(--vscode-editor-background); border: 1px solid var(--vscode-panel-border, transparent); }
-#export-data-buttons { display: flex; align-items: center; gap: 6px; margin-top: 10px; }
-#export-data-buttons .spacer { flex: 1; }
-#export-data-help { width: 28px; height: 28px; border-radius: 50%; }
-#export-data-to-file { color: var(--vscode-button-foreground); background: var(--vscode-button-background); }
-
 /* Database Output result toolbar: one row of DataGrip's actions in its order. */
 body[data-result-surface="output"] #result-toolbar,
 body[data-result-surface="output"] #result-cell-tools { display: none !important; }

@@ -89,7 +89,7 @@ const split = value => {
   try { return M.splitArguments(String(value ?? '')); }
   catch (error) { throw M.fail(error.message); }
 };
-const join = values => (values || []).map(value => !value || /[\s"']/u.test(value) ? `"${value.replace(/(["\\])/gu, '\\$1')}"` : value).join(' ');
+const join = values => (values || []).map(value => !value || /[\s"']|\\\\/u.test(value) ? `"${value.replace(/(["\\])/gu, '\\$1')}"` : value).join(' ');
 
 // `known`: the projects, the configurations and the files that exist. Text that names a macro is told only when it runs.
 function problem(type, name, values, { projects = [], configurations = [], exists = () => true } = {}) {

@@ -37,10 +37,18 @@ const files = [
     ],
   },
   {
-    // The status bar names the indentation as IntelliJ IDEA does: "2 spaces", "1 space" or "Tab".
+    // The status bar names the indentation as IntelliJ IDEA does: "2 spaces", "1 space" or "Tab". The caret's place is
+    // "5:41", with a selection "5:41 (12 chars, 1 line break)", and several carets are counted: "2 carets".
     sourcePath: 'src/vs/workbench/browser/parts/editor/editorStatus.ts',
     sourceSha256: 'c49da634b3e6cf94eae8599b17d41a1c759e7dda1d8f326f843da4795f2caca5',
     edits: [
+      ['localize(\'singleSelectionRange\', "Ln {0}, Col {1} ({2} selected)")', 'localize(\'rocketbrainSelectedRange\', "{0}:{1} ({2})")'],
+      ['localize(\'singleSelection\', "Ln {0}, Col {1}")', 'localize(\'rocketbrainCaretPlace\', "{0}:{1}")'],
+      ['localize(\'multiSelectionRange\', "{0} selections ({1} characters selected)")', 'localize(\'rocketbrainCarets\', "{0} carets")'],
+      ['localize(\'multiSelection\', "{0} selections")', 'localize(\'rocketbrainCarets\', "{0} carets")'],
+      ['\t\t\tif (info.charactersSelected) {\n\t\t\t\treturn format(nlsSingleSelectionRange, info.selections[0].positionLineNumber, info.selections[0].positionColumn, info.charactersSelected);\n',
+        '\t\t\tif (info.charactersSelected) {\n\t\t\t\tconst count = (n: number, one: string) => `${n} ${one}${n === 1 ? \'\' : \'s\'}`, breaks = Math.abs(info.selections[0].positionLineNumber - info.selections[0].selectionStartLineNumber);\n' +
+        '\t\t\t\treturn format(nlsSingleSelectionRange, info.selections[0].positionLineNumber, info.selections[0].positionColumn, count(info.charactersSelected, \'char\') + (breaks ? `, ${count(breaks, \'line break\')}` : \'\'));\n'],
       ['\t\t\t\t\t\t? modelOpts.tabSize === modelOpts.indentSize\n\t\t\t\t\t\t\t? localize(\'spacesSize\', "Spaces: {0}", modelOpts.indentSize)\n\t\t\t\t\t\t\t: localize(\'spacesAndTabsSize\', "Spaces: {0} (Tab Size: {1})", modelOpts.indentSize, modelOpts.tabSize)\n\t\t\t\t\t\t: localize({ key: \'tabSize\', comment: [\'Tab corresponds to the tab key\'] }, "Tab Size: {0}", modelOpts.tabSize)\n',
         '\t\t\t\t\t\t? modelOpts.indentSize === 1 ? localize(\'rocketbrainOneSpace\', "1 space") : localize(\'rocketbrainSpaces\', "{0} spaces", modelOpts.indentSize)\n\t\t\t\t\t\t: localize(\'rocketbrainTab\', "Tab")\n'],
     ],

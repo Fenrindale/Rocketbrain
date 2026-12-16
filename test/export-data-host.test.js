@@ -1,89 +1,46 @@
 'use strict';
+
+// Export Data of a result grid and Execute to File: what the result view and the consoles hand to the window, and what it makes of it.
+
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
 const path = require('node:path');
-const os = require('node:os');
 const { ResultsView } = require('../src/results');
+const { setting } = require('./helpers/transfer-setting');
 
-function exportHost({ existing = new Map(), answer } = {}) {
-  let receive, clipboard;
-  const posted = [], writes = [], warnings = [], errors = [];
-  const vscode = {
-    Uri: { joinPath: (base, ...parts) => path.posix.join(base, ...parts), file: value => ({ fsPath: value }) },
-    FileType: { File: 1, Directory: 2 },
-    env: { clipboard: { writeText: async text => { clipboard = text; } } },
-    window: {
-      showSaveDialog: async options => ({ fsPath: options.defaultUri.fsPath.replace(/result\.(\w+)$/u, 'chosen.$1') }),
-      showWarningMessage: async (message, options, ...items) => { warnings.push({ message, modal: options.modal, items }); return answer; },
-      showErrorMessage: message => errors.push(message)
-    },
-    workspace: { fs: {
-      writeFile: async (uri, data) => writes.push({ path: uri.fsPath, data }),
-      stat: async uri => {
-        if (!existing.has(uri.fsPath)) throw Error('missing');
-        return { type: existing.get(uri.fsPath) };
-      }
-    } }
-  };
-  const view = new ResultsView(vscode, { extensionUri: '/virtual', subscriptions: [] });
-  const webview = { visible: true, webview: { cspSource: 'https://rocketbrain.test', asWebviewUri: uri => uri,
-    postMessage: async message => { posted.push(message); },
-    onDidReceiveMessage: handler => { receive = handler; return { dispose() {} }; } }, onDidDispose() {} };
-  view.resolveWebviewView(webview);
-  const result = { columns: ['id', 'name'], rows: [[1, 'Ada'], [2, 'Bo, Jr']],
-    fields: [{ type: 3, originalTable: 'people', schema: 'app' }, { type: 253, charsetNr: 255, originalTable: 'people', schema: 'app' }] };
-  const id = view.begin('SELECT id, name FROM people', 'MySQL');
-  view.finish(id, result);
-  return { view, id, posted, writes, warnings, errors, send: message => receive({ id, ...message }),
-    ready: () => receive({ type: 'ready' }), clipboard: () => clipboard };
-}
+const people = { columns: ['id', 'name'], rows: [[1, 'Ada'], [2, 'Bo, Jr']], fields: [{ type: 3, originalTable: 'people', schema: 'app' }, { type: 253, charsetNr: 255, originalTable: 'people', schema: 'app' }] };
+const until = async (found, kind) => { while (!found.told.some(([one]) => one === kind)) await new Promise(resolve => setTimeout(resolve, 10)); };
 
-test('Export Data previews, copies and writes the chosen extractor with its options', async () => {
-  const host = exportHost();
-  await host.ready();
-  const html = host.view.view.webview.html;
-  assert.match(html, new RegExp(`data-export-directory="${os.homedir().replaceAll('\\', '\\\\')}"`));
-  assert.match(html, /<button id="export" type="button" aria-haspopup="dialog" aria-controls="export-data" disabled>Export Data…<\/button>/);
-  assert.match(html, /<section id="export-data" role="dialog" aria-modal="true"/);
-
-  await host.send({ type: 'exportPreview', requestId: 'p1', extractor: 'csv', options: { columnHeader: true } });
-  assert.deepEqual(host.posted.at(-1), { type: 'exportPreview', id: host.id, requestId: 'p1', text: 'id,name\n1,Ada\n2,"Bo, Jr"\n' });
-  await host.send({ type: 'exportPreview', requestId: 'p2', extractor: 'xlsx', options: {} });
-  assert.equal(host.posted.at(-1).error, 'The file is binary, so there is nothing to show here.');
-  await host.send({ type: 'exportPreview', requestId: 'p3', extractor: 'insert', options: {} });
-  assert.equal(host.posted.at(-1).text, "INSERT INTO app.people (id, name) VALUES (1, 'Ada');\nINSERT INTO app.people (id, name) VALUES (2, 'Bo, Jr');\n");
-  await host.send({ type: 'exportPreview', requestId: 'p4', extractor: 'html-js', options: {} });
-  assert.equal(host.posted.at(-1).error, 'Choose a supported extractor.');
-
-  await host.send({ type: 'exportData', target: 'clipboard', extractor: 'markdown', options: { transpose: true } });
-  assert.equal(host.clipboard(), '| | | |\n| :- | :- | :- |\n| **id** | 1 | 2 |\n| **name** | Ada | Bo, Jr |');
-
-  const file = path.join(os.tmpdir(), 'rocketbrain-export', 'people.tsv');
-  await host.send({ type: 'exportData', target: 'file', extractor: 'tsv', options: { rowHeader: true }, path: file });
-  assert.deepEqual(host.writes.map(write => [write.path, write.data.toString('utf8')]), [[file, '1\t1\tAda\n2\t2\tBo, Jr\n']]);
-
-  await host.send({ type: 'chooseExportFile', requestId: 'b1', extractor: 'json', path: path.join(os.tmpdir(), 'result.json') });
-  assert.deepEqual(host.posted.at(-1), { type: 'exportFileChosen', id: host.id, requestId: 'b1', path: path.join(os.tmpdir(), 'chosen.json') });
-  assert.deepEqual(host.errors, []);
+test('a result tells its table, its columns and whether its statement can run again', () => {
+  const view = new ResultsView({ workspace: {} }, { extensionUri: '/virtual', subscriptions: [] }), read = async () => {};
+  const grid = (sql, result = people, more = { fetchPage: async () => {}, readRows: read }) => { const id = view.begin(sql, 'MySQL', more); view.finish(id, result); return view.exportedGrid(view.history.find(record => record.id === id)); };
+  const one = grid('SELECT id, name FROM people'); assert.deepEqual([one.name, one.shown, one.table, one.read], ['app_people', 'app.people', 'app.people', read]);
+  assert.deepEqual(one.columns.map(({ name, kind }) => [name, kind]), [['id', 'integer'], ['name', 'text']]);
+  assert.equal(grid("WITH a AS (SELECT REPLACE(name, 'a', 'b') n FROM people) SELECT * FROM a").read, read);
+  for (const sql of ['INSERT INTO people VALUES (3) RETURNING id', 'CALL list_people()', 'WITH a AS (SELECT 1) DELETE FROM people RETURNING *']) assert.equal(grid(sql).read, undefined, sql);
+  const free = grid('SELECT 1 n', { columns: ['n'], rows: [[1]], fields: [{ type: 3 }] }, {}); assert.deepEqual([free.name, free.table, free.read], ['result', 'MY_TABLE', undefined]); assert.match(free.shown, /^Result \d+$/u);
 });
 
-test('Export Data refuses relative paths, folders and binary clipboard copies, and asks before replacing a file', async () => {
-  const folder = path.join(os.tmpdir(), 'rocketbrain-export');
-  const existingFile = path.join(folder, 'people.csv');
-  const host = exportHost({ existing: new Map([[folder, 2], [existingFile, 1]]) });
-  await host.ready();
-  await host.send({ type: 'exportData', target: 'file', extractor: 'csv', options: {}, path: 'people.csv' });
-  await host.send({ type: 'exportData', target: 'file', extractor: 'csv', options: {}, path: folder });
-  await host.send({ type: 'exportData', target: 'clipboard', extractor: 'xlsx', options: {} });
-  assert.deepEqual(host.errors.map(message => message.replace(/^Rocketbrain: /u, '')), ['Enter an absolute output file path.', 'The output file is a folder. Choose a file name.',
-    'Binary extractors cannot copy to the clipboard. Export to a file instead.']);
-  await host.send({ type: 'exportData', target: 'file', extractor: 'csv', options: {}, path: existingFile });
-  assert.deepEqual(host.warnings, [{ message: 'people.csv already exists. Do you want to replace it?', modal: true, items: ['Replace'] }]);
-  assert.equal(host.writes.length, 0);
+test('the window shows the rows that were read and writes all rows of the statement', async t => {
+  let place, request; const parts = [];
+  const found = await setting(t, async (_command, asked, ask) => {
+    request = asked; assert.equal((await ask('exportPreview', { extractor: 'csv', options: { columnHeader: true } })).text, 'id,name\n1,Ada\n2,"Bo, Jr"\n');
+    assert.equal((await ask('exportPreview', { extractor: 'insert' })).text, "INSERT INTO app.people (id, name) VALUES (1, 'Ada');\nINSERT INTO app.people (id, name) VALUES (2, 'Bo, Jr');\n");
+    return ask('exportRun', { extractor: 'tsv', options: { rowHeader: true }, place });
+  });
+  const grid = { name: 'app_people', shown: 'app.people', dialect: 'mysql', table: 'app.people', columns: [{ name: 'id', kind: 'integer', type: 'int' }, { name: 'name', kind: 'text', type: 'text' }], fields: people.fields, rows: people.rows };
+  place = path.join(found.folder, 'people.tsv');
+  await found.transfer.exportGrid({ ...grid, read: async (_signal, each) => { for (const from of [1, 3, 5]) { parts.push(from); await each({ ...people, rows: [[from, 'n' + from], [from + 1, null]] }); } } }); await until(found, 'info');
+  assert.deepEqual([request.sources, request.names, request.ddl, parts], [['app.people'], ['app_people'], false, [1, 3, 5]]);
+  assert.equal(fs.readFileSync(place, 'utf8'), '1\t1\tn1\n2\t2\t\n3\t3\tn3\n4\t4\t\n5\t5\tn5\n6\t6\t\n'); assert.deepEqual(found.told, [['info', '6 rows were exported to people.tsv.']]);
+  place = path.join(found.folder, 'loaded.tsv'); found.told.length = 0; await found.transfer.exportGrid(grid); await until(found, 'info'); assert.equal(fs.readFileSync(place, 'utf8'), '1\t1\tAda\n2\t2\tBo, Jr\n');
+});
 
-  const replacing = exportHost({ existing: new Map([[existingFile, 1]]), answer: 'Replace' });
-  await replacing.ready();
-  await replacing.send({ type: 'exportData', target: 'file', extractor: 'xlsx', options: { transpose: true }, path: existingFile });
-  assert.equal(replacing.writes.length, 1);
-  assert.equal(replacing.writes[0].data.readUInt32LE(), 0x04034b50);
+test('Execute to File shows made-up rows first and takes the columns of the statement', async t => {
+  let place, sources, fails = false;
+  const found = await setting(t, async (_command, request, ask) => { sources = request.sources; assert.equal((await ask('exportPreview', { extractor: 'csv' })).text.split('\n').length, 11); return ask('exportRun', { extractor: 'csv', options: { columnHeader: true }, place }); });
+  const statement = { name: 'select_n_from_big', dialect: 'mysql', table: 'MY_TABLE', read: async (_signal, each) => { if (fails) throw Error('Table gone'); await each({ columns: ['n'], fields: [{ type: 3 }], rows: [] }); } };
+  place = path.join(found.folder, 'n.csv'); await found.transfer.exportGrid(statement); await until(found, 'info'); assert.deepEqual(sources, []); assert.equal(fs.readFileSync(place, 'utf8'), 'n\n', 'a statement without rows still has its head');
+  fails = true; place = path.join(found.folder, 'no.csv'); await found.transfer.exportGrid(statement); await until(found, 'error'); assert.deepEqual(found.told.at(-1), ['error', 'Export failed: Table gone']); assert.deepEqual(fs.readdirSync(found.folder).filter(name => /^no/u.test(name)), []);
 });

@@ -2,7 +2,7 @@
   "name": "rocketbrain",
   "displayName": "Rocketbrain",
   "description": "Independent Java/Spring and MySQL/MariaDB workbench with reviewed Java refactoring, project/build/run tools and database authoring.",
-  "version": "0.317.163",
+  "version": "0.318.163",
   "repository": { "type": "git", "url": "https://github.com/Fenrindale/Rocketbrain.git" },
   "homepage": "https://github.com/Fenrindale/Rocketbrain",
   "bugs": { "url": "https://github.com/Fenrindale/Rocketbrain/issues" },
@@ -209,6 +209,8 @@
       { "command": "rocketbrain.bookmarks.assign", "title": "Add Mnemonic Line Bookmark", "category": "Bookmarks" },
       { "command": "rocketbrain.bookmarks.toggleResource", "title": "Add or Remove Bookmark", "category": "Bookmarks" },
       { "command": "rocketbrain.bookmarks.assignResource", "title": "Add Mnemonic Bookmark", "category": "Bookmarks" },
+      { "command": "rocketbrain.bookmarks.previousLine", "title": "Previous Line Bookmark", "category": "Bookmarks" },
+      { "command": "rocketbrain.bookmarks.nextLine", "title": "Next Line Bookmark", "category": "Bookmarks" },
       { "command": "rocketbrain.bookmarks.show", "title": "Show Bookmarks", "category": "Bookmarks" },
       { "command": "rocketbrain.bookmarks.createList", "title": "Create Bookmark List…", "category": "Bookmarks", "icon": "$(add)" },
       { "command": "rocketbrain.bookmarks.renameList", "title": "Rename Bookmark List…", "category": "Bookmarks", "icon": "$(edit)", "enablement": "rocketbrain.bookmarks.renamable" },
@@ -1082,6 +1084,23 @@
         "enablement": "isWorkspaceTrusted"
       },
       {
+        "command": "rocketbrain.sql.executeToFile",
+        "title": "Execute to File",
+        "category": "Rocketbrain",
+        "enablement": "isWorkspaceTrusted && editorLangId == sql"
+      },
+      {
+        "command": "rocketbrain.sql.executeSelection",
+        "title": "Execute Selection as Single Statement",
+        "category": "Rocketbrain",
+        "enablement": "isWorkspaceTrusted && editorLangId == sql && editorHasSelection"
+      },
+      {
+        "command": "rocketbrain.results.compareData",
+        "title": "Compare Data",
+        "category": "Rocketbrain"
+      },
+      {
         "command": "rocketbrain.results.compareSnapshots",
         "title": "Compare Saved Query Results",
         "category": "Rocketbrain",
@@ -1660,6 +1679,9 @@
         "category": "Rocketbrain",
         "icon": "$(gear)"
       },
+      { "command": "rocketbrain.java.workbench.buildModule", "title": "Build Java Module", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted && workspaceFolderCount > 0" },
+      { "command": "rocketbrain.java.workbench.rebuildModule", "title": "Rebuild Java Module", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted && workspaceFolderCount > 0" },
+      { "command": "rocketbrain.java.workbench.recompile", "title": "Recompile Java File", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted && workspaceFolderCount > 0" },
       { "command": "rocketbrain.java.workbench.rebuildProject", "title": "Rebuild Java Project", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted && workspaceFolderCount > 0" },
       { "command": "rocketbrain.java.workbench.sourceTarget", "title": "Inspect Java Source Build Target", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted && editorLangId == java" },
       { "command": "rocketbrain.java.workbench.mavenResolution", "title": "Inspect Maven Dependency Resolution", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted" },
@@ -2028,6 +2050,11 @@
           "icon": "media/rocketbrain.svg"
         },
         {
+          "id": "rocketbrain-build-panel",
+          "title": "Build",
+          "icon": "media/rocketbrain.svg"
+        },
+        {
           "id": "rocketbrain-query-panel",
           "title": "Query Results",
           "icon": "media/rocketbrain.svg"
@@ -2254,6 +2281,13 @@
           "id": "rocketbrain.java.refactorPreview",
           "name": "Refactoring Preview",
           "when": "rocketbrain.java.refactorPreviewActive && rocketbrain.workspaceMode != datagrip"
+        }
+      ],
+      "rocketbrain-build-panel": [
+        {
+          "id": "rocketbrain.java.buildOutput",
+          "name": "Build",
+          "when": "rocketbrain.workspaceMode != datagrip"
         }
       ],
       "rocketbrain-java-services": [
@@ -4785,6 +4819,16 @@
           "default": "",
           "scope": "machine-overridable",
           "description": "Absolute path to an independent Linux GraalVM JDK 25 or newer with Native Image for a Micronaut 5 Maven build."
+        },
+        "rocketbrain.java.build.showFirstError": {
+          "type": "boolean",
+          "default": true,
+          "description": "Open the place of the first error in the editor when a build finds errors."
+        },
+        "rocketbrain.java.build.notifyOnCompletion": {
+          "type": "boolean",
+          "default": true,
+          "description": "Tell in Notifications how a build ended."
         },
         "rocketbrain.java.mavenHome": {
           "type": "string",

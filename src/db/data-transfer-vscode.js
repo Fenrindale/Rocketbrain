@@ -8,12 +8,15 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { kindOf, literal, quoteName } = require('./grid-statements');
-const { createExtractor, extractors, fieldKind } = require('./result-extract');
+const { createExtractor, extractors, fieldKind, resultColumns } = require('./result-extract');
 const { createResultExport } = require('./result-export');
 const { FORMATS, createStatement, delimitedReader, detectFormat, familyOf, fileColumns, newType, transferRows } = require('./data-transfer');
 
 const XLSX = { label: 'Excel (xlsx)', extension: 'xlsx', options: ['transpose', 'separateSheet'] };
 const PREVIEW = 100, SAMPLE = 256 * 1024;
+// What the preview shows for a statement that was not run yet.
+const MADE_UP = { columns: [['id', 'integer', 'integer'], ['name', 'varchar(40)', 'text'], ['city', 'varchar(40)', 'text'], ['score', 'decimal(4, 1)', 'decimal']].map(([name, type, kind]) => ({ name, type, kind })),
+  rows: ['Mina,Busan,7.5', 'Jonas,Lyon,6.0', 'Amara,Accra,9.1', 'Ren,Osaka,4.8', 'Lucia,Porto,8.2', 'Omar,Cairo,5.5', 'Freya,Bergen,7.9', 'Diego,Quito,6.7', 'Sora,Daegu,8.8', 'Ivan,Sofia,5.1'].map((row, at) => { const [name, city, score] = row.split(','); return [at + 1, name, city, score]; }) };
 const CHARSETS = ['UTF-8', 'UTF-16LE', 'UTF-16BE', 'EUC-KR', 'Shift_JIS', 'EUC-JP', 'GBK', 'GB18030', 'Big5', 'windows-1250', 'windows-1251', 'windows-1252', 'ISO-8859-2', 'ISO-8859-15', 'KOI8-R'];
 const HIDDEN = new Set(['information_schema', 'performance_schema', 'mysql', 'sys']);
 const fold = name => String(name).toLowerCase(), count = number => number.toLocaleString('en-US'), rowsWere = number => `${count(number)} ${number === 1 ? 'row was' : 'rows were'}`;
@@ -97,68 +100,82 @@ function createDataTransfer(vscode, { execute, sources, withProgress, memory }) 
   const choices = () => { const list = [...extractors]; list.splice(3, 0, ['xlsx', XLSX]); list.splice(list.findIndex(([id]) => id === 'json'), 0, ['html-js', { label: 'HTML (js)', off: true }]);
     return list.map(([id, { label: name, extension, options, off }]) => ({ id, label: name, extension, options, ...(off && { off }) })); };
   const extractorOf = id => id === 'xlsx' ? XLSX : extractors.get(id) ?? (() => { throw Error('Choose a supported extractor.'); })();
-  /** What an extractor is told about a table. Computed columns stay out of SQL Inserts unless they are asked for. */
-  function aboutOf(source, target, columns, extractor, options) {
-    const kept = columns.filter(column => extractor !== 'insert' || options.computed || !column.generated);
-    return { kept, about: { columns: kept.map(({ name, type, kind, key }) => ({ name, type, kind, key })), table: source.names.label(target.schema ?? '') && target.schema ? `${source.names.label(target.schema)}.${source.names.label(target.name)}` : source.names.label(target.name), dialect: source.names.dialect } };
-  }
+  // What can be exported, an item: { name (of its file), shown, dialect, table (its written name), ddl(), first(), rows(service, kept, signal, each) }.
+  // `first` gives { columns, rows } for the preview; `each({ columns, rows })` is awaited for every part and is called at least once.
   const selectOf = (source, target, columns) => `select ${columns.map(column => quoteName(column.name, source.names.dialect)).join(', ')}\nfrom ${label(source, target)}`;
+  function tableItem(source, target) {
+    const { names } = source, { schema, name } = target;
+    return { name, shown: [schema, name].filter(Boolean).join('.'), dialect: names.dialect, table: names.label(schema ?? '') && schema ? `${names.label(schema)}.${names.label(name)}` : names.label(name), ddl: () => source.script(target),
+      first: () => source.lend(service => inSession(service, { readOnly: true }, async ({ run }) => { const columns = await columnsOf(source, run, target); return { columns, rows: whole(await run(selectOf(source, target, columns), PREVIEW)) }; })),
+      rows: (service, kept, signal, each) => inSession(service, { readOnly: true }, async ({ id, run }) => {
+        const columns = kept(await columnsOf(source, run, target));
+        await service.readRows(selectOf(source, target, columns), { sessionId: id, signal }, read => each({ columns, rows: whole(read) }));
+      }) };
+  }
+  /** A result grid, or without `rows` a statement. `read(signal, each)` runs the statement; without it the rows that were read are all there is. */
+  function gridItem({ name, shown, dialect, table, columns, fields, rows, read }) {
+    const loaded = rows ? { columns, rows: whole({ fields, rows }) } : MADE_UP;
+    return { name, shown, dialect, table, first: async () => loaded, rows: async (_service, _kept, signal, each) => read
+      ? read(signal, part => each({ columns: columns ?? resultColumns(part), rows: whole(part) })) : each(loaded) };
+  }
+  // Computed columns stay out of SQL Inserts unless they are asked for.
+  const keptOf = (extractor, options) => columns => columns.filter(column => extractor !== 'insert' || options.computed || !column.generated);
+  const writerOf = async ({ dialect, table, ddl }, columns, extractor, options) => createExtractor(extractor, { columns: columns.map(({ name, type, kind, key }) => ({ name, type, kind, key })), table, dialect,
+    ...(options.ddl && extractor === 'insert' && ddl && { ddl: await ddl() }) }, options);
 
-  async function exportData(source, targets) {
-    if (!targets.length) throw Error('There is nothing to export here.');
-    const remembered = memory?.get('rocketbrain.database.dataExtractor', 'csv'), list = choices();
-    const answer = await show('rocketbrain.desktop.exportData', { source, targets, first: undefined }, { sources: targets.map(({ schema, name }) => [schema, name].filter(Boolean).join('.')), names: targets.map(({ name }) => name), directory: os.homedir(),
+  async function showExport(entry, files) {
+    const remembered = memory?.get('rocketbrain.database.dataExtractor', 'csv'), list = choices(), { items } = entry;
+    const answer = await show('rocketbrain.desktop.exportData', entry, { sources: items.map(({ shown }) => shown).filter(Boolean), names: files ?? items.map(({ name }) => name), directory: os.homedir(), ...(items.some(({ ddl }) => !ddl) && { ddl: false }),
       extractors: list, extractor: list.some(({ id, off }) => id === remembered && !off) ? remembered : 'csv' });
     return answer ?? { state: 'cancelled' };
   }
-  async function exportPreview(entry, { extractor, options = {} }) {
-    const { source, targets: [target] } = entry;
-    if (extractor === 'xlsx') return { text: '', note: 'The file is binary, so there is nothing to show here.' };
-    entry.first ??= source.lend(service => inSession(service, { readOnly: true }, async ({ run }) => {
-      const columns = await columnsOf(source, run, target), rows = whole(await run(selectOf(source, target, columns), PREVIEW));
-      return { columns, rows };
-    })).catch(error => { entry.first = undefined; throw error; });
-    const { columns, rows } = await entry.first, { kept, about } = aboutOf(source, target, columns, extractor, options), places = kept.map(column => columns.indexOf(column));
-    const writer = createExtractor(extractor, { ...about, ...(options.ddl && extractor === 'insert' && { ddl: await source.script(target) }) }, options);
-    return { text: writer.push(rows.map(row => places.map(at => row[at]))) + writer.end() };
+  async function exportData(source, targets) {
+    if (!targets.length) throw Error('There is nothing to export here.');
+    return showExport({ items: targets.map(target => tableItem(source, target)), lend: work => source.lend(work) });
   }
-  /** Writes one table into a file. An earlier file of that name stays until the new one is complete. */
-  async function exportTable(service, { source, target, file, extractor, options, signal, progress }) {
-    return inSession(service, { readOnly: true }, async ({ id, run }) => {
-      const { kept, about } = aboutOf(source, target, await columnsOf(source, run, target), extractor, options), sql = selectOf(source, target, kept), part = `${file}.${randomUUID().slice(0, 8)}.part`;
-      const handle = await fs.promises.open(part, 'wx');
-      let done = 0, all = [];
-      try {
-        const writer = extractor !== 'xlsx' && createExtractor(extractor, { ...about, ...(options.ddl && extractor === 'insert' && { ddl: await source.script(target) }) }, options);
-        await service.readRows(sql, { sessionId: id, signal }, async read => {
-          const rows = whole(read);
-          if (writer) await handle.writeFile(writer.push(rows)); else all.push(...rows.map(row => row.map(shown)));
-          done += rows.length; progress?.(done);
-        });
-        if (writer) await handle.writeFile(writer.end());
-        else {
-          const names = about.columns.map(({ name }) => name), sheet = options.transpose ? { columns: ['Column', ...all.map((_row, at) => `Value (${at + 1})`)], rows: names.map((name, at) => [name, ...all.map(row => row[at])]) } : { columns: names, rows: all };
-          await handle.writeFile(createResultExport(sheet, 'xlsx').data);
-        }
-        await handle.close();
-        await fs.promises.rename(part, file);
-      } catch (error) { await handle.close().catch(() => {}); await fs.promises.unlink(part).catch(() => {}); throw error; }
-      return done;
-    });
+  /** The same window for a result grid, or for a statement that was not run yet: that one has no `shown` and no `rows`. */
+  const exportGrid = grid => showExport({ items: [gridItem(grid)], lend: work => work() });
+
+  async function exportPreview(entry, { extractor, options = {} }) {
+    const [item] = entry.items;
+    if (extractor === 'xlsx') return { text: '', note: 'The file is binary, so there is nothing to show here.' };
+    entry.first ??= item.first().catch(error => { entry.first = undefined; throw error; });
+    const { columns, rows } = await entry.first, kept = keptOf(extractor, options)(columns), places = kept.map(column => columns.indexOf(column)), writer = await writerOf(item, kept, extractor, options);
+    return { text: writer.push(rows.slice(0, PREVIEW).map(row => places.map(at => row[at]))) + writer.end() };
+  }
+  /** Writes one item into a file. An earlier file of that name stays until the new one is complete. */
+  async function exportItem(service, item, { file, extractor, options, signal, progress }) {
+    const part = `${file}.${randomUUID().slice(0, 8)}.part`, handle = await fs.promises.open(part, 'wx'), all = [];
+    let done = 0, writer, names = [];
+    try {
+      await item.rows(service, keptOf(extractor, options), signal, async ({ columns, rows }) => {
+        if (extractor === 'xlsx') { names = columns.map(({ name }) => name); for (const row of rows) all.push(row.map(shown)); }
+        else { writer ??= await writerOf(item, columns, extractor, options); await handle.writeFile(writer.push(rows)); }
+        done += rows.length; progress?.(done);
+      });
+      if (writer) await handle.writeFile(writer.end());
+      else if (extractor === 'xlsx') {
+        const sheet = options.transpose ? { columns: ['Column', ...all.map((_row, at) => `Value (${at + 1})`)], rows: names.map((name, at) => [name, ...all.map(row => row[at])]) } : { columns: names, rows: all };
+        await handle.writeFile(createResultExport(sheet, 'xlsx').data);
+      }
+      await handle.close();
+      await fs.promises.rename(part, file);
+    } catch (error) { await handle.close().catch(() => {}); await fs.promises.unlink(part).catch(() => {}); throw error; }
+    return done;
   }
   /** Export to File, Export to Files: the window stays open with the message when it answers one. */
   async function exportRun(entry, { extractor, options = {}, place }) {
-    const { source, targets } = entry, { extension } = extractorOf(extractor), several = targets.length > 1, where = String(place ?? '').trim();
+    const { items } = entry, { extension } = extractorOf(extractor), several = items.length > 1, where = String(place ?? '').trim();
     if (!where || !path.isAbsolute(where) || where.includes('\0')) throw Error(several ? 'Enter the full path of a folder.' : 'Enter the full path of a file.');
     const stat = await fs.promises.stat(where).catch(() => undefined);
     if (several ? !stat?.isDirectory() : stat?.isDirectory() || /[\\/]$/u.test(where)) throw Error(several ? 'There is no such folder.' : 'This is a folder. Enter the name of a file.');
     if (!several && !(await fs.promises.stat(path.dirname(where)).catch(() => undefined))?.isDirectory()) throw Error('The folder of this file does not exist.');
-    const files = targets.map(({ name }) => several ? path.join(where, `${name.replace(/[<>:"/\\|?*\x00-\x1f]/gu, '_')}.${extension}`) : where), there = files.filter(file => fs.existsSync(file));
+    const files = items.map(({ name }) => several ? path.join(where, `${name.replace(/[<>:"/\\|?*\x00-\x1f]/gu, '_')}.${extension}`) : where), there = files.filter(file => fs.existsSync(file));
     if (new Set(files.map(fold)).size < files.length) throw Error('Two of these tables would have the same file.');
     if (there.length && await warn(there.length === 1 ? `${path.basename(there[0])} already exists. Do you want to replace it?` : `${there.length} of these files already exist. Do you want to replace them?`, { modal: true }, 'Replace') !== 'Replace') return { state: 'asked' };
-    void withProgress(several ? 'Export Data to Files' : 'Export Data to File', (signal, progress) => source.lend(async service => {
+    void withProgress(several ? 'Export Data to Files' : 'Export Data to File', (signal, progress) => entry.lend(async service => {
       let rows = 0;
-      for (const [at, target] of targets.entries()) rows += await exportTable(service, { source, target, file: files[at], extractor, options, signal, progress: done => progress(`${target.name}: ${count(done)} rows`) });
+      for (const [at, item] of items.entries()) rows += await exportItem(service, item, { file: files[at], extractor, options, signal, progress: done => progress(`${item.name}: ${count(done)} rows`) });
       return rows;
     })).then(async rows => {
       if (await say(`${rowsWere(rows)} exported to ${several ? `${files.length} files` : path.basename(files[0])}.`, 'Show in Explorer')) await execute('revealFileInOS', vscode.Uri.file(files[0]));
@@ -166,13 +183,13 @@ function createDataTransfer(vscode, { execute, sources, withProgress, memory }) 
     return { state: 'started' };
   }
   async function exportText(entry, { extractor, options = {} }) {
-    const { source, targets: [target] } = entry;
+    const [item] = entry.items;
     if (extractor === 'xlsx') throw Error('A workbook cannot be copied as text.');
-    const text = await withProgress('Copy to Clipboard', signal => source.lend(service => inSession(service, { readOnly: true }, async ({ id, run }) => {
-      const { kept, about } = aboutOf(source, target, await columnsOf(source, run, target), extractor, options), writer = createExtractor(extractor, { ...about, ...(options.ddl && extractor === 'insert' && { ddl: await source.script(target) }) }, options), parts = [];
-      await service.readRows(selectOf(source, target, kept), { sessionId: id, signal }, read => { parts.push(writer.push(whole(read))); });
-      return parts.join('') + writer.end();
-    })));
+    const text = await withProgress('Copy to Clipboard', signal => entry.lend(async service => {
+      const parts = []; let writer;
+      await item.rows(service, keptOf(extractor, options), signal, async ({ columns, rows }) => { writer ??= await writerOf(item, columns, extractor, options); parts.push(writer.push(rows)); });
+      return parts.join('') + (writer?.end() ?? '');
+    }));
     await vscode.env.clipboard.writeText(text.replace(/\n$/u, ''));
     return { state: 'copied' };
   }
@@ -312,7 +329,7 @@ function createDataTransfer(vscode, { execute, sources, withProgress, memory }) 
   async function answer({ id, action, ...request } = {}) {
     try { return await (Object.hasOwn(actions, action) ? actions[action] : () => { throw Error('Unknown request.'); })(found(id), request); } catch (error) { return { error: error.message }; }
   }
-  return { answer, exportData, importData, carry };
+  return { answer, exportData, exportGrid, importData, carry };
 }
 
 module.exports = { columnsOf, createDataTransfer };

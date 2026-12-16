@@ -102,3 +102,22 @@ test('mode and utility buttons stay before native captions across compact and fu
     assert.equal(compact.focusRevealed, true, 'native mnemonic focus reveals the same menu strip');
     assert.equal(compact.fileCoversPointer, true);
   });
+
+test('the Main Menu button leaves the focus in the editor, so a row that ran gives it back',
+  { skip: runtime.skip }, async t => {
+    const browser = await runtime.chromium.launch({ executablePath: runtime.executablePath, headless: true });
+    t.after(() => browser.close());
+    const page = await browser.newPage();
+    await page.setContent('<main><div id="left"><div class="rb-home-title-controls"><button>Main Menu</button></div></div><button id="other">Other</button><textarea></textarea></main>');
+    await page.addScriptTag({ content: require('esbuild').buildSync({ stdin: { contents: "export { installCompactMainMenu } from './rocketbrainTitlebarMenu';",
+      resolveDir: path.join(__dirname, '..', 'desktop', 'workbench'), loader: 'ts' }, bundle: true, format: 'iife', globalName: 'made', write: false }).outputFiles[0].text });
+    await page.evaluate(() => {
+      window.pressed = 0; document.querySelector('button').addEventListener('click', () => { pressed++; });
+      window.menu = made.installCompactMainMenu(document.querySelector('main'), document.querySelector('#left'), document.createElement('span'));
+    });
+    const focus = () => page.evaluate(() => document.activeElement.tagName);
+    await page.locator('textarea').focus(); await page.getByRole('button', { name: 'Main Menu' }).click();
+    assert.deepEqual([await focus(), await page.evaluate(() => pressed)], ['TEXTAREA', 1]);
+    await page.locator('#other').click(); assert.equal(await focus(), 'BUTTON');
+    await page.evaluate(() => menu.dispose()); await page.locator('textarea').focus(); await page.getByRole('button', { name: 'Main Menu' }).click(); assert.equal(await focus(), 'BUTTON');
+  });

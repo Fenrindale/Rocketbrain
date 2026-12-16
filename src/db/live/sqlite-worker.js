@@ -22,7 +22,7 @@ function serverWords({ errcode, errstr, message }) {
 function database() {
   const { DatabaseSync } = require('node:sqlite');
   const stop = new Int32Array(workerData.stop);
-  let db, manual = false, queryOnly = false, reading;
+  let db, manual = false, queryOnly = false, reading, readingColumns;
   const quote = name => '"' + String(name).replaceAll('"', '""') + '"';
   const all = (sql, ...values) => db.prepare(sql).all(...values);
   const state = () => ({ open: Boolean(db?.isOpen), autocommit: !manual, inTransaction: Boolean(db?.isOpen && db.isTransaction), readOnly: queryOnly, isolation: 'SERIALIZABLE', catalog: null, schema: 'main' });
@@ -36,6 +36,8 @@ function database() {
   const whole = value => value instanceof Uint8Array ? { hex: Buffer.from(value.buffer, value.byteOffset, value.byteLength).toString('hex') } : value === null || value === undefined ? null
     : typeof value === 'number' && Number.isInteger(value) && Math.abs(value) < 1e15 ? value.toFixed(1) : String(value);
   const about = item => ({ name: item.name, typeName: item.type ?? '', nullable: null, precision: 0, scale: 0, table: item.table ?? '', schema: item.database ?? '', column: item.column ?? '' });
+  // An expression has no type of its own; the first value tells it, as it does for a driver.
+  const typed = (columns, row) => row.forEach((value, at) => { const column = columns[at]; if (!column.typeName && column.numeric === undefined && value !== null) column.numeric = typeof value !== 'string' && !(value instanceof Uint8Array); });
   const cancelled = () => Object.assign(Error('The statement was cancelled.'), { code: 'ROCKETBRAIN_CANCELLED' });
   const firstWord = sql => /^(?:\s+|--[^\n]*(?:\n|$)|\/\*[\s\S]*?\*\/)*([a-z]+)/iu.exec(sql)?.[1]?.toUpperCase() ?? '';
   const actions = {
@@ -60,9 +62,7 @@ function database() {
       statement.setReturnArrays(true); statement.setReadBigInts(true);
       const rows = [], result = { columns: given.map(about), rows, done: true, truncated: false };
       let count = 0, bytes = 0;
-      // An expression has no type of its own; the first value tells it, as it does for a driver.
-      const typed = row => row.forEach((value, at) => { const column = result.columns[at]; if (!column.typeName && column.numeric === undefined && value !== null) column.numeric = typeof value !== 'string' && !(value instanceof Uint8Array); });
-      const take = row => { typed(row); const cells = row.map(shown); for (const cell of cells) bytes += cell === null ? 4 : cell.length; return cells; };
+      const take = row => { typed(result.columns, row); const cells = row.map(shown); for (const cell of cells) bytes += cell === null ? 4 : cell.length; return cells; };
       // A negative skip asks for the last rows: everything is read, and only the end is kept.
       const end = skipRows < 0 ? [] : undefined;
       for (const row of statement.iterate()) {
@@ -85,20 +85,22 @@ function database() {
       const statement = db.prepare(sql), given = statement.columns();
       if (!given.length) throw Error('This statement gives no rows.');
       statement.setReturnArrays(true); statement.setReadBigInts(true);
-      reading = statement.iterate();
-      return { results: [{ columns: given.map(about), rows: [] }], executedAt: true };
+      reading = statement.iterate(); readingColumns = given.map(about);
+      return { results: [{ columns: readingColumns, rows: [] }], executedAt: true };
     },
     next({ maxRows, maxBytes }) {
       if (!reading) throw Error('The statement was closed.');
-      const rows = [];
+      // The first rows tell the types that were not known when the statement was opened.
+      const rows = [], columns = readingColumns ?? [], told = readingColumns; readingColumns = undefined;
       for (let bytes = 0; rows.length < maxRows && bytes < maxBytes;) {
         if (Atomics.load(stop, 0)) { actions.leave(); throw cancelled(); }
         const { value, done } = reading.next();
-        if (done) { reading = undefined; return { results: [{ columns: [], rows, truncated: false }] }; }
+        if (done) { reading = undefined; return { results: [{ columns, rows, truncated: false }] }; }
+        if (told) typed(columns, value);
         rows.push(value.map(whole));
         for (const cell of rows.at(-1)) bytes += cell === null ? 4 : cell.length ?? cell.hex.length;
       }
-      return { results: [{ columns: [], rows, truncated: true }] };
+      return { results: [{ columns, rows, truncated: true }] };
     },
     leave() { reading?.return?.(); reading = undefined; },
     commit() { if (db.isTransaction) db.exec('COMMIT'); },

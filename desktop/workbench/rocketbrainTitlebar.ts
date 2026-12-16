@@ -89,6 +89,9 @@ import { createRunWidget } from './rocketbrainRunWidget.js';
 import type { RunWidgetHost, RunWidgetState } from './rocketbrainRunWidget.js';
 import { connectGit } from './rocketbrainGitBranches.js';
 import { connectFind } from './rocketbrainFindConnect.js';
+import { connectBuild } from './rocketbrainBuildWindow.js';
+import { connectMacros } from './rocketbrainMacros.js';
+import { connectStatusWidgets } from './rocketbrainStatusWidgets.js';
 import { connectMenuCommands } from './rocketbrainMenuCommands.js';
 import { connectInspectionWidget } from './rocketbrainInspectionWidget.js';
 import type { ActiveTool } from './rocketbrainMenuCommands.js';
@@ -539,6 +542,8 @@ const todoContainer = 'workbench.view.extension.rocketbrain-db-todo';
 const dbDocumentationContainer = 'workbench.view.extension.rocketbrain-db-documentation';
 const gitLogContainer = 'workbench.view.extension.rocketbrain-git-log';
 const findContainer = 'workbench.view.extension.rocketbrain-find-panel';
+const buildContainer = 'workbench.view.extension.rocketbrain-build-panel';
+const buildView = 'rocketbrain.java.buildOutput';
 const gitCommitContainer = 'workbench.view.extension.rocketbrain-git-commit';
 const infrastructureContainer = 'workbench.view.extension.rocketbrain-infrastructure';
 const filesContainer = 'workbench.view.extension.rocketbrain-database-files';
@@ -592,7 +597,7 @@ const layoutContainerIds = [projectContainer, databaseContainer, javaToolsContai
 const layoutViewIds = ['outline', databaseFilesView, 'rocketbrain.bookmarks.view', 'workbench.panel.output',
 	'rocketbrain.java.runTool', 'rocketbrain.java.debugTool',
 	'rocketbrain.java.documentation', 'rocketbrain.db.documentation', 'rocketbrain.todo.view',
-	'rocketbrain.gitLog', 'rocketbrain.gitCommit', 'rocketbrain.java.findResults', 'workbench.panel.markers.view',
+	'rocketbrain.gitLog', 'rocketbrain.gitCommit', 'rocketbrain.java.findResults', buildView, 'workbench.panel.markers.view',
 	'rocketbrain.java.servicesTool', 'rocketbrain.dbServices',
 	'terminal'];
 // IntelliJ IDEA and DataGrip open these tool windows in the lower half below another one, each with its own header:
@@ -623,7 +628,7 @@ const stateKeys = new Set(['rocketbrain.dbFiles.canSelectOpenedFile',
 const modeStateKeys = new Set([modeKey]);
 const editorBannerStateKeys = new Set([modeKey, javaSdkBannerKey]);
 // The TODO tool window's chosen tab, kept by the extension (src/db/todo-vscode.js) for the header's tabs.
-const todoTabKeys = new Set(['rocketbrain.todo.tab']), boldSourceKeys = new Set(['rocketbrain.databaseBoldSources']);
+const todoTabKeys = new Set(['rocketbrain.todo.tab']), boldSourceKeys = new Set(['rocketbrain.databaseBoldSources']), powerSaveKeys = new Set(['rocketbrain.powerSave']);
 const projectWindowStateKeys = new Set([modeKey, 'workspaceFolderCount']);
 // src/file-colors.js counts this up when the scopes, the source roots or the open files changed.
 const fileColorStateKeys = new Set([modeKey, 'rocketbrain.fileColors.revision']);
@@ -1963,6 +1968,7 @@ class RocketbrainWorkbench {
 			this.toolWindow('Commit', 'check', gitCommitContainer, Parts.SIDEBAR_PART, 'container'),
 			this.toolWindow('Run', 'play', javaRunContainer, Parts.PANEL_PART, 'container'),
 			this.toolWindow('Find', 'search', 'rocketbrain.java.findResults', Parts.PANEL_PART),
+			this.toolWindow('Build', 'tools', buildView, Parts.PANEL_PART),
 			this.toolWindow('Documentation', 'book', documentationContainer, Parts.PANEL_PART, 'container'),
 			this.toolWindow('Terminal', 'terminal', 'terminal', Parts.PANEL_PART),
 			this.toolWindow('Problems', 'warning', 'workbench.panel.markers.view', Parts.PANEL_PART),
@@ -2086,7 +2092,7 @@ class RocketbrainWorkbench {
 		this.homeRightTools.hidden = true;
 		this.javaBottomTools = this.group('Java lower tool windows', 'rb-workbench-tool-group rb-java-bottom-tools');
 		// The order of the IntelliJ IDEA bar; TODO and Run to Documentation appear once they have been opened in the project.
-		this.javaBottomTools.append(...['TODO', 'Run', 'Debug', 'Find', 'Documentation', 'Services', 'Terminal', 'Problems', 'Version Control']
+		this.javaBottomTools.append(...['TODO', 'Run', 'Debug', 'Build', 'Find', 'Documentation', 'Services', 'Terminal', 'Problems', 'Version Control']
 			.map(label => this.button([...this.javaToolActions, ...this.javaSupplementaryActions].find(action => action.label === label)!)));
 		this.databaseTools = this.group('Database tool windows', 'rb-workbench-tool-group');
 		this.databaseTools.append(...this.databaseToolActions.map(action => this.button(action)),
@@ -2706,6 +2712,28 @@ class RocketbrainWorkbench {
 			pane: () => (this.views.getActiveViewPaneContainerWithId?.(findContainer)?.getView?.('rocketbrain.java.findResults') as unknown as { element?: HTMLElement } | undefined)?.element,
 			read: key => this.layoutStorage?.getItem(key) ?? null, write: (key, value) => { try { this.layoutStorage?.setItem(key, value); } catch { /* Keep the current window choice. */ } } });
 		this.disposables.add(this.finding);
+		this.building = connectBuild({ root: this.root, command: (id, run) => CommandsRegistry.registerCommand(id, (_, ...args: unknown[]) => run(...args)), run: (command, ...args) => this.commands.executeCommand(command, ...args), say: error => void this.notifications.error(error as Error),
+			menu: (point, label, entries) => { this.closeToolWindowMenu?.(); this.closeToolWindowMenu = showRecordedMenu(this.root, point, label, entries); },
+			pane: () => (this.views.getActiveViewPaneContainerWithId?.(buildContainer)?.getView?.(buildView) as unknown as { element?: HTMLElement } | undefined)?.element,
+			used: () => { if (this.usedToolWindows.has('Build')) return; this.usedToolWindows.add('Build'); this.layoutStorage?.setItem(usedToolWindowsStorageKey, writeUsedToolWindows(this.layoutStorage.getItem(usedToolWindowsStorageKey), this.workspace.getWorkspace().id, this.usedToolWindows)); },
+			changed: () => this.updateToolButtons(), note: (severity, message) => void this.notifications.notify({ severity, message, priority: 2 /* Only in Notifications */ }),
+			open: (place, keep) => this.editors.openEditor({ resource: URI.parse(place.uri), options: { selection: { startLineNumber: place.line, startColumn: place.column }, preserveFocus: keep, pinned: true } } as Parameters<IEditorService['openEditor']>[0]),
+			show: async focus => { const tool = this.javaToolActions.find(action => action.label === 'Build'); if (focus) { if (!tool?.pressed?.()) await tool?.open?.(); } else if (!tool?.pressed?.()) { if (this.layoutPreferences.get(this.currentMode()) !== 'custom') this.dockPanelAtBottom(); await this.views.openView(buildView, false); this.updateToolButtons(); } setTimeout(() => this.updateToolWindowHeaders(), 300); },
+			hide: () => { const tool = this.javaToolActions.find(action => action.label === 'Build'); if (tool?.pressed?.()) void tool.run?.(); }, settings: () => void this.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'Build, Execution, Deployment > Compiler' }),
+			read: key => this.layoutStorage?.getItem(key) ?? null, write: (key, value) => { try { this.layoutStorage?.setItem(key, value); } catch { /* Keep the current window choice. */ } } });
+		this.disposables.add(this.building);
+		const macroSign = { entry: undefined as { dispose(): void } | undefined };
+		this.disposables.add(connectMacros({ root: this.root, dialogs: Object.assign(this.fileActionsHost(), { focusBack: (previous: HTMLElement | null) => this.focusBack(previous) }), run: (command, ...args) => this.commands.executeCommand(command, ...args), say: (severity, message) => void this.notifications.notify({ severity, message }),
+			menu: (point, label, entries) => { this.closeToolWindowMenu?.(); this.closeToolWindowMenu = showRecordedMenu(this.root, point, label, entries); },
+			// The sign stands after the encoding. A click stops the recording.
+			sign: shown => { macroSign.entry?.dispose(); macroSign.entry = shown ? this.statusbar.addEntry({ name: 'Macro Recording', text: '$(device-camera-video)', ariaLabel: 'A macro is being recorded', tooltip: 'A macro is being recorded. Click to stop.', command: 'rocketbrain.desktop.macro.record' }, 'rocketbrain.macroRecording', 1 /* right */, { location: { id: 'status.editor.encoding', priority: 100.3 }, alignment: 1 }) : undefined; },
+			read: key => this.layoutStorage?.getItem(key) ?? null, write: (key, value) => { try { this.layoutStorage?.setItem(key, value); } catch { /* Keep the macros of this window. */ } } }));
+		this.statusWidgets = connectStatusWidgets({ root: this.root, command: (id, run) => CommandsRegistry.registerCommand(id, (_, ...args: unknown[]) => run(...args)), run: (command, ...args) => this.commands.executeCommand(command, ...args),
+			menu: (point, label, entries) => { this.closeToolWindowMenu?.(); this.closeToolWindowMenu = showRecordedMenu(this.root, point, label, entries); },
+			add: (widget, id) => this.statusbar.addEntry(widget, id, 1 /* right */), visible: id => this.statusbar.isEntryVisible(id), hide: id => this.statusbar.updateEntryVisibility(id, false),
+			saving: () => this.context.getContextKeyValue('rocketbrain.powerSave') === true, focusBack: previous => this.focusBack(previous),
+			read: key => this.layoutStorage?.getItem(key) ?? null, write: (key, value) => { try { this.layoutStorage?.setItem(key, value); } catch { /* Ask for the widgets again in the next window. */ } } });
+		this.disposables.add(this.statusWidgets);
 		this.menuCommands = connectMenuCommands({ root: this.root, run: (command, ...args) => this.commands.executeCommand(command, ...args), say: (message, choices) => void this.notifications.prompt(1, message, choices ?? []), tool: () => this.activeTool(),
 			sides: () => ({ left: this.layout.isVisible(this.sidePart('left')), right: this.layout.isVisible(this.sidePart('right')) }), hideSide: side => { this.layout.setPartHidden(true, this.sidePart(side)); this.keepToolLayout(); },
 			maximize: side => side === 'bottom' ? this.toggleMaximizedPanel() : this.toggleMaximizedSidePart(this.sidePart(side)),
@@ -2735,6 +2763,7 @@ class RocketbrainWorkbench {
 			if (event.affectsSome(toolWindowBarStateKeys)) { this.closeAbsentBuildToolWindows(); this.updateToolButtons(); }
 			if (event.affectsSome(todoTabKeys)) this.updateToolWindowHeaders();
 			if (event.affectsSome(navigationPathKeys)) this.renderNavigationBar();
+			if (event.affectsSome(powerSaveKeys)) this.statusWidgets?.refresh();
 			if (event.affectsSome(boldSourceKeys)) this.root.classList.toggle('rb-database-bold-sources', this.context.getContextKeyValue('rocketbrain.databaseBoldSources') === true);
 			if (event.affectsSome(stateKeys)) {
 				if (event.affectsSome(modeStateKeys)) this.syncFirstRunMode();
@@ -7075,6 +7104,7 @@ class RocketbrainWorkbench {
 	private codeVision!: ReturnType<typeof createCodeVision>;
 	private debugging?: ReturnType<typeof connectDebug>; // The Run and Debug tool windows (rocketbrainDebugConnect.ts).
 	private menuCommands: ReturnType<typeof connectMenuCommands> | undefined; // rocketbrainMenuCommands.ts
+	private statusWidgets: ReturnType<typeof connectStatusWidgets> | undefined;
 	private inspectionWidget: ReturnType<typeof connectInspectionWidget> | undefined; // rocketbrainInspectionWidget.ts
 	// A click on the count of problems opens the Problems window on its File tab, and the next one closes it.
 	private async toggleProblems(): Promise<void> {
@@ -7082,6 +7112,7 @@ class RocketbrainWorkbench {
 		const view = opened ? this.views.getActiveViewWithId?.('workbench.panel.markers.view') as unknown as ProblemsViewLike | null : undefined; if (view) showProblems(view, 'file');
 	}
 	private closeRecentFiles: (() => void) | undefined;
+	private building!: ReturnType<typeof connectBuild>; // The Build tool window (rocketbrainBuildWindow.ts).
 	private finding!: ReturnType<typeof connectFind>; // Find in Files and the Find tool window (rocketbrainFindConnect.ts).
 	private git!: ReturnType<typeof connectGit>; // The Git tool window and the Branches popup (rocketbrainGitBranches.ts).
 	private connectCodeVision(): void {
@@ -10807,7 +10838,7 @@ class RocketbrainWorkbench {
 		const placement = (title: string, value: NavigationBarPlacement): RecordedMenuEntry => ({ title,
 			checked: this.navigationBarPlacement === value,
 			run: () => void this.commands.executeCommand(`rocketbrain.desktop.navigationBar.${value}`) });
-		const rows: RecordedMenuEntry[] = statusBarWidgetRows(this.currentMode() === 'database' ? 'database' : 'java', true)
+		const rows: RecordedMenuEntry[] = statusBarWidgetRows(this.currentMode() === 'database' ? 'database' : 'java', true, this.statusWidgets?.grid)
 			.map(title => {
 				const entry = statusBarWidgetEntries[title], checked = !!entry && this.statusbar.isEntryVisible(entry);
 				return { title, checked, run: entry ? () => this.statusbar.updateEntryVisibility(entry, !checked) : undefined };
@@ -18467,6 +18498,7 @@ class RocketbrainWorkbench {
 				(id, ...args) => this.commands.executeCommand(id, ...args));
 			this.git?.update(button, target?.id === gitLogContainer);
 			this.finding?.update(button, part === Parts.PANEL_PART && target?.label === 'Find');
+			this.building?.update(button, part === Parts.PANEL_PART && target?.label === 'Build');
 			if (!this.runDetachedHost) this.debugging?.update('run', button, target?.id === javaRunContainer);
 			this.debugging?.update('debug', button, target?.id === javaDebugContainer);
 			if (button.parentElement) this.renderProjectViewSwitcher(button.parentElement,
@@ -19319,6 +19351,7 @@ class RocketbrainWorkbench {
 	private updateToolButtons(): void {
 		this.menuCommands?.changed();
 		const live = new Set<string | undefined>(this.debugging?.running().map(item => item.kind === 'run' ? javaRunContainer : javaDebugContainer));
+		if (this.building?.running) live.add(buildView);
 		for (const action of [...this.toolActions, ...this.databaseTopActions, ...this.databaseRunTool ? [this.databaseRunTool] : []]) {
 			action.button?.setAttribute('aria-pressed', String(action.pressed?.() === true));
 			action.button?.classList.toggle('rb-tool-live', live.has(action.dragTarget?.id));

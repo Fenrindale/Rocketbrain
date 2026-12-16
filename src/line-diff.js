@@ -5,13 +5,14 @@
 const split = text => text === '' ? [] : text.replace(/\r\n?/gu, '\n').replace(/\n$/u, '').split('\n');
 const MOST_STEPS = 2000;
 
+const exactly = (one, other) => one === other;
 /** The blocks that differ: [{ from, to, left, right }], lines from..to of the old text became left..right of the new one; the ends are not included. */
-function lineChanges(before, after) {
+function lineChanges(before, after, equal = exactly) {
   let start = 0, endBefore = before.length, endAfter = after.length;
-  while (start < endBefore && start < endAfter && before[start] === after[start]) start++;
-  while (endBefore > start && endAfter > start && before[endBefore - 1] === after[endAfter - 1]) { endBefore--; endAfter--; }
+  while (start < endBefore && start < endAfter && equal(before[start], after[start])) start++;
+  while (endBefore > start && endAfter > start && equal(before[endBefore - 1], after[endAfter - 1])) { endBefore--; endAfter--; }
   if (start === endBefore && start === endAfter) return [];
-  const a = before.slice(start, endBefore), b = after.slice(start, endAfter), same = common(a, b), blocks = [];
+  const a = before.slice(start, endBefore), b = after.slice(start, endAfter), same = common(a, b, equal), blocks = [];
   let x = 0, y = 0;
   for (const [i, j] of [...same, [a.length, b.length]]) {
     if (i > x || j > y) blocks.push({ from: start + x, to: start + i, left: start + y, right: start + j });
@@ -20,7 +21,7 @@ function lineChanges(before, after) {
   return blocks;
 }
 // The pairs of equal lines on a shortest way from one text to the other (Myers). Texts with very little in common count as changed as a whole.
-function common(a, b) {
+function common(a, b, equal) {
   // reach[k + d]: how far the diagonal k comes with d changes.
   const steps = Math.min(a.length + b.length, MOST_STEPS), trace = [];
   const down = (seen, d, k) => k === -d || k !== d && seen[k - 1 + d - 1] < seen[k + 1 + d - 1];
@@ -29,7 +30,7 @@ function common(a, b) {
     const seen = trace[d - 1], reach = new Int32Array(2 * d + 1).fill(-1);
     for (let k = -d; k <= d; k += 2) {
       let x = d === 0 ? 0 : down(seen, d, k) ? seen[k + 1 + d - 1] : seen[k - 1 + d - 1] + 1;
-      while (x < a.length && x - k < b.length && a[x] === b[x - k]) x++;
+      while (x < a.length && x - k < b.length && equal(a[x], b[x - k])) x++;
       reach[k + d] = x;
       if (x >= a.length && x - k >= b.length) { last = d; break; }
     }

@@ -75,7 +75,7 @@ test('the recorded pages have one id each and rows that stay inside the original
 });
 
 test('both modes list the recorded pages, and rows without a setting behind them are disabled', async () => {
-  for (const [mode, pages] of [['intellij', ['Build, Execution, Deployment > Compiler', 'Tools > Startup Tasks', 'Version Control > GitLab', 'Backup and Sync']],
+  for (const [mode, pages] of [['intellij', ['Build, Execution, Deployment > Compiler > Validation', 'Tools > Startup Tasks', 'Version Control > GitLab', 'Backup and Sync']],
     ['datagrip', ['Tools > Rsync', 'Tools > Build Tools', 'Tools > Web Browsers and Preview', 'Backup and Sync']]]) for (const name of pages) {
     const view = await open(mode, name);
     assert.equal(view.heading(), name.replaceAll(' > ', ' › '));

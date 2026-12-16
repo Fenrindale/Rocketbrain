@@ -349,8 +349,8 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
       if (!preview) return { error: 'The window was closed.' };
       try { return { text: statements(preview(String(name))) }; } catch (error) { return { error: error.message }; }
     } };
-  // Not a command: the data sources, for the other windows that work on them.
-  return Object.defineProperty(actions, 'places', { value: places });
+  // Not commands: the data sources, for the other windows that work on them, and the Export Data window of a grid.
+  return Object.defineProperties(actions, { places: { value: places }, exportGrid: { value: transfer.exportGrid } });
 }
 
 function registerTreeObjects(context, vscode, dependencies) {

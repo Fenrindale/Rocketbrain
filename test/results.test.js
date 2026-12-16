@@ -18,7 +18,6 @@ async function showResultAs(page, mode) {
   if (mode === 'chart') return press('Switch to Chart');
   if (mode === 'record') return press('Record View');
   if (mode === 'map') return press('Show Geo Viewer');
-  if (mode === 'compare') return press('Compare Data');
   await press('View as');
   const menu = page.getByRole('menu', { name: 'View as' });
   if (mode === 'transpose') return menu.getByRole('menuitemcheckbox', { name: 'Transpose', exact: true }).click();
@@ -1115,41 +1114,11 @@ test('actual result Webview renders database values as text and routes history/c
     await page.getByRole('button', { name: 'TSV', exact: true }).click();
     await page.getByRole('menu', { name: 'Data Extractors' }).getByRole('menuitemradio', { name: 'CSV', exact: true }).first().click();
     assert.equal(await page.getByRole('button', { name: 'CSV', exact: true }).isVisible(), true);
-    // Export Data opens DataGrip's dialog: CSV without a header row by default, options that change the preview,
-    // a file name under the home folder and Export to File, Cancel and Copy to Clipboard.
+    // Export Data asks the workbench's window, which gets the result.
+    const exported = []; host.exportGrid = grid => { exported.push(grid); };
     await page.getByRole('button', { name: 'Export Data…' }).click();
-    const exportDialog = page.getByRole('dialog', { name: 'Export Data' });
-    assert.equal(await exportDialog.isVisible(), true);
-    assert.equal(await page.getByLabel('Extractor:').evaluate(element => element === document.activeElement), true);
-    assert.equal(await page.getByLabel('Extractor:').inputValue(), 'csv');
-    assert.equal(await page.getByLabel('Source:').inputValue(), 'Result ' + firstId);
-    assert.deepEqual(await page.locator('#export-data-options input').evaluateAll(inputs => inputs.map(input =>
-      input.parentElement.textContent.trim() + (input.checked ? ' on' : ' off'))), ['Transpose off', 'Add column header off', 'Add row header off']);
-    assert.deepEqual(await page.locator('#export-data-buttons button').evaluateAll(buttons => buttons.map(button =>
-      (button.getAttribute('aria-label') || button.textContent) + (button.disabled ? ' (disabled)' : ''))),
-    ['Help (disabled)', 'Export to File', 'Cancel', 'Copy to Clipboard']);
-    assert.match(await page.getByLabel('Output file:').inputValue(), /[\\/]result\.csv$/);
-    const preview = page.locator('#export-data-preview');
-    await page.waitForFunction(() => document.querySelector('#export-data-preview').textContent.startsWith('"<img'));
-    await page.getByRole('checkbox', { name: 'Add column header' }).check();
-    await page.waitForFunction(() => document.querySelector('#export-data-preview').textContent.startsWith('"<svg onload=""window.__xss=true"">column</svg>",nullable,details,formula\n'));
-    await page.getByRole('checkbox', { name: 'Transpose' }).check();
-    await page.waitForFunction(() => document.querySelector('#export-data-preview').textContent.startsWith('Value (1)\n'));
-    await page.getByRole('checkbox', { name: 'Transpose' }).uncheck();
-    await page.keyboard.press('Escape');
-    assert.equal(await exportDialog.isVisible(), false);
-    assert.equal(await page.getByRole('button', { name: 'Export Data…' }).evaluate(element => element === document.activeElement), true);
-    await page.getByRole('button', { name: 'Export Data…' }).click();
-    assert.equal(await page.getByRole('checkbox', { name: 'Add column header' }).isChecked(), false);
-    await page.getByRole('button', { name: 'Export to File' }).click();
     await page.waitForFunction(id => window.__completed.some(message => message.type === 'exportData' && message.id === id), firstId);
-    assert.equal(await exportDialog.isVisible(), false);
-    assert.equal(await preview.isVisible(), false);
-    assert.equal(writes.length, 1);
-    assert.match(writes[0].uri, /[\\/]result\.csv$/);
-    assert.ok(writes[0].text.includes('comma, and ""quoted"" text'));
-    assert.ok(writes[0].text.includes(longText.split('\n')[0]));
-    assert.ok(writes[0].text.endsWith(',=1+1\n'));
+    assert.deepEqual(exported.map(({ name, shown, table, rows }) => [name, shown, table, rows.length]), [['result', `Result ${firstId}`, 'MY_TABLE', firstResult.rows.length]]);
   });
 
   await t.test('the grid toolbar and cell menu act on the current cell and captured row', async () => {
@@ -1228,46 +1197,13 @@ test('actual result Webview renders database values as text and routes history/c
     await width.fill('260');
     await width.press('Tab');
     await page.getByRole('button', { name: 'Move column 2 earlier' }).click();
-    assert.deepEqual(await page.locator('#grid thead th').allTextContents(), ['#', 'formula', 'nullable', heading]);
+    assert.deepEqual(await page.locator('#grid thead th').allTextContents(), ['', 'formula', 'nullable', heading]);
     assert.equal(await page.locator('th.result-pinned').evaluate(cell => cell.getBoundingClientRect().width), 260);
     const before = await page.locator('th.result-pinned').evaluate(cell => cell.getBoundingClientRect().left);
     await page.locator('#grid').evaluate(grid => { grid.scrollLeft = 200; });
     assert.equal(await page.locator('th.result-pinned').evaluate(cell => cell.getBoundingClientRect().left), before);
     await page.locator('#result-column-cancel').click();
 
-    const exportWith = async (extractor, check) => {
-      await page.getByRole('button', { name: 'Export Data…' }).click();
-      await page.getByLabel('Extractor:').selectOption(extractor);
-      await check?.();
-      await page.getByRole('button', { name: 'Export to File' }).click();
-      await page.waitForFunction(value => window.__completed.some(message => message.type === 'exportData' && message.extractor === value), extractor);
-      return writes.at(-1);
-    };
-    const jsonFile = await exportWith('json', async () => {
-      await page.waitForFunction(() => document.querySelector('#export-data-preview').textContent.startsWith('[\n  {'));
-      assert.equal(await page.locator('#export-data-options input').count(), 0);
-      assert.match(await page.getByLabel('Output file:').inputValue(), /[\\/]result\.json$/);
-    });
-    assert.match(jsonFile.uri, /[\\/]result\.json$/);
-    assert.deepEqual(JSON.parse(jsonFile.text), firstResult.rows.map(row => Object.fromEntries(firstResult.columns.map((name, index) => [name, row[index]]))));
-    const workbookFile = await exportWith('xlsx', async () => {
-      assert.equal(await page.locator('#export-data-preview').textContent(), 'The file is binary, so there is nothing to show here.');
-      assert.equal(await page.getByRole('button', { name: 'Copy to Clipboard' }).isDisabled(), true);
-      assert.deepEqual(await page.locator('#export-data-options input').evaluateAll(inputs => inputs.map(input =>
-        input.parentElement.textContent.trim() + (input.disabled ? ' (disabled)' : ''))), ['Transpose', 'Output query to separate sheet (disabled)']);
-    });
-    assert.match(workbookFile.uri, /[\\/]result\.xlsx$/);
-    assert.equal(workbookFile.data.readUInt32LE(), 0x04034b50);
-    const insertFile = await exportWith('insert', async () => {
-      await page.waitForFunction(() => document.querySelector('#export-data-preview').textContent.includes('INSERT INTO MY_TABLE ('));
-      assert.deepEqual(await page.locator('#export-data-options input').evaluateAll(inputs => inputs.map(input =>
-        input.parentElement.textContent.trim() + (input.disabled ? ' (disabled)' : ''))),
-      ['Computed (disabled)', 'Generated (disabled)', 'Add table definition (DDL) (disabled)']);
-    });
-    assert.match(insertFile.uri, /[\\/]result\.sql$/);
-    assert.ok(insertFile.text.includes('INSERT INTO MY_TABLE ('));
-    assert.equal(await page.getByLabel('Extractor:').evaluate(select => [...select.options].filter(option => !option.disabled)
-      .map(option => option.textContent).join(', ')), 'SQL Inserts, SQL Updates, Where Clause, Excel (xlsx), CSV, TSV, Pipe-separated, Semicolon-separated, CSV, HTML (groovy), JSON, Markdown, One-row, Pretty, Python-DataFrame, SQL-Insert-Multirow, SQL-Insert-Statements, XML');
     await page.locator('#result-columns').click();
     await page.locator('#result-column-reset').click();
     await page.locator('#result-column-restore-order').click();
@@ -1284,7 +1220,7 @@ test('actual result Webview renders database values as text and routes history/c
     await page.locator('#result-column-search').fill('details');
     assert.equal(await dialog.getByRole('option').count(), 1);
     await dialog.getByRole('button', { name: 'Hide Matching' }).click();
-    assert.deepEqual(await grid.locator('thead th').allTextContents(), ['#', heading, 'nullable', 'formula']);
+    assert.deepEqual(await grid.locator('thead th').allTextContents(), ['', heading, 'nullable', 'formula']);
     assert.equal(await page.locator('#result-columns').evaluate(element => element.classList.contains('has-hidden-columns')), true);
     await dialog.getByRole('button', { name: 'Show Matching' }).click();
     const detail = dialog.getByRole('option', { name: 'details' });
@@ -1294,13 +1230,13 @@ test('actual result Webview renders database values as text and routes history/c
     assert.equal(clipboard, 'details');
     await detail.focus();
     await page.keyboard.press('Alt+ArrowUp');
-    assert.deepEqual(await grid.locator('thead th').allTextContents(), ['#', heading, 'details', 'nullable', 'formula']);
+    assert.deepEqual(await grid.locator('thead th').allTextContents(), ['', heading, 'details', 'nullable', 'formula']);
     await dialog.getByRole('button', { name: 'Restore Original Column Order' }).click();
     await dialog.getByRole('button', { name: 'Hide Matching' }).click();
     await detail.focus();
     await page.keyboard.press('Enter');
     assert.equal(await dialog.isVisible(), false);
-    assert.deepEqual(await grid.locator('thead th').allTextContents(), ['#', heading, 'nullable', 'details', 'formula']);
+    assert.deepEqual(await grid.locator('thead th').allTextContents(), ['', heading, 'nullable', 'details', 'formula']);
 
     await grid.locator('thead th').nth(2).click({ button: 'right' });
     const menu = page.getByRole('menu', { name: 'Column header actions' });
@@ -1324,7 +1260,7 @@ test('actual result Webview renders database values as text and routes history/c
     await page.keyboard.press('Control+F12');
     assert.equal(await dialog.isVisible(), true);
     await dialog.getByRole('button', { name: 'Close Manage Columns' }).click();
-    await page.setViewportSize({ width: 360, height: 800 });
+    await page.setViewportSize({ width: 430, height: 800 });
     await page.locator('#result-columns').click();
     await dialog.getByRole('checkbox', { name: `Pin column 1 ${heading}` }).check();
     assert.equal(await dialog.getByRole('checkbox', { name: 'Pin column 2 nullable' }).isDisabled(), true);
@@ -1589,6 +1525,108 @@ test('actual result Webview renders database values as text and routes history/c
     assert.equal(await cell.and(page.locator('[tabindex="0"]')).count(), 1);
   });
 
+  await t.test('a grid selects rows times columns with the mouse and the keys, as DataGrip does', async () => {
+    const id = host.begin('SELECT c, a, b, d FROM grid_selection', 'Selection fixture');
+    const numbers = { type: 8, characterSet: 63 };
+    host.finish(id, { columns: ['c', 'a', 'b', 'd'], fields: [numbers, numbers, { type: 253, characterSet: 45 }, numbers],
+      rows: [['10', '1', 'x', '5'], ['20', '2', 'y', '6'], ['30', '3', 'z', '7'], ['40', '4', 'w', '8']], rowCount: 4, durationMs: 1 });
+    await lastPost;
+    const grid = page.locator('#grid'), corner = grid.locator('th.row-number'), head = column => grid.locator('thead th').nth(column);
+    const rowHead = row => grid.locator('tbody tr').nth(row - 1).locator('td.row-number'), cell = (row, column) => grid.locator('tbody tr').nth(row - 1).locator('td').nth(column);
+    // What the status bar is told: the sum, how many cells in how many rows, and the place; and what is filled on screen.
+    const sees = async (value, count, rows, place, label) => {
+      const wanted = [value, count, rows, ...place].join();
+      await page.waitForFunction(wanted => window.__gridSeen() === wanted, wanted, { timeout: 3000 }).catch(async () => assert.equal(await page.evaluate(() => window.__gridSeen()), wanted, label));
+      const filled = await grid.evaluate(grid => { const table = grid.querySelector('table'); return grid.querySelectorAll(table.classList.contains('result-grid-ranged') ? 'td.result-cell-range-selected' : 'td.result-cell-selected').length; });
+      assert.equal(filled, count, label);
+    };
+    await page.evaluate(() => { window.__gridSeen = () => { const status = window.__completed.findLast(message => message.type === 'gridStatus')?.status; return status && [status.value, status.cells, status.rows, status.row, status.column].join(); }; });
+    const nothing = ['Not enough values', 0, 0, [0, 0]];
+    const run = async steps => { for (const [label, act, ...seen] of steps) { await act(); await sees(...seen, label); } };
+    const key = name => () => page.keyboard.press(name), press = (target, ...modifiers) => () => target.click({ modifiers });
+    assert.deepEqual(await cell(1, 1).evaluate(cell => [getComputedStyle(cell).textAlign, cell.classList.contains('numeric')]), ['right', true], 'numbers that arrive as text stand at the right end too');
+    assert.equal(await cell(1, 3).evaluate(cell => cell.classList.contains('numeric')), false);
+    await run([
+      ['a cell', press(cell(1, 1)), '10', 1, 1, [1, 1]],
+      ['Shift+Right', key('Shift+ArrowRight'), '11', 2, 1, [1, 1]],
+      ['Shift+Down', key('Shift+ArrowDown'), '33', 4, 2, [1, 1]],
+      ['Left', key('ArrowLeft'), '20', 1, 1, [2, 1]],
+      ['Ctrl+A', key('Control+a'), '136', 16, 4, [1, 1]],
+      ['Down after Ctrl+A', key('ArrowDown'), '30', 1, 1, [3, 1]],
+      ['Shift+End', key('Shift+End'), '40', 4, 1, [3, 1]],
+      ['Home', key('Home'), '30', 1, 1, [3, 1]],
+      ['Ctrl+End', key('Control+End'), '40', 1, 1, [4, 1]],
+      ['Ctrl+Home', key('Control+Home'), '10', 1, 1, [1, 1]],
+      ['PageDown', key('PageDown'), '40', 1, 1, [4, 1]],
+      ['Shift+PageUp', key('Shift+PageUp'), '100', 4, 4, [1, 1]],
+      ['a cell again', press(cell(3, 2)), '3', 1, 1, [3, 2]],
+      ['Shift+click back', press(cell(1, 1), 'Shift'), '66', 6, 3, [1, 1]],
+      ['Down goes from the cell clicked last', key('ArrowDown'), '20', 1, 1, [2, 1]],
+      ['another', press(cell(1, 1)), '10', 1, 1, [1, 1]],
+      ['Ctrl+click joins row and column', press(cell(3, 2), 'Control'), '44', 4, 2, [1, 1]],
+      ['Shift+click starts from there', press(cell(4, 3), 'Shift'), '7', 4, 2, [3, 2]],
+      ['a cell', press(cell(3, 2)), '3', 1, 1, [3, 2]],
+      ['join', press(cell(1, 1), 'Control'), '44', 4, 2, [1, 1]],
+      ['Ctrl+click again takes away', press(cell(1, 1), 'Control'), '3', 1, 1, [3, 2]],
+      ['Right goes from the cell clicked last', key('ArrowRight'), '1', 1, 1, [1, 2]],
+      ['a row number', press(rowHead(2)), '28', 4, 1, [2, 1]],
+      ['Shift+click a row number', press(rowHead(4), 'Shift'), '120', 12, 3, [2, 1]],
+      ['Ctrl+click a row number', press(rowHead(1), 'Control'), '136', 16, 4, [1, 1]],
+      ['and again', press(rowHead(3), 'Control'), '96', 12, 3, [1, 1]],
+      ['a row number', press(rowHead(2)), '28', 4, 1, [2, 1]],
+      ['Shift+Down takes the next row', key('Shift+ArrowDown'), '68', 8, 2, [2, 1]],
+      ['a row number', press(rowHead(2)), '28', 4, 1, [2, 1]],
+      ['Shift+Right leaves the first column', key('Shift+ArrowRight'), '8', 3, 1, [2, 2]],
+      ['a column head', press(head(1)), '100', 4, 4, [1, 1]],
+      ['Shift+click a head', press(head(3), 'Shift'), '110', 12, 4, [1, 1]],
+      ['Ctrl+click a head', press(head(2), 'Control'), '100', 8, 4, [1, 1]],
+      ['a column head', press(head(1)), '100', 4, 4, [1, 1]],
+      ['Ctrl+click the only one', press(head(1), 'Control'), ...nothing],
+      ['a column head', press(head(1)), '100', 4, 4, [1, 1]],
+      ['Shift+Right', key('Shift+ArrowRight'), '110', 8, 4, [1, 1]],
+      ['Down leaves one cell', key('ArrowDown'), '2', 1, 1, [2, 2]],
+      ['the corner', press(corner), '136', 16, 4, [1, 1]],
+      ['Shift+Up', key('Shift+ArrowUp'), '84', 12, 3, [1, 1]],
+      ['the corner', press(corner), '136', 16, 4, [1, 1]],
+      ['the corner again', press(corner), ...nothing],
+      ['a cell', press(cell(3, 2)), '3', 1, 1, [3, 2]],
+      ['Shift+Space', key('Shift+Space'), '40', 4, 1, [3, 1]],
+      ['Right', key('ArrowRight'), '3', 1, 1, [3, 2]],
+      ['Ctrl+Space', key('Control+Space'), '10', 4, 4, [1, 2]],
+      ['Down', key('ArrowDown'), '2', 1, 1, [2, 2]],
+      ['Ctrl+W, the column', key('Control+w'), '10', 4, 4, [1, 2]],
+      ['Ctrl+W, the row', key('Control+w'), '28', 4, 1, [2, 1]],
+      ['Ctrl+W, everything', key('Control+w'), '136', 16, 4, [1, 1]],
+      ['Ctrl+Shift+W, the row', key('Control+Shift+w'), '28', 4, 1, [2, 1]],
+      ['Ctrl+Shift+W, the column', key('Control+Shift+w'), '10', 4, 4, [1, 2]],
+      ['Ctrl+Shift+W, the cell', key('Control+Shift+w'), '2', 1, 1, [2, 2]],
+      ['a cell', press(cell(1, 1)), '10', 1, 1, [1, 1]],
+      ['dragging over cells', () => cell(2, 2).hover().then(() => page.mouse.down()).then(() => cell(3, 3).hover()).then(() => cell(4, 4).hover()).then(() => page.mouse.up()), '30', 9, 3, [2, 2]],
+      ['dragging over row numbers', () => rowHead(3).hover().then(() => page.mouse.down()).then(() => rowHead(2).hover()).then(() => page.mouse.up()), '68', 8, 2, [2, 1]],
+      ['moving without the button does nothing', () => cell(1, 1).hover(), '68', 8, 2, [2, 1]]
+    ]);
+    assert.equal(await page.evaluate(() => String(getSelection())), '', 'dragging selects no text');
+    assert.equal(await grid.locator('tr.result-row-selected[aria-selected="true"]').count(), 2);
+    // Drawing the grid again keeps what is selected; the menu opened inside of it too.
+    host.editState(id, { editMessage: 'Drawn again' });
+    await lastPost;
+    await sees('68', 8, 2, [2, 1], 'drawn again');
+    await cell(3, 2).click({ button: 'right' });
+    await page.locator('#result-cell-menu').waitFor();
+    await page.keyboard.press('Escape');
+    await sees('68', 8, 2, [2, 1], 'a menu inside of the selection');
+    // Several columns are copied with the chosen data extractor, one column as one value a line.
+    const record = host.history.find(entry => entry.id === id), { revision } = record.chart;
+    await cell(1, 2).click();
+    await cell(3, 1).click({ modifiers: ['Control'] });
+    await page.keyboard.press('Control+c');
+    await page.waitForFunction(id => window.__completed.some(message => message.id === id && message.type === 'copySelection' && message.columns), id);
+    assert.deepEqual(await page.evaluate(id => { const { rows, columns } = window.__completed.findLast(message => message.id === id && message.type === 'copySelection'); return { rows, columns }; }, id), { rows: [0, 2], columns: [0, 1] });
+    assert.equal(clipboard, '10,1\n30,3');
+    await assert.rejects(host.copySelection(record, { revision, rows: [0], columns: [4] }), /Choose rows and columns/);
+    await assert.rejects(host.copySelection(record, { revision, rows: [0, 0], columns: [1, 2] }), /Choose rows and columns/);
+  });
+
   await t.test('Windows grid shortcuts and revision-zero Documentation keep staged cells available', async () => {
     const catalogIdentity = { connection: 'grid-keys', database: 'sample', epoch: 1 };
     const id = host.begin('SELECT id, label, note FROM grid_keys', 'Grid shortcuts', { readOnly: false, catalogIdentity });
@@ -1620,7 +1658,7 @@ test('actual result Webview renders database values as text and routes history/c
 
     await edited('one', 'label').press('Control+g');
     const rowPicker = page.locator('#result-row-picker[open]');
-    await rowPicker.locator('input').fill('3:2');
+    await rowPicker.locator('input').fill('2:3');
     await keyboard.press('Control+Enter');
     assert.equal(await rowPicker.isVisible(), true);
     await keyboard.press('Enter');
@@ -1938,7 +1976,7 @@ test('actual result Webview renders database values as text and routes history/c
     host.finish(reopened, { ...sample, columns: reordered, rows: [['new', 'original', 1, 'First']],
       edit: { ...sample.edit, modelId: 'model-b', rowIds: ['other'], columns: reordered.map(name => allColumns.find(column => column.name === name) || { name, type: 'text' }) } });
     await lastPost;
-    assert.deepEqual(await page.locator('thead th').allTextContents(), ['#', 'label', 'id', 'extra']);
+    assert.deepEqual(await page.locator('thead th').allTextContents(), ['', 'label', 'id', 'extra']);
     assert.equal(await page.locator('th.result-pinned').evaluate(cell => cell.getBoundingClientRect().width), 245);
   });
 
@@ -2072,34 +2110,14 @@ test('actual result Webview renders database values as text and routes history/c
     assert.equal(review.changes.updates[1].values.body.text, 'new\r\ntext\r\n');
   });
 
-  await t.test('compare pairs captured columns and stages only selected changed matching destination rows', async () => {
-    const source = host.begin('SELECT number, new_text FROM changes', 'Source result');
-    host.finish(source, { columns: ['number', 'new_text'], fields: [{ type: 3 }, { type: 253 }],
-      rows: [[1, 'changed'], [2, 'same'], [3, 'source only']], rowCount: 3, durationMs: 1 });
-    const target = host.begin('SELECT id, label FROM example', 'Destination result', { readOnly: false });
-    host.finish(target, { columns: ['id', 'label'], rows: [[1, 'original'], [2, 'same']], rowCount: 2, durationMs: 1,
-      edit: { modelId: 'compare-model', table: 'example', canEdit: true, rowIds: ['left-a', 'left-b'],
-        columns: [{ name: 'id', kind: 'integer', type: 'int', primaryKey: true }, { name: 'label', kind: 'text', type: 'varchar(60)', editable: true, nullable: true }] } });
-    await lastPost;
-    await page.getByRole('tab', { name: `Result ${target}`, exact: true }).click();
-    await showResultAs(page, 'compare');
-    await page.locator('#compare-source').selectOption(String(source));
-    await page.getByRole('button', { name: 'Add Column Pair' }).click();
-    await page.getByRole('checkbox', { name: 'Match key 1' }).check();
-    await page.getByRole('button', { name: 'Add Column Pair' }).click();
-    await page.getByRole('button', { name: 'Compare Captured Rows' }).click();
-    await page.locator('.comparison-data tbody tr').last().waitFor();
-    assert.match(await page.locator('#compare-status').textContent(), /1 equal.*1 different.*0 destination only.*1 source only/);
-    assert.equal(await page.locator('.comparison-data tbody input').count(), 1);
-    await page.locator('.comparison-data summary').click();
-    assert.deepEqual(await page.locator('.comparison-values pre').allTextContents(), ['"original"', '"changed"']);
-    await page.getByRole('checkbox', { name: 'Stage comparison row 1' }).check();
-    await page.getByRole('button', { name: 'Stage Selected Updates' }).click();
-    await page.locator('.modified').waitFor();
-    assert.equal(await page.locator('.modified').textContent(), 'changed');
-    assert.equal(await page.locator('#result-view').inputValue(), 'grid');
-    assert.equal(await page.locator('tbody tr').count(), 2);
-    assert.equal(await page.locator('#review').isEnabled(), true);
+  await t.test('Compare Data asks the extension, which knows the open grids', async () => {
+    const one = host.begin('SELECT number FROM changes', 'Source result'); host.finish(one, { columns: ['number', 'new_text'], rows: [[1, 'changed'], [2, null]], rowCount: 2, durationMs: 1 });
+    const other = host.begin('SELECT id FROM example', 'Other result'); host.finish(other, { columns: ['id'], rows: [[1]], rowCount: 1, durationMs: 1 });
+    await lastPost; await page.getByRole('tab', { name: `Result ${one}`, exact: true }).click();
+    const asked = []; host.compareData = id => { asked.push(id); }; await page.getByRole('button', { name: 'Compare Data', exact: true }).click();
+    for (let turn = 0; turn < 40 && !asked.length; turn++) await page.waitForTimeout(25);
+    assert.deepEqual(asked, [one]); const grids = host.comparableGrids(), own = grids.find(({ id }) => id === one); assert.ok(grids.some(({ id }) => id === other));
+    assert.equal(own.name, `Result ${one}`); assert.deepEqual(own.read(), { columns: ['number', 'new_text'], rows: [[1, 'changed'], [2, null]], numeric: [0] });
   });
 
   await t.test('the Database Output result toolbar follows DataGrip: order, View as, Options, Coloring, tab menu and keys', async () => {
@@ -2910,8 +2928,8 @@ test('actual result Webview renders database values as text and routes history/c
     await keyboard.press('Shift+Space');
     await keyboard.press('Control+Alt+z');
     assert.equal(await grid.locator('tbody tr').count(), 3);
-    // The reverted new row is gone; the focus stays in the grid on the same column of the last row.
-    assert.equal(await cell(2, 1).evaluate(element => element === document.activeElement), true);
+    // The reverted new row is gone; the focus stays in the grid on the last row, in the first column, where Shift+Space had put it.
+    assert.equal(await cell(2, 0).evaluate(element => element === document.activeElement), true);
     await cell(2, 2).click();
     await keyboard.press('Control+d');
     assert.equal(await grid.locator('tbody tr').count(), 4);
@@ -2955,6 +2973,35 @@ test('actual result Webview renders database values as text and routes history/c
     await page.waitForFunction(resultId => window.__completed.some(message => message.id === resultId &&
       message.type === 'copyAggregate'), id);
     assert.equal(clipboard, '30');
+
+    // The status bar hears of the selection: the chosen aggregate, how much is selected and the cell it began with.
+    const told = async (aggregator, value, place, cells = 1, rows = 1) => {
+      await page.waitForFunction(text => { const last = window.__completed.findLast(message => message.type === 'gridStatus')?.status; return last && [last.aggregator, last.value, last.row, last.column, last.cells, last.rows].join() === text; },
+        [aggregator, value, place, cells, rows].join(), { timeout: 5000 }).catch(async () => assert.deepEqual(await page.evaluate(() => window.__completed.findLast(message => message.type === 'gridStatus')?.status), [aggregator, value, place, cells, rows]));
+    };
+    await told('SUM', '30', [1, 3]);
+    await cell(2, 2).click({ modifiers: ['Shift'] });
+    await told('SUM', '60', [1, 3], 3, 3);
+    const act = action => page.evaluate(action => window.postMessage({ type: 'gridStatusAction', action }, '*'), action);
+    await act('AVG');
+    await told('AVG', '20', [1, 3], 3, 3);
+    await act('COEFFICIENT_OF_VARIATION');
+    await told('COEFFICIENT_OF_VARIATION', '40.82%', [1, 3], 3, 3);
+    await cell(1, 1).click();
+    await told('COEFFICIENT_OF_VARIATION', 'Not enough values', [2, 2]);
+    await keyboard.press('Shift+Space');
+    await act('SUM');
+    await told('SUM', '12', [2, 1], 3, 1);
+    // Go to Row reads row:column. Either may be left out, a number past the end is the last one, and other text goes nowhere.
+    const focusedCell = () => page.evaluate(() => [document.activeElement.closest('tr')?.sectionRowIndex, document.activeElement.cellIndex]);
+    for (const [text, place] of [['3:1', [2, 1]], ['1', [0, 1]], [':3', [0, 3]], ['99:99', [2, 3]], ['x', [2, 3]], [' 2 : 2 ', [1, 2]]]) {
+      await act('goToRow');
+      await page.locator('#result-row-picker[open]').waitFor();
+      assert.equal(await page.locator('#result-row-choice').inputValue(), '');
+      await page.locator('#result-row-choice').fill(text);
+      await page.getByRole('dialog', { name: 'Go to Row' }).getByRole('button', { name: 'OK' }).click();
+      assert.deepEqual(await focusedCell(), place, text);
+    }
     await cell(0, 1).click();
     await keyboard.press('Shift+Enter');
     assert.equal(await page.locator('#cell-value-dialog').evaluate(dialog => dialog.open), true);

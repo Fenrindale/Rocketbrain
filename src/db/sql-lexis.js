@@ -181,6 +181,13 @@ function describeStatement(sql, dialect) {
   return { sql, first, mayWrite: !reads, ...(scope && !scope.hasWhere && { unboundedDml: scope }) };
 }
 
+/** Whether a statement gives rows and changes nothing, so that it can be run once more. REPLACE(…) and INSERT(…) are functions there. */
+function readsRows(sql, dialect) {
+  const all = words(sql, dialect), writes = ({ word, end }, at) => ['OUTFILE', 'DUMPFILE'].includes(word) ||
+    ['INSERT', 'UPDATE', 'DELETE', 'REPLACE', 'MERGE'].includes(word) && all[at - 1]?.word !== 'FOR' && !/^\s*\(/u.test(sql.slice(end));
+  return ['SELECT', 'WITH', 'TABLE', 'VALUES', 'SHOW', 'DESCRIBE', 'DESC'].includes(all[0]?.word) && !all.some(writes);
+}
+
 /** Puts the text given for each placeholder in its place as it is; one without a text becomes NULL. */
 function withParameters(sql, dialect, value) {
   let out = '', from = 0;
@@ -200,4 +207,4 @@ function countRows(sql, dialect) {
   return `SELECT COUNT(*) FROM (${(order >= 0 && !limited ? text.slice(0, top[order].start) : text).trim()}) t`;
 }
 
-module.exports = { TRAITS, countRows, lexemeAt, createBody, batchEnd, driverText, words, unfilteredChange, describeStatement, parameters, parameterContext, withParameters };
+module.exports = { TRAITS, countRows, lexemeAt, createBody, batchEnd, driverText, words, unfilteredChange, describeStatement, readsRows, parameters, parameterContext, withParameters };

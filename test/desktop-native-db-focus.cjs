@@ -110,7 +110,7 @@ async function exerciseGridKeys(page, frame, config, step) {
   const picker = frame.locator('#result-row-picker[open]');
   await picker.waitFor({ timeout: 10000 });
   assert.equal(await quickInput(page).isVisible(), false);
-  await picker.locator('input').fill('3:2');
+  await picker.locator('input').fill('2:3');
   await page.keyboard.press('Control+Enter');
   assert.equal(await picker.isVisible(), true);
   await page.keyboard.press('Enter');

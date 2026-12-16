@@ -400,6 +400,8 @@ const newBindings = [
   ['ctrl+f5', 'rocketbrain.desktop.findWindow.rerun', workspace + ' && !inQuickInput && focusedView == rocketbrain.java.findResults'],
   ['ctrl+alt+shift+f7', 'rocketbrain.desktop.findWindow.settings', workspace + ' && !inQuickInput && focusedView == rocketbrain.java.findResults'],
   ['ctrl+alt+down', 'rocketbrain.desktop.findWindow.next', workspace + ' && !inQuickInput && !terminalFocus && view.rocketbrain.java.findResults.visible'],
+  ['ctrl+alt+down', 'rocketbrain.desktop.build.next', workspace + ' && !inQuickInput && !terminalFocus && view.rocketbrain.java.buildOutput.visible'],
+  ['ctrl+alt+up', 'rocketbrain.desktop.build.previous', workspace + ' && !inQuickInput && !terminalFocus && view.rocketbrain.java.buildOutput.visible'],
   ['ctrl+alt+up', 'rocketbrain.desktop.findWindow.previous', workspace + ' && !inQuickInput && !terminalFocus && view.rocketbrain.java.findResults.visible'],
   ['alt+f7', 'editor.action.referenceSearch.trigger', editor + ' && editorHasReferenceProvider && !(editorLangId == java || editorLangId == kotlin)'],
   ['ctrl+alt+f7', 'rocketbrain.java.showUsagesPopup', editorJava + ' && isWorkspaceTrusted && workspaceFolderCount > 0 && !rocketbrain.java.usagePopupVisible'],
@@ -478,7 +480,7 @@ const newBindings = [
   ['ctrl+f2', 'rocketbrain.connections.disconnectSelectedSource', savedSource],
   ['ctrl+f2', 'rocketbrain.cancelQuery', databaseWorkspace + ' && rocketbrain.sqlToolbarCanCancel && editorLangId == sql && ' + editorFocus],
   ['ctrl+f9', 'rocketbrain.java.workbench.build', javaWorkspace],
-  ['ctrl+shift+f9', 'rocketbrain.java.workbench.rebuildProject', javaWorkspace + ' && !inDebugMode'],
+  ['ctrl+shift+f9', 'rocketbrain.java.workbench.recompile', javaWorkspace + ' && !inDebugMode'],
   ['ctrl+shift+f10', 'rocketbrain.java.runContextConfiguration', javaContextLaunch],
   // On a Project view row that holds tests, as its Run row shows.
   ['ctrl+shift+f10', 'rocketbrain.java.runProjectTests', javaWorkspace + ' && focusedView == rocketbrain.project && rocketbrain.project.tests'],

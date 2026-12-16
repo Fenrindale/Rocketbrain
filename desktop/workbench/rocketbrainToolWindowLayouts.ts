@@ -359,11 +359,11 @@ export function keepClearOfRightToolWindowBar(layout: unknown, bar: HTMLElement)
 	return () => { observer?.disconnect(); for (const undo of restore) undo(); };
 }
 // Status bar widgets as IntelliJ IDEA and DataGrip 2026.3 list them: under View > Appearance > Status Bar Widgets,
-// and in the status bar's own menu, which leaves out the widgets only some editors show. Claude Usage comes from a
+// and in the status bar's own menu, which leaves out the widgets only some editors or the grid with the focus show. Claude Usage comes from a
 // third-party plugin and is left out.
-export function statusBarWidgetRows(mode: 'java' | 'database', popup: boolean): string[] {
+export function statusBarWidgetRows(mode: 'java' | 'database', popup: boolean, grid = !popup): string[] {
 	const menu = !popup, database = mode === 'database';
-	return ['Status Text', ...(menu ? ['-'] : []), 'File System Sync', ...(menu ? ['Aggregator', 'Grid Position'] : []),
+	return ['Status Text', ...(menu ? ['-'] : []), 'File System Sync', ...(grid ? ['Aggregator', 'Grid Position'] : []),
 		'Line:Column Number', 'Language Services', 'Line Separator', 'File Encoding', 'Power Save Mode',
 		...(menu ? ['Editor Selection Mode'] : []), 'Indentation', 'MCP Server', ...(menu ? ['JSON Schema'] : []),
 		...(database ? ['Encoding'] : []), 'Read-Only Attribute', ...(database ? ['Notifications'] : []), 'Memory Indicator'];
@@ -374,6 +374,7 @@ export const statusBarWidgetEntries: Record<string, string> = {
 	'Status Text': 'rocketbrain-local.rocketbrain', 'Line:Column Number': 'status.editor.selection',
 	'Line Separator': 'status.editor.eol', 'File Encoding': 'status.editor.encoding', Indentation: 'status.editor.indentation', 'Editor Selection Mode': 'status.editor.columnSelectionMode',
 	'Read-Only Attribute': 'rocketbrain-local.rocketbrain.readOnlyAttribute', Notifications: 'status.notifications',
+	Aggregator: 'rocketbrain.aggregator', 'Grid Position': 'rocketbrain.gridPosition', 'Power Save Mode': 'rocketbrain.powerSaveMode', 'Memory Indicator': 'rocketbrain.memoryIndicator',
 };
 // A popup of recorded rows, such as the status bar's own menu. A row runs, checks or opens a submenu; a row with
 // nothing to run is disabled. Returns the function that closes it.
@@ -499,7 +500,7 @@ export function showRecordedMenu(root: HTMLElement, point: { x: number; y: numbe
 // IntelliJ IDEA puts Run, Debug, Find and similar tool windows on the tool window bar only after they were first
 // opened in the project, and shows Commit, Maven and Gradle only in projects that use Git, Maven or Gradle. Bookmarks joins
 // the left bar below Structure once opened, and TODO the top of the lower left group (orig-idea/todo-toolwindow-hidden-0281.png).
-export const toolWindowsShownOnUse: readonly string[] = ['Run', 'Debug', 'Find', 'Documentation', 'Bookmarks', 'TODO'];
+export const toolWindowsShownOnUse: readonly string[] = ['Run', 'Debug', 'Build', 'Find', 'Documentation', 'Bookmarks', 'TODO'];
 const toolWindowProjectKeys: Readonly<Record<string, string>> = {
 	Commit: 'gitOpenRepositoryCount', Maven: 'rocketbrain.mavenProject', Gradle: 'rocketbrain.gradleProject',
 };

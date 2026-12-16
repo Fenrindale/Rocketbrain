@@ -19,18 +19,15 @@
   let gridWritable = false;
   let quickCell;
   let selectedGridRange = [];
-  let gridRangeAnchor;
   let menuCell, cellSubmenuParent, extractorCell;
   // DataGrip's extractors in the order of its Export Data window, each with the extension of its file and its choices (db/result-extract.js).
   // HTML (js) stays disabled: the original showed nothing for it either, without the engine its script needs.
-  const delimitedOptions = ['transpose', 'columnHeader', 'rowHeader'];
-  const exportDataChoices = [['insert', 'SQL Inserts', 'sql', []], ['sql-updates', 'SQL Updates', 'sql', []], ['where-clause', 'Where Clause', 'sql', []],
-    ['xlsx', 'Excel (xlsx)', 'xlsx', ['transpose', 'separateSheet']], ['csv', 'CSV', 'csv', delimitedOptions], ['tsv', 'TSV', 'tsv', delimitedOptions],
-    ['pipe', 'Pipe-separated', 'txt', delimitedOptions], ['semicolon', 'Semicolon-separated', 'txt', delimitedOptions],
-    ['csv-groovy', 'CSV', 'csv', ['transpose']], ['html-groovy', 'HTML (groovy)', 'html', ['transpose']], ['html-js', 'HTML (js)'], ['json', 'JSON', 'json', []],
-    ['markdown', 'Markdown', 'md', ['transpose']], ['one-row', 'One-row', 'sql', []], ['pretty', 'Pretty', 'txt', ['transpose']], ['python-dataframe', 'Python-DataFrame', 'py', []],
-    ['sql-insert-multirow', 'SQL-Insert-Multirow', 'sql', []], ['sql-insert-statements', 'SQL-Insert-Statements', 'sql', []], ['xml', 'XML', 'xml', ['transpose']]];
-  const exportDataOptionNames = { transpose: 'Transpose', columnHeader: 'Add column header', rowHeader: 'Add row header', separateSheet: 'Output query to separate sheet' };
+  const exportDataChoices = [['insert', 'SQL Inserts', 'sql'], ['sql-updates', 'SQL Updates', 'sql'], ['where-clause', 'Where Clause', 'sql'],
+    ['xlsx', 'Excel (xlsx)', 'xlsx'], ['csv', 'CSV', 'csv'], ['tsv', 'TSV', 'tsv'],
+    ['pipe', 'Pipe-separated', 'txt'], ['semicolon', 'Semicolon-separated', 'txt'],
+    ['csv-groovy', 'CSV', 'csv'], ['html-groovy', 'HTML (groovy)', 'html'], ['html-js', 'HTML (js)'], ['json', 'JSON', 'json'],
+    ['markdown', 'Markdown', 'md'], ['one-row', 'One-row', 'sql'], ['pretty', 'Pretty', 'txt'], ['python-dataframe', 'Python-DataFrame', 'py'],
+    ['sql-insert-multirow', 'SQL-Insert-Multirow', 'sql'], ['sql-insert-statements', 'SQL-Insert-Statements', 'sql'], ['xml', 'XML', 'xml']];
   const exportChoice = extractor => exportDataChoices.find(([id, , extension]) => id === extractor && extension);
   const dataExtractorNames = new Map(exportDataChoices.filter(([id, , extension]) => extension && id !== 'xlsx'));
   let dataExtractor = dataExtractorNames.has(document.body.dataset.dataExtractor) ? document.body.dataset.dataExtractor : 'csv';
@@ -38,7 +35,10 @@
   let querySqlPopupResultId;
   let rowCountButton, rowCountMenu;
   let columnPicker, rowPicker, resultFind, headerColumn;
-  const cellPositions = new WeakMap(), selectedCells = new Map(), selectedRows = new Map(), selectedColumns = new Map();
+  const cellPositions = new WeakMap(), selectedCells = new Map();
+  // What is selected in a grid is a set of rows times a set of columns, as in DataGrip. A grid without an entry has only the cell of the keyboard selected.
+  const gridSelections = new Map();
+  let gridSelectionHeld = false, gridDrag;
   // The cell that had the focus when a request for new rows (ORDER BY, a page) left the grid without it.
   let pendingCellFocus;
   document.addEventListener('focusin', event => { if (!document.getElementById('grid')?.contains(event.target)) pendingCellFocus = undefined; });
@@ -69,12 +69,10 @@
   const dockedCharts = new Map(), dockedPanels = new Map();
   let recordPanel, chartPanel, chartPanelBody, gridWorkspace;
   const maps = new Map();
-  const comparisons = new Map();
   const statementChoices = new Map();
   const statementKey = entry => entry.resultSet===undefined?String(entry.index):entry.index+'|'+entry.resultSet;
-  const viewModes = ['grid', 'record', 'tree', 'text', 'transpose', 'chart', 'compare', 'map'];
+  const viewModes = ['grid', 'record', 'tree', 'text', 'transpose', 'chart', 'map'];
   const editableModes = new Set(['grid', 'record']);
-  let exportData;
   let chartObserver;
   let mapObserver;
   const savedLayouts = new Map(vscode.getState?.()?.layouts || []);
@@ -494,7 +492,7 @@
     }, { popup: true, word: true });
     move(data, 'export', 'Export Data…', '⤓');
     tool(data, 'output-copy-database', 'Copy to Database…', '⇉', () => {}).disabled = true;
-    tool(data, 'output-compare', 'Compare Data', '⇆', () => toggleMode('compare'), { pressed: true });
+    tool(data, 'output-compare', 'Compare Data', '⇆', () => { const record = current(); if (record) vscode.postMessage({ type: 'compareData', id: record.id }); });
     move(settings, 'result-columns', 'Manage Columns…', '☷');
     tool(settings, 'output-view-as', 'View as', '◑', (event, button) => openViewAsMenu(button), { popup: true });
     tool(settings, 'output-options', 'Show Options Menu', '⚙', (event, button) => openOptionsMenu(button), { popup: true });
@@ -604,9 +602,7 @@
   /** The rows of the selection, or the one of the focused cell. */
   function selectedGridRows(record) {
     if (!record?.result) return [];
-    const cells = selectedGridRange.filter(cell => cell.isConnected && cell.classList.contains('result-cell-range-selected'));
-    if (!cells.length && gridTabCell?.isConnected) cells.push(gridTabCell);
-    const rows = new Map();
+    const cells = selectedGridCells(), rows = new Map();
     for (const cell of cells) {
       const position = cellPositions.get(cell);
       if (position?.result === record.id && position.rowId !== undefined) rows.set(position.rowId, position);
@@ -848,7 +844,7 @@
     set('output-record', ready && available('record') && Boolean(result.rows.length), mode === 'record');
     set('output-coloring', ready);
     set('output-geo', available('map'), mode === 'map');
-    set('output-compare', available('compare'), mode === 'compare');
+    set('output-compare', ready);
     set('output-view-as', ready);
     set('output-options', Boolean(record));
     const extractorButton = $('output-extractor'), label = exportDataChoices.find(([id]) => id === dataExtractor)?.[1] || 'CSV';
@@ -1969,7 +1965,7 @@
     const record = current(); if (!record) return;
     if (['copy', 'export', 'closeResult', 'openResultInEditor', 'openRelatedRows', 'returnToRelatedSource', 'documentResultCell', 'setResultPin', 'renameResult',
       'openScriptStatement', 'saveFilterPreset', 'removeFilterPreset', 'saveSortPreset', 'removeSortPreset',
-      'setDataExtractor', 'copyAggregate', 'searchRows', 'exportPreview', 'chooseExportFile', 'exportData'].includes(type)) {
+      'setDataExtractor', 'copyAggregate', 'searchRows', 'exportData'].includes(type)) {
       vscode.postMessage({ type, id: record.id, ...payload }); return;
     }
     const item = draft(record);
@@ -3046,10 +3042,32 @@
     render(selectedCells.get(record.id));
     if (!document.activeElement || document.activeElement === document.body) keepPagingFocus();
   }
+  // A column opens as wide as its name with the marks beside it or as its longest value, up to 360 pixels, as in DataGrip. It is measured
+  // once, with the first rows that arrive, so that another page does not move the columns.
+  const letterWidths = new Map();
+  function gridLetterWidth() {
+    const style = getComputedStyle(document.body), own = document.body.dataset.gridFont === 'custom';
+    const font = `${own && style.getPropertyValue('--rb-grid-font-size').trim() || '12px'} ${own && style.getPropertyValue('--rb-grid-font-family').trim() || style.getPropertyValue('--vscode-editor-font-family').trim() || 'monospace'}`;
+    if (!letterWidths.has(font)) {
+      const pen = document.createElement('canvas').getContext('2d');
+      if (pen) pen.font = font;
+      letterWidths.set(font, pen?.measureText('0').width || 7.2);
+    }
+    return letterWidths.get(font);
+  }
+  function openColumnWidths(record, layout) {
+    const rows = record.result.rows ?? [];
+    if (layout.defaultWidths && (layout.measured || !rows.length)) return;
+    const letter = gridLetterWidth(), letters = value => { let count = 0; for (const sign of String(value).slice(0, 80)) count += sign.codePointAt(0) > 0x10ff ? 2 : 1; return count; };
+    layout.defaultWidths = record.result.columns.map((name, index) => {
+      const longest = rows.slice(0, 100).reduce((most, row) => Math.max(most, letters(row[index] ?? '<null>')), 0);
+      return Math.min(360, Math.round(Math.max(letters(name) * letter + 88, longest * letter + 14)));
+    });
+    layout.measured = rows.length > 0;
+  }
   function resultLayout(record) {
     const columns = record.result.columns;
     const signature = JSON.stringify(columns);
-    const defaultWidths = columns.map(name => Math.min(300, Math.max(120, 100 + name.length * 10)));
     let layout = layouts.get(record.id);
     const saved = savedLayouts.get(record.id);
     if (record.tableLayout) {
@@ -3076,11 +3094,11 @@
         layouts.set(record.id, layout);
       }
       savedLayouts.delete(record.id);
-      layout.defaultWidths = defaultWidths;
+      openColumnWidths(record, layout);
       return layout;
     }
     if (layout?.signature === signature) {
-      layout.defaultWidths = defaultWidths;
+      openColumnWidths(record, layout);
       return layout;
     }
     const validIndex = index => Number.isInteger(index) && index >= 0 && index < columns.length;
@@ -3098,7 +3116,7 @@
         widths: {}, mode: 'grid', row: 0, open: false };
     }
     savedLayouts.delete(record.id);
-    layout.defaultWidths = defaultWidths;
+    openColumnWidths(record, layout);
     layouts.set(record.id, layout);
     return layout;
   }
@@ -3147,37 +3165,89 @@
       cellPositions.get(cell), true);
   }
 
-  // The aggregates of the selected cells (or the focused cell), as the Aggregates tab and Copy Aggregation Result use them.
+  // The selected cells of the grid, in the order it shows them.
+  function selectedGridCells() {
+    if (gridSelections.has(current()?.id)) return selectedGridRange.filter(cell => cell.isConnected);
+    return gridTabCell?.isConnected ? [gridTabCell] : [];
+  }
+
+  // The numbers of cells are added up exactly, as in the original: whole digits and how many of them are decimal places.
+  function decimalOf(value) {
+    const match = /^([+-]?)(?=\.?\d)(\d*)\.?(\d*)(?:e([+-]?\d{1,3}))?$/i.exec(typeof value === 'string' ? value.trim() : typeof value === 'number' ? String(value) : '');
+    if (!match) return undefined;
+    const places = match[3].length - Number(match[4] ?? 0), digits = BigInt(match[2] + match[3]) * 10n ** BigInt(Math.max(0, -places));
+    return { digits: match[1] === '-' ? -digits : digits, places: Math.max(0, places) };
+  }
+  function decimalText({ digits, places }) {
+    const text = (digits < 0n ? -digits : digits).toString().padStart(places + 1, '0'), cut = text.length - places;
+    const decimals = text.slice(cut).replace(/0+$/, '');
+    return (digits < 0n ? '-' : '') + text.slice(0, cut) + (decimals && '.' + decimals);
+  }
+  // A quotient has up to 34 digits.
+  function decimalShare({ digits, places }, count) {
+    const more = Math.max(0, 34 - ((digits < 0n ? -digits : digits) / BigInt(count)).toString().length);
+    const scaled = digits * 10n ** BigInt(more), half = BigInt(count) / 2n;
+    return { digits: (scaled + (scaled < 0n ? -half : half)) / BigInt(count), places: places + more };
+  }
+
+  // The aggregates of the selected cells, as the Aggregates tab, the status bar and Copy Aggregation Result use them.
   function gridAggregates(record, rows = localSortedRows(record, resultRows(record))) {
-    const cells = selectedGridRange.filter(cell => cell.isConnected &&
-      cell.classList.contains('result-cell-range-selected'));
-    if (!cells.length && gridTabCell?.isConnected) cells.push(gridTabCell);
     const rowSet = new Set(), columnSet = new Set(), numbers = [];
     let countValues = 0;
-    for (const cell of cells) {
+    for (const cell of selectedGridCells()) {
       const position = cellPositions.get(cell), index = Number(cell.closest('[data-result-row-index]')?.dataset.resultRowIndex);
       const currentRow = rows[index];
       if (!position || !currentRow) continue;
       rowSet.add(index); columnSet.add(position.column);
       const value = localRowValue(record, currentRow, position.column);
       if (value !== null && value !== undefined) countValues++;
-      const numeric = typeof value === 'number' ? value : typeof value === 'string' &&
-        /^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i.test(value.trim()) ? Number(value) : NaN;
-      if (Number.isFinite(numeric)) numbers.push(numeric);
+      const number = decimalOf(value);
+      if (number) numbers.push(number);
     }
-    numbers.sort((a, b) => a - b);
-    const enough = numbers.length > 1;
-    const sum = numbers.reduce((total, value) => total + value, 0);
-    const average = enough ? sum / numbers.length : null;
-    const middle = Math.floor(numbers.length / 2);
-    const median = enough ? numbers.length % 2 ? numbers[middle] : (numbers[middle - 1] + numbers[middle]) / 2 : null;
+    const places = numbers.reduce((most, number) => Math.max(most, number.places), 0), count = numbers.length;
+    const digits = numbers.map(number => number.digits * 10n ** BigInt(places - number.places)).sort((a, b) => a < b ? -1 : a > b ? 1 : 0);
+    const sum = digits.reduce((total, value) => total + value, 0n), middle = Math.floor(count / 2);
+    const one = (value, parts = 1) => count ? decimalText(parts === 1 ? { digits: value, places } : decimalShare({ digits: value, places }, parts)) : null;
+    const plain = digits.map(value => Number(decimalText({ digits: value, places }))), average = plain.reduce((total, value) => total + value, 0) / count;
+    const spread = average ? 100 * Math.sqrt(plain.reduce((total, value) => total + (value - average) ** 2, 0) / count) / Math.abs(average) : NaN;
     return [
-      ['AVG', average], ['COEFFICIENT_OF_VARIATION', enough && average ?
-        Math.sqrt(numbers.reduce((total, value) => total + (value - average) ** 2, 0) / numbers.length) / Math.abs(average) : null],
-      ['COLS', columnSet.size], ['COUNT', countValues], ['COUNT_NUMS', numbers.length],
-      ['MAX', enough ? numbers.at(-1) : null], ['MEDIAN', median],
-      ['MIN', enough ? numbers[0] : null], ['ROWS', rowSet.size], ['SUM', sum]
+      ['AVG', one(sum, count)], ['COEFFICIENT_OF_VARIATION', Number.isFinite(spread) ? spread.toFixed(2) + '%' : null],
+      ['COLS', String(columnSet.size)], ['COUNT', String(countValues)], ['COUNT_NUMS', String(count)],
+      ['MAX', one(digits.at(-1))], ['MEDIAN', count % 2 ? one(digits[middle]) : one((digits[middle - 1] ?? 0n) + (digits[middle] ?? 0n), 2)],
+      ['MIN', one(digits[0])], ['ROWS', String(rowSet.size)], ['SUM', rowSet.size ? decimalText({ digits: sum, places }) : null]
     ];
+  }
+  const missingAggregate = 'Not enough values', aggregatorNames = ['AVG', 'COEFFICIENT_OF_VARIATION', 'COLS', 'COUNT', 'COUNT_NUMS', 'MAX', 'MEDIAN', 'MIN', 'ROWS', 'SUM'];
+  let aggregator = aggregatorNames.includes(document.body.dataset.aggregator) ? document.body.dataset.aggregator : 'SUM', gridStatusTimer, gridStatusSent = 'null';
+
+  // The status bar shows the chosen aggregate and the place of the cell while the grid has the focus.
+  function reportGridStatus() {
+    clearTimeout(gridStatusTimer);
+    gridStatusTimer = setTimeout(() => {
+      const record = current(), shown = document.hasFocus() && record?.result && resultLayout(record).mode === 'grid' && gridTabCell?.isConnected;
+      // The place is the one of the first selected cell. With nothing selected there is none.
+      const cells = shown ? selectedGridCells() : [], start = cells[0] ?? (shown ? gridTabCell : undefined), position = start && cellPositions.get(start);
+      let status = null;
+      if (position?.result === record?.id && position?.mode === 'grid') {
+        const visible = columnOrder(resultLayout(record)).filter(index => !resultLayout(record).hidden.has(index));
+        status = { row: cells.length ? rowNumber(record.result, Number(start.closest('[data-result-row-index]')?.dataset.resultRowIndex)) : 0, column: cells.length ? visible.indexOf(position.column) + 1 : 0,
+          cells: cells.length, rows: new Set(cells.map(cell => cell.closest('tr'))).size, aggregator, value: gridAggregates(record).find(([name]) => name === aggregator)[1] ?? missingAggregate,
+          all: centralTable, copy: record.chart?.revision !== undefined && !record.hasDraft };
+      }
+      const text = JSON.stringify(status);
+      if (text === gridStatusSent) return;
+      gridStatusSent = text;
+      vscode.postMessage({ type: 'gridStatus', id: record?.id, status });
+    }, 40);
+  }
+  // A press on one of the two widgets comes back here.
+  function gridStatusAction(message) {
+    const record = current();
+    if (!record?.result || !gridTabCell?.isConnected) return;
+    if (message.action === 'goToRow') openRowPicker(record, cellPositions.get(gridTabCell));
+    else if (message.action === 'copy') copyAggregationResult(record);
+    else if (message.action === 'all') showAggregateView(record, cellPositions.get(gridTabCell));
+    else if (aggregatorNames.includes(message.action)) { aggregator = message.action; reportGridStatus(); }
   }
 
   function renderDockedRecord(record, rows, columns, enabled) {
@@ -3256,7 +3326,7 @@
       for (const [name, value] of stats) {
         const label = document.createElement('dt'), result = document.createElement('dd');
         label.textContent = name;
-        result.textContent = value === null ? 'Not enough values' : String(value);
+        result.textContent = value ?? missingAggregate;
         list.append(label, result);
       }
       content.append(list);
@@ -3656,7 +3726,7 @@
     presentValue(cell, left ?? value);
     if (left) cell.classList.add('null');
     // The values of a column of numbers stand at its right end, an empty one too.
-    if (directEditing(record)) cell.classList.toggle('numeric', Boolean(record.chart?.numeric?.includes(index)) && !(typeof value === 'string' && !Number.isFinite(Number(value))));
+    cell.classList.toggle('numeric', Boolean(record.chart?.numeric?.includes(index) || typeof value === 'number') && !(typeof value === 'string' && !Number.isFinite(Number(value))));
     if (!pending && !row.inserted) presentBoolean(cell, record, index, value);
     const display = !pending && !row.inserted && value !== null ? columnDisplayType(record, index) : 'number';
     const shown = display !== 'number' && timestampText(value, display);
@@ -3796,19 +3866,15 @@
       gridTabCell.classList.remove('result-cell-selected');
     }
     gridTabCell = cell;
+    reportGridStatus();
     if (!cell) return;
     cell.tabIndex = 0;
     cell.classList.add('result-cell-selected');
     const position = cellPositions.get(cell);
     position.place = cell.closest('tr')?.sectionRowIndex;
     selectedCells.set(position.result, position);
-    const selectedRow = selectedRows.get(position.result);
-    if (selectedRow && !sameCellRow(position, selectedRow)) {
-      selectedRows.delete(position.result);
-      const row = $('grid').querySelector('.result-row-selected');
-      row?.classList.remove('result-row-selected');
-      row?.removeAttribute('aria-selected');
-    }
+    // The keyboard going to a cell outside of what is selected selects that cell alone.
+    if (!gridSelectionHeld && position.result === current()?.id && gridSelections.has(position.result) && !cell.classList.contains('result-cell-range-selected')) clearGridRange();
     updateCellTools(cell);
     if (showQuick) renderCellQuickToolbar(cell);
     else if (quickCell && quickCell !== cell) closeCellQuickToolbar();
@@ -3823,10 +3889,8 @@
     cell.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
 
-  function selectGridRow(cell, position) {
-    selectedRows.set(position.result, position);
-    cell.parentElement.classList.add('result-row-selected');
-    cell.parentElement.setAttribute('aria-selected', 'true');
+  function selectGridRow(cell, lead = cell.parentElement.cells[1]) {
+    selectGridCells(new Set([cell.parentElement]), 'all', cell.parentElement.cells[cell.parentElement.cells.length - 1], lead);
   }
 
   function removeGridDraftChange(item, record, position, wholeRow) {
@@ -3857,19 +3921,12 @@
     if (!position || $('edit-tools').hidden || $('review').disabled) return;
     const item = draft(record), modelId = record.result.edit.modelId;
     if (position.result !== record.id || position.model !== modelId) return;
-    const range = selectedGridRange.filter(cell => cell.isConnected &&
-      cell.classList.contains('result-cell-range-selected')).map(cell => cellPositions.get(cell)).filter(candidate =>
-      candidate?.result === record.id && candidate.model === modelId);
-    if (range.length > 1 && range.some(candidate => candidate.rowId === position.rowId &&
-        candidate.column === position.column && candidate.inserted === position.inserted)) {
-      let reverted = false;
-      for (const candidate of range) {
-        reverted = removeGridDraftChange(item, record, candidate, false) || reverted;
-      }
-      if (!reverted) return;
-      clearGridRange();
-    } else if (!removeGridDraftChange(item, record, position,
-      sameCellRow(position, selectedRows.get(record.id)))) return;
+    let reverted = false;
+    for (const [candidate, wholeRow] of gridRevertTargets(record, position, modelId)) {
+      reverted = removeGridDraftChange(item, record, candidate, wholeRow) || reverted;
+    }
+    if (!reverted) return;
+    if (!wholeGridRows(gridSelections.get(record.id))) clearGridRange();
     // A reverted new row disappears; the focus moves to the same column of the row now in its place, as in DataGrip.
     const visibleRows = [...$('grid').querySelectorAll('tbody tr:not([hidden])')];
     const rowIndex = visibleRows.findIndex(row => [...row.querySelectorAll('[data-result-cell]')]
@@ -4203,11 +4260,9 @@
     if (!result.rows.length) return;
     rowPicker = { id: record.id, revision: record.chart?.revision, position };
     const input = $('result-row-choice');
-    $('result-row-range').textContent = `Loaded rows ${rowNumber(result, 0)}–${rowNumber(result, result.rows.length - 1)}`;
-    input.setCustomValidity('');
-    input.value = position && !position.inserted ? String(position.number) : '';
+    input.value = '';
     $('result-row-picker').showModal();
-    input.focus(); input.select();
+    input.focus();
   }
 
   function closeRowPicker(target) {
@@ -4215,6 +4270,7 @@
     if (!picker) return;
     rowPicker = undefined;
     $('result-row-picker').close();
+    if (target) clearGridRange();
     if (current()?.id === picker.id) focusGridCell(target || findDataCell(picker.position || {}) || gridTabCell || $('grid'));
   }
 
@@ -4223,35 +4279,22 @@
     const record = current(), input = $('result-row-choice');
     if (!rowPicker || record?.id !== rowPicker.id || record.chart?.revision !== rowPicker.revision) return closeRowPicker();
     const layout = resultLayout(record), visible = columnOrder(layout).filter(index => !layout.hidden.has(index));
-    const match = /^(?:(\d+)\s*:\s*)?(\d+)$/.exec(input.value.trim());
-    if (match) {
-      const column = match[1] ? visible[Number(match[1]) - 1] : rowPicker.position?.column ?? visible[0];
-      const index = Number(match[2]) - rowNumber(record.result, 0);
-      if (column !== undefined && index >= 0 && index < record.result.rows.length) {
-        const row = $('grid').querySelector(`[data-result-row-index="${index}"]`);
-        const target = row?.cells[visible.indexOf(column) + 1];
-        if (target && cellPositions.has(target)) {
-          if (row.hidden && !record.result.browse) {
-            const state = queryPages.get(record.id);
-            const loaded = resultRows(record).filter(item => localFilterVisible(record, item));
-            const position = loaded.findIndex(item => item.number === Number(match[2]));
-            if (state?.enabled && position >= 0) {
-              state.page = Math.floor(position / state.pageSize);
-              state.start = (state.offset ?? 0) + state.page * state.pageSize;
-              rowPicker = undefined;
-              $('result-row-picker').close();
-              render();
-              const next = $('grid').querySelector(`[data-result-row-index="${index}"]`)
-                ?.cells[visible.indexOf(column) + 1];
-              if (next) focusGridCell(next);
-              return;
-            }
-          } else return closeRowPicker(target);
-        }
-      }
-    }
-    input.setCustomValidity('Enter a loaded row or a visible column number and row, such as 2:4.');
-    input.reportValidity();
+    // "3:2" is row 3 and column 2. Either of them can be left out, and a number past the end means the last one.
+    const match = /^\s*(\d+)?\s*(?::\s*(\d+)\s*)?$/.exec(input.value), first = rowNumber(record.result, 0), last = rowNumber(record.result, record.result.rows.length - 1);
+    if (!match || !match[1] && !match[2] || !visible.length) return closeRowPicker();
+    const column = match[2] ? visible[Math.min(Math.max(Number(match[2]), 1), visible.length) - 1] : rowPicker.position?.column ?? visible[0];
+    const number = Math.min(Math.max(match[1] ? Number(match[1]) : rowPicker.position?.number ?? first, first), last), index = number - first;
+    const row = $('grid').querySelector(`[data-result-row-index="${index}"]`), target = row?.cells[visible.indexOf(column) + 1];
+    if (!target || !cellPositions.has(target)) return closeRowPicker();
+    const state = queryPages.get(record.id), loaded = resultRows(record).filter(item => localFilterVisible(record, item)).findIndex(item => item.number === number);
+    if (!row.hidden || record.result.browse || !state?.enabled || loaded < 0) return closeRowPicker(row.hidden ? undefined : target);
+    state.page = Math.floor(loaded / state.pageSize);
+    state.start = (state.offset ?? 0) + state.page * state.pageSize;
+    rowPicker = undefined;
+    $('result-row-picker').close();
+    clearGridRange();
+    render();
+    focusGridCell($('grid').querySelector(`[data-result-row-index="${index}"]`)?.cells[visible.indexOf(column) + 1]);
   }
 
   function openGridFind(record, cell) {
@@ -4329,15 +4372,13 @@
     if (!cell?.isConnected || $('copy-cell').disabled) return;
     const position = cellPositions.get(cell), record = current();
     if (record?.id !== position.result) return;
-    // With a whole column selected, Ctrl+C copies its values, one per line.
-    if (single && selectedColumns.get(record.id) === position.column) {
-      const rows = selectedGridRange.filter(item => item.isConnected && item.parentElement.dataset.sourceRow !== undefined)
-        .map(sourceRowIndex);
-      if (rows.length > 1) {
-        vscode.postMessage({ type: 'copySelection', id: record.id, revision: record.chart?.revision,
-          row: rows[0], rows, column: position.column });
-        return;
-      }
+    // Ctrl+C with several cells selected: the values of one column one per line, more columns with the chosen data extractor.
+    const chosen = single ? selectedGridCells().filter(item => item.parentElement.dataset.sourceRow !== undefined) : [];
+    if (chosen.length > 1) {
+      const rows = [...new Set(chosen.map(sourceRowIndex))], columns = [...new Set(chosen.map(item => cellPositions.get(item).column))];
+      vscode.postMessage({ type: 'copySelection', id: record.id, revision: record.chart?.revision,
+        row: rows[0], rows, ...(columns.length === 1 ? { column: columns[0] } : { columns }) });
+      return;
     }
     vscode.postMessage({ type: 'copySelection', id: record.id, revision: record.chart?.revision,
       row: sourceRowIndex(cell), ...(single && { column: position.column }) });
@@ -4375,34 +4416,148 @@
     if (restoreFocus && cell.isConnected) cell.focus({ preventScroll: true });
   }
 
+  const shownGridRows = () => [...$('grid').querySelectorAll('table.result-grid-sized > tbody > tr:not([hidden])')].filter(row => row.cells.length > 1);
+  const gridRowKey = row => { const { inserted, window, rowId, number } = cellPositions.get(row.cells[1]); return (inserted ? '+' : '') + (window || rowId === undefined ? number : 'id ' + rowId); };
+  const gridRowScope = row => { const { window, model } = cellPositions.get(row.cells[1]); return window ?? model; };
+  const gridColumnOf = cell => Number(cell.dataset.resultColumn);
+  const wholeGridRows = selection => selection?.columns === 'all';
+
   function clearGridRange() {
+    const id = current()?.id;
+    if (!gridSelections.delete(id) && !selectedGridRange.length) return;
+    paintGridSelection();
+  }
+
+  // Selects rows of the table times columns of the result; 'all' stays everything when the grid is drawn again.
+  // The anchor is the corner from which Shift goes on; the lead is the cell that gets the keyboard.
+  function selectGridCells(rows, columns, anchor, lead = gridTabCell, show = true) {
+    const record = current(), list = shownGridRows();
+    if (!record?.result || !list.length) return;
+    const everyColumn = columns === 'all' || columns.size === list[0].cells.length - 1 && rows.size !== 0;
+    gridSelections.set(record.id, { rows: rows === 'all' ? rows : new Set([...rows].map(gridRowKey)), columns: everyColumn ? 'all' : columns,
+      scope: gridRowScope(list[0]), anchor: anchor && cellPositions.get(anchor) });
+    paintGridSelection();
+    if (!lead) return;
+    gridSelectionHeld = true;
+    try {
+      lead.focus({ preventScroll: true });
+      if (show) lead.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      if (gridTabCell !== lead) setGridTabCell(lead);
+    } finally { gridSelectionHeld = false; }
+  }
+
+  function paintGridSelection() {
+    const record = current(), selection = gridSelections.get(record?.id), list = selection ? shownGridRows() : [];
     for (const cell of selectedGridRange) cell.classList.remove('result-cell-range-selected');
+    for (const row of $('grid').querySelectorAll('tr.result-row-selected')) { row.classList.remove('result-row-selected'); row.removeAttribute('aria-selected'); }
     selectedGridRange = [];
-    const record = current();
-    if (record) selectedColumns.delete(record.id);
+    $('grid').querySelector('table.result-grid-sized')?.classList.toggle('result-grid-ranged', Boolean(selection));
+    for (const row of list) {
+      if (selection.rows !== 'all' && !selection.rows.has(gridRowKey(row))) continue;
+      for (let at = 1; at < row.cells.length; at++) {
+        const cell = row.cells[at];
+        if (selection.columns !== 'all' && !selection.columns.has(gridColumnOf(cell))) continue;
+        cell.classList.add('result-cell-range-selected');
+        selectedGridRange.push(cell);
+      }
+      if (wholeGridRows(selection)) { row.classList.add('result-row-selected'); row.setAttribute('aria-selected', 'true'); }
+    }
+    reportGridStatus();
     if (centralTable && record?.result && dockedFor(record).recordOpen &&
         dockedFor(record).recordTab === 'aggregates') renderDockedRecord(record);
   }
 
-  function selectGridRange(anchor, cell) {
-    clearGridRange();
-    const first = cellPositions.get(anchor), last = cellPositions.get(cell), record = current();
-    if (!first || !last || first.result !== last.result || first.model !== last.model ||
-        first.mode !== 'grid' || last.mode !== 'grid' || !record?.result?.edit) return;
-    const firstRow = anchor.parentElement.sectionRowIndex, lastRow = cell.parentElement.sectionRowIndex;
-    const startColumn = Math.min(first.column, last.column), endColumn = Math.max(first.column, last.column);
-    const rows = [...$('grid').querySelectorAll('tbody tr')]
-      .slice(Math.min(firstRow, lastRow), Math.max(firstRow, lastRow) + 1).filter(row => !row.hidden);
-    const cells = rows.flatMap(row => [...row.querySelectorAll('[data-result-cell]')]
-      .filter(item => {
-        const position = cellPositions.get(item);
-        return position?.column >= startColumn && position.column <= endColumn;
-      }));
-    if (!cells.length || cells.some(item => !item.classList.contains('editable'))) return;
-    selectedGridRange = cells;
-    for (const item of cells) item.classList.add('result-cell-range-selected');
-    if (centralTable && dockedFor(record).recordOpen && dockedFor(record).recordTab === 'aggregates')
-      renderDockedRecord(record);
+  // Other rows than before (another page, the table read again) keep a selection only of all rows.
+  function restoreGridSelection(record) {
+    const selection = gridSelections.get(record.id), [first] = shownGridRows();
+    if (selection && selection.rows !== 'all' && first && selection.scope !== gridRowScope(first)) gridSelections.delete(record.id);
+    selectedGridRange = [];
+    paintGridSelection();
+  }
+
+  // Where Shift starts from: the anchor of the selection, else the cell with the keyboard.
+  function gridAnchor() {
+    const { anchor } = gridSelections.get(current()?.id) ?? {}, cell = anchor && findDataCell(anchor);
+    return cell && !cell.parentElement.hidden ? cell : gridTabCell?.isConnected ? gridTabCell : undefined;
+  }
+  const gridSpan = (list, one, other) => list.slice(Math.min(one, other), Math.max(one, other) + 1);
+  const rowsBetween = (one, other) => { const list = shownGridRows(); return new Set(gridSpan(list, list.indexOf(one.parentElement), list.indexOf(other.parentElement))); };
+  const columnsBetween = (one, other) => new Set(gridSpan([...other.parentElement.cells], one.cellIndex, other.cellIndex).map(gridColumnOf));
+
+  // The selection as sets, which Ctrl+click adds to and takes away from.
+  function chosenGridCells() {
+    const selection = gridSelections.get(current()?.id), list = shownGridRows();
+    if (!selection) return gridTabCell?.isConnected ? { rows: new Set([gridTabCell.parentElement]), columns: new Set([gridColumnOf(gridTabCell)]) } : { rows: new Set(), columns: new Set() };
+    return { rows: new Set(selection.rows === 'all' ? list : list.filter(row => selection.rows.has(gridRowKey(row)))),
+      columns: selection.columns === 'all' ? new Set([...list[0]?.cells ?? []].slice(1).map(gridColumnOf)) : new Set(selection.columns) };
+  }
+
+  function pressGridCell(cell, { shift, ctrl }) {
+    const anchor = gridAnchor();
+    if (shift && anchor) { selectGridCells(rowsBetween(anchor, cell), columnsBetween(anchor, cell), anchor, cell); return; }
+    const { rows, columns } = chosenGridCells(), row = cell.parentElement, column = gridColumnOf(cell);
+    if (!ctrl || !rows.size) { clearGridRange(); focusGridCell(cell); return; }
+    if (rows.has(row) && columns.has(column)) { rows.delete(row); columns.delete(column); } else { rows.add(row); columns.add(column); }
+    selectGridCells(rows.size && columns.size ? rows : new Set(), rows.size && columns.size ? columns : new Set(), cell, cell);
+  }
+  function pressGridRow(row, { shift, ctrl }) {
+    const anchor = gridAnchor(), first = row.cells[1], last = cells => cells[cells.length - 1];
+    if (shift && anchor) { selectGridCells(rowsBetween(anchor, first), 'all', last(anchor.parentElement.cells), first); return; }
+    let rows = new Set([row]);
+    if (ctrl && gridTabCell?.isConnected) {
+      const chosen = chosenGridCells(), whole = chosen.columns.size === row.cells.length - 1;
+      rows = chosen.rows;
+      if (whole && rows.has(row)) rows.delete(row); else rows.add(row);
+    }
+    selectGridCells(rows, rows.size ? 'all' : new Set(), last(row.cells), first);
+  }
+  function pressGridColumn(index, { shift, ctrl }) {
+    const list = shownGridRows(), at = list[0] && [...list[0].cells].findIndex((cell, place) => place && gridColumnOf(cell) === index);
+    if (!(at > 0)) return;
+    const anchor = gridAnchor(), first = list[0].cells[at], end = list[list.length - 1];
+    if (shift && anchor) { selectGridCells('all', columnsBetween(anchor, first), end.cells[anchor.cellIndex], first, false); return; }
+    let columns = new Set([index]);
+    if (ctrl && gridTabCell?.isConnected) {
+      columns = chosenGridCells().columns;
+      if (columns.has(index)) columns.delete(index); else columns.add(index);
+    }
+    selectGridCells(columns.size ? 'all' : new Set(), columns, end.cells[at], first, false);
+  }
+  const everyGridCell = () => { const { rows, columns } = chosenGridCells(), list = shownGridRows(); return rows.size === list.length && columns.size === list[0]?.cells.length - 1; };
+  // The corner selects everything, or nothing when everything is selected.
+  function pressGridCorner() {
+    const list = shownGridRows(), end = list[list.length - 1];
+    if (!end) return;
+    const nothing = everyGridCell();
+    selectGridCells(nothing ? new Set() : 'all', nothing ? new Set() : 'all', list[0].cells[1], end.cells[end.cells.length - 1], false);
+  }
+
+  // Ctrl+W goes from the cell to its column, its row and everything; Ctrl+Shift+W goes back.
+  function growGridSelection(cell, shrink) {
+    const list = shownGridRows(), { rows, columns } = chosenGridCells(), row = cell.parentElement, wide = row.cells.length - 1;
+    const step = rows.size === list.length && columns.size === wide ? 3 : columns.size === wide ? 2 : rows.size === list.length ? 1 : 0;
+    const next = step + (shrink ? -1 : 1);
+    if (next < 1) clearGridRange();
+    else if (next === 1) selectGridCells('all', new Set([gridColumnOf(cell)]), list[list.length - 1].cells[cell.cellIndex], cell);
+    else if (next === 2) selectGridRow(cell, cell);
+    else if (next === 3) selectGridCells('all', 'all', cell, cell);
+  }
+
+  // Shift with an arrow, Home, End or a page key: from the anchor to the cell the key leads to. Whole rows stay whole going up and down, whole columns sideways.
+  function extendGridSelection(cell, target) {
+    const anchor = gridAnchor(), selection = gridSelections.get(current()?.id);
+    if (!anchor) return;
+    selectGridCells(selection?.rows === 'all' && target.parentElement === cell.parentElement ? 'all' : rowsBetween(anchor, target),
+      selection?.columns === 'all' && target.cellIndex === cell.cellIndex ? 'all' : columnsBetween(anchor, target), anchor, target);
+  }
+
+  // What Revert takes back: the changes of the selected cells, or everything of rows that are selected whole.
+  function gridRevertTargets(record, position, modelId) {
+    const selection = gridSelections.get(record.id);
+    if (!selection) return [[position, false]];
+    const cells = selectedGridCells().filter(cell => { const own = cellPositions.get(cell); return own.result === record.id && own.model === modelId; });
+    return wholeGridRows(selection) ? [...new Set(cells.map(cell => cell.parentElement))].map(row => [cellPositions.get(row.cells[1]), true])
+      : cells.map(cell => [cellPositions.get(cell), false]);
   }
 
   function selectedExpressionCells(cell) {
@@ -4623,7 +4778,7 @@
       closeCellMenu();
       openDataExtractors(cell, at.left, at.top);
     });
-    add('Copy Aggregation Result (SUM)', record.chart?.revision !== undefined && !record.hasDraft,
+    add(`Copy Aggregation Result (${aggregator})`, record.chart?.revision !== undefined && !record.hasDraft,
       run(() => copyAggregationResult(record)), 'Ctrl+Shift+C');
     separator();
     add('Add Row', editTools && !$('add-row').disabled, run(() => addGridRow()), 'Alt+Insert');
@@ -4776,14 +4931,7 @@
       return wholeRow ? item.deletes.has(candidate.rowId) || Boolean(pending)
         : !item.deletes.has(candidate.rowId) && Boolean(pending) && Object.hasOwn(pending, name);
     };
-    const range = selectedGridRange.filter(cell => cell.isConnected &&
-      cell.classList.contains('result-cell-range-selected')).map(cell => cellPositions.get(cell)).filter(candidate =>
-      candidate?.result === record.id && candidate.model === model.modelId);
-    if (range.length > 1 && range.some(candidate => candidate.rowId === position.rowId &&
-        candidate.column === position.column && candidate.inserted === position.inserted)) {
-      return range.some(candidate => changedAt(candidate, false));
-    }
-    return changedAt(position, sameCellRow(position, selectedRows.get(record.id)));
+    return gridRevertTargets(record, position, model.modelId).some(([candidate, wholeRow]) => changedAt(candidate, wholeRow));
   }
 
   function addGridRow() {
@@ -4823,8 +4971,7 @@
 
   function copyAggregationResult(record) {
     if (current()?.id !== record.id || record.hasDraft || record.chart?.revision === undefined) return;
-    const sum = gridAggregates(record).find(([name]) => name === 'SUM')?.[1];
-    send('copyAggregate', { revision: record.chart.revision, text: String(sum ?? 0) });
+    send('copyAggregate', { revision: record.chart.revision, text: gridAggregates(record).find(([name]) => name === aggregator)[1] ?? missingAggregate });
   }
 
   // Local Filter By Cell Value keeps only the loaded rows whose value in this column equals the cell's value.
@@ -5047,13 +5194,7 @@
   // Select Column: every loaded cell of the column, as the original's header menu row and Ctrl+W do.
   function selectGridColumn(record, index) {
     const cells = [...$('grid').querySelectorAll(`tbody tr:not([hidden]) td[data-result-column="${index}"]`)];
-    if (!cells.length) return;
-    clearGridRange();
-    selectedColumns.set(record.id, index);
-    selectedGridRange = cells;
-    for (const cell of cells) cell.classList.add('result-cell-range-selected');
-    if (!cells.includes(gridTabCell)) focusGridCell(cells[0]);
-    if (centralTable && dockedFor(record).recordOpen && dockedFor(record).recordTab === 'aggregates') renderDockedRecord(record);
+    if (cells.length) selectGridCells('all', new Set([index]), cells[cells.length - 1], cells[0], false);
   }
 
   function findDataCell(position) {
@@ -5395,167 +5536,6 @@
     chartObserver.observe(canvas);
   }
 
-  function compareForm(target) {
-    let form = comparisons.get(target.id);
-    if (form?.revision !== target.chart.revision) {
-      form = { revision: target.chart.revision, sourceId: null, mapping: [], selected: new Set(), page: 0 };
-      comparisons.set(target.id, form);
-    }
-    return form;
-  }
-  function clearComparison(form) {
-    form.report = form.pending = form.error = undefined;
-    form.selected.clear();
-    form.page = 0;
-  }
-  function comparisonSources(target) {
-    return history.filter(record => record.id !== target.id && record.state === 'done' && record.chart &&
-      !record.hasDraft && !record.editBusy && !record.review && !record.sessionState?.outcomeUnknown);
-  }
-
-  function renderMappings(target, source, form, busy) {
-    const panel = $('compare-mappings');
-    panel.replaceChildren();
-    if (!source) return;
-    for (const [index, pair] of form.mapping.entries()) {
-      const line = document.createElement('div');
-      line.className = 'compare-pair';
-      for (const [side, record, title] of [['target', target, 'Destination column'], ['source', source, 'Source column']]) {
-        const label = document.createElement('label'), control = document.createElement('select');
-        control.setAttribute('aria-label', title + ' ' + (index + 1));
-        control.disabled = busy;
-        options(control, record.result.columns.flatMap((name, column) =>
-          column === pair[side] || !form.mapping.some(other => other[side] === column) ?
-            [{ value: String(column), label: (column + 1) + '. ' + name }] : []), String(pair[side]));
-        control.onchange = () => { pair[side] = Number(control.value); clearComparison(form); render(); };
-        label.append(title, control);
-        line.append(label);
-      }
-      const keyLabel = document.createElement('label'), check = document.createElement('input');
-      check.type = 'checkbox';
-      check.checked = pair.key;
-      check.disabled = busy;
-      check.setAttribute('aria-label', 'Match key ' + (index + 1));
-      check.onchange = () => { pair.key = check.checked; clearComparison(form); render(); };
-      keyLabel.append(check, 'Match key');
-      const remove = document.createElement('button');
-      remove.textContent = 'Remove Pair';
-      remove.setAttribute('aria-label', 'Remove column pair ' + (index + 1));
-      remove.disabled = busy;
-      remove.onclick = () => { form.mapping.splice(index, 1); clearComparison(form); render(); };
-      line.append(keyLabel, remove);
-      panel.append(line);
-    }
-  }
-  const comparisonPageSize = 24;
-  function renderComparisonTable(form, allowStage) {
-    const report = form.report, table = document.createElement('table');
-    if (!report.oneSidedChanges && (report.summary.targetOnly || report.summary.sourceOnly)) {
-      const scope = document.createElement('p');
-      scope.textContent = 'Compare complete unfiltered tables with matching integer primary keys to stage inserts or deletes.';
-      $('grid').append(scope);
-    }
-    table.className = 'comparison-data';
-    const head = table.createTHead().insertRow(), body = table.createTBody();
-    for (const label of ['Stage', 'Matched key', 'Change', 'Mapped differences']) {
-      const cell = document.createElement('th');
-      cell.scope = 'col';
-      cell.textContent = label;
-      head.append(cell);
-    }
-    const start = form.page * comparisonPageSize, entries = report.rows.slice(start, start + comparisonPageSize);
-    for (const item of entries) {
-      const row = body.insertRow(), selected = row.insertCell(), key = row.insertCell(), change = row.insertCell();
-      if (allowStage && item.canStage) {
-        const check = document.createElement('input');
-        check.type = 'checkbox';
-        check.checked = form.selected.has(item.index);
-        check.setAttribute('aria-label', 'Stage comparison row ' + (item.index + 1));
-        check.onchange = () => {
-          if (check.checked) form.selected.add(item.index); else form.selected.delete(item.index);
-          $('compare-stage').disabled = !form.selected.size;
-        };
-        selected.append(check);
-      }
-      presentValue(key, JSON.stringify(item.key));
-      const stateLabel = { changed: 'Different', 'target-only': 'Destination capture only', 'source-only': 'Source capture only' }[item.state];
-      const operationLabel = { update: 'Update', insert: 'Insert', delete: 'Delete' }[item.operation];
-      presentValue(change, operationLabel ? stateLabel + ' · ' + operationLabel : stateLabel);
-      const detail = row.insertCell();
-      if (item.reason) detail.title = item.reason;
-      if (item.fields?.length) {
-        const disclosure = document.createElement('details'), label = document.createElement('summary');
-        label.textContent = item.fields.length + ' changed fields';
-        disclosure.append(label);
-        for (const field of item.fields) {
-          const group = document.createElement('div'), title = document.createElement('strong');
-          title.textContent = field.targetName + (field.targetName === field.sourceName ? '' : ' ← ' + field.sourceName);
-          group.append(title);
-          for (const [name, value] of [['Destination', field.target], ['Source', field.source]]) {
-            const line = document.createElement('div'), key = document.createElement('span'), literal = document.createElement('pre');
-            key.textContent = name;
-            literal.textContent = value === null ? 'SQL NULL' : JSON.stringify(value);
-            line.className = 'comparison-values';
-            line.append(key, literal);
-            group.append(line);
-          }
-          disclosure.append(group);
-        }
-        detail.append(disclosure);
-      }
-    }
-    $('grid').append(table);
-    if (report.rows.length <= comparisonPageSize) return;
-    const controls = document.createElement('div');
-    controls.className = 'compare-pages';
-    for (const [step, label] of [[-1, 'Previous Differences'], [1, 'Next Differences']]) {
-      const button = document.createElement('button');
-      button.textContent = label;
-      button.disabled = step < 0 ? !form.page : start + entries.length >= report.rows.length;
-      button.onclick = () => { form.page += step; render(); };
-      controls.append(button);
-    }
-    controls.append(`${start + 1}–${start + entries.length} of ${report.rows.length} differences`);
-    $('grid').prepend(controls);
-  }
-
-  function renderCompare(target, busy) {
-    const form = compareForm(target), candidates = comparisonSources(target);
-    const source = candidates.find(record => record.id === form.sourceId);
-    $('compare-tools').hidden = false;
-    options($('compare-source'), [{ value: '', label: 'Choose a result tab' }, ...candidates.map(record =>
-      ({ value: String(record.id), label: 'Result ' + record.id + ' · ' + record.source }))], source ? String(source.id) : '');
-    $('compare-source').disabled = busy;
-    if (source && form.sourceRevision !== source.chart.revision) {
-      form.sourceRevision = source.chart.revision;
-      form.mapping = [];
-      clearComparison(form);
-    }
-    if (!source) clearComparison(form);
-    const maxPairs = Math.min(64, target.result.columns.length, source?.result.columns.length || 0);
-    $('compare-add').disabled = busy || form.mapping.length >= maxPairs;
-    $('compare-run').disabled = busy || !source || !form.mapping.some(pair => pair.key);
-    renderMappings(target, source, form, busy);
-    const report = form.report;
-    const pendingDraft = target.bulkDraft?.modelId === target.result.edit?.modelId &&
-      target.bulkDraft?.draftRevision === (target.draftRevision || 0);
-    const allowStage = !busy && !target.readOnly && !pendingDraft && !source?.sessionState?.inTransaction && Boolean(report?.stageableRows);
-    $('compare-stage').textContent = report?.oneSidedChanges ? 'Stage Selected Changes' : 'Stage Selected Updates';
-    $('compare-stage').disabled = !allowStage || !form.selected.size;
-    if (form.error) { $('compare-status').textContent = form.error; return; }
-    if (!report) {
-      $('compare-status').textContent = form.pending ? 'Comparing captured rows…' : 'Pair columns and mark a unique key. The current result is the destination.';
-      return;
-    }
-    const { equal, changed, targetOnly, sourceOnly } = report.summary;
-    const partial = report.target.partial || report.source.partial ? ' · at least one capture is filtered or paged' : '';
-    const destination = allowStage ? ' Select changed matched rows to stage updates.' : target.readOnly ?
-      ' Enable editing in Grid or Record to stage updates.' : source?.sessionState?.inTransaction ?
-        ' Finish the source transaction and capture fresh rows before staging.' : ' Staging requires the complete destination primary key and editable changed fields.';
-    $('compare-status').textContent = `${equal} equal · ${changed} different · ${targetOnly} destination only · ${sourceOnly} source only${partial}.${destination}`;
-    if (report.rows.length) renderComparisonTable(form, allowStage);
-  }
-
   function mapView(record) {
     const revision = record.chart.revision;
     let view = maps.get(record.id);
@@ -5864,7 +5844,6 @@
   function renderGrid(active, result, rows, enabled, layout, columns, pageRows) {
     const table = document.createElement('table'), head = table.createTHead().insertRow();
     const corner = document.createElement('th');
-    corner.textContent = '#';
     corner.className = 'row-number';
     head.append(corner);
     const pins = new Map();
@@ -5893,7 +5872,7 @@
       th.scope = 'col';
       th.dataset.resultColumn = String(index);
       const info = result.edit?.columns[index];
-      if (direct && info) th.dataset.columnMark = info.primaryKey ? 'primary' : info.foreignKey ? 'foreign' : 'plain';
+      th.dataset.columnMark = info?.primaryKey ? 'primary' : info?.foreignKey ? 'foreign' : 'plain';
       if (info) th.title = `${info.type}${info.primaryKey ? ' · primary key (updates disabled)' : ''}${info.generated ? ' · generated (read only)' : ''}`;
       if (columnSortable(active, index)) {
         const name = result.columns[index];
@@ -5961,17 +5940,9 @@
         presentDataCell(td, active, row, index, enabled);
         pin(td, index);
       }
-      if (sameCellRow(cellPositions.get(tr.cells[1]), selectedRows.get(active.id))) {
-        tr.classList.add('result-row-selected');
-        tr.setAttribute('aria-selected', 'true');
-      }
     }
     $('grid').append(table);
-    const columnSelected = selectedColumns.get(active.id);
-    if (columnSelected !== undefined) {
-      selectedGridRange = [...table.querySelectorAll(`tbody tr:not([hidden]) td[data-result-column="${columnSelected}"]`)];
-      for (const cell of selectedGridRange) cell.classList.add('result-cell-range-selected');
-    }
+    restoreGridSelection(active);
     const selected = selectedCells.get(active.id);
     const preferred = selected && (findDataCell(selected) || cellAtPlace(selected));
     const first = [...body.rows].find(row => !row.hidden)?.cells[1];
@@ -5979,11 +5950,6 @@
     if (!selected && first) first.tabIndex = 0;
     else setGridTabCell((preferred && !preferred.closest('tr')?.hidden && preferred) || first);
     if (!gridTabCell) $('grid').tabIndex = 0;
-  }
-
-  function renderExportAction(record) {
-    if (exportData && (exportData.id !== record?.id || $('export').disabled ||
-        exportData.revision !== record.chart?.revision)) closeExportData(false);
   }
 
   function resultTabs() {
@@ -6133,9 +6099,9 @@
     mapObserver?.disconnect();
     mapObserver = undefined;
     gridTabCell = undefined;
+    reportGridStatus();
     grid.replaceChildren();
     $('chart-tools').hidden = true;
-    $('compare-tools').hidden = true;
     if (centralTable) {
       recordPanel.hidden = chartPanel.hidden = true;
       document.body.dataset.recordPanelOpen = document.body.dataset.chartPanelOpen = 'false';
@@ -6149,7 +6115,6 @@
     $('result-layout').hidden = true;
     $('result-cell-tools').hidden = true;
     $('running-result-tools').hidden = !(active?.state === 'running' && active.canCancelQuery);
-    renderExportAction(active);
     $('close-result').disabled = !active || active.state === 'running' || active.editBusy || Boolean(editingCell || active && draft(active).pendingRequestId);
     const openEditor = $('open-result-editor');
     openEditor.hidden = centralTable || detachedResult;
@@ -6234,12 +6199,10 @@
       else {
         $('edit-tools').hidden = $('edit-status').hidden = $('review-panel').hidden = $('bulk-panel').hidden = true;
         if (layout.mode === 'chart') renderChart(active, busy);
-        else if (layout.mode === 'compare') renderCompare(active, busy);
         else if (layout.mode === 'map') renderMap(active, layout, busy);
         else renderSnapshot(result, layout, columns);
       }
     }
-    renderExportAction(active);
     const mode = active.readOnly ? 'read only' : result.state?.autocommit ? 'writes · auto commit' : 'writes · manual commit';
     const transaction = result.state?.inTransaction ? ' · transaction active when completed' : '';
     $('status').textContent = `${result.columns.length ? `${result.rowCount} ${result.rowCount === 1 ? 'row' : 'rows'}` : `${result.affectedRows || 0} ${result.affectedRows === 1 ? 'row' : 'rows'} affected`}${result.truncated ? ' · limit reached, more rows available' : ''}   ·   ${Number(result.durationMs).toFixed(1)} ms   ·   ${mode}${transaction}${result.warningCount ? ` · ${result.warningCount} warnings` : ''}`;
@@ -6274,6 +6237,7 @@
   }
   window.addEventListener('message', event => {
     if (event.data?.type === 'relatedTargets') { chooseRelatedTarget(event.data); return; }
+    if (event.data?.type === 'gridStatusAction') { gridStatusAction(event.data); return; }
     if (event.data?.type === 'clientSessions') {
       clientSessions = event.data.sessions ?? {};
       syncOutputPaneTools();
@@ -6319,20 +6283,6 @@
       activeClientId = event.data.activeClientId;
       renderClientSelector();
       renderQueryPlan();
-      return;
-    }
-    if (event.data?.type === 'exportPreview') {
-      if (exportData && event.data.id === exportData.id && event.data.requestId === exportData.previewRequest) {
-        $('export-data-preview').textContent = typeof event.data.text === 'string' ? event.data.text : String(event.data.error || '');
-      }
-      return;
-    }
-    if (event.data?.type === 'exportFileChosen') {
-      if (exportData && event.data.id === exportData.id && typeof event.data.path === 'string') {
-        $('export-data-file').value = event.data.path;
-        exportData.fileTouched = true;
-        $('export-data-file').focus();
-      }
       return;
     }
     if (event.data?.type === 'focusDatabaseOutput') {
@@ -6382,16 +6332,6 @@
         if (row >= 0) $('grid').querySelector('[data-result-row-index="' + row + '"]')?.scrollIntoView?.({ block: 'nearest' });
       } else if (editingCell && editingCell.id !== id) {
         vscode.postMessage({ type: 'selectResult', id: editingCell.id });
-      }
-      return;
-    }
-    if (event.data?.type === 'datasetComparison' || event.data?.type === 'datasetStageError') {
-      const { id, comparison, error, requestId, type } = event.data, form = comparisons.get(id);
-      if (form && (type === 'datasetStageError' || form.pending === requestId)) {
-        form.pending = undefined;
-        form.report = comparison;
-        form.error = error;
-        if (current()?.id === id) render();
       }
       return;
     }
@@ -6501,12 +6441,11 @@
     for (const id of layouts.keys()) if (!history.some(record => record.id === id)) layouts.delete(id);
     for (const id of localFilters.keys()) if (!history.some(record => record.id === id)) localFilters.delete(id);
     for (const id of selectedCells.keys()) if (!history.some(record => record.id === id)) selectedCells.delete(id);
-    for (const id of selectedRows.keys()) if (!history.some(record => record.id === id)) selectedRows.delete(id);
+    for (const id of gridSelections.keys()) if (!history.some(record => record.id === id)) gridSelections.delete(id);
     for (const id of charts.keys()) if (!history.some(record => record.id === id)) charts.delete(id);
     for (const id of dockedCharts.keys()) if (!history.some(record => record.id === id)) dockedCharts.delete(id);
     for (const id of dockedPanels.keys()) if (!history.some(record => record.id === id)) dockedPanels.delete(id);
     for (const id of maps.keys()) if (!history.some(record => record.id === id)) maps.delete(id);
-    for (const id of comparisons.keys()) if (!history.some(record => record.id === id)) comparisons.delete(id);
     for (const id of statementChoices.keys()) if (!history.some(record => record.id === id)) statementChoices.delete(id);
     for(const record of history){
       if(!record.result?.edit)continue;const model=record.result.edit,form=bulkForm(record),item=draft(record),source=record.bulkSource,bulk=record.bulkDraft;
@@ -6738,130 +6677,7 @@
     else send('reloadTable');
   };
   $('copy').onclick = () => send('copy');
-  $('export').onclick = () => openExportData(current());
-  // Export Data follows DataGrip's dialog: source, extractor and its options on the left, a preview on the right,
-  // and Export to File, Cancel and Copy to Clipboard below. The host writes the file or the clipboard.
-  function exportDataSource(record) {
-    const fields = record.result?.fields || [], first = fields[0];
-    const oneTable = first?.originalTable && fields.length === record.result.columns.length &&
-      fields.every(field => field.originalTable === first.originalTable && field.schema === first.schema);
-    return oneTable ? { label: (first.schema ? first.schema + '.' : '') + first.originalTable,
-      file: (first.schema ? first.schema + '_' : '') + first.originalTable } : { label: record.tabName || 'Result ' + record.id, file: 'result' };
-  }
-  function exportDataFileName(extractor) {
-    const field = $('export-data-file'), extension = exportChoice(extractor)?.[2] || 'txt';
-    const directory = document.body.dataset.exportDirectory || '';
-    if (!exportData.fileTouched && directory) {
-      field.value = directory.replace(/[\\/]+$/u, '') + (directory.includes('/') && !directory.includes('\\') ? '/' : '\\') +
-        exportData.fileStem + '.' + extension;
-    } else if (/\.[A-Za-z0-9]+$/u.test(field.value)) field.value = field.value.replace(/\.[A-Za-z0-9]+$/u, '.' + extension);
-  }
-  function renderExportDataOptions() {
-    const extractor = exportData.extractor, box = $('export-data-options');
-    const rows = (exportChoice(extractor)?.[3] ?? []).map(key => [key, exportDataOptionNames[key], key !== 'separateSheet']);
-    const check = (key, label, enabled = true) => {
-      const wrapper = document.createElement('label'), input = document.createElement('input');
-      input.type = 'checkbox';
-      input.dataset.exportOption = key;
-      input.checked = exportData.options[key] === true;
-      input.disabled = !enabled;
-      input.onchange = () => { exportData.options[key] = input.checked; requestExportPreview(); };
-      wrapper.append(input, ' ' + label);
-      return wrapper;
-    };
-    const children = rows.map(([key, label, enabled]) => check(key, label, enabled));
-    if (extractor === 'insert') {
-      const columns = document.createElement('div');
-      columns.className = 'export-data-option-row';
-      columns.append('Add columns: ', check('computed', 'Computed', false), check('generated', 'Generated', false));
-      children.push(columns, check('ddl', 'Add table definition (DDL)', false));
-    }
-    box.replaceChildren(...children);
-  }
-  function requestExportPreview() {
-    if (!exportData) return;
-    const record = current();
-    if (exportData.extractor === 'xlsx') {
-      exportData.previewRequest = undefined;
-      $('export-data-preview').textContent = 'The file is binary, so there is nothing to show here.';
-      return;
-    }
-    exportData.previewRequest = `preview:${record.id}:${++requestSequence}`;
-    send('exportPreview', { requestId: exportData.previewRequest, extractor: exportData.extractor, options: { ...exportData.options } });
-  }
-  function chooseExportDataExtractor(extractor) {
-    exportData.extractor = extractor;
-    $('export-data-extractor').value = extractor;
-    renderExportDataOptions();
-    exportDataFileName(extractor);
-    $('export-data-clipboard').disabled = extractor === 'xlsx';
-    requestExportPreview();
-  }
-  function openExportData(record) {
-    if (!record?.result || $('export').disabled) return;
-    const source = exportDataSource(record);
-    exportData = { id: record.id, revision: record.chart?.revision, options: {}, fileStem: source.file,
-      fileTouched: false, restore: document.activeElement };
-    const select = $('export-data-extractor');
-    if (!select.options.length) for (const [value, label, extension] of exportDataChoices) {
-      const option = document.createElement('option');
-      option.value = value;
-      option.textContent = label;
-      option.disabled = !extension;
-      select.append(option);
-    }
-    $('export-data-source').value = source.label;
-    $('export-data-preview').textContent = '';
-    $('export-data').hidden = false;
-    chooseExportDataExtractor(exportChoice(dataExtractor) ? dataExtractor : 'csv');
-    select.focus();
-  }
-  function closeExportData(restoreFocus = true) {
-    if (!exportData) return;
-    const { restore } = exportData;
-    exportData = undefined;
-    $('export-data').hidden = true;
-    if (restoreFocus && restore?.isConnected) restore.focus({ preventScroll: true });
-  }
-  function submitExportData(target) {
-    const record = current();
-    if (!exportData || !record || record.id !== exportData.id) return;
-    if (target === 'file' && !$('export-data-file').value.trim()) { $('export-data-file').focus(); return; }
-    send('exportData', { target, extractor: exportData.extractor, options: { ...exportData.options },
-      ...(target === 'file' && { path: $('export-data-file').value.trim() }) });
-    closeExportData();
-  }
-  function browseExportFile() {
-    if (!exportData) return;
-    send('chooseExportFile', { requestId: exportData.previewRequest, extractor: exportData.extractor, path: $('export-data-file').value.trim() });
-  }
-  $('export-data-extractor').onchange = () => chooseExportDataExtractor($('export-data-extractor').value);
-  $('export-data-file').oninput = () => { if (exportData) exportData.fileTouched = true; };
-  $('export-data-browse').onclick = browseExportFile;
-  $('export-data-to-file').onclick = () => submitExportData('file');
-  $('export-data-clipboard').onclick = () => { if (!$('export-data-clipboard').disabled) submitExportData('clipboard'); };
-  $('export-data-cancel').onclick = () => closeExportData();
-  $('export-data').addEventListener('keydown', event => {
-    if (event.isComposing || event.ctrlKey || event.altKey || event.metaKey) return;
-    if (event.key === 'Escape') {
-      event.preventDefault(); event.stopPropagation();
-      closeExportData();
-    } else if (event.key === 'Enter' && event.shiftKey && event.target === $('export-data-file')) {
-      event.preventDefault(); event.stopPropagation();
-      browseExportFile();
-    } else if (event.key === 'Enter' && !event.shiftKey && event.target.tagName !== 'BUTTON' && event.target.tagName !== 'SELECT') {
-      event.preventDefault(); event.stopPropagation();
-      submitExportData('file');
-    } else if (event.key === 'Tab') {
-      const stops = [...$('export-data').querySelectorAll('input:not(:disabled), select:not(:disabled), button:not(:disabled), pre')]
-        .filter(element => element.getClientRects().length);
-      const index = stops.indexOf(document.activeElement);
-      if (event.shiftKey ? index <= 0 : index === stops.length - 1) {
-        event.preventDefault();
-        stops.at(event.shiftKey ? -1 : 0)?.focus();
-      }
-    }
-  });
+  $('export').onclick = () => send('exportData');
   function updateResultLayout(action) {
     const record = current();
     if (!record?.result) return;
@@ -6908,49 +6724,6 @@
     if (!record?.chart) return;
     const chart = chartFor(record, centralTable && resultLayout(record).mode === 'grid' && dockedFor(record).chartOpen);
     if (chart.analysis) useChart(record, chart, 'exportAnalysis');
-  };
-  $('compare-source').onchange = () => {
-    const target = current();
-    if (!target?.chart) return;
-    const form = compareForm(target);
-    form.sourceId = Number($('compare-source').value) || null;
-    form.mapping = [];
-    clearComparison(form);
-    render();
-  };
-  $('compare-add').onclick = () => {
-    const target = current();
-    if (!target?.chart) return;
-    const form = compareForm(target), source = comparisonSources(target).find(record => record.id === form.sourceId);
-    if (!source) return;
-    const unused = (side, index) => !form.mapping.some(pair => pair[side] === index);
-    const left = target.result.columns.findIndex((_, index) => unused('target', index));
-    const sameName = source.result.columns.findIndex((name, index) => name === target.result.columns[left] && unused('source', index));
-    const right = sameName < 0 ? source.result.columns.findIndex((_, index) => unused('source', index)) : sameName;
-    if (left < 0 || right < 0) return;
-    form.mapping.push({ target: left, source: right, key: false });
-    clearComparison(form);
-    render();
-  };
-  $('compare-run').onclick = () => {
-    const target = current();
-    if (!target?.chart) return;
-    const form = compareForm(target), source = comparisonSources(target).find(record => record.id === form.sourceId);
-    if (!source) return;
-    clearComparison(form);
-    form.pending = ++requestSequence;
-    vscode.postMessage({ type: 'compareDatasets', id: target.id, sourceId: source.id, requestId: form.pending,
-      targetRevision: target.chart.revision, sourceRevision: source.chart.revision, mapping: form.mapping });
-    render();
-  };
-  $('compare-stage').onclick = () => {
-    const target = current();
-    if (!target?.chart || !target.result.edit) return;
-    const form = compareForm(target);
-    if (!form.report || !form.selected.size) return;
-    const input = { reviewId: form.report.reviewId, rows: [...form.selected], modelId: target.result.edit.modelId };
-    clearComparison(form);
-    send('stageDatasetComparison', input);
   };
   $('result-columns').onclick = () => {
     if (columnPicker) closeColumnPicker();
@@ -7193,6 +6966,8 @@
     if (moved) moveScroll(direction, true);
   }, { passive: true });
   window.addEventListener('resize', positionCellQuickToolbar);
+  window.addEventListener('focus', reportGridStatus);
+  window.addEventListener('blur', reportGridStatus);
   $('grid').addEventListener('wheel', event => {
     if (Math.abs(event.deltaY) > Math.abs(event.deltaX) && !event.ctrlKey && !event.shiftKey) {
       moveScroll(event.deltaY > 0 ? 'next' : 'previous', true);
@@ -7203,9 +6978,37 @@
     if (row && record) resultLayout(record).row = Number(row.dataset.resultRowIndex);
     if (cellPositions.get(event.target)?.mode === 'grid') setGridTabCell(event.target, true);
   });
-  $('grid').addEventListener('pointerdown', event => {
-    gridRangeAnchor = event.shiftKey ? gridTabCell : undefined;
+  // Pressing a cell, a row number, a column head or the corner selects, as in DataGrip; what stands on them (sort mark, filter, buttons, an open editor) keeps its own press.
+  $('grid').addEventListener('mousedown', event => {
+    const record = current(), target = event.target, cell = target.closest('[data-result-cell]');
+    gridDrag = undefined;
+    if (event.button || !record?.result || resultLayout(record).mode !== 'grid' || !target.closest('table.result-grid-sized')) return;
+    if (target.closest('button, input, select, textarea, a, [contenteditable], .result-column-resizer')) {
+      if (cell) clearGridRange();
+      return;
+    }
+    const keys = { shift: event.shiftKey, ctrl: event.ctrlKey || event.metaKey }, plain = !keys.shift && !keys.ctrl;
+    const head = target.closest('th'), row = target.closest('tbody > tr');
+    if (cell) {
+      if (plain) clearGridRange(); else pressGridCell(cell, keys);
+    } else if (head?.classList.contains('row-number')) pressGridCorner();
+    else if (head) pressGridColumn(Number(head.dataset.resultColumn), keys);
+    else if (row && target.closest('td.row-number')) pressGridRow(row, keys);
+    else return;
+    if (!cell || !plain) event.preventDefault();
+    if (!head) gridDrag = { cell, row };
   });
+  // Dragging goes on from where the button was pressed, over cells or over row numbers.
+  document.addEventListener('mousemove', event => {
+    if (!gridDrag) return;
+    if (!(event.buttons & 1) || editingCell) { gridDrag = undefined; return; }
+    const box = $('grid').getBoundingClientRect(), within = (value, low, high) => Math.min(Math.max(value, low), high);
+    const under = document.elementFromPoint(within(event.clientX, box.left + 2, box.right - 18), within(event.clientY, box.top + 2, box.bottom - 18));
+    const row = under?.closest('#grid table.result-grid-sized > tbody > tr'), cell = under?.closest('[data-result-cell]');
+    if (gridDrag.cell ? !cell || cell === gridTabCell : !row || row === gridTabCell?.parentElement) return;
+    if (gridDrag.cell) pressGridCell(cell, { shift: true }); else pressGridRow(row, { shift: true });
+  });
+  document.addEventListener('mouseup', () => { gridDrag = undefined; });
   $('grid').addEventListener('keydown', event => {
     if (event.target !== $('grid') || gridTabCell || !event.key.startsWith('Arrow') || event.ctrlKey || event.altKey || event.metaKey) return;
     const first = $('grid').querySelector('tbody tr:not([hidden]) [data-result-cell]');
@@ -7213,14 +7016,7 @@
   });
   $('grid').addEventListener('click', event => {
     const cell = event.target.closest('[data-result-cell]');
-    if (cell && cellPositions.get(cell)?.mode === 'grid' && !event.shiftKey) {
-      setGridTabCell(cell, true);
-    }
-    if (event.shiftKey && gridRangeAnchor && cell && gridRangeAnchor !== cell) {
-      selectGridRange(gridRangeAnchor, cell);
-      event.preventDefault();
-    } else if (!event.shiftKey) clearGridRange();
-    gridRangeAnchor = undefined;
+    if (cell && cellPositions.get(cell)?.mode === 'grid' && !event.shiftKey && !event.ctrlKey && !event.metaKey) setGridTabCell(cell, true);
   });
   $('grid').addEventListener('contextmenu', event => {
     closeCellQuickToolbar();
@@ -7370,7 +7166,7 @@
       if (session?.autocommit === false && !$('edit-tools').hidden && !$('submit-commit').disabled) action = () => $('submit-commit').click();
     } else if (event.ctrlKey && event.altKey && event.shiftKey && key === 'backspace') {
       // Clear Sorting for the selected column.
-      const column = position?.column ?? selectedColumns.get(record.id);
+      const chosen = gridSelections.get(record.id)?.columns, column = position?.column ?? (chosen?.size === 1 ? [...chosen][0] : undefined);
       if (column !== undefined && columnSortRule(record, column)) {
         action = () => setColumnSort(record, column, undefined, true);
       }
@@ -7379,10 +7175,11 @@
       const target = gridExpressionTarget(cell);
       if (target) action = () => openCell(target.record, target.position.rowId, target.column, target.value,
         target.position.inserted, target.position, true);
-    } else if (event.ctrlKey && event.shiftKey && !event.altKey && (key === 'enter' || key === 'c')) {
+    } else if (event.ctrlKey && event.shiftKey && !event.altKey && ['enter', 'c', 'w'].includes(key)) {
       // Show Record View and Copy Aggregation Result.
       if (key === 'enter' && position && !$('view-cell-record').disabled) action = () => viewCellRecord(cell);
       else if (key === 'c' && position && !record.hasDraft) action = () => copyAggregationResult(record);
+      else if (key === 'w' && position) action = () => growGridSelection(cell, true);
     } else if (event.shiftKey && !event.ctrlKey && !event.altKey && key === 'enter') {
       // Open in Value Editor.
       if (gridExpressionTarget(cell)) action = () => openCellValueEditor(cell);
@@ -7398,7 +7195,9 @@
         if (key === 'q' && position && !position.inserted) action = () => send('documentResultCell', {
           revision: record.chart?.revision, rowNumber: position.number, column: position.column,
           modelId: position.model, rowId: position.rowId, windowId: position.window });
-        if ((key === 'w' || key === ' ') && position) action = () => selectGridColumn(record, position.column);
+        if (key === ' ' && position) action = () => selectGridColumn(record, position.column);
+        else if (key === 'w' && position) action = () => growGridSelection(cell, false);
+        else if (key === 'a' && position) action = () => selectGridCells('all', 'all', cell, cell);
         if (key === 'c' && position && window.getSelection()?.isCollapsed !== false && !$('copy-cell').disabled) {
           action = () => copyCell(cell, true);
         } else if (key === 'f') action = () => openGridFind(record, cell);
@@ -7423,7 +7222,7 @@
       if (key === 'delete') action = () => directEditing(record) ? deleteGridRows(record) : row?.querySelector('button[aria-label^="Delete "]')?.click();
       else if (key === 'insert') action = addGridRow;
     } else if (!event.ctrlKey && !event.altKey) {
-      if (key === ' ' && event.shiftKey && position) action = () => selectGridRow(cell, position);
+      if (key === ' ' && event.shiftKey && position) action = () => selectGridRow(cell);
       else if (key === 'f4' && !event.shiftKey) action = () => {
         const linkKind = position && selectedCellLinkKind(record, position, false);
         if (linkKind) openCellQuickLink(record, position, linkKind, 'f4');
@@ -7465,27 +7264,27 @@
       if (openCellMenu(cell, rect.left, rect.bottom)) { event.preventDefault(); event.stopPropagation(); }
       return;
     }
-    if (!plainKey(event)) return;
-    const row = cell.parentElement, rows = row.parentElement.rows;
-    let rowIndex = row.sectionRowIndex, column = cell.cellIndex;
+    if (event.altKey || event.metaKey || event.ctrlKey && event.key !== 'Home' && event.key !== 'End') return;
+    const row = cell.parentElement, rows = shownGridRows(), from = rows.indexOf(row), end = rows.length - 1;
+    let rowIndex = from, column = cell.cellIndex;
+    const page = Math.max(1, Math.floor(($('grid').clientHeight - row.offsetHeight) / Math.max(1, row.offsetHeight)) - 1);
     switch (event.key) {
       case 'ArrowLeft': column--; break;
       case 'ArrowRight': column++; break;
       case 'ArrowUp': rowIndex--; break;
       case 'ArrowDown': rowIndex++; break;
-      case 'Home': column = 1; break;
-      case 'End': column = row.cells.length - 1; break;
+      case 'PageUp': rowIndex = from === 0 ? -1 : Math.max(0, from - page); break;
+      case 'PageDown': rowIndex = from === end ? end + 1 : Math.min(end, from + page); break;
+      case 'Home': if (event.ctrlKey) rowIndex = 0; else column = 1; break;
+      case 'End': if (event.ctrlKey) rowIndex = end; else column = row.cells.length - 1; break;
       default: return;
     }
     event.preventDefault(); event.stopPropagation();
-    if (selectedColumns.has(position.result)) clearGridRange();
-    if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
-      const step = event.key === 'ArrowUp' ? -1 : 1;
-      while (rows[rowIndex]?.hidden) rowIndex += step;
-    }
     const destination = column > 0 && rows[rowIndex]?.cells[column];
+    if (event.shiftKey) { if (destination) extendGridSelection(cell, destination); return; }
+    clearGridRange();
     if (destination && destination !== cell) focusGridCell(destination);
-    else if (rowIndex < 0 || rowIndex >= rows.length) {
+    else if (rowIndex < 0 || rowIndex > end) {
       moveScroll(rowIndex < 0 ? 'previous' : 'next', true);
     }
   });

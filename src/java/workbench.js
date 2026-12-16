@@ -1,6 +1,6 @@
 'use strict';
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto'),{pathToFileURL}=require('node:url');
-const M=require('./workbench-model'),{BuildTasks,nativeTaskRunner}=require('./workbench-tasks'),{independentJavaExecutable}=require('./debug-runtime');
+const M=require('./workbench-model'),{join:joinArguments}=require('./run-configuration-model'),{BuildTasks,nativeTaskRunner}=require('./workbench-tasks'),{independentJavaExecutable}=require('./debug-runtime');
 const {registerMixedJvmWorkbench}=require('./mixed-jvm-vscode');
 const { observedOutput } = require('./workbench-source-layout');
 const Spring=require('./spring-launch');
@@ -12,6 +12,7 @@ const {reviewProjectSelection}=require('./project-import');
 const {registerSourceTarget}=require('./source-target-vscode');
 const {resolveGradleImportJdk,inspectJdk}=require('./gradle-runtime-compat');
 const { createRunAnything } = require('./run-anything');
+const { registerBuilds } = require('./build-window');
 const { registerProjectImport, IMPORT_COMMAND, REVIEW_PENDING_MODEL_COMMAND,
  CANCEL_PENDING_COMMAND } = require('./project-import-vscode');
 const { registerProjectStructure } = require('./project-structure-vscode');
@@ -35,6 +36,8 @@ function registerJavaWorkbench(context,vscode,java,output,{runner,backgroundTask
    mavenDistribution:config().get('mavenDistribution','local'),
    mavenRunnerJavaHome:config().get('mavenRunnerJavaHome','')};
  }});
+ // Builds started by runs and tests use the same window.
+ const builds=java.builds=registerBuilds(vscode,{output,backgroundTasks});subscriptions.push(builds);
  async function requestOnce(name,args,cancellation,operation){trusted();if(!ALLOWED.has(name))throw M.fail('Unsupported Java project command.');if(M.cancelled(cancellation))throw M.fail('Java project operation cancelled.');const explicit=operation?.kind==='explicit-project-configuration',timeout=explicit?Math.min(IMPORT_BUDGET_MS,operation.deadline-Date.now()):M.LIMITS.metadataMs,timeoutError=()=>M.fail(explicit?'Java project configuration exceeded its 180-second limit. Its job may still be running. Check Java output, then refresh project metadata instead of replaying import.':'Java project metadata timed out. Wait for import to finish and refresh again.');if(timeout<=0)throw timeoutError();const source=new vscode.CancellationTokenSource();let sub,timer,rejectCancelled;const interrupted=new Promise((_,reject)=>{rejectCancelled=reject;}),cancel=()=>{source.cancel();rejectCancelled(M.fail(explicit?'Java project configuration wait cancelled. Its job may still be running; inspect Java output and refresh metadata instead of replaying import.':'Java project operation cancelled.'));};if(cancellation?.onCancellationRequested)sub=cancellation.onCancellationRequested(cancel);else if(cancellation?.addEventListener){cancellation.addEventListener('abort',cancel,{once:true});sub={dispose:()=>cancellation.removeEventListener('abort',cancel)};}try{return await Promise.race([java.requestWorkspaceCommand?java.requestWorkspaceCommand(name,args,source.token):java.executeWorkspaceCommand(name,...args),interrupted,new Promise((_,reject)=>{timer=setTimeout(()=>{source.cancel();reject(timeoutError());},timeout);})]);}finally{clearTimeout(timer);sub?.dispose();source.dispose();}}
 
  async function request(name,args,cancellation,operation){for(;;){try{return await requestOnce(name,args,cancellation,operation);}catch(error){if(operation?.kind!=='explicit-project-configuration'||name!=='java.project.getSettings'||error?.code!==-32001||!/^Path must include project and resource name: \/[^/\r\n]{1,255}$/.test(error.message||''))throw error;await new Promise(resolve=>setTimeout(resolve,200));}}}
@@ -634,28 +637,63 @@ function registerJavaWorkbench(context,vscode,java,output,{runner,backgroundTask
  async function stop(options={}){if(options.runId&&!active.has(options.runId))throw M.fail('Choose a run owned by Java Projects.');launchGeneration++;for(const [id,p] of pendingStarts){p.cancelled=true;Spring.discardSpringLaunch(id);}await tasks.stop();const runs=options.runId?[active.get(options.runId)]:[...active.values()];await Promise.all(runs.map(r=>vscode.debug.stopDebugging(r.session)));return{stopped:runs.length,taskRunning:tasks.running};}
  subscriptions.push(vscode.debug.onDidStartDebugSession(session=>{const runId=session.configuration?.[RUN_MARKER],pending=pendingStarts.get(runId);if(session.type!=='rocketbrain-java'||!pending)return;const record={runId,session,configurationId:pending.configurationId,debug:pending.debug,state:'running',cancelled:pending.cancelled||disposed};active.set(runId,record);pending.resolve(record);refreshTree();}),vscode.debug.onDidTerminateDebugSession(session=>{for(const [id,r]of active)if(r.session===session){active.delete(id);refreshTree();}}));
  async function chooseProject(arg){if(arg?.projectUri||arg?.projectId)return project(arg.projectUri||arg.projectId);const nodeValue=typeof arg==='string'?nodes.get(arg):arg?.id&&nodes.get(arg.id);if(nodeValue)return project(nodeValue.projectId||nodeValue.id);if(!snapshot.projects.length)await refresh();if(snapshot.projects.length===1)return snapshot.projects[0];const chosen=await vscode.window.showQuickPick(snapshot.projects.map(p=>({label:p.name,description:p.tool,project:p})),{title:'Java Projects · Select project'});return chosen?.project;}
- // As in IntelliJ IDEA, Build Project compiles a Maven or a plain project itself and leaves a Gradle project to Gradle.
- async function compileWorkspace(){
-  const result=await java.buildWorkspace(),good=result===1||result==='SUCCEED';
-  if(good)vscode.window.setStatusBarMessage?.('Build completed',10000);
-  else if(result!==3&&result!=='CANCELLED'){void vscode.commands.executeCommand('workbench.actions.view.problems');void vscode.window.showErrorMessage('The build found errors.');}
-  refreshTree();return result;
+ // The builds of the Build menu ask nothing and are shown in the Build tool window. As in IntelliJ IDEA, Maven and plain projects are
+ // compiled by the engine itself, and a Gradle project is left to Gradle.
+ async function compiled(answer,token){
+  const result=await answer;
+  if(token.isCancellationRequested)return'cancelled';
+  if(result===1||result==='SUCCEED')return'succeeded';
+  if(result===2||result==='WITH_ERROR')return'errors';
+  throw M.fail(result===3||result==='CANCELLED'?'The Java engine does not know this module yet. Wait until the project is imported, or reload it.':'The Java engine could not finish the build. Its message is in the Java output.');
  }
- // Build Project and its rebuild ask nothing: they take the outermost projects, whose builds reach their modules.
- async function eachBuilt(arg,own,work){
-  let built=[];
-  if(arg){const chosen=await chooseProject(arg);if(!chosen)return;built=[chosen];}
-  else{
-   if(!snapshot.projects.length)await refresh();
-   built=snapshot.projects.filter(one=>!snapshot.projects.some(other=>other.root!==one.root&&M.inside(other.root,one.root)));
-   if(!built.length)throw M.fail('There is no Java project to build.');
-  }
-  let result,workspace=false;
-  for(const one of built){
-   const here=own.includes(one.tool);if(here&&workspace)continue;
-   workspace||=here;result=await(here?compileWorkspace():work(one));
-  }
-  return result;
+ async function gradleBuild(p,kind,{token,write}){
+  const options={projectUri:p.uri,allowProjectExecution:true,cancellation:token,onOutput:write};
+  let list=tasks.list(p);if(!list.length)list=await discoverTasks(options);
+  if(token.isCancellationRequested)return'cancelled';
+  const named=name=>list.find(task=>task.name===name||task.name===':'+name),target=named('testClasses')||named('classes');
+  if(!target)throw M.fail('This Gradle project has no task that compiles its classes.');
+  const result=kind==='rebuild'?await tasks.rebuild(p,options):await runTask({...options,taskId:target.id});
+  return result.state==='succeeded'?'succeeded':result.state==='cancelled'?'cancelled':'errors';
+ }
+ async function buildAll(kind){
+  if(!snapshot.projects.length)await refresh();
+  // The builds of the outermost projects reach their modules.
+  const built=snapshot.projects.filter(one=>!snapshot.projects.some(other=>other.root!==one.root&&M.inside(other.root,one.root)));
+  if(!built.length)throw M.fail('There is no Java project to build.');
+  const gradle=built.filter(one=>one.tool==='gradle'),own=built.filter(one=>one.tool!=='gradle');
+  const answer=await builds.run({kind,whole:true,engine:own.length>0,console:gradle.length>0,inside:file=>!gradle.some(one=>M.inside(one.root,file)),work:async build=>{
+   let state='succeeded';
+   if(own.length){
+    const names=own.map(one=>one.name).join(', ');
+    build.line(kind==='rebuild'?`Deleting the compiled classes and compiling all of ${names}`:`Compiling what has changed in ${names}`);
+    state=await compiled(java.buildWorkspace(build.token,{full:kind==='rebuild'}),build.token);
+   }
+   for(const one of gradle){
+    if(state==='cancelled')break;
+    const next=await gradleBuild(one,kind,build);if(next!=='succeeded')state=next;
+   }
+   return state;
+  }});
+  refreshTree();return answer;
+ }
+ async function moduleOf(arg){
+  if(!snapshot.projects.length)await refresh();
+  const given=arg?.resourceUri||arg?.uri||arg,uri=typeof given==='string'?given:given?.scheme?given.toString():given?.projectUri||vscode.window.activeTextEditor?.document.uri.toString();
+  let file;try{file=uri&&vscode.Uri.parse(uri).fsPath;}catch{/* A row without a file. */}
+  const holds=file?snapshot.projects.filter(one=>one.root===file||M.inside(one.root,file)).sort((a,b)=>b.root.length-a.root.length):[];
+  const found=holds[0]||(snapshot.projects.length===1?snapshot.projects[0]:undefined);
+  if(!found)throw M.fail('Select a file or a folder of a Java module first.');
+  return{module:found,file:file&&file!==found.root?file:undefined};
+ }
+ // Build Module compiles what has changed. A rebuild, and Recompile for one file, write the classes of the module anew.
+ async function buildModule(arg,kind,recompile=false){
+  const{module,file}=await moduleOf(arg),gradle=module.tool==='gradle';
+  const answer=await builds.run({kind,engine:!gradle,console:gradle,inside:one=>M.inside(module.root,one),work:async build=>{
+   if(gradle)return gradleBuild(module,kind,build);
+   build.line(recompile&&file?`Compiling ${path.basename(file)} and the rest of ${module.name} again`:kind==='rebuild'?`Deleting the compiled classes and compiling all of ${module.name}`:`Compiling what has changed in ${module.name}`);
+   return compiled(java.buildProjects([module.uri],{full:kind==='rebuild'||recompile,cancellation:build.token}),build.token);
+  }});
+  refreshTree();return answer;
  }
  async function chooseConfiguration(arg){const value=typeof arg==='string'?arg:arg?.id;if(value&&configurations().some(c=>c.id===value))return value;const chosen=await vscode.window.showQuickPick(configurations().map(c=>({label:c.name,description:c.mainClass,id:c.id})),{title:'Java Projects · Select run configuration'});return chosen?.id;}
  async function launchConfiguration(arg, debug) {
@@ -769,15 +807,8 @@ function registerJavaWorkbench(context,vscode,java,output,{runner,backgroundTask
   await vscode.commands.executeCommand('revealInExplorer', vscode.Uri.file(item.path));
   return { path: item.path };
  }
- const handlers={revealProjectDependency,revealBuildOutput,mavenResolution:mavenResolution.command,sourceTarget:sourceTarget.command,refresh:()=>refresh(),resync:async a=>{const p=await chooseProject(a);return p&&resyncProject({projectUri:p.uri,allowProjectExecution:true});},tasks:async a=>{const p=await chooseProject(a);return p&&discoverTasks({projectUri:p.uri,allowProjectExecution:true});},runTask:async a=>{const p=await chooseProject(a);if(!p)return;let list=tasks.list(p);if(!list.length)list=await discoverTasks({projectUri:p.uri,allowProjectExecution:true});const chosen=await vscode.window.showQuickPick(list.map(t=>({label:t.name,description:t.group,task:t})),{title:'Run build task'});return chosen&&runTask({projectUri:p.uri,taskId:chosen.task.id,allowProjectExecution:true});},build:a=>eachBuilt(a,['java','maven'],async p=>{let list=tasks.list(p);if(!list.length)list=await discoverTasks({projectUri:p.uri,allowProjectExecution:true});const target=list.find(t=>t.name===':classes'||t.name==='classes');if(!target)throw M.fail('Select the appropriate build task for this project.');return runTask({projectUri:p.uri,taskId:target.id,allowProjectExecution:true});}),configureRun,configureSpringRun:a=>configureRun(a,true),listRunConfigurations:listRunConfigurationsForHeader,selectRunConfiguration,getSelectedRunConfiguration,exportSharedRun:async a=>sharedRuns.exportCommand(await chooseConfiguration(a)),importSharedRun:()=>sharedRuns.importCommand(),startRunGroup:chooseRunGroup,run:a=>launchConfiguration(a,false),debug:a=>launchConfiguration(a,true),stop:()=>stop(),detachSourceIndex:()=>vscode.commands.executeCommand('rocketbrain.java.stopSourceFallback'),deleteRunConfiguration:async a=>{const id=await chooseConfiguration(a);return id&&deleteRunConfiguration(id);},openSource:async a=>{trusted();const n=nodes.get(typeof a==='string'?a:a?.id);if(n?.kind!=='file')throw M.fail('Choose a current Java source file.');M.workspacePath(n.path,roots(),{directory:false});return vscode.window.showTextDocument(await vscode.workspace.openTextDocument(vscode.Uri.parse(n.uri)));}};
- handlers.rebuildProject = arg => eachBuilt(arg, [], async selected => {
-  const project = await ensureProject(selected.uri);
-  if (!['maven', 'gradle'].includes(project.tool)) throw M.fail('Rebuild is available for managed Maven and Gradle projects.');
-  if (!tasks.list(project).length) await discoverTasks({ projectUri: project.uri, allowProjectExecution: true });
-  const result = await tasks.rebuild(project, { allowProjectExecution: true });
-  refreshTree();
-  return result;
- });
+ const handlers={revealProjectDependency,revealBuildOutput,mavenResolution:mavenResolution.command,sourceTarget:sourceTarget.command,refresh:()=>refresh(),resync:async a=>{const p=await chooseProject(a);return p&&resyncProject({projectUri:p.uri,allowProjectExecution:true});},tasks:async a=>{const p=await chooseProject(a);return p&&discoverTasks({projectUri:p.uri,allowProjectExecution:true});},runTask:async a=>{const p=await chooseProject(a);if(!p)return;let list=tasks.list(p);if(!list.length)list=await discoverTasks({projectUri:p.uri,allowProjectExecution:true});const chosen=await vscode.window.showQuickPick(list.map(t=>({label:t.name,description:t.group,task:t})),{title:'Run build task'});return chosen&&runTask({projectUri:p.uri,taskId:chosen.task.id,allowProjectExecution:true});},build:a=>a?buildModule(a,'build'):buildAll('build'),buildModule:a=>buildModule(a,'build'),rebuildModule:a=>buildModule(a,'rebuild'),recompile:a=>buildModule(a,'build',true),configureRun,configureSpringRun:a=>configureRun(a,true),listRunConfigurations:listRunConfigurationsForHeader,selectRunConfiguration,getSelectedRunConfiguration,exportSharedRun:async a=>sharedRuns.exportCommand(await chooseConfiguration(a)),importSharedRun:()=>sharedRuns.importCommand(),startRunGroup:chooseRunGroup,run:a=>launchConfiguration(a,false),debug:a=>launchConfiguration(a,true),stop:()=>stop(),detachSourceIndex:()=>vscode.commands.executeCommand('rocketbrain.java.stopSourceFallback'),deleteRunConfiguration:async a=>{const id=await chooseConfiguration(a);return id&&deleteRunConfiguration(id);},openSource:async a=>{trusted();const n=nodes.get(typeof a==='string'?a:a?.id);if(n?.kind!=='file')throw M.fail('Choose a current Java source file.');M.workspacePath(n.path,roots(),{directory:false});return vscode.window.showTextDocument(await vscode.workspace.openTextDocument(vscode.Uri.parse(n.uri)));}};
+ handlers.rebuildProject=arg=>arg?buildModule(arg,'rebuild'):buildAll('rebuild');
  handlers.reviewRuntimes=async arg=>{const p=await chooseProject(arg);return p&&runtimeReview.show(p);};
  handlers.changeRuntime=changeRuntime;
  const runAnything = createRunAnything(vscode, { configurations, projects: () => snapshot.projects,

@@ -23,6 +23,7 @@ export const mergeSetting = (base: unknown, own: unknown): unknown => {
 	return plain(base) && plain(own) ? { ...base as object, ...own as object } : own;
 };
 
+const showFirstError: MiscSetting = { key: 'rocketbrain.java.build.showFirstError', test: value => value !== false, change: (_, checked) => checked }, notifyBuild: MiscSetting = { key: 'rocketbrain.java.build.notifyOnCompletion', test: value => value !== false, change: (_, checked) => checked };
 const showDebugWindow: MiscSetting = { key: 'debug.openDebug', test: value => value !== 'neverOpen', change: (_, checked) => checked ? 'openOnDebugBreak' : 'neverOpen' };
 const focusOnBreakpoint: MiscSetting = { key: 'debug.focusWindowOnBreak' };
 const inlineValues: MiscSetting = { key: 'debug.inlineValues', test: value => value !== 'off', change: (_, checked) => checked ? 'auto' : 'off' };
@@ -215,8 +216,8 @@ export const recordedSettingsPages: readonly RecordedPage[] = [
 		{ kind: 'comment', text: 'A rebuild then also deletes everything in the folders that hold generated sources.', top: 94, left: 24, width: 420, lines: 2 },
 		{ kind: 'box', text: 'Add runtime assertions for notnull-annotated methods and parameters', top: 134, left: -4, checked: true, room: 424 },
 		{ kind: 'text', text: 'Configure annotations…', top: 138, left: 422, link: true },
-		{ kind: 'box', text: 'Automatically show first error in editor', top: 163, left: -4, checked: true },
-		{ kind: 'box', text: 'Display notification on build completion', top: 192, left: -4, checked: true },
+		{ kind: 'box', text: 'Automatically show first error in editor', top: 163, left: -4, checked: true, setting: showFirstError },
+		{ kind: 'box', text: 'Display notification on build completion', top: 192, left: -4, checked: true, setting: notifyBuild },
 		{ kind: 'box', text: 'Build project automatically', top: 221, left: -4, checked: false },
 		{ kind: 'comment', text: 'Waits while a program is running or being debugged', top: 248, left: 24, width: w - 24 },
 		{ kind: 'box', text: 'Rebuild module on dependency change', top: 273, left: -4, checked: true },
@@ -1600,6 +1601,7 @@ const markdownSettings = [{ key: 'markdown.preview.fontSize', label: 'Preview fo
 const schemaSettings = [{ key: 'json.schemaDownload.enable', label: 'Allow downloading JSON Schemas from remote sources' }];
 // The settings behind a page's rows, for its own Apply and Revert changes.
 export const recordedPageSettings: Readonly<Record<string, readonly { key: string; label: string }[]>> = {
+	'Build, Execution, Deployment > Compiler': [{ key: showFirstError.key, label: 'Automatically show first error in editor' }, { key: notifyBuild.key, label: 'Display notification on build completion' }],
 	'Build, Execution, Deployment > Debugger': [{ key: 'debug.openDebug', label: 'Show debug window on breakpoint' }, { key: 'debug.focusWindowOnBreak', label: 'Focus application on breakpoint' }],
 	'Build, Execution, Deployment > Debugger > Data Views': [{ key: 'debug.inlineValues', label: 'Show values inline' }],
 	'Build, Execution, Deployment > Debugger > Stepping': [{ key: stepFiltersKey, label: 'Do not step into the classes' }],

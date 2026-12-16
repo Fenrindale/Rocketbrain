@@ -76,9 +76,15 @@ function nativeTaskRunner(vscode, { output, backgroundTasks } = {}) {
   const active = new Set();
   let disposed = false;
 
-  async function execute(spec, { cancellation, timeoutMs = M.LIMITS.buildMs } = {}) {
+  // With onOutput the caller shows what the build writes, so no terminal opens.
+  async function execute(spec, { cancellation, timeoutMs = M.LIMITS.buildMs, onOutput } = {}) {
     if (disposed || !vscode.workspace.isTrusted) throw M.fail('Trust the workspace before executing project build code.');
     if (M.cancelled(cancellation)) return { code: null, cancelled: true, terminationConfirmed: true };
+    if (onOutput) {
+      // A Java program writes to a pipe in the language of Windows, unless it is told otherwise.
+      const args = /(?:^|[\\/])java(?:\.exe)?$/i.test(spec.command) ? ['stdout.encoding', 'stderr.encoding', 'sun.stdout.encoding', 'sun.stderr.encoding'].map(name => `-D${name}=UTF-8`) : [];
+      return executeReviewedSource({ ...spec, args: [...args, ...spec.args] }, { active, output: { append: onOutput, appendLine: line => onOutput(line + '\n') }, cancellation, timeoutMs });
+    }
     if (spec.reviewedSourceTarget === true) {
       return executeReviewedSource(spec, { active, output, cancellation, timeoutMs, backgroundTasks });
     }
@@ -164,7 +170,7 @@ class BuildTasks {
     this.running = false;
   }
 
-  async discover(project, { allowProjectExecution = false, cancellation, includeJavafxImages = false } = {}) {
+  async discover(project, { allowProjectExecution = false, cancellation, includeJavafxImages = false, onOutput } = {}) {
     if (this.running) throw M.fail('Finish the current managed build operation first.');
     let tasks, guards = [];
     if (project.tool === 'maven') {
@@ -182,7 +188,7 @@ class BuildTasks {
         fs.mkdirSync(output, { recursive: true, mode: 0o700 });
         fs.writeFileSync(initFile, gradle.gradleInit, { flag: 'wx', mode: 0o600 });
         const spec = buildSpec(project, this.tools(project), [':help'], { discovery: true, output, initFile, includeJavafxImages });
-        const result = await this.runner.execute(spec, { cancellation, timeoutMs: M.LIMITS.buildMs });
+        const result = await this.runner.execute(spec, { cancellation, timeoutMs: M.LIMITS.buildMs, ...(onOutput && { onOutput }) });
         if (result.code !== 0) {
           throw M.fail('Gradle task discovery did not finish successfully. Check its dedicated task terminal.');
         }
@@ -218,10 +224,10 @@ class BuildTasks {
     return catalog && catalog.buildFingerprint === project.buildFingerprint ? structuredClone(catalog.entries) : [];
   }
 
-  async run(project, taskId, { allowProjectExecution = false, cancellation } = {}) {
+  async run(project, taskId, { allowProjectExecution = false, cancellation, onOutput } = {}) {
     if (allowProjectExecution !== true) throw M.fail('Run project build code only through an explicit trusted build action.');
     if (this.running) throw M.fail('A managed build task is already running.');
-    return this.executePrepared(() => this.prepareTasks(project, [taskId]), { allowProjectExecution, cancellation });
+    return this.executePrepared(() => this.prepareTasks(project, [taskId]), { allowProjectExecution, cancellation, onOutput });
   }
 
   prepareTasks(project, taskIds) {
@@ -239,7 +245,7 @@ class BuildTasks {
     return { spec: buildSpec(project, this.tools(project), names), task: names.join(' '), projectId: project.id };
   }
 
-  async rebuild(project, { allowProjectExecution = false, cancellation } = {}) {
+  async rebuild(project, { allowProjectExecution = false, cancellation, onOutput } = {}) {
     return this.executePrepared(() => {
       const catalog = this.list(project);
       const clean = catalog.find(task => task.name === 'clean' || task.name === ':clean');
@@ -247,17 +253,17 @@ class BuildTasks {
         : task.name === 'testClasses' || task.name === ':testClasses');
       if (!clean || !compile) throw M.fail('Rebuild requires the observed clean and test compilation tasks.');
       return this.prepareTasks(project, [clean.id, compile.id]);
-    }, { allowProjectExecution, cancellation });
+    }, { allowProjectExecution, cancellation, onOutput });
   }
 
-  async executePrepared(prepare, { allowProjectExecution = false, cancellation } = {}) {
+  async executePrepared(prepare, { allowProjectExecution = false, cancellation, onOutput } = {}) {
     if (allowProjectExecution !== true) throw M.fail('Run project build code only through an explicit trusted build action.');
     if (this.running) throw M.fail('A managed build task is already running.');
     if (M.cancelled(cancellation)) throw M.fail('The reviewed Java build was cancelled before launch.');
     this.running = true;
     try {
       const { spec, task, projectId } = prepare();
-      const result = await this.runner.execute(spec, { cancellation, timeoutMs: M.LIMITS.buildMs });
+      const result = await this.runner.execute(spec, { cancellation, timeoutMs: M.LIMITS.buildMs, ...(onOutput && { onOutput }) });
       return {
         id: crypto.randomUUID(), task, projectId,
         state: result.code === 0 ? 'succeeded' : result.cancelled ? 'cancelled' : 'failed',

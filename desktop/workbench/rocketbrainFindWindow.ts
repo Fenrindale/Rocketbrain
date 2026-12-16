@@ -165,7 +165,7 @@ export function findRows(found: FindFound, options: { mode: 'java' | 'database';
 }
 
 // Dragging the line between two parts. done gets the share of the first one.
-function findSplitter(document: Document, upright: boolean, box: () => HTMLElement, move: (share: number) => void): HTMLElement {
+export function findSplitter(document: Document, upright: boolean, box: () => HTMLElement, move: (share: number) => void): HTMLElement {
 	const line = gitPart(document, 'div', `rb-fd-split${upright ? ' rb-fd-upright' : ''}`); line.setAttribute('role', 'separator'); line.setAttribute('aria-orientation', upright ? 'vertical' : 'horizontal');
 	line.addEventListener('pointerdown', event => {
 		event.preventDefault(); line.setPointerCapture?.(event.pointerId); const area = box().getBoundingClientRect();

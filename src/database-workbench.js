@@ -25,6 +25,7 @@ const { runCatalogOperation } = require('./db/catalog-refresh');
 const { sqlEditorForAction } = require('./db/sql-editor-target');
 const { scanSqlConsoleParameters, createSqlConsoleParameterReview } = require('./db/sql-console-parameters');
 const { createConsoleRunMarks } = require('./db/console-run-marks');
+const { createDataCompare } = require('./data-compare-vscode');
 const { qualifiedSqlName } = require('./db/object-reference');
 const { SELECT_IN, selectInProject, selectOpenedFileInProject, COPY_REFERENCE, COPY_PATH, copyProjectReference } = require('./project-tree');
 const { followDisk } = require('./follow-disk');
@@ -123,7 +124,8 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
   context.subscriptions.push(completedUserSql, sqlFileProfileEvents, databaseTreeSelectionEvents);
   let sequence = 0;
   let projectTree, tableEditor, liveGrid, liveTables, transferLease, databaseTreeView, revealCatalogObject, resolveResultObjectDefinition, openTableDefinition;
-  const relatedSources = new Map();
+  const relatedSources = new Map(), dataCompare = createDataCompare(vscode, { extensionUri: context.extensionUri, grids: () => results.comparableGrids() });
+  context.subscriptions.push(dataCompare);
   const projectDisk = followDisk(vscode, () => project.refresh());
   const project = new ProjectTree(vscode, { generatedMetadataForDirectory }), explorerOptions = createExplorerViewOptions({ state: context.workspaceState, changed: id => { void vscode.commands.executeCommand('setContext', 'rocketbrain.databaseBoldSources', explorerOptions.read().boldSources); schemaTree.refresh(); explorerOptionEvents.fire(id); } }),
     explorerOptionEvents = new vscode.EventEmitter(), schemaTree = Object.assign(new SchemaTree(state, vscode, explorerOptions.read), { queryFilesOf: fileProfiles.filesOf }), results = new ResultsView(vscode, context, {
@@ -147,6 +149,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       try { return Boolean(resolveQueryEditor(editor)); } catch { return false; }
     },
     datasetAction: (id, input) => tableEditor.stageDatasetChanges(id, input),
+    compareData: id => dataCompare.compare(id), exportGrid: grid => exportRows(grid),
     streamImportAction: async record => {
       const context = tableEditor.contexts.get(record.id);
       if (!context || context.db !== state.db || context.epoch !== state.epoch ||
@@ -1490,6 +1493,29 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
   // A console that ran one of these may see other tables and columns afterwards.
   const changesSchema = sql => !/^(?:\s+|--[^\r\n]*|#[^\r\n]*|\/\*[\s\S]*?\*\/|\()*(?:SELECT|WITH|TABLE|VALUES|INSERT|REPLACE|UPDATE|DELETE|SHOW|DESC|DESCRIBE|EXPLAIN|SET|COMMIT|ROLLBACK)\b/iu.test(sql);
   let consoleSchemaChanges = 0;
+  /** A statement with the values its user gives for its parameters, undefined when the window was cancelled. */
+  async function withValues(sql, document, dialect) {
+    if (!/[:?]/.test(sql) || !scanSqlConsoleParameters(sql, { dialect }).rows.length) return sql;
+    const from = captureExplainTarget(document), { version } = document;
+    if (desktop && !await vscode.commands.executeCommand('rocketbrain.desktop.parametersDialog', { resource: document.uri, sql, purpose: 'execute' })) return;
+    const values = parameterValues.get(document.uri.toString());
+    if (!values) return;
+    if (document.isClosed || document.version !== version || !sameExplainTarget(from, captureExplainTarget(document))) {
+      throw Error('The SQL document or connection changed while its parameters were open. Run it again.');
+    }
+    return require('./db/sql-lexis').withParameters(sql, dialect, item => values.get(item.key));
+  }
+  /** Execute to File: the Export Data window for a statement. It runs when the window is confirmed, in the session of its console. */
+  async function exportStatement(text, document) {
+    const { id, epoch } = existingBinding(document), db = consoleDatabase(id), dialect = profileSessions.get(id)?.dialect ?? consoleDialect(document);
+    if (!require('./db/sql-lexis').readsRows(text, dialect)) throw Error('Only a query can be written to a file.');
+    const sql = await withValues(text, document, consoleDialect(document));
+    if (sql === undefined) return;
+    return exportRows({ name: text.trim().replace(/[^\p{L}\p{N}]/gu, '_').slice(0, 40), dialect, table: 'MY_TABLE', read: (signal, each) => {
+      if (profileSessions.get(id)?.epoch !== epoch || consoleDatabase(id) !== db) throw Error('The console connection changed. Run the statement again.');
+      return withSession(id, (sessionId, database) => database.readRows(sql, { sessionId, signal }, each));
+    } });
+  }
   async function runSql(sql, document = currentDocument(), { connectionEpoch, connectionKey, saved = false,
     userQuery = false, beforeRun, stopOnExecutionError = false, range } = {}) {
     if (!sql.trim()) return;
@@ -1518,17 +1544,8 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     const session = state.mysql || dedicated ? db.getSessionState(binding.id) : null;
     const historyTarget = userQuery && !saved && !dedicated && (session?.readOnly ?? true) ? savedQueryTarget() : null;
     if (saved && session && !session.readOnly) throw new Error('Run the saved query in a read-only console.');
-    let executionSql = sql;
-    if (dedicated && userQuery && /[:?]/.test(sql) && scanSqlConsoleParameters(sql, { dialect }).rows.length) {
-      const from = captureExplainTarget(document);
-      if (desktop && !await vscode.commands.executeCommand('rocketbrain.desktop.parametersDialog', { resource: document.uri, sql, purpose: 'execute' })) return;
-      const values = parameterValues.get(document.uri.toString());
-      if (!values) return;
-      if (document.isClosed || document.version !== documentVersion || !sameExplainTarget(from, captureExplainTarget(document))) {
-        throw Error('The SQL document or connection changed while its parameters were open. Run it again.');
-      }
-      executionSql = require('./db/sql-lexis').withParameters(sql, dialect, item => values.get(item.key));
-    }
+    const executionSql = dedicated && userQuery ? await withValues(sql, document, dialect) : sql;
+    if (executionSql === undefined) return;
     state.running.add(binding.id); updateStatus();
     const source = session ? `${consoleLabel(binding.id)} · ${binding.id} · ${session.readOnly ? 'read only' : session.autocommit ? 'writes · auto commit' : 'writes · manual commit'}` : 'Offline demo · SQLite · sample data';
     const outputOpenOption = normalizeDatabaseOutputOption(vscode.workspace.getConfiguration('rocketbrain.database')
@@ -1603,6 +1620,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
               if (gridConsole) await liveGrid.describe(gridConsole, page);
               return page;
             },
+            readRows: (signal, each) => { sameConsole(); return withSession(binding.id, (sessionId, database) => database.readRows(executionSql, { sessionId, signal }, each)); },
             ...(countSql && { countRows: { sql: countSql, run: () => { sameConsole(); return withSession(binding.id, (sessionId, database) =>
               database.query(countSql, { sessionId, ...database.consoleQueryLimits, maxRows: 1 })); } } })
           };
@@ -1789,6 +1807,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
   });
   command('rocketbrain.openSharedConsole', resource => openSharedConsole(sqlEditorForAction(vscode, resource)?.document));
   command('rocketbrain.focusQueryResults', () => results.focus());
+  command('rocketbrain.results.compareData', () => dataCompare.compare(results.locatedTable?.id ?? results.activeResult()?.id));
   command('rocketbrain.results.openWindow', () => results.openResultsWindow({ focus: true }));
   command('rocketbrain.results.closeWindow', () => results.closeResultsWindow());
   command('rocketbrain.results.closeAllTabs', () => results.closeAllResultTabs());
@@ -1799,6 +1818,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     await vscode.commands.executeCommand(connect.command, ...(connect.arguments || []));
     return true;
   });
+  command('rocketbrain.db.gridStatusAction', action => results.gridStatusAction(action));
   command('rocketbrain.results.toggleGroupTabs', () => results.toggleOutputGroupTabs());
   void Promise.resolve(vscode.commands.executeCommand?.('setContext', 'rocketbrain.results.groupTabs', results.outputGroupTabs()))
     .catch(() => {});
@@ -1822,9 +1842,14 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     if (!vscode.workspace.isTrusted) throw Error('Trust the workspace before copying a result from Context Actions.');
     return results.copyResult(results.requireActionTarget(expected));
   });
-  let workspaceQueryRunner, dynamoDbLocalQueryRunner;
-  command('rocketbrain.runQuery', async resource => {
+  let workspaceQueryRunner, dynamoDbLocalQueryRunner, exportRows = () => { throw Error('Export Data needs Rocketbrain Desktop.'); };
+  command('rocketbrain.runQuery', resource => executeAtCaret(resource));
+  command('rocketbrain.sql.executeToFile', resource => executeAtCaret(resource, { toFile: true }));
+  command('rocketbrain.sql.executeSelection', resource => executeAtCaret(resource, { asOne: true }));
+  /** `toFile`: the rows go to a file. `asOne`: the selection is sent as it is, whatever delimiters stand in it. */
+  async function executeAtCaret(resource, { toFile = false, asOne = false } = {}) {
     const editor = sqlEditorForAction(vscode, resource);
+    if (toFile && !(desktop && isManagedConsole(editor?.document))) throw Error('Open a query console, or choose a data source for this file.');
     const workspaceResult = await workspaceQueryRunner?.(editor);
     if (workspaceResult?.handled) return workspaceResult.result;
     const dynamoDbLocal = await dynamoDbLocalQueryRunner?.(editor);
@@ -1865,10 +1890,10 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       const configuration = vscode.workspace.getConfiguration('rocketbrain.database', document.uri);
       const { readQueryExecutionSettings, resolveQueryExecution } = require('./db/query-execution-settings');
       const settings = readQueryExecutionSettings((key, fallback) => configuration.get(key, fallback));
-      const selection = editor.selection;
-      const decision = resolveQueryExecution({ text: document.getText(),
+      const selection = editor.selection, start = document.offsetAt(selection.start), end = document.offsetAt(selection.end);
+      const decision = asOne && document.getText(selection).trim() ? { statements: [document.getText(selection)], marks: [{ start, end }] } : resolveQueryExecution({ text: document.getText(),
         caretOffset: document.offsetAt(selection.active),
-        selectionStart: document.offsetAt(selection.start), selectionEnd: document.offsetAt(selection.end),
+        selectionStart: start, selectionEnd: end,
         dialect: observed.dialect, noBackslashEscapes: observed.sqlMode.includes('NO_BACKSLASH_ESCAPES') }, settings);
       if (decision.kind === 'none') return;
       let chosen;
@@ -1882,6 +1907,10 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
         chosen = decision.candidates[index];
       }
       const statements = chosen ? [chosen.sql] : decision.statements;
+      if (toFile) {
+        if (statements.length > 1) throw Error('Select one statement to write its rows to a file.');
+        return exportStatement(statements[0], document);
+      }
       const marks = chosen ? [{ start: chosen.start, end: chosen.end - Number(document.getText()[chosen.end - 1] === ';') }] : decision.marks;
       const results = [];
       for (const [at, statement] of statements.entries()) {
@@ -1898,7 +1927,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       return results.length === 1 ? results[0] : results;
     }
     return runSql(selectedSql(editor, {allowProfile:true}), editor.document,{userQuery:true});
-  });
+  }
   async function openTable(target, assertSource = () => {}) {
     if (state.offlineMetadata) throw Error('Connect to preview table rows while using cached metadata.');
     const name = typeof target === 'string' ? target : target?.table?.name;
@@ -2692,6 +2721,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     attachDuckDbSource(source) { schemaTree.attachDuckDbSource(source); },
     attachWorkspaceDataSource(source) { schemaTree.attachWorkspaceSource(source); },
     attachWorkspaceQueryRunner(runner) { workspaceQueryRunner = runner; },
+    attachRowExport(run) { exportRows = run; },
     attachSqlServerSource(source) { schemaTree.attachSqlServerSource(source); },
     attachOracleSource(source) { schemaTree.attachOracleSource(source); },
     attachH2Source(source) { schemaTree.attachH2Source(source); },

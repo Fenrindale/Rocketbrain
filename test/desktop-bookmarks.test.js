@@ -95,6 +95,25 @@ test('line bookmarks support anonymous, digit and letter navigation while consol
   assert.deepEqual(f.persisted.filter(Array.isArray).at(-1).map(item => item.mnemonic), [undefined, '7']);
 });
 
+test('Next and Previous Line Bookmark stay in the file and start again after the last one', async () => {
+  const f = fixture(), line = () => f.opened.at(-1).selection.start.line;
+  await f.invoke('nextLine');
+  assert.equal(f.opened.length, 0);
+  for (const [editor, at] of [[f.primary, 0], [f.primary, 2], [f.consoleEditor, 1]]) { f.at(editor, at); await f.invoke('toggle'); }
+  f.at(f.primary, 1);
+  await f.invoke('nextLine');
+  assert.equal(line(), 2);
+  f.at(f.primary, 2);
+  await f.invoke('nextLine');
+  assert.equal(line(), 0);
+  f.at(f.primary, 0);
+  await f.invoke('previousLine');
+  assert.equal(line(), 2);
+  f.window.activeTextEditor = undefined;
+  await f.invoke('previousLine');
+  assert.equal(f.opened.length, 3);
+});
+
 test('file and folder bookmarks appear in lists and can be opened from both product modes', async () => {
   const f = fixture();
   await f.invoke('toggleResource', f.main.uri);

@@ -122,10 +122,11 @@ class LiveConsoleService {
       connection = await this._connect(session, controller.signal);
       const [first] = (await connection.cursor(driverText(sql, this.dialect), { signal: controller.signal })).results ?? [];
       if (!first?.columns.length) throw fail('ROCKETBRAIN_DATABASE', 'This statement gives no rows.');
-      const { columns, fields } = gridHead(first);
+      let { columns, fields } = gridHead(first);
       for (let more = true, part; more; rowCount += part.rows.length) {
         part = (await connection.next({ maxRows: size, signal: controller.signal })).results?.at(-1) ?? { rows: [] };
         more = part.truncated === true;
+        if (part.columns?.length) ({ columns, fields } = gridHead(part));
         if (part.rows.length || !rowCount) await each({ columns, fields, rows: part.rows });
         if (controller.signal.aborted) throw fail('ROCKETBRAIN_CANCELLED', 'The statement was cancelled.');
       }

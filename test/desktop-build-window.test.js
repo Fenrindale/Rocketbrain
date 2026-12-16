@@ -1,0 +1,90 @@
+'use strict';
+
+// The Build tool window (desktop/workbench/rocketbrainBuildWindow.ts) in a browser, told by hand what src/java/build-window.js tells it.
+
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const test = require('node:test');
+const { buildSync } = require('esbuild');
+const { browserRuntime } = require('./helpers/browser-runtime');
+
+const workbenchDir = path.join(__dirname, '..', 'desktop', 'workbench');
+const runtime = browserRuntime();
+const colors = { foreground: '#dfe1e5', 'panel-border': '#2b2d30', descriptionForeground: '#868a91', disabledForeground: '#5a5d63', focusBorder: '#3574f0', 'list-activeSelectionBackground': '#2e436e', 'list-activeSelectionForeground': '#fff', 'list-inactiveSelectionBackground': '#393b40',
+  'editorError-foreground': '#f75464', 'editorWarning-foreground': '#f2c55c', errorForeground: '#f75464', 'toolbar-hoverBackground': '#393b40' };
+
+async function open(t, saved = {}) {
+  const browser = await runtime.chromium.launch({ executablePath: runtime.executablePath, headless: true }); t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 1300, height: 240 }, locale: 'en-US' }), failures = [], css = fs.readFileSync(path.join(workbenchDir, 'rocketbrainWorkbench.css'), 'utf8');
+  page.on('pageerror', error => failures.push(String(error)));
+  await page.setContent(`<style>:root{${Object.entries(colors).map(([name, value]) => `--vscode-${name}:${value}`).join(';')}}body{margin:0;background:#1e1f22;color:#dfe1e5;font:13px Segoe UI}${css}</style>
+    <div class="monaco-workbench rb-workbench" style="position:absolute;inset:0;display:flex;flex-direction:column"><div class="part"><div class="title" style="display:flex;height:40px"><span class="title-label">Build</span><span><button id="options"></button></span></div></div><div class="pane" style="flex:1;position:relative"><div class="pane-body" style="position:absolute;inset:0"></div></div></div>`);
+  await page.addScriptTag({ content: buildSync({ stdin: { contents: "export * from './rocketbrainBuildWindow'; export { showRecordedMenu } from './rocketbrainToolWindowLayouts';", resolveDir: workbenchDir, loader: 'ts' }, bundle: true, format: 'iife', globalName: 'made', write: false }).outputFiles[0].text });
+  await page.evaluate(saved => {
+    const root = document.querySelector('.monaco-workbench'), store = new Map(Object.entries(saved)); window.commands = {}; window.seen = { ran: [], opened: [], notes: [], shown: [], used: 0, hidden: 0, store };
+    window.build = made.connectBuild({ root, run: async (id, ...args) => { seen.ran.push([id, ...args]); }, command: (id, run) => { commands[id] = run; return { dispose() {} }; }, menu: (point, label, entries) => { made.showRecordedMenu(root, point, label, entries); },
+      pane: () => document.querySelector('.pane'), used: () => { seen.used++; }, changed: () => build.update(document.querySelector('#options'), true), note: (severity, message) => seen.notes.push([severity, message]), say: error => { throw error; },
+      open: async (place, keep) => { seen.opened.push([place.uri, place.line, place.column, keep]); }, show: async focus => { seen.shown.push(focus); }, hide: () => { seen.hidden++; }, settings: () => seen.ran.push(['settings']), read: key => store.get(key) ?? null, write: (key, value) => store.set(key, value) });
+  }, saved);
+  await page.evaluate(() => build.update(document.querySelector('#options'), true)); t.after(() => assert.deepEqual(failures, []));
+  const rows = () => page.locator('.rb-gitw-row').evaluateAll(list => list.map(row => [...row.children].filter(part => !part.matches('.rb-gitw-twisty, .rb-gitw-icon')).map(part => part.textContent).join('|')));
+  return { page, rows, tell: event => page.evaluate(event => commands['rocketbrain.desktop.buildWindow'](event), event), seen: name => page.evaluate(name => seen[name], name), text: () => page.locator('.rb-bw-line').allTextContents(), button: name => page.getByRole('button', { name, exact: true }),
+    picked: () => page.locator('.rb-gitw-row[aria-selected="true"]').getAttribute('data-key'), menu: () => page.locator('[role^="menuitem"]').evaluateAll(list => list.map(item => `${item.getAttribute('aria-disabled') === 'true' || item.disabled ? '-' : '+'}${item.querySelector('span:not([class*="codicon"])')?.textContent ?? item.textContent}`)),
+    shot: async name => { if (process.env.RB_PD_SHOTS) await page.screenshot({ path: path.join(process.env.RB_PD_SHOTS, `${name}.png`) }); } };
+}
+const noon = new Date(2026, 11, 16, 11, 46).getTime();
+const files = [{ uri: 'file:///a/Broken.java', name: 'Broken.java', folder: 'src\\demo', problems: [{ severity: 'warning', text: 'stop() has been deprecated', line: 6, column: 3 }, { severity: 'error', text: 'Type mismatch', line: 7, column: 21 }, { severity: 'error', text: 'missing cannot be resolved\n  symbol: missing', line: 8, column: 16 }] },
+  { uri: 'file:///a/Broken2.java', name: 'Broken2.java', folder: 'src\\demo', problems: [{ severity: 'error', text: 'Type mismatch too', line: 3, column: 31 }] }];
+
+test('times, counts and the sentence at the end', () => {
+  const module = { exports: {} }; new Function('module', 'exports', 'require', buildSync({ entryPoints: [path.join(workbenchDir, 'rocketbrainBuildWindow.ts')], bundle: true, format: 'cjs', write: false }).outputFiles[0].text)(module, module.exports, require);
+  const { buildTime, buildMoment, buildCounts, buildSummary } = module.exports;
+  assert.deepEqual([149, 1876, 14701, 83000, 7384000].map(buildTime), ['149 ms', '1 sec, 876 ms', '14 sec, 701 ms', '1 min, 23 sec', '2 hr, 3 min']);
+  assert.match(buildMoment(noon, 'en-US'), /^2026-12-16 11:46\sAM$/u); assert.equal(buildCounts(files), '3 errors, 1 warning');
+  const build = { started: 0, ended: 1876, files: [] };
+  assert.equal(buildSummary({ ...build, state: 'succeeded' }), 'Build completed successfully in 1 sec, 876 ms'); assert.equal(buildSummary({ ...build, state: 'errors', files }), 'Build completed with 3 errors and 1 warning in 1 sec, 876 ms');
+  assert.equal(buildSummary({ ...build, state: 'succeeded', files: [{ ...files[0], problems: files[0].problems.slice(0, 1) }] }), 'Build completed successfully with 1 warning in 1 sec, 876 ms'); assert.equal(buildSummary({ ...build, state: 'failed' }), 'Build failed in 1 sec, 876 ms');
+});
+
+test('a build that finds errors: the window, its rows and their texts', { skip: runtime.skip }, async t => {
+  const r = await open(t), { page, rows, tell, seen, text, button, picked } = r;
+  assert.equal(await page.locator('.rb-gitw-blank').isVisible(), true);
+  await tell({ type: 'start', id: 1, title: 'shop', kind: 'build', started: Date.now() }); await tell({ type: 'write', id: 1, lines: [{ text: 'Compiling what has changed in shop' }] });
+  assert.deepEqual(await rows(), ['shop: running…|0 sec']); assert.deepEqual(await text(), ['Compiling what has changed in shop']); assert.equal(await seen('used'), 1); assert.deepEqual(await seen('shown'), []);
+  assert.deepEqual([await button('Rerun \'Build\'').isDisabled(), await button('Stop').isDisabled(), await page.locator('.rb-bw-bar').isVisible(), await page.locator('.rb-bw-live').count()], [true, false, true, 1]); await r.shot('build-running');
+  await button('Stop').click(); assert.deepEqual(await seen('ran'), [['rocketbrain.java.build.stop']]);
+  await page.evaluate(([noon]) => { const start = noon - 1876; commands['rocketbrain.desktop.buildWindow']({ type: 'start', id: 2, title: 'shop', kind: 'build', started: start }); }, [noon]);
+  await tell({ type: 'write', id: 2, lines: [{ text: 'Compiling what has changed in shop' }] }); await tell({ type: 'end', id: 2, state: 'errors', ended: noon, files, showError: true, notify: true });
+  const list = await rows(); assert.match(list[0], /^shop: build failed\|At 2026-12-16 [^|]*11:46[^|]* with 3 errors, 1 warning\|1 sec, 876 ms$/u);
+  assert.deepEqual(list.slice(1), ['Broken.java|src\\demo 2 errors, 1 warning', 'stop() has been deprecated|:6', 'Type mismatch|:7', 'missing cannot be resolved|:8', 'Broken2.java|src\\demo 1 error']);
+  assert.equal(await page.locator('.rb-terminal-tab').count(), 1, 'the next build takes the same tab');
+  // The first error is chosen and opened. The window comes up without the focus.
+  assert.equal(await picked(), 'file\0file:///a/Broken.java\x001'); assert.deepEqual(await text(), ['java: Type mismatch']); assert.deepEqual(await seen('shown'), [false]); assert.deepEqual(await seen('opened'), [['file:///a/Broken.java', 7, 21, false]]);
+  assert.deepEqual(await seen('notes'), [[3, 'Build completed with 3 errors and 1 warning in 1 sec, 876 ms']]); await r.shot('build-errors');
+  await page.locator('.rb-gitw-row').nth(1).click(); assert.deepEqual(await text(), ['java: stop() has been deprecated', 'java: Type mismatch', 'java: missing cannot be resolved', '  symbol: missing']);
+  await page.locator('.rb-gitw-row').first().click(); const log = await text(); assert.equal(log[0], 'Compiling what has changed in shop'); assert.match(log.at(-1), /^2026-12-16 .*11:46.* - Build completed with 3 errors and 1 warning in 1 sec, 876 ms$/u); await r.shot('build-log');
+  assert.equal(await page.locator('.rb-bw-bold').count(), 1);
+  // From problem to problem, into the closed file as well.
+  await page.evaluate(() => { seen.opened.length = 0; }); await page.keyboard.press('Control+Alt+ArrowUp'); assert.equal(await picked(), 'file\0file:///a/Broken2.java\x000');
+  await page.keyboard.press('Control+Alt+ArrowUp'); assert.deepEqual(await seen('opened'), [['file:///a/Broken2.java', 3, 31, true], ['file:///a/Broken.java', 8, 16, true]]);
+  await page.keyboard.press('F4'); assert.deepEqual((await seen('opened')).at(-1), ['file:///a/Broken.java', 8, 16, false]);
+});
+
+test('menus, filters, pinned tabs and what stays for the next time', { skip: runtime.skip }, async t => {
+  const r = await open(t), { page, rows, tell, text, button, seen } = r;
+  const build = async (id, state, own) => { await page.evaluate(([id, started]) => commands['rocketbrain.desktop.buildWindow']({ type: 'start', id, title: 'shop', kind: 'rebuild', started }), [id, noon - 200]); await tell({ type: 'end', id, state, ended: noon, files: own, notify: false }); };
+  await build(1, 'errors', files); assert.deepEqual(await seen('notes'), []); assert.match((await rows())[0], /^shop: rebuild failed/u); assert.deepEqual(await seen('opened'), [['file:///a/Broken.java', 7, 21, false]]);
+  await page.locator('.rb-gitw-row').nth(3).click({ button: 'right' });
+  assert.deepEqual(await r.menu(), ['+Rerun \'Build\'', '-Stop', '+Jump to Source', '-Exclude from Compile', '-Exclude from Validation', '+Show Warnings', '+Show Successful Steps', '+Previous Problem', '+Next Problem']); await r.shot('build-menu');
+  await page.keyboard.press('Escape'); await button('Filters').click(); assert.deepEqual(await r.menu(), ['+Show Warnings', '+Show Successful Steps']); await page.getByText('Show Warnings', { exact: true }).click();
+  assert.deepEqual((await rows()).slice(1, 3), ['Broken.java|src\\demo 2 errors', 'Type mismatch|:7']); assert.equal(JSON.parse(await page.evaluate(() => seen.store.get('rocketbrain.workbench.buildWindow.v1'))).warnings, false);
+  await button('Pin Tab').click(); await build(2, 'succeeded', []); assert.equal(await page.locator('.rb-terminal-tab').count(), 2); assert.match((await rows())[0], /^shop: rebuild finished\|At /u);
+  await page.locator('.rb-terminal-tab').first().click(); assert.equal((await rows()).length, 5); await page.locator('.rb-terminal-tab-close').first().click(); assert.equal(await page.locator('.rb-terminal-tab').count(), 1); assert.equal((await rows()).length, 1);
+  await button('Clear All').click(); assert.deepEqual(await text(), []); await button('Soft-Wrap').click(); assert.equal(await page.locator('.rb-bw-text.rb-bw-wrap').count(), 1);
+  await page.locator('.rb-terminal-tab-close').first().click(); assert.equal(await page.locator('.rb-gitw-blank').isVisible(), true); assert.equal(await seen('hidden'), 1);
+  await page.evaluate(([started]) => commands['rocketbrain.desktop.buildWindow']({ type: 'start', id: 3, title: 'shop', kind: 'build', started }), [noon - 4]); await tell({ type: 'end', id: 3, state: 'succeeded', ended: noon, files: [], upToDate: true, notify: true });
+  assert.match((await rows())[0], /^shop: build finished\|UP-TO-DATE at 2026-12-16/u); assert.deepEqual((await seen('notes')).at(-1), [1, 'Build completed successfully in 4 ms']);
+  await page.evaluate(([started]) => commands['rocketbrain.desktop.buildWindow']({ type: 'start', id: 4, title: 'shop', kind: 'build', started }), [noon - 4]); await tell({ type: 'end', id: 4, state: 'failed', ended: noon, files: [], failure: 'The engine is not ready.' });
+  assert.deepEqual((await rows()).slice(1), ['The engine is not ready.']); assert.deepEqual(await text(), ['The engine is not ready.']);
+});

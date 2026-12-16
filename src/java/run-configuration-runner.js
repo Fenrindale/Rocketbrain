@@ -9,6 +9,7 @@ const { independentJavaExecutable } = require('./debug-runtime');
 const Model = require('./run-configuration-model');
 const { Cancelled, expand, macroContext } = require('./run-macros');
 const { OWNER, WINDOW } = require('./run-process');
+const { buildBefore } = require('./build-window');
 
 // Starts a run configuration of any kind: first what stands before the launch, then the program with the fields of the
 // configuration, its macros replaced by what they stand for now.
@@ -85,8 +86,11 @@ function createRunConfigurationRunner(vscode, { store, java: engine, workbench, 
     if (['build', 'buildNoCheck', 'buildProject'].includes(step.kind)) {
       await engine.start();
       const own = step.kind !== 'buildProject' && { mainClass: row.values.mainClass || '', projectName: row.values.projectName || row.values.module || '' };
-      const result = await build(engine, { mainClass: '', projectName: '', ...own, isFullBuild: false });
-      if (step.kind === 'buildNoCheck' || result === 'SUCCEED' || result === 1) return true;
+      const compile = () => build(engine, { mainClass: '', projectName: '', ...own, isFullBuild: false });
+      const good = engine.builds ? await buildBefore(engine.builds, compile) : [1, 'SUCCEED'].includes(await compile());
+      if (step.kind === 'buildNoCheck' || good) return true;
+      // The Build tool window has opened with the errors.
+      if (engine.builds) return false;
       void vscode.commands.executeCommand('workbench.actions.view.problems');
       throw fail(`${row.name} was not started: the build found errors.`);
     }

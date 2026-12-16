@@ -1070,7 +1070,7 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
       if (!client || state.state !== 'running') throw new Error(state.message);
       return client.sendRequest(method, params, ...(cancellation ? [cancellation] : []));
     },
-    buildWorkspace: async (cancellation,{refreshTestSources=false}={}) => {
+    buildWorkspace: async (cancellation,{refreshTestSources=false,full=refreshTestSources}={}) => {
       await api.start();if(!client||state.state!=='running')throw new Error(state.message);
       if(refreshTestSources){
         // Reopen saved test units through the public document lifecycle so files added while
@@ -1081,7 +1081,14 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
       }
       if(!vscode.workspace.isTrusted)throw new Error('Trust the workspace before building Java tests.');
       buildStarted?.();
-      return client.sendRequest('java/buildWorkspace',refreshTestSources,...(cancellation?[cancellation]:[]));
+      return client.sendRequest('java/buildWorkspace',full,...(cancellation?[cancellation]:[]));
+    },
+    // Builds the modules that hold these folders or files, and what they need.
+    buildProjects: async (uris, { full = false, cancellation } = {}) => {
+      await api.start(); if (!client || state.state !== 'running') throw new Error(state.message);
+      if (!vscode.workspace.isTrusted) throw new Error('Trust the workspace before building Java modules.');
+      buildStarted?.();
+      return client.sendRequest('java/buildProjects', { identifiers: uris.map(uri => ({ uri })), isFullBuild: full }, ...(cancellation ? [cancellation] : []));
     },
     spring,
     dispose() {

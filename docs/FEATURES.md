@@ -1,5 +1,6 @@
 # 기능별 현재 상태
 
+- **Desktop 0.317.0 Build 창, 결과 표의 선택과 비교, 매크로**: Java 빌드의 결과가 IntelliJ IDEA의 Build 창에 파일과 메시지로 나온다. 데이터베이스의 표에서 셀, 행, 열을 마우스와 키로 여러 개 고르고, 고른 셀의 합계와 자리가 상태 표시줄에 나온다. Compare Data는 두 결과를 나란히 비교하고, Export Data 창과 Execute to File은 결과를 파일로 쓴다. 편집기의 키 입력을 매크로로 기록한다. 설치본 확인 전. [기록과 검증](desktop-03170-build-window.md).
 - **Desktop 0.316.0 Local History와 SQL 스크립트 실행**: 파일의 앞 내용을 이 PC에 남기고 IntelliJ IDEA의 Local History 창으로 본다. 파일, 폴더, 프로젝트, 선택한 줄의 기록을 비교하고 되돌리고 패치로 만들 수 있다. Run SQL Script…는 데이터를 바꾸는 스크립트와 덤프 파일을 MySQL, MariaDB, SQLite, JDBC 소스에서 실행하고 문장마다 결과를 Run 창에 적는다. 설치본에서 기록 창과 스크립트 실행을 눌러 확인했다. [기록과 검증](desktop-03160-local-history.md).
 - **Desktop 0.315.0 내보내기, 가져오기, 테이블 복사**: Database Explorer에서 테이블과 뷰를 형식 18가지의 파일로 내보내고, CSV 같은 텍스트 파일을 테이블로 읽어 오고, F5로 테이블을 다른 소스에 복사한다. 창은 DataGrip의 배치다. 행을 넣을 수 있는 곳은 MySQL, MariaDB, SQLite다. 쿼리의 결과를 바로 테이블로 옮기는 것과 Excel 읽기는 아직 없다. 설치본에서 SQLite와 MariaDB 사이의 복사, CSV 가져오기, 내보내기를 눌러 확인했다. 트리의 Run SQL Script…는 데이터를 바꾸는 파일을 아직 실행하지 못한다. [기록과 검증](desktop-03150-export-import.md).
 - **Desktop 0.314.0 만들기와 고치기의 창**: 테이블과 뷰를 만들고 고치는 창이 DataGrip의 배치다. 한 창에서 열, 키, 외래 키, 인덱스, 검사, 트리거를 고치고 만들어지는 문장을 본다. MySQL, MariaDB, SQLite에서 쓰고 JDBC 엔진에서는 꺼져 있다. 위쪽 도구 막대의 오른쪽 클릭 메뉴가 원본의 줄을 갖는다. 설치본에서 SQLite와 MariaDB의 테이블로 창과 메뉴를 눌러 확인했다. [기록과 검증](desktop-03140-create-modify.md).

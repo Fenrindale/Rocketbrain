@@ -1,11 +1,11 @@
 'use strict';
 const crypto = require('node:crypto');
-const os = require('node:os');
 const path = require('node:path');
 const { spreadsheetText } = require('./sql');
 const { words } = require('./db/sql-lexis');
 const { createResultExport } = require('./db/result-export');
-const { createResultExtract, extractors: dataExtractors } = require('./db/result-extract');
+const { createResultExtract, extractors: dataExtractors, resultColumns } = require('./db/result-extract');
+const { readsRows } = require('./db/sql-lexis');
 const { quoteName } = require('./db/grid-statements');
 const { createResultLayouts, resultTableKey } = require('./db/result-layouts');
 const { createResultFilters, filterName } = require('./db/result-filters');
@@ -17,16 +17,6 @@ const { createDatabaseOutput } = require('./db/database-output');
 const { flameSegments, planDiagramHtml } = require('./db/explain-plan-graphics');
 const { validateQuery } = require('./db/sql-policy');
 const tabActions = new Set(['closeResult', 'renameResult', 'setResultPin']);
-const exportDataFiles = new Map([...dataExtractors, ['xlsx', { extension: 'xlsx', label: 'Excel (xlsx)' }]]);
-function exportDataFile(extractor) {
-  const file = exportDataFiles.get(extractor);
-  if (!file) throw Error('Choose a supported extractor.');
-  return file;
-}
-function attributeText(value) {
-  return String(value).replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
-}
-// A statement that Reload Page may run again: one that only reads.
 const readsOnly = /^(?:\s|--[^\n]*\n|\/\*[\s\S]*?\*\/|\()*(?:select|values|table|show|desc|describe)\b/iu;
 const tsvField = value => spreadsheetText(value).replace(/[\t\r\n]/gu, ' ');
 function sqlClientId(uri, sessionId) {
@@ -64,9 +54,13 @@ function resultName(value) {
   }
   return value.trim();
 }
+// The aggregates of a grid's selected cells, and the grid that reported to the status bar last.
+const aggregators = new Set(['AVG', 'COEFFICIENT_OF_VARIATION', 'COLS', 'COUNT', 'COUNT_NUMS', 'MAX', 'MEDIAN', 'MIN', 'ROWS', 'SUM']);
+let statusGrid;
+
 class ResultsView {
   constructor(vscode, context, { resultPaged, leaveGridChanges, canOpenDefinition, openDefinition, tableTransaction, editAction, relatedAction, relatedReturn, datasetAction, resultClosed, tablePanelClosed, focusQueryEditor, canFocusQueryEditor, clientSessions, querySessionForEditor,
-    revealObject, openObjectDefinition, streamImportAction } = {}) {
+    revealObject, openObjectDefinition, streamImportAction, compareData, exportGrid } = {}) {
     this.vscode = vscode; this.context = context; this.history = []; this.view = null; this.panelView = null;
     this.windowView = null; this.windowToken = crypto.randomBytes(32).toString('hex');
     this.retiredWindowViews = new Map();
@@ -80,7 +74,7 @@ class ResultsView {
     this.retiredQueryPanels = new Map();
     this.retiredTablePanels = new Map();
     this.externalTableLoads = new Map();
-    this.datasetAction = datasetAction;
+    this.datasetAction = datasetAction; Object.assign(this, { compareData, exportGrid });
     this.comparisons = new WeakMap();
     this.queryEditors = new WeakMap();
     this.queryCancellations = new WeakMap();
@@ -411,7 +405,7 @@ class ResultsView {
     const nonce = crypto.randomBytes(18).toString('base64');
     const script = view.webview.asWebviewUri(v.Uri.joinPath(root, 'results.js'));
     const style = view.webview.asWebviewUri(v.Uri.joinPath(root, 'results.css'));
-    view.webview.html = `<!doctype html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${view.webview.cspSource}; script-src 'nonce-${nonce}';"><link rel="stylesheet" href="${style}"><title>${surface === 'table' || liveTable ? 'Table Data' : 'Query Results'}</title></head><body data-result-surface="${surface}"${liveTable ? ' data-live-table="true"' : ''} data-tool-window-header="${toolWindowHeader}" data-result-object-definition="${Boolean(this.openObjectDefinition)}" data-data-extractor="${this.dataExtractor()}" data-export-directory="${attributeText(os.homedir())}" data-stream-import="${Boolean(this.streamImportAction)}">
+    view.webview.html = `<!doctype html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${view.webview.cspSource}; script-src 'nonce-${nonce}';"><link rel="stylesheet" href="${style}"><title>${surface === 'table' || liveTable ? 'Table Data' : 'Query Results'}</title></head><body data-result-surface="${surface}"${liveTable ? ' data-live-table="true"' : ''} data-tool-window-header="${toolWindowHeader}" data-result-object-definition="${Boolean(this.openObjectDefinition)}" data-data-extractor="${this.dataExtractor()}" data-aggregator="${this.aggregator()}" data-stream-import="${Boolean(this.streamImportAction)}">
 <div id="database-output-tabs" role="group" aria-label="Database Output tabs"><button id="database-output-show-output" type="button" aria-controls="database-output" aria-pressed="false" aria-keyshortcuts="Alt+8">Output</button><button id="database-output-show-results" type="button" aria-controls="result-content" aria-pressed="true">Result</button><button id="database-output-show-plan" type="button" aria-controls="database-query-plan" aria-pressed="false" disabled>Query Plan</button><span class="spacer"></span><label for="database-output-client">Session client</label><select id="database-output-client" aria-label="Session client"><option value="active">Active editor</option><option value="all">All clients</option></select></div>
 <section id="database-output" aria-label="Database execution output" tabindex="-1" hidden><div id="database-output-controls"><button id="database-output-clear" type="button" disabled>Clear Output</button></div><p id="database-output-empty">Run SQL to see its execution output here.</p><ol id="database-output-log" tabindex="0" aria-label="SQL execution log"></ol></section>
 <section id="database-query-plan" aria-label="Database query plan" tabindex="-1" hidden>
@@ -432,7 +426,7 @@ class ResultsView {
   </div>
   <nav id="database-plan-inner-tabs" role="tablist" aria-label="Query Plan views" hidden></nav>
 </section>
-<header id="result-toolbar"><div class="brand">${surface === 'table' ? 'TABLE DATA' : 'QUERY RESULTS'}</div><div id="source">Offline demo · SQLite</div><span class="spacer"></span><label for="result-view">View</label><select id="result-view" disabled><option value="grid">Grid</option><option value="record">Record</option><option value="tree">Tree</option><option value="text">Text</option><option value="transpose">Transpose</option><option value="chart">Chart</option><option value="compare">Compare</option><option value="map" disabled>Map</option></select><button id="copy" disabled>Copy TSV</button><button id="export" type="button" aria-haspopup="dialog" aria-controls="export-data" disabled>Export Data…</button><button id="show-result-sql" type="button" aria-expanded="false" aria-haspopup="dialog" aria-controls="result-query-sql-popup" hidden disabled>SQL</button><button id="open-result-editor" type="button" hidden disabled>Open in Editor Tab</button><button id="pin-result" aria-pressed="false" disabled>Pin Result</button><button id="rename-result" disabled>Rename Result</button><button id="close-result">Close Result</button><button id="focus-query-editor" hidden>Focus Query Editor</button></header>
+<header id="result-toolbar"><div class="brand">${surface === 'table' ? 'TABLE DATA' : 'QUERY RESULTS'}</div><div id="source">Offline demo · SQLite</div><span class="spacer"></span><label for="result-view">View</label><select id="result-view" disabled><option value="grid">Grid</option><option value="record">Record</option><option value="tree">Tree</option><option value="text">Text</option><option value="transpose">Transpose</option><option value="chart">Chart</option><option value="map" disabled>Map</option></select><button id="copy" disabled>Copy TSV</button><button id="export" type="button" aria-haspopup="dialog" disabled>Export Data…</button><button id="show-result-sql" type="button" aria-expanded="false" aria-haspopup="dialog" aria-controls="result-query-sql-popup" hidden disabled>SQL</button><button id="open-result-editor" type="button" hidden disabled>Open in Editor Tab</button><button id="pin-result" aria-pressed="false" disabled>Pin Result</button><button id="rename-result" disabled>Rename Result</button><button id="close-result">Close Result</button><button id="focus-query-editor" hidden>Focus Query Editor</button></header>
 <nav id="tabs" role="tablist" aria-label="Query result history" tabindex="-1"></nav><section id="result-content" role="tabpanel" tabindex="0">
 <dialog id="result-query-sql-popup" aria-label="Query that produced this result"><div class="result-query-sql-heading"><strong>SQL</strong><button id="result-query-sql-close" type="button" aria-label="Close query SQL">×</button></div><pre id="result-query-sql-text" tabindex="0"></pre><p id="result-query-sql-note" hidden>The captured query exceeds 4,000 characters. Open the source editor for the complete SQL.</p><div class="result-query-sql-actions"><button id="result-query-sql-run" type="button">Run Query Again</button><button id="result-query-sql-copy" type="button">Copy Query</button><button id="result-query-sql-locate" type="button">Locate in Source</button></div></dialog>
 <section id="result-sql" aria-label="Captured query SQL" hidden tabindex="0"><pre id="result-sql-text"></pre></section>
@@ -446,7 +440,7 @@ class ResultsView {
 <div id="result-local-filter-popup" role="dialog" aria-labelledby="result-local-filter-title" hidden><strong id="result-local-filter-title"></strong><label class="result-local-filter-search"><input id="result-local-filter-search" type="search" aria-label="Search loaded values" placeholder="Search" maxlength="256" autocomplete="off" spellcheck="false"></label><div class="result-local-filter-heading"><label><input id="result-local-filter-select-all" type="checkbox" aria-label="Select all visible values">Value</label><span>Count</span></div><div id="result-local-filter-values" role="group" aria-label="Loaded values"></div><div id="result-local-filter-summary" role="status" aria-live="polite"></div></div>
 <div id="result-header-menu" role="menu" aria-label="Column header actions" hidden></div>
 <dialog id="result-column-picker" aria-label="Manage Columns"><div class="result-column-heading"><strong>Manage Columns</strong><button id="result-column-cancel" type="button" aria-label="Close Manage Columns">×</button></div><label for="result-column-search">Search columns</label><input id="result-column-search" type="search" autocomplete="off" spellcheck="false"><div class="result-column-bulk"><button id="result-column-show-matching" type="button">Show Matching</button><button id="result-column-hide-matching" type="button">Hide Matching</button></div><div id="result-column-list" role="listbox" aria-label="Columns"></div><div id="result-column-context-menu" role="menu" aria-label="Column actions" hidden></div><div class="result-dialog-actions"><button id="result-column-restore-order" type="button">Restore Original Column Order</button><button id="result-column-fit" type="button">Fit Columns to Window</button><button id="result-column-reset" type="button">Reset Columns Width</button></div></dialog>
-<dialog id="result-row-picker" aria-label="Go to Row"><form id="result-row-form"><label for="result-row-choice">Row or column:row</label><input id="result-row-choice" type="text" autocomplete="off" required aria-describedby="result-row-range"><div id="result-row-range"></div><div class="result-dialog-actions"><button type="submit">Go to Row</button><button id="result-row-cancel" type="button">Cancel</button></div></form></dialog>
+<dialog id="result-row-picker" aria-label="Go to Row"><form id="result-row-form"><strong>Go to Row</strong><label for="result-row-choice">Row [:column]:</label><input id="result-row-choice" type="text" autocomplete="off"><div class="result-dialog-actions"><button type="submit">OK</button><button id="result-row-cancel" type="button">Cancel</button></div></form></dialog>
 
 <section id="browse-tools" aria-label="Server table browsing" hidden><nav id="browse-pagination" class="browse-navigation" aria-label="Grid pagination" hidden><button id="page-previous" type="button">Previous Page</button><span id="page-label" role="status"></span><button id="page-next" type="button">Next Page</button><label id="continuous-scroll-choice" hidden><input id="continuous-scroll" type="checkbox"> Continuous scroll</label><label>Rows <select id="page-size" aria-label="Rows per page"><option>10</option><option>25</option><option>50</option><option>100</option><option>200</option><option>250</option><option selected>500</option><option>1000</option></select></label></nav><button id="browse-options" type="button" aria-expanded="false">Sort and Filter</button><form id="browse-form" hidden><div><strong>Sort columns</strong><div id="sort-rules"></div><button id="add-sort" type="button">Add Sort</button></div><div id="sort-presets" class="browse-actions" hidden><label>Saved sort <select id="saved-sort" aria-label="Saved sort"></select></label><button id="load-sort" type="button">Load Sort</button><button id="save-sort" type="button">Save Applied Sort</button><button id="remove-sort" type="button">Remove Saved Sort</button></div><div id="filter-presets" class="browse-actions" hidden><label>Saved filter <select id="saved-filter" aria-label="Saved filter"></select></label><button id="load-filter" type="button">Load Filter</button><button id="save-filter" type="button">Save Applied Filters</button><button id="remove-filter" type="button">Remove Saved Filter</button></div><div id="column-search" class="browse-rule"><label>Search column <select id="browse-search-column"></select></label><input id="browse-search-text" aria-label="Column search value" type="text" autocomplete="off" spellcheck="false"><button id="browse-search-add" type="button">Add Search Rule</button></div><div><strong>Filters (top-level conditions all match)</strong><div id="filter-rules"></div><div class="browse-actions"><button id="add-filter" type="button">Add Filter</button><button id="add-filter-group" type="button">Add Filter Group</button></div></div><div class="browse-actions"><button id="apply-browse" type="submit">Apply Sort and Filters</button><button id="clear-browse" type="button">Clear Sort and Filters</button></div></form><div id="browse-status" role="status"></div></section>
 <section id="edit-tools" aria-label="Data editor toolbar" hidden><button id="enable-edit">Enable Editing</button><button id="restore-browsing" title="Roll back this session and switch to read-only browsing. Commit first to keep submitted changes." hidden>Roll Back and Browse</button><label id="transaction-mode-label" for="transaction-mode" hidden>Tx:</label><select id="transaction-mode" aria-label="Transaction mode" hidden><option value="auto">Auto</option><option value="manual">Manual</option></select><button id="submit-changes" type="button" aria-keyshortcuts="Control+Enter">Submit</button><button id="review" type="button">Preview Pending Changes</button><button id="revert-selected" type="button" aria-keyshortcuts="Control+Alt+Z">Revert Selected</button><button id="submit-commit" type="button" aria-keyshortcuts="Control+Alt+Shift+Enter">Submit and Commit</button><button id="commit" type="button">Commit</button><button id="rollback" type="button">Roll Back</button><button id="add-row">Add Row</button><button id="paste-cells">Paste Cells</button><button id="import-text">Import CSV/TSV</button><button id="import-file">Choose CSV/TSV File</button><button id="import-xlsx">Choose XLSX File</button><button id="import-stream" type="button" title="Import a large CSV, TSV or XLSX file with review and an explicit Commit">Import Large File…</button><button id="resume-draft" type="button" hidden>Resume Recovered Draft</button><button id="discard">Discard Draft</button><button id="reload">Reload</button><span id="draft-count"></span></section>
@@ -456,8 +450,8 @@ class ResultsView {
 <dialog id="cell-value-dialog" aria-label="Value Editor"></dialog>
 <section id="bulk-panel" aria-label="Bulk table changes" hidden><form id="bulk-form"><strong id="bulk-title">Paste cells</strong><label id="bulk-format-label">Format <select id="bulk-delimiter"><option value="tab">TSV (tabs)</option><option value="comma">CSV (commas)</option></select></label><label id="bulk-header-label"><input type="checkbox" id="bulk-header" checked>First row contains column headers</label><div id="bulk-anchor"><label>Start row <select id="bulk-row"></select></label><label>Start column <select id="bulk-column"></select></label><label><input type="checkbox" id="bulk-across-pages">Continue into following server pages</label></div><div id="xlsx-options" hidden><label>Worksheet <select id="xlsx-sheet" aria-label="XLSX worksheet"></select></label><label>Formulas <select id="xlsx-formulas"><option value="reject">Reject formula cells</option><option value="cached">Use stored cached results (may be stale)</option></select></label><label>Absent or blank cells <select id="xlsx-blanks"><option value="empty">Empty text</option><option value="null">SQL NULL</option></select></label><p>Formulas are never evaluated. Only stored values are imported. Explicit empty strings stay text. Numeric XML values retain their stored precision; formatting is not imported. Date styles convert with the workbook date system; fractions truncate to microseconds and hidden nonzero time is retained.</p></div><label id="bulk-text-label" for="bulk-text">Text data</label><textarea id="bulk-text" rows="6" spellcheck="false" placeholder="Paste CSV or TSV text here"></textarea><label id="bulk-null-label"><input id="bulk-null-enabled" type="checkbox">Use an unquoted token for SQL NULL</label><input id="bulk-null-token" value="\\N" aria-label="SQL NULL token" maxlength="100"><div id="bulk-mapping"></div><div id="bulk-summary" role="status"></div><button id="bulk-inspect" type="button">Inspect Input and Map Columns</button><button id="bulk-stage" type="submit">Stage Bulk Changes</button><button id="bulk-cancel" type="button">Close</button></form></section>
 <section id="chart-tools" aria-label="Captured result analysis" hidden><label>Plot <select id="chart-shape"><option value="bar">Columns</option><option value="line">Line</option></select></label><label>Category <select id="chart-category"></select></label><label>Aggregate <select id="chart-operation"><option value="count">Count rows</option><option value="nonnull">Count non-NULL values</option><option value="values">Numeric values (one point per row)</option><option value="sum">Sum</option><option value="average">Average</option><option value="min">Minimum</option><option value="max">Maximum</option></select></label><label>Measure <select id="chart-measure"></select></label><button id="chart-export" disabled>Export Chart Data</button><div id="chart-status" role="status"></div></section>
-<section id="compare-tools" aria-label="Compare captured results" hidden><div class="compare-top"><label>Source result <select id="compare-source"></select></label><button id="compare-add" type="button">Add Column Pair</button><button id="compare-run" type="button">Compare Captured Rows</button><button id="compare-stage" type="button" disabled>Stage Selected Updates</button></div><div id="compare-mappings"></div><div id="compare-status" role="status"></div></section>
-<section id="export-data" role="dialog" aria-modal="true" aria-labelledby="export-data-title" tabindex="-1" hidden><h2 id="export-data-title">Export Data</h2><div id="export-data-body"><div id="export-data-settings"><label for="export-data-source">Source:</label><input id="export-data-source" readonly spellcheck="false" autocomplete="off"><label for="export-data-extractor">Extractor:</label><select id="export-data-extractor"></select><div id="export-data-options"></div><label for="export-data-file">Output file:</label><div id="export-data-file-row"><input id="export-data-file" spellcheck="false" autocomplete="off"><button id="export-data-browse" type="button" title="Browse… (Shift+Enter)" aria-label="Browse… (Shift+Enter)" aria-keyshortcuts="Shift+Enter">⋯</button></div></div><div id="export-data-preview-pane"><span id="export-data-preview-label">Export preview:</span><pre id="export-data-preview" tabindex="0" aria-labelledby="export-data-preview-label"></pre></div></div><div id="export-data-buttons"><button id="export-data-help" type="button" title="Show help contents" aria-label="Help" disabled>?</button><span class="spacer"></span><button id="export-data-to-file" type="button">Export to File</button><button id="export-data-cancel" type="button">Cancel</button><button id="export-data-clipboard" type="button">Copy to Clipboard</button></div></section>
+
+
 <section id="result-find" aria-label="Find on Current Page" hidden><label for="result-find-input">Find on Current Page</label><input id="result-find-input" type="search" autocomplete="off" spellcheck="false" maxlength="256"><button id="result-find-previous" type="button">Previous Match</button><button id="result-find-next" type="button">Next Match</button><button id="result-find-close" type="button">Close Search</button><span id="result-find-status" role="status"></span></section>
 <div id="grid" tabindex="0" aria-label="${surface === 'table' || liveTable ? 'Table data editor' : 'Database query results'}"></div>
 <section id="grid-error" role="alert" hidden><span id="grid-error-text"></span><button id="grid-error-details" type="button">Details</button><button id="grid-error-focus" type="button" hidden></button><button id="grid-error-close" type="button" title="Close (Esc)" aria-label="Close">×</button></section>
@@ -582,6 +576,14 @@ class ResultsView {
         return;
       }
       // The header's Options and Hide buttons act on the Database Output tool window in the workbench.
+      if (msg.type === 'gridStatus') {
+        // Only Desktop has the two widgets. A grid that lost the focus takes back its own report, not that of another one.
+        const { status } = msg;
+        if (status ? !(liveSurface() || inlineSurface) || JSON.stringify(status).length > 4096 : statusGrid !== view) return;
+        if (status) statusGrid = view;
+        await Promise.resolve(v.commands?.executeCommand?.('rocketbrain.desktop.gridStatus', status ?? undefined)).catch(() => {});
+        return;
+      }
       if (msg.type === 'toolWindowOptions') {
         if (view === this.panelView && Number.isFinite(msg.x) && Number.isFinite(msg.y)) {
           await v.commands.executeCommand('rocketbrain.desktop.toolWindowOptions', { x: msg.x, y: msg.y });
@@ -909,19 +911,8 @@ class ResultsView {
         try { response.map = this.mapSnapshot(record.id, msg.column, msg.revision); }
         catch (error) { response.error = error.message || String(error); }
         await view.webview.postMessage(response);
-      } else if (msg.type === 'compareDatasets') {
-        const response = { type: 'datasetComparison', id: record.id, requestId: msg.requestId };
-        try { response.comparison = this.compareDatasets(record.id, msg.sourceId, msg.mapping, {
-          target: msg.targetRevision, source: msg.sourceRevision
-        }); }
-        catch (error) { response.error = error.message || String(error); }
-        await view.webview.postMessage(response);
-      } else if (msg.type === 'stageDatasetComparison') {
-        try { await this.stageDatasetComparison(record.id, msg); }
-        catch (error) {
-          this.editState(record.id, { editResponseId: msg.requestId });
-          await view.webview.postMessage({ type: 'datasetStageError', id: record.id, error: error.message || String(error) });
-        }
+      } else if (msg.type === 'compareData') {
+        await this.compareData?.(record.id);
       } else if (msg.type === 'exportAnalysis') {
         const analysis = this.analyzeSnapshot(record.id, msg.options, msg.revision);
         const target = await v.window.showSaveDialog({ defaultUri: v.Uri.file('query-analysis.json'), filters: { JSON: ['json'] },
@@ -942,39 +933,9 @@ class ResultsView {
         if (!target) return;
         if (record.result !== result || !this.exportable(record)) throw Error('The result changed while choosing a file. Choose it again.');
         await v.workspace.fs.writeFile(target, data);
-      } else if (msg.type === 'exportPreview') {
-        if (!liveSurface() || activeRecord() !== record) return;
-        let text, error;
-        try { text = this.exportDataContent(record, msg, 100).text; } catch (problem) { error = problem.message || String(problem); }
-        await view.webview.postMessage({ type: 'exportPreview', id: record.id, requestId: msg.requestId,
-          ...(text === undefined ? { error: error ?? 'The file is binary, so there is nothing to show here.' } : { text }) });
-      } else if (msg.type === 'chooseExportFile') {
-        if (!liveSurface() || activeRecord() !== record) return;
-        const { extension } = exportDataFile(msg.extractor);
-        const current = typeof msg.path === 'string' && path.isAbsolute(msg.path) ? msg.path : path.join(os.homedir(), 'result.' + extension);
-        const target = await v.window.showSaveDialog({ defaultUri: v.Uri.file(current), title: 'Export Data',
-          filters: { [exportDataFile(msg.extractor).label]: [extension] } });
-        if (target) await view.webview.postMessage({ type: 'exportFileChosen', id: record.id, requestId: msg.requestId,
-          path: typeof target === 'string' ? target : target.fsPath });
       } else if (msg.type === 'exportData') {
         if (!liveSurface() || activeRecord() !== record) throw Error('Select the current result to export.');
-        const result = record.result, content = this.exportDataContent(record, msg);
-        if (msg.target === 'clipboard') {
-          if (content.text === undefined) throw Error('Binary extractors cannot copy to the clipboard. Export to a file instead.');
-          await v.env.clipboard.writeText(content.text.replace(/\n$/u, ''));
-          return;
-        }
-        const file = typeof msg.path === 'string' ? msg.path.trim() : '';
-        if (!file || file.length > 1024 || file.includes('\0') || !path.isAbsolute(file) || /[\\/]$/u.test(file)) {
-          throw Error('Enter an absolute output file path.');
-        }
-        const target = v.Uri.file(file);
-        const existing = await Promise.resolve(v.workspace.fs.stat?.(target)).catch(() => undefined);
-        if (existing && v.FileType && existing.type & v.FileType.Directory) throw Error('The output file is a folder. Choose a file name.');
-        if (existing && await v.window.showWarningMessage(`${path.basename(file)} already exists. Do you want to replace it?`,
-          { modal: true }, 'Replace') !== 'Replace') return;
-        if (record.result !== result || !this.exportable(record)) throw Error('The result changed while exporting. Export it again.');
-        await v.workspace.fs.writeFile(target, content.data);
+        await this.exportGrid?.(this.exportedGrid(record));
       } else if (msg.type === 'copy') {
         await this.copyResult(record, msg.extractor);
       } else if (msg.type === 'setDataExtractor') {
@@ -1553,26 +1514,25 @@ class ResultsView {
     const oneTable = first?.originalTable && fields.length === record.result.columns.length && fields.every(field => field.originalTable === first.originalTable && field.schema === first.schema);
     return { dialect, table: oneTable ? [first.schema, first.originalTable].filter(Boolean).map(name => quoteName(name, dialect)).join('.') : 'MY_TABLE' };
   }
-  // Export Data writes a text extractor's output or an Excel workbook for the captured rows.
-  exportDataContent(record, { extractor, options = {} } = {}, previewRows) {
+  /** What the Export Data window has to know of a result. A statement that only reads is run again for all of its rows; the others give those that were read. */
+  exportedGrid(record) {
     if (!this.exportable(record)) throw Error('Select completed result rows and apply or discard drafts before exporting.');
-    const choice = { transpose: options.transpose === true, columnHeader: options.columnHeader === true, rowHeader: options.rowHeader === true };
-    let result = record.result;
-    if (previewRows !== undefined && result.rows.length > previewRows) result = { ...result, rows: result.rows.slice(0, previewRows) };
-    exportDataFile(extractor);
-    if (dataExtractors.has(extractor)) {
-      const text = createResultExtract(result, extractor, { ...choice, ...this.statementTarget(record), exact: true });
-      return { text, data: Buffer.from(text, 'utf8') };
-    }
-    if (previewRows !== undefined) return {};
-    const sheet = !choice.transpose ? result : { ...result, fields: undefined,
-      columns: ['Column', ...result.rows.map((row, index) => `Value (${index + 1})`)],
-      rows: result.columns.map((name, column) => [name, ...result.rows.map(row => row[column])]) };
-    return { data: createResultExport(sheet, 'xlsx').data };
+    const { result } = record, target = this.statementTarget(record), table = target.table !== 'MY_TABLE' && [result.fields[0].schema, result.fields[0].originalTable].filter(Boolean), read = this.pageFetchers.get(record)?.read;
+    return { name: table ? table.join('_') : 'result', shown: table ? table.join('.') : record.tabName || `Result ${record.id}`, ...target, columns: resultColumns(result), fields: result.fields, rows: result.rows,
+      ...(read && (record.live || readsRows(record.sql, record.dialect ?? 'mysql')) && { read }) };
   }
   dataExtractor() {
     const chosen = this.context?.globalState?.get?.('rocketbrain.database.dataExtractor', 'csv');
     return dataExtractors.has(chosen) ? chosen : 'csv';
+  }
+  aggregator() {
+    const chosen = this.context?.globalState?.get?.('rocketbrain.database.aggregator', 'SUM');
+    return aggregators.has(chosen) ? chosen : 'SUM';
+  }
+  // What a press on the status bar's Aggregator or Grid Position means for the grid that has reported last.
+  async gridStatusAction(action) {
+    if (aggregators.has(action)) await this.context.globalState?.update?.('rocketbrain.database.aggregator', action);
+    await statusGrid?.webview.postMessage({ type: 'gridStatusAction', action });
   }
   async copyResult(record, extractor) {
     if (!this.exportable(record)) throw Error('Select completed result rows and apply or discard drafts before copying.');
@@ -1585,9 +1545,17 @@ class ResultsView {
       .map(row => row.map(tsvField).join('\t')).join('\n'));
     return { resultId: record.id };
   }
-  async copySelection(record, { revision, row, rows, column }) {
+  async copySelection(record, { revision, row, rows, column, columns }) {
     if (!this.exportable(record) || !Number.isSafeInteger(revision) || record.chart?.revision !== revision) {
       throw Error('The captured result changed. Select the cell or row again after resolving any drafts.');
+    }
+    // A selection of several columns is written by the chosen data extractor, in the order the grid shows its rows and columns.
+    if (columns !== undefined) {
+      const { result } = record, chosen = (list, count) => Array.isArray(list) && list.length && list.length <= count && new Set(list).size === list.length && list.every(index => Number.isSafeInteger(index) && index >= 0 && index < count);
+      if (!chosen(rows, result.rows.length) || !chosen(columns, result.columns.length)) throw Error('Choose rows and columns from the captured result.');
+      await this.vscode.env.clipboard.writeText(createResultExtract({ columns: columns.map(index => result.columns[index]), rows: rows.map(index => columns.map(at => result.rows[index][at])),
+        fields: result.fields && columns.map(index => result.fields[index]), edit: result.edit }, this.dataExtractor(), this.statementTarget(record)));
+      return;
     }
     // A selected column copies its values one per line, in the order the grid shows them.
     if (rows !== undefined) {
@@ -1752,7 +1720,7 @@ class ResultsView {
       return false;
     }
   }
-  begin(sql, source, { readOnly = true, sessionId, tableLayoutConnection, table, tableKey, surface, externalTable, scriptCapture, relatedOrigin, queryEditor, cancelQuery, catalogIdentity, outputSchema, fetchPage, countRows, editorSql, clientName, followsResult, dialect } = {}) {
+  begin(sql, source, { readOnly = true, sessionId, tableLayoutConnection, table, tableKey, surface, externalTable, scriptCapture, relatedOrigin, queryEditor, cancelQuery, catalogIdentity, outputSchema, fetchPage, countRows, readRows, editorSql, clientName, followsResult, dialect } = {}) {
     const active = this.activeResult();
     const editorResults = this.resultsLocation(queryEditor?.uri) === 'editor';
     const clientKey = table ? `table-result:${this.sequence + 1}` : sessionId || source;
@@ -1802,7 +1770,7 @@ class ResultsView {
     if (queryEditor) this.queryEditors.set(record, queryEditor);
     if (cancelQuery) this.queryCancellations.set(record, cancelQuery);
     if ((fetchPage || countRows) && surface !== 'table') {
-      this.pageFetchers.set(record, { fetch: fetchPage, count: countRows, outputSchema, clientUri: queryEditor?.uri });
+      this.pageFetchers.set(record, { fetch: fetchPage, count: countRows, read: readRows, outputSchema, clientUri: queryEditor?.uri });
     }
     if (catalogIdentity) this.objectCatalogs.set(record, catalogIdentity);
     const key = resultTableKey(tableLayoutConnection, table);
@@ -1843,6 +1811,14 @@ class ResultsView {
     if (detached) detached.panel.title = record.tabName || record.tableLabel || `Result ${id}`;
     this.send();
     return { id, name: record.tabName, pinned: record.tabPinned === true };
+  }
+  /** The grids Compare Data can take: the results, then the tables that are open. */
+  comparableGrids() {
+    const open = this.history.filter(record => !record.closing && record.state === 'done' && record.result?.columns?.length), table = record => record.surface === 'table';
+    return [...open.filter(record => !table(record)), ...open.filter(table)].map(record => ({
+      id: record.id, name: table(record) ? this.tablePanels.get(record.id)?.panel.title || record.tableName : record.tabName || record.tableLabel || `Result ${record.id}`,
+      read: () => ({ columns: record.result.columns, rows: record.result.rows, numeric: record.chart?.numeric })
+    }));
   }
   hasResult(id) { return this.history.some(record => record.id === id); }
   findStatement(resultId,index,resultSet) {

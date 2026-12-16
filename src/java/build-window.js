@@ -1,0 +1,140 @@
+'use strict';
+
+const path = require('node:path');
+
+// The builds behind the Build tool window: each one is told to the window when it starts, what it writes, and the problems it left
+// (desktop/workbench/rocketbrainBuildWindow.ts draws it).
+
+const WINDOW = 'rocketbrain.desktop.buildWindow', VIEW = 'rocketbrain.java.buildOutput';
+const SOURCES = '**/*.{java,kt,kts,groovy,gradle,xml,properties,yml,yaml,json,toml}';
+const OUTPUT = /[\\/](?:target|build|out|bin|node_modules|\.git|\.gradle|\.idea|\.settings)[\\/]/i;
+// Of its warnings a Java compiler tells of its own accord only the use of what will be removed. The others belong to the
+// inspections, which show them in the editor and in Problems.
+const REMOVED = new Set([1400, 1401, 1402, 1403, 1404, 1410, 1411, 1412, 1413, 1414, 1427, 1428, 1431, 1432]);
+const PROBLEMS = 2000;
+
+const problemNumber = code => Number(typeof code === 'object' && code ? code.value : code) & 0x1FFFFF;
+
+// The lines a compiler writes to a console, as Gradle passes them on: path:line: error: text, followed by the source and the mark.
+function consoleProblems(text) {
+  const found = [];
+  let open;
+  for (const line of text.split(/\r?\n/)) {
+    const head = /^(?:([ew]): )?(?:file:\/\/)?(.+?\.(?:java|kt|kts|groovy|scala)):(\d+)(?::(\d+))?:? (?:(error|warning): )?(.+)$/.exec(line);
+    if (head && (head[1] || head[5])) {
+      open = { path: head[2].replace(/^\/(?=[A-Za-z]:)/, ''), line: Number(head[3]), column: Number(head[4] || 1), severity: head[5] || (head[1] === 'e' ? 'error' : 'warning'), text: head[6], before: [], after: [] };
+      if (found.push(open) === PROBLEMS) break;
+    } else if (open && !open.marked) {
+      if (/^\s*\^\s*$/.test(line)) { open.marked = true; open.before.pop(); if (open.column === 1) open.column = line.indexOf('^') + 1; } else open.before.push(line);
+    } else if (open && /^\s+(?:symbol|location|required|found|reason|where)\b/.test(line)) open.after.push(line);
+    else open = undefined;
+  }
+  return found.map(({ marked, before, after, ...problem }) => ({ ...problem, text: [problem.text, ...(marked ? [...before, ...after] : [])].join('\n') }));
+}
+
+function groupProblems(problems, root) {
+  const files = new Map();
+  for (const { path: file, uri, ...problem } of problems) {
+    let own = files.get(uri);
+    if (!own) {
+      const relative = root ? path.relative(root, path.dirname(file)) : '';
+      files.set(uri, own = { uri, name: path.basename(file), folder: relative.startsWith('..') || path.isAbsolute(relative) ? path.dirname(file) : relative, problems: [] });
+    }
+    own.problems.push(problem);
+  }
+  for (const file of files.values()) file.problems.sort((a, b) => a.line - b.line || a.column - b.column);
+  return [...files.values()].sort((a, b) => a.folder.localeCompare(b.folder) || a.name.localeCompare(b.name));
+}
+
+function registerBuilds(vscode, { output, backgroundTasks, quiet = 250, longest = 2000 } = {}) {
+  let number = 0, current, last, changed = true, disposed = false;
+  const root = () => vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+  const title = () => vscode.workspace.name || (root() ? path.basename(root()) : 'Project');
+  const send = event => Promise.resolve(vscode.commands.executeCommand(WINDOW, event)).catch(() => undefined);
+  const watcher = vscode.workspace.createFileSystemWatcher?.(SOURCES);
+  const touch = uri => { if (!OUTPUT.test(uri.fsPath)) changed = true; };
+  // The desktop draws the view itself.
+  const view = vscode.window.registerTreeDataProvider?.(VIEW, { getTreeItem: item => item, getChildren: () => [] });
+  const subscriptions = [view, watcher, watcher?.onDidChange(touch), watcher?.onDidCreate(touch), watcher?.onDidDelete(touch)].filter(Boolean);
+
+  // The compiler's problems come on their own, some of them after its answer.
+  const settled = () => new Promise(resolve => {
+    let timer = setTimeout(done, quiet);
+    const end = setTimeout(done, longest), heard = vscode.languages.onDidChangeDiagnostics(() => { clearTimeout(timer); timer = setTimeout(done, quiet); });
+    function done() { clearTimeout(timer); clearTimeout(end); heard.dispose(); resolve(); }
+  });
+  function compilerProblems(inside) {
+    const found = [];
+    for (const [uri, list] of vscode.languages.getDiagnostics()) {
+      if (uri.scheme !== 'file' || inside && !inside(uri.fsPath)) continue;
+      for (const item of list) {
+        if (item.source !== 'Java' || found.length === PROBLEMS) continue;
+        const error = item.severity === vscode.DiagnosticSeverity.Error;
+        if (error || item.severity === vscode.DiagnosticSeverity.Warning && REMOVED.has(problemNumber(item.code)))
+          found.push({ path: uri.fsPath, uri: uri.toString(), severity: error ? 'error' : 'warning', text: item.message, line: item.range.start.line + 1, column: item.range.start.character + 1 });
+      }
+    }
+    return found;
+  }
+
+  // work gets { token, line(text, bold), write(text) } and answers with 'succeeded', 'errors', 'failed' or 'cancelled'.
+  // engine: the problems are those of the Java engine, for the files that inside takes; console: they stand in what the build writes.
+  // whole: the project is built, not a part of it.
+  async function run({ kind = 'build', work, inside, engine = true, console: written = false, whole = false, again = true }) {
+    if (disposed) throw Error('The project is closing.');
+    if (current) throw Error('A build is already running.');
+    const source = new vscode.CancellationTokenSource(), build = current = { id: ++number, source };
+    if (again) last = { kind, work, inside, engine, console: written, whole };
+    const started = Date.now(), still = whole && kind === 'build' && !written && !changed;
+    if (whole) changed = false;
+    let text = '', state = 'failed', problems = [], failure;
+    void send({ type: 'start', id: build.id, title: title(), kind, started });
+    const lease = backgroundTasks?.track('java', { label: kind === 'rebuild' ? 'Rebuild Project' : 'Build', isCurrent: () => current === build && !source.token.isCancellationRequested, cancel: () => source.cancel() });
+    const line = (value, bold = false) => void send({ type: 'write', id: build.id, lines: [{ text: value, bold }] });
+    let rest = '';
+    const write = piece => {
+      const value = String(piece); text = (text + value).slice(-4_000_000);
+      const lines = (rest + value).split(/\r?\n/); rest = lines.pop();
+      if (lines.length) void send({ type: 'write', id: build.id, lines: lines.map(item => ({ text: item })) });
+    };
+    try {
+      await vscode.workspace.saveAll?.(false);
+      state = await work({ token: source.token, line, write });
+      if (rest) write('\n');
+      if (state !== 'cancelled' && engine) { await settled(); problems = compilerProblems(inside); }
+      if (written) for (const { path: file, ...problem } of consoleProblems(text)) {
+        const full = path.isAbsolute(file) ? file : path.join(root() ?? '', file);
+        problems.push({ ...problem, path: full, uri: vscode.Uri.file(full).toString() });
+      }
+      if (state === 'succeeded' && problems.some(problem => problem.severity === 'error')) state = 'errors';
+    } catch (error) {
+      state = source.token.isCancellationRequested ? 'cancelled' : 'failed';
+      if (state === 'failed') { failure = error.message; output?.appendLine('Build: ' + error.message); }
+    } finally {
+      lease?.dispose(); source.dispose(); current = undefined;
+      if (whole && state !== 'succeeded') changed = true;
+    }
+    const files = groupProblems(problems, root());
+    const settings = vscode.workspace.getConfiguration('rocketbrain.java.build');
+    await send({ type: 'end', id: build.id, state, ended: Date.now(), files, ...(failure && { failure }), upToDate: still && state === 'succeeded' && !files.length,
+      showError: settings.get('showFirstError', true) !== false, notify: settings.get('notifyOnCompletion', true) !== false });
+    return { state, files, ...(failure && { failure }) };
+  }
+  const rerun = () => last && run(last);
+  const stop = () => { if (!current) return false; current.source.cancel(); return true; };
+  for (const [name, action] of [['rerun', rerun], ['stop', stop]]) subscriptions.push(vscode.commands.registerCommand('rocketbrain.java.build.' + name, action));
+  return { run, rerun, stop, get running() { return Boolean(current); },
+    dispose() { disposed = true; stop(); for (const item of subscriptions.splice(0)) item.dispose(); } };
+}
+
+// The build before a run stands in the same window, which opens when it finds errors.
+async function buildBefore(builds, compile) {
+  const { state } = await builds.run({ again: false, work: async ({ token, line }) => {
+    line('Compiling what has changed before the start');
+    const result = await compile();
+    return token.isCancellationRequested ? 'cancelled' : result === 1 || result === 'SUCCEED' ? 'succeeded' : 'errors';
+  } });
+  return state === 'succeeded';
+}
+
+module.exports = { registerBuilds, buildBefore, consoleProblems, groupProblems };

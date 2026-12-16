@@ -1,5 +1,6 @@
 'use strict';
 const { toolJavaHome } = require('./bundled-engine');
+const { buildBefore } = require('./build-window');
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
 const { independentJavaExecutable, argumentString, launchCommandMode, KOTLIN_LINE_BUILDS, KOTLIN_FIELD_VALUES_BUILDS,
@@ -194,9 +195,11 @@ function registerJavaDebugger(vscode, api, output, request, workspaceState, { de
     // A run configuration has its own list of things to do first, so its launch builds nothing.
     if (config.rocketbrainBuild !== 'none') {
       if (unsaved()) throw new Error('Save the modified Java source files before debugging so breakpoints and compiled classes agree.');
-      const build = await run('vscode.java.buildWorkspace', JSON.stringify({ mainClass: config.mainClass, projectName: config.projectName || '', isFullBuild: false }));
-      if (token?.isCancellationRequested) return undefined;
-      if (build !== 'SUCCEED' && build !== 1) throw new Error(`Java build did not succeed (${String(build)}). Fix compilation errors before debugging.`);
+      const compile = () => run('vscode.java.buildWorkspace', JSON.stringify({ mainClass: config.mainClass, projectName: config.projectName || '', isFullBuild: false }));
+      // The Build tool window shows the errors and opens with them.
+      const shown = desktop && api.builds, build = shown ? await buildBefore(api.builds, compile) : await compile();
+      if (token?.isCancellationRequested || shown && !build) return undefined;
+      if (!shown && build !== 'SUCCEED' && build !== 1) throw new Error(`Java build did not succeed (${String(build)}). Fix compilation errors before debugging.`);
     }
     if (!config.classPaths?.length && !config.modulePaths?.length) {
       const paths = await run('vscode.java.resolveClasspath', config.mainClass, config.projectName || '');

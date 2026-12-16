@@ -66,6 +66,7 @@ class LiveTables {
     const id = item.id = this.results.beginLiveTable({ key, table, schema, kind, sql, source: source.name, dialect, clientId: item.clientId, pager: {
       statement: (skip, limit) => this._statement(item, skip, limit),
       fetch: (skip, limit) => this._read(item, skip, limit),
+      read: (signal, each) => this._reading(item, () => item.service.readRows(this._statement(item, 0), { sessionId: SESSION, signal }, each)),
       get count() { return item.counter(); },
       get outputSchema() { return item.database; }
     } });

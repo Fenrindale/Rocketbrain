@@ -10,7 +10,7 @@ import type { TableEditorWorkbench } from './rocketbrainTableEditor.js';
 export interface TransferFrom { kind: 'table' | 'file'; source?: string; schema?: string; name?: string; place?: string; dataOnly?: boolean; view?: boolean; path?: string; charset?: string; format?: string; header?: boolean; rowHeader?: boolean; trim?: boolean }
 export interface TransferTo { source: string; schema: string; table: string; existing: boolean; columns: { name: string; type: string; from: string | null }[]; errors?: string; asNull: boolean }
 export interface ImportRequest { from: TransferFrom[]; to?: { source: string; schema: string; table?: string }; temporary: string; charsets: readonly string[] }
-export interface ExportRequest { sources: readonly string[]; names: readonly string[]; directory: string; extractors: readonly { id: string; label: string; extension?: string; options?: readonly string[]; off?: boolean }[]; extractor: string }
+export interface ExportRequest { sources: readonly string[]; names: readonly string[]; ddl?: boolean; directory: string; extractors: readonly { id: string; label: string; extension?: string; options?: readonly string[]; off?: boolean }[]; extractor: string }
 interface SourceColumn { name: string; type: string; kind?: string }
 interface SourceRead { columns: SourceColumn[]; rows: (string | null)[][]; note: string; dialect?: string; format?: string; header?: boolean; trim?: boolean; detected?: string; keys?: boolean }
 interface TargetRead { tables: string[]; table: string; existing: boolean; columns: { name: string; type: string; generated?: boolean }[] }
@@ -31,7 +31,7 @@ const browsing = (document: Document, input: HTMLInputElement, label: string, pi
 
 // Export Data to File, Export Data to Files.
 export function showExportData(host: GitDialogHost, request: ExportRequest, ask: TransferAsk): Promise<{ state?: string } | undefined> {
-	const document = host.root.ownerDocument, several = request.sources.length > 1;
+	const document = host.root.ownerDocument, several = request.names.length > 1;
 	return gitDialog<{ state?: string }>(host, { title: 'Export Data', width: 850, height: 653, help: true, ok: several ? 'Export to Files' : 'Export to File' }, (body, frame) => {
 		const left = gitPart(document, 'div', 'rb-dt-choices'), right = gitPart(document, 'div', 'rb-dt-result'), source = gitPart(document, 'div', 'rb-dt-sources'), options = gitPart(document, 'div', 'rb-dt-options');
 		const caption = (text: string, control?: HTMLElement) => { const node = gitPart(document, control ? 'label' : 'div', 'rb-dt-caption', text); if (control) node.append(control); return node; };
@@ -56,7 +56,7 @@ export function showExportData(host: GitDialogHost, request: ExportRequest, ask:
 		const tick = (name: string, label: string, off = false) => { const choice = gitChoice(document, 'checkbox', label, chosen[name] === true); choice.input.disabled = off; choice.input.addEventListener('change', () => { chosen[name] = choice.input.checked; void show(); }); return choice.row; };
 		const turn = () => {
 			const rows: HTMLElement[] = (about().options ?? []).map(name => tick(name, optionNames[name] ?? name, name === 'separateSheet'));
-			if (extractor.value === 'insert') { const columns = gitPart(document, 'div', 'rb-dt-columns', 'Add columns:'); columns.append(tick('computed', 'Computed'), tick('generated', 'Generated')); rows.push(columns, tick('ddl', 'Add table definition (DDL)')); }
+			if (extractor.value === 'insert') { const columns = gitPart(document, 'div', 'rb-dt-columns', 'Add columns:'); columns.append(tick('computed', 'Computed'), tick('generated', 'Generated')); rows.push(columns, tick('ddl', 'Add table definition (DDL)', request.ddl === false)); }
 			options.replaceChildren(...rows); copy.disabled = extractor.value === 'xlsx'; follow(); void show();
 		};
 		const copy = gitPart(document, 'button', 'rb-dialog-button', 'Copy to Clipboard'); copy.type = 'button';
@@ -69,7 +69,8 @@ export function showExportData(host: GitDialogHost, request: ExportRequest, ask:
 		copy.addEventListener('click', () => void work('exportText', {}));
 		if (!several) frame.footer.append(copy);
 		extractor.addEventListener('change', () => { void ask('remember', { extractor: extractor.value }); turn(); });
-		left.append(caption('Source:'), source, caption('Extractor:', extractor), options, caption(several ? 'Output directory:' : 'Output file:', path.box)); right.append(caption('Export preview:'), preview);
+		if (request.sources.length) left.append(caption('Source:'), source);
+		left.append(caption('Extractor:', extractor), options, caption(several ? 'Output directory:' : 'Output file:', path.box)); right.append(caption('Export preview:'), preview);
 		body.classList.add('rb-dt-export'); body.append(left, right); frame.dialog.classList.add('rb-dt-window');
 		turn();
 		return { focus: extractor, read: () => { void work('exportRun', { place: place.value }); return undefined; } };
