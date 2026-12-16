@@ -76,4 +76,25 @@ IntelliJ IDEA 2026.3의 시험용 프로젝트에서 창을 열고 취소하며 
 
 ## 설치본 결과
 
-설치본 확인 전.
+설치한 0.320.0(커밋 54ec5ade)에서 실제 키로 다음을 눌러 봤다. 창을 연 다음에는 모두 취소했고 코드는 그대로였다.
+
+- Shift+F6이 메서드의 이름을 편집기 안에서 잡고, 한 번 더 누르면 Rename 창(430x302)이 열린다. Ctrl+F6은 Change Signature 창(593x517)을 연다.
+- Ctrl+Alt+V는 편집기 안에서 변수를 만들고, 한 번 더 누르면 Declare final과 Declare var type의 작은 창이 뜬다. Ctrl+Alt+C, F, P, M은 두 번째에 Introduce Constant, Introduce Field, Introduce Parameter, Extract Method 창을 연다.
+- 값에 지역 변수가 있으면 상수와 매개변수로 만들 수 없다는 글이 캐럿 위에 뜬다.
+- Introduce Parameter의 Preview가 Find 창에 바뀔 호출 두 개를 보이고, Cancel이 닫는다.
+- 호출에서 Ctrl+Alt+N이 Inline Method 창(427x264)을 연다.
+- SQLite 콘솔에서 Shift+F6으로 테이블의 별칭을 바꾸면 쓰인 네 자리가 함께 바뀌고, Ctrl+Z 한 번으로 돌아온다.
+- 새 프로필에서 Ctrl+H로 연 Hierarchy 창이 400픽셀 너비로 열린다.
+- 주 메뉴의 켜진 행: Java 355개(꺼짐 165), Database 233개(꺼짐 86).
+
+설치본에서 찾은 문제
+
+- 다른 클래스가 재정의한 메서드에서는 Introduce Parameter가 되지 않는다. 값이 다른 매개변수를 쓸 때도 그랬다. 0.321.0에서 고친다.
+- Introduce Parameter의 Preview에서 호출이 Unclassified로 묶인다. 0.321.0에서 고친다.
+- 앱을 켠 뒤 처음 누른 Ctrl+Alt+F가 한 번 늦게 떴다. 다시 눌렀을 때는 1.5초 안에 떴다.
+
+누르지 않은 것
+
+- MariaDB 콘솔의 별칭 바꾸기. 시험에서만 확인했다.
+
+시험 5,788개를 한꺼번에 돌렸을 때 5,292개가 통과하고 493개는 조건이 맞지 않아 건너뛰었다. 나머지 3개는 시간이 넘은 것이다. 따로 돌리면 Git 창과 데이터 소스 창의 시험은 통과한다. MariaDB 권한을 읽는 시험 하나는 따로 돌려도 이 PC에서 서버가 3분 안에 뜨지 않아 확인하지 못했다. 이번 변경이 닿지 않은 부분이다.
