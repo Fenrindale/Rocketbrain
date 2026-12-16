@@ -5,6 +5,7 @@ const { makeScratch, pickScratchLanguage } = require('./scratch-files');
 const { sqlBlockDestination } = require('./db/sql-format-script');
 const { registerDesktopSurround } = require('./desktop-surround-selection');
 const { reindentEditorLines } = require('./desktop-reindent-lines');
+const { unwrapChoices } = require('./java/unwrap');
 
 function registerDesktopEditorShortcuts(vscode, context, { getSqlOptions = () => undefined,
   inspectJavaSurround, onScratchCreated = () => {}, getMode = () => 'java' } = {}) {
@@ -12,11 +13,13 @@ function registerDesktopEditorShortcuts(vscode, context, { getSqlOptions = () =>
   const surroundSelection = registerDesktopSurround(vscode, context.subscriptions, getSqlOptions, inspectJavaSurround);
   const command = (id, action) => vscode.commands.registerCommand('rocketbrain.editor.' + id, action);
   const execute = (id, ...args) => vscode.commands.executeCommand(id, ...args);
-  const usageDecoration = vscode.window.createTextEditorDecorationType({
-    backgroundColor: new vscode.ThemeColor('editor.wordHighlightStrongBackground'),
-    borderColor: new vscode.ThemeColor('editor.wordHighlightStrongBorder'), borderWidth: '1px', borderStyle: 'solid'
-  });
+  // Reads and writes of a name differ in color, in the text and beside the scrollbar.
+  const usageDecorations = ['usageRead', 'usageWrite'].map(name => vscode.window.createTextEditorDecorationType({
+    backgroundColor: new vscode.ThemeColor(`rocketbrain.${name}Background`),
+    overviewRulerColor: new vscode.ThemeColor(`rocketbrain.${name}Mark`), overviewRulerLane: vscode.OverviewRulerLane?.Right
+  }));
   let highlightedEditor;
+  let highlightedRanges = [];
   let highlightRequest = 0;
   let pendingClipboardAction;
 
@@ -133,8 +136,11 @@ function registerDesktopEditorShortcuts(vscode, context, { getSqlOptions = () =>
 
   function clearUsages() {
     highlightRequest++;
-    highlightedEditor?.setDecorations(usageDecoration, []);
+    if (!highlightedEditor) return;
+    for (const decoration of usageDecorations) highlightedEditor.setDecorations(decoration, []);
     highlightedEditor = undefined;
+    highlightedRanges = [];
+    void execute('setContext', 'rocketbrain.usagesHighlighted', false);
   }
 
   async function highlightUsages() {
@@ -145,14 +151,50 @@ function registerDesktopEditorShortcuts(vscode, context, { getSqlOptions = () =>
     const { document } = editor;
     const { uri, version } = document;
     const position = editor.selection.active;
-    const references = await execute('vscode.executeReferenceProvider', uri, position);
-    if (ticket !== highlightRequest || vscode.window.activeTextEditor !== editor || document.version !== version ||
-        !editor.selection.active.isEqual(position)) return;
-    const ranges = (references || []).filter(location => location.uri.toString() === uri.toString()).map(location => location.range);
-    if (ranges.length) {
-      editor.setDecorations(usageDecoration, ranges);
-      highlightedEditor = editor;
+    const isStale = () => ticket !== highlightRequest || vscode.window.activeTextEditor !== editor || document.version !== version ||
+      !editor.selection.active.isEqual(position);
+    let usages = (await execute('vscode.executeDocumentHighlights', uri, position) || [])
+      .map(({ range, kind }) => ({ range, isWrite: kind === (vscode.DocumentHighlightKind?.Write ?? 2) }));
+    if (isStale()) return;
+    if (!usages.length) {
+      usages = (await execute('vscode.executeReferenceProvider', uri, position) || [])
+        .filter(location => location.uri.toString() === uri.toString()).map(({ range }) => ({ range, isWrite: false }));
+      if (isStale()) return;
     }
+    if (!usages.length) return;
+    usageDecorations.forEach((decoration, index) => editor.setDecorations(decoration,
+      usages.filter(usage => usage.isWrite === (index === 1)).map(usage => usage.range)));
+    highlightedEditor = editor;
+    highlightedRanges = usages.map(usage => usage.range).sort((a, b) => a.start.compareTo(b.start));
+    await execute('setContext', 'rocketbrain.usagesHighlighted', true);
+  }
+
+  /** The next marked usage from the caret on, and from the end of the file the first one again. */
+  function goToUsage(step) {
+    const editor = highlightedEditor;
+    if (!editor || vscode.window.activeTextEditor !== editor) return;
+    const caret = editor.selection.active;
+    const range = step > 0 ? highlightedRanges.find(item => item.start.isAfter(caret)) ?? highlightedRanges[0]
+      : highlightedRanges.findLast(item => item.end.isBefore(caret)) ?? highlightedRanges.at(-1);
+    editor.selection = new vscode.Selection(range.start, range.start);
+    editor.revealRange(range, vscode.TextEditorRevealType?.InCenterIfOutsideViewport);
+  }
+
+  /** The statements and the values around the caret that can be taken away. The chosen one goes in one step. */
+  async function unwrap() {
+    const editor = vscode.window.activeTextEditor;
+    if (editor?.document.languageId !== 'java' || editor.selections.length !== 1) return;
+    const { document } = editor, { version } = document, place = editor.selection.active;
+    const choices = unwrapChoices(document.getText(), document.offsetAt(place));
+    if (!choices.length) return;
+    const index = await execute('rocketbrain.desktop.chooseUnwrap', { choices: choices.map(({ label, keep, gone }) => ({ label, keep, gone })) });
+    const choice = choices[index];
+    if (!choice || document.version !== version || vscode.window.activeTextEditor?.document !== document) return;
+    const { start, end, text, caret } = choice;
+    if (!await editor.edit(edit => edit.replace(new vscode.Range(document.positionAt(start), document.positionAt(end)), text))) return;
+    const position = document.positionAt(caret);
+    editor.selection = new vscode.Selection(position, position);
+    editor.revealRange(editor.selection);
   }
 
   const registrations = [
@@ -174,7 +216,11 @@ function registerDesktopEditorShortcuts(vscode, context, { getSqlOptions = () =>
     command('scratchFile', scratchFile),
     command('newNearbyFile', newNearbyFile),
     command('surroundSelection', surroundSelection),
+    command('unwrap', unwrap),
     command('highlightUsages', highlightUsages),
+    command('nextUsage', () => goToUsage(1)),
+    command('previousUsage', () => goToUsage(-1)),
+    command('clearUsages', clearUsages),
     command('showDiagnostic', () => {
       const editor = vscode.window.activeTextEditor;
       if (editor && vscode.languages.getDiagnostics(editor.document.uri).some(issue => issue.range.contains(editor.selection.active))) {
@@ -182,7 +228,7 @@ function registerDesktopEditorShortcuts(vscode, context, { getSqlOptions = () =>
       }
     })
   ];
-  context.subscriptions.push(...registrations, usageDecoration,
+  context.subscriptions.push(...registrations, ...usageDecorations,
     vscode.window.onDidChangeActiveTextEditor(clearUsages),
     vscode.workspace.onDidChangeTextDocument(event => {
       if (event.document === highlightedEditor?.document) clearUsages();

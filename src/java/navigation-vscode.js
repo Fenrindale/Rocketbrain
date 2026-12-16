@@ -17,6 +17,8 @@ const COMMANDS = Object.freeze({
   super: 'rocketbrain.java.goToSuperMethod',
   test: 'rocketbrain.java.goToTest',
   usages: 'rocketbrain.java.findUsages',
+  usageSettings: 'rocketbrain.java.findUsages.settings',
+  recentUsages: 'rocketbrain.java.findUsages.recent',
   quickUsages: 'rocketbrain.java.showUsagesPopup',
   reference: copyReference
 });
@@ -349,7 +351,7 @@ function registerJavaNavigation(context, vscode, { java, inspectCopyReference, d
     });
   }
   const symbols = createSymbolNavigation(vscode,java,progress);
-  const usages = createUsageSearch(vscode,java,progress);
+  const usages = createUsageSearch(vscode,java,progress,context.globalState);
   const subscriptions = [
     register(COMMANDS.graph, showDependencies),
     register(COMMANDS.call, () => chooseHierarchy('call')),
@@ -358,6 +360,7 @@ function registerJavaNavigation(context, vscode, { java, inspectCopyReference, d
     register(COMMANDS.super, () => symbols.choose('super')),
     register(COMMANDS.test, createTestNavigation(vscode, java, { canCreateTest: desktop })),
     register(COMMANDS.usages, () => usages.choose()),
+    ...(desktop ? [register(COMMANDS.usageSettings, () => usages.showSettings()), register(COMMANDS.recentUsages, () => usages.showRecent())] : []),
     register(COMMANDS.quickUsages, () => usages.showPopup()),
     register(COMMANDS.reference, createCopyReference(vscode, java, inspectCopyReference), false)
   ];

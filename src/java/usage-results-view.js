@@ -21,12 +21,21 @@ const MAX_SESSIONS = 12;
 // The desktop build draws the Find tool window itself (desktop/workbench/rocketbrainFindWindow.ts).
 const DESKTOP_COMMAND = 'rocketbrain.desktop.findUsagesWindow';
 
+const ICONS = { class: 'symbol-class', interface: 'symbol-interface', Enum: 'symbol-enum', method: 'symbol-method', constructor: 'symbol-method', field: 'symbol-field', parameter: 'symbol-variable', local: 'symbol-variable', package: 'package' };
+
 function desktopUsages({ id, report, query }) {
+  if (report.target) {
+    const { target, heading, where } = report;
+    return { id: String(id), title: `${target.tab} in ${where}`, caption: target.heading, icon: ICONS[target.heading] ?? ICONS[target.kind], name: target.name, ...(target.detail ? { detail: target.detail } : {}), where, heading: `${heading} in ${where}`, places: usagePlaces(report) };
+  }
   const symbol = report.symbol || 'Usages', name = symbol.split('.').at(-1) || symbol, owner = name === symbol ? '' : symbol.slice(0, -name.length - 1);
   const where = query.scope === 'file' ? 'Current File' : 'Project Files';
   return { id: String(id), title: `${symbol} in ${where}`, caption: 'Symbol', name, ...(owner ? { detail: `of ${owner}` } : {}), where,
-    places: report.targets.map(({ uri, range, label, provider }) => ({ uri, line: range.start.line + 1, column: range.start.character + 1,
-      endLine: range.end.line + 1, endColumn: range.end.character + 1, type: label || provider || 'Unclassified' })) };
+    places: usagePlaces(report) };
+}
+function usagePlaces(report) {
+  return report.targets.map(({ uri, range, label, provider }) => ({ uri, line: range.start.line + 1, column: range.start.character + 1,
+    endLine: range.end.line + 1, endColumn: range.end.character + 1, type: label || provider || 'Unclassified', ...(provider === 'text' ? { nonCode: true } : {}) }));
 }
 
 function groupKeys(target, mode, vscode) {
@@ -84,7 +93,7 @@ function buildGroups(session, vscode) {
   return roots;
 }
 
-function createUsageResultsView(vscode, {inspect, reveal, progress, desktop = false}) {
+function createUsageResultsView(vscode, {inspect, reveal, progress, desktop = false, settings}) {
   if (!vscode.window.createTreeView || !vscode.EventEmitter || !vscode.TreeItem || !vscode.commands?.registerCommand) return null;
   const changed = new vscode.EventEmitter();
   const sessions = [];
@@ -139,16 +148,16 @@ function createUsageResultsView(vscode, {inspect, reveal, progress, desktop = fa
     return reveal(chosen.session.report, chosen.target.id, {preserveFocus});
   }
 
-  async function show(session, panel = false) {
+  async function show(session, panel = false, newTab = false) {
     changed.fire();
-    if (desktop) { await vscode.commands.executeCommand(DESKTOP_COMMAND, desktopUsages(session)); return; }
+    if (desktop) { await vscode.commands.executeCommand(DESKTOP_COMMAND, desktopUsages(session), ...(newTab ? [true] : [])); return; }
     if (panel) await vscode.commands.executeCommand(PANEL_COMMAND);
     await view.reveal?.(session, {focus: true, expand: true});
   }
 
-  async function present(report, query) {
+  async function present(report, query, {newTab = false, session: own} = {}) {
     if (disposed) return;
-    let session = active && !active.pinned && sessions.includes(active) ? active : undefined;
+    let session = own && sessions.includes(own) ? own : !newTab && active && !active.pinned && sessions.includes(active) ? active : undefined;
     if (!session) {
       session = {kind: 'session', id: nextId++, pinned: false, preview: false, grouping: 'file'};
       sessions.push(session);
@@ -162,7 +171,7 @@ function createUsageResultsView(vscode, {inspect, reveal, progress, desktop = fa
       if (index < 0) break;
       sessions.splice(index, 1);
     }
-    await show(session, true);
+    await show(session, true, newTab);
     return session;
   }
 
@@ -184,6 +193,7 @@ function createUsageResultsView(vscode, {inspect, reveal, progress, desktop = fa
   async function options(node) {
     const session = selectedSession(node);
     if (!session) throw Error('Select a Find Usages result tab.');
+    if (session.query.chosen && settings) return settings(session.query, session);
     const scopes = {file: 'Current File', folder: 'Containing Workspace Folder', workspace: 'Open Workspace'};
     const picked = await vscode.window.showQuickPick(Object.entries(scopes).map(([scope, label]) => ({
       scope, label, description: scope === session.query.scope ? 'Current' : ''
@@ -237,7 +247,8 @@ function createUsageResultsView(vscode, {inspect, reveal, progress, desktop = fa
   }
 
   function close(node) {
-    const session = selectedSession(node);
+    // The Find tool window names the tab it closed; another tab is not meant then.
+    const session = desktop && typeof node?.id === 'string' ? sessions.find(item => String(item.id) === node.id) : selectedSession(node);
     if (!session) return false;
     const index = sessions.indexOf(session);
     if (index < 0) return false;

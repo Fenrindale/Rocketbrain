@@ -21,10 +21,13 @@ interface SqlConsoleToolbarOptions {
 	error(error: unknown): void;
 	caretAnchor?(): { x: number; y: number; top: number } | undefined;
 	highlight?(start: number, end: number): { dispose(): void } | undefined;
+	preview?(keep: CaretChoiceRange[], gone: CaretChoiceRange[]): { dispose(): void } | undefined;
 	focusEditor?(): void;
 }
 
+type CaretChoiceRange = [number, number];
 interface SqlConsoleStatementRequest { statements?: { label?: unknown; start?: unknown; end?: unknown }[] }
+interface CaretChoiceRequest { choices?: { label?: unknown; keep?: CaretChoiceRange[]; gone?: CaretChoiceRange[] }[] }
 
 interface SqlConsoleParameterRow { key: string; name: string; context: string; displayValue: string }
 interface SqlConsoleParameterReview { reviewId: string; rows: SqlConsoleParameterRow[] }
@@ -39,6 +42,8 @@ type SqlConsoleParameterRequest = { toString(): string } | {
 export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 	refresh(): void; showParameters(request?: SqlConsoleParameterRequest): Promise<boolean>;
 	chooseStatement(request?: SqlConsoleStatementRequest): Promise<number | undefined>;
+	chooseUnwrap(request?: CaretChoiceRequest): Promise<number | undefined>;
+	chooseRecentUsages(request?: CaretChoiceRequest): Promise<number | undefined>;
 	showError(request?: { resource?: string; message?: string }): void; dispose(): void
 } {
 	const { root, window } = options;
@@ -673,25 +678,42 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 	// move, Enter or a click runs the row, Escape cancels, and the editor marks the statement of the selected row.
 	let closeStatements: (() => void) | undefined;
 	const chooseStatement = (request?: SqlConsoleStatementRequest): Promise<number | undefined> => {
-		closeStatements?.();
-		closeMenu?.();
 		const rows = (Array.isArray(request?.statements) ? request!.statements : []).filter(item =>
 			typeof item?.label === 'string' && Number.isInteger(item.start) && Number.isInteger(item.end)).slice(0, 12);
-		if (!rows.length) return Promise.resolve(undefined);
+		return chooseAtCaret({ name: 'Statements', labels: rows.map(row => String(row.label)), first: rows.length - 1, customize: true,
+			mark: index => options.highlight?.(Number(rows[index].start), Number(rows[index].end)) });
+	};
+	// What can be taken away around the caret, the closest part first. The editor shows what goes and what stays.
+	const chooseUnwrap = (request?: CaretChoiceRequest): Promise<number | undefined> => {
+		const rows = (Array.isArray(request?.choices) ? request!.choices : []).filter(item => typeof item?.label === 'string');
+		return chooseAtCaret({ name: 'Unwrap or remove a part', labels: rows.map(row => String(row.label)), first: 0, customize: false, className: 'rb-unwrap-chooser',
+			mark: index => options.preview?.(rows[index].keep ?? [], rows[index].gone ?? []) });
+	};
+	// The searches of Find Usages made in this window, the last one first.
+	const chooseRecentUsages = (request?: CaretChoiceRequest): Promise<number | undefined> => {
+		const rows = (Array.isArray(request?.choices) ? request!.choices : []).filter(item => typeof item?.label === 'string');
+		return chooseAtCaret({ name: 'Recent Find Usages', labels: rows.map(row => String(row.label)), first: 0, customize: false, className: 'rb-recent-usages', mark: () => undefined });
+	};
+	const chooseAtCaret = ({ name, labels, first, customize: hasCustomize, className, mark }: {
+		name: string; labels: string[]; first: number; customize: boolean; className?: string; mark(index: number): { dispose(): void } | undefined;
+	}): Promise<number | undefined> => {
+		closeStatements?.();
+		closeMenu?.();
+		if (!labels.length) return Promise.resolve(undefined);
 		return new Promise(resolve => {
-			const popup = element<HTMLDivElement>('div', 'rb-sql-statement-chooser');
+			const popup = element<HTMLDivElement>('div', `rb-sql-statement-chooser${className ? ` ${className}` : ''}`);
 			popup.setAttribute('role', 'dialog');
-			popup.setAttribute('aria-label', 'Statements');
+			popup.setAttribute('aria-label', name);
 			const title = element('div', 'rb-sql-statement-title');
-			title.textContent = 'Statements';
+			title.textContent = name;
 			const list = element<HTMLDivElement>('div', 'rb-sql-statement-list');
 			list.setAttribute('role', 'listbox');
-			list.setAttribute('aria-label', 'Statements');
+			list.setAttribute('aria-label', name);
 			list.tabIndex = 0;
 			const customize = element<HTMLButtonElement>('button', 'rb-sql-statement-customize');
 			customize.type = 'button';
 			customize.textContent = 'Customize';
-			let selected = rows.length - 1, marked: { dispose(): void } | undefined, done = false;
+			let selected = first, marked: { dispose(): void } | undefined, done = false;
 			const finish = (index: number | undefined) => {
 				if (done) return;
 				done = true;
@@ -703,12 +725,12 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 				resolve(index);
 			};
 			const outside = (event: Event) => { if (!popup.contains(event.target as Node)) finish(undefined); };
-			const items = rows.map((row, index) => {
+			const items = labels.map((label, index) => {
 				const item = element<HTMLDivElement>('div', 'rb-sql-statement-row');
 				item.setAttribute('role', 'option');
 				item.id = `rb-sql-statement-${index}`;
-				item.textContent = String(row.label);
-				item.title = String(row.label);
+				item.textContent = label;
+				item.title = label;
 				item.addEventListener('mousemove', () => { if (selected !== index) select(index); });
 				item.addEventListener('click', () => finish(index));
 				list.append(item);
@@ -720,12 +742,12 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 				list.setAttribute('aria-activedescendant', items[index].id);
 				items[index].scrollIntoView?.({ block: 'nearest' });
 				marked?.dispose();
-				marked = options.highlight?.(Number(rows[index].start), Number(rows[index].end));
+				marked = mark(index);
 			};
 			list.addEventListener('keydown', event => {
-				if (event.key === 'ArrowDown' || event.key === 'ArrowUp') select((selected + (event.key === 'ArrowDown' ? 1 : -1) + rows.length) % rows.length);
+				if (event.key === 'ArrowDown' || event.key === 'ArrowUp') select((selected + (event.key === 'ArrowDown' ? 1 : -1) + labels.length) % labels.length);
 				else if (event.key === 'Home') select(0);
-				else if (event.key === 'End') select(rows.length - 1);
+				else if (event.key === 'End') select(labels.length - 1);
 				else if (event.key === 'Enter') finish(selected);
 				else if (event.key === 'Escape') finish(undefined);
 				else return;
@@ -736,7 +758,7 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 				finish(undefined);
 				void options.execute('rocketbrain.desktop.settingsDialog', { page: 'database-query-execute' }).catch(options.error);
 			});
-			popup.append(title, list, customize);
+			popup.append(title, list, ...hasCustomize ? [customize] : []);
 			root.append(popup);
 			const view = root.ownerDocument.defaultView, anchor = options.caretAnchor?.();
 			const width = popup.offsetWidth, height = popup.offsetHeight;
@@ -749,7 +771,7 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 			list.focus();
 		});
 	};
-	return { refresh, showParameters, chooseStatement, showError, dispose() {
+	return { refresh, showParameters, chooseStatement, chooseUnwrap, chooseRecentUsages, showError, dispose() {
 		closeStatements?.();
 		editorChange?.dispose(); observer?.disconnect(); discard();
 		ddlToolbar?.remove(); ddlHost?.classList.remove('rb-ddl-source-host');

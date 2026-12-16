@@ -8,13 +8,21 @@ const { parseJavaFile } = require('../spring/java');
 const { CONFIG,xmlAnchors,configurationAnchors,javaValueAnchors } = require('./usage-spring');
 const { createUsageResultsView } = require('./usage-results-view');
 const { createUsagePopup } = require('./usage-popup-vscode');
+const { chosenBoxes,declaredAt,offsetAt,parameterAt,pointAt,savedBoxes,typeWordAt,unknownTarget,usageBoxes,usageHeading } = require('./usage-target');
+const { OTHER,nameIn,usageKinds } = require('./usage-kind');
+const { contained } = require('../project-files');
 const { isRocketbrainDesktop } = require('../workspace-mode');
 
 const SCOPE = {file:'Current File',folder:'Containing Workspace Folder',workspace:'Open Workspace'};
 const LABEL = {java:'Java reference',kotlin:'Kotlin reference','spring-class':'Spring XML bean class',
-  'spring-property':'Spring property usage','spring-config':'Application configuration key'};
+  'spring-property':'Spring property usage','spring-config':'Application configuration key',text:OTHER};
 const EXCLUDE = '**/{.git,.idea,.gradle,.metadata,node_modules,target,build,out,bin,dist,test-output,.vscode-test}/**';
-const LIMIT = 250;
+const LIMIT = 250, DESKTOP_LIMIT = 1000, MAX_TEXT_FILES = 4000, MAX_MEMBERS = 80;
+// Files without text worth searching, and the sources the language server already knows.
+const NOT_TEXT = /\.(?:java|class|jar|zip|gz|7z|war|png|jpe?g|gif|ico|bmp|webp|pdf|woff2?|ttf|otf|exe|dll|so|dylib|sqlite|db|mp[34]|iml)$/iu;
+const MAX_RECENT = 20;
+const PROJECT = Object.freeze({id:'project',label:'Project Files'});
+const SAVED = 'rocketbrain.java.findUsagesOptions';
 const MAX_RESOURCE_BYTES = 1024*1024;
 const key = file => process.platform === 'win32' ? path.resolve(file).toLowerCase() : path.resolve(file);
 const equalRange = (a,b) => samePoint(a.start,b.start) && samePoint(a.end,b.end);
@@ -30,8 +38,9 @@ const symbolAt = (text,point) => {
   return undefined;
 };
 
-function createUsageSearch(vscode,java,progress) {
-  const reports = new WeakMap();
+function createUsageSearch(vscode,java,progress,state) {
+  const reports = new WeakMap(), isDesktop = isRocketbrainDesktop(vscode) && !vscode.env?.remoteName;
+  let memory;
   let disposed = false;
 
   function check(cancellation) {
@@ -80,11 +89,12 @@ function createUsageSearch(vscode,java,progress) {
         if (results.length > 4000) { notes.add('The reference scan reached its result limit.'); break; }
       }
     };
-    const add = (items,provider) => {
+    // what: how a Java file uses the name, for the kind of the usage.
+    const add = (items,provider,what) => {
       lanes.add(provider);
       if (!Array.isArray(items)) throw Error('A usage provider returned an invalid reference set.');
       if (items.length > 5000) notes.add('A language server reference set exceeded the processing limit.');
-      for (const item of items.slice(0,5000)) results.push({...item,provider});
+      for (const item of items.slice(0,5000)) results.push({...item,provider,...(what && {what})});
     };
     return {allowed,find,scan,add,lanes,results,notes,includeDeclaration};
   }
@@ -162,7 +172,173 @@ function createUsageSearch(vscode,java,progress) {
     },150);
   }
 
-  async function inspect({uri,position,scope='folder',includeDeclaration=false,cancellation} = {}) {
+  async function runtime() {
+    const active = await java.start();
+    if (active.state !== 'running') throw Error(active.message || 'Start the independent Java language server.');
+    return active;
+  }
+  const textOf = async uri => (await vscode.workspace.openTextDocument(uri)).getText();
+
+  /** The declaration behind the name at a place, where it stands, and the file it stands in. */
+  async function describe(document,point,cancellation) {
+    const text = document.getText(), here = declaredAt(text,offsetAt(text,point)), from = {uri:document.uri,point};
+    if (!here) return;
+    if (here.kind === 'package') return {target:here,uri:document.uri,text,point,from};
+    await runtime();
+    const found = await requestLocations(vscode,token => java.navigationLocations('declaration',parameters(document.uri,point),token),cancellation);
+    const declared = Array.isArray(found) && found.length ? destination(vscode,found[0],true) : undefined;
+    const own = declared && await textOf(declared.uri).catch(() => undefined);
+    const target = own && declaredAt(own,offsetAt(own,declared.range.start));
+    if (target) return {target:{...target,isLibrary:!declared.local},uri:declared.uri,text:own,point:declared.range.start,from};
+    return {target:here.kind === 'local' ? unknownTarget(here.name) : here,uri:document.uri,text,point,from};
+  }
+
+  async function placeOf(document,point,expected,cancellation) {
+    const place = await describe(document,point,cancellation), same = item => item?.target.title === expected?.title && item.target.heading === expected.heading;
+    if (!expected || same(place)) return place;
+    const text = document.getText(), from = offsetAt(text,point), word = expected.word.replace(/\$/gu,'\\$');
+    const near = [...text.matchAll(new RegExp('(?<![\\p{L}\\p{N}_$])'+word+'(?![\\p{L}\\p{N}_$])','gu'))].map(match => match.index)
+      .sort((a,b) => Math.abs(a-from)-Math.abs(b-from)).slice(0,8);
+    for (const offset of near) {
+      const {line,character} = pointAt(text,offset), other = await describe(document,new vscode.Position(line,character),cancellation);
+      if (same(other)) return other;
+    }
+    throw Error('The source changed and '+expected.title+' is not where it was. Search the symbol again.');
+  }
+
+  /** Everything the boxes of the window ask for, except the words in other files. */
+  async function collectChosen({target,uri,text,point,from},chosen,collection,cancellation) {
+    const ask = async (kind,source,position) => {
+      const found = await requestLocations(vscode,token => java.navigationLocations(kind,
+        {...parameters(source,position),...(kind === 'references' && {context:{includeDeclaration:false}})},token),cancellation);
+      const items = found === null || found === undefined ? [] : Array.isArray(found) ? found : [found];
+      if (kind !== 'references' || target.kind === 'package') return items;
+      // The engine names the whole call or the whole expression that makes an object. The name in it is the usage.
+      const named = [];
+      for (const item of items.slice(0,5000)) {
+        const at = destination(vscode,item,false), own = at && /\.java$/iu.test(at.uri.path) && await textOf(at.uri);
+        if (!own) { named.push(item); continue; }
+        const [start,end] = nameIn(own,offsetAt(own,at.range.start),offsetAt(own,at.range.end));
+        named.push({uri:at.uri.toString(),range:{start:pointAt(own,start),end:pointAt(own,end)}});
+      }
+      return named;
+    };
+    const add = (items,what) => collection.add(items,'java',what);
+    const members = async (offsets,what) => {
+      if (offsets.length > MAX_MEMBERS) collection.notes.add('Only the first '+MAX_MEMBERS+' members were searched.');
+      for (const offset of offsets.slice(0,MAX_MEMBERS)) add(await ask('references',uri,pointAt(text,offset)),what);
+    };
+    const usesBoxes = usageBoxes(target).some(box => box.id === 'usages');
+    const own = !usesBoxes || chosen.has('usages'), made = target.kind === 'class' ? chosen.has('constructors') : own;
+    if (own || made) {
+      let found = await ask('references',from.uri,from.point);
+      if (own !== made) {
+        // The usages of a class hold the places where it is made.
+        const kinds = new Map(), kept = [];
+        for (const item of found) {
+          const at = destination(vscode,item,false);
+          if (!at) continue;
+          const file = at.uri.toString();
+          if (!kinds.has(file)) { const source = await textOf(at.uri); kinds.set(file,{source,kind:usageKinds(source)}); }
+          const {source,kind} = kinds.get(file);
+          if (/^New (?:instance|anonymous)/u.test(kind(offsetAt(source,at.range.start),'type')) === made) kept.push(item);
+        }
+        found = kept;
+      }
+      add(found,target.usage);
+    }
+    if (chosen.has('constructors')) await members(target.constructors,'made');
+    if (chosen.has('methods')) await members(target.methods,'read');
+    if (chosen.has('fields')) await members(target.fields,'field');
+    if (chosen.has('accessors')) await members(target.accessors,'method');
+    if (chosen.has('overloads')) await members(target.overloads,target.usage);
+    if (chosen.has('base')) {
+      const seen = new Set([uri.toString()+JSON.stringify(point)]);
+      let top;
+      for (let next = {uri,point}; next && seen.size < 16;) {
+        const above = (await ask('super',next.uri,next.point)).map(item => destination(vscode,item,true)).find(Boolean);
+        const id = above && above.uri.toString()+JSON.stringify(above.range.start);
+        next = id && !seen.has(id) ? {uri:above.uri,point:above.range.start} : undefined;
+        if (next) { seen.add(id); top = next; }
+      }
+      if (top) add(await ask('references',top.uri,top.point),'method');
+    }
+    if (chosen.has('overriding')) add(await ask('implementation',uri,point),'method');
+    if (['derived','implementing','derivedInterfaces'].some(id => chosen.has(id))) {
+      const found = [];
+      for (const item of await ask('implementation',uri,point)) {
+        const at = destination(vscode,item,false);
+        if (!at) continue;
+        const source = await textOf(at.uri), isInterface = ['interface','@interface'].includes(typeWordAt(source,offsetAt(source,at.range.start)));
+        if (chosen.has('derived') || chosen.has(isInterface ? 'derivedInterfaces' : 'implementing')) found.push(item);
+      }
+      add(found,'read');
+    }
+    if (chosen.has('inOverriding') && target.method !== undefined) {
+      for (const item of await ask('implementation',uri,pointAt(text,target.method))) {
+        const at = destination(vscode,item,false);
+        if (!at) continue;
+        const source = await textOf(at.uri), name = parameterAt(source,offsetAt(source,at.range.start),target.index);
+        if (name !== undefined) add(await ask('references',at.uri,pointAt(source,name)),'field');
+      }
+    }
+    if (chosen.has('classes')) {
+      const folder = path.dirname(uri.fsPath), files = (await fs.readdir(folder)).filter(name => /\.java$/iu.test(name));
+      if (files.length > MAX_MEMBERS) collection.notes.add('Only the first '+MAX_MEMBERS+' files of the package were searched.');
+      for (const name of files.slice(0,MAX_MEMBERS)) {
+        const file = vscode.Uri.file(path.join(folder,name)), source = await textOf(file).catch(() => undefined);
+        for (const type of source === undefined ? [] : parseJavaFile({uri:file.toString(),text:source}).types) {
+          add(await ask('references',file,insideName(type.range)),'type');
+        }
+      }
+    }
+  }
+
+  /** A whole word in the files that are not Java. */
+  async function textOccurrences(word,collection,cancellation) {
+    collection.lanes.add('text');
+    const files = (await collection.find('**/*',MAX_TEXT_FILES)).filter(uri => !NOT_TEXT.test(uri.path));
+    const pattern = new RegExp('(?<![\\p{L}\\p{N}_$])'+word.replace(/[$.]/gu,'\\$&')+'(?![\\p{L}\\p{N}_$])','gu');
+    const open = new Map(vscode.workspace.textDocuments.filter(item => !item.isClosed && item.isDirty && localUri(item.uri)).map(item => [key(item.uri.fsPath),item]));
+    const look = async uri => {
+      const unsaved = open.get(key(uri.fsPath));
+      if (!unsaved && (await fs.stat(uri.fsPath)).size > MAX_RESOURCE_BYTES) return;
+      const text = unsaved ? unsaved.getText() : (await fs.readFile(uri.fsPath,'utf8')).replace(/^\ufeff/u,'');
+      if (text.includes('\0')) return;
+      for (const {index} of text.matchAll(pattern)) {
+        collection.results.push({uri:uri.toString(),range:{start:pointAt(text,index),end:pointAt(text,index+word.length)},provider:'text'});
+      }
+    };
+    for (let at = 0; at < files.length; at += 24) {
+      check(cancellation);
+      await Promise.all(files.slice(at,at+24).map(uri => look(uri).catch(() => {})));
+    }
+  }
+
+  /** Which files a scope of the window holds. */
+  async function filesOf(within,origin,uris) {
+    if (within.id === PROJECT.id) return () => true;
+    if (within.id === 'current') return uri => key(uri.fsPath) === key(origin.fsPath);
+    const ask = request => vscode.commands.executeCommand('rocketbrain.project.findScope',{id:within.id,...request});
+    const places = await ask() ?? {};
+    const held = new Set((places.filter ? await ask({files:[...new Set(uris.map(uri => uri.fsPath))]}) : places.files ?? []).map(key));
+    return uri => held.has(key(uri.fsPath)) || (places.folders ?? []).some(folder => contained(folder,uri.fsPath));
+  }
+
+  async function usageTypes(observed) {
+    const kinds = new Map();
+    for (const item of observed) {
+      if (!item.what || !/\.java$/iu.test(item.uri.path)) continue;
+      const file = key(item.uri.fsPath);
+      if (!kinds.has(file)) { const text = await textOf(item.uri); kinds.set(file,{text,kind:usageKinds(text)}); }
+      const {text,kind} = kinds.get(file);
+      item.type = kind(offsetAt(text,item.range.start),item.what);
+    }
+  }
+
+  // chosen: the boxes of the Find Usages window. Without them this is the plain search outside Desktop.
+  // expected: the name and the words of the symbol an earlier search found, which may have moved since.
+  async function inspect({uri,position,scope='folder',includeDeclaration=false,cancellation,chosen,within=PROJECT,expected} = {}) {
     check(cancellation);
     if (!Object.hasOwn(SCOPE,scope) || !localUri(uri) || !vscode.workspace.getWorkspaceFolder(uri) || !validPoint(position)) {
       throw Error('Choose a source symbol and usage scope in an open local workspace.');
@@ -171,10 +347,9 @@ function createUsageSearch(vscode,java,progress) {
     const point = new vscode.Position(position.line,position.character), {version,languageId} = document;
     if (!samePoint(point,document.validatePosition(point))) throw Error('The usage search position is outside the source.');
     const collection = collect(scope,uri,includeDeclaration,cancellation);
-    let identity, model, symbol;
+    let identity, model, symbol, place;
     const addJava = async (source,position) => {
-      const active = await java.start();
-      if (active.state !== 'running') throw Error(active.message || 'Start the independent Java language server.');
+      const active = await runtime();
       identity = {kind:'java',key:active.runtimeIdentity};
       const params = {...parameters(source,position),context:{includeDeclaration}};
       const references = await requestLocations(vscode,token => java.navigationLocations('references',params,token),cancellation);
@@ -199,7 +374,15 @@ function createUsageSearch(vscode,java,progress) {
         model = await java.spring.analyze();
         symbol = (await valueSites(model,uri,cancellation)).find(item => at(item.range,point));
       }
-      if (!symbol) {
+      if (!symbol && chosen) {
+        identity = {kind:'java',key:(await runtime()).runtimeIdentity};
+        place = await placeOf(document,point,expected,cancellation);
+        if (!place) throw Error('Place the caret on a name.');
+        const boxes = new Set(chosen), {target} = place;
+        await collectChosen(place,boxes,collection,cancellation);
+        if (target.usage === 'type' && boxes.has('usages')) await springClasses(target.title,collection,cancellation);
+        if (boxes.has('text')) await textOccurrences(target.text,collection,cancellation);
+      } else if (!symbol) {
         await addJava(uri,point);
         const type = scope !== 'file' && await classAnchor(document,point,cancellation);
         if (type) {
@@ -227,20 +410,22 @@ function createUsageSearch(vscode,java,progress) {
       await springProperty(symbol.key,collection,model || await java.spring.analyze(),cancellation);
     }
     check(cancellation);
-    const observed = [], seen = new Set(), evidence = new Map();
+    const observed = [], seen = new Set(), evidence = new Map(), limit = chosen ? DESKTOP_LIMIT : LIMIT;
+    const inScope = await filesOf(within,uri,collection.results.map(item => destination(vscode,item,false)?.uri).filter(Boolean));
     for (const item of collection.results) {
       check(cancellation);
       const target = destination(vscode,item,false);
-      if (!target || !collection.allowed(target.uri)) continue;
+      if (!target || !collection.allowed(target.uri) || !inScope(target.uri)) continue;
       const file = key(target.uri.fsPath), range = JSON.stringify(target.range), id = file+'|'+range;
       if (seen.has(id)) continue;
       seen.add(id);
-      if (observed.length === LIMIT) { collection.notes.add('Only the first '+LIMIT+' unique locations are shown.'); break; }
+      if (observed.length === limit) { collection.notes.add('Only the first '+limit+' unique locations are shown.'); break; }
       if (!evidence.has(file)) evidence.set(file,await localEvidence(vscode,target.uri).catch(() => null));
       const source = evidence.get(file);
       if (!source) continue;
-      observed.push({...target,source,provider:item.provider});
+      observed.push({...target,source,provider:item.provider,what:item.what});
     }
+    await usageTypes(observed);
     if (document.isClosed || document.version !== version || !sameSource(origin,await localEvidence(vscode,uri))) {
       throw Error('The source changed during usage search. Search the symbol again.');
     }
@@ -248,10 +433,11 @@ function createUsageSearch(vscode,java,progress) {
     const targets = observed.map((item,id) => {
       const displayPath = scope === 'workspace' && vscode.workspace.workspaceFolders?.length > 1 ?
         path.join(vscode.workspace.getWorkspaceFolder(item.uri).name,item.source.relative) : item.source.relative;
-      return Object.freeze({id,uri:item.uri.toString(),range:item.range,displayPath,provider:item.provider,label:LABEL[item.provider]});
+      return Object.freeze({id,uri:item.uri.toString(),range:item.range,displayPath,provider:item.provider,label:item.type ?? LABEL[item.provider]});
     });
     const report = Object.freeze({scope,symbol:symbol?.key || symbolAt(document.getText(),point),providers:Object.freeze([...collection.lanes]),
-      notes:Object.freeze([...collection.notes]),targets:Object.freeze(targets)});
+      notes:Object.freeze([...collection.notes]),targets:Object.freeze(targets),
+      ...(place && {target:Object.freeze(place.target),heading:usageHeading(place.target,new Set(chosen)),where:within.label})});
     reports.set(report,{document,version,origin,observed,identity});
     return report;
   }
@@ -279,7 +465,8 @@ function createUsageSearch(vscode,java,progress) {
     return report.targets[id];
   }
 
-  const resultsView = createUsageResultsView(vscode,{inspect,reveal,progress,desktop:isRocketbrainDesktop(vscode) && !vscode.env?.remoteName});
+  const resultsView = createUsageResultsView(vscode,{inspect,reveal,progress,desktop:isDesktop,
+    settings:(query,session) => showSettings(query,session)});
   async function describeTarget(report,id) {
     const target = reports.get(report)?.observed[id];
     if (!target || !sameSource(target.source,await localEvidence(vscode,target.uri).catch(() => null))) return null;
@@ -304,7 +491,79 @@ function createUsageSearch(vscode,java,progress) {
     return popup.show(query);
   }
 
+  const saved = () => memory ??= state?.get?.(SAVED) ?? {};
+  function remember(target,chosen,within) {
+    memory = {boxes:savedBoxes(target,chosen,saved().boxes),within:within ?? saved().within};
+    return state?.update?.(SAVED,memory);
+  }
+  const scopeList = async () => await vscode.commands.executeCommand('rocketbrain.project.findScopes',{usages:true}) ?? [PROJECT];
+  /** The scope of the last search, when this project has it too. */
+  async function lastScope(list) {
+    const {within} = saved();
+    if (!within || within.id === PROJECT.id) return PROJECT;
+    const found = (list ?? await scopeList()).find(item => item.id === within.id && !item.off);
+    return found ? {id:found.id,label:found.label} : PROJECT;
+  }
+  const recent = [];
+  /** Desktop: one search with its boxes and its scope, into the Find tool window. */
+  async function search(query,{newTab=false,session}={}) {
+    const report = await progress('Find Usages',cancellation => inspect({...query,cancellation})), {target,heading,where} = report;
+    const kept = Object.freeze({...query,expected:Object.freeze({title:target.title,heading:target.heading,word:target.word ?? target.name.split(".").at(-1)})});
+    recent.unshift({label:target.heading+" '"+target.title+"' in "+where,query:kept});
+    recent.length = Math.min(recent.length,MAX_RECENT);
+    void vscode.commands.executeCommand('setContext','rocketbrain.java.recentUsages',true);
+    if (!report.targets.length) {
+      await vscode.commands.executeCommand('rocketbrain.desktop.findNothing',{heading:heading+' of '+target.name,where,notes:report.notes});
+      return report;
+    }
+    if (report.targets.length === 1 && query.chosen.includes('single')) { await reveal(report,0); return report; }
+    await resultsView.present(report,kept,{newTab,session});
+    if (report.notes.length) void vscode.window.showInformationMessage(report.notes.join(' '));
+    return report;
+  }
+  /** The place under the caret, for the searches of Java files in Desktop. */
+  async function underCaret() {
+    const editor = vscode.window.activeTextEditor;
+    if (!isDesktop || !resultsView || editor?.document.languageId !== 'java') return;
+    const {document,selection:{active:position}} = editor, text = document.getText();
+    // A literal Spring placeholder has its own search.
+    if (text.split(/\r?\n/)[position.line]?.includes('${')) return;
+    return {uri:document.uri,position:{line:position.line,character:position.character},scope:'workspace'};
+  }
+  const describeQuery = query => progress('Find Usages',async cancellation => {
+    check(cancellation);
+    const document = await vscode.workspace.openTextDocument(query.uri);
+    const place = await placeOf(document,new vscode.Position(query.position.line,query.position.character),query.expected,cancellation);
+    if (!place) throw Error('Place the caret on a name.');
+    return place;
+  });
+  /** Find Usages Settings: the window, then the search with what was chosen in it. */
+  async function showSettings(query,session) {
+    query ??= await underCaret();
+    if (!query) return choose({chooseScope:true});
+    const {target} = await describeQuery(query), list = await scopeList(), chosen = new Set(query.chosen ?? chosenBoxes(target,saved().boxes));
+    const scoped = !['parameter','local'].includes(target.kind), within = query.within && list.some(item => item.id === query.within.id && !item.off) ? query.within : await lastScope(list);
+    const answer = await vscode.commands.executeCommand('rocketbrain.desktop.projectItemDialog',{kind:'form',title:'Find Usages',ok:'Find',width:374,
+      subject:{kind:target.heading,name:target.title},caption:'Find:',checks:usageBoxes(target).map(({id,label,hint}) => ({id,label,hint,checked:chosen.has(id)})),
+      ...(scoped && {scopes:{value:within.id,list}}),tab:resultsView.hasSession() ? 'on' : 'off'});
+    if (answer?.action !== 'ok') return;
+    const boxes = new Set(answer.checks), picked = scoped && list.find(item => item.id === answer.scope), scope = picked ? {id:picked.id,label:picked.label} : PROJECT;
+    await remember(target,boxes,scoped ? scope : undefined);
+    return search({uri:query.uri,position:query.position,scope:'workspace',expected:query.expected,chosen:[...boxes],within:scope},{newTab:answer.tab === true,session:answer.tab ? undefined : session});
+  }
+  /** The searches made since the window was opened, the last one first. */
+  async function showRecent() {
+    if (!recent.length) return;
+    const searches = [...recent], index = await vscode.commands.executeCommand('rocketbrain.desktop.chooseRecentUsages',{choices:searches.map(({label}) => ({label}))});
+    if (searches[index]) return search(searches[index].query);
+  }
+
   async function choose({chooseScope=false}={}) {
+    const own = !chooseScope && await underCaret();
+    if (own) {
+      const {target} = await describeQuery(own), boxes = chosenBoxes(target,saved().boxes);
+      return search({...own,chosen:[...boxes],within:['parameter','local'].includes(target.kind) ? PROJECT : await lastScope()});
+    }
     const editor = vscode.window.activeTextEditor;
     if (!editor) throw Error('Open a Java, Kotlin, or Spring source file to find usages.');
     const {document} = editor, {active:position} = editor.selection, {version} = document;
@@ -333,7 +592,7 @@ function createUsageSearch(vscode,java,progress) {
     return report;
   }
 
-  return {inspect,reveal,choose,showPopup,resultsView,popup,
+  return {inspect,reveal,choose,showSettings:() => showSettings(),showRecent,showPopup,resultsView,popup,
     dispose(){disposed=true;popup?.dispose();resultsView?.dispose();}};
 }
 

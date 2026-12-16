@@ -38,7 +38,7 @@ test('the Statements popup opens under the caret, marks the selected query and r
     const page = await browser.newPage({ viewport: { width: 1000, height: 700 } });
     await page.setContent('<!doctype html><body><div id="root"></div></body>');
     const css = fs.readFileSync(path.join(__dirname, '../desktop/workbench/rocketbrainWorkbench.css'), 'utf8')
-      .split('\n').filter(line => line.includes('.rb-sql-statement-')).join('\n');
+      .split('\n').filter(line => line.includes('.rb-sql-statement-') || /\.rb-(?:unwrap|recent)-/.test(line)).join('\n');
     assert.ok(css.includes('.rb-sql-statement-chooser {'), 'the workbench styles the popup');
     await page.addStyleTag({ content: css });
     await page.addScriptTag({ content: script });
@@ -53,6 +53,7 @@ test('the Statements popup opens under the caret, marks the selected query and r
         error: error => calls.push(['error', String(error)]),
         caretAnchor: () => ({ x: 300, y: 140, top: 122 }),
         highlight: (start, end) => { calls.push(['highlight', start, end]); return { dispose: () => calls.push(['clear', start, end]) }; },
+        preview: (keep, gone) => { calls.push(['preview', keep, gone]); return { dispose: () => calls.push(['clear']) }; },
         focusEditor: () => calls.push(['focusEditor']),
       });
     });
@@ -122,6 +123,36 @@ test('the Statements popup opens under the caret, marks the selected query and r
       ['execute', 'rocketbrain.desktop.settingsDialog', { page: 'database-query-execute' }], 'Customize opens the Execute settings page');
 
     assert.equal(await page.evaluate(() => window.controller.chooseStatement({ statements: [] })), undefined);
+
+    // Unwrap/Remove: the closest part comes first, and the editor shows what stays and what goes.
+    await page.evaluate(() => {
+      window.result = 'pending';
+      window.calls.length = 0;
+      window.controller.chooseUnwrap({ choices: [
+        { label: "Unwrap 'if...'", keep: [[10, 20]], gone: [[0, 10], [20, 25]] }, { label: "Unwrap 'for...'", keep: [[0, 25]], gone: [] },
+      ] }).then(index => (window.result = index ?? 'none'));
+    });
+    seen = await state();
+    assert.deepEqual([seen.title, seen.rows, seen.customize, seen.at, seen.focus],
+      ['Unwrap or remove a part', ["Unwrap 'if...' *", "Unwrap 'for...'"], undefined, [300, 140], 'rb-sql-statement-list']);
+    assert.deepEqual(seen.calls, [['preview', [[10, 20]], [[0, 10], [20, 25]]]]);
+    assert.deepEqual(await page.evaluate(() => [document.querySelector('.rb-unwrap-chooser').offsetWidth, document.querySelector('.rb-unwrap-chooser .rb-sql-statement-row').offsetHeight]), [265, 24]);
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Enter');
+    seen = await state();
+    assert.equal(seen.result, 1);
+    assert.deepEqual(seen.calls, [['clear'], ['preview', [[0, 25]], []], ['clear'], ['focusEditor']]);
+    assert.equal(await page.evaluate(() => window.controller.chooseUnwrap({})), undefined);
+
+    await page.evaluate(() => {
+      window.result = 'pending'; window.calls.length = 0;
+      window.controller.chooseRecentUsages({ choices: [{ label: "Field 'side of class demo.Square' in Project Files" }, { label: "Abstract method 'area(double, boolean) of interface demo.Shape' in Project Files" }] }).then(index => (window.result = index ?? 'none'));
+    });
+    seen = await state();
+    assert.deepEqual([seen.title, seen.rows.map(row => row.endsWith(' *')), seen.at], ['Recent Find Usages', [true, false], [300, 140]]);
+    assert.equal(await page.evaluate(() => [...document.querySelectorAll('.rb-recent-usages .rb-sql-statement-row')].every(row => row.offsetHeight === 24 && row.scrollWidth <= row.clientWidth)), true, 'the rows are shown whole');
+    await page.keyboard.press('ArrowUp'); await page.keyboard.press('Enter');
+    assert.equal((await state()).result, 1);
   } finally {
     await browser.close();
   }

@@ -27,7 +27,7 @@ export interface FindPreview { show(place: FindPlace | undefined, places: readon
 // A button below the usages. again: it asks for the usages once more, as the gear does.
 export interface FindAction { label: string; command?: string; args?: unknown[]; again?: boolean }
 // heading: the words above the usages. Without a caption there is no row for what was looked for.
-export interface FindUsages { heading?: string; actions?: FindAction[]; id: string; title: string; caption: string; name: string; detail?: string; where: string; places: (FindRange & { type: string })[]; notes?: string[] }
+export interface FindUsages { heading?: string; actions?: FindAction[]; id: string; title: string; caption: string; name: string; detail?: string; where: string; places: (FindRange & { type: string; nonCode?: boolean })[]; notes?: string[]; icon?: string }
 export interface FindHost {
 	readonly root: HTMLElement;
 	closeDialog: (() => void) | undefined;
@@ -50,6 +50,7 @@ export interface FindHost {
 	confirm(request: { title: string; text: string; ok: string }): Promise<boolean>;
 	save(name: string, text: string): Promise<unknown>;
 	usagesAgain(usages: FindUsages, scope: boolean): Promise<unknown>;
+	usagesClosed?(id: string): void;
 	act(action: FindAction): Promise<unknown>;
 	// Brings the Find tool window to the front.
 	showWindow(): Promise<unknown>;
@@ -139,29 +140,39 @@ export const findWhere = (query: FindQuery, scopes: readonly FindScope[] = []) =
 export const findTitle = (query: FindQuery) => query.replace === undefined ? `Occurrences of '${query.text}'` : `Replace Occurrences of '${query.text}' with '${query.replace}'`;
 
 // What one tab of the tool window shows.
-export interface FindFound { title: string; caption: string; name: string; detail?: string; where: string; heading?: string; places: (FindPlace & { type?: string })[]; more: boolean; usages: boolean }
+export interface FindFound { icon?: string; title: string; caption: string; name: string; detail?: string; where: string; heading?: string; places: (FindPlace & { type?: string; nonCode?: boolean })[]; more: boolean; usages: boolean }
 export function findRows(found: FindFound, options: { mode: 'java' | 'database'; grouping: FindGrouping; groups: Record<string, FindGroup>; excluded: ReadonlySet<FindPlace>; file(uri: string): { name: string; folder: string } }): GitTreeRow[] {
 	const { grouping, groups, excluded } = options, results = (count: number) => `${count}${found.more ? '+' : ''} ${count === 1 ? 'result' : 'results'}`;
-	const root: GitTreeRow = { key: 'found', text: '', rows: [] }, places = new Map<GitTreeRow, FindPlace[]>();
+	const places = new Map<GitTreeRow, FindPlace[]>();
 	const under = (parent: GitTreeRow, key: string, row: Omit<GitTreeRow, 'key'>) => { let next = parent.rows!.find(item => item.key === key); if (!next) { next = { key, ...row, rows: [] }; parent.rows!.push(next); } return next; };
-	for (const { uri, line, text, marks, places: own } of findLines(found.places, grouping.merge)) {
-		const { name, folder } = options.file(uri), group = groups[uri] ?? {}, type = (own[0] as { type?: string }).type ?? 'Unclassified'; let at = root; const path = [root];
+	const grouped = (key: string, list: FindFound['places']): GitTreeRow => {
+	const root: GitTreeRow = { key, text: '', rows: [] };
+	// The kinds stand in the order of their names, and a line that is used in two ways stands below both.
+	const kindOf = (place: { type?: string }) => place.type ?? 'Unclassified', kinds = grouping.type ? [...new Set(list.map(kindOf))].sort() : [];
+	for (const { uri, line, text, marks, places: own } of grouping.type ? kinds.flatMap(kind => findLines(list.filter(place => kindOf(place) === kind), grouping.merge)) : findLines(list, grouping.merge)) {
+		const { name, folder } = options.file(uri), group = groups[uri] ?? {}, type = kindOf(own[0]); let at = root; const path = [root];
 		const go = (key: string, row: Omit<GitTreeRow, 'key'>) => { at = under(at, `${at.key}\0${key}`, row); path.push(at); };
 		if (grouping.type) go(`type:${type}`, { text: type });
 		if (grouping.test && options.mode === 'java') go(`test:${group.test === true}`, { text: group.test ? 'Test' : 'Production' });
 		if (grouping.module && group.module) go(`module:${group.module}`, { text: group.module, icon: 'folder-library' });
 		if (grouping.package && group.package !== undefined) go(`package:${group.package}`, { text: group.package || '<default>', icon: 'package' });
-		else if (grouping.directory || grouping.package) go(`folder:${folder}`, { text: folder, icon: 'folder' });
+		else if (folder && (grouping.directory || grouping.package)) go(`folder:${folder}`, { text: folder, icon: 'folder' });
 		go(`file:${uri}`, { text: name, file: name });
 		const out = own.every(place => excluded.has(place));
 		at.rows!.push({ key: `${at.key}\0${line}:${own[0].column}`, text, pieces: [{ text: `${line} `, className: 'rb-fd-number' }, ...findPieces(text, marks, 'rb-fd-bold')], className: out ? 'rb-fd-out' : undefined, data: own });
 		for (const row of path) { const list = places.get(row); if (list) list.push(...own); else places.set(row, [...own]); }
 	}
+	return root;
+	};
+	// The words found in files that are not code have a heading of their own.
+	const words = found.places.filter(place => place.nonCode), code = words.length ? found.places.filter(place => !place.nonCode) : found.places;
+	const root = grouped('found', code), other = words.length ? grouped('words', words) : undefined;
 	for (const [row, own] of places) { row.detail = results(own.length); row.data = own; if (own.every(place => excluded.has(place))) row.className = 'rb-fd-out'; }
-	const targets: GitTreeRow = { key: 'targets', text: found.usages ? found.caption : 'Targets', className: 'rb-fd-root', rows: [{ key: 'target', text: found.name, detail: found.detail, icon: found.usages ? 'symbol-class' : 'search' }] };
+	const targets: GitTreeRow = { key: 'targets', text: found.usages ? found.caption : 'Targets', className: 'rb-fd-root', rows: [{ key: 'target', text: found.name, detail: found.detail, icon: found.usages ? found.icon ?? 'symbol-class' : 'search' }] };
 	// DataGrip puts the kinds of usages beside Targets.
 	if (options.mode === 'database' && grouping.type && !found.usages) return [targets, ...root.rows!.map(row => ({ ...row, className: `rb-fd-root${row.className ? ' ' + row.className : ''}` }))];
-	return [...found.caption ? [targets] : [], { ...root, text: found.heading ?? (found.usages ? `Usages in ${found.where}` : `Found occurrences in ${found.where}`), detail: results(found.places.length), data: found.places, className: 'rb-fd-root' }];
+	return [...found.caption ? [targets] : [], ...code.length || !other ? [{ ...root, text: found.heading ?? (found.usages ? `Usages in ${found.where}` : `Found occurrences in ${found.where}`), detail: results(code.length), data: code, className: 'rb-fd-root' }] : [],
+		...other ? [{ ...other, text: `Non-code usages in ${found.where}`, detail: results(words.length), data: words, className: 'rb-fd-root' }] : []];
 }
 
 // Dragging the line between two parts. done gets the share of the first one.
@@ -174,6 +185,19 @@ export function findSplitter(document: Document, upright: boolean, box: () => HT
 		line.addEventListener('pointermove', drag); line.addEventListener('pointerup', end); line.addEventListener('pointercancel', end);
 	});
 	return line;
+}
+
+// Nothing was found: no tab, but a word beside the button of the tool window. It goes away by itself, with Escape and with a click elsewhere.
+export interface FindNothing { heading: string; where: string; notes?: string[] }
+export function showFindNothing(root: HTMLElement, button: HTMLElement | undefined, request: FindNothing, options: () => void): () => void {
+	const document = root.ownerDocument, page = document.defaultView!, box = gitPart(document, 'div', 'rb-fd-nothing'), link = gitPart(document, 'button', 'rb-fd-nothing-link', 'Find Options…'), text = gitPart(document, 'div', 'rb-fd-nothing-text'), last = gitPart(document, 'div');
+	box.setAttribute('role', 'status'); link.type = 'button'; last.append(link, ' (Ctrl+Alt+Shift+F7)'); text.append(...[request.heading, `Nothing found in '${request.where}'`, ...request.notes ?? []].map(line => gitPart(document, 'div', '', line)), last); box.append(gitPart(document, 'span', 'codicon codicon-search'), text);
+	let timer = 0; const close = () => { page.clearTimeout(timer); document.removeEventListener('pointerdown', outside, true); document.removeEventListener('keydown', keys, true); box.remove(); };
+	const outside = (event: Event) => { if (!box.contains(event.target as Node)) close(); }, keys = (event: KeyboardEvent) => { if (event.key === 'Escape') close(); };
+	link.addEventListener('click', () => { close(); options(); }); box.addEventListener('mouseenter', () => page.clearTimeout(timer)); box.addEventListener('mouseleave', () => { timer = page.setTimeout(close, 5000); });
+	root.append(box); const at = button?.getBoundingClientRect(), size = box.getBoundingClientRect(), shown = at && at.width > 0;
+	box.style.left = `${shown ? at.right + 4 : 48}px`; box.style.top = `${Math.max(4, Math.min(page.innerHeight - size.height - 28, shown ? at.top + at.height / 2 - size.height / 2 : page.innerHeight))}px`;
+	document.addEventListener('pointerdown', outside, true); document.addEventListener('keydown', keys, true); timer = page.setTimeout(close, 10000); return close;
 }
 
 export interface FindStart { replace: boolean; text?: string; directory?: string; query?: FindQuery }
@@ -406,7 +430,7 @@ export function createFindWindow(host: FindHost, view: FindView, popup: (start: 
 		const load = async () => {
 			tell(false); stop?.abort(); const asked = stop = new AbortController(), scopes = await host.scopes().catch(() => []); if (asked.signal.aborted) return;
 			if (query) { const answer = await host.search(query, findWindowLimit, asked.signal), where = findWhere(query, scopes); if (asked.signal.aborted) return; found = { title: findTitle(query), caption: 'Targets', name: `${findTitle(query)} in ${where}`, where, places: answer.places, more: answer.more, usages: false }; tell(answer.skipped === true); }
-			else if (usages) { const shown = usages, filled = await host.fill(shown.places); if (asked.signal.aborted) return; const types = new Map(shown.places.map(place => [`${place.uri}:${place.line}:${place.column}`, place.type])); found = { title: shown.title, caption: shown.caption, name: shown.name, detail: shown.detail, where: shown.where, heading: shown.heading, places: filled.map(place => ({ ...place, type: types.get(`${place.uri}:${place.line}:${place.column}`) })), more: false, usages: true }; }
+			else if (usages) { const shown = usages, filled = await host.fill(shown.places); if (asked.signal.aborted) return; const types = new Map(shown.places.map(place => [`${place.uri}:${place.line}:${place.column}`, { type: place.type, nonCode: place.nonCode }])); found = { icon: shown.icon, title: shown.title, caption: shown.caption, name: shown.name, detail: shown.detail, where: shown.where, heading: shown.heading, places: filled.map(place => ({ ...place, ...types.get(`${place.uri}:${place.line}:${place.column}`) })), more: false, usages: true }; }
 			if (!found) return; groups = await host.groups([...new Set(found.places.map(place => place.uri))]).catch(() => ({})); if (asked.signal.aborted) return;
 			excluded.clear(); dress(); fold(); draw(); hint.hidden = found.places.length > 0;
 		};
@@ -419,7 +443,7 @@ export function createFindWindow(host: FindHost, view: FindView, popup: (start: 
 	};
 
 	const select = (tab: FindTab | undefined) => { active = tab; node.replaceChildren(tab ? tab.node : blank); if (tab) tab.show(); drawTabs(); };
-	const close = (tab: FindTab) => { const index = tabs.indexOf(tab); if (index < 0) return; tabs.splice(index, 1); tab.dispose(); if (active === tab) select(tabs[Math.min(index, tabs.length - 1)]); else drawTabs(); };
+	const close = (tab: FindTab) => { const index = tabs.indexOf(tab); if (index < 0) return; tabs.splice(index, 1); tab.dispose(); const own = usageTabs.get(tab); if (own && !own.actions) host.usagesClosed?.(own.id); if (active === tab) select(tabs[Math.min(index, tabs.length - 1)]); else drawTabs(); };
 	const drawTabs = () => {
 		if (!strip) return; const element = (className: string, label: string) => { const button = gitPart(document, 'button', className); button.type = 'button'; button.title = label; button.setAttribute('aria-label', label); return button; };
 		strip.replaceChildren(...tabs.map(tab => {
@@ -429,11 +453,11 @@ export function createFindWindow(host: FindHost, view: FindView, popup: (start: 
 		}));
 	};
 	const open = async (query: FindQuery | undefined, usages: FindUsages | undefined, newTab: boolean) => {
-		const before = usages ? tabs.find(tab => usageTabs.get(tab) === usages.id) : undefined, reuse = before ?? (newTab ? undefined : active);
-		if (reuse) { reuse.same(query, usages); if (usages) usageTabs.set(reuse, usages.id); else usageTabs.delete(reuse); select(reuse); } else { const tab = create(query, usages); tabs.push(tab); if (usages) usageTabs.set(tab, usages.id); select(tab); }
+		const before = usages ? tabs.find(tab => usageTabs.get(tab)?.id === usages.id) : undefined, reuse = before ?? (newTab ? undefined : active);
+		if (reuse) { reuse.same(query, usages); if (usages) usageTabs.set(reuse, usages); else usageTabs.delete(reuse); select(reuse); } else { const tab = create(query, usages); tabs.push(tab); if (usages) usageTabs.set(tab, usages); select(tab); }
 		await host.showWindow();
 	};
-	const usageTabs = new WeakMap<FindTab, string>(); node.append(blank);
+	const usageTabs = new WeakMap<FindTab, FindUsages>(); node.append(blank);
 	return {
 		show: (query: FindQuery, newTab: boolean) => open(query, undefined, newTab), usages: (usages: FindUsages, newTab: boolean) => open(undefined, usages, newTab),
 		attach(body: HTMLElement | undefined) { if (!body || node.parentElement === body) return; body.classList.add('rb-gitw-body'); body.append(node); },

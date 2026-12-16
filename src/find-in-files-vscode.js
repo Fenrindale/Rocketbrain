@@ -32,12 +32,17 @@ function findGroup(file, { modules, roots, folders = [] }) {
     ...(root && /\.(?:java|kt|groovy|scala)$/iu.test(file) ? { package: path.relative(root, path.dirname(file)).split(path.sep).filter(Boolean).join('.') } : {}) };
 }
 /** The list of the Scope button. Rows Rocketbrain cannot search stay in place, unavailable. */
-function findScopeList({ database, modules = [], named = [], current }) {
+function findScopeList({ database, modules = [], named = [], current, usages }) {
   const off = (id, label, group) => ({ id, label, off: true, ...(group ? { group } : {}) }), own = named.map(scope => ({ id: `named:${scope.id}`, label: scope.name }));
   const changed = { id: 'changes', label: 'Only changes uncommitted to VCS in all files', group: 'Local Changes' }, changedHere = { ...off('changesHere', `Only changes uncommitted to VCS in file …\\${current ?? ''}`, 'Local Changes') };
   if (database) return [off('all', 'All Places'), { id: 'project', label: 'Project Files' }, off('notIgnored', 'Project Files Excluding Git-ignored'), off('tracked', 'Project Files Tracked by Git'), off('attached', 'Attached Directories'),
     { id: 'scratches', label: 'Scratches and Consoles' }, off('viewed', 'Recently Viewed Files'), off('recent', 'Recently Changed Files'), { id: 'open', label: 'Open Files' }, { id: 'current', label: 'Current File', ...(current ? {} : { off: true }) },
     off('selected', 'Selected directory'), ...own, { ...changed, label: 'All Changed Files', id: 'changed' }, changed, ...(current ? [changedHere] : [])];
+  // The list of the Find Usages window has the rows of files in use as well.
+  if (usages) return [off('all', 'All Places'), { id: 'project', label: 'Project Files' }, off('libraries', 'Project and Libraries'), off('notIgnored', 'Project Files Excluding Git-ignored'), off('tracked', 'Project Files Tracked by Git'),
+    { id: 'production', label: 'Project Production Files' }, { id: 'test', label: 'Project Test Files' }, { id: 'scratches', label: 'Scratches and Consoles' }, off('viewed', 'Recently Viewed Files'), off('recent', 'Recently Changed Files'),
+    { id: 'open', label: 'Open Files' }, ...modules.map(module => ({ id: `module:${module.name}`, label: `Module '${module.name}'` })), { id: 'current', label: 'Current File', ...(current ? {} : { off: true }) }, off('hierarchy', 'Class Hierarchy'),
+    ...own, { id: 'changed', label: 'All Changed Files' }, { id: changed.id, label: changed.label }, ...(current ? [{ id: changedHere.id, label: changedHere.label, off: true }] : [])];
   return [off('all', 'All Places'), { id: 'project', label: 'Project Files' }, off('libraries', 'Project and Libraries'), { id: 'production', label: 'Project Production Files' }, { id: 'test', label: 'Project Test Files' },
     { id: 'scratches', label: 'Scratches and Consoles' }, ...modules.map(module => ({ id: `module:${module.name}`, label: `Module '${module.name}'` })), { id: 'current', label: 'Current File', ...(current ? {} : { off: true }) },
     { id: 'previous', label: 'Files in previous search result' }, off('hierarchy', 'Class Hierarchy'), ...own, changed, ...(current ? [changedHere] : [])];
@@ -80,9 +85,9 @@ function registerFindInFiles(context, vscode, { project, projectView, fileScopes
   }
   const command = (id, action) => subscriptions.push(vscode.commands.registerCommand(id, (...args) => disposed ? undefined : action(...args)));
   command('rocketbrain.project.findModules', modules);
-  command('rocketbrain.project.findScopes', async () => {
+  command('rocketbrain.project.findScopes', async request => {
     const current = currentFile(), folder = current && deepest(folders().map(item => item.folder), current);
-    return findScopeList({ database: database(), modules: database() ? [] : await modules(), named: fileScopes?.snapshot().scopes, current: current && (folder ? path.relative(folder, current) : path.basename(current)) });
+    return findScopeList({ usages: request?.usages === true, database: database(), modules: database() ? [] : await modules(), named: fileScopes?.snapshot().scopes, current: current && (folder ? path.relative(folder, current) : path.basename(current)) });
   });
   command('rocketbrain.project.findScope', request => Array.isArray(request?.files) ? scopeFilter(request.id, request.files) : scopePlaces(request?.id));
   command('rocketbrain.project.findGroups', async files => {

@@ -2,7 +2,7 @@
   "name": "rocketbrain",
   "displayName": "Rocketbrain",
   "description": "Independent Java/Spring and MySQL/MariaDB workbench with reviewed Java refactoring, project/build/run tools and database authoring.",
-  "version": "0.318.163",
+  "version": "0.319.163",
   "repository": { "type": "git", "url": "https://github.com/Fenrindale/Rocketbrain.git" },
   "homepage": "https://github.com/Fenrindale/Rocketbrain",
   "bugs": { "url": "https://github.com/Fenrindale/Rocketbrain/issues" },
@@ -3316,6 +3316,12 @@
         "key": "alt+enter",
         "when": "editorTextFocus && editorHasCodeActionsProvider"
       }
+    ],
+    "colors": [
+      { "id": "rocketbrain.usageReadBackground", "description": "Background of the highlighted reads of a name.", "defaults": { "dark": "#2D6B4A", "light": "#C6EBCB", "highContrast": "#2D6B4A" } },
+      { "id": "rocketbrain.usageWriteBackground", "description": "Background of the highlighted writes of a name.", "defaults": { "dark": "#7A3347", "light": "#F7CFD6", "highContrast": "#7A3347" } },
+      { "id": "rocketbrain.usageReadMark", "description": "Mark of the highlighted reads beside the scrollbar.", "defaults": { "dark": "#4DB37A", "light": "#3C9A63", "highContrast": "#4DB37A" } },
+      { "id": "rocketbrain.usageWriteMark", "description": "Mark of the highlighted writes beside the scrollbar.", "defaults": { "dark": "#DB7A90", "light": "#C4546E", "highContrast": "#DB7A90" } }
     ],
     "breakpoints": [{ "language": "java" }, { "language": "python" }, { "language": "scala" }, { "language": "kotlin" }, { "language": "groovy" }, { "language": "sql" }, { "language": "rocketbrain-jdbc" }],
     "debuggers": [

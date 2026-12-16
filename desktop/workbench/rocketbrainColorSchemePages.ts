@@ -55,6 +55,8 @@ const schemeColorBindings: Record<string, Record<string, string>> = {
 		'Popups and Hints > Completion': 'G editorSuggestWidget.background', 'Popups and Hints > Documentation': 'G editorHoverWidget.background',
 		'Popups and Hints > Hint border': 'G editorHoverWidget.border',
 		'Preview > Background': 'G peekViewEditor.background', 'Preview > Border': 'G peekView.border',
+		'Search Results > Search result': 'G rocketbrain.usageReadBackground, E rocketbrain.usageReadMark',
+		'Search Results > Search result (write access)': 'G rocketbrain.usageWriteBackground, E rocketbrain.usageWriteMark',
 		'Search Results > Text search result': 'G editor.findMatchHighlightBackground, E editorOverviewRuler.findMatchForeground, X editor.findMatchHighlightBorder',
 		'Text > Default text': 'F editor.foreground, G editor.background',
 		'Text > Folded text': 'F editor.foldPlaceholderForeground, G editor.foldBackground',

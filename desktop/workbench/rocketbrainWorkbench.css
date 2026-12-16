@@ -5209,6 +5209,14 @@
 .rb-sql-statement-chooser .rb-sql-statement-row[aria-selected="true"] { background: var(--vscode-list-activeSelectionBackground); color: var(--vscode-list-activeSelectionForeground); }
 .rb-sql-statement-chooser .rb-sql-statement-customize { display: block; border: 0; background: transparent; color: var(--vscode-textLink-foreground); padding: 2px 4px 4px; cursor: pointer; font: inherit; }
 .monaco-editor .rb-sql-statement-candidate { background: var(--vscode-editor-rangeHighlightBackground, rgba(90, 160, 90, .25)); }
+.rb-unwrap-chooser { width: 265px; }
+.rb-recent-usages { width: max-content; max-width: min(900px, calc(100vw - 8px)); }
+.rb-fd-nothing { position: fixed; z-index: 9999; display: flex; gap: 8px; max-width: 560px; padding: 10px 12px; border: 1px solid var(--vscode-widget-border, var(--rb-border)); border-radius: 8px; background: var(--vscode-editorWidget-background); color: var(--vscode-foreground); box-shadow: 0 4px 16px var(--vscode-widget-shadow); font-size: 13px; line-height: 17px; }
+.rb-fd-nothing-text { min-width: 0; overflow-wrap: anywhere; }
+.rb-fd-nothing-link { padding: 0; border: 0; background: none; color: var(--vscode-textLink-foreground); font: inherit; cursor: pointer; }
+:is(.rb-unwrap-chooser, .rb-recent-usages) .rb-sql-statement-row { box-sizing: border-box; height: 24px; line-height: 24px; padding: 0 10px; }
+.monaco-editor .rb-unwrap-kept { background: var(--vscode-diffEditor-insertedTextBackground, rgba(90, 160, 90, .3)); }
+.monaco-editor .rb-unwrap-gone { background: var(--vscode-diffEditor-removedTextBackground, rgba(190, 80, 90, .3)); text-decoration: line-through; }
 .rb-sql-console-menu .rb-sql-console-heading-separated { border-top: 1px solid var(--vscode-menu-separatorBackground, var(--vscode-widget-border)); margin-top: 5px; padding-top: 9px; }
 .rb-sql-console-menu button { box-sizing: border-box; width: 100%; text-align: left; border: 0; border-radius: 3px; background: transparent; color: inherit; min-height: 24px; padding: 3px 9px; cursor: pointer; }
 .rb-sql-console-menu button:focus { outline: none; background: var(--vscode-list-activeSelectionBackground); color: var(--vscode-list-activeSelectionForeground); }
@@ -9259,6 +9267,8 @@
 .monaco-workbench.rb-workbench .rb-pd-checks > .rb-pd-wide { grid-column: 1 / -1; }
 .monaco-workbench.rb-workbench .rb-gitd .rb-pd-checks > .rb-dialog-choice { min-height: 26px; }
 .monaco-workbench.rb-workbench .rb-gitd .rb-dialog-choice:has(input:disabled) { color: var(--vscode-disabledForeground); }
+.monaco-workbench.rb-workbench .rb-pd-form > .rb-pd-subject { width: auto; max-width: min(900px, calc(100vw - 80px)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.monaco-workbench.rb-workbench .rb-pd-usages .rb-pd-checks { gap: 7px; margin-left: 17px; }
 .monaco-workbench.rb-workbench .rb-pd-browse { display: flex; flex: 1 1 0; align-items: center; gap: 6px; min-width: 0; }
 .monaco-workbench.rb-workbench .rb-pd-browse > .rb-dialog-input { flex: 1 1 0; min-width: 0; }
 .monaco-workbench.rb-workbench :is(.rb-pd-browse, .rb-pd-target) > .rb-pd-more { flex: 0 0 28px; min-width: 28px; width: 28px; padding: 0; }

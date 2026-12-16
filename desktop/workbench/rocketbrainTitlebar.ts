@@ -2557,6 +2557,11 @@ class RocketbrainWorkbench {
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.chooseSqlStatement',
 			(_, request?: { statements?: { label?: unknown; start?: unknown; end?: unknown }[] }) =>
 				this.sqlConsoleToolbarController?.chooseStatement(request) ?? Promise.resolve(undefined)));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.chooseUnwrap',
+			(_, request?: { choices?: { label?: unknown; keep?: [number, number][]; gone?: [number, number][] }[] }) =>
+				this.sqlConsoleToolbarController?.chooseUnwrap(request) ?? Promise.resolve(undefined)));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.chooseRecentUsages',
+			(_, request?: { choices?: { label?: unknown }[] }) => this.sqlConsoleToolbarController?.chooseRecentUsages(request) ?? Promise.resolve(undefined)));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.consoleError', (_, request?: { resource?: string; message?: string }) =>
 			this.sqlConsoleToolbarController?.showError(request)));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.pluginsDialog', () =>
@@ -2708,7 +2713,7 @@ class RocketbrainWorkbench {
 		this.disposables.add(this.git);
 		this.finding = connectFind({ root: this.root, dialogs: this.fileActionsHost(), run: (command, ...args) => this.commands.executeCommand(command, ...args),
 			menu: (point, label, entries) => { this.closeToolWindowMenu?.(); this.closeToolWindowMenu = showRecordedMenu(this.root, point, label, entries); },
-			prompt: (severity, message, choices) => void this.notifications.prompt(severity, message, choices), mode: () => this.currentMode(), changed: () => this.updateToolWindowHeaders(),
+			prompt: (severity, message, choices) => void this.notifications.prompt(severity, message, choices), mode: () => this.currentMode(), changed: () => this.updateToolWindowHeaders(), button: () => this.javaToolActions.find(action => action.label === 'Find')?.button,
 			pane: () => (this.views.getActiveViewPaneContainerWithId?.(findContainer)?.getView?.('rocketbrain.java.findResults') as unknown as { element?: HTMLElement } | undefined)?.element,
 			read: key => this.layoutStorage?.getItem(key) ?? null, write: (key, value) => { try { this.layoutStorage?.setItem(key, value); } catch { /* Keep the current window choice. */ } } });
 		this.disposables.add(this.finding);
@@ -7674,6 +7679,18 @@ class RocketbrainWorkbench {
 				const marks = editor.createDecorationsCollection([{ range: { startLineNumber: from.lineNumber, startColumn: from.column,
 					endLineNumber: to.lineNumber, endColumn: to.column }, options: { description: 'rocketbrain-sql-statement-candidate',
 					className: 'rb-sql-statement-candidate' } }]);
+				return { dispose: () => marks.clear() };
+			},
+			preview: (keep, gone) => {
+				const editor = this.editors.activeTextEditorControl as ICodeEditor | undefined;
+				const model = editor?.getModel?.();
+				if (!editor || !model) return undefined;
+				const marked = (parts: [number, number][], inlineClassName: string) => parts.map(([start, end]) => {
+					const from = model.getPositionAt(start), to = model.getPositionAt(end);
+					return { range: { startLineNumber: from.lineNumber, startColumn: from.column, endLineNumber: to.lineNumber, endColumn: to.column },
+						options: { description: 'rocketbrain-unwrap-preview', inlineClassName } };
+				});
+				const marks = editor.createDecorationsCollection([...marked(keep, 'rb-unwrap-kept'), ...marked(gone, 'rb-unwrap-gone')]);
 				return { dispose: () => marks.clear() };
 			},
 			focusEditor: () => (this.editors.activeTextEditorControl as ICodeEditor | undefined)?.focus?.(),

@@ -17,8 +17,8 @@ import { IEditorService, SIDE_GROUP } from '../services/editor/common/editorServ
 import { ReplacePattern } from '../services/search/common/replace.js';
 import { ISearchService } from '../services/search/common/search.js';
 import type { IFileMatch, IFolderQuery, IPatternInfo, ISearchConfiguration, ITextQuery } from '../services/search/common/search.js';
-import { createFindWindow, findDirectoryProblem, findWindowLimit, findWindowStorageKey, readFindView, showFindPopup } from './rocketbrainFindWindow.js';
-import type { FindAnswer, FindEdit, FindFilter, FindGroup, FindHost, FindPlace, FindQuery, FindRange, FindScope, FindStart, FindUsages } from './rocketbrainFindWindow.js';
+import { createFindWindow, findDirectoryProblem, findWindowLimit, findWindowStorageKey, readFindView, showFindNothing, showFindPopup } from './rocketbrainFindWindow.js';
+import type { FindAnswer, FindEdit, FindFilter, FindGroup, FindHost, FindNothing, FindPlace, FindQuery, FindRange, FindScope, FindStart, FindUsages } from './rocketbrainFindWindow.js';
 import { showGitConfirm } from './rocketbrainGitDialogs.js';
 import type { RecordedMenuEntry } from './rocketbrainToolWindowLayouts.js';
 
@@ -33,6 +33,8 @@ export interface FindWorkbench {
 	prompt(severity: number, message: string, choices: { label: string; run(): void }[]): void;
 	mode(): 'java' | 'database';
 	pane(): HTMLElement | undefined;
+	// The button of the Find tool window in the stripe.
+	button(): HTMLElement | undefined;
 	// The tool window got its first results.
 	changed(): void;
 	read(key: string): string | null;
@@ -89,7 +91,7 @@ const findGlobName = (name: string) => name.replace(/[[\]{}*?]/gu, '[$&]');
 const findPath = (value: string) => value.replace(/[\\/]+$/u, '').toLowerCase().replaceAll('\\', '/');
 
 export function connectFind(workbench: FindWorkbench) {
-	let window: ReturnType<typeof createFindWindow> | undefined, closePopup: { kind: string; close(): void } | undefined, previous: string[] = [];
+	let window: ReturnType<typeof createFindWindow> | undefined, closePopup: { kind: string; close(): void } | undefined, closeNothing: (() => void) | undefined, previous: string[] = [];
 	const view = readFindView(workbench.read(findWindowStorageKey)), drops: (() => void)[] = [];
 	const say = (error: unknown) => { const text = error instanceof Error ? error.message : String(error); if (text && text !== 'Canceled') workbench.prompt(3, text, []); };
 
@@ -210,6 +212,7 @@ export function connectFind(workbench: FindWorkbench) {
 			confirm: async request => !!await showGitConfirm({ root: workbench.root, get closeDialog() { return workbench.dialogs.closeDialog; }, set closeDialog(value) { workbench.dialogs.closeDialog = value; }, menu: workbench.menu, pickFile: async () => undefined, pickFolder: async () => undefined }, { ...request, mark: 'question' }),
 			save: async (name, text) => { const target = await pick.showSaveDialog({ title: 'Export to Text File', defaultUri: URI.joinPath(await pick.defaultFilePath(), name) }); if (target) await files.writeFile(target, VSBuffer.fromString(text)); },
 			usagesAgain: (usages, scope) => workbench.run(scope ? 'rocketbrain.java.findUsages.options' : 'rocketbrain.java.findUsages.rerun', { id: usages.id }),
+			usagesClosed: id => void workbench.run('rocketbrain.java.findUsages.close', { id }).catch(() => undefined),
 			act: action => workbench.run(action.command!, ...Array.isArray(action.args) ? action.args : []),
 			showWindow: () => workbench.run('rocketbrain.java.findResults.focus').then(() => { workbench.changed(); setTimeout(() => { if (window) workbench.changed(); }, 300); }),
 			limit: () => { const value = settings.getValue<number>('rocketbrain.workbench.findPreviewMaxResults'); return Number.isInteger(value) && value >= 1 && value <= 10000 ? value : 100; },
@@ -232,6 +235,10 @@ export function connectFind(workbench: FindWorkbench) {
 		const commands: Record<string, (accessor: ServicesAccessor, ...args: never[]) => unknown> = {
 			findInFilesDialog: asked(false), replaceInFilesDialog: asked(true),
 			findUsagesWindow: (_, usages: FindUsages, newTab?: boolean) => { if (usages && typeof usages.id === 'string' && Array.isArray(usages.places)) return made.usages(usages, newTab === true); },
+			findNothing: (_, request: FindNothing) => {
+				if (typeof request?.heading !== 'string' || typeof request.where !== 'string') return; closeNothing?.();
+				closeNothing = showFindNothing(workbench.root, workbench.button(), request, () => void workbench.run('rocketbrain.java.findUsages.settings').catch(say));
+			},
 			// A search given by another window, such as the text of Search Everywhere.
 			'findWindow.show': (_, asked?: { text?: string; matchCase?: boolean; words?: boolean; regex?: boolean; mask?: string }) => {
 				if (!asked?.text) return; const query: FindQuery = { ...readFindView(null).query, text: asked.text, matchCase: !!asked.matchCase, words: !!asked.words, regex: !!asked.regex, ...asked.mask ? { masked: true, mask: asked.mask } : {}, ...workbench.mode() === 'database' ? { kind: 'scope', scope: 'project' } : {} };

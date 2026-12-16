@@ -155,6 +155,25 @@ test('the usages of a safe delete have their own buttons', options, async t => {
   assert.deepEqual(await tabs(), ['Conflicts']); const count = view.calls.length; await page.getByRole('button', { name: 'Cancel' }).click(); await page.waitForTimeout(30); assert.deepEqual([await tabs(), view.calls.length], [[], count]);
 });
 
+test('Words in files that are not code have their own heading, and nothing found is said beside the button', options, async t => {
+  const view = await open(t), { page } = view, uri = 'file://' + at('test/demo/CalcTest.java'), other = 'file://' + at('src/demo/Calc.java');
+  const usages = { id: '7', title: 'demo.Calc in Project Files', caption: 'Class', name: 'Calc', detail: 'of demo', where: 'Project Files', heading: 'Usages or implementing classes in Project Files' };
+  const code = { uri, line: 4, column: 24, endLine: 4, endColumn: 28, type: 'Class static member access' }, words = { uri: other, line: 3, column: 14, endLine: 3, endColumn: 18, type: 'Unclassified', nonCode: true };
+  await view.run('findUsagesWindow', { ...usages, places: [code, words] }); await page.waitForTimeout(60); await view.shot('usages-words');
+  assert.deepEqual((await view.lines()).filter(line => !line.startsWith('    ')), ['Class', '  Calcof demo', 'Usages or implementing classes in Project Files1 result', '  Class static member access1 result', 'Non-code usages in Project Files1 result', '  Unclassified1 result']);
+  await view.run('findUsagesWindow', { ...usages, places: [words] }); await page.waitForTimeout(60);
+  assert.deepEqual((await view.lines()).filter(line => !line.startsWith('  ')), ['Class', 'Non-code usages in Project Files1 result']);
+  await page.getByRole('button', { name: 'Close Tab' }).click(); await page.waitForTimeout(30); assert.deepEqual(view.calls.at(-1), ['run', 'rocketbrain.java.findUsages.close', { id: '7' }]);
+
+  await page.evaluate(() => { const button = document.createElement('button'); button.className = 'test-find-button'; button.style.cssText = 'position:fixed;left:4px;top:500px;width:30px;height:30px'; document.body.append(button); });
+  const box = page.locator('.rb-fd-nothing'); await view.run('findNothing', { heading: 'Usages of twice()', where: 'Project Files', notes: ['One file was left out.'] }); await view.shot('nothing-found');
+  assert.deepEqual(await box.locator('.rb-fd-nothing-text > div').allTextContents(), ['Usages of twice()', "Nothing found in 'Project Files'", 'One file was left out.', 'Find Options… (Ctrl+Alt+Shift+F7)']);
+  const place = await box.boundingBox(); assert.equal(place.x, 38); assert.ok(Math.abs(place.y + place.height / 2 - 515) <= 1);
+  await page.keyboard.press('Escape'); assert.equal(await box.count(), 0);
+  await view.run('findNothing', { heading: 'Usages of twice()', where: 'Project Files' }); await view.run('findNothing', { heading: 'Usages of add()', where: 'Project Files' }); assert.equal(await box.count(), 1);
+  await box.getByRole('button', { name: 'Find Options…' }).click(); await page.waitForTimeout(30); assert.deepEqual(view.calls.at(-1), ['run', 'rocketbrain.java.findUsages.settings']); assert.equal(await box.count(), 0);
+});
+
 test('Find Usages and DataGrip use the same window in their own way', options, async t => {
   const view = await open(t), { page } = view, uri = 'file://' + at('test/demo/CalcTest.java');
   await view.run('findUsagesWindow', { id: '1', title: 'demo.Calc in Project Files', caption: 'Class', name: 'Calc', detail: 'of demo', where: 'Project Files', places: [{ uri, line: 4, column: 24, endLine: 4, endColumn: 28, type: 'Java reference' }, { uri, line: 4, column: 41, endLine: 4, endColumn: 45, type: 'Java reference' }] });

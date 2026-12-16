@@ -201,6 +201,26 @@ test('Copy Path/Reference lists every form of the path', { skip: runtime.skip },
   await view.ask({ kind: 'paths', title: 'Copy', paths: [] }).then(() => assert.fail('an empty list is refused'), () => {});
 });
 
+const usageForm = { kind: 'form', title: 'Find Usages', ok: 'Find', width: 374, subject: { kind: 'Abstract method', name: 'area(double, boolean) of interface demo.Shape' }, caption: 'Find:',
+  checks: [{ id: 'usages', label: 'Usages', checked: true }, { id: 'base', label: 'Search for base method usages', hint: 'Also finds the calls made through the method that is overridden', checked: true }, { id: 'overriding', label: 'Implementing methods' }, { id: 'text', label: 'Text occurrences' }, { id: 'single', label: 'Skip results tab with one usage' }],
+  scopes: { value: 'project', list: [{ id: 'all', label: 'All Places', off: true }, { id: 'project', label: 'Project Files' }, { id: 'current', label: 'Current File' }] }, tab: 'on' };
+test('Find Usages asks for what to find, where, and for a new tab', { skip: runtime.skip }, async t => {
+  const view = await open(t), { page, dialog } = view, scope = page.getByRole('combobox', { name: 'Scope' });
+  await view.ask(usageForm); await view.shot('find-usages');
+  assert.deepEqual(await dialog.locator('.rb-pd-label').allTextContents(), ['Abstract method area(double, boolean) of interface demo.Shape', 'Find:', 'Scope:']); assert.equal(await dialog.locator('.rb-pd-label strong').textContent(), usageForm.subject.name);
+  assert.deepEqual((await view.labels()).map(label => label.replace(/Also.*/, ' (hint)')), ['Usages', 'Search for base method usages (hint)', 'Implementing methods', 'Text occurrences', 'Skip results tab with one usage', 'Open results in new tab']);
+  assert.deepEqual(await view.buttons(), ['? (off)', 'Find', 'Cancel']);
+  assert.equal(await scope.evaluate(node => document.activeElement === node), true); assert.deepEqual(await scope.locator('option').evaluateAll(list => list.map(item => item.disabled)), [true, false, false]);
+  const tops = await dialog.locator('.rb-pd-checks > *').evaluateAll(list => list.map(item => Math.round(item.getBoundingClientRect().top))); assert.deepEqual([tops[3] - tops[2], tops[4] - tops[3]], [33, 33]);
+  await scope.selectOption('current'); await page.getByRole('checkbox', { name: 'Implementing methods' }).check(); await page.getByRole('checkbox', { name: 'Open results in new tab' }).check(); await page.keyboard.press('Enter');
+  assert.deepEqual(await view.results(), [{ action: 'ok', checks: ['usages', 'base', 'overriding'], scope: 'current', tab: true }]);
+  // A local variable has no places to choose, and without results there is no tab to add.
+  await view.ask({ ...usageForm, subject: { kind: 'Local variable', name: 'all' }, checks: [usageForm.checks[4]], scopes: undefined, tab: 'off' }); await view.shot('find-usages-local');
+  assert.equal(await scope.count(), 0); assert.equal(await page.getByRole('checkbox', { name: 'Open results in new tab' }).isDisabled(), true); assert.equal(await page.getByRole('checkbox', { name: 'Skip results tab with one usage' }).evaluate(node => document.activeElement === node), true);
+  await page.keyboard.press('Escape'); assert.deepEqual((await view.results()).at(-1), null);
+  await view.ask({ ...usageForm, scopes: { value: 'project' } }).then(() => assert.fail('a list is needed'), () => {});
+});
+
 test('cut files are known as cut until something else is taken', { skip: runtime.skip }, async t => {
   const { page } = await open(t);
   const seen = await page.evaluate(async () => {
