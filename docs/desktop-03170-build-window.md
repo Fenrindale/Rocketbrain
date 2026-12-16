@@ -77,7 +77,8 @@ IntelliJ IDEA 2026.3과 DataGrip 2026.3의 시험용 프로젝트에서 봤다. 
 - Compare Data의 목록은 명령 팔레트 모양이다. 비교 탭에서 원래 행으로 가는 단추와 셀의 오른쪽 클릭 메뉴가 없다.
 - 열 머리를 끌어서 열의 차례를 바꿀 수 없다.
 - 셀에서 한글을 바로 치는 것은 실제 입력기로 확인하지 못했다. Enter로 편집기를 열고 치면 된다.
-- Shift+Enter는 옆의 Value 칸이 아니라 따로 뜨는 값 편집 창을 연다.
+- Shift+Enter는 옆 칸이 아니라 따로 뜨는 값 편집 창을 연다.
+- 합계 위젯의 Show All Aggregators는 꺼져 있다. 표 옆의 Record, Value, Aggregates 칸은 다음 버전에서 만든다.
 - 매크로는 편집기 안의 마우스를 기록하지 않는다. 편집기 밖의 칸에서는 글자와 몇 개의 키만 기록한다.
 - Memory Indicator의 수는 이 창의 스크립트 메모리다. 눌러도 비우지 않는다.
 - 상태 표시줄 메뉴의 File System Sync, Language Services, MCP Server, JSON Schema, Encoding은 꺼져 있다.

@@ -36,7 +36,7 @@ function readGridStatus(value: unknown): GridStatus | undefined {
 
 export function connectStatusWidgets(host: StatusWidgetsHost) {
 	const view = host.root.ownerDocument.defaultView!, drops: { dispose(): void }[] = [], entries = new Map<string, ReturnType<StatusWidgetsHost['add']>>();
-	let grid: GridStatus | undefined, frame: HTMLElement | null = null, leaving: ReturnType<typeof setTimeout> | undefined;
+	let grid: GridStatus | undefined, frame: HTMLElement | null = null, leaving = 0;
 	const show = (id: string, widget: StatusWidget | undefined) => {
 		const entry = entries.get(id);
 		if (!widget) { entry?.dispose(); entries.delete(id); }
@@ -52,10 +52,10 @@ export function connectStatusWidgets(host: StatusWidgetsHost) {
 	};
 	// A press on a widget takes the focus out of the grid, so the widgets stay for a moment after the grid has lost it.
 	drops.push(host.command('rocketbrain.desktop.gridStatus', value => {
-		clearTimeout(leaving);
+		view.clearTimeout(leaving);
 		const status = readGridStatus(value);
 		if (status) { grid = status; frame = host.root.ownerDocument.activeElement as HTMLElement | null; showGrid(); }
-		else leaving = setTimeout(() => { grid = undefined; showGrid(); }, 400);
+		else leaving = view.setTimeout(() => { grid = undefined; showGrid(); }, 400);
 	}));
 	const act = (action: string) => { host.focusBack(frame); void host.run('rocketbrain.db.gridStatusAction', action); };
 	drops.push(host.command(command + 'aggregator', () => {
@@ -87,7 +87,7 @@ export function connectStatusWidgets(host: StatusWidgetsHost) {
 	return {
 		get grid() { return !!grid; },
 		refresh: showPower,
-		dispose() { if (clock) view.clearInterval(clock); clearTimeout(leaving); for (const drop of [...drops.splice(0), ...entries.values()]) drop.dispose(); entries.clear(); },
+		dispose() { if (clock) view.clearInterval(clock); view.clearTimeout(leaving); for (const drop of [...drops.splice(0), ...entries.values()]) drop.dispose(); entries.clear(); },
 	};
 }
 // END ROCKETBRAIN STATUS WIDGETS

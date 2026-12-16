@@ -199,6 +199,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
       setItem: (key, value) => profileStorage.set(key, value),
     }, BroadcastChannel: settings.BroadcastChannel, DOMParser: settings.DOMParser, Image: settings.Image,
       setTimeout(callback, delay) { return setTimeout(callback, delay); }, clearTimeout(id) { clearTimeout(id); },
+      setInterval(callback, delay) { const timer = setInterval(callback, delay); timer.unref(); return timer; }, clearInterval(id) { clearInterval(id); },
       addEventListener(name, listener) { windowListeners.set(name, listener); },
       removeEventListener(name) { windowListeners.delete(name); } },
     createElementNS(_space, tag) { return document.createElement(tag); },
