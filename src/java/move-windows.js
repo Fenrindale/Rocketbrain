@@ -194,7 +194,7 @@ function createMoveWindows(tools, shown, classes, { usages, withoutParameter }) 
     await preview({ caption: `${capital(item.kind)} to be deleted`, name: item.name, detail: item.target.detail, icon: item.member ? `symbol-${item.member.kind === 'constructor' ? 'method' : item.member.kind}` : 'symbol-class', heading: 'Usages that are not safe to delete', button: 'Delete Anyway', places: [...await shown(all, item.member?.kind === 'field' ? 'field' : item.member ? 'method' : 'type'), ...words.map(one => pointOf(one, undefined, true))] }, apply);
   }
 
-  return { move, safeDelete };
+  return { classByName, move, safeDelete };
 }
 
 module.exports = { createMoveWindows, staticsInto };

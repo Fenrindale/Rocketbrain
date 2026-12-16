@@ -13,7 +13,7 @@ const { javaFile } = require('../../src/java/java-syntax');
 const { registerRefactoringWindows } = require('../../src/java/refactoring-windows');
 const { declaredAt, offsetAt, pointAt } = require('../../src/java/usage-target');
 
-const WINDOW = 'rocketbrain.desktop.refactoring.window', MENU = 'rocketbrain.desktop.refactoring.choose', TAB = 'rocketbrain.desktop.findUsagesWindow', HINT = 'rocketbrain.desktop.refactoring.hint';
+const WINDOW = 'rocketbrain.desktop.refactoring.window', MENU = 'rocketbrain.desktop.refactoring.choose', TAB = 'rocketbrain.desktop.findUsagesWindow', HINT = 'rocketbrain.desktop.refactoring.hint', NAME = 'rocketbrain.desktop.refactoring.inplace', LIST = 'rocketbrain.desktop.chooseUnwrap';
 class Uri {
   constructor(value) { this.value = value; }
   get scheme() { return 'file'; }
@@ -121,27 +121,56 @@ const isDeclared = (text, offset) => ['class', 'interface', 'method', 'construct
 const valueOf = item => item.kind === 'tree' ? item.chosen : item.kind === 'members' ? { on: item.rows.filter(row => row.on).map(row => row.id), second: item.rows.filter(row => row.on && row.second).map(row => row.id) }
   : item.kind === 'slots' ? item.rows.map(({ from, type, name, on }) => ({ from, type, name, on })) : item.kind === 'accessors' ? item.rows.map(({ id, on, getter, setter }) => ({ id, on: on === true, getter, setter })) : item.value ?? item.on === true;
 /** The values of a window as it opens. */
-const valuesOf = items => Object.assign({}, ...items.map(item => ({ ...item.items ? valuesOf(item.items) : {}, ...item.options ? valuesOf(item.options.flatMap(option => option.beside ?? [])) : {}, ...item.id ? { [item.id]: valueOf(item) } : {} })));
+const valuesOf = items => Object.assign({}, ...items.map(item => ({ ...item.items ? valuesOf(item.items) : {}, ...item.options ? valuesOf(item.options.flatMap(option => [...option.beside ? [option.beside] : [], ...option.below ?? []])) : {}, ...item.id ? { [item.id]: valueOf(item) } : {} })));
 /** The tables with the members of a class. */
 const tables = items => items.flatMap(item => item.kind === 'members' || item.kind === 'accessors' ? [item] : item.items ? tables(item.items) : []);
 /** Chooses members by the beginning of their label. second: those that become or stay abstract. */
 const take = (labels, change = {}, second = []) => (values, request) => { const [{ rows }] = tables(request.items), ids = list => list.map(label => rows.find(row => row.label.startsWith(label)).id); return { ...values, members: { on: ids(labels), second: ids(second) }, ...change }; };
 
+/** The engine for a piece of code that gives a value: it takes it out as a method, or gives a method one more parameter. */
+const engineFor = (type, inputs, method) => ({
+  'java/getChangeSignatureInfo': (params, { text }) => {
+    const found = M.classAt(text, text.indexOf('class ') + 6).members.find(item => item.name === method);
+    return { methodIdentifier: method, methodName: method, modifier: '', returnType: '', parameters: found.parameters.map(item => ({ type: item.type, name: text.slice(...item.name) })), exceptions: [] };
+  },
+  'java/getRefactorEdit': ({ command, context, commandArguments }, { uri, text }) => {
+    const edits = [], put = (start, end, newText) => edits.push({ range: { start: pointAt(text, start), end: pointAt(text, end) }, newText }); let named;
+    if (command === 'changeSignature') {
+      const { name, type: added, defaultValue } = commandArguments[5].at(-1), head = text.indexOf(`${method}(`);
+      for (let from = head; from >= 0; from = text.indexOf(`${method}(`, from + 1)) { let end = from + method.length + 1, depth = 1; while (depth) { if (text[end] === '(') depth++; else if (text[end] === ')') depth--; end++; } put(end - 1, end - 1, `, ${from === head ? `${added} ${name}` : defaultValue}`); }
+    } else {
+      const start = offsetAt(text, context.range.start), end = offsetAt(text, context.range.end), { stop, isStatic } = M.classAt(text, start).members.find(item => item.start <= start && start < item.stop);
+      put(start, end, `made(${inputs.map(item => item.split(' ').at(-1)).join(', ')})`); put(stop, stop, `\n\n    private ${isStatic ? 'static ' : ''}${type} made(${inputs.join(', ')}) {\n        return ${text.slice(start, end)};\n    }`); named = { offset: start, length: 4 };
+    }
+    return { edit: { documentChanges: [{ textDocument: { uri: uri.toString() }, edits }] }, ...named && { command: { arguments: [named] } } };
+  }
+});
+
+/** The lines that a change took away (-) and put there (+), by files. */
+function changedLines(before, after) {
+  return Object.keys({ ...before, ...after }).sort().filter(name => before[name] !== after[name]).flatMap(name => {
+    const a = (before[name] ?? '').split('\n'), b = (after[name] ?? '').split('\n'), long = Array.from({ length: a.length + 1 }, () => new Uint16Array(b.length + 1)), list = [];
+    for (let i = a.length - 1; i >= 0; i--) for (let j = b.length - 1; j >= 0; j--) long[i][j] = a[i] === b[j] ? long[i + 1][j + 1] + 1 : Math.max(long[i + 1][j], long[i][j + 1]);
+    for (let i = 0, j = 0; i < a.length || j < b.length;) if (i < a.length && j < b.length && a[i] === b[j]) { i++; j++; } else if (j >= b.length || i < a.length && long[i + 1][j] >= long[i][j + 1]) list.push(`-${a[i++]}`); else list.push(`+${b[j++]}`);
+    return [name, ...list.filter(line => line.length > 1)];
+  });
+}
+
 /**
- * The project with the caret at a place. run(kind, …replies): each reply gets the values of a window, the window and its check, and
- * answers the chosen values, with preview: true or back: true for the other buttons, or the label of a row when a menu was opened. It
- * answers the files after the change, by their names. engine: what the Java engine answers to more requests than those played here.
+ * The project with the caret at a place, or with a text selected that begins there. run(kind, …replies): each reply gets the values of a window, the window and its check, and
+ * answers the chosen values, with preview: true or back: true for the other buttons, or the label of a row when a menu or a list was
+ * opened, or the answer of the name that is written in the text. It answers the files after the change, by their names. engine: what the Java engine answers to more requests than those played here.
  */
-function classProject(t, { file = 'shop/Crate.java', caret, from = 0, own = shopFiles, engine = {} } = {}) {
+function classProject(t, { file = 'shop/Crate.java', caret, from = 0, select = '', own = shopFiles, engine = {} } = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'rb-class-')), base = path.join(root, 'src'); t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   for (const [name, text] of Object.entries(own)) { fs.mkdirSync(path.dirname(path.join(base, name)), { recursive: true }); fs.writeFileSync(path.join(base, name), text); }
   const walk = folder => fs.readdirSync(folder, { withFileTypes: true }).flatMap(item => item.isDirectory() ? walk(path.join(folder, item.name)) : [path.join(folder, item.name)]), all = () => walk(base).map(full => ({ uri: Uri.file(full), text: fs.readFileSync(full, 'utf8') }));
   const textOf = uri => all().find(item => item.uri.toString() === uri.toString()).text, nameOf = full => path.relative(base, full).replaceAll('\\', '/');
   const uri = Uri.file(path.join(base, file)), text = own[file], at = text.indexOf(caret) + from; assert.ok(text.includes(caret), caret);
-  const positionOf = offset => { const { line, character } = pointAt(text, offset); return new Position(line, character); }, spot = positionOf(at);
+  const positionOf = offset => { const { line, character } = pointAt(text, offset); return new Position(line, character); }, spot = positionOf(at), stop = positionOf(at + select.length), begin = () => ({ start: spot, end: stop, active: stop });
   const documentOf = place => { const body = textOf(place); return { uri: place, languageId: 'java', version: 1, isClosed: false, getText: () => body, offsetAt: point => offsetAt(body, point), positionAt: offset => { const { line, character } = pointAt(body, offset); return new Position(line, character); } }; };
-  const document = documentOf(uri), editor = { document, options: { tabSize: 4, insertSpaces: true }, selection: { start: spot, end: spot, active: spot } };
-  const handlers = new Map(), seen = { menus: [], windows: [], states: [], tabs: [], hints: [], asked: [], settings: {}, shown: [] }, answers = [], folder = { uri: Uri.file(root), name: 'shops', index: 0 };
+  const document = documentOf(uri), editor = { document, options: { tabSize: 4, insertSpaces: true }, selection: begin() };
+  const handlers = new Map(), seen = { menus: [], names: [], windows: [], states: [], tabs: [], hints: [], asked: [], settings: {}, shown: [] }, answers = [], folder = { uri: Uri.file(root), name: 'shops', index: 0 };
   let written;
 
   const apply = edit => {
@@ -159,6 +188,12 @@ function classProject(t, { file = 'shop/Crate.java', caret, from = 0, own = shop
     if (id === HINT) { seen.hints.push(args[0].message); return true; }
     if (id === TAB) { seen.tabs.push(args[0]); return undefined; }
     if (id === MENU) { const [{ rows }] = args; seen.menus.push(args[0]); const label = answers.shift(), index = rows.findIndex(row => row.label === label); assert.ok(label === undefined || index >= 0, label); return label === undefined ? undefined : index; }
+    if (id === LIST) { const [{ choices }] = args, label = answers.shift(), index = choices.findIndex(row => row.label.startsWith(label)); seen.menus.push(args[0]); assert.ok(label === undefined || index >= 0, label); return label === undefined ? undefined : index; }
+    if (id === NAME) {
+      // The editor writes the edits while the name is chosen, and keeps them.
+      const [request] = args, next = typeof answers[0] === 'object' ? answers.shift() : {}; seen.names.push(request); if (!request.back && !next.action) apply({ files: [], items: request.edits.map(item => ({ file: uri.fsPath, range: ranged(text, item), text: item.text })) });
+      return { action: 'accept', name: request.choices?.[0], options: [], ...next };
+    }
     if (id !== WINDOW) return handlers.get(id)?.(...args);
     const [request] = args, check = async values => request.check ? handlers.get(request.check)(request.token, values) : {}; seen.windows.push(request);
     const feet = Object.fromEntries((request.feet ?? []).map(item => [item.id, item.on === true])), next = await answers.shift()?.({ ...valuesOf(request.items), ...feet }, request, check); if (!next) return undefined;
@@ -196,10 +231,10 @@ function classProject(t, { file = 'shop/Crate.java', caret, from = 0, own = shop
   return { seen, editor, handlers, vscode,
     /** A row of the project tree. */
     row: name => ({ resourceUri: Uri.file(path.join(base, name)) }),
-    async run(kind, ...replies) { if (editor.selection instanceof Selection) editor.selection = { start: spot, end: spot, active: spot }; answers.splice(0, answers.length, ...replies); written = undefined; await windows.run(kind); return written; },
+    async run(kind, ...replies) { if (editor.selection instanceof Selection) editor.selection = begin(); answers.splice(0, answers.length, ...replies); written = undefined; await windows.run(kind); return written; },
     async execute(id, args, ...replies) { answers.splice(0, answers.length, ...replies); written = undefined; await handlers.get(id)(...args); return written; },
     /** Presses the first button under the last preview. left: the places that were excluded. */
     async go(left = []) { const { actions } = seen.tabs.at(-1); written = undefined; await handlers.get(actions[0].command)(...actions[0].args, left); return written; } };
 }
 
-module.exports = { classProject, shopFiles, tables, take, valuesOf };
+module.exports = { changedLines, classProject, engineFor, shopFiles, tables, take, valuesOf };

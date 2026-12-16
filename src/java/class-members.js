@@ -140,9 +140,20 @@ function localPlaces({ tokens }, from, to) {
     if (start < from || end > to || !isName(value)) continue;
     const before = tokens[index - 1], next = tokens[index + 1]?.value;
     const isDeclared = (isWord(before?.value) && !['return', 'throw', 'new', 'else', 'do', 'case', 'assert', 'instanceof', 'extends', 'implements', 'throws', 'package', 'import', 'class', 'interface', 'enum', 'record', 'yield'].includes(before.value) || ['>', ']', '...'].includes(before?.value) && before.end < start) && ['=', ';', ',', ')', ':', '['].includes(next);
-    if (isDeclared || next === '->' && ['(', ',', '=', 'return', undefined].includes(before?.value) || ['(', ','].includes(before?.value) && [',', ')'].includes(next) && isLambdaHead(tokens, index)) found.push({ name: value, start, end });
+    if (isDeclared || next === '->' && ['(', ',', '=', 'return', undefined].includes(before?.value) || ['(', ','].includes(before?.value) && [',', ')'].includes(next) && isLambdaHead(tokens, index)) { found.push({ name: value, start, end }); if (isDeclared) found.push(...othersOf(tokens, index).filter(item => item.end <= to)); }
   }
   return found;
+}
+/** The variables behind the first one of a line: "b" and "c" of "int a = 1, b, c[];". */
+function othersOf(tokens, index) {
+  const found = []; let depth = 0, angle = 0;
+  for (let at = index + 1; at < tokens.length; at++) {
+    const { value } = tokens[at];
+    if (value === ';' && !depth) return found;
+    if ('([{'.includes(value)) depth++; else if (')]}'.includes(value)) { if (--depth < 0) return []; } else if (value === '<' && /^\p{Lu}/u.test(tokens[at - 1].value)) angle++; else if (/^>+$/u.test(value)) angle = Math.max(0, angle - value.length);
+    else if (value === ',' && !depth && !angle && isName(tokens[at + 1]?.value ?? '')) { let next = at + 2; while (tokens[next]?.value === '[' && tokens[next + 1]?.value === ']') next += 2; if (['=', ',', ';'].includes(tokens[next]?.value)) found.push({ name: tokens[at + 1].value, start: tokens[at + 1].start, end: tokens[at + 1].end }); }
+  }
+  return [];
 }
 function isLambdaHead(tokens, index) { let at = index; while (at < tokens.length && (isWord(tokens[at].value) || tokens[at].value === ',')) at++; return tokens[at]?.value === ')' && tokens[at + 1]?.value === '->'; }
 /** The other members of a class that a member names. */

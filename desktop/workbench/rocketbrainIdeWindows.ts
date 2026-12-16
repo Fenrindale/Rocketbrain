@@ -5,6 +5,7 @@ import { IFileDialogService } from '../../platform/dialogs/common/dialogs.js';
 import type { ServicesAccessor } from '../../platform/instantiation/common/instantiation.js';
 import { ILoggerService } from '../../platform/log/common/log.js';
 import type { LogLevel } from '../../platform/log/common/log.js';
+import { NotificationText } from '../../platform/notification/common/notificationMessage.js';
 import { IProcessService } from '../../platform/process/common/process.js';
 import { IWorkbenchEnvironmentService } from '../services/environment/common/environmentService.js';
 import { fileTemplateRows, fileTemplatesKey, fileTemplatesProblem, fileTemplateVariables, storedFileTemplates } from './rocketbrainFileTemplatesPage.js';
@@ -19,6 +20,7 @@ import type { GitDialogHost } from './rocketbrainGitDialogs.js';
 export const diagnosticLink = 'command:rocketbrain.desktop.diagnosticFile?';
 // What a balloon says: text, or text with links in it.
 export type BalloonText = string | readonly (string | { label: string; href: string })[];
+export const balloonMessage = (message: BalloonText): string | NotificationText => typeof message === 'string' ? message : NotificationText.concat(...message.map(part => typeof part === 'string' ? part : NotificationText.link(part.label, part.href, part.label)));
 export interface IdeWindowsHost {
 	readonly dialogs: Pick<GitDialogHost, 'root' | 'closeDialog' | 'focusBack' | 'menu'>;
 	java(): boolean;

@@ -12,13 +12,13 @@ const JAVA = 'rocketbrain.java.';
 const ROWS = {
   rename: ['Rename…', 'Shift+F6', 'rocketbrain.refactoring.rename', 0], signature: ['Change Signature…', 'Ctrl+F6', `${JAVA}changeSignature`, 0],
   variable: ['Introduce Variable…', 'Ctrl+Alt+V', `${JAVA}extractVariable`, 1], constant: ['Introduce Constant…', 'Ctrl+Alt+C', `${JAVA}extractConstant`, 1], field: ['Introduce Field…', 'Ctrl+Alt+F', `${JAVA}extractField`, 1], parameter: ['Introduce Parameter…', 'Ctrl+Alt+P', `${JAVA}introduceParameter`, 1],
-  functionalParameter: ['Introduce Functional Parameter…', 'Ctrl+Alt+Shift+P', undefined, 1], functionalVariable: ['Introduce Functional Variable…', '', undefined, 1], parameterObject: ['Introduce Parameter Object…', '', undefined, 1], method: ['Extract Method…', 'Ctrl+Alt+M', `${JAVA}extractMethod`, 1],
-  delegate: ['Extract Delegate…', '', undefined, 1], interface: ['Extract Interface…', '', `${JAVA}extractInterface`, 1], superclass: ['Extract Superclass…', '', `${JAVA}extractSuperclass`, 1],
+  functionalParameter: ['Introduce Functional Parameter…', 'Ctrl+Alt+Shift+P', `${JAVA}introduceFunctionalParameter`, 1], functionalVariable: ['Introduce Functional Variable…', '', `${JAVA}introduceFunctionalVariable`, 1], parameterObject: ['Introduce Parameter Object…', '', `${JAVA}introduceParameterObject`, 1], method: ['Extract Method…', 'Ctrl+Alt+M', `${JAVA}extractMethod`, 1],
+  delegate: ['Extract Delegate…', '', `${JAVA}extractDelegate`, 1], interface: ['Extract Interface…', '', `${JAVA}extractInterface`, 1], superclass: ['Extract Superclass…', '', `${JAVA}extractSuperclass`, 1],
   inline: ['Inline…', 'Ctrl+Alt+N', `${JAVA}inlineMethod`, 2], duplicates: ['Find Method Duplicates and Replace with Calls…', '', `${JAVA}findJavaDuplicates`, 2],
   move: ['Move…', 'F6', `${JAVA}moveSelected`, 3], copy: ['Copy Class…', 'F5', `${JAVA}copy`, 3], delete: ['Safe Delete…', 'Alt+Delete', `${JAVA}safeDelete`, 3],
   up: ['Pull Members Up…', '', `${JAVA}pullUpMembers`, 4], down: ['Push Members Down…', '', `${JAVA}pushDownMembers`, 4],
   migration: ['Type Migration…', 'Ctrl+Shift+F6', undefined, 5], static: ['Make Static…', '', `${JAVA}makeStatic`, 5], instance: ['Convert To Instance Method…', '', `${JAVA}convertToInstanceMethod`, 5],
-  useInterface: ['Use Interface Where Possible…', '', undefined, 6], delegation: ['Replace Inheritance with Delegation…', '', undefined, 6], encapsulate: ['Encapsulate Fields…', '', `${JAVA}encapsulateFields`, 7]
+  useInterface: ['Use Interface Where Possible…', '', undefined, 6], delegation: ['Replace Inheritance with Delegation…', '', `${JAVA}replaceInheritanceWithDelegation`, 6], encapsulate: ['Encapsulate Fields…', '', `${JAVA}encapsulateFields`, 7]
 };
 const INLINE = { method: 'Inline Method…', constructor: 'Inline Method…', field: 'Inline Field…', parameter: 'Inline Parameter…', local: 'Inline Variable', symbol: 'Inline Variable', type: 'Inline to Anonymous Class' };
 const CAN_INLINE = new Set(['method', 'field', 'local', 'symbol']);

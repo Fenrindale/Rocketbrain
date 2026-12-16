@@ -10,7 +10,7 @@ const path = require('node:path');
 const test = require('node:test');
 const esbuild = require('esbuild');
 const { browserRuntime } = require('./helpers/browser-runtime');
-const { classProject, take } = require('./helpers/class-project');
+const { classProject, engineFor, take } = require('./helpers/class-project');
 const { fakeEditor } = require('./helpers/fake-editor');
 const { placeAt, popupRows, refactoringsFor } = require('../src/java/refactor-this');
 
@@ -263,6 +263,49 @@ test('Make Static, Convert To Instance Method and Invert Boolean stand as record
   for (const [caret, width, name] of [['open;', 325, 'open'], ['ready(', 355, 'ready'], ['quick)', 355, 'quick'], ['known =', 371, 'known']]) {
     await r.window(await asked(t, 'invertBoolean', { ...flag, caret, from: 1 })); assert.equal(await sized(page), width, name); await r.shot(`invert-${name}`);
     assert.equal(await page.locator('.rb-rf input').evaluate(input => input === document.activeElement && input.value.slice(input.selectionStart, input.selectionEnd)), name); await page.keyboard.press('Escape'); await r.done();
+  }
+});
+
+test('the windows that make an object or a function stand as recorded', options, async t => {
+  const refs = { file: 'demo/Refs.java', own: { 'demo/Refs.java': `package demo;
+
+public class Refs extends Base implements Comparable<Refs> {
+    int count;
+
+    static class Below {
+    }
+
+    void add() {
+    }
+
+    int twice(int value) {
+        return value * 2;
+    }
+
+    int use() {
+        return twice(count);
+    }
+
+    boolean isEmpty() {
+        return count == 0;
+    }
+
+    public int compareTo(Refs other) {
+        return count - other.count;
+    }
+
+    void reset() {
+        count = 0;
+    }
+}
+`, 'demo/Base.java': 'package demo;\n\npublic class Base implements Runnable {\n    public void run() {\n    }\n\n    void reset() {\n    }\n\n    int size() {\n        return 0;\n    }\n}\n' } };
+  const r = await open(t, text), { page, settle } = r, outside = () => page.locator('.rb-rf').evaluate(dialog => [...dialog.querySelectorAll('*')].filter(part => part.getBoundingClientRect().right > dialog.getBoundingClientRect().right + 1).map(part => part.className));
+  for (const [kind, at, size, name, state] of [['parameterObject', { caret: 'twice(int', from: 1 }, [440, 850], 'parameter-object', { error: 'A name is missing.', block: true, off: ['innerName', 'existingName', 'escalate', 'accessors'] }], ['extractDelegate', { caret: 'class Refs', from: 7 }, [573, 579], 'extract-delegate', { error: 'Choose what goes into the new class.', block: true }],
+    ['delegation', { caret: 'class Refs', from: 7 }, [446, 482], 'delegation', {}], ['methodObject', { caret: 'value * 2', select: 'value * 2', engine: engineFor('int', ['int value']) }, [540, 659], 'method-object', { error: 'A name is missing.', block: true, off: ['methodName'], code: 'private class  {\n    public (int value){}\n}' }],
+    ['functionalVariable', { caret: 'value * 2', select: 'value * 2', engine: engineFor('int', ['int value']) }, [540, 507], 'functional-variable', { code: '(int) -> int' }]]) {
+    await page.setViewportSize({ width: 900, height: 1000 });
+    await r.window(await asked(t, kind, { ...refs, ...at }), state); await settle(); await r.shot(name); const box = await page.locator('.rb-rf').boundingBox();
+    assert.equal(box.width, size[0], name); if (size[1]) assert.ok(Math.abs(box.height - size[1]) < 50, `${name}: ${box.height} high`); assert.deepEqual(await outside(), [], `${name}: nothing stands outside`); await page.keyboard.press('Escape'); await r.done();
   }
 });
 

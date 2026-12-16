@@ -12,7 +12,7 @@ const { browserRuntime } = require('./helpers/browser-runtime');
 const { BUILTIN, renderTemplate } = require('../src/file-code-templates');
 
 const workbench = path.join(__dirname, '..', 'desktop', 'workbench'), runtime = browserRuntime(), options = { skip: runtime.skip };
-const names = ['ICodeEditorService', 'ILanguageService', 'IConfigurationService', 'IFileService', 'IThemeService', 'ITextFileService', 'IFileDialogService', 'ILoggerService', 'IProcessService', 'IWorkbenchEnvironmentService'];
+const names = ['ICodeEditorService', 'ILanguageService', 'IConfigurationService', 'IFileService', 'IThemeService', 'ITextFileService', 'IFileDialogService', 'ILoggerService', 'IProcessService', 'IWorkbenchEnvironmentService', 'NotificationText'];
 const contents = `${names.map(name => `export const ${name} = '${name}';`).join('')} export const ConfigurationTarget = { USER: 2 }; export const tokenizeToString = async (languages, text) => languages.html(text);
 export const URI = { file: path => ({ scheme: 'file', path: path.replace(/\\\\/g, '/'), fsPath: path, toString: () => 'file:' + path }), joinPath: uri => URI.file(uri.fsPath.replace(/[\\\\/][^\\\\/]*$/, '')) };`;
 const codeOss = { name: 'code-oss', setup(build) {

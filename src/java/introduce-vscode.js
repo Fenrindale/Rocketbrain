@@ -3,7 +3,7 @@
 // Introduce Variable, Constant, Field, Parameter and Extract Method of the desktop build: the name is written in the editor first,
 // and the same key once more opens the window (docs/desktop-03200-refactoring-windows.md).
 
-const { changed, constantNames, declarationAt, delegateEdit, expressionsAt, fieldEdits, givenName, isName, methodAround, methodEdits, methodNames, moved, movedPlaces, namePlaces, needsOf, replacedPlaces, signatureText, smallChange, staticNeeds, valueNames } = require('./introduce');
+const { changed, constantNames, declarationAt, delegateEdit, expressionsAt, fieldEdits, givenName, isName, methodAround, methodEdits, methodNames, moved, movedPlaces, namePlaces, needsOf, replacedPlaces, signatureText, smallChange, splitType, staticNeeds, valueNames } = require('./introduce');
 const { javaFile } = require('./java-syntax');
 const { Hint } = require('./refactoring-flows');
 const { tidy } = require('./signature-window');
@@ -16,6 +16,9 @@ const REFUSED = {
   field: 'This can\'t become a field. Choose a whole expression that has a value.', parameter: 'This can\'t become a parameter. Choose a whole expression inside a method.', method: 'This can\'t become a method. Choose whole statements or one expression.'
 };
 const word = visibility => visibility === 'package' ? '' : visibility;
+/** The line of a new parameter in the description of its method, which the engine writes with its own name. */
+const describedPlaces = (text, was, name) => was === name ? [] : [...text.matchAll(new RegExp(`(@param[ \\t]+)${was.replaceAll('$', '\\$')}(?![\\p{L}\\p{N}_$])(?:[ \\t]+TODO\\b)?`, 'gu'))].map(match => ({ start: match.index + match[1].length, end: match.index + match[0].length, text: name }));
+const described = (text, was, name) => changed(text, describedPlaces(text, was, name));
 const badName = name => isName(name) ? undefined : name ? `'${name}' can't be a name in Java.` : 'A name is missing.';
 
 function createIntroduce(tools, shown) {
@@ -27,7 +30,7 @@ function createIntroduce(tools, shown) {
     let { start, end } = at;
     if (start !== end) {
       while (start < end && /\s/u.test(text[start])) start++;
-      while (end > start && (/\s/u.test(text[end - 1]) || kind !== 'method' && text[end - 1] === ';')) end--;
+      while (end > start && (/\s/u.test(text[end - 1]) || !['method', 'function'].includes(kind) && text[end - 1] === ';')) end--;
       if (start < end) return [start, end];
     }
     const list = expressionsAt(text, at.caret);
@@ -46,26 +49,32 @@ function createIntroduce(tools, shown) {
 
   const COMMANDS = { variable: state => state.all ? 'extractVariableAllOccurrence' : 'extractVariable', constant: () => 'extractConstant', field: () => 'extractField', parameter: () => 'introduceParameter', method: () => 'extractMethod' };
   const answerOf = async (kind, at, range, state) => {
+    if (state.functional) return state.functional.answer(state);
     if (kind !== 'parameter') return textAfter(at, await engine(COMMANDS[kind](state), at, range, kind === 'field' ? [PLACES[state.place]] : []));
     if (state.base) return byHead(at, range, state.base);
     const answer = await engine('introduceParameter', at, range).then(found => textAfter(at, found)).catch(error => { if (error instanceof Hint) return undefined; throw error; });
     return answer?.name ? answer : byHead(at, range);
   };
+  /** The change that gives a method one more parameter, and each call its value. file: what changes in the file itself. */
+  async function withParameter(at, head, { type, name, value }) {
+    const context = tools.context(head.uri, head.text, head.offset, head.offset), info = await tools.request('java/getChangeSignatureInfo', context); if (info?.errorMessage || !info?.methodIdentifier) throw new Hint(info?.errorMessage || REFUSED.parameter);
+    const parameters = info.parameters.map((item, index) => ({ type: item.type, name: item.name, defaultValue: '', originalIndex: index }));
+    // Any number of values can only stand at the end.
+    parameters.splice(parameters.at(-1)?.type.endsWith('...') ? -1 : parameters.length, 0, { type, name, defaultValue: value, originalIndex: -1 });
+    const result = await tools.request('java/getRefactorEdit', { command: 'changeSignature', context, options: at.options, commandArguments: [info.methodIdentifier, false, info.methodName, info.modifier, info.returnType, parameters, info.exceptions ?? [], false] });
+    if (result?.errorMessage) throw new Hint(result.errorMessage);
+    const plan = tidy(await tools.planOf(result?.edit), at.uri.toString(), [], at.options); return { plan, file: plan.files.find(item => item.uri.toString() === at.uri.toString()) };
+  }
   /**
    * A new parameter through the head of the method. The engine has no answer of its own when the method is overridden, overrides
    * another one, or when the value uses the other parameters.
    */
   async function byHead(at, range, base) {
     const method = methodAround(javaFile(at.text).parts, range[0]), guess = await textAfter(at, await engine('extractVariable', at, range)); if (!method || !guess?.name) return undefined;
-    const type = declarationAt(guess.after, namePlaces(at.text, guess.after, smallChange(at.text, guess.after), guess.name, guess.near)[0]?.[0] ?? guess.near)?.type, head = base ?? { uri: at.uri, text: at.text, offset: method.name[0] }, context = tools.context(head.uri, head.text, head.offset, head.offset); if (!type) return undefined;
-    const info = await tools.request('java/getChangeSignatureInfo', context); if (info?.errorMessage || !info?.methodIdentifier) throw new Hint(info?.errorMessage || REFUSED.parameter);
-    const taken = new Set(javaFile(at.text).tokens.map(token => token.value)), selected = at.text.slice(...range), parameters = info.parameters.map((item, index) => ({ type: item.type, name: item.name, defaultValue: '', originalIndex: index })); let { name } = guess;
+    const type = declarationAt(guess.after, namePlaces(at.text, guess.after, smallChange(at.text, guess.after), guess.name, guess.near)[0]?.[0] ?? guess.near)?.type; if (!type) return undefined;
+    const taken = new Set(javaFile(at.text).tokens.map(token => token.value)), selected = at.text.slice(...range); let { name } = guess;
     for (let count = 2; taken.has(name); count++) name = `${guess.name}${count}`;
-    // Any number of values can only stand at the end.
-    parameters.splice(parameters.at(-1)?.type.endsWith('...') ? -1 : parameters.length, 0, { type, name, defaultValue: selected, originalIndex: -1 });
-    const result = await tools.request('java/getRefactorEdit', { command: 'changeSignature', context, options: at.options, commandArguments: [info.methodIdentifier, false, info.methodName, info.modifier, info.returnType, parameters, info.exceptions ?? [], false] });
-    if (result?.errorMessage) throw new Hint(result.errorMessage);
-    const plan = tidy(await tools.planOf(result?.edit), at.uri.toString(), [], at.options), file = plan.files.find(item => item.uri.toString() === at.uri.toString()); if (!file) return undefined;
+    const { plan, file } = await withParameter(at, base ?? { uri: at.uri, text: at.text, offset: method.name[0] }, { type, name, value: selected }); if (!file) return undefined;
     const start = moved(range[0], file.edits), end = start + selected.length; if (file.after.slice(start, end) !== selected) return undefined;
     const after = changed(file.after, [{ start, end, text: name }]);
     return { plan: { ...plan, files: plan.files.map(item => item === file ? { ...file, after, edits: smallChange(file.before, after).edits } : item) }, after, name, near: start };
@@ -84,7 +93,7 @@ function createIntroduce(tools, shown) {
     const wanted = { variable: 'local', constant: 'field', field: 'field', parameter: 'parameter', method: 'method' }[kind];
     const declaredIndex = () => Math.max(0, places.findIndex(([start]) => { const found = declarationAt(after, start); return found?.kind === wanted && found.name?.[0] === start; }));
     const type = declarationAt(after, places[declaredIndex()][0])?.type ?? '';
-    const names = kind === 'constant' ? constantNames(selected, type) : kind === 'method' ? methodNames(selected, type, givenName(at.text, range[0])) : valueNames(selected, type);
+    const names = kind === 'constant' ? constantNames(selected, type) : kind === 'method' ? methodNames(selected, type, givenName(at.text, range[0])) : valueNames(state.functional ? '' : selected, type);
     const choices = free(names, kind, at, range, answer.name), name = state.name ?? choices[0];
 
     if (kind === 'constant' && !state.all) {
@@ -99,7 +108,10 @@ function createIntroduce(tools, shown) {
       const at0 = places[declaredIndex()][0], needs = state.isStatic ? staticNeeds(after, at0) ?? [] : [], first = declarationAt(after, at0).node.parameters.map((item, from) => ({ from, name: after.slice(...item.name), type: item.type, on: true }));
       step(methodEdits(after, at0, { visibility: word(state.visibility ?? 'private'), ...state.isStatic ? { isStatic: true } : {}, parameters: state.parameters?.(first, needs) ?? [...first, ...needs.map(item => ({ from: -1, on: true, value: item.name, ...item }))] }));
     }
-    if (name !== answer.name) step([], name);
+    if (name !== answer.name) {
+      const was = answer.name; step([], name);
+      if (kind === 'parameter') step(describedPlaces(after, was, name));
+    }
     let files = plan.files.filter(file => file.uri.toString() !== at.uri.toString());
     if (kind === 'parameter') {
       if (state.delegate) {
@@ -107,14 +119,14 @@ function createIntroduce(tools, shown) {
         const method = methodAround(javaFile(at.text).parts, range[0]), change = smallChange(at.text, after);
         after = changed(at.text, change.edits.filter(edit => edit.start >= method.start && edit.end <= method.end)); files = [];
         places = namePlaces(at.text, after, smallChange(at.text, after), name);
-        step([delegateEdit(at.text, method, selected)]);
+        step([...state.functional?.imports ?? [], delegateEdit(at.text, method, state.functional?.delegated ?? selected)]);
       }
       if (state.final) { const item = declarationAt(after, places[declaredIndex()][0]); step([{ start: item.start, end: item.start, text: 'final ' }]); }
-      files = files.map(file => { const here = namePlaces(file.before, file.after, smallChange(file.before, file.after), answer.name), next = changed(file.after, here.map(([start, end]) => ({ start, end, text: name }))); return { ...file, after: next, ...smallChange(file.before, next) }; });
+      files = files.map(file => { const here = namePlaces(file.before, file.after, smallChange(file.before, file.after), answer.name), next = described(changed(file.after, here.map(([start, end]) => ({ start, end, text: name }))), answer.name, name); return { ...file, after: next, ...smallChange(file.before, next) }; });
     }
     const { edits } = smallChange(at.text, after), declared = declaredIndex(), spot = moved(range[0], edits), rest = places.map((place, index) => ({ place, index })).filter(item => item.index !== declared);
     const used = rest.sort((a, b) => Math.abs(a.place[0] - spot) - Math.abs(b.place[0] - spot))[0]?.index;
-    return { after, edits, names: places, name, choices, type, declared, used, declaration: declarationAt(after, places[declared][0]), files, selected };
+    return { after, edits, names: places, name, choices, type, declared, used, declaration: declarationAt(after, places[declared][0]), files, selected, conflicts: answer.conflicts ?? [] };
   }
 
   const startState = (kind, at, range) => {
@@ -160,6 +172,7 @@ function createIntroduce(tools, shown) {
   function request(kind, at, state, made) {
     const { edits, names, choices, declared, used, declaration } = made, primary = kind === 'variable' ? declared : used ?? declared;
     const base = { uri: at.uri.toString(), kind, edits, names, primary, choices: [made.name, ...choices.filter(name => name !== made.name)], ...used === undefined ? {} : { caret: used } };
+    if (state.functional && kind === 'variable') return base;
     if (kind === 'variable') {
       const { typeStart: start, typeEnd: end } = declaration, value = made.selected;
       return { ...base, sign: 'gear', hint: 'Alt+Shift+O opens the options', options: [{ id: 'final', label: 'Declare final', on: state.final, start, end: start, text: 'final ' },
@@ -167,7 +180,7 @@ function createIntroduce(tools, shown) {
     }
     if (kind === 'constant') return { ...base, window: true, balloon: [declaration.start, declaration.end], hint: 'Ctrl+Alt+C opens the window with more choices', options: [{ id: 'move', label: 'Move to another class', off: true }] };
     if (kind === 'field') return { ...base, window: true, balloon: [declaration.start, declaration.end], hint: 'Ctrl+Alt+F opens the window with more choices' };
-    if (kind === 'parameter') return { ...base, window: true, back: true, sign: 'delegate', marks: [[declaration.start, declaration.end]], hint: 'Alt+Shift+O keeps the old method as well, Ctrl+Alt+P opens the window', options: [{ id: 'delegate', label: 'Delegate', on: state.delegate, off: state.always || !!state.base, again: true }] };
+    if (kind === 'parameter') return { ...base, window: !state.functional, back: true, sign: 'delegate', marks: [[declaration.start, declaration.end]], hint: `Alt+Shift+O keeps the old method as well${state.functional ? '' : ', Ctrl+Alt+P opens the window'}`, options: [{ id: 'delegate', label: 'Delegate', on: state.delegate, off: state.always || !!state.base, again: true }] };
     return { ...base, window: true, sign: 'gear', marks: [[declaration.start, declaration.end]], link: { label: 'More options', key: 'Ctrl+Alt+M' }, options: [staticOption(state, made)] };
   }
   const staticOption = (state, made) => {
@@ -202,7 +215,7 @@ function createIntroduce(tools, shown) {
     // The window starts from the engine's own method, whatever was chosen beside the name.
     const plain = await make('method', at, range, { name: made.name }), node = plain.declaration.node, text = plain.after, needs = staticNeeds(text, plain.names[plain.declared][0]), isStatic = plain.declaration.modifiers.includes('static');
     const slots = node.parameters.map((item, from) => ({ from, type: item.type, name: text.slice(...item.name), on: true })), throwing = /^\s*throws\s+([^{]+)/u.exec(text.slice(text.indexOf(')', node.parameters.at(-1)?.name[1] ?? node.name[1]) + 1, node.body.start))?.[1].trim().split(/\s*,\s*/u) ?? [];
-    const type = plain.declaration.type.replace(/^<[^>]*>\s*/u, ''), generics = /^<[^>]*>/u.exec(plain.declaration.type)?.[0] ?? '';
+    const { type, generics } = splitType(plain.declaration.type);
     const answer = await ask({ title: TITLES.method, width: 540, focus: 'name', items: [{ kind: 'row', items: [{ kind: 'list', id: 'visibility', label: 'Visibility:', value: state.visibility, options: VISIBILITY.map(({ id }) => ({ id, label: id === 'package' ? 'package local' : id })), width: 137 }, nameField(made)] },
       { kind: 'check', id: 'static', label: needs?.length ? 'Declare static (pass fields as params)' : 'Declare static', on: state.isStatic || isStatic, off: !needs || isStatic }, { kind: 'line', text: 'Parameters' }, { kind: 'slots', id: 'slots', rows: slots, height: 150 }, { kind: 'line', text: 'Signature Preview' }, { kind: 'code', id: 'code', height: 100 }] },
     values => {
@@ -219,12 +232,13 @@ function createIntroduce(tools, shown) {
       const method = methodAround(javaFile(at.text).parts, range[0]), label = `${at.text.slice(...method.name)}(${method.parameters.map(item => item.type).join(', ')})`, usages = state.delegate ? [] : state.base ? await tools.references(state.base.uri, state.base.text, state.base.offset) : await tools.references(at.uri, at.text, method.name[0]);
       return tools.preview({ caption: 'Method that gets the parameter', name: label, icon: 'symbol-method', heading: 'Calls to be changed', places: shown ? await shown(usages, 'method') : usages.map(item => tools.pointOf(item)) }, left => tools.write(plan, { left, calls: usages, label: TITLES[kind] }));
     }
-    await tools.write(plan, { label: TITLES[kind] });
+    if (state.functional && !state.delegate && !await state.functional.agreed(made.conflicts)) return undefined;
+    await tools.write(plan, { label: state.functional?.title ?? TITLES[kind] });
     const { editor } = at, spot = made.used === undefined ? undefined : made.names[made.used][0];
     if (spot !== undefined && editor.document === tools.vscode.window.activeTextEditor?.document) { const point = editor.document.positionAt(spot); editor.selection = new tools.vscode.Selection(point, point); }
     return undefined;
   }
-  const remember = (kind, state) => kind === 'variable' ? keep(kind, { final: state.final, isVar: state.isVar }) : kind === 'parameter' ? keep(kind, { final: state.final }) : keep(kind, { visibility: state.visibility });
+  const remember = (kind, state) => state.functional ? undefined : kind === 'variable' ? keep(kind, { final: state.final, isVar: state.isVar }) : kind === 'parameter' ? keep(kind, { final: state.final }) : keep(kind, { visibility: state.visibility });
 
   async function run(kind) {
     const at = tools.place(), range = await expression(at, kind);
@@ -232,6 +246,10 @@ function createIntroduce(tools, shown) {
     const state = startState(kind, at, range);
     if (kind === 'parameter' && !await overridden(at, range, state)) return;
     if (!await occurrences(kind, at, range, state)) return;
+    await named(kind, at, range, state);
+  }
+  /** Lets the name be written in the editor, with the choices beside it, until it is done. */
+  async function named(kind, at, range, state) {
     for (;;) {
       const made = await make(kind, at, range, state), answer = await tools.inplace(request(kind, at, state, made));
       if (!answer) throw new Hint('Click into the code and try again.');
@@ -253,7 +271,7 @@ function createIntroduce(tools, shown) {
       return;
     }
   }
-  return { run, make, expression, startState, request };
+  return { run, make, expression, named, overridden, startState, request, withParameter };
 }
 
 module.exports = { createIntroduce, TITLES };

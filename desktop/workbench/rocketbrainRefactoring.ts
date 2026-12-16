@@ -223,8 +223,8 @@ export function startInplace(editor: ICodeEditor, request: InplaceRequest, root:
 
 // ----- The window
 
-// beside: what stands behind a choice in the same line, such as the field it is about.
-export interface RefactorOption { id: string; label: string; icon?: string; off?: boolean; beside?: RefactorItem }
+// beside: what stands behind a choice in the same line, such as the field it is about. below: what belongs to it and stands under it.
+export interface RefactorOption { id: string; label: string; icon?: string; off?: boolean; beside?: RefactorItem; below?: RefactorItem[] }
 // A member of a class in a table of boxes. second: the box in the column behind it.
 export interface RefactorMember { id: string; label: string; icon: string; visibility?: string; isStatic?: boolean; isOverriding?: boolean; on?: boolean; second?: boolean; secondOff?: boolean }
 export interface RefactorAccessor extends RefactorMember { getter: string; setter: string; setterOff?: boolean }
@@ -452,7 +452,7 @@ export function showRefactorWindow(outer: RefactorWindowHost, request: RefactorW
 					if (item.options.some(option => option.beside)) box.classList.add('rb-rf-pairs');
 					off.set(item.id, value => { box.classList.toggle('rb-rf-off', value); made.forEach((choice, index) => { choice.input.disabled = value || item.options[index].off === true; }); });
 					box.setAttribute('role', 'radiogroup'); if (item.label) { box.setAttribute('aria-label', item.label); box.append(gitPart(document, 'div', item.line ? 'rb-pd-scope' : 'rb-rf-caption', item.label)); }
-					box.append(...made.map(choice => choice.row)); read.set(item.id, () => made.find(choice => choice.input.checked)?.id); const main = made.find(choice => choice.input.checked)?.input; if (main) focus.set(item.id, main); return box;
+					box.append(...made.flatMap((choice, index) => { const { below } = item.options[index]; if (!below) return [choice.row]; const part = gitPart(document, 'div', 'rb-rf-below'); part.append(...below.map(build)); return [choice.row, part]; })); read.set(item.id, () => made.find(choice => choice.input.checked)?.id); const main = made.find(choice => choice.input.checked)?.input; if (main) focus.set(item.id, main); return box;
 				}
 				case 'row': { const box = gitPart(document, 'div', 'rb-rf-line'); if (item.gap !== undefined) box.style.gap = `${item.gap}px`; box.append(...item.items.map(build)); return box; }
 				case 'group': { const box = gitPart(document, 'div', 'rb-rf-group'); box.setAttribute('role', 'group'); box.setAttribute('aria-label', item.title); box.append(gitPart(document, 'div', 'rb-pd-scope', item.title), ...item.items.map(build)); return width(box, item.width); }

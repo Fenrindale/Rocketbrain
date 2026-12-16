@@ -5235,6 +5235,7 @@
 .rb-sql-statement-chooser .rb-sql-statement-foot { display: flex; align-items: center; gap: 6px; height: 25px; padding: 0 8px; }
 .rb-sql-statement-chooser .rb-sql-statement-foot:has(input:disabled) { color: var(--vscode-disabledForeground); }
 .rb-unwrap-chooser { width: 265px; }
+.rb-unwrap-chooser.rb-wide-chooser { width: 460px; }
 .rb-unwrap-chooser:has(.rb-sql-statement-foot) { width: max-content; min-width: 225px; max-width: 600px; }
 .rb-recent-usages { width: max-content; max-width: min(900px, calc(100vw - 8px)); }
 .rb-fd-nothing { position: fixed; z-index: 9999; display: flex; gap: 8px; max-width: 560px; padding: 10px 12px; border: 1px solid var(--vscode-widget-border, var(--rb-border)); border-radius: 8px; background: var(--vscode-editorWidget-background); color: var(--vscode-foreground); box-shadow: 0 4px 16px var(--vscode-widget-shadow); font-size: 13px; line-height: 17px; }
@@ -9886,6 +9887,7 @@ body > iframe.rb-print-frame { position: fixed; left: 0; top: 0; width: 1px; hei
 /* The words of Java in the small texts of the dialogs, in the colors of the editor. */
 .monaco-workbench.rb-workbench { --rb-code-word: #569cd6; }
 .monaco-workbench.rb-workbench:is(.vs, .hc-light) { --rb-code-word: #0000ff; }
+.monaco-workbench.rb-workbench .rb-rf { max-height: calc(100vh - 24px); }
 .monaco-workbench.rb-workbench .rb-rf-body { gap: 8px; overflow: auto; }
 .monaco-workbench.rb-workbench .rb-rf-label { line-height: 18px; overflow-wrap: anywhere; }
 .monaco-workbench.rb-workbench .rb-rf-line { display: flex; align-items: flex-end; gap: 12px; min-width: 0; }
@@ -9929,6 +9931,8 @@ body > iframe.rb-print-frame { position: fixed; left: 0; top: 0; width: 1px; hei
 .monaco-workbench.rb-workbench .rb-rf-line > .rb-rf-group { align-self: flex-start; flex: 1 1 0; }
 .monaco-workbench.rb-workbench .rb-rf-group > .rb-rf-radio, .monaco-workbench.rb-workbench .rb-rf-group > .rb-dialog-choice { margin-left: 24px; }
 .monaco-workbench.rb-workbench .rb-rf-pairs { gap: 6px; }
+.monaco-workbench.rb-workbench .rb-rf-below { display: flex; flex-direction: column; gap: 8px; margin: 2px 0 6px 20px; min-width: 0; }
+.monaco-workbench.rb-workbench .rb-rf-group > .rb-rf-radio:has(> .rb-rf-below) { margin-left: 4px; }
 .monaco-workbench.rb-workbench .rb-rf-choice > :first-child { flex: 0 0 136px; }
 .monaco-workbench.rb-workbench .rb-rf-foot { margin: 0 auto 0 0; }
 .monaco-workbench.rb-workbench .rb-rf-feet { display: flex; flex-direction: column; gap: 6px; margin: 0 auto 0 0; }

@@ -162,6 +162,8 @@ function serverSettings(projectJdks = [], options = {}) {
       inlayHints: { parameterNames: { enabled: 'all' }, variableTypes: { enabled: true }, parameterTypes: { enabled: true } },
       compile: { nullAnalysis },
       referencesCodeLens: { enabled: true },
+      // The uses of a field are its own. Those of its getter are asked for apart.
+      references: { includeAccessors: false },
       implementationsCodeLens: { enabled: true },
       format: { enabled: true },
       refactoring: { extract: { interface: { replace:options.extractInterfaceReplaceUsages === true } } },

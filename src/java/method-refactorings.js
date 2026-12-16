@@ -408,4 +408,4 @@ function startOfParameter({ tokens }, member, index) {
   const before = member.parameters[index - 1].name[1]; return tokens[tokens.findIndex(token => token.start >= before && token.value === ',') + 1].start;
 }
 
-module.exports = { callAt, composed, declaredType, invertMethod, invertVariable, makeInstance, makeStatic, negated, objectNames, selvesAt, thisAt };
+module.exports = { SCOPES, callAt, composed, declaredType, filesOf, hiddenIn, invertMethod, invertVariable, makeInstance, makeStatic, negated, objectNames, placeName, selvesAt, startOfParameter, thisAt };

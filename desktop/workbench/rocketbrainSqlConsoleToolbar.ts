@@ -27,7 +27,7 @@ interface SqlConsoleToolbarOptions {
 
 type CaretChoiceRange = [number, number];
 interface SqlConsoleStatementRequest { statements?: { label?: unknown; start?: unknown; end?: unknown }[] }
-interface CaretChoiceRequest { name?: string; foot?: { label?: unknown; on?: boolean; off?: boolean }; choices?: { label?: unknown; keep?: CaretChoiceRange[]; gone?: CaretChoiceRange[] }[] }
+interface CaretChoiceRequest { name?: string; isWide?: boolean; foot?: { label?: unknown; on?: boolean; off?: boolean }; choices?: { label?: unknown; keep?: CaretChoiceRange[]; gone?: CaretChoiceRange[] }[] }
 
 interface SqlConsoleParameterRow { key: string; name: string; context: string; displayValue: string }
 interface SqlConsoleParameterReview { reviewId: string; rows: SqlConsoleParameterRow[] }
@@ -686,7 +686,7 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 	// What can be taken away around the caret, the closest part first. The editor shows what goes and what stays.
 	const chooseUnwrap = (request?: CaretChoiceRequest): Promise<number | undefined> => {
 		const rows = (Array.isArray(request?.choices) ? request!.choices : []).filter(item => typeof item?.label === 'string');
-		return chooseAtCaret({ name: typeof request?.name === 'string' && request.name ? request.name : 'Unwrap or remove a part', labels: rows.map(row => String(row.label)), first: 0, customize: false, className: 'rb-unwrap-chooser', foot: typeof request?.foot?.label === 'string' ? { label: request.foot.label, on: request.foot.on === true, off: request.foot.off === true } : undefined,
+		return chooseAtCaret({ name: typeof request?.name === 'string' && request.name ? request.name : 'Unwrap or remove a part', labels: rows.map(row => String(row.label)), first: 0, customize: false, className: `rb-unwrap-chooser${request?.isWide === true ? ' rb-wide-chooser' : ''}`, foot: typeof request?.foot?.label === 'string' ? { label: request.foot.label, on: request.foot.on === true, off: request.foot.off === true } : undefined,
 			mark: index => options.preview?.(rows[index].keep ?? [], rows[index].gone ?? []) });
 	};
 	// The searches of Find Usages made in this window, the last one first.

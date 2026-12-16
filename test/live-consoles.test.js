@@ -112,6 +112,15 @@ test('the consoles of one data source share a driver process, which ends with th
   await sources.dispose();
 });
 
+test('a driver process gets the memory that is set when it starts', async () => {
+  const { start } = driver(), asked = []; let memory = 900;
+  const sources = createJdbcSources({ getJavaHome: () => 'jdk', getMemory: () => memory, start: options => { asked.push(options.memory); return start(options); }, read: async () => undefined });
+  const open = async () => (await sources.source({ engine: 'postgresql', profile: {}, credential: { url: 'jdbc:postgresql://db.example.test/app', user: 'reader', password: 'one' } }).connect({})).close();
+  await open(); memory = 1200; await open();
+  assert.deepEqual(asked, [900, 1200]);
+  await sources.dispose();
+});
+
 test('a database file that Database Explorer still reads is tried again', async () => {
   const { log, start } = driver(), waits = [];
   const make = url => createJdbcSource({ engine: 'h2', profile: {}, credential: { url, user: 'sa', password: '' }, getJavaHome: () => 'jdk', start, wait: async ms => { waits.push(ms); } });

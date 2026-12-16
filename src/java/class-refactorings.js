@@ -339,4 +339,4 @@ function moveFile(file, { toPackage, uses, siblings = new Set(), taken = new Set
 /** Whether a name can be given to a new type. */
 const typeNameProblem = (name, taken = new Set()) => !name ? 'A name is missing.' : !isName(name) ? `'${name}' can't be a name in Java.` : taken.has(name) ? `There is already a type '${name}' in this package.` : undefined;
 
-module.exports = { encapsulate, extractType, getterName, merged, moveFile, pullUp, pushDown, setterName, typeNameProblem, typeParameters, usageOf };
+module.exports = { cleaned, encapsulate, extractType, getterName, merged, moveFile, pullUp, pushDown, setterName, typeNameProblem, typeParameters, usageOf, usedParameters };

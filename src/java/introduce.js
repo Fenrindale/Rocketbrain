@@ -385,6 +385,12 @@ function staticNeeds(text, at) {
 }
 
 const inside = (range, offset) => range && range[0] <= offset && offset <= range[1];
+/** The type of a method without the types that it declares, and those: "<T extends List<T>> T". */
+function splitType(type) {
+  if (!type.startsWith('<')) return { generics: '', type };
+  let depth = 0, at = 0; do { if (type[at] === '<') depth++; else if (type[at] === '>') depth--; at++; } while (depth && at < type.length);
+  return { generics: type.slice(0, at), type: type.slice(at).trim() };
+}
 /** The brackets behind a name, without them. */
 function bracketsAfter(tokens, offset) {
   let index = tokens.findIndex(token => token.start >= offset && token.value === '('), open = 0;
@@ -446,4 +452,4 @@ function delegateEdit(text, method, value) {
   return { start, end: start, text: `${head} {${eol}${indent}${step}${method.isConstructor || type === 'void' ? '' : 'return '}${call}${eol}${indent}}${eol}${eol}${indent}` };
 }
 
-module.exports = { changed, constantNames, declarationAt, delegateEdit, expressionsAt, fieldEdits, givenName, isName, keepCalls, methodAround, methodEdits, methodNames, moved, movedPlaces, namePlaces, needsOf, replacedPlaces, signatureText, smallChange, staticNeeds, valueLabel, together, withoutMember, valueNames };
+module.exports = { changed, constantNames, declarationAt, delegateEdit, expressionsAt, fieldEdits, givenName, isName, keepCalls, methodAround, methodEdits, methodNames, moved, movedPlaces, namePlaces, needsOf, replacedPlaces, signatureText, smallChange, splitType, staticNeeds, valueLabel, together, withoutMember, valueNames };

@@ -114,7 +114,7 @@ function createRefactoringTools(vscode, { java, request, state, describe }) {
   const counted = places => { const files = new Set(places.map(item => item.uri)).size; return `(${places.length} ${places.length === 1 ? 'reference' : 'references'} in ${files} ${files === 1 ? 'file' : 'files'})`; };
 
   /** Popups at the caret. Answers the number of the row. */
-  const choose = (name, choices, foot) => execute('rocketbrain.desktop.chooseUnwrap', { name, choices, ...foot ? { foot } : {} });
+  const choose = (name, choices, foot, { isWide = false } = {}) => execute('rocketbrain.desktop.chooseUnwrap', { name, choices, ...foot ? { foot } : {}, ...isWide ? { isWide } : {} });
   const hint = message => execute(`${DESKTOP}hint`, { message }).then(shown => { if (!shown) void vscode.window.showInformationMessage(message); });
 
   const settings = () => state?.get?.(SETTINGS) ?? {};

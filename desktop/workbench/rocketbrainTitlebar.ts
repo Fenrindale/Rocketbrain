@@ -15,7 +15,6 @@ import type { IContextKey } from '../../platform/contextkey/common/contextkey.js
 import { ServicesAccessor } from '../../platform/instantiation/common/instantiation.js';
 import { IListService } from '../../platform/list/browser/listService.js';
 import { INotificationService } from '../../platform/notification/common/notification.js';
-import { NotificationText } from '../../platform/notification/common/notificationMessage.js';
 import { INativeHostService } from '../../platform/native/common/native.js';
 import type { IOpenedMainWindow } from '../../platform/window/common/window.js';
 import { Extensions as QuickAccessExtensions, IQuickAccessRegistry } from '../../platform/quickinput/common/quickAccess.js';
@@ -84,7 +83,7 @@ import { connectDatabaseDialogs } from './rocketbrainDatabaseDialogs.js';
 import { connectTableEditor, type TableEditorWorkbench } from './rocketbrainTableEditor.js';
 import { connectDataTransfer } from './rocketbrainDataTransfer.js';
 import { connectEmptyEditor } from './rocketbrainEmptyEditor.js';
-import { connectIdeWindows, diagnosticLink } from './rocketbrainIdeWindows.js';
+import { balloonMessage, connectIdeWindows, diagnosticLink } from './rocketbrainIdeWindows.js';
 import { connectLocalHistoryWindows } from './rocketbrainLocalHistoryConnect.js';
 import { printWith } from './rocketbrainPrintWindow.js';
 import { annotatedKey, annotateStorageKey, createCodeVision, type VisionEditor } from './rocketbrainCodeVision.js';
@@ -2483,7 +2482,7 @@ class RocketbrainWorkbench {
 		connectTableEditor(windows); connectDataTransfer(windows);
 		const storedText = (key: string) => this.layoutStorage?.getItem(key) ?? null, storeText = (key: string, value: string) => { try { this.layoutStorage?.setItem(key, value); } catch { /* Ask again in the next window. */ } };
 		const ideWindows = connectIdeWindows({ dialogs: windows.dialogs, java: () => this.currentMode() === 'java', folder: () => this.workspace.getWorkspace().folders[0]?.uri.fsPath, run: (command, ...args) => this.commands.executeCommand(command, ...args),
-			say: (severity, message) => void this.notifications.notify({ severity, message: typeof message === 'string' ? message : NotificationText.concat(...message.map(part => typeof part === 'string' ? part : NotificationText.link(part.label, part.href, part.label))) }), fail: error => void this.notifications.error(error instanceof Error ? error : String(error)), copy: text => void this.nativeHost.writeClipboardText(text),
+			say: (severity, message) => void this.notifications.notify({ severity, message: balloonMessage(message) }), fail: error => void this.notifications.error(error instanceof Error ? error : String(error)), copy: text => void this.nativeHost.writeClipboardText(text),
 			reveal: path => this.nativeHost.showItemInFolder(path), reload: () => this.hostService.reload(), restart: () => this.hostService.restart(), renamed: () => notifyMainMenuChanged([mainMenuId(MenuId.MenubarHelpMenu)]), read: storedText, write: storeText,
 			command: (id, run) => this.disposables.add(CommandsRegistry.registerCommand(id, run)) });
 		this.disposables.add(connectEmptyEditor({ groups: this.editorGroups, command: (id, run) => this.disposables.add(CommandsRegistry.registerCommand(id, run)) })); void this.commands.executeCommand('rocketbrain.desktop.emptyEditor.connect');

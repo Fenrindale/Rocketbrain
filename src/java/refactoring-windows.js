@@ -7,9 +7,12 @@ const { changed, declarationAt, isName } = require('./introduce');
 const { createIntroduce } = require('./introduce-vscode');
 const { javaFile, partsAround } = require('./java-syntax');
 const { createClassWindows } = require('./class-windows');
+const { createDelegateWindows } = require('./delegate-windows');
+const { createFunctionalWindows } = require('./functional-windows');
 const { createGenerateWindows } = require('./generate-windows');
 const { createMethodWindows } = require('./method-windows');
 const { createMoveWindows } = require('./move-windows');
+const { createObjectWindows } = require('./object-windows');
 const { createRefactorThis } = require('./refactor-this');
 const { Hint, createRefactoringTools } = require('./refactoring-flows');
 const { createSignatureWindows } = require('./signature-window');
@@ -25,9 +28,13 @@ const whatOf = target => target.kind === 'class' || target.kind === 'interface' 
 const isJavaFile = uri => /\.java$/iu.test(uri.path);
 /** The refactorings of a method or a variable that only the desktop build has. */
 const OF_METHODS = { makeStatic: 'rocketbrain.java.makeStatic', makeInstance: 'rocketbrain.java.convertToInstanceMethod', invertBoolean: 'rocketbrain.java.invertBoolean' };
+/** Those that make an object of something. */
+const OF_OBJECTS = { parameterObject: 'rocketbrain.java.introduceParameterObject', methodObject: 'rocketbrain.java.extractMethodObject', extractDelegate: 'rocketbrain.java.extractDelegate', delegation: 'rocketbrain.java.replaceInheritanceWithDelegation' };
+/** Those that make a function of a piece of code. */
+const OF_FUNCTIONS = { functionalVariable: 'rocketbrain.java.introduceFunctionalVariable', functionalParameter: 'rocketbrain.java.introduceFunctionalParameter' };
 const DELEGATE = 'rocketbrain.java.delegateMethods';
 /** The refactorings of a class file in the project tree. */
-const OF_FILES = { extractInterface: 'rocketbrain.project.refactor.extractInterface', extractSuperclass: 'rocketbrain.project.refactor.extractSuperclass', pullUp: 'rocketbrain.project.refactor.pullUpMembers', pushDown: 'rocketbrain.project.refactor.pushDownMembers', encapsulate: 'rocketbrain.project.refactor.encapsulateFields' };
+const OF_FILES = { extractInterface: 'rocketbrain.project.refactor.extractInterface', extractSuperclass: 'rocketbrain.project.refactor.extractSuperclass', pullUp: 'rocketbrain.project.refactor.pullUpMembers', pushDown: 'rocketbrain.project.refactor.pushDownMembers', encapsulate: 'rocketbrain.project.refactor.encapsulateFields', extractDelegate: 'rocketbrain.project.refactor.extractDelegate', delegation: 'rocketbrain.project.refactor.replaceInheritanceWithDelegation' };
 /** Where the class of a file has its name. */
 function classOffset(text, fileName) {
   const types = javaFile(text).parts.filter(node => node.type === 'type' && !node.parent), nameOf = node => text.slice(...node.name);
@@ -68,7 +75,7 @@ function registerRefactoringWindows(vscode, { java, request, state, usages }) {
       return pointOf(item, kind(offsetAt(text, item.range.start), what));
     }));
   }
-  const introduce = createIntroduce(tools, shown), signature = createSignatureWindows(tools, shown), classes = createClassWindows(tools, shown), methods = createMethodWindows(tools, shown, classes), moves = createMoveWindows(tools, shown, classes, { usages, withoutParameter: signature.withoutParameter });
+  const introduce = createIntroduce(tools, shown), signature = createSignatureWindows(tools, shown), classes = createClassWindows(tools, shown), methods = createMethodWindows(tools, shown, classes), moves = createMoveWindows(tools, shown, classes, { usages, withoutParameter: signature.withoutParameter }), makers = createObjectWindows(tools, shown, classes, methods, { classByName: moves.classByName, introduce }), objects = { ...makers, ...createDelegateWindows(tools, shown, classes, methods, makers) }, functions = createFunctionalWindows(tools, classes, methods, introduce);
 
   /**
    * What another name changes. The Java engine also says which file gets another name; it is asked itself, because an edit of the
@@ -154,12 +161,14 @@ function registerRefactoringWindows(vscode, { java, request, state, usages }) {
   for (const kind of ['extractInterface', 'extractSuperclass', 'pullUp', 'pushDown', 'encapsulate']) run[kind] = tools.command(kind, classes[kind]);
   for (const kind of ['move', 'safeDelete']) run[kind] = tools.command(kind, moves[kind]);
   for (const kind of Object.keys(OF_METHODS)) run[kind] = tools.command(kind, methods[kind]);
+  for (const kind of Object.keys(OF_OBJECTS)) run[kind] = tools.command(kind, objects[kind]);
+  for (const kind of Object.keys(OF_FUNCTIONS)) run[kind] = tools.command(kind, functions[kind]);
   // What was chosen begins when the popup is done, or it would wait for itself.
   const choose = tools.command('refactorThis', createRefactorThis(tools)); run.refactorThis = async () => (await choose())?.();
   const generate = createGenerateWindows(tools, classes, methods), chooseMember = tools.command('generate', generate.choose);
   run.generate = async () => { const start = await chooseMember(); return start && tools.command('generateMember', start)(); };
   for (const kind of ['override', 'implement', 'delegate']) run[kind] = tools.command('generateMember', generate[kind]);
-  const registrations = [vscode.commands.registerCommand(RENAME, () => run.rename()), vscode.commands.registerCommand(SUPERCLASS, () => run.extractSuperclass()), vscode.commands.registerCommand(DELEGATE, () => run.delegate()), ...Object.entries(OF_METHODS).map(([kind, id]) => vscode.commands.registerCommand(id, () => run[kind]()))];
+  const registrations = [vscode.commands.registerCommand(RENAME, () => run.rename()), vscode.commands.registerCommand(SUPERCLASS, () => run.extractSuperclass()), vscode.commands.registerCommand(DELEGATE, () => run.delegate()), ...Object.entries({ ...OF_METHODS, ...OF_OBJECTS, ...OF_FUNCTIONS }).map(([kind, id]) => vscode.commands.registerCommand(id, () => run[kind]()))];
   for (const [kind, id] of Object.entries(OF_FILES)) {
     const start = tools.command(kind, async item => {
       const uri = item?.resourceUri; if (!uri || !isJavaFile(uri)) throw new Hint('Choose a Java class first.');

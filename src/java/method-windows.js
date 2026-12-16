@@ -155,6 +155,26 @@ function createMethodWindows(tools, shown, classes) {
     return /^[\p{L}_$]/u.test(tokens[last]?.value ?? '') ? tokens[last].start : undefined;
   }
 
+  /** The method that another one overrides, after a question. Answers the same one when it overrides none, nothing when it was called off. */
+  async function fromBase(found, refused) {
+    const base = await baseOf(found); if (!base) return found; if (base.isLibrary) throw new Hint(refused);
+    const { label } = tools.methodLabel(found.text, found.offset);
+    return await ask({ title: 'Super Method Found', width: 441, ok: 'Base Method', preview: 'Current Method', previewOff: true, focus: 'ok', items: [{ kind: 'label', text: `${label} overrides a method of ${base.isInterface ? 'interface' : 'class'} ${base.owner}.` }, { kind: 'label', text: 'Change the base method and everything that overrides it?' }] }) && { ...found, uri: base.uri, text: base.text, offset: base.offset };
+  }
+  /**
+   * A method with all that answer for it: {declarations, usages, lambdas, references, isShort}. usages: the places that call one of them.
+   */
+  async function familyOf(session) {
+    const { found, member, file, own } = session, usages = await placesOf(session, found), declarations = [{ uri: found.uri.toString(), file, offset: found.offset }], heirs = own ? await below(session) : [];
+    const others = member?.kind === 'method' && member.visibility !== 'private' && !member.isStatic ? await implementations(session, heirs) : { methods: [], lambdas: [] }, named = others.lambdas.length || member?.kind === 'method' && !member.node.body ? await referencesFor(session) : { list: [] };
+    for (const item of others.methods) if (!declarations.some(other => other.uri === item.uri && other.offset === item.offset)) declarations.push(item);
+    // The places that name an overriding method are found with that one.
+    const all = new Map(usages.map(item => [`${item.uri} ${item.offset}`, item]));
+    for (const item of declarations.slice(1)) for (const use of await placesOf(session, { uri: vscode.Uri.parse(item.uri), text: item.file.text, offset: item.offset })) all.set(`${use.uri} ${use.offset}`, use);
+    for (const item of declarations) all.delete(`${item.uri} ${item.offset}`);
+    return { declarations, usages: [...all.values()], lambdas: others.lambdas, references: named.list, isShort: named.isShort === true };
+  }
+
   // ----- Invert Boolean
 
   async function invert() {
@@ -165,29 +185,17 @@ function createMethodWindows(tools, shown, classes) {
     let session = here(at, found); const name = wordAt(found), type = kind === 'method' ? session.member?.type ?? methodType(session, found.offset) : R.declaredType(session.file, found.offset);
     if (!/^(?:boolean|(?:java\.lang\.)?Boolean)$/u.test(type ?? '')) throw new Hint(message);
     if (kind === 'method') {
-      const base = await baseOf(found);
-      if (base) {
-        if (base.isLibrary) throw new Hint('This method overrides one of a library and can\'t be inverted.');
-        const label = tools.methodLabel(found.text, found.offset).label;
-        if (!await ask({ title: 'Super Method Found', width: 441, ok: 'Base Method', preview: 'Current Method', previewOff: true, focus: 'ok', items: [{ kind: 'label', text: `${label} overrides a method of ${base.isInterface ? 'interface' : 'class'} ${base.owner}.` }, { kind: 'label', text: 'Change the base method and everything that overrides it?' }] })) return;
-        found = { ...found, uri: base.uri, text: base.text, offset: base.offset }; session = here(at, found);
-      }
+      const base = await fromBase(found, 'This method overrides one of a library and can\'t be inverted.'); if (!base) return;
+      if (base !== found) { found = base; session = here(at, found); }
     }
     const { own, member, file } = session, isOwn = ['method', 'field'].includes(kind), taken = isOwn && own ? own.members.filter(item => item.kind === kind && (kind === 'field' || item.parameters.map(one => one.type).join() === member?.parameters.map(one => one.type).join())).map(item => item.name) : localNames(file, found.offset);
     const word = WORDS[kind], shownName = `${name}${kind === 'method' ? '()' : ''}`, answer = await ask({ title: 'Invert Boolean', width: kind === 'field' ? 325 : kind === 'local' ? 371 : 355, preview: true, focus: 'name', items: [{ kind: 'label', text: `Invert ${word} ${shownName}${isOwn && own ? ` of class ${own.fullName}` : ''} and its usages` },
       { kind: 'field', id: 'name', label: `Name of inverted ${word}:`, value: name, beside: { method: 160, field: 124, parameter: 155, local: 180 }[kind] }] }, values => { const next = values.name.trim(), error = badName(next) ?? (next !== name && taken.includes(next) ? 'This name is used here already.' : undefined); return { error, block: !!error }; });
     if (!answer) return;
-    const next = answer.values.name.trim(), declaration = { uri: found.uri.toString(), file, offset: found.offset }, usages = await placesOf(session, found); let build, also = [], calls = [];
+    const next = answer.values.name.trim(), declaration = { uri: found.uri.toString(), file, offset: found.offset }, family = kind === 'method' ? await familyOf(session) : undefined, usages = family?.usages ?? await placesOf(session, found); let build, also = [], calls = [];
     if (kind === 'method') {
-      const heirs = own ? await below(session) : [], declarations = [declaration], parameters = member?.parameters.map(item => found.text.slice(...item.name)) ?? [];
-      const others = member && member.visibility !== 'private' && !member.isStatic ? await implementations(session, heirs) : { methods: [], lambdas: [] }, named = others.lambdas.length || member && !member.node.body ? await referencesFor(session) : { list: [] };
-      for (const item of others.methods) if (!declarations.some(other => other.uri === item.uri && other.offset === item.offset)) declarations.push(item);
-      // The places that name an overriding method are found with that one.
-      const all = new Map(usages.map(item => [`${item.uri} ${item.offset}`, item]));
-      for (const item of declarations.slice(1)) for (const use of await placesOf(session, { uri: vscode.Uri.parse(item.uri), text: item.file.text, offset: item.offset })) all.set(`${use.uri} ${use.offset}`, use);
-      for (const item of declarations) all.delete(`${item.uri} ${item.offset}`);
-      usages.splice(0, usages.length, ...all.values()); also = declarations.slice(1);
-      build = left => { const made = R.invertMethod({ declarations, usages: usages.filter(item => !isLeft(left, item)), name, next, isStatic: member?.isStatic === true, parameters, lambdas: others.lambdas, references: named.list }); return named.isShort ? { ...made, conflicts: [...made.conflicts, `Not every method reference was checked for '${name}'.`] } : made; };
+      const { declarations, lambdas, references: others, isShort } = family, parameters = member?.parameters.map(item => found.text.slice(...item.name)) ?? []; also = declarations.slice(1);
+      build = left => { const made = R.invertMethod({ declarations, usages: usages.filter(item => !isLeft(left, item)), name, next, isStatic: member?.isStatic === true, parameters, lambdas, references: others }); return isShort ? { ...made, conflicts: [...made.conflicts, `Not every method reference was checked for '${name}'.`] } : made; };
     } else if (kind === 'parameter') {
       const method = file.parts.find(node => node.type === 'method' && node.parameters.some(item => item.name?.[0] === found.offset));
       if (!method?.name) throw new Hint('A parameter of a lambda can\'t be inverted.');
@@ -249,7 +257,7 @@ function createMethodWindows(tools, shown, classes) {
     return { list };
   }
 
-  return { invertBoolean: invert, makeInstance, makeStatic, meaningOf };
+  return { invertBoolean: invert, makeInstance, makeStatic, asPlace, below, familyOf, fromAbove, fromBase, here, isLeft, meaningOf, overriding, placesOf, planOf };
 }
 
 module.exports = { createMethodWindows };
