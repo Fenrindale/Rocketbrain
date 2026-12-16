@@ -29,6 +29,7 @@ const { resolveGradleImportJdk, inspectJdk } = require('./gradle-runtime-compat'
 const { compactJavaDefinitionHover } = require('./definition-hover');
 const { inspectLocalDefinition, registerLocalDefinitionHover } = require('./local-definition');
 const { definitionFeedback, clearsDefinitionFeedback } = require('./definition-feedback');
+const { definitionPoint } = require('./navigation-symbols');
 const { createDefinitionTransportTrace } = require('./definition-transport-trace');
 const { formatJavaNavigationTrace } = require('./navigation-diagnostics');
 const { createProjectAnalysisMonitor } = require('./project-analysis-core');
@@ -690,7 +691,8 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
               }
               try {
                 trace?.mark('provider-await');
-                const result = await provide(document, position, token);
+                const point = definitionPoint(document.lineAt?.(position.line)?.text ?? '', position);
+                const result = await provide(document, point === position ? position : new vscode.Position(point.line, point.character), token);
                 trace?.mark('provider-returned');
                 reportDefinitionPhase(result && (!Array.isArray(result) || result.length) ? 'jdt-result' : 'jdt-empty');
                 return result;
@@ -1168,10 +1170,20 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
     if(client!==server||!vscode.workspace.isTrusted||cancellation?.isCancellationRequested) {
       throw Error('Java navigation changed or was cancelled while waiting for project indexing.');
     }
-    const parameters=kind==='super'?{type:'superImplementation',position}:position;
+    const document=['declaration','implementation'].includes(kind)?vscode.workspace.textDocuments?.find(item=>!item.isClosed&&item.uri.toString()===position?.textDocument?.uri):undefined;
+    const place=document?.lineAt?{...position,position:definitionPoint(document.lineAt(position.position.line).text,position.position)}:position;
+    const parameters=kind==='super'?{type:'superImplementation',position}:place;
     const locations=await server.sendRequest(methods[kind],parameters,...(cancellation?[cancellation]:[]));
     if(client!==server||!vscode.workspace.isTrusted)throw Error('The Java language server changed during navigation.');
     return locations;
+  };
+  api.hierarchy=async(method,params,cancellation)=>{
+    if(!['textDocument/prepareTypeHierarchy','typeHierarchy/supertypes','typeHierarchy/subtypes','textDocument/prepareCallHierarchy','callHierarchy/incomingCalls'].includes(method))throw Error('Choose a supported Java hierarchy request.');
+    await api.start();
+    const server=client;
+    if(!vscode.workspace.isTrusted||!server||state.state!=='running')throw Error('Start the independent Java language server in a trusted workspace.');
+    if(!await definitionReadiness?.wait(cancellation))throw Error('Java project indexing has not finished. Check Rocketbrain Java status and try again.');
+    return server.sendRequest(method,params,...(cancellation?[cancellation]:[]));
   };
   api.completionProposals=async(position,cancellation)=>{
     const server=client;

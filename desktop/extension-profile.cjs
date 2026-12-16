@@ -115,6 +115,9 @@ function applyDesktopExtensionProfile(manifest) {
       ...existing.filter(view => view.id !== viewId)
     ];
   }
+  // The workbench draws the Hierarchy window; outside the desktop app there is a tree of the editor's own.
+  contributions.viewsContainers.secondarySidebar = [{ id: 'rocketbrain-hierarchy', title: 'Hierarchy', icon: 'media/rocketbrain.svg' }];
+  contributions.views['rocketbrain-hierarchy'] = [{ id: 'rocketbrain.java.hierarchy', name: 'Hierarchy', when: 'rocketbrain.workspaceMode != datagrip' }];
   contributions.keybindings = (contributions.keybindings || []).filter(desktopKeybinding);
   contributions.menus = Object.fromEntries(Object.entries(contributions.menus || {})
     .map(([id, entries]) => [id, entries.flatMap(desktopMenuEntry).filter(findResultsEntry).flatMap(entry => id === 'view/title' ? databaseExplorerTitle(entry) : [entry])])

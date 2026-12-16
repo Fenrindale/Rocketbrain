@@ -1767,7 +1767,7 @@ test('Java project Recent Files uses real editor history, skips stale files, and
   assert.equal(lists()[1].children[1].attributes.get('aria-selected'), 'true', 'the previous file is selected initially');
   assert.equal(popup().children.at(-1).title, '/project/src');
   // Find, Run, Debug and Build are there only while they have a button, and Commit only with a Git repository.
-  assert.deepEqual(names(lists()[0]), ['Project', 'Terminal', 'Problems', 'Structure', 'Services', 'Version Control', 'Bookmarks',
+  assert.deepEqual(names(lists()[0]), ['Terminal', 'Project', 'Problems', 'Structure', 'Services', 'Version Control', 'Bookmarks',
     'Notifications', 'TODO', 'Recent Locations']);
   key('p'); key('p');
   assert.deepEqual(names(lists()[1]), ['App.java'], 'typed letters keep the files that have them');
@@ -6300,7 +6300,9 @@ test('IDEA right Database Explorer opens its tree, closes, and restores independ
   const explorer = workbench.javaRightTools.children.find(child =>
     child.attributes.get('aria-label') === 'Database Explorer');
   assert.deepEqual(workbench.javaRightTools.children.map(child => child.attributes.get('aria-label')),
-    ['Notifications', 'Database Explorer', 'Maven', 'Gradle']);
+    ['Notifications', 'Hierarchy', 'Database Explorer', 'Maven', 'Gradle']);
+  // Hierarchy has no button before it was opened.
+  assert.equal(workbench.javaRightTools.children[1].hidden, true);
   assert.equal(workbench.kinds.get('workbench.view.extension.rocketbrain-database'), 2);
   assert.equal(workbench.visible.has(2), false);
   explorer.click(); await flush();

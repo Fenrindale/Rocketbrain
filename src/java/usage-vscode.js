@@ -592,7 +592,7 @@ function createUsageSearch(vscode,java,progress,state) {
     return report;
   }
 
-  return {inspect,reveal,choose,showSettings:() => showSettings(),showRecent,showPopup,resultsView,popup,
+  return {inspect,reveal,choose,describe,showSettings:() => showSettings(),showRecent,showPopup,resultsView,popup,
     dispose(){disposed=true;popup?.dispose();resultsView?.dispose();}};
 }
 

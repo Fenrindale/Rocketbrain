@@ -130,4 +130,4 @@ function usageHeading(target, chosen) {
   return upper(words.length < 3 ? words.join(' or ') : `${words.slice(0, -1).join(', ')}, or ${words.at(-1)}`);
 }
 
-module.exports = { chosenBoxes, declaredAt, offsetAt, parameterAt, pointAt, savedBoxes, typeWordAt, unknownTarget, usageBoxes, usageHeading };
+module.exports = { chosenBoxes, declaredAt, offsetAt, packageOf, parameterAt, pointAt, savedBoxes, typeWordAt, unknownTarget, usageBoxes, usageHeading };

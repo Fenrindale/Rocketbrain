@@ -163,9 +163,12 @@ test('Desktop projection preserves Java, database, navigation, settings and upda
   expectedViews['rocketbrain-database'].find(view => view.id === 'rocketbrain.schemaCatalog').when = 'false';
   delete expectedViews['rocketbrain-java-run'];
   delete expectedViews['rocketbrain-java-services'];
-  const { 'rocketbrain-java-run': run, 'rocketbrain-java-services': services,
+  const { 'rocketbrain-java-run': run, 'rocketbrain-java-services': services, 'rocketbrain-hierarchy': hierarchy,
     ...sharedViews } = contributes.views;
   assert.ok(run && services);
+  // The Hierarchy window stands on the right in IntelliJ IDEA. DataGrip has none.
+  assert.deepEqual(contributes.viewsContainers.secondarySidebar.map(container => [container.id, container.title]), [['rocketbrain-hierarchy', 'Hierarchy']]);
+  assert.deepEqual(hierarchy.map(view => [view.id, view.when]), [['rocketbrain.java.hierarchy', 'rocketbrain.workspaceMode != datagrip']]);
   assert.deepEqual(sharedViews, expectedViews);
   assert.deepEqual(contributes.views.rocketbrain.map(view => view.id), ['rocketbrain.project']);
   assert.deepEqual(contributes.views['rocketbrain-database'].map(view => view.id),

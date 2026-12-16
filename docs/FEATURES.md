@@ -1,5 +1,6 @@
 # 기능별 현재 상태
 
+- **Desktop 0.319.0 Hierarchy 창**: Java의 Type, Call, Method Hierarchy가 IntelliJ IDEA의 Hierarchy 창에 나무로 열린다. 부르는 곳과 부르는 것, 위아래 클래스, 한 메서드를 나누어 갖는 클래스를 보고 소스로 간다. Git, Find, Build, Hierarchy 창의 나무에서 글자를 쳐서 행을 찾는다. Switcher의 목록과 키가 원본의 규칙을 따른다. 설치본 확인 전. [기록과 검증](desktop-03190-hierarchy.md).
 - **Desktop 0.318.0 표 옆의 칸, Find Usages 창, Unwrap/Remove**: 데이터베이스의 표 옆에 DataGrip의 Record, Value, Aggregates 칸이 열리고, 행과 값을 거기서 고친다. Java의 Find Usages는 찾을 것과 범위를 고르는 창이 있고 결과가 쓰인 방식으로 나뉜다. 파일 안의 사용처를 강조하고, Unwrap/Remove가 코드의 바깥 틀만 벗긴다. 설치본에서 옆 칸, Find Usages, 강조, Unwrap을 눌러 확인했다. [기록과 검증](desktop-03180-side-panel-usages.md).
 - **Desktop 0.317.0 Build 창, 결과 표의 선택과 비교, 매크로**: Java 빌드의 결과가 IntelliJ IDEA의 Build 창에 파일과 메시지로 나온다. 데이터베이스의 표에서 셀, 행, 열을 마우스와 키로 여러 개 고르고, 고른 셀의 합계와 자리가 상태 표시줄에 나온다. 셀에서 글자를 치면 바로 고치고 Tab과 화살표로 옮겨 간다. Compare Data는 두 결과를 나란히 비교하고, Export Data 창과 Execute to File은 결과를 파일로 쓴다. 편집기의 키 입력을 매크로로 기록한다. 설치본에서 빌드, 셀 고치기, 비교, 내보내기, 매크로를 눌러 확인했다. [기록과 검증](desktop-03170-build-window.md).
 - **Desktop 0.316.0 Local History와 SQL 스크립트 실행**: 파일의 앞 내용을 이 PC에 남기고 IntelliJ IDEA의 Local History 창으로 본다. 파일, 폴더, 프로젝트, 선택한 줄의 기록을 비교하고 되돌리고 패치로 만들 수 있다. Run SQL Script…는 데이터를 바꾸는 스크립트와 덤프 파일을 MySQL, MariaDB, SQLite, JDBC 소스에서 실행하고 문장마다 결과를 Run 창에 적는다. 설치본에서 기록 창과 스크립트 실행을 눌러 확인했다. [기록과 검증](desktop-03160-local-history.md).

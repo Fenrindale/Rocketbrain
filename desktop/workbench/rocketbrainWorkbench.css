@@ -8883,6 +8883,9 @@
 
 .monaco-workbench.rb-workbench .rb-gitw-tabs > .rb-terminal-tab:not(:has(> button)) { padding: 0 9px; }
 .monaco-workbench.rb-workbench .rb-gitw-tabs > .rb-terminal-tab > .rb-terminal-tab-close { visibility: visible !important; }
+/* Without room for all tabs the others give way first. */
+.monaco-workbench.rb-workbench .rb-gitw-tabs > .rb-terminal-tab > span:first-child { overflow: hidden; text-overflow: ellipsis; }
+.monaco-workbench.rb-workbench .rb-gitw-tabs > .rb-terminal-tab:not(.rb-selected) { flex-shrink: 8; }
 
 /* Branches popup of the title bar: 375 wide, rows 24. */
 .monaco-workbench.rb-workbench .rb-gitb { position: fixed; z-index: 2600; display: flex; flex-direction: column; box-sizing: border-box; width: 375px; padding-bottom: 10px; border: 1px solid var(--vscode-menu-border, var(--rb-border)); border-radius: 8px; background: var(--vscode-menu-background, var(--vscode-editorWidget-background)); color: var(--vscode-foreground); box-shadow: 0 8px 26px rgba(0, 0, 0, .45); font-size: 13px; -webkit-app-region: no-drag; }
@@ -9668,3 +9671,32 @@
 /* Without a fix there is nothing below the message, and after F2 the documentation of the name stays away. */
 .monaco-workbench .monaco-hover .hover-row.status-bar:not(:has(.action-container)) { display: none; }
 .monaco-workbench.rb-problem-tip .monaco-hover .hover-row:not(.status-bar):not(:has(> .marker)) { display: none; }
+/* The Hierarchy tool window (rocketbrainHierarchyWindow.ts). */
+.monaco-workbench.rb-workbench .part:is(.sidebar, .auxiliarybar).rb-terminal-header > .composite.title > .title-label { flex: none; }
+.monaco-workbench.rb-workbench .part:is(.sidebar, .auxiliarybar).rb-terminal-header > .composite.title > .rb-terminal-tabs { margin-left: 8px; }
+.monaco-workbench.rb-workbench .rb-hw > .rb-hw-tab { display: flex; flex-direction: column; }
+.monaco-workbench.rb-workbench .rb-hw-bar { flex: none; display: flex; flex-wrap: wrap; align-items: center; box-sizing: border-box; min-height: 36px; padding: 5px 9px; white-space: nowrap; }
+.monaco-workbench.rb-workbench .rb-hw-label { margin: 0 4px 0 5px; }
+.monaco-workbench.rb-workbench .rb-hw-scope { flex: none; display: inline-flex; align-items: center; gap: 5px; box-sizing: border-box; height: 23px; margin-right: 4px; padding: 0 5px 0 8px; border: 1px solid var(--vscode-input-border, var(--rb-border)); border-radius: 4px; background: transparent; cursor: pointer; }
+.monaco-workbench.rb-workbench .rb-hw-scope:hover { background: var(--vscode-toolbar-hoverBackground); }
+.monaco-workbench.rb-workbench .rb-hw-scope:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
+.monaco-workbench.rb-workbench .rb-hw-scope > .codicon { font-size: 12px; }
+.monaco-workbench.rb-workbench .rb-hw .rb-gitw-tree { padding-top: 3px; }
+.monaco-workbench.rb-workbench .rb-hw .rb-gitw-twisty { height: 16px; margin-right: 2px; }
+.monaco-workbench.rb-workbench .rb-hw-place { color: var(--vscode-descriptionForeground); }
+.monaco-workbench.rb-workbench .rb-gitw-tree:focus > .rb-gitw-row[aria-selected="true"] .rb-hw-place { color: inherit; opacity: .75; }
+.monaco-workbench.rb-workbench .rb-hw-note .rb-gitw-text { color: var(--vscode-descriptionForeground); }
+/* Before the icon of a row: whether the type holds the method, and a star for the element that the tree is about. */
+.monaco-workbench.rb-workbench .rb-hw-row:is(.rb-hw-base, .rb-hw-defined, .rb-hw-inherited, .rb-hw-missing) > .rb-gitw-icon { position: relative; margin-left: 9px; }
+.monaco-workbench.rb-workbench .rb-hw-row.rb-hw-base:is(.rb-hw-defined, .rb-hw-inherited, .rb-hw-missing) > .rb-gitw-icon { margin-left: 18px; }
+.monaco-workbench.rb-workbench .rb-hw-base > .rb-gitw-icon::after { content: '*'; position: absolute; left: -9px; top: 1px; color: var(--vscode-foreground); font: 700 14px/16px var(--vscode-font-family, sans-serif); }
+.monaco-workbench.rb-workbench .rb-hw-row:is(.rb-hw-defined, .rb-hw-inherited, .rb-hw-missing) > .rb-gitw-twisty { position: relative; }
+.monaco-workbench.rb-workbench .rb-hw-row:is(.rb-hw-defined, .rb-hw-inherited, .rb-hw-missing) > .rb-gitw-twisty::after { position: absolute; left: 16px; top: -2px; font: 900 15px/16px var(--vscode-font-family, sans-serif); }
+.monaco-workbench.rb-workbench .rb-hw-legend { flex: none; padding: 4px 8px 5px; }
+.monaco-workbench.rb-workbench .rb-hw-legend > div { display: flex; min-height: 20px; line-height: 20px; }
+.monaco-workbench.rb-workbench .rb-hw-legend .rb-gitw-icon { width: 12px; margin-right: 6px; font-size: 15px; font-weight: 900; }
+.monaco-workbench.rb-workbench .rb-hw-defined > .rb-gitw-twisty::after, .monaco-workbench.rb-workbench .rb-hw-legend > .rb-hw-defined > .rb-gitw-icon::after { content: '+'; color: var(--vscode-charts-green, #4caf50); }
+.monaco-workbench.rb-workbench .rb-hw-inherited > .rb-gitw-twisty::after, .monaco-workbench.rb-workbench .rb-hw-legend > .rb-hw-inherited > .rb-gitw-icon::after { content: '\2212'; color: var(--vscode-charts-red, #db5c5c); }
+.monaco-workbench.rb-workbench .rb-hw-missing > .rb-gitw-twisty::after, .monaco-workbench.rb-workbench .rb-hw-legend > .rb-hw-missing > .rb-gitw-icon::after { content: '!'; color: var(--vscode-charts-red, #db5c5c); }
+.monaco-workbench.rb-workbench .rb-hw-export-body { display: flex; flex-direction: column; gap: 8px; }
+.monaco-workbench.rb-workbench .rb-hw-export { flex: 1 1 0; box-sizing: border-box; width: 100%; min-height: 0; padding: 6px 8px; resize: none; font-family: var(--monaco-monospace-font, monospace); white-space: pre; }

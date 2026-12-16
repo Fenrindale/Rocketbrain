@@ -121,6 +121,7 @@ const toolWindowMenus: Record<'java' | 'database', Record<string, RecordedMenus>
 			'Show Services Tree', 'Configure Services Tool Window', 'Double Click to Run Configuration'), undefined, true),
 		Notifications: recorded(['Find…', '-', 'Clear All Notifications', 'Mark All Notifications as Read', '-']),
 		Bookmarks: bookmarks,
+		Hierarchy: recorded(['Speed Search', '-', 'Close All'], undefined, true),
 		Maven: recorded(treeRows('Group Modules', 'Show Ignored Projects', 'Show Basic Phases Only', 'Always Show ArtifactId',
 			'Maven tool window: Show project version next to name'), undefined, true),
 	},
@@ -168,7 +169,7 @@ const toolWindowMenuCommands: Record<string, Record<string, string>> = {
 	'Version Control': { 'Close Tab': 'rocketbrain.desktop.gitTab.close', 'Close All Tabs': 'rocketbrain.desktop.gitTab.closeAll', 'Close All': 'rocketbrain.desktop.gitTab.closeAll',
 		'Close Other Tabs': 'rocketbrain.desktop.gitTab.closeOthers', 'Select Next Tab': 'rocketbrain.desktop.gitTab.next', 'Select Previous Tab': 'rocketbrain.desktop.gitTab.previous',
 		'Show List of Tabs': 'rocketbrain.desktop.gitTab.list' },
-	Run: runTabCommands('run'), Debug: runTabCommands('debug'),
+	Run: runTabCommands('run'), Debug: runTabCommands('debug'), Hierarchy: { 'Close All': 'rocketbrain.desktop.hierarchy.closeAll' },
 	'Database Output': { 'Close All': 'rocketbrain.results.closeAllTabs', 'Group Tabs': 'rocketbrain.results.toggleGroupTabs' },
 };
 // The outline keeps Follow Cursor in its own view; the workbench answers this key from there.
@@ -471,7 +472,7 @@ export function showRecordedMenu(root: HTMLElement, point: { x: number; y: numbe
 				submenu.hidden = true;
 				submenus.push(submenu);
 				fill(submenu, entry.rows);
-				item.setAttribute('aria-haspopup', 'menu');
+				item.setAttribute('aria-haspopup', 'menu'); item.disabled = !entry.rows.length;
 				const open = () => { showSubmenu(submenu); focusToolWindowMenu(submenu); };
 				item.addEventListener('click', open);
 				item.addEventListener('mouseenter', () => showSubmenu(submenu));
@@ -500,7 +501,7 @@ export function showRecordedMenu(root: HTMLElement, point: { x: number; y: numbe
 // IntelliJ IDEA puts Run, Debug, Find and similar tool windows on the tool window bar only after they were first
 // opened in the project, and shows Commit, Maven and Gradle only in projects that use Git, Maven or Gradle. Bookmarks joins
 // the left bar below Structure once opened, and TODO the top of the lower left group (orig-idea/todo-toolwindow-hidden-0281.png).
-export const toolWindowsShownOnUse: readonly string[] = ['Run', 'Debug', 'Build', 'Find', 'Documentation', 'Bookmarks', 'TODO'];
+export const toolWindowsShownOnUse: readonly string[] = ['Run', 'Debug', 'Build', 'Find', 'Documentation', 'Bookmarks', 'TODO', 'Hierarchy'];
 const toolWindowProjectKeys: Readonly<Record<string, string>> = {
 	Commit: 'gitOpenRepositoryCount', Maven: 'rocketbrain.mavenProject', Gradle: 'rocketbrain.gradleProject',
 };
@@ -555,15 +556,17 @@ export function writeUsedToolWindows(raw: string | null | undefined, workspace: 
 	const entries: [string, unknown][] = [...Object.entries(saved), [workspace, [...used]]];
 	return JSON.stringify(Object.fromEntries(entries.slice(-50)));
 }
-// The Switcher's tool windows and their mnemonic keys, in the order IntelliJ IDEA 2026.3 and DataGrip 2026.3 list them.
-export const switcherToolKeys: Readonly<Record<'java' | 'database', readonly (readonly [string, string])[]>> = {
-	java: [['Terminal', '0'], ['Project', '1'], ['Agent Sessions', '2'], ['Problems', '6'], ['Structure', '7'], ['Services', '8'],
-		['Version Control', '9'], ['Bookmarks', 'B'], ['Coverage', 'C'], ['Endpoints', 'E'], ['Gradle', 'G'], ['Maven', 'M'],
-		['Notifications', 'N'], ['TODO', 'T']],
-	database: [['Terminal', '0'], ['Database Explorer', '1'], ['Agent Sessions', '2'], ['Files', '4'], ['Problems', '6'],
-		['Structure', '7'], ['Database Output', '8'], ['Version Control', '9'], ['Bookmarks', 'B'], ['Coverage', 'C'],
-		['Database Changes', 'D'], ['Notifications', 'N'], ['Services', 'S'], ['TODO', 'T']],
-};
+// The keys of the tool windows in the Switcher of IntelliJ IDEA 2026.3 and DataGrip 2026.3: the digit of an Alt shortcut, then the first
+// letter for the first name that begins with it, and for the others the digits that are left (orig-idea, with and without Find, Build
+// and Hierarchy on the bars). The lists of both products stand in the order of these keys.
+export function switcherKeys(tools: readonly { label: string; shortcut?: string }[]): Map<string, string> {
+	const keys = new Map<string, string>(), taken = new Set<string>(), give = (label: string, key: string) => { keys.set(label, key); taken.add(key); }, left: string[] = [];
+	for (const { label, shortcut } of tools) { const digit = /^Alt\+(\d)$/.exec(shortcut ?? '')?.[1]; if (digit && !taken.has(digit)) give(label, digit); else left.push(label); }
+	const late: string[] = [];
+	for (const label of left.sort((a, b) => a < b ? -1 : 1)) { const letter = label[0].toUpperCase(); if (taken.has(letter)) late.push(label); else give(label, letter); }
+	for (const label of late) { const digit = [...'0123456789'].find(item => !taken.has(item)); if (digit) give(label, digit); }
+	return keys;
+}
 export interface SwitcherRow { label: string; icon: string; key?: string; shortcut?: string; detail?: string; open(): unknown; openToSide?(): unknown }
 // The Switcher: tool windows with their mnemonic keys on the left, recent files on the right and the selected entry's
 // location at the bottom. Arrows move, Left and Right change list, a mnemonic key opens its tool window, Enter opens the

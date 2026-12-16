@@ -384,6 +384,7 @@ const newBindings = [
   ['ctrl+u', 'rocketbrain.java.goToSuperMethod', editorJava + ' && editorLangId == java && isWorkspaceTrusted'],
   ['ctrl+h', 'rocketbrain.java.typeHierarchy', javaHierarchy],
   ['ctrl+alt+h', 'rocketbrain.java.callHierarchy', javaHierarchy],
+  ['ctrl+shift+h', 'rocketbrain.java.methodHierarchy', javaHierarchy],
   ['ctrl+shift+t', 'rocketbrain.java.goToTest', editorJava + ' && editorLangId == java && isWorkspaceTrusted'],
   ['alt+insert', 'rocketbrain.java.generateMembers', editableJava],
   ['ctrl+i', 'rocketbrain.java.implementMethods', javaRefactoring],

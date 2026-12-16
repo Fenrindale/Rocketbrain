@@ -1012,10 +1012,13 @@ body[data-grid-alternate-rows="true"] #grid tbody tr.result-row-alternate:not(:h
 [data-place="bottom"] > #result-side-panel { flex-basis: var(--side-height, 120px); border-inline-start: 0; border-top: 1px solid var(--vscode-panel-border); }
 #side-panel-sash { position: absolute; z-index: 2; inset: 0 auto 0 -3px; width: 6px; cursor: ew-resize; touch-action: none; }
 [data-place="bottom"] #side-panel-sash { inset: -3px 0 auto 0; width: auto; height: 6px; cursor: ns-resize; }
-#side-panel-head { display: flex; flex: 0 0 34px; align-items: center; gap: 1px; padding: 0 8px 0 6px; overflow: hidden; border-bottom: 1px solid var(--vscode-panel-border); }
-#side-panel-head nav { display: flex; flex: 1 0 auto; gap: 8px; }
+#side-panel-head { container-type: inline-size; display: flex; flex: 0 0 34px; align-items: center; gap: 1px; padding: 0 8px 0 6px; overflow: hidden; border-bottom: 1px solid var(--vscode-panel-border); }
+#side-panel-head nav { display: flex; flex: 1 1 0; gap: clamp(0px, 1cqi, 8px); min-width: 0; overflow: hidden; }
 #side-panel-head button { margin: 0; border: 1px solid transparent; border-radius: 4px; background: transparent; color: var(--vscode-foreground); }
-#side-panel-head [role="tab"] { padding: 3px 8px; font: inherit; white-space: nowrap; }
+#side-panel-head [role="tab"] { flex: 0 1 auto; min-width: 24px; overflow: hidden; padding: 3px 8px; font: inherit; white-space: nowrap; text-overflow: ellipsis; }
+#side-panel-head [role="tab"][aria-selected="true"] { flex-shrink: 0; }
+/* With the two buttons of Value the tabs of a narrow panel stand closer together. */
+@container (max-width: 330px) { #side-panel-head [role="tab"] { padding: 3px 5px; } #side-panel-head .side-panel-tool { flex-basis: 23px; } #side-panel-head .side-panel-line { margin: 0 2px; } }
 #side-panel-head [role="tab"][aria-selected="true"] { background: var(--vscode-toolbar-activeBackground, var(--vscode-toolbar-hoverBackground)); border-color: var(--vscode-panel-border); }
 #side-panel-head:focus-within [role="tab"][aria-selected="true"] { border-color: var(--vscode-focusBorder); }
 #side-panel-head .side-panel-tool { flex: 0 0 26px; height: 24px; padding: 0; line-height: 22px; text-align: center; }

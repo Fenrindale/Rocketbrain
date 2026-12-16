@@ -6,6 +6,7 @@ const {createHash}=require('node:crypto');
 const { workspaceDependencyGraph, verifyDependencyLink, localUri, check } = require('./dependency-workspace');
 const { createSymbolNavigation } = require('./navigation-symbols');
 const { createUsageSearch } = require('./usage-vscode');
+const { createHierarchy } = require('./hierarchy-vscode');
 const { createTestNavigation } = require('./test-navigation');
 const { COMMAND: copyReference, createCopyReference } = require('./copy-reference');
 
@@ -13,6 +14,7 @@ const COMMANDS = Object.freeze({
   graph: 'rocketbrain.java.dependencyGraph',
   call: 'rocketbrain.java.callHierarchy',
   type: 'rocketbrain.java.typeHierarchy',
+  method: 'rocketbrain.java.methodHierarchy',
   symbols: 'rocketbrain.java.navigateSymbol',
   super: 'rocketbrain.java.goToSuperMethod',
   test: 'rocketbrain.java.goToTest',
@@ -131,7 +133,7 @@ function registerJavaNavigation(context, vscode, { java, inspectCopyReference, d
   const storagePath=(context.storageUri||context.globalStorageUri)?.fsPath;
   const analyzeDependencies=options=>workspaceDependencyGraph(vscode,java,{...options,storagePath});
 
-  async function openSource(reference, { allowClassFile = false, expectedHash } = {}) {
+  async function openSource(reference, { allowClassFile = false, expectedHash, preserveFocus = false, viewColumn } = {}) {
     check(vscode);
     const uri = vscode.Uri.parse(reference.uri);
     if (!(localUri(uri) && vscode.workspace.getWorkspaceFolder(uri)) && !(allowClassFile && uri.scheme === 'jdt')) {
@@ -157,7 +159,7 @@ function registerJavaNavigation(context, vscode, { java, inspectCopyReference, d
         throw Error('The reviewed dependency source range changed. Inspect dependencies again.');
       }
     }
-    return vscode.window.showTextDocument(doc, { selection, preview: true, preserveFocus: false });
+    return vscode.window.showTextDocument(doc, { selection, preview: true, preserveFocus, ...(viewColumn && { viewColumn }) });
   }
 
   async function revealDependency(report,reference,{cancellation}={}) {
@@ -352,10 +354,13 @@ function registerJavaNavigation(context, vscode, { java, inspectCopyReference, d
   }
   const symbols = createSymbolNavigation(vscode,java,progress);
   const usages = createUsageSearch(vscode,java,progress,context.globalState);
+  // The desktop app draws the Hierarchy window itself.
+  const hierarchy = desktop ? createHierarchy(vscode, java, { describe: usages.describe, openSource }) : undefined;
   const subscriptions = [
     register(COMMANDS.graph, showDependencies),
-    register(COMMANDS.call, () => chooseHierarchy('call')),
-    register(COMMANDS.type, () => chooseHierarchy('type')),
+    register(COMMANDS.call, () => hierarchy ? hierarchy.choose('call') : chooseHierarchy('call')),
+    register(COMMANDS.type, () => hierarchy ? hierarchy.choose('type') : chooseHierarchy('type')),
+    ...(hierarchy ? [register(COMMANDS.method, () => hierarchy.choose('method'))] : []),
     register(COMMANDS.symbols, () => symbols.choose()),
     register(COMMANDS.super, () => symbols.choose('super')),
     register(COMMANDS.test, createTestNavigation(vscode, java, { canCreateTest: desktop })),
@@ -366,12 +371,13 @@ function registerJavaNavigation(context, vscode, { java, inspectCopyReference, d
   ];
   return {
     analyzeDependencies,revealDependency,inspectHierarchy: inspect, openSource, showHierarchyTree,
-    inspectSymbol: symbols.inspect, revealSymbol: symbols.reveal,findUsages:usages.inspect,revealUsage:usages.reveal,
+    hierarchy, inspectSymbol: symbols.inspect, revealSymbol: symbols.reveal,findUsages:usages.inspect,revealUsage:usages.reveal,
     dispose() {
       if (disposed) return;
       disposed = true;
       symbols.dispose();
       usages.dispose();
+      hierarchy?.dispose();
       for (const subscription of subscriptions) subscription.dispose();
     }
   };

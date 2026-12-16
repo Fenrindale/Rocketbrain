@@ -70,7 +70,7 @@ import type { HomeRecentGroup } from './rocketbrainHomeRecentGroups.js';
 import { homeProjectIconMaxFileBytes, homeProjectIconMaxDataUrlLength, homeProjectIconMaxSaved,
 	homeProjectIconPngPattern, readHomeRecentIcons } from './rocketbrainHomeRecentIcons.js';
 import { readUsedToolWindows, structureFollowsCursorKey, structureSingleClickKey, toolWindowBarStateKeys, placeToolWindowButtons, updateToolWindowBarButtons, usedToolWindowsStorageKey, writeUsedToolWindows,
-	arrangeToolWindowMenu, arrangeToolWindowRows, showSwitcher, switcherToolKeys, captureToolWindowLayouts, focusToolWindowMenu, keepClearOfRightToolWindowBar, setTitleInView, showRecordedMenu, statusBarWidgetEntries, statusBarWidgetRows, projectOptionRows, projectToolWindowViewModes, readToolWindowLayouts, toolWindowMenuFor, toolWindowMenuItems, structureViewOptions } from './rocketbrainToolWindowLayouts.js';
+	arrangeToolWindowMenu, arrangeToolWindowRows, showSwitcher, switcherKeys, captureToolWindowLayouts, focusToolWindowMenu, keepClearOfRightToolWindowBar, setTitleInView, showRecordedMenu, statusBarWidgetEntries, statusBarWidgetRows, projectOptionRows, projectToolWindowViewModes, readToolWindowLayouts, toolWindowMenuFor, toolWindowMenuItems, structureViewOptions } from './rocketbrainToolWindowLayouts.js';
 import type { RecordedMenuEntry, StructureSort, SwitcherRow, ToolWindowLayouts, ToolWindowMenuPlace, ToolWindowViewMode } from './rocketbrainToolWindowLayouts.js';
 import { openCloneRepositoryDialog } from './rocketbrainCloneRepository.js';
 import { filePathRows, reformatFileCommands, showFilePathPopup, showReformatFileDialog } from './rocketbrainFileActions.js';
@@ -78,7 +78,7 @@ import type { FileActionsHost } from './rocketbrainFileActions.js';
 import { showEditorConfigDialog, showNewListPopup, showNewNamePopup, showRefusalDialog, showResourceBundleDialog, validLocale, validNewList, validNewName } from './rocketbrainNewElement.js';
 import type { NewListRequest, NewNameAnswer, NewNameRequest } from './rocketbrainNewElement.js';
 import { connectProjectDialogs } from './rocketbrainProjectDialogs.js';
-import { keepDialogFocus } from './rocketbrainGitDialogs.js';
+import { keepDialogFocus, openTreeSearch } from './rocketbrainGitDialogs.js';
 import { connectDatabaseDialogs } from './rocketbrainDatabaseDialogs.js';
 import { connectTableEditor, type TableEditorWorkbench } from './rocketbrainTableEditor.js';
 import { connectDataTransfer } from './rocketbrainDataTransfer.js';
@@ -90,6 +90,7 @@ import type { RunWidgetHost, RunWidgetState } from './rocketbrainRunWidget.js';
 import { connectGit } from './rocketbrainGitBranches.js';
 import { connectFind } from './rocketbrainFindConnect.js';
 import { connectBuild } from './rocketbrainBuildWindow.js';
+import { connectHierarchy } from './rocketbrainHierarchyWindow.js';
 import { connectMacros } from './rocketbrainMacros.js';
 import { connectStatusWidgets } from './rocketbrainStatusWidgets.js';
 import { connectMenuCommands } from './rocketbrainMenuCommands.js';
@@ -544,6 +545,8 @@ const gitLogContainer = 'workbench.view.extension.rocketbrain-git-log';
 const findContainer = 'workbench.view.extension.rocketbrain-find-panel';
 const buildContainer = 'workbench.view.extension.rocketbrain-build-panel';
 const buildView = 'rocketbrain.java.buildOutput';
+const hierarchyContainer = 'workbench.view.extension.rocketbrain-hierarchy';
+const hierarchyView = 'rocketbrain.java.hierarchy';
 const gitCommitContainer = 'workbench.view.extension.rocketbrain-git-commit';
 const infrastructureContainer = 'workbench.view.extension.rocketbrain-infrastructure';
 const filesContainer = 'workbench.view.extension.rocketbrain-database-files';
@@ -591,7 +594,7 @@ const toolWindowLocations = {
 	[Parts.PANEL_PART]: ViewContainerLocation.Panel,
 };
 const notificationsContainer = 'workbench.view.extension.rocketbrain-db-notifications';
-const layoutContainerIds = [projectContainer, databaseContainer, javaToolsContainer, mavenContainer, gradleContainer, javaRunContainer,
+const layoutContainerIds = [projectContainer, databaseContainer, javaToolsContainer, mavenContainer, gradleContainer, hierarchyContainer, javaRunContainer,
 	javaDebugContainer, documentationContainer, dbDocumentationContainer, todoContainer, gitLogContainer, gitCommitContainer, infrastructureContainer,
 	filesContainer, debugContainer, resultsContainer, sourceControlContainer];
 const layoutViewIds = ['outline', databaseFilesView, 'rocketbrain.bookmarks.view', 'workbench.panel.output',
@@ -1869,6 +1872,7 @@ class RocketbrainWorkbench {
 			{ label: 'Find Usages', icon: 'references', category: 'Navigate', command: 'rocketbrain.java.findUsages', enabled: javaEditor },
 			{ label: 'Call Hierarchy', icon: 'list-tree', category: 'Navigate', command: 'rocketbrain.java.callHierarchy', enabled: javaEditor },
 			{ label: 'Type Hierarchy', icon: 'symbol-class', category: 'Navigate', command: 'rocketbrain.java.typeHierarchy', enabled: javaEditor },
+			{ label: 'Method Hierarchy', icon: 'type-hierarchy', category: 'Navigate', command: 'rocketbrain.java.methodHierarchy', enabled: javaEditor },
 			{ label: 'File Structure', icon: 'symbol-method', category: 'Navigate', command: 'rocketbrain.java.fileStructure', enabled: javaEditor },
 			{ label: 'Go to Test', icon: 'beaker', category: 'Test', command: 'rocketbrain.java.goToTest', enabled: javaEditor },
 			{ label: 'Create Test', icon: 'new-file', category: 'Test', command: 'rocketbrain.java.createTest', enabled: javaEditor },
@@ -2046,9 +2050,12 @@ class RocketbrainWorkbench {
 		const notificationsTool = this.toolWindow('Notifications', 'bell', notificationsContainer, Parts.AUXILIARYBAR_PART, 'container');
 		// Both products open Bookmarks on the left from View > Tool Windows, More and the Switcher.
 		const bookmarksTool = this.toolWindow('Bookmarks', 'bookmark', 'rocketbrain.bookmarks.view', Parts.SIDEBAR_PART);
+		// The hierarchy opens on the right, its button directly below Notifications (orig-idea/pages-0319).
+		const hierarchyTool = this.toolWindow('Hierarchy', 'type-hierarchy', hierarchyContainer, Parts.AUXILIARYBAR_PART, 'container');
 		const javaTool = (label: string) => this.javaToolActions.find(action => action.label === label)!, structureTool = javaTool('Structure'), gitTool = javaTool('Version Control');
 		this.javaSupplementaryActions = [
 			notificationsTool,
+			hierarchyTool,
 			bookmarksTool,
 			this.toolWindow('Debug', 'debug-alt', javaDebugContainer, Parts.PANEL_PART, 'container'),
 			this.toolWindow('Output', 'output', 'workbench.panel.output', Parts.PANEL_PART),
@@ -2082,7 +2089,7 @@ class RocketbrainWorkbench {
 		this.javaRightTools.tabIndex = -1;
 		this.javaRightTools.classList.toggle('rb-show-tool-window-names', this.showToolWindowNames);
 		this.javaRightTools.append(...this.javaSupplementaryActions
-			.filter(action => action === notificationsTool || action.label === 'Database Explorer' || action.label === 'Maven' || action.label === 'Gradle')
+			.filter(action => action === notificationsTool || action === hierarchyTool || action.label === 'Database Explorer' || action.label === 'Maven' || action.label === 'Gradle')
 			.map(action => this.button(action)));
 		this.homeRightTools = this.group('Home right tool windows',
 			'rb-workbench-tool-rail rb-workbench-right-tools rb-home-right-tools');
@@ -2727,6 +2734,16 @@ class RocketbrainWorkbench {
 			hide: () => { const tool = this.javaToolActions.find(action => action.label === 'Build'); if (tool?.pressed?.()) void tool.run?.(); }, settings: () => void this.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'Build, Execution, Deployment > Compiler' }),
 			read: key => this.layoutStorage?.getItem(key) ?? null, write: (key, value) => { try { this.layoutStorage?.setItem(key, value); } catch { /* Keep the current window choice. */ } } });
 		this.disposables.add(this.building);
+		const hierarchyTools = () => this.javaSupplementaryActions.find(action => action.label === 'Hierarchy');
+		this.hierarchies = connectHierarchy({ root: this.root, dialogs: Object.assign(this.fileActionsHost(), { focusBack: (previous: HTMLElement | null) => this.focusBack(previous) }), command: (id, run) => CommandsRegistry.registerCommand(id, (_, ...args: unknown[]) => run(...args)),
+			run: <T>(command: string, ...args: unknown[]) => this.commands.executeCommand<T>(command, ...args), say: error => void this.notifications.error(error as Error),
+			menu: (point, label, entries) => { this.closeToolWindowMenu?.(); this.closeToolWindowMenu = showRecordedMenu(this.root, point, label, entries); },
+			pane: () => (this.views.getActiveViewPaneContainerWithId?.(hierarchyContainer)?.getView?.(hierarchyView) as unknown as { element?: HTMLElement } | undefined)?.element,
+			show: async () => { const tool = hierarchyTools(); if (!tool?.pressed?.()) await tool?.open?.(); this.updateToolButtons(); this.updateToolWindowHeaders(); setTimeout(() => this.updateToolWindowHeaders(), 300); },
+			hide: () => { const tool = hierarchyTools(); if (tool?.pressed?.()) void tool.run?.(); }, editor: () => this.editors.activeEditorPane?.focus(),
+			folder: () => { const folder = this.workspace.getWorkspace().folders[0]?.uri.fsPath ?? ''; return folder && folder + (folder.includes('\\') ? '\\' : '/'); },
+			read: key => this.layoutStorage?.getItem(key) ?? null, write: (key, value) => { try { this.layoutStorage?.setItem(key, value); } catch { /* Keep the current window choice. */ } } });
+		this.disposables.add(this.hierarchies);
 		const macroSign = { entry: undefined as { dispose(): void } | undefined };
 		this.disposables.add(connectMacros({ root: this.root, dialogs: Object.assign(this.fileActionsHost(), { focusBack: (previous: HTMLElement | null) => this.focusBack(previous) }), run: (command, ...args) => this.commands.executeCommand(command, ...args), say: (severity, message) => void this.notifications.notify({ severity, message }),
 			menu: (point, label, entries) => { this.closeToolWindowMenu?.(); this.closeToolWindowMenu = showRecordedMenu(this.root, point, label, entries); },
@@ -7118,6 +7135,7 @@ class RocketbrainWorkbench {
 	}
 	private closeRecentFiles: (() => void) | undefined;
 	private building!: ReturnType<typeof connectBuild>; // The Build tool window (rocketbrainBuildWindow.ts).
+	private hierarchies!: ReturnType<typeof connectHierarchy>; // The Hierarchy tool window (rocketbrainHierarchyWindow.ts).
 	private finding!: ReturnType<typeof connectFind>; // Find in Files and the Find tool window (rocketbrainFindConnect.ts).
 	private git!: ReturnType<typeof connectGit>; // The Git tool window and the Branches popup (rocketbrainGitBranches.ts).
 	private connectCodeVision(): void {
@@ -10523,11 +10541,13 @@ class RocketbrainWorkbench {
 	private recentTools(): SwitcherRow[] {
 		const mode = this.currentMode(), rows = new Map(this.moreToolWindowRows(mode).map(row => [row.label, row])), git = Number(this.context.getContextKeyValue('gitOpenRepositoryCount')) > 0;
 		const actions = mode === 'java' ? [...this.javaToolActions, ...this.javaSupplementaryActions] : [...this.databaseToolActions, ...this.databaseSupplementaryActions];
-		return recentToolNames[mode].flatMap(name => {
+		const tools = recentToolNames[mode].flatMap((name): SwitcherRow[] => {
 			const row = rows.get(name), always = !name.endsWith('?') ? row : rows.get(name.slice(0, -1)), label = always?.label ?? '';
 			if (!always?.run || label === 'Project' && this.projectRemovedFromSidebar || label === 'Commit' && !git) return [];
 			return row || actions.find(action => action.label === label)?.button?.hidden === false ? [{ label: label === 'Version Control' && git ? 'Git' : label, icon: always.icon, shortcut: always.shortcut, open: always.run }] : [];
 		});
+		const keys = switcherKeys(tools), order = (tool: SwitcherRow) => keys.get(tool.label) ?? '9+';
+		return tools.map(tool => ({ ...tool, key: keys.get(tool.label) })).sort((a, b) => order(a) < order(b) ? -1 : order(a) > order(b) ? 1 : 0);
 	}
 
 	private openHomeRecentLocations(edited = false): void | Promise<void> {
@@ -11576,6 +11596,7 @@ class RocketbrainWorkbench {
 		this.moveContainer(mavenContainer, ViewContainerLocation.AuxiliaryBar);
 		this.moveContainer(notificationsContainer, database ? ViewContainerLocation.Panel : ViewContainerLocation.AuxiliaryBar);
 		this.moveContainer(gradleContainer, ViewContainerLocation.AuxiliaryBar);
+		this.moveContainer(hierarchyContainer, ViewContainerLocation.AuxiliaryBar);
 		this.moveContainer(gitCommitContainer, ViewContainerLocation.Sidebar);
 		this.moveContainer(javaRunContainer, ViewContainerLocation.Panel);
 		this.moveContainer(javaDebugContainer, ViewContainerLocation.Panel);
@@ -11961,16 +11982,7 @@ class RocketbrainWorkbench {
 				if (live()) return this.editors.openEditor(editor, undefined, -2);
 			} };
 		});
-		const rows = new Map(this.moreToolWindowRows(mode).map(row => [row.label, row]));
-		const actions = [...this.javaToolActions, ...this.javaSupplementaryActions];
-		// Maven and Gradle belong to projects that have them, and a Project removed from the sidebar is not listed.
-		const hidden = (label: string) => (label === 'Maven' || label === 'Gradle') && actions.find(action => action.label === label)?.button?.hidden !== false ||
-			label === 'Project' && this.projectRemovedFromSidebar;
-		const tools = switcherToolKeys[mode].flatMap(([label, key]) => {
-			const row = rows.get(label);
-			return row?.run && !hidden(label) ? [{ label, key, icon: row.icon, shortcut: row.shortcut, open: row.run }] : [];
-		});
-		showSwitcher(this.root, tools, files, !this.focusedToolPart() && files.length > 1 ? 1 : 0, !pinned,
+		showSwitcher(this.root, this.recentTools(), files, !this.focusedToolPart() && files.length > 1 ? 1 : 0, !pinned,
 			() => this.openHomeRecentLocations());
 	}
 
@@ -18516,6 +18528,7 @@ class RocketbrainWorkbench {
 			this.git?.update(button, target?.id === gitLogContainer);
 			this.finding?.update(button, part === Parts.PANEL_PART && target?.label === 'Find');
 			this.building?.update(button, part === Parts.PANEL_PART && target?.label === 'Build');
+			this.hierarchies?.update(button, target?.id === hierarchyContainer);
 			if (!this.runDetachedHost) this.debugging?.update('run', button, target?.id === javaRunContainer);
 			this.debugging?.update('debug', button, target?.id === javaDebugContainer);
 			if (button.parentElement) this.renderProjectViewSwitcher(button.parentElement,
@@ -19136,8 +19149,8 @@ class RocketbrainWorkbench {
 		// Speed Search opens the find box of the tool window's tree, so the tool window takes focus first. Problems has its own.
 		arrangeToolWindowMenu(menu, recorded, toolPart, command => { close(); void Promise.resolve(command === 'list.find' &&
 			(kind === 'container' ? this.views.openViewContainer(id, true) : this.views.openView(id, true)))
-			.then(() => command === 'list.find' && label === 'Problems' && openProblemsSpeedSearch(this.views.getActiveViewWithId?.(
-				'workbench.panel.markers.view') as unknown as ProblemsViewLike | undefined) ? undefined : this.commands.executeCommand(command))
+			.then(() => command === 'list.find' && (label === 'Problems' ? openProblemsSpeedSearch(this.views.getActiveViewWithId?.(
+				'workbench.panel.markers.view') as unknown as ProblemsViewLike | undefined) : toolPart && openTreeSearch(this.layout.getContainer(window, toolPart))) ? undefined : this.commands.executeCommand(command))
 			.catch(error => this.notifications.error(error)); }, label,
 			key => key === structureFollowsCursorKey ? (this.views.getActiveViewWithId?.('outline') as unknown as
 				{ outlineViewState?: { followCursor?: boolean } } | null)?.outlineViewState?.followCursor === true

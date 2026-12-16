@@ -42,12 +42,74 @@ export function gitFileIcon(name: string): string {
 export const gitShortId = (id: string) => /^[0-9a-f]{40,64}$/.test(id) ? id.slice(0, 8) : id;
 export const gitCount = (count: number, one: string, many = one + 's') => `${count} ${count === 1 ? one : many}`;
 
+// Speed Search: a letter or Ctrl+F in a tree opens a box over its top left corner, as in IntelliJ IDEA and DataGrip. The tree keeps the
+// focus, the next row with the text is chosen, Down and Up go on from there. Escape, Enter or leaving the tree closes the box.
+const treeSearches = new WeakMap<Element, () => void>();
+/** Opens the search of the tree that a tool window holds, if it is one of these. */
+export function openTreeSearch(host: Element | null | undefined): boolean {
+	const document = host?.ownerDocument, active = document?.activeElement, node = active && host!.contains(active) && active.closest('.rb-gitw-tree') || host?.querySelector('.rb-gitw-tree');
+	const open = node && treeSearches.get(node); if (!open) return false;
+	open(); return true;
+}
+function createTreeSearch(node: HTMLElement, rows: () => readonly { key: string; text: string }[], lead: () => string, choose: (key: string) => void) {
+	const document = node.ownerDocument, name = 'rb-problems-speed-search';
+	let box: HTMLElement | undefined, input: HTMLElement | undefined, text = '';
+	const view = () => node.ownerDocument.defaultView as unknown as { CSS?: { highlights?: Map<string, unknown> }; Highlight?: new (...ranges: Range[]) => unknown } | null;
+	const fits = (row: { text: string }) => !!text && row.text.toLowerCase().includes(text.toLowerCase());
+	const mark = () => {
+		if (!box) return; box.classList.toggle('rb-no-match', !!text && !rows().some(fits));
+		const marks = view()?.CSS?.highlights, Highlight = view()?.Highlight; if (!marks || !Highlight) return;
+		const ranges: Range[] = [];
+		for (const row of text ? node.querySelectorAll('.rb-gitw-text') : []) {
+			const walker = document.createTreeWalker(row, 4 /* Text */);
+			for (let part = walker.nextNode(); part; part = walker.nextNode()) { const at = part.textContent!.toLowerCase().indexOf(text.toLowerCase()); if (at < 0) continue; const range = document.createRange(); range.setStart(part, at); range.setEnd(part, at + text.length); ranges.push(range); break; }
+		}
+		if (ranges.length) marks.set(name, new Highlight(...ranges)); else marks.delete(name);
+	};
+	const go = (step: 0 | 1 | -1) => {
+		const list = rows(), at = Math.max(0, list.findIndex(row => row.key === lead()));
+		for (let offset = step ? 1 : 0; offset <= list.length; offset++) { const row = list[(at + (step < 0 ? -offset : offset) + list.length * 2) % list.length]; if (row && fits(row)) { if (row.key !== lead()) choose(row.key); break; } }
+		mark();
+	};
+	const close = () => { box?.remove(); box = input = undefined; text = ''; view()?.CSS?.highlights?.delete(name); };
+	const open = (letter = '') => {
+		if (!box) {
+			box = gitPart(document, 'div', name); input = gitPart(document, 'span', `${name}-text`); box.setAttribute('role', 'search'); input.setAttribute('role', 'textbox'); input.setAttribute('aria-label', 'Search for');
+			box.append(gitPart(document, 'span', 'codicon codicon-search'), input); node.after(box);
+			// Placed with fixed coordinates; an ancestor that is moved itself, such as a dialog, is taken off again.
+			const from = node.getBoundingClientRect(); box.style.left = `${from.left}px`; box.style.top = `${Math.max(0, from.top - 30)}px`;
+			const now = box.getBoundingClientRect(); box.style.left = `${2 * from.left - now.left}px`; box.style.top = `${2 * Math.max(0, from.top - 30) - now.top}px`;
+		}
+		text += letter; input!.textContent = text; go(0);
+	};
+	treeSearches.set(node, () => { node.focus(); open(); });
+	node.addEventListener('focusout', event => { if (box && !node.contains(event.relatedTarget as Node | null)) close(); });
+	return {
+		mark, get open() { return !!box; },
+		key(event: KeyboardEvent) {
+			if (event.isComposing || event.metaKey || event.altKey) return false;
+			if (event.ctrlKey) { if (event.code !== 'KeyF' || event.shiftKey) return false; open(); }
+			else if (event.key.length === 1 && (box || event.key !== ' ')) open(event.key);
+			else if (!box) return false;
+			else if (event.key === 'Backspace') { text = text.slice(0, -1); input!.textContent = text; mark(); }
+			else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') go(event.key === 'ArrowDown' ? 1 : -1);
+			else if (event.key === 'Escape') close();
+			else { if (!['Shift', 'Control', 'Alt', 'Meta'].includes(event.key)) close(); return false; }
+			return true;
+		},
+	};
+}
+
 // A tree of rows: branches, changed files, paths of the filter.
 export function createGitTree(document: Document, options: {
 	label: string; many?: boolean; checks?: boolean; closed?: Set<string>; empty?: string;
 	select?(rows: GitTreeRow[], user: boolean): void; open?(row: GitTreeRow): void; check?(): void;
 	menu?(rows: GitTreeRow[], point: { x: number; y: number }): void; key?(event: KeyboardEvent, rows: GitTreeRow[]): boolean;
-	load?(row: GitTreeRow): Promise<GitTreeRow[]>;
+	load?(row: GitTreeRow): Promise<GitTreeRow[] | undefined>;
+	// A row with known rows below it was opened.
+	opened?(row: GitTreeRow): void;
+	// A double click opens every row, not only one without rows below it.
+	openAny?: boolean;
 }) {
 	const node = gitPart(document, 'div', 'rb-gitw-tree show-file-icons');
 	node.tabIndex = 0; node.setAttribute('role', 'tree'); node.setAttribute('aria-label', options.label);
@@ -56,6 +118,7 @@ export function createGitTree(document: Document, options: {
 	let rows: GitTreeRow[] = [], shown: { row: GitTreeRow; level: number; parent?: GitTreeRow }[] = [], chosen = new Set<string>(), lead = '', anchor = '';
 	const picked = () => shown.filter(item => chosen.has(item.row.key)).map(item => item.row);
 	const tell = (user: boolean) => options.select?.(picked(), user);
+	const search = createTreeSearch(node, () => shown.map(item => item.row), () => lead, key => pick(key));
 	const draw = () => {
 		shown = [];
 		const walk = (list: GitTreeRow[], level: number, parent?: GitTreeRow) => {
@@ -91,7 +154,7 @@ export function createGitTree(document: Document, options: {
 			return line;
 		}));
 		if (!shown.length && options.empty) node.append(gitPart(document, 'div', 'rb-gitw-empty', options.empty));
-		node.scrollTop = top;
+		node.scrollTop = top; search.mark();
 	};
 	const indexOf = (key: string) => shown.findIndex(item => item.row.key === key);
 	const reveal = () => node.querySelector<HTMLElement>(`[data-key="${CSS.escape(lead)}"]`)?.scrollIntoView({ block: 'nearest' });
@@ -108,8 +171,9 @@ export function createGitTree(document: Document, options: {
 	};
 	const toggle = async (row: GitTreeRow, open = closed.has(row.key)) => {
 		if (!row.rows || open !== closed.has(row.key)) return;
-		if (open) { closed.delete(row.key); if (!row.rows.length && options.load) row.rows = await options.load(row); } else closed.add(row.key);
-		draw();
+		const known = open && row.rows.length > 0;
+		if (open) { closed.delete(row.key); if (!known && options.load) row.rows = await options.load(row); } else closed.add(row.key);
+		draw(); if (known) options.opened?.(row);
 	};
 	const at = (event: Event) => (event.target as HTMLElement).closest<HTMLElement>('.rb-gitw-row');
 	const found = (line: HTMLElement | null) => shown[line ? indexOf(line.dataset.key!) : -1]?.row;
@@ -125,7 +189,7 @@ export function createGitTree(document: Document, options: {
 	node.addEventListener('dblclick', event => {
 		const row = found(at(event));
 		if (!row || (event.target as HTMLElement).matches('.rb-gitw-twisty, .rb-gitw-check')) return;
-		if (row.rows) void toggle(row); else options.open?.(row);
+		if (row.rows && !options.openAny) void toggle(row); else options.open?.(row);
 	});
 	node.addEventListener('contextmenu', event => {
 		event.preventDefault(); event.stopPropagation();
@@ -133,7 +197,7 @@ export function createGitTree(document: Document, options: {
 		if (row && options.menu) options.menu(picked(), { x: event.clientX, y: event.clientY });
 	});
 	node.addEventListener('keydown', event => {
-		if (options.key?.(event, picked())) { event.preventDefault(); event.stopPropagation(); return; }
+		if (search.open && search.key(event) || options.key?.(event, picked()) || search.key(event)) { event.preventDefault(); event.stopPropagation(); return; }
 		const index = indexOf(lead), current = shown[index], page = Math.max(1, Math.floor(node.clientHeight / 24) - 1);
 		const go = (to: number) => { const item = shown[Math.max(0, Math.min(shown.length - 1, to))]; if (item) pick(item.row.key, event.shiftKey ? event : undefined); };
 		const step = ({ ArrowDown: 1, ArrowUp: -1, PageDown: page, PageUp: -page } as Record<string, number>)[event.key];

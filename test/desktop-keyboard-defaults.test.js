@@ -1059,7 +1059,8 @@ test('Java hierarchy keys require a focused Java editor and leave DataGrip repla
   const rules = evaluateProfile(false);
   for (const [shortcut, command] of [
     ['ctrl+h', 'rocketbrain.java.typeHierarchy'],
-    ['ctrl+alt+h', 'rocketbrain.java.callHierarchy']
+    ['ctrl+alt+h', 'rocketbrain.java.callHierarchy'],
+    ['ctrl+shift+h', 'rocketbrain.java.methodHierarchy']
   ]) {
     const rows = rules.filter(row => row[0] === shortcut && row[1] === command);
     assert.equal(rows.length, 1, command);

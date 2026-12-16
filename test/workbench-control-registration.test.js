@@ -7,12 +7,15 @@ const path = require('node:path');
 
 const root = path.resolve(__dirname, '..');
 const manifest = require('../package.json');
+const { applyDesktopExtensionProfile } = require('../desktop/extension-profile.cjs');
 const titlebar = fs.readFileSync(path.join(root, 'desktop/workbench/rocketbrainTitlebar.ts'), 'utf8');
 // Commands that the other modules of the workbench register.
 const modules = fs.readdirSync(path.join(root, 'desktop/workbench')).filter(name => name.endsWith('.ts')).map(name => fs.readFileSync(path.join(root, 'desktop/workbench', name), 'utf8')).join('\n');
 const commandIds = new Set(manifest.contributes.commands.map(item => item.command));
-const viewIds = new Set(Object.values(manifest.contributes.views).flatMap(items => items.map(item => item.id)));
-const containerIds = new Set(Object.values(manifest.contributes.viewsContainers).flatMap(items =>
+// The desktop app adds the views that only its workbench draws.
+const desktopManifest = applyDesktopExtensionProfile(manifest).contributes;
+const viewIds = new Set(Object.values(desktopManifest.views).flatMap(items => items.map(item => item.id)));
+const containerIds = new Set(Object.values(desktopManifest.viewsContainers).flatMap(items =>
   items.map(item => 'workbench.view.extension.' + item.id)));
 
 function sourceFiles(folder) {
@@ -50,6 +53,9 @@ test('Workbench Java and Database action targets resolve to a declared or regist
   for (const [, name] of modules.matchAll(/(\w+Dialog): asked\(/gu)) native.add(`rocketbrain.desktop.${name}`);
   // The rows of the main menu register theirs with a helper (rocketbrainMenuCommands.ts).
   for (const [, id] of modules.matchAll(/\bon\('(rocketbrain\.[^']+)', '/gu)) native.add(id);
+  // Code navigation registers its commands from a table.
+  const navigation = fs.readFileSync(path.join(root, 'src/java/navigation-vscode.js'), 'utf8');
+  for (const [, name, id] of navigation.matchAll(/^ {2}(\w+): '(rocketbrain\.java\.\w+)',$/gmu)) if (navigation.includes(`register(COMMANDS.${name},`)) native.add(id);
   const commands = [...controlCommands()].filter(id => id.startsWith('rocketbrain.'));
   const unresolved = commands.filter(id => !commandIds.has(id) && !native.has(id) &&
     !(id.startsWith('rocketbrain.desktop.navigationBar.') &&

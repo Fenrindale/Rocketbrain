@@ -4,7 +4,9 @@
 
 const assert = require('node:assert/strict');
 const { setImmediate: flush } = require('node:timers/promises');
+const path = require('node:path');
 const test = require('node:test');
+const { buildSync } = require('esbuild');
 const { createWorkbench } = require('./support/desktop-workbench-harness.js');
 
 const key = (workbench, name, extra = {}) =>
@@ -30,7 +32,7 @@ test('the DataGrip Switcher lists its tool windows with mnemonic keys beside the
   // Opened with Ctrl held, the original shows no tool window shortcuts and no Recent Locations row.
   assert.deepEqual(tools.children.map(row => row.children.map(part => part.textContent ?? '').filter(Boolean).join(' ')), [
     '0 Terminal', '1 Database Explorer', '4 Files', '6 Problems', '7 Structure', '8 Database Output', '9 Version Control',
-    'B Bookmarks', 'N Notifications', 'S Services', 'T TODO']);
+    'B Bookmarks', 'N Notifications', 'T TODO']);
   assert.ok(switcher.classList.contains('rb-switcher-quick'));
   assert.deepEqual(files.children.map(row => row.attributes.get('aria-label')), ['console', 'people', 'observe.sql']);
   // The previous file is selected and the footer shows where it is.
@@ -54,6 +56,17 @@ test('the DataGrip Switcher lists its tool windows with mnemonic keys beside the
   await flush();
   assert.equal(workbench.root.children.includes(switcher), false);
   assert.ok(workbench.events.some(event => event[0] === 'command' && event[1] === 'workbench.action.terminal.toggleTerminal'));
+});
+
+test('the keys follow the Alt digits, then the first letters, then the digits that are left', () => {
+  const made = { exports: {} }, source = path.join(__dirname, '..', 'desktop', 'workbench', 'rocketbrainToolWindowLayouts.ts');
+  new Function('module', 'exports', 'require', buildSync({ entryPoints: [source], bundle: true, format: 'cjs', write: false }).outputFiles[0].text)(made, made.exports, require);
+  const keys = list => [...made.exports.switcherKeys(list.map(item => { const [label, shortcut] = item.split(' = '); return { label, shortcut }; }))].map(([label, key]) => `${key} ${label}`).sort();
+  // Read from IntelliJ IDEA 2026.3 and DataGrip 2026.3.
+  assert.deepEqual(keys(['Commit = Alt+0', 'Project = Alt+1', 'Agent Sessions = Alt+2', 'Find = Alt+3', 'Build', 'Terminal = Alt+F12', 'Problems = Alt+6', 'Structure = Alt+7', 'Services = Alt+8', 'Git = Alt+9', 'Bookmarks', 'Coverage', 'Endpoints', 'Hierarchy', 'Notifications', 'TODO']),
+    ['0 Commit', '1 Project', '2 Agent Sessions', '3 Find', '4 Build', '5 Terminal', '6 Problems', '7 Structure', '8 Services', '9 Git', 'B Bookmarks', 'C Coverage', 'E Endpoints', 'H Hierarchy', 'N Notifications', 'T TODO']);
+  assert.deepEqual(keys(['Commit = Alt+0', 'Database Explorer = Alt+1', 'Agent Sessions = Alt+2', 'Terminal = Alt+F12', 'Files = Alt+4', 'Problems = Alt+6', 'Structure = Alt+7', 'Database Output = Alt+8', 'Git = Alt+9', 'Bookmarks', 'Database Changes', 'TODO']),
+    ['0 Commit', '1 Database Explorer', '2 Agent Sessions', '3 Terminal', '4 Files', '6 Problems', '7 Structure', '8 Database Output', '9 Git', 'B Bookmarks', 'D Database Changes', 'T TODO']);
 });
 
 test('the Switcher closes on Escape without opening anything, and the pinned Switcher has shortcuts and Recent Locations', async () => {

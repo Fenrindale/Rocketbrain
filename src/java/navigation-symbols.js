@@ -58,6 +58,11 @@ async function requestLocations(vscode, request, cancellation, timeout = 40000) 
   } finally { clearTimeout(timer); subscription?.dispose(); source.dispose(); }
 }
 
+/** Right after "::" the engine answers with the method of the interface. One letter further it knows the method that is named there. */
+function definitionPoint(line, point) {
+  return /::\s*$/u.test(line.slice(0, point.character)) && /^[\p{L}\p{Nl}_$]/u.test(line.slice(point.character)) ? { line: point.line, character: point.character + 1 } : point;
+}
+
 function createSymbolNavigation(vscode, java, progress) {
   const reports = new WeakMap();
   let disposed = false;
@@ -177,4 +182,4 @@ function createSymbolNavigation(vscode, java, progress) {
   return {inspect,reveal,choose,dispose(){disposed=true;}};
 }
 
-module.exports = { createSymbolNavigation,destination,localEvidence,requestLocations,samePoint,validPoint };
+module.exports = { createSymbolNavigation,definitionPoint,destination,localEvidence,requestLocations,samePoint,validPoint };
