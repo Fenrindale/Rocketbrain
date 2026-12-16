@@ -5,7 +5,7 @@ const { spawn } = require('node:child_process');
 const { createLineProcess, failure } = require('./process-lines');
 
 const OPEN_MS = 20000, READ_MS = 60000;
-const MAX_BYTES = 4 * 1024 * 1024;
+const MAX_BYTES = 4 * 1024 * 1024, PART_BYTES = 1024 * 1024;
 // A statement inside SQLite cannot be stopped between two rows that take long to find; its process is ended instead.
 const CANCEL_GRACE_MS = 1500;
 
@@ -48,6 +48,10 @@ async function openSqliteConnection({ file, autocommit = true, readOnly = false,
     server, state: () => ({ ...state, open: state.open && !lines.closed() }), closed: lines.closed,
     onLost: listener => { listeners.add(listener); },
     run: (sql, { skipRows = 0, maxRows = 500, maxBytes = MAX_BYTES, signal: abort, timeoutMs } = {}) => ask(['run', { sql, skipRows, maxRows, maxBytes }], { signal: abort, timeoutMs }),
+    // A statement whose rows are fetched in parts. Each part tells with `truncated` whether there are more.
+    cursor: (sql, { signal: abort } = {}) => ask(['cursor', { sql }], { signal: abort }),
+    next: ({ maxRows = 500, maxBytes = PART_BYTES, signal: abort } = {}) => ask(['next', { maxRows, maxBytes }], { signal: abort }),
+    leave: () => simple('leave'),
     commit: () => simple('commit'), rollback: () => simple('rollback'), setAutocommit: on => simple('autocommit', { on }), setReadOnly: on => simple('readonly', { on }),
     setIsolation: () => simple('isolation'),
     setSchema: () => { throw failure('ROCKETBRAIN_DATABASE', 'SQLite has no current schema.'); },

@@ -73,6 +73,7 @@ function dropSql(target, names, { qualify = 'auto', ifExists = false, cascade = 
     case 'table': case 'view': return `drop ${target.type ?? target.kind} ${exists}${before}${label(target.name)}${cascade && names.family !== 'sqlite' ? ' cascade' : ''};`;
     case 'procedure': case 'function': case 'trigger': return `drop ${target.kind} ${exists}${before}${label(target.name)};`;
     case 'index': return names.family === 'mysql' || names.dialect === 'sqlserver' ? `drop index ${target.name === 'PRIMARY' ? '`PRIMARY`' : label(target.name)} on ${table};` : `drop index ${exists}${before}${label(target.name)};`;
+    case 'schema': return `drop schema ${exists}${label(target.name)};`;
     case 'column': return alter(table, `drop column ${label(target.name)}`);
     case 'key': return alter(table, target.primary ? 'drop primary key' : `drop key ${label(target.name)}`);
     case 'foreignKey': return alter(table, `drop foreign key ${label(target.name)}`);

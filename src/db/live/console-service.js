@@ -9,6 +9,10 @@ const { failure } = require('./process-lines');
 const NUMERIC = new Set([-7, -6, -5, 2, 3, 4, 5, 6, 7, 8]);
 const fail = failure;
 let connectionNumber = 0;
+/** The names of the columns of an answer and what a grid knows of them. */
+const gridHead = ({ columns }) => ({ columns: columns.map(column => column.name),
+  fields: columns.map(column => ({ name: column.name, schema: column.schema, table: column.table, originalTable: column.table, originalName: column.column || column.name, ...(column.jdbcType !== undefined && { jdbcType: column.jdbcType }),
+    type: typeText(column), numeric: column.numeric === true || NUMERIC.has(column.jdbcType) || column.jdbcType === undefined && /int|real|double|float|numeric|decimal/iu.test(column.typeName) })) });
 
 /**
  * The consoles of one data source whose engine is not MySQL or MariaDB. It answers what the console path asks of MysqlService,
@@ -107,15 +111,39 @@ class LiveConsoleService {
     this._observe(session);
     return this._result(answer, { session, skipRows, started, ended });
   }
+  /** Reads every row of a statement in parts: `each({ columns, fields, rows })` is awaited before more is read. Answers the number of rows. */
+  async readRows(sql, { sessionId, size = 500, signal } = {}, each) {
+    const session = this._session(sessionId);
+    if (session.controller) throw fail('ROCKETBRAIN_SESSION_BUSY', 'This console already has a running query.');
+    const controller = session.controller = new AbortController(), stop = () => controller.abort();
+    if (signal?.aborted) stop(); else signal?.addEventListener('abort', stop, { once: true });
+    let connection, rowCount = 0;
+    try {
+      connection = await this._connect(session, controller.signal);
+      const [first] = (await connection.cursor(driverText(sql, this.dialect), { signal: controller.signal })).results ?? [];
+      if (!first?.columns.length) throw fail('ROCKETBRAIN_DATABASE', 'This statement gives no rows.');
+      const { columns, fields } = gridHead(first);
+      for (let more = true, part; more; rowCount += part.rows.length) {
+        part = (await connection.next({ maxRows: size, signal: controller.signal })).results?.at(-1) ?? { rows: [] };
+        more = part.truncated === true;
+        if (part.rows.length || !rowCount) await each({ columns, fields, rows: part.rows });
+        if (controller.signal.aborted) throw fail('ROCKETBRAIN_CANCELLED', 'The statement was cancelled.');
+      }
+      return { rowCount };
+    } finally {
+      signal?.removeEventListener('abort', stop);
+      await Promise.resolve(connection?.leave()).catch(() => {});
+      session.controller = undefined;
+      this._observe(session);
+    }
+  }
   _result(answer, { session, skipRows, started, ended }) {
     const all = answer.results ?? [], shown = all.filter(item => item.columns), updated = all.filter(item => item.updated !== undefined);
     const messages = (answer.messages ?? []).map(item => item.text).filter(Boolean);
     const executedAt = answer.executedAt ?? ended;
     const before = item => item.start ?? Math.max(0, skipRows);
-    const grid = item => ({ columns: item.columns.map(column => column.name), rows: item.rows, rowCount: item.rows.length, truncated: Boolean(item.truncated),
+    const grid = item => ({ ...gridHead(item), rows: item.rows, rowCount: item.rows.length, truncated: Boolean(item.truncated),
       durationMs: Math.round((ended - started) * 100) / 100, affectedRows: 0, warningCount: messages.length,
-      fields: item.columns.map(column => ({ name: column.name, schema: column.schema, table: column.table, originalTable: column.table, originalName: column.column || column.name,
-        type: typeText(column), numeric: column.numeric === true || NUMERIC.has(column.jdbcType) || column.jdbcType === undefined && /int|real|double|float|numeric|decimal/iu.test(column.typeName) })),
       executionMs: Math.round(executedAt - started), fetchingMs: Math.round(ended - executedAt), ...(before(item) > 0 && { startRow: before(item) + 1 }) });
     const affectedRows = updated.reduce((sum, item) => sum + Math.max(0, item.updated), 0);
     const first = shown.length ? { ...grid(shown[0]), affectedRows } : { columns: [], rows: [], rowCount: 0, truncated: false, durationMs: Math.round((ended - started) * 100) / 100, affectedRows, warningCount: messages.length, fields: [] };

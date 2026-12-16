@@ -50,7 +50,8 @@ function quoteText(text, dialect) {
   return "'" + escaped + "'";
 }
 function quoteBytes(hex, dialect) {
-  if (['mysql', 'mariadb', 'sqlserver'].includes(dialect)) return '0x' + hex;
+  // MySQL reads `0x` without digits as the name of a column.
+  if (['mysql', 'mariadb', 'sqlserver'].includes(dialect)) return hex || dialect === 'sqlserver' ? '0x' + hex : "x''";
   if (dialect === 'postgresql' || dialect === 'cockroach') return "'\\x" + hex + "'";
   if (dialect === 'oracle') return "HEXTORAW('" + hex + "')";
   return "X'" + hex + "'";
@@ -58,6 +59,8 @@ function quoteBytes(hex, dialect) {
 /** The value of a cell in SQL. `value` is null or the text the grid shows. */
 function literal(value, column, dialect) {
   if (value === null) return 'null';
+  // Bytes as reading in parts gives them, whatever the type of the column (live/sqlite-worker.js).
+  if (typeof value.hex === 'string') return quoteBytes(value.hex, dialect);
   const text = String(value), kind = column.kind ?? 'text';
   if (text.length > MAX_CELL) throw fail(`The value of ${column.name} is longer than 1 MiB.`);
   if (kind === 'binary' && /^0x(?:[0-9a-f]{2})*$/iu.test(text)) return quoteBytes(text.slice(2), dialect);

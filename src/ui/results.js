@@ -21,8 +21,18 @@
   let selectedGridRange = [];
   let gridRangeAnchor;
   let menuCell, cellSubmenuParent, extractorCell;
-  const dataExtractorNames = new Map([['csv', 'CSV'], ['tsv', 'TSV'], ['pipe', 'Pipe-separated'],
-    ['semicolon', 'Semicolon-separated'], ['json', 'JSON'], ['markdown', 'Markdown']]);
+  // DataGrip's extractors in the order of its Export Data window, each with the extension of its file and its choices (db/result-extract.js).
+  // HTML (js) stays disabled: the original showed nothing for it either, without the engine its script needs.
+  const delimitedOptions = ['transpose', 'columnHeader', 'rowHeader'];
+  const exportDataChoices = [['insert', 'SQL Inserts', 'sql', []], ['sql-updates', 'SQL Updates', 'sql', []], ['where-clause', 'Where Clause', 'sql', []],
+    ['xlsx', 'Excel (xlsx)', 'xlsx', ['transpose', 'separateSheet']], ['csv', 'CSV', 'csv', delimitedOptions], ['tsv', 'TSV', 'tsv', delimitedOptions],
+    ['pipe', 'Pipe-separated', 'txt', delimitedOptions], ['semicolon', 'Semicolon-separated', 'txt', delimitedOptions],
+    ['csv-groovy', 'CSV', 'csv', ['transpose']], ['html-groovy', 'HTML (groovy)', 'html', ['transpose']], ['html-js', 'HTML (js)'], ['json', 'JSON', 'json', []],
+    ['markdown', 'Markdown', 'md', ['transpose']], ['one-row', 'One-row', 'sql', []], ['pretty', 'Pretty', 'txt', ['transpose']], ['python-dataframe', 'Python-DataFrame', 'py', []],
+    ['sql-insert-multirow', 'SQL-Insert-Multirow', 'sql', []], ['sql-insert-statements', 'SQL-Insert-Statements', 'sql', []], ['xml', 'XML', 'xml', ['transpose']]];
+  const exportDataOptionNames = { transpose: 'Transpose', columnHeader: 'Add column header', rowHeader: 'Add row header', separateSheet: 'Output query to separate sheet' };
+  const exportChoice = extractor => exportDataChoices.find(([id, , extension]) => id === extractor && extension);
+  const dataExtractorNames = new Map(exportDataChoices.filter(([id, , extension]) => extension && id !== 'xlsx'));
   let dataExtractor = dataExtractorNames.has(document.body.dataset.dataExtractor) ? document.body.dataset.dataExtractor : 'csv';
   let sqlPreviewResultId;
   let querySqlPopupResultId;
@@ -65,13 +75,6 @@
   const viewModes = ['grid', 'record', 'tree', 'text', 'transpose', 'chart', 'compare', 'map'];
   const editableModes = new Set(['grid', 'record']);
   let exportData;
-  // DataGrip's Export Data extractor list, in its order. Rows without a Rocketbrain extractor stay disabled.
-  const exportDataChoices = [['insert', 'SQL Inserts'], ['sql-updates', 'SQL Updates', false], ['where-clause', 'Where Clause', false],
-    ['xlsx', 'Excel (xlsx)'], ['csv', 'CSV'], ['tsv', 'TSV'], ['pipe', 'Pipe-separated'], ['semicolon', 'Semicolon-separated'],
-    ['csv-groovy', 'CSV', false], ['html-groovy', 'HTML (groovy)', false], ['html-js', 'HTML (js)', false], ['json', 'JSON'],
-    ['markdown', 'Markdown'], ['one-row', 'One-row', false], ['pretty', 'Pretty', false], ['python-dataframe', 'Python-DataFrame', false],
-    ['sql-insert-multirow', 'SQL-Insert-Multirow', false], ['sql-insert-statements', 'SQL-Insert-Statements', false], ['xml', 'XML', false]];
-  const exportDataExtensions = { insert: 'sql', xlsx: 'xlsx', csv: 'csv', tsv: 'tsv', pipe: 'txt', semicolon: 'txt', json: 'json', markdown: 'md' };
   let chartObserver;
   let mapObserver;
   const savedLayouts = new Map(vscode.getState?.()?.layouts || []);
@@ -4841,8 +4844,7 @@
     renderLocalFilterToolbar(record, rows, resultLayout(record));
   }
 
-  // DataGrip's Data Extractors popup. The chosen extractor is what Export Table to Clipboard writes; rows Rocketbrain does
-  // not provide yet are shown disabled in their places.
+  // DataGrip's Data Extractors popup. The chosen extractor is what Export Table to Clipboard writes.
   // Whether the column of a cell is part of a foreign key, or of a key that another table points at.
   function leadsToRows(record, position) {
     const { edit } = record.result, column = edit.columns[position?.column];
@@ -4938,7 +4940,7 @@
       popup.append(button);
     };
     group('Built-in');
-    item('SQL Inserts'); item('SQL Updates'); item('Where Clause');
+    item('SQL Inserts', 'insert'); item('SQL Updates', 'sql-updates'); item('Where Clause', 'where-clause');
     rule();
     item('Skip Computed Columns', undefined, { checked: true, role: 'menuitemcheckbox' });
     item('Skip Generated Columns', undefined, { checked: false, role: 'menuitemcheckbox' });
@@ -4946,8 +4948,7 @@
     item('CSV', 'csv'); item('TSV', 'tsv'); item('Pipe-separated', 'pipe'); item('Semicolon-separated', 'semicolon');
     item('Configure CSV Formats…', undefined, { role: 'menuitem' });
     group('Scripted');
-    for (const [label, id] of [['CSV'], ['HTML (groovy)'], ['HTML (js)'], ['JSON', 'json'], ['Markdown', 'markdown'],
-      ['One-row'], ['Pretty'], ['Python-DataFrame'], ['SQL-Insert-Multirow'], ['SQL-Insert-Statements'], ['XML']]) item(label, id);
+    for (const [id, label, extension] of exportDataChoices.slice(exportDataChoices.findIndex(([id]) => id === 'csv-groovy'))) item(label, extension && id);
     rule();
     item('Go to Scripts Directory', undefined, { role: 'menuitem' });
     const note = document.createElement('div');
@@ -6748,7 +6749,7 @@
       file: (first.schema ? first.schema + '_' : '') + first.originalTable } : { label: record.tabName || 'Result ' + record.id, file: 'result' };
   }
   function exportDataFileName(extractor) {
-    const field = $('export-data-file'), extension = exportDataExtensions[extractor] || 'txt';
+    const field = $('export-data-file'), extension = exportChoice(extractor)?.[2] || 'txt';
     const directory = document.body.dataset.exportDirectory || '';
     if (!exportData.fileTouched && directory) {
       field.value = directory.replace(/[\\/]+$/u, '') + (directory.includes('/') && !directory.includes('\\') ? '/' : '\\') +
@@ -6757,10 +6758,7 @@
   }
   function renderExportDataOptions() {
     const extractor = exportData.extractor, box = $('export-data-options');
-    const delimited = ['csv', 'tsv', 'pipe', 'semicolon'].includes(extractor);
-    const rows = delimited ? [['transpose', 'Transpose'], ['columnHeader', 'Add column header'], ['rowHeader', 'Add row header']]
-      : extractor === 'markdown' ? [['transpose', 'Transpose']]
-      : extractor === 'xlsx' ? [['transpose', 'Transpose'], ['separateSheet', 'Output query to separate sheet', false]] : [];
+    const rows = (exportChoice(extractor)?.[3] ?? []).map(key => [key, exportDataOptionNames[key], key !== 'separateSheet']);
     const check = (key, label, enabled = true) => {
       const wrapper = document.createElement('label'), input = document.createElement('input');
       input.type = 'checkbox';
@@ -6785,7 +6783,7 @@
     const record = current();
     if (exportData.extractor === 'xlsx') {
       exportData.previewRequest = undefined;
-      $('export-data-preview').textContent = 'Extractor is binary. Preview is not available';
+      $('export-data-preview').textContent = 'The file is binary, so there is nothing to show here.';
       return;
     }
     exportData.previewRequest = `preview:${record.id}:${++requestSequence}`;
@@ -6805,17 +6803,17 @@
     exportData = { id: record.id, revision: record.chart?.revision, options: {}, fileStem: source.file,
       fileTouched: false, restore: document.activeElement };
     const select = $('export-data-extractor');
-    if (!select.options.length) for (const [value, label, enabled = true] of exportDataChoices) {
+    if (!select.options.length) for (const [value, label, extension] of exportDataChoices) {
       const option = document.createElement('option');
       option.value = value;
       option.textContent = label;
-      option.disabled = !enabled;
+      option.disabled = !extension;
       select.append(option);
     }
     $('export-data-source').value = source.label;
     $('export-data-preview').textContent = '';
     $('export-data').hidden = false;
-    chooseExportDataExtractor(exportDataExtensions[dataExtractor] ? dataExtractor : 'csv');
+    chooseExportDataExtractor(exportChoice(dataExtractor) ? dataExtractor : 'csv');
     select.focus();
   }
   function closeExportData(restoreFocus = true) {

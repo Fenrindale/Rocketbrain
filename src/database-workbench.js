@@ -1580,7 +1580,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
           throw Error('The SQL source changed after review. Run it again.');
         }
       }
-      const origin = { readOnly: session?.readOnly ?? true, sessionId: binding.id,
+      const origin = { readOnly: session?.readOnly ?? true, sessionId: binding.id, dialect: db.dialect,
         ...(typeof session?.database === 'string' && session.database && { outputSchema: session.database }),
         ...(session && !dedicated && db === state.db && binding.epoch === state.epoch && { catalogIdentity: liveCatalogIdentity() }),
         ...(executionSql !== sql && { editorSql: sql }), ...(dedicated && { clientName: consoleName(document) }),
@@ -2465,11 +2465,12 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       void vscode.commands.executeCommand('setContext', 'rocketbrain.databaseRowSelected', Boolean(row?.kind && row.kind !== 'group'));
       const place = treePlace(row);
       void vscode.commands.executeCommand('setContext', 'rocketbrain.databaseTreePlace', place ? placeValue(place).replace('rocketbrain.tree.', '') : '');
+      void vscode.commands.executeCommand('setContext', 'rocketbrain.databaseTreeSeveral', view.visible && (view.selection?.length ?? 0) > 1);
       databaseTreeSelectionEvents.fire();
     }
     // A refresh forgets the selected row until the view has asked for the rows again.
     let selectionTimer;
-    context.subscriptions.push(view, view.onDidChangeActiveItem(publishTableSelection), view.onDidChangeVisibility(publishTableSelection),
+    context.subscriptions.push(view, view.onDidChangeActiveItem(publishTableSelection), ...view.onDidChangeSelection ? [view.onDidChangeSelection(publishTableSelection)] : [], view.onDidChangeVisibility(publishTableSelection),
       schemaTree.onDidChangeTreeData(() => { publishTableSelection(); clearTimeout(selectionTimer); selectionTimer = setTimeout(publishTableSelection, 500); selectionTimer.unref?.(); }),
       { dispose: () => clearTimeout(selectionTimer) });
     command('rocketbrain.openSelectedTable', () => {
@@ -2805,6 +2806,19 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
         if (outcome?.attempted) await refreshAfterSchemaAttempt(db, epoch, {});
       }
       return outcome;
+    },
+    /** Lends the connection of the connected source to work on the rows of its tables. After work that `writes`, its schema is read again. */
+    async lendCatalogService(work, { assertSource, writes = false }) {
+      assertSource();
+      const { db, epoch } = state;
+      if (!writes) return work(db);
+      assertExclusiveReady();
+      if (pendingTableDraft()) throw Error('Apply or discard pending table drafts before changing database objects.');
+      if (state.profile?.writeProtection?.connectionReadOnly) throw Error('The selected data source is read only.');
+      assertNoOpenWork(db);
+      state.running.add('data-transfer'); updateStatus();
+      try { return await work(db); }
+      finally { state.running.delete('data-transfer'); updateStatus(); await refreshAfterSchemaAttempt(db, epoch, {}); }
     },
     async applyCatalogCreate(request) {
       const { validateCreateSql } = require('./db/confirm-create');

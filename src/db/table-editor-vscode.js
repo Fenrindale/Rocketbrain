@@ -20,7 +20,14 @@ function partOf(model, target) {
 
 /** The Create and Modify window of tables and views. The window holds the changed object; the statements for it are written here. */
 function createTableEditor({ execute, newConsole, withProgress, say }) {
-  const windows = new Map();
+  const windows = new Map(), loading = new Set();
+  // A key that is pressed again while the structure is being read does not open a second window.
+  async function once(source, what, work) {
+    const key = JSON.stringify([source.id, what]);
+    if (loading.has(key)) return undefined;
+    loading.add(key);
+    try { return await work(); } finally { loading.delete(key); }
+  }
   let count = 0;
 
   function changes({ source, schema, facts, before, tables = [], names = [], dialect, view }, model, { qualify = 'auto', recreate = true } = {}, run = false) {
@@ -33,13 +40,16 @@ function createTableEditor({ execute, newConsole, withProgress, say }) {
 
   /** `add` is the kind of a part to begin with, `target` the part of the table that is chosen first. */
   async function open(source, { schema, name, target, add }) {
-    const read = await source.tableModel({ schema, name }), id = String(++count), before = read.model;
+    const read = await once(source, ['table', schema, name, add, target?.kind, target?.name], () => source.tableModel({ schema, name }));
+    if (!read) return { state: 'opening' };
+    const id = String(++count), before = read.model;
     const entry = { source, schema, before, facts: read.facts, tables: read.tables, names: read.names, dialect: read.dialect };
     return show(entry, id, 'rocketbrain.desktop.tableEditor', { family: source.family, dialect: read.dialect, place: `${schema} [${source.name}]`,
       model: before, chosen: before && partOf(before, target), add: add && KINDS[add], tables: read.tables, collations: read.collations });
   }
   async function openView(source, { schema, name }) {
-    const before = name === undefined ? undefined : await source.viewModel({ schema, name });
+    const before = name === undefined ? undefined : await once(source, ['view', schema, name], () => source.viewModel({ schema, name }));
+    if (name !== undefined && !before) return { state: 'opening' };
     return show({ source, schema, before, view: true }, String(++count), 'rocketbrain.desktop.viewEditor', { family: source.family, name: before?.name ?? 'view_name', definer: before?.definer ?? '', source: before?.source ?? 'select 1' });
   }
   async function show(entry, id, command, request) {

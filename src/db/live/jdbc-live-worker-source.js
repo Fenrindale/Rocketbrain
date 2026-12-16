@@ -25,7 +25,12 @@ module.exports = oneShot.slice(0, boundary).replace(reader, () => reader + '    
         final java.util.concurrent.ExecutorService worker;
         volatile Statement running;
         volatile boolean stopped;
-        boolean dirty;
+        boolean dirty, lent;
+        // The statement whose rows are fetched in parts.
+        Statement kept;
+        ResultSet reading;
+        int[] types;
+        String[] names;
         Live(Connection connection, java.util.concurrent.ExecutorService worker) { this.connection = connection; this.worker = worker; }
         boolean automatic() { return maybe(connection::getAutoCommit, true); }
     }
@@ -80,13 +85,17 @@ module.exports = oneShot.slice(0, boundary).replace(reader, () => reader + '    
             String.valueOf(maybe(connection::getTransactionIsolation, 0)), maybe(connection::getCatalog, null), maybe(connection::getSchema, null));
     }
 
-    private static String clipped(String value) { return value != null && value.length() > CLIP ? value.substring(0, CLIP) : value; }
+    private static String clipped(String value) { return clipped(value, CLIP); }
 
-    private static String shown(ResultSet row, int at, int type, String typeName) throws Exception {
+    private static String clipped(String value, int most) { return value != null && value.length() > most ? value.substring(0, most) : value; }
+
+    private static String shown(ResultSet row, int at, int type, String typeName) throws Exception { return shown(row, at, type, typeName, CLIP); }
+
+    private static String shown(ResultSet row, int at, int type, String typeName, int most) throws Exception {
         switch (type) {
             case Types.BINARY, Types.VARBINARY, Types.LONGVARBINARY, Types.BLOB -> {
                 try (var stream = row.getBinaryStream(at)) {
-                    return stream == null ? null : "0x" + HexFormat.of().formatHex(stream.readNBytes(CLIP / 2));
+                    return stream == null ? null : "0x" + HexFormat.of().formatHex(stream.readNBytes(most / 2));
                 }
             }
             case Types.CLOB, Types.NCLOB, Types.LONGVARCHAR, Types.LONGNVARCHAR -> {
@@ -94,8 +103,8 @@ module.exports = oneShot.slice(0, boundary).replace(reader, () => reader + '    
                     if (reader == null) return null;
                     char[] part = new char[8192];
                     var text = new StringBuilder();
-                    for (int count; text.length() < CLIP && (count = reader.read(part)) != -1;) text.append(part, 0, count);
-                    return clipped(text.toString());
+                    for (int count; text.length() < most && (count = reader.read(part)) != -1;) text.append(part, 0, count);
+                    return clipped(text.toString(), most);
                 }
             }
             case Types.BOOLEAN, Types.BIT -> {
@@ -103,15 +112,26 @@ module.exports = oneShot.slice(0, boundary).replace(reader, () => reader + '    
                     boolean value = row.getBoolean(at);
                     return row.wasNull() ? null : Boolean.toString(value);
                 }
-                return clipped(row.getString(at));
+                return clipped(row.getString(at), most);
             }
             default -> {
-                try { return clipped(row.getString(at)); }
+                try { return clipped(row.getString(at), most); }
                 catch (SQLException refused) {
                     Object value = row.getObject(at);
-                    return value == null ? null : clipped(String.valueOf(value));
+                    return value == null ? null : clipped(String.valueOf(value), most);
                 }
             }
+        }
+    }
+
+    private static void heads(String id, ResultSetMetaData about, int[] types, String[] names) throws Exception {
+        for (int i = 0; i < types.length; i++) {
+            int at = i + 1;
+            types[i] = about.getColumnType(at);
+            names[i] = maybe(() -> about.getColumnTypeName(at), "");
+            say(id, "C", about.getColumnLabel(at), String.valueOf(types[i]), names[i], String.valueOf(maybe(() -> about.isNullable(at), 2)),
+                String.valueOf(maybe(() -> about.getPrecision(at), 0)), String.valueOf(maybe(() -> about.getScale(at), 0)),
+                maybe(() -> about.getTableName(at), ""), maybe(() -> about.getSchemaName(at), ""), maybe(() -> about.getColumnName(at), ""));
         }
     }
 
@@ -120,14 +140,7 @@ module.exports = oneShot.slice(0, boundary).replace(reader, () => reader + '    
         int width = about.getColumnCount();
         int[] types = new int[width];
         String[] names = new String[width];
-        for (int i = 0; i < width; i++) {
-            int at = i + 1;
-            types[i] = about.getColumnType(at);
-            names[i] = maybe(() -> about.getColumnTypeName(at), "");
-            say(id, "C", about.getColumnLabel(at), String.valueOf(types[i]), names[i], String.valueOf(maybe(() -> about.isNullable(at), 2)),
-                String.valueOf(maybe(() -> about.getPrecision(at), 0)), String.valueOf(maybe(() -> about.getScale(at), 0)),
-                maybe(() -> about.getTableName(at), ""), maybe(() -> about.getSchemaName(at), ""), maybe(() -> about.getColumnName(at), ""));
-        }
+        heads(id, about, types, names);
         int count = 0;
         long bytes = 0;
         boolean more = false;
@@ -152,6 +165,57 @@ module.exports = oneShot.slice(0, boundary).replace(reader, () => reader + '    
             say(id, "R", values);
         }
         say(id, "Z", Boolean.toString(more));
+    }
+
+    // A statement that stays open while its rows are fetched in parts, so that a table of any size can be exported or copied.
+    private static void cursor(Live live, String id, String sql) throws Exception {
+        leave(live);
+        Connection connection = live.connection;
+        // PostgreSQL gives its rows in parts only inside a transaction.
+        live.lent = connection.getAutoCommit() && maybe(() -> { connection.setAutoCommit(false); return true; }, false);
+        Statement statement = connection.createStatement();
+        live.kept = statement;
+        maybe(() -> { statement.setEscapeProcessing(false); return true; }, false);
+        // The driver of MySQL reads everything at once unless it is asked for single rows this way.
+        boolean single = String.valueOf(maybe(() -> connection.getMetaData().getDriverName(), "")).startsWith("MySQL");
+        maybe(() -> { statement.setFetchSize(single ? Integer.MIN_VALUE : 1000); return true; }, false);
+        live.running = statement;
+        try {
+            if (live.stopped) throw new SQLException("The statement was cancelled.", "57014");
+            live.reading = statement.executeQuery(sql);
+        } finally { live.running = null; }
+        say(id, "X");
+        ResultSetMetaData about = live.reading.getMetaData();
+        live.types = new int[about.getColumnCount()];
+        live.names = new String[live.types.length];
+        heads(id, about, live.types, live.names);
+    }
+
+    private static void next(Live live, String id, int maxRows, long maxBytes) throws Exception {
+        if (live.reading == null) throw new SQLException("The statement was closed.");
+        long bytes = 0;
+        live.running = live.kept;
+        try {
+            for (int count = 0; count < maxRows && bytes < maxBytes; count++) {
+                if (live.stopped) throw new SQLException("The statement was cancelled.", "57014");
+                if (!live.reading.next()) { leave(live); say(id, "Z", "false"); return; }
+                String[] values = new String[live.types.length];
+                for (int i = 0; i < values.length; i++) { values[i] = shown(live.reading, i + 1, live.types[i], live.names[i], Integer.MAX_VALUE - 1); bytes += size(values[i]); }
+                say(id, "R", values);
+            }
+        } finally { live.running = null; }
+        say(id, "Z", "true");
+    }
+
+    private static void leave(Live live) {
+        ResultSet reading = live.reading;
+        Statement kept = live.kept;
+        live.reading = null;
+        live.kept = null;
+        if (reading != null) maybe(() -> { reading.close(); return true; }, false);
+        if (kept != null) maybe(() -> { kept.close(); return true; }, false);
+        if (live.lent) maybe(() -> { live.connection.rollback(); live.connection.setAutoCommit(true); return true; }, false);
+        live.lent = false;
     }
 
     private static int size(String value) { return value == null ? 4 : value.length(); }
@@ -281,6 +345,9 @@ module.exports = oneShot.slice(0, boundary).replace(reader, () => reader + '    
             case "keys" -> keys(id, connection, present(fields[0]), present(fields[1]), fields[2]);
             case "links" -> links(id, connection, present(fields[0]), present(fields[1]), fields[2], "1".equals(fields[3]));
             case "run" -> execute(live, id, fields[0], Integer.parseInt(fields[1]), Integer.parseInt(fields[2]), Long.parseLong(fields[3]));
+            case "cursor" -> cursor(live, id, fields[0]);
+            case "next" -> next(live, id, Integer.parseInt(fields[0]), Long.parseLong(fields[1]));
+            case "leave" -> leave(live);
             case "commit" -> { if (!connection.getAutoCommit()) connection.commit(); live.dirty = false; }
             case "rollback" -> { if (!connection.getAutoCommit()) connection.rollback(); live.dirty = false; }
             case "autocommit" -> { connection.setAutoCommit("1".equals(fields[0])); live.dirty = false; }

@@ -1,71 +1,154 @@
 'use strict';
 
-// Text extractors for copying or exporting a captured result. They are named after the rows of DataGrip's
-// Data Extractors popup and follow what its Export Data preview shows: delimited text has no header row
-// unless one is asked for, and Markdown left-aligns its columns.
-const extractors = new Map([
-  ['csv', 'CSV'], ['tsv', 'TSV'], ['pipe', 'Pipe-separated'], ['semicolon', 'Semicolon-separated'],
-  ['json', 'JSON'], ['markdown', 'Markdown']
-]);
-const delimiters = { csv: ',', tsv: '\t', pipe: '|', semicolon: ';' };
+// What a table of rows becomes as text. These are the rows of DataGrip's Data Extractors popup, in the order of its Export Data
+// window, and they write what its preview shows for the same rows. The rows may arrive in parts, so a table of any size can be written.
+const { kindOf, literal, quoteName } = require('./grid-statements');
+const { columnKind } = require('./result-export');
 
-function cellText(value) {
-  return value == null ? '' : typeof value === 'object' ? JSON.stringify(value) : String(value);
-}
+const DELIMITED = ['transpose', 'columnHeader', 'rowHeader'], TRANSPOSE = ['transpose'];
+// Each with its name, the extension of its file and its choices. `about: true`: it names the table the rows come from.
+const extractors = new Map(Object.entries({
+  insert: { label: 'SQL Inserts', extension: 'sql', options: [], about: true }, 'sql-updates': { label: 'SQL Updates', extension: 'sql', options: [], about: true },
+  'where-clause': { label: 'Where Clause', extension: 'sql', options: [] },
+  csv: { label: 'CSV', extension: 'csv', options: DELIMITED }, tsv: { label: 'TSV', extension: 'tsv', options: DELIMITED },
+  pipe: { label: 'Pipe-separated', extension: 'txt', options: DELIMITED }, semicolon: { label: 'Semicolon-separated', extension: 'txt', options: DELIMITED },
+  'csv-groovy': { label: 'CSV', extension: 'csv', options: TRANSPOSE }, 'html-groovy': { label: 'HTML (groovy)', extension: 'html', options: TRANSPOSE },
+  json: { label: 'JSON', extension: 'json', options: [] }, markdown: { label: 'Markdown', extension: 'md', options: TRANSPOSE },
+  'one-row': { label: 'One-row', extension: 'sql', options: [] }, pretty: { label: 'Pretty', extension: 'txt', options: TRANSPOSE },
+  'python-dataframe': { label: 'Python-DataFrame', extension: 'py', options: [] }, 'sql-insert-multirow': { label: 'SQL-Insert-Multirow', extension: 'sql', options: [], about: true },
+  'sql-insert-statements': { label: 'SQL-Insert-Statements', extension: 'sql', options: [], about: true }, xml: { label: 'XML', extension: 'xml', options: TRANSPOSE }
+}));
+const DELIMITERS = { csv: ',', tsv: '\t', pipe: '|', semicolon: ';', 'csv-groovy': ',' };
+const MYSQL_KINDS = { integer: 'integer', decimal: 'decimal', float: 'float', temporal: 'datetime', bit: 'binary', 'binary-hex': 'binary', 'json-text': 'json' };
 
-// The table a delimited extractor writes, as text cells. A transposed table has one line per column; its row
-// header is the column name and its column header names each value.
-function cells(result, { columnHeader = false, rowHeader = false, transpose = false } = {}) {
-  const rows = result.rows.map(row => row.map(cellText));
-  if (transpose) {
-    const lines = result.columns.map((name, column) =>
-      [...(rowHeader ? [cellText(name)] : []), ...rows.map(row => row[column])]);
-    return columnHeader ? [[...(rowHeader ? ['Column'] : []), ...rows.map((row, index) => `Value (${index + 1})`)],
-      ...lines] : lines;
-  }
-  const lines = rows.map((row, index) => rowHeader ? [String(index + 1), ...row] : row);
-  return columnHeader ? [[...(rowHeader ? ['#'] : []), ...result.columns.map(cellText)], ...lines] : lines;
-}
+/** What the values of a result column are: MySQL gives its fields a number, the other engines the name of the type. */
+const fieldKind = field => typeof field?.type === 'number' ? MYSQL_KINDS[columnKind(field)] ?? 'text' : field?.numeric && !field.type ? 'decimal' : kindOf(field?.type, field?.jdbcType);
 
-function delimited(result, delimiter, options) {
-  const field = text => /["\r\n]/u.test(text) || text.includes(delimiter) ? '"' + text.replaceAll('"', '""') + '"' : text;
-  return cells(result, options).map(row => row.map(field).join(delimiter)).join('\n');
-}
+const textOf = value => value == null ? '' : typeof value !== 'object' ? String(value) : typeof value.hex === 'string' ? '0x' + value.hex : JSON.stringify(value);
+const toldText = value => value == null ? 'null' : textOf(value);
+const NUMBER = /^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$/u, numeric = new Set(['integer', 'decimal', 'float']);
+const isNumber = (value, { kind }) => typeof value === 'number' ? Number.isFinite(value) : numeric.has(kind) && NUMBER.test(String(value));
 
 // Repeated column names get a numbered suffix so every value keeps its own key.
 function uniqueNames(columns) {
   const seen = new Map();
-  return columns.map(name => {
+  return columns.map(({ name }) => {
     const count = (seen.get(name) || 0) + 1;
     seen.set(name, count);
     return count === 1 ? name : `${name}_${count}`;
   });
 }
+const transposed = (columns, rows) => columns.map((_column, at) => rows.map(row => row[at]));
 
-function json(result) {
-  const names = uniqueNames(result.columns);
-  return JSON.stringify(result.rows.map(row => Object.fromEntries(names.map((name, index) => [name, row[index] ?? null]))),
-    null, 2);
+function delimited(id, { columns }, { columnHeader = false, rowHeader = false, transpose = false }) {
+  const delimiter = DELIMITERS[id], cell = id === 'csv-groovy' ? toldText : textOf, names = columns.map(({ name }) => name);
+  const field = text => /["\r\n]/u.test(text) || text.includes(delimiter) ? '"' + text.replaceAll('"', '""') + '"' : text;
+  const line = values => values.map(value => field(cell(value))).join(delimiter) + '\n';
+  // A transposed table has one line for each column. Its row header is the name of the column and its column header counts the values.
+  if (transpose) return { all: rows => (columnHeader ? line([...rowHeader ? ['Column'] : [], ...rows.map((_row, at) => `Value (${at + 1})`)]) : '') +
+    transposed(columns, rows).map((values, at) => line([...rowHeader ? [names[at]] : [], ...values])).join('') };
+  return { head: () => columnHeader ? line([...rowHeader ? ['#'] : [], ...names]) : '', row: (values, at) => line([...rowHeader ? [String(at + 1)] : [], ...values]) };
 }
 
-function markdown(result, { transpose = false } = {}) {
-  const field = value => cellText(value).replaceAll('|', '\\|').replace(/\r\n|\r|\n/gu, '<br>');
-  const line = values => '| ' + values.map(field).join(' | ') + ' |';
-  if (transpose) {
-    const width = result.rows.length + 1;
-    return ['|' + ' |'.repeat(width), '| ' + Array(width).fill(':-').join(' | ') + ' |',
-      ...result.columns.map((name, column) => '| **' + field(name) + '** | ' +
-        result.rows.map(row => field(row[column])).join(' | ') + (result.rows.length ? ' |' : '|'))].join('\n');
-  }
-  return [line(result.columns), '| ' + result.columns.map(() => ':---').join(' | ') + ' |', ...result.rows.map(line)].join('\n');
+function statements(id, { columns, table = 'MY_TABLE', dialect, ddl }) {
+  const word = id === 'insert' || id === 'sql-updates' ? text => text : text => text.toLowerCase(), name = column => quoteName(column.name, dialect);
+  const list = columns.map(name).join(', '), values = row => `(${row.map((value, at) => literal(value ?? null, columns[at], dialect)).join(', ')})`;
+  if (id === 'sql-insert-multirow') return { row: (row, at) => (at ? ',\n        ' : `insert into ${table} (${list})\nvalues  `) + values(row), tail: count => count ? ';' : '' };
+  if (id !== 'sql-updates') return { head: () => ddl ? ddl.trimEnd() + '\n\n' : '', row: row => `${word('INSERT INTO')} ${table} (${list}) ${word('VALUES')} ${values(row)};\n` };
+  const found = columns.some(column => column.key) ? columns.filter(column => column.key) : columns, changed = columns.some(column => column.key) ? columns.filter(column => !column.key) : columns;
+  const is = row => column => { const value = row[columns.indexOf(column)]; return value == null ? `${name(column)} IS NULL` : `${name(column)} = ${literal(value, column, dialect)}`; };
+  const set = row => column => `${name(column)} = ${literal(row[columns.indexOf(column)] ?? null, column, dialect)}`;
+  return { row: row => changed.length ? `UPDATE ${table} SET ${changed.map(set(row)).join(', ')} WHERE ${found.map(is(row)).join(' AND ')};\n` : '' };
 }
 
-function createResultExtract(result, extractor, options = {}) {
+function json({ columns }) {
+  const names = uniqueNames(columns).map(name => JSON.stringify(name));
+  const value = (cell, column) => cell == null ? 'null' : typeof cell === 'boolean' ? String(cell) : isNumber(cell, column) ? String(cell) : typeof cell === 'object' && typeof cell.hex !== 'string' ? JSON.stringify(cell) : JSON.stringify(textOf(cell));
+  return { row: (row, at) => `${at ? ',' : '['}\n  {\n${row.map((cell, index) => `    ${names[index]}: ${value(cell, columns[index])}`).join(',\n')}\n  }`, tail: count => count ? '\n]' : '[]' };
+}
+
+function markdown({ columns }, { transpose = false }) {
+  const field = value => toldText(value).replace(/[|_]/gu, '\\$&').replace(/\r\n|\r|\n/gu, '<br>'), line = values => '| ' + values.join(' | ') + ' |\n';
+  if (transpose) return { all: rows => `|${' |'.repeat(rows.length + 1)}\n${line(Array(rows.length + 1).fill(':-'))}` +
+    transposed(columns, rows).map((values, at) => line([`**${field(columns[at].name)}**`, ...values.map(field)])).join('') };
+  return { head: () => line(columns.map(column => field(column.name))) + line(columns.map(() => ':---')), row: row => line(row.map(field)) };
+}
+
+function pretty({ columns }, { transpose = false }) {
+  const cell = value => toldText(value).replace(/\r\n|\r|\n/gu, ' '), names = columns.map(({ name }) => name);
+  const widest = values => values.reduce((most, text) => Math.max(most, text.length), 0), line = (values, widths) => `|${values.map((text, at) => text.padEnd(widths[at])).join('|')}|\n`;
+  return { all(rows) {
+    const texts = rows.map(row => row.map(cell));
+    if (!transpose) {
+      const widths = names.map((name, at) => widest([name, ...texts.map(row => row[at])])), rule = `+${widths.map(width => '-'.repeat(width)).join('+')}+\n`;
+      return rule + line(names, widths) + rule + texts.map(row => line(row, widths)).join('') + rule;
+    }
+    const widths = [widest(names), ...texts.map(widest)], rule = `+${'-'.repeat(widths[0])}+${'-'.repeat(Math.max(0, widths.slice(1).reduce((sum, width) => sum + width + 1, -1)))}+\n`;
+    return rule + transposed(columns, texts).map((values, at) => line([names[at], ...values], widths) + rule).join('');
+  } };
+}
+
+const marked = value => toldText(value).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+function html({ columns }, { transpose = false }) {
+  const line = (values, tag = 'td') => `<tr>\n${values.map(value => `  <${tag}>${marked(value)}</${tag}>\n`).join('')}</tr>\n`;
+  const head = '<!DOCTYPE html>\n<html>\n  <head>\n    <title></title>\n    <meta charset="UTF-8">\n  </head>\n<body>\n<table border="1" style="border-collapse:collapse">\n  <colgroup>\n' +
+    `    <col width="${(100 / columns.length).toFixed(2)}%"/>\n`.repeat(columns.length) + '  </colgroup>\n\n', tail = '</table>\n</body>\n</html>\n';
+  if (transpose) return { all: rows => head + transposed(columns, rows).map((values, at) => line([columns[at].name, ...values])).join('') + tail };
+  return { head: () => head + line(columns.map(({ name }) => name), 'th'), row: row => line(row), tail: () => tail };
+}
+function xml({ columns }, { transpose = false }) {
+  const names = uniqueNames(columns).map(name => name.replace(/[^\p{L}\p{N}_.-]/gu, '_').replace(/^(?![\p{L}_])/u, '_')), part = (name, value) => `  <${name}>${marked(value)}</${name}>\n`;
+  const head = '<?xml version="1.0" encoding="UTF-8"?>\n<data>\n', tail = '</data>\n';
+  if (transpose) return { all: rows => head + transposed(columns, rows).map((values, at) => `<${names[at]}>\n${values.map((value, row) => part(`row${row + 1}`, value)).join('')}</${names[at]}>\n`).join('') + tail };
+  return { head: () => head, row: row => `<row>\n${row.map((value, at) => part(names[at], value)).join('')}</row>\n`, tail: () => tail };
+}
+
+function python({ columns }) {
+  const text = value => `'${String(value).replace(/[\\']/gu, '\\$&').replaceAll('\n', '\\n').replaceAll('\r', '\\r').replaceAll('\t', '\\t')}'`;
+  const value = (cell, column) => cell == null ? 'None' : typeof cell === 'boolean' ? (cell ? 'True' : 'False') : isNumber(cell, column) ? String(cell) : text(textOf(cell));
+  return { all: rows => `import pandas as pd\n\ndata = {${transposed(columns, rows).map((values, at) => `${text(uniqueNames(columns)[at])}: [${values.map(cell => value(cell, columns[at])).join(', ')}]`).join(', ')}}\ndf = pd.DataFrame(data)\n` };
+}
+const oneRow = ({ columns, dialect }) => ({ row: (row, at) => (at ? ', ' : '') + row.map((value, index) => literal(value ?? null, columns[index], dialect)).join(', ') });
+const where = ({ columns, dialect }) => ({ row: (row, at) => (at ? '\nOR ' : '') + row.map((value, index) => `${quoteName(columns[index].name, dialect)} ${value == null ? 'IS NULL' : `= ${literal(value, columns[index], dialect)}`}`).join(' AND ') });
+
+const WRITERS = { json, markdown, pretty, xml, 'html-groovy': html, 'python-dataframe': python, 'one-row': oneRow, 'where-clause': where };
+
+/**
+ * Writes rows with an extractor. `about`: { columns: [{ name, kind, type, key }], table (its written name), dialect, ddl }.
+ * `push(rows)` and at last `end()` give the text; those that need every row first, such as a transposed table, give it at the end.
+ */
+function createExtractor(id, about, options = {}) {
+  const found = extractors.get(id);
+  if (!found) throw Error('Choose a supported data extractor.');
+  const writer = id in DELIMITERS ? delimited(id, about, options) : WRITERS[id] ? WRITERS[id](about, options) : statements(id, about);
+  let count = 0, kept = [];
+  const begin = () => count ? '' : writer.head?.() ?? '';
+  return {
+    push(rows) {
+      if (writer.all) { kept.push(...rows); return ''; }
+      let text = rows.length ? begin() : '';
+      for (const row of rows) text += writer.row(row, count++);
+      return text;
+    },
+    end() {
+      if (writer.all) { const rows = kept; kept = []; return writer.all(rows); }
+      return begin() + (writer.tail?.(count) ?? '');
+    }
+  };
+}
+
+/** The columns of a captured result for an extractor. */
+const resultColumns = result => result.columns.map((name, at) => {
+  const field = result.fields?.[at], known = result.edit?.columns?.find?.(column => column.name === name);
+  return { name, kind: fieldKind(field), type: typeof field?.type === 'string' ? field.type : 'text', key: known?.primaryKey === true };
+});
+
+/** A captured result as text. `exact` keeps the line break at its end, as a file has it. */
+function createResultExtract(result, extractor, { exact = false, table, dialect = 'mysql', ...options } = {}) {
   if (!extractors.has(extractor)) throw Error('Choose a supported data extractor.');
   if (!Array.isArray(result?.columns) || !Array.isArray(result.rows)) throw Error('Select a completed result to copy.');
-  if (extractor === 'json') return json(result);
-  if (extractor === 'markdown') return markdown(result, options);
-  return delimited(result, delimiters[extractor], options);
+  const writer = createExtractor(extractor, { columns: resultColumns(result), table, dialect }, options), text = writer.push(result.rows) + writer.end();
+  return exact ? text : text.replace(/\n$/u, '');
 }
 
-module.exports = { createResultExtract, extractors };
+module.exports = { createExtractor, createResultExtract, extractors, fieldKind, resultColumns };

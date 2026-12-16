@@ -1149,7 +1149,7 @@ test('actual result Webview renders database values as text and routes history/c
     assert.match(writes[0].uri, /[\\/]result\.csv$/);
     assert.ok(writes[0].text.includes('comma, and ""quoted"" text'));
     assert.ok(writes[0].text.includes(longText.split('\n')[0]));
-    assert.ok(writes[0].text.endsWith(',=1+1'));
+    assert.ok(writes[0].text.endsWith(',=1+1\n'));
   });
 
   await t.test('the grid toolbar and cell menu act on the current cell and captured row', async () => {
@@ -1251,7 +1251,7 @@ test('actual result Webview renders database values as text and routes history/c
     assert.match(jsonFile.uri, /[\\/]result\.json$/);
     assert.deepEqual(JSON.parse(jsonFile.text), firstResult.rows.map(row => Object.fromEntries(firstResult.columns.map((name, index) => [name, row[index]]))));
     const workbookFile = await exportWith('xlsx', async () => {
-      assert.equal(await page.locator('#export-data-preview').textContent(), 'Extractor is binary. Preview is not available');
+      assert.equal(await page.locator('#export-data-preview').textContent(), 'The file is binary, so there is nothing to show here.');
       assert.equal(await page.getByRole('button', { name: 'Copy to Clipboard' }).isDisabled(), true);
       assert.deepEqual(await page.locator('#export-data-options input').evaluateAll(inputs => inputs.map(input =>
         input.parentElement.textContent.trim() + (input.disabled ? ' (disabled)' : ''))), ['Transpose', 'Output query to separate sheet (disabled)']);
@@ -1259,15 +1259,15 @@ test('actual result Webview renders database values as text and routes history/c
     assert.match(workbookFile.uri, /[\\/]result\.xlsx$/);
     assert.equal(workbookFile.data.readUInt32LE(), 0x04034b50);
     const insertFile = await exportWith('insert', async () => {
-      await page.waitForFunction(() => document.querySelector('#export-data-preview').textContent.includes('INSERT INTO `MY_TABLE`'));
+      await page.waitForFunction(() => document.querySelector('#export-data-preview').textContent.includes('INSERT INTO MY_TABLE ('));
       assert.deepEqual(await page.locator('#export-data-options input').evaluateAll(inputs => inputs.map(input =>
         input.parentElement.textContent.trim() + (input.disabled ? ' (disabled)' : ''))),
       ['Computed (disabled)', 'Generated (disabled)', 'Add table definition (DDL) (disabled)']);
     });
     assert.match(insertFile.uri, /[\\/]result\.sql$/);
-    assert.ok(insertFile.text.includes('INSERT INTO `MY_TABLE` ('));
+    assert.ok(insertFile.text.includes('INSERT INTO MY_TABLE ('));
     assert.equal(await page.getByLabel('Extractor:').evaluate(select => [...select.options].filter(option => !option.disabled)
-      .map(option => option.textContent).join(', ')), 'SQL Inserts, Excel (xlsx), CSV, TSV, Pipe-separated, Semicolon-separated, JSON, Markdown');
+      .map(option => option.textContent).join(', ')), 'SQL Inserts, SQL Updates, Where Clause, Excel (xlsx), CSV, TSV, Pipe-separated, Semicolon-separated, CSV, HTML (groovy), JSON, Markdown, One-row, Pretty, Python-DataFrame, SQL-Insert-Multirow, SQL-Insert-Statements, XML');
     await page.locator('#result-columns').click();
     await page.locator('#result-column-reset').click();
     await page.locator('#result-column-restore-order').click();
@@ -2930,10 +2930,10 @@ test('actual result Webview renders database values as text and routes history/c
     assert.deepEqual(await extractors.evaluate(popup => [...popup.children].map(child => child.tagName !== 'BUTTON'
       ? (child.getAttribute('role') === 'separator' ? (child.textContent ? '# ' + child.textContent : '-') : '* ' + child.textContent)
       : `${child.disabled ? '(' : ''}${child.children[0].textContent}${child.children[1].textContent}${child.disabled ? ')' : ''}`)), [
-      '* Data Extractors', '# Built-in', '(SQL Inserts)', '(SQL Updates)', '(Where Clause)', '-', '(✓Skip Computed Columns)',
+      '* Data Extractors', '# Built-in', 'SQL Inserts', 'SQL Updates', 'Where Clause', '-', '(✓Skip Computed Columns)',
       '(Skip Generated Columns)', '# CSV', '✓CSV', 'TSV', 'Pipe-separated', 'Semicolon-separated', '(Configure CSV Formats…)',
-      '# Scripted', '(CSV)', '(HTML (groovy))', '(HTML (js))', 'JSON', 'Markdown', '(One-row)', '(Pretty)', '(Python-DataFrame)',
-      '(SQL-Insert-Multirow)', '(SQL-Insert-Statements)', '(XML)', '-', '(Go to Scripts Directory)',
+      '# Scripted', 'CSV', 'HTML (groovy)', '(HTML (js))', 'JSON', 'Markdown', 'One-row', 'Pretty', 'Python-DataFrame',
+      'SQL-Insert-Multirow', 'SQL-Insert-Statements', 'XML', '-', '(Go to Scripts Directory)',
       '* Binary extractors (like Excel XLSX) are available in "Export Data" action']);
     assert.equal(await focused(), '✓CSV');
     await keyboard.press('ArrowDown');

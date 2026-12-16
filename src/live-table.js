@@ -63,7 +63,7 @@ class LiveTables {
       return { sql, run: () => this._reading(item, async () => { const result = await item.service.query(sql, { sessionId: SESSION, maxRows: 1 }); item.total = Number(result.rows[0]?.[0]); return result; }) };
     };
     const sql = this._statement(item, 0, item.limit);
-    const id = item.id = this.results.beginLiveTable({ key, table, schema, kind, sql, source: source.name, clientId: item.clientId, pager: {
+    const id = item.id = this.results.beginLiveTable({ key, table, schema, kind, sql, source: source.name, dialect, clientId: item.clientId, pager: {
       statement: (skip, limit) => this._statement(item, skip, limit),
       fetch: (skip, limit) => this._read(item, skip, limit),
       get count() { return item.counter(); },

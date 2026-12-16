@@ -88,7 +88,7 @@ GitHub Actions 실행 48677405212의 설치 파일(제품 0.182.0, 확장 0.305.
 | CSV 미리보기 | 머리글 없이 `1,Ada F4,1,Ada F4`부터 4행. Add column header를 누르면 `id,name,id2,name`이 붙는다 |
 | 키보드로 TSV 고름 | 파일 이름이 `.tsv`로 바뀌고 미리보기가 탭으로 나뉜다 |
 | Export to File | `_local` 아래 경로에 머리글 포함 TSV 5줄(88바이트)을 썼다. 대화창이 닫히고 포커스가 Export Data… 단추로 돌아온다 |
-| Excel (xlsx) | 옵션은 Transpose와 비활성 Output query to separate sheet, 미리보기는 "Extractor is binary. Preview is not available", Copy to Clipboard는 비활성이다 |
+| Excel (xlsx) | 옵션은 Transpose와 비활성 Output query to separate sheet, 미리보기는 이진 파일이라 보일 것이 없다는 안내, Copy to Clipboard는 비활성이다 |
 | Escape | 대화창이 닫히고 Export Data… 단추로 포커스가 돌아온다 |
 | 표 탭 Ctrl+Shift+Enter | 옆 패널이 Record 탭(id, name, status)으로 열리고 누른 `status` 칸에 포커스가 있다. Escape로 닫았다 |
 | Filter by `name NOT LIKE '%Ada F4%'` | WHERE 칸이 `name NOT LIKE '%Ada F4%'`이고 서버에서 Lin QA만 남는다. WHERE를 지워 2행으로 되돌렸다 |

@@ -1,0 +1,203 @@
+'use strict';
+
+// Carries the rows of a table or a text file into a table, also one of another engine: the types of a new table, its statement,
+// and the inserts. What the Import window of DataGrip 2026.3 proposes was observed in both directions between MariaDB and SQLite
+// (_local/qa-0315/observed.md).
+
+const { kindOf, literal, quoteName } = require('./grid-statements');
+const { constraint, createTable } = require('./table-ddl');
+
+const familyOf = dialect => dialect === 'mysql' || dialect === 'mariadb' ? 'mysql' : dialect;
+const baseOf = type => /^[\p{L}_][\p{L}\p{N}_]*(?: (?:precision|varying)\b)?/u.exec(String(type ?? '').trim().toLowerCase())?.[0] ?? '';
+const sizeOf = type => /\(\s*(\d+(?:\s*,\s*\d+)?)\s*\)/u.exec(String(type ?? ''))?.[1].replace(/\s*,\s*/u, ', ');
+
+// A type that ends with `*` keeps its length. What is not in a table goes by the kind of its values.
+const same = names => Object.fromEntries(names.split(' ').map(name => [name, name]));
+const bytes = Object.fromEntries('binary varbinary tinyblob blob mediumblob longblob'.split(' ').map(name => [name, 'blob']));
+const TYPES = {
+  sqlite: { ...same('tinyint smallint bigint real float double date datetime text boolean'), mediumint: 'integer', int: 'integer', integer: 'integer', decimal: 'decimal*', numeric: 'decimal*', 'double precision': 'double', timestamp: 'datetime',
+    time: 'text', year: 'smallint', char: 'character*', character: 'character*', varchar: 'varchar*', 'character varying': 'varchar*', tinytext: 'varchar', mediumtext: 'text', longtext: 'longvarchar', json: 'longvarchar', enum: 'text', set: 'text', ...bytes, bool: 'boolean' },
+  mysql: { ...same('tinyint smallint mediumint bigint real date datetime text'), int: 'integer', integer: 'integer', double: 'double precision', 'double precision': 'double precision', float: 'real', numeric: 'bigint', decimal: 'decimal*', blob: 'longblob',
+    boolean: 'bool', bool: 'bool', char: 'char*', character: 'char*', varchar: 'tinytext', timestamp: 'text' }
+};
+const KINDS = {
+  sqlite: { integer: 'bigint', decimal: 'decimal*', float: 'double', boolean: 'boolean', binary: 'blob', json: 'text', datetime: 'datetime', text: 'text' },
+  mysql: { integer: 'bigint', decimal: 'decimal*', float: 'double precision', boolean: 'bool', binary: 'longblob', json: 'text', datetime: 'text', text: 'text' }
+};
+
+/** The type of a column of a new table. `from` and `to` are dialects, `from` is undefined for a file. Within one engine a column keeps its type as it is. */
+function newType({ type, jdbcType }, from, to) {
+  const target = familyOf(to), base = baseOf(type), size = sizeOf(type), sized = name => name.endsWith('*') ? name.slice(0, -1) + (size ? `(${size})` : '') : name;
+  if (from === undefined) return String(type).toLowerCase();
+  if (familyOf(from) === target) return type ? target === 'sqlite' ? String(type).toLowerCase() : String(type) : target === 'sqlite' ? '' : 'text';
+  if (base === 'bit') return target === 'sqlite' && (size ?? '1') === '1' ? 'boolean' : KINDS[target].binary;
+  // 255 bytes hold 63 characters of any kind.
+  if (target === 'mysql' && base === 'varchar' && !(Number(size) <= 63)) return 'text';
+  // Without a length MySQL would cut the fraction off.
+  if (target === 'mysql' && base === 'decimal' && !size) return 'double precision';
+  return sized(TYPES[target][base] ?? (base ? KINDS[target][kindOf(type, jdbcType)] : 'text'));
+}
+
+/**
+ * `table`: the written name, `columns`: [{ name, type, notNull }], `keys`: [{ name, primary, columns }],
+ * `foreignKeys`: [{ name, columns, table (written), targets, onDelete, onUpdate }]
+ */
+function createStatement({ table, columns, keys = [], foreignKeys = [], dialect }) {
+  const label = name => quoteName(name, dialect), mysql = familyOf(dialect) === 'mysql', list = names => `(${names.map(label).join(', ')})`;
+  const rows = columns.map(({ name, type, notNull }) => ({ label: label(name), type, mark: notNull ? 'not null' : mysql ? 'null' : '', below: [] })), ends = [];
+  const add = (name, names, line) => {
+    const row = names.length === 1 && rows[columns.findIndex(column => column.name === names[0])];
+    if (row && line.inline) row.below.push(...constraint(name, [line.inline, ...line.more ?? []], 8)); else ends.push(constraint(name, [line.whole, ...line.more ?? []], 4));
+  };
+  for (const key of keys) add(key.primary && mysql ? undefined : key.name ? label(key.name) : undefined, key.columns, { inline: key.primary ? 'primary key' : mysql ? undefined : 'unique', whole: `${key.primary ? 'primary key' : 'unique'} ${list(key.columns)}` });
+  for (const { name, columns: names, table: other, targets, onDelete, onUpdate } of foreignKeys) {
+    const acts = [['update', onUpdate], ['delete', onDelete]].filter(([, act]) => act && act !== 'no action').map(([what, act]) => `on ${what} ${act}`).join(' '), to = `references ${other}${targets.length ? ` ${list(targets)}` : ''}`;
+    // MySQL overlooks a reference that stands behind a column.
+    add(name && label(name), names, { inline: mysql ? undefined : to, whole: `foreign key ${list(names)} ${to}`, more: acts && [`    ${acts}`] });
+  }
+  return createTable(table, { rows, list: ends }).trimEnd();
+}
+
+// Text files.
+const FORMATS = { csv: ',', tsv: '\t', pipe: '|', semicolon: ';' };
+const PADDED = /^[ \t]|[ \t]$/u, INTEGER = /^[+-]?(?:0|[1-9]\d{0,17})$/u, NUMBER = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/u, LEADING = /^[+-]?0\d/u;
+
+/** Reads delimited text in parts. `push(text)` and at last `end()` give the rows; an empty cell without quotes is null. */
+function delimitedReader({ format = 'csv', trim = true } = {}) {
+  const delimiter = FORMATS[format];
+  if (!delimiter) throw Error('Choose a supported format.');
+  let row = [], cell = '', quoted = false, inside = false, closing = false, begun = false, rows = [], skip = false, padded = false;
+  const put = () => {
+    const text = quoted ? cell : trim ? cell.trim() : cell;
+    if (!quoted && PADDED.test(cell)) padded = true;
+    row.push(quoted || text !== '' ? text : null); cell = ''; quoted = inside = closing = false;
+  };
+  const close = () => { put(); rows.push(row); row = []; begun = false; };
+  return {
+    get padded() { return padded; },
+    push(text) {
+      for (const sign of text) {
+        if (skip) { skip = false; if (sign === '\n') continue; }
+        if (inside) { if (sign !== '"') cell += sign; else { inside = false; closing = true; } begun = true; continue; }
+        if (closing && sign === '"') { cell += '"'; inside = true; closing = false; continue; }
+        if (sign === '\n' || sign === '\r') { skip = sign === '\r'; if (begun || row.length) close(); continue; }
+        begun = true;
+        if (sign === delimiter) { put(); continue; }
+        if (sign === '"' && !quoted && (trim ? cell.trim() === '' : cell === '')) { cell = ''; quoted = inside = true; continue; }
+        closing = false;
+        // What stands behind the second quote belongs to nothing.
+        if (!quoted) cell += sign;
+      }
+      const made = rows; rows = []; return made;
+    },
+    end() { if (begun || row.length) close(); const made = rows; rows = []; return made; }
+  };
+}
+
+const TYPE_OF = values => !values.length ? 'TEXT' : values.every(value => INTEGER.test(value)) ? 'INTEGER' : values.every(value => NUMBER.test(value) && !LEADING.test(value)) ? 'DOUBLE PRECISION' : 'TEXT';
+
+/** What the beginning of a text file says about it: { format, header, trim }. */
+function detectFormat(text) {
+  const read = (format, trim) => { const reader = delimitedReader({ format, trim }), rows = reader.push(text).slice(0, 200); return { format, rows: rows.length ? rows : reader.end(), reader }; };
+  const found = Object.keys(FORMATS).map(format => {
+    const { rows } = read(format, true), width = rows[0]?.length ?? 0;
+    return { format, width: width > 1 && rows.filter(row => row.length === width).length >= rows.length * 0.9 ? width : 0 };
+  }).reduce((best, next) => next.width > best.width ? next : best);
+  const { rows, reader } = read(found.format, false), [first = [], ...rest] = read(found.format, true).rows;
+  const named = first.length > 0 && rows.length > 1 && first.every(cell => cell !== null && !NUMBER.test(cell)) && new Set(first).size === first.length;
+  const typed = named && first.some((_cell, at) => TYPE_OF(rest.map(row => row[at]).filter(value => value != null)) !== 'TEXT');
+  return { format: found.format, header: named && (typed || first.every(cell => /^[\p{L}_][\p{L}\p{N}_ -]*$/u.test(cell))), trim: !reader.padded };
+}
+
+/** The columns of the first rows of a file. `rowHeader`: its first column only names the rows. */
+function fileColumns(rows, { header, rowHeader } = {}) {
+  const [first = [], ...rest] = rows, body = header ? rest : rows, width = Math.max(0, ...rows.map(row => row.length)), taken = new Set();
+  return Array.from({ length: width }, (_none, at) => {
+    const wanted = (header && first[at]?.trim()) || `c${at + 1}`; let name = wanted;
+    for (let next = 2; taken.has(name.toLowerCase()); next++) name = `${wanted}_${next}`;
+    taken.add(name.toLowerCase());
+    return { name, type: TYPE_OF(body.map(row => row[at]).filter(value => value != null)) };
+  }).slice(rowHeader ? 1 : 0);
+}
+
+// The rows.
+const numbers = new Set(['integer', 'decimal', 'float']);
+const DAY = /^\d{4}[-/.]?\d\d?[-/.]?\d\d?(?:[ T]\d\d?:\d\d(?::\d\d(?:\.\d+)?)?(?:Z|[+-]\d\d:?\d\d)?)?$/u, HOUR = /^-?\d{1,3}:\d\d(?::\d\d(?:\.\d+)?)?$/u;
+/** Whether a column can hold a value. SQLite holds anything anywhere. */
+function fits(value, { kind }, dialect) {
+  if (value === null || dialect === 'sqlite' || typeof value.hex === 'string') return true;
+  const text = String(value).trim();
+  if (kind === 'integer') return /^(?:true|false)$/iu.test(text) || NUMBER.test(text) && (/^[+-]?\d+$/u.test(text) || Number.isInteger(Number(text)));
+  if (numbers.has(kind)) return NUMBER.test(text);
+  if (kind === 'boolean') return /^(?:true|false|[+-]?\d+)$/iu.test(text);
+  return kind !== 'datetime' || DAY.test(text) || HOUR.test(text) || /^\d{4}$/u.test(text);
+}
+/** A value of one column as the other takes it: bits become a number, and true and false become 1 and 0 in a column of numbers. */
+function carried(value, from, to) {
+  if (value == null) return null;
+  if (typeof value.hex === 'string') return /^bit\b/iu.test(from?.type ?? '') && to.kind !== 'binary' && to.kind !== 'text' ? BigInt('0x' + (value.hex || '0')).toString() : value;
+  const text = typeof value === 'object' ? JSON.stringify(value) : String(value);
+  if (numbers.has(to.kind) && /^(?:true|false)$/iu.test(text)) return /^t/iu.test(text) ? '1' : '0';
+  return numbers.has(to.kind) ? text.trim() : text;
+}
+
+const PART = 500, TEXT = 512 * 1024;
+const oneLine = error => String(error?.message ?? error).replace(/\s+/gu, ' ').trim();
+
+/**
+ * Writes rows into a table, in one transaction of the session. `read(each, signal)` calls each(rows) for every part and waits for it.
+ * `target`: { service, session, dialect, table (written) }, `columns`: [{ name, type, at (place in a source row), from (its column there) }].
+ * With `errors` ({ write(text) }) a row that is refused goes there and the others stay; without it the first one stops everything.
+ * `asNull` writes null in place of a value its column cannot hold. Answers { rows, failed }.
+ */
+async function transferRows({ read, target, columns, errors, asNull = false, signal, progress }) {
+  const { service, session, dialect, table } = target, about = columns.map(column => ({ ...column, kind: kindOf(column.type) }));
+  const head = `insert into ${table} (${about.map(column => quoteName(column.name, dialect)).join(', ')})\nvalues `;
+  const insert = rows => head + rows.map(row => row.text).join(',\n       ');
+  const send = sql => service.query(sql, { ...service.consoleQueryLimits, sessionId: session, maxRows: 1, allowUnboundedDml: true, direct: true });
+  let done = 0, failed = 0;
+  const refuse = async (row, error) => {
+    if (!errors) throw error;
+    failed++;
+    await errors.write(`-- ${oneLine(error)}\n${insert([row])};\n`);
+  };
+  // After a lost connection or a transaction the server has ended, the rows before this one are gone as well.
+  const ended = () => { const state = service.getSessionState(session); return signal?.aborted || state.needsReconnect === true || state.connected === false || done > 0 && state.inTransaction === false; };
+  const put = async rows => {
+    if (!rows.length) return;
+    try { await send(insert(rows)); done += rows.length; return; }
+    catch (error) {
+      if (!errors || ended()) throw error;
+      if (rows.length === 1) { await refuse(rows[0], error); return; }
+    }
+    const half = rows.length >> 1;
+    await put(rows.slice(0, half)); await put(rows.slice(half));
+  };
+  const written = row => {
+    let refused;
+    const values = about.map(column => {
+      const value = carried(row[column.at], column.from, column);
+      if (fits(value, column, dialect)) return literal(value, column, dialect);
+      if (asNull) return 'null';
+      refused ??= Error(`${JSON.stringify(String(value).slice(0, 80))} is no value for ${column.name} (${column.type}).`);
+      return literal(value, { ...column, kind: 'text' }, dialect);
+    });
+    return { text: `(${values.join(', ')})`, refused };
+  };
+  await read(async rows => {
+    let part = [], size = 0;
+    for (const row of rows) {
+      let made;
+      try { made = written(row); } catch (error) { made = { text: `(${about.map(() => 'null').join(', ')})`, refused: error }; }
+      if (made.refused) { await refuse(made, made.refused); continue; }
+      if (part.length && (part.length === PART || size + made.text.length > TEXT)) { await put(part); part = []; size = 0; }
+      part.push(made); size += made.text.length;
+    }
+    await put(part);
+    if (signal?.aborted) throw Object.assign(Error('The rows were not copied.'), { code: 'ROCKETBRAIN_CANCELLED' });
+    progress?.(done + failed);
+  }, signal);
+  return { rows: done, failed };
+}
+
+module.exports = { FORMATS, createStatement, delimitedReader, detectFormat, familyOf, fileColumns, fits, newType, transferRows };

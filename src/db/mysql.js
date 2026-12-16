@@ -36,7 +36,7 @@ const { columnDefinition } = require('./grid');
 const { sessionLifecycle, initializationStatements } = require('./session-lifecycle');
 const { MODES, sessionControl, sessionOwner, sessionModeChange } = require('./session-control');
 const { observeServerTls, reviewedTls, guardBeforeAuthentication, changedPeer } = require('./server-tls-trust');
-const MAX_RESULT_BYTES = 4 * 1024 * 1024;
+const MAX_RESULT_BYTES = 4 * 1024 * 1024, HANDED_BYTES = 1024 * 1024;
 // Rows past the page are read and dropped so the console connection and its transaction stay open, as in DataGrip.
 // A result far larger than a page still closes the connection rather than streaming it all.
 const MAX_SKIPPED_ROWS = 100000;
@@ -528,6 +528,7 @@ class MysqlService {
       }
       await this._ensureConnection(session);
       let result, queryError;
+      if (options.onRows) bounded.onRows = options.onRows;
       try { result = await this._stream(session, sql, values, bounded, policy.mayWrite, { category: 'query', operation: policy.first, ...(options.direct === true && { direct: true }) }); }
       catch (error) { queryError = error; }
       if (session.connected) {
@@ -548,6 +549,18 @@ class MysqlService {
       if (queryError) { queryError.state = this._state(session); throw queryError; }
       result.state = this._state(session); return result;
     });
+  }
+  /** Reads every row of a statement in parts: `each({ columns, fields, rows })` is awaited before more is read. Answers the number of rows. */
+  async readRows(sql, { sessionId, size = 500, signal } = {}, each) {
+    const stop = () => { void this.cancel(sessionId).catch(() => {}); };
+    if (signal?.aborted) throw fail('ROCKETBRAIN_CANCELLED', 'The statement was cancelled.');
+    signal?.addEventListener('abort', stop, { once: true });
+    // What went wrong with the rows is the reason, not the connection that had to be given up for it.
+    let reason;
+    const onRows = async part => { try { await each(part); } catch (error) { reason = error; throw error; } };
+    try { return { rowCount: (await this.query(sql, { ...this.consoleQueryLimits, sessionId, maxRows: size, direct: true, onRows })).given }; }
+    catch (error) { throw reason ?? error; }
+    finally { signal?.removeEventListener('abort', stop); }
   }
   async createCatalogObject({ sql, schema, name, kind, guard } = {}) {
     const { validateCreateSql } = require('./confirm-create');
@@ -1379,17 +1392,17 @@ class MysqlService {
       throw error;
     }
   }
-  async _stream(session, sql, values, { maxRows, timeoutMs, skipRows }, mayWrite, activity) {
+  async _stream(session, sql, values, { maxRows, timeoutMs, skipRows, onRows }, mayWrite, activity) {
     const userSql = activity?.category === 'query' || activity?.category === 'script';
     const target = requireStatementScope(this._writeProtection, sql, session.database,
       { mayWrite, readOnly: session.readOnly, userSql, sqlMode: activity?.sqlMode });
     // A temporary table hides the table of its name, so results and completion of this session can no longer rely on the
     // catalog. A routine or a prepared statement may make one too.
     if (userSql && !session.readOnly && mayWrite && (/\btemporary\b/iu.test(sql) || ['CALL', 'PREPARE', 'EXECUTE'].includes(describeStatement(sql, 'mysql').first))) session.temporaryNames = true;
-    const execute = left => this._executeStream(session, sql, values, { maxRows, skipRows, timeoutMs: left }, mayWrite, activity);
+    const execute = left => this._executeStream(session, sql, values, { maxRows, skipRows, onRows, timeoutMs: left }, mayWrite, activity);
     return target ? this._pinnedProtectedWrite(session, target, timeoutMs, execute) : execute(timeoutMs);
   }
-  _executeStream(session, sql, values, { maxRows, timeoutMs, skipRows = 0 }, mayWrite, activity) {
+  _executeStream(session, sql, values, { maxRows, timeoutMs, skipRows = 0, onRows }, mayWrite, activity) {
     if (changesTransactionIsolation(sql)) session.transactionIsolationSelection = 'unknown';
     const started = performance.now();
     return new Promise((resolve, reject) => {
@@ -1421,6 +1434,15 @@ class MysqlService {
       // Rows before a requested page are read and dropped, as DataGrip's Next Page runs the statement again.
       let skipped = 0, leading = 0;
       const end = skipRows < 0 ? [] : undefined;
+      // With `onRows` the rows are handed over in parts, and the server waits while one is worked on.
+      let handed = Promise.resolve(), given = 0;
+      const hand = () => {
+        const rows = result.rows, { connection } = session;
+        result.rows = []; result.spatial = undefined; bytes = 0; given += rows.length;
+        connection.pause();
+        handed = handed.then(() => finished ? undefined : onRows({ columns: result.columns, fields: result.fields, rows }))
+          .then(() => connection.resume(), error => this._lose(session, error, mayWrite));
+      };
       const truncate = message => {
         result.truncated = true; result.warning = message;
         this._lose(session, fail('ROCKETBRAIN_RESULT_LIMIT', message), mayWrite, false); finish();
@@ -1488,12 +1510,18 @@ class MysqlService {
             result.spatial.push(spatial);
           }
           bytes += rowBytes; target.rows.push(normalized);
+          if (onRows && target === result && (result.rows.length >= maxRows || bytes > HANDED_BYTES)) hand();
         };
         query.on('error', error => {
           if (error?.fatal) this._lose(session, safeError(error, session.connection?._handshakePacket?.serverVersion), mayWrite);
           else finish(error);
         });
         query.on('end', () => {
+          if (onRows) {
+            void handed.then(() => finished || !result.rows.length && given ? undefined : onRows({ columns: result.columns, fields: result.fields, rows: result.rows }))
+              .then(() => { result.given = given + result.rows.length; result.rows = []; finish(); }, finish);
+            return;
+          }
           // Every dropped row was read, so the whole count is known for Count Rows.
           if (end) {
             if (finished) return;

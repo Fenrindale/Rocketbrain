@@ -34,6 +34,15 @@ async function scenario(t, run, { dialect, big, box }) {
     assert.deepEqual(await page({ maxRows: 500, skipRows: 1000 }), [200, '1001', 1001, false, 1200]);
     assert.deepEqual(await page({ maxRows: 500, skipRows: -500 }), [500, '701', 701, false, 1200]);
   });
+  await t.test('all rows come in parts', async () => {
+    const parts = [], all = `SELECT n FROM ${big} ORDER BY n`;
+    assert.deepEqual(await service.readRows(all, { sessionId: 'a', size: 500 }, async ({ columns, rows }) => { await null; parts.push([columns[0].toLowerCase(), rows.length, String(rows[0])]); }), { rowCount: 1200 });
+    assert.deepEqual(parts, [['n', 500, '1'], ['n', 500, '501'], ['n', 200, '1001']]);
+    await assert.rejects(service.readRows(all, { sessionId: 'a', size: 100 }, () => { throw Error('No room.'); }), /No room/u);
+    const stop = new AbortController();
+    await assert.rejects(service.readRows(all, { sessionId: 'a', size: 100, signal: stop.signal }, () => stop.abort()), { code: 'ROCKETBRAIN_CANCELLED' });
+    assert.deepEqual([service.getSessionState('a').autocommit, (await run(`SELECT count(*) FROM ${big}`)).rows.map(String)], [true, ['1200']]);
+  });
   const read = async () => text((await run(`SELECT id, label FROM ${box} ORDER BY id`)).rows);
   const submit = async changes => {
     const result = await run(`SELECT * FROM ${box} ORDER BY id`), about = await service.gridTable({ table: box }, 'a');

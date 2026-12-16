@@ -31,7 +31,8 @@ test('drop and truncate are written as DataGrip writes them', () => {
   assert.equal(truncateSql(table, mysql), 'truncate table orders;');
   assert.equal(truncateSql(table, mysql, { useDelete: true }), 'delete\nfrom orders;');
   assert.equal(truncateSql({ ...table, schema: 'main' }, namesOf({ family: 'sqlite', dialect: 'sqlite', current: 'main' })), 'delete\nfrom orders;');
-  assert.throws(() => dropSql({ kind: 'schema', name: 'shop' }, mysql), /no statement to drop a schema/u);
+  assert.equal(dropSql({ kind: 'schema', name: 'shop' }, mysql, { ifExists: true, cascade: true }), 'drop schema if exists shop;');
+  assert.throws(() => dropSql({ kind: 'user', name: 'shop' }, mysql), /no statement to drop a user/u);
 });
 
 test('a new name is a statement of its own, or the object is made again', async () => {
@@ -85,7 +86,7 @@ async function explorer(t) {
   const vscode = { EventEmitter, TreeItem, ThemeIcon, Position, Range, Selection: Range, SnippetString, ProgressLocation: { Notification: 15 }, TreeItemCollapsibleState: { None: 0, Collapsed: 1, Expanded: 2 },
     workspace: { isTrusted: true, openTextDocument: async uri => editor(uri).document }, env: { clipboard: { writeText: async text => { written.push(text); } } },
     window: { activeTextEditor: undefined, showTextDocument: async document => editor(document.uri), showErrorMessage: async text => { errors.push(text); },
-      withProgress: async (_options, task) => task({}, { onCancellationRequested: () => ({ dispose() {} }) }) },
+      withProgress: async (_options, task) => task({ report() {} }, { onCancellationRequested: () => ({ dispose() {} }) }) },
     commands: { executeCommand: async (command, ...values) => {
       ran.push([command, ...values]);
       if (command === 'rocketbrain.db.files.newConsole') return 'new';
@@ -236,4 +237,36 @@ test('a part of a table opens the data and the definition of its table', async t
   select([{ kind: 'sqlite-profile', profileId: 'lite' }]);
   await actions.editData();
   assert.deepEqual(ran.at(-1), ['rocketbrain.connections.openFocusedDatabaseObject']);
+});
+
+test('Export Data, Copy Table and Import Data open their windows about the selected rows', async t => {
+  const { actions, answers, at, sql, vscode, errors } = await explorer(t), asked = [];
+  vscode.window.showInformationMessage = async text => { errors.push(text); }; vscode.window.showOpenDialog = async () => [{ fsPath: 'C:\\in\\boxes.csv' }];
+  answers['rocketbrain.desktop.exportData'] = request => { asked.push([request.sources, request.names]); };
+  await actions.exportData(await at('table', 'item')); await actions.exportData(await at('tables')); await actions.exportData(await at('view', 'labels'));
+  assert.deepEqual(asked.splice(0), [[['main.item'], ['item']], [['main.box', 'main.item'], ['box', 'item']], [['main.labels'], ['labels']]]);
+  await assert.rejects(actions.exportData(await at('index', 'item_note')), /Select a table or view/u);
+
+  // The rows go to a new table of the same source.
+  answers['rocketbrain.desktop.importData'] = async ({ id, from: [from], to }) => {
+    asked.push(from, to); if (from.kind === 'file') return undefined;
+    const ask = (action, more) => actions.transfer({ id, action, ...more }), { sources: [place] } = await ask('places'), made = await ask('target', { from, to: { source: place.id, schema: place.schemas[0] }, name: from.name });
+    return { list: [{ from, to: { source: place.id, schema: 'main', table: made.table, existing: false, columns: made.columns.map(column => ({ ...column, from: column.name })) } }] };
+  };
+  assert.deepEqual(await actions.copyTable(await at('table', 'box')), { state: 'applied', rows: 1, failed: 0 }, errors.join());
+  assert.deepEqual(asked.splice(0), [{ kind: 'table', source: 'lite', schema: 'main', name: 'box', place: 'main [shop.sqlite]', dataOnly: true }, undefined]);
+  assert.deepEqual([errors.splice(0), sql('select * from box_2').map(row => ({ ...row }))], [['1 row was copied to box_2.'], [{ id: 1, label: 'seen' }]]);
+  // A folder of columns stands for its table.
+  answers['rocketbrain.desktop.importData'] = ({ from, to }) => { asked.push(from.map(item => item.name ?? item.path), to); };
+  assert.deepEqual(await actions.copyTable((await at('columns'))), { state: 'cancelled' }); assert.deepEqual(asked.splice(0), [['box'], undefined]);
+  await actions.importFiles(await at('table', 'item')); await actions.importFiles(await at('schema'));
+  assert.deepEqual(asked.splice(0), [['C:\\in\\boxes.csv'], { source: 'lite', schema: 'main', table: 'item' }, ['C:\\in\\boxes.csv'], { source: 'lite', schema: 'main' }]);
+  assert.deepEqual(await actions.transfer({ id: 'gone', action: 'places' }), { error: 'The window was closed.' });
+});
+
+test('pressing Modify twice opens one window', async t => {
+  const { actions, answers, at } = await explorer(t), row = await at('table', 'item'); let opened = 0;
+  answers['rocketbrain.desktop.tableEditor'] = () => { opened++; };
+  assert.deepEqual((await Promise.all([actions.modify(row), actions.modify(row)])).map(({ state }) => state).sort(), ['cancelled', 'opening']); assert.equal(opened, 1);
+  await actions.modify(row); assert.equal(opened, 2);
 });

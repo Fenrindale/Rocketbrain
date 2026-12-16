@@ -1,0 +1,318 @@
+'use strict';
+
+// The Export Data and Import windows of Database Explorer: what they ask about sources, tables and files, and the work behind their
+// blue buttons. The windows are in desktop/workbench/rocketbrainDataTransfer.ts.
+
+const { randomUUID } = require('node:crypto');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { kindOf, literal, quoteName } = require('./grid-statements');
+const { createExtractor, extractors, fieldKind } = require('./result-extract');
+const { createResultExport } = require('./result-export');
+const { FORMATS, createStatement, delimitedReader, detectFormat, familyOf, fileColumns, newType, transferRows } = require('./data-transfer');
+
+const XLSX = { label: 'Excel (xlsx)', extension: 'xlsx', options: ['transpose', 'separateSheet'] };
+const PREVIEW = 100, SAMPLE = 256 * 1024;
+const CHARSETS = ['UTF-8', 'UTF-16LE', 'UTF-16BE', 'EUC-KR', 'Shift_JIS', 'EUC-JP', 'GBK', 'GB18030', 'Big5', 'windows-1250', 'windows-1251', 'windows-1252', 'ISO-8859-2', 'ISO-8859-15', 'KOI8-R'];
+const HIDDEN = new Set(['information_schema', 'performance_schema', 'mysql', 'sys']);
+const fold = name => String(name).toLowerCase(), count = number => number.toLocaleString('en-US'), rowsWere = number => `${count(number)} ${number === 1 ? 'row was' : 'rows were'}`;
+const shown = value => value == null ? null : typeof value.hex === 'string' ? '0x' + value.hex : typeof value === 'object' ? JSON.stringify(value) : String(value);
+const stemOf = file => path.basename(file).replace(/\.[^.]+$/u, '') || 'data';
+
+/** Work with a session of its own on a service a data source lends. `run(sql, rows)` gives the result of one statement. */
+async function inSession(service, { readOnly }, work) {
+  const id = 'transfer-' + randomUUID();
+  await service.openSession(id, { readOnly });
+  const run = (sql, rows = 1000) => service.query(sql, { ...service.consoleQueryLimits, sessionId: id, maxRows: rows, allowUnboundedDml: !readOnly, direct: true });
+  try { return await work({ id, run }); } finally { await Promise.resolve(service.closeSession(id)).catch(() => {}); }
+}
+
+/** The columns of a table or view: [{ name, type, kind, notNull, key, generated }], in their order. */
+async function columnsOf(source, run, { schema, name }) {
+  const { dialect } = source.names, text = value => literal(value, { kind: 'text' }, dialect);
+  let found;
+  if (source.family === 'mysql') {
+    found = (await run(`select COLUMN_NAME, COLUMN_TYPE, IS_NULLABLE, COLUMN_KEY, EXTRA from information_schema.COLUMNS where TABLE_SCHEMA = ${text(schema)} and TABLE_NAME = ${text(name)} order by ORDINAL_POSITION`, 5000)).rows
+      // The width of a number says nothing about its values.
+      .map(([column, type, nullable, key, extra]) => ({ name: column, type: String(type).replace(/^((?:tiny|small|medium|big)?int)\((?!1\)(?! unsigned))\d+\)/iu, '$1').replace(/^((?:small|medium|big)?int)\(1\)/iu, '$1').replace(/^year\(4\)/iu, 'year'),
+        notNull: nullable === 'NO', key: key === 'PRI', generated: /GENERATED|VIRTUAL|PERSISTENT/iu.test(extra) && !/DEFAULT_GENERATED/iu.test(extra) }));
+  } else if (source.family === 'sqlite') {
+    found = (await run(`select name, type, "notnull", pk, hidden from pragma_table_xinfo(${text(name)})`, 5000)).rows
+      .filter(([, , , , hidden]) => Number(hidden) !== 1).map(([column, type, notNull, key, hidden]) => ({ name: column, type: type ?? '', notNull: Number(notNull) === 1, key: Number(key) > 0, generated: Number(hidden) > 1 }));
+  } else {
+    const { columns, fields } = await run(`select * from ${source.names.prefix({ schema })}${source.names.label(name)}`, 1);
+    found = columns.map((column, at) => ({ name: column, type: typeof fields?.[at]?.type === 'string' ? fields[at].type : '', jdbcType: fields?.[at]?.jdbcType, notNull: false, key: false, generated: false }));
+  }
+  if (!found.length) throw Error(`${name} was not found. Refresh Database Explorer.`);
+  return found.map(column => ({ ...column, kind: kindOf(column.type, column.jdbcType) }));
+}
+
+/** Rows as they are read: bytes are { hex } for every engine. */
+function whole({ fields, rows }) {
+  const bytes = (fields ?? []).map((field, at) => typeof field?.type === 'number' && fieldKind(field) === 'binary' ? at : -1).filter(at => at >= 0);
+  return !bytes.length ? rows : rows.map(row => row.map((value, at) => bytes.includes(at) && typeof value === 'string' && value.startsWith('0x') ? { hex: value.slice(2) } : value));
+}
+
+/** Reads a text file in parts of rows, each as wide as its columns. */
+async function readFileRows(file, { charset, format, trim, header, rowHeader, width }, each, signal) {
+  const decoder = new TextDecoder(charset), reader = delimitedReader({ format, trim });
+  let first = header, waiting = [];
+  const take = async (rows, last) => {
+    if (first && rows.length) { rows = rows.slice(1); first = false; }
+    for (const row of rows) waiting.push(Array.from({ length: width }, (_none, at) => row[at + (rowHeader ? 1 : 0)] ?? null));
+    while (waiting.length >= 500 || last && waiting.length) { const part = waiting.slice(0, 500); waiting = waiting.slice(500); await each(part); }
+  };
+  for await (const bytes of fs.createReadStream(file, { signal, highWaterMark: 128 * 1024 })) await take(reader.push(decoder.decode(bytes, { stream: true })), false);
+  await take([...reader.push(decoder.decode()), ...reader.end()], true);
+}
+/** The beginning of a file, without the line that the sample cuts. */
+async function sampleOf(file, charset) {
+  if (typeof file !== 'string' || !path.isAbsolute(file)) throw Error('Enter the path of a file.');
+  const handle = await fs.promises.open(file, 'r').catch(error => { throw Error(error.code === 'ENOENT' ? 'There is no such file.' : error.message); });
+  try {
+    if (!(await handle.stat()).isFile()) throw Error('Choose a file.');
+    const { buffer, bytesRead } = await handle.read(Buffer.alloc(SAMPLE), 0, SAMPLE, 0), text = new TextDecoder(charset).decode(buffer.subarray(0, bytesRead));
+    return bytesRead < SAMPLE ? text : text.slice(0, text.lastIndexOf('\n') + 1) || text;
+  } finally { await handle.close(); }
+}
+
+/**
+ * `sources` gives data sources: ofId(id), list() → [{ id, name, schemas() }]. A source is what tree-objects-vscode.js makes of a row:
+ * { family, id, name, names, tableModel, script, lend(work, { writes }) }.
+ */
+function createDataTransfer(vscode, { execute, sources, withProgress, memory }) {
+  const windows = new Map();
+  let number = 0;
+  const say = (text, ...buttons) => vscode.window.showInformationMessage(text, ...buttons), warn = (text, ...buttons) => vscode.window.showWarningMessage(text, ...buttons);
+  const label = (source, { schema, name }, qualify) => source.names.prefix({ schema }, qualify) + source.names.label(name);
+  async function show(command, entry, request) {
+    const id = `transfer-${++number}`;
+    windows.set(id, entry);
+    try { return await execute(command, { id, ...request }); } finally { windows.delete(id); }
+  }
+  const found = id => windows.get(String(id)) ?? (() => { throw Error('The window was closed.'); })();
+
+  // Export Data to File.
+  const choices = () => { const list = [...extractors]; list.splice(3, 0, ['xlsx', XLSX]); list.splice(list.findIndex(([id]) => id === 'json'), 0, ['html-js', { label: 'HTML (js)', off: true }]);
+    return list.map(([id, { label: name, extension, options, off }]) => ({ id, label: name, extension, options, ...(off && { off }) })); };
+  const extractorOf = id => id === 'xlsx' ? XLSX : extractors.get(id) ?? (() => { throw Error('Choose a supported extractor.'); })();
+  /** What an extractor is told about a table. Computed columns stay out of SQL Inserts unless they are asked for. */
+  function aboutOf(source, target, columns, extractor, options) {
+    const kept = columns.filter(column => extractor !== 'insert' || options.computed || !column.generated);
+    return { kept, about: { columns: kept.map(({ name, type, kind, key }) => ({ name, type, kind, key })), table: source.names.label(target.schema ?? '') && target.schema ? `${source.names.label(target.schema)}.${source.names.label(target.name)}` : source.names.label(target.name), dialect: source.names.dialect } };
+  }
+  const selectOf = (source, target, columns) => `select ${columns.map(column => quoteName(column.name, source.names.dialect)).join(', ')}\nfrom ${label(source, target)}`;
+
+  async function exportData(source, targets) {
+    if (!targets.length) throw Error('There is nothing to export here.');
+    const remembered = memory?.get('rocketbrain.database.dataExtractor', 'csv'), list = choices();
+    const answer = await show('rocketbrain.desktop.exportData', { source, targets, first: undefined }, { sources: targets.map(({ schema, name }) => [schema, name].filter(Boolean).join('.')), names: targets.map(({ name }) => name), directory: os.homedir(),
+      extractors: list, extractor: list.some(({ id, off }) => id === remembered && !off) ? remembered : 'csv' });
+    return answer ?? { state: 'cancelled' };
+  }
+  async function exportPreview(entry, { extractor, options = {} }) {
+    const { source, targets: [target] } = entry;
+    if (extractor === 'xlsx') return { text: '', note: 'The file is binary, so there is nothing to show here.' };
+    entry.first ??= source.lend(service => inSession(service, { readOnly: true }, async ({ run }) => {
+      const columns = await columnsOf(source, run, target), rows = whole(await run(selectOf(source, target, columns), PREVIEW));
+      return { columns, rows };
+    })).catch(error => { entry.first = undefined; throw error; });
+    const { columns, rows } = await entry.first, { kept, about } = aboutOf(source, target, columns, extractor, options), places = kept.map(column => columns.indexOf(column));
+    const writer = createExtractor(extractor, { ...about, ...(options.ddl && extractor === 'insert' && { ddl: await source.script(target) }) }, options);
+    return { text: writer.push(rows.map(row => places.map(at => row[at]))) + writer.end() };
+  }
+  /** Writes one table into a file. An earlier file of that name stays until the new one is complete. */
+  async function exportTable(service, { source, target, file, extractor, options, signal, progress }) {
+    return inSession(service, { readOnly: true }, async ({ id, run }) => {
+      const { kept, about } = aboutOf(source, target, await columnsOf(source, run, target), extractor, options), sql = selectOf(source, target, kept), part = `${file}.${randomUUID().slice(0, 8)}.part`;
+      const handle = await fs.promises.open(part, 'wx');
+      let done = 0, all = [];
+      try {
+        const writer = extractor !== 'xlsx' && createExtractor(extractor, { ...about, ...(options.ddl && extractor === 'insert' && { ddl: await source.script(target) }) }, options);
+        await service.readRows(sql, { sessionId: id, signal }, async read => {
+          const rows = whole(read);
+          if (writer) await handle.writeFile(writer.push(rows)); else all.push(...rows.map(row => row.map(shown)));
+          done += rows.length; progress?.(done);
+        });
+        if (writer) await handle.writeFile(writer.end());
+        else {
+          const names = about.columns.map(({ name }) => name), sheet = options.transpose ? { columns: ['Column', ...all.map((_row, at) => `Value (${at + 1})`)], rows: names.map((name, at) => [name, ...all.map(row => row[at])]) } : { columns: names, rows: all };
+          await handle.writeFile(createResultExport(sheet, 'xlsx').data);
+        }
+        await handle.close();
+        await fs.promises.rename(part, file);
+      } catch (error) { await handle.close().catch(() => {}); await fs.promises.unlink(part).catch(() => {}); throw error; }
+      return done;
+    });
+  }
+  /** Export to File, Export to Files: the window stays open with the message when it answers one. */
+  async function exportRun(entry, { extractor, options = {}, place }) {
+    const { source, targets } = entry, { extension } = extractorOf(extractor), several = targets.length > 1, where = String(place ?? '').trim();
+    if (!where || !path.isAbsolute(where) || where.includes('\0')) throw Error(several ? 'Enter the full path of a folder.' : 'Enter the full path of a file.');
+    const stat = await fs.promises.stat(where).catch(() => undefined);
+    if (several ? !stat?.isDirectory() : stat?.isDirectory() || /[\\/]$/u.test(where)) throw Error(several ? 'There is no such folder.' : 'This is a folder. Enter the name of a file.');
+    if (!several && !(await fs.promises.stat(path.dirname(where)).catch(() => undefined))?.isDirectory()) throw Error('The folder of this file does not exist.');
+    const files = targets.map(({ name }) => several ? path.join(where, `${name.replace(/[<>:"/\\|?*\x00-\x1f]/gu, '_')}.${extension}`) : where), there = files.filter(file => fs.existsSync(file));
+    if (new Set(files.map(fold)).size < files.length) throw Error('Two of these tables would have the same file.');
+    if (there.length && await warn(there.length === 1 ? `${path.basename(there[0])} already exists. Do you want to replace it?` : `${there.length} of these files already exist. Do you want to replace them?`, { modal: true }, 'Replace') !== 'Replace') return { state: 'asked' };
+    void withProgress(several ? 'Export Data to Files' : 'Export Data to File', (signal, progress) => source.lend(async service => {
+      let rows = 0;
+      for (const [at, target] of targets.entries()) rows += await exportTable(service, { source, target, file: files[at], extractor, options, signal, progress: done => progress(`${target.name}: ${count(done)} rows`) });
+      return rows;
+    })).then(async rows => {
+      if (await say(`${rowsWere(rows)} exported to ${several ? `${files.length} files` : path.basename(files[0])}.`, 'Show in Explorer')) await execute('revealFileInOS', vscode.Uri.file(files[0]));
+    }, error => vscode.window.showErrorMessage(`Export failed: ${error.message}`));
+    return { state: 'started' };
+  }
+  async function exportText(entry, { extractor, options = {} }) {
+    const { source, targets: [target] } = entry;
+    if (extractor === 'xlsx') throw Error('A workbook cannot be copied as text.');
+    const text = await withProgress('Copy to Clipboard', signal => source.lend(service => inSession(service, { readOnly: true }, async ({ id, run }) => {
+      const { kept, about } = aboutOf(source, target, await columnsOf(source, run, target), extractor, options), writer = createExtractor(extractor, { ...about, ...(options.ddl && extractor === 'insert' && { ddl: await source.script(target) }) }, options), parts = [];
+      await service.readRows(selectOf(source, target, kept), { sessionId: id, signal }, read => { parts.push(writer.push(whole(read))); });
+      return parts.join('') + writer.end();
+    })));
+    await vscode.env.clipboard.writeText(text.replace(/\n$/u, ''));
+    return { state: 'copied' };
+  }
+  async function browse({ what, at, name, extension, title }) {
+    const there = typeof at === 'string' && path.isAbsolute(at) ? vscode.Uri.file(at) : undefined, one = uri => uri && { path: uri.fsPath };
+    if (what === 'folder') return one((await vscode.window.showOpenDialog({ title, canSelectFolders: true, canSelectFiles: false, canSelectMany: false, defaultUri: there }))?.[0]) ?? {};
+    if (what === 'save') return one(await vscode.window.showSaveDialog({ title, defaultUri: there, ...(extension && { filters: { [name ?? extension]: [extension] } }) })) ?? {};
+    return one((await vscode.window.showOpenDialog({ title, canSelectMany: false, defaultUri: there }))?.[0]) ?? {};
+  }
+
+  // Import Data from File(s)… and Copy Table to….
+  /** `from`: [{ kind: 'table', source, schema, name } | { kind: 'file', path }], `to`: { source, schema, table } they go to at first. */
+  async function importData({ from, to }) {
+    const answer = await show('rocketbrain.desktop.importData', { read: new Map() }, { from, to, temporary: os.tmpdir(), charsets: CHARSETS });
+    if (!answer?.list?.length) return { state: 'cancelled' };
+    return carry(answer.list);
+  }
+  /** The columns and the first rows of a source: { columns, rows, note, dialect, format, header, trim }. */
+  async function readSource(entry, from) {
+    if (from.kind === 'file') {
+      const text = await sampleOf(from.path, from.charset), guess = detectFormat(text), format = Object.hasOwn(FORMATS, from.format ?? '') ? from.format : guess.format;
+      const header = from.header ?? guess.header, trim = from.trim ?? guess.trim, reader = delimitedReader({ format, trim }), rows = [...reader.push(text), ...reader.end()].slice(0, 2000);
+      const columns = fileColumns(rows, { header, rowHeader: from.rowHeader }), skip = from.rowHeader ? 1 : 0;
+      return { columns, format, header, trim, detected: guess.format, rows: rows.slice(header ? 1 : 0, (header ? 1 : 0) + PREVIEW).map(row => columns.map((_column, at) => row[at + skip] ?? null)), note: `file: ${path.basename(from.path)}  format: ${{ csv: 'CSV', tsv: 'TSV', pipe: 'Pipe-separated', semicolon: 'Semicolon-separated' }[format]}` };
+    }
+    const source = sources.ofId(from.source), target = { schema: from.schema, name: from.name };
+    return source.lend(service => inSession(service, { readOnly: true }, async ({ run }) => {
+      const columns = await columnsOf(source, run, target), result = await run(selectOf(source, target, columns), PREVIEW);
+      return { columns, dialect: source.names.dialect, rows: result.rows.map(row => row.map(shown)), note: `table: ${from.name}`, keys: source.family !== 'jdbc' };
+    }));
+  }
+  const keyOf = from => JSON.stringify([from.kind, from.source, from.schema, from.name, from.path, from.charset, from.format, from.header, from.rowHeader, from.trim]);
+  /** A source is read once for the window, until it is asked to read it again. */
+  function described(entry, from, again) {
+    const key = keyOf(from);
+    if (again) entry.read.delete(key);
+    if (!entry.read.has(key)) entry.read.set(key, readSource(entry, from).catch(error => { entry.read.delete(key); throw error; }));
+    return entry.read.get(key);
+  }
+  /** The tables of a schema, and what the rows of a source would go into there. */
+  async function targetOf(entry, { from, to, name }) {
+    const source = sources.ofId(to.source), { tables, names } = await source.tableModel({ schema: to.schema }), all = tables.map(table => table.name), taken = new Set([...all, ...names ?? []].map(fold));
+    const wanted = String(to.table ?? '').trim();
+    if (to.table !== undefined) {
+      const there = all.find(table => fold(table) === fold(wanted));
+      if (there !== undefined) return { tables: all, table: there, existing: true, columns: (await source.lend(service => inSession(service, { readOnly: true }, ({ run }) => columnsOf(source, run, { schema: to.schema, name: there })))).map(({ name: column, type, generated }) => ({ name: column, type, ...(generated && { generated }) })) };
+      if (wanted && taken.has(fold(wanted))) throw Error(`The schema has another object called ${wanted}.`);
+    }
+    let table = wanted || name;
+    if (to.table === undefined) for (let next = 2; taken.has(fold(table)); next++) table = `${name}_${next}`;
+    const read = from && await described(entry, from).catch(() => undefined);
+    return { tables: all, table, existing: false, columns: (read?.columns ?? []).map(column => ({ name: column.name, type: newType(column, read.dialect, source.names.dialect) })) };
+  }
+  /** The statement for a new table. A copy with more than the data brings the keys and the references of its source along. */
+  async function statementOf(entry, { from, to }) {
+    const target = sources.ofId(to.source), { dialect } = target.names, about = { table: label(target, { schema: to.schema, name: to.table }), dialect, columns: to.columns.map(({ name, type }) => ({ name, type: String(type).trim() })) };
+    if (!about.columns.length) throw Error('The table has no columns.');
+    for (const { name, type } of about.columns) if (!name || /;|--|\/\*/u.test(type)) throw Error('Enter a name and a type for every column.');
+    if (from.kind !== 'table' || from.dataOnly !== false) return createStatement(about);
+    const source = sources.ofId(from.source), { columns } = await described(entry, from), { model } = await source.tableModel({ schema: from.schema, name: from.name });
+    const taken = new Map(to.columns.filter(column => column.from != null).map(column => [column.from, column.name]));
+    for (const column of about.columns) column.notNull = columns.some(item => item.notNull && taken.get(item.name) === column.name);
+    const name = id => model.columns.find(column => column.id === id)?.name, here = source.id === target.id && fold(from.schema ?? '') === fold(to.schema ?? '');
+    const parts = list => (list ?? []).map(part => ({ ...part, columns: part.columns.map(({ column }) => taken.get(name(column))), targets: part.columns.map(column => column.target).filter(Boolean) })).filter(part => part.columns.length && part.columns.every(Boolean));
+    // The names of references are unique in a MySQL schema.
+    const names = part => part.name && part.name !== 'PRIMARY' && !(here && familyOf(dialect) === 'mysql') ? part.name : undefined;
+    return createStatement({ ...about, keys: parts(model.keys).map(part => ({ primary: part.primary, columns: part.columns, name: names(part) })),
+      foreignKeys: parts(model.foreignKeys).map(part => ({ name: names(part), columns: part.columns, targets: part.targets, table: target.names.label(part.table), onDelete: part.onDelete, onUpdate: part.onUpdate })) });
+  }
+
+  /** Copies the rows of every pair one after another, each in a transaction of its own. */
+  async function carry(list) {
+    const entry = { read: new Map() }, done = [];
+    let at = 0;
+    try {
+      await withProgress(list.some(({ from }) => from.kind === 'file') ? 'Import Data' : list.length > 1 ? 'Copy Tables' : 'Copy Table', async (signal, progress) => {
+        for (const pair of list) { done.push({ ...pair, ...await carryOne(entry, pair, signal, rows => progress(`${pair.to.table}: ${count(rows)} rows`)) }); at++; }
+      });
+    } catch (error) {
+      const { to } = list[at] ?? list.at(-1);
+      void vscode.window.showErrorMessage(`The rows for ${to.table} were not copied: ${error.message}${done.length ? ` ${count(done.length)} of ${count(list.length)} tables are complete.` : ''}`);
+      return { state: 'failed' };
+    }
+    const rows = done.reduce((sum, item) => sum + item.rows, 0), refused = done.filter(item => item.failed), text = `${rowsWere(rows)} copied to ${done.length === 1 ? done[0].to.table : `${done.length} tables`}.`;
+    if (!refused.length) void say(text);
+    else void warn(`${text} ${rowsWere(refused.reduce((sum, item) => sum + item.failed, 0))} refused, see ${refused.map(item => path.basename(item.to.errors)).join(', ')}.`, 'Open File').then(async pressed => {
+      if (pressed) await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(vscode.Uri.file(refused[0].to.errors)));
+    });
+    return { state: 'applied', rows, failed: refused.length };
+  }
+  async function carryOne(entry, { from, to }, signal, progress) {
+    const target = sources.ofId(to.source), source = from.kind === 'table' ? sources.ofId(from.source) : undefined, { dialect } = target.names, read = await described(entry, from);
+    const used = to.columns.filter(column => column.from != null).map(column => ({ ...column, at: -1, from: read.columns.find(item => item.name === column.from) ?? (() => { throw Error(`The source has no column ${column.from}.`); })() }));
+    if (!used.length) throw Error('No column of the table has a source.');
+    const create = to.existing ? undefined : await statementOf(entry, { from, to });
+    if (to.errors && !path.isAbsolute(to.errors)) throw Error('Enter the full path of the file for errors.');
+    let errors;
+    const write = async text => { errors ??= await fs.promises.open(to.errors, 'w'); await errors.writeFile(text); };
+    try {
+      return await target.lend(writer => inSession(writer, { readOnly: false }, async ({ id, run }) => {
+        // Writing a part of the rows early would have to wait for whoever reads the same file.
+        if (dialect === 'sqlite' && source) await run('pragma cache_spill = off');
+        await writer.setAutocommit(false, { sessionId: id });
+        let made = false;
+        try {
+          if (create) { await run(create); made = true; }
+          const about = { target: { service: writer, session: id, dialect, table: label(target, { schema: to.schema, name: to.table }) }, asNull: to.asNull === true, signal, progress, ...(to.errors && { errors: { write } }) };
+          let moved;
+          if (source) {
+            const own = used.map((column, at) => ({ ...column, at })), sql = selectOf(source, { schema: from.schema, name: from.name }, own.map(column => column.from));
+            moved = await source.lend(reader => inSession(reader, { readOnly: true }, session => transferRows({ ...about, columns: own, read: each => reader.readRows(sql, { sessionId: session.id, signal }, part => each(whole(part))) })));
+          } else moved = await transferRows({ ...about, columns: used.map(column => ({ ...column, at: read.columns.indexOf(column.from) })),
+            read: each => readFileRows(from.path, { charset: from.charset, format: read.format, trim: read.trim, header: read.header, rowHeader: from.rowHeader, width: read.columns.length }, each, signal) });
+          await writer.commit({ sessionId: id });
+          return moved;
+        } catch (error) {
+          await Promise.resolve(writer.rollback({ sessionId: id })).catch(() => {});
+          // MySQL keeps a new table when its rows are taken back.
+          if (made && familyOf(dialect) === 'mysql') await inSession(writer, { readOnly: false }, session => session.run(`drop table ${label(target, { schema: to.schema, name: to.table })}`)).catch(() => {});
+          throw error;
+        }
+      }), { writes: true });
+    } finally { await errors?.close().catch(() => {}); }
+  }
+  async function places() {
+    const list = [];
+    for (const item of sources.list()) list.push({ id: item.id, name: item.name, schemas: (await item.schemas().catch(() => [])).filter(name => !HIDDEN.has(fold(name))) });
+    return { sources: list };
+  }
+
+  const actions = {
+    exportPreview, exportRun, exportText, browse: (_entry, request) => browse(request), places: () => places(), target: targetOf,
+    read: async (entry, { from, again }) => { const { columns, ...read } = await described(entry, from, again); return { ...read, columns: columns.map(({ name, type, kind }) => ({ name, type, kind })) }; },
+    statement: async (entry, request) => ({ text: await statementOf(entry, request) }), remember: async (_entry, { extractor }) => { extractorOf(extractor); if (extractor !== 'xlsx') await memory?.update('rocketbrain.database.dataExtractor', extractor); return {}; }
+  };
+  /** What an open window asks. A refusal is an answer too. */
+  async function answer({ id, action, ...request } = {}) {
+    try { return await (Object.hasOwn(actions, action) ? actions[action] : () => { throw Error('Unknown request.'); })(found(id), request); } catch (error) { return { error: error.message }; }
+  }
+  return { answer, exportData, importData, carry };
+}
+
+module.exports = { columnsOf, createDataTransfer };

@@ -14,7 +14,7 @@ const sources = ['Data Source>', 'Data Source from Cloud Provider>', 'Data Sourc
   .map(t => t.endsWith('>') ? { t: t.slice(0, -1), s: ['-'] } : { t });
 const menus = new Map(databaseTreeMenus(sources).map(menu => [menu.place.replace(/^database-/u, '').replace('-', '.'), menu]));
 // What is off in the original is off here. More rows are off here, so `~` is compared in that direction only.
-const line = (items, off) => items.map(item => item === '-' ? '|' : (off.has(item.t) ? '~' : '') + item.t + (item.s ? '>' : '') + (item.k ? ` [${item.k}]` : '')).join('; ');
+const line = (items, off) => items.filter(item => item.w !== 'rocketbrain.databaseTreeSeveral').map(item => item === '-' ? '|' : (off.has(item.t) ? '~' : '') + item.t + (item.s ? '>' : '') + (item.k ? ` [${item.k}]` : '')).join('; ');
 const offIn = text => new Set([...text.matchAll(/(?:^|; )~([^;[>]+?)(?= \[|>|;|$)/gu)].map(found => found[1]));
 
 test('the menus of Database Explorer have the recorded rows in the recorded order', () => {

@@ -22,7 +22,7 @@ function serverWords({ errcode, errstr, message }) {
 function database() {
   const { DatabaseSync } = require('node:sqlite');
   const stop = new Int32Array(workerData.stop);
-  let db, manual = false, queryOnly = false;
+  let db, manual = false, queryOnly = false, reading;
   const quote = name => '"' + String(name).replaceAll('"', '""') + '"';
   const all = (sql, ...values) => db.prepare(sql).all(...values);
   const state = () => ({ open: Boolean(db?.isOpen), autocommit: !manual, inTransaction: Boolean(db?.isOpen && db.isTransaction), readOnly: queryOnly, isolation: 'SERIALIZABLE', catalog: null, schema: 'main' });
@@ -32,6 +32,11 @@ function database() {
     const text = typeof value === 'number' && Number.isInteger(value) && Math.abs(value) < 1e15 ? value.toFixed(1) : String(value);
     return text.length > CLIP ? text.slice(0, CLIP) : text;
   };
+  // The whole value for another table or a file. Bytes keep telling that they are bytes, whatever the type of their column.
+  const whole = value => value instanceof Uint8Array ? { hex: Buffer.from(value.buffer, value.byteOffset, value.byteLength).toString('hex') } : value === null || value === undefined ? null
+    : typeof value === 'number' && Number.isInteger(value) && Math.abs(value) < 1e15 ? value.toFixed(1) : String(value);
+  const about = item => ({ name: item.name, typeName: item.type ?? '', nullable: null, precision: 0, scale: 0, table: item.table ?? '', schema: item.database ?? '', column: item.column ?? '' });
+  const cancelled = () => Object.assign(Error('The statement was cancelled.'), { code: 'ROCKETBRAIN_CANCELLED' });
   const firstWord = sql => /^(?:\s+|--[^\n]*(?:\n|$)|\/\*[\s\S]*?\*\/)*([a-z]+)/iu.exec(sql)?.[1]?.toUpperCase() ?? '';
   const actions = {
     open({ file, readOnly, autocommit }) {
@@ -46,15 +51,14 @@ function database() {
       const word = firstWord(sql);
       // Outside auto-commit the first statement opens the transaction; these keep their own.
       if (manual && !db.isTransaction && !['BEGIN', 'COMMIT', 'END', 'ROLLBACK', 'PRAGMA', 'VACUUM', 'ATTACH', 'DETACH'].includes(word)) db.exec('BEGIN');
-      const statement = db.prepare(sql), about = statement.columns();
-      if (!about.length) {
+      const statement = db.prepare(sql), given = statement.columns();
+      if (!given.length) {
         // What the triggers of the statement changed is not counted.
         const { changes } = statement.run();
         return { results: [{ updated: ['INSERT', 'REPLACE', 'UPDATE', 'DELETE', 'WITH'].includes(word) ? Number(changes) : 0 }], executedAt: true };
       }
       statement.setReturnArrays(true); statement.setReadBigInts(true);
-      const rows = [], result = { columns: about.map(item => ({ name: item.name, typeName: item.type ?? '', nullable: null, precision: 0, scale: 0,
-        table: item.table ?? '', schema: item.database ?? '', column: item.column ?? '' })), rows, done: true, truncated: false };
+      const rows = [], result = { columns: given.map(about), rows, done: true, truncated: false };
       let count = 0, bytes = 0;
       // An expression has no type of its own; the first value tells it, as it does for a driver.
       const typed = row => row.forEach((value, at) => { const column = result.columns[at]; if (!column.typeName && column.numeric === undefined && value !== null) column.numeric = typeof value !== 'string' && !(value instanceof Uint8Array); });
@@ -62,7 +66,7 @@ function database() {
       // A negative skip asks for the last rows: everything is read, and only the end is kept.
       const end = skipRows < 0 ? [] : undefined;
       for (const row of statement.iterate()) {
-        if (Atomics.load(stop, 0)) throw Object.assign(Error('The statement was cancelled.'), { code: 'ROCKETBRAIN_CANCELLED' });
+        if (Atomics.load(stop, 0)) throw cancelled();
         if (end) { end[count++ % maxRows] = row; continue; }
         if (count++ < skipRows) continue;
         if (rows.length >= maxRows || bytes > maxBytes) { result.truncated = true; break; }
@@ -75,6 +79,28 @@ function database() {
       }
       return { results: [result], executedAt: true };
     },
+    // A statement that stays open while its rows are fetched in parts.
+    cursor({ sql }) {
+      actions.leave();
+      const statement = db.prepare(sql), given = statement.columns();
+      if (!given.length) throw Error('This statement gives no rows.');
+      statement.setReturnArrays(true); statement.setReadBigInts(true);
+      reading = statement.iterate();
+      return { results: [{ columns: given.map(about), rows: [] }], executedAt: true };
+    },
+    next({ maxRows, maxBytes }) {
+      if (!reading) throw Error('The statement was closed.');
+      const rows = [];
+      for (let bytes = 0; rows.length < maxRows && bytes < maxBytes;) {
+        if (Atomics.load(stop, 0)) { actions.leave(); throw cancelled(); }
+        const { value, done } = reading.next();
+        if (done) { reading = undefined; return { results: [{ columns: [], rows, truncated: false }] }; }
+        rows.push(value.map(whole));
+        for (const cell of rows.at(-1)) bytes += cell === null ? 4 : cell.length ?? cell.hex.length;
+      }
+      return { results: [{ columns: [], rows, truncated: true }] };
+    },
+    leave() { reading?.return?.(); reading = undefined; },
     commit() { if (db.isTransaction) db.exec('COMMIT'); },
     rollback() { if (db.isTransaction) db.exec('ROLLBACK'); },
     autocommit({ on }) { if (on && db.isTransaction) db.exec('COMMIT'); manual = !on; },

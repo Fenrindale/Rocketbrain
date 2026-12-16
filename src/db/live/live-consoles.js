@@ -91,6 +91,16 @@ function createLiveConsoles({ execute, database, sources, sqliteTree, sqliteAdap
     sqliteTree?.forget(item.id);
     database.refreshDatabaseExplorer?.();
   }
+  /** Lends a connection of the data source to work on its rows. After work that `writes`, Database Explorer reads the source again. */
+  async function lend(item, work, { writes = false } = {}) {
+    const connect = await connector(item);
+    if (!connect) throw Error(`Connect ${item.name} in Database Explorer first.`);
+    const service = new LiveConsoleService(connect());
+    try { return await work(service); } finally {
+      await service.dispose();
+      if (writes) { if (item.engine === 'sqlite') changed(item, { schema: true }); else await refresh(item); }
+    }
+  }
   /** Runs statements that change the objects of a data source, then reads it again for Database Explorer. */
   async function run(item, statements, options) {
     const connect = await connector(item);
@@ -112,7 +122,7 @@ function createLiveConsoles({ execute, database, sources, sqliteTree, sqliteAdap
   const ofFile = uri => find(database.describeEditorFile?.(uri)?.profileId);
   /** Ends the connection of Database Explorer. The consoles end theirs in the workbench. */
   const close = async item => { if (item.active()) await item.close(); };
-  return { rows, find, ofNode, ofFile, openConsole, openTable, run, refresh, remove, close, kinds: new Set(['sqlite-profile', 'jdbc-profile', ...Object.values(ENGINES).map(item => item.kind)]) };
+  return { rows, find, ofNode, ofFile, openConsole, openTable, lend, run, refresh, remove, close, kinds: new Set(['sqlite-profile', 'jdbc-profile', ...Object.values(ENGINES).map(item => item.kind)]) };
 }
 
 module.exports = { createLiveConsoles, ENGINES };

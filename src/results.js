@@ -6,6 +6,7 @@ const { spreadsheetText } = require('./sql');
 const { words } = require('./db/sql-lexis');
 const { createResultExport } = require('./db/result-export');
 const { createResultExtract, extractors: dataExtractors } = require('./db/result-extract');
+const { quoteName } = require('./db/grid-statements');
 const { createResultLayouts, resultTableKey } = require('./db/result-layouts');
 const { createResultFilters, filterName } = require('./db/result-filters');
 const { createResultSorts, sortPresetName } = require('./db/result-sorts');
@@ -16,12 +17,7 @@ const { createDatabaseOutput } = require('./db/database-output');
 const { flameSegments, planDiagramHtml } = require('./db/explain-plan-graphics');
 const { validateQuery } = require('./db/sql-policy');
 const tabActions = new Set(['closeResult', 'renameResult', 'setResultPin']);
-const exportDataFiles = new Map([
-  ['insert', { extension: 'sql', label: 'SQL Inserts' }], ['xlsx', { extension: 'xlsx', label: 'Excel (xlsx)' }],
-  ['csv', { extension: 'csv', label: 'CSV' }], ['tsv', { extension: 'tsv', label: 'TSV' }],
-  ['pipe', { extension: 'txt', label: 'Pipe-separated' }], ['semicolon', { extension: 'txt', label: 'Semicolon-separated' }],
-  ['json', { extension: 'json', label: 'JSON' }], ['markdown', { extension: 'md', label: 'Markdown' }]
-]);
+const exportDataFiles = new Map([...dataExtractors, ['xlsx', { extension: 'xlsx', label: 'Excel (xlsx)' }]]);
 function exportDataFile(extractor) {
   const file = exportDataFiles.get(extractor);
   if (!file) throw Error('Choose a supported extractor.');
@@ -951,7 +947,7 @@ class ResultsView {
         let text, error;
         try { text = this.exportDataContent(record, msg, 100).text; } catch (problem) { error = problem.message || String(problem); }
         await view.webview.postMessage({ type: 'exportPreview', id: record.id, requestId: msg.requestId,
-          ...(text === undefined ? { error: error ?? 'Extractor is binary. Preview is not available' } : { text }) });
+          ...(text === undefined ? { error: error ?? 'The file is binary, so there is nothing to show here.' } : { text }) });
       } else if (msg.type === 'chooseExportFile') {
         if (!liveSurface() || activeRecord() !== record) return;
         const { extension } = exportDataFile(msg.extractor);
@@ -965,7 +961,7 @@ class ResultsView {
         const result = record.result, content = this.exportDataContent(record, msg);
         if (msg.target === 'clipboard') {
           if (content.text === undefined) throw Error('Binary extractors cannot copy to the clipboard. Export to a file instead.');
-          await v.env.clipboard.writeText(content.text);
+          await v.env.clipboard.writeText(content.text.replace(/\n$/u, ''));
           return;
         }
         const file = typeof msg.path === 'string' ? msg.path.trim() : '';
@@ -1345,8 +1341,8 @@ class ResultsView {
     if (error) throw error;
   }
   /** The tab of a table that has a connection of its own (live-table.js). `pager` reads its pages. */
-  beginLiveTable({ key, table, schema, kind, sql, source, clientId, pager }) {
-    const id = this.begin(sql, source, { readOnly: false, table, tableKey: key, surface: 'table' }), record = this.history.find(item => item.id === id);
+  beginLiveTable({ key, table, schema, kind, sql, source, clientId, dialect, pager }) {
+    const id = this.begin(sql, source, { dialect, readOnly: false, table, tableKey: key, surface: 'table' }), record = this.history.find(item => item.id === id);
     Object.assign(record, { live: true, tableSchema: schema, tableKind: kind, clientLabel: `${record.clientLabel} [${record.sourceLabel}]`, ...(clientId && { clientId }) });
     this.pageFetchers.set(record, pager);
     try { this.openTablePanel(id); } catch (error) { this.dropTableResult(id); throw error; }
@@ -1551,7 +1547,13 @@ class ResultsView {
     }
     return this.activeResult();
   }
-  // Export Data writes a text extractor's output, an Excel workbook or SQL INSERT statements for the captured rows.
+  /** Whose rows a result has, as its statements name it, and the SQL of its source. */
+  statementTarget(record) {
+    const fields = record.result.fields || [], first = fields[0], { dialect = 'mysql' } = record;
+    const oneTable = first?.originalTable && fields.length === record.result.columns.length && fields.every(field => field.originalTable === first.originalTable && field.schema === first.schema);
+    return { dialect, table: oneTable ? [first.schema, first.originalTable].filter(Boolean).map(name => quoteName(name, dialect)).join('.') : 'MY_TABLE' };
+  }
+  // Export Data writes a text extractor's output or an Excel workbook for the captured rows.
   exportDataContent(record, { extractor, options = {} } = {}, previewRows) {
     if (!this.exportable(record)) throw Error('Select completed result rows and apply or discard drafts before exporting.');
     const choice = { transpose: options.transpose === true, columnHeader: options.columnHeader === true, rowHeader: options.rowHeader === true };
@@ -1559,21 +1561,14 @@ class ResultsView {
     if (previewRows !== undefined && result.rows.length > previewRows) result = { ...result, rows: result.rows.slice(0, previewRows) };
     exportDataFile(extractor);
     if (dataExtractors.has(extractor)) {
-      const text = createResultExtract(result, extractor, choice);
+      const text = createResultExtract(result, extractor, { ...choice, ...this.statementTarget(record), exact: true });
       return { text, data: Buffer.from(text, 'utf8') };
     }
-    if (extractor === 'xlsx') {
-      if (previewRows !== undefined) return {};
-      const sheet = !choice.transpose ? result : { ...result, fields: undefined,
-        columns: ['Column', ...result.rows.map((row, index) => `Value (${index + 1})`)],
-        rows: result.columns.map((name, column) => [name, ...result.rows.map(row => row[column])]) };
-      return { data: createResultExport(sheet, 'xlsx').data };
-    }
-    const fields = result.fields || [], first = fields[0];
-    const oneTable = first?.originalTable && fields.length === result.columns.length &&
-      fields.every(field => field.originalTable === first.originalTable && field.schema === first.schema);
-    const data = createResultExport(result, 'insert', oneTable ? { table: first.originalTable, schema: first.schema } : { table: 'MY_TABLE' }).data;
-    return { text: data.toString('utf8'), data };
+    if (previewRows !== undefined) return {};
+    const sheet = !choice.transpose ? result : { ...result, fields: undefined,
+      columns: ['Column', ...result.rows.map((row, index) => `Value (${index + 1})`)],
+      rows: result.columns.map((name, column) => [name, ...result.rows.map(row => row[column])]) };
+    return { data: createResultExport(sheet, 'xlsx').data };
   }
   dataExtractor() {
     const chosen = this.context?.globalState?.get?.('rocketbrain.database.dataExtractor', 'csv');
@@ -1583,7 +1578,7 @@ class ResultsView {
     if (!this.exportable(record)) throw Error('Select completed result rows and apply or discard drafts before copying.');
     // Export Table to Clipboard writes the whole captured result with the chosen data extractor.
     if (extractor !== undefined) {
-      await this.vscode.env.clipboard.writeText(createResultExtract(record.result, extractor));
+      await this.vscode.env.clipboard.writeText(createResultExtract(record.result, extractor, this.statementTarget(record)));
       return { resultId: record.id };
     }
     await this.vscode.env.clipboard.writeText([record.result.columns, ...record.result.rows]
@@ -1757,7 +1752,7 @@ class ResultsView {
       return false;
     }
   }
-  begin(sql, source, { readOnly = true, sessionId, tableLayoutConnection, table, tableKey, surface, externalTable, scriptCapture, relatedOrigin, queryEditor, cancelQuery, catalogIdentity, outputSchema, fetchPage, countRows, editorSql, clientName, followsResult } = {}) {
+  begin(sql, source, { readOnly = true, sessionId, tableLayoutConnection, table, tableKey, surface, externalTable, scriptCapture, relatedOrigin, queryEditor, cancelQuery, catalogIdentity, outputSchema, fetchPage, countRows, editorSql, clientName, followsResult, dialect } = {}) {
     const active = this.activeResult();
     const editorResults = this.resultsLocation(queryEditor?.uri) === 'editor';
     const clientKey = table ? `table-result:${this.sequence + 1}` : sessionId || source;
@@ -1799,7 +1794,7 @@ class ResultsView {
     const record = { id: ++this.sequence, sql: sql.slice(0, 4000), sqlTruncated: sql.length > 4000,
       source, state: 'running', readOnly, sessionId,
       clientId, clientLabel, sourceLabel, ...(surface === 'table' && { surface, tableKey, tableName: table,
-        ...(externalTable && { externalTable: true }) }) };
+        ...(externalTable && { externalTable: true }) }), ...(dialect && dialect !== 'mysql' && { dialect }) };
     if (editorSql) this.editorSql.set(record, editorSql);
     if (reusable) this.replacedTabs.set(record, reusable);
     if (scriptCapture) record.scriptCapture = scriptCapture;

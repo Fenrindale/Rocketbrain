@@ -10,7 +10,7 @@ const { createLineProcess, failure } = require('./process-lines');
 
 const MARK = 'RBLIVE1';
 const START_MS = 30000, CONNECT_MS = 60000, READ_MS = 60000;
-const MAX_BYTES = 4 * 1024 * 1024;
+const MAX_BYTES = 4 * 1024 * 1024, PART_BYTES = 1024 * 1024;
 const wire = value => Buffer.from(String(value), 'utf8').toString('base64');
 const plain = field => field === '-' ? null : Buffer.from(field, 'base64').toString('utf8');
 // java.sql.Connection.TRANSACTION_*
@@ -33,7 +33,10 @@ function take(answer, tag, fields) {
         precision: Number(fields[4]) || 0, scale: Number(fields[5]) || 0, table: fields[6] ?? '', schema: fields[7] ?? '', column: fields[8] ?? '' });
       break;
     }
-    case 'R': results.at(-1).rows.push(fields); break;
+    case 'R':
+      if (!results.length) results.push({ columns: [], rows: [] });
+      results.at(-1).rows.push(fields);
+      break;
     case 'Z': {
       const list = answer.tables ?? answer.columns;
       if (list) { answer.truncated = fields[0] === 'true'; break; }
@@ -130,6 +133,10 @@ async function startJdbcProcess({ javaHome, profile, signal, onExit } = {}) {
       server, state: () => ({ ...state, open: state.open && !closed }), closed: () => closed,
       onLost: listener => { listeners.add(listener); },
       run: (sql, { skipRows = 0, maxRows = 500, maxBytes = MAX_BYTES, signal: abort, timeoutMs } = {}) => ask(['run', sql, skipRows, maxRows, maxBytes], { signal: abort, timeoutMs }),
+      // A statement whose rows are fetched in parts. Each part tells with `truncated` whether there are more.
+      cursor: (sql, { signal: abort } = {}) => ask(['cursor', sql], { signal: abort }),
+      next: ({ maxRows = 500, maxBytes = PART_BYTES, signal: abort } = {}) => ask(['next', maxRows, maxBytes], { signal: abort }),
+      leave: () => simple('leave'),
       commit: () => simple('commit'), rollback: () => simple('rollback'), setAutocommit: on => simple('autocommit', on ? 1 : 0), setReadOnly: on => simple('readonly', on ? 1 : 0),
       setIsolation: level => simple('isolation', Object.entries(LEVELS).find(([, name_]) => name_ === level)?.[0] ?? 2),
       setSchema: value => simple('schema', value), setCatalog: value => simple('catalog', value),

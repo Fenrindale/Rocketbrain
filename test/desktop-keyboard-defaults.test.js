@@ -269,10 +269,11 @@ test('DataGrip Explorer, DB Files and Gradle keys resolve only in their owning c
     const resolves = (chord, state) => resolveProfileKey(bindings, chord, state);
     const at = (chord, place) => { const command = resolves(chord, { ...database, 'rocketbrain.databaseTreePlace': place }); return command?.startsWith('rocketbrain.db.tree.') ? command.slice(20) : undefined; };
     for (const [chord, command, on, off] of [
-      ['delete', 'drop', ['mysql.table', 'mysql.column', 'mysql.foreignKeys', 'sqlite.index', 'sqlite.tables', 'jdbc.view', 'mysql.table.other'], ['mysql.schema', 'sqlite.column', 'jdbc.key', 'mysql.table.fixed', 'sqlite.table.fixed', '']],
+      ['delete', 'drop', ['mysql.table', 'mysql.column', 'mysql.foreignKeys', 'sqlite.index', 'sqlite.tables', 'jdbc.view', 'mysql.table.other', 'mysql.schema'], ['sqlite.schema', 'sqlite.column', 'jdbc.key', 'mysql.table.fixed', 'sqlite.table.fixed', '']],
       ['shift+f6', 'rename', ['mysql.table', 'mysql.check', 'sqlite.trigger', 'jdbc.column'], ['mysql.tables', 'sqlite.key', 'jdbc.view', 'sqlite.view.fixed', '']],
       ['ctrl+f6', 'modify', ['mysql.table', 'mysql.column', 'mysql.view', 'mysql.trigger', 'mysql.table.other', 'sqlite.table', 'sqlite.index'], ['mysql.tables', 'mysql.routine', 'sqlite.key', 'jdbc.table', 'mysql.table.fixed', '']],
       ['f4', 'editData', ['mysql.table', 'sqlite.view', 'jdbc.foreignKey', 'mysql.view.other.fixed'], ['mysql.tables', 'mysql.trigger', 'mysql.routine', '']],
+      ['f5', 'copyTable', ['mysql.table', 'sqlite.view', 'jdbc.table', 'mysql.keys', 'mysql.table.fixed'], ['mysql.schema', 'mysql.tables', 'sqlite.column', '']],
       ['ctrl+b', 'goToDdl', ['mysql.table', 'sqlite.index', 'jdbc.key', 'mysql.routine'], ['mysql.schema', 'sqlite.indexes', '']],
       ['ctrl+alt+shift+c', 'copyReference', ['mysql.schema', 'sqlite.column'], ['mysql.tables', '']],
       ['ctrl+alt+shift+g', 'copyDdl', ['mysql.schema', 'mysql.triggers', 'sqlite.keys'], ['mysql.column', 'sqlite.columns', '']],

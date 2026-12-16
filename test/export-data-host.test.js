@@ -47,12 +47,12 @@ test('Export Data previews, copies and writes the chosen extractor with its opti
   assert.match(html, /<section id="export-data" role="dialog" aria-modal="true"/);
 
   await host.send({ type: 'exportPreview', requestId: 'p1', extractor: 'csv', options: { columnHeader: true } });
-  assert.deepEqual(host.posted.at(-1), { type: 'exportPreview', id: host.id, requestId: 'p1', text: 'id,name\n1,Ada\n2,"Bo, Jr"' });
+  assert.deepEqual(host.posted.at(-1), { type: 'exportPreview', id: host.id, requestId: 'p1', text: 'id,name\n1,Ada\n2,"Bo, Jr"\n' });
   await host.send({ type: 'exportPreview', requestId: 'p2', extractor: 'xlsx', options: {} });
-  assert.equal(host.posted.at(-1).error, 'Extractor is binary. Preview is not available');
+  assert.equal(host.posted.at(-1).error, 'The file is binary, so there is nothing to show here.');
   await host.send({ type: 'exportPreview', requestId: 'p3', extractor: 'insert', options: {} });
-  assert.match(host.posted.at(-1).text, /INSERT INTO `app`\.`people` \(`id`, `name`\) VALUES \(1, /u);
-  await host.send({ type: 'exportPreview', requestId: 'p4', extractor: 'xml', options: {} });
+  assert.equal(host.posted.at(-1).text, "INSERT INTO app.people (id, name) VALUES (1, 'Ada');\nINSERT INTO app.people (id, name) VALUES (2, 'Bo, Jr');\n");
+  await host.send({ type: 'exportPreview', requestId: 'p4', extractor: 'html-js', options: {} });
   assert.equal(host.posted.at(-1).error, 'Choose a supported extractor.');
 
   await host.send({ type: 'exportData', target: 'clipboard', extractor: 'markdown', options: { transpose: true } });
@@ -60,7 +60,7 @@ test('Export Data previews, copies and writes the chosen extractor with its opti
 
   const file = path.join(os.tmpdir(), 'rocketbrain-export', 'people.tsv');
   await host.send({ type: 'exportData', target: 'file', extractor: 'tsv', options: { rowHeader: true }, path: file });
-  assert.deepEqual(host.writes.map(write => [write.path, write.data.toString('utf8')]), [[file, '1\t1\tAda\n2\t2\tBo, Jr']]);
+  assert.deepEqual(host.writes.map(write => [write.path, write.data.toString('utf8')]), [[file, '1\t1\tAda\n2\t2\tBo, Jr\n']]);
 
   await host.send({ type: 'chooseExportFile', requestId: 'b1', extractor: 'json', path: path.join(os.tmpdir(), 'result.json') });
   assert.deepEqual(host.posted.at(-1), { type: 'exportFileChosen', id: host.id, requestId: 'b1', path: path.join(os.tmpdir(), 'chosen.json') });

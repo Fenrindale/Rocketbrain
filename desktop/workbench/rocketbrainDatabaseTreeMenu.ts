@@ -17,6 +17,8 @@ const folders = new Set<TreePlace>(['tables', 'views', 'routines', 'columns', 'k
 const parts = new Set<TreePlace>(['column', 'key', 'foreignKey', 'index', 'check', 'trigger']), partFolders = new Set<TreePlace>(['columns', 'keys', 'foreignKeys', 'indexes', 'checks', 'triggers']);
 const row = (t: string, k?: string, c?: string, e?: string): MainMenuSpecRow => ({ t, ...(k ? { k } : {}), ...(c ? { c: c.includes('.') ? c : `rocketbrain.db.tree.${c}` } : {}), ...(e ? { e } : {}) });
 const sub = (t: string, s: MainMenuSpecRow[]): MainMenuSpecRow => ({ t, s });
+// A row that is called otherwise while several rows are chosen.
+const counted = (one: string, several: string, k: string | undefined, c: string): MainMenuSpecRow[] => [[one, ' == false'], [several, '']].map(([t, e]) => ({ t, ...(k ? { k } : {}), c: `rocketbrain.db.tree.${c}`, w: `rocketbrain.databaseTreeSeveral${e}` as const }));
 const free = '!(viewItem =~ /\\.fixed/)', own = '!(viewItem =~ /\\.other/)', change = `${free} && ${own}`, told = '!(viewItem =~ /\\.tree\\.jdbc/)';
 
 function rowsOf(family: TreeFamily, place: TreePlace, sources: readonly MainMenuSpecRow[]): MainMenuSpecRow[] {
@@ -52,7 +54,7 @@ function rowsOf(family: TreeFamily, place: TreePlace, sources: readonly MainMenu
 	const original = object || ['tables', 'views', 'routines'].includes(place) || /^trigger/u.test(place) || (mysql ? place === 'schema' : /^index/u.test(place));
 	const scripts = sub('SQL Scripts', [row('SQL Generator…', 'Ctrl+Alt+G', data ? only('sqlGenerator') : undefined, own), '-', row('Request and Copy Original DDL', undefined, original ? 'copyOriginalDdl' : undefined, mysql ? undefined : told), row('Generate DDL to Clipboard', 'Ctrl+Alt+Shift+G', /^column/u.test(place) ? undefined : 'copyDdl', views),
 		.../^column/u.test(place) || !mysql && /^trigger/u.test(place) ? [] : [row('Generate DDL to Query Console', 'Ctrl+Alt+Shift+B', 'ddlToConsole', views)],
-		...partFolders.has(place) ? [] : ['-' as const, ...place === 'schema' || folder ? [row('Run SQL Script…')] : place === 'routine' ? templates.map(item => row((item as { t: string }).t)) : templates]]);
+		...partFolders.has(place) ? [] : ['-' as const, ...place === 'schema' || folder ? [row('Run SQL Script…', undefined, only('runScript'), own)] : place === 'routine' ? templates.map(item => row((item as { t: string }).t)) : templates]]);
 
 	const truncate = row('Truncate…', undefined, 'truncate', free), grants = row('Modify Grants…'), comment = row('Modify Comment…'), key = row('Drop Primary Key', undefined, 'dropPrimaryKey', free);
 	const done: MainMenuSpecRow[] = mysql ? { schema: [grants, '-', truncate], tables: [truncate], table: [comment, grants, '-', truncate, key], views: [grants], view: [grants], routines: [grants], routine: [comment, grants],
@@ -61,12 +63,12 @@ function rowsOf(family: TreeFamily, place: TreePlace, sources: readonly MainMenu
 		...folder ? [] : [row('Add Bookmark', 'F11')], '-', ...place === 'schema' ? [row('Hide Schemas'), '-' as const] : [],
 		sub('Scripted Extensions', [row('Generate POJOs.groovy', undefined, data ? only('generatePojos') : undefined, own), '-', row('Go To Scripts Directory')])]);
 
-	const load = row('Import Data from File(s)…', undefined, place === 'table' ? only('importData') : undefined, change), copy = row('Copy Table to…', 'F5'), dump = row('Dump to DDL Data Source');
-	const save = row("Export with 'mariadb-dump'…"), one = row('Export Data to File'), many = row('Export Data to Files');
-	const moved: MainMenuSpecRow[] = place === 'schema' ? [load, dump, ...mysql ? ['-' as const, save, row("Restore with 'mysql'…")] : []] : place === 'tables' || place === 'views' && !mysql ? [many, load] : place === 'views' ? [one, load] : place === 'routines' ? [load]
-		: data ? [one, ...place === 'table' ? [load] : [], copy, dump, ...mysql ? ['-' as const, save] : []] : partFolders.has(place) ? [load, copy] : [dump];
+	const load = row('Import Data from File(s)…', undefined, 'importFiles', `${free} && ${told}`), copy = data ? counted('Copy Table to…', 'Copy Tables to…', 'F5', 'copyTable') : [row('Copy Table to…', 'F5', 'copyTable')], dump = row('Dump to DDL Data Source');
+	const save = row("Export with 'mariadb-dump'…"), one = counted('Export Data to File', 'Export Data to Files', undefined, 'exportData'), many = row('Export Data to Files', undefined, 'exportData');
+	const moved: MainMenuSpecRow[] = place === 'schema' ? [load, dump, ...mysql ? ['-' as const, save, row("Restore with 'mysql'…")] : []] : place === 'tables' || place === 'views' && !mysql ? [many, load] : place === 'views' ? [row('Export Data to File', undefined, 'exportData'), load] : place === 'routines' ? [load]
+		: data ? [...one, ...place === 'table' ? [load] : [], ...copy, dump, ...mysql ? ['-' as const, save] : []] : partFolders.has(place) ? [load, ...copy] : [dump];
 	const diagram = place === 'schema' || inTable && !part && !folder || place === 'view' ? (id: string) => only(id) : () => undefined;
-	const drops = mysql ? place !== 'schema' : /^(?:table|view|trigger)s?$|^index/u.test(place);
+	const drops = mysql || /^(?:table|view|trigger)s?$|^index/u.test(place);
 
 	return [create, ...modifies ? [row(`Modify ${modifies}…`, 'Ctrl+F6', data || part ? 'modify' : undefined, `${free} && ${told}`)] : [],
 		...folder ? [{ t: 'Copy/Paste', s: [], u: 1 } as MainMenuSpecRow] : [sub('Copy/Paste', [row('Copy Reference', 'Ctrl+Alt+Shift+C', 'copyReference')])],
