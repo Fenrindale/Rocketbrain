@@ -196,22 +196,24 @@ function importsFor(own, ranges, { file: target, siblings = new Set(), moved = n
   return { add: [...add.values()], conflicts: [...new Set(conflicts)] };
 }
 const importText = ({ name, isStatic }) => `import ${isStatic ? 'static ' : ''}${name};`;
-const importOrder = (a, b) => Number(a.isStatic) - Number(b.isStatic) || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
+/** Imports stand in groups with an empty line between them: those of others, javax with java, static ones. */
+const importRank = ({ name, isStatic }) => isStatic ? 3 : name.startsWith('java.') ? 2 : name.startsWith('javax.') ? 1 : 0, importGroup = item => [0, 1, 1, 2][importRank(item)];
+const importOrder = (a, b) => importRank(a) - importRank(b) || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
 /** The edits that write imports into a file, each beside its neighbours in the alphabet. */
 function importEdits(file, list) {
   const { text, tokens } = file, eol = eolOf(text), there = importsOf(file), fresh = list.filter(item => !there.some(other => other.name === item.name && other.isStatic === item.isStatic)).sort(importOrder);
-  if (!fresh.length) return [];
+  const between = (a, b) => importGroup(a) === importGroup(b) ? eol : eol + eol; if (!fresh.length) return [];
   if (!there.length) {
-    const head = tokens[0]?.value === 'package' ? tokens.find(token => token.value === ';')?.end : undefined, lines = fresh.map(importText).join(eol);
+    const head = tokens[0]?.value === 'package' ? tokens.find(token => token.value === ';')?.end : undefined, lines = fresh.map((item, index) => `${index ? between(fresh[index - 1], item) : ''}${importText(item)}`).join('');
     if (head !== undefined) return [{ start: head, end: head, text: `${eol}${eol}${lines}${/^\s*\r?\n\s*\r?\n/u.test(text.slice(head)) ? '' : eol}` }];
     return [{ start: 0, end: 0, text: `${lines}${eol}${eol}` }];
   }
   const places = new Map();
   for (const item of fresh) {
-    const own = there.filter(other => other.isStatic === item.isStatic), group = own.length ? own : there, before = own.length ? own.filter(other => importOrder(other, item) < 0).at(-1) : there.at(-1), place = before ? before.end : group[0].start, key = `${place}:${before ? 1 : 0}`;
-    places.set(key, { place, isAfter: !!before, list: [...places.get(key)?.list ?? [], item] });
+    const own = there.filter(other => importGroup(other) === importGroup(item)), before = own.length ? own.filter(other => importOrder(other, item) < 0).at(-1) : there.filter(other => importGroup(other) < importGroup(item)).at(-1), next = own[0] ?? there[0], place = before ? before.end : next.start, key = `${place}:${before ? 1 : 0}`;
+    places.set(key, { place, before, next, list: [...places.get(key)?.list ?? [], item] });
   }
-  return [...places.values()].map(({ place, isAfter, list: items }) => ({ start: place, end: place, text: items.map(item => isAfter ? `${eol}${importText(item)}` : `${importText(item)}${eol}`).join('') }));
+  return [...places.values()].map(({ place, before, next, list: items }) => ({ start: place, end: place, text: items.map((item, index) => before ? `${between(items[index - 1] ?? before, item)}${importText(item)}` : `${importText(item)}${between(item, items[index + 1] ?? next)}`).join('') }));
 }
 /** The edits that take away imports nothing in the text uses any more. Those of before that were unused stay. */
 function unusedImports(before, after) {

@@ -206,6 +206,8 @@ function registerJavaEditing(context, vscode, { java }) {
   }
 
   async function generateInteractive() {
+    // The desktop build has its own popup and windows.
+    if (java.refactoringWindows) return java.refactoringWindows.run('generate');
     trusted();
     const editor = vscode.window.activeTextEditor;
     if (!editor) throw Error('Open a Java class before generating members.');

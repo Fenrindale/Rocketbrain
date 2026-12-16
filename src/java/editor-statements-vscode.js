@@ -103,4 +103,4 @@ function createJavaStatementCommands(vscode, { java, assertReady, operation, sto
   return { register };
 }
 
-module.exports = { actions, createJavaStatementCommands, safePatch };
+module.exports = { actions, createJavaStatementCommands, languageRelease, safePatch };

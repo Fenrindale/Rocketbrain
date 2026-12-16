@@ -169,10 +169,16 @@ export function createGitTree(document: Document, options: {
 		if (before !== [...chosen].join('\0')) for (const line of node.querySelectorAll<HTMLElement>('.rb-gitw-row')) line.setAttribute('aria-selected', String(chosen.has(line.dataset.key!)));
 		reveal(); tell(user);
 	};
+	// A row that goes away with the one above it leaves its choice there.
+	const drawClosed = () => {
+		const was = shown, kept = [...chosen], [from, start] = [lead, anchor], up = (key: string) => { let item = was.find(item => item.row.key === key); while (item && indexOf(item.row.key) < 0) { const { parent } = item; item = was.find(other => other.row === parent); } return item?.row.key ?? key; };
+		draw(); const lifted = new Set(kept.map(up)); if (kept.every(key => lifted.has(key))) return;
+		chosen = lifted; lead = up(from); anchor = up(start); draw(); tell(true);
+	};
 	const toggle = async (row: GitTreeRow, open = closed.has(row.key)) => {
 		if (!row.rows || open !== closed.has(row.key)) return;
 		const known = open && row.rows.length > 0;
-		if (open) { closed.delete(row.key); if (!known && options.load) row.rows = await options.load(row); } else closed.add(row.key);
+		if (open) { closed.delete(row.key); if (!known && options.load) row.rows = await options.load(row); } else { closed.add(row.key); drawClosed(); return; }
 		draw(); if (known) options.opened?.(row);
 	};
 	const at = (event: Event) => (event.target as HTMLElement).closest<HTMLElement>('.rb-gitw-row');
@@ -218,9 +224,11 @@ export function createGitTree(document: Document, options: {
 		show(list: GitTreeRow[]) { rows = list; draw(); },
 		select(key: string) { if (indexOf(key) >= 0) pick(key, undefined, false); },
 		clear() { chosen = new Set(); draw(); },
+		// Several rows at once, the first of them as the one the keys start from.
+		choose(keys: readonly string[]) { chosen = new Set(keys); lead = anchor = keys[0] ?? ''; draw(); if (lead) reveal(); tell(false); },
 		setAll(open: boolean) {
 			const walk = (list: GitTreeRow[]) => { for (const row of list) if (row.rows) { if (open) closed.delete(row.key); else closed.add(row.key); walk(row.rows); } };
-			walk(rows); draw();
+			walk(rows); if (open) draw(); else drawClosed();
 		},
 		rows: () => shown.map(item => item.row),
 	};

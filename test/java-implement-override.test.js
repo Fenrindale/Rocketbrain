@@ -66,7 +66,7 @@ function fixture() {
     }
   };
   const api = registerJavaImplementOverride({}, vscode, { java });
-  return { root, file, source, document, handlers, calls, messages, methods,
+  return { root, file, source, document, handlers, calls, messages, methods, java,
     select(method) { chosen = [{ method }]; },
     makeDirty(text) { document.text = text; document.version++; document.isDirty = true; },
     cancelPicker() { chosen = undefined; },
@@ -84,6 +84,15 @@ test('Ctrl+I command selects an inherited abstract overload and applies the gene
     assert.match(f.document.text, /@Override public String run\(String\)/);
     assert.equal(f.calls.filter(call => call.method === 'java/addOverridableMethods').length, 1);
     assert.deepEqual(f.calls.find(call => call.method === 'java/addOverridableMethods').params.overridableMethods, [abstract]);
+  } finally { f.close(); }
+});
+
+test('the desktop app opens its own windows for both commands', async () => {
+  const f = fixture(), ran = [];
+  try {
+    f.java.refactoringWindows = { run: async kind => { ran.push(kind); } };
+    await f.handlers.get('rocketbrain.java.implementMethods')(); await f.handlers.get('rocketbrain.java.overrideMethods')();
+    assert.deepEqual(ran, ['implement', 'override']); assert.equal(f.calls.length, 0);
   } finally { f.close(); }
 });
 

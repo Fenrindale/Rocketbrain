@@ -109,6 +109,8 @@ function registerJavaImplementOverride(context, vscode, { java }) {
     return java.requestOverrideMethods(method, params, token);
   }
   async function run(kind) {
+    // The desktop build has a window for it.
+    if (java.refactoringWindows) return java.refactoringWindows.run(kind);
     trusted();
     const editor = vscode.window.activeTextEditor;
     if (!editor || !editor.selection || !editor.document) throw Error('Open a Java class or interface.');

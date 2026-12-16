@@ -6,6 +6,13 @@
 
 const assert = require('node:assert/strict');
 const test = require('node:test');
+
+test('imports go into their groups', () => {
+  const write = (text, ...names) => M.changed(text, M.importEdits(M.source(text), names.map(name => ({ name: name.replace('static ', ''), isStatic: name.startsWith('static ') }))));
+  assert.equal(write('import far.Base;\n\nimport java.util.List;\n\nclass A {}\n', 'java.io.IOException', 'javax.sql.X', 'zoo.Z', 'static far.Base.one'), 'import far.Base;\nimport zoo.Z;\n\nimport javax.sql.X;\nimport java.io.IOException;\nimport java.util.List;\n\nimport static far.Base.one;\n\nclass A {}\n');
+  assert.equal(write('package a;\n\nimport java.util.List;\n\nclass A {}\n', 'far.Base', 'alpha.A'), 'package a;\n\nimport alpha.A;\nimport far.Base;\n\nimport java.util.List;\n\nclass A {}\n');
+  assert.equal(write('package a;\n\nclass A {}\n', 'java.util.List', 'far.Base'), 'package a;\n\nimport far.Base;\n\nimport java.util.List;\n\nclass A {}\n');
+});
 const M = require('../src/java/class-members');
 const R = require('../src/java/class-refactorings');
 const { classProject, shopFiles, tables, take } = require('./helpers/class-project');

@@ -13,7 +13,7 @@ const { javaFile } = require('../../src/java/java-syntax');
 const { registerRefactoringWindows } = require('../../src/java/refactoring-windows');
 const { declaredAt, offsetAt, pointAt } = require('../../src/java/usage-target');
 
-const WINDOW = 'rocketbrain.desktop.refactoring.window', TAB = 'rocketbrain.desktop.findUsagesWindow', HINT = 'rocketbrain.desktop.refactoring.hint';
+const WINDOW = 'rocketbrain.desktop.refactoring.window', MENU = 'rocketbrain.desktop.refactoring.choose', TAB = 'rocketbrain.desktop.findUsagesWindow', HINT = 'rocketbrain.desktop.refactoring.hint';
 class Uri {
   constructor(value) { this.value = value; }
   get scheme() { return 'file'; }
@@ -25,6 +25,8 @@ class Uri {
 }
 class Position { constructor(line, character) { this.line = line; this.character = character; } }
 class Range { constructor(start, end) { this.start = start; this.end = end; } }
+/** What a command leaves selected. */
+class Selection extends Range { get active() { return this.end; } }
 class WorkspaceEdit {
   constructor() { this.items = []; this.files = []; }
   replace(uri, range, text) { this.items.push({ file: uri.fsPath, range, text }); }
@@ -116,7 +118,7 @@ public class Till {
 };
 
 const isDeclared = (text, offset) => ['class', 'interface', 'method', 'constructor', 'field'].includes(declaredAt(text, offset)?.kind);
-const valueOf = item => item.kind === 'members' ? { on: item.rows.filter(row => row.on).map(row => row.id), second: item.rows.filter(row => row.on && row.second).map(row => row.id) }
+const valueOf = item => item.kind === 'tree' ? item.chosen : item.kind === 'members' ? { on: item.rows.filter(row => row.on).map(row => row.id), second: item.rows.filter(row => row.on && row.second).map(row => row.id) }
   : item.kind === 'slots' ? item.rows.map(({ from, type, name, on }) => ({ from, type, name, on })) : item.kind === 'accessors' ? item.rows.map(({ id, on, getter, setter }) => ({ id, on: on === true, getter, setter })) : item.value ?? item.on === true;
 /** The values of a window as it opens. */
 const valuesOf = items => Object.assign({}, ...items.map(item => ({ ...item.items ? valuesOf(item.items) : {}, ...item.options ? valuesOf(item.options.flatMap(option => option.beside ?? [])) : {}, ...item.id ? { [item.id]: valueOf(item) } : {} })));
@@ -127,9 +129,10 @@ const take = (labels, change = {}, second = []) => (values, request) => { const 
 
 /**
  * The project with the caret at a place. run(kind, …replies): each reply gets the values of a window, the window and its check, and
- * answers the chosen values, with preview: true for the other button. It answers the files after the change, by their names.
+ * answers the chosen values, with preview: true or back: true for the other buttons, or the label of a row when a menu was opened. It
+ * answers the files after the change, by their names. engine: what the Java engine answers to more requests than those played here.
  */
-function classProject(t, { file = 'shop/Crate.java', caret, from = 0, own = shopFiles } = {}) {
+function classProject(t, { file = 'shop/Crate.java', caret, from = 0, own = shopFiles, engine = {} } = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'rb-class-')), base = path.join(root, 'src'); t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   for (const [name, text] of Object.entries(own)) { fs.mkdirSync(path.dirname(path.join(base, name)), { recursive: true }); fs.writeFileSync(path.join(base, name), text); }
   const walk = folder => fs.readdirSync(folder, { withFileTypes: true }).flatMap(item => item.isDirectory() ? walk(path.join(folder, item.name)) : [path.join(folder, item.name)]), all = () => walk(base).map(full => ({ uri: Uri.file(full), text: fs.readFileSync(full, 'utf8') }));
@@ -138,7 +141,7 @@ function classProject(t, { file = 'shop/Crate.java', caret, from = 0, own = shop
   const positionOf = offset => { const { line, character } = pointAt(text, offset); return new Position(line, character); }, spot = positionOf(at);
   const documentOf = place => { const body = textOf(place); return { uri: place, languageId: 'java', version: 1, isClosed: false, getText: () => body, offsetAt: point => offsetAt(body, point), positionAt: offset => { const { line, character } = pointAt(body, offset); return new Position(line, character); } }; };
   const document = documentOf(uri), editor = { document, options: { tabSize: 4, insertSpaces: true }, selection: { start: spot, end: spot, active: spot } };
-  const handlers = new Map(), seen = { windows: [], states: [], tabs: [], hints: [], asked: [], settings: {}, shown: [] }, answers = [], folder = { uri: Uri.file(root), name: 'shops', index: 0 };
+  const handlers = new Map(), seen = { menus: [], windows: [], states: [], tabs: [], hints: [], asked: [], settings: {}, shown: [] }, answers = [], folder = { uri: Uri.file(root), name: 'shops', index: 0 };
   let written;
 
   const apply = edit => {
@@ -155,13 +158,14 @@ function classProject(t, { file = 'shop/Crate.java', caret, from = 0, own = shop
   const execute = async (id, ...args) => {
     if (id === HINT) { seen.hints.push(args[0].message); return true; }
     if (id === TAB) { seen.tabs.push(args[0]); return undefined; }
+    if (id === MENU) { const [{ rows }] = args; seen.menus.push(args[0]); const label = answers.shift(), index = rows.findIndex(row => row.label === label); assert.ok(label === undefined || index >= 0, label); return label === undefined ? undefined : index; }
     if (id !== WINDOW) return handlers.get(id)?.(...args);
     const [request] = args, check = async values => request.check ? handlers.get(request.check)(request.token, values) : {}; seen.windows.push(request);
-    const next = await answers.shift()?.(valuesOf(request.items), request, check); if (!next) return undefined;
-    const { preview, ...values } = next, state = await check(values); seen.states.push(state);
-    return state?.block ? undefined : { action: preview ? 'preview' : 'refactor', values };
+    const feet = Object.fromEntries((request.feet ?? []).map(item => [item.id, item.on === true])), next = await answers.shift()?.({ ...valuesOf(request.items), ...feet }, request, check); if (!next) return undefined;
+    const { preview, back, ...values } = next, state = await check(values); seen.states.push(state);
+    return state?.block ? undefined : { action: back ? 'back' : preview ? 'preview' : 'refactor', values };
   };
-  const vscode = { Uri, Position, Range, WorkspaceEdit,
+  const vscode = { Uri, Position, Range, Selection, WorkspaceEdit,
     window: { activeTextEditor: editor, showErrorMessage: async message => { throw Error(message); }, showInformationMessage: async () => {}, showWarningMessage: async (_, { detail }, go) => { seen.asked.push(detail); return seen.refuses ? undefined : go; }, showTextDocument: async place => { seen.shown.push(nameOf(place.fsPath)); } },
     workspace: { isTrusted: true, textDocuments: [document], getWorkspaceFolder: place => place.fsPath.startsWith(root) ? folder : undefined, applyEdit: async edit => apply(edit), openTextDocument: async place => documentOf(place), findFiles: async glob => all().map(item => item.uri).filter(item => item.path.endsWith(glob.replace('**', ''))) },
     commands: { registerCommand: (id, run) => { handlers.set(id, run); return { dispose: () => handlers.delete(id) }; }, executeCommand: execute } };
@@ -171,9 +175,11 @@ function classProject(t, { file = 'shop/Crate.java', caret, from = 0, own = shop
   const wordAt = ({ textDocument, position }) => { const body = textOf(textDocument.uri), offset = offsetAt(body, position); return javaFile(body).tokens.find(token => token.start <= offset && offset <= token.end).value; };
   const above = item => [.../(?:extends|implements) ([\w<>, ]+?) ?(?:implements|\{)/u.exec(textOf(item.uri))?.[1].matchAll(/\w+/gu) ?? []].map(match => match[0]);
   const request = async (method, params) => {
+    if (method === 'textDocument/definition') return places(wordAt(params), true).slice(0, 1);
     if (method === 'textDocument/prepareTypeHierarchy') return places(wordAt(params), true).filter(item => item.uri === params.textDocument.uri).slice(0, 1).map(item => ({ uri: item.uri, selectionRange: item.range, word: wordAt(params) }));
     if (method === 'typeHierarchy/supertypes') return above(params.item).flatMap(word => places(word, true).slice(0, 1)).filter(item => item.uri !== params.item.uri).map(item => ({ uri: item.uri, selectionRange: item.range }));
     if (method === 'typeHierarchy/subtypes') return all().filter(item => item.uri.toString() !== params.item.uri && above({ uri: item.uri }).includes(params.item.word)).map(item => { const [start, end] = javaFile(item.text).parts.find(node => node.type === 'type').name; return { uri: item.uri.toString(), selectionRange: ranged(item.text, { start, end }) }; });
+    if (engine[method]) return engine[method](params, { uri: (params.textDocument ?? params.context.textDocument).uri, text: textOf(uri) });
     throw Error(method);
   };
   const java = { navigationLocations: async (kind, params) => kind === 'references' ? places(wordAt(params), false) : [] };
@@ -190,7 +196,7 @@ function classProject(t, { file = 'shop/Crate.java', caret, from = 0, own = shop
   return { seen, editor, handlers, vscode,
     /** A row of the project tree. */
     row: name => ({ resourceUri: Uri.file(path.join(base, name)) }),
-    async run(kind, ...replies) { answers.splice(0, answers.length, ...replies); written = undefined; await windows.run(kind); return written; },
+    async run(kind, ...replies) { if (editor.selection instanceof Selection) editor.selection = { start: spot, end: spot, active: spot }; answers.splice(0, answers.length, ...replies); written = undefined; await windows.run(kind); return written; },
     async execute(id, args, ...replies) { answers.splice(0, answers.length, ...replies); written = undefined; await handlers.get(id)(...args); return written; },
     /** Presses the first button under the last preview. left: the places that were excluded. */
     async go(left = []) { const { actions } = seen.tabs.at(-1); written = undefined; await handlers.get(actions[0].command)(...actions[0].args, left); return written; } };

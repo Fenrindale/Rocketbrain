@@ -249,7 +249,7 @@ function createMethodWindows(tools, shown, classes) {
     return { list };
   }
 
-  return { invertBoolean: invert, makeInstance, makeStatic };
+  return { invertBoolean: invert, makeInstance, makeStatic, meaningOf };
 }
 
 module.exports = { createMethodWindows };

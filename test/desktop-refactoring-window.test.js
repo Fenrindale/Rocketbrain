@@ -50,7 +50,7 @@ function fakeEditor(text) {
   const model = { uri: { toString: () => 'file:///p/A.java' }, getValue: () => text, getAlternativeVersionId: () => version, getPositionAt: position, getOffsetAt: offset, getValueInRange: range => { const { start, end } = plain(range); return text.slice(start, end); },
     getFullModelRange: () => ranged({ start: 0, end: text.length }), canUndo: () => undo.length > 0, undo: async () => { const last = undo.pop(); if (!last) return; const all = ranged({ start: 0, end: text.length }); stopped = true; change([{ range: all, text: last.text }], { isUndoing: true, version: last.version }); } };
   const node = document.createElement('div'); node.tabIndex = 0; node.className = 'monaco-editor'; document.querySelector('.monaco-workbench').append(node);
-  const editor = { model, node, listeners, undo, getModel: () => model, getSelections: () => [ranged(selection)], getPosition: () => position(selection.end), setSelection: range => { selection = plain(range); }, setSelections: ([range]) => { selection = plain(range); }, setPosition: spot => { const at = offset(spot); selection = { start: at, end: at }; },
+  const editor = { model, node, listeners, undo, getDomNode: () => node, getScrolledVisiblePosition: () => ({ left: 60, top: 40, height: 20 }), getModel: () => model, getSelections: () => [ranged(selection)], getPosition: () => position(selection.end), setSelection: range => { selection = plain(range); }, setSelections: ([range]) => { selection = plain(range); }, setPosition: spot => { const at = offset(spot); selection = { start: at, end: at }; },
     getScrollTop: () => 0, getScrollLeft: () => 0, setScrollTop() {}, setScrollLeft() {}, getRawOptions: () => ({}), updateOptions: value => { editor.options = value; }, pushUndoStop: () => { stopped = true; }, executeEdits: (_source, edits) => change(edits),
     createDecorationsCollection: list => { const marks = []; const set = items => { marks.splice(0, marks.length, ...items.map(item => ({ ...plain(item.range), stickiness: item.options.stickiness, options: item.options }))); }; set(list); collections.add(marks); return { get length() { return marks.length; }, getRange: index => marks[index] ? ranged(marks[index]) : null, set, clear: () => { marks.length = 0; } }; },
     addContentWidget: widget => { widgets.set(widget.getId(), widget); node.after(widget.getDomNode()); }, removeContentWidget: widget => { widgets.delete(widget.getId()); widget.getDomNode().remove(); }, layoutContentWidget() {}, focus: () => node.focus(),
@@ -89,6 +89,39 @@ const names = [[line + 12, line + 13], [first + added.length, first + added.leng
 const variable = { uri: 'file:///p/A.java', kind: 'variable', edits, names, primary: 0, caret: 1, choices: ['i', 'number', 'next'], sign: 'gear', hint: 'Alt+Shift+O opens the options',
   options: [{ id: 'final', label: 'Declare final', start: line + 8, end: line + 8, text: 'final ' }, { id: 'isVar', label: 'Declare var type', start: line + 8, end: line + 11, text: 'var' }, { id: 'no', label: 'Not here', off: true }] };
 const body = (name, type = 'int') => `class A {\n    int a(int x) {\n        ${type} ${name} = x * 2;\n        return ${name} + ${name};\n    }\n}\n`;
+
+const settle = r => r.settle();
+test('members are chosen in a tree under their classes', options, async t => {
+  const r = await open(t, text), { page, see } = r, field = (id, label, more = {}) => ({ id, label, icon: 'symbol-field', visibility: 'private', ...more });
+  const groups = [{ id: 'own', label: 'shop.Box', icon: 'symbol-class', rows: [field('b', 'names: List'), field('a', 'count: int', { visibility: 'public', isStatic: true }), field('m', 'kept(): void', { isMissing: true })] }, { id: 'up', label: 'shop.Base', icon: 'symbol-class', rows: [field('o', 'finalize(): void', { isOld: true })] }];
+  const request = { title: 'Select Members', width: 750, height: 525, ok: 'OK', help: false, focus: 'members', items: [{ kind: 'list', id: 'template', label: 'Template:', value: 'one', options: [{ id: 'one', label: 'One' }, { id: 'two', label: 'Two', off: true }], more: 'Settings…', beside: 62 }, { kind: 'tree', id: 'members', label: 'Members', many: true, classes: true, missing: true, groups, chosen: ['b'] }], feet: [{ id: 'doc', label: 'Copy JavaDoc' }, { id: 'sign', label: 'Insert @Override', on: true }] };
+  const rows = () => see(() => [...document.querySelectorAll('.rb-rf-tree [role=treeitem]')].map(row => `${row.getAttribute('aria-selected') === 'true' ? '* ' : ''}${row.innerText.trim()}`)), tool = label => page.locator(`.rb-rf-tree-tools [aria-label="${label}"]`), ok = page.locator('.rb-rf .rb-dialog-button', { hasText: /^OK$/ });
+  await r.window(request); await r.shot('generate-tree');
+  assert.deepEqual(await rows(), ['shop.Box', '* names: List', 'count: int', 'kept(): void', 'shop.Base', 'finalize(): void']);
+  assert.deepEqual(await see(() => { const { offsetWidth, offsetHeight } = document.querySelector('.rb-rf'); return [offsetWidth, offsetHeight, document.activeElement.getAttribute('role'), document.querySelector('.rb-dialog-help') === null || document.querySelector('.rb-dialog-help').hidden]; }), [750, 525, 'tree', true]);
+  assert.equal(await page.locator('.rb-pd-browse button').textContent(), 'Settings…'); assert.equal(await page.locator('.rb-pd-browse button').isDisabled(), true);
+  await tool('Alphabetically').click(); assert.deepEqual(await rows(), ['shop.Box', 'count: int', 'kept(): void', '* names: List', 'shop.Base', 'finalize(): void']);
+  await tool('Show methods to implement').click(); await tool('Show Classes').click(); assert.deepEqual(await rows(), ['count: int', 'finalize(): void', '* names: List']);
+  // A button above the tree leaves the keyboard there.
+  assert.equal(await see(() => document.activeElement.getAttribute('role')), 'tree'); await page.keyboard.press('Control+a'); assert.deepEqual(await rows(), ['* count: int', '* finalize(): void', '* names: List']);
+  await tool('Show Classes').click(); await tool('Collapse All').click(); assert.deepEqual(await rows(), ['* shop.Box', '* shop.Base']); assert.equal(await ok.isDisabled(), true); await tool('Expand All').click(); assert.equal((await rows()).length, 5);
+  await page.locator('.rb-rf-tree [role=treeitem]', { hasText: 'count' }).click(); await page.locator('.rb-rf-tree [role=treeitem]', { hasText: 'names' }).click({ modifiers: ['Control'] }); await page.locator('.rb-rf-feet input').first().click(); assert.equal(await ok.isDisabled(), false);
+  await page.locator('.rb-rf-tree [role=tree]').or(page.locator('.rb-rf-tree[role=tree]')).first().focus(); await page.keyboard.press('Enter'); await settle(r);
+  assert.deepEqual(await see(() => answer), { action: 'refactor', values: { template: 'one', members: ['a', 'b'], doc: true, sign: true } });
+  // Select None goes on without members, where that means something.
+  await r.window({ ...request, none: true, items: [{ ...request.items[1], empty: true, classes: false, missing: undefined }] }); assert.equal(await tool('Show Classes').isDisabled(), true); assert.equal(await tool('Show methods to implement').count(), 0);
+  await page.locator('.rb-rf .rb-dialog-button', { hasText: 'Select None' }).click(); await settle(r); assert.deepEqual(await see(() => answer), { action: 'refactor', values: { members: [], doc: false, sign: true } });
+  // The pages of a wizard.
+  await r.window({ title: 'Pages', width: 442, ok: 'Next', back: true, items: [{ kind: 'line', text: 'Choose' }, { kind: 'check', id: 'on', label: 'On', on: true }] }); await r.shot('generate-page'); assert.deepEqual((await page.locator('.rb-rf .rb-dialog-button').allTextContents()).slice(0, 3), ['?', 'Previous', 'Next']);
+  await page.locator('.rb-rf .rb-dialog-button', { hasText: 'Previous' }).click(); await settle(r); assert.deepEqual(await see(() => answer), { action: 'back', values: { on: true } });
+});
+
+test('the popup of Generate has no numbers', options, async t => {
+  const r = await open(t, text), { page, see } = r;
+  await page.evaluate(() => { window.answer = 'open'; call('choose', { title: 'Generate', plain: true, rows: [{ label: 'Constructor' }, { label: 'Override Methods…', key: 'Ctrl+O', line: true }, { label: 'Copyright', off: true, line: true }] }).then(value => { window.answer = value; }); }); await page.locator('.rb-numbered').waitFor(); await r.shot('generate-popup');
+  assert.equal(await page.locator('.rb-numbered-number').count(), 0); assert.ok(await see(() => document.querySelector('.rb-numbered').offsetWidth) >= 200);
+  await page.keyboard.press('2'); assert.equal(await see(() => answer), 'open'); await page.keyboard.press('ArrowDown'); await page.keyboard.press('Enter'); await r.settle(); assert.equal(await see(() => answer), 1);
+});
 
 test('two changes after each other become one that names the first text', async () => {
   const module_ = { exports: {} }; new Function('module', 'exports', 'require', await build({ format: 'cjs' }))(module_, module_.exports, require);

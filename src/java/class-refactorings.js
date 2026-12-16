@@ -7,7 +7,7 @@ const M = require('./class-members');
 const { isName } = require('./introduce');
 
 const OF_OBJECT = new Set(['toString', 'equals', 'hashCode', 'clone', 'finalize']);
-const quoted = item => `'${item.name}'`, capital = text => text.slice(0, 1).toUpperCase() + text.slice(1);
+const quoted = item => `'${item.name}'`, capital = text => /^\p{Ll}\p{Lu}/u.test(text) ? text : text.slice(0, 1).toUpperCase() + text.slice(1);
 const same = (a, b) => a.kind === b.kind && a.name === b.name && (a.kind !== 'method' || a.parameters.length === b.parameters.length && a.parameters.every((item, index) => M.simpleName(item.type) === M.simpleName(b.parameters[index].type)));
 const isType = member => ['class', 'interface'].includes(member.kind);
 
