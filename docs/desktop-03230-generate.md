@@ -61,4 +61,15 @@ IntelliJ IDEA 2026.3의 시험용 프로젝트에 직접 만든 클래스 여덟
 
 ## 설치본 결과
 
-설치본 확인 전.
+설치한 0.323.0(커밋 eb254574)에서 시험용 클래스 하나로 다음을 실행해 봤다. 매번 Ctrl+Z 한 번으로 처음과 같아졌다.
+
+- Alt+Insert 팝업에서 Constructor, Getter and Setter, equals() and hashCode(), toString().
+- Constructor는 부모 생성자를 고르는 창과 필드를 고르는 창이 차례로 열린다. 부모 생성자의 예외가 새 생성자에 `throws`로 붙고 import도 들어갔다.
+- Ctrl+O와 Ctrl+I의 창, 코드 메뉴의 Delegate Methods….
+- 주 메뉴의 켜진 행: Java 363개(꺼짐 157). 이 가운데 Last Edit Location은 앞서 편집한 적이 있어서 켜진 것이다. Database 모드의 주 메뉴는 이번에 바꾸지 않아 세지 않았다.
+
+누르지 않은 것
+
+- 레코드의 생성자, 이미 있는 equals()와 toString()을 바꾸겠느냐는 물음, JavaDoc 상자. 시험과 시험용 앱에서만 확인했다.
+
+시험 5,863개를 한꺼번에 돌렸을 때 5,366개가 통과하고 494개는 조건이 맞지 않아 건너뛰었다. 나머지 셋은 시간이 넘은 것이었고, 따로 돌리면 통과한다.
