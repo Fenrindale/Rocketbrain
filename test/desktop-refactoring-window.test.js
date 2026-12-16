@@ -1,0 +1,209 @@
+'use strict';
+
+// The refactorings as the workbench shows them (desktop/workbench/rocketbrainRefactoring.ts): the name that is written in the editor
+// and the windows. The editor is a small stand-in with the parts of Monaco that are used; what is changed in the files is tested in
+// java-refactoring-windows.test.js.
+
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const test = require('node:test');
+const esbuild = require('esbuild');
+const { browserRuntime } = require('./helpers/browser-runtime');
+
+const workbench = path.join(__dirname, '..', 'desktop', 'workbench'), runtime = browserRuntime(), options = { skip: runtime.skip };
+const contents = `export const ICodeEditorService = 'ICodeEditorService';
+export const MessageController = { get: editor => ({ showMessage: (text, position) => { editor.told = [text, position]; } }) };
+export const CommandsRegistry = { registerCommand(id, run) { (globalThis.rbCommands ??= {})[id] = run; return { dispose() { delete globalThis.rbCommands[id]; } }; }, getCommand: () => undefined };`;
+const codeOss = { name: 'code-oss', setup(build) {
+  build.onResolve({ filter: /^\.\.\/(?:\.\.|contrib|services)\// }, () => ({ path: 'all', namespace: 'code-oss' }));
+  build.onLoad({ filter: /.*/, namespace: 'code-oss' }, () => ({ contents, loader: 'js' }));
+} };
+const build = async more => (await esbuild.build({ entryPoints: [path.join(workbench, 'rocketbrainRefactoring.ts')], plugins: [codeOss], bundle: true, write: false, logLevel: 'silent', ...more })).outputFiles[0].text;
+const colors = { foreground: '#dfe1e5', 'list-activeSelectionBackground': '#2e436e', 'list-activeSelectionForeground': '#fff', 'list-inactiveSelectionBackground': '#393b40', 'editor-background': '#191a1c', 'panel-border': '#2b2d30', 'button-background': '#3574f0', focusBorder: '#3574f0',
+  'editorWidget-background': '#2b2d30', 'widget-border': '#43454a', disabledForeground: '#6f737a', descriptionForeground: '#868a91', 'input-background': '#1e1f22', errorForeground: '#f75464' };
+
+/** An editor: a text, marks that move with it, one step of undo for everything between two stops. Runs on the page. */
+function fakeEditor(text) {
+  const listeners = { content: [], model: [], mouse: [], keys: [] }, collections = new Set(), widgets = new Map(), undo = [];
+  let version = 1, newest = 1, selection = { start: 0, end: 0 }, stopped = true;
+  const offset = ({ lineNumber, column }) => text.split('\n').slice(0, lineNumber - 1).reduce((sum, line) => sum + line.length + 1, 0) + column - 1;
+  const position = at => { const before = text.slice(0, at).split('\n'); return { lineNumber: before.length, column: before.at(-1).length + 1 }; };
+  const ranged = ({ start, end }) => { const from = position(start), to = position(end); return { startLineNumber: from.lineNumber, startColumn: from.column, endLineNumber: to.lineNumber, endColumn: to.column }; };
+  const plain = range => ({ start: offset({ lineNumber: range.startLineNumber, column: range.startColumn }), end: offset({ lineNumber: range.endLineNumber, column: range.endColumn }) });
+  const on = kind => run => { listeners[kind].push(run); return { dispose: () => { listeners[kind] = listeners[kind].filter(item => item !== run); } }; };
+  const tell = (kind, value) => { for (const run of [...listeners[kind]]) run(value); };
+  const shift = (mark, { start, end, text: fresh }) => {
+    const more = fresh.length - (end - start), grows = mark.stickiness === 0;
+    // A place that is written anew keeps what is written. At its edges only a place that grows takes it.
+    if (start >= mark.start && end <= mark.end && (grows || start > mark.start || end > start) && (grows || end < mark.end || end > start)) mark.end += more;
+    else if (end <= mark.start) { mark.start += more; mark.end += more; }
+  };
+  const change = (edits, flags = {}) => {
+    const list = edits.map(edit => ({ ...plain(edit.range), text: edit.text })).sort((a, b) => b.start - a.start), changes = edits.map(edit => ({ range: edit.range, text: edit.text }));
+    if (!flags.isUndoing) { if (stopped) undo.push({ text, version }); stopped = false; }
+    for (const edit of list) { text = text.slice(0, edit.start) + edit.text + text.slice(edit.end); for (const marks of collections) for (const mark of marks) shift(mark, edit); for (const key of ['start', 'end']) if (selection[key] >= edit.end) selection[key] += edit.text.length - (edit.end - edit.start); }
+    version = flags.version ?? ++newest; tell('content', { changes, isFlush: false, isUndoing: false, isRedoing: false, ...flags });
+  };
+  const model = { uri: { toString: () => 'file:///p/A.java' }, getValue: () => text, getAlternativeVersionId: () => version, getPositionAt: position, getOffsetAt: offset, getValueInRange: range => { const { start, end } = plain(range); return text.slice(start, end); },
+    getFullModelRange: () => ranged({ start: 0, end: text.length }), canUndo: () => undo.length > 0, undo: async () => { const last = undo.pop(); if (!last) return; const all = ranged({ start: 0, end: text.length }); stopped = true; change([{ range: all, text: last.text }], { isUndoing: true, version: last.version }); } };
+  const node = document.createElement('div'); node.tabIndex = 0; node.className = 'monaco-editor'; document.querySelector('.monaco-workbench').append(node);
+  const editor = { model, node, listeners, undo, getModel: () => model, getSelections: () => [ranged(selection)], getPosition: () => position(selection.end), setSelection: range => { selection = plain(range); }, setSelections: ([range]) => { selection = plain(range); }, setPosition: spot => { const at = offset(spot); selection = { start: at, end: at }; },
+    getScrollTop: () => 0, getScrollLeft: () => 0, setScrollTop() {}, setScrollLeft() {}, getRawOptions: () => ({}), updateOptions: value => { editor.options = value; }, pushUndoStop: () => { stopped = true; }, executeEdits: (_source, edits) => change(edits),
+    createDecorationsCollection: list => { const marks = []; const set = items => { marks.splice(0, marks.length, ...items.map(item => ({ ...plain(item.range), stickiness: item.options.stickiness, options: item.options }))); }; set(list); collections.add(marks); return { get length() { return marks.length; }, getRange: index => marks[index] ? ranged(marks[index]) : null, set, clear: () => { marks.length = 0; } }; },
+    addContentWidget: widget => { widgets.set(widget.getId(), widget); node.after(widget.getDomNode()); }, removeContentWidget: widget => { widgets.delete(widget.getId()); widget.getDomNode().remove(); }, layoutContentWidget() {}, focus: () => node.focus(),
+    onDidChangeModelContent: on('content'), onDidChangeModel: on('model'), onMouseDown: on('mouse'), onKeyDown: on('keys'), onDidBlurEditorWidget: () => ({ dispose() {} }), onDidChangeCursorPosition: () => ({ dispose() {} }),
+    text: () => text, marks: name => [...collections].flat().filter(mark => mark.options.className === name).map(mark => text.slice(mark.start, mark.end)), chosen: () => text.slice(selection.start, selection.end), caret: () => text.slice(0, selection.end) + '|' + text.slice(selection.end),
+    key: (key, more = {}) => { const browserEvent = { key, code: '', altKey: false, shiftKey: false, ctrlKey: false, metaKey: false, ...more }; let taken = false; tell('keys', { browserEvent, preventDefault: () => { taken = true; }, stopPropagation() {} }); return taken; },
+    type: (word, at = selection) => { for (const letter of word) { const spot = { ...at }; change([{ range: ranged(spot), text: letter }]); at = selection = { start: spot.start + 1, end: spot.start + 1 }; } } };
+  return editor;
+}
+
+async function open(t, text) {
+  const browser = await runtime.chromium.launch({ executablePath: runtime.executablePath, headless: true }); t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 900, height: 700 }, locale: 'en-US' }), errors = []; page.on('pageerror', error => errors.push(error.message)); t.after(() => assert.deepEqual(errors, []));
+  await page.setContent(`<!doctype html><style>${fs.readFileSync(path.join(workbench, 'rocketbrainWorkbench.css'), 'utf8')}:root{${Object.entries(colors).map(([name, value]) => `--vscode-${name}:${value}`).join(';')}}body{margin:0;background:#1e1f22;color:#dfe1e5;font:13px "Segoe UI"}</style><div class="monaco-workbench rb-workbench vs-dark" style="position:absolute;inset:0"></div>`);
+  await page.addScriptTag({ content: await build({ format: 'iife', globalName: 'made' }) });
+  await page.evaluate(([source, text]) => {
+    const root = document.querySelector('.monaco-workbench'); let close;
+    window.editor = new Function(`return ${source}`)()(text); window.ran = []; window.state = undefined;
+    const services = { get: () => ({ getFocusedCodeEditor: () => editor, getActiveCodeEditor: () => editor }) };
+    window.connected = made.connectRefactoring({ root, dialogs: { get closeDialog() { return close; }, set closeDialog(value) { close = value; }, focusBack: previous => previous?.focus() }, run: async (id, ...args) => { ran.push([id, ...args]); return window.state; }, say: error => { throw error; } });
+    window.call = (name, request) => rbCommands[`rocketbrain.desktop.refactoring.${name}`](services, request);
+    // Answers what came out of it when it is over.
+    window.begin = request => { window.answer = undefined; window.last = call('inplace', request).then(value => { window.answer = value; return value; }); };
+  }, [fakeEditor.toString(), text]);
+  const see = run => page.evaluate(run), settle = () => page.waitForTimeout(30);
+  return { page, see, settle, begin: request => page.evaluate(value => begin(value), request), done: () => page.evaluate(() => last), type: async word => { await page.evaluate(value => editor.type(value), word); await settle(); }, key: async (key, more) => { const taken = await page.evaluate(([key, more]) => editor.key(key, more), [key, more]); await settle(); return taken; },
+    window: async (request, state) => { await page.evaluate(([request, state]) => { window.state = state; window.answer = undefined; window.last = call('window', request).then(value => { window.answer = value; return value; }); }, [request, state]); await page.locator('.rb-rf').waitFor(); await settle(); },
+    shot: async name => { if (process.env.RB_PD_SHOTS) await page.screenshot({ path: path.join(process.env.RB_PD_SHOTS, `${name}.png`) }); } };
+}
+
+const text = 'class A {\n    int a(int x) {\n        return x * 2 + x * 2;\n    }\n}\n';
+const line = text.indexOf('        return'), first = text.indexOf('x * 2'), second = text.indexOf('x * 2', first + 1), added = '        int i = x * 2;\n';
+const edits = [{ start: line, end: line, text: added }, { start: first, end: first + 5, text: 'i' }, { start: second, end: second + 5, text: 'i' }];
+const names = [[line + 12, line + 13], [first + added.length, first + added.length + 1], [second + added.length - 4, second + added.length - 3]];
+const variable = { uri: 'file:///p/A.java', kind: 'variable', edits, names, primary: 0, caret: 1, choices: ['i', 'number', 'next'], sign: 'gear', hint: 'Alt+Shift+O opens the options',
+  options: [{ id: 'final', label: 'Declare final', start: line + 8, end: line + 8, text: 'final ' }, { id: 'isVar', label: 'Declare var type', start: line + 8, end: line + 11, text: 'var' }, { id: 'no', label: 'Not here', off: true }] };
+const body = (name, type = 'int') => `class A {\n    int a(int x) {\n        ${type} ${name} = x * 2;\n        return ${name} + ${name};\n    }\n}\n`;
+
+test('two changes after each other become one that names the first text', async () => {
+  const module_ = { exports: {} }; new Function('module', 'exports', 'require', await build({ format: 'cjs' }))(module_, module_.exports, require);
+  const { composeInplace, refactorCode, validRefactorWindow } = module_.exports, apply = (value, list) => [...list].sort((a, b) => b.start - a.start).reduce((now, edit) => now.slice(0, edit.start) + edit.text + now.slice(edit.end), value);
+  const then = [...names.map(([start, end]) => ({ start, end, text: 'total' })), { start: line + 8, end: line + 8, text: 'final ' }];
+  const single = composeInplace(text, edits, then);
+  assert.equal(apply(text, single), apply(apply(text, edits), then)); assert.equal(apply(text, single), body('total', 'final int'));
+  assert.deepEqual(composeInplace('abc', [{ start: 1, end: 2, text: 'x' }], [{ start: 1, end: 2, text: 'b' }]), []);
+  assert.equal(validRefactorWindow({ title: 'A', width: 300, items: [{ kind: 'line', text: 'a' }] }), true); assert.equal(validRefactorWindow({ title: 'A', items: [] }), false); assert.equal(typeof refactorCode, 'function');
+});
+
+test('the name is written in the editor: all places follow, Enter keeps it as one step', options, async t => {
+  const r = await open(t, text), { page, see } = r;
+  await r.begin(variable);
+  assert.equal(await see(() => editor.text()), body('i')); assert.equal(await see(() => editor.chosen()), 'i'); assert.equal(await see(() => editor.options.quickSuggestions), false);
+  assert.deepEqual(await page.locator('.rb-inplace-row').allTextContents(), ['i', 'number', 'next']); assert.equal(await page.locator('.rb-inplace-hint').textContent(), 'Alt+Shift+O opens the options');
+  await r.shot('inplace');
+  await r.type('su');
+  assert.equal(await see(() => editor.text()), body('su')); assert.deepEqual(await see(() => editor.marks('rb-inplace-other')), ['su', 'su']); assert.equal(await page.locator('.rb-inplace-row').count(), 0);
+  assert.equal(await r.key('Enter'), true);
+  assert.deepEqual(await r.done(), { action: 'done', name: 'su', options: [] });
+  assert.equal(await see(() => editor.text()), body('su')); assert.ok((await see(() => editor.caret())).includes('return |su + su'));
+  assert.equal(await page.locator('.rb-inplace-list').count(), 0); assert.deepEqual(await see(() => editor.marks('rb-inplace-name')), []); assert.notEqual(await see(() => editor.options.quickSuggestions), false);
+  await see(() => editor.model.undo()); assert.equal(await see(() => editor.text()), text, 'one step back');
+});
+
+test('names are chosen with the arrows, and Escape takes everything back', options, async t => {
+  const r = await open(t, text), { page, see } = r;
+  await r.begin(variable); await r.key('ArrowDown');
+  assert.equal(await see(() => editor.text()), body('number')); assert.equal(await page.locator('.rb-inplace-row.rb-selected').textContent(), 'number');
+  await r.key('ArrowDown'); assert.equal(await see(() => editor.text()), body('next')); await r.key('ArrowDown'); assert.equal(await see(() => editor.text()), body('i'));
+  await page.locator('.rb-inplace-row', { hasText: 'number' }).click(); assert.equal(await see(() => editor.text()), body('number'));
+  await r.key('Escape'); assert.equal((await r.done()).action, 'cancel'); assert.equal(await see(() => editor.text()), text);
+  // A name that can't be one is no name.
+  await r.begin(variable); await r.type('1x'); await r.key('Enter'); assert.equal((await r.done()).action, 'cancel'); assert.equal(await see(() => editor.text()), text);
+});
+
+test('the options change words of the new line, and go with it in one step', options, async t => {
+  const r = await open(t, text), { page, see } = r, box = name => page.getByRole('checkbox', { name });
+  await r.begin(variable); await r.key('o', { altKey: true, shiftKey: true, code: 'KeyO' });
+  await page.locator('.rb-inplace-options').waitFor(); await r.shot('inplace-options'); assert.equal(await box('Not here').isDisabled(), true);
+  await box('Declare final').check(); assert.equal(await see(() => editor.text()), body('i', 'final int'));
+  await box('Declare var type').check(); assert.equal(await see(() => editor.text()), body('i', 'final var'));
+  await box('Declare var type').uncheck(); assert.equal(await see(() => editor.text()), body('i', 'final int'));
+  await r.key('Enter'); assert.deepEqual(await r.done(), { action: 'done', name: 'i', options: ['final'] }); assert.equal(await see(() => editor.text()), body('i', 'final int'));
+  await see(() => editor.model.undo()); assert.equal(await see(() => editor.text()), text);
+  // An option that was on the last time is on from the beginning.
+  await r.begin({ ...variable, options: [{ ...variable.options[0], on: true }] }); assert.equal(await see(() => editor.text()), body('i', 'final int')); await r.key('Escape'); await r.done(); assert.equal(await see(() => editor.text()), text);
+});
+
+test('the same key once more: the window or the options. Another refactoring takes the name first', options, async t => {
+  const r = await open(t, text), { page, see } = r, again = kind => page.evaluate(value => call('again', { kind: value }), kind);
+  assert.equal(await again('variable'), false, 'nothing is written');
+  await r.begin(variable); assert.equal(await again('variable'), true); await page.locator('.rb-inplace-options').waitFor(); await r.key('Escape'); await r.done();
+  await r.begin({ ...variable, kind: 'constant', window: true }); await r.type('sum'); assert.equal(await again('constant'), true);
+  assert.deepEqual(await r.done(), { action: 'more', name: 'sum', options: [] }); assert.equal(await see(() => editor.text()), text, 'the window starts from the old text');
+  await r.begin(variable); await r.type('sum'); assert.equal(await again('rename'), false); assert.equal((await r.done()).action, 'done'); assert.equal(await see(() => editor.text()), body('sum'));
+});
+
+test('Rename and parameters leave the text to the extension; typing elsewhere ends the name', options, async t => {
+  const r = await open(t, text), { page, see } = r, all = [...text.matchAll(/\bx\b/gu)].map(({ index }) => [index, index + 1]);
+  await r.begin({ uri: 'file:///p/A.java', kind: 'rename', window: true, edits: [], names: all, primary: 1, sign: 'rename', back: true });
+  await r.type('value'); assert.equal(await see(() => editor.text()), text.replace(/\bx\b/gu, 'value')); await r.key('Tab');
+  assert.deepEqual(await r.done(), { action: 'done', name: 'value', options: [] }); assert.equal(await see(() => editor.text()), text);
+  await r.begin({ ...variable, sign: 'delegate', options: [{ id: 'delegate', label: 'Delegate', again: true }] }); await r.key('o', { altKey: true, shiftKey: true, code: 'KeyO' });
+  assert.deepEqual(await r.done(), { action: 'option', name: 'i', options: [], changed: 'delegate' }); assert.equal(await see(() => editor.text()), text);
+  await r.begin(variable); await r.type('sum'); await see(() => { editor.type('!', { start: 0, end: 0 }); });
+  assert.equal((await r.done()).action, 'done'); assert.equal(await see(() => editor.text()), `!${body('sum')}`);
+  // Another file is in front by now.
+  assert.equal(await page.evaluate(request => call('inplace', { ...request, uri: 'file:///p/B.java' }), variable) ?? null, null);
+  assert.equal(await page.evaluate(() => call('hint', { message: 'Not here.' })), true); assert.equal((await see(() => editor.told))[0], 'Not here.');
+});
+
+test('a constant shows its declaration above the name', options, async t => {
+  const r = await open(t, text), { page } = r;
+  await r.begin({ ...variable, kind: 'constant', window: true, balloon: [line + 8, line + added.length - 1], options: [{ id: 'move', label: 'Move to another class', off: true }] });
+  assert.equal(await page.locator('.rb-inplace-code').textContent(), 'int i = x * 2;'); assert.equal(await page.getByRole('checkbox', { name: 'Move to another class' }).isDisabled(), true);
+  await r.type('sum'); assert.equal(await page.locator('.rb-inplace-code').textContent(), 'int sum = x * 2;'); await r.shot('inplace-balloon'); await r.key('Escape'); await r.done();
+});
+
+const signature = { title: 'Change Signature', width: 593, preview: true, focus: 'parameters', check: 'check', token: '7', items: [
+  { kind: 'row', items: [{ kind: 'list', id: 'visibility', label: 'Visibility:', value: 'public', options: [{ id: 'public', label: 'public' }, { id: 'private', label: 'private' }], width: 137 }, { kind: 'field', id: 'type', label: 'Return type:', value: 'int', code: true, width: 200 }, { kind: 'field', id: 'name', label: 'Name:', value: 'twice', code: true, width: 200 }] },
+  { kind: 'tabs', height: 170, tabs: [{ label: 'Parameters', items: [{ kind: 'parameters', id: 'parameters', rows: [{ from: 0, type: 'int', name: 'value' }, { from: 1, type: 'String', name: 'name' }] }] }, { label: 'Exceptions', items: [{ kind: 'types', id: 'exceptions', label: 'Type:', rows: ['IOException'] }] }] },
+  { kind: 'row', items: [{ kind: 'label', text: 'Method calls:' }, { kind: 'radio', id: 'calls', value: 'change', row: true, options: [{ id: 'change', label: 'Modify' }, { id: 'delegate', label: 'Delegate via overloading method' }] }] }, { kind: 'line', text: 'Signature Preview' }, { kind: 'code', id: 'code', height: 90 }] };
+
+test('Change Signature: parameters with the keyboard, exceptions, the preview and what is wrong', options, async t => {
+  const r = await open(t, text), { page, see, settle } = r, rows = () => page.locator('.rb-rf-row').evaluateAll(list => list.map(row => [...row.children].map(part => part.querySelector('input')?.value ?? part.textContent).join('|')));
+  await r.window(signature, { code: 'public int twice(int value)' });
+  assert.equal(await page.locator('.rb-rf').evaluate(dialog => dialog.offsetWidth), 593); assert.equal(await page.locator('.rb-rf-code').textContent(), 'public int twice(int value)');
+  assert.deepEqual(await page.locator('.rb-rf-code .rb-sql-preview-keyword').allTextContents(), ['public', 'int', 'int']); assert.equal(await page.locator('.rb-rf-code .rb-sql-preview-keyword').first().evaluate(word => getComputedStyle(word).color), 'rgb(86, 156, 214)');
+  assert.equal(await page.locator('.rb-rf-rows[role="listbox"]').evaluate(list => list === document.activeElement), true);
+  await page.keyboard.press('ArrowDown'); assert.deepEqual(await rows(), ['int|value', 'String|name']); await page.keyboard.press('Alt+ArrowDown'); assert.equal((await rows())[0], 'String|name');
+  await page.keyboard.press('Alt+Insert'); await page.keyboard.type('long'); await page.keyboard.press('Tab'); await page.keyboard.type('times'); await page.keyboard.press('Tab'); await page.keyboard.type('2L'); await settle();
+  const seen = await page.locator('.rb-rf-open').evaluate(row => { const list = row.parentElement.getBoundingClientRect(), own = row.getBoundingClientRect(); return own.bottom <= list.bottom + 1; }); assert.equal(seen, true, 'the opened row can be seen'); await r.shot('signature');
+  const [, token, values] = (await see(() => ran)).at(-1);
+  assert.equal(token, '7'); assert.deepEqual(values.parameters, [{ from: 1, type: 'String', name: 'name' }, { from: 0, type: 'int', name: 'value' }, { from: -1, type: 'long', name: 'times', value: '2L' }]);
+  // What the extension finds wrong stands in the window and keeps it open.
+  await see(() => { window.state = { error: 'A parameter has no type.', block: true }; }); await page.getByLabel('Name:').first().fill('thrice'); await settle();
+  assert.equal(await page.getByRole('button', { name: 'Refactor' }).isDisabled(), true); assert.equal(await page.getByRole('button', { name: 'Preview' }).isDisabled(), true); assert.ok((await page.locator('.rb-rf').textContent()).includes('A parameter has no type.'));
+  await see(() => { window.state = { code: 'x', off: ['visibility'] }; }); await page.getByRole('tab', { name: 'Exceptions' }).click(); await page.getByRole('textbox', { name: 'Type:', exact: true }).focus(); await page.keyboard.press('Alt+Insert'); await page.keyboard.type('Oops'); await settle();
+  assert.equal(await page.getByRole('combobox').first().isDisabled(), true); await page.getByText('Delegate via overloading method').click(); await settle(); await r.shot('signature-exceptions');
+  await page.getByRole('button', { name: 'Preview' }).click(); const { action, values: all } = await r.done();
+  assert.deepEqual([action, all.name, all.exceptions, all.calls, all.parameters.length], ['preview', 'thrice', ['IOException', 'Oops'], 'delegate', 3]); assert.equal(await page.locator('.rb-rf').count(), 0);
+});
+
+test('a field, its radio groups, and the parameters of an extracted method', options, async t => {
+  const r = await open(t, text), { page, settle } = r;
+  await r.window({ title: 'Introduce Field', width: 346, ok: 'OK', focus: 'name', items: [{ kind: 'field', id: 'name', label: 'Name:', value: 'sum', names: ['sum', 'i'] }, { kind: 'row', items: [{ kind: 'radio', id: 'place', label: 'Initialize in', value: 'method', options: [{ id: 'method', label: 'Current method' }, { id: 'declaration', label: 'Field declaration', off: true }] },
+    { kind: 'radio', id: 'visibility', label: 'Visibility', value: 'private', options: ['private', 'package', 'protected', 'public'].map(id => ({ id, label: id })) }] }, { kind: 'check', id: 'final', label: 'Declare final', on: false }] });
+  const tops = await page.locator('.rb-rf-radio').evaluateAll(list => list.map(group => Math.round(group.getBoundingClientRect().top))); assert.equal(tops[0], tops[1], 'both groups begin at the same height'); await r.shot('field');
+  assert.equal(await page.getByRole('radio', { name: 'Field declaration' }).isDisabled(), true); assert.equal(await page.getByLabel('Name:').evaluate(input => input === document.activeElement), true);
+  await page.keyboard.type('total'); await page.getByRole('radio', { name: 'public' }).check(); await page.keyboard.press('Enter');
+  assert.deepEqual(await r.done(), { action: 'refactor', values: { name: 'total', place: 'method', visibility: 'public', final: false } });
+
+  await r.window({ title: 'Extract Method', width: 540, items: [{ kind: 'slots', id: 'slots', height: 150, rows: [{ from: 0, type: 'int', name: 'x', on: true }, { from: 1, type: 'int', name: 'y', on: true }] }] });
+  await page.getByRole('textbox', { name: 'Name' }).nth(1).fill('times'); await page.keyboard.press('Alt+ArrowUp'); await page.getByRole('checkbox', { name: 'Pass x' }).uncheck(); await settle(); await r.shot('slots');
+  await page.getByRole('button', { name: 'Refactor' }).click();
+  assert.deepEqual((await r.done()).values.slots, [{ from: 1, type: 'int', name: 'times', on: true }, { from: 0, type: 'int', name: 'x', on: false }]);
+  await r.window({ title: 'Inline Method', width: 427, items: [{ kind: 'radio', id: 'scope', value: 'all', options: [{ id: 'all', label: 'All' }, { id: 'one', label: 'One' }] }, { kind: 'check', id: 'comments', label: 'Search in comments and strings', off: true }] });
+  await page.keyboard.press('Escape'); assert.equal(await r.done() ?? null, null);
+});

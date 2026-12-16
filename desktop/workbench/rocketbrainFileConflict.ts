@@ -47,7 +47,9 @@ export class RocketbrainFileConflictController {
 		this.subscriptions.push(this.fileService.onDidFilesChange(changes => {
 			for (const model of files.models) {
 				if (model.resource.scheme === 'file' && model.isDirty() && changes.contains(model.resource)) {
-					void this.checkFileCacheConflict(model, true);
+					// A file with unsaved changes that gets another name is new in its place. Nobody else changed it.
+					const isNew = !this.fileConflictBaselines.has(model.resource.toString()) && changes.contains(model.resource, 1 /* FileChangeType.ADDED */);
+					void this.checkFileCacheConflict(model, true, isNew);
 				}
 			}
 		}));
@@ -69,7 +71,7 @@ export class RocketbrainFileConflictController {
 		} });
 	}
 
-	private async checkFileCacheConflict(model: ITextFileEditorModel, observedChange: boolean): Promise<void> {
+	private async checkFileCacheConflict(model: ITextFileEditorModel, observedChange: boolean, isNew = false): Promise<void> {
 		if (this.disposed || model.resource.scheme !== 'file' || !model.isDirty()) return;
 		const resource = model.resource;
 		const key = resource.toString();
@@ -90,6 +92,7 @@ export class RocketbrainFileConflictController {
 					(exists): 'missing' | 'error' => exists ? 'error' : 'missing', (): 'error' => 'error');
 			}
 			if (this.disposed || !model.isDirty() || model.textEditorModel.getVersionId() !== bufferVersion) return;
+			if (isNew && disk !== undefined) { this.fileConflictBaselines.set(key, disk); return; }
 			if (!unavailable && (disk === this.fileConflictBaselines.get(key) || disk === model.textEditorModel.getValue())) return;
 			if (unavailable === 'error' && !observedChange) return;
 			this.fileConflictPending.set(key, { model, disk, mtime, etag, bufferVersion, unavailable });

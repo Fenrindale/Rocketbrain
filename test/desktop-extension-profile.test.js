@@ -223,7 +223,7 @@ test('Desktop projection preserves Java, database, navigation, settings and upda
     assert.equal(shortcut.key, 'ctrl+enter');
     assert.ok(shortcut.when.split(' && ').includes('editorLangId == ' + language));
   }
-  assert.ok(shortcuts.some(([key, command]) => key === 'shift+f6' && command === 'editor.action.rename'));
+  assert.ok(shortcuts.some(([key, command]) => key === 'shift+f6' && command === 'editor.action.rename') === false, 'the desktop app has a Rename of its own');
   assert.ok(shortcuts.some(([key, command]) => key === 'alt+enter' && command === 'editor.action.quickFix'));
   const f4 = contributes.keybindings.filter(({ key }) => key === 'f4');
   assert.deepEqual(f4.map(({ command }) => command),

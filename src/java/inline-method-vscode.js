@@ -217,6 +217,7 @@ function createMethodInline(vscode,{
 
   let disposed=false;
   const subscriptions=[vscode.commands.registerCommand(COMMAND,async anchor=>{
+    if (java.refactoringWindows) return java.refactoringWindows.run('inline');
     try {
       const selected=await selectedExtraction(vscode,anchor);
       const {document,range}=selected;

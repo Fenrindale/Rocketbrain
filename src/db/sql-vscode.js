@@ -505,6 +505,14 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
     return text||null;
   }
   const renameEngine=()=>require('./sql-rename');
+  // Without the analysis of MySQL and its metadata, names that only one statement knows can still be followed in it.
+  const renamedInStatement=document=>document.languageId!=='sql'||isProfileConsole(document)||!metadata;
+  function statementNames(document,token){
+    if(disposed||document.isClosed||token?.isCancellationRequested)throw new Error('SQL rename was cancelled or the document was closed.');
+    if(document.languageId==='sql'&&virtualActive(document))throw new Error('Exit the virtual DDL preview before renaming SQL symbols.');
+    const catalog=document.languageId!=='sql'?undefined:isProfileConsole(document)?consoleCatalog(document):metadata;
+    return {dialect:(document.languageId==='sql'?liveDialect?.(document):undefined)??catalog?.dialect??{'rocketbrain-sqlite':'sqlite','duckdb-sql':'duckdb','rocketbrain-jdbc':'generic'}[document.languageId]??'mysql',ansiQuotes:(catalog?.sqlMode??[]).includes?.('ANSI_QUOTES')===true};
+  }
   const projectEngine=()=>require('./sql-project');
   const textHash=text=>require('node:crypto').createHash('sha256').update(text).digest('hex');
   function renameSnapshot(document,position,token){
@@ -526,6 +534,11 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
     if(!vscode.workspace.isTrusted||document.version!==snapshot.version||epoch!==snapshot.epoch||textHash(document.getText())!==snapshot.hash)throw new Error('SQL rename source or connection changed. Start Rename again.');
   }
   function prepareRename(document,position,token){
+    if(renamedInStatement(document)){
+      const text=document.getText(),offset=document.offsetAt(position),{name,places}=require('./sql-local-names').localName(text,offset,statementNames(document,token));
+      const place=places.find(item=>item.start<=offset&&offset<=item.end)??places[0];
+      return {range:new vscode.Range(document.positionAt(place.start),document.positionAt(place.end)),placeholder:name};
+    }
     const snapshot=renameSnapshot(document,position,token),s=snapshot.scope;
     const value=renameEngine().prepareSqlRename(snapshot.text.slice(s.start,s.end),snapshot.metadata,snapshot.options,s.offset);
     assertRenameSnapshot(document,snapshot,token);
@@ -533,6 +546,11 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
     return {range:new vscode.Range(document.positionAt(s.start+value.start),document.positionAt(s.start+value.end)),placeholder:value.name};
   }
   async function renameDocument(document,position,newName,token){
+    if(renamedInStatement(document)){
+      const edit=new vscode.WorkspaceEdit();
+      for(const item of require('./sql-local-names').renameLocal(document.getText(),document.offsetAt(position),newName,statementNames(document,token)))edit.replace(document.uri,new vscode.Range(document.positionAt(item.start),document.positionAt(item.end)),item.text,{label:'Rename local SQL symbol'});
+      return edit;
+    }
     const snapshot=renameSnapshot(document,position,token),previous=preparedRenames.get(snapshot.uri);
     if(previous&&(previous.version!==snapshot.version||previous.epoch!==snapshot.epoch||previous.hash!==snapshot.hash))throw new Error('SQL rename source or connection changed after preparation. Start Rename again.');
     // Yield once so cancellation, document changes and connection changes cannot race planning.
@@ -1099,7 +1117,7 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
     provideHover: (document, position) => isManagedSql(document)
       ? provideManagedHover(document, position) : provideHover(document, position)
   }));
-  if(vscode.languages.registerRenameProvider)subscriptions.push(vscode.languages.registerRenameProvider({language:'sql'},{prepareRename,provideRenameEdits:renameDocument}));
+  if(vscode.languages.registerRenameProvider)subscriptions.push(vscode.languages.registerRenameProvider(['sql','rocketbrain-sqlite','duckdb-sql','rocketbrain-jdbc'].map(language=>({language})),{prepareRename,provideRenameEdits:renameDocument}));
   if(vscode.languages.registerReferenceProvider)subscriptions.push(vscode.languages.registerReferenceProvider(
     [{language:'sql'},{language:'java',scheme:'file'}],{provideReferences}));
   if(vscode.workspace.onDidOpenTextDocument)subscriptions.push(vscode.workspace.onDidOpenTextDocument(document=>{

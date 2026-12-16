@@ -5,6 +5,7 @@ const path=require('node:path');
 const {createHash}=require('node:crypto');
 const { workspaceDependencyGraph, verifyDependencyLink, localUri, check } = require('./dependency-workspace');
 const { createSymbolNavigation } = require('./navigation-symbols');
+const { registerRefactoringWindows } = require('./refactoring-windows');
 const { createUsageSearch } = require('./usage-vscode');
 const { createHierarchy } = require('./hierarchy-vscode');
 const { createTestNavigation } = require('./test-navigation');
@@ -356,6 +357,9 @@ function registerJavaNavigation(context, vscode, { java, inspectCopyReference, d
   const usages = createUsageSearch(vscode,java,progress,context.globalState);
   // The desktop app draws the Hierarchy window itself.
   const hierarchy = desktop ? createHierarchy(vscode, java, { describe: usages.describe, openSource }) : undefined;
+  // So are the windows of the refactorings.
+  const refactorings = desktop ? registerRefactoringWindows(vscode, { java, usages, state: context.globalState, request: (method, params) => java.projectFiles.request(method, params) }) : undefined;
+  if (refactorings) java.refactoringWindows = refactorings;
   const subscriptions = [
     register(COMMANDS.graph, showDependencies),
     register(COMMANDS.call, () => hierarchy ? hierarchy.choose('call') : chooseHierarchy('call')),
@@ -378,6 +382,7 @@ function registerJavaNavigation(context, vscode, { java, inspectCopyReference, d
       symbols.dispose();
       usages.dispose();
       hierarchy?.dispose();
+      if (refactorings) { java.refactoringWindows = undefined; refactorings.dispose(); }
       for (const subscription of subscriptions) subscription.dispose();
     }
   };

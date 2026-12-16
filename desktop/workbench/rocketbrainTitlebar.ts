@@ -91,6 +91,7 @@ import { connectGit } from './rocketbrainGitBranches.js';
 import { connectFind } from './rocketbrainFindConnect.js';
 import { connectBuild } from './rocketbrainBuildWindow.js';
 import { connectHierarchy } from './rocketbrainHierarchyWindow.js';
+import { connectRefactoring } from './rocketbrainRefactoring.js';
 import { connectMacros } from './rocketbrainMacros.js';
 import { connectStatusWidgets } from './rocketbrainStatusWidgets.js';
 import { connectMenuCommands } from './rocketbrainMenuCommands.js';
@@ -2739,11 +2740,20 @@ class RocketbrainWorkbench {
 			run: <T>(command: string, ...args: unknown[]) => this.commands.executeCommand<T>(command, ...args), say: error => void this.notifications.error(error as Error),
 			menu: (point, label, entries) => { this.closeToolWindowMenu?.(); this.closeToolWindowMenu = showRecordedMenu(this.root, point, label, entries); },
 			pane: () => (this.views.getActiveViewPaneContainerWithId?.(hierarchyContainer)?.getView?.(hierarchyView) as unknown as { element?: HTMLElement } | undefined)?.element,
-			show: async () => { const tool = hierarchyTools(); if (!tool?.pressed?.()) await tool?.open?.(); this.updateToolButtons(); this.updateToolWindowHeaders(); setTimeout(() => this.updateToolWindowHeaders(), 300); },
+			show: async () => {
+				const tool = hierarchyTools(); if (!tool?.pressed?.()) await tool?.open?.();
+				// The first time it opens as wide as IntelliJ's. A width that was chosen stays.
+				if (this.layoutStorage && !this.layoutStorage.getItem('rocketbrain.hierarchy.width')) {
+					const size = this.layout.getSize(Parts.AUXILIARYBAR_PART);
+					if (tool?.pressed?.() && size.width < 450 && this.views.isViewContainerVisible(hierarchyContainer)) this.layout.setSize(Parts.AUXILIARYBAR_PART, { ...size, width: 450 });
+					this.layoutStorage.setItem('rocketbrain.hierarchy.width', 'set');
+				}
+				this.updateToolButtons(); this.updateToolWindowHeaders(); setTimeout(() => this.updateToolWindowHeaders(), 300); },
 			hide: () => { const tool = hierarchyTools(); if (tool?.pressed?.()) void tool.run?.(); }, editor: () => this.editors.activeEditorPane?.focus(),
 			folder: () => { const folder = this.workspace.getWorkspace().folders[0]?.uri.fsPath ?? ''; return folder && folder + (folder.includes('\\') ? '\\' : '/'); },
 			read: key => this.layoutStorage?.getItem(key) ?? null, write: (key, value) => { try { this.layoutStorage?.setItem(key, value); } catch { /* Keep the current window choice. */ } } });
 		this.disposables.add(this.hierarchies);
+		this.disposables.add(connectRefactoring({ root: this.root, dialogs: Object.assign(this.fileActionsHost(), { focusBack: (previous: HTMLElement | null) => this.focusBack(previous) }), run: (command, ...args) => this.commands.executeCommand(command, ...args), say: error => void this.notifications.error(error as Error) }));
 		const macroSign = { entry: undefined as { dispose(): void } | undefined };
 		this.disposables.add(connectMacros({ root: this.root, dialogs: Object.assign(this.fileActionsHost(), { focusBack: (previous: HTMLElement | null) => this.focusBack(previous) }), run: (command, ...args) => this.commands.executeCommand(command, ...args), say: (severity, message) => void this.notifications.notify({ severity, message }),
 			menu: (point, label, entries) => { this.closeToolWindowMenu?.(); this.closeToolWindowMenu = showRecordedMenu(this.root, point, label, entries); },
@@ -9944,7 +9954,7 @@ class RocketbrainWorkbench {
 			action(codeMenu, '2_generate', 2, 'rocketbrain.java.overrideMethods', 'Override Methods…');
 			action(codeMenu, '2_generate', 3, 'rocketbrain.java.previewFormatting', 'Preview Formatting…');
 			action(refactorMenu, '1_refactor', 0, 'rocketbrain.java.refactor', 'Refactor This…');
-			action(refactorMenu, '1_refactor', 1, 'editor.action.rename', 'Rename…');
+			action(refactorMenu, '1_refactor', 1, 'rocketbrain.refactoring.rename', 'Rename…');
 			action(refactorMenu, '1_refactor', 2, 'rocketbrain.java.changeSignature', 'Change Signature…');
 			action(refactorMenu, '1_refactor', 3, 'rocketbrain.java.encapsulateFields', 'Encapsulate Fields…');
 			action(refactorMenu, '2_move', 0, 'rocketbrain.java.move', 'Move Class File…');

@@ -77,7 +77,7 @@ const nativeKeyExclusions = [
 const sharedExtensionCommands = [
   'rocketbrain.jpa.console.run', 'rocketbrain.duckdb.run',
   'rocketbrain.sqlite.run', 'rocketbrain.jdbc.run',
-  'editor.action.rename', 'editor.action.quickFix'
+  'editor.action.quickFix'
 ];
 
 const workspace = '!inQuickOpen && !terminalFocus && (!inputFocus || editorTextFocus)';
@@ -98,7 +98,6 @@ const javaModeFile = ' && rocketbrain.workspaceMode == intellij && resourceSchem
 const editorJava = editor + javaModeFile + ' && (editorLangId == java || editorLangId == kotlin)';
 const editableJava = editorJava + ' && editorLangId == java && !editorReadonly && isWorkspaceTrusted';
 const javaRefactoring = editableJava + ' && !editorHasMultipleSelections && workspaceFolderCount > 0';
-const javaExtraction = javaRefactoring + ' && editorHasSelection';
 const javaHierarchy = editor + ' && rocketbrain.workspaceMode == intellij && editorLangId == java && resourceScheme == file && isWorkspaceTrusted && workspaceFolderCount > 0';
 const stopped = workspace + ' && debugState == stopped';
 const databaseMode = 'rocketbrain.workspaceMode == datagrip';
@@ -371,11 +370,13 @@ const newBindings = [
   ['ctrl+alt+o', 'editor.action.organizeImports', editorJava + ' && !editorReadonly && isWorkspaceTrusted && editorHasCodeActionsProvider'],
   ['ctrl+f6', 'rocketbrain.java.changeSignature', editableJava],
   ['ctrl+f6', 'rocketbrain.sql.changeRoutineSignature', sqlStatement],
-  ['ctrl+alt+m', 'rocketbrain.java.extractMethod', javaExtraction],
-  ['ctrl+alt+c', 'rocketbrain.java.extractConstant', javaExtraction],
-  ['ctrl+alt+v', 'rocketbrain.java.extractVariable', javaExtraction],
+  // The same key once more, while the name is written, opens the window.
+  ['shift+f6', 'rocketbrain.refactoring.rename', editorInput + ' && !editorReadonly && editorHasRenameProvider'],
+  ['ctrl+alt+m', 'rocketbrain.java.extractMethod', javaRefactoring],
+  ['ctrl+alt+c', 'rocketbrain.java.extractConstant', javaRefactoring],
+  ['ctrl+alt+v', 'rocketbrain.java.extractVariable', javaRefactoring],
   ['ctrl+alt+v', 'rocketbrain.sql.introduceRoutineVariable', sqlStatement + ' && editorHasSelection'],
-  ['ctrl+alt+f', 'rocketbrain.java.extractField', javaExtraction],
+  ['ctrl+alt+f', 'rocketbrain.java.extractField', javaRefactoring],
   ['ctrl+alt+n', 'rocketbrain.java.inlineMethod', javaRefactoring],
   ['ctrl+alt+p', 'rocketbrain.java.introduceParameter', javaRefactoring],
   ['f6', 'rocketbrain.java.moveSelected', javaRefactoring],

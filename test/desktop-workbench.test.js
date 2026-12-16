@@ -3560,7 +3560,7 @@ test('Context menus follow the recorded IntelliJ IDEA and DataGrip editor, tab a
   assert.equal(row(editor, 'Paste').command.id, 'editor.action.clipboardPasteAction');
   assert.ok(disabled(row(editor, 'Add to Agent Context')), 'a recorded row without an action stays visible and disabled');
   assert.ok(row(editor, 'Refactor').submenu, 'Refactor is a submenu as in the original');
-  assert.equal(row(editor, 'Rename…').command.id, 'editor.action.rename');
+  assert.equal(row(editor, 'Rename…').command.id, 'rocketbrain.refactoring.rename');
   // Every row of Database Explorer opens its own submenus, also where the names of the places begin alike.
   const tree = createWorkbench('datagrip'), inTree = (id, viewItem) => tree.menuRegistry.getMenuItems(id)
     .filter(item => !item.when || item.when.evaluate({ getValue: key => ({ view: 'rocketbrain.databases', viewItem })[key] ?? tree.contextValue(key) })).sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
@@ -5303,7 +5303,7 @@ test('Accept Right applies the prepared hunk to the editable original and reject
   assert.equal(edits.length, 3);
 });
 
-function fileConflictFixture() {
+function fileConflictFixture({ dirty: startsDirty = false } = {}) {
   const listeners = new Map();
   const on = name => callback => {
     listeners.set(name, callback);
@@ -5319,7 +5319,7 @@ function fileConflictFixture() {
   let mtime = 1;
   let buffer = 'base';
   let version = 1;
-  let dirty = false;
+  let dirty = startsDirty;
   const writes = [];
   const model = {
     resource, isResolved: () => true, isDirty: () => dirty,
@@ -5357,6 +5357,7 @@ function fileConflictFixture() {
   return {
     workbench, resource, model, dialog, button, writes,
     edit(value) { buffer = value; version++; dirty = true; emit('dirty', model); },
+    renamed() { emit('files', { contains: (target, kind = 1) => target.toString() === resource.toString() && kind === 1 }); },
     external(value) { disk = value; mtime++; emit('files', { contains: target => target.toString() === resource.toString() }); },
     setDisk(value) { disk = value; mtime++; },
     removeDisk() { diskExists = false; emit('files', { contains: () => true }); },
@@ -5385,6 +5386,16 @@ test('IDEA dirty buffer and external file change open File Cache Conflict; Cance
   escape.dialog().listeners.get('keydown')({ key: 'Escape', preventDefault() {}, stopPropagation() {} });
   assert.equal(escape.dialog(), undefined);
   assert.equal(escape.buffer(), 'memory'); assert.equal(escape.disk(), 'filesystem');
+});
+
+test('a file that gets another name with unsaved changes is no conflict, a change after that is one', async () => {
+  const fixture = fileConflictFixture({ dirty: true });
+  fixture.edit('memory'); fixture.renamed(); await flush();
+  assert.equal(fixture.dialog(), undefined);
+  fixture.focus(); await flush();
+  assert.equal(fixture.dialog(), undefined);
+  fixture.external('filesystem'); await flush();
+  assert.equal(fixture.dialog()?.attributes.get('aria-label'), 'File Cache Conflict');
 });
 
 test('IDEA File Cache Conflict loads disk or saves memory with disk stat guard', async () => {

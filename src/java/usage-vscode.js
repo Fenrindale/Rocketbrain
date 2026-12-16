@@ -5,6 +5,7 @@ const path = require('node:path');
 const { localUri } = require('./dependency-workspace');
 const { destination,localEvidence,requestLocations,samePoint,validPoint } = require('./navigation-symbols');
 const { parseJavaFile } = require('../spring/java');
+const { javaFile } = require('./java-syntax');
 const { CONFIG,xmlAnchors,configurationAnchors,javaValueAnchors } = require('./usage-spring');
 const { createUsageResultsView } = require('./usage-results-view');
 const { createUsagePopup } = require('./usage-popup-vscode');
@@ -315,6 +316,23 @@ function createUsageSearch(vscode,java,progress,state) {
     }
   }
 
+  /** The places of a word that are not code: in the comments and the strings of the Java files, and in files of other kinds. */
+  async function words(word,origin,{comments=false,texts=false},cancellation) {
+    const collection = collect('folder',origin,false,cancellation);
+    if (texts) await textOccurrences(word,collection,cancellation);
+    const found = collection.results.map(({uri,range}) => ({uri:vscode.Uri.parse(uri),range}));
+    if (comments) for (const uri of await collection.find('**/*.java',MAX_TEXT_FILES)) {
+      const open = vscode.workspace.textDocuments.find(item => !item.isClosed && item.uri.toString() === uri.toString());
+      const text = open?.getText() ?? (await fs.readFile(uri.fsPath,'utf8').catch(() => '')).replace(/^\ufeff/u,'');
+      if (!text.includes(word)) continue;
+      const code = new Set(javaFile(text).tokens.map(token => token.start));
+      for (const {index} of text.matchAll(new RegExp('(?<![\\p{L}\\p{N}_$])'+word.replace(/[$.]/gu,'\\$&')+'(?![\\p{L}\\p{N}_$])','gu'))) {
+        if (!code.has(index)) found.push({uri,range:{start:pointAt(text,index),end:pointAt(text,index+word.length)}});
+      }
+    }
+    return found;
+  }
+
   /** Which files a scope of the window holds. */
   async function filesOf(within,origin,uris) {
     if (within.id === PROJECT.id) return () => true;
@@ -592,7 +610,7 @@ function createUsageSearch(vscode,java,progress,state) {
     return report;
   }
 
-  return {inspect,reveal,choose,describe,showSettings:() => showSettings(),showRecent,showPopup,resultsView,popup,
+  return {inspect,reveal,choose,describe,words,scopes:scopeList,filesOf,showSettings:() => showSettings(),showRecent,showPopup,resultsView,popup,
     dispose(){disposed=true;popup?.dispose();resultsView?.dispose();}};
 }
 

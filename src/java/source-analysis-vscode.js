@@ -53,6 +53,8 @@ async function fileContent(uri) {
   return { uri:uri.toString(),text:new TextDecoder('utf-8',{fatal:true}).decode(bytes),sha:signatures(bytes),bytes:bytes.length };
 }
 
+const INTRODUCED = Object.freeze({ extractConstant: 'constant', extractVariable: 'variable', extractField: 'field' });
+
 function registerJavaSourceAnalysis(context,vscode,{java}) {
   const owned = (context.storageUri || context.globalStorageUri).fsPath;
   const storagePath = path.join(owned,'java-source-analysis');
@@ -708,6 +710,8 @@ function registerJavaSourceAnalysis(context,vscode,{java}) {
     pullUp:hierarchy.pullUp,pushDown:hierarchy.pushDown,convert:conversion.run,
     extractConstant:constant.run,extractVariable:anchor => values.run('local',anchor),extractField:anchor => values.run('field',anchor)}).map(([kind,run]) =>
     vscode.commands.registerCommand(COMMANDS[kind],async anchor => {
+      // The desktop app asks in the editor and in windows of its own.
+      if (java.refactoringWindows && INTRODUCED[kind]) return java.refactoringWindows.run(INTRODUCED[kind]);
       try { assertReady(); return await run(kind.startsWith('extract') && kind !== 'extractInterface' ? anchor : undefined); }
       catch (error) { if (!disposed) await vscode.window.showErrorMessage('Rocketbrain Java: ' + error.message); return null; }
     }));

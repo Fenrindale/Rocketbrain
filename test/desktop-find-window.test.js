@@ -155,6 +155,17 @@ test('the usages of a safe delete have their own buttons', options, async t => {
   assert.deepEqual(await tabs(), ['Conflicts']); const count = view.calls.length; await page.getByRole('button', { name: 'Cancel' }).click(); await page.waitForTimeout(30); assert.deepEqual([await tabs(), view.calls.length], [[], count]);
 });
 
+test('the preview of a refactoring names every declaration and hands the excluded places to Refactor', options, async t => {
+  const view = await open(t), { page } = view, uri = 'file://' + at('test/demo/CalcTest.java'), place = (line, column) => ({ uri, line, column, endLine: line, endColumn: column + 4, type: 'Unclassified' });
+  const usages = { id: 'refactoring-preview', title: 'Refactoring Preview', caption: 'Method to be renamed to both', name: 'twice(int)', detail: 'of demo.Calc', also: [{ name: 'twice(int)', detail: 'of demo.Below' }], where: 'Project Files', heading: 'References in code', places: [place(4, 24), place(5, 3)],
+    actions: [{ label: 'Refactor', command: 'x.apply', args: ['3'] }, { label: 'Cancel' }] }, refactor = () => page.getByRole('button', { name: 'Refactor', exact: true }).click();
+  await view.run('findUsagesWindow', usages, true); await page.waitForTimeout(60);
+  assert.deepEqual((await view.lines()).slice(0, 3), ['Method to be renamed to both', '  twice(int)of demo.Calc', '  twice(int)of demo.Below']);
+  await refactor(); await page.waitForTimeout(30); assert.deepEqual(view.calls.at(-1), ['run', 'x.apply', '3'], 'nothing was excluded');
+  await view.run('findUsagesWindow', usages, true); await page.waitForTimeout(60); await page.keyboard.press('Delete'); await page.waitForTimeout(30);
+  await refactor(); await page.waitForTimeout(30); assert.deepEqual(view.calls.at(-1), ['run', 'x.apply', '3', [{ uri, line: 4, column: 24, endLine: 4, endColumn: 28 }]]);
+});
+
 test('Words in files that are not code have their own heading, and nothing found is said beside the button', options, async t => {
   const view = await open(t), { page } = view, uri = 'file://' + at('test/demo/CalcTest.java'), other = 'file://' + at('src/demo/Calc.java');
   const usages = { id: '7', title: 'demo.Calc in Project Files', caption: 'Class', name: 'Calc', detail: 'of demo', where: 'Project Files', heading: 'Usages or implementing classes in Project Files' };

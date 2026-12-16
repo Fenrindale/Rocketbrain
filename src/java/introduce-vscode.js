@@ -1,0 +1,224 @@
+'use strict';
+
+// Introduce Variable, Constant, Field, Parameter and Extract Method of the desktop build: the name is written in the editor first,
+// and the same key once more opens the window (docs/desktop-03200-refactoring-windows.md).
+
+const { changed, constantNames, declarationAt, delegateEdit, expressionsAt, fieldEdits, givenName, isName, methodAround, methodEdits, methodNames, moved, movedPlaces, namePlaces, needsOf, replacedPlaces, signatureText, smallChange, staticNeeds, valueNames } = require('./introduce');
+const { javaFile } = require('./java-syntax');
+const { Hint } = require('./refactoring-flows');
+
+const TITLES = { variable: 'Introduce Variable', constant: 'Introduce Constant', field: 'Introduce Field', parameter: 'Introduce Parameter', method: 'Extract Method' };
+const PLACES = { method: 'Current method', declaration: 'Field declaration', constructor: 'Class constructors' };
+const VISIBILITY = [{ id: 'private', label: 'Private' }, { id: 'package', label: 'Package local' }, { id: 'protected', label: 'Protected' }, { id: 'public', label: 'Public' }];
+const REFUSED = {
+  variable: 'This can\'t become a variable. Choose a whole expression that has a value.', constant: 'This can\'t become a constant, because it needs something that is only known while the program runs.',
+  field: 'This can\'t become a field. Choose a whole expression that has a value.', parameter: 'This can\'t become a parameter. Choose a whole expression inside a method.', method: 'This can\'t become a method. Choose whole statements or one expression.'
+};
+const word = visibility => visibility === 'package' ? '' : visibility;
+const badName = name => isName(name) ? undefined : name ? `'${name}' can't be a name in Java.` : 'A name is missing.';
+
+function createIntroduce(tools) {
+  const { engine, textAfter, ask, choose, settings, keep } = tools;
+
+  /** What is introduced: the selection, or one of the expressions around the caret. */
+  async function expression(at, kind) {
+    const { text } = at;
+    let { start, end } = at;
+    if (start !== end) {
+      while (start < end && /\s/u.test(text[start])) start++;
+      while (end > start && (/\s/u.test(text[end - 1]) || kind !== 'method' && text[end - 1] === ';')) end--;
+      if (start < end) return [start, end];
+    }
+    const list = expressionsAt(text, at.caret);
+    if (!list.length) throw new Hint(kind === 'method' ? 'Select the code that should become a method.' : 'There is no expression at the caret.');
+    const index = list.length === 1 ? 0 : await choose('Expressions', list.map(item => ({ label: item.label, keep: [[item.start, item.end]] })));
+    return index === undefined ? undefined : [list[index].start, list[index].end];
+  }
+
+  /** Names that are not taken around a place. */
+  function free(names, kind, at, range, fallback) {
+    const { parts, tokens } = javaFile(at.text), method = kind === 'variable' || kind === 'parameter' ? methodAround(parts, range[0]) : undefined;
+    const taken = new Set(tokens.filter((token, index) => (!method || token.start >= method.start && token.end <= method.end) && (kind === 'method') === (tokens[index + 1]?.value === '(') && !['.', '::'].includes(tokens[index - 1]?.value)).map(token => token.value));
+    const list = names.filter(name => !taken.has(name));
+    return list.length ? list : [fallback];
+  }
+
+  const COMMANDS = { variable: state => state.all ? 'extractVariableAllOccurrence' : 'extractVariable', constant: () => 'extractConstant', field: () => 'extractField', parameter: () => 'introduceParameter', method: () => 'extractMethod' };
+  const answerOf = async (kind, at, range, state) => textAfter(at, await engine(COMMANDS[kind](state), at, range, kind === 'field' ? [PLACES[state.place]] : []));
+
+  /**
+   * The text with the new thing in it, as the engine writes it and as the state asks for it.
+   * names: the places of the name; declared: the number of the one that declares it; used: the one at the selection.
+   */
+  async function make(kind, at, range, state) {
+    const answer = await answerOf(kind, at, range, state);
+    if (!answer?.name) throw new Hint(REFUSED[kind]);
+    const { plan, near } = answer, selected = at.text.slice(...range);
+    let { after } = answer, places = namePlaces(at.text, after, smallChange(at.text, after), answer.name, near, kind === 'method');
+    const step = (edits, name = after.slice(...places[0])) => { const next = movedPlaces(places, name, edits); after = changed(after, [...edits, ...name === after.slice(...places[0]) ? [] : places.map(([start, end]) => ({ start, end, text: name }))]); places = next; };
+    const wanted = { variable: 'local', constant: 'field', field: 'field', parameter: 'parameter', method: 'method' }[kind];
+    const declaredIndex = () => Math.max(0, places.findIndex(([start]) => { const found = declarationAt(after, start); return found?.kind === wanted && found.name?.[0] === start; }));
+    const type = declarationAt(after, places[declaredIndex()][0])?.type ?? '';
+    const names = kind === 'constant' ? constantNames(selected, type) : kind === 'method' ? methodNames(selected, type, givenName(at.text, range[0])) : valueNames(selected, type);
+    const choices = free(names, kind, at, range, answer.name), name = state.name ?? choices[0];
+
+    if (kind === 'constant' && !state.all) {
+      // The engine takes every place with the same value.
+      const index = declaredIndex(), uses = places.filter((_, one) => one !== index), old = replacedPlaces(at.text, after, selected, uses, declarationAt(after, places[index][0]));
+      if (!old && uses.length > 1) throw new Hint('These places can\'t be told apart here. Replace all of them instead.');
+      const others = uses.flatMap(([start, end], one) => old && old[one][0] !== range[0] ? [{ start, end, text: at.text.slice(...old[one]) }] : []);
+      if (others.length && others.length < uses.length) { after = changed(after, others); places = namePlaces(at.text, after, smallChange(at.text, after), answer.name); }
+    }
+    if (kind === 'constant' || kind === 'field') step(fieldEdits(after, places[declaredIndex()][0], { visibility: word(state.visibility), isFinal: kind === 'constant' || state.final === true && state.place !== 'method' }));
+    if (kind === 'method' && (state.visibility || state.isStatic || state.parameters)) {
+      const at0 = places[declaredIndex()][0], needs = state.isStatic ? staticNeeds(after, at0) ?? [] : [], first = declarationAt(after, at0).node.parameters.map((item, from) => ({ from, name: after.slice(...item.name), type: item.type, on: true }));
+      step(methodEdits(after, at0, { visibility: word(state.visibility ?? 'private'), ...state.isStatic ? { isStatic: true } : {}, parameters: state.parameters?.(first, needs) ?? [...first, ...needs.map(item => ({ from: -1, on: true, value: item.name, ...item }))] }));
+    }
+    if (name !== answer.name) step([], name);
+    let files = plan.files.filter(file => file.uri.toString() !== at.uri.toString());
+    if (kind === 'parameter') {
+      if (state.delegate) {
+        // The callers keep what they call: only the method itself changes.
+        const method = methodAround(javaFile(at.text).parts, range[0]), change = smallChange(at.text, after);
+        after = changed(at.text, change.edits.filter(edit => edit.start >= method.start && edit.end <= method.end)); files = [];
+        places = namePlaces(at.text, after, smallChange(at.text, after), name);
+        step([delegateEdit(at.text, method, selected)]);
+      }
+      if (state.final) { const item = declarationAt(after, places[declaredIndex()][0]); step([{ start: item.start, end: item.start, text: 'final ' }]); }
+      files = files.map(file => { const here = namePlaces(file.before, file.after, smallChange(file.before, file.after), answer.name), next = changed(file.after, here.map(([start, end]) => ({ start, end, text: name }))); return { ...file, after: next, ...smallChange(file.before, next) }; });
+    }
+    const { edits } = smallChange(at.text, after), declared = declaredIndex(), spot = moved(range[0], edits), rest = places.map((place, index) => ({ place, index })).filter(item => item.index !== declared);
+    const used = rest.sort((a, b) => Math.abs(a.place[0] - spot) - Math.abs(b.place[0] - spot))[0]?.index;
+    return { after, edits, names: places, name, choices, type, declared, used, declaration: declarationAt(after, places[declared][0]), files, selected };
+  }
+
+  const startState = (kind, at, range) => {
+    const own = settings()[kind] ?? {}, needs = needsOf(at.text, ...range);
+    if (kind === 'constant') {
+      const name = [...needs.variables, ...needs.parameters, ...needs.own][0];
+      if (name) throw new Hint(`The value uses '${name}', so it can't become a constant.`);
+      return { visibility: own.visibility ?? 'public' };
+    }
+    if (kind === 'field') return { visibility: own.visibility ?? 'private', place: 'method', final: false, needs };
+    if (kind === 'method') return { visibility: own.visibility ?? 'private', isStatic: false };
+    if (kind === 'parameter') {
+      if (needs.variables.length) throw new Hint(`The value uses the variable '${needs.variables[0]}', which the callers don't have.`);
+      // Callers don't have the other parameters either, so the old head of the method has to stay.
+      return { delegate: needs.parameters.length > 0, always: needs.parameters.length > 0, final: own.final === true };
+    }
+    return { final: own.final === true, isVar: own.isVar === true };
+  };
+
+  /** How often the same value stands there, when more than one place could be meant. */
+  async function occurrences(kind, at, range, state) {
+    if (kind !== 'variable' && kind !== 'constant') return true;
+    const all = await answerOf(kind, at, range, { ...state, all: true });
+    if (!all?.name) { if (kind === 'variable') return true; throw new Hint(REFUSED[kind]); }
+    const names = namePlaces(at.text, all.after, smallChange(at.text, all.after), all.name, all.near), found = names.map(([start]) => declarationAt(all.after, start)), own = found.findIndex((item, index) => item?.name?.[0] === names[index][0]);
+    const uses = names.filter((_, index) => index !== own);
+    if (own < 0 || uses.length < 2) { state.all = true; return true; }
+    const same = replacedPlaces(at.text, all.after, at.text.slice(...range), uses, found[own]);
+    const index = await choose('Multiple occurrences found', [{ label: 'Replace this occurrence only', keep: [range] }, { label: `Replace all ${uses.length} occurrences`, keep: same ?? [range] }]);
+    if (index === undefined) return false;
+    state.all = index === 1;
+    return true;
+  }
+  function request(kind, at, state, made) {
+    const { edits, names, choices, declared, used, declaration } = made, primary = kind === 'variable' ? declared : used ?? declared;
+    const base = { uri: at.uri.toString(), kind, edits, names, primary, choices: [made.name, ...choices.filter(name => name !== made.name)], ...used === undefined ? {} : { caret: used } };
+    if (kind === 'variable') {
+      const { typeStart: start, typeEnd: end } = declaration, value = made.selected;
+      return { ...base, sign: 'gear', hint: 'Alt+Shift+O opens the options', options: [{ id: 'final', label: 'Declare final', on: state.final, start, end: start, text: 'final ' },
+        { id: 'isVar', label: 'Declare var type', on: state.isVar, off: /^(?:null|\{|\(?[^()]*\)?\s*->)|::/u.test(value) || /^new\b[^(]*<\s*>/u.test(value), start, end, text: 'var' }] };
+    }
+    if (kind === 'constant') return { ...base, window: true, balloon: [declaration.start, declaration.end], hint: 'Ctrl+Alt+C opens the window with more choices', options: [{ id: 'move', label: 'Move to another class', off: true }] };
+    if (kind === 'field') return { ...base, window: true, balloon: [declaration.start, declaration.end], hint: 'Ctrl+Alt+F opens the window with more choices' };
+    if (kind === 'parameter') return { ...base, window: true, back: true, sign: 'delegate', marks: [[declaration.start, declaration.end]], hint: 'Alt+Shift+O keeps the old method as well, Ctrl+Alt+P opens the window', options: [{ id: 'delegate', label: 'Delegate', on: state.delegate, off: state.always, again: true }] };
+    return { ...base, window: true, sign: 'gear', marks: [[declaration.start, declaration.end]], link: { label: 'More options', key: 'Ctrl+Alt+M' }, options: [staticOption(state, made)] };
+  }
+  const staticOption = (state, made) => {
+    const needs = state.needs ??= { list: staticNeeds(made.after, made.names[made.declared][0]) };
+    return { id: 'static', label: needs.list?.length ? 'Make static and pass fields' : 'Make static', on: state.isStatic, off: !needs.list || made.declaration.modifiers.includes('static') && !state.isStatic, again: true };
+  };
+  const planWith = (at, made) => ({ files: [...made.edits.length ? [{ uri: at.uri, before: at.text, after: made.after, edits: made.edits }] : [], ...made.files], resources: [] });
+
+  // ----- The windows
+  const nameField = (made, width) => ({ kind: 'field', id: 'name', label: 'Name:', value: made.name, names: made.choices, width });
+  const visibilities = (value, extra = []) => ({ kind: 'radio', id: 'visibility', label: 'Visibility', value, options: [...extra, ...VISIBILITY] });
+  async function constantWindow(at, range, state, made) {
+    const owner = javaFile(at.text).parts.filter(node => node.type === 'type' && node.start <= range[0] && range[1] <= node.end).map(node => at.text.slice(...node.name)), name = /^[ \t]*package\s+([\w.]+)/mu.exec(at.text)?.[1];
+    const answer = await ask({ title: TITLES.constant, width: 269, ok: 'OK', focus: 'name', items: [{ kind: 'label', text: `Constant (static final field) of type:  ${made.type}` }, nameField(made),
+      { kind: 'field', id: 'owner', label: 'Extract to class (fully qualified name):', value: [name, ...owner].filter(Boolean).join('.'), off: true, more: true }, { kind: 'check', id: 'enum', label: 'Extract as enum constant', off: true },
+      visibilities(state.visibility, [{ id: 'escalate', label: 'Escalate', off: true }])] }, ({ name: value }) => ({ error: badName(value), block: !!badName(value) }));
+    return answer && { visibility: answer.values.visibility, name: answer.values.name };
+  }
+  async function fieldWindow(at, range, state, made) {
+    const { needs } = state, bound = needs.variables.length > 0 || needs.parameters.length > 0, inMethod = !!methodAround(javaFile(at.text).parts, range[0]);
+    const answer = await ask({ title: TITLES.field, width: 346, ok: 'OK', focus: 'name', items: [{ kind: 'list', id: 'type', label: 'Field of type:', value: made.type, options: [{ id: made.type, label: made.type }] }, nameField(made),
+      { kind: 'row', items: [{ kind: 'radio', id: 'place', label: 'Initialize in', value: state.place, options: [{ id: 'method', label: 'Current method', off: !inMethod }, { id: 'declaration', label: 'Field declaration', off: bound }, { id: 'constructor', label: 'Class constructor(s)', off: bound }] }, visibilities(state.visibility)] },
+      { kind: 'check', id: 'final', label: 'Declare final', on: state.final }] }, ({ name, place }) => ({ error: badName(name), block: !!badName(name), off: place === 'method' ? ['final'] : [] }));
+    return answer && { visibility: answer.values.visibility, name: answer.values.name, place: answer.values.place, final: answer.values.final && answer.values.place !== 'method' };
+  }
+  async function parameterWindow(at, range, state, made) {
+    const answer = await ask({ title: TITLES.parameter, width: 314, focus: 'name', preview: true, items: [{ kind: 'label', text: `Parameter of type: ${made.type}` }, nameField(made), { kind: 'check', id: 'final', label: 'Declare final', on: state.final },
+      { kind: 'check', id: 'delegate', label: 'Delegate via overloading method', on: state.delegate, off: state.always }] }, ({ name }) => ({ error: badName(name), block: !!badName(name) }));
+    return answer && { name: answer.values.name, final: answer.values.final, delegate: state.always || answer.values.delegate, preview: answer.action === 'preview' };
+  }
+  async function methodWindow(at, range, state, made) {
+    // The window starts from the engine's own method, whatever was chosen beside the name.
+    const plain = await make('method', at, range, { name: made.name }), node = plain.declaration.node, text = plain.after, needs = staticNeeds(text, plain.names[plain.declared][0]), isStatic = plain.declaration.modifiers.includes('static');
+    const slots = node.parameters.map((item, from) => ({ from, type: item.type, name: text.slice(...item.name), on: true })), throwing = /^\s*throws\s+([^{]+)/u.exec(text.slice(text.indexOf(')', node.parameters.at(-1)?.name[1] ?? node.name[1]) + 1, node.body.start))?.[1].trim().split(/\s*,\s*/u) ?? [];
+    const type = plain.declaration.type.replace(/^<[^>]*>\s*/u, ''), generics = /^<[^>]*>/u.exec(plain.declaration.type)?.[0] ?? '';
+    const answer = await ask({ title: TITLES.method, width: 540, focus: 'name', items: [{ kind: 'row', items: [{ kind: 'list', id: 'visibility', label: 'Visibility:', value: state.visibility, options: VISIBILITY.map(({ id }) => ({ id, label: id === 'package' ? 'package local' : id })), width: 137 }, nameField(made)] },
+      { kind: 'check', id: 'static', label: needs?.length ? 'Declare static (pass fields as params)' : 'Declare static', on: state.isStatic || isStatic, off: !needs || isStatic }, { kind: 'line', text: 'Parameters' }, { kind: 'slots', id: 'slots', rows: slots, height: 150 }, { kind: 'line', text: 'Signature Preview' }, { kind: 'code', id: 'code', height: 100 }] },
+    values => {
+      const list = values.slots.filter(item => item.on), names = [...values.slots.map(item => item.name), ...values.static && needs ? needs.map(item => item.name) : []], wrong = badName(values.name) ?? values.slots.map(item => badName(item.name)).find(Boolean) ?? (new Set(names).size !== names.length ? 'Two parameters have the same name.' : undefined);
+      return { code: signatureText({ visibility: word(values.visibility), isStatic: values.static || isStatic, generics, type, name: values.name, parameters: [...list, ...values.static && !isStatic && needs ? needs : []], throwing }), error: wrong, block: !!wrong };
+    });
+    return answer && { name: answer.values.name, visibility: answer.values.visibility, isStatic: answer.values.static && !isStatic, parameters: (first, fields) => [...answer.values.slots.map(item => ({ from: item.from, name: item.name, type: item.type, on: item.on })), ...fields.map(item => ({ from: -1, on: true, value: item.name, ...item }))] };
+  }
+  const WINDOWS = { constant: constantWindow, field: fieldWindow, parameter: parameterWindow, method: methodWindow };
+
+  async function finish(kind, at, range, state) {
+    const made = await make(kind, at, range, state), plan = planWith(at, made);
+    if (state.preview) {
+      const method = methodAround(javaFile(at.text).parts, range[0]), label = `${at.text.slice(...method.name)}(${method.parameters.map(item => item.type).join(', ')})`, usages = state.delegate ? [] : await tools.references(at.uri, at.text, method.name[0]);
+      return tools.preview({ caption: 'Method that gets the parameter', name: label, icon: 'symbol-method', heading: 'Calls to be changed', places: usages.map(item => tools.pointOf(item)) }, left => tools.write(plan, { left, calls: usages, label: TITLES[kind] }));
+    }
+    await tools.write(plan, { label: TITLES[kind] });
+    const { editor } = at, spot = made.used === undefined ? undefined : made.names[made.used][0];
+    if (spot !== undefined && editor.document === tools.vscode.window.activeTextEditor?.document) { const point = editor.document.positionAt(spot); editor.selection = new tools.vscode.Selection(point, point); }
+    return undefined;
+  }
+  const remember = (kind, state) => kind === 'variable' ? keep(kind, { final: state.final, isVar: state.isVar }) : kind === 'parameter' ? keep(kind, { final: state.final }) : keep(kind, { visibility: state.visibility });
+
+  async function run(kind) {
+    const at = tools.place(), range = await expression(at, kind);
+    if (!range) return;
+    const state = startState(kind, at, range);
+    if (!await occurrences(kind, at, range, state)) return;
+    for (;;) {
+      const made = await make(kind, at, range, state), answer = await tools.inplace(request(kind, at, state, made));
+      if (!answer) throw new Hint('Click into the code and try again.');
+      if (answer.action === 'cancel') return;
+      if (isName(answer.name)) state.name = answer.name;
+      if (kind === 'variable') for (const id of ['final', 'isVar']) state[id] = answer.options.includes(id);
+      if (answer.action === 'option') { if (answer.changed === 'static') state.isStatic = !state.isStatic; else if (answer.changed === 'delegate') state.delegate = !state.delegate; continue; }
+      if (answer.action === 'more') {
+        // The window goes on with the name that was typed.
+        const values = await WINDOWS[kind](at, range, state, { ...made, name: state.name ?? made.name });
+        if (!values) return;
+        Object.assign(state, values);
+        await remember(kind, state);
+        await finish(kind, at, range, state);
+        return;
+      }
+      await remember(kind, state);
+      if (kind === 'parameter') await finish(kind, at, range, state);
+      return;
+    }
+  }
+  return { run, make, expression, startState, request };
+}
+
+module.exports = { createIntroduce, TITLES };

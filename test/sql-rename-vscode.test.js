@@ -31,3 +31,17 @@ test('rename refuses catalog objects, preceding DDL and untrusted source',async(
   const h=host('SELECT p.id FROM people p'),pos=h.doc.positionAt(9);
   try{assert.throws(()=>h.api.prepareRename(h.doc,pos),/separate schema migration/);h.update('ALTER TABLE people ADD x int; SELECT p.id FROM people p');assert.throws(()=>h.api.prepareRename(h.doc,h.doc.positionAt(h.doc.getText().lastIndexOf('p.id'))),/Open the live statement separately.*preceding DDL/);assert.equal(h.calls(),0);h.vscode.workspace.isTrusted=false;assert.throws(()=>h.api.prepareRename(h.doc,pos),/Trust/);}finally{h.api.dispose();}
 });
+test('a console of a source and the SQL of other databases rename the names of one statement without live metadata',async()=>{
+  const source='with first as (select id from crate) select first.id from first;',h=host(source);
+  try{
+    for(const [scheme,languageId]of [['rocketbrain-console','sql'],['file','rocketbrain-sqlite'],['file','duckdb-sql'],['file','rocketbrain-jdbc']]){
+      const document={...h.doc,languageId,uri:{scheme,toString:()=>scheme+':///fixture/one'}},position=h.doc.positionAt(source.indexOf('first.id'));
+      const api=registerSQLAnalysis({},h.vscode,{catalog:async()=>catalog,catalogSnapshot:()=>undefined,onDidChangeDatabase:h.connection.event,isProfileConsole:item=>item.uri.scheme==='rocketbrain-console'});
+      try{
+        assert.equal(api.prepareRename(document,position).placeholder,'first',languageId);
+        const edit=await api.renameDocument(document,position,'two');assert.equal(edit.changes.length,3,languageId);assert.ok(edit.changes.every(change=>change.newText==='two'));
+        assert.throws(()=>api.prepareRename(document,h.doc.positionAt(source.indexOf('crate'))),/alias of a table/);
+      }finally{api.dispose?.();}
+    }
+  }finally{h.api.dispose?.();}
+});

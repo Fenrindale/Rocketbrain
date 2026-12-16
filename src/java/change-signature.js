@@ -147,7 +147,7 @@ function describeArity({componentType,spreadCalls,fixedArrayCalls,spreadReferenc
  return {from:'varargs',to:'array',componentType,spreadCalls,fixedArrayCalls,
   ...(references&&{adaptedSpreadReferences:spreadReferences.length,retainedArrayReferences:fixedReferences.length})};
 }
-function registerJavaChangeSignature(context,vscode,{request,refactoring,getJavaHome}={}){
+function registerJavaChangeSignature(context,vscode,{request,refactoring,getJavaHome,windows=()=>undefined}={}){
  const infos=new Map(),operations=new Set();let closed=false;
  function trusted(cancellation){if(closed)throw new Error('Change Signature is closed.');if(!vscode.workspace.isTrusted)throw new Error('Trust the workspace before changing a Java signature.');if(cancellation?.isCancellationRequested)throw new Error('Java Change Signature was cancelled.');}
  function local(value){const uri=typeof value==='string'?vscode.Uri.parse(value):value;if(uri?.scheme!=='file'||uri.query||uri.fragment||!uri.fsPath.endsWith('.java'))throw new Error('Signature references must resolve to local Java sources.');const folder=vscode.workspace.getWorkspaceFolder(uri);if(!folder||!inside(fs.realpathSync(folder.uri.fsPath),fs.realpathSync(uri.fsPath)))throw new Error('Signature sources must remain inside an open workspace.');return uri;}
@@ -303,6 +303,7 @@ function registerJavaChangeSignature(context,vscode,{request,refactoring,getJava
  }
  function tracked(fn){return(...args)=>{const operation=fn(...args);operations.add(operation);void operation.finally(()=>operations.delete(operation)).catch(()=>{});return operation;};}
  const command=vscode.commands.registerCommand('rocketbrain.java.changeSignature',async()=>{
+  if(windows())return windows().run('signature');
   try {
    const editor=vscode.window.activeTextEditor;
    if(!editor)throw Error('Select a Java method declaration.');

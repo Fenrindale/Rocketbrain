@@ -1,0 +1,160 @@
+'use strict';
+
+// The refactorings of the desktop build: what the windows and the name in the editor (desktop/workbench/rocketbrainRefactoring.ts)
+// ask for is made by the Java engine and written as a change of single words. The strict commands outside of it stay as they are.
+
+const fs = require('node:fs/promises');
+const { changed, keepCalls, smallChange } = require('./introduce');
+const { nameIn } = require('./usage-kind');
+const { offsetAt, pointAt } = require('./usage-target');
+
+const SETTINGS = 'rocketbrain.java.refactoring';
+const DESKTOP = 'rocketbrain.desktop.refactoring.';
+const CHECK = 'rocketbrain.java.refactoring.check', APPLY = 'rocketbrain.java.refactoring.apply';
+/** Something the person can do nothing wrong about: shown at the caret. */
+class Hint extends Error {}
+
+const overlaps = (a, b) => a.start < b.end && b.start < a.end || a.start === b.start && a.end === b.end;
+
+function createRefactoringTools(vscode, { java, request, state, describe }) {
+  const execute = (command, ...args) => vscode.commands.executeCommand(command, ...args), same = (a, b) => a.toString() === b.toString();
+  const opened = uri => vscode.workspace.textDocuments.find(item => !item.isClosed && same(item.uri, uri));
+  const read = async uri => opened(uri)?.getText() ?? (await fs.readFile(uri.fsPath, 'utf8')).replace(/^﻿/u, '');
+  const eol = text => /\r\n/u.test(text) ? '\r\n' : '\n', lines = (text, as) => text.replace(/\r\n|\r|\n/gu, as);
+
+  /** The editor a refactoring starts in, with the place and the settings the engine asks for. language: null for any. */
+  function place({ language = 'java' } = {}) {
+    const editor = vscode.window.activeTextEditor, document = editor?.document;
+    if (!document || language && document.languageId !== language) throw new Hint(language ? 'Open a Java file first.' : 'Open a file first.');
+    if (document.languageId === 'java' && !vscode.workspace.isTrusted) throw new Hint('Trust this project before changing its code.');
+    const { tabSize, insertSpaces } = editor.options, text = document.getText(), { selection } = editor;
+    return { editor, document, uri: document.uri, version: document.version, text, start: document.offsetAt(selection.start), end: document.offsetAt(selection.end), caret: document.offsetAt(selection.active),
+      options: { tabSize: Number.isInteger(tabSize) ? tabSize : 4, insertSpaces: insertSpaces !== false } };
+  }
+  const context = (uri, text, start, end, only) => ({ textDocument: { uri: uri.toString() }, range: { start: pointAt(text, start), end: pointAt(text, end) }, context: { diagnostics: [], ...only ? { only } : {} } });
+  const engine = async (command, at, range, args = []) => {
+    const answer = await request('java/getRefactorEdit', { command, context: context(at.uri, at.text, ...range), options: at.options, commandArguments: args });
+    if (answer?.errorMessage) throw new Hint(answer.errorMessage);
+    return answer;
+  };
+
+  /**
+   * An answer of the engine as changes of single words, one for each file.
+   * Files keep their line ends, so the places that the engine names are moved with them.
+   */
+  async function planOf(edit) {
+    const files = new Map(), resources = [];
+    const items = edit?.documentChanges ?? Object.entries(edit?.changes ?? {}).map(([uri, edits]) => ({ textDocument: { uri }, edits }));
+    for (const item of items) {
+      if (item.kind) { resources.push(item); continue; }
+      const uri = vscode.Uri.parse(item.textDocument.uri), id = uri.toString(), before = files.get(id)?.after ?? await read(uri), as = eol(before);
+      const edits = item.edits.map(one => ({ start: offsetAt(before, one.range.start), end: offsetAt(before, one.range.end), text: lines(one.newText, as) }));
+      files.set(id, { uri, before: files.get(id)?.before ?? before, after: changed(before, edits) });
+    }
+    for (const file of files.values()) { const { edits, fresh } = smallChange(file.before, file.after); file.edits = edits; file.fresh = fresh; }
+    return { files: [...files.values()].filter(file => file.edits.length), resources };
+  }
+  /** One file after the engine's change. Other files aren't touched by what is introduced. */
+  async function textAfter(at, answer) {
+    const plan = await planOf(answer?.edit), file = plan.files.find(item => same(item.uri, at.uri));
+    if (!file) return undefined;
+    const named = answer.command?.arguments?.[0], own = answer.edit.documentChanges?.find(item => item.edits && same(vscode.Uri.parse(item.textDocument.uri), at.uri))?.edits ?? [];
+    // The engine counts in its own text, where a line may end with one sign less than in the file.
+    const raw = changed(file.before, own.map(one => ({ start: offsetAt(file.before, one.range.start), end: offsetAt(file.before, one.range.end), text: one.newText })));
+    const near = named && lines(raw.slice(0, named.offset), eol(file.before)).length;
+    return { plan, after: file.after, name: named && file.after.slice(near, near + named.length), near };
+  }
+
+  const isSame = async file => await read(file.uri) === file.before;
+  /** Writes a plan. left: places of usages that were excluded in the preview. calls: all of them, when their values change as well, and name: what they call then. */
+  async function write(plan, { left = [], calls, name, label = 'Refactoring' } = {}) {
+    for (const file of plan.files) if (!await isSame(file)) throw new Hint('The code changed in the meantime. Start the refactoring again.');
+    const edit = new vscode.WorkspaceEdit();
+    for (const file of plan.files) {
+      const point = offset => { const { line, character } = pointAt(file.before, offset); return new vscode.Position(line, character); };
+      const out = left.filter(item => item.uri === file.uri.toString()).map(item => ({ start: offsetAt(file.before, { line: item.line - 1, character: item.column - 1 }), end: offsetAt(file.before, { line: item.endLine - 1, character: item.endColumn - 1 }) }));
+      const own = calls?.filter(item => item.uri.toString() === file.uri.toString()).map(item => [offsetAt(file.before, item.range.start), offsetAt(file.before, item.range.end)]), after = calls && out.length ? keepCalls(file.before, file.after, own, out.map(item => [item.start, item.end]), name) : file.after;
+      const edits = !out.length ? file.edits : calls ? after !== undefined && smallChange(file.before, after).edits : file.edits.filter(one => !out.some(item => overlaps(item, one) || one.start === one.end && item.start <= one.start && one.start <= item.end));
+      if (!edits) throw new Hint('Nothing was changed: the excluded calls can\'t be told apart from the others here.');
+      for (const one of edits) edit.replace(file.uri, new vscode.Range(point(one.start), point(one.end)), one.text, { needsConfirmation: false, label });
+    }
+    for (const item of plan.resources) {
+      if (item.kind === 'rename') edit.renameFile(vscode.Uri.parse(item.oldUri), vscode.Uri.parse(item.newUri), { overwrite: false, ignoreIfExists: false });
+      else if (item.kind === 'create') edit.createFile(vscode.Uri.parse(item.uri), { ignoreIfExists: true });
+      else throw new Hint('This change would delete a file and was not made.');
+    }
+    if (!await vscode.workspace.applyEdit(edit, { isRefactoring: true })) throw new Hint('The change could not be written.');
+  }
+
+  // ----- Windows and the preview
+  const checks = new Map(), waiting = new Map();
+  let number = 0;
+  /** Shows a window and answers what was chosen. check: what the window says about the values while they are typed. */
+  async function ask(request, check) {
+    const token = String(++number);
+    if (check) checks.set(token, check);
+    try { return await execute(`${DESKTOP}window`, { ...request, ...check ? { check: CHECK, token } : {} }) ?? undefined; }
+    finally { checks.delete(token); }
+  }
+  const pointOf = ({ uri, range }, type, nonCode) => ({ uri: uri.toString(), line: range.start.line + 1, column: range.start.character + 1, endLine: range.end.line + 1, endColumn: range.end.character + 1, type: type ?? 'Unclassified', ...nonCode ? { nonCode } : {} });
+  /** The usages that a change touches, in the Find tool window with the buttons Refactor and Cancel. */
+  async function preview({ caption, name, detail, also, icon, heading, places, where = 'Project Files' }, apply) {
+    const token = String(++number);
+    waiting.clear(); waiting.set(token, apply);
+    await execute('rocketbrain.desktop.findUsagesWindow', { id: 'refactoring-preview', title: 'Refactoring Preview', caption, name, detail, ...also?.length ? { also } : {}, icon, where, heading: `${heading} ${counted(places)}`, places,
+      actions: [{ label: 'Refactor', command: APPLY, args: [token] }, { label: 'Cancel' }] }, true);
+  }
+  const counted = places => { const files = new Set(places.map(item => item.uri)).size; return `(${places.length} ${places.length === 1 ? 'reference' : 'references'} in ${files} ${files === 1 ? 'file' : 'files'})`; };
+
+  /** Popups at the caret. Answers the number of the row. */
+  const choose = (name, choices) => execute('rocketbrain.desktop.chooseUnwrap', { name, choices });
+  const hint = message => execute(`${DESKTOP}hint`, { message }).then(shown => { if (!shown) void vscode.window.showInformationMessage(message); });
+
+  const settings = () => state?.get?.(SETTINGS) ?? {};
+  const keep = (kind, values) => state?.update?.(SETTINGS, { ...settings(), [kind]: { ...settings()[kind], ...values } });
+
+  /** Where the symbol at a place is declared, and what it is. */
+  async function symbol(at, offset = at.caret) {
+    const found = await describe(at.document, vscodePoint(at.text, offset));
+    return found && { ...found, offset: offsetAt(found.text, found.point) };
+  }
+  const vscodePoint = (text, offset) => { const { line, character } = pointAt(text, offset); return new vscode.Position(line, character); };
+  /** Every place that names a symbol, without its declaration. */
+  async function references(uri, text, offset) {
+    const found = await java.navigationLocations('references', { textDocument: { uri: uri.toString() }, position: pointAt(text, offset), context: { includeDeclaration: false } }) ?? [];
+    // The engine names a whole call or a whole expression that makes an object. The name in it is the place.
+    return Promise.all(found.map(async item => {
+      const place = vscode.Uri.parse(item.uri), source = /\.java$/iu.test(place.path) && await read(place).catch(() => undefined);
+      if (!source) return { uri: place, range: item.range };
+      const [start, end] = nameIn(source, offsetAt(source, item.range.start), offsetAt(source, item.range.end));
+      return { uri: place, range: { start: pointAt(source, start), end: pointAt(source, end) } };
+    }));
+  }
+
+  const running = new Map(), again = kind => execute(`${DESKTOP}again`, { kind });
+  /**
+   * Runs one refactoring at a time and says at the caret why one isn't possible. The same one once more, while its name is written,
+   * opens its window; another one is begun when the name that is written has been taken.
+   */
+  const command = (kind, run) => async (...args) => {
+    if (running.has(kind)) { await again(kind); return undefined; }
+    const others = [...running.values()], work = (async () => {
+      if (others.length) { await again(kind); await Promise.allSettled(others); }
+      return run(...args);
+    })();
+    running.set(kind, work);
+    try { return await work; }
+    catch (error) {
+      if (error instanceof Hint) await hint(error.message); else await vscode.window.showErrorMessage(`Refactoring: ${error.message}`);
+      return undefined;
+    } finally { running.delete(kind); }
+  };
+  const subscriptions = [
+    vscode.commands.registerCommand(CHECK, (token, values) => checks.get(String(token))?.(values)),
+    vscode.commands.registerCommand(APPLY, command('apply', async (token, left) => { const apply = waiting.get(String(token)); waiting.delete(String(token)); if (!apply) throw new Hint('This preview is out of date. Start the refactoring again.'); await apply(Array.isArray(left) ? left : []); }))
+  ];
+  return { vscode, java, request, execute, place, context, engine, planOf, textAfter, write, ask, preview, pointOf, choose, hint, settings, keep, symbol, references, command, read,
+    inplace: value => execute(`${DESKTOP}inplace`, value), dispose() { for (const item of subscriptions) item.dispose(); } };
+}
+
+module.exports = { APPLY, CHECK, DESKTOP, Hint, createRefactoringTools };

@@ -54,7 +54,6 @@ const incoming = [
   rule('ctrl+enter', 'rocketbrain.duckdb.run', extension, 'editorTextFocus && editorLangId == duckdb-sql'),
   rule('ctrl+enter', 'rocketbrain.sqlite.run', extension, 'editorTextFocus && editorLangId == rocketbrain-sqlite'),
   rule('ctrl+enter', 'rocketbrain.jdbc.run', extension, 'editorTextFocus && editorLangId == rocketbrain-jdbc'),
-  rule('shift+f6', 'editor.action.rename', extension),
   rule('alt+enter', 'editor.action.quickFix', extension),
   rule('f4', 'rocketbrain.connections.openSelectedConsole', extension, 'focusedView == rocketbrain.connections'),
   rule('f4', 'rocketbrain.openSelectedTable', extension, 'focusedView == rocketbrain.databases'),
@@ -211,9 +210,10 @@ test('every projected Desktop keybinding has a native same-chord route or a docu
       binding.command === 'rocketbrain.runQuery',
     nativeRecentFiles: binding => binding.key === 'ctrl+e' &&
       binding.command === 'rocketbrain.recentFiles',
+    ownRename: binding => binding.key === 'shift+f6' && binding.command === 'editor.action.rename',
   };
   const removed = { legacyProfile: 0, removedChordLayer: 0,
-    nativeFindAction: 0, nativeSqlRun: 0, nativeRecentFiles: 0 };
+    nativeFindAction: 0, nativeSqlRun: 0, nativeRecentFiles: 0, ownRename: 0 };
   for (const binding of source) {
     const id = sourceId(binding), retained = projectedRows.get(id) || 0;
     if (retained) { projectedRows.set(id, retained - 1); continue; }
@@ -223,7 +223,7 @@ test('every projected Desktop keybinding has a native same-chord route or a docu
     removed[reasons[0]]++;
   }
   assert.deepEqual(removed, { legacyProfile: 52, removedChordLayer: 7,
-    nativeFindAction: 1, nativeSqlRun: 1, nativeRecentFiles: 1 });
+    nativeFindAction: 1, nativeSqlRun: 1, nativeRecentFiles: 1, ownRename: 1 });
   // A deliberate exception must name its command, chord and why the Desktop
   // action differs. Keep this empty while all projected routes are connected.
   const documentedSuppressions = new Map();
@@ -701,7 +701,7 @@ test('DataGrip SQL Ctrl+Shift+P requests Type Info only in its trusted SQL edito
   }
 });
 
-test('IntelliJ Ctrl+Alt+C extracts a selected Java constant only in an editable workspace', () => {
+test('IntelliJ Ctrl+Alt+C introduces a Java constant only in an editable workspace, also without a selection', () => {
   const manifest = require('../package.json');
   assert.ok(manifest.activationEvents.includes('onCommand:rocketbrain.java.extractConstant'));
   assert.ok(manifest.contributes.commands.some(row => row.command === 'rocketbrain.java.extractConstant'));
@@ -711,10 +711,11 @@ test('IntelliJ Ctrl+Alt+C extracts a selected Java constant only in an editable 
     assert.equal(rows.length, 1);
     assert.equal(rows[0][1], 'rocketbrain.java.extractConstant');
     for (const clause of ['editorTextFocus', 'rocketbrain.workspaceMode == intellij',
-      'editorLangId == java', '!editorReadonly', 'isWorkspaceTrusted', 'editorHasSelection',
+      'editorLangId == java', '!editorReadonly', 'isWorkspaceTrusted',
       '!editorHasMultipleSelections', 'workspaceFolderCount > 0']) {
       assert.ok(rows[0][2].includes(clause), `Extract Constant lacks ${clause}`);
     }
+    assert.doesNotMatch(rows[0][2], /editorHasSelection/, 'without a selection the expression is asked for');
   }
 });
 
@@ -814,7 +815,9 @@ test('Desktop source and bundled resolvers select the same familiar defaults', (
   assert.doesNotMatch(source.find(row => row[1] === 'rocketbrain.java.toggleTemporaryBreakpoint')[2], /inDebugMode|debugType/);
   assert.match(source.find(row => row[1] === 'editor.debug.action.runToCursor')[2], /editorTextFocus.*debugState == stopped/);
   assert.deepEqual(keys('rocketbrain.runQuery'), ['ctrl+enter']);
-  assert.deepEqual(keys('editor.action.rename'), ['shift+f6']);
+  assert.deepEqual(keys('editor.action.rename'), []);
+  assert.deepEqual(keys('rocketbrain.refactoring.rename'), ['shift+f6']);
+  assert.match(source.find(row => row[1] === 'rocketbrain.refactoring.rename')[2], /editorTextFocus.*!editorReadonly.*editorHasRenameProvider/);
   assert.deepEqual(keys('editor.action.quickFix'), ['alt+enter']);
   assert.deepEqual(keys('rocketbrain.connections.openFocusedDatabaseObject'), ['f4']);
   assert.deepEqual(keys('rocketbrain.connections.openSelectedConsole'), ['f4']);
@@ -1020,7 +1023,7 @@ test('IDE keys route by active editor, focused database object, and Java debug s
   expectRule('ctrl+shift+t', 'rocketbrain.java.goToTest', /intellij.*resourceScheme == file.*editorLangId == java/);
   expectRule('ctrl+f6', 'rocketbrain.java.changeSignature', /intellij.*!editorReadonly/);
   for (const [key, command] of [['ctrl+alt+m', 'extractMethod'], ['ctrl+alt+v', 'extractVariable'], ['ctrl+alt+f', 'extractField']]) {
-    expectRule(key, 'rocketbrain.java.' + command, /editorTextFocus.*intellij.*editorLangId == java.*!editorReadonly.*isWorkspaceTrusted.*!editorHasMultipleSelections.*editorHasSelection/);
+    expectRule(key, 'rocketbrain.java.' + command, /editorTextFocus.*intellij.*editorLangId == java.*!editorReadonly.*isWorkspaceTrusted.*!editorHasMultipleSelections/);
   }
   expectRule('ctrl+alt+n', 'rocketbrain.java.inlineMethod', /editorTextFocus.*intellij.*editorLangId == java.*!editorReadonly.*isWorkspaceTrusted/);
   expectRule('f6', 'rocketbrain.java.moveSelected', /editorTextFocus.*intellij.*editorLangId == java.*!editorReadonly.*isWorkspaceTrusted/);

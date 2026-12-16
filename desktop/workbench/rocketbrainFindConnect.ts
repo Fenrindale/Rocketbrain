@@ -213,7 +213,7 @@ export function connectFind(workbench: FindWorkbench) {
 			save: async (name, text) => { const target = await pick.showSaveDialog({ title: 'Export to Text File', defaultUri: URI.joinPath(await pick.defaultFilePath(), name) }); if (target) await files.writeFile(target, VSBuffer.fromString(text)); },
 			usagesAgain: (usages, scope) => workbench.run(scope ? 'rocketbrain.java.findUsages.options' : 'rocketbrain.java.findUsages.rerun', { id: usages.id }),
 			usagesClosed: id => void workbench.run('rocketbrain.java.findUsages.close', { id }).catch(() => undefined),
-			act: action => workbench.run(action.command!, ...Array.isArray(action.args) ? action.args : []),
+			act: (action, left) => workbench.run(action.command!, ...Array.isArray(action.args) ? action.args : [], ...left.length ? [left] : []),
 			showWindow: () => workbench.run('rocketbrain.java.findResults.focus').then(() => { workbench.changed(); setTimeout(() => { if (window) workbench.changed(); }, 300); }),
 			limit: () => { const value = settings.getValue<number>('rocketbrain.workbench.findPreviewMaxResults'); return Number.isInteger(value) && value >= 1 && value <= 10000 ? value : 100; },
 			readState: () => workbench.read(findWindowStorageKey), writeState: value => workbench.write(findWindowStorageKey, value),

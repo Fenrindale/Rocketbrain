@@ -387,6 +387,7 @@ function registerIntroduceParameter(vscode,{
   }
 
   const subscription = vscode.commands.registerCommand(COMMAND,async anchor => {
+    if (java.refactoringWindows) return java.refactoringWindows.run('parameter');
     try {
       const { document,range } = await selectedExtraction(vscode,anchor);
       if (!saved(document) || !range) throw Error('Select a return expression in a saved Java source file.');

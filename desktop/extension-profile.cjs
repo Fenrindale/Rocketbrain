@@ -25,7 +25,8 @@ const findResultsEntry = entry => !/\bview == rocketbrain\.java\.findResults\b/.
 
 function desktopKeybinding(binding) {
   if (isDesktopExcludedContribution(binding.command)) return false;
-  if (['rocketbrain.searchEverywhere', 'rocketbrain.runQuery', 'rocketbrain.recentFiles'].includes(binding.command)) return false;
+  // Shift+F6 runs the Rename of the desktop app, in the editor and in its window.
+  if (['rocketbrain.searchEverywhere', 'rocketbrain.runQuery', 'rocketbrain.recentFiles', 'editor.action.rename'].includes(binding.command)) return false;
   if (/\brocketbrain\.keyboardProfile\.enabled\b/.test(binding.when || '')) return false;
   // Desktop has separate native workspace actions and no Rocketbrain chord layer.
   return !['key', 'win', 'linux', 'mac'].some(platform =>
@@ -87,6 +88,8 @@ function applyDesktopExtensionProfile(manifest) {
   }
   contributions.notebooks = (contributions.notebooks || []).filter(entry => !isDesktopExcludedContribution(entry.type));
   contributions.commands = (contributions.commands || []).filter(entry => !isDesktopExcludedContribution(entry.command));
+  // Without a selection the desktop app asks which expression is meant.
+  for (const entry of contributions.commands) if (/^rocketbrain\.java\.extract(?:Constant|Variable|Field)$/.test(entry.command) && entry.enablement) entry.enablement = entry.enablement.replace(' && editorHasSelection', ' && !editorReadonly');
   for (const container of contributions.viewsContainers?.panel || []) {
     if (container.id === 'rocketbrain-query-panel') container.title = 'Database Output';
   }

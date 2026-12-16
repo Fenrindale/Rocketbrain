@@ -1,5 +1,6 @@
 'use strict';
 
+const { isRocketbrainDesktop } = require('../workspace-mode');
 const { prepareRoutineRefactor, prepareRoutineSignature, describeRoutineSignature, describeRoutineInvocation,
   describeRoutineParameter } = require('./sql-routine-refactoring');
 const { registerWorkspaceRoutineSignature } = require('./sql-routine-workspace-vscode');
@@ -181,7 +182,7 @@ function registerSqlRefactorings(vscode, { database, sqlAnalysis }) {
     try {
       const prepared = sqlAnalysis.prepareRename(source.document, source.selection.active);
       if (prepared) actions.push({ label: 'Rename…', description: prepared.placeholder,
-        run: () => vscode.commands.executeCommand('editor.action.rename') });
+        run: () => vscode.commands.executeCommand(isRocketbrainDesktop(vscode) ? 'rocketbrain.refactoring.rename' : 'editor.action.rename') });
     } catch { /* The selection may be a catalog target or a stored routine expression. */ }
 
     if (!actions.length) {

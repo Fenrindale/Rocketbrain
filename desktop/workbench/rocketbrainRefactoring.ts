@@ -1,0 +1,408 @@
+import type { ICodeEditor, IContentWidget, IEditorMouseEvent } from '../../editor/browser/editorBrowser.js';
+import { ICodeEditorService } from '../../editor/browser/services/codeEditorService.js';
+import { MessageController } from '../../editor/contrib/message/browser/messageController.js';
+import { CommandsRegistry } from '../../platform/commands/common/commands.js';
+import type { ServicesAccessor } from '../../platform/instantiation/common/instantiation.js';
+import { gitButton, gitChoice, gitDialog, gitPart } from './rocketbrainGitDialogs.js';
+import type { GitDialogHost } from './rocketbrainGitDialogs.js';
+
+// BEGIN ROCKETBRAIN REFACTORING
+// Refactorings as IntelliJ IDEA 2026.3 shows them (docs/desktop-03200-refactoring-windows.md): the new name is written in the editor
+// itself, with the options behind a small gear, and the same key once more opens the window. Both only ask; what is changed is made
+// by the extension (src/java/refactoring-windows.js).
+
+// ----- The name in the editor
+
+export interface InplaceEdit { start: number; end: number; text: string }
+// Written into the text while it is on. Both places are those of the changed text.
+// again: the change has to be made anew with it. off: there, but not available.
+export interface InplaceOption { id: string; label: string; on?: boolean; off?: boolean; again?: boolean; start?: number; end?: number; text?: string }
+export interface InplaceRequest {
+	uri: string;
+	// Which refactoring it is. window: the same key once more asks for its window; without one it opens the options.
+	kind?: string; window?: boolean;
+	// What is done to the text first, then the places of the name in the changed text. primary: the one that is written in.
+	edits: InplaceEdit[]; names: [number, number][]; primary: number;
+	// Where the caret stands afterwards: the place of the name with this number, or none to stay at the end of the name.
+	caret?: number;
+	choices?: string[]; marks?: [number, number][];
+	// A declaration that is shown above the name, as it reads now.
+	balloon?: [number, number];
+	options?: InplaceOption[]; hint?: string; link?: { label: string; key?: string };
+	// What stands behind the name: the gear of the options, the two signs of Rename, or a word.
+	sign?: 'gear' | 'rename' | 'delegate';
+	// The change itself is made afterwards, so the text goes back to what it was (Rename).
+	back?: boolean;
+}
+export interface InplaceAnswer { action: 'done' | 'cancel' | 'more' | 'option'; name: string; options: string[]; changed?: string }
+
+const inplaceName = /^[\p{L}\p{Nl}_$][\p{L}\p{Nl}\p{M}\p{N}\p{Pc}$]*$/u;
+
+// One change after another as a single one. The second names places of the text between them.
+export function composeInplace(text: string, first: readonly InplaceEdit[], second: readonly InplaceEdit[]): InplaceEdit[] {
+	type Piece = { text: string; from?: number };
+	let pieces: Piece[] = [], at = 0;
+	for (const edit of [...first].sort((a, b) => a.start - b.start)) {
+		if (edit.start > at) pieces.push({ text: text.slice(at, edit.start), from: at });
+		if (edit.text) pieces.push({ text: edit.text });
+		at = edit.end;
+	}
+	if (at < text.length) pieces.push({ text: text.slice(at), from: at });
+	for (const edit of [...second].sort((a, b) => b.start - a.start || b.end - a.end)) {
+		const next: Piece[] = []; let place = 0, put = false;
+		for (const piece of pieces) {
+			const end = place + piece.text.length, before = Math.max(0, Math.min(piece.text.length, edit.start - place)), after = Math.max(0, Math.min(piece.text.length, edit.end - place));
+			if (before > 0) next.push({ ...piece, text: piece.text.slice(0, before) });
+			if (!put && end >= edit.start) { if (edit.text) next.push({ text: edit.text }); put = true; }
+			if (after < piece.text.length) next.push({ text: piece.text.slice(after), ...piece.from === undefined ? {} : { from: piece.from + after } });
+			place = end;
+		}
+		if (!put && edit.text) next.push({ text: edit.text });
+		pieces = next;
+	}
+	const edits: InplaceEdit[] = []; let before = 0, fresh = '';
+	const close = (start: number) => { if (fresh || start > before) edits.push({ start: before, end: start, text: fresh }); fresh = ''; };
+	for (const piece of pieces) { if (piece.from === undefined) { fresh += piece.text; continue; } close(piece.from); before = piece.from + piece.text.length; }
+	close(text.length);
+	return edits.filter(edit => edit.text !== text.slice(edit.start, edit.end));
+}
+
+const inplaceSigns = { gear: '  ', rename: '  //  ≡ ', delegate: ' Delegate ' } as const;
+
+export interface InplaceSession { answer: Promise<InplaceAnswer>; readonly kind?: string; again(): void; accept(): void; cancel(): void }
+/** Writes the change into the editor and lets the name be typed there. Every place of the name follows. */
+export function startInplace(editor: ICodeEditor, request: InplaceRequest, root: HTMLElement): InplaceSession {
+	const model = editor.getModel()!, document = root.ownerDocument, view = document.defaultView!, text = model.getValue(), version = model.getAlternativeVersionId(), selections = editor.getSelections() ?? [], scroll = { top: editor.getScrollTop(), left: editor.getScrollLeft() };
+	const range = (start: number, end: number) => { const from = model.getPositionAt(start), to = model.getPositionAt(end); return { startLineNumber: from.lineNumber, startColumn: from.column, endLineNumber: to.lineNumber, endColumn: to.column }; };
+	const drops: { dispose(): void }[] = [], first = request.names[request.primary];
+	let settle!: (answer: InplaceAnswer) => void, finished = false, own = 0, timer: ReturnType<typeof setTimeout> | undefined;
+	const answer = new Promise<InplaceAnswer>(resolve => { settle = resolve; });
+	const write = (edits: { range: ReturnType<typeof range>; text: string }[]) => { if (!edits.length) return; own++; try { editor.executeEdits('rocketbrain.inplace', edits.map(edit => ({ ...edit, forceMoveMarkers: false }))); } finally { own--; } };
+
+	// Completion and the marks of the editor would stand in the way of the name.
+	const raw = editor.getRawOptions?.() ?? {}, quiet = { quickSuggestions: false, suggestOnTriggerCharacters: false, wordBasedSuggestions: 'off', occurrencesHighlight: 'off', selectionHighlight: false, parameterHints: { enabled: false } } as const;
+	const loud = Object.fromEntries(Object.keys(quiet).map(key => [key, (raw as Record<string, unknown>)[key] ?? (key === 'parameterHints' ? { enabled: true } : key === 'occurrencesHighlight' ? 'singleFile' : key === 'wordBasedSuggestions' ? 'matchingDocuments' : true)]));
+	editor.updateOptions(quiet as Parameters<ICodeEditor['updateOptions']>[0]); drops.push({ dispose: () => editor.updateOptions(loud as Parameters<ICodeEditor['updateOptions']>[0]) });
+
+	editor.pushUndoStop(); write(request.edits.map(edit => ({ range: range(edit.start, edit.end), text: edit.text })));
+	// 0: what is typed at either end belongs to the place. 1: it doesn't.
+	const mark = (description: string, className: string, stickiness: 0 | 1, more = {}) => ({ description, className, stickiness, ...more });
+	const places = editor.createDecorationsCollection(request.names.map(([start, end], index) => ({ range: range(start, end), options: index === request.primary
+		? mark('rocketbrain-inplace', 'rb-inplace-name', 0, request.sign ? { showIfCollapsed: true, after: { content: inplaceSigns[request.sign], inlineClassName: `rb-inplace-sign rb-inplace-${request.sign}`, inlineClassNameAffectsLetterSpacing: true, attachedData: 'rocketbrain-inplace', cursorStops: 3 } } : { showIfCollapsed: true })
+		: mark('rocketbrain-inplace-other', 'rb-inplace-other', 0) })) as Parameters<ICodeEditor['createDecorationsCollection']>[0]);
+	const others = editor.createDecorationsCollection([...(request.marks ?? []).map(([start, end]) => ({ range: range(start, end), options: mark('rocketbrain-inplace-new', 'rb-inplace-new', 1) })),
+		...request.balloon ? [{ range: range(...request.balloon), options: mark('rocketbrain-inplace-declaration', '', 1) }] : []] as Parameters<ICodeEditor['createDecorationsCollection']>[0]);
+	drops.push({ dispose: () => { places.clear(); others.clear(); } });
+	const at = (index: number) => places.getRange(index), primary = () => at(request.primary), name = () => { const place = primary(); return place ? model.getValueInRange(place) : ''; };
+	const place = primary(); if (place) { editor.setSelection(place); editor.revealRangeInCenterIfOutsideViewport?.(place); }
+
+	// ----- Options that are words in the text
+	const options = (request.options ?? []).map(option => ({ ...option, on: false, was: '', marks: undefined as ReturnType<ICodeEditor['createDecorationsCollection']> | undefined }));
+	for (const option of options) if (option.start !== undefined && option.end !== undefined) option.marks = editor.createDecorationsCollection([{ range: range(option.start, option.end), options: { description: 'rocketbrain-inplace-option', stickiness: 1 } }]);
+	const turn = (option: typeof options[number], on: boolean) => {
+		if (option.off || option.on === on) return;
+		option.on = on;
+		const spot = option.marks?.getRange(0); if (!spot) return;
+		const before = model.getValueInRange(spot), next = on ? option.text ?? '' : option.was, start = model.getOffsetAt({ lineNumber: spot.startLineNumber, column: spot.startColumn });
+		if (on) option.was = before;
+		write([{ range: spot, text: next }]); option.marks!.set([{ range: range(start, start + next.length), options: { description: 'rocketbrain-inplace-option', stickiness: 1 } }]);
+		draw();
+	};
+	drops.push({ dispose: () => { for (const option of options) option.marks?.clear(); } });
+
+	// ----- What stands around the name
+	const widgets: { widget: IContentWidget; node: HTMLElement }[] = [];
+	const put = (id: string, node: HTMLElement, position: () => { lineNumber: number; column: number } | undefined, preference: (0 | 1 | 2)[]) => {
+		// Keys and clicks of the small windows are theirs.
+		node.addEventListener('mousedown', event => event.stopPropagation());
+		const widget: IContentWidget = { allowEditorOverflow: true, suppressMouseDown: true, getId: () => `rocketbrain.inplace.${id}`, getDomNode: () => node, getPosition: () => { const where = position(); return where ? { position: where, preference } as ReturnType<IContentWidget['getPosition']> : null; } };
+		editor.addContentWidget(widget); const item = { widget, node }; widgets.push(item); return item;
+	};
+	const drop = (item: typeof widgets[number] | undefined) => { const index = item ? widgets.indexOf(item) : -1; if (index >= 0) { widgets.splice(index, 1); editor.removeContentWidget(item!.widget); } };
+	const startOf = () => { const now = primary(); return now ? { lineNumber: now.startLineNumber, column: now.startColumn } : undefined; };
+
+	const list = gitPart(document, 'div', 'rb-inplace-list'), rows = gitPart(document, 'div', 'rb-inplace-rows'); let chosen = -1, typed = false;
+	rows.setAttribute('role', 'listbox'); rows.setAttribute('aria-label', 'Names'); list.append(rows);
+	if (request.hint) { const foot = gitPart(document, 'div', 'rb-inplace-hint'), more = gitPart(document, 'span', 'codicon codicon-kebab-vertical'); more.setAttribute('aria-hidden', 'true'); foot.append(gitPart(document, 'span', '', request.hint), more); list.append(foot); }
+	const shown = () => { const now = name(); return (request.choices ?? []).filter(choice => !typed || choice.toLowerCase().startsWith(now.toLowerCase())); };
+	const write1 = (value: string) => { const now = primary(); if (!now) return; write([{ range: now, text: value }]); follow(); const next = primary(); if (next) editor.setPosition({ lineNumber: next.endLineNumber, column: next.endColumn }); };
+	function draw(): void {
+		const all = shown(); if (chosen >= all.length) chosen = all.length - 1;
+		rows.replaceChildren(...all.map((choice, index) => { const row = gitPart(document, 'div', `rb-inplace-row${index === chosen ? ' rb-selected' : ''}`, choice); row.setAttribute('role', 'option'); row.setAttribute('aria-selected', String(index === chosen)); row.addEventListener('click', () => { chosen = index; write1(choice); draw(); editor.focus(); }); return row; }));
+		list.hidden = !all.length && !request.hint; if (words) words.textContent = balloonText();
+		for (const item of widgets) editor.layoutContentWidget(item.widget);
+	}
+	const balloonText = () => { const spot = others.getRange(others.length - 1); return spot ? model.getValueInRange(spot).replace(/\s+/gu, ' ').trim() : ''; };
+	const words = request.balloon ? gitPart(document, 'div', 'rb-inplace-code') : undefined;
+	if (words) {
+		const balloon = gitPart(document, 'div', 'rb-inplace-balloon'); balloon.append(words);
+		for (const option of options) balloon.append(checkOf(option));
+		put('balloon', balloon, startOf, [1, 2]);
+	}
+	put('list', list, startOf, [2, 1]);
+
+	let panel: typeof widgets[number] | undefined;
+	function checkOf(option: typeof options[number]): HTMLElement {
+		const { row, input } = gitChoice(document, 'checkbox', option.label, option.on); input.disabled = option.off === true;
+		input.addEventListener('change', () => { if (option.again) void finish('option', option.id); else turn(option, input.checked); });
+		return row;
+	}
+	const closePanel = (focus = true) => { drop(panel); panel = undefined; if (focus) editor.focus(); };
+	const openPanel = () => {
+		if (finished || request.balloon) return;
+		// The chip is an option of its own.
+		if (request.sign === 'delegate') { const [only] = options; if (only && !only.off) void finish('option', only.id); return; }
+		if (!options.length && !request.link) return; if (panel) { closePanel(); return; }
+		const box = gitPart(document, 'div', 'rb-inplace-options'); box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', 'Options'); box.append(...options.map(checkOf));
+		if (request.link) { const line = gitPart(document, 'div', 'rb-inplace-more'), link = gitPart(document, 'button', 'rb-link-button', request.link.label); link.type = 'button'; link.addEventListener('click', () => void finish('more')); line.append(link, ...request.link.key ? [gitPart(document, 'span', 'rb-inplace-key', request.link.key)] : []); box.append(line); }
+		box.addEventListener('keydown', event => { if (event.key === 'Escape') closePanel(); else if (event.key === 'Enter' && !(event.target as HTMLElement).matches('button')) void finish('done'); else { event.stopPropagation(); return; } event.preventDefault(); event.stopPropagation(); });
+		const end = () => { const now = primary(); return now ? { lineNumber: now.endLineNumber, column: now.endColumn } : undefined; };
+		panel = put('options', box, end, [2, 1]); view.setTimeout(() => box.querySelector<HTMLElement>('input:not(:disabled), button')?.focus());
+	};
+
+	// ----- Typing
+	function follow(): void {
+		if (timer !== undefined) { clearTimeout(timer); timer = undefined; }
+		const now = name(), edits = request.names.flatMap((_, index) => { const spot = index === request.primary ? undefined : at(index); return spot && model.getValueInRange(spot) !== now ? [{ range: spot, text: now }] : []; });
+		write(edits);
+	}
+	const inside = (change: { startLineNumber: number; startColumn: number; endLineNumber: number; endColumn: number }) => { const now = primary(); return !!now && change.startLineNumber === now.startLineNumber && change.endLineNumber <= now.endLineNumber && change.startColumn >= now.startColumn - 1; };
+	drops.push(editor.onDidChangeModelContent(event => {
+		if (own || finished) return;
+		if (event.isFlush) { void leave({ action: 'cancel', name: '', options: [] }, false); return; }
+		if (event.isUndoing || event.isRedoing) { if (model.getAlternativeVersionId() === version) void leave({ action: 'cancel', name: '', options: [] }, false); else draw(); return; }
+		typed = true; chosen = -1;
+		// What is typed elsewhere ends it, with the name as it stands.
+		if (!event.changes.every(change => inside(change.range))) { void leave({ action: 'done', name: name(), options: on() }, false); return; }
+		draw(); if (timer !== undefined) clearTimeout(timer); timer = setTimeout(() => { timer = undefined; if (!finished) { follow(); draw(); } }, 0);
+	}));
+	drops.push(editor.onDidChangeModel(() => void leave({ action: 'done', name: name(), options: on() }, false)));
+	drops.push(editor.onMouseDown((event: IEditorMouseEvent) => {
+		const detail = (event.target as { detail?: { injectedText?: { options?: { attachedData?: unknown } } } }).detail;
+		if (detail?.injectedText?.options?.attachedData === 'rocketbrain-inplace') { event.event.preventDefault(); if (request.sign !== 'rename') openPanel(); } else if (panel) closePanel(false);
+	}));
+	drops.push(editor.onKeyDown(event => {
+		const { key, altKey, shiftKey, ctrlKey, metaKey, isComposing } = event.browserEvent, plain = !altKey && !ctrlKey && !metaKey; if (isComposing || finished) return;
+		if ((key === 'Enter' || key === 'Tab') && plain && !shiftKey) void finish('done');
+		else if (key === 'Escape' && plain) void finish('cancel');
+		else if ((key === 'ArrowDown' || key === 'ArrowUp') && plain && !shiftKey && shown().length) { const all = shown(); chosen = chosen < 0 ? key === 'ArrowDown' ? all[0] === name() && all.length > 1 ? 1 : 0 : all.length - 1 : (chosen + (key === 'ArrowDown' ? 1 : -1) + all.length) % all.length; const keep = typed; write1(all[chosen]); typed = keep; draw(); }
+		else if (altKey && shiftKey && !ctrlKey && event.browserEvent.code === 'KeyO') openPanel();
+		else return;
+		event.preventDefault(); event.stopPropagation();
+	}));
+
+	const on = () => options.filter(option => option.on).map(option => option.id);
+	const rewind = async () => {
+		own++; try {
+			for (let step = 0; model.getAlternativeVersionId() !== version && model.canUndo() && step < 1000; step++) await model.undo();
+			if (model.getValue() !== text) editor.executeEdits('rocketbrain.inplace', [{ range: model.getFullModelRange(), text }]);
+		} finally { own--; }
+	};
+	const clear = () => { finished = true; if (timer !== undefined) clearTimeout(timer); for (const item of [...widgets]) drop(item); panel = undefined; for (const item of drops.splice(0)) item.dispose(); };
+	// The text stays as it is.
+	const leave = async (value: InplaceAnswer, focus = true) => { if (finished) return; clear(); if (focus) editor.focus(); settle(value); };
+	const finish = async (action: InplaceAnswer['action'], changed?: string) => {
+		if (finished) return; follow();
+		const now = name(), chosenOptions = options.filter(option => option.on), good = inplaceName.test(now), keeps = action === 'done' && good && !request.back;
+		// The same change once more, now with the words that were chosen, so that one Undo takes all of it back.
+		const second: InplaceEdit[] = [...request.names.map(([start, end]) => ({ start, end, text: now })), ...chosenOptions.filter(option => option.start !== undefined && !option.again).map(option => ({ start: option.start!, end: option.end!, text: option.text ?? '' }))];
+		clear(); await rewind();
+		if (keeps) {
+			const edits = composeInplace(text, request.edits, second);
+			editor.pushUndoStop(); editor.executeEdits('rocketbrain.refactoring', edits.map(edit => ({ range: range(edit.start, edit.end), text: edit.text }))); editor.pushUndoStop();
+			const to = request.names[request.caret ?? request.primary], moved = second.filter(edit => edit.start < to[0] || edit.start === to[0] && edit.end === to[0]).reduce((sum, edit) => sum + edit.text.length - (edit.end - edit.start), 0);
+			const spot = model.getPositionAt(to[0] + moved + (request.caret === undefined ? now.length : 0)); editor.setPosition(spot); editor.revealPositionInCenterIfOutsideViewport?.(spot);
+		} else { if (selections.length) editor.setSelections(selections); editor.setScrollTop(scroll.top); editor.setScrollLeft(scroll.left); }
+		if (action !== 'more') editor.focus();
+		settle({ action: action === 'done' && !good ? 'cancel' : action, name: now, options: chosenOptions.map(option => option.id), ...changed ? { changed } : {} });
+	};
+	for (const [index, option] of options.entries()) if (request.options![index].on && !option.off) { if (option.again) option.on = true; else turn(option, true); }
+	draw(); editor.focus(); void first;
+	return { answer, kind: request.kind, again: () => { if (request.window) void finish('more'); else openPanel(); }, accept: () => void finish('done'), cancel: () => void finish('cancel') };
+}
+
+// ----- The window
+
+export interface RefactorOption { id: string; label: string; off?: boolean }
+export type RefactorItem =
+	| { kind: 'label'; text: string; strong?: boolean; width?: number; below?: string }
+	| { kind: 'field'; id: string; label?: string; value: string; code?: boolean; fixed?: boolean; off?: boolean; names?: string[]; more?: boolean; width?: number; beside?: number }
+	| { kind: 'list'; id: string; label?: string; value: string; options: RefactorOption[]; off?: boolean; more?: boolean; width?: number; beside?: number }
+	| { kind: 'check'; id: string; label: string; on?: boolean; off?: boolean; indent?: number; wide?: boolean }
+	| { kind: 'radio'; id: string; label?: string; value: string; options: RefactorOption[]; row?: boolean; line?: boolean }
+	| { kind: 'line'; text: string }
+	| { kind: 'row'; items: RefactorItem[]; gap?: number }
+	| { kind: 'tabs'; tabs: { label: string; items: RefactorItem[] }[]; height: number }
+	| { kind: 'parameters'; id: string; rows: RefactorParameter[] }
+	| { kind: 'types'; id: string; label: string; rows: string[] }
+	| { kind: 'slots'; id: string; rows: { from: number; type: string; types?: string[]; name: string; on: boolean; fixed?: boolean }[]; height: number }
+	| { kind: 'code'; id: string; height: number };
+export interface RefactorParameter { from: number; type: string; name: string; value?: string }
+export interface RefactorWindowRequest { title: string; width: number; items: RefactorItem[]; ok?: string; preview?: boolean | 'off'; focus?: string; check?: string; token?: string }
+export interface RefactorWindowAnswer { action: 'refactor' | 'preview'; values: Record<string, unknown> }
+// What the extension says about the values: the text of the preview, what is missing, and what can't be chosen now.
+export interface RefactorWindowState { code?: string; error?: string; block?: boolean; off?: string[] }
+export interface RefactorWindowHost { readonly root: HTMLElement; closeDialog: (() => void) | undefined; focusBack?(previous: HTMLElement | null): void; run(command: string, ...args: unknown[]): Promise<unknown> }
+
+const javaWords = new Set('abstract boolean byte char class default double enum extends final float implements import int interface long native new null package private protected public record return sealed short static strictfp super synchronized this throw throws transient var void volatile while true false'.split(' '));
+/** The words of Java in their own color. */
+export function refactorCode(document: Document, text: string): (HTMLElement | Text)[] {
+	return text.split(/([\p{L}_$][\p{L}\p{N}_$]*)/u).filter(Boolean).map(part => javaWords.has(part) ? gitPart(document, 'span', 'rb-sql-preview-keyword', part) : document.createTextNode(part));
+}
+export function validRefactorWindow(request: RefactorWindowRequest | undefined): request is RefactorWindowRequest {
+	return !!request && typeof request.title === 'string' && Number.isFinite(request.width) && Array.isArray(request.items) && request.items.length > 0 && request.items.length < 60;
+}
+
+export function showRefactorWindow(outer: RefactorWindowHost, request: RefactorWindowRequest): Promise<RefactorWindowAnswer | undefined> {
+	if (outer.closeDialog) return Promise.resolve(undefined);
+	const host: GitDialogHost = { root: outer.root, get closeDialog() { return outer.closeDialog; }, set closeDialog(value) { outer.closeDialog = value; }, focusBack: outer.focusBack, menu: () => undefined, pickFile: () => Promise.resolve(undefined), pickFolder: () => Promise.resolve(undefined) };
+	const document = outer.root.ownerDocument, view = document.defaultView!;
+	return gitDialog<RefactorWindowAnswer>(host, { title: request.title, width: request.width, ok: request.ok ?? 'Refactor', help: true }, (body, frame) => {
+		const read = new Map<string, () => unknown>(), off = new Map<string, (value: boolean) => void>(), focus = new Map<string, HTMLElement>(), codes: HTMLElement[] = [];
+		let preview: HTMLButtonElement | undefined, asked = 0, waiting: ReturnType<typeof setTimeout> | undefined;
+		const values = () => Object.fromEntries([...read].map(([id, value]) => [id, value()]));
+		const tell = (state: RefactorWindowState | undefined) => {
+			if (state?.code !== undefined) for (const code of codes) code.replaceChildren(...refactorCode(document, state.code));
+			frame.say(state?.error || undefined); frame.accept.disabled = state?.block === true; if (preview) preview.disabled = request.preview === 'off' || state?.block === true;
+			for (const [id, set] of off) set(state?.off?.includes(id) === true);
+		};
+		const ask = async () => { waiting = undefined; if (!request.check) return; const number = ++asked, state = await outer.run(request.check, request.token, values()).catch(() => undefined) as RefactorWindowState | undefined; if (number === asked && body.isConnected) tell(state); };
+		// One question for all that changes at once.
+		const changed = () => { if (waiting === undefined) waiting = view.setTimeout(() => void ask(), 0) as unknown as ReturnType<typeof setTimeout>; };
+		const width = (element: HTMLElement, value: number | undefined) => { if (value) { element.style.width = `${value}px`; element.style.flex = `0 0 ${value}px`; } return element; };
+		const more = (control: HTMLElement) => { const box = gitPart(document, 'div', 'rb-pd-browse'), button = gitPart(document, 'button', 'rb-dialog-button rb-pd-more', '…'); button.type = 'button'; button.disabled = true; button.setAttribute('aria-label', 'Browse'); box.append(control, button); return box; };
+		const named = (label: string | undefined, control: HTMLElement, beside: number | undefined) => {
+			if (!label) return control;
+			const box = gitPart(document, 'label', beside ? 'rb-rf-beside' : 'rb-rf-field'), caption = gitPart(document, 'span', 'rb-rf-caption', label); if (beside) width(caption, beside); box.append(caption, control); return box;
+		};
+		const listOf = (options: readonly RefactorOption[], value: string, label: string) => { const select = gitPart(document, 'select', 'rb-dialog-input'); select.setAttribute('aria-label', label); select.append(...options.map(option => { const item = gitPart(document, 'option', '', option.label); item.value = option.id; item.disabled = option.off === true; return item; })); select.value = value; select.addEventListener('change', changed); return select; };
+		const textOf = (value: string, label: string, code = false) => { const input = gitPart(document, 'input', `rb-dialog-input${code ? ' rb-rf-mono' : ''}`); input.type = 'text'; input.spellcheck = false; input.value = value; input.setAttribute('aria-label', label); input.addEventListener('input', changed); return input; };
+		const tools = (buttons: [string, string, string, () => void][]) => {
+			const bar = gitPart(document, 'div', 'rb-rf-tools'), made = buttons.map(([icon, label, key, run]) => { const button = gitButton(document, icon, key ? `${label} ${key}` : label, () => run()); button.setAttribute('aria-label', label); return button; });
+			bar.append(...made); return { bar, made };
+		};
+
+		// Parameters of a method: text until a row is chosen, then its type and its name.
+		const parameters = (item: Extract<RefactorItem, { kind: 'parameters' }>) => {
+			const box = gitPart(document, 'div', 'rb-rf-list'), rows = item.rows.map(row => ({ ...row })), list = gitPart(document, 'div', 'rb-rf-rows'); let current = -1, next = 0;
+			list.tabIndex = 0; list.setAttribute('role', 'listbox'); list.setAttribute('aria-label', 'Parameters');
+			const select = (index: number, field: 'type' | 'name' = 'name') => { current = Math.max(-1, Math.min(rows.length - 1, index)); show(); list.querySelector<HTMLInputElement>(`.rb-rf-open input[data-part="${field}"]`)?.select(); if (current < 0) list.focus(); else list.querySelector('.rb-rf-open')?.scrollIntoView?.({ block: 'nearest' }); };
+			const add = () => { let name = 'param'; while (rows.some(row => row.name === name)) name = `param${++next}`; rows.splice(current < 0 ? rows.length : current + 1, 0, { from: -1, type: '', name, value: '' }); changed(); select(current < 0 ? rows.length - 1 : current + 1, 'type'); };
+			const remove = () => { if (current < 0) return; rows.splice(current, 1); changed(); select(Math.min(current, rows.length - 1)); };
+			const move = (step: number) => { const to = current + step; if (current < 0 || to < 0 || to >= rows.length) return; const [row] = rows.splice(current, 1); rows.splice(to, 0, row); changed(); select(to); };
+			const { bar, made } = tools([['add', 'Add', 'Alt+Insert', add], ['remove', 'Remove', 'Alt+Delete', remove], ['arrow-up', 'Up', 'Alt+Up', () => move(-1)], ['arrow-down', 'Down', 'Alt+Down', () => move(1)]]);
+			const spread = gitPart(document, 'button', 'rb-rf-spread', 'Propagate Parameters…'); spread.type = 'button'; spread.disabled = true; bar.append(spread);
+			const show = () => {
+				const wide = Math.max(0, ...rows.map(row => row.type.length)) + 1;
+				made[1].disabled = current < 0; made[2].disabled = current <= 0; made[3].disabled = current < 0 || current === rows.length - 1;
+				list.replaceChildren(...rows.map((row, index) => {
+					const line = gitPart(document, 'div', `rb-rf-row${index === current ? ' rb-rf-open' : ''}`); line.setAttribute('role', 'option'); line.setAttribute('aria-selected', String(index === current));
+					if (index !== current) { const type = gitPart(document, 'span', 'rb-rf-type'); type.style.width = `${wide}ch`; type.append(...refactorCode(document, row.type)); line.append(type, gitPart(document, 'span', '', row.name)); line.addEventListener('mousedown', event => { event.preventDefault(); select(index); }); return line; }
+					const part = (label: string, key: 'type' | 'name' | 'value') => { const input = textOf(row[key] ?? '', label, true); input.dataset.part = key; input.addEventListener('input', () => { row[key] = input.value; }); return named(label, input, undefined); };
+					const any = gitChoice(document, 'checkbox', 'Use Any Var', false); any.input.disabled = true; any.row.title = 'Put a variable of this type into the calls';
+					line.append(part('Type:', 'type'), part('Name:', 'name'), ...row.from < 0 ? [part('Default value:', 'value'), any.row] : []); return line;
+				}));
+			};
+			box.addEventListener('keydown', event => {
+				const keys: Record<string, () => void> = { 'alt+Insert': add, 'alt+Delete': remove, 'alt+ArrowUp': () => move(-1), 'alt+ArrowDown': () => move(1), ArrowUp: () => select(Math.max(0, current - 1)), ArrowDown: () => select(current + 1) };
+				const run = event.ctrlKey || event.shiftKey ? undefined : keys[(event.altKey ? 'alt+' : '') + event.key]; if (!run) return; event.preventDefault(); event.stopPropagation(); run();
+			});
+			box.append(bar, list); show(); read.set(item.id, () => rows.map(row => ({ ...row, type: row.type.trim(), name: row.name.trim() }))); focus.set(item.id, list); return box;
+		};
+		// Exceptions: one type in a line.
+		const typesOf = (item: Extract<RefactorItem, { kind: 'types' }>) => {
+			const box = gitPart(document, 'div', 'rb-rf-list'), rows = [...item.rows], list = gitPart(document, 'div', 'rb-rf-rows'); let current = rows.length ? 0 : -1; list.tabIndex = 0;
+			const select = (index: number) => { current = Math.max(-1, Math.min(rows.length - 1, index)); show(); list.querySelectorAll('input')[current]?.focus(); };
+			const move = (step: number) => { const to = current + step; if (current < 0 || to < 0 || to >= rows.length) return; [rows[current], rows[to]] = [rows[to], rows[current]]; changed(); select(to); };
+			const add = () => { rows.push(''); changed(); select(rows.length - 1); }, remove = () => { if (current < 0) return; rows.splice(current, 1); changed(); select(Math.min(current, rows.length - 1)); };
+			const { bar, made } = tools([['add', 'Add', 'Alt+Insert', add], ['remove', 'Remove', 'Alt+Delete', remove], ['arrow-up', 'Up', 'Alt+Up', () => move(-1)], ['arrow-down', 'Down', 'Alt+Down', () => move(1)]]);
+			const spread = gitPart(document, 'button', 'rb-rf-spread', 'Propagate Exceptions…'); spread.type = 'button'; spread.disabled = true; bar.append(spread);
+			const press = () => { made[1].disabled = current < 0; made[2].disabled = current <= 0; made[3].disabled = current < 0 || current === rows.length - 1; };
+			const show = () => { press(); list.replaceChildren(...rows.map((row, index) => { const input = textOf(row, item.label, true); input.addEventListener('input', () => { rows[index] = input.value; }); input.addEventListener('focus', () => { current = index; press(); }); return input; })); };
+			box.addEventListener('keydown', event => { const keys: Record<string, () => void> = { Insert: add, Delete: remove, ArrowUp: () => move(-1), ArrowDown: () => move(1) }, run = event.altKey && !event.ctrlKey ? keys[event.key] : undefined; if (!run) return; event.preventDefault(); event.stopPropagation(); run(); });
+			box.append(bar, gitPart(document, 'div', 'rb-rf-head', item.label), list); show(); read.set(item.id, () => rows.map(row => row.trim()).filter(Boolean)); return box;
+		};
+		// What is handed to a new method: which values, of what type and under what name.
+		const slots = (item: Extract<RefactorItem, { kind: 'slots' }>) => {
+			const box = gitPart(document, 'div', 'rb-rf-list'), rows = item.rows.map(row => ({ ...row })), table = gitPart(document, 'table', 'rb-rf-table'), head = gitPart(document, 'thead'), inner = gitPart(document, 'tbody'), line = gitPart(document, 'tr'); let current = -1;
+			line.append(gitPart(document, 'th'), gitPart(document, 'th', '', 'Type'), gitPart(document, 'th', '', 'Name')); head.append(line); table.append(head, inner); box.style.height = `${item.height}px`;
+			const move = (step: number) => { const to = current + step; if (current < 0 || to < 0 || to >= rows.length) return; const [row] = rows.splice(current, 1); rows.splice(to, 0, row); current = to; changed(); show(); };
+			const { bar, made } = tools([['arrow-up', 'Up', 'Alt+Up', () => move(-1)], ['arrow-down', 'Down', 'Alt+Down', () => move(1)]]);
+			const press = () => { made[0].disabled = current <= 0; made[1].disabled = current < 0 || current === rows.length - 1; [...inner.rows].forEach((row, index) => row.classList.toggle('rb-selected', index === current)); };
+			const show = () => {
+				inner.replaceChildren(...rows.map((row, index) => {
+					const tr = gitPart(document, 'tr'), cells = [gitPart(document, 'td'), gitPart(document, 'td'), gitPart(document, 'td')], take = gitPart(document, 'input', 'rb-dialog-choice-input'); take.type = 'checkbox'; take.checked = row.on; take.disabled = row.fixed === true; take.setAttribute('aria-label', `Pass ${row.name}`);
+					take.addEventListener('change', () => { row.on = take.checked; changed(); }); cells[0].append(take);
+					const type = listOf((row.types ?? [row.type]).map(id => ({ id, label: id })), row.type, 'Type'); type.addEventListener('change', () => { row.type = type.value; }); cells[1].append(type);
+					const name = textOf(row.name, 'Name'); name.addEventListener('input', () => { row.name = name.value; }); cells[2].append(name);
+					tr.addEventListener('focusin', () => { current = index; press(); }); tr.addEventListener('mousedown', () => { current = index; press(); }); tr.append(...cells); return tr;
+				})); press();
+			};
+			box.addEventListener('keydown', event => { if (!event.altKey || event.ctrlKey || event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return; event.preventDefault(); event.stopPropagation(); move(event.key === 'ArrowUp' ? -1 : 1); });
+			box.append(bar, table); show(); read.set(item.id, () => rows.map(({ from, type, name, on }) => ({ from, type, name: name.trim(), on }))); return box;
+		};
+		const tabs = (item: Extract<RefactorItem, { kind: 'tabs' }>) => {
+			const box = gitPart(document, 'div', 'rb-rf-tabs'), strip = gitPart(document, 'div', 'rb-rf-strip'), pages = item.tabs.map(tab => { const page = gitPart(document, 'div', 'rb-rf-page'); page.style.height = `${item.height}px`; page.append(...tab.items.map(build)); return page; });
+			strip.setAttribute('role', 'tablist');
+			const choose = (index: number, take = false) => { pages.forEach((page, at) => { page.hidden = at !== index; }); buttons.forEach((button, at) => { button.setAttribute('aria-selected', String(at === index)); button.tabIndex = at === index ? 0 : -1; if (take && at === index) button.focus(); }); };
+			const buttons = item.tabs.map((tab, index) => { const button = gitPart(document, 'button', 'rb-rf-tab', tab.label); button.type = 'button'; button.setAttribute('role', 'tab'); button.addEventListener('click', () => { choose(index); pages[index].querySelector<HTMLElement>('.rb-rf-rows')?.focus(); }); button.addEventListener('keydown', event => { if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return; event.preventDefault(); event.stopPropagation(); choose((index + (event.key === 'ArrowRight' ? 1 : -1) + item.tabs.length) % item.tabs.length, true); }); return button; });
+			strip.append(...buttons); box.append(strip, ...pages); choose(0); return box;
+		};
+		const build = (item: RefactorItem): HTMLElement => {
+			switch (item.kind) {
+				case 'label': { const label = gitPart(document, 'div', `rb-rf-label${item.strong ? ' rb-pd-heading' : ''}`, item.text); return width(label, item.width); }
+				case 'line': return gitPart(document, 'div', 'rb-pd-scope', item.text);
+				case 'field': {
+					const input = textOf(item.value, item.label ?? item.id, item.code); input.readOnly = item.fixed === true; input.disabled = item.off === true; read.set(item.id, () => input.value); focus.set(item.id, input); if (!item.off) off.set(item.id, value => { input.disabled = value; });
+					if (item.names?.length) { const names = gitPart(document, 'datalist'); names.id = `rb-rf-${item.id}`; names.append(...item.names.map(value => { const option = gitPart(document, 'option'); option.value = value; return option; })); input.setAttribute('list', names.id); body.append(names); }
+					return width(named(item.label, item.more ? more(input) : input, item.beside), item.width);
+				}
+				case 'list': { const select = listOf(item.options, item.value, item.label ?? item.id); select.disabled = item.off === true; read.set(item.id, () => select.value); focus.set(item.id, select); if (!item.off) off.set(item.id, value => { select.disabled = value; }); return width(named(item.label, item.more ? more(select) : select, item.beside), item.width); }
+				case 'check': { const { row, input } = gitChoice(document, 'checkbox', item.label, item.on === true); input.disabled = item.off === true; input.addEventListener('change', changed); read.set(item.id, () => input.checked); focus.set(item.id, input); if (!item.off) off.set(item.id, value => { input.disabled = value; }); if (item.indent) row.style.marginLeft = `${item.indent}px`; return row; }
+				case 'radio': {
+					const box = gitPart(document, 'div', `rb-rf-radio${item.row ? ' rb-rf-across' : ''}`), made = item.options.map(option => { const choice = gitChoice(document, 'radio', option.label, option.id === item.value, `rb-rf-${item.id}`); choice.input.disabled = option.off === true; choice.input.addEventListener('change', changed); off.set(`${item.id}.${option.id}`, value => { choice.input.disabled = value || option.off === true; }); return { ...choice, id: option.id }; });
+					box.setAttribute('role', 'radiogroup'); if (item.label) { box.setAttribute('aria-label', item.label); box.append(gitPart(document, 'div', item.line ? 'rb-pd-scope' : 'rb-rf-caption', item.label)); }
+					box.append(...made.map(choice => choice.row)); read.set(item.id, () => made.find(choice => choice.input.checked)?.id); const main = made.find(choice => choice.input.checked)?.input; if (main) focus.set(item.id, main); return box;
+				}
+				case 'row': { const box = gitPart(document, 'div', 'rb-rf-line'); if (item.gap !== undefined) box.style.gap = `${item.gap}px`; box.append(...item.items.map(build)); return box; }
+				case 'tabs': return tabs(item);
+				case 'parameters': return parameters(item);
+				case 'types': return typesOf(item);
+				case 'slots': return slots(item);
+				case 'code': { const code = gitPart(document, 'pre', 'rb-rf-code'); code.tabIndex = 0; code.setAttribute('aria-label', 'Signature Preview'); code.style.height = `${item.height}px`; codes.push(code); return code; }
+			}
+		};
+		frame.dialog.classList.add('rb-rf'); body.classList.add('rb-rf-body'); body.append(...request.items.map(build));
+		if (request.preview) { preview = gitPart(document, 'button', 'rb-dialog-button', 'Preview'); preview.type = 'button'; preview.disabled = request.preview === 'off'; preview.addEventListener('click', () => { if (!preview!.disabled) frame.finish({ action: 'preview', values: values() }); }); frame.accept.after(preview); }
+		changed();
+		const start = request.focus ? focus.get(request.focus) : [...focus.values()].find(element => !(element as HTMLInputElement).disabled);
+		return { focus: start, read: () => ({ action: 'refactor', values: values() }) };
+	});
+}
+
+// ----- Commands
+
+export interface RefactoringWorkbench {
+	readonly root: HTMLElement; dialogs: { closeDialog: (() => void) | undefined; focusBack?(previous: HTMLElement | null): void };
+	run(command: string, ...args: unknown[]): Promise<unknown>; say(error: unknown): void;
+}
+export function connectRefactoring(workbench: RefactoringWorkbench) {
+	const drops: { dispose(): void }[] = []; let session: InplaceSession | undefined;
+	const on = (id: string, run: (accessor: ServicesAccessor, ...args: any[]) => unknown) => drops.push(CommandsRegistry.registerCommand(id, run));
+	const host: RefactorWindowHost = { root: workbench.root, get closeDialog() { return workbench.dialogs.closeDialog; }, set closeDialog(value) { workbench.dialogs.closeDialog = value; }, focusBack: previous => workbench.dialogs.focusBack?.(previous), run: (command, ...args) => workbench.run(command, ...args) };
+	on('rocketbrain.desktop.refactoring.window', (_, request?: RefactorWindowRequest) => { if (!validRefactorWindow(request)) throw new Error('Choose a refactoring.'); return showRefactorWindow(host, request); });
+	on('rocketbrain.desktop.refactoring.inplace', async (accessor, request?: InplaceRequest) => {
+		const editors = accessor.get(ICodeEditorService), editor = editors.getFocusedCodeEditor() ?? editors.getActiveCodeEditor(), model = editor?.getModel();
+		if (!request || !Array.isArray(request.names) || !request.names[request.primary]) throw new Error('Choose a name to write.');
+		if (!editor || !model || model.uri.toString() !== request.uri) return undefined;
+		session?.accept(); const made = session = startInplace(editor, request, workbench.root);
+		try { return await made.answer; } finally { if (session === made) session = undefined; }
+	});
+	// The key of the refactoring pressed once more while its name is written: its window, or its options when it has none. The key of
+	// another one takes the name first.
+	on('rocketbrain.desktop.refactoring.again', async (_, request?: { kind?: string }) => { const now = session; if (!now) return false; if (now.kind === request?.kind) { now.again(); return true; } now.accept(); await now.answer; return false; });
+	// Why something isn't possible, at the caret.
+	on('rocketbrain.desktop.refactoring.hint', (accessor, request?: { message?: string }) => { const service = accessor.get(ICodeEditorService), editor = service.getFocusedCodeEditor() ?? service.getActiveCodeEditor(), position = editor?.getPosition(); if (!editor || !position || typeof request?.message !== 'string') return false; MessageController.get(editor)?.showMessage(request.message, position); return true; });
+	return { dispose() { session?.cancel(); for (const drop of drops.splice(0)) drop.dispose(); } };
+}
+// END ROCKETBRAIN REFACTORING

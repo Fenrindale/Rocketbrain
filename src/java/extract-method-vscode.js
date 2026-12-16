@@ -70,6 +70,7 @@ function createMethodExtraction(vscode,{
 
   let disposed=false;
   const subscriptions=[vscode.commands.registerCommand(COMMAND,async anchor=>{
+    if (java.refactoringWindows) return java.refactoringWindows.run('method');
     try {
       const {document,range}=await selectedExtraction(vscode,anchor);
       if (!saved(document)||!range||range.isEmpty) throw Error('Select complete statements in a saved Java workspace source.');

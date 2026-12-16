@@ -402,4 +402,4 @@ function applyIntention(text, { edits, name = '' }) {
   return [...edits].sort((a, b) => b.start - a.start || b.end - a.end).reduce((result, edit) => result.slice(0, edit.start) + edit.text.replaceAll(NAME, name).replaceAll(CARET, '') + result.slice(edit.end), text);
 }
 
-module.exports = { NAME, CARET, sqlIntentions: orderedIntentions, applyIntention };
+module.exports = { NAME, CARET, Names, sqlIntentions: orderedIntentions, applyIntention };
