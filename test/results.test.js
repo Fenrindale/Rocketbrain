@@ -10,13 +10,13 @@ const { browseQuery } = require('../src/db/grid');
 
 // The rows of a grid menu as text: '(row)' when disabled, 'row | shortcut', '-' for a separator, '# group' for a heading.
 // Changes the result presentation with DataGrip's result toolbar: View as for Table, Tree, Text and Transpose, and the
-// toolbar buttons for Chart, Record View, Show Geo Viewer and Compare Data.
+// toolbar buttons for Chart, Show Geo Viewer and Compare Data. One record in place of the grid has no button there.
 async function showResultAs(page, mode) {
   if (await page.locator('#result-view').inputValue() === mode) return;
   const toolbar = page.getByRole('navigation', { name: 'Result toolbar' });
   const press = name => toolbar.getByRole('button', { name, exact: true }).click();
   if (mode === 'chart') return press('Switch to Chart');
-  if (mode === 'record') return press('Record View');
+  if (mode === 'record') return page.locator('#result-view').evaluate(select => { select.value = 'record'; select.dispatchEvent(new Event('change')); });
   if (mode === 'map') return press('Show Geo Viewer');
   await press('View as');
   const menu = page.getByRole('menu', { name: 'View as' });
@@ -899,7 +899,7 @@ test('actual result Webview renders database values as text and routes history/c
     assert.equal(await page.locator('thead th').nth(1).textContent(), heading);
     assert.equal(await page.locator('tbody td').nth(1).textContent(), attack);
     assert.equal(await page.locator('tbody td.null').textContent(), '<null>');
-    assert.equal(await page.locator('tbody td').nth(3).textContent(), longText);
+    assert.equal(await page.locator('tbody td').nth(3).textContent(), longText.replace('\n', '⏎'));
     assert.equal(await page.locator('tbody td').nth(3).getAttribute('title'), longText);
     assert.equal(await page.locator('#grid img, #grid svg, #source b').count(), 0);
     assert.equal(await page.evaluate(() => window.__xss), undefined);
@@ -1134,14 +1134,14 @@ test('actual result Webview renders database values as text and routes history/c
     assert.equal(await menu.isVisible(), true);
     // A query result offers DataGrip's cell menu without the table editor's Filter by; rows it cannot run are disabled.
     assert.deepEqual(await cellMenuRows(page), ['(Edit | Enter)', 'Show Record View | Ctrl+Shift+Enter',
-      '(Open in Value Editor | Shift+Enter)', '(Show Aggregate View)', '-', '(Revert Selected | Ctrl+Alt+Z)',
+      'Open in Value Editor | Shift+Enter', 'Show Aggregate View', '-', '(Revert Selected | Ctrl+Alt+Z)',
       '(Set Highlighting Language…)', '-', '(Edit as SQL Expression)', '(Set SQL Expression | ›)', '(Load File…)', '-',
       'Copy | Ctrl+C', 'Change Data Extractor (CSV)', 'Copy Aggregation Result (SUM) | Ctrl+Shift+C', '-',
       '(Add Row | Alt+Insert)', '(Delete Row | Ctrl+Y)', '(Clone Row | Ctrl+D)', '-', 'Go To | ›',
       'Full-Text Search… | Ctrl+Alt+Shift+F', 'Export Table to Clipboard', '-', 'Set Local Filter', 'Local Filter By Cell Value',
       '-', 'Quick Documentation | Ctrl+Q']);
     assert.equal(await page.evaluate(() => document.activeElement.textContent), 'Show Record ViewCtrl+Shift+Enter');
-    await page.keyboard.press('ArrowDown');
+    for (let step = 0; step < 3; step++) await page.keyboard.press('ArrowDown');
     assert.equal(await menu.getByRole('menuitem', { name: 'Copy Ctrl+C', exact: true })
       .evaluate(item => item === document.activeElement), true, 'ArrowDown skips the disabled rows');
     await page.keyboard.press('Enter');
@@ -1153,7 +1153,7 @@ test('actual result Webview renders database values as text and routes history/c
     await page.keyboard.press('Escape');
     assert.equal(await menu.isVisible(), false);
     assert.equal(await formula.evaluate(cell => cell === document.activeElement), true);
-    await page.getByRole('navigation', { name: 'Result toolbar' }).getByRole('button', { name: 'Record View', exact: true }).click();
+    await showResultAs(page, 'record');
     assert.match(await page.locator('#result-row-status').textContent(), /Row 1.*1 of 1/);
     await showResultAs(page, 'grid');
     const record = host.history.find(entry => entry.id === firstId);
@@ -2173,7 +2173,7 @@ test('actual result Webview renders database values as text and routes history/c
     await page.locator('#grid [data-result-cell]').first().click();
     await button('Show Options Menu').click();
     const options = page.getByRole('menu', { name: 'Options' });
-    assert.deepEqual(await menuRows(options), ['Show Value Editor | Shift+Enter (disabled)', 'Show Aggregate View (disabled)', '-',
+    assert.deepEqual(await menuRows(options), ['Show Value Editor | Shift+Enter', 'Show Aggregate View', '-',
       'Paste Format › (disabled)', '-', 'Reset View (disabled)', '-', 'View Query', 'Copy Query to Console (disabled)',
       'Copy Query to Clipboard', 'Open Data Views Settings…']);
     await options.getByRole('menuitem', { name: 'View Query', exact: true }).click();
@@ -2218,8 +2218,8 @@ test('actual result Webview renders database values as text and routes history/c
     const overflowed = await menuRows(more);
     assert.ok(overflowed.includes('Record View') && overflowed.at(-1) === 'Show Geo Viewer (disabled)', overflowed.join(', '));
     await more.getByRole('menuitemcheckbox', { name: 'Record View', exact: true }).click();
-    assert.equal(await page.locator('#result-view').inputValue(), 'record');
-    await showResultAs(page, 'grid');
+    assert.equal(await page.locator('#result-side-panel').isVisible(), true);
+    await page.locator('#side-panel-hide').click();
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.waitForFunction(() => document.getElementById('output-toolbar-overflow').hidden);
 
@@ -2852,7 +2852,7 @@ test('actual result Webview renders database values as text and routes history/c
 
     await cell(0, 1).click({ button: 'right' });
     assert.deepEqual(await cellMenuRows(page), ['Edit | Enter', 'Show Record View | Ctrl+Shift+Enter',
-      'Open in Value Editor | Shift+Enter', '(Show Aggregate View)', '-', '(Revert Selected | Ctrl+Alt+Z)',
+      'Open in Value Editor | Shift+Enter', 'Show Aggregate View', '-', '(Revert Selected | Ctrl+Alt+Z)',
       '(Set Highlighting Language…)', '-', 'Edit as SQL Expression', 'Set SQL Expression | ›', '(Load File…)', '-',
       'Copy | Ctrl+C', 'Change Data Extractor (CSV)', 'Copy Aggregation Result (SUM) | Ctrl+Shift+C', '-',
       'Add Row | Alt+Insert', 'Delete Row | Ctrl+Y', 'Clone Row | Ctrl+D', '-', 'Go To | ›', 'Filter by | ›',

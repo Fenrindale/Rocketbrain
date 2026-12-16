@@ -66,7 +66,7 @@
       typeof item[0] === 'string' && item[1] && Array.isArray(item[1].where) && Array.isArray(item[1].order)) : []);
   let localFilterPopup;
   const charts = new Map();
-  const dockedCharts = new Map(), dockedPanels = new Map();
+  const dockedCharts = new Map(), dockedPanels = new Map(), wrongValues = new Map();
   let recordPanel, chartPanel, chartPanelBody, gridWorkspace;
   const maps = new Map();
   const statementChoices = new Map();
@@ -468,10 +468,7 @@
     });
     move(grid, 'result-local-filter-toggle', 'Table Result Local Filter', '▽');
     tool(grid, 'output-record', 'Record View', '▣', () => {
-      // Record View shows the current cell's row, like the cell menu's Show Record View.
-      if (mode() === 'record') setMode('grid');
-      else if (gridTabCell?.isConnected && !$('view-cell-record').disabled) viewCellRecord(gridTabCell);
-      else setMode('record');
+      toggleSidePanel();
     }, { pressed: true });
     tool(grid, 'output-coloring', 'Table Coloring Options', '◐', (event, button) => openColoringMenu(button), { popup: true });
     tool(grid, 'output-geo', 'Show Geo Viewer', '◎', () => toggleMode('map'), { pressed: true });
@@ -620,6 +617,7 @@
     const added = new Set(rows.filter(row => row.inserted).map(row => row.rowId));
     item.inserts = item.inserts.filter(row => !added.has(row.id));
     for (const row of rows) if (!row.inserted) item.deletes.add(row.rowId);
+    for (const row of rows) dropWrongValues(record, row.rowId, row.inserted);
     changed(record, selectedCells.get(record.id));
   }
   function selectedRowDelete() {
@@ -627,10 +625,10 @@
     return row?.querySelector('button[aria-label^="Delete "]');
   }
   // DML Preview stands in the middle of the page. Its Submit has the focus when it opens.
-  let shownReview;
-  function placeReviewPanel(record) {
-    if (shownReview === record.review.reviewId || $('apply').disabled) return;
-    shownReview = record.review.reviewId;
+  let shownReview, wrongPreview;
+  function placeReviewPanel(review) {
+    if (shownReview === review.reviewId || $('apply').disabled) return;
+    shownReview = review.reviewId;
     queueMicrotask(() => { if (!$('review-panel').hidden && !$('apply').disabled) $('apply').focus({ preventScroll: true }); });
   }
   function outputClientRecord() {
@@ -841,7 +839,7 @@
     if (liveTable) syncTableTransaction(record);
     set('output-ddl', Boolean(record?.canOpenTableDdl && record.state === 'done' && !record.editBusy));
     set('output-find', ready && mode === 'grid' && Boolean($('grid').querySelector('tbody tr:not([hidden]) td:not(.row-number)')));
-    set('output-record', ready && available('record') && Boolean(result.rows.length), mode === 'record');
+    set('output-record', ready, sideOpen(record));
     set('output-coloring', ready);
     set('output-geo', available('map'), mode === 'map');
     set('output-compare', ready);
@@ -986,7 +984,8 @@
     menu.style.left = Math.max(4, Math.min(rect.left, innerWidth - menu.offsetWidth - 4)) + 'px';
     const below = rect.bottom + 2, above = rect.top - menu.offsetHeight - 2;
     menu.style.top = (below + menu.offsetHeight <= innerHeight - 4 || above < 4 ? Math.max(4, Math.min(below, innerHeight - menu.offsetHeight - 4)) : above) + 'px';
-    (menu.querySelector('button[aria-checked="true"]:not(:disabled)') || menu.querySelector('button:not(:disabled)'))?.focus({ preventScroll: true });
+    // A list of choices opens on the chosen one. Rows that are switched on and off are no choice: the first row has the focus.
+    (menu.querySelector('button[role="menuitemradio"][aria-checked="true"]:not(:disabled)') || menu.querySelector('button:not(:disabled)'))?.focus({ preventScroll: true });
   }
   function openViewAsMenu(anchor) {
     const record = current();
@@ -1009,8 +1008,8 @@
     const cell = gridTabCell?.isConnected ? gridTabCell : undefined;
     const sql = Boolean(record.state === 'done' && record.sql?.trim());
     openToolbarMenu(anchor, 'Options', [
-      ['Show Value Editor', { shortcut: 'Shift+Enter', enabled: Boolean(cell && gridExpressionTarget(cell)), action: () => openCellValueEditor(cell) }],
-      ['Show Aggregate View', { enabled: false }],
+      ['Show Value Editor', { shortcut: 'Shift+Enter', enabled: Boolean(cell && (sideTakes(record) || gridExpressionTarget(cell))), action: () => openCellValueEditor(cell) }],
+      ['Show Aggregate View', { enabled: Boolean(cell), action: () => showAggregateView(record) }],
       '-',
       ['Paste Format', { enabled: false, submenu: true }],
       '-',
@@ -1984,7 +1983,7 @@
       vscode.postMessage({ type: 'cancelResultQuery', id: record.id });
     }
   }
-  function changed(record, returnFocus) {
+  function changed(record, returnFocus, draw = render) {
     const item = draft(record); item.revision++; record.review = undefined;
     if (!record.sessionState?.outcomeUnknown) record.editError = undefined;
     const snapshot = localDraftSnapshot(item);
@@ -2003,7 +2002,7 @@
     recoverableDrafts.set(record.id, structuredClone(snapshot));
     vscode.postMessage({ type: 'draftChanged', id: record.id,modelId:record.result.edit.modelId,count: count(item),
       draftRevision: item.revision, localDraft: retained ? snapshot : null });
-    persist(); render(returnFocus);
+    persist(); draw(returnFocus);
   }
   function submitCompletedCellImmediately(record, previousCount, previousRevision) {
     if (!dataEditorPreferences.submitChangesImmediately || previousCount !== 0 ||
@@ -2011,7 +2010,7 @@
         record.editError || record.sessionState?.outcomeUnknown || record.sessionState?.needsReconnect) return;
     const item = draft(record);
     if (item.revision !== previousRevision + 1 || item.pendingRequestId || count(item) !== 1 ||
-        item.inserts.length || item.deletes.size || item.updates.size !== 1) return;
+        item.inserts.length || item.deletes.size || item.updates.size !== 1 || wrongCells(record)) return;
     const values = [...item.updates.values()][0];
     if (Object.keys(values).length !== 1) return;
     send('submitChanges', { changes: changes(item) });
@@ -2293,7 +2292,8 @@
       if (event.key !== 'Enter' && (event.key !== 'F2' || event.shiftKey)) return;
       event.preventDefault();
       event.stopPropagation();
-      if (!event.repeat) edit(event.shiftKey);
+      if (event.repeat) return;
+      if (event.shiftKey && sideTakes(record) && cellPositions.get(td)?.mode === 'grid') openCellValueEditor(td); else edit(event.shiftKey);
     };
     if (!inserted) {
       td.onfocus = () => { const form = bulkForm(record); form.anchorRowId = rowId; form.anchorColumn = column.name; };
@@ -3001,7 +3001,9 @@
     const model = result.edit, item = draft(record), session = record.sessionState || result.state;
     const direct = directEditing(record);
     gridWritable = false;
-    $('edit-tools').hidden = !model; $('edit-status').hidden = !model; $('review-panel').hidden = !model || !record.review;
+    const wrong = Boolean(model && wrongCells(record)), review = wrong ? wrongPreview === record.id && { reviewId: 'wrong values', text: wrongValueList(record) } : record.review;
+    if (!wrong) wrongPreview = undefined;
+    $('edit-tools').hidden = !model; $('edit-status').hidden = !model; $('review-panel').hidden = !model || !review;
     for (const id of ['edit-tools', 'edit-status']) $(id).classList.toggle('direct-editing', direct);
     renderGridError(record);
     if (!model) { $('reload').disabled = !record.externalTable && !(record.canReload && !record.paging); return; }
@@ -3009,7 +3011,7 @@
     const unavailableDraft = record.localDraftUnavailable && record.hasDraft && count(item) === 0;
     const blocked = Boolean(record.editBusy || item.pendingRequestId || record.editExpired || session?.needsReconnect || session?.outcomeUnknown || unavailableDraft || record.draftRecoveryPending);
     const enabled = model.canEdit && !record.readOnly && !blocked;
-    const dirty = count(item) > 0;
+    const dirty = count(item) > 0 || wrong;
     $('enable-edit').hidden = !record.readOnly;
     $('enable-edit').disabled = blocked || !model.canEdit;
     $('restore-browsing').hidden = record.readOnly;
@@ -3021,9 +3023,9 @@
     $('transaction-mode').title = session?.inTransaction
       ? 'Changing mode asks to roll back this session\'s active transaction.'
       : 'Choose automatic commit on Submit or manual Commit and Roll Back.';
-    $('submit-changes').disabled = !enabled || !dirty || cellOpen;
+    $('submit-changes').disabled = !enabled || !dirty || wrong || cellOpen;
     $('submit-commit').hidden = session?.autocommit !== false;
-    $('submit-commit').disabled = !enabled || cellOpen || (!dirty && !session?.inTransaction);
+    $('submit-commit').disabled = !enabled || cellOpen || wrong || (!dirty && !session?.inTransaction);
     $('commit').hidden = $('rollback').hidden = session?.autocommit !== false;
     $('revert-selected').disabled = !enabled || !dirty || cellOpen;
     $('revert-selected').title = 'Revert selected cells or row; use Discard Draft to revert all local edits.';
@@ -3037,7 +3039,7 @@
     $('resume-draft').hidden = !record.draftRecoveryPending || !dirty;
     $('resume-draft').disabled = cellOpen || record.editBusy || Boolean(item.pendingRequestId);
     $('review').disabled = !enabled || !dirty || cellOpen;
-    $('apply').disabled = !enabled || !record.review || cellOpen;
+    $('apply').disabled = !enabled || !record.review || wrong || cellOpen;
     $('commit').disabled = !enabled || dirty || !session?.inTransaction || cellOpen;
     $('rollback').disabled = !enabled || dirty || !session?.inTransaction || cellOpen;
     $('reload').disabled = blocked || dirty && !direct || cellOpen || direct && Boolean(record.paging || !record.canReload);
@@ -3055,9 +3057,9 @@
     if (direct && !(record.draftRecoveryPending || unavailableDraft || record.editError || record.editMessage || model.reason || session?.outcomeUnknown || session?.needsReconnect)) $('edit-status').hidden = true;
     if (session?.outcomeUnknown) $('edit-status').textContent += ' Write outcome unknown. Inspect the server before retrying.';
     if (session?.needsReconnect) $('edit-status').textContent += ' Reconnect this console explicitly; then discard drafts and reload.';
-    if (record.review) {
-      $('review-sql').textContent = record.review.text ?? record.review.statements.map((statement, index) => `${index + 1}. ${statement.sql}\nBound values: ${JSON.stringify(statement.parameters)}\n`).join('\n');
-      placeReviewPanel(record);
+    if (review) {
+      $('review-sql').textContent = review.text ?? review.statements.map((statement, index) => `${index + 1}. ${statement.sql}\nBound values: ${JSON.stringify(statement.parameters)}\n`).join('\n');
+      placeReviewPanel(review);
     }
     return enabled;
   }
@@ -3284,7 +3286,7 @@
         const visible = columnOrder(resultLayout(record)).filter(index => !resultLayout(record).hidden.has(index));
         status = { row: cells.length ? rowNumber(record.result, Number(start.closest('[data-result-row-index]')?.dataset.resultRowIndex)) : 0, column: cells.length ? visible.indexOf(position.column) + 1 : 0,
           cells: cells.length, rows: new Set(cells.map(cell => cell.closest('tr'))).size, aggregator, value: gridAggregates(record).find(([name]) => name === aggregator)[1] ?? missingAggregate,
-          all: centralTable, copy: record.chart?.revision !== undefined && !record.hasDraft };
+          all: centralTable || sideMode, copy: record.chart?.revision !== undefined && !record.hasDraft };
       }
       const text = JSON.stringify(status);
       if (text === gridStatusSent) return;
@@ -3301,6 +3303,416 @@
     else if (message.action === 'all') showAggregateView(record, cellPositions.get(gridTabCell));
     else if (aggregatorNames.includes(message.action)) { aggregator = message.action; reportGridStatus(); }
   }
+
+  // Record, Value and Aggregates of what is selected, beside a table or a query result or under it. The panel is not
+  // drawn anew when the grid is, so what is typed into it keeps the focus and the caret.
+  const sideMode = !centralTable && !inEditorResult, sidePanels = new Map(), sideLeft = new Map(), sideHead = {};
+  const sideSettings = { place: document.body.dataset.sidePlace === 'bottom' ? 'bottom' : 'right', off: new Set((document.body.dataset.sideOff || '').split(' ').filter(name => aggregatorNames.includes(name))) };
+  let sidePanel, sideBody, sideShare = 30, sideHeight = 0, sideWrap = false, sideDrawn, sideAsked = false, sideTyped;
+  if (sideMode) buildSidePanel();
+
+  function buildSidePanel() {
+    const make = (tag, attributes = {}, ...parts) => {
+      const element = document.createElement(tag);
+      for (const [name, value] of Object.entries(attributes)) element.setAttribute(name, value);
+      element.append(...parts);
+      return element;
+    };
+    const tabs = make('nav', { role: 'tablist', 'aria-label': 'Selected cells' });
+    for (const [tab, label] of [['record', 'Record'], ['value', 'Value'], ['aggregates', 'Aggregates']]) {
+      const button = make('button', { type: 'button', role: 'tab', id: 'side-tab-' + tab, 'aria-controls': 'side-panel-body' }, label);
+      button.onclick = () => showSideTab(tab);
+      tabs.append(button);
+      sideHead[tab] = button;
+    }
+    tabs.onkeydown = event => {
+      const step = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
+      if (!step || !plainKey(event)) return;
+      event.preventDefault(); event.stopPropagation();
+      const names = ['record', 'value', 'aggregates'], next = names[(names.indexOf(sideFor(current()).tab) + step + 3) % 3];
+      showSideTab(next);
+      sideHead[next].focus();
+    };
+    const tool = (name, label, icon, onclick) => {
+      const button = make('button', { type: 'button', id: 'side-panel-' + name, class: 'side-panel-tool', 'data-icon': icon, 'aria-label': label });
+      button.onclick = () => onclick(button);
+      return sideHead[name] = button;
+    };
+    const expression = tool('expression', 'SQL Expression Mode', 'ƒx', () => toggleSideExpression()), wrap = tool('wrap', 'Toggle Soft-Wrap', '↩', () => {
+      sideWrap = !sideWrap;
+      renderSidePanel(current());
+    });
+    const options = tool('options', 'Options of the side panel', '⚙', openSideOptions), hide = tool('hide', 'Hide', '×', () => closeSidePanel());
+    for (const button of [expression, wrap, hide]) button.title = button.getAttribute('aria-label');
+    options.setAttribute('aria-haspopup', 'menu');
+    sideHead.line = make('span', { class: 'side-panel-line' });
+    const sash = make('div', { id: 'side-panel-sash' });
+    sideBody = make('div', { id: 'side-panel-body', role: 'tabpanel' });
+    sidePanel = make('aside', { id: 'result-side-panel', 'aria-label': 'Selected cells' }, sash,
+      make('div', { id: 'side-panel-head' }, tabs, expression, wrap, sideHead.line, options, hide), sideBody);
+    sidePanel.hidden = true;
+    const grid = $('grid');
+    gridWorkspace = make('div', { id: 'result-side-workspace' });
+    grid.before(gridWorkspace);
+    gridWorkspace.append(grid, sidePanel);
+    sash.onpointerdown = event => {
+      if (event.button) return;
+      event.preventDefault();
+      sash.setPointerCapture(event.pointerId);
+      sash.onpointermove = move => {
+        const box = gridWorkspace.getBoundingClientRect();
+        if (sideSettings.place === 'bottom') sideHeight = Math.max(60, Math.min(box.height - 90, box.bottom - move.clientY));
+        else sideShare = Math.max(12, Math.min(80, 100 * (box.right - move.clientX) / box.width));
+        placeSidePanel();
+      };
+      sash.onpointerup = sash.onpointercancel = () => { sash.onpointermove = null; };
+    };
+    sidePanel.addEventListener('keydown', event => {
+      if (event.defaultPrevented || event.isComposing) return;
+      if (event.key === 'Escape' && plainKey(event)) {
+        // What was typed stays; the keyboard goes back to the grid.
+        event.preventDefault(); event.stopPropagation();
+        focusGridAgain();
+      } else if (submitShortcut(event)) {
+        const button = $(event.altKey ? 'submit-commit' : 'submit-changes');
+        if (button.hidden || button.disabled) return;
+        event.preventDefault(); event.stopPropagation();
+        if (!event.repeat) button.click();
+      }
+    });
+  }
+
+  function focusGridAgain() {
+    if (gridTabCell?.isConnected) focusGridCell(gridTabCell); else $('grid').focus({ preventScroll: true });
+  }
+  function sideFor(record) {
+    let state = sidePanels.get(record.id);
+    if (!state) {
+      // A statement that is run again keeps the panel of the result it takes the place of.
+      // Which one that is, is known once the rows have arrived.
+      state = { open: false, tab: 'record', two: false, ...sideLeft.get(record.takesPlaceOf) };
+      if (record.result || record.error) sidePanels.set(record.id, state);
+    }
+    return state;
+  }
+  function forgetSidePanels(ids) {
+    for (const [id, state] of sidePanels) if (!ids.has(id)) { sideLeft.set(id, state); sidePanels.delete(id); }
+    for (const id of wrongValues.keys()) if (!ids.has(id)) wrongValues.delete(id);
+    while (sideLeft.size > 20) sideLeft.delete(sideLeft.keys().next().value);
+  }
+  // Results whose changes are reviewed first have an editor of their own; the panel only shows their values.
+  const sideTakes = record => sideMode && Boolean(record?.result) && (!record.result.edit || directEditing(record) || !record.result.edit.canEdit);
+  const sideOpen = record => Boolean(sideMode && record?.result && sideFor(record).open && resultLayout(record).mode === 'grid');
+  function openSidePanel(record, tab, focus = true) {
+    if (!sideMode || !record?.result || current()?.id !== record.id) return;
+    Object.assign(sideFor(record), { open: true, tab });
+    if (resultLayout(record).mode === 'grid') { renderSidePanel(record); syncOutputToolbar(); }
+    else updateResultLayout(layout => { layout.mode = 'grid'; });
+    if (focus) focusSidePanel(record);
+  }
+  function closeSidePanel() {
+    const record = current();
+    if (!record) return;
+    Object.assign(sideFor(record), { open: false, two: false });
+    renderSidePanel(record);
+    syncOutputToolbar();
+    focusGridAgain();
+  }
+  function toggleSidePanel() {
+    if (sideOpen(current())) closeSidePanel(); else openSidePanel(current(), 'record');
+  }
+  function showSideTab(tab) {
+    const record = current();
+    if (record) { sideFor(record).tab = tab; renderSidePanel(record); }
+  }
+  function focusSidePanel(record) {
+    const { tab } = sideFor(record), column = cellPositions.get(gridTabCell)?.column;
+    const field = tab === 'value' ? sideBody.querySelector('textarea')
+      : tab === 'record' ? sideBody.querySelector(`[data-column="${column}"] input`) : undefined;
+    if (!field) return;
+    field.focus({ preventScroll: true });
+    field.setSelectionRange(0, 0);
+    field.scrollIntoView({ block: 'nearest' });
+  }
+  function keepSideSettings() {
+    const record = current();
+    if (record) vscode.postMessage({ type: 'setSidePanel', id: record.id, place: sideSettings.place, off: [...sideSettings.off] });
+    renderSidePanel(record);
+  }
+  function openSideOptions(anchor) {
+    const record = current();
+    if (!record) return;
+    const state = sideFor(record), { place, off } = sideSettings;
+    const rows = [['Move to ' + (place === 'bottom' ? 'Right' : 'Bottom'), { action: () => {
+      sideSettings.place = place === 'bottom' ? 'right' : 'bottom';
+      sideHeight = 0;
+      keepSideSettings();
+    } }]];
+    if (state.tab === 'record') rows.push([state.two ? 'Change to One Column Layout' : 'Change to Two Column Layout', { action: () => { state.two = !state.two; renderSidePanel(record); } }]);
+    if (state.tab === 'aggregates') rows.push(
+      ['Enable All Aggregators', { action: () => { off.clear(); keepSideSettings(); } }],
+      ['Disable All Aggregators', { action: () => { for (const name of aggregatorNames) off.add(name); keepSideSettings(); } }],
+      ['#', 'Scripts'],
+      ...aggregatorNames.map(name => [name, { role: 'menuitemcheckbox', checked: !off.has(name), action: () => { if (!off.delete(name)) off.add(name); keepSideSettings(); } }]),
+      ['Go to Scripts Directory', { enabled: false }]);
+    openToolbarMenu(anchor, 'Options of the side panel', rows);
+  }
+
+  // The panel follows the selection, drawn once for everything that happens in one turn.
+  function askForSidePanel() {
+    if (sideAsked || !sideOpen(current())) return;
+    sideAsked = true;
+    queueMicrotask(() => { if (sideAsked) renderSidePanel(current()); });
+  }
+  function renderSidePanel(record) {
+    sideAsked = false;
+    if (!sideMode) return;
+    const shown = sideOpen(record) && record.result.columns.length > 0;
+    sidePanel.hidden = !shown;
+    document.body.dataset.sidePanelOpen = shown ? sideSettings.place : 'none';
+    if (!shown) { sideDrawn = undefined; sideBody.replaceChildren(); return; }
+    const state = sideFor(record), cells = selectedGridCells();
+    // The first selected row is the one of Record; Value is about the cell that was pressed last.
+    const cell = state.tab === 'value' && cells.includes(gridTabCell) ? gridTabCell : cells[0];
+    for (const tab of ['record', 'value', 'aggregates']) {
+      sideHead[tab].setAttribute('aria-selected', String(tab === state.tab));
+      sideHead[tab].tabIndex = tab === state.tab ? 0 : -1;
+    }
+    sideBody.setAttribute('aria-labelledby', 'side-tab-' + state.tab);
+    sideHead.expression.hidden = sideHead.wrap.hidden = sideHead.line.hidden = state.tab !== 'value' || !cell;
+    if (state.tab === 'aggregates') drawSideAggregates(record, cells);
+    else if (!cell) {
+      if (sideDrawn !== state.tab) sideBody.replaceChildren(Object.assign(document.createElement('p'), { textContent: state.tab === 'record' ? 'Nothing to show' : 'No cell selected' }));
+      sideDrawn = state.tab;
+    } else if (state.tab === 'record') drawSideRecord(record, state, cell);
+    else drawSideValue(record, cell);
+    placeSidePanel();
+  }
+  function placeSidePanel() {
+    const bottom = sideSettings.place === 'bottom';
+    gridWorkspace.dataset.place = sideSettings.place;
+    document.body.style.setProperty('--side-share', sideShare + 'vw');
+    // Under the grid the panel grows to what its tab needs and keeps that height; some rows stay in sight.
+    if (bottom) {
+      const needed = sidePanel.querySelector('#side-panel-head').offsetHeight + (sideBody.firstElementChild?.scrollHeight ?? 0) + 14;
+      sideHeight = Math.max(60, Math.min(gridWorkspace.clientHeight - 90, Math.max(sideHeight, needed)));
+      document.body.style.setProperty('--side-height', sideHeight + 'px');
+    }
+  }
+
+  // Every line break is one character of a field. Typing changes only what was typed over, so the other breaks stay as they were.
+  const valueUnits = source => source.match(/\r\n|[^]/g) ?? [];
+  const shownValue = (source, line) => valueUnits(source).map(unit => /[\r\n]/.test(unit) ? line : unit).join('');
+  function typedOver(source, typed, line) {
+    if (!/[\r\n]/.test(source)) return typed;
+    const units = valueUnits(source), shown = shownValue(source, line), breaks = [...new Set(source.match(/\r\n|\r|\n/g))];
+    let start = 0, end = 0;
+    while (start < shown.length && start < typed.length && shown[start] === typed[start]) start++;
+    while (end < shown.length - start && end < typed.length - start && shown.at(-1 - end) === typed.at(-1 - end)) end++;
+    return units.slice(0, start).join('') + typed.slice(start, typed.length - end).replace(/\n/g, breaks.length === 1 ? breaks[0] : '\n') + units.slice(units.length - end).join('');
+  }
+  function sideValueOf(record, row, index) {
+    const column = record.result.edit?.columns[index], wrong = row.wrong?.get(index);
+    const pending = column && row.pending && Object.hasOwn(row.pending, column.name) ? row.pending[column.name] : undefined;
+    if (wrong) return { text: wrong.text, wrong: wrong.message, changed: true };
+    if (pending?.kind === 'default' || row.inserted && !pending) return { text: null, left: untouchedValue(column, pending), changed: Boolean(pending) };
+    const value = pending ? pending.kind === 'null' ? null : pending.text : row.values[index];
+    return { text: value === null || value === undefined ? null : text(value), changed: Boolean(pending), expression: pending?.kind === 'expression' };
+  }
+  function writeSideValue(field, record, row, cell, line) {
+    const index = gridColumnOf(cell), value = sideValueOf(record, row, index), key = [record.id, wrongKey(cellPositions.get(cell))].join(), mark = JSON.stringify(value);
+    // What was just typed stays as it was typed, also where the column keeps it without its spaces.
+    const typed = sideTyped?.field === field && sideTyped.key === key && sideTyped.text === field.value && (sideTyped.mark ??= mark) === mark;
+    const shown = value.text === null ? '' : shownValue(value.text, line);
+    if (!typed && field.value !== shown) field.value = shown;
+    field.readOnly = !cell.classList.contains('editable') || !directEditing(record);
+    field.classList.toggle('modified', value.changed && !value.wrong);
+    field.classList.toggle('wrong-value', Boolean(value.wrong));
+    field.title = value.wrong ?? '';
+    field.sidePlace = { cell, key, value, line };
+    return value;
+  }
+  function sideRowOf(record, cell) {
+    return localSortedRows(record, resultRows(record))[Number(cell.closest('[data-result-row-index]')?.dataset.resultRowIndex)];
+  }
+  function typeSideValue(field) {
+    const record = current(), { cell, key, value, line } = field.sidePlace;
+    if (!record || !cell.isConnected || field.readOnly) return;
+    sideTyped = { field, key, text: field.value };
+    stageSideValue(record, cell, typedOver(value.text ?? '', field.value, line), value.expression);
+  }
+  /** Puts one value into a cell. One that does not fit its column stays in the cell, marked, and holds Submit back. */
+  function stageSideValue(record, cell, text, expression) {
+    const position = cellPositions.get(cell), column = record.result.edit?.columns[position.column];
+    if (!column || !cell.classList.contains('editable') || record.editBusy || draft(record).pendingRequestId) { renderSidePanel(record); return; }
+    const item = draft(record), { updates, inserts } = item;
+    let value, message;
+    if (expression) value = { kind: 'expression', text };
+    else try { value = column.kind === 'binary' ? validateCellText(decodeCell(text, 'hex'), column) : typedCellValue(record, text, column); } catch (error) { message = error.message; }
+    try {
+      if (message) stageWrongValue(record, position, text, message); else stageCell(record, { ...position, column }, value);
+    } catch (error) {
+      Object.assign(item, { updates, inserts });
+      record.editError = error.message;
+      render();
+      return;
+    }
+    changed(record, undefined, () => drawChangedCell(record, position));
+  }
+  function toggleSideExpression() {
+    const record = current(), { cell, value } = sideBody.querySelector('textarea')?.sidePlace ?? {};
+    if (!cell?.isConnected) return;
+    stageSideValue(record, cell, value.expression ? value.text : value.text === null ? 'NULL' : value.text || "''", !value.expression);
+  }
+  /** A character in the panel draws the one cell and its row again, not the whole grid. */
+  function drawChangedCell(record, position) {
+    const cell = findDataCell(position), state = localFilterState(record);
+    if (!cell || !directEditing(record) || resultLayout(record).mode !== 'grid' || state.sort.length && !(record.result.browse && state.sortViaOrderBy)) { render(); return; }
+    const enabled = renderTools(record, record.result), row = sideRowOf(record, cell);
+    fillGridCell(cell, record, row, position.column, enabled);
+    markGridRow(cell.parentElement, record, row, failedGridRows(record));
+    syncOutputToolbar();
+    reportGridStatus();
+    renderSidePanel(record);
+  }
+  // Submit Changes Immediately sends a value when its field is left, not with every character.
+  function sideValueDone() {
+    const record = current();
+    if (record && directEditing(record)) submitCompletedCellImmediately(record, 0, draft(record).revision - 1);
+  }
+
+  function drawSideRecord(record, state, cell) {
+    const layout = resultLayout(record), columns = columnOrder(layout).filter(index => !layout.hidden.has(index));
+    const drawn = JSON.stringify(['record', record.id, columns.map(index => [index, record.result.columns[index]])]);
+    if (sideDrawn !== drawn) {
+      const list = document.createElement('div');
+      list.id = 'side-panel-record';
+      list.append(...columns.map(index => sideField(record, index)));
+      sideBody.replaceChildren(list);
+      sideDrawn = drawn;
+    }
+    const list = sideBody.firstElementChild, row = sideRowOf(record, cell), lead = cellPositions.get(gridTabCell)?.column;
+    list.dataset.columns = state.two ? '2' : '1';
+    for (const field of list.children) {
+      const index = Number(field.dataset.column), own = [...cell.parentElement.cells].find(item => cellPositions.get(item)?.column === index);
+      if (own && row) writeSideValue(field.querySelector('input'), record, row, own, ' ');
+      field.classList.toggle('side-field-current', index === lead);
+    }
+  }
+  function sideField(record, index) {
+    const field = document.createElement('div'), label = document.createElement('label'), place = document.createElement('span'), input = document.createElement('input'), expand = document.createElement('button');
+    const info = record.result.edit?.columns[index], name = record.result.columns[index];
+    field.className = 'side-field';
+    field.dataset.column = String(index);
+    label.htmlFor = input.id = 'side-field-' + index;
+    label.dataset.columnMark = info?.primaryKey ? 'primary' : info?.foreignKey ? 'foreign' : 'plain';
+    label.textContent = name;
+    label.title = info?.type ? `${name}: ${info.type}` : name;
+    input.type = 'text';
+    input.autocomplete = 'off';
+    input.spellcheck = false;
+    input.oninput = () => typeSideValue(input);
+    input.onchange = sideValueDone;
+    // The grid selects the cell of the field that has the keyboard.
+    input.onfocus = () => {
+      const cell = input.sidePlace?.cell;
+      if (!cell?.isConnected || cell === gridTabCell) return;
+      clearGridRange();
+      setGridTabCell(cell);
+      cell.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    };
+    input.onkeydown = event => {
+      const back = event.key === 'Tab' && event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey;
+      if (event.isComposing || !back && !(plainKey(event) && ['Enter', 'Tab'].includes(event.key))) return;
+      event.preventDefault(); event.stopPropagation();
+      const fields = [...sideBody.querySelectorAll('.side-field input')], next = fields[(fields.indexOf(input) + (back ? -1 : 1) + fields.length) % fields.length];
+      next.focus({ preventScroll: true });
+      next.setSelectionRange(0, 0);
+      next.scrollIntoView({ block: 'nearest' });
+    };
+    expand.type = 'button';
+    expand.tabIndex = -1;
+    expand.className = 'side-field-expand';
+    expand.setAttribute('aria-label', `Show ${name} in Value`);
+    expand.onmousedown = event => event.preventDefault();
+    expand.onclick = () => { input.focus({ preventScroll: true }); openSidePanel(current(), 'value'); };
+    place.append(input, expand);
+    field.append(label, place);
+    return field;
+  }
+
+  function drawSideValue(record, cell) {
+    if (sideDrawn !== 'value of ' + record.id) {
+      const editor = document.createElement('textarea');
+      editor.id = 'side-panel-value';
+      editor.spellcheck = false;
+      editor.setAttribute('aria-label', 'Value of the selected cell');
+      editor.oninput = () => typeSideValue(editor);
+      editor.onchange = sideValueDone;
+      sideBody.replaceChildren(editor);
+      sideDrawn = 'value of ' + record.id;
+    }
+    const editor = sideBody.firstElementChild, value = writeSideValue(editor, record, sideRowOf(record, cell), cell, '\n');
+    editor.placeholder = value.text === null ? value.left ?? '<null>' : '';
+    editor.wrap = sideWrap ? 'soft' : 'off';
+    sideHead.wrap.setAttribute('aria-pressed', String(sideWrap));
+    sideHead.expression.setAttribute('aria-pressed', String(Boolean(value.expression)));
+    sideHead.expression.disabled = editor.readOnly;
+  }
+
+  function drawSideAggregates(record, cells) {
+    const table = document.createElement('table');
+    table.id = 'side-panel-aggregates';
+    if (cells.length) for (const [name, value] of gridAggregates(record)) {
+      if (sideSettings.off.has(name)) continue;
+      const row = table.insertRow(), label = row.insertCell(), result = row.insertCell();
+      label.textContent = label.title = name;
+      result.textContent = result.title = value ?? missingAggregate;
+    }
+    table.onmousedown = event => {
+      table.querySelector('.side-aggregate-chosen')?.classList.remove('side-aggregate-chosen');
+      event.target.closest('td')?.classList.add('side-aggregate-chosen');
+    };
+    table.oncontextmenu = event => {
+      const cell = event.target.closest('td');
+      if (!cell) return;
+      event.preventDefault(); event.stopPropagation();
+      openToolbarMenu(sideHead.aggregates, 'Aggregates', [['Copy', { shortcut: 'Ctrl+C', enabled: record.chart?.revision !== undefined && !record.hasDraft,
+        action: () => send('copyAggregate', { revision: record.chart.revision, text: cell.textContent }) }]], { x: event.clientX, y: event.clientY });
+    };
+    sideBody.replaceChildren(table);
+    sideDrawn = 'aggregates';
+  }
+
+  // Values that do not fit their column. They stand in their cells until they are changed or reverted and never reach a statement.
+  const wrongKey = position => (position.inserted ? '+' : '') + position.rowId + '|' + position.column;
+  function wrongCells(record) {
+    const held = wrongValues.get(record?.id);
+    if (held && held.modelId !== record.result?.edit?.modelId) { wrongValues.delete(record.id); return undefined; }
+    return held?.cells.size ? held.cells : undefined;
+  }
+  function wrongRow(record, rowId, inserted) {
+    const found = [...wrongCells(record)?.values() ?? []].filter(item => item.rowId === rowId && item.inserted === inserted);
+    return found.length ? new Map(found.map(item => [item.column, item])) : undefined;
+  }
+  function dropWrongValues(record, rowId, inserted, column) {
+    const cells = wrongCells(record);
+    let dropped = false;
+    for (const [key, item] of cells ?? []) {
+      if (item.rowId === rowId && item.inserted === Boolean(inserted) && (column === undefined || item.column === column)) dropped = cells.delete(key) || dropped;
+    }
+    return dropped;
+  }
+  function stageWrongValue(record, position, text, message) {
+    const { modelId } = record.result.edit, inserted = Boolean(position.inserted), { rowId, column } = position;
+    removeGridDraftChange(draft(record), record, position, false);
+    if (!wrongCells(record)) wrongValues.set(record.id, { modelId, cells: new Map() });
+    wrongValues.get(record.id).cells.set(wrongKey(position), { rowId, inserted, column, text, message });
+  }
+  const wrongValueList = record => ['-- These values do not fit their columns:', ...[...wrongCells(record).values()].map(item => {
+    const column = record.result.edit.columns[item.column];
+    return `--   ${column.name} (${column.type}): ${shownValue(item.text, ' ').slice(0, 200)}`;
+  })].join('\n');
 
   function renderDockedRecord(record, rows, columns, enabled) {
     if (!centralTable) return;
@@ -3592,10 +4004,10 @@
     const rows = record.result.rows.map((values, index) => {
       const id = (model || record.result.relatedRows)?.rowIds[index];
       return { id, values, index, number: rowNumber(record.result, index), deleted: draftItem.deletes.has(id),
-        pending: draftItem.updates.get(id), inserted: false };
+        pending: draftItem.updates.get(id), inserted: false, wrong: model && wrongRow(record, id, false) };
     });
     if (model) for (const [index, row] of draftItem.inserts.entries()) {
-      rows.push({ id: row.id, values: [], number: index + 1, pending: row.values, inserted: true, deleted: false });
+      rows.push({ id: row.id, values: [], number: index + 1, pending: row.values, inserted: true, deleted: false, wrong: wrongRow(record, row.id, true) });
     }
     return rows;
   }
@@ -3613,6 +4025,7 @@
 
   function localRowValue(record, row, index) {
     const column = record.result.edit?.columns[index];
+    if (row.wrong?.has(index)) return row.wrong.get(index).text;
     const pending = column && row.pending && Object.hasOwn(row.pending, column.name)
       ? row.pending[column.name] : undefined;
     if (pending?.kind === 'default' || row.inserted && !pending) return 'DEFAULT';
@@ -3773,14 +4186,16 @@
   function presentDataCell(cell, record, row, index, enabled) {
     const column = record.result.edit?.columns[index];
     const pending = column && row.pending && Object.hasOwn(row.pending, column.name) ? row.pending[column.name] : undefined;
-    const value = pending ? pending.kind === 'null' ? null : pending.text : row.values[index];
-    const left = pending?.kind === 'default' || row.inserted && !pending ? untouchedValue(column, pending) : undefined;
+    const wrong = row.wrong?.get(index);
+    const value = wrong ? wrong.text : pending ? pending.kind === 'null' ? null : pending.text : row.values[index];
+    const left = !wrong && (pending?.kind === 'default' || row.inserted && !pending) ? untouchedValue(column, pending) : undefined;
     presentValue(cell, left ?? value);
+    if (wrong) { cell.classList.add('wrong-value'); cell.title = wrong.message; }
     if (left) cell.classList.add('null');
     // The values of a column of numbers stand at its right end, an empty one too.
     cell.classList.toggle('numeric', Boolean(record.chart?.numeric?.includes(index) || typeof value === 'number') && !(typeof value === 'string' && !Number.isFinite(Number(value))));
-    if (!pending && !row.inserted) presentBoolean(cell, record, index, value);
-    const display = !pending && !row.inserted && value !== null ? columnDisplayType(record, index) : 'number';
+    if (!pending && !wrong && !row.inserted) presentBoolean(cell, record, index, value);
+    const display = !pending && !wrong && !row.inserted && value !== null ? columnDisplayType(record, index) : 'number';
     const shown = display !== 'number' && timestampText(value, display);
     if (shown) {
       cell.textContent = cell.title = shown;
@@ -3793,6 +4208,8 @@
     const storageClass = record.result.sqliteStorageClasses?.[row.number - 1]?.[index];
     if (storageClass) cell.title = 'SQLite ' + storageClass;
     if (pending) cell.classList.add('modified');
+    // A row of the grid is one line high, so a line break is a character of its own there.
+    if (!centralTable && cellPositions.get(cell)?.mode === 'grid' && /[\r\n]/u.test(cell.textContent)) cell.textContent = cell.textContent.replace(/\r\n|\r|\n/gu, '⏎');
     if ((enabled || canBeginImplicitCell(record)) &&
         column && !row.deleted && (row.inserted ? column.insertable ?? column.editable : column.editable)) {
       editableCell(cell, record, row.id, column, value, row.inserted);
@@ -3801,6 +4218,23 @@
         if (edits.length) cell.setAttribute('aria-keyshortcuts', [cell.getAttribute('aria-keyshortcuts'), ...edits].join(' '));
       }
     }
+  }
+
+  const gridCellKeys = 'Shift+F10 Control+Enter Control+Alt+Shift+Enter Control+Alt+Shift+M Control+F12 Control+F Control+G Control+C Control+Q Alt+Shift+B Shift+Space' + (canOpenObjectDefinition ? ' Control+Alt+B' : '');
+  /** Draws a cell of the grid, also one that stands there already; what is selected or pinned stays so. */
+  function fillGridCell(cell, record, row, index, enabled) {
+    cell.className = ['result-pinned', 'result-pinned-end', 'result-cell-selected', 'result-cell-range-selected'].filter(name => cell.classList.contains(name)).join(' ');
+    cell.setAttribute('aria-keyshortcuts', gridCellKeys);
+    presentDataCell(cell, record, row, index, enabled);
+  }
+  /** The number and the color of a row with changes. */
+  function markGridRow(line, record, row, failed) {
+    const direct = directEditing(record), touched = direct && Boolean(row.pending) && !row.inserted && !row.deleted && !row.wrong, number = line.cells[0];
+    const label = direct ? touched ? '' : String(shownRowNumber(record, row)) : row.inserted ? '+' : String(row.number);
+    if (number.firstChild?.nodeType === 3) number.firstChild.data = label; else number.prepend(label);
+    line.classList.toggle('updated', touched);
+    line.classList.toggle('wrong', Boolean(row.wrong));
+    line.classList.toggle('failed', failed.has(row.id));
   }
 
   function registerDataCell(cell, record, row, column, mode) {
@@ -3933,6 +4367,7 @@
     const active = current();
     if (centralTable && active?.id === position.result && dockedFor(active).recordOpen)
       renderDockedRecord(active);
+    askForSidePanel();
   }
 
   function focusGridCell(cell) {
@@ -3948,6 +4383,8 @@
   function removeGridDraftChange(item, record, position, wholeRow) {
     const name = record.result.edit.columns[position.column]?.name;
     if (!name) return false;
+    const wrong = dropWrongValues(record, position.rowId, position.inserted, wholeRow ? undefined : position.column);
+    if (wrong && !wholeRow) return true;
     if (position.inserted) {
       const row = item.inserts.find(row => row.id === position.rowId);
       if (!row) return false;
@@ -3960,7 +4397,7 @@
       const pending = item.updates.get(position.rowId);
       if (wholeRow) {
         const deleted = item.deletes.delete(position.rowId);
-        if (!item.updates.delete(position.rowId) && !deleted) return false;
+        if (!item.updates.delete(position.rowId) && !deleted) return wrong;
       } else {
         if (item.deletes.has(position.rowId) || !pending || !Object.hasOwn(pending, name)) return false;
         delete pending[name];
@@ -4008,6 +4445,7 @@
       throw Error('This change would exceed the table tab recovery limit. Submit a smaller batch first.');
     }
     item.updates = candidate.updates; item.inserts = candidate.inserts;
+    dropWrongValues(record, rowId, inserted, record.result.edit.columns.findIndex(item => item.name === column.name));
   }
 
   function stageGridValue(record, cell, position, kind) {
@@ -4440,6 +4878,7 @@
     if (!cell?.isConnected || $('view-cell-record').disabled) return;
     // In a table tab Show Record View opens the side panel's Record tab and focuses the cell's field, as in DataGrip.
     const record = current(), position = cellPositions.get(cell);
+    if (sideTakes(record)) { openSidePanel(record, 'record'); return; }
     if (centralTable && record?.result && position?.result === record.id) {
       const state = dockedFor(record);
       state.recordOpen = true;
@@ -4517,6 +4956,7 @@
     reportGridStatus();
     if (centralTable && record?.result && dockedFor(record).recordOpen &&
         dockedFor(record).recordTab === 'aggregates') renderDockedRecord(record);
+    askForSidePanel();
   }
 
   // Other rows than before (another page, the table read again) keep a selection only of all rows.
@@ -4798,8 +5238,8 @@
       run(() => cell.ondblclick?.()), 'Enter');
     add('Show Record View', !$('view-cell-record').disabled && !$('view-cell-record').hidden,
       run(() => viewCellRecord(cell)), 'Ctrl+Shift+Enter');
-    add('Open in Value Editor', Boolean(expressionTarget), run(() => openCellValueEditor(cell)), 'Shift+Enter');
-    add('Show Aggregate View', centralTable, run(() => showAggregateView(record, position)));
+    add('Open in Value Editor', sideTakes(record) || Boolean(expressionTarget), run(() => openCellValueEditor(cell)), 'Shift+Enter');
+    add('Show Aggregate View', centralTable || sideMode, run(() => showAggregateView(record, position)));
     separator();
     add('Revert Selected', gridChangeRevertable(record, position), run(() => revertGridChange(record, position)), 'Ctrl+Alt+Z');
     add('Set Highlighting Language…', false, () => {});
@@ -4954,12 +5394,14 @@
   }
 
   function openCellValueEditor(cell) {
+    if (sideTakes(current())) { openSidePanel(current(), 'value'); return; }
     const target = gridExpressionTarget(cell);
     if (target) openCell(target.record, target.position.rowId, target.column, target.value, target.position.inserted,
       target.position, true);
   }
 
   function showAggregateView(record, position) {
+    if (sideMode) { openSidePanel(record, 'aggregates', false); return; }
     if (!centralTable || current()?.id !== record.id) return;
     const state = dockedFor(record);
     state.recordOpen = true;
@@ -4975,6 +5417,8 @@
     const item = draft(record), changedAt = (candidate, wholeRow) => {
       const name = model.columns[candidate.column]?.name;
       if (!name) return false;
+      const wrong = wrongRow(record, candidate.rowId, Boolean(candidate.inserted));
+      if (wrong && (wholeRow || wrong.has(candidate.column))) return true;
       if (candidate.inserted) {
         const inserted = item.inserts.find(value => value.id === candidate.rowId);
         return Boolean(inserted && (wholeRow || Object.hasOwn(inserted.values, name)));
@@ -5976,9 +6420,7 @@
       if (row.inserted) tr.classList.add('inserted');
       const number = tr.insertCell();
       number.className = 'row-number';
-      number.textContent = direct ? row.pending && !row.inserted && !row.deleted ? '' : String(shownRowNumber(active, row)) : row.inserted ? '+' : String(row.number);
-      if (direct && row.pending && !row.inserted && !row.deleted) tr.classList.add('updated');
-      if (failed.has(row.id)) tr.classList.add('failed');
+      markGridRow(tr, active, row, failed);
       if (enabled && !direct) addRowEditActions(number, active, row);
       addRelatedRowAction(number, active, row, true);
       for (const index of columns) {
@@ -5986,10 +6428,8 @@
         td.tabIndex = -1;
         td.dataset.resultCell = '';
         td.dataset.resultColumn = String(index);
-        const shortcuts = 'Shift+F10 Control+Enter Control+Alt+Shift+Enter Control+Alt+Shift+M Control+F12 Control+F Control+G Control+C Control+Q Alt+Shift+B Shift+Space';
-        td.setAttribute('aria-keyshortcuts', canOpenObjectDefinition ? shortcuts + ' Control+Alt+B' : shortcuts);
         registerDataCell(td, active, row, index, 'grid');
-        presentDataCell(td, active, row, index, enabled);
+        fillGridCell(td, active, row, index, enabled);
         pin(td, index);
       }
     }
@@ -6119,7 +6559,7 @@
   function render(requestedFocus) {
     const active = current();
     // An update for the same result keeps a popup from a toolbar, paging or Output pane button open, as IntelliJ does.
-    if (!(toolbarMenu && toolbarMenuRecordId === active?.id && toolbarMenuAnchor?.closest?.('#output-toolbar, #browse-pagination, #database-output'))) closeToolbarMenu();
+    if (!(toolbarMenu && toolbarMenuRecordId === active?.id && toolbarMenuAnchor?.closest?.('#output-toolbar, #browse-pagination, #database-output, #result-side-panel'))) closeToolbarMenu();
     if (outputToolbar) queueMicrotask(syncOutputToolbar);
     const grid = $('grid'), windowId = active?.result?.browse?.window?.id;
     const inlineFocused = editingCell?.inline && document.activeElement === editingCell.inline;
@@ -6201,6 +6641,7 @@
     }
     $('table-load-error-actions').hidden = true;
     browseQueryBar.hidden = true;
+    if (!active?.result) renderSidePanel(active);
     if (!active) { closeCellEditor(); $('source').textContent = 'No result selected'; $('message').textContent = 'Run SQL from the editor with Ctrl+Enter.'; $('status').textContent = 'Ready'; restoreCellFocus(returnFocus); return; }
     $('source').textContent = active.source;
     if (liveTable) renderTableQueryBar(active);
@@ -6261,6 +6702,7 @@
     // An empty table shows its heads alone, as DataGrip leaves it.
     if (!rows.length && !active.live) $('message').textContent = result.columns.length ? 'Query completed. No rows returned.' : `Statement completed. ${result.affectedRows || 0} rows affected.`;
     if (result.state?.needsReconnect) $('message').textContent += ' Session closed; reconnect explicitly before running another statement.';
+    renderSidePanel(active);
     if (editingCell?.inline) attachInlineCell(inlineFocused);
     else if (!editingCell) restoreCellFocus(returnFocus);
   }
@@ -6498,6 +6940,7 @@
     for (const id of charts.keys()) if (!history.some(record => record.id === id)) charts.delete(id);
     for (const id of dockedCharts.keys()) if (!history.some(record => record.id === id)) dockedCharts.delete(id);
     for (const id of dockedPanels.keys()) if (!history.some(record => record.id === id)) dockedPanels.delete(id);
+    if (sideMode) forgetSidePanels(new Set(history.map(record => record.id)));
     for (const id of maps.keys()) if (!history.some(record => record.id === id)) maps.delete(id);
     for (const id of statementChoices.keys()) if (!history.some(record => record.id === id)) statementChoices.delete(id);
     for(const record of history){
@@ -6676,7 +7119,7 @@
       ...(form.format !== 'xlsx' && form.nullEnabled && { nullToken: form.nullToken }) });
   };
   $('bulk-cancel').onclick=()=>{bulkForm(current()).open=false;render();};
-  $('discard').onclick = () => { const record = current(), item = draft(record); item.updates.clear(); item.deletes.clear(); item.inserts = []; changed(record); };
+  $('discard').onclick = () => { const record = current(), item = draft(record); wrongValues.delete(record.id); item.updates.clear(); item.deletes.clear(); item.inserts = []; changed(record); };
   $('resume-draft').onclick = () => { const record = current(), item = draft(record); if (record?.draftRecoveryPending && count(item)) {
     vscode.postMessage({ type: 'resumeRecoveredDraft', id: record.id, modelId: item.modelId, draftRevision: item.revision });
   } };
@@ -6687,7 +7130,13 @@
     else $('discard').click();
   };
   $('transaction-mode').onchange = () => send('setTransactionMode', { mode: $('transaction-mode').value });
-  $('review').onclick = () => send('reviewChanges', { changes: changes(draft(current())) });
+  $('review').onclick = () => {
+    const record = current();
+    if (!wrongCells(record)) { send('reviewChanges', { changes: changes(draft(record)) }); return; }
+    wrongPreview = record.id;
+    render();
+    $('close-review').focus({ preventScroll: true });
+  };
   $('submit-changes').onclick = () => send('submitChanges', { changes: changes(draft(current())) });
   $('apply').onclick = () => { const record = current(); send('applyChanges', { reviewId: record?.review?.reviewId, ...(directEditing(record) && { changes: changes(draft(record)) }) }); };
   $('grid-error-close').onclick = () => closeGridError();
@@ -6704,7 +7153,7 @@
   $('submit-commit').onclick = () => send('submitCommitChanges', { changes: changes(draft(current())) });
   $('close-review').onclick = () => {
     const record = current(); if (!record) return;
-    record.review = undefined;
+    record.review = wrongPreview = undefined;
     vscode.postMessage({ type: 'invalidateReview', id: record.id });
     render();
   };
@@ -7252,7 +7701,8 @@
     } else if (event.ctrlKey && event.altKey && event.shiftKey && key === 'm') {
       // Open in Value Editor, as the cell menu row does.
       const target = gridExpressionTarget(cell);
-      if (target) action = () => openCell(target.record, target.position.rowId, target.column, target.value,
+      if (sideTakes(record)) { if (position) action = () => openCellValueEditor(cell); }
+      else if (target) action = () => openCell(target.record, target.position.rowId, target.column, target.value,
         target.position.inserted, target.position, true);
     } else if (event.ctrlKey && event.shiftKey && !event.altKey && ['enter', 'c', 'w'].includes(key)) {
       // Show Record View and Copy Aggregation Result.
@@ -7261,7 +7711,7 @@
       else if (key === 'w' && position) action = () => growGridSelection(cell, true);
     } else if (event.shiftKey && !event.ctrlKey && !event.altKey && key === 'enter') {
       // Open in Value Editor.
-      if (gridExpressionTarget(cell)) action = () => openCellValueEditor(cell);
+      if (position && sideTakes(record) || gridExpressionTarget(cell)) action = () => openCellValueEditor(cell);
     } else if (event.ctrlKey && !event.shiftKey) {
       if (event.altKey) {
         if (key === 'z') action = () => revertGridChange(record, position);

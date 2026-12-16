@@ -405,7 +405,7 @@ class ResultsView {
     const nonce = crypto.randomBytes(18).toString('base64');
     const script = view.webview.asWebviewUri(v.Uri.joinPath(root, 'results.js'));
     const style = view.webview.asWebviewUri(v.Uri.joinPath(root, 'results.css'));
-    view.webview.html = `<!doctype html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${view.webview.cspSource}; script-src 'nonce-${nonce}';"><link rel="stylesheet" href="${style}"><title>${surface === 'table' || liveTable ? 'Table Data' : 'Query Results'}</title></head><body data-result-surface="${surface}"${liveTable ? ' data-live-table="true"' : ''} data-tool-window-header="${toolWindowHeader}" data-result-object-definition="${Boolean(this.openObjectDefinition)}" data-data-extractor="${this.dataExtractor()}" data-aggregator="${this.aggregator()}" data-stream-import="${Boolean(this.streamImportAction)}">
+    view.webview.html = `<!doctype html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${view.webview.cspSource}; script-src 'nonce-${nonce}';"><link rel="stylesheet" href="${style}"><title>${surface === 'table' || liveTable ? 'Table Data' : 'Query Results'}</title></head><body data-result-surface="${surface}"${liveTable ? ' data-live-table="true"' : ''} data-tool-window-header="${toolWindowHeader}" data-result-object-definition="${Boolean(this.openObjectDefinition)}" data-data-extractor="${this.dataExtractor()}" data-aggregator="${this.aggregator()}" data-side-place="${this.sidePanel().place}" data-side-off="${this.sidePanel().off.join(' ')}" data-stream-import="${Boolean(this.streamImportAction)}">
 <div id="database-output-tabs" role="group" aria-label="Database Output tabs"><button id="database-output-show-output" type="button" aria-controls="database-output" aria-pressed="false" aria-keyshortcuts="Alt+8">Output</button><button id="database-output-show-results" type="button" aria-controls="result-content" aria-pressed="true">Result</button><button id="database-output-show-plan" type="button" aria-controls="database-query-plan" aria-pressed="false" disabled>Query Plan</button><span class="spacer"></span><label for="database-output-client">Session client</label><select id="database-output-client" aria-label="Session client"><option value="active">Active editor</option><option value="all">All clients</option></select></div>
 <section id="database-output" aria-label="Database execution output" tabindex="-1" hidden><div id="database-output-controls"><button id="database-output-clear" type="button" disabled>Clear Output</button></div><p id="database-output-empty">Run SQL to see its execution output here.</p><ol id="database-output-log" tabindex="0" aria-label="SQL execution log"></ol></section>
 <section id="database-query-plan" aria-label="Database query plan" tabindex="-1" hidden>
@@ -482,6 +482,12 @@ class ResultsView {
     const isDetached = Number.isSafeInteger(detachedId);
     const tableEntry = () => this.tablePanels.get(tableId);
     const retiredTableSurface = () => isTable && this.retiredTablePanels.get(tableId)?.has(view);
+    // A page that is closed while its grid has the focus says nothing more: its sum leaves the status bar with it.
+    view.onDidDispose?.(() => {
+      if (statusGrid !== view) return;
+      statusGrid = undefined;
+      void v.commands?.executeCommand?.('rocketbrain.desktop.gridStatus', undefined);
+    });
     const tableStateSurface = () => isTable &&
       (tableEntry()?.panel === view || retiredTableSurface());
     const activeRecord = () => isTable ? this.history.find(item => item.id === tableId && !item.closing) :
@@ -944,6 +950,9 @@ class ResultsView {
         await this.exportGrid?.(this.exportedGrid(record));
       } else if (msg.type === 'copy') {
         await this.copyResult(record, msg.extractor);
+      } else if (msg.type === 'setSidePanel') {
+        if (!['right', 'bottom'].includes(msg.place) || !Array.isArray(msg.off) || !msg.off.every(name => aggregators.has(name))) throw Error('Choose a place and aggregators the panel has.');
+        await this.context.globalState?.update?.('rocketbrain.database.sidePanel', { place: msg.place, off: [...new Set(msg.off)] });
       } else if (msg.type === 'setDataExtractor') {
         if (!dataExtractors.has(msg.extractor)) throw Error('Choose a supported data extractor.');
         await this.context.globalState?.update?.('rocketbrain.database.dataExtractor', msg.extractor);
@@ -1535,6 +1544,11 @@ class ResultsView {
     const chosen = this.context?.globalState?.get?.('rocketbrain.database.aggregator', 'SUM');
     return aggregators.has(chosen) ? chosen : 'SUM';
   }
+  /** Where the panel with Record, Value and Aggregates stands, and the aggregators that are off. */
+  sidePanel() {
+    const saved = this.context?.globalState?.get?.('rocketbrain.database.sidePanel');
+    return { place: saved?.place === 'bottom' ? 'bottom' : 'right', off: Array.isArray(saved?.off) ? saved.off.filter(name => aggregators.has(name)) : [] };
+  }
   // What a press on the status bar's Aggregator or Grid Position means for the grid that has reported last.
   async gridStatusAction(action) {
     if (aggregators.has(action)) await this.context.globalState?.update?.('rocketbrain.database.aggregator', action);
@@ -1744,7 +1758,7 @@ class ResultsView {
           this.queryEditors.get(record)?.afterLineNumber === queryEditor.afterLineNumber) &&
         !record.scriptCapture && !record.relatedOrigin &&
         this.reusableQuery(record.sql) && record.state === 'done' &&
-        Boolean(record.result?.columns?.length) && !record.result?.edit &&
+        Boolean(record.result?.columns?.length) && (!record.result.edit || record.result.edit.direct === true) &&
         !record.tabPinned && !record.closing && !this.queryPanels.has(record.id) && !this.protectedResult(record));
     }
     if (surface === 'table') {
@@ -2006,6 +2020,7 @@ class ResultsView {
       if (replaced && result?.columns?.length && this.history.includes(replaced) && !replaced.tabPinned && !replaced.closing &&
           !this.queryPanels.has(replaced.id) && !this.protectedResult(replaced)) {
         this.history.splice(this.history.indexOf(replaced), 1);
+        record.takesPlaceOf = replaced.id;
         this.releaseAllRetiredQueryPanels(replaced.id);
         this.disposeInlineView(replaced.id);
         this.resultClosed?.(replaced.id);

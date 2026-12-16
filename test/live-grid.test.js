@@ -3,70 +3,29 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
-const os = require('node:os');
 const path = require('node:path');
-const { DatabaseSync } = require('node:sqlite');
-const { LiveConsoleService } = require('../src/db/live/console-service');
-const { createSqliteSource } = require('../src/db/live/sqlite-source');
-const { LiveGrid } = require('../src/live-grid');
-const { ResultsView } = require('../src/results');
-const { browserRuntime } = require('./helpers/browser-runtime');
-
-const runtime = browserRuntime();
-
-const SCHEMA = `CREATE TABLE crate(id INTEGER PRIMARY KEY, label TEXT, weight REAL DEFAULT 1.5); INSERT INTO crate VALUES (1,'pears',2),(2,'plums',3),(3,'figs',4);
-  CREATE TABLE loose(a INTEGER, b TEXT); INSERT INTO loose VALUES (1,'x'),(1,'x'),(2,NULL);
-  CREATE TABLE strict_one(id INTEGER PRIMARY KEY, name TEXT NOT NULL); INSERT INTO strict_one VALUES (1,'a')`;
-
-/** A console on a real SQLite file with its results, as the workbench puts them together. */
-async function consoleOf(t, answers = []) {
-  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'rb-live-grid-')), file = path.join(folder, 'grid.sqlite');
-  const db = new DatabaseSync(file);
-  db.exec(SCHEMA);
-  db.close();
-  const service = new LiveConsoleService(createSqliteSource({ file }));
-  t.after(async () => { await service.dispose(); fs.rmSync(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); });
-  await service.openSession('a', { readOnly: false });
-  const vscode = { Uri: { joinPath: (base, ...parts) => path.posix.join(base, ...parts), file: value => value }, env: { clipboard: { writeText: async () => {} } },
-    commands: { executeCommand: async () => {} }, window: { showErrorMessage: message => { throw Error(message); }, showWarningMessage: async () => undefined }, workspace: { isTrusted: true } };
-  const asked = [], opened = [];
-  let grid;
-  const host = new ResultsView(vscode, { extensionUri: '/virtual/rocketbrain', subscriptions: [], workspaceState: { get: () => undefined, update: async () => {} } }, {
-    editAction: (id, message) => grid.handle(id, message), resultPaged: id => grid.rebind(id), leaveGridChanges: id => grid.leaveChanges(id),
-    canOpenDefinition: record => grid.canOpenDefinition(record.id), openDefinition: record => grid.openDefinition(record.id) });
-  grid = new LiveGrid({ results: host, withSession: (id, action) => action(id, service), ask: async () => { asked.push(1); return answers.shift() ?? false; } });
-  const run = async sql => {
-    const console = { service, sessionId: 'a', dialect: 'sqlite', sql, current() {}, openDefinition: object => { opened.push(object); } };
-    const id = host.begin(sql, 'grid.sqlite', { readOnly: false, outputSchema: 'main', queryEditor: { uri: 'file:///console.sql', profileSessionId: 'a' },
-      fetchPage: async (skipRows, maxRows) => { const page = await service.query(sql, { sessionId: 'a', skipRows, maxRows }); await grid.describe(console, page); return page; } });
-    const result = await service.query(sql, { sessionId: 'a', maxRows: 500 });
-    await grid.describe(console, result);
-    host.finish(id, result);
-    grid.bind(id, console);
-    return host.history.find(record => record.id === id);
-  };
-  const read = async sql => (await service.query(sql, { sessionId: 'a' })).rows.map(row => row.map(value => value === null ? null : String(value)).join('|'));
-  const send = (record, type, changes, more) => grid.handle(record.id, { type, requestId: 'r' + Math.random(), draftRevision: 1, ...(changes && { changes: { updates: [], inserts: [], deletes: [], ...changes } }), ...more });
-  const output = () => host.databaseOutput.snapshot().map(entry => [entry.sql, entry.error ?? (entry.affectedRows ?? null)]);
-  return { service, host, grid, vscode, run, read, send, asked, opened, output };
-}
+const { consoleOf, pageOf, runtime } = require('./helpers/live-console');
 
 test('the rows of one table can be changed, those of an expression or a join cannot', async t => {
   const { run, host, opened } = await consoleOf(t);
+  const ddl = record => host.webviewRecord(record).canOpenTableDdl;
   const plain = await run('select * from crate');
+  // DDL opens the one table behind the rows.
+  assert.equal(ddl(plain), true);
+  await host.openDefinition(plain);
+  assert.deepEqual(opened, [{ schema: 'main', name: 'crate' }]);
   assert.equal(plain.result.edit.canEdit, true);
   assert.equal(plain.tableLabel, 'main.crate');
   assert.deepEqual(plain.result.edit.columns.map(column => [column.name, column.kind, column.primaryKey]), [['id', 'integer', true], ['label', 'text', false], ['weight', 'float', false]]);
   assert.equal((await run('select distinct label from crate')).result.edit.canEdit, true);
   const counted = await run('select label, count(*) from crate group by label');
   assert.equal(counted.result.edit, undefined);
-  assert.equal(counted.tableLabel, undefined);
+  assert.deepEqual([counted.tableLabel, ddl(counted)], [undefined, undefined]);
   const joined = await run('select c.label, l.b from crate c join loose l on l.a = c.id');
   assert.deepEqual([joined.result.edit.canEdit, joined.tableLabel], [false, undefined]);
-  // DDL opens the one table behind the rows.
-  assert.deepEqual([plain, counted, joined].map(record => host.webviewRecord(record).canOpenTableDdl), [true, undefined, undefined]);
-  await host.openDefinition(plain);
-  assert.deepEqual(opened, [{ schema: 'main', name: 'crate' }]);
+  assert.equal(ddl(joined), undefined);
+  // Every one of these took the tab of the statement before it.
+  assert.deepEqual(host.history.map(record => record.id), [joined.id]);
 });
 
 test('Submit deletes, updates and inserts as one unit and reads the rows again', async t => {
@@ -129,26 +88,6 @@ test('Reload Page asks before it drops changes', async t => {
   assert.deepEqual([asked.length, record.hasDraft, record.result.edit.modelId === model], [2, false, false]);
   assert.equal(grid.has(record.id), true);
 });
-
-/** The page with the results of a host, as the panel shows them. */
-async function pageOf(t, host) {
-  const browser = await runtime.chromium.launch({ executablePath: runtime.executablePath, headless: true });
-  t.after(() => browser.close());
-  const page = await browser.newPage({ viewport: { width: 1100, height: 520 } }), errors = [];
-  page.on('pageerror', error => errors.push(error.message));
-  await page.route('**/*', route => {
-    const name = path.posix.basename(route.request().url());
-    return /^results\.(?:js|css)$/u.test(name) ? route.fulfill({ status: 200, contentType: name.endsWith('.js') ? 'application/javascript' : 'text/css', body: fs.readFileSync(path.join(__dirname, '../src/ui', name)) }) : route.abort();
-  });
-  let receive, posted = Promise.resolve();
-  host.resolveWebviewView({ visible: true, show() {}, onDidDispose() {}, webview: { set html(value) { this.text = value; }, get html() { return this.text; }, cspSource: 'https://rocketbrain.test',
-    asWebviewUri: uri => `https://rocketbrain.test/assets/${path.posix.basename(uri)}`, onDidReceiveMessage: handler => { receive = handler; return { dispose() {} }; },
-    postMessage: data => (posted = posted.then(() => page.evaluate(payload => { window.dispatchEvent(new MessageEvent('message', { data: payload })); }, data))) } });
-  await page.exposeFunction('__post', message => receive(message));
-  await page.evaluate(() => { window.acquireVsCodeApi = () => ({ postMessage: message => { void window.__post(message); } }); });
-  await page.setContent(host.panelView.webview.html, { waitUntil: 'networkidle' });
-  return { page, errors, settled: async () => { for (let turn = 0; turn < 6; turn++) { await page.waitForTimeout(25); await posted; } } };
-}
 
 test('typing, Tab, the arrows and a press elsewhere edit the cells as DataGrip does', { skip: runtime.skip, timeout: 60000 }, async t => {
   const { host, run, vscode } = await consoleOf(t), { page, errors, settled } = await pageOf(t, host);
@@ -318,4 +257,20 @@ test('the grid of a console result takes changes as DataGrip does', { skip: runt
   await settled();
   assert.deepEqual([await button('Add Row').isVisible(), await button('Add Row').isEnabled()], [true, false]);
   assert.deepEqual(errors, []);
+});
+
+test('the sum of a grid leaves the status bar with its page', async t => {
+  const { host, vscode, run } = await consoleOf(t), said = [], closed = [];
+  vscode.commands.executeCommand = async (command, value) => { if (command === 'rocketbrain.desktop.gridStatus') said.push(value); };
+  let receive;
+  host.resolveWebviewView({ visible: true, show() {}, onDidDispose: listener => { closed.push(listener); }, webview: { html: '', cspSource: 'https://rocketbrain.test', asWebviewUri: uri => uri,
+    onDidReceiveMessage: handler => { receive = handler; return { dispose() {} }; }, postMessage: async () => true } });
+  const record = await run('select * from crate'), status = { row: 1, column: 1, cells: 1, rows: 1, aggregator: 'SUM', value: '1' };
+  await receive({ type: 'ready' });
+  await receive({ type: 'gridStatus', id: record.id, status });
+  assert.deepEqual(said, [status]);
+  for (const listener of closed) listener();
+  assert.deepEqual(said, [status, undefined]);
+  for (const listener of closed) listener();
+  assert.equal(said.length, 2);
 });
