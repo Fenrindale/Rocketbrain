@@ -2046,7 +2046,7 @@ class RocketbrainWorkbench {
 		const notificationsTool = this.toolWindow('Notifications', 'bell', notificationsContainer, Parts.AUXILIARYBAR_PART, 'container');
 		// Both products open Bookmarks on the left from View > Tool Windows, More and the Switcher.
 		const bookmarksTool = this.toolWindow('Bookmarks', 'bookmark', 'rocketbrain.bookmarks.view', Parts.SIDEBAR_PART);
-		const structureTool = this.javaToolActions[1], gitTool = this.javaToolActions[8];
+		const javaTool = (label: string) => this.javaToolActions.find(action => action.label === label)!, structureTool = javaTool('Structure'), gitTool = javaTool('Version Control');
 		this.javaSupplementaryActions = [
 			notificationsTool,
 			bookmarksTool,
@@ -2076,7 +2076,7 @@ class RocketbrainWorkbench {
 			...this.databaseSupplementaryActions.filter(action => action !== infrastructure && action !== bookmarksTool &&
 				action !== structureTool && action !== gitTool)];
 		this.javaTools = this.group('Java tool windows', 'rb-workbench-tool-group');
-		this.javaTools.append(...[this.javaToolActions[0], this.javaToolActions[1], bookmarksTool, this.javaToolActions[2]]
+		this.javaTools.append(...[javaTool('Project'), structureTool, bookmarksTool, javaTool('Commit')]
 			.map(action => this.button(action)));
 		this.javaRightTools = this.group('Java right tool windows', 'rb-workbench-tool-rail rb-workbench-right-tools');
 		this.javaRightTools.tabIndex = -1;

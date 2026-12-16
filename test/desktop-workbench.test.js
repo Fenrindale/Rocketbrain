@@ -5573,7 +5573,7 @@ test('View Appearance Status Bar Widgets lists the recorded widgets and toggles 
     'Editor Selection Mode', 'Indentation', 'MCP Server', 'JSON Schema', 'Read-Only Attribute', 'Memory Indicator']);
   assert.deepEqual([...new Set(submenu().map(entry => entry.group))], ['text', 'widgets']);
   assert.equal(item('File System Sync').command.precondition.serialize(), 'false');
-  assert.equal(item('Memory Indicator').command.precondition.serialize(), 'false');
+  assert.deepEqual(['Power Save Mode', 'Memory Indicator'].map(title => item(title).command.precondition), [undefined, undefined]);
   const line = item('Line:Column Number'), separator = item('Line Separator');
   assert.equal(workbench.contextValue(line.command.toggled.serialize().split(' ')[0]), true);
   assert.equal(workbench.contextValue(separator.command.toggled.serialize().split(' ')[0]), false);
@@ -5846,7 +5846,7 @@ test('the header keeps project and branch first while the Java rail separates up
   const labels = items => items.map(item => item.attributes.get('aria-label'));
   // The IntelliJ IDEA bar order. TODO and Run to Documentation join the bar once opened; Commit needs a Git repository.
   assert.deepEqual(labels(javaBottomTools.children),
-    ['TODO', 'Run', 'Debug', 'Find', 'Documentation', 'Services', 'Terminal', 'Problems', 'Version Control']);
+    ['TODO', 'Run', 'Debug', 'Build', 'Find', 'Documentation', 'Services', 'Terminal', 'Problems', 'Version Control']);
   assert.deepEqual(labels(javaBottomTools.children.filter(item => !item.hidden)), ['Services', 'Terminal', 'Problems', 'Version Control']);
   assert.deepEqual(labels(javaTools.children.filter(item => !item.hidden)), ['Project', 'Structure']);
   button('Find').click();
