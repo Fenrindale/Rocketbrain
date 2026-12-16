@@ -6780,6 +6780,8 @@ test('the editor tab strip ends with one ⋮ that opens the recorded tab rows', 
     { group: 'rocketbrainSql', order: 1, submenu: { id: 'rocketbrain.sql.queryMenu' }, title: 'Query' },
     { group: 'navigation', order: 1, when: { serialize: () => 'textCompareEditorVisible' },
       command: { id: 'workbench.action.compareEditor.nextChange', title: 'Next Change' } },
+    { group: 'navigation', order: 1, when: { serialize: () => 'resourceScheme == vscode-userdata && !isInDiffEditor' },
+      command: { id: '_workbench.openUserSettingsEditor', title: 'Open Settings (UI)' } },
   ]) workbench.menuRegistry.appendMenuItem('editor-title', item);
   assert.deepEqual(workbench.menuRegistry.getMenuItems('editor-title').map(item => item.command?.title ?? item.title),
     ['Run Console', 'Next Change', 'Recent Files, Tab Actions, and More']);
@@ -11866,6 +11868,13 @@ test('DataGrip Notifications timeline snapshots and clear actions use only curre
   assert.equal(await workbench.commands.executeCommand('rocketbrain.desktop.notificationClearOne', snapshot.notifications[0].id), false);
   assert.equal(await workbench.commands.executeCommand('rocketbrain.desktop.notificationsClearAll'), true);
   assert.equal(items.length, 0);
+  // Only a link of our own is told and opened; it stands at its place in the text.
+  items.push({ severity: 1, message: { raw: 'It is saved.', linkedText: { nodes: ['It is ', { label: 'saved', href: 'command:rocketbrain.desktop.diagnosticFile?4' }, '.'] } }, close() {} },
+    { severity: 1, message: { raw: 'See more', linkedText: { nodes: ['See ', { label: 'more', href: 'https://example.invalid' }] } }, close() {} });
+  const [own, other] = JSON.parse(JSON.stringify((await workbench.commands.executeCommand('rocketbrain.desktop.notificationsSnapshot')).notifications));
+  assert.deepEqual([own.parts, other.parts], [['It is ', { label: 'saved' }, '.'], undefined]);
+  const press = (id, index) => workbench.commands.executeCommand('rocketbrain.desktop.notificationLink', id, index);
+  assert.deepEqual([await press(own.id, 1), await press(own.id, 0), await press(other.id, 1), await press(99, 1)], [true, false, false, false]);
 });
 
 test('DataGrip mapping Remove, Edit and Ignore follow Settings Cancel and Apply', async () => {
@@ -14897,7 +14906,7 @@ test('first-run JetBrains exported code style requires a selected preview and pr
   assert.equal(workbench.firstRun, undefined);
 });
 
-test('JetBrains first-run and manual import expose detected profiles, older versions, and ZIP review', async () => {
+test('JetBrains first-run import exposes detected profiles, older versions, and ZIP review', async () => {
   const profileStorage = new Map();
   let profileCalls = 0, zipCalls = 0, applied = 0;
   const cancelledTokens = [];
@@ -14920,11 +14929,6 @@ test('JetBrains first-run and manual import expose detected profiles, older vers
           excluded: 'Only default indentation is supported.',
           entries: [{ key: 'editor.tabSize', label: 'Default indent width', value: 6, changed: true }] };
       },
-      'rocketbrain.desktop.jetbrainsCodeStyle.chooseArchiveComponentsAndPreview': () => ({
-        token: 'manual-zip-review', source: 'settings.zip',
-        entries: [{ key: 'editor.tabSize', label: 'Default indent width', value: 6, changed: true }],
-        components: [{ id: 'code-style', label: 'Code Style', supported: true, note: 'Basic indentation only.' }],
-      }),
       'rocketbrain.desktop.jetbrainsCodeStyle.cancel': token => { cancelledTokens.push(token); return true; },
       'rocketbrain.desktop.jetbrainsCodeStyle.apply': (token, keys) => {
         assert.equal(token, 'zip-review');
@@ -14955,13 +14959,7 @@ test('JetBrains first-run and manual import expose detected profiles, older vers
   assert.equal(applied, 1);
   assert.equal(profileStorage.get('rocketbrain.workbench.firstRunComplete.java.v1'), 'true');
   assert.equal(workbench.firstRun, undefined);
-  await workbench.commands.executeCommand('rocketbrain.desktop.importSettingsDialog');
-  await flush();
-  assert.ok(button('☑ Code Style'));
-  await click('Cancel');
-  assert.equal(workbench.firstRun, undefined);
-  assert.equal(applied, 1);
-  assert.deepEqual(cancelledTokens, ['profile-review', 'zip-review', 'manual-zip-review']);
+  assert.deepEqual(cancelledTokens, ['profile-review', 'zip-review']);
 });
 
 test('late JetBrains preview cannot reopen a left view or replace a newer review', async () => {
@@ -15167,179 +15165,18 @@ test('cancelled VS Code apply cannot reopen its review or finish first-run setup
   assert.equal(profileStorage.has('rocketbrain.workbench.firstRunComplete.java.v1'), false);
 });
 
-test('File Manage IDE Settings reopens import after setup without changing completion', async () => {
-  const profileStorage = new Map([
-    ['rocketbrain.workbench.firstRunComplete.java.v1', 'true'],
-    ['rocketbrain.workbench.firstRunComplete.database.v1', 'true'],
-  ]);
-  let completionWrites = 0, zipApplies = 0, zipPreviews = 0;
-  const workbench = createWorkbench('intellij', false, 0, [], { profileStorage, firstRun: true,
-    externalCommands: {
-      'rocketbrain.desktop.jetbrainsCodeStyle.chooseArchiveComponentsAndPreview': () => ({
-        token: `manual-${++zipPreviews}`, source: 'settings.zip',
-        entries: [{ key: 'editor.tabSize', label: 'Indent width', value: 4, changed: true }],
-        components: [
-          { id: 'code-style', label: 'Code Style', supported: true, note: 'Basic indentation only.' },
-          { id: 'global-data-sources', label: 'Database: global data sources', supported: false,
-            note: 'Present but unavailable.' },
-        ],
-      }),
-      'rocketbrain.desktop.jetbrainsCodeStyle.applyArchiveComponents': (token, components) => {
-        assert.equal(token, 'manual-2');
-        assert.deepEqual([...components], ['code-style']);
-        zipApplies++;
-        return { count: 1, components: ['code-style'] };
-      },
-    } });
-  await flush();
-  assert.equal(workbench.firstRun, undefined);
-  assert.ok(workbench.menus.some(row => row.id === 'file' &&
-    row.item.submenu?.id === 'RocketbrainFileManageIdeSettingsMenu'));
-  assert.ok(workbench.menus.some(row => row.id?.id === 'RocketbrainFileManageIdeSettingsMenu' &&
-    row.item.command?.id === 'rocketbrain.desktop.importSettingsDialog'));
-  const previousSet = profileStorage.set.bind(profileStorage);
-  profileStorage.set = (key, value) => {
-    if (String(key).startsWith('rocketbrain.workbench.firstRunComplete.')) completionWrites++;
-    return previousSet(key, value);
-  };
-  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
-  const button = label => descendants(workbench.firstRun).find(item =>
-    item.tag === 'button' && item.textContent === label);
-  const click = async label => { assert.ok(button(label), label); button(label).click(); await flush(); };
-  assert.equal(await workbench.commands.executeCommand('rocketbrain.desktop.importSettingsDialog'), true);
-  await flush();
-  assert.ok(workbench.firstRun);
-  assert.equal(workbench.firstRun.attributes.get('aria-modal'), 'true');
-  assert.ok(descendants(workbench.firstRun).some(item => item.textContent === 'Select Components to Import'));
-  assert.ok(button('☑ Code Style'));
-  assert.equal(button('☐ Database: global data sources (unavailable)').disabled, true);
-  assert.ok(button('Cancel'));
-  assert.equal(button('Skip Import'), undefined);
-  await click('Cancel');
-  assert.equal(workbench.firstRun, undefined);
-  assert.equal(zipApplies, 0);
-
-  await workbench.commands.executeCommand('rocketbrain.desktop.importSettingsDialog');
-  await flush();
-  await click('OK');
-  assert.equal(zipApplies, 1);
-  assert.ok(button('Done'));
-  assert.ok(descendants(workbench.firstRun).some(item =>
-    String(item.textContent || '').includes('1 supported editor settings were imported')));
-  await click('Done');
-  assert.equal(workbench.firstRun, undefined);
-  assert.equal(completionWrites, 0);
-  assert.equal(profileStorage.get('rocketbrain.workbench.firstRunComplete.java.v1'), 'true');
-  assert.equal(profileStorage.get('rocketbrain.workbench.firstRunComplete.database.v1'), 'true');
-  const reopened = createWorkbench('intellij', false, 0, [], { profileStorage, firstRun: true });
-  await flush();
-  assert.equal(reopened.firstRun, undefined);
-});
-
-test('late manual ZIP preview is discarded after Cancel without changing first-run state', async () => {
-  const profileStorage = new Map([['rocketbrain.workbench.firstRunComplete.java.v1', 'true']]);
-  const cancelled = [];
-  let resolvePreview;
-  const workbench = createWorkbench('intellij', false, 0, [], { profileStorage, firstRun: true,
-    externalCommands: {
-      'rocketbrain.desktop.jetbrainsCodeStyle.chooseArchiveComponentsAndPreview': () =>
-        new Promise(resolve => { resolvePreview = resolve; }),
-      'rocketbrain.desktop.jetbrainsCodeStyle.cancel': token => { cancelled.push(token); return true; },
-    } });
-  assert.equal(await workbench.commands.executeCommand('rocketbrain.desktop.importSettingsDialog'), true);
-  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
-  const cancel = descendants(workbench.firstRun).find(item => item.tag === 'button' && item.textContent === 'Cancel');
-  assert.ok(cancel);
-  cancel.click(); await flush();
-  assert.equal(workbench.firstRun, undefined);
-  resolvePreview({ token: 'late-manual', source: 'settings.zip', entries: [], components: [] });
-  await flush();
-  assert.deepEqual(cancelled, ['late-manual']);
-  assert.equal(profileStorage.get('rocketbrain.workbench.firstRunComplete.java.v1'), 'true');
-});
-
-test('manual database ZIP Apply holds its staged dialog until the global save finishes', async () => {
-  const profileStorage = new Map([['rocketbrain.workbench.firstRunComplete.database.v1', 'true']]);
-  let finishApply;
-  const workbench = createWorkbench('datagrip', false, 0, [], { profileStorage, firstRun: true,
-    externalCommands: {
-      'rocketbrain.desktop.jetbrainsCodeStyle.chooseArchiveComponentsAndPreview': () => ({
-        token: 'database-zip', source: 'settings.zip', entries: [],
-        components: [
-          { id: 'global-data-sources', label: 'Database: global data sources', supported: true,
-            note: 'One source requires local credentials.' },
-          { id: 'drivers', label: 'Database: drivers', supported: true,
-            note: 'One driver description.' },
-        ],
-      }),
-      'rocketbrain.desktop.jetbrainsCodeStyle.applyArchiveComponents': (_token, components) => {
-        assert.deepEqual([...components], ['global-data-sources', 'drivers']);
-        return new Promise(resolve => { finishApply = resolve; });
-      },
-    } });
-  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
-  const button = label => descendants(workbench.firstRun).find(item =>
-    item.tag === 'button' && item.textContent === label);
-  await workbench.commands.executeCommand('rocketbrain.desktop.importSettingsDialog');
-  await flush();
-  assert.ok(button('☑ Database: global data sources'));
-  assert.ok(button('☑ Database: drivers'));
-  button('OK').click(); await flush();
-  assert.equal(typeof finishApply, 'function');
-  assert.equal(button('Cancel'), undefined);
-  assert.equal(button('OK'), undefined);
-  finishApply({ count: 2, sources: 1, drivers: 1,
-    requiresCredentials: true, components: ['global-data-sources', 'drivers'] });
-  await flush();
-  assert.ok(button('Done'));
-  assert.ok(descendants(workbench.firstRun).some(item =>
-    item.textContent?.includes('Enter connection credentials locally and use Test Connection')));
-});
-
-test('manual ZIP cancel reports a rollback failure after the dialog closes', async () => {
-  const profileStorage = new Map([['rocketbrain.workbench.firstRunComplete.java.v1', 'true']]);
-  let rejectApply;
-  const errors = [];
-  const workbench = createWorkbench('intellij', false, 0, [], { profileStorage, firstRun: true,
-    onNotificationError: error => errors.push(String(error)),
-    externalCommands: {
-      'rocketbrain.desktop.jetbrainsCodeStyle.chooseArchiveComponentsAndPreview': () => ({
-        token: 'manual-in-flight', source: 'settings.zip',
-        entries: [{ key: 'editor.tabSize', label: 'Indent width', value: 4, changed: true }],
-        components: [{ id: 'code-style', label: 'Code Style', supported: true, note: 'Basic indentation only.' }],
-      }),
-      'rocketbrain.desktop.jetbrainsCodeStyle.applyArchiveComponents': () =>
-        new Promise((_resolve, reject) => { rejectApply = reject; }),
-    } });
-  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
-  const button = label => descendants(workbench.firstRun).find(item =>
-    item.tag === 'button' && item.textContent === label);
-  const click = async label => { assert.ok(button(label), label); button(label).click(); await flush(); };
-  await workbench.commands.executeCommand('rocketbrain.desktop.importSettingsDialog');
-  await flush();
-  await click('OK');
-  assert.equal(typeof rejectApply, 'function');
-  await click('Cancel');
-  rejectApply(Error('Code style import stopped and these settings could not be restored: editor.tabSize.'));
-  await flush();
-  assert.equal(workbench.firstRun, undefined);
-  assert.ok(errors.some(error => error.includes('could not be restored')));
-});
-
-test('manual import Escape and mode switch close the dialog without completing the other mode', async () => {
-  const profileStorage = new Map([['rocketbrain.workbench.firstRunComplete.java.v1', 'true']]);
-  const workbench = createWorkbench('intellij', false, 0, [], { profileStorage, firstRun: true });
-  await flush();
-  await workbench.commands.executeCommand('rocketbrain.desktop.importSettingsDialog');
-  const first = workbench.firstRun;
-  first.listeners.get('keydown')({ key: 'Escape', preventDefault() {}, stopImmediatePropagation() {} });
-  assert.equal(workbench.firstRun, undefined);
-  await workbench.commands.executeCommand('rocketbrain.desktop.importSettingsDialog');
-  workbench.button('Database Mode').click(); await flush();
-  assert.ok(workbench.firstRun, 'the fresh DataGrip mode still requests its first-run choice');
-  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
-  assert.ok(descendants(workbench.firstRun).some(item => item.textContent === 'Skip Import'));
-  assert.equal(profileStorage.has('rocketbrain.workbench.firstRunComplete.database.v1'), false);
+test('File Manage IDE Settings asks for the settings file after setup without changing completion', async () => {
+  const profileStorage = new Map([['rocketbrain.workbench.firstRunComplete.java.v1', 'true'], ['rocketbrain.workbench.firstRunComplete.database.v1', 'true']]);
+  const asked = [], workbench = createWorkbench('intellij', false, 0, [], { profileStorage, firstRun: true,
+    externalCommands: { 'rocketbrain.desktop.jetbrainsCodeStyle.chooseArchiveComponentsAndPreview': () => { asked.push('file'); } } });
+  await flush(); assert.equal(workbench.firstRun, undefined);
+  assert.ok(workbench.menus.some(row => row.id === 'file' && row.item.submenu?.id === 'RocketbrainFileManageIdeSettingsMenu'));
+  assert.ok(workbench.menus.some(row => row.id?.id === 'RocketbrainFileManageIdeSettingsMenu' && row.item.command?.id === 'rocketbrain.desktop.importSettingsDialog'));
+  assert.equal(await workbench.commands.executeCommand('rocketbrain.desktop.importSettingsDialog'), true); await flush();
+  assert.deepEqual(asked, ['file']); assert.equal(workbench.firstRun, undefined);
+  // The first start has its own page; the menu row does nothing over it.
+  const fresh = createWorkbench('intellij', false, 0, [], { profileStorage: new Map(), firstRun: true, externalCommands: { 'rocketbrain.desktop.jetbrainsCodeStyle.chooseArchiveComponentsAndPreview': () => { asked.push('again'); } } });
+  await flush(); assert.ok(fresh.firstRun); assert.equal(await fresh.commands.executeCommand('rocketbrain.desktop.importSettingsDialog'), false); assert.deepEqual(asked, ['file']);
 });
 
 test('applied editor settings remain successful when completion storage fails and Retry Save does not reapply', async () => {

@@ -94,11 +94,14 @@ async function stage(profile, signal) {
   } catch (error) { await clean(); throw error; }
 }
 
+/** The heap of a driver process in MiB, as Help > Change Memory Settings says it. */
+const heapOf = value => Number.isInteger(value) && value >= 128 && value <= 65536 ? value : 768;
+
 /** Starts the process of one JDBC data source. Its connections share the driver and nothing else. */
-async function startJdbcProcess({ javaHome, profile, signal, onExit } = {}) {
+async function startJdbcProcess({ javaHome, profile, memory, signal, onExit } = {}) {
   const java = await javaExecutable(javaHome), { folder, approved, clean } = await stage(profile, signal);
   const allowed = new Set(['SYSTEMROOT', 'WINDIR', 'TEMP', 'TMP', 'TMPDIR', 'LANG', 'LC_ALL']);
-  const child = spawn(java.executable, ['-Xmx768m', '-XX:+UseSerialGC', '-XX:TieredStopAtLevel=1', '-Duser.home=.', '-Djava.io.tmpdir=.',
+  const child = spawn(java.executable, [`-Xmx${heapOf(memory)}m`, '-XX:+UseSerialGC', '-XX:TieredStopAtLevel=1', '-Duser.home=.', '-Djava.io.tmpdir=.',
     '--class-path', '.', '--source', '25', 'ConsoleWorker.java'], { cwd: folder, windowsHide: true, shell: false, stdio: ['pipe', 'pipe', 'ignore'],
     env: Object.fromEntries(Object.entries(process.env).filter(([name]) => allowed.has(name.toUpperCase()))) });
   const connections = new Map(), requests = new Map();
@@ -161,4 +164,4 @@ async function startJdbcProcess({ javaHome, profile, signal, onExit } = {}) {
   return { connect, closed: lines.closed, count: () => connections.size, close: () => lines.close() };
 }
 
-module.exports = { startJdbcProcess, take, read, LEVELS };
+module.exports = { startJdbcProcess, heapOf, take, read, LEVELS };

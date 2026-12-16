@@ -41,8 +41,12 @@ async function activate(context) {
         'Global database settings could not load. Java and project database tools remain available; see Rocketbrain Startup output.');
     }
   }
-  if (desktop) require('./jetbrains-code-style-import').registerJetBrainsCodeStyleImport(context, vscode,
-    { globalProfileState, getGlobalProfiles: () => activeDbConnections });
+  if (desktop) {
+    const { own, registration } = require('./own-settings').registerOwnSettings(vscode, { getGlobalProfiles: () => activeDbConnections,
+      userFolder: () => require('node:path').resolve(context.globalStorageUri.fsPath, '..', '..') });
+    context.subscriptions.push(registration, require('./diagnostics').registerDiagnostics(vscode, { java: () => activeJava }));
+    require('./jetbrains-code-style-import').registerJetBrainsCodeStyleImport(context, vscode, { globalProfileState, getGlobalProfiles: () => activeDbConnections, own });
+  }
   if (desktop) require('./jetbrains-keymap-import').registerJetBrainsKeymapImport(context, vscode);
   if (desktop) context.subscriptions.push(require('./desktop-git-widget').registerDesktopGitWidget(vscode));
   if (desktop) context.subscriptions.push(require('./read-only-attribute-vscode').registerReadOnlyAttribute(vscode));
@@ -146,7 +150,7 @@ async function activate(context) {
   }
   const getJavaHome = require('./db/java-home').createDatabaseJavaHome(context, vscode);
   // The processes of the query consoles, which also answer Database Explorer while they run.
-  const jdbcSources = require('./db/live/jdbc-source').createJdbcSources({ getJavaHome });
+  const jdbcSources = require('./db/live/jdbc-source').createJdbcSources({ getJavaHome, getMemory: () => vscode.workspace.getConfiguration('rocketbrain.database').get('jdbcMemory') });
   context.subscriptions.push({ dispose: () => jdbcSources.dispose() });
   const jdbc = require('./db/jdbc-vscode').registerJdbc(vscode, context, database, { profileState, getJavaHome, sources: jdbcSources });
   oracleDebugger = desktop && require('./db/oracle-debug/probe-workbench').registerOptionalOracleProbeWorkbench(vscode,

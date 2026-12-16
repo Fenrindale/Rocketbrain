@@ -275,7 +275,7 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
  profileState=context.workspaceState,
  globalProfileState,
  getJavaHome=()=>vscode.workspace.getConfiguration?.('rocketbrain.java')?.get('javaHome'),
- sources=createJdbcSources({getJavaHome}),
+ sources=createJdbcSources({getJavaHome,getMemory:()=>vscode.workspace.getConfiguration('rocketbrain.database').get('jdbcMemory')}),
  createService=config=>new MysqlService(config,{reportActivity:database.activityLog?.createReporter()})}){
  const managerOptions={secrets:context.secrets,connect:database.connectMysql,disconnect:database.disconnectMysql,getActiveProfile:database.activeConnectionProfile,isTrusted:()=>vscode.workspace.isTrusted,createService,openProfileConsole:database.openProfileConsole,hasProfileConsole:database.hasProfileConsole,applySessionMode:database.applySessionMode,getJavaHome,sessionId:vscode.env?.sessionId};
  const projectManager=createConnectionProfiles({state:profileState,...managerOptions});

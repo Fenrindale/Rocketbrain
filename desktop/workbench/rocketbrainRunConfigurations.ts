@@ -29,7 +29,8 @@ export interface RunConfigurationModel {
 }
 export interface RunConfigurationStep { kind: string; id?: string; url?: string; command?: string; workingDirectory?: string; packageJson?: string; script?: string; scriptArgs?: string; name?: string }
 // `database`: the Add list of DataGrip, as the Database mode shows it.
-export interface RunConfigurationsOptions { selectedId?: string; run?: boolean; debug?: boolean; database?: boolean }
+/** newProjects shows the templates of File > New Projects Setup alone. */
+export interface RunConfigurationsOptions { selectedId?: string; run?: boolean; debug?: boolean; database?: boolean; newProjects?: boolean }
 
 const runcCommands = { open: 'rocketbrain.java.runConfigDialog.open', action: 'rocketbrain.java.runConfigDialog.action' };
 
@@ -355,7 +356,7 @@ function runcOptionsPopup(host: RunConfigurationsHost, groups: [string, RuncOpti
 export async function openRunConfigurationsDialog(host: RunConfigurationsHost, actions: RunConfigurationsActions, options: RunConfigurationsOptions = {}): Promise<void> {
 	if (host.closeDialog) return;
 	let model: RunConfigurationModel;
-	try { model = await actions.execute<RunConfigurationModel>(runcCommands.open, { selectedId: options.selectedId }); }
+	try { model = await actions.execute<RunConfigurationModel>(runcCommands.open, { selectedId: options.selectedId, ...(options.newProjects ? { newProjects: true } : {}) }); }
 	catch (error) { actions.fail(runcMessage(error)); return; }
 	if (!model?.sessionId || !Array.isArray(model.configurations) || host.closeDialog) return;
 	const session = model.sessionId;
@@ -404,7 +405,7 @@ export async function openRunConfigurationsDialog(host: RunConfigurationsHost, a
 	const problemLine = el('div', 'rb-runc-problem'), footer = el('div', 'rb-ps-footer rb-runc-footer');
 	tree.tabIndex = 0; tree.setAttribute('role', 'tree'); tree.setAttribute('aria-label', 'Run configurations'); tools.setAttribute('role', 'toolbar');
 	problemLine.setAttribute('role', 'alert');
-	const templatesLink = link('Edit configuration templates…', () => openTemplates(), 'rb-runc-templates-link');
+	const templatesLink = link('Edit configuration templates…', () => { void openTemplates(); }, 'rb-runc-templates-link');
 	const right = el('div', 'rb-runc-right');
 	left.append(tools, tree, templatesLink); right.append(page, problemLine); body.append(left, el('div', 'rb-runc-splitter'), right);
 	dialog.append(el('div', 'rb-ps-title rb-runc-title', title), body, footer); backdrop.append(dialog);
@@ -1392,11 +1393,11 @@ export async function openRunConfigurationsDialog(host: RunConfigurationsHost, a
 	};
 
 	// Run/Debug Configuration Templates: the kinds on the left, the form of the chosen one without its name.
-	const openTemplates = () => {
-		let kind = currentDraft()?.type ?? addKinds.find(item => item.live)!.id;
+	const openTemplates = (newProjects = false) => {
+		let kind = newProjects ? '' : currentDraft()?.type ?? addKinds.find(item => item.live)!.id;
 		const own: Record<string, RuncDraft> = {};
 		const draftOf = (type: string) => own[type] ??= runcDraft({ id: '', type, name: '', values: structuredClone(templates[type] ?? {}) }, `template:${type}`);
-		void runcChild<boolean>(host, { title: 'Run/Debug Configuration Templates', width: 853, height: 700, help: true, className: 'rb-runc-templates' }, (inner, okButton, done) => {
+		return runcChild<boolean>(host, { title: newProjects ? 'Run/Debug Configuration Templates for New Projects' : 'Run/Debug Configuration Templates', width: newProjects ? 816 : 853, height: 700, help: true, className: newProjects ? 'rb-runc-templates rb-runc-new-projects' : 'rb-runc-templates' }, (inner, okButton, done) => {
 			const list = el('div', 'rb-runc-tree rb-runc-kinds'), side = el('div', 'rb-runc-page'), split = el('div', 'rb-runc-body');
 			list.tabIndex = 0; list.setAttribute('role', 'tree'); list.setAttribute('aria-label', 'Templates');
 			const draw = () => {
@@ -1408,7 +1409,10 @@ export async function openRunConfigurationsDialog(host: RunConfigurationsHost, a
 					row.addEventListener('mousedown', () => { kind = item.id; draw(); });
 					list.append(row);
 				}
-				side.replaceChildren(el('div', 'rb-runc-info', 'A new configuration of this kind starts with these settings.'), form(draftOf(kind), true, draw));
+				const info = el('div', 'rb-runc-info', newProjects ? 'New projects start with these templates. Projects you have opened before keep their own.' : 'A new configuration of this kind starts with these settings.');
+				// The window for new projects begins without a kind, its line stands above both sides.
+				if (newProjects) { inner.querySelector(':scope > .rb-runc-info')?.remove(); inner.prepend(info); side.replaceChildren(...kind ? [form(draftOf(kind), true, draw)] : []); }
+				else side.replaceChildren(info, form(draftOf(kind), true, draw));
 			};
 			list.addEventListener('keydown', event => {
 				const live = addKinds.filter(entry => entry.live), index = live.findIndex(entry => entry.id === kind), to = event.key === 'ArrowDown' ? index + 1 : event.key === 'ArrowUp' ? index - 1 : -1;
@@ -1418,7 +1422,7 @@ export async function openRunConfigurationsDialog(host: RunConfigurationsHost, a
 			const store = async () => {
 				const next = { ...templates };
 				for (const [type, draft] of Object.entries(own)) if (draft.changed) next[type] = structuredClone(draft.values);
-				try { await call('apply', { rows: [], removed: [], order: [], templates: next }); templates = next; for (const draft of Object.values(own)) draft.changed = false; return true; }
+				try { await (newProjects ? call('newProjectTemplates', { templates: next }) : call('apply', { rows: [], removed: [], order: [], templates: next })); templates = next; for (const draft of Object.values(own)) draft.changed = false; return true; }
 				catch (error) { actions.fail(runcMessage(error)); return false; }
 			};
 			okButton.parentElement!.append(button('Apply', () => { void store(); }));
@@ -1446,6 +1450,7 @@ export async function openRunConfigurationsDialog(host: RunConfigurationsHost, a
 	const blur = () => page.classList.remove('rb-runc-hints');
 	view.addEventListener('blur', blur);
 
+	if (options.newProjects) { await openTemplates(true); closed = true; view.removeEventListener('blur', blur); void call('close').catch(() => undefined); return; }
 	// The configuration asked for, or the one chosen in the run widget, is selected and its kind is open.
 	const first = drafts.find(draft => draft.id === (options.selectedId ?? model.selectedId)) ?? drafts[0];
 	if (first) { open(first); selected = first.key; } else selected = '';

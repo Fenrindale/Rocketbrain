@@ -30,13 +30,13 @@ function consoleUrl(url) {
 }
 
 /** The process of one JDBC data source, started for its first connection and ended after its last one. */
-function createJdbcSource({ engine, dialect, profile, credential, getJavaHome, database, start = startJdbcProcess, wait = ms => new Promise(resolve => setTimeout(resolve, ms)) }) {
+function createJdbcSource({ engine, dialect, profile, credential, getJavaHome, getMemory, database, start = startJdbcProcess, wait = ms => new Promise(resolve => setTimeout(resolve, ms)) }) {
   const route = { ...credential, url: consoleUrl(credential.url) }, name = dialect ?? dialectOf(route.url);
   let running, open = 0, closing = Promise.resolve();
   async function current() {
     await closing;
     if (running) { const found = await running.catch(() => undefined); if (found && !found.closed()) return found; running = undefined; }
-    const starting = running = start({ javaHome: getJavaHome(), profile });
+    const starting = running = start({ javaHome: getJavaHome(), profile, memory: getMemory?.() });
     starting.catch(() => { if (running === starting) running = undefined; });
     return starting;
   }
@@ -76,14 +76,14 @@ function createJdbcSource({ engine, dialect, profile, credential, getJavaHome, d
 }
 
 /** The sources whose consoles are open. Consoles of one data source share a process, and Database Explorer joins it. */
-function createJdbcSources({ getJavaHome, start, wait, read = runJdbc, openSession = openJdbcSession } = {}) {
+function createJdbcSources({ getJavaHome, getMemory, start, wait, read = runJdbc, openSession = openJdbcSession } = {}) {
   const sources = new Map();
   const keyOf = credential => JSON.stringify([consoleUrl(credential.url), credential.user, credential.password ?? '']);
   const find = credential => { const source = credential?.url && sources.get(keyOf(credential)); return source?.running() ? source : undefined; };
   function source({ engine, dialect, profile, credential, database }) {
     const key = keyOf(credential), known = sources.get(key);
     if (known?.running()) return known;
-    const made = createJdbcSource({ engine, dialect, profile, credential, database, getJavaHome, start, wait });
+    const made = createJdbcSource({ engine, dialect, profile, credential, database, getJavaHome, getMemory, start, wait });
     sources.set(key, made);
     return made;
   }

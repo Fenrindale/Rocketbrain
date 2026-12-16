@@ -82,6 +82,8 @@ test('invalid global database settings do not stop Java or project database star
     ['./core-workbenches', { registerCoreWorkbenches }],
     ['./desktop-extension-profile', { createDesktopExtensionProfile: () =>
       ({ vscode, allows: () => false, desktop: true }) }],
+    ['./own-settings', { registerOwnSettings: () => ({ own: {}, registration: { dispose() {} } }) }],
+    ['./diagnostics', { registerDiagnostics: () => ({ dispose() {} }) }],
     ['./desktop-settings-import', { registerDesktopSettingsImport: () => {} }],
     ['./db/datagrip-global-profile-state', require('../src/db/datagrip-global-profile-state')],
     ['./jetbrains-code-style-import', { registerJetBrainsCodeStyleImport: (_context, _vscode, options) => {
@@ -153,6 +155,8 @@ test('desktop startup keeps Java and database active without registering Agent S
     ['./core-workbenches', { registerCoreWorkbenches }],
     ['./desktop-extension-profile', { createDesktopExtensionProfile: () =>
       ({ vscode, allows: () => false, desktop: true }) }],
+    ['./own-settings', { registerOwnSettings: () => ({ own: {}, registration: { dispose() {} } }) }],
+    ['./diagnostics', { registerDiagnostics: () => ({ dispose() {} }) }],
     ['./desktop-settings-import', { registerDesktopSettingsImport: () => {} }],
     ['./db/datagrip-global-profile-state', require('../src/db/datagrip-global-profile-state')],
     ['./jetbrains-code-style-import', { registerJetBrainsCodeStyleImport: () => {} }],
@@ -291,6 +295,8 @@ test('invalid project data source record leaves Java Run and Test registered and
     ['./core-workbenches', { registerCoreWorkbenches }],
     ['./desktop-extension-profile', { createDesktopExtensionProfile: () =>
       ({ vscode, allows: () => false, desktop: true }) }],
+    ['./own-settings', { registerOwnSettings: () => ({ own: {}, registration: { dispose() {} } }) }],
+    ['./diagnostics', { registerDiagnostics: () => ({ dispose() {} }) }],
     ['./desktop-settings-import', { registerDesktopSettingsImport() {} }],
     ['./jetbrains-code-style-import', { registerJetBrainsCodeStyleImport() {} }],
     ['./jetbrains-keymap-import', { registerJetBrainsKeymapImport() {} }],

@@ -98,7 +98,7 @@ async function open(t, { change = value => value, options = {} } = {}) {
     };
     window.done = made.openRunConfigurationsDialog(host, actions, options);
   }, [change(model()), options]);
-  await page.waitForFunction(() => document.querySelector('.rb-runc'));
+  await page.waitForFunction(() => document.querySelector('.rb-runc, .rb-runc-templates'));
   await page.waitForTimeout(220);
   const dialog = page.locator('.rb-runc');
   return {
@@ -303,6 +303,18 @@ test('the environment, macros, folders, the templates and Run', { skip }, async 
   assert.deepEqual(applies.at(-1)[1].rows.map(row => [row.type, row.name, row.folder]), [['application', 'Echo', 'Tools'], ['junit', 'Unnamed', '']]);
   assert.deepEqual(applies.at(-1)[1].rows[0].values.env, { MODE: 'fast' });
   assert.deepEqual((await calls('run')).map(([, request]) => [request.id, request.debug]), [['kilo', true]]);
+});
+
+test('New Projects Setup shows the templates alone and keeps them apart from this project', { skip }, async t => {
+  const { page, calls } = await open(t, { options: { newProjects: true } }), window_ = page.locator('.rb-runc-new-projects');
+  await window_.waitFor(); assert.equal(await page.locator('.rb-dialog-backdrop').count(), 1); assert.equal(await window_.locator('.rb-ps-title').innerText(), 'Run/Debug Configuration Templates for New Projects');
+  if (process.env.RB_PD_SHOTS) await page.screenshot({ path: path.join(process.env.RB_PD_SHOTS, 'runc-new-projects.png') });
+  assert.deepEqual(await window_.evaluate(item => [item.offsetWidth, item.offsetHeight]), [816, 700]); assert.equal((await calls('open'))[0][1].newProjects, true);
+  // Nothing is chosen at first.
+  assert.equal(await window_.locator('.rb-runc-form').count(), 0); assert.equal(await window_.locator('.rb-runc-info').count(), 1);
+  await window_.locator('.rb-runc-node').filter({ hasText: 'JUnit' }).dispatchEvent('mousedown'); await window_.getByLabel('VM options', { exact: true }).fill('-Xss3m'); assert.equal(await window_.locator('.rb-runc-info').count(), 1);
+  await window_.getByRole('button', { name: 'OK' }).click(); await page.waitForFunction(() => !document.querySelector('.rb-runc-templates') && calls.some(([id]) => id === 'close'));
+  assert.equal((await calls('newProjectTemplates'))[0][1].templates.junit.vmArgs, '-Xss3m'); assert.deepEqual(await calls('apply'), []); assert.equal(await page.evaluate(() => document.activeElement.id), 'before');
 });
 
 test('Show this page opens the form alone as Edit Configuration and runs from it', { skip }, async t => {

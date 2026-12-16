@@ -77,6 +77,8 @@ function registerRunConfigurationDialog(vscode, { store, runner = () => null, wo
       changed();
       return { ids, configurations: await store.all() };
     },
+    // File > New Projects Setup > Run Configuration Templates…: kept for all projects, not for this one.
+    async newProjectTemplates({ templates }) { await store.applyNewProjects(templates); return true; },
     async run({ id, debug }) {
       trusted();
       await selection?.used(id);
@@ -93,7 +95,7 @@ function registerRunConfigurationDialog(vscode, { store, runner = () => null, wo
       session = crypto.randomUUID();
       const configurations = await store.all(), wanted = options?.selectedId ?? selection?.get().selected;
       return { sessionId: session, restricted: !vscode.workspace.isTrusted, selectedId: configurations.some(row => row.id === wanted) ? wanted : null, configurations,
-        templates: store.templates(), projects: projects(), jdks: jdks(), root: store.root() ?? '' };
+        templates: options?.newProjects ? store.newProjectTemplates() : store.templates(), projects: projects(), jdks: jdks(), root: store.root() ?? '' };
     }),
     vscode.commands.registerCommand(COMMANDS.action, async ({ sessionId, action, ...request } = {}) => {
       if (!session || sessionId !== session || !Object.hasOwn(ACTIONS, action)) throw Error('Open Run/Debug Configurations again.');

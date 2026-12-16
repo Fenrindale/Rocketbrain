@@ -105,11 +105,11 @@ const weightValue = (value: unknown): string => {
 	return text === '400' ? 'normal' : text === '700' ? 'bold' : text;
 };
 
-interface LocalFont { family: string; style: string; blob(): Promise<Blob> }
-interface FontList { monospaced: string[]; proportional: string[]; fonts: LocalFont[] }
+export interface LocalFont { family: string; style: string; blob(): Promise<Blob> }
+export interface FontList { monospaced: string[]; proportional: string[]; fonts: LocalFont[] }
 let fontList: Promise<FontList> | undefined;
 // The installed fonts, with the monospaced ones apart as the original lists them. Code OSS lets the workbench read them.
-function installedFonts(): Promise<FontList> {
+export function installedFonts(): Promise<FontList> {
 	return fontList ??= (async () => {
 		const query = (globalThis as any).queryLocalFonts as (() => Promise<LocalFont[]>) | undefined;
 		const fonts = query ? await query.call(globalThis).catch(() => [] as LocalFont[]) : [];

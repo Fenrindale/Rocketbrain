@@ -825,6 +825,8 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
     return { ...state };
   }
   const api = {
+    /** The running engine, for the thread dump. */
+    engineProcess: () => ({ pid: client?._serverProcess?.pid, javaHome: state.javaHome }),
     async prepareSettingsOnlyMaven(root) {
       if (!context.globalState?.update || typeof root !== 'string' ||
           !path.isAbsolute(root)) {

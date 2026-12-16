@@ -136,6 +136,8 @@ test('a failing optional Java registrar leaves Run, Test, navigation and databas
     ['./core-workbenches', { registerCoreWorkbenches }],
     ['./desktop-extension-profile', { createDesktopExtensionProfile: () =>
       ({ vscode, allows: () => false, desktop: true }) }],
+    ['./own-settings', { registerOwnSettings: () => ({ own: {}, registration: { dispose() {} } }) }],
+    ['./diagnostics', { registerDiagnostics: () => ({ dispose() {} }) }],
     ['./desktop-settings-import', { registerDesktopSettingsImport() {} }],
     ['./jetbrains-code-style-import', { registerJetBrainsCodeStyleImport() {} }],
     ['./jetbrains-keymap-import', { registerJetBrainsKeymapImport() {} }],

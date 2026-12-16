@@ -311,7 +311,8 @@ function listZipComponentKinds(bytes) {
   });
 }
 
-async function readZipComponentPreview(file, fileSystem = fs) {
+/** own: reads an archive that Rocketbrain wrote itself, see own-settings.js. */
+async function readZipComponentPreview(file, fileSystem = fs, own) {
   const stat = await fileSystem.lstat(file);
   if (!stat.isFile() || stat.isSymbolicLink() || stat.size > MAX_ARCHIVE_BYTES) {
     throw Error('Choose a physical exported settings ZIP up to 16 MiB.');
@@ -319,6 +320,10 @@ async function readZipComponentPreview(file, fileSystem = fs) {
   const bytes = await fileSystem.readFile(file);
   if (bytes.length > MAX_ARCHIVE_BYTES) throw Error('The settings ZIP exceeds 16 MiB.');
   const kinds = await listZipComponentKinds(bytes);
+  if (own) {
+    const found = own.preview(await readXmlSchemesFromZip(bytes, own.pattern, 'settings file'), bytes, path.basename(file));
+    if (found) return found;
+  }
   let style = { entries: [] };
   let codeStyleUnavailable = false;
   if (kinds.has('code-style')) {

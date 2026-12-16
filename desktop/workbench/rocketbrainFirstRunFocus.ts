@@ -3,13 +3,13 @@ type FirstRunElement = <K extends keyof HTMLElementTagNameMap>(tag: K, classes: 
 const MODAL_LAYERS = ['monaco-modal-editor-block', 'monaco-dialog-modal-block', 'rb-clone-backdrop'];
 
 export function createFirstRunFrame(panel: HTMLElement, view: string, element: FirstRunElement) {
-	panel.classList.toggle('rb-first-run-review', ['vscode-preview', 'jetbrains-preview', 'manual-components'].includes(view));
+	panel.classList.toggle('rb-first-run-review', ['vscode-preview', 'jetbrains-preview'].includes(view));
 	panel.replaceChildren();
 	const brand = element('div', 'rb-first-run-brand');
 	brand.textContent = 'Rocketbrain';
 	const main = element('div', 'rb-first-run-main');
 	const heading = element('h1', 'rb-first-run-heading');
-	heading.textContent = view === 'manual-components' ? 'Select Components to Import' : 'Import Settings';
+	heading.textContent = 'Import Settings';
 	main.append(heading);
 	const actions = element('div', 'rb-first-run-actions');
 	const footer = element('div', 'rb-first-run-footer');

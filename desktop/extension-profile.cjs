@@ -155,6 +155,9 @@ function applyDesktopExtensionProfile(manifest) {
       [`${section}.format.insertSpaceAfterOpeningAndBeforeClosingNonemptyBraces`, false],
       [`${section}.preferences.quoteStyle`, 'double'],
     ])),
+    // Settings files, extensions and the like open in a tab of the editor; the originals have no editor that floats over the window.
+    'workbench.editor.useModal': 'off',
+    'extensions.allowOpenInModalEditor': false,
     'html.format.wrapAttributes': 'aligned-multiple',
     'html.format.maxPreserveNewLines': 2,
     // Settings > Editor > General > Smart Keys > HTML/CSS, Languages > Markdown and TypeScript: both tags of a pair change together,

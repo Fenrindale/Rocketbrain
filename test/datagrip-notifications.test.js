@@ -12,6 +12,8 @@ test('notification feed rejects malformed entries and bounds message length', ()
   ] });
   assert.equal(snapshot.notifications.length, 1);
   assert.equal(snapshot.notifications[0].message.length, 1000);
+  const told = { id: 3, severity: 1, message: 'It is saved.', source: '' }, parts = value => normalizeSnapshot({ available: true, notifications: [{ ...told, parts: value }] }).notifications[0].parts;
+  assert.deepEqual(parts(['It is ', { label: 'saved', href: 'command:x' }, '.']), ['It is ', { label: 'saved' }, '.']); assert.equal(parts(['It is ', { label: 4 }]), undefined); assert.equal(parts('saved'), undefined);
   assert.deepEqual(normalizeSnapshot({ notifications: [] }), { available: false, notifications: [] });
 });
 
@@ -51,6 +53,8 @@ test('DataGrip Notifications view opens the native feed, clears selected entries
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(messages.length, 2, 'a webview that loads after the first snapshot receives a fresh copy');
   await receive({ action: 'clear', id: 9 });
+  await receive({ action: 'link', id: 9, index: 1 }); await receive({ action: 'link', id: 9 });
+  assert.deepEqual(calls.filter(([id]) => id === 'rocketbrain.desktop.notificationLink'), [['rocketbrain.desktop.notificationLink', 9, 1]]);
   await receive({ action: 'clear-all' });
   await receive({ action: 'settings' });
   await vscode.commands.open();

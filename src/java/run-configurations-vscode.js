@@ -11,7 +11,8 @@ function registerRunConfigurations(vscode, { context, java, temporary = null, la
   // The folder as Windows writes it, with a capital drive letter; the editor gives it in small letters.
   const { workbench } = java, root = () => (vscode.workspace.workspaceFolders ?? []).find(folder => folder.uri.scheme === 'file')?.uri.fsPath.replace(/^[a-z](?=:)/u, letter => letter.toUpperCase());
   const trusted = () => vscode.workspace.isTrusted === true;
-  const store = createRunConfigurationStore({ workspaceState: context.workspaceState, secrets: context.secrets, workbench, temporary, root, trusted });
+  const store = createRunConfigurationStore({ workspaceState: context.workspaceState, globalState: context.globalState, secrets: context.secrets, workbench, temporary, root, trusted });
+  void store.begin().catch(error => output?.appendLine?.(`Run configuration templates: ${error.message}`));
   const processes = createProcessRuns(vscode);
   const temporaryStart = { changed: id => Boolean(temporary?.get(id)?.values), start: (id, debug) => launch()?.start(temporary.get(id), debug) };
   const runner = createRunConfigurationRunner(vscode, { store, java, workbench, processes, testing, temporaryStart, output, databaseScripts: () => java.databaseScripts });

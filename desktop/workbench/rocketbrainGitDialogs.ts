@@ -371,7 +371,7 @@ export const gitChoice = (document: Document, type: 'checkbox' | 'radio', label:
 	row.append(input, text); if (note) { row.classList.add('rb-gitd-noted'); text.append(gitPart(document, 'span', 'rb-gitd-note', note)); }
 	return { row, input };
 };
-const gitBrowse = (document: Document, input: HTMLInputElement, pick: (value: string) => Promise<string | undefined>, then?: () => void) => {
+export const gitBrowse = (document: Document, input: HTMLInputElement, pick: (value: string) => Promise<string | undefined>, then?: () => void) => {
 	const box = gitPart(document, 'div', 'rb-gitd-browse');
 	box.append(input, gitButton(document, 'folder', 'Browse', () => { void pick(input.value).then(value => { if (value) { input.value = value; then?.(); } }); }));
 	return box;

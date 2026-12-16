@@ -194,6 +194,16 @@ test('a shared configuration is a file of the project, and the file is right whe
   await assert.rejects(store.save(row('jar', 'Out', {}, { shared: '../out.xml' })), /file of this project/u);
 });
 
+test('a project that is new begins with the templates for new projects, and keeps its own from then on', async t => {
+  const f = fixture(t), global = memory(), open = state => createRunConfigurationStore({ workspaceState: state, globalState: global, secrets: f.secrets, workbench: f.workbench, temporary: f.temporary, root: () => f.root });
+  const old = open(f.state); await old.begin(); await old.applyNewProjects({ application: { vmArgs: '-Xmx2g' }, unknown: {} });
+  assert.equal(old.template('application').vmArgs, ''); assert.equal(old.newProjectTemplates().application.vmArgs, '-Xmx2g'); assert.equal(old.newProjectTemplates().unknown, undefined);
+  // Opened again the project of before stays as it is.
+  const again = open(f.state); await again.begin(); assert.equal(again.template('application').vmArgs, '');
+  const state = memory(), fresh = open(state); await fresh.begin(); assert.equal(fresh.template('application').vmArgs, '-Xmx2g'); await fresh.apply({ templates: { application: { vmArgs: '-Xmx3g' } } });
+  await old.applyNewProjects({ application: { vmArgs: '-Xmx4g' } }); const later = open(state); await later.begin(); assert.equal(later.template('application').vmArgs, '-Xmx3g');
+});
+
 test('the dialog gets every configuration, checks its drafts and stores them together', async t => {
   const trust = { on: true }, f = fixture(t, { trusted: () => trust.on }), commands = new Map(), ran = [], selection = createRunSelection(f.state);
   const vscode = { workspace: { get isTrusted() { return trust.on; } }, window: {}, commands: { registerCommand(name, run) { commands.set(name, run); return { dispose: () => commands.delete(name) }; } } };

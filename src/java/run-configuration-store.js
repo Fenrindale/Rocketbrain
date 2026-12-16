@@ -13,6 +13,8 @@ const Xml = require('./run-configuration-xml');
 // file of the project, and the file is right when the two differ.
 
 const OTHERS_KEY = 'rocketbrain.runConfigurations.v1', FIRST_KEY = 'rocketbrain.java.runDialog.templates.v1', TEMPLATES_KEY = 'rocketbrain.runConfigurations.templates.v1';
+// The templates of File > New Projects Setup, which a project takes over when it is opened the first time.
+const NEW_PROJECTS_KEY = 'rocketbrain.runConfigurations.newProjects.v1', BEGUN_KEY = 'rocketbrain.runConfigurations.begun.v1';
 const ORDER_KEY = 'rocketbrain.runConfigurations.order.v1', SECRET = 'rocketbrain.runConfigurations.environment.';
 const LIMIT = 200, SHARED_FOLDERS = ['.run', path.join('.idea', 'runConfigurations')];
 const programs = type => type === 'application' || type === 'spring-boot';
@@ -20,7 +22,9 @@ const fail = message => Object.assign(Error(message), { code: 'ROCKETBRAIN_RUN_C
 const digest = source => crypto.createHash('sha256').update(source).digest('hex');
 const text = value => typeof value === 'string' ? value : '';
 
-function createRunConfigurationStore({ workspaceState, secrets, workbench, temporary = null, root = () => undefined, trusted = () => true }) {
+const shaped = templates => Object.fromEntries(Object.entries(templates).filter(([type]) => Model.known(type)).map(([type, values]) => [type, Model.shape(type, values)]));
+
+function createRunConfigurationStore({ workspaceState, globalState, secrets, workbench, temporary = null, root = () => undefined, trusted = () => true }) {
   const listeners = new Set();
   let writing = Promise.resolve();
   const changed = () => { for (const listener of [...listeners]) listener(); };
@@ -181,9 +185,22 @@ function createRunConfigurationStore({ workspaceState, secrets, workbench, tempo
       await saveRow({ ...row, values }, ids[row.key ?? row.id]);
     }
     if (order.length) await workspaceState.update(ORDER_KEY, order.map(named).slice(0, LIMIT * 2));
-    if (templates) await workspaceState.update(TEMPLATES_KEY, Object.fromEntries(Object.entries(templates).filter(([type]) => Model.known(type)).map(([type, values]) => [type, Model.shape(type, values)])));
+    if (templates) await workspaceState.update(TEMPLATES_KEY, shaped(templates));
     changed();
     return ids;
+  });
+
+  const newTemplates = () => globalState?.get(NEW_PROJECTS_KEY) ?? {};
+  async function applyNewProjects(templates) {
+    if (!globalState) throw fail('Settings for new projects are unavailable.');
+    await globalState.update(NEW_PROJECTS_KEY, shaped(templates ?? {}));
+  }
+  // A project that was never open before begins with them.
+  const begin = () => serial(async () => {
+    if (!globalState || !root() || workspaceState.get(BEGUN_KEY)) return;
+    const given = newTemplates();
+    if (Object.keys(given).length && !workspaceState.get(TEMPLATES_KEY)) await workspaceState.update(TEMPLATES_KEY, given);
+    await workspaceState.update(BEGUN_KEY, true);
   });
 
   // What a new configuration starts with: the template when one was changed, and the folder of the project.
@@ -233,7 +250,8 @@ function createRunConfigurationStore({ workspaceState, secrets, workbench, tempo
     return any;
   });
 
-  return { list, get, read, all, save, remove, apply, template, sync, projects, root,
+  return { list, get, read, all, save, remove, apply, template, sync, begin, applyNewProjects, projects, root,
+    newProjectTemplates: () => Object.fromEntries(Object.keys(Model.TYPES).map(type => [type, Model.shape(type, newTemplates()[type])])),
     templates: () => Object.fromEntries(Object.keys(Model.TYPES).map(type => [type, template(type)])),
     onDidChange(listener) { listeners.add(listener); return { dispose: () => listeners.delete(listener) }; } };
 }

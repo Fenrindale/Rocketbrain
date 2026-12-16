@@ -2,7 +2,7 @@
   "name": "rocketbrain",
   "displayName": "Rocketbrain",
   "description": "Independent Java/Spring and MySQL/MariaDB workbench with reviewed Java refactoring, project/build/run tools and database authoring.",
-  "version": "0.325.163",
+  "version": "0.326.163",
   "repository": { "type": "git", "url": "https://github.com/Fenrindale/Rocketbrain.git" },
   "homepage": "https://github.com/Fenrindale/Rocketbrain",
   "bugs": { "url": "https://github.com/Fenrindale/Rocketbrain/issues" },
@@ -4417,6 +4417,14 @@
           "default": true,
           "scope": "application",
           "description": "Database | Query Files and Consoles: name the editor tabs of SQL files attached to a data source by the template too."
+        },
+        "rocketbrain.database.jdbcMemory": {
+          "type": "integer",
+          "default": 768,
+          "minimum": 128,
+          "maximum": 65536,
+          "scope": "application",
+          "description": "Maximum heap in MiB of the process that runs a JDBC driver. A data source takes it when it connects the next time."
         },
         "rocketbrain.java.postfixDisabled": {
           "type": "array",

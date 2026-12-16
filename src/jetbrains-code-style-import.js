@@ -6,6 +6,7 @@ const path = require('node:path');
 const { discoverJetBrainsProfiles, readProfileCodeStyle, readZipCodeStyle,
   readZipComponentPreview } =
   require('./jetbrains-settings-profiles');
+const { entryPattern, ownPreview } = require('./own-settings');
 
 const MAX_SOURCE_BYTES = 1024 * 1024;
 const PREVIEW_LIFETIME_MS = 15 * 60 * 1000;
@@ -109,10 +110,10 @@ function createJetBrainsCodeStyleImport(vscode, options = {}) {
     const token = crypto.randomUUID();
     previews.clear();
     previews.set(token, { read, fingerprint: snapshot.fingerprint, entries,
-      components, database: snapshot.database, createdAt: now() });
+      components, database: snapshot.database, archive: snapshot.archive, createdAt: now() });
     return { token, source: snapshot.source || fallbackSource, entries: entries.map(item => ({ ...item,
       changed: !sameValue(item.previous, item.value) })),
-    excluded, components };
+    excluded, components, ...(snapshot.own ? { own: true } : {}) };
   }
 
   async function previewProfile(sourceId) {
@@ -148,7 +149,7 @@ function createJetBrainsCodeStyleImport(vscode, options = {}) {
     if (!selection?.length) return undefined;
     const file = selection[0].fsPath;
     if (path.extname(file).toLowerCase() !== '.zip') throw Error('Choose an exported settings ZIP.');
-    return previewSnapshot(() => readZipComponentPreview(file, fileSystem),
+    return previewSnapshot(() => readZipComponentPreview(file, fileSystem, options.own && { pattern: entryPattern, preview: (...args) => ownPreview(...args, options.own) }),
       'Only listed, supported components are applied. Database sources need local credentials before connection; driver descriptions do not approve executable JARs.', file);
   }
 
@@ -238,6 +239,13 @@ function createJetBrainsCodeStyleImport(vscode, options = {}) {
         !selectedComponents.length || new Set(selectedComponents).size !== selectedComponents.length ||
         selectedComponents.some(id => !planned.components.some(item => item.id === id && item.supported))) {
       throw Error('Choose a supported component from this settings ZIP.');
+    }
+    if (planned.archive) {
+      const latest = await planned.read();
+      if (latest.fingerprint !== planned.fingerprint) throw Error('The settings ZIP changed after the preview. Review it again.');
+      const { count, skipped, keys, sources } = await options.own.apply(planned.archive, selectedComponents);
+      previews.delete(token);
+      return { count: count + keys, skipped, components: selectedComponents, own: true, ...(selectedComponents.includes('data-sources') ? { sources, requiresCredentials: sources > 0 } : {}) };
     }
     if (selectedComponents.includes('code-style') && selectedComponents.length > 1) {
       throw Error('Import Code Style separately from database components so each Apply remains reviewable.');
