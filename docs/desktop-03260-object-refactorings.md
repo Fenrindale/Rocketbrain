@@ -55,4 +55,16 @@ Project 창의 클래스 파일에서도 Extract Delegate…와 Replace Inherita
 
 ## 설치본 결과
 
-설치본 확인 전.
+설치한 0.326.0(커밋 cc55e045)에서 시험용 프로젝트로 확인했다. 아래의 실행은 모두 Ctrl+Z 한 번으로 되돌아갔고, 끝난 뒤 두 클래스가 처음 글과 같았다.
+
+- 프로젝트 트리의 Extract Delegate…와 Replace Inheritance with Delegation…이 창을 연다. Replace Inheritance는 까닭 하나를 Problems Detected에 보인 뒤 실행했다.
+- Introduce Parameter Object: 새 record 파일이 생기고, 메서드와 하위 클래스와 호출이 함께 바뀐다. 되돌리면 파일도 없어진다.
+- Extract Method Object와 Introduce Functional Variable을 실행했다.
+
+처음 빌드(커밋 dd8083de)에서 본 것
+
+- 프로젝트 트리의 두 행이 오류로 끝났고, 오류 알림을 닫을 때까지 다른 리팩토링이 시작되지 않았다. 두 가지를 고쳐 다시 빌드했다. 오류가 다른 리팩토링을 막지 않는 것은 자동 시험으로만 확인했다.
+- Introduce Functional Parameter(Ctrl+Alt+Shift+P)와 Extract Delegate를 실행하고 되돌렸다.
+- 주 메뉴의 켜진 행은 Java 385개(꺼짐 135), Database 247개(꺼짐 72)다. 839행 가운데 632행, 75.3%다. 0.325.0에서는 378개와 247개였다. 늘어난 일곱 가운데 여섯이 이 버전의 리팩토링이고, 하나(Last Edit Location)는 그때의 상태 때문이다. 두 번째 빌드는 메뉴를 바꾸지 않아 다시 세지 않았다.
+
+시험 5,943개를 한꺼번에 돌렸을 때 5,441개가 통과하고 494개는 조건이 맞지 않아 건너뛰었다. 여덟은 시간이 넘어 실패하거나 취소되었고, 그 두 파일만 따로 돌리면 69개가 모두 통과한다.
