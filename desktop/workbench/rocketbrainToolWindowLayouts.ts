@@ -159,6 +159,8 @@ const terminalCommands = (prefix: string) => ({
 });
 const runTabCommands = (kind: 'run' | 'debug' | 'cover') => Object.fromEntries([['Close Tab', 'close'], ['Close All Tabs', 'closeAll'], ['Close All', 'closeAll'], ['Close Other Tabs', 'closeOthers'],
 	['Select Next Tab', 'next'], ['Select Previous Tab', 'previous']].map(([title, name]) => [title, `rocketbrain.desktop.${kind}Tab.${name}`]));
+// The options of the Services tool window are kept by the window; its commands end with their names.
+export const servicesOptionPrefix = 'rocketbrain.desktop.services.';
 const toolWindowMenuCommands: Record<string, Record<string, string>> = {
 	'': { 'Show Tool Window Names': 'rocketbrain.desktop.toggleToolWindowNames', 'Speed Search': 'list.find' },
 	Project: { 'Select Next Tab': 'rocketbrain.project.nextView', 'Select Previous Tab': 'rocketbrain.project.previousView',
@@ -170,6 +172,8 @@ const toolWindowMenuCommands: Record<string, Record<string, string>> = {
 	'Version Control': { 'Close Tab': 'rocketbrain.desktop.gitTab.close', 'Close All Tabs': 'rocketbrain.desktop.gitTab.closeAll', 'Close All': 'rocketbrain.desktop.gitTab.closeAll',
 		'Close Other Tabs': 'rocketbrain.desktop.gitTab.closeOthers', 'Select Next Tab': 'rocketbrain.desktop.gitTab.next', 'Select Previous Tab': 'rocketbrain.desktop.gitTab.previous',
 		'Show List of Tabs': 'rocketbrain.desktop.gitTab.list' },
+	Services: { 'Navigate with Single Click': `${servicesOptionPrefix}single`, 'Always Select Opened Element': `${servicesOptionPrefix}opened`, 'Always Select Active Service': `${servicesOptionPrefix}active`,
+		'Show Services Tree': `${servicesOptionPrefix}tree`, 'Configure Services Tool Window': `${servicesOptionPrefix}configure`, 'Double Click to Run Configuration': `${servicesOptionPrefix}twice` },
 	Run: runTabCommands('run'), Debug: runTabCommands('debug'), Cover: runTabCommands('cover'), Coverage: { 'Close All': 'rocketbrain.desktop.coverage.close' }, Hierarchy: { 'Close All': 'rocketbrain.desktop.hierarchy.closeAll' },
 	'Database Output': { 'Close All': 'rocketbrain.results.closeAllTabs', 'Group Tabs': 'rocketbrain.results.toggleGroupTabs' },
 };
@@ -180,6 +184,7 @@ export const structureSingleClickKey = 'rocketbrain.structureNavigatesOnSingleCl
 // Recorded rows with a check mark, and the context key that holds the state, by tool window.
 const toolWindowMenuChecks: Record<string, Record<string, string>> = {
 	'Database Output': { 'Group Tabs': 'rocketbrain.results.groupTabs' },
+	Services: Object.fromEntries([['Navigate with Single Click', 'single'], ['Always Select Opened Element', 'opened'], ['Always Select Active Service', 'active'], ['Show Services Tree', 'tree'], ['Double Click to Run Configuration', 'twice']].map(([title, name]) => [title, servicesOptionPrefix + name])),
 	Structure: { 'Always Select Opened Element': structureFollowsCursorKey, 'Navigate with Single Click': structureSingleClickKey },
 };
 // Maximize Tool Window is Rocketbrain's for every part: the bottom part spans the window, and a side tool window takes

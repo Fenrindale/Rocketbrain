@@ -15,7 +15,7 @@ test('Java Run, Test, navigation, and Spring register once per activation contex
     ['./run-configurations-vscode', 'registerRunConfigurations'],
     ['./run-configuration-dialog-vscode', 'registerRunConfigurationDialog'],
     ['./run-widget-vscode', 'registerRunWidget'],
-    ['./run-tools', 'registerJavaRunTools'],
+    ['./spring-services-vscode', 'registerSpringServices'],
     ['./javafx-vscode', 'registerJavaFx'],
     ['./dependency-advisories-vscode', 'registerDependencyAdvisories'],
     ['./inspections-vscode', 'registerJavaInspections'],
@@ -36,7 +36,7 @@ test('Java Run, Test, navigation, and Spring register once per activation contex
   ];
   const imports = new Map(specs.map(([name, method]) => [name, { [method]: () => {
     calls.push(method);
-    if (method === 'registerJavaRunTools') commands.set('rocketbrain.java.runContextConfiguration', () => 'run');
+    if (method === 'registerSpringServices') commands.set('rocketbrain.java.runContextConfiguration', () => 'run');
     if (method === 'registerJavaTesting') commands.set('rocketbrain.java.testing.run', () => 'test');
     return disposable();
   } }]));
@@ -81,7 +81,7 @@ test('a failing optional Java registrar leaves Run, Test, navigation and databas
     ['./run-configurations-vscode', 'registerRunConfigurations'],
     ['./run-configuration-dialog-vscode', 'registerRunConfigurationDialog'],
     ['./run-widget-vscode', 'registerRunWidget'],
-    ['./run-tools', 'registerJavaRunTools'],
+    ['./spring-services-vscode', 'registerSpringServices'],
     ['./javafx-vscode', 'registerJavaFx'],
     ['./dependency-advisories-vscode', 'registerDependencyAdvisories'],
     ['./inspections-vscode', 'registerJavaInspections'],

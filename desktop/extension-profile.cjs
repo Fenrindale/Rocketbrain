@@ -112,8 +112,8 @@ function applyDesktopExtensionProfile(manifest) {
     }
     const existing = contributions.views[id] || [];
     contributions.views[id] = [
-      // The workbench draws the Run window itself, and Services is a webview. The Database mode gets the Run window once a Database Script ran.
-      { id: viewId, name, ...(id === 'rocketbrain-java-run' ? {} : { type: 'webview' }),
+      // The workbench draws both itself. The Database mode gets the Run window once a Database Script ran.
+      { id: viewId, name,
         when: id === 'rocketbrain-java-run' ? 'rocketbrain.workspaceMode == intellij || rocketbrain.databaseRunWindow' : 'rocketbrain.workspaceMode == intellij' },
       ...existing.filter(view => view.id !== viewId)
     ];

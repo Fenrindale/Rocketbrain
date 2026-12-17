@@ -67,7 +67,7 @@ function createRunConfigurationRunner(vscode, { store, java: engine, workbench, 
   const measures = values => ({ include: values.coverageInclude, exclude: values.coverageExclude }), lastModes = new Map();
   // The way a configuration was started last is the one its window offers first.
   const started = (id, mode) => { lastModes.set(id, mode === 'coverage' ? 'coverage' : mode ? 'debug' : 'run'); };
-  const windowOptions = values => ({ activate: values.activate, focus: values.focus, stdout: values.showStdout, stderr: values.showStderr });
+  const windowOptions = (values, type) => ({ type, activate: values.activate, focus: values.focus, stdout: values.showStdout, stderr: values.showStderr });
 
   // Started again, a configuration ends the run before it, unless it may run beside itself.
   async function finishEarlier(row, debug) {
@@ -83,7 +83,7 @@ function createRunConfigurationRunner(vscode, { store, java: engine, workbench, 
   const runProcess = async (row, values, program) => {
     if (!await finishEarlier(row, false)) return undefined;
     const { options, ...rest } = program, cwd = rest.cwd || values.workingDirectory || store.root();
-    return processes.run({ name: row.name, owner: row.id, folder: folderOf(values.projectUri), window: windowOptions(values), encoding: 'UTF-8', ...rest, cwd, env: { ...rest.env, ...values.env }, options: { ...options, ...consoleOptions(values, cwd) } });
+    return processes.run({ name: row.name, owner: row.id, folder: folderOf(values.projectUri), window: windowOptions(values, row.type), encoding: 'UTF-8', ...rest, cwd, env: { ...rest.env, ...values.env }, options: { ...options, ...consoleOptions(values, cwd) } });
   };
 
   // One thing before the launch. False ends the run.
@@ -107,7 +107,7 @@ function createRunConfigurationRunner(vscode, { store, java: engine, workbench, 
     if (step.kind === 'browser') { await vscode.env.openExternal(vscode.Uri.parse(await expand(step.url, context), true)); return true; }
     if (step.kind === 'artifact') { if (!artifacts) throw fail('There is no artifact to build.'); return await artifacts(step.name) !== false; }
     const type = step.kind, values = await expanded(Model.shape(type, type === 'npm' ? { packageJson: step.packageJson, command: step.command || 'run', scripts: step.script, args: step.scriptArgs } : { command: step.command, workingDirectory: step.workingDirectory }), context);
-    const title = type === 'npm' ? `${values.command} ${values.scripts}`.trim() : values.command, started = await processes.run({ name: `${row.name}: ${title}`, folder: folderOf(), encoding: 'UTF-8', ...command(type, values), window: windowOptions(values) });
+    const title = type === 'npm' ? `${values.command} ${values.scripts}`.trim() : values.command, started = await processes.run({ name: `${row.name}: ${title}`, folder: folderOf(), encoding: 'UTF-8', ...command(type, values), window: windowOptions(values, row.type) });
     return await started.finished === 0;
   }
   function command(type, values) {
@@ -130,7 +130,7 @@ function createRunConfigurationRunner(vscode, { store, java: engine, workbench, 
     const started = await workbench.start({ ...(row.temporary ? { record: { id: row.id, name: row.name, projectUri: values.projectUri, mainClass: values.mainClass, projectName: values.projectName, javaHome: jre } } : { configurationId: row.id }),
       debug, prepared: true, parallel: values.allowMultiple, launch: { javaHome: jre && ownJava(jre), args: Model.split(values.args), vmArgs, env: values.env, cwd,
         spring: spring ? { profiles: names, profileSource: names.length ? values.profileSource : null, properties: values.properties.filter(item => item.enabled).map(item => ({ key: item.key, value: item.value, source: values.profileSource })) } : null,
-        settings: { rocketbrainBuild: 'none', [OWNER]: row.id, [WINDOW]: { ...windowOptions(values), ...measured && { coverage: true } }, ...measured?.settings, [LAUNCH_OPTIONS]: consoleOptions(values, cwd), ...(values.shorten && { shortenCommandLine: values.shorten }),
+        settings: { rocketbrainBuild: 'none', [OWNER]: row.id, [WINDOW]: { ...windowOptions(values, row.type), ...measured && { coverage: true } }, ...measured?.settings, [LAUNCH_OPTIONS]: consoleOptions(values, cwd), ...(values.shorten && { shortenCommandLine: values.shorten }),
           ...((changes.length || values.noModulePath) && { rocketbrainClasspath: { changes, noModulePath: values.noModulePath } }) } } });
     return started && { ...started, finished: ending(started.sessionId).finished };
   }
@@ -149,7 +149,7 @@ function createRunConfigurationRunner(vscode, { store, java: engine, workbench, 
     let found;
     const seen = vscode.debug.onDidStartDebugSession(item => { if (item.configuration?.[OWNER] === row.id) found ??= item; });
     try {
-      const ok = await vscode.debug.startDebugging(folderOf(values.projectUri), { type: 'rocketbrain-java', name: row.name, [OWNER]: row.id, [WINDOW]: windowOptions(values), ...configuration }, { noDebug: false });
+      const ok = await vscode.debug.startDebugging(folderOf(values.projectUri), { type: 'rocketbrain-java', name: row.name, [OWNER]: row.id, [WINDOW]: windowOptions(values, row.type), ...configuration }, { noDebug: false });
       if (!ok) throw fail(`${row.name} could not be started.`);
     } finally { seen.dispose(); }
     return { finished: found ? ending(found.id).finished : Promise.resolve(undefined) };
@@ -185,7 +185,7 @@ function createRunConfigurationRunner(vscode, { store, java: engine, workbench, 
     const scripts = databaseScripts();
     if (!scripts) throw fail('The database tools have not started.');
     if (!await finishEarlier(row, false)) return undefined;
-    return processes.run({ name: row.name, owner: row.id, folder: folderOf(), window: { ...windowOptions(values), icon: 'database' },
+    return processes.run({ name: row.name, owner: row.id, folder: folderOf(), window: { ...windowOptions(values, row.type), icon: 'database' },
       task: ({ write, signal }) => scripts.run({ targets: values.targets, scriptMode: values.scriptMode, scriptText: values.scriptText, files: values.files, write, signal }) });
   }
 

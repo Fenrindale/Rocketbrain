@@ -36,9 +36,8 @@ function registerIndependentJavaTools(context, vscode, { java, desktop, backgrou
     .registerRunConfigurationDialog(vscode, { store: runs.store, runner: () => runs.runner, workbench: java.workbench, selection: runSelection, coverage: () => coverage,
       sdks: () => java.projectSdks?.list() ?? [], testing: () => testing, changed: () => runWidget?.refresh(), databaseScripts: () => java.databaseScripts,
       failed: error => vscode.window.showErrorMessage(error.message) }));
-  const runTools = desktop && register('Java run tools', () => require('./run-tools')
-    .registerJavaRunTools(vscode,
-      { workbench: java.workbench, getMode, backgroundTasks, springRuntime: java.spring.runtime, runs }));
+  if (desktop) register('Spring Boot services', () => require('./spring-services-vscode')
+    .registerSpringServices(vscode, { springRuntime: java.spring.runtime, getMode }));
 
   const fx = register('JavaFX', () => require('./javafx-vscode').registerJavaFx(vscode, { java, context }));
   if (fx) java.fx = fx;
@@ -82,7 +81,7 @@ function registerIndependentJavaTools(context, vscode, { java, desktop, backgrou
   runWidget = runs && register('Java run widget', () => require('./run-widget-vscode')
     .registerRunWidget(vscode, { ...runs, workbench: java.workbench, selection: runSelection, launch: () => contextLaunch, getMode }));
 
-  const tools = { debugWindow, coverage, temporaryRuns, runSelection, runs, runWidget, runTools, fx, inspections, sourceAnalysis,
+  const tools = { debugWindow, coverage, temporaryRuns, runSelection, runs, runWidget, fx, inspections, sourceAnalysis,
     jvmDiagnostics, navigation, editing, utilities, springRegistration,
     springProjects, testing, testRunner, projectTests, contextLaunch };
   registrations.set(context, tools);

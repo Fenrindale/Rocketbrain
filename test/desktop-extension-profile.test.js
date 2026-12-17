@@ -70,7 +70,7 @@ test('Desktop projection removes exclusive extension contributions and leaves or
     assert.ok(contributions.viewsContainers.panel.some(item => item.id === id));
     assert.equal(contributions.views[id][0].when, id === 'rocketbrain-java-run' ? 'rocketbrain.workspaceMode == intellij || rocketbrain.databaseRunWindow'
       : 'rocketbrain.workspaceMode == intellij');
-    assert.equal(contributions.views[id][0].type, id === 'rocketbrain-java-run' ? undefined : 'webview');
+    assert.equal(contributions.views[id][0].type, undefined, 'the workbench draws it');
     if (id === 'rocketbrain-java-run') {
       assert.deepEqual(contributions.views[id].map(view => view.id),
         ['rocketbrain.java.runTool']);
@@ -78,8 +78,7 @@ test('Desktop projection removes exclusive extension contributions and leaves or
         ['rocketbrain.java.runTool']);
     } else {
       assert.deepEqual(contributions.views[id].map(view => view.id), ['rocketbrain.java.servicesTool']);
-      assert.deepEqual(original.contributes.views[id].map(view => view.id), ['rocketbrain.java.servicesTool']);
-      assert.equal(original.contributes.views[id][0].when, 'rocketbrain.workspaceMode != datagrip');
+      assert.equal(original.contributes.views[id], undefined);
     }
   }
   assert.ok(!contributions.viewsContainers.panel.some(item => item.id === 'rocketbrain-agent-sessions'));

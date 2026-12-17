@@ -128,14 +128,17 @@ export function createCoverageWindow(host: CoverageWorkbench) {
 			const grip = gitPart(document, 'span', 'rb-cov-grip'); cell.prepend(grip); grip.addEventListener('click', event => event.stopPropagation());
 			grip.addEventListener('pointerdown', event => {
 				if (event.button !== 0) return; event.preventDefault(); grip.setPointerCapture?.(event.pointerId); const start = event.clientX, was = options.widths[index - 1];
-				const move = (next: PointerEvent) => { options.widths[index - 1] = Math.max(30, Math.min(400, was + start - next.clientX)); measure(); }, end = () => { grip.removeEventListener('pointermove', move); grip.removeEventListener('pointerup', end); save(); };
+				const move = (next: PointerEvent) => { options.widths[index - 1] = Math.max(30, Math.min(400, was + (start - next.clientX) / scale)); measure(); }, end = () => { grip.removeEventListener('pointermove', move); grip.removeEventListener('pointerup', end); save(); };
 				grip.addEventListener('pointermove', move); grip.addEventListener('pointerup', end);
 			});
 		}
 		return cell;
 	});
 	head.append(...heads);
-	const measure = () => options.widths.forEach((width, index) => node.style.setProperty(`--rb-cov-${index + 1}`, `${width}px`));
+	// In a narrow window the columns get narrower together, so that the names keep the share the original gives them.
+	let scale = 1;
+	const measure = () => { const room = node.clientWidth * .605; scale = room ? Math.min(1, room / options.widths.reduce((sum, width) => sum + width, 0)) : 1; options.widths.forEach((width, index) => node.style.setProperty(`--rb-cov-${index + 1}`, `${Math.floor(width * scale)}px`)); };
+	const Observer = (document.defaultView as (Window & typeof globalThis) | null)?.ResizeObserver, watcher = Observer ? new Observer(measure) : undefined; watcher?.observe(node);
 
 	const toggle = (name: 'flat' | 'single' | 'follow' | 'changed' | 'unfinished') => { options[name] = !options[name]; save(); press(); draw(); if (name === 'follow') follow(true); };
 	const bar = gitPart(document, 'div', 'rb-hw-bar'); bar.setAttribute('role', 'toolbar'); bar.setAttribute('aria-label', 'Coverage');
@@ -217,7 +220,7 @@ export function createCoverageWindow(host: CoverageWorkbench) {
 			if (!strip) { strip = gitPart(document, 'div', 'rb-terminal-tabs rb-gitw-tabs'); strip.setAttribute('role', 'tablist'); strip.setAttribute('aria-label', 'Coverage'); }
 			header = button; title.parentElement?.classList.add('rb-terminal-header'); if (strip.parentElement !== title) { title.insertBefore(strip, title.querySelector(':scope > .title-label')?.nextSibling ?? title.firstChild); drawTabs(); }
 		},
-		dispose() { dropBalloon(); strip?.remove(); node.remove(); },
+		dispose() { watcher?.disconnect(); dropBalloon(); strip?.remove(); node.remove(); },
 	};
 }
 // END ROCKETBRAIN COVERAGE WINDOW

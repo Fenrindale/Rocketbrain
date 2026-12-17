@@ -30,8 +30,8 @@ export interface RunConfigurationModel {
 }
 export interface RunConfigurationStep { kind: string; id?: string; url?: string; command?: string; workingDirectory?: string; packageJson?: string; script?: string; scriptArgs?: string; name?: string }
 // `database`: the Add list of DataGrip, as the Database mode shows it.
-/** newProjects shows the templates of File > New Projects Setup alone. */
-export interface RunConfigurationsOptions { selectedId?: string; run?: boolean; debug?: boolean; coverage?: boolean; database?: boolean; newProjects?: boolean }
+/** newProjects shows the templates of File > New Projects Setup alone. edit shows the form of one configuration alone, and copy a new one like it. */
+export interface RunConfigurationsOptions { selectedId?: string; edit?: boolean; copy?: boolean; run?: boolean; debug?: boolean; coverage?: boolean; database?: boolean; newProjects?: boolean }
 
 const runcCommands = { open: 'rocketbrain.java.runConfigDialog.open', action: 'rocketbrain.java.runConfigDialog.action' };
 
@@ -56,7 +56,7 @@ export const runcDatabaseKinds: readonly RuncKind[] = [
 // The kinds of the tree: those of the list shown first, then the others, so that every stored configuration has its group.
 export const runcKindsFor = (database: boolean): RuncKind[] => { const first = database ? runcDatabaseKinds : runcKinds, rest = database ? runcKinds : runcDatabaseKinds;
 	return [...first, ...rest.filter(kind => !first.some(item => item.id === kind.id))]; };
-const runcKindOf = (type: string) => runcKinds.find(kind => kind.id === type) ?? runcDatabaseKinds.find(kind => kind.id === type);
+export const runcKindOf = (type: string) => runcKinds.find(kind => kind.id === type) ?? runcDatabaseKinds.find(kind => kind.id === type);
 interface RuncSource { id: string; name: string; namespace: string }
 interface RuncTarget { id: string; namespace?: string }
 const runcLabel = (type: string) => runcKindOf(type)?.label ?? type;
@@ -402,8 +402,8 @@ export async function openRunConfigurationsDialog(host: RunConfigurationsHost, a
 	const folderKey = (type: string, name: string) => `folder:${type}\u0000${name}`;
 
 	// "Show this page" opens the form of the configuration alone, without the tree, before it runs.
-	const title = options.run ? 'Edit Configuration' : 'Run/Debug Configurations';
-	const backdrop = el('div', 'rb-dialog-backdrop rb-runc-backdrop'), dialog = el('div', options.run ? 'rb-ps-dialog rb-runc rb-runc-edit' : 'rb-ps-dialog rb-runc');
+	const alone = options.run === true || options.edit === true, title = alone ? 'Edit Configuration' : 'Run/Debug Configurations';
+	const backdrop = el('div', 'rb-dialog-backdrop rb-runc-backdrop'), dialog = el('div', alone ? 'rb-ps-dialog rb-runc rb-runc-edit' : 'rb-ps-dialog rb-runc');
 	dialog.setAttribute('role', 'dialog'); dialog.setAttribute('aria-modal', 'true'); dialog.setAttribute('aria-label', title);
 	const body = el('div', 'rb-runc-body'), left = el('div', 'rb-runc-left'), tools = el('div', 'rb-runc-tools'), tree = el('div', 'rb-runc-tree'), page = el('div', 'rb-runc-page');
 	const problemLine = el('div', 'rb-runc-problem'), footer = el('div', 'rb-ps-footer rb-runc-footer');
@@ -1370,10 +1370,10 @@ export async function openRunConfigurationsDialog(host: RunConfigurationsHost, a
 		void popup([{ id: 'run', label: `Run '${draft.name}'`, icon: 'play', detail: 'Shift+F10' }, { id: 'debug', label: `Debug '${draft.name}'`, icon: 'debug-alt', detail: 'Shift+F9' },
 			{ id: 'coverage', label: `Run '${draft.name}' with Coverage`, icon: 'shield', disabled: !covers(draft) }].filter(row => row.id !== modeOf(draft)), below(more), 'Run').then(id => { if (id) void start(id as RuncMode); });
 	});
-	if (options.run) footer.append(ok, cancel, applyButton); else footer.append(help, runPart, ok, cancel, applyButton);
+	if (options.run) footer.append(ok, cancel, applyButton); else if (alone) footer.append(help, ok, cancel, applyButton); else footer.append(help, runPart, ok, cancel, applyButton);
 	const renderFooter = () => {
 		const draft = currentDraft(), remote = draft?.type === 'remote', mode = modeOf(draft);
-		runPart.hidden = !draft || draft.type === 'compound' || options.run === true;
+		runPart.hidden = !draft || draft.type === 'compound' || alone;
 		run.replaceChildren(icon(mode === 'debug' ? 'debug-alt' : mode === 'coverage' ? 'shield' : 'play'), el('span', '', mode === 'debug' ? 'Debug' : mode === 'coverage' ? 'Cover' : 'Run'));
 		more.hidden = remote;
 		run.disabled = more.disabled = busy || model.restricted;
@@ -1495,7 +1495,8 @@ export async function openRunConfigurationsDialog(host: RunConfigurationsHost, a
 	if (first) { open(first); selected = first.key; } else selected = '';
 	host.root.append(backdrop);
 	host.closeDialog = finish;
-	render(); check();
-	tree.focus();
+	if (options.copy && first) copy(); else { render(); check(); }
+	const name = alone && !options.run ? page.querySelector<HTMLInputElement>('input.rb-runc-name') : undefined;
+	if (name) { name.focus(); name.select(); } else tree.focus();
 }
 // END ROCKETBRAIN RUN CONFIGURATIONS DIALOG

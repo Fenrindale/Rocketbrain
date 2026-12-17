@@ -3,6 +3,8 @@
 // The extension's part of the run widget: which configuration is chosen, recent and pinned, and what starts a program.
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { createRunSelection, STORAGE_KEY } = require('../src/java/run-selection');
@@ -147,4 +149,25 @@ test('the workbench hears of another file and of an edit, but not of the same st
   dates.getText = () => 'class Dates { public static void main(String[] args) {} }';
   f.events.text({ document: dates }); await settled();
   assert.deepEqual(f.sent.at(-1).file, { name: 'Dates.java', runnable: true });
+});
+
+test('Jump to Source opens the class or the file that a configuration starts', async t => {
+  const f = fixture(), opened = [], folder = fs.mkdtempSync(path.join(os.tmpdir(), 'rb-source-')); t.after(() => { f.dispose(); fs.rmSync(folder, { recursive: true, force: true }); });
+  f.vscode.Uri.file = file => uriOf(file); f.vscode.workspace.openTextDocument = async uri => uri; f.vscode.window.showTextDocument = async uri => { opened.push(path.basename(uri.fsPath)); };
+  f.commands.set('rocketbrain.java.debugWindow.openType', async type => { opened.push(type); return true; });
+  add(f, 'Echo'); const script = path.join(folder, 'go.sh'); fs.writeFileSync(script, 'echo'); fs.writeFileSync(path.join(folder, 'pom.xml'), '<project/>');
+  const made = async (type, values) => f.store.save({ name: type, type, values });
+  const ids = ['echo', await made('shell', { scriptKind: 'file', script }), await made('maven', { command: 'verify', workingDirectory: folder }), await made('junit', { testKind: 'class', className: 'demo.CasesTest' }),
+    await made('testng', { testKind: 'package', packageName: 'demo' }), await made('remote', {})], told = [];
+  for (const id of ids) told.push(await f.call('source', id));
+  assert.deepEqual([opened, told], [['demo.Echo', 'go.sh', 'pom.xml', 'demo.CasesTest'], [true, true, true, true, false, false]]);
+});
+
+test('configurations that are grouped get a folder, and one made by a run is kept from then on', async t => {
+  const f = fixture(); t.after(() => f.dispose());
+  const cases = await f.store.save({ name: 'Cases', type: 'junit', values: {} }), app = f.temporary.record({ projectUri: 'file:///p', mainClass: 'demo.App', projectName: 'app', name: 'App' });
+  await f.selection.used(app.id); await f.call('group', { ids: [cases, app.id], folder: 'Own' });
+  const { configurations, recent } = await f.call('state');
+  assert.deepEqual(configurations.map(row => [row.name, row.folder, row.temporary === true]).sort(), [['App', 'Own', false], ['Cases', 'Own', false]]);
+  assert.equal(configurations.find(row => row.id === recent[0])?.name, 'App', 'it stays the recent one under its new id');
 });

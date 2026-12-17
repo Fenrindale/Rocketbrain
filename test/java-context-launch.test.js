@@ -204,7 +204,7 @@ test('Run with Coverage measures the package of the class in front, and of the t
   await f.commands.get(COVERAGE_CONTEXT)();
   const [,configuration,options]=f.launches[0];
   assert.deepEqual([measured,configuration.vmArgs,configuration.rocketbrainCoverage,configuration.rocketbrainRunWindow,options.noDebug],
-    [[{name:'Main',include:[{name:'fixture.Main'}]}],['-javaagent:jacoco'],{id:'one'},{coverage:true},true]);
+    [[{name:'Main',include:[{name:'fixture.Main'}]}],['-javaagent:jacoco'],{id:'one'},{type:'application',coverage:true},true]);
   // Without the window for it the command is not there.
   const plain=fixture();t.after(()=>plain.handler.dispose());
   assert.equal(plain.commands.has(COVERAGE_CONTEXT),false);

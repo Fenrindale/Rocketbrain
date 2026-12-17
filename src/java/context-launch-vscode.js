@@ -143,11 +143,14 @@ function registerJavaContextLaunch(vscode,{java,testing,getMode = ()=>'intellij'
   async function startSource(folder,{id,name,mainClass,projectName},mode) {
     const debug=mode === true,configuration={type:'rocketbrain-java',request:'launch',
       name,mainClass,...(projectName && {projectName}),rocketbrainSourceRun:true,...(id && {[OWNER]:id}),
+      // Its configuration may be new: the workbench is told the type, by which it finds the window of the program.
+      [WINDOW]:{type:'application'},
       noDebug:!debug,...(!debug && {internalConsoleOptions:'neverOpen'})};
     if (!await finishEarlier(configuration,debug)) return;
     if (mode === 'coverage') {
       const measured=coverage().begin({name,include:coverage().usual(mainClass)});
-      Object.assign(configuration,measured.settings,{vmArgs:[measured.argument],[WINDOW]:{coverage:true}});
+      Object.assign(configuration,measured.settings,{vmArgs:[measured.argument]});
+      configuration[WINDOW].coverage=true;
     }
     return vscode.debug.startDebugging(folder,configuration,{noDebug:!debug});
   }

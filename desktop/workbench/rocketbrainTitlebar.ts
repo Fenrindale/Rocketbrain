@@ -69,7 +69,7 @@ import { readHomeRecentGroups } from './rocketbrainHomeRecentGroups.js';
 import type { HomeRecentGroup } from './rocketbrainHomeRecentGroups.js';
 import { homeProjectIconMaxFileBytes, homeProjectIconMaxDataUrlLength, homeProjectIconMaxSaved,
 	homeProjectIconPngPattern, readHomeRecentIcons } from './rocketbrainHomeRecentIcons.js';
-import { readUsedToolWindows, structureFollowsCursorKey, structureSingleClickKey, toolWindowBarStateKeys, placeToolWindowButtons, updateToolWindowBarButtons, usedToolWindowsStorageKey, writeUsedToolWindows,
+import { readUsedToolWindows, structureFollowsCursorKey, servicesOptionPrefix, structureSingleClickKey, toolWindowBarStateKeys, placeToolWindowButtons, updateToolWindowBarButtons, usedToolWindowsStorageKey, writeUsedToolWindows,
 	arrangeToolWindowMenu, arrangeToolWindowRows, showSwitcher, switcherKeys, captureToolWindowLayouts, focusToolWindowMenu, keepClearOfRightToolWindowBar, setTitleInView, showRecordedMenu, statusBarWidgetEntries, statusBarWidgetRows, projectOptionRows, projectToolWindowViewModes, readToolWindowLayouts, toolWindowMenuFor, toolWindowMenuItems, structureViewOptions } from './rocketbrainToolWindowLayouts.js';
 import type { RecordedMenuEntry, StructureSort, SwitcherRow, ToolWindowLayouts, ToolWindowMenuPlace, ToolWindowViewMode } from './rocketbrainToolWindowLayouts.js';
 import { openCloneRepositoryDialog } from './rocketbrainCloneRepository.js';
@@ -90,6 +90,7 @@ import { printWith } from './rocketbrainPrintWindow.js';
 import { annotatedKey, annotateStorageKey, createCodeVision, type VisionEditor } from './rocketbrainCodeVision.js';
 import { connectDebug, debugSoftWrapSetting } from './rocketbrainDebugConnect.js';
 import type { DebugProgram } from './rocketbrainDebugConnect.js';
+import { connectServices, servicesStorageKey } from './rocketbrainServicesWindow.js';
 import { createRunWidget } from './rocketbrainRunWidget.js';
 import type { RunWidgetHost, RunWidgetState } from './rocketbrainRunWidget.js';
 import { connectGit } from './rocketbrainGitBranches.js';
@@ -551,6 +552,8 @@ const javaDebugContainer = 'workbench.view.extension.rocketbrain-java-debug';
 const javaCoverContainer = 'workbench.view.extension.rocketbrain-java-cover';
 const coverageContainer = 'workbench.view.extension.rocketbrain-coverage';
 const runContainers: Record<DebugProgram['kind'], string> = { run: javaRunContainer, debug: javaDebugContainer, cover: javaCoverContainer };
+const servicesContainer = 'workbench.view.extension.rocketbrain-java-services';
+const servicesView = 'rocketbrain.java.servicesTool';
 const documentationContainer = 'workbench.view.extension.rocketbrain-java-documentation';
 const todoContainer = 'workbench.view.extension.rocketbrain-db-todo';
 const dbDocumentationContainer = 'workbench.view.extension.rocketbrain-db-documentation';
@@ -614,7 +617,7 @@ const layoutViewIds = ['outline', databaseFilesView, 'rocketbrain.bookmarks.view
 	'rocketbrain.java.runTool', 'rocketbrain.java.debugTool', 'rocketbrain.java.coverTool',
 	'rocketbrain.java.documentation', 'rocketbrain.db.documentation', 'rocketbrain.todo.view',
 	'rocketbrain.gitLog', 'rocketbrain.gitCommit', 'rocketbrain.java.findResults', buildView, 'workbench.panel.markers.view',
-	'rocketbrain.java.servicesTool', 'rocketbrain.dbServices',
+	servicesView, 'rocketbrain.dbServices',
 	'terminal'];
 // IntelliJ IDEA and DataGrip open these tool windows in the lower half below another one, each with its own header:
 // Bookmarks below Project or Database Explorer (Left Bottom), Structure below Project in IntelliJ IDEA (Left Bottom) and
@@ -2066,7 +2069,7 @@ class RocketbrainWorkbench {
 			this.toolWindow('Debug', 'debug-alt', javaDebugContainer, Parts.PANEL_PART, 'container'),
 			this.toolWindow('Cover', 'shield', javaCoverContainer, Parts.PANEL_PART, 'container'),
 			this.toolWindow('Output', 'output', 'workbench.panel.output', Parts.PANEL_PART),
-			this.toolWindow('Services', 'server', 'rocketbrain.java.servicesTool', Parts.PANEL_PART),
+			this.toolWindow('Services', 'server', servicesView, Parts.PANEL_PART),
 			// IntelliJ IDEA opens TODO in the bottom panel from View > Tool Windows and More (orig-idea/todo-toolwindow-0281.png).
 			this.toolWindow('TODO', 'tasklist', todoContainer, Parts.PANEL_PART, 'container'),
 			this.toolWindow('Java Tools', 'symbol-class', javaToolsContainer, Parts.SIDEBAR_PART, 'container'),
@@ -2554,7 +2557,7 @@ class RocketbrainWorkbench {
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.pickRunConfiguration', () => this.runWidget.pick(false)));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.pickDebugConfiguration', () => this.runWidget.pick(true)));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.showRunningList', () => this.runWidget.list()));
-		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.runWidget.update', (_accessor, state: RunWidgetState) => { this.runWidget.update(state); this.updateActions(); }));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.runWidget.update', (_accessor, state: RunWidgetState) => { this.runWidget.update(state); this.updateActions(); this.services?.refresh(); }));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.runSelected', () => this.launchSelected(false)));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.debugSelected', () => this.launchSelected(true)));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.coverSelected', () => this.launchSelected('coverage')));
@@ -2809,10 +2812,19 @@ class RocketbrainWorkbench {
 			menu: (point, label, entries) => { const own = this.runDetachedHost?.auxiliary; this.closeToolWindowMenu?.(); this.closeToolWindowMenu = showRecordedMenu(own?.window.document.hasFocus() ? own.container : this.root, point, label, entries); },
 			closeMenu: () => this.closeToolWindowMenu?.(), prompt: (severity, message, choices) => void this.notifications.prompt(severity, message, choices),
 			copy: text => void this.nativeHost.writeClipboardText(text), mode: () => this.currentMode(), show: (kind, focus) => void this.showRun(kind, focus).catch(error => this.notifications.error(error)),
-			pane: kind => (this.views.getActiveViewPaneContainerWithId?.(runContainers[kind])?.getView?.(`rocketbrain.java.${kind}Tool`) as unknown as { element?: HTMLElement } | undefined)?.element,
-			changed: () => { this.updateActions(); this.updateToolButtons(); }, setting: key => this.configuration.getValue?.(key), change: (key, value) => void this.configuration.updateValue(key, value),
+			service: program => this.services?.service(program) === true, picked: run => this.services?.picked(run),
+			pane: kind => kind === 'services' || kind === 'servicesDebug' ? undefined : (this.views.getActiveViewPaneContainerWithId?.(runContainers[kind])?.getView?.(`rocketbrain.java.${kind}Tool`) as unknown as { element?: HTMLElement } | undefined)?.element,
+			changed: () => { this.updateActions(); this.updateToolButtons(); this.services?.refresh(); }, setting: key => this.configuration.getValue?.(key), change: (key, value) => void this.configuration.updateValue(key, value),
 			read: key => this.layoutStorage?.getItem(key) ?? null, write: (key, value) => { try { this.layoutStorage?.setItem(key, value); } catch { /* Keep the current window choice. */ } } });
 		this.disposables.add(this.debugging);
+		const servicesPanes = this.fileActionsHost();
+		this.services = connectServices({ root: this.root, get closeDialog() { return servicesPanes.closeDialog; }, set closeDialog(value) { servicesPanes.closeDialog = value; }, pickFile: () => Promise.resolve(undefined), pickFolder: () => Promise.resolve(undefined),
+			run: (command, ...args) => this.commands.executeCommand(command, ...args), command: (id, run) => CommandsRegistry.registerCommand(id, (_, ...args: unknown[]) => run(...args)), state: () => this.runWidget.state, windows: () => this.debugging?.windows, say: error => void this.notifications.error(error as Error),
+			menu: (point, label, entries) => { this.closeToolWindowMenu?.(); this.closeToolWindowMenu = showRecordedMenu(this.root, point, label, entries); }, workspace: () => this.workspace.getWorkspace().id,
+			pane: () => (this.views.getActiveViewPaneContainerWithId?.(servicesContainer)?.getView?.(servicesView) as unknown as { element?: HTMLElement } | undefined)?.element,
+			show: async focus => { if (this.layoutPreferences.get(this.currentMode()) !== 'custom') this.dockPanelAtBottom(); await this.views.openView(servicesView, focus); this.updateToolButtons(); },
+			read: () => this.layoutStorage?.getItem(servicesStorageKey) ?? null, write: value => { try { this.layoutStorage?.setItem(servicesStorageKey, value); } catch { /* Keep the current window choice. */ } } });
+		this.disposables.add(this.services);
 		this.updateToolWindowHeaders();
 		this.disposables.add(this.context.onDidChangeContext(event => {
 			if (event.affectsSome(modeStateKeys)) this.codeVision.refresh();
@@ -7174,6 +7186,7 @@ class RocketbrainWorkbench {
 
 	// The usages, inheritors and author beside a declaration, and who wrote every line at the left (rocketbrainCodeVision.ts).
 	private codeVision!: ReturnType<typeof createCodeVision>;
+	private services?: ReturnType<typeof connectServices>; // The Services tool window (rocketbrainServicesWindow.ts).
 	private debugging?: ReturnType<typeof connectDebug>; // The Run and Debug tool windows (rocketbrainDebugConnect.ts).
 	private menuCommands: ReturnType<typeof connectMenuCommands> | undefined; // rocketbrainMenuCommands.ts
 	private statusWidgets: ReturnType<typeof connectStatusWidgets> | undefined;
@@ -18397,6 +18410,7 @@ class RocketbrainWorkbench {
 			this.git?.update(button, target?.id === gitLogContainer);
 			this.finding?.update(button, part === Parts.PANEL_PART && target?.label === 'Find');
 			this.building?.update(button, part === Parts.PANEL_PART && target?.label === 'Build');
+			this.services?.update(button, target?.id === servicesView);
 			this.hierarchies?.update(button, target?.id === hierarchyContainer);
 			if (!this.runDetachedHost) this.debugging?.update('run', button, target?.id === javaRunContainer);
 			this.covering?.update(button, target?.id === coverageContainer);
@@ -19024,7 +19038,7 @@ class RocketbrainWorkbench {
 			.catch(error => this.notifications.error(error)); }, label,
 			key => key === structureFollowsCursorKey ? (this.views.getActiveViewWithId?.('outline') as unknown as
 				{ outlineViewState?: { followCursor?: boolean } } | null)?.outlineViewState?.followCursor === true
-				: key === structureSingleClickKey ? this.structureSingleClick() : this.context.getContextKeyValue(key));
+				: key === structureSingleClickKey ? this.structureSingleClick() : key.startsWith(servicesOptionPrefix) ? this.services?.option(key.slice(servicesOptionPrefix.length)) === true : this.context.getContextKeyValue(key));
 		const rect = button.getBoundingClientRect();
 		const x = Math.max(8, Math.min(point?.x ?? rect.left, window.innerWidth - 188));
 		const y = Math.max(8, Math.min(point?.y ?? rect.bottom, window.innerHeight - 180));
@@ -19258,7 +19272,7 @@ class RocketbrainWorkbench {
 
 	private updateToolButtons(): void {
 		this.menuCommands?.changed();
-		const live = new Set<string | undefined>(this.debugging?.running().map(item => runContainers[item.kind]));
+		const live = new Set<string | undefined>(this.debugging?.running().map(item => item.window === 'services' || item.window === 'servicesDebug' ? servicesView : runContainers[item.kind]));
 		if (this.building?.running) live.add(buildView);
 		for (const action of [...this.toolActions, ...this.databaseTopActions, ...this.databaseRunTool ? [this.databaseRunTool] : []]) {
 			action.button?.setAttribute('aria-pressed', String(action.pressed?.() === true));
@@ -19277,7 +19291,8 @@ class RocketbrainWorkbench {
 	}
 
 	// The Run or Debug window opens with the program, as in IntelliJ IDEA: not before it was built, and not for a run that fails to start.
-	private async showRun(kind: DebugProgram['kind'], focus = false): Promise<void> {
+	private async showRun(kind: DebugProgram['window'], focus = false): Promise<void> {
+		if (kind === 'services' || kind === 'servicesDebug') { await this.services?.show(focus); return; }
 		if (kind === 'run' && this.currentMode() === 'java' && this.isRunDetachedMode()) { await this.openRunDetachedHost(); return; }
 		if (kind === 'run' && this.currentMode() === 'database' && this.databaseRunWindowContext?.get() !== true) {
 			this.databaseRunWindowContext?.set(true);

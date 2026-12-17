@@ -53,7 +53,7 @@ async function activate(context) {
   if (desktop) context.subscriptions.push(require('./build-tool-presence-vscode').registerBuildToolPresence(vscode));
   if (desktop) context.subscriptions.push(require('./git/clone-vscode').registerCloneRepository(context, vscode));
   if (desktop) context.subscriptions.push(require('./java/new-project-vscode').registerNewProject(vscode, { context }));
-  let workspaceMode, oracleDebugger, javaRunTools, javaContextLaunch, gitToolWindows, gitWindow, sqlInlayHints;
+  let workspaceMode, oracleDebugger, javaContextLaunch, gitToolWindows, gitWindow, sqlInlayHints;
   let dataGripProjectAnalysis, dataGripTodo;
   const backgroundTasks = desktop && require('./desktop-background-tasks').registerDesktopBackgroundTasks(vscode,
     { getMode: () => workspaceMode });
@@ -79,7 +79,6 @@ async function activate(context) {
       await require('./workspace-mode').registerWorkspaceMode(context, vscode, mode => {
         workspaceMode = mode;
         java.setWorkspaceMode(mode);
-        javaRunTools?.refresh?.();
         javaContextLaunch?.refreshGutter?.();
         void gitToolWindows?.refresh(); gitWindow?.changed();
         void oracleDebugger?.refresh?.();
@@ -111,7 +110,6 @@ async function activate(context) {
     testing: javaTesting, testResults: javaTestResults } = javaTools;
   javaCoverage = javaTools.coverage;
   if (database) javaCoverage?.listen(() => database.refreshProjectTree());
-  javaRunTools = javaTools.runTools;
   javaContextLaunch = javaTools.contextLaunch;
   activeJavaInspections = javaInspections;
   activeJavaSourceAnalysis = javaSourceAnalysis;

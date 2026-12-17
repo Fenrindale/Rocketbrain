@@ -63,10 +63,10 @@ function registerJavaDebugWindow(vscode, { java, workbench, debugTools, output, 
     return true;
   }
 
-  // The workbench fills both windows; their views only need to exist.
+  // The workbench fills these windows; their views only need to exist.
   const empty = { getTreeItem: item => item, getChildren: () => [] };
   const subscriptions = [
-    ...['run', 'debug', 'cover'].flatMap(kind => vscode.window.registerTreeDataProvider?.(`rocketbrain.java.${kind}Tool`, empty) ?? []),
+    ...['run', 'debug', 'cover', 'services'].flatMap(kind => vscode.window.registerTreeDataProvider?.(`rocketbrain.java.${kind}Tool`, empty) ?? []),
     vscode.debug.onDidStartDebugSession(remember),
     run('configuration', sessionId => { const found = configuration(sessionId); return found && { id: found.id, name: found.name }; }),
     run('rerun', async ({ session, debug, coverage } = {}) => {

@@ -6,7 +6,7 @@ import type { GitDialogHost } from './rocketbrainGitDialogs.js';
 // the Run… and Debug… popups. The configurations are kept by the Java extension (src/java/run-widget-vscode.js), which
 // sends their state here.
 
-export interface RunWidgetConfiguration { id: string; name: string; type: string; temporary?: boolean }
+export interface RunWidgetConfiguration { id: string; name: string; type: string; folder?: string; temporary?: boolean }
 export interface RunWidgetState {
 	configurations: RunWidgetConfiguration[]; selected: string | null; recent: string[]; pinned: string[]; expanded: boolean;
 	file: { name: string; runnable: boolean } | null; context: { id?: string; name: string; tests?: readonly { name: string; from: number; to: number }[] } | null;
@@ -56,6 +56,8 @@ export interface RunPopupOptions {
 	// The rows again, for a list that changes while it is open.
 	entries(): RunPopupEntry[];
 	shift?(held: boolean): string;
+	// Ctrl+Click and Space take more than one row; the titles of all of them are told.
+	many?(titles: string[]): void;
 	closed?(): void;
 }
 export interface RunPopup { readonly node: HTMLElement; redraw(): void; close(): void; closeAll(): void; holds(target: Node): boolean; child(popup: RunPopup | undefined): void }
@@ -74,6 +76,7 @@ export function openRunPopup(root: HTMLElement, options: RunPopupOptions): RunPo
 	node.append(list);
 	if (options.footer) node.append(part('div', 'rb-run-popup-footer', options.footer));
 	interface Shown { row: RunPopupRow; node: HTMLElement; buttons: HTMLElement[] }
+	const taken = new Set<string>();
 	let shown: Shown[] = [], chosen = -1, button = -1, typed = '', typedAt = 0, gone = false, child: RunPopup | undefined;
 	const usable = (item: Shown | undefined) => !!item && (!!item.row.run || !!item.row.buttons?.length);
 	const mark = (index: number, inner = -1) => {
@@ -105,9 +108,11 @@ export function openRunPopup(root: HTMLElement, options: RunPopupOptions): RunPo
 		if (!item) return;
 		if (inner >= 0) { item.row.buttons![inner].run(beside(item)); return; }
 		if (!item.row.run) return;
+		if (options.many) { popup.closeAll(); options.many([...new Set([...taken, item.row.title])]); return; }
 		if (!item.row.stay) popup.closeAll(); else if (item.row.stay === 'owner') close();
 		item.row.run(shift);
 	};
+	const take = (item: Shown | undefined) => { if (!item?.row.run) return; const { title } = item.row; if (!taken.delete(title)) taken.add(title); item.node.setAttribute('aria-checked', String(taken.has(title))); };
 	function redraw() {
 		const wanted = shown[chosen]?.row.title;
 		shown = [];
@@ -137,7 +142,8 @@ export function openRunPopup(root: HTMLElement, options: RunPopupOptions): RunPo
 				row.append(inline);
 			}
 			row.addEventListener('mousemove', () => { if (usable(item) && (chosen !== at || button >= 0)) mark(at); });
-			row.addEventListener('click', event => press(item, -1, event.shiftKey));
+			row.addEventListener('click', event => { if (options.many && (event.ctrlKey || event.shiftKey)) take(item); else press(item, -1, event.shiftKey); });
+			if (options.many) row.setAttribute('aria-checked', String(taken.has(entry.title)));
 			shown.push(item);
 			return row;
 		}));
@@ -167,6 +173,7 @@ export function openRunPopup(root: HTMLElement, options: RunPopupOptions): RunPo
 			else if (button >= 0) mark(chosen, button - 1);
 			else if (options.owner) close();
 		} else if (event.key === 'Enter') press(item, button, event.shiftKey);
+		else if (event.key === ' ' && options.many) take(item);
 		else if (event.key.length === 1) {
 			const numbered = shown.find(each => each.row.number === event.key);
 			if (event.key !== ' ' && numbered) press(numbered);

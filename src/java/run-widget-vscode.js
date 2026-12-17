@@ -1,12 +1,13 @@
 'use strict';
 
+const fs = require('node:fs');
 const path = require('node:path');
 
 // The run widget of the title bar: the configurations of the project with the chosen, recent and pinned ones, and what
 // the file in the editor has to run. The workbench gets the whole state whenever something in it changes.
 const COMMANDS = Object.freeze({ state: 'rocketbrain.java.runWidget.state', select: 'rocketbrain.java.runWidget.select',
   run: 'rocketbrain.java.runWidget.run', save: 'rocketbrain.java.runWidget.save', remove: 'rocketbrain.java.runWidget.remove',
-  pin: 'rocketbrain.java.runWidget.pin', expand: 'rocketbrain.java.runWidget.expand' });
+  pin: 'rocketbrain.java.runWidget.pin', expand: 'rocketbrain.java.runWidget.expand', source: 'rocketbrain.java.runWidget.source', group: 'rocketbrain.java.runWidget.group' });
 const UPDATE = 'rocketbrain.desktop.runWidget.update';
 
 function registerRunWidget(vscode, { store, runner, workbench, selection, launch = () => null,
@@ -84,6 +85,26 @@ function registerRunWidget(vscode, { store, runner, workbench, selection, launch
     await selection.drop(id);
   }
 
+  // Jump to Source: the class, the script or the build file that a configuration starts.
+  async function source(id) {
+    find(id);
+    const { type, values } = store.get(id), root = store.root(), at = (...parts) => parts.at(-1) && path.resolve(root ?? '', ...parts.filter(Boolean));
+    const file = { jar: () => '', shell: () => values.scriptKind === 'file' && at(values.script), npm: () => at(values.packageJson), 'database-script': () => values.scriptMode === 'files' && at(values.files[0]),
+      maven: () => at(values.workingDirectory, 'pom.xml'), gradle: () => [at(values.workingDirectory, 'build.gradle'), at(values.workingDirectory, 'build.gradle.kts')].find(item => fs.existsSync(item)) }[type]?.();
+    if (file && fs.existsSync(file)) { await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(vscode.Uri.file(file)), { preview: true }); return true; }
+    const name = values.mainClass || ['class', 'method'].includes(values.testKind) && values.className;
+    return name ? await vscode.commands.executeCommand('rocketbrain.java.debugWindow.openType', name) === true : false;
+  }
+  // A folder of the configurations window for several of them. One that was made by a run is kept from now on.
+  async function group({ ids = [], folder = '' } = {}) {
+    trusted();
+    for (const id of ids) find(id);
+    for (const id of ids) {
+      const row = await store.read(id), stored = await store.save({ ...row, folder, temporary: false });
+      if (row.temporary) await selection.replace(id, stored);
+    }
+  }
+
   const command = (name, handler) => subscriptions.push(vscode.commands.registerCommand(name, async argument => {
     const result = await handler(argument);
     if (name !== COMMANDS.state) await send();
@@ -96,6 +117,8 @@ function registerRunWidget(vscode, { store, runner, workbench, selection, launch
   command(COMMANDS.remove, remove);
   command(COMMANDS.pin, async ({ id, pinned }) => { find(id); await selection.pin(id, pinned === true); });
   command(COMMANDS.expand, on => selection.expand(on === true));
+  command(COMMANDS.source, source);
+  command(COMMANDS.group, group);
 
   for (const listener of [selection.onDidChange(() => later()), store.onDidChange(() => later()), workbench.onDidChange?.(() => later()),
     vscode.window.onDidChangeActiveTextEditor?.(() => later()), vscode.window.tabGroups?.onDidChangeTabs?.(() => later()),

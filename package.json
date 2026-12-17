@@ -2,7 +2,7 @@
   "name": "rocketbrain",
   "displayName": "Rocketbrain",
   "description": "Independent Java/Spring and MySQL/MariaDB workbench with reviewed Java refactoring, project/build/run tools and database authoring.",
-  "version": "0.329.163",
+  "version": "0.330.163",
   "repository": { "type": "git", "url": "https://github.com/Fenrindale/Rocketbrain.git" },
   "homepage": "https://github.com/Fenrindale/Rocketbrain",
   "bugs": { "url": "https://github.com/Fenrindale/Rocketbrain/issues" },
@@ -108,7 +108,6 @@
     "onView:rocketbrain.databases",
     "onView:rocketbrain.dbServices",
     "onView:rocketbrain.java.runTool",
-    "onView:rocketbrain.java.servicesTool",
     "onView:rocketbrain.todo.view",
     "onView:rocketbrain.schemaCatalog",
     "onCommand:rocketbrain.schemaCatalog.viewOptions",
@@ -2065,11 +2064,6 @@
           "icon": "media/rocketbrain.svg"
         },
         {
-          "id": "rocketbrain-java-services",
-          "title": "Services",
-          "icon": "media/rocketbrain.svg"
-        },
-        {
           "id": "rocketbrain-java-run",
           "title": "Run",
           "icon": "media/rocketbrain.svg"
@@ -2287,14 +2281,6 @@
         {
           "id": "rocketbrain.java.buildOutput",
           "name": "Build",
-          "when": "rocketbrain.workspaceMode != datagrip"
-        }
-      ],
-      "rocketbrain-java-services": [
-        {
-          "id": "rocketbrain.java.servicesTool",
-          "name": "Services",
-          "type": "webview",
           "when": "rocketbrain.workspaceMode != datagrip"
         }
       ],

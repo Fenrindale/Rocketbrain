@@ -8,7 +8,7 @@ const path = require('node:path');
 const esbuild = require('esbuild');
 
 const workbench = path.join(__dirname, '..', '..', 'desktop', 'workbench');
-const contents = `export * from './rocketbrainDebugWindow'; export * from './rocketbrainDebugDialogs'; export { showRecordedMenu } from './rocketbrainToolWindowLayouts';
+const contents = `export * from './rocketbrainDebugWindow'; export * from './rocketbrainDebugDialogs'; export * from './rocketbrainServicesWindow'; export { showRecordedMenu } from './rocketbrainToolWindowLayouts';
 export { createDebugger } from ${JSON.stringify(path.join(__dirname, 'debug-window-debugger.js').replaceAll('\\', '/'))};`;
 let bundle;
 async function windowBundle() {
@@ -16,8 +16,9 @@ async function windowBundle() {
   return bundle;
 }
 
-// The page has a header, the body of a tool window and the chosen side in it.
-async function openDebugWindows(page, { css = '', state = null, width = 1303, height = 319, kind = 'debug', answers = {} } = {}) {
+// The page has a header, the body of a tool window and the chosen side in it. With `services`, what the run widget knows and what
+// was kept, it has the Services window instead.
+async function openDebugWindows(page, { css = '', state = null, width = 1303, height = 319, kind = 'debug', answers = {}, services } = {}) {
   const calls = [];
   await page.exposeFunction('outside', (...args) => { calls.push(args); });
   const colors = `:root{--vscode-disabledForeground:#6b6e75;--vscode-textLink-foreground:#6c95eb;--vscode-list-inactiveSelectionBackground:#393b40;--vscode-list-activeSelectionBackground:#2e436e;--vscode-list-activeSelectionForeground:#fff;--vscode-button-background:#3574f0;--vscode-button-foreground:#fff;--vscode-button-secondaryBackground:#2b2d30;--vscode-button-secondaryForeground:#d4d4d4;--vscode-menu-background:#2b2d30;--vscode-menu-foreground:#d4d4d4;--vscode-menu-separatorBackground:#43454a;--vscode-menu-border:#43454a;--vscode-menu-selectionBackground:#2e436e;--vscode-badge-background:#4e5157;--vscode-badge-foreground:#fff;--vscode-editorWidget-background:#2b2d30;--vscode-errorForeground:#f75464;--vscode-debugIcon-breakpointForeground:#db5c5c}`;
@@ -25,9 +26,9 @@ async function openDebugWindows(page, { css = '', state = null, width = 1303, he
   await page.setViewportSize({ width, height });
   await page.setContent(`<!doctype html><style>${styles}${colors}\nbody{margin:0}.monaco-workbench{position:relative;width:100vw;height:100vh;font-family:"Segoe UI",sans-serif;font-size:13px;color:var(--vscode-foreground);background:var(--vscode-editor-background)}
 .codicon{display:inline-block;width:16px;height:16px}.part{position:absolute;inset:0;display:flex;flex-direction:column}.part>.composite.title{display:flex;align-items:center;height:40px}.title-label{padding:0 12px;font-weight:600}.pane{flex:1;min-height:0;display:flex;flex-direction:column}.pane-body{flex:1;min-height:0;overflow:hidden}${css}</style>
-<div class="monaco-workbench rb-workbench vs-dark"><div class="part"><div class="composite title"><div class="title-label">${kind === 'run' ? 'Run' : kind === 'cover' ? 'Cover' : 'Debug'}</div><button class="rb-tool-header-options">⋮</button></div><div class="pane"><div class="pane-body"></div></div></div></div>`);
+<div class="monaco-workbench rb-workbench vs-dark"><div class="part"><div class="composite title"><div class="title-label">${services ? 'Services' : kind === 'run' ? 'Run' : kind === 'cover' ? 'Cover' : 'Debug'}</div><button class="rb-tool-header-options">⋮</button></div><div class="pane"><div class="pane-body"></div></div></div></div>`);
   await page.addScriptTag({ content: await windowBundle() });
-  await page.evaluate(({ state, kind, answers }) => {
+  await page.evaluate(({ state, kind, answers, services }) => {
     const root = document.querySelector('.monaco-workbench'), maker = dbg.createDebugger((...args) => window.outside(...args));
     let stored = state, wrap = false; const points = { any: false, caught: true, uncaught: true, types: [], filter: '' }, kept = { once: [], stay: [] };
     const host = { root, closeDialog: undefined, debug: maker.debug, menu(point, label, entries) { window.closeMenu?.(); window.closeMenu = dbg.showRecordedMenu(root, point, label, entries); },
@@ -36,13 +37,19 @@ async function openDebugWindows(page, { css = '', state = null, width = 1303, he
       softWrap(value) { if (value !== undefined) wrap = value; return wrap; }, text: frame => maker.source(frame), inline: (frame, lines) => { window.inlineLines = lines.map(line => [line.line, ...line.values.map(value => `${value.name}: ${value.text}${value.changed ? ' *' : ''}`)]); },
       reveal: (frame, line) => window.outside('reveal', frame.name, line), evaluate: expression => dbg.showDebugEvaluate(host, expression), ask: title => dbg.showDebugAsk(host, title), inspect: (name, value) => dbg.showDebugInspect(host, name, value), viewText: text => dbg.showDebugText(host, text),
       async terminate(name) { if (answers.terminate) return answers.terminate; return (await dbg.showDebugTerminate(host, name))?.how; }, rerun: async (session, how) => window.outside('rerun', session.getLabel(), how), modify: session => window.outside('modify', session.getLabel()),
-      link: link => window.outside('link', link.kind, link.type ?? link.file, link.line ?? 0), show: which => window.outside('show', which), changed() { window.changes = (window.changes ?? 0) + 1; } };
+      link: link => window.outside('link', link.kind, link.type ?? link.file, link.line ?? 0), show: which => window.outside('show', which), changed() { window.changes = (window.changes ?? 0) + 1; window.made?.refresh(); } };
     const options = dbg.readDebugOptions(stored), windows = dbg.createDebugWindows(host, options);
+    if (services) {
+      const button = document.querySelector('.rb-tool-header-options'), commands = {}, pane = document.querySelector('.pane'), bench = { root, get closeDialog() { return host.closeDialog; }, set closeDialog(value) { host.closeDialog = value; }, menu: host.menu, pickFile: host.pickFile, pickFolder: host.pickFolder, run: host.run, say: host.say,
+        state: () => services.state, windows: () => windows, command(id, run) { commands[id] = run; return { dispose() {} }; }, pane: () => pane, show: async focus => { await window.outside('show', focus); made.update(button, true); }, read: () => services.kept ?? null, write(value) { services.kept = value; }, workspace: () => 'shop' };
+      const made = dbg.connectServices(bench); Object.assign(host, { service: session => made.service({ id: session.configuration.rocketbrainConfiguration, type: session.configuration.rocketbrainRunWindow?.type, name: session.configuration.name }), picked: run => made.picked(run) });
+      made.update(button, true); Object.assign(window, { host, maker, windows, options, services, made, commands, store: () => JSON.parse(services.kept ?? '{}').shop }); return;
+    }
     const side = windows.side(kind); side.header(document.querySelector('.rb-tool-header-options'), true); side.attach(document.querySelector('.pane-body'));
     Object.assign(window, { host, maker, windows, side, options, pointState: points });
     window.breakpoints = first => dbg.showDebugBreakpoints(host, { java: () => true, exceptions: () => points, keep: next => Object.assign(points, next), option(id, name, value) { const list = kept[name]; if (value !== undefined && value !== list.includes(id)) { if (value) list.push(id); else list.splice(list.indexOf(id), 1); } return list.includes(id); },
       locate: async point => ({ uri: maker.uri('/project/src/demo/Steps.java'), line: 16, asked: point }), preview(box, uri, line) { box.textContent = `${uri.path}:${line}`; return () => box.replaceChildren(); } }, first);
-  }, { state, kind, answers });
+  }, { state, kind, answers, services });
   return { calls };
 }
 // What ties the windows to the workbench (rocketbrainDebugConnect.ts), with services of Code OSS that do nothing.
