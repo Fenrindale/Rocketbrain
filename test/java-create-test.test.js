@@ -1,269 +1,246 @@
 'use strict';
 
+// Create Test and Go to Test of the desktop build (docs/desktop-03360-java-rows.md): what is written for each library, the change of a
+// build file by Fix, which tests and which subjects are found, and the window from the command to the new file.
+
 const assert = require('node:assert/strict');
-const fs = require('node:fs/promises');
-const os = require('node:os');
+const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
-const { prepareTestModel, renderTest, publishTest } = require('../src/java/create-test');
-const { registerCreateTest, COMMAND } = require('../src/java/create-test-vscode');
+const M = require('../src/java/class-members');
+const T = require('../src/java/create-test');
+const { namesWithin, testsIn } = require('../src/java/test-finder');
+const { classProject } = require('./helpers/class-project');
 
-const sourceText = 'package demo; public class Worker { public void work() {} public int count(int n) { return n; } }';
-const pomText = '<project><modelVersion>4.0.0</modelVersion><groupId>demo</groupId><artifactId>app</artifactId><version>1</version><dependencies><dependency><groupId>org.junit.jupiter</groupId><artifactId>junit-jupiter</artifactId><version>5.11.4</version><scope>test</scope></dependency></dependencies></project>';
+const source = `package shop;
 
-async function fixture(t, options = {}) {
-  const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'rocketbrain-create-test-'));
-  const root = await fs.realpath(directory);
-  t.after(() => fs.rm(root, { recursive: true, force: true }));
-  const source = path.join(root, 'src/main/java/demo/Worker.java');
-  const testRoot = path.join(root, 'src/test/java');
-  await fs.mkdir(path.dirname(source), { recursive: true });
-  if (!options.noTestRoot) await fs.mkdir(testRoot, { recursive: true });
-  await fs.writeFile(source, options.source ?? sourceText);
-  const tool = options.tool ?? 'maven';
-  const buildName = tool === 'gradle' ? options.buildName ?? 'build.gradle.kts' : 'pom.xml';
-  const buildText = tool === 'gradle' ? options.build ??
-    'plugins { java }\ndependencies { testImplementation("org.junit.jupiter:junit-jupiter:5.11.4") }\n' :
-    options.pom ?? pomText;
-  await fs.writeFile(path.join(root, buildName), buildText);
-  const projects = [{ root, tool, sourceRoots: [
-    { path: path.join(root, 'src/main/java'), scope: 'main' },
-    { path: testRoot, scope: 'test' }
-  ] }];
-  const prepare = (override = {}) => prepareTestModel({
-    workspaceRoot: root, sourceFile: source, sourceText: options.source ?? sourceText,
-    sourceVersion: 1, projects, ...override
-  });
-  const current = () => ({ sourceText: options.source ?? sourceText, sourceVersion: 1, projects });
-  const selection = (override = {}) => ({ library: 'JUnit 5', className: 'WorkerTest', destinationPackage: 'demo',
-    methods: ['work'], setUp: false, tearDown: false, ...override });
-  return { root, source, testRoot, projects, buildName, buildText, prepare, current, selection };
+import java.util.List;
+
+public class Crate {
+    public Crate() { }
+    @Override
+    public String toString() { return ""; }
+    private int hidden() { return 1; }
+    static int both(int one, int two) { return one + two; }
+    public int both(List<String> all, int... more) { return 0; }
+    protected void fill() { }
+    enum Size { SMALL }
 }
 
-test('Create Test preview uses only selected methods and writes nothing before explicit apply', async t => {
-  const env = await fixture(t);
-  const model = await env.prepare();
-  assert.deepEqual(model.methods.map(method => method.id), ['work', 'count']);
-  const result = renderTest(model, env.selection({ methods: ['count'], setUp: true, tearDown: true }));
-  assert.match(result.content, /@BeforeEach/);
-  assert.match(result.content, /@AfterEach/);
-  assert.match(result.content, /void testCount\(\)/);
-  assert.doesNotMatch(result.content, /testWork/);
-  await assert.rejects(fs.stat(result.target), { code: 'ENOENT' });
-  const published = await publishTest(model, env.selection({ methods: ['count'] }), env.current());
-  assert.equal(await fs.readFile(published.target, 'utf8'), published.content);
-  assert.equal(await fs.readFile(path.join(env.root, 'pom.xml'), 'utf8'), pomText);
+interface Other { void run(); }
+`;
+const written = (library, more = {}) => T.testClass({ library, name: 'CrateTest', packageName: 'shop', superclass: T.libraryOf(library).superclass, setUp: true, tearDown: true, methods: ['both', 'both', 'toString'], ...more });
+
+test('the class of a place is the outer one, with its methods and those that override last', () => {
+  const file = M.source(source), own = T.subjectAt(file, source.indexOf('SMALL'));
+  assert.equal(own.name, 'Crate'); assert.equal(T.subjectAt(file, source.indexOf('run()')).name, 'Other'); assert.equal(T.subjectAt(file, 0).name, 'Crate');
+  assert.deepEqual(T.testedMethods(own).map(item => item.label), ['both(one: int, two: int): int', 'both(all: List<String>, more: int...): int', 'fill(): void', 'toString(): String']);
 });
 
-test('concurrent creation and later reentry cannot overwrite an existing test', async t => {
-  const env = await fixture(t);
-  const model = await env.prepare();
-  const results = await Promise.allSettled([
-    publishTest(model, env.selection(), env.current()),
-    publishTest(model, env.selection({ methods: ['count'] }), env.current())
-  ]);
-  assert.equal(results.filter(result => result.status === 'fulfilled').length, 1);
-  assert.equal(results.filter(result => result.status === 'rejected').length, 1);
-  const target = path.join(env.testRoot, 'demo/WorkerTest.java');
-  const content = await fs.readFile(target, 'utf8');
-  const again = await env.prepare();
-  await assert.rejects(publishTest(again, env.selection(), env.current()), /already exists/i);
-  assert.equal(await fs.readFile(target, 'utf8'), content);
+test('each library gets its own class', () => {
+  assert.equal(written('JUnit5'), `package shop;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class CrateTest {
+
+    @BeforeEach
+    void setUp() {
+    }
+
+    @AfterEach
+    void tearDown() {
+    }
+
+    @Test
+    void both() {
+    }
+
+    @Test
+    void both1() {
+    }
+
+    @Test
+    void testToString() {
+    }
+}
+`);
+  assert.equal(written('JUnit6'), written('JUnit5'));
+  assert.equal(written('JUnit4', { setUp: false, tearDown: false, methods: ['fill'] }), `package shop;
+
+import org.junit.Test;
+
+import static org.junit.Assert.*;
+
+public class CrateTest {
+
+    @Test
+    public void fill() {
+    }
+}
+`);
+  assert.equal(written('JUnit3', { methods: ['fill'] }), `package shop;
+
+import junit.framework.TestCase;
+
+public class CrateTest extends TestCase {
+
+    protected void setUp() throws Exception {
+        super.setUp();
+    }
+
+    protected void tearDown() throws Exception {
+        super.tearDown();
+    }
+
+    public void testFill() {
+    }
+}
+`);
+  const testng = written('TestNG', { methods: ['fill'] });
+  assert.match(testng, /import org\.testng\.annotations\.BeforeMethod;/u); assert.match(testng, /@Test\n {4}public void testFill\(\) \{\n {4}\}/u); assert.match(testng, /import static org\.testng\.Assert\.\*;/u);
 });
 
-test('Create Test accepts imported Gradle modules with a direct JUnit 5 dependency and leaves the build untouched', async t => {
-  for (const [buildName, build] of [
-    ['build.gradle.kts', 'plugins { java }\ndependencies {\n    testImplementation(platform("org.junit:junit-bom:5.11.4"))\n    testImplementation("org.junit.jupiter:junit-jupiter")\n}\n'],
-    ['build.gradle', "plugins { id 'java' }\ndependencies {\n    testImplementation 'org.junit.jupiter:junit-jupiter-api:5.11.4'\n}\n"]
-  ]) {
-    const env = await fixture(t, { tool: 'gradle', buildName, build });
-    const model = await env.prepare();
-    assert.equal(model.tool, 'gradle');
-    assert.equal(model.buildPath, path.join(env.root, buildName));
-    const preview = renderTest(model, env.selection({ methods: ['count'], setUp: true }));
-    assert.match(preview.content, /@BeforeEach/);
-    assert.match(preview.content, /void testCount\(\)/);
-    assert.doesNotMatch(preview.content, /testWork/);
-    await assert.rejects(fs.stat(preview.target), { code: 'ENOENT' });
-    const published = await publishTest(model, env.selection({ methods: ['count'] }), env.current());
-    assert.equal(await fs.readFile(published.target, 'utf8'), published.content);
-    assert.equal(await fs.readFile(path.join(env.root, buildName), 'utf8'), build);
+test('an empty class, another superclass, tabs and other line ends', () => {
+  const plain = { setUp: false, tearDown: false, methods: [] };
+  assert.equal(written('JUnit5', { ...plain, packageName: '' }), 'import static org.junit.jupiter.api.Assertions.*;\n\nclass CrateTest {\n}\n');
+  assert.match(written('JUnit5', { ...plain, superclass: 'base.Common<String>' }), /import base\.Common;[\s\S]*class CrateTest extends Common<String> \{/u);
+  assert.match(written('JUnit5', { ...plain, superclass: 'Near' }), /class CrateTest extends Near \{/u);
+  // A name that means the new class itself stays as it is.
+  assert.match(written('JUnit5', { ...plain, superclass: 'base.CrateTest' }), /class CrateTest extends base\.CrateTest \{/u);
+  const tabs = written('JUnit5', { step: '\t', eol: '\r\n', methods: ['fill'], setUp: false, tearDown: false });
+  assert.match(tabs, /\r\n\t@Test\r\n\tvoid fill\(\) \{\r\n\t\}\r\n\}\r\n$/u); assert.ok(!/[^\r]\n/u.test(tabs));
+  const text = written('JUnit5', { setUp: false, tearDown: false, methods: ['fill'] }); assert.equal(text.slice(0, T.caretIn(text)).split('\n').at(-1), '    void fill() {');
+  for (const [name, fits] of [['a.B', true], ['B<String>', true], ['a.B<', false], ['a b', false], ['', false], ['a..B', false]]) assert.equal(T.isType(name), fits, name);
+});
+
+test('the libraries of a module are known by their files, and the last one used comes first', () => {
+  const found = T.librariesIn(['C:\\repo\\junit-4.13.2.jar', '/repo/junit-jupiter-api-5.13.4.jar', '/repo/mockito-core-5.0.0.jar']);
+  assert.deepEqual([...found], ['JUnit3', 'JUnit4', 'JUnit5']); assert.deepEqual([...T.librariesIn(['/r/junit-jupiter-api-6.0.3.jar', '/r/testng-7.11.0.jar'])], ['JUnit6', 'TestNG']);
+  assert.equal(T.firstLibrary(found, 'JUnit4'), 'JUnit4'); assert.equal(T.firstLibrary(found, 'TestNG'), 'JUnit5'); assert.equal(T.firstLibrary(new Set(), 'TestNG'), 'TestNG'); assert.equal(T.firstLibrary(new Set(), 'Spock'), 'JUnit5');
+});
+
+test('Fix puts a test dependency into the build file and leaves the rest as it is', () => {
+  const change = (text, name, library) => { const edit = T.dependencyEdit(text, name, library); return edit && text.slice(0, edit.start) + edit.text + text.slice(edit.end); };
+  const pom = '<project>\n  <modelVersion>4.0.0</modelVersion>\n  <artifactId>a</artifactId>\n</project>\n';
+  const first = change(pom, 'pom.xml', 'JUnit4');
+  assert.equal(first, '<project>\n  <modelVersion>4.0.0</modelVersion>\n  <artifactId>a</artifactId>\n  <dependencies>\n    <dependency>\n      <groupId>junit</groupId>\n      <artifactId>junit</artifactId>\n      <version>4.13.2</version>\n      <scope>test</scope>\n    </dependency>\n  </dependencies>\n</project>\n');
+  const second = change(first, 'pom.xml', 'TestNG'); assert.match(second, /<\/dependency>\n {4}<dependency>\n {6}<groupId>org\.testng<\/groupId>/u); assert.equal(second.match(/<dependencies>/gu).length, 1);
+  assert.equal(T.dependencyEdit(first, 'pom.xml', 'JUnit4'), undefined);
+  // The version of a managed dependency isn't written again, and the managed ones aren't taken for the module's own.
+  const managed = '<project>\r\n    <artifactId>a</artifactId>\r\n    <dependencyManagement>\r\n        <dependencies>\r\n            <dependency><groupId>junit</groupId><artifactId>junit</artifactId><version>4.12</version></dependency>\r\n        </dependencies>\r\n    </dependencyManagement>\r\n    <dependencies/>\r\n</project>';
+  const third = change(managed, 'pom.xml', 'JUnit4'); assert.match(third, /<\/dependencyManagement>\r\n {4}<dependencies>\r\n {8}<dependency>\r\n {12}<groupId>junit<\/groupId>/u); assert.equal(third.match(/<version>/gu).length, 1); assert.ok(!/[^\r]\n/u.test(third));
+  assert.equal(change('plugins { id \'java\' }\n\ndependencies {\n  implementation \'a:b:1\'\n}\n', 'build.gradle', 'JUnit4'), 'plugins { id \'java\' }\n\ndependencies {\n  implementation \'a:b:1\'\n  testImplementation \'junit:junit:4.13.2\'\n}\n');
+  assert.equal(change('plugins { java }', 'build.gradle.kts', 'TestNG'), 'plugins { java }\n\ndependencies {\n    testImplementation("org.testng:testng:7.11.0")\n}\n');
+  assert.equal(change('buildscript {\n    dependencies {\n        classpath "a:b:1"\n    }\n}\ndependencies {}\n', 'build.gradle', 'JUnit4'), 'buildscript {\n    dependencies {\n        classpath "a:b:1"\n    }\n}\ndependencies {\n    testImplementation \'junit:junit:4.13.2\'\n}\n');
+  assert.equal(T.dependencyEdit('dependencies { testImplementation "junit:junit:4.12" }', 'build.gradle', 'JUnit4'), undefined); assert.equal(T.dependencyEdit('<project>', 'pom.xml', 'JUnit4'), undefined); assert.equal(T.dependencyEdit('', 'build.xml', 'JUnit4'), undefined);
+});
+
+test('names within the name of a test, and the classes that are tests', () => {
+  assert.deepEqual(namesWithin('CalcFixesTest'), ['CalcFixes', 'FixesTest', 'Fixes', 'Calc', 'Test']); assert.deepEqual(namesWithin('CalculusTest'), ['Calculus', 'Test']); assert.deepEqual(namesWithin('HTTPClientIT').slice(0, 2), ['HTTPClient', 'ClientIT']); assert.deepEqual(namesWithin('Flow2Test').slice(0, 2), ['Flow2', '2Test'].filter(name => /^\D/u.test(name)).concat('Flow'));
+  const text = 'import org.junit.Test;\nclass ATest { @Test public void one() { } }\nclass Helper { }\nclass BTest extends junit.framework.TestCase { }\nclass CTest extends TestCase { }\n';
+  assert.deepEqual(testsIn(text).map(own => own.name), ['ATest', 'BTest']);
+});
+
+// ----- The commands
+
+const test4 = (name, pack = 'shop') => `package ${pack};\n\nimport org.junit.Test;\n\npublic class ${name} {\n    @Test\n    public void one() {\n    }\n}\n`;
+const shop = { 'main/shop/Crate.java': source, 'test/shop/CrateTest.java': test4('CrateTest'), 'test/other/CrateTest.java': test4('CrateTest', 'other'), 'test/shop/MyCrateTest.java': test4('MyCrateTest'), 'test/shop/CrateIT.java': test4('CrateIT'), 'test/shop/CrateHelper.java': 'package shop;\nclass CrateHelper { }\n', 'test/shop/CratesTest.java': test4('CratesTest') };
+/** A module over the two folders. jars: what its class path has. */
+const world = (jars, more = {}) => (base, seen) => {
+  const project = { id: 'a', uri: 'file:///a', root: base, name: 'store', tool: 'java', sourceRoots: [{ path: path.join(base, 'main'), scope: 'main' }, { path: path.join(base, 'test'), scope: 'test' }], libraries: jars.map(name => ({ path: `/repo/${name}` })), ...more };
+  seen.project = project; return { getSnapshot: () => ({ projects: [project] }), resyncProject: async options => { (seen.synced ??= []).push(options); project.libraries.push({ path: '/repo/junit-jupiter-api-5.13.4.jar' }); } };
+};
+
+test('Go to Test lists the tests of a class, opens one, runs one and goes on to a new one', async t => {
+  const project = classProject(t, { own: shop, file: 'main/shop/Crate.java', caret: 'enum Size', workbench: world(['junit-4.13.2.jar']) }), { seen } = project, opened = [], ran = [];
+  project.vscode.window.showTextDocument = async (uri, options) => { opened.push([path.basename(uri.fsPath), options.selection.start.line]); }; project.handlers.set('rocketbrain.java.runContextConfiguration', () => { ran.push(opened.at(-1)[0]); });
+  await project.run('goToTest', { row: 0 });
+  assert.equal(seen.menus[0].title, 'Choose Test for Crate (5 found)'); assert.equal(seen.menus[0].create, 'Create New Test…'); assert.match(seen.menus[0].foot, /Ctrl\+Shift\+F10/u);
+  assert.deepEqual(seen.menus[0].rows.map(row => `${row.label} ${row.detail} ${row.where} ${row.isTest}`), ['CrateIT (shop) store true', 'CrateTest (shop) store true', 'CrateTest (other) store true', 'CratesTest (shop) store true', 'MyCrateTest (shop) store true']);
+  assert.deepEqual(opened, [['CrateIT.java', 4]]);
+  await project.run('goToTest', { run: 4 }); assert.deepEqual(ran, ['MyCrateTest.java']);
+  await project.run('goToTest', { find: true }); const [tab] = seen.tabs; assert.equal(tab.title, 'Tests for Crate'); assert.equal(tab.places.length, 5); assert.equal(tab.places[0].line, 5);
+  await project.run('goToTest', { create: true }, () => undefined); assert.equal(seen.windows.at(-1).title, 'Create Test');
+  await project.run('goToTest', undefined); assert.equal(seen.windows.length, 1);
+});
+
+test('the libraries of tests come from the class path of the tests', async t => {
+  const project = classProject(t, { own: { 'main/shop/Crate.java': source }, file: 'main/shop/Crate.java', caret: 'class Crate', workbench: world([]), engine: {} }), asked = []; let notices;
+  project.java.requestWorkspaceCommand = async (...args) => { asked.push(args); return { classpaths: ['/repo/junit-4.13.2.jar'], modulepaths: [] }; };
+  await project.run('createTest', async (values, request, check) => { assert.equal(values.library, 'JUnit4'); ({ notices } = await check(values)); return undefined; });
+  assert.deepEqual(asked, [['java.project.getClasspaths', ['file:///a', { scope: 'test' }]]]); assert.equal(notices, undefined);
+});
+
+test('Go to Test opens the only subject of a test at once, lists several, and says when there is none', async t => {
+  const own = { 'main/shop/Crate.java': source, 'main/shop/Sack.java': 'package shop;\nclass Sack { }\n', 'test/shop/CrateMoreTest.java': test4('CrateMoreTest'), 'test/shop/SackCrateTest.java': test4('SackCrateTest'), 'test/shop/LoneTest.java': test4('LoneTest') }, opened = [];
+  for (const [name, expected] of [['CrateMoreTest', ['Crate.java']], ['SackCrateTest', []], ['LoneTest', []]]) {
+    const project = classProject(t, { own, file: `test/shop/${name}.java`, caret: 'class', workbench: world([]) }); opened.length = 0; project.vscode.window.showTextDocument = async uri => { opened.push(path.basename(uri.fsPath)); };
+    project.handlers.set('vscode.executeWorkspaceSymbolProvider', () => { throw Error('no engine'); });
+    await project.run('goToTest', undefined); assert.deepEqual(opened, expected, name);
+    if (name === 'SackCrateTest') { const [menu] = project.seen.menus; assert.equal(menu.title, 'Choose Test Subject for SackCrateTest (2 found)'); assert.deepEqual(menu.rows.map(row => [row.label, row.isTest]), [['Crate', undefined], ['Sack', undefined]]); assert.equal(menu.create, undefined); assert.equal(menu.foot, undefined); }
+    assert.deepEqual(project.seen.hints, name === 'LoneTest' ? ['No test subjects found'] : []);
   }
 });
 
-test('Create Test selects an imported TestNG library and creates the chosen class with TestNG fixtures', async t => {
-  for (const options of [
-    { tool: 'maven', pom: '<project><dependencies><dependency><groupId>org.testng</groupId><artifactId>testng</artifactId><version>7.11.0</version><scope>test</scope></dependency></dependencies></project>' },
-    { tool: 'gradle', build: 'plugins { java }\ndependencies { testImplementation("org.testng:testng:7.11.0") }' }
-  ]) {
-    const env = await fixture(t, options);
-    const model = await env.prepare();
-    assert.deepEqual(model.testingLibraries, ['TestNG']);
-    const choice = env.selection({ library: 'TestNG', className: 'WorkerChecks',
-      destinationPackage: 'demo.suite', methods: ['count'], setUp: true, tearDown: true });
-    const preview = renderTest(model, choice);
-    assert.match(preview.content, /import org\.testng\.annotations\.Test;/);
-    assert.match(preview.content, /@BeforeMethod\n    public void setUp/);
-    assert.match(preview.content, /@AfterMethod\n    public void tearDown/);
-    assert.match(preview.content, /@Test\n    public void testCount/);
-    assert.match(preview.content, /class WorkerChecks/);
-    assert.match(preview.content, /package demo\.suite;/);
-    await assert.rejects(fs.stat(preview.target), { code: 'ENOENT' });
-    assert.throws(() => renderTest(model, { ...choice, library: 'JUnit 5' }), /testing library available/i);
-    const published = await publishTest(model, choice, env.current());
-    assert.equal(published.target, path.join(env.testRoot, 'demo/suite/WorkerChecks.java'));
-    assert.equal(await fs.readFile(published.target, 'utf8'), preview.content);
-    assert.equal(await fs.readFile(path.join(env.root, env.buildName), 'utf8'), env.buildText);
-  }
-});
-
-test('Create Test keeps both observed frameworks selectable without changing the reviewed build', async t => {
-  const env = await fixture(t, { tool: 'gradle', build: 'dependencies {\n' +
-    'testImplementation("org.junit.jupiter:junit-jupiter:5.11.4")\n' +
-    'testImplementation("org.testng:testng:7.11.0")\n}' });
-  const model = await env.prepare();
-  assert.deepEqual(model.testingLibraries, ['JUnit 5', 'TestNG']);
-  assert.match(renderTest(model, env.selection()).content, /org\.junit\.jupiter\.api\.Test/);
-  assert.match(renderTest(model, env.selection({ library: 'TestNG' })).content, /org\.testng\.annotations\.Test/);
-  await assert.rejects(fs.stat(path.join(env.testRoot, 'demo/WorkerTest.java')), { code: 'ENOENT' });
-});
-
-test('Gradle Create Test refuses comments, computed declarations, changed builds and ambiguous descriptors', async t => {
-  for (const build of [
-    '// dependencies { testImplementation("org.junit.jupiter:junit-jupiter") }\ndependencies { testImplementation("org.assertj:assertj-core:3.27.3") }',
-    'dependencies { testImplementation(libs.junit.jupiter) }',
-    'dependencies { testCompileOnly("org.junit.jupiter:junit-jupiter:5.11.4") }',
-    'dependencies { testCompileOnly("org.testng:testng:7.11.0") }',
-    'dependencies { if (useJUnit) { testImplementation("org.junit.jupiter:junit-jupiter") } }',
-    'dependencies { testImplementation(platform("org.junit:junit-bom:5.11.4")) }',
-    'dependencies { testImplementation("org.junit.jupiter:junit-jupiter:${junitVersion}") }'
-  ]) {
-    const env = await fixture(t, { tool: 'gradle', build });
-    await assert.rejects(env.prepare(), /direct literal JUnit 5 or TestNG/i);
-  }
-  const changed = await fixture(t, { tool: 'gradle' });
-  const model = await changed.prepare();
-  await fs.appendFile(path.join(changed.root, changed.buildName), '\n// edited after review\n');
-  await assert.rejects(publishTest(model, changed.selection(), changed.current()), /changed/i);
-  await assert.rejects(fs.stat(path.join(changed.testRoot, 'demo/WorkerTest.java')), { code: 'ENOENT' });
-  const ambiguous = await fixture(t, { tool: 'gradle' });
-  await fs.writeFile(path.join(ambiguous.root, 'build.gradle'), "dependencies { testImplementation 'org.junit.jupiter:junit-jupiter' }");
-  await assert.rejects(ambiguous.prepare(), /one ordinary Gradle build file/i);
-});
-
-test('Gradle Java class reaches the existing Create Test dialog and Cancel writes no file', async t => {
-  const env = await fixture(t, { tool: 'gradle' });
-  const commands = new Map();
-  let dialogRequest;
-  const uri = fsPath => ({ scheme: 'file', fsPath });
-  const document = { uri: uri(env.source), languageId: 'java', version: 1,
-    getText: () => sourceText, isDirty: false, isClosed: false };
-  const vscode = {
-    CodeActionKind: { QuickFix: 'quickfix', RefactorRewrite: 'refactor.rewrite' },
-    CodeAction: class { constructor(title, kind) { this.title = title; this.kind = kind; } },
-    languages: { registerCodeActionsProvider: () => ({ dispose() {} }) },
-    commands: {
-      registerCommand(id, action) { commands.set(id, action); return { dispose() { commands.delete(id); } }; },
-      async executeCommand(id, request) {
-        assert.equal(id, 'rocketbrain.desktop.createTestDialog');
-        dialogRequest = request;
-        return { status: 'cancelled' };
-      }
+const listed = item => item.items ? item.items.flatMap(listed) : [item];
+test('Create Test writes the chosen class into the test folder and remembers the library', async t => {
+  const own = { 'main/shop/Crate.java': source, 'test/shop/CrateTest.java': test4('CrateTest') };
+  const project = classProject(t, { own, file: 'main/shop/Crate.java', caret: 'int both(int', workbench: world(['junit-4.13.2.jar']), isKept: true }), { seen } = project, asked = [];
+  project.vscode.window.showWarningMessage = async message => { asked.push(message); };
+  const files = await project.run('createTest',
+    (values, request) => {
+      assert.deepEqual([request.title, request.width, request.height, request.focus], ['Create Test', 458, 548, 'name']); assert.deepEqual([values.library, values.name, values.superclass, values.package], ['JUnit4', 'CrateTest', '', 'shop']);
+      const { rows } = request.items.find(item => item.kind === 'members'); assert.deepEqual(rows.map(row => [row.label, row.on, row.isStatic === true, row.isOverriding === true]), [['both(one: int, two: int): int', false, true, false], ['both(all: List<String>, more: int...): int', false, false, false], ['fill(): void', false, false, false], ['toString(): String', false, false, true]]);
+      assert.deepEqual(listed(request.items[0])[0].options.filter(item => item.off).map(item => item.id), ['Groovy JUnit', 'Spock']);
+      return { ...values, members: { on: [rows[0].id] } };
     },
-    workspace: { isTrusted: true, getWorkspaceFolder: () => ({ uri: uri(env.root) }) },
-    window: { activeTextEditor: { document }, showErrorMessage: message => assert.fail(message) }
-  };
-  const adapter = registerCreateTest(vscode, { workbench: { getSnapshot: () => ({ projects: env.projects }) } });
-  try {
-    await commands.get(COMMAND)();
-    assert.equal(dialogRequest.library, 'JUnit 5');
-    assert.deepEqual(dialogRequest.libraries, ['JUnit 5']);
-    assert.equal(dialogRequest.className, 'WorkerTest');
-    assert.deepEqual(dialogRequest.methods.map(method => method.id), ['work', 'count']);
-    await assert.rejects(fs.stat(path.join(env.testRoot, 'demo/WorkerTest.java')), { code: 'ENOENT' });
-  } finally { adapter.dispose(); }
+    // There is one with this name, so the window opens once more with what was chosen.
+    (values, request) => { assert.deepEqual(asked, ['There is already a class shop.CrateTest.']); assert.deepEqual(values.members.on, request.items.find(item => item.kind === 'members').rows.slice(0, 1).map(row => row.id)); return { ...values, name: 'CrateSmallTest', setUp: true }; });
+  assert.equal(files['test/shop/CrateSmallTest.java'], T.testClass({ library: 'JUnit4', name: 'CrateSmallTest', packageName: 'shop', setUp: true, methods: ['both'] })); assert.equal(seen.settings.createTest.library, 'JUnit4');
 });
 
-test('TestNG-only project opens Create Test with its observed library selected', async t => {
-  const env = await fixture(t, { tool: 'gradle', build: 'dependencies { testImplementation("org.testng:testng:7.11.0") }' });
-  const uri = fsPath => ({ scheme: 'file', fsPath });
-  const document = { uri: uri(env.source), languageId: 'java', version: 1,
-    getText: () => sourceText, isDirty: false, isClosed: false };
-  const vscode = { workspace: { isTrusted: true, getWorkspaceFolder: () => ({ uri: uri(env.root) }) },
-    window: { activeTextEditor: { document } },
-    CodeActionKind: { QuickFix: 'quickfix', RefactorRewrite: 'refactor.rewrite' },
-    languages: { registerCodeActionsProvider: () => ({ dispose() {} }) },
-    commands: { registerCommand: () => ({ dispose() {} }) } };
-  const adapter = registerCreateTest(vscode, { workbench: { getSnapshot: () => ({ projects: env.projects }) } });
-  try {
-    const request = await adapter.prepare();
-    assert.equal(request.library, 'TestNG');
-    assert.deepEqual(request.libraries, ['TestNG']);
-    adapter.cancel(request);
-    await assert.rejects(adapter.preview({ session: request.session,
-      selection: env.selection({ library: 'TestNG' }) }), /no longer open/i);
-    await assert.rejects(fs.stat(path.join(env.testRoot, 'demo/WorkerTest.java')), { code: 'ENOENT' });
-  } finally { adapter.dispose(); }
+test('the window sets the superclass of JUnit3, shows inherited methods and checks the names', async t => {
+  const own = { 'main/shop/Base.java': 'package shop;\npublic class Base {\n    public int kept() { return 1; }\n}\n', 'main/shop/Crate.java': 'package shop;\npublic class Crate extends Base {\n    public void fill() { }\n}\n' };
+  const engine = { 'java/listOverridableMethods': () => ({ methods: [{ name: 'kept', parameters: [], declaringClass: 'shop.Base', declaringClassType: 'class', bindingKey: 'k' }, { name: 'hashCode', parameters: [], declaringClass: 'java.lang.Object', declaringClassType: 'class', bindingKey: 'h' }] }),
+    'java/addOverridableMethods': ({ overridableMethods }, { uri }) => ({ changes: { [uri]: [{ range: { start: { line: 3, character: 0 }, end: { line: 3, character: 0 } }, newText: overridableMethods.map(item => `\n    @Override\n    public int ${item.name}() {\n        return super.${item.name}();\n    }\n`).join('') }] } }) };
+  const project = classProject(t, { own, file: 'main/shop/Crate.java', caret: 'class Crate', workbench: world(['junit-4.13.2.jar']), engine }); let states;
+  await project.run('createTest', async (values, request, check) => {
+    const at = (change = {}) => check({ ...values, ...change });
+    states = [await at({ library: 'JUnit3' }), await at({ library: 'JUnit5', superclass: T.TEST_CASE }), await at({ library: 'JUnit5', superclass: 'own.Base' }), await at({ inherited: true }), await at({ name: '1a' }), await at({ package: 'a..b' }), await at({ superclass: 'a b' }), await at({ name: '' })]; return undefined;
+  });
+  assert.deepEqual(states.map(state => state.set.superclass), [T.TEST_CASE, '', undefined, '', undefined, undefined, undefined, undefined]); assert.deepEqual(states.map(state => state.block), [false, false, false, false, true, true, true, true]);
+  assert.equal(states[0].notices, undefined); assert.deepEqual(states[1].notices, { missing: { text: 'JUnit5 library not found in the module', hasButton: false } });
+  assert.deepEqual(states[0].rows.members.map(row => row.label), ['fill(): void']); assert.deepEqual(states[3].rows.members.map(row => [row.label, row.visibility]), [['fill(): void', 'public'], ['kept(): int', 'public']]);
 });
 
-test('Create Test fails closed when source, POM, roots or methods are outside the supported contract', async t => {
-  const env = await fixture(t);
-  const model = await env.prepare();
-  await assert.rejects(publishTest(model, env.selection(), { ...env.current(), sourceVersion: 2 }), /changed/i);
-  await fs.writeFile(path.join(env.root, 'pom.xml'), '<project/>');
-  await assert.rejects(publishTest(model, env.selection(), env.current()), /changed/i);
-  await assert.rejects(env.prepare(), /direct JUnit 5 or TestNG/i);
-  assert.throws(() => renderTest(model, env.selection({ methods: ['missing'] })), /Choose at least one/);
-  assert.throws(() => renderTest(model, env.selection({ className: '../Other' })), /valid Java/);
-  const missingRoot = await fixture(t, { noTestRoot: true });
-  await assert.rejects(missingRoot.prepare(), /Test Sources Root/i);
-  const overloaded = await fixture(t, { source: 'package demo; public class Worker { public void work() {} public void work(int n) {} }' });
-  await assert.rejects(overloaded.prepare(), /distinct names/i);
+test('Fix changes the build file, reads the module again, and the notice goes away', async t => {
+  const own = { 'pom.xml': '<project>\n  <artifactId>a</artifactId>\n</project>\n', 'main/shop/Crate.java': source };
+  const project = classProject(t, { own, file: 'main/shop/Crate.java', caret: 'class Crate', workbench: world([], { tool: 'maven' }), isKept: true }), { seen } = project; let base;
+  await project.run('createTest', async (values, request, check) => {
+    base = seen.project.root; project.vscode.workspace.workspaceFolders = [{ uri: project.vscode.Uri.file(base) }];
+    assert.deepEqual((await check(values)).notices, { missing: { text: 'JUnit5 library not found in the module' } });
+    const work = check({ ...values, pressed: 'missing' }); assert.deepEqual((await check(values)).notices, { missing: { text: 'Adding JUnit5 to the module…', isBusy: true } }); assert.deepEqual(await work, {});
+    const after = await check(values); assert.equal(after.notices, undefined); assert.equal(after.error, undefined); return undefined;
+  });
+  assert.match(fs.readFileSync(path.join(base, 'pom.xml'), 'utf8'), /<groupId>org\.junit\.jupiter<\/groupId>\n\s*<artifactId>junit-jupiter<\/artifactId>/u); assert.equal(seen.synced.length, 1); assert.equal(seen.synced[0].expectedModel, 'maven'); assert.equal(seen.synced[0].configurationFile, path.join(base, 'pom.xml'));
 });
 
-test('desktop adapter cancel leaves no file, reentry generates once, and Quick Fix appears on class name', async t => {
-  const env = await fixture(t);
-  const commands = new Map();
-  let provider, cancelledSession, dialog = async request => {
-    cancelledSession = request.session;
-    return { status: 'cancelled' };
-  };
-  const uri = fsPath => ({ scheme: 'file', fsPath });
-  const document = { uri: uri(env.source), languageId: 'java', version: 1,
-    getText: () => sourceText, isDirty: false, isClosed: false, offsetAt: position => position };
-  const vscode = {
-    Uri: { file: uri },
-    CodeActionKind: { QuickFix: 'quickfix', RefactorRewrite: 'refactor.rewrite' },
-    CodeAction: class { constructor(title, kind) { this.title = title; this.kind = kind; } },
-    languages: { registerCodeActionsProvider(_selector, value) { provider = value; return { dispose() {} }; } },
-    commands: {
-      registerCommand(name, handler) { commands.set(name, handler); return { dispose() { commands.delete(name); } }; },
-      executeCommand(name, ...args) { return name === 'rocketbrain.desktop.createTestDialog'
-        ? dialog(...args) : commands.get(name)(...args); }
-    },
-    workspace: { isTrusted: true, getWorkspaceFolder: () => ({ uri: uri(env.root) }) },
-    window: { activeTextEditor: { document }, showErrorMessage: message => assert.fail(message),
-      showTextDocument: async () => ({}) }
-  };
-  const adapter = registerCreateTest(vscode, { workbench: { getSnapshot: () => ({ projects: env.projects }) } });
-  const cursor = sourceText.indexOf('Worker');
-  assert.equal(provider.provideCodeActions(document, { start: cursor })[0].command.command, COMMAND);
-  assert.deepEqual(provider.provideCodeActions(document, { start: 0 }), []);
-  await commands.get(COMMAND)();
-  await assert.rejects(fs.stat(path.join(env.testRoot, 'demo/WorkerTest.java')), { code: 'ENOENT' });
-  await assert.rejects(adapter.preview({ session: cancelledSession, selection: env.selection() }), /no longer open/i);
-  dialog = async request => {
-    const selection = env.selection({ methods: ['count'] });
-    const preview = await vscode.commands.executeCommand('rocketbrain.java.createTest.preview',
-      { session: request.session, selection });
-    assert.match(preview.content, /testCount/);
-    await vscode.commands.executeCommand('rocketbrain.java.createTest.apply', { session: request.session, selection });
-    return { status: 'created' };
-  };
-  await commands.get(COMMAND)();
-  assert.match(await fs.readFile(path.join(env.testRoot, 'demo/WorkerTest.java'), 'utf8'), /testCount/);
-  const reentry = await adapter.prepare();
-  await assert.rejects(adapter.preview({ session: reentry.session, selection: env.selection() }), /already exists/i);
-  adapter.cancel(reentry);
-  adapter.dispose();
+test('a module without a folder for tests gets one when a build tool leads it, and is asked about otherwise', async t => {
+  const own = { 'main/shop/Crate.java': source }, only = base => [{ path: path.join(base, 'main'), scope: 'main' }], choose = values => ({ ...values, members: { on: [] } });
+  const make = more => (base, seen) => world([], { ...more, sourceRoots: only(base) })(base, seen);
+  const plain = classProject(t, { own, file: 'main/shop/Crate.java', caret: 'class Crate', workbench: make({}), isKept: true });
+  assert.ok('main/shop/CrateTest.java' in await plain.run('createTest', choose)); assert.equal(plain.seen.asked.length, 1);
+  const refused = classProject(t, { own, file: 'main/shop/Crate.java', caret: 'class Crate', workbench: make({}), isKept: true }); refused.seen.refuses = true; refused.vscode.window.showWarningMessage = async () => undefined; assert.equal(await refused.run('createTest', choose), undefined);
+  const maven = classProject(t, { own, file: 'main/shop/Crate.java', caret: 'class Crate', workbench: make({ tool: 'maven' }), isKept: true }); assert.ok('src/test/java/shop/CrateTest.java' in await maven.run('createTest', choose));
+});
+
+test('Create test stands in the list of Alt+Enter on the head of a top class that is no test', t => {
+  const text = source, titles = (body, caret, from = 0) => { const project = classProject(t, { own: { 'main/shop/Crate.java': body }, file: 'main/shop/Crate.java', caret, from }); return project.seen.actions.provideCodeActions(project.editor.document, project.editor.selection).map(action => [action.title, action.command.command]); };
+  const offered = [['Create test', 'rocketbrain.java.createTest']];
+  assert.deepEqual(titles(text, 'Crate {', 2), offered); assert.deepEqual(titles(text, 'Other {', 6), offered); assert.deepEqual(titles(text, 'public class'), []); assert.deepEqual(titles(text, 'Size {', 1), []); assert.deepEqual(titles(text, 'fill()'), []); assert.deepEqual(titles(test4('CrateTest'), 'CrateTest {', 1), []);
 });

@@ -18,6 +18,9 @@ import type { DebugExceptionState, DebugExpressionHost, DebugPoints } from './ro
 import { createHttpViewer } from './rocketbrainHttpViewer.js';
 import { createDebugWindows, debugOwner, debugWay, debugWindowStorageKey, readDebugOptions } from './rocketbrainDebugWindow.js';
 import type { DebugInlineLine, DebugKind, DebugRun, DebugWatch, DebugWay, DebugWindowHost } from './rocketbrainDebugWindow.js';
+import { showTestExport, testHistoryTitle } from './rocketbrainTestRunner.js';
+import type { TestExport, TestRunnerPast } from './rocketbrainTestRunner.js';
+import { nameTestHistoryRows } from './rocketbrainTitlebarMenu.js';
 import type { RecordedMenuEntry } from './rocketbrainToolWindowLayouts.js';
 
 // BEGIN ROCKETBRAIN DEBUG CONNECT
@@ -35,6 +38,8 @@ export interface DebugWorkbench {
 	show(kind: DebugKind, focus?: boolean): void;
 	pane(kind: DebugKind): HTMLElement | undefined;
 	changed(): void;
+	// Rows of the Run menu have changed.
+	rows?(): void;
 	setting(key: string): unknown;
 	change(key: string, value: unknown): void;
 	read(key: string): string | null;
@@ -158,6 +163,9 @@ export function connectDebug(workbench: DebugWorkbench) {
 			...Object.fromEntries((['resetFrame', 'forceReturn', 'throwException', 'threadDump'] as const).map(name => [name, () => windows!.debugged.act(name)])),
 			// The extension tells that a test run changed; its tab asks for the run again.
 			testRunner: (id: string) => { if (typeof id === 'string') for (const kind of ['run', 'cover', 'services'] as const) windows?.side(kind).testChanged(id); },
+			// The earlier test runs, for Run > Test History.
+			testHistory: (rows: TestRunnerPast[]) => { const known = Array.isArray(rows) ? rows.map(row => ({ id: row.id, title: testHistoryTitle(row) })) : []; nameTestHistoryRows(() => known); workbench.rows?.(); },
+			exportTests: (asked: Partial<TestExport> & { name: string; folder: string }) => showTestExport(host, asked, options => workbench.run<string>('rocketbrain.desktop.pickPath', options)),
 			httpRun: (id: string) => { if (typeof id === 'string') for (const kind of ['run', 'services'] as const) windows?.side(kind).testChanged(id); },
 			actuator: (id: string) => windows?.actuator(typeof id === 'string' ? id : undefined),
 			stop: () => stop(), rerun: () => { const [last] = debugKinds.map(kind => windows!.side(kind)).filter(side => side.active).sort((a, b) => b.active!.order - a.active!.order); return last?.rerun(); },

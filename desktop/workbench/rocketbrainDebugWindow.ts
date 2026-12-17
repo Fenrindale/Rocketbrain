@@ -83,7 +83,7 @@ export function readDebugOptions(raw: string | null): DebugOptions {
 }
 interface DebugDump { id: string; title: string; rows: DebugDumpRow[]; node?: HTMLElement; redraw?(): void }
 /** What stands in place of the console, with its buttons for the row of the window. */
-export interface RunContent extends Pick<TestRunner, 'node' | 'before' | 'after' | 'moreRows' | 'refresh' | 'tools' | 'focus' | 'shown' | 'dispose'> { readonly result: string | undefined; readonly icon?: string; readonly detail?: string }
+export interface RunContent extends Pick<TestRunner, 'node' | 'before' | 'after' | 'moreRows' | 'refresh' | 'tools' | 'focus' | 'shown' | 'dispose'> { readonly result: string | undefined; readonly icon?: string; readonly detail?: string; readonly restored?: boolean }
 export interface DebugRun {
 	session: IDebugSession; kind: DebugKind; name: string; order: number; ended: boolean; started: boolean; view: string; message: string; console?: DebugConsole; dumps: DebugDump[]; result?: DebugWatch; failed?: boolean;
 	threads: DebugThreadInfo[]; frames: Map<number, DebugDumpFrame[]>; info: Map<string, Promise<DebugFrameInfo | undefined>>; ticket: number; drop: (() => void)[]; all?: boolean; stopping?: boolean; paused?: boolean; actuator?: DebugActuator;
@@ -278,7 +278,7 @@ function createDebugSide(host: DebugWindowHost, kind: DebugKind, options: DebugO
 		state: (id: string) => host.run('rocketbrain.java.testRunner.state', id) as Promise<{ run: TestRunnerRun | null; history: TestRunnerPast[] } | undefined>,
 		act: (id: string, action: string, nodeId?: string, settings?: object) => host.run('rocketbrain.java.testRunner.act', { id, action, ...nodeId ? { nodeId } : {}, ...settings ? { settings } : {} }),
 		modify: () => host.modify(run.session), read: (key: string) => host.keep?.(key) ?? null, write: (key: string, value: string) => { host.keep?.(key, value); },
-		changed: () => run.touch?.() });
+		changed: () => { run.touch?.(); if (run === active) placeTools(); } });
 	const httpHost = (run: DebugRun) => ({ ...testHost(run), rerun: () => fail(again(run)), viewer: (options: HttpViewerOptions) => host.viewer!(options),
 		state: (id: string) => host.run('rocketbrain.http.runState', id) as Promise<HttpRunState | undefined>, content: (id: string, number: number, format?: string) => host.run('rocketbrain.http.response', { id, number, ...format ? { format } : {} }) as Promise<HttpContent>,
 		tests: (id: string, number: number) => host.run('rocketbrain.http.tests', { id, number }) as Promise<TestRunnerRun>, act: (id: string, number: number, action: string, value?: unknown) => host.run('rocketbrain.http.act', { id, number, action, ...value === undefined ? {} : { value } }) });
@@ -291,7 +291,7 @@ function createDebugSide(host: DebugWindowHost, kind: DebugKind, options: DebugO
 			if (tests) { halt.before(...tests.before); halt.after(...tests.after); }
 			placed = wanted;
 		}
-		gap.hidden = !!tests?.after.length; shot.hidden = exit.hidden = !!active?.httpRun; tests?.tools();
+		gap.hidden = !!tests?.after.length; shot.hidden = exit.hidden = !!active?.httpRun || !!tests?.restored; tests?.tools();
 	};
 	bar.append(...starts ? [starts.run, starts.debug] : [rerun], halt, gap, ...debugging ? [resume, pause, over, into, out, line(), points, mute] : [shot, exit], more, tabs, ...debugging ? [layout] : []);
 	const showMenu = (at: HTMLElement, name: string, rows: RecordedMenuEntry[]) => { const box = at.getBoundingClientRect(); host.menu({ x: box.left, y: box.bottom + 2 }, name, rows); };

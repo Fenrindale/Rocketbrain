@@ -9,6 +9,11 @@ import java.nio.file.Path;
 import java.util.List;
 import javax.xml.XMLConstants;
 import javax.xml.parsers.SAXParserFactory;
+import javax.xml.transform.ErrorListener;
+import javax.xml.transform.SourceLocator;
+import javax.xml.transform.TransformerException;
+import javax.xml.transform.TransformerFactory;
+import javax.xml.transform.stream.StreamResult;
 import javax.xml.transform.stream.StreamSource;
 import javax.xml.validation.SchemaFactory;
 import org.xml.sax.ErrorHandler;
@@ -22,7 +27,8 @@ import org.xml.sax.ext.DefaultHandler2;
  * Checks an XML document against its DTD or its XML Schema, or checks an XML Schema itself, with the validator of the JDK. Only files
  * of this computer are read: a schema that stands elsewhere is named, and the document is then checked for its form alone. The only
  * argument is a file of two lines, the kind ("document" or "schema") and the path. Each finding is a line of text: the weight, the
- * line, the column, the address of the file and the message, with tabs between them.
+ * line, the column, the address of the file and the message, with tabs between them. The kind "transform" writes a document anew with
+ * an XSL template: the template and the file to write are the two lines that follow.
  */
 public final class MarkupCheck {
     private static final int MOST = 1000;
@@ -37,7 +43,9 @@ public final class MarkupCheck {
         Path file = Path.of(request.get(1));
         try (PrintWriter out = new PrintWriter(new OutputStreamWriter(System.out, StandardCharsets.UTF_8))) {
             MarkupCheck check = new MarkupCheck(out);
-            if (request.get(0).equals("schema")) check.schema(file); else check.document(file);
+            if (request.get(0).equals("transform")) check.transform(file, Path.of(request.get(2)), Path.of(request.get(3)));
+            else if (request.get(0).equals("schema")) check.schema(file);
+            else check.document(file);
             out.print("end\n");
         }
     }
@@ -51,6 +59,33 @@ public final class MarkupCheck {
         Findings findings = new Findings();
         factory.setErrorHandler(findings);
         try { factory.newSchema(new StreamSource(file.toUri().toASCIIString())); } catch (SAXException error) { findings.last(error); }
+    }
+
+    // The template may name other files of this computer, and calls no Java.
+    private void transform(Path file, Path template, Path target) throws Exception {
+        TransformerFactory factory = TransformerFactory.newInstance();
+        factory.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
+        factory.setAttribute(XMLConstants.ACCESS_EXTERNAL_STYLESHEET, "file");
+        factory.setAttribute(XMLConstants.ACCESS_EXTERNAL_DTD, "file");
+        Slips slips = new Slips();
+        factory.setErrorListener(slips);
+        try {
+            var transformer = factory.newTransformer(new StreamSource(template.toUri().toASCIIString()));
+            transformer.setErrorListener(slips);
+            transformer.transform(new StreamSource(file.toUri().toASCIIString()), new StreamResult(target.toFile()));
+        } catch (TransformerException error) { if (!slips.any) slips.tell(error); }
+    }
+
+    private final class Slips implements ErrorListener {
+        private boolean any;
+        private void tell(TransformerException error) {
+            any = true;
+            SourceLocator at = error.getLocator();
+            say("error", at == null ? 1 : at.getLineNumber(), at == null ? 1 : at.getColumnNumber(), at == null ? "" : at.getSystemId(), String.valueOf(error.getMessage()));
+        }
+        @Override public void warning(TransformerException error) { }
+        @Override public void error(TransformerException error) { tell(error); }
+        @Override public void fatalError(TransformerException error) throws TransformerException { tell(error); throw error; }
     }
 
     private void document(Path file) throws Exception {

@@ -17,6 +17,7 @@ const { createObjectWindows } = require('./object-windows');
 const { createRefactorThis } = require('./refactor-this');
 const { Hint, createRefactoringTools } = require('./refactoring-flows');
 const { createSignatureWindows } = require('./signature-window');
+const { createTestWindows } = require('./test-windows');
 const { createTypeWindows } = require('./type-windows');
 const { usageKinds } = require('./usage-kind');
 const { declaredAt, offsetAt, pointAt } = require('./usage-target');
@@ -173,7 +174,9 @@ function registerRefactoringWindows(vscode, { java, request, state, usages }) {
   const generate = createGenerateWindows(tools, classes, methods), chooseMember = tools.command('generate', generate.choose);
   run.generate = async () => { const start = await chooseMember(); return start && tools.command('generateMember', start)(); };
   for (const kind of ['override', 'implement', 'delegate']) run[kind] = tools.command('generateMember', generate[kind]);
-  const registrations = [vscode.commands.registerCommand(RENAME, () => run.rename()), vscode.commands.registerCommand(SUPERCLASS, () => run.extractSuperclass()), vscode.commands.registerCommand(DELEGATE, () => run.delegate()), ...Object.entries({ ...OF_METHODS, ...OF_OBJECTS, ...OF_FUNCTIONS, ...OF_TYPES }).map(([kind, id]) => vscode.commands.registerCommand(id, () => run[kind]()))];
+  const tests = createTestWindows(tools, generate);
+  for (const kind of ['createTest', 'goToTest']) run[kind] = tools.command(kind, tests[kind]);
+  const registrations = [vscode.commands.registerCommand('rocketbrain.java.createTest', () => run.createTest()), vscode.languages.registerCodeActionsProvider({ language: 'java', scheme: 'file' }, tests.actions, { providedCodeActionKinds: [vscode.CodeActionKind.RefactorRewrite] }), vscode.commands.registerCommand(RENAME, () => run.rename()), vscode.commands.registerCommand(SUPERCLASS, () => run.extractSuperclass()), vscode.commands.registerCommand(DELEGATE, () => run.delegate()), ...Object.entries({ ...OF_METHODS, ...OF_OBJECTS, ...OF_FUNCTIONS, ...OF_TYPES }).map(([kind, id]) => vscode.commands.registerCommand(id, () => run[kind]()))];
   for (const [kind, id] of Object.entries(OF_FILES)) {
     const start = tools.command(kind, async item => {
       const uri = item?.resourceUri; if (!uri || !isJavaFile(uri)) throw new Hint('Choose a Java class first.');

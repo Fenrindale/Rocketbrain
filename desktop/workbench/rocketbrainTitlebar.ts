@@ -95,6 +95,7 @@ import { createRunWidget } from './rocketbrainRunWidget.js';
 import type { RunWidgetHost, RunWidgetState } from './rocketbrainRunWidget.js';
 import { connectGit } from './rocketbrainGitBranches.js';
 import { connectFind } from './rocketbrainFindConnect.js';
+import { connectDefinitions, connectTargets } from './rocketbrainDefinitionPopup.js';
 import { connectBuild } from './rocketbrainBuildWindow.js';
 import { connectHierarchy } from './rocketbrainHierarchyWindow.js';
 import { connectCoverage } from './rocketbrainCoverageConnect.js';
@@ -102,6 +103,7 @@ import { connectHttp } from './rocketbrainHttpConnect.js';
 import { connectMarkup } from './rocketbrainMarkupConnect.js';
 import { connectDependencies } from './rocketbrainDependencyConnect.js';
 import { connectInspections } from './rocketbrainInspectionConnect.js';
+import { connectCodeTools } from './rocketbrainCodeTools.js';
 import type { BalloonText } from './rocketbrainIdeWindows.js';
 import { connectRefactoring } from './rocketbrainRefactoring.js';
 import { connectLiveTemplates } from './rocketbrainLiveTemplates.js';
@@ -2520,10 +2522,6 @@ class RocketbrainWorkbench {
 			(_, request: { path: string; model: 'maven' | 'gradle'; userSettings?: string;
 				distribution?: string; gradleHome?: string; javaHome?: string }) =>
 				this.buildImportSettingsDialog(request)));
-		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.createTestDialog',
-			(_, request: { session: string; sourceClass: string; sourcePackage: string; className: string;
-				destinationPackage: string; library: string; methods: { id: string; label: string }[] }) =>
-				this.createTestDialog(request)));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.existingSourcesChoiceDialog',
 			(_, request: { path: string; models: { file: string; model: string; label: string }[] }) =>
 				this.existingSourcesChoiceDialog(request)));
@@ -2742,6 +2740,7 @@ class RocketbrainWorkbench {
 		this.finding = connectFind({ ...shared, dialogs: this.fileActionsHost(), changed: () => this.updateToolWindowHeaders(), button: () => this.javaToolActions.find(action => action.label === 'Find')?.button,
 			pane: () => (this.views.getActiveViewPaneContainerWithId?.(findContainer)?.getView?.('rocketbrain.java.findResults') as unknown as { element?: HTMLElement } | undefined)?.element });
 		this.disposables.add(this.finding);
+		this.disposables.add(connectDefinitions(shared)); this.disposables.add(connectTargets(shared));
 		this.building = connectBuild({ ...shared,
 			pane: () => (this.views.getActiveViewPaneContainerWithId?.(buildContainer)?.getView?.(buildView) as unknown as { element?: HTMLElement } | undefined)?.element,
 			used: () => { if (this.usedToolWindows.has('Build')) return; this.usedToolWindows.add('Build'); this.layoutStorage?.setItem(usedToolWindowsStorageKey, writeUsedToolWindows(this.layoutStorage.getItem(usedToolWindowsStorageKey), this.workspace.getWorkspace().id, this.usedToolWindows)); },
@@ -2779,6 +2778,7 @@ class RocketbrainWorkbench {
 		this.disposables.add(this.marking);
 		this.depending = connectDependencies({ ...shared, dialogs: panes(), folder, part: usages => this.finding.part(usages), editor: () => this.editors.activeEditorPane?.focus(), viewer: toolHost('Dependency Viewer', dependencyContainer, 'rocketbrain.dependencies'), modules: toolHost('Module Dependencies', moduleContainer, 'rocketbrain.moduleDependencies', true) });
 		this.disposables.add(this.depending);
+		this.disposables.add(connectCodeTools({ ...shared, dialogs: panes() }));
 		this.inspecting = connectInspections({ ...shared, dialogs: panes(), editor: () => this.editors.activeEditorPane?.focus(), preview: box => this.finding.preview(box), changed: () => this.updateToolWindowHeaders(),
 			show: async () => { const tool = this.javaToolActions.find(action => action.label === 'Problems'); if (!tool?.pressed?.()) await tool?.open?.(); this.updateToolButtons(); this.updateToolWindowHeaders(); setTimeout(() => this.updateToolWindowHeaders(), 300); },
 			open: (place, stay) => this.editors.openEditor({ resource: URI.parse(place.uri), options: { selection: { startLineNumber: place.line, startColumn: place.column }, preserveFocus: stay, pinned: true } } as Parameters<IEditorService['openEditor']>[0]) });
@@ -2810,7 +2810,7 @@ class RocketbrainWorkbench {
 			show: (kind, focus) => void this.showRun(kind, focus).catch(error => this.notifications.error(error)),
 			service: program => this.services?.service(program) === true, picked: run => this.services?.picked(run),
 			pane: kind => kind === 'services' || kind === 'servicesDebug' ? undefined : (this.views.getActiveViewPaneContainerWithId?.(runContainers[kind])?.getView?.(`rocketbrain.java.${kind}Tool`) as unknown as { element?: HTMLElement } | undefined)?.element,
-			changed: () => { this.updateActions(); this.updateToolButtons(); this.services?.refresh(); }, setting: key => this.configuration.getValue?.(key), change: (key, value) => void this.configuration.updateValue(key, value) });
+			changed: () => { this.updateActions(); this.updateToolButtons(); this.services?.refresh(); }, rows: () => notifyMainMenuChanged([mainMenuId(MenuId.MenubarDebugMenu)]), setting: key => this.configuration.getValue?.(key), change: (key, value) => void this.configuration.updateValue(key, value) });
 		this.disposables.add(this.debugging);
 		const servicesPanes = this.fileActionsHost();
 		this.services = connectServices({ ...shared, get closeDialog() { return servicesPanes.closeDialog; }, set closeDialog(value) { servicesPanes.closeDialog = value; }, pickFile: () => Promise.resolve(undefined), pickFolder: () => Promise.resolve(undefined), state: () => this.runWidget.state, windows: () => this.debugging?.windows, workspace: () => this.workspace.getWorkspace().id,
@@ -5152,149 +5152,6 @@ class RocketbrainWorkbench {
 			const focus = () => sidebar.querySelector<HTMLElement>('.rb-datasources-list-item')?.focus() || closeButton.focus();
 			if (document.defaultView?.requestAnimationFrame) document.defaultView.requestAnimationFrame(focus);
 			else focus();
-		});
-	}
-
-	private createTestDialog(request: { session: string; sourceClass: string; sourcePackage: string;
-		className: string; destinationPackage: string; library: string; libraries: string[];
-		methods: { id: string; label: string }[] }):
-		Promise<{ status: 'created'; target: string } | { status: 'cancelled' }> {
-		if (this.closeDialog || this.disposed) throw new Error('Finish the current dialog before creating a test.');
-		if (!request || typeof request.session !== 'string' || !/^[a-f0-9-]{36}$/i.test(request.session) ||
-			!Array.isArray(request.libraries) || request.libraries.length < 1 || request.libraries.length > 2 ||
-			request.libraries.some(library => !['JUnit 5', 'TestNG'].includes(library)) ||
-			new Set(request.libraries).size !== request.libraries.length ||
-			!request.libraries.includes(request.library) ||
-			typeof request.sourceClass !== 'string' || request.sourceClass.length > 128 ||
-			typeof request.className !== 'string' || request.className.length > 128 ||
-			typeof request.destinationPackage !== 'string' || request.destinationPackage.length > 255 ||
-			!Array.isArray(request.methods) || request.methods.length < 1 || request.methods.length > 40 ||
-			request.methods.some(method => typeof method.id !== 'string' || typeof method.label !== 'string' ||
-				method.id.length > 128 || method.label.length > 128) ||
-			new Set(request.methods.map(method => method.id)).size !== request.methods.length) {
-			throw new Error('Create Test requires an inspected Java class and method list.');
-		}
-		const document = this.root.ownerDocument;
-		const previous = document.activeElement as HTMLElement | null;
-		const backdrop = this.element('div', 'rb-clone-backdrop rb-create-test-backdrop');
-		const dialog = this.element('div', 'rb-create-test-dialog');
-		dialog.setAttribute('role', 'dialog');
-		dialog.setAttribute('aria-modal', 'true');
-		dialog.setAttribute('aria-label', 'Create Test');
-		const title = this.element('h2', 'rb-create-test-title'); title.textContent = 'Create Test';
-		const body = this.element('div', 'rb-create-test-body');
-		const library = this.element('label', 'rb-create-test-row');
-		const libraryLabel = this.element('span', ''); libraryLabel.textContent = 'Testing library';
-		const librarySelect = this.element('select', 'rb-create-test-library') as HTMLSelectElement;
-		librarySelect.setAttribute('aria-label', 'Testing library');
-		for (const name of request.libraries) {
-			const option = this.element('option', '') as HTMLOptionElement;
-			option.value = name; option.textContent = name; librarySelect.append(option);
-		}
-		librarySelect.value = request.library;
-		library.append(libraryLabel, librarySelect);
-		const makeField = (caption: string, value: string) => {
-			const label = this.element('label', 'rb-create-test-field');
-			const text = this.element('span', ''); text.textContent = caption;
-			const input = this.element('input', ''); input.type = 'text'; input.value = value;
-			label.append(text, input);
-			return { label, input };
-		};
-		const classField = makeField('Class name', request.className);
-		const packageField = makeField('Destination package', request.destinationPackage);
-		const fixture = this.element('div', 'rb-create-test-fixtures');
-		const makeCheck = (caption: string, checked: boolean) => {
-			const label = this.element('label', 'rb-create-test-choice');
-			const input = this.element('input', ''); input.type = 'checkbox'; input.checked = checked;
-			const text = this.element('span', ''); text.textContent = caption;
-			label.append(input, text);
-			return { label, input };
-		};
-		const setUp = makeCheck('setUp', false), tearDown = makeCheck('tearDown', false);
-		fixture.append(setUp.label, tearDown.label);
-		const methodTitle = this.element('div', 'rb-create-test-caption'); methodTitle.textContent = 'Generate test methods';
-		const methodList = this.element('div', 'rb-create-test-methods');
-		methodList.setAttribute('role', 'group'); methodList.setAttribute('aria-label', 'Methods to test');
-		const methods = request.methods.map(method => ({ id: method.id, ...makeCheck(method.label, true) }));
-		methods.forEach(method => methodList.append(method.label));
-		const previewTitle = this.element('div', 'rb-create-test-caption'); previewTitle.textContent = 'Preview';
-		const target = this.element('div', 'rb-create-test-target');
-		const preview = this.element('pre', 'rb-create-test-preview');
-		body.append(library, classField.label, packageField.label, fixture, methodTitle, methodList,
-			previewTitle, target, preview);
-		const footer = this.element('div', 'rb-create-test-footer');
-		const status = this.element('span', 'rb-create-test-status'); status.setAttribute('role', 'status');
-		const create = this.element('button', 'rb-clone-button rb-clone-primary'); create.type = 'button'; create.textContent = 'OK';
-		const cancel = this.element('button', 'rb-clone-button'); cancel.type = 'button'; cancel.textContent = 'Cancel';
-		footer.append(status, create, cancel); dialog.append(title, body, footer); backdrop.append(dialog); this.root.append(backdrop);
-		return new Promise(resolve => {
-			let done = false, busy = false, generation = 0, previewValid = false;
-			const selection = () => ({
-				className: classField.input.value, destinationPackage: packageField.input.value,
-				library: librarySelect.value,
-				setUp: setUp.input.checked, tearDown: tearDown.input.checked,
-				methods: methods.filter(method => method.input.checked).map(method => method.id)
-			});
-			const finish = (result: { status: 'created'; target: string } | { status: 'cancelled' }) => {
-				if (done) return;
-				done = true;
-				this.closeDialog = undefined; backdrop.remove(); previous?.focus?.(); resolve(result);
-			};
-			const abandon = () => {
-				if (busy || done) return;
-				void this.commands.executeCommand('rocketbrain.java.createTest.cancel', { session: request.session }).then(undefined, () => {});
-				finish({ status: 'cancelled' });
-			};
-			this.closeDialog = abandon;
-			const updatePreview = async () => {
-				const current = ++generation;
-				previewValid = false; create.disabled = true; status.textContent = '';
-				try {
-					const result = await this.commands.executeCommand<{ content: string; target: string }>(
-						'rocketbrain.java.createTest.preview', { session: request.session, selection: selection() });
-					if (done || current !== generation) return;
-					if (!result || typeof result.content !== 'string' || typeof result.target !== 'string')
-						throw new Error('The test preview is unavailable.');
-					target.textContent = result.target; preview.textContent = result.content;
-					previewValid = true; create.disabled = false;
-				} catch (error) {
-					if (done || current !== generation) return;
-					target.textContent = ''; preview.textContent = '';
-					status.textContent = error instanceof Error ? error.message : String(error);
-				}
-			};
-			[librarySelect, classField.input, packageField.input, setUp.input, tearDown.input,
-				...methods.map(method => method.input)].forEach(input => {
-				input.addEventListener('input', () => { void updatePreview(); });
-				input.addEventListener('change', () => { void updatePreview(); });
-			});
-			create.addEventListener('click', async () => {
-				if (done || busy || !previewValid) return;
-				busy = true; create.disabled = true; cancel.disabled = true; status.textContent = 'Creating test…';
-				try {
-					const result = await this.commands.executeCommand<{ target: string }>(
-						'rocketbrain.java.createTest.apply', { session: request.session, selection: selection() });
-					if (!result || typeof result.target !== 'string') throw new Error('The test was not created.');
-					finish({ status: 'created', target: result.target });
-				} catch (error) {
-					status.textContent = error instanceof Error ? error.message : String(error);
-				} finally {
-					busy = false; cancel.disabled = false; create.disabled = !previewValid;
-				}
-			});
-			cancel.addEventListener('click', abandon);
-			dialog.addEventListener('keydown', event => {
-				if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); abandon(); }
-				if (event.key === 'Tab') {
-					const focusable = [librarySelect, classField.input, packageField.input, setUp.input, tearDown.input,
-						...methods.map(method => method.input), create, cancel];
-					const first = focusable[0], last = focusable.at(-1);
-					if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
-					else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
-				}
-			});
-			void updatePreview();
-			document.defaultView?.requestAnimationFrame(() => classField.input.focus());
 		});
 	}
 

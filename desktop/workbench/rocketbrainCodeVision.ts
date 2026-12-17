@@ -1,4 +1,5 @@
 import { setEditorInset } from './rocketbrainEditorBanner.js';
+import { showTargetList } from './rocketbrainTargetList.js';
 import type { RecordedMenuEntry } from './rocketbrainToolWindowLayouts.js';
 
 // BEGIN ROCKETBRAIN CODE VISION
@@ -308,58 +309,10 @@ function createVisionView(host: CodeVisionHost, editor: VisionEditor, act: (edit
 
 // "Choose Implementation of Base (3 found)": the classes by name, their package beside them and the module at the right.
 export function showVisionInheritors(host: Pick<CodeVisionHost, 'root'>, title: string, items: readonly VisionInheritor[], anchor: { left: number; bottom: number },
-	actions: { open(item: VisionInheritor): void; all(): void }): () => void {
-	const document = host.root.ownerDocument, view = document.defaultView!;
-	const make = (tag: string, className: string, text?: string) => { const element = document.createElement(tag); element.className = className; if (text !== undefined) element.textContent = text; return element; };
-	const popup = make('div', 'rb-vision-choose'), header = make('div', 'rb-vision-choose-header'), list = make('div', 'rb-vision-choose-list');
-	const previous = document.activeElement as HTMLElement | null;
-	let selected = 0;
-	popup.setAttribute('role', 'dialog'); popup.setAttribute('aria-label', `Choose Implementation of ${title} (${items.length} found)`);
-	const everything = make('button', 'codicon codicon-pin rb-vision-choose-all') as HTMLButtonElement;
-	everything.type = 'button'; everything.title = 'Open as Tool Window'; everything.setAttribute('aria-label', everything.title);
-	header.append(make('span', 'rb-vision-choose-title', popup.getAttribute('aria-label')!), everything);
-	list.tabIndex = 0; list.setAttribute('role', 'listbox');
-	const close = (focus = true) => {
-		popup.remove(); document.removeEventListener('pointerdown', outside, true);
-		if (focus) previous?.focus?.();
-	};
-	const outside = (event: Event) => { if (!popup.contains(event.target as Node)) close(false); };
-	const choose = (index: number) => { close(false); actions.open(items[index]); };
-	const select = (index: number) => {
-		selected = (index + items.length) % items.length;
-		for (const [place, row] of rows.entries()) row.setAttribute('aria-selected', String(place === selected));
-		rows[selected]?.scrollIntoView?.({ block: 'nearest' });
-	};
-	const rows = items.map((item, index) => {
-		const row = make('div', 'rb-vision-choose-row');
-		row.setAttribute('role', 'option');
-		const icon = item.anonymous ? 'symbol-class' : item.kind === 10 ? 'symbol-interface' : item.kind === 9 ? 'symbol-enum' : 'symbol-class';
-		row.append(make('span', `codicon codicon-${icon}`), make('span', 'rb-vision-choose-name', item.name));
-		if (item.package) row.append(make('span', 'rb-vision-choose-package', `(${item.package})`));
-		row.append(make('span', 'rb-vision-choose-module', item.module), make('span', 'codicon codicon-folder rb-vision-choose-folder'));
-		row.addEventListener('mousemove', () => { if (selected !== index) select(index); });
-		row.addEventListener('click', () => choose(index));
-		list.append(row);
-		return row;
-	});
-	everything.addEventListener('click', () => { close(); actions.all(); });
-	popup.addEventListener('keydown', event => {
-		const page = 10;
-		const step = ({ ArrowDown: 1, ArrowUp: -1, PageDown: page, PageUp: -page } as Record<string, number>)[event.key];
-		if (event.key === 'Escape') close();
-		else if (event.key === 'Enter' && event.target !== everything) choose(selected);
-		else if (event.key === 'Home') select(0);
-		else if (event.key === 'End') select(items.length - 1);
-		else if (step) select(Math.abs(step) === 1 ? selected + step : Math.max(0, Math.min(items.length - 1, selected + step)));
-		else return;
-		event.preventDefault(); event.stopPropagation();
-	});
-	popup.append(header, list);
-	host.root.append(popup);
-	popup.style.left = `${Math.max(8, Math.min(anchor.left, view.innerWidth - popup.offsetWidth - 8))}px`;
-	popup.style.top = `${Math.max(8, Math.min(anchor.bottom, view.innerHeight - popup.offsetHeight - 8))}px`;
-	document.addEventListener('pointerdown', outside, true);
-	select(0); list.focus();
+	actions: { open(item: VisionInheritor): void; all(): void }): (focus?: boolean) => void {
+	const icon = (item: VisionInheritor) => item.anonymous ? 'symbol-class' : item.kind === 10 ? 'symbol-interface' : item.kind === 9 ? 'symbol-enum' : 'symbol-class';
+	const { answer, close } = showTargetList(host.root, anchor, { title: `Choose Implementation of ${title} (${items.length} found)`, rows: items.map(item => ({ label: item.name, detail: item.package ? `(${item.package})` : '', where: item.module, icon: icon(item) })) });
+	void answer.then(chosen => { if (chosen && 'row' in chosen) actions.open(items[chosen.row]); else if (chosen && 'find' in chosen) actions.all(); });
 	return close;
 }
 
@@ -631,7 +584,8 @@ export function createCodeVision(host: CodeVisionHost) {
 			const open = (one: VisionInheritor) => host.open(one.uri, one.range);
 			closeChooser?.(false);
 			if (found.items.length === 1) open(found.items[0]);
-			else closeChooser = showVisionInheritors(host, found.title, found.items, { left: box.left, bottom: box.bottom + 2 }, { open, all: () => { enter(); void host.run('references-view.findImplementations'); } });
+			else closeChooser = showVisionInheritors(host, found.title, found.items, { left: box.left, bottom: box.bottom + 2 }, { open, all: () => void host.run('rocketbrain.desktop.findUsagesWindow', { id: `targets ${found.title}`, title: `Implementations of ${found.title}`, caption: `Implementations of ${found.title}`, name: found.title, icon: 'symbol-class', where: 'Project Files', heading: `Implementations (${found.items.length})`,
+				places: found.items.map(one => ({ uri: one.uri, line: one.range.start.line + 1, column: one.range.start.character + 1, endLine: one.range.end.line + 1, endColumn: one.range.end.character + 1, type: 'Class' })) }) });
 		});
 	};
 	// The counts in the other editors follow once the typing has stopped.

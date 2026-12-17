@@ -3,6 +3,7 @@
 const {randomUUID} = require('node:crypto');
 
 const MAX_SESSIONS = 10;
+const MAX_RESTORED = 20;
 const MAX_NODES = 15000;
 const MAX_VIEW_NODES = 6000;
 const MAX_OUTPUT = 262144;
@@ -24,13 +25,15 @@ const skippedStatus = value => ['skipped', 'ignored', 'aborted', 'ABORTED'].incl
 
 function createTestResultsStore() {
   const sessions = [];
+  // Runs read from files: they have tabs, but are no runs of this window.
+  const restored = [];
   const listeners = new Set();
   let revision = 0;
   const changed = () => {
     revision++;
     for (const listener of [...listeners]) listener(revision);
   };
-  const session = id => sessions.find(item => item.id === id);
+  const session = id => sessions.find(item => item.id === id) ?? restored.find(item => item.id === id);
   function addNode(run, projectId, data, nativeId) {
     if (!data || typeof data.id !== 'string' || !data.id || data.id.length > 4096 || run.nodes.size >= MAX_NODES) return null;
     const id = nodeId(projectId, data.id);
@@ -49,9 +52,9 @@ function createTestResultsStore() {
     return node;
   }
   // A run started by a run configuration keeps its id as owner; a debug run is shown by the Debug window.
-  function begin({title, projects = [], tests = [], selectionNativeIds = [], owner = null, debug = false, coverage = false, measures}) {
+  function begin({title, projects = [], tests = [], selectionNativeIds = [], owner = null, debug = false, coverage = false, measures, chosen}) {
     const run = {
-      id: randomUUID(), title: bounded(title, 256), owner: typeof owner === 'string' ? bounded(owner, 4096) : null, debug: debug === true, ...(coverage === true && { coverage: true, measures }), startedAt: Date.now(), endedAt: null,
+      id: randomUUID(), title: bounded(title, 256), owner: typeof owner === 'string' ? bounded(owner, 4096) : null, debug: debug === true, ...(coverage === true && { coverage: true, measures }), ...(chosen && { chosen }), startedAt: Date.now(), endedAt: null,
       state: 'running', projects: projects.map(item => ({id:item.id, label:bounded(item.label,256),
         framework:item.framework === 'testng' ? 'testng' : 'junit'})),
       nodes: new Map(), output: '', selectionNativeIds: [...new Set(selectionNativeIds)], omittedNodes: 0,
@@ -66,6 +69,13 @@ function createTestResultsStore() {
     sessions.unshift(run);
     while (sessions.length > MAX_SESSIONS) sessions.pop();
     changed();
+    return run.id;
+  }
+  /** A finished run from its file (`readTestRun`). */
+  function restore({ title, startedAt, endedAt, projects, nodes, chosen }) {
+    const run = { id: randomUUID(), title: bounded(title, 256), owner: null, debug: false, restored: true, ...(chosen && { chosen }), startedAt, endedAt, state: 'completed', projects, nodes: new Map(nodes.map(node => [node.id, node])),
+      output: '', selectionNativeIds: [], omittedNodes: 0, activeTests: new Map(), runningNodeId: null };
+    restored.unshift(run); while (restored.length > MAX_RESTORED) restored.pop();
     return run.id;
   }
   function record(id, projectId, event, nativeId) {
@@ -166,7 +176,7 @@ function createTestResultsStore() {
         node.kind === 'project' ? null : nodeId(node.projectId,'@project'),
       status:statusOf(run,node,children)
     }));
-    return {id:run.id,title:run.title,owner:run.owner,debug:run.debug,...(run.coverage && {coverage:true,measures:run.measures}),state:run.state,startedAt:run.startedAt,endedAt:run.endedAt,
+    return {id:run.id,title:run.title,owner:run.owner,debug:run.debug,...(run.coverage && {coverage:true,measures:run.measures}),...(run.restored && {restored:true}),...(run.chosen && {chosen:run.chosen}),state:run.state,startedAt:run.startedAt,endedAt:run.endedAt,
       projects:run.projects,selectionNativeIds:[...run.selectionNativeIds],runningNodeId:run.runningNodeId,nodes,
       omittedNodes:Math.max(0,run.nodes.size - nodes.length),output:run.output};
   }
@@ -196,10 +206,10 @@ function createTestResultsStore() {
     }
     return found.map(({key,...item})=>item);
   }
-  return {begin,record,appendOutput,finish,snapshot,detail,targets,outcomes,
+  return {begin,restore,record,appendOutput,finish,snapshot,detail,targets,outcomes,
     getNode:(id,targetId)=>session(id)?.nodes.get(targetId) || null,
     subscribe(listener){listeners.add(listener);return {dispose(){listeners.delete(listener);}};},
-    dispose(){listeners.clear();sessions.length=0;}};
+    dispose(){listeners.clear();sessions.length=0;restored.length=0;}};
 }
 
 const simpleName = value => String(value || '').split('.').at(-1);

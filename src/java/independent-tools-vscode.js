@@ -35,6 +35,7 @@ function registerIndependentJavaTools(context, vscode, { java, desktop, backgrou
     .registerRunConfigurations(vscode, { context, java, temporary: temporaryRuns, launch: () => contextLaunch, testing: () => testing, coverage: () => coverage }));
   // Work of other tools that shows in the Run tool window like a program.
   if (runs) java.runTask = options => runs.processes.run(options);
+  if (runs) register('Javadoc reference', () => require('./javadoc-reference').registerJavadocReference(vscode, { context, java }));
   if (runs) java.requestRuns = () => ({ temporary: temporaryRuns, selection: runSelection, run: id => runs.runner.run(id) });
   if (runs) register('Run configuration dialog', () => require('./run-configuration-dialog-vscode')
     .registerRunConfigurationDialog(vscode, { store: runs.store, runner: () => runs.runner, workbench: java.workbench, selection: runSelection, coverage: () => coverage,
@@ -57,7 +58,6 @@ function registerIndependentJavaTools(context, vscode, { java, desktop, backgrou
   const navigation = register('Java navigation', () => require('./navigation-vscode')
     .registerJavaNavigation(context, vscode,
       { java, inspectCopyReference: sourceAnalysis?.inspectCopyReference, desktop }));
-  if (desktop) register('Create Java test', () => require('./create-test-vscode').registerCreateTest(vscode, java));
   const editing = register('Java editing', () => require('./editing-vscode')
     .registerJavaEditing(context, vscode, { java }));
   register('Java implement and override', () => require('./implement-override-vscode')
@@ -75,7 +75,8 @@ function registerIndependentJavaTools(context, vscode, { java, desktop, backgrou
   if (coverage) testing?.showCoverage?.(coverage);
   // Test runs show in the Run window, as in IntelliJ IDEA.
   const testRunner = desktop && testing && runs && register('Java test runner', () =>
-    require('./test-runner-vscode').registerTestRunner(vscode, { testing, processes: runs.processes }));
+    require('./test-runner-vscode').registerTestRunner(vscode, { testing, processes: runs.processes,
+      folder: context.storageUri && require('node:path').join(context.storageUri.fsPath, 'testHistory'), report: error => console.error(`[Java test history] ${error?.message}`) }));
   // The Project view runs the tests under a folder or a class file.
   const projectTests = desktop && testing && register('Java Project view tests', () =>
     require('./project-tests-vscode').registerProjectTests(vscode, { testing }));

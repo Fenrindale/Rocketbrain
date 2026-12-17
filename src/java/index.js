@@ -1414,10 +1414,17 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
   // The peek command is optional. A failure while registering this command
   // must not abort the Java language server and native definition provider.
   try {
-    api.quickDefinition=require('./quick-definition-vscode').registerQuickDefinition(vscode);
+    api.quickDefinition=require('./quick-definition-vscode').registerQuickDefinition(vscode,{java:api,output});
     subscriptions.push(api.quickDefinition);
   } catch (error) {
     output.appendLine(`Quick Definition command unavailable: ${error.message}`);
+  }
+  // Implementation(s) jumps or lists them in the same window as Go to Test, when a Rocketbrain list exists.
+  try {
+    api.goToImplementation=require('./go-to-implementation').registerGoToImplementation(vscode,{java:api,output});
+    subscriptions.push(api.goToImplementation);
+  } catch (error) {
+    output.appendLine(`Go to Implementation command unavailable: ${error.message}`);
   }
   api.codeHints=require('./code-hints-vscode').registerCodeHints(vscode,{
     output,

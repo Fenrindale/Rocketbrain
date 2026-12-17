@@ -12,6 +12,7 @@ test('Java Run, Test, navigation, and Spring register once per activation contex
   const disposable = () => ({ dispose() {} });
   const specs = [
     ['./debug-window', 'registerJavaDebugWindow'],
+    ['./javadoc-reference', 'registerJavadocReference'],
     ['./run-configurations-vscode', 'registerRunConfigurations'],
     ['./run-configuration-dialog-vscode', 'registerRunConfigurationDialog'],
     ['./run-widget-vscode', 'registerRunWidget'],
@@ -22,7 +23,6 @@ test('Java Run, Test, navigation, and Spring register once per activation contex
     ['./source-analysis-vscode', 'registerJavaSourceAnalysis'],
     ['./jvm-diagnostics-vscode', 'registerJvmDiagnostics'],
     ['./navigation-vscode', 'registerJavaNavigation'],
-    ['./create-test-vscode', 'registerCreateTest'],
     ['./editing-vscode', 'registerJavaEditing'],
     ['./implement-override-vscode', 'registerJavaImplementOverride'],
     ['./bytecode-viewer-vscode', 'registerJavaBytecodeViewer'],
@@ -79,6 +79,7 @@ test('a failing optional Java registrar leaves Run, Test, navigation and databas
     ['./coverage-vscode', 'registerCoverage'],
     ['./dependency-analysis', 'registerDependencyAnalysis'],
     ['./debug-window', 'registerJavaDebugWindow'],
+    ['./javadoc-reference', 'registerJavadocReference'],
     ['./run-configurations-vscode', 'registerRunConfigurations'],
     ['./run-configuration-dialog-vscode', 'registerRunConfigurationDialog'],
     ['./run-widget-vscode', 'registerRunWidget'],
@@ -89,7 +90,6 @@ test('a failing optional Java registrar leaves Run, Test, navigation and databas
     ['./source-analysis-vscode', 'registerJavaSourceAnalysis'],
     ['./jvm-diagnostics-vscode', 'registerJvmDiagnostics'],
     ['./navigation-vscode', 'registerJavaNavigation'],
-    ['./create-test-vscode', 'registerCreateTest'],
     ['./editing-vscode', 'registerJavaEditing'],
     ['./implement-override-vscode', 'registerJavaImplementOverride'],
     ['./bytecode-viewer-vscode', 'registerJavaBytecodeViewer'],

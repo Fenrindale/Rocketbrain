@@ -1,7 +1,14 @@
 'use strict';
 
 const { randomBytes } = require('node:crypto');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
 const { runName } = require('./test-results-model');
+const { writeTestRun, readTestRun, testsOf, fileTitle } = require('./test-result-file');
+const { createTestHistoryFiles } = require('./test-history-files');
+const { sourceTestMarks } = require('./test-marks');
+const { written } = require('./source-scope');
 
 // The test runner of the Run tool window, as IntelliJ IDEA 2026.3 has it (orig-idea/pages-0302): every Java test run gets a Run
 // window tab, and the workbench draws its tree, status line and console from what this module tells. The results stay in the
@@ -9,12 +16,14 @@ const { runName } = require('./test-results-model');
 
 const DIFF_SCHEME = 'rocketbrain-java-test-result-diff';
 const CHANGED = 'rocketbrain.desktop.debug.testRunner';
+const HISTORY = 'rocketbrain.desktop.debug.testHistory';
+const EXPORT = 'rocketbrain.desktop.debug.exportTests';
 const MAX_OPEN_DIFFS = 16;
 
-function registerTestRunner(vscode, { testing, processes }) {
+function registerTestRunner(vscode, { testing, processes, folder: kept, report }) {
   const store = testing?.testResults;
   if (!store || !processes) throw Error('The Java test runner needs the test engine and the Run window.');
-  const subscriptions = [], diffs = new Map(), followers = new Map(), due = new Set();
+  const subscriptions = [], diffs = new Map(), followers = new Map(), due = new Set(), fromFile = new Map(), files = kept ? createTestHistoryFiles(kept, { report }) : undefined;
   let disposed = false, timer, seen = store.snapshot().selectedSessionId;
   const trusted = () => {
     if (disposed) throw Error('The Java test runner has stopped.');
@@ -46,20 +55,82 @@ function registerTestRunner(vscode, { testing, processes }) {
     const newest = store.snapshot().selectedSessionId;
     if (newest && newest !== seen) { seen = newest; open(newest); }
     if (newest) due.add(newest);
-    for (const [id, end] of followers) if (store.detail(id)?.state !== 'running') { due.add(id); end(); }
+    for (const [id, end] of followers) if (store.detail(id)?.state !== 'running') { due.add(id); end(); keep(id); }
     timer ??= setTimeout(tell, 100);
   }
 
+  // The earlier runs, the newest first: those with a file, or without a folder for files those of this window. A run whose window is
+  // still there goes by its own id, any other by the name of its file.
+  const earlier = () => files ? files.list().map(({ name, title, startedAt, run }) => ({ id: run && store.detail(run) ? run : name, title, startedAt }))
+    : store.snapshot().sessions.filter(item => !item.debug && item.state !== 'running').map(({ id, title, startedAt }) => ({ id, title, startedAt }));
+  const tellHistory = () => { if (!disposed) void Promise.resolve(vscode.commands.executeCommand(HISTORY, earlier())).catch(() => undefined); };
+  // A run that has ended is kept, with at least one test in it.
+  function keep(id) {
+    const run = store.detail(id); if (!run || run.debug || !run.nodes.some(node => node.kind === 'test')) return;
+    if (files) void files.save(run).then(tellHistory, () => undefined); else tellHistory();
+  }
   function state(id) {
     trusted();
-    const run = store.detail(id);
-    return { run, history: store.snapshot().sessions.filter(item => !item.debug).map(({ id: past, title, startedAt }) => ({ id: past, title, startedAt })) };
+    return { run: store.detail(id), history: earlier() };
+  }
+  async function show(id) {
+    if (store.detail(id)) { open(id, true); return true; }
+    const known = fromFile.get(id); if (known && store.detail(known)) { open(known, true); return true; }
+    if (!files) throw Error('This test run is no longer kept.');
+    const own = store.restore(await files.read(id)); trusted(); fromFile.set(id, own); open(own, true); return true;
+  }
+  // Import Tests from File…: a file written by Export Test Results, here or in IntelliJ IDEA.
+  async function importing(file) {
+    trusted();
+    const first = (vscode.workspace.workspaceFolders ?? []).find(item => item.uri.scheme === 'file')?.uri.fsPath ?? os.homedir();
+    const chosen = typeof file === 'string' ? file : (await vscode.window.showOpenDialog({ title: 'Import Tests from File', canSelectMany: false, defaultUri: vscode.Uri.file(first), filters: { XML: ['xml'] } }))?.[0]?.fsPath;
+    if (!chosen) return undefined; trusted();
+    const { mtimeMs } = await fs.promises.stat(chosen), id = store.restore(readTestRun(await fs.promises.readFile(chosen, 'utf8'), { when: mtimeMs }));
+    open(id, true); return id;
+  }
+  async function exporting(id) {
+    const run = ended(id), folder = written((vscode.workspace.workspaceFolders ?? []).find(item => item.uri.scheme === 'file')?.uri.fsPath ?? os.homedir());
+    for (let asked = { name: `Test Results - ${fileTitle(run.title)}`, folder }; ;) {
+      const answer = await vscode.commands.executeCommand(EXPORT, asked); if (!answer || disposed) return undefined;
+      const { format, template, file, open: look } = answer, target = path.join(answer.folder, file); asked = { ...asked, ...answer };
+      if (fs.existsSync(target) && await vscode.window.showWarningMessage(`${file} exists already.`, { modal: true, detail: 'Writing it anew replaces what it holds.' }, 'Replace') !== 'Replace') continue;
+      try {
+        await fs.promises.mkdir(answer.folder, { recursive: true });
+        if (format === 'custom') {
+          const { transformMarkup, javaHome } = require('../markup/check'), work = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'rb-tests-'));
+          try { const source = path.join(work, 'tests.xml'); await fs.promises.writeFile(source, writeTestRun(run)); await transformMarkup(source, template, target, { home: javaHome(vscode) }); } finally { await fs.promises.rm(work, { recursive: true, force: true }).catch(() => undefined); }
+        } else await fs.promises.writeFile(target, format === 'xml' ? writeTestRun(run) : require('./test-result-page').testRunPage(run));
+      } catch (error) { await vscode.window.showErrorMessage(`The test results were not written. ${error.message}`, { modal: true }); continue; }
+      const uri = vscode.Uri.file(target); if (look && format === 'xml') await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(uri)); else if (look) await vscode.env.openExternal(uri);
+      return target;
+    }
+  }
+
+  // A run from a file knows its tests by class and method only: it takes what discovery knows about them now.
+  function found(run) {
+    if (!run.restored) return run;
+    const { tests } = testing.snapshot(), byName = new Map(); for (const item of tests) if (item.className && !byName.has(`${item.className}#${item.methodName || ''}`)) byName.set(`${item.className}#${item.methodName || ''}`, item);
+    return { ...run, projects: [], nodes: run.nodes.map(node => { const item = node.className && node.kind !== 'project' ? byName.get(`${node.className}#${node.methodName}`) : undefined; return item ? { ...node, projectId: item.projectId, testId: item.id, nativeId: item.nativeId } : node; }) };
+  }
+  // The place of a test in the files of the project, by its class and method; with a stack the line that failed.
+  async function placeOf(node, stack = '') {
+    if (!node.className) return undefined; const outer = node.className.split('$')[0];
+    const [uri] = await vscode.workspace.findFiles(`**/${outer.replace(/\./gu, '/')}.java`, '**/{target,build,out,bin,node_modules,.git}/**', 1); if (!uri) return undefined;
+    const name = outer.split('.').at(-1), inStack = stack.split('\n').find(row => row.includes(`at ${node.className}.`) && row.includes(`(${name}.java:`)), line = inStack && Number(/:(\d+)\)/u.exec(inStack)?.[1]);
+    if (line) return { uri: uri.toString(), line: line - 1 };
+    const text = (await vscode.workspace.openTextDocument(uri)).getText(), marks = sourceTestMarks(text) ?? [], binary = node.className.split('.').at(-1), mark = marks.find(item => node.methodName ? item.kind === 'method' && item.name === node.methodName && item.binary === binary : item.kind === 'class' && item.binary === binary);
+    return { uri: uri.toString(), line: mark ? text.slice(0, mark.at).split('\n').length - 1 : 0 };
   }
   // What a finished run runs again, checked against what discovery knows now: the whole run its first choice of tests, a node
   // its class or method (or the tests under it), Rerun Failed Tests the failed ones and, as the setting says, those not started.
   function targetsOf(run, nodeId, kind, nonStarted) {
     const snapshot = testing.snapshot();
     if (snapshot.state !== 'ready') throw Error('Refresh Java test discovery after source changes before running these tests again.');
+    if (kind === 'all' && run.restored) {
+      const ids = testsOf(run.chosen ?? { kind: 'pattern', classes: run.nodes.filter(node => node.kind === 'test') }, snapshot.tests).map(item => item.nativeId);
+      if (!ids.length) throw Error('The tests of this run are not in the project.');
+      return ids;
+    }
     if (kind === 'all') {
       if (run.projects.some(item => !snapshot.projects.some(now => now.id === item.id && now.framework === item.framework))) throw Error('The test project changed. Discover tests again.');
       const ids = store.targets(run.id, 'all') ?? [];
@@ -69,6 +140,7 @@ function registerTestRunner(vscode, { testing, processes }) {
     const below = new Map();
     for (const node of run.nodes) if (node.parentId) below.set(node.parentId, [...below.get(node.parentId) ?? [], node]);
     const tests = id => { const node = run.nodes.find(item => item.id === id); return !node ? [] : node.kind !== 'project' && node.nativeId ? [node] : (below.get(id) ?? []).flatMap(child => tests(child.id)); };
+    if (run.restored && kind === 'one' && run.nodes.find(item => item.id === nodeId)?.kind === 'project') return targetsOf(run, undefined, 'all');
     const chosen = kind === 'failed' ? run.nodes.filter(node => node.kind === 'test' && node.nativeId && (['failed', 'errored'].includes(node.status) || nonStarted && node.status === 'terminated'))
       : tests(nodeId);
     const known = new Map(snapshot.tests.map(item => [item.nativeId, item]));
@@ -105,7 +177,7 @@ function registerTestRunner(vscode, { testing, processes }) {
       if (!item?.uri) return false;
       try { const uri = vscode.Uri.parse(item.uri); return uri.scheme === 'file' && !!vscode.workspace.getWorkspaceFolder(uri); } catch { return false; }
     };
-    const own = { uri: node.uri, line: node.line }, target = [...atException ? node.failure?.frames ?? [] : [], own].find(inside);
+    const run = store.detail(id), own = run?.restored ? await placeOf(node, atException ? node.failure?.stack : '') : { uri: node.uri, line: node.line }, target = [...atException ? node.failure?.frames ?? [] : [], own].find(inside);
     if (!target) throw Error('The selected test has no source in this project.');
     const uri = vscode.Uri.parse(target.uri), line = Number.isInteger(target.line) && target.line >= 0 ? target.line : 0;
     const document = await vscode.workspace.openTextDocument(uri);
@@ -114,17 +186,19 @@ function registerTestRunner(vscode, { testing, processes }) {
     return vscode.window.showTextDocument(document, { preview: true, selection: new vscode.Range(at, at) });
   }
   // A run marks the discovered tests as possibly out of date; they are read again before tests run from the Run window.
-  async function fresh() {
-    if (testing.snapshot().state === 'stale' && testing.discover) await testing.discover();
+  async function fresh(restored) {
+    const { state: now, tests } = testing.snapshot(); if ((now === 'stale' || restored && !tests.length) && testing.discover) await testing.discover();
     trusted();
   }
   async function act({ id, action, nodeId, settings = {} } = {}) {
     trusted();
-    if (action === 'show') { if (!store.detail(id)) throw Error('This test run is no longer kept.'); open(id, true); return true; }
+    if (action === 'show') return show(id);
+    if (action === 'import') return importing();
+    if (action === 'export') return exporting(id);
     if (action === 'jump') return jump(id, nodeId, settings.sourceAtException !== false);
     if (action === 'difference') return difference(id, nodeId);
-    ended(id); await fresh();
-    const run = ended(id), project = run.projects.length === 1 ? run.projects[0].label : undefined;
+    const { restored, projects } = ended(id); await fresh(restored);
+    const run = found(ended(id)), project = projects.length === 1 ? projects[0].label : undefined;
     if (action === 'rerun') return testing.run({ includeIds: targetsOf(run, undefined, 'all'), build: false, name: run.title, ...(run.coverage && { coverage: true, measures: run.measures }) });
     if (action === 'rerunFailed') return testing.run({ includeIds: targetsOf(run, undefined, 'failed', settings.nonStarted !== false), build: false, name: run.title, ...(run.coverage && { coverage: true, measures: run.measures }) });
     if (['run', 'debug', 'coverage'].includes(action)) {
@@ -138,7 +212,10 @@ function registerTestRunner(vscode, { testing, processes }) {
 
   subscriptions.push(store.subscribe(changed),
     vscode.commands.registerCommand('rocketbrain.java.testRunner.state', state),
-    vscode.commands.registerCommand('rocketbrain.java.testRunner.act', act));
+    vscode.commands.registerCommand('rocketbrain.java.testRunner.act', act),
+    vscode.commands.registerCommand('rocketbrain.java.testRunner.import', importing),
+    vscode.commands.registerCommand('rocketbrain.java.testRunner.show', show));
+  if (files) void files.ready.then(tellHistory, () => undefined);
   if (vscode.workspace.registerTextDocumentContentProvider) subscriptions.push(vscode.workspace.registerTextDocumentContentProvider(DIFF_SCHEME, {
     provideTextDocumentContent(uri) {
       trusted();
@@ -156,4 +233,4 @@ function registerTestRunner(vscode, { testing, processes }) {
   } };
 }
 
-module.exports = { registerTestRunner, DIFF_SCHEME, CHANGED };
+module.exports = { registerTestRunner, DIFF_SCHEME, CHANGED, HISTORY, EXPORT };

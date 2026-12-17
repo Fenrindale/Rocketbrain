@@ -368,7 +368,7 @@ function registerJavaNavigation(context, vscode, { java, inspectCopyReference, d
     ...(hierarchy ? [register(COMMANDS.method, () => hierarchy.choose('method'))] : []),
     register(COMMANDS.symbols, () => symbols.choose()),
     register(COMMANDS.super, () => symbols.choose('super')),
-    register(COMMANDS.test, createTestNavigation(vscode, java, { canCreateTest: desktop })),
+    register(COMMANDS.test, refactorings ? () => refactorings.run('goToTest') : createTestNavigation(vscode, java)),
     register(COMMANDS.usages, () => usages.choose()),
     ...(desktop ? [register(COMMANDS.usageSettings, () => usages.showSettings()), register(COMMANDS.recentUsages, () => usages.showRecent()), ...registerRearrange(vscode)] : []),
     register(COMMANDS.quickUsages, () => usages.showPopup()),

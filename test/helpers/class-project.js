@@ -14,7 +14,7 @@ const { registerRefactoringWindows } = require('../../src/java/refactoring-windo
 const { declaredAt, offsetAt, pointAt } = require('../../src/java/usage-target');
 const { typeWorld } = require('./type-world');
 
-const WINDOW = 'rocketbrain.desktop.refactoring.window', MENU = 'rocketbrain.desktop.refactoring.choose', TAB = 'rocketbrain.desktop.findUsagesWindow', HINT = 'rocketbrain.desktop.refactoring.hint', NAME = 'rocketbrain.desktop.refactoring.inplace', LIST = 'rocketbrain.desktop.chooseUnwrap', MIGRATION = 'rocketbrain.desktop.migration.', TYPES = 'rocketbrain.desktop.typeMigrationWindow';
+const WINDOW = 'rocketbrain.desktop.refactoring.window', MENU = 'rocketbrain.desktop.refactoring.choose', TAB = 'rocketbrain.desktop.findUsagesWindow', HINT = 'rocketbrain.desktop.refactoring.hint', NAME = 'rocketbrain.desktop.refactoring.inplace', LIST = 'rocketbrain.desktop.chooseUnwrap', TARGETS = 'rocketbrain.desktop.targets.choose', MIGRATION = 'rocketbrain.desktop.migration.', TYPES = 'rocketbrain.desktop.typeMigrationWindow';
 class Uri {
   constructor(value) { this.value = value; }
   get scheme() { return this.value.slice(0, this.value.indexOf(':')); }
@@ -163,8 +163,9 @@ function changedLines(before, after) {
  * answers the chosen values, with preview: true or back: true for the other buttons, or the label of a row when a menu or a list was
  * opened, or the answer of the name that is written in the text. It answers the files after the change, by their names. engine: what the Java engine answers to more requests than those played here.
  * withTypes: the engine is played by type-world.js, which knows what each name means, and not by a search for words.
+ * workbench: what the project model answers, from the folder of the sources. isKept: changes are written into the files, so that new ones can be opened.
  */
-function classProject(t, { file = 'shop/Crate.java', caret, from = 0, select = '', own = shopFiles, engine = {}, withTypes = false } = {}) {
+function classProject(t, { file = 'shop/Crate.java', caret, from = 0, select = '', own = shopFiles, engine = {}, withTypes = false, workbench, isKept = false } = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'rb-class-')), base = path.join(root, 'src'); t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   for (const [name, text] of Object.entries(own)) { fs.mkdirSync(path.dirname(path.join(base, name)), { recursive: true }); fs.writeFileSync(path.join(base, name), text); }
   const walk = folder => fs.readdirSync(folder, { withFileTypes: true }).flatMap(item => item.isDirectory() ? walk(path.join(folder, item.name)) : [path.join(folder, item.name)]), all = () => walk(base).map(full => ({ uri: Uri.file(full), text: fs.readFileSync(full, 'utf8') }));
@@ -185,10 +186,12 @@ function classProject(t, { file = 'shop/Crate.java', caret, from = 0, select = '
       tree.set(name, M.changed(before, edits));
     }
     for (const [kind, name, to] of edit.files) { if (kind === 'rename') tree.set(to, tree.get(name)); if (kind !== 'create') tree.delete(name); }
+    if (isKept) for (const [name, body] of tree) { fs.mkdirSync(path.dirname(name), { recursive: true }); fs.writeFileSync(name, body); }
     written = Object.fromEntries([...tree].map(([name, body]) => [nameOf(name), body])); return true;
   };
   const execute = async (id, ...args) => {
     if (id === HINT) { seen.hints.push(args[0].message); return true; }
+    if (id === TARGETS) { seen.menus.push(args[0]); return answers.shift(); }
     if (id === TAB || id === TYPES) { seen.tabs.push(args[0]); return undefined; }
     if (id === MENU) { const [{ rows }] = args; seen.menus.push(args[0]); const label = answers.shift(), index = rows.findIndex(row => row.label === label); assert.ok(label === undefined || index >= 0, label); return label === undefined ? undefined : index; }
     if (id === LIST) { const [{ choices }] = args, label = answers.shift(), index = choices.findIndex(row => row.label.startsWith(label)); seen.menus.push(args[0]); assert.ok(label === undefined || index >= 0, label); return label === undefined ? undefined : index; }
@@ -207,6 +210,7 @@ function classProject(t, { file = 'shop/Crate.java', caret, from = 0, select = '
   const vscode = { Uri, Position, Range, Selection, WorkspaceEdit, ConfigurationTarget: { Global: 1 },
     window: { activeTextEditor: editor, showErrorMessage: async message => { throw Error(message); }, showInformationMessage: async message => { seen.said.push(message); }, showWarningMessage: async (_, { detail }, go) => { seen.asked.push(detail); return seen.refuses ? undefined : go; }, showTextDocument: async place => { seen.shown.push(nameOf(place.fsPath)); } },
     workspace: { isTrusted: true, getConfiguration: section => ({ get: key => seen.configuration[`${section}.${key}`], update: async (key, value) => { seen.configuration[`${section}.${key}`] = value; } }), textDocuments: [document], getWorkspaceFolder: place => place.fsPath.startsWith(root) ? folder : undefined, applyEdit: async edit => apply(edit), openTextDocument: async place => documentOf(place), findFiles: async glob => all().map(item => item.uri).filter(item => item.path.endsWith(glob.replace(/^\*\*(?:\/\*(?=\.))?/u, ''))) },
+    languages: { registerCodeActionsProvider: (_, value) => { seen.actions = value; return { dispose() {} }; } }, CodeActionKind: { RefactorRewrite: 'rewrite' }, CodeAction: class { constructor(title, kind) { this.title = title; this.kind = kind; } }, ProgressLocation: { Notification: 15 },
     commands: { registerCommand: (id, run) => { handlers.set(id, run); return { dispose: () => handlers.delete(id) }; }, executeCommand: execute } };
 
   const ranged = (body, { start, end }) => ({ start: pointAt(body, start), end: pointAt(body, end) });
@@ -243,8 +247,12 @@ function classProject(t, { file = 'shop/Crate.java', caret, from = 0, select = '
     const code = new Set(javaFile(item.text).tokens.map(token => token.start));
     return [...item.text.matchAll(new RegExp(`(?<![\\w])${word.replace('.', '\\.')}(?!\\w)`, 'gu'))].filter(match => !code.has(match.index)).map(match => ({ uri: item.uri, range: ranged(item.text, { start: match.index, end: match.index + word.length }) }));
   });
+  if (workbench) java.workbench = workbench(base, seen);
+  const finding = glob => new RegExp(`(?:^|/)${glob.replace('**/', '').replace(/[.$]/gu, '\\$&').replace('{', '(?:').replace('}', ')').replaceAll(',', '|').replaceAll('*', '[^/]*')}$`, 'u');
+  const plain = vscode.workspace.findFiles; vscode.workspace.findFiles = async (glob, ...more) => typeof glob === 'string' && (glob.includes('{') || glob.startsWith('**/*') && glob.lastIndexOf('*') > 4) || /^\*\*\/\w+\.java$/u.test(glob) ? all().filter(item => finding(glob).test(item.uri.path)).map(item => item.uri) : plain(glob, ...more);
+  vscode.window.withProgress = async (options, run) => { seen.said.push(options.title); return run({}, {}); };
   const windows = registerRefactoringWindows(vscode, { java, request, usages: { scopes: async () => [{ id: 'project', label: 'Project Files' }], filesOf: async () => () => true, describe, words }, state: { get: () => seen.settings, update: (_, value) => { seen.settings = value; } } });
-  return { seen, editor, handlers, vscode,
+  return { seen, editor, handlers, vscode, java,
     /** A row of the project tree. */
     row: name => ({ resourceUri: Uri.file(path.join(base, name)) }),
     async run(kind, ...replies) { if (editor.selection instanceof Selection) editor.selection = begin(); answers.splice(0, answers.length, ...replies); written = undefined; await windows.run(kind); return written; },

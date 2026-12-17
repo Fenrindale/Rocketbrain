@@ -5,8 +5,11 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
 const { createTestResultsStore, nodeId } = require('../src/java/test-results-model');
-const { registerTestRunner, DIFF_SCHEME, CHANGED } = require('../src/java/test-runner-vscode');
+const { registerTestRunner, DIFF_SCHEME, CHANGED, HISTORY, EXPORT } = require('../src/java/test-runner-vscode');
 
 const project = { id: 'one', label: 'demo', framework: 'junit' };
 const suite = { id: 'calc', kind: 'container', label: 'CalcTest', className: 'demo.CalcTest', uri: 'file:///work/src/demo/CalcTest.java', line: 3 };
@@ -38,7 +41,7 @@ const begin = (store, extra = {}) => store.begin({ title: 'CalcTest', projects: 
 const finishCalc = (store, id, state = 'completed') => {
   store.record(id, 'one', { type: 'finished', state: 'passed', test: adds, durationMs: 3 }, 'native-adds');
   store.record(id, 'one', { type: 'finished', state: 'failed', test: doubles, durationMs: 5, error: { message: 'expected:<8> but was:<12>', expected: '8', actual: '12',
-    stack: 'java.lang.AssertionError: expected:<8> but was:<12>', frames: [{ uri: 'file:///jdk/Assert.java', line: 88 }, { uri: 'file:///work/src/demo/CalcTest.java', line: 16 }] } }, 'native-doubles');
+    stack: 'java.lang.AssertionError: expected:<8> but was:<12>\n\tat org.junit.Assert.fail(Assert.java:89)\n\tat demo.CalcTest.doublesANumber(CalcTest.java:17)', frames: [{ uri: 'file:///jdk/Assert.java', line: 88 }, { uri: 'file:///work/src/demo/CalcTest.java', line: 16 }] } }, 'native-doubles');
   store.finish(id, state);
 };
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -64,6 +67,49 @@ test('a run gets its Run window tab when it starts, ends it with the result and 
     store.record(second, 'one', { type: 'finished', state: 'passed', test: doubles }, 'native-doubles');
     assert.equal(await opened[1].code, 0);
   } finally { runner.dispose(); store.dispose(); }
+});
+
+test('Test History keeps runs in files; one opens in a tab that has ended, jumps by class and method, and runs again what discovery knows', async t => {
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'rb-test-runner-')); t.after(() => fs.rmSync(folder, { recursive: true, force: true }));
+  const first = fakes(), runner = registerTestRunner(first.vscode, { testing: first.testing, processes: first.processes, folder: path.join(folder, 'kept') }), told = list => list.executed.filter(([name]) => name === HISTORY).at(-1)?.[1];
+  const id = begin(first.store, { chosen: { kind: 'class', className: 'demo.CalcTest' } }); finishCalc(first.store, id); await wait(250);
+  assert.deepEqual(told(first).map(({ id: own, title }) => [own, title]), [[id, 'CalcTest']]); assert.deepEqual(first.commands.get('rocketbrain.java.testRunner.state')(id).history, told(first));
+  // A run without a test, and one that is debugged, are not kept.
+  const none = first.store.begin({ title: 'Nothing', projects: [project] }); first.store.finish(none, 'completed'); first.store.finish(begin(first.store, { debug: true }), 'completed'); await wait(250); assert.equal(told(first).length, 1); runner.dispose(); first.store.dispose();
+
+  // After a restart the same run comes from its file.
+  const next = fakes(); next.testing.snapshot = () => ({ state: 'ready', projects: [project], tests: next.known }); next.known = []; next.testing.discover = async () => { next.known = discovered.map(([data, nativeId]) => ({ ...data, projectId: 'one', nativeId })); };
+  next.vscode.workspace.findFiles = async pattern => pattern === '**/demo/CalcTest.java' ? [next.vscode.Uri.parse('file:///work/src/demo/CalcTest.java')] : [];
+  next.vscode.workspace.openTextDocument = async uri => ({ uri, getText: () => 'package demo;\nimport org.junit.Test;\npublic class CalcTest {\n  @Test\n  public void laterCase() {}\n}\n' });
+  const again = registerTestRunner(next.vscode, { testing: next.testing, processes: next.processes, folder: path.join(folder, 'kept') }), act = next.commands.get('rocketbrain.java.testRunner.act'); await wait(150);
+  const [kept] = told(next); assert.match(kept.id, /^CalcTest - .*\.xml$/u); await next.commands.get('rocketbrain.java.testRunner.show')(kept.id);
+  assert.equal(next.opened.length, 1); const shown = next.opened[0].options.window.testRun, { run } = next.commands.get('rocketbrain.java.testRunner.state')(shown); assert.equal(await next.opened[0].code, 1);
+  assert.deepEqual([run.title, run.restored, run.state, run.nodes.map(node => `${node.label} ${node.status}`)], ['CalcTest', true, 'completed', ['CalcTest failed', 'addsTwoNumbers passed', 'doublesANumber failed', 'laterCase skipped']]);
+  const node = label => run.nodes.find(item => item.label === label).id, at = (action, label) => act({ id: shown, action, ...label ? { nodeId: node(label) } : {} });
+  await act({ id: shown, action: 'jump', nodeId: node('doublesANumber'), settings: { sourceAtException: true } }); await at('jump', 'laterCase'); await at('jump', 'CalcTest'); assert.deepEqual(next.shown, [['/work/src/demo/CalcTest.java', 16], ['/work/src/demo/CalcTest.java', 4], ['/work/src/demo/CalcTest.java', 2]]);
+  await at('rerun'); await at('rerunFailed'); await at('run', 'laterCase'); await at('debug', 'CalcTest');
+  assert.deepEqual(next.ran.map(({ includeIds, name, debug }) => [includeIds, name, debug]), [[['native-calc'], 'CalcTest', undefined], [['native-doubles'], 'CalcTest', undefined], [['native-later'], 'CalcTest.laterCase', undefined], [['native-calc'], 'CalcTest', true]]);
+  next.known = [{ ...suite, className: 'demo.Other', projectId: 'one', nativeId: 'x' }]; await assert.rejects(at('rerun'), /not in the project/u); await assert.rejects(act({ id: 'gone.xml', action: 'show' }), /no longer kept/u);
+  // Opened once more it is the same run in a new tab.
+  await act({ id: kept.id, action: 'show' }); assert.equal(next.opened[1].options.window.testRun, shown); again.dispose(); next.store.dispose();
+});
+
+test('Export Test Results writes the chosen form, asks before it replaces a file, and Import Tests from File opens one', async t => {
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'rb-test-runner-')); t.after(() => fs.rmSync(folder, { recursive: true, force: true }));
+  const { vscode, store, testing, processes, commands, executed, opened } = fakes(), runner = registerTestRunner(vscode, { testing, processes }), asked = [], replies = [], looked = [], act = commands.get('rocketbrain.java.testRunner.act');
+  vscode.commands.executeCommand = async (name, value) => { if (name !== EXPORT) { executed.push([name, value]); return undefined; } asked.push(value); return replies.shift(); };
+  vscode.Uri.file = file => ({ fsPath: file, path: file }); vscode.env = { async openExternal(uri) { looked.push(['browser', path.basename(uri.fsPath)]); } }; vscode.window.showTextDocument = async document => { looked.push(['editor', path.basename(document.uri.fsPath)]); };
+  const questions = []; vscode.window.showWarningMessage = async (text, options, ...choices) => { questions.push([text, choices]); return questions.length > 1 ? 'Replace' : undefined; };
+  const id = begin(store), answer = (file, format, open = false) => ({ format, template: '', file, folder: path.join(folder, 'out'), open }); await assert.rejects(act({ id, action: 'export' }), /Wait for the tests/u); finishCalc(store, id);
+  assert.equal(await act({ id, action: 'export' }), undefined); assert.deepEqual(asked, [{ name: 'Test Results - CalcTest', folder: '/work' }]);
+  replies.push(answer('a.xml', 'xml', true)); await act({ id, action: 'export' }); replies.push(answer('a.html', 'html', true)); await act({ id, action: 'export' });
+  // The first answer to the question is no: the window comes back with what was chosen.
+  asked.length = 0; replies.push(answer('a.html', 'html'), answer('a.html', 'html')); await act({ id, action: 'export' }); assert.equal(asked.length, 2); assert.equal(asked[1].file, 'a.html'); assert.deepEqual(questions, Array(2).fill(['a.html exists already.', ['Replace']]));
+  assert.deepEqual(looked, [['editor', 'a.xml'], ['browser', 'a.html']]); assert.match(fs.readFileSync(path.join(folder, 'out', 'a.html'), 'utf8'), /doublesANumber/u);
+  const before = opened.length; vscode.window.showOpenDialog = async options => { assert.deepEqual(options.filters, { XML: ['xml'] }); return [{ fsPath: path.join(folder, 'out', 'a.xml') }]; };
+  const own = await act({ action: 'import' }); assert.equal(opened.length, before + 1); assert.equal(store.detail(own).restored, true); assert.equal(store.detail(own).nodes.find(node => node.label === 'doublesANumber').failure.expected, '8');
+  vscode.window.showOpenDialog = async () => undefined; assert.equal(await commands.get('rocketbrain.java.testRunner.import')(), undefined); await assert.rejects(commands.get('rocketbrain.java.testRunner.import')(path.join(folder, 'out', 'a.html')), /no test results|can't be read/u);
+  runner.dispose(); store.dispose();
 });
 
 test('a debugged run keeps the Debug window; Test History opens an earlier run in a tab that has ended', async () => {

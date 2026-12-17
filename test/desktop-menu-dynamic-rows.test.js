@@ -31,6 +31,14 @@ test('Run ends with the report and Hide Coverage while coverage is shown', async
   nameCoverageRows(() => 1); assert.ok(!titles(spec, 'run', 'database').includes('Hide Coverage')); nameCoverageRows(() => 0);
 });
 
+test('Run > Test History lists the earlier runs, the newest first', async () => {
+  const { spec, nameTestHistoryRows } = await load(), sub = spec.items('run', 'java').find(item => item.title === 'Test History')?.submenu; assert.ok(sub);
+  const [none] = spec.items(sub, 'java'); assert.deepEqual(titles(spec, sub), ['Nothing here']); assert.match(none.command.id, /unavailable/iu);
+  nameTestHistoryRows(() => [{ id: 'r2', title: 'shop in store (2026-12-15 11:19)' }, { id: 'a b.xml', title: 'CrateTest (2026-12-14 9:05)' }]); assert.deepEqual(titles(spec, sub), ['shop in store (2026-12-15 11:19)', 'CrateTest (2026-12-14 9:05)']);
+  assert.deepEqual(forwarded.slice(-2).map(call => call.slice(1)), [['rocketbrain.java.testRunner.show', 'r2'], ['rocketbrain.java.testRunner.show', 'a b.xml']]); const count = forwarded.length; spec.items(sub, 'java'); assert.equal(forwarded.length, count);
+  nameTestHistoryRows(() => []); assert.deepEqual(titles(spec, sub), ['Nothing here']);
+});
+
 test('one\'s own migration maps stand under those that come with the app', async () => {
   const { spec, nameMigrationRows } = await load(), refactor = spec.items('refactor', 'java'), sub = refactor.find(item => /^Migrate Packages and Classes/u.test(item.title))?.submenu; assert.ok(sub);
   const plain = titles(spec, sub); nameMigrationRows(() => ['Shop to Store']); assert.ok(titles(spec, sub).includes('Shop to Store')); assert.equal(titles(spec, sub).length, plain.length + 1);

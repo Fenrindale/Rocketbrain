@@ -1245,13 +1245,13 @@
           "check": "text-present-at-head"
         },
         "surface": {
-          "path": "desktop/workbench/rocketbrainTitlebar.ts",
-          "symbol": "createTestDialog",
+          "path": "src/java/test-windows.js",
+          "symbol": "createTestWindows",
           "check": "text-present-at-head"
         },
         "result": {
           "path": "src/java/create-test.js",
-          "symbol": "publishTest",
+          "symbol": "testClass",
           "check": "text-present-at-head"
         },
         "additional": []

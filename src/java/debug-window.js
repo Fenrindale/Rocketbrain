@@ -11,7 +11,8 @@ const escaped = name => name.replace(/\$/gu, '\\$');
 // What the Run and Debug tool windows need from the Java side: the configuration of a run, the source of a line of a stack
 // trace or of a class, and the classes whose exceptions stop the program.
 function registerJavaDebugWindow(vscode, { java, workbench, debugTools, output, runs = () => null }) {
-  const owners = new Map(), texts = new Map();
+  // `others` are the sessions without a configuration.
+  const owners = new Map(), others = new Map(), texts = new Map();
   let compared = 0;
   const run = (name, action) => vscode.commands.registerCommand('rocketbrain.java.debugWindow.' + name, async value => {
     if (!vscode.workspace.isTrusted) throw Error('Trust this workspace before using its Java runs.');
@@ -22,7 +23,7 @@ function registerJavaDebugWindow(vscode, { java, workbench, debugTools, output, 
   // A run that has ended still belongs to its configuration.
   const remember = session => {
     const id = session.configuration?.[OWNER] ?? workbench.runConfigurationForSession(session);
-    if (!id) return;
+    if (!id) { others.set(session.id, session); if (others.size > REMEMBERED) others.delete(others.keys().next().value); return; }
     owners.set(session.id, id);
     if (owners.size > REMEMBERED) owners.delete(owners.keys().next().value);
   };
@@ -71,7 +72,7 @@ function registerJavaDebugWindow(vscode, { java, workbench, debugTools, output, 
     run('configuration', sessionId => { const found = configuration(sessionId); return found && { id: found.id, name: found.name }; }),
     run('rerun', async ({ session, debug, coverage } = {}) => {
       const found = configuration(session);
-      if (!found) return false;
+      if (!found) return await runs()?.processes.rerun(others.get(session)) ?? false;
       if (runs()) void runs().runner.run(found.id, { debug: debug === true, ...coverage === true && { coverage: true } }).catch(error => vscode.window.showErrorMessage(error.message));
       else await vscode.commands.executeCommand(`rocketbrain.java.workbench.${debug ? 'debug' : 'run'}`, { id: found.id });
       return true;

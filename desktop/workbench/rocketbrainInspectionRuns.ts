@@ -18,34 +18,41 @@ export interface InspectedAsked {
 export interface InspectedChoice { scope: DependencyScope; tests: boolean; profile: string; mask?: string; options?: Record<string, boolean>; configure?: boolean }
 export interface InspectedName { id: string; name: string; group: string; language: string; help?: string }
 
+/** What the rows of a scope are made of: the project, the module and the place the command was used at, and the scopes with a name. */
+export interface ScopeAsked { project: string; module?: string; place?: DependencyScope & { label: string }; changes?: boolean; scopes?: { id: string; label: string; off?: boolean }[]; scope?: DependencyScope }
+/** The rows that choose a scope: `rows` stand below each other, `focus` is the one that is on first. usual: the place in front is it. */
+export function scopeChoices(document: Document, name: string, asked: ScopeAsked, usual: boolean, editScopes: () => void) {
+	const { module, place, scope: before } = asked, scopes = asked.scopes ?? [{ id: 'project', label: 'Project Files' }];
+	const choices: { row: HTMLElement; input: HTMLInputElement; scope: () => DependencyScope }[] = [], add = (text: string, scope: () => DependencyScope) => { const made = { ...gitChoice(document, 'radio', text, false, name), scope }; choices.push(made); return made; };
+	add('Whole project', () => ({ kind: 'project' })); if (module !== undefined) add(`Module '${module}'`, () => ({ kind: 'module', name: module })); if (asked.changes) add('Uncommitted files', () => ({ kind: 'changes' }));
+	if (place) add(`${place.kind === 'file' ? 'File' : 'Directory'} '${place.label}'`, () => place);
+	const list = dependencyList(document, 'Custom scope', scopes, before?.kind === 'scope' ? before.id : 'all'), more = dependencyMore(document, 'Edit Scopes', editScopes), custom = add('Custom scope:', () => ({ kind: 'scope', id: list.value, label: list.selectedOptions[0]?.textContent ?? '' }));
+	const first = before && choices.find(item => item === custom ? before.kind === 'scope' : sameScope(item.scope(), before)) || (usual && place ? choices.at(-2)! : choices[0]), line = gitPart(document, 'div', 'rb-mk-line'); first.input.checked = true; line.append(custom.row, list, more);
+	const ready = () => { list.disabled = more.disabled = !custom.input.checked; }; for (const { input } of choices) input.addEventListener('change', ready); ready();
+	return { rows: [...choices.slice(0, -1).map(item => item.row), line], focus: first.input, scope: () => choices.find(item => item.input.checked)!.scope() };
+}
 const sameScope = (a: DependencyScope, b: DependencyScope) => a.kind === b.kind && (a as { id?: string }).id === (b as { id?: string }).id;
 /** Asks what to inspect. configure: the answer wants the profiles to be changed first. */
 export function showInspectionScope(host: GitDialogHost, asked: InspectedAsked, editScopes: () => void): Promise<InspectedChoice | undefined> {
-	const document = host.root.ownerDocument, { kind, module, place, before } = asked, isOne = kind === 'one', scopes = asked.scopes ?? [{ id: 'project', label: 'Project Files' }];
+	const document = host.root.ownerDocument, { kind, before } = asked, isOne = kind === 'one';
 	const title = isOne ? `Run '${asked.inspection?.name ?? ''}'` : kind === 'cleanup' ? 'Specify Code Cleanup Scope' : 'Specify Inspection Scope', caption = kind === 'cleanup' ? 'Code Cleanup Scope' : 'Inspection Scope';
 	return gitDialog<InspectedChoice>(host, { title, width: 513, ok: isOne ? 'OK' : 'Analyze', help: kind === 'inspect' || kind === 'cleanup' }, (body, frame) => {
-		const choices: { row: HTMLElement; input: HTMLInputElement; scope: () => DependencyScope }[] = [], add = (text: string, scope: () => DependencyScope) => { const made = { ...gitChoice(document, 'radio', text, false, 'rb-inspection-scope'), scope }; choices.push(made); return made; };
-		add('Whole project', () => ({ kind: 'project' })); if (module !== undefined) add(`Module '${module}'`, () => ({ kind: 'module', name: module })); if (asked.changes) add('Uncommitted files', () => ({ kind: 'changes' }));
-		if (place) add(`${place.kind === 'file' ? 'File' : 'Directory'} '${place.label}'`, () => place);
-		const edit = () => { frame.finish(); editScopes(); }, list = dependencyList(document, 'Custom scope', scopes, before?.scope.kind === 'scope' ? (before.scope as { id: string }).id : 'all'), more = dependencyMore(document, 'Edit Scopes', edit), custom = add('Custom scope:', () => ({ kind: 'scope', id: list.value, label: list.selectedOptions[0]?.textContent ?? '' }));
 		// The place in front is the usual choice, except where one inspection goes over other code than the one it was chosen at.
-		const usual = kind !== 'again' && place ? choices.at(-2)! : choices[0], first = before && choices.find(item => item === custom ? before.scope.kind === 'scope' : sameScope(item.scope(), before.scope)) || usual; first.input.checked = true;
-		const line = gitPart(document, 'div', 'rb-mk-line'), tests = gitChoice(document, 'checkbox', 'Include test sources', before?.tests ?? true), inner = gitChoice(document, 'checkbox', 'Inspect injected code', false), boxes = gitPart(document, 'div', 'rb-ir-boxes');
+		const { rows, focus, scope } = scopeChoices(document, 'rb-inspection-scope', { ...asked, scope: before?.scope }, kind !== 'again', () => { frame.finish(); editScopes(); });
+		const tests = gitChoice(document, 'checkbox', 'Include test sources', before?.tests ?? true), inner = gitChoice(document, 'checkbox', 'Inspect injected code', false), boxes = gitPart(document, 'div', 'rb-ir-boxes');
 		// Code inside of strings isn't inspected yet.
-		line.append(custom.row, list, more); inner.input.disabled = true; boxes.append(tests.row, ...kind === 'again' ? [] : [inner.row]);
-		const ready = () => { list.disabled = more.disabled = !custom.input.checked; }; for (const { input } of choices) input.addEventListener('change', ready); ready();
-		body.classList.add('rb-dv-ask'); body.append(dependencyGroup(document, caption, ...choices.slice(0, -1).map(item => item.row), line, boxes));
-		const scope = () => choices.find(item => item.input.checked)!.scope(), read = (more: Partial<InspectedChoice> = {}): InspectedChoice => ({ scope: scope(), tests: tests.input.checked, profile: asked.profile, ...more });
+		inner.input.disabled = true; boxes.append(tests.row, ...kind === 'again' ? [] : [inner.row]); body.classList.add('rb-dv-ask'); body.append(dependencyGroup(document, caption, ...rows, boxes));
+		const read = (more: Partial<InspectedChoice> = {}): InspectedChoice => ({ scope: scope(), tests: tests.input.checked, profile: asked.profile, ...more });
 		if (isOne) {
 			const masked = gitChoice(document, 'checkbox', 'File mask(s):', before?.mask !== undefined), mask = gitInput(document, before?.mask ?? findMasks.java[0], 'File masks'), masks = gitButton(document, 'chevron-down', 'Known File Masks', button => { const at = button.getBoundingClientRect(); host.menu({ x: at.left, y: at.bottom + 2 }, 'File masks', findMasks.java.map(text => ({ title: text, run: () => { mask.value = text; } }))); }), row = gitPart(document, 'div', 'rb-mk-line rb-ir-mask'), masking = () => { mask.disabled = masks.disabled = !masked.input.checked; };
 			row.append(masked.row, mask, masks); masked.input.addEventListener('change', () => { masking(); if (masked.input.checked) mask.focus(); }); masking(); body.append(dependencyGroup(document, 'File Name Filter', row));
 			const options = (asked.options ?? []).map(({ label, name, value }) => ({ name, ...gitChoice(document, 'checkbox', label, before?.options?.[name] ?? value) })); if (options.length) body.append(dependencyGroup(document, 'Inspection Options', ...options.map(item => item.row)));
-			return { focus: first.input, read: () => read({ ...masked.input.checked && mask.value.trim() ? { mask: mask.value.trim() } : {}, ...options.length ? { options: Object.fromEntries(options.map(item => [item.name, item.input.checked])) } : {} }) };
+			return { focus, read: () => read({ ...masked.input.checked && mask.value.trim() ? { mask: mask.value.trim() } : {}, ...options.length ? { options: Object.fromEntries(options.map(item => [item.name, item.input.checked])) } : {} }) };
 		}
-		if (kind === 'again') return { focus: first.input, read: () => read() };
+		if (kind === 'again') return { focus, read: () => read() };
 		const profiles = dependencyList(document, 'Inspection profile', asked.profiles.map(({ key, name, project }) => ({ id: key, label: `${name}\u00a0\u00a0${project ? 'Project' : 'IDE'}` })), before?.profile ?? asked.profile), configure = gitPart(document, 'button', 'rb-ir-link', 'Configure…'), below = gitPart(document, 'div', 'rb-mk-line rb-ir-profile');
 		const whole = () => read({ profile: profiles.value }); configure.type = 'button'; configure.addEventListener('click', () => frame.finish({ ...whole(), configure: true })); below.append(gitPart(document, 'span', 'rb-gitd-label', 'Inspection profile:'), profiles, configure); body.append(below);
-		return { focus: first.input, read: whole };
+		return { focus, read: whole };
 	});
 }
 

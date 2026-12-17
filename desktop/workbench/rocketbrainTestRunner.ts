@@ -1,6 +1,7 @@
 import { createDebugConsole } from './rocketbrainDebugConsole.js';
 import type { DebugConsole, DebugConsoleElement, DebugConsoleHost } from './rocketbrainDebugConsole.js';
-import { gitButton, gitPart } from './rocketbrainGitDialogs.js';
+import { gitBrowse, gitButton, gitChoice, gitDialog, gitInput, gitPart } from './rocketbrainGitDialogs.js';
+import type { GitDialogHost } from './rocketbrainGitDialogs.js';
 import { gitSash } from './rocketbrainGitWindow.js';
 import type { RecordedMenuEntry } from './rocketbrainToolWindowLayouts.js';
 
@@ -16,7 +17,8 @@ export interface TestRunnerNode {
 	// The id the test engine gives; why an ignored test did not run.
 	testId?: string; reason?: string | null;
 }
-export interface TestRunnerRun { id: string; title: string; state: string; startedAt: number; endedAt: number | null; runningNodeId: string | null; nodes: TestRunnerNode[]; output: string }
+/** `restored` is a run read from a file: Test History, or Import Tests from File…. */
+export interface TestRunnerRun { id: string; title: string; restored?: boolean; state: string; startedAt: number; endedAt: number | null; runningNodeId: string | null; nodes: TestRunnerNode[]; output: string }
 export interface TestRunnerPast { id: string; title: string; startedAt: number }
 export interface TestRunnerOptions {
 	passed: boolean; ignored: boolean; suitesFirst: boolean; sort: 'declaration' | 'alphabet' | 'duration';
@@ -40,7 +42,7 @@ export function readTestRunnerOptions(raw: string | null): TestRunnerOptions {
 export interface TestRunnerHost extends Omit<DebugConsoleHost, 'running' | 'clear' | 'input' | 'endInput'> {
 	// What the extension knows about a run and the earlier runs; undefined when the run is gone.
 	state(id: string): Promise<{ run: TestRunnerRun | null; history: TestRunnerPast[] } | undefined>;
-	act(id: string, action: 'rerunFailed' | 'run' | 'debug' | 'coverage' | 'jump' | 'difference' | 'show', nodeId?: string, settings?: { nonStarted?: boolean; sourceAtException?: boolean }): Promise<unknown>;
+	act(id: string, action: 'rerunFailed' | 'run' | 'debug' | 'coverage' | 'jump' | 'difference' | 'show' | 'import' | 'export', nodeId?: string, settings?: { nonStarted?: boolean; sourceAtException?: boolean }): Promise<unknown>;
 	modify(): void;
 	// The run changed: its tab may get another icon.
 	changed?(): void;
@@ -69,6 +71,32 @@ export function testRunnerCounts(nodes: readonly TestRunnerNode[]) {
 	const tests = nodes.filter(node => node.kind === 'test');
 	return { total: tests.length, failed: tests.filter(node => testRunnerFailed(node.status)).length, passed: tests.filter(node => node.status === 'passed').length,
 		ignored: tests.filter(node => testRunnerIgnored(node.status)).length, done: tests.filter(node => !['pending', 'running'].includes(node.status)).length };
+}
+
+/** The time of an earlier run, as its row in Test History has it: the day, then hours and minutes. */
+export const testHistoryTitle = (row: TestRunnerPast): string => { const at = new Date(row.startedAt), two = (value: number) => String(value).padStart(2, '0'); return `${row.title} (${at.getFullYear()}-${two(at.getMonth() + 1)}-${two(at.getDate())} ${at.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })})`; };
+
+/** Export Test Results: the form, the name and the folder of the file. */
+export interface TestExport { format: 'html' | 'xml' | 'custom'; template: string; file: string; folder: string; open: boolean }
+export function showTestExport(host: GitDialogHost, asked: Partial<TestExport> & { name: string; folder: string }, pick: (options: { open?: string; folder?: string; title: string }) => Promise<string | undefined>): Promise<TestExport | undefined> {
+	const document = host.root.ownerDocument;
+	return gitDialog<TestExport>(host, { title: 'Export Test Results', width: 584, help: true }, (body, frame) => {
+		const choice = (format: TestExport['format'], label: string) => { const made = gitChoice(document, 'radio', label, (asked.format ?? 'html') === format, 'rb-test-export'); made.input.addEventListener('change', () => turned()); return made; };
+		const html = choice('html', 'HTML'), xml = choice('xml', 'XML'), custom = choice('custom', 'Custom, apply XSL template:');
+		const template = gitInput(document, asked.template ?? '', 'XSL template'), name = gitInput(document, asked.file ?? `${asked.name}.html`, 'File name:'), folder = gitInput(document, asked.folder, 'Folder:');
+		const from = gitBrowse(document, template, value => pick({ open: value, title: 'XSL Template' }), () => state()), to = gitBrowse(document, folder, value => pick({ folder: value, title: 'Folder for the Test Results' }), () => state());
+		const open = gitChoice(document, 'checkbox', '', asked.open === true), words = open.row.querySelector('span')!, format = () => html.input.checked ? 'html' : xml.input.checked ? 'xml' : 'custom';
+		const state = () => {
+			const own = format() === 'custom', wrong = own && !template.value.trim() ? 'The path of the template is empty' : !name.value.trim() ? 'The file has no name' : /[\\/:*?"<>|]/u.test(name.value.trim()) ? 'The name of the file has a character that files can\'t have' : !folder.value.trim() ? 'The folder is empty' : undefined;
+			template.disabled = !own; from.querySelector('button')!.disabled = !own; frame.accept.disabled = !!wrong; frame.say(wrong);
+		};
+		const turned = () => { name.value = name.value.replace(/\.(?:html|xml)$/iu, '') + (format() === 'xml' ? '.xml' : '.html'); words.textContent = format() === 'xml' ? 'Open exported file in editor' : 'Open exported file in browser'; state(); if (format() === 'custom') template.focus(); };
+		const line = (...parts: HTMLElement[]) => { const made = gitPart(document, 'div', 'rb-mk-line'); made.append(...parts); return made; }, group = (title: string, ...rows: HTMLElement[]) => { const made = gitPart(document, 'div', 'rb-mk-group'); made.setAttribute('role', 'group'); made.setAttribute('aria-label', title); made.append(gitPart(document, 'div', 'rb-mk-head', title), ...rows); return made; };
+		const named = (text: string, field: HTMLElement) => line(gitPart(document, 'span', 'rb-test-export-label', text), field);
+		for (const field of [template, name, folder]) field.addEventListener('input', state);
+		body.classList.add('rb-dv-ask', 'rb-test-export'); body.append(group('Export format', line(html.row), line(xml.row), line(custom.row, from)), group('Output', named('File name:', name), named('Folder:', to)), open.row); turned();
+		return { focus: name, read: () => ({ format: format(), template: template.value.trim(), file: name.value.trim(), folder: folder.value.trim(), open: open.input.checked }) };
+	});
 }
 
 export function createTestRunner(host: TestRunnerHost, runId: string, live: () => boolean) {
@@ -167,7 +195,7 @@ export function createTestRunner(host: TestRunnerHost, runId: string, live: () =
 		else if (red) { parts.push(part(`${counts.failed} ${counts.failed === 1 ? 'test' : 'tests'} failed`, 'rb-tr-red')); if (counts.passed) parts.push(part(`, ${counts.passed} passed`)); if (counts.ignored) parts.push(part(', '), part(`${counts.ignored} ignored`, 'rb-tr-yellow')); }
 		else if (counts.passed || counts.ignored) { parts.push(part(`${counts.passed} ${counts.passed === 1 ? 'test' : 'tests'} passed`)); if (counts.ignored) parts.push(part(', '), part(`${counts.ignored} ignored`, 'rb-tr-yellow')); }
 		else parts.push(part(run.state === 'running' ? 'Running tests…' : 'No tests were run'));
-		if (run) parts.push(part(`${counts.total} ${counts.total === 1 ? 'test' : 'tests'} total, ${testRunnerTime(time)}`, 'rb-tr-gray'));
+		if (run && !run.restored) parts.push(part(`${counts.total} ${counts.total === 1 ? 'test' : 'tests'} total, ${testRunnerTime(time)}`, 'rb-tr-gray'));
 		status.replaceChildren(...parts);
 		bar.style.width = `${counts.total ? Math.round(counts.done * 100 / counts.total) : run && run.state !== 'running' ? 100 : 0}%`;
 		progress.classList.toggle('rb-tr-progress-red', red); progress.hidden = !run;
@@ -246,28 +274,30 @@ export function createTestRunner(host: TestRunnerHost, runId: string, live: () =
 		{ title: 'Suites Always on Top', checked: options.suitesFirst, run: () => { options.suitesFirst = !options.suitesFirst; save(); draw(); } },
 		...([['alphabet', 'Sort Alphabetically'], ['declaration', 'Sort By Declaration Order'], ['duration', 'Sort By Duration']] as const).map(([value, title]) => ({ title, checked: options.sort === value, run: () => { options.sort = value; save(); draw(); } }))]));
 	const scroll = button('target', 'Scroll to Running Test', () => { if (run?.runningNodeId) select(run.runningNodeId); });
-	const importing = button('arrow-down', 'Import Tests from File…', () => undefined), past = button('history', 'Test History', made => showMenu(made, 'Test History',
-		history.filter(item => item.id !== runId).length ? history.filter(item => item.id !== runId).map(item => ({ title: `${item.title} (${new Date(item.startedAt).toLocaleString()})`, run: () => fail(host.act(item.id, 'show')) })) : [{ title: 'No earlier runs' }]));
-	importing.disabled = true; auto.disabled = true;
+	const importing = button('arrow-down', 'Import Tests from File…', () => fail(host.act(runId, 'import'))), past = button('history', 'Test History', made => showMenu(made, 'Test History',
+		history.filter(item => item.id !== runId).length ? history.filter(item => item.id !== runId).map(item => ({ title: testHistoryTitle(item), run: () => fail(host.act(item.id, 'show')) })) : [{ title: 'Nothing here' }]));
+	auto.disabled = true;
 	const line = () => gitPart(document, 'span', 'rb-dbg-line-between');
 	const before = [rerunFailed, auto], after = [line(), passed, ignored, line(), sorting, scroll, line(), importing, past, line()];
 	const tools = () => {
 		const counts = testRunnerCounts(run?.nodes ?? []);
-		rerunFailed.disabled = live() || !counts.failed; scroll.disabled = !live() || !run?.runningNodeId; check(passed, options.passed); check(ignored, options.ignored); check(auto, false);
+		auto.hidden = !!run?.restored; rerunFailed.disabled = live() || !counts.failed; scroll.disabled = !live() || !run?.runningNodeId; check(passed, options.passed); check(ignored, options.ignored); check(auto, false);
 	};
 	// The More menu of the Run window for a test run.
 	const moreRows = (modify: RecordedMenuEntry): RecordedMenuEntry[] => [{ title: 'Expand All', key: 'Ctrl+NumPad +', run: () => expandAll(true) }, { title: 'Collapse All', key: 'Ctrl+NumPad -', run: () => expandAll(false) }, '-',
-		{ title: 'Previous Failed Test', key: 'Ctrl+Alt+Up', run: () => stepFailed(-1) }, { title: 'Next Failed Test', key: 'Ctrl+Alt+Down', run: () => stepFailed(1) }, { title: 'Export Test Results…' }, '-',
+		{ title: 'Previous Failed Test', key: 'Ctrl+Alt+Up', run: () => stepFailed(-1) }, { title: 'Next Failed Test', key: 'Ctrl+Alt+Down', run: () => stepFailed(1) }, { title: 'Export Test Results…', ...run && run.state !== 'running' ? { run: () => fail(host.act(runId, 'export')) } : {} }, '-',
 		{ title: 'Test Runner Settings', rows: [{ title: 'Track Running Test', ...setting('track') }, { title: 'Show Inline Statistics', ...setting('statistics') }, '-',
 			{ title: 'Scroll To', rows: [{ title: 'Stack Trace', checked: false }, '-', ...(['top', 'bottom'] as const).map(value => ({ title: value === 'top' ? 'Top' : 'Bottom', checked: options.scrollTo === value, run: () => { options.scrollTo = value; save(); } }))] },
 			{ title: 'Open Source at Exception', ...setting('sourceAtException') }, { title: 'Navigate with Single Click', ...setting('singleClick') },
 			{ title: 'Set Auto-Test Delay', rows: [1, 2, 3, 5, 10].map(value => ({ title: `${value}s`, checked: value === 3 })) }, { title: 'Show Auto-Test Status in the Editor', checked: true }, '-',
 			{ title: 'Select First Failed Test When Finished', ...setting('firstFailed') }, '-', { title: 'Use Wall Time', ...setting('wallTime') }, '-',
-			{ title: 'Include Non-Started Tests in Rerun Failed', ...setting('nonStarted') }] }, modify];
+			{ title: 'Include Non-Started Tests in Rerun Failed', ...setting('nonStarted') }] }, ...run?.restored ? [] : [modify]];
 	refresh(); tools();
 	return {
 		node, before, after, moreRows, refresh, tools, options,
 		get chosen() { return chosenNode(); },
+		/** A run read from a file has no program: no threads to look at, nothing to leave. */
+		get restored() { return !!run?.restored; },
 		// The icon of the tab once the run has ended: passed, or failed.
 		get result() { return !run || run.state === 'running' ? undefined : testRunnerCounts(run.nodes).failed || run.state === 'errored' ? 'error' : 'pass'; },
 		focus() { tree.focus(); },

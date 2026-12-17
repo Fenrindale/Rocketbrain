@@ -1,0 +1,47 @@
+// BEGIN ROCKETBRAIN TARGET LIST
+// "Choose Test for Calc (1 found)" and "Choose Implementation of Shape (3 found)" (_local/qa-0336/observed.md): the classes by name, the
+// package beside them and the module at the right, a button that puts them into the Find tool window, and a row that makes a new one.
+
+export interface TargetRow { label: string; detail?: string; where?: string; icon?: string; isTest?: boolean; isLibrary?: boolean }
+export interface TargetRequest { title: string; rows: TargetRow[]; create?: string; foot?: string }
+export type TargetAnswer = { row: number } | { run: number } | { find: true } | { create: true };
+
+/** isTop: the list may go above the place when there is no room below it. */
+export function showTargetList(root: HTMLElement, anchor: { left: number; bottom: number; top?: number }, request: TargetRequest): { answer: Promise<TargetAnswer | undefined>; close(focus?: boolean): void } {
+	const document = root.ownerDocument, view = document.defaultView!, { title, rows, create, foot } = request, previous = document.activeElement as HTMLElement | null;
+	const make = (tag: string, className: string, text?: string) => { const element = document.createElement(tag); element.className = className; if (text !== undefined) element.textContent = text; return element; };
+	const popup = make('div', 'rb-vision-choose'), header = make('div', 'rb-vision-choose-header'), list = make('div', 'rb-vision-choose-list'), all = make('button', 'codicon codicon-link-external rb-vision-choose-all') as HTMLButtonElement;
+	let selected = 0, done = false, settle!: (answer: TargetAnswer | undefined) => void;
+	const answer = new Promise<TargetAnswer | undefined>(resolve => { settle = resolve; });
+	popup.setAttribute('role', 'dialog'); popup.setAttribute('aria-label', title);
+	all.type = 'button'; all.title = 'Open in Find Tool Window'; all.setAttribute('aria-label', all.title); all.disabled = !rows.length;
+	header.append(make('span', 'rb-vision-choose-title', title), all); list.tabIndex = 0; list.setAttribute('role', 'listbox'); list.setAttribute('aria-label', title);
+	const finish = (value?: TargetAnswer, focus = true) => { if (done) return; done = true; popup.remove(); document.removeEventListener('pointerdown', outside, true); if (focus) previous?.focus?.(); settle(value); };
+	const outside = (event: Event) => { if (!popup.contains(event.target as Node)) finish(undefined, false); };
+	const choose = (index: number) => finish(index < rows.length ? { row: index } : { create: true });
+	const lines = [...rows, ...create === undefined ? [] : [undefined]].map((row, index) => {
+		const line = make('div', `rb-vision-choose-row${row?.isTest ? ' rb-vision-choose-test' : row?.isLibrary ? ' rb-vision-choose-library' : ''}`); line.setAttribute('role', 'option');
+		const icon = make('span', `codicon codicon-${row ? row.icon ?? 'symbol-class' : 'lightbulb'}`); icon.setAttribute('aria-hidden', 'true'); line.append(icon, make('span', row ? 'rb-vision-choose-name' : '', row?.label ?? create));
+		if (row?.detail) line.append(make('span', 'rb-vision-choose-package', row.detail));
+		if (row?.where) line.append(make('span', 'rb-vision-choose-module', row.where), make('span', 'codicon codicon-folder rb-vision-choose-folder'));
+		line.addEventListener('mousemove', () => { if (selected !== index) select(index); }); line.addEventListener('click', () => choose(index)); list.append(line); return line;
+	});
+	const select = (index: number) => { selected = (index + lines.length) % lines.length; lines.forEach((line, at) => line.setAttribute('aria-selected', String(at === selected))); lines[selected]?.scrollIntoView?.({ block: 'nearest' }); };
+	all.addEventListener('click', () => finish({ find: true }));
+	popup.addEventListener('keydown', event => {
+		const step = ({ ArrowDown: 1, ArrowUp: -1, PageDown: 10, PageUp: -10 } as Record<string, number>)[event.key];
+		if (event.key === 'Escape') finish();
+		else if (event.key === 'F10' && event.ctrlKey && event.shiftKey && foot !== undefined) { if (selected < rows.length) finish({ run: selected }); }
+		else if (event.key === 'Enter' && event.target !== all) choose(selected);
+		else if (event.key === 'Home') select(0); else if (event.key === 'End') select(lines.length - 1);
+		else if (step) select(Math.abs(step) === 1 ? selected + step : Math.max(0, Math.min(lines.length - 1, selected + step)));
+		else return;
+		event.preventDefault(); event.stopPropagation();
+	});
+	popup.append(header, list); if (foot !== undefined) popup.append(make('div', 'rb-vision-choose-foot', foot)); root.append(popup);
+	const { offsetWidth: width, offsetHeight: height } = popup, isBelow = anchor.bottom + height <= view.innerHeight - 8;
+	popup.style.left = `${Math.max(8, Math.min(anchor.left, view.innerWidth - width - 8))}px`; popup.style.top = `${isBelow ? anchor.bottom : Math.max(8, anchor.top === undefined ? view.innerHeight - height - 8 : anchor.top - height)}px`;
+	document.addEventListener('pointerdown', outside, true); select(0); list.focus();
+	return { answer, close: focus => finish(undefined, focus) };
+}
+// END ROCKETBRAIN TARGET LIST

@@ -259,8 +259,40 @@ test('a test run shows the test runner of IntelliJ IDEA in its Run tab: buttons,
   await page.keyboard.press('Escape'); await page.click('.rb-dbg-button[aria-label="Test History"]');
   assert.equal((await menu()).length, 1);
   await page.keyboard.press('Escape'); await page.click('.rb-dbg-button[aria-label="More"]');
-  assert.deepEqual(await menu(), ['Expand All', 'Collapse All', '-', 'Previous Failed Test', 'Next Failed Test', '(off) Export Test Results…', '-', 'Test Runner Settings', 'Modify Run Configuration…']);
-  await page.keyboard.press('Escape');
+  assert.deepEqual(await menu(), ['Expand All', 'Collapse All', '-', 'Previous Failed Test', 'Next Failed Test', 'Export Test Results…', '-', 'Test Runner Settings', 'Modify Run Configuration…']);
+  await page.click('.rb-tool-window-context-menu >> text=Export Test Results…'); await settle(); assert.deepEqual(calls.at(-1), ['rocketbrain.java.testRunner.act', { id: 'r1', action: 'export' }]);
+  await page.click('.rb-dbg-button[aria-label="Import Tests from File…"]'); await settle(); assert.deepEqual(calls.at(-1), ['rocketbrain.java.testRunner.act', { id: 'r1', action: 'import' }]);
+}));
+
+test('a run from Test History has no program and no count of its own, and Test History without runs says so', browser, () => withWindows({ kind: 'run' }, async ({ page, texts, settle }) => {
+  await page.evaluate(() => {
+    const node = (id, parentId, kind, label, status, durationMs, more = {}) => ({ id, parentId, kind, label, status, durationMs, output: '', failure: null, order: Number(id.slice(1)), ...more });
+    const run = { id: 'r3', title: 'demo in ps-tests', restored: true, state: 'completed', startedAt: 1000, endedAt: 1890, runningNodeId: null, output: '', nodes: [node('n0', null, 'project', 'demo', 'failed', null),
+      node('n1', 'n0', 'suite', 'CalcTest', 'failed', 11), node('n2', 'n1', 'test', 'laterCase', 'skipped', 0), node('n3', 'n1', 'test', 'addsTwoNumbers', 'passed', 3)] };
+    maker.answer({ 'rocketbrain.java.testRunner.state': { run, history: [] } });
+    window.program = maker.start('demo in ps-tests', { run: true, window: { icon: 'test', testRun: 'r3' } }); program.end();
+  });
+  await settle(); await settle();
+  assert.deepEqual(await page.$$eval('.rb-dbg-bar > button', items => items.filter(item => !item.hidden).map(item => item.getAttribute('aria-label'))),
+    ['Rerun', 'Rerun Failed Tests', 'Stop', 'Show Passed', 'Show Ignored', 'Sorting Options', 'Scroll to Running Test', 'Import Tests from File…', 'Test History', 'More']);
+  assert.equal((await texts('.rb-tr-status'))[0], '1 test passed, 1 ignored');
+  await page.click('.rb-dbg-button[aria-label="Test History"]'); assert.deepEqual(await page.$$eval('.rb-tool-window-context-menu > button', items => items.map(item => [item.textContent, item.disabled])), [['Nothing here', true]]);
+  await page.keyboard.press('Escape'); await page.click('.rb-dbg-button[aria-label="More"]'); assert.ok(!(await texts('.rb-tool-window-context-menu > :is(button, .rb-tool-window-context-parent)')).includes('Modify Run Configuration…'));
+}));
+
+test('Export Test Results asks for the form, the name and the folder', browser, () => withWindows({ kind: 'run' }, async ({ page, settle }) => {
+  const ask = more => page.evaluate(more => { window.given = undefined; window.asks = []; void dbg.showTestExport(host, { name: 'Test Results - demo', folder: 'C:\\work', ...more }, async options => { asks.push(options); return 'C:\\picked'; }).then(value => { window.given = value ?? null; }); }, more ?? {});
+  const look = () => page.evaluate(() => { const dialog = document.querySelector('.rb-gitd'), off = [...dialog.querySelectorAll('input, button')].filter(item => item.disabled && item.getAttribute('aria-label') !== 'Help').map(item => item.getAttribute('aria-label') ?? item.textContent); return { choices: [...dialog.querySelectorAll('input[type=radio]')].map(item => item.checked), name: dialog.querySelector('[aria-label="File name:"]').value, open: dialog.querySelector('.rb-dialog-choice:has([type=checkbox])').textContent, off, says: dialog.querySelector('.rb-gitd-error, .rb-gitd-say, [role=alert]')?.textContent ?? '' }; });
+  await ask(); await settle(); if (process.env.RB_PD_SHOTS) await page.screenshot({ path: path.join(process.env.RB_PD_SHOTS, 'test-export.png') });
+  assert.deepEqual(await look(), { choices: [true, false, false], name: 'Test Results - demo.html', open: 'Open exported file in browser', off: ['XSL template', 'Browse'], says: '' });
+  assert.equal(await page.evaluate(() => document.activeElement.getAttribute('aria-label')), 'File name:');
+  await page.click('.rb-gitd .rb-dialog-choice:has-text("XML")'); assert.deepEqual(await look(), { choices: [false, true, false], name: 'Test Results - demo.xml', open: 'Open exported file in editor', off: ['XSL template', 'Browse'], says: '' });
+  await page.click('.rb-gitd .rb-dialog-choice:has-text("Custom")'); const custom = await look(); assert.deepEqual([custom.choices, custom.name, custom.off], [[false, false, true], 'Test Results - demo.html', ['OK']]); assert.match(custom.says, /template is empty/u);
+  await page.locator('.rb-gitd .rb-gitd-browse button').first().click(); await settle(); assert.deepEqual((await look()).off, []); await page.fill('[aria-label="File name:"]', 'a/b'); assert.deepEqual((await look()).off, ['OK']); await page.fill('[aria-label="File name:"]', 'b.txt');
+  await page.locator('.rb-gitd .rb-gitd-browse button').last().click(); await settle(); await page.click('.rb-gitd button:text-is("OK")'); await settle();
+  assert.deepEqual(await page.evaluate(() => [given, asks]), [{ format: 'custom', template: 'C:\\picked', file: 'b.txt', folder: 'C:\\picked', open: false }, [{ open: '', title: 'XSL Template' }, { folder: 'C:\\work', title: 'Folder for the Test Results' }]]);
+  // It comes back as it was left, and Escape leaves it.
+  await ask({ format: 'xml', file: 'c.xml', open: true }); await settle(); assert.deepEqual([(await look()).choices, (await look()).name], [[false, true, false], 'c.xml']); await page.keyboard.press('Escape'); await settle(); assert.equal(await page.evaluate(() => given), null);
 }));
 
 test('a run of one test shows its class as the root without the rows of the test engines, and an ignored test shows why', browser, () => withWindows({ kind: 'run' }, async ({ page, texts, settle }) => {

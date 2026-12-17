@@ -28,11 +28,11 @@ function readFindings(text) {
   });
 }
 
-async function checkMarkup(kind, file, { home, signal, run = execFile, folder = os.tmpdir() }) {
+async function checkMarkup(kind, file, { home, signal, run = execFile, folder = os.tmpdir(), more = [] }) {
   const work = await fs.promises.mkdtemp(path.join(folder, 'rb-markup-'));
   try {
     const request = path.join(work, 'request.txt'), source = path.join(work, 'MarkupCheck.java');
-    await fs.promises.writeFile(request, `${kind}\n${path.resolve(file)}\n`); await fs.promises.writeFile(source, CHECKER);
+    await fs.promises.writeFile(request, [kind, path.resolve(file), ...more.map(item => path.resolve(item)), ''].join('\n')); await fs.promises.writeFile(source, CHECKER);
     const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !spoken.test(name)));
     const text = await new Promise((resolve, reject) => run(path.join(home, 'bin', java), ['-Xmx256m', '-Dfile.encoding=UTF-8', '-Duser.language=en', source, request],
       { cwd: work, env, windowsHide: true, encoding: 'utf8', timeout: 120_000, maxBuffer: 32 * 1024 * 1024, signal },
@@ -41,4 +41,15 @@ async function checkMarkup(kind, file, { home, signal, run = execFile, folder = 
   } finally { await fs.promises.rm(work, { recursive: true, force: true }).catch(() => {}); }
 }
 
-module.exports = { checkMarkup, javaHome, readFindings };
+/** Writes `target` from `file` with an XSL template. The message of the first problem is thrown. */
+async function transformMarkup(file, template, target, options) {
+  // What was written up to a problem is not left behind.
+  const folder = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'rb-transform-')), made = path.join(folder, 'made');
+  try {
+    const [problem] = await checkMarkup('transform', file, { ...options, more: [template, made] });
+    if (!problem) return void await fs.promises.copyFile(made, target);
+    throw Error(problem.file && path.resolve(problem.file) === path.resolve(template) ? `Line ${problem.line} of the template: ${problem.message}` : problem.message);
+  } finally { await fs.promises.rm(folder, { recursive: true, force: true }).catch(() => undefined); }
+}
+
+module.exports = { checkMarkup, transformMarkup, javaHome, readFindings };

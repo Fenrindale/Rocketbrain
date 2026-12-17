@@ -75,7 +75,8 @@ class ProcessSession {
 }
 
 function createProcessRuns(vscode, { start } = {}) {
-  const waiting = new Map(), sessions = new Set();
+  // What has no configuration of its own is started again from what it was started with; `again` does it in place of that.
+  const waiting = new Map(), sessions = new Set(), known = new Map(), MOST_KNOWN = 50;
   const subscriptions = [
     vscode.debug.registerDebugAdapterDescriptorFactory(PROCESS_TYPE, { createDebugAdapterDescriptor(session) {
       const token = session.configuration?.[TOKEN], run = waiting.get(token);
@@ -87,11 +88,12 @@ function createProcessRuns(vscode, { start } = {}) {
     vscode.debug.onDidStartDebugSession?.(session => { if (session.type === PROCESS_TYPE) sessions.add(session); }),
     vscode.debug.onDidTerminateDebugSession?.(session => sessions.delete(session))
   ].filter(Boolean);
-  return {
+  const runs = {
     // `finished` tells the exit code, or nothing when the program was cut off.
-    async run({ name, owner, folder, window, task, ...program }) {
+    async run(options) {
+      const { name, owner, folder, window, task, again, ...program } = options;
       if (!vscode.workspace.isTrusted) throw Error('Trust this workspace before running its programs.');
-      const token = randomUUID();
+      const token = randomUUID(); if (!owner) { known.set(token, again ?? (() => runs.run(options))); if (known.size > MOST_KNOWN) known.delete(known.keys().next().value); }
       let ended;
       const finished = new Promise(resolve => { ended = resolve; });
       if (task) Object.assign(program, { args: [name], options: { ...program.options, quiet: true } });
@@ -101,8 +103,15 @@ function createProcessRuns(vscode, { start } = {}) {
       if (!started) { waiting.delete(token); ended(undefined); throw Error(`${name} could not be started.`); }
       return { finished };
     },
-    dispose() { for (const item of subscriptions) item.dispose(); waiting.clear(); }
+    /** Starts the program of this session again. False when it isn't one of these. */
+    async rerun(session) {
+      const again = session?.type === PROCESS_TYPE && known.get(session.configuration?.[TOKEN]); if (!again) return false;
+      if (sessions.has(session)) await vscode.debug.stopDebugging?.(session);
+      await again(); return true;
+    },
+    dispose() { for (const item of subscriptions) item.dispose(); waiting.clear(); known.clear(); }
   };
+  return runs;
 }
 
 module.exports = { OWNER, PROCESS_TYPE, ProcessSession, TaskProgram, WINDOW, createProcessRuns };

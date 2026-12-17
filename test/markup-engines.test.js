@@ -10,7 +10,7 @@ const os = require('node:os');
 const path = require('node:path');
 const test = require('node:test');
 const { evaluatePath, jsonPath } = require('../src/http/json-path');
-const { checkMarkup, readFindings } = require('../src/markup/check');
+const { checkMarkup, readFindings, transformMarkup } = require('../src/markup/check');
 const { dtdFile, dtdLines, rncFile, rngFile, xsdFile } = require('../src/markup/schema-model');
 const { parseXPath, selectXPath } = require('../src/markup/xpath');
 const { placesIn, readXml } = require('../src/markup/xml-tree');
@@ -123,6 +123,12 @@ test('what was written passes a validator', { skip: home ? false : 'no JDK', tim
   put('shop.dtd', dtdFile(document)); assert.deepEqual(await check('document', put('typed.xml', `<!DOCTYPE shop SYSTEM "shop.dtd">\n${shop}`)), []);
   put('till.xsd', till); const sample = sampleDocument(readSchema(till, { path: 'till.xsd' }), 'till'); assert.deepEqual(await check('document', put('till.xml', sample.replace('<t:till ', '<t:till xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="urn:till till.xsd" '))), [], sample);
   const wrong = await check('document', put('wrong.xml', '<!DOCTYPE a [\n<!ELEMENT a (b)>\n<!ELEMENT b EMPTY>\n]>\n<a>\n  <c/>\n</a>')); assert.ok(wrong.length >= 2); assert.deepEqual([wrong[0].weight, wrong[0].line, path.basename(wrong[0].file)], ['error', 6, 'wrong.xml']);
+  // A template turns a document into another file, and says where it is wrong. It can't run code of its own.
+  const sheet = body => `<xsl:stylesheet version="1.0" xmlns:xsl="http://www.w3.org/1999/XSL/Transform"><xsl:output method="text"/>${body}</xsl:stylesheet>`, target = path.join(folder, 'made.txt');
+  const source = put('run.xml', '<?xml version="1.1" encoding="UTF-8"?><testrun name="a é &#7;"><test/><test/></testrun>');
+  await transformMarkup(source, put('good.xsl', sheet('\n<xsl:template match="/testrun"><xsl:value-of select="@name"/>:<xsl:value-of select="count(test)"/></xsl:template>')), target, { home }); assert.equal(fs.readFileSync(target, 'utf8'), 'a é \u0007:2');
+  await assert.rejects(transformMarkup(source, put('wrong.xsl', sheet('\n\n<xsl:template match="/"><xsl:nothing/></xsl:template>')), path.join(folder, 'none.txt'), { home }), /nothing/u);
+  await assert.rejects(transformMarkup(source, put('code.xsl', sheet('<xsl:template match="/"><xsl:value-of select="rt:getRuntime()" xmlns:rt="http://xml.apache.org/xalan/java/java.lang.Runtime"/></xsl:template>')), path.join(folder, 'none.txt'), { home })); assert.ok(!fs.existsSync(path.join(folder, 'none.txt')));
   // Nothing is fetched from elsewhere: the document is then checked for its form alone.
   const remote = await check('document', put('remote.xml', '<!DOCTYPE a SYSTEM "http://127.0.0.1:9/a.dtd">\n<a/>')); assert.deepEqual(remote.map(item => item.weight), ['warning']);
 });

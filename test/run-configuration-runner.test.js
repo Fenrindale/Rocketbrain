@@ -120,6 +120,9 @@ test('work done here shows in a session with its own lines only, its exit code a
   const failed = await runs.run({ name: 'Broken', task: async () => { throw Error('No data source.'); } });
   assert.equal(await failed.finished, 1);
   assert.equal(f.sessions.at(-1).output, 'No data source.\n');
+  // Without a configuration it starts again from what it was started with, or as it says itself.
+  const before = f.sessions.length; assert.equal(await runs.rerun(f.sessions[0]), false, 'a configuration does it'); assert.equal(await runs.rerun(f.sessions.at(-1)), true); await until(() => f.sessions.at(-1).output === 'No data source.\n'); assert.equal(f.sessions.length, before + 1);
+  let again = 0; await (await runs.run({ name: 'Own', again: async () => { again += 1; }, task: async () => 0 })).finished; assert.equal(await runs.rerun(f.sessions.at(-1)), true); assert.equal(again, 1); assert.equal(await runs.rerun({ type: 'node' }), false); f.sessions.length = 2;
   let stopped;
   const long = await runs.run({ name: 'Long', task: ({ signal }) => new Promise(resolve => signal.addEventListener('abort', () => { stopped = true; resolve(130); })) });
   await until(() => f.sessions.length === 3);

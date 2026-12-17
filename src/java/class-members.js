@@ -78,7 +78,8 @@ function classOf(file, node) {
     return end;
   };
   const fromOf = (list, around, item) => boundary(around, item.start, list.filter(other => other !== item && other.end <= item.start).reduce((end, other) => Math.max(end, other.end), 0) || undefined);
-  const tops = parts.filter(part => part.type === 'type' && !part.parent), from = fromOf(owner ? owner.members : tops, owner, node), start = tokens.find(token => token.start >= from)?.start ?? node.start;
+  // A class within a method begins behind the statement before it.
+  const tops = parts.filter(part => part.type === 'type' && !part.parent), from = !owner && node.parent ? tokens.findLast(token => token.end <= node.start && ['{', '}', ';'].includes(token.value))?.end ?? node.start : fromOf(owner ? owner.members : tops, owner, node), start = tokens.find(token => token.start >= from)?.start ?? node.start;
   const words = tokens.filter(token => token.start >= start && token.end <= node.start).map(token => token.value), name = text.slice(...node.name), comments = commentsBefore(text, from, start), isInterface = node.word === 'interface' || node.word === '@interface';
   const own = { file, node, name, kind: node.word, start, end: node.end, at: comments.at, doc: comments.doc, modifiers: words, visibility: visibilityIn(words), isAbstract: isInterface || words.includes('abstract'), isInterface, head: headOf(file, node), indent: indentAt(text, start) };
   const names = []; for (let around = node; around; around = around.parent) if (around.type === 'type') names.unshift(text.slice(...around.name));

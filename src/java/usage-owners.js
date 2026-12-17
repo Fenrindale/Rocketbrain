@@ -27,4 +27,4 @@ function usageOwners(text) {
   };
 }
 
-module.exports = { usageOwners };
+module.exports = { ownerKind, usageOwners };

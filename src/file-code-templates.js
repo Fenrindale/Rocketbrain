@@ -100,7 +100,7 @@ const INCLUDES = [file('File Header', 'java', '', { group: 'includes', used: tru
 
 // Templates of the Code and Other tabs. Rocketbrain writes generated code through the language engine, so these can only be read.
 const code = (name, extension, text) => Object.freeze({ name, extension, text, group: 'code', live: false, reformat: true, used: false });
-const annotated = (type, signature) => `@${type}\npublic ${signature} {\n    \${BODY}\n}`;
+const annotated = (type, signature, word = 'public ') => `@${type}\n${word}${signature} {\n    \${BODY}\n}`;
 const jvmTests = [];
 for (const [family, annotations] of [
   ['JUnit3', {}],
@@ -113,8 +113,8 @@ for (const [family, annotations] of [
     code('JUnit3 TearDown Method', 'java', 'protected void tearDown() throws Exception {\n    super.tearDown();\n}'),
     code('JUnit3 Test Method', 'java', 'public void test${NAME}() {\n    ${BODY}\n}'));
   for (const [role, type] of Object.entries(annotations)) jvmTests.push(code(`${family} ${role} Method`, 'java',
-    annotated(type, role === 'Parameters' ? 'static Object[][] ${NAME}()' : `${/Class$|All$/u.test(role) ? 'static ' : ''}void \${NAME}()`)));
-  jvmTests.push(code(`${family} Test Class`, 'java', `public class \${NAME}${parent} {\n    \${BODY}\n}`));
+    annotated(type, role === 'Parameters' ? 'static Object[][] ${NAME}()' : `${/Class$|All$/u.test(role) ? 'static ' : ''}void ${family === 'TestNG' && role === 'Test' ? 'test' : ''}\${NAME}()`, family === 'JUnit5' ? '' : 'public ')));
+  jvmTests.push(code(`${family} Test Class`, 'java', `${family === 'JUnit5' ? '' : 'public '}class \${NAME}${parent} {\n    \${BODY}\n}`));
   const kotlinFamily = annotations, kt = (role, text) => jvmTests.push(code(`Kotlin ${family} ${role} Function`, 'kt', text));
   if (family === 'JUnit3') { kt('SetUp', 'override fun setUp() {\n    super.setUp()\n}'); kt('TearDown', 'override fun tearDown() {\n    super.tearDown()\n}'); kt('Test', 'fun test${NAME}() {\n    ${BODY}\n}'); }
   else for (const role of family === 'JUnit5' ? ['SetUp', 'TearDown', 'Test'] : ['Parameters', 'SetUp', 'TearDown', 'Test']) kt(role, `@${kotlinFamily[role]}\nfun \${NAME}() {\n    \${BODY}\n}`);

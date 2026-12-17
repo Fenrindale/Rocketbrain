@@ -246,7 +246,10 @@ export type RefactorItem =
 	| { kind: 'slots'; id: string; rows: { from: number; type: string; types?: string[]; name: string; on: boolean; fixed?: boolean }[]; height: number }
 	| { kind: 'code'; id: string; height: number }
 	| { kind: 'group'; title: string; items: RefactorItem[]; width?: number }
-	| { kind: 'members'; id: string; rows: RefactorMember[]; second?: string; height: number }
+	// fill: as high as the window leaves room for, at least the height.
+	| { kind: 'members'; id: string; rows: RefactorMember[]; second?: string; height: number; fill?: boolean }
+	// A line with a button that the check shows when there is something to say. The button asks the check with its id as "pressed".
+	| { kind: 'notice'; id: string; button: string }
 	| { kind: 'accessors'; id: string; rows: RefactorAccessor[]; height: number }
 	// many: several rows can be chosen. classes: whether their rows can be hidden. missing: whether what has to be written can be hidden. empty: OK without a chosen row.
 	| { kind: 'tree'; id: string; label: string; groups: RefactorTreeGroup[]; chosen: string[]; many?: boolean; classes?: boolean; missing?: boolean; empty?: boolean };
@@ -256,8 +259,9 @@ export interface RefactorWindowRequest { title: string; width: number; items: Re
 	height?: number; help?: boolean; feet?: { id: string; label: string; on?: boolean; off?: boolean }[]; none?: boolean; back?: boolean }
 export interface RefactorWindowAnswer { action: 'refactor' | 'preview' | 'back'; values: Record<string, unknown> }
 // What the extension says about the values: the text of the preview, what is missing, and what can't be chosen now.
-// signs: members that don't fit what is chosen, and why.
-export interface RefactorWindowState { code?: string; error?: string; block?: boolean; off?: string[]; signs?: Record<string, { sign: 'error' | 'warning'; note: string }> }
+// signs: members that don't fit what is chosen, and why. rows: other members for a table; those that were chosen stay it. set: other texts for fields.
+// notices: what the lines with a button say; isBusy: the button did its work and isn't done yet, hasButton: false without it.
+export interface RefactorWindowState { code?: string; error?: string; block?: boolean; off?: string[]; signs?: Record<string, { sign: 'error' | 'warning'; note: string }>; rows?: Record<string, RefactorMember[]>; set?: Record<string, string>; notices?: Record<string, { text: string; isBusy?: boolean; hasButton?: boolean }> }
 export interface RefactorWindowHost { readonly root: HTMLElement; closeDialog: (() => void) | undefined; focusBack?(previous: HTMLElement | null): void; run(command: string, ...args: unknown[]): Promise<unknown> }
 
 export const javaWords: ReadonlySet<string> = new Set('abstract boolean byte char class default double enum extends final float implements import int interface long native new null package private protected public record return sealed short static strictfp super synchronized this throw throws transient var void volatile while true false'.split(' '));
@@ -274,13 +278,16 @@ export function showRefactorWindow(outer: RefactorWindowHost, request: RefactorW
 	const host: GitDialogHost = { root: outer.root, get closeDialog() { return outer.closeDialog; }, set closeDialog(value) { outer.closeDialog = value; }, focusBack: outer.focusBack, menu: () => undefined, pickFile: () => Promise.resolve(undefined), pickFolder: () => Promise.resolve(undefined) };
 	const document = outer.root.ownerDocument, view = document.defaultView!;
 	return gitDialog<RefactorWindowAnswer>(host, { title: request.title, width: request.width, height: request.height, ok: request.ok ?? 'Refactor', help: request.help !== false }, (body, frame) => {
-		const read = new Map<string, () => unknown>(), off = new Map<string, (value: boolean) => void>(), focus = new Map<string, HTMLElement>(), codes: HTMLElement[] = [], signs = new Map<string, HTMLElement>();
+		const read = new Map<string, () => unknown>(), off = new Map<string, (value: boolean) => void>(), focus = new Map<string, HTMLElement>(), codes: HTMLElement[] = [], signs = new Map<string, HTMLElement>(), refill = new Map<string, (rows: RefactorMember[]) => void>(), write = new Map<string, (value: string) => void>(), notices = new Map<string, (notice: { text: string; isBusy?: boolean; hasButton?: boolean } | undefined) => void>();
 		const isPreviewOff = request.preview === 'off' || request.previewOff === true;
 		let preview: HTMLButtonElement | undefined, isBlocked = false, isUnchosen = false, unchoose = () => { }, asked = 0, waiting: ReturnType<typeof setTimeout> | undefined;
 		const values = () => Object.fromEntries([...read].map(([id, value]) => [id, value()]));
 		const tell = (state: RefactorWindowState | undefined) => {
 			if (state?.code !== undefined) for (const code of codes) code.replaceChildren(...refactorCode(document, state.code));
 			frame.say(state?.error || undefined); isBlocked = state?.block === true; frame.accept.disabled = isBlocked || isUnchosen; if (preview) preview.disabled = isPreviewOff || state?.block === true;
+			for (const [id, rows] of Object.entries(state?.rows ?? {})) refill.get(id)?.(rows);
+			for (const [id, value] of Object.entries(state?.set ?? {})) write.get(id)?.(value);
+			for (const [id, set] of notices) set(state?.notices?.[id]);
 			for (const [id, set] of off) set(state?.off?.includes(id) === true);
 			for (const [id, mark] of signs) { const { sign, note = '' } = state?.signs?.[id] ?? {}; mark.className = `rb-rf-sign${sign ? ` codicon codicon-${sign === 'error' ? 'error' : 'warning'} rb-rf-${sign}` : ''}`; mark.title = note; if (sign) mark.setAttribute('aria-label', note); else mark.removeAttribute('aria-label'); }
 		};
@@ -374,10 +381,10 @@ export function showRefactorWindow(outer: RefactorWindowHost, request: RefactorW
 		// Members of a class: a box for each, its icons and its text, and for some tables a second box. Space turns the chosen rows.
 		const members = (item: Extract<RefactorItem, { kind: 'members' | 'accessors' }>) => {
 			const isFields = item.kind === 'accessors', box = gitPart(document, 'div', 'rb-rf-list rb-rf-members'), table = gitPart(document, 'table', 'rb-rf-table'), head = gitPart(document, 'thead'), inner = gitPart(document, 'tbody'), line = gitPart(document, 'tr');
-			const second = item.kind === 'members' ? item.second : undefined; let current = -1, anchor = -1;
+			const second = item.kind === 'members' ? item.second : undefined, isFilled = item.kind === 'members' && item.fill === true; let current = -1, anchor = -1;
 			line.append(gitPart(document, 'th'), gitPart(document, 'th', '', isFields ? 'Field' : 'Member'), ...isFields ? [gitPart(document, 'th', '', 'Getter'), gitPart(document, 'th', '', 'Setter')] : [], ...second ? [gitPart(document, 'th', 'rb-rf-second', second)] : []);
-			head.append(line); table.append(head, inner); box.append(table); box.style.height = `${item.height}px`; box.tabIndex = 0; box.setAttribute('role', 'group'); box.setAttribute('aria-label', isFields ? 'Fields' : 'Members');
-			const made = item.rows.map((row, index) => {
+			head.append(line); table.append(head, inner); box.append(table); box.classList.toggle('rb-rf-filled', isFilled); box.style[isFilled ? 'minHeight' : 'height'] = `${item.height}px`; box.tabIndex = 0; box.setAttribute('role', 'group'); box.setAttribute('aria-label', isFields ? 'Fields' : 'Members');
+			const lineOf = (row: RefactorMember, index: number) => {
 				const tr = gitPart(document, 'tr'), boxOf = (label: string, on: boolean) => { const input = gitPart(document, 'input', 'rb-dialog-choice-input'); input.type = 'checkbox'; input.checked = on; input.tabIndex = -1; input.setAttribute('aria-label', label); return input; }, cell = (className: string, ...parts: HTMLElement[]) => { const td = gitPart(document, 'td', className); td.append(...parts); return td; };
 				const take = boxOf(row.label, row.on === true), name = gitPart(document, 'span', 'rb-rf-member'), icon = gitPart(document, 'span', `codicon codicon-${row.icon}`); icon.setAttribute('aria-hidden', 'true'); name.append(icon);
 				if (row.isStatic) icon.classList.add('rb-rf-static');
@@ -392,7 +399,9 @@ export function showRefactorWindow(outer: RefactorWindowHost, request: RefactorW
 				take.addEventListener('change', () => { press(); changed(); }); other?.addEventListener('change', changed); press();
 				tr.addEventListener('mousedown', event => { if ((event.target as HTMLElement).matches('input[type="text"]')) return; select(index, event.shiftKey, true); if (!(event.target as HTMLElement).matches('input')) event.preventDefault(); box.focus({ preventScroll: true }); });
 				return { row, take, other, names, tr, press };
-			});
+			};
+			let made = item.rows.map(lineOf);
+			refill.set(item.id, rows => { if (rows.length === made.length && rows.every((row, index) => row.id === made[index].row.id)) return; const chosen = new Set(made.filter(({ take }) => take.checked).map(({ row }) => row.id)); for (const { row } of made) signs.delete(row.id); inner.replaceChildren(); current = anchor = -1; made = rows.map((row, index) => lineOf({ ...row, on: chosen.has(row.id) || row.on === true }, index)); });
 			const select = (index: number, isMore = false, isSeen = false) => { current = Math.max(0, Math.min(made.length - 1, index)); if (!isMore || anchor < 0) anchor = current; made.forEach(({ tr }, at) => { const isIn = at >= Math.min(anchor, current) && at <= Math.max(anchor, current); tr.classList.toggle('rb-selected', isIn); tr.setAttribute('aria-selected', String(isIn)); }); if (!isSeen) made[current]?.tr.scrollIntoView?.({ block: 'nearest' }); };
 			box.addEventListener('focus', () => { if (current < 0 && made.length) select(Math.max(0, made.findIndex(({ take }) => take.checked))); });
 			box.addEventListener('keydown', event => {
@@ -441,7 +450,7 @@ export function showRefactorWindow(outer: RefactorWindowHost, request: RefactorW
 				case 'label': { const label = gitPart(document, 'div', `rb-rf-label${item.strong ? ' rb-pd-heading' : ''}`, item.text); return width(label, item.width); }
 				case 'line': return gitPart(document, 'div', 'rb-pd-scope', item.text);
 				case 'field': {
-					const input = textOf(item.value, item.label ?? item.id, item.code); input.readOnly = item.fixed === true; input.disabled = item.off === true; read.set(item.id, () => input.value); focus.set(item.id, input); if (!item.off) off.set(item.id, value => { input.disabled = value; });
+					const input = textOf(item.value, item.label ?? item.id, item.code); input.readOnly = item.fixed === true; input.disabled = item.off === true; read.set(item.id, () => input.value); write.set(item.id, value => { input.value = value; }); focus.set(item.id, input); if (!item.off) off.set(item.id, value => { input.disabled = value; });
 					if (item.names?.length) { const names = gitPart(document, 'datalist'); names.id = `rb-rf-${item.id}`; names.append(...item.names.map(value => { const option = gitPart(document, 'option'); option.value = value; return option; })); input.setAttribute('list', names.id); body.append(names); }
 					return width(named(item.label, item.more ? more(input) : input, item.beside), item.width);
 				}
@@ -457,6 +466,12 @@ export function showRefactorWindow(outer: RefactorWindowHost, request: RefactorW
 				case 'row': { const box = gitPart(document, 'div', 'rb-rf-line'); if (item.gap !== undefined) box.style.gap = `${item.gap}px`; box.append(...item.items.map(build)); return box; }
 				case 'group': { const box = gitPart(document, 'div', 'rb-rf-group'); box.setAttribute('role', 'group'); box.setAttribute('aria-label', item.title); box.append(gitPart(document, 'div', 'rb-pd-scope', item.title), ...item.items.map(build)); return width(box, item.width); }
 				case 'members': case 'accessors': return members(item);
+				case 'notice': {
+					const line = gitPart(document, 'div', 'rb-rf-notice'), text = gitPart(document, 'span', 'rb-rf-notice-text'), button = gitPart(document, 'button', 'rb-dialog-button', item.button); button.type = 'button'; line.hidden = true; line.setAttribute('role', 'status');
+					notices.set(item.id, notice => { line.hidden = !notice; text.textContent = notice?.text ?? ''; text.title = text.textContent; button.disabled = notice?.isBusy === true; button.hidden = notice?.hasButton === false; });
+					button.addEventListener('click', () => { button.disabled = true; const work = outer.run(request.check!, request.token, { ...values(), pressed: item.id }); changed(); void work.catch(() => undefined).then(() => { if (body.isConnected) changed(); }); });
+					line.append(gitPart(document, 'span', 'codicon codicon-lightbulb rb-rf-notice-bulb'), text, button); return line;
+				}
 				case 'tree': return treeOf(item);
 				case 'tabs': return tabs(item);
 				case 'parameters': return parameters(item);

@@ -86,6 +86,21 @@ function createGenerateWindows(tools, classes, methods) {
   const methodAbove = (from, made) => { const same = from?.type.members.filter(item => item.kind === 'method' && item.name === made.name) ?? []; return same.find(item => G.signatureOf(item) === G.signatureOf(made)) ?? same.find(item => item.parameters.length === made.list.length); };
   const labelOf = (made, name = made.name) => { const names = G.parameterNames(made.list); return `${name}(${made.list.map((item, index) => `${names[index]}: ${item.type}`).join(', ')})${made.kind === 'constructor' ? '' : `: ${made.type}`}`; };
 
+  /** Methods from above, each with its owner and with the member of the project that it is. */
+  async function entriesOf(session, list, supers) {
+    return paired(list, (await overrides(session, list)).made).flatMap((made, index) => {
+      if (!made) return [];
+      const method = list[index], owner = plainName(method.declaringClass), from = supers.find(({ type }) => type.fullName === owner);
+      return [{ id: `method ${index}`, made, method, owner, from, member: methodAbove(from, made), isInterface: method.declaringClassType === 'interface', isMissing: method.unimplemented }];
+    });
+  }
+  /** The methods that a class has from above and doesn't write itself, as rows: {name, label, visibility}. Those of Object are left out. */
+  async function inherited(at, file, own) {
+    const point = pointAt(at.text, own.node.name[0]), session = { at, file, own, context: { textDocument: { uri: at.uri.toString() }, range: { start: point, end: point }, context: { diagnostics: [] } } };
+    const list = (await inheritable(session)).filter(item => plainName(item.declaringClass) !== OBJECT), entries = list.length ? await entriesOf(session, list, await supersOf(session, true)) : [];
+    return entries.map(({ made, member, isInterface }) => ({ name: made.name, label: member?.label ?? labelOf(made), visibility: member?.visibility ?? (isInterface ? 'public' : M.visibilityIn(made.modifiers)) }));
+  }
+
   // ----- Override Methods and Implement Methods
 
   async function inherit(kind) {
@@ -94,11 +109,7 @@ function createGenerateWindows(tools, classes, methods) {
     const constructors = !isImplement && own.kind === 'class' ? await superConstructors(session) : [];
     if (!list.length && !constructors.length) throw new Hint(isImplement ? 'There is no method to implement here.' : 'There is no method to override here.');
     const supers = await supersOf(session, true), parent = above(supers, own), parentName = own.head.extends?.items[0]?.text;
-    const entries = paired(list, (await overrides(session, list)).made).flatMap((made, index) => {
-      if (!made) return [];
-      const method = list[index], owner = plainName(method.declaringClass), from = supers.find(({ type }) => type.fullName === owner);
-      return [{ id: `method ${index}`, made, method, owner, from, member: methodAbove(from, made), isInterface: method.declaringClassType === 'interface', isMissing: method.unimplemented }];
-    });
+    const entries = await entriesOf(session, list, supers);
     const library = parentName ? entries.find(item => !item.isInterface && M.simpleName(item.owner) === M.simpleName(parentName))?.owner ?? M.simpleName(parentName) : OBJECT;
     const starts = paired(constructors, (await beginnings(session, constructors)).made).flatMap((made, index) => made && !isOwn(own, made) ? [{ id: `constructor ${index}`, made, begin: constructors[index], owner: parent?.type.fullName ?? library, from: parent, member: constructorAbove(parent, constructors[index].parameters) }] : []);
     const all = [...starts, ...entries]; if (!all.length) throw new Hint('There is no method to override here.');
@@ -287,7 +298,7 @@ function createGenerateWindows(tools, classes, methods) {
     return rows[chosen]?.run;
   }
 
-  return { choose, constructor, getter: () => accessors('get'), setter: () => accessors('set'), accessors: () => accessors('both'), equals, string, override: () => inherit('override'), implement: () => inherit('implement'), delegate };
+  return { choose, constructor, getter: () => accessors('get'), setter: () => accessors('set'), accessors: () => accessors('both'), equals, string, override: () => inherit('override'), implement: () => inherit('implement'), delegate, inherited };
 }
 
 module.exports = { createGenerateWindows };
