@@ -76,6 +76,7 @@ test('a failing optional Java registrar leaves Run, Test, navigation and databas
     workspace: { workspaceFolders: [] }
   };
   const javaRegistrars = [
+    ['./coverage-vscode', 'registerCoverage'],
     ['./debug-window', 'registerJavaDebugWindow'],
     ['./run-configurations-vscode', 'registerRunConfigurations'],
     ['./run-configuration-dialog-vscode', 'registerRunConfigurationDialog'],
@@ -111,7 +112,7 @@ test('a failing optional Java registrar leaves Run, Test, navigation and databas
       commands.set('rocketbrain.java.showUsagesPopup', () => 'navigate');
     }
     if (method === 'registerJavaContextLaunch') commands.set('rocketbrain.java.runContextConfiguration', () => 'run-context');
-    return disposable();
+    return method === 'registerCoverage' ? { listen() {}, dispose() {} } : disposable();
   } }]));
   javaImports.set('./temporary-run-configurations', { createTemporaryRunConfigurations: () => ({}) });
   javaImports.set('./run-selection', { createRunSelection: () => ({}) });

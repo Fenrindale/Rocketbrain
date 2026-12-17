@@ -90,6 +90,16 @@ test('a project file is read and written back as it was, with what is unknown he
   assert.throws(() => Xml.readFile('<!DOCTYPE a [<!ENTITY b "c">]><component/>', at));
 });
 
+test('the classes whose coverage is measured stand in the file', t => {
+  const { root } = fixture(t), at = { root, home: os.homedir() }, values = { ...Model.defaults('application'), mainClass: 'demo.App', coverageInclude: [{ name: 'demo.*', enabled: true }, { name: 'more.Crate', enabled: false }], coverageExclude: [{ name: 'demo.old.*', enabled: true }] };
+  const text = Xml.writeFile({ type: 'application', name: 'One', folder: '', values }, at), back = Xml.readFile(text, at).rows[0];
+  assert.match(text, /<extension name="coverage">\n {6}<pattern>\n {8}<option name="PATTERN" value="demo\.\*" \/>\n {8}<option name="ENABLED" value="true" \/>\n {6}<\/pattern>/u);
+  assert.deepEqual([back.values.coverageInclude, back.values.coverageExclude], [values.coverageInclude, values.coverageExclude]);
+  // Other settings of the extension stay when the last name goes, and an empty one goes as well.
+  const none = { ...back, values: { ...values, coverageInclude: [], coverageExclude: [] } }; assert.doesNotMatch(Xml.writeFile(none, at, text), /coverage/u);
+  assert.match(Xml.writeFile(none, at, text.replace('<extension name="coverage">', '<extension name="coverage"><option name="X" value="1" />')), /<extension name="coverage">\s*<option name="X" value="1" \/>\s*<\/extension>/u);
+});
+
 test('every kind comes back from its file with the same fields', t => {
   const { root } = fixture(t), at = { root, home: os.homedir(), configurations: [{ id: 'one', type: 'application', name: 'Web' }] };
   const filled = { application: { mainClass: 'demo.App', noModulePath: true, shorten: 'argfile', changeClasspath: true, classpath: [{ path: path.join(root, 'a.jar') }, { path: path.join(root, 'b.jar'), exclude: true }], redirect: true, input: path.join(root, 'in.txt'), envFiles: [path.join(root, '.env')] },
@@ -159,6 +169,7 @@ test('configurations of earlier versions are taken over', async t => {
 
 test('a temporary configuration keeps its changes and stays temporary until it is saved', async t => {
   const f = fixture(t), made = f.temporary.record({ projectUri: f.project.uri, mainClass: 'demo.App', projectName: 'shop', name: 'App' });
+  assert.deepEqual(f.store.get(made.id).values.coverageInclude, [{ name: 'demo.*', enabled: true }], 'one made from a class measures its package');
   const change = { ...f.store.get(made.id), name: 'App two', temporary: true };
   change.values = { ...change.values, args: '--x', env: { A: 'secret-one' } };
   assert.equal(await f.store.save(change), made.id);

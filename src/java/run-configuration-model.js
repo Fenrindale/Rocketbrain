@@ -12,16 +12,18 @@ const COMMON = { allowMultiple: flag, steps: list, showSettings: flag, activate:
 const PROGRAM = { vmArgs: text, args: text, workingDirectory: text, env: map, envFiles: list, parentEnv: true,
   redirect: flag, input: text, jre: text, projectUri: text, module: text };
 const MAIN = { ...PROGRAM, mainClass: text, projectName: text, shorten: text, changeClasspath: flag, classpath: list, noModulePath: flag };
+// The classes and packages whose coverage is measured: all of the project when none is named.
+const COVERAGE = { coverageInclude: list, coverageExclude: list };
 const TESTS = { projectUri: text, module: text, testKind: 'class', className: text, methodName: text, packageName: text, vmArgs: '-ea',
   workingDirectory: '$MODULE_WORKING_DIR$', env: map, parentEnv: true, jre: text };
 const build = () => [{ kind: 'build' }];
 
 const TYPES = Object.freeze({
-  application: { label: 'Application', values: { ...COMMON, ...MAIN, steps: build } },
-  'spring-boot': { label: 'Spring Boot', values: { ...COMMON, ...MAIN, steps: build, profiles: text, profileSource: 'jvm', properties: list,
+  application: { label: 'Application', values: { ...COMMON, ...MAIN, ...COVERAGE, steps: build } },
+  'spring-boot': { label: 'Spring Boot', values: { ...COMMON, ...MAIN, ...COVERAGE, steps: build, profiles: text, profileSource: 'jvm', properties: list,
     debugOutput: flag, hideBanner: flag, noOptimization: flag } },
-  junit: { label: 'JUnit', values: { ...COMMON, ...TESTS, steps: build } },
-  testng: { label: 'TestNG', values: { ...COMMON, ...TESTS, steps: build } },
+  junit: { label: 'JUnit', values: { ...COMMON, ...TESTS, ...COVERAGE, steps: build } },
+  testng: { label: 'TestNG', values: { ...COMMON, ...TESTS, ...COVERAGE, steps: build } },
   maven: { label: 'Maven', values: { ...COMMON, command: text, workingDirectory: text, profiles: text, env: map, parentEnv: true, jre: text, vmArgs: text,
     properties: list, skipTests: flag, mavenHome: text, outputLevel: 'info', userSettings: text, localRepository: text, threads: text, multiModule: text,
     stackTraces: flag, updateSnapshots: flag, nonRecursive: flag, offline: flag, checksum: text, failPolicy: text } },
@@ -48,12 +50,14 @@ const object = value => value && typeof value === 'object' && !Array.isArray(val
 
 const step = value => object(value) && STEPS.has(value.kind) ? Object.fromEntries(['kind', 'id', 'url', 'command', 'workingDirectory', 'packageJson', 'script', 'scriptArgs', 'name']
   .filter(key => plain(value[key])).map(key => [key, value[key]])) : undefined;
+const measured = value => object(value) && plain(value.name) && value.name.trim() ? { name: value.name.trim(), enabled: value.enabled !== false } : undefined;
 const ROW_SHAPES = {
   steps: step,
   classpath: value => object(value) && plain(value.path) && value.path ? { path: value.path, ...(value.exclude === true && { exclude: true }) } : undefined,
   properties: value => object(value) && plain(value.key) && value.key ? { key: value.key, value: plain(value.value) ? value.value : '', enabled: value.enabled !== false } : undefined,
   envFiles: value => plain(value) && value ? value : undefined,
   files: value => plain(value) && value ? value : undefined,
+  coverageInclude: measured, coverageExclude: measured,
   targets: value => object(value) && plain(value.id) && value.id ? { id: value.id, ...(plain(value.namespace) && value.namespace && { namespace: value.namespace }) } : undefined,
   configurations: value => plain(value) && value ? value : undefined
 };

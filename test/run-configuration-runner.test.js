@@ -192,6 +192,20 @@ test('a Java program starts with the fields of its configuration after its build
   assert.equal(f.starts.length, 2);
 });
 
+test('with coverage a program gets the agent, tests get their filter, and the last way of starting is kept', async t => {
+  const measured = [], coverage = { begin: request => { measured.push(request); return { argument: '-javaagent:jacoco', settings: { rocketbrainCoverage: { id: 'one' } } }; } };
+  const f = fixture(t, root => [{ type: 'application', name: 'Web', values: { mainClass: 'demo.Web', vmArgs: '-Xmx1g', coverageInclude: [{ name: 'demo.*', enabled: true }], steps: [] } }, { type: 'junit', name: 'Cases', values: { testKind: 'class', className: 'demo.CasesTest', coverageExclude: [{ name: 'demo.Old', enabled: true }], steps: [] } },
+    { type: 'jar', name: 'Jar', values: { jar: write(root, 'a.jar'), steps: [] } }, { type: 'application', name: 'Asks', values: { mainClass: 'demo.Web', showSettings: true } }], { coverage: () => coverage });
+  assert.equal(f.runner.lastMode('Web'), undefined); await f.runner.run('Web', { coverage: true });
+  const [{ launch }] = f.starts; assert.deepEqual([launch.vmArgs, launch.settings[WINDOW].coverage, launch.settings.rocketbrainCoverage], [['-javaagent:jacoco', '-Xmx1g'], true, { id: 'one' }]);
+  assert.deepEqual(measured, [{ name: 'Web', include: [{ name: 'demo.*', enabled: true }], exclude: [] }]);
+  await f.runner.run('Cases', { coverage: true }); assert.deepEqual([f.tests[0].coverage, f.tests[0].measures], [true, { include: [], exclude: [{ name: 'demo.Old', enabled: true }] }]);
+  await assert.rejects(f.runner.run('Jar', { coverage: true }), /coverage cannot be measured/u);
+  await f.runner.run('Asks', { coverage: true }); assert.deepEqual(f.asked.at(-1)[1], { selectedId: 'Asks', run: true, debug: false, coverage: true });
+  assert.deepEqual(['Web', 'Cases', 'Asks', 'Jar'].map(id => f.runner.lastMode(id)), ['coverage', 'coverage', 'coverage', undefined]);
+  await f.runner.run('Web'); assert.deepEqual([f.runner.lastMode('Web'), f.starts[1].launch.vmArgs, f.starts[1].launch.settings[WINDOW].coverage], ['run', ['-Xmx1g'], undefined]); await f.runner.run('Web', { debug: true }); assert.equal(f.runner.lastMode('Web'), 'debug');
+});
+
 test('what stands before a launch ends first, and its failure keeps the program from starting', async t => {
   const f = fixture(t, root => [shell('Good', write(root, 'good.js', 'setTimeout(()=>require("fs").writeFileSync("good.txt","1"),300)')), shell('Bad', write(root, 'bad.js', 'process.exit(2)')),
     shell('After', write(root, 'after.js', 'console.log(require("fs").existsSync("good.txt"))'), { steps: [{ kind: 'configuration', id: 'Good' }] }), shell('Never', write(root, 'never.js', ''), { steps: [{ kind: 'configuration', id: 'Bad' }] }),

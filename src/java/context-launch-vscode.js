@@ -4,12 +4,14 @@ const path = require('node:path');
 const {fileURLToPath} = require('node:url');
 const {localUri} = require('./dependency-workspace');
 const {lexJava} = require('../spring/java');
+const {sourceTestMarks,classPlace} = require('./test-marks');
 const {requestLocations,samePoint} = require('./navigation-symbols');
-const {OWNER} = require('./run-process');
+const {OWNER,WINDOW} = require('./run-process');
 
 const RUN_CONTEXT = 'rocketbrain.java.runContextConfiguration';
 const DEBUG_CONTEXT = 'rocketbrain.java.debugContextConfiguration';
 const RUN_TEST_CONTEXT = 'rocketbrain.java.runTestAtContext';
+const COVERAGE_CONTEXT = 'rocketbrain.java.coverContextConfiguration';
 const GUTTER_LAUNCH = 'rocketbrain.java.gutterLaunch';
 const GUTTER_TARGETS = 'rocketbrain.desktop.javaGutterTargets';
 const JAVA_TYPE = /^(?:[$_\p{ID_Start}][$\p{ID_Continue}]*\.)*[$_\p{ID_Start}][$\p{ID_Continue}]*$/u;
@@ -118,7 +120,7 @@ function testsAtCursor(tests,symbols,kinds,position) {
 }
 
 function registerJavaContextLaunch(vscode,{java,testing,getMode = ()=>'intellij',temporaryConfigurations = null,
-  selection = null,runs = null}) {
+  selection = null,runs = null,coverage = () => null}) {
   let disposed = false, selecting = false;
   const languageKinds = vscode.SymbolKind;
   // Programs started from a source, without a saved configuration. Different programs run beside each other.
@@ -137,17 +139,22 @@ function registerJavaContextLaunch(vscode,{java,testing,getMode = ()=>'intellij'
     return true;
   }
 
-  // Starts a main class without a saved configuration.
-  async function startSource(folder,{id,name,mainClass,projectName},debug) {
-    const configuration={type:'rocketbrain-java',request:'launch',
+  // Starts a main class without a saved configuration. `mode` is true for the debugger and 'coverage' to see which lines run.
+  async function startSource(folder,{id,name,mainClass,projectName},mode) {
+    const debug=mode === true,configuration={type:'rocketbrain-java',request:'launch',
       name,mainClass,...(projectName && {projectName}),rocketbrainSourceRun:true,...(id && {[OWNER]:id}),
       noDebug:!debug,...(!debug && {internalConsoleOptions:'neverOpen'})};
     if (!await finishEarlier(configuration,debug)) return;
+    if (mode === 'coverage') {
+      const measured=coverage().begin({name,include:coverage().usual(mainClass)});
+      Object.assign(configuration,measured.settings,{vmArgs:[measured.argument],[WINDOW]:{coverage:true}});
+    }
     return vscode.debug.startDebugging(folder,configuration,{noDebug:!debug});
   }
 
   // whole: the file in the editor runs, wherever the caret is, and no configuration is made or chosen.
-  async function context(debug,target,{testOnly=false,whole=false}={}) {
+  async function context(mode,target,{testOnly=false,whole=false}={}) {
+    const debug=mode === true,covered=mode === 'coverage',measured=name=>covered ? {coverage:true,measures:{include:coverage().usual(name)}} : {};
     if (disposed || selecting || getMode() !== 'intellij' || !vscode.workspace.isTrusted) return;
     const editor = vscode.window.activeTextEditor;
     const document = editor?.document;
@@ -187,27 +194,28 @@ function registerJavaContextLaunch(vscode,{java,testing,getMode = ()=>'intellij'
               item.className===target.className && item.methodName===target.methodName &&
               item.line===target.line);
             if (!exact) throw Error('The selected test changed. Refresh Java test discovery and choose its current editor action.');
-            return ()=>testing.run({includeIds:[exact.nativeId],debug});
+            return ()=>testing.run({includeIds:[exact.nativeId],debug,...measured(exact.className)});
           }
           const symbols = await vscode.commands.executeCommand('vscode.executeDocumentSymbolProvider',uri);
           if (!unchanged()) return;
           const types = new Set([languageKinds.Class,languageKinds.Enum,languageKinds.Interface,languageKinds.Struct]);
           if (whole) point = (Array.isArray(symbols) ? symbols : []).find(symbol=>types.has(symbol.kind))?.range?.start || point;
           let known = sourceTests(testing.snapshot().tests,uri);
-          if (!target && likelyTestSource(document,known)) {
+          if ((!target || target.test) && likelyTestSource(document,known)) {
             const state = testing.snapshot().state;
             if (state === 'stale') known = sourceTests((await testing.discover({cancellation})).tests,uri);
             if (!unchanged()) return;
-            const targets = testsAtCursor(known,symbols,languageKinds,point);
+            const first = (Array.isArray(symbols) ? symbols : []).find(symbol=>types.has(symbol.kind)), here = testsAtCursor(known,symbols,languageKinds,point);
+            const targets = here.length || !first || sourceScopes(symbols,languageKinds,point).type ? here : testsAtCursor(known,symbols,languageKinds,first.selectionRange?.start || first.range.start);
             if (targets.length) {
               const choice = targets.length === 1 ? targets[0] : (await vscode.window.showQuickPick(targets.map(item=>({
                 label:item.label || item.methodName || item.className,description:item.framework,item
               })),{title:'Choose Test in Current Java Source'},cancellation))?.item;
-              if (choice && unchanged()) return ()=>testing.run({includeIds:[choice.nativeId],debug});
+              if (choice && unchanged()) return ()=>testing.run({includeIds:[choice.nativeId],debug,...measured(choice.className)});
               return;
             }
           }
-          if (testOnly) throw Error('No discovered Java test matches the current class or method.');
+          if (testOnly || target?.test) throw Error('No discovered Java test matches the current class or method.');
           const mains = await requestLocations(vscode,token=>java.requestWorkspaceCommand('vscode.java.resolveMainMethod',[uri.toString()],token),cancellation);
           if (!unchanged()) return;
           const here = mainAtCursor(mains,symbols,languageKinds,point)
@@ -222,7 +230,7 @@ function registerJavaContextLaunch(vscode,{java,testing,getMode = ()=>'intellij'
           })),{title:'Choose Main Class in Current Java Source'},cancellation))?.item;
           if (!main || !unchanged()) return;
           const name=main.mainClass.split(/[.$/]/u).at(-1);
-          if (whole) return ()=>startSource(folder,{name,mainClass:main.mainClass,projectName:main.projectName},debug);
+          if (whole) return ()=>startSource(folder,{name,mainClass:main.mainClass,projectName:main.projectName},mode);
           // Of several configurations for this class the first one runs.
           const [saved] = java.workbench.listRunConfigurations().filter(configuration=>{
             if (configuration.mainClass !== main.mainClass || configuration.projectName !== main.projectName) return false;
@@ -231,10 +239,10 @@ function registerJavaContextLaunch(vscode,{java,testing,getMode = ()=>'intellij'
           }).sort((a,b)=>String(a.name).localeCompare(String(b.name)));
           if (saved) return async()=>{
             await selection?.used(saved.id);
-            return runs ? runs.runner.run(saved.id,{debug}) : java.workbench.start({configurationId:saved.id,debug});
+            return runs ? runs.runner.run(saved.id,{debug,coverage:covered}) : java.workbench.start({configurationId:saved.id,debug});
           };
           return async()=>{
-            if (!temporaryConfigurations) return startSource(folder,{name,mainClass:main.mainClass,projectName:main.projectName},debug);
+            if (!temporaryConfigurations) return startSource(folder,{name,mainClass:main.mainClass,projectName:main.projectName},mode);
             const projects=java.workbench.getSnapshot?.().projects || [];
             const project=projects.filter(item=>{
               try { const root=fileURLToPath(item.uri); return root===uri.fsPath || localPath(root,uri.fsPath); }
@@ -244,19 +252,39 @@ function registerJavaContextLaunch(vscode,{java,testing,getMode = ()=>'intellij'
               name,mainClass:main.mainClass,projectName:main.projectName || ''});
             await selection?.used(made.id);
             // One that was changed in the dialog runs with its fields.
-            return made.values && runs ? runs.runner.run(made.id,{debug}) : startSource(folder,made,debug);
+            if (made.values && runs) return runs.runner.run(made.id,{debug,coverage:covered});
+            runs?.runner.started?.(made.id,mode);
+            return startSource(folder,made,mode);
           };
         });
       if (start && isCurrent()) return await start();
     } finally { selecting = false; }
   }
 
-  const commands = [[RUN_CONTEXT,false,false],[DEBUG_CONTEXT,true,false],[RUN_TEST_CONTEXT,false,true]].map(([id,debug,testOnly])=>vscode.commands.registerCommand(id,async target=>{
+  const commands = [[RUN_CONTEXT,false,false],[DEBUG_CONTEXT,true,false],[RUN_TEST_CONTEXT,false,true],
+    ...(coverage() ? [[COVERAGE_CONTEXT,'coverage',false]] : [])].map(([id,debug,testOnly])=>vscode.commands.registerCommand(id,async target=>{
     try { return await context(debug,contextTarget(target),{testOnly}); }
     catch (error) { if (!disposed) void vscode.window.showErrorMessage('Rocketbrain Java: '+error.message); }
   }));
   let gutterEditor, gutterRevision = Date.now() * 1024, gutterTimer, gutterCancellation, gutterTargets = new Map();
   const gutterSubscriptions=[];
+  // How the tests of a file ended last, as the arrow of a test shows it. One that failed marks its class, too.
+  const outcomes = document=>{
+    const found = testing.testResults?.outcomes?.(value=>{ try { return path.relative(document.uri.fsPath,fileURLToPath(value)) === ''; } catch { return false; } }) || [];
+    const of = (value,binary)=>value === binary || value.endsWith('.'+binary);
+    return mark=>{
+      const own = found.filter(item=>mark.kind === 'method' ? item.methodName === mark.name && of(item.className,mark.binary) : of(item.className.split('$').slice(0,mark.binary.split('$').length).join('$'),mark.binary));
+      return own.some(item=>item.status === 'failed') ? 'failed' : own.some(item=>item.status === 'passed') ? 'passed' : undefined;
+    };
+  };
+  // The arrows of the tests come from the text alone: they stand there before the tests were ever looked for.
+  const testArrows = (document,source)=>{
+    const marks = sourceTestMarks(source), state = marks?.length && outcomes(document);
+    return marks?.map(mark=>{
+      const point = document.positionAt(mark.at), last = state(mark);
+      return {point,arrow:{line:point.line,label:mark.kind === 'class' ? mark.name : mark.name+'()',...(mark.kind === 'class' && {suite:true}),...(last && {state:last})}};
+    });
+  };
   const sendGutterTargets = async (uri,targets,revision) => {
     if (uri?.scheme !== 'file') return false;
     try { return await vscode.commands.executeCommand(GUTTER_TARGETS,{uri:uri.toString(),targets,revision})===true; }
@@ -278,10 +306,18 @@ function registerJavaContextLaunch(vscode,{java,testing,getMode = ()=>'intellij'
     const none=async()=>{ gutterTargets=new Map(); return sendGutterTargets(uri,[],revision); };
     if (!kept && !(await none()) || revision!==gutterRevision) return;
     if (!vscode.workspace.isTrusted || getMode()!=='intellij' || document.languageId!=='java' ||
-      !localUri(uri) || !vscode.workspace.getWorkspaceFolder(uri) || document.isClosed ||
-      /[\\/]src[\\/](?:test|integrationTest|integration-test|it)[\\/]/iu.test(uri.fsPath)) { if (kept) await none(); return; }
-    const offsets=mainCodeLensOffsets(document.getText());
-    if (!offsets.length) { if (kept) await none(); return; }
+      !localUri(uri) || !vscode.workspace.getWorkspaceFolder(uri) || document.isClosed) { if (kept) await none(); return; }
+    const source=document.getText(),tests=testArrows(document,source);
+    // Nothing is known about a text that is just being typed.
+    if (!tests && kept && source.length<=MAX_SOURCE) return;
+    const offsets=/[\\/]src[\\/](?:test|integrationTest|integration-test|it)[\\/]/iu.test(uri.fsPath) ? [] : mainCodeLensOffsets(source);
+    const nextTargets=new Map((tests || []).map(({point,arrow})=>[point.line,{uri:uri.toString(),version,line:point.line,character:point.character,test:true,arrow}]));
+    const arrows=()=>[...nextTargets.values()].map(target=>target.arrow).sort((a,b)=>a.line-b.line);
+    if (!offsets.length) {
+      if (!nextTargets.size) { if (kept) await none(); return; }
+      if (await sendGutterTargets(uri,arrows(),revision) && !disposed && revision===gutterRevision) gutterTargets=nextTargets;
+      return;
+    }
     const cancellation=new vscode.CancellationTokenSource();
     gutterCancellation=cancellation;
     try {
@@ -291,18 +327,18 @@ function registerJavaContextLaunch(vscode,{java,testing,getMode = ()=>'intellij'
         'vscode.java.resolveMainMethod',[uri.toString()],token),cancellation.token);
       if (disposed || revision!==gutterRevision || cancellation.token.isCancellationRequested ||
         vscode.window.activeTextEditor!==editor || document.isClosed || getMode()!=='intellij') return;
-      const confirmed=[], nextTargets=new Map();
       for (const offset of offsets) {
         const point=document.positionAt(offset);
         const main=mains?.find(item=>contains(item.range,point) && typeof item.mainClass==='string' &&
           JAVA_TYPE.test(item.mainClass));
         if (!main || nextTargets.has(point.line)) continue;
-        const target={uri:uri.toString(),version:document.version,line:point.line,character:point.character};
-        const label=main.mainClass.split(/[.$/]/u).at(-1)+'.main()';
-        nextTargets.set(point.line,target);
-        confirmed.push({line:point.line,label,point});
+        const name=main.mainClass.split(/[.$/]/u).at(-1),label=name+'.main()',target={uri:uri.toString(),version:document.version,line:point.line,character:point.character};
+        nextTargets.set(point.line,{...target,arrow:{line:point.line,label}});
+        // The class of the method has the same arrow.
+        const place=classPlace(source,name,offset),line=place === undefined ? point.line : document.positionAt(place).line;
+        if (!nextTargets.has(line)) nextTargets.set(line,{...target,arrow:{line,label}});
       }
-      if (await sendGutterTargets(uri,confirmed.map(({line,label})=>({line,label})),revision) &&
+      if (await sendGutterTargets(uri,arrows(),revision) &&
         !disposed && revision===gutterRevision && vscode.window.activeTextEditor===editor &&
         document.version===version && getMode()==='intellij') {
         gutterTargets=nextTargets;
@@ -322,11 +358,11 @@ function registerJavaContextLaunch(vscode,{java,testing,getMode = ()=>'intellij'
     const editor=vscode.window.activeTextEditor;
     if (disposed || editor!==gutterEditor || !payload || typeof payload!=='object' ||
       payload.uri!==editor?.document?.uri?.toString() || !Number.isInteger(payload.line) ||
-      typeof payload.debug!=='boolean') return;
+      typeof payload.debug!=='boolean' && payload.debug!=='coverage') return;
     let target=gutterTargets.get(payload.line);
     if (target && target.version!==editor.document.version) { await refreshGutter(); target=gutterTargets.get(payload.line); }
     if (!target || target.version!==editor.document.version) {
-      void vscode.window.showInformationMessage('The Java main method changed. Wait for the editor run icon to refresh.');
+      void vscode.window.showInformationMessage('The Java source changed. Wait for the editor run icon to refresh.');
       return;
     }
     try { return await context(payload.debug,target); }
@@ -339,7 +375,8 @@ function registerJavaContextLaunch(vscode,{java,testing,getMode = ()=>'intellij'
     });
     const trust=vscode.workspace.onDidGrantWorkspaceTrust?.(()=>scheduleGutter());
     const imported=java.workbench?.onDidChange?.(()=>scheduleGutter(200));
-    for (const listener of [opened,changed,trust,imported]) if (listener) gutterSubscriptions.push(listener);
+    const ended=testing.testResults?.subscribe?.(()=>{ if ([...gutterTargets.values()].some(target=>target.test)) scheduleGutter(200); });
+    for (const listener of [opened,changed,trust,imported,ended]) if (listener) gutterSubscriptions.push(listener);
     scheduleGutter();
   }
   const lenses = vscode.languages?.registerCodeLensProvider?.({language:'java',scheme:'file'}, {
@@ -390,17 +427,23 @@ function registerJavaContextLaunch(vscode,{java,testing,getMode = ()=>'intellij'
       const source=document.getText();
       return source.length <= MAX_SOURCE && mainCodeLensOffsets(source).length ? fileClass(source,document.uri.fsPath) : undefined;
     },
-    async current(debug) {
-      try { return await context(debug,undefined,{whole:true}); }
+    // The tests of that file: what the run rows name at each line. The first one stands for a line outside every class.
+    tests(document) {
+      if (document?.languageId !== 'java' || document.uri.scheme !== 'file') return undefined;
+      const marks=sourceTestMarks(document.getText());
+      return marks?.length ? marks.map(mark=>({name:mark.kind === 'class' ? mark.name : mark.name+'()',from:document.positionAt(mark.from).line,to:document.positionAt(mark.to).line})) : undefined;
+    },
+    async current(mode) {
+      try { return await context(mode,undefined,{whole:true}); }
       catch (error) { if (!disposed) void vscode.window.showErrorMessage('Rocketbrain Java: '+error.message); }
     },
     // Starts a configuration that was made by running a program from its source.
-    async start(row,debug) {
+    async start(row,mode) {
       if (disposed || !vscode.workspace.isTrusted) return;
       await vscode.workspace.saveAll?.(false);
       await java.start();
       const root=vscode.Uri.parse(row.projectUri);
-      return startSource(vscode.workspace.getWorkspaceFolder(root),row,debug);
+      return startSource(vscode.workspace.getWorkspaceFolder(root),row,mode);
     },dispose() {
     disposed = true;
     clearTimeout(gutterTimer);
@@ -411,5 +454,5 @@ function registerJavaContextLaunch(vscode,{java,testing,getMode = ()=>'intellij'
   }};
 }
 
-module.exports = {RUN_CONTEXT,DEBUG_CONTEXT,RUN_TEST_CONTEXT,GUTTER_LAUNCH,GUTTER_TARGETS,
+module.exports = {RUN_CONTEXT,DEBUG_CONTEXT,COVERAGE_CONTEXT,RUN_TEST_CONTEXT,GUTTER_LAUNCH,GUTTER_TARGETS,
   annotatedTests,fileClass,mainAtCursor,mainCodeLensOffsets,sourceScopes,testsAtCursor,registerJavaContextLaunch};

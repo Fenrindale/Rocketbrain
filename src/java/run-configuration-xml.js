@@ -124,6 +124,25 @@ function writeMain(node, values, at) {
   setChild(node, 'classpathModifications', values.changeClasspath && values.classpath.length ? element('classpathModifications', {},
     values.classpath.map(item => element('entry', { ...(item.exclude && { exclude: 'true' }), path: folded(item.path, at) }))) : undefined);
 }
+// The classes a configuration measures; the ones it leaves out say so.
+const coverageOf = node => node.children.find(item => item.name === 'extension' && item.attributes.name === 'coverage');
+function readCoverage(node) {
+  const rows = { coverageInclude: [], coverageExclude: [] };
+  for (const item of coverageOf(node)?.children ?? []) {
+    const name = item.name === 'pattern' && option(item, 'PATTERN');
+    if (name) rows[truth(option(item, 'INCLUDE'), true) ? 'coverageInclude' : 'coverageExclude'].push({ name, enabled: truth(option(item, 'ENABLED'), true) });
+  }
+  return rows;
+}
+function writeCoverage(node, { coverageInclude, coverageExclude }) {
+  const plain = rows => JSON.stringify(rows.map(({ name, enabled }) => [name, enabled])), before = readCoverage(node);
+  if (plain(before.coverageInclude) === plain(coverageInclude) && plain(before.coverageExclude) === plain(coverageExclude)) return;
+  const old = coverageOf(node), rows = [...coverageInclude.map(item => [item, true]), ...coverageExclude.map(item => [item, false])].map(([item, include]) =>
+    element('pattern', {}, [value('PATTERN', item.name), value('ENABLED', item.enabled), ...include ? [] : [value('INCLUDE', false)]]));
+  const kept = old?.children.filter(item => item.name !== 'pattern') ?? [];
+  if (old) { if (rows.length || kept.length) old.children = [...rows, ...kept]; else node.children.splice(node.children.indexOf(old), 1); }
+  else if (rows.length) node.children.push(element('extension', { name: 'coverage' }, rows));
+}
 const words = text => { try { return Model.split(text); } catch { return text.split(/\s+/u).filter(Boolean); } };
 
 const tests = type => ({
@@ -303,7 +322,7 @@ function readFile(source, at) {
     const { attributes: a } = node, type = typeOf(a.type), output = child(node, 'output_file')?.attributes;
     if (a.default === 'true' || !a.name) continue;
     if (!type) { unknown.push(a.name); continue; }
-    const values = Model.shape(type, { ...CODECS[type].read(node, at), allowMultiple: a.singleton === 'false', showSettings: a.editBeforeRun === 'true',
+    const values = Model.shape(type, { ...CODECS[type].read(node, at), ...readCoverage(node), allowMultiple: a.singleton === 'false', showSettings: a.editBeforeRun === 'true',
       activate: a.activateToolWindowBeforeRun !== 'false', focus: a.focusToolWindowBeforeRun === 'true', showStdout: a.show_console_on_std_out === 'true',
       showStderr: a.show_console_on_std_err === 'true', saveOutput: output?.is_save === 'true', outputFile: unfolded(output?.path, at), ...(child(node, 'method') && { steps: readSteps(node, at) }) });
     rows.push({ type, name: a.name, folder: a.folderName ?? '', values });
@@ -325,7 +344,8 @@ function writeFile(row, at, old) {
   for (const [name, text, usual] of [['folderName', row.folder || '', ''], ['singleton', values.allowMultiple ? 'false' : '', ''], ['editBeforeRun', values.showSettings, false], ['activateToolWindowBeforeRun', values.activate, true],
     ['focusToolWindowBeforeRun', values.focus, false], ['show_console_on_std_out', values.showStdout, false], ['show_console_on_std_err', values.showStderr, false]]) setAttribute(node, name, text, usual);
   setChild(node, 'output_file', values.saveOutput || values.outputFile ? element('output_file', { path: folded(values.outputFile, at), is_save: String(values.saveOutput) }) : undefined);
-  CODECS[row.type].write(node, values, at); writeSteps(node, values.steps, at);
+  CODECS[row.type].write(node, values, at); if (values.coverageInclude) writeCoverage(node, values);
+  writeSteps(node, values.steps, at);
   return write(root);
 }
 

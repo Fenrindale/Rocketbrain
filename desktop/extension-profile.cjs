@@ -119,8 +119,13 @@ function applyDesktopExtensionProfile(manifest) {
     ];
   }
   // The workbench draws the Hierarchy window; outside the desktop app there is a tree of the editor's own.
-  contributions.viewsContainers.secondarySidebar = [{ id: 'rocketbrain-hierarchy', title: 'Hierarchy', icon: 'media/rocketbrain.svg' }];
+  contributions.viewsContainers.secondarySidebar = [{ id: 'rocketbrain-hierarchy', title: 'Hierarchy', icon: 'media/rocketbrain.svg' },
+    { id: 'rocketbrain-coverage', title: 'Coverage', icon: 'media/rocketbrain.svg' }];
   contributions.views['rocketbrain-hierarchy'] = [{ id: 'rocketbrain.java.hierarchy', name: 'Hierarchy', when: 'rocketbrain.workspaceMode != datagrip' }];
+  // It draws the coverage, and the programs that ran with it, too.
+  contributions.views['rocketbrain-coverage'] = [{ id: 'rocketbrain.java.coverage', name: 'Coverage', when: 'rocketbrain.workspaceMode != datagrip' }];
+  contributions.viewsContainers.panel = [...contributions.viewsContainers.panel.filter(item => item.id !== 'rocketbrain-java-cover'), { id: 'rocketbrain-java-cover', title: 'Cover', icon: 'media/rocketbrain.svg' }];
+  contributions.views['rocketbrain-java-cover'] = [{ id: 'rocketbrain.java.coverTool', name: 'Cover', when: 'rocketbrain.workspaceMode == intellij' }];
   contributions.keybindings = (contributions.keybindings || []).filter(desktopKeybinding);
   contributions.menus = Object.fromEntries(Object.entries(contributions.menus || {})
     .map(([id, entries]) => [id, entries.flatMap(desktopMenuEntry).filter(findResultsEntry).flatMap(entry => id === 'view/title' ? databaseExplorerTitle(entry) : [entry])])

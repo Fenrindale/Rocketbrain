@@ -381,6 +381,7 @@ const newBindings = [
   ['ctrl+alt+p', 'rocketbrain.java.introduceParameter', javaRefactoring],
   ['ctrl+alt+shift+p', 'rocketbrain.java.introduceFunctionalParameter', javaRefactoring],
   ['ctrl+shift+f6', 'rocketbrain.java.typeMigration', javaRefactoring],
+  ['ctrl+alt+f6', 'rocketbrain.desktop.coverage.manage', 'rocketbrain.workspaceMode == intellij && isWorkspaceTrusted'],
   ['f6', 'rocketbrain.java.moveSelected', javaRefactoring],
   ['f6', 'rocketbrain.sql.moveFile', editor + ' && ' + databaseMode + ' && isWorkspaceTrusted && resourceScheme == file'],
   ['f6', 'rocketbrain.desktop.moveSelectedFile', databaseWorkspace + ' && filesExplorerFocus && foldersViewVisible && listFocus && !inputFocus && !explorerResourceIsFolder && resourceScheme == file'],

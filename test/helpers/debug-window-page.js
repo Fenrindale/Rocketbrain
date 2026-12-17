@@ -25,7 +25,7 @@ async function openDebugWindows(page, { css = '', state = null, width = 1303, he
   await page.setViewportSize({ width, height });
   await page.setContent(`<!doctype html><style>${styles}${colors}\nbody{margin:0}.monaco-workbench{position:relative;width:100vw;height:100vh;font-family:"Segoe UI",sans-serif;font-size:13px;color:var(--vscode-foreground);background:var(--vscode-editor-background)}
 .codicon{display:inline-block;width:16px;height:16px}.part{position:absolute;inset:0;display:flex;flex-direction:column}.part>.composite.title{display:flex;align-items:center;height:40px}.title-label{padding:0 12px;font-weight:600}.pane{flex:1;min-height:0;display:flex;flex-direction:column}.pane-body{flex:1;min-height:0;overflow:hidden}${css}</style>
-<div class="monaco-workbench rb-workbench vs-dark"><div class="part"><div class="composite title"><div class="title-label">${kind === 'run' ? 'Run' : 'Debug'}</div><button class="rb-tool-header-options">⋮</button></div><div class="pane"><div class="pane-body"></div></div></div></div>`);
+<div class="monaco-workbench rb-workbench vs-dark"><div class="part"><div class="composite title"><div class="title-label">${kind === 'run' ? 'Run' : kind === 'cover' ? 'Cover' : 'Debug'}</div><button class="rb-tool-header-options">⋮</button></div><div class="pane"><div class="pane-body"></div></div></div></div>`);
   await page.addScriptTag({ content: await windowBundle() });
   await page.evaluate(({ state, kind, answers }) => {
     const root = document.querySelector('.monaco-workbench'), maker = dbg.createDebugger((...args) => window.outside(...args));

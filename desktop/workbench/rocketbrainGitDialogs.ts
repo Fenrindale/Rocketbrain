@@ -20,6 +20,8 @@ export interface GitTreeRow {
 	parts?: { text: string; color: string }[]; arrow?: boolean; gap?: boolean; rows?: GitTreeRow[]; data?: unknown;
 	// The text in parts of their own look, and a class of the row.
 	pieces?: readonly { text: string; className?: string }[]; className?: string;
+	/** False for a row without a box in a tree with boxes. */
+	check?: boolean;
 }
 export const gitPart = <K extends keyof HTMLElementTagNameMap>(document: Document, tag: K, className = '', text = ''): HTMLElementTagNameMap[K] => {
 	const element = elementDocument(document).createElement(tag);
@@ -135,7 +137,7 @@ export function createGitTree(document: Document, options: {
 			const twisty = gitPart(document, 'span', 'rb-gitw-twisty');
 			if (row.rows) { twisty.classList.add('codicon', closed.has(row.key) ? 'codicon-chevron-right' : 'codicon-chevron-down'); line.setAttribute('aria-expanded', String(!closed.has(row.key))); }
 			line.append(twisty);
-			if (options.checks) {
+			if (options.checks && row.check !== false) {
 				const box = gitPart(document, 'input', 'rb-gitw-check');
 				box.type = 'checkbox'; box.tabIndex = -1; box.checked = checked.has(row.key); box.setAttribute('aria-label', row.text);
 				box.addEventListener('change', () => { if (box.checked) checked.add(row.key); else checked.delete(row.key); options.check?.(); });
@@ -215,7 +217,7 @@ export function createGitTree(document: Document, options: {
 		else if (event.key === 'ArrowRight' && current?.row.rows) { if (closed.has(current.row.key)) void toggle(current.row, true); else go(index + 1); }
 		else if (event.key === 'ArrowLeft' && current) { if (current.row.rows && !closed.has(current.row.key)) void toggle(current.row, false); else if (current.parent) pick(current.parent.key); }
 		else if (event.key === 'Enter' && current) { if (current.row.rows) void toggle(current.row); else options.open?.(current.row); }
-		else if (event.key === ' ' && options.checks && current) { if (!checked.delete(current.row.key)) checked.add(current.row.key); draw(); options.check?.(); }
+		else if (event.key === ' ' && options.checks && current && current.row.check !== false) { if (!checked.delete(current.row.key)) checked.add(current.row.key); draw(); options.check?.(); }
 		else if (event.key === 'ContextMenu' && current && options.menu) { const box = node.querySelector(`[data-key="${CSS.escape(lead)}"]`)!.getBoundingClientRect(); options.menu(picked(), { x: box.left + 40, y: box.bottom }); }
 		else return;
 		event.preventDefault(); event.stopPropagation();

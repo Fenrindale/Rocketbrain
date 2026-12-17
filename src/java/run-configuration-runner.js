@@ -14,11 +14,13 @@ const { buildBefore } = require('./build-window');
 // Starts a run configuration of any kind: first what stands before the launch, then the program with the fields of the
 // configuration, its macros replaced by what they stand for now.
 
+// The kinds of configurations whose coverage can be measured.
+const COVERED = ['application', 'spring-boot', 'junit', 'testng'];
 const fail = message => Object.assign(Error(message), { code: 'ROCKETBRAIN_RUN_CONFIGURATION' });
 const java = process.platform === 'win32' ? 'java.exe' : 'java';
 const build = (java, request) => java.executeWorkspaceCommand('vscode.java.buildWorkspace', JSON.stringify(request));
 
-function createRunConfigurationRunner(vscode, { store, java: engine, workbench, processes, testing = () => null, temporaryStart = null, artifacts = null, output = null, databaseScripts = () => null }) {
+function createRunConfigurationRunner(vscode, { store, java: engine, workbench, processes, testing = () => null, temporaryStart = null, artifacts = null, output = null, databaseScripts = () => null, coverage = () => null }) {
   const active = new Map(), endings = new Map();
   // How a program of the Java debugger ends is told by its session, which may be over before anybody asks.
   const ending = id => {
@@ -62,6 +64,9 @@ function createRunConfigurationRunner(vscode, { store, java: engine, workbench, 
   const inFolder = (file, folder) => file ? path.resolve(folder ?? '', file) : '';
   const consoleOptions = (values, folder) => ({ ...(values.parentEnv === false && { inherit: false }), ...(values.redirect && values.input && { input: inFolder(values.input, folder) }),
     ...(values.saveOutput && values.outputFile && { saveTo: inFolder(values.outputFile, folder) }) });
+  const measures = values => ({ include: values.coverageInclude, exclude: values.coverageExclude }), lastModes = new Map();
+  // The way a configuration was started last is the one its window offers first.
+  const started = (id, mode) => { lastModes.set(id, mode === 'coverage' ? 'coverage' : mode ? 'debug' : 'run'); };
   const windowOptions = values => ({ activate: values.activate, focus: values.focus, stdout: values.showStdout, stderr: values.showStderr });
 
   // Started again, a configuration ends the run before it, unless it may run beside itself.
@@ -112,7 +117,7 @@ function createRunConfigurationRunner(vscode, { store, java: engine, workbench, 
     return { cwd: values.workingDirectory, ...line, env: { ...Commands.javaEnvironment(home), ...line.env, ...values.env } };
   }
 
-  async function program(row, values, debug, context) {
+  async function program(row, values, debug, context, covered) {
     const spring = row.type === 'spring-boot', vmArgs = Model.split(values.vmArgs), project = context.project, jre = values.jre || project?.jdk;
     if (spring) {
       if (!values.noOptimization && !vmArgs.some(value => value.startsWith('-XX:TieredStopAtLevel'))) vmArgs.unshift('-XX:TieredStopAtLevel=1');
@@ -120,11 +125,12 @@ function createRunConfigurationRunner(vscode, { store, java: engine, workbench, 
       if (values.hideBanner) vmArgs.push('-Dspring.main.banner-mode=OFF');
     }
     const cwd = values.workingDirectory ? path.resolve(context.root ?? '', values.workingDirectory) : project?.root, names = (values.profiles ?? '').split(',').map(item => item.trim()).filter(Boolean);
-    const changes = values.changeClasspath ? values.classpath : [];
+    const changes = values.changeClasspath ? values.classpath : [], measured = covered ? coverage().begin({ name: row.name, ...measures(values) }) : undefined;
+    if (measured) vmArgs.unshift(measured.argument);
     const started = await workbench.start({ ...(row.temporary ? { record: { id: row.id, name: row.name, projectUri: values.projectUri, mainClass: values.mainClass, projectName: values.projectName, javaHome: jre } } : { configurationId: row.id }),
       debug, prepared: true, parallel: values.allowMultiple, launch: { javaHome: jre && ownJava(jre), args: Model.split(values.args), vmArgs, env: values.env, cwd,
         spring: spring ? { profiles: names, profileSource: names.length ? values.profileSource : null, properties: values.properties.filter(item => item.enabled).map(item => ({ key: item.key, value: item.value, source: values.profileSource })) } : null,
-        settings: { rocketbrainBuild: 'none', [OWNER]: row.id, [WINDOW]: windowOptions(values), [LAUNCH_OPTIONS]: consoleOptions(values, cwd), ...(values.shorten && { shortenCommandLine: values.shorten }),
+        settings: { rocketbrainBuild: 'none', [OWNER]: row.id, [WINDOW]: { ...windowOptions(values), ...measured && { coverage: true } }, ...measured?.settings, [LAUNCH_OPTIONS]: consoleOptions(values, cwd), ...(values.shorten && { shortenCommandLine: values.shorten }),
           ...((changes.length || values.noModulePath) && { rocketbrainClasspath: { changes, noModulePath: values.noModulePath } }) } } });
     return started && { ...started, finished: ending(started.sessionId).finished };
   }
@@ -149,7 +155,7 @@ function createRunConfigurationRunner(vscode, { store, java: engine, workbench, 
     return { finished: found ? ending(found.id).finished : Promise.resolve(undefined) };
   }
 
-  async function tests(row, values, debug) {
+  async function tests(row, values, debug, covered) {
     const engineTests = testing();
     if (!engineTests?.snapshot || !engineTests.run) throw fail('The Java test engine is unavailable.');
     if (engineTests.snapshot().state !== 'ready') await engineTests.discover();
@@ -161,7 +167,7 @@ function createRunConfigurationRunner(vscode, { store, java: engine, workbench, 
       values.testKind === 'class' && item.className === values.className || values.testKind === 'method' && item.className === values.className && item.methodName === values.methodName));
     const ids = new Set(matches.map(item => item.id)), targets = [...new Set(matches.filter(item => !ids.has(item.parentId)).map(item => item.nativeId))];
     if (!targets.length) throw fail('No tests were found.');
-    const started = engineTests.run({ includeIds: targets, debug, name: row.name, owner: row.id, jvmArgs: Model.split(values.vmArgs), env: values.env, inheritEnv: values.parentEnv, workingDirectory: values.workingDirectory || undefined });
+    const started = engineTests.run({ includeIds: targets, debug, ...covered && { coverage: true, measures: measures(values) }, name: row.name, owner: row.id, jvmArgs: Model.split(values.vmArgs), env: values.env, inheritEnv: values.parentEnv, workingDirectory: values.workingDirectory || undefined });
     // The tests go on while the caller is told that they run.
     return { finished: started.then(result => (result?.projects ?? []).some(item => item.summary?.testsFailed || item.summary?.containersFailed) ? 1 : 0) };
   }
@@ -183,17 +189,18 @@ function createRunConfigurationRunner(vscode, { store, java: engine, workbench, 
       task: ({ write, signal }) => scripts.run({ targets: values.targets, scriptMode: values.scriptMode, scriptText: values.scriptText, files: values.files, write, signal }) });
   }
 
-  async function launch(row, debug, trail) {
+  async function launch(row, debug, trail, covered) {
     const { values } = row, project = workbench.getSnapshot().projects.find(item => item.uri === values.projectUri), context = { ...macroContext(vscode, { root: store.root(), project, jdk: values.jre }), project };
     const trouble = Model.problem(row.type, row.name, values, { projects: store.projects(), configurations: store.list(), exists: fs.existsSync });
     if (trouble) throw fail(`${row.name}: ${trouble}`);
     if (debug && !['application', 'spring-boot', 'junit', 'testng', 'jar', 'remote', 'compound'].includes(row.type)) throw fail(`${row.name} runs, but cannot be debugged.`);
+    if (covered && (!coverage() || !COVERED.includes(row.type))) throw fail(`${row.name} runs, but its coverage cannot be measured.`);
     const ready = await expanded(values, context);
     await vscode.workspace.saveAll?.(false);
     for (const step of values.steps) if (!await before(step, row, context, [...trail, row.id])) { output?.appendLine?.(`${row.name} was not started: the step before it did not succeed.`); return undefined; }
     trusted();
-    if (row.type === 'application' || row.type === 'spring-boot') return program(row, ready, debug, context);
-    if (row.type === 'junit' || row.type === 'testng') return tests(row, ready, debug);
+    if (row.type === 'application' || row.type === 'spring-boot') return program(row, ready, debug, context, covered);
+    if (row.type === 'junit' || row.type === 'testng') return tests(row, ready, debug, covered);
     if (['maven', 'gradle', 'npm'].includes(row.type)) return runProcess(row, ready, command(row.type, ready));
     if (row.type === 'jar') return jar(row, ready, debug, context);
     if (row.type === 'shell') return shell(row, ready);
@@ -206,19 +213,20 @@ function createRunConfigurationRunner(vscode, { store, java: engine, workbench, 
     for (const id of values.configurations) { const next = await run(id, { debug, trail: [...trail, row.id] }); if (next) started.push(next); }
     return started.length ? { finished: Promise.all(started.map(item => item.finished)).then(codes => codes.find(code => code) ?? 0) } : undefined;
   }
-  async function run(id, { debug = false, trail = [], asked = false } = {}) {
+  async function run(id, { debug = false, coverage: covered = false, trail = [], asked = false } = {}) {
     trusted();
     if (trail.includes(id)) throw fail('A configuration cannot run itself.');
     const row = await store.read(id);
     if (!row) throw fail('This run configuration no longer exists.');
-    if (row.values.showSettings && !asked) { await vscode.commands.executeCommand('rocketbrain.desktop.runConfigurationsDialog', { selectedId: id, run: true, debug }); return undefined; }
+    if (COVERED.includes(row.type)) started(id, covered ? 'coverage' : debug);
+    if (row.values.showSettings && !asked) { await vscode.commands.executeCommand('rocketbrain.desktop.runConfigurationsDialog', { selectedId: id, run: true, debug, ...covered && { coverage: true } }); return undefined; }
     // One made from its source and never changed starts the way it was made.
-    if (row.temporary && temporaryStart && !temporaryStart.changed(id)) { const ok = await temporaryStart.start(id, debug); return ok ? { configurationId: id, debug, finished: Promise.resolve(undefined) } : undefined; }
+    if (row.temporary && temporaryStart && !temporaryStart.changed(id)) { const ok = await temporaryStart.start(id, covered ? 'coverage' : debug); return ok ? { configurationId: id, debug, finished: Promise.resolve(undefined) } : undefined; }
     const on = debug || row.type === 'remote';
-    try { const started = await launch(row, on, trail); return started && { configurationId: id, debug: on, state: 'running', ...started }; }
+    try { const started = await launch(row, on, trail, covered); return started && { configurationId: id, debug: on, state: 'running', ...started }; }
     catch (error) { if (error instanceof Cancelled) return undefined; throw error; }
   }
-  return { run, dispose() { for (const item of subscriptions) item.dispose(); } };
+  return { run, started, lastMode: id => lastModes.get(id), dispose() { for (const item of subscriptions) item.dispose(); } };
 }
 
-module.exports = { createRunConfigurationRunner };
+module.exports = { COVERED, createRunConfigurationRunner };

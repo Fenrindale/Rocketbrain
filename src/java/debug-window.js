@@ -66,13 +66,13 @@ function registerJavaDebugWindow(vscode, { java, workbench, debugTools, output, 
   // The workbench fills both windows; their views only need to exist.
   const empty = { getTreeItem: item => item, getChildren: () => [] };
   const subscriptions = [
-    ...['run', 'debug'].flatMap(kind => vscode.window.registerTreeDataProvider?.(`rocketbrain.java.${kind}Tool`, empty) ?? []),
+    ...['run', 'debug', 'cover'].flatMap(kind => vscode.window.registerTreeDataProvider?.(`rocketbrain.java.${kind}Tool`, empty) ?? []),
     vscode.debug.onDidStartDebugSession(remember),
     run('configuration', sessionId => { const found = configuration(sessionId); return found && { id: found.id, name: found.name }; }),
-    run('rerun', async ({ session, debug } = {}) => {
+    run('rerun', async ({ session, debug, coverage } = {}) => {
       const found = configuration(session);
       if (!found) return false;
-      if (runs()) void runs().runner.run(found.id, { debug: debug === true }).catch(error => vscode.window.showErrorMessage(error.message));
+      if (runs()) void runs().runner.run(found.id, { debug: debug === true, ...coverage === true && { coverage: true } }).catch(error => vscode.window.showErrorMessage(error.message));
       else await vscode.commands.executeCommand(`rocketbrain.java.workbench.${debug ? 'debug' : 'run'}`, { id: found.id });
       return true;
     }),

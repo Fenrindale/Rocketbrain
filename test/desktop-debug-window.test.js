@@ -190,6 +190,13 @@ test('several programs, closing a tab that runs, and Run beside Debug', browser,
   await page.evaluate(() => { maker.start('Debugged'); }); await settle(); assert.deepEqual([await tabs(), calls.filter(call => call[0] === 'show').at(-1)], [['One'], ['show', 'debug']]);
 }));
 
+test('programs that run with coverage have a window of their own', browser, () => withWindows({ kind: 'cover' }, async ({ page, calls, texts, settle }) => {
+  assert.equal(await page.innerText('.rb-dbg-nothing'), 'Nothing has run with coverage yet');
+  await page.evaluate(() => { maker.start('One', { run: true }); maker.start('Two', { run: true, window: { coverage: true } }); }); await settle();
+  assert.deepEqual([await texts('.rb-dbg-run-tabs .rb-terminal-tab-label'), await page.evaluate(() => windows.running.map(run => [run.name, run.kind]).sort()), calls.filter(call => call[0] === 'show')], [['Two'], [['One', 'run'], ['Two', 'cover']], [['show', 'run'], ['show', 'cover']]]);
+  await page.click('.rb-dbg-button[aria-label="Rerun"]'); assert.deepEqual(calls.at(-1), ['rerun', 'Two', 'cover']);
+}));
+
 test('each comparison link in the console of a suite opens the values of its own test', browser, () => withWindows({ kind: 'run' }, async ({ page, calls, texts, settle }) => {
   await page.evaluate(() => {
     const node = (id, parentId, kind, label, more = {}) => ({ id, parentId, kind, label, status: 'failed', durationMs: 1, output: '', failure: null, order: Number(id.slice(1)), ...more });

@@ -18,7 +18,7 @@ export interface RecentFilesRequest {
 
 // The tool windows of Recent Files and of the Switcher. The ones with a question mark are there only while their button is.
 export const recentToolNames: Readonly<Record<'java' | 'database', readonly string[]>> = {
-	java: ['Commit', 'Project', 'Agent Sessions', 'Find?', 'Terminal', 'Run?', 'Debug?', 'Build?', 'Problems', 'Structure', 'Services', 'Version Control', 'Bookmarks', 'Coverage', 'Endpoints', 'Gradle?', 'Hierarchy?', 'Maven?', 'Notifications', 'TODO'],
+	java: ['Commit', 'Project', 'Agent Sessions', 'Find?', 'Terminal', 'Run?', 'Debug?', 'Cover?', 'Build?', 'Problems', 'Structure', 'Services', 'Version Control', 'Bookmarks', 'Coverage', 'Endpoints', 'Gradle?', 'Hierarchy?', 'Maven?', 'Notifications', 'TODO'],
 	database: ['Commit', 'Database Explorer', 'Agent Sessions', 'Find?', 'Files', 'Terminal', 'Problems', 'Structure', 'Database Output', 'Version Control', 'Bookmarks', 'Coverage', 'Database Changes', 'Run?', 'Debug?', 'Services?', 'Notifications', 'TODO'],
 };
 

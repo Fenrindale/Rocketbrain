@@ -12,7 +12,7 @@ const FILE_LIMIT = 1024 * 1024;
 
 // What the Run/Debug Configurations dialog works with. The dialog keeps its drafts itself; here they are checked and stored, and
 // here is what can be chosen in its fields.
-function registerRunConfigurationDialog(vscode, { store, runner = () => null, workbench, sdks = () => [], selection = null, testing = () => null, changed = () => {}, failed = () => {}, databaseScripts = () => null }) {
+function registerRunConfigurationDialog(vscode, { store, runner = () => null, workbench, sdks = () => [], selection = null, testing = () => null, changed = () => {}, failed = () => {}, databaseScripts = () => null, coverage = () => null }) {
   let session;
   const folder = uri => { try { return fileURLToPath(uri); } catch { return ''; } };
   const projects = () => store.projects().map(({ uri, name, tool, jdk, root, buildOnly }) => ({ uri, name, tool, jdk: jdk || null, root: root || folder(uri), buildOnly: buildOnly === true }));
@@ -51,6 +51,7 @@ function registerRunConfigurationDialog(vscode, { store, runner = () => null, wo
       const classes = Object.keys(methods).sort((a, b) => a.localeCompare(b));
       return { classes, methods, packages: [...new Set(classes.map(name => name.split('.').slice(0, -1).join('.')).filter(Boolean))] };
     },
+    coverageNames: () => coverage()?.names() ?? { classes: [], packages: [] },
     scripts({ packageJson }) {
       if (typeof packageJson !== 'string' || path.basename(packageJson) !== 'package.json' || !(fs.statSync(packageJson, { throwIfNoEntry: false })?.size < FILE_LIMIT)) return [];
       try { return Object.keys(JSON.parse(fs.readFileSync(packageJson, 'utf8')).scripts ?? {}); } catch { return []; }
@@ -79,11 +80,11 @@ function registerRunConfigurationDialog(vscode, { store, runner = () => null, wo
     },
     // File > New Projects Setup > Run Configuration Templates…: kept for all projects, not for this one.
     async newProjectTemplates({ templates }) { await store.applyNewProjects(templates); return true; },
-    async run({ id, debug }) {
+    async run({ id, debug, coverage }) {
       trusted();
       await selection?.used(id);
       // The dialog closes; the steps before the launch may take long.
-      void Promise.resolve(runner()?.run(id, { debug: debug === true, asked: true })).catch(failed);
+      void Promise.resolve(runner()?.run(id, { debug: debug === true, ...coverage === true && { coverage: true }, asked: true })).catch(failed);
       return true;
     },
     close() { session = undefined; return true; }
@@ -95,7 +96,8 @@ function registerRunConfigurationDialog(vscode, { store, runner = () => null, wo
       session = crypto.randomUUID();
       const configurations = await store.all(), wanted = options?.selectedId ?? selection?.get().selected;
       return { sessionId: session, restricted: !vscode.workspace.isTrusted, selectedId: configurations.some(row => row.id === wanted) ? wanted : null, configurations,
-        templates: options?.newProjects ? store.newProjectTemplates() : store.templates(), projects: projects(), jdks: jdks(), root: store.root() ?? '' };
+        templates: options?.newProjects ? store.newProjectTemplates() : store.templates(), projects: projects(), jdks: jdks(), root: store.root() ?? '', covers: Boolean(coverage()),
+        modes: Object.fromEntries(configurations.map(row => [row.id, runner()?.lastMode?.(row.id)]).filter(([, mode]) => mode)) };
     }),
     vscode.commands.registerCommand(COMMANDS.action, async ({ sessionId, action, ...request } = {}) => {
       if (!session || sessionId !== session || !Object.hasOwn(ACTIONS, action)) throw Error('Open Run/Debug Configurations again.');

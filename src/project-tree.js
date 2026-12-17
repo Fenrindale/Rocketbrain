@@ -83,7 +83,7 @@ function archiveTree(entries) {
 
 class ProjectTree {
   constructor(vscode, { sourceRoots = () => [], importedProjects = () => [],
-    generatedMetadataForDirectory = () => [] } = {}) {
+    generatedMetadataForDirectory = () => [], fileNote } = {}) {
     this.vscode = vscode;
     this.events = new vscode.EventEmitter();
     this.onDidChangeTreeData = this.events.event;
@@ -94,6 +94,8 @@ class ProjectTree {
     this.sourceRoots = sourceRoots;
     this.importedProjects = importedProjects;
     this.generatedMetadataForDirectory = generatedMetadataForDirectory;
+    // Text beside a folder or a file, such as how much of it a run covered.
+    this.fileNote = fileNote;
     this.specialFilesProvider = undefined;
     this.specialFilesChanges = undefined;
     this.javaScratchSource = undefined;
@@ -127,10 +129,10 @@ class ProjectTree {
   // The menus of a row in a source root differ (New lists classes there), so the workbench gets such a row under a kind of its own.
   async getTreeItem(item) {
     if (!['rocketbrain.project.directory', 'rocketbrain.project.file'].includes(item?.contextValue) || !localUri(item.resourceUri)) return item;
-    const folder = this.containingFolder(item.resourceUri);
+    const folder = this.containingFolder(item.resourceUri), note = this.fileNote?.(item.resourceUri.fsPath);
     const kind = (await this.sourcePaths()).some(root => { const relative = path.relative(root, item.resourceUri.fsPath); return !relative || relative !== '..' && !relative.startsWith('..' + path.sep) && !path.isAbsolute(relative); }) ? 'source'
       : folder && samePath(folder.uri.fsPath, item.resourceUri.fsPath) ? 'root' : undefined;
-    return kind ? Object.assign(Object.create(Object.getPrototypeOf(item)), item, { contextValue: `${item.contextValue}.${kind}` }) : item;
+    return kind || note ? Object.assign(Object.create(Object.getPrototypeOf(item)), item, { contextValue: kind ? `${item.contextValue}.${kind}` : item.contextValue, ...note && { description: [item.description, note].filter(value => typeof value === 'string' && value).join('  ') } }) : item;
   }
   // Source roots of Java and Kotlin, read once for the rows of one refresh.
   sourcePaths() {

@@ -19,6 +19,8 @@ function registerIndependentJavaTools(context, vscode, { java, desktop, backgrou
     }
   };
   let testing, runWidget, runs, contextLaunch;
+  const coverage = desktop && register('Coverage', () => require('./coverage-vscode')
+    .registerCoverage(vscode, { context, java }));
   const debugWindow = desktop && register('Run and Debug windows', () => require('./debug-window')
     .registerJavaDebugWindow(vscode, { java, workbench: java.workbench, debugTools: java.debug, runs: () => runs }));
 
@@ -27,11 +29,11 @@ function registerIndependentJavaTools(context, vscode, { java, desktop, backgrou
   const runSelection = desktop && register('Chosen Java run configuration', () =>
     require('./run-selection').createRunSelection(context.workspaceState), false);
   runs = desktop && register('Run configurations', () => require('./run-configurations-vscode')
-    .registerRunConfigurations(vscode, { context, java, temporary: temporaryRuns, launch: () => contextLaunch, testing: () => testing }));
+    .registerRunConfigurations(vscode, { context, java, temporary: temporaryRuns, launch: () => contextLaunch, testing: () => testing, coverage: () => coverage }));
   // Work of other tools that shows in the Run tool window like a program.
   if (runs) java.runTask = options => runs.processes.run(options);
   if (runs) register('Run configuration dialog', () => require('./run-configuration-dialog-vscode')
-    .registerRunConfigurationDialog(vscode, { store: runs.store, runner: () => runs.runner, workbench: java.workbench, selection: runSelection,
+    .registerRunConfigurationDialog(vscode, { store: runs.store, runner: () => runs.runner, workbench: java.workbench, selection: runSelection, coverage: () => coverage,
       sdks: () => java.projectSdks?.list() ?? [], testing: () => testing, changed: () => runWidget?.refresh(), databaseScripts: () => java.databaseScripts,
       failed: error => vscode.window.showErrorMessage(error.message) }));
   const runTools = desktop && register('Java run tools', () => require('./run-tools')
@@ -67,6 +69,7 @@ function registerIndependentJavaTools(context, vscode, { java, desktop, backgrou
     require('../spring/project-vscode').registerSpringProjectTools(context, vscode, { java }), false);
   testing = register('Java testing', () => require('./testing-vscode')
     .registerJavaTesting(context, vscode, { java, backgroundTasks }));
+  if (coverage) testing?.showCoverage?.(coverage);
   // Test runs show in the Run window, as in IntelliJ IDEA.
   const testRunner = desktop && testing && runs && register('Java test runner', () =>
     require('./test-runner-vscode').registerTestRunner(vscode, { testing, processes: runs.processes }));
@@ -75,11 +78,11 @@ function registerIndependentJavaTools(context, vscode, { java, desktop, backgrou
     require('./project-tests-vscode').registerProjectTests(vscode, { testing }));
   contextLaunch = desktop && register('Java context launch', () =>
     require('./context-launch-vscode').registerJavaContextLaunch(vscode,
-      { java, testing, getMode, temporaryConfigurations: temporaryRuns, selection: runSelection, runs }));
+      { java, testing, getMode, temporaryConfigurations: temporaryRuns, selection: runSelection, runs, coverage: () => coverage }));
   runWidget = runs && register('Java run widget', () => require('./run-widget-vscode')
     .registerRunWidget(vscode, { ...runs, workbench: java.workbench, selection: runSelection, launch: () => contextLaunch, getMode }));
 
-  const tools = { debugWindow, temporaryRuns, runSelection, runs, runWidget, runTools, fx, inspections, sourceAnalysis,
+  const tools = { debugWindow, coverage, temporaryRuns, runSelection, runs, runWidget, runTools, fx, inspections, sourceAnalysis,
     jvmDiagnostics, navigation, editing, utilities, springRegistration,
     springProjects, testing, testRunner, projectTests, contextLaunch };
   registrations.set(context, tools);

@@ -14,7 +14,8 @@ const { registerJavaContextLaunch, RUN_CONTEXT, DEBUG_CONTEXT } = require('../sr
 const root = path.resolve('run-widget-fixture'), uriOf = file => ({ scheme: 'file', fsPath: file, toString: () => pathToFileURL(file).href });
 const memory = (values = new Map()) => ({ values, get: (key, usual) => structuredClone(values.get(key) ?? usual),
   update: async (key, value) => { values.set(key, structuredClone(value)); } });
-const javaFile = (name, text) => ({ languageId: 'java', version: 1, isDirty: false, uri: uriOf(path.join(root, 'src', 'demo', name)), getText: () => text });
+const javaFile = (name, text) => ({ languageId: 'java', version: 1, isDirty: false, uri: uriOf(path.join(root, 'src', 'demo', name)), getText: () => text,
+  positionAt: offset => { const lines = text.slice(0, offset).split('\n'); return { line: lines.length - 1, character: lines.at(-1).length }; } });
 const withMain = name => javaFile(`${name}.java`, `package demo;\nclass ${name} {\n  public static void main(String[] args) {}\n}\n`);
 
 function fixture({ state = memory(), front = withMain('Main') } = {}) {
@@ -63,8 +64,9 @@ test('the state lists saved configurations by name with the temporary ones last,
   assert.deepEqual((await f.call('state')).context, { id: 'waiting', name: 'Waiting' });
   f.open(javaFile('Dates.java', 'class Dates {}'));
   assert.deepEqual(await f.call('state').then(now => [now.file, now.context]), [{ name: 'Dates.java', runnable: false }, null]);
-  f.open(javaFile('CasesTest.java', 'import org.junit.jupiter.api.Test;\nclass CasesTest { @Test void a() {} }'));
-  assert.equal((await f.call('state')).file.runnable, true);
+  f.open(javaFile('CasesTest.java', 'import org.junit.jupiter.api.Test;\nclass CasesTest {\n  @Test\n  void a() {}\n}'));
+  const tests = await f.call('state'); assert.equal(tests.file.runnable, true);
+  assert.deepEqual(tests.context, { name: 'CasesTest', tests: [{ name: 'CasesTest', from: 1, to: 4 }, { name: 'a()', from: 2, to: 3 }] });
   f.open(undefined);
   assert.equal((await f.call('state')).file, null);
 });
@@ -118,7 +120,7 @@ test('of several configurations for a class the first one runs and is chosen', a
   for (const name of ['Papa', 'Echo', 'Kilo']) f.saved.push({ id: name, name, mainClass: 'demo.Main', projectName: 'app', projectUri: pathToFileURL(root).href });
   f.open(withMain('Main'));
   await f.commands.get(RUN_CONTEXT)();
-  assert.deepEqual([f.runs, f.selection.get().selected, f.launches], [[['Echo', { debug: false }]], 'Echo', []]);
+  assert.deepEqual([f.runs, f.selection.get().selected, f.launches], [[['Echo', { debug: false, coverage: false }]], 'Echo', []]);
 });
 
 test('temporary configurations stay after a restart, five at most', () => {

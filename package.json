@@ -2,7 +2,7 @@
   "name": "rocketbrain",
   "displayName": "Rocketbrain",
   "description": "Independent Java/Spring and MySQL/MariaDB workbench with reviewed Java refactoring, project/build/run tools and database authoring.",
-  "version": "0.328.163",
+  "version": "0.329.163",
   "repository": { "type": "git", "url": "https://github.com/Fenrindale/Rocketbrain.git" },
   "homepage": "https://github.com/Fenrindale/Rocketbrain",
   "bugs": { "url": "https://github.com/Fenrindale/Rocketbrain/issues" },
@@ -4376,6 +4376,32 @@
           "scope": "resource",
           "description": "Editor | Live Templates: the built-in Java live templates that are not offered.",
           "deprecationMessage": "Use rocketbrain.liveTemplates (Editor | Live Templates)."
+        },
+        "rocketbrain.java.coverage.whenGathered": {
+          "type": "string",
+          "enum": [
+            "ask",
+            "ignore",
+            "replace",
+            "add"
+          ],
+          "default": "ask",
+          "description": "Coverage: what happens with the data of a new run when other coverage is shown."
+        },
+        "rocketbrain.java.coverage.activateView": {
+          "type": "boolean",
+          "default": true,
+          "description": "Coverage: open the Coverage tool window after a run."
+        },
+        "rocketbrain.java.coverage.showInProject": {
+          "type": "boolean",
+          "default": true,
+          "description": "Coverage: show the covered part of folders and classes in the Project view."
+        },
+        "rocketbrain.java.coverage.collectTests": {
+          "type": "boolean",
+          "default": false,
+          "description": "Coverage: measure test classes, too."
         },
         "rocketbrain.java.migrationMaps": {
           "type": "array",

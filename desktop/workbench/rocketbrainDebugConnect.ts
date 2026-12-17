@@ -39,6 +39,7 @@ export interface DebugWorkbench {
 	read(key: string): string | null;
 	write(key: string, value: string): void;
 }
+const debugKinds = ['run', 'debug', 'cover'] as const;
 export interface DebugProgram { name: string; kind: DebugKind; configuration: string; main?: string; stop(): void }
 export const debugPointsStorageKey = 'rocketbrain.workbench.breakpoints.v1', debugAskStorageKey = 'rocketbrain.workbench.runQuestions.v1';
 const debugUsualExceptions: DebugExceptionState = { any: false, caught: true, uncaught: true, types: [], filter: '' };
@@ -87,12 +88,12 @@ export function connectDebug(workbench: DebugWorkbench) {
 			evaluate: expression => showDebugEvaluate(host, expression), ask: title => showDebugAsk(host, title), inspect: (name, value) => showDebugInspect(host, name, value), viewText: text => showDebugText(host, text),
 			terminate: async name => { if (!asks('terminate')) return 'terminate'; const answer = await showDebugTerminate(host, name); if (answer && !answer.again) asks('terminate', false); return answer?.how; },
 			rerun: async (session, kind) => {
-				if (await workbench.run<boolean>('rocketbrain.java.debugWindow.rerun', { session: session.getId(), debug: kind === 'debug' }).catch(error => { if (debugScheme(session)) throw error; return false; })) return;
+				if (await workbench.run<boolean>('rocketbrain.java.debugWindow.rerun', { session: session.getId(), debug: kind === 'debug', ...kind === 'cover' && { coverage: true } }).catch(error => { if (debugScheme(session)) throw error; return false; })) return;
 				// The running program ends first; the new one gets a console of its own.
 				if (session.state) await debug.stopSession(session);
 				for (let turns = 0; session.state && turns < 200; turns++) await new Promise(resolve => setTimeout(resolve, 50));
 				if (session.state) throw new Error('The earlier run of this program has not ended.');
-				await debug.startDebugging(session.root ? debug.getConfigurationManager().getLaunch(session.root.uri) : undefined, session.unresolvedConfiguration ?? session.configuration, { noDebug: kind === 'run' });
+				await debug.startDebugging(session.root ? debug.getConfigurationManager().getLaunch(session.root.uri) : undefined, session.unresolvedConfiguration ?? session.configuration, { noDebug: kind !== 'debug' });
 			},
 			modify: session => fail(workbench.run<{ id: string }>('rocketbrain.java.debugWindow.configuration', session.getId()).then(found => workbench.run('rocketbrain.desktop.runConfigurationsDialog', found && { selectedId: found.id }))),
 			link: link => {
@@ -149,11 +150,11 @@ export function connectDebug(workbench: DebugWorkbench) {
 			parallel: async (name: string) => { if (!asks('parallel')) return true; const answer = await showDebugParallel(host, name); if (answer && !answer.again) asks('parallel', false); return !!answer; },
 			...Object.fromEntries((['resetFrame', 'forceReturn', 'throwException', 'threadDump'] as const).map(name => [name, () => windows!.side('debug').act(name)])),
 			// The extension tells that a test run changed; its tab asks for the run again.
-			testRunner: (id: string) => { if (typeof id === 'string') windows?.side('run').testChanged(id); },
-			stop: () => stop(), rerun: () => { const [last] = (['run', 'debug'] as const).map(kind => windows!.side(kind)).filter(side => side.active).sort((a, b) => b.active!.order - a.active!.order); return last?.rerun(); },
+			testRunner: (id: string) => { if (typeof id === 'string') for (const kind of ['run', 'cover'] as const) windows?.side(kind).testChanged(id); },
+			stop: () => stop(), rerun: () => { const [last] = debugKinds.map(kind => windows!.side(kind)).filter(side => side.active).sort((a, b) => b.active!.order - a.active!.order); return last?.rerun(); },
 		};
 		for (const [name, action] of Object.entries(commands)) { const item = CommandsRegistry.registerCommand(`rocketbrain.desktop.debug.${name}`, (_: ServicesAccessor, ...args: unknown[]) => action(...args as never[])); drops.push(() => item.dispose()); }
-		for (const kind of ['run', 'debug'] as const) for (const name of ['next', 'previous', 'close', 'closeAll', 'closeOthers'] as const) { const item = CommandsRegistry.registerCommand(`rocketbrain.desktop.${kind}Tab.${name}`, () => windows!.side(kind).tab(name)); drops.push(() => item.dispose()); }
+		for (const kind of debugKinds) for (const name of ['next', 'previous', 'close', 'closeAll', 'closeOthers'] as const) { const item = CommandsRegistry.registerCommand(`rocketbrain.desktop.${kind}Tab.${name}`, () => windows!.side(kind).tab(name)); drops.push(() => item.dispose()); }
 		windows = createDebugWindows(host, options); filters(); workbench.changed();
 	};
 

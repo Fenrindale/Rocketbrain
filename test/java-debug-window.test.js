@@ -54,7 +54,7 @@ test('the Run and Debug views exist, and a run that has ended still knows its co
   assert.equal(await host.run('configuration', 'other'), undefined);
   assert.equal(await host.run('rerun', { session: 'one', debug: true }), true);
   assert.equal(await host.run('rerun', { session: 'one' }), true);
-  assert.equal(await host.run('rerun', { session: 'other' }), false);
+  assert.equal(await host.run('rerun', { session: 'other' }), false); assert.ok(host.providers.has('rocketbrain.java.coverTool'));
   assert.deepEqual(host.calls, [['rocketbrain.java.workbench.debug', { id: 'steps' }], ['rocketbrain.java.workbench.run', { id: 'steps' }]]);
   host.window.dispose();
   assert.equal(host.commands.size, 0);

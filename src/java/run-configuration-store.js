@@ -7,6 +7,7 @@ const path = require('node:path');
 const { fileURLToPath } = require('node:url');
 const Model = require('./run-configuration-model');
 const Xml = require('./run-configuration-xml');
+const { packagePattern } = require('./coverage-report');
 
 // All run configurations of a project in one shape: { id, type, name, folder, shared, temporary, values }. Those of Java programs
 // live with the Java projects, the temporary ones with the sources they came from, and the others here. A shared one is also a
@@ -68,8 +69,9 @@ function createRunConfigurationStore({ workspaceState, globalState, secrets, wor
     return { id: record.id, type, name: record.name, folder: text(options?.folder), shared: text(options?.shared) || null, values: settled(values) };
   }
   const bare = row => ({ id: row.id, type: row.type, name: row.name, folder: text(row.folder), shared: text(row.shared) || null, values: settled(Model.shape(row.type, row.values)) });
+  // One made from a class measures the coverage of its package.
   const fromTemporary = row => ({ id: row.id, type: 'application', name: row.name, folder: '', shared: null, temporary: true, values: settled(Model.shape('application', {
-    workingDirectory: root(), ...row.values, projectUri: row.projectUri, mainClass: row.mainClass, projectName: row.projectName })) });
+    workingDirectory: root(), coverageInclude: packagePattern(row.mainClass), ...row.values, projectUri: row.projectUri, mainClass: row.mainClass, projectName: row.projectName })) });
 
   // By kind and without the environments, which are kept apart.
   function list() {

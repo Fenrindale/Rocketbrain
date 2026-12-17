@@ -116,12 +116,13 @@ const toolWindowMenus: Record<'java' | 'database', Record<string, RecordedMenus>
 			options: [['Terminal Engine', ['Reworked', 'Classic']], 'Settings', '-', 'Close All', ...shared, '-', 'Hide'],
 		},
 		'Version Control': versionControl,
-		Run: runMenus, Debug: debugMenus,
+		Run: runMenus, Debug: debugMenus, Cover: runMenus,
 		Services: recorded(treeRows('Navigate with Single Click', 'Always Select Opened Element', 'Always Select Active Service',
 			'Show Services Tree', 'Configure Services Tool Window', 'Double Click to Run Configuration'), undefined, true),
 		Notifications: recorded(['Find…', '-', 'Clear All Notifications', 'Mark All Notifications as Read', '-']),
 		Bookmarks: bookmarks,
 		Hierarchy: recorded(['Speed Search', '-', 'Close All'], undefined, true),
+		Coverage: recorded(['Speed Search', '-', 'Close All'], undefined, true),
 		Maven: recorded(treeRows('Group Modules', 'Show Ignored Projects', 'Show Basic Phases Only', 'Always Show ArtifactId',
 			'Maven tool window: Show project version next to name'), undefined, true),
 	},
@@ -156,7 +157,7 @@ const terminalCommands = (prefix: string) => ({
 	'Close All Tabs': prefix + 'killAll', 'Close All': prefix + 'killAll', 'Split Right': prefix + 'split',
 	'Select Next Tab': prefix + 'focusNext', 'Select Previous Tab': prefix + 'focusPrevious',
 });
-const runTabCommands = (kind: 'run' | 'debug') => Object.fromEntries([['Close Tab', 'close'], ['Close All Tabs', 'closeAll'], ['Close All', 'closeAll'], ['Close Other Tabs', 'closeOthers'],
+const runTabCommands = (kind: 'run' | 'debug' | 'cover') => Object.fromEntries([['Close Tab', 'close'], ['Close All Tabs', 'closeAll'], ['Close All', 'closeAll'], ['Close Other Tabs', 'closeOthers'],
 	['Select Next Tab', 'next'], ['Select Previous Tab', 'previous']].map(([title, name]) => [title, `rocketbrain.desktop.${kind}Tab.${name}`]));
 const toolWindowMenuCommands: Record<string, Record<string, string>> = {
 	'': { 'Show Tool Window Names': 'rocketbrain.desktop.toggleToolWindowNames', 'Speed Search': 'list.find' },
@@ -169,7 +170,7 @@ const toolWindowMenuCommands: Record<string, Record<string, string>> = {
 	'Version Control': { 'Close Tab': 'rocketbrain.desktop.gitTab.close', 'Close All Tabs': 'rocketbrain.desktop.gitTab.closeAll', 'Close All': 'rocketbrain.desktop.gitTab.closeAll',
 		'Close Other Tabs': 'rocketbrain.desktop.gitTab.closeOthers', 'Select Next Tab': 'rocketbrain.desktop.gitTab.next', 'Select Previous Tab': 'rocketbrain.desktop.gitTab.previous',
 		'Show List of Tabs': 'rocketbrain.desktop.gitTab.list' },
-	Run: runTabCommands('run'), Debug: runTabCommands('debug'), Hierarchy: { 'Close All': 'rocketbrain.desktop.hierarchy.closeAll' },
+	Run: runTabCommands('run'), Debug: runTabCommands('debug'), Cover: runTabCommands('cover'), Coverage: { 'Close All': 'rocketbrain.desktop.coverage.close' }, Hierarchy: { 'Close All': 'rocketbrain.desktop.hierarchy.closeAll' },
 	'Database Output': { 'Close All': 'rocketbrain.results.closeAllTabs', 'Group Tabs': 'rocketbrain.results.toggleGroupTabs' },
 };
 // The outline keeps Follow Cursor in its own view; the workbench answers this key from there.
@@ -503,7 +504,7 @@ export function showRecordedMenu(root: HTMLElement, point: { x: number; y: numbe
 // IntelliJ IDEA puts Run, Debug, Find and similar tool windows on the tool window bar only after they were first
 // opened in the project, and shows Commit, Maven and Gradle only in projects that use Git, Maven or Gradle. Bookmarks joins
 // the left bar below Structure once opened, and TODO the top of the lower left group (orig-idea/todo-toolwindow-hidden-0281.png).
-export const toolWindowsShownOnUse: readonly string[] = ['Run', 'Debug', 'Build', 'Find', 'Documentation', 'Bookmarks', 'TODO', 'Hierarchy'];
+export const toolWindowsShownOnUse: readonly string[] = ['Run', 'Debug', 'Build', 'Find', 'Documentation', 'Bookmarks', 'TODO', 'Hierarchy', 'Cover', 'Coverage'];
 const toolWindowProjectKeys: Readonly<Record<string, string>> = {
 	Commit: 'gitOpenRepositoryCount', Maven: 'rocketbrain.mavenProject', Gradle: 'rocketbrain.gradleProject',
 };

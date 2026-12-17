@@ -7,7 +7,7 @@ const path = require('node:path');
 const packageManifest = require('../package.json');
 const {pathToFileURL} = require('node:url');
 const {test} = require('node:test');
-const {RUN_CONTEXT,DEBUG_CONTEXT,RUN_TEST_CONTEXT,GUTTER_LAUNCH,GUTTER_TARGETS,
+const {RUN_CONTEXT,DEBUG_CONTEXT,COVERAGE_CONTEXT,RUN_TEST_CONTEXT,GUTTER_LAUNCH,GUTTER_TARGETS,
   mainCodeLensOffsets,registerJavaContextLaunch} = require('../src/java/context-launch-vscode');
 const {createTemporaryRunConfigurations} = require('../src/java/temporary-run-configurations');
 const {resolveLaunch,serverSettings} = require('../src/java/runtime');
@@ -43,7 +43,7 @@ test('Java editor context menu reaches the current run and debug target when Cod
   assert.deepEqual(f.errors,[]);
 });
 
-function fixture(root = path.resolve('context-launch-fixture'),file = path.resolve(root,'src/main/java/fixture/Main.java'),temporaryConfigurations = null) {
+function fixture(root = path.resolve('context-launch-fixture'),file = path.resolve(root,'src/main/java/fixture/Main.java'),temporaryConfigurations = null,more = {}) {
   const commands = new Map(), launches = [], savedRuns = [], testRuns = [], errors = [], prompts = [], fallbacks = [];
   const document = {languageId:'java',uri:fixtureUri(file),version:1,getText:()=>'',
     positionAt:offset=>{const before=document.getText().slice(0,offset).split('\n');return point(before.length-1,before.at(-1).length);}};
@@ -76,8 +76,8 @@ function fixture(root = path.resolve('context-launch-fixture'),file = path.resol
       hasActiveRunsOrTasks:()=>false,listRunConfigurations:()=>state.saved,start:async options=>savedRuns.push(options),
       getSnapshot:()=>({projects:[{uri:folder.uri.toString()}]})}
   };
-  const testing = {snapshot:()=>state.tests,discover:async()=>state.discovered,run:async options=>testRuns.push(options)};
-  const handler = registerJavaContextLaunch(vscode,{java,testing,temporaryConfigurations});
+  const testing = {...(more.testResults && {testResults:more.testResults}),snapshot:()=>state.tests,discover:async()=>state.discovered,run:async options=>testRuns.push(options)};
+  const handler = registerJavaContextLaunch(vscode,{java,testing,temporaryConfigurations,...more});
   return {vscode,java,testing,document,editor,folder,state,commands,launches,savedRuns,testRuns,errors,prompts,fallbacks,handler};
 }
 
@@ -87,7 +87,7 @@ test('JDT-confirmed Java main gains a real gutter target and its click runs that
     'class Second {','  public static void main(String[] args) {}','}'].join('\n');
   f.state.main=[{mainClass:'fixture.Second',projectName:'compiled-project',range:range(4,4)}];
   await f.handler.refreshGutter();
-  assert.deepEqual(f.state.gutterSent.at(-1).targets,[{line:4,label:'Second.main()'}]);
+  assert.deepEqual(f.state.gutterSent.at(-1).targets,[{line:3,label:'Second.main()'},{line:4,label:'Second.main()'}],'the class has the arrow, too');
   assert.ok(Number.isSafeInteger(f.state.gutterSent.at(-1).revision));
   f.editor.selection.active=point(0);
   await f.commands.get(GUTTER_LAUNCH)({uri:f.document.uri.toString(),line:4,debug:false});
@@ -96,7 +96,7 @@ test('JDT-confirmed Java main gains a real gutter target and its click runs that
   f.document.version++; f.state.main=[];
   await f.commands.get(GUTTER_LAUNCH)({uri:f.document.uri.toString(),line:4,debug:true});
   assert.equal(f.launches.length,1);
-  assert.match(f.prompts.at(-1).message,/main method changed/);
+  assert.match(f.prompts.at(-1).message,/source changed/);
 });
 
 test('the arrow stays while a file is edited, moves once the engine has read the change, and starts an unsaved file',async t=>{
@@ -105,11 +105,11 @@ test('the arrow stays while a file is edited, moves once the engine has read the
   f.document.getText=()=>lines.join('\n');f.vscode.workspace.saveAll=async()=>{f.document.isDirty=false;return true;};
   f.state.main=[{mainClass:'fixture.Main',projectName:'compiled-project',range:range(1,1)}];
   await f.handler.refreshGutter();
-  assert.deepEqual(f.state.gutterSent.map(sent=>sent.targets.length),[0,1]);
+  assert.deepEqual(f.state.gutterSent.map(sent=>sent.targets.length),[0,2]);
   lines.splice(1,0,'  int added;');f.document.version++;f.document.isDirty=true;
   f.state.main=[{mainClass:'fixture.Main',projectName:'compiled-project',range:range(2,2)}];
   await f.handler.refreshGutter();
-  assert.deepEqual(f.state.gutterSent.map(sent=>sent.targets.map(target=>target.line)),[[],[1],[2]],'no empty set between the two');
+  assert.deepEqual(f.state.gutterSent.map(sent=>sent.targets.map(target=>target.line)),[[],[0,1],[0,2]],'no empty set between the two');
   // Edited once more, and pressed before the gutter was asked again.
   f.document.version++;
   await f.commands.get(GUTTER_LAUNCH)({uri:f.document.uri.toString(),line:2,debug:false});
@@ -117,6 +117,25 @@ test('the arrow stays while a file is edited, moves once the engine has read the
   lines.splice(2,1);f.document.version++;f.state.main=[];
   await f.handler.refreshGutter();
   assert.deepEqual(f.state.gutterSent.at(-1).targets,[],'a main method that is gone takes its arrow along');
+});
+
+test('tests have arrows before they were looked for, show how they ended, and run from them and from any line',async t=>{
+  const root=path.resolve('context-launch-fixture'),file=path.resolve(root,'src/test/java/fixture/CalcTest.java');
+  const ended=new Map(),listeners=[],f=fixture(root,file,null,{testResults:{outcomes:matches=>matches(pathToFileURL(file).href)?[...ended].map(([methodName,status])=>({className:'fixture.CalcTest',methodName,status})):[],subscribe:listener=>{listeners.push(listener);return {dispose(){}};}}});t.after(()=>f.handler.dispose());
+  f.document.getText=()=>['package fixture;','import org.junit.Test;','class CalcTest {','  @Test','  public void adds() {}','  @Test','  public void doubles() {}','  int helper() { return 1; }','}'].join('\n');
+  const item=(id,extra)=>({id,nativeId:'native-'+id,projectId:'one',uri:pathToFileURL(file).href,className:'fixture.CalcTest',...extra});
+  f.state.tests={state:'ready',tests:[item('class',{kind:'container'}),item('adds',{kind:'test',methodName:'adds',line:4}),item('doubles',{kind:'test',methodName:'doubles',line:6})]};
+  f.state.symbols=[type('CalcTest',2,8,[method('adds()',3,4),method('doubles()',5,6),method('helper()',7,7)])];
+  await f.handler.refreshGutter();
+  assert.deepEqual(f.state.gutterSent.at(-1).targets,[{line:2,label:'CalcTest',suite:true},{line:4,label:'adds()'},{line:6,label:'doubles()'}]);
+  ended.set('adds','passed');await f.handler.refreshGutter();assert.deepEqual(f.state.gutterSent.at(-1).targets.map(target=>target.state),['passed','passed',undefined]);
+  ended.set('doubles','failed');await f.handler.refreshGutter();assert.deepEqual(f.state.gutterSent.at(-1).targets.map(target=>target.state),['failed','passed','failed']);
+  const press=async(line,debug)=>{await f.commands.get(GUTTER_LAUNCH)({uri:f.document.uri.toString(),line,debug});return f.testRuns.at(-1);};
+  assert.deepEqual([(await press(6,false)).includeIds,(await press(2,true)).includeIds,f.testRuns.at(-1).debug],[['native-doubles'],['native-class'],true]);
+  // The rows of the editor's menu: a test, anything else in the class, and a line above it.
+  assert.deepEqual(f.handler.tests(f.document),[{name:'CalcTest',from:2,to:8},{name:'adds()',from:3,to:4},{name:'doubles()',from:5,to:6}]);
+  for(const [line,id] of [[3,'native-adds'],[7,'native-class'],[0,'native-class']]){f.editor.selection.active=point(line);await f.commands.get(RUN_CONTEXT)();assert.deepEqual(f.testRuns.at(-1).includeIds,[id],String(line));}
+  assert.deepEqual(f.errors,[]);assert.equal(listeners.length,1);
 });
 
 test('no Java main target is armed when the pinned desktop core registration is unavailable',async t=>{
@@ -174,6 +193,21 @@ test('a confirmed context main becomes one bounded temporary configuration after
     name:'Another'+n,mainClass:'fixture.Another'+n,projectName:'compiled-project'});
   assert.equal(temporaryConfigurations.list().length,5);
   assert.equal(temporaryConfigurations.list().some(row=>row.mainClass==='fixture.Main'),false);
+});
+
+test('Run with Coverage measures the package of the class in front, and of the test at the caret',async t=>{
+  const measured=[],coverage={usual:name=>[{name}],begin:request=>{measured.push(request);return{argument:'-javaagent:jacoco',settings:{rocketbrainCoverage:{id:'one'}}};}};
+  const f=fixture(path.resolve('context-launch-fixture'),undefined,null,{coverage:()=>coverage});
+  t.after(()=>f.handler.dispose());
+  f.state.main=[{mainClass:'fixture.Main',projectName:'compiled-project',range:range(2,2)}];
+  f.state.symbols=[type('Main',1,7,[method('main(String[])',2,6)])];
+  await f.commands.get(COVERAGE_CONTEXT)();
+  const [,configuration,options]=f.launches[0];
+  assert.deepEqual([measured,configuration.vmArgs,configuration.rocketbrainCoverage,configuration.rocketbrainRunWindow,options.noDebug],
+    [[{name:'Main',include:[{name:'fixture.Main'}]}],['-javaagent:jacoco'],{id:'one'},{coverage:true},true]);
+  // Without the window for it the command is not there.
+  const plain=fixture();t.after(()=>plain.handler.dispose());
+  assert.equal(plain.commands.has(COVERAGE_CONTEXT),false);
 });
 
 test('main CodeLens targets its own source line and still requires a JDT-confirmed launch', async t=>{
@@ -243,9 +277,13 @@ test('Ctrl+Shift+F10 test command runs the matching method and never falls throu
       uri:f.document.uri.toString(),className:'fixture.Cases',methodName:'chosen',line:3}]};
   await f.commands.get(RUN_TEST_CONTEXT)();
   assert.deepEqual(f.testRuns,[{includeIds:['native-method'],debug:false}]);
+  // A line outside the class stands for the class, as in IntelliJ IDEA.
   f.editor.selection.active=point(0);
   await f.commands.get(RUN_TEST_CONTEXT)();
-  assert.equal(f.testRuns.length,1);
+  assert.deepEqual(f.testRuns.slice(1),[{includeIds:['native-class'],debug:false}]);
+  f.state.tests={state:'ready',tests:[]};
+  await f.commands.get(RUN_TEST_CONTEXT)();
+  assert.equal(f.testRuns.length,2);
   assert.deepEqual(f.fallbacks,[]);
   assert.deepEqual(f.launches,[]);
   assert.match(f.errors.at(-1),/No discovered Java test matches/);

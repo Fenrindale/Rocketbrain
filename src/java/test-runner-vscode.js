@@ -27,7 +27,7 @@ function registerTestRunner(vscode, { testing, processes }) {
     const run = store.detail(id);
     if (!run || run.debug && !earlier) return;
     const folder = (vscode.workspace.workspaceFolders ?? []).find(item => item.uri.scheme === 'file');
-    void processes.run({ name: run.title, folder, ...(run.owner && { owner: run.owner }), window: { icon: 'test', testRun: id },
+    void processes.run({ name: run.title, folder, ...(run.owner && { owner: run.owner }), window: { icon: 'test', testRun: id, ...(run.coverage && { coverage: true }) },
       task: ({ signal }) => new Promise(resolve => {
         const end = () => { followers.delete(id); const now = store.detail(id); resolve(!now || now.state !== 'completed' || failedCount(now) ? 1 : 0); };
         if (earlier || run.state !== 'running') { end(); return; }
@@ -125,8 +125,8 @@ function registerTestRunner(vscode, { testing, processes }) {
     if (action === 'difference') return difference(id, nodeId);
     ended(id); await fresh();
     const run = ended(id), project = run.projects.length === 1 ? run.projects[0].label : undefined;
-    if (action === 'rerun') return testing.run({ includeIds: targetsOf(run, undefined, 'all'), build: false, name: run.title });
-    if (action === 'rerunFailed') return testing.run({ includeIds: targetsOf(run, undefined, 'failed', settings.nonStarted !== false), build: false, name: run.title });
+    if (action === 'rerun') return testing.run({ includeIds: targetsOf(run, undefined, 'all'), build: false, name: run.title, ...(run.coverage && { coverage: true, measures: run.measures }) });
+    if (action === 'rerunFailed') return testing.run({ includeIds: targetsOf(run, undefined, 'failed', settings.nonStarted !== false), build: false, name: run.title, ...(run.coverage && { coverage: true, measures: run.measures }) });
     if (['run', 'debug', 'coverage'].includes(action)) {
       const node = run.nodes.find(item => item.id === nodeId);
       if (!node) throw Error('The selected test result is no longer kept.');

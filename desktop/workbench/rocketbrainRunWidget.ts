@@ -9,9 +9,9 @@ import type { GitDialogHost } from './rocketbrainGitDialogs.js';
 export interface RunWidgetConfiguration { id: string; name: string; type: string; temporary?: boolean }
 export interface RunWidgetState {
 	configurations: RunWidgetConfiguration[]; selected: string | null; recent: string[]; pinned: string[]; expanded: boolean;
-	file: { name: string; runnable: boolean } | null; context: { id?: string; name: string } | null;
+	file: { name: string; runnable: boolean } | null; context: { id?: string; name: string; tests?: readonly { name: string; from: number; to: number }[] } | null;
 }
-export interface RunWidgetProgram { name: string; kind: 'run' | 'debug'; configuration: string; main?: string; stop(): void }
+export interface RunWidgetProgram { name: string; kind: 'run' | 'debug' | 'cover'; configuration: string; main?: string; stop(): void }
 export interface RunWidgetHost {
 	readonly root: HTMLElement;
 	dialogs: { closeDialog: (() => void) | undefined };
@@ -22,6 +22,8 @@ export interface RunWidgetHost {
 	programs(): RunWidgetProgram[];
 	// The path of the file in front.
 	file(): string;
+	/** The line of the caret in the editor in front, counted from 0. */
+	caret?(): number | undefined;
 	// A trusted project is open in the IntelliJ mode.
 	ready(): boolean;
 	// The name of the SQL file in front, in the Database mode.
@@ -201,6 +203,9 @@ export function showRunDelete(host: GitDialogHost, name: string): Promise<{ agai
 	});
 }
 
+type RunWay = boolean | 'coverage';
+// The kinds of configurations whose coverage can be measured (src/java/run-configuration-runner.js).
+const runCovered = new Set(['application', 'spring-boot', 'junit', 'testng']);
 const runNoState: RunWidgetState = { configurations: [], selected: null, recent: [], pinned: [], expanded: false, file: null, context: null };
 export function createRunWidget(host: RunWidgetHost) {
 	const dialogs: GitDialogHost = { root: host.root, get closeDialog() { return host.dialogs.closeDialog; }, set closeDialog(value) { host.dialogs.closeDialog = value; },
@@ -211,8 +216,11 @@ export function createRunWidget(host: RunWidgetHost) {
 	const program = (item: { name: string }) => host.programs().find(each => each.configuration === item.name);
 	// The program of the file in the editor, when that file is what runs.
 	const fileProgram = () => { const path = host.file(); return host.programs().find(each => !!each.main && path.endsWith(`/${each.main.replace(/\$.*$/u, '').replaceAll('.', '/')}.java`)); };
-	const launch = (debug: boolean, id: string | null = state.selected) => fail(host.run('rocketbrain.java.runWidget.run', { id, debug }));
-	const launchContext = (debug: boolean) => fail(host.run('rocketbrain.java.runWidget.run', { id: null, debug, context: true }));
+	// `way` is true for the debugger and 'coverage' to see which lines run.
+	const request = (way: RunWay) => ({ debug: way === true, ...way === 'coverage' && { coverage: true } });
+	const launch = (way: RunWay, id: string | null = state.selected) => fail(host.run('rocketbrain.java.runWidget.run', { id, ...request(way) }));
+	const launchContext = (way: RunWay) => fail(host.run('rocketbrain.java.runWidget.run', { id: null, ...request(way), context: true }));
+	const cover = (item: RunWidgetConfiguration) => ({ title: `Run '${item.name}' with Coverage`, icon: 'shield', ...runCovered.has(item.type) ? { run: () => launch('coverage', item.id) } : {} });
 	const select = (id: string | null) => fail(host.run('rocketbrain.java.runWidget.select', id));
 	const remove = (item: RunWidgetConfiguration) => fail((async () => {
 		if (host.read(runWidgetAskStorageKey) !== 'never') {
@@ -223,16 +231,22 @@ export function createRunWidget(host: RunWidgetHost) {
 	})());
 	const save = (id: string) => fail(host.run('rocketbrain.java.runWidget.save', id));
 
+	// The rows of an editor's menu name the test at the caret, else its class.
+	const subjectHere = (): string => {
+		const own = state.context!, line = own.tests && host.caret?.(); if (!own.tests) return own.id ? own.name : `${own.name}.main()`;
+		return own.tests.filter(item => line !== undefined && item.from <= line && line <= item.to).sort((a, b) => a.to - a.from - b.to + b.from)[0]?.name ?? own.name;
+	};
 	const names = (): RunNames | undefined => {
 		if (!host.ready()) { const script = host.script(); return script === undefined ? undefined : { off: false, run: `Run '${script}'`, debug: `Debug '${script}'`, coverage: `Run '${script}' with Coverage`, stop: 'Stop', context: script }; }
 		const item = chosen(), running = host.programs(), subject = item?.name ?? (state.file?.runnable ? state.file.name : undefined), again = item && program(item);
 		const last = running.at(-1), whole = `Rerun '${runTypeNames[item?.type ?? ''] ?? 'Application'}: ${subject}'`;
-		return { off: subject === undefined,
+		const all = { off: subject === undefined,
 			run: subject === undefined ? runNothing : again?.kind === 'run' ? whole : `Run '${subject}'`,
 			debug: subject === undefined ? runNothing : again?.kind === 'debug' ? whole : `Debug '${subject}'`,
 			coverage: subject === undefined ? runNothing : `Run '${subject}' with Coverage`,
-			stop: running.length > 1 ? 'Stop…' : last ? `Stop '${last.name}'` : 'Stop',
-			...state.context ? { context: state.context.id ? state.context.name : `${state.context.name}.main()` } : {} };
+			stop: running.length > 1 ? 'Stop…' : last ? `Stop '${last.name}'` : 'Stop' };
+		// Read when a menu opens: the caret has moved by then.
+		return state.context ? { ...all, get context() { return subjectHere(); } } : all;
 	};
 
 	const draw = () => {
@@ -249,7 +263,7 @@ export function createRunWidget(host: RunWidgetHost) {
 
 	const menuFor = (item: RunWidgetConfiguration, at: { x: number; y: number }, owner?: RunPopup) => {
 		openRunPopup(host.root, { label: `${item.name} actions`, at, owner, entries: () => [
-			{ title: `Run '${item.name}' with Coverage`, icon: 'shield' }, { title: 'Edit…', run: () => host.edit(item.id) },
+			cover(item), { title: 'Edit…', run: () => host.edit(item.id) },
 			...item.temporary ? [{ title: 'Save Configuration', run: () => save(item.id) }] : [], { title: 'Delete', run: () => remove(item) },
 			{ title: state.pinned.includes(item.id) ? 'Unpin' : 'Pin', stay: 'owner', run: () => fail(host.run('rocketbrain.java.runWidget.pin', { id: item.id, pinned: !state.pinned.includes(item.id) })) },
 		] });
@@ -257,7 +271,7 @@ export function createRunWidget(host: RunWidgetHost) {
 	const row = (item: RunWidgetConfiguration): RunPopupRow => {
 		const live = program(item), over = (run: () => void) => () => { popup?.close(); run(); };
 		return { title: item.name, icon: runTypeIcons[item.type] ?? 'window', faint: item.temporary, live: !!live, run: () => select(item.id), buttons: [
-			...live ? [{ label: `Rerun '${item.name}'`, icon: 'debug-rerun', tone: 'go' as const, run: over(() => launch(live.kind === 'debug', item.id)) }, { label: `Stop '${item.name}'`, icon: 'debug-stop', tone: 'halt' as const, run: over(() => live.stop()) }]
+			...live ? [{ label: `Rerun '${item.name}'`, icon: 'debug-rerun', tone: 'go' as const, run: over(() => launch(live.kind === 'cover' ? 'coverage' : live.kind === 'debug', item.id)) }, { label: `Stop '${item.name}'`, icon: 'debug-stop', tone: 'halt' as const, run: over(() => live.stop()) }]
 				: [{ label: `Run '${item.name}'`, icon: 'play', tone: 'go' as const, run: over(() => launch(false, item.id)) }, { label: `Debug '${item.name}'`, icon: 'debug-alt', tone: 'go' as const, run: over(() => launch(true, item.id)) }],
 			{ label: 'More Actions', icon: 'kebab-vertical', run: beside => menuFor(item, beside(), popup) }] };
 	};
@@ -280,7 +294,7 @@ export function createRunWidget(host: RunWidgetHost) {
 			{ label: 'More Actions', icon: 'kebab-vertical', run: beside => { openRunPopup(host.root, { label: 'Current File actions', at: beside(), owner: popup, entries: fileRows }); } }];
 		return [...result, file, '-', { title: 'Edit Configurations…', run: () => host.edit(state.selected ?? undefined) }];
 	};
-	const fileRows = (): RunPopupEntry[] => [{ title: `Run '${state.file!.name}' with Coverage`, icon: 'shield' }, { title: 'Run with Parameters…', icon: 'edit' }];
+	const fileRows = (): RunPopupEntry[] => [{ title: `Run '${state.file!.name}' with Coverage`, icon: 'shield', run: () => { popup?.close(); select(null); launch('coverage', null); } }, { title: 'Run with Parameters…', icon: 'edit' }];
 	// At the lower edge of the title bar.
 	const below = (button: HTMLElement) => { const bar = button.closest('.rb-workbench-header') ?? button; return { x: button.getBoundingClientRect().left + 2, y: bar.getBoundingClientRect().bottom }; };
 	const open = (label: string, button: HTMLElement, rows: () => RunPopupEntry[]) => {
@@ -291,7 +305,7 @@ export function createRunWidget(host: RunWidgetHost) {
 
 	const more = (button: HTMLElement) => open('More Actions', button, () => {
 		const item = chosen();
-		if (item) return [{ title: `Run '${item.name}' with Coverage`, icon: 'shield' }, '-', { caption: 'Configuration' }, { title: 'Edit…', run: () => host.edit(item.id) },
+		if (item) return [cover(item), '-', { caption: 'Configuration' }, { title: 'Edit…', run: () => host.edit(item.id) },
 			...item.temporary ? [{ title: 'Save Configuration', run: () => save(item.id) }] : [], { title: 'Delete', run: () => remove(item) }];
 		if (!state.file?.runnable) return [{ title: 'Nothing here' }];
 		const [coverage, parameters] = fileRows(); return [coverage, '-', parameters];
@@ -301,10 +315,10 @@ export function createRunWidget(host: RunWidgetHost) {
 	const pick = (debug: boolean) => {
 		if (!host.ready()) return;
 		popup?.close();
-		const start = (id: string | null | undefined, way: boolean) => id === undefined ? launchContext(way) : launch(way, id), own = state.context, extra = own && !own.id ? own : undefined;
+		const start = (id: string | null | undefined, way: RunWay) => id === undefined ? launchContext(way) : launch(way, id), own = state.context, extra = own && !own.id ? own : undefined;
 		const menu = (name: string, id: string | undefined, temporary: boolean) => (beside: () => { x: number; y: number }) => {
 			openRunPopup(host.root, { label: `${name} actions`, at: beside(), width: 161, owner: popup, entries: () => [
-				{ title: 'Run', icon: 'play', run: () => start(id, false) }, { title: 'Debug', icon: 'debug-alt', run: () => start(id, true) }, { title: 'Cover', icon: 'shield' }, '-',
+				{ title: 'Run', icon: 'play', run: () => start(id, false) }, { title: 'Debug', icon: 'debug-alt', run: () => start(id, true) }, { title: 'Cover', icon: 'shield', ...!id || runCovered.has(by(id)?.type ?? '') ? { run: () => start(id, 'coverage') } : {} }, '-',
 				{ title: 'Edit…', icon: 'edit', ...id ? { run: () => host.edit(id) } : {} }, ...temporary ? [{ title: 'Save Configuration', icon: 'save', ...id ? { run: () => save(id) } : {} }] : [],
 				{ title: 'Delete', icon: 'close', ...id ? { run: () => remove(by(id)!) } : {} }] });
 		};

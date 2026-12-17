@@ -77,6 +77,7 @@ async function open(t, { change = value => value, options = {} } = {}) {
         if (id === 'mainClasses') return [{ name: 'demo.App', projectName: 'demo', module: 'demo', projectUri: request.projectUri ?? 'file:///D:/work/demo' }, { name: 'demo.tools.Tool', projectName: 'demo', module: 'demo', projectUri: 'file:///D:/work/demo' }];
         if (id === 'macros') return [{ name: 'PROJECT_DIR', about: 'Folder of the project', preview: 'D:\\work\\demo' }, { name: 'USER_HOME', about: 'Home folder of the user', preview: 'D:\\home\\solo' }];
         if (id === 'environment') return [{ name: 'PATH', value: 'C:\\bin' }];
+        if (id === 'coverageNames') return { classes: ['demo.App', 'demo.Echo'], packages: ['demo', 'demo.tools'] };
         if (id === 'dataSources') return [{ id: 'demo', name: 'Demo', namespace: 'main' }, { id: 'shop', name: 'Shop', namespace: 'shop' }];
         if (id === 'testClasses') return { classes: ['demo.AppTest'], methods: { 'demo.AppTest': ['works'] }, packages: ['demo'] };
         if (id === 'apply') {
@@ -328,6 +329,22 @@ test('Show this page opens the form alone as Edit Configuration and runs from it
   await page.locator('.rb-runc-footer').getByRole('button', { name: 'Run', exact: true }).click();
   await page.waitForFunction(() => !document.querySelector('.rb-runc'));
   assert.deepEqual((await calls('run')).map(call => call[1]), [{ action: 'run', sessionId: 'session-1', id: 'kilo', debug: false }]);
+});
+
+test('Code Coverage: the tables of names, and the way to start that was used last', { skip }, async t => {
+  const { page, calls, tree, node, option, popup, choose, button } = await open(t, { change: data => { data.covers = true; data.modes = { kilo: 'coverage' }; data.configurations[2].values.coverageInclude = [{ name: 'demo.*', enabled: true }]; return data; } });
+  const section = page.locator('.rb-runc-coverage-section'), tables = section.locator('.rb-runc-coverage'), run = page.locator('.rb-runc').getByRole('button', { name: /^(Run|Cover)$/ });
+  // One saved without names measures everything and has no section.
+  assert.equal(await section.count(), 0); await node('App').dispatchEvent('mousedown'); assert.equal(await tables.count(), 1); assert.match(await section.innerText(), /Code Coverage[\s\S]*Packages and classes to include in coverage data[\s\S]*demo\.\*/u);
+  if (process.env.RB_PD_SHOTS) await page.screenshot({ path: path.join(process.env.RB_PD_SHOTS, 'cov-configuration.png') });
+  assert.deepEqual(await tables.first().evaluate(item => { const list = item.querySelector('.rb-runc-list'), head = item.querySelector('.rb-runc-section-head'); return [list.offsetHeight, Math.round(list.getBoundingClientRect().top - head.getBoundingClientRect().top) > 10]; }), [139, true]);
+  const add = async (kind, name) => { await tables.first().getByRole('button', { name: 'Add', exact: true }).click(); assert.deepEqual(await popup(), ['Add Class…', 'Add Package…']); await choose(kind); await page.locator('.rb-runc-pick-row', { hasText: name }).first().dblclick(); };
+  await add('Add Package', 'demo.tools'); await page.waitForFunction(() => document.querySelectorAll('.rb-runc-coverage .rb-runc-list-row').length === 2);
+  await add('Add Class', 'Echo'); await page.waitForFunction(() => document.querySelectorAll('.rb-runc-coverage .rb-runc-list-row').length === 3);
+  await tables.first().getByLabel('Use demo.tools.*').uncheck(); await tables.first().locator('.rb-runc-list-row').first().dispatchEvent('mousedown'); await tables.first().getByRole('button', { name: 'Remove', exact: true }).click();
+  await button('Apply').click(); await page.waitForFunction(() => calls.some(call => call[0] === 'apply')); assert.deepEqual((await calls('apply'))[0][1].rows[0].values.coverageInclude, [{ name: 'demo.tools.*', enabled: false }, { name: 'demo.Echo', enabled: true }]);
+  // The button names the way the configuration was started last; the list holds the others.
+  await node('Kilo').dispatchEvent('mousedown'); const buttons = () => page.locator('.rb-runc').locator('button').allInnerTexts().then(list => list.filter(text => /Run|Cover|Debug/u.test(text))); assert.ok((await buttons()).some(text => /^Cover$/u.test(text.trim())), JSON.stringify(await buttons()));
 });
 
 test('Database Script: the Add list of the Database mode, the target data sources, the SQL or its files and Before launch', { skip }, async t => {

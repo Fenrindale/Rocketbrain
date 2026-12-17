@@ -51,6 +51,16 @@ test('dynamic TestNG invocation and old session cannot be mistaken for a newer r
   store.dispose();
 });
 
+test('the last result of a test is the one of the newest run that knows it, and one failed call counts for all', () => {
+  const store=createTestResultsStore(), uri='file:///work/Example.java', of=(id,methodName,more)=>({id,kind:'test',label:id,uri,className:'demo.Example',methodName,...more});
+  const run=results=>{ const id=store.begin({title:'run',projects:[project],tests:[]}); for (const [test,state] of results) store.record(id,'one',{type:'finished',state,test},test.id); store.finish(id,'completed'); };
+  run([[of('a','adds'),'failed'],[of('b','takes'),'passed'],[of('c','other',{uri:'file:///work/Other.java'}),'passed']]);
+  run([[of('a1','adds'),'passed'],[of('m1','many'),'passed'],[of('m2','many'),'failed'],[of('m3','many'),'passed']]);
+  const found=Object.fromEntries(store.outcomes(value=>value===uri).map(item=>[item.className+'.'+item.methodName,item.status]));
+  assert.deepEqual(found,{'demo.Example.adds':'passed','demo.Example.many':'failed','demo.Example.takes':'passed'});
+  store.dispose();
+});
+
 test('running-test focus follows the latest active test, survives parallel completion, and stops on finish',()=>{
   const store=createTestResultsStore();
   try {

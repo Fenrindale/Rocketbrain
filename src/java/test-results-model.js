@@ -49,9 +49,9 @@ function createTestResultsStore() {
     return node;
   }
   // A run started by a run configuration keeps its id as owner; a debug run is shown by the Debug window.
-  function begin({title, projects = [], tests = [], selectionNativeIds = [], owner = null, debug = false}) {
+  function begin({title, projects = [], tests = [], selectionNativeIds = [], owner = null, debug = false, coverage = false, measures}) {
     const run = {
-      id: randomUUID(), title: bounded(title, 256), owner: typeof owner === 'string' ? bounded(owner, 4096) : null, debug: debug === true, startedAt: Date.now(), endedAt: null,
+      id: randomUUID(), title: bounded(title, 256), owner: typeof owner === 'string' ? bounded(owner, 4096) : null, debug: debug === true, ...(coverage === true && { coverage: true, measures }), startedAt: Date.now(), endedAt: null,
       state: 'running', projects: projects.map(item => ({id:item.id, label:bounded(item.label,256),
         framework:item.framework === 'testng' ? 'testng' : 'junit'})),
       nodes: new Map(), output: '', selectionNativeIds: [...new Set(selectionNativeIds)], omittedNodes: 0,
@@ -166,7 +166,7 @@ function createTestResultsStore() {
         node.kind === 'project' ? null : nodeId(node.projectId,'@project'),
       status:statusOf(run,node,children)
     }));
-    return {id:run.id,title:run.title,owner:run.owner,debug:run.debug,state:run.state,startedAt:run.startedAt,endedAt:run.endedAt,
+    return {id:run.id,title:run.title,owner:run.owner,debug:run.debug,...(run.coverage && {coverage:true,measures:run.measures}),state:run.state,startedAt:run.startedAt,endedAt:run.endedAt,
       projects:run.projects,selectionNativeIds:[...run.selectionNativeIds],runningNodeId:run.runningNodeId,nodes,
       omittedNodes:Math.max(0,run.nodes.size - nodes.length),output:run.output};
   }
@@ -181,7 +181,22 @@ function createTestResultsStore() {
     return [...run.nodes.values()].filter(node => node.kind === 'test' && node.status === 'failed' && node.nativeId)
       .map(node => node.nativeId);
   }
-  return {begin,record,appendOutput,finish,snapshot,detail,targets,
+  // How the tests of the matching sources ended last: the newest run that knows a test counts.
+  function outcomes(matches) {
+    const known = new Map(), found = [];
+    for (const run of sessions) {
+      const here = new Map();
+      for (const node of run.nodes.values()) {
+        if (node.kind !== 'test' || !node.methodName || !node.uri || !['passed','failed','skipped'].includes(node.status)) continue;
+        if (!known.has(node.uri)) known.set(node.uri,matches(node.uri));
+        const key = node.className+'#'+node.methodName, before = here.get(key);
+        if (known.get(node.uri) && !found.some(item=>item.key === key) && before?.status !== 'failed') here.set(key,{key,className:node.className,methodName:node.methodName,status:node.status});
+      }
+      found.push(...here.values());
+    }
+    return found.map(({key,...item})=>item);
+  }
+  return {begin,record,appendOutput,finish,snapshot,detail,targets,outcomes,
     getNode:(id,targetId)=>session(id)?.nodes.get(targetId) || null,
     subscribe(listener){listeners.add(listener);return {dispose(){listeners.delete(listener);}};},
     dispose(){listeners.clear();sessions.length=0;}};

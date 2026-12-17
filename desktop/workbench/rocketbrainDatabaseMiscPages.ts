@@ -20,7 +20,8 @@ export type MiscRow =
 	| { kind: 'box'; text: string; top: number; left: number; checked: boolean; badge?: string; aria?: string; room?: number; setting?: MiscSetting }
 	// A box over the boxes of its members (by setting key): checked when all of them are, mixed when some are; a click sets them all.
 	| { kind: 'group'; text: string; top: number; left: number; members: string[] }
-	| { kind: 'radio'; text: string; top: number; left: number; checked: boolean; title?: string; room?: number }
+	// One with a setting stands for one of its values.
+	| { kind: 'radio'; text: string; top: number; left: number; checked: boolean; title?: string; room?: number; setting?: { key: string; on: string } }
 	| { kind: 'comment'; text: string; top: number; left: number; width?: number; lines?: number; open?: string }
 	| { kind: 'combo'; text: string; top: number; value: string; at: number; width: number; nameLeft?: number; height?: number; bare?: boolean; aria?: string;
 		setting?: { key: string; choices: string[]; read: (value: unknown) => string; write: (choice: string) => unknown; unavailable?: string[] }; enabledBy?: string }
@@ -370,6 +371,11 @@ export function createDatabaseMiscPage(host: any, ctx: { content: HTMLElement; t
 			} else if (row.kind === 'radio') {
 				const label = place(element('label', 'rb-dbmisc-box rb-dbmisc-radio'), row.top, row.left);
 				const radio = element('input', 'rb-dbmisc-check'); radio.type = 'radio'; radio.checked = row.checked; radio.disabled = true;
+				const setting = row.setting;
+				if (setting && ctx.value && ctx.stage) {
+					const stage = stageAndRefresh; radio.name = setting.key; radio.checked = ctx.value(setting.key) === setting.on; radio.disabled = false; label.classList.add('rb-dbmisc-live');
+					radio.addEventListener('change', () => { if (radio.checked) stage(setting.key, setting.on); }); if (radio.checked) page.controls.set(setting.key, radio);
+				}
 				if (row.title) label.title = row.title;
 				const caption = text('rb-dbmisc-label', row.text);
 				if (row.room) tight.push({ item: caption, room: row.room - 28 });

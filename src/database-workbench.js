@@ -63,7 +63,7 @@ function activeDatabaseTreeSchema(schemaTree, state) {
 
 async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTree, isVirtualSqlPreview = () => false,
   analysisOnlySql = () => false, { sampleData = true, datasetWorkflows = true, desktop = false, backgroundTasks,
-    getJavaWorkbench, generatedMetadataForDirectory, getFileScopes } = {}) {
+    getJavaWorkbench, generatedMetadataForDirectory, getFileScopes, fileNote } = {}) {
   const { isProfileConsole: isVirtualProfileConsole, registerProfileConsoleFiles } = require('./db/profile-console-files');
   const profileFiles = registerProfileConsoleFiles(vscode, context);
   const managedConsoles = require('./db/managed-console-files').createManagedConsoleFiles(
@@ -127,7 +127,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
   const relatedSources = new Map(), dataCompare = createDataCompare(vscode, { extensionUri: context.extensionUri, grids: () => results.comparableGrids() });
   context.subscriptions.push(dataCompare);
   const projectDisk = followDisk(vscode, () => project.refresh());
-  const project = new ProjectTree(vscode, { generatedMetadataForDirectory }), explorerOptions = createExplorerViewOptions({ state: context.workspaceState, changed: id => { void vscode.commands.executeCommand('setContext', 'rocketbrain.databaseBoldSources', explorerOptions.read().boldSources); schemaTree.refresh(); explorerOptionEvents.fire(id); } }),
+  const project = new ProjectTree(vscode, { generatedMetadataForDirectory, fileNote }), explorerOptions = createExplorerViewOptions({ state: context.workspaceState, changed: id => { void vscode.commands.executeCommand('setContext', 'rocketbrain.databaseBoldSources', explorerOptions.read().boldSources); schemaTree.refresh(); explorerOptionEvents.fire(id); } }),
     explorerOptionEvents = new vscode.EventEmitter(), schemaTree = Object.assign(new SchemaTree(state, vscode, explorerOptions.read), { queryFilesOf: fileProfiles.filesOf }), results = new ResultsView(vscode, context, {
     editAction: (id, message) => liveTables.has(id) ? liveTables.handle(id, message) : liveGrid.has(id) ? liveGrid.handle(id, message) : tableEditor.handle(id, message),
     resultPaged: id => liveTables.has(id) ? liveTables.paged(id) : liveGrid.rebind(id),

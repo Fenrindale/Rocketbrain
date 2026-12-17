@@ -25,6 +25,7 @@ export const mergeSetting = (base: unknown, own: unknown): unknown => {
 
 const showFirstError: MiscSetting = { key: 'rocketbrain.java.build.showFirstError', test: value => value !== false, change: (_, checked) => checked }, notifyBuild: MiscSetting = { key: 'rocketbrain.java.build.notifyOnCompletion', test: value => value !== false, change: (_, checked) => checked };
 const showDebugWindow: MiscSetting = { key: 'debug.openDebug', test: value => value !== 'neverOpen', change: (_, checked) => checked ? 'openOnDebugBreak' : 'neverOpen' };
+const coverageGathered = (on: string) => ({ key: 'rocketbrain.java.coverage.whenGathered', on });
 const focusOnBreakpoint: MiscSetting = { key: 'debug.focusWindowOnBreak' };
 const inlineValues: MiscSetting = { key: 'debug.inlineValues', test: value => value !== 'off', change: (_, checked) => checked ? 'auto' : 'off' };
 // Context lines: how many unchanged lines a comparison keeps around a change when it folds the rest. The last mark, Disable, turns the
@@ -317,15 +318,15 @@ export const recordedSettingsPages: readonly RecordedPage[] = [
 	] },
 	{ path: 'Build, Execution, Deployment > Coverage', mode: 'java', height: 325, rows: w => [
 		{ kind: 'heading', text: 'When New Coverage Is Gathered', top: 2, width: w },
-		{ kind: 'radio', text: 'Show options before applying coverage to the editor', top: 27, left: 20, checked: true },
-		{ kind: 'radio', text: 'Do not apply collected coverage', top: 56, left: 20, checked: false },
-		{ kind: 'radio', text: 'Replace active suites with the new one', top: 85, left: 20, checked: false },
-		{ kind: 'radio', text: 'Add to the active suites', top: 114, left: 20, checked: false },
-		{ kind: 'box', text: 'Activate Coverage View', top: 143, left: 20, checked: true },
-		{ kind: 'box', text: 'Show coverage in the project view', top: 172, left: 20, checked: true },
+		{ kind: 'radio', text: 'Show options before applying coverage to the editor', top: 27, left: 20, checked: true, setting: coverageGathered('ask') },
+		{ kind: 'radio', text: 'Do not apply collected coverage', top: 56, left: 20, checked: false, setting: coverageGathered('ignore') },
+		{ kind: 'radio', text: 'Replace active suites with the new one', top: 85, left: 20, checked: false, setting: coverageGathered('replace') },
+		{ kind: 'radio', text: 'Add to the active suites', top: 114, left: 20, checked: false, setting: coverageGathered('add') },
+		{ kind: 'box', text: 'Activate Coverage View', top: 143, left: 20, checked: true, setting: { key: 'rocketbrain.java.coverage.activateView' } },
+		{ kind: 'box', text: 'Show coverage in the project view', top: 172, left: 20, checked: true, setting: { key: 'rocketbrain.java.coverage.showInProject' } },
 		{ kind: 'heading', text: 'Java Coverage', top: 225, width: w },
 		{ kind: 'combo', text: 'Choose coverage runner:', nameLeft: 24, top: 251, at: 161, width: 115, value: 'JaCoCo' },
-		{ kind: 'box', text: 'Collect coverage in test folders', top: 290, left: 20, checked: false },
+		{ kind: 'box', text: 'Collect coverage in test folders', top: 290, left: 20, checked: false, setting: { key: 'rocketbrain.java.coverage.collectTests' } },
 	] },
 	{ path: 'Build, Execution, Deployment > Debugger', mode: 'java', height: 550, rows: w => [
 		{ kind: 'box', text: 'Show debug window on breakpoint', top: 2, left: 0, checked: true, setting: showDebugWindow },
@@ -1602,6 +1603,7 @@ const schemaSettings = [{ key: 'json.schemaDownload.enable', label: 'Allow downl
 // The settings behind a page's rows, for its own Apply and Revert changes.
 export const recordedPageSettings: Readonly<Record<string, readonly { key: string; label: string }[]>> = {
 	'Build, Execution, Deployment > Compiler': [{ key: showFirstError.key, label: 'Automatically show first error in editor' }, { key: notifyBuild.key, label: 'Display notification on build completion' }],
+	'Build, Execution, Deployment > Coverage': [['whenGathered', 'When New Coverage Is Gathered'], ['activateView', 'Activate Coverage View'], ['showInProject', 'Show coverage in the project view'], ['collectTests', 'Collect coverage in test folders']].map(([name, label]) => ({ key: `rocketbrain.java.coverage.${name}`, label })),
 	'Build, Execution, Deployment > Debugger': [{ key: 'debug.openDebug', label: 'Show debug window on breakpoint' }, { key: 'debug.focusWindowOnBreak', label: 'Focus application on breakpoint' }],
 	'Build, Execution, Deployment > Debugger > Data Views': [{ key: 'debug.inlineValues', label: 'Show values inline' }],
 	'Build, Execution, Deployment > Debugger > Stepping': [{ key: stepFiltersKey, label: 'Do not step into the classes' }],

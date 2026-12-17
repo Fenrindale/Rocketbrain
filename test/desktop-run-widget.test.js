@@ -31,7 +31,7 @@ async function open(t, state, { programs = [], ready = true, script } = {}) {
     window.widget = made.createRunWidget({ root: document.querySelector('.monaco-workbench'), dialogs: { closeDialog: undefined }, widget: at('widget'),
       buttons: () => ({ run: at('run'), debug: at('debug') }), run: async (command, argument) => { calls.push([command.replace('rocketbrain.java.runWidget.', ''), argument]); },
       say: error => asked.push(String(error)), programs: () => window.programs.map(item => ({ ...item, stop: () => calls.push(['stop', item.name]) })), file: () => window.file, ready: () => window.ready,
-      script: () => window.script, edit: id => calls.push(['edit', id]), show: item => calls.push(['show', item.name]), read: key => stored.get(key) ?? null, write: (key, value) => stored.set(key, value), named: names => { window.names = names; } });
+      script: () => window.script, edit: id => calls.push(['edit', id]), show: item => calls.push(['show', item.name]), read: key => stored.get(key) ?? null, write: (key, value) => stored.set(key, value), named: names => { window.names = names; }, caret: () => window.caret });
     widget.update(state); at('widget').onclick = () => widget.open(); at('more').onclick = () => widget.more(at('more')); at('editor').focus();
   }, [state, programs, ready, script]);
   const calls = () => page.evaluate(() => calls.splice(0).map(([name, argument]) => argument === undefined ? [name] : [name, argument]));
@@ -101,7 +101,7 @@ test('the actions of a row: edit, save, pin and delete, which asks first', { ski
   const more = async name => { await page.locator('#widget').click(); const row = page.locator('.rb-run-popup-row', { hasText: name }); await row.hover(); await row.locator('.codicon-kebab-vertical').click(); };
   await more('App');
   assert.deepEqual(await view.rows(1), ["Run 'App' with Coverage", 'Edit…', 'Save Configuration', 'Delete', 'Pin']);
-  assert.equal(await view.chosen(1), 'Edit…');
+  assert.equal(await view.chosen(1), "Run 'App' with Coverage");
   const [list, row, menu] = [await page.locator('.rb-run-popup').nth(0).boundingBox(), await page.locator('.rb-run-popup-row', { hasText: /^App$/ }).boundingBox(), await page.locator('.rb-run-popup').nth(1).boundingBox()];
   assert.ok(Math.abs(menu.x - list.x - list.width) <= 3 && Math.abs(menu.y - row.y + 8) <= 1, JSON.stringify([list, row, menu]));
   await page.locator('.rb-run-popup').nth(1).getByText('Pin', { exact: true }).click();
@@ -131,7 +131,9 @@ test('the actions of a row: edit, save, pin and delete, which asks first', { ski
 test('a program that runs has a green dot, Rerun and Stop, and renames the buttons', { skip: runtime.skip }, async t => {
   const view = await open(t, stateOf({ configurations: [config('Echo'), config('Waiting')], selected: 'waiting' }), { programs: [{ name: 'Waiting', kind: 'run', configuration: 'Waiting', main: 'demo.Waiting' }] }), { page, calls } = view;
   assert.deepEqual(await page.evaluate(() => names), { off: false, run: "Rerun 'Application: Waiting'", debug: "Debug 'Waiting'", coverage: "Run 'Waiting' with Coverage", stop: "Stop 'Waiting'", context: 'Main.main()' });
-  await page.locator('#widget').click();
+  // One that runs with coverage is started again the same way.
+  await page.evaluate(() => { programs[0].kind = 'cover'; }); await page.locator('#widget').click(); await page.locator('.rb-run-popup-row', { hasText: 'Waiting' }).hover(); await page.locator('.rb-run-popup-row .codicon-debug-rerun').click(); assert.deepEqual(await calls(), [['run', { id: 'waiting', debug: false, coverage: true }]]);
+  await page.evaluate(() => { programs[0].kind = 'run'; }); await page.locator('#widget').click();
   assert.equal(await page.locator('.rb-live').count(), 1);
   const row = page.locator('.rb-run-popup-row', { hasText: 'Waiting' }); await row.hover();
   assert.deepEqual(await row.locator('.rb-run-popup-button').evaluateAll(list => list.map(item => item.title)), ["Rerun 'Waiting'", "Stop 'Waiting'", 'More Actions']);
@@ -170,6 +172,11 @@ test('Current File runs what is in front, and a file that cannot run turns the b
   await view.press('Escape'); await view.update(stateOf({ configurations: [config('App', { temporary: true })], selected: 'app' })); await page.locator('#more').click();
   assert.deepEqual(await view.rows(), ["Run 'App' with Coverage", '-', '[Configuration]', 'Edit…', 'Save Configuration', 'Delete']);
   assert.deepEqual(view.failures, []);
+});
+
+test('the rows of an editor name the test at the caret when the menu opens', { skip: runtime.skip }, async t => {
+  const { page } = await open(t, stateOf({ configurations: [], file: { name: 'CalcTest.java', runnable: true }, context: { name: 'CalcTest', tests: [{ name: 'CalcTest', from: 4, to: 30 }, { name: 'adds()', from: 6, to: 9 }, { name: 'Inner', from: 12, to: 20 }, { name: 'deep()', from: 14, to: 15 }] } }));
+  assert.deepEqual(await page.evaluate(() => [undefined, 0, 5, 9, 13, 15, 25].map(line => { window.caret = line; return names.context; })), ['CalcTest', 'CalcTest', 'CalcTest', 'adds()', 'Inner', 'deep()', 'CalcTest']);
 });
 
 test('Run… lists every configuration and the one of the file; Shift turns Run into Debug', { skip: runtime.skip }, async t => {

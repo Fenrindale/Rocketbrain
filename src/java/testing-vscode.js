@@ -11,6 +11,7 @@ const {trackCancellationSource}=require('../desktop-background-tasks');
 function registerJavaTesting(context,vscode,{java,backend,backgroundTasks}={}) {
   const controller=vscode.tests.createTestController('rocketbrain-java-tests','Rocketbrain Java Tests');
   const channel=vscode.window.createOutputChannel('Rocketbrain Java Tests');
+  let coverageTool;
   const subscriptions=[controller,channel],items=new Map(),projects=new Map(),failed=new Set(),coverageDetails=new WeakMap();
   const operations=new Set(),testDebugger=createTestDebugger(vscode,{java});
   const testResults=createTestResultsStore();
@@ -30,10 +31,11 @@ function registerJavaTesting(context,vscode,{java,backend,backgroundTasks}={}) {
     const uri=data.uri?vscode.Uri.parse(data.uri):undefined;
     const safeUri=uri?.scheme==='file'&&vscode.workspace.getWorkspaceFolder(uri)?uri:undefined;
     const item=controller.createTestItem(id,data.label||data.methodName||data.className||data.id,safeUri);
-    if(safeUri&&Number.isInteger(data.line)&&data.line>=0)item.range=new vscode.Range(data.line,0,data.line,0);
+    // Code OSS would draw its own arrow at an item with a range. Those of Rocketbrain stand in every test source (context-launch-vscode.js).
+    const place=safeUri&&Number.isInteger(data.line)&&data.line>=0?new vscode.Location(safeUri,new vscode.Range(data.line,0,data.line,0)):undefined;
     const parent=data.parentId?items.get(itemId(project,data.parentId))?.item:undefined;
     (parent?.children||project.root.children).add(item);
-    const record={item,data,project};items.set(id,record);return item;
+    const record={item,data,project,place};items.set(id,record);return item;
   }
   async function bounded(action,cancellation,timeout=120000){
     let timer;try{return await Promise.race([action(cancellation.token),new Promise((_,reject)=>{timer=setTimeout(()=>{cancellation.cancel();reject(new Error('Java test preparation timed out. Check project import and build output.'));},timeout);})]);}finally{clearTimeout(timer);}
@@ -164,12 +166,14 @@ function registerJavaTesting(context,vscode,{java,backend,backgroundTasks}={}) {
     const chosenTests=[...selection].flatMap(([project,chosen])=>chosen.items?.length?chosen.items.map(item=>({project,data:items.get(item.id)?.data})):
       chosen.selectors?.length?chosen.selectors.map(selector=>({project,data:items.get(itemId(project,selector.value))?.data})):[{project,data:{kind:'suite',label:'All'}}]);
     const runTitle=typeof options.name==='string'&&options.name?options.name:chosenTests.length===1?runName([chosenTests[0].data],chosenTests[0].project.label)??title:title;
+    // The desktop app shows coverage in a window of its own.
+    const ownCoverage=Boolean(coverageTool&&options.coverage&&!options.perTestCoverage);
     const resultSessionId=testResults.begin({title:runTitle,projects:[...selection.keys()].map(project=>({id:project.id,
-      label:project.label,framework:project.framework})),tests:resultTests,selectionNativeIds:resultSelectionIds,owner:typeof options.owner==='string'?options.owner:null,debug:Boolean(options.debug)});
+      label:project.label,framework:project.framework})),tests:resultTests,selectionNativeIds:resultSelectionIds,owner:typeof options.owner==='string'?options.owner:null,debug:Boolean(options.debug),coverage:ownCoverage,measures:options.measures});
     const external=token?.onCancellationRequested(()=>cancellation.cancel()),run=controller.createTestRun(request,title);
     if(token?.isCancellationRequested)cancellation.cancel();
     const lease=trackTestOperation(title,cancellation);
-    const reports=[],pendingItems=new Map();
+    const reports=[],recorded=[],pendingItems=new Map();
     const keepHistory=historyView.enabled(),historyProjects=[],historyFailures=[];
     let failureCount=0;
     let resultTerminalState='errored';
@@ -195,7 +199,7 @@ function registerJavaTesting(context,vscode,{java,backend,backgroundTasks}={}) {
             else{
               const failure=event.error||event.failure||{},text=failure.message||event.message||'Java test failed';
               const message=failure.expected!==undefined&&failure.actual!==undefined&&vscode.TestMessage.diff?vscode.TestMessage.diff(text,String(failure.expected),String(failure.actual)):new vscode.TestMessage(text);
-              if(item.uri&&item.range)message.location=new vscode.Location(item.uri,item.range);
+              const {place}=items.get(item.id)||{};if(place)message.location=place;
               const frame=failure.frames?.find(value=>value.uri&&Number.isInteger(value.line)&&value.line>=0&&vscode.workspace.getWorkspaceFolder(vscode.Uri.parse(value.uri)));
               if(frame)message.location=new vscode.Location(vscode.Uri.parse(frame.uri),new vscode.Range(frame.line,0,frame.line,0));
               run.failed(item,message,event.durationMs);if(failure.stack)run.appendOutput(String(failure.stack).replace(/\r?\n/g,'\r\n')+'\r\n',undefined,item);failed.add(item.id);
@@ -212,7 +216,7 @@ function registerJavaTesting(context,vscode,{java,backend,backgroundTasks}={}) {
         };
         for(const record of items.values())if(record.project===project&&record.data.kind==='test'&&(!selectors||selectors.some(s=>within(record.data.id,s.value)))&&!excludes.some(s=>within(record.data.id,s.value))){run.enqueued(record.item);pendingItems.set(record.item.id,record.item);}
         const config={...project,env:{...project.env,...options.env},jvmArgs:options.jvmArgs||project.jvmArgs,workingDirectory:options.workingDirectory,inheritEnv:options.inheritEnv};
-        const backendOptions={selectors,excludes,coverage:Boolean(options.coverage||options.perTestCoverage),perTestCoverage:Boolean(options.perTestCoverage),moduleReview:project.moduleReview,cancellation:cancellation.token,onEvent:eventHandler,onOutput:text=>{const value=String(text).replace(/\r?\n/g,'\r\n');run.appendOutput(value);testResults.appendOutput(resultSessionId,value);}};
+        const backendOptions={selectors,excludes,coverage:Boolean(options.coverage||options.perTestCoverage),...(ownCoverage&&{rawCoverage:true}),perTestCoverage:Boolean(options.perTestCoverage),moduleReview:project.moduleReview,cancellation:cancellation.token,onEvent:eventHandler,onOutput:text=>{const value=String(text).replace(/\r?\n/g,'\r\n');run.appendOutput(value);testResults.appendOutput(resultSessionId,value);}};
         const result=await(options.debug?testDebugger.runTests(config,backendOptions,engine()):engine().runTests(config,backendOptions));
         trusted();if(handlerError)throw handlerError;if(result.state==='cancelled')cancellation.cancel();
         if(result.state==='errored')throw new Error(result.error?.message||result.errors?.[0]?.message||'Java test runner did not complete.');
@@ -222,11 +226,13 @@ function registerJavaTesting(context,vscode,{java,backend,backgroundTasks}={}) {
           pendingItems.delete(id);}
         reports.push({projectId:project.id,framework:project.framework||'junit',state:result.state,summary:result.summary,runDirectory:result.runDirectory,coverage:result.coverage,perTestCoverage:result.perTestCoverage,debug:result.debug,...(result.module?{module:result.module}:{})});
         if(keepHistory)historyProjects.push({project,summary:result.summary});
-        if(generation===before&&!cancellation.token.isCancellationRequested)publishCoverage(run,result.coverage,project,result.perTestCoverage);
+        if(ownCoverage)recorded.push({file:result.coverage?.execFile,folders:[...project.classDirectories||[],...project.testClassPaths||[]],sources:project.sourceRoots||[]});
+        else if(generation===before&&!cancellation.token.isCancellationRequested)publishCoverage(run,result.coverage,project,result.perTestCoverage);
         else run.appendOutput('Source changed or run was cancelled; coverage was not applied to editor lines.\r\n');
       }
       lastReport={state:cancellation.token.isCancellationRequested?'cancelled':'completed',sourceChanged:generation!==before,coverageScope:options.perTestCoverage?'test-execution-interval':'run',perTestCoverage:!cancellation.token.isCancellationRequested&&generation===before&&reports.some(report=>['available','partial'].includes(report.perTestCoverage?.state)&&!report.perTestCoverage.concurrencyObserved),perTestCoverageRequested:Boolean(options.perTestCoverage),projects:reports};
       resultTerminalState=lastReport.state;
+      if(ownCoverage&&lastReport.state==='completed')void coverageTool.tests({name:runTitle,projects:recorded,...options.measures}).catch(error=>{channel.appendLine(error.message);void vscode.window.showErrorMessage(error.message);});
       if(keepHistory&&historyView.enabled()&&lastReport.state==='completed'&&historyProjects.length){
         try {
           lastReport.historyId=await history.append({projects:historyProjects,failures:historyFailures,failureCount,
@@ -279,7 +285,7 @@ function registerJavaTesting(context,vscode,{java,backend,backgroundTasks}={}) {
   }
   let disposing;
   // The Project view names its run rows from each discovery.
-  return {controller,discover,run,snapshot,testResults,onDidDiscover:listener=>discovered?discovered.event(listener):{dispose(){}},cancel:()=>activeCancellation?.cancel(),rerunFailed:options=>failed.size?run({...options,includeIds:[...failed]}):Promise.resolve({state:'no-failures'}),
+  return {controller,discover,run,snapshot,testResults,showCoverage:tool=>{coverageTool=tool;},onDidDiscover:listener=>discovered?discovered.event(listener):{dispose(){}},cancel:()=>activeCancellation?.cancel(),rerunFailed:options=>failed.size?run({...options,includeIds:[...failed]}):Promise.resolve({state:'no-failures'}),
     history:{list:()=>{trusted();return history.list();},replay:replayHistory,openDiff:historyView.openDiff},
     dispose(){if(!disposing){disposed=true;generation++;activeCancellation?.cancel();disposing=Promise.allSettled([...operations]).then(()=>testDebugger.dispose()).finally(()=>{for(const item of subscriptions)item.dispose();});}return disposing;}};
 }

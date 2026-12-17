@@ -23,7 +23,7 @@ const stepFilters = require('../package.json').contributes.configuration.propert
 
 async function open(mode, pagePath, stored = {}) {
   const writes = [], values = new Map(Object.entries(stored)), known = new Map(Object.entries({
-    'debug.openDebug': 'openOnDebugBreak', 'debug.focusWindowOnBreak': true, 'debug.inlineValues': 'auto', 'workbench.externalBrowser': undefined,
+    'rocketbrain.java.coverage.whenGathered': 'ask', 'rocketbrain.java.coverage.activateView': true, 'rocketbrain.java.coverage.showInProject': true, 'rocketbrain.java.coverage.collectTests': false, 'debug.openDebug': 'openOnDebugBreak', 'debug.focusWindowOnBreak': true, 'debug.inlineValues': 'auto', 'workbench.externalBrowser': undefined,
     'diffEditor.hideUnchangedRegions.contextLineCount': 4, 'rocketbrain.java.stepFilters': stepFilters, 'rocketbrain.sshWorkspace.profiles': [],
     'markdown.preview.fontSize': 14, 'markdown.preview.scrollPreviewWithEditor': true, 'markdown.preview.scrollEditorWithPreview': true, 'markdown.editor.drop.enabled': 'smart',
     'html.autoCreateQuotes': true, 'html.autoClosingTags': true, 'editor.linkedEditing': false, 'json.schemaDownload.enable': true, 'json.schemas': [],
@@ -109,6 +109,15 @@ test('Debugger: the debug window and focus boxes change Code OSS settings on App
   assert.equal(values.box('Show values inline').checked, true);
   values.tick('Show values inline', false); await values.apply();
   assert.deepEqual(values.writes, [['debug.inlineValues', 'off']]);
+});
+
+test('Coverage: what happens with new data, the window, the Project view and the test folders', async () => {
+  const view = await open('intellij', 'Build, Execution, Deployment > Coverage'), choices = ['Show options before applying coverage to the editor', 'Do not apply collected coverage', 'Replace active suites with the new one', 'Add to the active suites'];
+  assert.deepEqual(choices.map(name => view.box(name).checked), [true, false, false, false]); assert.deepEqual(['Activate Coverage View', 'Show coverage in the project view', 'Collect coverage in test folders'].map(name => view.box(name).checked), [true, true, false]);
+  view.tick('Add to the active suites', true); view.tick('Activate Coverage View', false); view.tick('Collect coverage in test folders', true); await view.apply();
+  assert.deepEqual(view.writes, [['rocketbrain.java.coverage.whenGathered', 'add'], ['rocketbrain.java.coverage.activateView', false], ['rocketbrain.java.coverage.collectTests', true]]);
+  // DataGrip shows the page too, but has nothing to measure.
+  const database = await open('datagrip', 'Tools > Coverage'); assert.equal(database.box('Activate Coverage View').disabled, true);
 });
 
 test('Diff & Merge: the Context lines slider moves between the numbers and stops before Disable', async () => {

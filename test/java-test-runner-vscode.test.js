@@ -56,6 +56,8 @@ test('a run gets its Run window tab when it starts, ends it with the result and 
     assert.equal(await opened[0].code, 1);
     await wait(150);
     assert.ok(executed.some(([name, value]) => name === CHANGED && value === id));
+    // One with coverage stands in the Cover window.
+    const covered = begin(store, { coverage: true, measures: {} }); assert.deepEqual(opened.pop().options.window, { icon: 'test', testRun: covered, coverage: true }); store.finish(covered, 'cancelled');
     // A run in which every test passed ends with 0.
     const second = begin(store); store.record(second, 'one', { type: 'finished', state: 'passed', test: adds }, 'native-adds'); store.finish(second, 'completed');
     assert.equal(opened.length, 2);
@@ -126,6 +128,10 @@ test('Rerun, Rerun Failed Tests and Run on a row start the tests they name, and 
       [['native-doubles'], 'CalcTest', false],
       [['native-adds'], 'CalcTest.addsTwoNumbers', false],
       [['native-calc'], 'CalcTest', true]]);
+    // One that measured the coverage measures it again.
+    const covered = begin(store, { coverage: true, measures: { include: [{ name: 'demo.*' }] } }); store.finish(covered, 'cancelled'); ran.length = 0;
+    await act({ id: covered, action: 'rerun' }); await act({ id: covered, action: 'rerunFailed', settings: { nonStarted: true } }); await act({ id: covered, action: 'run', nodeId: nodeId('one', adds.id) });
+    assert.deepEqual(ran.map(item => [item.coverage, item.measures?.include]), [[true, [{ name: 'demo.*' }]], [true, [{ name: 'demo.*' }]], [undefined, undefined]]);
     testing.snapshot = () => ({ state: 'ready', projects: [project], tests: [] });
     await assert.rejects(act({ id: live, action: 'rerunFailed' }), /The tests changed/);
     // Tests marked out of date by a run are discovered again first.

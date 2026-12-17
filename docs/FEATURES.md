@@ -1,5 +1,6 @@
 # 기능별 현재 상태
 
+- **Desktop 0.328.0 커버리지 실행**: Java 프로그램과 테스트를 JaCoCo로 재고 편집기, Project 창, Coverage 창에 보인다. 테스트의 실행 아이콘과 메뉴도 원본처럼 처음부터 나온다. 설치본 확인 전. [기록과 검증](desktop-03280-coverage.md).
 - **Desktop 0.327.0 타입을 바꾸는 리팩토링**: Type Migration, Use Interface Where Possible, Migrate Packages and Classes를 원본과 같은 창과 미리보기로 쓴다. 설치본에서 실행하고 되돌려 보았다. [기록과 검증](desktop-03270-types.md).
 - **Desktop 0.326.0 객체와 함수로 바꾸는 리팩토링**: Introduce Parameter Object, Replace Method With Method Object, Introduce Functional Variable, Introduce Functional Parameter, Extract Delegate, Replace Inheritance with Delegation을 원본과 같은 창으로 쓴다. 설치본에서 실행하고 되돌려 보았다. [기록과 검증](desktop-03260-object-refactorings.md).
 - **Desktop 0.325.0 인쇄, 설정 내보내기, 진단 메뉴**: 파일을 인쇄하고, 설정을 ZIP으로 내보내고 가져오고 처음으로 되돌린다. Help 메뉴에서 로그를 모으고 메모리와 로그 수준을 정하며 CPU와 스레드를 기록한다. 열린 파일이 없는 편집기는 원본처럼 단축키를 보인다. 설치본에서 창과 메뉴를 확인했다. [기록과 검증](desktop-03250-menu-windows.md).

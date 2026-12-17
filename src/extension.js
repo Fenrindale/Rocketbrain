@@ -65,14 +65,15 @@ async function activate(context) {
     { getMode: () => workspaceMode });
   // Settings › Inspections: the profiles decide which problems the engines look for and how the workbench shows them.
   const inspections = desktop ? require('./inspections/inspections-vscode').registerInspections(context, vscode, { getMode: () => workspaceMode }) : undefined;
-  let localHistory;
+  let localHistory, javaCoverage;
   const { java, database, databaseError } = await registerCoreWorkbenches(
     () => registerJavaFeatures(context, vscode, { backgroundTasks, inspections, buildStarted: () => { void localHistory?.mark('Build started', { system: true }); } }),
     () => require("./database-workbench").registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTree,
       document=>sqlAnalysis?.virtualActive(document),document=>sqlAnalysis?.analysisOnly(document),
       { sampleData: allows('sampleData'), datasetWorkflows: allows('datasetWorkflows'), desktop, backgroundTasks,
         getJavaWorkbench: () => activeJava?.workbench, getFileScopes: fileScopes,
-        generatedMetadataForDirectory: directory => activeJava?.generatedMetadataForDirectory(directory) || [] }),
+        generatedMetadataForDirectory: directory => activeJava?.generatedMetadataForDirectory(directory) || [],
+        fileNote: file => javaCoverage?.note(file) }),
     async java => {
       context.subscriptions.push(java);
       await require('./workspace-mode').registerWorkspaceMode(context, vscode, mode => {
@@ -108,6 +109,8 @@ async function activate(context) {
     jvmDiagnostics, navigation: javaNavigation, editing: javaEditing,
     utilities: javaUtilities, springRegistration, springProjects,
     testing: javaTesting, testResults: javaTestResults } = javaTools;
+  javaCoverage = javaTools.coverage;
+  if (database) javaCoverage?.listen(() => database.refreshProjectTree());
   javaRunTools = javaTools.runTools;
   javaContextLaunch = javaTools.contextLaunch;
   activeJavaInspections = javaInspections;

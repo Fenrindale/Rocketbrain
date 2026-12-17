@@ -28,14 +28,14 @@ function registerRunWidget(vscode, { store, runner, workbench, selection, launch
 
   function state() {
     const list = rows(), known = new Set(list.map(row => row.id)), kept = selection.get(), front = document();
-    const main = front && launch()?.main(front), own = main && list.find(row => row.mainClass === main.mainClass);
+    const tests = front && launch()?.tests?.(front), main = front && !tests && launch()?.main(front), own = main && list.find(row => row.mainClass === main.mainClass);
     return {
       configurations: list.map(({ mainClass, ...row }) => row),
       selected: known.has(kept.selected) ? kept.selected : null,
       recent: kept.recent.filter(id => known.has(id)), pinned: kept.pinned.filter(id => known.has(id)), expanded: kept.expanded,
       file: front?.uri.scheme === 'file'
         ? { name: path.basename(front.uri.fsPath), runnable: launch()?.runnable(front) === true } : null,
-      context: main ? { ...(own && { id: own.id }), name: own?.name || main.name } : null
+      context: tests ? { name: tests[0].name, tests } : main ? { ...(own && { id: own.id }), name: own?.name || main.name } : null
     };
   }
 
@@ -59,15 +59,15 @@ function registerRunWidget(vscode, { store, runner, workbench, selection, launch
     if (!row) throw Error('This run configuration no longer exists.');
     return row;
   };
-  async function run({ id = null, debug = false, context = false } = {}) {
+  async function run({ id = null, debug = false, context = false, coverage = false } = {}) {
     trusted();
     if (id === null) return context
-      ? vscode.commands.executeCommand(debug ? 'rocketbrain.java.debugContextConfiguration' : 'rocketbrain.java.runContextConfiguration')
-      : launch()?.current(debug);
+      ? vscode.commands.executeCommand(coverage ? 'rocketbrain.java.coverContextConfiguration' : debug ? 'rocketbrain.java.debugContextConfiguration' : 'rocketbrain.java.runContextConfiguration')
+      : launch()?.current(coverage ? 'coverage' : debug);
     find(id);
     await selection.used(id);
     // The steps before the launch and the program itself may take long; the widget does not wait for them.
-    void runner.run(id, { debug }).catch(error => vscode.window.showErrorMessage(error.message));
+    void runner.run(id, { debug, ...coverage && { coverage: true } }).catch(error => vscode.window.showErrorMessage(error.message));
   }
   async function save(id) {
     trusted();

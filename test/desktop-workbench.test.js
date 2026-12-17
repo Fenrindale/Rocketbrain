@@ -613,24 +613,28 @@ test('a registered Java main gutter glyph opens Run and Debug at that line witho
     event: { leftButton: true, rightButton: false, posx: 30, posy: 120,
       preventDefault() { prevented++; }, ...extra },
   });
+  // A class of tests whose last run failed, and a test that passed.
+  await workbench.commands.executeCommand('rocketbrain.desktop.javaGutterTargets', { uri, targets: [{ line: 2, label: 'CalcTest', suite: true, state: 'failed' }, { line: 4, label: 'adds()', state: 'passed' }], revision: 21 });
+  assert.deepEqual([...decorations.map(item => item.options.glyphMarginClassName)], [`${javaGutterRunClass} rb-java-suite rb-java-failed`, `${javaGutterRunClass} rb-java-passed`]);
+  await workbench.commands.executeCommand('rocketbrain.desktop.javaGutterTargets', { uri, targets: [{ line: 4, label: 'Example.main()' }], revision: 22 });
   click(6);
   click(5, { className: 'breakpoint' });
   click(5, { className: 'cgmr codicon-debug-breakpoint' });
   click(5, { className: 'cgmr' });
-  assert.equal(workbench.root.querySelector('.rb-java-gutter-menu'), undefined);
+  assert.equal(workbench.root.querySelector('.rb-tool-window-context-menu'), undefined);
   click(5);
-  const menu = workbench.root.querySelector('.rb-java-gutter-menu');
+  const menu = workbench.root.querySelector('.rb-tool-window-context-menu');
   assert.ok(menu);
   assert.deepEqual(menu.children.map(item => item.textContent),
-    ["Run 'Example.main()'", "Debug 'Example.main()'"]);
+    ["Run 'Example.main()'", "Debug 'Example.main()'", "Run 'Example.main()' with Coverage", 'Modify Run Configuration…']);
   assert.equal(prevented, 1);
   menu.children[1].click();
   await flush();
   assert.deepEqual(JSON.parse(JSON.stringify(launches)), [{ uri, line: 4, debug: true }]);
-  assert.equal(workbench.root.querySelector('.rb-java-gutter-menu'), undefined);
+  assert.equal(workbench.root.querySelector('.rb-tool-window-context-menu'), undefined);
   workbench.updateContext('rocketbrain.workspaceMode', 'datagrip');
   click(5);
-  assert.equal(workbench.root.querySelector('.rb-java-gutter-menu'), undefined);
+  assert.equal(workbench.root.querySelector('.rb-tool-window-context-menu'), undefined);
   const restartedRevision=Date.now()*1024+1;
   assert.equal(await workbench.commands.executeCommand('rocketbrain.desktop.javaGutterTargets',
     {uri,targets:[{line:4,label:'Example.main()'}],revision:restartedRevision}),true);
@@ -790,7 +794,7 @@ test('the editor and tool switcher opens the prior editor and cycles while Contr
   // Ctrl+Tab opens the Switcher with Ctrl held: no tool window shortcuts and no Recent Locations row. TODO is last, as IntelliJ IDEA
   // lists it.
   assert.deepEqual(labels(tools), ['Terminal', 'Project', 'Problems', 'Structure', 'Services', 'Version Control', 'Bookmarks',
-    'Notifications', 'TODO']);
+    'Coverage', 'Notifications', 'TODO']);
   assert.deepEqual(tools.children[1].children.map(part => part.textContent ?? ''), ['1', '', 'Project']);
   assert.equal(selected(), 'Second.java');
   workbench.windowListeners.get('keyup')({ key: 'Control', ctrlKey: false });
@@ -1768,7 +1772,7 @@ test('Java project Recent Files uses real editor history, skips stale files, and
   assert.equal(popup().children.at(-1).title, '/project/src');
   // Find, Run, Debug and Build are there only while they have a button, and Commit only with a Git repository.
   assert.deepEqual(names(lists()[0]), ['Terminal', 'Project', 'Problems', 'Structure', 'Services', 'Version Control', 'Bookmarks',
-    'Notifications', 'TODO', 'Recent Locations']);
+    'Coverage', 'Notifications', 'TODO', 'Recent Locations']);
   key('p'); key('p');
   assert.deepEqual(names(lists()[1]), ['App.java'], 'typed letters keep the files that have them');
   key('Escape');
@@ -5857,7 +5861,7 @@ test('the header keeps project and branch first while the Java rail separates up
   const labels = items => items.map(item => item.attributes.get('aria-label'));
   // The IntelliJ IDEA bar order. TODO and Run to Documentation join the bar once opened; Commit needs a Git repository.
   assert.deepEqual(labels(javaBottomTools.children),
-    ['TODO', 'Run', 'Debug', 'Build', 'Find', 'Documentation', 'Services', 'Terminal', 'Problems', 'Version Control']);
+    ['TODO', 'Run', 'Debug', 'Cover', 'Build', 'Find', 'Documentation', 'Services', 'Terminal', 'Problems', 'Version Control']);
   assert.deepEqual(labels(javaBottomTools.children.filter(item => !item.hidden)), ['Services', 'Terminal', 'Problems', 'Version Control']);
   assert.deepEqual(labels(javaTools.children.filter(item => !item.hidden)), ['Project', 'Structure']);
   button('Find').click();
@@ -6311,9 +6315,9 @@ test('IDEA right Database Explorer opens its tree, closes, and restores independ
   const explorer = workbench.javaRightTools.children.find(child =>
     child.attributes.get('aria-label') === 'Database Explorer');
   assert.deepEqual(workbench.javaRightTools.children.map(child => child.attributes.get('aria-label')),
-    ['Notifications', 'Hierarchy', 'Database Explorer', 'Maven', 'Gradle']);
-  // Hierarchy has no button before it was opened.
-  assert.equal(workbench.javaRightTools.children[1].hidden, true);
+    ['Notifications', 'Hierarchy', 'Coverage', 'Database Explorer', 'Maven', 'Gradle']);
+  // Hierarchy and Coverage have no button before they were opened.
+  assert.deepEqual(workbench.javaRightTools.children.slice(1, 3).map(child => child.hidden), [true, true]);
   assert.equal(workbench.kinds.get('workbench.view.extension.rocketbrain-database'), 2);
   assert.equal(workbench.visible.has(2), false);
   explorer.click(); await flush();

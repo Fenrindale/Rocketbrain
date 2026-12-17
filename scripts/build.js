@@ -26,6 +26,7 @@ async function build() {
   fs.writeFileSync(path.join(__dirname,'../src/java/testing/launcher-sources.json'),JSON.stringify(require('../src/java/testing/provision').readLauncherSources()));
   const branchEvidence = fs.readFileSync(path.join(__dirname,'../runtime/java-coverage/BranchEvidence.java'),'utf8');
   fs.writeFileSync(path.join(__dirname,'../src/java/testing/branch-evidence-source.json'),JSON.stringify(branchEvidence));
+  fs.writeFileSync(path.join(__dirname,'../src/java/coverage-reader-source.json'),JSON.stringify(fs.readFileSync(path.join(__dirname,'../runtime/java-coverage/CoverageReader.java'),'utf8')));
   const signatureDirectory=path.join(__dirname,'../runtime/java-signature/src/rocketbrain/signature');
   const signatureSources=Object.fromEntries(fs.readdirSync(signatureDirectory).filter(name=>name.endsWith('.java')).sort().map(name=>[name,fs.readFileSync(path.join(signatureDirectory,name),'utf8')]));
   fs.writeFileSync(path.join(__dirname,'../src/java/signature-compiler-sources.json'),JSON.stringify(signatureSources));
