@@ -22,6 +22,7 @@ import { GroupDirection, IEditorGroupsService } from '../services/editor/common/
 import { IEditorService } from '../services/editor/common/editorService.js';
 import { ProgressService } from '../services/progress/browser/progressService.js';
 import { EncodingMode, ITextFileService } from '../services/textfile/common/textfiles.js';
+import { encodeMarkup } from './rocketbrainMarkupWindows.js';
 import { datagripMainMenuSpec, intellijMainMenuSpec, type MainMenuSpecRow } from './rocketbrainTitlebarMenu.js';
 
 // BEGIN ROCKETBRAIN MENU COMMANDS
@@ -77,8 +78,6 @@ export function hiddenDeclarations(symbols: readonly DeclarationLine[], line: nu
 	visit(symbols);
 	return [...new Set(found)];
 }
-
-export const encodeMarkup = (text: string): string => text.replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', '\'': '&#39;' })[char]!);
 
 // The direction of a line by its first letter that has one.
 export const firstDirection = (text: string): 'ltr' | 'rtl' | undefined => {
@@ -275,7 +274,10 @@ export function connectMenuCommands(host: MenuCommandsHost) {
 		const edit = (editor: ICodeEditor, range: { startLineNumber: number; startColumn: number; endLineNumber: number; endColumn: number }, text: string) => { editor.pushUndoStop(); editor.executeEdits('rocketbrain.menu', [{ range, text }]); editor.pushUndoStop(); };
 		on('rocketbrain.desktop.encodeMarkup', 'Encode XML/HTML Special Characters', () => {
 			const editor = active(), model = editor?.getModel(), selection = editor?.getSelection();
-			if (editor && model && selection && !selection.isEmpty()) edit(editor, selection, encodeMarkup(model.getValueInRange(selection)));
+			if (!editor || !model || !selection || selection.isEmpty()) return;
+			// The places are those of the whole text, so that tags and comments around the selection are seen.
+			const text = model.getValue(), from = model.getOffsetAt(selection.getStartPosition()), to = model.getOffsetAt(selection.getEndPosition()), encoded = encodeMarkup(text, from, to, /^(?:html|vue)$/u.test(model.getLanguageId()));
+			if (encoded !== text.slice(from, to)) edit(editor, selection, encoded); editor.setPosition(selection.getStartPosition());
 		}, 'editorIsOpen && editorHasSelection && !activeEditorIsReadonly && editorLangId =~ /^(?:xml|html|xsl|jsp|svg|vue)$/');
 		let cycle: { model: ITextModel; version: number; line: number; column: number; words: string[]; at: number; length: number } | undefined;
 		const expandWord = (backward: boolean) => {

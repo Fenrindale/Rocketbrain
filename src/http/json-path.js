@@ -110,24 +110,34 @@ const calls = {
 };
 const numbers = value => (Array.isArray(value) ? value : []).filter(item => typeof item === 'number');
 
-function walk(values, steps, root = values[0]) {
-  let now = values;
+// Follows the steps from one or more places. A place knows its value and, through `up`, the way to it. With `leaf` a name that is
+// missing at the end of the path counts as null; with `strict` a missing name is an error.
+function trace(places, steps, root, { leaf = false, strict = false } = {}) {
+  let now = places; const inner = (up, key, value) => ({ value, key, up }), below = place => Array.isArray(place.value) ? place.value.map((value, index) => inner(place, index, value)) : place.value && typeof place.value === 'object' ? Object.entries(place.value).map(([key, value]) => inner(place, key, value)) : [];
   for (const [index, step] of steps.entries()) {
-    if (step.kind === 'call') { if (!Object.hasOwn(calls, step.name)) throw Error(`The function ${step.name}() is not known`); const one = definite(steps.slice(0, index)); if (one && !now.length) continue; now = [calls[step.name](one ? now[0] : now)].filter(item => item !== undefined); continue; }
-    if (step.deep) { const all = []; const visit = value => { all.push(value); for (const item of children(value)) if (item && typeof item === 'object') visit(item); }; now.forEach(visit); now = all; }
-    now = now.flatMap(value => {
-      if (step.kind === 'all') return children(value);
-      if (step.kind === 'filter') return children(value).filter(item => step.test(item, root));
+    if (step.kind === 'call') { if (!Object.hasOwn(calls, step.name)) throw Error(`The function ${step.name}() is not known`); const one = definite(steps.slice(0, index)); if (one && !now.length) continue; now = [calls[step.name](one ? now[0].value : now.map(place => place.value))].filter(item => item !== undefined).map(value => ({ value })); continue; }
+    if (step.deep) { const all = []; const visit = place => { all.push(place); for (const item of below(place)) if (item.value && typeof item.value === 'object') visit(item); }; now.forEach(visit); now = all; }
+    now = now.flatMap(place => {
+      const { value } = place; if (step.kind === 'all') return below(place);
+      if (step.kind === 'filter') return below(place).filter(item => step.test(item.value, root));
       return step.items.flatMap(item => {
-        if (item.name !== undefined) return value && typeof value === 'object' && !Array.isArray(value) && Object.hasOwn(value, item.name) ? [value[item.name]] : [];
-        if (!Array.isArray(value)) return [];
-        if (item.slice) { const [from, to, by = 1] = item.slice; if (by <= 0) throw Error('A slice needs a step of one or more'); return value.slice(from, to).filter((_, index) => index % by === 0); }
-        return value.at(item.index) === undefined ? [] : [value.at(item.index)];
+        if (item.name !== undefined) {
+          if (!value || typeof value !== 'object' || Array.isArray(value)) return []; if (Object.hasOwn(value, item.name)) return [inner(place, item.name, value[item.name])]; if (leaf && index === steps.length - 1) return [inner(place, item.name, null)];
+          if (strict) throw Error(`Nothing stands at ${placeText(inner(place, item.name))}`); return [];
+        }
+        if (!Array.isArray(value)) return []; const at = index => inner(place, index, value[index]);
+        if (item.slice) { const [from, to, by = 1] = item.slice; if (by <= 0) throw Error('A slice needs a step of one or more'); return [...value.keys()].slice(from, to).filter((_, index) => index % by === 0).map(at); }
+        const own = item.index < 0 ? value.length + item.index : item.index; return value[own] === undefined ? [] : [at(own)];
       });
     });
   }
   return now;
 }
+const walk = (values, steps, root = values[0]) => trace(values.map(value => ({ value })), steps, root).map(place => place.value);
+const keyText = key => typeof key === 'number' ? `[${key}]` : `['${key.replace(/[\\']/gu, '\\$&')}']`;
+const placeText = place => { let text = ''; for (let now = place; now?.up; now = now.up) text = keyText(now.key) + text; return `$${text}`; };
+// The way a path would go when nothing of it is missing.
+const writtenPath = steps => `$${steps.map(step => step.kind === 'call' ? `.${step.name}()` : (step.deep ? '..' : '') + (step.kind === 'all' ? '[*]' : step.kind === 'filter' ? '[?]' : step.items.length === 1 && !step.items[0].slice ? keyText(step.items[0].name ?? step.items[0].index) : '[…]')).join('')}`;
 
 // `{found, many, value}`: `many` tells a path that can name several places, whose value is a list.
 function queryPath(value, path) {
@@ -137,4 +147,14 @@ function queryPath(value, path) {
 // What a script gets: the value, the list, or null where a single place is missing.
 const jsonPath = (value, path) => { const { found, many, value: result } = queryPath(typeof value === 'string' ? JSON.parse(value) : value, String(path)); return many || found ? result : null; };
 
-module.exports = { jsonPath, queryPath, readPath };
+// What the window for JSON paths shows: the values, or the places they stand at. `quiet` answers a path that leads nowhere with an
+// empty result, `list` puts a single value into a list, `leaf` and `strict` are those of trace.
+function evaluatePath(value, path, { places = false, quiet = false, list = false, leaf = false, strict = false } = {}) {
+  const steps = readPath(path), one = definite(steps), root = { value }; let found;
+  try { found = trace([root], steps, value, { leaf, strict }); } catch (error) { if (!quiet) throw error; found = []; }
+  if (places) { if (one && !found.length && !quiet) throw Error(`Nothing stands at ${writtenPath(steps)}`); return found.map(placeText); }
+  if (!one || list) { if (one && !found.length && !quiet) throw Error(`Nothing stands at ${writtenPath(steps)}`); return found.map(place => place.value); }
+  if (!found.length) { if (quiet) return null; throw Error(`Nothing stands at ${writtenPath(steps)}`); } return found[0].value;
+}
+
+module.exports = { evaluatePath, jsonPath, queryPath, readPath };

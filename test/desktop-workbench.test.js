@@ -5861,7 +5861,7 @@ test('the header keeps project and branch first while the Java rail separates up
   const labels = items => items.map(item => item.attributes.get('aria-label'));
   // The IntelliJ IDEA bar order. TODO and Run to Documentation join the bar once opened; Commit needs a Git repository.
   assert.deepEqual(labels(javaBottomTools.children),
-    ['TODO', 'Run', 'Debug', 'Cover', 'Build', 'Find', 'Documentation', 'Services', 'Terminal', 'Problems', 'Version Control']);
+    ['Messages', 'TODO', 'Run', 'Debug', 'Cover', 'Build', 'Find', 'Documentation', 'Services', 'Terminal', 'Problems', 'Version Control']);
   assert.deepEqual(labels(javaBottomTools.children.filter(item => !item.hidden)), ['Services', 'Terminal', 'Problems', 'Version Control']);
   assert.deepEqual(labels(javaTools.children.filter(item => !item.hidden)), ['Project', 'Structure']);
   button('Find').click();
@@ -6315,9 +6315,9 @@ test('IDEA right Database Explorer opens its tree, closes, and restores independ
   const explorer = workbench.javaRightTools.children.find(child =>
     child.attributes.get('aria-label') === 'Database Explorer');
   assert.deepEqual(workbench.javaRightTools.children.map(child => child.attributes.get('aria-label')),
-    ['Notifications', 'Hierarchy', 'Coverage', 'Database Explorer', 'Maven', 'Gradle']);
-  // Hierarchy and Coverage have no button before they were opened.
-  assert.deepEqual(workbench.javaRightTools.children.slice(1, 3).map(child => child.hidden), [true, true]);
+    ['Notifications', 'Hierarchy', 'Evaluate JSONPath', 'Coverage', 'Database Explorer', 'Maven', 'Gradle']);
+  // Hierarchy, Evaluate JSONPath and Coverage have no button before they were opened.
+  assert.deepEqual(workbench.javaRightTools.children.slice(1, 4).map(child => child.hidden), [true, true, true]);
   assert.equal(workbench.kinds.get('workbench.view.extension.rocketbrain-database'), 2);
   assert.equal(workbench.visible.has(2), false);
   explorer.click(); await flush();
@@ -11798,7 +11798,7 @@ test('DataGrip TODO button opens the bottom panel and appears in View Tool Windo
 test('IntelliJ IDEA TODO opens from View Tool Windows and then stays on the lower bar above Run', async () => {
   const workbench = createWorkbench('intellij');
   await flush();
-  const todo = workbench.javaBottomTools.children[0];
+  const todo = workbench.javaBottomTools.children[1];
   assert.equal(todo.attributes.get('aria-label'), 'TODO');
   assert.equal(todo.hidden, true, 'TODO is not on the bar before it is opened');
   const entry = workbench.menus.find(({ id, item }) => id?.id === 'RocketbrainToolWindowsMenu' && item.command?.title === 'TODO');

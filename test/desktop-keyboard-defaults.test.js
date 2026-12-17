@@ -1060,6 +1060,11 @@ test('IDE keys route by active editor, focused database object, and Java debug s
   expectRule('alt+enter', 'rocketbrain.java.workbench.runAnythingCurrentFile', /inQuickInput.*runAnythingVisible.*intellij.*isWorkspaceTrusted/);
 });
 
+test('Find by XPath takes two strokes, and Custom Folding one in an editor', () => {
+  const rules = evaluateProfile(false), when = (key, command) => rules.find(row => row[0] === key && row[1] === command)?.[2] ?? '';
+  assert.match(when('ctrl+alt+x f', 'rocketbrain.desktop.markup.findByXPath'), /!inQuickInput.*intellij.*workspaceFolderCount != 0/); assert.match(when('ctrl+alt+.', 'rocketbrain.desktop.markup.customFolding'), /editorTextFocus.*intellij/);
+});
+
 test('Java hierarchy keys require a focused Java editor and leave DataGrip replace alone', () => {
   const rules = evaluateProfile(false);
   for (const [shortcut, command] of [

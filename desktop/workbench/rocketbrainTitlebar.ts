@@ -99,6 +99,8 @@ import { connectBuild } from './rocketbrainBuildWindow.js';
 import { connectHierarchy } from './rocketbrainHierarchyWindow.js';
 import { connectCoverage } from './rocketbrainCoverageConnect.js';
 import { connectHttp } from './rocketbrainHttpConnect.js';
+import { connectMarkup } from './rocketbrainMarkupConnect.js';
+import type { BalloonText } from './rocketbrainIdeWindows.js';
 import { connectRefactoring } from './rocketbrainRefactoring.js';
 import { connectLiveTemplates } from './rocketbrainLiveTemplates.js';
 import { connectMacros } from './rocketbrainMacros.js';
@@ -552,6 +554,8 @@ const javaRunContainer = 'workbench.view.extension.rocketbrain-java-run';
 const javaDebugContainer = 'workbench.view.extension.rocketbrain-java-debug';
 const javaCoverContainer = 'workbench.view.extension.rocketbrain-java-cover';
 const coverageContainer = 'workbench.view.extension.rocketbrain-coverage';
+const jsonPathContainer = 'workbench.view.extension.rocketbrain-json-path';
+const messagesContainer = 'workbench.view.extension.rocketbrain-messages';
 const runContainers: Record<DebugProgram['kind'], string> = { run: javaRunContainer, debug: javaDebugContainer, cover: javaCoverContainer };
 const servicesContainer = 'workbench.view.extension.rocketbrain-java-services';
 const servicesView = 'rocketbrain.java.servicesTool';
@@ -611,7 +615,7 @@ const toolWindowLocations = {
 	[Parts.PANEL_PART]: ViewContainerLocation.Panel,
 };
 const notificationsContainer = 'workbench.view.extension.rocketbrain-db-notifications';
-const layoutContainerIds = [projectContainer, databaseContainer, javaToolsContainer, mavenContainer, gradleContainer, hierarchyContainer, coverageContainer, javaRunContainer,
+const layoutContainerIds = [projectContainer, databaseContainer, javaToolsContainer, mavenContainer, gradleContainer, hierarchyContainer, jsonPathContainer, coverageContainer, messagesContainer, javaRunContainer,
 	javaDebugContainer, javaCoverContainer, documentationContainer, dbDocumentationContainer, todoContainer, gitLogContainer, gitCommitContainer, infrastructureContainer,
 	filesContainer, debugContainer, resultsContainer, sourceControlContainer];
 const layoutViewIds = ['outline', databaseFilesView, 'rocketbrain.bookmarks.view', 'workbench.panel.output',
@@ -1822,6 +1826,7 @@ class RocketbrainWorkbench {
 		this.context.createKey('rocketbrain.currentWindowId', this.nativeHost.windowId);
 		this.navigationBarPlacementContext = this.context.createKey('rocketbrain.navigationBarPlacement', this.navigationBarPlacement);
 		this.runnableFileContext = this.context.createKey('rocketbrain.runnableFile', false);
+		this.usedToolsContext = this.context.createKey('rocketbrain.usedTools', '');
 		this.databaseRunWindowContext = this.context.createKey('rocketbrain.databaseRunWindow', false);
 		this.navigationBarShowMembersContext = this.context.createKey('rocketbrain.navigationBarShowMembers', this.navigationBarShowMembers);
 		this.projectGroupTabsContext = this.context.createKey('rocketbrain.project.groupTabs', this.projectGroupTabs);
@@ -2060,15 +2065,18 @@ class RocketbrainWorkbench {
 		const bookmarksTool = this.toolWindow('Bookmarks', 'bookmark', 'rocketbrain.bookmarks.view', Parts.SIDEBAR_PART);
 		// The hierarchy opens on the right, its button directly below Notifications (orig-idea/pages-0319).
 		const hierarchyTool = this.toolWindow('Hierarchy', 'type-hierarchy', hierarchyContainer, Parts.AUXILIARYBAR_PART, 'container');
+		const jsonPathTool = this.toolWindow('Evaluate JSONPath', 'json', jsonPathContainer, Parts.AUXILIARYBAR_PART, 'container');
 		const coverageTool = this.toolWindow('Coverage', 'workspace-trusted', coverageContainer, Parts.AUXILIARYBAR_PART, 'container');
 		const javaTool = (label: string) => this.javaToolActions.find(action => action.label === label)!, structureTool = javaTool('Structure'), gitTool = javaTool('Version Control');
 		this.javaSupplementaryActions = [
 			notificationsTool,
 			hierarchyTool,
+			jsonPathTool,
 			coverageTool,
 			bookmarksTool,
 			this.toolWindow('Debug', 'debug-alt', javaDebugContainer, Parts.PANEL_PART, 'container'),
 			this.toolWindow('Cover', 'shield', javaCoverContainer, Parts.PANEL_PART, 'container'),
+			this.toolWindow('Messages', 'list-flat', messagesContainer, Parts.PANEL_PART, 'container'),
 			this.toolWindow('Output', 'output', 'workbench.panel.output', Parts.PANEL_PART),
 			this.toolWindow('Services', 'server', servicesView, Parts.PANEL_PART),
 			// IntelliJ IDEA opens TODO in the bottom panel from View > Tool Windows and More (orig-idea/todo-toolwindow-0281.png).
@@ -2100,7 +2108,7 @@ class RocketbrainWorkbench {
 		this.javaRightTools.tabIndex = -1;
 		this.javaRightTools.classList.toggle('rb-show-tool-window-names', this.showToolWindowNames);
 		this.javaRightTools.append(...this.javaSupplementaryActions
-			.filter(action => action === notificationsTool || action === hierarchyTool || action === coverageTool || action.label === 'Database Explorer' || action.label === 'Maven' || action.label === 'Gradle')
+			.filter(action => [notificationsTool, hierarchyTool, jsonPathTool, coverageTool].includes(action) || action.label === 'Database Explorer' || action.label === 'Maven' || action.label === 'Gradle')
 			.map(action => this.button(action)));
 		this.homeRightTools = this.group('Home right tool windows',
 			'rb-workbench-tool-rail rb-workbench-right-tools rb-home-right-tools');
@@ -2110,7 +2118,7 @@ class RocketbrainWorkbench {
 		this.homeRightTools.hidden = true;
 		this.javaBottomTools = this.group('Java lower tool windows', 'rb-workbench-tool-group rb-java-bottom-tools');
 		// The order of the IntelliJ IDEA bar; TODO and Run to Documentation appear once they have been opened in the project.
-		this.javaBottomTools.append(...['TODO', 'Run', 'Debug', 'Cover', 'Build', 'Find', 'Documentation', 'Services', 'Terminal', 'Problems', 'Version Control']
+		this.javaBottomTools.append(...['Messages', 'TODO', 'Run', 'Debug', 'Cover', 'Build', 'Find', 'Documentation', 'Services', 'Terminal', 'Problems', 'Version Control']
 			.map(label => this.button([...this.javaToolActions, ...this.javaSupplementaryActions].find(action => action.label === label)!)));
 		this.databaseTools = this.group('Database tool windows', 'rb-workbench-tool-group');
 		this.databaseTools.append(...this.databaseToolActions.map(action => this.button(action)),
@@ -2734,35 +2742,33 @@ class RocketbrainWorkbench {
 		if (zenChange) this.disposables.add(zenChange);
 		this.updateEditorBanners();
 		this.connectCodeVision();
-		this.git = connectGit({ root: this.root, dialogs: this.fileActionsHost(), run: (command, ...args) => this.commands.executeCommand(command, ...args),
-			menu: (point, label, entries) => { this.closeToolWindowMenu?.(); this.closeToolWindowMenu = showRecordedMenu(this.root, point, label, entries); },
-			prompt: (severity, message, choices) => void this.notifications.prompt(severity, message, choices), copy: text => void this.nativeHost.writeClipboardText(text),
+		// What each window below asks of the workbench.
+		const shared = { root: this.root, mode: () => this.currentMode(), run: <T>(command: string, ...args: unknown[]) => this.commands.executeCommand<T>(command, ...args), say: (error: unknown) => void this.notifications.error(error as Error),
+			command: (id: string, run: (...args: unknown[]) => unknown) => CommandsRegistry.registerCommand(id, (_, ...args: unknown[]) => run(...args)), prompt: (severity: number, message: BalloonText | string, choices: { label: string; run(): void }[]) => void this.notifications.prompt(severity, message, choices),
+			menu: (point: { x: number; y: number }, label: string, entries: RecordedMenuEntry[]) => { this.closeToolWindowMenu?.(); this.closeToolWindowMenu = showRecordedMenu(this.root, point, label, entries); },
+			read: (key: string) => this.layoutStorage?.getItem(key) ?? null, write: (key: string, value: string) => { try { this.layoutStorage?.setItem(key, value); } catch { /* Keep the choice of this window. */ } }, copy: (text: string) => void this.nativeHost.writeClipboardText(text) };
+		const panes = () => Object.assign(this.fileActionsHost(), { focusBack: (previous: HTMLElement | null) => this.focusBack(previous) });
+		this.git = connectGit({ ...shared, dialogs: this.fileActionsHost(),
 			mode: () => this.currentMode(), project: () => this.workspace.getWorkspace().folders[0]?.name ?? '', widget: () => this.branchWidget, refreshWidget: () => void this.refreshHeaderWidgets(),
-			pane: () => (this.views.getActiveViewPaneContainerWithId?.(gitLogContainer) as unknown as { panes?: readonly { element?: HTMLElement }[] } | null)?.panes?.[0]?.element,
-			read: key => this.layoutStorage?.getItem(key) ?? null, write: (key, value) => { try { this.layoutStorage?.setItem(key, value); } catch { /* Keep the current window choice. */ } } });
+			pane: () => (this.views.getActiveViewPaneContainerWithId?.(gitLogContainer) as unknown as { panes?: readonly { element?: HTMLElement }[] } | null)?.panes?.[0]?.element });
 		this.disposables.add(this.git);
-		this.finding = connectFind({ root: this.root, dialogs: this.fileActionsHost(), run: (command, ...args) => this.commands.executeCommand(command, ...args),
-			menu: (point, label, entries) => { this.closeToolWindowMenu?.(); this.closeToolWindowMenu = showRecordedMenu(this.root, point, label, entries); },
-			prompt: (severity, message, choices) => void this.notifications.prompt(severity, message, choices), mode: () => this.currentMode(), changed: () => this.updateToolWindowHeaders(), button: () => this.javaToolActions.find(action => action.label === 'Find')?.button,
-			pane: () => (this.views.getActiveViewPaneContainerWithId?.(findContainer)?.getView?.('rocketbrain.java.findResults') as unknown as { element?: HTMLElement } | undefined)?.element,
-			read: key => this.layoutStorage?.getItem(key) ?? null, write: (key, value) => { try { this.layoutStorage?.setItem(key, value); } catch { /* Keep the current window choice. */ } } });
+		this.finding = connectFind({ ...shared, dialogs: this.fileActionsHost(), changed: () => this.updateToolWindowHeaders(), button: () => this.javaToolActions.find(action => action.label === 'Find')?.button,
+			pane: () => (this.views.getActiveViewPaneContainerWithId?.(findContainer)?.getView?.('rocketbrain.java.findResults') as unknown as { element?: HTMLElement } | undefined)?.element });
 		this.disposables.add(this.finding);
-		this.building = connectBuild({ root: this.root, command: (id, run) => CommandsRegistry.registerCommand(id, (_, ...args: unknown[]) => run(...args)), run: (command, ...args) => this.commands.executeCommand(command, ...args), say: error => void this.notifications.error(error as Error),
-			menu: (point, label, entries) => { this.closeToolWindowMenu?.(); this.closeToolWindowMenu = showRecordedMenu(this.root, point, label, entries); },
+		this.building = connectBuild({ ...shared,
 			pane: () => (this.views.getActiveViewPaneContainerWithId?.(buildContainer)?.getView?.(buildView) as unknown as { element?: HTMLElement } | undefined)?.element,
 			used: () => { if (this.usedToolWindows.has('Build')) return; this.usedToolWindows.add('Build'); this.layoutStorage?.setItem(usedToolWindowsStorageKey, writeUsedToolWindows(this.layoutStorage.getItem(usedToolWindowsStorageKey), this.workspace.getWorkspace().id, this.usedToolWindows)); },
 			changed: () => this.updateToolButtons(), note: (severity, message) => void this.notifications.notify({ severity, message, priority: 2 /* Only in Notifications */ }),
 			open: (place, keep) => this.editors.openEditor({ resource: URI.parse(place.uri), options: { selection: { startLineNumber: place.line, startColumn: place.column }, preserveFocus: keep, pinned: true } } as Parameters<IEditorService['openEditor']>[0]),
 			show: async focus => { const tool = this.javaToolActions.find(action => action.label === 'Build'); if (focus) { if (!tool?.pressed?.()) await tool?.open?.(); } else if (!tool?.pressed?.()) { if (this.layoutPreferences.get(this.currentMode()) !== 'custom') this.dockPanelAtBottom(); await this.views.openView(buildView, false); this.updateToolButtons(); } setTimeout(() => this.updateToolWindowHeaders(), 300); },
-			hide: () => { const tool = this.javaToolActions.find(action => action.label === 'Build'); if (tool?.pressed?.()) void tool.run?.(); }, settings: () => void this.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'Build, Execution, Deployment > Compiler' }),
-			read: key => this.layoutStorage?.getItem(key) ?? null, write: (key, value) => { try { this.layoutStorage?.setItem(key, value); } catch { /* Keep the current window choice. */ } } });
+			hide: () => { const tool = this.javaToolActions.find(action => action.label === 'Build'); if (tool?.pressed?.()) void tool.run?.(); }, settings: () => void this.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'Build, Execution, Deployment > Compiler' }) });
 		this.disposables.add(this.building);
 		const sideTools = (label: string) => this.javaSupplementaryActions.find(action => action.label === label);
 		const hideSideTool = (label: string) => { const tool = sideTools(label); if (tool?.pressed?.()) void tool.run?.(); };
-		const showSideTool = async (label: string, container: string) => {
+		const showSideTool = async (label: string, container?: string) => {
 			const tool = sideTools(label), key = `rocketbrain.${label.toLowerCase()}.width`; if (!tool?.pressed?.()) await tool?.open?.();
 			// The first time it opens as wide as IntelliJ's. A width that was chosen stays.
-			if (this.layoutStorage && !this.layoutStorage.getItem(key)) {
+			if (container && this.layoutStorage && !this.layoutStorage.getItem(key)) {
 				const size = this.layout.getSize(Parts.AUXILIARYBAR_PART);
 				if (tool?.pressed?.() && size.width < 450 && this.views.isViewContainerVisible(container)) this.layout.setSize(Parts.AUXILIARYBAR_PART, { ...size, width: 450 });
 				this.layoutStorage.setItem(key, 'set');
@@ -2770,60 +2776,48 @@ class RocketbrainWorkbench {
 			this.updateToolButtons(); this.updateToolWindowHeaders(); setTimeout(() => this.updateToolWindowHeaders(), 300);
 		};
 		const viewIn = (container: string, view: string) => (this.views.getActiveViewPaneContainerWithId?.(container)?.getView?.(view) as unknown as { element?: HTMLElement } | undefined)?.element;
-		this.hierarchies = connectHierarchy({ root: this.root, dialogs: Object.assign(this.fileActionsHost(), { focusBack: (previous: HTMLElement | null) => this.focusBack(previous) }), command: (id, run) => CommandsRegistry.registerCommand(id, (_, ...args: unknown[]) => run(...args)),
-			run: <T>(command: string, ...args: unknown[]) => this.commands.executeCommand<T>(command, ...args), say: error => void this.notifications.error(error as Error),
-			menu: (point, label, entries) => { this.closeToolWindowMenu?.(); this.closeToolWindowMenu = showRecordedMenu(this.root, point, label, entries); },
-			pane: () => viewIn(hierarchyContainer, hierarchyView), show: () => showSideTool('Hierarchy', hierarchyContainer), hide: () => hideSideTool('Hierarchy'), editor: () => this.editors.activeEditorPane?.focus(),
-			folder: () => { const folder = this.workspace.getWorkspace().folders[0]?.uri.fsPath ?? ''; return folder && folder + (folder.includes('\\') ? '\\' : '/'); },
-			read: key => this.layoutStorage?.getItem(key) ?? null, write: (key, value) => { try { this.layoutStorage?.setItem(key, value); } catch { /* Keep the current window choice. */ } } });
+		const folder = () => { const own = this.workspace.getWorkspace().folders[0]?.uri.fsPath ?? ''; return own && own + (own.includes('\\') ? '\\' : '/'); };
+		this.hierarchies = connectHierarchy({ ...shared, dialogs: panes(), folder,
+			pane: () => viewIn(hierarchyContainer, hierarchyView), show: () => showSideTool('Hierarchy', hierarchyContainer), hide: () => hideSideTool('Hierarchy'), editor: () => this.editors.activeEditorPane?.focus() });
 		this.disposables.add(this.hierarchies);
-		this.covering = connectCoverage({ root: this.root, dialogs: Object.assign(this.fileActionsHost(), { focusBack: (previous: HTMLElement | null) => this.focusBack(previous) }), run: <T>(command: string, ...args: unknown[]) => this.commands.executeCommand<T>(command, ...args),
-			menu: (point, label, entries) => { this.closeToolWindowMenu?.(); this.closeToolWindowMenu = showRecordedMenu(this.root, point, label, entries); }, say: error => void this.notifications.error(error as Error), editor: () => this.editors.activeEditorPane?.focus(),
+		this.covering = connectCoverage({ ...shared, dialogs: panes(), editor: () => this.editors.activeEditorPane?.focus(),
 			pane: () => viewIn(coverageContainer, 'rocketbrain.java.coverage'), show: () => showSideTool('Coverage', coverageContainer), hide: () => hideSideTool('Coverage'),
-			changed: () => notifyMainMenuChanged([mainMenuId(MenuId.MenubarDebugMenu)]), openFile: (uri, focus) => void this.editors.openEditor({ resource: URI.parse(uri), options: { preserveFocus: !focus, pinned: focus } }),
-			read: key => this.layoutStorage?.getItem(key) ?? null, write: (key, value) => { try { this.layoutStorage?.setItem(key, value); } catch { /* Keep the current window choice. */ } } });
+			changed: () => notifyMainMenuChanged([mainMenuId(MenuId.MenubarDebugMenu)]), openFile: (uri, focus) => void this.editors.openEditor({ resource: URI.parse(uri), options: { preserveFocus: !focus, pinned: focus } }) });
 		this.disposables.add(this.covering); nameCoverageRows(() => this.covering.suites);
-		this.disposables.add(connectLiveTemplates({ root: this.root, save: seed => this.saveAsLiveTemplate(seed), run: (command, ...args) => this.commands.executeCommand(command, ...args), say: error => void this.notifications.error(error instanceof Error ? error : String(error)) }));
-		this.disposables.add(connectRefactoring({ root: this.root, dialogs: Object.assign(this.fileActionsHost(), { focusBack: (previous: HTMLElement | null) => this.focusBack(previous) }), run: (command, ...args) => this.commands.executeCommand(command, ...args), say: error => void this.notifications.error(error as Error) }));
-		this.disposables.add(this.requests = connectHttp(Object.assign(this.fileActionsHost(), { focusBack: (previous: HTMLElement | null) => this.focusBack(previous), mode: () => this.currentMode(), editors: () => this.plainEditors(), service: this.editors, configuration: this.configuration, run: <T>(command: string, ...args: unknown[]) => this.commands.executeCommand<T>(command, ...args), say: (error: unknown) => void this.notifications.error(error as Error),
-			menu: (point: { x: number; y: number }, label: string, entries: RecordedMenuEntry[]) => { this.closeToolWindowMenu?.(); this.closeToolWindowMenu = showRecordedMenu(this.root, point, label, entries); } })));
+		this.disposables.add(connectLiveTemplates({ ...shared, save: seed => this.saveAsLiveTemplate(seed) }));
+		this.disposables.add(connectRefactoring({ ...shared, dialogs: panes() }));
+		this.disposables.add(this.requests = connectHttp(Object.assign(panes(), { ...shared, editors: () => this.plainEditors(), service: this.editors, configuration: this.configuration })));
+		const toolHost = (label: string, container: string, view: string, side = false) => ({ show: () => showSideTool(label, side ? container : undefined), hide: () => hideSideTool(label), pane: () => viewIn(container, view) });
+		this.marking = connectMarkup({ ...shared, dialogs: panes(), folder, service: this.editors, searched: () => this.finding.filled, changed: () => this.updateToolWindowHeaders(), messages: toolHost('Messages', messagesContainer, 'rocketbrain.messages'), jsonPath: toolHost('Evaluate JSONPath', jsonPathContainer, 'rocketbrain.jsonPath', true) });
+		this.disposables.add(this.marking);
 		const macroSign = { entry: undefined as { dispose(): void } | undefined };
-		this.disposables.add(connectMacros({ root: this.root, dialogs: Object.assign(this.fileActionsHost(), { focusBack: (previous: HTMLElement | null) => this.focusBack(previous) }), run: (command, ...args) => this.commands.executeCommand(command, ...args), say: (severity, message) => void this.notifications.notify({ severity, message }),
-			menu: (point, label, entries) => { this.closeToolWindowMenu?.(); this.closeToolWindowMenu = showRecordedMenu(this.root, point, label, entries); },
+		this.disposables.add(connectMacros({ ...shared, dialogs: panes(), say: (severity, message) => void this.notifications.notify({ severity, message }),
 			// The sign stands after the encoding. A click stops the recording.
-			sign: shown => { macroSign.entry?.dispose(); macroSign.entry = shown ? this.statusbar.addEntry({ name: 'Macro Recording', text: '$(device-camera-video)', ariaLabel: 'A macro is being recorded', tooltip: 'A macro is being recorded. Click to stop.', command: 'rocketbrain.desktop.macro.record' }, 'rocketbrain.macroRecording', 1 /* right */, { location: { id: 'status.editor.encoding', priority: 100.3 }, alignment: 1 }) : undefined; },
-			read: key => this.layoutStorage?.getItem(key) ?? null, write: (key, value) => { try { this.layoutStorage?.setItem(key, value); } catch { /* Keep the macros of this window. */ } } }));
-		this.statusWidgets = connectStatusWidgets({ root: this.root, command: (id, run) => CommandsRegistry.registerCommand(id, (_, ...args: unknown[]) => run(...args)), run: (command, ...args) => this.commands.executeCommand(command, ...args),
-			menu: (point, label, entries) => { this.closeToolWindowMenu?.(); this.closeToolWindowMenu = showRecordedMenu(this.root, point, label, entries); },
+			sign: shown => { macroSign.entry?.dispose(); macroSign.entry = shown ? this.statusbar.addEntry({ name: 'Macro Recording', text: '$(device-camera-video)', ariaLabel: 'A macro is being recorded', tooltip: 'A macro is being recorded. Click to stop.', command: 'rocketbrain.desktop.macro.record' }, 'rocketbrain.macroRecording', 1 /* right */, { location: { id: 'status.editor.encoding', priority: 100.3 }, alignment: 1 }) : undefined; } }));
+		this.statusWidgets = connectStatusWidgets({ ...shared,
 			add: (widget, id) => this.statusbar.addEntry(widget, id, 1 /* right */), visible: id => this.statusbar.isEntryVisible(id), hide: id => this.statusbar.updateEntryVisibility(id, false),
-			saving: () => this.context.getContextKeyValue('rocketbrain.powerSave') === true, focusBack: previous => this.focusBack(previous),
-			read: key => this.layoutStorage?.getItem(key) ?? null, write: (key, value) => { try { this.layoutStorage?.setItem(key, value); } catch { /* Ask for the widgets again in the next window. */ } } });
+			saving: () => this.context.getContextKeyValue('rocketbrain.powerSave') === true, focusBack: previous => this.focusBack(previous) });
 		this.disposables.add(this.statusWidgets);
-		this.menuCommands = connectMenuCommands({ root: this.root, run: (command, ...args) => this.commands.executeCommand(command, ...args), say: (message, choices) => void this.notifications.prompt(1, message, choices ?? []), tool: () => this.activeTool(),
+		this.menuCommands = connectMenuCommands({ ...shared, say: (message, choices) => void this.notifications.prompt(1, message, choices ?? []), tool: () => this.activeTool(),
 			sides: () => ({ left: this.layout.isVisible(this.sidePart('left')), right: this.layout.isVisible(this.sidePart('right')) }), hideSide: side => { this.layout.setPartHidden(true, this.sidePart(side)); this.keepToolLayout(); },
 			maximize: side => side === 'bottom' ? this.toggleMaximizedPanel() : this.toggleMaximizedSidePart(this.sidePart(side)),
-			list: (point, label, rows) => { this.closeToolWindowMenu?.(); this.closeToolWindowMenu = showRecordedMenu(this.root, point, label, rows); }, closeFirstNotification: () => this.notificationFeedModel()?.notifications[0]?.close(),
-			zoomed: () => notifyMainMenuChanged([mainMenuId(MenuId.MenubarViewMenu)]), read: key => this.layoutStorage?.getItem(key) ?? null, write: (key, value) => { try { this.layoutStorage?.setItem(key, value); } catch { /* Keep the current window choice. */ } } });
+			list: shared.menu, closeFirstNotification: () => this.notificationFeedModel()?.notifications[0]?.close(),
+			zoomed: () => notifyMainMenuChanged([mainMenuId(MenuId.MenubarViewMenu)]) });
 		this.disposables.add(this.menuCommands);
-		this.inspectionWidget = connectInspectionWidget({ root: this.root, editors: () => this.plainEditors(), active: () => { const all = this.plainEditors(); return all.find(editor => editor === (this.editors as { activeTextEditorControl?: unknown }).activeTextEditorControl) ?? all[0]; },
-			run: (command, ...args) => this.commands.executeCommand(command, ...args), list: (point, label, rows) => { this.closeToolWindowMenu?.(); this.closeToolWindowMenu = showRecordedMenu(this.root, point, label, rows); },
-			problems: () => void this.toggleProblems().catch(error => this.notifications.error(error)),
-			read: key => this.layoutStorage?.getItem(key) ?? null, write: (key, value) => { try { this.layoutStorage?.setItem(key, value); } catch { /* Keep the current window choice. */ } } });
+		this.inspectionWidget = connectInspectionWidget({ ...shared, editors: () => this.plainEditors(), active: () => { const all = this.plainEditors(); return all.find(editor => editor === (this.editors as { activeTextEditorControl?: unknown }).activeTextEditorControl) ?? all[0]; }, list: shared.menu,
+			problems: () => void this.toggleProblems().catch(error => this.notifications.error(error)) });
 		this.disposables.add(this.inspectionWidget);
 		nameZoomRow(() => this.menuCommands?.zoom() ?? 100);
-		this.debugging = connectDebug({ root: this.root, dialogs: this.fileActionsHost(), run: (command, ...args) => this.commands.executeCommand(command, ...args),
+		this.debugging = connectDebug({ ...shared, dialogs: this.fileActionsHost(),
 			menu: (point, label, entries) => { const own = this.runDetachedHost?.auxiliary; this.closeToolWindowMenu?.(); this.closeToolWindowMenu = showRecordedMenu(own?.window.document.hasFocus() ? own.container : this.root, point, label, entries); },
-			closeMenu: () => this.closeToolWindowMenu?.(), prompt: (severity, message, choices) => void this.notifications.prompt(severity, message, choices),
-			copy: text => void this.nativeHost.writeClipboardText(text), mode: () => this.currentMode(), show: (kind, focus) => void this.showRun(kind, focus).catch(error => this.notifications.error(error)),
+			closeMenu: () => this.closeToolWindowMenu?.(),
+			show: (kind, focus) => void this.showRun(kind, focus).catch(error => this.notifications.error(error)),
 			service: program => this.services?.service(program) === true, picked: run => this.services?.picked(run),
 			pane: kind => kind === 'services' || kind === 'servicesDebug' ? undefined : (this.views.getActiveViewPaneContainerWithId?.(runContainers[kind])?.getView?.(`rocketbrain.java.${kind}Tool`) as unknown as { element?: HTMLElement } | undefined)?.element,
-			changed: () => { this.updateActions(); this.updateToolButtons(); this.services?.refresh(); }, setting: key => this.configuration.getValue?.(key), change: (key, value) => void this.configuration.updateValue(key, value),
-			read: key => this.layoutStorage?.getItem(key) ?? null, write: (key, value) => { try { this.layoutStorage?.setItem(key, value); } catch { /* Keep the current window choice. */ } } });
+			changed: () => { this.updateActions(); this.updateToolButtons(); this.services?.refresh(); }, setting: key => this.configuration.getValue?.(key), change: (key, value) => void this.configuration.updateValue(key, value) });
 		this.disposables.add(this.debugging);
 		const servicesPanes = this.fileActionsHost();
-		this.services = connectServices({ root: this.root, get closeDialog() { return servicesPanes.closeDialog; }, set closeDialog(value) { servicesPanes.closeDialog = value; }, pickFile: () => Promise.resolve(undefined), pickFolder: () => Promise.resolve(undefined),
-			run: (command, ...args) => this.commands.executeCommand(command, ...args), command: (id, run) => CommandsRegistry.registerCommand(id, (_, ...args: unknown[]) => run(...args)), state: () => this.runWidget.state, windows: () => this.debugging?.windows, say: error => void this.notifications.error(error as Error),
-			menu: (point, label, entries) => { this.closeToolWindowMenu?.(); this.closeToolWindowMenu = showRecordedMenu(this.root, point, label, entries); }, workspace: () => this.workspace.getWorkspace().id,
+		this.services = connectServices({ ...shared, get closeDialog() { return servicesPanes.closeDialog; }, set closeDialog(value) { servicesPanes.closeDialog = value; }, pickFile: () => Promise.resolve(undefined), pickFolder: () => Promise.resolve(undefined), state: () => this.runWidget.state, windows: () => this.debugging?.windows, workspace: () => this.workspace.getWorkspace().id,
 			pane: () => (this.views.getActiveViewPaneContainerWithId?.(servicesContainer)?.getView?.(servicesView) as unknown as { element?: HTMLElement } | undefined)?.element,
 			show: async focus => { if (this.layoutPreferences.get(this.currentMode()) !== 'custom') this.dockPanelAtBottom(); await this.views.openView(servicesView, focus); this.updateToolButtons(); },
 			read: () => this.layoutStorage?.getItem(servicesStorageKey) ?? null, write: value => { try { this.layoutStorage?.setItem(servicesStorageKey, value); } catch { /* Keep the current window choice. */ } } });
@@ -7204,6 +7198,8 @@ class RocketbrainWorkbench {
 	private requests?: ReturnType<typeof connectHttp>; // The HTTP Client over its files (rocketbrainHttpConnect.ts).
 	private covering!: ReturnType<typeof connectCoverage>; // Run with Coverage (rocketbrainCoverageConnect.ts).
 	private hierarchies!: ReturnType<typeof connectHierarchy>; // The Hierarchy tool window (rocketbrainHierarchyWindow.ts).
+	private marking!: ReturnType<typeof connectMarkup>; // Messages, Evaluate JSONPath and the windows for XML (rocketbrainMarkupConnect.ts).
+	private usedToolsContext!: IContextKey<string>;
 	private finding!: ReturnType<typeof connectFind>; // Find in Files and the Find tool window (rocketbrainFindConnect.ts).
 	private git!: ReturnType<typeof connectGit>; // The Git tool window and the Branches popup (rocketbrainGitBranches.ts).
 	private connectCodeVision(): void {
@@ -11468,9 +11464,9 @@ class RocketbrainWorkbench {
 		this.moveContainer(mavenContainer, ViewContainerLocation.AuxiliaryBar);
 		this.moveContainer(notificationsContainer, database ? ViewContainerLocation.Panel : ViewContainerLocation.AuxiliaryBar);
 		this.moveContainer(gradleContainer, ViewContainerLocation.AuxiliaryBar);
-		for (const container of [hierarchyContainer, coverageContainer]) this.moveContainer(container, ViewContainerLocation.AuxiliaryBar);
+		for (const container of [hierarchyContainer, jsonPathContainer, coverageContainer]) this.moveContainer(container, ViewContainerLocation.AuxiliaryBar);
 		this.moveContainer(gitCommitContainer, ViewContainerLocation.Sidebar);
-		for (const container of Object.values(runContainers)) this.moveContainer(container, ViewContainerLocation.Panel);
+		for (const container of [...Object.values(runContainers), messagesContainer]) this.moveContainer(container, ViewContainerLocation.Panel);
 		this.moveContainer(gitLogContainer, ViewContainerLocation.Panel);
 		this.moveContainer(debugContainer, ViewContainerLocation.Panel);
 		this.moveContainer(resultsContainer, ViewContainerLocation.Panel);
@@ -11740,7 +11736,7 @@ class RocketbrainWorkbench {
 		const spec = (mode === 'java' ? intellijMainMenuSpec : datagripMainMenuSpec).find(menu => menu.title === 'View')?.items
 			.find(row => row !== '-' && row.t === 'Tool Windows');
 		return (spec && spec !== '-' ? spec.s ?? [] : []).flatMap(row => row === '-' ||
-			row.t === 'Backup and Sync History' || row.t === 'Big Data Tools' ? [] : [row]).map(row => {
+			row.t === 'Backup and Sync History' || row.t === 'Big Data Tools' || row.w && !this.usedToolWindows.has(row.t) ? [] : [row]).map(row => {
 			const action = tools.find(tool => tool.label === row.t);
 			const index = mode === 'database' ? this.databaseToolActions.indexOf(action!) : -1;
 			const command = row.c && desktopCommandAvailable(row.c) && CommandsRegistry.getCommand(row.c) ? row.c : undefined;
@@ -18418,6 +18414,7 @@ class RocketbrainWorkbench {
 			this.hierarchies?.update(button, target?.id === hierarchyContainer);
 			if (!this.runDetachedHost) this.debugging?.update('run', button, target?.id === javaRunContainer);
 			this.covering?.update(button, target?.id === coverageContainer);
+			this.marking?.update(button, target?.id === messagesContainer ? 'messages' : target?.id === jsonPathContainer ? 'jsonPath' : undefined);
 			for (const kind of ['debug', 'cover'] as const) this.debugging?.update(kind, button, target?.id === runContainers[kind]);
 			if (button.parentElement) this.renderProjectViewSwitcher(button.parentElement,
 				this.currentMode() === 'java' && target?.id === projectContainer);
@@ -19291,6 +19288,7 @@ class RocketbrainWorkbench {
 			this.layoutStorage?.setItem(usedToolWindowsStorageKey, writeUsedToolWindows(this.layoutStorage.getItem(usedToolWindowsStorageKey),
 				this.workspace.getWorkspace().id, this.usedToolWindows));
 		}
+		this.usedToolsContext?.set([...this.usedToolWindows].join());
 		this.updateToolWindowHeaders();
 	}
 

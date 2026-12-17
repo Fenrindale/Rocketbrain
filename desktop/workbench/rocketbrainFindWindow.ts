@@ -28,7 +28,8 @@ export interface FindScope { id: string; label: string; off?: boolean; group?: s
 export interface FindPreview { show(place: FindPlace | undefined, places: readonly FindPlace[]): void; dispose(): void }
 // What Find Usages found, for the same window. run: the command that searches again.
 // A button below the usages. again: it asks for the usages once more, as the gear does.
-export interface FindAction { label: string; command?: string; args?: unknown[]; again?: boolean }
+// keep: the tab stays open when the button is pressed.
+export interface FindAction { label: string; command?: string; args?: unknown[]; again?: boolean; keep?: boolean }
 // heading: the words above the usages. Without a caption there is no row for what was looked for.
 // also: more rows beside the one that was looked for.
 export interface FindUsages { also?: { name: string; detail?: string }[]; heading?: string; actions?: FindAction[]; id: string; title: string; caption: string; name: string; detail?: string; where: string; places: (FindRange & { type: string; nonCode?: boolean; note?: string })[]; notes?: string[]; icon?: string }
@@ -193,10 +194,11 @@ export function findSplitter(document: Document, upright: boolean, box: () => HT
 }
 
 // Nothing was found: no tab, but a word beside the button of the tool window. It goes away by itself, with Escape and with a click elsewhere.
-export interface FindNothing { heading: string; where: string; notes?: string[] }
+// options: where the search is made again, when it is not Find Usages.
+export interface FindNothing { heading: string; where: string; notes?: string[]; options?: { command: string; args?: unknown[] } }
 export function showFindNothing(root: HTMLElement, button: HTMLElement | undefined, request: FindNothing, options: () => void): () => void {
 	const document = root.ownerDocument, page = document.defaultView!, box = gitPart(document, 'div', 'rb-fd-nothing'), link = gitPart(document, 'button', 'rb-fd-nothing-link', 'Find Options…'), text = gitPart(document, 'div', 'rb-fd-nothing-text'), last = gitPart(document, 'div');
-	box.setAttribute('role', 'status'); link.type = 'button'; last.append(link, ' (Ctrl+Alt+Shift+F7)'); text.append(...[request.heading, `Nothing found in '${request.where}'`, ...request.notes ?? []].map(line => gitPart(document, 'div', '', line)), last); box.append(gitPart(document, 'span', 'codicon codicon-search'), text);
+	box.setAttribute('role', 'status'); link.type = 'button'; last.append(link, ...request.options ? [] : [' (Ctrl+Alt+Shift+F7)']); text.append(...[request.heading, `Nothing found in '${request.where}'`, ...request.notes ?? []].map(line => gitPart(document, 'div', '', line)), last); box.append(gitPart(document, 'span', 'codicon codicon-search'), text);
 	let timer = 0; const close = () => { page.clearTimeout(timer); document.removeEventListener('pointerdown', outside, true); document.removeEventListener('keydown', keys, true); box.remove(); };
 	const outside = (event: Event) => { if (!box.contains(event.target as Node)) close(); }, keys = (event: KeyboardEvent) => { if (event.key === 'Escape') close(); };
 	link.addEventListener('click', () => { close(); options(); }); box.addEventListener('mouseenter', () => page.clearTimeout(timer)); box.addEventListener('mouseleave', () => { timer = page.setTimeout(close, 5000); });
@@ -425,7 +427,7 @@ export function createFindWindow(host: FindHost, view: FindView, popup: (start: 
 		side.append(refresh, up, down, gearLine, gear, gitPart(document, 'hr'), button('eye', 'Group By', '', made => { const at = made.getBoundingClientRect(); host.menu({ x: at.right + 2, y: at.top }, 'Group By', grouping()); }), button('expand-all', 'Expand All', '', () => all(false)), button('collapse-all', 'Collapse All', '', () => all(true)), gitPart(document, 'hr'), eye);
 		const change = (label: string, title: string, run: () => void) => { const made = gitPart(document, 'button', 'rb-dialog-button', label); made.type = 'button'; made.title = title; made.addEventListener('click', run); return made; };
 		const changing = [change('Replace All', 'Alt+Shift+Enter', () => void replace().catch(host.say)), change('Replace', 'Alt+Enter', () => void replace(picked()).catch(host.say))], enter = gitPart(document, 'span', 'rb-fd-key', 'Alt+Enter');
-		const act = (action: FindAction) => { const left = [...excluded].map(({ uri, line, column, endLine, endColumn }) => ({ uri, line, column, endLine, endColumn })); close(tab); if (action.command) void host.act(action, left).catch(host.say); };
+		const act = (action: FindAction) => { const left = [...excluded].map(({ uri, line, column, endLine, endColumn }) => ({ uri, line, column, endLine, endColumn })); if (!action.keep) close(tab); if (action.command) void host.act(action, left).catch(host.say); };
 		// The buttons below the tree: Replace, or those that came with the usages.
 		const dress = () => { const own = usages?.actions; refresh.hidden = !!own; gear.hidden = gearLine.hidden = !!own && !own.some(action => action.again); foot.hidden = own ? !own.length : query?.replace === undefined; foot.replaceChildren(...own ? own.map(action => change(action.label, '', () => act(action))) : [...changing, enter]); };
 		left.append(tree.node); body.append(left, line, right); const main = gitPart(document, 'div', 'rb-fw-main'); main.append(body, foot, note); own.append(side, main); arrange();

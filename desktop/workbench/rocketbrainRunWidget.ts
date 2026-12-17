@@ -40,7 +40,7 @@ export interface RunNames { run: string; debug: string; coverage: string; stop: 
 export const runWidgetAskStorageKey = 'rocketbrain.workbench.runWidget.delete.v1';
 export const runNothing = 'The file in the editor is not runnable';
 const runTypeNames: Record<string, string> = { application: 'Application', 'spring-boot': 'Spring Boot', junit: 'JUnit', testng: 'TestNG', maven: 'Maven', gradle: 'Gradle', 'database-script': 'Database Script' };
-const runTypeIcons: Record<string, string> = { application: 'window', 'spring-boot': 'rocket', junit: 'beaker', testng: 'beaker', maven: 'package', gradle: 'package', 'database-script': 'database' };
+const runTypeIcons: Record<string, string> = { application: 'window', 'spring-boot': 'rocket', junit: 'beaker', testng: 'beaker', maven: 'package', gradle: 'package', 'database-script': 'database', http: 'globe' };
 
 export interface RunPopupButton { label: string; icon: string; tone?: 'go' | 'halt'; run(beside: () => { x: number; y: number }): void }
 export interface RunPopupRow {

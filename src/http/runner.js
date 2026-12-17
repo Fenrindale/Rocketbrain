@@ -115,7 +115,7 @@ function createRequestRunner({ read, write, scripts, cookies, memory = createMem
           cookies: jar, secure: environment.secure, proxy, signal, onHead: head => tell('head', head), onData: chunk => { chunks.push(chunk); tell('data', chunk); } });
         if (answer.bytes) chunks.push(answer.bytes); const bytes = Buffer.concat(chunks), kind = kindOf(answer.headers, bytes), text = ['image', 'binary'].includes(kind.kind) ? undefined : readText(bytes, answer.headers);
         sent.headers = answer.sent; sent.href = answer.redirects[0]?.href ?? answer.href; result.response = { ...answer, bytes, ...kind, text }; result.saved = [];
-        for (const redirect of request.redirects) { const name = full(folder, resolver.text(redirect.path, 'save')); try { result.saved.push(await write(name, bytes, redirect.force)); } catch (error) { result.problem = `${name} was not written: ${error.message}`; } }
+        for (const redirect of request.redirects) { const name = full(places?.saveFolder ?? folder, resolver.text(redirect.path, 'save')); try { result.saved.push(await write(name, bytes, redirect.force)); } catch (error) { result.problem = `${name} was not written: ${error.message}`; } }
         tell('answer', result);
         if (request.handler) {
           const error = await script('after', request.handler, { request: { method: item.method, url: sent.href, headers: sent.headers, body: sent.text, values: resolver.state.values }, response: { status: answer.status, headers: answer.headers, body: text ?? bytes.toString('latin1') } }); if (error) result.script = error;

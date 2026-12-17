@@ -123,6 +123,7 @@ const toolWindowMenus: Record<'java' | 'database', Record<string, RecordedMenus>
 		Bookmarks: bookmarks,
 		Hierarchy: recorded(['Speed Search', '-', 'Close All'], undefined, true),
 		Coverage: recorded(['Speed Search', '-', 'Close All'], undefined, true),
+		'Evaluate JSONPath': recorded(['Close All'], undefined, true), Messages: recorded(['Close All'], undefined, true),
 		Maven: recorded(treeRows('Group Modules', 'Show Ignored Projects', 'Show Basic Phases Only', 'Always Show ArtifactId',
 			'Maven tool window: Show project version next to name'), undefined, true),
 	},
@@ -175,6 +176,7 @@ const toolWindowMenuCommands: Record<string, Record<string, string>> = {
 	Services: { 'Navigate with Single Click': `${servicesOptionPrefix}single`, 'Always Select Opened Element': `${servicesOptionPrefix}opened`, 'Always Select Active Service': `${servicesOptionPrefix}active`,
 		'Show Services Tree': `${servicesOptionPrefix}tree`, 'Configure Services Tool Window': `${servicesOptionPrefix}configure`, 'Double Click to Run Configuration': `${servicesOptionPrefix}twice` },
 	Run: runTabCommands('run'), Debug: runTabCommands('debug'), Cover: runTabCommands('cover'), Coverage: { 'Close All': 'rocketbrain.desktop.coverage.close' }, Hierarchy: { 'Close All': 'rocketbrain.desktop.hierarchy.closeAll' },
+	'Evaluate JSONPath': { 'Close All': 'rocketbrain.desktop.jsonPath.closeAll' }, Messages: { 'Close All': 'rocketbrain.desktop.messages.closeAll' },
 	'Database Output': { 'Close All': 'rocketbrain.results.closeAllTabs', 'Group Tabs': 'rocketbrain.results.toggleGroupTabs' },
 };
 // The outline keeps Follow Cursor in its own view; the workbench answers this key from there.
@@ -417,7 +419,7 @@ export function showRecordedMenu(root: HTMLElement, point: { x: number; y: numbe
 		if (role) element.setAttribute('role', role);
 		return element;
 	};
-	const menu = create('div', 'rb-tool-window-context-menu', 'menu');
+	const menu = create('div', 'rb-tool-window-context-menu', 'menu'), previous = document.activeElement as HTMLElement | null;
 	menu.setAttribute('aria-label', label);
 	const submenus: HTMLElement[] = [];
 	// A submenu stays while one of its own is open.
@@ -434,9 +436,12 @@ export function showRecordedMenu(root: HTMLElement, point: { x: number; y: numbe
 		if (bottom > room + 8) submenu.style.marginTop = `${Math.max(8 - top, room + 8 - bottom)}px`;
 	};
 	const close = () => {
+		// What had the focus before gets it back, when the menu took it.
+		const inside = !!document.activeElement && menu.contains(document.activeElement);
 		menu.remove();
 		document.removeEventListener('pointerdown', outside, true);
 		document.removeEventListener('keydown', keydown, true);
+		if (inside && previous?.isConnected) previous.focus?.({ preventScroll: true });
 	};
 	const outside = (event: Event) => { if (!menu.contains(event.target as Node)) close(); };
 	const keydown = (event: KeyboardEvent) => {
@@ -509,7 +514,7 @@ export function showRecordedMenu(root: HTMLElement, point: { x: number; y: numbe
 // IntelliJ IDEA puts Run, Debug, Find and similar tool windows on the tool window bar only after they were first
 // opened in the project, and shows Commit, Maven and Gradle only in projects that use Git, Maven or Gradle. Bookmarks joins
 // the left bar below Structure once opened, and TODO the top of the lower left group (orig-idea/todo-toolwindow-hidden-0281.png).
-export const toolWindowsShownOnUse: readonly string[] = ['Run', 'Debug', 'Build', 'Find', 'Documentation', 'Bookmarks', 'TODO', 'Hierarchy', 'Cover', 'Coverage'];
+export const toolWindowsShownOnUse: readonly string[] = ['Run', 'Debug', 'Build', 'Find', 'Documentation', 'Bookmarks', 'TODO', 'Hierarchy', 'Cover', 'Coverage', 'Evaluate JSONPath', 'Messages'];
 const toolWindowProjectKeys: Readonly<Record<string, string>> = {
 	Commit: 'gitOpenRepositoryCount', Maven: 'rocketbrain.mavenProject', Gradle: 'rocketbrain.gradleProject',
 };

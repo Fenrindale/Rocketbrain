@@ -55,7 +55,7 @@ export function createHttpBar(host: HttpBarHost, uri: () => string) {
 }
 
 // The window stays open with its field while the work cannot be done.
-const httpTry = (frame: { accept: HTMLButtonElement; finish(value: true): void; say(text?: string): void }, field: HTMLElement, state: () => void, work: Promise<unknown>) => {
+export const httpTry = (frame: { accept: HTMLButtonElement; finish(value: true): void; say(text?: string): void }, field: HTMLElement, state: () => void, work: Promise<unknown>) => {
 	frame.accept.disabled = true; void work.then(() => frame.finish(true), error => { state(); frame.say(error instanceof Error ? error.message : String(error)); field.focus(); }); return undefined;
 };
 /** A cURL command as a request. The field starts empty: the clipboard is not read. */

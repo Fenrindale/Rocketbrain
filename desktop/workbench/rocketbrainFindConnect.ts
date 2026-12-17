@@ -243,7 +243,7 @@ export function connectFind(workbench: FindWorkbench) {
 			typeMigrationWindow: (_, request: unknown) => { if (isTypeMigration(request)) return made.migration(request); },
 			findNothing: (_, request: FindNothing) => {
 				if (typeof request?.heading !== 'string' || typeof request.where !== 'string') return; closeNothing?.();
-				closeNothing = showFindNothing(workbench.root, workbench.button(), request, () => void workbench.run('rocketbrain.java.findUsages.settings').catch(say));
+				closeNothing = showFindNothing(workbench.root, workbench.button(), request, () => void workbench.run(request.options?.command ?? 'rocketbrain.java.findUsages.settings', ...request.options?.args ?? []).catch(say));
 			},
 			// A search given by another window, such as the text of Search Everywhere.
 			'findWindow.show': (_, asked?: { text?: string; matchCase?: boolean; words?: boolean; regex?: boolean; mask?: string }) => {

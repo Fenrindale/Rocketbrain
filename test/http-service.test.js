@@ -45,10 +45,12 @@ test('only the newest answers stay, and other files of the folder are left alone
 });
 
 test('environments, files for the answer, streams and stopping', async t => {
-  const { asked, base, root, service, start } = await setup(t);
+  const { asked, base, root, service, start, kept } = await setup(t);
   fs.writeFileSync(path.join(root, 'http-client.env.json'), JSON.stringify({ dev: { base, who: 'open' } })); fs.writeFileSync(path.join(root, 'http-client.private.env.json'), JSON.stringify({ dev: { who: 'own' } }));
   const one = start('GET {{base}}/x\nX-Who: {{who}}\n\n>> out/answer.json\n', { environment: 'dev' }); assert.equal(await one.ended, 0); assert.equal(asked[0].headers['x-who'], 'own'); assert.equal(service.state(one.id).environment, 'dev');
   const two = start('GET {{base}}/x\n\n>> out/answer.json\n', { environment: 'dev' }); await two.ended; assert.deepEqual(list(path.join(root, 'out')), ['answer-1.json', 'answer.json']); assert.deepEqual(service.content(two.id, 1).files, [path.join(root, 'out', 'answer-1.json')]);
+  // A file of the application itself leaves nothing beside it.
+  const far = start('GET {{base}}/x\n\n>> far.json\n', { environment: 'dev', saveFolder: kept }); await far.ended; assert.deepEqual(service.content(far.id, 1).files, [path.join(kept, 'far.json')]); fs.rmSync(path.join(kept, 'far.json'));
   const gone = start('GET {{base}}/x\n', { environment: 'stage' }); assert.equal(await gone.ended, 1); assert.match(service.state(gone.id).error, /environment stage/u);
   const stream = start('GET <base>/events\n'); for (let turns = 0; turns < 100 && !service.state(stream.id).items[0]?.stream; turns++) await new Promise(resolve => { setTimeout(resolve, 20); });
   await new Promise(resolve => { setTimeout(resolve, 90); }); assert.match(service.content(stream.id, 1).text, /^data: 1\n/u); assert.equal(await stream.ended, 0); assert.match(service.content(stream.id, 1).text, /data: 4/u);

@@ -63,11 +63,13 @@ function registerHttpTools(context, vscode, { java = {}, getMode = () => 'intell
   }
 
   // What a run configuration starts: `request` names one of the file, or all of them run.
+  // The example collections stand in the application's own folder: what they write goes to the kept answers, or to the scratch files.
+  const savedBeside = (file, root) => context.extensionPath && inside(path.join(context.extensionPath, 'media'), file) ? root ? service.folderOf(root) : scratches : undefined;
   async function open({ name, file, runType = 'all', request = '', index = '', environment = '' }) {
     trusted(); const root = rootOf(file), full = path.resolve(root ?? '', file); if (!fs.existsSync(full)) throw Error(`There is no file ${full}.`);
     const text = textOf(full), read = parseRequestFile(text), one = runType === 'one', entry = one ? findEntry(read, { request, index }) : undefined;
     if (one && !entry) throw Error(`${path.basename(full)} has no request ${request}.`); if (!read.entries.length) throw Error(`${path.basename(full)} has no requests.`);
-    const started = service.open({ name, file: full, text, root, folders: await environmentFolders(), environment, scratch: isScratch(full), pick: one ? now => [now.entries[read.entries.indexOf(entry)]] : undefined });
+    const started = service.open({ name, file: full, text, root, folders: await environmentFolders(), environment, scratch: isScratch(full), saveFolder: savedBeside(full, root), pick: one ? now => [now.entries[read.entries.indexOf(entry)]] : undefined });
     return { id: started.id, task: started.task };
   }
   async function describe(file) {

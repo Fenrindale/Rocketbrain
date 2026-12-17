@@ -41,7 +41,7 @@ async function open(t, html = '') {
 
 test('words, folds, marks and directions', async () => {
   const module_ = { exports: {} }; new Function('module', 'exports', await build({ format: 'cjs', platform: 'node' }))(module_, module_.exports);
-  const { expandWords, hiddenDeclarations, encodeMarkup, firstDirection, recentMatches } = module_.exports;
+  const { expandWords, hiddenDeclarations, firstDirection, recentMatches } = module_.exports;
   // The nearest word before the caret comes first, then the ones after it, then the other files; backward turns that around.
   assert.deepEqual(expandWords('count counter co', ' country', ['cobalt count'], 'co'), ['counter', 'count', 'country', 'cobalt']);
   assert.deepEqual(expandWords('count counter co', ' country', [], 'co', true), ['country', 'counter', 'count']);
@@ -49,7 +49,6 @@ test('words, folds, marks and directions', async () => {
   const type = { selectionRange: { startLineNumber: 3 }, range: { startLineNumber: 3, endLineNumber: 90 }, children: [method, { selectionRange: { startLineNumber: 70 }, range: { startLineNumber: 70, endLineNumber: 80 } }] };
   assert.deepEqual(hiddenDeclarations([type], 40, 20), [10, 3], 'the innermost one out of sight comes first');
   assert.deepEqual(hiddenDeclarations([type], 40, 5), [3]);
-  assert.equal(encodeMarkup('<a href="x">&\'</a>'), '&lt;a href=&quot;x&quot;&gt;&amp;&#39;&lt;/a&gt;');
   assert.deepEqual(['  12 שלום', 'a שלום', '12 ='].map(firstDirection), ['rtl', 'ltr', undefined]);
   assert.deepEqual(recentMatches([{ label: 'Shape.java' }, { label: 'pom.xml' }], 'AP').map(found => [found.row.label, found.at]), [['Shape.java', 2]]);
 });

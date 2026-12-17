@@ -439,6 +439,8 @@ const newBindings = [
   ['alt+5', 'workbench.view.extension.rocketbrain-java-debug', databaseWorkspace + ' && (rocketbrain.oracleSourceReady || debugType == rocketbrain-oracle-probe)'],
   ['alt+6', 'workbench.actions.view.problems', workspace],
   ['alt+7', 'rocketbrain.desktop.focusStructureToolWindow', workspace + ' && !inQuickInput'],
+  ['ctrl+alt+x f', 'rocketbrain.desktop.markup.findByXPath', workspace + ' && !inQuickInput && rocketbrain.workspaceMode == intellij && workspaceFolderCount != 0'],
+  ['ctrl+alt+.', 'rocketbrain.desktop.markup.customFolding', editor + ' && rocketbrain.workspaceMode == intellij'],
   ['alt+8', 'rocketbrain.java.servicesTool.focus', workspace + ' && !inQuickInput && rocketbrain.workspaceMode == intellij'],
   ['alt+8', 'rocketbrain.showDatabaseOutput', workspace + ' && !inQuickInput && ' + databaseMode],
   ['alt+9', 'rocketbrain.vcs.log.show', workspace],

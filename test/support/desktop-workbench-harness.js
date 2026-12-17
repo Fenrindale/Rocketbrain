@@ -24,6 +24,8 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
     ['workbench.view.extension.rocketbrain-maven-tools', 2],
     ['workbench.view.extension.rocketbrain-gradle-tools', 2],
     ['workbench.view.extension.rocketbrain-hierarchy', 2],
+    ['workbench.view.extension.rocketbrain-json-path', 2],
+    ['workbench.view.extension.rocketbrain-messages', 1],
     ['workbench.view.extension.rocketbrain-java-run', 1],
     ['workbench.view.extension.rocketbrain-java-debug', 1],
     ['workbench.view.extension.rocketbrain-java-documentation', 1],

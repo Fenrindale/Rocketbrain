@@ -164,12 +164,13 @@ test('Desktop projection preserves Java, database, navigation, settings and upda
   expectedViews['rocketbrain-database'].find(view => view.id === 'rocketbrain.schemaCatalog').when = 'false';
   delete expectedViews['rocketbrain-java-run'];
   delete expectedViews['rocketbrain-java-services'];
-  const { 'rocketbrain-java-run': run, 'rocketbrain-java-services': services, 'rocketbrain-hierarchy': hierarchy, 'rocketbrain-coverage': coverage, 'rocketbrain-java-cover': cover,
+  const { 'rocketbrain-java-run': run, 'rocketbrain-java-services': services, 'rocketbrain-hierarchy': hierarchy, 'rocketbrain-coverage': coverage, 'rocketbrain-java-cover': cover, 'rocketbrain-json-path': jsonPath, 'rocketbrain-messages': messages,
     ...sharedViews } = contributes.views;
   assert.ok(run && services);
   // The Hierarchy and the Coverage window stand on the right in IntelliJ IDEA. DataGrip has neither, and no window of covered programs.
-  assert.deepEqual(contributes.viewsContainers.secondarySidebar.map(container => [container.id, container.title]), [['rocketbrain-hierarchy', 'Hierarchy'], ['rocketbrain-coverage', 'Coverage']]);
+  assert.deepEqual(contributes.viewsContainers.secondarySidebar.map(container => [container.id, container.title]), [['rocketbrain-hierarchy', 'Hierarchy'], ['rocketbrain-json-path', 'Evaluate JSONPath'], ['rocketbrain-coverage', 'Coverage']]);
   assert.deepEqual([...coverage, ...cover].map(view => [view.id, view.when]), [['rocketbrain.java.coverage', 'rocketbrain.workspaceMode != datagrip'], ['rocketbrain.java.coverTool', 'rocketbrain.workspaceMode == intellij']]);
+  assert.deepEqual([...jsonPath, ...messages].map(view => [view.id, view.when]), ['rocketbrain.jsonPath', 'rocketbrain.messages'].map(id => [id, 'rocketbrain.workspaceMode != datagrip']));
   assert.deepEqual(hierarchy.map(view => [view.id, view.when]), [['rocketbrain.java.hierarchy', 'rocketbrain.workspaceMode != datagrip']]);
   assert.deepEqual(sharedViews, expectedViews);
   assert.deepEqual(contributes.views.rocketbrain.map(view => view.id), ['rocketbrain.project']);

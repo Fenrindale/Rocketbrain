@@ -68,7 +68,7 @@ function createHttpService({ read = file => quiet(() => fs.readFile(file)), chan
   const itemOf = (id, number) => { const item = runOf(id).items.find(one => one.number === number); if (!item) throw Error('This request is no longer kept'); return item; };
 
   // One run. `task` does it and answers with an exit code: 1 when a request got no answer or a test failed.
-  function open({ name, file, text, root, folders = [], pick, environment, scratch = false }) {
+  function open({ name, file, text, root, folders = [], pick, environment, scratch = false, saveFolder }) {
     const id = randomUUID(), run = { id, name, file, root, scratch, environment: environment || '', live: true, items: [], waiting: [], startedAt: Date.now() }; runs.set(id, run);
     for (const [key, old] of runs) if (runs.size > MOST_RUNS && !old.live) runs.delete(key);
     let due; const tell = () => { due ??= setTimeout(() => { due = undefined; changed(id); }, 60); };
@@ -92,7 +92,7 @@ function createHttpService({ read = file => quiet(() => fs.readFile(file)), chan
       const folder = path.dirname(file), places = [...new Set([folder, root, root && folderOf(root), ...folders].filter(Boolean))], scripting = scripts({ folders: places.filter(place => !places.some(other => other !== place && !path.relative(other, place).startsWith('..') && !path.isAbsolute(path.relative(other, place)))), env }); let jar;
       try {
         const { values, secure, files } = environment ? await environments.values(environment, file, root, folders) : { values: {}, files: {} }; jar = await cookiesOf(root);
-        const runner = createRequestRunner({ read, write, scripts: scripting, cookies: jar.cookies, memory, authorization, services, proxy, env, agent, places: { projectRoot: root ?? folder, historyFolder: root ? folderOf(root) : folder } });
+        const runner = createRequestRunner({ read, write, scripts: scripting, cookies: jar.cookies, memory, authorization, services, proxy, env, agent, places: { projectRoot: root ?? folder, historyFolder: root ? folderOf(root) : folder, ...saveFolder && { saveFolder } } });
         const results = await runner.run({ file, text, pick, signal, environment: { values, secure: await secureOptions(secure, path.dirname(files.private ?? file), { read, passphrase }) }, onPlan: plan => { run.waiting = plan; tell(); } }, (kind, item, value) => {
           listener(kind, item, value);
           // The files are written as each request ends, so the next one can read them.
