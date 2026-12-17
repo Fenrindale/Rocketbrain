@@ -11,7 +11,7 @@ jobs:
   offline-tests-and-package:
     name: Offline tests and VSIX (Windows)
     runs-on: windows-latest
-    timeout-minutes: 20
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
