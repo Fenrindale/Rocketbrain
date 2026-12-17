@@ -10,7 +10,7 @@ const test = require('node:test');
 const { browserRuntime } = require('./helpers/browser-runtime');
 const { findBundle, openFind } = require('./helpers/find-window-page');
 
-const runtime = browserRuntime(), browser = { skip: runtime ? false : 'no browser', timeout: 120_000 };
+const runtime = browserRuntime(), browser = { skip: runtime.skip, timeout: 120_000 };
 const load = async () => { const made = { exports: {} }; Function('module', 'exports', await findBundle({ format: 'cjs', platform: 'node' }))(made, made.exports); return made.exports; };
 const wait = async (read, want, label) => { let seen; for (let turn = 0; turn < 150; turn++) { seen = await read(); try { assert.deepEqual(seen, want); return; } catch { await new Promise(done => setTimeout(done, 20)); } } assert.deepEqual(seen, want, label); };
 

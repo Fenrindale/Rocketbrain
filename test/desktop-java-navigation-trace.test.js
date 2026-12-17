@@ -70,7 +70,7 @@ test('pinned source and compiled navigation hooks accept the same upstream input
 
 test('renderer recorder is bounded and exports only fixed phases and timestamps', () => {
   const source = fs.readFileSync(path.join(__dirname, '../desktop/workbench/rocketbrainTitlebar.ts'), 'utf8');
-  const body = source.split('// Navigation events cross')[1]?.split('interface IntentionTextEdit')[0];
+  const body = source.split('// Navigation events cross')[1]?.split('type WorkspaceMode')[0];
   assert.ok(body);
   const commands = new Map();
   const sandbox = { CommandsRegistry: { registerCommand: (name, fn) => commands.set(name, fn) } };

@@ -7,7 +7,7 @@ const test = require('node:test');
 const esbuild = require('esbuild');
 const { browserRuntime } = require('./helpers/browser-runtime');
 
-const runtime = browserRuntime(), browser = { skip: runtime ? false : 'no browser', timeout: 120_000 }, workbench = path.join(__dirname, '..', 'desktop', 'workbench');
+const runtime = browserRuntime(), browser = { skip: runtime.skip, timeout: 120_000 }, workbench = path.join(__dirname, '..', 'desktop', 'workbench');
 const build = async (entry, more) => (await esbuild.build({ bundle: true, write: false, logLevel: 'silent', ...entry, ...more })).outputFiles[0].text;
 const load = async () => { const module = { exports: {} }; Function('module', 'exports', await build({ entryPoints: [path.join(workbench, 'rocketbrainHttpToolbar.ts')] }, { format: 'cjs', platform: 'node' }))(module, module.exports); return module.exports; };
 // Services of Code OSS that are named only; the page gives what they do.

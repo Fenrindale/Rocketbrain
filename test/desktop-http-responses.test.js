@@ -7,7 +7,7 @@ const esbuild = require('esbuild');
 const { browserRuntime } = require('./helpers/browser-runtime');
 const { openDebugWindows } = require('./helpers/debug-window-page');
 
-const runtime = browserRuntime(), browser = { skip: runtime ? false : 'no browser', timeout: 120_000 };
+const runtime = browserRuntime(), browser = { skip: runtime.skip, timeout: 120_000 };
 const load = () => { const built = esbuild.buildSync({ entryPoints: [path.join(__dirname, '..', 'desktop', 'workbench', 'rocketbrainHttpResponses.ts')], bundle: true, write: false, format: 'cjs', platform: 'node', logLevel: 'silent' }).outputFiles[0].text, module = { exports: {} }; new Function('module', 'exports', 'require', built)(module, module.exports, require); return module.exports; };
 
 const answer = (more = {}) => ({ number: 1, name: 'list', method: 'GET', url: 'http://x.example/a', file: 'D:/p/a.http', line: 2, state: 'done', status: 200, statusText: 'OK', time: 39.4, length: 52, stream: false, socket: false, failed: 0, before: false, after: false,

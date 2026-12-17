@@ -17,7 +17,7 @@ const { createRunConfigurationRunner } = require('../src/java/run-configuration-
 
 const windows = process.platform === 'win32', exe = windows ? '.exe' : '';
 // Removed at last, when the programs that ran there have gone.
-const folder = t => { const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'rb-run-'))); t.after(() => { t.after(() => fs.rmSync(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 })); }); return root; };
+const folder = t => { const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'rb-run-'))); t.after(() => { t.after(() => fs.promises.rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 })); }); return root; };
 const write = (root, name, text = '') => { const file = path.join(root, name); fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, text); return file; };
 const of = (type, values) => ({ ...Model.defaults(type), ...values });
 // A folder that passes for a JDK, whose `java` is told but never started here.

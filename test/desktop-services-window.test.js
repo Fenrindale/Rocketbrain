@@ -8,7 +8,7 @@ const test = require('node:test');
 const { browserRuntime } = require('./helpers/browser-runtime');
 const { openDebugWindows } = require('./helpers/debug-window-page');
 
-const runtime = browserRuntime(), browser = { skip: runtime ? false : 'no browser', timeout: 120_000 };
+const runtime = browserRuntime(), browser = { skip: runtime.skip, timeout: 120_000 };
 const row = (name, type = 'application', more = {}) => ({ id: name.toLowerCase(), name, type, ...more });
 const configurations = [row('Cover'), row('Kilo', 'application', { folder: 'Tools' }), row('Lima', 'application', { folder: 'Tools' }), row('Shop', 'spring-boot'), row('App', 'application', { temporary: true })];
 const inTree = (tree, text) => `${tree} .rb-gitw-row:has(:text-is("${text}"))`;

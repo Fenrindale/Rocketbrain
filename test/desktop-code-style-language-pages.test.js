@@ -211,7 +211,7 @@ test('Arrangement lists the recorded rules and DataGrip\'s dialects follow the G
 
 test('on the page nothing is cut or drawn over something else', { timeout: 180000 }, async t => {
   const runtime = browserRuntime();
-  if (!runtime) return t.skip('no browser');
+  if (runtime.skip) return t.skip(runtime.skip);
   const browser = await runtime.chromium.launch({ executablePath: runtime.executablePath, headless: true }); t.after(() => browser.close());
   const page = await browser.newPage({ viewport: { width: 900, height: 900 } });
   await page.setContent(`<div class="monaco-workbench rb-workbench" style="font: 13px/1.4 'Segoe UI', sans-serif"><div class="rb-settings-dialog" style="position:static;width:700px;height:800px;transform:none">

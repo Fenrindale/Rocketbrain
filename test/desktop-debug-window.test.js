@@ -89,7 +89,7 @@ test('a log message holds the hit and the expression of a breakpoint', () => {
   assert.equal(text.debugLogMessage('Steps.java:20', false, ''), undefined);
 });
 
-const browser = { skip: runtime ? false : 'no browser', timeout: 120_000 };
+const browser = { skip: runtime.skip, timeout: 120_000 };
 const frameInfo = { type: 'demo.Counter', method: 'add', static: false, returns: 'int', depth: 2, last: false, canReturn: true, parameters: ['value'], first: 9, end: 15, fields: [{ name: 'total', static: true, own: true }, { name: 'label', static: false, own: true }, { name: 'values', static: false, own: true }] };
 async function withWindows(options, run) {
   const page_ = await runtime.chromium.launch({ executablePath: runtime.executablePath, headless: true });

@@ -10,7 +10,7 @@ const test = require('node:test');
 const esbuild = require('esbuild');
 const { browserRuntime } = require('./helpers/browser-runtime');
 
-const runtime = browserRuntime(), browser = { skip: runtime ? false : 'no browser', timeout: 120_000 }, workbench = path.join(__dirname, '..', 'desktop', 'workbench');
+const runtime = browserRuntime(), browser = { skip: runtime.skip, timeout: 120_000 }, workbench = path.join(__dirname, '..', 'desktop', 'workbench');
 const services = { name: 'code-oss', setup(made) {
   made.onResolve({ filter: /^\.\.\/(?:\.\.|contrib|services)\// }, () => ({ path: 'all', namespace: 'code-oss' }));
   made.onLoad({ filter: /.*/, namespace: 'code-oss' }, () => ({ contents: `export const ILanguageService = 'languages', IModelService = 'models', IMarkerService = 'markers', ICommandService = 'commands'; export const URI = { parse: value => ({ toString: () => value }) };
