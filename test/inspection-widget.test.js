@@ -12,7 +12,7 @@ const { browserRuntime } = require('./helpers/browser-runtime');
 const { sourcePath, edits, patchText, patchSource } = require('../desktop/problem-tooltip.cjs');
 
 const workbench = path.join(__dirname, '..', 'desktop', 'workbench'), runtime = browserRuntime(), options = { skip: runtime.skip };
-const contents = `${['IModelService', 'ICommandService', 'IContextKeyService', 'IKeybindingService', 'IMarkerService'].map(name => `export const ${name} = '${name}';`).join('\n')}
+const contents = `${['URI', 'IModelService', 'ICommandService', 'IContextKeyService', 'IKeybindingService', 'IMarkerService'].map(name => `export const ${name} = '${name}';`).join('\n')}
 export class StandardKeyboardEvent { constructor(event) { this.browserEvent = event; } }
 export class Range { constructor(...place) { this.place = place; } }
 export const HoverStartMode = { Immediate: 1 }, HoverStartSource = { Keyboard: 2 }, shownProblemFix = globalThis.rbFix = {}, ContextKeyExpr = { deserialize: text => text };
@@ -111,6 +111,12 @@ test('the count, its summary, the levels and the menu of the stripe', options, a
   assert.deepEqual(await menu.evaluate(element => [...element.querySelectorAll(':scope > button, :scope > div > button')].map(row => [row.textContent, row.disabled])), [["'Next Error' Action (F2) Goes Through", false], ['Customize Highlighting Level', false], ['Show code lens on scrollbar hover', true]]);
   await shot('inspections-stripe'); await page.keyboard.press('Escape');
   await page.evaluate(() => { window.gone = true; widget.update(); }); assert.equal(await bar.count(), 0); assert.deepEqual(errors, []);
+});
+
+test('what is unused or deprecated has no wavy line, unless it is an error', () => {
+  const look = require('../desktop/marker-look.cjs'), fixture = `{\n${look.edits.map(([before]) => before).join('\n')}}\n`, patched = look.patchText(fixture);
+  assert.equal(patched.split('if (marker.severity !== MarkerSeverity.Error) {').length, 3); assert.throws(() => look.patchText(fixture + look.edits[0][0]), /missing or repeated/); assert.throws(() => look.patchSource(fixture), /Unexpected original/);
+  const patcher = fs.readFileSync(path.join(__dirname, '..', 'desktop', 'patch-workbench.cjs'), 'utf8'); assert.match(patcher, /verify\(markerLookPath, digest\(markerLook\), markerLookSha256\);/); assert.match(patcher, /fs\.writeFileSync\(markerLookFile, patchMarkerLookSource\(markerLook\)\);/);
 });
 
 test('the tooltip of a problem has the message, the first fix and More actions…', () => {

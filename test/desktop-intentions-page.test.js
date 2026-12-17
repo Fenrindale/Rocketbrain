@@ -102,7 +102,7 @@ test('the filter follows the setting and starts once', async () => {
 });
 
 const runtime = browserRuntime();
-async function open(t, { java = true, value = [] } = {}) {
+async function open(t, { java = true, value = [], first } = {}) {
   const browser = await runtime.chromium.launch({ executablePath: runtime.executablePath, headless: true });
   t.after(() => browser.close());
   const page = await browser.newPage({ viewport: { width: 605, height: 640 } }), failures = [];
@@ -110,16 +110,22 @@ async function open(t, { java = true, value = [] } = {}) {
   await page.setContent(`<style>body{margin:0;background:#2b2d30;color:#dfe1e5;color-scheme:dark;font:13px "Segoe UI";--vscode-panel-border:#393b40;--vscode-list-inactiveSelectionBackground:#393b40;--vscode-list-activeSelectionBackground:#2e436e;--vscode-editor-background:#1e1f22;--vscode-editor-foreground:#bcbec4;--vscode-editorLineNumber-foreground:#4b5059;--vscode-input-background:#1e1f22;--vscode-editor-findMatchHighlightBackground:#ba9752}.codicon{display:inline-block;width:16px;height:16px}${process.env.RB_PAGE_CSS ? fs.readFileSync(process.env.RB_PAGE_CSS, 'utf8') : ''}${fs.readFileSync(path.join(workbenchDir, 'rocketbrainWorkbench.css'), 'utf8')}</style>
     <div class="monaco-workbench rb-workbench" style="height:640px"><div class="rb-settings-dialog" style="display:flex;width:605px;height:600px"><div class="rb-settings-content" style="flex:1;min-width:0"></div></div></div>`);
   await page.addScriptTag({ content: await bundle({ entryPoints: [entry], format: 'iife', globalName: 'made' }) });
-  await page.evaluate(({ java, value, KEY }) => {
+  await page.evaluate(({ java, value, first, KEY }) => {
     window.store = { [KEY]: value }; const content = document.querySelector('.rb-settings-content');
-    const own = made.createIntentionsPage({ element: (tag, name) => { const item = document.createElement(tag); item.className = name; return item; } }, { content, java, value: key => store[key], stage: (key, next) => { store[key] = next; } });
+    const own = made.createIntentionsPage({ element: (tag, name) => { const item = document.createElement(tag); item.className = name; return item; } }, { content, java, first, value: key => store[key], stage: (key, next) => { store[key] = next; } });
     window.draw = () => { content.replaceChildren(); own.render(); }; window.intentions = own; draw();
-  }, { java, value, KEY });
+  }, { java, value, first, KEY });
   const exact = text => new RegExp(`^${text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`);
   const row = name => page.locator('[role=treeitem]').filter({ has: page.locator('.rb-hints-name', { hasText: exact(name) }) }).first();
   return { page, failures, row, box: name => row(name).locator('input'), side: page.locator('.rb-intent-side'), stored: () => page.evaluate(key => store[key], KEY),
     rows: () => page.locator('.rb-hints-name').allTextContents(), shot: name => process.env.RB_PAGE_SHOTS && page.screenshot({ path: path.join(process.env.RB_PAGE_SHOTS, `${name}.png`) }) };
 }
+
+test('the page can open at one intention, which is in sight', { skip: runtime.skip }, async t => {
+  const { page } = await open(t, { first: 'Java > Refactorings > Introduce local variable' }), row = page.locator('[role=treeitem][aria-selected=true]'), tree = await page.locator('.rb-intent-tree').boundingBox(), box = await row.boundingBox();
+  assert.equal(await row.innerText(), 'Introduce local variable'); assert.ok(box.y >= tree.y && box.y + box.height <= tree.y + tree.height, JSON.stringify([box, tree])); assert.match(await page.locator('.rb-intent-side').innerText(), /^Keeps the value of an expression/);
+  const top = await page.locator('.rb-intent-tree').evaluate(element => { element.scrollTop = 0; element.dispatchEvent(new Event('scroll')); return element.scrollTop; }); await page.evaluate(() => draw()); assert.equal(await page.locator('.rb-intent-tree').evaluate(element => element.scrollTop), top, 'only the first time');
+});
 
 test('the page opens with all groups open, the first one chosen and the search ready', { skip: runtime.skip }, async t => {
   const view = await open(t), { page, side } = view;

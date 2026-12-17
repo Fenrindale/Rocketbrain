@@ -27,6 +27,7 @@ const { registerJavaAutostart, shouldRestartJavaAfterSettings,
   readyJdtDefinitionProvider } = require('./startup');
 const { resolveGradleImportJdk, inspectJdk } = require('./gradle-runtime-compat');
 const { compactJavaDefinitionHover } = require('./definition-hover');
+const { answerConfiguration, askedContext, offeredActions } = require('./engine-actions');
 const { inspectLocalDefinition, registerLocalDefinitionHover } = require('./local-definition');
 const { definitionFeedback, clearsDefinitionFeedback } = require('./definition-feedback');
 const { definitionPoint } = require('./navigation-symbols');
@@ -705,7 +706,7 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
               }
             } finally { trace?.finish(); }
           },
-          workspace:{willRenameFiles(event,next){
+          workspace:{configuration:(params,token,ask) => answerConfiguration(vscode,params,token,ask),willRenameFiles(event,next){
             // This exact folder change already includes approved JDT-equivalent text edits.
             // The same holds for the files the Project view renames and moves (src/project-files-vscode.js).
             return api.refactoring?.isApplyingPackageRename(event.files)||projectMoves.covers(event.files)?undefined:next(event);
@@ -724,9 +725,9 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
           },
           async provideCodeActions(document,range,context,token,provide) {
             const version = document.version;
-            const actions = await provide(document,range,context,token);
+            const actions = await provide(document,range,askedContext(inspections,document,context),token);
             if (document.isClosed || document.version !== version || token.isCancellationRequested) return [];
-            return actions?.map(action => {
+            return offeredActions(document,range,actions)?.map(action => {
               const named = namedAction(action.kind?.value,action.title);
               if (!named || named !== ACTIONS.constant && (document.isDirty || range.isEmpty)) return action;
               const reviewed = new vscode.CodeAction(named === ACTIONS.constant ? 'Extract Java Constant…' : action.title,action.kind);
@@ -1700,7 +1701,13 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
     }
     return { applied: entries.length };
   }));
-  if(inspections)subscriptions.push(inspections.onDidChange(()=>{void serial(syncInspections).catch(error=>output.appendLine(error.message));}));
+  if(inspections){
+    const sync=()=>{void serial(syncInspections).catch(error=>output.appendLine(error.message));};
+    subscriptions.push(inspections.onDidChange(sync));
+    // The same file tells the engine how Java is indented.
+    const styled=vscode.workspace.onDidChangeConfiguration?.(event=>{if(['tabSize','indentSize','insertSpaces'].some(name=>event.affectsConfiguration(`editor.${name}`,{languageId:'java'})))sync();});
+    if(styled)subscriptions.push(styled);
+  }
   subscriptions.push(vscode.workspace.onDidChangeConfiguration(event=>{
     if(event.affectsConfiguration('rocketbrain.java.nullChecks'))void serial(syncNullChecks).catch(error=>output.appendLine(error.message));
   }));

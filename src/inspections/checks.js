@@ -187,6 +187,8 @@ function problemTable() {
     for (const codes of Object.values(check.java || {})) for (const code of codes) table[`java:${code}`] = id;
     for (const family of FAMILIES) for (const code of check[family] || []) table[`${family}:${code}`] = id;
     for (const code of check.imports || []) table[`import:${code}`] = id;
+    // The problems of the live Java inspections have the name of their inspection.
+    table[`own:${id}`] ??= id;
   }
   return table;
 }

@@ -13,7 +13,7 @@ const commands = new Map(), module_ = { exports: {} };
 const code = buildSync({ entryPoints: [path.join(__dirname, '../desktop/workbench/rocketbrainInspectionProblems.ts')], bundle: true, write: false, format: 'cjs', platform: 'node',
   external: ['../../base/*', '../../editor/*', '../../platform/*'] }).outputFiles[0].text;
 new Function('module', 'exports', 'require', code)(module_, module_.exports, name => /commands\.js$/.test(name) ? { CommandsRegistry: { registerCommand: (id, run) => commands.set(id, run) }, ICommandService: 'commands' }
-  : /model\.js$/.test(name) ? { IModelService: 'models' } : { IMarkerService: 'markers' });
+  : /uri\.js$/.test(name) ? { URI: { parse: text => ({ toString: () => text.replace('%3A', ':') }) } } : /model\.js$/.test(name) ? { IModelService: 'models' } : { IMarkerService: 'markers' });
 const { createInspectionProblems, inImport, problemFamily, syntaxError } = module_.exports;
 
 const uri = name => ({ toString: () => `file:///${name}` });
@@ -107,11 +107,13 @@ test('an unused name in an import belongs to the inspection of the imports', () 
   assert.deepEqual(markers.list('ts', 'a.ts'), [['6133', 2]]);
 });
 
+// The commands keep the first filter that they make.
+const shared = (markers => ({ markers, services: { markers: markers.api, models: { getModel: () => null }, commands: { executeCommand: async () => ({}) } } }))(service());
 test('the sources of the tools are known, and the command keeps one filter', () => {
   assert.deepEqual(['Java', 'ts', 'scss', 'jsonc', 'Rocketbrain SQL · cached metadata', 'Rocketbrain', 'ESLint', undefined].map(source => problemFamily({ source })),
     ['java', 'script', 'css', 'json', 'sql', 'own', undefined, undefined]);
   assert.deepEqual([{ code: 'link.no-such-file' }, { code: { value: 'link.no-such-file' } }, { code: '1' }, {}].map(problemFamily), ['markdown', 'markdown', undefined, undefined], 'the Markdown tools do not say their name');
-  const markers = service(), services = { markers: markers.api, models: { getModel: () => null }, commands: { executeCommand: async () => ({}) } };
+  const { markers, services } = shared;
   const use = table => commands.get('rocketbrain.desktop.inspections.use')({ get: id => services[id] }, table);
   use(undefined); use({});
   assert.equal(markers.calls.length, 0);
@@ -120,6 +122,17 @@ test('the sources of the tools are known, and the command keeps one filter', () 
   const calls = markers.calls.length; use(rows(false));
   assert.equal(markers.calls.length, calls + 1, 'written once');
   assert.deepEqual(markers.list('jdt', 'A'), []);
+});
+
+test('an open Java file leaves its inspections to the live ones, and a problem tells its inspection', () => {
+  const { markers, services } = shared, run = (id, ...args) => commands.get(id)({ get: id => services[id] }, ...args);
+  run('rocketbrain.desktop.inspections.use', { scoped: false, problems: { 'java:1': 'One', 'own:Two': 'Two' }, rows: { One: { name: 'One shown', ...state(true) }, Two: { name: 'Two shown', ...state(true) } } });
+  const own = [java('1'), java('7', { severity: 8 })], found = { source: 'Rocketbrain', code: 'Two', severity: 4, startLineNumber: 1 }, list = name => [...markers.list('jdt', name), ...markers.list('live', name)].map(([code]) => code);
+  for (const name of ['d:/L.java', 'd:/M.java']) { markers.api.changeOne('jdt', uri(name), own); markers.api.changeOne('live', uri(name), [found]); } assert.deepEqual(list('d:/L.java'), ['1', '7', 'Two']);
+  // The address may be written otherwise; errors without an inspection stay, and so does what comes later.
+  run('rocketbrain.desktop.inspections.live', 'file:///d%3A/L.java', true); assert.deepEqual([list('d:/L.java'), list('d:/M.java')], [['7', 'Two'], ['1', '7', 'Two']]); markers.api.changeOne('jdt', uri('d:/L.java'), [java('1'), java('8', { severity: 8 })]); assert.deepEqual(list('d:/L.java'), ['8', 'Two']);
+  assert.deepEqual([...run('rocketbrain.desktop.inspections.of', 'file:///d%3A/L.java', [java('1'), undefined, java('7'), found])], [{ id: 'One', name: 'One shown' }, undefined, undefined, { id: 'Two', name: 'Two shown' }]);
+  run('rocketbrain.desktop.inspections.live', 'file:///d%3A/L.java', false); assert.deepEqual(list('d:/L.java'), ['1', '8', 'Two']);
 });
 
 test('a file at the level None shows nothing and at Syntax only what cannot be read; All Problems brings everything back', () => {

@@ -114,6 +114,7 @@ test('a failed Quick Definition command leaves Java activated and native definit
   assert.equal(await nativeDefinition(document, { line: 1, character: 8 }, { isCancellationRequested: false }), undefined,
     'after startup the registered JDT provider, rather than the startup fallback, owns the definition');
   assert.equal(java.getState().definitionProblem, undefined);
+  assert.deepEqual(Object.keys(middleware.workspace), ['configuration', 'willRenameFiles']);
   assert.deepEqual(await middleware.provideDefinition(document, { line: 1, character: 8 },
     { isCancellationRequested: false }, async () => []), []);
   assert.match(java.getState().definitionProblem, /No declaration/);

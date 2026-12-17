@@ -4542,12 +4542,41 @@
 .monaco-workbench.rb-workbench .rb-runc-new-projects .rb-runc-kinds { flex-basis: 240px; }
 .monaco-workbench.rb-workbench .rb-runc-info { margin: -6px 0 14px; padding: 8px 12px; border-radius: 4px; background: var(--vscode-inputValidation-infoBackground, rgba(53, 116, 240, .18)); }
 
-.action-widget.rb-intention-preview-hidden .action-list-submenu-panel.rb-intention-preview { display: none !important; }
-.rb-intention-preview-content { box-sizing: border-box; padding: 10px 12px; font-size: 12px; line-height: 1.4; }
-.monaco-workbench.rb-workbench .rb-intention-preview-content > strong { display: block; margin-bottom: 8px; font-size: 12px; }
-.monaco-workbench.rb-workbench .rb-intention-preview-content > p { margin: 8px 0 0; color: var(--vscode-descriptionForeground); }
-.monaco-workbench.rb-workbench .rb-intention-preview-location { margin: 8px 0 4px; color: var(--vscode-descriptionForeground); }
-.monaco-workbench.rb-workbench .rb-intention-preview-diff { box-sizing: border-box; max-height: 260px; overflow: auto; margin: 0; padding: 8px; border: 1px solid var(--vscode-panel-border, var(--rb-border)); background: var(--vscode-editor-background); color: var(--vscode-editor-foreground); font: 12px/1.4 var(--vscode-editor-font-family, monospace); white-space: pre-wrap; overflow-wrap: anywhere; }
+/* What Alt+Enter opens (_local/qa-0334/observed.md): rows of 24, the window with the changed lines 5 to its right, lines of 22. */
+.monaco-workbench.rb-workbench .rb-intents { position: absolute; z-index: 2700; display: flex; flex-direction: column; box-sizing: border-box; min-width: 180px; max-width: min(720px, 90%); padding: 8px 0 0; border: 1px solid var(--vscode-menu-border, var(--rb-border)); background: var(--vscode-menu-background); color: var(--vscode-menu-foreground); font-size: 13px; line-height: 24px; outline: none !important; box-shadow: 0 6px 20px rgba(0, 0, 0, .34); user-select: none; -webkit-app-region: no-drag; }
+.monaco-workbench.rb-workbench .rb-intents [hidden] { display: none !important; }
+.monaco-workbench.rb-workbench .rb-intents-list { flex: 0 1 auto; min-height: 0; overflow: hidden auto; padding: 0 8px; }
+.monaco-workbench.rb-workbench .rb-intents-row { position: relative; display: flex; align-items: center; height: 24px; padding: 0 36px 0 8px; border-radius: 4px; white-space: nowrap; }
+.monaco-workbench.rb-workbench .rb-intents-text { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.monaco-workbench.rb-workbench .rb-intents-icon { display: none; flex: none; width: 20px; font-size: 14px; }
+.monaco-workbench.rb-workbench .rb-intents-icons .rb-intents-icon { display: block; }
+.monaco-workbench.rb-workbench .rb-intents-fix { color: var(--vscode-editorLightBulb-foreground, #f2c55c); }
+.monaco-workbench.rb-workbench .rb-intents-error { color: var(--vscode-editorError-foreground, #e05555); }
+.monaco-workbench.rb-workbench .rb-intents-chosen { background: var(--vscode-menu-selectionBackground); color: var(--vscode-menu-selectionForeground); }
+.monaco-workbench.rb-workbench .rb-intents-off { opacity: .5; }
+.monaco-workbench.rb-workbench .rb-intents-more { position: absolute; top: 4px; right: 0; bottom: 4px; display: none; width: 32px; border-left: 1px solid color-mix(in srgb, currentColor 25%, transparent); font-size: 14px; line-height: 16px; text-align: center; cursor: pointer; }
+.monaco-workbench.rb-workbench .rb-intents-chosen > .rb-intents-more, .monaco-workbench.rb-workbench .rb-intents-more.rb-intents-only { display: block; }
+.monaco-workbench.rb-workbench .rb-intents-more.rb-intents-only { width: 20px; border-left: 0; pointer-events: none; }
+.monaco-workbench.rb-workbench .rb-intents-line { height: 1px; margin: 4px 0; background: var(--vscode-menu-separatorBackground, var(--rb-border)); }
+.monaco-workbench.rb-workbench .rb-intents-hint { flex: none; margin-top: auto; padding: 8px 12px 2px; color: var(--vscode-disabledForeground, var(--vscode-descriptionForeground)); font-size: 12px; }
+.monaco-workbench.rb-workbench .rb-intents-search { flex: none; display: flex; align-items: center; gap: 8px; height: 26px; margin: -4px 12px 12px; padding: 0 4px 4px 8px; border-bottom: 1px solid var(--vscode-menu-separatorBackground, var(--rb-border)); }
+.monaco-workbench.rb-workbench .rb-intents-typed { flex: 1; overflow: hidden; white-space: pre; }
+.monaco-workbench.rb-workbench .rb-intents-nothing .rb-intents-typed { color: var(--vscode-errorForeground); }
+.monaco-workbench.rb-workbench .rb-intents-clear { cursor: pointer; }
+.monaco-workbench.rb-workbench .rb-intents-blank { flex: 1; display: grid; place-items: center; color: var(--vscode-disabledForeground, var(--vscode-descriptionForeground)); }
+.monaco-workbench.rb-workbench .rb-intents-sub { z-index: 2701; padding: 8px; }
+.monaco-workbench.rb-workbench .rb-intents-sub .rb-intents-row { padding-right: 8px; }
+.monaco-workbench.rb-workbench .rb-intents-head { height: 30px; text-align: center; font-weight: 600; }
+.monaco-workbench.rb-workbench .rb-intents-preview { min-width: 300px; max-width: min(640px, 60%); max-height: 60%; padding: 0; overflow: auto; background: var(--vscode-editor-background); color: var(--vscode-editor-foreground); }
+.monaco-workbench.rb-workbench .rb-intents-part { padding: 3px 12px; }
+.monaco-workbench.rb-workbench .rb-intents-part + .rb-intents-part { border-top: 1px solid var(--vscode-menu-separatorBackground, var(--rb-border)); }
+.monaco-workbench.rb-workbench .rb-intents-code { display: flex; width: max-content; height: 22px; font: 13px/22px var(--vscode-editor-font-family, monospace); white-space: pre; }
+.monaco-workbench.rb-workbench .rb-intents-number { flex: none; min-width: 16px; margin-right: 12px; color: var(--vscode-editorLineNumber-foreground); text-align: right; }
+.monaco-workbench.rb-workbench .rb-intents-new { background: color-mix(in srgb, var(--vscode-gitDecoration-addedResourceForeground, #57965c) 40%, transparent); }
+.monaco-workbench.rb-workbench .rb-intents-changed { background: color-mix(in srgb, var(--vscode-focusBorder, #3574f0) 45%, transparent); }
+.monaco-workbench.rb-workbench .rb-intents-gone { background: color-mix(in srgb, var(--vscode-editor-foreground) 25%, transparent); }
+.monaco-workbench.rb-workbench .rb-intents-note { padding: 8px 12px; max-width: 320px; font-size: 13px; line-height: 17px; }
+.monaco-workbench.rb-workbench .rb-intents-file { color: var(--vscode-descriptionForeground); font-size: 12px; line-height: 20px; }
 
 @media (max-width: 720px) {
 	.monaco-workbench.rb-workbench .rb-datasources-rail { flex-basis: 36px; }

@@ -777,8 +777,8 @@ test('Desktop source and bundled resolvers select the same familiar defaults', (
     'the third Ctrl+Space press stays in the editor cycle instead of switching to Quick Pick');
   assert.match(source.find(row=>row[0]==='ctrl+q' && row[1]==='toggleSuggestionDetails')[2],
     /suggestWidgetVisible && rocketbrain\.workspaceMode == intellij && \(editorLangId == java \|\| editorLangId == kotlin\)/u);
-  assert.match(source.find(row=>row[0]==='ctrl+q' && row[1]==='rocketbrain.desktop.previewIntention')[2],
-    /codeActionMenuVisible && rocketbrain\.workspaceMode == intellij/u);
+  // The list of Alt+Enter hears Ctrl+Q itself (rocketbrainIntentionPopup.ts).
+  assert.ok(!source.some(row=>row[1]==='rocketbrain.desktop.previewIntention'));
   assert.match(source.find(row=>row[0]==='ctrl+q' && row[1]==='editor.action.showHover')[2],
     /!codeActionMenuVisible/u);
   assert.deepEqual(keys('rocketbrain.java.copyReference'), ['ctrl+alt+shift+c']);
@@ -948,7 +948,6 @@ test('Java Ctrl+Q moves from editor hover into Documentation without stealing su
     /resourceScheme != file \|\| !isWorkspaceTrusted \|\| workspaceFolderCount == 0/u);
   assert.match(clause('toggleSuggestionDetails'),/suggestWidgetVisible/u);
   assert.match(clause('toggleSuggestionDetails'),/editorLangId == java \|\| editorLangId == kotlin/u);
-  assert.match(clause('rocketbrain.desktop.previewIntention'),/codeActionMenuVisible/u);
 });
 
 test('DataGrip SQL Ctrl+Q uses hover first and Documentation on the second press', () => {

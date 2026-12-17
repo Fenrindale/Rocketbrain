@@ -10,7 +10,7 @@ import org.eclipse.jdt.core.dom.*;
 final class Report {
   record Edit(int start, int end, String text) {}
   static final class Problem {
-    private final Report report; final String id, message; final int start, end; String title; final List<Edit> edits = new ArrayList<>(); boolean error, syntax;
+    private final Report report; final String id, message; int start, end; String title; final List<Edit> edits = new ArrayList<>(); boolean error, syntax;
     Problem(Report report, String id, int start, int end, String message) { this.report = report; this.id = id; this.start = start; this.end = end; this.message = message; }
     Problem fix(String name, int from, int to, String text) { if (text == null) return this; title = name; edits.add(new Edit(from, to, shortened(text))); return this; }
     Problem fix(String name, ASTNode node, String text) { return fix(name, node.getStartPosition(), Code.end(node), text); }

@@ -107,4 +107,13 @@ function suppressEdit(file, owner, id) {
   return [owner.from, owner.from, `@SuppressWarnings(${name})${isAlone ? `${file.text.includes('\r\n') ? '\r\n' : '\n'}${indent}` : ' '}`];
 }
 
-module.exports = { ANNOTATOR, InspectedFile, LEVEL_WORDS, ORDER, fixEdits, inspectionOf, stateIn, suppressEdit, suppressPlaces, wantedTools };
+/** The edit that keeps an inspection quiet for a statement: a comment above it, or an annotation when it declares a variable. */
+function suppressStatement(file, statement, id, comment = false) {
+  const line = file.text.lastIndexOf('\n', statement.start - 1) + 1, indent = /^[ \t]*/u.exec(file.text.slice(line))[0], end = file.text.includes('\r\n') ? '\r\n' : '\n', isAlone = isBlank(file.text.slice(line, statement.start));
+  if (statement.declares && !comment) return suppressEdit(file, { from: statement.start, start: statement.start + (/^(?:@[\w.]+\s*(?:\([^)]*\))?\s*)+/u.exec(file.text.slice(statement.start))?.[0].length ?? 0) }, id);
+  const before = file.text.slice(file.text.lastIndexOf('\n', line - 2) + 1, Math.max(0, line - 1)).replace(/\r$/u, ''), [, names] = /^\s*\/\/\s*noinspection\s+([\w\s,]+)$/u.exec(before) ?? [];
+  if (isAlone && names) return names.split(/[\s,]+/u).includes(id) ? undefined : (at => [at, at, `,${id}`])(file.text.lastIndexOf('\n', line - 2) + 1 + before.trimEnd().length);
+  return isAlone ? [line, line, `${indent}//noinspection ${id}${end}`] : [statement.start, statement.start, `${end}${indent}//noinspection ${id}${end}${indent}`];
+}
+
+module.exports = { ANNOTATOR, InspectedFile, LEVEL_WORDS, ORDER, fixEdits, inspectionOf, stateIn, suppressEdit, suppressPlaces, suppressStatement, wantedTools };

@@ -1,4 +1,4 @@
-import type { URI } from '../../base/common/uri.js';
+import { URI } from '../../base/common/uri.js';
 import { IModelService } from '../../editor/common/services/model.js';
 import { CommandsRegistry, ICommandService } from '../../platform/commands/common/commands.js';
 import type { ServicesAccessor } from '../../platform/instantiation/common/instantiation.js';
@@ -61,20 +61,20 @@ export function syntaxError(marker: Pick<ProblemMarker, 'code' | 'source' | 'sev
 
 export function createInspectionProblems(markers: ProblemMarkers, ctx: ProblemContext) {
 	interface Raw { owner: string; resource: URI; data: ProblemMarker[]; options?: unknown }
-	const raw = new Map<string, Raw>(), scopes = new Map<string, ReadonlySet<string> | undefined>(), levels = new Map<string, HighlightLevel>();
+	const raw = new Map<string, Raw>(), scopes = new Map<string, ReadonlySet<string> | undefined>(), levels = new Map<string, HighlightLevel>(), taken = new Set<string>();
 	const changeOne = markers.changeOne.bind(markers), changeAll = markers.changeAll.bind(markers);
 	let table: ProblemTable | undefined, asking = false;
 	const keyOf = (owner: string, resource: URI) => `${owner}\n${resource.toString()}`;
 	const known = (data: readonly ProblemMarker[]) => data.some(marker => problemFamily(marker) !== undefined);
 	const kept = (resource: URI, data: readonly ProblemMarker[]) => data.length > 0 && levels.has(resource.toString()) || known(data);
 
-	const rowOf = (marker: ProblemMarker, resource: URI): ProblemRow | undefined => {
+	const idOf = (marker: ProblemMarker, resource: URI): string | undefined => {
 		const family = problemFamily(marker), code = problemCode(marker);
 		if (!table || !family) return undefined;
 		const imported = family === 'script' ? table.problems[`import:${code}`] : undefined;
-		const id = imported && inImport(number => ctx.line(resource, number), marker.startLineNumber) ? imported : table.problems[`${family}:${code}`];
-		return id === undefined ? undefined : table.rows[id];
+		return imported && inImport(number => ctx.line(resource, number), marker.startLineNumber) ? imported : table.problems[`${family}:${code}`];
 	};
+	const rowOf = (marker: ProblemMarker, resource: URI): ProblemRow | undefined => { const id = idOf(marker, resource); return id === undefined ? undefined : table!.rows[id]; };
 	// The first scope in the order of the profile that the file is in, or everywhere else.
 	const stateOf = (row: ProblemRow, resource: URI): ProblemState => {
 		if (!row.scopes) return row;
@@ -86,6 +86,7 @@ export function createInspectionProblems(markers: ProblemMarkers, ctx: ProblemCo
 		const row = rowOf(marker, resource);
 		if (levels.get(resource.toString()) === 'syntax' && !syntaxError(marker, row !== undefined)) return [];
 		if (!row) return [marker];
+		if (problemFamily(marker) === 'java' && taken.has(resource.toString())) return [];
 		const state = stateOf(row, resource);
 		if (!state.on || state.shown === 'none') return [];
 		// What was read from a saved copy of the schema is never more than a hint.
@@ -159,6 +160,9 @@ export function createInspectionProblems(markers: ProblemMarkers, ctx: ProblemCo
 			if (level === 'all') levels.delete(address); else levels.set(address, level);
 			for (const [key, item] of [...raw]) if (item.resource.toString() === address) { show(item); if (!kept(resource, item.data)) raw.delete(key); }
 		},
+		// Rocketbrain looks after the inspections of an open Java file itself (src/inspections/java-live.js): what the Java engine says about them would stand there twice.
+		take(address: string, isTaken: boolean): void { if (taken.has(address) === isTaken) return; if (isTaken) taken.add(address); else taken.delete(address); for (const item of [...raw.values()]) if (item.resource.toString() === address) show(item); },
+		of: (marker: ProblemMarker, resource: URI): { id: string; name: string } | undefined => { const id = idOf(marker, resource), row = rowOf(marker, resource); return id && row ? { id, name: row.name } : undefined; },
 		// The inspection of a problem and its name in the list, for the menus that lead to the page.
 		inspection: (marker: ProblemMarker, resource: URI) => rowOf(marker, resource)?.name,
 	};
@@ -175,4 +179,7 @@ export function inspectionProblemsOf(accessor: ServicesAccessor): ReturnType<typ
 CommandsRegistry.registerCommand('rocketbrain.desktop.inspections.use', (accessor, table: ProblemTable) => {
 	if (table && typeof table === 'object' && table.problems && table.rows) inspectionProblemsOf(accessor).use(table);
 });
+// The extension writes addresses as Code OSS does in its own process; both go through the same form.
+CommandsRegistry.registerCommand('rocketbrain.desktop.inspections.live', (accessor, address: string, isTaken: boolean) => inspectionProblemsOf(accessor).take(URI.parse(address).toString(), isTaken === true));
+CommandsRegistry.registerCommand('rocketbrain.desktop.inspections.of', (accessor, address: string, markers: (ProblemMarker | undefined)[]) => { const problems = inspectionProblemsOf(accessor), resource = URI.parse(address); return markers.map(marker => marker && problems.of(marker, resource)); });
 // END ROCKETBRAIN INSPECTION PROBLEMS

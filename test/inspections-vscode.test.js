@@ -54,6 +54,12 @@ test('the profile of the project is used, and a change of its file is noticed', 
   assert.equal(changes, 1, 'nothing changed');
 });
 
+test('the preferences file tells the engine the indentation of Java as well', async t => {
+  const { at, engine } = await setup(t), style = async () => { const all = await engine(); return ['tabulation.char', 'tabulation.size', 'indentation.size'].map(name => all[`org.eclipse.jdt.core.formatter.${name}`]); };
+  assert.deepEqual(await style(), ['space', '4', '4']); at.editor = { insertSpaces: true, tabSize: 8, indentSize: 2 }; assert.deepEqual(await style(), ['space', '2', '2']);
+  at.editor = { insertSpaces: true, tabSize: 3, indentSize: 'tabSize' }; assert.deepEqual(await style(), ['space', '3', '3']); at.editor = { insertSpaces: false, tabSize: 8, indentSize: 'tabSize' }; assert.deepEqual(await style(), ['tab', '8', '8']);
+});
+
 test('saving writes only what differs, and the file of the project as the originals name it', async t => {
   const { run, disk, api } = await setup(t), state = await run('state');
   const [project, ide] = state.profiles;

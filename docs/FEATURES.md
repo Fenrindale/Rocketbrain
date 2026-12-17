@@ -1,5 +1,6 @@
 # 기능별 현재 상태
 
+- **Desktop 0.334.0 편집 중 검사와 Alt+Enter**: 자바 파일을 고치는 동안 검사가 돌고 Alt+Enter로 고친다. 목록은 원본처럼 전구와 하위 목록, 바뀔 줄의 미리보기가 있고 글자를 쳐서 거를 수 있다. 설치본 확인 전. [기록과 검증](desktop-03340-live-inspections.md).
 - **Desktop 0.333.0 코드 검사**: Java 모드에서 프로젝트, 모듈, 파일을 한꺼번에 검사하고 결과를 Problems 창의 탭에서 본다. 이름으로 검사 하나만 돌리기, 코드 정리, 문제 고치기와 끄기, HTML·XML·SARIF 저장이 된다. 설치본에서 검사와 정리, 저장을 눌러 보았다. [기록과 검증](desktop-03330-inspect-code.md).
 - **Desktop 0.332.0 의존성 분석**: Java 모드에서 파일과 패키지, 모듈의 의존성과 순환을 분석한다. 결과는 새 Dependency Viewer와 Module Dependencies 창에 나오고, 금지 규칙을 정할 수 있다. Find Usages는 결과를 클래스와 메서드로 묶는다. 설치본에서 창과 메뉴를 눌러 보았다. [기록과 검증](desktop-03320-dependencies.md).
 - **Desktop 0.331.0 JSON과 XML 도구**: Java 모드에서 Find by XPath, Evaluate JSONPath 창, XML Actions의 검사와 DTD, XSD, RELAX NG, 예제 문서 만들기, Custom Folding 목록이 움직인다. 검사 결과는 새 Messages 창에 나온다. 설치본에서 창과 메뉴, 단축키를 눌러 보았다. [기록과 검증](desktop-03310-json-and-xml.md).

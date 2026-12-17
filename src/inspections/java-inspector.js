@@ -17,6 +17,7 @@ const program = name => process.platform === 'win32' ? `${name}.exe` : name, spo
 // VS Code writes the letter of a drive small, the Java engine writes it big: the compiler would take one file for two.
 const plain = value => { const text = String(value).replace(/^[a-z](?=:[\\/])/u, letter => letter.toUpperCase()); if (/[\t\r\n]/u.test(text)) throw Error('A path of the project holds a line break or a tab.'); return text; };
 const clean = () => Object.fromEntries(Object.entries(process.env).filter(([name]) => !spoken.test(name)));
+const escaped = text => text.replaceAll('\\', '\\\\').replaceAll('\t', '\\t').replaceAll('\r', '\\r').replaceAll('\n', '\\n');
 const unescaped = text => text.replace(/\\([\\tnr])/gu, (_, letter) => ({ '\\': '\\', t: '\t', n: '\n', r: '\r' })[letter]);
 
 const preparing = new Map();
@@ -45,14 +46,23 @@ function prepareInspector(engine, folder) {
   return preparing.get(classes);
 }
 
+const FLAGS = ['-Dfile.encoding=UTF-8', '-Duser.language=en', '--enable-native-access=ALL-UNNAMED', '--sun-misc-unsafe-memory-access=allow'];
+// The agent of Lombok lets the compiler see what its annotations make.
+const lombokOf = modules => modules.flatMap(item => item.classpath).find(file => /^lombok-\d[\w.-]*\.jar$/iu.test(path.basename(file)) && fs.existsSync(file)), agent = lombok => lombok ? [`-javaagent:${lombok}=ECJ`] : [];
+const settings = ({ level, system, sources, classpath }) => ['module', `level\t${level}`, ...system ? [`system\t${plain(system)}`] : [], ...sources.map(item => `sources\t${plain(item)}`), ...classpath.map(item => `classpath\t${plain(item)}`)];
+
+const asked = ({ checks, names, options, texts }) => [...Object.entries(options).map(([name, value]) => `option\t${name}\t${value}`), ...checks.map(id => `check\t${id}`), ...names.map(([number, id]) => `name\t${number}\t${id}`), ...texts.map(file => `text\t${plain(file)}`)];
+
 /** What the inspector wrote: the problems of each file, and the declarations they stand in. */
 function readInspection(text) {
   const files = new Map(), owners = new Map(); let now, last, isDone = false;
-  for (const line of text.split(/\r?\n/u)) {
+  for (const line of Array.isArray(text) ? text : text.split(/\r?\n/u)) {
     const [what, ...parts] = line.split('\t');
     if (what === 'in') { const number = Number(parts[0]); if (!files.has(number)) files.set(number, []); now = files.get(number); }
     else if (what === 'owner') { const [number, up, kind, access, isStatic, from, start, end, label] = parts; owners.set(Number(number), { up: Number(up) || undefined, kind, access, isStatic: isStatic === 'static', from: Number(from), start: Number(start), end: Number(end), label: unescaped(label) }); }
     else if (what === 'problem') { const [id, start, end, level, owner, message] = parts; now.push(last = { id, start: Number(start), end: Number(end), ...level ? { level } : {}, ...Number(owner) ? { owner: Number(owner) } : {}, message: unescaped(message) }); }
+    else if (what === 'statement') last.statement = { start: Number(parts[0]), declares: parts[1] === '1' };
+    else if (what === 'parameter') last.parameter = Number(parts[0]);
     else if (what === 'fix') { last.fix = unescaped(parts[0]); last.edits = []; }
     else if (what === 'edit') last.edits.push([Number(parts[0]), Number(parts[1]), unescaped(parts[2])]);
     else if (what === 'end') { isDone = true; break; }
@@ -69,15 +79,11 @@ async function inspectJava({ checks, names = [], options, texts = [], modules },
   if (!engine) throw Error('The Java engine is needed to inspect code.');
   const classpath = await prepareInspector(engine, storage), work = await fs.promises.mkdtemp(path.join(folder, 'rb-inspection-'));
   try {
-    const answer = path.join(work, 'answer.txt'), request = path.join(work, 'request.txt'), lines = [`result\t${answer}`, ...Object.entries(options).map(([name, value]) => `option\t${name}\t${value}`), ...checks.map(id => `check\t${id}`), ...names.map(([number, id]) => `name\t${number}\t${id}`), ...texts.map(file => `text\t${plain(file)}`)]; let lombok;
-    for (const { level, system, sources, classpath: own, files } of modules) {
-      lines.push('module', `level\t${level}`, ...system ? [`system\t${plain(system)}`] : [], ...sources.map(item => `sources\t${plain(item)}`), ...own.map(item => `classpath\t${plain(item)}`), ...files.map(file => `file\t${file.number}\t${plain(file.path)}\t${file.wanted ? 1 : 0}`));
-      lombok ??= own.find(file => /^lombok-\d[\w.-]*\.jar$/iu.test(path.basename(file)) && fs.existsSync(file));
-    }
+    const answer = path.join(work, 'answer.txt'), request = path.join(work, 'request.txt'), lines = [`result\t${answer}`, ...asked({ checks, names, options, texts })];
+    for (const item of modules) lines.push(...settings(item), ...item.files.map(file => `file\t${file.number}\t${plain(file.path)}\t${file.wanted ? 1 : 0}`));
     await fs.promises.writeFile(request, `${lines.join('\n')}\n`);
     await new Promise((resolve, reject) => {
-      // The agent of Lombok lets the compiler see what its annotations make.
-      const child = spawn(path.join(engine.javaHome, 'bin', program('java')), ['-Xmx2g', '-Dfile.encoding=UTF-8', '-Duser.language=en', '--enable-native-access=ALL-UNNAMED', '--sun-misc-unsafe-memory-access=allow', ...lombok ? [`-javaagent:${lombok}=ECJ`] : [], '-cp', classpath.join(path.delimiter), 'Inspector', request], { cwd: work, env: clean(), windowsHide: true, signal });
+      const child = spawn(path.join(engine.javaHome, 'bin', program('java')), ['-Xmx2g', ...FLAGS, ...agent(lombokOf(modules)), '-cp', classpath.join(path.delimiter), 'Inspector', request], { cwd: work, env: clean(), windowsHide: true, signal });
       let errors = '', rest = ''; child.stderr.setEncoding('utf8').on('data', part => { if (errors.length < 65536) errors += part; });
       child.stdout.setEncoding('utf8').on('data', part => { const all = (rest + part).split(/\r?\n/u); rest = all.pop(); const at = all.findLast(line => line.startsWith('at ')); if (at) progress?.(...at.split(' ').slice(1).map(Number)); });
       child.on('error', reject); child.on('close', code => code === 0 ? resolve() : reject(signal?.aborted ? signal.reason : Error(`The code could not be inspected. ${errors.trim().split(/\r?\n/u).find(line => !/^WARNING|^Picked up/u.test(line)) ?? ''}`.trim())));
@@ -86,4 +92,47 @@ async function inspectJava({ checks, names = [], options, texts = [], modules },
   } finally { await fs.promises.rm(work, { recursive: true, force: true }).catch(() => {}); }
 }
 
-module.exports = { inspectJava, prepareInspector, readInspection };
+/**
+ * The inspector for the editor: one process that inspects a file again whenever its text changed. onReady: the names of the project are
+ * known now, so the uses of the members can be looked up. It ends when nobody asked for a while.
+ */
+class LiveInspector {
+  constructor({ engine, storage, onReady = () => {}, onError = () => {}, rest = 15 * 60_000 }) { Object.assign(this, { engine, storage, onReady, onError, rest }); this.waiting = []; }
+  async #start() {
+    const classpath = await prepareInspector(this.engine, this.storage); if (this.isDisposed) throw Error('The inspector was closed.');
+    const child = this.child = spawn(path.join(this.engine.javaHome, 'bin', program('java')), [...FLAGS, '-Xmx768m', '-XX:+UseSerialGC', ...agent(this.lombok), '-cp', classpath.join(path.delimiter), 'Inspector', 'live'], { env: clean(), windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
+    let rest = '', errors = ''; child.stderr.setEncoding('utf8').on('data', part => { if (errors.length < 65536) errors += part; }); child.stdin.on('error', () => {});
+    child.stdout.setEncoding('utf8').on('data', part => { const lines = (rest + part).split(/\r?\n/u); rest = lines.pop(); for (const line of lines) this.#line(line); });
+    const ended = error => { if (this.child !== child) return; this.child = this.starting = undefined; const job = this.job; this.job = undefined; if (job) job.reject(error ?? Error(errors.trim().split(/\r?\n/u).find(line => !/^WARNING/u.test(line)) || 'The inspector ended.')); this.#next(); };
+    child.on('error', ended); child.on('close', () => ended());
+  }
+  #line(line) {
+    if (line === 'ready') { this.onReady(); return; }
+    const job = this.job; if (!job) return; job.lines.push(line);
+    if (line === 'part') { job.lines[job.lines.length - 1] = 'end'; job.onPart(readInspection(job.lines)); job.lines = []; }
+    else if (line === 'broken') job.isBroken = true; else if (line === 'later') job.isLater = true; else if (line.startsWith('failed\t')) job.failed = unescaped(line.slice(7));
+    else if (line === 'end') { this.job = undefined; if (job.failed) job.reject(Error(job.failed)); else job.resolve({ ...readInspection(job.lines), isBroken: job.isBroken === true, isLater: job.isLater === true }); this.#next(); }
+  }
+  #next() {
+    clearTimeout(this.timer); if (this.job || this.isDisposed) return; const job = this.waiting.shift();
+    if (!job) { this.timer = setTimeout(() => this.#stop(), this.rest); this.timer.unref?.(); return; }
+    if (this.starting && this.lombok !== job.lombok) this.#stop();
+    this.job = job; this.lombok = job.lombok; this.starting ??= this.#start(); this.starting.then(() => { this.child?.stdin.write(job.text); }, error => { this.starting = undefined; if (this.job === job) this.job = undefined; job.reject(error); this.#next(); });
+  }
+  #stop() { const child = this.child; this.child = this.starting = undefined; child?.kill(); }
+  /**
+   * checks, names, options and texts as for inspectJava; modules: { level, system?, sources, classpath, roots }, of which the file is in the first. A file that waits is asked for once. onPart gets what the file
+   * shows by itself; the answer holds what its uses in other files show.
+   */
+  inspect({ path: file, text, checks, names = [], options = {}, modules, texts = [] }, onPart = () => {}) {
+    const lines = asked({ checks, names, options, texts });
+    for (const [at, item] of modules.entries()) lines.push(...settings(item), ...item.roots.map(root => `root\t${plain(root)}`), ...at ? [] : [`file\t0\t${plain(file)}\t1`, `unsaved\t0\t${escaped(text)}`]);
+    for (const old of this.waiting.filter(item => item.file === file)) { this.waiting.splice(this.waiting.indexOf(old), 1); old.reject(new Superseded()); }
+    return new Promise((resolve, reject) => { this.waiting.push({ file, lombok: lombokOf(modules), text: `${lines.join('\n')}\ngo\n`, lines: [], onPart, resolve, reject }); this.#next(); });
+  }
+  dispose() { this.isDisposed = true; clearTimeout(this.timer); for (const job of this.waiting.splice(0)) job.reject(new Superseded()); this.#stop(); }
+}
+/** A newer text of the same file is waiting. */
+class Superseded extends Error { constructor() { super('A newer text is inspected instead.'); } }
+
+module.exports = { LiveInspector, Superseded, inspectJava, prepareInspector, readInspection };

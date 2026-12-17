@@ -1081,13 +1081,13 @@
           "check": "text-present-at-head"
         },
         "surface": {
-          "path": "desktop/workbench/rocketbrainTitlebar.ts",
-          "symbol": "openFindFilesDialog",
+          "path": "desktop/workbench/rocketbrainFindWindow.ts",
+          "symbol": "showFindPopup",
           "check": "text-present-at-head"
         },
         "result": {
-          "path": "desktop/workbench/rocketbrainTitlebar.ts",
-          "symbol": "openFindFilesDialog",
+          "path": "desktop/workbench/rocketbrainFindWindow.ts",
+          "symbol": "createFindWindow",
           "check": "text-present-at-head"
         },
         "additional": []
@@ -1158,18 +1158,18 @@
       ],
       "sourceRoute": {
         "entry": {
-          "path": "desktop/workbench/rocketbrainTitlebar.ts",
-          "symbol": "openFindFilesDialog",
+          "path": "desktop/workbench/rocketbrainFindConnect.ts",
+          "symbol": "findInFilesDialog",
           "check": "text-present-at-head"
         },
         "surface": {
-          "path": "desktop/workbench/rocketbrainTitlebar.ts",
-          "symbol": "openFindFilesDialog",
+          "path": "desktop/workbench/rocketbrainFindWindow.ts",
+          "symbol": "showFindPopup",
           "check": "text-present-at-head"
         },
         "result": {
-          "path": "desktop/workbench/rocketbrainTitlebar.ts",
-          "symbol": "openFindFilesDialog",
+          "path": "desktop/workbench/rocketbrainFindWindow.ts",
+          "symbol": "createFindWindow",
           "check": "text-present-at-head"
         },
         "additional": []
@@ -1494,8 +1494,8 @@
           "check": "text-present-at-head"
         },
         "surface": {
-          "path": "src/java/run-tools.js",
-          "symbol": "servicesViewId",
+          "path": "desktop/workbench/rocketbrainServicesWindow.ts",
+          "symbol": "createServicesWindow",
           "check": "text-present-at-head"
         },
         "result": {

@@ -328,7 +328,6 @@ const newBindings = [
   ['ctrl+q', 'rocketbrain.editor.documentationToolWindow',
     'rocketbrain.workspaceMode == intellij && (editorLangId == java || editorLangId == kotlin) && resourceScheme == file && editorHoverVisible && !suggestWidgetVisible && !codeActionMenuVisible && isWorkspaceTrusted && workspaceFolderCount > 0'],
   ['ctrl+q', 'toggleSuggestionDetails', 'editorTextFocus && suggestWidgetVisible && rocketbrain.workspaceMode == intellij && (editorLangId == java || editorLangId == kotlin)'],
-  ['ctrl+q', 'rocketbrain.desktop.previewIntention', 'codeActionMenuVisible && rocketbrain.workspaceMode == intellij'],
   ['ctrl+shift+i', 'rocketbrain.editor.quickDefinition', editorJava + ' && editorLangId == java && isWorkspaceTrusted && workspaceFolderCount > 0 && !codeActionMenuVisible'],
   ['ctrl+shift+i', 'rocketbrain.sql.quickDefinition', databaseSqlEditor],
   ['ctrl+shift+p', 'rocketbrain.sql.typeInfo', databaseSqlEditor],

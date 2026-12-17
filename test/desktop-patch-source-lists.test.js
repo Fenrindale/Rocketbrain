@@ -2,8 +2,7 @@
 
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const { patchListContextMenu, patchInitialPersistentHover, patchSourceLists,
-  patchJavaDefinitionPreview, patchJavaDefinitionFailureMessage } = require('../desktop/patch-workbench.cjs');
+const { patchListContextMenu, patchJavaDefinitionPreview, patchJavaDefinitionFailureMessage } = require('../desktop/patch-workbench.cjs');
 const { patchBreakpointGutter, glyphClass: javaGutterRunClass } = require('../desktop/java-gutter-breakpoints.cjs');
 
 test('pinned breakpoint click patch reserves the Java main glyph and preserves same-line breakpoint input', () => {
@@ -40,27 +39,6 @@ test('lists open their menu with the Menu key and leave every F10 to the IDE', (
     assert.equal([...result.matchAll(compiled ? /keyCode===58\)/g : /keyCode === KeyCode\.ContextMenu\)/g)].length, 2);
     assert.throws(() => patchListContextMenu(result, compiled), /insertion point/);
   }
-});
-
-test('only the Java intention action list opens its hover on initial focus', () => {
-  const source = 'private _focusCheckedOrFirst(): void {\n\t\tconst suppressHover = this._suppressHover;\n\t\tthis._suppressHover = true;';
-  const compiled = '_focusCheckedOrFirst(){let e=this._suppressHover;this._suppressHover=!0;try{let t=this._initialFocusItemId;';
-  for (const [sample, minified] of [[source, false], [compiled, true]]) {
-    const patched = patchInitialPersistentHover(sample, minified);
-    assert.match(patched, /persistentHover.*className.*rb-intention-actions/);
-    assert.throws(() => patchInitialPersistentHover(patched, minified), /insertion point/);
-  }
-});
-
-test('source patch keeps list context keys and ActionList initial hover in their own files', () => {
-  const listSource = '.filter(e => didJustPressContextMenuKey = e.keyCode === KeyCode.ContextMenu || (e.shiftKey && e.keyCode === KeyCode.F10))' +
-    '.filter(e => e.keyCode === KeyCode.ContextMenu || (e.shiftKey && e.keyCode === KeyCode.F10))';
-  const actionListSource = 'private _focusCheckedOrFirst(): void {\n\t\tconst suppressHover = this._suppressHover;\n\t\tthis._suppressHover = true;';
-  const { listPatched, actionListPatched } = patchSourceLists(listSource, actionListSource);
-  assert.doesNotMatch(listPatched, /F10/);
-  assert.doesNotMatch(listPatched, /rb-intention-actions/);
-  assert.match(actionListPatched, /rb-intention-actions/);
-  assert.doesNotMatch(actionListPatched, /KeyCode\.F10/);
 });
 
 test('Java definition hover keeps the link but avoids a second one-word preview when a hover provider exists', () => {

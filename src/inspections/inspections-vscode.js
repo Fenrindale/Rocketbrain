@@ -163,14 +163,14 @@ function registerInspections(context, vscode, { getMode = () => 'intellij', proj
   const later = () => { clearTimeout(timer); timer = setTimeout(() => { void refresh(); }, 200); };
 
   // Empty catch, finally and statement bodies of the open Java files.
-  const pending = new Map();
+  const pending = new Map(), taken = new Set();
   function checkJava(document) {
     if (document.languageId !== 'java' || !['file', 'untitled'].includes(document.uri.scheme)) return;
     const key = document.uri.toString();
     clearTimeout(pending.get(key));
     pending.set(key, setTimeout(() => {
       pending.delete(key);
-      if (disposed || document.isClosed) return;
+      if (disposed || document.isClosed || taken.has(key)) return;
       const at = active(), wanted = { emptyCatch: 'CatchMayIgnoreException', emptyFinally: 'EmptyFinallyBlock', emptyIf: 'EmptyStatementBody' };
       if (mode() !== 'java' || !trusted() || !Object.values(wanted).some(id => isOn(id, at))) { collection.delete(document.uri); return; }
       const body = optionValues('EmptyStatementBody', at.tools.EmptyStatementBody);
@@ -286,7 +286,10 @@ function registerInspections(context, vscode, { getMode = () => 'intellij', proj
   // The folder of Code OSS for this has a scheme of its own, which the engine cannot open.
   async function engineSettingsUrl() {
     await ready;
-    const text = ['eclipse.preferences.version=1', ...Object.entries(engineOptions(active())).map(([name, value]) => `${name}=${value}`)].join('\n') + '\n';
+    // With a file of its own the engine no longer asks for the indentation of the editor, which its fixes and generated code need.
+    const java = vscode.workspace.getConfiguration?.('editor', { languageId: 'java' }), width = Number(java?.get('tabSize')) || 4, indent = Number(java?.get('indentSize')) || width;
+    const style = { 'tabulation.char': java?.get('insertSpaces') === false ? 'tab' : 'space', 'tabulation.size': java?.get('insertSpaces') === false ? width : indent, 'indentation.size': indent };
+    const text = ['eclipse.preferences.version=1', ...Object.entries(engineOptions(active())).map(([name, value]) => `${name}=${value}`), ...Object.entries(style).map(([name, value]) => `org.eclipse.jdt.core.formatter.${name}=${value}`)].join('\n') + '\n';
     const where = join(ideFolder, 'engine'), uri = join(where, `${crypto.createHash('sha256').update(text).digest('hex').slice(0, 20)}.prefs`);
     try { await files.stat(uri); } catch { await files.createDirectory(where); await write(uri, text); }
     return vscode.Uri.file(uri.fsPath).toString();
@@ -313,12 +316,18 @@ function registerInspections(context, vscode, { getMode = () => 'intellij', proj
     return { current: keyOf(at, at.project), list: [...loaded.project.map(item => ({ key: keyOf(item, true), name: item.profile.name, project: true })), ...loaded.ide.map(item => ({ key: keyOf(item, false), name: item.profile.name, project: false }))] };
   }
   const profileOf = key => (loaded.project.find(item => keyOf(item, true) === key) ?? loaded.ide.find(item => keyOf(item, false) === key) ?? current(loaded)).profile;
-  async function turnOff(id) {
-    const now = await state(), list = now.profiles.map(item => item.key !== now.current ? item : { ...item, tools: { ...item.tools, [id]: { ...item.tools[id] ?? (row => ({ level: row.level, highlight: row.highlight }))(now.rows.find(row => row.id === id)), on: false, rest: false, scopes: [] } } });
+  async function change(id, changes) {
+    const now = await state(), row = now.rows.find(item => item.id === id); if (!row) throw Error('There is no such inspection.');
+    const list = now.profiles.map(item => item.key !== now.current ? item : { ...item, tools: { ...item.tools, [id]: { ...item.tools[id] ?? { on: row.on, level: row.level, highlight: row.highlight }, ...changes, scopes: [] } } });
     return save({ revision: now.revision, current: now.current, profiles: list });
   }
+  const turnOff = id => change(id, { on: false, rest: false }), setLevel = (id, level) => change(id, { on: true, rest: true, level });
   const api = {
-    mode, profileList, profileOf, turnOff, filesInScopes: scopesOf,
+    mode, active, profileList, profileOf, turnOff, setLevel, filesInScopes: scopesOf,
+    /** Whether the live inspections stand for this problem of the Java engine. */
+    stands(document, diagnostic) { return taken.has(document.uri.toString()) && diagnostic.source === 'Java' && problems[`java:${diagnostic.code?.value ?? diagnostic.code}`] !== undefined; },
+    // The live Java inspections look at a file themselves.
+    takeOver(document, isTaken) { const key = document.uri.toString(); if (isTaken) { taken.add(key); collection.delete(document.uri); } else { taken.delete(key); checkJava(document); } },
     ready, isOn: id => isOn(id), reportsCode: (family, code) => { const id = problems[`${family}:${code}`]; return id !== undefined && isOn(id); }, onDidChange: changed.event, engineSettingsUrl, refresh, scopeNames,
     // The mode decides which inspections there are.
     refreshMode: announce,

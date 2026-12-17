@@ -36,6 +36,7 @@ const { patchListMarks, patchTreeKeys } = require('./tree-key-selection.cjs');
 const { sourcePath: editorMinSizePath, sourceSha256: editorMinSizeSha256,
   patchSource: patchEditorMinSizeSource } = require('./editor-min-size.cjs');
 const { sourcePath: problemTooltipPath, sourceSha256: problemTooltipSha256, patchSource: patchProblemTooltipSource } = require('./problem-tooltip.cjs');
+const { sourcePath: markerLookPath, sourceSha256: markerLookSha256, patchSource: patchMarkerLookSource } = require('./marker-look.cjs');
 const { files: detectedIndentFiles, patchSource: patchDetectedIndentSource } = require('./detected-indent.cjs');
 const { menubarPath: nativeMenubarPath, menuPath: nativeMenuPath, actionsPath: nativeMenuActionsPath,
   sourceSha256: nativeToggleSourceSha256, patchNativeToggleSources, patchNativeToggleCompiled } = require('./native-toggle-menus.cjs');
@@ -95,7 +96,7 @@ const gitWindowSource = path.join(__dirname, 'workbench', 'rocketbrainGitWindow.
 const gitBranchesModule = 'browser/rocketbrainGitBranches.ts';
 const gitBranchesSource = path.join(__dirname, 'workbench', 'rocketbrainGitBranches.ts');
 // The Run and Debug tool windows, in the order their parts need each other, and the inspections.
-const debugModules = ['DebugText', 'DebugConsole', 'DebugTree', 'TestRunner', 'DebugWindow', 'DebugDialogs', 'DebugConnect', 'InspectionProblems', 'InspectionsPage', 'IntentionsPage', 'IntentionFilter', 'RunWidget', 'ProjectDialogs', 'DatabaseDialogs', 'TableEditor', 'DataTransfer', 'LocalHistory', 'LocalHistoryConnect', 'IdeWindows', 'PrintWindow', 'MigrationMaps', 'EmptyEditor', 'TypeMigration', 'FindWindow', 'FindConnect', 'BuildWindow', 'HierarchyWindow', 'CoverageWindow', 'CoverageConnect', 'ServicesWindow', 'HttpResponses', 'HttpViewer', 'HttpToolbar', 'HttpConnect', 'MessagesWindow', 'MarkupWindows', 'MarkupConnect', 'DependencyWindow', 'DependencyConnect', 'InspectionRuns', 'InspectionResults', 'InspectionConnect', 'Refactoring', 'LiveTemplates', 'Macros', 'StatusWidgets', 'RecentFiles', 'MenuCommands', 'DatabaseExplorer', 'DatabaseTreeMenu', 'InspectionWidget'].map(name => ({ tag: name.replace(/(?!^)[A-Z]/g, ' $&').toUpperCase(),
+const debugModules = ['DebugText', 'DebugConsole', 'DebugTree', 'TestRunner', 'DebugWindow', 'DebugDialogs', 'DebugConnect', 'InspectionProblems', 'InspectionsPage', 'IntentionsPage', 'IntentionFilter', 'IntentionPopup', 'RunWidget', 'ProjectDialogs', 'DatabaseDialogs', 'TableEditor', 'DataTransfer', 'LocalHistory', 'LocalHistoryConnect', 'IdeWindows', 'PrintWindow', 'MigrationMaps', 'EmptyEditor', 'TypeMigration', 'FindWindow', 'FindConnect', 'BuildWindow', 'HierarchyWindow', 'CoverageWindow', 'CoverageConnect', 'ServicesWindow', 'HttpResponses', 'HttpViewer', 'HttpToolbar', 'HttpConnect', 'MessagesWindow', 'MarkupWindows', 'MarkupConnect', 'DependencyWindow', 'DependencyConnect', 'InspectionRuns', 'InspectionResults', 'InspectionConnect', 'Refactoring', 'LiveTemplates', 'Macros', 'StatusWidgets', 'RecentFiles', 'MenuCommands', 'DatabaseExplorer', 'DatabaseTreeMenu', 'InspectionWidget'].map(name => ({ tag: name.replace(/(?!^)[A-Z]/g, ' $&').toUpperCase(),
   module: `browser/rocketbrain${name}.ts`, source: path.join(__dirname, 'workbench', `rocketbrain${name}.ts`) }));
 const menusToolbarsModule = 'browser/rocketbrainMenusToolbars.ts';
 const menusToolbarsSource = path.join(__dirname, 'workbench', 'rocketbrainMenusToolbars.ts');
@@ -156,8 +157,6 @@ const browserTitlebar = 'src/vs/workbench/browser/parts/titlebar/titlebarPart.ts
 const nativeTitlebar = 'src/vs/workbench/electron-browser/parts/titlebar/titlebarPart.ts';
 const gettingStarted = 'src/vs/workbench/contrib/welcomeGettingStarted/browser/gettingStarted.contribution.ts';
 const listWidget = 'src/vs/base/browser/ui/list/listWidget.ts';
-const actionList = 'src/vs/platform/actionWidget/browser/actionList.ts';
-const actionListSha256 = 'd81669a0c31ba2961019db56209388e6eadd97cde50752ad762512da06a0c4d0';
 const titlebarHeight = 42;
 const titlebarAboveHeight = 84;
 const navigationBarTopHeight = 26;
@@ -219,24 +218,6 @@ function patchListContextMenu(source, compiled = false) {
     source = replaceOriginal(source, before, after);
   }
   return source;
-}
-
-function patchInitialPersistentHover(source, compiled = false) {
-  // Code OSS suppresses the first focus event's hover. Only Rocketbrain's Java
-  // intention list opts into showing its side preview as soon as Alt+Enter opens.
-  if (compiled) return replaceOriginal(source,
-    '_focusCheckedOrFirst(){let e=this._suppressHover;this._suppressHover=!0;try{let t=this._initialFocusItemId;',
-    '_focusCheckedOrFirst(){let e=this._suppressHover;this._suppressHover=!(this._options?.persistentHover&&this._options.className?.split(/\\s+/).includes("rb-intention-actions"));try{let t=this._initialFocusItemId;');
-  return replaceOriginal(source,
-    'private _focusCheckedOrFirst(): void {\n\t\tconst suppressHover = this._suppressHover;\n\t\tthis._suppressHover = true;',
-    'private _focusCheckedOrFirst(): void {\n\t\tconst suppressHover = this._suppressHover;\n\t\tthis._suppressHover = !(this._options?.persistentHover && this._options.className?.split(/\\s+/).includes(\'rb-intention-actions\'));');
-}
-
-function patchSourceLists(listSource, actionListSource) {
-  return {
-    listPatched: patchListContextMenu(listSource),
-    actionListPatched: patchInitialPersistentHover(actionListSource),
-  };
 }
 
 function removeWelcomeRegistration(source, compiled = false) {
@@ -397,7 +378,6 @@ function installSourcePatch(checkout) {
   const keybindingLabelsFile = path.join(checkout, keybindingLabelsPath);
   const suggestControllerFile = path.join(checkout, suggestControllerPath);
   const listFile = path.join(checkout, listWidget);
-  const actionListFile = path.join(checkout, actionList);
   const viewControllerFile = path.join(checkout, viewControllerPath);
   const mouseHandlerFile = path.join(checkout, mouseHandlerPath);
   const debugEditorFile = path.join(checkout, debugEditorActionsPath);
@@ -413,6 +393,7 @@ function installSourcePatch(checkout) {
   const schemaCountActionFile = path.join(checkout, schemaCountActionPath);
   const editorMinSizeFile = path.join(checkout, editorMinSizePath);
   const problemTooltipFile = path.join(checkout, problemTooltipPath);
+  const markerLookFile = path.join(checkout, markerLookPath);
   const javaDefinitionFile = path.join(checkout, javaDefinitionPreviewPath);
   const javaLinkGestureFile = path.join(checkout, javaLinkGesturePath);
   const javaNavigationActionFile = path.join(checkout, javaNavigationActionPath);
@@ -425,7 +406,6 @@ function installSourcePatch(checkout) {
   const keyboard = fs.readFileSync(keyboardFile, 'utf8').replaceAll('\r\n', '\n');
   const suggestController = fs.readFileSync(suggestControllerFile, 'utf8').replaceAll('\r\n', '\n');
   const list = fs.readFileSync(listFile, 'utf8').replaceAll('\r\n', '\n');
-  const actions = fs.readFileSync(actionListFile, 'utf8').replaceAll('\r\n', '\n');
   const viewController = fs.readFileSync(viewControllerFile, 'utf8').replaceAll('\r\n', '\n');
   const mouseHandler = fs.readFileSync(mouseHandlerFile, 'utf8').replaceAll('\r\n', '\n');
   const debugEditor = fs.readFileSync(debugEditorFile, 'utf8').replaceAll('\r\n', '\n');
@@ -441,6 +421,7 @@ function installSourcePatch(checkout) {
   const schemaCountAction = fs.readFileSync(schemaCountActionFile, 'utf8').replaceAll('\r\n', '\n');
   const editorMinSize = fs.readFileSync(editorMinSizeFile, 'utf8').replaceAll('\r\n', '\n');
   const problemTooltip = fs.readFileSync(problemTooltipFile, 'utf8').replaceAll('\r\n', '\n');
+  const markerLook = fs.readFileSync(markerLookFile, 'utf8').replaceAll('\r\n', '\n');
   const detectedIndents = detectedIndentFiles.map(file => ({ name: path.join(checkout, file.sourcePath),
     text: patchDetectedIndentSource(file, fs.readFileSync(path.join(checkout, file.sourcePath), 'utf8')) }));
   const javaDefinition = fs.readFileSync(javaDefinitionFile, 'utf8').replaceAll('\r\n', '\n');
@@ -457,7 +438,6 @@ function installSourcePatch(checkout) {
   verify(keyboardService, digest(keyboard), keyboardServiceSha256);
   verify(suggestControllerPath, digest(suggestController), suggestControllerSha256);
   verify(listWidget, digest(list), base.listWidgetSha256);
-  verify(actionList, digest(actions), actionListSha256);
   verify(viewControllerPath, digest(viewController), viewControllerSha256);
   verify(mouseHandlerPath, digest(mouseHandler), mouseHandlerSha256);
   verify(debugEditorActionsPath, digest(debugEditor), debugEditorActionsSha256);
@@ -465,6 +445,7 @@ function installSourcePatch(checkout) {
   verify(schemaCountActionPath, digest(schemaCountAction), schemaCountActionSha256);
   verify(editorMinSizePath, digest(editorMinSize), editorMinSizeSha256);
   verify(problemTooltipPath, digest(problemTooltip), problemTooltipSha256);
+  verify(markerLookPath, digest(markerLook), markerLookSha256);
   verify(ddlTabLabelPath, digest(ddlTabLabel), ddlTabLabelSha256);
   verify(editorTabNamesPath, digest(editorTabNames), editorTabNamesSha256);
   verify(ddlToolbarRowPath, digest(ddlToolbarRow), ddlToolbarRowSha256);
@@ -491,7 +472,7 @@ function installSourcePatch(checkout) {
   const sideTitlePatched = patchEditorSideTitleSource(sideTitle);
   const editorTabLimitPatched = patchEditorTabLimitSource(editorTabLimit);
   const welcomePatched = removeWelcomeRegistration(welcome);
-  const { listPatched, actionListPatched } = patchSourceLists(list, actions);
+  const listPatched = patchListContextMenu(list);
   fs.writeFileSync(path.join(path.dirname(entry), titlebarModule), withStyles(fs.readFileSync(moduleSource, 'utf8')), { flag: 'wx' });
   fs.writeFileSync(path.join(path.dirname(entry), fileConflictModule), fs.readFileSync(fileConflictSource, 'utf8'), { flag: 'wx' });
   fs.writeFileSync(path.join(path.dirname(entry), fileTypesModule), fs.readFileSync(fileTypesSource, 'utf8'), { flag: 'wx' });
@@ -550,7 +531,6 @@ function installSourcePatch(checkout) {
   fs.writeFileSync(suggestControllerFile, patchJavaCompletionAcceptance(suggestController));
   fs.writeFileSync(welcomeFile, welcomePatched);
   fs.writeFileSync(listFile, patchListMarks(listPatched));
-  fs.writeFileSync(actionListFile, actionListPatched);
   fs.writeFileSync(viewControllerFile, viewControllerPatched);
   fs.writeFileSync(mouseHandlerFile, mouseHandlerPatched);
   fs.writeFileSync(debugEditorFile, debugEditorPatched);
@@ -566,6 +546,7 @@ function installSourcePatch(checkout) {
   fs.writeFileSync(schemaCountActionFile, patchTreeKeys(patchTreeRows(patchSchemaCountAction(schemaCountAction))));
   fs.writeFileSync(editorMinSizeFile, patchEditorMinSizeSource(editorMinSize));
   fs.writeFileSync(problemTooltipFile, patchProblemTooltipSource(problemTooltip));
+  fs.writeFileSync(markerLookFile, patchMarkerLookSource(markerLook));
   for (const { name, text } of detectedIndents) fs.writeFileSync(name, text);
   fs.writeFileSync(javaDefinitionFile, patchJavaNavigationActionTrace(
     patchJavaDefinitionFailureMessage(patchJavaDefinitionPreview(javaDefinition))));
@@ -875,7 +856,7 @@ function patchCompiledWorkbench(appRoot) {
     `return e&&(t=Math.max(t,j$o(xe(this.element))?.height??0)),this.isAuxiliary||(t=(this.element?.closest(".rb-main-menu-above")?${titlebarAboveHeight}:${titlebarHeight})+(this.element?.closest(".rb-navigation-top")?${navigationBarTopHeight}:0)),t/(this.preventZoom`);
   const titlebarPatched = replaceOriginal(browserPatched, 'let i=Math.round(t*nf(xe(this.element)));i!==this.cachedWindowControlHeight',
     `let i=Math.round((this.getId()==="workbench.parts.titlebar"?Math.min(t,${windowControlsHeight}):t)*nf(xe(this.element)));i!==this.cachedWindowControlHeight`);
-  const listPatched = patchInitialPersistentHover(patchListContextMenu(titlebarPatched, true), true);
+  const listPatched = patchListContextMenu(titlebarPatched, true);
   const gesturesPatched = patchMouseHandler(patchMouseController(patchCaretKeys(listPatched, true), true), true);
   const patched = patchDebugEditorActions(
     removeWelcomeRegistration(patchKeyboardDefaults(gesturesPatched, { compiled: true }), true), true);
@@ -899,7 +880,7 @@ function patchCompiledWorkbench(appRoot) {
   };
 }
 
-module.exports = { base, installSourcePatch, patchCompiledWorkbench, compiledRegistration, replaceOriginal, patchListContextMenu, patchInitialPersistentHover, patchSourceLists, patchJavaDefinitionPreview, patchJavaDefinitionFailureMessage, patchJavaDefinitionGesture, patchJavaNavigationGestureTrace, patchJavaNavigationActionTrace };
+module.exports = { base, installSourcePatch, patchCompiledWorkbench, compiledRegistration, replaceOriginal, patchListContextMenu, patchJavaDefinitionPreview, patchJavaDefinitionFailureMessage, patchJavaDefinitionGesture, patchJavaNavigationGestureTrace, patchJavaNavigationActionTrace };
 
 if (require.main === module) {
   const args = process.argv.slice(2);

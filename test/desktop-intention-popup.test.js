@@ -1,0 +1,130 @@
+'use strict';
+
+// The list of Alt+Enter (desktop/workbench/rocketbrainIntentionPopup.ts): what it shows for the actions that VS Code found, the lines it
+// shows beside them, its keys, and what its submenus ask for.
+
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const test = require('node:test');
+const esbuild = require('esbuild');
+const { browserRuntime } = require('./helpers/browser-runtime');
+
+const runtime = browserRuntime(), browser = { skip: runtime ? false : 'no browser', timeout: 120_000 }, workbench = path.join(__dirname, '..', 'desktop', 'workbench');
+const services = { name: 'code-oss', setup(made) {
+  made.onResolve({ filter: /^\.\.\/(?:\.\.|contrib|services)\// }, () => ({ path: 'all', namespace: 'code-oss' }));
+  made.onLoad({ filter: /.*/, namespace: 'code-oss' }, () => ({ contents: `export const ILanguageService = 'languages', IModelService = 'models', IMarkerService = 'markers', ICommandService = 'commands'; export const URI = { parse: value => ({ toString: () => value }) };
+export const tokenizeToString = async (_languages, text) => text.split('\\n').map(line => line.split(/(\\bint\\b|\\bif\\b)/).filter(Boolean).map(part => '<span class="' + (/^(?:int|if)$/.test(part) ? 'mtk5' : 'mtk1') + '">' + part.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') + '</span>').join('')).join('<br/>');
+export const CommandsRegistry = { registerCommand(id, run) { (globalThis.rbCommands ??= {})[id] = run; return { dispose() {} }; } };`, loader: 'js' }));
+} };
+const build = async more => (await esbuild.build({ stdin: { contents: "export * from './rocketbrainIntentionPopup';", resolveDir: workbench, loader: 'ts' }, plugins: [services], bundle: true, write: false, logLevel: 'silent', ...more })).outputFiles[0].text;
+const load = async () => { const module = { exports: {} }; Function('module', 'exports', await build({ format: 'cjs', platform: 'node' }))(module, module.exports); return module.exports; };
+
+test('Java actions have the words of the original', async () => {
+  const { intentionTitle } = await load(), titles = { "Add cast to 'int'": "Cast expression to 'int'", 'Split variable declaration': 'Split into declaration and assignment', 'Assign statement to new local variable': 'Introduce local variable', "Add Javadoc for 'a'": 'Add Javadoc', "Create member class 'B'": "Create inner class 'B'", "Add final modifier for 'a'": "Make 'a' 'final'", 'Extract to local variable (replace all occurrences)': 'Extract to local variable (replace all occurrences)' };
+  for (const [title, wanted] of Object.entries(titles)) assert.equal(intentionTitle('java', title), wanted); assert.equal(intentionTitle('sql', 'Invert equals'), 'Invert equals');
+});
+
+test('the window beside the list holds the changed lines as they will be', async () => {
+  const { intentionPreview } = await load(), marks = { new: '+', changed: '*', gone: '-' };
+  const look = (text, ...changes) => intentionPreview(text, changes.map(([old, next, after = '']) => { const start = text.indexOf(old + after); assert.ok(start >= 0, old); return { start, end: start + old.length, text: next }; })).map(part => part.map(line => `${line.number} ${line.pieces.map(piece => piece.mark ? `${marks[piece.mark]}[${piece.text}]` : piece.text).join('')}`));
+  const code = 'class A {\n    boolean full(String text) {\n        if (text.equals("") == true) {\n            return false;\n        }\n        int unused = 3;\n        int made = step();\n        return true;\n    }\n}\n';
+  // What is replaced, what is new, what only goes.
+  assert.deepEqual(look(code, ['equals("")', 'isEmpty()']), [['3 if (text.*[isEmpty(]) == true) {']]); assert.deepEqual(look(code, ['(text.equals("") == true)', '(text.equals(""))']), [['3 if (text.equals("")-[ == true]) {']]); assert.deepEqual(look(code, ['', 'final ', 'String text']), [['2 boolean full(+[final ]String text) {']]);
+  assert.deepEqual(look(code, ['int made = ', '']), [['7 -[int made = ]step();']]); assert.deepEqual(look(code, ['int unused = 3;\n        ', '']), [['6 -[int unused = 3;]']], 'a line that goes whole'); assert.deepEqual(look(code, ['        int unused = 3;\n', '']), [['6 -[int unused = 3;]']]);
+  assert.deepEqual(look(code, ['', '@SuppressWarnings("unused")\n        ', 'int unused']), [['6 @SuppressWarnings("unused")']], 'a new line needs no mark');
+  // Lines apart from each other are parts of their own, and lose only the space they share.
+  assert.deepEqual(look(code, ['==', '!='], ['return true;', 'return false;']), [['3 if (text.equals("") != true) {'], ['8 return false;']]);
+  assert.deepEqual(look('a {\n  try {\n    b();\n  } catch (E e) {\n  }\n}\n', ['try {\n    ', ''], ['\n  } catch (E e) {\n  }', '']), [['2 -[try {]', '3   b();', '4 -[} catch (E e) {]', '5 -[}]']]);
+  assert.deepEqual(look('for (int i = 0; i < n; i++) {\n    a(b[i]);\n}\n', ['(int i = 0; i < n; i++)', '(String s : b)'], ['b[i]', 's']), [['1 for (String s : b) {', '2     a(s);']]);
+  assert.deepEqual(look('a\r\nint b;\r\nc\r\n', ['int b;', 'long b;']), [['2 *[long] b;']]); assert.deepEqual(look(code), []);
+});
+
+const base = { 'editor-background': '#1e1f22', 'editor-foreground': '#bcbec4', 'menu-background': '#2b2d30', 'menu-foreground': '#dfe1e5', 'menu-selectionBackground': '#2e436e', 'menu-selectionForeground': '#dfe1e5', 'menu-separatorBackground': '#43454a', 'menu-border': '#43454a', 'editorLineNumber-foreground': '#4b5059', disabledForeground: '#6f737a', errorForeground: '#e37774', descriptionForeground: '#868a91', focusBorder: '#3574f0' };
+const CODE = 'class A {\n    void a(String text) {\n        int unused = 3;\n        if (text.length() == 0) {\n        }\n    }\n}\n';
+async function withPopup(work) {
+  const opened = await runtime.chromium.launch({ executablePath: runtime.executablePath, headless: true });
+  try {
+    const page = await opened.newPage({ viewport: { width: 1000, height: 520 } }), errors = []; page.on('pageerror', error => errors.push(error.message)); page.setDefaultTimeout(5000);
+    const styles = fs.readFileSync(path.join(workbench, 'rocketbrainWorkbench.css'), 'utf8');
+    await page.setContent(`<!doctype html><style>:root{${Object.entries(base).map(([name, value]) => `--vscode-${name}:${value}`).join(';')};--vscode-editor-font-family:Consolas}${styles}\nbody{margin:0}.monaco-workbench{position:relative;width:100vw;height:100vh;font-family:"Segoe UI",sans-serif;font-size:13px;color:#dfe1e5;background:#1e1f22}.codicon{width:16px;height:16px}.mtk5{color:#cf8e6d}</style><div class="monaco-workbench rb-workbench vs-dark"><textarea class="editor" style="position:absolute;left:0;top:0;width:300px;height:60px"></textarea></div>`);
+    await page.addScriptTag({ content: await build({ format: 'iife', globalName: 'popup', platform: 'browser' }) });
+    await page.evaluate(text => {
+      Object.assign(window, { calls: [], settings: {}, answers: {}, found: {}, language: 'java', text });
+      const model = { uri: { toString: () => 'file:///d%3A/p/A.java' }, getLanguageId: () => window.language, getValue: () => window.text, getOffsetAt: ({ lineNumber, column }) => window.text.split('\n').slice(0, lineNumber - 1).reduce((sum, line) => sum + line.length + 1, 0) + column - 1 };
+      // Like the proxy that Code OSS puts before a service it makes late: functions once read from it are kept there.
+      window.service = { isVisible: false, show: (...args) => calls.push(['own list', args[0]]) };
+      window.widgets = new Proxy(Object.create(null), { get(target, key) { if (key in target) return target[key]; const value = service[key]; return typeof value === 'function' ? target[key] = value.bind(service) : value; }, set(_target, key, value) { service[key] = value; return true; } }); window.root = document.querySelector('.monaco-workbench');
+      window.made = popup.connectIntentions({ root, widgets, mode: () => 'java', say: error => calls.push(['error', String(error)]), model: () => window.language && model, word: () => 'by', isOpen: () => window.isOwnOpen === true, value: key => settings[key], update: (key, value) => { settings[key] = value; },
+        run: async (id, ...args) => { if (id === 'rocketbrain.desktop.intentions.color') return rbCommands[id]({ get() {} }, ...args); if (id === 'rocketbrain.desktop.inspections.of') return args[1].map(marker => marker && found[marker.code]); calls.push([id, ...args]); return answers[args[0]?.do]; } });
+      const place = (from, to = from, next = '') => { const at = offset => { const before = window.text.slice(0, offset).split('\n'); return [before.length, before.at(-1).length + 1]; }, start = window.text.indexOf(from), [startLineNumber, startColumn] = at(start), [endLineNumber, endColumn] = at(start + to.length); return { resource: model.uri, textEdit: { range: { startLineNumber, startColumn, endLineNumber, endColumn }, text: next } }; };
+      window.edit = place; window.marker = (code, word, severity = 4) => ({ code, message: code, severity, source: 'Rocketbrain', ...place(word).textEdit.range });
+      window.open = (actions, anchor = { x: 120, y: 80, height: 20 }) => widgets.show('codeActionWidget', true, actions.map(({ disabled, resolve, ...action }) => ({ disabled, item: { action, ...resolve ? { provider: { resolveCodeAction() {} }, async resolve() { action.edit = resolve; } } : {} } })), { onSelect: item => calls.push(['select', item.action.title]), onHide: cancelled => { calls.push(['hide', cancelled]); document.querySelector('.editor').focus(); }, onFocus: item => calls.push(['focus', item.action.title]) }, anchor, root);
+    }, CODE);
+    const rows = (place = '.rb-intents:not(.rb-intents-sub):not(.rb-intents-preview)') => page.$$eval(`${place} :is(.rb-intents-row, .rb-intents-line)`, items => items.map(item => item.className === 'rb-intents-line' ? '-' : `${item.classList.contains('rb-intents-chosen') ? '> ' : ''}${item.querySelector('.rb-intents-error') ? '! ' : item.querySelector('.rb-intents-fix') ? '* ' : ''}${item.textContent}${item.classList.contains('rb-intents-off') ? ' (off)' : ''}`));
+    const preview = async () => { await page.waitForTimeout(90); return page.$$eval('.rb-intents-preview > *', parts => parts.map(part => [...part.children].map(line => line.textContent).join('|') || part.textContent)); }, take = async () => (await page.evaluate(() => calls.splice(0))).filter(([name]) => name !== 'focus');
+    const shot = name => process.env.RB_PD_SHOTS ? page.screenshot({ path: path.join(process.env.RB_PD_SHOTS, `intent-${name}.png`) }) : undefined, count = selector => page.locator(selector).count(), sub = () => rows('.rb-intents-sub');
+    await work({ page, rows, preview, take, shot, count, sub }); assert.deepEqual(errors, []);
+  } finally { await opened.close(); }
+}
+const actions = () => {
+  found.unused = { id: 'unused', name: 'Unused declaration' }; found.Raw = { id: 'Raw', name: 'Raw use of parameterized class' };
+  open([{ title: 'Split variable declaration', kind: 'refactor.rewrite', command: { id: 'x' } }, { title: "Inspection 'Raw use of parameterized class' options", kind: 'quickfix', diagnostics: [marker('Raw', 'String')], command: { id: 'rocketbrain.java.inspections.live', arguments: [{ do: 'nothing' }] } },
+    { title: 'Split into declaration and assignment', kind: 'refactor' }, { title: 'Surround with if / else', kind: 'refactor' }, { title: 'Extract to field', kind: 'refactor.extract.field' }, { title: "Remove local variable 'unused'", kind: 'quickfix', diagnostics: [marker('unused', 'unused')], edit: { edits: [edit('        int unused = 3;\n', '        int unused = 3;\n')] } }, { title: 'Not now', disabled: true, kind: 'refactor' }, { title: "Cast expression to 'int'", kind: 'quickfix', diagnostics: [marker('16777233', 'text', 8)], resolve: { edits: [edit('text.length()', 'text.length()', 'text.isEmpty()'), { resource: { toString: () => 'file:///d%3A/p/B.java', path: '/d:/p/B.java' }, textEdit: { range: {}, text: '' } }] } }]);
+};
+
+test('fixes stand first with a bulb, the other actions below a line, and the changed lines beside them', browser, () => withPopup(async ({ page, rows, preview, take, shot, count }) => {
+  await page.evaluate(actions); assert.deepEqual(await rows(), ["> ! Cast expression to 'int'", "* Remove local variable 'unused'", "Inspection 'Raw use of parameterized class' options", '-', 'Split into declaration and assignment']);
+  assert.deepEqual(await preview(), ['4if (text.isEmpty() == 0) {', 'B.java']); assert.equal(await page.evaluate(() => widgets.isVisible), true); assert.equal(await page.locator('.rb-intents-preview .mtk5').first().textContent(), 'if'); await shot('1');
+  const box = await page.locator('.rb-intents').first().boundingBox(), beside = await page.locator('.rb-intents-preview').boundingBox(); assert.deepEqual([box.x, box.y], [120, 80]); assert.ok(Math.abs(beside.x - box.x - box.width - 5) < 1 && Math.abs(beside.y - box.y) < 1);
+  await page.keyboard.press('ArrowDown'); assert.deepEqual(await preview(), ['3int unused = 3;']); assert.equal(await count('.rb-intents-preview .rb-intents-gone'), 1); await shot('2');
+  await page.keyboard.press('ArrowDown'); assert.match((await preview())[0], /Nothing can fix this problem/u); await page.keyboard.press('ArrowDown'); assert.deepEqual(await preview(), []); await page.keyboard.press('ArrowDown'); assert.match((await rows())[0], /^> /u);
+  // Ctrl+Q puts the window away, also for the next time.
+  await preview(); await page.keyboard.press('Control+q'); assert.equal(await count('.rb-intents-preview'), 0); await page.keyboard.press('ArrowDown'); assert.deepEqual(await preview(), []); await page.keyboard.press('Control+q'); assert.equal((await preview()).length, 1);
+  await page.keyboard.press('Enter'); assert.equal(await count('.rb-intents'), 0); assert.deepEqual(await take(), [['hide', false], ['select', "Remove local variable 'unused'"]]); assert.equal(await page.evaluate(() => widgets.isVisible), false);
+  // A click does the same, a click elsewhere and Escape close it.
+  await page.evaluate(actions); await page.locator('.rb-intents-row', { hasText: 'Split' }).click(); assert.deepEqual(await take(), [['hide', false], ['select', 'Split variable declaration']]); await page.evaluate(actions); await page.mouse.click(900, 500); assert.deepEqual(await take(), [['hide', true]]);
+  await page.evaluate(actions); await page.keyboard.press('Escape'); assert.deepEqual(await take(), [['hide', true]]); assert.equal(await page.evaluate(() => document.activeElement.className), 'editor');
+}));
+
+test('typing looks for a row, and Escape first clears it', browser, () => withPopup(async ({ page, rows, take, shot, count }) => {
+  await page.evaluate(actions); const size = await page.locator('.rb-intents').first().boundingBox(); await page.keyboard.type('var'); assert.deepEqual(await rows(), ["> * Remove local variable 'unused'"]); assert.equal(await page.locator('.rb-intents-typed').textContent(), 'var'); await shot('3');
+  const now = await page.locator('.rb-intents').first().boundingBox(); assert.deepEqual([now.width, now.height], [size.width, size.height]); await page.keyboard.type('zz'); assert.deepEqual(await rows(), []); assert.equal(await page.locator('.rb-intents-blank').textContent(), 'Nothing to show'); await shot('4'); await page.keyboard.press('Enter'); assert.deepEqual(await take(), []);
+  await page.keyboard.press('Backspace'); await page.keyboard.press('Backspace'); assert.equal((await rows()).length, 1); await page.keyboard.press('Escape'); assert.equal((await rows()).length, 5); assert.equal(await count('.rb-intents-search:visible'), 0); await page.keyboard.press('Escape'); assert.deepEqual(await take(), [['hide', true]]);
+}));
+
+test('an action of the Java engine counts as a fix only when it is one, and what can be created keeps the order of the original', browser, () => withPopup(async ({ page, rows }) => {
+  const look = list => page.evaluate(list => { found.unused = { id: 'unused', name: 'Unused declaration' }; open(list.map(([title, kind, code, severity]) => ({ title, kind, diagnostics: [marker(code, 'unused', severity)] }))); }, list).then(rows);
+  assert.deepEqual(await look([['Inline local variable', 'refactor.inline', 'unused', 4], ['Extract to field', 'refactor.extract.field', 'unused', 4], ['Remove it', 'quickfix', 'unused', 4]]), ['> * Remove it', '-', 'Inline local variable']);
+  await page.keyboard.press('Escape'); assert.deepEqual(await look(["Change to 'String' (java.lang)", "Create record 'S'", "Create interface 'S'", "Change to 'Strings' (jdk.internal.x)", 'Add Java Type Import…', "Create class 'S'"].map(title => [title, 'quickfix', '9', 8])), ["> ! Create class 'S'", "! Create interface 'S'", "! Create record 'S'", "! Change to 'String' (java.lang)"]);
+  // The accessors of a field are fixes while nothing uses it, and are not there otherwise.
+  const accessors = [["Generate Getter for 'b'", 'source.generate.accessors', '0', 4], ["Generate Getter and Setter for 'a'", 'source.generate.accessors', '0', 4], ["Generate Setter for 'a'", 'source.generate.accessors', '0', 4]];
+  await page.keyboard.press('Escape'); assert.deepEqual(await look([["Make 'a' 'final'", 'quickfix', 'Raw', 4], ["Remove field 'a'", 'quickfix', 'unused', 4], ...accessors, ['Assign parameter to new field', 'refactor', '0', 4]]), ["> * Create getter and setter for 'a'", "* Create setter for 'a'", "* Make 'a' 'final'", "* Remove field 'a'", '-', "Create field for parameter 'by'"]);
+  // A list of nothing else keeps them.
+  await page.keyboard.press('Escape'); assert.deepEqual(await look([['Extract to field', 'refactor.extract.field', 'unused', 4]]), ['> Extract to field']);
+}));
+
+test('behind a fix stands what can be done with its inspection', browser, () => withPopup(async ({ page, take, shot, sub, count }) => {
+  const menu = async down => { await page.evaluate(actions); for (let i = 0; i < down; i++) await page.keyboard.press('ArrowDown'); await page.keyboard.press('ArrowRight'); await page.waitForSelector('.rb-intents-sub'); }, ask = ['rocketbrain.java.inspections.live', { uri: 'file:///d%3A/p/A.java', id: 'unused' }];
+  await page.evaluate(() => { answers.about = { start: 50, all: true, places: [['statement', 'Suppress for statement'], ['member', 'Suppress for method']] }; }); await menu(1);
+  assert.equal(await page.locator('.rb-intents-head').textContent(), 'Unused declaration'); assert.deepEqual(await sub(), ['> Edit inspection profile setting', "Fix all 'Unused declaration' problems in file", 'Run inspection on…', 'Disable highlighting, keep fix', 'Disable inspection', 'Suppress for statement', 'Suppress for method']); assert.equal(await count('.rb-intents-preview'), 0); await shot('5');
+  assert.deepEqual(await take(), [['rocketbrain.java.inspections.live', { do: 'about', uri: 'file:///d%3A/p/A.java', id: 'unused', line: 2, column: 12 }]]); await page.keyboard.press('ArrowLeft'); assert.equal(await count('.rb-intents-sub'), 0);
+  const chosen = { 0: ['rocketbrain.desktop.settingsDialog', { page: 'Editor > Inspections', inspection: 'unused' }], 1: [ask[0], { ...ask[1], do: 'fixAll' }], 2: ['rocketbrain.java.runInspection', { inspection: 'unused' }], 3: [ask[0], { ...ask[1], do: 'quiet' }], 4: [ask[0], { ...ask[1], do: 'disable' }], 6: [ask[0], { ...ask[1], do: 'suppress', start: 50, where: 'member' }] };
+  await page.keyboard.press('Escape'); await take();
+  for (const [at, wanted] of Object.entries(chosen)) { await menu(1); for (let i = 0; i < at; i++) await page.keyboard.press('ArrowDown'); await page.keyboard.press('Enter'); assert.deepEqual((await take()).slice(1), [['hide', false], wanted]); }
+  // A problem without a fix opens it at once and has no fix to keep.
+  await page.evaluate(actions); await page.locator('.rb-intents-row', { hasText: 'options' }).click(); await page.waitForSelector('.rb-intents-sub'); assert.ok(!(await sub()).some(row => /keep fix/u.test(row))); await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await take();
+  // ⋮ opens it as well; an error has none.
+  await page.evaluate(actions); assert.equal(await count('.rb-intents-chosen .rb-intents-more'), 0); await page.locator('.rb-intents-row', { hasText: 'Remove' }).hover(); await page.locator('.rb-intents-chosen .rb-intents-more').click(); await page.waitForSelector('.rb-intents-sub');
+}));
+
+test('an intention can be switched off, and other lists and languages keep what they had', browser, () => withPopup(async ({ page, take, sub, rows, count }) => {
+  await page.evaluate(() => { window.language = 'sql'; found.bad = { id: 'SqlName', name: 'Unresolved reference' }; open([{ title: 'Qualify identifier', kind: 'refactor' }, { title: 'Unqualify identifier', kind: 'refactor' }, { title: 'Use the name', kind: 'quickfix', diagnostics: [marker('bad', 'unused')] }]); });
+  await page.keyboard.press('ArrowRight'); await page.waitForSelector('.rb-intents-sub'); assert.deepEqual(await sub(), ['> Edit inspection profile setting', 'Disable highlighting, keep fix', 'Disable inspection'], 'nothing for Java'); await page.keyboard.press('Escape');
+  await page.locator('.rb-intents-row', { hasText: 'Unqualify' }).hover(); await page.keyboard.press('ArrowRight'); await page.waitForSelector('.rb-intents-sub'); assert.deepEqual(await sub(), ['> Edit intention settings', "Disable 'Unqualify identifier'", 'Assign shortcut… (off)']); await page.keyboard.press('ArrowDown'); await page.keyboard.press('Enter');
+  assert.deepEqual(await page.evaluate(() => settings), { 'rocketbrain.editor.disabledIntentions': ['SQL > Unqualify identifier'] }); await take();
+  await page.evaluate(() => widgets.show('other', true, [], {}, { x: 1, y: 1 })); await page.evaluate(() => { window.language = ''; open([{ title: 'A' }]); }); assert.deepEqual(await take(), [['own list', 'other'], ['own list', 'codeActionWidget']]);
+  // Near the lower edge it stands above the line.
+  await page.evaluate(() => { window.language = 'java'; open([{ title: 'A' }, { title: 'B' }], { x: 980, y: 510, height: 20 }); }); await page.waitForSelector('.rb-intents'); const box = await page.locator('.rb-intents').boundingBox(); assert.ok(box.y + box.height <= 490 && box.x + box.width <= 1000, JSON.stringify(box)); assert.deepEqual(await rows(), ['> A', 'B']);
+  await page.evaluate(() => made.dispose()); assert.equal(await count('.rb-intents'), 0); assert.equal(await page.evaluate(() => widgets.isVisible), false); await take(); await page.evaluate(() => widgets.show('codeActionWidget')); assert.deepEqual(await take(), [['own list', 'codeActionWidget']]);
+}));

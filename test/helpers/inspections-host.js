@@ -36,7 +36,7 @@ async function inspectionsHost(t, { files = {}, mode = 'intellij', trusted = tru
         async readDirectory(uri) { const names = [...disk.keys()].filter(file => path.posix.dirname(file) === uri.path); if (!names.length) throw missing(uri); return names.map(file => [path.posix.basename(file), 1]); },
       } } };
   const context = { subscriptions: [], globalStorageUri: new Uri('/ide', 'vscode-userdata'), globalState: { get: key => stored[key], update: async (key, value) => { stored[key] = value; } } };
-  const at = { mode };
+  const at = { mode, editor: {} }; vscode.workspace.getConfiguration = (section, scope) => ({ get: name => section === 'editor' && scope?.languageId === 'java' ? at.editor[name] : undefined });
   const api = registerInspections(context, vscode, { getMode: () => at.mode, report: message => reports.push(message) });
   t.after(() => api.dispose());
   early?.(api, told);

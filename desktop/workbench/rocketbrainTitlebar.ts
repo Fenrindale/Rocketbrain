@@ -116,6 +116,7 @@ import type { ExplorerOptions } from './rocketbrainDatabaseExplorer.js';
 import { createInlayHintsPage, inlayHintOptions, inlayHintsKey, storedInlayHints } from './rocketbrainInlayHintsPage.js';
 import './rocketbrainInspectionProblems.js';
 import './rocketbrainIntentionFilter.js';
+import { connectIntentions } from './rocketbrainIntentionPopup.js';
 import { createInspectionsPage } from './rocketbrainInspectionsPage.js';
 import { createIntentionsPage } from './rocketbrainIntentionsPage.js';
 import { createEditorBanner, setEditorInset, editorBannerHeight, javaSdkBannerApplies, javaSdkBannerKey, javaSdkBannerSpec, showDownloadJdkDialog, showSdkPopup } from './rocketbrainEditorBanner.js';
@@ -180,17 +181,6 @@ CommandsRegistry.registerCommand('rocketbrain.desktop.javaNavigationTrace', (_ac
 	if (clear) { javaNavigationEvents.length = 0; lastJavaNavigationHover = 0; }
 	return { schemaVersion: 1, events };
 });
-interface IntentionTextEdit {
-	resource: { toString(): string; path?: string };
-	textEdit?: { range: { startLineNumber: number; startColumn: number; endLineNumber: number; endColumn: number }; text: string };
-}
-interface IntentionActionItem {
-	action?: { title: string; edit?: { edits: readonly IntentionTextEdit[] }; command?: { id: string } };
-	provider?: { resolveCodeAction?: unknown };
-	resolve?(token: CancellationTokenSource['token']): Promise<unknown>;
-}
-let toggleIntentionPreview: (() => boolean) | undefined;
-
 type WorkspaceMode = 'java' | 'database';
 type ViewingMode = 'fullscreen' | 'distraction' | 'presentation' | 'zen' | 'compact';
 type ToolWindowPart = Parts.SIDEBAR_PART | Parts.AUXILIARYBAR_PART | Parts.PANEL_PART;
@@ -673,14 +663,6 @@ CommandsRegistry.getCommand = id => id === 'workbench.action.openSettings' && na
 			: accessor.get(ICommandService).executeCommand('rocketbrain.desktop.settingsDialog');
 	} }
 	: desktopCommandAvailable(id) ? nativeCommand(id) : undefined;
-
-CommandsRegistry.registerCommand('rocketbrain.desktop.previewIntention', accessor => {
-	const widget = accessor.get(IActionWidgetService);
-	if (!widget.isVisible) return false;
-	// The native preview command accepts the action and can execute command-only
-	// providers. Toggle only Rocketbrain's read-only side panel while the list stays open.
-	return toggleIntentionPreview?.() ?? false;
-});
 
 const nativeMenuItems = MenuRegistry.getMenuItems.bind(MenuRegistry);
 let collectStatusBarWidgetMenuItems: (() => ReturnType<typeof nativeMenuItems>) | undefined;
@@ -1609,7 +1591,6 @@ class RocketbrainWorkbench {
 	private javaGutterModelListener: { dispose(): void } | undefined;
 	private javaGutterEditor: ICodeEditor | undefined;
 	private javaGutterDecorations: IEditorDecorationsCollection | undefined;
-	private intentionContainer: HTMLElement | undefined;
 	private closeToolWindowDrag: (() => void) | undefined;
 	private draggingToolWindow: string | undefined;
 	private runWidget!: ReturnType<typeof createRunWidget>;
@@ -2225,7 +2206,6 @@ class RocketbrainWorkbench {
 			if (javaGutterOnTargetsChanged) javaGutterOnTargetsChanged = undefined;
 			this.closeJavaGutterMenu?.();
 		} });
-		this.installIntentionPreview();
 		this.installSqlConsoleToolbar(window);
 		this.disposables.add(new RocketbrainFileConflictController(this.root, this.editors, this.textFiles, this.fileService, this.hostService));
 		this.installFirstRun();
@@ -2590,7 +2570,7 @@ class RocketbrainWorkbench {
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.showSelectedChange', () => this.showSelectedChange()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.resolveGitConflicts', accessor =>
 			this.openGitConflicts(accessor.get(ISCMService))));
-		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.settingsDialog', (accessor, options?: { page?: string; settingKey?: string; scope?: 'newProjects'; actionGroup?: string; inspection?: string }) =>
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.settingsDialog', (accessor, options?: { page?: string; settingKey?: string; scope?: 'newProjects'; actionGroup?: string; inspection?: string; intention?: string }) =>
 			this.openSettingsDialog(accessor.get(IConfigurationService), accessor.get(IExtensionsWorkbenchService),
 				accessor.get(IExtensionGalleryService), accessor.get(IWorkbenchExtensionEnablementService),
 				accessor.get(IFileDialogService), accessor.get(IKeybindingService),
@@ -2803,6 +2783,9 @@ class RocketbrainWorkbench {
 			show: async () => { const tool = this.javaToolActions.find(action => action.label === 'Problems'); if (!tool?.pressed?.()) await tool?.open?.(); this.updateToolButtons(); this.updateToolWindowHeaders(); setTimeout(() => this.updateToolWindowHeaders(), 300); },
 			open: (place, stay) => this.editors.openEditor({ resource: URI.parse(place.uri), options: { selection: { startLineNumber: place.line, startColumn: place.column }, preserveFocus: stay, pinned: true } } as Parameters<IEditorService['openEditor']>[0]) });
 		this.disposables.add(this.inspecting);
+		this.disposables.add(connectIntentions({ ...shared, widgets: this.actionWidgets, isOpen: () => this.context.getContextKeyValue('codeActionMenuVisible') === true, value: key => this.configuration.getValue(key), update: (key, value) => this.configuration.updateValue(key, value),
+			word: () => { const control = this.editors.activeTextEditorControl as ICodeEditor | undefined, position = typeof control?.getPosition === 'function' ? control.getPosition() : undefined; return position ? control!.getModel()?.getWordAtPosition(position)?.word : undefined; },
+			model: () => { const control = this.editors.activeTextEditorControl as ICodeEditor | undefined, model = typeof control?.getModel === 'function' ? control.getModel() : undefined; return model && typeof model.getLanguageId === 'function' ? model : undefined; } }));
 		const macroSign = { entry: undefined as { dispose(): void } | undefined };
 		this.disposables.add(connectMacros({ ...shared, dialogs: panes(), say: (severity, message) => void this.notifications.notify({ severity, message }),
 			// The sign stands after the encoding. A click stops the recording.
@@ -9164,133 +9147,6 @@ class RocketbrainWorkbench {
 		return this.context.getContextKeyValue(modeKey) === 'datagrip' ? 'database' : 'java';
 	}
 
-	private installIntentionPreview(): void {
-		const originalShow = this.actionWidgets.show;
-		const wrappedShow = ((...args: Parameters<IActionWidgetService['show']>) => {
-			const editor = this.editors.activeTextEditorControl as ICodeEditor | undefined;
-			const model = typeof editor?.getModel === 'function' ? editor.getModel() : undefined;
-			if (args[0] !== 'codeActionWidget' || this.currentMode() !== 'java' ||
-				!model || typeof model.getLanguageId !== 'function' || model.getLanguageId() !== 'java') {
-				return originalShow.apply(this.actionWidgets, args);
-			}
-			this.intentionContainer = args[5];
-			const document = args[5]?.ownerDocument ?? this.root.ownerDocument;
-			let activeResolution: CancellationTokenSource | undefined;
-			const cancelResolution = () => { activeResolution?.cancel(); activeResolution?.dispose(); activeResolution = undefined; };
-			const items = args[2].map(entry => {
-				const item = entry.item as IntentionActionItem | undefined;
-				const action = item?.action;
-				if (!action) return entry;
-				return {
-					...entry,
-					hover: {
-						...entry.hover,
-						content: () => {
-							const loading = !action.edit && !!item?.provider?.resolveCodeAction && !!item.resolve;
-							const panel = this.intentionPreviewContent(action, model, document, loading);
-							if (loading) {
-								cancelResolution();
-								const resolution = new CancellationTokenSource();
-								activeResolution = resolution;
-								void item!.resolve!(resolution.token).then(() => {
-									if (resolution.token.isCancellationRequested) return;
-									const updated = this.intentionPreviewContent(action, model, document);
-									panel.replaceChildren(...Array.from(updated.children));
-								}).catch(() => {
-									if (resolution.token.isCancellationRequested) return;
-									const updated = this.intentionPreviewContent(action, model, document);
-									panel.replaceChildren(...Array.from(updated.children));
-								}).finally(() => {
-									if (activeResolution === resolution) activeResolution = undefined;
-									resolution.dispose();
-								});
-							}
-							return panel;
-						},
-						panelClassName: 'rb-intention-preview',
-						alignToParent: true,
-					},
-				};
-			});
-			const delegate = {
-				...args[3],
-				onFocus: (item: unknown) => { cancelResolution(); args[3].onFocus?.(item); },
-				onHide: (didCancel?: boolean) => { cancelResolution(); args[3].onHide(didCancel); },
-			};
-			return originalShow.call(this.actionWidgets, args[0], args[1], items, delegate, args[4], args[5],
-				args[6], args[7], { ...args[8], persistentHover: true,
-					className: `${args[8]?.className ?? ''} rb-intention-actions`.trim() }, args[9]);
-		}) as IActionWidgetService['show'];
-		this.actionWidgets.show = wrappedShow;
-		const previousToggle = toggleIntentionPreview;
-		const toggle = () => {
-			if (this.currentMode() !== 'java') return false;
-			const findWidget = (element: HTMLElement): HTMLElement | undefined => {
-				if (element.classList.contains('actionList')) {
-					const parent = element.parentElement;
-					return parent?.classList.contains('action-widget') ? parent : parent?.closest('.action-widget') ?? undefined;
-				}
-				for (const child of Array.from(element.children)) {
-					const found = findWidget(child as HTMLElement);
-					if (found) return found;
-				}
-				return undefined;
-			};
-			const widget = (this.intentionContainer && findWidget(this.intentionContainer)) || findWidget(this.root);
-			if (!widget) return false;
-			const hidden = widget.classList.contains('rb-intention-preview-hidden');
-			widget.classList.toggle('rb-intention-preview-hidden', !hidden);
-			return true;
-		};
-		toggleIntentionPreview = toggle;
-		this.disposables.add({ dispose: () => {
-			if (this.actionWidgets.show === wrappedShow) this.actionWidgets.show = originalShow;
-			if (toggleIntentionPreview === toggle) toggleIntentionPreview = previousToggle;
-		} });
-	}
-
-	private intentionPreviewContent(action: NonNullable<IntentionActionItem['action']>,
-		model: NonNullable<ReturnType<ICodeEditor['getModel']>>, document: Document, loading = false): HTMLElement {
-		const panel = document.createElement('div');
-		panel.className = 'rb-intention-preview-content';
-		const heading = document.createElement('strong');
-		heading.textContent = 'Change preview';
-		panel.append(heading);
-		const note = (value: string) => {
-			const paragraph = document.createElement('p');
-			paragraph.textContent = value;
-			panel.append(paragraph);
-		};
-		const shorten = (value: string) => value.length > 1200 ? `${value.slice(0, 1200)}\n…` : value;
-		const edits = action.edit?.edits ?? [];
-		const currentResource = model.uri.toString();
-		const localEdits = edits.filter(edit => edit.textEdit && edit.resource?.toString() === currentResource);
-		if (localEdits.length === 0) {
-			note(loading ? 'Preparing change preview…' : edits.length
-				? 'This action changes another file. A local code preview is unavailable.'
-				: 'A code preview is unavailable for this action.');
-		} else {
-			for (const edit of localEdits.slice(0, 3)) {
-				const change = edit.textEdit!;
-				let before: string;
-				try { before = model.getValueInRange(change.range); }
-				catch { note('This edit cannot be previewed in the current document.'); continue; }
-				const label = document.createElement('div');
-				label.className = 'rb-intention-preview-location';
-				label.textContent = `Line ${change.range.startLineNumber}`;
-				panel.append(label);
-				const diff = document.createElement('pre');
-				diff.className = 'rb-intention-preview-diff';
-				diff.textContent = `Before\n${shorten(before) || '(insertion)'}\n\nAfter\n${shorten(change.text) || '(deletion)'}`;
-				panel.append(diff);
-			}
-			const omitted = edits.length - Math.min(localEdits.length, 3);
-			if (omitted > 0) note(`${omitted} additional change${omitted === 1 ? '' : 's'} not shown.`);
-		}
-		if (action.command) note('Applying this action also runs a command.');
-		return panel;
-	}
-
 	private updateActions(): void {
 		const database = this.currentMode() === 'database';
 		this.syncNavigationBarVisibility();
@@ -14757,7 +14613,7 @@ class RocketbrainWorkbench {
 	private async openSettingsDialog(configuration: IConfigurationService, extensions: IExtensionsWorkbenchService,
 		gallery: IExtensionGalleryService, enablement: IWorkbenchExtensionEnablementService,
 		fileDialog: IFileDialogService, keybindings: IKeybindingService,
-		keybindingEditing: IKeybindingEditingService, options: { page?: string; settingKey?: string; scope?: 'newProjects'; actionGroup?: string; inspection?: string } = {}): Promise<void> {
+		keybindingEditing: IKeybindingEditingService, options: { page?: string; settingKey?: string; scope?: 'newProjects'; actionGroup?: string; inspection?: string; intention?: string } = {}): Promise<void> {
 		if (this.closeDialog || this.disposed) return;
 		const document = this.root.ownerDocument;
 		const window = document.defaultView!;
@@ -15777,7 +15633,7 @@ class RocketbrainWorkbench {
 			browse: async () => (await fileDialog.showOpenDialog({ title: 'New Trusted Location', canSelectFolders: true, canSelectFiles: false, canSelectMany: false }))?.[0]?.fsPath,
 			save: paths => this.workspaceTrust.setTrustedUris(paths.map(item => /^[a-z][a-z0-9+.-]+:\/\//i.test(item) ? URI.parse(item) : URI.file(item))),
 			update: () => updateFooter() });
-		const intentionsPage = createIntentionsPage(this, { content, java: this.currentMode() === 'java', value: stagedValue, stage: stageValue });
+		const intentionsPage = createIntentionsPage(this, { content, first: options.intention, java: this.currentMode() === 'java', value: stagedValue, stage: stageValue });
 		const inspectionsPage = createInspectionsPage(this, { content, first: options.inspection, layer: () => this.root, update: () => updateFooter(),
 			run: (command, ...args) => this.commands.executeCommand(command, ...args),
 			menu: (point, label, entries) => { this.closeToolWindowMenu?.(); this.closeToolWindowMenu = showRecordedMenu(this.root, point, label, entries); },

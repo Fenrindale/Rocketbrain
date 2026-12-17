@@ -1,11 +1,19 @@
+import java.io.BufferedReader;
+import java.io.FileDescriptor;
+import java.io.FileOutputStream;
+import java.io.InputStreamReader;
+import java.io.OutputStream;
+import java.io.OutputStreamWriter;
 import java.io.PrintStream;
 import java.io.PrintWriter;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -18,21 +26,24 @@ import org.eclipse.jdt.core.dom.*;
 /**
  * Inspects Java sources: the problems the compiler of the Java engine finds with the given options, and the inspections of this folder.
  * The request and the answer are text files with one tab-separated entry per line (src/inspections/java-inspector.js writes and reads them).
+ * As "live" it stays and inspects one file after another for the editor (src/inspections/java-live.js).
  */
 public final class Inspector {
   private static final class Source { int number; Path path; boolean wanted; String text; int level; }
-  private static final class Module { String system; int level = 17; final List<String> sources = new ArrayList<>(), classpath = new ArrayList<>(); final List<Source> files = new ArrayList<>(); final Map<String, String> options = new HashMap<>(); }
+  private static final class Module { String system; int level = 17; final List<String> sources = new ArrayList<>(), classpath = new ArrayList<>(); final List<Source> files = new ArrayList<>(); final List<Path> roots = new ArrayList<>(); }
   private static final class Owners { final Report report; final CompilationUnit unit; final Map<ASTNode, Integer> known = new HashMap<>(); Owners(Report report) { this.report = report; unit = report.unit; } }
 
   private final List<Module> modules = new ArrayList<>(); private final Set<String> on = new HashSet<>(), mentioned = new HashSet<>(); private final List<Path> texts = new ArrayList<>(); private final Map<String, String> options = new HashMap<>(), names = new HashMap<>();
   private final Map<Integer, List<Report.Problem>> found = new HashMap<>(); private final Map<Integer, Source> sources = new HashMap<>(); private final Usage usage = new Usage(); private PrintWriter out; private int owners, done, total; private String answer;
 
-  public static void main(String[] args) throws Exception { new Inspector().run(Path.of(args[0])); }
+  public static void main(String[] args) throws Exception { if (args[0].equals("live")) live(); else new Inspector().run(Path.of(args[0])); }
   private static String plain(String text) { return text.replace("\\", "\\\\").replace("\t", "\\t").replace("\r", "\\r").replace("\n", "\\n"); }
 
-  private void run(Path request) throws Exception {
+  private static String spoken(String text) { StringBuilder out = new StringBuilder(text.length()); for (int at = 0; at < text.length(); at++) { char c = text.charAt(at); if (c != '\\' || at + 1 == text.length()) out.append(c); else switch (text.charAt(++at)) { case 't' -> out.append('\t'); case 'n' -> out.append('\n'); case 'r' -> out.append('\r'); default -> out.append(text.charAt(at)); } } return out.toString(); }
+
+  private void read(List<String> lines) {
     Module now = null;
-    for (String line : Files.readAllLines(request, StandardCharsets.UTF_8)) {
+    for (String line : lines) {
       String[] part = line.split("\t", -1);
       switch (part[0]) {
         case "result": answer = part[1]; break;
@@ -45,10 +56,15 @@ public final class Inspector {
         case "system": now.system = part[1]; break;
         case "sources": now.sources.add(part[1]); break;
         case "classpath": now.classpath.add(part[1]); break;
+        case "root": now.roots.add(Path.of(part[1])); break;
+        case "unsaved": sources.get(Integer.parseInt(part[1])).text = spoken(part[2]); break;
         case "file": { Source s = new Source(); s.number = Integer.parseInt(part[1]); s.path = Path.of(part[2]); s.wanted = part[3].equals("1"); s.level = now.level; now.files.add(s); sources.put(s.number, s); break; }
         default: break;
       }
     }
+  }
+  private void run(Path request) throws Exception {
+    read(Files.readAllLines(request, StandardCharsets.UTF_8));
     boolean all = on.stream().anyMatch(Usage.IDS::contains);
     for (Module m : modules) for (Source s : m.files) if (s.wanted) total++;
     try (PrintWriter writer = new PrintWriter(answer, StandardCharsets.UTF_8)) {
@@ -59,12 +75,42 @@ public final class Inspector {
         Set<String> names = usage.names(); for (Module m : modules) { List<Source> rest = new ArrayList<>(); for (Source s : m.files) if (!s.wanted && mentions(read(s), names)) rest.add(s); total += rest.size(); parse(m, rest, false, true); }
         for (Path text : texts) { String content; try { content = Files.readString(text); } catch (Exception e) { continue; } for (Usage.Member m : usage.members.values()) if (m.type != null && m.wanted && !mentioned.contains(m.type) && content.contains(m.type)) mentioned.add(m.type); }
         int[] levels = new int[sources.keySet().stream().mapToInt(Integer::intValue).max().orElse(0) + 1]; for (Source s : sources.values()) levels[s.number] = s.level;
-        Map<Integer, List<String[]>> shared = new HashMap<>(); usage.report(on, levels, mentioned, (id, file, start, end, message) -> shared.computeIfAbsent(file, number -> new ArrayList<>()).add(new String[] { id, String.valueOf(start), String.valueOf(end), message }));
+        Map<Integer, List<String[]>> shared = new HashMap<>(); usage.report(on, levels, mentioned, Set.of(), (id, file, start, end, message) -> shared.computeIfAbsent(file, number -> new ArrayList<>()).add(new String[] { id, String.valueOf(start), String.valueOf(end), message }));
         for (Module m : modules) { List<Source> again = m.files.stream().filter(s -> shared.containsKey(s.number)).toList(); members(m, again, shared); }
       }
       out.println("end");
     }
   }
+  // Only the whole project shows these, and the original leaves them to Inspect Code….
+  private static final Set<String> LATER = Set.of("CanBeFinal", "SameReturnValue", "EmptyMethod"); private static final int MOST_NAMING = 15, MOST_READ = 40;
+  private static final Map<String, Usage> KNOWN = new LinkedHashMap<>(16, 0.75f, true) { @Override protected boolean removeEldestEntry(Map.Entry<String, Usage> item) { return size() > 12; } };
+  private static void live() throws Exception {
+    BufferedReader in = new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8)); PrintWriter out = new PrintWriter(new OutputStreamWriter(new FileOutputStream(FileDescriptor.out), StandardCharsets.UTF_8)); System.setOut(new PrintStream(OutputStream.nullOutputStream())); Words words = new Words(out); List<String> lines = new ArrayList<>();
+    for (String line = in.readLine(); line != null; line = in.readLine()) {
+      if (!line.equals("go")) { lines.add(line); continue; }
+      Inspector one = new Inspector(); one.out = out; try { one.read(lines); one.single(words); } catch (Exception | StackOverflowError e) { out.println("failed\t" + plain(String.valueOf(e))); if (System.getProperty("rocketbrain.trace") != null) e.printStackTrace(); }
+      out.println("end"); out.flush(); lines = new ArrayList<>();
+    }
+  }
+  /** The problems a file shows by itself, then those that depend on who uses its members. */
+  private void single(Words words) throws Exception {
+    Module m = modules.stream().filter(item -> !item.files.isEmpty()).findFirst().orElseThrow(); Source s = m.files.get(0); String text = read(s); ASTParser parser = parser(m, true); parser.setSource(text.toCharArray()); parser.setUnitName(s.path.toString().replace('\\', '/')); CompilationUnit unit = (CompilationUnit) parser.createAST(null);
+    if (!inspect(s, unit)) { out.println("broken"); return; }
+    out.println("part"); out.flush(); on.removeAll(LATER); if (on.stream().noneMatch(Usage.IDS::contains)) return;
+    if (!words.look(modules.stream().flatMap(item -> item.roots.stream()).distinct().toList(), texts)) { out.println("later"); return; }
+    usage.read(unit, s.number, true, new Report(unit, text, s.level, on)::isMade);
+    // A name that stands in many files is taken as used: reading them all would take too long here.
+    Map<String, List<Path>> naming = new HashMap<>(); Set<Path> rest = new LinkedHashSet<>(); Set<String> many = new HashSet<>(); for (Usage.Member item : usage.members.values()) if (item.wanted && !Modifier.isPrivate(item.modifiers)) naming.computeIfAbsent(item.name, name -> words.sources(name).stream().filter(file -> !file.equals(s.path)).toList());
+    for (Map.Entry<String, List<Path>> item : naming.entrySet().stream().sorted(Comparator.comparing((Map.Entry<String, List<Path>> entry) -> entry.getValue().size()).thenComparing(Map.Entry::getKey)).toList()) { Set<Path> next = new LinkedHashSet<>(rest); next.addAll(item.getValue()); if (item.getValue().size() > MOST_NAMING || next.size() > MOST_READ) many.add(item.getKey()); else rest = next; }
+    StringBuilder id = new StringBuilder(s.path + " " + words.changed(s.path)); rest.stream().sorted().forEach(file -> id.append('\n').append(file).append(' ').append(words.changed(file))); Usage others = KNOWN.get(id.toString());
+    if (others == null) {
+      Inspector reader = new Inspector(); reader.options.putAll(options); int number = s.number; for (Module item : modules) { List<Source> own = new ArrayList<>(); for (Path file : rest) if (item.roots.stream().anyMatch(file::startsWith) && reader.sources.values().stream().noneMatch(known -> known.path.equals(file))) { Source other = new Source(); other.number = ++number; other.path = file; other.level = item.level; own.add(other); reader.sources.put(number, other); } reader.parse(item, own, false, true); }
+      KNOWN.put(id.toString(), others = reader.usage);
+    }
+    usage.add(others); for (Usage.Member item : usage.members.values()) if (item.type != null && item.wanted && words.isTold(item.type)) mentioned.add(item.type);
+    int[] levels = new int[s.number + 1]; levels[s.number] = s.level; Report report = new Report(unit, text, s.level, on); usage.report(on, levels, mentioned, many, (what, file, start, end, message) -> report.add(what, start, end, message)); write(s, report);
+  }
+
   private static String read(Source s) { if (s.text != null) return s.text; try { return Files.readString(s.path); } catch (Exception e) { return ""; } }
   private static boolean mentions(String text, Set<String> names) {
     for (int at = 0; at < text.length(); at++) if (Character.isJavaIdentifierStart(text.charAt(at))) { int from = at; while (at < text.length() && Character.isJavaIdentifierPart(text.charAt(at))) at++; if (names.contains(text.substring(from, at))) return true; }
@@ -88,14 +134,14 @@ public final class Inspector {
     }, null);
   }
 
-  private void inspect(Source s, CompilationUnit unit) {
+  private boolean inspect(Source s, CompilationUnit unit) {
     String text = read(s); Report report = new Report(unit, text, s.level, on); boolean broken = false;
     for (IProblem p : unit.getProblems()) {
       boolean syntax = p instanceof CategorizedProblem c && c.getCategoryID() == CategorizedProblem.CAT_SYNTAX; broken |= syntax; String own = names.get(String.valueOf(p.getID())); if (own != null && !on.contains(own)) continue; Report.Problem problem = new Report.Problem(report, own != null ? own : "java:" + p.getID(), Math.max(0, p.getSourceStart()), Math.max(p.getSourceStart(), p.getSourceEnd()) + 1, p.getMessage()); problem.error = p.isError(); problem.syntax = syntax; compiled(report, problem, p.getID()); report.found.add(problem);
     }
     // A file with syntax errors has a tree with holes: what isn't there would look like a problem.
     if (!broken) { StatementChecks statements = new StatementChecks(report); DeclarationChecks declarations = new DeclarationChecks(report, statements); for (ASTVisitor check : List.of(new ExpressionChecks(report), statements, declarations)) try { unit.accept(check); } catch (RuntimeException e) { System.err.println(s.path + ": " + check.getClass().getName() + ": " + e); if (System.getProperty("rocketbrain.trace") != null) e.printStackTrace(); } declarations.comments(); }
-    write(s, report);
+    write(s, report); return !broken;
   }
   /** What can be done at once about a problem of the compiler. */
   private static void compiled(Report report, Report.Problem p, int id) {
@@ -107,10 +153,31 @@ public final class Inspector {
       case IProblem.AssignmentHasNoEffect: if (node.getParent() instanceof ExpressionStatement s && s.getParent() instanceof Block) p.fix("Remove redundant assignment", s, ""); break;
       case IProblem.MissingOverrideAnnotation: case IProblem.MissingOverrideAnnotationForInterfaceMethodImplementation: { MethodDeclaration own = (MethodDeclaration) Code.around(node, MethodDeclaration.class); if (own != null) { int at = start(report, own); p.fix("Add '@Override' annotation", at, at, "@Override" + report.line(at)); } break; }
       case IProblem.UnusedLabel: if (node.getParent() instanceof LabeledStatement s) p.fix("Remove label", s.getStartPosition(), s.getBody().getStartPosition(), ""); break;
-      case IProblem.RedundantSpecificationOfTypeArguments: { ParameterizedType own = (ParameterizedType) (node instanceof ParameterizedType t ? t : Code.around(node, ParameterizedType.class)); if (own != null && own.getParent() instanceof ClassInstanceCreation) p.fix("Replace with <>", Code.end(own.getType()), Code.end(own), "<>"); break; }
+      case IProblem.RedundantSpecificationOfTypeArguments: { ParameterizedType own = (ParameterizedType) (node instanceof ParameterizedType t ? t : Code.around(node, ParameterizedType.class)); if (own != null && own.getParent() instanceof ClassInstanceCreation) { p.start = Code.end(own.getType()); p.end = Code.end(own); p.fix("Replace with <>", p.start, p.end, "<>"); } break; }
+      case IProblem.LocalVariableIsNeverUsed: case IProblem.UnusedPrivateField: unused(report, p, node); break;
       default: break;
     }
   }
+  /** A value nobody misses when it isn't computed. */
+  private static boolean isIdle(Expression value) {
+    if (value == null || Code.isEffectFree(value) || Code.bare(value) instanceof LambdaExpression || Code.bare(value) instanceof MethodReference) return true; List<Object> parts = new ArrayList<>();
+    if (Code.bare(value) instanceof ArrayCreation a) { parts.addAll(a.dimensions()); if (a.getInitializer() != null) parts.add(a.getInitializer()); } else if (Code.bare(value) instanceof ArrayInitializer a) parts.addAll(a.expressions()); else if (Code.bare(value) instanceof CastExpression c) parts.add(c.getExpression());
+    else if (Code.bare(value) instanceof ClassInstanceCreation c && c.getAnonymousClassDeclaration() == null && Code.name(c.resolveTypeBinding()).matches("java\\.(lang\\.(Object|String|StringBuilder|StringBuffer)|util\\.(concurrent\\.)?\\w*(List|Map|Set|Deque|Queue))")) parts.addAll(c.arguments()); else return false;
+    return parts.stream().allMatch(part -> isIdle((Expression) part));
+  }
+  /** A variable that stands nowhere else goes; a value with an effect stays as a statement. */
+  private static void unused(Report report, Report.Problem p, ASTNode node) {
+    if (!((node instanceof VariableDeclarationFragment f ? f : Code.around(node, VariableDeclarationFragment.class)) instanceof VariableDeclarationFragment own) || own.getName().getStartPosition() != p.start || own.resolveBinding() == null) return;
+    ASTNode whole = own.getParent(); boolean field = whole instanceof FieldDeclaration; if (!field && !(whole instanceof VariableDeclarationStatement)) return;
+    // Values it gets elsewhere go as well, when each stands alone.
+    List<Assignment> given = new ArrayList<>(); for (SimpleName use : Code.uses(report.unit, own.resolveBinding())) { if (!(Code.outmost(Code.reference(use)).getParent() instanceof Assignment a) || Code.outmost(Code.reference(use)) != a.getLeftHandSide() || !(a.getParent() instanceof ExpressionStatement s) || !(s.getParent() instanceof Block)) return; given.add(a); }
+    List<?> all = field ? ((FieldDeclaration) whole).fragments() : ((VariableDeclarationStatement) whole).fragments(); Expression value = own.getInitializer(); boolean free = isIdle(value); String title = (field ? "Remove field '" : "Remove local variable '") + own.getName().getIdentifier() + "'";
+    if (all.size() > 1) { int at = all.indexOf(own); if (free) p.fix(title, at == 0 ? own.getStartPosition() : Code.end((ASTNode) all.get(at - 1)), at == 0 ? ((ASTNode) all.get(1)).getStartPosition() : Code.end(own), ""); }
+    else if (free) p.fix(title, whole, ""); else if (!field && stands(value)) p.fix(title, whole, report.text(Code.bare(value)) + ";");
+    if (p.title != null) for (Assignment a : given) { if (isIdle(a.getRightHandSide())) p.fix(title, a.getParent(), ""); else if (stands(a.getRightHandSide())) p.fix(title, a.getParent(), report.text(Code.bare(a.getRightHandSide())) + ";"); else { p.title = null; p.edits.clear(); return; } }
+  }
+  /** Whether an expression can be a statement. */
+  private static boolean stands(Expression e) { Expression own = Code.bare(e); return own instanceof MethodInvocation || own instanceof SuperMethodInvocation || own instanceof ClassInstanceCreation || own instanceof Assignment || own instanceof PostfixExpression || own instanceof PrefixExpression p && (p.getOperator() == PrefixExpression.Operator.INCREMENT || p.getOperator() == PrefixExpression.Operator.DECREMENT); }
   /** Where a declaration begins after its Javadoc. */
   private static int start(Report report, BodyDeclaration d) {
     if (d.getJavadoc() == null) return d.getStartPosition(); String text = report.text; int at = Code.end(d.getJavadoc());
@@ -131,6 +198,9 @@ public final class Inspector {
     for (Report.Problem p : report.found) {
       if (!seen.add(p.id + " " + p.start + " " + p.end) || p.id.isEmpty() || !p.id.startsWith("java:") && report.isQuiet(p.id, p.start, p.end)) continue;
       out.println("problem\t" + p.id + "\t" + p.start + "\t" + p.end + "\t" + (p.syntax ? "syntax" : p.error ? "error" : "") + "\t" + owner(known, p) + "\t" + plain(p.message));
+      // The statement around it, which a comment can keep quiet, and an annotation when it declares a variable.
+      Statement in = (Statement) Code.around(NodeFinder.perform(report.unit, p.start, Math.max(0, Math.min(p.end, report.unit.getLength()) - p.start)), Statement.class); if (in != null && !(in instanceof Block)) out.println("statement\t" + in.getStartPosition() + "\t" + (in instanceof VariableDeclarationStatement ? 1 : 0));
+      if (Code.around(NodeFinder.perform(report.unit, p.start, Math.max(0, Math.min(p.end, report.unit.getLength()) - p.start)), SingleVariableDeclaration.class) instanceof SingleVariableDeclaration v && v.getParent() instanceof MethodDeclaration) out.println("parameter\t" + v.getStartPosition());
       if (p.title != null) { out.println("fix\t" + plain(p.title)); for (Report.Edit edit : p.edits) out.println("edit\t" + edit.start() + "\t" + edit.end() + "\t" + plain(edit.text())); }
     }
   }

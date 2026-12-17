@@ -257,8 +257,13 @@ export function intentionFilter(stored: unknown): (language: string, title: stri
 	return (language, title) => !rules.some(rule => rule.languages.includes(language) && rule.title.test(title));
 }
 
+// The intention that an action belongs to.
+export const intentionOf = (language: string, title: string): string | undefined => Object.keys(intentionRules).find(id => intentionRules[id].languages.includes(language) && intentionRules[id].title.test(title));
+
 interface IntentionsContext {
 	content: HTMLElement; java: boolean;
+	// The intention to begin with.
+	first?: string;
 	value(key: string): unknown; stage(key: string, value: unknown): void;
 }
 export function createIntentionsPage(host: any, ctx: IntentionsContext) {
@@ -266,7 +271,7 @@ export function createIntentionsPage(host: any, ctx: IntentionsContext) {
 		const item = host.element(tag, className); if (text !== undefined) item.textContent = text; return item;
 	};
 	const closed = new Set<string>();
-	let selected: string | undefined, scroll = 0, text = '';
+	let selected: string | undefined = ctx.first, isFirst = Boolean(ctx.first), scroll = 0, text = '';
 	const page = { controls: new Map<string, HTMLElement>(), render: () => render(), reset: () => { closed.clear(); selected = undefined; scroll = 0; text = ''; } };
 
 	const code = (label: string, lines: string) => {
@@ -385,6 +390,7 @@ export function createIntentionsPage(host: any, ctx: IntentionsContext) {
 		left.append(bar, tree); root.append(left, side);
 		ctx.content.append(element('h3', 'rb-settings-heading', 'Editor › Intentions'), root);
 		const top = scroll; build(); tree.scrollTop = top;
+		if (isFirst) { isFirst = false; visible.find(item => item.node.id === selected)?.line.scrollIntoView({ block: 'center' }); }
 		page.controls.set(disabledIntentionsKey, search);
 		// The page is also drawn while someone types into the search of the Settings window.
 		if (selected === visible[0]?.node.id && !top && !root.ownerDocument.activeElement?.matches('.rb-settings-dialog input')) search.focus({ preventScroll: true });

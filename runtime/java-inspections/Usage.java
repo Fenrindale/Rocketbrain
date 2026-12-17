@@ -20,10 +20,13 @@ final class Usage {
 
   private Refs of(String key) { return refs.computeIfAbsent(key, name -> new Refs()); }
   static String key(IBinding b) {
-    if (b instanceof ITypeBinding t) { t = t.getErasure(); if (t.isArray()) t = t.getElementType(); return t.isFromSource() ? t.getTypeDeclaration().getKey() : null; }
-    if (b instanceof IMethodBinding m) return m.getDeclaringClass() != null && m.getDeclaringClass().isFromSource() ? m.getMethodDeclaration().getKey() : null;
-    return b instanceof IVariableBinding v && v.isField() && v.getDeclaringClass() != null && v.getDeclaringClass().isFromSource() ? v.getVariableDeclaration().getKey() : null;
+    if (b instanceof ITypeBinding t) { t = t.getErasure(); if (t.isArray()) t = t.getElementType(); return t.isFromSource() ? own(t.getTypeDeclaration().getKey()) : null; }
+    if (b instanceof IMethodBinding m) return m.getDeclaringClass() != null && m.getDeclaringClass().isFromSource() ? own(m.getMethodDeclaration().getKey()) : null;
+    return b instanceof IVariableBinding v && v.isField() && v.getDeclaringClass() != null && v.getDeclaringClass().isFromSource() ? own(v.getVariableDeclaration().getKey()) : null;
   }
+  /** A key can hold the file of its class, whose name is not written the same way everywhere. */
+  private static String own(String key) { return key.indexOf('~') < 0 ? key : FILE.matcher(key).replaceAll("$1"); }
+  private static final java.util.regex.Pattern FILE = java.util.regex.Pattern.compile("((?:^|[;<(\\[*+-])L(?:[^/;~]*/)*)[^/;~]*~");
   private static boolean isEntry(IBinding b) { for (IAnnotationBinding a : b.getAnnotations()) { ITypeBinding t = a.getAnnotationType(); if (t != null && !NEUTRAL.contains(t.getName()) && !Code.name(t).startsWith("java.lang.")) return true; } return false; }
   /** A value that is the same wherever it stands: a literal, null or a constant. */
   private static String constant(Expression e) {
@@ -135,11 +138,19 @@ final class Usage {
   /** The names that may stand for a wanted member in other files. */
   Set<String> names() { Set<String> all = new HashSet<>(); for (Member m : members.values()) if (m.wanted) all.add(m.name); return all; }
 
+  /** Adds what other files say about the members of these. */
+  void add(Usage other) {
+    other.refs.forEach((key, more) -> { Refs own = of(key); own.outside += more.outside; own.calls += more.calls; own.unused += more.unused; own.negated += more.negated; own.writes += more.writes; own.reads += more.reads; own.referred |= more.referred; own.subclassed |= more.subclassed;
+      if (own.values == null) own.values = more.values == null ? null : more.values.clone(); else if (more.values != null) for (int i = 0; i < own.values.length; i++) if (i >= more.values.length || own.values[i] == null || !own.values[i].equals(more.values[i])) own.values[i] = VARIED; });
+    overridden.addAll(other.overridden); listed.addAll(other.listed); other.below.forEach((key, more) -> below.computeIfAbsent(key, name -> new ArrayList<>()).addAll(more));
+  }
+
   interface Sink { void add(String id, int file, int start, int end, String message); }
-  void report(Set<String> on, int[] levels, Set<String> mentioned, Sink sink) {
+  /** many: names that stand in so many files that nobody looked who uses them. */
+  void report(Set<String> on, int[] levels, Set<String> mentioned, Set<String> many, Sink sink) {
     Set<String> started = new HashSet<>(); for (Member m : members.values()) if (m.entry || m.type != null && mentioned.contains(m.type)) for (Member up = m; up != null; up = members.get(up.parent)) started.add(up.key);
     for (Member m : members.values()) {
-      if (!m.wanted || m.key == null) continue; Refs own = refs.getOrDefault(m.key, new Refs()); boolean isPrivate = Modifier.isPrivate(m.modifiers), method = m.kind.equals("method"), maker = m.kind.equals("constructor"), free = method && !m.overrides && !overridden.contains(m.key) && !Modifier.isAbstract(m.modifiers) && !Modifier.isNative(m.modifiers), called = own.calls > 0 && !own.referred; Member parent = members.get(m.parent);
+      if (!m.wanted || m.key == null || !Modifier.isPrivate(m.modifiers) && (many.contains(m.name) || m.kind.equals("constant") && members.get(m.parent) instanceof Member type && many.contains(type.name))) continue; Refs own = refs.getOrDefault(m.key, new Refs()); boolean isPrivate = Modifier.isPrivate(m.modifiers), method = m.kind.equals("method"), maker = m.kind.equals("constructor"), free = method && !m.overrides && !overridden.contains(m.key) && !Modifier.isAbstract(m.modifiers) && !Modifier.isNative(m.modifiers), called = own.calls > 0 && !own.referred; Member parent = members.get(m.parent);
       if (on.contains("unused") && !isPrivate && !m.overrides && !m.implicit && !started.contains(m.key) && !(maker && parent != null && (parent.entry || mentioned.contains(parent.type))) && !(m.kind.equals("constant") && listed.contains(m.parent))) {
         boolean used = own.outside > 0 || own.referred; for (String key : below.getOrDefault(m.key, List.of())) { Refs other = refs.get(key); used |= other != null && (other.outside > 0 || other.referred); }
         String what = switch (m.kind) { case "constant" -> "enum constant"; case "annotation" -> "annotation interface"; default -> m.kind; };

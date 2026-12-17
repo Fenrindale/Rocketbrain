@@ -435,12 +435,12 @@
           "symbol": "javaDebugContainer"
         },
         "surface": {
-          "file": "src/java/debug-tool-view.js",
-          "symbol": "render"
+          "file": "desktop/workbench/rocketbrainDebugWindow.ts",
+          "symbol": "createDebugWindows"
         },
         "result": {
-          "file": "src/java/debug-tool-vscode.js",
-          "symbol": "registerJavaDebugTool"
+          "file": "src/java/debug-window.js",
+          "symbol": "registerJavaDebugWindow"
         }
       },
       "sourceGates": {
@@ -567,8 +567,8 @@
           "symbol": "registerIndependentJavaTools"
         },
         "surface": {
-          "file": "src/java/test-results-vscode.js",
-          "symbol": "registerTestResultsView"
+          "file": "desktop/workbench/rocketbrainTestRunner.ts",
+          "symbol": "createTestRunner"
         },
         "result": {
           "file": "src/java/test-results-model.js",
@@ -699,12 +699,12 @@
           "symbol": "toolWindow('Services'"
         },
         "surface": {
-          "file": "src/java/run-tools.js",
-          "symbol": "registerJavaRunTools"
+          "file": "desktop/workbench/rocketbrainServicesWindow.ts",
+          "symbol": "createServicesWindow"
         },
         "result": {
-          "file": "src/java/run-tools.js",
-          "symbol": "linkRuntime"
+          "file": "src/java/run-process.js",
+          "symbol": "createProcessRuns"
         }
       },
       "sourceGates": {

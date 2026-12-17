@@ -121,6 +121,20 @@ final class Code {
     return null;
   }
 
+  /** Whether a variable of this name is known at a place, or comes later in a block around it. Fields don't count: a local name may hide them. */
+  static boolean isTaken(ASTNode place, String name) {
+    ASTNode body = place; while (body.getParent() != null && !(body instanceof BodyDeclaration && !(body.getParent() instanceof AnonymousClassDeclaration))) body = body.getParent();
+    boolean[] taken = { false };
+    body.accept(new ASTVisitor() {
+      @Override public void preVisit(ASTNode n) {
+        if (!(n instanceof VariableDeclaration v) || !v.getName().getIdentifier().equals(name) || n.getParent() instanceof FieldDeclaration) return;
+        ASTNode scope = n.getParent(); if (scope instanceof VariableDeclarationStatement || scope instanceof VariableDeclarationExpression) scope = scope.getParent();
+        for (ASTNode around = place; around != null; around = around.getParent()) taken[0] |= around == scope;
+      }
+    });
+    return taken[0];
+  }
+
   static IMethodBinding method(ASTNode n) {
     IMethodBinding b = n instanceof MethodInvocation m ? m.resolveMethodBinding() : n instanceof SuperMethodInvocation s ? s.resolveMethodBinding() : n instanceof ClassInstanceCreation c ? c.resolveConstructorBinding() : n instanceof MethodDeclaration d ? d.resolveBinding()
       : n instanceof ConstructorInvocation t ? t.resolveConstructorBinding() : n instanceof SuperConstructorInvocation u ? u.resolveConstructorBinding() : n instanceof MethodReference r ? r.resolveMethodBinding() : null;

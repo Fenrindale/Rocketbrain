@@ -237,7 +237,7 @@ final class StatementChecks extends ASTVisitor {
   // ---- try, return, synchronized
   @Override public boolean visit(TryStatement n) {
     if (n.getFinally() != null && n.getFinally().statements().isEmpty()) { int at = n.getFinally().getStartPosition(); while (at > 0 && !r.text.startsWith("finally", at)) at--; r.add("EmptyFinallyBlock", at, at + 7, "The 'finally' block is empty"); }
-    for (Object item : n.catchClauses()) { CatchClause c = (CatchClause) item; String name = c.getException().getName().getIdentifier(); if (c.getBody().statements().isEmpty() && !name.equals("ignore") && !name.equals("ignored") && !name.equals("_") && !(r.on("CatchMayIgnoreException.comments") && hasWords(c.getBody()))) r.add("CatchMayIgnoreException", c.getStartPosition(), c.getStartPosition() + 5, "The 'catch' block is empty"); }
+    for (Object item : n.catchClauses()) { CatchClause c = (CatchClause) item; String name = c.getException().getName().getIdentifier(); if (c.getBody().statements().isEmpty() && !name.equals("ignore") && !name.equals("ignored") && !name.equals("_") && !(r.on("CatchMayIgnoreException.comments") && hasWords(c.getBody()))) { Report.Problem empty = r.add("CatchMayIgnoreException", c.getStartPosition(), c.getStartPosition() + 5, "The 'catch' block is empty"); if (!Code.isTaken(c, "ignored")) empty.fix("Rename '" + name + "' to 'ignored'", c.getException().getName(), "ignored"); } }
     if (n.getBody().statements().isEmpty() && n.resources().isEmpty()) r.add("EmptyTryBlock", n.getStartPosition(), wordEnd(n, "try"), "The 'try' block is empty");
     @SuppressWarnings("unchecked") List<CatchClause> all = n.catchClauses();
     for (int i = 0; i < all.size(); i++) {
