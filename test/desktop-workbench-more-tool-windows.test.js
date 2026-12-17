@@ -78,10 +78,10 @@ test('More Tool Windows moves its selection with the arrow keys past disabled ro
   assert.equal(workbench.root.children.includes(menu), false);
 });
 
-test('Messages and Evaluate JSONPath join the bars, the More list and View > Tool Windows once they were used', async () => {
+test('Messages, Evaluate JSONPath and the windows of the dependencies join the bars, the More list and View > Tool Windows once they were used', async () => {
   const workbench = createWorkbench('intellij', false, 1, []), rows = async () => { workbench.button('More Tools').listeners.get('click')(); await flush(); const menu = workbench.root.children.findLast(child => child.className.includes('rb-more-tool-windows-beside')), found = menu.children.map(item => item.attributes.get('aria-label')); workbench.button('More Tools').listeners.get('click')(); await flush(); return found; };
   await flush(); const used = () => workbench.contextValue('rocketbrain.usedTools').split(',');
-  for (const label of ['Messages', 'Evaluate JSONPath']) {
+  for (const label of ['Messages', 'Evaluate JSONPath', 'Dependency Viewer', 'Module Dependencies']) {
     assert.equal(workbench.button(label).hidden, true, label); assert.ok(!(await rows()).includes(label)); assert.ok(!used().includes(label));
     workbench.button(label).click(); await flush(); assert.equal(workbench.button(label).hidden, false, label); assert.ok(used().includes(label), label);
   }

@@ -2,7 +2,7 @@
   "name": "rocketbrain",
   "displayName": "Rocketbrain",
   "description": "Independent Java/Spring and MySQL/MariaDB workbench with reviewed Java refactoring, project/build/run tools and database authoring.",
-  "version": "0.332.163",
+  "version": "0.333.163",
   "repository": { "type": "git", "url": "https://github.com/Fenrindale/Rocketbrain.git" },
   "homepage": "https://github.com/Fenrindale/Rocketbrain",
   "bugs": { "url": "https://github.com/Fenrindale/Rocketbrain/issues" },
@@ -4383,6 +4383,39 @@
           "type": "boolean",
           "default": false,
           "description": "Coverage: measure test classes, too."
+        },
+        "rocketbrain.java.dependencyRules": {
+          "type": "object",
+          "scope": "window",
+          "default": {},
+          "description": "Dependency Viewer | Edit Rules: which files must not use which others.",
+          "additionalProperties": false,
+          "properties": {
+            "skipImports": {
+              "type": "boolean"
+            },
+            "rules": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "of",
+                  "in"
+                ],
+                "properties": {
+                  "deny": {
+                    "type": "boolean"
+                  },
+                  "of": {
+                    "type": "string"
+                  },
+                  "in": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
         },
         "rocketbrain.java.migrationMaps": {
           "type": "array",

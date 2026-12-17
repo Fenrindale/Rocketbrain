@@ -22,20 +22,22 @@ export interface MarkupHost {
 interface ToolPlace { show(): Promise<unknown>; hide(): void }
 
 /** The tabs of a tool window in its title, after the name and before Options and Hide. */
-export function createHeaderTabs<T extends { title: string }>(document: Document, label: string, options: { list(): readonly T[]; active(): T | undefined; select(tab: T): void; close(tab: T): void; add?: { label: string; run(): void } }) {
+export function createHeaderTabs<T extends { title: string }>(document: Document, label: string, options: { list(): readonly T[]; active(): T | undefined; select(tab: T): void; close(tab: T): void; add?: { label: string; run(): void }; untitled?: boolean }) {
 	const strip = gitPart(document, 'div', 'rb-terminal-tabs rb-gitw-tabs'); strip.setAttribute('role', 'tablist'); strip.setAttribute('aria-label', label); let header: HTMLButtonElement | undefined;
 	const add = options.add && gitButton(document, 'add', options.add.label, options.add.run, 'rb-ms-add');
-	const draw = () => strip.replaceChildren(...options.list().map(tab => {
+	// The Dependency Viewer has no name in front of its tabs.
+	const name = () => header?.parentElement?.classList.toggle('rb-untitled', options.untitled === true && options.list().length > 0);
+	const draw = () => { name(); strip.replaceChildren(...options.list().map(tab => {
 		const chosen = tab === options.active(), item = gitPart(document, 'div', `rb-terminal-tab${chosen ? ' rb-selected' : ''}`), shut = gitPart(document, 'button', 'rb-terminal-tab-close codicon codicon-close'); shut.type = 'button'; shut.title = 'Close Tab'; shut.setAttribute('aria-label', `Close ${tab.title}`);
 		item.setAttribute('role', 'tab'); item.setAttribute('aria-selected', String(chosen)); item.setAttribute('aria-label', tab.title); item.title = tab.title; item.append(gitPart(document, 'span', '', tab.title), shut);
 		shut.addEventListener('click', event => { event.stopPropagation(); options.close(tab); }); item.addEventListener('mousedown', event => { if (event.button === 1) { event.preventDefault(); options.close(tab); } }); item.addEventListener('click', () => { if (tab !== options.active()) options.select(tab); });
 		return item;
-	}), ...add ? [add] : []);
+	}), ...add ? [add] : []); };
 	return {
 		draw,
 		header(button: HTMLButtonElement, shown: boolean) {
-			const title = button.parentElement; if (!shown || !title) { if (header === button) { strip.remove(); header = undefined; title?.parentElement?.classList.remove('rb-terminal-header'); } return; }
-			header = button; title.parentElement?.classList.add('rb-terminal-header'); if (strip.parentElement !== title) { title.insertBefore(strip, title.querySelector(':scope > .title-label')?.nextSibling ?? title.firstChild); draw(); }
+			const title = button.parentElement; if (!shown || !title) { if (header === button) { strip.remove(); header = undefined; title?.classList.remove('rb-untitled'); title?.parentElement?.classList.remove('rb-terminal-header'); } return; }
+			header = button; title.parentElement?.classList.add('rb-terminal-header'); if (strip.parentElement !== title) { title.insertBefore(strip, title.querySelector(':scope > .title-label')?.nextSibling ?? title.firstChild); draw(); } else name();
 		},
 		dispose() { strip.remove(); },
 	};

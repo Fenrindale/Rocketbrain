@@ -77,6 +77,7 @@ test('a failing optional Java registrar leaves Run, Test, navigation and databas
   };
   const javaRegistrars = [
     ['./coverage-vscode', 'registerCoverage'],
+    ['./dependency-analysis', 'registerDependencyAnalysis'],
     ['./debug-window', 'registerJavaDebugWindow'],
     ['./run-configurations-vscode', 'registerRunConfigurations'],
     ['./run-configuration-dialog-vscode', 'registerRunConfigurationDialog'],

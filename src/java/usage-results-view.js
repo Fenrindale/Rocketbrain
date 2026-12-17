@@ -22,11 +22,11 @@ const MAX_SESSIONS = 12;
 const DESKTOP_COMMAND = 'rocketbrain.desktop.findUsagesWindow';
 
 const ICONS = { class: 'symbol-class', interface: 'symbol-interface', Enum: 'symbol-enum', method: 'symbol-method', constructor: 'symbol-method', field: 'symbol-field', parameter: 'symbol-variable', local: 'symbol-variable', package: 'package' };
-
+// access: what is read and written. The original counts every use of a class as a read.
 function desktopUsages({ id, report, query }) {
   if (report.target) {
     const { target, heading, where } = report;
-    return { id: String(id), title: `${target.tab} in ${where}`, caption: target.heading, icon: ICONS[target.heading] ?? ICONS[target.kind], name: target.name, ...(target.detail ? { detail: target.detail } : {}), where, heading: `${heading} in ${where}`, places: usagePlaces(report) };
+    return { id: String(id), title: `${target.tab} in ${where}`, caption: target.heading, icon: ICONS[target.heading] ?? ICONS[target.kind], ...(['type', 'field'].includes(target.usage) ? { access: true } : {}), name: target.name, ...(target.detail ? { detail: target.detail } : {}), where, heading: `${heading} in ${where}`, places: usagePlaces(report) };
   }
   const symbol = report.symbol || 'Usages', name = symbol.split('.').at(-1) || symbol, owner = name === symbol ? '' : symbol.slice(0, -name.length - 1);
   const where = query.scope === 'file' ? 'Current File' : 'Project Files';

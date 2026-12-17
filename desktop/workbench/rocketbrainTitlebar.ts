@@ -100,6 +100,7 @@ import { connectHierarchy } from './rocketbrainHierarchyWindow.js';
 import { connectCoverage } from './rocketbrainCoverageConnect.js';
 import { connectHttp } from './rocketbrainHttpConnect.js';
 import { connectMarkup } from './rocketbrainMarkupConnect.js';
+import { connectDependencies } from './rocketbrainDependencyConnect.js';
 import type { BalloonText } from './rocketbrainIdeWindows.js';
 import { connectRefactoring } from './rocketbrainRefactoring.js';
 import { connectLiveTemplates } from './rocketbrainLiveTemplates.js';
@@ -556,6 +557,8 @@ const javaCoverContainer = 'workbench.view.extension.rocketbrain-java-cover';
 const coverageContainer = 'workbench.view.extension.rocketbrain-coverage';
 const jsonPathContainer = 'workbench.view.extension.rocketbrain-json-path';
 const messagesContainer = 'workbench.view.extension.rocketbrain-messages';
+const dependencyContainer = 'workbench.view.extension.rocketbrain-dependencies';
+const moduleContainer = 'workbench.view.extension.rocketbrain-module-dependencies';
 const runContainers: Record<DebugProgram['kind'], string> = { run: javaRunContainer, debug: javaDebugContainer, cover: javaCoverContainer };
 const servicesContainer = 'workbench.view.extension.rocketbrain-java-services';
 const servicesView = 'rocketbrain.java.servicesTool';
@@ -615,7 +618,7 @@ const toolWindowLocations = {
 	[Parts.PANEL_PART]: ViewContainerLocation.Panel,
 };
 const notificationsContainer = 'workbench.view.extension.rocketbrain-db-notifications';
-const layoutContainerIds = [projectContainer, databaseContainer, javaToolsContainer, mavenContainer, gradleContainer, hierarchyContainer, jsonPathContainer, coverageContainer, messagesContainer, javaRunContainer,
+const layoutContainerIds = [projectContainer, databaseContainer, javaToolsContainer, mavenContainer, gradleContainer, hierarchyContainer, jsonPathContainer, moduleContainer, coverageContainer, messagesContainer, dependencyContainer, javaRunContainer,
 	javaDebugContainer, javaCoverContainer, documentationContainer, dbDocumentationContainer, todoContainer, gitLogContainer, gitCommitContainer, infrastructureContainer,
 	filesContainer, debugContainer, resultsContainer, sourceControlContainer];
 const layoutViewIds = ['outline', databaseFilesView, 'rocketbrain.bookmarks.view', 'workbench.panel.output',
@@ -2066,17 +2069,20 @@ class RocketbrainWorkbench {
 		// The hierarchy opens on the right, its button directly below Notifications (orig-idea/pages-0319).
 		const hierarchyTool = this.toolWindow('Hierarchy', 'type-hierarchy', hierarchyContainer, Parts.AUXILIARYBAR_PART, 'container');
 		const jsonPathTool = this.toolWindow('Evaluate JSONPath', 'json', jsonPathContainer, Parts.AUXILIARYBAR_PART, 'container');
+		const moduleTool = this.toolWindow('Module Dependencies', 'references', moduleContainer, Parts.AUXILIARYBAR_PART, 'container');
 		const coverageTool = this.toolWindow('Coverage', 'workspace-trusted', coverageContainer, Parts.AUXILIARYBAR_PART, 'container');
 		const javaTool = (label: string) => this.javaToolActions.find(action => action.label === label)!, structureTool = javaTool('Structure'), gitTool = javaTool('Version Control');
 		this.javaSupplementaryActions = [
 			notificationsTool,
 			hierarchyTool,
 			jsonPathTool,
+			moduleTool,
 			coverageTool,
 			bookmarksTool,
 			this.toolWindow('Debug', 'debug-alt', javaDebugContainer, Parts.PANEL_PART, 'container'),
 			this.toolWindow('Cover', 'shield', javaCoverContainer, Parts.PANEL_PART, 'container'),
 			this.toolWindow('Messages', 'list-flat', messagesContainer, Parts.PANEL_PART, 'container'),
+			this.toolWindow('Dependency Viewer', 'type-hierarchy-sub', dependencyContainer, Parts.PANEL_PART, 'container'),
 			this.toolWindow('Output', 'output', 'workbench.panel.output', Parts.PANEL_PART),
 			this.toolWindow('Services', 'server', servicesView, Parts.PANEL_PART),
 			// IntelliJ IDEA opens TODO in the bottom panel from View > Tool Windows and More (orig-idea/todo-toolwindow-0281.png).
@@ -2108,7 +2114,7 @@ class RocketbrainWorkbench {
 		this.javaRightTools.tabIndex = -1;
 		this.javaRightTools.classList.toggle('rb-show-tool-window-names', this.showToolWindowNames);
 		this.javaRightTools.append(...this.javaSupplementaryActions
-			.filter(action => [notificationsTool, hierarchyTool, jsonPathTool, coverageTool].includes(action) || action.label === 'Database Explorer' || action.label === 'Maven' || action.label === 'Gradle')
+			.filter(action => [notificationsTool, hierarchyTool, jsonPathTool, moduleTool, coverageTool].includes(action) || action.label === 'Database Explorer' || action.label === 'Maven' || action.label === 'Gradle')
 			.map(action => this.button(action)));
 		this.homeRightTools = this.group('Home right tool windows',
 			'rb-workbench-tool-rail rb-workbench-right-tools rb-home-right-tools');
@@ -2118,7 +2124,7 @@ class RocketbrainWorkbench {
 		this.homeRightTools.hidden = true;
 		this.javaBottomTools = this.group('Java lower tool windows', 'rb-workbench-tool-group rb-java-bottom-tools');
 		// The order of the IntelliJ IDEA bar; TODO and Run to Documentation appear once they have been opened in the project.
-		this.javaBottomTools.append(...['Messages', 'TODO', 'Run', 'Debug', 'Cover', 'Build', 'Find', 'Documentation', 'Services', 'Terminal', 'Problems', 'Version Control']
+		this.javaBottomTools.append(...['Messages', 'Dependency Viewer', 'TODO', 'Run', 'Debug', 'Cover', 'Build', 'Find', 'Documentation', 'Services', 'Terminal', 'Problems', 'Version Control']
 			.map(label => this.button([...this.javaToolActions, ...this.javaSupplementaryActions].find(action => action.label === label)!)));
 		this.databaseTools = this.group('Database tool windows', 'rb-workbench-tool-group');
 		this.databaseTools.append(...this.databaseToolActions.map(action => this.button(action)),
@@ -2790,6 +2796,8 @@ class RocketbrainWorkbench {
 		const toolHost = (label: string, container: string, view: string, side = false) => ({ show: () => showSideTool(label, side ? container : undefined), hide: () => hideSideTool(label), pane: () => viewIn(container, view) });
 		this.marking = connectMarkup({ ...shared, dialogs: panes(), folder, service: this.editors, searched: () => this.finding.filled, changed: () => this.updateToolWindowHeaders(), messages: toolHost('Messages', messagesContainer, 'rocketbrain.messages'), jsonPath: toolHost('Evaluate JSONPath', jsonPathContainer, 'rocketbrain.jsonPath', true) });
 		this.disposables.add(this.marking);
+		this.depending = connectDependencies({ ...shared, dialogs: panes(), folder, part: usages => this.finding.part(usages), editor: () => this.editors.activeEditorPane?.focus(), viewer: toolHost('Dependency Viewer', dependencyContainer, 'rocketbrain.dependencies'), modules: toolHost('Module Dependencies', moduleContainer, 'rocketbrain.moduleDependencies', true) });
+		this.disposables.add(this.depending);
 		const macroSign = { entry: undefined as { dispose(): void } | undefined };
 		this.disposables.add(connectMacros({ ...shared, dialogs: panes(), say: (severity, message) => void this.notifications.notify({ severity, message }),
 			// The sign stands after the encoding. A click stops the recording.
@@ -7198,6 +7206,7 @@ class RocketbrainWorkbench {
 	private requests?: ReturnType<typeof connectHttp>; // The HTTP Client over its files (rocketbrainHttpConnect.ts).
 	private covering!: ReturnType<typeof connectCoverage>; // Run with Coverage (rocketbrainCoverageConnect.ts).
 	private hierarchies!: ReturnType<typeof connectHierarchy>; // The Hierarchy tool window (rocketbrainHierarchyWindow.ts).
+	private depending!: ReturnType<typeof connectDependencies>; // Dependency Viewer and Module Dependencies (rocketbrainDependencyConnect.ts).
 	private marking!: ReturnType<typeof connectMarkup>; // Messages, Evaluate JSONPath and the windows for XML (rocketbrainMarkupConnect.ts).
 	private usedToolsContext!: IContextKey<string>;
 	private finding!: ReturnType<typeof connectFind>; // Find in Files and the Find tool window (rocketbrainFindConnect.ts).
@@ -11464,9 +11473,9 @@ class RocketbrainWorkbench {
 		this.moveContainer(mavenContainer, ViewContainerLocation.AuxiliaryBar);
 		this.moveContainer(notificationsContainer, database ? ViewContainerLocation.Panel : ViewContainerLocation.AuxiliaryBar);
 		this.moveContainer(gradleContainer, ViewContainerLocation.AuxiliaryBar);
-		for (const container of [hierarchyContainer, jsonPathContainer, coverageContainer]) this.moveContainer(container, ViewContainerLocation.AuxiliaryBar);
+		for (const container of [hierarchyContainer, jsonPathContainer, moduleContainer, coverageContainer]) this.moveContainer(container, ViewContainerLocation.AuxiliaryBar);
 		this.moveContainer(gitCommitContainer, ViewContainerLocation.Sidebar);
-		for (const container of [...Object.values(runContainers), messagesContainer]) this.moveContainer(container, ViewContainerLocation.Panel);
+		for (const container of [...Object.values(runContainers), messagesContainer, dependencyContainer]) this.moveContainer(container, ViewContainerLocation.Panel);
 		this.moveContainer(gitLogContainer, ViewContainerLocation.Panel);
 		this.moveContainer(debugContainer, ViewContainerLocation.Panel);
 		this.moveContainer(resultsContainer, ViewContainerLocation.Panel);
@@ -18415,6 +18424,7 @@ class RocketbrainWorkbench {
 			if (!this.runDetachedHost) this.debugging?.update('run', button, target?.id === javaRunContainer);
 			this.covering?.update(button, target?.id === coverageContainer);
 			this.marking?.update(button, target?.id === messagesContainer ? 'messages' : target?.id === jsonPathContainer ? 'jsonPath' : undefined);
+			this.depending?.update(button, target?.id === dependencyContainer ? 'viewer' : target?.id === moduleContainer ? 'modules' : undefined);
 			for (const kind of ['debug', 'cover'] as const) this.debugging?.update(kind, button, target?.id === runContainers[kind]);
 			if (button.parentElement) this.renderProjectViewSwitcher(button.parentElement,
 				this.currentMode() === 'java' && target?.id === projectContainer);

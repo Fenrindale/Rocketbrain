@@ -111,14 +111,14 @@ test('The Find tool window groups the occurrences, moves between them and leaves
   const view = await open(t), { page } = view, has = async part => (await view.lines()).some(line => line.includes(part));
   await view.run('findInFilesDialog'); await view.type('calc'); await page.keyboard.press('Control+Enter'); await page.waitForTimeout(80); await view.shot('find-window');
   assert.deepEqual(await page.locator('.rb-terminal-tab-label').allTextContents(), ["Occurrences of 'calc'"]);
-  assert.deepEqual(await view.lines(), ['Targets', "  Occurrences of 'calc' in Project", 'Found occurrences in Project6 results', '  Unclassified6 results', '    ps-tests6 results', '      demo6 results', '        Calc.java1 result', '          3 public class Calc { ◀', '        CalcTest.java5 results']);
+  assert.deepEqual(await view.lines(), ['Targets', "  Occurrences of 'calc' in Project", 'Found occurrences in Project5 results', '  Unclassified5 results', '    ps-tests5 results', '      demo5 results', '        Calc.java1 result', '          3 public class Calc { ◀', '        CalcTest.java4 results']);
   await page.keyboard.press('Control+Alt+ArrowDown'); await page.waitForTimeout(30);
   assert.ok(await has('3 public class CalcTest { ◀')); assert.deepEqual(view.calls.at(-1), ['open', at('test/demo/CalcTest.java'), 3, 14, true, null]);
   await page.keyboard.press('Control+l'); assert.equal((await view.lines()).filter(line => line.includes('4 int one()')).length, 2); await page.keyboard.press('Control+l');
   await page.keyboard.press('Delete'); assert.equal(await page.locator('.rb-fd-out').count(), 1);
-  await page.keyboard.press('Control+x'); assert.ok(await has('Found occurrences in Project5 results')); assert.ok((await view.lines()).some(line => line.includes('4 int one()') && line.endsWith('◀')));
-  await page.keyboard.press('Control+Alt+d'); assert.ok(await has('test/demo4 results')); await page.keyboard.press('Control+Alt+p'); assert.equal(await has('test/demo4 results'), false);
-  await page.keyboard.press('Control+F5'); await page.waitForTimeout(60); assert.ok(await has('Found occurrences in Project6 results'));
+  await page.keyboard.press('Control+x'); assert.ok(await has('Found occurrences in Project4 results')); assert.ok((await view.lines()).some(line => line.includes('4 int one()') && line.endsWith('◀')));
+  await page.keyboard.press('Control+Alt+d'); assert.ok(await has('test/demo3 results')); await page.keyboard.press('Control+Alt+p'); assert.equal(await has('test/demo3 results'), false);
+  await page.keyboard.press('Control+F5'); await page.waitForTimeout(60); assert.ok(await has('Found occurrences in Project5 results'));
   await page.getByRole('button', { name: 'Preview Source' }).click(); assert.equal(await page.locator('.rb-fw-right').isVisible(), false); await page.getByRole('button', { name: 'Preview Source' }).click();
   await page.getByRole('button', { name: 'Settings…' }).click(); assert.equal(await view.search.inputValue(), 'calc');
   await page.getByRole('checkbox', { name: 'Open results in new tab' }).check(); await view.type('twice'); await view.search.focus(); await page.keyboard.press('Control+Enter'); await page.waitForTimeout(60);
@@ -131,9 +131,9 @@ test('The settings files of the project stay out of the results until they are a
   const view = await open(t, { files: { ...files, '.idea/workspace.xml': '<project>\n  <component name="Calc" />\n</project>\n', 'ps-tests.iml': '<module Calc="1" />\n' } }), { page } = view, note = page.locator('.rb-fw-note'), has = async part => (await view.lines()).some(line => line.includes(part));
   await view.run('findInFilesDialog'); await view.type('component'); assert.equal((await view.rows()).length, 0, 'the popup only leaves them out'); assert.equal(await page.locator('.rb-fd-empty').textContent(), 'Nothing found');
   await view.type('Calc'); await page.keyboard.press('Control+Enter'); await page.waitForTimeout(80); await view.shot('find-note');
-  assert.ok(await has('Found occurrences in Project6 results')); assert.equal(await note.isVisible(), true);
+  assert.ok(await has('Found occurrences in Project5 results')); assert.equal(await note.isVisible(), true);
   await note.getByRole('button', { name: 'Include them' }).click(); await page.waitForTimeout(80);
-  assert.ok(await has('Found occurrences in Project8 results')); assert.ok(await has('workspace.xml')); assert.equal(await note.isVisible(), false);
+  assert.ok(await has('Found occurrences in Project7 results')); assert.ok(await has('workspace.xml')); assert.equal(await note.isVisible(), false);
   await view.run('findWindow.show', { text: 'twice' }); await page.waitForTimeout(80); assert.equal(await note.isVisible(), false, 'no settings file holds this text');
   await view.run('findWindow.show', { text: 'Calc', mask: '*.java' }); await page.waitForTimeout(80); assert.equal(await note.isVisible(), false, 'the mask leaves them out already');
   await view.run('findInFilesDialog', { directory: at('.idea') }); await view.type('component'); assert.equal((await view.rows()).length, 1, 'their own folder can be searched');
@@ -189,7 +189,7 @@ test('Find Usages and DataGrip use the same window in their own way', options, a
   const view = await open(t), { page } = view, uri = 'file://' + at('test/demo/CalcTest.java');
   await view.run('findUsagesWindow', { id: '1', title: 'demo.Calc in Project Files', caption: 'Class', name: 'Calc', detail: 'of demo', where: 'Project Files', places: [{ uri, line: 4, column: 24, endLine: 4, endColumn: 28, type: 'Java reference' }, { uri, line: 4, column: 41, endLine: 4, endColumn: 45, type: 'Java reference' }] });
   await page.waitForTimeout(60); await view.shot('usages-window');
-  assert.deepEqual(await view.lines(), ['Class', '  Calcof demo', 'Usages in Project Files2 results', '  Java reference2 results', '    ps-tests2 results', '      demo2 results', '        CalcTest.java2 results', '          4 int one() { return Calc.add(1, 2) + Calc.twice(2); } ◀']);
+  assert.deepEqual(await view.lines(), ['Class', '  Calcof demo', 'Usages in Project Files1 result', '  Java reference1 result', '    ps-tests1 result', '      demo1 result', '        CalcTest.java1 result', '          4 int one() { return Calc.add(1, 2) + Calc.twice(2); } ◀']);
   await page.keyboard.press('Control+F5'); await page.waitForTimeout(30); assert.deepEqual(view.calls.at(-1), ['run', 'rocketbrain.java.findUsages.rerun', { id: '1' }]);
 
   const other = await open(t, { mode: 'database', files: { 'a/one.sql': 'select 1;\nselect 2;\n', 'two.sql': 'select 3;\n' }, answers: { ...answers, 'rocketbrain.project.findGroups': {} } });
@@ -197,6 +197,27 @@ test('Find Usages and DataGrip use the same window in their own way', options, a
   await other.type('select'); assert.equal(await other.count(), '2 matches in 1 file'); await other.page.keyboard.press('Alt+s'); await other.settled(); await other.shot('dg-find');
   await other.page.keyboard.press('Control+Enter'); await other.page.waitForTimeout(60); await other.shot('dg-find-window');
   assert.deepEqual((await other.lines()).slice(0, 3), ['Targets', "  Occurrences of 'select' in Project Files", 'Unclassified3 results']);
+});
+
+test('the usages of a symbol stand below classes and methods, and kinds of usages can be left out', options, async t => {
+  const uri = 'file://' + at('test/demo/CalcTest.java'), other = 'file://' + at('src/demo/Calc.java'), type = { name: 'CalcTest', kind: 'class', access: 'public' }, method = { name: 'one()', kind: 'method', access: 'package' };
+  const view = await open(t, { answers: { ...answers, 'rocketbrain.project.findOwners': { [uri]: [[type], [type, method], [type, method], [type]], [other]: [[{ name: 'Calc', kind: 'interface', access: 'package' }]] } } }), { page } = view;
+  const place = (line, column, kind, own = uri) => ({ uri: own, line, column, endLine: line, endColumn: column + 4, type: kind }), usages = { id: '3', title: 'demo.Calc in Project Files', caption: 'Class', name: 'Calc', where: 'Project Files', access: true };
+  await view.run('findUsagesWindow', { ...usages, places: [place(3, 14, 'Value read'), place(4, 24, 'Value read'), place(4, 41, 'Value read'), place(6, 19, 'Value write'), place(1, 1, 'Usage in import', other)] }); await page.waitForTimeout(60); await view.shot('usages-owners');
+  const read = ['  Value read2 results', '    ps-tests2 results', '      demo2 results', '        CalcTest2 results', '          one()1 result', '            4 int one() { return Calc.add(1, 2) + Calc.twice(2); }', '          3 public class CalcTest {'];
+  const write = ['  Value write1 result', '    ps-tests1 result', '      demo1 result', '        CalcTest1 result', '          6 String name = "Calc";'], imports = ['  Usage in import1 result', '    ps-tests1 result', '      demo1 result', '        Calc1 result', '          1 package demo;'];
+  const lines = async () => (await view.lines()).slice(2).map(line => line.replace(' ◀', '')), press = async name => {
+    // What doesn't fit into the bar stands behind its last button.
+    const button = page.getByRole('button', { name, exact: true }); if (await button.isVisible()) await button.click(); else { await page.getByRole('button', { name: 'Show More' }).click(); await page.locator('.rb-tool-window-context-menu').getByText(name, { exact: true }).click(); } await page.waitForTimeout(30);
+  };
+  assert.deepEqual(await lines(), ['Usages in Project Files4 results', ...imports, ...read, ...write]);
+  assert.deepEqual(await page.locator('.rb-gitw-badge').evaluateAll(list => list.map(item => item.title)), ['package', 'public', 'package', 'public']);
+  await press('Show Import Statements'); assert.deepEqual(await lines(), ['Usages in Project Files3 results', ...read, ...write]); await press('Show Write Access'); assert.deepEqual(await lines(), ['Usages in Project Files2 results', ...read]);
+  assert.deepEqual(await page.locator('.rb-fw .rb-gitw-side button[aria-pressed=false]').evaluateAll(list => list.map(item => item.getAttribute('aria-label'))), ['Show Write Access', 'Show Import Statements']);
+  await press('Show Read Access'); assert.deepEqual(await lines(), ['Usages in Project Files0 results']); for (const name of ['Show Read Access', 'Show Write Access', 'Show Import Statements']) await press(name); assert.equal((await lines()).length, 18);
+  // Found words keep the rows of their files, with the methods below, and have none of these buttons.
+  await view.run('findInFilesDialog'); await view.type('calc'); await page.keyboard.press('Control+Enter'); await page.waitForTimeout(80); await press('Expand All');
+  assert.deepEqual((await view.lines()).slice(-6), ['        CalcTest.java4 results', '          one()1 result', '            4 int one() { return Calc.add(1, 2) + Calc.twice(2); }', '          3 public class CalcTest {', '          5 // Calc in a comment', '          6 String name = "Calc";']); assert.equal(await page.getByRole('button', { name: 'Show Read Access' }).isVisible(), false);
 });
 
 test('Places move with the edits around them, and contexts tell comments from strings', async () => {

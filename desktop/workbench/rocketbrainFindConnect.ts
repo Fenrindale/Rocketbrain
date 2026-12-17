@@ -20,7 +20,7 @@ import { ISearchService } from '../services/search/common/search.js';
 import type { IFileMatch, IFolderQuery, IPatternInfo, ISearchConfiguration, ITextQuery } from '../services/search/common/search.js';
 import { createFindWindow, findDirectoryProblem, findWindowLimit, findWindowStorageKey, readFindView, showFindNothing, showFindPopup } from './rocketbrainFindWindow.js';
 import { isTypeMigration } from './rocketbrainTypeMigration.js';
-import type { FindAnswer, FindEdit, FindFilter, FindGroup, FindHost, FindNothing, FindPlace, FindQuery, FindRange, FindScope, FindStart, FindUsages } from './rocketbrainFindWindow.js';
+import type { FindAnswer, FindEdit, FindFilter, FindGroup, FindHost, FindNothing, FindOwner, FindPlace, FindQuery, FindRange, FindScope, FindStart, FindUsages } from './rocketbrainFindWindow.js';
 import { showGitConfirm } from './rocketbrainGitDialogs.js';
 import type { RecordedMenuEntry } from './rocketbrainToolWindowLayouts.js';
 
@@ -213,6 +213,11 @@ export function connectFind(workbench: FindWorkbench) {
 			scopes: async () => (await workbench.run<FindScope[]>('rocketbrain.project.findScopes').catch(() => undefined) ?? [{ id: 'project', label: 'Project Files' }]).map(scope => scope.id === 'previous' && !previous.length ? { ...scope, off: true } : scope),
 			editScopes: () => void workbench.run('rocketbrain.desktop.settingsDialog', { page: 'Appearance & Behavior > Scopes' }).catch(say),
 			pickFolder: async folder => (await pick.showOpenDialog({ title: 'Select Directory', canSelectFolders: true, canSelectFiles: false, canSelectMany: false, defaultUri: folder ? URI.file(folder) : folders()[0]?.uri }))?.[0]?.fsPath,
+			owners: async places => {
+				const files = new Map<string, number[]>(); places.forEach(({ uri }, index) => { if (/\.java$/iu.test(uri)) files.set(uri, [...files.get(uri) ?? [], index]); }); if (!files.size) return [];
+				const answer = await workbench.run<Record<string, (FindOwner[] | undefined)[]>>('rocketbrain.project.findOwners', Object.fromEntries([...files].map(([uri, list]) => [uri, list.map(index => [places[index].line, places[index].column])]))) ?? {}, owners: (FindOwner[] | undefined)[] = [];
+				for (const [uri, list] of files) list.forEach((index, at) => { owners[index] = answer[uri]?.[at]; }); return owners;
+			},
 			groups: async uris => { const paths = new Map(uris.map(uri => [URI.parse(uri).fsPath, uri])), found = await workbench.run<Record<string, FindGroup>>('rocketbrain.project.findGroups', [...paths.keys()]) ?? {}; return Object.fromEntries(Object.entries(found).map(([path, group]) => [paths.get(path) ?? path, group])); },
 			confirm: async request => !!await showGitConfirm({ root: workbench.root, get closeDialog() { return workbench.dialogs.closeDialog; }, set closeDialog(value) { workbench.dialogs.closeDialog = value; }, menu: workbench.menu, pickFile: async () => undefined, pickFolder: async () => undefined }, { ...request, mark: 'question' }),
 			save: async (name, text) => { const target = await pick.showSaveDialog({ title: 'Export to Text File', defaultUri: URI.joinPath(await pick.defaultFilePath(), name) }); if (target) await files.writeFile(target, VSBuffer.fromString(text)); },
@@ -260,6 +265,8 @@ export function connectFind(workbench: FindWorkbench) {
 	void workbench.run('rocketbrain.desktop.find.connect').catch(say);
 	return {
 		get filled() { return window?.filled === true; },
+		// The usages that the Dependency Viewer shows below its trees.
+		part: (usages: FindUsages) => window?.part(usages),
 		// Runs whenever the tool window headers are drawn.
 		update(button: HTMLButtonElement, shown: boolean) { if (!window) return; window.header(button, shown); if (shown) window.attach(workbench.pane()?.querySelector<HTMLElement>(':scope > .pane-body') ?? undefined); },
 		dispose() { closePopup?.close(); for (const drop of drops.splice(0)) drop(); window?.dispose(); window = undefined; },

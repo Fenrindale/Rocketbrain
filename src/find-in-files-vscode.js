@@ -5,11 +5,13 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { matchesScope } = require('./db/scopes-model');
+const { usageOwners } = require('./java/usage-owners');
 const { contained } = require('./project-files');
 const changelistGit = require('./vcs/changelist-git');
 
 const MODULE_FILES = '**/{pom.xml,build.gradle,build.gradle.kts,*.iml}', OUTSIDE = '**/{.git,.gradle,.idea,node_modules,build,target,out,bin}/**';
 const MAX_MODULE_FILES = 500, MAX_CHANGED = 2000, MAX_ASKED = 5000;
+const GENERATED = /[\\/]generated(?:-sources|-test-sources)?[\\/]/iu;
 const localUri = uri => uri?.scheme === 'file' && !uri.authority && path.isAbsolute(uri.fsPath);
 const deepest = (folders, file) => folders.filter(folder => contained(folder, file)).sort((a, b) => b.length - a.length)[0];
 
@@ -28,7 +30,7 @@ const isTestRoot = (root, folder) => path.relative(folder ?? path.dirname(root),
 /** The module, the package and the kind of sources of a file. */
 function findGroup(file, { modules, roots, folders = [] }) {
   const module = deepest(modules.map(item => item.folder), file), root = deepest(roots, file);
-  return { ...(module ? { module: modules.find(item => item.folder === module).name } : {}), ...(root ? { test: isTestRoot(root, deepest(folders, root)) } : {}),
+  return { ...(module ? { module: modules.find(item => item.folder === module).name } : {}), ...(root ? { test: isTestRoot(root, deepest(folders, root)) } : {}), ...(GENERATED.test(file) ? { generated: true } : {}),
     ...(root && /\.(?:java|kt|groovy|scala)$/iu.test(file) ? { package: path.relative(root, path.dirname(file)).split(path.sep).filter(Boolean).join('.') } : {}) };
 }
 /** The list of the Scope button. Rows Rocketbrain cannot search stay in place, unavailable. */
@@ -94,6 +96,19 @@ function registerFindInFiles(context, vscode, { project, projectView, fileScopes
     if (database()) return {};
     const places = { modules: await modules(), roots: await roots(), folders: folders().map(item => item.folder) };
     return Object.fromEntries(asked(files).map(file => [file, findGroup(file, places)]));
+  });
+  // The class and the method of each place of the Java files: { uri: [[line, column], …] }, both counted from 1.
+  command('rocketbrain.project.findOwners', async asked => {
+    const answer = {}; if (database()) return answer;
+    for (const [address, places] of Object.entries(asked ?? {}).slice(0, MAX_ASKED)) {
+      const uri = vscode.Uri.parse(address), open = (vscode.workspace.textDocuments || []).find(item => String(item.uri) === String(uri));
+      try {
+        const text = open ? open.getText() : uri.scheme === 'file' ? await fs.readFile(uri.fsPath, 'utf8') : undefined; if (text === undefined) continue;
+        const starts = [0]; for (let at = text.indexOf('\n'); at >= 0; at = text.indexOf('\n', at + 1)) starts.push(at + 1);
+        const find = usageOwners(text); answer[address] = places.map(([line, column]) => find((starts[line - 1] ?? text.length) + column - 1));
+      } catch { /* A file that cannot be read keeps its own row. */ }
+    }
+    return answer;
   });
   // From a folder of the tree the search starts there, from a file in its folder.
   const start = id => async (item, items) => {

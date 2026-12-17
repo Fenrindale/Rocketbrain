@@ -1,5 +1,6 @@
 # 기능별 현재 상태
 
+- **Desktop 0.332.0 의존성 분석**: Java 모드에서 파일과 패키지, 모듈의 의존성과 순환을 분석한다. 결과는 새 Dependency Viewer와 Module Dependencies 창에 나오고, 금지 규칙을 정할 수 있다. Find Usages는 결과를 클래스와 메서드로 묶는다. 설치본 확인 전. [기록과 검증](desktop-03320-dependencies.md).
 - **Desktop 0.331.0 JSON과 XML 도구**: Java 모드에서 Find by XPath, Evaluate JSONPath 창, XML Actions의 검사와 DTD, XSD, RELAX NG, 예제 문서 만들기, Custom Folding 목록이 움직인다. 검사 결과는 새 Messages 창에 나온다. 설치본에서 창과 메뉴, 단축키를 눌러 보았다. [기록과 검증](desktop-03310-json-and-xml.md).
 - **Desktop 0.330.0 HTTP Client**: Java 모드에서 .http 파일을 원본과 같은 막대, 화살표, 환경 파일로 쓰고 응답을 Services 창에서 본다. 스크립트와 시험, GraphQL, WebSocket, gRPC, cURL과 Postman 가져오기, HTTP Request 실행 구성이 있다. 전송과 응답 화면은 원본에서 보지 못해 공개 도움말을 따랐다. 설치본에서 요청을 보내고 창과 메뉴를 눌러 보았다. [기록과 검증](desktop-03300-http-client.md).
 - **Desktop 0.329.0 Services 창**: Java 모드의 Services 창이 원본처럼 실행 구성을 나무로 보이고, 고른 구성의 콘솔과 디버거를 옆에 보인다. 묶기, 탭, 종류 고르기, 구성의 메뉴와 키가 원본을 따른다. 설치본에서 구성을 실행하고 디버그해 보았다. [기록과 검증](desktop-03290-services.md).

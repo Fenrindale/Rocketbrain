@@ -124,6 +124,7 @@ const toolWindowMenus: Record<'java' | 'database', Record<string, RecordedMenus>
 		Hierarchy: recorded(['Speed Search', '-', 'Close All'], undefined, true),
 		Coverage: recorded(['Speed Search', '-', 'Close All'], undefined, true),
 		'Evaluate JSONPath': recorded(['Close All'], undefined, true), Messages: recorded(['Close All'], undefined, true),
+		'Dependency Viewer': recorded(['Speed Search', '-', 'Close All'], undefined, true), 'Module Dependencies': recorded(['Speed Search', '-', 'Close All'], undefined, true),
 		Maven: recorded(treeRows('Group Modules', 'Show Ignored Projects', 'Show Basic Phases Only', 'Always Show ArtifactId',
 			'Maven tool window: Show project version next to name'), undefined, true),
 	},
@@ -177,6 +178,7 @@ const toolWindowMenuCommands: Record<string, Record<string, string>> = {
 		'Show Services Tree': `${servicesOptionPrefix}tree`, 'Configure Services Tool Window': `${servicesOptionPrefix}configure`, 'Double Click to Run Configuration': `${servicesOptionPrefix}twice` },
 	Run: runTabCommands('run'), Debug: runTabCommands('debug'), Cover: runTabCommands('cover'), Coverage: { 'Close All': 'rocketbrain.desktop.coverage.close' }, Hierarchy: { 'Close All': 'rocketbrain.desktop.hierarchy.closeAll' },
 	'Evaluate JSONPath': { 'Close All': 'rocketbrain.desktop.jsonPath.closeAll' }, Messages: { 'Close All': 'rocketbrain.desktop.messages.closeAll' },
+	'Dependency Viewer': { 'Close All': 'rocketbrain.desktop.dependencies.closeAll' }, 'Module Dependencies': { 'Close All': 'rocketbrain.desktop.dependencies.closeModules' },
 	'Database Output': { 'Close All': 'rocketbrain.results.closeAllTabs', 'Group Tabs': 'rocketbrain.results.toggleGroupTabs' },
 };
 // The outline keeps Follow Cursor in its own view; the workbench answers this key from there.
@@ -514,7 +516,7 @@ export function showRecordedMenu(root: HTMLElement, point: { x: number; y: numbe
 // IntelliJ IDEA puts Run, Debug, Find and similar tool windows on the tool window bar only after they were first
 // opened in the project, and shows Commit, Maven and Gradle only in projects that use Git, Maven or Gradle. Bookmarks joins
 // the left bar below Structure once opened, and TODO the top of the lower left group (orig-idea/todo-toolwindow-hidden-0281.png).
-export const toolWindowsShownOnUse: readonly string[] = ['Run', 'Debug', 'Build', 'Find', 'Documentation', 'Bookmarks', 'TODO', 'Hierarchy', 'Cover', 'Coverage', 'Evaluate JSONPath', 'Messages'];
+export const toolWindowsShownOnUse: readonly string[] = ['Run', 'Debug', 'Build', 'Find', 'Documentation', 'Bookmarks', 'TODO', 'Hierarchy', 'Cover', 'Coverage', 'Evaluate JSONPath', 'Messages', 'Dependency Viewer', 'Module Dependencies'];
 const toolWindowProjectKeys: Readonly<Record<string, string>> = {
 	Commit: 'gitOpenRepositoryCount', Maven: 'rocketbrain.mavenProject', Gradle: 'rocketbrain.gradleProject',
 };

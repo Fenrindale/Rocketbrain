@@ -6,6 +6,7 @@ const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
 const test = require('node:test');
+const { fileURLToPath, pathToFileURL } = require('node:url');
 const { findGroup, findModules, findScopeList, isTestRoot, registerFindInFiles } = require('../src/find-in-files-vscode');
 
 const root = path.resolve('/work/shop'), at = (...names) => path.join(root, ...names), uri = file => ({ scheme: 'file', authority: '', fsPath: file });
@@ -42,7 +43,7 @@ async function host(t, { mode = 'java' } = {}) {
   const inside = (...names) => path.join(folder, ...names); for (const name of ['src/main/java/a', 'src/test/java/a']) await fs.mkdir(inside(...name.split('/')), { recursive: true });
   await fs.writeFile(inside('src', 'main', 'java', 'a', 'A.java'), 'package a;\n');
   const commands = new Map(), sent = [], projectView = { selection: [] };
-  const vscode = { window: { activeTextEditor: { document: { uri: uri(inside('src', 'main', 'java', 'a', 'A.java')) } }, tabGroups: { all: [{ tabs: [{ input: { uri: uri(inside('pom.xml')) } }, { input: {} }, { input: { uri: uri(inside('pom.xml')) } }] }] } },
+  const vscode = { Uri: { parse: address => ({ scheme: 'file', fsPath: fileURLToPath(address), toString: () => address }) }, window: { activeTextEditor: { document: { uri: uri(inside('src', 'main', 'java', 'a', 'A.java')) } }, tabGroups: { all: [{ tabs: [{ input: { uri: uri(inside('pom.xml')) } }, { input: {} }, { input: { uri: uri(inside('pom.xml')) } }] }] } },
     workspace: { workspaceFolders: [{ name: 'shop', uri: uri(folder) }], findFiles: async () => [uri(inside('pom.xml'))] },
     commands: { registerCommand(id, run) { commands.set(id, run); return { dispose: () => commands.delete(id) }; }, executeCommand: async (...args) => { sent.push(args); } } };
   const git = { inspectRepository: async () => ({ root: folder }), observeChanges: async () => ({ changes: [{ path: 'src/main/java/a/A.java' }] }) };
@@ -60,6 +61,10 @@ test('a scope gives the folders or the files to search', async t => {
   await assert.rejects(async () => view.run('findScope', { id: 'named:gone', files: [inside('pom.xml')] }), /not there any more/u);
   assert.deepEqual(await view.run('findModules'), [{ name: 'shop', folder: inside() }]);
   assert.deepEqual(await view.run('findGroups', [inside('src', 'main', 'java', 'a', 'A.java'), 'relative.txt']), { [inside('src', 'main', 'java', 'a', 'A.java')]: { module: 'shop', test: false, package: 'a' } });
+  // The class and the method of a place, read from the text in the editor or from the file.
+  const file = inside('src', 'main', 'java', 'a', 'A.java'), address = pathToFileURL(file).href; await fs.mkdir(path.dirname(file), { recursive: true }); await fs.writeFile(file, 'package a;\n\npublic class A {\n    int size;\n    void fill(int by) { size += by; }\n}\n');
+  const type = { name: 'A', kind: 'class', access: 'public' };
+  assert.deepEqual(await view.run('findOwners', { [address]: [[1, 1], [4, 9], [5, 25]], [pathToFileURL(inside('nowhere', 'B.java')).href]: [[1, 1]] }), { [address]: [[type], [type], [type, { name: 'fill(int)', kind: 'method', access: 'package' }]] });
 });
 
 test('from the tree the search starts in the selected folder, or in the folder of the selected file', async t => {

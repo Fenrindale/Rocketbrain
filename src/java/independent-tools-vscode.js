@@ -21,6 +21,7 @@ function registerIndependentJavaTools(context, vscode, { java, desktop, backgrou
   let testing, runWidget, runs, contextLaunch;
   const coverage = desktop && register('Coverage', () => require('./coverage-vscode')
     .registerCoverage(vscode, { context, java }));
+  if (desktop) register('Java dependency analysis', () => require('./dependency-analysis').registerDependencyAnalysis(context, vscode, { java }));
   const debugWindow = desktop && register('Run and Debug windows', () => require('./debug-window')
     .registerJavaDebugWindow(vscode, { java, workbench: java.workbench, debugTools: java.debug, runs: () => runs }));
 

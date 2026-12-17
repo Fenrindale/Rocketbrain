@@ -8885,6 +8885,7 @@
 .monaco-workbench.rb-workbench .rb-gitw-tool:disabled { color: var(--vscode-disabledForeground); cursor: default; }
 .monaco-workbench.rb-workbench :is(.rb-gitw-tool, .rb-gitw-chip, .rb-gitw-strip, .rb-gitd-link, .rb-gitw-fold):focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
 .monaco-workbench.rb-workbench .rb-gitw-side { flex: none; display: flex; flex-direction: column; align-items: center; box-sizing: border-box; width: 38px; padding: 6px 0; overflow: hidden auto; scrollbar-width: none; border-right: 1px solid var(--vscode-panel-border, var(--rb-border)); }
+.monaco-workbench.rb-workbench .rb-gitw-side > .rb-gitw-folded { display: none; }
 .monaco-workbench.rb-workbench .rb-gitw-side > hr { flex: none; width: 20px; margin: 3px 0; border: 0; border-top: 1px solid var(--vscode-panel-border, var(--rb-border)); }
 .monaco-workbench.rb-workbench .rb-gitw-strip { flex: none; display: flex; flex-direction: column; align-items: center; gap: 12px; width: 38px; padding: 10px 0; border: 0; border-right: 1px solid var(--vscode-panel-border, var(--rb-border)); background: transparent; cursor: pointer; }
 .monaco-workbench.rb-workbench .rb-gitw-strip:hover { background: var(--vscode-toolbar-hoverBackground); }
@@ -8906,6 +8907,7 @@
 .monaco-workbench.rb-workbench .rb-gitw-twisty { flex: none; width: 16px; margin: 0 5px 0 -6px; text-align: center; }
 .monaco-workbench.rb-workbench .rb-gitw-check { flex: none; margin: 0 6px 0 0; }
 .monaco-workbench.rb-workbench .rb-gitw-icon { flex: none; width: 16px; margin-right: 3px; text-align: center; }
+.monaco-workbench.rb-workbench .rb-gitw-badge { flex: none; width: 11px; margin-right: 4px; font-size: 11px; line-height: 24px; text-align: center; opacity: .75; }
 .monaco-workbench.rb-workbench .rb-gitw-text.monaco-icon-label { display: flex; align-items: center; }
 .monaco-workbench.rb-workbench .rb-gitw-text.monaco-icon-label::before { flex: none; }
 .monaco-workbench.rb-workbench .rb-gitw-detail { margin-left: 8px; color: var(--vscode-descriptionForeground); }
@@ -9814,6 +9816,44 @@ body > iframe.rb-print-frame { position: fixed; left: 0; top: 0; width: 1px; hei
 .rb-recent-usages.rb-mk-regions { border-radius: 8px; padding: 0 8px 8px; font-size: 13px; }
 .rb-mk-regions .rb-sql-statement-row { border-radius: 4px; }
 .monaco-workbench .rb-mk-regions > .rb-sql-statement-list:focus { outline: none !important; }
+/* Dependency Viewer and Module Dependencies, and the windows that ask for the scope and the rules. */
+.monaco-workbench.rb-workbench .rb-untitled > .title-label { display: none !important; }
+.monaco-workbench.rb-workbench .rb-gitw.rb-dv > .rb-dv-tab { display: flex; flex-direction: column; }
+.monaco-workbench.rb-workbench .rb-dv-bar { gap: 2px; border-bottom: 1px solid var(--vscode-panel-border, var(--rb-border)); }
+.monaco-workbench.rb-workbench .rb-dv-bar > .rb-hw-scope { margin: 0 4px; }
+.monaco-workbench.rb-workbench .rb-dv-bar > .rb-gitw-tool[aria-pressed="true"] { background: var(--vscode-toolbar-activeBackground, rgba(120, 120, 120, .3)); }
+.monaco-workbench.rb-workbench .rb-dv-body { flex: 1 1 0; display: flex; flex-direction: column; min-height: 0; }
+.monaco-workbench.rb-workbench .rb-dv-top { display: flex; min-height: 0; }
+.monaco-workbench.rb-workbench .rb-dv-top.rb-dv-whole { flex: 1 1 0; }
+.monaco-workbench.rb-workbench .rb-dv-top > .rb-gitw-tree { position: relative; box-sizing: border-box; min-width: 0; padding: 6px 0; overflow: auto; }
+.monaco-workbench.rb-workbench .rb-dv-top > .rb-gitw-tree:last-child { flex: 1 1 0; }
+.monaco-workbench.rb-workbench .rb-dv-top .rb-gitw-empty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 0; color: var(--vscode-disabledForeground); }
+.monaco-workbench.rb-workbench .rb-dv-below { position: relative; flex: 1 1 0; display: flex; min-height: 0; }
+.monaco-workbench.rb-workbench .rb-dv-below > .rb-fw-tab { flex: 1 1 0; display: flex; min-width: 0; min-height: 0; }
+.monaco-workbench.rb-workbench .rb-dv-half { position: relative; flex: 1 1 0; min-width: 0; }
+.monaco-workbench.rb-workbench .rb-dv-half + .rb-dv-half { border-left: 1px solid var(--vscode-panel-border, var(--rb-border)); }
+.monaco-workbench.rb-workbench .rb-dv-illegal > .rb-gitw-text { color: var(--vscode-errorForeground); }
+.monaco-workbench.rb-workbench .rb-dv-field { flex: 1 1 60px; box-sizing: border-box; min-width: 0; height: 26px; margin-left: 6px; padding: 2px 8px; border: 1px solid var(--vscode-input-border, var(--rb-border)); border-radius: 4px; color: var(--vscode-input-foreground); background: var(--vscode-input-background); font: inherit; }
+.monaco-workbench.rb-workbench .rb-gitd-body.rb-dv-ask { gap: 5px; padding-top: 11px; }
+.monaco-workbench.rb-workbench .rb-dv-ask > .rb-mk-group > .rb-mk-line { margin-block: 3px; }
+.monaco-workbench.rb-workbench .rb-dv-ask > .rb-mk-group + :is(.rb-mk-group, .rb-dialog-choice) { margin-top: 12px; }
+.monaco-workbench.rb-workbench .rb-dv-ask > .rb-dv-within { margin-top: 18px; }
+.monaco-workbench.rb-workbench .rb-dv-within > .rb-gitd-label { min-width: 0; }
+.monaco-workbench.rb-workbench .rb-mk-group > .rb-dv-depth { margin-left: 47px; }
+.monaco-workbench.rb-workbench .rb-gitd .rb-dv-depth > .rb-dialog-input { flex: 0 0 92px; width: 92px; text-align: right; }
+.monaco-workbench.rb-workbench .rb-dv-rules { flex: 1 1 0; display: flex; flex-direction: column; min-height: 0; border: 1px solid var(--vscode-panel-border, var(--rb-border)); border-radius: 4px; }
+.monaco-workbench.rb-workbench .rb-dv-rule-tools { flex: none; display: flex; gap: 2px; padding: 3px 4px; border-bottom: 1px solid var(--vscode-panel-border, var(--rb-border)); }
+.monaco-workbench.rb-workbench .rb-dv-rule { display: grid; grid-template-columns: 1fr 1fr; align-items: center; min-height: 24px; }
+.monaco-workbench.rb-workbench .rb-dv-rule > span { box-sizing: border-box; min-width: 0; padding: 0 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.monaco-workbench.rb-workbench .rb-dv-rule > span + span { border-left: 1px solid var(--vscode-panel-border, var(--rb-border)); }
+.monaco-workbench.rb-workbench .rb-dv-rule > span:has(select) { display: flex; gap: 4px; padding: 1px 2px; }
+.monaco-workbench.rb-workbench .rb-gitd .rb-dv-rule select { flex: 1 1 0; min-width: 0; }
+.monaco-workbench.rb-workbench .rb-dv-rule-head { flex: none; border-bottom: 1px solid var(--vscode-panel-border, var(--rb-border)); }
+.monaco-workbench.rb-workbench .rb-dv-rule-list { position: relative; flex: 1 1 0; min-height: 0; overflow: auto; }
+.monaco-workbench .rb-dv-rule-list:focus { outline: none !important; }
+.monaco-workbench.rb-workbench .rb-dv-rule[aria-selected="true"] { background: var(--vscode-list-inactiveSelectionBackground); }
+.monaco-workbench.rb-workbench .rb-dv-rule-list:focus .rb-dv-rule[aria-selected="true"] { background: var(--vscode-list-activeSelectionBackground); color: var(--vscode-list-activeSelectionForeground); }
+.monaco-workbench.rb-workbench .rb-dv-rule-list > .rb-gitw-empty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 0; color: var(--vscode-disabledForeground); }
 /* The Build tool window. The first row keeps its time at the right end while the rows below it are scrolled sideways. */
 .monaco-workbench.rb-workbench .rb-gitw.rb-bw > .rb-fw-tab { display: flex; }
 .monaco-workbench.rb-workbench .rb-bw [hidden] { display: none !important; }

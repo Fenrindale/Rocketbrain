@@ -20,6 +20,8 @@ export interface GitTreeRow {
 	parts?: { text: string; color: string }[]; arrow?: boolean; gap?: boolean; rows?: GitTreeRow[]; data?: unknown;
 	// The text in parts of their own look, and a class of the row.
 	pieces?: readonly { text: string; className?: string }[]; className?: string;
+	/** Who can see a class or a member: a small sign behind the icon. */
+	badge?: string;
 	/** False for a row without a box in a tree with boxes. */
 	check?: boolean;
 }
@@ -35,6 +37,22 @@ export const gitButton = (document: Document, icon: string, label: string, run: 
 	button.addEventListener('click', () => run(button));
 	return button;
 };
+// The buttons of a side bar that don't fit go into a menu behind a last button.
+export function gitFoldBar(document: Document, bar: HTMLElement, menu: (point: { x: number; y: number }, label: string, entries: RecordedMenuEntry[]) => void) {
+	const isRow = (item: Element): item is HTMLButtonElement => item !== more && item.tagName === 'BUTTON' && !(item as HTMLElement).hidden;
+	const more: HTMLButtonElement = gitButton(document, 'chevron-right', 'Show More', button => {
+		const at = button.getBoundingClientRect(), items = [...bar.children].filter(isRow).filter(item => item.classList.contains('rb-gitw-folded'));
+		menu({ x: at.right + 2, y: at.top }, 'Show More', items.map(item => ({ title: item.title, ...item.hasAttribute('aria-pressed') ? { checked: item.getAttribute('aria-pressed') === 'true' } : {}, ...item.disabled ? {} : { run: () => item.click() } })));
+	});
+	more.hidden = true; bar.append(more);
+	const fit = () => {
+		const items = [...bar.children].filter((item): item is HTMLElement => item !== more); for (const item of items) item.classList.remove('rb-gitw-folded');
+		more.hidden = true; if (!bar.clientHeight || bar.scrollHeight <= bar.clientHeight + 1) return; more.hidden = false;
+		const end = bar.getBoundingClientRect().bottom - more.offsetHeight - 2; let isOver = false; for (const item of items) { isOver ||= item.getBoundingClientRect().bottom > end; if (isOver) item.classList.add('rb-gitw-folded'); }
+	};
+	const Observer = (document.defaultView as (Window & typeof globalThis) | null)?.ResizeObserver, watcher = Observer ? new Observer(fit) : undefined; watcher?.observe(bar);
+	return { fit, dispose: () => watcher?.disconnect() };
+}
 // The classes the file icon theme reads, as Code OSS builds them for its own labels.
 export function gitFileIcon(name: string): string {
 	const clean = name.toLowerCase().replace(/[^\w.+#-]/g, ''), parts = clean.split('.');
@@ -103,6 +121,7 @@ function createTreeSearch(node: HTMLElement, rows: () => readonly { key: string;
 }
 
 // A tree of rows: branches, changed files, paths of the filter.
+const gitBadges: Record<string, string> = { public: 'unlock', protected: 'key', private: 'lock', package: 'circle-small' };
 export function createGitTree(document: Document, options: {
 	label: string; many?: boolean; checks?: boolean; closed?: Set<string>; empty?: string;
 	select?(rows: GitTreeRow[], user: boolean): void; open?(row: GitTreeRow): void; check?(): void;
@@ -144,6 +163,7 @@ export function createGitTree(document: Document, options: {
 				line.append(box);
 			}
 			if (row.icon) { const icon = gitPart(document, 'span', `rb-gitw-icon codicon codicon-${row.icon}`); if (row.color) icon.style.color = row.color; line.append(icon); }
+			if (row.badge) { const sign = gitPart(document, 'span', `rb-gitw-badge codicon codicon-${gitBadges[row.badge] ?? gitBadges.package}`); sign.title = row.badge; line.append(sign); }
 			const text = gitPart(document, 'span', row.file === undefined ? 'rb-gitw-text' : `rb-gitw-text ${gitFileIcon(row.file)}`);
 			const name = gitPart(document, 'span', '', row.pieces ? '' : row.text);
 			if (row.pieces) name.append(...row.pieces.map(piece => gitPart(document, 'span', piece.className, piece.text)));
