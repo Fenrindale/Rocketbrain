@@ -29,6 +29,8 @@ function publicPath(name) {
   if (top.has(name)) return true;
   if (name === 'media/jdbc.tmLanguage.json' || name === 'media/scala.tmLanguage.json' || name === 'media/jpql.tmLanguage.json' ||
       name === 'media/java-regex.tmLanguage.json') return true;
+  // The colors of .http files and the example requests that come with them.
+  if (/^media\/(?:http(?:-answer-(?:html|json|xml))?\.tmLanguage\.json|http-language-configuration\.json|http-examples\/[a-z-]+\.http|http-examples\/(?:guest|http-client\.env)\.json)$/u.test(name)) return true;
   if (name === 'test/fixtures/java/scala-sbt/build.sbt') return true;
   if (name === 'test/fixtures/code-oss-click-link-gesture.ts' || name === 'test/fixtures/code-oss-keybinding-labels.ts') return true;
   if (reviewedGradleJars.has(name) ||

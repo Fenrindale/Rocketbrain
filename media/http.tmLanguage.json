@@ -1,0 +1,772 @@
+{
+  "name": "HTTP Request",
+  "scopeName": "source.rocketbrain-http",
+  "injections": {
+    "L:meta.embedded.block.json, L:meta.embedded.block.xml, L:meta.embedded.block.html, L:meta.body.rocketbrain-http": {
+      "patterns": [
+        {
+          "include": "#template"
+        }
+      ]
+    }
+  },
+  "patterns": [
+    {
+      "include": "#separator"
+    },
+    {
+      "include": "#comments"
+    },
+    {
+      "include": "#variable"
+    },
+    {
+      "include": "#directive"
+    },
+    {
+      "begin": "^(?=(?:<[ \\t]*|=)\\{%)",
+      "while": "^(?!###)",
+      "patterns": [
+        {
+          "patterns": [
+            {
+              "match": "^(=)[ \\t]*(\\{%)(.*?)(%\\})",
+              "captures": {
+                "1": {
+                  "name": "keyword.operator.script.rocketbrain-http"
+                },
+                "2": {
+                  "name": "punctuation.section.script.begin.rocketbrain-http"
+                },
+                "3": {
+                  "name": "meta.embedded.block.javascript",
+                  "patterns": [
+                    {
+                      "include": "source.js"
+                    }
+                  ]
+                },
+                "4": {
+                  "name": "punctuation.section.script.end.rocketbrain-http"
+                }
+              }
+            },
+            {
+              "begin": "^(=)[ \\t]*(\\{%)(.*)$",
+              "beginCaptures": {
+                "1": {
+                  "name": "keyword.operator.script.rocketbrain-http"
+                },
+                "2": {
+                  "name": "punctuation.section.script.begin.rocketbrain-http"
+                },
+                "3": {
+                  "name": "meta.embedded.block.javascript",
+                  "patterns": [
+                    {
+                      "include": "source.js"
+                    }
+                  ]
+                }
+              },
+              "while": "^(?!###|.*%\\}[ \\t]*$)",
+              "contentName": "meta.embedded.block.javascript",
+              "patterns": [
+                {
+                  "include": "source.js"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "patterns": [
+            {
+              "match": "^(<)[ \\t]*(\\{%)(.*?)(%\\})",
+              "captures": {
+                "1": {
+                  "name": "keyword.operator.script.rocketbrain-http"
+                },
+                "2": {
+                  "name": "punctuation.section.script.begin.rocketbrain-http"
+                },
+                "3": {
+                  "name": "meta.embedded.block.javascript",
+                  "patterns": [
+                    {
+                      "include": "source.js"
+                    }
+                  ]
+                },
+                "4": {
+                  "name": "punctuation.section.script.end.rocketbrain-http"
+                }
+              }
+            },
+            {
+              "begin": "^(<)[ \\t]*(\\{%)(.*)$",
+              "beginCaptures": {
+                "1": {
+                  "name": "keyword.operator.script.rocketbrain-http"
+                },
+                "2": {
+                  "name": "punctuation.section.script.begin.rocketbrain-http"
+                },
+                "3": {
+                  "name": "meta.embedded.block.javascript",
+                  "patterns": [
+                    {
+                      "include": "source.js"
+                    }
+                  ]
+                }
+              },
+              "while": "^(?!###|.*%\\}[ \\t]*$)",
+              "contentName": "meta.embedded.block.javascript",
+              "patterns": [
+                {
+                  "include": "source.js"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "match": "^(.*?)(%\\})[ \\t]*$",
+          "captures": {
+            "1": {
+              "name": "meta.embedded.block.javascript",
+              "patterns": [
+                {
+                  "include": "source.js"
+                }
+              ]
+            },
+            "2": {
+              "name": "punctuation.section.script.end.rocketbrain-http"
+            }
+          }
+        },
+        {
+          "include": "#comments"
+        },
+        {
+          "include": "#variable"
+        },
+        {
+          "include": "#directive"
+        },
+        {
+          "include": "#answer"
+        },
+        {
+          "match": "^(>>!?|[<>])[ \\t]+([^{].*)$",
+          "captures": {
+            "1": {
+              "name": "keyword.operator.file.rocketbrain-http"
+            },
+            "2": {
+              "name": "string.unquoted.path.rocketbrain-http",
+              "patterns": [
+                {
+                  "include": "#template"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "include": "#request"
+        }
+      ]
+    },
+    {
+      "include": "#answer"
+    },
+    {
+      "match": "^(>>!?|[<>])[ \\t]+([^{].*)$",
+      "captures": {
+        "1": {
+          "name": "keyword.operator.file.rocketbrain-http"
+        },
+        "2": {
+          "name": "string.unquoted.path.rocketbrain-http",
+          "patterns": [
+            {
+              "include": "#template"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "include": "#request"
+    }
+  ],
+  "repository": {
+    "template": {
+      "name": "meta.template.rocketbrain-http",
+      "match": "(\\{\\{)([^\\r\\n]*?)(\\}\\})",
+      "captures": {
+        "1": {
+          "name": "punctuation.definition.template.begin.rocketbrain-http"
+        },
+        "2": {
+          "name": "variable.other.constant.template.rocketbrain-http"
+        },
+        "3": {
+          "name": "punctuation.definition.template.end.rocketbrain-http"
+        }
+      }
+    },
+    "separator": {
+      "match": "^(#{3,})[ \\t]*(.*)$",
+      "captures": {
+        "1": {
+          "name": "comment.line.separator.rocketbrain-http"
+        },
+        "2": {
+          "name": "entity.name.function.request.rocketbrain-http"
+        }
+      }
+    },
+    "comments": {
+      "patterns": [
+        {
+          "match": "^((?:#|//)[ \\t]*@name(?:[ \\t]*=[ \\t]*|[ \\t]+))(.*)$",
+          "captures": {
+            "1": {
+              "name": "comment.line.tag.rocketbrain-http"
+            },
+            "2": {
+              "name": "entity.name.function.request.rocketbrain-http"
+            }
+          }
+        },
+        {
+          "name": "comment.line.rocketbrain-http",
+          "match": "^(?:#(?!##)|//).*$"
+        }
+      ]
+    },
+    "variable": {
+      "match": "^(@)[ \\t]*([^\\s=]+)[ \\t]*(=)[ \\t]*(.*)$",
+      "captures": {
+        "1": {
+          "name": "punctuation.definition.variable.rocketbrain-http"
+        },
+        "2": {
+          "name": "variable.other.constant.definition.rocketbrain-http"
+        },
+        "3": {
+          "name": "keyword.operator.assignment.rocketbrain-http"
+        },
+        "4": {
+          "name": "string.unquoted.value.rocketbrain-http",
+          "patterns": [
+            {
+              "include": "#template"
+            }
+          ]
+        }
+      }
+    },
+    "directive": {
+      "match": "^(run|import)[ \\t]+(#?)([^(]*)(.*)$",
+      "captures": {
+        "1": {
+          "name": "keyword.control.directive.rocketbrain-http"
+        },
+        "2": {
+          "name": "punctuation.definition.name.rocketbrain-http"
+        },
+        "3": {
+          "name": "string.unquoted.path.rocketbrain-http"
+        },
+        "4": {
+          "patterns": [
+            {
+              "match": "(@)([^\\s=]+)[ \\t]*(=)[ \\t]*([^,)]*)",
+              "captures": {
+                "1": {
+                  "name": "punctuation.definition.variable.rocketbrain-http"
+                },
+                "2": {
+                  "name": "variable.other.constant.definition.rocketbrain-http"
+                },
+                "3": {
+                  "name": "keyword.operator.assignment.rocketbrain-http"
+                },
+                "4": {
+                  "name": "string.unquoted.value.rocketbrain-http"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "answer": {
+      "match": "^(<>)[ \\t]+(.*)$",
+      "captures": {
+        "1": {
+          "name": "comment.line.answer.rocketbrain-http"
+        },
+        "2": {
+          "name": "markup.underline.link.answer.rocketbrain-http"
+        }
+      }
+    },
+    "address": {
+      "patterns": [
+        {
+          "include": "#template"
+        },
+        {
+          "match": "([?&])([^=&#\\s]+)(=)?",
+          "captures": {
+            "1": {
+              "name": "punctuation.separator.query.rocketbrain-http"
+            },
+            "2": {
+              "name": "variable.parameter.query.rocketbrain-http"
+            },
+            "3": {
+              "name": "punctuation.separator.value.rocketbrain-http"
+            }
+          }
+        }
+      ]
+    },
+    "request": {
+      "begin": "^(?=\\S)(?:([A-Z][A-Z0-9_-]*)(?:[ \\t]+|$))?(?:(\\S.*?)(?:[ \\t]+(HTTP/\\d(?:\\.\\d)?(?: \\(Prior Knowledge\\))?))?[ \\t]*)?$",
+      "while": "^(?!###)",
+      "name": "meta.request.rocketbrain-http",
+      "beginCaptures": {
+        "1": {
+          "name": "keyword.control.method.rocketbrain-http"
+        },
+        "2": {
+          "name": "markup.underline.link.address.rocketbrain-http",
+          "patterns": [
+            {
+              "include": "#address"
+            }
+          ]
+        },
+        "3": {
+          "name": "constant.language.version.rocketbrain-http"
+        }
+      },
+      "patterns": [
+        {
+          "match": "^[ \\t]+(\\S.*?)(?:[ \\t]+(HTTP/\\d(?:\\.\\d)?(?: \\(Prior Knowledge\\))?))?[ \\t]*$",
+          "captures": {
+            "1": {
+              "name": "markup.underline.link.address.rocketbrain-http",
+              "patterns": [
+                {
+                  "include": "#address"
+                }
+              ]
+            },
+            "2": {
+              "name": "constant.language.version.rocketbrain-http"
+            }
+          }
+        },
+        {
+          "name": "comment.line.rocketbrain-http",
+          "match": "^(?:#(?!##)|//).*$"
+        },
+        {
+          "patterns": [
+            {
+              "match": "^(<)[ \\t]*(\\{%)(.*?)(%\\})",
+              "captures": {
+                "1": {
+                  "name": "keyword.operator.script.rocketbrain-http"
+                },
+                "2": {
+                  "name": "punctuation.section.script.begin.rocketbrain-http"
+                },
+                "3": {
+                  "name": "meta.embedded.block.javascript",
+                  "patterns": [
+                    {
+                      "include": "source.js"
+                    }
+                  ]
+                },
+                "4": {
+                  "name": "punctuation.section.script.end.rocketbrain-http"
+                }
+              }
+            },
+            {
+              "begin": "^(<)[ \\t]*(\\{%)(.*)$",
+              "beginCaptures": {
+                "1": {
+                  "name": "keyword.operator.script.rocketbrain-http"
+                },
+                "2": {
+                  "name": "punctuation.section.script.begin.rocketbrain-http"
+                },
+                "3": {
+                  "name": "meta.embedded.block.javascript",
+                  "patterns": [
+                    {
+                      "include": "source.js"
+                    }
+                  ]
+                }
+              },
+              "while": "^(?!###|.*%\\}[ \\t]*$)",
+              "contentName": "meta.embedded.block.javascript",
+              "patterns": [
+                {
+                  "include": "source.js"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "patterns": [
+            {
+              "match": "^(>)[ \\t]*(\\{%)(.*?)(%\\})",
+              "captures": {
+                "1": {
+                  "name": "keyword.operator.script.rocketbrain-http"
+                },
+                "2": {
+                  "name": "punctuation.section.script.begin.rocketbrain-http"
+                },
+                "3": {
+                  "name": "meta.embedded.block.javascript",
+                  "patterns": [
+                    {
+                      "include": "source.js"
+                    }
+                  ]
+                },
+                "4": {
+                  "name": "punctuation.section.script.end.rocketbrain-http"
+                }
+              }
+            },
+            {
+              "begin": "^(>)[ \\t]*(\\{%)(.*)$",
+              "beginCaptures": {
+                "1": {
+                  "name": "keyword.operator.script.rocketbrain-http"
+                },
+                "2": {
+                  "name": "punctuation.section.script.begin.rocketbrain-http"
+                },
+                "3": {
+                  "name": "meta.embedded.block.javascript",
+                  "patterns": [
+                    {
+                      "include": "source.js"
+                    }
+                  ]
+                }
+              },
+              "while": "^(?!###|.*%\\}[ \\t]*$)",
+              "contentName": "meta.embedded.block.javascript",
+              "patterns": [
+                {
+                  "include": "source.js"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "match": "^(.*?)(%\\})[ \\t]*$",
+          "captures": {
+            "1": {
+              "name": "meta.embedded.block.javascript",
+              "patterns": [
+                {
+                  "include": "source.js"
+                }
+              ]
+            },
+            "2": {
+              "name": "punctuation.section.script.end.rocketbrain-http"
+            }
+          }
+        },
+        {
+          "include": "#answer"
+        },
+        {
+          "match": "^(>>!?|[<>])[ \\t]+([^{].*)$",
+          "captures": {
+            "1": {
+              "name": "keyword.operator.file.rocketbrain-http"
+            },
+            "2": {
+              "name": "string.unquoted.path.rocketbrain-http",
+              "patterns": [
+                {
+                  "include": "#template"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "match": "^([^\\s:][^:]*)(:)[ \\t]*(.*)$",
+          "captures": {
+            "1": {
+              "name": "variable.other.property.header.rocketbrain-http",
+              "patterns": [
+                {
+                  "include": "#template"
+                }
+              ]
+            },
+            "2": {
+              "name": "punctuation.separator.header.rocketbrain-http"
+            },
+            "3": {
+              "name": "string.unquoted.header.rocketbrain-http",
+              "patterns": [
+                {
+                  "include": "#template"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "begin": "^[ \\t]*$\\n?",
+          "while": "^(?!###)",
+          "name": "meta.after.rocketbrain-http",
+          "patterns": [
+            {
+              "patterns": [
+                {
+                  "match": "^(>)[ \\t]*(\\{%)(.*?)(%\\})",
+                  "captures": {
+                    "1": {
+                      "name": "keyword.operator.script.rocketbrain-http"
+                    },
+                    "2": {
+                      "name": "punctuation.section.script.begin.rocketbrain-http"
+                    },
+                    "3": {
+                      "name": "meta.embedded.block.javascript",
+                      "patterns": [
+                        {
+                          "include": "source.js"
+                        }
+                      ]
+                    },
+                    "4": {
+                      "name": "punctuation.section.script.end.rocketbrain-http"
+                    }
+                  }
+                },
+                {
+                  "begin": "^(>)[ \\t]*(\\{%)(.*)$",
+                  "beginCaptures": {
+                    "1": {
+                      "name": "keyword.operator.script.rocketbrain-http"
+                    },
+                    "2": {
+                      "name": "punctuation.section.script.begin.rocketbrain-http"
+                    },
+                    "3": {
+                      "name": "meta.embedded.block.javascript",
+                      "patterns": [
+                        {
+                          "include": "source.js"
+                        }
+                      ]
+                    }
+                  },
+                  "while": "^(?!###|.*%\\}[ \\t]*$)",
+                  "contentName": "meta.embedded.block.javascript",
+                  "patterns": [
+                    {
+                      "include": "source.js"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "patterns": [
+                {
+                  "match": "^(<)[ \\t]*(\\{%)(.*?)(%\\})",
+                  "captures": {
+                    "1": {
+                      "name": "keyword.operator.script.rocketbrain-http"
+                    },
+                    "2": {
+                      "name": "punctuation.section.script.begin.rocketbrain-http"
+                    },
+                    "3": {
+                      "name": "meta.embedded.block.javascript",
+                      "patterns": [
+                        {
+                          "include": "source.js"
+                        }
+                      ]
+                    },
+                    "4": {
+                      "name": "punctuation.section.script.end.rocketbrain-http"
+                    }
+                  }
+                },
+                {
+                  "begin": "^(<)[ \\t]*(\\{%)(.*)$",
+                  "beginCaptures": {
+                    "1": {
+                      "name": "keyword.operator.script.rocketbrain-http"
+                    },
+                    "2": {
+                      "name": "punctuation.section.script.begin.rocketbrain-http"
+                    },
+                    "3": {
+                      "name": "meta.embedded.block.javascript",
+                      "patterns": [
+                        {
+                          "include": "source.js"
+                        }
+                      ]
+                    }
+                  },
+                  "while": "^(?!###|.*%\\}[ \\t]*$)",
+                  "contentName": "meta.embedded.block.javascript",
+                  "patterns": [
+                    {
+                      "include": "source.js"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "match": "^(.*?)(%\\})[ \\t]*$",
+              "captures": {
+                "1": {
+                  "name": "meta.embedded.block.javascript",
+                  "patterns": [
+                    {
+                      "include": "source.js"
+                    }
+                  ]
+                },
+                "2": {
+                  "name": "punctuation.section.script.end.rocketbrain-http"
+                }
+              }
+            },
+            {
+              "include": "#answer"
+            },
+            {
+              "match": "^(>>!?|[<>])[ \\t]+([^{].*)$",
+              "captures": {
+                "1": {
+                  "name": "keyword.operator.file.rocketbrain-http"
+                },
+                "2": {
+                  "name": "string.unquoted.path.rocketbrain-http",
+                  "patterns": [
+                    {
+                      "include": "#template"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "match": "^(--\\S+)$",
+              "name": "punctuation.definition.boundary.rocketbrain-http"
+            },
+            {
+              "match": "^(={3})([ \\t]+wait-for-server)?[ \\t]*$",
+              "captures": {
+                "1": {
+                  "name": "keyword.operator.message.rocketbrain-http"
+                },
+                "2": {
+                  "name": "keyword.control.message.rocketbrain-http"
+                }
+              }
+            },
+            {
+              "match": "^(?i:(content-[a-z-]+))(:)[ \\t]*(.*)$",
+              "captures": {
+                "1": {
+                  "name": "variable.other.property.header.rocketbrain-http"
+                },
+                "2": {
+                  "name": "punctuation.separator.header.rocketbrain-http"
+                },
+                "3": {
+                  "name": "string.unquoted.header.rocketbrain-http"
+                }
+              }
+            },
+            {
+              "begin": "^(?=[ \\t]*[\\{\\[](?!\\{))",
+              "while": "^(?!###|>>!?[ \\t]|>[ \\t]|<>[ \\t]|<[ \\t]|--)",
+              "contentName": "meta.embedded.block.json",
+              "patterns": [
+                {
+                  "include": "source.json"
+                }
+              ]
+            },
+            {
+              "begin": "^(?=[ \\t]*<(?:!DOCTYPE html|html|head|body|div|p)\\b)",
+              "while": "^(?!###|>>!?[ \\t]|>[ \\t]|<>[ \\t]|<[ \\t]|--)",
+              "contentName": "meta.embedded.block.html",
+              "patterns": [
+                {
+                  "include": "text.html.basic"
+                }
+              ]
+            },
+            {
+              "begin": "^(?=[ \\t]*<[?!A-Za-z])",
+              "while": "^(?!###|>>!?[ \\t]|>[ \\t]|<>[ \\t]|<[ \\t]|--)",
+              "contentName": "meta.embedded.block.xml",
+              "patterns": [
+                {
+                  "include": "text.xml"
+                }
+              ]
+            },
+            {
+              "match": "\\b(query|mutation|subscription|fragment|on)\\b(?=[ \\t]+[A-Za-z{(])",
+              "name": "keyword.other.graphql.rocketbrain-http"
+            },
+            {
+              "match": "(?:^|(?<=&))[ \\t]*([^=&\\s{}<>\"]+)[ \\t]*(=)(?!=)",
+              "captures": {
+                "1": {
+                  "name": "variable.parameter.form.rocketbrain-http"
+                },
+                "2": {
+                  "name": "punctuation.separator.value.rocketbrain-http"
+                }
+              }
+            },
+            {
+              "match": "\\S",
+              "name": "meta.body.rocketbrain-http"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

@@ -32,9 +32,10 @@ function registerIndependentJavaTools(context, vscode, { java, desktop, backgrou
     .registerRunConfigurations(vscode, { context, java, temporary: temporaryRuns, launch: () => contextLaunch, testing: () => testing, coverage: () => coverage }));
   // Work of other tools that shows in the Run tool window like a program.
   if (runs) java.runTask = options => runs.processes.run(options);
+  if (runs) java.requestRuns = () => ({ temporary: temporaryRuns, selection: runSelection, run: id => runs.runner.run(id) });
   if (runs) register('Run configuration dialog', () => require('./run-configuration-dialog-vscode')
     .registerRunConfigurationDialog(vscode, { store: runs.store, runner: () => runs.runner, workbench: java.workbench, selection: runSelection, coverage: () => coverage,
-      sdks: () => java.projectSdks?.list() ?? [], testing: () => testing, changed: () => runWidget?.refresh(), databaseScripts: () => java.databaseScripts,
+      sdks: () => java.projectSdks?.list() ?? [], testing: () => testing, changed: () => runWidget?.refresh(), databaseScripts: () => java.databaseScripts, requests: () => java.httpRequests,
       failed: error => vscode.window.showErrorMessage(error.message) }));
   if (desktop) register('Spring Boot services', () => require('./spring-services-vscode')
     .registerSpringServices(vscode, { springRuntime: java.spring.runtime, getMode }));

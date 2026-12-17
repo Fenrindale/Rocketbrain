@@ -15,6 +15,7 @@ import { Expression } from '../contrib/debug/common/debugModel.js';
 import { IEditorService } from '../services/editor/common/editorService.js';
 import { showDebugAsk, showDebugBreakpoints, showDebugEvaluate, showDebugInspect, showDebugParallel, showDebugTerminate, showDebugText } from './rocketbrainDebugDialogs.js';
 import type { DebugExceptionState, DebugExpressionHost, DebugPoints } from './rocketbrainDebugDialogs.js';
+import { createHttpViewer } from './rocketbrainHttpViewer.js';
 import { createDebugWindows, debugOwner, debugWay, debugWindowStorageKey, readDebugOptions } from './rocketbrainDebugWindow.js';
 import type { DebugInlineLine, DebugKind, DebugRun, DebugWatch, DebugWay, DebugWindowHost } from './rocketbrainDebugWindow.js';
 import type { RecordedMenuEntry } from './rocketbrainToolWindowLayouts.js';
@@ -107,6 +108,7 @@ export function connectDebug(workbench: DebugWorkbench) {
 			},
 			show: workbench.show, changed: workbench.changed, picked: run => workbench.picked?.(run),
 			service: session => workbench.mode() === 'java' && workbench.service?.({ id: debugOwner(session), type: (session.configuration as { rocketbrainRunWindow?: { type?: string } }).rocketbrainRunWindow?.type, name: session.configuration.name }) === true,
+			viewer: options => make.invokeFunction(accessor => createHttpViewer(accessor, make, options)),
 			keep: (key, value) => { if (value !== undefined) workbench.write(key, value); return workbench.read(key); },
 		};
 
@@ -156,6 +158,7 @@ export function connectDebug(workbench: DebugWorkbench) {
 			...Object.fromEntries((['resetFrame', 'forceReturn', 'throwException', 'threadDump'] as const).map(name => [name, () => windows!.debugged.act(name)])),
 			// The extension tells that a test run changed; its tab asks for the run again.
 			testRunner: (id: string) => { if (typeof id === 'string') for (const kind of ['run', 'cover', 'services'] as const) windows?.side(kind).testChanged(id); },
+			httpRun: (id: string) => { if (typeof id === 'string') for (const kind of ['run', 'services'] as const) windows?.side(kind).testChanged(id); },
 			actuator: (id: string) => windows?.actuator(typeof id === 'string' ? id : undefined),
 			stop: () => stop(), rerun: () => { const [last] = debugKinds.map(kind => windows!.side(kind)).filter(side => side.active).sort((a, b) => b.active!.order - a.active!.order); return last?.rerun(); },
 		};

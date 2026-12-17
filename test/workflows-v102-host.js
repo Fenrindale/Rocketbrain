@@ -18,7 +18,6 @@ exports.run = async (vscode = require('vscode')) => {
   const checks=[],details={},failures=[];
   const groups={
     javaDelegatedBuild:()=>require('./java-delegated-build-host').runJavaDelegatedBuildChecks(api,vscode,checks),
-    httpWorkflow:()=>require('./http-workflow-host').runHttpWorkflowChecks(api,vscode,checks),
     mongoEdit:()=>require('./mongodb-edit-host').runMongoEditChecks(api,vscode,checks),
     openBaoProfiles:()=>require('./openbao-profile-host').runOpenBaoProfileChecks(api,vscode,checks)
   };

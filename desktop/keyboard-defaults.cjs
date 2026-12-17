@@ -91,7 +91,7 @@ const windowsProductEditor = editor + ' && isWindows && (rocketbrain.workspaceMo
 const windowsProductEditable = windowsProductEditor + ' && !editorReadonly';
 const javaWorkspace = workspace + ' && rocketbrain.workspaceMode == intellij && isWorkspaceTrusted && workspaceFolderCount > 0';
 const javaContextInput = 'editorTextFocus && !listFocus && editorLangId == java && resourceScheme == file && !renameInputVisible';
-const javaContextLaunch = javaWorkspace + ' && ' + javaContextInput;
+const javaContextLaunch = javaWorkspace + ' && ' + javaContextInput.replace('editorLangId == java', '(editorLangId == java || editorLangId == rocketbrain-http)');
 // Shift+F10 and Shift+F9 start the configuration chosen in the title bar wherever the focus is, as its buttons do.
 const javaLaunch = javaWorkspace + ' && !renameInputVisible && !inQuickInput';
 const javaModeFile = ' && rocketbrain.workspaceMode == intellij && resourceScheme == file';

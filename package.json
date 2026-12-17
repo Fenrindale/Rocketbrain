@@ -2,7 +2,7 @@
   "name": "rocketbrain",
   "displayName": "Rocketbrain",
   "description": "Independent Java/Spring and MySQL/MariaDB workbench with reviewed Java refactoring, project/build/run tools and database authoring.",
-  "version": "0.330.163",
+  "version": "0.331.163",
   "repository": { "type": "git", "url": "https://github.com/Fenrindale/Rocketbrain.git" },
   "homepage": "https://github.com/Fenrindale/Rocketbrain",
   "bugs": { "url": "https://github.com/Fenrindale/Rocketbrain/issues" },
@@ -174,9 +174,13 @@
       { "id": "scala", "aliases": ["Scala", "scala"], "extensions": [".scala", ".sbt"] },
       {
         "id": "rocketbrain-http",
-        "aliases": ["Rocketbrain HTTP", "HTTP"],
-        "extensions": [".http", ".rest"]
+        "aliases": ["HTTP Request", "HTTP"],
+        "extensions": [".http", ".rest"],
+        "configuration": "./media/http-language-configuration.json"
       },
+      { "id": "rocketbrain-answer-json" },
+      { "id": "rocketbrain-answer-xml" },
+      { "id": "rocketbrain-answer-html" },
       { "id": "duckdb-sql", "aliases": ["DuckDB SQL"], "extensions": [".duckdb.sql"] },
       { "id": "rocketbrain-sqlite", "aliases": ["SQLite SQL"], "extensions": [".sqlite.sql"] },
       { "id": "rocketbrain-jdbc", "aliases": ["Rocketbrain JDBC SQL"], "extensions": [".jdbc.sql"] },
@@ -188,6 +192,10 @@
     ],
     "grammars": [
       { "language": "scala", "scopeName": "source.scala", "path": "./media/scala.tmLanguage.json" },
+      { "language": "rocketbrain-http", "scopeName": "source.rocketbrain-http", "path": "./media/http.tmLanguage.json", "embeddedLanguages": { "meta.embedded.block.json": "json", "meta.embedded.block.xml": "xml", "meta.embedded.block.html": "html", "meta.embedded.block.javascript": "javascript" } },
+      { "language": "rocketbrain-answer-json", "scopeName": "source.rocketbrain-answer-json", "path": "./media/http-answer-json.tmLanguage.json" },
+      { "language": "rocketbrain-answer-xml", "scopeName": "source.rocketbrain-answer-xml", "path": "./media/http-answer-xml.tmLanguage.json" },
+      { "language": "rocketbrain-answer-html", "scopeName": "source.rocketbrain-answer-html", "path": "./media/http-answer-html.tmLanguage.json" },
       { "language": "duckdb-sql", "scopeName": "source.duckdb-sql", "path": "./media/duckdb.tmLanguage.json" },
       { "language": "rocketbrain-sqlite", "scopeName": "source.rocketbrain-sqlite", "path": "./media/sqlite.tmLanguage.json" },
       { "language": "rocketbrain-jdbc", "scopeName": "source.rocketbrain-jdbc", "path": "./media/jdbc.tmLanguage.json" },
@@ -731,14 +739,14 @@
       { "command": "rocketbrain.data.captureTransferSource", "title": "Capture Table Copy Source", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted && rocketbrain.mysqlConnected" },
       { "command": "rocketbrain.data.transfer", "title": "Copy Captured Rows", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted && rocketbrain.mysqlConnected" },
       { "command": "rocketbrain.data.finishTransfer", "title": "Finish Table Copy", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted && rocketbrain.mysqlConnected" },
-      { "command": "rocketbrain.http.runWorkflow", "title": "Run HTTP Workflow", "category": "Rocketbrain", "enablement": "editorLangId == rocketbrain-http && isWorkspaceTrusted" },
-      { "command": "rocketbrain.http.run", "title": "Send HTTP Request", "category": "Rocketbrain", "enablement": "editorLangId == rocketbrain-http && isWorkspaceTrusted", "icon": "$(play)" },
-      { "command": "rocketbrain.http.graphqlSchema", "title": "Inspect GraphQL Endpoint Schema", "category": "Rocketbrain", "enablement": "editorLangId == rocketbrain-http && isWorkspaceTrusted" },
-      { "command": "rocketbrain.http.websocketSessions", "title": "View WebSocket Transcript", "category": "Rocketbrain", "enablement": "editorLangId == rocketbrain-http && isWorkspaceTrusted" },
-      { "command": "rocketbrain.http.websocketSend", "title": "Send WebSocket Message", "category": "Rocketbrain", "enablement": "editorLangId == rocketbrain-http && isWorkspaceTrusted" },
-      { "command": "rocketbrain.http.websocketClose", "title": "Close WebSocket Connection", "category": "Rocketbrain", "enablement": "editorLangId == rocketbrain-http && isWorkspaceTrusted" },
-      { "command": "rocketbrain.http.environment", "title": "Select HTTP Environment", "category": "Rocketbrain", "enablement": "editorLangId == rocketbrain-http && isWorkspaceTrusted" },
-      { "command": "rocketbrain.http.saveSecret", "title": "Set HTTP Environment Secret", "category": "Rocketbrain", "enablement": "editorLangId == rocketbrain-http && isWorkspaceTrusted" },
+      { "command": "rocketbrain.http.run", "title": "Run HTTP Request", "category": "HTTP Client", "enablement": "editorLangId == rocketbrain-http && isWorkspaceTrusted" },
+      { "command": "rocketbrain.http.runAll", "title": "Run All Requests in File", "category": "HTTP Client", "enablement": "editorLangId == rocketbrain-http && isWorkspaceTrusted" },
+      { "command": "rocketbrain.http.switchEnvironment", "title": "Switch Environment", "category": "HTTP Client", "enablement": "editorLangId == rocketbrain-http && isWorkspaceTrusted" },
+      { "command": "rocketbrain.http.create", "title": "Create Request in HTTP Client", "category": "HTTP Client", "enablement": "isWorkspaceTrusted && rocketbrain.workspaceMode == intellij" },
+      { "command": "rocketbrain.http.history", "title": "Show HTTP Requests History", "category": "HTTP Client", "enablement": "isWorkspaceTrusted && rocketbrain.workspaceMode == intellij" },
+      { "command": "rocketbrain.http.copyCurl", "title": "Convert to cURL and Copy", "category": "HTTP Client", "enablement": "editorLangId == rocketbrain-http && isWorkspaceTrusted" },
+      { "command": "rocketbrain.http.move", "title": "Move HTTP Requests…", "category": "HTTP Client", "enablement": "editorLangId == rocketbrain-http && isWorkspaceTrusted" },
+      { "command": "rocketbrain.http.addEnvironment", "title": "Add Environment to Public File…", "category": "HTTP Client", "enablement": "editorLangId == rocketbrain-http && isWorkspaceTrusted" },
       { "command": "rocketbrain.openapi.inspect", "title": "Inspect OpenAPI Description", "category": "Rocketbrain", "enablement": "editorLangId == json || editorLangId == jsonc || editorLangId == yaml || editorLangId == yml" },
       { "command": "rocketbrain.openapi.createRequest", "title": "Create HTTP Request from OpenAPI", "category": "Rocketbrain", "enablement": "editorLangId == json || editorLangId == jsonc || editorLangId == yaml || editorLangId == yml" },
       { "command": "rocketbrain.openapi.createJavaClient", "title": "Create Java Client from OpenAPI", "category": "Rocketbrain", "enablement": "editorLangId == json || editorLangId == jsonc || editorLangId == yaml || editorLangId == yml" },
@@ -2899,11 +2907,6 @@
           "when": "resourceScheme == rocketbrain-object-source && resourceFilename =~ /[.]sequence[.]sql$/ && rocketbrain.mysqlConnected && isWorkspaceTrusted",
           "group": "navigation"
         },
-        {
-          "command": "rocketbrain.http.run",
-          "when": "resourceLangId == rocketbrain-http && isWorkspaceTrusted",
-          "group": "navigation"
-        },
         { "command": "rocketbrain.sql.analyze", "when": "resourceLangId == sql && !rocketbrain.profileConsole && !rocketbrain.profileDdlEditor", "group": "navigation@6" },
         { "submenu": "rocketbrain.sql.explainMenu", "when": "resourceLangId == sql && rocketbrain.sqlToolbarActiveCatalog && !rocketbrain.profileDdlEditor", "group": "navigation@7" },
         { "submenu": "rocketbrain.sql.navigationMenu", "when": "resourceLangId == sql && !rocketbrain.profileConsole && !rocketbrain.profileDdlEditor", "group": "rocketbrainSql@3" }
@@ -4176,16 +4179,8 @@
             }
           }
         },
-        "rocketbrain.http.environments": {
-          "type": "object",
-          "scope": "resource",
-          "default": {},
-          "description": "Named sets of HTTP text variables. Store credentials with Set HTTP Environment Secret.",
-          "additionalProperties": {
-            "type": "object",
-            "additionalProperties": { "type": "string" }
-          }
-        },
+        "rocketbrain.http.customMethods": { "type": "array", "items": { "type": "string", "pattern": "^[A-Z][A-Z0-9_-]*$" }, "default": [], "description": "More methods that requests of .http files may use." },
+        "rocketbrain.http.customHeaders": { "type": "array", "items": { "type": "string" }, "default": [], "description": "More names of headers that requests of .http files may use." },
         "rocketbrain.java.enabled": {
           "type": "boolean",
           "default": true,

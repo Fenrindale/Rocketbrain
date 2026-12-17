@@ -95,6 +95,14 @@ test('the menu and the keys of a row act on its configuration', browser, () => w
   await page.keyboard.press('Delete'); await page.click('.rb-dialog button:text-is("Remove")'); await settle(); assert.deepEqual(await page.evaluate(() => store().types), ['spring-boot']);
 }));
 
+test('a run stays with a configuration that is kept under another id, and the keys of the window work without its tree', browser, () => withServices({ types: ['application'], options: { byStatus: true } }, async ({ page, settle, tree, start, end }) => {
+  await start('App'); await end('App'); assert.ok((await tree()).join('|').includes('  Finished|    App'));
+  await page.evaluate(() => { services.state.configurations = services.state.configurations.map(item => item.id === 'app' ? { ...item, id: 'kept', temporary: false, folder: 'Own' } : item); made.refresh(); }); await settle();
+  assert.ok((await tree()).join('|').includes('  Finished|    Own|      App'), (await tree()).join('|'));
+  await page.evaluate(() => commands['rocketbrain.desktop.services.tree']()); await settle(); assert.equal(await page.isVisible('.rb-svc-left'), false);
+  await page.keyboard.press('Control+Shift+T'); await settle(); assert.equal(await page.isVisible('.rb-svc-left'), true); assert.ok(await page.evaluate(() => document.activeElement.closest('.rb-svc-left') !== null));
+}));
+
 test('a service opens in a tab of the window and leaves the tree while the tab is there', browser, () => withServices({ types: ['application', 'spring-boot'] }, async ({ page, texts, settle, tree, context, pick, start }) => {
   await start('Cover'); await context('Cover'); await page.click('text="Open in New Tab"'); await settle();
   assert.deepEqual([await texts('.rb-terminal-tab'), await page.isVisible('.rb-svc-left'), (await texts('.rb-svc-right .rb-dbg-service')).length], [['All Services', 'Cover'], false, 1]);

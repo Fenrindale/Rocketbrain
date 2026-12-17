@@ -68,6 +68,7 @@ async function build() {
   await esbuild.build({ entryPoints: ['src/db/worker.js'], outfile: 'dist/worker.js', bundle: true, platform: 'node', target: 'node20', external: ['sql.js/dist/sql-wasm.wasm'], sourcemap: false });
   await esbuild.build({ entryPoints: ['src/db/live/sqlite-worker.js'], outfile: 'dist/sqlite-console-worker.js', bundle: true, platform: 'node', target: 'node22', sourcemap: false });
   await esbuild.build({ entryPoints: ['src/db/sqlite-edit-worker.js'], outfile: 'dist/sqlite-edit-worker.js', bundle: true, platform: 'node', target: 'node22', sourcemap: false });
+  await esbuild.build({ entryPoints: ['src/http/script-worker.js'], outfile: 'dist/http-script-worker.js', bundle: true, platform: 'node', target: 'node22', sourcemap: false });
   fs.copyFileSync(require.resolve('sql.js/dist/sql-wasm.wasm'), 'dist/sql-wasm.wasm');
   for (const file of ['results.js', 'results.css', 'data-compare.js', 'data-compare.css']) fs.copyFileSync(path.join('src/ui', file), path.join('dist', file));
   console.log('Built extension, isolated SQL worker, WASM and results view.');

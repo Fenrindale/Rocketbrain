@@ -140,7 +140,8 @@ test('a Java file shows Project JDK is not defined, and Setup SDK lists the JDKs
   // A code editor: its container holds the banner and the editor, and layout() sets the editor's size.
   const layouts = [], focused = [];
   let size = { width: 800, height: 600 };
-  const makeEditor = (path, container) => ({ getModel: () => ({ uri: { scheme: 'file', path } }),
+  const listen = () => ({ dispose() {} });
+  const makeEditor = (path, container) => ({ getModel: () => ({ uri: { scheme: 'file', path }, getLanguageId: () => path.endsWith('.java') ? 'java' : 'sql' }), onDidChangeModelLanguage: listen, onDidChangeModelContent: listen, onMouseDown: listen,
     getContainerDomNode: () => container, getLayoutInfo: () => size,
     layout(dimension) { layouts.push([path, dimension]); if (dimension) size = dimension; },
     focus() { focused.push(path); },

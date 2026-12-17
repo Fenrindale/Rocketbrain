@@ -15,8 +15,7 @@ exports.run = async (vscode = require('vscode')) => {
   const report = path.resolve(__dirname, '../test-output', prefix + '-native-' + engine + '.json');
   const suites = {
     duckdb: () => require('./duckdb-host').runDuckDbChecks(api, vscode, checks),
-    breakpoints: () => require('./java-debug-breakpoints-host').runJavaBreakpointChecks(api, vscode, checks),
-    protocols: () => require('./api-protocols-host').runApiProtocolsChecks(api, vscode, checks)
+    breakpoints: () => require('./java-debug-breakpoints-host').runJavaBreakpointChecks(api, vscode, checks)
   };
   const selection = process.env.ROCKETBRAIN_V45_ONLY?.split(',') || Object.keys(suites);
   assert.ok(selection.length && new Set(selection).size === selection.length);

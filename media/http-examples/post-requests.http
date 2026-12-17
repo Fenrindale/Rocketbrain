@@ -1,0 +1,46 @@
+# A blank line divides the headers from the body.
+
+### JSON
+POST {{base}}/post
+Content-Type: application/json
+
+{
+  "guest": "Ada",
+  "seats": 2
+}
+
+### The body from a file beside this one
+POST {{base}}/post
+Content-Type: application/json
+
+< ./guest.json
+
+### The fields of a form; blanks and line ends around them are left out
+POST {{base}}/post
+Content-Type: application/x-www-form-urlencoded
+
+guest = Ada Lind &
+seats = 2
+
+### A form with a text and a file
+POST {{base}}/post
+Content-Type: multipart/form-data; boundary=border
+
+--border
+Content-Disposition: form-data; name="note"
+
+A table by the window
+--border
+Content-Disposition: form-data; name="list"; filename="guest.json"
+Content-Type: application/json
+
+< ./guest.json
+--border--
+
+### The answer goes into a file, too
+POST {{base}}/post
+Content-Type: text/plain
+
+hello
+
+>> answer.json

@@ -83,7 +83,7 @@ function registerBuilds(vscode, { output, backgroundTasks, quiet = 250, longest 
   async function run({ kind = 'build', work, inside, engine = true, console: written = false, whole = false, again = true }) {
     if (disposed) throw Error('The project is closing.');
     if (current) throw Error('A build is already running.');
-    const source = new vscode.CancellationTokenSource(), build = current = { id: ++number, source };
+    const source = new vscode.CancellationTokenSource(), build = current = { id: ++number, source }; build.done = new Promise(resolve => { build.end = resolve; });
     if (again) last = { kind, work, inside, engine, console: written, whole };
     const started = Date.now(), still = whole && kind === 'build' && !written && !changed;
     if (whole) changed = false;
@@ -111,7 +111,7 @@ function registerBuilds(vscode, { output, backgroundTasks, quiet = 250, longest 
       state = source.token.isCancellationRequested ? 'cancelled' : 'failed';
       if (state === 'failed') { failure = error.message; output?.appendLine('Build: ' + error.message); }
     } finally {
-      lease?.dispose(); source.dispose(); current = undefined;
+      lease?.dispose(); source.dispose(); current = undefined; build.end();
       if (whole && state !== 'succeeded') changed = true;
     }
     const files = groupProblems(problems, root());
@@ -124,11 +124,15 @@ function registerBuilds(vscode, { output, backgroundTasks, quiet = 250, longest 
   const stop = () => { if (!current) return false; current.source.cancel(); return true; };
   for (const [name, action] of [['rerun', rerun], ['stop', stop]]) subscriptions.push(vscode.commands.registerCommand('rocketbrain.java.build.' + name, action));
   return { run, rerun, stop, get running() { return Boolean(current); },
+    // Waits for the build that runs now.
+    idle: async () => { while (current) await current.done; },
     dispose() { disposed = true; stop(); for (const item of subscriptions.splice(0)) item.dispose(); } };
 }
 
 // The build before a run stands in the same window, which opens when it finds errors.
 async function buildBefore(builds, compile) {
+  // Several programs that start together are built one after the other.
+  while (builds.running) await builds.idle();
   const { state } = await builds.run({ again: false, work: async ({ token, line }) => {
     line('Compiling what has changed before the start');
     const result = await compile();

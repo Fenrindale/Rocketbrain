@@ -7,6 +7,8 @@ import type { DebugNode, DebugTree } from './rocketbrainDebugTree.js';
 import { gitButton, gitPart } from './rocketbrainGitDialogs.js';
 import type { GitDialogHost } from './rocketbrainGitDialogs.js';
 import { gitSash } from './rocketbrainGitWindow.js';
+import { createHttpResponses } from './rocketbrainHttpResponses.js';
+import type { HttpContent, HttpRunState, HttpViewer, HttpViewerOptions } from './rocketbrainHttpResponses.js';
 import { createTestRunner } from './rocketbrainTestRunner.js';
 import type { TestRunner, TestRunnerPast, TestRunnerRun } from './rocketbrainTestRunner.js';
 import type { RecordedMenuEntry } from './rocketbrainToolWindowLayouts.js';
@@ -56,6 +58,8 @@ export interface DebugWindowHost extends GitDialogHost {
 	// Whether the program belongs to the Services tool window, and the run that came to the front there.
 	service?(session: IDebugSession): boolean;
 	picked?(run: DebugRun): void;
+	// The editor an answer is read in.
+	viewer?(options: HttpViewerOptions): HttpViewer;
 	// A stored value of the Run window apart from its options, such as those of the test runner.
 	keep?(key: string, value?: string): string | null;
 }
@@ -78,11 +82,13 @@ export function readDebugOptions(raw: string | null): DebugOptions {
 	return options as unknown as DebugOptions;
 }
 interface DebugDump { id: string; title: string; rows: DebugDumpRow[]; node?: HTMLElement; redraw?(): void }
+/** What stands in place of the console, with its buttons for the row of the window. */
+export interface RunContent extends Pick<TestRunner, 'node' | 'before' | 'after' | 'moreRows' | 'refresh' | 'tools' | 'focus' | 'shown' | 'dispose'> { readonly result: string | undefined; readonly icon?: string; readonly detail?: string }
 export interface DebugRun {
 	session: IDebugSession; kind: DebugKind; name: string; order: number; ended: boolean; started: boolean; view: string; message: string; console?: DebugConsole; dumps: DebugDump[]; result?: DebugWatch; failed?: boolean;
 	threads: DebugThreadInfo[]; frames: Map<number, DebugDumpFrame[]>; info: Map<string, Promise<DebugFrameInfo | undefined>>; ticket: number; drop: (() => void)[]; all?: boolean; stopping?: boolean; paused?: boolean; actuator?: DebugActuator;
-	// A run of tests: the test runner stands in place of the console, and its id names the run in the extension.
-	tests?: TestRunner; testRun?: string;
+	// A run of tests or of HTTP requests: their own view stands in place of the console, and its id names the run in the extension.
+	tests?: RunContent; testRun?: string; httpRun?: string;
 	// Draws the buttons of the window the run stands in now.
 	touch?(): void;
 }
@@ -120,9 +126,9 @@ function createDebugActuator(document: Document, session: IDebugSession, host: D
 
 const debugJava = (session: IDebugSession) => session.configuration.type === 'rocketbrain-java';
 // A tab shows the icon of its kind of configuration; a Database Script has the database one, as in DataGrip.
-const tabIcon = (run: { session: IDebugSession; tests?: TestRunner }) => run.tests ? run.tests.result ?? 'beaker'
+const tabIcon = (run: { session: IDebugSession; tests?: RunContent }) => run.tests ? run.tests.result ?? run.tests.icon ?? 'beaker'
 	: (run.session.configuration as { rocketbrainRunWindow?: { icon?: string } }).rocketbrainRunWindow?.icon === 'database' ? 'database' : 'window';
-const testRunOf = (session: IDebugSession) => { const id = (session.configuration as { rocketbrainRunWindow?: { testRun?: unknown } }).rocketbrainRunWindow?.testRun; return typeof id === 'string' && id ? id : undefined; };
+const ownRunOf = (session: IDebugSession, name: 'testRun' | 'httpRun') => { const id = (session.configuration as { rocketbrainRunWindow?: { testRun?: unknown; httpRun?: unknown } }).rocketbrainRunWindow?.[name]; return typeof id === 'string' && id ? id : undefined; };
 const debugClock = (document: Document) => new Intl.DateTimeFormat(document.defaultView?.navigator.language, { timeStyle: 'medium' }).format(new Date());
 
 export function createDebugWindows(host: DebugWindowHost, options = readDebugOptions(host.read())) {
@@ -273,6 +279,9 @@ function createDebugSide(host: DebugWindowHost, kind: DebugKind, options: DebugO
 		act: (id: string, action: string, nodeId?: string, settings?: object) => host.run('rocketbrain.java.testRunner.act', { id, action, ...nodeId ? { nodeId } : {}, ...settings ? { settings } : {} }),
 		modify: () => host.modify(run.session), read: (key: string) => host.keep?.(key) ?? null, write: (key: string, value: string) => { host.keep?.(key, value); },
 		changed: () => run.touch?.() });
+	const httpHost = (run: DebugRun) => ({ ...testHost(run), rerun: () => fail(again(run)), viewer: (options: HttpViewerOptions) => host.viewer!(options),
+		state: (id: string) => host.run('rocketbrain.http.runState', id) as Promise<HttpRunState | undefined>, content: (id: string, number: number, format?: string) => host.run('rocketbrain.http.response', { id, number, ...format ? { format } : {} }) as Promise<HttpContent>,
+		tests: (id: string, number: number) => host.run('rocketbrain.http.tests', { id, number }) as Promise<TestRunnerRun>, act: (id: string, number: number, action: string, value?: unknown) => host.run('rocketbrain.http.act', { id, number, action, ...value === undefined ? {} : { value } }) });
 	// The buttons of the test runner stand between those of the Run window while its run is on show.
 	let placed: HTMLElement[] = [];
 	const placeTools = () => {
@@ -282,7 +291,7 @@ function createDebugSide(host: DebugWindowHost, kind: DebugKind, options: DebugO
 			if (tests) { halt.before(...tests.before); halt.after(...tests.after); }
 			placed = wanted;
 		}
-		gap.hidden = !!tests; tests?.tools();
+		gap.hidden = !!tests?.after.length; shot.hidden = exit.hidden = !!active?.httpRun; tests?.tools();
 	};
 	bar.append(...starts ? [starts.run, starts.debug] : [rerun], halt, gap, ...debugging ? [resume, pause, over, into, out, line(), points, mute] : [shot, exit], more, tabs, ...debugging ? [layout] : []);
 	const showMenu = (at: HTMLElement, name: string, rows: RecordedMenuEntry[]) => { const box = at.getBoundingClientRect(); host.menu({ x: box.left, y: box.bottom + 2 }, name, rows); };
@@ -545,7 +554,7 @@ function createDebugSide(host: DebugWindowHost, kind: DebugKind, options: DebugO
 		const run = active, live = !!run && !run.ended, thread = run && stoppedThread(run), name = run ? ` '${run.name}'` : '';
 		rerun.disabled = !run; halt.disabled = exit.disabled = !live; shot.disabled = !live || !java(); rerun.title = `Rerun${name} Ctrl+F5`; halt.title = `Stop${name} Ctrl+F2`; resume.disabled = over.disabled = into.disabled = out.disabled = !thread; pause.disabled = !live || !!thread || !threadsOf(run!).length; more.disabled = !run;
 		const muted = !model.areBreakpointsActivated(); mute.setAttribute('aria-pressed', String(muted)); mute.title = 'Mute Breakpoints';
-		if (starts) for (const other of ['run', 'debug'] as const) { const same = live && other === way, button = starts[other]; button.disabled = !run; button.className = button.className.replace(/codicon-[\w-]+/u, `codicon-${same ? 'debug-rerun' : other === 'run' ? 'play' : 'debug-alt'}`); button.title = `${same ? 'Rerun' : other === 'run' ? 'Run' : 'Debug'}${name}`; button.setAttribute('aria-label', button.title); }
+		if (starts) for (const other of ['run', 'debug'] as const) { const same = live && other === way, button = starts[other]; button.disabled = !run || other === 'debug' && !!run.httpRun; button.className = button.className.replace(/codicon-[\w-]+/u, `codicon-${same ? 'debug-rerun' : other === 'run' ? 'play' : 'debug-alt'}`); button.title = `${same ? 'Rerun' : other === 'run' ? 'Run' : 'Debug'}${name}`; button.setAttribute('aria-label', button.title); }
 	};
 	const draw = () => {
 		if (disposed) return; drawViews(); updateTools(); const run = active;
@@ -576,7 +585,8 @@ function createDebugSide(host: DebugWindowHost, kind: DebugKind, options: DebugO
 			if (old) { for (const item of old.drop) item(); runs.splice(runs.indexOf(old), 1, run); } else runs.push(run);
 			// A run configuration may keep its tool window closed, or move the focus there.
 			const place = (session.configuration as { rocketbrainRunWindow?: { activate?: boolean; focus?: boolean } }).rocketbrainRunWindow;
-			const testRun = !debugging ? testRunOf(session) : undefined;
+			const testRun = !debugging ? ownRunOf(session, 'testRun') : undefined, httpRun = !debugging && host.viewer ? ownRunOf(session, 'httpRun') : undefined;
+			if (httpRun) { run.httpRun = httpRun; const made = createHttpResponses(httpHost(run), httpRun, () => !run.ended); run.tests = made; run.drop.push(() => made.dispose()); }
 			if (testRun) { run.testRun = testRun; run.tests = createTestRunner(testHost(run), testRun, () => !run.ended); const tests = run.tests; run.drop.push(() => tests.dispose()); }
 			opened(run); select(run, !quiet && place?.activate !== false, place?.focus === true);
 		},
@@ -593,7 +603,7 @@ function createDebugSide(host: DebugWindowHost, kind: DebugKind, options: DebugO
 		// The same commands stand in the main menu.
 		act(name: 'resetFrame' | 'forceReturn' | 'throwException' | 'threadDump') { const run = active; if (!run || run.ended) return; if (name === 'threadDump') fail(dump(run)); else if (name === 'forceReturn') fail(forceReturn(run)); else if (name === 'throwException') fail(throwing(run)); else if (canReset(run)) reset(frameOf(run)); },
 		tab: tabCommand, get active() { return active; }, stop: () => active ? stop(active) : undefined, rerun: () => active ? again(active) : undefined,
-		testChanged(id: string) { for (const run of runs) if (run.testRun === id) run.tests?.refresh(); }, stopRun: stop,
+		testChanged(id: string) { for (const run of runs) if (run.testRun === id || run.httpRun === id) run.tests?.refresh(); }, stopRun: stop,
 		attach(body: HTMLElement | undefined) { if (!body || node.parentElement === body) return; body.classList.add('rb-dbg-body'); body.append(node); draw(); },
 		header(button: HTMLButtonElement, shown: boolean) {
 			const title = button.parentElement; if (!shown || !title) { if (holder === button) { strip?.remove(); strip = holder = undefined; title?.parentElement?.classList.remove('rb-terminal-header'); } return; }

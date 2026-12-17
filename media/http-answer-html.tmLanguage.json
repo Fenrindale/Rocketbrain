@@ -1,0 +1,16 @@
+{
+  "name": "HTTP answer (HTML)",
+  "scopeName": "source.rocketbrain-answer-html",
+  "patterns": [
+    {
+      "begin": "^(?=\\s*<)",
+      "while": "^(?!Response file saved\\.$|Response code: \\d)",
+      "contentName": "meta.embedded.block.html",
+      "patterns": [
+        {
+          "include": "text.html.basic"
+        }
+      ]
+    }
+  ]
+}

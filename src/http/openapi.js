@@ -246,29 +246,20 @@ function analyzeOpenApi(text,{format='json',sourceId='entry',loadReference}={}) 
   return {version:legacy?document.swagger:document.openapi,title,operations,diagnostics};
 }
 
+// One operation as a request of a .http file. A parameter is a variable with its name; the address starts with the first server of
+// the description, or with a variable when there is none.
 function requestTemplate(operation, baseVariable='baseUrl') {
-  if (!token.test(baseVariable)||baseVariable.startsWith('secret.')) throw Error('Choose an ordinary HTTP base URL variable.');
+  if (!token.test(baseVariable)) throw Error('Choose an ordinary HTTP base URL variable.');
   if (operation.requestBody?.required&&!operation.requestBody.json) throw Error('This operation requires a body outside the JSON request generator.');
-  const header=operation.parameters.filter(item=>item.required&&item.in==='header');
-  const illegal=new Set(['host','content-length','connection','transfer-encoding','expect','upgrade']);
-  if (header.some(item=>illegal.has(item.name.toLowerCase()))) throw Error('This operation requires a controlled HTTP header.');
-  const variables=new Set([baseVariable]);
-  let url='{{'+baseVariable+'}}'+operation.path.replace(/\{([^{}]+)\}/g,(_,name)=>{
-    const key='path_'+name;
-    variables.add(key);
-    return '{{'+key+'}}';
-  });
-  const query=operation.parameters.filter(item=>item.required&&item.in==='query');
-  for (const item of query) variables.add('query_'+item.name);
-  if (query.length) url+='?'+query.map(item=>encodeURIComponent(item.name)+'={{query_'+item.name+'}}').join('&');
-  for (const item of header) variables.add('header_'+item.name);
-  const settings=[...variables].map(name=>'# Provide @'+name+' using a literal value or the HTTP environment.');
-  if (operation.security) settings.push('# Review the declared security requirements and add any authorization headers.');
-  const cookies=operation.parameters.filter(item=>item.required&&item.in==='cookie');
-  if (cookies.length) settings.push('# Add Cookie values for '+cookies.map(item=>item.name).join(', ')+'.');
-  const success=operation.statuses.find(value=>/^2\d\d$/.test(value));
-  if (success) settings.push('# @expect status '+success);
-  const lines=[...settings,operation.method+' '+url,...header.map(item=>item.name+': {{header_'+item.name+'}}')];
+  const required=place=>operation.parameters.filter(item=>item.required&&item.in===place), variable=name=>'{{'+name.replace(/[^\w$-]/gu,'_')+'}}';
+  const server=(operation.servers??[]).find(url=>/^https?:\/\/[^{}\s]+$/iu.test(url)), base=server?server.replace(/\/+$/u,''):'{{'+baseVariable+'}}';
+  let url=base+operation.path.replace(/\{([^{}]+)\}/g,(_,name)=>variable(name));
+  const query=required('query'), cookies=required('cookie');
+  if (query.length) url+='?'+query.map(item=>encodeURIComponent(item.name)+'='+variable(item.name)).join('&');
+  const lines=['### '+((operation.summary||operation.id||operation.key).replace(/\s+/gu,' ').trim())];
+  if (operation.security) lines.push('# The description asks for authorization here.');
+  lines.push(operation.method+' '+url,...required('header').map(item=>item.name+': '+variable(item.name)));
+  if (cookies.length) lines.push('Cookie: '+cookies.map(item=>item.name+'='+variable(item.name)).join('; '));
   if (operation.requestBody?.json&&!['GET','HEAD'].includes(operation.method)) {
     const example=operation.requestBody.example;
     lines.push('Content-Type: application/json','',JSON.stringify(example===undefined?{}:example,null,2));

@@ -18,7 +18,6 @@ exports.run = async (vscode = require('vscode')) => {
   const checks=[],details={},failures=[];
   const groups={
     javaEnhancedIteration:()=>require('./java-enhanced-iteration-host').runJavaEnhancedIterationChecks(api,vscode,checks),
-    httpBodyFile:()=>require('./http-body-file-host').runHttpBodyFileChecks(api,vscode,checks),
     postgreSqlEstimatedPlan:()=>require('./postgresql-plan-host').runPostgreSqlPlanChecks(api,vscode,checks),
     sshCredentials:()=>require('./ssh-credential-host').runSshCredentialChecks(api,vscode,checks)
   };

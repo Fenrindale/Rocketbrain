@@ -19,7 +19,6 @@ exports.run = async (vscode = require('vscode')) => {
   const groups={
     springGradleCatalog:()=>require('./spring-gradle-catalog-host').runSpringGradleCatalogChecks(api,vscode,checks),
     mongoAggregation:()=>require('./mongodb-aggregation-host').runMongoAggregationChecks(api,vscode,checks),
-    httpOAuth:()=>require('./http-oauth-host').runHttpOAuthChecks(api,vscode,checks),
     sqlReturning:()=>require('./sql-returning-host').runSqlReturningChecks(api,vscode,checks)
   };
   const names=process.env.ROCKETBRAIN_V100_ONLY?.split(',') || Object.keys(groups);

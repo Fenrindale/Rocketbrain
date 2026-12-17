@@ -19,8 +19,7 @@ exports.run = async (vscode = require('vscode')) => {
   const groups={
     feignContractTrace:()=>require('./spring-feign-contract-host').runFeignContractChecks(api,vscode,checks),
     sqlWindowChecks:()=>require('./sql-window-checks-host').runSqlWindowChecks(api,vscode,checks),
-    sqlContextFixes:()=>require('./sql-context-fix-host').runSqlContextFixChecks(api,vscode,checks),
-    openApiYamlReferences:()=>require('./openapi-yaml-host').runOpenApiYamlChecks(api,vscode,checks)
+    sqlContextFixes:()=>require('./sql-context-fix-host').runSqlContextFixChecks(api,vscode,checks)
   };
   const names=process.env.ROCKETBRAIN_V86_ONLY?.split(',') || Object.keys(groups);
   assert.ok(names.length && names.every(name=>Object.hasOwn(groups,name)) && new Set(names).size===names.length);

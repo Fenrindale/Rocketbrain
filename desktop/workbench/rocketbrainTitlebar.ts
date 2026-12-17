@@ -98,6 +98,7 @@ import { connectFind } from './rocketbrainFindConnect.js';
 import { connectBuild } from './rocketbrainBuildWindow.js';
 import { connectHierarchy } from './rocketbrainHierarchyWindow.js';
 import { connectCoverage } from './rocketbrainCoverageConnect.js';
+import { connectHttp } from './rocketbrainHttpConnect.js';
 import { connectRefactoring } from './rocketbrainRefactoring.js';
 import { connectLiveTemplates } from './rocketbrainLiveTemplates.js';
 import { connectMacros } from './rocketbrainMacros.js';
@@ -2784,6 +2785,8 @@ class RocketbrainWorkbench {
 		this.disposables.add(this.covering); nameCoverageRows(() => this.covering.suites);
 		this.disposables.add(connectLiveTemplates({ root: this.root, save: seed => this.saveAsLiveTemplate(seed), run: (command, ...args) => this.commands.executeCommand(command, ...args), say: error => void this.notifications.error(error instanceof Error ? error : String(error)) }));
 		this.disposables.add(connectRefactoring({ root: this.root, dialogs: Object.assign(this.fileActionsHost(), { focusBack: (previous: HTMLElement | null) => this.focusBack(previous) }), run: (command, ...args) => this.commands.executeCommand(command, ...args), say: error => void this.notifications.error(error as Error) }));
+		this.disposables.add(this.requests = connectHttp(Object.assign(this.fileActionsHost(), { focusBack: (previous: HTMLElement | null) => this.focusBack(previous), mode: () => this.currentMode(), editors: () => this.plainEditors(), service: this.editors, configuration: this.configuration, run: <T>(command: string, ...args: unknown[]) => this.commands.executeCommand<T>(command, ...args), say: (error: unknown) => void this.notifications.error(error as Error),
+			menu: (point: { x: number; y: number }, label: string, entries: RecordedMenuEntry[]) => { this.closeToolWindowMenu?.(); this.closeToolWindowMenu = showRecordedMenu(this.root, point, label, entries); } })));
 		const macroSign = { entry: undefined as { dispose(): void } | undefined };
 		this.disposables.add(connectMacros({ root: this.root, dialogs: Object.assign(this.fileActionsHost(), { focusBack: (previous: HTMLElement | null) => this.focusBack(previous) }), run: (command, ...args) => this.commands.executeCommand(command, ...args), say: (severity, message) => void this.notifications.notify({ severity, message }),
 			menu: (point, label, entries) => { this.closeToolWindowMenu?.(); this.closeToolWindowMenu = showRecordedMenu(this.root, point, label, entries); },
@@ -2827,7 +2830,7 @@ class RocketbrainWorkbench {
 		this.disposables.add(this.services);
 		this.updateToolWindowHeaders();
 		this.disposables.add(this.context.onDidChangeContext(event => {
-			if (event.affectsSome(modeStateKeys)) this.codeVision.refresh();
+			if (event.affectsSome(modeStateKeys)) { this.codeVision.refresh(); this.requests?.refresh(); }
 			if (event.affectsSome(fileColorStateKeys)) this.fileColors.refresh();
 			if (event.affectsSome(editorBannerStateKeys)) this.updateEditorBanners();
 			if (event.affectsSome(viewingModeStateKeys)) this.updateViewingModeMenu();
@@ -7198,6 +7201,7 @@ class RocketbrainWorkbench {
 	}
 	private closeRecentFiles: (() => void) | undefined;
 	private building!: ReturnType<typeof connectBuild>; // The Build tool window (rocketbrainBuildWindow.ts).
+	private requests?: ReturnType<typeof connectHttp>; // The HTTP Client over its files (rocketbrainHttpConnect.ts).
 	private covering!: ReturnType<typeof connectCoverage>; // Run with Coverage (rocketbrainCoverageConnect.ts).
 	private hierarchies!: ReturnType<typeof connectHierarchy>; // The Hierarchy tool window (rocketbrainHierarchyWindow.ts).
 	private finding!: ReturnType<typeof connectFind>; // Find in Files and the Find tool window (rocketbrainFindConnect.ts).

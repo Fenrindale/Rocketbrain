@@ -93,7 +93,7 @@ async function verifyArchive(archive, vsceManifest) {
   const requiredPayloads = [
     'package.json', 'README.md', 'NOTICE.txt', 'THIRD-PARTY-LICENSES.txt',
     'dist/java-quality-gate.js', 'dist/ide-mcp-server.js',
-    'dist/extension.js', 'dist/engine-install-worker.js', 'dist/worker.js', 'dist/sqlite-edit-worker.js', 'dist/sqlite-console-worker.js', 'dist/sql-wasm.wasm', 'dist/results.js', 'dist/results.css', 'dist/data-compare.js', 'dist/data-compare.css',
+    'dist/extension.js', 'dist/engine-install-worker.js', 'dist/worker.js', 'dist/sqlite-edit-worker.js', 'dist/sqlite-console-worker.js', 'dist/http-script-worker.js', 'dist/sql-wasm.wasm', 'dist/results.js', 'dist/results.css', 'dist/data-compare.js', 'dist/data-compare.css',
     'dist/java-async/TaskTrace.java',
     'dist/spring-registration/RegistrationTrace.java',
     'dist/spring-registration/BootServletRegistrationTrace.java',
@@ -114,6 +114,8 @@ async function verifyArchive(archive, vsceManifest) {
     'dist/java-debug/KmpClassLines.java',
     'dist/java-debug/KotlinLineBreakpoints.java',
     'themes/rocketbrain-dark.json', 'media/rocketbrain.svg', 'media/duckdb.tmLanguage.json', 'media/sqlite.tmLanguage.json', 'media/jdbc.tmLanguage.json', 'media/scala.tmLanguage.json', 'media/jpql.tmLanguage.json', 'media/java-regex.tmLanguage.json',
+    'media/http.tmLanguage.json', 'media/http-answer-json.tmLanguage.json', 'media/http-answer-xml.tmLanguage.json', 'media/http-answer-html.tmLanguage.json', 'media/http-language-configuration.json',
+    'media/http-examples/get-requests.http', 'media/http-examples/graphql-requests.http', 'media/http-examples/guest.json', 'media/http-examples/http-client.env.json', 'media/http-examples/post-requests.http', 'media/http-examples/requests-with-authorization.http', 'media/http-examples/requests-with-include.http', 'media/http-examples/requests-with-loop.http', 'media/http-examples/requests-with-tests.http', 'media/http-examples/response-presentations.http', 'media/http-examples/websocket-requests.http', 'media/http-examples/whats-new.http',
   ];
   const allowed = new Set(['[content_types].xml', 'extension.vsixmanifest', ...requiredPayloads.map((file) => `extension/${file.toLowerCase()}`)]);
   const seen = new Set();

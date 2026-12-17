@@ -16,7 +16,7 @@ import type { RecordedMenuEntry } from './rocketbrainToolWindowLayouts.js';
 export type ServiceState = 'running' | 'failed' | 'finished';
 /** One run of a configuration: `order` tells several of them apart. */
 export interface ServiceRun {
-	readonly id: string; readonly order: number; readonly state: ServiceState;
+	readonly id: string; readonly order: number; readonly state: ServiceState; readonly detail?: string;
 	show(box: HTMLElement): void; focus(): void; stop(): void; start(debug: boolean): void; clear(): void; drop(): void;
 }
 export interface ServicesHost extends GitDialogHost {
@@ -62,7 +62,7 @@ export function serviceRows(state: RunWidgetState, runs: readonly ServiceRun[], 
 		return own.map((run, index) => ({ item, run, state: run.state, key: index ? `item:${item.id}:${run.order}` : `item:${item.id}` }));
 	}).filter(entry => store[entry.state]);
 	const items = (list: readonly Entry[]) => [...new Set(list.map(entry => entry.item))], data = (node: ServiceNode) => node;
-	const leaf = ({ item, run, key }: Entry): GitTreeRow => ({ key, text: item.name, icon: `${serviceIcon(item.type)}${run?.state === 'running' ? ' rb-dbg-live' : ''}${item.temporary ? ' rb-faint' : ''}`, className: run ? 'rb-svc-ran' : '', data: data({ items: [item], item, run }) });
+	const leaf = ({ item, run, key }: Entry): GitTreeRow => ({ key, text: item.name, icon: `${serviceIcon(item.type)}${run?.state === 'running' ? ' rb-dbg-live' : ''}${item.temporary ? ' rb-faint' : ''}`, className: run ? 'rb-svc-ran' : '', detail: run?.detail || undefined, data: data({ items: [item], item, run }) });
 	const folders = (list: Entry[], at: string): GitTreeRow[] => {
 		const names = [...new Set(list.flatMap(entry => entry.item.folder || []))];
 		return [...names.map((name): GitTreeRow => { const inside = list.filter(entry => entry.item.folder === name); return { key: `folder:${at}:${name}`, text: name, icon: 'folder', rows: inside.map(leaf), data: data({ items: items(inside) }) }; }), ...list.filter(entry => !entry.item.folder).map(leaf)];
@@ -107,7 +107,7 @@ export function createServicesWindow(host: ServicesHost) {
 	const nodes = () => tree.picked().map(row => row.data as ServiceNode), items = (list = nodes()) => [...new Set(list.flatMap(each => each.items))];
 	const runs = (list: readonly RunWidgetConfiguration[]) => { const ids = new Set(list.map(item => item.id)); return host.runs().filter(run => ids.has(run.id)); };
 	const of = (list: readonly ServiceNode[]) => list.length === 1 && list[0].run ? [list[0].run] : runs(items([...list]));
-	const toggle = (name: ServicesFlag) => { store[name] = !store[name]; save(); draw(); };
+	const toggle = (name: ServicesFlag) => { store[name] = !store[name]; save(); draw(); if (name === 'tree' && node.isConnected) (left.hidden ? node : tree.node).focus(); };
 
 	// What can be done with the chosen rows.
 	const start = (list: readonly RunWidgetConfiguration[], debug: boolean) => { for (const item of list) if (!debug || serviceDebugs.has(item.type)) fail(host.run('rocketbrain.java.runWidget.run', { id: item.id, debug })); };
@@ -176,6 +176,8 @@ export function createServicesWindow(host: ServicesHost) {
 	const tree = createGitTree(document, { label: 'Services', many: true, closed, openAny: false, select: () => { if (!drawing) content(); }, key: keys, menu: (rows, point) => host.menu(point, 'Services', menu(rows)),
 		open: row => { const { item } = row.data as ServiceNode; if (item) if (store.twice) start([item], false); else source(item); } });
 	let drawing = false;
+	// The keys of the window itself also work beside the tree, and while it is hidden.
+	node.tabIndex = -1; node.addEventListener('keydown', event => { if (!event.defaultPrevented && ['KeyT', 'Insert'].includes(event.code) && (event.altKey || event.shiftKey) && keys(event)) { event.preventDefault(); event.stopPropagation(); } });
 	tree.node.addEventListener('click', event => { if (store.single && event.button === 0 && !event.ctrlKey && !event.shiftKey) source(nodes()[0]?.item); });
 	// A row that is dropped on the title opens in a tab.
 	tree.node.addEventListener('pointerdown', from => {
@@ -268,13 +270,15 @@ export interface ServicesWorkbench extends Omit<ServicesHost, 'runs' | 'sorted'>
 }
 export function connectServices(workbench: ServicesWorkbench) {
 	const kinds = ['services', 'servicesDebug'] as const, made = new WeakMap<DebugRun, ServiceRun>(), codes = new WeakMap<DebugRun, number | undefined>(), drops: { dispose(): void }[] = [];
-	const idOf = (run: DebugRun) => debugOwner(run.session) ?? workbench.state().configurations.find(item => item.name === run.session.configuration.name)?.id ?? '';
+	// A configuration that was kept after its run has another id; its name tells it.
+	const idOf = (run: DebugRun) => { const { configurations } = workbench.state(), owner = debugOwner(run.session); return configurations.some(item => item.id === owner) ? owner! : configurations.find(item => item.name === run.session.configuration.name)?.id ?? owner ?? ''; };
 	const side = (run: DebugRun) => workbench.windows()!.side(run.kind);
 	const runOf = (run: DebugRun): ServiceRun => {
 		let item = made.get(run);
 		if (!item) made.set(run, item = {
 			get id() { return idOf(run); }, order: run.order,
 			get state() { if (!run.ended) return 'running'; if (codes.get(run) === undefined) codes.set(run, debugExit(run.session)); return codes.get(run) && !run.stopping ? 'failed' : 'finished'; },
+			get detail() { return run.tests?.detail; },
 			show(box) { const own = side(run); own.pick(run); if (own.node.parentElement !== box || box.childElementCount !== 1) { box.replaceChildren(own.node); own.shown(); } },
 			focus: () => side(run).focus(), stop: () => void side(run).stopRun(run).catch(workbench.say), start: debug => { side(run).pick(run); side(run).start(debug ? 'debug' : 'run')(); },
 			clear: () => side(run).clear(run), drop: () => side(run).remove(run),

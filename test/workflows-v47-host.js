@@ -14,7 +14,6 @@ exports.run=async(vscode=require('vscode'))=>{
   assert.match(prefix,/^v0\.47(?:-[a-z0-9-]+)?$/);
   const api=await extension.activate(),checks=[],details={};
   const suites={
-    grpc:()=>require('./grpc-client-host').runGrpcChecks(api,vscode,checks),
     jdbc:()=>require('./jdbc-host').runJdbcChecks(api,vscode,checks),
     security:()=>require('./spring-security-host').runSpringSecurityChecks(api,vscode,checks)
   };

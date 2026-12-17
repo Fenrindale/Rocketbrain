@@ -2,7 +2,7 @@
 
 // Editor > General > Breadcrumbs as in IntelliJ IDEA and DataGrip: the breadcrumbs row shows only in editors whose language is
 // checked on that page (none is by default), and it sits under the editor while Bottom is chosen. A row that holds the SQL
-// console toolbar or the DDL toolbar stays above the editor whatever is chosen. Applied after db-ddl-toolbar-row.cjs.
+// console toolbar, the HTTP request toolbar (34 px high) or the DDL toolbar stays above the editor whatever is chosen. Applied after db-ddl-toolbar-row.cjs.
 
 const { sourcePath, sourceSha256, patchSource: patchDdlRowSource } = require('./db-ddl-toolbar-row.cjs');
 
@@ -26,14 +26,14 @@ function patchBody(original) {
     '\tprivate visible = false;',
     '\tprivate rbBreadcrumbsHome: HTMLElement | undefined;',
     '\tprivate rbConfiguration: IConfigurationService | undefined;',
-    '\tprivate rbConsoleRow = false;',
+    '\tprivate rbConsoleRow = 0;',
     '\tprivate rbWatched: unknown;',
     '\tprivate readonly rbEditor = this._register(new MutableDisposable<DisposableStore>());',
     '',
   ].join('\n'));
   text = replaceOnce(text,
     '\t\treturn this.breadcrumbsControl?.isHidden() === false ? BreadcrumbsControl.HEIGHT : 0;',
-    '\t\treturn this.breadcrumbsVisible ? BreadcrumbsControl.HEIGHT : 0;');
+    '\t\treturn this.rbConsoleRow || (this.breadcrumbsVisible ? BreadcrumbsControl.HEIGHT : 0);');
   text = replaceOnce(text, '\t\t\tthis.updateBreadcrumbsVisibility(false);\n\t\t}\n', [
     '\t\t\tthis.rbBreadcrumbsHome = breadcrumbsParent;',
     '\t\t\tthis.rbConfiguration = this.instantiationService.invokeFunction(accessor => accessor.get(IConfigurationService));',
@@ -41,10 +41,10 @@ function patchBody(original) {
     '\t\t\tthis._register(this.groupView.onDidActiveEditorChange(() => { this.rbWatchEditor(); this.rbRefresh(); }));',
     '\t\t\tconst rbRow = this.breadcrumbsContainer;',
     '\t\t\tconst rbRows = new MutationObserver(() => {',
-    "\t\t\t\tconst held = rbRow.classList.contains('rb-sql-console-host');",
+    "\t\t\t\tconst held = !rbRow.classList.contains('rb-sql-console-host') ? 0 : rbRow.classList.contains('rb-http-host') ? 34 : BreadcrumbsControl.HEIGHT;",
     '\t\t\t\tif (held !== this.rbConsoleRow) {',
     '\t\t\t\t\tthis.rbConsoleRow = held;',
-    '\t\t\t\t\tthis.rbRefresh();',
+    '\t\t\t\t\tthis.updateBreadcrumbsVisibility(true);',
     '\t\t\t\t}',
     '\t\t\t});',
     "\t\t\trbRows.observe(rbRow, { attributes: true, attributeFilter: ['class'] });",
@@ -66,7 +66,7 @@ function patchBody(original) {
     '\t\tthis.updateVisibility(relayout);',
     '\t}',
   ].join('\n'), [
-    '\t// The row shows for the SQL console toolbar, or with breadcrumbs for an editor whose language is checked.',
+    '\t// The row shows for the toolbar of an SQL console or of HTTP requests, or with breadcrumbs for an editor whose language is checked.',
     '\tprivate rbRowShown(): boolean {',
     '\t\tif (this.rbConsoleRow) {',
     '\t\t\treturn true;',

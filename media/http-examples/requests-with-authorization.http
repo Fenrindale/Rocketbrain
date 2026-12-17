@@ -1,0 +1,16 @@
+# Names and passwords belong into http-client.private.env.json, which is not shared.
+
+### Basic: the name and the password are encoded when the request is sent
+GET {{base}}/basic-auth/ada/window
+Authorization: Basic ada window
+
+### Digest: the client answers the question of the server
+GET {{base}}/digest-auth/auth/ada/window
+Authorization: Digest ada window
+
+### A token as it is
+GET {{base}}/bearer
+Authorization: Bearer {{$random.alphanumeric(24)}}
+
+# With a configuration under Security > Auth of the environment the token is fetched when it is needed:
+# Authorization: Bearer {{$auth.token("main")}}

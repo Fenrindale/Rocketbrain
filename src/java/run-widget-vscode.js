@@ -89,8 +89,9 @@ function registerRunWidget(vscode, { store, runner, workbench, selection, launch
   async function source(id) {
     find(id);
     const { type, values } = store.get(id), root = store.root(), at = (...parts) => parts.at(-1) && path.resolve(root ?? '', ...parts.filter(Boolean));
-    const file = { jar: () => '', shell: () => values.scriptKind === 'file' && at(values.script), npm: () => at(values.packageJson), 'database-script': () => values.scriptMode === 'files' && at(values.files[0]),
+    const file = { jar: () => '', shell: () => values.scriptKind === 'file' && at(values.script), npm: () => at(values.packageJson), 'database-script': () => values.scriptMode === 'files' && at(values.files[0]), http: () => at(values.file),
       maven: () => at(values.workingDirectory, 'pom.xml'), gradle: () => [at(values.workingDirectory, 'build.gradle'), at(values.workingDirectory, 'build.gradle.kts')].find(item => fs.existsSync(item)) }[type]?.();
+    if (type === 'http' && values.runType === 'one' && file && fs.existsSync(file)) return vscode.commands.executeCommand('rocketbrain.http.show', { file, request: values.request, index: values.index });
     if (file && fs.existsSync(file)) { await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(vscode.Uri.file(file)), { preview: true }); return true; }
     const name = values.mainClass || ['class', 'method'].includes(values.testKind) && values.className;
     return name ? await vscode.commands.executeCommand('rocketbrain.java.debugWindow.openType', name) === true : false;

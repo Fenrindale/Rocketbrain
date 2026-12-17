@@ -35,6 +35,19 @@ function fixture(t, { trusted = () => true } = {}) {
 const row = (type, name, values = {}, more = {}) => ({ type, name, folder: '', values: { ...Model.defaults(type), ...values }, ...more });
 const write = (root, name, text) => { const file = path.join(root, name); fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, text); return file; };
 
+test('an HTTP Request is kept as IntelliJ IDEA keeps it, in its file and after a run from the editor', async t => {
+  const told = change => Model.problem('http', 'One', { ...Model.defaults('http'), ...change }, { exists: file => file === 'D:/p/a.http' });
+  assert.deepEqual([told({}), told({ file: 'D:/p/b.http' }), told({ file: 'D:/p/a.http', runType: 'one' }), told({ file: 'D:/p/a.http' }), told({ file: 'D:/p/a.http', runType: 'one', request: 'list' })], ['Choose a file with requests.', 'There is no file D:/p/b.http.', 'Choose a request.', '', '']);
+  const f = fixture(t), at = { root: f.root, projects: [f.project], configurations: [] }, file = path.join(f.root, 'api', 'a.http');
+  const text = '<component name="ProjectRunConfigurationManager"><configuration default="false" name="a | list" type="HttpClient.HttpRequestRunConfigurationType" factoryName="HTTP Request" nameIsGenerated="true" environment="dev" index="2" path="$PROJECT_DIR$/api/a.http" requestIdentifier="list" runType="Run single request"><method v="2" /></configuration></component>';
+  const [read] = Xml.readFile(text, at).rows; assert.deepEqual([read.type, read.name, path.normalize(read.values.file), read.values.runType, read.values.request, read.values.index, read.values.environment], ['http', 'a | list', file, 'one', 'list', '2', 'dev']);
+  // What is not known here stays; all requests of a file need neither a name nor a place.
+  const all = Xml.writeFile({ ...read, values: { ...read.values, runType: 'all', environment: '' } }, at, text); assert.match(all, /nameIsGenerated="true"/u); assert.match(all, /runType="Run all in file"/u); assert.match(all, /path="\$PROJECT_DIR\$\/api\/a\.http"/u); assert.doesNotMatch(all, /environment=|index=|requestIdentifier=/u);
+  // A run from the editor is kept for a while, once for each request.
+  const run = (name, values) => f.temporary.record({ type: 'http', name, values: { ...Model.defaults('http'), file, ...values } }), first = await run('a | list', { runType: 'one', request: 'list', environment: 'dev' }); await run('a', { runType: 'all' }); const again = await run('a | list', { runType: 'one', request: 'list', environment: 'prod' });
+  assert.equal(again.id, first.id); const rows = f.store.list().filter(item => item.type === 'http'); assert.deepEqual(rows.map(item => [item.name, item.temporary, item.values.runType, item.values.environment]), [['a', true, 'all', ''], ['a | list', true, 'one', 'prod']]);
+});
+
 test('a configuration keeps only what its kind has, and says what keeps it from running', () => {
   const values = Model.shape('application', { mainClass: 'demo.App', vmArgs: 7, shorten: 'other', env: { A: '1', '': 'x', 'B=': 'y', C: 3 }, steps: [{ kind: 'build', extra: 1 }, { kind: 'format' }], host: 'x', allowMultiple: 'yes' });
   assert.deepEqual([values.mainClass, values.vmArgs, values.shorten, values.env, values.steps, values.host, values.allowMultiple], ['demo.App', '', '', { A: '1' }, [{ kind: 'build' }], undefined, false]);

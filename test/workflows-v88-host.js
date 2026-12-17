@@ -18,7 +18,6 @@ exports.run = async (vscode = require('vscode')) => {
   const checks=[],details={},failures=[];
   const groups={
     javaEmbeddedLanguages:()=>require('./java-embedded-language-host').runJavaEmbeddedLanguageChecks(api,vscode,checks),
-    openApiSchemas:()=>require('./openapi-schemas-host').runOpenApiSchemaChecks(api,vscode,checks),
     functionalIndexes:()=>require('./functional-index-host').runFunctionalIndexChecks(api,vscode,checks),
     eventDeployment:()=>require('./event-deployment-host').runEventDeploymentChecks(api,vscode,checks)
   };

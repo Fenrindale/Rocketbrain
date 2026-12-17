@@ -35,6 +35,10 @@ const contextLines = { key: 'diffEditor.hideUnchangedRegions.contextLineCount', 
 	read: (value: unknown) => { const lines = Number(value) || 0; const at = contextLineSteps.findIndex(step => lines <= step); return at < 0 ? 3 : at; },
 	write: (step: number) => contextLineSteps[step] };
 
+// Tools > HTTP Client: the methods a request may have besides the usual ones.
+const httpMethods = { key: 'rocketbrain.http.customMethods', read: (value: unknown) => Array.isArray(value) ? value.join(', ') : '',
+	write: (text: string) => [...new Set(text.toUpperCase().split(/[\s,;]+/u).filter(name => /^[A-Z][A-Z0-9_-]*$/u.test(name)))] };
+
 // The browser links open in: Code OSS takes a browser's name or path, or nothing for the system's own.
 export const externalBrowserKey = 'workbench.externalBrowser';
 const firstBrowser = 'chrome';
@@ -588,7 +592,7 @@ export const recordedSettingsPages: readonly RecordedPage[] = [
 		{ kind: 'box', text: 'Show notifications on new lessons', top: 76, left: -4, checked: true },
 	] },
 	{ path: 'Tools > HTTP Client', mode: 'java', height: 200, rows: w => [
-		{ kind: 'field', text: 'Custom HTTP methods:', nameLeft: 0, top: -1, at: 131, width: w - 131, nameDy: 8, icons: ['screen-full'] },
+		{ kind: 'field', text: 'Custom HTTP methods:', nameLeft: 0, top: -1, at: 131, width: w - 131, nameDy: 8, icons: ['screen-full'], setting: httpMethods },
 		{ kind: 'comment', text: 'More methods, separated by commas', top: 36, left: 134, width: w - 134 },
 	] },
 	{ path: 'Tools > Qodana', mode: 'java', height: 589, rows: w => [
@@ -1609,6 +1613,7 @@ export const recordedPageSettings: Readonly<Record<string, readonly { key: strin
 	'Build, Execution, Deployment > Debugger > Stepping': [{ key: stepFiltersKey, label: 'Do not step into the classes' }],
 	'Tools > Debugger': [{ key: 'debug.openDebug', label: 'Show debug window on breakpoint' }, { key: 'debug.focusWindowOnBreak', label: 'Focus application on breakpoint' }],
 	'Tools > Debugger > Data Views': [{ key: 'debug.inlineValues', label: 'Show values inline' }],
+	'Tools > HTTP Client': [{ key: httpMethods.key, label: 'Custom HTTP methods' }],
 	'Tools > Diff & Merge': [{ key: contextLines.key, label: 'Context lines' }],
 	'Tools > Web Browsers and Preview': [{ key: externalBrowserKey, label: 'Default Browser' }],
 	'Languages & Frameworks > Markdown': markdownSettings, 'Languages > Markdown': markdownSettings,

@@ -1,0 +1,13 @@
+# Requests in this version of Rocketbrain
+#
+# Add, run and read HTTP, GraphQL, WebSocket and gRPC requests in one file.
+# The bar above the text adds a request, opens the log, runs the whole file and chooses the environment.
+
+### A value that is made anew for each request
+GET {{base}}/anything/{{$uuid}}?sent={{$isoTimestamp}}
+
+### The same request for each element of a list in the environment
+GET {{base}}/anything?color={{colors}}
+
+### A request of this file, run with another value
+run #A value that is made anew for each request

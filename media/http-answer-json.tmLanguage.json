@@ -1,0 +1,16 @@
+{
+  "name": "HTTP answer (JSON)",
+  "scopeName": "source.rocketbrain-answer-json",
+  "patterns": [
+    {
+      "begin": "^(?=\\s*(?:[\\{\\[\"\\d-]|(?:true|false|null)\\b))",
+      "while": "^(?!Response file saved\\.$|Response code: \\d)",
+      "contentName": "meta.embedded.block.json",
+      "patterns": [
+        {
+          "include": "source.json"
+        }
+      ]
+    }
+  ]
+}

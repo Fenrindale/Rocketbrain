@@ -56,6 +56,8 @@ test('one build at a time, which can be stopped and run again', async t => {
   const again = r.commands.get('rocketbrain.java.build.rerun')(); await new Promise(resolve => setImmediate(resolve)); release(); assert.equal((await again).state, 'succeeded');
   assert.equal(runs.length, 2); assert.deepEqual(r.told.filter(event => event.type === 'start').map(event => event.kind), ['rebuild', 'rebuild']);
   // The build before a run is not the one that is run again.
+  let now = 0, most = 0; const compile = async () => { most = Math.max(most, ++now); await new Promise(resolve => setImmediate(resolve)); now--; return 1; };
+  assert.deepEqual([await Promise.all([1, 2, 3].map(() => buildBefore(r.builds, compile))), most], [[true, true, true], 1], 'programs that start together are built one after the other');
   assert.equal(await buildBefore(r.builds, async () => 1), true); assert.equal(await buildBefore(r.builds, async () => 2), false);
   const last = r.builds.rerun(); await new Promise(resolve => setImmediate(resolve)); release(); await last; assert.equal(runs.length, 3);
 });

@@ -145,10 +145,7 @@ function registerOpenApiTools(context,vscode) {
   async function create() {
     const operation=await choose();
     if (!operation)return;
-    const content=requestTemplate(operation);
-    const document=await vscode.workspace.openTextDocument({language:'rocketbrain-http',content});
-    await vscode.window.showTextDocument(document,{preview:false});
-    return document;
+    return vscode.commands.executeCommand('rocketbrain.http.generate',requestTemplate(operation));
   }
   async function generateJava(label,defaultClass,generator) {
     const className=await vscode.window.showInputBox({title:label+' Class',value:defaultClass});

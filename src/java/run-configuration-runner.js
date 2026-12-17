@@ -20,7 +20,7 @@ const fail = message => Object.assign(Error(message), { code: 'ROCKETBRAIN_RUN_C
 const java = process.platform === 'win32' ? 'java.exe' : 'java';
 const build = (java, request) => java.executeWorkspaceCommand('vscode.java.buildWorkspace', JSON.stringify(request));
 
-function createRunConfigurationRunner(vscode, { store, java: engine, workbench, processes, testing = () => null, temporaryStart = null, artifacts = null, output = null, databaseScripts = () => null, coverage = () => null }) {
+function createRunConfigurationRunner(vscode, { store, java: engine, workbench, processes, testing = () => null, temporaryStart = null, artifacts = null, output = null, databaseScripts = () => null, coverage = () => null, requests = () => null }) {
   const active = new Map(), endings = new Map();
   // How a program of the Java debugger ends is told by its session, which may be over before anybody asks.
   const ending = id => {
@@ -189,6 +189,14 @@ function createRunConfigurationRunner(vscode, { store, java: engine, workbench, 
       task: ({ write, signal }) => scripts.run({ targets: values.targets, scriptMode: values.scriptMode, scriptText: values.scriptText, files: values.files, write, signal }) });
   }
 
+  // Requests of a .http file; the window shows their answers in place of a console.
+  async function http(row, values) {
+    const client = requests(); if (!client) throw fail('The HTTP client has not started.');
+    if (!await finishEarlier(row, false)) return undefined;
+    const started = await client.open({ name: row.name, ...values });
+    return started && processes.run({ name: row.name, owner: row.id, folder: folderOf(), window: { ...windowOptions(values, row.type), icon: 'http', httpRun: started.id }, task: ({ signal }) => started.task(signal) });
+  }
+
   async function launch(row, debug, trail, covered) {
     const { values } = row, project = workbench.getSnapshot().projects.find(item => item.uri === values.projectUri), context = { ...macroContext(vscode, { root: store.root(), project, jdk: values.jre }), project };
     const trouble = Model.problem(row.type, row.name, values, { projects: store.projects(), configurations: store.list(), exists: fs.existsSync });
@@ -205,6 +213,7 @@ function createRunConfigurationRunner(vscode, { store, java: engine, workbench, 
     if (row.type === 'jar') return jar(row, ready, debug, context);
     if (row.type === 'shell') return shell(row, ready);
     if (row.type === 'database-script') return script(row, ready);
+    if (row.type === 'http') return http(row, ready);
     if (row.type === 'remote') {
       if (!await finishEarlier(row, true)) return undefined;
       return session(row, ready, { request: 'attach', hostName: ready.host.trim(), port: Number(ready.port), projectName: project?.name, sourcePaths: project ? sources(project) : store.projects().flatMap(sources) });

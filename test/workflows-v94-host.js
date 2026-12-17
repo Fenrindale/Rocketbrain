@@ -19,8 +19,7 @@ exports.run = async (vscode = require('vscode')) => {
   const groups={
     javaCallFlow:()=>require('./java-call-flow-host').runJavaCallFlowChecks(api,vscode,checks),
     mysqlNativeVector:()=>require('./mysql-native-vector-host').runMysqlNativeVectorChecks(api,vscode,checks),
-    packageFunctionOutput:()=>require('./routine-package-output-host').runPackageFunctionOutputChecks(api,vscode,checks),
-    httpResponseChecks:()=>require('./http-client-host').runHttpResponseChecks(api,vscode,checks)
+    packageFunctionOutput:()=>require('./routine-package-output-host').runPackageFunctionOutputChecks(api,vscode,checks)
   };
   const names=process.env.ROCKETBRAIN_V94_ONLY?.split(',') || Object.keys(groups);
   assert.ok(names.length && names.every(name=>Object.hasOwn(groups,name)) && new Set(names).size===names.length);

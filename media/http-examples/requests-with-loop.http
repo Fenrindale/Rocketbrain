@@ -1,0 +1,23 @@
+# A list in a variable sends the request once for each element.
+
+### A list of texts
+GET {{base}}/anything?color={{colors}}
+
+### A list of objects: the script sees the number of the turn
+POST {{base}}/post
+Content-Type: application/json
+
+{
+  "guest": "{{$.guests..name}}",
+  "seats": {{$.guests..seats}}
+}
+
+> {%
+  client.log("turn " + request.iteration());
+%}
+
+### A list made by a script
+< {%
+  request.variables.set("number", [1, 2, 3]);
+%}
+GET {{base}}/anything/{{number}}

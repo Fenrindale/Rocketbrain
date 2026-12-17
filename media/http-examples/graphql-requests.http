@@ -1,0 +1,14 @@
+# The variables follow the query after a blank line. The address here is only an example.
+
+### A query
+GRAPHQL https://example.com/graphql
+
+query Guests($seats: Int) {
+  guests(seats: $seats) {
+    name
+  }
+}
+
+{
+  "seats": 2
+}

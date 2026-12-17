@@ -1,0 +1,8 @@
+# import makes the requests of another file known here; run sends them.
+import get-requests.http
+
+### One request of the other file
+run #A plain request
+
+### All requests of a file, with a value of its own
+run post-requests.http (@base = https://httpbin.org)

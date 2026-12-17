@@ -1,0 +1,16 @@
+# The window shows an answer by its type. The eye at its right edge chooses another one.
+
+### JSON
+GET {{base}}/json
+
+### XML
+GET {{base}}/xml
+
+### A page, with a preview
+GET {{base}}/html
+
+### A picture
+GET {{base}}/image/png
+
+### Lines that come one after another
+GET {{base}}/stream/5

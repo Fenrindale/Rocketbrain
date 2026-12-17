@@ -161,6 +161,11 @@ function registerJavaContextLaunch(vscode,{java,testing,getMode = ()=>'intellij'
     if (disposed || selecting || getMode() !== 'intellij' || !vscode.workspace.isTrusted) return;
     const editor = vscode.window.activeTextEditor;
     const document = editor?.document;
+    // The requests of a .http file run in the same way: the one at the caret, or all of them.
+    if (document?.languageId === 'rocketbrain-http' && !target && !testOnly) {
+      if (mode === 'coverage') throw Error('Requests have no coverage.');
+      return vscode.commands.executeCommand(whole ? 'rocketbrain.http.runAll' : 'rocketbrain.http.run',{uri:document.uri.toString()});
+    }
     const folder = document && vscode.workspace.getWorkspaceFolder(document.uri);
     if (document?.languageId !== 'java' || !localUri(document.uri) || !folder || document.isClosed || editor.selections.length !== 1) {
       if (testOnly) throw Error('Open a Java test source and place the caret in a test class or method.');
@@ -419,6 +424,7 @@ function registerJavaContextLaunch(vscode,{java,testing,getMode = ()=>'intellij'
   return {refreshGutter:()=>{clearTimeout(gutterTimer);return refreshGutter();},
     // The file in the editor has something to run: a main method or tests.
     runnable(document) {
+      if (document?.uri.scheme === 'file' && java.httpRequests?.runs(document)?.length) return true;
       if (document?.languageId !== 'java' || document.uri.scheme !== 'file') return false;
       const source=document.getText();
       return source.length <= MAX_SOURCE && (mainCodeLensOffsets(source).length > 0 || annotatedTests(source) ||
@@ -432,6 +438,8 @@ function registerJavaContextLaunch(vscode,{java,testing,getMode = ()=>'intellij'
     },
     // The tests of that file: what the run rows name at each line. The first one stands for a line outside every class.
     tests(document) {
+      const requests=document?.uri.scheme === 'file' && java.httpRequests?.runs(document);
+      if (requests) return requests.length ? requests : undefined;
       if (document?.languageId !== 'java' || document.uri.scheme !== 'file') return undefined;
       const marks=sourceTestMarks(document.getText());
       return marks?.length ? marks.map(mark=>({name:mark.kind === 'class' ? mark.name : mark.name+'()',from:document.positionAt(mark.from).line,to:document.positionAt(mark.to).line})) : undefined;

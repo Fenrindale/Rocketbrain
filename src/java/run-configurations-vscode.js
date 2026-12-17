@@ -15,7 +15,7 @@ function registerRunConfigurations(vscode, { context, java, temporary = null, la
   void store.begin().catch(error => output?.appendLine?.(`Run configuration templates: ${error.message}`));
   const processes = createProcessRuns(vscode);
   const temporaryStart = { changed: id => Boolean(temporary?.get(id)?.values), start: (id, mode) => launch()?.start(temporary.get(id), mode) };
-  const runner = createRunConfigurationRunner(vscode, { store, java, workbench, processes, testing, temporaryStart, output, coverage, databaseScripts: () => java.databaseScripts });
+  const runner = createRunConfigurationRunner(vscode, { store, java, workbench, processes, testing, temporaryStart, output, coverage, databaseScripts: () => java.databaseScripts, requests: () => java.httpRequests });
   let timer, disposed = false;
   const read = () => { if (!disposed) void store.sync().catch(error => output?.appendLine?.(`Run configuration files: ${error.message}`)); };
   const later = () => { clearTimeout(timer); timer = setTimeout(read, delay); timer.unref?.(); };

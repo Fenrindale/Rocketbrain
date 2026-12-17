@@ -173,6 +173,15 @@ test('a Database Script runs its SQL on its data sources and its lines go to its
   await assert.rejects(f.runner.run('Load', { debug: true }), /cannot be debugged/u);
 });
 
+test('an HTTP Request sends all requests of its file or one, and its window shows the answers', async t => {
+  const asked = [], requests = { async open(request) { asked.push(request); return { id: 'h1', task: async signal => { asked.push(signal instanceof AbortSignal); return 0; } }; } };
+  const f = fixture(t, root => [{ type: 'http', name: 'a | list', values: { file: write(root, 'a.http', 'GET x.example'), runType: 'one', request: 'list', index: '2', environment: 'dev', focus: true } }], { requests: () => requests }), file = path.join(f.root, 'a.http');
+  assert.equal(await (await f.runner.run('a | list')).finished, 0); const { configuration } = f.sessions.at(-1), [{ name, runType, request, index, environment }] = asked;
+  assert.deepEqual([{ name, file: asked[0].file, runType, request, index, environment }, asked[1]], [{ name: 'a | list', file, runType: 'one', request: 'list', index: '2', environment: 'dev' }, true]);
+  assert.deepEqual([configuration[OWNER], configuration[WINDOW].type, configuration[WINDOW].icon, configuration[WINDOW].httpRun, configuration[WINDOW].focus], ['a | list', 'http', 'http', 'h1', true]);
+  await assert.rejects(f.runner.run('a | list', { debug: true }), /cannot be debugged/u); await assert.rejects(f.runner.run('a | list', { coverage: true }), /coverage/iu);
+});
+
 const shell = (name, script, more = {}) => ({ type: 'shell', name, values: { scriptKind: 'file', script, interpreter: process.execPath, terminal: false, ...more } });
 
 test('a Java program starts with the fields of its configuration after its build', async t => {

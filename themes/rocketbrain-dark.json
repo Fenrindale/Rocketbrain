@@ -174,7 +174,12 @@
     { "name": "Inserted", "scope": ["markup.inserted"], "settings": { "foreground": "#A8C58D" } },
     { "name": "Deleted", "scope": ["markup.deleted"], "settings": { "foreground": "#F08A92" } },
     { "name": "Changed", "scope": ["markup.changed"], "settings": { "foreground": "#D6B58A" } },
-    { "name": "Invalid syntax", "scope": ["invalid"], "settings": { "foreground": "#F08A92" } }
+    { "name": "Invalid syntax", "scope": ["invalid"], "settings": { "foreground": "#F08A92" } },
+    { "name": "Addresses", "scope": ["markup.underline.link"], "settings": { "fontStyle": "underline" } },
+    { "name": "Request methods", "scope": ["keyword.control.method"], "settings": { "foreground": "#D6B58A" } },
+    { "name": "Request names", "scope": ["entity.name.function.request"], "settings": { "foreground": "#D8C38E" } },
+    { "name": "Request headers", "scope": ["variable.other.property.header"], "settings": { "foreground": "#B6A5E8", "fontStyle": "italic" } },
+    { "name": "Answer files", "scope": ["markup.underline.link.answer"], "settings": { "foreground": "#A8C4E8", "fontStyle": "italic underline" } }
   ],
   "semanticTokenColors": {
     "namespace": "#C1C8D4",

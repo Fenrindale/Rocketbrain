@@ -1,0 +1,31 @@
+# A script before the request sets values; a script after it looks at the answer.
+
+### Values from a script
+< {%
+  request.variables.set("color", "amber");
+%}
+GET {{base}}/anything?color={{color}}
+
+> {%
+  client.test("the server answers", () => {
+    client.assert(response.status === 200, "status " + response.status);
+  });
+  client.test("the color comes back", () => {
+    client.assert(response.body.args.color === "amber");
+  });
+  client.global.set("origin", response.body.origin);
+%}
+
+### A value that the script before kept
+GET {{base}}/anything?from={{origin}}
+
+### A signed body
+< {%
+  const text = request.body.tryGetSubstituted();
+  request.variables.set("signature", crypto.hmac.sha256().withTextSecret("window").updateWithText(text).digest().toHex());
+%}
+POST {{base}}/post
+Content-Type: text/plain
+X-Signature: {{signature}}
+
+hello

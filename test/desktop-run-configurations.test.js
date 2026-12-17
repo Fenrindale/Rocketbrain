@@ -47,7 +47,7 @@ test('the field texts, the remote arguments and the option lists', () => {
   assert.equal(runcUniqueName('Unnamed', ['Unnamed', 'Unnamed (1)']), 'Unnamed (2)');
   assert.equal(runcStepLabel({ kind: 'configuration', id: 'x' }, () => "Application 'Echo'"), "Run 'Application 'Echo''");
   assert.equal(runcKinds.length, 26);
-  assert.deepEqual(runcKinds.filter(kind => kind.live).map(kind => kind.id), ['application', 'compound', 'gradle', 'jar', 'junit', 'maven', 'npm', 'remote', 'shell', 'spring-boot', 'testng']);
+  assert.deepEqual(runcKinds.filter(kind => kind.live).map(kind => kind.id), ['application', 'compound', 'gradle', 'http', 'jar', 'junit', 'maven', 'npm', 'remote', 'shell', 'spring-boot', 'testng']);
   assert.deepEqual(runcOptionGroups('application').map(([name, rows]) => [name, rows.length]), [['Operating System', 3], ['Java', 8], ['Logs', 4], ['Code Coverage', 2], ['Before Launch', 4]]);
   assert.deepEqual(runcOptionGroups('spring-boot').map(([name, rows]) => [name, rows.length]), [['Spring', 6], ['Operating System', 3], ['Java', 7], ['Logs', 4], ['Code Coverage', 2], ['Before Launch', 4]]);
   assert.deepEqual(runcOptionGroups('maven').map(([name, rows]) => [name, rows.length]), [['Operating System', 1], ['Maven', 10], ['Java', 6], ['Logs', 4], ['Before Launch', 4]]);
@@ -76,6 +76,7 @@ async function open(t, { change = value => value, options = {} } = {}) {
         if (id === 'check') return Object.fromEntries(request.rows.filter(row => ['application', 'spring-boot'].includes(row.type) && !row.values.mainClass).map(row => [row.key, 'Choose a main class.']));
         if (id === 'mainClasses') return [{ name: 'demo.App', projectName: 'demo', module: 'demo', projectUri: request.projectUri ?? 'file:///D:/work/demo' }, { name: 'demo.tools.Tool', projectName: 'demo', module: 'demo', projectUri: 'file:///D:/work/demo' }];
         if (id === 'macros') return [{ name: 'PROJECT_DIR', about: 'Folder of the project', preview: 'D:\\work\\demo' }, { name: 'USER_HOME', about: 'Home folder of the user', preview: 'D:\\home\\solo' }];
+        if (id === 'requests') return { requests: [{ name: 'list', index: '', method: 'GET', url: '/boxes' }, { name: '#2', index: '2', method: 'POST', url: '/boxes' }, { name: 'run #list', index: '', method: 'run', url: '#list' }], environments: ['local', 'test'] };
         if (id === 'environment') return [{ name: 'PATH', value: 'C:\\bin' }];
         if (id === 'coverageNames') return { classes: ['demo.App', 'demo.Echo'], packages: ['demo', 'demo.tools'] };
         if (id === 'dataSources') return [{ id: 'demo', name: 'Demo', namespace: 'main' }, { id: 'shop', name: 'Shop', namespace: 'shop' }];
@@ -379,6 +380,22 @@ test('Database Script: the Add list of the Database mode, the target data source
   assert.equal(applied.rows[0].type, 'database-script');
   assert.deepEqual([applied.rows[0].values.targets, applied.rows[0].values.scriptMode, applied.rows[0].values.scriptText, applied.rows[0].values.files],
     [[{ id: 'demo', namespace: 'main' }], 'files', 'SELECT 1;', ['D:\\work\\demo\\input.txt']]);
+});
+
+test('HTTP Request: all requests of a file or one of them, with an environment', { skip }, async t => {
+  const http = { ...common, steps: [], runType: 'all', file: '', request: '', index: '', environment: '' }, { page, calls, field, button, popup, choose, box } = await open(t, { change: value => ({ ...value, configurations: [], templates: { ...value.templates, http } }) });
+  await page.locator('.rb-runc-tools').getByRole('button', { name: 'Add New Configuration' }).click(); await choose('HTTP Request');
+  const labels = () => page.locator('.rb-runc-grid > .rb-runc-label').allInnerTexts(), combo = name => page.locator('.rb-runc-page').getByRole('combobox', { name, exact: true });
+  assert.deepEqual(await labels(), ['Environment:', 'File:']); assert.equal(await field('Run all in file').isChecked(), true); assert.equal(await combo('Environment').isDisabled(), true);
+  // The choice between all and one has a line of its own over the fields.
+  const [, choiceY] = await box(field('Run single request')), [environmentX, environmentY] = await box(combo('Environment')), [fileX, fileY] = await box(field('File')); assert.ok(choiceY < environmentY && environmentY < fileY && Math.abs(environmentX - fileX) < 3);
+  await page.evaluate(() => { window.picked = 'D:\\work\\demo\\calls.http'; }); await page.locator('.rb-runc-field[data-key=file]').getByRole('button', { name: 'Browse…' }).click(); await page.waitForFunction(() => document.querySelector('.rb-runc-page [aria-label=File]')?.value);
+  await field('Run single request').check(); assert.deepEqual(await labels(), ['Environment:', 'File:', 'Request:']);
+  await combo('Request').click(); assert.deepEqual((await popup()).map(row => row.split('\n')[0]), ['list', '#2', 'run #list']); await choose('#2');
+  await combo('Environment').click(); assert.deepEqual(await popup(), ['<No Environment>', 'local', 'test']); await choose('local');
+  await button('Apply').click(); await page.waitForFunction(() => calls.some(call => call[0] === 'apply')); const [[, applied]] = await calls('apply'), { runType, file, request, index, environment } = applied.rows[0].values;
+  assert.deepEqual([applied.rows[0].type, runType, file, request, index, environment], ['http', 'one', 'D:\\work\\demo\\calls.http', '#2', '2', 'local']);
+  if (process.env.RB_PD_SHOTS) await page.screenshot({ path: path.join(process.env.RB_PD_SHOTS, 'http-form.png') });
 });
 
 test('the older forms: Remote JVM Debug, JAR Application, Shell Script and Compound', { skip }, async t => {

@@ -18,7 +18,6 @@ exports.run = async (vscode = require('vscode')) => {
   const checks=[],details={},failures=[];
   const groups={
     springDerivedQuery:()=>require('./spring-derived-query-host').runSpringDerivedQueryChecks(api,vscode,checks),
-    httpCookieJar:()=>require('./http-cookie-jar-host').runHttpCookieJarChecks(api,vscode,checks),
     postgreSqlGrid:()=>require('./postgresql-grid-host').runPostgreSqlGridChecks(api,vscode,checks),
     viewCheckPolicy:()=>require('./view-check-policy-host').runViewCheckPolicyChecks(api,vscode,checks)
   };

@@ -1,5 +1,6 @@
 # 기능별 현재 상태
 
+- **Desktop 0.330.0 HTTP Client**: Java 모드에서 .http 파일을 원본과 같은 막대, 화살표, 환경 파일로 쓰고 응답을 Services 창에서 본다. 스크립트와 시험, GraphQL, WebSocket, gRPC, cURL과 Postman 가져오기, HTTP Request 실행 구성이 있다. 전송과 응답 화면은 원본에서 보지 못해 공개 도움말을 따랐다. 설치본 확인 전. [기록과 검증](desktop-03300-http-client.md).
 - **Desktop 0.329.0 Services 창**: Java 모드의 Services 창이 원본처럼 실행 구성을 나무로 보이고, 고른 구성의 콘솔과 디버거를 옆에 보인다. 묶기, 탭, 종류 고르기, 구성의 메뉴와 키가 원본을 따른다. 설치본에서 구성을 실행하고 디버그해 보았다. [기록과 검증](desktop-03290-services.md).
 - **Desktop 0.328.0 커버리지 실행**: Java 프로그램과 테스트를 JaCoCo로 재고 편집기, Project 창, Coverage 창에 보인다. 테스트의 실행 아이콘과 메뉴도 원본처럼 처음부터 나온다. 설치본에서 프로그램과 테스트를 실행해 보았다. [기록과 검증](desktop-03280-coverage.md).
 - **Desktop 0.327.0 타입을 바꾸는 리팩토링**: Type Migration, Use Interface Where Possible, Migrate Packages and Classes를 원본과 같은 창과 미리보기로 쓴다. 설치본에서 실행하고 되돌려 보았다. [기록과 검증](desktop-03270-types.md).

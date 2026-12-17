@@ -1,0 +1,12 @@
+# === divides messages. After === wait-for-server the next one waits for an answer.
+# The connection stays open: more messages can be sent from the window.
+
+### Three messages
+WEBSOCKET wss://ws.postman-echo.com/raw
+Content-Type: application/json
+
+{ "say": "hello" }
+===
+{ "say": "still there?" }
+=== wait-for-server
+{ "say": "bye" }

@@ -18,7 +18,7 @@ const destination = fs.mkdtempSync(path.join(parent, `${manifest.version}-`));
 const expected = new Set(['[Content_Types].xml', 'extension.vsixmanifest', ...[
   'package.json', 'readme.md', 'NOTICE.txt', 'THIRD-PARTY-LICENSES.txt',
   'dist/java-quality-gate.js', 'dist/ide-mcp-server.js',
-  'dist/extension.js', 'dist/engine-install-worker.js', 'dist/worker.js', 'dist/sqlite-edit-worker.js', 'dist/sqlite-console-worker.js', 'dist/sql-wasm.wasm', 'dist/results.js', 'dist/results.css', 'dist/data-compare.js', 'dist/data-compare.css',
+  'dist/extension.js', 'dist/engine-install-worker.js', 'dist/worker.js', 'dist/sqlite-edit-worker.js', 'dist/sqlite-console-worker.js', 'dist/http-script-worker.js', 'dist/sql-wasm.wasm', 'dist/results.js', 'dist/results.css', 'dist/data-compare.js', 'dist/data-compare.css',
   'dist/java-async/TaskTrace.java', 'dist/java-async/ReactorTaskTrace.java',
   'dist/spring-registration/RegistrationTrace.java', 'dist/spring-registration/BootServletRegistrationTrace.java',
   'dist/java-debug/LocalValueInspection.java', 'dist/java-debug/CoroutineFrameWatch.java',
@@ -31,7 +31,9 @@ const expected = new Set(['[Content_Types].xml', 'extension.vsixmanifest', ...[
   'dist/ios-debug/simulator_lldb.py',
   'dist/java-debug/KmpClassLines.java', 'dist/java-debug/KotlinLineBreakpoints.java',
   'themes/rocketbrain-dark.json', 'media/rocketbrain.svg', 'media/duckdb.tmLanguage.json', 'media/sqlite.tmLanguage.json', 'media/jdbc.tmLanguage.json',
-  'media/scala.tmLanguage.json', 'media/jpql.tmLanguage.json', 'media/java-regex.tmLanguage.json'
+  'media/scala.tmLanguage.json', 'media/jpql.tmLanguage.json', 'media/java-regex.tmLanguage.json',
+  'media/http.tmLanguage.json', 'media/http-answer-json.tmLanguage.json', 'media/http-answer-xml.tmLanguage.json', 'media/http-answer-html.tmLanguage.json', 'media/http-language-configuration.json',
+  'media/http-examples/get-requests.http', 'media/http-examples/graphql-requests.http', 'media/http-examples/guest.json', 'media/http-examples/http-client.env.json', 'media/http-examples/post-requests.http', 'media/http-examples/requests-with-authorization.http', 'media/http-examples/requests-with-include.http', 'media/http-examples/requests-with-loop.http', 'media/http-examples/requests-with-tests.http', 'media/http-examples/response-presentations.http', 'media/http-examples/websocket-requests.http', 'media/http-examples/whats-new.http'
 ].map(file => `extension/${file}`)]);
 
 async function extract() {

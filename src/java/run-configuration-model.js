@@ -33,6 +33,8 @@ const TYPES = Object.freeze({
   compound: { label: 'Compound', values: { ...COMMON, configurations: list } },
   shell: { label: 'Shell Script', values: { ...COMMON, scriptKind: 'file', script: text, scriptText: text, scriptOptions: text, workingDirectory: text, env: map,
     parentEnv: true, interpreter: text, interpreterOptions: text, terminal: true } },
+  // The requests of a .http file: all of them, or the one with this name (or at this place, when the name is gone).
+  http: { label: 'HTTP Request', values: { ...COMMON, file: text, runType: 'all', request: text, index: text, environment: text } },
   npm: { label: 'npm', values: { ...COMMON, packageJson: text, command: 'run', scripts: text, args: text, node: text, nodeOptions: text, manager: text,
     env: map, parentEnv: true } },
   // SQL run on one data source after another: its own text or files. A target is a data source and, if chosen, a schema of it.
@@ -40,7 +42,7 @@ const TYPES = Object.freeze({
 });
 const CHOICES = { testKind: ['all', 'package', 'class', 'method'], shorten: ['', 'none', 'jarmanifest', 'argfile'], profileSource: ['environment', 'jvm', 'arguments'],
   outputLevel: ['debug', 'info', 'warn', 'error', 'fatal', 'disabled'], checksum: ['', 'fail', 'warn'], failPolicy: ['', 'fast', 'end', 'never'],
-  jdk: ['9', '5', '1.4', '1.3'], scriptKind: ['file', 'text'], scriptMode: ['text', 'files'] };
+  jdk: ['9', '5', '1.4', '1.3'], scriptKind: ['file', 'text'], scriptMode: ['text', 'files'], runType: ['all', 'one'] };
 const STEPS = new Set(['build', 'buildProject', 'buildNoCheck', 'configuration', 'browser', 'npm', 'maven', 'gradle', 'artifact']);
 const TEXT_LIMIT = 32768, ROWS = 200;
 const JAVA_NAME = /^(?:[\p{L}_$][\p{L}\p{N}_$]*\.)*[\p{L}_$][\p{L}\p{N}_$]*$/u;
@@ -127,6 +129,7 @@ function problem(type, name, values, { projects = [], configurations = [], exist
   if (type === 'compound') return values.configurations.some(id => configurations.some(row => row.id === id)) ? '' : 'Add a configuration to run.';
   if (type === 'shell') return values.scriptKind === 'text' ? values.scriptText.trim() ? '' : 'Enter the script.'
     : !values.script ? 'Choose a script.' : missing(values.script) ? `There is no file ${values.script}.` : '';
+  if (type === 'http') return !values.file ? 'Choose a file with requests.' : missing(values.file) ? `There is no file ${values.file}.` : values.runType === 'one' && !values.request ? 'Choose a request.' : '';
   if (type === 'npm') return !values.packageJson ? 'Choose a package.json file.' : missing(values.packageJson) ? `There is no file ${values.packageJson}.`
     : ['run', 'run-script'].includes(values.command) && !values.scripts.trim() ? 'Choose a script.' : '';
   if (type === 'database-script') {

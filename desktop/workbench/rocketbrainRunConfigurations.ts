@@ -42,7 +42,7 @@ export const runcKinds: readonly RuncKind[] = [
 	{ id: 'compound', label: 'Compound', icon: 'layers', live: true }, { id: 'cypress', label: 'Cypress', icon: 'beaker' },
 	{ id: 'docker', label: 'Docker', icon: 'package', rows: [{ id: 'dockerfile', label: 'Dockerfile', icon: 'file' }, { id: 'docker-image', label: 'Docker Image', icon: 'file-binary' }, { id: 'docker-compose', label: 'Docker Compose', icon: 'files' }] },
 	{ id: 'gradle', label: 'Gradle', icon: 'tools', live: true }, { id: 'groovy', label: 'Groovy', icon: 'symbol-misc' }, { id: 'grunt', label: 'Grunt.js', icon: 'symbol-event' },
-	{ id: 'gulp', label: 'Gulp.js', icon: 'symbol-event' }, { id: 'http', label: 'HTTP Request', icon: 'globe' }, { id: 'jar', label: 'JAR Application', icon: 'file-zip', live: true },
+	{ id: 'gulp', label: 'Gulp.js', icon: 'symbol-event' }, { id: 'http', label: 'HTTP Request', icon: 'globe', live: true }, { id: 'jar', label: 'JAR Application', icon: 'file-zip', live: true },
 	{ id: 'scratch', label: 'Java Scratch', icon: 'note' }, { id: 'js-debug', label: 'JavaScript Debug', icon: 'debug-alt' }, { id: 'junit', label: 'JUnit', icon: 'beaker', live: true },
 	{ id: 'kotlin', label: 'Kotlin', icon: 'symbol-keyword' }, { id: 'kotlin-script', label: 'Kotlin script', icon: 'symbol-keyword' }, { id: 'ktor', label: 'Ktor', icon: 'server' },
 	{ id: 'maven', label: 'Maven', icon: 'symbol-namespace', live: true }, { id: 'npm', label: 'npm', icon: 'package', live: true }, { id: 'nwjs', label: 'NW.js', icon: 'window' },
@@ -1055,7 +1055,7 @@ export async function openRunConfigurationsDialog(host: RunConfigurationsHost, a
 			if (!template) box.append(beforeList());
 		} else {
 			// The older forms: tabs over the fields, then Before launch.
-			const tabNames = draft.type === 'npm' ? ['Configuration', 'Browser / Live Edit', 'Stepping'] : draft.type === 'remote' ? ['Configuration', 'Logs'] : draft.type === 'shell' ? [] : ['Configuration', 'Code Coverage', 'Logs'];
+			const tabNames = draft.type === 'npm' ? ['Configuration', 'Browser / Live Edit', 'Stepping'] : draft.type === 'remote' ? ['Configuration', 'Logs'] : draft.type === 'shell' || draft.type === 'http' ? [] : ['Configuration', 'Code Coverage', 'Logs'];
 			const grid = el('div', 'rb-runc-grid');
 			const row = (label: string, control: HTMLElement) => { grid.append(el('span', 'rb-runc-label', label), control); };
 			const live = new Set(['Configuration', 'Logs', ...draft.type === 'testng' && model.covers ? ['Code Coverage'] : []]);
@@ -1139,6 +1139,15 @@ export async function openRunConfigurationsDialog(host: RunConfigurationsHost, a
 				row('Interpreter path:', plain('Interpreter path', 'interpreter', [fileIcon('Interpreter path')], 'powershell.exe'));
 				row('Interpreter options:', plain('Interpreter options', 'interpreterOptions'));
 				grid.append(el('span', ''), tick('Execute in the terminal', values.terminal !== false, on => set('terminal', on)));
+			} else if (draft.type === 'http') {
+				const one = text('runType') === 'one', file = text('file'), heading = el('div', 'rb-runc-section-head'), choice = el('div', 'rb-runc-inline rb-runc-grid-wide');
+				const told = () => call<{ requests: { name: string; index: string; method: string; url: string }[]; environments: string[] }>('requests', { file }).then(found => found ?? { requests: [], environments: [] });
+				heading.append(el('span', 'rb-runc-section-title', 'Configuration'), el('span', 'rb-runc-section-line'));
+				for (const [id, label] of [['all', 'Run all in file'], ['one', 'Run single request']] as const) choice.append(tick(label, (id === 'one') === one, on => { if (on) set('runType', id, true); }, 'radio', `runc-requests-${draft.key}`));
+				grid.classList.add('rb-runc-grid-plain'); grid.append(heading, choice);
+				row('Environment:', combo('Environment', { text: text('environment') || '<No Environment>' }, () => told().then(({ environments }) => [{ id: '-', label: '<No Environment>' }, ...environments.map(name => ({ id: name, label: name }))]), id => set('environment', id === '-' ? '' : id, true), !!file, 'environment'));
+				row('File:', fieldBox('File', textInput('File', file, value => set('file', value)), [['folder', 'Browse…', () => void actions.pick({ title: 'File', path: file }).then(picked => { if (picked) set('file', picked, true); })]], 'file'));
+				if (one) row('Request:', combo('Request', { text: text('request') || ' ' }, () => told().then(({ requests }) => requests.map((item, at) => ({ id: String(at), label: item.name, detail: `${item.method} ${item.url}` }))), id => { void told().then(({ requests }) => { const found = requests[Number(id)]; if (found) { set('index', found.index); set('request', found.name, true); } }); }, !!file, 'request'));
 			} else if (draft.type === 'npm') {
 				const packages = () => call<string[]>('packages').then(found => found.map(path => ({ id: path, label: path })));
 				const packageRow = el('div', 'rb-runc-inline rb-runc-grow');

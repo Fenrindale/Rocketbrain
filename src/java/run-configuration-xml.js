@@ -13,8 +13,10 @@ const KINDS = {
   application: ['Application', 'Application'], 'spring-boot': ['SpringBootApplicationConfigurationType', 'Spring Boot'],
   junit: ['JUnit', 'JUnit'], testng: ['TestNG', 'TestNG'], maven: ['MavenRunConfiguration', 'Maven'],
   gradle: ['GradleRunConfiguration', 'Gradle'], jar: ['JarApplication'], remote: ['Remote', 'Remote'],
-  compound: ['CompoundRunConfigurationType'], shell: ['ShConfigurationType'], npm: ['js.build_tools.npm'], 'database-script': ['DatabaseScript']
+  compound: ['CompoundRunConfigurationType'], shell: ['ShConfigurationType'], npm: ['js.build_tools.npm'], 'database-script': ['DatabaseScript'],
+  http: ['HttpClient.HttpRequestRunConfigurationType', 'HTTP Request']
 };
+const ONE_REQUEST = 'Run single request', ALL_REQUESTS = 'Run all in file';
 const typeOf = kind => Object.keys(KINDS).find(type => KINDS[type][0] === kind);
 
 function parse(source) {
@@ -264,6 +266,13 @@ const CODECS = {
       set('package-json', folded(values.packageJson, at)); set('command', values.command); setChild(node, 'scripts', scripts.length ? element('scripts', {}, scripts.map(text => element('script', { value: text }))) : undefined);
       set('arguments', values.args); set('node-interpreter', values.node ? folded(values.node, at) : 'project'); set('node-options', values.nodeOptions); set('package-manager', folded(values.manager, at));
       writeEnv(node, values.env, true);
+    }
+  },
+  http: {
+    read: ({ attributes: a }, at) => ({ file: unfolded(a.path, at), runType: a.runType === ONE_REQUEST ? 'one' : 'all', request: a.requestIdentifier ?? '', index: a.index ?? '', environment: a.environment ?? '' }),
+    write(node, values, at) {
+      const one = values.runType === 'one';
+      for (const [name, text] of [['environment', values.environment], ['path', folded(values.file, at)], ['index', one ? values.index : ''], ['requestIdentifier', one ? values.request : ''], ['runType', one ? ONE_REQUEST : ALL_REQUESTS]]) setAttribute(node, name, text, '');
     }
   },
   // DataGrip keeps the text in script-text, each file in a script-file, FILE in script-mode for files, and each target in a data-source.

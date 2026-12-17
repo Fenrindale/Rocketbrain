@@ -3,7 +3,7 @@
 const test=require('node:test');
 const assert=require('node:assert/strict');
 const {analyzeOpenApi,requestTemplate}=require('../src/http/openapi');
-const {requestAt,resolveRequest}=require('../src/http/client');
+const {parseRequestFile}=require('../src/http/request-file');
 const {javaClientSource}=require('../src/http/openapi-java-client');
 
 test('OpenAPI JSON applies local parameter references and emits a previewable executable HTTP template',async()=>{
@@ -20,11 +20,12 @@ test('OpenAPI JSON applies local parameter references and emits a previewable ex
   assert.deepEqual(result.diagnostics,[]);
   assert.equal(result.operations[0].key,'POST /items/{item}');
   const template=requestTemplate(result.operations[0]);
-  const request=requestAt(template,template.indexOf('POST'));
-  const resolved=await resolveRequest(request,{baseUrl:'https://example.test/api',path_item:'a%2Fb',query_page:'2'},()=>{});
-  assert.equal(resolved.url.href,'https://example.test/api/items/a%2Fb?page=2');
-  assert.deepEqual(JSON.parse(resolved.body),{ok:true});
-  assert.deepEqual(resolved.assertions,[{kind:'status',value:202}]);
+  const file=parseRequestFile(template),[request]=file.requests;
+  assert.deepEqual(file.issues,[]);
+  assert.equal(request.name,'create');
+  assert.equal(request.method+' '+request.url.text,'POST {{baseUrl}}/items/{{item}}?page={{page}}');
+  assert.deepEqual(JSON.parse(request.body.parts[0].text),{ok:true});
+  assert.equal(parseRequestFile(requestTemplate({...result.operations[0],servers:['/v1','https://example.test/api/']})).requests[0].url.text,'https://example.test/api/items/{{item}}?page={{page}}');
 });
 
 test('reports missing parameters, cyclic or external references, and duplicate template shape',()=>{
@@ -90,9 +91,7 @@ test('YAML path items and parameters keep the declaring file as their relative r
   const {start,end}=report.diagnostics[0].range;
   assert.equal(text.slice(start,end),"'/missing'");
   const draft=requestTemplate(report.operations[0]);
-  const request=requestAt(draft,draft.indexOf('PUT'));
-  const prepared=await resolveRequest(request,{baseUrl:'https://example.test',path_item:'7'},()=>{});
-  assert.deepEqual(JSON.parse(prepared.body),{enabled:true,quantity:3});
+  assert.deepEqual(JSON.parse(parseRequestFile(draft).requests[0].body.parts[0].text),{enabled:true,quantity:3});
 });
 
 test('YAML descriptions reject duplicate keys, aliases, unexpected tags, and unsafe integer rounding',()=>{

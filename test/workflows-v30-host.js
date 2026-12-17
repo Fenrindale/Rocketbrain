@@ -15,7 +15,6 @@ exports.run=async()=>{
   const api=await extension.activate(),checks=[],details={};
   const suites={
     results:()=>require('./db-results-v30-host').runDbResultsV30Checks(api,vscode,checks),
-    http:()=>require('./http-client-host').runHttpToolsChecks(api,vscode,checks),
     history:()=>require('./query-history-host').runQueryHistoryChecks(api,vscode,checks),
     async java() {
       try {

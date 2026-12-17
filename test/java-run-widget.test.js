@@ -46,7 +46,7 @@ function fixture({ state = memory(), front = withMain('Main') } = {}) {
   launch = registerJavaContextLaunch(vscode, { java, testing: { snapshot: () => ({ state: 'ready', tests: [] }) }, temporaryConfigurations: temporary, selection, runs: { store, runner } });
   const widget = registerRunWidget(vscode, { store, runner, workbench, selection, launch: () => launch, delay: 0 });
   const call = (name, argument) => commands.get(COMMANDS[name])(argument);
-  return { vscode, commands, sent, executed, launches, saved, removed, runs, events, store, selection, temporary, state, call,
+  return { vscode, java, commands, sent, executed, launches, saved, removed, runs, events, store, selection, temporary, state, call,
     open(document) { vscode.window.activeTextEditor = document && { document, selections: [{}], selection: { active: { line: 2, character: 4 } } }; },
     dispose() { widget.dispose(); launch.dispose(); } };
 }
@@ -115,6 +115,12 @@ test('the file in the editor runs without a configuration, a run from its source
   assert.deepEqual([f.saved.map(row => [row.id, row.mainClass]), f.temporary.list()], [[[stored, 'demo.Main']], []]);
   const state = await f.call('state');
   assert.deepEqual([state.selected, state.recent, state.pinned, state.configurations], [stored, [stored], [stored], [{ id: stored, name: 'Main', type: 'application' }]]);
+});
+
+test('a file of requests runs its request at the caret or all of them, and its configuration opens it there', async t => {
+  const runs = [{ name: 'list', from: 0, to: 3 }, { name: '#2', from: 4, to: 9 }], file = { languageId: 'rocketbrain-http', version: 1, isDirty: false, uri: uriOf(path.join(root, 'a.http')), getText: () => 'GET x.example' }, f = fixture({ front: file }); t.after(() => f.dispose()); f.java.httpRequests = { runs: document => document.languageId === 'rocketbrain-http' ? runs : undefined };
+  const state = await f.call('state'); assert.deepEqual(state.context, { name: 'list', tests: runs });
+  f.open(file); await f.commands.get(RUN_CONTEXT)(); await f.call('run'); assert.deepEqual(f.executed.filter(([id]) => id.startsWith('rocketbrain.http.')), [['rocketbrain.http.run', { uri: String(file.uri) }], ['rocketbrain.http.runAll', { uri: String(file.uri) }]]);
 });
 
 test('of several configurations for a class the first one runs and is chosen', async t => {

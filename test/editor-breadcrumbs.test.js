@@ -162,6 +162,11 @@ test('the SQL console toolbar keeps its row above the editor whatever the breadc
   assert.equal(view.header.height, 22);
   assert.equal(view.row.classList.contains('hidden'), false);
   assert.equal(view.row.parentElement, view.title, 'the toolbar row stays above the editor while Bottom is chosen');
+  const relayouts = view.groupView.relayouts;
+  view.row.classList.add('rb-http-host');
+  assert.equal(view.header.height, 34, 'the toolbar of HTTP requests is higher');
+  assert.equal(view.groupView.relayouts, relayouts + 1);
+  view.row.classList.remove('rb-http-host');
   view.row.classList.remove('rb-sql-console-host');
   assert.equal(view.header.height, 0);
   assert.ok(view.row.classList.contains('hidden'));

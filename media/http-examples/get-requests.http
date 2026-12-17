@@ -1,0 +1,26 @@
+# The line of a request holds its method and its address. GET is the method when there is none.
+
+### A plain request
+GET {{base}}/get
+
+### Parameters may stand on lines of their own
+GET {{base}}/get
+    ?color=green
+    &size=12
+
+### Headers follow the address, one on each line
+GET {{base}}/headers
+Accept: application/json
+Accept-Language: en
+
+### A redirect that is shown and not followed
+# @no-redirect
+GET {{base}}/redirect/1
+
+### A request that keeps no cookies
+# @no-cookie-jar
+GET {{base}}/cookies/set?seat=12
+
+### A request that waits ten seconds at most
+# @timeout 10
+GET {{base}}/delay/2

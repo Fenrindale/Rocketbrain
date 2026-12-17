@@ -1,0 +1,16 @@
+{
+  "name": "HTTP answer (XML)",
+  "scopeName": "source.rocketbrain-answer-xml",
+  "patterns": [
+    {
+      "begin": "^(?=\\s*<)",
+      "while": "^(?!Response file saved\\.$|Response code: \\d)",
+      "contentName": "meta.embedded.block.xml",
+      "patterns": [
+        {
+          "include": "text.xml"
+        }
+      ]
+    }
+  ]
+}

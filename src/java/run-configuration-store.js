@@ -70,7 +70,7 @@ function createRunConfigurationStore({ workspaceState, globalState, secrets, wor
   }
   const bare = row => ({ id: row.id, type: row.type, name: row.name, folder: text(row.folder), shared: text(row.shared) || null, values: settled(Model.shape(row.type, row.values)) });
   // One made from a class measures the coverage of its package.
-  const fromTemporary = row => ({ id: row.id, type: 'application', name: row.name, folder: '', shared: null, temporary: true, values: settled(Model.shape('application', {
+  const fromTemporary = row => row.type === 'http' ? { id: row.id, type: 'http', name: row.name, folder: '', shared: null, temporary: true, values: Model.shape('http', row.values) } : ({ id: row.id, type: 'application', name: row.name, folder: '', shared: null, temporary: true, values: settled(Model.shape('application', {
     workingDirectory: root(), coverageInclude: packagePattern(row.mainClass), ...row.values, projectUri: row.projectUri, mainClass: row.mainClass, projectName: row.projectName })) });
 
   // By kind and without the environments, which are kept apart.
@@ -142,6 +142,7 @@ function createRunConfigurationStore({ workspaceState, globalState, secrets, wor
   }
 
   async function changeTemporary(id, name, input) {
+    if (temporary.get(id)?.type === 'http') { temporary.change(id, { name, values: Model.shape('http', input) }); return id; }
     const { mainClass, projectUri, projectName, env, ...values } = settled(Model.shape('application', input)), secret = Object.keys(env).length > 0;
     if (secret) await secrets.store(SECRET + id, JSON.stringify(env));
     temporary.change(id, { name, mainClass, projectUri, projectName, values: { ...values, ...(secret && { secret }) } });
