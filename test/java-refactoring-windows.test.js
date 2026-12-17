@@ -45,7 +45,7 @@ function app({ files = { [TILL]: till, [SHOP]: shop }, language = 'java', engine
   const editor = { document: documents[0], options: { tabSize: 4, insertSpaces: true }, selection: undefined };
   const edit = changes => ({ documentChanges: Object.entries(changes).map(([uri, after]) => Array.isArray(after) ? { kind: 'rename', oldUri: uri, newUri: after[0] }
     : { textDocument: { uri }, edits: [{ range: { start: { line: 0, character: 0 }, end: pointAt(texts[uri], texts[uri].length) }, newText: after }] }) });
-  const vscode = { Uri, Position, Range, WorkspaceEdit, Selection: Range, window: { activeTextEditor: editor, showErrorMessage: async message => { log.push(message); }, showInformationMessage: async message => { log.push(message); } },
+  const vscode = { Uri, Position, Range, WorkspaceEdit, Selection: Range, languages: { registerCodeActionsProvider: () => ({ dispose() {} }) }, CodeActionKind: {}, window: { activeTextEditor: editor, showErrorMessage: async message => { log.push(message); }, showInformationMessage: async message => { log.push(message); } },
     workspace: { isTrusted: true, textDocuments: documents, applyEdit: async change => {
       const all = new Map();
       for (const item of change.items) all.set(item.uri, [...all.get(item.uri) ?? [], { start: offsetAt(texts[item.uri], item.range.start), end: offsetAt(texts[item.uri], item.range.end), text: item.text }]);
