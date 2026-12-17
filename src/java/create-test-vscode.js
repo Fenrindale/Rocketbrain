@@ -86,12 +86,13 @@ function registerCreateTest(vscode, java) {
       const parsed = parseJavaFile({ text: document.getText() });
       if (parsed.issues.length) return [];
       const cursor = document.offsetAt(range.start);
-      if (!parsed.types.some(type => type.kind === 'class' && cursor >= type.start && cursor <= type.end)) return [];
-      const action = new vscode.CodeAction('Create Test', vscode.CodeActionKind.QuickFix);
+      // Anywhere from the name of the class to its brace.
+      if (!parsed.types.some(type => type.kind === 'class' && cursor >= type.start && cursor <= document.getText().indexOf('{', type.end))) return [];
+      const action = new vscode.CodeAction('Create Test', vscode.CodeActionKind.RefactorRewrite);
       action.command = { title: 'Create Test', command: COMMAND };
       return [action];
     }
-  }, { providedCodeActionKinds: [vscode.CodeActionKind.QuickFix] });
+  }, { providedCodeActionKinds: [vscode.CodeActionKind.RefactorRewrite] });
   const subscriptions = [
     vscode.commands.registerCommand(COMMAND, createTest),
     vscode.commands.registerCommand(PREVIEW, preview),

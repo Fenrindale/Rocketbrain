@@ -60,7 +60,7 @@ function mockHost(files, pending) {
   const output = { appendLine() {}, show() {}, dispose() {} };
   const uri = value => ({ path: value.replace(/^file:\/\//, ''), toString: () => value });
   const vscode = {
-    EventEmitter, Range, CodeActionKind: { QuickFix: 'quickfix' },
+    EventEmitter, Range, CodeActionKind: { QuickFix: 'quickfix', RefactorRewrite: 'refactor.rewrite' },
     Location: class { constructor(uri, range) { Object.assign(this, { uri, range }); } },
     Diagnostic: class {},
     DiagnosticSeverity: { Error: 0, Warning: 1, Information: 2 },

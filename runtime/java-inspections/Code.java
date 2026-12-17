@@ -20,6 +20,7 @@ final class Code {
   }
   static int end(ASTNode n) { return n.getStartPosition() + n.getLength(); }
   static <T extends ASTNode> T around(ASTNode n, Class<T> kind) { for (ASTNode up = n.getParent(); up != null; up = up.getParent()) if (kind.isInstance(up)) return kind.cast(up); return null; }
+  static ITypeBinding declaredType(Object v) { IVariableBinding own = ((VariableDeclaration) v).resolveBinding(); return own == null ? null : own.getType(); }
   /** The method, initializer or lambda whose code holds a node. */
   static ASTNode body(ASTNode n) {
     for (ASTNode up = n.getParent(); up != null; up = up.getParent()) if (up instanceof MethodDeclaration || up instanceof Initializer || up instanceof LambdaExpression || up instanceof FieldDeclaration || up instanceof AbstractTypeDeclaration || up instanceof AnonymousClassDeclaration) return up;
@@ -34,6 +35,8 @@ final class Code {
     for (ITypeBinding i : t.getInterfaces()) if (isA(i, name)) return true;
     return false;
   }
+  /** The name of the class that holds a primitive value, of other types their own. */
+  static String boxed(ITypeBinding t) { return switch (t.getName()) { case "int" -> "Integer"; case "char" -> "Character"; case "long", "double", "float", "short", "byte", "boolean" -> Character.toUpperCase(t.getName().charAt(0)) + t.getName().substring(1); default -> t.getName(); }; }
   static ITypeBinding type(Expression e) { return e == null ? null : e.resolveTypeBinding(); }
   static boolean isString(Expression e) { return is(type(e), "java.lang.String"); }
   static boolean isBox(ITypeBinding t) { return t != null && BOXES.contains(name(t)); }
@@ -129,6 +132,8 @@ final class Code {
       @Override public void preVisit(ASTNode n) {
         if (!(n instanceof VariableDeclaration v) || !v.getName().getIdentifier().equals(name) || n.getParent() instanceof FieldDeclaration) return;
         ASTNode scope = n.getParent(); if (scope instanceof VariableDeclarationStatement || scope instanceof VariableDeclarationExpression) scope = scope.getParent();
+        // What a pattern names can reach the statements behind its own.
+        if (scope instanceof Pattern || scope instanceof PatternInstanceofExpression) { while (scope.getParent() != null && !(scope instanceof Statement)) scope = scope.getParent(); if (scope.getParent() != null) scope = scope.getParent(); }
         for (ASTNode around = place; around != null; around = around.getParent()) taken[0] |= around == scope;
       }
     });

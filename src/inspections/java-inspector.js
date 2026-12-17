@@ -97,16 +97,18 @@ async function inspectJava({ checks, names = [], options, texts = [], modules },
  * known now, so the uses of the members can be looked up. It ends when nobody asked for a while.
  */
 class LiveInspector {
-  constructor({ engine, storage, onReady = () => {}, onError = () => {}, rest = 15 * 60_000 }) { Object.assign(this, { engine, storage, onReady, onError, rest }); this.waiting = []; }
+  constructor({ engine, storage, onReady = () => {}, onError = () => {}, rest = 15 * 60_000 }) { Object.assign(this, { engine, storage, onReady, onError, rest }); this.waiting = []; this.asked = new Map(); this.offer = 0; }
   async #start() {
     const classpath = await prepareInspector(this.engine, this.storage); if (this.isDisposed) throw Error('The inspector was closed.');
     const child = this.child = spawn(path.join(this.engine.javaHome, 'bin', program('java')), [...FLAGS, '-Xmx768m', '-XX:+UseSerialGC', ...agent(this.lombok), '-cp', classpath.join(path.delimiter), 'Inspector', 'live'], { env: clean(), windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
     let rest = '', errors = ''; child.stderr.setEncoding('utf8').on('data', part => { if (errors.length < 65536) errors += part; }); child.stdin.on('error', () => {});
     child.stdout.setEncoding('utf8').on('data', part => { const lines = (rest + part).split(/\r?\n/u); rest = lines.pop(); for (const line of lines) this.#line(line); });
-    const ended = error => { if (this.child !== child) return; this.child = this.starting = undefined; const job = this.job; this.job = undefined; if (job) job.reject(error ?? Error(errors.trim().split(/\r?\n/u).find(line => !/^WARNING/u.test(line)) || 'The inspector ended.')); this.#next(); };
+    const ended = error => { if (this.child !== child) return; this.#forget(); this.child = this.starting = undefined; const job = this.job; this.job = undefined; if (job) job.reject(error ?? Error(errors.trim().split(/\r?\n/u).find(line => !/^WARNING/u.test(line)) || 'The inspector ended.')); this.#next(); };
     child.on('error', ended); child.on('close', () => ended());
   }
   #line(line) {
+    if (this.block) { if (line !== 'offered') { this.block.lines.push(line); return; } const { number, lines } = this.block; this.block = undefined; this.asked.get(number)?.(readOffers(lines)); this.asked.delete(number); return; }
+    if (line.startsWith('offers\t')) { this.block = { number: Number(line.slice(7)), lines: [] }; return; }
     if (line === 'ready') { this.onReady(); return; }
     const job = this.job; if (!job) return; job.lines.push(line);
     if (line === 'part') { job.lines[job.lines.length - 1] = 'end'; job.onPart(readInspection(job.lines)); job.lines = []; }
@@ -119,7 +121,8 @@ class LiveInspector {
     if (this.starting && this.lombok !== job.lombok) this.#stop();
     this.job = job; this.lombok = job.lombok; this.starting ??= this.#start(); this.starting.then(() => { this.child?.stdin.write(job.text); }, error => { this.starting = undefined; if (this.job === job) this.job = undefined; job.reject(error); this.#next(); });
   }
-  #stop() { const child = this.child; this.child = this.starting = undefined; child?.kill(); }
+  #forget() { this.block = undefined; for (const answer of this.asked.values()) answer([]); this.asked.clear(); }
+  #stop() { this.#forget(); const child = this.child; this.child = this.starting = undefined; child?.kill(); }
   /**
    * checks, names, options and texts as for inspectJava; modules: { level, system?, sources, classpath, roots }, of which the file is in the first. A file that waits is asked for once. onPart gets what the file
    * shows by itself; the answer holds what its uses in other files show.
@@ -130,7 +133,18 @@ class LiveInspector {
     for (const old of this.waiting.filter(item => item.file === file)) { this.waiting.splice(this.waiting.indexOf(old), 1); old.reject(new Superseded()); }
     return new Promise((resolve, reject) => { this.waiting.push({ file, lombok: lombokOf(modules), text: `${lines.join('\n')}\ngo\n`, lines: [], onPart, resolve, reject }); this.#next(); });
   }
+  /** What can be done at a place of a text, also while a file is inspected: [{ title, edits }]. */
+  async offers({ path: file, text, options = {}, modules }, at) {
+    if (this.isDisposed) return []; if (!this.starting) { this.lombok = lombokOf(modules); this.starting = this.#start(); this.starting.catch(() => { this.starting = undefined; }); }
+    try { await this.starting; } catch { return []; } if (!this.child) return [];
+    const number = ++this.offer, lines = [`offer\t${number}\t${at}`, ...asked({ checks: [], names: [], options, texts: [] })]; for (const [index, item] of modules.entries()) lines.push(...settings(item), ...index ? [] : [`file\t0\t${plain(file)}\t1`, `unsaved\t0\t${escaped(text)}`]);
+    return new Promise(resolve => { this.asked.set(number, resolve); this.child.stdin.write(`${lines.join('\n')}\ngo\n`); });
+  }
   dispose() { this.isDisposed = true; clearTimeout(this.timer); for (const job of this.waiting.splice(0)) job.reject(new Superseded()); this.#stop(); }
+}
+function readOffers(lines) {
+  const found = []; for (const line of lines) { const part = line.split('\t'); if (part[0] === 'title') found.push({ title: unescaped(part[1]), edits: [] }); else if (part[0] === 'value') found.at(-1).value = [Number(part[1]), Number(part[2])]; else if (part[0] === 'way') (found.at(-1).ways ??= []).push({ name: unescaped(part[1]), isNow: part[2] === '1', edits: [] }); else if (part[0] === 'copy') found.at(-1).copied = unescaped(part[1]); else if (part[0] === 'edit') (found.at(-1).ways?.at(-1) ?? found.at(-1)).edits.push([Number(part[1]), Number(part[2]), unescaped(part[3])]); }
+  return found;
 }
 /** A newer text of the same file is waiting. */
 class Superseded extends Error { constructor() { super('A newer text is inspected instead.'); } }

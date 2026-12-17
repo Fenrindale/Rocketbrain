@@ -141,7 +141,7 @@ public class Expressions {
         Supplier<List<String>> list = () -> new ArrayList<>(); // ! Convert2MethodRef
         Function<String, String> twice = name -> {
             return name + name;
-        }; // !^^ CodeBlock2Expr
+        }; // !^ CodeBlock2Expr
         Function<Integer, String> text = number -> number.toString() + "!";
         Runnable run = new Runnable() { // ! Convert2Lambda
             @Override

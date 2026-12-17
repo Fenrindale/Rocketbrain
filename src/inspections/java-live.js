@@ -11,9 +11,10 @@ const { inspections: catalog } = require('./profile');
 
 // The inspections of the Java files that are shown (docs/desktop-03340-live-inspections.md): the inspector reads a file again whenever its
 // text rests, and its problems take the place of the warnings of the Java engine, whose errors stay. Alt+Enter gets the fixes from here,
-// and the submenu of an inspection (desktop/workbench/rocketbrainIntentionPopup.ts) asks here what it can do.
+// and the submenu of an inspection (desktop/workbench/rocketbrainIntentionPopup.ts) asks here what it can do. What else can be done at the
+// caret (docs/desktop-03350-intentions.md) comes from the inspector as well.
 
-const ACT = 'rocketbrain.java.inspections.live', TAKE = 'rocketbrain.desktop.inspections.live', SAFE_DELETE = 'rocketbrain.java.safeDelete', CLEANUP = 'rocketbrain.java.codeCleanup';
+const ACT = 'rocketbrain.java.inspections.live', TAKE = 'rocketbrain.desktop.inspections.live', SAFE_DELETE = 'rocketbrain.java.safeDelete', INTRODUCE = 'rocketbrain.java.extractVariable', CLEANUP = 'rocketbrain.java.codeCleanup';
 const NAMING = /\.(?:xml|ya?ml|properties|factories|imports)$/iu, PASSES = 8, MOST_PROBLEMS = 1000, MOST_TEXTS = 2000, MOST_FILE = 1024 * 1024, PATIENCE = 2500;
 const DELETED = new Set(['method', 'constructor', 'field', 'constant', 'class', 'interface', 'enum', 'record', 'annotation']);
 
@@ -137,6 +138,26 @@ function registerLiveInspections(context, vscode, { java, inspections, output, e
   } };
   subscriptions.push(vscode.languages.registerCodeActionsProvider({ language: 'java', scheme: 'file' }, provider, { providedCodeActionKinds: [vscode.CodeActionKind.QuickFix] }));
 
+  /** The module of a file first, then the others. A file outside the modules is read by itself. */
+  async function modulesFor(document) {
+    const all = await projectNow().catch(() => ({ modules: [], list: [] })), module = sources.moduleOf(all.modules, document.uri.fsPath), first = all.list.find(item => item.module === module);
+    return first ? [first, ...all.list.filter(item => item !== first)] : [{ level: 21, sources: [], classpath: [], roots: [] }];
+  }
+  // What can be done at the caret besides repairing a problem. It is looked up only when somebody asks, not whenever the caret moves.
+  const intentions = { async provideCodeActions(document, range, asked, token) {
+    const kind = vscode.CodeActionKind.RefactorRewrite; if (asked.triggerKind !== vscode.CodeActionTriggerKind?.Invoke || asked.only && !asked.only.contains(kind) || !isWanted(document)) return []; const text = document.getText(); if (text.length > MOST_FILE) return [];
+    const editor = vscode.window.activeTextEditor, at = editor?.document === document && range.contains(editor.selection.active) ? editor.selection.active : range.start, { version } = document;
+    const offers = await Promise.resolve().then(async () => live().offers?.({ path: document.uri.fsPath, text, modules: await modulesFor(document) }, document.offsetAt(at)) ?? []).catch(error => { note(error); return []; }); if (token?.isCancellationRequested || document.version !== version) return [];
+    const uri = address(document), shown = edits => edits.map(([start, end, text]) => { const from = document.positionAt(start), to = document.positionAt(end); return { range: { startLineNumber: from.line + 1, startColumn: from.character + 1, endLineNumber: to.line + 1, endColumn: to.character + 1 }, text }; });
+    return offers.map(({ title, edits, copied, ways, value }) => {
+      const made = new vscode.CodeAction(title, kind), act = value => { made.command = { command: ACT, title, arguments: [value] }; };
+      if (ways) act({ do: 'choose', uri, version, now: ways.findIndex(way => way.isNow), ways: ways.map(way => ({ name: way.name, edits: shown(way.edits) })) });
+      else if (value) act({ do: 'introduce', uri, version, start: value[0], end: value[1], preview: shown(edits) });
+      else if (copied === undefined) made.edit = editOf(document, edits); else act({ do: 'copy', text: copied }); return made;
+    });
+  } };
+  subscriptions.push(vscode.languages.registerCodeActionsProvider({ language: 'java', scheme: 'file' }, intentions, { providedCodeActionKinds: [vscode.CodeActionKind.RefactorRewrite] }));
+
   const documentAt = async uri => vscode.workspace.openTextDocument(vscode.Uri.parse(uri));
   /** The places a problem can be kept quiet at, in the order of the original's submenu. */
   function places(state, item) {
@@ -148,6 +169,17 @@ function registerLiveInspections(context, vscode, { java, inspections, output, e
   const itemAt = (state, { id, start }) => problemsAt(state, start, start).find(item => item.id === id);
   const acts = {
     nothing: () => undefined,
+    copy: ({ text }) => vscode.env.clipboard.writeText(text),
+    // The ways stand in a list at the caret, and the text shows the one that is looked at.
+    async choose({ uri, version, now, ways }) {
+      const document = await documentAt(uri); if (document.version !== version) return; const index = await execute('rocketbrain.desktop.refactoring.choose', { title: 'Change Modifier', plain: true, uri, now, rows: ways.map(way => ({ label: way.name, edits: way.edits })) });
+      const chosen = ways[index]; if (!chosen?.edits.length) return; const edit = new vscode.WorkspaceEdit();
+      for (const { range, text } of chosen.edits) edit.replace(document.uri, new vscode.Range(range.startLineNumber - 1, range.startColumn - 1, range.endLineNumber - 1, range.endColumn - 1), text); await vscode.workspace.applyEdit(edit);
+    },
+    // The name is written in the text, like with Ctrl+Alt+V.
+    async introduce({ uri, version, start, end }) {
+      const document = await documentAt(uri); if (document.version !== version) return; const editor = await vscode.window.showTextDocument(document); editor.selection = new vscode.Selection(document.positionAt(start), document.positionAt(end)); await execute(INTRODUCE);
+    },
     // The rows of the submenu that depend on the problem.
     async about({ uri, id, line, column }) {
       const document = await documentAt(uri), state = await stateNow(document); if (!state) return undefined; const start = document.offsetAt(new vscode.Position(line, column)), item = itemAt(state, { id, start }); if (!item) return undefined;
@@ -185,7 +217,7 @@ function registerLiveInspections(context, vscode, { java, inspections, output, e
     vscode.workspace.onDidChangeWorkspaceFolders?.(rebuilt), vscode.workspace.onDidGrantWorkspaceTrust?.(rebuilt), inspections.onDidChange?.(again), java.workbench?.onDidChange?.(rebuilt)]) if (subscription) subscriptions.push(subscription);
   void Promise.resolve(inspections.ready).then(again, () => {});
 
-  const api = { inspect: stateNow, provider, act: request => acts[request.do](request), isTaken: document => taken.has(address(document)),
+  const api = { inspect: stateNow, provider, intentions, act: request => acts[request.do](request), isTaken: document => taken.has(address(document)),
     dispose() { disposed = true; clearTimeout(built); for (const timer of timers.values()) clearTimeout(timer); inspector?.dispose(); for (const item of subscriptions) item.dispose(); } };
   context.subscriptions.push(api); return api;
 }

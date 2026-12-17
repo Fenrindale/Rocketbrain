@@ -21,7 +21,7 @@ const build = async more => (await esbuild.build({ stdin: { contents: "export * 
 const load = async () => { const module = { exports: {} }; Function('module', 'exports', await build({ format: 'cjs', platform: 'node' }))(module, module.exports); return module.exports; };
 
 test('Java actions have the words of the original', async () => {
-  const { intentionTitle } = await load(), titles = { "Add cast to 'int'": "Cast expression to 'int'", 'Split variable declaration': 'Split into declaration and assignment', 'Assign statement to new local variable': 'Introduce local variable', "Add Javadoc for 'a'": 'Add Javadoc', "Create member class 'B'": "Create inner class 'B'", "Add final modifier for 'a'": "Make 'a' 'final'", 'Extract to local variable (replace all occurrences)': 'Extract to local variable (replace all occurrences)' };
+  const { intentionTitle } = await load(), titles = { "Add cast to 'int'": "Cast expression to 'int'", 'Extract to local variable': 'Introduce local variable', "Create member class 'B'": "Create inner class 'B'", "Add final modifier for 'a'": "Make 'a' 'final'", 'Extract to local variable (replace all occurrences)': 'Extract to local variable (replace all occurrences)' };
   for (const [title, wanted] of Object.entries(titles)) assert.equal(intentionTitle('java', title), wanted); assert.equal(intentionTitle('sql', 'Invert equals'), 'Invert equals');
 });
 
@@ -55,7 +55,7 @@ async function withPopup(work) {
       // Like the proxy that Code OSS puts before a service it makes late: functions once read from it are kept there.
       window.service = { isVisible: false, show: (...args) => calls.push(['own list', args[0]]) };
       window.widgets = new Proxy(Object.create(null), { get(target, key) { if (key in target) return target[key]; const value = service[key]; return typeof value === 'function' ? target[key] = value.bind(service) : value; }, set(_target, key, value) { service[key] = value; return true; } }); window.root = document.querySelector('.monaco-workbench');
-      window.made = popup.connectIntentions({ root, widgets, mode: () => 'java', say: error => calls.push(['error', String(error)]), model: () => window.language && model, word: () => 'by', isOpen: () => window.isOwnOpen === true, value: key => settings[key], update: (key, value) => { settings[key] = value; },
+      window.made = popup.connectIntentions({ root, widgets, mode: () => 'java', say: error => calls.push(['error', String(error)]), model: () => window.language && model, caret: () => window.caret, isOpen: () => window.isOwnOpen === true, value: key => settings[key], update: (key, value) => { settings[key] = value; },
         run: async (id, ...args) => { if (id === 'rocketbrain.desktop.intentions.color') return rbCommands[id]({ get() {} }, ...args); if (id === 'rocketbrain.desktop.inspections.of') return args[1].map(marker => marker && found[marker.code]); calls.push([id, ...args]); return answers[args[0]?.do]; } });
       const place = (from, to = from, next = '') => { const at = offset => { const before = window.text.slice(0, offset).split('\n'); return [before.length, before.at(-1).length + 1]; }, start = window.text.indexOf(from), [startLineNumber, startColumn] = at(start), [endLineNumber, endColumn] = at(start + to.length); return { resource: model.uri, textEdit: { range: { startLineNumber, startColumn, endLineNumber, endColumn }, text: next } }; };
       window.edit = place; window.marker = (code, word, severity = 4) => ({ code, message: code, severity, source: 'Rocketbrain', ...place(word).textEdit.range });
@@ -83,7 +83,7 @@ test('fixes stand first with a bulb, the other actions below a line, and the cha
   await preview(); await page.keyboard.press('Control+q'); assert.equal(await count('.rb-intents-preview'), 0); await page.keyboard.press('ArrowDown'); assert.deepEqual(await preview(), []); await page.keyboard.press('Control+q'); assert.equal((await preview()).length, 1);
   await page.keyboard.press('Enter'); assert.equal(await count('.rb-intents'), 0); assert.deepEqual(await take(), [['hide', false], ['select', "Remove local variable 'unused'"]]); assert.equal(await page.evaluate(() => widgets.isVisible), false);
   // A click does the same, a click elsewhere and Escape close it.
-  await page.evaluate(actions); await page.locator('.rb-intents-row', { hasText: 'Split' }).click(); assert.deepEqual(await take(), [['hide', false], ['select', 'Split variable declaration']]); await page.evaluate(actions); await page.mouse.click(900, 500); assert.deepEqual(await take(), [['hide', true]]);
+  await page.evaluate(actions); await page.locator('.rb-intents-row', { hasText: 'Split' }).click(); assert.deepEqual(await take(), [['hide', false], ['select', 'Split into declaration and assignment']]); await page.evaluate(actions); await page.mouse.click(900, 500); assert.deepEqual(await take(), [['hide', true]]);
   await page.evaluate(actions); await page.keyboard.press('Escape'); assert.deepEqual(await take(), [['hide', true]]); assert.equal(await page.evaluate(() => document.activeElement.className), 'editor');
 }));
 
@@ -93,15 +93,37 @@ test('typing looks for a row, and Escape first clears it', browser, () => withPo
   await page.keyboard.press('Backspace'); await page.keyboard.press('Backspace'); assert.equal((await rows()).length, 1); await page.keyboard.press('Escape'); assert.equal((await rows()).length, 5); assert.equal(await count('.rb-intents-search:visible'), 0); await page.keyboard.press('Escape'); assert.deepEqual(await take(), [['hide', true]]);
 }));
 
-test('an action of the Java engine counts as a fix only when it is one, and what can be created keeps the order of the original', browser, () => withPopup(async ({ page, rows }) => {
+test('an action of the Java engine counts as a fix only when it is one, and what can be created keeps the order of the original', browser, () => withPopup(async ({ page, rows, take }) => {
   const look = list => page.evaluate(list => { found.unused = { id: 'unused', name: 'Unused declaration' }; open(list.map(([title, kind, code, severity]) => ({ title, kind, diagnostics: [marker(code, 'unused', severity)] }))); }, list).then(rows);
-  assert.deepEqual(await look([['Inline local variable', 'refactor.inline', 'unused', 4], ['Extract to field', 'refactor.extract.field', 'unused', 4], ['Remove it', 'quickfix', 'unused', 4]]), ['> * Remove it', '-', 'Inline local variable']);
+  assert.deepEqual(await look([['Wrap it', 'refactor', 'unused', 4], ['Extract to field', 'refactor.extract.field', 'unused', 4], ['Remove it', 'quickfix', 'unused', 4]]), ['> * Remove it', '-', 'Wrap it']);
   await page.keyboard.press('Escape'); assert.deepEqual(await look(["Change to 'String' (java.lang)", "Create record 'S'", "Create interface 'S'", "Change to 'Strings' (jdk.internal.x)", 'Add Java Type Import…', "Create class 'S'"].map(title => [title, 'quickfix', '9', 8])), ["> ! Create class 'S'", "! Create interface 'S'", "! Create record 'S'", "! Change to 'String' (java.lang)"]);
   // The accessors of a field are fixes while nothing uses it, and are not there otherwise.
   const accessors = [["Generate Getter for 'b'", 'source.generate.accessors', '0', 4], ["Generate Getter and Setter for 'a'", 'source.generate.accessors', '0', 4], ["Generate Setter for 'a'", 'source.generate.accessors', '0', 4]];
-  await page.keyboard.press('Escape'); assert.deepEqual(await look([["Make 'a' 'final'", 'quickfix', 'Raw', 4], ["Remove field 'a'", 'quickfix', 'unused', 4], ...accessors, ['Assign parameter to new field', 'refactor', '0', 4]]), ["> * Create getter and setter for 'a'", "* Create setter for 'a'", "* Make 'a' 'final'", "* Remove field 'a'", '-', "Create field for parameter 'by'"]);
-  // A list of nothing else keeps them.
-  await page.keyboard.press('Escape'); assert.deepEqual(await look([['Extract to field', 'refactor.extract.field', 'unused', 4]]), ['> Extract to field']);
+  await page.keyboard.press('Escape'); assert.deepEqual(await look([["Make 'a' 'final'", 'quickfix', 'Raw', 4], ["Remove field 'a'", 'quickfix', 'unused', 4], ...accessors, ["Create field for parameter 'by'", 'refactor.rewrite', '0', 4]]), ["> * Create getter and setter for 'a'", "* Create setter for 'a'", "* Make 'a' 'final'", "* Remove field 'a'", '-', "Create field for parameter 'by'"]);
+  // With nothing to offer there is no list.
+  await page.keyboard.press('Escape'); await take(); assert.deepEqual(await look([['Extract to field', 'refactor.extract.field', 'unused', 4]]), []); assert.deepEqual(await take(), [['hide', true]]); assert.equal(await page.evaluate(() => widgets.isVisible), false);
+  // With the caret in another part of the line only its errors count.
+  const word = await page.evaluate(() => marker('x', 'unused')), far = [['Remove it', 'quickfix', 'unused', 4], ['Create it', 'quickfix', '9', 8], ['Wrap it', 'refactor', 'unused', 4]];
+  for (const [column, rest] of [[word.startColumn - 1, ['> ! Create it', '-', 'Wrap it']], [word.startColumn, ['> ! Create it', '* Remove it', '-', 'Wrap it']], [word.endColumn, ['> ! Create it', '* Remove it', '-', 'Wrap it']], [word.endColumn + 1, ['> ! Create it', '-', 'Wrap it']]]) { await page.evaluate(caret => { window.caret = caret; }, { lineNumber: word.startLineNumber, column }); assert.deepEqual(await look(far), rest, String(column)); await page.keyboard.press('Escape'); }
+}));
+
+test('the other actions of a Java file stand by their names, and of two equal ones the own one stays', browser, () => withPopup(async ({ page, rows, take }) => {
+  const look = list => page.evaluate(list => open(list.map(([title, kind]) => ({ title, kind }))), list).then(rows), own = 'refactor.rewrite', engine = 'refactor';
+  assert.deepEqual(await look([['Split variable declaration', engine], ["Invert 'if' statement", engine], ["Invert 'if' condition", own], ['Introduce local variable', own], ['Assign statement to new local variable', engine], ['Convert to static import', engine], ['Put arguments on separate lines', own], ["Replace '+' with 'formatted()'", own], ['Convert to atomic', own], ['Add Javadoc', engine], ['Add Javadoc', own], ["Add Javadoc for 'a'", engine], ['Inline Java Method Call', engine], ['Change body expression to block', engine], ["Use 'String.format' for string concatenation", engine], ['Generate Getters and Setters', engine], ['Generate toString()...', engine], ["Replace '+' with 'StringBuilder.append()'", own], ["Flip '+'", own], ['Split into declaration and assignment', own], ["Add static import for 'java.lang.Math.max'", own]]),
+    ['> Introduce local variable', "Add static import for 'java.lang.Math.max'", "Flip '+'", "Invert 'if' condition", "Replace '+' with 'StringBuilder.append()'", "Replace '+' with 'formatted()'", 'Split into declaration and assignment', 'Add Javadoc', 'Convert to atomic', 'Put arguments on separate lines']);
+  for (let i = 0; i < 6; i++) await page.keyboard.press('ArrowDown'); await page.keyboard.press('Enter'); assert.deepEqual((await take()).find(([what]) => what === 'select')?.[1], 'Split into declaration and assignment');
+  assert.deepEqual(await look([['Assign all parameters to new fields', engine], ['Bind constructor parameters to fields', own], ['Assign parameter to new field', engine], ["Change modifier for 'x'", engine], ["Assign parameter to field 'x'", 'refactor.rewrite'], ["Create field for parameter 'x'", own]]), ["> Assign parameter to field 'x'", 'Bind constructor parameters to fields', "Create field for parameter 'x'"]); await page.keyboard.press('Escape');
+  // Where only the engine has one, it has the name of the original.
+  assert.deepEqual(await look([["Convert to enhanced 'for' loop", engine], ['Replace catch clause with throws', engine], ['Create Test', engine]]), ['> Create test', "Replace with enhanced 'for'"]);
+  // The engine takes a value out only when it is selected.
+  const value = [['Extract to local variable', engine], ["Add final modifier for 'x'", engine], ["Change type of 'x' to 'var'", engine], ['Add Javadoc', own]]; await page.keyboard.press('Escape'); assert.deepEqual(await look(value), ['> Introduce local variable', 'Add Javadoc']);
+  await page.keyboard.press('Escape'); await page.evaluate(() => { window.caret = { lineNumber: 3, column: 5 }; }); assert.deepEqual(await look(value), ['> Add Javadoc']);
+  assert.deepEqual(await look([["Replace 'var' with explicit type", own], ['Convert to lambda expression', engine], ['Replace method reference with lambda', own]]), ['> Replace \'var\' with explicit type', 'Replace method reference with lambda']); await page.keyboard.press('Escape');
+  // An anonymous class gets a name where it begins, not in its body.
+  const kept = await page.evaluate(() => window.text), nested = async (text, caret) => { await page.evaluate(([text, caret]) => { window.text = text; window.caret = caret; }, [text, caret]); const list = await look([['Convert anonymous to nested class', engine], ['Wrap it', own]]); await page.keyboard.press('Escape'); await page.evaluate(text => { window.text = text; }, kept); return list; };
+  assert.deepEqual(await nested('Runnable a = new Runnable() { int b; };', { lineNumber: 1, column: 16 }), ['> Convert to named inner class', 'Wrap it']); assert.deepEqual(await nested('Runnable a = new Runnable() { int b; };', { lineNumber: 1, column: 32 }), ['> Wrap it']); assert.deepEqual(await nested('void run() { a(); }', { lineNumber: 1, column: 15 }), ['> Convert to named inner class', 'Wrap it']);
+  // Other languages keep the order of their actions.
+  await page.keyboard.press('Escape'); await page.evaluate(() => { window.language = 'sql'; }); assert.deepEqual(await look([['Unqualify identifier', engine], ['Expand column list', engine]]), ['> Unqualify identifier', 'Expand column list']);
 }));
 
 test('behind a fix stands what can be done with its inspection', browser, () => withPopup(async ({ page, take, shot, sub, count }) => {

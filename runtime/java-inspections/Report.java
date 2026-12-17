@@ -21,10 +21,10 @@ final class Report {
       return named.appendTail(out).toString();
     }
   }
-  private static final java.util.regex.Pattern NAMED = java.util.regex.Pattern.compile("~(java(?:\\.[a-z]\\w*)+\\.[A-Z]\\w*)");
+  private static final java.util.regex.Pattern NAMED = java.util.regex.Pattern.compile("~((?:[a-z_]\\w*\\.)+[A-Z]\\w*)");
   /** The edit that imports a class: none when its short name is known, one before the start when the name already means another class. */
   private Edit imported(String full, String simple) {
-    String in = full.substring(0, full.lastIndexOf('.')); ImportDeclaration before = null, first = null;
+    String in = full.substring(0, full.lastIndexOf('.')); if (unit.getPackage() != null && unit.getPackage().getName().getFullyQualifiedName().equals(in)) return null; ImportDeclaration before = null, first = null;
     for (Object item : unit.imports()) { ImportDeclaration i = (ImportDeclaration) item; if (i.isStatic()) continue; String name = i.getName().getFullyQualifiedName(); if (name.equals(full) || i.isOnDemand() && name.equals(in)) return null; if (!i.isOnDemand() && name.endsWith("." + simple)) return new Edit(-1, -1, ""); if (first == null) first = i; if (name.compareTo(full) < 0) before = i; }
     for (Object item : unit.types()) if (((AbstractTypeDeclaration) item).getName().getIdentifier().equals(simple)) return new Edit(-1, -1, "");
     String end = text.contains("\r\n") ? "\r\n" : "\n", line = "import " + full + ";"; if (before != null) return new Edit(Code.end(before), Code.end(before), end + line); if (first != null) return new Edit(first.getStartPosition(), first.getStartPosition(), line + end);

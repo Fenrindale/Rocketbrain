@@ -483,14 +483,14 @@ export function showRefactorWindow(outer: RefactorWindowHost, request: RefactorW
 
 // title: the name of the group that begins with this row. line: whether a line stands above it.
 // mnemonic: the letter that chooses the row when no other one has it.
-export interface NumberedRow { label: string; key?: string; off?: boolean; title?: string; line?: boolean; mnemonic?: string }
+export interface NumberedRow { label: string; key?: string; off?: boolean; title?: string; line?: boolean; mnemonic?: string; edits?: { range: { startLineNumber: number; startColumn: number; endLineNumber: number; endColumn: number }; text: string }[] }
 /** A popup at the caret whose first ten rows can be chosen with a number, or without numbers when it is plain. Answers the place of the row. */
-export function chooseNumbered(root: HTMLElement, anchor: { x: number; y: number; top: number }, title: string, rows: readonly NumberedRow[], back: () => void, isPlain = false): { answer: Promise<number | undefined>; close(): void } {
+export function chooseNumbered(root: HTMLElement, anchor: { x: number; y: number; top: number }, title: string, rows: readonly NumberedRow[], back: () => void, isPlain = false, more: { first?: number; look?(index?: number): void } = {}): { answer: Promise<number | undefined>; close(): void } {
 	const document = root.ownerDocument, view = document.defaultView!, popup = gitPart(document, 'div', `rb-numbered${isPlain ? ' rb-numbered-plain' : ''}`), list = gitPart(document, 'div', 'rb-numbered-list');
 	let settle!: (index: number | undefined) => void, done = false, selected = -1;
 	const answer = new Promise<number | undefined>(resolve => { settle = resolve; });
 	popup.setAttribute('role', 'dialog'); popup.setAttribute('aria-label', title); list.setAttribute('role', 'listbox'); list.setAttribute('aria-label', title); list.tabIndex = 0;
-	const finish = (index?: number) => { if (done || index !== undefined && rows[index]?.off) return; done = true; popup.remove(); document.removeEventListener('pointerdown', outside, true); back(); settle(index); };
+	const finish = (index?: number) => { if (done || index !== undefined && rows[index]?.off) return; done = true; popup.remove(); more.look?.(); document.removeEventListener('pointerdown', outside, true); back(); settle(index); };
 	const outside = (event: Event) => { if (!popup.contains(event.target as Node)) finish(); };
 	const items = rows.map((row, index) => {
 		if (row.line) list.append(gitPart(document, 'div', 'rb-numbered-line')); if (row.title) list.append(gitPart(document, 'div', 'rb-numbered-title', row.title));
@@ -498,7 +498,7 @@ export function chooseNumbered(root: HTMLElement, anchor: { x: number; y: number
 		item.append(...isPlain ? [] : [gitPart(document, 'span', 'rb-numbered-number', index < 10 ? String((index + 1) % 10) : '')], gitPart(document, 'span', 'rb-numbered-label', row.label), gitPart(document, 'span', 'rb-numbered-key', row.key ?? ''));
 		item.addEventListener('mousemove', () => { if (!row.off && selected !== index) select(index); }); item.addEventListener('click', () => finish(index)); list.append(item); return item;
 	});
-	const select = (index: number) => { selected = index; items.forEach((item, at) => item.setAttribute('aria-selected', String(at === index))); list.setAttribute('aria-activedescendant', items[index].id); items[index].scrollIntoView?.({ block: 'nearest' }); };
+	const select = (index: number) => { selected = index; items.forEach((item, at) => item.setAttribute('aria-selected', String(at === index))); list.setAttribute('aria-activedescendant', items[index].id); items[index].scrollIntoView?.({ block: 'nearest' }); more.look?.(index); };
 	// Rows that can't be chosen are stepped over.
 	const move = (from: number, step: number) => { for (let count = 1; count <= rows.length; count++) { const index = (from + step * count + rows.length * count) % rows.length; if (!rows[index].off) { select(index); return; } } };
 	list.addEventListener('keydown', event => {
@@ -510,7 +510,7 @@ export function chooseNumbered(root: HTMLElement, anchor: { x: number; y: number
 	});
 	popup.append(gitPart(document, 'div', 'rb-numbered-head', title), list); root.append(popup);
 	const { offsetWidth: width, offsetHeight: height } = popup; popup.style.left = `${Math.max(4, Math.min(anchor.x, view.innerWidth - width - 4))}px`; popup.style.top = `${anchor.y + height <= view.innerHeight - 4 ? anchor.y : Math.max(4, anchor.top - height)}px`;
-	document.addEventListener('pointerdown', outside, true); list.focus(); if (rows.length) move(-1, 1);
+	document.addEventListener('pointerdown', outside, true); list.focus(); if (rows.length) move((more.first ?? 0) - 1, 1);
 	return { answer, close: () => finish() };
 }
 
@@ -532,11 +532,14 @@ export function connectRefactoring(workbench: RefactoringWorkbench) {
 		session?.accept(); const made = session = startInplace(editor, request, workbench.root);
 		try { return await made.answer; } finally { if (session === made) session = undefined; }
 	});
-	on('rocketbrain.desktop.refactoring.choose', (accessor, request?: { title?: string; rows?: NumberedRow[]; plain?: boolean }) => {
+	on('rocketbrain.desktop.refactoring.choose', (accessor, request?: { title?: string; rows?: NumberedRow[]; plain?: boolean; uri?: string; now?: number }) => {
 		const rows = Array.isArray(request?.rows) ? request!.rows.filter(row => typeof row?.label === 'string') : [], service = accessor.get(ICodeEditorService), editor = service.getFocusedCodeEditor() ?? service.getActiveCodeEditor(), node = editor?.getDomNode(), position = editor?.getPosition();
 		numbered?.close(); if (!rows.length || !editor || !node || !position) return undefined;
 		const place = editor.getScrolledVisiblePosition(position), box = node.getBoundingClientRect(), x = box.left + (place?.left ?? 60), top = box.top + (place?.top ?? 40);
-		const made = chooseNumbered(workbench.root, { x, top, y: top + (place?.height ?? 20) }, request?.title ?? 'Refactor This', rows, () => editor.focus(), request?.plain === true); numbered = made; return made.answer;
+		// A way to write something shows itself in the text while its row is chosen; the text is as before when the list closes.
+		const model = editor.getModel(), isShown = model !== null && model.uri.toString() === request?.uri && rows.some(row => row.edits); let before: ReturnType<typeof model.applyEdits> | void;
+		const look = (index?: number) => { if (before) model!.applyEdits(before as Parameters<typeof model.applyEdits>[0]); before = undefined; const edits = index === undefined ? undefined : rows[index].edits; if (edits?.length) before = model!.applyEdits(edits, true); };
+		const made = chooseNumbered(workbench.root, { x, top, y: top + (place?.height ?? 20) }, request?.title ?? 'Refactor This', rows, () => editor.focus(), request?.plain === true, { first: request?.now, ...isShown ? { look } : {} }); numbered = made; return made.answer;
 	});
 	// The key of the refactoring pressed once more while its name is written: its window, or its options when it has none. The key of
 	// another one takes the name first.

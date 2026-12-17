@@ -18,6 +18,8 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import org.eclipse.jdt.core.JavaCore;
 import org.eclipse.jdt.core.compiler.CategorizedProblem;
 import org.eclipse.jdt.core.compiler.IProblem;
@@ -34,7 +36,7 @@ public final class Inspector {
   private static final class Owners { final Report report; final CompilationUnit unit; final Map<ASTNode, Integer> known = new HashMap<>(); Owners(Report report) { this.report = report; unit = report.unit; } }
 
   private final List<Module> modules = new ArrayList<>(); private final Set<String> on = new HashSet<>(), mentioned = new HashSet<>(); private final List<Path> texts = new ArrayList<>(); private final Map<String, String> options = new HashMap<>(), names = new HashMap<>();
-  private final Map<Integer, List<Report.Problem>> found = new HashMap<>(); private final Map<Integer, Source> sources = new HashMap<>(); private final Usage usage = new Usage(); private PrintWriter out; private int owners, done, total; private String answer;
+  private final Map<Integer, List<Report.Problem>> found = new HashMap<>(); private final Map<Integer, Source> sources = new HashMap<>(); private final Usage usage = new Usage(); private PrintWriter out; private int owners, done, total, place; private String answer;
 
   public static void main(String[] args) throws Exception { if (args[0].equals("live")) live(); else new Inspector().run(Path.of(args[0])); }
   private static String plain(String text) { return text.replace("\\", "\\\\").replace("\t", "\\t").replace("\r", "\\r").replace("\n", "\\n"); }
@@ -57,6 +59,7 @@ public final class Inspector {
         case "sources": now.sources.add(part[1]); break;
         case "classpath": now.classpath.add(part[1]); break;
         case "root": now.roots.add(Path.of(part[1])); break;
+        case "offer": place = Integer.parseInt(part[2]); break;
         case "unsaved": sources.get(Integer.parseInt(part[1])).text = spoken(part[2]); break;
         case "file": { Source s = new Source(); s.number = Integer.parseInt(part[1]); s.path = Path.of(part[2]); s.wanted = part[3].equals("1"); s.level = now.level; now.files.add(s); sources.put(s.number, s); break; }
         default: break;
@@ -86,15 +89,40 @@ public final class Inspector {
   private static final Map<String, Usage> KNOWN = new LinkedHashMap<>(16, 0.75f, true) { @Override protected boolean removeEldestEntry(Map.Entry<String, Usage> item) { return size() > 12; } };
   private static void live() throws Exception {
     BufferedReader in = new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8)); PrintWriter out = new PrintWriter(new OutputStreamWriter(new FileOutputStream(FileDescriptor.out), StandardCharsets.UTF_8)); System.setOut(new PrintStream(OutputStream.nullOutputStream())); Words words = new Words(out); List<String> lines = new ArrayList<>();
+    ExecutorService turns = Executors.newSingleThreadExecutor(work -> { Thread own = new Thread(null, work, "inspections", 64L << 20); own.setDaemon(true); return own; });
     for (String line = in.readLine(); line != null; line = in.readLine()) {
       if (!line.equals("go")) { lines.add(line); continue; }
-      Inspector one = new Inspector(); one.out = out; try { one.read(lines); one.single(words); } catch (Exception | StackOverflowError e) { out.println("failed\t" + plain(String.valueOf(e))); if (System.getProperty("rocketbrain.trace") != null) e.printStackTrace(); }
-      out.println("end"); out.flush(); lines = new ArrayList<>();
+      List<String> asked = lines; lines = new ArrayList<>(); if (asked.stream().anyMatch(item -> item.startsWith("offer\t"))) { offers(asked, out); continue; }
+      turns.submit(() -> {
+        Inspector one = new Inspector(); one.out = out; try { one.read(asked); one.single(words); } catch (Exception | StackOverflowError e) { out.println("failed\t" + plain(String.valueOf(e))); if (System.getProperty("rocketbrain.trace") != null) e.printStackTrace(); }
+        out.println("end"); out.flush();
+      });
     }
+  }
+  /** The text that was read last: Alt+Enter mostly asks about the same one. */
+  private record Known(String path, String text, CompilationUnit unit) {}
+  private static volatile Known known;
+  private static void edits(List<Report.Edit> edits, StringBuilder answer) { for (Report.Edit edit : edits) answer.append("edit\t").append(edit.start()).append('\t').append(edit.end()).append('\t').append(plain(edit.text())).append('\n'); }
+  /** What can be done at a place, while a file may still be inspected. The whole answer is written at once, between two lines of the other. */
+  private static void offers(List<String> asked, PrintWriter out) {
+    StringBuilder answer = new StringBuilder("offers\t").append(asked.stream().filter(item -> item.startsWith("offer\t")).findFirst().orElseThrow().split("\t")[1]).append('\n');
+    try {
+      Inspector one = new Inspector(); one.read(asked); Module m = one.modules.stream().filter(item -> !item.files.isEmpty()).findFirst().orElseThrow(); Source s = m.files.get(0); CompilationUnit unit = one.unit(m, s); Report report = new Report(unit, read(s), s.level, Set.of());
+      if (java.util.Arrays.stream(unit.getProblems()).noneMatch(p -> p instanceof CategorizedProblem c && c.getCategoryID() == CategorizedProblem.CAT_SYNTAX)) for (Intentions.Offer item : Intentions.at(report, one.place)) {
+        answer.append("title\t").append(plain(item.title())).append('\n'); edits(item.edits(), answer); if (item.value() != null) answer.append("value\t").append(item.value().getStartPosition()).append('\t').append(Code.end(item.value())).append('\n');
+        for (int k = 0; k < item.ways().size(); k++) { answer.append("way\t").append(plain(item.ways().get(k).name())).append('\t').append(k == item.now() ? 1 : 0).append('\n'); edits(item.ways().get(k).edits(), answer); }
+        if (item.copied() != null) answer.append("copy\t").append(plain(item.copied())).append('\n');
+      }
+    } catch (Exception | StackOverflowError e) { if (System.getProperty("rocketbrain.trace") != null) e.printStackTrace(); }
+    out.print(answer.append("offered\n")); out.flush();
+  }
+  private CompilationUnit unit(Module m, Source s) {
+    String text = read(s); Known now = known; if (now != null && now.path.equals(s.path.toString()) && now.text.equals(text)) return now.unit;
+    ASTParser parser = parser(m, true); parser.setSource(text.toCharArray()); parser.setUnitName(s.path.toString().replace('\\', '/')); CompilationUnit unit = (CompilationUnit) parser.createAST(null); known = new Known(s.path.toString(), text, unit); return unit;
   }
   /** The problems a file shows by itself, then those that depend on who uses its members. */
   private void single(Words words) throws Exception {
-    Module m = modules.stream().filter(item -> !item.files.isEmpty()).findFirst().orElseThrow(); Source s = m.files.get(0); String text = read(s); ASTParser parser = parser(m, true); parser.setSource(text.toCharArray()); parser.setUnitName(s.path.toString().replace('\\', '/')); CompilationUnit unit = (CompilationUnit) parser.createAST(null);
+    Module m = modules.stream().filter(item -> !item.files.isEmpty()).findFirst().orElseThrow(); Source s = m.files.get(0); String text = read(s); known = null; CompilationUnit unit = unit(m, s);
     if (!inspect(s, unit)) { out.println("broken"); return; }
     out.println("part"); out.flush(); on.removeAll(LATER); if (on.stream().noneMatch(Usage.IDS::contains)) return;
     if (!words.look(modules.stream().flatMap(item -> item.roots.stream()).distinct().toList(), texts)) { out.println("later"); return; }
@@ -170,11 +198,15 @@ public final class Inspector {
     if (!((node instanceof VariableDeclarationFragment f ? f : Code.around(node, VariableDeclarationFragment.class)) instanceof VariableDeclarationFragment own) || own.getName().getStartPosition() != p.start || own.resolveBinding() == null) return;
     ASTNode whole = own.getParent(); boolean field = whole instanceof FieldDeclaration; if (!field && !(whole instanceof VariableDeclarationStatement)) return;
     // Values it gets elsewhere go as well, when each stands alone.
-    List<Assignment> given = new ArrayList<>(); for (SimpleName use : Code.uses(report.unit, own.resolveBinding())) { if (!(Code.outmost(Code.reference(use)).getParent() instanceof Assignment a) || Code.outmost(Code.reference(use)) != a.getLeftHandSide() || !(a.getParent() instanceof ExpressionStatement s) || !(s.getParent() instanceof Block)) return; given.add(a); }
+    List<Expression> given = new ArrayList<>();
+    for (SimpleName use : Code.uses(report.unit, own.resolveBinding())) {
+      ASTNode at = Code.outmost(Code.reference(use)); boolean set = at.getParent() instanceof Assignment a && at == a.getLeftHandSide() || at.getParent() instanceof PostfixExpression || at.getParent() instanceof PrefixExpression && stands((Expression) at.getParent());
+      if (!set || !(at.getParent().getParent() instanceof ExpressionStatement s) || !(s.getParent() instanceof Block)) return; given.add((Expression) at.getParent());
+    }
     List<?> all = field ? ((FieldDeclaration) whole).fragments() : ((VariableDeclarationStatement) whole).fragments(); Expression value = own.getInitializer(); boolean free = isIdle(value); String title = (field ? "Remove field '" : "Remove local variable '") + own.getName().getIdentifier() + "'";
     if (all.size() > 1) { int at = all.indexOf(own); if (free) p.fix(title, at == 0 ? own.getStartPosition() : Code.end((ASTNode) all.get(at - 1)), at == 0 ? ((ASTNode) all.get(1)).getStartPosition() : Code.end(own), ""); }
     else if (free) p.fix(title, whole, ""); else if (!field && stands(value)) p.fix(title, whole, report.text(Code.bare(value)) + ";");
-    if (p.title != null) for (Assignment a : given) { if (isIdle(a.getRightHandSide())) p.fix(title, a.getParent(), ""); else if (stands(a.getRightHandSide())) p.fix(title, a.getParent(), report.text(Code.bare(a.getRightHandSide())) + ";"); else { p.title = null; p.edits.clear(); return; } }
+    if (p.title != null) for (Expression one : given) { if (!(one instanceof Assignment a) || isIdle(a.getRightHandSide())) p.fix(title, one.getParent(), ""); else if (stands(a.getRightHandSide())) p.fix(title, a.getParent(), report.text(Code.bare(a.getRightHandSide())) + ";"); else { p.title = null; p.edits.clear(); return; } }
   }
   /** Whether an expression can be a statement. */
   private static boolean stands(Expression e) { Expression own = Code.bare(e); return own instanceof MethodInvocation || own instanceof SuperMethodInvocation || own instanceof ClassInstanceCreation || own instanceof Assignment || own instanceof PostfixExpression || own instanceof PrefixExpression p && (p.getOperator() == PrefixExpression.Operator.INCREMENT || p.getOperator() == PrefixExpression.Operator.DECREMENT); }
@@ -210,7 +242,7 @@ public final class Inspector {
       ASTNode item = node instanceof VariableDeclarationFragment f && f.getParent() instanceof FieldDeclaration ? f : node instanceof FieldDeclaration d ? (ASTNode) d.fragments().get(0) : node instanceof AbstractTypeDeclaration || node instanceof MethodDeclaration || node instanceof AnonymousClassDeclaration || node instanceof EnumConstantDeclaration || node instanceof Initializer ? node : null; if (item == null) continue;
       Integer number = known.known.get(item); if (number != null) return number; int up = owner(known, item instanceof VariableDeclarationFragment ? item.getParent().getParent() : item.getParent()), own = ++owners; known.known.put(item, own); ASTNode name = item; String kind, label; int modifiers = 0;
       if (item instanceof AbstractTypeDeclaration t) { name = t.getName(); label = t.getName().getIdentifier(); modifiers = t.getModifiers(); kind = t instanceof EnumDeclaration ? "enum" : t instanceof RecordDeclaration ? "record" : t instanceof AnnotationTypeDeclaration ? "annotation" : ((TypeDeclaration) t).isInterface() ? "interface" : "class"; }
-      else if (item instanceof MethodDeclaration m) { name = m.getName(); modifiers = m.getModifiers(); kind = m.isConstructor() ? "constructor" : "method"; StringBuilder all = new StringBuilder(); for (Object p : m.parameters()) all.append(all.isEmpty() ? "" : ", ").append(((SingleVariableDeclaration) p).getType().toString().replaceAll("<.*>|@\\S+\\s|\\w+\\.", "")).append(((SingleVariableDeclaration) p).isVarargs() ? "..." : ""); label = m.getName() + "(" + all + ")"; }
+      else if (item instanceof MethodDeclaration m) { name = m.getName(); modifiers = m.getModifiers(); kind = m.isConstructor() ? "constructor" : "method"; StringBuilder all = new StringBuilder(); for (Object p : m.isCompactConstructor() && m.getParent() instanceof RecordDeclaration own_ ? own_.recordComponents() : m.parameters()) all.append(all.isEmpty() ? "" : ", ").append(((SingleVariableDeclaration) p).getType().toString().replaceAll("<.*>|@\\S+\\s|\\w+\\.", "")).append(((SingleVariableDeclaration) p).isVarargs() ? "..." : ""); label = m.getName() + "(" + all + ")"; }
       else if (item instanceof VariableDeclarationFragment f) { name = f.getName(); label = f.getName().getIdentifier(); kind = "field"; modifiers = ((FieldDeclaration) f.getParent()).getModifiers(); }
       else if (item instanceof EnumConstantDeclaration c) { name = c.getName(); label = c.getName().getIdentifier(); kind = "constant"; modifiers = Modifier.PUBLIC; }
       else if (item instanceof Initializer) { label = "initializer"; kind = "initializer"; modifiers = ((Initializer) item).getModifiers(); }

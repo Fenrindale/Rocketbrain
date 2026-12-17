@@ -195,13 +195,22 @@ const intentionLook = (old: ReturnType<typeof intentionColors>, next: ReturnType
 };
 
 // What the Java engine calls otherwise than the original's list does.
-const intentionWords: readonly (readonly [RegExp, string])[] = [[/^Add cast to '(.+)'$/u, "Cast expression to '$1'"], [/^Add throws declaration$/u, 'Add exception to method signature'], [/^Split variable declaration$/u, 'Split into declaration and assignment'], [/^Join variable declaration$/u, 'Join declaration and assignment'],
-	[/^Invert 'if' statement$/u, "Invert 'if' condition"], [/^Invert equals$/u, "Flip '.equals()'"], [/^(?:Assign statement to new|Extract to) local variable$/u, 'Introduce local variable'], [/^Convert to lambda expression$/u, 'Replace with lambda'], [/^Convert anonymous to nested class$/u, 'Convert to named inner class'],
-	[/^Use 'StringBuilder' for string concatenation$/u, "Replace '+' with 'StringBuilder.append()'"], [/^Use 'String\.format' for string concatenation$/u, "Replace '+' with 'String.format()'"], [/^Use 'MessageFormat' for string concatenation$/u, "Replace '+' with 'java.text.MessageFormat.format()'"], [/^Convert to enhanced 'for' loop$/u, "Replace with enhanced 'for'"], [/^Add Javadoc (?:for '.*'|comment)$/u, 'Add Javadoc'], [/^Create Test$/u, 'Create test'], [/^Assign all parameters to new fields$/u, 'Bind method parameters to fields'], [/^Change modifier for '.+'$/u, 'Change access modifier'], [/^Add final modifier for '(.+)'$/u, "Make '$1' 'final'"], [/^Create member (class|interface|enum|record) '(.+)'$/u, "Create inner $1 '$2'"]];
-// Refactorings that the original has in its Refactor and Surround With menus, not in this list; and names from the inside of the JDK.
-const notIntentions = /^(?:Add Java (?:Type|Static Member) Import…|Change to '.*' \((?:com\.sun|sun|jdk)\..*\)|Extract to (?:field|constant|local variable \(replace all occurrences\))|Extract Java Constant…|Introduce Parameter\.\.\.|Change signature for '.*'|Inline Method|Make Static|Convert To Instance Method|Sort Members for '.*'|Surround with (?:if|if \/ else|while|for|do \/ while|synchronized|try \/ catch|try \/ finally|try \/ catch \/ finally|Braces))$/u;
+const intentionWords: readonly (readonly [RegExp, string])[] = [[/^Add cast to '(.+)'$/u, "Cast expression to '$1'"], [/^Add throws declaration$/u, 'Add exception to method signature'], [/^Join variable declaration$/u, 'Join declaration and assignment'],
+	[/^Extract to local variable$/u, 'Introduce local variable'], [/^Convert anonymous to nested class$/u, 'Convert to named inner class'],
+	[/^Convert to enhanced 'for' loop$/u, "Replace with enhanced 'for'"], [/^Create Test$/u, 'Create test'], [/^Add final modifier for '(.+)'$/u, "Make '$1' 'final'"], [/^Create member (class|interface|enum|record) '(.+)'$/u, "Create inner $1 '$2'"],
+	
+	[/^Convert 'switch' to 'if-else'(?: \(keep NPE .*\))?$/u, "Replace 'switch' with 'if'"], [/^Convert 'if-else' to 'switch'(?: \(handle .*\))?$/u, "Replace 'if' with 'switch'"]];
+// Refactorings that the original has in its Refactor, Generate and Surround With menus, not in this list; names from the inside of the JDK;
+// and what Rocketbrain's own actions do at the places where the original does it.
+const notIntentions = /^(?:Replace catch clause with throws|Use separate catch blocks|Change modifier for '.*'|Assign parameter to new field|Assign all parameters to new fields|Add Java (?:Type|Static Member) Import…|Add final modifier for '.*'|Change type of '.*' to 'var'|Inline (?:Java Method Call|Java Constructor|Constant|local variable)|Assign statement to new (?:field|local variable)|Change body expression to block|Invert (?:conditions|equals|'if' statement|conditional expression)|Use '(?:StringBuilder|String\.format|MessageFormat)' for string concatenation|Generate (?:Getters|Setters|Getters and Setters|toString\(\)|hashCode\(\) and equals\(\)|Constructors|Delegate Methods)(?:\.\.\.|…)?|Add (?:'var'|inferred) lambda parameter types|Remove lambda parameter types|Replace lambda parameter types with 'var'|Extract lambda body to method|Clean up lambda expression|Convert to (?:method reference|switch expression|lambda expression|anonymous class creation|anonymous class)|Change body block to expression|Convert to static import(?: \(replace all occurrences\))?|Create '.*' in super type '.*'|Organize imports|Add Javadoc (?:for '.*'|comment)|Split variable declaration|Change to '.*' \((?:com\.sun|sun|jdk)\..*\)|Extract to (?:field|constant|local variable \(replace all occurrences\))|Extract Java Constant…|Introduce Parameter\.\.\.|Change signature for '.*'|Inline Method|Invert local variable|Make Static|Convert To Instance Method|Sort Members for '.*'|Surround with (?:if|if \/ else|while|for|do \/ while|synchronized|try \/ catch|try \/ finally|try \/ catch \/ finally|Braces))$/u;
 // The original makes the accessors of a field only when nothing uses it.
 const accessorWords = /^Generate (Getter and Setter|Getter|Setter) for '(.+)'$/u;
+// The actions without a problem stand by their names; what is wanted often comes before them, what is wanted seldom behind.
+const oftenWanted = /^(?:Introduce local variable|Inline .*)$/u, seldomWanted = /^(?:Add Javadoc|Convert to (?:'ThreadLocal'|atomic)|Convert record to class|Create switch statement|Generate overloaded .*|Put .* on (?:separate lines|one line))$/u;
+const wantedRank = (title: string): number => oftenWanted.test(title) ? 0 : seldomWanted.test(title) ? 2 : 1;
+/** Whether a place is in the body of an anonymous class, where the class itself isn't meant any more. */
+const inAnonymousBody = (text: string, at: number): boolean => { for (let i = at - 1, open = 0; i >= 0; i--) if (text[i] === '}') open++; else if (text[i] === '{' && open-- === 0) return /\bnew\s+[\w.$<>,?\s[\]]+\([^{}]*\)\s*$/u.test(text.slice(Math.max(0, i - 400), i)); return false; };
+const shortLiteral = (text: string, at: number): string | undefined => { const literal = /[\w.]*$/u.exec(text.slice(Math.max(0, at - 200), at))![0] + /^[\w.]*/u.exec(text.slice(at, at + 200))![0]; return literal.includes('_') ? `Replace '${literal}' with '${literal.replaceAll('_', '')}'` : undefined; };
 const fixRank = (title: string): number => /^Create (?:getter|setter) /u.test(title) ? 0 : /^Make '.*' 'final'$/u.test(title) ? 1 : title === 'Cleanup code' ? 3 : 2;
 // What can be made for an unknown name, in the order of the original.
 const created = ['local variable', 'type parameter', 'field', 'parameter', 'class', 'interface', 'enum', 'record', 'annotation'], createdRank = (title: string): number => { const at = created.findIndex(word => title.startsWith(`Create ${word} `)); return at < 0 ? created.length : at; };
@@ -214,8 +223,8 @@ interface IntentionHost {
 	say(error: unknown): void;
 	/** The text of the editor in front. */
 	model(): IntentionModel | undefined;
-	/** The word at its caret. */
-	word?(): string | undefined;
+	/** Where the caret stands, when nothing is selected. */
+	caret?(): { lineNumber: number; column: number } | undefined;
 	/** VS Code's own list is open. */
 	isOpen(): boolean;
 	value(key: string): unknown; update(key: string, value: unknown): unknown;
@@ -228,7 +237,7 @@ export function connectIntentions(host: IntentionHost) {
 	const preview = (item: IntentionItem, model: IntentionModel) => async (): Promise<IntentionShown | undefined> => {
 		const { action } = item; if (isNamed(action)) return { groups: [], note: 'Nothing can fix this problem by itself. The options lead to its settings and to the ways to keep it quiet.' };
 		if (!action.edit && item.provider?.resolveCodeAction) try { await item.resolve?.({ isCancellationRequested: false, onCancellationRequested: () => ({ dispose() { /* Nobody cancels it. */ } }) }); } catch { return undefined; }
-		const edits = action.edit?.edits.filter(edit => edit.textEdit) ?? [], own = edits.filter(edit => edit.resource?.toString() === model.uri.toString()), text = model.getValue();
+		const edits = action.edit?.edits.filter(edit => edit.textEdit) ?? (action.command?.arguments?.[0] as { preview?: IntentionChange['textEdit'][] } | undefined)?.preview?.map((textEdit): IntentionChange => ({ resource: model.uri, textEdit })) ?? [], own = edits.filter(edit => edit.resource?.toString() === model.uri.toString()), text = model.getValue();
 		const changes = own.map(({ textEdit }) => ({ start: model.getOffsetAt({ lineNumber: textEdit!.range.startLineNumber, column: textEdit!.range.startColumn }), end: model.getOffsetAt({ lineNumber: textEdit!.range.endLineNumber, column: textEdit!.range.endColumn }), text: textEdit!.text.replace(/\r?\n/gu, text.includes('\r\n') ? '\r\n' : '\n') })), groups = intentionPreview(text, changes);
 		const files = [...new Set((action.edit?.edits ?? []).filter(edit => !own.includes(edit)).map(edit => (edit.resource ?? (edit as { newResource?: { path?: string } }).newResource)?.path?.split('/').at(-1)).filter((name): name is string => Boolean(name)))];
 		if (!groups.length || text.length > mostColored) return { groups, files };
@@ -251,17 +260,22 @@ export function connectIntentions(host: IntentionHost) {
 			{ title: `Disable '${name}'`, run: () => { const before = host.value(disabledIntentionsKey); return host.update(disabledIntentionsKey, [...new Set([...Array.isArray(before) ? before : [], id])].sort()); } }, { title: 'Assign shortcut…' }] };
 	}
 
+	/** What is known about another part of the line counts only when it is an error. */
+	const isAway = ({ action }: IntentionItem, caret: { lineNumber: number; column: number } | undefined): boolean => {
+		const all = /^quickfix\b/u.test(action.kind ?? '') ? action.diagnostics ?? [] : []; return caret !== undefined && all.length > 0 && all.every(({ severity, startLineNumber, startColumn, endLineNumber, endColumn }) => severity !== 8 && (caret.lineNumber < startLineNumber || caret.lineNumber > endLineNumber || caret.lineNumber === startLineNumber && caret.column < startColumn || caret.lineNumber === endLineNumber && caret.column > endColumn));
+	};
 	async function showRows(items: readonly IntentionItem[], delegate: IntentionDelegate, anchor: { x: number; y: number; height?: number }, model: IntentionModel): Promise<void> {
 		const own = ++request, problems = await run<(IntentionInspection | undefined)[]>('rocketbrain.desktop.inspections.of', model.uri.toString(), items.map(item => item.action.diagnostics?.[0])).catch(() => undefined) ?? [];
-		if (own !== request) return; const order = { error: 0, fix: 1, options: 2, intention: 3 }, isJava = model.getLanguageId() === 'java', isUnused = (name: string) => items.findIndex((item, index) => item.action.title === `Remove field '${name}'` && problems[index]),
-			wanted = isJava ? items.filter(({ action: { title } }) => { const accessor = accessorWords.exec(title); return accessor ? isUnused(accessor[2]) >= 0 : !notIntentions.test(title); }) : items;
-		const rows = (wanted.length ? wanted : items).map((item): IntentionRow => {
+		if (own !== request) return; const order = { error: 0, fix: 1, options: 2, intention: 3 }, isJava = model.getLanguageId() === 'java', caret = host.caret?.(), isUnused = (name: string) => items.findIndex((item, index) => item.action.title === `Remove field '${name}'` && problems[index] && !isAway(item, caret)),
+			wanted = items.filter(item => { if (isAway(item, caret)) return false; if (!isJava) return true; const { title } = item.action, accessor = accessorWords.exec(title); return accessor ? isUnused(accessor[2]) >= 0 : !notIntentions.test(title) && (title !== 'Extract to local variable' || !caret) && !(caret && title === 'Convert anonymous to nested class' && inAnonymousBody(model.getValue(), model.getOffsetAt(caret))); }), ours = new Set<IntentionRow>();
+		// The original shows nothing at all where it has nothing to offer.
+		open?.close(); if (!wanted.length) { delegate.onHide(true); return; }
+		const rows = wanted.map((item): IntentionRow => {
 			const { action } = item, accessor = isJava ? accessorWords.exec(action.title) : null, about = accessor ? isUnused(accessor[2]) : items.indexOf(item), marker = items[about]?.action.diagnostics?.[0], found = problems[about] ?? undefined, isFix = marker && accessor || marker && /^quickfix\b/u.test(action.kind ?? ''), kind = isNamed(action) ? 'options' : !isFix ? 'intention' : !found && marker.severity === 8 ? 'error' : 'fix', isCleanup = action.command?.id === 'rocketbrain.java.codeCleanup';
 			const sub = found && marker && kind !== 'intention' && !isCleanup ? { title: found.name, rows: inspectionRows(found, marker, model, kind !== 'options') } : kind === 'intention' ? intentionRows(action, model) : undefined;
-			const word = isJava && action.title === 'Assign parameter to new field' ? host.word?.() : undefined;
-			return { title: accessor ? `Create ${accessor[1].toLowerCase()} for '${accessor[2]}'` : word ? `Create field for parameter '${word}'` : intentionTitle(model.getLanguageId(), action.title), kind, ...kind === 'options' ? {} : { run: () => delegate.onSelect(item) }, ...sub ? { sub } : {}, focus: () => delegate.onFocus?.(item), preview: preview(item, model) };
-		}).sort((a, b) => order[a.kind] - order[b.kind] || (isJava && a.kind === 'error' ? createdRank(a.title) - createdRank(b.title) : isJava && a.kind === 'fix' ? fixRank(a.title) - fixRank(b.title) : 0)).filter((row, at, all) => all.findIndex(other => other.title === row.title) === at); // The Java engine offers some fixes as well.
-		open?.close(); const base = root.getBoundingClientRect();
+			const row: IntentionRow = { title: accessor ? `Create ${accessor[1].toLowerCase()} for '${accessor[2]}'` : caret && action.title === 'Remove underscores from literal' ? shortLiteral(model.getValue(), model.getOffsetAt(caret)) ?? action.title : intentionTitle(model.getLanguageId(), action.title), kind, ...kind === 'options' ? {} : { run: () => delegate.onSelect(item) }, ...sub ? { sub } : {}, focus: () => delegate.onFocus?.(item), preview: preview(item, model) }; if (row.title === action.title) ours.add(row); return row;
+		}).sort((a, b) => order[a.kind] - order[b.kind] || (isJava && a.kind === 'error' ? createdRank(a.title) - createdRank(b.title) : isJava && a.kind === 'fix' ? fixRank(a.title) - fixRank(b.title) : isJava && a.kind === 'intention' ? wantedRank(a.title) - wantedRank(b.title) || (a.title < b.title ? -1 : a.title > b.title ? 1 : Number(ours.has(b)) - Number(ours.has(a))) : 0)).filter((row, at, all) => all.findIndex(other => other.title === row.title) === at); // The Java engine offers some fixes and actions as well.
+		const base = root.getBoundingClientRect();
 		const popup = open = showIntentionPopup(root, { x: anchor.x - base.left, y: anchor.y - base.top, line: anchor.height || 20 }, rows, cancelled => { if (open === popup) open = undefined; delegate.onHide(cancelled); });
 	}
 

@@ -116,7 +116,7 @@ function declarationAt(text, offset) {
   }
   const enclosing = [...text.slice(0, lineStart).matchAll(/\b(?:class|enum|record)\s+([A-Za-z_$][\w$]*)\b/gu)].at(-1)?.[1];
   const constructor = !head && token.name === enclosing;
-  if (!constructor && (!head || !/^[\w.$?<>,\[\]\s&]+$/u.test(head))) return null;
+  if (!constructor && (!head || /[.]$/u.test(head) || !/^[\w.$?<>,\[\]\s&]+$/u.test(head))) return null;
   const throwsTypes = tail[1] ? commaSeparated(tail[1]).map(value => value.trim()) : [];
   if (throwsTypes.some(value => !/^[A-Za-z_$][\w.$]*$/u.test(value))) return null;
   return { ...token, kind: constructor ? 'constructor' : 'method', insertion,

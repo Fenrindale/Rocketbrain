@@ -61,14 +61,14 @@ function registerJavadocActions(vscode, { java } = {}) {
       if (!declaration) return [];
       const release = projectRelease(java, document.uri.fsPath);
       const style = release !== null && release >= 23 ? 'markdown' : 'traditional';
-      const action = new vscode.CodeAction('Add Javadoc', vscode.CodeActionKind.QuickFix);
+      const action = new vscode.CodeAction('Add Javadoc', vscode.CodeActionKind.RefactorRewrite);
       action.isPreferred = true;
       action.command = { command: ADD_JAVADOC, title: 'Add Javadoc',
         arguments: [{ uri: document.uri.toString(), version: document.version,
           hash: digest(source), offset, style }] };
       return [action];
     }
-  }, { providedCodeActionKinds: [vscode.CodeActionKind.QuickFix] });
+  }, { providedCodeActionKinds: [vscode.CodeActionKind.RefactorRewrite] });
   return { dispose() { disposed = true; provider.dispose(); command.dispose(); } };
 }
 

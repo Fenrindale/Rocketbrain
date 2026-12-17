@@ -88,6 +88,16 @@ test('the popup of Generate has no numbers', options, async t => {
   await page.keyboard.press('2'); assert.equal(await see(() => answer), 'open'); await page.keyboard.press('ArrowDown'); await page.keyboard.press('Enter'); await r.settle(); assert.equal(await see(() => answer), 1);
 });
 
+test('a list of ways to write something shows each in the text while it is chosen', options, async t => {
+  const r = await open(t, text), { page, see } = r, now = () => see(() => editor.getModel().getValue()), before = await now(), at = { startLineNumber: 1, startColumn: 1, endLineNumber: 1, endColumn: 1 };
+  const ask = more => page.evaluate(more => { window.answer = 'open'; call('choose', { title: 'Change Modifier', plain: true, uri: editor.getModel().uri.toString(), now: 1, rows: ['public', 'package-private', 'private'].map((label, index) => ({ label, edits: index === 1 ? [] : [{ range: more.at, text: label + ' ' }] })), ...more.request }).then(value => { window.answer = value; }); }, { at, ...more });
+  await ask({}); await page.locator('.rb-numbered').waitFor(); assert.equal(await page.locator('.rb-numbered-row[aria-selected="true"]').textContent(), 'package-private'); assert.equal(await now(), before);
+  await page.keyboard.press('ArrowDown'); assert.equal(await now(), `private ${before}`); await page.keyboard.press('ArrowDown'); assert.equal(await now(), `public ${before}`); await page.keyboard.press('Escape'); await r.settle(); assert.deepEqual([await now(), await see(() => answer)], [before, undefined]);
+  // Who asked writes the chosen one, so that it is one step to undo.
+  await ask({}); await page.keyboard.press('ArrowUp'); await page.keyboard.press('Enter'); await r.settle(); assert.deepEqual([await now(), await see(() => answer)], [before, 0]);
+  await ask({ request: { uri: 'file:///other' } }); await page.keyboard.press('ArrowDown'); assert.equal(await now(), before, 'another file is in front'); await page.keyboard.press('Escape');
+});
+
 test('two changes after each other become one that names the first text', async () => {
   const module_ = { exports: {} }; new Function('module', 'exports', 'require', await build({ format: 'cjs' }))(module_, module_.exports, require);
   const { composeInplace, refactorCode, validRefactorWindow } = module_.exports, apply = (value, list) => [...list].sort((a, b) => b.start - a.start).reduce((now, edit) => now.slice(0, edit.start) + edit.text + now.slice(edit.end), value);

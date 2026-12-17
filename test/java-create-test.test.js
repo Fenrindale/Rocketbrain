@@ -159,7 +159,7 @@ test('Gradle Java class reaches the existing Create Test dialog and Cancel write
   const document = { uri: uri(env.source), languageId: 'java', version: 1,
     getText: () => sourceText, isDirty: false, isClosed: false };
   const vscode = {
-    CodeActionKind: { QuickFix: 'quickfix' },
+    CodeActionKind: { QuickFix: 'quickfix', RefactorRewrite: 'refactor.rewrite' },
     CodeAction: class { constructor(title, kind) { this.title = title; this.kind = kind; } },
     languages: { registerCodeActionsProvider: () => ({ dispose() {} }) },
     commands: {
@@ -191,7 +191,7 @@ test('TestNG-only project opens Create Test with its observed library selected',
     getText: () => sourceText, isDirty: false, isClosed: false };
   const vscode = { workspace: { isTrusted: true, getWorkspaceFolder: () => ({ uri: uri(env.root) }) },
     window: { activeTextEditor: { document } },
-    CodeActionKind: { QuickFix: 'quickfix' },
+    CodeActionKind: { QuickFix: 'quickfix', RefactorRewrite: 'refactor.rewrite' },
     languages: { registerCodeActionsProvider: () => ({ dispose() {} }) },
     commands: { registerCommand: () => ({ dispose() {} }) } };
   const adapter = registerCreateTest(vscode, { workbench: { getSnapshot: () => ({ projects: env.projects }) } });
@@ -233,7 +233,7 @@ test('desktop adapter cancel leaves no file, reentry generates once, and Quick F
     getText: () => sourceText, isDirty: false, isClosed: false, offsetAt: position => position };
   const vscode = {
     Uri: { file: uri },
-    CodeActionKind: { QuickFix: 'quickfix' },
+    CodeActionKind: { QuickFix: 'quickfix', RefactorRewrite: 'refactor.rewrite' },
     CodeAction: class { constructor(title, kind) { this.title = title; this.kind = kind; } },
     languages: { registerCodeActionsProvider(_selector, value) { provider = value; return { dispose() {} }; } },
     commands: {

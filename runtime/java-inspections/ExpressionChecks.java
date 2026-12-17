@@ -404,11 +404,11 @@ final class ExpressionChecks extends ASTVisitor {
   @Override public boolean visit(LambdaExpression n) {
     if (n.getBody() instanceof Block b && b.statements().size() == 1) {
       Statement only = (Statement) b.statements().get(0); Expression e = only instanceof ReturnStatement s ? s.getExpression() : Code.expression(only);
-      if (e != null && !hasComment(b)) r.add("CodeBlock2Expr", b.getStartPosition(), b.getStartPosition() + 1, "The lambda can consist of the expression alone").fix("Replace with expression lambda", b, r.text(e));
+      if (e != null && !hasComment(b)) r.add("CodeBlock2Expr", only instanceof ReturnStatement ? only.getStartPosition() : b.getStartPosition(), only instanceof ReturnStatement ? only.getStartPosition() + 6 : b.getStartPosition() + 1, "The lambda can consist of the expression alone").fix("Replace with expression lambda", b, r.text(e));
     }
     Expression body = n.getBody() instanceof Expression e ? e : Code.only((Block) n.getBody()) instanceof ReturnStatement s ? s.getExpression() : Code.expression(Code.only((Block) n.getBody()));
     String shorter = body == null ? null : reference(n, Code.bare(body));
-    if (shorter != null) r.add("Convert2MethodRef", n, "The lambda can be replaced with a method reference").fix("Replace with method reference", n, shorter); else if (body != null) comparator(n, Code.bare(body));
+    if (shorter != null) r.add("Convert2MethodRef", body, "The lambda can be replaced with a method reference").fix("Replace lambda with method reference", n, shorter); else if (body != null) comparator(n, Code.bare(body));
     return true;
   }
   private boolean hasComment(ASTNode in) { for (Object item : r.unit.getCommentList()) { ASTNode c = (ASTNode) item; if (c.getStartPosition() >= in.getStartPosition() && Code.end(c) <= Code.end(in)) return true; } return false; }

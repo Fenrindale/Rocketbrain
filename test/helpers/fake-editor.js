@@ -25,6 +25,8 @@ function fakeEditor(text, uri = 'file:///p/A.java') {
     version = flags.version ?? ++newest; tell('content', { changes, isFlush: false, isUndoing: false, isRedoing: false, ...flags });
   };
   const model = { uri: { toString: () => uri }, getValue: () => text, getAlternativeVersionId: () => version, getPositionAt: position, getOffsetAt: offset, getValueInRange: range => { const { start, end } = plain(range); return text.slice(start, end); },
+    // Without a step to undo; the edits that bring the text back when they are asked for.
+    applyEdits: (edits, wantsBack) => { const [{ start, end }] = edits.map(edit => plain(edit.range)), old = text.slice(start, end), last = undo.length; change(edits); undo.length = last; return wantsBack ? [{ range: ranged({ start, end: start + edits[0].text.length }), text: old }] : undefined; },
     getFullModelRange: () => ranged({ start: 0, end: text.length }), canUndo: () => undo.length > 0, undo: async () => { const last = undo.pop(); if (!last) return; let from = 0, to = text.length, until = last.text.length; while (from < to && from < until && text[from] === last.text[from]) from++; while (to > from && until > from && text[to - 1] === last.text[until - 1]) { to--; until--; }
       stopped = true; change([{ range: ranged({ start: from, end: to }), text: last.text.slice(from, until) }], { isUndoing: true, version: last.version }); selection = last.selection; } };
   const node = document.createElement('div'); node.tabIndex = 0; node.className = 'monaco-editor'; document.querySelector('.monaco-workbench').append(node);

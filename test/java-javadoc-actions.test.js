@@ -60,7 +60,7 @@ function harness(source, { compliance = '17', trusted = true } = {}) {
     commands: { registerCommand(id, callback) { commands.set(id, callback); return { dispose() { commands.delete(id); } }; } },
     languages: { registerCodeActionsProvider(_selector, provider) { codeActionProvider = provider; return { dispose() {} }; } },
     CodeAction: class { constructor(title, kind) { this.title = title; this.kind = kind; } },
-    CodeActionKind: { QuickFix: 'quickfix' }
+    CodeActionKind: { QuickFix: 'quickfix', RefactorRewrite: 'refactor.rewrite' }
   };
   const java = { workbench: { getSnapshot: () => ({ projects: [{ compliance,
     sourceRoots: [{ path: 'C:\\workspace\\src' }] }] }) } };

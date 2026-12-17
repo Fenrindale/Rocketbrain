@@ -153,9 +153,10 @@ test('the page opens with all groups open, the first one chosen and the search r
 
 test('what has an action can be turned off alone or with its group; the rest keeps its mark', { skip: runtime.skip }, async t => {
   const view = await open(t), { page, side } = view;
+  await page.getByLabel('Search intentions').fill('simplify boolean');
+  assert.equal(await view.box('Simplify boolean expression').isDisabled(), true);
+  assert.equal(await view.box('Simplify boolean expression').isChecked(), true);
   await page.getByLabel('Search intentions').fill('split declaration');
-  assert.equal(await view.box('Split declaration and initialization').isDisabled(), true);
-  assert.equal(await view.box('Split declaration and initialization').isChecked(), true);
   await view.row('Split declaration').click();
   assert.equal(await side.locator('.rb-intent-code').first().innerText(), '1\nint count = items.size();');
   assert.deepEqual(await page.locator('[role=treeitem][aria-selected=true] mark').allTextContents(), ['Split', 'declaration']);

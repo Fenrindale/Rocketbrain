@@ -219,7 +219,7 @@ final class StatementChecks extends ASTVisitor {
     if (!(Code.expression(Code.only(n.getBody())) instanceof MethodInvocation add) || !Code.calls(add, "java.util.Collection", "add") || add.arguments().size() != 1 || add.getExpression() == null || Code.own(add.getExpression()) == null || n.getParameter().resolveBinding() == null || !n.getParameter().resolveBinding().isEqualTo(Code.own(Code.argument(add, 0)))) return;
     ITypeBinding from = Code.type(n.getExpression()); if (from == null || Code.same(add.getExpression(), n.getExpression())) return; String to = text(add.getExpression()), all = text(n.getExpression());
     if (from.isArray() && !from.getElementType().isPrimitive()) r.add("ManualArrayToCollectionCopy", n.getStartPosition(), wordEnd(n, "for"), "The elements of the array are added one by one").fix("Replace with 'Collections.addAll()'", n, "~java.util.Collections.addAll(" + to + ", " + all + ");");
-    else if (Code.isA(from, "java.util.Collection")) r.add("UseBulkOperation", n.getStartPosition(), wordEnd(n, "for"), "The elements are added one by one").fix("Replace with 'addAll()'", n, to + ".addAll(" + all + ");");
+    else if (Code.isA(from, "java.util.Collection")) r.add("UseBulkOperation", add, "The elements are added one by one").fix("Replace iteration with bulk 'Collection.addAll()' call", n, to + ".addAll(" + all + ");");
   }
   private void iterated(ForStatement n) {
     if (n.initializers().size() == 1 && n.updaters().isEmpty() && n.initializers().get(0) instanceof VariableDeclarationExpression d && d.fragments().size() == 1) iterated(n, n.getExpression(), n.getBody(), (VariableDeclarationFragment) d.fragments().get(0), n, "ForCanBeForeach", "for");
@@ -300,8 +300,16 @@ final class StatementChecks extends ASTVisitor {
 
   // ---- variables
   @Override public boolean visit(VariableDeclarationStatement n) {
-    for (Object item : n.fragments()) if (item instanceof VariableDeclarationFragment f && f.resolveBinding() != null) { if (f.getInitializer() != null) overwritten(n, f); contents(Code.body(n), f, f.resolveBinding()); buffer(n, f); }
+    for (Object item : n.fragments()) if (item instanceof VariableDeclarationFragment f && f.resolveBinding() != null) { if (f.getInitializer() != null) overwritten(n, f); contents(Code.body(n), f, f.resolveBinding()); buffer(n, f); copied(n, f); }
     return true;
+  }
+  /** List<String> typed = rows; where neither changes: the second name says nothing new. */
+  private void copied(VariableDeclarationStatement s, VariableDeclarationFragment f) {
+    IVariableBinding v = f.resolveBinding(); if (!r.on("UnnecessaryLocalVariable") || s.fragments().size() != 1 || f.getExtraDimensions() > 0 || f.getInitializer() == null || !s.modifiers().stream().allMatch(item -> item instanceof Modifier) || !(Code.bare(f.getInitializer()) instanceof SimpleName n) || !(n.resolveBinding() instanceof IVariableBinding b) || !b.getType().isEqualTo(v.getType())) return;
+    IVariableBinding from = b.getVariableDeclaration(); if (from.isField() ? !Modifier.isFinal(from.getModifiers()) : Code.uses(r.unit, from).stream().anyMatch(Code::isWritten)) return; List<SimpleName> uses = Code.uses(r.unit, v); if (uses.isEmpty() || uses.stream().anyMatch(Code::isWritten)) return;
+    Statement next = Code.after(s); if (uses.size() == 1 && (next instanceof ReturnStatement x && Code.own(x.getExpression()) == v || next instanceof ThrowStatement y && Code.own(y.getExpression()) == v)) return;
+    boolean[] other = { false }; s.getParent().accept(new ASTVisitor() { @Override public void preVisit(ASTNode x) { if (x instanceof VariableDeclaration d && d.getName().getIdentifier().equals(from.getName()) && d.resolveBinding() != null && !from.isEqualTo(d.resolveBinding())) other[0] = true; } }); if (other[0]) return;
+    Report.Problem p = r.add("UnnecessaryLocalVariable", f.getName(), "'" + v.getName() + "' is only another name for '" + from.getName() + "'").fix("Inline variable", s, ""); for (SimpleName use : uses) p.fix("Inline variable", use, from.getName());
   }
   /** Whether a variable gets a new value before anyone reads the first one. */
   private Boolean isOverwritten(List<Statement> rest, IVariableBinding v) {

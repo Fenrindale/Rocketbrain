@@ -2784,7 +2784,7 @@ class RocketbrainWorkbench {
 			open: (place, stay) => this.editors.openEditor({ resource: URI.parse(place.uri), options: { selection: { startLineNumber: place.line, startColumn: place.column }, preserveFocus: stay, pinned: true } } as Parameters<IEditorService['openEditor']>[0]) });
 		this.disposables.add(this.inspecting);
 		this.disposables.add(connectIntentions({ ...shared, widgets: this.actionWidgets, isOpen: () => this.context.getContextKeyValue('codeActionMenuVisible') === true, value: key => this.configuration.getValue(key), update: (key, value) => this.configuration.updateValue(key, value),
-			word: () => { const control = this.editors.activeTextEditorControl as ICodeEditor | undefined, position = typeof control?.getPosition === 'function' ? control.getPosition() : undefined; return position ? control!.getModel()?.getWordAtPosition(position)?.word : undefined; },
+			caret: () => { const at = (this.editors.activeTextEditorControl as ICodeEditor | undefined)?.getSelection?.(); return at?.isEmpty() ? at.getPosition() : undefined; },
 			model: () => { const control = this.editors.activeTextEditorControl as ICodeEditor | undefined, model = typeof control?.getModel === 'function' ? control.getModel() : undefined; return model && typeof model.getLanguageId === 'function' ? model : undefined; } }));
 		const macroSign = { entry: undefined as { dispose(): void } | undefined };
 		this.disposables.add(connectMacros({ ...shared, dialogs: panes(), say: (severity, message) => void this.notifications.notify({ severity, message }),
