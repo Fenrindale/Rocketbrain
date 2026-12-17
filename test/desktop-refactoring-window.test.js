@@ -326,6 +326,6 @@ test('Move has a box beside its buttons, and Refactor This is chosen with a numb
   await choose(); await settle(); await r.shot('refactor-this'); assert.equal(await page.locator('.rb-numbered-row[aria-selected="true"] .rb-numbered-label').textContent(), 'Rename…'); assert.equal(await page.locator('.rb-numbered-title').textContent(), 'Extract/Introduce');
   await page.keyboard.press('2'); assert.equal(await r.done(), 1); assert.equal(await page.locator('.rb-numbered').count(), 0);
   // A row that can't be used is stepped over, and neither its number nor a click takes it.
-  const off = rows.findIndex(row => row.off); await choose(); await settle(); if (off < 10) await page.keyboard.press(String((off + 1) % 10)); await page.locator('.rb-numbered-row').nth(off).click({ force: true }); assert.equal(await page.locator('.rb-numbered').count(), 1);
+  assert.ok(rows.every(row => !row.off)); const off = 2; rows[off].off = true; await choose(); await settle(); if (off < 10) await page.keyboard.press(String((off + 1) % 10)); await page.locator('.rb-numbered-row').nth(off).click({ force: true }); assert.equal(await page.locator('.rb-numbered').count(), 1);
   await page.keyboard.press('End'); await page.keyboard.press('ArrowDown'); assert.equal(await page.locator('.rb-numbered-row[aria-selected="true"]').getAttribute('id'), 'rb-numbered-0'); await page.keyboard.press('Escape'); assert.equal(await r.done(), null); assert.equal(await page.evaluate(() => document.activeElement === editor.node), true);
 });

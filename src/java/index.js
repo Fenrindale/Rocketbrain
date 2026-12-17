@@ -30,7 +30,8 @@ const { compactJavaDefinitionHover } = require('./definition-hover');
 const { inspectLocalDefinition, registerLocalDefinitionHover } = require('./local-definition');
 const { definitionFeedback, clearsDefinitionFeedback } = require('./definition-feedback');
 const { definitionPoint } = require('./navigation-symbols');
-const { isForgotten, readAgain } = require('./forgotten-usages');
+const { innerUsages, isForgotten, readAgain } = require('./forgotten-usages');
+const { pointAt } = require('./usage-target');
 const { createDefinitionTransportTrace } = require('./definition-transport-trace');
 const { formatJavaNavigationTrace } = require('./navigation-diagnostics');
 const { createProjectAnalysisMonitor } = require('./project-analysis-core');
@@ -1154,9 +1155,32 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
     isAvailable: () => !definitionAvailability()
   }));
   const refactoringRequest=async(method,params,cancellation)=>{
-    if(!['textDocument/codeAction','codeAction/resolve','textDocument/documentSymbol','textDocument/definition','textDocument/references','textDocument/prepareRename','textDocument/rename','workspace/willRenameFiles','java/getChangeSignatureInfo','java/getRefactorEdit','java/move','java/getMoveDestinations','textDocument/prepareTypeHierarchy','typeHierarchy/supertypes','typeHierarchy/subtypes','java/listOverridableMethods','java/addOverridableMethods','java/checkConstructorsStatus','java/generateConstructors','java/checkDelegateMethodsStatus','java/generateDelegateMethods'].includes(method)&&!(method==='workspace/executeCommand'&&['java.project.getClasspaths','java.project.getSettings','java.project.getAll'].includes(params?.command)))throw new Error('Unsupported Java refactoring request.');
+    if(!['textDocument/codeAction','codeAction/resolve','textDocument/documentSymbol','textDocument/definition','textDocument/references','textDocument/prepareRename','textDocument/rename','workspace/willRenameFiles','java/getChangeSignatureInfo','java/getRefactorEdit','java/move','java/getMoveDestinations','textDocument/prepareTypeHierarchy','typeHierarchy/supertypes','typeHierarchy/subtypes','java/listOverridableMethods','java/addOverridableMethods','java/checkConstructorsStatus','java/generateConstructors','java/checkDelegateMethodsStatus','java/generateDelegateMethods','java/classFileContents','workspace/symbol'].includes(method)&&!(method==='workspace/executeCommand'&&['java.project.getClasspaths','java.project.getSettings','java.project.getAll'].includes(params?.command)))throw new Error('Unsupported Java refactoring request.');
     await api.start();if(!vscode.workspace.isTrusted||!client||state.state!=='running')throw new Error('Start Java support in a trusted workspace before refactoring.');
-    return client.sendRequest(method,params,...(cancellation?[cancellation]:[]));
+    const server=client,ask=(name,value)=>server.sendRequest(name,value,...(cancellation?[cancellation]:[])),answer=await ask(method,params);
+    if(method==='textDocument/references')return (await withInnerUsages(params,answer,ask))??answer;
+    // The engine renames a field of an anonymous class only where it is declared.
+    if(method==='textDocument/rename'&&answer&&!(answer.documentChanges??[]).some(item=>item.kind||fileId(item.textDocument?.uri)!==fileId(params.textDocument.uri))){
+      const inner=await innerOf(params,ask);if(inner)return{changes:{[params.textDocument.uri]:inner.ranges.map(range=>({range,newText:params.newName}))}};
+    }
+    return answer;
+  };
+  const fileId=value=>vscode.Uri.parse(value??'').toString();
+  const javaText=async id=>{
+    const uri=vscode.Uri.parse(id??'');if(uri.scheme!=='file'||!/\.java$/iu.test(uri.path))return undefined;
+    const opened=vscode.workspace.textDocuments?.find(item=>!item.isClosed&&item.uri.toString()===uri.toString());
+    return opened?.getText?.()??await require('node:fs/promises').readFile(uri.fsPath,'utf8').catch(()=>undefined);
+  };
+  // The places of a name that only code around it can use. Nothing for other names, and when the engine can't say.
+  const innerOf=async(parameters,ask)=>{
+    const text=await javaText(parameters?.textDocument?.uri),about=position=>({textDocument:parameters.textDocument,position});if(typeof text!=='string')return undefined;
+    const found=await innerUsages({id:fileId(parameters.textDocument.uri),text,point:parameters.position,idOf:fileId,define:position=>ask('textDocument/definition',about(position)),mark:position=>ask('textDocument/documentHighlight',about(position))}).catch(()=>undefined);
+    return found&&{...found,text};
+  };
+  const withInnerUsages=async(parameters,locations,ask)=>{
+    const inner=await innerOf(parameters,ask);if(!inner)return undefined;
+    const key=({line,character})=>`${line}:${character}`,declared=key(pointAt(inner.text,inner.offset)),isOwn=item=>fileId(item.uri)===fileId(parameters.textDocument.uri),known=new Set((locations??[]).filter(isOwn).map(item=>key(item.range.start)));
+    return [...(locations??[]),...inner.ranges.filter(range=>!known.has(key(range.start))&&(parameters.context?.includeDeclaration!==false||key(range.start)!==declared)).map(range=>({uri:parameters.textDocument.uri,range}))];
   };
   api.navigationLocations=async(kind,position,cancellation)=>{
     const methods={declaration:'textDocument/definition',type:'textDocument/typeDefinition',
@@ -1180,15 +1204,15 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
     const isChanged=()=>client!==server||!vscode.workspace.isTrusted;
     let locations=await ask(methods[kind],parameters);
     if(isChanged())throw Error('The Java language server changed during navigation.');
+    if(kind==='references'){const inner=await withInnerUsages(parameters,locations,ask);if(isChanged())throw Error('The Java language server changed during navigation.');if(inner)return inner;}
     if(kind==='references')locations=await recallUsages(parameters,locations,{ask,isChanged,cancellation});
     return locations;
   };
   // An answer without a place that the file itself shows comes from an old index. The file is then given to the engine once more.
   const recallUsages=async(parameters,locations,{ask,isChanged,cancellation})=>{
-    const uri=vscode.Uri.parse(parameters?.textDocument?.uri??''),id=uri.toString(),fs=require('node:fs/promises');
+    const uri=vscode.Uri.parse(parameters?.textDocument?.uri??''),id=uri.toString();
     if(uri.scheme!=='file'||!/\.java$/iu.test(uri.path)||Array.isArray(locations)&&locations.some(item=>vscode.Uri.parse(item.uri).toString()===id))return locations;
-    const opened=vscode.workspace.textDocuments?.find(item=>!item.isClosed&&item.uri.toString()===id);
-    const text=opened?.getText?.()??await fs.readFile(uri.fsPath,'utf8').catch(()=>undefined);
+    const opened=vscode.workspace.textDocuments?.find(item=>!item.isClosed&&item.uri.toString()===id),text=await javaText(id);
     if(typeof text!=='string')return locations;
     const isOld=found=>isForgotten({id,text,point:parameters.position,found:found??[],idOf:value=>vscode.Uri.parse(value).toString(),
       define:position=>ask('textDocument/definition',{textDocument:parameters.textDocument,position})});

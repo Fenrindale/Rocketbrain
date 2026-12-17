@@ -1,5 +1,7 @@
 import { createGitTree, gitButton, gitCount, gitFileIcon, gitPart } from './rocketbrainGitDialogs.js';
 import type { GitTreeRow } from './rocketbrainGitDialogs.js';
+import { createTypeMigrationTab } from './rocketbrainTypeMigration.js';
+import type { TypeMigrationRequest } from './rocketbrainTypeMigration.js';
 import type { RecordedMenuEntry } from './rocketbrainToolWindowLayouts.js';
 
 // BEGIN ROCKETBRAIN FIND WINDOW
@@ -17,7 +19,8 @@ export interface FindQuery {
 }
 // Lines and columns count from 1. text is the line without its indent, and from and to the found part in it.
 export interface FindRange { uri: string; line: number; column: number; endLine: number; endColumn: number }
-export interface FindPlace extends FindRange { text: string; from: number; to: number }
+// note: words for a balloon below the place in the preview.
+export interface FindPlace extends FindRange { text: string; from: number; to: number; note?: string }
 // skipped: the settings files of the project hold the text too.
 export interface FindAnswer { places: FindPlace[]; more: boolean; skipped?: boolean }
 export interface FindGroup { module?: string; package?: string; test?: boolean }
@@ -28,7 +31,7 @@ export interface FindPreview { show(place: FindPlace | undefined, places: readon
 export interface FindAction { label: string; command?: string; args?: unknown[]; again?: boolean }
 // heading: the words above the usages. Without a caption there is no row for what was looked for.
 // also: more rows beside the one that was looked for.
-export interface FindUsages { also?: { name: string; detail?: string }[]; heading?: string; actions?: FindAction[]; id: string; title: string; caption: string; name: string; detail?: string; where: string; places: (FindRange & { type: string; nonCode?: boolean })[]; notes?: string[]; icon?: string }
+export interface FindUsages { also?: { name: string; detail?: string }[]; heading?: string; actions?: FindAction[]; id: string; title: string; caption: string; name: string; detail?: string; where: string; places: (FindRange & { type: string; nonCode?: boolean; note?: string })[]; notes?: string[]; icon?: string }
 export interface FindHost {
 	readonly root: HTMLElement;
 	closeDialog: (() => void) | undefined;
@@ -369,7 +372,8 @@ export function showFindPopup(host: FindHost, view: FindView, start: FindStart, 
 	return close;
 }
 
-interface FindTab { id: number; node: HTMLElement; title(): string; show(): void; focus(): void; same(query: FindQuery | undefined, usages: FindUsages | undefined): void; next(step: 1 | -1): void; rerun(): Promise<void>; settings(): void; dispose(): void }
+// pieces: the title with parts in bold. owner: a tab that another window made, which no search takes over.
+interface FindTab { id: number; node: HTMLElement; owner?: string; pieces?(): readonly { text: string; isStrong?: boolean }[]; title(): string; show(): void; focus(): void; same(query: FindQuery | undefined, usages: FindUsages | undefined): void; next(step: 1 | -1): void; rerun(): Promise<void>; settings(): void; dispose(): void }
 
 // The Find tool window: one tab for each search.
 export function createFindWindow(host: FindHost, view: FindView, popup: (start: FindStart) => void) {
@@ -377,7 +381,8 @@ export function createFindWindow(host: FindHost, view: FindView, popup: (start: 
 	let tabs: FindTab[] = [], active: FindTab | undefined, strip: HTMLElement | undefined, options: HTMLButtonElement | undefined, number = 0;
 	const save = () => host.writeState(JSON.stringify(view));
 
-	const create = (first: FindQuery | undefined, firstUsages: FindUsages | undefined): FindTab => {
+	// isOpen: every row is open at the start.
+	const create = (first: FindQuery | undefined, firstUsages: FindUsages | undefined, isOpen = false): FindTab => {
 		let query = first, usages = firstUsages, found: FindFound | undefined, groups: Record<string, FindGroup> = {}, preview: FindPreview | undefined, stop: AbortController | undefined, rows: GitTreeRow[] = [];
 		const closed = new Set<string>(), excluded = new Set<FindPlace>(), own = gitPart(document, 'div', 'rb-fw-tab'), side = gitPart(document, 'div', 'rb-gitw-side'), body = gitPart(document, 'div', 'rb-fw-body'), left = gitPart(document, 'div', 'rb-fw-left'), right = gitPart(document, 'div', 'rb-fw-right'), foot = gitPart(document, 'div', 'rb-fw-foot');
 		const note = gitPart(document, 'div', 'rb-fw-note'), include = gitPart(document, 'button', 'rb-fw-link', 'Include them'); let noteTimer = 0;
@@ -394,7 +399,7 @@ export function createFindWindow(host: FindHost, view: FindView, popup: (start: 
 		};
 		const reveal = (key: string) => { let part = ''; for (const piece of key.split('\0')) { part = part ? `${part}\0${piece}` : piece; closed.delete(part); } tree.show(rows); };
 		// Every file but the first is closed at the start.
-		const fold = () => { closed.clear(); rows = findRows(found!, { mode: host.mode(), grouping: view.grouping, groups, excluded, file: host.file }); let first = true; const walk = (list: GitTreeRow[]) => { for (const row of list) if (row.rows) { if (row.file !== undefined) { if (!first) closed.add(row.key); first = false; } walk(row.rows); } }; walk(rows); };
+		const fold = () => { closed.clear(); if (isOpen) return; rows = findRows(found!, { mode: host.mode(), grouping: view.grouping, groups, excluded, file: host.file }); let first = true; const walk = (list: GitTreeRow[]) => { for (const row of list) if (row.rows) { if (row.file !== undefined) { if (!first) closed.add(row.key); first = false; } walk(row.rows); } }; walk(rows); };
 		const exclude = () => { const list = picked(), out = list.every(place => excluded.has(place)); for (const place of list) if (out) excluded.delete(place); else excluded.add(place); draw(tree.picked()[0]?.key); };
 		const remove = (list = picked()) => { if (!found || !list.length) return; const gone = new Set(list), all = leaves(), at = all.findIndex(row => placesOf(row).some(place => gone.has(place))); found.places = found.places.filter(place => !gone.has(place)); const next = all.slice(at + 1).find(row => placesOf(row).some(place => !gone.has(place))) ?? all.slice(0, Math.max(0, at)).at(-1); draw(next?.key); };
 		const next = (step: 1 | -1) => { const all = leaves(), [row] = tree.picked(), at = all.findIndex(item => item === row || item.key === row?.key), to = at < 0 ? all[step > 0 ? 0 : all.length - 1] : all[at + step]; if (!to) return; reveal(to.key); tree.select(to.key); open({ keep: true }); };
@@ -422,7 +427,7 @@ export function createFindWindow(host: FindHost, view: FindView, popup: (start: 
 		const changing = [change('Replace All', 'Alt+Shift+Enter', () => void replace().catch(host.say)), change('Replace', 'Alt+Enter', () => void replace(picked()).catch(host.say))], enter = gitPart(document, 'span', 'rb-fd-key', 'Alt+Enter');
 		const act = (action: FindAction) => { const left = [...excluded].map(({ uri, line, column, endLine, endColumn }) => ({ uri, line, column, endLine, endColumn })); close(tab); if (action.command) void host.act(action, left).catch(host.say); };
 		// The buttons below the tree: Replace, or those that came with the usages.
-		const dress = () => { const own = usages?.actions; refresh.hidden = !!own; gear.hidden = gearLine.hidden = !!own && !own.some(action => action.again); foot.hidden = !own && query?.replace === undefined; foot.replaceChildren(...own ? own.map(action => change(action.label, '', () => act(action))) : [...changing, enter]); };
+		const dress = () => { const own = usages?.actions; refresh.hidden = !!own; gear.hidden = gearLine.hidden = !!own && !own.some(action => action.again); foot.hidden = own ? !own.length : query?.replace === undefined; foot.replaceChildren(...own ? own.map(action => change(action.label, '', () => act(action))) : [...changing, enter]); };
 		left.append(tree.node); body.append(left, line, right); const main = gitPart(document, 'div', 'rb-fw-main'); main.append(body, foot, note); own.append(side, main); arrange();
 
 		const replace = async (list: readonly FindPlace[] = found?.places ?? []) => {
@@ -432,7 +437,7 @@ export function createFindWindow(host: FindHost, view: FindView, popup: (start: 
 		const load = async () => {
 			tell(false); stop?.abort(); const asked = stop = new AbortController(), scopes = await host.scopes().catch(() => []); if (asked.signal.aborted) return;
 			if (query) { const answer = await host.search(query, findWindowLimit, asked.signal), where = findWhere(query, scopes); if (asked.signal.aborted) return; found = { title: findTitle(query), caption: 'Targets', name: `${findTitle(query)} in ${where}`, where, places: answer.places, more: answer.more, usages: false }; tell(answer.skipped === true); }
-			else if (usages) { const shown = usages, filled = await host.fill(shown.places); if (asked.signal.aborted) return; const types = new Map(shown.places.map(place => [`${place.uri}:${place.line}:${place.column}`, { type: place.type, nonCode: place.nonCode }])); found = { also: shown.also, icon: shown.icon, title: shown.title, caption: shown.caption, name: shown.name, detail: shown.detail, where: shown.where, heading: shown.heading, places: filled.map(place => ({ ...place, ...types.get(`${place.uri}:${place.line}:${place.column}`) })), more: false, usages: true }; }
+			else if (usages) { const shown = usages, filled = await host.fill(shown.places); if (asked.signal.aborted) return; const types = new Map(shown.places.map(place => [`${place.uri}:${place.line}:${place.column}`, { type: place.type, nonCode: place.nonCode, note: place.note }])); found = { also: shown.also, icon: shown.icon, title: shown.title, caption: shown.caption, name: shown.name, detail: shown.detail, where: shown.where, heading: shown.heading, places: filled.map(place => ({ ...place, ...types.get(`${place.uri}:${place.line}:${place.column}`) })), more: false, usages: true }; }
 			if (!found) return; groups = await host.groups([...new Set(found.places.map(place => place.uri))]).catch(() => ({})); if (asked.signal.aborted) return;
 			excluded.clear(); dress(); fold(); draw(); hint.hidden = found.places.length > 0;
 		};
@@ -450,18 +455,22 @@ export function createFindWindow(host: FindHost, view: FindView, popup: (start: 
 		if (!strip) return; const element = (className: string, label: string) => { const button = gitPart(document, 'button', className); button.type = 'button'; button.title = label; button.setAttribute('aria-label', label); return button; };
 		strip.replaceChildren(...tabs.map(tab => {
 			const item = gitPart(document, 'div', `rb-terminal-tab${tab === active ? ' rb-selected' : ''}`), shut = element('rb-terminal-tab-close codicon codicon-close', 'Close Tab'); item.setAttribute('role', 'tab'); item.setAttribute('aria-selected', String(tab === active)); item.setAttribute('aria-label', tab.title()); item.title = tab.title();
-			shut.addEventListener('click', event => { event.stopPropagation(); close(tab); }); item.append(gitPart(document, 'span', 'rb-terminal-tab-label', tab.title()), shut);
+			shut.addEventListener('click', event => { event.stopPropagation(); close(tab); }); const label = gitPart(document, 'span', 'rb-terminal-tab-label', tab.pieces ? '' : tab.title()); label.append(...(tab.pieces?.() ?? []).map(piece => gitPart(document, piece.isStrong ? 'b' : 'span', '', piece.text))); item.append(label, shut);
 			item.addEventListener('mousedown', event => { if (event.button === 1) { event.preventDefault(); close(tab); } }); item.addEventListener('click', () => { if (tab !== active) select(tab); tab.focus(); }); return item;
 		}));
 	};
 	const open = async (query: FindQuery | undefined, usages: FindUsages | undefined, newTab: boolean) => {
-		const before = usages ? tabs.find(tab => usageTabs.get(tab)?.id === usages.id) : undefined, reuse = before ?? (newTab ? undefined : active);
+		const before = usages ? tabs.find(tab => usageTabs.get(tab)?.id === usages.id) : undefined, reuse = before ?? (newTab || active?.owner ? undefined : active);
 		if (reuse) { reuse.same(query, usages); if (usages) usageTabs.set(reuse, usages); else usageTabs.delete(reuse); select(reuse); } else { const tab = create(query, usages); tabs.push(tab); if (usages) usageTabs.set(tab, usages); select(tab); }
 		await host.showWindow();
 	};
+	const migration = async (request: TypeMigrationRequest) => {
+		const tab: FindTab = { id: ++number, owner: request.id, ...createTypeMigrationTab(host, request, { usages: usages => create(undefined, usages, true), splitter: findSplitter, close: () => close(tab) }) }, before = tabs.find(item => item.owner === request.id);
+		if (before) { tabs.splice(tabs.indexOf(before), 1, tab); before.dispose(); } else tabs.push(tab); select(tab); await host.showWindow(); tab.focus();
+	};
 	const usageTabs = new WeakMap<FindTab, FindUsages>(); node.append(blank);
 	return {
-		show: (query: FindQuery, newTab: boolean) => open(query, undefined, newTab), usages: (usages: FindUsages, newTab: boolean) => open(undefined, usages, newTab),
+		show: (query: FindQuery, newTab: boolean) => open(query, undefined, newTab), usages: (usages: FindUsages, newTab: boolean) => open(undefined, usages, newTab), migration,
 		attach(body: HTMLElement | undefined) { if (!body || node.parentElement === body) return; body.classList.add('rb-gitw-body'); body.append(node); },
 		// The tabs stand in the title of the tool window, before Options and Hide.
 		header(button: HTMLButtonElement, shown: boolean) {

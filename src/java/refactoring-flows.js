@@ -119,6 +119,8 @@ function createRefactoringTools(vscode, { java, request: send, state, describe }
     await execute('rocketbrain.desktop.findUsagesWindow', { id: 'refactoring-preview', title: 'Refactoring Preview', caption, name, detail, ...also?.length ? { also } : {}, icon, where, heading: `${heading} ${counted(places)}`, places,
       actions: [{ label: button, command: APPLY, args: [token] }, { label: 'Cancel' }] }, true);
   }
+  /** Buttons of another window that each do something once: [label, what to do]. */
+  function offer(list) { waiting.clear(); return list.map(([label, run]) => { if (!run) return { label }; const token = String(++number); waiting.set(token, run); return { label, command: APPLY, args: [token] }; }); }
   const counted = places => { const files = new Set(places.map(item => item.uri)).size; return `(${places.length} ${places.length === 1 ? 'reference' : 'references'} in ${files} ${files === 1 ? 'file' : 'files'})`; };
 
   /** Popups at the caret. Answers the number of the row. */
@@ -191,7 +193,7 @@ function createRefactoringTools(vscode, { java, request: send, state, describe }
     vscode.commands.registerCommand(CHECK, (token, values) => checks.get(String(token))?.(values)),
     vscode.commands.registerCommand(APPLY, command('apply', async (token, left) => { const apply = waiting.get(String(token)); waiting.delete(String(token)); if (!apply) throw new Hint('This preview is out of date. Start the refactoring again.'); await apply(Array.isArray(left) ? left : []); }))
   ];
-  return { vscode, java, request, execute, place, context, engine, planOf, textAfter, write, ask, preview, pointOf, choose, hint, settings, keep, symbol, references, baseOf, methodLabel, command, read,
+  return { vscode, java, request, execute, place, context, engine, planOf, textAfter, write, ask, preview, offer, pointOf, choose, hint, settings, keep, symbol, references, baseOf, methodLabel, command, read,
     /** The next refactoring starts in this document, which needn't be open in an editor. */
     from(document, offset) { const point = document.positionAt(offset); given = { document, options: {}, selection: { start: point, end: point, active: point } }; },
     inplace: value => execute(`${DESKTOP}inplace`, value), dispose() { for (const item of subscriptions) item.dispose(); } };

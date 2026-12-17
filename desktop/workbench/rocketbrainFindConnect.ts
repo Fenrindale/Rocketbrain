@@ -1,6 +1,7 @@
 import { CancellationTokenSource } from '../../base/common/cancellation.js';
 import { URI } from '../../base/common/uri.js';
 import { VSBuffer } from '../../base/common/buffer.js';
+import type { IContentWidget } from '../../editor/browser/editorBrowser.js';
 import { IBulkEditService, ResourceTextEdit } from '../../editor/browser/services/bulkEditService.js';
 import { ICodeEditorService } from '../../editor/browser/services/codeEditorService.js';
 import { CodeEditorWidget } from '../../editor/browser/widget/codeEditor/codeEditorWidget.js';
@@ -18,6 +19,7 @@ import { ReplacePattern } from '../services/search/common/replace.js';
 import { ISearchService } from '../services/search/common/search.js';
 import type { IFileMatch, IFolderQuery, IPatternInfo, ISearchConfiguration, ITextQuery } from '../services/search/common/search.js';
 import { createFindWindow, findDirectoryProblem, findWindowLimit, findWindowStorageKey, readFindView, showFindNothing, showFindPopup } from './rocketbrainFindWindow.js';
+import { isTypeMigration } from './rocketbrainTypeMigration.js';
 import type { FindAnswer, FindEdit, FindFilter, FindGroup, FindHost, FindNothing, FindPlace, FindQuery, FindRange, FindScope, FindStart, FindUsages } from './rocketbrainFindWindow.js';
 import { showGitConfirm } from './rocketbrainGitDialogs.js';
 import type { RecordedMenuEntry } from './rocketbrainToolWindowLayouts.js';
@@ -187,19 +189,22 @@ export function connectFind(workbench: FindWorkbench) {
 			search: async (query, limit, stop) => { const answer = await search(query, limit, stop); return answer; }, fill, replace,
 			preview: box => {
 				let editor: CodeEditorWidget | undefined, held: { uri: string; dispose(): void } | undefined, turn = 0, gone = false;
-				const marks = (place: FindPlace, all: readonly FindPlace[]) => { const range = (item: FindPlace) => ({ startLineNumber: item.line, startColumn: item.column, endLineNumber: item.endLine, endColumn: item.endColumn }); decorations?.clear(); decorations = editor!.createDecorationsCollection(all.map(item => ({ range: range(item), options: { description: 'rocketbrain-find', className: item === place || item.line === place.line && item.column === place.column ? 'rb-fd-here' : 'rb-fd-there' } }))); editor!.setPosition({ lineNumber: place.line, column: place.column }); editor!.revealRangeInCenter(range(place)); };
+				const marks = (place: FindPlace, all: readonly FindPlace[]) => { const range = (item: FindPlace) => ({ startLineNumber: item.line, startColumn: item.column, endLineNumber: item.endLine, endColumn: item.endColumn }); decorations?.clear(); decorations = editor!.createDecorationsCollection(all.map(item => ({ range: range(item), options: { description: 'rocketbrain-find', className: item === place || item.line === place.line && item.column === place.column ? 'rb-fd-here' : 'rb-fd-there' } }))); editor!.setPosition({ lineNumber: place.line, column: place.column }); editor!.revealRangeInCenter(range(place)); tell(place); };
+				// What is said about a place stands below it, as a balloon.
+				let said: IContentWidget | undefined; const quiet = () => { if (said) editor?.removeContentWidget(said); said = undefined; };
+				const tell = (place: FindPlace) => { quiet(); if (!place.note) return; const balloon = box.ownerDocument.createElement('div'); balloon.className = 'rb-fw-why'; balloon.textContent = place.note; balloon.setAttribute('role', 'note'); const own = said = { allowEditorOverflow: true, getId: () => 'rocketbrain.find.why', getDomNode: () => balloon, getPosition: () => ({ position: { lineNumber: place.line, column: place.column }, preference: [2 /* below */, 1 /* above */] }) }; editor!.addContentWidget(own); };
 				let decorations: ReturnType<CodeEditorWidget['createDecorationsCollection']> | undefined;
 				return {
 					show: (place, all) => {
-						const own = ++turn; if (!place) { decorations?.clear(); editor?.setModel(null); held?.dispose(); held = undefined; return; }
+						const own = ++turn; if (!place) { quiet(); decorations?.clear(); editor?.setModel(null); held?.dispose(); held = undefined; return; }
 						if (held?.uri === place.uri) { marks(place, all); return; }
 						void texts.createModelReference(URI.parse(place.uri)).then(found => {
 							if (gone || own !== turn) { found.dispose(); return; }
-							editor ??= make.createInstance(CodeEditorWidget, box, { minimap: { enabled: false }, scrollBeyondLastLine: false, automaticLayout: true, lineNumbersMinChars: 4, folding: false, codeLens: false, inlayHints: { enabled: 'off' }, overviewRulerLanes: 0, stickyScroll: { enabled: false } }, {});
-							decorations?.clear(); editor.setModel(found.object.textEditorModel); held?.dispose(); held = { uri: place.uri, dispose: () => found.dispose() }; marks(place, all);
+							editor ??= make.createInstance(CodeEditorWidget, box, { minimap: { enabled: false }, scrollBeyondLastLine: false, automaticLayout: true, lineNumbersMinChars: 4, folding: false, codeLens: false, inlayHints: { enabled: 'off' }, overviewRulerLanes: 0, stickyScroll: { enabled: false }, fixedOverflowWidgets: true }, {});
+							quiet(); decorations?.clear(); editor.setModel(found.object.textEditorModel); held?.dispose(); held = { uri: place.uri, dispose: () => found.dispose() }; marks(place, all);
 						}).catch(() => { if (!gone && own === turn) { editor?.setModel(null); held?.dispose(); held = undefined; } });
 					},
-					dispose: () => { gone = true; decorations?.clear(); editor?.setModel(null); editor?.dispose(); held?.dispose(); held = undefined; },
+					dispose: () => { gone = true; quiet(); decorations?.clear(); editor?.setModel(null); editor?.dispose(); held?.dispose(); held = undefined; },
 				};
 			},
 			open: (place, how) => editors.openEditor({ resource: URI.parse(place.uri), options: { selection: { startLineNumber: place.line, startColumn: place.column, endLineNumber: place.endLine, endColumn: place.endColumn }, preserveFocus: how?.keep === true, pinned: true } }, how?.split ? SIDE_GROUP : undefined),
@@ -235,6 +240,7 @@ export function connectFind(workbench: FindWorkbench) {
 		const commands: Record<string, (accessor: ServicesAccessor, ...args: never[]) => unknown> = {
 			findInFilesDialog: asked(false), replaceInFilesDialog: asked(true),
 			findUsagesWindow: (_, usages: FindUsages, newTab?: boolean) => { if (usages && typeof usages.id === 'string' && Array.isArray(usages.places)) return made.usages(usages, newTab === true); },
+			typeMigrationWindow: (_, request: unknown) => { if (isTypeMigration(request)) return made.migration(request); },
 			findNothing: (_, request: FindNothing) => {
 				if (typeof request?.heading !== 'string' || typeof request.where !== 'string') return; closeNothing?.();
 				closeNothing = showFindNothing(workbench.root, workbench.button(), request, () => void workbench.run('rocketbrain.java.findUsages.settings').catch(say));

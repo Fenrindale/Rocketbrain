@@ -59,7 +59,7 @@ import { createFileEncodingsPage, type EncodingScope } from './rocketbrainFileEn
 import { createSqlConsoleToolbar } from './rocketbrainSqlConsoleToolbar.js';
 import { createConnectionTestFeedback } from './rocketbrainConnectionTestFeedback.js';
 import { installCompactMainMenu, createMainMenuSpec, mainMenuSpecUnavailablePrefix, desktopCommandAvailable,
-	datagripMainMenuSpec, intellijMainMenuSpec, desktopExcludedSubmenus, mainMenuEditorKeys, arrangeAddBreakpointRows, nameMainMenuRunRows, nameProfilingRow, nameProjectTestRows, nameZoomRow } from './rocketbrainTitlebarMenu.js';
+	datagripMainMenuSpec, intellijMainMenuSpec, desktopExcludedSubmenus, mainMenuEditorKeys, arrangeAddBreakpointRows, nameMainMenuRunRows, nameMigrationRows, nameProfilingRow, nameProjectTestRows, nameZoomRow } from './rocketbrainTitlebarMenu.js';
 import type { MainMenuSpecItem, MainMenuSpecMode } from './rocketbrainTitlebarMenu.js';
 import { createFirstRunFrame, mountFirstRun } from './rocketbrainFirstRunFocus.js';
 import { openDatabaseFiles, openProblemsSpeedSearch, removeFilesHeader, showProblems, updateFilesHeader, updateProblemsHeader, updateTerminalHeader, updateTodoHeader } from './rocketbrainFilesHeader.js';
@@ -85,6 +85,7 @@ import { connectDataTransfer } from './rocketbrainDataTransfer.js';
 import { connectEmptyEditor } from './rocketbrainEmptyEditor.js';
 import { balloonMessage, connectIdeWindows, diagnosticLink } from './rocketbrainIdeWindows.js';
 import { connectLocalHistoryWindows } from './rocketbrainLocalHistoryConnect.js';
+import { connectMigrationMaps, ownMigrationNames } from './rocketbrainMigrationMaps.js';
 import { printWith } from './rocketbrainPrintWindow.js';
 import { annotatedKey, annotateStorageKey, createCodeVision, type VisionEditor } from './rocketbrainCodeVision.js';
 import { connectDebug, debugSoftWrapSetting } from './rocketbrainDebugConnect.js';
@@ -2485,8 +2486,9 @@ class RocketbrainWorkbench {
 			say: (severity, message) => void this.notifications.notify({ severity, message: balloonMessage(message) }), fail: error => void this.notifications.error(error instanceof Error ? error : String(error)), copy: text => void this.nativeHost.writeClipboardText(text),
 			reveal: path => this.nativeHost.showItemInFolder(path), reload: () => this.hostService.reload(), restart: () => this.hostService.restart(), renamed: () => notifyMainMenuChanged([mainMenuId(MenuId.MenubarHelpMenu)]), read: storedText, write: storeText,
 			command: (id, run) => this.disposables.add(CommandsRegistry.registerCommand(id, run)) });
+		connectMigrationMaps({ dialogs: windows.dialogs, command: (id, run) => this.disposables.add(CommandsRegistry.registerCommand(id, (_, request: unknown) => run(request))) });
 		this.disposables.add(connectEmptyEditor({ groups: this.editorGroups, command: (id, run) => this.disposables.add(CommandsRegistry.registerCommand(id, run)) })); void this.commands.executeCommand('rocketbrain.desktop.emptyEditor.connect');
-		this.disposables.add(ideWindows); nameProfilingRow(ideWindows.profiling); void this.commands.executeCommand('rocketbrain.desktop.debugLogs.apply');
+		this.disposables.add(ideWindows); nameProfilingRow(ideWindows.profiling); nameMigrationRows(() => ownMigrationNames(this.configuration.getValue('rocketbrain.java.migrationMaps'))); void this.commands.executeCommand('rocketbrain.desktop.debugLogs.apply');
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.print', accessor => printWith(accessor, { dialogs: windows.dialogs, read: storedText, write: storeText, say: message => void this.notifications.info(message),
 			fail: error => void this.notifications.error(error instanceof Error ? error : String(error)), print: frame => { frame.contentWindow!.focus(); frame.contentWindow!.print(); } })));
 		this.disposables.add(connectLocalHistoryWindows({ dialogs: windows.dialogs, styles: shellStyles, run: (command, ...args) => this.commands.executeCommand(command, ...args), window: options => this.openSeparateWindow(options) }));
@@ -2825,6 +2827,7 @@ class RocketbrainWorkbench {
 		const resultsLocationChanged = this.configuration.onDidChangeConfiguration?.(event => {
 			if (event.affectsConfiguration('window.menuBarVisibility')) this.updateHomeMenuHeader();
 			if (event.affectsConfiguration('rocketbrain.terminal.defaultTabName')) this.updateToolWindowHeaders();
+			if (event.affectsConfiguration('rocketbrain.java.migrationMaps')) notifyMainMenuChanged([mainMenuId(refactorMenu)]);
 			if (event.affectsConfiguration(inlayHintsKey)) this.codeVision.refresh();
 			if (event.affectsConfiguration(debugSoftWrapSetting)) this.debugging?.settings();
 			if (event.affectsConfiguration('rocketbrain.editor.gutterIcons') ||

@@ -157,7 +157,8 @@ export function createGitTree(document: Document, options: {
 		node.scrollTop = top; search.mark();
 	};
 	const indexOf = (key: string) => shown.findIndex(item => item.row.key === key);
-	const reveal = () => node.querySelector<HTMLElement>(`[data-key="${CSS.escape(lead)}"]`)?.scrollIntoView({ block: 'nearest' });
+	// The keys hold characters that no selector can name.
+	const reveal = () => [...node.querySelectorAll<HTMLElement>('.rb-gitw-row')].find(line => line.dataset.key === lead)?.scrollIntoView({ block: 'nearest' });
 	const pick = (key: string, event?: { ctrlKey: boolean; shiftKey: boolean }, user = true) => {
 		const before = [...chosen].join('\0');
 		if (options.many && event?.shiftKey && indexOf(anchor) >= 0) {

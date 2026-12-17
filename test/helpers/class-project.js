@@ -12,15 +12,17 @@ const M = require('../../src/java/class-members');
 const { javaFile } = require('../../src/java/java-syntax');
 const { registerRefactoringWindows } = require('../../src/java/refactoring-windows');
 const { declaredAt, offsetAt, pointAt } = require('../../src/java/usage-target');
+const { typeWorld } = require('./type-world');
 
-const WINDOW = 'rocketbrain.desktop.refactoring.window', MENU = 'rocketbrain.desktop.refactoring.choose', TAB = 'rocketbrain.desktop.findUsagesWindow', HINT = 'rocketbrain.desktop.refactoring.hint', NAME = 'rocketbrain.desktop.refactoring.inplace', LIST = 'rocketbrain.desktop.chooseUnwrap';
+const WINDOW = 'rocketbrain.desktop.refactoring.window', MENU = 'rocketbrain.desktop.refactoring.choose', TAB = 'rocketbrain.desktop.findUsagesWindow', HINT = 'rocketbrain.desktop.refactoring.hint', NAME = 'rocketbrain.desktop.refactoring.inplace', LIST = 'rocketbrain.desktop.chooseUnwrap', MIGRATION = 'rocketbrain.desktop.migration.', TYPES = 'rocketbrain.desktop.typeMigrationWindow';
 class Uri {
   constructor(value) { this.value = value; }
-  get scheme() { return 'file'; }
+  get scheme() { return this.value.slice(0, this.value.indexOf(':')); }
   get path() { return decodeURIComponent(new URL(this.value).pathname); }
   get fsPath() { return path.normalize(this.path.replace(/^\/(?=[A-Za-z]:)/u, '')); }
   toString() { return this.value; }
-  static parse(value) { return new Uri(value); }
+  // Like Code OSS, a Uri writes its drive in one way, while the engine may write it in another.
+  static parse(value) { return new Uri(value.replace(/^(file:\/\/\/[A-Za-z])%3A/iu, '$1:')); }
   static file(value) { return new Uri(pathToFileURL(value).href); }
 }
 class Position { constructor(line, character) { this.line = line; this.character = character; } }
@@ -160,8 +162,9 @@ function changedLines(before, after) {
  * The project with the caret at a place, or with a text selected that begins there. run(kind, …replies): each reply gets the values of a window, the window and its check, and
  * answers the chosen values, with preview: true or back: true for the other buttons, or the label of a row when a menu or a list was
  * opened, or the answer of the name that is written in the text. It answers the files after the change, by their names. engine: what the Java engine answers to more requests than those played here.
+ * withTypes: the engine is played by type-world.js, which knows what each name means, and not by a search for words.
  */
-function classProject(t, { file = 'shop/Crate.java', caret, from = 0, select = '', own = shopFiles, engine = {} } = {}) {
+function classProject(t, { file = 'shop/Crate.java', caret, from = 0, select = '', own = shopFiles, engine = {}, withTypes = false } = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'rb-class-')), base = path.join(root, 'src'); t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   for (const [name, text] of Object.entries(own)) { fs.mkdirSync(path.dirname(path.join(base, name)), { recursive: true }); fs.writeFileSync(path.join(base, name), text); }
   const walk = folder => fs.readdirSync(folder, { withFileTypes: true }).flatMap(item => item.isDirectory() ? walk(path.join(folder, item.name)) : [path.join(folder, item.name)]), all = () => walk(base).map(full => ({ uri: Uri.file(full), text: fs.readFileSync(full, 'utf8') }));
@@ -170,7 +173,7 @@ function classProject(t, { file = 'shop/Crate.java', caret, from = 0, select = '
   const positionOf = offset => { const { line, character } = pointAt(text, offset); return new Position(line, character); }, spot = positionOf(at), stop = positionOf(at + select.length), begin = () => ({ start: spot, end: stop, active: stop });
   const documentOf = place => { const body = textOf(place); return { uri: place, languageId: 'java', version: 1, isClosed: false, getText: () => body, offsetAt: point => offsetAt(body, point), positionAt: offset => { const { line, character } = pointAt(body, offset); return new Position(line, character); } }; };
   const document = documentOf(uri), editor = { document, options: { tabSize: 4, insertSpaces: true }, selection: begin() };
-  const handlers = new Map(), seen = { menus: [], names: [], requests: [], windows: [], states: [], tabs: [], hints: [], asked: [], settings: {}, shown: [] }, answers = [], folder = { uri: Uri.file(root), name: 'shops', index: 0 };
+  const handlers = new Map(), seen = { menus: [], names: [], requests: [], windows: [], states: [], tabs: [], hints: [], asked: [], said: [], settings: {}, shown: [], configuration: {} }, answers = [], folder = { uri: Uri.file(root), name: 'shops', index: 0 };
   let written;
 
   const apply = edit => {
@@ -186,7 +189,7 @@ function classProject(t, { file = 'shop/Crate.java', caret, from = 0, select = '
   };
   const execute = async (id, ...args) => {
     if (id === HINT) { seen.hints.push(args[0].message); return true; }
-    if (id === TAB) { seen.tabs.push(args[0]); return undefined; }
+    if (id === TAB || id === TYPES) { seen.tabs.push(args[0]); return undefined; }
     if (id === MENU) { const [{ rows }] = args; seen.menus.push(args[0]); const label = answers.shift(), index = rows.findIndex(row => row.label === label); assert.ok(label === undefined || index >= 0, label); return label === undefined ? undefined : index; }
     if (id === LIST) { const [{ choices }] = args, label = answers.shift(), index = choices.findIndex(row => row.label.startsWith(label)); seen.menus.push(args[0]); assert.ok(label === undefined || index >= 0, label); return label === undefined ? undefined : index; }
     if (id === NAME) {
@@ -194,23 +197,30 @@ function classProject(t, { file = 'shop/Crate.java', caret, from = 0, select = '
       const [request] = args, next = typeof answers[0] === 'object' ? answers.shift() : {}; seen.names.push(request); if (!request.back && !next.action) apply({ files: [], items: request.edits.map(item => ({ file: uri.fsPath, range: ranged(text, item), text: item.text })) });
       return { action: 'accept', name: request.choices?.[0], options: [], ...next };
     }
+    if (id.startsWith(MIGRATION)) { seen.windows.push({ id: id.slice(MIGRATION.length), ...args[0] }); return answers.shift()?.(args[0]); }
     if (id !== WINDOW) return handlers.get(id)?.(...args);
     const [request] = args, check = async values => request.check ? handlers.get(request.check)(request.token, values) : {}; seen.windows.push(request);
     const feet = Object.fromEntries((request.feet ?? []).map(item => [item.id, item.on === true])), next = await answers.shift()?.({ ...valuesOf(request.items), ...feet }, request, check); if (!next) return undefined;
     const { preview, back, ...values } = next, state = await check(values); seen.states.push(state);
     return state?.block ? undefined : { action: back ? 'back' : preview ? 'preview' : 'refactor', values };
   };
-  const vscode = { Uri, Position, Range, Selection, WorkspaceEdit,
-    window: { activeTextEditor: editor, showErrorMessage: async message => { throw Error(message); }, showInformationMessage: async () => {}, showWarningMessage: async (_, { detail }, go) => { seen.asked.push(detail); return seen.refuses ? undefined : go; }, showTextDocument: async place => { seen.shown.push(nameOf(place.fsPath)); } },
-    workspace: { isTrusted: true, textDocuments: [document], getWorkspaceFolder: place => place.fsPath.startsWith(root) ? folder : undefined, applyEdit: async edit => apply(edit), openTextDocument: async place => documentOf(place), findFiles: async glob => all().map(item => item.uri).filter(item => item.path.endsWith(glob.replace('**', ''))) },
+  const vscode = { Uri, Position, Range, Selection, WorkspaceEdit, ConfigurationTarget: { Global: 1 },
+    window: { activeTextEditor: editor, showErrorMessage: async message => { throw Error(message); }, showInformationMessage: async message => { seen.said.push(message); }, showWarningMessage: async (_, { detail }, go) => { seen.asked.push(detail); return seen.refuses ? undefined : go; }, showTextDocument: async place => { seen.shown.push(nameOf(place.fsPath)); } },
+    workspace: { isTrusted: true, getConfiguration: section => ({ get: key => seen.configuration[`${section}.${key}`], update: async (key, value) => { seen.configuration[`${section}.${key}`] = value; } }), textDocuments: [document], getWorkspaceFolder: place => place.fsPath.startsWith(root) ? folder : undefined, applyEdit: async edit => apply(edit), openTextDocument: async place => documentOf(place), findFiles: async glob => all().map(item => item.uri).filter(item => item.path.endsWith(glob.replace(/^\*\*(?:\/\*(?=\.))?/u, ''))) },
     commands: { registerCommand: (id, run) => { handlers.set(id, run); return { dispose: () => handlers.delete(id) }; }, executeCommand: execute } };
 
   const ranged = (body, { start, end }) => ({ start: pointAt(body, start), end: pointAt(body, end) });
   const places = (word, isDeclaration) => all().flatMap(item => javaFile(item.text).tokens.filter(token => token.value === word && isDeclared(item.text, token.start) === isDeclaration).map(token => ({ uri: item.uri.toString(), range: ranged(item.text, token) })));
   const wordAt = ({ textDocument, position }) => { const body = textOf(textDocument.uri), offset = offsetAt(body, position); return javaFile(body).tokens.find(token => token.start <= offset && offset <= token.end).value; };
   const above = item => [.../(?:extends|implements) ([\w<>, ]+?) ?(?:implements|\{)/u.exec(textOf(item.uri))?.[1].matchAll(/\w+/gu) ?? []].map(match => match[0]);
+  const typed = withTypes ? typeWorld(own, { isVague: true }) : undefined, toReal = file => file.isOwn ? Uri.file(path.join(base, file.uri.replace('file:///', ''))).toString().replace(/^(file:\/\/\/[A-Za-z]):/u, '$1%3A') : `jdt://contents/${typed.files.indexOf(file)}.java`;
+  const fromReal = value => value.startsWith('jdt:') ? typed.files[Number(/(\d+)\.java$/u.exec(value)[1])] : typed.file(nameOf(Uri.parse(value).fsPath)), located = ({ file: one, offset }, length = 0) => ({ uri: toReal(one), range: ranged(one.text, { start: offset, end: offset + length }) });
+  const tokenAt = params => { const one = fromReal(params.textDocument.uri), offset = offsetAt(one.text, params.position); return { file: one, token: one.tokens.find(item => item.start <= offset && offset < item.end) }; };
   const request = async (method, params) => {
     seen.requests.push(method);
+    if (typed && method === 'textDocument/definition') { const { file: one, token } = tokenAt(params), found = await typed.world.define(one, token.start); return found ? [located(found, found.isUnsure ? 0 : token.value.length)] : []; }
+    if (typed && method === 'workspace/symbol') { const own_ = await typed.world.classNamed(params.query); return own_ ? [{ name: own_.name, containerName: own_.fullName.slice(0, -own_.name.length - 1), location: located({ file: own_.file, offset: own_.node.name[0] }) }] : []; }
+    if (typed && method === 'java/classFileContents') return fromReal(params.uri).text;
     if (method === 'textDocument/definition') return places(wordAt(params), true).slice(0, 1);
     if (method === 'textDocument/prepareTypeHierarchy') return places(wordAt(params), true).filter(item => item.uri === params.textDocument.uri).slice(0, 1).map(item => ({ uri: item.uri, selectionRange: item.range, word: wordAt(params) }));
     if (method === 'typeHierarchy/supertypes') return above(params.item).flatMap(word => places(word, true).slice(0, 1)).filter(item => item.uri !== params.item.uri).map(item => ({ uri: item.uri, selectionRange: item.range }));
@@ -218,7 +228,12 @@ function classProject(t, { file = 'shop/Crate.java', caret, from = 0, select = '
     if (engine[method]) return engine[method](params, { uri: (params.textDocument ?? params.context.textDocument).uri, text: textOf(uri) });
     throw Error(method);
   };
-  const java = { navigationLocations: async (kind, params) => kind === 'references' ? places(wordAt(params), false) : [] };
+  const java = { navigationLocations: async (kind, params) => {
+    if (!typed) return kind === 'references' ? places(wordAt(params), false) : [];
+    const { file: one, token } = tokenAt(params); if (kind === 'references') return (await typed.world.uses(one, token.start)).map(item => located(item, token.value.length));
+    const { declarations, lambdas, isOpen } = await typed.world.family(one, token.start), others = declarations.filter(item => item.file !== one || item.offset !== token.start);
+    return kind === 'super' ? [...others.filter(item => item.isAbove).map(item => located(item, token.value.length)), ...isOpen ? [{ uri: 'jdt://contents/0.java', range: { start: { line: 0, character: 0 }, end: { line: 0, character: 0 } } }] : []] : [...others.filter(item => !item.isAbove).map(item => located(item, token.value.length)), ...lambdas.map(item => located(item))];
+  } };
   const describe = async (doc, point) => {
     const word = wordAt({ textDocument: { uri: doc.uri.toString() }, position: point }), [place] = places(word, true);
     if (!place) { const target = declaredAt(text, offsetAt(text, point)); return target && { target, uri, text, point }; }
@@ -228,7 +243,7 @@ function classProject(t, { file = 'shop/Crate.java', caret, from = 0, select = '
     const code = new Set(javaFile(item.text).tokens.map(token => token.start));
     return [...item.text.matchAll(new RegExp(`(?<![\\w])${word.replace('.', '\\.')}(?!\\w)`, 'gu'))].filter(match => !code.has(match.index)).map(match => ({ uri: item.uri, range: ranged(item.text, { start: match.index, end: match.index + word.length }) }));
   });
-  const windows = registerRefactoringWindows(vscode, { java, request, usages: { scopes: async () => [], filesOf: async () => () => true, describe, words }, state: { get: () => seen.settings, update: (_, value) => { seen.settings = value; } } });
+  const windows = registerRefactoringWindows(vscode, { java, request, usages: { scopes: async () => [{ id: 'project', label: 'Project Files' }], filesOf: async () => () => true, describe, words }, state: { get: () => seen.settings, update: (_, value) => { seen.settings = value; } } });
   return { seen, editor, handlers, vscode,
     /** A row of the project tree. */
     row: name => ({ resourceUri: Uri.file(path.join(base, name)) }),

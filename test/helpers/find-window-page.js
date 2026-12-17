@@ -95,7 +95,7 @@ function setUp({ files, mode, state, answers, project, folder }) {
       }
       line.append(text.slice(from)); return line;
     }));
-    return { setModel(next) { shown = next; draw([]); }, createDecorationsCollection(list) { draw(list); return { clear() { draw([]); } }; }, setPosition() {}, revealRangeInCenter() {}, dispose() { node.remove(); } };
+    return { setModel(next) { shown = next; draw([]); }, createDecorationsCollection(list) { draw(list); return { clear() { draw([]); } }; }, setPosition() {}, revealRangeInCenter() {}, addContentWidget(widget) { const { position } = widget.getPosition(), line = node.children[position.lineNumber - 1], at = line.getBoundingClientRect(), box_ = node.getBoundingClientRect(), one = widget.getDomNode(); Object.assign(one.style, { position: 'absolute', top: `${at.bottom - box_.top + node.scrollTop}px`, left: `${50 + 7 * position.column}px` }); node.append(one); }, removeContentWidget(widget) { widget.getDomNode().remove(); }, dispose() { node.remove(); } };
   };
   const missing = () => { throw Error('No such file'); };
   const services = {

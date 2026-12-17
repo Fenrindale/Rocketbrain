@@ -6,8 +6,8 @@
 // the index, so it can tell: a word that leads to the declaration and that no answer named is a usage the index has forgotten.
 
 const fs = require('node:fs/promises');
-const { javaFile } = require('./java-syntax');
 const { offsetAt, pointAt } = require('./usage-target');
+const { javaFile, partsAround } = require('./java-syntax');
 
 const TRIES = 8;
 
@@ -47,4 +47,26 @@ async function readAgain({ file, tell, ask, isFound, isStopped = () => false, pa
   }
 }
 
-module.exports = { isForgotten, readAgain };
+/**
+ * Whether only code around it can use a name: a local variable, a parameter, and what a class within a method or an anonymous class declares.
+ * offset: where the name is declared.
+ */
+function isInner(text, offset) {
+  return partsAround(javaFile(text).parts, offset).some(node => node.name?.[0] !== offset && (node.type === 'block' || node.type === 'lambda'
+    || node.type === 'class-body' && ['creation', 'constant'].includes(node.parent?.type) || node.type === 'method' && node.parameters.some(item => item.name?.[0] === offset)));
+}
+
+/**
+ * All places of such a name, with its declaration, or nothing for any other name. The engine's search doesn't see the values of fields and the
+ * initializers of anonymous classes, and finds no field of an anonymous class at all; what it marks in the editor is complete.
+ * define(point) and mark(point) ask the engine. Answers {offset of the declaration, ranges}.
+ */
+async function innerUsages({ id, text, point, define, mark, idOf = value => value }) {
+  const answer = await define(point), [target] = Array.isArray(answer) ? answer : answer ? [answer] : [], range = target?.targetSelectionRange ?? target?.range;
+  if (!range || idOf(target.targetUri ?? target.uri) !== id) return undefined;
+  const offset = offsetAt(text, range.start), { tokens } = javaFile(text), name = tokens.find(token => token.start === offset)?.value; if (!name || !isInner(text, offset)) return undefined;
+  const marked = await mark(point), ranges = (Array.isArray(marked) ? marked : []).map(item => item.range).filter(item => text.slice(offsetAt(text, item.start), offsetAt(text, item.end)) === name);
+  return ranges.some(item => offsetAt(text, item.start) === offset) ? { offset, name, ranges } : undefined;
+}
+
+module.exports = { innerUsages, isForgotten, isInner, readAgain };

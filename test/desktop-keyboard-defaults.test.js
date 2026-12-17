@@ -833,6 +833,7 @@ test('Desktop source and bundled resolvers select the same familiar defaults', (
   assert.deepEqual(keys('editor.action.organizeImports'), ['ctrl+alt+o']);
   assert.match(source.find(row => row[1] === 'editor.action.organizeImports')[2], /!editorReadonly.*isWorkspaceTrusted.*editorHasCodeActionsProvider/);
   assert.deepEqual(keys('rocketbrain.java.changeSignature'), ['ctrl+f6']);
+  assert.deepEqual(keys('rocketbrain.java.typeMigration'), ['ctrl+shift+f6']);
   assert.deepEqual(keys('rocketbrain.java.safeDelete'), ['alt+delete']);
   assert.deepEqual(keys('rocketbrain.sql.showRecentQueries'), ['ctrl+alt+e']);
   assert.match(source.find(row => row[1] === 'rocketbrain.sql.showRecentQueries')[2], /editorTextFocus.*isWorkspaceTrusted.*editorLangId == sql/);

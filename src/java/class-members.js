@@ -109,6 +109,12 @@ function classAt(text, offset, file = source(text)) {
   const list = file.parts.filter(node => node.type === 'type' && node.body && ['class', 'interface', 'enum', 'record', '@interface'].includes(node.word)).map(node => classOf(file, node));
   return list.filter(item => item.at <= offset && offset <= item.end).sort((a, b) => (a.end - a.at) - (b.end - b.at))[0] ?? list.filter(item => !item.node.parent).sort((a, b) => a.at - b.at)[0];
 }
+const classLists = new WeakMap();
+/** The same for a file that is asked often: its classes are read once. */
+function classIn(file, offset) {
+  if (!classLists.has(file)) classLists.set(file, file.parts.filter(node => node.type === 'type' && node.body && ['class', 'interface', 'enum', 'record', '@interface'].includes(node.word)).map(node => classOf(file, node)));
+  const list = classLists.get(file); return list.filter(item => item.at <= offset && offset <= item.end).sort((a, b) => (a.end - a.at) - (b.end - b.at))[0] ?? list.filter(item => !item.node.parent).sort((a, b) => a.at - b.at)[0];
+}
 const classNamed = (text, path, file = source(text)) => file.parts.filter(node => node.type === 'type' && node.body).map(node => classOf(file, node)).find(item => item.path === path);
 
 /** The members in the order of the windows: what the class implements, types, static methods, methods, fields. */
@@ -341,4 +347,4 @@ function headRemovals(own, word, items) {
   return items.map(item => { const index = part.items.indexOf(item), next = part.items[index + 1]; return next ? { start: item.start, end: next.start, text: '' } : { start: part.items[index - 1].end, end: item.end, text: '' }; });
 }
 
-module.exports = { changed, classAt, classNamed, commentsBefore, eolOf, headEdit, headRemovals, headWords, importEdits, importsFor, importsOf, indented, insertions, localPlaces, localsIn, memberText, membersUsed, namesIn, removal, removals, shownMembers, simpleName, source, stepOf, unusedImports, visibilityIn };
+module.exports = { changed, classAt, classIn, classNamed, commentsBefore, eolOf, headEdit, headRemovals, headWords, importEdits, importsFor, importsOf, indented, insertions, localPlaces, localsIn, memberText, membersUsed, namesIn, removal, removals, shownMembers, simpleName, source, stepOf, unusedImports, visibilityIn };

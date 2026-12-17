@@ -4,7 +4,7 @@
 
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const { isForgotten, readAgain } = require('../src/java/forgotten-usages');
+const { innerUsages, isForgotten, isInner, readAgain } = require('../src/java/forgotten-usages');
 const { offsetAt, pointAt } = require('../src/java/usage-target');
 
 const id = 'file:///shop/Crate.java';
@@ -63,4 +63,41 @@ test('a file is read again with a new date and keeps its own', async t => {
   const saved = new Date('2025-05-06T07:08:09Z'); await readAgain({ file, pauses, tell: async () => {}, ask: async () => { await fs.utimes(file, saved, saved); return []; }, isFound: () => false }); assert.equal(await date(), saved.getTime());
   // Stopped before it began: nothing is touched.
   await prepare(); await readAgain({ file, pauses, isStopped: () => true, tell: async () => assert.fail('told'), ask: async () => [], isFound: () => true }); assert.equal(await date(), old.getTime());
+});
+
+const inner = `package shop;
+
+class Ref {
+    int total;
+    String run(String given) {
+        String kept = given;
+        Object one = new Object() {
+            private String mine = kept + given;
+            { mine = kept; }
+            public String toString() { return mine; }
+        };
+        class Local { String own = kept; }
+        return kept;
+    }
+    Runnable field = new Runnable() { int count; public void run() { count++; } };
+    enum Kind { A { int weight; }; int size; }
+    java.util.function.Function<String, String> map = word -> word.trim();
+}
+`;
+
+test('names that only the code around them can use', () => {
+  const isInnerAt = (words, from = 0) => isInner(inner, inner.indexOf(words) + from);
+  for (const [words, from] of [['kept = given', 0], ['given) {', 0], ['mine = kept + given', 0], ['Local {', 0], ['own = kept', 0], ['count;', 0], ['weight;', 0], ['word ->', 0], ['run() { count', 0]]) assert.equal(isInnerAt(words, from), true, words);
+  for (const words of ['Ref {', 'total;', 'run(String', 'field =', 'Kind {', 'A {', 'size;', 'map =']) assert.equal(isInnerAt(words), false, words);
+});
+
+test('the places of such a name are those that the engine marks', async () => {
+  const id = 'file:///shop/Ref.java', point = offset => pointAt(inner, offset), all = word => [...inner.matchAll(new RegExp(`\\b${word}\\b`, 'gu'))].map(item => ({ range: { start: point(item.index), end: point(item.index + word.length) } })), asked = [];
+  const ask = (word, target, marks = all(word)) => innerUsages({ id, text: inner, point: point(inner.lastIndexOf(word)), define: async at => { asked.push(at); return target && [{ uri: target.uri ?? id, range: { start: point(target.offset), end: point(target.offset) } }]; }, mark: async () => marks });
+  const kept = await ask('kept', { offset: inner.indexOf('kept =') }); assert.equal(kept.name, 'kept'); assert.equal(kept.offset, inner.indexOf('kept =')); assert.equal(kept.ranges.length, 5);
+  // Marks of other words (the places where a method ends, say) are left out, and an answer without the declaration isn't believed.
+  assert.equal((await ask('mine', { offset: inner.indexOf('mine =') }, [...all('mine'), ...all('given')])).ranges.length, 3);
+  assert.equal(await ask('mine', { offset: inner.indexOf('mine =') }, all('given')), undefined); assert.equal(await ask('mine', { offset: inner.indexOf('mine =') }, null), undefined);
+  // A member of a class has the search, a name of another file too.
+  assert.equal(await ask('total', { offset: inner.indexOf('total;') }), undefined); assert.equal(await ask('kept', { offset: 3, uri: 'file:///shop/Other.java' }), undefined); assert.equal(await ask('kept', undefined), undefined);
 });

@@ -30,13 +30,21 @@ function jdtLaunchArguments({ launcher, configuration, data, javaAgent, vmOption
     '-jar', launcher, '-configuration', configuration, '-data', data];
 }
 
-/** Indexes that were written before the setting above may be older than their date says. Once, their dates are put back, and the engine reads the source files again. */
+/** Whether an index is about source files: the name of the first one stands right behind its version. */
+function isOfSources(file) {
+  let handle; try { handle = fs.openSync(file); const start = Buffer.alloc(1024), size = fs.readSync(handle, start, 0, start.length, 0); return /^[\s\S]{0,4}INDEX VERSION [\d.+]+[^.|]{1,300}\.java/u.test(start.toString('utf8', 0, size)); } catch { return false; } finally { if (handle !== undefined) fs.closeSync(handle); }
+}
+
+/**
+ * Indexes that the engine should not trust get an old date, and it reads their files again: all of them once, as those written before the
+ * setting above may be older than their date says, and those of source files whenever the engine wasn't closed properly. It then misses the
+ * files that were made in the meantime. The engine leaves a ".snap" file when it had no time to save.
+ */
 function doubtOldIndexes(data) {
-  const folder = path.join(data, '.metadata', '.plugins', 'org.eclipse.jdt.core'), done = path.join(data, '.rocketbrain-index-dates');
-  let names;
-  try { names = fs.readdirSync(folder); } catch { names = []; }
-  if (fs.existsSync(done)) return 0;
-  const indexes = names.filter(name => /^\d+\.index$/u.test(name)), long = new Date('2000-01-01T00:00:00Z');
+  const plugins = path.join(data, '.metadata', '.plugins'), folder = path.join(plugins, 'org.eclipse.jdt.core'), done = path.join(data, '.rocketbrain-index-dates');
+  const namesIn = place => { try { return fs.readdirSync(place); } catch { return []; } }, isFirst = !fs.existsSync(done);
+  if (!isFirst && !namesIn(path.join(plugins, 'org.eclipse.core.resources')).some(name => /^\d+\.snap$/u.test(name))) return 0;
+  const indexes = namesIn(folder).filter(name => /^\d+\.index$/u.test(name) && (isFirst || isOfSources(path.join(folder, name)))), long = new Date('2000-01-01T00:00:00Z');
   try {
     for (const name of indexes) fs.utimesSync(path.join(folder, name), long, long);
     fs.writeFileSync(done, '1\n');

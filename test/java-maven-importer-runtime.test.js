@@ -70,6 +70,11 @@ test('indexes that were saved too early are read again once, and new ones are sa
   assert.equal(doubtOldIndexes(data), 1); assert.deepEqual([year('860412487.index'), year('savedIndexNames.txt')], [2000, now]);
   fs.writeFileSync(path.join(folder, '860412487.index'), 'y');
   assert.equal(doubtOldIndexes(data), 0); assert.equal(year('860412487.index'), now);
+  // An engine that had no time to save its state misses the files made in the meantime. Only source files can be such.
+  const resources = path.join(data, '.metadata', '.plugins', 'org.eclipse.core.resources'), index = (name, text) => fs.writeFileSync(path.join(folder, name), Buffer.from(`\0\x17INDEX VERSION 1.134\0${text}`, 'latin1'));
+  index('1.index', 'J\0\x1csrc/main/java/lib/Lib.java\x04\0'); index('2.index', 'f\0:java.base|com/sun/crypto/AEADBufferedStream.class\x04'); index('3.index', 'B\0org/junit/Test.class\x04\0x.java');
+  assert.equal(doubtOldIndexes(data), 0); fs.mkdirSync(resources); fs.writeFileSync(path.join(resources, '0.snap'), '');
+  assert.equal(doubtOldIndexes(data), 1); assert.deepEqual(['1.index', '2.index', '3.index', '860412487.index'].map(year), [2000, now, now, now]);
   const fresh = path.join(data, 'fresh'); fs.mkdirSync(fresh);
   assert.equal(doubtOldIndexes(fresh), 0); assert.deepEqual(fs.readdirSync(fresh), ['.rocketbrain-index-dates']);
   assert.ok(jdtLaunchArguments({ launcher: 'l', configuration: 'c', data: 'd' }).includes('-Djdt.core.indexManager.notifyIdleWait=-1'));

@@ -2,7 +2,7 @@
   "name": "rocketbrain",
   "displayName": "Rocketbrain",
   "description": "Independent Java/Spring and MySQL/MariaDB workbench with reviewed Java refactoring, project/build/run tools and database authoring.",
-  "version": "0.327.163",
+  "version": "0.328.163",
   "repository": { "type": "git", "url": "https://github.com/Fenrindale/Rocketbrain.git" },
   "homepage": "https://github.com/Fenrindale/Rocketbrain",
   "bugs": { "url": "https://github.com/Fenrindale/Rocketbrain/issues" },
@@ -4376,6 +4376,53 @@
           "scope": "resource",
           "description": "Editor | Live Templates: the built-in Java live templates that are not offered.",
           "deprecationMessage": "Use rocketbrain.liveTemplates (Editor | Live Templates)."
+        },
+        "rocketbrain.java.migrationMaps": {
+          "type": "array",
+          "scope": "application",
+          "default": [],
+          "description": "Refactor | Migrate Packages and Classes: one's own maps of old and new names.",
+          "items": {
+            "type": "object",
+            "required": [
+              "name",
+              "rules"
+            ],
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "description": {
+                "type": "string"
+              },
+              "rules": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "kind",
+                    "from",
+                    "to"
+                  ],
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "package",
+                        "class"
+                      ]
+                    },
+                    "from": {
+                      "type": "string"
+                    },
+                    "to": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
         },
         "rocketbrain.liveTemplates": {
           "type": "object",

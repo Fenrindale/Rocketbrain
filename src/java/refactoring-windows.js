@@ -11,11 +11,13 @@ const { createDelegateWindows } = require('./delegate-windows');
 const { createFunctionalWindows } = require('./functional-windows');
 const { createGenerateWindows } = require('./generate-windows');
 const { createMethodWindows } = require('./method-windows');
+const { createMigrationWindows } = require('./migration-windows');
 const { createMoveWindows } = require('./move-windows');
 const { createObjectWindows } = require('./object-windows');
 const { createRefactorThis } = require('./refactor-this');
 const { Hint, createRefactoringTools } = require('./refactoring-flows');
 const { createSignatureWindows } = require('./signature-window');
+const { createTypeWindows } = require('./type-windows');
 const { usageKinds } = require('./usage-kind');
 const { declaredAt, offsetAt, pointAt } = require('./usage-target');
 
@@ -32,9 +34,11 @@ const OF_METHODS = { makeStatic: 'rocketbrain.java.makeStatic', makeInstance: 'r
 const OF_OBJECTS = { parameterObject: 'rocketbrain.java.introduceParameterObject', methodObject: 'rocketbrain.java.extractMethodObject', extractDelegate: 'rocketbrain.java.extractDelegate', delegation: 'rocketbrain.java.replaceInheritanceWithDelegation' };
 /** Those that make a function of a piece of code. */
 const OF_FUNCTIONS = { functionalVariable: 'rocketbrain.java.introduceFunctionalVariable', functionalParameter: 'rocketbrain.java.introduceFunctionalParameter' };
+/** Those that give something another type. */
+const OF_TYPES = { typeMigration: 'rocketbrain.java.typeMigration', useInterface: 'rocketbrain.java.useInterface' };
 const DELEGATE = 'rocketbrain.java.delegateMethods';
 /** The refactorings of a class file in the project tree. */
-const OF_FILES = { extractInterface: 'rocketbrain.project.refactor.extractInterface', extractSuperclass: 'rocketbrain.project.refactor.extractSuperclass', pullUp: 'rocketbrain.project.refactor.pullUpMembers', pushDown: 'rocketbrain.project.refactor.pushDownMembers', encapsulate: 'rocketbrain.project.refactor.encapsulateFields', extractDelegate: 'rocketbrain.project.refactor.extractDelegate', delegation: 'rocketbrain.project.refactor.replaceInheritanceWithDelegation' };
+const OF_FILES = { extractInterface: 'rocketbrain.project.refactor.extractInterface', extractSuperclass: 'rocketbrain.project.refactor.extractSuperclass', pullUp: 'rocketbrain.project.refactor.pullUpMembers', pushDown: 'rocketbrain.project.refactor.pushDownMembers', encapsulate: 'rocketbrain.project.refactor.encapsulateFields', extractDelegate: 'rocketbrain.project.refactor.extractDelegate', useInterface: 'rocketbrain.project.refactor.useInterface', delegation: 'rocketbrain.project.refactor.replaceInheritanceWithDelegation' };
 /** Where the class of a file has its name. */
 function classOffset(text, fileName) {
   const types = javaFile(text).parts.filter(node => node.type === 'type' && !node.parent), nameOf = node => text.slice(...node.name);
@@ -75,7 +79,7 @@ function registerRefactoringWindows(vscode, { java, request, state, usages }) {
       return pointOf(item, kind(offsetAt(text, item.range.start), what));
     }));
   }
-  const introduce = createIntroduce(tools, shown), signature = createSignatureWindows(tools, shown), classes = createClassWindows(tools, shown), methods = createMethodWindows(tools, shown, classes), moves = createMoveWindows(tools, shown, classes, { usages, withoutParameter: signature.withoutParameter }), makers = createObjectWindows(tools, shown, classes, methods, { classByName: moves.classByName, introduce }), objects = { ...makers, ...createDelegateWindows(tools, shown, classes, methods, makers) }, functions = createFunctionalWindows(tools, classes, methods, introduce);
+  const introduce = createIntroduce(tools, shown), signature = createSignatureWindows(tools, shown), classes = createClassWindows(tools, shown), methods = createMethodWindows(tools, shown, classes), moves = createMoveWindows(tools, shown, classes, { usages, withoutParameter: signature.withoutParameter }), makers = createObjectWindows(tools, shown, classes, methods, { classByName: moves.classByName, introduce }), objects = { ...makers, ...createDelegateWindows(tools, shown, classes, methods, makers) }, functions = createFunctionalWindows(tools, classes, methods, introduce), types = createTypeWindows(tools, shown, classes, methods, { usages });
 
   /**
    * What another name changes. The Java engine also says which file gets another name; it is asked itself, because an edit of the
@@ -163,20 +167,22 @@ function registerRefactoringWindows(vscode, { java, request, state, usages }) {
   for (const kind of Object.keys(OF_METHODS)) run[kind] = tools.command(kind, methods[kind]);
   for (const kind of Object.keys(OF_OBJECTS)) run[kind] = tools.command(kind, objects[kind]);
   for (const kind of Object.keys(OF_FUNCTIONS)) run[kind] = tools.command(kind, functions[kind]);
+  for (const kind of Object.keys(OF_TYPES)) run[kind] = tools.command(kind, types[kind]);
   // What was chosen begins when the popup is done, or it would wait for itself.
   const choose = tools.command('refactorThis', createRefactorThis(tools)); run.refactorThis = async () => (await choose())?.();
   const generate = createGenerateWindows(tools, classes, methods), chooseMember = tools.command('generate', generate.choose);
   run.generate = async () => { const start = await chooseMember(); return start && tools.command('generateMember', start)(); };
   for (const kind of ['override', 'implement', 'delegate']) run[kind] = tools.command('generateMember', generate[kind]);
-  const registrations = [vscode.commands.registerCommand(RENAME, () => run.rename()), vscode.commands.registerCommand(SUPERCLASS, () => run.extractSuperclass()), vscode.commands.registerCommand(DELEGATE, () => run.delegate()), ...Object.entries({ ...OF_METHODS, ...OF_OBJECTS, ...OF_FUNCTIONS }).map(([kind, id]) => vscode.commands.registerCommand(id, () => run[kind]()))];
+  const registrations = [vscode.commands.registerCommand(RENAME, () => run.rename()), vscode.commands.registerCommand(SUPERCLASS, () => run.extractSuperclass()), vscode.commands.registerCommand(DELEGATE, () => run.delegate()), ...Object.entries({ ...OF_METHODS, ...OF_OBJECTS, ...OF_FUNCTIONS, ...OF_TYPES }).map(([kind, id]) => vscode.commands.registerCommand(id, () => run[kind]()))];
   for (const [kind, id] of Object.entries(OF_FILES)) {
     const start = tools.command(kind, async item => {
       const uri = item?.resourceUri; if (!uri || !isJavaFile(uri)) throw new Hint('Choose a Java class first.');
       const document = await vscode.workspace.openTextDocument(uri), offset = classOffset(document.getText(), uri.path.split('/').at(-1)); if (offset === undefined) throw new Hint('There is no class in this file.');
-      tools.from(document, offset); return (classes[kind] ?? objects[kind])();
+      tools.from(document, offset); return (classes[kind] ?? objects[kind] ?? types[kind])();
     });
     registrations.push(vscode.commands.registerCommand(id, start));
   }
+  registrations.push(createMigrationWindows(tools, shown, classes, { usages }));
   return { run: kind => run[kind](), dispose() { for (const item of registrations) item.dispose(); tools.dispose(); } };
 }
 
