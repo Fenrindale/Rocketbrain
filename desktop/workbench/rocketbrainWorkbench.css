@@ -9836,6 +9836,7 @@ body > iframe.rb-print-frame { position: fixed; left: 0; top: 0; width: 1px; hei
 .monaco-workbench.rb-workbench .rb-dv-ask > .rb-mk-group + :is(.rb-mk-group, .rb-dialog-choice) { margin-top: 12px; }
 .monaco-workbench.rb-workbench .rb-test-export .rb-mk-line > .rb-dialog-choice { flex: none; }
 /* Generate JavaDoc */
+.monaco-workbench.rb-workbench .rb-gitd:has(> .rb-jd) { max-height: calc(100vh - 24px); }
 .monaco-workbench.rb-workbench .rb-jd { min-height: 0; overflow-y: auto; }
 .monaco-workbench.rb-workbench .rb-jd > .rb-mk-group { flex: none; }
 .monaco-workbench.rb-workbench .rb-jd > .rb-mk-group + .rb-mk-group { margin-top: 14px; }
