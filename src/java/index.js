@@ -8,7 +8,7 @@ const { resolveMavenImportSettings } = require('./maven-import-settings');
 const { resolveMavenImporterRuntime } = require('./maven-importer-runtime');
 const { desktopJavaHome, desktopJdkLabel, discoverDesktopJdk, discoverDesktopJdks, discoverProjectJdks, projectJdk, projectRuntimes, inspectDesktopRuntime, updateManagedDebugger } = require('./desktop-runtime');
 const { bundledEngine, setProjectSdk } = require('./bundled-engine');
-const { createSdkTable } = require('./project-sdks');
+const { createSdkTable, keptProjectJdk } = require('./project-sdks');
 const { registerProjectSdkBanner } = require('./project-sdk-banner');
 const { triggerFiles, addTestFolders } = require('./source-root-start');
 const { isRocketbrainDesktop } = require('../workspace-mode');
@@ -84,6 +84,11 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
     const value = separateProjectJdk() && vscode.workspace.workspaceFolders?.length ? context.workspaceState?.get?.(projectSdkKey) : undefined;
     return typeof value === 'string' ? value : undefined;
   };
+  // New Project can't write into the memory of a window that isn't open yet: the JDK chosen there is taken over on the first start.
+  if (separateProjectJdk() && openedProjectSdk() === undefined) {
+    const folder = vscode.workspace.workspaceFolders?.[0]?.uri, home = folder?.scheme === 'file' ? keptProjectJdk(context.globalState, folder.fsPath) : undefined;
+    if (home) void context.workspaceState.update(projectSdkKey, home);
+  }
   setProjectSdk?.(openedProjectSdk);
   const chosenProjectJdk = () => {
     const value = openedProjectSdk() ?? config().get('javaHome');

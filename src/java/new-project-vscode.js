@@ -1,42 +1,75 @@
 'use strict';
 
+// The extension side of the New Project window (docs/desktop-03370-new-project.md) and of the saved project templates.
 const path = require('node:path');
 const fs = require('node:fs/promises');
 const os = require('node:os');
-const { reviewNewProject, createNewProject } = require('./new-project-core');
-const { listProjectTemplates, saveProjectTemplate, reviewTemplateProject,
-  createTemplateProject, deleteProjectTemplate } = require('./project-templates');
-const { desktopJavaHome, discoverDesktopJdk, discoverProjectJdks, projectJdk } = require('./desktop-runtime');
+const { pathToFileURL } = require('node:url');
+const { createNewProject, folderName, gitInit } = require('./new-project-core');
+const { GRADLE_VERSIONS, GROOVY_VERSIONS } = require('./project-layouts');
+const { listProjectTemplates, saveProjectTemplate, reviewTemplateProject, createTemplateProject, deleteProjectTemplate } = require('./project-templates');
+const { desktopJdkLabel, discoverProjectJdks, projectJdk } = require('./desktop-runtime');
+const { createSdkTable, keepProjectJdk } = require('./project-sdks');
 const { bundledEngine } = require('./bundled-engine');
-const { configuredProjectParent, existingProjectDirectoryUri } = require('./project-directory-default');
+const { configuredProjectParent } = require('./project-directory-default');
+const { SpringProjectTools } = require('../spring/project-tools');
 
 const COMMANDS = Object.freeze({
-  review: 'rocketbrain.java.newProject.review',
+  start: 'rocketbrain.java.newProject.start',
   create: 'rocketbrain.java.newProject.create',
-  status: 'rocketbrain.java.newProject.status',
   cancel: 'rocketbrain.java.newProject.cancel',
-  pickParent: 'rocketbrain.java.newProject.pickParent',
+  look: 'rocketbrain.java.newProject.look',
   pickJdk: 'rocketbrain.java.newProject.pickJdk',
-  defaults: 'rocketbrain.java.newProject.defaults',
-  open: 'rocketbrain.java.newProject.open',
+  spring: 'rocketbrain.java.newProject.spring',
   templateSources: 'rocketbrain.java.projectTemplates.sources',
   templateList: 'rocketbrain.java.projectTemplates.list',
   templateSave: 'rocketbrain.java.projectTemplates.save',
   templateCancelSave: 'rocketbrain.java.projectTemplates.cancelSave',
   templateDelete: 'rocketbrain.java.projectTemplates.delete'
 });
+const LAST = 'rocketbrain.java.newProject.last.v1';
+const key = folder => process.platform === 'win32' ? path.resolve(folder).toLowerCase() : path.resolve(folder);
+
+/** The JDKs as the windows list them: '20' with 'Oracle OpenJDK 20.0.2' beside it. */
+function jdkRow(jdk) {
+  const label = desktopJdkLabel(jdk), name = /^\d+/u.exec(label)?.[0] || label;
+  return { name, detail: label.slice(name.length).trim(), path: jdk.path, release: Number(name) || jdk.major };
+}
+const jdkTable = (context, discover) => {
+  const storage = context?.globalStorageUri?.fsPath || context?.globalStoragePath;
+  return createSdkTable(context?.globalState, { discover: discover ?? (() => discoverProjectJdks(storage ? path.join(storage, 'java-engine') : '')), inspect: projectJdk });
+};
+/** What both windows need to know before they open. */
+function wizardFacts(vscode, context, options = {}) {
+  const settings = vscode.workspace?.getConfiguration?.('rocketbrain.java.newProject'), read = (name, choices, usual) => { const value = settings?.get?.(name); return choices.includes(value) ? value : usual; };
+  let jdks = []; try { jdks = jdkTable(context, options.discoverJdks).list().map(jdkRow); } catch { /* The window then asks for one. */ }
+  const groupId = settings?.get?.('defaultGroupId'), last = context?.globalState?.get?.(LAST) ?? {};
+  return { jdks, groovy: GROOVY_VERSIONS, gradle: GRADLE_VERSIONS, buildSystem: read('defaultBuildSystem', ['intellij', 'maven', 'gradle'], 'intellij'), gradleDsl: read('defaultGradleDsl', ['kotlin', 'groovy'], 'kotlin'),
+    groupId: typeof groupId === 'string' && groupId.trim() ? groupId.trim() : 'org.example', addSampleCode: settings?.get?.('defaultAddSampleCode') !== false, createGitRepository: settings?.get?.('defaultCreateGitRepository') === true,
+    ...typeof last.kind === 'string' ? { kind: last.kind } : {}, ...typeof last.gradleVersion === 'string' ? { gradleVersion: last.gradleVersion } : {}, endpoint: vscode.workspace?.getConfiguration?.('rocketbrain.spring.initializr')?.get?.('endpoint') || 'https://start.spring.io/' };
+}
+const rememberChoice = (context, input) => context?.globalState?.update?.(LAST, { kind: input.kind, ...input.keepGradle === false ? { ...typeof context.globalState.get?.(LAST)?.gradleVersion === 'string' ? { gradleVersion: context.globalState.get(LAST).gradleVersion } : {} } : input.gradleVersion ? { gradleVersion: input.gradleVersion } : {} });
+
+/** A Spring Boot project comes as an archive from the service that the window names. */
+async function createSpringProject(input, { signal, tools = new SpringProjectTools({}) } = {}) {
+  try {
+    const name = folderName(input.name, 'The name'), parent = path.resolve(String(input.parent ?? '')); await fs.mkdir(parent, { recursive: true });
+    const review = await tools.previewCreate({ endpoint: input.endpoint, parentUri: pathToFileURL(parent).href, targetName: name, selection: input.selection, signal });
+    const done = await tools.apply({ reviewId: review.reviewId, allowWrite: true, allowProjectExecution: true, signal });
+    const location = path.join(parent, name), build = ['pom.xml', 'build.gradle.kts', 'build.gradle'].find(file => review.files.some(item => item.path === file));
+    return { status: 'created', location, model: build === 'pom.xml' ? 'maven' : 'gradle', kept: [], written: done.filesWritten, ...build ? { build: path.join(location, build) } : {} };
+  } catch (error) {
+    if (signal?.aborted || error.code === 'ROCKETBRAIN_SPRING_PROJECT_CANCELLED') return { status: 'cancelled' };
+    return { status: 'failed', code: 'spring-failed', message: String(error.code ?? '').startsWith('ROCKETBRAIN_') || error.code === 'invalid-request' ? error.message : `${new URL(input.endpoint || 'https://start.spring.io/').host} did not answer.` };
+  }
+}
 
 function registerNewProject(vscode, options = {}) {
-  const subscriptions = [];
-  let active;
-  let activeTemplateSave;
-  let state = { phase: 'idle' };
+  const subscriptions = [], context = options.context, state = context?.globalState;
+  let active, activeTemplateSave;
   const register = (id, handler) => subscriptions.push(vscode.commands.registerCommand(id, handler));
-  const review = options.review || reviewNewProject;
-  const create = options.create || createNewProject;
-  const storage = () => options.context?.globalStorageUri?.fsPath || options.context?.globalStoragePath || '';
   const templateStorage = () => {
-    const folder = storage();
+    const folder = context?.globalStorageUri?.fsPath || context?.globalStoragePath;
     if (!folder) throw Error('Project template storage is unavailable.');
     return folder;
   };
@@ -49,9 +82,7 @@ function registerNewProject(vscode, options = {}) {
   register(COMMANDS.templateSave, async input => {
     if (activeTemplateSave) return {status: 'failed', message: 'A project template is already being saved.'};
     if (!vscode.workspace?.isTrusted) return {status: 'failed', message: 'Trust this project before saving it as a template.'};
-    const selected = localSources().find(folder => process.platform === 'win32'
-      ? folder.path.toLowerCase() === String(input?.sourceRoot || '').toLowerCase()
-      : folder.path === input?.sourceRoot);
+    const selected = localSources().find(folder => key(folder.path) === key(String(input?.sourceRoot || '.')));
     if (!selected) return {status: 'failed', message: 'Select an open local project folder.'};
     const controller = new AbortController();
     activeTemplateSave = controller;
@@ -64,115 +95,52 @@ function registerNewProject(vscode, options = {}) {
     return {status: 'cancel-requested'};
   });
   register(COMMANDS.templateDelete, id => deleteProjectTemplate(templateStorage(), id));
-  register(COMMANDS.review, input => input?.kind === 'template'
-    ? reviewTemplateProject(templateStorage(), input) : review(input));
-  register(COMMANDS.create, async payload => {
-    if (active) return { status: 'failed', code: 'creation-in-progress', message: 'A project is already being created.' };
-    if (!payload?.request || !payload?.reviewId) {
-      return { status: 'failed', code: 'review-required', message: 'Review the project before creating it.' };
-    }
-    const controller = new AbortController();
-    active = controller;
-    state = { phase: 'starting' };
-    try {
-      const creator = payload.request.kind === 'template'
-        ? input => createTemplateProject(templateStorage(), input, {reviewId: payload.reviewId,
-          signal: controller.signal,
-          onProgress: progress => {if (!controller.signal.aborted) state = {...progress};}})
-        : input => create(input, { reviewId: payload.reviewId, signal: controller.signal,
-          onProgress: progress => { if (!controller.signal.aborted) state = { ...progress }; } });
-      const result = await creator(payload.request);
-      state = { phase: result.status, ...(result.code ? { code: result.code } : {}) };
-      return result;
-    } catch {
-      state = { phase: 'failed', code: 'creation-failed' };
-      return { status: 'failed', code: 'creation-failed', message: 'The project could not be created.' };
-    } finally { active = undefined; }
+
+  register(COMMANDS.start, async () => {
+    const projects = path.join(os.homedir(), 'IdeaProjects'), parent = configuredProjectParent(vscode) ?? (await fs.stat(projects).then(stat => stat.isDirectory(), () => false) ? projects : os.homedir());
+    const templates = await Promise.resolve().then(() => listProjectTemplates(templateStorage())).catch(() => []);
+    return { ...wizardFacts(vscode, context, options), parent, templates: templates.map(({ id, name, description }) => ({ id, name, ...description ? { description } : {} })) };
   });
-  register(COMMANDS.status, () => ({ ...state }));
-  register(COMMANDS.cancel, () => {
-    if (!active) return { status: 'idle' };
-    active.abort();
-    state = { phase: 'cancel-requested' };
-    return { status: 'cancel-requested' };
-  });
-  register(COMMANDS.pickParent, async currentParent => {
-    const defaultUri = existingProjectDirectoryUri(vscode, currentParent) ||
-      existingProjectDirectoryUri(vscode);
-    const selection = await vscode.window.showOpenDialog({ title: 'New Project Location', openLabel: 'Select Parent Folder',
-      canSelectFolders: true, canSelectFiles: false, canSelectMany: false,
-      ...(defaultUri && { defaultUri }) });
-    return selection?.[0]?.fsPath;
+  // What is at the place where the project would be made: nothing, an empty folder, a folder with files or a file.
+  register(COMMANDS.look, async place => {
+    if (typeof place !== 'string' || !path.isAbsolute(place)) return 'missing';
+    try { return (await fs.readdir(place)).length ? 'full' : 'empty'; } catch (error) { return error.code === 'ENOTDIR' ? 'file' : 'missing'; }
   });
   register(COMMANDS.pickJdk, async () => {
-    const selection = await vscode.window.showOpenDialog({ title: 'Choose JDK Home', openLabel: 'Select JDK',
-      canSelectFolders: true, canSelectFiles: false, canSelectMany: false });
-    const chosen = selection?.[0]?.fsPath;
-    return chosen ? path.resolve(chosen) : undefined;
+    const home = (await vscode.window.showOpenDialog({ title: 'Select Home Directory for JDK', openLabel: 'OK', canSelectFolders: true, canSelectFiles: false, canSelectMany: false }))?.[0]?.fsPath;
+    if (!home) return undefined;
+    const jdk = projectJdk(home); await jdkTable(context, options.discoverJdks).update({ added: [jdk.path] });
+    return jdkRow(jdk);
   });
-  register(COMMANDS.defaults, async () => {
-    const home = os.homedir();
-    const projects = path.join(home, 'IdeaProjects');
-    let parent = home;
-    try { if ((await fs.stat(projects)).isDirectory()) parent = projects; } catch { /* Use the home folder. */ }
-    const newProjectSettings = vscode.workspace?.getConfiguration?.('rocketbrain.java.newProject');
-    const configuredParent = configuredProjectParent(vscode);
-    if (configuredParent) parent = configuredParent;
-    const configuredBuildSystem = newProjectSettings?.get?.('defaultBuildSystem', 'intellij');
-    const configuredGradleDsl = newProjectSettings?.get?.('defaultGradleDsl', 'kotlin');
-    const configuredGroupId = newProjectSettings?.get?.('defaultGroupId', 'org.example');
-    const buildSystem = ['intellij', 'maven', 'gradle'].includes(configuredBuildSystem)
-      ? configuredBuildSystem : 'intellij';
-    const gradleDsl = ['kotlin', 'groovy'].includes(configuredGradleDsl) ? configuredGradleDsl : 'kotlin';
-    const groupId = typeof configuredGroupId === 'string' && configuredGroupId.trim()
-      ? configuredGroupId.trim() : 'org.example';
-    const createGitRepository = newProjectSettings?.get?.('defaultCreateGitRepository', false) === true;
-    const addSampleCode = newProjectSettings?.get?.('defaultAddSampleCode', true) !== false;
-    let jdk;
+  register(COMMANDS.spring, async input => {
+    if (typeof input?.saveEndpoint === 'string') { await vscode.workspace.getConfiguration('rocketbrain.spring.initializr').update('endpoint', input.saveEndpoint, vscode.ConfigurationTarget.Global); return undefined; }
+    try { return { metadata: await (options.spring ?? new SpringProjectTools({})).metadata({ endpoint: input?.endpoint, ...input?.bootVersion ? { bootVersion: input.bootVersion } : {} }) }; }
+    // The client's messages speak of the project files, which aren't asked for yet.
+    catch (error) { return { message: String(error.code ?? '').startsWith('ROCKETBRAIN_') ? error.message.replace(/\s*No project files were written\.?/u, '') : 'The service did not answer.' }; }
+  });
+  register(COMMANDS.create, async input => {
+    if (active) return { status: 'failed', code: 'creation-in-progress', message: 'A project is already being created.' };
+    const controller = active = new AbortController(), signal = controller.signal;
     try {
-      const configured = vscode.workspace?.getConfiguration?.('rocketbrain.java')?.get?.('javaHome');
-      if (configured) jdk = (bundledEngine() ? projectJdk : desktopJavaHome)(configured);
-    } catch { /* A missing or stale configured JDK can be replaced in the wizard. */ }
-    if (!jdk) {
-      const storage = options.context?.globalStorageUri?.fsPath || options.context?.globalStoragePath;
-      const detect = options.detectJdk || (bundledEngine() ? target => discoverProjectJdks(target)[0] : discoverDesktopJdk);
-      try { jdk = detect(storage ? path.join(storage, 'java-engine') : ''); }
-      catch { /* The wizard will require the user to choose a JDK. */ }
-    }
-    return { parent, jdkHome: jdk?.path, javaVersion: jdk?.version,
-      buildSystem, gradleDsl, groupId, createGitRepository, addSampleCode };
+      let made;
+      if (input?.kind === 'template') {
+        const request = { kind: 'template', templateId: input.templateId, name: input.name, location: path.join(String(input.parent ?? ''), folderName(input.name, 'The name')) }, review = await reviewTemplateProject(templateStorage(), request);
+        made = review.status === 'ready' ? await createTemplateProject(templateStorage(), request, { reviewId: review.reviewId, signal }) : review;
+      } else if (input?.kind === 'spring') {
+        made = await createSpringProject(input, { signal, ...options.spring ? { tools: options.spring } : {} });
+        if (made.status === 'created' && input.createGitRepository) await gitInit(made.location, { signal }).catch(error => { made.problem = error.message; });
+      } else made = await (options.create || createNewProject)(input, { signal, wrapper: options.wrapper ?? bundledEngine()?.gradleWrapper });
+      if (made.status === 'created') {
+        await rememberChoice(context, input);
+        if (typeof input.jdkHome === 'string' && input.jdkHome) await keepProjectJdk(state, made.location, input.jdkHome);
+      }
+      return made;
+    } catch (error) { return { status: 'failed', code: error.code ?? 'creation-failed', message: error.message }; }
+    finally { active = undefined; }
   });
-  register(COMMANDS.open, async input => {
-    const folder = String(input?.path || '');
-    if (!path.isAbsolute(folder) || folder === path.parse(folder).root) {
-      return { status: 'failed', code: 'invalid-project', message: 'Choose a created project folder.' };
-    }
-    try { if (!(await fs.stat(folder)).isDirectory()) throw Error('not a directory'); }
-    catch { return { status: 'failed', code: 'invalid-project', message: 'The created project folder is missing.' }; }
-    const newWindow = input?.openInNewWindow === true;
-    const openFolder = async () => {
-      await vscode.commands.executeCommand('vscode.openFolder', vscode.Uri.file(folder),
-        { forceNewWindow: newWindow });
-      return { status: 'opening', path: folder };
-    };
-    if (input?.safeMode === true) return openFolder();
-    const imported = await vscode.commands.executeCommand('rocketbrain.java.importProject',
-      { uri: vscode.Uri.file(folder), openInNewWindow: newWindow });
-    if (imported?.status === 'opened' || imported?.status === 'imported') {
-      return { status: imported.status === 'opened' ? 'opening' : 'imported', path: folder };
-    }
-    if (imported?.status === 'unsupported') return openFolder();
-    if (imported?.status === 'cancelled') return { status: 'cancelled', step: imported.step || 'import' };
-    if (['trust-needed', 'setup-needed', 'engine-not-ready', 'model-ambiguous',
-      'descriptor-ambiguous', 'observed-sources', 'observed-in-parent',
-      'not-discovered'].includes(imported?.status)) {
-      return { status: imported.status, path: folder };
-    }
-    return { status: 'failed', code: 'import-failed',
-      message: imported?.message || 'The new project could not be opened.' };
-  });
+  register(COMMANDS.cancel, () => { if (!active) return { status: 'idle' }; active.abort(); return { status: 'cancel-requested' }; });
 
   return { dispose() { active?.abort(); activeTemplateSave?.abort(); for (const item of subscriptions) item.dispose(); } };
 }
 
-module.exports = { COMMANDS, registerNewProject };
+module.exports = { COMMANDS, createSpringProject, jdkRow, registerNewProject, rememberChoice, wizardFacts };

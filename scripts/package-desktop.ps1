@@ -93,7 +93,7 @@ if ($javaEngineRecord.schemaVersion -ne 1 -or $javaEngineRecord.platform -cne $l
     throw 'The Java engine folder does not match the pinned engine of this checkout.'
 }
 foreach ($required in @('NOTICE.txt', 'jdk/bin/java.exe', 'jdk/bin/javac.exe', 'jdk/legal', $javaEngineRecord.server.path,
-        $javaEngineRecord.debugger.path, $javaEngineRecord.testing.launcherJar)) {
+        $javaEngineRecord.debugger.path, $javaEngineRecord.testing.launcherJar, 'gradle-wrapper/gradlew.bat', 'gradle-wrapper/gradle-wrapper.jar')) {
     if (!(Test-Path -LiteralPath (Join-Path $javaEngine $required))) { throw "The Java engine folder is missing $required." }
 }
 $output = (New-Item -ItemType Directory -Path $OutputDirectory -Force).FullName

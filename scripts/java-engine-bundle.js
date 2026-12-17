@@ -1,6 +1,6 @@
 'use strict';
 // Builds the Java engine folder that the desktop installer carries: the pinned Temurin JDK, Eclipse JDT LS, the Rocketbrain
-// debugger and the test runner. Every download is checked against a SHA-256 that is in this repository.
+// debugger, the test runner and the Gradle wrapper that new Gradle projects get. Every download is checked against a SHA-256 that is in this repository.
 const fs = require('node:fs');
 const fsp = fs.promises;
 const path = require('node:path');
@@ -73,7 +73,22 @@ function notice({ debuggerSource, testing }) {
     `  Source: ${debuggerSource.upstream.sourceJarUrl}`, `  Source: ${debuggerSource.upstream.coreSourceJarUrl}`, '',
     'Test runner: the license files of the programs below are in java-testing/notices.',
     ...testing.artifacts.filter(item => !item.source).map(item => `  ${item.file}: ${item.license || 'see its notices'}. ${item.url}`),
-    ...sources.filter(item => !/LICENSE/.test(item.file)).map(item => `  Source: ${item.url}`), ''].join('\r\n');
+    ...sources.filter(item => !/LICENSE/.test(item.file)).map(item => `  Source: ${item.url}`), '',
+    `${lock.gradleWrapper.name} ${lock.gradleWrapper.version}: ${lock.gradleWrapper.license}. The license text is gradle-wrapper/LICENSE.`,
+    '  New Gradle projects and modules get a copy of gradlew, gradlew.bat and gradle-wrapper.jar. gradlew.bat got Windows line ends; nothing else was changed.',
+    `  Source: ${lock.gradleWrapper.source}`, ''].join('\r\n');
+}
+
+// The files as they are in Gradle's repository at that version; the batch file gets the line ends that cmd.exe needs.
+async function gradleWrapper(cache, folder, progress) {
+  progress(`Downloading the Gradle wrapper ${lock.gradleWrapper.version}`);
+  const kept = path.join(cache, `gradle-wrapper-${lock.gradleWrapper.version}`);
+  await fsp.mkdir(kept, { recursive: true }); await fsp.mkdir(folder, { recursive: true });
+  for (const file of lock.gradleWrapper.files) {
+    const from = path.join(kept, file.name); await download(file.url, from, file.sha256);
+    const bytes = await fsp.readFile(from);
+    await fsp.writeFile(path.join(folder, file.name), file.lineEnd === 'crlf' ? Buffer.from(bytes.toString('utf8').replace(/\r?\n/gu, '\r\n'), 'utf8') : bytes);
+  }
 }
 
 async function bundle({ output, cache, 'java-home': unpackedJdk, progress = console.log, provisionDebugger, provisionTestingRuntime } = {}) {
@@ -93,6 +108,8 @@ async function bundle({ output, cache, 'java-home': unpackedJdk, progress = cons
   const debugFolder = path.join(output, 'java-debug'), testFolder = path.join(output, 'java-testing');
   const debugging = await provisionDebugger(debugFolder, progress, { javaHome: jdk, serverPath: server });
   const testing = await provisionTestingRuntime({ target: testFolder, javaHome: jdk, onProgress: progress });
+  const wrapper = path.join(output, 'gradle-wrapper');
+  await gradleWrapper(cache, wrapper, progress);
   await fsp.writeFile(path.join(output, 'NOTICE.txt'), notice({ debuggerSource: debugging.source, testing }));
   // The runner's own notes describe a folder that also holds the sources, and two license texts lie beside its jars.
   const notices = path.join(testFolder, 'notices');
@@ -109,7 +126,8 @@ async function bundle({ output, cache, 'java-home': unpackedJdk, progress = cons
     debugger: { path: relative(debugging.debugBundlePath), version: debugging.source.version, sha256: hash(debugging.debugBundlePath) },
     testing: { version: testing.version, junitVersion: testing.junitVersion, jacocoVersion: testing.jacocoVersion,
       testngVersion: testing.testngVersion, launcherSha256: testing.launcherSha256,
-      ...Object.fromEntries(TESTING_FILES.map(name => [name, relative(testing[name])])) } }, null, 2) + '\n');
+      ...Object.fromEntries(TESTING_FILES.map(name => [name, relative(testing[name])])) },
+    gradleWrapper: { path: relative(wrapper), version: lock.gradleWrapper.version, sha256: hash(path.join(wrapper, 'gradle-wrapper.jar')) } }, null, 2) + '\n');
   const engine = readBundledEngine(path.dirname(output));
   if (!engine) throw Error('The finished Java engine folder could not be read back.');
   inspectServerPath(engine.serverPath);
@@ -123,4 +141,4 @@ if (require.main === module) {
     .then(engine => console.log(JSON.stringify(engine, null, 2)))
     .catch(error => { console.error(error.stack || error.message); process.exitCode = 1; });
 }
-module.exports = { bundle, parseArgs };
+module.exports = { bundle, gradleWrapper, parseArgs };

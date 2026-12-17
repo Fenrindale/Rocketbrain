@@ -852,7 +852,7 @@ function registerJavaWorkbench(context,vscode,java,output,{runner,backgroundTask
  const mixed=registerMixedJvmWorkbench(vscode,{trusted,java,ensureProject,getProjects:()=>snapshot.projects,
    refreshProjects:()=>refresh(),discoverTasks,runTask,track});
  subscriptions.push(mixed);
- refreshTree();let disposing;return{onDidChange:changed.event,
+ refreshTree();let disposing;return{onDidChange:changed.event,projectSdk:()=>java.projectSdks?.current?.()||'',
   sourceFallbackDetached:()=>importer.sourceFallbackDetached(),awaitWorkspaceReset:()=>workspaceReset,
   storeRunConfiguration,readRunConfiguration,buildTools:()=>({mavenHome:config().get('mavenHome'),gradleHome:config().get('gradleHome'),
    mavenRunnerJavaHome:config().get('mavenRunnerJavaHome',''),jdks:(config().get('projectJdks',[])||[]).filter(item=>item?.path)}),

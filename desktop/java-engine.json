@@ -9,5 +9,17 @@
     "sourceUrl": "https://github.com/adoptium/temurin25-binaries/releases/download/jdk-25.0.5.1%2B2/OpenJDK25U-jdk-sources_25.0.5.1_2.tar.gz",
     "sourceSha256": "3fb4af3a690f6c0f47462f3f813a8f09dc4a237f0c6ab462a764f15bc15313a7",
     "license": "GPL-2.0 with Classpath Exception"
+  },
+  "gradleWrapper": {
+    "name": "Gradle Wrapper",
+    "version": "9.9.4",
+    "license": "Apache-2.0",
+    "source": "https://github.com/gradle/gradle/tree/v9.9.4",
+    "files": [
+      { "name": "gradlew", "url": "https://raw.githubusercontent.com/gradle/gradle/v9.9.4/gradlew", "sha256": "e01b5c97892572c82405c02b96a3382379100e7d825ce7c48883d95c26928750" },
+      { "name": "gradlew.bat", "url": "https://raw.githubusercontent.com/gradle/gradle/v9.9.4/gradlew.bat", "sha256": "ad2fac6060c5b929bed15d428e09483e52747d0120874346861ad4ec324af64c", "lineEnd": "crlf" },
+      { "name": "gradle-wrapper.jar", "url": "https://raw.githubusercontent.com/gradle/gradle/v9.9.4/gradle/wrapper/gradle-wrapper.jar", "sha256": "621008afc4f5d59357fcf06ffa644dd5aade5e091bdc363742710445f73cdaf8" },
+      { "name": "LICENSE", "url": "https://raw.githubusercontent.com/gradle/gradle/v9.9.4/LICENSE", "sha256": "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594" }
+    ]
   }
 }

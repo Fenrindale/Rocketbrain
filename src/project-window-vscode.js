@@ -7,7 +7,7 @@ const { normalizeScopes: normalizeNamedScopes } = require('./db/scopes-model');
 const {normalizeFileNesting} = require('./project-file-nesting');
 const { createProjectCompare } = require('./project-compare-vscode');
 const { createProjectFileTypes } = require('./project-file-types-vscode');
-const { runNewModuleFlow } = require('./java/new-module-vscode');
+const { registerNewModule } = require('./java/new-module-vscode');
 
 const STORAGE_KEY = 'rocketbrain.project.window.v1';
 const COMMANDS = Object.freeze({
@@ -103,8 +103,7 @@ const inside = (root, file) => {
   return relative !== '..' && !relative.startsWith('..' + path.sep) && !path.isAbsolute(relative);
 };
 
-function registerProjectWindow(context, vscode, { project, projectView, getJavaWorkbench, fileScopes,
-  newModuleFlow = runNewModuleFlow }) {
+function registerProjectWindow(context, vscode, { project, projectView, getJavaWorkbench, fileScopes }) {
   if (!project || !projectView) throw Error('The Project tree and view are required.');
   const subscriptions = [];
   let disposed = false, activation, revealGeneration = 0;
@@ -313,11 +312,9 @@ function registerProjectWindow(context, vscode, { project, projectView, getJavaW
     for (const row of rows) await projectView.reveal(row, { select: false, focus: false, expand: 3 });
   }
 
-  // Module… of the New list: a module under the project's folder.
-  function newModule(directory) {
-    return newModuleFlow(vscode, { root: directory, isCurrent: () => !disposed && vscode.workspace.isTrusted, getJavaWorkbench,
-      refreshProjectTree: () => project.refresh() });
-  }
+  // Module… of the New list and of File > New: the window of the desktop app, for the folder that is selected.
+  subscriptions.push(registerNewModule(vscode, { context, getJavaWorkbench, refreshProjectTree: () => project.refresh() }));
+  const newModule = directory => vscode.commands.executeCommand('rocketbrain.desktop.newModuleDialog', directory);
   async function open(item, options = {}) {
     const candidate = current(item);
     if (candidate?.nodeKind === 'libraryEntry') return openLibraryEntry(candidate, options);

@@ -33,6 +33,9 @@ function readBundledEngine(extensionPath) {
   const engine = { root, javaHome: inside(root, record.jdk.path), javaVersion: record.jdk.version,
     serverPath: inside(root, record.server.path), serverVersion: record.server.version,
     debugBundlePath: inside(root, record.debugger.path), ...(testing && { testing: Object.freeze(testing) }) };
+  // Older engine folders have no Gradle wrapper: new Gradle projects then come without one.
+  const wrapper = record.gradleWrapper?.path && inside(root, record.gradleWrapper.path);
+  if (wrapper && ['gradlew', 'gradlew.bat', 'gradle-wrapper.jar'].every(name => fs.existsSync(path.join(wrapper, name)))) engine.gradleWrapper = wrapper;
   for (const needed of [path.join(engine.javaHome, 'release'), engine.serverPath, engine.debugBundlePath]) {
     if (!fs.existsSync(needed)) return undefined;
   }

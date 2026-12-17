@@ -3189,8 +3189,8 @@ test('Main Menu Add preserves the selected registered action title across restar
   const actions = descendants(popup).find(element => element.className === 'rb-settings-menu-add-actions');
   button(categories, 'File › New').click(); button(actions, 'Project…').click();
   assert.equal(actionTree(dialog).selected(), 'Project…', 'the added action is selected in the tree');
-  assert.equal(descendants(actions).some(element => element.tag === 'button' && element.textContent === 'Module…'), false,
-    'rows without a Rocketbrain action are not offered');
+  assert.equal(descendants(actions).some(element => element.tag === 'button' && element.textContent === 'Module…'), true,
+    'Module… has the New Module window since 0.337.0');
   button(dialog(), 'Apply').click(); await flush();
   assert.equal(title(), 'Project…');
   workbench = createWorkbench('intellij', false, 1, [], { profileStorage });
@@ -10953,67 +10953,19 @@ test('empty Java Home quick actions open Markdown, file, terminal, Plugins, and 
   }
 });
 
-test('New Project uses the Home and File routes and creates a reviewed Java project before opening it', async () => {
-  const calls = [];
-  const trust = [];
-  const target = 'C:\\Projects\\Ledger';
-  const workbench = createWorkbench('intellij', false, 0, [], {
-    picks: ['Project'],
-    externalCommands: {
-      'rocketbrain.java.newProject.defaults': () => ({ parent: 'C:\\Projects', jdkHome: 'C:\\JDK' }),
-      'rocketbrain.java.newProject.review': request => {
-        calls.push(['review', request]); return { status: 'ready', reviewId: 'current-review' };
-      },
-      'rocketbrain.java.newProject.create': payload => {
-        calls.push(['create', payload]); return { status: 'created', location: target };
-      },
-      'rocketbrain.java.newProject.status': () => ({ phase: 'writing', file: 'pom.xml' }),
-      'rocketbrain.java.newProject.open': request => {
-        calls.push(['open', request]); return { status: 'opening' };
-      },
-    },
-    trustService: {
-      async setUrisTrust(uris, trusted) { trust.push(['set', uris[0].fsPath, trusted]); },
-      async getUriTrustInfo(uri) { trust.push(['check', uri.fsPath]); return { uri, trusted: true }; },
-    },
-  });
+test('New Project of Home and File, and Module… of File ▸ New, ask the extension what their windows show', async () => {
+  const workbench = createWorkbench('intellij', false, 0, [], { picks: ['Project'], externalCommands: { 'rocketbrain.java.newProject.start': () => undefined, 'rocketbrain.java.newModule.start': () => undefined } });
   const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
-  const homeNew = descendants(workbench.homeSidebar).find(element => element.attributes.get('aria-label') === 'New');
-  homeNew.click();
-  await flush();
-  await flush();
-  const dialog = descendants(workbench.root).find(element => element.attributes.get('aria-label') === 'New Project');
-  assert.ok(dialog, 'Home New > Project opens the native wizard');
-  assert.equal(dialog.attributes.get('aria-modal'), 'true');
-  const input = label => descendants(dialog).find(element => element.attributes.get('aria-label') === label);
-  const click = label => descendants(dialog).find(element => element.tag === 'button' && element.textContent === label).click();
-  assert.ok(descendants(dialog).some(element => element.textContent === 'Java'));
-  assert.ok(descendants(dialog).some(element => element.textContent === 'Kotlin'));
-  assert.ok(descendants(dialog).some(element => element.textContent === 'Empty Project'));
-  input('Name').value = 'Ledger'; input('Name').listeners.get('input')();
-  input('Build system').value = 'maven'; input('Build system').listeners.get('change')();
-  await flush();
-  click('Create');
-  await flush();
-  await flush();
-  assert.deepEqual(calls.map(call => call[0]), ['review', 'create']);
-  assert.equal(calls[0][1].location, target);
-  assert.equal(calls[0][1].jdkHome, 'C:\\JDK');
-  assert.equal(calls[0][1].buildSystem, 'maven');
-  assert.equal(calls[1][1].reviewId, 'current-review');
-  assert.deepEqual(trust, [], 'creation does not grant trust implicitly');
-  click('Trust Project');
-  await flush();
-  await flush();
-  assert.deepEqual(trust, [['set', target, true], ['check', target]]);
-  assert.equal(calls.at(-1)[0], 'open');
-  assert.equal(calls.at(-1)[1].safeMode, false);
-  assert.ok(workbench.menus.some(row => row.id === 'file' &&
-    row.item.command?.id === 'rocketbrain.desktop.newProjectDialog'));
-  assert.ok(workbench.menus.some(row => row.id?.id === 'RocketbrainFileNewMenu' &&
-    row.item.command?.id === 'rocketbrain.desktop.newProjectDialog'));
+  descendants(workbench.homeSidebar).find(element => element.attributes.get('aria-label') === 'New').click();
+  await flush(); await flush();
+  assert.ok(workbench.events.some(event => event[0] === 'command' && event[1] === 'rocketbrain.java.newProject.start'), 'Home New > Project opens the window');
+  const row = id => workbench.menus.find(item => (item.id?.id ?? item.id) === 'RocketbrainFileNewMenu' && item.item.command?.id === id)?.item;
+  assert.ok(workbench.menus.some(item => item.id === 'file' && item.item.command?.id === 'rocketbrain.desktop.newProjectDialog'));
+  assert.equal(row('rocketbrain.desktop.newProjectDialog')?.group, 'project');
+  assert.deepEqual([row('rocketbrain.desktop.newModuleDialog')?.command.title, row('rocketbrain.desktop.newModuleDialog')?.order], ['Module…', 3]);
+  await workbench.commands.executeCommand('rocketbrain.desktop.newModuleDialog', 'C:\\Projects\\Ledger\\src');
+  assert.deepEqual(workbench.events.find(event => event[0] === 'command' && event[1] === 'rocketbrain.java.newModule.start'), ['command', 'rocketbrain.java.newModule.start', 'C:\\Projects\\Ledger\\src']);
 });
-
 test('File New Projects Setup saves and removes a local project template with Cancel preserving storage', async () => {
   const calls = [], templates = [];
   const sourcePath = 'C:\\Projects\\Source';
@@ -11085,71 +11037,6 @@ test('Save Project as Template Cancel aborts an in-progress save', async () => {
   button(save, 'Cancel').click(); await flush(); await flush();
   assert.deepEqual(calls, ['save', 'cancel']);
   assert.equal(dialog(), undefined);
-});
-
-test('New Project lists saved Templates and reviews a selected template before creating and opening it', async () => {
-  const calls = [], target = 'C:\\Projects\\StarterApp';
-  const workbench = createWorkbench('intellij', false, 0, [], {
-    externalCommands: {
-      'rocketbrain.java.projectTemplates.list': () => [{id: 'template-1', name: 'Starter', description: 'Java setup'}],
-      'rocketbrain.java.newProject.defaults': () => ({parent: 'C:\\Projects', jdkHome: 'C:\\JDK'}),
-      'rocketbrain.java.newProject.review': input => {calls.push(['review', input]); return {status: 'ready', reviewId: 'template-review'};},
-      'rocketbrain.java.newProject.create': input => {calls.push(['create', input]); return {status: 'created', location: target};},
-      'rocketbrain.java.newProject.status': () => ({phase: 'writing', file: 'pom.xml'}),
-      'rocketbrain.java.newProject.open': input => {calls.push(['open', input]); return {status: 'opening'};},
-    },
-    trustService: {
-      async setUrisTrust() {},
-      async getUriTrustInfo(uri) {return {uri, trusted: true};},
-    },
-  });
-  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
-  await workbench.commands.executeCommand('rocketbrain.desktop.newProjectDialog');
-  await flush(); await flush();
-  const dialog = descendants(workbench.root).find(element => element.attributes.get('aria-label') === 'New Project');
-  const button = label => descendants(dialog).find(element => element.tag === 'button' && element.textContent === label);
-  assert.ok(descendants(dialog).some(element => element.textContent === 'Templates'));
-  button('Starter').click();
-  const name = descendants(dialog).find(element => element.attributes.get('aria-label') === 'Name');
-  name.value = 'StarterApp'; name.listeners.get('input')();
-  assert.equal(descendants(dialog).some(element => element.attributes.get('aria-label') === 'JDK'), false);
-  button('Create').click(); await flush(); await flush();
-  assert.deepEqual(JSON.parse(JSON.stringify(calls[0])), ['review', {kind: 'template', templateId: 'template-1',
-    name: 'StarterApp', location: target}]);
-  assert.equal(calls[1][1].reviewId, 'template-review');
-  button('Trust Project').click(); await flush(); await flush();
-  assert.equal(calls.at(-1)[0], 'open');
-  assert.equal(calls.at(-1)[1].path, target);
-});
-
-test('New Project cancellation stops creation and does not open or trust a project', async () => {
-  let finishCreation;
-  const gate = new Promise(resolve => { finishCreation = resolve; });
-  const workbench = createWorkbench('intellij', false, 0, [], {
-    externalCommands: {
-      'rocketbrain.java.newProject.defaults': () => ({ parent: 'C:\\Projects', jdkHome: 'C:\\JDK' }),
-      'rocketbrain.java.newProject.review': () => ({ status: 'ready', reviewId: 'review' }),
-      'rocketbrain.java.newProject.create': () => gate,
-      'rocketbrain.java.newProject.status': () => ({ phase: 'writing', file: 'pom.xml' }),
-      'rocketbrain.java.newProject.cancel': () => {
-        finishCreation({ status: 'cancelled' }); return { status: 'cancel-requested' };
-      },
-      'rocketbrain.java.newProject.open': () => assert.fail('A cancelled project must not open'),
-    }
-  });
-  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
-  await workbench.commands.executeCommand('rocketbrain.desktop.newProjectDialog');
-  await flush();
-  const dialog = descendants(workbench.root).find(element => element.attributes.get('aria-label') === 'New Project');
-  const click = label => descendants(dialog).find(element => element.tag === 'button' && element.textContent === label).click();
-  click('Create');
-  await flush();
-  click('Cancel');
-  await flush();
-  await flush();
-  assert.ok(workbench.events.some(event => event[1] === 'rocketbrain.java.newProject.cancel'));
-  assert.equal(workbench.events.some(event => event[1] === 'rocketbrain.java.newProject.open'), false);
-  assert.ok(descendants(dialog).some(element => element.textContent === 'Project creation cancelled.'));
 });
 
 test('File New Project routes to the Database project creator in DataGrip mode', async () => {
@@ -12471,7 +12358,7 @@ test('Build Tools settings stages Maven preference and Gradle distribution at th
   assert.deepEqual(writes.at(-1), [runnerJre, 'C:\\JDK\\maven-runner', 2]);
 });
 
-test('Settings for New Projects keeps a separate application scope and initializes later Java projects', async () => {
+test('Settings for New Projects keeps a separate application scope for later Java projects', async () => {
   const prefix = 'rocketbrain.java.newProject.';
   const defaults = new Map([
     ['defaultParent', ''], ['defaultBuildSystem', 'intellij'], ['defaultGradleDsl', 'kotlin'],
@@ -12479,8 +12366,6 @@ test('Settings for New Projects keeps a separate application scope and initializ
   ]);
   const stored = new Map();
   const writes = [];
-  const reviews = [];
-  const pickerParents = [];
   const configurationService = {
     keys: () => ({ default: [...defaults.keys()].map(key => prefix + key) }),
     inspect: key => ({ defaultValue: defaults.get(key.slice(prefix.length)), userValue: stored.get(key),
@@ -12489,22 +12374,7 @@ test('Settings for New Projects keeps a separate application scope and initializ
       writes.push([key, value, target]); stored.set(key, value);
     },
   };
-  const newProjectDefaults = () => ({
-    parent: stored.get(prefix + 'defaultParent') || 'C:\\Projects', jdkHome: 'C:\\JDK',
-    buildSystem: stored.get(prefix + 'defaultBuildSystem') || 'intellij',
-    gradleDsl: stored.get(prefix + 'defaultGradleDsl') || 'kotlin',
-    groupId: stored.get(prefix + 'defaultGroupId') || 'org.example',
-    createGitRepository: stored.get(prefix + 'defaultCreateGitRepository') === true,
-    addSampleCode: stored.get(prefix + 'defaultAddSampleCode') !== false,
-  });
-  const workbench = createWorkbench('intellij', false, 1, [], { configurationService, externalCommands: {
-    'rocketbrain.java.newProject.defaults': newProjectDefaults,
-    'rocketbrain.java.newProject.pickParent': parent => { pickerParents.push(parent); return undefined; },
-    'rocketbrain.java.newProject.review': request => {
-      reviews.push(request); return { status: 'ready', reviewId: 'new-project-review' };
-    },
-    'rocketbrain.java.newProject.create': () => ({ status: 'failed', message: 'Stop after review.' }),
-  } });
+  const workbench = createWorkbench('intellij', false, 1, [], { configurationService });
   const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
   const dialog = () => workbench.root.querySelector('.rb-settings-backdrop')?.children[0];
   const all = () => descendants(dialog());
@@ -12541,54 +12411,6 @@ test('Settings for New Projects keeps a separate application scope and initializ
   assert.equal(field('Build system').value, 'gradle', 'a new Settings dialog reads persisted defaults');
   assert.equal(field('Default project directory').value, 'C:\\NewProjects');
   button('Cancel').click();
-  await workbench.commands.executeCommand('rocketbrain.desktop.newProjectDialog');
-  await flush();
-  const wizard = descendants(workbench.root).find(item => item.attributes.get('aria-label') === 'New Project');
-  const wizardField = label => descendants(wizard).find(item => item.attributes.get('aria-label') === label);
-  const wizardCheck = label => descendants(wizard).find(item => item.className === 'rb-new-project-check' &&
-    item.children[1]?.textContent === label)?.children[0];
-  assert.equal(wizardField('Build system').value, 'gradle');
-  assert.equal(wizardField('Gradle DSL').value, 'groovy');
-  assert.equal(wizardField('Location').value, 'C:\\NewProjects\\untitled');
-  descendants(wizard).find(item => item.tag === 'button' && item.textContent === 'Browse').click();
-  await flush();
-  assert.deepEqual(pickerParents, ['C:\\NewProjects']);
-  assert.equal(wizardField('GroupId').value, 'com.example');
-  assert.equal(wizardCheck('Create Git repository').checked, true);
-  assert.equal(wizardCheck('Add sample code').checked, false);
-  descendants(wizard).find(item => item.tag === 'button' && item.textContent === 'Create').click();
-  await flush();
-  assert.equal(reviews.length, 1);
-  assert.equal(reviews[0].buildSystem, 'gradle');
-  assert.equal(reviews[0].gradleDsl, 'groovy');
-  assert.equal(reviews[0].groupId, 'com.example');
-  assert.equal(reviews[0].createGitRepository, true);
-  assert.equal(reviews[0].addSampleCode, false);
-});
-
-test('late new-project defaults do not replace choices already made in the wizard', async () => {
-  let resolveDefaults;
-  const pendingDefaults = new Promise(resolve => { resolveDefaults = resolve; });
-  const workbench = createWorkbench('intellij', false, 0, [], { externalCommands: {
-    'rocketbrain.java.newProject.defaults': () => pendingDefaults,
-  } });
-  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
-  await workbench.commands.executeCommand('rocketbrain.desktop.newProjectDialog');
-  const wizard = descendants(workbench.root).find(item => item.attributes.get('aria-label') === 'New Project');
-  const field = label => descendants(wizard).find(item => item.attributes.get('aria-label') === label);
-  const check = label => descendants(wizard).find(item => item.className === 'rb-new-project-check' &&
-    item.children[1]?.textContent === label)?.children[0];
-  field('Build system').value = 'maven'; field('Build system').listeners.get('change')();
-  field('GroupId').value = 'org.chosen'; field('GroupId').listeners.get('input')();
-  field('Location').value = 'C:\\Chosen\\Ledger'; field('Location').listeners.get('input')();
-  check('Create Git repository').checked = true; check('Create Git repository').listeners.get('change')();
-  resolveDefaults({ parent: 'C:\\Defaults', jdkHome: 'C:\\JDK', buildSystem: 'gradle',
-    groupId: 'org.default', createGitRepository: false });
-  await flush();
-  assert.equal(field('Build system').value, 'maven');
-  assert.equal(field('GroupId').value, 'org.chosen');
-  assert.equal(field('Location').value, 'C:\\Chosen\\Ledger');
-  assert.equal(check('Create Git repository').checked, true);
 });
 
 test('Open Project trust dialog keeps cancel free of trust changes and supports Safe Mode', async () => {

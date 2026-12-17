@@ -727,17 +727,14 @@ test('Always Select Opened File reveals only the current editor and preview requ
   assert.equal(h.project.options.openSingleClick, true);
 });
 
-test('Module… of the New list starts the module flow at the project folder', async t => {
-  const calls = [];
-  const h = await host(t, { newModuleFlow: async (_vscode, options) => { calls.push(options); return { status: 'created' }; } });
-  assert.deepEqual(await h.controller.newModule(h.root), { status: 'created' });
-  assert.equal(calls[0].root, h.root);
-  assert.equal(calls[0].isCurrent(), true);
+test('Module… of the New list opens the New Module window at the chosen folder', async t => {
+  const h = await host(t), calls = [], execute = h.vscode.commands.executeCommand;
+  h.vscode.commands.executeCommand = async (id, ...args) => id === 'rocketbrain.desktop.newModuleDialog' ? (calls.push(args), 'opened') : execute(id, ...args);
+  assert.equal(await h.controller.newModule(path.join(h.root, 'src')), 'opened');
+  assert.deepEqual(calls[0], [path.join(h.root, 'src')]);
   // New Module of Project Structure: the project's own folder.
   await h.commands.get(COMMANDS.newModule)();
-  assert.equal(calls[1].root, h.root);
-  h.vscode.workspace.isTrusted = false;
-  assert.equal(calls[0].isCurrent(), false);
+  assert.deepEqual(calls[1], [h.root]);
 });
 
 test('a stale active file does not open or appear in the workspace', async t => {

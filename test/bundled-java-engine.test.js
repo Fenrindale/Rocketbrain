@@ -10,7 +10,8 @@ const bundledEngine = require('../src/java/bundled-engine');
 const { discoverProjectJdks, inspectDesktopRuntime, projectJdk, projectRuntimes } = require('../src/java/desktop-runtime');
 const { resolveLaunch, serverSettings } = require('../src/java/runtime');
 const { testJavaHome, LAUNCHER_RELEASE } = require('../src/java/testing/provision');
-const { parseArgs } = require('../scripts/java-engine-bundle');
+const { gradleWrapper, parseArgs } = require('../scripts/java-engine-bundle');
+const lock = require('../desktop/java-engine.json');
 
 const exe = name => name + (process.platform === 'win32' ? '.exe' : '');
 
@@ -122,6 +123,37 @@ test('tests run on the project JDK, or on the bundled one where the project is o
   assert.equal(older.javaHome, tools.javaHome);
   assert.match(older.jdkNotice, /uses JDK 1\.8\.0_402.*run on JDK 25\.0\.5\.1/);
   assert.throws(() => testJavaHome(path.join(root, '8')), new RegExp(`JDK ${LAUNCHER_RELEASE} or newer`));
+});
+
+test('new Gradle projects get the wrapper of the engine folder, and an older folder has none', t => {
+  const root = folder(t), extension = engine(root, record => ({ ...record, gradleWrapper: { path: 'gradle-wrapper', version: '9.9.4' } }));
+  assert.equal(bundledEngine.readBundledEngine(extension).gradleWrapper, undefined);
+  const wrapper = path.join(extension, bundledEngine.FOLDER, 'gradle-wrapper'); fs.mkdirSync(wrapper);
+  for (const name of ['gradlew', 'gradlew.bat', 'gradle-wrapper.jar']) fs.writeFileSync(path.join(wrapper, name), 'fixture');
+  assert.equal(bundledEngine.readBundledEngine(extension).gradleWrapper, wrapper);
+  assert.equal(bundledEngine.readBundledEngine(engine(folder(t))).gradleWrapper, undefined);
+  const outside = engine(folder(t), record => ({ ...record, gradleWrapper: { path: '../wrapper' } }));
+  assert.throws(() => bundledEngine.readBundledEngine(outside), /record is invalid/);
+});
+
+test('the Gradle wrapper is pinned, and its batch file gets Windows line ends', async t => {
+  assert.deepEqual(lock.gradleWrapper.files.map(file => file.name), ['gradlew', 'gradlew.bat', 'gradle-wrapper.jar', 'LICENSE']);
+  for (const file of lock.gradleWrapper.files) {
+    assert.match(file.sha256, /^[0-9a-f]{64}$/u);
+    assert.ok(file.url.startsWith(`https://raw.githubusercontent.com/gradle/gradle/v${lock.gradleWrapper.version}/`), file.url);
+  }
+  // Files already in the cache with the pinned SHA-256 are not downloaded again: here they are made to match by a stand-in lock.
+  const root = folder(t), cache = path.join(root, 'cache'), kept = path.join(cache, `gradle-wrapper-${lock.gradleWrapper.version}`), out = path.join(root, 'out');
+  fs.mkdirSync(kept, { recursive: true });
+  const texts = { gradlew: '#!/bin/sh\necho run\n', 'gradlew.bat': '@rem start\r\n@echo off\ngoto end\n:end\n', 'gradle-wrapper.jar': 'PK fixture', LICENSE: 'Apache License\n' };
+  const saved = lock.gradleWrapper.files;
+  lock.gradleWrapper.files = saved.map(file => { fs.writeFileSync(path.join(kept, file.name), texts[file.name]);
+    return { ...file, sha256: require('node:crypto').createHash('sha256').update(texts[file.name]).digest('hex') }; });
+  t.after(() => { lock.gradleWrapper.files = saved; });
+  await gradleWrapper(cache, out, () => undefined);
+  assert.equal(fs.readFileSync(path.join(out, 'gradlew.bat'), 'utf8'), '@rem start\r\n@echo off\r\ngoto end\r\n:end\r\n');
+  assert.equal(fs.readFileSync(path.join(out, 'gradlew'), 'utf8'), texts.gradlew);
+  assert.equal(fs.readFileSync(path.join(out, 'gradle-wrapper.jar'), 'utf8'), texts['gradle-wrapper.jar']);
 });
 
 test('the bundle script takes a new folder named java-engine', () => {

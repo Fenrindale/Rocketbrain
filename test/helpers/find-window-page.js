@@ -33,7 +33,7 @@ const services = { name: 'code-oss', setup(build) {
   build.onResolve({ filter: /^\.\.\/(?:\.\.|contrib|services)\// }, () => ({ path: 'all', namespace: 'code-oss' }));
   build.onLoad({ filter: /.*/, namespace: 'code-oss' }, () => ({ contents, loader: 'js' }));
 } };
-const entry = "export * from './rocketbrainFindConnect'; export * from './rocketbrainFindWindow'; export * from './rocketbrainDependencyWindow'; export * from './rocketbrainDependencyConnect'; export * from './rocketbrainInspectionRuns'; export * from './rocketbrainInspectionResults'; export * from './rocketbrainInspectionConnect'; export * from './rocketbrainCodeTools'; export { updateProblemsHeader } from './rocketbrainFilesHeader'; export { showRecordedMenu } from './rocketbrainToolWindowLayouts'; export { URI } from '../../base/common/uri.js';";
+const entry = "export * from './rocketbrainFindConnect'; export * from './rocketbrainFindWindow'; export * from './rocketbrainDependencyWindow'; export * from './rocketbrainDependencyConnect'; export * from './rocketbrainInspectionRuns'; export * from './rocketbrainInspectionResults'; export * from './rocketbrainInspectionConnect'; export * from './rocketbrainCodeTools'; export * from './rocketbrainProjectWizard'; export { updateProblemsHeader } from './rocketbrainFilesHeader'; export { showRecordedMenu } from './rocketbrainToolWindowLayouts'; export { URI } from '../../base/common/uri.js';";
 let bundle;
 async function findBundle(options = {}) {
   const made = async more => (await esbuild.build({ stdin: { contents: entry, resolveDir: workbench, loader: 'ts' }, plugins: [services], bundle: true, write: false, logLevel: 'silent', ...more })).outputFiles[0].text;

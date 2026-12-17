@@ -290,8 +290,8 @@
       ],
       "sourceRoute": {
         "entry": {
-          "path": "desktop/workbench/rocketbrainTitlebar.ts",
-          "symbol": "openNewProject",
+          "path": "desktop/workbench/rocketbrainProjectWizard.ts",
+          "symbol": "connectProjectWizard",
           "check": "text-present-at-head"
         },
         "surface": {
@@ -494,7 +494,7 @@
             "check": "text-present-at-head"
           },
           {
-            "path": "desktop/workbench/rocketbrainTitlebar.ts",
+            "path": "desktop/workbench/rocketbrainCloneRepository.ts",
             "symbol": "observed-in-parent",
             "check": "text-present-at-head"
           }

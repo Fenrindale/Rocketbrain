@@ -5,7 +5,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 
-const TABLE = 'rocketbrain.java.sdkTable.v1', LIMIT = 64;
+const TABLE = 'rocketbrain.java.sdkTable.v1', JDKS = 'rocketbrain.java.newProject.jdks.v1', LIMIT = 64;
 const key = value => process.platform === 'win32' ? path.resolve(value).toLowerCase() : path.resolve(value);
 const paths = value => Array.isArray(value) ? value.filter(item => typeof item === 'string' && path.isAbsolute(item)).slice(0, LIMIT) : [];
 
@@ -47,4 +47,9 @@ function sdkContents(home, version) {
     sourcepath: sources ? modules.map(name => `${show('lib', 'src.zip')}!${path.sep}${name}`) : [] };
 }
 
-module.exports = { TABLE, createSdkTable, sdkContents };
+// The JDK chosen in New Project goes to the window that opens the project: its own memory doesn't exist before it is open.
+const kept = state => { const saved = state?.get?.(JDKS); return Array.isArray(saved) ? saved.filter(item => typeof item?.folder === 'string' && typeof item.home === 'string') : []; };
+const keepProjectJdk = (state, folder, home) => state?.update?.(JDKS, [...kept(state).filter(item => key(item.folder) !== key(folder)), { folder, home }].slice(-20));
+const keptProjectJdk = (state, folder) => kept(state).find(item => key(item.folder) === key(folder))?.home;
+
+module.exports = { TABLE, createSdkTable, keepProjectJdk, keptProjectJdk, sdkContents };

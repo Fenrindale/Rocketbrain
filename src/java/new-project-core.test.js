@@ -1,145 +1,115 @@
 'use strict';
 
+// The files of a new project (src/java/new-project-core.js, src/java/project-layouts.js): what each kind and build system gets, that
+// nothing already there is changed, and that a failed or cancelled write takes back only what it made.
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
-const { spawnSync } = require('node:child_process');
 const test = require('node:test');
-const { reviewNewProject, createNewProject, normalizeNewProject } = require('./new-project-core');
+const { createNewProject, normalizeNewProject, gitInit, wrapperFiles, writeLayout, fitVersions } = require('./new-project-core');
+const { layoutOf } = require('./project-layouts');
 
-async function sandbox(t) {
+async function sandbox(t, release = '20.0.2') {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'rocketbrain-new-project-test-'));
-  t.after(async () => {
-    assert.equal(path.dirname(root), path.resolve(os.tmpdir()));
-    assert.match(path.basename(root), /^rocketbrain-new-project-test-/);
-    await fs.rm(root, { recursive: true, force: true });
-  });
-  const jdkHome = path.join(root, 'fake-jdk');
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const jdkHome = path.join(root, 'jdk'), suffix = process.platform === 'win32' ? '.exe' : '';
   await fs.mkdir(path.join(jdkHome, 'bin'), { recursive: true });
-  const suffix = process.platform === 'win32' ? '.exe' : '';
-  await Promise.all(['java', 'javac'].map(name => fs.writeFile(path.join(jdkHome, 'bin', name + suffix), 'test')));
-  await fs.writeFile(path.join(jdkHome, 'release'), 'JAVA_VERSION="25.0.5"\n');
-  return { root, jdkHome };
+  for (const name of ['java', 'javac']) await fs.writeFile(path.join(jdkHome, 'bin', name + suffix), 'stand-in');
+  await fs.writeFile(path.join(jdkHome, 'release'), `JAVA_VERSION="${release}"\n`);
+  return { root, jdkHome, parent: path.join(root, 'projects') };
 }
+const ask = (parent, jdkHome, more = {}) => ({ kind: 'java', name: 'shop', parent, buildSystem: 'maven', jdkHome, sdk: '20', groupId: 'org.example', artifactId: '', addSampleCode: true, createGitRepository: false, ...more });
+const files = async folder => (await fs.readdir(folder, { recursive: true, withFileTypes: true })).filter(item => item.isFile()).map(item => path.relative(folder, path.join(item.parentPath ?? item.path, item.name)).split(path.sep).join('/')).sort();
+const read = (folder, file) => fs.readFile(path.join(folder, ...file.split('/')), 'utf8');
 
-function request(root, jdkHome, overrides = {}) {
-  return { kind: 'language', language: 'java', buildSystem: 'maven', name: 'Demo',
-    location: path.join(root, 'Demo'), groupId: 'org.example', artifactId: 'demo',
-    jdkHome, javaVersion: 25, addSampleCode: true, createGitRepository: false, ...overrides };
-}
-
-test('a reviewed Java Maven project is created with matching source package and Git repository', async t => {
-  const { root, jdkHome } = await sandbox(t);
-  const input = request(root, jdkHome, { createGitRepository: true });
-  const review = await reviewNewProject(input);
-  assert.equal(review.status, 'ready');
-  assert.equal(review.model, 'maven');
-  assert.deepEqual(review.files.map(file => file.path).sort(),
-    ['.gitignore', 'pom.xml', 'src/main/java/org/example/Main.java']);
-  const result = await createNewProject(input, { reviewId: review.reviewId });
-  assert.equal(result.status, 'created');
-  assert.equal(result.gitInitialized, true);
-  const pom = await fs.readFile(path.join(result.location, 'pom.xml'), 'utf8');
-  assert.match(pom, /<groupId>org\.example<\/groupId>/);
-  assert.match(pom, /<maven\.compiler\.release>25<\/maven\.compiler\.release>/);
-  const main = await fs.readFile(path.join(result.location, 'src/main/java/org/example/Main.java'), 'utf8');
-  assert.match(main, /package org\.example;/);
-  assert.match(main, /public static void main/);
-  const git = spawnSync('git', ['-C', result.location, 'rev-parse', '--is-inside-work-tree'],
-    { encoding: 'utf8', windowsHide: true });
-  assert.equal(git.status, 0);
-  assert.equal(git.stdout.trim(), 'true');
-  assert.deepEqual((await fs.readdir(root)).filter(name => name.includes('.rocketbrain-new-')), []);
+test('a Java project with Maven has a POM for its JDK, the sample class in the group package and the folders', async t => {
+  const { parent, jdkHome } = await sandbox(t), made = await createNewProject(ask(parent, jdkHome));
+  assert.equal(made.status, 'created'); assert.equal(made.location, path.join(parent, 'shop')); assert.equal(made.model, 'maven'); assert.equal(made.javaVersion, 20);
+  assert.deepEqual(await files(made.location), ['.gitignore', 'pom.xml', 'src/main/java/org/example/Main.java']);
+  for (const folder of ['src/main/resources', 'src/test/java']) assert.ok((await fs.stat(path.join(made.location, ...folder.split('/')))).isDirectory(), folder);
+  const pom = await read(made.location, 'pom.xml');
+  assert.match(pom, /<groupId>org\.example<\/groupId>\s*<artifactId>shop<\/artifactId>/u);
+  assert.match(pom, /<maven\.compiler\.release>20<\/maven\.compiler\.release>|<release>20<\/release>/u);
+  assert.match(await read(made.location, 'src/main/java/org/example/Main.java'), /^package org\.example;/u);
 });
 
-test('the empty project has no SDK or build model and always includes gitignore', async t => {
-  const { root } = await sandbox(t);
-  const input = { kind: 'empty', name: 'Scratch', location: path.join(root, 'Scratch'),
-    createGitRepository: false };
-  const review = await reviewNewProject(input);
-  assert.equal(review.status, 'ready');
-  assert.equal(review.model, 'empty');
-  const result = await createNewProject(input, { reviewId: review.reviewId });
-  assert.equal(result.status, 'created');
-  assert.deepEqual(await fs.readdir(result.location), ['.gitignore']);
+test('Gradle gets build and settings files in its DSL and the wrapper of the app, Kotlin and Groovy their own folders', async t => {
+  const { root, parent, jdkHome } = await sandbox(t, '21.0.1'), wrapper = path.join(root, 'wrapper');
+  await fs.mkdir(wrapper);
+  for (const name of ['gradlew', 'gradlew.bat', 'gradle-wrapper.jar']) await fs.writeFile(path.join(wrapper, name), `stand-in ${name}`);
+  const kotlin = await createNewProject(ask(parent, jdkHome, { buildSystem: 'gradle', gradleDsl: 'kotlin' }), { wrapper });
+  assert.deepEqual(await files(kotlin.location), ['.gitignore', 'build.gradle.kts', 'gradle/wrapper/gradle-wrapper.jar', 'gradle/wrapper/gradle-wrapper.properties', 'gradlew', 'gradlew.bat', 'settings.gradle.kts', 'src/main/java/org/example/Main.java']);
+  assert.match(await read(kotlin.location, 'gradle/wrapper/gradle-wrapper.properties'), /gradle-9\.9\.4-bin\.zip/u);
+  assert.match(await read(kotlin.location, 'settings.gradle.kts'), /rootProject\.name = "shop"/u);
+  assert.equal(await read(kotlin.location, 'gradlew.bat'), 'stand-in gradlew.bat');
+  const groovy = await createNewProject(ask(parent, jdkHome, { name: 'tales', kind: 'groovy', buildSystem: 'gradle', gradleDsl: 'groovy', gradleVersion: '8.14.9' }));
+  assert.ok((await files(groovy.location)).includes('src/main/groovy/org/example/Main.groovy'));
+  assert.match(await read(groovy.location, 'gradle/wrapper/gradle-wrapper.properties'), /gradle-8\.14\.9-bin\.zip/u);
+  assert.equal((await files(groovy.location)).includes('gradlew'), false, 'without the app a project has no wrapper scripts');
+  const notes = await createNewProject(ask(parent, jdkHome, { name: 'notes', kind: 'kotlin', buildSystem: 'maven' }));
+  assert.ok((await files(notes.location)).includes('src/main/kotlin/Main.kt'));
 });
 
-test('Kotlin Maven and both Gradle build scripts use the selected language and JDK', async t => {
-  const { root, jdkHome } = await sandbox(t);
-  for (const [system, dsl] of [['maven', undefined], ['gradle', 'groovy'], ['gradle', 'kotlin']]) {
-    const name = `${system}-${dsl || 'kotlin'}`;
-    const input = request(root, jdkHome, { name, location: path.join(root, name), language: 'kotlin',
-      buildSystem: system, gradleDsl: dsl, kotlinVersion: '2.4.21' });
-    const review = await reviewNewProject(input);
-    assert.equal(review.status, 'ready');
-    assert.equal((await createNewProject(input, { reviewId: review.reviewId })).status, 'created');
-    const source = await fs.readFile(path.join(root, name, 'src/main/kotlin/org/example/Main.kt'), 'utf8');
-    assert.match(source, /package org\.example/);
-    assert.match(source, /fun main\(\)/);
-    const build = await fs.readFile(path.join(root, name, system === 'maven' ? 'pom.xml' :
-      dsl === 'groovy' ? 'build.gradle' : 'build.gradle.kts'), 'utf8');
-    assert.match(build, /2\.4\.21/);
-    assert.match(build, system === 'maven' ? /<kotlin\.compiler\.jvmTarget>25/ : /jvmToolchain\(25\)/);
-    if (system === 'gradle') assert.equal(review.requiresGradleWrapper, true);
-  }
+test('an IntelliJ project has its .iml, the .idea files and Main in src; an empty project only .gitignore', async t => {
+  const { parent, jdkHome } = await sandbox(t), made = await createNewProject(ask(parent, jdkHome, { buildSystem: 'intellij', moduleName: 'core' }));
+  assert.equal(made.model, 'sources');
+  assert.deepEqual(await files(made.location), ['.gitignore', '.idea/.gitignore', '.idea/misc.xml', '.idea/modules.xml', 'core.iml', 'src/Main.java']);
+  assert.match(await read(made.location, '.idea/misc.xml'), /project-jdk-name="20"/u);
+  assert.match(await read(made.location, '.idea/modules.xml'), /\$PROJECT_DIR\$\/core\.iml/u);
+  const bare = await createNewProject(ask(parent, jdkHome, { name: 'bare', buildSystem: 'intellij', addSampleCode: false }));
+  assert.deepEqual((await files(bare.location)).filter(file => file.startsWith('src')), []);
+  const empty = await createNewProject({ kind: 'empty', name: 'empty', parent });
+  assert.deepEqual(await files(empty.location), ['.gitignore']);
 });
 
-test('native Java source project can omit sample code without creating a build script', async t => {
-  const { root, jdkHome } = await sandbox(t);
-  const input = request(root, jdkHome, { buildSystem: 'intellij', addSampleCode: false });
-  const review = await reviewNewProject(input);
-  assert.equal(review.model, 'sources');
-  const result = await createNewProject(input, { reviewId: review.reviewId });
-  assert.equal(result.status, 'created');
-  assert.deepEqual((await fs.readdir(result.location)).sort(), ['.gitignore', 'src']);
+test('a folder that has files keeps them: what is there is answered, the rest is written', async t => {
+  const { parent, jdkHome } = await sandbox(t), place = path.join(parent, 'shop');
+  await fs.mkdir(place, { recursive: true }); await fs.writeFile(path.join(place, 'pom.xml'), 'mine'); await fs.writeFile(path.join(place, 'notes.txt'), 'kept');
+  const made = await createNewProject(ask(parent, jdkHome));
+  assert.deepEqual(made.kept, ['pom.xml']);
+  assert.equal(await read(place, 'pom.xml'), 'mine'); assert.equal(await read(place, 'notes.txt'), 'kept');
+  assert.ok((await files(place)).includes('src/main/java/org/example/Main.java'));
 });
 
-test('review changes, target collisions, and invalid JDK are rejected without changing existing files', async t => {
-  const { root, jdkHome } = await sandbox(t);
-  const input = request(root, jdkHome);
-  const review = await reviewNewProject(input);
-  assert.equal((await createNewProject({ ...input, artifactId: 'changed' }, { reviewId: review.reviewId })).code,
-    'review-required');
-  const target = path.join(root, 'Demo');
-  await fs.mkdir(target);
-  await fs.writeFile(path.join(target, 'sentinel'), 'keep');
-  assert.equal((await createNewProject(input, { reviewId: review.reviewId })).code, 'destination-exists');
-  assert.equal(await fs.readFile(path.join(target, 'sentinel'), 'utf8'), 'keep');
-  assert.deepEqual((await fs.readdir(root)).filter(name => name.includes('.rocketbrain-new-')), []);
-  assert.equal((await reviewNewProject({ ...input, location: path.join(root, 'Another'),
-    jdkHome: path.join(root, 'missing') })).code, 'invalid-request');
+test('wrong names, places and JDKs are refused before anything is written', async t => {
+  const { root, parent, jdkHome } = await sandbox(t);
+  const refused = async (more, pattern) => { const made = await createNewProject(ask(parent, jdkHome, more)); assert.equal(made.status, 'failed'); assert.match(made.message, pattern); };
+  await refused({ name: 'a?b' }, /name of a folder/u);
+  await refused({ name: 'CON' }, /name of a folder/u);
+  await refused({ parent: 'relative/place' }, /full path/u);
+  await refused({ jdkHome: path.join(root, 'nothing') }, /not a supported JDK/u);
+  await refused({ groupId: 'org.class-1' }, /can't be a group/u);
+  await refused({ artifactId: 'a b' }, /Latin letters/u);
+  await refused({ buildSystem: 'ant' }, /build system/u);
+  await assert.rejects(fs.stat(parent), { code: 'ENOENT' });
+  assert.throws(() => normalizeNewProject({ kind: 'cobol', name: 'x', parent, jdkHome }), /kind of project/u);
 });
 
-test('cancellation during writes and Git failure remove staging without publishing target', async t => {
-  const { root, jdkHome } = await sandbox(t);
-  const input = request(root, jdkHome);
-  const review = await reviewNewProject(input);
-  const controller = new AbortController();
-  const cancelled = await createNewProject(input, { reviewId: review.reviewId, signal: controller.signal,
-    onProgress: () => controller.abort() });
-  assert.equal(cancelled.status, 'cancelled');
-  await assert.rejects(fs.stat(input.location), { code: 'ENOENT' });
-  assert.deepEqual((await fs.readdir(root)).filter(name => name.includes('.rocketbrain-new-')), []);
-  const gitInput = { ...input, createGitRepository: true };
-  const gitReview = await reviewNewProject(gitInput);
-  const failed = await createNewProject(gitInput, { reviewId: gitReview.reviewId,
-    gitPath: path.join(root, 'missing-git') });
-  assert.equal(failed.code, 'git-failed');
-  await assert.rejects(fs.stat(input.location), { code: 'ENOENT' });
-  assert.deepEqual((await fs.readdir(root)).filter(name => name.includes('.rocketbrain-new-')), []);
+test('versions that don\'t run on the chosen JDK are left out', () => {
+  assert.deepEqual(fitVersions({ javaVersion: 11, groovyVersion: '6.0.1', gradleVersion: '9.9.4' }), { javaVersion: 11 });
+  assert.deepEqual(fitVersions({ javaVersion: 21, groovyVersion: '6.0.1', gradleVersion: '9.9.4' }), { javaVersion: 21, groovyVersion: '6.0.1', gradleVersion: '9.9.4' });
+  assert.match(layoutOf({ kind: 'language', language: 'java', buildSystem: 'gradle', gradleDsl: 'kotlin', name: 'a', groupId: 'org.example', artifactId: 'a', javaVersion: 11, addSampleCode: false })
+    .files.find(([file]) => file.endsWith('gradle-wrapper.properties'))[1], /gradle-8\.14\.9-bin\.zip/u);
 });
 
-test('names, paths and unsafe build coordinates are rejected before file creation', async t => {
-  const { root, jdkHome } = await sandbox(t);
-  const invalid = [
-    request(root, jdkHome, { name: 'CON' }),
-    request(root, jdkHome, { location: path.parse(root).root }),
-    request(root, jdkHome, { groupId: 'org.example; rm -rf' }),
-    request(root, jdkHome, { artifactId: '../escape' }),
-    request(root, jdkHome, { javaVersion: 21 }),
-    request(root, jdkHome, { jdkHome: path.join(root, 'missing') })
-  ];
-  for (const item of invalid) assert.equal((await reviewNewProject(item)).status, 'failed');
-  assert.throws(() => normalizeNewProject(request(root, jdkHome, { name: '..' })));
+test('a write that fails or is cancelled takes back only the files and folders it made', async t => {
+  const { root } = await sandbox(t), target = path.join(root, 'made', 'here'), layout = { directories: ['src'], files: [['a.txt', 'a'], ['b/c.txt', 'c']] };
+  const failing = { ...require('node:fs/promises'), writeFile: async (file, text, options) => { if (file.endsWith('c.txt')) throw Object.assign(Error('full'), { code: 'ENOSPC' }); return fs.writeFile(file, text, options); } };
+  await assert.rejects(writeLayout(target, layout, { io: failing }), { code: 'ENOSPC' });
+  await assert.rejects(fs.stat(path.join(root, 'made')), { code: 'ENOENT' });
+  const controller = new AbortController(); controller.abort();
+  await assert.rejects(writeLayout(target, layout, { signal: controller.signal }), { code: 'cancelled' });
+  await assert.rejects(fs.stat(path.join(root, 'made')), { code: 'ENOENT' });
+  assert.deepEqual(wrapperFiles(undefined), []);
+  assert.deepEqual(wrapperFiles(path.join(root, 'w')).map(([file]) => file), ['gradlew', 'gradlew.bat', 'gradle/wrapper/gradle-wrapper.jar']);
+});
+
+test('Git that is missing or fails leaves the project made, with the reason', async t => {
+  const { parent, jdkHome } = await sandbox(t), events = {};
+  const spawn = () => { const child = { kill() {}, once(name, run) { events[name] = run; if (name === 'close') setTimeout(() => run(128)); return child; } }; return child; };
+  const made = await createNewProject(ask(parent, jdkHome, { createGitRepository: true }), { spawn });
+  assert.equal(made.status, 'created'); assert.match(made.problem, /Git couldn't make a repository/u);
+  const asked = []; await gitInit('D:\\p\\shop', { spawnImpl: (git, args, options) => { asked.push([git, args, options.shell]); return { kill() {}, once(name, run) { if (name === 'close') setTimeout(() => run(0)); } }; } });
+  assert.deepEqual(asked, [['git', ['init', '-q', '--', 'D:\\p\\shop'], false]]);
 });
