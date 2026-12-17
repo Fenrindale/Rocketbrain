@@ -62,4 +62,15 @@ Create Test의 예전 창과 명령은 없앴다.
 
 ## 설치본 결과
 
-설치본 확인 전.
+설치한 0.336.0(커밋 d811953d)에서 시험용 프로젝트로 확인했다.
+
+- 인터페이스 이름에서 Ctrl+Shift+I를 누르니 정의 창이 1/3으로 열렸다. Ctrl+Alt+B는 "Choose Implementation of Shape (2 found)" 목록에 두 클래스를 보였다.
+- View의 Show Siblings는 인터페이스 메서드를 구현한 메서드에서 창을 1/2로 열었다. 클래스 이름과 처음 선언한 메서드에서는 원본처럼 아무것도 열리지 않았다. Quick Type Definition은 `new Circle`에서 그 클래스를 보였다.
+- Ctrl+Shift+T는 테스트가 있는 클래스에서 "Choose Test for Calc (1 found)"와 Create New Test…를, 없는 클래스에서 "(0 found)"와 Create New Test…를 보였다. Generate의 Test… 행은 Create Test 창을 열었다(취소).
+- CalcTest를 돌린 뒤 실행 창의 Test History 단추가 앞선 실행 넷을 보였다. 앱을 다시 켜기 전의 기록도 들어 있었다. Run 메뉴의 Test History에는 다섯 줄이 있었다. More의 Export Test Results…는 창을 열었다(취소).
+- Tools의 Generate Javadoc… 창은 마지막 줄까지 보였고, 브라우저로 여는 칸을 끈 채 모듈 문서를 만들었다(종료 코드 0). Javadoc 탭의 Rerun을 누르니 문서를 다시 만들었다. 밝은 테마에서도 창을 보았다.
+- 주 메뉴의 켜진 행은 Java 415개(꺼짐 111), Database 247개(꺼짐 72)다. Test History 아래의 실행 다섯 줄을 한 행으로 세면 841행 가운데 658행, 78.2%다.
+
+누르지 않은 것: Import Tests from File…의 파일 고르기 창, 코드 위의 테스트 목록, 정의 창의 크기 손잡이, 내보내기 창의 OK.
+
+시험을 한꺼번에 돌렸을 때(커밋 40018b83) 6,177개 가운데 5,659개가 통과하고 498개는 조건이 맞지 않아 건너뛰었다. 실패한 19개 가운데 17개는 리팩터링 창 시험이 쓰는 가짜 편집기에 빠진 것이 있어서였고 cd52c7d3에서 고쳤다. 나머지 둘은 Git 창 시험이 시간을 넘긴 것이고, 그 파일만 다시 돌리면 11개가 다 통과한다.
