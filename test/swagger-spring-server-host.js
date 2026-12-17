@@ -96,7 +96,7 @@ function generatedSwagger(report) {
   assert.deepEqual(operation.servers, ['http://127.0.0.1:8080/api']);
   assert.deepEqual(operation.requestBody.example, { note: 'stored' });
   assert.equal(operation.responseBodies[0].status, '201');
-  assert.match(requestTemplate(operation), /POST \{\{baseUrl\}\}\/items\/\{\{path_id\}\}/);
+  assert.match(requestTemplate(operation), /^POST http:\/\/127\.0\.0\.1:8080\/api\/items\/\{\{id\}\}\?amount=\{\{amount\}\}$/mu);
   return operation;
 }
 

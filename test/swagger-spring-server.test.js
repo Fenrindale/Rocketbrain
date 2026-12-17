@@ -33,7 +33,7 @@ test('OpenAPI 3 keeps actual status and source capabilities for ordinary Spring 
   assert.equal(report.version, '3.1.1');
   assert.deepEqual(report.diagnostics, []);
   const [operation] = report.operations;
-  assert.match(requestTemplate(operation), /@expect status 200/);
+  assert.match(requestTemplate(operation), /^GET \{\{baseUrl\}\}\/catalog\/\{\{item\}\}$/mu);
   const code = springServerSource([operation], options);
   assert.match(code, /@CookieValue\(name = "tag", required = false\)/);
   assert.match(code, /path = "\/catalog\/\{item\}", method = RequestMethod.GET/);
