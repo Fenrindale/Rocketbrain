@@ -5,12 +5,12 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { fileURLToPath } = require('node:url');
 const { contained } = require('../project-files');
-const { isTestRoot } = require('../find-in-files-vscode');
 const changelistGit = require('../vcs/changelist-git');
 const { toolJavaHome } = require('./bundled-engine');
 const { readDependencies } = require('./dependency-reader');
 const { chainBetween, createDependencies, exportText, illegalLinks, moduleLinks, packageCycles } = require('./dependency-report');
 const { libraryLabel } = require('./project-structure-vscode');
+const { createSourceScopes, key, same, unique, written } = require('./source-scope');
 const { OTHER, usageKinds } = require('./usage-kind');
 
 // Analyze Dependencies…, Backward, Cyclic and Module Dependencies… (docs/desktop-03320-dependencies.md): asks for the scope, lets the
@@ -19,78 +19,17 @@ const { OTHER, usageKinds } = require('./usage-kind');
 const COMMANDS = Object.freeze({ forward: 'rocketbrain.java.dependencies.forward', backward: 'rocketbrain.java.dependencies.backward', cyclic: 'rocketbrain.java.dependencies.cyclic', modules: 'rocketbrain.java.dependencies.modules', act: 'rocketbrain.java.dependencies.act' });
 const ASK = 'rocketbrain.desktop.dependencies.ask', SHOW = 'rocketbrain.desktop.dependencies.show', MODULES = 'rocketbrain.desktop.dependencies.modules', UPDATE = 'rocketbrain.desktop.dependencies.update';
 const RULES = 'dependencyRules', SECTION = 'rocketbrain.java';
-const SKIPPED = '**/{.git,.idea,.gradle,.metadata,node_modules,target,build,out,bin,dist}/**', MOST_OTHERS = 20_000, MOST_PLACES = 5000, MOST_ASKED = 5000;
+const MOST_PLACES = 5000, MOST_ASKED = 5000;
 const TITLES = { forward: 'Dependencies of', backward: 'Backward Dependencies of', cyclic: 'Cyclic Dependencies of' };
 const SCOPES = [['project', 'Project Files'], ['all', 'All'], ['outside', 'Non-Project Files'], ['scratches', 'Scratches and Consoles'], ['production', 'Production'], ['tests', 'Tests'], ['open', 'Open Files'], ['changed', 'All Changed Files']];
 
-const local = uri => uri?.scheme === 'file' && !uri.authority && path.isAbsolute(uri.fsPath);
-const key = file => process.platform === 'win32' ? path.resolve(file).toLowerCase() : path.resolve(file);
-const written = file => file.replace(/^[a-z]:/u, drive => drive.toUpperCase()); // VS Code gives drives in lower case.
-const same = (a, b) => key(a) === key(b);
-const unique = files => [...new Map(files.map(file => [key(file), file])).values()];
 const digest = text => crypto.createHash('sha1').update(text).digest('base64');
-const firstAbove = (folders, file, folderOf = item => item) => folders.filter(item => contained(folderOf(item), file)).sort((a, b) => folderOf(b).length - folderOf(a).length)[0];
 
 function registerDependencyAnalysis(context, vscode, { java, output, read = readDependencies, home = () => toolJavaHome(vscode, java.getState?.().javaHome) || process.env.JAVA_HOME, git = changelistGit }) {
   const reports = new Map(), subscriptions = []; let last = 0, disposed = false;
   const execute = (...args) => vscode.commands.executeCommand(...args);
-  const folders = () => (vscode.workspace.workspaceFolders || []).filter(item => local(item.uri)).map(item => ({ name: item.name, folder: item.uri.fsPath }));
-  const projectName = () => vscode.workspace.name || folders()[0]?.name || 'Project';
+  const sources = createSourceScopes(vscode, { java, git, note: error => output?.appendLine?.(`Dependencies: ${error.message}`) }), { fileAt, filesOf, folders, inWords, moduleOf, opened, projectName, readModules, rootOf, shown, textOf } = sources;
   const trusted = () => { if (!vscode.workspace.isTrusted) throw Error('Trust this project before analyzing its dependencies.'); if (!folders().length) throw Error('Open a Java project to analyze its dependencies.'); };
-  const shown = file => { const folder = firstAbove(folders().map(item => item.folder), file); return folder && !same(folder, file) ? `…\\${path.relative(folder, file).replaceAll('/', '\\')}` : path.basename(file); };
-  const opened = file => (vscode.workspace.textDocuments || []).find(item => local(item.uri) && !item.isClosed && same(item.uri.fsPath, file));
-  const textOf = async file => opened(file)?.getText() ?? (await fs.promises.readFile(file, 'utf8')).replace(/^﻿/u, '');
-
-  // The modules: their names as in the Find window, their sources, libraries and JDK as the Java engine read them from the build.
-  async function readModules() {
-    const named = await execute('rocketbrain.project.findModules') ?? []; let projects = [];
-    try { await java.start?.(); projects = (await java.workbench.refresh())?.projects ?? []; } catch (error) { output?.appendLine?.(`Dependencies: ${error.message}`); }
-    if (!projects.length) projects = java.workbench?.getSnapshot?.().projects ?? [];
-    const sdks = java.projectSdks?.list?.() ?? [], modules = new Map(named.map(({ name, folder }) => [key(folder), { name, folder, sources: [], classpath: [], labels: new Map(), uses: [], outputs: [] }]));
-    const byId = new Map();
-    for (const project of projects) {
-      const before = modules.get(key(project.root)), sdk = sdks.find(item => project.jdk && same(item.path, project.jdk));
-      const item = { name: before?.name ?? project.name, folder: project.root, uri: project.uri, sdk: sdk?.name, system: project.jdk && fs.existsSync(path.join(project.jdk, 'lib', 'modules')) ? project.jdk : undefined,
-        sources: (project.sourceRoots ?? []).filter(root => !root.unavailable).map(root => ({ path: root.path, test: root.scope === 'test' || root.scope !== 'main' && isTestRoot(root.path, project.root), generated: root.generated === true })),
-        outputs: (project.outputRoots ?? []).map(root => root.path), classpath: [], labels: new Map(), uses: [], libraries: project.libraries ?? [] };
-      modules.set(key(project.root), item); byId.set(project.id, item);
-    }
-    for (const item of byId.values()) {
-      const paths = item.libraries.map(library => library.path).filter(Boolean), own = file => item.outputs.some(output => same(output, file));
-      const use = (target, test) => { if (target && target !== item && !item.uses.some(entry => entry.name === target.name)) item.uses.push({ name: target.name, test, module: target }); };
-      for (const library of item.libraries) use(byId.get(library.projectDependency?.id), false);
-      let tests = []; try { const found = await java.requestWorkspaceCommand('java.project.getClasspaths', [item.uri, { scope: 'test' }]); tests = [...found?.classpaths ?? [], ...found?.modulepaths ?? []].filter(file => typeof file === 'string' && path.isAbsolute(file)); } catch { /* Only what the main sources see is known. */ }
-      for (const file of tests) if (!own(file)) use([...byId.values()].find(other => other.outputs.some(output => same(output, file))), true);
-      item.classpath = unique([...paths, ...tests]).filter(file => !own(file));
-    }
-    // Without the engine the source folders of the project are all there is.
-    if (!byId.size) for (const [id, test] of [['production', false], ['test', true]]) for (const root of (await execute('rocketbrain.project.findScope', { id }))?.folders ?? []) firstAbove([...modules.values()], root, item => item.folder)?.sources.push({ path: root, test, generated: false });
-    const usual = sdks.find(item => java.projectSdks.current?.() && same(item.path, java.projectSdks.current()))?.name; for (const item of modules.values()) item.sdk ??= usual ?? 'JDK';
-    return [...modules.values()];
-  }
-  const moduleOf = (modules, file) => firstAbove(modules, file, item => item.folder);
-  const rootOf = (modules, file) => firstAbove(modules.flatMap(item => item.sources), file, item => item.path);
-
-  // The files of a scope. Sources are taken from their folders, so a package may be called "build".
-  async function allFiles(modules) {
-    const roots = modules.flatMap(item => item.sources.map(root => root.path)), find = async (folder, pattern, skip, most) => (await vscode.workspace.findFiles(new vscode.RelativePattern(vscode.Uri.file(folder), pattern), skip, most)).filter(local).map(uri => uri.fsPath);
-    const found = await Promise.all([...unique(roots).map(root => find(root, '**/*.java', null)), ...folders().map(({ folder }) => find(folder, '**/*', SKIPPED, MOST_OTHERS))]);
-    return unique(found.flat()).sort((a, b) => a.localeCompare(b));
-  }
-  async function filesOf(scope, tests, modules) {
-    if (scope.kind === 'file' || scope.kind === 'files') return (scope.files ?? [scope.path]).filter(file => fs.existsSync(file));
-    const all = await allFiles(modules), inside = found => found.files ? (names => all.filter(file => names.has(key(file))))(new Set(found.files.map(key))) : found.folders ? all.filter(file => found.folders.some(folder => contained(folder, file))) : all;
-    let files = all;
-    if (scope.kind === 'module') files = all.filter(file => moduleOf(modules, file)?.name === scope.name);
-    else if (scope.kind === 'directory') files = inside({ folders: [scope.path] });
-    else if (scope.kind === 'changes') files = inside(await execute('rocketbrain.project.findScope', { id: 'changes' }) ?? {});
-    else if (scope.kind === 'scope') {
-      const found = await execute('rocketbrain.project.findScope', { id: scope.id }) ?? {}; files = inside(found);
-      if (found.filter) { files = []; for (let at = 0; at < all.length; at += MOST_ASKED) files.push(...await execute('rocketbrain.project.findScope', { id: scope.id, files: all.slice(at, at + MOST_ASKED) }) ?? []); }
-    }
-    return tests === false ? files.filter(file => rootOf(modules, file)?.test !== true) : files;
-  }
-
   // A row of the trees for a file of the project, and for a class of a library.
   function fileNode(facts, modules, file) {
     return facts.node(key(file), () => {
@@ -213,15 +152,8 @@ function registerDependencyAnalysis(context, vscode, { java, output, read = read
     return { id: `dependencies-${id}`, title: '', caption: '', name: '', where: '', heading, places, actions: [], ...more ? { more } : {} };
   }
 
-  // What the window of the scope shows: the project, the module and the place the command was used at.
-  async function describe(kind, file) {
-    const modules = await execute('rocketbrain.project.findModules') ?? [], module = file && moduleOf(modules, file), stat = file && fs.statSync(file, { throwIfNoEntry: false }), isModule = module && same(module.folder, file);
-    let changes = false; if (kind !== 'cyclic' && kind !== 'modules') for (const { folder } of folders()) { try { const repository = await git.inspectRepository(folder, folder); changes ||= Boolean(repository && (await git.observeChanges(repository, { localOnly: true })).changes.length); } catch { /* No repository. */ } }
-    const scopes = kind === 'cyclic' || kind === 'modules' ? [] : await execute('rocketbrain.project.findScopes', { usages: true }) ?? [];
-    return { kind, project: projectName(), ...module ? { module: module.name } : {}, ...stat && !isModule ? { place: { kind: stat.isDirectory() ? 'directory' : 'file', path: written(file), label: shown(file) } } : {}, ...changes ? { changes } : {}, ...scopes.length ? { scopes } : {} };
-  }
-  const titled = (kind, scope) => `${TITLES[kind]} ${{ project: `Project '${projectName()}'`, module: `Module '${scope.name}'`, directory: `Directory '${scope.label}'`, file: `File '${scope.label}'`, changes: 'Uncommitted Files', scope: `Scope '${scope.label}'` }[scope.kind] ?? scope.label}`;
-  const fileAt = (item, items) => { const row = item?.resourceUri ? item : Array.isArray(items) && items[0]?.resourceUri ? items[0] : undefined, uri = row?.resourceUri ?? (typeof item === 'string' ? vscode.Uri.parse(item) : item?.scheme ? item : vscode.window.activeTextEditor?.document.uri); return local(uri) && moduleOf(folders(), uri.fsPath) ? uri.fsPath : undefined; };
+  const describe = async (kind, file) => { const asks = kind !== 'cyclic' && kind !== 'modules'; return { kind, ...await sources.describe(file, { changes: asks, scopes: asks }) }; };
+  const titled = (kind, scope) => `${TITLES[kind]} ${inWords(scope)}`;
   const start = kind => async (item, items) => {
     trusted(); const asked = await describe(kind, fileAt(item, items)), answer = await execute(ASK, asked); if (!answer?.scope) return undefined;
     if (kind === 'modules') { const modules = moduleLinks((await readModules()).map(({ name, folder, uses }) => ({ name, folder, uses: uses.map(({ name: own, test }) => ({ name: own, test })) }))); await execute(MODULES, { project: projectName(), title: answer.scope.kind === 'module' ? `Module '${answer.scope.name}'` : `Project '${projectName()}'`, modules, ...answer.scope.kind === 'module' ? { only: answer.scope.name } : {} }); return true; }

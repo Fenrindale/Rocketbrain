@@ -20,7 +20,7 @@ import { ISearchService } from '../services/search/common/search.js';
 import type { IFileMatch, IFolderQuery, IPatternInfo, ISearchConfiguration, ITextQuery } from '../services/search/common/search.js';
 import { createFindWindow, findDirectoryProblem, findWindowLimit, findWindowStorageKey, readFindView, showFindNothing, showFindPopup } from './rocketbrainFindWindow.js';
 import { isTypeMigration } from './rocketbrainTypeMigration.js';
-import type { FindAnswer, FindEdit, FindFilter, FindGroup, FindHost, FindNothing, FindOwner, FindPlace, FindQuery, FindRange, FindScope, FindStart, FindUsages } from './rocketbrainFindWindow.js';
+import type { FindAnswer, FindEdit, FindFilter, FindGroup, FindHost, FindNothing, FindOwner, FindPlace, FindPreviewPlace, FindQuery, FindRange, FindScope, FindStart, FindUsages } from './rocketbrainFindWindow.js';
 import { showGitConfirm } from './rocketbrainGitDialogs.js';
 import type { RecordedMenuEntry } from './rocketbrainToolWindowLayouts.js';
 
@@ -98,6 +98,7 @@ export function connectFind(workbench: FindWorkbench) {
 	const say = (error: unknown) => { const text = error instanceof Error ? error.message : String(error); if (text && text !== 'Canceled') workbench.prompt(3, text, []); };
 
 	// Runs once, with the services of the workbench.
+	let previewOf: FindHost['preview'] | undefined;
 	const start = (accessor: ServicesAccessor) => {
 		if (window) return;
 		const searching = accessor.get(ISearchService), settings = accessor.get(IConfigurationService), workspace = accessor.get(IWorkspaceContextService), texts = accessor.get(ITextModelService), models = accessor.get(IModelService), files = accessor.get(IFileService), editors = accessor.get(IEditorService), codeEditors = accessor.get(ICodeEditorService), bulk = accessor.get(IBulkEditService), pick = accessor.get(IFileDialogService), make = accessor.get(IInstantiationService);
@@ -189,19 +190,25 @@ export function connectFind(workbench: FindWorkbench) {
 			search: async (query, limit, stop) => { const answer = await search(query, limit, stop); return answer; }, fill, replace,
 			preview: box => {
 				let editor: CodeEditorWidget | undefined, held: { uri: string; dispose(): void } | undefined, turn = 0, gone = false;
-				const marks = (place: FindPlace, all: readonly FindPlace[]) => { const range = (item: FindPlace) => ({ startLineNumber: item.line, startColumn: item.column, endLineNumber: item.endLine, endColumn: item.endColumn }); decorations?.clear(); decorations = editor!.createDecorationsCollection(all.map(item => ({ range: range(item), options: { description: 'rocketbrain-find', className: item === place || item.line === place.line && item.column === place.column ? 'rb-fd-here' : 'rb-fd-there' } }))); editor!.setPosition({ lineNumber: place.line, column: place.column }); editor!.revealRangeInCenter(range(place)); tell(place); };
+				const marks = (place: FindPreviewPlace, all: readonly FindPreviewPlace[], around?: number) => { const range = (item: FindPreviewPlace) => ({ startLineNumber: item.line, startColumn: item.column, endLineNumber: item.endLine, endColumn: item.endColumn }); decorations?.clear(); decorations = editor!.createDecorationsCollection(all.map(item => ({ range: range(item), options: { description: 'rocketbrain-find', className: item === place || item.line === place.line && item.column === place.column ? 'rb-fd-here' : 'rb-fd-there' } }))); editor!.setPosition({ lineNumber: place.line, column: place.column }); apart(all, around); editor!.revealRangeInCenter(range(place)); tell(place); };
+				// The lines between the places are left out, with a wave where they were.
+				let waves: string[] = []; const apart = (all: readonly FindPreviewPlace[], around?: number) => {
+					const last = editor!.getModel()?.getLineCount() ?? 0, hidden: { startLineNumber: number; startColumn: number; endLineNumber: number; endColumn: number }[] = []; let next = 1;
+					if (around !== undefined) { for (const item of [...all].sort((a, b) => a.line - b.line)) { const from = Math.max(1, item.line - around); if (from > next) hidden.push({ startLineNumber: next, startColumn: 1, endLineNumber: from - 1, endColumn: 1 }); next = Math.max(next, Math.min(last, item.endLine + around) + 1); } if (next <= last) hidden.push({ startLineNumber: next, startColumn: 1, endLineNumber: last, endColumn: 1 }); }
+					editor!.setHiddenAreas(hidden); editor!.changeViewZones(zones => { for (const id of waves) zones.removeZone(id); waves = hidden.filter(area => area.startLineNumber > 1 && area.endLineNumber < last).map(area => { const domNode = box.ownerDocument.createElement('div'); domNode.className = 'rb-ir-gap'; return zones.addZone({ afterLineNumber: area.startLineNumber - 1, heightInPx: 12, domNode, showInHiddenAreas: true }); }); });
+				};
 				// What is said about a place stands below it, as a balloon.
 				let said: IContentWidget | undefined; const quiet = () => { if (said) editor?.removeContentWidget(said); said = undefined; };
-				const tell = (place: FindPlace) => { quiet(); if (!place.note) return; const balloon = box.ownerDocument.createElement('div'); balloon.className = 'rb-fw-why'; balloon.textContent = place.note; balloon.setAttribute('role', 'note'); const own = said = { allowEditorOverflow: true, getId: () => 'rocketbrain.find.why', getDomNode: () => balloon, getPosition: () => ({ position: { lineNumber: place.line, column: place.column }, preference: [2 /* below */, 1 /* above */] }) }; editor!.addContentWidget(own); };
+				const tell = (place: FindPreviewPlace) => { quiet(); if (!place.note) return; const balloon = box.ownerDocument.createElement('div'); balloon.className = 'rb-fw-why'; balloon.textContent = place.note; balloon.setAttribute('role', 'note'); const own = said = { allowEditorOverflow: true, getId: () => 'rocketbrain.find.why', getDomNode: () => balloon, getPosition: () => ({ position: { lineNumber: place.line, column: place.column }, preference: [2 /* below */, 1 /* above */] }) }; editor!.addContentWidget(own); };
 				let decorations: ReturnType<CodeEditorWidget['createDecorationsCollection']> | undefined;
 				return {
-					show: (place, all) => {
+					show: (place, all, around) => {
 						const own = ++turn; if (!place) { quiet(); decorations?.clear(); editor?.setModel(null); held?.dispose(); held = undefined; return; }
-						if (held?.uri === place.uri) { marks(place, all); return; }
+						if (held?.uri === place.uri) { marks(place, all, around); return; }
 						void texts.createModelReference(URI.parse(place.uri)).then(found => {
 							if (gone || own !== turn) { found.dispose(); return; }
 							editor ??= make.createInstance(CodeEditorWidget, box, { minimap: { enabled: false }, scrollBeyondLastLine: false, automaticLayout: true, lineNumbersMinChars: 4, folding: false, codeLens: false, inlayHints: { enabled: 'off' }, overviewRulerLanes: 0, stickyScroll: { enabled: false }, fixedOverflowWidgets: true }, {});
-							quiet(); decorations?.clear(); editor.setModel(found.object.textEditorModel); held?.dispose(); held = { uri: place.uri, dispose: () => found.dispose() }; marks(place, all);
+							quiet(); decorations?.clear(); editor.setModel(found.object.textEditorModel); held?.dispose(); held = { uri: place.uri, dispose: () => found.dispose() }; waves = []; marks(place, all, around);
 						}).catch(() => { if (!gone && own === turn) { editor?.setModel(null); held?.dispose(); held = undefined; } });
 					},
 					dispose: () => { gone = true; quiet(); decorations?.clear(); editor?.setModel(null); editor?.dispose(); held?.dispose(); held = undefined; },
@@ -228,7 +235,7 @@ export function connectFind(workbench: FindWorkbench) {
 			limit: () => { const value = settings.getValue<number>('rocketbrain.workbench.findPreviewMaxResults'); return Number.isInteger(value) && value >= 1 && value <= 10000 ? value : 100; },
 			readState: () => workbench.read(findWindowStorageKey), writeState: value => workbench.write(findWindowStorageKey, value),
 		};
-		const made = window = createFindWindow(host, view, asked => popup(asked));
+		const made = window = createFindWindow(host, view, asked => popup(asked)); previewOf = host.preview;
 		// The files of the last results, for the scope Files in previous search result.
 		const show = async (query: FindQuery, newTab: boolean) => { await made.show(query, newTab); }, inner = host.search;
 		host.search = async (query, limit, stop) => { const answer = await inner(query, limit, stop); if (limit === findWindowLimit && !(query.kind === 'scope' && query.scope === 'previous') && !stop.aborted) previous = [...new Set(answer.places.map(place => URI.parse(place.uri).fsPath))]; return answer; };
@@ -267,6 +274,8 @@ export function connectFind(workbench: FindWorkbench) {
 		get filled() { return window?.filled === true; },
 		// The usages that the Dependency Viewer shows below its trees.
 		part: (usages: FindUsages) => window?.part(usages),
+		// The same preview beside the results of an inspection.
+		preview: (box: HTMLElement) => previewOf?.(box) ?? { show: () => undefined, dispose: () => undefined },
 		// Runs whenever the tool window headers are drawn.
 		update(button: HTMLButtonElement, shown: boolean) { if (!window) return; window.header(button, shown); if (shown) window.attach(workbench.pane()?.querySelector<HTMLElement>(':scope > .pane-body') ?? undefined); },
 		dispose() { closePopup?.close(); for (const drop of drops.splice(0)) drop(); window?.dispose(); window = undefined; },

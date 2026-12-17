@@ -102,7 +102,7 @@ async function activate(context) {
   if (desktop) context.subscriptions.push(require('./java/cache-recovery-vscode')
     .registerCacheRecovery(context, vscode, { java, getMode: () => workspaceMode }));
   const javaTools = require('./java/independent-tools-vscode').registerIndependentJavaTools(context, vscode,
-    { java, desktop, backgroundTasks, getMode: () => workspaceMode });
+    { java, desktop, backgroundTasks, inspections, getMode: () => workspaceMode });
   const { temporaryRuns: temporaryJavaRuns, fx: javaFx,
     inspections: javaInspections, sourceAnalysis: javaSourceAnalysis,
     jvmDiagnostics, navigation: javaNavigation, editing: javaEditing,

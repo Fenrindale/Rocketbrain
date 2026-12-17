@@ -101,6 +101,7 @@ import { connectCoverage } from './rocketbrainCoverageConnect.js';
 import { connectHttp } from './rocketbrainHttpConnect.js';
 import { connectMarkup } from './rocketbrainMarkupConnect.js';
 import { connectDependencies } from './rocketbrainDependencyConnect.js';
+import { connectInspections } from './rocketbrainInspectionConnect.js';
 import type { BalloonText } from './rocketbrainIdeWindows.js';
 import { connectRefactoring } from './rocketbrainRefactoring.js';
 import { connectLiveTemplates } from './rocketbrainLiveTemplates.js';
@@ -2589,7 +2590,7 @@ class RocketbrainWorkbench {
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.showSelectedChange', () => this.showSelectedChange()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.resolveGitConflicts', accessor =>
 			this.openGitConflicts(accessor.get(ISCMService))));
-		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.settingsDialog', (accessor, options?: { page?: string; settingKey?: string; scope?: 'newProjects'; actionGroup?: string }) =>
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.settingsDialog', (accessor, options?: { page?: string; settingKey?: string; scope?: 'newProjects'; actionGroup?: string; inspection?: string }) =>
 			this.openSettingsDialog(accessor.get(IConfigurationService), accessor.get(IExtensionsWorkbenchService),
 				accessor.get(IExtensionGalleryService), accessor.get(IWorkbenchExtensionEnablementService),
 				accessor.get(IFileDialogService), accessor.get(IKeybindingService),
@@ -2798,6 +2799,10 @@ class RocketbrainWorkbench {
 		this.disposables.add(this.marking);
 		this.depending = connectDependencies({ ...shared, dialogs: panes(), folder, part: usages => this.finding.part(usages), editor: () => this.editors.activeEditorPane?.focus(), viewer: toolHost('Dependency Viewer', dependencyContainer, 'rocketbrain.dependencies'), modules: toolHost('Module Dependencies', moduleContainer, 'rocketbrain.moduleDependencies', true) });
 		this.disposables.add(this.depending);
+		this.inspecting = connectInspections({ ...shared, dialogs: panes(), editor: () => this.editors.activeEditorPane?.focus(), preview: box => this.finding.preview(box), changed: () => this.updateToolWindowHeaders(),
+			show: async () => { const tool = this.javaToolActions.find(action => action.label === 'Problems'); if (!tool?.pressed?.()) await tool?.open?.(); this.updateToolButtons(); this.updateToolWindowHeaders(); setTimeout(() => this.updateToolWindowHeaders(), 300); },
+			open: (place, stay) => this.editors.openEditor({ resource: URI.parse(place.uri), options: { selection: { startLineNumber: place.line, startColumn: place.column }, preserveFocus: stay, pinned: true } } as Parameters<IEditorService['openEditor']>[0]) });
+		this.disposables.add(this.inspecting);
 		const macroSign = { entry: undefined as { dispose(): void } | undefined };
 		this.disposables.add(connectMacros({ ...shared, dialogs: panes(), say: (severity, message) => void this.notifications.notify({ severity, message }),
 			// The sign stands after the encoding. A click stops the recording.
@@ -7206,6 +7211,7 @@ class RocketbrainWorkbench {
 	private requests?: ReturnType<typeof connectHttp>; // The HTTP Client over its files (rocketbrainHttpConnect.ts).
 	private covering!: ReturnType<typeof connectCoverage>; // Run with Coverage (rocketbrainCoverageConnect.ts).
 	private hierarchies!: ReturnType<typeof connectHierarchy>; // The Hierarchy tool window (rocketbrainHierarchyWindow.ts).
+	private inspecting!: ReturnType<typeof connectInspections>; // The results of Inspect Code… in Problems (rocketbrainInspectionConnect.ts).
 	private depending!: ReturnType<typeof connectDependencies>; // Dependency Viewer and Module Dependencies (rocketbrainDependencyConnect.ts).
 	private marking!: ReturnType<typeof connectMarkup>; // Messages, Evaluate JSONPath and the windows for XML (rocketbrainMarkupConnect.ts).
 	private usedToolsContext!: IContextKey<string>;
@@ -9842,7 +9848,7 @@ class RocketbrainWorkbench {
 			action(buildMenu, '1_build', 2, 'rocketbrain.desktop.buildArtifactsDialog', 'Build Artifacts…');
 			action(buildMenu, '2_sync', 0, 'rocketbrain.java.workbench.resync', 'Synchronize Project');
 			action(buildMenu, '2_sync', 1, 'rocketbrain.java.workbench.tasks', 'Build Tasks…');
-			action(toolsMenu, '1_analysis', 0, 'rocketbrain.java.inspectProject', 'Inspect Code…');
+			action(toolsMenu, '1_analysis', 0, 'rocketbrain.java.inspectCode', 'Inspect Code…');
 		} else {
 			action(codeMenu, '1_format', 0, 'rocketbrain.sql.format', 'Reformat Code');
 			action(codeMenu, '2_generate', 0, 'rocketbrain.database.generateFromCodeMenu', 'Generate…');
@@ -14751,7 +14757,7 @@ class RocketbrainWorkbench {
 	private async openSettingsDialog(configuration: IConfigurationService, extensions: IExtensionsWorkbenchService,
 		gallery: IExtensionGalleryService, enablement: IWorkbenchExtensionEnablementService,
 		fileDialog: IFileDialogService, keybindings: IKeybindingService,
-		keybindingEditing: IKeybindingEditingService, options: { page?: string; settingKey?: string; scope?: 'newProjects'; actionGroup?: string } = {}): Promise<void> {
+		keybindingEditing: IKeybindingEditingService, options: { page?: string; settingKey?: string; scope?: 'newProjects'; actionGroup?: string; inspection?: string } = {}): Promise<void> {
 		if (this.closeDialog || this.disposed) return;
 		const document = this.root.ownerDocument;
 		const window = document.defaultView!;
@@ -15772,7 +15778,7 @@ class RocketbrainWorkbench {
 			save: paths => this.workspaceTrust.setTrustedUris(paths.map(item => /^[a-z][a-z0-9+.-]+:\/\//i.test(item) ? URI.parse(item) : URI.file(item))),
 			update: () => updateFooter() });
 		const intentionsPage = createIntentionsPage(this, { content, java: this.currentMode() === 'java', value: stagedValue, stage: stageValue });
-		const inspectionsPage = createInspectionsPage(this, { content, layer: () => this.root, update: () => updateFooter(),
+		const inspectionsPage = createInspectionsPage(this, { content, first: options.inspection, layer: () => this.root, update: () => updateFooter(),
 			run: (command, ...args) => this.commands.executeCommand(command, ...args),
 			menu: (point, label, entries) => { this.closeToolWindowMenu?.(); this.closeToolWindowMenu = showRecordedMenu(this.root, point, label, entries); },
 			open: page => openPage(page === 'scopes' ? 'Appearance & Behavior > Scopes' : 'Editor > Color Scheme > General') });
@@ -18413,7 +18419,7 @@ class RocketbrainWorkbench {
 				menu: (anchor, items) => { const box = anchor.getBoundingClientRect(); this.showHomeRecentMenu({ x: box.left, y: box.bottom + 2 }, items, anchor); } });
 			updateProblemsHeader(button, part === Parts.PANEL_PART && target?.label === 'Problems'
 				? this.views.getActiveViewWithId?.('workbench.panel.markers.view') as unknown as ProblemsViewLike | null ?? undefined : undefined,
-				{ run: id => this.commands.executeCommand(id), mode: this.currentMode() });
+				{ run: id => this.commands.executeCommand(id), mode: this.currentMode(), ...this.inspecting ? { extra: this.inspecting.extra } : {} });
 			updateTodoHeader(button, part === Parts.PANEL_PART && target?.id === todoContainer, this.context.getContextKeyValue('rocketbrain.todo.tab'),
 				(id, ...args) => this.commands.executeCommand(id, ...args));
 			this.git?.update(button, target?.id === gitLogContainer);

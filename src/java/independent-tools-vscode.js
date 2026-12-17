@@ -4,7 +4,7 @@
 // Keep them ahead of project database loading so a broken data-source record
 // cannot also remove Run, Debug, Test, navigation, and Spring entry points.
 const registrations = new WeakMap();
-function registerIndependentJavaTools(context, vscode, { java, desktop, backgroundTasks,
+function registerIndependentJavaTools(context, vscode, { java, desktop, backgroundTasks, inspections: codeInspections,
   getMode = () => undefined } = {}) {
   if (registrations.has(context)) return registrations.get(context);
   const failures = [];
@@ -22,6 +22,7 @@ function registerIndependentJavaTools(context, vscode, { java, desktop, backgrou
   const coverage = desktop && register('Coverage', () => require('./coverage-vscode')
     .registerCoverage(vscode, { context, java }));
   if (desktop) register('Java dependency analysis', () => require('./dependency-analysis').registerDependencyAnalysis(context, vscode, { java }));
+  if (desktop && codeInspections) register('Code inspection', () => require('../inspections/inspect-code').registerInspectCode(context, vscode, { java, inspections: codeInspections }));
   const debugWindow = desktop && register('Run and Debug windows', () => require('./debug-window')
     .registerJavaDebugWindow(vscode, { java, workbench: java.workbench, debugTools: java.debug, runs: () => runs }));
 

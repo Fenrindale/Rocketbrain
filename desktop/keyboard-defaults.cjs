@@ -363,7 +363,7 @@ const newBindings = [
   ['ctrl+alt+shift+c', 'rocketbrain.project.copyReference', javaWorkspace + ' && !inQuickInput && listFocus && !editorTextFocus && focusedView == rocketbrain.project'],
   ['ctrl+alt+shift+c', 'rocketbrain.desktop.copySelectedFileReference',
     databaseWorkspace + ' && filesExplorerFocus && foldersViewVisible && listFocus && !inputFocus'],
-  ['ctrl+alt+shift+i', 'rocketbrain.java.runInspectionByName', javaWorkspace + ' && !inQuickInput'],
+  ['ctrl+alt+shift+i', 'rocketbrain.java.runInspection', javaWorkspace + ' && !inQuickInput'],
   ['ctrl+alt+shift+i', 'rocketbrain.sql.runInspectionByName', databaseWorkspace + ' && !inQuickInput && isWorkspaceTrusted'],
   ['alt+f1', 'rocketbrain.project.selectIn', editor + javaModeFile],
   ['alt+f1', 'rocketbrain.database.selectIn', editor + ' && ' + databaseMode + ' && isWorkspaceTrusted && (editorLangId == sql || resourceScheme == file)'],

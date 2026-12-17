@@ -27,7 +27,9 @@ export interface FindOwner { name: string; kind: string; access?: string }
 export interface FindAnswer { places: FindPlace[]; more: boolean; skipped?: boolean }
 export interface FindGroup { module?: string; package?: string; test?: boolean; generated?: boolean }
 export interface FindScope { id: string; label: string; off?: boolean; group?: string }
-export interface FindPreview { show(place: FindPlace | undefined, places: readonly FindPlace[]): void; dispose(): void }
+export type FindPreviewPlace = FindRange & { note?: string };
+// around: only this many lines on each side of the places are shown.
+export interface FindPreview { show(place: FindPreviewPlace | undefined, places: readonly FindPreviewPlace[], around?: number): void; dispose(): void }
 // What Find Usages found, for the same window. run: the command that searches again.
 // A button below the usages. again: it asks for the usages once more, as the gear does.
 // keep: the tab stays open when the button is pressed.
@@ -71,7 +73,7 @@ export interface FindEdit extends FindRange { text: string }
 
 export const findWindowStorageKey = 'rocketbrain.workbench.find.v1';
 export const findWindowLimit = 5000;
-const findMasks = { java: ['*.java', '*.properties', '*.jsp', '*.xml', '*.html', '*.css'], database: ['*.sql', '*.tpb', '*.tps', '*.fnc', '*.prc', '*.trg', '*.vw', '*.pkb', '*.pck', '*.pks', '*.ddl', '*.pls'] };
+export const findMasks = { java: ['*.java', '*.properties', '*.jsp', '*.xml', '*.html', '*.css'], database: ['*.sql', '*.tpb', '*.tps', '*.fnc', '*.prc', '*.trg', '*.vw', '*.pkb', '*.pck', '*.pks', '*.ddl', '*.pls'] };
 const findFilters: readonly (readonly [FindFilter, string])[] = [['anywhere', 'Anywhere'], ['comments', 'In Comments'], ['strings', 'In String Literals'], ['exceptComments', 'Except Comments'], ['exceptStrings', 'Except String Literals'], ['exceptBoth', 'Except Comments and String Literals']];
 
 export interface FindGrouping { directory: boolean; module: boolean; package: boolean; test: boolean; type: boolean; merge: boolean }

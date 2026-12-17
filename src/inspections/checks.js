@@ -5,9 +5,14 @@
 //   java      the Java engine's problem numbers, under the compiler option that switches them on
 //   script    the numbers of the JavaScript and TypeScript service; imports: the same number on an import belongs to another row
 //   css, json, markdown, sql, own: the codes those checks give
+//   inspector  Rocketbrain's own Java inspector, which runs over the sources of a scope
 // An inspection that is not here has no check and keeps the mark the original shows.
 
+const { PROJECT_CHECKS } = require('./project-checks');
+
 const CHECKS = Object.freeze({
+  // Those of the Java inspector (project-checks.js). Some inspections below get problems from it too.
+  ...Object.fromEntries(Object.entries(PROJECT_CHECKS).map(([id, help]) => [id, { help, inspector: true }])),
   // Java › Declaration redundancy, Imports, Verbose or redundant code constructs
   UNUSED_IMPORT: { help: 'Reports imports that the file does not need.', java: { unusedImport: [268435844] } },
   unused: { help: 'Reports local variables, parameters, type parameters and private members that nothing uses.',

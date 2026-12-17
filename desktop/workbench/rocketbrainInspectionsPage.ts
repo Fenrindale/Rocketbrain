@@ -28,6 +28,8 @@ export interface InspectionsContext {
 	// The pages "Edit Scopes…" and "Edit Highlighting…" lead to.
 	open(page: 'scopes' | 'colors'): void;
 	update(): void;
+	// The inspection to show when the page opens.
+	readonly first?: string;
 }
 export interface InspectionNode {
 	readonly id: string; readonly label: string; readonly depth: number; readonly parent?: InspectionNode; readonly children: InspectionNode[]; readonly row?: InspectionRow;
@@ -146,7 +148,7 @@ export function createInspectionsPage(host: any, ctx: InspectionsContext) {
 	const rowHeight = 21;
 	let state: InspectionState | undefined, saved = '', problem = '', loading: Promise<void> | undefined, profiles: InspectionProfile[] = [], current = '';
 	let filter = noInspectionFilter(), selected: string | undefined, scroll = 0, sideScroll = 0, made = 0, closeChild: (() => void) | undefined;
-	let naming: { text: string; hint?: string; done(value: string): void } | undefined;
+	let naming: { text: string; hint?: string; done(value: string): void } | undefined, first = ctx.first;
 	const open = new Set<string>();
 	const profile = () => profiles.find(item => item.key === current) ?? profiles[0];
 	const live = (row: InspectionRow) => Object.hasOwn(state!.checks, row.id);
@@ -564,7 +566,9 @@ export function createInspectionsPage(host: any, ctx: InspectionsContext) {
 		tree.addEventListener('scroll', () => { scroll = tree.scrollTop; draw(); });
 		const later = element('label', 'rb-insp-later'), box = element('input', 'rb-postfix-box'); box.type = 'checkbox'; box.disabled = true; later.append(box, element('span', '', 'Disable new inspections by default'));
 		body.append(tree, side); root.append(head, bar, body, later);
-		build(); tree.scrollTop = scroll; draw(); showSide();
+		const wanted = first && at.rows.find(row => row.id === first); first = undefined;
+		if (wanted) { const parts = wanted.group.split(' > '); parts.forEach((_, index) => open.add(parts.slice(0, index + 1).join(' > '))); selected = `${wanted.group}\n${wanted.id}`; }
+		build(); tree.scrollTop = scroll; draw(); if (wanted) { reveal(visible.findIndex(node => node.id === selected)); draw(); } showSide();
 	}
 	return page;
 }

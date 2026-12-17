@@ -247,8 +247,13 @@ interface ProblemsTreeLike {
 	onDidScroll?: TerminalListener;
 	onDidChangeFocus?: TerminalListener;
 }
-type ProblemsActions = { run(id: string): unknown; mode?: 'java' | 'database' };
-interface ProblemsHeaderState { view: ProblemsViewLike; tabs: HTMLElement; toolbar: HTMLElement; search?: { dispose(): void }; dispose(): void }
+// The tabs that other parts put after Project Errors, with what they show in place of the tree.
+export interface ProblemsExtra {
+	list(): readonly { id: string; title: string }[]; active(): string | undefined; select(id?: string): void; close(id: string): void;
+	onDidChange(listener: () => void): { dispose(): void }; attach(element: HTMLElement | undefined): void;
+}
+type ProblemsActions = { run(id: string): unknown; mode?: 'java' | 'database'; extra?: ProblemsExtra };
+interface ProblemsHeaderState { view: ProblemsViewLike; extra?: ProblemsExtra; tabs: HTMLElement; toolbar: HTMLElement; search?: { dispose(): void }; dispose(): void }
 const problemsHeaderState = new WeakMap<HTMLButtonElement, ProblemsHeaderState>();
 // The File tab's Warning and Weak Warning marks, kept while Project Errors shows errors alone.
 const problemsFileSeverities = new WeakMap<object, { warnings: boolean; infos: boolean }>();
@@ -258,7 +263,8 @@ export function updateProblemsHeader(options: HTMLButtonElement, view: ProblemsV
 	const title = options.parentElement;
 	const filters = view?.filters;
 	let state = problemsHeaderState.get(options);
-	if (state && (state.view !== view || !filters || !title)) {
+	// The window can be open before the other parts are ready.
+	if (state && (state.view !== view || !filters || !title || state.extra !== actions?.extra)) {
 		state.dispose();
 		problemsHeaderState.delete(options);
 		state = undefined;
@@ -282,12 +288,13 @@ export function updateProblemsHeader(options: HTMLButtonElement, view: ProblemsV
 		const listeners = [filters.onDidChange(render)];
 		if (view.markerService) listeners.push(view.markerService.onMarkerChanged(render));
 		if (view.editorService) listeners.push(view.editorService.onDidActiveEditorChange(render));
+		const extra = actions?.extra; if (extra) listeners.push(extra.onDidChange(render));
 		// Code OSS follows the open file only while Problems is visible. A file opened while it was hidden is read again when it
 		// shows, so the File tab lists the open file's problems as the originals do.
 		const followEditor = () => { view.setCurrentActiveEditor?.(); if (filters.activeFile) view.refreshPanel?.(); };
 		if (view.onDidChangeVisibility) listeners.push(view.onDidChangeVisibility(visible => { if (visible) followEditor(); }));
 		followEditor();
-		state = { view, tabs, toolbar, dispose: () => {
+		state = { view, tabs, toolbar, ...extra ? { extra } : {}, dispose: () => {
 			for (const listener of listeners) listener.dispose();
 			state?.search?.dispose();
 			tabs.remove();
@@ -311,6 +318,7 @@ export function updateProblemsHeader(options: HTMLButtonElement, view: ProblemsV
 		selected();
 		state.search = { dispose: () => { search.dispose(); focus?.dispose(); } };
 	}
+	state.extra?.attach(view.element);
 	renderProblemsTabs(options);
 }
 
@@ -362,10 +370,10 @@ function renderProblemsTabs(options: HTMLButtonElement): void {
 	const state = problemsHeaderState.get(options);
 	const filters = state?.view.filters;
 	if (!state || !filters) return;
-	const { tabs, view } = state;
+	const { tabs, view, extra } = state, open = extra?.active();
 	const resource = view.editorService?.activeEditor?.resource;
 	const count = resource ? view.markerService?.read({ resource }).length ?? 0 : 0;
-	const selected: ProblemsTab = filters.activeFile ? 'file' : 'errors';
+	const selected: ProblemsTab | undefined = open !== undefined ? undefined : filters.activeFile ? 'file' : 'errors';
 	tabs.replaceChildren(...([['file', 'File'], ['errors', 'Project Errors']] as const).map(([tab, text]) => {
 		const element = tabs.ownerDocument.createElement('div');
 		element.className = selected === tab ? 'rb-problems-tab rb-selected' : 'rb-problems-tab';
@@ -380,8 +388,14 @@ function renderProblemsTabs(options: HTMLButtonElement): void {
 			element.append(number);
 		}
 		element.setAttribute('aria-label', tab === 'file' && count ? `${text} ${count}` : text);
-		element.addEventListener('click', () => { if (selected !== tab) showProblems(view, tab); renderProblemsTabs(options); });
+		element.addEventListener('click', () => { if (open !== undefined) extra?.select(); if (selected !== tab) showProblems(view, tab); renderProblemsTabs(options); });
 		return element;
+	}), ...(extra?.list() ?? []).map(({ id, title }) => {
+		const element = tabs.ownerDocument.createElement('div'), name = tabs.ownerDocument.createElement('span'), close = tabs.ownerDocument.createElement('button');
+		element.className = open === id ? 'rb-problems-tab rb-selected' : 'rb-problems-tab'; element.setAttribute('role', 'tab'); element.setAttribute('aria-selected', String(open === id)); element.setAttribute('aria-label', title); element.title = title;
+		name.className = 'rb-problems-tab-label'; name.textContent = title; close.type = 'button'; close.className = 'rb-terminal-tab-close codicon codicon-close'; close.title = 'Close Tab'; close.setAttribute('aria-label', `Close ${title}`); element.append(name, close);
+		close.addEventListener('click', event => { event.stopPropagation(); extra?.close(id); }); element.addEventListener('mousedown', event => { if (event.button === 1) { event.preventDefault(); extra?.close(id); } });
+		element.addEventListener('click', () => { if (open !== id) extra?.select(id); }); return element;
 	}));
 }
 

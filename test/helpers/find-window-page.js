@@ -33,7 +33,7 @@ const services = { name: 'code-oss', setup(build) {
   build.onResolve({ filter: /^\.\.\/(?:\.\.|contrib|services)\// }, () => ({ path: 'all', namespace: 'code-oss' }));
   build.onLoad({ filter: /.*/, namespace: 'code-oss' }, () => ({ contents, loader: 'js' }));
 } };
-const entry = "export * from './rocketbrainFindConnect'; export * from './rocketbrainFindWindow'; export * from './rocketbrainDependencyWindow'; export * from './rocketbrainDependencyConnect'; export { showRecordedMenu } from './rocketbrainToolWindowLayouts'; export { URI } from '../../base/common/uri.js';";
+const entry = "export * from './rocketbrainFindConnect'; export * from './rocketbrainFindWindow'; export * from './rocketbrainDependencyWindow'; export * from './rocketbrainDependencyConnect'; export * from './rocketbrainInspectionRuns'; export * from './rocketbrainInspectionResults'; export * from './rocketbrainInspectionConnect'; export { updateProblemsHeader } from './rocketbrainFilesHeader'; export { showRecordedMenu } from './rocketbrainToolWindowLayouts'; export { URI } from '../../base/common/uri.js';";
 let bundle;
 async function findBundle(options = {}) {
   const made = async more => (await esbuild.build({ stdin: { contents: entry, resolveDir: workbench, loader: 'ts' }, plugins: [services], bundle: true, write: false, logLevel: 'silent', ...more })).outputFiles[0].text;
@@ -95,7 +95,10 @@ function setUp({ files, mode, state, answers, project, folder }) {
       }
       line.append(text.slice(from)); return line;
     }));
-    return { setModel(next) { shown = next; draw([]); }, createDecorationsCollection(list) { draw(list); return { clear() { draw([]); } }; }, setPosition() {}, revealRangeInCenter() {}, addContentWidget(widget) { const { position } = widget.getPosition(), line = node.children[position.lineNumber - 1], at = line.getBoundingClientRect(), box_ = node.getBoundingClientRect(), one = widget.getDomNode(); Object.assign(one.style, { position: 'absolute', top: `${at.bottom - box_.top + node.scrollTop}px`, left: `${50 + 7 * position.column}px` }); node.append(one); }, removeContentWidget(widget) { widget.getDomNode().remove(); }, dispose() { node.remove(); } };
+    // What is hidden between the places of an inspection, and what stands there instead.
+    const zones = new Map(), areas = { getModel: () => shown && { getLineCount: () => shown.getValue().split('\n').length }, setHiddenAreas(list) { [...node.children].forEach((line, at) => { line.hidden = list.some(area => area.startLineNumber <= at + 1 && at + 1 <= area.endLineNumber); }); },
+      changeViewZones(run) { run({ addZone(zone) { const id = String(zones.size); zones.set(id, zone); zone.domNode.style.height = `${zone.heightInPx}px`; node.children[zone.afterLineNumber - 1].append(zone.domNode); return id; }, removeZone(id) { zones.get(id)?.domNode.remove(); } }); } };
+    return { ...areas, setModel(next) { shown = next; draw([]); }, createDecorationsCollection(list) { draw(list); return { clear() { draw([]); } }; }, setPosition() {}, revealRangeInCenter() {}, addContentWidget(widget) { const { position } = widget.getPosition(), line = node.children[position.lineNumber - 1], at = line.getBoundingClientRect(), box_ = node.getBoundingClientRect(), one = widget.getDomNode(); Object.assign(one.style, { position: 'absolute', top: `${at.bottom - box_.top + node.scrollTop}px`, left: `${50 + 7 * position.column}px` }); node.append(one); }, removeContentWidget(widget) { widget.getDomNode().remove(); }, dispose() { node.remove(); } };
   };
   const missing = () => { throw Error('No such file'); };
   const services = {

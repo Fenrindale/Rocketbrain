@@ -24,7 +24,8 @@ function emptyBlocks(text, { catchComments = true, emptyBodies = true, bodyComme
   tokens.forEach((token, index) => {
     if (token.kind !== 'id' || tokens[index - 1]?.text === '.') return;
     const after = tokens[index + 1]?.text === '(' ? closing.get(index + 1) : undefined;
-    if (token.text === 'catch' && after !== undefined) add('emptyCatch', token, after + 1, catchComments);
+    // A name that says so means that the exception is of no interest.
+    if (token.text === 'catch' && after !== undefined) { if (!/^(?:ignored?|_)$/u.test(tokens[after - 1].text)) add('emptyCatch', token, after + 1, catchComments); }
     else if (token.text === 'finally') add('emptyFinally', token, index + 1, false);
     else if (!emptyBodies) return;
     else if (['if', 'for', 'while'].includes(token.text) && after !== undefined) add('emptyIf', token, after + 1, bodyComments);

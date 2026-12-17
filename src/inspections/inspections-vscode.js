@@ -274,9 +274,9 @@ function registerInspections(context, vscode, { getMode = () => 'intellij', proj
   }
 
   // The names of the scopes each file is in; the workbench asks when the profile has scopes.
-  async function scopesOf(uris) {
+  async function scopesOf(uris, tools = active().tools) {
     if (!Array.isArray(uris) || uris.length > 500 || !scopeSource) return {};
-    const named = scopeSource.named?.() || [], names = [...new Set(Object.values(active().tools).flatMap(tool => tool.scopes.map(scope => scope.name)))];
+    const named = scopeSource.named?.() || [], names = [...new Set(Object.values(tools).flatMap(tool => tool.scopes.map(scope => scope.name)))];
     const ids = names.map(name => [name, SCOPES.find(([own]) => own === name)?.[1] ?? named.find(scope => scope.name === name)?.id]).filter(([, id]) => id);
     const found = await scopeSource.members(ids.map(([, id]) => id), uris);
     return Object.fromEntries(uris.map((uri, index) => [uri, ids.filter(([, id]) => found[index]?.includes(id)).map(([name]) => name)]));
@@ -306,7 +306,19 @@ function registerInspections(context, vscode, { getMode = () => 'intellij', proj
     if (subscription) subscriptions.push(subscription);
   }
   const ready = load().then(next => { loaded = next; }, error => { report(`Inspection profiles: ${error.message}`); }).then(() => { started = true; announce(); });
+  // Inspect Code… runs a profile over a scope: the profiles to choose from, one of them, and an inspection switched off from its results.
+  const keyOf = (item, project) => `${project ? 'project' : 'ide'}:${item.profile.name}`;
+  async function profileList() {
+    await ready; const at = current(loaded);
+    return { current: keyOf(at, at.project), list: [...loaded.project.map(item => ({ key: keyOf(item, true), name: item.profile.name, project: true })), ...loaded.ide.map(item => ({ key: keyOf(item, false), name: item.profile.name, project: false }))] };
+  }
+  const profileOf = key => (loaded.project.find(item => keyOf(item, true) === key) ?? loaded.ide.find(item => keyOf(item, false) === key) ?? current(loaded)).profile;
+  async function turnOff(id) {
+    const now = await state(), list = now.profiles.map(item => item.key !== now.current ? item : { ...item, tools: { ...item.tools, [id]: { ...item.tools[id] ?? (row => ({ level: row.level, highlight: row.highlight }))(now.rows.find(row => row.id === id)), on: false, rest: false, scopes: [] } } });
+    return save({ revision: now.revision, current: now.current, profiles: list });
+  }
   const api = {
+    mode, profileList, profileOf, turnOff, filesInScopes: scopesOf,
     ready, isOn: id => isOn(id), reportsCode: (family, code) => { const id = problems[`${family}:${code}`]; return id !== undefined && isOn(id); }, onDidChange: changed.event, engineSettingsUrl, refresh, scopeNames,
     // The mode decides which inspections there are.
     refreshMode: announce,

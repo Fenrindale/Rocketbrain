@@ -22,15 +22,13 @@ export interface DependencyConnectHost extends Omit<MarkupHost, 'editor'> {
 	readonly part: DependencyHost['part'];
 	readonly viewer: DependencyTool; readonly modules: DependencyTool;
 }
-// The recorded rows of the Project tree for a file. A row without a command of its own takes the one its menu has in that tree.
-const dependencyRowCommands: Record<string, string> = { 'Inspect Code…': 'rocketbrain.java.inspectProject' };
 export function connectDependencies(host: DependencyConnectHost) {
 	const drops: { dispose(): void }[] = [], outer = { root: host.root, run: host.run, menu: host.menu, say: host.say, copy: host.copy, read: host.read, write: host.write, editor: host.editor };
 	const dialogs: GitDialogHost = Object.assign(host.dialogs, { menu: host.menu, pickFile: () => Promise.resolve(undefined), pickFolder: () => Promise.resolve(undefined) });
 	const act: DependencyHost['act'] = request => host.run('rocketbrain.java.dependencies.act', request), editScopes = () => void host.run('rocketbrain.desktop.settingsDialog', { page: 'Appearance & Behavior > Scopes' }).catch(host.say);
 	const rows: DependencyHost['rows'] = (title, uri) => {
 		const spec = intellijContextMenuSpec.find(item => item.place === 'project-file')?.items.find(row => row !== '-' && row.t === title), item = uri === undefined ? undefined : { resourceUri: URI.parse(uri) };
-		const entry = (row: MainMenuSpecRow): RecordedMenuEntry => { if (row === '-') return '-'; const command = row.c ?? dependencyRowCommands[row.t]; return { title: row.t, ...row.k ? { key: row.k } : {}, ...row.s ? { rows: row.s.map(entry) } : command && item ? { run: () => void host.run(command, item).catch(host.say) } : {} }; };
+		const entry = (row: MainMenuSpecRow): RecordedMenuEntry => { if (row === '-') return '-'; const command = row.c; return { title: row.t, ...row.k ? { key: row.k } : {}, ...row.s ? { rows: row.s.map(entry) } : command && item ? { run: () => void host.run(command, item).catch(host.say) } : {} }; };
 		return spec && spec !== '-' ? (spec.s ?? []).map(entry) : [];
 	};
 	let path = '';

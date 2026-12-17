@@ -28,6 +28,8 @@ async function build() {
   fs.writeFileSync(path.join(__dirname,'../src/java/testing/branch-evidence-source.json'),JSON.stringify(branchEvidence));
   fs.writeFileSync(path.join(__dirname,'../src/java/coverage-reader-source.json'),JSON.stringify(fs.readFileSync(path.join(__dirname,'../runtime/java-coverage/CoverageReader.java'),'utf8')));
   fs.writeFileSync(path.join(__dirname,'../src/java/dependency-reader-source.json'),JSON.stringify(fs.readFileSync(path.join(__dirname,'../runtime/java-dependencies/DependencyReader.java'),'utf8')));
+  const inspectorDirectory=path.join(__dirname,'../runtime/java-inspections');
+  fs.writeFileSync(path.join(__dirname,'../src/inspections/java-inspector-sources.json'),JSON.stringify(Object.fromEntries(fs.readdirSync(inspectorDirectory).filter(name=>name.endsWith('.java')).sort().map(name=>[name,fs.readFileSync(path.join(inspectorDirectory,name),'utf8')]))));
   fs.writeFileSync(path.join(__dirname,'../src/markup/markup-check-source.json'),JSON.stringify(fs.readFileSync(path.join(__dirname,'../runtime/java-markup/MarkupCheck.java'),'utf8')));
   const signatureDirectory=path.join(__dirname,'../runtime/java-signature/src/rocketbrain/signature');
   const signatureSources=Object.fromEntries(fs.readdirSync(signatureDirectory).filter(name=>name.endsWith('.java')).sort().map(name=>[name,fs.readFileSync(path.join(signatureDirectory,name),'utf8')]));
