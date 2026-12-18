@@ -69,7 +69,7 @@ import { readHomeRecentGroups } from './rocketbrainHomeRecentGroups.js';
 import type { HomeRecentGroup } from './rocketbrainHomeRecentGroups.js';
 import { homeProjectIconMaxFileBytes, homeProjectIconMaxDataUrlLength, homeProjectIconMaxSaved,
 	homeProjectIconPngPattern, readHomeRecentIcons } from './rocketbrainHomeRecentIcons.js';
-import { readUsedToolWindows, structureFollowsCursorKey, servicesOptionPrefix, structureSingleClickKey, toolWindowBarStateKeys, placeToolWindowButtons, updateToolWindowBarButtons, usedToolWindowsStorageKey, writeUsedToolWindows,
+import { readUsedToolWindows, structureFollowsCursorKey, servicesOptionPrefix, gitCommitOptionPrefix, structureSingleClickKey, toolWindowBarStateKeys, placeToolWindowButtons, updateToolWindowBarButtons, usedToolWindowsStorageKey, writeUsedToolWindows,
 	arrangeToolWindowMenu, arrangeToolWindowRows, showSwitcher, switcherKeys, captureToolWindowLayouts, focusToolWindowMenu, keepClearOfRightToolWindowBar, setTitleInView, showRecordedMenu, statusBarWidgetEntries, statusBarWidgetRows, projectOptionRows, projectToolWindowViewModes, readToolWindowLayouts, toolWindowMenuFor, toolWindowMenuItems, structureViewOptions } from './rocketbrainToolWindowLayouts.js';
 import type { RecordedMenuEntry, StructureSort, SwitcherRow, ToolWindowLayouts, ToolWindowMenuPlace, ToolWindowViewMode } from './rocketbrainToolWindowLayouts.js';
 import { openCloneRepositoryDialog } from './rocketbrainCloneRepository.js';
@@ -18704,7 +18704,8 @@ class RocketbrainWorkbench {
 			.catch(error => this.notifications.error(error)); }, label,
 			key => key === structureFollowsCursorKey ? (this.views.getActiveViewWithId?.('outline') as unknown as
 				{ outlineViewState?: { followCursor?: boolean } } | null)?.outlineViewState?.followCursor === true
-				: key === structureSingleClickKey ? this.structureSingleClick() : key.startsWith(servicesOptionPrefix) ? this.services?.option(key.slice(servicesOptionPrefix.length)) === true : this.context.getContextKeyValue(key));
+				: key === structureSingleClickKey ? this.structureSingleClick() : key.startsWith(servicesOptionPrefix) ? this.services?.option(key.slice(servicesOptionPrefix.length)) === true
+					: key.startsWith(gitCommitOptionPrefix) ? this.git?.commitOption(key.slice(gitCommitOptionPrefix.length)) === true : this.context.getContextKeyValue(key));
 		const rect = button.getBoundingClientRect();
 		const x = Math.max(8, Math.min(point?.x ?? rect.left, window.innerWidth - 188));
 		const y = Math.max(8, Math.min(point?.y ?? rect.bottom, window.innerHeight - 180));

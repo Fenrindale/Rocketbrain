@@ -9222,6 +9222,26 @@ body > iframe.rb-print-frame { position: fixed; left: 0; top: 0; width: 1px; hei
 .monaco-workbench.rb-workbench .rb-gitc-stash > .rb-gitc-stash-tools { flex: none; height: 34px; padding: 0 6px; gap: 1px; border-top: 1px solid var(--vscode-panel-border, var(--rb-border)); border-bottom: 1px solid var(--vscode-panel-border, var(--rb-border)); }
 .monaco-workbench.rb-workbench .rb-gitc-stash > .rb-gitc-stash-buttons { flex: none; padding: 8px 12px 12px; border-top: 1px solid var(--vscode-panel-border, var(--rb-border)); }
 .monaco-workbench.rb-workbench .rb-gitc-help { color: var(--vscode-descriptionForeground); cursor: default; }
+/* Commit Message History stands on the message box; its filter shows once something is typed. */
+.monaco-workbench.rb-workbench .rb-gitc-history { min-width: 186px; max-width: 480px; display: flex; flex-direction: column; }
+.monaco-workbench.rb-workbench .rb-gitc-history-filter { box-sizing: border-box; height: 24px; margin: 0 0 4px; padding: 2px 6px; border: 1px solid var(--vscode-input-border, var(--rb-border)); background: var(--vscode-input-background); color: var(--vscode-input-foreground); outline: none; }
+.monaco-workbench.rb-workbench .rb-gitc-history-filter.rb-empty { height: 0; margin: 0; padding: 0; border: 0; opacity: 0; }
+.monaco-workbench.rb-workbench .rb-gitc-history-rows { max-height: 300px; overflow-y: auto; }
+.monaco-workbench.rb-workbench .rb-gitc-history-row { height: 24px; line-height: 24px; padding: 0 10px; border-radius: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: default; }
+.monaco-workbench.rb-workbench .rb-gitc-history-row.rb-selected { background: var(--vscode-list-activeSelectionBackground); color: var(--vscode-list-activeSelectionForeground); }
+/* Show Commit Options: sections with a line after their name, check boxes below them, and a note under the last one. */
+.monaco-workbench.rb-workbench .rb-gitc-options { position: fixed; z-index: 1000; box-sizing: border-box; width: 336px; padding: 14px 18px 18px 14px; display: flex; flex-direction: column; gap: 2px; border: 1px solid var(--vscode-menu-border, var(--rb-border)); border-radius: 6px; background: var(--vscode-menu-background); color: var(--vscode-menu-foreground); box-shadow: 0 8px 28px rgba(0, 0, 0, .38); outline: none; }
+.monaco-workbench.rb-workbench .rb-gitc-options-section { display: flex; align-items: center; gap: 8px; height: 20px; margin-top: 14px; }
+.monaco-workbench.rb-workbench .rb-gitc-options-section:first-child { margin-top: 0; }
+.monaco-workbench.rb-workbench .rb-gitc-options-rule { flex: 1 1 0; height: 1px; background: var(--vscode-menu-separatorBackground, var(--rb-border)); }
+.monaco-workbench.rb-workbench .rb-gitc-options-line { height: 1px; margin: 6px 0 6px 20px; background: var(--vscode-menu-separatorBackground, var(--rb-border)); }
+.monaco-workbench.rb-workbench .rb-gitc-options-row { display: flex; align-items: center; gap: 8px; height: 28px; padding-left: 20px; white-space: nowrap; }
+.monaco-workbench.rb-workbench .rb-gitc-options-row > input { margin: 0; }
+.monaco-workbench.rb-workbench .rb-gitc-options-row > input:disabled + label { color: var(--vscode-disabledForeground); }
+.monaco-workbench.rb-workbench .rb-gitc-options-author { display: flex; align-items: center; gap: 10px; height: 30px; padding-left: 24px; }
+.monaco-workbench.rb-workbench .rb-gitc-options-author > input { flex: 1 1 0; min-width: 0; height: 22px; box-sizing: border-box; padding: 2px 6px; border: 1px solid var(--vscode-input-border, var(--rb-border)); background: var(--vscode-input-background); color: var(--vscode-input-foreground); outline: none; }
+.monaco-workbench.rb-workbench .rb-gitc-options-author > input:focus { border-color: var(--vscode-focusBorder); }
+.monaco-workbench.rb-workbench .rb-gitc-options-note { padding-left: 48px; font-size: 12px; color: var(--vscode-descriptionForeground); }
 /* Show Current Revision: lines of text in the middle of the window. */
 .monaco-workbench.rb-workbench .rb-gitb.rb-gitb-current { width: 405px; box-sizing: border-box; padding: 8px 14px; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
 

@@ -258,6 +258,7 @@ export function createGitTree(document: Document, options: {
 }
 const gitStatusColors: Record<string, string> = { A: 'var(--vscode-gitDecoration-addedResourceForeground)', M: 'var(--vscode-gitDecoration-modifiedResourceForeground)',
 	T: 'var(--vscode-gitDecoration-modifiedResourceForeground)', D: 'var(--vscode-disabledForeground)', R: 'var(--vscode-gitDecoration-renamedResourceForeground)', C: 'var(--vscode-gitDecoration-addedResourceForeground)' };
+export const gitStatusColor = (status: string): string | undefined => gitStatusColors[status];
 // Changed files as a tree: a row for the repository, folders joined while they hold one folder only, then the files. Without Directory
 // the files stand in one list with their folder beside them.
 export function gitFileRows(files: readonly GitFile[], options: { module?: string; directory: boolean; id?: string }): GitTreeRow[] {

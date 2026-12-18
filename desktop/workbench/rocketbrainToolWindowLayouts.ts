@@ -94,6 +94,9 @@ const versionControl: RecordedMenus = {
 	tab: recorded(['Close Tab', 'Close All Tabs', 'Close Other Tabs', '-', 'Pin Tab', '-', 'Select Next Tab', 'Select Previous Tab', 'Show List of Tabs', '-', ...gitRows]).header,
 	fixedTab: recorded([...tabRows('Show List of Tabs'), ...gitRows]).header,
 };
+// The Commit tool window has the same menus in IntelliJ IDEA and DataGrip (_local/qa-0351/observed.md). A row that starts with #
+// is the caption of the rows below it.
+const commitMenus = recorded([['Show on Double-Click', ['Diff', 'Source']], ['Configure Local Changes', ['#Display as', 'Staging Area', 'Changelists']], '-', 'Speed Search', '-'], undefined, true);
 // Run and Debug: a tab for each program.
 const runTabRows: ToolWindowMenuRow[] = ['Close Tab', 'Close All Tabs', 'Close Other Tabs', '-', 'Pin Tab', '-', 'Select Next Tab', 'Select Previous Tab', '-'];
 const debugRows: ToolWindowMenuRow[] = ['Customize Toolbar…', 'Add Actions…', '-', 'Speed Search', '-'];
@@ -115,7 +118,7 @@ const toolWindowMenus: Record<'java' | 'database', Record<string, RecordedMenus>
 				'Split Down', '-', 'Select Next Tab', 'Select Previous Tab'],
 			options: [['Terminal Engine', ['Reworked', 'Classic']], 'Settings', '-', 'Close All', ...shared, '-', 'Hide'],
 		},
-		'Version Control': versionControl,
+		'Version Control': versionControl, Commit: commitMenus,
 		Run: runMenus, Debug: debugMenus, Cover: runMenus,
 		Services: recorded(treeRows('Navigate with Single Click', 'Always Select Opened Element', 'Always Select Active Service',
 			'Show Services Tree', 'Configure Services Tool Window', 'Double Click to Run Configuration'), undefined, true),
@@ -135,7 +138,7 @@ const toolWindowMenus: Record<'java' | 'database', Record<string, RecordedMenus>
 			'Customize Tree Views…']), undefined, true),
 		Bookmarks: bookmarks,
 		Structure: structure,
-		'Version Control': versionControl,
+		'Version Control': versionControl, Commit: commitMenus,
 		Debug: debugMenus,
 		// The header of Database Output has no menu; its Options button ends with Hide and Help.
 		'Database Output': { header: [], options: ['Close All', 'Group Tabs', ...shared, '-', 'Hide', '-', 'Help'] },
@@ -163,6 +166,9 @@ const runTabCommands = (kind: 'run' | 'debug' | 'cover') => Object.fromEntries([
 	['Select Next Tab', 'next'], ['Select Previous Tab', 'previous']].map(([title, name]) => [title, `rocketbrain.desktop.${kind}Tab.${name}`]));
 // The options of the Services tool window are kept by the window; its commands end with their names.
 export const servicesOptionPrefix = 'rocketbrain.desktop.services.';
+// The rows of the Commit tool window's own options run commands with these names, which also tell their marks.
+export const gitCommitOptionPrefix = 'rocketbrain.desktop.gitCommit.';
+const gitCommitOptions = Object.fromEntries([['Diff', 'diff'], ['Source', 'source'], ['Changelists', 'changelists']].map(([title, name]) => [title, gitCommitOptionPrefix + name]));
 const toolWindowMenuCommands: Record<string, Record<string, string>> = {
 	'': { 'Show Tool Window Names': 'rocketbrain.desktop.toggleToolWindowNames', 'Speed Search': 'list.find' },
 	Project: { 'Select Next Tab': 'rocketbrain.project.nextView', 'Select Previous Tab': 'rocketbrain.project.previousView',
@@ -180,6 +186,7 @@ const toolWindowMenuCommands: Record<string, Record<string, string>> = {
 	'Evaluate JSONPath': { 'Close All': 'rocketbrain.desktop.jsonPath.closeAll' }, Messages: { 'Close All': 'rocketbrain.desktop.messages.closeAll' },
 	'Dependency Viewer': { 'Close All': 'rocketbrain.desktop.dependencies.closeAll' }, 'Module Dependencies': { 'Close All': 'rocketbrain.desktop.dependencies.closeModules' },
 	'Database Output': { 'Close All': 'rocketbrain.results.closeAllTabs', 'Group Tabs': 'rocketbrain.results.toggleGroupTabs' },
+	Commit: gitCommitOptions,
 };
 // The outline keeps Follow Cursor in its own view; the workbench answers this key from there.
 export const structureFollowsCursorKey = 'rocketbrain.structureFollowsCursor';
@@ -190,6 +197,7 @@ const toolWindowMenuChecks: Record<string, Record<string, string>> = {
 	'Database Output': { 'Group Tabs': 'rocketbrain.results.groupTabs' },
 	Services: Object.fromEntries([['Navigate with Single Click', 'single'], ['Always Select Opened Element', 'opened'], ['Always Select Active Service', 'active'], ['Show Services Tree', 'tree'], ['Double Click to Run Configuration', 'twice']].map(([title, name]) => [title, servicesOptionPrefix + name])),
 	Structure: { 'Always Select Opened Element': structureFollowsCursorKey, 'Navigate with Single Click': structureSingleClickKey },
+	Commit: gitCommitOptions,
 };
 // Maximize Tool Window is Rocketbrain's for every part: the bottom part spans the window, and a side tool window takes
 // only the editor's width, where Code OSS would hide the rest of the workbench.
@@ -238,6 +246,14 @@ function placeRows(container: HTMLElement, list: ToolWindowMenuRow[], context: R
 	for (const entry of children) entries.set(menuRow(entry)?.textContent?.trim() ?? '', entry);
 	const next: HTMLElement[] = [];
 	for (const recorded of list) {
+		if (typeof recorded === 'string' && recorded.startsWith('#')) {
+			const caption = document.createElement('div');
+			caption.className = 'rb-tool-window-context-caption';
+			caption.setAttribute('role', 'presentation');
+			caption.textContent = recorded.slice(1);
+			next.push(caption);
+			continue;
+		}
 		if (recorded === '-') {
 			if (next.length && menuRole(next[next.length - 1]) !== 'separator') {
 				const separator = document.createElement('hr');
@@ -266,6 +282,31 @@ function placeRows(container: HTMLElement, list: ToolWindowMenuRow[], context: R
 			proxy.disabled = original.disabled || title === context.here;
 			proxy.addEventListener('click', () => original.click());
 			entry = proxy;
+		} else if (typeof recorded !== 'string' && recorded[1] && context.run && recorded[1].some(row => typeof row === 'string' && !!context.commands?.[row])) {
+			// A submenu of the tool window's own options, which no Rocketbrain row builds. It opens on the row and closes when
+			// another row of the menu is pointed at.
+			const top = context.top ?? container, opener = item(title), submenu = document.createElement('div'), parent = document.createElement('div');
+			opener.setAttribute('aria-haspopup', 'menu'); opener.setAttribute('aria-expanded', 'false');
+			submenu.className = 'rb-tool-window-context-submenu'; submenu.setAttribute('role', 'menu'); submenu.setAttribute('aria-label', title); submenu.hidden = true;
+			placeRows(submenu, recorded[1], { ...context, top: undefined });
+			const open = (shown: boolean) => {
+				if (shown) for (const other of top.querySelectorAll<HTMLElement>('.rb-tool-window-context-submenu')) if (other !== submenu) { other.hidden = true; other.previousElementSibling?.setAttribute('aria-expanded', 'false'); }
+				submenu.hidden = !shown; opener.setAttribute('aria-expanded', String(shown));
+			};
+			opener.addEventListener('click', () => { open(true); toolWindowMenuItems(submenu)[0]?.focus(); });
+			opener.addEventListener('mouseenter', () => open(true));
+			opener.addEventListener('keydown', event => { if (event.key !== 'ArrowRight') return; event.preventDefault(); event.stopPropagation(); open(true); toolWindowMenuItems(submenu)[0]?.focus(); });
+			submenu.addEventListener('keydown', event => {
+				const items = toolWindowMenuItems(submenu), at = items.indexOf(event.target as HTMLElement);
+				if (event.key === 'ArrowLeft') { open(false); opener.focus(); }
+				else if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && at >= 0) items[(at + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length].focus();
+				else return;
+				event.preventDefault(); event.stopPropagation();
+			});
+			top.addEventListener('mouseover', event => { const row = (event.target as HTMLElement).closest?.('.rb-tool-window-context-parent'); if (!submenu.hidden && row && row !== parent && row.parentElement === top) open(false); });
+			parent.className = 'rb-tool-window-context-parent';
+			parent.append(opener, submenu);
+			entry = parent;
 		} else if (command && context.run && typeof recorded === 'string') {
 			const run = context.run;
 			const names = title === 'Show Tool Window Names', check = context.checks?.[title];
@@ -389,7 +430,8 @@ export const statusBarWidgetEntries: Record<string, string> = {
 };
 // A popup of recorded rows, such as the status bar's own menu. A row runs, checks or opens a submenu; a row with
 // nothing to run is disabled. Returns the function that closes it.
-export interface RecordedMenuRow { title: string; key?: string; checked?: boolean; run?: () => void; rows?: RecordedMenuEntry[] }
+// A row that stays turns its mark and leaves the menu open, as the toggles of a list popup in the originals do.
+export interface RecordedMenuRow { title: string; key?: string; checked?: boolean; run?: () => void; rows?: RecordedMenuEntry[]; stay?: boolean }
 // A caption names the section of a list popup below it, as Sort, Show and Group in Structure's View Options.
 export type RecordedMenuEntry = '-' | RecordedMenuRow | { caption: string };
 export type StructureSort = 'position' | 'name' | 'kind';
@@ -497,7 +539,10 @@ export function showRecordedMenu(root: HTMLElement, point: { x: number; y: numbe
 			}
 			item.disabled = !entry.run;
 			item.addEventListener('mouseenter', () => showSubmenu(container === menu ? undefined : container));
-			item.addEventListener('click', () => { close(); entry.run?.(); });
+			item.addEventListener('click', () => {
+				if (!entry.stay) { close(); entry.run?.(); return; }
+				entry.checked = !entry.checked; item.setAttribute('aria-checked', String(entry.checked)); entry.run?.();
+			});
 			container.append(item);
 		}
 	};

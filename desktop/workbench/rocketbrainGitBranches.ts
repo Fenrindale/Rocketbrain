@@ -2,7 +2,7 @@ import { URI } from '../../base/common/uri.js';
 import { CommandsRegistry } from '../../platform/commands/common/commands.js';
 import { IFileDialogService } from '../../platform/dialogs/common/dialogs.js';
 import type { ServicesAccessor } from '../../platform/instantiation/common/instantiation.js';
-import { createGitTree, gitButton, gitCount, gitFileRows, gitPart, gitRollbackCount } from './rocketbrainGitDialogs.js';
+import { createGitTree, gitButton, gitCount, gitFileRows, gitPart, gitRollbackCount, gitStatusColor } from './rocketbrainGitDialogs.js';
 import type { GitFile, GitTreeRow } from './rocketbrainGitDialogs.js';
 import type { GitLink, GitMark, GitWindowHost } from './rocketbrainGitMenus.js';
 import { createGitWindow, gitBranchRows, gitWhen, gitWindowStorageKey } from './rocketbrainGitWindow.js';
@@ -166,7 +166,7 @@ export async function showGitFileRevisions(host: GitWindowHost, window: GitWindo
 // bar, the changes and the unversioned files with boxes, then Amend, the message and the buttons. Only the checked files go into
 // the commit.
 export interface GitCommitLimits { on: boolean; body: number; subject: number | null }
-interface GitCommitChanges { files: GitFile[]; unversioned: string[]; last: { author: string; message: string } | null; limits?: GitCommitLimits }
+interface GitCommitChanges { files: GitFile[]; unversioned: string[]; ignored?: string[]; last: { author: string; message: string } | null; limits?: GitCommitLimits }
 // The lines of a message past Settings > Version Control > Commit: Limit body line and Limit subject line. Without a limit of its
 // own the first line follows the body limit.
 export function gitCommitLimits(message: string, limits: GitCommitLimits | undefined): { line: number; over: number; limit: number }[] {
@@ -245,6 +245,29 @@ function createGitStashPane(host: GitWindowHost, ask: <T>(op: string, details?: 
 		focus() { list.node.focus(); },
 	};
 }
+// The rows below Changes, Unversioned Files and Ignored Files of the Commit tool window (IntelliJ IDEA 2026.3,
+// _local/qa-0351/observed.md). In one list they go by file name with the folder beside them, or the project's name for files at
+// its root. By Directory a folder holding one folder only joins it, and files at the root put everything in a folder row without
+// a name; by Module everything goes below a row of the module. An entry that ends with / is a folder of its own.
+export function gitCommitRows(files: readonly GitFile[], options: { id: string; directory: boolean; module?: string; root: string; color?: string; check?: false }): GitTreeRow[] {
+	const { id } = options, path = (file: GitFile) => file.path.replace(/\/$/, ''), name = (file: GitFile) => path(file).split('/').at(-1)!, fixed = options.check === false ? { check: false } : {};
+	const row = (file: GitFile, detail?: string): GitTreeRow => ({ key: id + file.path, text: name(file), ...file.path.endsWith('/') ? { icon: 'folder' } : { file: name(file) },
+		color: options.color ?? gitStatusColor(file.status), data: file, ...fixed,
+		detail: file.previous && file.previous.split('/').at(-1) !== name(file) ? `- renamed from ${file.previous.split('/').at(-1)}` : detail });
+	const sorted = [...files].sort((a, b) => name(a).localeCompare(name(b)));
+	const group = (list: GitFile[], at: string): GitTreeRow[] => {
+		const groups = new Map<string, GitFile[]>(), own: GitFile[] = [];
+		for (const file of list) { const rest = path(file).slice(at.length), cut = rest.indexOf('/'); if (cut < 0) own.push(file); else groups.set(rest.slice(0, cut), [...groups.get(rest.slice(0, cut)) ?? [], file]); }
+		return [...[...groups].sort(([a], [b]) => a.localeCompare(b)).map(([first, inside]): GitTreeRow => {
+			let place = `${at}${first}/`, rows = group(inside, place), text = first;
+			while (rows.length === 1 && rows[0].rows) { text += `\\${rows[0].text}`; place = rows[0].key.slice(`dir:${id}`.length); rows = rows[0].rows!; }
+			return { key: `dir:${id}${place}`, text, icon: 'folder', detail: gitCount(inside.length, 'file'), rows, ...fixed };
+		}), ...own.map(file => row(file))];
+	};
+	const rows = options.directory ? group(sorted, '') : sorted.map(file => row(file, path(file).includes('/') ? path(file).slice(0, path(file).lastIndexOf('/')).replace(/\//g, '\\') : options.root));
+	if (options.module && files.length) return [{ key: `module:${id}`, text: options.module, icon: 'root-folder', detail: `${gitCount(files.length, 'file')}  ${options.module}`, rows, ...fixed }];
+	return options.directory && rows.some(item => !item.rows) ? [{ key: `dir:${id}`, text: '', icon: 'folder', detail: gitCount(files.length, 'file'), rows, ...fixed }] : rows;
+}
 export interface GitCommitOpen { all?: boolean; only?: readonly string[]; under?: string; message?: string; stash?: boolean }
 export function createGitCommitWindow(host: GitWindowHost, window: GitWindowHandle) {
 	const document = host.root.ownerDocument, view = document.defaultView!;
@@ -256,15 +279,49 @@ export function createGitCommitWindow(host: GitWindowHost, window: GitWindowHand
 	let changes: GitCommitChanges = { files: [], unversioned: [], last: null }, strip: HTMLElement | undefined, header: HTMLButtonElement | undefined;
 	let stashes: GitStash[] = [], tab: 'commit' | 'stash' = 'commit', stashFocus = false;
 	let before = new Set<string>(), ticket = 0, wantsFocus = false, stale = true, waiting = 0, pending: GitCommitOpen | undefined, filled: string | undefined, kept = '';
-	const closed = new Set(['unversioned']), all = (row: GitTreeRow): GitTreeRow[] => [row, ...(row.rows ?? []).flatMap(all)], leaves = (row: GitTreeRow) => all(row).filter(item => !item.rows);
-	const name = (file: string) => file.split('/').at(-1)!, folder = (file: string) => file.includes('/') ? file.slice(0, file.lastIndexOf('/')).replace(/\//g, '\\') : undefined;
-	const top = (): GitTreeRow[] => [{ key: 'changes', text: 'Changes', className: 'rb-gitc-group', detail: changes.files.length ? gitCount(changes.files.length, 'file') : undefined, rows: gitFileRows(changes.files, { directory: false }) },
-		...changes.unversioned.length ? [{ key: 'unversioned', text: 'Unversioned Files', className: 'rb-gitc-group', detail: gitCount(changes.unversioned.length, 'file'),
-			rows: changes.unversioned.map(file => ({ key: `new:${file}`, text: name(file), file: name(file), detail: folder(file), color: 'var(--vscode-gitDecoration-untrackedResourceForeground)', data: { status: '?', path: file } })) }] : []];
+	const closed = new Set(['unversioned', 'ignored']), seen = new Set<string>(), all = (row: GitTreeRow): GitTreeRow[] => [row, ...(row.rows ?? []).flatMap(all)], leaves = (row: GitTreeRow) => all(row).filter(item => !item.rows);
+	const name = (file: string) => file.split('/').at(-1)!;
+	// View Options and Show on Double-Click stay with the options of the Git tool window; Author and Sign-off commit stay while the window does.
+	const saved = (key: string) => window.option(key) === true;
+	let directory = saved('commitDirectory'), byModule = saved('commitModule'), ignoredShown = saved('commitIgnored'), source = saved('commitSource'), commitAuthor = '', signOff = false, closePopup: (() => void) | undefined;
+	const messages = (): string[] => { const value = window.option('commitMessages'); return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string' && item.trim() !== '').slice(0, 20) : []; };
+	const top = (): GitTreeRow[] => {
+		const shape = { directory, module: byModule && host.mode() === 'java' ? window.repo()?.name : undefined, root: window.repo()?.name ?? '' }, ignored = changes.ignored ?? [];
+		const list: GitTreeRow[] = [{ key: 'changes', text: 'Changes', className: 'rb-gitc-group', detail: changes.files.length ? gitCount(changes.files.length, 'file') : undefined, rows: gitCommitRows(changes.files, { id: 'file:', ...shape }) }];
+		if (changes.unversioned.length) list.push({ key: 'unversioned', text: 'Unversioned Files', className: 'rb-gitc-group', detail: gitCount(changes.unversioned.length, 'file'),
+			rows: gitCommitRows(changes.unversioned.map(path => ({ status: '?', path })), { id: 'new:', ...shape, color: 'var(--vscode-gitDecoration-untrackedResourceForeground)' }) });
+		// Ignored Files has no check box and counts its folders apart from its files.
+		if (ignoredShown && ignored.length) {
+			const folders = ignored.filter(path => path.endsWith('/')).length;
+			list.push({ key: 'ignored', text: 'Ignored Files', className: 'rb-gitc-group', check: false,
+				detail: [ignored.length > folders ? gitCount(ignored.length - folders, 'file') : '', folders ? gitCount(folders, 'directory', 'directories') : ''].filter(Boolean).join(', '),
+				rows: gitCommitRows(ignored.map(path => ({ status: '!', path })), { id: 'ignored:', ...shape, color: 'var(--vscode-gitDecoration-ignoredResourceForeground)', check: false }) });
+		}
+		// Folders below Unversioned Files and Ignored Files start closed; the folder without a name stays open.
+		for (const row of list.slice(1).flatMap(all)) if (row.rows && row.key.startsWith('dir:') && !/^dir:(new|ignored):$/.test(row.key) && !seen.has(row.key)) { seen.add(row.key); closed.add(row.key); }
+		return list;
+	};
 	const rows = () => top().flatMap(all);
 	const ask = <T>(op: string, details: object = {}) => { const repo = window.repo(); if (!repo) throw Error('There is no Git repository in this project.'); return host.request<T>(op, { key: repo.key, ...details }); };
 	const diff = (file: GitFile) => void Promise.resolve().then(() => ask('diff', { file: file.status === '?' ? { status: 'A', path: file.path } : file, left: 'HEAD', local: true, title: name(file.path) })).catch(failure => host.notify('error', 'The file could not be compared', (failure as Error).message));
-	const tree = createGitTree(document, { label: 'Changes', checks: true, many: true, closed, open: row => { if (row.data) diff(row.data as GitFile); }, check: () => { settle(); draw(); } });
+	// Show on Double-Click: the diff, or the file in the editor (a deleted file has only its diff).
+	const show = (file: GitFile) => { const root = window.repo()?.root; if (source && root && file.status !== 'D') void host.run('vscode.open', URI.file(`${root}/${file.path}`)).catch(failure => host.notify('error', 'The file could not be opened', (failure as Error).message)); else diff(file); };
+	const tree = createGitTree(document, { label: 'Changes', checks: true, many: true, closed, open: row => { const file = row.data as GitFile | undefined; if (file && file.status !== '!') show(file); }, check: () => { settle(); draw(); },
+		// Ctrl+Alt+P and Ctrl+Alt+M turn Group By Directory and Module, as the View Options rows show.
+		key: event => { if (!event.ctrlKey || !event.altKey || event.shiftKey || event.metaKey || event.code !== 'KeyP' && (event.code !== 'KeyM' || host.mode() !== 'java')) return false; setOption(event.code === 'KeyP' ? 'directory' : 'module'); return true; } });
+	// Rows that are gone leave the checked ones; a row with rows below it is checked when all of them are.
+	const regroup = () => {
+		const list = rows(), known = new Set(list.map(row => row.key));
+		for (const key of [...tree.checked]) if (!known.has(key)) tree.checked.delete(key);
+		for (const row of [...list].reverse()) if (row.rows && row.check !== false) { if (row.rows.length && leaves(row).every(item => tree.checked.has(item.key))) tree.checked.add(row.key); else tree.checked.delete(row.key); }
+		before = new Set(tree.checked);
+	};
+	const setOption = (option: 'directory' | 'module' | 'ignored' | 'source', value?: boolean) => {
+		const now = value ?? !(option === 'directory' ? directory : option === 'module' ? byModule : option === 'ignored' ? ignoredShown : source);
+		if (option === 'directory') directory = now; else if (option === 'module') byModule = now; else if (option === 'ignored') ignoredShown = now; else source = now;
+		window.option(`commit${option[0].toUpperCase()}${option.slice(1)}`, now);
+		if (option === 'ignored') void reload(); else if (option !== 'source') { regroup(); draw(); }
+	};
 	// The row the user turned decides for the rows below it; a row with rows below it is checked when all of them are.
 	const settle = () => {
 		const now = tree.checked, list = rows();
@@ -280,7 +337,7 @@ export function createGitCommitWindow(host: GitWindowHost, window: GitWindowHand
 		tree.show(top()); press();
 	};
 	const press = () => {
-		const amending = amend.checked; amend.disabled = !changes.last;
+		const amending = amend.checked; amend.disabled = lastLink.disabled = !changes.last; history.disabled = !messages().length;
 		commit.textContent = amending ? 'Amend Commit' : 'Commit'; commitPush.textContent = amending ? 'Amend Commit and Push…' : 'Commit and Push…';
 		author.replaceChildren(...amending && changes.last ? [gitPart(document, 'span', '', 'By '), gitPart(document, 'span', 'rb-gitc-name', changes.last.author)] : []); author.hidden = !amending;
 		limit.textContent = gitLimitText(gitCommitLimits(message.value, changes.limits)); limit.hidden = !limit.textContent;
@@ -289,17 +346,15 @@ export function createGitCommitWindow(host: GitWindowHost, window: GitWindowHand
 		const now = ++ticket; stale = false;
 		if (!window.repo()) await window.reload();
 		let found: GitCommitChanges, list: GitStash[];
-		try { [found, list] = await Promise.all([ask<GitCommitChanges>('changes'), ask<GitStash[]>('stashes').catch(() => [])]); }
+		try { [found, list] = await Promise.all([ask<GitCommitChanges>('changes', { ignored: ignoredShown }), ask<GitStash[]>('stashes').catch(() => [])]); }
 		catch (failure) { if (now === ticket) host.notify('error', 'The changes could not be read', (failure as Error).message); return; }
 		if (now !== ticket) return;
 		stashes = list; stash.show(list); turn(stashFocus ? 'stash' : tab, stashFocus); stashFocus = false;
-		changes = found; const known = new Set(rows().map(row => row.key));
-		for (const key of [...tree.checked]) if (!known.has(key)) tree.checked.delete(key);
+		changes = found; regroup();
 		if (pending) { const { all: every, only, under } = pending; pending = undefined; tree.checked.clear();
-			for (const row of rows()) { const file = row.data as GitFile | undefined; if (!file) continue;
+			for (const row of rows()) { const file = row.data as GitFile | undefined; if (!file || file.status === '!') continue;
 				if (every && file.status !== '?' || only?.some(path => path === file.path || path === file.previous) || under !== undefined && (under === '' || file.path.startsWith(under + '/'))) tree.checked.add(row.key); } }
-		for (const row of [...rows()].reverse()) if (row.rows) { if (row.rows.length && leaves(row).every(item => tree.checked.has(item.key))) tree.checked.add(row.key); else tree.checked.delete(row.key); }
-		before = new Set(tree.checked); draw();
+		regroup(); draw();
 	};
 	const later = () => { view.clearTimeout(waiting); waiting = view.setTimeout(() => void reload(), 300); };
 	// The checked files, the message and Amend go to Git; the unversioned ones are added first.
@@ -309,40 +364,109 @@ export function createGitCommitWindow(host: GitWindowHost, window: GitWindowHand
 		if (!files.length && !amending) { say('Select files to commit'); return; }
 		say(); commit.disabled = commitPush.disabled = true;
 		try {
-			await ask('action', { name: 'commitFiles', args: { paths: files.flatMap(file => file.previous ? [file.path, file.previous] : [file.path]), add: files.filter(file => file.status === '?').map(file => file.path), message: text, amend: amending } });
+			await ask('action', { name: 'commitFiles', args: { paths: files.flatMap(file => file.previous ? [file.path, file.previous] : [file.path]), add: files.filter(file => file.status === '?').map(file => file.path), message: text, amend: amending,
+				...commitAuthor.trim() ? { author: commitAuthor.trim() } : {}, signoff: signOff } });
 		} catch (failure) { host.notify('error', 'Commit failed', (failure as Error).message); return; }
 		finally { commit.disabled = commitPush.disabled = false; }
+		// Commit Message History keeps the messages of the commits made here, the newest first.
+		window.option('commitMessages', [text, ...messages().filter(item => item !== text)].slice(0, 20));
 		const summary = text.trim().split(/\r?\n/)[0];
 		host.notify('info', files.length ? `${gitCount(files.length, 'file')} committed: ${summary}` : `Commit amended: ${summary}`);
 		message.value = ''; amend.checked = false; filled = undefined; tree.checked.clear(); before = new Set(); await reload();
 		if (push) await window.actions.push();
 	};
 	amend.type = 'checkbox'; amend.id = 'rb-gitc-amend'; amendLabel.htmlFor = amend.id; amend.setAttribute('aria-label', 'Amend');
-	lastLink.type = 'button'; lastLink.disabled = true; lastLink.append(gitPart(document, 'span', 'codicon codicon-chevron-down'));
-	const history = gitButton(document, 'history', 'Commit Message History', () => {}); history.disabled = true;
+	lastLink.type = 'button'; lastLink.append(gitPart(document, 'span', 'codicon codicon-chevron-down'));
+	const history = gitButton(document, 'history', 'Commit Message History', () => showHistory());
 	// Amend brings the message of the last commit into an empty editor, and takes it away again while it is not changed.
-	amend.addEventListener('change', () => {
+	const amendChanged = () => {
 		if (amend.checked && changes.last && !message.value.trim()) { kept = message.value; message.value = filled = changes.last.message; message.focus(); message.select(); }
 		else if (!amend.checked && filled !== undefined) { if (message.value === filled) message.value = kept; filled = undefined; }
 		say(); press();
-	});
+	};
+	amend.addEventListener('change', amendChanged);
+	// last commit ▾ has one row, which checks Amend.
+	lastLink.addEventListener('click', () => { const box = lastLink.getBoundingClientRect(); host.menu({ x: box.left, y: box.bottom + 4 }, 'Amend', [{ title: 'last commit', checked: true, run: () => { if (!amend.checked && changes.last) { amend.checked = true; amendChanged(); } } }]); });
 	message.placeholder = 'Commit Message'; message.spellcheck = false; message.setAttribute('aria-label', 'Commit Message');
 	message.addEventListener('input', () => { say(); press(); });
 	commit.type = commitPush.type = 'button'; commit.addEventListener('click', () => void run(false)); commitPush.addEventListener('click', () => void run(true));
-	const options = gitButton(document, 'gear', 'Show Commit Options', () => {}); options.disabled = true;
+	const options = gitButton(document, 'gear', 'Show Commit Options', () => showOptions());
 	amendRow.append(amend, amendLabel, lastLink, history, gitPart(document, 'span', 'rb-gitw-fill'), count); buttons.append(commit, commitPush, gitPart(document, 'span', 'rb-gitw-fill'), options);
 	lower.append(amendRow, message, author, limit, error, buttons);
 	const selected = () => tree.picked().filter(row => row.data).map(row => row.data as GitFile);
 	const off = (icon: string, label: string) => { const button = gitButton(document, icon, label, () => {}); button.disabled = true; return button; };
 	tools.append(gitButton(document, 'refresh', 'Refresh', () => void reload()),
-		gitButton(document, 'discard', 'Rollback…', () => { const files = selected().filter(file => file.status !== '?'); void window.actions.rollbackDialog(files.length ? files.map(file => file.path) : undefined); }),
-		gitButton(document, 'diff', 'Show Diff', () => { const [file] = selected(); if (file) diff(file); }), off('archive', 'Shelve Silently'), off('eye', 'View Options'), gitPart(document, 'span', 'rb-gitw-bar'),
+		gitButton(document, 'discard', 'Rollback…', () => { const files = selected().filter(file => file.status !== '?' && file.status !== '!'); void window.actions.rollbackDialog(files.length ? files.map(file => file.path) : undefined); }),
+		gitButton(document, 'diff', 'Show Diff', () => { const [file] = selected().filter(item => item.status !== '!'); if (file) diff(file); }), off('archive', 'Shelve Silently'),
+		// View Options: rows that stay open when turned, as the list of the original does; Module is IntelliJ IDEA's only.
+		gitButton(document, 'eye', 'View Options', button => {
+			const box = button.getBoundingClientRect(), flag = (title: string, option: 'directory' | 'module' | 'ignored', checked: boolean, key?: string) => ({ title, key, checked, stay: true, run: () => setOption(option) });
+			host.menu({ x: box.left, y: box.bottom + 2 }, 'View Options', [{ caption: 'Group By' }, flag('Directory', 'directory', directory, 'Ctrl+Alt+P'), ...host.mode() === 'java' ? [flag('Module', 'module', byModule, 'Ctrl+Alt+M')] : [], { caption: 'Show' }, flag('Ignored Files', 'ignored', ignoredShown)]);
+		}), gitPart(document, 'span', 'rb-gitw-bar'),
 		off('target', 'Select Opened File in Changes View'), gitButton(document, 'expand-all', 'Expand All', () => tree.setAll(true)), gitButton(document, 'collapse-all', 'Collapse All', () => tree.setAll(false)));
 	const box = gitPart(document, 'div', 'rb-gitc-tree'); box.append(tree.node);
 	const page = gitPart(document, 'div', 'rb-gitc-page'); page.append(tools, box, lower);
 	const stash = createGitStashPane(host, ask, () => host.mode() === 'java' ? window.repo()?.name : undefined, () => reload());
 	node.append(page, stash.node); stash.node.hidden = true; say(); press();
 	const focus = () => { if (node.isConnected) { wantsFocus = false; message.focus(); } else wantsFocus = true; };
+	// A popup of the window closes with Escape, a press outside it, or the next popup.
+	const popup = (element: HTMLElement, place: () => void, first: HTMLElement) => {
+		closePopup?.(); host.root.append(element); place();
+		const close = () => { element.remove(); document.removeEventListener('pointerdown', outside, true); if (closePopup === close) closePopup = undefined; };
+		const outside = (event: Event) => { if (!element.contains(event.target as Node)) close(); };
+		element.addEventListener('keydown', event => { if (event.key !== 'Escape') return; event.preventDefault(); event.stopPropagation(); close(); message.focus(); });
+		document.addEventListener('pointerdown', outside, true); closePopup = close; first.focus(); return close;
+	};
+	// Commit Message History stands on the message box at its left edge. Typing filters the messages; Enter or a click puts one in the box.
+	const showHistory = () => {
+		const list = messages(); if (!list.length) return;
+		const box = gitPart(document, 'div', 'rb-tool-window-context-menu rb-gitc-history'), filter = gitPart(document, 'input', 'rb-gitc-history-filter rb-empty') as HTMLInputElement, items = gitPart(document, 'div', 'rb-gitc-history-rows');
+		box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', 'Commit Message History'); items.setAttribute('role', 'listbox'); items.setAttribute('aria-label', 'Commit Message History'); filter.setAttribute('aria-label', 'Filter'); filter.spellcheck = false;
+		let at = 0, shown = list;
+		const place = () => { const area = message.getBoundingClientRect(); box.style.left = `${Math.max(8, Math.min(area.left, view.innerWidth - box.offsetWidth - 8))}px`; box.style.top = `${Math.max(8, area.top - box.offsetHeight)}px`; };
+		const choose = (text: string) => { close(); message.value = text; filled = undefined; message.focus(); say(); press(); };
+		const fill = () => {
+			shown = list.filter(text => text.toLowerCase().includes(filter.value.toLowerCase())); at = Math.max(0, Math.min(at, shown.length - 1)); filter.classList.toggle('rb-empty', !filter.value);
+			items.replaceChildren(...shown.map((text, index) => {
+				const item = gitPart(document, 'div', `rb-gitc-history-row${index === at ? ' rb-selected' : ''}`, text.trim().split(/\r?\n/)[0]); item.setAttribute('role', 'option'); item.setAttribute('aria-selected', String(index === at)); item.title = text;
+				item.addEventListener('mousemove', () => { if (at !== index) { at = index; fill(); } }); item.addEventListener('mousedown', event => event.preventDefault()); item.addEventListener('click', () => choose(text));
+				return item;
+			}));
+			if (box.isConnected) place();
+		};
+		filter.addEventListener('input', () => { at = 0; fill(); });
+		filter.addEventListener('keydown', event => {
+			if (event.key === 'ArrowDown' || event.key === 'ArrowUp') { if (shown.length) { at = (at + (event.key === 'ArrowDown' ? 1 : shown.length - 1)) % shown.length; fill(); } }
+			else if (event.key === 'Enter') { if (shown[at] !== undefined) choose(shown[at]); }
+			else return;
+			event.preventDefault(); event.stopPropagation();
+		});
+		box.append(filter, items); fill();
+		const close = popup(box, place, filter);
+	};
+	// Show Commit Options stands on the button at its left edge. Author and Sign-off commit go to Git; the checks keep the marks the
+	// original shows and are off (_local/qa-0351/observed.md).
+	const showOptions = () => {
+		const java = host.mode() === 'java', box = gitPart(document, 'div', 'rb-gitc-options');
+		box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', 'Commit Options');
+		const section = (text: string) => { const line = gitPart(document, 'div', 'rb-gitc-options-section'); line.append(gitPart(document, 'span', '', text), gitPart(document, 'span', 'rb-gitc-options-rule')); return line; };
+		const choice = (text: string, checked: boolean, link?: string, on = false) => {
+			const row = gitPart(document, 'div', 'rb-gitc-options-row'), input = gitPart(document, 'input') as HTMLInputElement, label = gitPart(document, 'label', '', text);
+			input.type = 'checkbox'; input.checked = checked; input.disabled = !on; input.id = `rb-gitc-option-${text.replace(/\W+/g, '-').toLowerCase()}`; label.htmlFor = input.id; row.append(input, label);
+			if (link) { const go = gitPart(document, 'button', 'rb-gitc-link', link) as HTMLButtonElement; go.type = 'button'; go.disabled = true; row.append(go); }
+			return { row, input };
+		};
+		const who = gitPart(document, 'div', 'rb-gitc-options-author'), whoLabel = gitPart(document, 'label', '', 'Author:'), whoInput = gitPart(document, 'input') as HTMLInputElement;
+		whoInput.id = 'rb-gitc-option-author'; whoLabel.htmlFor = whoInput.id; whoInput.value = commitAuthor; whoInput.spellcheck = false; whoInput.addEventListener('input', () => { commitAuthor = whoInput.value; }); who.append(whoLabel, whoInput);
+		const sign = choice('Sign-off commit', signOff, undefined, true);
+		sign.row.title = 'Ends the message with a Signed-off-by line for the name and e-mail Git commits with'; sign.input.addEventListener('change', () => { signOff = sign.input.checked; });
+		const checks = java ? [choice('Reformat code', false), choice('Rearrange code', false), choice('Optimize imports', false), choice('Cleanup', false, 'Choose profile'), choice('Check malicious dependencies', false), choice('Update copyright', false)]
+			: [choice('Reformat code', false), choice('Cleanup', false, 'Choose profile')];
+		box.append(section('Git'), who, sign.row, section('Commit Checks'), ...checks.map(item => item.row), section('Advanced Commit Checks'),
+			choice('Analyze code', true, 'Choose profile').row, choice('Check TODO', true, 'Configure').row, choice('Run Configuration', false, 'Choose configuration').row,
+			gitPart(document, 'div', 'rb-gitc-options-line'), choice('Run advanced checks after a commit is done', true).row, gitPart(document, 'div', 'rb-gitc-options-note', 'A failed check does not stop the commit'));
+		popup(box, () => { const gear = options.getBoundingClientRect(); box.style.left = `${Math.max(8, Math.min(gear.left, view.innerWidth - box.offsetWidth - 8))}px`; box.style.top = `${Math.max(8, gear.top - box.offsetHeight)}px`; }, sign.input);
+	};
 	// The Commit and Stash tabs stand in place of the name of the tool window while the repository has stashes; without stashes the
 	// window has its name only (IntelliJ IDEA 2026.3 with and without a stash).
 	const drawTabs = () => {
@@ -370,13 +494,16 @@ export function createGitCommitWindow(host: GitWindowHost, window: GitWindowHand
 			if (tab !== 'commit') turn('commit');
 			pending = request.all || request.only || request.under !== undefined ? request : undefined; focus(); await reload();
 		},
+		// Show on Double-Click and Configure Local Changes of the Options menu.
+		option: (name: string) => name === 'diff' ? !source : name === 'source' ? source : name === 'changelists',
+		doubleClick: (value: 'diff' | 'source') => setOption('source', value === 'source'),
 		changed(event?: { what?: string }) { if (event?.what !== 'changes' && event?.what !== 'repository') return; if (node.isConnected) later(); else stale = true; },
 		attach(body: HTMLElement | undefined) { if (!body || node.parentElement === body) return; body.classList.add('rb-gitw-body'); body.append(node); if (stale) void reload(); if (wantsFocus) focus(); },
 		header(button: HTMLButtonElement, shown: boolean) {
 			const title = button.parentElement; if (!shown || !title) { if (header === button) { strip?.remove(); strip = header = undefined; title?.parentElement?.classList.remove('rb-terminal-header'); title?.classList.remove('rb-gitc-title'); } return; }
 			header = button; drawTabs();
 		},
-		dispose() { view.clearTimeout(waiting); strip?.remove(); node.remove(); },
+		dispose() { view.clearTimeout(waiting); closePopup?.(); strip?.remove(); node.remove(); },
 	};
 }
 
@@ -448,11 +575,15 @@ export function connectGit(workbench: GitWorkbench) {
 			if (open !== undefined) return (await dialogs.showOpenDialog({ title: title ?? 'Open', canSelectFiles: true, canSelectFolders: false, canSelectMany: false, defaultUri: open ? URI.file(open) : undefined }))?.[0]?.fsPath;
 			if (file !== undefined) return (await dialogs.showSaveDialog({ title: 'Patch File', defaultUri: file ? URI.file(file) : undefined }))?.fsPath;
 			return (await dialogs.showOpenDialog({ title: 'Location', canSelectFolders: true, canSelectFiles: false, canSelectMany: false, defaultUri: folder ? URI.file(folder) : undefined }))?.[0]?.fsPath;
-		}), ...(['next', 'previous', 'list', 'close', 'closeAll', 'closeOthers'] as const).map(name => CommandsRegistry.registerCommand(`rocketbrain.desktop.gitTab.${name}`, () => made?.tab(name)))];
+		}), ...(['next', 'previous', 'list', 'close', 'closeAll', 'closeOthers'] as const).map(name => CommandsRegistry.registerCommand(`rocketbrain.desktop.gitTab.${name}`, () => made?.tab(name))),
+		...(['diff', 'source'] as const).map(name => CommandsRegistry.registerCommand(`rocketbrain.desktop.gitCommit.${name}`, () => commitWindow().doubleClick(name))),
+		CommandsRegistry.registerCommand('rocketbrain.desktop.gitCommit.changelists', () => undefined)];
 	return {
 		branches,
 		// Runs whenever the tool window headers are drawn.
 		update(button: HTMLButtonElement, shown: boolean) { if (!made && !shown) return; window().header(button, shown); if (shown) window().attach(workbench.pane()?.querySelector<HTMLElement>(':scope > .pane-body') ?? undefined); },
+		// The marks of the Commit tool window's Options menu.
+		commitOption: (name: string) => commitWindow().option(name),
 		updateCommit(button: HTMLButtonElement, shown: boolean) { if (!committing && !shown) return; commitWindow().header(button, shown); if (shown) commitWindow().attach(workbench.commitPane()?.querySelector<HTMLElement>(':scope > .pane-body') ?? undefined); },
 		dispose() { for (const command of commands) command.dispose(); closePopup?.(); committing?.dispose(); made?.dispose(); },
 	};

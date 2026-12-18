@@ -341,12 +341,15 @@ function createActions({ report = () => {}, timeout = 10 * 60 * 1000 } = {}) {
     },
     // Commit and Commit and Push… of the Commit tool window (docs/desktop-03740-git-commit-window.md): only the checked files go
     // into the commit, the unversioned ones among them are added first. With Amend and no file, only the message changes.
-    async commitFiles(root, { paths = [], add = [], message, amend = false }) {
+    // Author and Sign-off commit come from Show Commit Options.
+    async commitFiles(root, { paths = [], add = [], message, amend = false, author, signoff = false }) {
       if (typeof message !== 'string' || !message.trim() || message.includes('\0')) throw new GitFailure('Specify commit message');
+      if (author !== undefined && (typeof author !== 'string' || !author.trim() || author.length > 400 || /[\0\r\n]/.test(author))) throw new GitFailure('The author is not valid');
       const files = paths.length ? [...new Set(rootPaths(root, paths))] : [], fresh = add.length ? rootPaths(root, add) : [];
       if (!files.length && amend !== true) throw new GitFailure('Select files to commit');
       if (fresh.length) await git(root, ['--literal-pathspecs', 'add', '--', ...fresh]);
-      await git(root, ['--literal-pathspecs', 'commit', '--only', ...(amend === true ? ['--amend'] : []), '-F', '-', '--', ...files], { input: message });
+      await git(root, ['--literal-pathspecs', 'commit', '--only', ...(amend === true ? ['--amend'] : []), ...(author !== undefined ? ['--author=' + author.trim()] : []),
+        ...(signoff === true ? ['--signoff'] : []), '-F', '-', '--', ...files], { input: message });
       return { id: await commitOf(root, 'HEAD') };
     },
     async fetch(root) {

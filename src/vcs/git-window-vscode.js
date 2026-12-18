@@ -173,7 +173,8 @@ function registerGitWindow(context, vscode, { getMode = () => 'intellij', getMap
       return { left: from, right: to ?? null, files: data.parseFiles(text) };
     },
     // The Commit tool window: the changes against HEAD, the files Git does not know, and the last commit for Amend.
-    async changes({ key }) {
+    // Show Ignored Files adds what Git ignores; a folder that is ignored as a whole stands for its files and ends with /.
+    async changes({ key, ignored }) {
       const repo = await repository(key), head = (await actions.git(repo.root, ['rev-parse', '-q', '--verify', 'HEAD^{commit}'], { allow: [1, 128], quiet: true })).out.trim();
       const files = head ? data.parseFiles(await data.git(repo.root, ['diff', '--name-status', '-z', '--find-renames', '--no-ext-diff', head, '--']))
         : (await data.git(repo.root, ['ls-files', '-z', '--cached'])).split('\0').filter(Boolean).map(file => ({ status: 'A', path: file }));
@@ -182,7 +183,8 @@ function registerGitWindow(context, vscode, { getMode = () => 'intellij', getMap
       // Settings > Version Control > Commit: Limit body line (git.inputValidation, git.inputValidationLength) and Limit subject line.
       const settings = vscode.workspace.getConfiguration?.('git'), whole = value => Number.isInteger(value) && value > 0 ? value : null;
       const limits = { on: settings?.get('inputValidation') === true, body: whole(settings?.get('inputValidationLength')) ?? 72, subject: whole(settings?.get('inputValidationSubjectLength')) };
-      return { files, unversioned, last: last ? { author: last[0], message: last.slice(1).join('\0').replace(/\s+$/, '') } : null, limits };
+      const skipped = ignored === true ? (await data.git(repo.root, ['ls-files', '-z', '--others', '--ignored', '--exclude-standard', '--directory'])).split('\0').filter(Boolean).slice(0, UNVERSIONED_LIMIT) : undefined;
+      return { files, unversioned, ...skipped ? { ignored: skipped } : {}, last: last ? { author: last[0], message: last.slice(1).join('\0').replace(/\s+$/, '') } : null, limits };
     },
     // The Stash tab of the Commit tool window, newest first. A stash made with a message says "On <branch>: <message>"; one
     // without a branch in it gets a branch that points at the commit it was made on.

@@ -13,7 +13,7 @@ const contents = ["export { createGitWindow, gitWindowStorageKey } from './rocke
 // What the branches module takes from Code OSS; the page has no commands and no file dialogs.
 const outside = { name: 'code-oss', setup(build) {
   build.onResolve({ filter: /^\.\.\/\.\.\/(?:base|platform)\// }, () => ({ path: 'code-oss', namespace: 'stub' }));
-  build.onLoad({ filter: /.*/, namespace: 'stub' }, () => ({ contents: 'export const URI = {}, CommandsRegistry = {}, IFileDialogService = {};' }));
+  build.onLoad({ filter: /.*/, namespace: 'stub' }, () => ({ contents: 'export const URI = { file: fsPath => ({ scheme: "file", fsPath }) }, CommandsRegistry = {}, IFileDialogService = {};' }));
 } };
 let bundle;
 async function windowBundle() {

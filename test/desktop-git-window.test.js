@@ -459,7 +459,7 @@ test('the Commit tool window commits the checked files, says what is missing, an
   // Without stashes the window has its name only, as IntelliJ IDEA 2026.3 shows it.
   assert.deepEqual([await texts('.rb-gitw-tabs [role=tab]'), await page.$eval('.rb-tool-header-options', node => node.parentElement.classList.contains('rb-gitc-title'))], [[], false]);
   assert.deepEqual(await page.$$eval('.rb-gitc-tools button', list => list.map(button => button.getAttribute('aria-label') + (button.disabled ? ' (off)' : ''))),
-    ['Refresh', 'Rollback…', 'Show Diff', 'Shelve Silently (off)', 'View Options (off)', 'Select Opened File in Changes View (off)', 'Expand All', 'Collapse All']);
+    ['Refresh', 'Rollback…', 'Show Diff', 'Shelve Silently (off)', 'View Options', 'Select Opened File in Changes View (off)', 'Expand All', 'Collapse All']);
   assert.deepEqual([await rows(), await details()], [['Changes', 'App.java', 'index.html', 'Unversioned Files'], ['2 files', 'src', 'web', '2 files']]);
   assert.deepEqual([await checked(), await page.$eval('.rb-gitc-count', node => node.textContent), await texts('.rb-gitc-page .rb-gitc-buttons .rb-dialog-button')],
     [[], '', ['Commit', 'Commit and Push…']]);
@@ -514,6 +514,93 @@ test('the Commit tool window commits the checked files, says what is missing, an
   await page.click('.rb-gitc-page .rb-gitc-buttons .rb-dialog-primary');
   await page.waitForFunction(() => window.notes.some(note => note.title === 'Commit amended: Take the old page away'));
   assert.deepEqual([item.git('log', '-1', '--format=%s'), item.git('rev-parse', 'HEAD~1')], ['Take the old page away', parent]);
+});
+
+test('the Commit tool window groups its rows, shows ignored files, and keeps its messages and options', { skip: runtime.skip, timeout: 180000 }, async t => {
+  const item = await project(t);
+  fs.writeFileSync(path.join(item.root, 'src', 'App.java'), 'class App { int grouped; }\n'); fs.writeFileSync(path.join(item.root, 'Root.txt'), 'root\n');
+  fs.mkdirSync(path.join(item.root, 'notes')); fs.writeFileSync(path.join(item.root, 'notes', 'todo.txt'), 'later\n');
+  fs.writeFileSync(path.join(item.root, '.git', 'info', 'exclude'), 'build/\n*.log\n'); fs.mkdirSync(path.join(item.root, 'build'));
+  fs.writeFileSync(path.join(item.root, 'build', 'App.class'), 'x'); fs.writeFileSync(path.join(item.root, 'trace.log'), 'x');
+  const { page, texts, menu, entry, calls } = await open(t, item), name = path.basename(item.root);
+  await page.evaluate(() => {
+    const body = document.querySelector('.pane-body'), title = document.querySelector('.rb-tool-header-options');
+    window.shown.header(title, false); for (const child of [...body.children]) child.remove();
+    window.committing = gitw.createGitCommitWindow(window.host, window.shown); window.committing.header(title, true); window.committing.attach(body);
+  });
+  const keys = () => page.$$eval('.rb-gitc-page .rb-gitw-row', list => list.map(row => row.dataset.key)), details = () => texts('.rb-gitc-page .rb-gitw-row .rb-gitw-detail');
+  const marks = () => page.$$eval('.rb-tool-window-context-menu [role=menuitemcheckbox]', list => list.map(item => item.getAttribute('aria-checked')));
+  await page.waitForFunction(() => document.querySelectorAll('.rb-gitc-page .rb-gitw-row').length === 3);
+  // In one list the files go by name; a file at the root shows the project's name (_local/qa-0351/observed.md).
+  await page.click('.rb-gitc-page .rb-gitw-row[data-key="unversioned"] .rb-gitw-twisty');
+  assert.deepEqual([await keys(), await details()], [['changes', 'file:src/App.java', 'unversioned', 'new:Root.txt', 'new:notes/todo.txt'], ['1 file', 'src', '2 files', name, 'notes']]);
+  // View Options: Group By and Show, rows that stay open when turned.
+  await page.click('.rb-gitc-tools [aria-label="View Options"]');
+  assert.deepEqual([await texts('.rb-tool-window-context-menu .rb-tool-window-context-caption'), await menu(), await marks()], [['Group By', 'Show'], ['Directory', 'Module', 'Ignored Files'], ['false', 'false', 'false']]);
+  await entry('Directory').click();
+  assert.deepEqual([await page.isVisible('.rb-tool-window-context-menu'), await marks()], [true, ['true', 'false', 'false']]);
+  // Files at the root put the unversioned ones in a folder without a name; folders below it start closed.
+  assert.deepEqual(await keys(), ['changes', 'dir:file:src/', 'file:src/App.java', 'unversioned', 'dir:new:', 'dir:new:notes/', 'new:Root.txt']);
+  await entry('Module').click();
+  assert.deepEqual(await keys(), ['changes', 'module:file:', 'dir:file:src/', 'file:src/App.java', 'unversioned', 'module:new:', 'dir:new:notes/', 'new:Root.txt']);
+  assert.equal((await details())[1], `1 file  ${name}`);
+  await entry('Ignored Files').click();
+  await page.waitForFunction(() => document.querySelector('.rb-gitc-page .rb-gitw-row[data-key="ignored"]'));
+  await page.keyboard.press('Escape');
+  assert.equal(await page.$eval('.rb-gitc-page .rb-gitw-row[data-key="ignored"] .rb-gitw-detail', node => node.textContent), '1 file, 1 directory');
+  assert.equal(await page.$('.rb-gitc-page .rb-gitw-row[data-key="ignored"] .rb-gitw-check'), null, 'Ignored Files has no check box');
+  // Ctrl+Alt+P and Ctrl+Alt+M in the tree turn the grouping off again; the window keeps what it was given.
+  await page.click('.rb-gitc-page .rb-gitw-row[data-key="changes"] .rb-gitw-text');
+  await page.keyboard.press('Control+Alt+KeyP'); await page.keyboard.press('Control+Alt+KeyM');
+  await page.click('.rb-gitc-page .rb-gitw-row[data-key="ignored"] .rb-gitw-twisty');
+  assert.deepEqual(await keys(), ['changes', 'file:src/App.java', 'unversioned', 'new:Root.txt', 'new:notes/todo.txt', 'ignored', 'ignored:build/', 'ignored:trace.log']);
+  assert.deepEqual(await page.evaluate(() => { const saved = JSON.parse(window.stored); return [saved.commitDirectory, saved.commitModule, saved.commitIgnored]; }), [false, false, true]);
+  assert.equal(await page.$('.rb-gitc-page .rb-gitw-row[data-key="ignored:build/"] .rb-gitw-check'), null);
+  // last commit ▾ has one row, which checks Amend.
+  await page.click('.rb-gitc-amend .rb-gitc-link');
+  assert.deepEqual([await menu(), await marks()], [['last commit'], ['true']]);
+  await entry('last commit').click();
+  assert.deepEqual([await page.$eval('#rb-gitc-amend', node => node.checked), await page.$eval('.rb-gitc-message', node => node.value)], [true, 'Three']);
+  await page.click('#rb-gitc-amend');
+  // Show Commit Options: Author and Sign-off commit work; the checks keep their marks and are off.
+  assert.equal(await page.$eval('[aria-label="Commit Message History"]', node => node.disabled), true, 'no messages yet');
+  await page.click('[aria-label="Show Commit Options"]');
+  assert.deepEqual(await texts('.rb-gitc-options-section'), ['Git', 'Commit Checks', 'Advanced Commit Checks']);
+  assert.deepEqual(await page.$$eval('.rb-gitc-options-row', list => list.map(row => `${row.querySelector('input').disabled ? '-' : ''}${row.querySelector('input').checked ? '✓' : ''}${row.querySelector('label').textContent}`)),
+    ['Sign-off commit', '-Reformat code', '-Rearrange code', '-Optimize imports', '-Cleanup', '-Check malicious dependencies', '-Update copyright', '-✓Analyze code', '-✓Check TODO', '-Run Configuration', '-✓Run advanced checks after a commit is done']);
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'rb-gitc-option-sign-off-commit');
+  const gear = await page.$eval('[aria-label="Show Commit Options"]', node => node.getBoundingClientRect().top), shown = await page.$eval('.rb-gitc-options', node => node.getBoundingClientRect().bottom);
+  assert.ok(Math.abs(gear - shown) < 1, 'the options stand on the button');
+  await page.fill('#rb-gitc-option-author', 'Ada Lane <ada@example.invalid>'); await page.click('#rb-gitc-option-sign-off-commit');
+  await page.keyboard.press('Escape');
+  assert.equal(await page.$('.rb-gitc-options'), null);
+  await page.click('[aria-label="Show Commit Options"]');
+  assert.deepEqual([await page.$eval('#rb-gitc-option-author', node => node.value), await page.$eval('#rb-gitc-option-sign-off-commit', node => node.checked)], ['Ada Lane <ada@example.invalid>', true]);
+  await page.keyboard.press('Escape');
+  await page.$$eval('.rb-gitc-page .rb-gitw-row', list => list.find(row => row.dataset.key === 'file:src/App.java').querySelector('.rb-gitw-check').click());
+  await page.fill('.rb-gitc-message', 'Group the rows\n\nMore words');
+  await page.click('.rb-gitc-page .rb-gitc-buttons .rb-dialog-primary');
+  await page.waitForFunction(() => window.notes.some(note => /committed/.test(note.title)));
+  const [author, ...body] = item.git('log', '-1', '--format=%an <%ae>%n%B').split('\n');
+  assert.deepEqual([author, body.filter(Boolean)], ['Ada Lane <ada@example.invalid>', ['Group the rows', 'More words', `Signed-off-by: ${item.git('config', 'user.name')} <${item.git('config', 'user.email')}>`]]);
+  // Commit Message History stands on the message box; typing filters it and Enter puts the message back.
+  await page.waitForFunction(() => !document.querySelector('[aria-label="Commit Message History"]').disabled);
+  await page.click('[aria-label="Commit Message History"]');
+  assert.deepEqual(await texts('.rb-gitc-history-row'), ['Group the rows']);
+  const area = await page.$eval('.rb-gitc-message', node => node.getBoundingClientRect().top), stands = await page.$eval('.rb-gitc-history', node => node.getBoundingClientRect().bottom);
+  assert.ok(Math.abs(area - stands) < 1, 'the history stands on the message box');
+  await page.keyboard.type('zz');
+  assert.deepEqual(await texts('.rb-gitc-history-row'), []);
+  await page.keyboard.press('Backspace'); await page.keyboard.press('Backspace'); await page.keyboard.press('Enter');
+  assert.deepEqual([await page.$('.rb-gitc-history'), await page.$eval('.rb-gitc-message', node => node.value)], [null, 'Group the rows\n\nMore words']);
+  assert.deepEqual(await page.evaluate(() => JSON.parse(window.stored).commitMessages), ['Group the rows\n\nMore words']);
+  // Show on Double-Click: Source opens the file in the editor.
+  assert.deepEqual(await page.evaluate(() => ['diff', 'source', 'changelists'].map(name => window.committing.option(name))), [true, false, true]);
+  await page.evaluate(() => window.committing.doubleClick('source'));
+  await page.dblclick('.rb-gitc-page .rb-gitw-row[data-key="new:Root.txt"] .rb-gitw-text');
+  for (let tries = 0; tries < 40 && !calls.some(call => call[0] === 'vscode.open'); tries++) await page.waitForTimeout(100);
+  assert.equal(path.basename(calls.find(call => call[0] === 'vscode.open')[1].fsPath), 'Root.txt');
+  assert.equal(await page.evaluate(() => JSON.parse(window.stored).commitSource), true);
 });
 
 test('the Stash tab of the Commit tool window is there while the repository has stashes, and applies or pops them', { skip: runtime.skip, timeout: 180000 }, async t => {
