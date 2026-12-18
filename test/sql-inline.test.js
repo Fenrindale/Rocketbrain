@@ -67,5 +67,7 @@ test('Inline… is on the Refactor menu of the editor and on Ctrl+Alt+N only whe
   const menu = fs.readFileSync(path.join(__dirname, '..', 'desktop', 'workbench', 'rocketbrainTitlebarMenu.ts'), 'utf8');
   assert.ok(menu.includes('{"t":"Subquery as CTE","c":"rocketbrain.sql.extractSubqueryAsCte"},{"t":"Inline…","k":"Ctrl+Alt+N","c":"rocketbrain.sql.inline"}'));
   const keys = fs.readFileSync(path.join(__dirname, '..', 'desktop', 'keyboard-defaults.cjs'), 'utf8');
-  assert.ok(keys.includes("['ctrl+alt+n', 'rocketbrain.sql.inline', sqlStatement]"));
+  assert.ok(keys.includes("['ctrl+alt+n', 'rocketbrain.sql.inline', sqlStatement + ' && rocketbrain.sql.inlineAtCaret']"));
+  assert.ok(keys.includes("['ctrl+alt+n', 'rocketbrain.desktop.git', versionControl + ' && ' + sqlStatement + ' && !rocketbrain.sql.inlineAtCaret', 'newBranch']"),
+    'where nothing can be inlined the key opens New Branch, as in DataGrip');
 });

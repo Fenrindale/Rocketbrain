@@ -412,7 +412,9 @@ const newBindings = [
   ['alt+insert', 'rocketbrain.database.generate', databaseTree + ' && focusedView == rocketbrain.connections', 'connections'],
   ['ctrl+alt+shift+t', 'rocketbrain.java.refactor', editableJava],
   ['ctrl+alt+shift+t', 'rocketbrain.sql.refactorThis', sqlStatement],
-  ['ctrl+alt+n', 'rocketbrain.sql.inline', sqlStatement],
+  // Where nothing can be inlined DataGrip passes the key on to Git's New Branch (docs/desktop-03600-editor-modify-table.md).
+  ['ctrl+alt+n', 'rocketbrain.sql.inline', sqlStatement + ' && rocketbrain.sql.inlineAtCaret'],
+  ['ctrl+alt+n', 'rocketbrain.desktop.git', versionControl + ' && ' + sqlStatement + ' && !rocketbrain.sql.inlineAtCaret', 'newBranch'],
   ['ctrl+alt+p', 'rocketbrain.sql.introduceRoutineParameter', sqlStatement + ' && editorHasSelection'],
   ['alt+delete', 'rocketbrain.java.safeDelete', editableJava],
   ['alt+f7', 'rocketbrain.java.findUsages', editorJava + ' && isWorkspaceTrusted'],

@@ -197,10 +197,7 @@ function registerSqlRefactorings(vscode, { database, sqlAnalysis }) {
       if (prepared) groups[0].push({ label: 'Rename…', key: 'Shift+F6', description: prepared.placeholder,
         run: () => vscode.commands.executeCommand(isRocketbrainDesktop(vscode) ? 'rocketbrain.refactoring.rename' : 'editor.action.rename') });
     } catch { /* The selection may be a catalog target or a stored routine expression. */ }
-    let catalog;
-    try { catalog = sqlAnalysis.catalogTargetAt(source.document, source.selection.active); }
-    catch { /* A SQL draft can still use local refactorings while disconnected. */ }
-    if (!catalog || !['table', 'column'].includes(catalog.kind)) catalog = undefined;
+    const catalog = catalogAt(source);
     const kind = catalog?.kind === 'table' ? 'Table' : 'Column';
     if (catalog && !groups[0].length) {
       groups[0].push({ label: 'Rename…', key: 'Shift+F6', description: catalog.column ?? catalog.table,
@@ -212,7 +209,7 @@ function registerSqlRefactorings(vscode, { database, sqlAnalysis }) {
       const plan = signature(source);
       groups[0].push({ label: 'Change Signature…', key: 'Ctrl+F6', description: plan.name, run: () => changeSignature(source, plan) });
     } catch { /* The current selection is outside the supported procedure signature. */ }
-    if (catalog && groups[0].length < 2) groups[0].push({ label: `Modify ${kind}…`, key: 'Ctrl+F6', off: true });
+    if (catalog && groups[0].length < 2) groups[0].push({ label: `Modify ${kind}…`, key: 'Ctrl+F6', description: catalog.column ?? catalog.table, run: () => modify(catalog) });
     for (const [mode, label, key] of [['variable', 'Introduce Variable…', 'Ctrl+Alt+V'], ['parameter', 'Introduce Parameter…']]) {
       try {
         const plan = routine(source, mode);
@@ -298,6 +295,16 @@ function registerSqlRefactorings(vscode, { database, sqlAnalysis }) {
     const editor = vscode.window.activeTextEditor, document = editor?.document;
     void showAt(document, editor?.selection, !disposed && document?.languageId === 'sql' && editor.selections.length === 1);
   };
+  /** The table or column of the connected database the caret is on. */
+  function catalogAt(source) {
+    let catalog;
+    try { catalog = sqlAnalysis.catalogTargetAt(source.document, source.selection.active); }
+    catch { /* A SQL draft can still use local refactorings while disconnected. */ }
+    return catalog && ['table', 'column'].includes(catalog.kind) ? catalog : undefined;
+  }
+  // Ctrl+F6 on a table or column opens the Modify window of Database Explorer at it (docs/desktop-03600-editor-modify-table.md).
+  const modify = catalog => vscode.commands.executeCommand('rocketbrain.db.tree.modifyNamed', { schema: catalog.database, table: catalog.table,
+    ...catalog.kind === 'column' ? { column: catalog.column } : {} });
   // The desktop asks for the keys of the place a right-click put the caret before it opens the menu there; the
   // selection event of that move may come later.
   const caretKeys = async place => {
@@ -314,7 +321,13 @@ function registerSqlRefactorings(vscode, { database, sqlAnalysis }) {
     ['rocketbrain.sql.extractSubqueryAsCte', () => { const source = frame(); return extractCte(source, subqueryAt(source.document, source.selection)); }],
     ['rocketbrain.sql.caretKeys', caretKeys],
     ['rocketbrain.sql.inline', () => { const source = frame(); return inlineHere(source, inlineAt(source.document, source.selection)); }],
-    ['rocketbrain.sql.changeRoutineSignature', () => { const source = frame(); return changeSignature(source, signature(source)); }],
+    ['rocketbrain.sql.changeRoutineSignature', () => {
+      const source = frame();
+      let plan;
+      try { plan = signature(source); }
+      catch (error) { const catalog = catalogAt(source); if (catalog) return modify(catalog); throw error; }
+      return changeSignature(source, plan);
+    }],
     ['rocketbrain.sql.introduceRoutineVariable', () => introduceCurrent('variable')],
     ['rocketbrain.sql.introduceRoutineParameter', () => introduceCurrent('parameter')]
   ].map(([command, action]) => vscode.commands.registerCommand(command, async (...args) => {

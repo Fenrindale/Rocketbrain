@@ -38,7 +38,7 @@ function desktopEditor(text, caretAt, { catalog } = {}) {
   };
   const sqlAnalysis = { virtualActive: () => false, snapshot: () => ({ dialect: 'sqlite' }), prepareRename: () => undefined, catalogTargetAt: () => catalog };
   const registered = registerSqlRefactorings(vscode, { database: { liveCatalogIdentity: () => ({ connection: 'shelf', epoch: 1 }) }, sqlAnalysis });
-  return { calls, answers, run: () => commands['rocketbrain.sql.refactorThis'](), dispose: () => registered.dispose() };
+  return { calls, answers, commands, run: () => commands['rocketbrain.sql.refactorThis'](), dispose: () => registered.dispose() };
 }
 
 test('Refactor This shows a plain list titled Refactor in the groups of the Refactor menu, with off rows for what is not done yet', async () => {
@@ -64,15 +64,15 @@ test('Refactor This shows a plain list titled Refactor in the groups of the Refa
   } finally { host.dispose(); }
 });
 
-test('at a column of the database the list starts with Rename… and an off Modify Column…', async () => {
+test('at a column of the database the list starts with Rename… and Modify Column…', async () => {
   const text = 'select label from crate;\n';
   const host = desktopEditor(text, 9, { catalog: { kind: 'column', database: 'main', table: 'crate', column: 'label' } });
   try {
-    host.answers.push(0);
+    host.answers.push(0, 1);
     await host.run();
     assert.deepEqual(host.calls[0][1].rows, [
       { label: 'Rename…', key: 'Shift+F6' },
-      { label: 'Modify Column…', key: 'Ctrl+F6', off: true },
+      { label: 'Modify Column…', key: 'Ctrl+F6' },
       { label: 'Extract Routine...', key: 'Ctrl+Alt+M', off: true, line: true },
       { label: 'Move File…', key: 'F6', line: true },
       { label: 'Copy File…', key: 'F5' },
@@ -80,6 +80,27 @@ test('at a column of the database the list starts with Rename… and an off Modi
     const [id, target] = host.calls[1];
     assert.equal(id, 'rocketbrain.schema.renameColumn');
     assert.deepEqual([target.table, target.column, target.database], [{ name: 'crate' }, 'label', 'main']);
+    host.calls.length = 0;
+    await host.run();
+    assert.deepEqual(host.calls[1], ['rocketbrain.db.tree.modifyNamed', { schema: 'main', table: 'crate', column: 'label' }]);
+  } finally { host.dispose(); }
+});
+
+test('Ctrl+F6 opens the Modify window at a table or column of the database, and says why elsewhere', async () => {
+  const text = 'select label from crate;\n';
+  for (const [catalog, request] of [
+    [{ kind: 'table', database: 'main', table: 'crate' }, { schema: 'main', table: 'crate' }],
+    [{ kind: 'column', database: 'main', table: 'crate', column: 'label' }, { schema: 'main', table: 'crate', column: 'label' }]]) {
+    const host = desktopEditor(text, 20, { catalog });
+    try {
+      await host.commands['rocketbrain.sql.changeRoutineSignature']();
+      assert.deepEqual(host.calls, [['rocketbrain.db.tree.modifyNamed', request]]);
+    } finally { host.dispose(); }
+  }
+  const host = desktopEditor(text, 2);
+  try {
+    await assert.rejects(host.commands['rocketbrain.sql.changeRoutineSignature'](), /./u);
+    assert.deepEqual(host.calls, []);
   } finally { host.dispose(); }
 });
 

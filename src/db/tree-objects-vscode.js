@@ -237,6 +237,17 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
     if (!owner || target?.tableKind === 'view') throw Error('Select a table in Database Explorer.');
     return editors.open(source, { schema, name: owner, add, target: target?.table ? target : undefined });
   }
+  /** The Modify window of a table or column a SQL editor names in the connected catalog (Ctrl+F6, docs/desktop-03600-editor-modify-table.md). */
+  async function modifyNamed({ schema, table, column } = {}) {
+    if (!vscode.workspace.isTrusted) throw Error('Trust this workspace before using the database connection.');
+    const at = connected(), profile = database.activeConnectionProfile?.();
+    if (!at || !profile) throw Error('Connect the data source of this table first.');
+    if (typeof table !== 'string' || !table) throw Error('Put the caret on a table or a column of the connected database.');
+    if (profile.writeProtection?.connectionReadOnly) throw Error('The selected data source is read only.');
+    const source = mysqlSource(at), own = schema || at.catalogDatabase, same = item => String(item?.name).toLowerCase() === table.toLowerCase();
+    if (database.liveCatalogSnapshot?.()?.views?.some(same)) return editors.openView(source, { schema: own, name: table });
+    return editors.open(source, { schema: own, name: table, target: column ? { kind: 'column', name: column, table } : undefined });
+  }
 
   const transfer = createDataTransfer(vscode, { execute, sources: places, withProgress, memory });
   /** The tables and views the selected rows stand for, with their data source. */
@@ -340,7 +351,7 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
   // A data source has no place in this tree; its Refresh is the one of the source.
   const refresh = item => treePlace(item ?? database.selectedDatabaseExplorerItem?.()) ? passed.refresh(item) : execute('rocketbrain.db.explorer.refresh', ...(item ? [item] : []));
   const adds = Object.fromEntries(Object.entries({ newColumn: 'column', newKey: 'key', newForeignKey: 'foreignKey', newIndex: 'index', newCheck: 'check', newTrigger: 'trigger' }).map(([name, add]) => [name, item => editObject(item, { add })]));
-  const actions = { ...passed, ...adds, newTable: item => editObject(item, { create: 'table' }), newView: item => editObject(item, { create: 'view' }), modify: item => editObject(item), editorPreview: editors.preview, editorApply: editors.apply, transfer: transfer.answer, exportData, copyTable, importFiles, runScript, refresh, editData, goToDdl, copyReference, runRoutine, rename, drop, dropPrimaryKey, truncate,
+  const actions = { ...passed, ...adds, newTable: item => editObject(item, { create: 'table' }), newView: item => editObject(item, { create: 'view' }), modify: item => editObject(item), modifyNamed, editorPreview: editors.preview, editorApply: editors.apply, transfer: transfer.answer, exportData, copyTable, importFiles, runScript, refresh, editData, goToDdl, copyReference, runRoutine, rename, drop, dropPrimaryKey, truncate,
     selectAll: item => write('selectAll', item), selectFirst: item => write('selectFirst', item), insertRows: item => write('insertRows', item), updateRows: item => write('updateRows', item), deleteRows: item => write('deleteRows', item),
     viewDefinition: item => write('viewDefinition', item),
     copyDdl: async (item, items) => copy(await ddlOfAll(item, items)), copyOriginalDdl: async (item, items) => copy(await ddlOfAll(item, items, { original: true })),

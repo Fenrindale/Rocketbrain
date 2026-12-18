@@ -280,3 +280,31 @@ test('Run SQL Script works on the source of the row, and the sources are told wi
   assert.equal(await source.lend(service => runScripts(service, [{ name: 'x', text: () => "update box set label = 'run';" }], { dialect: source.names.dialect, schema: 'main', write }), { writes: true }), 0);
   assert.deepEqual(sql('select label from box').map(({ label }) => label), ['run']);
 });
+
+test('a table or column named in a SQL editor opens the Modify window of the connected source at it', async () => {
+  const asked = [], errors = [];
+  const model = { table: { name: 'crate' }, columns: [{ id: 'c1', name: 'id' }, { id: 'c2', name: 'label' }], keys: [], foreignKeys: [], indexes: [], checks: [], triggers: [] };
+  let profile = { id: 'fx', name: 'fixture', writeProtection: {} };
+  const vscode = { workspace: { isTrusted: true }, window: { showErrorMessage: async text => { errors.push(text); } },
+    commands: { executeCommand: async (command, request) => { asked.push([command, request]); } } };
+  const database = { liveCatalogIdentity: () => ({ connection: 'c', epoch: 1, database: 'shop' }), activeConnectionProfile: () => profile,
+    liveCatalogSnapshot: () => ({ dialect: 'mariadb', tables: [{ name: 'crate' }], views: [{ name: 'labels' }] }) };
+  const objectSources = { tableModel: async what => { asked.push(['model', what]); return { model, dialect: 'mariadb' }; },
+    viewSource: async what => { asked.push(['view', what]); return { sql: 'create view `labels` as select 1 as one', dialect: 'mariadb' }; } };
+  const actions = createTreeObjects(vscode, { database, objectSources, dbConnections: {} });
+
+  assert.deepEqual(await actions.modifyNamed({ schema: 'shop', table: 'crate', column: 'label' }), { state: 'cancelled' });
+  assert.deepEqual(asked.shift(), ['model', { schema: 'shop', name: 'crate' }]);
+  const [command, request] = asked.shift();
+  assert.equal(command, 'rocketbrain.desktop.tableEditor');
+  assert.deepEqual([request.title, request.place, request.chosen], ['Modify', 'shop [fixture]', { kind: 'columns', id: 'c2' }]);
+  await actions.modifyNamed({ table: 'crate' });
+  assert.deepEqual([asked[0], asked[1][1].chosen], [['model', { schema: 'shop', name: 'crate' }], undefined], 'a table opens with nothing chosen, in the schema of the connection');
+  asked.length = 0;
+  await actions.modifyNamed({ schema: 'shop', table: 'Labels' });
+  assert.deepEqual([asked[0][0], asked[1][0]], ['view', 'rocketbrain.desktop.viewEditor'], 'a view opens the window of a view');
+  profile = { ...profile, writeProtection: { connectionReadOnly: true } };
+  await assert.rejects(actions.modifyNamed({ schema: 'shop', table: 'crate' }), /read only/u);
+  profile = undefined;
+  await assert.rejects(actions.modifyNamed({ schema: 'shop', table: 'crate' }), /Connect the data source/u);
+});
