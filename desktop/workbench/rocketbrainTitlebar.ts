@@ -59,7 +59,7 @@ import { createFileEncodingsPage, type EncodingScope } from './rocketbrainFileEn
 import { createSqlConsoleToolbar } from './rocketbrainSqlConsoleToolbar.js';
 import { createConnectionTestFeedback } from './rocketbrainConnectionTestFeedback.js';
 import { installCompactMainMenu, createMainMenuSpec, mainMenuSpecUnavailablePrefix, desktopCommandAvailable,
-	datagripMainMenuSpec, intellijMainMenuSpec, desktopExcludedSubmenus, mainMenuEditorKeys, arrangeAddBreakpointRows, nameCoverageRows, nameMainMenuRunRows, nameMigrationRows, nameProfilingRow, nameProjectTestRows, nameZoomRow, nameColorRows } from './rocketbrainTitlebarMenu.js';
+	datagripMainMenuSpec, intellijMainMenuSpec, desktopExcludedSubmenus, mainMenuEditorKeys, arrangeAddBreakpointRows, nameCoverageRows, nameMainMenuRunRows, nameMigrationRows, nameProfilingRow, nameProjectTestRows, nameZoomRow, nameColorRows, nameMoveRows } from './rocketbrainTitlebarMenu.js';
 import type { MainMenuSpecItem, MainMenuSpecMode } from './rocketbrainTitlebarMenu.js';
 import { createFirstRunFrame, mountFirstRun } from './rocketbrainFirstRunFocus.js';
 import { openDatabaseFiles, openProblemsSpeedSearch, removeFilesHeader, showProblems, updateFilesHeader, updateProblemsHeader, updateTerminalHeader, updateTodoHeader } from './rocketbrainFilesHeader.js';
@@ -753,6 +753,8 @@ const watchSourceColorFocus = (): void => {
 	tree.onDidChangeSelectionAndFocus(({ focus }) => { sourceColors.focus = focus?.handle; });
 };
 nameColorRows(() => sourceColors.painter?.isSourceRow(sourceColors.focus) ? sourceColors.painter.colorOfRow(sourceColors.focus) : undefined);
+// Move of the row the tree has just moved its focus to, for a row that was not chosen before the right click.
+nameMoveRows(() => sourceColors.painter?.movesOfRow(sourceColors.focus));
 CommandsRegistry.registerCommand(dataSourceColorsCommand, (_accessor, value?: unknown) => {
 	sourceColors.last = value; sourceColors.painter?.update(value); watchSourceColorFocus();
 	return true;

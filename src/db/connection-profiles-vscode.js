@@ -1307,11 +1307,16 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
    clearTimeout(colorTimer);
    colorTimer = setTimeout(async () => {
     if (!desktop || !database.databaseExplorerChildren) return;
-    const rows = {}, folders = {}, sources = [], legacy = new Map(manager.list().map(row => [row.id, row.profile?.color]));
+    const rows = {}, folders = {}, moves = {}, sources = [], legacy = new Map(manager.list().map(row => [row.id, row.profile?.color]));
+    // What Move offers on each data source row: the menu reads it as it opens, before the row's own context keys arrive.
+    const moveFlags = id => { const on = database.sourcePlaces?.moves(id); return on ? `${on.up ? 'u' : ''}${on.down ? 'd' : ''}${on.inFolder ? 'f' : ''}` : undefined; };
     const visit = async (items, parentHandle, depth) => {
      const handles = rowHandles(items, parentHandle);
      for (const item of items) {
-      if (sourceRow(item)) { rows[handles.get(item)] = item.profileId.toLowerCase(); sources.push({ id: item.profileId, legacy: legacy.get(item.profileId) }); }
+      if (sourceRow(item)) {
+       rows[handles.get(item)] = item.profileId.toLowerCase(); sources.push({ id: item.profileId, legacy: legacy.get(item.profileId) });
+       const flags = moveFlags(item.profileId); if (flags !== undefined) moves[handles.get(item)] = flags;
+      }
       else if ((item?.kind === 'group' || item?.kind === 'source-folder') && depth < 17) {
        if (item.kind === 'source-folder') folders[handles.get(item)] = colors.get(folderKey(item.folderPath));
        await visit(await database.databaseExplorerChildren(item) || [], handles.get(item), depth + 1);
@@ -1325,7 +1330,7 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
      const uri = tab.input?.uri, source = uri && database.consoleSourceOf?.(uri);
      if (source) { resources[uri.toString()] = source.toLowerCase(); sources.push({ id: source, legacy: legacy.get(source) }); }
     }
-    const message = { colors: colors.shown(sources), rows, resources, folders }, text = JSON.stringify(message);
+    const message = { colors: colors.shown(sources), rows, resources, folders, moves }, text = JSON.stringify(message);
     if (text === colorsSent) return;
     colorsSent = text;
     void Promise.resolve(vscode.commands.executeCommand('rocketbrain.desktop.dataSourceColors', message)).catch(() => { colorsSent = ''; });

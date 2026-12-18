@@ -18,8 +18,12 @@ export interface ProjectCheck { id: string; label: string; checked?: boolean; of
 // at: the module, package, class and method a usage stands in.
 export interface ProjectConflict { at: { text: string; icon?: string }[]; detail?: string; file: string; text: string; line: number; from: number; to: number; source: string[]; first: number }
 export interface ProjectDialogRequest {
-	kind: 'form' | 'question' | 'conflicts' | 'paths';
+	kind: 'form' | 'question' | 'conflicts' | 'paths' | 'reformat';
 	title: string; width?: number; ok?: string;
+	// A form shows Help at the left unless this is false, as Reformat Files has none.
+	help?: boolean;
+	// Reformat Code of a directory: its options, then Filters with Scope and File mask(s), whose mask starts as given.
+	mask?: { value: string };
 	// A form: the bold heading or the plain label, then the fields that are there, in this order.
 	heading?: string; label?: string;
 	// Find Usages: the kind and the name of what is looked for, the words above the boxes, the places to look in, and whether a new tab can be asked for.
@@ -37,12 +41,13 @@ export interface ProjectDialogRequest {
 	find?: boolean;
 	paths?: { id: string; label: string; shortcut?: string; detail: string; separator?: boolean }[];
 }
-export interface ProjectDialogAnswer { action: string; name?: string; package?: string; folder?: string; checks: string[]; open?: boolean; scope?: string; tab?: boolean }
+export interface ProjectDialogAnswer { action: string; name?: string; package?: string; folder?: string; checks: string[]; open?: boolean; scope?: string; tab?: boolean; mask?: string }
 
 const projectText = (value: unknown, limit = 8192): value is string => typeof value === 'string' && value.length <= limit;
 const projectTexts = (value: unknown, count: number): value is string[] => Array.isArray(value) && value.length <= count && value.every(item => projectText(item));
 export function validProjectDialog(request: ProjectDialogRequest): boolean {
-	return Boolean(request) && ['form', 'question', 'conflicts', 'paths'].includes(request.kind) && projectText(request.title, 200) &&
+	return Boolean(request) && ['form', 'question', 'conflicts', 'paths', 'reformat'].includes(request.kind) && projectText(request.title, 200) &&
+		(request.help === undefined || typeof request.help === 'boolean') && (request.kind !== 'reformat' || Boolean(request.mask) && projectText(request.mask!.value, 400)) &&
 		[request.heading, request.label, request.text, request.ok, request.caption].every(value => value === undefined || projectText(value)) &&
 		(!request.name || projectText(request.name.value, 1024)) && (!request.package || projectText(request.package.value, 1024) && projectTexts(request.package.names, 2000) && (request.package.caption === undefined || projectText(request.package.caption, 120))) &&
 		(!request.folder || projectText(request.folder.value) && projectText(request.folder.caption, 120) && projectTexts(request.folder.choices, 200)) &&
@@ -96,13 +101,13 @@ export function showProjectDialog(outer: ProjectDialogHost, request: ProjectDial
 	if (outer.closeDialog) return Promise.resolve(undefined);
 	const host: GitDialogHost = { root: outer.root, get closeDialog() { return outer.closeDialog; }, set closeDialog(value) { outer.closeDialog = value; }, focusBack: outer.focusBack,
 		menu: () => undefined, pickFile: () => Promise.resolve(undefined), pickFolder: folder => outer.pickFolder(folder) };
-	return request.kind === 'form' ? projectForm(host, request) : request.kind === 'question' ? projectQuestion(host, request)
+	return request.kind === 'form' ? projectForm(host, request) : request.kind === 'reformat' ? projectReformat(host, request) : request.kind === 'question' ? projectQuestion(host, request)
 		: request.kind === 'conflicts' ? projectConflicts(host, request) : projectPaths(outer, request);
 }
 
 function projectForm(host: GitDialogHost, request: ProjectDialogRequest): Promise<ProjectDialogAnswer | undefined> {
 	const document = host.root.ownerDocument;
-	return gitDialog<ProjectDialogAnswer>(host, { title: request.title, width: request.width ?? 427, ok: request.ok ?? 'OK', help: true }, (body, frame) => {
+	return gitDialog<ProjectDialogAnswer>(host, { title: request.title, width: request.width ?? 427, ok: request.ok ?? 'OK', help: request.help !== false }, (body, frame) => {
 		const made: { name?: HTMLInputElement; pack?: HTMLInputElement; folder?: HTMLInputElement | HTMLSelectElement; open?: HTMLInputElement } = {};
 		const words = (id: string, values: readonly string[]) => {
 			const list = gitPart(document, 'datalist'); list.id = `rb-pd-${id}`;
@@ -191,6 +196,36 @@ function projectForm(host: GitDialogHost, request: ProjectDialogRequest): Promis
 		// The stem of a file name is chosen, so typing keeps the extension.
 		if (request.name?.stem !== undefined) document.defaultView!.setTimeout(() => made.name?.setSelectionRange(0, request.name!.stem!));
 		return { focus, read: () => answer('ok') };
+	});
+}
+
+// Reformat Code of a directory in the Project tree (IntelliJ IDEA 2026.3, orig-idea/pages-0355/r1.png): the directory, the Options, and
+// Filters with Scope and File mask(s). Run is off while the mask is chosen and empty.
+function projectReformat(host: GitDialogHost, request: ProjectDialogRequest): Promise<ProjectDialogAnswer | undefined> {
+	const document = host.root.ownerDocument;
+	return gitDialog<ProjectDialogAnswer>(host, { title: request.title, width: request.width ?? 585, ok: request.ok ?? 'Run', help: true }, (body, frame) => {
+		body.classList.add('rb-pd-form', 'rb-pd-reformat');
+		if (request.label) body.append(gitPart(document, 'div', 'rb-pd-label', request.label));
+		const checks = (request.checks ?? []).map(item => {
+			const made = gitChoice(document, 'checkbox', item.label, item.checked === true); made.input.disabled = item.off === true; return { ...made, id: item.id };
+		});
+		const grid = gitPart(document, 'div', 'rb-pd-checks rb-pd-indent');
+		grid.append(...checks.map(item => item.row));
+		const scope = gitChoice(document, 'checkbox', 'Scope', false), scopes = gitPart(document, 'select', 'rb-dialog-input'), more = gitPart(document, 'button', 'rb-dialog-button rb-pd-more', '…');
+		scope.input.disabled = true; scopes.append(gitPart(document, 'option', '', 'Project Files')); scopes.disabled = true; scopes.setAttribute('aria-label', 'Scope');
+		more.type = 'button'; more.disabled = true; more.setAttribute('aria-label', 'Edit Scopes');
+		const masked = gitChoice(document, 'checkbox', 'File mask(s)', false), mask = gitInput(document, request.mask?.value ?? '', 'File mask(s)');
+		mask.maxLength = 400; mask.disabled = true;
+		const line = (choice: { row: HTMLElement }, ...rest: HTMLElement[]) => { const row = gitPart(document, 'div', 'rb-pd-filter'); row.append(choice.row, ...rest); return row; };
+		const filters = gitPart(document, 'div', 'rb-pd-indent');
+		filters.append(line(scope, scopes, more), line(masked, mask));
+		body.append(gitPart(document, 'div', 'rb-pd-scope', 'Options'), grid, gitPart(document, 'div', 'rb-pd-scope', 'Filters'), filters);
+		const check = () => { mask.disabled = !masked.input.checked; frame.accept.disabled = masked.input.checked && !mask.value.trim(); };
+		masked.input.addEventListener('change', () => { check(); if (masked.input.checked) mask.focus(); });
+		mask.addEventListener('input', check);
+		check();
+		return { focus: frame.accept, read: () => ({ action: 'ok', checks: checks.filter(item => item.input.checked && !item.input.disabled).map(item => item.id),
+			...masked.input.checked ? { mask: mask.value.trim() } : {} }) };
 	});
 }
 

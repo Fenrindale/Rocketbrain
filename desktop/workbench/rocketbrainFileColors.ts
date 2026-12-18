@@ -281,6 +281,8 @@ export interface DataSourceColorsMessage {
 	resources: Record<string, string>;
 	// The tree handle of each folder row with its color, 'none' when it has none. A folder shows its color in its icon only.
 	folders?: Record<string, string>;
+	// The tree handle of each data source row with what Move offers there: u (Up), d (Down) and f (To Top Level, in a folder).
+	moves?: Record<string, string>;
 }
 
 interface DataSourceColorContext {
@@ -308,7 +310,7 @@ const readMessage = (value: unknown): DataSourceColorsMessage | undefined => {
 		return out;
 	};
 	const message = value as Record<string, unknown>;
-	return { colors: record(message.colors), rows: record(message.rows), resources: record(message.resources), folders: record(message.folders) };
+	return { colors: record(message.colors), rows: record(message.rows), resources: record(message.resources), folders: record(message.folders), moves: record(message.moves) };
 };
 
 export function createDataSourceColorPainter(ctx: DataSourceColorContext) {
@@ -370,6 +372,11 @@ export function createDataSourceColorPainter(ctx: DataSourceColorContext) {
 		},
 		// A data source row or a folder row: the rows with Set Color.
 		isSourceRow(handle: string | undefined): boolean { return Boolean(handle && (message.rows[handle] || message.folders?.[handle])); },
+		// What Move offers on a data source row; undefined for another row.
+		movesOfRow(handle: string | undefined): { up: boolean; down: boolean; inFolder: boolean } | undefined {
+			const flags = handle !== undefined ? message.moves?.[handle] : undefined;
+			return flags === undefined ? undefined : { up: flags.includes('u'), down: flags.includes('d'), inFolder: flags.includes('f') };
+		},
 		dispose(): void {
 			each(element => { paint(element, undefined, false); delete element.dataset.rbFolderColor; element.style.removeProperty('--rb-folder-color'); }); rows.clear(); parents.clear();
 			if (toolbar) paint(toolbar.row, undefined, false); toolbar = undefined;

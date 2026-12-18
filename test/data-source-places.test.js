@@ -94,15 +94,22 @@ test('Move of the extension: Up, Down and To Top Level move the row\'s source, T
       executeCommand(command, ...args) {
         if (command === 'setContext') { contexts.set(args[0], args[1]); return undefined; }
         if (command === 'rocketbrain.desktop.moveToFolderPopup' || command === 'rocketbrain.desktop.newFolderPopup') { asked.push([command, args[0]]); return answers.shift(); }
+        if (command === 'rocketbrain.desktop.dataSourceColors') { published.push(args[0]); return true; }
         return commands.get(command)?.(...args);
       } },
     window: { createTreeView: () => ({ onDidChangeActiveItem: () => disposed, onDidChangeVisibility: () => disposed, dispose() {} }), showErrorMessage: message => assert.fail(message) } };
   const context = { subscriptions: [], workspaceState: memory(), secrets: { async get() {}, async store() {}, async delete() {} } };
-  const revealed = [];
+  const revealed = [], published = [];
   const database = { connectMysql() {}, disconnectMysql() {}, activeConnectionProfile: () => null, onDidChangeDatabase: () => disposed, selectedDatabaseExplorerItem: () => selected,
-    sourcePlaces: places, refreshDatabaseExplorer: () => undefined, revealDatabaseTreeItem: async row => { revealed.push(row.label); return true; } };
+    sourcePlaces: places, refreshDatabaseExplorer: () => undefined, revealDatabaseTreeItem: async row => { revealed.push(row.label); return true; },
+    databaseExplorerChildren: item => tree.getChildren(item) };
   const api = registerConnectionProfiles(context, host, { database, desktop: true, getMode: () => 'datagrip' });
   try {
+    // The workbench learns what Move offers on every data source row with the rows' colors, so a menu opened by a right click on a
+    // row that was not chosen before shows that row's Move at once.
+    await new Promise(resolve => setTimeout(resolve, 150));
+    const sent = published.at(-1), offered = Object.fromEntries(Object.entries(sent.rows).map(([handle, source]) => [source, sent.moves[handle]]));
+    assert.deepEqual(['observe', 'second', 'third', 'shop'].map(name => offered[id(name).toLowerCase()]), ['d', 'ud', 'u', 'f']);
     const row = async name => (await view.shown(), (await tree.getChildren()).find(item => item.profileId === id(name)));
     selected = await row('second');
     await host.commands.executeCommand('rocketbrain.connections.moveUp');

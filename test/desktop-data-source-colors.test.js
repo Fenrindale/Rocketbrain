@@ -93,6 +93,32 @@ test('Set Color rows run the color of the row\'s data source and mark the one it
   assert.deepEqual(setColor().slice(0, 3).map(title), ['No Color', 'Blue', 'Teal (Current)']);
 });
 
+test('Move rows follow the data source row the menu is opened on, before its context keys arrive', () => {
+  const { workbench, send } = setup();
+  const registry = workbench.menuRegistry;
+  const values = { view: 'rocketbrain.databases', viewItem: 'rocketbrain.sqliteProfileActive' };
+  const shown = id => registry.getMenuItems(id)
+    .filter(item => !item.when || item.when.evaluate({ getValue: key => key in values ? values[key] : workbench.contextValue(key) }))
+    .sort((a, b) => String(a.group ?? '').localeCompare(String(b.group ?? '')) || (a.order ?? 0) - (b.order ?? 0));
+  const title = item => item.command?.title ?? (typeof item.title === 'string' ? item.title : item.title?.value);
+  const on = item => item.command.precondition?.evaluate({ getValue: key => workbench.contextValue(key) }) !== false;
+  const move = () => shown(shown('view-item-context').find(item => title(item) === 'Move').submenu).map(item => `${title(item)}${on(item) ? '' : ' (off)'}`);
+  // The context keys of the row chosen before say nothing can move.
+  assert.deepEqual(move(), ['Up (off)', 'Down (off)', 'To Top Level (off)', 'To Folder…']);
+  send({ colors: {}, rows: { '1/sqlite-profile:S1': 's1', '1/sqlite-profile:S2': 's2', '1/source-folder:rbq/sqlite-profile:S3': 's3' }, resources: {},
+    moves: { '1/sqlite-profile:S1': 'd', '1/sqlite-profile:S2': 'u', '1/source-folder:rbq/sqlite-profile:S3': 'f' } });
+  const focus = handle => { for (const listener of workbench.databaseTree.focusListeners) listener({ focus: { handle }, selection: [] }); };
+  focus('1/sqlite-profile:S1');
+  assert.deepEqual(move(), ['Up (off)', 'Down', 'To Top Level (off)', 'To Folder…']);
+  focus('1/sqlite-profile:S2');
+  assert.deepEqual(move(), ['Up', 'Down (off)', 'To Top Level (off)', 'To Folder…']);
+  focus('1/source-folder:rbq/sqlite-profile:S3');
+  assert.deepEqual(move(), ['Up (off)', 'Down (off)', 'To Top Level', 'To Folder…']);
+  // Another row keeps the context keys.
+  focus('1/["table"]');
+  assert.deepEqual(move(), ['Up (off)', 'Down (off)', 'To Top Level (off)', 'To Folder…']);
+});
+
 test('the rows of a data source, its console tabs and its console toolbar take its color where Settings show it', async () => {
   const { workbench, send, element, configurationService } = setup();
   const hook = workbench.drawn;

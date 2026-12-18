@@ -1,0 +1,138 @@
+'use strict';
+
+// Reformat Code (Ctrl+Alt+L) and Optimize Imports (Ctrl+Alt+O) on rows of the Project tree, as IntelliJ IDEA 2026.3 runs them there
+// (_local/qa-0351/observed.md, "Reformat Code and Optimize Imports from the Project tree"; docs/desktop-03550-project-reformat.md).
+// A directory asks first in "Reformat Code" or "Optimize Imports", chosen files ask in "Reformat Files", and Optimize Imports of files
+// runs at once. Each file is formatted, and its imports are put in order, by the language support of its kind, as in the editor.
+
+const path = require('node:path');
+
+const MAX_FILES = 2000, MAX_BYTES = 2 * 1024 * 1024;
+// Folders left out of a directory: the ones the Project tree marks as excluded, version control, and IDE settings.
+const SKIPPED = new Set(['.git', '.idea', '.vscode', '.gradle', 'node_modules', 'target', 'dist']);
+const ROWS = new Set(['rocketbrain.project.file', 'rocketbrain.project.directory']);
+const localUri = uri => uri?.scheme === 'file' && !uri.authority && !uri.query && !uri.fragment &&
+  typeof uri.fsPath === 'string' && path.isAbsolute(uri.fsPath);
+
+/** A file mask of Reformat Code: names with * and ?, several split by commas or semicolons, as "*.java, *.xml". */
+function maskPattern(text) {
+  const parts = String(text ?? '').split(/[,;]/u).map(part => part.trim()).filter(Boolean);
+  if (!parts.length || parts.length > 32 || parts.some(part => part.length > 200 || /[\\/]/u.test(part))) throw Error('Enter file masks such as *.java.');
+  const one = part => part.replace(/[.+^${}()|[\]\\]/gu, '\\$&').replace(/\*/gu, '.*').replace(/\?/gu, '.');
+  return new RegExp(`^(?:${parts.map(one).join('|')})$`, 'iu');
+}
+
+function createProjectReformat(vscode, { project, projectView, isDisposed }) {
+  const ask = request => vscode.commands.executeCommand('rocketbrain.desktop.projectItemDialog', request);
+  // The rows a command is for: the chosen rows when the row of the menu is one of them, else that row.
+  function rows(item) {
+    const current = item?.resourceUri ? item : projectView.activeItem;
+    const chosen = Array.isArray(projectView.selection) && projectView.selection.includes(current) ? projectView.selection : [current];
+    if (isDisposed() || !projectView.visible || !chosen.length || chosen.some(row => row?.viewMode !== project.viewMode ||
+        !localUri(row.resourceUri) || !project.containingFolder(row.resourceUri) || !ROWS.has(row.contextValue))) {
+      throw Error('Select local files or directories in Project.');
+    }
+    return chosen.slice(0, MAX_FILES).map(row => ({ uri: row.resourceUri, directory: row.contextValue === 'rocketbrain.project.directory' }));
+  }
+  async function filesOf(chosen, { subdirectories = true, mask } = {}) {
+    const out = [], seen = new Set();
+    const add = uri => {
+      const key = uri.fsPath.toLowerCase();
+      if (seen.has(key)) return;
+      if (out.length >= MAX_FILES) throw Error(`More than ${MAX_FILES} files are chosen. Choose fewer.`);
+      seen.add(key); out.push(uri);
+    };
+    const visit = async (directory, depth) => {
+      const entries = await vscode.workspace.fs.readDirectory(directory);
+      for (const [name, type] of entries.sort((a, b) => a[0].localeCompare(b[0]))) {
+        const uri = vscode.Uri.joinPath(directory, name);
+        if (type & vscode.FileType.SymbolicLink) continue;
+        if (type & vscode.FileType.Directory) { if (subdirectories && depth < 32 && !SKIPPED.has(name)) await visit(uri, depth + 1); }
+        else if (type & vscode.FileType.File && (!mask || mask.test(name))) add(uri);
+      }
+    };
+    for (const row of chosen) if (row.directory) await visit(row.uri, 0); else add(row.uri);
+    return out;
+  }
+  // Java is the language with imports in Rocketbrain.
+  async function organize(document) {
+    if (document.languageId !== 'java') return false;
+    const kind = vscode.CodeActionKind?.SourceOrganizeImports?.value ?? 'source.organizeImports';
+    const actions = await vscode.commands.executeCommand('vscode.executeCodeActionProvider', document.uri,
+      new vscode.Range(0, 0, document.lineCount, 0), kind);
+    const action = (actions ?? []).find(item => item && !item.disabled && (item.edit || item.command));
+    if (action?.edit) return Boolean(await vscode.workspace.applyEdit(action.edit));
+    if (action?.command?.command) { await vscode.commands.executeCommand(action.command.command, ...action.command.arguments ?? []); return true; }
+    return false;
+  }
+  async function format(document) {
+    const editor = vscode.workspace.getConfiguration('editor', document);
+    const edits = await vscode.commands.executeCommand('vscode.executeFormatDocumentProvider', document.uri,
+      { tabSize: editor.get('tabSize', 4), insertSpaces: editor.get('insertSpaces', true) });
+    if (!edits?.length) return false;
+    const change = new vscode.WorkspaceEdit();
+    change.set(document.uri, edits);
+    return Boolean(await vscode.workspace.applyEdit(change));
+  }
+  // A file the command changes is saved, as IntelliJ IDEA keeps files saved; one with unsaved changes before stays unsaved.
+  async function each(files, title, work) {
+    let changed = 0;
+    await vscode.window.withProgress({ location: vscode.ProgressLocation.Window, title }, async () => {
+      for (const uri of files) {
+        if (isDisposed()) return;
+        try {
+          if ((await vscode.workspace.fs.stat(uri)).size > MAX_BYTES) continue;
+          const document = await vscode.workspace.openTextDocument(uri), dirty = document.isDirty;
+          if (!await work(document)) continue;
+          changed++;
+          if (!dirty) await document.save();
+        } catch { /* A file that cannot be read as text, or that its language support refuses, is left as it is. */ }
+      }
+    });
+    return changed;
+  }
+  const say = text => vscode.window.setStatusBarMessage?.(text, 5000);
+  const run = async (files, optimizeImports) => {
+    const changed = await each(files, 'Reformatting code…', async document => {
+      const imports = optimizeImports && await organize(document);
+      return await format(document) || imports;
+    });
+    say(changed ? `Reformatted ${changed} ${changed === 1 ? 'file' : 'files'}` : 'All files are well formatted');
+  };
+
+  async function reformatCode(item) {
+    const chosen = rows(item);
+    if (chosen.length === 1 && chosen[0].directory) {
+      const answer = await ask({ kind: 'reformat', title: 'Reformat Code', width: 585, ok: 'Run',
+        label: `Directory '${chosen[0].uri.fsPath.replace(/\\/gu, '/')}'`, mask: { value: '*.java' },
+        checks: [{ id: 'subdirectories', label: 'Include subdirectories', checked: true }, { id: 'imports', label: 'Optimize imports' },
+          { id: 'rearrange', label: 'Rearrange entries', off: true }, { id: 'vcs', label: 'Only changes uncommitted to VCS', off: true },
+          { id: 'cleanup', label: 'Cleanup code', off: true }] });
+      if (answer?.action !== 'ok') return;
+      const checks = new Set(answer.checks ?? []);
+      const files = await filesOf(chosen, { subdirectories: checks.has('subdirectories'), mask: answer.mask === undefined ? undefined : maskPattern(answer.mask) });
+      return run(files, checks.has('imports'));
+    }
+    const answer = await ask({ kind: 'form', title: 'Reformat Files', width: 264, ok: 'OK', help: false, label: 'Reformat selected files?',
+      checks: [{ id: 'imports', label: 'Optimize imports' }, { id: 'rearrange', label: 'Rearrange entries', off: true },
+        { id: 'vcs', label: 'Only changes uncommitted to VCS', off: true }, { id: 'cleanup', label: 'Cleanup code', off: true }] });
+    if (answer?.action !== 'ok') return;
+    return run(await filesOf(chosen), (answer.checks ?? []).includes('imports'));
+  }
+
+  async function optimizeImports(item) {
+    const chosen = rows(item);
+    if (chosen.some(row => row.directory)) {
+      const answer = await ask({ kind: 'form', title: 'Optimize Imports', width: 356, ok: 'Run',
+        label: chosen.length === 1 ? `Directory '${path.basename(chosen[0].uri.fsPath)}'` : `${chosen.length} selected items`,
+        checks: [{ id: 'vcs', label: 'Only process files with changes uncommitted to VCS', off: true, wide: true }] });
+      if (answer?.action !== 'ok') return;
+    }
+    const changed = await each(await filesOf(chosen), 'Optimizing imports…', organize);
+    if (chosen.some(row => row.directory)) say(changed ? `Optimized imports in ${changed} ${changed === 1 ? 'file' : 'files'}` : 'Imports are already optimized');
+  }
+
+  return { reformatCode, optimizeImports, filesOf, rows };
+}
+
+module.exports = { MAX_FILES, maskPattern, createProjectReformat };

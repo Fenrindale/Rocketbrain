@@ -138,6 +138,9 @@ const newBindings = [
   // extension-owned keybindings. Re-register Project's native row actions at
   // a higher weight so Enter opens a selected file instead of list.select.
   ['enter', 'rocketbrain.project.openSelected', javaProjectTree + ' && rocketbrain.project.fileSelected'],
+  // Reformat Code and Optimize Imports of the chosen Project rows.
+  ['ctrl+alt+l', 'rocketbrain.project.reformatCode', javaProjectTree + ' && isWorkspaceTrusted && (rocketbrain.project.fileSelected || rocketbrain.project.directorySelected)'],
+  ['ctrl+alt+o', 'rocketbrain.project.optimizeImports', javaProjectTree + ' && isWorkspaceTrusted && (rocketbrain.project.fileSelected || rocketbrain.project.directorySelected)'],
   ['shift+enter', 'rocketbrain.project.openInRightSplit', javaProjectTree + ' && rocketbrain.project.fileSelected'],
   ['space', 'rocketbrain.project.preview', javaProjectTree + ' && rocketbrain.project.fileSelected'],
   ['enter', 'rocketbrain.project.openSpecial', javaProjectTree + ' && rocketbrain.project.specialFileSelected && isWorkspaceTrusted'],

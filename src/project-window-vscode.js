@@ -6,6 +6,7 @@ const { normalizeScopes: normalizeLegacyScopes } = require('./project-scopes');
 const { normalizeScopes: normalizeNamedScopes } = require('./db/scopes-model');
 const {normalizeFileNesting} = require('./project-file-nesting');
 const { createProjectCompare } = require('./project-compare-vscode');
+const { createProjectReformat } = require('./project-reformat-vscode');
 const { createProjectFileTypes } = require('./project-file-types-vscode');
 const { registerNewModule } = require('./java/new-module-vscode');
 
@@ -45,6 +46,8 @@ const COMMANDS = Object.freeze({
   context: 'rocketbrain.project.contextMenu',
   compareSelected: 'rocketbrain.project.compareSelected',
   compareWith: 'rocketbrain.project.compareWith',
+  reformatCode: 'rocketbrain.project.reformatCode',
+  optimizeImports: 'rocketbrain.project.optimizeImports',
   compareFileWithEditor: 'rocketbrain.project.compareFileWithEditor',
   compareWithClipboard: 'rocketbrain.project.compareWithClipboard',
   blankDiff: 'rocketbrain.project.openBlankDiff',
@@ -108,6 +111,7 @@ function registerProjectWindow(context, vscode, { project, projectView, getJavaW
   const subscriptions = [];
   let disposed = false, activation, revealGeneration = 0;
   const compare = createProjectCompare(vscode, { project, projectView, isDisposed: () => disposed });
+  const reformat = createProjectReformat(vscode, { project, projectView, isDisposed: () => disposed });
   const fileTypes = createProjectFileTypes(context, vscode, { isDisposed: () => disposed });
   let previewUri, previewItem, previewToken, previewGeneration = 0;
   const savedState = context.workspaceState?.get(STORAGE_KEY);
@@ -640,6 +644,8 @@ function registerProjectWindow(context, vscode, { project, projectView, getJavaW
   command(COMMANDS.context, contextMenu);
   command(COMMANDS.compareSelected, compare.compareSelected);
   command(COMMANDS.compareWith, compare.compareWith);
+  command(COMMANDS.reformatCode, reformat.reformatCode);
+  command(COMMANDS.optimizeImports, reformat.optimizeImports);
   command(COMMANDS.compareFileWithEditor, compare.compareFileWithEditor);
   command(COMMANDS.compareWithClipboard, compare.compareWithClipboard);
   command(COMMANDS.blankDiff, compare.openBlankDiff);
