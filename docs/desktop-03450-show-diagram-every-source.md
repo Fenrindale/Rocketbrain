@@ -33,4 +33,11 @@ DataGrip 2026.3 격리본의 관찰용 프로젝트에서 보았다. 기록은 `
 
 ## 설치본 결과
 
-설치본 확인 전.
+설치한 0.345.0(커밋 365c77cc)에서 시험용 프로젝트로 확인했다.
+
+- DataGrip 모드의 second.sqlite 콘솔(`SELECT n FROM big UNION SELECT id FROM aa_child`)에서 캐럿을 aa_child에 두고 Ctrl+Alt+Shift+U를 누르니 "aa_child" 탭에 그 표의 도표가 열렸다.
+- 캐럿을 SELECT에 두고 같은 키를 누르니 "second.sqlite" 탭에 표 9개의 도표가 열렸다. 앞의 aa_child 탭은 이 탭으로 바뀌었다(대상마다 탭을 따로 여는 것은 0.346.0).
+- 캐럿을 aa_child에 두고 Ctrl+Alt+U를 누르니 옆에 "Visualization for aa_child" 미리보기가 열렸고 Escape로 닫혔다.
+- Database Explorer의 second.sqlite 행에서 Diagrams ▸ Show Diagram…을 누르니 "second.sqlite" 도표가 열렸다.
+- 캐럿을 열 이름 id에 두고 Navigate ▸ Show Diagram…을 누르니 데이터 소스 전체의 도표가 열렸다.
+- 주 메뉴의 켜진 행은 Java 422개(꺼짐 104), Database 255개(꺼짐 64)다. Database의 Navigate ▸ Show Diagram…이 늘었다. 앱을 켠 뒤 Find Usages를 쓰기 전에는 Java의 Recent Find Usages가 꺼져 421개였고, 한 번 찾은 뒤 다시 걸은 값을 적었다. 두 모드를 합친 켜진 행은 673개로, 원본 메뉴 행 841개의 80.0%다.
