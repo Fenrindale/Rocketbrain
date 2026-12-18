@@ -34,4 +34,13 @@ Git 저장소인 내 시험 프로젝트에서 Git이 추적하고 바뀌지 않
 
 ## 설치본 결과
 
-설치본 확인 전.
+설치한 0.368.0(커밋 df7aca4c)을 시험 저장소 qa-0364/work로 열어 확인했다.
+
+- Database 모드에서 Git이 추적하는 first.sql을 열자 Git ▸ Current File은 Commit File…(꺼짐), Add(꺼짐), Annotate with Git Blame, 구분선, Show Diff, Compare with Revision…(꺼짐), Compare with Branch or Tag…(꺼짐), Show History, Show History for Selection…(꺼짐)이었다.
+- Show History를 누르자 Git 창에 "History: first.sql" 탭이 Branch: HEAD로 열리고 그 파일의 커밋 하나가 보였다.
+- Show Diff를 누르자 "first.sql" 비교 편집기가 열렸다. 왼쪽은 HEAD, 오른쪽은 지금 파일이다.
+- first.sql 편집기가 앞에 있을 때 VCS Operations 팝업의 4, 5, 6번은 Show History, Annotate with Git Blame, Show Diff로 켜졌고, 아래에 Copy Branch Name(꺼짐)이 있었다.
+- 다른 점: Show Diff로 연 비교 편집기가 앞에 있을 때는 VCS Operations 팝업의 파일 행이 모두 꺼지고 Copy Branch Name이 빠졌다. 비교 편집기에는 파일 하나가 없어서다. 0.370.0에서 비교 편집기의 오른쪽 파일을 쓰도록 고쳤다.
+- Java 모드에서 추적하지 않는 loose2.sql을 열자 Current File의 Commit File…, Add, Add to .gitignore와 Show Diff 아래 행이 모두 꺼졌다. VCS Operations 팝업에서는 Show History, Annotate, Show Diff가 꺼지고 Add to VCS(꺼짐)와 Copy Branch Name(꺼짐)이 보였다. 원본과 같다.
+- Annotate with Git Blame은 이번에 누르지 않았다. 0.369.0 확인에서 탭 메뉴로 누른다.
+- 주 메뉴의 켜진 행은 Java 422개(꺼짐 104), Database 255개(꺼짐 64)다. 두 모드를 합친 켜진 행은 673개로, 원본 메뉴 행 841개의 80.0%다.
