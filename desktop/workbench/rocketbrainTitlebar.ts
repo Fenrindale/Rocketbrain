@@ -713,7 +713,42 @@ const mainMenuSpec = createMainMenuSpec<MenuId, MenuWhen>({
 	registeredCommand: id => MenuRegistry.getCommand(id),
 	forward: (id, target, args) => CommandsRegistry.registerCommand(id, (accessor, ...rest) =>
 		// A New row of a tree menu also needs the row it was opened on, and a Git row of the tab menu the file of its tab.
-		accessor.get(ICommandService).executeCommand(target, ...args === undefined ? rest : ['rocketbrain.project.newElement', 'rocketbrain.connections.setColor', 'rocketbrain.desktop.git'].includes(target) ? [args, ...rest] : [args])),
+		accessor.get(ICommandService).executeCommand(target, ...args === undefined ? rest : ['rocketbrain.project.newElement', 'rocketbrain.connections.setColor'].includes(target) ? [args, ...rest]
+			: target === 'rocketbrain.desktop.git' ? [args, ...rest.map(gitRowTarget)] : [args])),
+});
+// The Git rows of the Project and Files tool windows (docs/desktop-03710-git-tree-menus.md). The extension sends the roots of the
+// repositories and the files Git does not track; the row the tree moves its focus to before it builds its menu is tracked when it
+// lies in a root and is not among them. A Git row then gets the tree's handle, which stands for the file of that row.
+const treeGitRows: { roots: string[]; untracked: Set<string>; focus: Map<string, URI | undefined>; last?: URI; trees: Set<ITreeView>; tracked?: IContextKey<boolean>; untrackedRow?: IContextKey<boolean> } =
+	{ roots: [], untracked: new Set(), focus: new Map(), trees: new Set() };
+const gitRowKey = (uri: string): string => isWindows ? uri.toLowerCase() : uri;
+const markGitRow = (): void => {
+	const key = treeGitRows.last && gitRowKey(treeGitRows.last.toString());
+	const inside = !!key && treeGitRows.roots.some(root => key === root || key.startsWith(root.endsWith('/') ? root : `${root}/`)), untracked = inside && treeGitRows.untracked.has(key!);
+	treeGitRows.tracked?.set(inside && !untracked); treeGitRows.untrackedRow?.set(untracked);
+};
+const watchGitRows = (contextKeys: IContextKeyService): void => {
+	treeGitRows.tracked ??= contextKeys.createKey('rocketbrain.git.rowTracked', false); treeGitRows.untrackedRow ??= contextKeys.createKey('rocketbrain.git.rowUntracked', false);
+	for (const id of ['rocketbrain.project', 'rocketbrain.dbFiles']) {
+		const tree = (Registry.as<IViewsRegistry>('workbench.registry.view').getView(id) as ITreeViewDescriptor | null)?.treeView;
+		if (!tree || treeGitRows.trees.has(tree)) continue;
+		treeGitRows.trees.add(tree);
+		tree.onDidChangeSelectionAndFocus(({ focus }) => {
+			treeGitRows.last = focus?.resourceUri ? URI.revive(focus.resourceUri) : undefined; treeGitRows.focus.set(id, treeGitRows.last); markGitRow();
+		});
+	}
+	markGitRow();
+};
+const gitRowTarget = (value: unknown): unknown => {
+	const id = (value as { $treeViewId?: unknown } | undefined)?.$treeViewId;
+	return typeof id === 'string' && treeGitRows.focus.has(id) ? treeGitRows.focus.get(id) : value;
+};
+CommandsRegistry.registerCommand('rocketbrain.desktop.gitFiles', (accessor, value?: { roots?: unknown; untracked?: unknown }) => {
+	const strings = (list: unknown, limit: number): string[] => (Array.isArray(list) ? list : [])
+		.filter((item): item is string => typeof item === 'string' && item.length <= 4096).slice(0, limit).map(gitRowKey);
+	treeGitRows.roots = strings(value?.roots, 64); treeGitRows.untracked = new Set(strings(value?.untracked, 20000));
+	watchGitRows(accessor.get(IContextKeyService));
+	return true;
 });
 CommandsRegistry.registerCommand('rocketbrain.desktop.statusBarWidget.none', () => undefined);
 // The Project view's run rows (src/java/project-tests-vscode.js). The extension sends the folders and files that hold
@@ -6833,8 +6868,10 @@ class RocketbrainWorkbench {
 			if (listener) this.disposables.add(listener);
 		}
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.codeVisionChanged', () => this.codeVision.refresh()));
-		// The gutter menu names the file it was opened on; the tab menu gives the file of its tab, which it opens first.
-		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.annotate', async (_, target?: URI | { uri?: URI }) => {
+		// The gutter menu names the file it was opened on; the tab menu gives the file of its tab, which it opens first, and a tree
+		// menu its own handle, which stands for the file of the row it was opened on.
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.annotate', async (_, value?: URI | { uri?: URI }) => {
+			const target = gitRowTarget(value) as URI | { uri?: URI } | undefined;
 			if (!URI.isUri(target)) return this.codeVision.annotate(target?.uri?.toString());
 			await this.editors.openEditor({ resource: target });
 			return this.codeVision.annotate(target.toString());

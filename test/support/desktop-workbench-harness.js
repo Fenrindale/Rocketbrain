@@ -330,7 +330,10 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
     setVisibility(visible) { this.visible = visible; events.push(['tree-visible', visible]); },
     layout(height, width) { events.push(['tree-layout', height, width]); },
     focus() { events.push(['tree-focus']); },
+    focusListeners: [], onDidChangeSelectionAndFocus(listener) { this.focusListeners.push(listener); return { dispose() {} }; },
   };
+  // The Files tool window of DataGrip mode: only the focus of its rows is used here.
+  const filesTree = { focusListeners: [], onDidChangeSelectionAndFocus(listener) { this.focusListeners.push(listener); return { dispose() {} }; } };
   const nativeDatabaseTreeContainer = document.createElement('div');
   parts.get('workbench.parts.sidebar').append(nativeDatabaseTreeContainer);
   const databaseTreeNode = document.createElement('div');
@@ -538,6 +541,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
     P: Store,
     L: {
       file: path => ({ scheme: 'file', fsPath: path, path, toString: () => 'file:///' + path.replace(/\\/g, '/') }),
+      revive: value => value,
       parse: value => ({ scheme: value.split(':')[0], path: value.replace(/^file:\/\//, ''),
         fsPath: value.replace(/^file:\/\//, ''), toString: () => value }),
       joinPath: (base, ...parts) => ({ ...base, path: [base.path, ...parts].join('/'),
@@ -575,7 +579,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
       if (key === 'gutterActionsRegistry') return gutterActions;
       if (key === 'base.contributions.configuration') return { registerDefaultConfigurations: defaults => configurationDefaults.push(...defaults) };
       if (key === 'workbench.registry.view') return { getView: id =>
-        id === 'rocketbrain.project' ? { treeView: projectTree } :
+        id === 'rocketbrain.project' ? { treeView: projectTree } : id === 'rocketbrain.dbFiles' ? { treeView: filesTree } :
           id === 'rocketbrain.databases' ? { treeView: databaseTree } : null };
       assert.equal(key, 'workbench.contributions.quickaccess'); return quickAccess;
     } },
@@ -924,7 +928,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
     dispose: () => instance.dispose(), instance,
     openView: id => instance.views.openView(id),
     contextValue: key => contextValues.get(key), rail, header, viewExpanded,
-    projectTree, nativeProjectTreeContainer, databaseTree, nativeDatabaseTreeContainer, auxiliaryWindows,
+    projectTree, filesTree, nativeProjectTreeContainer, databaseTree, nativeDatabaseTreeContainer, auxiliaryWindows,
     javaTools, javaBottomTools, javaRightTools, databaseTools, statusItems,
     statusbarService, statusbarEntries,
     homeSidebar: parts.get('workbench.parts.sidebar').querySelector('.rb-home-sidebar'),

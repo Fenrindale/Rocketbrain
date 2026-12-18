@@ -3406,11 +3406,11 @@ test('The tab and editor menus of a Git project have the Git rows of the origina
     // IntelliJ IDEA 2026.3 and DataGrip 2026.3 with App.java and notes.sql (_local/qa-0351/observed.md); GitHub is IntelliJ IDEA's only.
     const after = ['-', 'Push…', 'Pull…', 'Fetch', '-', 'Merge…', 'Rebase…', '-', 'Branches…', 'New Branch…', 'New Tag…', 'Reset HEAD…', '-', 'Stash Changes…', 'Unstash Changes… (off)', '-',
       ...mode === 'intellij' ? ['GitHub (off)'] : [], 'Manage Remotes…', 'Clone…'];
-    assert.deepEqual(rows({ resource: tracked }), ['Commit File… (off)', 'Add (off)', 'Annotate with Git Blame', '-', 'Show Diff', 'Compare with Revision…', 'Compare with Branch or Tag…',
+    assert.deepEqual(rows({ resource: tracked }), ['Commit File… (off)', 'Add (off)', '-', 'Annotate with Git Blame', 'Show Diff', 'Compare with Revision…', 'Compare with Branch or Tag…',
       'Show History', 'Show Current Revision (off)', 'Rollback… (off)', ...after]);
-    // A new file of the same project: Add to .gitignore (IntelliJ IDEA's only) in place of Annotate, and no Show Diff or Show History.
-    assert.deepEqual(rows({ resource: untracked }).slice(0, 9), ['Commit File… (off)', 'Add (off)', ...mode === 'intellij' ? ['Add to .gitignore (off)'] : [], '-', 'Show Diff (off)', 'Compare with Revision… (off)',
-      'Compare with Branch or Tag… (off)', 'Show History (off)', 'Show Current Revision (off)', ...mode === 'intellij' ? [] : ['Rollback… (off)']]);
+    // A new file of the same project: Add to .gitignore in place of Annotate (both originals), and no Show Diff or Show History.
+    assert.deepEqual(rows({ resource: untracked }).slice(0, 9), ['Commit File… (off)', 'Add (off)', 'Add to .gitignore (off)', '-', 'Show Diff (off)', 'Compare with Revision… (off)',
+      'Compare with Branch or Tag… (off)', 'Show History (off)', 'Show Current Revision (off)']);
     assert.equal(rows({ resource: tracked, 'rocketbrain.git.remotes': false }).includes('Fetch (off)'), true);
     // The editor menu has the same rows with Show History for Selection… (both originals with App.java and notes.sql).
     const text = names({ ...git, resource: tracked }, 'editor-context');
@@ -3423,6 +3423,52 @@ test('The tab and editor menus of a Git project have the Git rows of the origina
     const file = { scheme: 'file', fsPath: 'c:\\work\\src\\App.java' };
     await workbench.commands.executeCommand(history.command.id, file, { groupId: 1, editorIndex: 0 });
     assert.deepEqual(workbench.events.filter(event => event[0] === 'command' && event[1] === 'rocketbrain.desktop.git').at(-1), ['command', 'rocketbrain.desktop.git', 'fileHistory', file, { groupId: 1, editorIndex: 0 }]);
+  }
+});
+
+test('The Project and Files tool windows of a Git project have the Git rows of the original for the row they are opened on', async () => {
+  const root = 'file:///c%3A/work', app = { scheme: 'file', fsPath: 'c:\\work\\src\\App.java', toString: () => `${root}/src/App.java` };
+  const draft = { scheme: 'file', fsPath: 'c:\\work\\src\\Draft.java', toString: () => `${root}/src/Draft.java` }, outside = { scheme: 'file', fsPath: 'c:\\other\\Note.java', toString: () => 'file:///c%3A/other/Note.java' };
+  for (const mode of ['intellij', 'datagrip']) {
+    const workbench = createWorkbench(mode, false, 1, [], { externalCommands: { 'rocketbrain.desktop.git': () => undefined } }), registry = workbench.menuRegistry;
+    const title = item => item.command?.title ?? (typeof item.title === 'string' ? item.title : item.title?.value);
+    const view = mode === 'intellij' ? 'rocketbrain.project' : 'rocketbrain.dbFiles', kind = file => mode === 'intellij' ? `rocketbrain.project.${file}` : `rocketbrain.dbFiles.${file}`;
+    const values = extra => ({ view, gitOpenRepositoryCount: 1, 'rocketbrain.git.remotes': true, ...extra });
+    const shown = (id, extra) => registry.getMenuItems(id).filter(item => !item.when || item.when.evaluate({ getValue: key => key in values(extra) ? values(extra)[key] : workbench.contextValue(key) }))
+      .sort((a, b) => String(a.group ?? '').localeCompare(String(b.group ?? '')) || (a.order ?? 0) - (b.order ?? 0));
+    const names = (id, extra) => { const items = shown(id, extra); return items.map((item, index) => index && item.group !== items[index - 1].group ? ['-', item] : [item]).flat()
+      .map(item => item === '-' ? '-' : title(item) + (item.command?.precondition?.evaluate({ getValue: key => key in values(extra) ? values(extra)[key] : workbench.contextValue(key) }) === false ? ' (off)' : '')); };
+    const gitRows = file => { const extra = { viewItem: kind(file) }, git = shown('view-item-context', extra).find(item => title(item) === 'Git' && item.submenu); return git && names(git.submenu, extra); };
+    // The extension sends the roots and the untracked files; the tree moves its focus to the row before it builds the menu.
+    await workbench.commands.executeCommand('rocketbrain.desktop.gitFiles', { roots: [root], untracked: [draft.toString()] });
+    const tree = mode === 'intellij' ? workbench.projectTree : workbench.filesTree, focus = uri => { for (const listener of tree.focusListeners) listener({ focus: { resourceUri: uri }, selection: [] }); };
+    const after = ['-', 'Push…', 'Pull…', 'Fetch', '-', 'Merge…', 'Rebase…', '-', 'Branches…', 'New Branch…', 'New Tag…', 'Reset HEAD…', '-', 'Stash Changes…', 'Unstash Changes… (off)', '-',
+      ...mode === 'intellij' ? ['GitHub (off)'] : [], 'Manage Remotes…', 'Clone…'];
+    // IntelliJ IDEA 2026.3 with App, Flow3 and the package demo; DataGrip 2026.3 with notes.sql, cte.sql and reports (_local/qa-0351/observed.md).
+    focus(app);
+    assert.deepEqual(gitRows('file'), ['Commit File… (off)', 'Add (off)', '-', 'Annotate with Git Blame', 'Show Diff', 'Compare with Revision…', 'Compare with Branch or Tag…', 'Show History',
+      'Show Current Revision (off)', 'Rollback… (off)', ...after]);
+    const items = names('view-item-context', { viewItem: kind('file') });
+    assert.deepEqual(items.slice(items.indexOf('Local History'), items.indexOf('Local History') + 2), ['Local History', 'Git']);
+    focus(draft);
+    assert.deepEqual(gitRows('file').slice(0, 10), ['Commit File… (off)', 'Add (off)', 'Add to .gitignore (off)', '-', 'Show Diff (off)', 'Compare with Revision… (off)', 'Compare with Branch or Tag… (off)',
+      'Show History (off)', 'Show Current Revision (off)', 'Rollback… (off)']);
+    focus(outside);
+    assert.equal(gitRows('file').includes('Show History (off)'), true, 'a file outside the repositories');
+    assert.equal(gitRows('file').some(row => /Annotate|gitignore/.test(row)), false);
+    assert.deepEqual(gitRows('directory').slice(0, 10), ['Commit Directory… (off)', 'Add (off)', 'Add to .gitignore (off)', '-', 'Show Diff (off)', 'Compare with Revision… (off)',
+      'Compare with Branch or Tag… (off)', 'Show History (off)', 'Show Current Revision (off)', 'Rollback… (off)']);
+    assert.deepEqual(gitRows('directory').slice(10), after);
+    // A row gets the tree's handle, which stands for the file of the row the tree has its focus on.
+    focus(app);
+    const history = shown(shown('view-item-context', { viewItem: kind('file') }).find(item => title(item) === 'Git' && item.submenu).submenu, { viewItem: kind('file') }).find(item => title(item) === 'Show History');
+    const handle = { $treeViewId: view, $treeItemHandle: '0/1' };
+    await workbench.commands.executeCommand(history.command.id, handle);
+    assert.deepEqual(workbench.events.filter(event => event[0] === 'command' && event[1] === 'rocketbrain.desktop.git').at(-1), ['command', 'rocketbrain.desktop.git', 'fileHistory', app]);
+    // Without a repository DataGrip shows its bare Git row; IntelliJ IDEA shows none.
+    const bare = names('view-item-context', { viewItem: kind('directory'), gitOpenRepositoryCount: 0 });
+    assert.equal(bare.includes('Git (off)'), mode === 'datagrip');
+    assert.equal(bare.includes('Git'), false);
   }
 });
 

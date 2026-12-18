@@ -13,6 +13,10 @@ const remotesKey = 'rocketbrain.git.remotes';
 const trackedKey = 'rocketbrain.git.fileTracked';
 // The Git rows of the editor tab menu follow the file of the tab they are opened on: the tabs whose file Git tracks.
 const tabsKey = 'rocketbrain.git.trackedTabs';
+// The Git rows of the Project and Files tool windows follow the row they are opened on: the workbench gets the roots of the
+// repositories and the files Git does not track, and marks the row the tree moves its focus to (docs/desktop-03710-git-tree-menus.md).
+const filesCommandId = 'rocketbrain.desktop.gitFiles';
+const FILES_LIMIT = 20000;
 
 function registerDesktopGitWidget(vscode, { above = repositoryAbove } = {}) {
   let latest = unavailable;
@@ -20,6 +24,7 @@ function registerDesktopGitWidget(vscode, { above = repositoryAbove } = {}) {
   let remotes = false;
   let tracked = false;
   let trackedTabs;
+  let gitFiles;
   let apiWithListeners;
   let refreshTimer;
   const listeners = [];
@@ -112,6 +117,15 @@ function registerDesktopGitWidget(vscode, { above = repositoryAbove } = {}) {
         return !!owner && ![...(owner.state?.untrackedChanges || []), ...(owner.state?.workingTreeChanges || []).filter(change => change.status === 7)].some(same);
       };
       const known = isTracked(editor);
+      const repositories = [...(api.repositories || [])].filter(item => item.rootUri?.scheme === 'file');
+      const files = { roots: repositories.map(item => item.rootUri.toString()), untracked: [...new Set(repositories.flatMap(item =>
+        [...(item.state?.untrackedChanges || []), ...(item.state?.workingTreeChanges || []).filter(change => change.status === 7)])
+        .map(change => change?.uri).filter(uri => uri?.scheme === 'file').map(uri => uri.toString()))].slice(0, FILES_LIMIT) };
+      const filesText = JSON.stringify(files);
+      if (filesText !== gitFiles) {
+        gitFiles = filesText;
+        Promise.resolve(vscode.commands.executeCommand(filesCommandId, files)).catch(() => {});
+      }
       const tabs = [...new Set((vscode.window.tabGroups?.all || []).flatMap(group => group.tabs || [])
         .map(tab => tab.input?.uri).filter(isTracked).map(uri => uri.toString()))];
       if (tabs.join('\n') !== trackedTabs) {
@@ -172,4 +186,4 @@ function registerDesktopGitWidget(vscode, { above = repositoryAbove } = {}) {
   };
 }
 
-module.exports = { registerDesktopGitWidget, commandId, refreshCommandId, remotesKey, trackedKey, tabsKey };
+module.exports = { registerDesktopGitWidget, commandId, refreshCommandId, remotesKey, trackedKey, tabsKey, filesCommandId };

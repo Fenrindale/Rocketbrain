@@ -3,7 +3,7 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const { setTimeout: delay } = require('node:timers/promises');
-const { registerDesktopGitWidget, commandId, refreshCommandId, remotesKey, trackedKey, tabsKey } = require('../src/desktop-git-widget');
+const { registerDesktopGitWidget, commandId, refreshCommandId, remotesKey, trackedKey, tabsKey, filesCommandId } = require('../src/desktop-git-widget');
 
 function event() {
   const listeners = new Set();
@@ -19,6 +19,7 @@ function host({ active = true, activationFails = false, getRepositoryThrows = fa
   const notifications = [];
   // What the widget tells the menus, apart from the refreshes it asks for.
   const contexts = [];
+  const files = [];
   const opened = event();
   const closed = event();
   const editorChanged = event();
@@ -70,10 +71,10 @@ function host({ active = true, activationFails = false, getRepositoryThrows = fa
     commands: { registerCommand(id, action) {
       commands.set(id, action);
       return { dispose: () => commands.delete(id) };
-    }, async executeCommand(id, ...args) { if (id === 'setContext') { contexts.push(args); return undefined; } notifications.push(id); return commands.get(id)?.(); } }
+    }, async executeCommand(id, ...args) { if (id === 'setContext') { contexts.push(args); return undefined; } if (id === filesCommandId) { files.push(args[0]); return true; } notifications.push(id); return commands.get(id)?.(); } }
   };
   const registration = registerDesktopGitWidget(vscode, above && { above });
-  return { vscode, api, registration, repositories, commands, notifications, contexts,
+  return { vscode, api, registration, repositories, commands, notifications, contexts, files,
     open(path, branch) { const repo = createRepository(path, branch); repositories.push(repo); opened.fire(repo); return repo; },
     close(repo) { repositories.splice(repositories.indexOf(repo), 1); closed.fire(repo); },
     changeBranch(repo, name) { repo.state.HEAD = name ? { name } : undefined; repo.changed.fire(); },
@@ -198,6 +199,19 @@ test('the tab menu learns which open tabs hold a file that Git tracks', async ()
   // A tab that opens or closes asks for the header to be read again.
   const before = fixture.notifications.length; fixture.tabsChanged.fire(); await delay(10);
   assert.equal(fixture.notifications.slice(before).filter(id => id === refreshCommandId).length, 1);
+  fixture.registration.dispose();
+});
+
+test('the Project and Files tool windows learn the roots of the repositories and the files Git does not track', async () => {
+  const fixture = host({ roots: [['C:\\work\\repo', 'main']], folders: ['C:\\work\\repo'] });
+  const file = fsPath => ({ scheme: 'file', fsPath, toString: () => 'file:///' + fsPath.replace(/\\/g, '/') });
+  fixture.repositories[0].state.untrackedChanges = [{ uri: file('C:\\work\\repo\\New.java') }];
+  fixture.repositories[0].state.workingTreeChanges = [{ uri: file('C:\\work\\repo\\Other.java'), status: 7 }, { uri: file('C:\\work\\repo\\Main.java'), status: 5 }];
+  await fixture.read(); await fixture.read();
+  assert.deepEqual(fixture.files, [{ roots: ['C:\\work\\repo'], untracked: ['file:///C:/work/repo/New.java', 'file:///C:/work/repo/Other.java'] }], 'told once, and again only when it changes');
+  fixture.repositories[0].state.untrackedChanges = [];
+  await fixture.read();
+  assert.deepEqual(fixture.files.at(-1).untracked, ['file:///C:/work/repo/Other.java']);
   fixture.registration.dispose();
 });
 
