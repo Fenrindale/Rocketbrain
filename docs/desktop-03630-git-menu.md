@@ -37,4 +37,11 @@ Git 저장소가 열린 프로젝트의 Git 메뉴가 두 모드에서 원본의
 
 ## 설치본 결과
 
-설치본 확인 전.
+설치한 0.363.0(커밋 0844fb69)을 Git 저장소인 시험 프로젝트로 열어 확인했다.
+
+- Database 모드의 주 메뉴에 Git이 Run과 Window 사이에 나왔다. 행, 무리, 단축키가 DataGrip 기록과 같았다. Pull…, Merge…, Rebase…, Reset HEAD…, Worktrees…와 Patch, Uncommitted Changes, Current File의 하위 행은 꺼져 있었다. Uncommitted Changes 끝에는 Show Local Changes as UML이 있었다.
+- 누른 행: Branches…는 Branches 팝업을, New Branch…는 Create New Branch를, New Tag…는 현재 커밋에 태그를 붙이는 대화상자를, Manage Remotes…는 Git Remotes를, VCS Operations Popup…은 VCS Operations 팝업을 열었다. 모두 Escape로 닫았다. Fetch는 원격이 없는 저장소에서 Fetch finished를 알렸다. Show Git Log는 Git 창의 Log 탭을 열었다.
+- Java 모드의 Git 메뉴에는 Manage Remotes… 위에 GitLab과 GitHub 하위 메뉴가 있었다. GitHub의 Share Project on GitHub만 켜져 있었다. Commit…은 Commit 창을 열었고 New Worktree…는 New Worktree 대화상자를 열었다(Escape로 닫음).
+- 탭 메뉴의 Split Down이 두 모드에서 켜져 있었다. 누르니 그 탭을 아래 새 분할에 열었다.
+- 원본과 다른 점: Git 프로젝트에서 VCS Operations 팝업은 원본에서 Git 무리의 번호 붙은 행(Commit…, Commit File…, Rollback…, Branches…, Push…, Stash Changes… 들)을 보인다. Rocketbrain은 아직 버전 관리가 없는 프로젝트의 행을 보인다. 다음 단위에서 고친다.
+- 주 메뉴의 켜진 행은 Java 422개(꺼짐 104), Database 255개(꺼짐 64)다. 두 모드를 합친 켜진 행은 673개로, 원본 메뉴 행 841개의 80.0%다. Git 메뉴는 Git 저장소가 열린 프로젝트에만 나오므로 이 집계(Git이 없는 시험 프로젝트)에는 들지 않는다.
