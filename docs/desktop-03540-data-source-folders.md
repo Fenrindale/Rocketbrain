@@ -37,4 +37,14 @@ DataGrip 2026.3 격리본(grid-observe 프로젝트, `_local/qa-0351/observed.md
 
 ## 설치본 결과
 
-설치본 확인 전.
+설치한 0.354.0(커밋 477636b9)에서 시험용 프로젝트의 폴더 QA 0.166(안에 MariaDB 11.4 QA)으로 확인했다.
+
+- 폴더 행 메뉴는 New, Copy/Paste(꺼짐), Rename… [Shift+F6], Set Color, Quick Documentation(꺼짐), Compare Schema Structure(꺼짐), Drop…(꺼짐) 순서였다.
+- New에는 데이터 소스 행 일곱 줄(DDL Data Source 꺼짐), 구분선, Folder, Driver가 있었다. Query Console과 Query File…은 없었다.
+- Set Color를 처음 열었을 때 "No Color (Current)"였다. Blue를 고르니 폴더 아이콘만 파랗게(#548af7 계열) 바뀌고 행에는 띠가 없었다. 다시 연 Set Color에는 "Blue (Current)"가 있었다. No Color로 되돌렸다.
+- Rename…은 아이콘 없는 "Rename" 창(376 너비)을 "Rename folder 'QA 0.166' to:"와 이름이 모두 골라진 칸, OK, Cancel로 열었다. Escape로 닫았다.
+- New ▸ Folder는 "Create a New Folder" 팝업(344x79)을 "New Folder"가 모두 골라진 채로, 설명 줄 없이 열었다. Enter로 QA 0.166 안에 New Folder가 데이터 소스보다 앞에 생겼다.
+- 새 폴더에서 Rename…으로 이름을 Inner로 바꾸니 트리에 Inner로 보였다. 바꾼 뒤에는 선택된 행이 없었다. 원본에서 OK는 누르지 않아 바꾼 뒤의 선택은 보지 않았다.
+- Inner 행을 고르고 Shift+F6을 누르니 같은 Rename 창이 열렸다. Escape로 닫았다. 빈 폴더 Inner는 남겨 두었다(창을 다시 열면 사라진다).
+- 시험 중 New의 Folder를 누르려다 한 줄 위 Data Source from File/Folder를 눌러 "Select Database Location" 파일 창이 열렸다. 취소로 닫았다.
+- 주 메뉴의 켜진 행은 Java 422개(꺼짐 104), Database 255개(꺼짐 64)다. 두 모드를 합친 켜진 행은 673개로, 원본 메뉴 행 841개의 80.0%다.
