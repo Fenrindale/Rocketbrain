@@ -39,4 +39,12 @@ Git 메뉴의 Pull…, Merge…, Reset HEAD…와 Uncommitted Changes ▸ Stash 
 
 ## 설치본 결과
 
-설치본 확인 전.
+설치한 0.364.0(커밋 2d81db43)을 시험용 Git 저장소로 열어 확인했다. 이 저장소는 같은 컴퓨터의 빈 저장소를 origin으로 두고, 다른 복제본에서 origin에 커밋 하나를 더 올려 둔 것이다.
+
+- Database 모드의 Git ▸ Pull…이 "Pull to main" 대화상자를 열었다. 원격 칸은 origin, 브랜치 칸은 main이었다. Modify options가 링크 아래에 옵션 여섯 개를 열었다. --rebase를 고르자 태그가 생기고 --ff-only, --no-ff, --squash, --no-commit이 꺼졌다. 태그의 ×로 지운 뒤 --no-ff를 골라 Pull을 누르자 origin의 커밋을 병합 커밋으로 당겼고 "Pulled origin/main into main" 알림이 떴다.
+- Git ▸ Merge…가 "Merge into main"을 열었다. -m을 고르자 태그와 Commit message 칸이 생기고 --no-commit이 꺼졌다. 브랜치 칸에 side를 쓰고 메시지가 빈 동안 Merge가 꺼져 있었다. 메시지를 쓰고 Merge를 누르자 그 메시지의 병합 커밋이 생기고 "Merged side to main" 알림이 Delete side 링크와 함께 떴다(링크는 누르지 않았다).
+- Git ▸ Reset HEAD…가 Git Root, Current Branch, Reset Type, To Commit 칸의 "Reset Head"를 열었다. Soft와 HEAD~1로 Reset을 누르자 HEAD가 한 커밋 뒤로 가고 그 변경이 스테이징된 채 남았다.
+- Git ▸ Uncommitted Changes ▸ Stash Changes…가 "Stash"를 열었다. 미추적 파일 하나를 만든 뒤 메시지를 쓰고 Include untracked를 켜고 Create Stash를 누르자 "On main: <메시지>" stash가 생기고 작업 트리가 비었다.
+- Java 모드의 Git 메뉴에서도 Pull…, Merge…, Reset HEAD…가 켜져 있고 같은 대화상자를 열었다(Escape로 닫음).
+- 원본과 다른 점: Merge의 Commit message 칸과 Stash의 Message 칸이 한 줄 높이다. 원본은 여러 줄이 보이는 높은 칸이다. 옵션을 골라 대화상자가 커질 때 원본은 윗변을 그대로 두고 아래로 늘어나지만 Rocketbrain은 가운데를 지키며 위아래로 늘어난다. 다음 단위에서 고친다.
+- 주 메뉴의 켜진 행은 Java 422개(꺼짐 104), Database 255개(꺼짐 64)다. 두 모드를 합친 켜진 행은 673개로, 원본 메뉴 행 841개의 80.0%다. Git 메뉴는 Git 저장소가 열린 프로젝트에만 나오므로 이 집계(Git이 없는 시험 프로젝트)에는 들지 않는다.
