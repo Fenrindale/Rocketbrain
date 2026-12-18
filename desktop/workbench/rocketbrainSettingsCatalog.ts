@@ -1902,7 +1902,11 @@ export function createSettingsPages(keys: { mainMenuPlacementStorageKey: string;
 	// the fields name their rows for Settings search.
 	{ id: 'database-explorer', path: ['Database', 'Database Explorer'], mode: 'database', fields: [
 		{ key: 'fixed:databaseExplorer.filter', label: 'Remember whether the filter is ON', kind: 'checkbox', fixed: true, description: '' },
-		{ key: 'fixed:databaseExplorer.colors', label: 'Show database colors', kind: 'checkbox', fixed: true, description: '' },
+		{ key: 'rocketbrain.database.colors.show', label: 'Show database colors', kind: 'checkbox', description: '' },
+		{ key: 'rocketbrain.database.colors.databaseExplorer', label: 'Database Explorer', kind: 'checkbox', description: '' },
+		{ key: 'rocketbrain.database.colors.editorTabs', label: 'Editor tab headers', kind: 'checkbox', description: '' },
+		{ key: 'fixed:databaseExplorer.backgrounds', label: 'Editor backgrounds', kind: 'checkbox', fixed: false, description: '' },
+		{ key: 'rocketbrain.database.colors.editorToolbars', label: 'Editor toolbars', kind: 'checkbox', description: '' },
 	] },
 	// Database > AI Tools, SQL Dialects and SQL Resolution Scopes, drawn by rocketbrainDatabaseMiscPages.ts like the two pages around them.
 	{ id: 'database-csv-formats', path: ['Database', 'CSV Formats'], mode: 'database', fields: [

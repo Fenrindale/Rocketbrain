@@ -2731,6 +2731,13 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
         databaseTreeView.activeItem ? [databaseTreeView.activeItem] : [];
     },
     databaseExplorerChildren: row => schemaTree.getChildren(row),
+    onDidChangeDatabaseExplorer: listener => schemaTree.onDidChangeTreeData(() => listener()),
+    /** The data source of a console: a dedicated console of a saved source or a console file of a source; else undefined. */
+    consoleSourceOf(uri) {
+      if (uri?.scheme === 'rocketbrain-profile-sql') return /^\/([a-f\d]{8}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{12})\//iu.exec(uri.path || '')?.[1];
+      if (uri?.scheme !== 'file') return undefined;
+      try { return managedConsoles.inspectFile(uri).profileId; } catch { return undefined; }
+    },
     onDidChangeDatabaseTreeSelection: databaseTreeSelectionEvents.event,
     async revealDatabaseTreeItem(item) {
       if (!databaseTreeView?.visible || !vscode.workspace.isTrusted) return false;

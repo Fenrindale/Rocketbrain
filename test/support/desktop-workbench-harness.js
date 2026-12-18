@@ -346,6 +346,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
       events.push(['database-tree-host', container.className]);
     },
     setVisibility(visible) { this.visible = visible; events.push(['database-tree-visible', visible]); },
+    focusListeners: [], onDidChangeSelectionAndFocus(listener) { this.focusListeners.push(listener); return { dispose() {} }; },
     layout(height, width) { events.push(['database-tree-layout', height, width]); },
     focus() { events.push(['database-tree-focus']); },
   };

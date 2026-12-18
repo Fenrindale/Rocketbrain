@@ -15,6 +15,8 @@ interface SqlConsoleToolbarOptions {
 	mode(): string;
 	context(key: string): unknown;
 	activeResource(): { scheme?: string; path?: string; query?: string; toString(): string } | undefined;
+	// The row the toolbar stands in and the console it serves, or none once it is gone: the color of the console's data source.
+	paint?(row: HTMLElement | undefined, resource: string | undefined): void;
 	globalExecute(): HTMLButtonElement | undefined;
 	onEditorChange(listener: () => void): { dispose(): void } | undefined;
 	execute<T = unknown>(command: string, ...args: unknown[]): Promise<T>;
@@ -100,6 +102,7 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 		schemaBanner?.remove(); schemaBanner = undefined;
 		errorBar?.remove(); errorBar = undefined;
 		host?.classList.remove('rb-sql-console-host');
+		if (host) options.paint?.(undefined, undefined);
 		toolbar = host = undefined;
 		executeButton = explainButton = parametersButton = transactionButton = commitButton = rollbackButton = resultsButton = cancelButton =
 			resolveButton = schemaButton = undefined;
@@ -240,6 +243,7 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 		transactionButton!.disabled = !ready || pending;
 		for (const button of [commitButton!, rollbackButton!]) { button.hidden = auto; button.disabled = !pending; }
 		drawError(row);
+		options.paint?.(row, options.activeResource()?.toString());
 		const transactionLabel = auto ? 'Tx: Auto' : 'Tx: Manual';
 		transactionButton!.title = transactionLabel;
 		transactionButton!.setAttribute('aria-label', transactionLabel);

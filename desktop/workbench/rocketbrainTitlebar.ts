@@ -43,7 +43,7 @@ import { createCsvFormatsPage, createDatabaseMiscPage, keepTableFocus, databaseA
 import { createMenusToolbarsController } from './rocketbrainMenusToolbars.js';
 import { createQuickListsPage } from './rocketbrainQuickListsPage.js';
 import { createFileTemplatesPage } from './rocketbrainFileTemplatesPage.js';
-import { createFileColorPainter, createFileColorsPage, fileColorHook } from './rocketbrainFileColors.js';
+import { createDataSourceColorPainter, createFileColorPainter, createFileColorsPage, dataSourceColorSettings, dataSourceColorsCommand, dataSourceColorsView, fileColorHook } from './rocketbrainFileColors.js';
 import { mergeSetting, recordedPageId, recordedSettingsPages, type RecordedPageContext } from './rocketbrainRecordedPages.js';
 import { colorSchemePagePrefix, createColorSchemePages, type SchemeRule } from './rocketbrainColorSchemePages.js';
 import { buildSettingsTree, createSettingsTree } from './rocketbrainSettingsTree.js';
@@ -59,7 +59,7 @@ import { createFileEncodingsPage, type EncodingScope } from './rocketbrainFileEn
 import { createSqlConsoleToolbar } from './rocketbrainSqlConsoleToolbar.js';
 import { createConnectionTestFeedback } from './rocketbrainConnectionTestFeedback.js';
 import { installCompactMainMenu, createMainMenuSpec, mainMenuSpecUnavailablePrefix, desktopCommandAvailable,
-	datagripMainMenuSpec, intellijMainMenuSpec, desktopExcludedSubmenus, mainMenuEditorKeys, arrangeAddBreakpointRows, nameCoverageRows, nameMainMenuRunRows, nameMigrationRows, nameProfilingRow, nameProjectTestRows, nameZoomRow } from './rocketbrainTitlebarMenu.js';
+	datagripMainMenuSpec, intellijMainMenuSpec, desktopExcludedSubmenus, mainMenuEditorKeys, arrangeAddBreakpointRows, nameCoverageRows, nameMainMenuRunRows, nameMigrationRows, nameProfilingRow, nameProjectTestRows, nameZoomRow, nameColorRows } from './rocketbrainTitlebarMenu.js';
 import type { MainMenuSpecItem, MainMenuSpecMode } from './rocketbrainTitlebarMenu.js';
 import { createFirstRunFrame, mountFirstRun } from './rocketbrainFirstRunFocus.js';
 import { openDatabaseFiles, openProblemsSpeedSearch, removeFilesHeader, showProblems, updateFilesHeader, updateProblemsHeader, updateTerminalHeader, updateTodoHeader } from './rocketbrainFilesHeader.js';
@@ -713,7 +713,7 @@ const mainMenuSpec = createMainMenuSpec<MenuId, MenuWhen>({
 	registeredCommand: id => MenuRegistry.getCommand(id),
 	forward: (id, target, args) => CommandsRegistry.registerCommand(id, (accessor, ...rest) =>
 		// A New row of a tree menu also needs the row it was opened on.
-		accessor.get(ICommandService).executeCommand(target, ...args === undefined ? rest : target === 'rocketbrain.project.newElement' ? [args, ...rest] : [args])),
+		accessor.get(ICommandService).executeCommand(target, ...args === undefined ? rest : ['rocketbrain.project.newElement', 'rocketbrain.connections.setColor'].includes(target) ? [args, ...rest] : [args])),
 });
 CommandsRegistry.registerCommand('rocketbrain.desktop.statusBarWidget.none', () => undefined);
 // The Project view's run rows (src/java/project-tests-vscode.js). The extension sends the folders and files that hold
@@ -743,6 +743,20 @@ CommandsRegistry.registerCommand('rocketbrain.desktop.projectTests', (accessor, 
 	return true;
 });
 CommandsRegistry.registerCommand('rocketbrain.desktop.projectFocus', () => projectTests.focus);
+// Set Color of a data source (rocketbrainFileColors.ts). The extension sends the colors with the rows and consoles they belong to;
+// the row Database Explorer has the focus on gets the (Current) mark in Set Color, as the tree moves its focus before it builds the menu.
+const sourceColors: { focus?: string; tree?: ITreeView; last?: unknown; painter?: ReturnType<typeof createDataSourceColorPainter> } = {};
+const watchSourceColorFocus = (): void => {
+	const tree = (Registry.as<IViewsRegistry>('workbench.registry.view').getView(dataSourceColorsView) as ITreeViewDescriptor | null)?.treeView;
+	if (!tree || tree === sourceColors.tree) return;
+	sourceColors.tree = tree;
+	tree.onDidChangeSelectionAndFocus(({ focus }) => { sourceColors.focus = focus?.handle; });
+};
+nameColorRows(() => sourceColors.painter?.isSourceRow(sourceColors.focus) ? sourceColors.painter.colorOfRow(sourceColors.focus) : undefined);
+CommandsRegistry.registerCommand(dataSourceColorsCommand, (_accessor, value?: unknown) => {
+	sourceColors.last = value; sourceColors.painter?.update(value); watchSourceColorFocus();
+	return true;
+});
 CommandsRegistry.registerCommand('rocketbrain.desktop.defaultLayout', accessor =>
 	accessor.get(ICommandService).executeCommand('rocketbrain.desktop.resetToolWindowLayout'));
 const defaultDesktopMenuItems = (menu: Parameters<typeof nativeMenuItems>[0]): DesktopMenuItem[] =>
@@ -1534,6 +1548,7 @@ class RocketbrainWorkbench {
 	private readonly fileColors = createFileColorPainter({ state: () => this.savedFileColors(),
 		match: request => this.commands.executeCommand<{ matches?: unknown }>('rocketbrain.fileColors.match', request),
 		later: run => this.root.ownerDocument.defaultView!.setTimeout(run, 0) });
+	private readonly sourceColors = createDataSourceColorPainter({ setting: key => this.configuration.getValue(key) });
 	private readonly layoutPreferences = new Map<WorkspaceMode, LayoutPreference>();
 	private readonly modeLayouts = new Map<WorkspaceMode, ModeLayoutSnapshot>();
 	private initialDatabasePanelHeightPending = false;
@@ -2209,9 +2224,21 @@ class RocketbrainWorkbench {
 		if (activeEditorChange) this.disposables.add(activeEditorChange);
 		// The patched tree and tab renderers hand over each Project row and editor tab they draw.
 		const fileColorHooks = globalThis as unknown as Record<string, unknown>;
-		fileColorHooks[fileColorHook] = (element: HTMLElement) => this.fileColors.show(element);
-		for (const drawn of Array.from(this.root.querySelectorAll<HTMLElement>('[data-rocketbrain-item], [data-rocketbrain-resource]'))) this.fileColors.show(drawn);
-		this.disposables.add({ dispose: () => { delete fileColorHooks[fileColorHook]; this.fileColors.dispose(); } });
+		// Database Explorer rows take the color of their data source; a console's tab that of its data source.
+		const colorable = (element: HTMLElement) => {
+			if (element.dataset.rocketbrainView === dataSourceColorsView) { this.sourceColors.row(element); return; }
+			this.fileColors.show(element);
+			if (element.dataset.rocketbrainResource !== undefined) this.sourceColors.tab(element);
+		};
+		fileColorHooks[fileColorHook] = colorable;
+		sourceColors.painter = this.sourceColors;
+		if (sourceColors.last !== undefined) this.sourceColors.update(sourceColors.last);
+		for (const drawn of Array.from(this.root.querySelectorAll<HTMLElement>('[data-rocketbrain-item], [data-rocketbrain-resource]'))) colorable(drawn);
+		this.disposables.add({ dispose: () => {
+			delete fileColorHooks[fileColorHook]; this.fileColors.dispose();
+			if (sourceColors.painter === this.sourceColors) sourceColors.painter = undefined;
+			this.sourceColors.dispose();
+		} });
 		this.disposables.add({ dispose: () => {
 			this.javaGutterEditorListener?.dispose();
 			this.javaGutterModelListener?.dispose();
@@ -2878,6 +2905,7 @@ class RocketbrainWorkbench {
 			if (event.affectsConfiguration('window.menuBarVisibility')) this.updateHomeMenuHeader();
 			if (event.affectsConfiguration('rocketbrain.terminal.defaultTabName')) this.updateToolWindowHeaders();
 			if (event.affectsConfiguration('rocketbrain.java.migrationMaps')) notifyMainMenuChanged([mainMenuId(refactorMenu)]);
+			if (Object.values(dataSourceColorSettings).some(key => event.affectsConfiguration(key))) this.sourceColors.refresh();
 			if (event.affectsConfiguration(inlayHintsKey)) this.codeVision.refresh();
 			if (event.affectsConfiguration(debugSoftWrapSetting)) this.debugging?.settings();
 			if (event.affectsConfiguration('rocketbrain.editor.gutterIcons') ||
@@ -7297,6 +7325,7 @@ class RocketbrainWorkbench {
 			mode: () => this.currentMode(),
 			context: key => this.context.getContextKeyValue(key),
 			activeResource: () => this.editors.activeEditor?.resource,
+			paint: (row, resource) => this.sourceColors.toolbar(row, resource),
 			globalExecute: () => this.toolbarButtons.get('database')?.get('Run SQL'),
 			onEditorChange: listener => this.editors.onDidActiveEditorChange?.(listener),
 			execute: <T = unknown>(command: string, ...args: unknown[]) => this.commands.executeCommand<T>(command, ...args),
@@ -15145,8 +15174,8 @@ class RocketbrainWorkbench {
 			content, java: this.currentMode() === 'java', layer: () => this.root, value: stagedValue, stage: stageValue,
 		});
 		const inlayHintsPage = createInlayHintsPage(this, { content, java: this.currentMode() === 'java', layer: () => this.root, value: stagedValue, stage: stageValue });
-		// Database > Database Explorer and Database > Other keep DataGrip's values; Rocketbrain has none of their options.
-		const databaseExplorerPage = createDatabaseMiscPage(this, { content, title: 'Database › Database Explorer', rows: databaseExplorerRows, className: 'rb-dbmisc-explorer', height: 280 });
+		// Database > Database Explorer sets where data source colors show; its filter box and Database > Other keep DataGrip's values.
+		const databaseExplorerPage = createDatabaseMiscPage(this, { content, title: 'Database › Database Explorer', rows: databaseExplorerRows, className: 'rb-dbmisc-explorer', height: 280, value: stagedValue, stage: stageValue });
 		const csvFormatsPage = createCsvFormatsPage(this, { content });
 		const requiredPluginsPage = createAppearanceListPage(this, { content, title: 'Appearance & Behavior › Required Plugins', className: 'rb-required-plugins', java: this.currentMode() === 'java', kind: 'required-plugins' });
 		const pathVariablesPage = createAppearanceListPage(this, { content, title: 'Appearance & Behavior › Path Variables', className: 'rb-path-variables', java: this.currentMode() === 'java', kind: 'path-variables' });

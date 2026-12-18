@@ -19,6 +19,7 @@ const { createSqliteDialogAdapter } = require('./sqlite-dialog-adapter');
 const { createDemoSqliteSource } = require('./demo-sqlite-source');
 const { createDuckDbDialogAdapter } = require('./duckdb-dialog-adapter');
 const { defaults: viewDefaults } = require('./explorer-view-options');
+const { createDataSourceColors, rowHandles } = require('./data-source-colors');
 const { createDuckDbProfileTree } = require('./duckdb-profile-tree');
 const { createSqlServerProfileTree, createOracleProfileTree, createH2ProfileTree, createHSQLDBProfileTree, createDerbyProfileTree, createCockroachProfileTree, createFirebirdProfileTree, createClickHouseProfileTree } = require('./engine-trees');
 const { duckDbObjectTableRequest } = require('./duckdb-object-data');
@@ -1296,6 +1297,47 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
     if (!closed) await Promise.resolve(act({ action: 'cancel' })).catch(() => undefined);
    }
   });
+  // Set Color of a data source row: the colour of the data source, its rows below it, its consoles' tabs and their toolbar (DataGrip
+  // 2026.3, _local/qa-0351/observed.md; docs/desktop-03510-data-source-colors.md). The workbench paints them from what is sent here.
+  const colors = createDataSourceColors(context.workspaceState);
+  const sourceRow = item => item && !item.parent?.profileId && /^(?:[a-z]+-)*profile$/u.test(item.kind ?? '') && typeof item.profileId === 'string';
+  let colorTimer, colorsSent = '';
+  const publishColors = () => {
+   clearTimeout(colorTimer);
+   colorTimer = setTimeout(async () => {
+    if (!desktop || !database.databaseExplorerChildren) return;
+    const rows = {}, sources = [], legacy = new Map(manager.list().map(row => [row.id, row.profile?.color]));
+    const visit = async (items, parentHandle, depth) => {
+     const handles = rowHandles(items, parentHandle);
+     for (const item of items) {
+      if (sourceRow(item)) { rows[handles.get(item)] = item.profileId.toLowerCase(); sources.push({ id: item.profileId, legacy: legacy.get(item.profileId) }); }
+      else if (item?.kind === 'group' && depth < 2) await visit(await database.databaseExplorerChildren(item) || [], handles.get(item), depth + 1);
+     }
+    };
+    try { await visit(await database.databaseExplorerChildren(undefined) || [], '0', 0); } catch { return; }
+    // The consoles open in tabs, by the data source they belong to.
+    const resources = {};
+    for (const tab of vscode.window.tabGroups?.all.flatMap(group => group.tabs) ?? []) {
+     const uri = tab.input?.uri, source = uri && database.consoleSourceOf?.(uri);
+     if (source) { resources[uri.toString()] = source.toLowerCase(); sources.push({ id: source, legacy: legacy.get(source) }); }
+    }
+    const message = { colors: colors.shown(sources), rows, resources }, text = JSON.stringify(message);
+    if (text === colorsSent) return;
+    colorsSent = text;
+    void Promise.resolve(vscode.commands.executeCommand('rocketbrain.desktop.dataSourceColors', message)).catch(() => { colorsSent = ''; });
+   }, 50);
+  };
+  subscriptions.push(colors.onDidChange(publishColors), { dispose: () => clearTimeout(colorTimer) });
+  if (database.onDidChangeDatabaseExplorer) subscriptions.push(database.onDidChangeDatabaseExplorer(publishColors));
+  if (vscode.window.tabGroups?.onDidChangeTabs) subscriptions.push(vscode.window.tabGroups.onDidChangeTabs(publishColors));
+  publishColors();
+  const colorTarget = item => {
+   const focused = item?.kind ? item : database.selectedDatabaseExplorerItem?.();
+   if (!sourceRow(focused)) throw Error('Choose a data source to color.');
+   return focused;
+  };
+  // A row of Set Color gives its colour first and the row it was chosen on after it.
+  command('rocketbrain.connections.setColor', async (color, item) => { await colors.set(colorTarget(item).profileId, color); });
   command('rocketbrain.connections.copyReference', item => {
    trusted();
    const id = item === undefined ? selectedSource() : item?.kind === 'profile' ? item.profileId : undefined;

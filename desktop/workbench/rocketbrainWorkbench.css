@@ -4321,6 +4321,15 @@
 .monaco-workbench.rb-workbench .tab[data-rb-file-color] > .tab-fill { background-color: color-mix(in srgb, var(--rb-file-color) 40%, transparent) !important; }
 .monaco-workbench.rb-workbench .editor-group-container:focus-within .tab.active[data-rb-file-color]:not(:has(> .tab-fill)),
 .monaco-workbench.rb-workbench .editor-group-container:focus-within .tab.active[data-rb-file-color] > .tab-fill { background-color: var(--rb-file-color) !important; }
+/* Set Color of a data source (rocketbrainFileColors.ts): Rocketbrain's own shade of each color for dark and light themes, and the
+   saturation and lightness a Custom hue is shown with. The rows of the data source in Database Explorer and the row of a console's
+   toolbar take the shade; its consoles' tabs a fainter one. */
+.monaco-workbench.rb-workbench { --rb-source-color-blue: #25324d; --rb-source-color-teal: #1f3a3a; --rb-source-color-green: #23361f; --rb-source-color-yellow: #3a3520; --rb-source-color-orange: #432f1f; --rb-source-color-red: #452628; --rb-source-color-purple: #352a48; --rb-source-color-gray: #333539; --rb-source-hue-saturation: 35%; --rb-source-hue-lightness: 22%; }
+.monaco-workbench.rb-workbench:is(.vs, .hc-light) { --rb-source-color-blue: #dde7fb; --rb-source-color-teal: #d9f1ee; --rb-source-color-green: #e0f2dc; --rb-source-color-yellow: #f7f0cf; --rb-source-color-orange: #fbe4cf; --rb-source-color-red: #fbdfe0; --rb-source-color-purple: #ebe1fa; --rb-source-color-gray: #e8e9ed; --rb-source-hue-saturation: 65%; --rb-source-hue-lightness: 91%; }
+.monaco-workbench.rb-workbench .monaco-list-row[data-rb-source-color]:not(.selected):not(:hover),
+.monaco-workbench.rb-workbench .breadcrumbs-below-tabs.rb-sql-console-host[data-rb-source-color] { background-color: var(--rb-source-color); }
+.monaco-workbench.rb-workbench .tab[data-rb-source-color]:not(:has(> .tab-fill)),
+.monaco-workbench.rb-workbench .tab[data-rb-source-color] > .tab-fill { background-color: color-mix(in srgb, var(--rb-source-color) 55%, transparent) !important; }
 .monaco-workbench.rb-workbench .rb-settings-status { min-width: 0; flex: 1 1 auto; overflow-wrap: anywhere; color: var(--vscode-descriptionForeground); }
 .monaco-workbench.rb-workbench .rb-settings-footer .rb-clone-actions { flex-wrap: wrap; }
 

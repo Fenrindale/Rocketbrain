@@ -255,4 +255,108 @@ export function createFileColorsPage(host: any, ctx: FileColorsPageContext) {
 	};
 	return page;
 }
+
+// The colors Set Color gives a data source, as recorded in DataGrip 2026.3 (_local/qa-0351/observed.md;
+// docs/desktop-03510-data-source-colors.md): the row of the data source and every row below it in Database Explorer, the tabs of its
+// consoles and the toolbar of a console. Database › Database Explorer › Colors says where they are shown. The extension sends which
+// row and which console belongs to which data source (src/db/connection-profiles-vscode.js); the patched tree and tab renderers hand
+// over their elements (desktop/file-color-rows.cjs).
+
+export const dataSourceColorsCommand = 'rocketbrain.desktop.dataSourceColors';
+export const dataSourceColorsView = 'rocketbrain.databases';
+export const dataSourceColorNames = ['blue', 'teal', 'green', 'yellow', 'orange', 'red', 'purple', 'gray'] as const;
+// The boxes of Database › Database Explorer › Colors.
+export const dataSourceColorSettings = {
+	show: 'rocketbrain.database.colors.show',
+	explorer: 'rocketbrain.database.colors.databaseExplorer',
+	tabs: 'rocketbrain.database.colors.editorTabs',
+	toolbars: 'rocketbrain.database.colors.editorToolbars',
+} as const;
+
+export interface DataSourceColorsMessage {
+	// The color of each data source that has one: a name or 'hue:<degrees>'.
+	colors: Record<string, string>;
+	// The tree handle of each data source row, and the address of each open console, with the data source they belong to.
+	rows: Record<string, string>;
+	resources: Record<string, string>;
+}
+
+interface DataSourceColorContext {
+	setting(key: string): unknown;
+}
+
+// A named color is a variable of the theme; a hue is mixed with the theme's own lightness.
+export const dataSourceColorValue = (color: string): string | undefined => {
+	if ((dataSourceColorNames as readonly string[]).includes(color)) return `var(--rb-source-color-${color})`;
+	const hue = /^hue:(\d{1,3})$/u.exec(color);
+	return hue && Number(hue[1]) <= 360 ? `hsl(${Number(hue[1])} var(--rb-source-hue-saturation) var(--rb-source-hue-lightness))` : undefined;
+};
+
+const readMessage = (value: unknown): DataSourceColorsMessage | undefined => {
+	if (!value || typeof value !== 'object') return undefined;
+	const record = (part: unknown): Record<string, string> => {
+		const out: Record<string, string> = {};
+		if (part && typeof part === 'object') for (const [key, item] of Object.entries(part).slice(0, 5000)) if (typeof item === 'string') out[key] = item;
+		return out;
+	};
+	const message = value as Record<string, unknown>;
+	return { colors: record(message.colors), rows: record(message.rows), resources: record(message.resources) };
+};
+
+export function createDataSourceColorPainter(ctx: DataSourceColorContext) {
+	let message: DataSourceColorsMessage = { colors: {}, rows: {}, resources: {} };
+	// The parent of each row the tree has drawn: a row below a data source finds its data source through them.
+	const parents = new Map<string, string>();
+	const rows = new Set<WeakRef<HTMLElement>>(), seen = new WeakSet<HTMLElement>();
+	let toolbar: { row: HTMLElement; resource: string | undefined } | undefined;
+	const on = (key: string) => ctx.setting(dataSourceColorSettings.show) !== false && ctx.setting(key) !== false;
+	const keep = (element: HTMLElement) => { if (!seen.has(element)) { seen.add(element); rows.add(new WeakRef(element)); } };
+	const each = (run: (element: HTMLElement) => void) => {
+		// A hidden view takes its rows out of the page and puts the same ones back, so a row is kept until it is gone for good.
+		for (const held of rows) { const element = held.deref(); if (element) run(element); else rows.delete(held); }
+	};
+	const paint = (element: HTMLElement, source: string | undefined, shown: boolean) => {
+		const value = shown && source ? dataSourceColorValue(message.colors[source] ?? '') : undefined;
+		if (value) { element.dataset.rbSourceColor = source; element.style.setProperty('--rb-source-color', value); }
+		else if (element.dataset.rbSourceColor !== undefined) { delete element.dataset.rbSourceColor; element.style.removeProperty('--rb-source-color'); }
+	};
+	// The data source a tree row belongs to: its own, or the one of the nearest row above it that is a data source.
+	const sourceOfHandle = (handle: string | undefined): string | undefined => {
+		for (let step = 0, at = handle; at && step < 64; step++, at = parents.get(at)) if (message.rows[at]) return message.rows[at];
+		return undefined;
+	};
+	const paintRow = (element: HTMLElement) => paint(element, sourceOfHandle(element.dataset.rocketbrainItem), on(dataSourceColorSettings.explorer));
+	const paintTab = (element: HTMLElement) => paint(element, message.resources[element.dataset.rocketbrainResource ?? ''], on(dataSourceColorSettings.tabs));
+	const paintToolbar = () => { if (toolbar) paint(toolbar.row, message.resources[toolbar.resource ?? ''], on(dataSourceColorSettings.toolbars)); };
+	return {
+		// A Database Explorer row or an editor tab the renderers drew.
+		row(element: HTMLElement): void {
+			const handle = element.dataset.rocketbrainItem, parent = element.dataset.rocketbrainParent;
+			if (handle) { if (parent) parents.set(handle, parent); else parents.delete(handle); }
+			keep(element); paintRow(element);
+		},
+		tab(element: HTMLElement): void { keep(element); paintTab(element); },
+		// The row the console toolbar stands in, or none when the editor has no console toolbar.
+		toolbar(row: HTMLElement | undefined, resource: string | undefined): void {
+			if (toolbar && toolbar.row !== row) paint(toolbar.row, undefined, false);
+			toolbar = row ? { row, resource } : undefined;
+			paintToolbar();
+		},
+		update(value: unknown): void {
+			const next = readMessage(value); if (!next) return;
+			message = next; this.refresh();
+		},
+		refresh(): void {
+			each(element => element.dataset.rocketbrainResource !== undefined ? paintTab(element) : paintRow(element));
+			paintToolbar();
+		},
+		// The color of the data source of a tree row, for the (Current) mark of Set Color.
+		colorOfRow(handle: string | undefined): string { const source = sourceOfHandle(handle); return source && message.colors[source] || 'none'; },
+		isSourceRow(handle: string | undefined): boolean { return Boolean(handle && message.rows[handle]); },
+		dispose(): void {
+			each(element => paint(element, undefined, false)); rows.clear(); parents.clear();
+			if (toolbar) paint(toolbar.row, undefined, false); toolbar = undefined;
+		},
+	};
+}
 // END ROCKETBRAIN FILE COLORS

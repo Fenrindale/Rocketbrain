@@ -1,8 +1,9 @@
 'use strict';
 
 // Database > Database Explorer, AI Tools, SQL Dialects, SQL Resolution Scopes and Other as recorded in DataGrip 2026.3
-// (orig-dg/settings-db-explorer-0258.png and .json, orig-dg/settings-*-0271.png and .json): Rocketbrain has none of their options, so every
-// row shows DataGrip's value, disabled; the SQL Resolution Scopes table lists Rocketbrain's own rules.
+// (orig-dg/settings-db-explorer-0258.png and .json, orig-dg/settings-*-0271.png and .json): a row without a Rocketbrain option shows
+// DataGrip's value, disabled; the color boxes of Database Explorer set where data source colors show (docs/desktop-03510-data-source-colors.md),
+// and the SQL Resolution Scopes table lists Rocketbrain's own rules.
 
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -41,14 +42,19 @@ test('the two pages list DataGrip\'s rows from the top of the page area', () => 
     assert.deepEqual(rows.map(row => row.top), [...rows.map(row => row.top)].sort((a, b) => a - b));
 });
 
-test('Database Explorer shows the filter and color boxes with DataGrip\'s values, all disabled', async () => {
-  const page = await open('database-explorer');
+test('Database Explorer shows the filter and color boxes with DataGrip\'s values; the color boxes but Editor backgrounds are settings', async () => {
+  const colors = ['show', 'databaseExplorer', 'editorTabs', 'editorToolbars'].map(name => `rocketbrain.database.colors.${name}`);
+  const page = await open('database-explorer', Object.fromEntries(colors.map(key => [key, true])));
   assert.equal(page.all().find(element => element.className === 'rb-settings-heading').textContent, 'Database › Database Explorer');
   assert.deepEqual(page.of('rb-dbmisc-heading-text').map(item => item.textContent), ['Filter', 'Colors']);
-  assert.deepEqual(page.boxes(), [['Remember whether the filter is ON', true, true], ['Show database colors', true, true],
-    ['Database Explorer', true, true], ['Editor tab headers', true, true], ['Editor backgrounds', false, true], ['Editor toolbars', true, true]]);
+  assert.deepEqual(page.boxes(), [['Remember whether the filter is ON', true, true], ['Show database colors', true, false],
+    ['Database Explorer', true, false], ['Editor tab headers', true, false], ['Editor backgrounds', false, true], ['Editor toolbars', true, false]]);
   assert.equal(page.of('rb-dbmisc-comment').length, 1);
   assert.equal(page.button('Apply').disabled, true);
+  const tabs = page.of('rb-dbmisc-box')[3].children[0];
+  tabs.checked = false; tabs.listeners.get('change')();
+  page.button('Apply').click(); await flush();
+  assert.deepEqual(page.writes.map(write => write.slice(0, 2)), [['rocketbrain.database.colors.editorTabs', false]]);
 });
 
 test('Other shows its groups, the Beta mark, the two choices, the rule table and the delimiter field, all disabled', async () => {

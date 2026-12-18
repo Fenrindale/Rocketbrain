@@ -1,7 +1,8 @@
 // BEGIN ROCKETBRAIN DATABASE MISC PAGES
 // Database > Database Explorer, AI Tools, SQL Dialects, SQL Resolution Scopes and Other as recorded in DataGrip 2026.3
 // (orig-dg/settings-db-explorer-0258.png and .json, orig-dg/settings-{ai-tools,sql-dialects,sql-resolution-scopes,other}-0271.png
-// and .json, the lower half of Other read from the same .json). Rocketbrain's Database Explorer has no filter or data source colors,
+// and .json, the lower half of Other read from the same .json). Rocketbrain's Database Explorer has no filter, and its data source
+// colors are never painted over the editor itself, so those two boxes keep their values (docs/desktop-03510-data-source-colors.md);
 // its database agents only run reviewed read-only tasks, its SQL editor has no per-path dialects, and its consoles, schema dialogs and
 // code generation have none of the Other page's options, so every row keeps the value DataGrip showed and is disabled. The SQL
 // Resolution Scopes table lists Rocketbrain's own rules (rocketbrain.sql.analysis.resolutionScopes), which tie a SQL file or folder
@@ -84,12 +85,12 @@ export const databaseExplorerRows: MiscRow[] = [
 	{ kind: 'heading', text: 'Filter', top: 2 },
 	{ kind: 'box', text: 'Remember whether the filter is ON', top: 27, left: 20, checked: true },
 	{ kind: 'heading', text: 'Colors', top: 80 },
-	{ kind: 'box', text: 'Show database colors', top: 105, left: 20, checked: true },
+	{ kind: 'box', text: 'Show database colors', top: 105, left: 20, checked: true, setting: { key: 'rocketbrain.database.colors.show' } },
 	{ kind: 'comment', text: 'Where the colors of data sources and their objects appear', top: 132, left: 48 },
-	{ kind: 'box', text: 'Database Explorer', top: 157, left: 44, checked: true },
-	{ kind: 'box', text: 'Editor tab headers', top: 186, left: 44, checked: true },
+	{ kind: 'box', text: 'Database Explorer', top: 157, left: 44, checked: true, setting: { key: 'rocketbrain.database.colors.databaseExplorer' } },
+	{ kind: 'box', text: 'Editor tab headers', top: 186, left: 44, checked: true, setting: { key: 'rocketbrain.database.colors.editorTabs' } },
 	{ kind: 'box', text: 'Editor backgrounds', top: 215, left: 44, checked: false },
-	{ kind: 'box', text: 'Editor toolbars', top: 244, left: 44, checked: true },
+	{ kind: 'box', text: 'Editor toolbars', top: 244, left: 44, checked: true, setting: { key: 'rocketbrain.database.colors.editorToolbars' } },
 ];
 export const databaseOtherRows: MiscRow[] = [
 	{ kind: 'heading', text: 'Modify Object', top: 0 },

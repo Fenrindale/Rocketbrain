@@ -2,7 +2,7 @@
   "name": "rocketbrain",
   "displayName": "Rocketbrain",
   "description": "Independent Java/Spring and MySQL/MariaDB workbench with reviewed Java refactoring, project/build/run tools and database authoring.",
-  "version": "0.351.163",
+  "version": "0.352.163",
   "repository": { "type": "git", "url": "https://github.com/Fenrindale/Rocketbrain.git" },
   "homepage": "https://github.com/Fenrindale/Rocketbrain",
   "bugs": { "url": "https://github.com/Fenrindale/Rocketbrain/issues" },
@@ -3671,6 +3671,26 @@
           "default": "ask",
           "scope": "application",
           "description": "Java | Appearance & Behavior | System Settings: where to open a second or subsequent project."
+        },
+        "rocketbrain.database.colors.show": {
+          "type": "boolean",
+          "default": true,
+          "description": "Database | Database Explorer: show the colors given to data sources with Set Color."
+        },
+        "rocketbrain.database.colors.databaseExplorer": {
+          "type": "boolean",
+          "default": true,
+          "description": "Database | Database Explorer: color a data source's rows in Database Explorer."
+        },
+        "rocketbrain.database.colors.editorTabs": {
+          "type": "boolean",
+          "default": true,
+          "description": "Database | Database Explorer: color the editor tabs of a data source's consoles."
+        },
+        "rocketbrain.database.colors.editorToolbars": {
+          "type": "boolean",
+          "default": true,
+          "description": "Database | Database Explorer: color the toolbar of a data source's consoles."
         },
         "rocketbrain.database.openResultsInNewTab": {
           "type": "boolean",

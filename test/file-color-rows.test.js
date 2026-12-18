@@ -20,7 +20,7 @@ const tabs = [
   '\t}',
 ].join('\n');
 
-test('the tree renderer notes the item of a Project or Files row and hands the row over', () => {
+test('the tree renderer notes the item, view and parent of a Project, Files or Database Explorer row and hands the row over', () => {
   for (const view of treeViews) assert.ok(views.includes(view), view);
   const body = patchTreeRows(tree).replace(' satisfies TreeViewItemHandleArg', '').replace('<HTMLElement>', '')
     .replaceAll(/\(globalThis as unknown as \{[^}]+\}\)/gu, 'globalThis');
@@ -32,11 +32,15 @@ test('the tree renderer notes the item of a Project or Files row and hands the r
     const renderer = treeViewId => ({ treeViewId, menus: { getResourceActions: () => [] } });
     render.call(renderer('rocketbrain.project'), templateData, { handle: '1/file:///demo/App.java' });
     assert.deepEqual(seen, ['1/file:///demo/App.java']); assert.equal(templateData.actionBar.context.$treeItemHandle, '1/file:///demo/App.java');
-    render.call(renderer('rocketbrain.databases'), templateData, { handle: '1/table' });
-    assert.deepEqual(seen, ['1/file:///demo/App.java'], 'other trees are left alone');
+    render.call(renderer('rocketbrain.databases'), templateData, { handle: '1/table', parentHandle: '1/sqlite-profile:s1' });
+    assert.deepEqual([row.dataset.rocketbrainView, row.dataset.rocketbrainParent], ['rocketbrain.databases', '1/sqlite-profile:s1']);
+    render.call(renderer('rocketbrain.databases'), templateData, { handle: '1/sqlite-profile:s1' });
+    assert.equal(row.dataset.rocketbrainParent, '', 'a top row has no parent');
+    render.call(renderer('rocketbrain.services'), templateData, { handle: '1/service' });
+    assert.deepEqual(seen, ['1/file:///demo/App.java', '1/table', '1/sqlite-profile:s1'], 'other trees are left alone');
     templateData.container.closest = () => null;
     render.call(renderer('rocketbrain.dbFiles'), templateData, { handle: '1/other' });
-    assert.equal(seen.length, 1);
+    assert.equal(seen.length, 3);
   } finally { delete globalThis[hookName]; }
 });
 
