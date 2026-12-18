@@ -50,4 +50,11 @@ DataGrip 2026.3 격리본, console_17 [second.sqlite](SQLite 방언)에 내 시�
 
 ## 설치본 결과
 
-설치본 확인 전.
+설치한 0.359.0(커밋 89a01109)에서 시험용 프로젝트에 내 시험 파일 sql/inline-check.sql을 만들어 확인했다.
+
+- Refactor This(Ctrl+Alt+Shift+T)가 커서 옆에 "Refactor" 제목의 목록을 번호 없이 열었다. 표 이름 위에서는 꺼진 Extract Routine...과 Move File…, Copy File…이, 표 별칭 위에서는 Rename…, Extract Routine...(꺼짐), Inline…(Ctrl+Alt+N), Move File…, Copy File…이 묶음 사이 구분선과 함께 보였다.
+- 별칭에서 목록의 Inline…을 고르니 "join shelf s"가 "join shelf"가 되고 한정자 세 곳이 "shelf."가 되었다. Ctrl+Z 한 번에 되돌아가고 파일이 깨끗해졌다. Ctrl+Alt+N으로도 같았다.
+- 커서를 WHERE 줄에 둔 채 CTE 사용 자리("from heavy h"의 heavy)를 오른쪽 클릭하니 커서가 그 자리로 옮겨지고 Refactor ▸ Inline…이 켜져 있었다. 고르니 WITH가 사라지고 "from (select id from tray where id > 5) h"가 되었다.
+- sql/cte-check.sql에서 커서를 1줄 첫머리에 둔 채 3줄의 "(select id from shelf)" 안을 오른쪽 클릭하니 Refactor ▸ Subquery as CTE가 켜져 있었다. 0.358.0 설치본의 차이가 사라졌다.
+- 차이: CTE의 별칭 위에서 Ctrl+Alt+N을 누르면 Rocketbrain은 "Place the caret on a table alias or on a CTE that is used once."를 알린다. 원본 DataGrip은 Inline을 할 수 없는 자리에서 Ctrl+Alt+N이 Git의 "Create New Branch" 창을 연다. 0.360.0에서 맞춘다.
+- 주 메뉴의 켜진 행은 Java 422개(꺼짐 104), Database 255개(꺼짐 64)다. 두 모드를 합친 켜진 행은 673개로, 원본 메뉴 행 841개의 80.0%다.
