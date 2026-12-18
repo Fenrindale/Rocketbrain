@@ -39,4 +39,11 @@ DataGrip 2026.3 격리본(grid-observe 프로젝트, `_local/qa-0351/observed.md
 
 ## 설치본 결과
 
-설치본 확인 전.
+설치한 0.352.0(커밋 1866686d)에서 시험용 프로젝트로 확인했다.
+
+- second.sqlite 행 메뉴의 Set Color에서 Custom이 켜져 있었다. 누르니 "Set Custom Hue" 창이 손잡이 0, Hue 0에서 열렸다. 색상 막대, 0부터 360까지 숫자 붙은 눈금, Hue 칸과 설명, Preview의 Folder·Data Source·Selected Data Source 세 줄, 빈 Recent, OK·Apply·Cancel이 원본 순서대로 있었다. Selected Data Source 줄이 양옆으로 조금 들어간 것도 원본과 같았다.
+- Hue 칸에 210을 쓰니 손잡이가 210으로 가고 미리 보기가 파란 계열로 바뀌었다. Apply를 누르니 창이 열린 채 Apply가 꺼졌다.
+- OK로 닫은 뒤 second.sqlite 행이 #24384c 띠를 띠었다. Blue인 MariaDB 11.4 QA 행(#26324d)과 조금 다른 색이다.
+- 다시 연 Set Color에는 "(Current)"가 붙은 행이 없었다. Custom을 다시 누르니 창이 210에서 열렸다. Escape로 닫았다.
+- No Color로 되돌리니 행의 띠가 사라졌다.
+- 주 메뉴의 켜진 행은 Java 422개(꺼짐 104), Database 255개(꺼짐 64)다. 두 모드를 합친 켜진 행은 673개로, 원본 메뉴 행 841개의 80.0%다.
