@@ -712,8 +712,8 @@ const mainMenuSpec = createMainMenuSpec<MenuId, MenuWhen>({
 	nativeItems: menu => nativeDesktopMenuItems(menu) as MainMenuSpecItem<MenuId, MenuWhen>[],
 	registeredCommand: id => MenuRegistry.getCommand(id),
 	forward: (id, target, args) => CommandsRegistry.registerCommand(id, (accessor, ...rest) =>
-		// A New row of a tree menu also needs the row it was opened on.
-		accessor.get(ICommandService).executeCommand(target, ...args === undefined ? rest : ['rocketbrain.project.newElement', 'rocketbrain.connections.setColor'].includes(target) ? [args, ...rest] : [args])),
+		// A New row of a tree menu also needs the row it was opened on, and a Git row of the tab menu the file of its tab.
+		accessor.get(ICommandService).executeCommand(target, ...args === undefined ? rest : ['rocketbrain.project.newElement', 'rocketbrain.connections.setColor', 'rocketbrain.desktop.git'].includes(target) ? [args, ...rest] : [args])),
 });
 CommandsRegistry.registerCommand('rocketbrain.desktop.statusBarWidget.none', () => undefined);
 // The Project view's run rows (src/java/project-tests-vscode.js). The extension sends the folders and files that hold
@@ -6833,7 +6833,12 @@ class RocketbrainWorkbench {
 			if (listener) this.disposables.add(listener);
 		}
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.codeVisionChanged', () => this.codeVision.refresh()));
-		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.annotate', (_, target?: { uri?: URI }) => this.codeVision.annotate(target?.uri?.toString())));
+		// The gutter menu names the file it was opened on; the tab menu gives the file of its tab, which it opens first.
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.annotate', async (_, target?: URI | { uri?: URI }) => {
+			if (!URI.isUri(target)) return this.codeVision.annotate(target?.uri?.toString());
+			await this.editors.openEditor({ resource: target });
+			return this.codeVision.annotate(target.toString());
+		}));
 	}
 
 	private async runEditorBannerLink(spec: EditorBannerSpec, link: HTMLElement, banner: HTMLElement, editor: ICodeEditor): Promise<void> {

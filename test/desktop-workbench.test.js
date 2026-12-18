@@ -3388,6 +3388,44 @@ test('Main menu rows read the active editor through window keys', () => {
   assert.equal(enabled(), false);
 });
 
+test('The tab and editor menus of a Git project have the Git rows of the original for the file of the tab or editor', async () => {
+  const tracked = 'file:///c%3A/work/src/App.java', untracked = 'file:///c%3A/work/src/Draft.java';
+  for (const mode of ['intellij', 'datagrip']) {
+    const workbench = createWorkbench(mode, false, 1, [], { externalCommands: { 'rocketbrain.desktop.git': () => undefined } }), registry = workbench.menuRegistry;
+    const title = item => item.command?.title ?? (typeof item.title === 'string' ? item.title : item.title?.value);
+    const shown = (id, values) => registry.getMenuItems(id).filter(item => !item.when || item.when.evaluate({ getValue: key => key in values ? values[key] : workbench.contextValue(key) }))
+      .sort((a, b) => String(a.group ?? '').localeCompare(String(b.group ?? '')) || (a.order ?? 0) - (b.order ?? 0));
+    const names = (values, id = 'editor-title-context') => { const items = shown(id, values); return items.map((item, index) => index && item.group !== items[index - 1].group ? ['-', item] : [item]).flat()
+      .map(item => item === '-' ? '-' : title(item) + (item.command?.precondition?.evaluate({ getValue: key => key in values ? values[key] : workbench.contextValue(key) }) === false ? ' (off)' : '')); };
+    const git = { gitOpenRepositoryCount: 1, 'rocketbrain.git.trackedTabs': [tracked], 'rocketbrain.git.remotes': true };
+    assert.equal(names({}).includes('Git'), false, 'no Git row without a repository');
+    const tab = names({ ...git, resource: tracked });
+    assert.deepEqual(tab.slice(tab.indexOf('Local History'), tab.indexOf('Local History') + 4), ['Local History', 'Git', '-', 'Rename File… (off)'], 'Rename File… needs a project folder');
+    const menu = row => shown(shown('editor-title-context', { ...git, resource: tracked }).find(item => title(item) === 'Git').submenu, row);
+    const rows = values => { const id = shown('editor-title-context', { ...git, ...values }).find(item => title(item) === 'Git').submenu; return names({ ...git, ...values }, id); };
+    // IntelliJ IDEA 2026.3 and DataGrip 2026.3 with App.java and notes.sql (_local/qa-0351/observed.md); GitHub is IntelliJ IDEA's only.
+    const after = ['-', 'Push…', 'Pull…', 'Fetch', '-', 'Merge…', 'Rebase…', '-', 'Branches…', 'New Branch…', 'New Tag…', 'Reset HEAD…', '-', 'Stash Changes…', 'Unstash Changes… (off)', '-',
+      ...mode === 'intellij' ? ['GitHub (off)'] : [], 'Manage Remotes…', 'Clone…'];
+    assert.deepEqual(rows({ resource: tracked }), ['Commit File… (off)', 'Add (off)', 'Annotate with Git Blame', '-', 'Show Diff', 'Compare with Revision… (off)', 'Compare with Branch or Tag… (off)',
+      'Show History', 'Show Current Revision (off)', 'Rollback… (off)', ...after]);
+    // A new file of the same project: Add to .gitignore (IntelliJ IDEA's only) in place of Annotate, and no Show Diff or Show History.
+    assert.deepEqual(rows({ resource: untracked }).slice(0, 9), ['Commit File… (off)', 'Add (off)', ...mode === 'intellij' ? ['Add to .gitignore (off)'] : [], '-', 'Show Diff (off)', 'Compare with Revision… (off)',
+      'Compare with Branch or Tag… (off)', 'Show History (off)', 'Show Current Revision (off)', ...mode === 'intellij' ? [] : ['Rollback… (off)']]);
+    assert.equal(rows({ resource: tracked, 'rocketbrain.git.remotes': false }).includes('Fetch (off)'), true);
+    // The editor menu has the same rows with Show History for Selection… (both originals with App.java and notes.sql).
+    const text = names({ ...git, resource: tracked }, 'editor-context');
+    assert.deepEqual(text.slice(text.indexOf('Local History'), text.indexOf('Local History') + 4), ['Local History', 'Git', '-', 'Compare with Clipboard (off)']);
+    const inEditor = names({ ...git, resource: tracked }, shown('editor-context', { ...git, resource: tracked }).find(item => title(item) === 'Git').submenu);
+    assert.deepEqual(inEditor.slice(5, 10), ['Compare with Revision… (off)', 'Compare with Branch or Tag… (off)', 'Show History', 'Show History for Selection… (off)', 'Show Current Revision (off)']);
+    assert.equal(inEditor.length, rows({ resource: tracked }).length + 1);
+    // The rows pass the file of the tab: the menu gives it after the row's own argument.
+    const history = menu({ ...git, resource: tracked }).find(item => title(item) === 'Show History');
+    const file = { scheme: 'file', fsPath: 'c:\\work\\src\\App.java' };
+    await workbench.commands.executeCommand(history.command.id, file, { groupId: 1, editorIndex: 0 });
+    assert.deepEqual(workbench.events.filter(event => event[0] === 'command' && event[1] === 'rocketbrain.desktop.git').at(-1), ['command', 'rocketbrain.desktop.git', 'fileHistory', file, { groupId: 1, editorIndex: 0 }]);
+  }
+});
+
 test('Recent Projects keeps the project list and ends with Manage Projects as in the originals', () => {
   const workbench = createWorkbench('intellij');
   const registry = workbench.menuRegistry;

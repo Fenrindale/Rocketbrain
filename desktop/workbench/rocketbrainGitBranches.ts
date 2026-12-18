@@ -91,16 +91,16 @@ export function connectGit(workbench: GitWorkbench) {
 	let made: ReturnType<typeof createGitWindow> | undefined; const window = () => made ??= createGitWindow(host); let closePopup: (() => void) | undefined;
 	const branches = async () => { if (closePopup) { const close = closePopup; closePopup = undefined; if (workbench.root.querySelector('.rb-gitb')) { close(); return; } } closePopup = await showGitBranches(host, window(), workbench.widget(), () => void workbench.run('rocketbrain.vcs.commit.show')); };
 	const focus = () => workbench.run('rocketbrain.gitLog.focus');
-	// The path of the editor's file in the repository of the Git window, with forward slashes.
-	const current = () => {
-		const file = workbench.file()?.replace(/\\/g, '/'), root = window().repo()?.root.replace(/\\/g, '/').replace(/\/+$/, '');
+	// The path of the editor's file, or of the file of the tab whose menu ran the row, in the repository of the Git window, with forward slashes.
+	const current = (tab?: unknown) => {
+		const file = (URI.isUri(tab) && tab.scheme === 'file' ? tab.fsPath : workbench.file())?.replace(/\\/g, '/'), root = window().repo()?.root.replace(/\\/g, '/').replace(/\/+$/, '');
 		return file && root && file.toLowerCase().startsWith(root.toLowerCase() + '/') ? file.slice(root.length + 1) : undefined;
 	};
 	const tasks: Record<string, (argument?: unknown) => unknown> = {
 		branches, push: () => window().actions.push(), update: () => window().actions.updateProject(), fetch: () => window().actions.fetch(), newBranch: () => window().actions.newBranch(), newTag: () => { const head = window().repo()?.refs.head; return head ? window().actions.newTag(head) : undefined; },
 		remotes: () => window().actions.remotes(), pull: () => window().actions.pullDialog(), merge: () => window().actions.mergeDialog(), rebase: () => window().actions.rebaseDialog(), resetHead: () => window().actions.resetHead(),
-		stash: () => window().actions.stashDialog(), fileHistory: async () => { const file = current(); if (file) { await focus(); window().showHistory({ file, id: null }); } },
-		fileDiff: () => { const file = current(); if (file) window().actions.currentFileDiff(file); }, worktree: () => { const { actions } = window(); return actions.worktree(actions.current()); }, checkoutRevision: () => window().actions.checkoutRevision(),
+		stash: () => window().actions.stashDialog(), fileHistory: async tab => { const file = current(tab); if (file) { await focus(); window().showHistory({ file, id: null }); } },
+		fileDiff: tab => { const file = current(tab); if (file) window().actions.currentFileDiff(file); }, worktree: () => { const { actions } = window(); return actions.worktree(actions.current()); }, checkoutRevision: () => window().actions.checkoutRevision(),
 		show: async target => { if (target) await window().showCommit(target as { commit: string }); else window().focus(); }, history: async file => { await focus(); window().showHistory({ file: String(file), id: null }); }, tab: name => window().tab(name as 'next'),
 	};
 	const commands = [CommandsRegistry.registerCommand('rocketbrain.desktop.gitWindowChanged', (_: ServicesAccessor, event?: { what?: string }) => { made?.changed(event); if (event?.what !== 'console') workbench.refreshWidget(); }),

@@ -11,12 +11,15 @@ const unavailable = Object.freeze({ label: 'Git', available: false });
 const remotesKey = 'rocketbrain.git.remotes';
 // The Current File rows of the Git menu: on for a file that Git tracks, as in both originals.
 const trackedKey = 'rocketbrain.git.fileTracked';
+// The Git rows of the editor tab menu follow the file of the tab they are opened on: the tabs whose file Git tracks.
+const tabsKey = 'rocketbrain.git.trackedTabs';
 
 function registerDesktopGitWidget(vscode, { above = repositoryAbove } = {}) {
   let latest = unavailable;
   let disposed = false;
   let remotes = false;
   let tracked = false;
+  let trackedTabs;
   let apiWithListeners;
   let refreshTimer;
   const listeners = [];
@@ -71,6 +74,7 @@ function registerDesktopGitWidget(vscode, { above = repositoryAbove } = {}) {
   for (const listener of [
     vscode.window.onDidChangeActiveTextEditor?.(scheduleRefresh),
     vscode.workspace.onDidChangeWorkspaceFolders?.(scheduleRefresh),
+    vscode.window.tabGroups?.onDidChangeTabs?.(scheduleRefresh),
   ]) if (listener) listeners.push(listener);
 
   async function read() {
@@ -97,12 +101,23 @@ function registerDesktopGitWidget(vscode, { above = repositoryAbove } = {}) {
 
       const folders = vscode.workspace.workspaceFolders || [];
       const editor = vscode.window.activeTextEditor?.document?.uri;
-      const owner = editor?.scheme === 'file' ? [...(api.repositories || [])]
-        .filter(item => item.rootUri?.scheme === 'file' && inside(item.rootUri.fsPath, editor.fsPath))
-        .sort((left, right) => right.rootUri.fsPath.length - left.rootUri.fsPath.length)[0] : undefined;
-      const same = change => typeof change?.uri?.fsPath === 'string' && path.relative(change.uri.fsPath, editor.fsPath) === '';
-      // An untracked file is listed among the changes with the status 7 (or apart, by a setting of Git).
-      const known = !!owner && ![...(owner.state?.untrackedChanges || []), ...(owner.state?.workingTreeChanges || []).filter(change => change.status === 7)].some(same);
+      // A file Git tracks lies in a repository and is not among its untracked files, which Git lists among the changes
+      // with the status 7 (or apart, by a setting of Git).
+      const isTracked = uri => {
+        if (uri?.scheme !== 'file') return false;
+        const owner = [...(api.repositories || [])]
+          .filter(item => item.rootUri?.scheme === 'file' && inside(item.rootUri.fsPath, uri.fsPath))
+          .sort((left, right) => right.rootUri.fsPath.length - left.rootUri.fsPath.length)[0];
+        const same = change => typeof change?.uri?.fsPath === 'string' && path.relative(change.uri.fsPath, uri.fsPath) === '';
+        return !!owner && ![...(owner.state?.untrackedChanges || []), ...(owner.state?.workingTreeChanges || []).filter(change => change.status === 7)].some(same);
+      };
+      const known = isTracked(editor);
+      const tabs = [...new Set((vscode.window.tabGroups?.all || []).flatMap(group => group.tabs || [])
+        .map(tab => tab.input?.uri).filter(isTracked).map(uri => uri.toString()))];
+      if (tabs.join('\n') !== trackedTabs) {
+        trackedTabs = tabs.join('\n');
+        Promise.resolve(vscode.commands.executeCommand('setContext', tabsKey, tabs)).catch(() => {});
+      }
       if (known !== tracked) {
         tracked = known;
         Promise.resolve(vscode.commands.executeCommand('setContext', trackedKey, known)).catch(() => {});
@@ -157,4 +172,4 @@ function registerDesktopGitWidget(vscode, { above = repositoryAbove } = {}) {
   };
 }
 
-module.exports = { registerDesktopGitWidget, commandId, refreshCommandId, remotesKey, trackedKey };
+module.exports = { registerDesktopGitWidget, commandId, refreshCommandId, remotesKey, trackedKey, tabsKey };

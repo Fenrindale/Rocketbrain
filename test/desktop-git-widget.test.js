@@ -3,7 +3,7 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const { setTimeout: delay } = require('node:timers/promises');
-const { registerDesktopGitWidget, commandId, refreshCommandId, remotesKey, trackedKey } = require('../src/desktop-git-widget');
+const { registerDesktopGitWidget, commandId, refreshCommandId, remotesKey, trackedKey, tabsKey } = require('../src/desktop-git-widget');
 
 function event() {
   const listeners = new Set();
@@ -14,7 +14,7 @@ function event() {
 }
 
 function host({ active = true, activationFails = false, getRepositoryThrows = false,
-  roots = [], folders = [], editor, above, trusted = false } = {}) {
+  roots = [], folders = [], editor, tabs, above, trusted = false } = {}) {
   const commands = new Map();
   const notifications = [];
   // What the widget tells the menus, apart from the refreshes it asks for.
@@ -23,6 +23,7 @@ function host({ active = true, activationFails = false, getRepositoryThrows = fa
   const closed = event();
   const editorChanged = event();
   const foldersChanged = event();
+  const tabsChanged = event();
   let isActive = active;
   let activationCount = 0;
   const createRepository = (path, branch) => {
@@ -63,7 +64,9 @@ function host({ active = true, activationFails = false, getRepositoryThrows = fa
     workspace: { isTrusted: trusted, workspaceFolders: folders.map(path => ({ uri: { scheme: 'file', fsPath: path } })),
       onDidChangeWorkspaceFolders: foldersChanged.on },
     window: { activeTextEditor: editor && { document: { uri: { scheme: 'file', fsPath: editor } } },
-      onDidChangeActiveTextEditor: editorChanged.on },
+      onDidChangeActiveTextEditor: editorChanged.on,
+      // Tabs of files, of a diff (no uri) and of a console that is no file.
+      ...tabs && { tabGroups: { all: [{ tabs: tabs.map(file => ({ input: typeof file === 'string' ? { uri: { scheme: 'file', fsPath: file, toString: () => 'file:///' + file.replace(/\\/g, '/') } } : file })) }], onDidChangeTabs: tabsChanged.on } } },
     commands: { registerCommand(id, action) {
       commands.set(id, action);
       return { dispose: () => commands.delete(id) };
@@ -74,6 +77,7 @@ function host({ active = true, activationFails = false, getRepositoryThrows = fa
     open(path, branch) { const repo = createRepository(path, branch); repositories.push(repo); opened.fire(repo); return repo; },
     close(repo) { repositories.splice(repositories.indexOf(repo), 1); closed.fire(repo); },
     changeBranch(repo, name) { repo.state.HEAD = name ? { name } : undefined; repo.changed.fire(); },
+    tabsChanged,
     setEditor(path) { vscode.window.activeTextEditor = path && { document: { uri: { scheme:'file', fsPath:path } } }; editorChanged.fire(); },
     get activationCount() { return activationCount; },
     read: () => commands.get(commandId)() };
@@ -153,22 +157,23 @@ test('repository discovery and HEAD changes ask the workbench to refresh the bra
 
 test('the Git menu learns whether a repository has a remote, for Fetch', async () => {
   const fixture = host({ roots: [['C:\\work\\repo', 'main']], folders: ['C:\\work\\repo'] });
-  await fixture.read(); assert.deepEqual(fixture.contexts, []);
+  const contexts = () => fixture.contexts.filter(([key]) => key === remotesKey);
+  await fixture.read(); assert.deepEqual(contexts(), []);
   fixture.repositories[0].state.remotes = [{ name: 'origin' }];
   await fixture.read(); await fixture.read();
-  assert.deepEqual(fixture.contexts, [[remotesKey, true]]);
+  assert.deepEqual(contexts(), [[remotesKey, true]]);
   const other = fixture.open('C:\\work\\other', 'main'); other.state.remotes = [];
   await delay(10); await fixture.read();
   fixture.repositories[0].state.remotes = [];
   await fixture.read();
-  assert.deepEqual(fixture.contexts, [[remotesKey, true], [remotesKey, false]]);
+  assert.deepEqual(contexts(), [[remotesKey, true], [remotesKey, false]]);
   fixture.registration.dispose();
 });
 
 test('the Git menu learns whether Git tracks the file of the editor, for the Current File rows', async () => {
   const fixture = host({ roots: [['C:\\work\\repo', 'main']], folders: ['C:\\work\\repo'], editor: 'C:\\work\\repo\\Main.java' });
-  const status = (file, code) => ({ uri: { fsPath: file }, status: code });
-  await fixture.read(); assert.deepEqual(fixture.contexts, [[trackedKey, true]]);
+  const status = (file, code) => ({ uri: { fsPath: file }, status: code }), contexts = () => fixture.contexts.filter(([key]) => key === trackedKey);
+  await fixture.read(); assert.deepEqual(contexts(), [[trackedKey, true]]);
   // A new file is untracked; a changed one (status 5) is still tracked; a file outside every repository is not.
   fixture.repositories[0].state.workingTreeChanges = [status('C:\\work\\repo\\Main.java', 7)];
   await fixture.read(); fixture.repositories[0].state.workingTreeChanges = [status('C:\\work\\repo\\Main.java', 5)];
@@ -176,7 +181,23 @@ test('the Git menu learns whether Git tracks the file of the editor, for the Cur
   await fixture.read(); fixture.repositories[0].state.untrackedChanges = [];
   await fixture.read(); fixture.setEditor('C:\\elsewhere\\Notes.java');
   await fixture.read();
-  assert.deepEqual(fixture.contexts, [[trackedKey, true], [trackedKey, false], [trackedKey, true], [trackedKey, false], [trackedKey, true], [trackedKey, false]]);
+  assert.deepEqual(contexts(), [[trackedKey, true], [trackedKey, false], [trackedKey, true], [trackedKey, false], [trackedKey, true], [trackedKey, false]]);
+  fixture.registration.dispose();
+});
+
+test('the tab menu learns which open tabs hold a file that Git tracks', async () => {
+  const fixture = host({ roots: [['C:\\work\\repo', 'main']], folders: ['C:\\work\\repo'],
+    tabs: ['C:\\work\\repo\\Main.java', 'C:\\work\\repo\\New.java', 'C:\\elsewhere\\Notes.sql', {}, { uri: { scheme: 'rocketbrain-console', fsPath: 'console' } }] });
+  fixture.repositories[0].state.untrackedChanges = [{ uri: { fsPath: 'C:\\work\\repo\\New.java' } }];
+  const contexts = () => fixture.contexts.filter(([key]) => key === tabsKey);
+  await fixture.read(); await fixture.read();
+  assert.deepEqual(contexts(), [[tabsKey, ['file:///C:/work/repo/Main.java']]], 'told once, and again only when it changes');
+  fixture.repositories[0].state.untrackedChanges = [];
+  await fixture.read();
+  assert.deepEqual(contexts().at(-1), [tabsKey, ['file:///C:/work/repo/Main.java', 'file:///C:/work/repo/New.java']]);
+  // A tab that opens or closes asks for the header to be read again.
+  const before = fixture.notifications.length; fixture.tabsChanged.fire(); await delay(10);
+  assert.equal(fixture.notifications.slice(before).filter(id => id === refreshCommandId).length, 1);
   fixture.registration.dispose();
 });
 
