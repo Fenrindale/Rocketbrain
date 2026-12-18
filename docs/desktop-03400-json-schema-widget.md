@@ -58,4 +58,15 @@ IntelliJ IDEA 2026.3 격리본의 관찰용 프로젝트에서 JSON 파일 두 �
 
 ## 설치본 결과
 
-설치본 확인 전.
+설치한 0.340.0(커밋 266aac74)에서 시험용 프로젝트의 markup 폴더 파일로 확인했다.
+
+- data.json을 여니 상태 표시줄의 "2 spaces"와 자물쇠 사이에 "No JSON schema"가 나왔다.
+- 칸을 누르니 칸 위에 Ignore JSON schema for file, New Schema Mapping…, 줄, Registered schemas 제목, 스키마 이름들이 열렸다. devcontainer.json은 한 번만 나왔다.
+- JSON Schema 7을 고르니 프로젝트의 `.vscode/settings.json`에 draft-07 주소와 `${workspaceFolder}/markup/data.json`이 들어갔고 칸이 "JSON Schema 7"이 되었다. 다시 여니 두 번째 줄이 Edit Schema Mappings…였다.
+- Edit Schema Mappings…를 누르니 Settings의 Languages & Frameworks ▸ Schemas and DTDs ▸ JSON Schema Mappings가 열리고 목록에 "JSON Schema 7"이 있었다. Escape로 닫았다.
+- Ignore JSON schema for file을 고르니 묶음이 빈 스키마 `{}`로 바뀌고 칸이 "No JSON schema"가 되었다. 다시 여니 첫 줄이 Stop Ignoring JSON Schema for file이었다. 그것을 고르니 `json.schemas`가 지워져 설정 파일이 처음과 같아졌다.
+- tsconfig.json에서는 칸이 "JSON: TSConfig"였고 목록의 Ignore 줄이 흐리게 꺼져 있었다.
+- Database 모드로 바꾸어도 칸이 그대로 "JSON: TSConfig"였다.
+- 주 메뉴의 켜진 행은 Java 417개(꺼짐 109), Database 249개(꺼짐 70)다. Test History 아래의 실행 다섯 줄을 한 행으로 세면 841행 가운데 662행, 78.7%다.
+
+누르지 않은 것: SchemaStore에서 내려받아야 하는 스키마, New Schema Mapping…(Edit Schema Mappings…와 같은 쪽을 연다).
