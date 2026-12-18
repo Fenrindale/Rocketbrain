@@ -351,6 +351,36 @@ test('Git ▸ Current File ▸ Show Diff compares the file with HEAD, and Show H
   assert.deepEqual(await texts('.rb-gitw-main .rb-gitw-chip'), ['Branch: HEAD']);
 });
 
+test('Compare with Revision… and Compare with Branch or Tag… compare the file with what their popups choose', { skip: runtime.skip, timeout: 120000 }, async t => {
+  const item = await project(t), { page, texts, calls, until } = await open(t, item);
+  const diffs = () => calls.filter(call => call[0] === 'vscode.diff');
+  // File Revisions (IntelliJ IDEA 2026.3: 300x300): the commits of the file, the first chosen with its message below.
+  await page.evaluate("window.fileRevisions('src/App.java')");
+  await until(() => document.querySelector('[aria-label="File Revisions"] .rb-gitb-message')?.value === 'First files');
+  assert.deepEqual((await page.$eval('[aria-label="File Revisions"]', node => [node.offsetWidth, node.offsetHeight])), [300, 300]);
+  assert.deepEqual(await texts('[aria-label="File Revisions"] .rb-gitb-title, [aria-label="File Revisions"] .rb-gitb-label'), ['File Revisions', 'Commit message']);
+  assert.deepEqual(await page.$$eval('.rb-gitb-revision', list => list.map(node => [node.children[0].textContent.length, node.children[2].textContent])), [[40, 'Solo']]);
+  assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('aria-label')), 'Revisions');
+  const first = await page.$eval('.rb-gitb-revision', node => node.dataset.id);
+  await page.keyboard.press('Enter');
+  for (let tries = 0; tries < 40 && !diffs().length; tries++) await page.waitForTimeout(100);
+  assert.match(diffs()[0][1], new RegExp(`App\\.java@${first}$`)); assert.equal(diffs()[0][3], 'App.java');
+  assert.equal(await page.$$eval('[aria-label="File Revisions"]', list => list.length), 0, 'the popup closes');
+  // Select Branch to Compare (350x400): Recent with feature/login chosen, then Local, Remote and Tags; Escape closes it.
+  await page.evaluate("window.compareBranch('src/App.java')");
+  await until(() => document.querySelector('[aria-label="Select Branch to Compare"] .rb-gitw-row[aria-selected=true]'));
+  assert.deepEqual((await page.$eval('[aria-label="Select Branch to Compare"]', node => [node.offsetWidth, node.offsetHeight])), [350, 400]);
+  assert.equal(await page.$eval('[aria-label="Select Branch to Compare"] .rb-gitw-search', node => node.placeholder), 'Search for branches and tags');
+  assert.equal(await page.$eval('[aria-label="Select Branch to Compare"] [aria-label=Settings]', node => node.disabled), true);
+  await page.keyboard.press('Escape');
+  assert.equal(await page.$$eval('[aria-label="Select Branch to Compare"]', list => list.length), 0);
+  await page.evaluate("window.compareBranch('src/App.java')");
+  await until(() => document.querySelector('[aria-label="Select Branch to Compare"] .rb-gitw-search') === document.activeElement);
+  await page.keyboard.type('login'); await page.keyboard.press('Enter');
+  for (let tries = 0; tries < 40 && diffs().length < 2; tries++) await page.waitForTimeout(100);
+  assert.match(diffs()[1][1], /App\.java@feature\/login$/);
+});
+
 test('Pull… of a repository without remotes shows None and waits for a branch', { skip: runtime.skip, timeout: 120000 }, async t => {
   const item = await repository(t); await item.commit('First files', { 'a.txt': 'a\n' });
   const { page, texts } = await open(t, item);

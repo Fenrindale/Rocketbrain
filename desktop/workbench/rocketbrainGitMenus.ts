@@ -317,8 +317,9 @@ export function createGitActions(host: GitWindowHost, place: GitPlace) {
 		const result = await act<{ stashed: boolean }>('stash', { message: choice.message, keepIndex: choice.keepIndex, untracked: choice.untracked }, 'Stash failed');
 		if (result && !result.stashed) host.notify('info', 'There are no local changes to stash');
 	};
-	// Git ▸ Current File ▸ Show Diff: the file of the editor beside its last commit (docs/desktop-03680-git-current-file.md).
-	const currentFileDiff = (path: string) => void ask('diff', { file: { status: 'M', path }, left: 'HEAD', local: true, title: path.split('/').at(-1) })
+	// Git ▸ Current File ▸ Show Diff: the file of the editor beside its last commit (docs/desktop-03680-git-current-file.md); Compare with
+	// Revision… and Compare with Branch or Tag… give another revision (docs/desktop-03700-git-compare-file.md).
+	const currentFileDiff = (path: string, left = 'HEAD') => void ask('diff', { file: { status: 'M', path }, left, local: true, title: path.split('/').at(-1) })
 		.catch(error => host.notify('error', 'The file could not be compared', error.message));
 	return { abort, checkout, cherryPick, commitMenu, copyRevision, current, deletable, fetch, fileDiff, fileMenu, local, newBranch, newTag, proceed, push, refMenu, refsMenu, remotes, remoteGroupMenu, remoteMenu, remove, rename, reword,
 		pullDialog, mergeDialog, rebaseDialog, resetHead, stashDialog, currentFileDiff,

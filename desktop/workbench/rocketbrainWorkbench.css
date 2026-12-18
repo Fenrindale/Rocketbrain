@@ -9059,6 +9059,19 @@
 .monaco-workbench.rb-workbench .rb-gitb .rb-gitw-text { overflow: hidden; text-overflow: ellipsis; }
 .monaco-workbench.rb-workbench .rb-gitb .rb-gitw-gap { position: relative; margin-top: 24px; }
 .monaco-workbench.rb-workbench .rb-gitb .rb-gitw-gap::before { content: ''; position: absolute; top: -12px; left: -8px; right: -8px; border-top: 1px solid var(--vscode-menu-separatorBackground, var(--rb-border)); }
+/* Select Branch to Compare (350x400) and File Revisions (300x300) of Git ▸ Current File, with a title line of 39 (docs/desktop-03700-git-compare-file.md). */
+.monaco-workbench.rb-workbench .rb-gitb-title { flex: none; height: 39px; line-height: 39px; text-align: center; font-weight: 600; }
+.monaco-workbench.rb-workbench .rb-gitb.rb-gitb-compare { width: 350px; height: 400px; }
+.monaco-workbench.rb-workbench .rb-gitb.rb-gitb-compare > .rb-gitb-head { padding-top: 12px; }
+.monaco-workbench.rb-workbench .rb-gitb.rb-gitb-revisions { width: 300px; height: 300px; padding-bottom: 0; overflow: hidden; }
+.monaco-workbench.rb-workbench .rb-gitb-table { flex: 1 1 0; min-height: 0; overflow: auto; outline: none; }
+.monaco-workbench.rb-workbench .rb-gitb-revision { display: grid; grid-template-columns: 96px 96px minmax(0, 1fr); align-items: center; height: 24px; cursor: default; }
+.monaco-workbench.rb-workbench .rb-gitb-revision > span { overflow: hidden; padding: 0 4px; text-overflow: ellipsis; white-space: nowrap; }
+.monaco-workbench.rb-workbench .rb-gitb-revision[aria-selected="true"] { background: var(--vscode-list-inactiveSelectionBackground); }
+.monaco-workbench.rb-workbench .rb-gitb-table:focus .rb-gitb-revision[aria-selected="true"] { background: var(--vscode-list-activeSelectionBackground); color: var(--vscode-list-activeSelectionForeground); }
+.monaco-workbench.rb-workbench .rb-gitb-none { padding: 8px; opacity: .7; }
+.monaco-workbench.rb-workbench .rb-gitb-label { flex: none; height: 19px; line-height: 19px; padding: 0 2px; border-top: 1px solid var(--vscode-menu-separatorBackground, var(--rb-border)); }
+.monaco-workbench.rb-workbench .rb-gitb-message { flex: none; box-sizing: border-box; height: 81px; margin: 0; padding: 2px; border: 0; resize: none; outline: none; background: transparent; color: inherit; font-family: var(--monaco-monospace-font, monospace); font-size: 12px; }
 
 /* Dialogs of the Git window. */
 .monaco-workbench.rb-workbench .rb-gitd { display: flex; flex-direction: column; min-height: 0; max-width: calc(100vw - 48px); padding: 0 15px 14px; font-size: 13px; }

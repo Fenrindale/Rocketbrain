@@ -3406,7 +3406,7 @@ test('The tab and editor menus of a Git project have the Git rows of the origina
     // IntelliJ IDEA 2026.3 and DataGrip 2026.3 with App.java and notes.sql (_local/qa-0351/observed.md); GitHub is IntelliJ IDEA's only.
     const after = ['-', 'Push…', 'Pull…', 'Fetch', '-', 'Merge…', 'Rebase…', '-', 'Branches…', 'New Branch…', 'New Tag…', 'Reset HEAD…', '-', 'Stash Changes…', 'Unstash Changes… (off)', '-',
       ...mode === 'intellij' ? ['GitHub (off)'] : [], 'Manage Remotes…', 'Clone…'];
-    assert.deepEqual(rows({ resource: tracked }), ['Commit File… (off)', 'Add (off)', 'Annotate with Git Blame', '-', 'Show Diff', 'Compare with Revision… (off)', 'Compare with Branch or Tag… (off)',
+    assert.deepEqual(rows({ resource: tracked }), ['Commit File… (off)', 'Add (off)', 'Annotate with Git Blame', '-', 'Show Diff', 'Compare with Revision…', 'Compare with Branch or Tag…',
       'Show History', 'Show Current Revision (off)', 'Rollback… (off)', ...after]);
     // A new file of the same project: Add to .gitignore (IntelliJ IDEA's only) in place of Annotate, and no Show Diff or Show History.
     assert.deepEqual(rows({ resource: untracked }).slice(0, 9), ['Commit File… (off)', 'Add (off)', ...mode === 'intellij' ? ['Add to .gitignore (off)'] : [], '-', 'Show Diff (off)', 'Compare with Revision… (off)',
@@ -3416,7 +3416,7 @@ test('The tab and editor menus of a Git project have the Git rows of the origina
     const text = names({ ...git, resource: tracked }, 'editor-context');
     assert.deepEqual(text.slice(text.indexOf('Local History'), text.indexOf('Local History') + 4), ['Local History', 'Git', '-', 'Compare with Clipboard (off)']);
     const inEditor = names({ ...git, resource: tracked }, shown('editor-context', { ...git, resource: tracked }).find(item => title(item) === 'Git').submenu);
-    assert.deepEqual(inEditor.slice(5, 10), ['Compare with Revision… (off)', 'Compare with Branch or Tag… (off)', 'Show History', 'Show History for Selection… (off)', 'Show Current Revision (off)']);
+    assert.deepEqual(inEditor.slice(5, 10), ['Compare with Revision…', 'Compare with Branch or Tag…', 'Show History', 'Show History for Selection… (off)', 'Show Current Revision (off)']);
     assert.equal(inEditor.length, rows({ resource: tracked }).length + 1);
     // The rows pass the file of the tab: the menu gives it after the row's own argument.
     const history = menu({ ...git, resource: tracked }).find(item => title(item) === 'Show History');
@@ -8646,7 +8646,8 @@ test('A Git project shows the Git menu recorded in IntelliJ IDEA and DataGrip, w
     assert.deepEqual([named('Annotate with Git Blame').when.evaluate(tracked), named('Annotate with Git Blame').when.evaluate({ getValue: () => undefined }),
       named('Show Diff').command.precondition.evaluate(tracked), named('Show History').command.precondition.evaluate(tracked)], [true, false, true, true]);
     if (mode === 'intellij') assert.deepEqual([named('Add to .gitignore').when.evaluate(tracked), named('Add to .gitignore').when.evaluate({ getValue: () => undefined })], [false, true]);
-    for (const [text, task] of [['Show Diff', 'fileDiff'], ['Show History', 'fileHistory']]) {
+    assert.deepEqual(['Compare with Revision…', 'Compare with Branch or Tag…'].map(text => [named(text).command.precondition.evaluate(tracked), named(text).command.precondition.evaluate({ getValue: () => undefined })]), [[true, false], [true, false]]);
+    for (const [text, task] of [['Show Diff', 'fileDiff'], ['Show History', 'fileHistory'], ['Compare with Revision…', 'compareRevision'], ['Compare with Branch or Tag…', 'compareBranch']]) {
       const before = workbench.events.length; await workbench.commands.executeCommand(named(text).command.id);
       assert.deepEqual(workbench.events.slice(before).find(event => event[0] === 'command' && event[1] === 'rocketbrain.desktop.git'), ['command', 'rocketbrain.desktop.git', task], text);
     }
@@ -12034,6 +12035,13 @@ test('VCS Operations of a Git project follows the file of the editor: tracked, u
       assert.deepEqual(workbench.events.filter(([kind, id]) => kind === 'command' && id === 'rocketbrain.desktop.git').at(-1), ['command', 'rocketbrain.desktop.git', 'fileHistory']);
     } else popup.listeners.get('keydown')({ key: 'Escape', preventDefault() {}, stopPropagation() {} });
   }
+  // A diff editor (Show Diff) counts as the file of its right side (found in the installed 0.368.0).
+  const diff = createWorkbench('intellij', false, 1, [], { activeEditor: { primary: { resource: file('C:\\work\\src\\App.java') } }, workspaceFolders: [{ uri: file('C:\\work'), name: 'work', index: 0 }],
+    externalCommands: { 'rocketbrain.desktop.git': () => undefined } });
+  diff.updateContext('gitOpenRepositoryCount', 1); diff.updateContext('rocketbrain.git.fileTracked', true);
+  await diff.commands.executeCommand('rocketbrain.desktop.vcsOperationsPopup');
+  const shown = descendants(descendants(diff.root).find(item => item.attributes.get('aria-label') === 'VCS Operations')).filter(item => item.tag === 'button' && item.attributes.get('role') === 'menuitem');
+  assert.deepEqual(shown.filter(item => /Show History|Copy Branch/.test(item.attributes.get('aria-label') ?? '')).map(item => [item.attributes.get('aria-label'), item.disabled]), [['Show History', false], ['Copy Branch Name', true]]);
 });
 
 test('DataGrip virtual default routes VCS Operations to project creation without enabling Git', async () => {

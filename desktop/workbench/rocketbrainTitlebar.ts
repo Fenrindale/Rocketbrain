@@ -2808,7 +2808,7 @@ class RocketbrainWorkbench {
 		const panes = () => Object.assign(this.fileActionsHost(), { focusBack: (previous: HTMLElement | null) => this.focusBack(previous) });
 		this.git = connectGit({ ...shared, dialogs: this.fileActionsHost(),
 			mode: () => this.currentMode(), project: () => this.workspace.getWorkspace().folders[0]?.name ?? '', widget: () => this.branchWidget, refreshWidget: () => void this.refreshHeaderWidgets(),
-			file: () => { const resource = this.editors.activeEditor?.resource; return resource?.scheme === 'file' ? resource.fsPath : undefined; },
+			file: () => { const resource = this.editorFile(); return resource?.scheme === 'file' ? resource.fsPath : undefined; },
 			pane: () => (this.views.getActiveViewPaneContainerWithId?.(gitLogContainer) as unknown as { panes?: readonly { element?: HTMLElement }[] } | null)?.panes?.[0]?.element });
 		this.disposables.add(this.git);
 		this.finding = connectFind({ ...shared, dialogs: this.fileActionsHost(), changed: () => this.updateToolWindowHeaders(), hide: () => this.hideToolWindow(findContainer, 'container'), button: () => this.javaToolActions.find(action => action.label === 'Find')?.button,
@@ -13783,13 +13783,18 @@ class RocketbrainWorkbench {
 
 	// VCS Operations of a Git project: the Git group of IntelliJ IDEA and DataGrip 2026.3, with the number keys 1 to 0 on the first ten
 	// rows (docs/desktop-03650-git-operations-popup.md). Rows without an action keep their place and stay off.
+	// The file of the active editor; a diff editor gives the file of its right side, as Show Diff and the compare rows open it.
+	private editorFile(): URI | undefined {
+		const input = this.editors.activeEditor as { resource?: URI; primary?: { resource?: URI } } | undefined;
+		return input?.resource ?? input?.primary?.resource;
+	}
 	private openGitOperationsPopup(mode: 'java' | 'database'): void {
 		const document = this.root.ownerDocument, previous = document.activeElement as HTMLElement | null;
 		type GitOperation = { label: string; icon?: string; key?: string; command?: string; args?: unknown[] };
 		const git = (task: string): Pick<GitOperation, 'command' | 'args'> => ({ command: 'rocketbrain.desktop.git', args: [task] });
 		// The rows of the file in the editor follow it, as in both originals: a project file adds Copy Branch Name, and Add to VCS
 		// while Git does not track it; a tracked file turns on Show History and Show Diff and reads "Annotate with Git Blame".
-		const resource = this.editors.activeEditor?.resource, file = resource?.scheme === 'file' ? resource.fsPath.toLowerCase() : undefined;
+		const resource = this.editorFile(), file = resource?.scheme === 'file' ? resource.fsPath.toLowerCase() : undefined;
 		const projectFile = !!file && this.workspace.getWorkspace().folders.some(folder => { const root = folder.uri.fsPath.replace(/[\\/]+$/, '').toLowerCase(); return file.startsWith(root + '\\') || file.startsWith(root + '/'); });
 		const tracked = projectFile && this.context.getContextKeyValue('rocketbrain.git.fileTracked') === true;
 		const groups: GitOperation[][] = [[
