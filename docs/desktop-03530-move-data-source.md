@@ -55,4 +55,12 @@ DataGrip 2026.3 격리본(grid-observe 프로젝트, `_local/qa-0351/observed.md
 
 ## 설치본 결과
 
-설치본 확인 전.
+설치한 0.353.0(커밋 09d1d70f)에서 시험용 프로젝트로 확인했다. 처음 순서는 맨 위 단계에 폴더 QA 0.166(안에 MariaDB 11.4 QA), Demo SQLite, second.sqlite였다.
+
+- second.sqlite 행 메뉴의 Move에 Up [Alt+Shift+Up], Down [Alt+Shift+Down], 구분선, To Top Level, To Folder… [F6]이 원본 순서로 있었다.
+- 다른 행(MariaDB 11.4 QA)이 선택된 채로 second.sqlite를 처음 오른쪽 클릭했을 때 Up이 꺼져 있었다. 같은 행을 다시 오른쪽 클릭하니 Up이 켜졌다. 원본은 처음 오른쪽 클릭한 행의 상태를 보인다. 메뉴가 열린 뒤에야 그 행의 켜짐 상태가 도착해서 생긴 차이로, 0.355.0에서 고친다.
+- Up을 누르니 second.sqlite가 Demo SQLite 앞으로 올라가고 선택된 채 남았다. 그 자리에서 Up은 꺼지고 Down이 켜졌다. Down으로 처음 순서로 되돌렸다.
+- To Folder…는 "Move to Folder" 목록을 행 아래에 열었다. New Folder, 구분선, QA 0.166 순서였다. QA 0.166을 고르니 second.sqlite가 그 폴더의 MariaDB 11.4 QA 다음에 선택된 채 들어갔다.
+- 폴더 안에서 Up과 To Top Level이 켜지고 Down이 꺼졌다. To Top Level을 누르니 맨 위 단계 끝(Demo SQLite 다음)으로 나와 처음 순서가 되었다.
+- second.sqlite를 Blue로 칠하고 F4로 콘솔을 여니, 콘솔 도구 막대가 #26324d로 칠해졌다. 0.351.0 설치본에서 칠해지지 않던 부분이다. No Color로 되돌리고 콘솔 탭을 닫았다.
+- 주 메뉴의 켜진 행은 Java 422개(꺼짐 104), Database 255개(꺼짐 64)다. 두 모드를 합친 켜진 행은 673개로, 원본 메뉴 행 841개의 80.0%다.
