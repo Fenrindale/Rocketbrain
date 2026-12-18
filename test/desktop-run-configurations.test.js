@@ -332,6 +332,19 @@ test('Show this page opens the form alone as Edit Configuration and runs from it
   assert.deepEqual((await calls('run')).map(call => call[1]), [{ action: 'run', sessionId: 'session-1', id: 'kilo', debug: false }]);
 });
 
+test('Modify Run Configuration… opens the form alone and names the configuration in the title', { skip }, async t => {
+  // As in IntelliJ IDEA and DataGrip 2026.3: "Edit Run Configuration: 'Kilo'" with OK, Cancel and Apply (docs/desktop-03500-run-current-sql-file.md).
+  const { page, calls, dialog } = await open(t, { options: { selectedId: 'kilo', modify: true } });
+  assert.equal(await page.locator('.rb-runc-title').innerText(), "Edit Run Configuration: 'Kilo'");
+  assert.equal(await dialog.getAttribute('aria-label'), "Edit Run Configuration: 'Kilo'");
+  assert.equal(await page.locator('.rb-runc-left').isHidden(), true);
+  assert.deepEqual(await page.locator('.rb-runc-footer > button:not(.rb-ps-help)').allInnerTexts(), ['OK', 'Cancel', 'Apply']);
+  assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('aria-label')), 'Name');
+  await page.locator('.rb-runc-footer').getByRole('button', { name: 'Cancel', exact: true }).click();
+  await page.waitForFunction(() => !document.querySelector('.rb-runc'));
+  assert.deepEqual([await calls('run'), await calls('apply')], [[], []]);
+});
+
 test('Code Coverage: the tables of names, and the way to start that was used last', { skip }, async t => {
   const { page, calls, tree, node, option, popup, choose, button } = await open(t, { change: data => { data.covers = true; data.modes = { kilo: 'coverage' }; data.configurations[2].values.coverageInclude = [{ name: 'demo.*', enabled: true }]; return data; } });
   const section = page.locator('.rb-runc-coverage-section'), tables = section.locator('.rb-runc-coverage'), run = page.locator('.rb-runc').getByRole('button', { name: /^(Run|Cover)$/ });

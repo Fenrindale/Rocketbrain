@@ -36,7 +36,8 @@ export interface RunWidgetHost {
 	named(names: RunNames | undefined): void;
 }
 // The names of the main menu's rows; off means that there is nothing to run.
-export interface RunNames { run: string; debug: string; coverage: string; stop: string; off: boolean; context?: string }
+// tests: what the file in the editor runs is tests, which run without a configuration.
+export interface RunNames { run: string; debug: string; coverage: string; stop: string; off: boolean; context?: string; tests?: boolean }
 export const runWidgetAskStorageKey = 'rocketbrain.workbench.runWidget.delete.v1';
 export const runNothing = 'The file in the editor is not runnable';
 const runTypeNames: Record<string, string> = { application: 'Application', 'spring-boot': 'Spring Boot', junit: 'JUnit', testng: 'TestNG', maven: 'Maven', gradle: 'Gradle', 'database-script': 'Database Script' };
@@ -253,7 +254,7 @@ export function createRunWidget(host: RunWidgetHost) {
 			coverage: subject === undefined ? runNothing : `Run '${subject}' with Coverage`,
 			stop: running.length > 1 ? 'Stop…' : last ? `Stop '${last.name}'` : 'Stop' };
 		// Read when a menu opens: the caret has moved by then.
-		return state.context ? { ...all, get context() { return subjectHere(); } } : all;
+		return state.context ? { ...all, ...state.context.tests && { tests: true }, get context() { return subjectHere(); } } : all;
 	};
 
 	const draw = () => {

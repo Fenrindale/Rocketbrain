@@ -9,6 +9,7 @@ const { isSqlFile } = require('./sql-file-move');
 const storageKey = 'rocketbrain.databaseScriptConfigurations.v1';
 const commands = {
   runContext: 'rocketbrain.sql.runContextConfiguration',
+  modifyContext: 'rocketbrain.sql.modifyContextConfiguration',
   pick: 'rocketbrain.sql.pickRunConfiguration',
   runPickedFile: 'rocketbrain.sql.runPickedFile'
 };
@@ -184,11 +185,16 @@ function registerSqlRunConfigurations(context, vscode, { database, dbConnections
   }
 
   // Run Current File works on the editor, or on the file of a tab or of a Files row it was chosen from; the key of Files gives { files: true }.
-  async function runContext(argument) {
+  async function contextDocument(argument) {
     if (argument?.files === true && filesSelection()?.kind !== 'file') return;
     const chosen = argument?.files === true ? filesSelection()?.resourceUri : argument?.resourceUri ?? argument, given = typeof chosen?.scheme === 'string' && typeof chosen.fsPath === 'string' ? chosen : undefined;
     const document = given ? await vscode.workspace.openTextDocument(given) : vscode.window.activeTextEditor?.document;
-    if (!document || document.languageId !== 'sql') return;
+    return document?.languageId === 'sql' ? document : undefined;
+  }
+
+  async function runContext(argument) {
+    const document = await contextDocument(argument);
+    if (!document) return;
     const uri = document.uri.toString();
     const saved = configurations().filter(item => item.files.includes(uri));
     if (saved.length === 1) return runSaved(saved[0]);
@@ -196,16 +202,30 @@ function registerSqlRunConfigurations(context, vscode, { database, dbConnections
     return document.uri.scheme === 'file' && unattached(document) ? runFile(document.uri) : runCurrent(document);
   }
 
-  // A SQL file runs as a temporary Database Script configuration named by the file, as in DataGrip 2026.3. With no data source to
-  // run on it opens in Edit Configuration first, as the original did (docs/desktop-03500-run-current-sql-file.md). Run again, it keeps
-  // what was chosen there.
-  async function runFile(uri) {
+  // A SQL file runs as a temporary Database Script configuration named by the file, as in DataGrip 2026.3. It is made with
+  // "Show this page" on, so each run shows Edit Configuration first, as the original's did (docs/desktop-03500-run-current-sql-file.md);
+  // with no data source to run on it opens there in any case (docs/desktop-03500-run-current-sql-file.md).
+  function temporaryOf(uri) {
     const made = runs(), name = path.basename(uri.fsPath);
     if (!made) throw Error('The run configurations have not started.');
-    const row = made.temporary.record({ type: 'database-script', name, values: { scriptMode: 'files', files: [uri.fsPath], targets: [] } });
+    return { made, row: made.temporary.record({ type: 'database-script', name, values: { scriptMode: 'files', files: [uri.fsPath], targets: [], showSettings: true } }) };
+  }
+
+  async function runFile(uri) {
+    const { made, row } = temporaryOf(uri);
     await made.selection?.used(row.id);
     if (!row.values?.targets?.length) return vscode.commands.executeCommand('rocketbrain.desktop.runConfigurationsDialog', { selectedId: row.id, run: true });
     return made.run(row.id);
+  }
+
+  // More Run/Debug > Modify Run Configuration… opens that configuration in Edit Run Configuration without running it. It is made
+  // if it was not there and stays after Cancel, and the configuration chosen in the run widget stays as it was.
+  async function modifyContext(argument) {
+    const document = await contextDocument(argument);
+    if (!document) return;
+    if (document.uri.scheme !== 'file' || !unattached(document)) throw Error('Open a SQL file that is not a console to modify its run configuration.');
+    const { row } = temporaryOf(document.uri);
+    return vscode.commands.executeCommand('rocketbrain.desktop.runConfigurationsDialog', { selectedId: row.id, modify: true });
   }
 
   async function pick(rows = configurations(), includeActions = true) {
@@ -230,7 +250,7 @@ function registerSqlRunConfigurations(context, vscode, { database, dbConnections
     const saved = dbConnections.list().some(row => row.id === id);
     if (saved && !(database.liveCatalogIdentity() && database.activeConnectionProfile?.()?.id === id)) await vscode.commands.executeCommand('rocketbrain.connections.connect', id);
   } });
-  const subscriptions = Object.entries({ runContext, pick, runPickedFile: scriptRuns.runPicked }).map(([id, action]) => vscode.commands.registerCommand(commands[id], async argument => {
+  const subscriptions = Object.entries({ runContext, modifyContext, pick, runPickedFile: scriptRuns.runPicked }).map(([id, action]) => vscode.commands.registerCommand(commands[id], async argument => {
     if (handling || moving || updatingMoves) return;
     handling = true;
     try { trusted(); return await (id === 'pick' ? action() : action(argument)); }

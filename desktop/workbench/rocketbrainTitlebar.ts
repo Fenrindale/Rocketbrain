@@ -1602,6 +1602,8 @@ class RocketbrainWorkbench {
 	private draggingToolWindow: string | undefined;
 	private runWidget!: ReturnType<typeof createRunWidget>;
 	private runnableFileContext: IContextKey<boolean> | undefined;
+	// The file in the editor runs tests: they have no configuration for Modify Run Configuration… to open.
+	private runnableTestsContext: IContextKey<boolean> | undefined;
 	// DataGrip opens the Run tool window for a Database Script; the Run view stays available in the Database mode from then on.
 	private databaseRunWindowContext: IContextKey<boolean> | undefined;
 	private headerRefresh = 0;
@@ -1818,6 +1820,7 @@ class RocketbrainWorkbench {
 		this.context.createKey('rocketbrain.currentWindowId', this.nativeHost.windowId);
 		this.navigationBarPlacementContext = this.context.createKey('rocketbrain.navigationBarPlacement', this.navigationBarPlacement);
 		this.runnableFileContext = this.context.createKey('rocketbrain.runnableFile', false);
+		this.runnableTestsContext = this.context.createKey('rocketbrain.runnableTests', false);
 		this.usedToolsContext = this.context.createKey('rocketbrain.usedTools', '');
 		this.databaseRunWindowContext = this.context.createKey('rocketbrain.databaseRunWindow', false);
 		this.navigationBarShowMembersContext = this.context.createKey('rocketbrain.navigationBarShowMembers', this.navigationBarShowMembers);
@@ -8755,7 +8758,7 @@ class RocketbrainWorkbench {
 			script: () => { const path = this.currentMode() === 'database' ? this.editors.activeEditor?.resource?.path : undefined; return path && /\.sql$/iu.test(path) ? path.slice(path.lastIndexOf('/') + 1) : undefined; },
 			edit: id => { void this.commands.executeCommand('rocketbrain.desktop.runConfigurationsDialog', id ? { selectedId: id } : undefined); }, show: item => this.debugging?.reveal(item),
 			read: key => this.layoutStorage?.getItem(key) ?? null, write: (key, value) => this.layoutStorage?.setItem(key, value),
-			named: names => { nameMainMenuRunRows(names); this.runnableFileContext?.set(names?.context !== undefined); notifyMainMenuChanged([mainMenuId(MenuId.MenubarDebugMenu)]); } };
+			named: names => { nameMainMenuRunRows(names); this.runnableFileContext?.set(names?.context !== undefined); this.runnableTestsContext?.set(names?.tests === true); notifyMainMenuChanged([mainMenuId(MenuId.MenubarDebugMenu)]); } };
 	}
 
 	private launchSelected(way: boolean | 'coverage'): void {

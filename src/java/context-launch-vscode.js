@@ -12,6 +12,9 @@ const RUN_CONTEXT = 'rocketbrain.java.runContextConfiguration';
 const DEBUG_CONTEXT = 'rocketbrain.java.debugContextConfiguration';
 const RUN_TEST_CONTEXT = 'rocketbrain.java.runTestAtContext';
 const COVERAGE_CONTEXT = 'rocketbrain.java.coverContextConfiguration';
+// More Run/Debug > Modify Run Configuration… of the editor: the configuration Run Current File would use, in Edit Run Configuration.
+const MODIFY_CONTEXT = 'rocketbrain.java.modifyContextConfiguration';
+const DIALOG = 'rocketbrain.desktop.runConfigurationsDialog';
 const GUTTER_LAUNCH = 'rocketbrain.java.gutterLaunch';
 const GUTTER_TARGETS = 'rocketbrain.desktop.javaGutterTargets';
 const JAVA_TYPE = /^(?:[$_\p{ID_Start}][$\p{ID_Continue}]*\.)*[$_\p{ID_Start}][$\p{ID_Continue}]*$/u;
@@ -156,13 +159,14 @@ function registerJavaContextLaunch(vscode,{java,testing,getMode = ()=>'intellij'
   }
 
   // whole: the file in the editor runs, wherever the caret is, and no configuration is made or chosen.
+  // mode 'modify' opens the configuration instead of running it: nothing is saved, run or chosen in the run widget.
   async function context(mode,target,{testOnly=false,whole=false}={}) {
-    const debug=mode === true,covered=mode === 'coverage',measured=name=>covered ? {coverage:true,measures:{include:coverage().usual(name)}} : {};
+    const debug=mode === true,covered=mode === 'coverage',editing=mode === 'modify',measured=name=>covered ? {coverage:true,measures:{include:coverage().usual(name)}} : {};
     if (disposed || selecting || getMode() !== 'intellij' || !vscode.workspace.isTrusted) return;
     const editor = vscode.window.activeTextEditor;
     const document = editor?.document;
     // The requests of a .http file run in the same way: the one at the caret, or all of them.
-    if (document?.languageId === 'rocketbrain-http' && !target && !testOnly) {
+    if (document?.languageId === 'rocketbrain-http' && !target && !testOnly && !editing) {
       if (mode === 'coverage') throw Error('Requests have no coverage.');
       return vscode.commands.executeCommand(whole ? 'rocketbrain.http.runAll' : 'rocketbrain.http.run',{uri:document.uri.toString()});
     }
@@ -176,14 +180,16 @@ function registerJavaContextLaunch(vscode,{java,testing,getMode = ()=>'intellij'
       !Number.isInteger(target.line) || !Number.isInteger(target.character) || target.line < 0 || target.character < 0)) return;
     // Every changed file is written before a program starts. Saving may change the text, so the version is read afterwards.
     const before = {caret:editor.selection.active,version:document.version};
-    selecting = true;
-    try { await vscode.workspace.saveAll?.(false); }
-    finally { selecting = false; }
-    if (document.isDirty) throw Error('Save the current Java source before running or debugging it.');
+    if (!editing) {
+      selecting = true;
+      try { await vscode.workspace.saveAll?.(false); }
+      finally { selecting = false; }
+      if (document.isDirty) throw Error('Save the current Java source before running or debugging it.');
+    }
     const version = document.version, caret = version === before.version ? before.caret : editor.selection.active;
     let point = target ? {line:target.line,character:target.character} : caret;
     const isCurrent = () => !disposed && vscode.workspace.isTrusted &&
-      getMode() === 'intellij' && vscode.window.activeTextEditor === editor && !document.isDirty && !document.isClosed &&
+      getMode() === 'intellij' && vscode.window.activeTextEditor === editor && (editing || !document.isDirty) && !document.isClosed &&
       editor.selections.length === 1 && samePoint(caret,editor.selection.active) && document.version === version &&
       vscode.workspace.getWorkspaceFolder(uri)?.uri.toString() === folder.uri.toString();
     selecting = true;
@@ -215,6 +221,8 @@ function registerJavaContextLaunch(vscode,{java,testing,getMode = ()=>'intellij'
             if (!unchanged()) return;
             const first = (Array.isArray(symbols) ? symbols : []).find(symbol=>types.has(symbol.kind)), here = testsAtCursor(known,symbols,languageKinds,point);
             const targets = here.length || !first || sourceScopes(symbols,languageKinds,point).type ? here : testsAtCursor(known,symbols,languageKinds,first.selectionRange?.start || first.range.start);
+            // Tests run without a configuration here, so there is none to modify; the row is off on them.
+            if (targets.length && editing) return;
             if (targets.length) {
               const choice = targets.length === 1 ? targets[0] : (await vscode.window.showQuickPick(targets.map(item=>({
                 label:item.label || item.methodName || item.className,description:item.framework,item
@@ -245,11 +253,13 @@ function registerJavaContextLaunch(vscode,{java,testing,getMode = ()=>'intellij'
             try { return localPath(fileURLToPath(configuration.projectUri),uri.fsPath); }
             catch { return false; }
           }).sort((a,b)=>String(a.name).localeCompare(String(b.name)));
+          if (saved && editing) return ()=>vscode.commands.executeCommand(DIALOG,{selectedId:saved.id,modify:true});
           if (saved) return async()=>{
             await selection?.used(saved.id);
             return runs ? runs.runner.run(saved.id,{debug,coverage:covered}) : java.workbench.start({configurationId:saved.id,debug});
           };
           return async()=>{
+            if (editing && !temporaryConfigurations) return;
             if (!temporaryConfigurations) return startSource(folder,{name,mainClass:main.mainClass,projectName:main.projectName},mode);
             const projects=java.workbench.getSnapshot?.().projects || [];
             const project=projects.filter(item=>{
@@ -258,6 +268,8 @@ function registerJavaContextLaunch(vscode,{java,testing,getMode = ()=>'intellij'
             }).sort((a,b)=>b.uri.length-a.uri.length)[0];
             const made=temporaryConfigurations.record({projectUri:project?.uri || folder.uri.toString(),
               name,mainClass:main.mainClass,projectName:main.projectName || ''});
+            // Modify with Cancel left the chosen configuration of IntelliJ IDEA as it was (docs/desktop-03500-run-current-sql-file.md).
+            if (editing) return vscode.commands.executeCommand(DIALOG,{selectedId:made.id,modify:true});
             await selection?.used(made.id);
             // One that was changed in the dialog runs with its fields.
             if (made.values && runs) return runs.runner.run(made.id,{debug,coverage:covered});
@@ -269,7 +281,7 @@ function registerJavaContextLaunch(vscode,{java,testing,getMode = ()=>'intellij'
     } finally { selecting = false; }
   }
 
-  const commands = [[RUN_CONTEXT,false,false],[DEBUG_CONTEXT,true,false],[RUN_TEST_CONTEXT,false,true],
+  const commands = [[RUN_CONTEXT,false,false],[DEBUG_CONTEXT,true,false],[RUN_TEST_CONTEXT,false,true],[MODIFY_CONTEXT,'modify',false],
     ...(coverage() ? [[COVERAGE_CONTEXT,'coverage',false]] : [])].map(([id,debug,testOnly])=>vscode.commands.registerCommand(id,async target=>{
     try { return await context(debug,contextTarget(target),{testOnly}); }
     catch (error) { if (!disposed) void vscode.window.showErrorMessage('Rocketbrain Java: '+error.message); }
@@ -465,5 +477,5 @@ function registerJavaContextLaunch(vscode,{java,testing,getMode = ()=>'intellij'
   }};
 }
 
-module.exports = {RUN_CONTEXT,DEBUG_CONTEXT,COVERAGE_CONTEXT,RUN_TEST_CONTEXT,GUTTER_LAUNCH,GUTTER_TARGETS,
+module.exports = {RUN_CONTEXT,DEBUG_CONTEXT,COVERAGE_CONTEXT,RUN_TEST_CONTEXT,MODIFY_CONTEXT,GUTTER_LAUNCH,GUTTER_TARGETS,
   annotatedTests,fileClass,mainAtCursor,mainCodeLensOffsets,sourceScopes,testsAtCursor,registerJavaContextLaunch};

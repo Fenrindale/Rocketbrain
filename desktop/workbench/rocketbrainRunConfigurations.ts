@@ -30,8 +30,9 @@ export interface RunConfigurationModel {
 }
 export interface RunConfigurationStep { kind: string; id?: string; url?: string; command?: string; workingDirectory?: string; packageJson?: string; script?: string; scriptArgs?: string; name?: string }
 // `database`: the Add list of DataGrip, as the Database mode shows it.
-/** newProjects shows the templates of File > New Projects Setup alone. edit shows the form of one configuration alone, and copy a new one like it. */
-export interface RunConfigurationsOptions { selectedId?: string; edit?: boolean; copy?: boolean; run?: boolean; debug?: boolean; coverage?: boolean; database?: boolean; newProjects?: boolean }
+/** newProjects shows the templates of File > New Projects Setup alone. edit shows the form of one configuration alone, and copy a new one like it.
+ * modify is edit as More Run/Debug > Modify Run Configuration… opens it: the title names the configuration. */
+export interface RunConfigurationsOptions { selectedId?: string; edit?: boolean; modify?: boolean; copy?: boolean; run?: boolean; debug?: boolean; coverage?: boolean; database?: boolean; newProjects?: boolean }
 
 const runcCommands = { open: 'rocketbrain.java.runConfigDialog.open', action: 'rocketbrain.java.runConfigDialog.action' };
 
@@ -402,7 +403,9 @@ export async function openRunConfigurationsDialog(host: RunConfigurationsHost, a
 	const folderKey = (type: string, name: string) => `folder:${type}\u0000${name}`;
 
 	// "Show this page" opens the form of the configuration alone, without the tree, before it runs.
-	const alone = options.run === true || options.edit === true, title = alone ? 'Edit Configuration' : 'Run/Debug Configurations';
+	// Modify Run Configuration… names the configuration in the title, as IntelliJ IDEA and DataGrip 2026.3 do (docs/desktop-03500-run-current-sql-file.md).
+	const alone = options.run === true || options.edit === true || options.modify === true, named = options.modify === true && !options.run && model.configurations.find(row => row.id === options.selectedId)?.name;
+	const title = named ? `Edit Run Configuration: '${named}'` : alone ? 'Edit Configuration' : 'Run/Debug Configurations';
 	const backdrop = el('div', 'rb-dialog-backdrop rb-runc-backdrop'), dialog = el('div', alone ? 'rb-ps-dialog rb-runc rb-runc-edit' : 'rb-ps-dialog rb-runc');
 	dialog.setAttribute('role', 'dialog'); dialog.setAttribute('aria-modal', 'true'); dialog.setAttribute('aria-label', title);
 	const body = el('div', 'rb-runc-body'), left = el('div', 'rb-runc-left'), tools = el('div', 'rb-runc-tools'), tree = el('div', 'rb-runc-tree'), page = el('div', 'rb-runc-page');

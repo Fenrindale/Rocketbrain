@@ -3521,6 +3521,11 @@ test('Context menus follow the recorded IntelliJ IDEA and DataGrip editor, tab a
   const when = (command, values) => command.precondition?.evaluate({ getValue: key => values[key] }) !== false;
   assert.deepEqual([when(runs[0], { editorLangId: 'sql' }), when(runs[0], { editorLangId: 'sql', 'rocketbrain.profileConsole': true }), when(runs[0], { editorLangId: 'java' })], [true, false, false]);
   assert.deepEqual([when(runs[1], { resourceLangId: 'sql' }), when(runs[1], { resourceLangId: 'json' })], [true, false]);
+  // More Run/Debug > Modify Run Configuration… of the same three opens the configuration of that file (_local/qa-0351/observed.md).
+  const modifies = [shown('editor-context'), shown('editor-title-context'), shown('view-item-context', { view: 'rocketbrain.dbFiles', viewItem: 'rocketbrain.dbFiles.file' })]
+    .map(items => row(shown(row(items, 'More Run/Debug').submenu), 'Modify Run Configuration…').command);
+  assert.deepEqual(modifies.map(command => command.id), Array(3).fill('rocketbrain.sql.modifyContextConfiguration'));
+  assert.deepEqual([when(modifies[0], { editorLangId: 'sql' }), when(modifies[0], { editorLangId: 'sql', 'rocketbrain.profileConsole': true }), when(modifies[1], { resourceLangId: 'json' }), when(modifies[2], {})], [true, false, false, true]);
   const dataSource = shown('view-item-context', { view: 'rocketbrain.databases', viewItem: 'rocketbrain.connectionProfile' });
   assert.equal(title(dataSource[0]), 'Properties');
   assert.equal(dataSource[0].command.id, 'rocketbrain.db.explorer.properties');
@@ -9029,7 +9034,16 @@ test('The run rows of the Run menu and of the editor menu name what they start',
   await workbench.commands.executeCommand('rocketbrain.desktop.runWidget.update', runState({ context: { name: 'Server', id: 'server' } }));
   assert.deepEqual(menu(), ["Run 'Main.java'", "Debug 'Main.java'", "Run 'Main.java' with Coverage", 'Stop']);
   assert.deepEqual(titles('editor-context').slice(0, 2), ["Run 'Server'", "Debug 'Server'"]);
+  // More Run/Debug > Modify Run Configuration… opens the configuration those rows run (_local/qa-0351/observed.md); tests run without one, so it is off on them.
+  const named = item => typeof item.title === 'string' ? item.title : item.title?.value;
+  const more = workbench.menuRegistry.getMenuItems('editor-context').find(item => named(item) === 'More Run/Debug');
+  const modify = workbench.menuRegistry.getMenuItems(more.submenu).find(item => item.command?.title === 'Modify Run Configuration…').command;
+  const modifyOff = () => modify.precondition?.evaluate({ getValue: key => workbench.contextValue(key) }) === false;
+  assert.deepEqual([modify.id, modifyOff(), workbench.contextValue('rocketbrain.runnableTests')], ['rocketbrain.java.modifyContextConfiguration', false, false]);
+  await workbench.commands.executeCommand('rocketbrain.desktop.runWidget.update', runState({ context: { name: 'CasesTest', tests: [{ name: 'CasesTest', from: 0, to: 9 }] } }));
+  assert.deepEqual([modifyOff(), workbench.contextValue('rocketbrain.runnableTests')], [true, true]);
   await workbench.commands.executeCommand('rocketbrain.desktop.runWidget.update', runState({ file: { name: 'Dates.java', runnable: false }, context: null }));
+  assert.equal(workbench.contextValue('rocketbrain.runnableTests'), false);
   assert.deepEqual(menu(), ['The file in the editor is not runnable', 'Stop']);
   assert.equal(off('run', 'The file in the editor is not runnable'), true);
 });

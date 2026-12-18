@@ -1424,6 +1424,7 @@
         "category": "Rocketbrain"
       },
       { "command": "rocketbrain.sql.runContextConfiguration", "title": "Run Current SQL Configuration", "category": "Database", "enablement": "isWorkspaceTrusted && rocketbrain.workspaceMode == datagrip" },
+      { "command": "rocketbrain.sql.modifyContextConfiguration", "title": "Modify Current SQL Run Configuration", "category": "Database", "enablement": "isWorkspaceTrusted && rocketbrain.workspaceMode == datagrip" },
       { "command": "rocketbrain.sql.pickRunConfiguration", "title": "Run SQL Configuration…", "category": "Database", "enablement": "isWorkspaceTrusted && rocketbrain.workspaceMode == datagrip" },
       { "command": "rocketbrain.sql.runPickedFile", "title": "Run SQL Script…", "category": "Database", "enablement": "isWorkspaceTrusted && rocketbrain.workspaceMode == datagrip" },
       {
@@ -1747,6 +1748,7 @@
       { "command": "rocketbrain.java.debugProjectTests", "title": "Debug Tests Under Project Item", "category": "Rocketbrain", "enablement": "rocketbrain.workspaceMode == intellij && isWorkspaceTrusted" },
       { "command": "rocketbrain.java.coverageProjectTests", "title": "Run Tests Under Project Item with Coverage", "category": "Rocketbrain", "enablement": "rocketbrain.workspaceMode == intellij && isWorkspaceTrusted" },
       { "command": "rocketbrain.java.debugContextConfiguration", "title": "Debug Current Java Context", "category": "Rocketbrain", "enablement": "rocketbrain.workspaceMode == intellij && isWorkspaceTrusted" },
+      { "command": "rocketbrain.java.modifyContextConfiguration", "title": "Modify Current Java Run Configuration", "category": "Rocketbrain", "enablement": "rocketbrain.workspaceMode == intellij && isWorkspaceTrusted" },
       {
         "command": "rocketbrain.java.workbench.stop",
         "title": "Stop Managed Java Work",

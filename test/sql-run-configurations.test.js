@@ -11,6 +11,7 @@ const { tableLayoutConnectionKey } = require('../src/db/result-layouts');
 const { createTemporaryRunConfigurations } = require('../src/java/temporary-run-configurations');
 
 const runContext = 'rocketbrain.sql.runContextConfiguration';
+const modifyContext = 'rocketbrain.sql.modifyContextConfiguration';
 const pickRun = 'rocketbrain.sql.pickRunConfiguration';
 const runPickedFile = 'rocketbrain.sql.runPickedFile';
 const uri = text => {
@@ -109,13 +110,14 @@ const ran = (...statements) => ['open profile-01', 'use `rocketbrain_fixture`', 
 
 test('D143 runs the whole current file and D144 saves and launches ordered script files', async t => {
   const { folder, write } = project(t), app = harness({ folder }), one = write('first.sql', 'SELECT 1;SELECT 2;'), two = write('second.sql', 'SELECT 3;');
-  // Run Current File of a file makes a temporary Database Script configuration named by it. With no data source to run on, it opens
-  // in Edit Configuration first, as DataGrip 2026.3 did (docs/desktop-03500-run-current-sql-file.md).
+  // Run Current File of a file makes a temporary Database Script configuration named by it, with "Show this page" on. With no data
+  // source to run on, it opens in Edit Configuration first, as DataGrip 2026.3 did (docs/desktop-03500-run-current-sql-file.md).
   const first = app.use(one, 'SELECT 1;SELECT 2;'); assert.equal(await app.run(runContext), undefined);
   const [made] = app.runs.temporary.list();
-  assert.deepEqual([made.type, made.name, made.values], ['database-script', 'first.sql', { scriptMode: 'files', files: [fileURLToPath(one)], targets: [] }]);
+  assert.deepEqual([made.type, made.name, made.values], ['database-script', 'first.sql', { scriptMode: 'files', files: [fileURLToPath(one)], targets: [], showSettings: true }]);
   assert.deepEqual([app.dialogs, app.status], [[{ selectedId: made.id, run: true }], ['chosen ' + made.id]]);
-  // A data source chosen there stays with the file: the next run starts the configuration itself.
+  // A data source chosen there stays with the file: the next run goes to the configuration, which shows its form first while
+  // "Show this page" is on (docs/desktop-03500-run-current-sql-file.md).
   app.runs.temporary.change(made.id, { name: made.name, values: { ...made.values, targets: [{ id: app.row.id, namespace: '' }] } });
   app.status.length = 0; assert.equal(await (await app.run(runContext)).finished, 0);
   assert.deepEqual([app.runs.temporary.list().length, app.dialogs.length, app.status], [1, 1, ['chosen ' + made.id, 'run ' + made.id]]);
@@ -162,4 +164,28 @@ test('configured runs reject foreign paths and changed data sources', async t =>
   await newConfiguration(app, 'Guarded', [app.use(write('first.sql', 'SELECT 1;'), 'SELECT 1;')]);
   app.pick = items => items.find(item => item.label === 'Guarded'); app.row.revision++; app.disconnect();
   assert.equal(await app.run(pickRun), undefined); assert.match(app.errors.pop(), /configured data source changed/); assert.deepEqual(app.status, []);
+});
+
+test('Modify Run Configuration… of a SQL file opens its temporary configuration without running it', async t => {
+  const { folder, write } = project(t), app = harness({ folder }), one = write('notes.sql', 'SELECT 3;'), two = write('other.sql', 'SELECT 2;');
+  t.after(() => app.close());
+  // In DataGrip 2026.3 it opened "Edit Run Configuration: 'notes.sql'", made the configuration and kept it after Cancel
+  // (docs/desktop-03500-run-current-sql-file.md). The configuration chosen in the run widget stays as it was.
+  app.use(one, 'SELECT 3;'); assert.equal(await app.run(modifyContext), undefined);
+  const [made] = app.runs.temporary.list();
+  assert.deepEqual([made.type, made.name, made.values], ['database-script', 'notes.sql', { scriptMode: 'files', files: [fileURLToPath(one)], targets: [], showSettings: true }]);
+  assert.deepEqual([app.dialogs, app.status, app.errors], [[{ selectedId: made.id, modify: true }], [], []]);
+  // Again, or from a tab or the Files row of that file, it is the same configuration; what was chosen in it stays.
+  app.runs.temporary.change(made.id, { name: made.name, values: { ...made.values, targets: [{ id: app.row.id, namespace: '' }], showSettings: false } });
+  app.use(two, 'SELECT 2;'); app.dialogs.length = 0;
+  await app.run(modifyContext, app.vscode.Uri.parse(one)); await app.run(modifyContext, { resourceUri: app.vscode.Uri.parse(one) });
+  app.filesItem = { kind: 'file', resourceUri: app.vscode.Uri.parse(one) }; await app.run(modifyContext, { files: true });
+  assert.deepEqual(app.dialogs, [1, 2, 3].map(() => ({ selectedId: made.id, modify: true })));
+  assert.deepEqual([app.runs.temporary.list().length, app.runs.temporary.list()[0].values.targets.length, app.status], [1, 1, []]);
+  // Its own file in the editor makes its own configuration; a folder row, another language and a console do not.
+  app.dialogs.length = 0; await app.run(modifyContext); assert.equal(app.runs.temporary.list().length, 2); assert.equal(app.dialogs[0].selectedId, app.runs.temporary.list()[0].id);
+  app.dialogs.length = 0; app.filesItem = { kind: 'directory', resourceUri: app.vscode.Uri.parse(one) }; await app.run(modifyContext, { files: true });
+  await app.run(modifyContext, app.vscode.Uri.parse(one.replace('notes.sql', 'notes.txt'))); assert.deepEqual([app.dialogs, app.errors], [[], []]);
+  app.use('file:///c:/x/console.sql', 'SELECT 9', { attached: true }); await app.run(modifyContext); assert.match(app.errors.pop(), /not a console/u);
+  assert.deepEqual([app.dialogs, app.status, app.runs.temporary.list().length], [[], [], 2]);
 });

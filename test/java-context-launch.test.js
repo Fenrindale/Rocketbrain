@@ -7,7 +7,7 @@ const path = require('node:path');
 const packageManifest = require('../package.json');
 const {pathToFileURL} = require('node:url');
 const {test} = require('node:test');
-const {RUN_CONTEXT,DEBUG_CONTEXT,COVERAGE_CONTEXT,RUN_TEST_CONTEXT,GUTTER_LAUNCH,GUTTER_TARGETS,
+const {RUN_CONTEXT,DEBUG_CONTEXT,COVERAGE_CONTEXT,RUN_TEST_CONTEXT,MODIFY_CONTEXT,GUTTER_LAUNCH,GUTTER_TARGETS,
   mainCodeLensOffsets,registerJavaContextLaunch} = require('../src/java/context-launch-vscode');
 const {createTemporaryRunConfigurations} = require('../src/java/temporary-run-configurations');
 const {resolveLaunch,serverSettings} = require('../src/java/runtime');
@@ -586,4 +586,41 @@ test('Run and Debug of the editor menu stay on while another program runs', () =
     const rows = menus['editor/context'].filter(item => item.command === command);
     assert.ok(rows.length && rows.every(item => !/inDebugMode/u.test(item.when)), command);
   }
+});
+
+test('Modify Run Configuration… opens the configuration Run Current File would use, without saving, running or choosing it',async t=>{
+  const temporaryConfigurations=createTemporaryRunConfigurations(), used=[], saves=[], dialogs=[];
+  const f=fixture(path.resolve('context-launch-fixture'),undefined,temporaryConfigurations,{selection:{used:async id=>used.push(id)}});
+  t.after(()=>f.handler.dispose());
+  const before=f.vscode.commands.executeCommand;
+  f.vscode.commands.executeCommand=async (id,payload)=>id==='rocketbrain.desktop.runConfigurationsDialog' ? dialogs.push(payload) : before(id,payload);
+  f.vscode.workspace.saveAll=async()=>{saves.push(1);return true;};
+  f.document.isDirty=true;
+  f.state.main=[{mainClass:'fixture.Main',projectName:'compiled-project',range:range(2,2)}];
+  f.state.symbols=[type('Main',1,7,[method('main(String[])',2,6)])];
+  // A class without a configuration gets its temporary one, as Cover did in IntelliJ IDEA 2026.3 (docs/desktop-03500-run-current-sql-file.md).
+  await f.commands.get(MODIFY_CONTEXT)();
+  const [made]=temporaryConfigurations.list();
+  assert.deepEqual([made.name,made.mainClass],['Main','fixture.Main']);
+  assert.deepEqual(dialogs,[{selectedId:made.id,modify:true}]);
+  assert.deepEqual([f.launches,f.savedRuns,used,saves,f.errors],[[],[],[],[],[]]);
+  // A saved configuration of the class is the one opened, as "Kilo" of demo.App was.
+  f.state.saved=[{id:'kilo',mainClass:'fixture.Main',projectName:'compiled-project',projectUri:f.folder.uri.toString()}];
+  await f.commands.get(MODIFY_CONTEXT)();
+  assert.deepEqual([dialogs.at(-1),temporaryConfigurations.list().length,used,f.savedRuns],[{selectedId:'kilo',modify:true},1,[],[]]);
+});
+
+test('Modify Run Configuration… opens nothing for tests, which run without a configuration',async t=>{
+  const root=path.resolve('context-launch-fixture'), temporaryConfigurations=createTemporaryRunConfigurations(), dialogs=[];
+  const f=fixture(root,path.join(root,'src','test','java','fixture','Cases.java'),temporaryConfigurations);
+  t.after(()=>f.handler.dispose());
+  const before=f.vscode.commands.executeCommand;
+  f.vscode.commands.executeCommand=async (id,payload)=>id==='rocketbrain.desktop.runConfigurationsDialog' ? dialogs.push(payload) : before(id,payload);
+  f.document.getText=()=>['package fixture;','import org.junit.jupiter.api.Test;','class Cases {','  @Test void chosen() {}','}'].join('\n');
+  f.state.symbols=[type('Cases',2,4,[method('chosen()',3,3)])];
+  f.editor.selection.active=point(3,15);
+  f.state.tests={state:'ready',tests:[{id:'class',nativeId:'native-class',projectId:'junit-project',kind:'container',
+    uri:f.document.uri.toString(),className:'fixture.Cases',line:2}]};
+  await f.commands.get(MODIFY_CONTEXT)();
+  assert.deepEqual([dialogs,f.testRuns,f.launches,temporaryConfigurations.list(),f.errors],[[],[],[],[],[]]);
 });
