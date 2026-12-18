@@ -3422,8 +3422,11 @@ test('Context menus follow the recorded IntelliJ IDEA and DataGrip editor, tab a
     when: expr.deserialize('view == rocketbrain.databases && viewItem == rocketbrain.schema') });
 
   // A Code OSS row that its own condition hides here.
-  registry.appendMenuItem('editor-title-context', { group: '5_split', order: 2,
-    command: { id: 'workbench.action.splitEditorDown', title: 'Split Down' }, when: expr.deserialize('isMac') });
+  registry.appendMenuItem('editor-title-context', { group: '7_new_window', order: 2,
+    command: { id: 'workbench.action.copyEditorToNewWindow', title: 'Open Tab in New Window' }, when: expr.deserialize('isMac') });
+  // Code OSS's Split Right and Split Down tab rows run one command, and the setting for the split direction hides one of them.
+  for (const [text, when] of [['Split Right', '!splitEditorsVertically'], ['Split Down', 'splitEditorsVertically']]) registry.appendMenuItem('editor-title-context', { group: '5_split', order: 10,
+    command: { id: 'workbench.action.splitEditor', title: text }, when: expr.deserialize(when) });
   const editor = shown('editor-context');
   assert.deepEqual(editor.slice(0, 4).map(title), ['Show Context Actions', 'Paste', 'Copy / Paste Special', 'Add to Agent Context'],
     'without selected text the IntelliJ IDEA editor menu shows Paste but not Cut or Copy');
@@ -3452,7 +3455,9 @@ test('Context menus follow the recorded IntelliJ IDEA and DataGrip editor, tab a
   assert.equal(inTree('view-item-context', 'rocketbrain.connectionProfile').filter(item => item.command?.id === 'rocketbrain.connections.renameSelectedSource').length, 1);
   const tab = shown('editor-title-context');
   assert.deepEqual(tab.slice(0, 3).map(title), ['Close', 'Close Other Tabs', 'Close All Tabs']);
-  assert.ok(disabled(row(tab, 'Split Down')), 'a recorded row stays in the menu and its hiding condition disables it');
+  assert.ok(disabled(row(tab, 'Open Tab in New Window')), 'a recorded row stays in the menu and its hiding condition disables it');
+  assert.deepEqual(['Split Right', 'Split Down'].map(text => [row(tab, text).command.id, disabled(row(tab, text)), row(tab, text).when?.evaluate({ getValue: () => undefined }) ?? true]),
+    [['workbench.action.splitEditorRight', false, true], ['workbench.action.splitEditorDown', false, true]], 'both split rows are on whatever the split direction setting');
   assert.equal(row(tab, 'Close Other Tabs').command.id, 'workbench.action.closeOtherEditors');
   assert.equal(row(tab, 'Pin Tab').command.id, 'workbench.action.pinEditor');
   // With one tab IntelliJ IDEA 2026.3 hides the rows for the tabs beside it and Split and Move and turns Close Other Tabs off; in a Git
@@ -8575,6 +8580,49 @@ test('File > New and Git or VCS route Clone through the same central dialog', as
   assert.equal(topLevel('RocketbrainGitMenu'), undefined);
   assert.equal(events.filter(event => event[0] === 'command' &&
     event[1] === 'rocketbrain.desktop.cloneRepositoryDialog').length, 3);
+});
+
+test('A Git project shows the Git menu recorded in IntelliJ IDEA and DataGrip, with the rows Rocketbrain can do turned on', async () => {
+  for (const mode of ['intellij', 'datagrip']) {
+    const workbench = createWorkbench(mode, false, 1, [], { externalCommands: { 'rocketbrain.desktop.git': () => undefined } });
+    workbench.updateContext('gitOpenRepositoryCount', '1');
+    const registry = workbench.menuRegistry;
+    const title = item => item.command?.title ?? (typeof item.title === 'string' ? item.title : item.title?.value);
+    const off = item => item.command?.precondition?.evaluate({ getValue: () => undefined }) === false;
+    // Rows with a separator between groups and '(off)' on rows without an action, as the originals' readers wrote them.
+    const rows = id => { let group; return registry.getMenuItems(id).flatMap(item => {
+      const line = [...group !== undefined && item.group !== group ? ['-'] : [], `${title(item)}${item.submenu ? ' >' : off(item) ? ' (off)' : ''}`];
+      group = item.group; return line;
+    }); };
+    const git = registry.getMenuItems('main').find(item => item.submenu?.id === 'RocketbrainGitMenu');
+    assert.ok(git, `${mode} shows Git in a Git project`);
+    const hosting = mode === 'intellij' ? ['GitLab >', 'GitHub >'] : [];
+    assert.deepEqual(rows('RocketbrainGitMenu'), ['Commit…', 'Push…', 'Update Project...', 'Pull… (off)', 'Fetch', '-', 'Merge… (off)', 'Rebase… (off)', '-',
+      'Branches…', 'New Branch…', 'New Tag…', 'Reset HEAD… (off)', '-', 'New Worktree…', 'Worktrees… (off)', '-',
+      'Show Git Log', 'Patch >', 'Uncommitted Changes >', 'Current File >', '-', ...hosting, 'Manage Remotes…', 'Clone…', '-', 'VCS Operations Popup…']);
+    const items = registry.getMenuItems('RocketbrainGitMenu'), row = text => items.find(item => title(item) === text);
+    const sub = text => rows(row(text).submenu);
+    assert.deepEqual(sub('Patch'), ['Create Patch from Local Changes… (off)', 'Apply Patch… (off)', 'Apply Patch from Clipboard… (off)']);
+    assert.deepEqual(sub('Uncommitted Changes'), ['Shelve Changes… (off)', 'Show Shelf (off)', 'Stash Changes… (off)', 'Unstash Changes… (off)', 'Rollback… (off)',
+      ...mode === 'datagrip' ? ['Show Local Changes as UML (off)'] : []]);
+    assert.deepEqual(sub('Current File'), ['Commit File… (off)', 'Add (off)', ...mode === 'intellij' ? ['Add to .gitignore (off)'] : [], '-', 'Show Diff (off)',
+      'Compare with Revision… (off)', 'Compare with Branch or Tag… (off)', 'Show History (off)', 'Show History for Selection… (off)']);
+    if (mode === 'intellij') for (const name of ['GitLab', 'GitHub']) assert.deepEqual(sub(name), [`Share Project on ${name}${name === 'GitHub' ? '' : ' (off)'}`, 'Clone Repository… (off)', '-', 'Manage Accounts… (off)']);
+    // A row whose action shows another shortcut elsewhere runs it through a command of its own.
+    const runs = (text, id) => assert.match(row(text).command.id, new RegExp(`^(rocketbrain\\.mainMenu\\.key\\.)?${id.replace(/\./g, '\\.')}($|\\.)`), text);
+    runs('Commit…', mode === 'intellij' ? 'rocketbrain.vcs.commit.show' : 'git.commit');
+    for (const [text, id] of [['Show Git Log', 'rocketbrain.vcs.log.show'], ['New Tag…', 'rocketbrain.vcs.tag.new'], ['Clone…', 'rocketbrain.desktop.cloneRepositoryDialog'],
+      ['VCS Operations Popup…', 'rocketbrain.desktop.vcsOperationsPopup']]) runs(text, id);
+    // The rows of the Git window run its own actions, as its toolbar and the Ctrl+T and Ctrl+Shift+K keys do.
+    for (const [text, task] of [['Push…', 'push'], ['Update Project...', 'update'], ['Fetch', 'fetch'], ['Branches…', 'branches'], ['New Branch…', 'newBranch'],
+      ['New Worktree…', 'worktree'], ['Manage Remotes…', 'remotes']]) {
+      const before = workbench.events.length;
+      await workbench.commands.executeCommand(row(text).command.id);
+      assert.deepEqual(workbench.events.slice(before).find(event => event[0] === 'command' && event[1] === 'rocketbrain.desktop.git'), ['command', 'rocketbrain.desktop.git', task], text);
+    }
+    workbench.updateContext('gitOpenRepositoryCount', '0');
+    assert.equal(registry.getMenuItems('main').some(item => item.submenu?.id === 'RocketbrainGitMenu'), false);
+  }
 });
 
 test('Java Home and File New Clone reuse the project parent across cancel, collision, and retry', async () => {
