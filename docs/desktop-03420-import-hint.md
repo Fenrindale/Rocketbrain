@@ -51,4 +51,12 @@ IntelliJ IDEA 2026.3 격리본의 관찰용 프로젝트에 직접 만든 파일
 
 ## 설치본 결과
 
-설치본 확인 전.
+설치한 0.342.0(커밋 d3aa8541)의 Java 모드에서 시험용 프로젝트의 Imports.java로 확인했다.
+
+- 힌트가 Path 위에 "Import class… java.nio.file.Path? Alt+Enter"로 뜨고 Path에 밑줄이 그어졌다. 상태 표시줄에 `{ }` 칸이 없었다.
+- 다른 점: 앱을 켤 때 Query.sql을 보여 주던 편집기에서 Imports.java로 바꾼 뒤 Alt+Enter를 누르니 힌트가 받지 않고 Code OSS의 "No code actions available"이 떴다. Code OSS는 같은 편집기에서 파일이 바뀔 때마다 편집기 노드를 새로 그리는데, 힌트가 처음 만난 노드에서만 키를 들었다. Escape도 같았다. 0.343.0에서 고친다.
+- 편집기를 오른쪽으로 나눠 새로 연 편집기에서는 Alt+Enter가 힌트의 클래스를 import했다(캐럿을 옮겨 힌트가 Shelf로 바뀐 뒤라 Shelf). Escape는 힌트를 치우고 다음 힌트(Date)가 떴다. Date에서 Alt+Enter를 누르니 Class to Import 목록에 Date (of java.util)와 Date (of java.sql)이 나왔고 Enter로 java.util.Date를 import했다. 링크는 java.nio.file.Path를 import했다.
+- View ▸ Active Editor ▸ Show Import Popups가 체크되어 있었고, 끄니 힌트가 사라지고 다시 켜니 돌아왔다.
+- Settings ▸ Editor ▸ General ▸ Auto Import의 Classes를 끄고 Apply를 누르니 힌트가 사라졌다.
+- DataGrip 모드에서 앱을 켠 직후 Navigate ▸ Scroll from Editor를 누르니 Files 창이 열리고 Query.sql이 바로 골라졌다.
+- 주 메뉴의 켜진 행은 Java 418개(꺼짐 108), Database 252개(꺼짐 67)다. Test History 아래의 실행 다섯 줄을 한 행으로 세면 841행 가운데 666행, 79.2%다.
