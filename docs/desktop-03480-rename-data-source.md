@@ -34,4 +34,10 @@ Database Explorer에서 데이터 소스 행의 Rename…과 Shift+F6이 동작�
 
 ## 설치본 결과
 
-설치본 확인 전.
+설치한 0.348.0(커밋 e2552074)에서 시험용 프로젝트의 Database 모드로 확인했다.
+
+- second.sqlite 행 메뉴의 Rename…(Shift+F6)이 켜져 있었다. 누르니 물음표 아이콘, "Rename" 굵은 줄, "Rename data source 'second.sqlite' to:" 문장, 이름이 모두 선택된 칸, OK와 Cancel이 있는 작은 창이 떴다.
+- 이름을 racks로 바꾸고 OK를 누르니 창이 닫히고 Database Explorer 행이 racks로 바뀌었다. 연결 상태는 바뀌지 않았다.
+- racks 행에서 Shift+F6을 누르니 같은 창이 'racks'로 열렸다. Escape로 닫으니 이름이 그대로였다. 다시 열어 second.sqlite를 넣고 Enter를 누르니 원래 이름으로 돌아왔다.
+- 표 행(aa_child)의 Shift+F6과 메뉴 Rename…은 이전처럼 표 이름 바꾸기 창("Rename table 'aa_child' and its usages to:")을 열었다. Escape로 닫았다.
+- 주 메뉴의 켜진 행은 Java 422개(꺼짐 104), Database 255개(꺼짐 64)다. 두 모드를 합친 켜진 행은 673개로, 원본 메뉴 행 841개의 80.0%다. 이번 행은 데이터 소스 행 메뉴에 있어 주 메뉴 수는 그대로다.
