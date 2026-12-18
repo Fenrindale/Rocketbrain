@@ -317,6 +317,13 @@ async function activate(context) {
   if (desktop && database.projectTree?.()) context.subscriptions.push(require('./project-files-vscode').registerProjectFiles(context, vscode,
     { ...database.projectTree(), java, getMode: () => workspaceMode === 'datagrip' ? 'database' : 'java', filesSelection: dataGripFiles.selectedItem,
       refreshFiles: dataGripFiles.refresh }));
+  // Reformat Code on a file or directory row of the Files window (src/project-reformat-vscode.js).
+  if (desktop) {
+    const filesReformat = require('./project-reformat-vscode').createFilesReformat(vscode, { filesSelection: dataGripFiles.selectedItem, isDisposed: () => false });
+    context.subscriptions.push(vscode.commands.registerCommand('rocketbrain.db.files.reformatCode', async item => {
+      try { return await filesReformat.reformatCode(item); } catch (error) { void vscode.window.showErrorMessage(`Reformat Code: ${error.message}`); }
+    }));
+  }
   if (desktop && database.projectTree?.()) require('./find-in-files-vscode').registerFindInFiles(context, vscode,
     { ...database.projectTree(), fileScopes: fileScopes(), specialRoots: dataGripFiles.specialRoots, filesSelection: dataGripFiles.selectedItem,
       getMode: () => workspaceMode === 'datagrip' ? 'database' : 'java' });

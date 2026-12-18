@@ -4,6 +4,8 @@
 // (_local/qa-0351/observed.md, "Reformat Code and Optimize Imports from the Project tree"; docs/desktop-03550-project-reformat.md).
 // A directory asks first in "Reformat Code" or "Optimize Imports", chosen files ask in "Reformat Files", and Optimize Imports of files
 // runs at once. Each file is formatted, and its imports are put in order, by the language support of its kind, as in the editor.
+// The Files window of the Database mode runs Reformat Code on its file and directory rows the same way, as DataGrip 2026.3 does
+// (docs/desktop-03560-files-reformat.md).
 
 const path = require('node:path');
 
@@ -11,6 +13,7 @@ const MAX_FILES = 2000, MAX_BYTES = 2 * 1024 * 1024;
 // Folders left out of a directory: the ones the Project tree marks as excluded, version control, and IDE settings.
 const SKIPPED = new Set(['.git', '.idea', '.vscode', '.gradle', 'node_modules', 'target', 'dist']);
 const ROWS = new Set(['rocketbrain.project.file', 'rocketbrain.project.directory']);
+const FILES_ROWS = new Set(['rocketbrain.dbFiles.file', 'rocketbrain.dbFiles.directory']);
 const localUri = uri => uri?.scheme === 'file' && !uri.authority && !uri.query && !uri.fragment &&
   typeof uri.fsPath === 'string' && path.isAbsolute(uri.fsPath);
 
@@ -23,7 +26,6 @@ function maskPattern(text) {
 }
 
 function createProjectReformat(vscode, { project, projectView, isDisposed }) {
-  const ask = request => vscode.commands.executeCommand('rocketbrain.desktop.projectItemDialog', request);
   // The rows a command is for: the chosen rows when the row of the menu is one of them, else that row.
   function rows(item) {
     const current = item?.resourceUri ? item : projectView.activeItem;
@@ -33,6 +35,31 @@ function createProjectReformat(vscode, { project, projectView, isDisposed }) {
       throw Error('Select local files or directories in Project.');
     }
     return chosen.slice(0, MAX_FILES).map(row => ({ uri: row.resourceUri, directory: row.contextValue === 'rocketbrain.project.directory' }));
+  }
+  // IntelliJ IDEA offers *.java as the mask of a directory; its "Reformat Code" was 585 wide there.
+  return createReformat(vscode, { rows, isDisposed, mask: '*.java', width: 585 });
+}
+
+/** Reformat Code on a row of the Files window: a file or a directory of the project (src/db/datagrip-files-vscode.js). */
+function createFilesReformat(vscode, { filesSelection, isDisposed }) {
+  function rows(item) {
+    const row = item?.resourceUri ? item : filesSelection();
+    if (isDisposed() || !FILES_ROWS.has(row?.contextValue) || !localUri(row.resourceUri) || !vscode.workspace.getWorkspaceFolder?.(row.resourceUri)) {
+      throw Error('Select a local file or directory of the project in Files.');
+    }
+    return [{ uri: row.resourceUri, directory: row.contextValue === 'rocketbrain.dbFiles.directory' }];
+  }
+  // DataGrip offers *.sql as the mask of a directory; its "Reformat Code" was 574 wide there.
+  return createReformat(vscode, { rows, isDisposed, mask: '*.sql', width: 574 });
+}
+
+function createReformat(vscode, { rows, isDisposed, mask: defaultMask, width }) {
+  const ask = request => vscode.commands.executeCommand('rocketbrain.desktop.projectItemDialog', request);
+  const trusted = () => { if (vscode.workspace.isTrusted !== true) throw Error('Trust the project before changing its files.'); };
+  // Include subdirectories is on for a directory with directories inside, and off and unavailable for one without, as in both originals.
+  async function nested(directory) {
+    const entries = await vscode.workspace.fs.readDirectory(directory);
+    return entries.some(([, type]) => type & vscode.FileType.Directory && !(type & vscode.FileType.SymbolicLink));
   }
   async function filesOf(chosen, { subdirectories = true, mask } = {}) {
     const out = [], seen = new Set();
@@ -102,10 +129,12 @@ function createProjectReformat(vscode, { project, projectView, isDisposed }) {
 
   async function reformatCode(item) {
     const chosen = rows(item);
+    trusted();
     if (chosen.length === 1 && chosen[0].directory) {
-      const answer = await ask({ kind: 'reformat', title: 'Reformat Code', width: 585, ok: 'Run',
-        label: `Directory '${chosen[0].uri.fsPath.replace(/\\/gu, '/')}'`, mask: { value: '*.java' },
-        checks: [{ id: 'subdirectories', label: 'Include subdirectories', checked: true }, { id: 'imports', label: 'Optimize imports' },
+      const inner = await nested(chosen[0].uri);
+      const answer = await ask({ kind: 'reformat', title: 'Reformat Code', width, ok: 'Run',
+        label: `Directory '${chosen[0].uri.fsPath.replace(/\\/gu, '/')}'`, mask: { value: defaultMask },
+        checks: [{ id: 'subdirectories', label: 'Include subdirectories', ...inner ? { checked: true } : { off: true } }, { id: 'imports', label: 'Optimize imports' },
           { id: 'rearrange', label: 'Rearrange entries', off: true }, { id: 'vcs', label: 'Only changes uncommitted to VCS', off: true },
           { id: 'cleanup', label: 'Cleanup code', off: true }] });
       if (answer?.action !== 'ok') return;
@@ -113,8 +142,10 @@ function createProjectReformat(vscode, { project, projectView, isDisposed }) {
       const files = await filesOf(chosen, { subdirectories: checks.has('subdirectories'), mask: answer.mask === undefined ? undefined : maskPattern(answer.mask) });
       return run(files, checks.has('imports'));
     }
+    // Optimize imports is there for files with imports: IntelliJ IDEA offered it for a Java file, DataGrip not for an SQL file.
+    const imports = chosen.some(row => row.directory || /\.java$/iu.test(row.uri.fsPath));
     const answer = await ask({ kind: 'form', title: 'Reformat Files', width: 264, ok: 'OK', help: false, label: 'Reformat selected files?',
-      checks: [{ id: 'imports', label: 'Optimize imports' }, { id: 'rearrange', label: 'Rearrange entries', off: true },
+      checks: [{ id: 'imports', label: 'Optimize imports', ...imports ? {} : { off: true } }, { id: 'rearrange', label: 'Rearrange entries', off: true },
         { id: 'vcs', label: 'Only changes uncommitted to VCS', off: true }, { id: 'cleanup', label: 'Cleanup code', off: true }] });
     if (answer?.action !== 'ok') return;
     return run(await filesOf(chosen), (answer.checks ?? []).includes('imports'));
@@ -122,6 +153,7 @@ function createProjectReformat(vscode, { project, projectView, isDisposed }) {
 
   async function optimizeImports(item) {
     const chosen = rows(item);
+    trusted();
     if (chosen.some(row => row.directory)) {
       const answer = await ask({ kind: 'form', title: 'Optimize Imports', width: 356, ok: 'Run',
         label: chosen.length === 1 ? `Directory '${path.basename(chosen[0].uri.fsPath)}'` : `${chosen.length} selected items`,
@@ -135,4 +167,4 @@ function createProjectReformat(vscode, { project, projectView, isDisposed }) {
   return { reformatCode, optimizeImports, filesOf, rows };
 }
 
-module.exports = { MAX_FILES, maskPattern, createProjectReformat };
+module.exports = { MAX_FILES, maskPattern, createProjectReformat, createFilesReformat };

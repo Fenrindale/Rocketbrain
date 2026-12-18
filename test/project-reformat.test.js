@@ -10,7 +10,7 @@ const path = require('node:path');
 const test = require('node:test');
 const { buildSync } = require('esbuild');
 const { browserRuntime } = require('./helpers/browser-runtime');
-const { maskPattern, createProjectReformat } = require('../src/project-reformat-vscode');
+const { maskPattern, createProjectReformat, createFilesReformat } = require('../src/project-reformat-vscode');
 
 const runtime = browserRuntime();
 const workbenchDir = path.join(__dirname, '..', 'desktop', 'workbench');
@@ -42,7 +42,7 @@ function host(root) {
   class WorkspaceEdit { constructor() { this.changes = []; } set(uri, edits) { this.changes.push([uri, edits]); } }
   const vscode = { Uri, WorkspaceEdit, Range: class { constructor(...at) { this.at = at; } }, FileType: { File: 1, Directory: 2, SymbolicLink: 64 },
     CodeActionKind: { SourceOrganizeImports: { value: 'source.organizeImports' } }, ProgressLocation: { Window: 10 },
-    workspace: {
+    workspace: { isTrusted: true,
       fs: { async readDirectory(uri) { return fs.readdirSync(uri.fsPath, { withFileTypes: true }).map(entry => [entry.name, entry.isDirectory() ? 2 : 1]); },
         async stat(uri) { return { size: fs.statSync(uri.fsPath).size }; } },
       async openTextDocument(uri) { return document(uri); },
@@ -76,6 +76,7 @@ function project(t) {
   const row = (name, directory) => { const item = { resourceUri: made.Uri.file(path.join(root, name)), viewMode: 'project', contextValue: `rocketbrain.project.${directory ? 'directory' : 'file'}` }; rows.push(item); return item; };
   const projectView = { visible: true, selection: [], activeItem: undefined };
   const reformat = createProjectReformat(made.vscode, { project: { viewMode: 'project', containingFolder: uri => uri.fsPath.startsWith(root) }, projectView, isDisposed: () => false });
+  made.vscode.workspace.getWorkspaceFolder = uri => uri.fsPath.startsWith(root) ? { uri: made.Uri.file(root) } : undefined;
   const read = name => fs.readFileSync(path.join(root, name), 'utf8');
   return { root, ...made, row, projectView, reformat, read, write };
 }
@@ -139,6 +140,39 @@ test('Reformat Code of files asks in "Reformat Files"; Optimize Imports runs at 
   await assert.rejects(view.reformat.reformatCode({ resourceUri: tidy.resourceUri, viewMode: 'packages', contextValue: 'rocketbrain.project.file' }), /local files or directories/u);
 });
 
+test('Include subdirectories is off and unavailable for a directory without directories; an untrusted project is refused', async t => {
+  const view = project(t), near = view.row('src/chain/near', true);
+  view.answers.push(undefined);
+  await view.reformat.reformatCode(near);
+  assert.deepEqual(view.asked[0].checks[0], { id: 'subdirectories', label: 'Include subdirectories', off: true });
+  view.vscode.workspace.isTrusted = false;
+  await assert.rejects(view.reformat.reformatCode(near), /Trust the project/u);
+  await assert.rejects(view.reformat.optimizeImports(near), /Trust the project/u);
+  assert.equal(view.asked.length, 1);
+});
+
+test('the Files window runs Reformat Code on its file and directory rows with DataGrip\'s mask and without Optimize imports for SQL', async t => {
+  const view = project(t);
+  view.write('sql/notes.sql', 'select 1   \nfrom dual\n');
+  view.write('sql/daily/run.sql', 'select 2  \n');
+  let chosen;
+  const files = createFilesReformat(view.vscode, { filesSelection: () => chosen, isDisposed: () => false });
+  const row = (name, directory) => ({ resourceUri: view.Uri.file(path.join(view.root, name)), contextValue: `rocketbrain.dbFiles.${directory ? 'directory' : 'file'}` });
+  chosen = row('sql/notes.sql');
+  view.answers.push({ action: 'ok', checks: [] });
+  await files.reformatCode();
+  assert.deepEqual(view.asked[0].checks[0], { id: 'imports', label: 'Optimize imports', off: true });
+  assert.equal(view.read('sql/notes.sql'), 'select 1\nfrom dual\n');
+  view.answers.push({ action: 'ok', checks: ['subdirectories'], mask: '*.sql' });
+  await files.reformatCode(row('sql', true));
+  assert.deepEqual({ ...view.asked[1], label: undefined, checks: view.asked[1].checks.slice(0, 1) },
+    { kind: 'reformat', title: 'Reformat Code', width: 574, ok: 'Run', label: undefined, mask: { value: '*.sql' }, checks: [{ id: 'subdirectories', label: 'Include subdirectories', checked: true }] });
+  assert.equal(view.read('sql/daily/run.sql'), 'select 2\n');
+  // A console or a row outside the project is refused.
+  await assert.rejects(files.reformatCode({ resourceUri: view.Uri.file(path.join(view.root, 'sql/notes.sql')), contextValue: 'rocketbrain.dbFiles.console' }), /in Files/u);
+  await assert.rejects(files.reformatCode({ resourceUri: view.Uri.file(path.join(os.tmpdir(), 'elsewhere.sql')), contextValue: 'rocketbrain.dbFiles.file' }), /in Files/u);
+});
+
 test('the Project rows and keys run Reformat Code and Optimize Imports', () => {
   const lines = fs.readFileSync(path.join(workbenchDir, 'rocketbrainTitlebarMenu.ts'), 'utf8').split('\n');
   const line = lines.find(item => item.startsWith('export const intellijContextMenuSpec'));
@@ -147,7 +181,16 @@ test('the Project rows and keys run Reformat Code and Optimize Imports', () => {
     const rows = spec.find(menu => menu.place === place).items.filter(row => row !== '-' && ['Reformat Code', 'Optimize Imports'].includes(row.t));
     assert.deepEqual(rows.map(row => [row.t, row.k, row.c]), [['Reformat Code', 'Ctrl+Alt+L', 'rocketbrain.project.reformatCode'], ['Optimize Imports', 'Ctrl+Alt+O', 'rocketbrain.project.optimizeImports']]);
   }
+  // DataGrip's Files window: the file row's Reformat Code, and Ctrl+Alt+L on a file or directory row there.
+  const dataGrip = lines.find(item => item.startsWith('export const datagripContextMenuSpec'));
+  const files = JSON.parse(dataGrip.slice(dataGrip.indexOf('= [') + 2, dataGrip.lastIndexOf(']') + 1)).find(menu => menu.place === 'files-file').items;
+  assert.deepEqual(files.filter(row => row !== '-' && row.t === 'Reformat Code').map(row => [row.k, row.c]), [['Ctrl+Alt+L', 'rocketbrain.db.files.reformatCode']]);
+  const manifest = require('../package.json');
+  assert.ok(manifest.contributes.commands.some(item => item.command === 'rocketbrain.db.files.reformatCode'));
+  assert.match(fs.readFileSync(path.join(__dirname, '..', 'src', 'extension.js'), 'utf8'), /registerCommand\('rocketbrain\.db\.files\.reformatCode'/u);
   const { newBindings } = require('../desktop/keyboard-defaults.cjs');
+  const filesKey = newBindings.find(([, command]) => command === 'rocketbrain.db.files.reformatCode');
+  assert.equal(filesKey[0], 'ctrl+alt+l'); assert.match(filesKey[2], /focusedView == rocketbrain\.dbFiles/u);
   const bindings = newBindings.filter(([, command]) => /^rocketbrain\.project\.(?:reformatCode|optimizeImports)$/u.test(command));
   assert.deepEqual(bindings.map(([key, command]) => [key, command]), [['ctrl+alt+l', 'rocketbrain.project.reformatCode'], ['ctrl+alt+o', 'rocketbrain.project.optimizeImports']]);
   assert.ok(bindings.every(([, , when]) => when.includes('focusedView == rocketbrain.project')));
