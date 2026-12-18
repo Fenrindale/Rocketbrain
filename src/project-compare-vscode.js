@@ -123,9 +123,11 @@ api.postMessage({ kind: 'ready' });
 </script></body></html>`;
 }
 
-function createProjectCompare(vscode, { project, projectView, isDisposed }) {
+// rowOf, current and title stand in for the Project tree when another window compares its rows (createFilesCompare).
+function createProjectCompare(vscode, { project, projectView, isDisposed, rowOf, current: stillCurrent, title: chooserTitle }) {
   const panels = new Set();
   function projectItem(item) {
+    if (rowOf) return rowOf(item);
     const current = item?.resourceUri ? item : projectView.activeItem;
     if (isDisposed() || !projectView.visible || current?.viewMode !== project.viewMode ||
         !localUri(current.resourceUri) || !project.containingFolder(current.resourceUri) ||
@@ -214,10 +216,10 @@ function createProjectCompare(vscode, { project, projectView, isDisposed }) {
   async function compareWith(item) {
     const selected = projectItem(item), selectedKind = await kind(selected.resourceUri);
     if (!['file', 'directory'].includes(selectedKind)) throw Error('Select a file or directory.');
-    const chosen = await vscode.window.showOpenDialog({ title: selectedKind === 'file' ? 'Compare With File' : 'Compare With Directory',
+    const chosen = await vscode.window.showOpenDialog({ title: chooserTitle ?? (selectedKind === 'file' ? 'Compare With File' : 'Compare With Directory'),
       canSelectFiles: selectedKind === 'file', canSelectFolders: selectedKind === 'directory', canSelectMany: false,
       openLabel: 'Compare' });
-    if (!chosen?.length || isDisposed() || selected.viewMode !== project.viewMode) return;
+    if (!chosen?.length || isDisposed() || !(stillCurrent ? stillCurrent(selected) : selected.viewMode === project.viewMode)) return;
     return compare(selected.resourceUri, chosen[0]);
   }
   async function compareFileWithEditor(item) {
@@ -245,4 +247,18 @@ function createProjectCompare(vscode, { project, projectView, isDisposed }) {
     dispose() { for (const panel of panels) panel.dispose(); panels.clear(); } };
 }
 
-module.exports = { directoryCompareHtml, createProjectCompare };
+const FILES_ROWS = new Set(['rocketbrain.dbFiles.file', 'rocketbrain.dbFiles.directory']);
+/** Compare With… (Ctrl+D) on a file or directory row of the Files window of the Database mode (docs/desktop-03610-files-compare-with.md). */
+function createFilesCompare(vscode, { filesSelection, isDisposed }) {
+  const rowOf = item => {
+    const row = item?.resourceUri ? item : filesSelection();
+    if (isDisposed() || !FILES_ROWS.has(row?.contextValue) || !localUri(row.resourceUri) || !vscode.workspace.getWorkspaceFolder?.(row.resourceUri)) {
+      throw Error('Select a local file or directory of the project in Files.');
+    }
+    return row;
+  };
+  // DataGrip names its chooser "Select File to Compare" for a file and for a directory alike.
+  return createProjectCompare(vscode, { isDisposed, rowOf, current: () => true, title: 'Select File to Compare' });
+}
+
+module.exports = { directoryCompareHtml, createProjectCompare, createFilesCompare };

@@ -239,6 +239,7 @@ const newBindings = [
   ['ctrl+shift+f', 'rocketbrain.project.findInFiles', databaseWorkspace + ' && focusedView == rocketbrain.dbFiles && listFocus && !inputFocus'],
   // Reformat Code of the chosen file or directory of the Files window.
   ['ctrl+alt+l', 'rocketbrain.db.files.reformatCode', databaseWorkspace + ' && focusedView == rocketbrain.dbFiles && listFocus && !inputFocus && rocketbrain.dbFiles.fileSelected && isWorkspaceTrusted'],
+  ['ctrl+d', 'rocketbrain.db.files.compareWith', databaseWorkspace + ' && focusedView == rocketbrain.dbFiles && listFocus && !inputFocus && rocketbrain.dbFiles.fileSelected'],
   ['ctrl+shift+r', 'rocketbrain.project.replaceInFiles', databaseWorkspace + ' && focusedView == rocketbrain.dbFiles && listFocus && !inputFocus'],
   ['ctrl+shift+f', 'rocketbrain.desktop.findInFilesDialog', workspace + ' && rocketbrain.workspaceMode == intellij'],
   ['ctrl+shift+r', 'rocketbrain.desktop.replaceInFilesDialog', workspace + ' && rocketbrain.workspaceMode == intellij'],

@@ -3531,8 +3531,8 @@ test('Context menus follow the recorded IntelliJ IDEA and DataGrip editor, tab a
   assert.deepEqual(directory.map(title).filter(Boolean), ['Attach Directory to Project…', 'New', 'Cut', 'Copy', 'Copy Path/Reference…', 'Paste', 'Add to Agent Context',
     'Find Usages', 'Find in Files…', 'Replace in Files…', 'Inspect Code…', 'Rename…', 'Refactor', 'Bookmarks', 'Reformat Code', 'Delete…', 'Exclude from Project',
     'Open In', 'Local History', 'Git', 'Repair IDE on File', 'Reload from Disk', 'Compare With…', 'Diagrams']);
-  assert.deepEqual(['Find in Files…', 'Replace in Files…', 'Reformat Code', 'Exclude from Project'].map(name => row(directory, name).command.id),
-    ['rocketbrain.project.findInFiles', 'rocketbrain.project.replaceInFiles', 'rocketbrain.db.files.reformatCode', 'rocketbrain.db.projectAnalysis.excludeFolder']);
+  assert.deepEqual(['Find in Files…', 'Replace in Files…', 'Reformat Code', 'Exclude from Project', 'Compare With…'].map(name => row(directory, name).command.id),
+    ['rocketbrain.project.findInFiles', 'rocketbrain.project.replaceInFiles', 'rocketbrain.db.files.reformatCode', 'rocketbrain.db.projectAnalysis.excludeFolder', 'rocketbrain.db.files.compareWith']);
   assert.deepEqual(shown(row(directory, 'New').submenu).map(title).filter(Boolean), ['SQL File', 'File', 'Scratch File', 'Directory', 'Markdown File', 'Data Source in Path']);
   const refactor = shown(row(directory, 'Refactor').submenu);
   assert.deepEqual(refactor.map(title).filter(Boolean), ['Rename…', 'Inline…', 'Move Directory…', 'Copy Directory…', 'Safe Delete…']);

@@ -1,0 +1,97 @@
+'use strict';
+
+// Compare With… (Ctrl+D) on a file or directory row of the Files window of the Database mode, as recorded in DataGrip 2026.3
+// (_local/qa-0351/observed.md; docs/desktop-03610-files-compare-with.md).
+
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const test = require('node:test');
+const { createFilesCompare } = require('../src/project-compare-vscode');
+
+function host(t) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'rb-files-compare-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  for (const [name, text] of [['sql/left.sql', 'select 1;\n'], ['sql/right.sql', 'select 2;\n'], ['other/left.sql', 'select 3;\n']]) {
+    fs.mkdirSync(path.dirname(path.join(root, name)), { recursive: true });
+    fs.writeFileSync(path.join(root, name), text);
+  }
+  const asked = [], calls = [], panels = [], answers = [];
+  class Uri { constructor(fsPath) { this.scheme = 'file'; this.authority = ''; this.query = ''; this.fragment = ''; this.fsPath = fsPath; }
+    static file(fsPath) { return new Uri(fsPath); } }
+  const inside = uri => path.relative(root, uri.fsPath) && !path.relative(root, uri.fsPath).startsWith('..');
+  const vscode = {
+    Uri, ViewColumn: { Active: -1 },
+    workspace: { getWorkspaceFolder: uri => inside(uri) ? { uri: Uri.file(root) } : undefined },
+    window: {
+      showOpenDialog: async options => { asked.push(options); return answers.shift(); },
+      createWebviewPanel: (id, title) => {
+        const panel = { id, title, webview: { cspSource: 'test', html: '', onDidReceiveMessage() {}, postMessage: async () => true }, onDidDispose() {}, dispose() {} };
+        panels.push(panel);
+        return panel;
+      }
+    },
+    commands: { executeCommand: async (...args) => { calls.push(args); } }
+  };
+  const row = (name, kind = 'file') => ({ resourceUri: Uri.file(path.join(root, name)), contextValue: `rocketbrain.dbFiles.${kind}` });
+  return { root, vscode, row, asked, calls, panels, answers, Uri };
+}
+
+test('a file row of Files opens the chooser DataGrip shows and compares the chosen file in a diff', async t => {
+  const h = host(t);
+  let chosen = h.row('sql/left.sql');
+  const files = createFilesCompare(h.vscode, { filesSelection: () => chosen, isDisposed: () => false });
+  h.answers.push([h.Uri.file(path.join(h.root, 'sql/right.sql'))]);
+  await files.compareWith();
+  assert.deepEqual({ ...h.asked[0] }, { title: 'Select File to Compare', canSelectFiles: true, canSelectFolders: false, canSelectMany: false, openLabel: 'Compare' });
+  assert.equal(h.calls.length, 1);
+  const [id, left, right, title] = h.calls[0];
+  assert.deepEqual([id, path.relative(h.root, left.fsPath), path.relative(h.root, right.fsPath), title],
+    ['vscode.diff', path.join('sql', 'left.sql'), path.join('sql', 'right.sql'), 'left.sql ↔ right.sql']);
+  // The row the menu was opened on wins over the selection, and cancelling the chooser compares nothing.
+  chosen = undefined;
+  h.answers.push(undefined);
+  await files.compareWith(h.row('other/left.sql'));
+  assert.equal(h.asked.length, 2);
+  assert.equal(h.calls.length, 1);
+});
+
+test('a directory row of Files compares the chosen directory in the Compare Directories window', async t => {
+  const h = host(t);
+  const files = createFilesCompare(h.vscode, { filesSelection: () => undefined, isDisposed: () => false });
+  h.answers.push([h.Uri.file(path.join(h.root, 'other'))]);
+  await files.compareWith(h.row('sql', 'directory'));
+  assert.deepEqual([h.asked[0].title, h.asked[0].canSelectFiles, h.asked[0].canSelectFolders], ['Select File to Compare', false, true]);
+  assert.deepEqual(h.panels.map(panel => [panel.id, panel.title]), [['rocketbrain.directoryCompare', 'Compare Directories']]);
+  // A file chosen for a directory is not compared.
+  h.answers.push([h.Uri.file(path.join(h.root, 'sql/right.sql'))]);
+  await assert.rejects(files.compareWith(h.row('sql', 'directory')), /two files or two directories/u);
+});
+
+test('Files compares only local files and directories of the project', async t => {
+  const h = host(t);
+  let disposed = false;
+  const files = createFilesCompare(h.vscode, { filesSelection: () => undefined, isDisposed: () => disposed });
+  const refused = /Select a local file or directory of the project in Files/u;
+  await assert.rejects(files.compareWith(), refused);
+  await assert.rejects(files.compareWith(h.row('sql/left.sql', 'console')), refused);
+  const outside = { resourceUri: h.Uri.file(path.join(os.tmpdir(), 'elsewhere.sql')), contextValue: 'rocketbrain.dbFiles.file' };
+  await assert.rejects(files.compareWith(outside), refused);
+  disposed = true;
+  await assert.rejects(files.compareWith(h.row('sql/left.sql')), refused);
+  assert.equal(h.asked.length, 0);
+});
+
+test('the Files rows and Ctrl+D of Files run the Files compare', () => {
+  const manifest = require('../package.json');
+  assert.ok(manifest.contributes.commands.some(item => item.command === 'rocketbrain.db.files.compareWith'));
+  const { newBindings } = require('../desktop/keyboard-defaults.cjs');
+  const key = newBindings.find(([, command]) => command === 'rocketbrain.db.files.compareWith');
+  assert.equal(key[0], 'ctrl+d');
+  assert.match(key[2], /focusedView == rocketbrain\.dbFiles && listFocus && !inputFocus && rocketbrain\.dbFiles\.fileSelected/u);
+  // A console row keeps Ctrl+D for Duplicate.
+  assert.ok(newBindings.some(([k, command, when]) => k === 'ctrl+d' && command === 'rocketbrain.db.files.duplicateConsole' && /consoleSelected/u.test(when)));
+  const extension = fs.readFileSync(path.join(__dirname, '..', 'src', 'extension.js'), 'utf8');
+  assert.match(extension, /registerCommand\('rocketbrain\.db\.files\.compareWith'/u);
+});
