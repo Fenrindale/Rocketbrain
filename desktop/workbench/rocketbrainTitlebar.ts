@@ -13775,6 +13775,78 @@ class RocketbrainWorkbench {
 		renderTabs(); renderFilter(); renderTabOptions(); schedule(true); input.focus();
 	}
 
+	// VCS Operations of a Git project: the Git group of IntelliJ IDEA and DataGrip 2026.3, with the number keys 1 to 0 on the first ten
+	// rows (docs/desktop-03650-git-operations-popup.md). Rows without an action keep their place and stay off.
+	private openGitOperationsPopup(mode: 'java' | 'database'): void {
+		const document = this.root.ownerDocument, previous = document.activeElement as HTMLElement | null;
+		type GitOperation = { label: string; icon?: string; key?: string; command?: string; args?: unknown[] };
+		const git = (task: string): Pick<GitOperation, 'command' | 'args'> => ({ command: 'rocketbrain.desktop.git', args: [task] });
+		const groups: GitOperation[][] = [[
+			{ label: 'Commit…', icon: 'git-commit', key: 'Ctrl+K', command: mode === 'java' ? 'rocketbrain.vcs.commit.show' : 'git.commit' },
+			{ label: 'Commit File…' }, { label: 'Rollback…', icon: 'discard', key: 'Ctrl+Alt+Z' }, { label: 'Show History', icon: 'history' },
+			{ label: 'Annotate' }, { label: 'Show Diff', icon: 'diff', key: 'Ctrl+D' },
+		], [
+			{ label: 'Branches…', icon: 'git-branch', key: 'Ctrl+Shift+`', ...git('branches') }, { label: 'Push…', icon: 'arrow-up', key: 'Ctrl+Shift+K', ...git('push') },
+			{ label: 'Stash Changes…', ...git('stash') }, { label: 'Unstash Changes…' },
+		], [
+			{ label: 'Worktrees…', icon: 'repo-forked' },
+			...mode === 'java' ? [{ label: 'Add to VCS', key: 'Ctrl+Alt+A' }, { label: 'Copy Branch Name', icon: 'copy' }] : [],
+		], [
+			{ label: 'Show Local History…', command: 'rocketbrain.localHistory.show' },
+		]];
+		const backdrop = this.element('div', 'rb-vcs-operations-backdrop rb-git-operations-backdrop');
+		const popup = this.element('div', 'rb-vcs-operations-popup rb-git-operations-popup');
+		popup.setAttribute('role', 'dialog'); popup.setAttribute('aria-modal', 'true'); popup.setAttribute('aria-label', 'VCS Operations');
+		const title = this.element('h2', 'rb-vcs-operations-title'); title.textContent = 'VCS Operations';
+		const list = this.element('div', 'rb-vcs-operations-list'); list.setAttribute('role', 'menu'); list.setAttribute('aria-label', 'VCS actions');
+		const label = this.element('div', 'rb-git-operations-group'); label.textContent = 'Git';
+		list.append(label);
+		const rows: { item: HTMLButtonElement; operation: GitOperation }[] = [];
+		const finish = () => {
+			if (this.closeDialog !== finish) return;
+			this.closeDialog = undefined; backdrop.remove(); previous?.focus?.();
+		};
+		const activate = (operation: GitOperation) => {
+			if (!operation.command || this.disposed) return;
+			finish();
+			if (this.currentMode() !== mode) return;
+			void this.commands.executeCommand(operation.command, ...(operation.args || [])).catch(error => this.notifications.error(error));
+		};
+		groups.forEach((group, index) => {
+			if (index) { const line = this.element('div', 'rb-git-operations-separator'); line.setAttribute('role', 'separator'); list.append(line); }
+			for (const operation of group) {
+				const item = this.element('button', 'rb-vcs-operations-item rb-git-operations-item'); item.type = 'button';
+				item.setAttribute('role', 'menuitem'); item.disabled = !operation.command;
+				const icon = this.element('span', `rb-git-operations-icon${operation.icon ? ` codicon codicon-${operation.icon}` : ''}`);
+				const number = this.element('span', 'rb-git-operations-number'), text = this.element('span', 'rb-git-operations-label'), key = this.element('span', 'rb-git-operations-key');
+				const at = rows.length; if (at < 10) number.textContent = String((at + 1) % 10);
+				text.textContent = operation.label; key.textContent = operation.key ?? '';
+				item.setAttribute('aria-label', operation.label);
+				item.append(icon, number, text, key);
+				item.addEventListener('click', () => activate(operation));
+				list.append(item); rows.push({ item, operation });
+			}
+		});
+		popup.append(title, list); backdrop.append(popup); this.root.append(backdrop);
+		this.closeDialog = finish;
+		const enabled = () => rows.filter(row => !row.item.disabled).map(row => row.item);
+		backdrop.addEventListener('pointerdown', event => { if (event.target === backdrop) finish(); });
+		popup.addEventListener('keydown', event => {
+			if (event.key === 'Escape') finish();
+			else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+				const items = enabled(), index = items.indexOf(document.activeElement as HTMLButtonElement);
+				items[(index + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length]?.focus();
+			} else if (/^[0-9]$/.test(event.key) && !event.ctrlKey && !event.altKey) {
+				const row = rows[(Number(event.key) + 9) % 10];
+				if (row && !row.item.disabled) activate(row.operation);
+			} else if (event.key !== 'Enter' && event.key !== 'Tab') return;
+			else if (event.key === 'Tab') { const items = enabled(); (event.shiftKey ? items.at(-1) : items[0])?.focus(); }
+			else { (document.activeElement as HTMLButtonElement | null)?.click?.(); }
+			event.preventDefault(); event.stopPropagation();
+		});
+		enabled()[0]?.focus();
+	}
+
 	private openVcsOperationsPopup(): void {
 		const mode = this.currentMode();
 		const hasProjectFolder = Number(this.context.getContextKeyValue('workspaceFolderCount')) > 0;
@@ -13782,6 +13854,7 @@ class RocketbrainWorkbench {
 		if (this.closeDialog || this.disposed || (!hasProjectFolder && !virtualDefault)) return;
 		const trusted = this.context.getContextKeyValue('isWorkspaceTrusted') === true;
 		const hasRepository = hasProjectFolder && Number(this.context.getContextKeyValue('gitOpenRepositoryCount')) > 0;
+		if (trusted && hasRepository) { this.openGitOperationsPopup(mode); return; }
 		const document = this.root.ownerDocument;
 		const previous = document.activeElement as HTMLElement | null;
 		const backdrop = this.element('div', 'rb-vcs-operations-backdrop');

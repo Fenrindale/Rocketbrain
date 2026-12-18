@@ -283,7 +283,7 @@ export function createGitActions(host: GitWindowHost, place: GitPlace) {
 		const owner = upstream ? refs.remotes.filter(name => upstream.startsWith(name + '/')).sort((a, b) => b.length - a.length)[0] : undefined;
 		const branches = Object.fromEntries(refs.remotes.map(name => [name, refs.remote.filter(item => item.remote === name).map(item => item.name.slice(name.length + 1))]));
 		const choice = await showGitRun(host, { title: `Pull to ${current()}`, command: 'git pull', ok: 'Pull', width: 465,
-			remotes: { value: owner ?? refs.remotes[0] ?? '', branches }, branch: { value: owner ? upstream!.slice(owner.length + 1) : refs.branch ?? '', list: [] },
+			remotes: { value: owner ?? refs.remotes[0] ?? '', branches }, branch: { value: owner ? upstream!.slice(owner.length + 1) : '', list: [], placeholder: 'Specify branch' },
 			options: { title: 'Add Pull Options', rows: gitPullOptions, apart: gitPullApart } });
 		if (!choice) return;
 		const result = await act<GitStopped & { nothing: boolean }>('pullWith', choice, 'Pull failed');

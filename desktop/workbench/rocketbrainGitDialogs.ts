@@ -776,6 +776,8 @@ export function showGitRun(host: GitDialogHost, request: GitRunRequest): Promise
 		if (remote && request.remotes) {
 			remote.setAttribute('aria-label', 'Remote');
 			remote.append(...Object.keys(request.remotes.branches).map(name => { const option = gitPart(document, 'option', '', name); option.value = name; option.selected = name === request.remotes!.value; return option; }));
+			// A repository without remotes shows None, as DataGrip does.
+			if (!remote.options.length) { const none = gitPart(document, 'option', '', 'None'); none.value = ''; remote.append(none); remote.classList.add('rb-gitd-run-none'); }
 		}
 		const branch = gitInput(document, request.branch.value, 'Branch'), names = gitPart(document, 'datalist');
 		names.id = `rb-gitd-run-${Math.random().toString(36).slice(2)}`; branch.setAttribute('list', names.id); branch.classList.add('rb-gitd-run-branch');

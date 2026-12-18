@@ -2337,6 +2337,20 @@
 	font-size: 12px;
 }
 .monaco-workbench.rb-workbench .rb-vcs-operations-status:empty { display: none; }
+/* VCS Operations of a Git project: a small list in the middle of the window, a Git group label, an icon column, the number key,
+   the row and its shortcut. */
+.monaco-workbench.rb-workbench .rb-git-operations-backdrop { background: transparent; }
+.monaco-workbench.rb-workbench .rb-git-operations-popup { top: 50%; width: auto; min-width: 216px; transform: translate(-50%, -50%); background: var(--vscode-menu-background, var(--vscode-editor-background)); }
+.monaco-workbench.rb-workbench .rb-git-operations-popup > .rb-vcs-operations-title { padding: 10px 13px 8px; text-align: center; }
+.monaco-workbench.rb-workbench .rb-git-operations-popup > .rb-vcs-operations-list { padding: 0 4px 4px; }
+.monaco-workbench.rb-workbench .rb-git-operations-group { padding: 2px 8px 3px; color: var(--vscode-descriptionForeground); font-size: 12px; }
+.monaco-workbench.rb-workbench .rb-git-operations-separator { height: 1px; margin: 4px 6px; background: var(--vscode-menu-separatorBackground, var(--vscode-panel-border)); }
+.monaco-workbench.rb-workbench .rb-git-operations-item { display: grid; grid-template-columns: 18px 14px minmax(0, 1fr) auto; align-items: center; column-gap: 4px; height: 24px; padding: 0 8px; white-space: nowrap; }
+.monaco-workbench.rb-workbench .rb-git-operations-icon { font-size: 14px; }
+.monaco-workbench.rb-workbench .rb-git-operations-number { text-decoration: underline; }
+.monaco-workbench.rb-workbench .rb-git-operations-key { padding-left: 24px; color: var(--vscode-descriptionForeground); font-size: 12px; }
+.monaco-workbench.rb-workbench .rb-git-operations-item:disabled { opacity: 1; color: var(--vscode-disabledForeground); }
+.monaco-workbench.rb-workbench .rb-git-operations-item:disabled > * { color: inherit; }
 
 .monaco-workbench.rb-workbench .rb-existing-sources-dialog {
 	box-sizing: border-box;
@@ -9213,6 +9227,7 @@ body > iframe.rb-print-frame { position: fixed; left: 0; top: 0; width: 1px; hei
 .monaco-workbench.rb-workbench .rb-gitd-run-command { flex: none; display: flex; align-items: center; padding: 0 10px; border: 1px solid var(--vscode-input-border, var(--vscode-panel-border)); border-right: 0; white-space: nowrap; }
 .monaco-workbench.rb-workbench .rb-gitd-run-remote { flex: 0 0 90px; width: 90px; }
 .monaco-workbench.rb-workbench .rb-gitd-run-branch { flex: 1 1 0; min-width: 0; }
+.monaco-workbench.rb-workbench .rb-gitd-run-none { font-style: italic; }
 .monaco-workbench.rb-workbench .rb-gitd-tags { display: flex; flex-wrap: wrap; gap: 8px; }
 .monaco-workbench.rb-workbench .rb-gitd-tag { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 6px 0 12px; border-radius: 13px; background: var(--vscode-badge-background); color: var(--vscode-badge-foreground); white-space: nowrap; }
 .monaco-workbench.rb-workbench .rb-gitd-tag-drop { width: 16px; height: 16px; padding: 0; border: 0; background: none; color: inherit; font-size: 12px; cursor: default; opacity: .75; }

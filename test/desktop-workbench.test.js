@@ -11928,11 +11928,40 @@ test('VCS Operations Push opens Push Commits in both modes', async () => {
     await workbench.commands.executeCommand('rocketbrain.desktop.vcsOperationsPopup');
     const popup = descendants(workbench.root).find(item => item.attributes.get('aria-label') === 'VCS Operations');
     assert.ok(popup);
-    const push = descendants(popup).find(item => item.tag === 'button' && item.textContent === 'Push…');
+    const push = descendants(popup).find(item => item.tag === 'button' && item.attributes.get('aria-label') === 'Push…');
     assert.equal(push.disabled, false);
     push.click();
     await flush();
     assert.deepEqual(workbench.events.filter(([kind, id]) => kind === 'command' && id === 'rocketbrain.desktop.git'), [['command', 'rocketbrain.desktop.git', 'push']]);
+  }
+});
+
+test('VCS Operations of a Git project shows the Git group of IntelliJ IDEA and DataGrip with number keys', async () => {
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  for (const mode of ['intellij', 'datagrip']) {
+    const workbench = createWorkbench(mode, false, 1, [], { externalCommands: { 'rocketbrain.desktop.git': () => undefined, 'rocketbrain.localHistory.show': () => undefined } });
+    workbench.updateContext('gitOpenRepositoryCount', 1);
+    const open = async () => { await workbench.commands.executeCommand('rocketbrain.desktop.vcsOperationsPopup'); return descendants(workbench.root).find(item => item.attributes.get('aria-label') === 'VCS Operations'); };
+    let popup = await open();
+    const list = descendants(popup).find(item => item.attributes.get('role') === 'menu');
+    // Rows as number, label, shortcut and (off); separators as '-'.
+    const part = (item, name) => item.children.find(child => child.className.includes(name))?.textContent ?? '';
+    const rows = list.children.map(item => item.attributes.get('role') === 'separator' ? '-' : item.tag !== 'button' ? `[${item.textContent}]`
+      : [part(item, 'rb-git-operations-number'), part(item, 'rb-git-operations-label'), part(item, 'rb-git-operations-key'), item.disabled ? '(off)' : ''].filter(Boolean).join(' '));
+    assert.deepEqual(rows, ['[Git]', '1 Commit… Ctrl+K', '2 Commit File… (off)', '3 Rollback… Ctrl+Alt+Z (off)', '4 Show History (off)', '5 Annotate (off)', '6 Show Diff Ctrl+D (off)', '-',
+      '7 Branches… Ctrl+Shift+`', '8 Push… Ctrl+Shift+K', '9 Stash Changes…', '0 Unstash Changes… (off)', '-', 'Worktrees… (off)', ...mode === 'intellij' ? ['Add to VCS Ctrl+Alt+A (off)', 'Copy Branch Name (off)'] : [], '-',
+      'Show Local History…']);
+    // A number key runs its row; Escape closes.
+    const key = name => popup.listeners.get('keydown')({ key: name, preventDefault() {}, stopPropagation() {} });
+    key('9'); await flush();
+    assert.deepEqual(workbench.events.filter(([kind, id]) => kind === 'command' && id === 'rocketbrain.desktop.git').at(-1), ['command', 'rocketbrain.desktop.git', 'stash']);
+    assert.equal(descendants(workbench.root).some(item => item.attributes.get('aria-label') === 'VCS Operations'), false);
+    popup = await open(); key('2');
+    assert.ok(descendants(workbench.root).some(item => item.attributes.get('aria-label') === 'VCS Operations'), 'a number of a row that is off does nothing');
+    key('Escape');
+    assert.equal(descendants(workbench.root).some(item => item.attributes.get('aria-label') === 'VCS Operations'), false);
+    popup = await open(); descendants(popup).find(item => item.attributes.get('aria-label') === 'Show Local History…').click(); await flush();
+    assert.ok(workbench.events.some(([kind, id]) => kind === 'command' && id === 'rocketbrain.localHistory.show'));
   }
 });
 
@@ -11992,18 +12021,17 @@ test('VCS Operations cannot enable integration after its project folder closes',
   assert.equal(workbench.events.some(event => event[1] === 'rocketbrain.desktop.enableVersionControlIntegration'), false);
 });
 
-test('VCS Operations searches actions and routes existing Git actions to the active product', async () => {
+test('VCS Operations Commit in a Git project runs the commit of the active product', async () => {
   const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
   for (const mode of ['intellij', 'datagrip']) {
     const workbench = createWorkbench(mode);
     workbench.updateContext('gitOpenRepositoryCount', 1);
     await workbench.commands.executeCommand('rocketbrain.desktop.vcsOperationsPopup');
     const popup = descendants(workbench.root).find(item => item.attributes.get('aria-label') === 'VCS Operations');
-    const search = descendants(popup).find(item => item.attributes.get('aria-label') === 'Search VCS actions');
-    search.value = 'commit'; search.listeners.get('input')();
-    const commit = descendants(popup).find(item => item.tag === 'button' && item.textContent === 'Commit…');
+    // The Git group has no search field, as in the originals. Typing in the originals' popup was not tried.
+    assert.equal(descendants(popup).some(item => item.attributes.get('aria-label') === 'Search VCS actions'), false);
+    const commit = descendants(popup).find(item => item.tag === 'button' && item.attributes.get('aria-label') === 'Commit…');
     assert.equal(commit.disabled, false);
-    assert.equal(descendants(popup).some(item => item.textContent === 'Update Project…'), false);
     commit.click(); await flush();
     assert.equal(descendants(workbench.root).some(item => item.attributes.get('aria-label') === 'VCS Operations'), false);
     assert.ok(workbench.events.some(event => event[1] ===
