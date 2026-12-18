@@ -2089,11 +2089,14 @@ class RocketbrainWorkbench {
 			// DataGrip opens the same Structure tool window, below Files.
 			structureTool,
 			gitTool,
+			// DataGrip opens Hierarchy and Coverage on the right, where Files is (orig-dg/pages-0338).
+			hierarchyTool,
+			coverageTool,
 		];
 		this.databaseRunTool = this.toolWindow('Run', 'play', javaRunContainer, Parts.PANEL_PART, 'container');
 		this.toolActions = [...this.javaToolActions, ...this.databaseToolActions, ...this.javaSupplementaryActions,
 			...this.databaseSupplementaryActions.filter(action => action !== infrastructure && action !== bookmarksTool &&
-				action !== structureTool && action !== gitTool)];
+				action !== structureTool && action !== gitTool && action !== hierarchyTool && action !== coverageTool)];
 		this.javaTools = this.group('Java tool windows', 'rb-workbench-tool-group');
 		this.javaTools.append(...[javaTool('Project'), structureTool, bookmarksTool, javaTool('Commit')]
 			.map(action => this.button(action)));

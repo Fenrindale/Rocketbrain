@@ -29,10 +29,10 @@ test('the DataGrip Switcher lists its tool windows with mnemonic keys beside the
   assert.equal(title.textContent, 'Switcher');
   assert.equal(tools.attributes.get('aria-label'), 'Tool windows');
   assert.equal(files.attributes.get('aria-label'), 'Files');
-  // Opened with Ctrl held, the original shows no tool window shortcuts and no Recent Locations row.
+  // Opened with Ctrl held, the original shows no tool window shortcuts and no Recent Locations row. Coverage is on its list too.
   assert.deepEqual(tools.children.map(row => row.children.map(part => part.textContent ?? '').filter(Boolean).join(' ')), [
     '0 Terminal', '1 Database Explorer', '4 Files', '6 Problems', '7 Structure', '8 Database Output', '9 Version Control',
-    'B Bookmarks', 'N Notifications', 'T TODO']);
+    'B Bookmarks', 'C Coverage', 'N Notifications', 'T TODO']);
   assert.ok(switcher.classList.contains('rb-switcher-quick'));
   assert.deepEqual(files.children.map(row => row.attributes.get('aria-label')), ['console', 'people', 'observe.sql']);
   // The previous file is selected and the footer shows where it is.

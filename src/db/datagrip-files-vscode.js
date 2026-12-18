@@ -608,10 +608,11 @@ function registerDataGripFiles(context, vscode, { database, dbConnections, defau
     }
     return parent;
   }
+  // Scroll from Editor, as in DataGrip 2026.3: the Files tool window opens when it is closed and the file in the editor is chosen in it.
   async function selectOpenedFile() {
     const uri = vscode.window.activeTextEditor?.document.uri;
     const item = await openedFileItem(uri);
-    if (item && !disposed && view?.visible && uri?.toString() === vscode.window.activeTextEditor?.document.uri.toString()) {
+    if (item && !disposed && view && uri?.toString() === vscode.window.activeTextEditor?.document.uri.toString()) {
       await view.reveal(item, { focus: true, select: true, expand: false });
     }
   }
@@ -622,7 +623,7 @@ function registerDataGripFiles(context, vscode, { database, dbConnections, defau
   function publishOpenedFile() {
     const revision = ++openedFileRevision;
     const uri = vscode.window.activeTextEditor?.document.uri;
-    void openedFileItem(view?.visible ? uri : undefined).catch(() => undefined).then(item => {
+    void openedFileItem(uri).catch(() => undefined).then(item => {
       if (!disposed && revision === openedFileRevision)
         void vscode.commands.executeCommand('setContext', 'rocketbrain.dbFiles.canSelectOpenedFile', Boolean(item));
     });

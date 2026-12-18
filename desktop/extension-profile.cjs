@@ -121,9 +121,10 @@ function applyDesktopExtensionProfile(manifest) {
   // The workbench draws the Hierarchy window; outside the desktop app there is a tree of the editor's own.
   contributions.viewsContainers.secondarySidebar = [{ id: 'rocketbrain-hierarchy', title: 'Hierarchy', icon: 'media/rocketbrain.svg' },
     { id: 'rocketbrain-json-path', title: 'Evaluate JSONPath', icon: 'media/rocketbrain.svg' }, { id: 'rocketbrain-module-dependencies', title: 'Module Dependencies', icon: 'media/rocketbrain.svg' }, { id: 'rocketbrain-coverage', title: 'Coverage', icon: 'media/rocketbrain.svg' }];
-  contributions.views['rocketbrain-hierarchy'] = [{ id: 'rocketbrain.java.hierarchy', name: 'Hierarchy', when: 'rocketbrain.workspaceMode != datagrip' }];
+  // DataGrip opens both on the right too (orig-dg/pages-0338), empty until a hierarchy or a coverage report is asked for.
+  contributions.views['rocketbrain-hierarchy'] = [{ id: 'rocketbrain.java.hierarchy', name: 'Hierarchy' }];
   // It draws the coverage, and the programs that ran with it, too.
-  contributions.views['rocketbrain-coverage'] = [{ id: 'rocketbrain.java.coverage', name: 'Coverage', when: 'rocketbrain.workspaceMode != datagrip' }];
+  contributions.views['rocketbrain-coverage'] = [{ id: 'rocketbrain.java.coverage', name: 'Coverage' }];
   contributions.viewsContainers.panel = [...contributions.viewsContainers.panel.filter(item => !['rocketbrain-java-cover', 'rocketbrain-messages', 'rocketbrain-dependencies'].includes(item.id)), { id: 'rocketbrain-java-cover', title: 'Cover', icon: 'media/rocketbrain.svg' }, { id: 'rocketbrain-messages', title: 'Messages', icon: 'media/rocketbrain.svg' },
     { id: 'rocketbrain-dependencies', title: 'Dependency Viewer', icon: 'media/rocketbrain.svg' }];
   contributions.views['rocketbrain-json-path'] = [{ id: 'rocketbrain.jsonPath', name: 'Evaluate JSONPath', when: 'rocketbrain.workspaceMode != datagrip' }];

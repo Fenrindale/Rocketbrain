@@ -36,6 +36,9 @@ test('More Tool Windows drops DataGrip\'s tool window list below the button, wit
   assert.equal(row(menu, 'Agent Sessions').disabled, true);
   assert.equal(row(menu, 'Services').disabled, false);
   assert.equal(row(menu, 'Bookmarks').disabled, false, 'DataGrip opens Bookmarks from this list');
+  // DataGrip opens Hierarchy and Coverage on the right; Database Changes has no window yet.
+  for (const label of ['Hierarchy', 'Coverage']) assert.equal(row(menu, label).disabled, false, label);
+  assert.equal(row(menu, 'Database Changes').disabled, true);
   // The three tool windows in the bar show their pin; the others cannot be pinned yet.
   const pin = label => row(menu, label).children.at(-1);
   for (const label of ['Database Explorer', 'Database Output', 'Files']) assert.ok(pin(label).classList.contains('rb-pinned'), label);

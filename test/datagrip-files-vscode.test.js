@@ -124,6 +124,10 @@ test('Select Opened File reveals project files, scratches and SQL consoles throu
   await reveal(uri(source), 'directory');
   await reveal(await h.api.newScratch(), 'scratches');
   await reveal(await h.api.newConsole({ kind: 'consoleSource', profileId }), 'consoleSource');
+  // A closed Files tool window opens for it, as DataGrip's Scroll from Editor opens it.
+  h.vscode.view.visible = false;
+  await reveal(await h.api.newConsole({ kind: 'consoleSource', profileId }), 'consoleSource');
+  h.vscode.view.visible = true;
   const count = h.calls.revealed.length;
   h.vscode.window.activeTextEditor = { document: { uri: uri(path.join(h.root, 'outside.sql')) } };
   await select();
