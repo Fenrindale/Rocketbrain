@@ -3470,6 +3470,9 @@ test('Context menus follow the recorded IntelliJ IDEA and DataGrip editor, tab a
   const appearance = shown(row(gutter, 'Appearance').submenu);
   assert.equal(row(appearance, 'Show Line Numbers').command.id, 'rocketbrain.desktop.editor.lineNumbers');
   assert.equal(row(appearance, 'Show Indent Guides').command.id, 'rocketbrain.desktop.editor.indentGuides');
+  // Breadcrumbs places or hides the breadcrumbs of the editor's language (IntelliJ IDEA 2026.3, _local/qa-0349/observed.md).
+  assert.deepEqual(shown(row(appearance, 'Breadcrumbs').submenu).map(item => [title(item), item.command.id]),
+    [['Top', 'top'], ['Bottom', 'bottom'], ["Don't Show", 'hide']].map(([name, id]) => [name, `rocketbrain.desktop.editor.breadcrumbs.${id}`]));
   // The editor's own rows that run actions of the main menu.
   assert.equal(row(editor, 'Show Context Actions').command.id, 'editor.action.quickFix');
   const levels = shown(row(shown(row(editor, 'Folding').submenu), 'Expand to Level').submenu);

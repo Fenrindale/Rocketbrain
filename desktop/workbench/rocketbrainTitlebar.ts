@@ -17378,7 +17378,9 @@ class RocketbrainWorkbench {
 				item.textContent?.trim().toLocaleLowerCase() === options.search!.trim().toLocaleLowerCase());
 			if (heading) {
 				const found = this.element('span', 'rb-settings-found'); found.textContent = heading.textContent;
-				heading.replaceChildren(found); heading.scrollIntoView?.({ block: 'start' });
+				// The page moves only when the group is out of sight, and then not under the title band: the original showed Soft Wraps
+		// without moving the page (installed 0.347.0 hid the mark under the band).
+		heading.replaceChildren(found); heading.scrollIntoView?.({ block: 'nearest' });
 			}
 			initialSettingFocus = search;
 		}

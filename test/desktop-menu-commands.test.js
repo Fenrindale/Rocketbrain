@@ -88,11 +88,13 @@ async function connect(page, kind = 'run') {
     Object.assign(window, { calls: [], keys: {}, store, settings: {}, text: 'shape Sharp sha', version: 1 });
     tool?.addEventListener('click', event => { const tab = event.target.closest('[role=tab]'); if (event.target.matches('.codicon-close')) tab.remove(); else for (const other of tool.querySelectorAll('[role=tab]')) other.setAttribute('aria-selected', String(other === tab)); });
     const position = { lineNumber: 1, column: 16 }, uri = { toString: () => 'file:///a.txt' };
-    const model = { uri, getVersionId: () => version, getValue: () => text, getLineContent: () => text, getValueLength: () => text.length, mightContainRTL: () => false, pushStackElement() {}, pushEOL: kind => calls.push(`eol ${kind}`) };
+    const model = { uri, getLanguageId: () => 'java', getVersionId: () => version, getValue: () => text, getLineContent: () => text, getValueLength: () => text.length, mightContainRTL: () => false, pushStackElement() {}, pushEOL: kind => calls.push(`eol ${kind}`) };
     const editor = { getModel: () => model, getPosition: () => position, setPosition: at => Object.assign(position, at), getSelection: () => ({ isEmpty: () => true }), pushUndoStop() {}, updateOptions: look => { window.look = look; }, onDidChangeModel: event, onDidChangeModelContent: event, onDidDispose: event,
       executeEdits(_, [{ range, text: next }]) { text = text.slice(0, range.startColumn - 1) + next + text.slice(range.endColumn - 1); version++; } };
     const services = { IContextKeyService: { createKey(name, value) { keys[name] = value; return { get: () => keys[name], set(next) { keys[name] = next; } }; } },
-      IConfigurationService: { getValue: key => key === 'editor' ? { lineNumbers: 'on', glyphMargin: true, guides: { indentation: true }, fontSize: 13, lineHeight: 0 } : settings[key], updateValue(key, value) { settings[key] = value; }, onDidChangeConfiguration: event },
+      // A value of one language is kept as [language]key.
+      IConfigurationService: { getValue: (key, at) => key === 'editor' ? { lineNumbers: 'on', glyphMargin: true, guides: { indentation: true }, fontSize: 13, lineHeight: 0 } : settings[at?.overrideIdentifier ? `[${at.overrideIdentifier}]${key}` : key],
+        updateValue(key, value, at) { settings[at?.overrideIdentifier ? `[${at.overrideIdentifier}]${key}` : key] = value; }, onDidChangeConfiguration: event },
       IEditorService: { activeEditor: { resource: uri, isReadonly: () => false }, onDidActiveEditorChange: event }, IEditorGroupsService: { activeGroup: {} }, ITextFileService: { files: { get: () => ({ getEncoding: () => 'utf8', setEncoding: encoding => calls.push(encoding) }), onDidChangeEncoding: event, onDidChangeDirty: event } },
       ICodeEditorService: { getActiveCodeEditor: () => editor, getFocusedCodeEditor: () => null, listCodeEditors: () => [editor], onCodeEditorAdd: event }, IKeybindingService: { softDispatch: own => ({ commandId: { d: 'editor.action.duplicateSelection', e: 'rocketbrain.desktop.homeRecentFiles', s: 'editor.action.someEdit', ArrowLeft: 'cursorLeft' }[own.key] ?? null }), resolveKeyboardEvent: own => ({ getLabel: () => `Ctrl+${own.key.toUpperCase()}` }), lookupKeybinding: () => undefined }, ICommandService: { onDidExecuteCommand: event } };
     window.run = async (id, ...args) => rbCommands[id] ? rbCommands[id]({ get: name => services[name] }, ...args) : void calls.push([id, ...args].join(' '));
@@ -128,6 +130,18 @@ test('from the editor, Close Active Tab closes the chosen tab of the tool window
   await close(); assert.deepEqual(await names(), ['Tests']); assert.deepEqual(await page.evaluate(() => calls), ['hide tool']);
   await page.evaluate(() => { window.shown = false; }); assert.deepEqual(await state(), [false, false], 'with no tool window shown the row is off');
   await close(); assert.deepEqual(await page.evaluate(() => calls), ['hide tool']); assert.deepEqual(errors, []);
+});
+
+// Appearance > Breadcrumbs of the gutter (IntelliJ IDEA 2026.3, _local/qa-0349/observed.md).
+test('Breadcrumbs of the gutter places or hides the breadcrumbs of the active editor language, and checks the row in force', options, async t => {
+  const { page } = await open(t); await connect(page); const run = id => page.evaluate(id => window.run(`rocketbrain.desktop.editor.breadcrumbs.${id}`), id);
+  const state = () => page.evaluate(() => [keys['rocketbrain.view.breadcrumbs'], settings['[java]rocketbrain.editor.breadcrumbs'], settings['rocketbrain.editor.breadcrumbsPlacement'], settings['breadcrumbs.enabled']]);
+  await run('top'); assert.deepEqual(await state(), ['top', true, 'top', undefined]);
+  await run('bottom'); assert.deepEqual(await state(), ['bottom', true, 'bottom', undefined]);
+  await run('hide'); assert.deepEqual(await state(), ['off', undefined, 'bottom', undefined], 'the place stays for the next time');
+  // With Show breadcrumbs off for every language, choosing a place turns it on.
+  await page.evaluate(() => { settings['breadcrumbs.enabled'] = false; });
+  await run('top'); assert.deepEqual(await state(), ['top', true, 'top', true]);
 });
 
 test('the editor rows, words, Power Save Mode and the two windows of the Window and View menus', options, async t => {

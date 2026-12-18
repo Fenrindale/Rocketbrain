@@ -4054,6 +4054,8 @@
 .monaco-workbench.rb-workbench .rb-settings-section-heading {
 	margin: 20px 0 6px; font-size: 13px; font-weight: 600;
 }
+/* A group brought into sight by a search stops under the sticky title band (34 px) and its 11 px gap. */
+.monaco-workbench.rb-workbench .rb-settings-content-pane .rb-settings-section-heading { scroll-margin-top: 45px; }
 .monaco-workbench.rb-workbench .rb-settings-note,
 .monaco-workbench.rb-workbench .rb-settings-field-description,
 .monaco-workbench.rb-workbench .rb-settings-empty { color: var(--vscode-descriptionForeground); line-height: 1.4; }

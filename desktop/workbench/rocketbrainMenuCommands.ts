@@ -249,6 +249,29 @@ export function connectMenuCommands(host: MenuCommandsHost) {
 		on('rocketbrain.desktop.editor.indentGuides', 'Show Indent Guides', () => change(look => { look.guides = !context.guides.get(); }), 'editorIsOpen', 'rocketbrain.view.indentGuides');
 		on('rocketbrain.desktop.editor.increaseFont', 'Increase Font Size', () => change(look => { look.grown = Math.min(58, (look.grown ?? 0) + 1); }), 'editorIsOpen');
 		on('rocketbrain.desktop.editor.decreaseFont', 'Decrease Font Size', () => change(look => { look.grown = Math.max(-10, (look.grown ?? 0) - 1); }), 'editorIsOpen');
+		// Appearance > Breadcrumbs of the gutter works on the language of the active editor (IntelliJ IDEA 2026.3, _local/qa-0349/observed.md):
+		// Top and Bottom show its breadcrumbs at that place, Don't Show hides them, and the checked row says which is in force. The place is
+		// one for all languages, as on Editor > General > Breadcrumbs.
+		const crumbs = contexts.createKey<string>('rocketbrain.view.breadcrumbs', '');
+		const language = () => active()?.getModel()?.getLanguageId();
+		const readCrumbs = () => {
+			const id = language(), shown = id !== undefined && settings.getValue('breadcrumbs.enabled') !== false && settings.getValue('rocketbrain.editor.breadcrumbs', { overrideIdentifier: id }) === true;
+			crumbs.set(!id ? '' : !shown ? 'off' : settings.getValue('rocketbrain.editor.breadcrumbsPlacement') === 'top' ? 'top' : 'bottom');
+		};
+		const placeCrumbs = async (place: 'top' | 'bottom' | 'off') => {
+			const id = language(); if (!id) return;
+			if (place !== 'off') {
+				await settings.updateValue('rocketbrain.editor.breadcrumbsPlacement', place, ConfigurationTarget.USER);
+				// Show breadcrumbs of the Settings page is the switch over all languages; a place chosen here turns it on.
+				if (settings.getValue('breadcrumbs.enabled') === false) await settings.updateValue('breadcrumbs.enabled', true, ConfigurationTarget.USER);
+			}
+			// Hidden is the default, so Don't Show takes the language's own value away, as clearing its box on the Settings page does.
+			await settings.updateValue('rocketbrain.editor.breadcrumbs', place === 'off' ? undefined : true, { overrideIdentifier: id }, ConfigurationTarget.USER);
+			readCrumbs();
+		};
+		on('rocketbrain.desktop.editor.breadcrumbs.top', 'Top', () => placeCrumbs('top'), 'editorIsOpen', 'rocketbrain.view.breadcrumbs == top');
+		on('rocketbrain.desktop.editor.breadcrumbs.bottom', 'Bottom', () => placeCrumbs('bottom'), 'editorIsOpen', 'rocketbrain.view.breadcrumbs == bottom');
+		on('rocketbrain.desktop.editor.breadcrumbs.hide', "Don't Show", () => placeCrumbs('off'), 'editorIsOpen', 'rocketbrain.view.breadcrumbs == off');
 		on('rocketbrain.desktop.editor.resetFonts', 'Reset Font Size in All Editors', () => { EditorZoom.setZoomLevel(0); for (const look of looks.values()) delete look.grown; dress(); });
 
 		for (const level of [1, 2, 3, 4, 5]) {
@@ -276,11 +299,14 @@ export function connectMenuCommands(host: MenuCommandsHost) {
 		on('rocketbrain.desktop.file.addBom', 'Add BOM', () => writeBom('utf8bom'), 'rocketbrain.file.bom == no && !activeEditorIsReadonly');
 		on('rocketbrain.desktop.file.removeBom', 'Remove BOM', () => writeBom('utf8'), 'rocketbrain.file.bom == yes && !activeEditorIsReadonly');
 		drops.push(texts.files.onDidChangeEncoding(readBom));
-		const visited = () => { dress(); readBom(); };
+		const visited = () => { dress(); readBom(); readCrumbs(); };
 		// Show edited only of Recent Files: the files changed in this window, the last one first.
 		const touch = (resource: URI) => { const key = resource.toString(); touched.delete(key); touched.set(key, resource); if (touched.size > 100) touched.delete(touched.keys().next().value!); };
 		drops.push(texts.files.onDidChangeDirty(model => { if (model.isDirty()) touch(model.resource); }));
-		drops.push(editors.onDidActiveEditorChange(visited), settings.onDidChangeConfiguration(event => { if (event.affectsConfiguration('editor')) setTimeout(dress, 0); }));
+		drops.push(editors.onDidActiveEditorChange(visited), settings.onDidChangeConfiguration(event => {
+			if (event.affectsConfiguration('editor')) setTimeout(dress, 0);
+			if (['breadcrumbs.enabled', 'rocketbrain.editor.breadcrumbs', 'rocketbrain.editor.breadcrumbsPlacement'].some(key => event.affectsConfiguration(key))) readCrumbs();
+		}));
 
 		// ----- Text
 		const edit = (editor: ICodeEditor, range: { startLineNumber: number; startColumn: number; endLineNumber: number; endColumn: number }, text: string) => { editor.pushUndoStop(); editor.executeEdits('rocketbrain.menu', [{ range, text }]); editor.pushUndoStop(); };
