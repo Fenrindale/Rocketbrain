@@ -45,4 +45,13 @@ IntelliJ IDEA 2026.3의 시험 프로젝트에서 Git이 추적하고 내용이 
 
 ## 설치본 결과
 
-설치본 확인 전.
+설치한 0.373.0(커밋 a5bf9e1a)을 시험 저장소 qa-0364/work로 열어 확인했다.
+
+- Java 모드 Project 창에서 바뀐 first.sql의 Git ▸에는 Show Current Revision과 Rollback… Ctrl+Alt+Z가 켜져 있었다. Commit File…과 Add는 꺼져 있었다.
+- Show Current Revision을 누르자 창 가운데에 작은 창이 떠 파일 이름, 빈 줄, "Current version is <커밋 해시>.", "Modified by Solo", 날짜와 시각, 커밋 제목을 보였다.
+- 그 Git ▸의 Rollback…을 누르자 Rollback Changes 창이 Changes > work > first.sql을 모두 체크한 채로 떴고 아래에 "1 modified"가 있었다. Delete local copies of added files는 꺼져 있었다. Rollback을 누르자 first.sql이 커밋된 내용으로 돌아갔다.
+- 인덱스에 추가된 loose3.sql을 편집기에 열고 Ctrl+Alt+Z를 누르자 같은 창이 "1 added"로 떴고 Delete local copies of added files가 켜져 있었다. 그 상자를 비운 채 Rollback을 누르자 loose3.sql은 인덱스에서 빠지고 디스크에는 남았다.
+- side.sql을 바꾸고 Git ▸ Uncommitted Changes ▸ Rollback… Ctrl+Alt+Z를 누르자 side.sql 하나로 같은 창이 떴다. Escape로 닫았다.
+- 편집기가 추적하지 않는 파일일 때 VCS Operations의 Rollback…은 켜져 있었다(프로젝트에 바뀐 파일이 있어서).
+- 시험한 변경은 확인 뒤 되돌렸다.
+- 주 메뉴의 켜진 행은 Java 422개(꺼짐 104), Database 255개(꺼짐 64)다. 두 모드를 합친 켜진 행은 673개로, 원본 메뉴 행 841개의 80.0%다.
