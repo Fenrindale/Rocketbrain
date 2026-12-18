@@ -27,4 +27,10 @@
 
 ## 설치본 결과
 
-설치본 확인 전.
+설치한 0.367.0(커밋 09b674dc)을 원격이 있는 시험 저장소와 원격이 없는 저장소로 열어 확인했다.
+
+- Database 모드의 Git ▸ Merge…가 연 대화상자(440x130, 왼쪽 위 480,360)에서 -m을 고르자 왼쪽 위가 그대로인 채 높이가 266으로 자랐다. 메시지 칸은 높이 70이고 "Commit message:" 아래에 있다. 0.364.0에서 가운데를 기준으로 자라던 것과 한 줄 높이 칸이 고쳐졌다. Cancel로 닫았다.
+- Git ▸ Rebase…의 Base 칸에 m, a, i, n을 한 글자씩 치자 "main"이 들어가고 포커스가 칸에 남았다. "Rebase a branch other than the current one"을 고른 뒤 source branch 칸에 s, i, d, e를 치자 "side"가 들어가고 포커스가 남았다. 0.366.0의 결함이 고쳐졌다. Cancel로 닫았다.
+- Git ▸ Uncommitted Changes ▸ Stash Changes…의 Message 칸은 높이 58이다. Cancel로 닫았다.
+- 원격(origin)이 있는 저장소에서 두 모드의 Git ▸ Fetch가 켜져 있고, 원격이 없는 저장소에서는 두 모드 모두 꺼져 있었다.
+- 주 메뉴의 켜진 행은 Java 422개(꺼짐 104), Database 255개(꺼짐 64)다. 두 모드를 합친 켜진 행은 673개로, 원본 메뉴 행 841개의 80.0%다.
