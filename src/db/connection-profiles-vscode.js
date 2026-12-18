@@ -1338,6 +1338,12 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
   };
   // A row of Set Color gives its colour first and the row it was chosen on after it.
   command('rocketbrain.connections.setColor', async (color, item) => { await colors.set(colorTarget(item).profileId, color); });
+  // Custom opens "Set Custom Hue" at the hue the data source has, or at 0; the window colors it with the hue chosen there.
+  command('rocketbrain.connections.customColor', async item => {
+   const { profileId } = colorTarget(item), current = colors.get(profileId, manager.list().find(row => row.id === profileId)?.profile?.color);
+   const hue = /^hue:(\d{1,3})$/u.exec(current)?.[1];
+   await vscode.commands.executeCommand('rocketbrain.desktop.customHueDialog', { source: profileId, hue: hue ? Number(hue) : 0 });
+  });
   command('rocketbrain.connections.copyReference', item => {
    trusted();
    const id = item === undefined ? selectedSource() : item?.kind === 'profile' ? item.profileId : undefined;

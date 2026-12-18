@@ -172,6 +172,58 @@ export function showObjectRename(host: GitDialogHost, request: ObjectRenameReque
 	});
 }
 
+// Set Color > Custom of a data source: "Set Custom Hue" as DataGrip 2026.3 shows it (orig-dg/pages-0338/c5.png; _local/qa-0351/observed.md).
+// A slider over the hues from 0 to 360 with a mark every 10 and a number every 60, the Hue field, a preview of a folder, a data source
+// and a selected data source in that hue, and the Recent caption. OK and Apply give the hue to apply; Apply keeps the window open.
+export interface CustomHueRequest { hue: number; apply(hue: number): Promise<void> }
+export function showCustomHue(host: GitDialogHost, request: CustomHueRequest): Promise<{ hue: number } | undefined> {
+	const document = host.root.ownerDocument;
+	return gitDialog<{ hue: number }>(host, { title: 'Set Custom Hue', width: 540 }, (body, frame) => {
+		const start = Math.max(0, Math.min(360, Math.round(request.hue))) || 0;
+		body.classList.add('rb-dbd-hue');
+		const slider = gitPart(document, 'input', 'rb-dbd-hue-slider');
+		slider.type = 'range'; slider.min = '0'; slider.max = '360'; slider.step = '1'; slider.value = String(start); slider.setAttribute('aria-label', 'Hue');
+		const scale = gitPart(document, 'div', 'rb-dbd-hue-scale');
+		for (let mark = 0; mark <= 360; mark += 10) {
+			const tick = gitPart(document, 'span', mark % 60 ? 'rb-dbd-hue-tick' : 'rb-dbd-hue-tick rb-dbd-hue-major');
+			tick.style.left = `${mark / 3.6}%`;
+			if (mark % 60 === 0) tick.append(gitPart(document, 'span', 'rb-dbd-hue-number', String(mark)));
+			scale.append(tick);
+		}
+		const field = gitInput(document, String(start), 'Hue');
+		field.classList.add('rb-dbd-hue-field'); field.inputMode = 'numeric'; field.maxLength = 3;
+		const hueLine = gitPart(document, 'div', 'rb-dbd-hue-line');
+		hueLine.append(gitPart(document, 'span', '', 'Hue:'), field, gitPart(document, 'span', 'rb-dbd-hue-hint', 'Folder and data source colors are made from this hue.'));
+		const preview = gitPart(document, 'div', 'rb-dbd-hue-preview');
+		preview.setAttribute('aria-label', 'Preview');
+		const row = (icon: string, label: string, className: string) => {
+			const line = gitPart(document, 'div', `rb-dbd-hue-row ${className}`);
+			line.append(gitPart(document, 'span', `codicon codicon-${icon}`), gitPart(document, 'span', '', label));
+			return line;
+		};
+		preview.append(row('folder', 'Folder', 'rb-dbd-hue-folder'), row('database', 'Data Source', 'rb-dbd-hue-source'), row('database', 'Selected Data Source', 'rb-dbd-hue-selected'));
+		const apply = gitPart(document, 'button', 'rb-dialog-button', 'Apply');
+		apply.type = 'button'; frame.accept.after(apply);
+		let applied = start, busy = false;
+		const read = () => /^\d{1,3}$/u.test(field.value.trim()) && Number(field.value) <= 360 ? Number(field.value) : undefined;
+		const show = (hue: number | undefined) => {
+			if (hue !== undefined) { body.style.setProperty('--rb-custom-hue', String(hue)); slider.value = String(hue); }
+			frame.accept.disabled = hue === undefined; apply.disabled = busy || hue === undefined || hue === applied;
+		};
+		slider.addEventListener('input', () => { field.value = slider.value; show(Number(slider.value)); });
+		field.addEventListener('input', () => show(read()));
+		apply.addEventListener('click', () => {
+			const hue = read(); if (hue === undefined || busy) return;
+			busy = true; show(hue);
+			void request.apply(hue).then(() => { applied = hue; frame.say(undefined); }, error => frame.say(error instanceof Error ? error.message : String(error)))
+				.finally(() => { busy = false; show(read()); });
+		});
+		show(start);
+		body.append(slider, scale, hueLine, gitPart(document, 'div', 'rb-dbd-hue-caption', 'Preview:'), preview, gitPart(document, 'div', 'rb-dbd-hue-caption', 'Recent:'), gitPart(document, 'div', 'rb-dbd-hue-recent'));
+		return { focus: slider, read: () => { const hue = read(); return hue === undefined ? undefined : { hue }; } };
+	});
+}
+
 export function connectDatabaseDialogs(workbench: DatabaseDialogsWorkbench): void {
 	const { dialogs } = workbench, text = (value: unknown) => typeof value === 'string' ? value : undefined;
 	const host: GitDialogHost = { root: dialogs.root, get closeDialog() { return dialogs.closeDialog; }, set closeDialog(value) { dialogs.closeDialog = value; }, focusBack: dialogs.focusBack, menu: () => undefined,
@@ -212,6 +264,16 @@ export function connectDatabaseDialogs(workbench: DatabaseDialogsWorkbench): voi
 			if (text(answer.error)) throw Error(text(answer.error));
 			return text(answer.text) ?? '';
 		});
+	});
+	// Set Color > Custom: `source` is the data source to color. OK colors it unless Apply already gave it the same hue.
+	workbench.command('rocketbrain.desktop.customHueDialog', async request => {
+		const { hue, source } = record(request);
+		if (dialogs.closeDialog || !text(source)) return undefined;
+		const color = (value: number) => workbench.run('rocketbrain.connections.setColor', `hue:${value}`, { kind: 'profile', profileId: text(source) });
+		let last: number | undefined;
+		const chosen = await showCustomHue(host, { hue: typeof hue === 'number' ? hue : 0, apply: async value => { await color(value); last = value; } });
+		if (chosen && chosen.hue !== last) await color(chosen.hue);
+		return chosen;
 	});
 	task('newDriver', () => open({ section: 'Drivers', addDriver: true }));
 	task('dataSourceTemplates', () => open({ section: 'Data Source Templates' }));

@@ -158,3 +158,48 @@ test('Rename writes its statements while the name is typed', { skip: runtime.ski
   assert.deepEqual(await page.evaluate(() => answer), { name: 'box' });
   assert.deepEqual(await page.evaluate(() => ran.map(call => call[1])), ['box'.slice(0, 1), 'bo', 'box', 'boxes', 'box']);
 });
+
+// Set Color > Custom of a data source (_local/qa-0351/observed.md, orig-dg/pages-0338/c5.png).
+test('Set Custom Hue moves the hue by the slider or the field, and OK or Apply colors the data source', { skip: runtime.skip }, async t => {
+  const { page, dialog, ran, shot } = await open(t);
+  const ask = hue => page.evaluate(value => { window.answer = 'open'; void commands.customHueDialog({ source: 'sqlite-profile:s2', hue: value }).then(given => { window.answer = given; }); }, hue);
+  await ask(0); await dialog.waitFor();
+  assert.equal(await dialog.locator('.rb-dialog-title').textContent(), 'Set Custom Hue');
+  assert.equal(Math.round((await dialog.boundingBox()).width), 540);
+  assert.deepEqual(await dialog.locator('.rb-dbd-hue-number').allTextContents(), ['0', '60', '120', '180', '240', '300', '360']);
+  assert.equal(await dialog.locator('.rb-dbd-hue-tick').count(), 37, 'a mark every 10');
+  assert.equal(await dialog.locator('.rb-dbd-hue-field').inputValue(), '0');
+  assert.deepEqual(await dialog.locator('.rb-dbd-hue-caption').allTextContents(), ['Preview:', 'Recent:']);
+  assert.deepEqual(await dialog.locator('.rb-dbd-hue-row').allTextContents(), ['Folder', 'Data Source', 'Selected Data Source']);
+  assert.deepEqual(await dialog.locator('.rb-dialog-actions button').allTextContents(), ['OK', 'Apply', 'Cancel']);
+  const apply = dialog.locator('button', { hasText: 'Apply' });
+  assert.equal(await apply.isDisabled(), true, 'Apply waits for a new hue');
+  assert.equal(await page.evaluate(() => document.activeElement.className), 'rb-dbd-hue-slider');
+  // The slider and the field follow each other, and the preview takes the hue.
+  for (let step = 0; step < 10; step++) await page.keyboard.press('ArrowRight');
+  assert.equal(await dialog.locator('.rb-dbd-hue-field').inputValue(), '10');
+  await dialog.locator('.rb-dbd-hue-field').fill('210');
+  assert.equal(await dialog.locator('.rb-dbd-hue-slider').inputValue(), '210');
+  assert.equal(await dialog.locator('.rb-dbd-hue').evaluate(body => body.style.getPropertyValue('--rb-custom-hue')), '210');
+  assert.notEqual(await dialog.locator('.rb-dbd-hue-source').evaluate(row => getComputedStyle(row).backgroundColor), 'rgba(0, 0, 0, 0)');
+  await shot('custom-hue');
+  await dialog.locator('.rb-dbd-hue-field').fill('400');
+  assert.deepEqual([await dialog.locator('.rb-dialog-primary').isDisabled(), await apply.isDisabled()], [true, true], 'a hue past 360 is no hue');
+  await dialog.locator('.rb-dbd-hue-field').fill('210');
+  await apply.click();
+  await page.waitForFunction(() => ran.length === 1);
+  assert.equal(await dialog.isVisible(), true, 'Apply leaves the window open');
+  assert.equal(await apply.isDisabled(), true);
+  // OK with the hue Apply gave colors nothing again.
+  await dialog.locator('.rb-dialog-primary').click(); await dialog.waitFor({ state: 'detached' });
+  assert.deepEqual(await page.evaluate(() => window.answer), { hue: 210 });
+  assert.deepEqual(await ran(), [['rocketbrain.connections.setColor', 'hue:210', { kind: 'profile', profileId: 'sqlite-profile:s2' }]]);
+  // It opens at the hue the data source has; OK gives a new one, and Cancel gives none.
+  await ask(120); await dialog.waitFor();
+  assert.equal(await dialog.locator('.rb-dbd-hue-field').inputValue(), '120');
+  await dialog.locator('.rb-dbd-hue-field').fill('45'); await page.keyboard.press('Enter'); await dialog.waitFor({ state: 'detached' });
+  assert.deepEqual((await ran()).at(-1), ['rocketbrain.connections.setColor', 'hue:45', { kind: 'profile', profileId: 'sqlite-profile:s2' }]);
+  await ask(45); await dialog.waitFor(); await page.keyboard.press('Escape'); await dialog.waitFor({ state: 'detached' });
+  assert.equal(await page.evaluate(() => window.answer), undefined);
+  assert.equal((await ran()).length, 2);
+});

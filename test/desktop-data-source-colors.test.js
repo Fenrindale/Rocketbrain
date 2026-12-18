@@ -74,7 +74,9 @@ test('Set Color rows run the color of the row\'s data source and mark the one it
   assert.deepEqual(ran.map(([id, color]) => [id, color]), ['none', ...COLORS].map(color => ['rocketbrain.connections.setColor', color]));
   assert.deepEqual(ran[1][2], { kind: 'sqlite-profile' }, 'the row the menu was opened on comes after the color');
   const disabled = item => item.command.precondition?.evaluate({ getValue: () => undefined }) === false;
-  assert.deepEqual(setColor().slice(9).map(disabled), [true, true, true, false]);
+  assert.deepEqual(setColor().slice(9).map(disabled), [false, true, true, false]);
+  // Custom runs the command of the extension with the row the menu was opened on, which opens Set Custom Hue.
+  assert.equal(setColor()[9].command.id, 'rocketbrain.connections.customColor');
   assert.deepEqual(setColor().at(-1).command.id.startsWith('rocketbrain.mainMenu.invoke.rocketbrain.desktop.settingsDialog.'), true);
 
   send({ colors: { s1: 'blue' }, rows: { '1/sqlite-profile:S1': 's1', '1/sqlite-profile:S2': 's2' }, resources: {} });
@@ -150,4 +152,35 @@ test('a colored row and toolbar take the shade and a console tab a fainter one',
   assert.equal(read.row, 'rgb(37, 50, 77)'); assert.equal(read.toolbar, 'rgb(37, 50, 77)');
   assert.equal(read.chosen, 'rgb(40, 60, 110)', 'a selected row keeps the selection color');
   assert.match(read.tab, /0\.55\)$/u);
+});
+
+test('Set Color and Custom of the extension color the row\'s data source, and Custom opens at the hue it has', async () => {
+  const { registerConnectionProfiles } = require('../src/db/connection-profiles-vscode');
+  const disposed = { dispose() {} }, id = '11111111-1111-4111-8111-111111111111';
+  const state = new Map([['rocketbrain.database.profiles.v1', [{ profile: { id, name: 'Shop', group: '', color: 'none', host: '127.0.0.1', port: 3306, user: 'dev', database: 'shop', tls: { mode: 'disabled' }, ssh: null }, revision: 1, rememberPassword: false }]]]);
+  const commands = new Map(), asked = [];
+  const vscode = { workspace: { isTrusted: true }, ViewColumn: { Active: 1 }, EventEmitter: class { event = () => disposed; fire() {} dispose() {} }, TreeItemCollapsibleState: { None: 0, Collapsed: 1 },
+    commands: { registerCommand(command, action) { commands.set(command, action); return disposed; },
+      executeCommand(command, ...args) {
+        if (command === 'rocketbrain.desktop.customHueDialog') { asked.push(args[0]); return undefined; }
+        return command === 'setContext' ? undefined : commands.get(command)?.(...args);
+      } },
+    window: { createTreeView: () => ({ onDidChangeActiveItem: () => disposed, onDidChangeVisibility: () => disposed, dispose() {} }), showErrorMessage: message => assert.fail(message) } };
+  const context = { subscriptions: [], workspaceState: { get: (key, fallback) => state.get(key) ?? fallback, async update(key, value) { state.set(key, structuredClone(value)); } }, secrets: { async get() {}, async store() {}, async delete() {} } };
+  const database = { connectMysql() {}, disconnectMysql() {}, activeConnectionProfile: () => null, onDidChangeDatabase: () => disposed, selectedDatabaseExplorerItem: () => undefined };
+  const api = registerConnectionProfiles(context, vscode, { database, desktop: true, getMode: () => 'datagrip' });
+  try {
+    const row = { kind: 'profile', id: `profile:${id}`, profileId: id };
+    await vscode.commands.executeCommand('rocketbrain.connections.customColor', row);
+    assert.deepEqual(asked.at(-1), { source: id, hue: 0 }, 'a data source with no hue starts at 0');
+    await vscode.commands.executeCommand('rocketbrain.connections.setColor', 'hue:200', row);
+    assert.deepEqual(state.get(STORAGE_KEY), { [id]: 'hue:200' });
+    await vscode.commands.executeCommand('rocketbrain.connections.customColor', row);
+    assert.deepEqual(asked.at(-1), { source: id, hue: 200 });
+    await vscode.commands.executeCommand('rocketbrain.connections.setColor', 'blue', row);
+    await vscode.commands.executeCommand('rocketbrain.connections.customColor', row);
+    assert.deepEqual(asked.at(-1), { source: id, hue: 0 }, 'a named color is no hue');
+    // A row below a data source is no data source to color.
+    await assert.rejects(Promise.resolve().then(() => vscode.commands.executeCommand('rocketbrain.connections.customColor', { kind: 'profile', profileId: id, parent: { profileId: id } })), /data source/u);
+  } finally { await api.dispose(); }
 });
