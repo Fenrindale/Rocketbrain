@@ -36,4 +36,12 @@
 
 ## 설치본 결과
 
-설치본 확인 전.
+설치한 0.362.0(커밋 d0c1f410)에서 내 시험 프로젝트로 확인했다.
+
+- Java 모드에서 Shape.java, Level.java, Figure.java, Calc.java 탭을 열었다. 첫 탭 메뉴에는 Close Tabs to the Left가 없고 Close Tabs to the Right, Split and Move Right, Split and Move Down, Reopen Closed Tab이 있었다.
+- 둘째 탭 Level.java의 Close Tabs to the Left가 Shape.java를 닫았다. 가운데 탭 Figure.java의 Close Tabs to the Right가 Calc.java를 닫았다. 마지막 탭이 된 Figure.java의 메뉴에는 Close Tabs to the Right가 없었다.
+- Figure.java의 Split and Move Right가 그 탭을 오른쪽 새 분할로 옮겼다. 탭이 하나뿐인 그 분할의 메뉴에서는 Close Other Tabs가 꺼져 있고 Close Tabs to the Left와 Right, 두 Split and Move 행이 없었다.
+- 그 메뉴의 Reopen Closed Tab이 마지막에 닫은 Calc.java를 다시 열었다. Calc.java의 Split and Move Down이 그 탭을 아래 새 분할로 옮겼다.
+- Git 저장소인 시험 프로젝트를 Database 모드로 열고 커밋한 파일 셋을 탭으로 열었다. 하나는 디스크에서 바꾸었다. 탭 메뉴에 Close Unmodified Tabs가 있었고, 누르니 바꾸지 않은 두 탭을 닫고 바꾼 탭만 남겼다.
+- 원본과 다른 점: 두 모드의 탭 메뉴에서 Split Down이 꺼져 있다. 0.362.0 전부터 있던 문제다. Code OSS가 분할 방향 설정에 따라 숨기는 같은 이름의 행을 집어 쓴 탓이다. 0.363.0에서 고친다.
+- 주 메뉴의 켜진 행은 Java 422개(꺼짐 104), Database 255개(꺼짐 64)다. 두 모드를 합친 켜진 행은 673개로, 원본 메뉴 행 841개의 80.0%다.
