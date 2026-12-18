@@ -32,7 +32,8 @@ async function host(t, { mode = 'java', trusted = true } = {}) {
     await fs.mkdir(path.dirname(at(file)), { recursive: true }); await fs.writeFile(at(file), text);
   }
   const steps = [], asked = [], refusals = [], requests = [], commands = new Map(), opened = [], revealed = [], closed = [], answers = new Map(), ran = [], copied = [], guard = createMoveGuard();
-  let clipboard = { files: [], cut: false }, refreshed = 0, covered;
+  let clipboard = { files: [], cut: false }, refreshed = 0, covered, filesRefreshed = 0;
+  const files = { selected: undefined };
   class Range { constructor(a, b, c, d) { this.start = { line: a, character: b }; this.end = { line: c, character: d }; } }
   class WorkspaceEdit { constructor() { this.texts = []; this.files = []; }
     set(file, edits) { this.texts.push([file, edits]); }
@@ -78,10 +79,10 @@ async function host(t, { mode = 'java', trusted = true } = {}) {
     }
   };
   const row = file => ({ resourceUri: uri(at(file)), contextValue: path.extname(file) ? FILE : DIRECTORY }), projectView = { selection: [], activeItem: undefined };
-  const api = registerProjectFiles({ subscriptions: [] }, vscode, { projectView, getMode: () => mode, project: { availableSourceRoots: async () => [uri(at('src')), uri(at('test'))], refresh() { refreshed++; } },
+  const api = registerProjectFiles({ subscriptions: [] }, vscode, { projectView, getMode: () => mode, filesSelection: () => files.selected, refreshFiles() { filesRefreshed++; }, project: { availableSourceRoots: async () => [uri(at('src')), uri(at('test'))], refresh() { refreshed++; } },
     java: { projectFiles: { guard, async request(method, params) { requests.push([method, params]); return answers.get(method)?.(params); } } } });
   t.after(() => api.dispose());
-  return { vscode, root, at, row, steps, asked, refusals, requests, answers, opened, revealed, closed, ran, copied, projectView, refreshed: () => refreshed, covered: () => covered, clipboard: () => clipboard,
+  return { files, filesRefreshed: () => filesRefreshed, vscode, root, at, row, steps, asked, refusals, requests, answers, opened, revealed, closed, ran, copied, projectView, refreshed: () => refreshed, covered: () => covered, clipboard: () => clipboard,
     run: (name, item, items) => commands.get('rocketbrain.project.' + name)(item, items), read: file => fs.readFile(at(file), 'utf8'), link: file => pathToFileURL(at(file)).href };
 }
 const ok = (more = {}) => request => ({ action: 'ok', checks: [], ...request.folder && { folder: request.folder.value }, ...request.package && { package: request.package.value }, ...request.name && { name: request.name.value }, ...more });
@@ -279,10 +280,29 @@ test('the Copy window of the editor knows the line of the caret, the repository 
   assert.equal(view.asked.length, 4, 'a document without a file has no path');
 });
 
-test('nothing changes in Database mode or in a project that is not trusted', async t => {
+test('the Files window of the Database mode works on the same files, which are only files there', async t => {
   const database = await host(t, { mode: 'database' }), untrusted = await host(t, { trusted: false });
-  for (const name of ['rename', 'delete', 'moveSelected', 'copySelected', 'cutFiles', 'pasteFiles', 'copyPathReference']) await database.run(name, database.row('src/demo/Calc.java'));
-  assert.deepEqual([database.asked, database.refusals], [[], []]);
+  const shown = file => ({ resourceUri: database.row(file).resourceUri, contextValue: path.extname(file) ? 'rocketbrain.dbFiles.file' : 'rocketbrain.dbFiles.directory' });
+  // The row chosen in Files: a Java class is renamed as a file, without the Java engine.
+  database.files.selected = shown('src/demo/Calc.java');
+  database.steps.push(ok({ name: 'Sum.java' }));
+  await database.run('rename');
+  assert.deepEqual([database.asked[0].name, await exists(database.at('src/demo/Sum.java')), await database.read('src/demo/Sum.java'), database.requests], [{ value: 'Calc.java', stem: 4 }, true, CALC, []]);
+  // A directory goes with what is in it; the folder of the project itself is not a row of it.
+  database.steps.push(ok());
+  await database.run('delete', shown('docs'));
+  assert.equal(await exists(database.at('docs')), false);
+  await database.run('delete', { resourceUri: database.row('').resourceUri, contextValue: 'rocketbrain.dbFiles.projectRoot' });
+  assert.equal(database.asked.length, 2);
+  // Cut and Paste move a file to the directory chosen in Files; Open In and Reload from Disk work on the row as well.
+  await database.run('cutFiles', shown('src/demo/notes.txt'));
+  database.steps.push(ok());
+  await database.run('pasteFiles', shown('src/app'));
+  assert.deepEqual([await exists(database.at('src/app/notes.txt')), await exists(database.at('src/demo/notes.txt'))], [true, false]);
+  await database.run('openInTerminal', shown('src/app/Main.java'));
+  assert.deepEqual(database.ran.at(-1), ['workbench.action.terminal.newWithCwd', path.join('src', 'app')]);
+  await database.run('reloadFromDisk');
+  assert.deepEqual([database.refreshed() > 0, database.filesRefreshed()], [true, 1]);
   await untrusted.run('delete', untrusted.row('src/demo/Calc.java'));
   assert.deepEqual([untrusted.asked.length, untrusted.refusals.length], [0, 1]);
 });

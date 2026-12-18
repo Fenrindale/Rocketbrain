@@ -67,7 +67,8 @@ function rowsOf(family: TreeFamily, place: TreePlace, sources: readonly MainMenu
 	const save = row("Export with 'mariadb-dump'…"), one = counted('Export Data to File', 'Export Data to Files', undefined, 'exportData'), many = row('Export Data to Files', undefined, 'exportData');
 	const moved: MainMenuSpecRow[] = place === 'schema' ? [load, dump, ...mysql ? ['-' as const, save, row("Restore with 'mysql'…")] : []] : place === 'tables' || place === 'views' && !mysql ? [many, load] : place === 'views' ? [row('Export Data to File', undefined, 'exportData'), load] : place === 'routines' ? [load]
 		: data ? [...one, ...place === 'table' ? [load] : [], ...copy, dump, ...mysql ? ['-' as const, save] : []] : partFolders.has(place) ? [load, ...copy] : [dump];
-	const diagram = place === 'schema' || inTable && !part && !folder || place === 'view' ? (id: string) => only(id) : () => undefined;
+	// A diagram is drawn for the data sources of every engine (docs/desktop-03450-show-diagram-every-source.md).
+	const diagram = place === 'schema' || inTable && !part && !folder || place === 'view' ? (id: string) => id : () => undefined;
 	const drops = mysql || /^(?:table|view|trigger)s?$|^index/u.test(place);
 
 	return [create, ...modifies ? [row(`Modify ${modifies}…`, 'Ctrl+F6', data || part ? 'modify' : undefined, `${free} && ${told}`)] : [],

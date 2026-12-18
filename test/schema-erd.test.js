@@ -236,10 +236,13 @@ test('Show Diagram reads another data source, and the SQL editor shows the table
   const whole = await commands.get('rocketbrain.schema.diagram')({ kind: 'sqlite-profile', sourceId: 'lite-1' });
   assert.deepEqual([whole.diagram.focus, whole.diagram.nodes.map(node => node.name), panels[0].title], [null, ['crate', 'shelf', 'spot'], 'second.sqlite']);
   const table = await commands.get('rocketbrain.schema.diagram')({ kind: 'sqlite-object', objectTarget: { object: { name: 'CRATE', kind: 'table' } }, parent: { sourceId: 'lite-1' } });
-  assert.deepEqual([table.diagram.focus, panels[0].title], ['crate', 'crate']);
+  // DataGrip opens a tab for each subject; showing a subject again brings its tab forward.
+  assert.deepEqual([table.diagram.focus, panels.map(panel => panel.title)], ['crate', ['second.sqlite', 'crate']]);
+  assert.equal((await commands.get('rocketbrain.schema.diagram')({ kind: 'sqlite-object', objectTarget: { object: { name: 'crate', kind: 'table' } }, parent: { sourceId: 'lite-1' } })).token, table.token);
+  assert.deepEqual([panels.length, panels[1].revealed], [2, 1]);
   // A change of the connected MySQL or MariaDB catalog leaves it alone; its table opens in the data source.
   onCatalog({ epoch: 2 });
-  await panels[0].receive({ type: 'openTable', token: table.token, name: 'shelf' }, panels[0]);
+  await panels[1].receive({ type: 'openTable', token: table.token, name: 'shelf' });
   assert.deepEqual(opened.at(-1), ['lite-1', 'shelf', 'main']);
   await tools.saveLayout(table.token, table.layout);
 
@@ -259,6 +262,40 @@ test('Show Diagram reads another data source, and the SQL editor shows the table
   source.active = () => false;
   await commands.get('rocketbrain.schema.diagram')({ kind: 'sqlite-profile', sourceId: 'lite-1' });
   assert.match(errors.at(-1), /Connect second.sqlite in Database Explorer/);
+  await tools.dispose();
+});
+
+test('each diagram of the connected catalog keeps its own tab, goes stale with the catalog and comes back when it is refreshed', async () => {
+  const panels = [], stored = new Map();
+  let onCatalog;
+  const database = { catalogSnapshot: () => diagramCatalog, activeConnectionProfile: () => ({ id: 'profile-1', host: 'private.example', database: 'example', port: 3306 }),
+    onDidChangeDatabase(callback) { onCatalog = callback; return { dispose() {} }; }, async refreshSchema() { onCatalog({ epoch: 3 }); } };
+  const vscode = { workspace: { isTrusted: true, workspaceFolders: [{}] }, ViewColumn: { One: 1 }, commands: { registerCommand: () => ({ dispose() {} }) },
+    window: { createWebviewPanel(type, title) {
+      const panel = { title, sent: [], webview: { onDidReceiveMessage(callback) { panel.receive = callback; return { dispose() {} }; }, postMessage(message) { panel.sent.push(message); } },
+        onDidDispose(callback) { panel.onDispose = callback; return { dispose() {} }; }, reveal() {}, dispose() { panel.onDispose?.(); } };
+      panels.push(panel); return panel;
+    } } };
+  const tools = registerSchemaDiagrams({ workspaceState: { get: (key, fallback) => stored.get(key) ?? fallback, async update(key, value) { stored.set(key, value); } } }, vscode, { database });
+  onCatalog({ epoch: 2 });
+  const whole = await tools.openDiagram(), table = await tools.openDiagram({ focus: 'parent' });
+  assert.deepEqual(panels.map(panel => panel.title), ['example', 'parent']);
+  assert.notEqual(whole.token, table.token);
+  await panels[0].receive({ type: 'ready' }); await panels[1].receive({ type: 'ready' });
+  assert.deepEqual(panels.map(panel => panel.sent.at(-1).diagram.focus), [null, 'parent']);
+  onCatalog({ epoch: 3 });
+  assert.deepEqual(panels.map(panel => panel.sent.at(-1).type), ['stale', 'stale']);
+  await assert.rejects(tools.saveLayout(table.token, table.layout), /catalog changed/);
+  // Refresh in one tab reads the catalog again for both, each with its own subject.
+  await panels[0].receive({ type: 'refresh', token: whole.token });
+  assert.equal(panels[0].sent.at(-1).type, 'stale');
+  const again = await tools.openDiagram();
+  await panels[0].receive({ type: 'refresh', token: again.token });
+  assert.deepEqual(panels.map(panel => [panel.sent.at(-1).type, panel.sent.at(-1).diagram?.focus]), [['diagram', null], ['diagram', 'parent']]);
+  assert.equal(panels.length, 2);
+  panels[1].dispose();
+  await tools.openDiagram({ focus: 'parent' });
+  assert.deepEqual([panels.length, panels[2].title], [3, 'parent']);
   await tools.dispose();
 });
 

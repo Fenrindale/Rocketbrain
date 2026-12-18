@@ -40,3 +40,11 @@ test('each menu stands at its own rows of the tree', () => {
     }
   }
 });
+
+test('Show Diagram is on for the schemas, tables and views of every engine', () => {
+  for (const place of ['mysql.schema', 'mysql.table', 'mysql.view', 'sqlite.schema', 'sqlite.table', 'sqlite.view']) {
+    const rows = menus.get(place).items.find(item => item.t === 'Diagrams').s;
+    assert.deepEqual(rows.map(row => row.c), ['rocketbrain.db.tree.diagram', 'rocketbrain.db.tree.diagramPopup'], place);
+  }
+  for (const place of ['sqlite.column', 'sqlite.tables']) assert.deepEqual(menus.get(place).items.find(item => item.t === 'Diagrams').s.map(row => row.c), [undefined, undefined], place);
+});

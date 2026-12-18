@@ -315,7 +315,8 @@ async function activate(context) {
     { ...database.projectTree(), getMode: () => workspaceMode === 'datagrip' ? 'database' : 'java', filesSelection: dataGripFiles.selectedItem,
       copyrightHeader: javaUtilities.defaultCopyrightHeader, refreshFiles: dataGripFiles.refresh }));
   if (desktop && database.projectTree?.()) context.subscriptions.push(require('./project-files-vscode').registerProjectFiles(context, vscode,
-    { ...database.projectTree(), java, getMode: () => workspaceMode === 'datagrip' ? 'database' : 'java' }));
+    { ...database.projectTree(), java, getMode: () => workspaceMode === 'datagrip' ? 'database' : 'java', filesSelection: dataGripFiles.selectedItem,
+      refreshFiles: dataGripFiles.refresh }));
   if (desktop && database.projectTree?.()) require('./find-in-files-vscode').registerFindInFiles(context, vscode,
     { ...database.projectTree(), fileScopes: fileScopes(), specialRoots: dataGripFiles.specialRoots, filesSelection: dataGripFiles.selectedItem,
       getMode: () => workspaceMode === 'datagrip' ? 'database' : 'java' });

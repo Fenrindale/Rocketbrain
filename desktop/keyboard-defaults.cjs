@@ -151,6 +151,9 @@ const newBindings = [
   ...['directorySelected', 'fileSelected'].flatMap(selected => [['shift+f6', 'rename'], ['delete', 'delete'], ['f6', 'moveSelected'], ['f5', 'copySelected'],
     ['ctrl+x', 'cutFiles'], ['ctrl+c', 'copyFiles'], ['ctrl+v', 'pasteFiles'], ['ctrl+alt+f12', 'openPathPopup']]
     .map(([key, command]) => [key, 'rocketbrain.project.' + command, `${javaProjectTree} && rocketbrain.project.${selected} && isWorkspaceTrusted`])),
+  // The same files and directories in the Files window of the Database mode. F5 there is Copy File… of the Files window.
+  ...[['shift+f6', 'rename'], ['delete', 'delete'], ['f6', 'moveSelected'], ['ctrl+x', 'cutFiles'], ['ctrl+c', 'copyFiles'], ['ctrl+v', 'pasteFiles'], ['ctrl+alt+f12', 'openPathPopup']]
+    .map(([key, command]) => [key, 'rocketbrain.project.' + command, databaseWorkspace + ' && focusedView == rocketbrain.dbFiles && listFocus && !inputFocus && rocketbrain.dbFiles.fileSelected && isWorkspaceTrusted']),
   ['shift+f6', 'rocketbrain.project.renameSpecialConsole', javaProjectTree + ' && rocketbrain.project.specialConsoleSelected && isWorkspaceTrusted'],
   ['delete', 'rocketbrain.project.deleteSpecialConsole', javaProjectTree + ' && rocketbrain.project.specialConsoleSelected && isWorkspaceTrusted'],
   ['delete', 'rocketbrain.java.gradle.unlinkProject',

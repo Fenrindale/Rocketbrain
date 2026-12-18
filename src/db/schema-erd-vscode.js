@@ -30,7 +30,10 @@ function parseDiagramPng(value) {
 }
 
 function registerSchemaDiagrams(context, vscode, { database, live = () => undefined }) {
-  let frame, panel, epoch, generation = 0, disposed = false, pending, refreshing = false;
+  let epoch, generation = 0, disposed = false, pending, refreshing = false;
+  // One editor tab for each subject, a table or a whole data source, as in DataGrip 2026.3 (_local/qa-0344/observed.md).
+  // A tab keeps its subject: its frame goes when the connected catalog changes, and comes back when the catalog is refreshed.
+  const tabs = new Map();
   let popupFrame, popupPanel;
   const subscriptions = [];
   const crossReviews = new Map();
@@ -90,16 +93,27 @@ function registerSchemaDiagrams(context, vscode, { database, live = () => undefi
       layoutRevision: savedLayout?.revision, logicalRevision: savedRelations?.revision };
   }
 
+  function tabOf(token) {
+    for (const tab of tabs.values()) if (tab.frame && tab.frame.token === token) return tab;
+  }
+
   function active(token) {
     trusted();
-    if (!frame || token !== frame.token || !frame.source && frame.generation !== generation) throw new Error('The catalog changed. Reopen the diagram.');
+    const frame = tabOf(token)?.frame;
+    if (!frame || !frame.source && frame.generation !== generation) throw new Error('The catalog changed. Reopen the diagram.');
     return frame;
   }
 
-  function post(message) { void panel?.webview.postMessage(message); }
+  function post(tab, message) { void tab?.panel.webview.postMessage(message); }
+
+  // A diagram of the connected catalog drawn again, as after a refresh or a change of its logical relationships.
+  function recapture(tab) {
+    try { tab.frame = capture(tab.focus); publish(tab.frame, true); }
+    catch (error) { tab.frame = undefined; post(tab, { type: 'stale', text: error.message }); }
+  }
 
   function publish(current, keepPositions = false) {
-    post({ type: 'diagram', token: current.token, diagram: current.diagram, layout: current.layout, defaultLayout: current.placement,
+    post(tabOf(current.token), { type: 'diagram', token: current.token, diagram: current.diagram, layout: current.layout, defaultLayout: current.placement,
       keepPositions, logicalAvailable: Boolean(current.profileScope) });
   }
 
@@ -136,7 +150,7 @@ function registerSchemaDiagrams(context, vscode, { database, live = () => undefi
   }
 
   function status(token, text) {
-    if (frame?.token === token) post({ type: 'status', token, text });
+    post(tabOf(token), { type: 'status', token, text });
   }
 
   function exclusive(action) {
@@ -167,28 +181,30 @@ function registerSchemaDiagrams(context, vscode, { database, live = () => undefi
       if (!current) return;
       trusted();
       if (!source && current.generation !== generation) throw new Error('The catalog changed while opening the diagram.');
-      if (panel && frame?.generation === current.generation && frame.source?.id === current.source?.id && frame.diagram.identity === current.diagram.identity &&
-          frame.diagram.focus === current.diagram.focus && frame.layoutRevision === current.layoutRevision &&
-          frame.logicalRevision === current.logicalRevision &&
+      const key = JSON.stringify([current.source?.id ?? null, current.diagram.focus ?? null]);
+      let tab = tabs.get(key);
+      const frame = tab?.frame;
+      if (frame && frame.generation === current.generation && frame.diagram.identity === current.diagram.identity &&
+          frame.layoutRevision === current.layoutRevision && frame.logicalRevision === current.logicalRevision &&
           digest(frame.diagram.edges) === digest(current.diagram.edges)) {
-        panel.reveal?.();
+        tab.panel.reveal?.();
         return { token: frame.token, diagram: structuredClone(frame.diagram), layout: structuredClone(frame.layout) };
       }
-      frame = current;
-      if (!panel) {
-        panel = vscode.window.createWebviewPanel('rocketbrain.schemaDiagram', 'Schema Diagram', vscode.ViewColumn.One, {
+      if (!tab) {
+        // DataGrip 2026.3 names the tab after the table, or after the data source.
+        const panel = vscode.window.createWebviewPanel('rocketbrain.schemaDiagram', current.diagram.focus || current.name, vscode.ViewColumn.One, {
           enableScripts: true, retainContextWhenHidden: true, localResourceRoots: []
         });
-        const shown = panel;
-        const messages = shown.webview.onDidReceiveMessage(message => receive(message, shown));
-        shown.onDidDispose(() => {
+        tab = { key, panel, frame: current, focus: current.diagram.focus || undefined };
+        tabs.set(key, tab);
+        const shown = tab, messages = panel.webview.onDidReceiveMessage(message => receive(message, shown));
+        panel.onDidDispose(() => {
           messages.dispose();
-          if (panel === shown) { panel = undefined; frame = undefined; }
+          if (tabs.get(key) === shown) tabs.delete(key);
         });
-        shown.webview.html = diagramHtml(randomBytes(24).toString('hex'));
-      } else { panel.reveal?.(); publish(current); }
-      // DataGrip 2026.3 names the tab after the table, or after the data source.
-      panel.title = current.diagram.focus || current.name;
+        panel.webview.html = diagramHtml(randomBytes(24).toString('hex'));
+      } else { tab.frame = current; tab.panel.reveal?.(); publish(current); }
+      tab.panel.title = current.diagram.focus || current.name;
       return { token: current.token, diagram: structuredClone(current.diagram), layout: structuredClone(current.layout) };
     });
   }
@@ -240,7 +256,7 @@ function registerSchemaDiagrams(context, vscode, { database, live = () => undefi
 
   function importLayout(token, bytes) {
     const layout = parseLayout(active(token).diagram, bytes);
-    post({ type: 'layout', token, layout });
+    post(tabOf(token), { type: 'layout', token, layout });
     return structuredClone(layout);
   }
 
@@ -273,21 +289,22 @@ function registerSchemaDiagrams(context, vscode, { database, live = () => undefi
   }
 
   async function refresh(current) {
+    const tab = tabOf(current.token);
     if (current.source) {
       const source = await readLive(current.source.item);
       trusted();
-      if (!panel || frame !== current) throw new Error('The diagram changed. Reopen it.');
-      frame = capture(current.diagram.focus || undefined, source);
-      publish(frame, true);
+      if (!tab || tabs.get(tab.key) !== tab || tab.frame !== current) throw new Error('The diagram changed. Reopen it.');
+      tab.frame = capture(tab.focus, source);
+      publish(tab.frame, true);
       return;
     }
     refreshing = true;
     try {
       await database.refreshSchema();
       trusted();
-      if (epoch !== current.epoch || !panel) throw new Error('The database connection changed. Reopen the diagram.');
-      frame = capture(current.diagram.focus || undefined);
-      publish(frame, true);
+      if (epoch !== current.epoch || !tab || tabs.get(tab.key) !== tab) throw new Error('The database connection changed. Reopen the diagram.');
+      // The catalog was read again for every diagram of it.
+      for (const other of tabs.values()) if (other === tab || !other.frame?.source) recapture(other);
     } finally { refreshing = false; }
   }
 
@@ -298,9 +315,12 @@ function registerSchemaDiagrams(context, vscode, { database, live = () => undefi
     buildDiagram(current.catalog, { focus: current.diagram.focus || undefined, logical: logicalEdges(current.catalog, records) });
     current.logicalRevision = await store(logicalKey, current.profileScope, records.length ? records : undefined, current.logicalRevision);
     active(token);
-    frame = capture(current.diagram.focus || undefined);
-    publish(frame, true);
-    return { token: frame.token, diagram: structuredClone(frame.diagram) };
+    const tab = tabOf(token);
+    tab.frame = capture(tab.focus);
+    publish(tab.frame, true);
+    // The other diagrams of the same connection show the same relationships.
+    for (const other of tabs.values()) if (other !== tab && other.frame && !other.frame.source && other.frame.profileScope === current.profileScope) recapture(other);
+    return { token: tab.frame.token, diagram: structuredClone(tab.frame.diagram) };
   }
 
   function addRelation(token, input) {
@@ -475,9 +495,9 @@ function registerSchemaDiagrams(context, vscode, { database, live = () => undefi
     if (name !== undefined) await addRelation(current.token, { name, child, parent, pairs });
   }
 
-  async function receive(message, shown) {
-    if (disposed || !message || typeof message.type !== 'string' || shown !== panel) return;
-    if (message.type === 'ready') { if (frame) publish(frame); return; }
+  async function receive(message, tab) {
+    if (disposed || !message || typeof message.type !== 'string' || tabs.get(tab.key) !== tab) return;
+    if (message.type === 'ready') { if (tab.frame) publish(tab.frame); return; }
     try {
       await exclusive(async () => {
         const current = active(message.token);
@@ -496,7 +516,7 @@ function registerSchemaDiagrams(context, vscode, { database, live = () => undefi
         }
       });
     } catch (error) {
-      if (message.type === 'refresh' && !frame) post({ type: 'stale', text: error.message });
+      if (message.type === 'refresh' && !tab.frame) post(tab, { type: 'stale', text: error.message });
       else status(message.token, error.message);
     }
   }
@@ -506,9 +526,11 @@ function registerSchemaDiagrams(context, vscode, { database, live = () => undefi
     generation++;
     crossReviews.clear();
     if (!popupFrame?.source) popupPanel?.dispose();
-    if (frame?.source) return;
-    frame = undefined;
-    if (!refreshing) post({ type: 'stale', text: 'The connection or catalog changed. Reopen Schema Diagram.' });
+    for (const tab of tabs.values()) {
+      if (!tab.frame || tab.frame.source) continue;
+      tab.frame = undefined;
+      if (!refreshing) post(tab, { type: 'stale', text: 'The connection or catalog changed. Reopen Schema Diagram.' });
+    }
   }));
   // ----- Data sources with a connection of their own (SQLite, PostgreSQL, JDBC)
   // DataGrip 2026.3 shows the diagram of a table, or of a whole data source, of any engine (_local/qa-0344/observed.md). Database
@@ -573,7 +595,7 @@ function registerSchemaDiagrams(context, vscode, { database, live = () => undefi
       if (disposed) return;
       disposed = true;
       for (const subscription of subscriptions) subscription.dispose();
-      panel?.dispose();
+      for (const tab of [...tabs.values()]) tab.panel.dispose();
       popupPanel?.dispose();
       crossReviews.clear();
       await pending?.catch(() => {});

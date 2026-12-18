@@ -304,6 +304,13 @@ test('DataGrip Explorer, DB Files and Gradle keys resolve only in their owning c
     assert.equal(resolves('shift+f6', files), 'rocketbrain.db.files.renameConsole');
     assert.equal(resolves('ctrl+d', files), 'rocketbrain.db.files.duplicateConsole');
     assert.equal(resolves('delete', files), 'rocketbrain.db.files.deleteConsole');
+    // A file or a directory of the project in Files takes the keys of the Project tree; F5 stays Copy File… of Files.
+    const projectFile = { ...files, 'rocketbrain.dbFiles.consoleSelected': false, 'rocketbrain.dbFiles.fileSelected': true };
+    for (const [chord, command] of [['shift+f6', 'rename'], ['delete', 'delete'], ['f6', 'moveSelected'], ['ctrl+x', 'cutFiles'], ['ctrl+c', 'copyFiles'], ['ctrl+v', 'pasteFiles'], ['ctrl+alt+f12', 'openPathPopup']]) {
+      assert.equal(resolves(chord, projectFile), 'rocketbrain.project.' + command, chord);
+      assert.notEqual(resolves(chord, { ...projectFile, 'rocketbrain.dbFiles.fileSelected': false }), 'rocketbrain.project.' + command, chord);
+    }
+    assert.equal(resolves('f5', projectFile), 'rocketbrain.db.files.copyItem');
     const managedConsoleEditor = { ...files, listFocus: false,
       editorTextFocus: true, inputFocus: true,
       'rocketbrain.dbFiles.consoleSelected': false,

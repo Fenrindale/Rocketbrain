@@ -621,6 +621,10 @@ function registerDataGripFiles(context, vscode, { database, dbConnections, defau
   function publishSelection() {
     void vscode.commands.executeCommand('setContext', 'rocketbrain.dbFiles.consoleSelected',
       view?.visible && view.activeItem?.kind === 'console');
+    // A file or a directory of the project, which the keys of the Project tree work on (src/project-files-vscode.js).
+    void vscode.commands.executeCommand('setContext', 'rocketbrain.dbFiles.fileSelected',
+      Boolean(view?.visible && ['file', 'directory'].includes(view.activeItem?.kind) && view.activeItem.parent &&
+        vscode.workspace.getWorkspaceFolder?.(view.activeItem.resourceUri)));
   }
   function publishOpenedFile() {
     const revision = ++openedFileRevision;
