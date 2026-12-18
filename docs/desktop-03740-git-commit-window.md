@@ -53,4 +53,16 @@ IntelliJ IDEA 2026.3의 시험 프로젝트(Git 저장소, 바뀐 파일 lib/too
 
 ## 설치본 결과
 
-설치본 확인 전.
+설치한 0.374.0(커밋 83da36ca)을 시험 저장소 qa-0364/work로 열어 확인했다.
+
+- Java 모드 왼쪽 도구 창 막대의 맨 위에 Commit 단추가 있었고, 그 아래가 Project였다.
+- Commit 단추를 누르자 Commit 창이 왼쪽에 열렸다. 제목 자리에 Commit과 Stash 탭, 도구 막대(Refresh, Rollback…, Show Diff, 꺼진 Shelve Silently와 View Options, 꺼진 Select Opened File in Changes View, Expand All, Collapse All), Changes와 Unversioned Files 1 file, Amend 줄, 메시지 칸, Commit, Commit and Push…, 톱니가 있었다.
+- first.sql을 디스크에서 바꾸자 Changes 아래에 first.sql이 저절로 나왔다. 아무것도 체크하지 않고 Commit을 누르자 "Select files to commit and specify commit message"가, first.sql을 체크하고 누르자 "Specify commit message"가 나왔다. 체크하자 Amend 줄 오른쪽에 "1 modified"가 나왔다.
+- Amend를 체크하자 메시지 칸에 마지막 커밋 메시지가 골라진 채 들어오고 "By Solo"가 나왔으며 단추가 Amend Commit과 Amend Commit and Push…로 바뀌었다. 체크를 풀자 메시지가 비고 단추가 돌아왔다.
+- 추적하지 않는 loose3.sql을 함께 체크하자 "1 modified, 1 unversioned"가 되었고, 메시지를 키보드로 쓰고 Commit을 누르자 두 파일만 담긴 커밋이 Solo로 생겼다. "2 files committed: Change first" 알림이 떴다.
+- Project 창의 side.sql에서 Git ▸ Commit File…을 누르자 Commit 창이 side.sql만 체크한 채로 열리고 메시지 칸에 초점이 갔다. work 폴더의 Git ▸ Commit Directory…는 side.sql과 추적하지 않는 loose7.sql을 체크했다.
+- 편집기에서 Ctrl+K를 누르자 Changes 아래만 체크되었다. 메시지를 쓰고 Commit and Push…를 누르자 커밋한 뒤 Push 창이 열렸다. Push는 하지 않고 Escape로 닫았다.
+- 편집기 파일을 바꾸자 VCS Operations의 Commit File…이 켜졌고, 2를 누르자 그 파일만 체크한 Commit 창이 열렸다.
+- 시험 저장소에는 stash가 하나 있어 원본도 Stash 탭을 보였을 것이다. 이 버전의 Stash 탭은 꺼져 있다. stash가 없을 때도 Stash 탭을 보이는 것은 원본과 다르다. 0.375.0에서 고친다.
+- Database 모드의 Commit…은 아직 Code OSS의 커밋을 쓴다. 0.375.0에서 DataGrip처럼 Commit 창을 연다.
+- 주 메뉴의 켜진 행은 Java 422개(꺼짐 104), Database 255개(꺼짐 64)다. 두 모드를 합친 켜진 행은 673개로, 원본 메뉴 행 841개의 80.0%다.
