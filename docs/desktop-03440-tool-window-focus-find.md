@@ -33,4 +33,12 @@
 
 ## 설치본 결과
 
-설치본 확인 전.
+설치한 0.344.0(커밋 39bca176)에서 시험용 프로젝트로 확인했다.
+
+- Java 모드에서 Shape에 Find Usages를 써서 Find 탭을 만들고, Find 트리의 행을 누른 뒤 편집기를 누르고 Ctrl+Shift+F4를 누르니 Find 탭이 닫히고 Find 창이 사라졌다. 두 번 해서 두 번 다 그랬다.
+- 다른 점: 그 전 첫 시도 한 번은 탭이 닫히지 않았다. 그때 누른 자리가 트리의 행이었는지 빈 곳이었는지는 그림으로 가리지 못했다. 다시 나오지 않아 원인은 찾지 못했다.
+- 같은 상태에서 Window ▸ Active Tool Window를 여니 Close Active Tab은 켜져 있고, Maximize Tool Window, Select Next Tab, Select Previous Tab, Group Tabs는 꺼져 있었다.
+- DataGrip 모드에서 Database Output의 내용을 누른 뒤 Shift+Escape를 누르니 Database Output이 숨었다.
+- CartShelfTest에서 Related Symbol(Ctrl+Alt+Home)을 누르니 Tested classes 목록이 Cart, Shelf 순서로 열렸다.
+- 주 메뉴의 켜진 행은 Java 422개(꺼짐 104), Database 254개(꺼짐 65)로 0.343.0과 같다. 이번 판은 행을 늘리지 않았다. 앱을 켠 직후 편집도 아래 도구 창도 없을 때 한 번 걸으니 Java에서 Hide Bottom Tool Windows와 Last Edit Location이 꺼져 420개였다. 둘 다 상태에 따라 켜지는 행이라, 파일을 고쳤다가 되돌리고 Terminal을 연 뒤 다시 걸은 값을 적었다.
+- 두 모드를 합친 켜진 행은 672개로, 원본 메뉴 행 841개의 79.9%다.
