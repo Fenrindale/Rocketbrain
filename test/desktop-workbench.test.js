@@ -3455,6 +3455,28 @@ test('Context menus follow the recorded IntelliJ IDEA and DataGrip editor, tab a
   assert.ok(disabled(row(tab, 'Split Down')), 'a recorded row stays in the menu and its hiding condition disables it');
   assert.equal(row(tab, 'Close Other Tabs').command.id, 'workbench.action.closeOtherEditors');
   assert.equal(row(tab, 'Pin Tab').command.id, 'workbench.action.pinEditor');
+  // With one tab IntelliJ IDEA 2026.3 hides the rows for the tabs beside it and Split and Move and turns Close Other Tabs off; in a Git
+  // project it shows Close Unmodified Tabs, and after a closed tab Reopen Closed Tab (_local/qa-0351/observed.md, docs/desktop-03620-editor-tab-rows.md).
+  const one = { activeEditorIsFirstInGroup: true, activeEditorIsLastInGroup: true, groupEditorsCount: 1 };
+  const middle = { activeEditorIsFirstInGroup: false, activeEditorIsLastInGroup: false, groupEditorsCount: 3, gitOpenRepositoryCount: 1, canReopenClosedEditor: true };
+  const names = values => shown('editor-title-context', values).map(title).filter(Boolean);
+  assert.deepEqual(names(one).slice(0, 9), ['Close', 'Close Other Tabs', 'Close All Tabs', 'Add to Agent Context', 'Copy Path/Reference…', 'Split Right', 'Split Down', 'Pin Tab', 'Open Tab in New Window']);
+  assert.deepEqual(names(middle).slice(0, 17), ['Close', 'Close Other Tabs', 'Close All Tabs', 'Close Unmodified Tabs', 'Close Tabs to the Left', 'Close Tabs to the Right',
+    'Add to Agent Context', 'Copy Path/Reference…', 'Split Right', 'Split and Move Right', 'Split Down', 'Split and Move Down', 'Pin Tab', 'Open Tab in New Window',
+    'Configure Editor Tabs…', 'Reopen Closed Tab', 'Bookmarks']);
+  assert.deepEqual(names({ ...middle, activeEditorIsFirstInGroup: true }).slice(3, 5), ['Close Unmodified Tabs', 'Close Tabs to the Right']);
+  assert.deepEqual(names({ ...middle, activeEditorIsLastInGroup: true }).slice(3, 5), ['Close Unmodified Tabs', 'Close Tabs to the Left']);
+  const others = row(shown('editor-title-context', one), 'Close Other Tabs').command.precondition;
+  assert.deepEqual([one, middle].map(values => others.evaluate({ getValue: key => values[key] })), [false, true]);
+  assert.deepEqual(['Close Unmodified Tabs', 'Close Tabs to the Left', 'Close Tabs to the Right', 'Split and Move Right', 'Split and Move Down', 'Reopen Closed Tab']
+    .map(name => row(shown('editor-title-context', middle), name).command.id), ['rocketbrain.desktop.tabs.closeUnmodified', 'rocketbrain.desktop.tabs.closeLeft',
+    'rocketbrain.desktop.tabs.closeRight', 'rocketbrain.desktop.tabs.splitAndMoveRight', 'rocketbrain.desktop.tabs.splitAndMoveDown', 'workbench.action.reopenClosedEditor']);
+  // DataGrip 2026.3 has the same rows; Reopen Closed Tab comes before Shorten Tab Titles.
+  const grip = createWorkbench('datagrip'), gripNames = grip.menuRegistry.getMenuItems('editor-title-context')
+    .filter(item => !item.when || item.when.evaluate({ getValue: key => key in middle ? middle[key] : grip.contextValue(key) }))
+    .sort((a, b) => String(a.group ?? '').localeCompare(String(b.group ?? '')) || (a.order ?? 0) - (b.order ?? 0)).map(title).filter(Boolean);
+  assert.deepEqual(gripNames.slice(3, 18), ['Close Unmodified Tabs', 'Close Tabs to the Left', 'Close Tabs to the Right', 'Add to Agent Context', 'Copy Path/Reference…', 'Split Right',
+    'Split and Move Right', 'Split Down', 'Split and Move Down', 'Pin Tab', 'Open Tab in New Window', 'Configure Editor Tabs…', 'Reopen Closed Tab', 'Shorten Tab Titles', 'Bookmarks']);
   // The gutter menu follows the recorded one; the empty part of the tab bar has no menu in either original.
   registry.appendMenuItem('editor-tabs-bar-context', { group: '1_new', command: { id: 'workbench.action.files.newUntitledFile', title: 'New Text File' } });
   const gutter = shown('editor-line-number-context');

@@ -497,7 +497,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
       evaluate: context => expressions.some(expr => expr.evaluate(context)) }); },
     regex(key, pattern) { return negatable({ key, serialize: () => `${key} =~ /${pattern.source}/${pattern.flags}`,
       evaluate: context => pattern.test(String(context.getValue(key) ?? '')) }); },
-    // The subset of the Code OSS syntax the menus use: ==, !=, =~ /re/, !, &&, || and parentheses.
+    // The subset of the Code OSS syntax the menus use: ==, !=, =~ /re/, > and <, !, &&, || and parentheses.
     deserialize(text) {
       const tokens = text.match(/\/(?:\\.|[^/])+\/[a-z]*|&&|\|\||==|!=|=~|[()!]|[^\s()!&|=]+/g) ?? [];
       let at = 0;
@@ -508,6 +508,8 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
         const op = tokens[at];
         if (op === '==' || op === '!=') { at++; const value = tokens[at++]; const typed = value === 'true' ? true : value === 'false' ? false : value;
           return op === '==' ? contextKeyExpr.equals(token, typed) : contextKeyExpr.notEquals(token, typed); }
+        if (['>', '>=', '<', '<='].includes(op)) { at++; const value = Number(tokens[at++]), compare = { '>': (a, b) => a > b, '>=': (a, b) => a >= b, '<': (a, b) => a < b, '<=': (a, b) => a <= b }[op];
+          return negatable({ key: token, serialize: () => `${token} ${op} ${value}`, evaluate: context => compare(Number(context.getValue(token)), value) }); }
         if (op === '=~') { at++; const literal = tokens[at++]; const regex = new RegExp(literal.slice(1, literal.lastIndexOf('/')), literal.slice(literal.lastIndexOf('/') + 1));
           return negatable({ key: token, serialize: () => `${token} =~ ${literal}`, evaluate: context => regex.test(String(context.getValue(token) ?? '')) }); }
         return negatable({ key: token, serialize: () => token, evaluate: context => !!context.getValue(token) });

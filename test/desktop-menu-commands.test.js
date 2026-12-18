@@ -11,17 +11,17 @@ const esbuild = require('esbuild');
 const { browserRuntime } = require('./helpers/browser-runtime');
 
 const workbench = path.join(__dirname, '..', 'desktop', 'workbench'), runtime = browserRuntime(), options = { skip: runtime.skip };
-const services = ['ICodeEditorService', 'ILanguageService', 'IModelService', 'ICommandService', 'IConfigurationService', 'IContextKeyService', 'IKeybindingService', 'IDecorationsService', 'IEditorGroupsService', 'IEditorService', 'ITextFileService'];
+const services = ['ICodeEditorService', 'ILanguageService', 'IModelService', 'ICommandService', 'IConfigurationService', 'IContextKeyService', 'IKeybindingService', 'IDecorationsService', 'IEditorGroupsService', 'IEditorService', 'ITextFileService', 'ISCMService'];
 const contents = `${services.map(name => `export const ${name} = '${name}';`).join('\n')}
 export const getZoomLevel = () => globalThis.zoomLevel ?? 0, onDidChangeZoomLevel = () => ({ dispose() {} }), getIconClasses = () => ['file-icon'];
 export class StandardKeyboardEvent { constructor(event) { this.target = event.target; this.key = event.key; } }
 export const EditorZoom = { setZoomLevel() {} }, EndOfLineSequence = { LF: 0, CRLF: 1 }, TextDirection = { LTR: 0, RTL: 1 }, FoldingController = { get: () => globalThis.folds && { getFoldingModel: async () => globalThis.folds } }, EditorExtensionsRegistry = { getEditorActions: () => [{ id: 'editor.action.someEdit', label: 'Some Edit' }] };
-export const ConfigurationTarget = { USER: 2, MEMORY: 8 }, GroupDirection = { UP: 0, DOWN: 1, LEFT: 2, RIGHT: 3 }, EncodingMode = { Encode: 0 }, ContextKeyExpr = { deserialize: text => text };
+export const ConfigurationTarget = { USER: 2, MEMORY: 8 }, GroupDirection = { UP: 0, DOWN: 1, LEFT: 2, RIGHT: 3 }, CloseDirection = { LEFT: 0, RIGHT: 1 }, EncodingMode = { Encode: 0 }, ContextKeyExpr = { deserialize: text => text };
 export const MenuRegistry = { own: new Map(), addCommand(item) { this.own.set(item.id, item); return { dispose: () => this.own.delete(item.id) }; }, getCommand(id) { return this.own.get(id); } };
 export const CommandsRegistry = { registerCommand(id, run) { (globalThis.rbCommands ??= {})[id] = run; return { dispose() { delete globalThis.rbCommands[id]; } }; } };
 export class ProgressService { async withProgress(options, task) { return task({ report() {} }); } }`;
 const codeOss = { name: 'code-oss', setup(build) {
-  build.onResolve({ filter: /^\.\.\/(?:\.\.|contrib|services)\// }, () => ({ path: 'all', namespace: 'code-oss' }));
+  build.onResolve({ filter: /^\.\.\/(?:\.\.|contrib|services|common)\// }, () => ({ path: 'all', namespace: 'code-oss' }));
   build.onLoad({ filter: /.*/, namespace: 'code-oss' }, () => ({ contents, loader: 'js' }));
 } };
 const entry = "export * from './rocketbrainMenuCommands'; export * from './rocketbrainRecentFiles'; export { ProgressService, MenuRegistry } from '../services/progress/browser/progressService.js';";
@@ -95,7 +95,7 @@ async function connect(page, kind = 'run') {
       // A value of one language is kept as [language]key.
       IConfigurationService: { getValue: (key, at) => key === 'editor' ? { lineNumbers: 'on', glyphMargin: true, guides: { indentation: true }, fontSize: 13, lineHeight: 0 } : settings[at?.overrideIdentifier ? `[${at.overrideIdentifier}]${key}` : key],
         updateValue(key, value, at) { settings[at?.overrideIdentifier ? `[${at.overrideIdentifier}]${key}` : key] = value; }, onDidChangeConfiguration: event },
-      IEditorService: { activeEditor: { resource: uri, isReadonly: () => false }, onDidActiveEditorChange: event }, IEditorGroupsService: { activeGroup: {} }, ITextFileService: { files: { get: () => ({ getEncoding: () => 'utf8', setEncoding: encoding => calls.push(encoding) }), onDidChangeEncoding: event, onDidChangeDirty: event } },
+      IEditorService: { activeEditor: { resource: uri, isReadonly: () => false }, onDidActiveEditorChange: event }, IEditorGroupsService: window.groups ?? { activeGroup: {} }, ISCMService: window.scm ?? { repositories: [] }, ITextFileService: { files: { get: () => ({ getEncoding: () => 'utf8', setEncoding: encoding => calls.push(encoding) }), onDidChangeEncoding: event, onDidChangeDirty: event } },
       ICodeEditorService: { getActiveCodeEditor: () => editor, getFocusedCodeEditor: () => null, listCodeEditors: () => [editor], onCodeEditorAdd: event }, IKeybindingService: { softDispatch: own => ({ commandId: { d: 'editor.action.duplicateSelection', e: 'rocketbrain.desktop.homeRecentFiles', s: 'editor.action.someEdit', ArrowLeft: 'cursorLeft' }[own.key] ?? null }), resolveKeyboardEvent: own => ({ getLabel: () => `Ctrl+${own.key.toUpperCase()}` }), lookupKeybinding: () => undefined }, ICommandService: { onDidExecuteCommand: event } };
     window.run = async (id, ...args) => rbCommands[id] ? rbCommands[id]({ get: name => services[name] }, ...args) : void calls.push([id, ...args].join(' '));
     const own = tool && { element: tool, side: 'bottom', kind, viewMode: 'dock-pinned', viewModes: ['dock-pinned', 'float'], setViewMode: mode => calls.push(mode), move: side => calls.push(side), hide: () => calls.push('hide tool') };
@@ -114,6 +114,51 @@ test('the rows of the active tool window work on its tabs', options, async t => 
   await run('tabList'); await run('closeOtherTabs'); assert.deepEqual(await left(), ['*Maven']); await run('closeAllTabs'); assert.deepEqual(await left(), []);
   await run('hideSide'); await run('maximize'); await run('viewMode.float'); await run('move.left');
   assert.deepEqual(await page.evaluate(() => calls), ['Tabs: App,Tests,*Maven', 'hide left', 'maximize bottom', 'float', 'left']); assert.deepEqual(errors, []);
+});
+
+// The rows of the tab menu that need several tabs (docs/desktop-03620-editor-tab-rows.md). A row gets (resource, { groupId, editorIndex }).
+test('the tab rows close the tabs beside the chosen one or the unmodified ones, and move a tab into a new split', options, async t => {
+  const { page, errors } = await open(t);
+  await page.evaluate(() => {
+    const all = [], made = (id, names) => {
+      const group = { id, editors: names.map(name => ({ name, resource: { toString: () => `file:///${name.replace('*', '').replace('^', '')}` },
+        sticky: name.includes('^'), isDirty: () => name.includes('*') })) };
+      Object.assign(group, { get count() { return group.editors.length; }, get activeEditor() { return group.editors[0]; }, getEditorByIndex: index => group.editors[index],
+        isSticky: editor => editor.sticky, focus: () => window.focused.push(id),
+        async closeEditors(which) {
+          const at = which.except ? group.editors.indexOf(which.except) : -1;
+          const gone = Array.isArray(which) ? which : group.editors.filter((editor, index) => editor !== which.except && !(which.excludeSticky && editor.sticky) && (which.direction === 0 ? index < at : index > at));
+          group.editors = group.editors.filter(editor => !gone.includes(editor));
+        },
+        moveEditor(editor, target) { group.editors = group.editors.filter(other => other !== editor); target.editors.push(editor); } });
+      all.push(group); return group;
+    };
+    const first = made(1, ['^Pinned.java', 'A.java', 'B.java', 'C.java*', 'D.java']);
+    window.focused = []; window.added = [];
+    window.groups = { activeGroup: first, getGroup: id => all.find(group => group.id === id), addGroup: (from, direction) => { window.added.push([from.id, direction]); return made(all.length + 1, []); } };
+    window.scm = { repositories: [{ provider: { groups: [{ resources: [{ sourceUri: { toString: () => 'file:///B.java' } }] }] } }] };
+    window.names = () => all.map(group => group.editors.map(editor => editor.name).join(' '));
+  });
+  await connect(page);
+  const run = (id, index) => page.evaluate(([id, index]) => window.run(`rocketbrain.desktop.tabs.${id}`, { toString: () => 'file:///x' }, ...index === undefined ? [] : [{ groupId: 1, editorIndex: index }]), [id, index]);
+  // Close Tabs to the Right of B.java keeps the tabs up to it.
+  await run('closeRight', 2);
+  assert.deepEqual(await page.evaluate(() => names()), ['^Pinned.java A.java B.java']);
+  // Close Tabs to the Left of B.java keeps the pinned tab.
+  await run('closeLeft', 2);
+  assert.deepEqual(await page.evaluate(() => names()), ['^Pinned.java B.java']);
+  await page.evaluate(() => { const group = groups.activeGroup; group.editors.push(...['E.java', 'F.java*'].map(name => ({ name, resource: { toString: () => `file:///${name.replace('*', '')}` }, sticky: false, isDirty: () => name.includes('*') }))); });
+  // Close Unmodified Tabs keeps the pinned tab, B.java that Git shows changed, and F.java with unsaved edits.
+  await run('closeUnmodified', 0);
+  assert.deepEqual(await page.evaluate(() => names()), ['^Pinned.java B.java F.java*']);
+  // Split and Move Right moves the chosen tab into a new split on the right, which gets the focus.
+  await run('splitAndMoveRight', 1);
+  assert.deepEqual(await page.evaluate(() => [names(), window.added, window.focused]), [['^Pinned.java F.java*', 'B.java'], [[1, 3]], [2]]);
+  // Without a tab context the active tab counts; a group with one tab is not split.
+  await page.evaluate(() => { groups.activeGroup = groups.getGroup(2); });
+  await run('splitAndMoveDown');
+  assert.deepEqual(await page.evaluate(() => [names(), window.added.length]), [['^Pinned.java F.java*', 'B.java'], 1]);
+  assert.deepEqual(errors, []);
 });
 
 test('from the editor, Close Active Tab closes the chosen tab of the tool window active last, or hides that window', options, async t => {

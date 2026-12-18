@@ -17,6 +17,9 @@ import { ConfigurationTarget, IConfigurationService } from '../../platform/confi
 import { ContextKeyExpr, IContextKeyService } from '../../platform/contextkey/common/contextkey.js';
 import type { ServicesAccessor } from '../../platform/instantiation/common/instantiation.js';
 import { IKeybindingService } from '../../platform/keybinding/common/keybinding.js';
+import { CloseDirection } from '../common/editor.js';
+import type { EditorInput } from '../common/editor/editorInput.js';
+import { ISCMService } from '../contrib/scm/common/scm.js';
 import { IDecorationsService } from '../services/decorations/common/decorations.js';
 import { GroupDirection, IEditorGroupsService } from '../services/editor/common/editorGroupsService.js';
 import { IEditorService } from '../services/editor/common/editorService.js';
@@ -167,7 +170,7 @@ export function connectMenuCommands(host: MenuCommandsHost) {
 		if (changed) return;
 		followProgress(ProgressService.prototype as unknown as Parameters<typeof followProgress>[0]);
 		const contexts = accessor.get(IContextKeyService), settings = accessor.get(IConfigurationService), editors = accessor.get(IEditorService), groups = accessor.get(IEditorGroupsService),
-			texts = accessor.get(ITextFileService), code = accessor.get(ICodeEditorService), keys = accessor.get(IKeybindingService), commands = accessor.get(ICommandService);
+			texts = accessor.get(ITextFileService), code = accessor.get(ICodeEditorService), keys = accessor.get(IKeybindingService), commands = accessor.get(ICommandService), scm = accessor.get(ISCMService);
 		services = { models: accessor.get(IModelService), languages: accessor.get(ILanguageService), decorations: accessor.get(IDecorationsService) };
 		const document = host.root.ownerDocument, view = document.defaultView!;
 		const create = (tag: string, className: string, text?: string): HTMLElement => { const element = document.createElement(tag); element.className = className; if (text !== undefined) element.textContent = text; return element; };
@@ -217,6 +220,32 @@ export function connectMenuCommands(host: MenuCommandsHost) {
 		on('rocketbrain.desktop.editors.closeAll', 'Close All Tabs', () => groups.activeGroup.closeAllEditors(), 'editorIsOpen');
 		on('rocketbrain.desktop.editors.closeUnpinned', 'Close All but Pinned', () => groups.activeGroup.closeAllEditors({ excludeSticky: true }), 'editorIsOpen');
 		on('rocketbrain.desktop.editors.closeReadOnly', 'Close All Read-Only', () => { const group = groups.activeGroup; return group.closeEditors(group.editors.filter(editor => editor.isReadonly())); }, 'editorIsOpen');
+		// A row of the tab menu gets the tab it was opened on as (resource, { groupId, editorIndex }); elsewhere the active tab counts
+		// (docs/desktop-03620-editor-tab-rows.md).
+		const tabOf = (args: unknown[]) => {
+			const at = args.find((arg): arg is { groupId: number; editorIndex?: number } => typeof (arg as { groupId?: unknown } | undefined)?.groupId === 'number');
+			const group = (at ? groups.getGroup(at.groupId) : undefined) ?? groups.activeGroup;
+			return { group, editor: (typeof at?.editorIndex === 'number' ? group.getEditorByIndex(at.editorIndex) : group.activeEditor) ?? undefined };
+		};
+		for (const [way, direction] of [['Left', CloseDirection.LEFT], ['Right', CloseDirection.RIGHT]] as const) on(`rocketbrain.desktop.tabs.close${way}`, `Close Tabs to the ${way}`, (...args) => {
+			const { group, editor } = tabOf(args);
+			return editor && group.closeEditors({ direction, except: editor, excludeSticky: true });
+		}, 'editorIsOpen');
+		// Unmodified are the tabs whose files Version Control shows no change for; a pinned tab and one with unsaved edits stay.
+		on('rocketbrain.desktop.tabs.closeUnmodified', 'Close Unmodified Tabs', (...args) => {
+			const { group } = tabOf(args), changed = new Set<string>();
+			for (const repository of scm.repositories) for (const resources of repository.provider.groups) for (const resource of resources.resources) changed.add(resource.sourceUri.toString());
+			const unmodified = (editor: EditorInput) => !group.isSticky(editor) && !editor.isDirty() && !(editor.resource && changed.has(editor.resource.toString()));
+			return group.closeEditors(group.editors.filter(unmodified));
+		}, 'editorIsOpen');
+		// The tab leaves for a new split beside its own group; with one tab there is nothing to split, as in both originals.
+		for (const [way, direction] of [['Right', GroupDirection.RIGHT], ['Down', GroupDirection.DOWN]] as const) on(`rocketbrain.desktop.tabs.splitAndMove${way}`, `Split and Move ${way}`, (...args) => {
+			const { group, editor } = tabOf(args);
+			if (!editor || group.count < 2) return;
+			const split = groups.addGroup(group, direction);
+			group.moveEditor(editor, split);
+			split.focus();
+		}, 'editorIsOpen');
 		const stretch = (way: 'up' | 'down' | 'left' | 'right') => {
 			// The line between two splits goes 50 pixels that way, whichever of the two is active.
 			const active = groups.activeGroup, size = groups.getSize(active), side = way === 'left' || way === 'right', forward = way === 'right' || way === 'down';
