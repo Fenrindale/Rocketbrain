@@ -38,4 +38,11 @@ Git 메뉴의 Rebase…가 켜졌다. 원본 자리의 Rebase 대화상자를 �
 
 ## 설치본 결과
 
-설치본 확인 전.
+설치한 0.366.0(커밋 14d99a12)을 원격이 있는 시험 저장소로 열어 확인했다.
+
+- Database 모드의 Git ▸ Rebase…가 "Rebase" 대화상자(너비 495)를 열었다. Modify options가 옵션 아홉 개를 열었고, --interactive는 꺼져 있었다.
+- "Rebase a branch other than the current one"을 고르자 대화상자가 565로 넓어지고, "branch or hash" 칸 옆에 "source branch" 칸이 생겼다.
+- 결함: 그 상태로 Base 칸에 글자를 치면 첫 글자 다음에 포커스가 칸을 떠났다. 입력할 때마다 칸들을 다시 붙였기 때문이고, 코드로 보면 칸이 하나일 때도 같다. 글자마다 칸을 다시 눌러 main과 side를 채웠다. Rebase를 누르자 side의 커밋이 main 위로 옮겨졌고 "Rebased side on main" 알림이 떴다. 다음 버전에서 칸 배치를 옵션이 바뀔 때만 하도록 고친다.
+- --onto를 고르자 첫 줄이 git rebase | --onto(물음표 표시) | "new base (branch or hash)"가 되고, 둘째 줄에 "old base (branch or hash)"와 "source branch"가 왔다. 원본과 같은 배치다.
+- Java 모드의 Git 메뉴에서도 Rebase…가 켜져 있고 같은 대화상자를 열었다(Escape로 닫음).
+- 주 메뉴의 켜진 행은 Java 422개(꺼짐 104), Database 255개(꺼짐 64)다. 두 모드를 합친 켜진 행은 673개로, 원본 메뉴 행 841개의 80.0%다.
