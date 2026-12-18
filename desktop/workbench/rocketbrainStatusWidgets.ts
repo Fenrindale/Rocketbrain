@@ -20,6 +20,15 @@ export interface StatusWidgetsHost {
 	read(key: string): string | null;
 	write(key: string, value: string): void;
 }
+// A widget of the extension asks for its popup above itself: the rows it names, and the command that hears the chosen row.
+export type StatusWidgetMenuRow = '-' | { caption: string } | { id: string; title: string; disabled?: boolean };
+export interface StatusWidgetMenu { entry: string; label: string; answer: string; rows: StatusWidgetMenuRow[] }
+export function readStatusWidgetMenu(value: unknown): StatusWidgetMenu | undefined {
+	const menu = value as StatusWidgetMenu | undefined, text = (item: unknown, limit = 200) => typeof item === 'string' && item.length > 0 && item.length <= limit;
+	if (!menu || typeof menu !== 'object' || !text(menu.entry) || !text(menu.label) || !text(menu.answer) || !Array.isArray(menu.rows) || menu.rows.length > 300) return undefined;
+	const rows = menu.rows.filter(row => row === '-' || row && typeof row === 'object' && ('caption' in row ? text(row.caption) : text(row.id) && text(row.title)));
+	return rows.length === menu.rows.length ? { entry: menu.entry, label: menu.label, answer: menu.answer, rows } : undefined;
+}
 export const statusWidgetIds = { aggregator: 'rocketbrain.aggregator', position: 'rocketbrain.gridPosition', power: 'rocketbrain.powerSaveMode', memory: 'rocketbrain.memoryIndicator' };
 export const gridAggregators = ['AVG', 'COEFFICIENT_OF_VARIATION', 'COLS', 'COUNT', 'COUNT_NUMS', 'MAX', 'MEDIAN', 'MIN', 'ROWS', 'SUM'];
 const command = 'rocketbrain.desktop.statusWidget.', firstKey = 'rocketbrain.workbench.statusWidgets';
@@ -64,6 +73,14 @@ export function connectStatusWidgets(host: StatusWidgetsHost) {
 		host.menu({ x: at?.left ?? 0, y: at?.top ?? 0 }, 'Aggregator', [{ title: `Copy Aggregation Result (${aggregator})`, key: 'Ctrl+Shift+C', run: copy ? () => act('copy') : undefined }, '-',
 			...gridAggregators.map(name => ({ title: name, checked: name === aggregator, run: () => act(name) })), '-', { title: 'Show All Aggregators', run: all ? () => act('all') : undefined }]);
 	}), host.command(command + 'position', () => { if (grid) act('goToRow'); }));
+	drops.push(host.command(command + 'menu', value => {
+		const menu = readStatusWidgetMenu(value);
+		if (!menu) return false;
+		const at = element(menu.entry)?.getBoundingClientRect();
+		host.menu({ x: at?.left ?? 0, y: at?.top ?? 0 }, menu.label, menu.rows.map(row => row === '-' || 'caption' in row ? row
+			: { title: row.title, run: row.disabled ? undefined : () => void host.run(menu.answer, row.id) }));
+		return true;
+	}));
 
 	const showPower = () => {
 		const on = host.saving(), text = `Power save mode: ${on ? 'on' : 'off'}`;

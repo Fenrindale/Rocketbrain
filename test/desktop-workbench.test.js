@@ -5471,6 +5471,10 @@ test('View Appearance Status Bar Widgets lists the recorded widgets and toggles 
   assert.equal(workbench.contextValue(separator.command.toggled.serialize().split(' ')[0]), true);
   await workbench.commands.executeCommand(item('Read-Only Attribute').command.id);
   assert.equal(hiddenStatusbarEntries.has('rocketbrain-local.rocketbrain.readOnlyAttribute'), true);
+  // JSON Schema shows the widget of a JSON file in front.
+  assert.equal(item('JSON Schema').command.precondition, undefined);
+  await workbench.commands.executeCommand(item('JSON Schema').command.id);
+  assert.equal(hiddenStatusbarEntries.has('rocketbrain-local.rocketbrain.jsonSchema'), true);
 
   // DataGrip 2026.3 adds Encoding and Notifications.
   const database = createWorkbench('datagrip', false, 1, [], settings);

@@ -48,3 +48,28 @@ test('the widgets follow the grid, power saving and the memory', t => {
   say(status); say(undefined); say({ ...status, row: 9 }); t.mock.timers.tick(400); assert.match(shown[statusWidgetIds.position].text, /9:2$/u);
   widgets.dispose(); assert.deepEqual([Object.keys(commands), Object.keys(shown)], [[], []]); open().dispose(); assert.deepEqual(hidden, []);
 });
+
+test('a widget of the extension opens its popup above itself and hears the chosen row', () => {
+  const { connectStatusWidgets, readStatusWidgetMenu } = load(), commands = {}, ran = [], menus = [];
+  const root = { ownerDocument: { activeElement: null, defaultView: { setInterval: () => 0, clearInterval() {}, setTimeout: () => 0, clearTimeout() {}, performance: {} } },
+    querySelector: selector => (selector.includes('rocketbrain-local.rocketbrain.jsonSchema') ? { getBoundingClientRect: () => ({ left: 1180, top: 970 }) } : null) };
+  const widgets = connectStatusWidgets({ root, command: (id, run) => { commands[id] = run; return { dispose: () => delete commands[id] }; }, run: async (...args) => { ran.push(args); },
+    menu: (point, label, entries) => menus.push([point, label, entries]), add: () => ({ update() {}, dispose() {} }), visible: () => true, hide() {}, saving: () => false,
+    focusBack() {}, read: () => '1', write() {} });
+  const request = { entry: 'rocketbrain-local.rocketbrain.jsonSchema', label: 'JSON Schema', answer: 'rocketbrain.desktop.jsonSchemaWidget.answer', rows: [
+    { id: 'ignore', title: 'Ignore JSON schema for file', disabled: true }, { id: 'mappings', title: 'New Schema Mapping…' }, '-', { caption: 'Registered schemas' }, { id: 'schema:TSConfig', title: 'TSConfig' }] };
+  assert.equal(commands['rocketbrain.desktop.statusWidget.menu'](request), true);
+  const [[point, label, entries]] = menus;
+  assert.deepEqual([point, label], [{ x: 1180, y: 970 }, 'JSON Schema']);
+  assert.deepEqual(entries.map(entry => entry === '-' ? '-' : entry.caption ?? `${entry.title}${entry.run ? '' : ' off'}`),
+    ['Ignore JSON schema for file off', 'New Schema Mapping…', '-', 'Registered schemas', 'TSConfig']);
+  entries[4].run();
+  assert.deepEqual(ran, [['rocketbrain.desktop.jsonSchemaWidget.answer', 'schema:TSConfig']]);
+  // What is not such a popup opens nothing.
+  for (const wrong of [undefined, 'rows', { ...request, rows: [{ id: 1, title: 'x' }] }, { ...request, answer: '' }, { ...request, rows: new Array(301).fill('-') }]) {
+    assert.equal(readStatusWidgetMenu(wrong), undefined);
+    assert.equal(commands['rocketbrain.desktop.statusWidget.menu'](wrong), false);
+  }
+  assert.equal(menus.length, 1);
+  widgets.dispose();
+});

@@ -12,6 +12,8 @@ export interface RecordedPageContext {
 	state: { classRow: number; customBrowser: boolean };
 	// The name of the open folder, or nothing.
 	project?: string;
+	// The setting as the open project keeps it, for pages that list what belongs to the project.
+	projectValue?(key: string): unknown;
 }
 export interface RecordedPage {
 	path: string; mode?: 'java' | 'database'; height: number; rows: (width: number, page: RecordedPageContext) => MiscRow[];
@@ -166,13 +168,21 @@ const scriptMemory = { key: scriptMemoryKey, read: (value: unknown) => String(va
 const addScriptMemory = (page: RecordedPageContext) => { page.stage(scriptMemoryKey, (Number(page.value(scriptMemoryKey)) || 3072) + 1024); page.redraw(); };
 // XSLT File Associations: the project the files are looked for in.
 const projectFolder = (page: RecordedPageContext): string[][] => page.project ? [['folder', page.project]] : [];
-// JSON Schema Mappings lists the schemas of json.schemas by the files they are for.
+// JSON Schema Mappings lists the mappings of json.schemas, the project's before the user's, by the name the JSON Schema widget gives
+// their schema (src/json-schema-widget-vscode.js has the same names). A file left without a schema is "No JSON schema", as in the original.
 export const jsonSchemasKey = 'json.schemas';
+const jsonSchemaKnownNames: [RegExp, string][] = [[/^https?:\/\/json-schema\.org\/draft-07\/schema#?$/u, 'JSON Schema 7'],
+	[/(?:^|\/)tsconfig(?:\.schema\.json)?$/u, 'TSConfig'], [/(?:^|\/)jsconfig(?:\.schema\.json)?$/u, 'JSConfig'], [/(?:^|\/)babelrc$/u, 'Babelrc'], [/(?:^|\/)typings$/u, 'Typings']];
+export const jsonSchemaName = (schema: { url?: unknown; schema?: unknown; fileMatch?: unknown } | undefined): string => {
+	if (typeof schema?.url === 'string') return jsonSchemaKnownNames.find(([pattern]) => pattern.test(schema.url as string))?.[1] ?? schema.url.split('/').filter(Boolean).pop() ?? '';
+	const inline = schema?.schema;
+	if (inline && typeof inline === 'object' && !Array.isArray(inline) && !Object.keys(inline).length) return 'No JSON schema';
+	return Array.isArray(schema?.fileMatch) ? schema.fileMatch.filter((item: unknown) => typeof item === 'string').join(', ') : '';
+};
 const jsonSchemaNames = (page: RecordedPageContext): string[][] => {
-	const schemas = page.value(jsonSchemasKey);
-	return (Array.isArray(schemas) ? schemas : []).slice(0, 64).flatMap(schema => {
-		const files = Array.isArray(schema?.fileMatch) ? schema.fileMatch.filter((item: unknown) => typeof item === 'string').join(', ') : '';
-		const name = files || (typeof schema?.url === 'string' ? schema.url.split('/').pop() : '');
+	const list = (value: unknown) => Array.isArray(value) ? value : [];
+	return [...list(page.projectValue?.(jsonSchemasKey)), ...list(page.value(jsonSchemasKey))].slice(0, 64).flatMap(schema => {
+		const name = jsonSchemaName(schema);
 		return name ? [[name]] : [];
 	});
 };

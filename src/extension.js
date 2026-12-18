@@ -54,6 +54,7 @@ async function activate(context) {
   if (desktop) context.subscriptions.push(require('./git/clone-vscode').registerCloneRepository(context, vscode));
   if (desktop) context.subscriptions.push(require('./java/new-project-vscode').registerNewProject(vscode, { context }));
   let workspaceMode, oracleDebugger, javaContextLaunch, gitToolWindows, gitWindow, sqlInlayHints;
+  if (desktop) context.subscriptions.push(require('./json-schema-widget-vscode').registerJsonSchemaWidget(vscode, { mode: () => workspaceMode }));
   let dataGripProjectAnalysis, dataGripTodo;
   const backgroundTasks = desktop && require('./desktop-background-tasks').registerDesktopBackgroundTasks(vscode,
     { getMode: () => workspaceMode });

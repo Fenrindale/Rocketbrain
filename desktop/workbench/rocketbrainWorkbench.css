@@ -490,7 +490,7 @@
 }
 
 /* Status bar widgets in the originals' order, left to right: Line:Column Number, Line Separator, File Encoding,
-   the sign of a macro recording, Power Save Mode, Indentation, Read-Only Attribute, in DataGrip Notifications, and the Memory
+   the sign of a macro recording, Power Save Mode, Indentation, JSON Schema, Read-Only Attribute, in DataGrip Notifications, and the Memory
    Indicator. A grid's Aggregator and Grid Position stand before them. Code OSS lays the right side out in reverse. */
 .monaco-workbench.rb-workbench .part.statusbar > .right-items > [id="rocketbrain.aggregator"] { order: 2; }
 .monaco-workbench.rb-workbench .part.statusbar > .right-items > [id="rocketbrain.gridPosition"] { order: 1; }
@@ -500,9 +500,10 @@
 .monaco-workbench.rb-workbench .part.statusbar > .right-items > [id="rocketbrain.macroRecording"] { order: -4; }
 .monaco-workbench.rb-workbench .part.statusbar > .right-items > [id="rocketbrain.powerSaveMode"] { order: -5; }
 .monaco-workbench.rb-workbench .part.statusbar > .right-items > [id="status.editor.indentation"] { order: -6; }
-.monaco-workbench.rb-workbench .part.statusbar > .right-items > [id="rocketbrain-local.rocketbrain.readOnlyAttribute"] { order: -7; }
-.monaco-workbench.rb-workbench .part.statusbar > .right-items > [id="status.notifications"] { order: -8; }
-.monaco-workbench.rb-workbench .part.statusbar > .right-items > [id="rocketbrain.memoryIndicator"] { order: -9; margin: 0 4px;
+.monaco-workbench.rb-workbench .part.statusbar > .right-items > [id="rocketbrain-local.rocketbrain.jsonSchema"] { order: -7; }
+.monaco-workbench.rb-workbench .part.statusbar > .right-items > [id="rocketbrain-local.rocketbrain.readOnlyAttribute"] { order: -8; }
+.monaco-workbench.rb-workbench .part.statusbar > .right-items > [id="status.notifications"] { order: -9; }
+.monaco-workbench.rb-workbench .part.statusbar > .right-items > [id="rocketbrain.memoryIndicator"] { order: -10; margin: 0 4px;
 	background: linear-gradient(90deg, color-mix(in srgb, var(--vscode-focusBorder) 45%, transparent) var(--rb-memory, 0%), color-mix(in srgb, var(--vscode-foreground) 8%, transparent) 0) 0 2px / 100% calc(100% - 4px) no-repeat; }
 
 /* Code OSS widgets the originals do not have. IntelliJ IDEA keeps Notifications on its right tool window bar. */

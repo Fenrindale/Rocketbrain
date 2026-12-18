@@ -15142,7 +15142,8 @@ class RocketbrainWorkbench {
 		};
 		const recordedPage: RecordedPageContext = { content, layer: () => this.root, redraw: () => { renderPage(); updateFooter(); },
 			value: key => mergeSetting(configuration.inspect<unknown>(key)?.defaultValue, stagedValue(key)), stage: stageValue,
-			state: { classRow: -1, customBrowser: false }, project: this.workspace.getWorkspace?.()?.folders?.[0]?.name };
+			state: { classRow: -1, customBrowser: false }, project: this.workspace.getWorkspace?.()?.folders?.[0]?.name,
+			projectValue: key => configuration.inspect<unknown>(key)?.workspaceValue };
 		for (const page of recordedSettingsPages) if (!page.mode || page.mode === this.currentMode()) systemPages[recordedPageId(page)] =
 			createDatabaseMiscPage(this, { content, title: page.path.replaceAll(' > ', ' › '), className: 'rb-dbmisc-recorded', height: page.height, openPage,
 				rows: () => page.rows(this.currentMode() === 'java' ? 611 : 625, recordedPage), value: recordedPage.value, stage: stageValue, saved: savedValue });

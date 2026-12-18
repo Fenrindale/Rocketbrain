@@ -17,11 +17,11 @@ const workbenchDir = path.join(__dirname, '..', 'desktop', 'workbench');
 const body = /^\/\/ BEGIN ROCKETBRAIN RECORDED PAGES\r?\n([\s\S]+?)^\/\/ END ROCKETBRAIN RECORDED PAGES/m
   .exec(fs.readFileSync(path.join(workbenchDir, 'rocketbrainRecordedPages.ts'), 'utf8'))[1];
 const recorded = new Function(`${transformSync(body.replace(/^export /gm, ''), { loader: 'ts', target: 'es2022' }).code}
-return { recordedSettingsPages, recordedPageSettings, recordedPageId, recordedPageText, isClassPattern, contextLineSteps };`)();
+return { recordedSettingsPages, recordedPageSettings, recordedPageId, recordedPageText, isClassPattern, contextLineSteps, jsonSchemaName };`)();
 const nothing = { value: () => undefined, stage() {}, redraw() {}, state: { classRow: -1, customBrowser: false } };
 const stepFilters = require('../package.json').contributes.configuration.properties['rocketbrain.java.stepFilters'].default;
 
-async function open(mode, pagePath, stored = {}) {
+async function open(mode, pagePath, stored = {}, project = {}) {
   const writes = [], values = new Map(Object.entries(stored)), known = new Map(Object.entries({
     'rocketbrain.java.coverage.whenGathered': 'ask', 'rocketbrain.java.coverage.activateView': true, 'rocketbrain.java.coverage.showInProject': true, 'rocketbrain.java.coverage.collectTests': false, 'debug.openDebug': 'openOnDebugBreak', 'debug.focusWindowOnBreak': true, 'debug.inlineValues': 'auto', 'workbench.externalBrowser': undefined,
     'diffEditor.hideUnchangedRegions.contextLineCount': 4, 'rocketbrain.java.stepFilters': stepFilters, 'rocketbrain.sshWorkspace.profiles': [],
@@ -30,7 +30,7 @@ async function open(mode, pagePath, stored = {}) {
     'js/ts.tsserver.experimental.enableProjectDiagnostics': false, 'js/ts.suggestionActions.enabled': true, 'js/ts.tsserver.maxMemory': 3072 }));
   const configurationService = {
     keys: () => ({ default: [...known.keys()] }),
-    inspect: key => ({ defaultValue: known.get(key), userValue: values.get(key), value: values.get(key) ?? known.get(key) }),
+    inspect: key => ({ defaultValue: known.get(key), userValue: values.get(key), workspaceValue: project[key], value: values.get(key) ?? known.get(key) }),
     getValue: key => values.get(key) ?? known.get(key),
     async updateValue(key, value) { writes.push([key, value === undefined ? undefined : JSON.parse(JSON.stringify(value))]); if (value === undefined) values.delete(key); else values.set(key, value); }
   };
@@ -247,11 +247,14 @@ test('HTML/CSS Smart Keys and Remote JSON Schemas change Code OSS settings', asy
   assert.deepEqual(schemas.writes, [['json.schemaDownload.enable', false]]);
 });
 
-test('JSON Schema Mappings lists the schemas of the json.schemas setting', async () => {
+test('JSON Schema Mappings lists the mappings of the project and the user by the names of their schemas', async () => {
   const names = view => view.all().filter(view.has('rb-dbmisc-cell')).map(cell => cell.textContent);
   assert.deepEqual(names(await open('intellij', 'Languages & Frameworks > Schemas and DTDs > JSON Schema Mappings')), []);
-  const view = await open('datagrip', 'Languages > Schemas and DTDs > JSON Schema Mappings', { 'json.schemas': [{ fileMatch: ['*.build.json', 'build.json'], url: './build.schema.json' }, { url: 'https://example.com/plain.json' }, 4] });
-  assert.deepEqual(names(view), ['*.build.json, build.json', 'plain.json']);
+  const view = await open('datagrip', 'Languages > Schemas and DTDs > JSON Schema Mappings', { 'json.schemas': [{ fileMatch: ['*.build.json', 'build.json'], url: './build.schema.json' }, { url: 'https://example.com/plain.json' }, { fileMatch: ['inline.json'], schema: { type: 'object' } }, 4] },
+    { 'json.schemas': [{ fileMatch: ['${workspaceFolder}/data.json'], url: 'http://json-schema.org/draft-07/schema#' }, { fileMatch: ['${workspaceFolder}/conf/app.json'], url: 'https://www.schemastore.org/tsconfig' }, { fileMatch: ['${workspaceFolder}/check.json'], schema: {} }] });
+  // The project's come first, as the JSON Schema widget named them; a file left without a schema is "No JSON schema".
+  assert.deepEqual(names(view), ['JSON Schema 7', 'TSConfig', 'No JSON schema', 'build.schema.json', 'plain.json', 'inline.json']);
+  assert.equal(recorded.jsonSchemaName({ url: 'https://example.com/a/' }), 'a');
 });
 
 test('the AI pages show no server, tool or skill, because Rocketbrain has none', async () => {
