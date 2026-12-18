@@ -2169,7 +2169,7 @@ class RocketbrainWorkbench {
 			...this.databaseSupplementaryActions.filter(action => action !== infrastructure && action !== bookmarksTool &&
 				action !== structureTool && action !== gitTool && action !== hierarchyTool && action !== coverageTool)];
 		this.javaTools = this.group('Java tool windows', 'rb-workbench-tool-group');
-		this.javaTools.append(...[javaTool('Project'), structureTool, bookmarksTool, javaTool('Commit')]
+		this.javaTools.append(...[javaTool('Commit'), javaTool('Project'), structureTool, bookmarksTool]
 			.map(action => this.button(action)));
 		this.javaRightTools = this.group('Java right tool windows', 'rb-workbench-tool-rail rb-workbench-right-tools');
 		this.javaRightTools.tabIndex = -1;
@@ -2856,7 +2856,8 @@ class RocketbrainWorkbench {
 		this.git = connectGit({ ...shared, dialogs: this.fileActionsHost(),
 			mode: () => this.currentMode(), project: () => this.workspace.getWorkspace().folders[0]?.name ?? '', widget: () => this.branchWidget, refreshWidget: () => void this.refreshHeaderWidgets(),
 			file: () => { const resource = this.editorFile(); return resource?.scheme === 'file' ? resource.fsPath : undefined; },
-			pane: () => (this.views.getActiveViewPaneContainerWithId?.(gitLogContainer) as unknown as { panes?: readonly { element?: HTMLElement }[] } | null)?.panes?.[0]?.element });
+			pane: () => (this.views.getActiveViewPaneContainerWithId?.(gitLogContainer) as unknown as { panes?: readonly { element?: HTMLElement }[] } | null)?.panes?.[0]?.element,
+			commitPane: () => (this.views.getActiveViewPaneContainerWithId?.(gitCommitContainer)?.getView?.('rocketbrain.gitCommit') as unknown as { element?: HTMLElement } | undefined)?.element });
 		this.disposables.add(this.git);
 		this.finding = connectFind({ ...shared, dialogs: this.fileActionsHost(), changed: () => this.updateToolWindowHeaders(), hide: () => this.hideToolWindow(findContainer, 'container'), button: () => this.javaToolActions.find(action => action.label === 'Find')?.button,
 			pane: () => (this.views.getActiveViewPaneContainerWithId?.(findContainer)?.getView?.('rocketbrain.java.findResults') as unknown as { element?: HTMLElement } | undefined)?.element });
@@ -13854,7 +13855,7 @@ class RocketbrainWorkbench {
 		const anyChanges = this.context.getContextKeyValue('rocketbrain.git.hasChanges') === true;
 		const groups: GitOperation[][] = [[
 			{ label: 'Commit…', icon: 'git-commit', key: 'Ctrl+K', command: mode === 'java' ? 'rocketbrain.vcs.commit.show' : 'git.commit' },
-			{ label: 'Commit File…' }, { label: 'Rollback…', icon: 'discard', key: 'Ctrl+Alt+Z', ...fileChanges ? git('rollbackFile') : anyChanges ? git('rollback') : {} }, { label: 'Show History', icon: 'history', ...tracked ? git('fileHistory') : {} },
+			{ label: 'Commit File…', ...mode === 'java' && (fileChanges || addable) ? git('commitFile') : {} }, { label: 'Rollback…', icon: 'discard', key: 'Ctrl+Alt+Z', ...fileChanges ? git('rollbackFile') : anyChanges ? git('rollback') : {} }, { label: 'Show History', icon: 'history', ...tracked ? git('fileHistory') : {} },
 			tracked ? { label: 'Annotate with Git Blame', command: 'rocketbrain.desktop.annotate' } : { label: 'Annotate' }, { label: 'Show Diff', icon: 'diff', key: 'Ctrl+D', ...tracked ? git('fileDiff') : {} },
 		], [
 			{ label: 'Branches…', icon: 'git-branch', key: 'Ctrl+Shift+`', ...git('branches') }, { label: 'Push…', icon: 'arrow-up', key: 'Ctrl+Shift+K', ...git('push') },
@@ -18073,7 +18074,7 @@ class RocketbrainWorkbench {
 				{ run: id => this.commands.executeCommand(id), mode: this.currentMode(), ...this.inspecting ? { extra: this.inspecting.extra } : {} });
 			updateTodoHeader(button, part === Parts.PANEL_PART && target?.id === todoContainer, this.context.getContextKeyValue('rocketbrain.todo.tab'),
 				(id, ...args) => this.commands.executeCommand(id, ...args));
-			this.git?.update(button, target?.id === gitLogContainer);
+			this.git?.update(button, target?.id === gitLogContainer); this.git?.updateCommit(button, target?.id === gitCommitContainer);
 			this.finding?.update(button, part === Parts.PANEL_PART && target?.label === 'Find');
 			this.building?.update(button, part === Parts.PANEL_PART && target?.label === 'Build');
 			this.services?.update(button, target?.id === servicesView);

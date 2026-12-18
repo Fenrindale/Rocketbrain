@@ -534,7 +534,8 @@ export function updateToolWindowBarButtons(actions: readonly BarAction[], used: 
 			action.button.hidden = !used.has(action.label);
 		} else if (Object.hasOwn(toolWindowProjectKeys, action.label)) {
 			const value = contextValue(toolWindowProjectKeys[action.label]);
-			action.button.hidden = !pressed && !(typeof value === 'number' ? value > 0 : value === true);
+			// Git gives the number of repositories as text.
+			action.button.hidden = !pressed && !(value === true || Number(value) > 0);
 		}
 	}
 	return changed;

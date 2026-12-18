@@ -534,12 +534,12 @@
           "symbol": "gitLogContainer"
         },
         "surface": {
-          "file": "src/vcs/git-tool-windows-vscode.js",
-          "symbol": "registerGitToolWindows"
+          "file": "desktop/workbench/rocketbrainGitBranches.ts",
+          "symbol": "createGitCommitWindow"
         },
         "result": {
-          "file": "src/vcs/git-tool-window-model.js",
-          "symbol": "commitStaged"
+          "file": "src/vcs/git-log-actions.js",
+          "symbol": "commitFiles"
         }
       },
       "sourceGates": {

@@ -81,7 +81,7 @@ async function activate(context) {
         workspaceMode = mode;
         java.setWorkspaceMode(mode);
         javaContextLaunch?.refreshGutter?.();
-        void gitToolWindows?.refresh(); gitWindow?.changed();
+        gitWindow?.changed();
         void oracleDebugger?.refresh?.();
         dataGripProjectAnalysis?.refreshMode?.();
         dataGripTodo?.refreshMode?.();

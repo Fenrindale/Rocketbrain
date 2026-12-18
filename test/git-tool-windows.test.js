@@ -37,91 +37,32 @@ async function fixture() {
   } catch (error) { await close(); throw error; }
 }
 
-test('Commit stages only an observed file, refuses stale state, and commits reviewed index', async () => {
-  const item = await fixture();
-  try {
-    const [repo] = await model.workspaceRepositories([item.folder]);
-    const before = await model.commitSnapshot(repo);
-    assert.equal(before.staged.length, 0);
-    assert.deepEqual(before.unstaged.map(file => file.path).sort(), ['First.java', 'Second.java']);
-    const staged = await model.stageFile(repo, [item.folder], before, 'First.java');
-    assert.deepEqual(staged.staged.map(file => file.path), ['First.java']);
-    assert.ok(staged.unstaged.some(file => file.path === 'Second.java'));
-    await assert.rejects(model.stageFile(repo, [item.folder], before, 'Second.java'), /changed after this view/);
-    assert.match(await model.workingFileDiff(repo, staged, 'First.java', true), /int value/);
-    const unstage = await model.unstageFile(repo, [item.folder], staged, 'First.java');
-    assert.equal(unstage.staged.length, 0);
-    const stagedAgain = await model.stageFile(repo, [item.folder], unstage, 'First.java');
-    const committed = await model.commitStaged(repo, [item.folder], stagedAgain, 'Add first value');
-    assert.notEqual(committed.head, stagedAgain.head);
-    assert.equal(committed.snapshot.staged.length, 0);
-    assert.ok(committed.snapshot.unstaged.some(file => file.path === 'Second.java'));
-    assert.equal((await item.git('log', '-1', '--format=%s')).stdout.trim(), 'Add first value');
-  } finally { await item.close(); }
+// The workbench draws the window over the view (desktop/workbench/rocketbrainGitBranches.ts, test/desktop-git-window.test.js).
+test('Commit… opens the Commit view and gives the window its message; Refresh and Directory Mappings go on to the windows', async () => {
+  const trees = [], commands = new Map(), ran = [];
+  const vscode = { window: { registerTreeDataProvider: (id, provider) => { trees.push([id, provider.getChildren()]); return { dispose() {} }; } },
+    commands: { registerCommand: (id, callback) => { commands.set(id, callback); return { dispose: () => commands.delete(id) }; }, executeCommand: async (...args) => { ran.push(args); } } };
+  let told = 0;
+  const api = registerGitToolWindows({}, vscode, { onMappingsChanged: () => { told++; } });
+  assert.deepEqual(trees, [['rocketbrain.gitCommit', []]], 'the view holds nothing of its own');
+  await commands.get('rocketbrain.vcs.commit.show')();
+  await commands.get('rocketbrain.vcs.commit.show')({ message: 'Undone commit' });
+  await commands.get('rocketbrain.vcs.commit.refresh')();
+  await commands.get('rocketbrain.vcs.mappingsChanged')();
+  assert.deepEqual(ran, [['rocketbrain.gitCommit.focus'], ['rocketbrain.desktop.git', 'commitWindow', undefined], ['rocketbrain.gitCommit.focus'],
+    ['rocketbrain.desktop.git', 'commitWindow', { message: 'Undone commit' }], ['rocketbrain.desktop.git', 'commitRefresh']]);
+  assert.equal(told, 1);
+  api.dispose();
+  assert.equal(commands.size, 0);
 });
 
-// The Commit window over the fixture, with what it needs of VS Code.
-function commitWindow(item, options) {
-  const registrations = new Map(), commands = new Map(), state = new Map(), answers = { warning: 'Commit' };
-  const vscode = { workspace: { isTrusted: true, workspaceFolders: [item.folder], onDidChangeWorkspaceFolders: () => ({ dispose() {} }), openTextDocument: async input => input },
-    window: { registerWebviewViewProvider: (id, provider) => { registrations.set(id, provider); return { dispose() {} }; },
-      showInformationMessage: async () => undefined, showWarningMessage: async () => answers.warning, showTextDocument: async () => undefined },
-    commands: { registerCommand: (id, callback) => { commands.set(id, callback); return { dispose() {} }; }, executeCommand: async id => id },
-    Uri: { file: fsPath => ({ scheme: 'file', fsPath }) } };
-  const api = registerGitToolWindows({ workspaceState: { get: key => state.get(key), update: async (key, value) => { state.set(key, value); } } }, vscode, options);
-  const view = { webview: { html: '', onDidReceiveMessage: () => ({ dispose() {} }) }, onDidDispose: () => ({ dispose() {} }) };
-  assert.deepEqual([...registrations.keys()], ['rocketbrain.gitCommit']);
-  registrations.get('rocketbrain.gitCommit').resolveWebviewView(view);
-  return { api, view, commands, answers };
-}
-
-test('the Commit window commits what it showed and rejects what changed meanwhile', async () => {
-  const item = await fixture();
-  try {
-    const { api, view, commands } = commitWindow(item);
-    await api.refresh();
-    assert.match(view.webview.html, /Staged/); assert.match(view.webview.html, /Commit message/);
-    const old = api.getState().changes;
-    await item.git('add', '--', 'First.java');
-    await api.handle({ action: 'stage', file: 'Second.java' });
-    assert.match(api.getState().error, /changed after this view/);
-    assert.equal(old.fingerprint, api.getState().changes.fingerprint);
-    await api.refresh();
-    assert.equal(api.getState().error, null);
-    await api.handle({ action: 'stage', file: 'Second.java' });
-    assert.deepEqual(api.getState().changes.staged.map(file => file.path).sort(), ['First.java', 'Second.java']);
-    // Undo Commit, Fixup and Squash Into of the Git window bring a message along.
-    await commands.get('rocketbrain.vcs.commit.show')({ message: 'Commit through tool window' });
-    assert.match(view.webview.html, />Commit through tool window</);
-    await api.handle({ action: 'commitStaged', message: 'Commit through tool window' });
-    assert.equal(api.getState().error, null);
-    assert.equal(api.getState().changes.staged.length, 0);
-    assert.equal((await item.git('log', '-1', '--format=%s')).stdout.trim(), 'Commit through tool window');
-    api.dispose();
-  } finally { await item.close(); }
-});
-
-test('None and Remove of Directory Mappings hide the repository in Java mode and not in Database mode', async () => {
+test('None and Remove of Directory Mappings hide the repository', async () => {
   const item = await fixture();
   try {
     const [repo] = await model.workspaceRepositories([item.folder], [item.root]);
     assert.ok(repo);
     assert.deepEqual(await model.workspaceRepositories([item.folder], []), []);
     await assert.rejects(model.currentRepository(repo, [item.folder], []), /no longer mapped/);
-    let mode = 'intellij', mappedRoots = null, told = 0;
-    const { api, commands } = commitWindow(item, { getMode: () => mode, getMappedGitRoots: () => mappedRoots, onMappingsChanged: () => { told++; } });
-    await api.refresh();
-    assert.equal(api.getState().repositories.length, 1, 'a project without mappings finds its repository by itself');
-    mappedRoots = [];
-    await commands.get('rocketbrain.vcs.mappingsChanged')();
-    assert.deepEqual([api.getState().repositories, api.getState().changes, told], [[], null, 1]);
-    mappedRoots = [item.root];
-    await commands.get('rocketbrain.vcs.mappingsChanged')();
-    assert.equal(api.getState().repositories.length, 1);
-    mode = 'datagrip'; mappedRoots = [];
-    await api.refresh();
-    assert.equal(api.getState().repositories.length, 1);
-    api.dispose();
   } finally { await item.close(); }
 });
 

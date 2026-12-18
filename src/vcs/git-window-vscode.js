@@ -12,7 +12,7 @@ const { createActions } = require('./git-log-actions');
 
 const REQUEST = 'rocketbrain.gitWindow.request', CHANGED = 'rocketbrain.desktop.gitWindowChanged', VIEW = 'rocketbrain.gitLog';
 const NONE = 'rocketbrain-no-revision';
-const FAVORITES = 'rocketbrain.gitWindow.favorites', CONSOLE_LIMIT = 2000, SELECTION_LIMIT = 200;
+const FAVORITES = 'rocketbrain.gitWindow.favorites', CONSOLE_LIMIT = 2000, SELECTION_LIMIT = 200, UNVERSIONED_LIMIT = 5000;
 const pad = (value, size = 2) => String(value).padStart(size, '0');
 const stamp = date => `${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}.${pad(date.getMilliseconds(), 3)}`;
 
@@ -172,6 +172,18 @@ function registerGitWindow(context, vscode, { getMode = () => 'intellij', getMap
       const text = await data.git(repo.root, ['diff', '--name-status', '-z', '--find-renames', '--no-ext-diff', from, ...(to ? [to] : []), '--']);
       return { left: from, right: to ?? null, files: data.parseFiles(text) };
     },
+    // The Commit tool window: the changes against HEAD, the files Git does not know, and the last commit for Amend.
+    async changes({ key }) {
+      const repo = await repository(key), head = (await actions.git(repo.root, ['rev-parse', '-q', '--verify', 'HEAD^{commit}'], { allow: [1, 128], quiet: true })).out.trim();
+      const files = head ? data.parseFiles(await data.git(repo.root, ['diff', '--name-status', '-z', '--find-renames', '--no-ext-diff', head, '--']))
+        : (await data.git(repo.root, ['ls-files', '-z', '--cached'])).split('\0').filter(Boolean).map(file => ({ status: 'A', path: file }));
+      const unversioned = (await data.git(repo.root, ['ls-files', '-z', '--others', '--exclude-standard'])).split('\0').filter(Boolean).slice(0, UNVERSIONED_LIMIT);
+      const last = head ? (await actions.git(repo.root, ['show', '-s', '--format=%an%x00%B', head], { quiet: true })).out.split('\0') : null;
+      // Settings > Version Control > Commit: Limit body line (git.inputValidation, git.inputValidationLength) and Limit subject line.
+      const settings = vscode.workspace.getConfiguration?.('git'), whole = value => Number.isInteger(value) && value > 0 ? value : null;
+      const limits = { on: settings?.get('inputValidation') === true, body: whole(settings?.get('inputValidationLength')) ?? 72, subject: whole(settings?.get('inputValidationSubjectLength')) };
+      return { files, unversioned, last: last ? { author: last[0], message: last.slice(1).join('\0').replace(/\s+$/, '') } : null, limits };
+    },
     async patchText({ key, ids, reverse }) { return actions.patch((await repository(key)).root, { ids, reverse }); },
     // What Push would send: the commits that the remote does not have and the files they change. upTo stops before the newer ones.
     async pushInfo({ key, branch, upTo, remote, target }) {
@@ -224,7 +236,7 @@ function registerGitWindow(context, vscode, { getMode = () => 'intellij', getMap
       const repo = await repository(key);
       if (!Object.hasOwn(actions, name) || ['git', 'unmerged', 'currentBranch', 'commitOf'].includes(name)) throw Error(`Unknown action ${name}`);
       try { return await actions[name](repo.root, args) ?? {}; }
-      finally { if (!/^(?:pushInfo|remotes|state|patch|currentRevision)$/.test(name)) notify('repository', { key }); }
+      finally { if (!/^(?:pushInfo|remotes|state|patch|currentRevision)$/.test(name)) notify('repository', { key }); if (/^(?:add|ignore|rollback|commitFiles|stash)$/.test(name)) notify('changes', { key }); }
     },
   };
 
@@ -242,18 +254,23 @@ function registerGitWindow(context, vscode, { getMode = () => 'intellij', getMap
   }));
   listeners.push(vscode.commands.registerCommand('rocketbrain.vcs.log.refresh', () => notify('repository')));
   listeners.push(vscode.commands.registerCommand('rocketbrain.vcs.tag.new', () => vscode.commands.executeCommand('rocketbrain.desktop.git', 'newTag')));
-  if (vscode.workspace.onDidChangeConfiguration) listeners.push(vscode.workspace.onDidChangeConfiguration(event => { if (event.affectsConfiguration('rocketbrain.vcs.issueNavigation')) notify('repository'); }));
+  if (vscode.workspace.onDidChangeConfiguration) listeners.push(vscode.workspace.onDidChangeConfiguration(event => { if (event.affectsConfiguration('rocketbrain.vcs.issueNavigation')) notify('repository'); if (['git.inputValidation', 'git.inputValidationLength', 'git.inputValidationSubjectLength'].some(key => event.affectsConfiguration(key))) notify('changes'); }));
 
   // Commits, checkouts and fetches from elsewhere reach the window through the Git extension.
   void (async () => {
     const git = await api().catch(() => null);
     if (!git || disposed) return;
-    const seen = new WeakSet(), states = new WeakMap();
+    const seen = new WeakSet(), states = new WeakMap(), changes = new WeakMap();
     const watch = repo => {
       if (seen.has(repo)) return; seen.add(repo);
       const key = () => JSON.stringify([repo.state.HEAD?.name, repo.state.HEAD?.commit, repo.state.HEAD?.ahead, repo.state.HEAD?.behind, repo.state.remotes?.length]);
-      states.set(repo, key());
-      listeners.push(repo.state.onDidChange(() => { const now = key(); if (now !== states.get(repo)) { states.set(repo, now); notify('repository'); } }));
+      // Edits of the working tree reach the Commit tool window only.
+      const files = () => ['indexChanges', 'workingTreeChanges', 'untrackedChanges'].map(name => (repo.state[name] ?? []).slice(0, 2000).map(change => change.status + change.uri?.fsPath).join()).join('|');
+      states.set(repo, key()); changes.set(repo, files());
+      listeners.push(repo.state.onDidChange(() => {
+        const now = key(), edited = files(); if (now !== states.get(repo)) { states.set(repo, now); notify('repository'); }
+        if (edited !== changes.get(repo)) { changes.set(repo, edited); notify('changes'); }
+      }));
     };
     for (const repo of git.repositories) watch(repo);
     listeners.push(git.onDidOpenRepository(repo => { watch(repo); notify('repository'); }), git.onDidCloseRepository(() => notify('repository')));

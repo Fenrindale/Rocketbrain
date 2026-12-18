@@ -438,6 +438,84 @@ test('Show Current Revision tells the last commit of the file, and Rollback Chan
   assert.equal(fs.readFileSync(path.join(item.root, 'web', 'index.html'), 'utf8'), '<p>\n');
 });
 
+test('the Commit tool window commits the checked files, says what is missing, and amends the last commit', { skip: runtime.skip, timeout: 180000 }, async t => {
+  const item = await project(t), { page, texts } = await open(t, item, { settings: { inputValidation: true, inputValidationLength: 72 } });
+  fs.writeFileSync(path.join(item.root, 'src', 'App.java'), 'class App { int changed; }\n');
+  fs.rmSync(path.join(item.root, 'web', 'index.html'));
+  fs.writeFileSync(path.join(item.root, 'src', 'New.java'), 'class New {}\n');
+  fs.mkdirSync(path.join(item.root, 'notes')); fs.writeFileSync(path.join(item.root, 'notes', 'todo.txt'), 'later\n');
+  // The window in place of the Git window, its tabs in the title.
+  await page.evaluate(() => {
+    const body = document.querySelector('.pane-body'), title = document.querySelector('.rb-tool-header-options');
+    window.shown.header(title, false); for (const child of [...body.children]) child.remove();
+    window.committing = gitw.createGitCommitWindow(window.host, window.shown); window.committing.header(title, true); window.committing.attach(body);
+  });
+  const rows = () => texts('.rb-gitc .rb-gitw-row .rb-gitw-text'), details = () => texts('.rb-gitc .rb-gitw-row .rb-gitw-detail');
+  const checked = () => page.$$eval('.rb-gitc .rb-gitw-row', list => list.filter(row => row.querySelector('.rb-gitw-check')?.checked).map(row => row.dataset.key));
+  const said = () => page.$eval('.rb-gitc-error', node => node.hidden ? '' : node.textContent);
+  const check = key => page.$$eval('.rb-gitc .rb-gitw-row', (list, key) => list.find(row => row.dataset.key === key).querySelector('.rb-gitw-check').click(), key);
+  await page.waitForFunction(() => document.querySelectorAll('.rb-gitc .rb-gitw-row').length === 4);
+  // As IntelliJ IDEA 2026.3 opens it from its button (_local/qa-0351/observed.md): Changes open, Unversioned Files closed, nothing checked.
+  assert.deepEqual(await texts('.rb-gitw-tabs [role=tab]'), ['Commit', 'Stash']);
+  assert.equal(await page.$eval('.rb-gitw-tabs [role=tab]:last-child', node => node.getAttribute('aria-disabled')), 'true');
+  assert.deepEqual(await page.$$eval('.rb-gitc-tools button', list => list.map(button => button.getAttribute('aria-label') + (button.disabled ? ' (off)' : ''))),
+    ['Refresh', 'Rollback…', 'Show Diff', 'Shelve Silently (off)', 'View Options (off)', 'Select Opened File in Changes View (off)', 'Expand All', 'Collapse All']);
+  assert.deepEqual([await rows(), await details()], [['Changes', 'App.java', 'index.html', 'Unversioned Files'], ['2 files', 'src', 'web', '2 files']]);
+  assert.deepEqual([await checked(), await page.$eval('.rb-gitc-count', node => node.textContent), await texts('.rb-gitc-buttons .rb-dialog-button')],
+    [[], '', ['Commit', 'Commit and Push…']]);
+  assert.equal(await page.$eval('.rb-gitc-message', node => node.placeholder), 'Commit Message');
+  // Commit without files and message, then with a file and no message; a change of the boxes takes the line away.
+  await page.click('.rb-gitc-buttons .rb-dialog-primary');
+  assert.equal(await said(), 'Select files to commit and specify commit message');
+  await check('file:src/App.java');
+  assert.deepEqual([await said(), await page.$eval('.rb-gitc-count', node => node.textContent)], ['', '1 modified']);
+  await page.click('.rb-gitc-buttons .rb-dialog-primary');
+  assert.equal(await said(), 'Specify commit message');
+  // Limit body line of Settings > Version Control > Commit.
+  await page.fill('.rb-gitc-message', 'b'.repeat(75));
+  assert.deepEqual([await said(), await page.$eval('.rb-gitc-limit', node => node.textContent)], ['', 'Line 1 is 3 characters past 72']);
+  assert.deepEqual(await page.evaluate(() => [gitw.gitCommitLimits('s'.repeat(60) + '\n\n' + 'b'.repeat(80), { on: true, body: 72, subject: 50 }), gitw.gitLimitText([1, 2, 3, 4].map(line => ({ line, over: 2, limit: 72 })))]),
+    [[{ line: 1, over: 10, limit: 50 }, { line: 3, over: 8, limit: 72 }], 'Line 1 is 2 characters past 72 · Line 2 is 2 characters past 72 · Line 3 is 2 characters past 72 · 1 more']);
+  // Amend brings the last message into an empty editor with its author, and takes it away again.
+  await page.fill('.rb-gitc-message', '');
+  await page.click('#rb-gitc-amend');
+  assert.deepEqual([await page.$eval('.rb-gitc-message', node => node.value), await page.$eval('.rb-gitc-author', node => node.textContent), await texts('.rb-gitc-buttons .rb-dialog-button')],
+    ['Three', 'By Solo', ['Amend Commit', 'Amend Commit and Push…']]);
+  await page.click('#rb-gitc-amend');
+  assert.deepEqual([await page.$eval('.rb-gitc-message', node => node.value), await texts('.rb-gitc-buttons .rb-dialog-button')], ['', ['Commit', 'Commit and Push…']]);
+  // App.java and the unversioned New.java go in; the deleted page stays out.
+  await page.click('.rb-gitc .rb-gitw-row[data-key="unversioned"] .rb-gitw-twisty');
+  await check('new:src/New.java');
+  assert.equal(await page.$eval('.rb-gitc-count', node => node.textContent), '1 modified, 1 unversioned');
+  await page.fill('.rb-gitc-message', 'Change the app');
+  await page.click('.rb-gitc-buttons .rb-dialog-primary');
+  await page.waitForFunction(() => window.notes.some(note => /committed/.test(note.title)));
+  assert.deepEqual([item.git('log', '-1', '--format=%s'), item.git('show', '--name-only', '--format=', 'HEAD').split('\n').sort(), item.git('status', '--porcelain', '--untracked-files=all')],
+    ['Change the app', ['src/App.java', 'src/New.java'], 'D web/index.html\n?? notes/todo.txt']);
+  assert.equal((await page.evaluate(() => window.notes.at(-1))).title, '2 files committed: Change the app');
+  await page.waitForFunction(() => [...document.querySelectorAll('.rb-gitc .rb-gitw-row .rb-gitw-text')].map(node => node.textContent).join() === 'Changes,index.html,Unversioned Files,todo.txt');
+  assert.deepEqual([await checked(), await page.$eval('.rb-gitc-message', node => node.value)], [[], '']);
+  // Commit File…, Commit Directory… and Commit…: the window checks what they name.
+  await page.evaluate(() => window.committing.open({ under: 'notes' }));
+  assert.deepEqual(await checked(), ['unversioned', 'new:notes/todo.txt']);
+  await page.evaluate(() => window.committing.open({ only: ['web/index.html'] }));
+  assert.deepEqual(await checked(), ['changes', 'file:web/index.html']);
+  await page.evaluate(() => window.committing.open({ all: true, message: 'Take the page away' }));
+  assert.deepEqual([await checked(), await page.$eval('.rb-gitc-message', node => node.value)], [['changes', 'file:web/index.html'], 'Take the page away']);
+  // Commit and Push… commits, then opens Push.
+  await page.click('.rb-gitc-buttons .rb-dialog-button:not(.rb-dialog-primary)');
+  await page.waitForSelector('.rb-gitd-push');
+  assert.equal(item.git('log', '-1', '--format=%s'), 'Take the page away');
+  await page.keyboard.press('Escape'); await page.waitForSelector('.rb-gitd-push', { state: 'detached' });
+  // Amend Commit without files only changes the message.
+  const parent = item.git('rev-parse', 'HEAD~1');
+  await page.waitForFunction(() => !document.querySelector('.rb-gitc-message').value);
+  await page.click('#rb-gitc-amend'); await page.fill('.rb-gitc-message', 'Take the old page away');
+  await page.click('.rb-gitc-buttons .rb-dialog-primary');
+  await page.waitForFunction(() => window.notes.some(note => note.title === 'Commit amended: Take the old page away'));
+  assert.deepEqual([item.git('log', '-1', '--format=%s'), item.git('rev-parse', 'HEAD~1')], ['Take the old page away', parent]);
+});
+
 test('Pull… of a repository without remotes shows None and waits for a branch', { skip: runtime.skip, timeout: 120000 }, async t => {
   const item = await repository(t); await item.commit('First files', { 'a.txt': 'a\n' });
   const { page, texts } = await open(t, item);

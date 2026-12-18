@@ -328,10 +328,10 @@ export function createGitActions(host: GitWindowHost, place: GitPlace) {
 	// Show Current Revision and Rollback… (docs/desktop-03730-git-revision-rollback.md). Rollback… of a file lists the changes of that file,
 	// otherwise every change Git tracks.
 	const currentRevision = (path: string) => act<{ id: string; author: string; date: number; subject: string } | null>('currentRevision', { path }, 'The revision could not be read');
-	const rollbackDialog = async (only?: string) => {
+	const rollbackDialog = async (only?: string | readonly string[]) => {
 		let files: GitFile[];
 		try { files = (await ask<{ files: GitFile[] }>('compare', { left: 'HEAD' })).files; } catch (error) { host.notify('error', 'The changes could not be read', (error as Error).message); return; }
-		if (only) files = files.filter(file => file.path === only || file.previous === only);
+		const kept = typeof only === 'string' ? [only] : only; if (kept) files = files.filter(file => kept.includes(file.path) || file.previous !== undefined && kept.includes(file.previous));
 		if (!files.length) { host.notify('info', 'There are no changes to roll back'); return; }
 		const choice = await showGitRollback(host, { module: module(), files }, {
 			diff: file => void ask('diff', { file, left: 'HEAD', local: true, title: file.path.split('/').at(-1) }).catch(error => host.notify('error', 'The file could not be compared', error.message)) });

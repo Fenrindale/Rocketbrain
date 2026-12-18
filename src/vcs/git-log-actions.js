@@ -330,6 +330,16 @@ function createActions({ report = () => {}, timeout = 10 * 60 * 1000 } = {}) {
       if (added.length && deleteAdded === true) for (const file of added) await fs.rm(path.join(root, file), { force: true });
       return { restored: restore.length, removed: added.length };
     },
+    // Commit and Commit and Push… of the Commit tool window (docs/desktop-03740-git-commit-window.md): only the checked files go
+    // into the commit, the unversioned ones among them are added first. With Amend and no file, only the message changes.
+    async commitFiles(root, { paths = [], add = [], message, amend = false }) {
+      if (typeof message !== 'string' || !message.trim() || message.includes('\0')) throw new GitFailure('Specify commit message');
+      const files = paths.length ? [...new Set(rootPaths(root, paths))] : [], fresh = add.length ? rootPaths(root, add) : [];
+      if (!files.length && amend !== true) throw new GitFailure('Select files to commit');
+      if (fresh.length) await git(root, ['--literal-pathspecs', 'add', '--', ...fresh]);
+      await git(root, ['--literal-pathspecs', 'commit', '--only', ...(amend === true ? ['--amend'] : []), '-F', '-', '--', ...files], { input: message });
+      return { id: await commitOf(root, 'HEAD') };
+    },
     async fetch(root) {
       const remotes = (await read(root, ['remote'])).split(/\r?\n/).filter(Boolean);
       for (const remote of remotes) await git(root, ['fetch', remote, '--recurse-submodules=no', '--prune'], { network: true });
