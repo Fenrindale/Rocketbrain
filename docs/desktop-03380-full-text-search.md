@@ -65,4 +65,20 @@ DataGrip 2026.3 격리본에서 SQLite 파일 둘과 시험용 MariaDB 스키마
 
 ## 설치본 결과
 
-설치본 확인 전.
+설치한 0.338.0(커밋 202c08ca)에서 시험용 프로젝트와 second.sqlite로 확인했다.
+
+- Database Explorer에서 second.sqlite를 고르고 Ctrl+Alt+Shift+F를 누르니 Full-text Search 창이 열렸다. 나무에는 second.sqlite, main, sqlite_master와 표 여덟 개가 있었고 소스 줄이 골라져 있었다. 처음 미리 보기는 `LIKE '%%'`였다.
+- 글 칸에 12를 넣으니 미리 보기가 곧바로 바뀌었다. 정수 열은 `= 12`, 글자 열은 `LIKE '%12%'`였다.
+- Search를 누르니 아래 Find 창에 "Occurrences of '12'" 탭이 생기고 Targets, Usage in Database Schema, second.sqlite, main 아래 sqlite_master (1)와 big (10+)가 나왔다. 오른쪽에는 표의 정의가 표 이름을 골라 둔 채 나왔다.
+- big을 두 번 누르니 표가 `WHERE n = 12 OR label LIKE '%12%'`를 걸어 열렸다.
+- Find 창의 Settings 단추는 마지막 글 12가 골라진 창을 다시 열었다. 없는 글을 넣고 Enter를 누르니 Find 창 아래에 "Occurrences of 'zqx'", "Nothing found in 'Project'", Find Options…가 나왔다.
+- 표 big의 오른쪽 메뉴 Tools ▸ Full-Text Search…는 big 하나만 나무에 둔 창을 열었다.
+- New Project에서 이름을 zebra로 바꾸니 Advanced Settings의 Module name, Content root, Module file location이 따라 바뀌었다. Maven의 GroupId와 ArtifactId는 물음표가 이름 바로 뒤에 붙었고 ArtifactId도 zebra가 되었다. New Module의 JDK 칸은 Project JDK 20이었다.
+- 주 메뉴의 켜진 행은 Java 416개(꺼짐 110), Database 248개(꺼짐 71)다. Test History 아래의 실행 다섯 줄을 한 행으로 세면 841행 가운데 660행, 78.5%다. 새로 켜진 행은 Database 화면의 Full-Text Search…다.
+
+누르지 않은 것: Find 창의 Find Options… 링크와 ? 단추, New Project의 Create.
+
+설치본에서 찾은 다른 점은 다음 판에서 고친다.
+
+- 데이터 소스 줄의 오른쪽 메뉴 Tools ▸ Full-Text Search…가 꺼져 있었다. 스키마와 표 줄에서는 켜져 있었다.
+- 시험용 MariaDB 소스는 이번 실행에서 연결이 끝나지 않았다. 연결 명령이 화면 없이 기다리기만 했고, 저장된 비밀번호를 읽는 단계로 보인다. 이 판이 바꾸지 않은 코드라서 MariaDB에서 찾는 것은 시험용 서버의 자동 시험으로만 확인했다.
