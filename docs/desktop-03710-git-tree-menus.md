@@ -35,4 +35,12 @@ IntelliJ IDEA 2026.3의 Project 창과 DataGrip 2026.3의 Files 창에서 Git �
 
 ## 설치본 결과
 
-설치본 확인 전.
+설치한 0.371.0(커밋 39b13281)을 시험 저장소 qa-0364/work로 열어 확인했다.
+
+- Java 모드 Project 창에서 Git이 추적하는 first.sql을 오른쪽 클릭하자 Local History 바로 아래에 Git ▸가 있고 그 아래에 Repair IDE on File, Reload from Disk가 왔다. Git ▸에는 Commit File…(꺼짐), Add(꺼짐), 구분선, Annotate with Git Blame, Show Diff, Compare with Revision…, Compare with Branch or Tag…, Show History가 켜져 있고 Show Current Revision과 Rollback…은 꺼져 있었다.
+- 그 Git ▸의 Show History를 누르자 Git 도구 창에 "History: first.sql" 탭이 열려 그 파일의 커밋을 보였다.
+- 추적하지 않는 loose3.sql의 Git ▸에는 Add to .gitignore가 있고 Annotate는 없었다. 폴더 work의 Git ▸는 Commit Directory…로 시작했다.
+- Database 모드 Files 창에서 first.sql과 loose3.sql의 Git ▸도 같은 행이었고 GitHub는 없었다. 열려 있지 않은 side.sql의 Git ▸ Annotate with Git Blame을 누르자 side.sql이 새 탭으로 열리고 줄 옆에 "Today Solo"가 나왔다.
+- 탭 메뉴의 Git ▸에서 Annotate with Git Blame은 첫 구분선 아래, Show Diff 바로 위에 있었다.
+- 다른 점: 이 버전의 Add와 Add to .gitignore는 아직 꺼져 있다(0.372.0에서 켠다). Files 창 맨 위의 프로젝트 폴더 행은 Attach Directory to Project…만 있는 다른 메뉴라 폴더의 Git ▸는 Java 모드에서만 보았다.
+- 주 메뉴의 켜진 행은 Java 422개(꺼짐 104), Database 255개(꺼짐 64)다. 두 모드를 합친 켜진 행은 673개로, 원본 메뉴 행 841개의 80.0%다.
