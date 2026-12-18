@@ -33,4 +33,10 @@ IntelliJ IDEA 2026.3에서 Git이 추적하는 App.java를 편집기에 두고 G
 
 ## 설치본 결과
 
-설치본 확인 전.
+설치한 0.370.0(커밋 c32130c9)을 시험 저장소 qa-0364/work로 열어 확인했다.
+
+- Database 모드에서 first.sql을 열고 Git ▸ Current File ▸ Compare with Revision…을 누르자 편집기 가운데에 "File Revisions" 팝업(300x300)이 떴다. 그 파일의 커밋 하나가 해시, 날짜, 작성자로 보이고 첫 행이 골라져 있으며, 아래 "Commit message" 칸에 그 메시지가 나왔다. Enter를 누르자 팝업이 닫히고 그 커밋과 지금 파일을 비교하는 "first.sql" 비교 편집기가 열렸다.
+- 비교 편집기가 앞에 있는 채로 Compare with Branch or Tag…를 누르자 "Select Branch to Compare" 팝업이 떴다. 검색 칸에 m, a, i, n을 치자 Local의 main과 Remote의 origin/main이 남고 main이 골라졌으며, Enter로 main의 파일과 비교하는 탭이 새로 열렸다.
+- Java 모드 편집기 메뉴의 Git ▸에서도 두 행이 켜져 있었고, Compare with Revision…이 같은 팝업을 열었다. Escape로 닫혔다.
+- 다른 점: Select Branch to Compare 맨 위에 "HEAD (Current Branch)" 행이 있고 그 행이 처음 골라져 있었다. 원본에는 이 행이 없고 Recent의 첫 브랜치가 골라져 있다. Git 창의 브랜치 트리를 그대로 써서 생긴 차이로, 다음 버전에서 고친다.
+- 주 메뉴의 켜진 행은 Java 422개(꺼짐 104), Database 255개(꺼짐 64)다. 두 모드를 합친 켜진 행은 673개로, 원본 메뉴 행 841개의 80.0%다.
