@@ -40,4 +40,12 @@ DataGrip 2026.3 격리본(grid-observe 프로젝트, `_local/qa-0351/observed.md
 
 ## 설치본 결과
 
-설치본 확인 전.
+설치한 0.358.0(커밋 9c7a16b9)에서 시험용 프로젝트에 내 시험 파일 sql/cte-check.sql을 만들어 확인했다.
+
+- Database 모드에서 FROM 뒤 하위 쿼리 안을 오른쪽 클릭하니 Refactor ▸ Subquery as CTE가 켜져 있었다. 누르니 창 없이 "with tray as (select 6 * 7 as total)"이 맨 앞에 들어가고 하위 쿼리 자리가 "from tray"가 되었다. 이름 네 곳에 커서가 생기고 이름 목록에 "tray"가 보였다. "qw"를 치니 정의, FROM, 한정자 두 곳이 함께 "qw"가 되었다.
+- 하위 쿼리 밖(WHERE)을 오른쪽 클릭하니 Subquery as CTE가 꺼져 있었다.
+- Refactor This(Ctrl+Alt+Shift+T)를 하위 쿼리 안에서 누르니 "Subquery as CTE" 행이 보였다.
+- 차이: 커서가 하위 쿼리 밖에 있을 때 하위 쿼리 안을 오른쪽 클릭하면, 커서는 그 자리로 옮겨지지만 메뉴가 옮기기 전 자리로 Subquery as CTE를 꺼진 채 보였다. 0.359.0에서 고쳤다.
+- 차이: 새 이름을 치면 이름 목록 자리에 "No suggestions."가 보였다.
+- Files 창에서 디렉터리 sql/fmt의 Refactor ▸ Copy Directory…가 "Copy directory D:\…\sql\fmt" 첫 줄과 꺼진 Open in editor로 열렸다. Find in Files…는 Directory 경로를 "D:\Workspace\…"로 보였다. 0.357.0 설치본의 두 차이가 사라졌다.
+- 주 메뉴의 켜진 행은 Java 422개(꺼짐 104), Database 255개(꺼짐 64)다. 두 모드를 합친 켜진 행은 673개로, 원본 메뉴 행 841개의 80.0%다.
