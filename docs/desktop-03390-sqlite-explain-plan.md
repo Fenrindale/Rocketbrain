@@ -41,6 +41,7 @@ DataGrip 2026.3 격리본에서 SQLite 파일에 새 콘솔을 열고 SELECT 여
 - 원본은 줄 앞에 화살표, 열쇠, 표 아이콘을 그린다. Rocketbrain의 Query Plan 탭은 MySQL에서처럼 아이콘을 그리지 않는다.
 - 원본의 SQLite 드라이버는 UNION을 `UNION USING TEMP B-TREE`로 나타냈고, Rocketbrain이 쓰는 SQLite는 같은 문장을 `MERGE (UNION)`으로 나타낼 수 있다. 어느 쪽이든 Union 하나로 보이지만 Raw Desc의 글은 SQLite가 쓴 대로다.
 - Explain Analyse는 SQLite에서 아직 꺼져 있다.
+- Query Plan 탭 오른쪽 위에는 원본의 "console_18 [second.sqlite] 54 ms" 대신 데이터 소스 고르기 칸(second.sqlite)이 있고, 표 위에 "Explain Plan · second.sqlite · query …" 줄이 더 있다. MySQL과 MariaDB의 계획에서도 같고 이 판에서 바꾸지 않았다.
 
 ## 시험
 
@@ -51,4 +52,14 @@ DataGrip 2026.3 격리본에서 SQLite 파일에 새 콘솔을 열고 SELECT 여
 
 ## 설치본 결과
 
-설치본 확인 전.
+설치한 0.339.0(커밋 59e8d298)에서 시험용 프로젝트와 second.sqlite로 확인했다.
+
+- second.sqlite 콘솔의 도구 막대에서 Explain 단추가 켜져 있었다. 누르니 Explain Plan은 켜져 있고 Explain Analyse는 흐리게 꺼져 있었다.
+- `SELECT n FROM big UNION SELECT id FROM aa_child` 끝에 커서를 두고 Explain Plan을 누르니 Statements 창이 "SELECT n FROM big"과 전체 문장 두 줄로 떴다. 전체 문장이 골라져 있었고 Enter를 누르니 Database Output에 Query Plan 탭이 열렸다.
+- 나무는 Select 아래 Union(Raw Desc "MERGE (UNION)"), 그 아래 Full Scan(`table: big;`, "SCAN big"), Full Scan(`table: aa_child;`, "SCAN aa_child"), Order By("USE TEMP B-TREE FOR ORDER BY")였다. 칸은 Operation, Params, Raw Desc 셋이었다.
+- 첫 Full Scan을 고르니 오른쪽에 Operation full scan, Table big, SCAN big이 나왔다. Copy Original Query Plan과 Flame Graph는 꺼져 있었다.
+- 왼쪽 Raw를 누르니 단추가 이름 그대로 눌린 모양이 되고, 아래에 Operations Tree와 Raw 탭이 생겨 addr, opcode, p1~p5, comment 줄이 나왔다. 빈 값은 `<null>`이었다. 다시 누르니 나무로 돌아왔다.
+- Database Explorer의 second.sqlite 줄 오른쪽 메뉴 Tools ▸ Full-Text Search…가 켜져 있었고, 누르니 second.sqlite와 표 아홉 개를 둔 Full-text Search 창이 열렸다. Escape로 닫았다.
+- 주 메뉴의 켜진 행은 Java 416개(꺼짐 110), Database 248개(꺼짐 71)다. Test History 아래의 실행 다섯 줄을 한 행으로 세면 841행 가운데 660행, 78.5%다.
+
+누르지 않은 것: Full-text Search 창의 Search, Statements 창의 Customize.
