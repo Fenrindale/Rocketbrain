@@ -1432,8 +1432,12 @@ class ResultsView {
       queryFingerprint: /^[a-f0-9]{64}$/.test(queryFingerprint || '') ? queryFingerprint : undefined,
       raw: report.raw, nodes: Array.isArray(report.nodes) ? report.nodes.slice(0, 400).map(node => ({
         id: node.id, parentId: node.parentId, depth: node.depth, name: node.name,
-        costs: node.costs, rows: node.rows, actual: node.actual, tags: node.tags, expressions: node.expressions
-      })) : [], warnings: Array.isArray(report.warnings) ? report.warnings.slice(0, 20) : [] };
+        costs: node.costs, rows: node.rows, actual: node.actual, tags: node.tags, expressions: node.expressions,
+        // SQLite writes its own Params, Raw Desc and properties, as DataGrip shows them.
+        ...typeof node.params === 'string' && { params: node.params.slice(0, 2000) }, ...typeof node.desc === 'string' && { desc: node.desc.slice(0, 2000) },
+        ...Array.isArray(node.properties) && { properties: node.properties.slice(0, 40) }
+      })) : [], warnings: Array.isArray(report.warnings) ? report.warnings.slice(0, 20) : [],
+      ...report.rawTable && Array.isArray(report.rawTable.columns) && Array.isArray(report.rawTable.rows) && { rawTable: { columns: report.rawTable.columns.slice(0, 40), rows: report.rawTable.rows.slice(0, 5000) } } };
     plan.flames = { total: flameSegments(plan.nodes, 'total'), startup: flameSegments(plan.nodes, 'startup') };
     this.queryPlans.push(plan);
     if (this.queryPlans.length > 8) this.queryPlans.shift();

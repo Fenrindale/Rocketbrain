@@ -397,8 +397,9 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
         results.resultsLocation(document.uri.toString()) === 'editor',
       sqlToolbarRunnable: Boolean(action?.run),
       sqlToolbarAutocommit: session ? Boolean(session.autocommit) : dedicated && Boolean(action?.run),
-      // Plans are read from MySQL and MariaDB.
-      sqlToolbarExplainable: Boolean(action?.run) && !liveDialect(document),
+      // Plans are read from MySQL, MariaDB and SQLite. Explain Analyse runs the statement and is there for MySQL and MariaDB only.
+      sqlToolbarExplainable: Boolean(action?.run) && (!liveDialect(document) || liveDialect(document) === 'sqlite'),
+      sqlToolbarAnalysable: Boolean(action?.run) && !liveDialect(document),
       sqlToolbarSchema: dedicated && session?.connected ? session.database : undefined,
       sqlToolbarIntrospectedSchema: dedicated && binding ? profileSessions.get(binding.id)?.profile.database : undefined,
       sqlToolbarResolveMode: managedResolveMode(document),
@@ -1449,6 +1450,28 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
   function savedQueryTarget() {
     return { connectionEpoch:state.epoch, label:state.label, key:state.mysql?state.tableLayoutConnection:sampleData?demoHistoryKey:null,
       profile:state.profile?{id:state.profile.id,database:state.profile.database}:null };
+  }
+  /**
+   * Explain Plan asks like Execute which query to explain when the caret stands in a subquery or a branch of a UNION, as DataGrip does.
+   * The answer is the selection of the chosen query, undefined to take the editor as it stands, null when the popup was cancelled.
+   */
+  async function chooseStatementToExplain(document, selection) {
+    if (!desktop || !isManagedConsole(document) || !selection?.isEmpty) return undefined;
+    const configuration = vscode.workspace.getConfiguration('rocketbrain.database', document.uri);
+    const { readQueryExecutionSettings, resolveQueryExecution } = require('./db/query-execution-settings');
+    const caret = document.offsetAt(selection.active), version = document.version;
+    let decision;
+    try {
+      decision = resolveQueryExecution({ text: document.getText(), caretOffset: caret, selectionStart: caret, selectionEnd: caret,
+        dialect: consoleDialect(document), noBackslashEscapes: false }, readQueryExecutionSettings((key, fallback) => configuration.get(key, fallback)));
+    } catch { return undefined; }
+    if (decision.kind !== 'reviewRequired') return undefined;
+    const index = await vscode.commands.executeCommand('rocketbrain.desktop.chooseSqlStatement', {
+      statements: decision.candidates.map(item => ({ label: item.sql.replace(/\s+/g, ' '), start: item.start, end: item.end })) });
+    if (!Number.isInteger(index) || !decision.candidates[index]) return null;
+    if (document.isClosed || document.version !== version) throw Error('The SQL editor changed. Choose the statement again.');
+    const chosen = decision.candidates[index], end = chosen.end - Number(document.getText()[chosen.end - 1] === ';');
+    return { start: document.positionAt(chosen.start), end: document.positionAt(end), active: document.positionAt(end), anchor: document.positionAt(chosen.start), isEmpty: false };
   }
   function captureExplainTarget(document) {
     if (!document || document.isClosed || document.languageId !== 'sql') throw Error('Open a SQL editor to explain a query.');
@@ -2762,7 +2785,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     isManagedSql: isManagedConsole,
     managedResolveMode,
     isProfileSql: document => isProfileConsole(document) || fileProfiles.busy(document?.uri),
-    captureExplainTarget, connectConsole,
+    captureExplainTarget, connectConsole, chooseStatementToExplain,
     /** The dialect of a console whose engine is neither MySQL nor MariaDB. */
     liveConsoleDialect: document => document ? liveDialect(document) : undefined,
     changeSqlFileProfile, reserveSqlFileMove, onDidChangeSqlFileProfile: sqlFileProfileEvents.event,
@@ -2972,7 +2995,8 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
         current();
         return withSession(target.sessionId, async (id, db) => {
           if (profileSessions.get(id)?.db !== db) throw Error('The dedicated profile connection changed. Explain the query again.');
-          if (target.database !== profileSessions.get(id)?.profile.database) {
+          // A SQLite file is one database: its console has no other schema to be in.
+          if (target.database !== profileSessions.get(id)?.profile.database && profileSessions.get(id)?.dialect !== 'sqlite') {
             throw Error('Visual EXPLAIN for a non-introspected console schema is not available yet.');
           }
           current();

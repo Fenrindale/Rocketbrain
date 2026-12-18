@@ -326,5 +326,19 @@ class LiveConsoleService {
 for (const name of ['explainQueryPlan', 'measureQueryPlan', 'explainGroundedQuery', 'previewScript', 'runScript', 'describeScript', 'discardScript']) {
   LiveConsoleService.prototype[name] = async function unsupported() { throw fail('ROCKETBRAIN_UNSUPPORTED', 'This action reads MySQL and MariaDB data sources.'); };
 }
+/** Explain Plan of SQLite: EXPLAIN QUERY PLAN for the tree and EXPLAIN for Raw, read with the connection of the metadata. Neither runs the statement. */
+LiveConsoleService.prototype.explainQueryPlan = async function explainQueryPlan(sql, { assertCurrent, format = 'json' } = {}) {
+  if (this.dialect !== 'sqlite' || format !== 'json') throw fail('ROCKETBRAIN_UNSUPPORTED', 'Explain Plan reads MySQL, MariaDB and SQLite data sources.');
+  const { sqlitePlanStatement, sqlitePlanReport } = require('../sqlite-plan');
+  const { text, word } = sqlitePlanStatement(sql);
+  this._open();
+  const connection = await this._reader();
+  assertCurrent?.();
+  const first = answer => answer.results?.find(item => item.columns) ?? { columns: [], rows: [] };
+  const steps = first(await connection.run(`EXPLAIN QUERY PLAN ${text}`, { maxRows: 1000 }));
+  assertCurrent?.();
+  const program = first(await connection.run(`EXPLAIN ${text}`, { maxRows: 5000 }));
+  return sqlitePlanReport({ word, steps: steps.rows, program });
+};
 
 module.exports = { LiveConsoleService };

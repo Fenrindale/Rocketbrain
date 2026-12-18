@@ -579,8 +579,10 @@ function registerExplainPlans(context, vscode, { database, outputOnly: lowerOnly
     try {
       const editor = sqlEditorForAction(vscode, resource);
       if (editor && await database.connectConsole?.(editor.document) === false) return;
+      const chosen = editor && await database.chooseStatementToExplain?.(editor.document, editor.selection);
+      if (chosen === null) return;
       return await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: 'Explain Plan', cancellable: true },
-        (_, cancellation) => open({ document: editor?.document, selection: editor?.selection, cancellation }));
+        (_, cancellation) => open({ document: editor?.document, selection: chosen ?? editor?.selection, cancellation }));
     } catch (error) { await vscode.window.showErrorMessage(error.message); }
   }));
   context.subscriptions.push(vscode.commands.registerCommand(MEASURE_PLAN, async resource => {

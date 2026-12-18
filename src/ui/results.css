@@ -1069,3 +1069,10 @@ body[data-side-panel-open="bottom"][data-pagination-position^="gridBottom"] #bro
 #query-error-text { flex: 1 1 auto; min-height: 0; resize: none; padding: 8px; font: 12px/1.5 var(--vscode-editor-font-family); color: var(--vscode-input-foreground);
   background: var(--vscode-input-background); border: 1px solid var(--vscode-input-border, var(--vscode-panel-border)); }
 #query-error .result-dialog-actions { justify-content: flex-end; }
+/* SQLite plans have Operation, Params and Raw Desc only, about as wide as each other, as DataGrip shows them. */
+#database-plan-table.database-plan-sqlite { --database-plan-columns:minmax(190px,1.1fr) minmax(120px,1fr) minmax(160px,1.05fr); }
+#database-plan-table.database-plan-sqlite .database-plan-table-header > span:nth-child(3), #database-plan-table.database-plan-sqlite .database-plan-table-header > span:nth-child(4) { display:none; }
+#database-plan-table.database-plan-sqlite .database-plan-table-header, #database-plan-table.database-plan-sqlite #database-plan-tree li { min-width:470px; }
+#database-plan-details strong[hidden] { display:none; }
+#database-plan-details strong[hidden] + table th { top:0; }
+#database-plan-raw-toggle[aria-pressed="true"] { border-color: var(--vscode-focusBorder); background: var(--vscode-toolbar-activeBackground, transparent); }

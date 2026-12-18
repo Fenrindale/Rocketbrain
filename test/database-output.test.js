@@ -231,6 +231,12 @@ test('query plans follow their SQL editor and remain bounded in the shared Datab
   assert.equal(commands.at(-1), 'rocketbrain.results.focus');
   assert.equal(messages.at(-1).type, 'focusQueryPlan');
   assert.equal(messages.findLast(item => item.type === 'queryPlans').entries[0].id, first);
+  // A SQLite plan keeps its own Params, Raw Desc, properties and the program of EXPLAIN for Raw.
+  await results.publishQueryPlan({ raw: 'addr\topcode', engine: 'sqlite', rawTable: { columns: ['addr', 'opcode'], rows: [['0', 'Init']] },
+    nodes: [{ id: 'node-0', parentId: null, depth: 0, name: 'Select', params: '', desc: '', properties: [{ label: 'Operation', value: 'select' }] },
+      { id: 'node-1', parentId: 'node-0', depth: 1, name: 'Full Scan', params: 'table: r;', desc: 'SCAN r', properties: [{ label: 'Table', value: 'r' }] }] }, { sourceUri: 'file:/c.sql', clientLabel: 'Console C' });
+  const sqlite = results.queryPlans.at(-1);
+  assert.deepEqual([sqlite.engine, sqlite.nodes[1].params, sqlite.nodes[1].desc, sqlite.nodes[1].properties, sqlite.rawTable.rows], ['sqlite', 'table: r;', 'SCAN r', [{ label: 'Table', value: 'r' }], [['0', 'Init']]]);
   await results.publishQueryPlan({ raw: 'plan B' }, { sourceUri: 'file:/b.sql', clientLabel: 'Console B' });
   const secondClientId = results.activeClientId;
   activeEditorChanged({ document: { uri: { toString: () => 'file:/a.sql' } } });

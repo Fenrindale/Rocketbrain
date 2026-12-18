@@ -121,3 +121,17 @@ test('a definition from the columns alone, for engines without one of their own'
   assert.equal(plainDefinition({ name: 'items', columns: [{ name: 'id', type: 'integer', primaryKey: true }, { name: 'label', type: 'varchar(20)', nullable: false }] }),
     '-- auto-generated definition\ncreate table items\n(\n    id    integer\n        primary key,\n    label varchar(20) not null\n);\n');
 });
+
+test('every Full-Text Search… row of the recorded DataGrip menus opens the window', () => {
+  // The installed 0.338.0 showed the row of the data source menu (Tools) dimmed: it had no command.
+  const source = require('node:fs').readFileSync(require('node:path').join(__dirname, '../desktop/workbench/rocketbrainTitlebarMenu.ts'), 'utf8'), found = [];
+  for (const name of ['datagripMainMenuSpec', 'datagripContextMenuSpec']) {
+    const start = source.indexOf(`export const ${name}`), at = source.indexOf('= [', start);
+    const walk = (items, where) => { for (const item of items ?? []) if (item && typeof item === 'object') {
+      if (item.t === 'Full-Text Search…') found.push([`${where} > ${item.t}`, item.c]);
+      walk(item.s, `${where} > ${item.t}`);
+    } };
+    for (const top of JSON.parse(source.slice(at + 2, source.indexOf('];\n', at) + 1))) walk(top.items, top.title ?? top.place);
+  }
+  assert.deepEqual(found, [['Run > Full-Text Search…', 'rocketbrain.db.searchRows'], ['database-data-source > Tools > Full-Text Search…', 'rocketbrain.db.searchRows']]);
+});

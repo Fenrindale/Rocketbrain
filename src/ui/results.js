@@ -1682,8 +1682,9 @@
     const node = plan?.nodes?.find(item => item.id === state?.selectedNodeId);
     details.replaceChildren();
     if (!node) return;
-    const title = document.createElement('strong');
+    const own = Array.isArray(node.properties), title = document.createElement('strong');
     title.textContent = node.name || 'Operator';
+    title.hidden = own;
     const table = document.createElement('table');
     const head = document.createElement('thead');
     const header = document.createElement('tr');
@@ -1695,7 +1696,7 @@
     }
     head.append(header);
     const body = document.createElement('tbody');
-    for (const metric of [
+    for (const metric of own ? planMetrics(node.properties) : [
       ...planMetrics(node.costs), ...planMetrics(node.rows), ...planMetrics(node.actual),
       ...planMetrics(node.tags), ...planMetrics(node.expressions)
     ]) {
@@ -1768,13 +1769,15 @@
       const name = document.createElement('span');
       name.textContent = node.name || 'Operator';
       operation.append(name);
-      const params = planMetrics(node.tags).filter(metric => !['Message', 'Select ID'].includes(metric.label))
+      const params = typeof node.params === 'string' ? node.params : planMetrics(node.tags).filter(metric => !['Message', 'Select ID'].includes(metric.label))
         .map(metric => `${metric.label}: ${metric.value}`).join(' · ');
       const rows = planMetric(node.rows, ['estimated_rows', 'rows_produced_per_join', 'rows_examined_per_scan', 'rows']);
       const actual = planMetric(node.actual, ['actual_rows', 'r_output_rows', 'r_rows']);
-      const description = [...planMetrics(node.tags).filter(metric => ['Message', 'Select ID'].includes(metric.label)),
+      const description = typeof node.desc === 'string' ? node.desc : [...planMetrics(node.tags).filter(metric => ['Message', 'Select ID'].includes(metric.label)),
         ...planMetrics(node.expressions)].map(metric => `${metric.label}: ${metric.value}`).join(' · ');
-      item.append(operation, planCell(params, params), planCell(rows?.value, rows?.label),
+      // A SQLite plan has no row counts: its table has Operation, Params and Raw Desc only.
+      if (plan.engine === 'sqlite') item.append(operation, planCell(params, params), planCell(description, description));
+      else item.append(operation, planCell(params, params), planCell(rows?.value, rows?.label),
         planCell(actual?.value, actual?.label), planCell(description, description));
       item.onclick = () => select(node);
       item.onkeydown = event => {
@@ -1830,21 +1833,33 @@
     note.textContent = 'Relative widths use reported costs. Costs are not additive across operators.';
     target.append(note, ...[...lanes].sort((a,b) => a[0]-b[0]).map(([,lane]) => lane));
   }
+  // The program of SQLite's EXPLAIN in columns, <null> where a cell is empty, as the original's grid shows it.
+  function planRawTable({ columns, rows }) {
+    const cells = [columns, ...rows.map(row => row.map(cell => cell === null || cell === undefined ? '<null>' : String(cell)))];
+    const widths = columns.map((_, at) => Math.min(60, Math.max(...cells.map(row => String(row[at] ?? '').length))));
+    return cells.map(row => row.map((cell, at) => String(cell ?? '').slice(0, 60).padEnd(widths[at])).join('  ').trimEnd()).join('\n');
+  }
   function renderQueryPlan() {
     const plan = currentPlan(), state = currentPlanState(plan);
     $('database-output-show-plan').disabled = !queryPlans.length;
     $('database-plan-empty').hidden = Boolean(plan);
     for (const id of ['database-plan-copy','database-plan-raw-toggle','database-plan-diagram','database-plan-flame-toggle']) $(id).disabled = !plan;
+    // DataGrip keeps Copy Original Query Plan and Flame Graph off for SQLite: its plan has no original text of its own and no costs.
+    const sqlite = plan?.engine === 'sqlite';
+    $('database-plan-table').classList.toggle('database-plan-sqlite', sqlite);
+    if (sqlite) { $('database-plan-copy').disabled = true; $('database-plan-flame-toggle').disabled = true; }
+    $('database-plan-flame-toggle').title = sqlite ? 'Flame Graph (No suitable columns)' : '';
     $('database-plan-title').textContent = plan ? `${plan.measured ? 'Explain Analyse' : 'Explain Plan'} · ${plan.clientLabel}`+
       `${plan.queryFingerprint ? ` · query ${plan.queryFingerprint.slice(0,12)}` : ''}` : '';
     $('database-plan-copy').dataset.planId = plan?.id || '';
     $('database-plan-diagram').dataset.planId = plan?.id || '';
-    $('database-plan-raw-toggle').textContent = state?.active === 'raw' ? 'Show Tree' : 'Raw';
+    // DataGrip's Raw stays Raw and shows itself pressed while the raw plan is in front.
+    $('database-plan-raw-toggle').textContent = 'Raw';
     $('database-plan-raw-toggle').setAttribute('aria-pressed', String(state?.active === 'raw'));
     $('database-plan-operations').hidden = !plan || state.active !== 'tree';
     $('database-plan-raw').hidden = !plan || state.active !== 'raw';
     $('database-plan-flame').hidden = !plan || !['total','startup'].includes(state.active);
-    $('database-plan-raw').textContent = plan?.raw || '';
+    $('database-plan-raw').textContent = plan?.rawTable ? planRawTable(plan.rawTable) : plan?.raw || '';
     renderPlanTree(plan, state);
     renderPlanDetails(plan, state);
     if (plan && ['total','startup'].includes(state.active)) renderPlanFlame(plan,state.active);

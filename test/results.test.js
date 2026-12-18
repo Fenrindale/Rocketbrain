@@ -1050,7 +1050,8 @@ test('actual result Webview renders database values as text and routes history/c
     await page.getByRole('button', { name: 'Raw', exact: true }).click();
     assert.equal(await page.locator('#database-plan-raw').textContent(), raw);
     assert.equal(await page.locator('#database-plan-inner-tabs [role=tab]').count(), 4);
-    await page.getByRole('button', { name: 'Show Tree', exact: true }).click();
+    assert.equal(await page.getByRole('button', { name: 'Raw', exact: true }).getAttribute('aria-pressed'), 'true');
+    await page.getByRole('button', { name: 'Raw', exact: true }).click();
     assert.equal(await page.locator('#database-plan-tree').isVisible(), true);
     await page.getByRole('button', { name: 'Show Diagram…' }).click();
     await page.waitForFunction(() => window.__completed.some(message => message.type === 'openDatabasePlanDiagram'));

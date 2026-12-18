@@ -586,7 +586,7 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 			menu.append(button);
 		};
 		item('Explain Plan', 'rocketbrain.sql.explainVisual', true);
-		item('Explain Analyse', 'rocketbrain.sql.measurePlan', true);
+		item('Explain Analyse', 'rocketbrain.sql.measurePlan', options.context('rocketbrain.sqlToolbarAnalysable') !== false);
 		root.append(menu);
 		opener.setAttribute('aria-expanded', 'true');
 		root.ownerDocument.addEventListener('pointerdown', outside, true);

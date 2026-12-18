@@ -233,6 +233,13 @@ test('managed SQL consoles alone replace breadcrumbs with working local controls
   await flush();
   assert.ok(workbench.events.some(event => event[1] === 'rocketbrain.sql.measurePlan' &&
     event[2]?.toString() === 'console-a'));
+  // A SQLite console explains its plan but does not run the statement to measure it.
+  workbench.updateContext('rocketbrain.sqlToolbarAnalysable', false); await flush();
+  assert.equal(button('Explain').disabled, false);
+  button('Explain').click();
+  assert.deepEqual(workbench.root.querySelector('.rb-sql-console-explain-menu').children.map(child => child.disabled), [false, true]);
+  button('Explain').click();
+  workbench.updateContext('rocketbrain.sqlToolbarAnalysable', true); await flush();
   button('Tx: Auto').click(); await flush();
   const menu = workbench.root.querySelector('.rb-sql-console-menu');
   assert.match(workbench.root.querySelector('.rb-workbench-style').textContent,
