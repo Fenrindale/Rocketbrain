@@ -152,10 +152,16 @@ test('New Module starts with the project JDK and puts the module under a parent'
   await shot('new-module');
   await page.getByRole('radio', { name: 'IntelliJ' }).click();
   assert.deepEqual((await lines()).slice(-2), ['[x] Add sample code', '<Advanced Settings> Module name: [untitled] Content root: [D:\\work\\shop\\untitled] <> Module file location: [D:\\work\\shop\\untitled] <>']);
+  await page.getByRole('textbox', { name: 'Name:', exact: true }).fill('tools');
+  assert.deepEqual((await lines()).at(-1), '<Advanced Settings> Module name: [tools] Content root: [D:\\work\\shop\\tools] <> Module file location: [D:\\work\\shop\\tools] <>', 'the fields follow the name');
   await page.getByRole('radio', { name: 'Maven' }).click();
   await page.getByRole('button', { name: 'Parent:' }).click(); await page.locator('.rb-pw-pop-row', { hasText: '<None>' }).dispatchEvent('mousedown');
   await answer('rocketbrain.java.newModule.create', () => ({ status: 'created', location: 'D:\\work\\shop\\core' }));
   await page.getByRole('textbox', { name: 'Name:', exact: true }).fill('core'); await asked();
+  const [group, groupField] = await Promise.all([page.locator('.rb-pw-advanced-rows .rb-pw-label', { hasText: 'GroupId:' }).boundingBox(), page.getByRole('textbox', { name: 'GroupId:' }).boundingBox()]);
+  assert.ok(groupField.x - group.x > 60 && groupField.x - group.x < 100, `the field stands right after its name and question mark (${groupField.x - group.x})`);
+  assert.equal(await page.locator('.rb-pw-advanced-rows .rb-pw-label', { hasText: 'GroupId:' }).locator('.rb-pw-help').count(), 1);
+  assert.match((await lines()).at(-1), /ArtifactId: \[core\]$/u);
   await page.getByRole('button', { name: 'Create' }).click();
   await wait(() => page.evaluate(() => window.result?.made?.status ?? null), 'created');
   const [, request] = (await asked()).find(([command]) => command === 'rocketbrain.java.newModule.create');
@@ -173,6 +179,7 @@ test('Spring Boot asks the service only when its page opens, then has a second p
   assert.deepEqual((await asked()).filter(([command]) => command.endsWith('.spring')), [['rocketbrain.java.newProject.spring', { endpoint: 'https://start.example.invalid/' }]]);
   assert.equal(await page.getByRole('button', { name: 'Next' }).count(), 1);
   await page.getByRole('textbox', { name: 'Name:', exact: true }).fill('shop');
+  assert.deepEqual([await page.getByRole('textbox', { name: 'Artifact:' }).inputValue(), await page.getByRole('textbox', { name: 'Package name:' }).inputValue()], ['shop', 'com.example.shop']);
   await page.getByRole('button', { name: 'Next' }).click();
   assert.equal(await page.locator('.rb-pw-side').isHidden(), true);
   assert.deepEqual(await page.$$eval('.rb-pw-window > .rb-dialog-actions > button:not([hidden])', list => list.map(button => button.textContent)), ['?', 'Previous', 'Create', 'Cancel']);

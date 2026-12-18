@@ -105,6 +105,7 @@ import { connectDependencies } from './rocketbrainDependencyConnect.js';
 import { connectInspections } from './rocketbrainInspectionConnect.js';
 import { connectCodeTools } from './rocketbrainCodeTools.js';
 import { connectProjectWizard } from './rocketbrainProjectWizard.js';
+import { connectFullTextSearch } from './rocketbrainFullTextSearch.js';
 import type { BalloonText } from './rocketbrainIdeWindows.js';
 import { connectRefactoring } from './rocketbrainRefactoring.js';
 import { connectLiveTemplates } from './rocketbrainLiveTemplates.js';
@@ -1907,7 +1908,7 @@ class RocketbrainWorkbench {
 			{ label: 'Browse Database Objects', icon: 'database', category: 'Navigate', command: 'rocketbrain.db.browseObjectNames', enabled: connected },
 			{ label: 'Refresh Database Objects', icon: 'refresh', category: 'Navigate', command: 'rocketbrain.db.refreshObjectMetadata', enabled: connected },
 			{ label: 'Search Database Sources', icon: 'search', category: 'Navigate', command: 'rocketbrain.db.searchSources', enabled: trusted },
-			{ label: 'Search Database Rows', icon: 'search', category: 'Navigate', command: 'rocketbrain.db.searchRows', enabled: connected },
+			{ label: 'Full-Text Search', icon: 'search', category: 'Navigate', command: 'rocketbrain.db.searchRows', enabled: () => trusted() && (this.context.getContextKeyValue('rocketbrain.mysqlConnected') === true || this.context.getContextKeyValue('rocketbrain.hasDatabaseProfiles') === true) },
 			{ label: 'Explain Plan', icon: 'graph', category: 'Query', command: 'rocketbrain.sql.explainVisual', enabled: () => sqlEditor() && connected() },
 			{ label: 'Explain Analyse', icon: 'graph', category: 'Query', command: 'rocketbrain.sql.measurePlan', enabled: () => sqlEditor() && connected() },
 			{ label: 'Compare Plans', icon: 'graph', category: 'Query', command: 'rocketbrain.sql.comparePlans', enabled: trusted },
@@ -2783,6 +2784,7 @@ class RocketbrainWorkbench {
 		this.disposables.add(connectProjectWizard({ ...shared, dialogs: panes(), downloadJdk: () => this.downloadJdk(), trust: folder => this.workspaceTrust.setUrisTrust([URI.file(folder)], true),
 			openProject: (folder, newWindow) => this.commands.executeCommand('vscode.openFolder', URI.file(folder), { forceNewWindow: newWindow }), folderCount: () => Number(this.context.getContextKeyValue('workspaceFolderCount')) || 0,
 			openIn: () => { const value = this.configuration.getValue('rocketbrain.java.openProjectIn'); return value === 'newWindow' || value === 'thisWindow' ? value : 'ask'; } }));
+		this.disposables.add(connectFullTextSearch({ ...shared, dialogs: panes() }));
 		this.inspecting = connectInspections({ ...shared, dialogs: panes(), editor: () => this.editors.activeEditorPane?.focus(), preview: box => this.finding.preview(box), changed: () => this.updateToolWindowHeaders(),
 			show: async () => { const tool = this.javaToolActions.find(action => action.label === 'Problems'); if (!tool?.pressed?.()) await tool?.open?.(); this.updateToolButtons(); this.updateToolWindowHeaders(); setTimeout(() => this.updateToolWindowHeaders(), 300); },
 			open: (place, stay) => this.editors.openEditor({ resource: URI.parse(place.uri), options: { selection: { startLineNumber: place.line, startColumn: place.column }, preserveFocus: stay, pinned: true } } as Parameters<IEditorService['openEditor']>[0]) });

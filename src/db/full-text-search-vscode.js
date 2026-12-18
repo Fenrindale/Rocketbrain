@@ -1,0 +1,259 @@
+'use strict';
+
+// Full-text Search of DataGrip (Ctrl+Alt+Shift+F): the window asks what to look for in which tables, the statements of
+// full-text-search.js run with a connection of the source's own, and the tables with matches go to the Find tool window.
+// Observed in DataGrip 2026.3 with SQLite and MariaDB (_local/qa-0338/observed.md).
+
+const { fullTextStatements, fullTextProblem, MODES, COLUMNS } = require('./full-text-search');
+const { treePlace, upwards } = require('./tree-place');
+const { HEADER, createTable } = require('./table-ddl');
+
+const SCHEME = 'rocketbrain-fulltext';
+const LAST = 'rocketbrain.db.fullText.last';
+const SOURCE_KINDS = /^(?:profile|database|[a-z]+-profile)$/u;
+const SCHEMA_KINDS = new Set(['schema', 'catalogSchema', 'source-schema']);
+const labelOf = row => typeof row?.label === 'string' ? row.label : row?.label?.label;
+const SQLITE_MASTER = [['type', 'text'], ['name', 'text'], ['tbl_name', 'text'], ['rootpage', 'int'], ['sql', 'text']].map(([name, type]) => ({ name, type }));
+
+/** A definition from the columns alone, for engines whose own definition is not read here. */
+function plainDefinition(table) {
+	const keys = table.columns.filter(column => column.primaryKey);
+	const rows = table.columns.map(column => ({ label: column.name, type: column.type || '', more: column.nullable === false && !(keys.length === 1 && column.primaryKey) ? 'not null' : '',
+		below: keys.length === 1 && column.primaryKey ? ['        primary key'] : [] }));
+	const list = keys.length > 1 ? [[`    primary key (${keys.map(column => column.name).join(', ')})`]] : [];
+	return HEADER + createTable(table.name, { rows, list, what: table.kind === 'view' ? 'view' : 'table' }).trimEnd() + '\n';
+}
+
+/**
+ * `database`: the API of database-workbench.js. `live()`: the live data sources. `definition({ family, item, schema, name, kind })`: the
+ * definition text of a table where one can be read, else undefined.
+ */
+function registerFullTextSearch(vscode, { context, database, live, definition }) {
+	const starts = new Map(), searches = new Map(), texts = new Map();
+	let next = 0, busy = false, lastPlaces;
+	const disposables = [];
+	const command = (id, run) => disposables.push(vscode.commands.registerCommand(id, run));
+
+	// The source, schema and table a row of Database Explorer stands for.
+	function placeOfRow(row) {
+		const rows = [...upwards(row)], source = rows.find(at => SOURCE_KINDS.test(at.kind ?? ''));
+		if (!source) return undefined;
+		const family = source.kind === 'profile' || source.kind === 'database' ? 'mysql' : 'live';
+		const schemaRow = rows.find(at => SCHEMA_KINDS.has(at.kind)), found = treePlace(row);
+		const object = rows.find(at => at.table || at.objectTarget || at.kind === 'catalogObject'), own = object?.objectTarget?.object ?? object?.object ?? object?.table;
+		const schema = object?.object?.schema ?? (object?.objectTarget && (own.schema || own.catalog)) ?? schemaRow?.schemaName ?? labelOf(schemaRow);
+		return { family, row: source, id: family === 'mysql' ? 'mysql' : live()?.ofNode(row)?.id, schema: found ? schema : undefined,
+			table: own && ['table', 'view', 'column', 'key', 'foreignKey', 'index', 'check', 'trigger'].includes(found?.place) ? own.name : undefined };
+	}
+	function context_(target) {
+		const chosen = database.selectedDatabaseExplorerItems?.() ?? [], rows = target && !chosen.includes(target) ? [target] : chosen;
+		const places = rows.map(placeOfRow).filter(place => place?.id);
+		if (places.length) return places;
+		const uri = vscode.window.activeTextEditor?.document?.uri, file = uri && database.describeEditorFile?.(uri);
+		if (file?.profileId) {
+			const item = live()?.find(file.profileId);
+			if (item) return [{ family: 'live', id: item.id }];
+			if (database.activeConnectionProfile?.()?.id === file.profileId) return [{ family: 'mysql', id: 'mysql' }];
+		}
+		// From a result grid or another place without a source of its own: the source that is connected, where there is one only.
+		const connected = [...database.activeConnectionProfile?.() && database.liveCatalogSnapshot?.() ? [{ family: 'mysql', id: 'mysql' }] : [],
+			...(live()?.rows() ?? []).filter(item => item.engine !== 'sqlite' && item.active()).map(item => ({ family: 'live', id: item.id }))];
+		return connected.length === 1 ? connected : [];
+	}
+
+	// What a source holds: { id, name, dialect, family, schemas: [{ name, tables: [{ name, kind, columns, fullText, fullTextIndexes }] }] }.
+	async function readSource(place, wanted) {
+		if (place.family === 'mysql') {
+			const catalog = database.liveCatalogSnapshot?.(), profile = database.activeConnectionProfile?.();
+			if (!catalog || !profile) throw Error('Connect the data source in Database Explorer first.');
+			// The original listed tables only, not views (a SQLite file was tried); views stay out here too.
+			const tables = (catalog.tables ?? []).map(table => ({ name: table.name, kind: 'table',
+				columns: (table.columns ?? []).map(({ name, type, primaryKey, nullable }) => ({ name, type, primaryKey, nullable })),
+				fullTextIndexes: (table.indexes ?? []).filter(index => String(index.type).toUpperCase() === 'FULLTEXT').map(index => (index.columns ?? []).map(column => column.name)) }));
+			return { id: 'mysql', family: 'mysql', name: profile.name, dialect: 'mysql', schemas: [{ name: catalog.database, tables }] };
+		}
+		const item = live()?.find(place.id);
+		if (!item?.active()) throw Error('Connect the data source in Database Explorer first.');
+		return live().lend(item, async service => {
+			const schemas = [];
+			for (const name of wanted) {
+				const metadata = await service.metadata(item.engine === 'sqlite' ? undefined : name);
+				let virtual = new Set();
+				if (item.engine === 'sqlite') {
+					await service.openSession('full-text', { readOnly: true });
+					const answer = await service.query("SELECT name FROM sqlite_master WHERE type = 'table' AND lower(sql) LIKE 'create virtual table%using fts%'", { sessionId: 'full-text', maxRows: 1000 });
+					virtual = new Set(answer.rows.map(row => row[0]));
+				}
+				const tables = metadata.tables.map(table => ({ name: table.name, kind: 'table',
+					columns: table.columns.map(({ name: column, type, primaryKey, nullable }) => ({ name: column, type, primaryKey, nullable })), fullText: virtual.has(table.name) }));
+				// The original searched the table SQLite keeps its schema in as well, and showed it first.
+				if (item.engine === 'sqlite' && !tables.some(table => /^sqlite_(?:master|schema)$/iu.test(table.name))) tables.unshift({ name: 'sqlite_master', kind: 'table', columns: SQLITE_MASTER });
+				schemas.push({ name: item.engine === 'sqlite' ? 'main' : name, tables });
+			}
+			return { id: item.id, family: 'live', name: item.name, dialect: item.dialect, engine: item.engine, schemas };
+		});
+	}
+	async function schemasOf(place) {
+		if (place.family === 'mysql') return [];
+		const item = live()?.find(place.id);
+		if (item?.engine === 'sqlite') return ['main'];
+		if (place.schema) return [place.schema];
+		const shown = place.row ? (await database.databaseExplorerChildren?.(place.row) ?? []).filter(row => row.kind === 'source-schema').map(labelOf).filter(Boolean) : [];
+		return shown.length ? shown : [item?.database].filter(Boolean);
+	}
+
+	// The window: what it shows at the start.
+	// again: Find Options… and Settings… open the window for what was searched last.
+	async function start(target, again = false) {
+		if (!vscode.workspace.isTrusted) throw Error('Trust this workspace before searching data.');
+		const places = again && lastPlaces ? lastPlaces : context_(target);
+		if (!places.length) throw Error('Select a data source, schema or table in Database Explorer.');
+		lastPlaces = places;
+		const sources = [], chosen = [];
+		for (const place of places) {
+			let source = sources.find(item => item.id === place.id);
+			if (!source) { source = await readSource(place, await schemasOf(place)); source.only = []; sources.push(source); }
+			// A table or schema that was chosen is all the window shows of its source.
+			if (place.schema || place.table) source.only.push({ schema: place.schema ?? source.schemas[0]?.name, table: place.table }); else source.whole = true;
+			if (!chosen.includes(source.id)) chosen.push(source.id);
+		}
+		for (const source of sources) {
+			if (source.whole || !source.only.length) continue;
+			source.schemas = source.schemas.map(schema => {
+				const own = source.only.filter(item => item.schema === schema.name);
+				if (!own.length) return undefined;
+				return own.some(item => !item.table) ? schema : { ...schema, tables: schema.tables.filter(table => own.some(item => item.table === table.name)) };
+			}).filter(Boolean);
+		}
+		const token = String(++next);
+		starts.clear(); starts.set(token, sources);
+		const last = { text: '', mode: 'contains', columns: 'all', limit: 10, ...context.globalState.get(LAST) };
+		return { token, ...last, sources: sources.map(({ id, name, dialect, engine, family, schemas }) => ({ id, name, dialect, engine: engine ?? 'mysql', family,
+			// The original's tree leaves out a SQLite full-text table, though a search of its whole source reads it.
+			schemas: schemas.map(schema => ({ name: schema.name, tables: schema.tables.filter(table => !table.fullText).map(({ name: table, kind }) => ({ name: table, kind })) })) })), chosen: chosen.map(id => ({ source: id })) };
+	}
+
+	// The tables of the rows that are chosen in the window: [{ source, schema?, table? }].
+	function tablesOf(sources, picked) {
+		const out = [];
+		for (const source of sources) {
+			const mine = picked.filter(item => item.source === source.id);
+			for (const schema of source.schemas) for (const table of schema.tables) {
+				if (mine.some(item => (!item.schema || item.schema === schema.name) && (!item.table || item.table === table.name)) && !out.some(at => at.table === table)) out.push({ source, schema: schema.name, table });
+			}
+		}
+		return out;
+	}
+	function statementsOf(sources, request) {
+		const found = tablesOf(sources, request.picked ?? []), out = [];
+		for (const source of sources) {
+			const own = found.filter(item => item.source === source);
+			const made = fullTextStatements({ dialect: source.dialect, text: request.text, mode: request.mode, columns: request.columns, limit: request.limit,
+				tables: own.map(item => ({ ...item.table, schema: item.schema })) });
+			for (const statement of made) out.push({ source, schema: statement.table.schema, table: own.find(item => item.table.name === statement.table.name && item.schema === statement.table.schema).table, sql: statement.sql, where: statement.where });
+		}
+		return out;
+	}
+	function checked(request) {
+		if (!MODES.includes(request?.mode) || !COLUMNS.includes(request?.columns)) throw Error('Choose how to search.');
+		const sources = starts.get(String(request.token)) ?? searches.get(request.id)?.sources;
+		if (!sources) throw Error('Open Full-text Search again.');
+		return sources;
+	}
+
+	async function preview(request) {
+		const sources = checked(request), statements = statementsOf(sources, request), first = statements[0]?.source ?? sources.find(item => (request.picked ?? []).some(at => at.source === item.id));
+		return { title: first ? `Preview (${first.name})` : 'Preview', text: statements.filter(item => item.source === first).map(item => item.sql).join('\n\n') };
+	}
+
+	// Runs the statements and shows the tables with matches in the Find tool window.
+	async function search(request, id = `full-text:${++next}`) {
+		const sources = checked(request), problem = fullTextProblem(request);
+		if (problem) throw Error(problem);
+		if (busy) throw Error('A full-text search is already running.');
+		const statements = statementsOf(sources, request);
+		await context.globalState.update(LAST, { text: request.text, mode: request.mode, columns: request.columns, limit: request.limit });
+		const found = [];
+		busy = true;
+		try {
+			await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: `Searching for '${request.text}'`, cancellable: true }, async (_progress, cancellation) => {
+				for (const source of sources) {
+					const own = statements.filter(item => item.source === source);
+					if (!own.length) continue;
+					const counted = (statement, rows, truncated) => { if (rows > 0) found.push({ ...statement, count: rows >= request.limit || truncated ? `${request.limit}+` : String(rows) }); };
+					if (source.family === 'mysql') {
+						await database.lendCatalogService(db => db.searchRows(own.map(item => item.sql.replace(/;\s*$/u, '')), { maxRows: request.limit, cancellation,
+							each: (index, result) => { if (result) counted(own[index], result.rows.length, result.truncated); } }), { assertSource: () => undefined });
+						continue;
+					}
+					const item = live()?.find(source.id);
+					if (!item?.active()) throw Error(`Connect ${source.name} in Database Explorer first.`);
+					await live().lend(item, async service => {
+						await service.openSession('full-text', { readOnly: true });
+						for (const statement of own) {
+							if (cancellation.isCancellationRequested) return;
+							// A table the engine cannot read this way is left out, as one without matches.
+							const answer = await service.query(statement.sql.replace(/;\s*$/u, ''), { sessionId: 'full-text', maxRows: request.limit }).catch(() => undefined);
+							if (answer) counted(statement, answer.rowCount, answer.truncated);
+						}
+					});
+				}
+			});
+		} finally { busy = false; }
+		if (!found.length) {
+			await vscode.commands.executeCommand('rocketbrain.desktop.findNothing', { heading: `Occurrences of '${request.text}'`, where: 'Project', options: { command: 'rocketbrain.db.searchRows', args: [{ again: true }] } });
+			return { found: 0 };
+		}
+		const places = [];
+		for (const item of found) {
+			const uri = `${SCHEME}:/${encodeURIComponent(item.source.id)}/${encodeURIComponent(item.schema)}/${encodeURIComponent(item.table.name)}.sql`;
+			const text = await definition?.({ family: item.source.family, item: live()?.find(item.source.id), schema: item.schema, name: item.table.name, kind: item.table.kind }).catch(() => undefined) ?? plainDefinition(item.table);
+			texts.set(vscode.Uri.parse(uri).toString(), text);
+			const lines = text.split('\n'), at = lines.findIndex(line => /^create (?:table|view)/u.test(line)), column = at < 0 ? -1 : lines[at].indexOf(item.table.name);
+			places.push({ uri, line: at + 1 || 1, column: column + 1 || 1, endLine: at + 1 || 1, endColumn: column < 0 ? 1 : column + 1 + item.table.name.length, type: 'Usage in Database Schema',
+				table: { source: item.source.name, engine: item.source.engine ?? 'mysql', schema: item.schema, name: item.table.name, kind: item.table.kind, count: item.count,
+					command: 'rocketbrain.db.fullText.open', args: [{ id, index: places.length }] } });
+		}
+		searches.set(id, { request, sources, found, uris: places.map(place => vscode.Uri.parse(place.uri).toString()) });
+		const title = `Occurrences of '${request.text}'`;
+		await vscode.commands.executeCommand('rocketbrain.desktop.findUsagesWindow', { id, title, caption: 'Targets', name: `${title} in database`, icon: 'search', where: 'Database Schema',
+			heading: 'Usage in Database Schema', places, again: 'rocketbrain.db.fullText.again', settings: 'rocketbrain.db.searchRows', closed: 'rocketbrain.db.fullText.closed' }, false);
+		return { found: found.length };
+	}
+
+	// Rocketbrain's command keeps its name: menus, keys and the grid's menu run it.
+	// A row of Database Explorer may come with the command, from its menu.
+	command('rocketbrain.db.searchRows', async target => {
+		const shown = await start(target?.kind ? target : undefined, Boolean(target?.again || target?.id));
+		const request = await vscode.commands.executeCommand('rocketbrain.desktop.fullTextSearchWindow', shown);
+		if (!request) return undefined;
+		return search(request);
+	});
+	command('rocketbrain.db.fullText.preview', preview);
+	command('rocketbrain.db.fullText.again', async ({ id } = {}) => {
+		const kept = searches.get(id);
+		if (!kept) throw Error('Search again from Full-text Search.');
+		starts.set(String(kept.request.token), kept.sources);
+		return search(kept.request, id);
+	});
+	command('rocketbrain.db.fullText.closed', ({ id } = {}) => {
+		const kept = searches.get(id);
+		searches.delete(id);
+		for (const uri of kept?.uris ?? []) if (![...searches.values()].some(other => other.uris.includes(uri))) texts.delete(uri);
+		return Boolean(kept);
+	});
+	// A table with matches opens with the search as its filter.
+	command('rocketbrain.db.fullText.open', async ({ id, index } = {}) => {
+		const kept = searches.get(id), item = kept?.found[index];
+		if (!item) throw Error('Search again from Full-text Search.');
+		const object = { name: item.table.name, schema: item.schema, kind: item.table.kind };
+		if (item.source.family === 'mysql') return database.openMysqlObjectData(object, item.where);
+		const source = live()?.find(item.source.id);
+		if (!source) throw Error(`${item.source.name} was removed or changed. Search again.`);
+		return live().openTable(source, object, item.where);
+	});
+	disposables.push(vscode.workspace.registerTextDocumentContentProvider(SCHEME, { provideTextDocumentContent: uri => texts.get(uri.toString()) ?? '' }));
+	return { dispose: () => { for (const item of disposables) item.dispose(); }, start, preview, search, statementsOf };
+}
+
+module.exports = { registerFullTextSearch, plainDefinition, SCHEME };

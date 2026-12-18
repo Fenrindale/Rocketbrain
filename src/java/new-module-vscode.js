@@ -59,9 +59,10 @@ function registerNewModule(vscode, { context, getJavaWorkbench, refreshProjectTr
 
   register(COMMANDS.start, folder => {
     const root = projectFolder(), facts = wizardFacts(vscode, context, { discoverJdks }), parents = parentsOf(projects(), root), chosen = typeof folder === 'string' && (same(folder, root) || inside(root, folder)) ? local(folder) : root;
-    const home = getJavaWorkbench?.()?.projectSdk?.() || '', sdk = facts.jdks.find(item => home && same(item.path, home)) ?? facts.jdks[0];
+    // The window names the project JDK by the path of its row; a project without one shows <No SDK>.
+    const home = getJavaWorkbench?.()?.projectSdk?.() || '', sdk = home ? facts.jdks.find(item => same(item.path, home)) : undefined;
     const under = parents.filter(item => same(item.id, chosen) || inside(item.id, chosen)).at(-1);
-    return { ...facts, root, parent: under && !same(under.id, root) ? under.id : root, parents, ...under ? { under: under.id, buildSystem: under.tool, ...under.tool === 'gradle' ? { gradleDsl: isFile(path.join(gradleRoot(under.id, root), 'settings.gradle')) ? 'groovy' : 'kotlin' } : {} } : {}, ...sdk ? { projectJdk: sdk } : {} };
+    return { ...facts, root, parent: under && !same(under.id, root) ? under.id : root, parents, ...under ? { under: under.id, buildSystem: under.tool, ...under.tool === 'gradle' ? { gradleDsl: isFile(path.join(gradleRoot(under.id, root), 'settings.gradle')) ? 'groovy' : 'kotlin' } : {} } : {}, ...sdk ? { projectJdk: sdk.path } : {} };
   });
 
   // The file of the parent may be open: then it is changed in the editor, so that Undo works, and saved.

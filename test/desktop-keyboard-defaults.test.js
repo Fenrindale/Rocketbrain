@@ -1117,7 +1117,8 @@ test('DB tree and text editor shortcuts have disjoint scope and preserve results
   expect('actions.find', 'ctrl+f', ...text);
   expect('rocketbrain.showDatabaseOutput', 'alt+8', '!inQuickInput', 'rocketbrain.workspaceMode == datagrip');
   expect('rocketbrain.desktop.resetToolWindowLayout', 'shift+f12', '!inQuickOpen');
-  expect('rocketbrain.db.searchRows', 'ctrl+alt+shift+f', '!inQuickInput', 'rocketbrain.mysqlConnected');
+  // Full-text Search works with every kind of data source, not MySQL alone.
+  expect('rocketbrain.db.searchRows', 'ctrl+alt+shift+f', '!inQuickInput', '(rocketbrain.mysqlConnected || rocketbrain.hasDatabaseProfiles)');
   for (const command of ['jpa.console.run', 'duckdb.run', 'sqlite.run', 'jdbc.run']) {
     expect('rocketbrain.' + command, 'ctrl+enter', 'editorTextFocus');
   }

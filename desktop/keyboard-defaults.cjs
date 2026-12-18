@@ -464,7 +464,7 @@ const newBindings = [
     ['ctrl+alt+shift+' + direction, 'rocketbrain.desktop.stretchTool', workbenchTool, direction]),
   ['ctrl+enter', 'rocketbrain.runQuery', sqlEditor + ' && rocketbrain.sqlToolbarRunnable'],
   ['ctrl+alt+e', 'rocketbrain.sql.showRecentQueries', databaseSqlEditor],
-  ['ctrl+alt+shift+f', 'rocketbrain.db.searchRows', databaseWorkspace + ' && rocketbrain.mysqlConnected'],
+  ['ctrl+alt+shift+f', 'rocketbrain.db.searchRows', databaseWorkspace + ' && (rocketbrain.mysqlConnected || rocketbrain.hasDatabaseProfiles)'],
   ['f4', 'rocketbrain.connections.openFocusedDatabaseObject', databaseTree + ' && focusedView == rocketbrain.databases'],
   ['f4', 'rocketbrain.connections.openSelectedConsole', databaseTree + ' && focusedView == rocketbrain.connections'],
   ['f4', 'rocketbrain.sql.openTableData', databaseSqlEditor + ' && rocketbrain.sqlToolbarActiveCatalog && (resourceScheme == file || resourceScheme == untitled)'],

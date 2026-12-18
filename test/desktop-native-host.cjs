@@ -16,7 +16,6 @@ const mysql = require('mysql2/promise');
 const [executable, outputParent, engine = 'mariadb'] = process.argv.slice(2);
 const databaseOnly = process.env.RB_DESKTOP_SMOKE_DB_ONLY === '1';
 const uiDatabaseConnect = databaseOnly && process.env.RB_DESKTOP_SMOKE_UI_DB_CONNECT === '1';
-const rowSearch027 = databaseOnly && process.env.RB_DESKTOP_SMOKE_ROW_SEARCH_027 === '1';
 const observeModeLayout = databaseOnly && process.env.RB_DESKTOP_SMOKE_MODE_LAYOUT === '1';
 const javaOnly = process.env.RB_DESKTOP_SMOKE_JAVA_ONLY === '1';
 const primaryDbFlow = process.env.RB_DESKTOP_SMOKE_PRIMARY_DB_FLOW === '1';
@@ -194,7 +193,6 @@ const step = (action, result) => {
   steps.push({ action, result });
   fs.writeFileSync(path.join(output, 'completed-steps.json'), JSON.stringify(steps, null, 2));
 };
-
 async function waitFor(action, milliseconds, message) {
   const deadline = Date.now() + milliseconds;
   for (;;) {
@@ -725,23 +723,6 @@ async function databaseOutputByKey(page) {
   step('Database workspace → Alt+8', 'Opened SQL output with the successful statement, its row count, and a separate real server error. Restored the result grid by its Results tab');
 }
 
-async function searchRowsByKey(page) {
-  await lines(page).filter({ hasText: 'desktop_native_probe' }).first().click({ timeout: 10000 });
-  await page.keyboard.press('Control+Alt+Shift+F');
-  const picker = quickPicker(page);
-  await picker.getByText('Full-Text Search', { exact: true }).waitFor({ timeout: 10000 });
-  await picker.getByText('Entire Current Database', { exact: true }).click({ timeout: 10000 });
-  await picker.getByText('Search Database Rows', { exact: true }).waitFor({ timeout: 10000 });
-  await picker.locator('input').fill('needle%_rocketbrain_050');
-  await page.keyboard.press('Enter');
-  const frame = await gridFor(page, 'needle%_rocketbrain_050');
-  const found = await frame.locator('#grid tbody').textContent();
-  assert.match(found, /transaction_probe/);
-  assert.match(found, /search_keymap_probe/);
-  assert.doesNotMatch(found, /needleXYZrocketbrain_050/);
-  step('Database workspace → Ctrl+Alt+Shift+F', 'Found a literal percent and underscore in rows across two tables on the live server');
-}
-
 async function exerciseSqlCompletionRouting(page) {
   const frame = await gridFor(page, 'needle%_rocketbrain_050');
   const resultTabs = frame.locator('#tabs [role="tab"]');
@@ -1094,7 +1075,6 @@ async function exerciseDatabase(page, config) {
   if (ideKeys) await readQueryHistoryByKey(page);
   if (reviewKeys) {
     await databaseOutputByKey(page);
-    await searchRowsByKey(page);
   }
   if (contextKeys) await exerciseSqlCompletionRouting(page);
   if (newKeymap) {
@@ -1250,34 +1230,6 @@ async function exerciseDatabase(page, config) {
   if (minorKeys) await cancelQueryByKey(page, config, true);
 }
 
-async function exerciseRowSearchDialog(page) {
-  if (['0.27.0', '0.28.0'].includes(verifiedInstalledBuild?.build)) {
-    const restore = panel(page).locator('[aria-label*="Restore"], [title*="Restore"]').filter({ visible: true }).first();
-    if (await restore.count()) await restore.click({ timeout: 10000 });
-  }
-  await action(titlebar(page), 'Database Mode').focus();
-  await page.keyboard.press('Control+Alt+Shift+f');
-  const dialog = await waitFor(async () => {
-    for (const frame of page.frames()) {
-      if (frame.url().startsWith('vscode-webview://') && await frame.locator('#term').isVisible().catch(() => false)) return frame;
-    }
-  }, 12000, 'Ctrl+Alt+Shift+F did not open the Full-Text Search dialog.');
-  await dialog.locator('#term').fill('desktop-installed-commit');
-  await dialog.locator('input[name="scope"][value="all"]').check();
-  await dialog.getByRole('button', { name: 'Search', exact: true }).click();
-  const result = await waitFor(async () => {
-    for (const frame of page.frames()) {
-      if (!frame.url().startsWith('vscode-webview://')) continue;
-      const active = frame.locator('#tabs [role="tab"].active');
-      if (await active.isVisible().catch(() => false) && /Database Search Results/.test(await active.textContent() || '')) return frame;
-    }
-  }, 20000, 'Database Search Results did not open after submitting the dialog.');
-  await result.locator('#grid').getByText('desktop-installed-commit', { exact: true }).first()
-    .waitFor({ timeout: 10000 });
-  await page.screenshot({ path: path.join(output, 'desktop-db-row-search.png') });
-  step('Database workspace → Ctrl+Alt+Shift+F',
-    'Opened Full-Text Search, searched the current MySQL/MariaDB database, and saw the committed row in Database Search Results.');
-}
 
 async function exerciseWorkbenchKeys(page, mode) {
   if (!workbenchKeys) return;
@@ -1582,7 +1534,6 @@ async function run(db) {
       await exerciseDatabase(page, db.config);
       if (!separateWorkbench) await exerciseWorkbenchKeys(page, 'Database');
       await page.screenshot({ path: path.join(output, 'desktop-db-after-commit.png') });
-      if (rowSearch027) await exerciseRowSearchDialog(page);
       if (observeModeLayout) {
         const dbOutline = await secondarySidebar(page).getByText(/^OUTLINE$/i).first().isVisible().catch(() => false);
         await page.screenshot({ path: path.join(output, 'desktop-db-right-dock.png') });

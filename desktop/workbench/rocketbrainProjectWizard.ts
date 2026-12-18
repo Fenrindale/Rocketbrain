@@ -131,7 +131,9 @@ export function showProjectWizard(host: ProjectWizardHost, facts: WizardFacts, m
 
 		// Parts of a page.
 		const line = (label: string, ...parts: HTMLElement[]) => {
-			const made = gitPart(document, 'div', 'rb-pw-line'); made.append(gitPart(document, 'span', 'rb-pw-label', label), ...parts); return made;
+			// The question mark of a field stands right after its name, as in the original.
+			const made = gitPart(document, 'div', 'rb-pw-line'), name = gitPart(document, 'span', 'rb-pw-label', label), marks = parts.filter(part => part.classList.contains('rb-pw-help'));
+			name.append(...marks); made.append(name, ...parts.filter(part => !marks.includes(part))); return made;
 		};
 		const help = (text: string) => { const mark = gitPart(document, 'span', 'rb-pw-help codicon codicon-question'); mark.title = text; return mark; };
 		const field = (value: string, label: string, change: (value: string) => void, className = '') => {
@@ -210,7 +212,16 @@ export function showProjectWizard(host: ProjectWizardHost, facts: WizardFacts, m
 			head.type = 'button'; head.setAttribute('aria-expanded', String(state.open));
 			head.append(gitPart(document, 'span', `codicon codicon-chevron-${state.open ? 'down' : 'right'}`), gitPart(document, 'span', 'rb-pw-fold-title', 'Advanced Settings'), gitPart(document, 'span', 'rb-pw-fold-line'));
 			head.addEventListener('click', () => { state.open = !state.open; drawPage(); page.querySelector<HTMLElement>('.rb-pw-fold')?.focus(); });
-			inner.hidden = !state.open; inner.append(...rows); made.append(head, inner); return made;
+			inner.hidden = !state.open; inner.append(...rows); made.append(head, inner);
+			// The names of these fields take as much room as the longest of them needs.
+			const fit = () => {
+				if (inner.hidden || !inner.isConnected) return;
+				const labels = [...inner.querySelectorAll<HTMLElement>(':scope > .rb-pw-line > .rb-pw-label')];
+				for (const item of labels) item.style.flexBasis = 'auto';
+				inner.style.setProperty('--rb-pw-label', `${Math.ceil(Math.max(0, ...labels.map(item => item.getBoundingClientRect().width))) + 12}px`);
+				for (const item of labels) item.style.flexBasis = '';
+			};
+			requestAnimationFrame(fit); return made;
 		};
 
 		// The JDK combo: the project's JDK for a module, the registered ones, and the two ways to get another.
@@ -233,19 +244,22 @@ export function showProjectWizard(host: ProjectWizardHost, facts: WizardFacts, m
 		const release = () => chosenJdk()?.release;
 
 		// The pages.
+		// The fields of a page that follow the name and the place until they are typed in.
+		let follow = () => { /* None on this page. */ };
 		const nameLines = (hint = true) => {
+			follow = () => { /* None on this page. */ };
 			const name = field(state.name, 'Name:', value => {
 				state.name = value;
 				if (!state.artifactEdited) state.artifactId = ''; if (!state.moduleNameEdited) state.moduleName = '';
 				placeHint.textContent = `${noun} will be created in: ${wizardPlace(state.parent, state.name)}`;
-				void lookAgain();
+				follow(); void lookAgain();
 			}, 'rb-pw-name');
-			const place = field(state.parent, 'Location:', value => { state.parent = value; state.placeEdited = true; placeHint.textContent = `${noun} will be created in: ${wizardPlace(state.parent, state.name)}`; void lookAgain(); }, 'rb-pw-place');
+			const place = field(state.parent, 'Location:', value => { state.parent = value; state.placeEdited = true; placeHint.textContent = `${noun} will be created in: ${wizardPlace(state.parent, state.name)}`; follow(); void lookAgain(); }, 'rb-pw-place');
 			const placeHint = gitPart(document, 'div', 'rb-pw-hint', `${noun} will be created in: ${wizardPlace(state.parent, state.name)}`);
 			// As in the original, a long place shows its end while the field isn't being edited.
 			const toEnd = () => { if (document.activeElement !== place) place.scrollLeft = place.scrollWidth; };
 			place.addEventListener('blur', () => requestAnimationFrame(toEnd)); requestAnimationFrame(toEnd);
-			const rows = [line('Name:', name), line('Location:', browse(place, value => { state.parent = value; placeHint.textContent = `${noun} will be created in: ${wizardPlace(state.parent, state.name)}`; void lookAgain(); }))];
+			const rows = [line('Name:', name), line('Location:', browse(place, value => { state.parent = value; placeHint.textContent = `${noun} will be created in: ${wizardPlace(state.parent, state.name)}`; follow(); void lookAgain(); }))];
 			if (hint) rows.push(placeHint);
 			return { rows, name, place };
 		};
@@ -279,6 +293,7 @@ export function showProjectWizard(host: ProjectWizardHost, facts: WizardFacts, m
 				const content = field(state.contentRoot || target(), 'Content root:', value => { state.contentRoot = value; }), file = field(state.moduleFolder || target(), 'Module file location:', value => { state.moduleFolder = value; });
 				// A new project's module lies in its folder.
 				if (!module) { content.disabled = true; file.disabled = true; }
+				follow = () => { if (!state.moduleNameEdited) moduleName.value = state.name.trim(); if (!state.contentRoot) content.value = target(); if (!state.moduleFolder) file.value = target(); };
 				more.push(line('Module name:', moduleName), line('Content root:', browse(content, value => { state.contentRoot = value; })), line('Module file location:', browse(file, value => { state.moduleFolder = value; })));
 			} else {
 				if (state.build === 'gradle') {
@@ -291,6 +306,7 @@ export function showProjectWizard(host: ProjectWizardHost, facts: WizardFacts, m
 				}
 				groupInput = field(state.groupId, 'GroupId:', value => { state.groupId = value; }); artifactInput = field(artifactOf(), 'ArtifactId:', value => { state.artifactId = value; state.artifactEdited = true; });
 				more.push(line('GroupId:', groupInput, help('The group of the build: usually the reversed domain of who makes it.')), line('ArtifactId:', artifactInput, help('The name of what the build makes. It is the name of the project when left as it is.')));
+				const artifact = artifactInput; follow = () => { if (!state.artifactEdited) artifact.value = state.name.trim(); };
 			}
 			rows.push(advanced(...more));
 			return rows;
@@ -338,6 +354,7 @@ export function showProjectWizard(host: ProjectWizardHost, facts: WizardFacts, m
 			groupInput = field(state.springGroup, 'Group:', value => { state.springGroup = value; if (!state.springPackageEdited) packageInput.value = springPackageOf(); });
 			artifactInput = field(state.springArtifact || state.name, 'Artifact:', value => { state.springArtifact = value; if (!state.springPackageEdited) packageInput.value = springPackageOf(); });
 			const packageInput = field(springPackageOf(), 'Package name:', value => { state.springPackage = value; state.springPackageEdited = true; });
+			const artifact = artifactInput; follow = () => { if (!state.springArtifact) artifact.value = state.name; if (!state.springPackageEdited) packageInput.value = springPackageOf(); };
 			rows.push(line('Language:', segments('Language', named(metadata.languages), state.springLanguage, value => { state.springLanguage = value; drawPage(); })),
 				line('Type:', segments('Type', named(metadata.types), state.springType, value => { state.springType = value; drawPage(); })),
 				line('Group:', groupInput, help('The group of the build: usually the reversed domain of who makes it.')), line('Artifact:', artifactInput, help('The name of what the build makes.')), line('Package name:', packageInput),

@@ -53,7 +53,10 @@ test('start begins under the folder that was chosen in the project tree, with th
   const facts = await run(COMMANDS.start, path.join(project, 'api', 'src'));
   assert.deepEqual([facts.root, facts.parent, facts.under, facts.buildSystem], [project, path.join(project, 'api'), path.join(project, 'api'), 'maven']);
   assert.deepEqual(facts.parents.map(item => item.name), ['shop', 'api']);
-  assert.deepEqual(facts.projectJdk, { name: '21', detail: 'Oracle OpenJDK 21.0.4', path: jdkHome, release: 21 });
+  assert.equal(facts.projectJdk, jdkHome);
+  const none = host(project, { projects, jdks: [{ path: jdkHome, version: '21.0.4', major: 21 }] }); t.after(none.dispose);
+  assert.equal((await none.run(COMMANDS.start)).projectJdk, undefined, 'a project without a JDK shows <No SDK>');
+  assert.deepEqual(facts.jdks.map(item => item.name), ['17', '21']);
   assert.deepEqual(await run(COMMANDS.start, path.join(os.tmpdir(), 'elsewhere')).then(value => [value.parent, value.under]), [project, project]);
   if (process.platform === 'win32') {
     const small = host(project.replace(/^[A-Z]:/u, drive => drive.toLowerCase()), { projects }); t.after(small.dispose);

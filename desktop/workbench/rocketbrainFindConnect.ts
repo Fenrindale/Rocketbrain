@@ -214,7 +214,8 @@ export function connectFind(workbench: FindWorkbench) {
 					dispose: () => { gone = true; quiet(); decorations?.clear(); editor?.setModel(null); editor?.dispose(); held?.dispose(); held = undefined; },
 				};
 			},
-			open: (place, how) => editors.openEditor({ resource: URI.parse(place.uri), options: { selection: { startLineNumber: place.line, startColumn: place.column, endLineNumber: place.endLine, endColumn: place.endColumn }, preserveFocus: how?.keep === true, pinned: true } }, how?.split ? SIDE_GROUP : undefined),
+			// A table of Full-text Search opens its rows, the others their file.
+			open: (place, how) => place.table ? workbench.run(place.table.command, ...place.table.args ?? []) : editors.openEditor({ resource: URI.parse(place.uri), options: { selection: { startLineNumber: place.line, startColumn: place.column, endLineNumber: place.endLine, endColumn: place.endColumn }, preserveFocus: how?.keep === true, pinned: true } }, how?.split ? SIDE_GROUP : undefined),
 			// The whole project can be searched before the extension answers.
 			modules: async () => (await workbench.run<{ name: string }[]>('rocketbrain.project.findModules').catch(() => undefined) ?? []).map(module => module.name),
 			scopes: async () => (await workbench.run<FindScope[]>('rocketbrain.project.findScopes').catch(() => undefined) ?? [{ id: 'project', label: 'Project Files' }]).map(scope => scope.id === 'previous' && !previous.length ? { ...scope, off: true } : scope),
@@ -228,8 +229,8 @@ export function connectFind(workbench: FindWorkbench) {
 			groups: async uris => { const paths = new Map(uris.map(uri => [URI.parse(uri).fsPath, uri])), found = await workbench.run<Record<string, FindGroup>>('rocketbrain.project.findGroups', [...paths.keys()]) ?? {}; return Object.fromEntries(Object.entries(found).map(([path, group]) => [paths.get(path) ?? path, group])); },
 			confirm: async request => !!await showGitConfirm({ root: workbench.root, get closeDialog() { return workbench.dialogs.closeDialog; }, set closeDialog(value) { workbench.dialogs.closeDialog = value; }, menu: workbench.menu, pickFile: async () => undefined, pickFolder: async () => undefined }, { ...request, mark: 'question' }),
 			save: async (name, text) => { const target = await pick.showSaveDialog({ title: 'Export to Text File', defaultUri: URI.joinPath(await pick.defaultFilePath(), name) }); if (target) await files.writeFile(target, VSBuffer.fromString(text)); },
-			usagesAgain: (usages, scope) => workbench.run(scope ? 'rocketbrain.java.findUsages.options' : 'rocketbrain.java.findUsages.rerun', { id: usages.id }),
-			usagesClosed: id => void workbench.run('rocketbrain.java.findUsages.close', { id }).catch(() => undefined),
+			usagesAgain: (usages, scope) => workbench.run(scope ? usages.settings ?? 'rocketbrain.java.findUsages.options' : usages.again ?? 'rocketbrain.java.findUsages.rerun', { id: usages.id }),
+			usagesClosed: (id, usages) => void workbench.run(usages?.closed ?? 'rocketbrain.java.findUsages.close', { id }).catch(() => undefined),
 			act: (action, left) => workbench.run(action.command!, ...Array.isArray(action.args) ? action.args : [], ...left.length ? [left] : []),
 			showWindow: () => workbench.run('rocketbrain.java.findResults.focus').then(() => { workbench.changed(); setTimeout(() => { if (window) workbench.changed(); }, 300); }),
 			limit: () => { const value = settings.getValue<number>('rocketbrain.workbench.findPreviewMaxResults'); return Number.isInteger(value) && value >= 1 && value <= 10000 ? value : 100; },

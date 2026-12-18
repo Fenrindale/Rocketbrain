@@ -199,6 +199,19 @@ test('Find Usages and DataGrip use the same window in their own way', options, a
   assert.deepEqual((await other.lines()).slice(0, 3), ['Targets', "  Occurrences of 'select' in Project Files", 'Unclassified3 results']);
 });
 
+test('the tables Full-text Search found stand below their data source and schema, and one opens its rows', options, async t => {
+  const view = await open(t, { mode: 'database' }), { page } = view;
+  const table = (name, count, index) => ({ uri: `rocketbrain-fulltext:/file-1/main/${name}.sql`, line: 2, column: 14, endLine: 2, endColumn: 14 + name.length, type: 'Usage in Database Schema',
+    table: { source: 'kept.sqlite', engine: 'sqlite', schema: 'main', name, kind: 'table', count, command: 'rocketbrain.db.fullText.open', args: [{ id: 'full-text:2', index }] } });
+  await view.run('findUsagesWindow', { id: 'full-text:2', title: "Occurrences of '12'", caption: 'Targets', name: "Occurrences of '12' in database", icon: 'search', where: 'Database Schema', heading: 'Usage in Database Schema',
+    places: [table('shelf', '10+', 0), table('notes', '2', 1)], again: 'rocketbrain.db.fullText.again', settings: 'rocketbrain.db.searchRows', closed: 'rocketbrain.db.fullText.closed' }, false);
+  await page.waitForTimeout(60); await view.shot('full-text-found');
+  assert.deepEqual((await view.lines()).map(line => line.replace(' ◀', '')), ['Targets', "  Occurrences of '12' in database", 'Usage in Database Schema2 results', '  kept.sqlite2 results', '    main2 results', '      shelf(10+)', '      notes(2)']);
+  await page.locator('.rb-fw [role=treeitem]', { hasText: 'notes(2)' }).dblclick(); await page.waitForTimeout(30);
+  assert.deepEqual(view.calls.filter(call => call[1] === 'rocketbrain.db.fullText.open'), [['run', 'rocketbrain.db.fullText.open', { id: 'full-text:2', index: 1 }]]);
+  await page.keyboard.press('Control+F5'); await page.waitForTimeout(30); assert.deepEqual(view.calls.at(-1), ['run', 'rocketbrain.db.fullText.again', { id: 'full-text:2' }]);
+});
+
 test('the usages of a symbol stand below classes and methods, and kinds of usages can be left out', options, async t => {
   const uri = 'file://' + at('test/demo/CalcTest.java'), other = 'file://' + at('src/demo/Calc.java'), type = { name: 'CalcTest', kind: 'class', access: 'public' }, method = { name: 'one()', kind: 'method', access: 'package' };
   const view = await open(t, { answers: { ...answers, 'rocketbrain.project.findOwners': { [uri]: [[type], [type, method], [type, method], [type]], [other]: [[{ name: 'Calc', kind: 'interface', access: 'package' }]] } } }), { page } = view;

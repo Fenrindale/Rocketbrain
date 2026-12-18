@@ -1896,16 +1896,13 @@ class MysqlService {
       if (this._measurementSession === session) this._measurementSession = undefined;
     }
   }
-  async searchRows(catalog, request, { assertCurrent, cancellation } = {}) {
-    const { searchDatabaseRows } = require('./row-search');
+  /** Runs the statements of Full-text Search in a read-only session of its own, each for at most `timeoutMs`. `each(index, result, error)` gets what each one answered. */
+  async searchRows(statements, { maxRows = 10, timeoutMs = 60000, assertCurrent, cancellation, each } = {}) {
     this._assertOpen();
-    if (catalog?.database !== this._options.database || !this._catalogConnections.has(catalog)) {
-      throw Error('Refresh the live database catalog before searching rows.');
-    }
-    if (this._rowSearchSession) throw Error('A database row search is already running.');
+    if (this._rowSearchSession) throw Error('A full-text search is already running.');
     const session = newSession('database-row-search', true, this._options.database);
     this._rowSearchSession = session;
-    const cancelled = () => fail('ROCKETBRAIN_CANCELLED', 'The row search was cancelled.');
+    const cancelled = () => fail('ROCKETBRAIN_CANCELLED', 'The full-text search was cancelled.');
     const check = () => {
       if (cancellation?.isCancellationRequested) throw cancelled();
       this._assertOpen();
@@ -1918,13 +1915,18 @@ class MysqlService {
       await this._ensureConnection(session);
       check();
       this._observe(session, await this._control(session, 'START TRANSACTION READ ONLY'));
-      const query = (sql, values, bound) => this._stream(session, sql, parameters(values), bound, false,
-        { category: 'metadata', operation: 'SELECT', database: catalog.database });
-      return await searchDatabaseRows(query, catalog, request, check);
+      for (const [index, sql] of statements.entries()) {
+        check();
+        let result, error;
+        try { result = await this._stream(session, sql, parameters([]), { maxRows, timeoutMs }, false, { category: 'metadata', operation: 'SELECT', database: this._options.database }); }
+        catch (failure) { if (failure?.code === 'ROCKETBRAIN_CANCELLED' || failure?.fatal) throw failure; error = failure; }
+        check();
+        await each?.(index, result, error);
+      }
     } finally {
       subscription?.dispose();
       session.closed = true;
-      this._lose(session, fail('ROCKETBRAIN_CLOSED', 'The isolated row search session closed.'));
+      this._lose(session, fail('ROCKETBRAIN_CLOSED', 'The session of the full-text search closed.'));
       this._rowSearchSession = undefined;
     }
   }

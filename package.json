@@ -2,7 +2,7 @@
   "name": "rocketbrain",
   "displayName": "Rocketbrain",
   "description": "Independent Java/Spring and MySQL/MariaDB workbench with reviewed Java refactoring, project/build/run tools and database authoring.",
-  "version": "0.338.163",
+  "version": "0.339.163",
   "repository": { "type": "git", "url": "https://github.com/Fenrindale/Rocketbrain.git" },
   "homepage": "https://github.com/Fenrindale/Rocketbrain",
   "bugs": { "url": "https://github.com/Fenrindale/Rocketbrain/issues" },
@@ -678,7 +678,7 @@
       { "command": "rocketbrain.sql.savedQueries", "title": "Saved SQL Queries", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted" },
       { "command": "rocketbrain.sql.queryHistory", "title": "Query History", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted", "icon": "$(history)" },
       { "command": "rocketbrain.db.searchSources", "title": "Search SQL Files, Database Objects and DDL", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted", "icon": "$(search)" },
-      { "command": "rocketbrain.db.searchRows", "title": "Full-Text Search…", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted && rocketbrain.mysqlConnected", "icon": "$(search)" },
+      { "command": "rocketbrain.db.searchRows", "title": "Full-Text Search…", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted && (rocketbrain.mysqlConnected || rocketbrain.hasDatabaseProfiles)", "icon": "$(search)" },
       { "command": "rocketbrain.schemaCatalog.select", "title": "Choose Catalog Schemas", "category": "Rocketbrain", "icon": "$(list-selection)", "enablement": "rocketbrain.mysqlConnected && isWorkspaceTrusted" },
       { "command": "rocketbrain.schemaCatalog.viewOptions", "title": "View Options", "category": "Database Explorer", "icon": "$(list-filter)" },
       { "command": "rocketbrain.schemaCatalog.toggleAllNamespaces", "title": "All Namespaces", "category": "Database Explorer" },
@@ -2775,7 +2775,7 @@
         { "command": "rocketbrain.kubernetes.refresh", "when": "view == rocketbrain.kubernetes", "group": "navigation@2" },
         { "command": "rocketbrain.kubernetes.disconnect", "when": "view == rocketbrain.kubernetes", "group": "navigation@3" },
         { "command": "rocketbrain.db.searchSources", "when": "view == rocketbrain.databases && isWorkspaceTrusted", "group": "navigation@4" },
-        { "command": "rocketbrain.db.searchRows", "when": "view == rocketbrain.databases && isWorkspaceTrusted && rocketbrain.mysqlConnected", "group": "search@1" },
+        { "command": "rocketbrain.db.searchRows", "when": "view == rocketbrain.databases && isWorkspaceTrusted && (rocketbrain.mysqlConnected || rocketbrain.hasDatabaseProfiles)", "group": "search@1" },
         {
           "command": "rocketbrain.schema.exportDdl",
           "when": "view == rocketbrain.databases && rocketbrain.mysqlConnected && isWorkspaceTrusted",
@@ -2859,7 +2859,7 @@
           "group": "connection"
         },
         { "command": "rocketbrain.schema.createTable", "when": "view == rocketbrain.databases && rocketbrain.mysqlConnected && isWorkspaceTrusted", "group": "schema@1" },
-        { "command": "rocketbrain.db.searchRows", "when": "view == rocketbrain.databases && rocketbrain.mysqlConnected && isWorkspaceTrusted", "group": "search@1" },
+        { "command": "rocketbrain.db.searchRows", "when": "view == rocketbrain.databases && (rocketbrain.mysqlConnected || rocketbrain.hasDatabaseProfiles) && isWorkspaceTrusted", "group": "search@1" },
         {
           "command": "rocketbrain.schema.openObjectSource",
           "when": "view == rocketbrain.databases",

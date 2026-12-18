@@ -20,7 +20,9 @@ export interface FindQuery {
 // Lines and columns count from 1. text is the line without its indent, and from and to the found part in it.
 export interface FindRange { uri: string; line: number; column: number; endLine: number; endColumn: number }
 // note: words for a balloon below the place in the preview.
-export interface FindPlace extends FindRange { text: string; from: number; to: number; note?: string; within?: FindOwner[] }
+export interface FindPlace extends FindRange { text: string; from: number; to: number; note?: string; within?: FindOwner[]; table?: FindTable }
+// A table of a data source that holds what Full-text Search looked for: its row runs command, the preview shows its definition.
+export interface FindTable { source: string; engine?: string; schema: string; name: string; kind?: string; count: string; command: string; args?: unknown[] }
 // The class a place of a Java file stands in, and the method of it.
 export interface FindOwner { name: string; kind: string; access?: string }
 // skipped: the settings files of the project hold the text too.
@@ -36,7 +38,8 @@ export interface FindPreview { show(place: FindPreviewPlace | undefined, places:
 export interface FindAction { label: string; command?: string; args?: unknown[]; again?: boolean; keep?: boolean }
 // heading: the words above the usages. Without a caption there is no row for what was looked for.
 // also: more rows beside the one that was looked for. access: the usages read or write what was looked for.
-export interface FindUsages { also?: { name: string; detail?: string }[]; heading?: string; actions?: FindAction[]; id: string; title: string; caption: string; name: string; detail?: string; where: string; places: (FindRange & { type: string; nonCode?: boolean; note?: string })[]; notes?: string[]; icon?: string; access?: boolean }
+// again, settings, closed: the commands that run with { id } for Rerun, Settings… and closing the tab, where they are not those of Java's Find Usages.
+export interface FindUsages { also?: { name: string; detail?: string }[]; heading?: string; actions?: FindAction[]; again?: string; settings?: string; closed?: string; id: string; title: string; caption: string; name: string; detail?: string; where: string; places: (FindRange & { type: string; nonCode?: boolean; note?: string; table?: FindTable })[]; notes?: string[]; icon?: string; access?: boolean }
 export interface FindHost {
 	readonly root: HTMLElement;
 	closeDialog: (() => void) | undefined;
@@ -60,7 +63,7 @@ export interface FindHost {
 	confirm(request: { title: string; text: string; ok: string }): Promise<boolean>;
 	save(name: string, text: string): Promise<unknown>;
 	usagesAgain(usages: FindUsages, scope: boolean): Promise<unknown>;
-	usagesClosed?(id: string): void;
+	usagesClosed?(id: string, usages?: FindUsages): void;
 	// left: the places that were excluded.
 	act(action: FindAction, left: FindRange[]): Promise<unknown>;
 	// Brings the Find tool window to the front.
@@ -162,7 +165,20 @@ const findOwnerRow = ({ name, kind, access }: FindOwner): Omit<GitTreeRow, 'key'
 export function findShown<T extends { uri: string; type?: string }>(places: readonly T[], hidden: FindHidden, groups: Record<string, FindGroup>, access?: boolean): T[] {
 	return places.filter(({ uri, type }) => !(type === 'Usage in import' && hidden.imports || type === 'Usage in comments' && hidden.comments || hidden.generated && groups[uri]?.generated || access && (type === 'Value write' ? hidden.write : hidden.read)));
 }
+// DataGrip shows the tables Full-text Search found below their data source and schema, with the number of rows found.
+export function findTableRows(found: FindFound, excluded: ReadonlySet<FindPlace>): GitTreeRow[] {
+	const results = (count: number) => `${count} ${count === 1 ? 'result' : 'results'}`, root: GitTreeRow = { key: 'found', text: found.heading ?? 'Usage in Database Schema', className: 'rb-fd-root', rows: [], data: found.places };
+	const under = (parent: GitTreeRow, key: string, row: Omit<GitTreeRow, 'key'>) => { let made = parent.rows!.find(item => item.key === `${parent.key}\0${key}`); if (!made) parent.rows!.push(made = { key: `${parent.key}\0${key}`, ...row, rows: [], data: [] }); (made.data as FindPlace[]).push(...(row.data as FindPlace[])); return made; };
+	for (const place of found.places) {
+		const table = place.table!, source = under(root, table.source, { text: table.source, icon: 'database', data: [place] }), schema = under(source, table.schema, { text: table.schema, icon: 'symbol-namespace', data: [place] });
+		schema.rows!.push({ key: `${schema.key}\0${table.name}`, text: table.name, icon: table.kind === 'view' ? 'eye' : 'table', detail: `(${table.count})`, data: [place], className: excluded.has(place) ? 'rb-fd-out' : undefined });
+	}
+	const count = (row: GitTreeRow) => { if (!row.rows?.length) return; row.detail = results((row.data as FindPlace[]).length); for (const item of row.rows) count(item); };
+	count(root);
+	return [{ key: 'targets', text: found.caption || 'Targets', className: 'rb-fd-root', rows: [{ key: 'target', text: found.name, detail: found.detail, icon: found.icon ?? 'search' }] }, root];
+}
 export function findRows(found: FindFound, options: { mode: 'java' | 'database'; grouping: FindGrouping; groups: Record<string, FindGroup>; excluded: ReadonlySet<FindPlace>; file(uri: string): { name: string; folder: string } }): GitTreeRow[] {
+	if (found.usages && found.places.length && found.places.every(place => place.table)) return findTableRows(found, options.excluded);
 	const { grouping, groups, excluded } = options, results = (count: number) => `${count}${found.more ? '+' : ''} ${count === 1 ? 'result' : 'results'}`;
 	const places = new Map<GitTreeRow, FindPlace[]>(), counts = new Map<GitTreeRow, number>();
 	const under = (parent: GitTreeRow, key: string, row: Omit<GitTreeRow, 'key'>) => { let next = parent.rows!.find(item => item.key === key); if (!next) { next = { key, ...row, rows: [] }; parent.rows!.push(next); } return next; };
@@ -466,8 +482,8 @@ export function createFindWindow(host: FindHost, view: FindView, popup: (start: 
 		const load = async () => {
 			tell(false); stop?.abort(); const asked = stop = new AbortController(), scopes = await host.scopes().catch(() => []); if (asked.signal.aborted) return;
 			if (query) { const answer = await host.search(query, findWindowLimit, asked.signal), where = findWhere(query, scopes); if (asked.signal.aborted) return; found = { title: findTitle(query), caption: 'Targets', name: `${findTitle(query)} in ${where}`, where, places: answer.places, more: answer.more, usages: false }; tell(answer.skipped === true); }
-			else if (usages) { const shown = usages, filled = await host.fill(shown.places); if (asked.signal.aborted) return; const types = new Map(shown.places.map(place => [`${place.uri}:${place.line}:${place.column}`, { type: place.type, nonCode: place.nonCode, note: place.note }])); found = { also: shown.also, icon: shown.icon, title: shown.title, caption: shown.caption, name: shown.name, detail: shown.detail, where: shown.where, heading: shown.heading, access: shown.access, places: filled.map(place => ({ ...place, ...types.get(`${place.uri}:${place.line}:${place.column}`) })), more: false, usages: true }; }
-			if (!found) return; const { places } = found; groups = await host.groups([...new Set(places.map(place => place.uri))]).catch(() => ({})); if (asked.signal.aborted) return;
+			else if (usages) { const shown = usages, tables = shown.places.length > 0 && shown.places.every(place => place.table), filled = tables ? shown.places.map(place => ({ ...place, text: place.table!.name, from: 0, to: 0 })) : await host.fill(shown.places); if (asked.signal.aborted) return; const types = new Map(shown.places.map(place => [`${place.uri}:${place.line}:${place.column}`, { type: place.type, nonCode: place.nonCode, note: place.note }])); found = { also: shown.also, icon: shown.icon, title: shown.title, caption: shown.caption, name: shown.name, detail: shown.detail, where: shown.where, heading: shown.heading, access: shown.access, places: filled.map(place => ({ ...place, ...types.get(`${place.uri}:${place.line}:${place.column}`) })), more: false, usages: true }; }
+			if (!found) return; const { places } = found; groups = places.some(place => place.table) ? {} : await host.groups([...new Set(places.map(place => place.uri))]).catch(() => ({})); if (asked.signal.aborted) return;
 			const owners = host.mode() === 'java' ? await host.owners(places).catch(() => []) : []; if (asked.signal.aborted) return; places.forEach((place, index) => { place.within = owners[index]; });
 			excluded.clear(); dress(); fold(); draw(); hint.hidden = found.places.length > 0;
 		};
@@ -480,7 +496,7 @@ export function createFindWindow(host: FindHost, view: FindView, popup: (start: 
 	};
 
 	const select = (tab: FindTab | undefined) => { active = tab; node.replaceChildren(tab ? tab.node : blank); if (tab) tab.show(); drawTabs(); };
-	const close = (tab: FindTab) => { const index = tabs.indexOf(tab); if (index < 0) return; tabs.splice(index, 1); tab.dispose(); const own = usageTabs.get(tab); if (own && !own.actions) host.usagesClosed?.(own.id); if (active === tab) select(tabs[Math.min(index, tabs.length - 1)]); else drawTabs(); };
+	const close = (tab: FindTab) => { const index = tabs.indexOf(tab); if (index < 0) return; tabs.splice(index, 1); tab.dispose(); const own = usageTabs.get(tab); if (own && !own.actions) host.usagesClosed?.(own.id, own); if (active === tab) select(tabs[Math.min(index, tabs.length - 1)]); else drawTabs(); };
 	const drawTabs = () => {
 		if (!strip) return; const element = (className: string, label: string) => { const button = gitPart(document, 'button', className); button.type = 'button'; button.title = label; button.setAttribute('aria-label', label); return button; };
 		strip.replaceChildren(...tabs.map(tab => {

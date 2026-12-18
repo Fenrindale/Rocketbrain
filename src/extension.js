@@ -390,6 +390,13 @@ async function activate(context) {
   let scriptRuns;
   const treeObjects = desktop && require('./db/tree-objects-vscode').registerTreeObjects(context, vscode, { database, dbConnections, objectSources, renames: () => schemaRename, memory: context.globalState, scripts: () => scriptRuns });
   if (desktop) database.attachRowExport(treeObjects.exportGrid);
+  // Full-text Search shows the definitions the sources give, as Database Explorer does.
+  if (desktop) context.subscriptions.push(require('./db/full-text-search-vscode').registerFullTextSearch(vscode, { context, database, live: () => dbConnections.liveConsoles,
+    definition: async ({ family, item, schema, name, kind }) => {
+      if (family === 'mysql') { const text = await objectSources.script({ kind, schema, name }); return typeof text === 'string' && text ? (text.startsWith('--') ? text : `-- auto-generated definition\n${text}`) : undefined; }
+      if (item?.engine === 'sqlite') return (await require('./db/sqlite-profile-tree').readDefinition(item.route().file, name)).text;
+      return undefined;
+    } }));
   if (desktop) context.subscriptions.push(require('./db/sql-refactoring-vscode').registerSqlRefactorings(vscode, { database, sqlAnalysis }));
   const sqlScripts=require('./db/sql-script-vscode').registerSqlScripts(context,vscode,{database,analysisOnly:sqlAnalysis.analysisOnly});
   activeSqlScripts=sqlScripts;context.subscriptions.push(sqlScripts);

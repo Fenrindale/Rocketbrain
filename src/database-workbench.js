@@ -31,21 +31,6 @@ const { SELECT_IN, selectInProject, selectOpenedFileInProject, COPY_REFERENCE, C
 const { followDisk } = require('./follow-disk');
 const demoHistoryKey = require('node:crypto').createHash('sha256').update('rocketbrain:sqlite-demo').digest('hex');
 
-function rowSearchFocusedTable(target, activeItem, { profile, schema }) {
-  const selected = target ?? activeItem;
-  if (!selected) return;
-  if (selected.kind === 'group' || selected.kind?.startsWith('jdbc-')) {
-    throw Error('Choose a table, schema, or connected MySQL/MariaDB data source to search.');
-  }
-  if (selected.profileId && selected.profileId !== profile?.id) {
-    throw Error('The selected data source is not the active MySQL/MariaDB connection. Connect to it before searching.');
-  }
-  if (selected.table && !schema.includes(selected.table)) {
-    throw Error('The selected table belongs to another or outdated database catalog. Refresh and choose it again.');
-  }
-  return selected.table;
-}
-
 function activeDatabaseTreeSchema(schemaTree, state) {
   const roots = schemaTree.getChildren();
   let source = state.profile?.id && roots.find(item => item.kind === 'profile' && item.profileId === state.profile.id);
@@ -2032,51 +2017,6 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     finally { if (tableOpenings.get(key) === opening) tableOpenings.delete(key); }
   }
   command('rocketbrain.openTable', target => openTable(target));
-  let rowSearchDialogOpen = false;
-  command('rocketbrain.db.searchRows', async target => {
-    const { pickRowSearchDialog } = require('./db/row-search-vscode');
-    const { db, epoch, metadata: catalog } = state;
-    const current = databaseGuard(db, epoch);
-    const assertCurrent = () => {
-      if (!current() || state.metadata !== catalog || state.offlineMetadata) throw Error('The database catalog changed. Search again.');
-    };
-    if (!state.mysql || !catalog || !vscode.workspace.isTrusted) throw Error('Connect to MySQL or MariaDB in a trusted workspace to search rows.');
-    assertCurrent();
-    if (rowSearchDialogOpen) throw Error('A database row search window is already open.');
-    const focused = rowSearchFocusedTable(target, databaseTreeView?.visible ? databaseTreeView.activeItem : undefined, state);
-    let request;
-    rowSearchDialogOpen = true;
-    try { request = await pickRowSearchDialog(vscode, { catalog, focused, label: state.label }); }
-    finally { rowSearchDialogOpen = false; }
-    if (!request) return;
-    assertCurrent();
-    const { options, tables } = request;
-    const work = 'database-row-search';
-    if (state.running.has(work) || exclusiveDatabaseWork()) throw Error('Wait for the current database operation.');
-    const id = results.begin('Database Search Results', state.label);
-    state.running.add(work);
-    updateStatus();
-    try {
-      const report = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification,
-        title: 'Searching database rows', cancellable: true }, (_progress, cancellation) =>
-        db.searchRows(catalog, { ...options, tables }, { assertCurrent, cancellation }));
-      assertCurrent();
-      results.finish(id, report);
-      results.setResultTab(id, { name: 'Database Search Results' });
-      await results.show();
-      await results.activateResult(id);
-      if (report.warningCount) {
-        void vscode.window.showWarningMessage(`Search coverage is limited. Checked ${report.coverage.searchedColumns} columns. ` +
-          `${report.coverage.unavailable} columns could not be searched. Narrow the search to specific tables for more coverage.`);
-      }
-      return { resultId: id, rowCount: report.rowCount, coverage: report.coverage };
-    } catch (error) {
-      results.finish(id, undefined, error.message);
-      if (error.code !== 'ROCKETBRAIN_CANCELLED') throw error;
-    } finally {
-      state.running.delete(work);
-    }
-  });
   async function openTableData(object, document, assertSource) {
     const { db, epoch } = state;
     const schema = state.metadata?.database;
@@ -2834,9 +2774,9 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     liveCatalogSnapshot:()=>state.mysql&&!state.offlineMetadata&&state.metadata?structuredClone(state.metadata):null,
     liveCatalogIdentity, revealDatabaseObject, routineArgumentTypes,
     /** The rows of any table or view of the source Database Explorer shows. */
-    openMysqlObjectData(object) {
+    openMysqlObjectData(object, where) {
       if (!state.mysql || !state.profile?.id) throw Error('Connect the data source in Database Explorer first.');
-      return openMysqlData({ db: state.db, profile: state.profile }, object);
+      return openMysqlData({ db: state.db, profile: state.profile }, object, where);
     },
     /** Runs statements that change objects of the connected source and reads its schema again. `assertSource` throws when the source is gone. */
     async runCatalogStatements({ statements, assertSource, signal }) {
@@ -3473,4 +3413,4 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
   return api;
 }
 
-module.exports = { registerDatabaseWorkbench, rowSearchFocusedTable, activeDatabaseTreeSchema };
+module.exports = { registerDatabaseWorkbench, activeDatabaseTreeSchema };
