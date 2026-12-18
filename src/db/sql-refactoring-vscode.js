@@ -6,9 +6,15 @@ const { prepareRoutineRefactor, prepareRoutineSignature, describeRoutineSignatur
 const { registerWorkspaceRoutineSignature } = require('./sql-routine-workspace-vscode');
 const { prepareSubqueryAsCte } = require('./sql-subquery-cte');
 
+const SUBQUERY_AT_CARET = 'rocketbrain.sql.subqueryAtCaret';
+
 function registerSqlRefactorings(vscode, { database, sqlAnalysis }) {
   const workspaceSignature = registerWorkspaceRoutineSignature(vscode, database, sqlAnalysis);
   let disposed = false;
+  // "with" and "as" of a new CTE follow the keyword case of the SQL formatter; DataGrip wrote them in lower case.
+  const cteOptions = document => ({ keywordCase: vscode.workspace.getConfiguration('rocketbrain.sql', document.uri).get('formatting.keywordCase', 'preserve') });
+  const subqueryAt = (document, selection) => prepareSubqueryAsCte(document.getText(),
+    { start: document.offsetAt(selection.start), end: document.offsetAt(selection.end) }, cteOptions(document));
   const liveIdentity = () => JSON.stringify(database.liveCatalogIdentity());
   function frame() {
     const editor = vscode.window.activeTextEditor;
@@ -201,9 +207,10 @@ function registerSqlRefactorings(vscode, { database, sqlAnalysis }) {
         actions.push({ label, description: plan.name, run: () => introduce(source, plan) });
       } catch { /* Refactor This presents only actions supported at this selection. */ }
     }
-    const cte = prepareSubqueryAsCte(source.document.getText(), source.range);
-    if (cte) actions.push({ label: 'Subquery as CTE…',
-      description: 'Extract the selected derived table', run: () => extractCte(source, cte) });
+    try {
+      const cte = subqueryAt(source.document, source.selection);
+      if (cte) actions.push({ label: 'Subquery as CTE', run: () => extractCte(source, cte) });
+    } catch { /* The selection is not in a subquery that can become a CTE. */ }
     try {
       const plan = signature(source);
       actions.push({ label: 'Change Signature…', description: plan.name, run: () => changeSignature(source, plan) });
@@ -219,22 +226,39 @@ function registerSqlRefactorings(vscode, { database, sqlAnalysis }) {
     const source = frame();
     return introduce(source, routine(source, mode));
   };
+  // DataGrip changes the text at once and then lets the new name be typed over in every place that names it, with the
+  // name offered below it. A snippet does the same here: one placeholder in all those places, the name as its choice.
   async function extractCte(source, prepared) {
-    if (!prepared) throw Error('Place the caret inside a derived SELECT after FROM or JOIN.');
+    if (!prepared) throw Error('Place the caret inside a parenthesized SELECT.');
     source.assertEditor();
-    const name = await vscode.window.showInputBox({ title: 'Subquery as CTE', value: prepared.suggested,
-      prompt: 'Name the new common table expression',
-      validateInput: validateInput(value => prepared.plan(value)) });
-    if (name === undefined) return { status: 'cancelled' };
-    source.assertEditor();
-    const result = prepared.plan(name);
-    const applied = await apply(source, result.changes);
-    return { status: applied ? 'applied' : 'not-applied', name };
+    const snippet = new vscode.SnippetString();
+    let first = true;
+    for (const part of prepared.segments()) {
+      if (!part.name) snippet.appendText(part.text);
+      else if (first) { snippet.appendChoice([prepared.name], 1); snippet.appendTabstop(0); first = false; }
+      else snippet.appendTabstop(1);
+    }
+    const { document } = source;
+    const applied = await source.editor.insertSnippet(snippet, new vscode.Range(document.positionAt(prepared.start),
+      document.positionAt(prepared.end)), { undoStopBefore: true, undoStopAfter: true, keepWhitespace: true });
+    return { status: applied ? 'applied' : 'not-applied', name: prepared.name };
   }
+  // The row is on only with the caret or the selection in a parenthesized SELECT, as in DataGrip. The key starts off.
+  let subqueryShown = false;
+  const showSubquery = () => {
+    const editor = vscode.window.activeTextEditor, document = editor?.document;
+    let on = false;
+    try { on = Boolean(!disposed && document?.languageId === 'sql' && editor.selections.length === 1 && subqueryAt(document, editor.selection)); }
+    catch { /* A closed editor has nothing to extract. */ }
+    if (on === subqueryShown) return;
+    subqueryShown = on;
+    void Promise.resolve(vscode.commands.executeCommand('setContext', SUBQUERY_AT_CARET, on)).catch(() => {});
+  };
+  const watching = [vscode.window.onDidChangeTextEditorSelection?.(showSubquery), vscode.window.onDidChangeActiveTextEditor?.(showSubquery)];
+  showSubquery();
   const subscriptions = [
     ['rocketbrain.sql.refactorThis', refactorThis],
-    ['rocketbrain.sql.extractSubqueryAsCte', () => { const source = frame();
-      return extractCte(source, prepareSubqueryAsCte(source.document.getText(), source.range)); }],
+    ['rocketbrain.sql.extractSubqueryAsCte', () => { const source = frame(); return extractCte(source, subqueryAt(source.document, source.selection)); }],
     ['rocketbrain.sql.changeRoutineSignature', () => { const source = frame(); return changeSignature(source, signature(source)); }],
     ['rocketbrain.sql.introduceRoutineVariable', () => introduceCurrent('variable')],
     ['rocketbrain.sql.introduceRoutineParameter', () => introduceCurrent('parameter')]
@@ -242,7 +266,7 @@ function registerSqlRefactorings(vscode, { database, sqlAnalysis }) {
     try { return await action(); }
     catch (error) { if (!disposed) return vscode.window.showErrorMessage(error.message); }
   }));
-  return { dispose() { disposed = true; workspaceSignature.dispose(); for (const subscription of subscriptions) subscription.dispose(); } };
+  return { dispose() { disposed = true; workspaceSignature.dispose(); for (const subscription of [...subscriptions, ...watching]) subscription?.dispose(); } };
 }
 
-module.exports = { registerSqlRefactorings };
+module.exports = { SUBQUERY_AT_CARET, registerSqlRefactorings };

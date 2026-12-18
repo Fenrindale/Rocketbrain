@@ -156,6 +156,12 @@ test('Copy of one file from the editor or DataGrip uses the same dialog, and Shi
   await page.evaluate(value => copyOne(value), request);
   await page.keyboard.press('Escape');
   assert.equal((await view.results())[1], null);
+  await page.evaluate(value => copyOne(value), { ...request, name: 'reports', isDirectory: true });
+  assert.equal(await dialog.locator('.rb-pd-heading').textContent(), 'Copy directory C:\\project\\reports');
+  assert.equal(await dialog.locator('.rb-pd-open input').isChecked(), false, 'Open in editor starts off for a directory');
+  await page.waitForFunction(() => document.activeElement.selectionEnd === 7, undefined, { timeout: 5000 });
+  await page.keyboard.press('Escape');
+  assert.equal((await view.results())[2], null);
   await assert.rejects(page.evaluate(() => copyOne({ name: 'source.sql' })), /Choose a project file to copy/u);
 });
 

@@ -167,6 +167,7 @@ test('DataGrip Copy dialog copies a named file to a chosen directory and opens i
   const ui = await host({ onCommand(id, request) {
     if (id !== 'rocketbrain.desktop.copyProjectFileDialog') return;
     assert.equal(request.name, 'source.sql');
+    assert.equal(request.isDirectory, false);
     assert.ok(request.destinations.some(row => row.path === request.directory));
     replies[0].values.directory = request.directory;
     return replies.shift();

@@ -114,7 +114,8 @@ function registerFindInFiles(context, vscode, { project, projectView, fileScopes
   const start = id => async (item, items) => {
     const row = item?.resourceUri ? item : Array.isArray(items) && items[0]?.resourceUri ? items[0] : database() ? filesSelection?.() : projectView.selection?.[0];
     const file = localUri(row?.resourceUri) ? row.resourceUri.fsPath : undefined, stat = file && await fs.stat(file).catch(() => undefined);
-    const directory = stat && (stat.isDirectory() ? file : path.dirname(file));
+    // The path begins with a capital drive letter, as the originals write it (Code OSS gives a small one).
+    const directory = stat && (stat.isDirectory() ? file : path.dirname(file)).replace(/^([a-z]):/u, (_, drive) => `${drive.toUpperCase()}:`);
     return vscode.commands.executeCommand(id, directory ? { directory } : {});
   };
   command('rocketbrain.project.findInFiles', start('rocketbrain.desktop.findInFilesDialog'));
