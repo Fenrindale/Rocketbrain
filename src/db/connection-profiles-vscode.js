@@ -1271,6 +1271,31 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
   if (database.onDidChangeDatabaseTreeSelection) {
    subscriptions.push(database.onDidChangeDatabaseTreeSelection(publishSelection));
   }
+  // Rename… of a data source row (Shift+F6) asks for the new name in a small window and saves it as Name of Data Sources and
+  // Drivers is saved, without connecting (DataGrip 2026.3, _local/qa-0348; docs/desktop-03480-rename-data-source.md).
+  command('rocketbrain.connections.renameSelectedSource', async item => {
+   trusted();
+   const focused = item ?? database.selectedDatabaseExplorerItem?.();
+   const id = focused && !focused.parent?.profileId && /^(?:[a-z]+-)*profile$/u.test(focused.kind ?? '') ? selectedDialogSource(focused) : undefined;
+   if (!id) throw Error('Choose a data source to rename.');
+   const opened = await vscode.commands.executeCommand('rocketbrain.connections.dialogOpen', { selectedId: id });
+   const act = request => vscode.commands.executeCommand('rocketbrain.connections.dialogAction', { sessionId: opened.sessionId, ...request });
+   let closed = false;
+   try {
+    const name = opened.selectedId === id ? opened.dataSources.find(row => row.id === id)?.name : undefined;
+    if (name === undefined) throw Error('This data source no longer exists.');
+    const answer = await vscode.commands.executeCommand('rocketbrain.desktop.projectItemDialog', { kind: 'question', title: 'Rename', width: 410,
+     text: `Rename data source '${name}' to:`, name: { value: name }, buttons: [{ id: 'ok', label: 'OK' }] });
+    if (answer?.action !== 'ok' || typeof answer.name !== 'string' || answer.name === name) return;
+    await act({ action: 'edit', values: { name: answer.name } });
+    const saved = await act({ action: 'ok', connect: false });
+    if (!saved?.closed) throw Error(saved?.problem?.message || 'The data source was not renamed.');
+    closed = true;
+    database.refreshDatabaseExplorer?.();
+   } finally {
+    if (!closed) await Promise.resolve(act({ action: 'cancel' })).catch(() => undefined);
+   }
+  });
   command('rocketbrain.connections.copyReference', item => {
    trusted();
    const id = item === undefined ? selectedSource() : item?.kind === 'profile' ? item.profileId : undefined;

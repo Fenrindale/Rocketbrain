@@ -3446,6 +3446,10 @@ test('Context menus follow the recorded IntelliJ IDEA and DataGrip editor, tab a
   assert.deepEqual(under('mysql.table', 'New').slice(0, 4), ['Query Console', 'Query File…', 'Column', 'Unique Key']);
   assert.deepEqual(under('mysql.triggers', 'New').slice(0, 3), ['Query Console', 'Query File…', 'Trigger']);
   assert.equal(under('sqlite.foreignKeys', 'New').length, under('sqlite.foreignKey', 'New').length);
+  // Rename… of a data source row asks for its new name (DataGrip 2026.3, orig-dg/pages-0338/d7.png).
+  const source = inTree('view-item-context', 'rocketbrain.sqliteProfileActive');
+  assert.equal(row(source, 'Rename…').command.id, 'rocketbrain.connections.renameSelectedSource');
+  assert.equal(inTree('view-item-context', 'rocketbrain.connectionProfile').filter(item => item.command?.id === 'rocketbrain.connections.renameSelectedSource').length, 1);
   const tab = shown('editor-title-context');
   assert.deepEqual(tab.slice(0, 3).map(title), ['Close', 'Close Other Tabs', 'Close All Tabs']);
   assert.ok(disabled(row(tab, 'Split Down')), 'a recorded row stays in the menu and its hiding condition disables it');

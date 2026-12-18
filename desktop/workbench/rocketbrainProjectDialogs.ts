@@ -196,12 +196,16 @@ function projectForm(host: GitDialogHost, request: ProjectDialogRequest): Promis
 
 function projectQuestion(host: GitDialogHost, request: ProjectDialogRequest): Promise<ProjectDialogAnswer | undefined> {
 	const document = host.root.ownerDocument, [main, ...others] = request.buttons!;
-	return gitDialog<ProjectDialogAnswer>(host, { title: request.title, width: request.width ?? 440, ok: main.label, mark: 'question', text: request.text }, (_body, frame) => {
+	return gitDialog<ProjectDialogAnswer>(host, { title: request.title, width: request.width ?? 440, ok: main.label, mark: 'question', text: request.text }, (body, frame) => {
 		frame.accept.after(...others.map(item => {
 			const button = gitPart(document, 'button', 'rb-dialog-button', item.label); button.type = 'button';
 			button.addEventListener('click', () => frame.finish({ action: item.id, checks: [] })); return button;
 		}));
-		return { read: () => ({ action: main.id, checks: [] }) };
+		// A question that takes a name, as Rename… of a data source (DataGrip 2026.3, orig-dg/pages-0338/d7.png): the whole name is
+		// chosen, so typing replaces it. OK stays pressable with the field empty, as there.
+		const field = request.name && gitInput(document, request.name.value, request.text ?? request.title);
+		if (field) { field.maxLength = 1024; body.append(field); document.defaultView!.setTimeout(() => field.select()); }
+		return { focus: field, read: () => ({ action: main.id, checks: [], ...field ? { name: field.value.trim() } : {} }) };
 	});
 }
 

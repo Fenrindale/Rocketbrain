@@ -497,6 +497,8 @@ const newBindings = [
   ['ctrl+alt+shift+s', 'rocketbrain.connections.editSelectedSource', savedSource],
   ['ctrl+shift+f10', 'rocketbrain.connections.selectSourceConsole', savedSource],
   ['ctrl+d', 'rocketbrain.connections.duplicateSelectedSource', savedSource],
+  // The row of a data source itself; rows inside it keep their own Rename (rocketbrain.db.tree.rename).
+  ['shift+f6', 'rocketbrain.connections.renameSelectedSource', databaseTree + ' && focusedView == rocketbrain.databases && rocketbrain.db.explorer.consoleSourceSelected'],
   ['ctrl+shift+q', 'rocketbrain.connections.createSourceConsole', savedSource],
   ['ctrl+f2', 'rocketbrain.connections.disconnectSelectedSource', savedSource],
   ['ctrl+f2', 'rocketbrain.cancelQuery', databaseWorkspace + ' && rocketbrain.sqlToolbarCanCancel && editorLangId == sql && ' + editorFocus],

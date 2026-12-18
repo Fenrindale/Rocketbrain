@@ -360,3 +360,21 @@ test('central command bridge connects saved MySQL and MariaDB sources and queues
    }
   }
 });
+
+// Rename… of Database Explorer saves through OK with connect: false (docs/desktop-03480-rename-data-source.md).
+test('OK asked not to connect saves a renamed source and leaves it disconnected', async () => {
+  for (const engine of Object.keys(keys)) {
+    const f = fixture(engine), calls = [];
+    const connectSaved = async target => { calls.push(target); return { objects: [] }; };
+    const created = createDataSourceDialogSession(f.manager, { ...f.options, connectSaved });
+    assert.equal((await created.dispatch({ action: 'ok', connect: false })).closed, true, engine);
+    const [saved] = f.saved.values();
+    assert.deepEqual(calls, [], engine);
+    const renamed = createDataSourceDialogSession(f.manager, { [keys[engine]]: f.adapter, selectedId: saved.id, connectSaved });
+    assert.equal(renamed.snapshot().selectedId, saved.id, engine);
+    await renamed.dispatch({ action: 'edit', values: { name: 'Shelf archive' } });
+    assert.deepEqual(await renamed.dispatch({ action: 'ok', connect: false }), { closed: true, applied: true }, engine);
+    assert.equal(f.saved.get(saved.id).profile.name, 'Shelf archive', engine);
+    assert.deepEqual(calls, [], engine);
+  }
+});

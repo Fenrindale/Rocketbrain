@@ -2,7 +2,7 @@
   "name": "rocketbrain",
   "displayName": "Rocketbrain",
   "description": "Independent Java/Spring and MySQL/MariaDB workbench with reviewed Java refactoring, project/build/run tools and database authoring.",
-  "version": "0.348.163",
+  "version": "0.349.163",
   "repository": { "type": "git", "url": "https://github.com/Fenrindale/Rocketbrain.git" },
   "homepage": "https://github.com/Fenrindale/Rocketbrain",
   "bugs": { "url": "https://github.com/Fenrindale/Rocketbrain/issues" },
@@ -1893,6 +1893,7 @@
         "enablement": "isWorkspaceTrusted"
       },
       { "command": "rocketbrain.connections.duplicateSelectedSource", "title": "Duplicate Selected Data Source", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted" },
+      { "command": "rocketbrain.connections.renameSelectedSource", "title": "Rename Selected Data Source", "category": "Database", "enablement": "isWorkspaceTrusted" },
       {
         "command": "rocketbrain.connections.reviewTlsTrust",
         "title": "Review Database TLS Trust and Reconnect",

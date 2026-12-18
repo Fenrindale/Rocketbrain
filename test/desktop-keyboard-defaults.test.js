@@ -623,6 +623,10 @@ test('test and Database Explorer keys use separate mode, focus, and selection gu
   assert.match(find('ctrl+d', 'rocketbrain.connections.duplicateSelectedSource'),
     /datagrip.*listFocus.*focusedView == rocketbrain.databases.*sourceSelected/);
   assert.match(find('ctrl+d', 'editor.action.duplicateSelection'), /editorTextFocus/);
+  // Shift+F6 renames the data source on its own row only; rows inside it rename their objects.
+  assert.match(find('shift+f6', 'rocketbrain.connections.renameSelectedSource'),
+    /datagrip.*listFocus.*focusedView == rocketbrain.databases.*consoleSourceSelected/);
+  assert.match(find('shift+f6', 'rocketbrain.db.tree.rename'), /databaseTreePlace =~/);
 });
 
 test('Search Everywhere direct action key has an activatable extension command', () => {

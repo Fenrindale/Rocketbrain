@@ -234,3 +234,24 @@ test('cut files are known as cut until something else is taken', { skip: runtime
   });
   assert.deepEqual(seen, [{ files: ['file:///a'], cut: true }, { files: ['file:///b'], cut: false }, { files: ['file:///a'], cut: false }, { files: [], cut: false }]);
 });
+
+// Rename… of a data source (src/db/connection-profiles-vscode.js; DataGrip 2026.3, orig-dg/pages-0338/d7.png).
+test('a question can take a name: the whole name is chosen, OK stays pressable when it is emptied', { skip: runtime.skip }, async t => {
+  const view = await open(t), { page, dialog } = view;
+  await view.ask({ kind: 'question', title: 'Rename', width: 410, text: "Rename data source 'shelf.sqlite' to:", name: { value: 'shelf.sqlite' }, buttons: [{ id: 'ok', label: 'OK' }] });
+  await view.shot('rename-data-source');
+  assert.equal(Math.round((await dialog.boundingBox()).width), 410);
+  assert.equal(await dialog.locator('.rb-gitd-mark').count(), 1);
+  assert.equal(await dialog.locator('.rb-gitd-text').textContent(), "Rename data source 'shelf.sqlite' to:");
+  assert.deepEqual(await view.buttons(), ['OK', 'Cancel']);
+  await page.waitForFunction(() => document.activeElement.selectionEnd === 12);
+  assert.deepEqual(await page.evaluate(() => [document.activeElement.value, document.activeElement.selectionStart, document.activeElement.selectionEnd]), ['shelf.sqlite', 0, 12]);
+  await page.keyboard.press('Backspace');
+  assert.deepEqual(await view.buttons(), ['OK', 'Cancel']);
+  await page.keyboard.type(' racks ');
+  await page.keyboard.press('Enter');
+  assert.deepEqual(await view.results(), [{ action: 'ok', checks: [], name: 'racks' }]);
+  await view.ask({ kind: 'question', title: 'Rename', text: "Rename data source 'racks' to:", name: { value: 'racks' }, buttons: [{ id: 'ok', label: 'OK' }] });
+  await page.keyboard.press('Escape');
+  assert.deepEqual(await view.results(), [{ action: 'ok', checks: [], name: 'racks' }, null]);
+});
