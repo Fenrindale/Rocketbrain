@@ -30,4 +30,15 @@
 
 ## 설치본 결과
 
-설치본 확인 전.
+설치한 0.346.0(커밋 6dc50dcc)에서 시험용 프로젝트로 확인했다.
+
+- DataGrip 모드의 second.sqlite 콘솔에서 캐럿을 aa_child에 두고 Ctrl+Alt+Shift+U를 누른 뒤, 캐럿을 SELECT에 두고 다시 누르니 "aa_child"와 "second.sqlite" 탭이 둘 다 남았다.
+- Database Explorer의 SQLite 표 crate 행에서 Diagrams ▸ Show Diagram…을 누르니 "crate" 탭이 따로 열렸다. 세 도표 탭이 함께 남았다.
+- Files 창에서 시험용으로 만든 notes-0346.txt를 고르고 Shift+F6을 누르니 Rename 창이 열렸고, notes-0346b.txt로 바꾸니 디스크의 파일 이름도 바뀌었다.
+- 같은 파일에서 F6을 누르니 Move 창이 열렸고, 대상 폴더를 docs로 바꾸고 Refactor를 누르니 docs 아래로 옮겨졌다.
+- Ctrl+Alt+F12를 누르니 그 파일에서 드라이브까지의 Path Popup이 열렸다. 행은 고르지 않고 Escape로 닫았다(행을 고르면 탐색기가 열린다).
+- Delete를 누르니 "Delete file "notes-0346b.txt"?" 창이 열렸고 OK를 누르니 파일이 지워졌다. 내가 만든 시험용 파일이다.
+- notes.txt의 Open In ▸ Terminal을 누르니 프로젝트 폴더에서 새 터미널 탭이 열렸다. Open In ▸ Explorer와 Open in Associated Application, Cut, Copy, Paste는 누르지 않았다.
+- 다른 점: 이번 실행에서는 MariaDB 데이터 소스가 연결되지 않아 Diagnostics ▸ Force Refresh와 Generate Introspector Diagnostic Files가 꺼진 채였다. 연결되지 않으면 꺼지는 것은 의도한 대로지만, 연결된 상태에서 누르는 것은 이번에 확인하지 못했다.
+- 다른 점: 터미널에 포커스가 있을 때 Alt+1을 누르니 Database Explorer로 가지 않고 터미널의 셸이 그 키를 받았다. 원본 터미널에서 Alt+1이 어떻게 되는지는 보지 않았다.
+- 주 메뉴의 켜진 행은 Java 422개(꺼짐 104), Database 255개(꺼짐 64)다. 두 모드를 합친 켜진 행은 673개로, 원본 메뉴 행 841개의 80.0%다. 이번 판은 오른쪽 클릭 메뉴의 행을 이은 판이라 주 메뉴 수는 그대로다.
