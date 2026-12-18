@@ -3,7 +3,7 @@
 // Move of a data source in Database Explorer, as DataGrip 2026.3 does it (_local/qa-0351/observed.md, "Move of a data source";
 // docs/desktop-03530-move-data-source.md). It keeps, for this project, the order of the data sources at each level and the folder
 // each one stands in. Folders come before data sources. A data source moved to a level goes to its end. Up and Down count only the
-// data sources of the same level. A folder that a move empties stays until the window is reopened.
+// data sources of the same level. A folder that a move empties, or that New > Folder makes, stays until the window is reopened.
 
 const STORAGE_KEY = 'rocketbrain.db.dataSourcePlaces.v1';
 const MAX_SOURCES = 2000;
@@ -114,6 +114,26 @@ function createDataSourcePlaces(state) {
       if (!path) throw Error('Enter a folder name.');
       if (level(id) === path) return;
       await moveTo(id, path);
+    },
+    /** New > Folder of a folder row: an empty folder inside it. */
+    newFolder(parent, name) {
+      const path = folderPath(parent ? `${parent}/${name}` : name);
+      if (!path || !folderPath(name)) throw Error('Enter a folder name.');
+      emptied.add(path);
+      for (const listener of listeners) listener();
+      return path;
+    },
+    /** Rename… of a folder row: the folder and every folder and data source inside it take the new name. Gives the new path. */
+    async renameFolder(from, name) {
+      const at = from.lastIndexOf('/'), named = folderPath(name);
+      if (!named) throw Error('Enter a folder name.');
+      const to = at < 0 ? named : `${from.slice(0, at)}/${named}`, moved = path => path === from ? to : path.startsWith(`${from}/`) ? to + path.slice(from.length) : path;
+      if (to === from) return to;
+      const saved = read(), folders = { ...saved.folders };
+      for (const [key, path] of placeOf) if (moved(path) !== path) { folders[key] = moved(path); placeOf.set(key, moved(path)); }
+      for (const path of [...emptied]) if (moved(path) !== path) { emptied.delete(path); emptied.add(moved(path)); }
+      await write({ order: saved.order, folders });
+      return to;
     },
     async toTopLevel(id) {
       if (!level(id)) return;

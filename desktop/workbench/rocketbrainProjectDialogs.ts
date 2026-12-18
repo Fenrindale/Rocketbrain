@@ -30,8 +30,8 @@ export interface ProjectDialogRequest {
 	// under: a list below its caption; pick: a list beside it.
 	folder?: { value: string; choices: string[]; caption: string; under?: boolean; pick?: boolean; hint?: boolean };
 	checks?: ProjectCheck[]; columns?: number; scope?: boolean; preview?: 'on' | 'off'; open?: boolean;
-	// A question: its text and its buttons, the main one first.
-	text?: string; buttons?: { id: string; label: string }[];
+	// A question: its text and its buttons, the main one first. A plain question has no question mark, as Rename of a folder of data sources.
+	text?: string; buttons?: { id: string; label: string }[]; plain?: boolean;
 	conflicts?: ProjectConflict[];
 	// The usages can go to the Find tool window, which answers with 'find'.
 	find?: boolean;
@@ -196,7 +196,7 @@ function projectForm(host: GitDialogHost, request: ProjectDialogRequest): Promis
 
 function projectQuestion(host: GitDialogHost, request: ProjectDialogRequest): Promise<ProjectDialogAnswer | undefined> {
 	const document = host.root.ownerDocument, [main, ...others] = request.buttons!;
-	return gitDialog<ProjectDialogAnswer>(host, { title: request.title, width: request.width ?? 440, ok: main.label, mark: 'question', text: request.text }, (body, frame) => {
+	return gitDialog<ProjectDialogAnswer>(host, { title: request.title, width: request.width ?? 440, ok: main.label, mark: request.plain === true ? undefined : 'question', text: request.text }, (body, frame) => {
 		frame.accept.after(...others.map(item => {
 			const button = gitPart(document, 'button', 'rb-dialog-button', item.label); button.type = 'button';
 			button.addEventListener('click', () => frame.finish({ action: item.id, checks: [] })); return button;

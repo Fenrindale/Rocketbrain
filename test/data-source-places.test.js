@@ -132,7 +132,67 @@ test('Move of the extension: Up, Down and To Top Level move the row\'s source, T
   } finally { await api.dispose(); }
 });
 
-test('Move rows run the commands of the row and are on where the row can go; a folder row has the recorded rows, all off', () => {
+test('New > Folder makes an empty folder inside a folder, and Rename… renames a folder with what it holds', async () => {
+  const { places, shown, id, state } = explorer();
+  await shown();
+  await places.toFolder(id('second'), 'Work/Reports');
+  assert.equal(places.newFolder('Work', ' Old '), 'Work/Old');
+  assert.deepEqual(await shown(), ['Team', '  shop', 'Work', '  Old', '  Reports', '    second.sqlite', 'observe.sqlite', 'third.sqlite']);
+  assert.throws(() => places.newFolder('Work', ' / '), /folder name/u);
+  assert.equal(await places.renameFolder('Work', 'Desk'), 'Desk');
+  assert.deepEqual(await shown(), ['Desk', '  Old', '  Reports', '    second.sqlite', 'Team', '  shop', 'observe.sqlite', 'third.sqlite']);
+  assert.equal(await places.renameFolder('Desk/Reports', 'Sheets'), 'Desk/Sheets', 'a folder inside a folder keeps its place');
+  assert.deepEqual(places.folders(), ['Desk', 'Desk/Old', 'Desk/Sheets', 'Team']);
+  // A group of an older MySQL profile renames like any folder.
+  await places.renameFolder('Team', 'Shop');
+  assert.deepEqual((await shown()).slice(4), ['Shop', '  shop', 'observe.sqlite', 'third.sqlite']);
+  await assert.rejects(places.renameFolder('Shop', ' '), /folder name/u);
+  // The new names are kept for the project; an empty folder lasts until the window is reopened.
+  assert.deepEqual(await explorer(state).shown(), ['Desk', '  Sheets', '    second.sqlite', 'Shop', '  shop', 'observe.sqlite', 'third.sqlite']);
+});
+
+test('Rename… and New > Folder of the extension ask as the original does, and a folder color follows its folder', async () => {
+  const { registerConnectionProfiles } = require('../src/db/connection-profiles-vscode');
+  const view = explorer(), { tree, places, id } = view;
+  await view.shown();
+  await places.toFolder(id('second'), 'rbq');
+  const commands = new Map(), asked = [], answers = [];
+  const host = { workspace: { isTrusted: true }, ViewColumn: { Active: 1 }, EventEmitter: vscode.EventEmitter, TreeItemCollapsibleState: vscode.TreeItemCollapsibleState,
+    commands: { registerCommand(command, action) { commands.set(command, action); return disposed; },
+      executeCommand(command, ...args) {
+        if (command === 'setContext') return undefined;
+        if (command === 'rocketbrain.desktop.projectItemDialog' || command === 'rocketbrain.desktop.newFolderPopup') { asked.push([command, args[0]]); return answers.shift(); }
+        return commands.get(command)?.(...args);
+      } },
+    window: { createTreeView: () => ({ onDidChangeActiveItem: () => disposed, onDidChangeVisibility: () => disposed, dispose() {} }), showErrorMessage: message => assert.fail(message) } };
+  const context = { subscriptions: [], workspaceState: view.state, secrets: { async get() {}, async store() {}, async delete() {} } };
+  const database = { connectMysql() {}, disconnectMysql() {}, activeConnectionProfile: () => null, onDidChangeDatabase: () => disposed, selectedDatabaseExplorerItem: () => undefined,
+    sourcePlaces: places, refreshDatabaseExplorer: () => undefined };
+  const api = registerConnectionProfiles(context, host, { database, desktop: true, getMode: () => 'datagrip' });
+  try {
+    const folder = async () => (await tree.getChildren()).find(row => row.kind === 'source-folder' && row.label !== 'Team');
+    await host.commands.executeCommand('rocketbrain.connections.setColor', 'blue', await folder());
+    answers.push({ action: 'ok', name: 'Kept' });
+    await host.commands.executeCommand('rocketbrain.connections.renameFolder', await folder());
+    assert.deepEqual(asked.at(-1), ['rocketbrain.desktop.projectItemDialog', { kind: 'question', title: 'Rename', width: 376, plain: true, text: "Rename folder 'rbq' to:", name: { value: 'rbq' }, buttons: [{ id: 'ok', label: 'OK' }] }]);
+    assert.deepEqual(await view.shown(), ['Kept', '  second.sqlite', 'Team', '  shop', 'observe.sqlite', 'third.sqlite']);
+    const colors = view.state.get('rocketbrain.db.dataSourceColors.v1');
+    assert.deepEqual(Object.entries(colors), [['folder:kept', 'blue']], 'the color goes with the new name');
+    // Cancel, or the same name, changes nothing.
+    answers.push(undefined, { action: 'ok', name: 'Kept' });
+    await host.commands.executeCommand('rocketbrain.connections.renameFolder', await folder());
+    await host.commands.executeCommand('rocketbrain.connections.renameFolder', await folder());
+    assert.equal((await view.shown())[0], 'Kept');
+    answers.push('Inner');
+    await host.commands.executeCommand('rocketbrain.connections.newFolder', await folder());
+    assert.deepEqual(asked.at(-1), ['rocketbrain.desktop.newFolderPopup', { title: 'Create a New Folder', value: 'New Folder' }]);
+    assert.deepEqual((await view.shown()).slice(0, 3), ['Kept', '  Inner', '  second.sqlite']);
+    const source = (await tree.getChildren()).find(row => row.profileId);
+    await assert.rejects(Promise.resolve().then(() => commands.get('rocketbrain.connections.renameFolder')(source)), /folder of data sources/u);
+  } finally { await api.dispose(); }
+});
+
+test('Move rows run the commands of the row and are on where the row can go; a folder row has the recorded rows', () => {
   const { createWorkbench } = require('./support/desktop-workbench-harness.js');
   const workbench = createWorkbench('datagrip', false, 1, []);
   workbench.updateContext('rocketbrain.workspaceMode', 'datagrip');
@@ -148,9 +208,21 @@ test('Move rows run the commands of the row and are on where the row can go; a f
   const on = (item, values) => item.command.precondition?.evaluate({ getValue: key => values[key] }) !== false;
   assert.deepEqual(move.map(item => on(item, {})), [false, false, false, true], 'at the top of a single level only To Folder… is on');
   assert.deepEqual(move.map(item => on(item, { 'rocketbrain.db.sourceMoveUp': true, 'rocketbrain.db.sourceMoveDown': true, 'rocketbrain.db.sourceInFolder': true })), [true, true, true, true]);
-  const folder = shown('view-item-context', { view: 'rocketbrain.databases', viewItem: 'rocketbrain.dataSourceFolder' });
+  const values = { view: 'rocketbrain.databases', viewItem: 'rocketbrain.dataSourceFolder' }, folder = shown('view-item-context', values);
   assert.deepEqual(folder.map(title), ['New', 'Copy/Paste', 'Rename…', 'Set Color', 'Quick Documentation', 'Compare Schema Structure', 'Drop…']);
-  assert.ok(folder.every(item => !on(item, {})), 'nothing is behind the folder rows yet');
+  const live = item => item.submenu ? shown(item.submenu, values).some(inner => inner.command && on(inner, {})) : Boolean(item.command) && on(item, {});
+  assert.deepEqual(folder.map(live), [true, false, true, true, false, false, false]);
+  assert.equal(folder[2].command.id, 'rocketbrain.connections.renameFolder');
+  // New: the data source rows of a data source row, then Folder and Driver.
+  const made = shown(folder[0].submenu, values);
+  assert.deepEqual(made.map(title).slice(-3), ['DDL Data Source', 'Folder', 'Driver']);
+  assert.equal(made.at(-2).command.id, 'rocketbrain.connections.newFolder');
+  assert.ok(made.map(title).includes('Data Source from URL'));
+  assert.ok(!made.map(title).includes('Query Console'), 'a folder has no console');
+  // Set Color: the colors, Custom, and Settings…; Share through VCS and Apply to Children stay off.
+  const colors = shown(folder[3].submenu, values);
+  assert.deepEqual(colors.map(title), ['No Color', 'Blue', 'Teal', 'Green', 'Yellow', 'Orange', 'Red', 'Purple', 'Gray', 'Custom', 'Share through VCS', 'Apply to Children', 'Settings…']);
+  assert.deepEqual(colors.map(item => on(item, {})).slice(9), [true, false, false, true]);
 });
 
 test('Move to Folder offers New Folder first and the folders after a line; New Folder asks for a name', { skip: require('./helpers/browser-runtime').browserRuntime().skip }, async t => {

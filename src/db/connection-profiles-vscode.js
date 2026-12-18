@@ -1300,18 +1300,22 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
   // Set Color of a data source row: the colour of the data source, its rows below it, its consoles' tabs and their toolbar (DataGrip
   // 2026.3, _local/qa-0351/observed.md; docs/desktop-03510-data-source-colors.md). The workbench paints them from what is sent here.
   const colors = createDataSourceColors(context.workspaceState);
+  const folderKey = path => `folder:${path}`;
   const sourceRow = item => item && !item.parent?.profileId && /^(?:[a-z]+-)*profile$/u.test(item.kind ?? '') && typeof item.profileId === 'string';
   let colorTimer, colorsSent = '';
   const publishColors = () => {
    clearTimeout(colorTimer);
    colorTimer = setTimeout(async () => {
     if (!desktop || !database.databaseExplorerChildren) return;
-    const rows = {}, sources = [], legacy = new Map(manager.list().map(row => [row.id, row.profile?.color]));
+    const rows = {}, folders = {}, sources = [], legacy = new Map(manager.list().map(row => [row.id, row.profile?.color]));
     const visit = async (items, parentHandle, depth) => {
      const handles = rowHandles(items, parentHandle);
      for (const item of items) {
       if (sourceRow(item)) { rows[handles.get(item)] = item.profileId.toLowerCase(); sources.push({ id: item.profileId, legacy: legacy.get(item.profileId) }); }
-      else if ((item?.kind === 'group' || item?.kind === 'source-folder') && depth < 17) await visit(await database.databaseExplorerChildren(item) || [], handles.get(item), depth + 1);
+      else if ((item?.kind === 'group' || item?.kind === 'source-folder') && depth < 17) {
+       if (item.kind === 'source-folder') folders[handles.get(item)] = colors.get(folderKey(item.folderPath));
+       await visit(await database.databaseExplorerChildren(item) || [], handles.get(item), depth + 1);
+      }
      }
     };
     try { await visit(await database.databaseExplorerChildren(undefined) || [], '0', 0); } catch { return; }
@@ -1321,7 +1325,7 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
      const uri = tab.input?.uri, source = uri && database.consoleSourceOf?.(uri);
      if (source) { resources[uri.toString()] = source.toLowerCase(); sources.push({ id: source, legacy: legacy.get(source) }); }
     }
-    const message = { colors: colors.shown(sources), rows, resources }, text = JSON.stringify(message);
+    const message = { colors: colors.shown(sources), rows, resources, folders }, text = JSON.stringify(message);
     if (text === colorsSent) return;
     colorsSent = text;
     void Promise.resolve(vscode.commands.executeCommand('rocketbrain.desktop.dataSourceColors', message)).catch(() => { colorsSent = ''; });
@@ -1331,18 +1335,20 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
   if (database.onDidChangeDatabaseExplorer) subscriptions.push(database.onDidChangeDatabaseExplorer(publishColors));
   if (vscode.window.tabGroups?.onDidChangeTabs) subscriptions.push(vscode.window.tabGroups.onDidChangeTabs(publishColors));
   publishColors();
+  // The row Set Color colors: a data source, or a folder of data sources, whose colour is kept under 'folder:<path>'.
   const colorTarget = item => {
    const focused = item?.kind ? item : database.selectedDatabaseExplorerItem?.();
+   if (focused?.kind === 'source-folder' && typeof focused.folderPath === 'string' && focused.folderPath) return { key: folderKey(focused.folderPath), target: { kind: 'source-folder', folderPath: focused.folderPath } };
    if (!sourceRow(focused)) throw Error('Choose a data source to color.');
-   return focused;
+   return { key: focused.profileId, target: { kind: 'profile', profileId: focused.profileId }, legacy: manager.list().find(row => row.id === focused.profileId)?.profile?.color };
   };
   // A row of Set Color gives its colour first and the row it was chosen on after it.
-  command('rocketbrain.connections.setColor', async (color, item) => { await colors.set(colorTarget(item).profileId, color); });
-  // Custom opens "Set Custom Hue" at the hue the data source has, or at 0; the window colors it with the hue chosen there.
+  command('rocketbrain.connections.setColor', async (color, item) => { await colors.set(colorTarget(item).key, color); });
+  // Custom opens "Set Custom Hue" at the hue the row has, or at 0; the window colors it with the hue chosen there.
   command('rocketbrain.connections.customColor', async item => {
-   const { profileId } = colorTarget(item), current = colors.get(profileId, manager.list().find(row => row.id === profileId)?.profile?.color);
+   const { key, target, legacy } = colorTarget(item), current = colors.get(key, legacy);
    const hue = /^hue:(\d{1,3})$/u.exec(current)?.[1];
-   await vscode.commands.executeCommand('rocketbrain.desktop.customHueDialog', { source: profileId, hue: hue ? Number(hue) : 0 });
+   await vscode.commands.executeCommand('rocketbrain.desktop.customHueDialog', { source: key, target, hue: hue ? Number(hue) : 0 });
   });
   // Move of a data source row: Up and Down among the data sources of its level, To Top Level, and To Folder…, which asks for a
   // folder in a popup (DataGrip 2026.3, _local/qa-0351/observed.md; docs/desktop-03530-move-data-source.md).
@@ -1354,7 +1360,7 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
   };
   const publishMoves = () => {
    const row = database.selectedDatabaseExplorerItem?.(), moves = places && sourceRow(row) ? places.moves(row.profileId) : { up: false, down: false, inFolder: false };
-   for (const [key, on] of [['sourceMoveUp', moves.up], ['sourceMoveDown', moves.down], ['sourceInFolder', moves.inFolder]]) void vscode.commands.executeCommand('setContext', `rocketbrain.db.${key}`, on);
+   for (const [key, on] of [['sourceMoveUp', moves.up], ['sourceMoveDown', moves.down], ['sourceInFolder', moves.inFolder], ['folderSelected', row?.kind === 'source-folder']]) void vscode.commands.executeCommand('setContext', `rocketbrain.db.${key}`, on);
   };
   if (places) {
    subscriptions.push(places.onDidChange(() => setTimeout(publishMoves, 0)));
@@ -1371,6 +1377,31 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
    command('rocketbrain.connections.moveUp', item => moved(item, id => places.move(id, -1)));
    command('rocketbrain.connections.moveDown', item => moved(item, id => places.move(id, 1)));
    command('rocketbrain.connections.moveToTopLevel', item => moved(item, id => places.toTopLevel(id)));
+   // The folder row a folder action is for: the row of the menu, or the chosen row.
+   const folderTarget = item => {
+    const focused = item?.kind ? item : database.selectedDatabaseExplorerItem?.();
+    if (focused?.kind !== 'source-folder' || typeof focused.folderPath !== 'string' || !focused.folderPath) throw Error('Choose a folder of data sources.');
+    return focused;
+   };
+   // Rename… of a folder row asks for the new name of the last part, as the original asks (_local/qa-0351/observed.md, f2.png).
+   command('rocketbrain.connections.renameFolder', async item => {
+    const row = folderTarget(item), name = row.folderPath.slice(row.folderPath.lastIndexOf('/') + 1);
+    const answer = await vscode.commands.executeCommand('rocketbrain.desktop.projectItemDialog', { kind: 'question', title: 'Rename', width: 376, plain: true,
+     text: `Rename folder '${name}' to:`, name: { value: name }, buttons: [{ id: 'ok', label: 'OK' }] });
+    if (answer?.action !== 'ok' || typeof answer.name !== 'string' || answer.name === name) return;
+    const before = places.folders().filter(path => path === row.folderPath || path.startsWith(`${row.folderPath}/`));
+    const to = await places.renameFolder(row.folderPath, answer.name);
+    for (const path of before) await colors.move(folderKey(path), folderKey(to + path.slice(row.folderPath.length)));
+    database.refreshDatabaseExplorer?.();
+   });
+   // New > Folder of a folder row: "Create a New Folder" (f3.png) makes an empty folder inside it.
+   command('rocketbrain.connections.newFolder', async item => {
+    const row = folderTarget(item);
+    const name = await vscode.commands.executeCommand('rocketbrain.desktop.newFolderPopup', { title: 'Create a New Folder', value: 'New Folder' });
+    if (typeof name !== 'string' || !name.trim()) return;
+    places.newFolder(row.folderPath, name);
+    database.refreshDatabaseExplorer?.();
+   });
    command('rocketbrain.connections.moveToFolder', async item => {
     const row = moveTarget(item), folders = places.folders();
     // With no folder the name is asked at once; otherwise the folders are offered first, with New Folder.

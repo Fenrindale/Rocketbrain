@@ -279,6 +279,8 @@ export interface DataSourceColorsMessage {
 	// The tree handle of each data source row, and the address of each open console, with the data source they belong to.
 	rows: Record<string, string>;
 	resources: Record<string, string>;
+	// The tree handle of each folder row with its color, 'none' when it has none. A folder shows its color in its icon only.
+	folders?: Record<string, string>;
 }
 
 interface DataSourceColorContext {
@@ -286,6 +288,12 @@ interface DataSourceColorContext {
 }
 
 // A named color is a variable of the theme; a hue is mixed with the theme's own lightness.
+// The color of a folder icon: the same names and hues, stronger, as the icon of a colored folder is in the original.
+export const dataSourceFolderColorValue = (color: string): string | undefined => {
+	if ((dataSourceColorNames as readonly string[]).includes(color)) return `var(--rb-folder-color-${color})`;
+	const hue = /^hue:(\d{1,3})$/u.exec(color);
+	return hue && Number(hue[1]) <= 360 ? `hsl(${Number(hue[1])} 60% 62%)` : undefined;
+};
 export const dataSourceColorValue = (color: string): string | undefined => {
 	if ((dataSourceColorNames as readonly string[]).includes(color)) return `var(--rb-source-color-${color})`;
 	const hue = /^hue:(\d{1,3})$/u.exec(color);
@@ -300,7 +308,7 @@ const readMessage = (value: unknown): DataSourceColorsMessage | undefined => {
 		return out;
 	};
 	const message = value as Record<string, unknown>;
-	return { colors: record(message.colors), rows: record(message.rows), resources: record(message.resources) };
+	return { colors: record(message.colors), rows: record(message.rows), resources: record(message.resources), folders: record(message.folders) };
 };
 
 export function createDataSourceColorPainter(ctx: DataSourceColorContext) {
@@ -325,7 +333,12 @@ export function createDataSourceColorPainter(ctx: DataSourceColorContext) {
 		for (let step = 0, at = handle; at && step < 64; step++, at = parents.get(at)) if (message.rows[at]) return message.rows[at];
 		return undefined;
 	};
-	const paintRow = (element: HTMLElement) => paint(element, sourceOfHandle(element.dataset.rocketbrainItem), on(dataSourceColorSettings.explorer));
+	const paintFolder = (element: HTMLElement) => {
+		const color = on(dataSourceColorSettings.explorer) ? dataSourceFolderColorValue(message.folders?.[element.dataset.rocketbrainItem ?? ''] ?? '') : undefined;
+		if (color) { element.dataset.rbFolderColor = ''; element.style.setProperty('--rb-folder-color', color); }
+		else if (element.dataset.rbFolderColor !== undefined) { delete element.dataset.rbFolderColor; element.style.removeProperty('--rb-folder-color'); }
+	};
+	const paintRow = (element: HTMLElement) => { paint(element, sourceOfHandle(element.dataset.rocketbrainItem), on(dataSourceColorSettings.explorer)); paintFolder(element); };
 	const paintTab = (element: HTMLElement) => paint(element, message.resources[element.dataset.rocketbrainResource ?? ''], on(dataSourceColorSettings.tabs));
 	const paintToolbar = () => { if (toolbar) paint(toolbar.row, message.resources[toolbar.resource ?? ''], on(dataSourceColorSettings.toolbars)); };
 	return {
@@ -351,10 +364,14 @@ export function createDataSourceColorPainter(ctx: DataSourceColorContext) {
 			paintToolbar();
 		},
 		// The color of the data source of a tree row, for the (Current) mark of Set Color.
-		colorOfRow(handle: string | undefined): string { const source = sourceOfHandle(handle); return source && message.colors[source] || 'none'; },
-		isSourceRow(handle: string | undefined): boolean { return Boolean(handle && message.rows[handle]); },
+		colorOfRow(handle: string | undefined): string {
+			if (handle && message.folders?.[handle]) return message.folders[handle];
+			const source = sourceOfHandle(handle); return source && message.colors[source] || 'none';
+		},
+		// A data source row or a folder row: the rows with Set Color.
+		isSourceRow(handle: string | undefined): boolean { return Boolean(handle && (message.rows[handle] || message.folders?.[handle])); },
 		dispose(): void {
-			each(element => paint(element, undefined, false)); rows.clear(); parents.clear();
+			each(element => { paint(element, undefined, false); delete element.dataset.rbFolderColor; element.style.removeProperty('--rb-folder-color'); }); rows.clear(); parents.clear();
 			if (toolbar) paint(toolbar.row, undefined, false); toolbar = undefined;
 		},
 	};

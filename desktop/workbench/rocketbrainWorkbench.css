@@ -4326,6 +4326,9 @@
    toolbar take the shade; its consoles' tabs a fainter one. */
 .monaco-workbench.rb-workbench { --rb-source-color-blue: #25324d; --rb-source-color-teal: #1f3a3a; --rb-source-color-green: #23361f; --rb-source-color-yellow: #3a3520; --rb-source-color-orange: #432f1f; --rb-source-color-red: #452628; --rb-source-color-purple: #352a48; --rb-source-color-gray: #333539; --rb-source-hue-saturation: 35%; --rb-source-hue-lightness: 22%; }
 .monaco-workbench.rb-workbench:is(.vs, .hc-light) { --rb-source-color-blue: #dde7fb; --rb-source-color-teal: #d9f1ee; --rb-source-color-green: #e0f2dc; --rb-source-color-yellow: #f7f0cf; --rb-source-color-orange: #fbe4cf; --rb-source-color-red: #fbdfe0; --rb-source-color-purple: #ebe1fa; --rb-source-color-gray: #e8e9ed; --rb-source-hue-saturation: 65%; --rb-source-hue-lightness: 91%; }
+.monaco-workbench.rb-workbench { --rb-folder-color-blue: #548af7; --rb-folder-color-teal: #2fb3a6; --rb-folder-color-green: #5fb865; --rb-folder-color-yellow: #d6ae58; --rb-folder-color-orange: #e08855; --rb-folder-color-red: #e55765; --rb-folder-color-purple: #a571e6; --rb-folder-color-gray: #8c8f97; }
+.monaco-workbench.rb-workbench:is(.vs, .hc-light) { --rb-folder-color-blue: #3574f0; --rb-folder-color-teal: #0f9a8c; --rb-folder-color-green: #3d9a50; --rb-folder-color-yellow: #c29a2c; --rb-folder-color-orange: #d06c2f; --rb-folder-color-red: #d1384a; --rb-folder-color-purple: #8a4fd6; --rb-folder-color-gray: #6c707e; }
+.monaco-workbench.rb-workbench .monaco-list-row[data-rb-folder-color] .custom-view-tree-node-item-icon { color: var(--rb-folder-color) !important; }
 .monaco-workbench.rb-workbench .monaco-list-row[data-rb-source-color]:not(.selected):not(:hover),
 .monaco-workbench.rb-workbench .breadcrumbs-below-tabs.rb-sql-console-host[data-rb-source-color],
 .monaco-workbench.rb-workbench .breadcrumbs-below-tabs.rb-sql-console-host[data-rb-source-color] > .rb-sql-console-toolbar { background-color: var(--rb-source-color); }

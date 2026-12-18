@@ -2528,9 +2528,12 @@ class RocketbrainWorkbench {
 				...folders.map((folder, index) => ({ id: `folder:${folder}`, label: folder, icon: 'folder', separator: index === 0 }))] })
 				.then(chosen => chosen === 'new' ? '' : chosen?.startsWith('folder:') ? chosen.slice(7) : undefined);
 		}));
-		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.newFolderPopup', () => {
+		// New > Folder of a folder row asks in "Create a New Folder", which starts with "New Folder" and has no note.
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.newFolderPopup', (_, request?: { title?: unknown; value?: unknown }) => {
 			let name: string | undefined;
-			return showNewNamePopup(this.fileActionsHost(), { token: 0, title: 'New Folder', width: 523, note: 'A "/" in the name makes a folder inside a folder: "Work/Reports" puts Reports in Work.' },
+			const inside = request?.title === 'Create a New Folder';
+			return showNewNamePopup(this.fileActionsHost(), inside ? { token: 0, title: 'Create a New Folder', width: 343, value: typeof request?.value === 'string' ? request.value.slice(0, 200) : '' }
+				: { token: 0, title: 'New Folder', width: 523, note: 'A "/" in the name makes a folder inside a folder: "Work/Reports" puts Reports in Work.' },
 				async (typed, _kind, typing) => {
 					if (typing) return {};
 					if (!typed.trim() || !typed.split('/').some(part => part.trim())) return { error: 'Enter a folder name.' };

@@ -39,6 +39,14 @@ function createDataSourceColors(state) {
       await state.update(STORAGE_KEY, next);
       for (const listener of listeners) listener(key);
     },
+    // A renamed folder keeps its colour: the colour saved under one key goes to the other.
+    async move(from, to) {
+      const one = sourceKey(from), other = sourceKey(to), saved = read();
+      if (!one || !other || one === other || saved[one] === undefined) return;
+      const { [one]: color, ...rest } = saved;
+      await state.update(STORAGE_KEY, { ...rest, [other]: color });
+      for (const listener of listeners) listener(other);
+    },
     // The colours of the given data sources that have one.
     shown(sources) {
       const out = {};

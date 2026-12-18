@@ -87,6 +87,10 @@ test('Set Color rows run the color of the row\'s data source and mark the one it
   assert.deepEqual(setColor().slice(0, 2).map(title), ['No Color (Current)', 'Blue']);
   focus('1/["table"]');
   assert.deepEqual(setColor().slice(0, 2).map(title), ['No Color', 'Blue'], 'a row that is no data source marks none');
+  // A folder row marks its own color.
+  send({ colors: {}, rows: {}, resources: {}, folders: { '1/source-folder:rbq': 'teal' } });
+  focus('1/source-folder:rbq');
+  assert.deepEqual(setColor().slice(0, 3).map(title), ['No Color', 'Blue', 'Teal (Current)']);
 });
 
 test('the rows of a data source, its console tabs and its console toolbar take its color where Settings show it', async () => {
@@ -116,6 +120,18 @@ test('the rows of a data source, its console tabs and its console toolbar take i
   send({ colors: {}, rows: { '1/sqlite-profile:S1': 's1' }, resources: { 'file:///storage/s1/console.sql': 's1' } });
   assert.deepEqual(painted(), Array(6).fill(null), 'No Color takes the color away');
   assert.equal(source.dataset.rbSourceColor, undefined);
+  // A folder row shows its color in its icon only, and its data sources keep their own.
+  const folder = element({ rocketbrainItem: '1/source-folder:rbq', rocketbrainView: 'rocketbrain.databases', rocketbrainParent: '' });
+  hook(folder);
+  send({ colors: {}, rows: {}, resources: {}, folders: { '1/source-folder:rbq': 'blue' } });
+  assert.equal(folder.style['--rb-folder-color'], 'var(--rb-folder-color-blue)');
+  assert.equal(folder.dataset.rbFolderColor, '');
+  assert.equal(folder.style['--rb-source-color'] ?? null, null, 'no band on a folder row');
+  await configurationService.updateValue('rocketbrain.database.colors.databaseExplorer', false);
+  assert.equal(folder.style['--rb-folder-color'] ?? null, null);
+  await configurationService.updateValue('rocketbrain.database.colors.databaseExplorer', true);
+  send({ colors: {}, rows: {}, resources: {}, folders: { '1/source-folder:rbq': 'none' } });
+  assert.equal(folder.dataset.rbFolderColor, undefined);
   workbench.dispose?.();
 });
 
@@ -143,17 +159,20 @@ test('a colored row and toolbar take the shade and a console tab a fainter one',
     <main class="monaco-workbench rb-workbench vs-dark"><div class="monaco-list"><div id="row" class="monaco-list-row" ${blue}>s1</div>
       <div id="chosen" class="monaco-list-row selected" ${blue}>s1</div></div>
       <div id="tab" class="tab" ${blue}><div class="tab-fill"></div></div>
-      <div id="toolbar" class="breadcrumbs-below-tabs rb-sql-console-host" ${blue}><div id="bar" class="rb-sql-console-toolbar">run</div></div></main>`);
+      <div id="toolbar" class="breadcrumbs-below-tabs rb-sql-console-host" ${blue}><div id="bar" class="rb-sql-console-toolbar">run</div></div>
+      <div class="monaco-list"><div id="folder" class="monaco-list-row" data-rb-folder-color style="--rb-folder-color: var(--rb-folder-color-blue)"><div class="custom-view-tree-node-item-icon" id="icon"></div>rbq</div></div></main>`);
   await page.addStyleTag({ content: stylesheet });
   const read = await page.evaluate(() => {
     const color = (id, inner) => { const element = document.getElementById(id); return getComputedStyle(inner ? element.querySelector('.tab-fill') : element).backgroundColor; };
-    return { row: color('row'), chosen: color('chosen'), tab: color('tab', true), toolbar: color('toolbar'), bar: color('bar') };
+    return { row: color('row'), chosen: color('chosen'), tab: color('tab', true), toolbar: color('toolbar'), bar: color('bar'), folder: color('folder'), icon: getComputedStyle(document.getElementById('icon')).color };
   });
   assert.equal(read.row, 'rgb(37, 50, 77)'); assert.equal(read.toolbar, 'rgb(37, 50, 77)');
   // The toolbar inside its row has a background of its own, which takes the color too (installed 0.351.0 showed it uncolored).
   assert.equal(read.bar, 'rgb(37, 50, 77)');
   assert.equal(read.chosen, 'rgb(40, 60, 110)', 'a selected row keeps the selection color');
   assert.match(read.tab, /0\.55\)$/u);
+  // A colored folder has no band; its icon takes the color.
+  assert.equal(read.folder, 'rgba(0, 0, 0, 0)'); assert.equal(read.icon, 'rgb(84, 138, 247)');
 });
 
 test('Set Color and Custom of the extension color the row\'s data source, and Custom opens at the hue it has', async () => {
@@ -174,15 +193,23 @@ test('Set Color and Custom of the extension color the row\'s data source, and Cu
   try {
     const row = { kind: 'profile', id: `profile:${id}`, profileId: id };
     await vscode.commands.executeCommand('rocketbrain.connections.customColor', row);
-    assert.deepEqual(asked.at(-1), { source: id, hue: 0 }, 'a data source with no hue starts at 0');
+    const target = { kind: 'profile', profileId: id };
+    assert.deepEqual(asked.at(-1), { source: id, target, hue: 0 }, 'a data source with no hue starts at 0');
     await vscode.commands.executeCommand('rocketbrain.connections.setColor', 'hue:200', row);
     assert.deepEqual(state.get(STORAGE_KEY), { [id]: 'hue:200' });
     await vscode.commands.executeCommand('rocketbrain.connections.customColor', row);
-    assert.deepEqual(asked.at(-1), { source: id, hue: 200 });
+    assert.deepEqual(asked.at(-1), { source: id, target, hue: 200 });
     await vscode.commands.executeCommand('rocketbrain.connections.setColor', 'blue', row);
     await vscode.commands.executeCommand('rocketbrain.connections.customColor', row);
-    assert.deepEqual(asked.at(-1), { source: id, hue: 0 }, 'a named color is no hue');
+    assert.deepEqual(asked.at(-1), { source: id, target, hue: 0 }, 'a named color is no hue');
     // A row below a data source is no data source to color.
     await assert.rejects(Promise.resolve().then(() => vscode.commands.executeCommand('rocketbrain.connections.customColor', { kind: 'profile', profileId: id, parent: { profileId: id } })), /data source/u);
+    // A folder of data sources keeps its color under its path, and Custom opens for the folder.
+    const folder = { kind: 'source-folder', folderPath: 'Work/Reports' };
+    await vscode.commands.executeCommand('rocketbrain.connections.setColor', 'teal', folder);
+    assert.equal(state.get(STORAGE_KEY)['folder:work/reports'], 'teal');
+    await vscode.commands.executeCommand('rocketbrain.connections.setColor', 'hue:40', folder);
+    await vscode.commands.executeCommand('rocketbrain.connections.customColor', folder);
+    assert.deepEqual(asked.at(-1), { source: 'folder:Work/Reports', target: folder, hue: 40 });
   } finally { await api.dispose(); }
 });

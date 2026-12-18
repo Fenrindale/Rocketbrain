@@ -265,11 +265,13 @@ export function connectDatabaseDialogs(workbench: DatabaseDialogsWorkbench): voi
 			return text(answer.text) ?? '';
 		});
 	});
-	// Set Color > Custom: `source` is the data source to color. OK colors it unless Apply already gave it the same hue.
+	// Set Color > Custom: `source` is the data source to color, or `target` the row (a data source or a folder of them). OK colors it
+	// unless Apply already gave it the same hue.
 	workbench.command('rocketbrain.desktop.customHueDialog', async request => {
-		const { hue, source } = record(request);
+		const { hue, source, target } = record(request), row = record(target);
 		if (dialogs.closeDialog || !text(source)) return undefined;
-		const color = (value: number) => workbench.run('rocketbrain.connections.setColor', `hue:${value}`, { kind: 'profile', profileId: text(source) });
+		const given = row.kind === 'source-folder' && text(row.folderPath) ? { kind: 'source-folder', folderPath: text(row.folderPath) } : { kind: 'profile', profileId: text(row.profileId) ?? text(source) };
+		const color = (value: number) => workbench.run('rocketbrain.connections.setColor', `hue:${value}`, given);
 		let last: number | undefined;
 		const chosen = await showCustomHue(host, { hue: typeof hue === 'number' ? hue : 0, apply: async value => { await color(value); last = value; } });
 		if (chosen && chosen.hue !== last) await color(chosen.hue);

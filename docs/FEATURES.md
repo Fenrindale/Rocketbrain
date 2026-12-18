@@ -1,5 +1,6 @@
 # 기능별 현재 상태
 
+- **Desktop 0.354.0 데이터 소스 폴더 행**: DataGrip 모드의 Database Explorer에서 폴더 행의 Rename…(Shift+F6), New ▸ Folder와 데이터 소스 행들, Set Color가 동작한다. 폴더 이름을 바꾸면 안의 폴더와 데이터 소스가 따라가고, 폴더 색은 폴더 아이콘에 보인다. 자세한 내용은 [docs/desktop-03540-data-source-folders.md](desktop-03540-data-source-folders.md)에 있다.
 - **Desktop 0.353.0 데이터 소스 Move와 폴더**: DataGrip 모드의 Database Explorer에서 데이터 소스 행의 Move ▸ Up, Down(Alt+Shift+Up/Down), To Top Level, To Folder…(F6)가 동작한다. 폴더 행이 데이터 소스보다 앞에 서고, 폴더와 순서는 프로젝트에 남는다. 자세한 내용은 [docs/desktop-03530-move-data-source.md](desktop-03530-move-data-source.md)에 있다.
 - **Desktop 0.352.0 데이터 소스 Set Color ▸ Custom**: DataGrip 모드의 Database Explorer에서 데이터 소스 행의 Set Color ▸ Custom이 "Set Custom Hue" 창을 연다. 색상 막대나 Hue 칸으로 고른 색상을 OK나 Apply가 그 데이터 소스의 색으로 칠한다. 설치본에서 Custom 창이 원본 순서대로 열리고, Apply와 OK로 고른 색상이 데이터 소스 행에 보였다. 자세한 내용은 [docs/desktop-03520-custom-hue.md](desktop-03520-custom-hue.md)에 있다.
 - **Desktop 0.351.0 데이터 소스 Set Color**: DataGrip 모드의 Database Explorer에서 데이터 소스 행의 Set Color로 No Color와 여덟 색을 고를 수 있다. 그 데이터 소스 행과 아래 행, 그 콘솔의 탭과 도구 막대가 원본처럼 그 색을 띠고, 지금 색에는 "(Current)"가 붙는다. Settings… 행과 Database Explorer 설정 페이지의 Colors 상자도 동작한다. 설치본에서 행, 아래 행, 콘솔 탭이 색을 받고 메뉴에 "(Current)"가 붙었다. 콘솔 도구 막대가 칠해지지 않는 차이가 남았다. 자세한 내용은 [docs/desktop-03510-data-source-colors.md](desktop-03510-data-source-colors.md)를 본다.
