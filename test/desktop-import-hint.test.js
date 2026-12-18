@@ -35,8 +35,8 @@ async function open(t) {
     const on = kind => run => { (listeners[kind] ??= []).push(run); return { dispose() { listeners[kind] = listeners[kind].filter(item => item !== run); } }; };
     Object.assign(window, { items: initial, version: 1, language: 'java', enabled: true, caret: { lineNumber: 1, column: 1 }, calls: [], marks: [], popups: [], reached: 0, fire: (kind, ...args) => (listeners[kind] ?? []).forEach(run => run(...args)) });
     const model = { uri: { toString: () => 'file:///p/Imports.java' }, getLanguageId: () => language, getVersionId: () => version };
-    window.editor = { getModel: () => model, getPosition: () => caret, getDomNode: () => node, getVisibleRanges: () => [{ startLineNumber: 1, endLineNumber: 14 }],
-      getScrolledVisiblePosition: at => ({ top: (at.lineNumber - 1) * 20, left: 60 + (at.column - 1) * 8, height: 20 }), hasTextFocus: () => document.activeElement === area,
+    window.editor = { getModel: () => model, getPosition: () => caret, getDomNode: () => window.dom ?? node, getVisibleRanges: () => [{ startLineNumber: 1, endLineNumber: 14 }],
+      getScrolledVisiblePosition: at => ({ top: (at.lineNumber - 1) * 20, left: 60 + (at.column - 1) * 8, height: 20 }), hasTextFocus: () => (window.dom ?? node).contains(document.activeElement),
       createDecorationsCollection: () => ({ set: value => { marks = value; }, clear: () => { marks = []; } }),
       onDidChangeCursorPosition: on('cursor'), onDidChangeModelContent: on('content'), onDidScrollChange: on('scroll'), onDidLayoutChange: on('layout'), onDidChangeModel: on('model'), onDidDispose: on('dispose') };
     window.addEventListener('keydown', event => { if (event.key === 'Enter') reached++; });
@@ -97,6 +97,22 @@ test('the hint over the name, the import with Alt+Enter and the link, and Escape
   // Alt+Enter without the hint is Code OSS's own again.
   await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await page.evaluate(() => { items = []; fire('cursor'); }); await settle(); const before = await page.evaluate(() => reached);
   await page.keyboard.press('Alt+Enter'); assert.equal(await page.evaluate(() => reached), before + 1);
+});
+
+test('Alt+Enter still imports after the editor shows another file on a new node', browser, async t => {
+  const { page, look, settle, applied } = await open(t); await settle();
+  // Code OSS keeps the editor but draws a new node for the next file; the keys of the old node are not listened to any more.
+  await page.evaluate(() => {
+    const old = document.querySelector('#editor'), next = old.cloneNode(true); next.id = 'editor-next'; old.after(next); old.style.visibility = 'hidden';
+    window.dom = next; next.querySelector('textarea').focus(); fire('model');
+  });
+  await settle(); assert.equal((await look()).text, 'Import class… | java.nio.file.Path? | Alt+Enter');
+  await page.keyboard.press('Alt+Enter'); await settle();
+  assert.deepEqual(await applied(), [{ uri: 'file:///p/Imports.java', line: 5, character: 8, end: 12, fqn: 'java.nio.file.Path' }]);
+  assert.equal(await page.evaluate(() => reached), 0);
+  // The old node, when it has the keys again, is Code OSS's own.
+  await page.evaluate(() => { const old = document.querySelector('#editor'); old.style.visibility = ''; old.querySelector('textarea').focus(); });
+  await page.keyboard.press('Alt+Enter'); assert.equal(await page.evaluate(() => reached), 1);
 });
 
 test('Class to Import lists the classes when there are more, and closing it puts the hint away', browser, async t => {

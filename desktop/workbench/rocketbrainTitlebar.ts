@@ -1530,6 +1530,7 @@ class RocketbrainWorkbench {
 	private readonly lastTools = new Map<WorkspaceMode, string>();
 	private readonly layoutStorage: Storage | undefined;
 	private activeToolWindowElement: HTMLElement | undefined;
+	private lastToolWindowElement: HTMLElement | undefined;
 	private readonly fileColors = createFileColorPainter({ state: () => this.savedFileColors(),
 		match: request => this.commands.executeCommand<{ matches?: unknown }>('rocketbrain.fileColors.match', request),
 		later: run => this.root.ownerDocument.defaultView!.setTimeout(run, 0) });
@@ -2805,7 +2806,7 @@ class RocketbrainWorkbench {
 			add: (widget, id) => this.statusbar.addEntry(widget, id, 1 /* right */), visible: id => this.statusbar.isEntryVisible(id), hide: id => this.statusbar.updateEntryVisibility(id, false),
 			saving: () => this.context.getContextKeyValue('rocketbrain.powerSave') === true, focusBack: previous => this.focusBack(previous) });
 		this.disposables.add(this.statusWidgets);
-		this.menuCommands = connectMenuCommands({ ...shared, say: (message, choices) => void this.notifications.prompt(1, message, choices ?? []), tool: () => this.activeTool(),
+		this.menuCommands = connectMenuCommands({ ...shared, say: (message, choices) => void this.notifications.prompt(1, message, choices ?? []), tool: () => this.activeTool(), lastTool: () => this.lastShownTool(),
 			sides: () => ({ left: this.layout.isVisible(this.sidePart('left')), right: this.layout.isVisible(this.sidePart('right')) }), hideSide: side => { this.layout.setPartHidden(true, this.sidePart(side)); this.keepToolLayout(); },
 			maximize: side => side === 'bottom' ? this.toggleMaximizedPanel() : this.toggleMaximizedSidePart(this.sidePart(side)),
 			list: shared.menu, closeFirstNotification: () => this.notificationFeedModel()?.notifications[0]?.close(),
@@ -10310,8 +10311,11 @@ class RocketbrainWorkbench {
 			return;
 		}
 		const part = this.focusedToolPart() ?? this.markedToolPart();
-		if (!part) return;
-		const focused = this.views.getFocusedView()?.id ?? this.markedView(part);
+		if (!part) return void this.lastShownTool()?.hide();
+		this.hideToolAt(part, this.views.getFocusedView()?.id ?? this.markedView(part));
+	}
+
+	private hideToolAt(part: ToolWindowPart, focused: string | undefined): void {
 		const target = focused && this.leftBottomSplit(focused) ? { id: focused, kind: 'view' as const } : this.activeToolWindowAt(part);
 		if (target?.kind === 'container') {
 			if (!this.hideSplitTop(target.id)) this.views.closeViewContainer(target.id);
@@ -10337,23 +10341,38 @@ class RocketbrainWorkbench {
 	}
 
 	// The view of the marked tool window when it is one split below another.
-	private markedView(part: ToolWindowPart): string | undefined {
+	private markedView(part: ToolWindowPart, marked = this.activeToolWindowElement): string | undefined {
 		const id = this.views.getVisibleViewContainer(toolWindowLocations[part])?.id;
 		const container = id ? this.views.getActiveViewPaneContainerWithId?.(id) as unknown as { panes?: readonly { id: string; element?: HTMLElement }[] } | null : undefined;
-		return this.activeToolWindowElement && container?.panes?.find(pane => pane.element === this.activeToolWindowElement)?.id;
+		return marked && container?.panes?.find(pane => pane.element === marked)?.id;
 	}
 
 	// The tool window the rows of Window > Active Tool Window are about.
 	private activeTool(): ActiveTool | undefined {
-		const part = this.focusedToolPart() ?? this.markedToolPart(), view = part && this.markedView(part), split = view && this.leftBottomSplit(view);
-		const target = split ? { id: view, kind: 'view' as const } : part && this.activeToolWindowAt(part), element = this.activeToolWindowElement ?? (part && this.layout.getContainer(this.root.ownerDocument.defaultView!, part));
-		if (!part || !target || !element) return undefined;
+		const part = this.focusedToolPart() ?? this.markedToolPart();
+		return part && this.toolAt(part, this.activeToolWindowElement);
+	}
+
+	// The tool window that was active last, while it is still shown. From the editor, Close Active Tab and Hide Active Tool
+	// Window of IntelliJ IDEA 2026.3 act on it (_local/qa-0343/observed.md).
+	private lastShownTool(): ActiveTool | undefined {
+		const element = this.lastToolWindowElement, view = this.root.ownerDocument.defaultView!;
+		if (!element?.isConnected || !element.getClientRects().length) return undefined;
+		const part = toolWindowParts.find(part => this.layout.isVisible(part) && this.layout.getContainer(view, part)?.contains(element));
+		return part && this.toolAt(part, element);
+	}
+
+	private toolAt(part: ToolWindowPart, marked: HTMLElement | undefined): ActiveTool | undefined {
+		const view = this.markedView(part, marked), split = view && this.leftBottomSplit(view);
+		const target = split ? { id: view, kind: 'view' as const } : this.activeToolWindowAt(part), element = marked ?? this.layout.getContainer(this.root.ownerDocument.defaultView!, part);
+		if (!target || !element) return undefined;
 		const id = target.id, five = projectToolWindowViewModes.map(mode => mode.id as string), side = part === Parts.PANEL_PART ? 'bottom' as const : part === this.sidePart('left') ? 'left' as const : 'right' as const;
 		const modes: Record<string, [string, readonly string[], (mode: any) => Promise<void>] | undefined> = {
 			[projectContainer]: [this.projectToolWindowViewMode, five, mode => this.setProjectToolWindowViewMode(mode)], [databaseContainer]: [this.databaseToolWindowViewMode, five, mode => this.setDatabaseToolWindowViewMode(mode)],
 			[javaRunContainer]: [this.runToolWindowViewMode, five, mode => this.setRunToolWindowViewMode(mode)], [resultsContainer]: [this.resultToolWindowViewMode(), ['dock-pinned', 'window'], mode => this.setResultToolWindowViewMode(mode)] };
 		const [viewMode, viewModes, setViewMode] = modes[id] ?? ['dock-pinned', ['dock-pinned'], async () => undefined];
-		return { element, side, kind: id === projectContainer ? 'project' : Object.values(runContainers).includes(id) ? 'run' : 'other', viewMode, viewModes, setViewMode: mode => setViewMode(mode), move: to => this.moveToolWindow(id, target.kind, to) };
+		return { element, side, kind: id === projectContainer ? 'project' : Object.values(runContainers).includes(id) ? 'run' : 'other', viewMode, viewModes, setViewMode: mode => setViewMode(mode), move: to => this.moveToolWindow(id, target.kind, to),
+			hide: () => this.hideToolAt(part, view) };
 	}
 
 	// The results view draws the Database Output header row (see setTitleInView), and its Options and Hide buttons come here.
@@ -12106,6 +12125,7 @@ class RocketbrainWorkbench {
 		this.activeToolWindowElement?.classList.remove('rb-tool-window-active');
 		element?.classList.add('rb-tool-window-active');
 		this.activeToolWindowElement = element;
+		if (element) this.lastToolWindowElement = element;
 		this.menuCommands?.changed();
 	}
 

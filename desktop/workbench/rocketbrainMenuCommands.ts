@@ -39,12 +39,15 @@ export interface ActiveTool {
 	readonly viewModes: readonly string[];
 	setViewMode(mode: string): unknown;
 	move(side: Side): unknown;
+	hide(): unknown;
 }
 export interface MenuCommandsHost {
 	readonly root: HTMLElement;
 	run<T>(command: string, ...args: unknown[]): Promise<T | undefined>;
 	say(message: string, choices?: { label: string; run(): void }[]): void;
 	tool(): ActiveTool | undefined;
+	// The tool window that was active last, while it is shown.
+	lastTool(): ActiveTool | undefined;
 	sides(): { left: boolean; right: boolean };
 	hideSide(side: 'left' | 'right'): void;
 	maximize(side: Side): void;
@@ -128,8 +131,8 @@ export function connectMenuCommands(host: MenuCommandsHost) {
 	const shown = (element: HTMLElement) => element.getClientRects().length > 0;
 
 	// The tabs in the header of the active tool window.
-	const tabs = (): HTMLElement[] => {
-		for (const list of host.tool()?.element.querySelectorAll<HTMLElement>('[role="tablist"]') ?? []) {
+	const tabs = (tool = host.tool()): HTMLElement[] => {
+		for (const list of tool?.element.querySelectorAll<HTMLElement>('[role="tablist"]') ?? []) {
 			const found = shown(list) ? [...list.querySelectorAll<HTMLElement>('[role="tab"]')].filter(shown) : [];
 			if (found.length) return found;
 		}
@@ -140,6 +143,13 @@ export function connectMenuCommands(host: MenuCommandsHost) {
 	const step = (by: 1 | -1) => {
 		if (host.tool()?.kind === 'project') return void host.run(by === 1 ? 'rocketbrain.project.nextView' : 'rocketbrain.project.previousView');
 		const all = tabs(), at = all.findIndex(chosen); if (all.length > 1) all[(Math.max(0, at) + by + all.length) % all.length].click();
+	};
+	// From the editor, IntelliJ IDEA 2026.3 closes the chosen tab of the tool window that was active last, and hides that
+	// window when the tab cannot be closed, as Project's (_local/qa-0343/observed.md).
+	const closeActiveTab = () => {
+		if (host.tool()) return closeTabs('active');
+		const last = host.lastTool(), open = last && tabs(last).find(tab => chosen(tab) && cross(tab));
+		if (open) cross(open)!.click(); else last?.hide();
 	};
 	const closeTabs = async (which: 'active' | 'others' | 'all') => {
 		// A closed tab draws the strip again, so the next one is looked up each time.
@@ -162,7 +172,7 @@ export function connectMenuCommands(host: MenuCommandsHost) {
 		const document = host.root.ownerDocument, view = document.defaultView!;
 		const create = (tag: string, className: string, text?: string): HTMLElement => { const element = document.createElement(tag); element.className = className; if (text !== undefined) element.textContent = text; return element; };
 		const context = {
-			tool: contexts.createKey('rocketbrain.tool.active', false), tabs: contexts.createKey('rocketbrain.tool.tabs', 0), closable: contexts.createKey('rocketbrain.tool.closable', 0),
+			tool: contexts.createKey('rocketbrain.tool.active', false), last: contexts.createKey('rocketbrain.tool.last', false), tabs: contexts.createKey('rocketbrain.tool.tabs', 0), closable: contexts.createKey('rocketbrain.tool.closable', 0),
 			side: contexts.createKey('rocketbrain.tool.side', false), place: contexts.createKey<string>('rocketbrain.tool.place', ''), kind: contexts.createKey<string>('rocketbrain.tool.kind', ''), mode: contexts.createKey<string>('rocketbrain.tool.viewMode', ''), modes: contexts.createKey<string>('rocketbrain.tool.viewModes', ''), lines: contexts.createKey('rocketbrain.view.lineNumbers', true), gutter: contexts.createKey('rocketbrain.view.gutterIcons', true),
 			guides: contexts.createKey('rocketbrain.view.indentGuides', true), bom: contexts.createKey<'yes' | 'no' | ''>('rocketbrain.file.bom', ''), power: contexts.createKey('rocketbrain.powerSave', false),
 			assistant: contexts.createKey('rocketbrain.presentationAssistant', false), auto: contexts.createKey('rocketbrain.processes.autoShow', false), direction: contexts.createKey<string>('rocketbrain.textDirection', 'content'),
@@ -177,7 +187,7 @@ export function connectMenuCommands(host: MenuCommandsHost) {
 		changed = () => {
 			const tool = host.tool(), own = tool ? tabs() : [], { left, right } = host.sides();
 			if (tool && tool.side !== 'bottom') lastSide = tool.side;
-			context.tool.set(!!tool); context.tabs.set(own.length); context.closable.set(own.filter(cross).length); context.side.set(left || right); context.place.set(tool?.side ?? '');
+			context.tool.set(!!tool); context.last.set(!tool && !!host.lastTool()); context.tabs.set(own.length); context.closable.set(own.filter(cross).length); context.side.set(left || right); context.place.set(tool?.side ?? '');
 			context.kind.set(tool?.kind ?? ''); context.mode.set(tool?.viewMode ?? ''); context.modes.set(tool?.viewModes.join(' ') ?? '');
 		};
 		// What a click or Alt leads to may be the menu, so the rows are judged before it opens.
@@ -186,7 +196,7 @@ export function connectMenuCommands(host: MenuCommandsHost) {
 		on('rocketbrain.desktop.tool.maximize', 'Maximize Tool Window', () => { const tool = host.tool(); if (tool) host.maximize(tool.side); }, 'rocketbrain.tool.active');
 		on('rocketbrain.desktop.tool.nextTab', 'Select Next Tool Window Tab', () => step(1), 'rocketbrain.tool.active');
 		on('rocketbrain.desktop.tool.previousTab', 'Select Previous Tool Window Tab', () => step(-1), 'rocketbrain.tool.active');
-		on('rocketbrain.desktop.tool.closeTab', 'Close Active Tool Window Tab', () => closeTabs('active'), 'rocketbrain.tool.active');
+		on('rocketbrain.desktop.tool.closeTab', 'Close Active Tool Window Tab', () => closeActiveTab(), 'rocketbrain.tool.active || rocketbrain.tool.last');
 		on('rocketbrain.desktop.tool.closeOtherTabs', 'Close Other Tool Window Tabs', () => closeTabs('others'), 'rocketbrain.tool.closable > 1');
 		on('rocketbrain.desktop.tool.closeAllTabs', 'Close All Tool Window Tabs', () => closeTabs('all'), 'rocketbrain.tool.closable > 0');
 		for (const [mode, title] of [['dock-pinned', 'Dock Pinned'], ['dock-unpinned', 'Dock Unpinned'], ['undock', 'Undock'], ['float', 'Float'], ['window', 'Window']] as const)

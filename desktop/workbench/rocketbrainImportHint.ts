@@ -92,7 +92,7 @@ export function connectImportHint(host: ImportHintHost): { refresh(uri?: string)
 
 	async function ask(): Promise<void> {
 		const own = ++asked, current = host.editor();
-		if (current !== editor) attach(current);
+		if (current !== editor) attach(current); else listen(current);
 		const model = current?.getModel(), uri = uriOf(current), caret = current?.getPosition(), ranges = current?.getVisibleRanges() ?? [];
 		if (!current || !model || !uri || !caret || !ranges.length || model.getLanguageId() !== 'java' || !host.enabled() || off.has(uri)) { hide(); return; }
 		const version = model.getVersionId(), lines = [ranges[0].startLineNumber - 1, ranges[ranges.length - 1].endLineNumber - 1];
@@ -131,19 +131,26 @@ export function connectImportHint(host: ImportHintHost): { refresh(uri?: string)
 		else if (event.key === 'Escape' && !event.altKey && !event.ctrlKey && !event.shiftKey) { skip(shown.item, shown.uri); hide(); }
 	};
 
+	// Code OSS draws a new node for each file it shows in the same editor, so the keys are listened to on the node of now.
+	function listen(next: ImportHintEditor | undefined): void {
+		const now = next?.getDomNode() ?? undefined;
+		if (now === node) return;
+		node?.removeEventListener('keydown', keys, true);
+		node = now;
+		node?.addEventListener('keydown', keys, true);
+	}
 	function attach(next: ImportHintEditor | undefined): void {
 		for (const listener of listeners) listener.dispose();
-		node?.removeEventListener('keydown', keys, true);
-		hide(); marks = undefined; listeners = []; editor = next; node = next?.getDomNode() ?? undefined;
+		hide(); marks = undefined; listeners = []; editor = next;
+		listen(next);
 		host.popups(!off.has(uriOf(next) ?? ''));
 		if (!next) return;
-		node?.addEventListener('keydown', keys, true);
 		listeners = [
 			next.onDidChangeCursorPosition(() => refresh()),
 			next.onDidChangeModelContent(() => { const uri = uriOf(next); if (uri) skipped.delete(uri); hide(); refresh(); }),
 			next.onDidScrollChange(() => { place(); refresh(); }),
 			next.onDidLayoutChange(() => place()),
-			next.onDidChangeModel(() => { hide(); host.popups(!off.has(uriOf(next) ?? '')); refresh(); }),
+			next.onDidChangeModel(() => { hide(); listen(next); host.popups(!off.has(uriOf(next) ?? '')); refresh(); }),
 			next.onDidDispose(() => { if (editor === next) attach(undefined); }),
 		];
 	}

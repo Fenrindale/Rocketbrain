@@ -873,6 +873,14 @@ test('Desktop source and bundled resolvers select the same familiar defaults', (
     assert.equal(source.find(row => row[1] === id)[2], '!inQuickOpen && ' + focus);
   }
   assert.deepEqual(keys('rocketbrain.desktop.homeRecentFiles'), ['ctrl+e', 'ctrl+e', 'ctrl+e']);
+  // From the editor the two keys reach the tool window that was active last, while one is shown; the editor's popups keep Shift+Escape.
+  for (const [key, id] of [['ctrl+shift+f4', 'rocketbrain.desktop.tool.closeTab'], ['shift+escape', 'rocketbrain.desktop.hideActiveToolWindow']]) {
+    const row = source.find(row => row[0] === key && row[1] === id && row[2].startsWith('editorTextFocus &&'));
+    assert.match(row[2], /rocketbrain\.tool\.last$/, key);
+    assert.match(row[2], /!inQuickOpen.*!inQuickInput/, key);
+  }
+  assert.match(source.find(row => row[0] === 'shift+escape' && row[1] === 'rocketbrain.desktop.hideActiveToolWindow' && row[2].startsWith('editorTextFocus &&'))[2],
+    /!suggestWidgetVisible.*!findWidgetVisible.*!parameterHintsVisible.*!referenceSearchVisible.*!inSnippetMode/);
   const fileRoutes = source.filter(row => row[1] === 'rocketbrain.desktop.homeRecentFiles');
   assert.match(fileRoutes[0][2], /rocketbrain\.homeFileMenu/,
     'IntelliJ Home Ctrl+E uses its centered empty Recent Files popup');

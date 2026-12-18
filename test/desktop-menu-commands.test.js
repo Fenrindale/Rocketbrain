@@ -96,8 +96,10 @@ async function connect(page, kind = 'run') {
       IEditorService: { activeEditor: { resource: uri, isReadonly: () => false }, onDidActiveEditorChange: event }, IEditorGroupsService: { activeGroup: {} }, ITextFileService: { files: { get: () => ({ getEncoding: () => 'utf8', setEncoding: encoding => calls.push(encoding) }), onDidChangeEncoding: event, onDidChangeDirty: event } },
       ICodeEditorService: { getActiveCodeEditor: () => editor, getFocusedCodeEditor: () => null, listCodeEditors: () => [editor], onCodeEditorAdd: event }, IKeybindingService: { softDispatch: own => ({ commandId: { d: 'editor.action.duplicateSelection', e: 'rocketbrain.desktop.homeRecentFiles', s: 'editor.action.someEdit', ArrowLeft: 'cursorLeft' }[own.key] ?? null }), resolveKeyboardEvent: own => ({ getLabel: () => `Ctrl+${own.key.toUpperCase()}` }), lookupKeybinding: () => undefined }, ICommandService: { onDidExecuteCommand: event } };
     window.run = async (id, ...args) => rbCommands[id] ? rbCommands[id]({ get: name => services[name] }, ...args) : void calls.push([id, ...args].join(' '));
-    const own = tool && { element: tool, side: 'bottom', kind, viewMode: 'dock-pinned', viewModes: ['dock-pinned', 'float'], setViewMode: mode => calls.push(mode), move: side => calls.push(side) };
-    window.made = menu.connectMenuCommands({ root, run: window.run, say: text => calls.push(text), tool: () => own, sides: () => ({ left: true, right: true }), hideSide: side => calls.push(`hide ${side}`), maximize: side => calls.push(`maximize ${side}`),
+    const own = tool && { element: tool, side: 'bottom', kind, viewMode: 'dock-pinned', viewModes: ['dock-pinned', 'float'], setViewMode: mode => calls.push(mode), move: side => calls.push(side), hide: () => calls.push('hide tool') };
+    // window.away: the editor has the focus, and the tool window was the one active last (shown while window.shown is not false).
+    window.made = menu.connectMenuCommands({ root, run: window.run, say: text => calls.push(text), tool: () => window.away ? undefined : own,
+      lastTool: () => window.away && window.shown !== false ? own : undefined, sides: () => ({ left: true, right: true }), hideSide: side => calls.push(`hide ${side}`), maximize: side => calls.push(`maximize ${side}`),
       list: (_, label, rows) => calls.push(`${label}: ${rows.map(row => `${row.checked ? '*' : ''}${row.title}`)}`), closeFirstNotification() {}, zoomed() {}, read: key => store.get(key) ?? null, write: (key, value) => store.set(key, value) });
   }, kind);
 }
@@ -110,6 +112,19 @@ test('the rows of the active tool window work on its tabs', options, async t => 
   await run('tabList'); await run('closeOtherTabs'); assert.deepEqual(await left(), ['*Maven']); await run('closeAllTabs'); assert.deepEqual(await left(), []);
   await run('hideSide'); await run('maximize'); await run('viewMode.float'); await run('move.left');
   assert.deepEqual(await page.evaluate(() => calls), ['Tabs: App,Tests,*Maven', 'hide left', 'maximize bottom', 'float', 'left']); assert.deepEqual(errors, []);
+});
+
+test('from the editor, Close Active Tab closes the chosen tab of the tool window active last, or hides that window', options, async t => {
+  const { page, errors } = await open(t, tabs(['App', 'Tests'])); await connect(page);
+  const close = () => page.evaluate(() => window.run('rocketbrain.desktop.tool.closeTab')), names = () => page.locator('.tool [role=tab]').allTextContents();
+  const state = () => page.evaluate(() => { window.made.changed(); return [keys['rocketbrain.tool.active'], keys['rocketbrain.tool.last']]; });
+  assert.deepEqual(await state(), [true, false]);
+  await page.evaluate(() => { window.away = true; }); assert.deepEqual(await state(), [false, true], 'the row stays on while the window is shown');
+  await close(); assert.deepEqual(await names(), ['Tests']);
+  // No tab is chosen now, or the chosen one has nothing to close it, as Project's: the window hides.
+  await close(); assert.deepEqual(await names(), ['Tests']); assert.deepEqual(await page.evaluate(() => calls), ['hide tool']);
+  await page.evaluate(() => { window.shown = false; }); assert.deepEqual(await state(), [false, false], 'with no tool window shown the row is off');
+  await close(); assert.deepEqual(await page.evaluate(() => calls), ['hide tool']); assert.deepEqual(errors, []);
 });
 
 test('the editor rows, words, Power Save Mode and the two windows of the Window and View menus', options, async t => {

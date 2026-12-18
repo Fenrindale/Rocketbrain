@@ -8708,6 +8708,8 @@
 .monaco-workbench.rb-workbench .rb-vision-choose-module { margin-left: auto; padding-left: 24px; }
 /* Class to Import: the title stands in the middle, without a button beside it. */
 .monaco-workbench.rb-workbench .rb-vision-choose-plain .rb-vision-choose-header { justify-content: center; padding: 0 12px; }
+/* Choose Target of Related Symbol: the kind of the rows stands above them in grey, in the middle. */
+.monaco-workbench.rb-workbench .rb-vision-choose-caption { height: 22px; line-height: 22px; text-align: center; color: var(--vscode-disabledForeground, var(--vscode-descriptionForeground)); font-weight: 600; font-size: 12px; white-space: nowrap; }
 
 /* The auto-import hint (rocketbrainImportHint.ts): the link, the class with a question mark and the key in one line above the name,
    which is underlined while the hint shows; the point of the hint stands over its first letter. */

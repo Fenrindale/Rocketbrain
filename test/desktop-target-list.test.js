@@ -53,3 +53,14 @@ test('an empty list, a list without more rows, and one above the caret', browser
   await page.evaluate(() => { window.first = last; show({ title: 'Other', rows: [{ label: 'One' }] }); }); assert.equal((await look()).title, 'Other'); await page.evaluate(() => connected.dispose()); assert.equal(await look(), undefined);
   await assert.rejects(page.evaluate(() => { const run = rbCommands['rocketbrain.desktop.targets.choose']; return run({}, { title: 'x', rows: [] }); }));
 });
+
+test('Choose Target of Related Symbol: a grey heading above the rows, the title alone in the head', browser, async t => {
+  const { page, look, show, answer, shot } = await open(t); await page.evaluate(() => { caret = { left: 40, top: 60, height: 20 }; });
+  await show({ title: 'Choose Target', caption: 'Tested classes', withoutFind: true, rows: [{ label: 'CalcFixes', detail: '(CalcFixes.java)' }, { label: 'Calc', detail: '(Calc.java)' }] }); await shot('targets-related');
+  const list = await look(); assert.deepEqual(list.rows, ['> CalcFixes | (CalcFixes.java)', 'Calc | (Calc.java)']);
+  assert.deepEqual(await page.evaluate(() => { const caption = document.querySelector('.rb-vision-choose-caption'), first = document.querySelector('.rb-vision-choose-row');
+    return [caption.textContent, caption.getAttribute('role'), caption.getBoundingClientRect().bottom <= first.getBoundingClientRect().top, getComputedStyle(caption).textAlign, document.querySelectorAll('.rb-vision-choose-all').length]; }),
+    ['Tested classes', null, true, 'center', 0]);
+  // The heading is no row: Down goes from the first class to the second one.
+  await page.keyboard.press('ArrowDown'); await page.keyboard.press('Enter'); assert.deepEqual(await answer(), { row: 1 });
+});

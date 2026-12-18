@@ -187,6 +187,20 @@ test('Go to Test opens the only subject of a test at once, lists several, and sa
   }
 });
 
+test('Related Symbol goes from a test to the class it is about, lists several as Tested classes, and has nothing for other classes', async t => {
+  const own = { 'main/shop/Crate.java': source, 'main/shop/Sack.java': 'package shop;\nclass Sack { }\n', 'test/shop/CrateMoreTest.java': test4('CrateMoreTest'), 'test/shop/SackCrateTest.java': test4('SackCrateTest'), 'test/shop/LoneTest.java': test4('LoneTest') }, opened = [];
+  for (const [file, caret, expected, answer] of [['test/shop/CrateMoreTest.java', 'class', ['Crate.java']], ['test/shop/SackCrateTest.java', 'class', ['Sack.java'], { row: 1 }],
+    ['test/shop/LoneTest.java', 'class', []], ['main/shop/Crate.java', 'class Crate', []]]) {
+    const project = classProject(t, { own, file, caret, workbench: world([]) }); opened.length = 0; project.vscode.window.showTextDocument = async uri => { opened.push(path.basename(uri.fsPath)); };
+    project.handlers.set('vscode.executeWorkspaceSymbolProvider', () => { throw Error('no engine'); });
+    await project.run('relatedSymbol', answer); assert.deepEqual(opened, expected, file);
+    const [menu] = project.seen.menus;
+    if (answer) assert.deepEqual([menu.title, menu.caption, menu.withoutFind, menu.rows.map(row => [row.label, row.detail])], ['Choose Target', 'Tested classes', true, [['Crate', '(Crate.java)'], ['Sack', '(Sack.java)']]]);
+    else assert.equal(menu, undefined, file);
+    assert.deepEqual(project.seen.hints, expected.length ? [] : ['No related symbols'], file);
+  }
+});
+
 const listed = item => item.items ? item.items.flatMap(listed) : [item];
 test('Create Test writes the chosen class into the test folder and remembers the library', async t => {
   const own = { 'main/shop/Crate.java': source, 'test/shop/CrateTest.java': test4('CrateTest') };

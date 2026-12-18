@@ -392,6 +392,7 @@ const newBindings = [
   ['ctrl+alt+h', 'rocketbrain.java.callHierarchy', javaHierarchy],
   ['ctrl+shift+h', 'rocketbrain.java.methodHierarchy', javaHierarchy],
   ['ctrl+shift+t', 'rocketbrain.java.goToTest', editorJava + ' && editorLangId == java && isWorkspaceTrusted'],
+  ['ctrl+alt+home', 'rocketbrain.java.relatedSymbol', editorJava + ' && editorLangId == java && isWorkspaceTrusted'],
   ['alt+insert', 'rocketbrain.java.generateMembers', editableJava],
   ['ctrl+i', 'rocketbrain.java.implementMethods', javaRefactoring],
   ['ctrl+o', 'rocketbrain.java.overrideMethods', javaRefactoring],
@@ -594,6 +595,10 @@ const newBindings = [
   // The tabs of the active tool window (Window > Active Tool Window). The terminal has keys of its own.
   ...[['alt+right', 'nextTab', 'tabs > 1'], ['alt+left', 'previousTab', 'tabs > 1'], ['alt+down', 'tabList', 'tabs > 0'], ['ctrl+shift+f4', 'closeTab', 'closable > 0']]
     .map(([key, command, tabs]) => [key, 'rocketbrain.desktop.tool.' + command, '!inQuickOpen && !inQuickInput && !inputFocus && !editorTextFocus && !terminalFocus && rocketbrain.tool.' + tabs]),
+  // From the editor, Close Active Tab and Hide Active Tool Window act on the tool window that was active last, while it is
+  // shown (IntelliJ IDEA 2026.3, _local/qa-0343/observed.md). The editor's own popups keep Shift+Escape.
+  ['ctrl+shift+f4', 'rocketbrain.desktop.tool.closeTab', editorInput + ' && rocketbrain.tool.last'],
+  ['shift+escape', 'rocketbrain.desktop.hideActiveToolWindow', editor + ' && !findWidgetVisible && !parameterHintsVisible && !referenceSearchVisible && !inSnippetMode && rocketbrain.tool.last'],
   ['alt+q', 'rocketbrain.desktop.contextInfo', editor + ' && rocketbrain.workspaceMode == intellij'],
   ['alt+/', 'rocketbrain.desktop.expandWord', editable + ' && rocketbrain.workspaceMode == intellij'],
   ['alt+shift+/', 'rocketbrain.desktop.expandWordBackward', editable + ' && rocketbrain.workspaceMode == intellij'],

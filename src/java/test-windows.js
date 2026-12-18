@@ -55,6 +55,19 @@ function createTestWindows(tools, { inherited }) {
     await show(row); if (answer.run !== undefined) await execute(RUN);
   }
 
+  // ----- Related Symbol (Navigate > Related Symbol…, Ctrl+Alt+Home): in a test, the classes it is about, as Go to Test finds
+  // them; elsewhere nothing (_local/qa-0343/observed.md).
+  async function relatedSymbol() {
+    const document = vscode.window.activeTextEditor?.document; if (document?.languageId !== 'java') throw new Hint('No related symbols');
+    const at = place(), file = M.source(at.text), own = T.subjectAt(file, at.caret);
+    const rows = own && testsIn(at.text, file).includes(own) ? await finder.subjectsOf(own.name) : [];
+    if (!rows.length) throw new Hint('No related symbols');
+    if (rows.length === 1) { await show(rows[0]); return; }
+    const answer = await execute(CHOOSE, { title: 'Choose Target', caption: 'Tested classes', withoutFind: true,
+      rows: rows.map(row => ({ label: row.name, detail: `(${path.basename(row.uri.fsPath)})`, icon: ICONS[row.kind] ?? 'symbol-class' })) });
+    const row = answer && rows[answer.row]; if (row) await show(row);
+  }
+
   // ----- Create Test
 
   /** Where the new class goes: {root, isNew}. undefined when the person changed their mind. */
@@ -150,7 +163,7 @@ function createTestWindows(tools, { inherited }) {
       const action = new vscode.CodeAction('Create test', vscode.CodeActionKind.RefactorRewrite); action.command = { title: 'Create test', command: CREATE }; return [action];
     }
   };
-  return { goToTest, createTest, actions };
+  return { goToTest, relatedSymbol, createTest, actions };
 }
 
 module.exports = { CHOOSE, CREATE, createTestWindows };

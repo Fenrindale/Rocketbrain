@@ -175,7 +175,7 @@ function registerRefactoringWindows(vscode, { java, request, state, usages }) {
   run.generate = async () => { const start = await chooseMember(); return start && tools.command('generateMember', start)(); };
   for (const kind of ['override', 'implement', 'delegate']) run[kind] = tools.command('generateMember', generate[kind]);
   const tests = createTestWindows(tools, generate);
-  for (const kind of ['createTest', 'goToTest']) run[kind] = tools.command(kind, tests[kind]);
+  for (const kind of ['createTest', 'goToTest', 'relatedSymbol']) run[kind] = tools.command(kind, tests[kind]);
   const registrations = [vscode.commands.registerCommand('rocketbrain.java.createTest', () => run.createTest()), vscode.languages.registerCodeActionsProvider({ language: 'java', scheme: 'file' }, tests.actions, { providedCodeActionKinds: [vscode.CodeActionKind.RefactorRewrite] }), vscode.commands.registerCommand(RENAME, () => run.rename()), vscode.commands.registerCommand(SUPERCLASS, () => run.extractSuperclass()), vscode.commands.registerCommand(DELEGATE, () => run.delegate()), ...Object.entries({ ...OF_METHODS, ...OF_OBJECTS, ...OF_FUNCTIONS, ...OF_TYPES }).map(([kind, id]) => vscode.commands.registerCommand(id, () => run[kind]()))];
   for (const [kind, id] of Object.entries(OF_FILES)) {
     const start = tools.command(kind, async item => {
