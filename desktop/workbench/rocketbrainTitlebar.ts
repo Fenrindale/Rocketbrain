@@ -2575,7 +2575,7 @@ class RocketbrainWorkbench {
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.showSelectedChange', () => this.showSelectedChange()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.resolveGitConflicts', accessor =>
 			this.openGitConflicts(accessor.get(ISCMService))));
-		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.settingsDialog', (accessor, options?: { page?: string; settingKey?: string; scope?: 'newProjects'; actionGroup?: string; inspection?: string; intention?: string }) =>
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.settingsDialog', (accessor, options?: { page?: string; settingKey?: string; scope?: 'newProjects'; actionGroup?: string; inspection?: string; intention?: string; search?: string }) =>
 			this.openSettingsDialog(accessor.get(IConfigurationService), accessor.get(IExtensionsWorkbenchService),
 				accessor.get(IExtensionGalleryService), accessor.get(IWorkbenchExtensionEnablementService),
 				accessor.get(IFileDialogService), accessor.get(IKeybindingService),
@@ -14192,7 +14192,7 @@ class RocketbrainWorkbench {
 	private async openSettingsDialog(configuration: IConfigurationService, extensions: IExtensionsWorkbenchService,
 		gallery: IExtensionGalleryService, enablement: IWorkbenchExtensionEnablementService,
 		fileDialog: IFileDialogService, keybindings: IKeybindingService,
-		keybindingEditing: IKeybindingEditingService, options: { page?: string; settingKey?: string; scope?: 'newProjects'; actionGroup?: string; inspection?: string; intention?: string } = {}): Promise<void> {
+		keybindingEditing: IKeybindingEditingService, options: { page?: string; settingKey?: string; scope?: 'newProjects'; actionGroup?: string; inspection?: string; intention?: string; search?: string } = {}): Promise<void> {
 		if (this.closeDialog || this.disposed) return;
 		const document = this.root.ownerDocument;
 		const window = document.defaultView!;
@@ -17369,7 +17369,20 @@ class RocketbrainWorkbench {
 				else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
 			}
 		});
-		renderNavigation(); updateFooter(); (initialSettingFocus || treeItems.get(selectedPage) || search).focus();
+		// Configure Soft Wraps… of the gutter opens Settings searched for its section, which is marked on the page and shown
+		// (IntelliJ IDEA 2026.3, orig-idea/pages-0340/g2.png). The search field keeps the focus.
+		if (options.search) search.value = options.search;
+		renderNavigation(); updateFooter();
+		if (options.search) {
+			const heading = (Array.from(content.children) as HTMLElement[]).find(item => String(item.className).split(' ').includes('rb-settings-section-heading') &&
+				item.textContent?.trim().toLocaleLowerCase() === options.search!.trim().toLocaleLowerCase());
+			if (heading) {
+				const found = this.element('span', 'rb-settings-found'); found.textContent = heading.textContent;
+				heading.replaceChildren(found); heading.scrollIntoView?.({ block: 'start' });
+			}
+			initialSettingFocus = search;
+		}
+		(initialSettingFocus || treeItems.get(selectedPage) || search).focus();
 		const restoreInitialFocus = () => {
 			if (closed || this.closeDialog !== finish || document.hasFocus?.() === false ||
 				this.root.lastElementChild !== backdrop || backdrop.lastElementChild !== dialog) return;

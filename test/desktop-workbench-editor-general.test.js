@@ -151,3 +151,14 @@ test('the value boxes and lists have the widths of the original form, and the Sc
     assert.notEqual(holder('Add additional indent:').className, 'rb-settings-aligned');
   }
 });
+
+test('Configure Soft Wraps of the gutter opens Editor > General searched for Soft Wraps, with that group marked', async () => {
+  // IntelliJ IDEA 2026.3 (orig-idea/pages-0340/g2.png): the search field holds "Soft Wraps", keeps the focus, and the group name is marked.
+  const { workbench, all } = await open({ mode: 'intellij', options: { page: 'editor-general', search: 'Soft Wraps' } });
+  const search = all().find(element => element.className === 'rb-settings-search');
+  assert.equal(search.value, 'Soft Wraps');
+  assert.equal(workbench.root.ownerDocument.activeElement, search);
+  const heading = all().find(element => element.className === 'rb-settings-section-heading' && element.textContent === 'Soft Wraps');
+  assert.deepEqual(heading.children.map(child => [child.className, child.textContent]), [['rb-settings-found', 'Soft Wraps']]);
+  assert.equal(all().find(element => element.className === 'rb-settings-section-heading' && element.textContent === 'Mouse Control').children.length, 0);
+});

@@ -3458,6 +3458,23 @@ test('Context menus follow the recorded IntelliJ IDEA and DataGrip editor, tab a
   assert.equal(shown('editor-line-number-context', { gitOpenRepositoryCount: 1 }).map(title)[0], 'Annotate with Git Blame');
   assert.equal(row(gutter, 'Add Bookmark').command.id, 'rocketbrain.bookmarks.toggle');
   assert.equal(row(gutter, 'Soft-Wrap').command.id, 'editor.action.toggleWordWrap');
+  // Configure Soft Wraps… opens Settings searched for its group; Configure Gutter Icons… opens its page, as in IntelliJ IDEA 2026.3.
+  assert.equal(row(gutter, 'Configure Soft Wraps…').command.id,
+    `rocketbrain.mainMenu.invoke.rocketbrain.desktop.settingsDialog.${encodeURIComponent(JSON.stringify({ page: 'editor-general', search: 'Soft Wraps' }))}`);
+  assert.equal(row(gutter, 'Configure Gutter Icons…').command.id,
+    `rocketbrain.mainMenu.invoke.rocketbrain.desktop.settingsDialog.${encodeURIComponent(JSON.stringify({ page: 'editor-gutter-icons' }))}`);
+  const appearance = shown(row(gutter, 'Appearance').submenu);
+  assert.equal(row(appearance, 'Show Line Numbers').command.id, 'rocketbrain.desktop.editor.lineNumbers');
+  assert.equal(row(appearance, 'Show Indent Guides').command.id, 'rocketbrain.desktop.editor.indentGuides');
+  // The editor's own rows that run actions of the main menu.
+  assert.equal(row(editor, 'Show Context Actions').command.id, 'editor.action.quickFix');
+  const levels = shown(row(shown(row(editor, 'Folding').submenu), 'Expand to Level').submenu);
+  assert.deepEqual(levels.map(item => item.command.id), [1, 2, 3, 4, 5].map(level => `rocketbrain.desktop.fold.toLevel${level}`));
+  assert.equal(row(shown(row(editor, 'Open In').submenu), 'Terminal').command.id, 'openInIntegratedTerminal');
+  assert.equal(row(shown(row(tab, 'Open In').submenu), 'Path Popup').command.id, 'rocketbrain.desktop.showFilePath');
+  // Configure Editor Tabs… opens Settings at Editor > General > Editor Tabs (IntelliJ IDEA 2026.3, orig-idea/pages-0340/g4.png).
+  assert.equal(tab.filter(item => title(item) === 'Configure Editor Tabs…').length, 1);
+  assert.equal(row(tab, 'Configure Editor Tabs…').command.id, 'rocketbrain.desktop.configureEditorTabs');
   assert.deepEqual(shown('editor-tabs-bar-context'), []);
   // Rows show the shortcut the original shows, disabled rows included.
   const keys = workbench.menuKeys();

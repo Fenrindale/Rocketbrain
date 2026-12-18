@@ -5545,6 +5545,13 @@
 	flex: 1;
 	border-top: 1px solid var(--vscode-panel-border, var(--rb-border));
 }
+/* The section a search of the gutter menu asked for. */
+.monaco-workbench.rb-workbench .rb-settings-found {
+	padding: 1px 4px;
+	border: 1px solid var(--vscode-editorWarning-foreground, #c98a4a);
+	border-radius: 6px;
+	color: var(--vscode-foreground);
+}
 .monaco-workbench.rb-workbench .rb-settings-section-heading ~ .rb-settings-field[data-kind] {
 	margin-left: 24px;
 }
