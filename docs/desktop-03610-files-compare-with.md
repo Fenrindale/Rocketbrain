@@ -30,4 +30,10 @@ DataGrip 2026.3의 Files 창에서 프로젝트에 붙은 내 시험 프로젝�
 
 ## 설치본 결과
 
-설치본 확인 전.
+설치한 0.361.0(커밋 3df3ba5c)의 Database 모드 Files 창에서 시험용 프로젝트의 내 시험 파일로 확인했다.
+
+- 파일 행 sql/modify-check.sql의 메뉴에서 Compare With…가 Ctrl+D와 함께 켜져 있었다. 누르니 Windows 파일 고르기 창이 "Select File to Compare"라는 제목과 Compare 단추로 열렸다. sql/inline-check.sql을 고르니 "modify-check.sql ↔ inline-check.sql" Diff 편집기가 열렸다.
+- 파일 행 inline-check.sql을 고르고 Ctrl+D를 누르니 같은 고르기 창이 열렸다. 취소하니 아무것도 열리지 않았다.
+- 디렉터리 행 sql/fmt의 메뉴에서도 Compare With…가 켜져 있었다. 누르니 같은 제목의 폴더 고르기 창이 열렸다. 창이 보여 준 폴더(src/main/java/demo/kit)를 그대로 고르니 Compare Directories 창이 messy.sql은 왼쪽에만, Figure.java·Level.java·Shape.java는 오른쪽에만 있다고 보여 주었다. Close로 닫았다.
+- 원본과 다른 점은 찾지 못했다. 원본에서 고른 뒤의 비교 창은 보지 않았으므로 그 부분은 비교하지 않았다.
+- 주 메뉴의 켜진 행은 Java 422개(꺼짐 104), Database 255개(꺼짐 64)다. 두 모드를 합친 켜진 행은 673개로, 원본 메뉴 행 841개의 80.0%다.
