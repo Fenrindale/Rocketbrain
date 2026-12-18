@@ -33,4 +33,10 @@ DataGrip 2026.3에서 데이터베이스 콘솔에 내 문장을 넣고 확인�
 
 ## 설치본 결과
 
-설치본 확인 전.
+설치한 0.360.0(커밋 18feeb0e)에서 시험용 MariaDB(MariaDB 11.4 QA)를 연결하고, 시험용 프로젝트에 내 시험 파일 sql/modify-check.sql("select name from departments;")을 만들어 확인했다.
+
+- 열 이름 name에서 Refactor This 목록에 Rename…, Modify Column…(Ctrl+F6), 꺼진 Extract Routine..., Move File…, Copy File…이 보였다. Modify Column…을 고르니 "Modify" 창이 departments 표로 열리고 왼쪽 목록과 오른쪽 탭에서 name 열이 골라져 있었다.
+- 표 이름 departments에서 Ctrl+F6을 누르니 같은 창이 표가 골라진 채(Name departments, Engine InnoDB) 열렸다. 열 이름에서 Ctrl+F6은 name 열이 골라진 채 열렸다. 창은 Cancel이나 Escape로 닫았고 OK는 누르지 않았다.
+- 차이: 키워드 select 위에서 Ctrl+F6을 누르면 "Use a DELIMITER block for the stored routine source."라는 Change Signature의 알림이 보였다. 원본은 아무것도 보이지 않는다.
+- Git 저장소인 내 시험 프로젝트(_local/qa-0360/gitcheck)에서 "with w as (select 1 as id) select x.id from w x;"의 CTE 별칭 x에 커서를 두고 Ctrl+Alt+N을 누르니 "Create New Branch" 창이 Branch Name "trunk", 켜진 Checkout branch, 꺼진 Overwrite existing branch, Create, Cancel로 열렸다. Escape로 닫았고 브랜치는 생기지 않았다.
+- 주 메뉴의 켜진 행은 Java 422개(꺼짐 104), Database 255개(꺼짐 64)다. 두 모드를 합친 켜진 행은 673개로, 원본 메뉴 행 841개의 80.0%다. 걸음은 MariaDB를 연결하지 않은 채로 했다.
