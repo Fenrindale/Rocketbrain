@@ -55,6 +55,24 @@ IntelliJ IDEA 2026.3에서 File ▸ New ▸ Project…와 Module…을 열어 �
 - `test/new-module-core.test.js`, `test/new-module-vscode.test.js`: Maven `<modules>`, Gradle settings, `.idea/modules.xml`, 바뀐 부모 파일, 편집기에 열린 부모 파일, 엔진이 다시 읽는 것.
 - `test/bundled-java-engine.test.js`: 앱에 넣는 Gradle wrapper 파일의 고정 해시와 줄 끝.
 
+시험을 한꺼번에 돌렸을 때(커밋 bb9e5181) 6,314개 가운데 5,813개가 통과하고 498개는 조건이 맞지 않아 건너뛰었다. 실패한 둘과 멈춘 하나는 모두 Git 창 시험이 시간을 넘긴 것이고, 그 파일만 다시 돌리면 11개가 다 통과한다.
+
 ## 설치본 결과
 
-설치본 확인 전.
+설치한 0.337.0(커밋 bb9e5181)에서 시험용 프로젝트로 확인했다.
+
+- File ▸ New 아래에 Module…이 생겼고, Project…와 Module…이 새 창을 열었다. 창은 784x709이고 마지막에 고른 종류가 골라진 채 열렸다.
+- JDK 목록은 칸 바로 아래에 Registered JDKs, JDK, 선, Download JDK…, Add JDK from Disk… 순서로 열렸다. 찾기 칸에 gr을 넣으니 Groovy만 남고 골라졌다.
+- Name을 비우니 빨간 말풍선 "Field must be set"이, a?b를 넣으니 폴더 이름이 될 수 없다는 말풍선이 나왔다. 파일이 있는 폴더를 고르니 노란 말풍선 "Directory again is not empty in this location"이 나왔다.
+- `_local`의 빈 폴더에 IntelliJ 빌드 Java 프로젝트, Gradle(Kotlin DSL) Java 프로젝트, Empty Project를 만들었다. Gradle 프로젝트에는 gradlew, CRLF로 된 gradlew.bat, 고정한 해시와 같은 gradle-wrapper.jar와 9.9.4를 가리키는 wrapper 속성이 들어갔다. 만든 뒤 열 창을 묻는 질문은 Cancel로 닫아서 프로젝트를 열지 않았다.
+- New Module로 시험 프로젝트에 IntelliJ 빌드 모듈을 만들었다. 모듈 폴더에 .iml, `.project`, `.classpath`, src/Main.java가 생기고 `.idea/modules.xml`에 한 줄이 생겼다. 자바 엔진이 곧바로 Main을 컴파일했다. 시험 뒤 모듈과 modules.xml은 프로젝트 밖으로 옮겼다.
+- Spring Boot는 Server URL을 이 컴퓨터의 시험 서버로 바꾸어 열었다. 메타데이터를 받지 못했다는 안내와 Retry가 나왔다. 바깥 서비스에는 묻지 않았다.
+- 주 메뉴의 켜진 행은 Java 416개(꺼짐 110), Database 247개(꺼짐 72)다. Test History 아래의 실행 다섯 줄을 한 행으로 세면 841행 가운데 659행, 78.4%다. 새로 켜진 행은 File ▸ New ▸ Module…이다.
+
+누르지 않은 것: Download JDK…, Add JDK from Disk…의 폴더 고르기 창, 실제 Spring Initializr와 Spring Boot 둘째 쪽, Maven과 Gradle 모듈(의존성을 내려받기 때문이다), 만든 프로젝트를 이 창이나 새 창에서 여는 것.
+
+설치본에서 찾은 다른 점은 다음 판에서 고친다.
+
+- Advanced Settings의 Module name, Content root, Module file location, ArtifactId가 Name을 따라 바뀌지 않았다. 만든 파일의 이름은 맞았다.
+- New Module의 JDK 칸이 프로젝트 JDK를 찾지 못하고 늘 `<No SDK>`로 나왔다. 확장이 넘긴 값의 모양이 창이 읽는 것과 달랐다.
+- Advanced Settings의 ? 표시가 칸 뒤에 있었다. 원본은 이름 바로 뒤에 두고 칸을 그만큼 앞에서 시작한다.

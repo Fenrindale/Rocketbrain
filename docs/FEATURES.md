@@ -1,6 +1,6 @@
 # 기능별 현재 상태
 
-- **Desktop 0.337.0 New Project와 New Module 창**: File ▸ New ▸ Project…와 Module…이 원본처럼 왼쪽에 종류 목록, 오른쪽에 칸이 있는 한 창으로 열린다. Java, Kotlin, Groovy, Empty Project, Spring Boot와 저장한 템플릿을 만들고, 모듈은 Maven 부모, Gradle 빌드, IntelliJ 프로젝트에 넣는다. Gradle 프로젝트에는 앱에 든 Gradle wrapper가 들어간다. [기록과 검증](desktop-03370-new-project.md).
+- **Desktop 0.337.0 New Project와 New Module 창**: File ▸ New ▸ Project…와 Module…이 원본처럼 왼쪽에 종류 목록, 오른쪽에 칸이 있는 한 창으로 열린다. Java, Kotlin, Groovy, Empty Project, Spring Boot와 저장한 템플릿을 만들고, 모듈은 Maven 부모, Gradle 빌드, IntelliJ 프로젝트에 넣는다. Gradle 프로젝트에는 앱에 든 Gradle wrapper가 들어간다. 설치본에서 프로젝트 세 가지와 모듈 하나를 만들어 보았다. [기록과 검증](desktop-03370-new-project.md).
 - **Desktop 0.336.0 정의 보기, 테스트 만들기, 테스트 기록, Javadoc 생성**: Quick Definition, Implementation(s), Go to Test와 Create Test가 원본의 창으로 열린다. 테스트 실행 기록이 파일로 남아 다시 열고 실행할 수 있으며 HTML과 XML로 내보낸다. Tools의 Generate Javadoc…이 문서를 만든다. 설치본에서 정의 창, 구현 목록, 테스트 기록과 Javadoc 생성을 눌러 보았다. [기록과 검증](desktop-03360-java-rows.md).
 - **Desktop 0.335.0 자바 코드를 바꾸는 Alt+Enter 동작**: 조건, if와 switch, 반복문과 stream, try, 람다, 선언, 글을 다른 모양으로 바꾸는 동작이 들어갔다. 설정의 자바 동작 150개 가운데 95개가 움직인다. 설치본에서 동작 123가지를 눌러 보았다. [기록과 검증](desktop-03350-intentions.md).
 - **Desktop 0.334.0 편집 중 검사와 Alt+Enter**: 자바 파일을 고치는 동안 검사가 돌고 Alt+Enter로 고친다. 목록은 원본처럼 전구와 하위 목록, 바뀔 줄의 미리보기가 있고 글자를 쳐서 거를 수 있다. 설치본에서 고치기와 끄기를 눌러 보았다. [기록과 검증](desktop-03340-live-inspections.md).
