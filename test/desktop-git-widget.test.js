@@ -3,7 +3,7 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const { setTimeout: delay } = require('node:timers/promises');
-const { registerDesktopGitWidget, commandId, refreshCommandId } = require('../src/desktop-git-widget');
+const { registerDesktopGitWidget, commandId, refreshCommandId, remotesKey } = require('../src/desktop-git-widget');
 
 function event() {
   const listeners = new Set();
@@ -65,7 +65,7 @@ function host({ active = true, activationFails = false, getRepositoryThrows = fa
     commands: { registerCommand(id, action) {
       commands.set(id, action);
       return { dispose: () => commands.delete(id) };
-    }, async executeCommand(id) { notifications.push(id); return commands.get(id)?.(); } }
+    }, async executeCommand(id, ...args) { notifications.push(args.length ? [id, ...args] : id); return commands.get(id)?.(); } }
   };
   const registration = registerDesktopGitWidget(vscode, above && { above });
   return { vscode, api, registration, repositories, commands, notifications,
@@ -147,6 +147,20 @@ test('repository discovery and HEAD changes ask the workbench to refresh the bra
   fixture.open('C:\\work\\repo', 'release');
   await delay(10);
   assert.equal(fixture.notifications.length, 3);
+});
+
+test('the Git menu learns whether a repository has a remote, for Fetch', async () => {
+  const fixture = host({ roots: [['C:\\work\\repo', 'main']], folders: ['C:\\work\\repo'] });
+  await fixture.read(); assert.deepEqual(fixture.notifications, []);
+  fixture.repositories[0].state.remotes = [{ name: 'origin' }];
+  await fixture.read(); await fixture.read();
+  assert.deepEqual(fixture.notifications, [['setContext', remotesKey, true]]);
+  const other = fixture.open('C:\\work\\other', 'main'); other.state.remotes = [];
+  await delay(10); await fixture.read();
+  fixture.repositories[0].state.remotes = [];
+  await fixture.read();
+  assert.deepEqual(fixture.notifications, [['setContext', remotesKey, true], refreshCommandId, ['setContext', remotesKey, false]]);
+  fixture.registration.dispose();
 });
 
 test('the branch widget falls back to scanned repositories when Git URI lookup throws', async () => {

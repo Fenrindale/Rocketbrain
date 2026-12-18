@@ -9239,7 +9239,9 @@ body > iframe.rb-print-frame { position: fixed; left: 0; top: 0; width: 1px; hei
 .monaco-workbench.rb-workbench .rb-gitd-tag-drop { width: 16px; height: 16px; padding: 0; border: 0; background: none; color: inherit; font-size: 12px; cursor: default; opacity: .75; }
 .monaco-workbench.rb-workbench .rb-gitd-tag-drop:hover { opacity: 1; }
 .monaco-workbench.rb-workbench .rb-gitd-run-message { display: flex; flex-direction: column; gap: 6px; }
-.monaco-workbench.rb-workbench .rb-gitd-run-message > textarea, .monaco-workbench.rb-workbench .rb-gitd-stash-message { height: 70px; resize: vertical; }
+/* The message fields show several lines, as in the originals. */
+.monaco-workbench.rb-workbench .rb-gitd .rb-gitd-run-message > textarea.rb-dialog-input { height: 70px; resize: none; font: inherit; line-height: 17px; }
+.monaco-workbench.rb-workbench .rb-gitd textarea.rb-gitd-stash-message { height: 58px; resize: none; font: inherit; line-height: 17px; }
 .monaco-workbench.rb-workbench :is(.rb-gitd-tags, .rb-gitd-run-message)[hidden] { display: none; }
 .monaco-workbench.rb-workbench .rb-gitd .rb-dialog-actions > .rb-gitd-run-options { margin-right: auto; padding: 0 4px; border: 0; background: none; color: var(--vscode-textLink-foreground); cursor: pointer; }
 .monaco-workbench.rb-workbench .rb-gitd .rb-dialog-actions > .rb-gitd-run-options::after { content: ' \25BE'; }

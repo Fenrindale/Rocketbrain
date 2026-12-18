@@ -835,6 +835,18 @@ function gitRunOptions(document: Document, frame: GitDialogFrame<unknown>, optio
 	link.addEventListener('click', open);
 	return { chosen, tags, draw, shut, has: (id: string) => chosen.includes(id) };
 }
+// When options change the size of these dialogs, the top left corner stays where it was, as the originals' windows do. The dialog
+// stands in the middle of its backdrop, so a margin of the growth keeps that corner.
+function gitKeepCorner(dialog: HTMLElement): () => void {
+	let first: { width: number; height: number } | undefined;
+	dialog.ownerDocument.defaultView?.requestAnimationFrame?.(() => { if (dialog.isConnected) first = { width: dialog.offsetWidth, height: dialog.offsetHeight }; });
+	return () => {
+		if (!first) return;
+		dialog.style.marginTop = dialog.style.marginLeft = '';
+		const wider = dialog.offsetWidth - first.width, taller = dialog.offsetHeight - first.height;
+		dialog.style.marginTop = taller ? `${taller}px` : ''; dialog.style.marginLeft = wider ? `${wider}px` : '';
+	};
+}
 // An editable field with suggestions, as the originals' combo boxes with completion.
 const gitSuggest = (document: Document, value: string, label: string, placeholder: string, list: readonly string[]) => {
 	const input = gitInput(document, value, label), names = gitPart(document, 'datalist');
@@ -861,10 +873,11 @@ export function showGitRun(host: GitDialogHost, request: GitRunRequest): Promise
 		const words = gitPart(document, 'div', 'rb-gitd-run-message'), message = gitPart(document, 'textarea', 'rb-dialog-input');
 		message.spellcheck = false; message.setAttribute('aria-label', 'Commit message');
 		words.append(gitPart(document, 'label', 'rb-gitd-run-caption', 'Commit message:'), message);
-		const wants = () => !!request.options.message && options.has(request.options.message);
+		const wants = () => !!request.options.message && options.has(request.options.message), keep = gitKeepCorner(frame.dialog);
 		const check = () => {
 			words.hidden = !wants();
 			frame.accept.disabled = !branch.input.value.trim() || !!remote && !remote.value || wants() && !message.value.trim();
+			keep();
 		};
 		const options = gitRunOptions(document, frame as GitDialogFrame<unknown>, request.options, check);
 		body.classList.add('rb-gitd-run-body'); body.append(line, options.tags, words);
@@ -891,16 +904,24 @@ export function showGitRebaseRun(host: GitDialogHost, request: { branches: reado
 		const source = gitSuggest(document, '', 'Source branch', 'source branch', request.branches);
 		for (const field of [upstream, fresh, source]) field.input.classList.add('rb-gitd-run-branch');
 		let options: ReturnType<typeof gitRunOptions> | undefined;
+		const keep = gitKeepCorner(frame.dialog);
 		const check = () => {
+			if (!options) return;
+			const moving = options.has('--onto'), other = options.has('branch'), root = options.has('--root');
+			frame.accept.disabled = !root && !upstream.input.value.trim() || moving && !fresh.input.value.trim() || other && !source.input.value.trim();
+			keep();
+		};
+		// The fields move only when the options change: moving a field while it is typed in would take its focus away.
+		const place = () => {
 			if (!options) return;
 			const moving = options.has('--onto'), other = options.has('branch'), root = options.has('--root');
 			upstream.input.placeholder = moving ? 'old base (branch or hash)' : 'branch or hash'; upstream.input.disabled = root;
 			first.replaceChildren(command, ...moving ? [onto, fresh.input] : [upstream.input, ...other ? [source.input] : []], upstream.names, fresh.names, source.names);
 			second.replaceChildren(...moving ? [upstream.input, ...other ? [source.input] : []] : []); second.hidden = !moving;
 			frame.dialog.style.width = `${moving ? 630 : other ? 565 : 495}px`;
-			frame.accept.disabled = !root && !upstream.input.value.trim() || moving && !fresh.input.value.trim() || other && !source.input.value.trim();
+			check();
 		};
-		options = gitRunOptions(document, frame as GitDialogFrame<unknown>, request.options, check);
+		options = gitRunOptions(document, frame as GitDialogFrame<unknown>, request.options, place);
 		body.classList.add('rb-gitd-run-body'); body.append(first, second, options.tags);
 		for (const field of [upstream, fresh, source]) field.input.addEventListener('input', check);
 		options.draw();

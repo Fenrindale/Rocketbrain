@@ -257,7 +257,7 @@ test('Pull…, Merge…, Reset HEAD… and Stash Changes… of the Git menu run 
   const item = await project(t), { git, commit } = item;
   git('push', '-q', 'origin', 'feature/login:shared');
   git('checkout', '-q', '-b', 'side', 'v1.0'); await commit('Side note', { 'side.txt': 'side\n' }); git('checkout', '-q', 'main');
-  const { page, texts, until, noted } = await open(t, item);
+  const { page, texts, until, noted, box } = await open(t, item);
   const popup = () => page.click('.rb-gitd-run-options'), option = flag => page.locator(`.rb-gitd-popup-row[data-flag="${flag}"]`);
   const flags = () => texts('.rb-gitd-tag'), off = () => page.$$eval('.rb-gitd-popup-row:disabled', list => list.map(node => node.dataset.flag));
   // Pull: the remote of the branch, the branch, and the options as tags; one that does not go with a chosen one is off.
@@ -276,9 +276,13 @@ test('Pull…, Merge…, Reset HEAD… and Stash Changes… of the Git menu run 
   // Merge: -m asks for the message, and Merge waits for it.
   await page.evaluate('void window.shown.actions.mergeDialog()'); await page.waitForSelector('.rb-gitd-run');
   assert.deepEqual([await texts('.rb-gitd .rb-dialog-title'), await texts('.rb-gitd-run-command'), await page.$$eval('.rb-gitd-run-remote', list => list.length)], [['Merge into main'], ['git merge'], 0]);
+  await page.waitForTimeout(100); const corner = await box('.rb-gitd');
   await popup();
   assert.deepEqual(await texts('.rb-gitd-popup-flag'), ['--no-ff', '--ff-only', '--squash', '-m', '--no-commit', '--no-verify', '--allow-unrelated-histories']);
   await option('-m').click(); assert.deepEqual([await flags(), await off()], [['-m'], ['--no-commit']]);
+  // The dialog grows down from where it stood, and the message field shows several lines.
+  const grown = await box('.rb-gitd');
+  assert.deepEqual([grown[0], grown[1], grown[3] > corner[3] + 70, (await box('.rb-gitd-run-message textarea'))[3]], [corner[0], corner[1], true, 70]);
   await page.keyboard.press('Escape');
   await page.fill('.rb-gitd-run-branch', 'side');
   assert.equal(await page.$eval('.rb-gitd .rb-dialog-primary', node => node.disabled), true);
@@ -298,6 +302,7 @@ test('Pull…, Merge…, Reset HEAD… and Stash Changes… of the Git menu run 
   // Stash: the message, Keep index and Include untracked.
   fs.writeFileSync(path.join(item.root, 'loose.txt'), 'loose\n');
   await page.evaluate('void window.shown.actions.stashDialog()'); await page.waitForSelector('.rb-gitd-stash-message');
+  assert.equal((await box('.rb-gitd-stash-message'))[3], 58);
   assert.deepEqual([await texts('.rb-gitd .rb-dialog-title'), await texts('.rb-gitd .rb-dialog-choice-label'), await texts('.rb-gitd .rb-dialog-primary')], [['Stash'], ['Keep index', 'Include untracked'], ['Create Stash']]);
   await page.fill('.rb-gitd-stash-message', 'Put aside'); await page.click('.rb-gitd .rb-dialog-choice >> nth=1'); await page.click('.rb-gitd .rb-dialog-primary');
   await until(() => !document.querySelector('.rb-gitd-stash-message'));
@@ -323,7 +328,11 @@ test('Rebase… of the Git menu adds fields for another branch and --onto, and r
   assert.deepEqual((await state()).fields, [['new base (branch or hash)'], ['old base (branch or hash)', 'source branch']]);
   assert.equal((await state()).width, 630);
   await option('--onto').click(); await page.keyboard.press('Escape'); await until(() => !document.querySelector('.rb-gitd-popup'));
-  await page.fill('.rb-gitd [aria-label="Base"]', 'main'); await page.fill('.rb-gitd [aria-label="Source branch"]', 'feature/login');
+  // Typed key by key, the fields keep their focus.
+  await page.click('.rb-gitd [aria-label="Base"]'); await page.keyboard.type('main');
+  await page.click('.rb-gitd [aria-label="Source branch"]'); await page.keyboard.type('feature/login');
+  assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('.rb-gitd-run-branch')].filter(node => node.getClientRects().length).map(node => node.value).concat(document.activeElement.getAttribute('aria-label'))),
+    ['main', 'feature/login', 'Source branch']);
   await page.click('.rb-gitd .rb-dialog-primary'); await noted('Rebased feature/login on main');
   assert.equal(git('rev-parse', 'feature/login^'), git('rev-parse', 'main'));
   assert.equal(git('log', '-1', '--format=%s', 'feature/login'), 'Login page');

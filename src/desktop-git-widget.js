@@ -6,10 +6,13 @@ const { repositoryAbove } = require('./vcs/repository-above');
 const commandId = 'rocketbrain.desktop.gitBranch';
 const refreshCommandId = 'rocketbrain.desktop.refreshGitHeader';
 const unavailable = Object.freeze({ label: 'Git', available: false });
+// Fetch needs a remote: both originals turn it off in the Git menu while the repository has none.
+const remotesKey = 'rocketbrain.git.remotes';
 
 function registerDesktopGitWidget(vscode, { above = repositoryAbove } = {}) {
   let latest = unavailable;
   let disposed = false;
+  let remotes = false;
   let apiWithListeners;
   let refreshTimer;
   const listeners = [];
@@ -76,6 +79,12 @@ function registerDesktopGitWidget(vscode, { above = repositoryAbove } = {}) {
       const api = extension.exports?.getAPI(1);
       if (!api) return latest = unavailable;
       listenForGitChanges(api);
+      // With several repositories, one with a remote is enough (a Rocketbrain decision; only one repository was observed).
+      const anyRemote = (api.repositories || []).some(item => (item.state?.remotes?.length ?? 0) > 0);
+      if (anyRemote !== remotes) {
+        remotes = anyRemote;
+        Promise.resolve(vscode.commands.executeCommand('setContext', remotesKey, anyRemote)).catch(() => {});
+      }
       openAbove(api).catch(() => { /* The header then shows no branch. */ });
 
       const getRepository = uri => {
@@ -134,4 +143,4 @@ function registerDesktopGitWidget(vscode, { above = repositoryAbove } = {}) {
   };
 }
 
-module.exports = { registerDesktopGitWidget, commandId, refreshCommandId };
+module.exports = { registerDesktopGitWidget, commandId, refreshCommandId, remotesKey };
