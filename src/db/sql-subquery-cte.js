@@ -270,4 +270,5 @@ function prepareSubqueryAsCte(sql, range, { keywordCase } = {}) {
   };
 }
 
-module.exports = { prepareSubqueryAsCte };
+// The tokens and word sets are shared with Inline… (sql-inline.js), which reads the same SQL.
+module.exports = { prepareSubqueryAsCte, scanSql: scan, NOT_ALIAS, FROM_END, JOINS };

@@ -412,6 +412,7 @@ const newBindings = [
   ['alt+insert', 'rocketbrain.database.generate', databaseTree + ' && focusedView == rocketbrain.connections', 'connections'],
   ['ctrl+alt+shift+t', 'rocketbrain.java.refactor', editableJava],
   ['ctrl+alt+shift+t', 'rocketbrain.sql.refactorThis', sqlStatement],
+  ['ctrl+alt+n', 'rocketbrain.sql.inline', sqlStatement],
   ['ctrl+alt+p', 'rocketbrain.sql.introduceRoutineParameter', sqlStatement + ' && editorHasSelection'],
   ['alt+delete', 'rocketbrain.java.safeDelete', editableJava],
   ['alt+f7', 'rocketbrain.java.findUsages', editorJava + ' && isWorkspaceTrusted'],

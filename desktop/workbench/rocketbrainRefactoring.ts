@@ -559,6 +559,29 @@ export function connectRefactoring(workbench: RefactoringWorkbench) {
 	// The key of the refactoring pressed once more while its name is written: its window, or its options when it has none. The key of
 	// another one takes the name first.
 	on('rocketbrain.desktop.refactoring.again', async (_, request?: { kind?: string }) => { const now = session; if (!now) return false; if (now.kind === request?.kind) { now.again(); return true; } now.accept(); await now.answer; return false; });
+	// A right-click in the text of a SQL editor puts the caret where it was pressed, as DataGrip does, and the menu opens
+	// once the rows that follow the caret (Subquery as CTE, Inline…) have been worked out for that place by the extension.
+	let editors: ICodeEditorService | undefined;
+	const passing = new WeakSet<Event>(), page = workbench.root.ownerDocument;
+	on('rocketbrain.desktop.refactoring.editors', accessor => { editors = accessor.get(ICodeEditorService); });
+	void workbench.run('rocketbrain.desktop.refactoring.editors').catch(() => undefined);
+	const sqlMenu = (event: MouseEvent) => {
+		const target = event.target instanceof Element ? event.target : null;
+		if (passing.has(event) || event.button !== 2 || !target?.closest('.lines-content')) return;
+		const editor = editors?.listCodeEditors().find(item => item.getDomNode()?.contains(target)), model = editor?.getModel();
+		const position = model?.getLanguageId() === 'sql' ? editor!.getTargetAtClientPoint(event.clientX, event.clientY)?.position : undefined;
+		if (!editor || !model || !position) return;
+		event.preventDefault(); event.stopImmediatePropagation();
+		if (!editor.getSelections()?.some(selection => !selection.isEmpty() && selection.containsPosition(position))) editor.setPosition(position);
+		const caret = editor.getPosition() ?? position, { clientX, clientY, screenX, screenY } = event;
+		const worked = workbench.run('rocketbrain.sql.caretKeys', { uri: model.uri.toString(), line: caret.lineNumber - 1, character: caret.column - 1 }).catch(() => undefined);
+		void Promise.race([worked, new Promise(resolve => setTimeout(resolve, 300))]).then(() => {
+			const again = new MouseEvent('contextmenu', { bubbles: true, cancelable: true, composed: true, clientX, clientY, screenX, screenY, button: 2 });
+			passing.add(again); target.dispatchEvent(again);
+		});
+	};
+	page.addEventListener('contextmenu', sqlMenu, true);
+	drops.push({ dispose: () => page.removeEventListener('contextmenu', sqlMenu, true) });
 	// Why something isn't possible, at the caret.
 	on('rocketbrain.desktop.refactoring.hint', (accessor, request?: { message?: string }) => { const service = accessor.get(ICodeEditorService), editor = service.getFocusedCodeEditor() ?? service.getActiveCodeEditor(), position = editor?.getPosition(); if (!editor || !position || typeof request?.message !== 'string') return false; MessageController.get(editor)?.showMessage(request.message, position); return true; });
 	return { dispose() { session?.cancel(); numbered?.close(); for (const drop of drops.splice(0)) drop.dispose(); } };

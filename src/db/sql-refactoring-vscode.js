@@ -5,8 +5,10 @@ const { prepareRoutineRefactor, prepareRoutineSignature, describeRoutineSignatur
   describeRoutineParameter } = require('./sql-routine-refactoring');
 const { registerWorkspaceRoutineSignature } = require('./sql-routine-workspace-vscode');
 const { prepareSubqueryAsCte } = require('./sql-subquery-cte');
+const { prepareInline } = require('./sql-inline');
 
 const SUBQUERY_AT_CARET = 'rocketbrain.sql.subqueryAtCaret';
+const INLINE_AT_CARET = 'rocketbrain.sql.inlineAtCaret';
 
 function registerSqlRefactorings(vscode, { database, sqlAnalysis }) {
   const workspaceSignature = registerWorkspaceRoutineSignature(vscode, database, sqlAnalysis);
@@ -15,6 +17,8 @@ function registerSqlRefactorings(vscode, { database, sqlAnalysis }) {
   const cteOptions = document => ({ keywordCase: vscode.workspace.getConfiguration('rocketbrain.sql', document.uri).get('formatting.keywordCase', 'preserve') });
   const subqueryAt = (document, selection) => prepareSubqueryAsCte(document.getText(),
     { start: document.offsetAt(selection.start), end: document.offsetAt(selection.end) }, cteOptions(document));
+  // Inline… works on the caret alone, as in DataGrip; a selection is read at its active end.
+  const inlineAt = (document, selection) => prepareInline(document.getText(), document.offsetAt(selection.active ?? selection.start));
   const liveIdentity = () => JSON.stringify(database.liveCatalogIdentity());
   function frame() {
     const editor = vscode.window.activeTextEditor;
@@ -182,42 +186,66 @@ function registerSqlRefactorings(vscode, { database, sqlAnalysis }) {
     if (positions.includes(target)) return applyRoutineChanges(source, plan, plan.plan(choice.index, target.index));
   }
 
+  // DataGrip lists what can be done at the caret beside it, in a list titled "Refactor", in the groups of its Refactor menu
+  // and with their keys: rename and change, extract and introduce, subquery and inline, the file. Rows that Rocketbrain
+  // cannot do yet are shown where DataGrip shows them, and stay off.
   async function refactorThis() {
     const source = frame();
-    const actions = [];
+    const groups = [[], [], [], []];
     try {
       const prepared = sqlAnalysis.prepareRename(source.document, source.selection.active);
-      if (prepared) actions.push({ label: 'Rename…', description: prepared.placeholder,
+      if (prepared) groups[0].push({ label: 'Rename…', key: 'Shift+F6', description: prepared.placeholder,
         run: () => vscode.commands.executeCommand(isRocketbrainDesktop(vscode) ? 'rocketbrain.refactoring.rename' : 'editor.action.rename') });
     } catch { /* The selection may be a catalog target or a stored routine expression. */ }
-
-    if (!actions.length) {
-      let catalog;
-      try { catalog = sqlAnalysis.catalogTargetAt(source.document, source.selection.active); }
-      catch { /* A SQL draft can still use local refactorings while disconnected. */ }
-      if (catalog && ['table', 'column'].includes(catalog.kind)) {
-        actions.push({ label: `Rename ${catalog.kind === 'table' ? 'Table' : 'Column'}…`, description: catalog.column ?? catalog.table,
-          run: () => vscode.commands.executeCommand(catalog.kind === 'table' ? 'rocketbrain.schema.renameTable' : 'rocketbrain.schema.renameColumn',
-            { table: { name: catalog.table }, column: catalog.column, database: catalog.database, assertSource: source.assertSource }) });
-      }
+    let catalog;
+    try { catalog = sqlAnalysis.catalogTargetAt(source.document, source.selection.active); }
+    catch { /* A SQL draft can still use local refactorings while disconnected. */ }
+    if (!catalog || !['table', 'column'].includes(catalog.kind)) catalog = undefined;
+    const kind = catalog?.kind === 'table' ? 'Table' : 'Column';
+    if (catalog && !groups[0].length) {
+      groups[0].push({ label: 'Rename…', key: 'Shift+F6', description: catalog.column ?? catalog.table,
+        run: () => vscode.commands.executeCommand(catalog.kind === 'table' ? 'rocketbrain.schema.renameTable' : 'rocketbrain.schema.renameColumn',
+          { table: { name: catalog.table }, column: catalog.column, database: catalog.database, assertSource: source.assertSource }) });
     }
-    for (const [mode, label] of [['variable', 'Introduce Variable…'], ['parameter', 'Introduce Parameter…']]) {
-      try {
-        const plan = routine(source, mode);
-        actions.push({ label, description: plan.name, run: () => introduce(source, plan) });
-      } catch { /* Refactor This presents only actions supported at this selection. */ }
-    }
-    try {
-      const cte = subqueryAt(source.document, source.selection);
-      if (cte) actions.push({ label: 'Subquery as CTE', run: () => extractCte(source, cte) });
-    } catch { /* The selection is not in a subquery that can become a CTE. */ }
+    // Ctrl+F6 is one action of DataGrip that is called after what it changes: a routine's signature, or a table.
     try {
       const plan = signature(source);
-      actions.push({ label: 'Change Signature…', description: plan.name, run: () => changeSignature(source, plan) });
+      groups[0].push({ label: 'Change Signature…', key: 'Ctrl+F6', description: plan.name, run: () => changeSignature(source, plan) });
     } catch { /* The current selection is outside the supported procedure signature. */ }
-    if (!actions.length) return vscode.window.showInformationMessage('No SQL refactoring is available at this selection.');
-    const selected = await vscode.window.showQuickPick(actions, { title: 'Refactor This' });
-    if (!selected) return;
+    if (catalog && groups[0].length < 2) groups[0].push({ label: `Modify ${kind}…`, key: 'Ctrl+F6', off: true });
+    for (const [mode, label, key] of [['variable', 'Introduce Variable…', 'Ctrl+Alt+V'], ['parameter', 'Introduce Parameter…']]) {
+      try {
+        const plan = routine(source, mode);
+        groups[1].push({ label, key, description: plan.name, run: () => introduce(source, plan) });
+      } catch { /* Refactor This presents only actions supported at this selection. */ }
+    }
+    groups[1].push({ label: 'Extract Routine...', key: 'Ctrl+Alt+M', off: true });
+    try {
+      const cte = subqueryAt(source.document, source.selection);
+      if (cte) groups[2].push({ label: 'Subquery as CTE', run: () => extractCte(source, cte) });
+    } catch { /* The selection is not in a subquery that can become a CTE. */ }
+    try {
+      const inline = inlineAt(source.document, source.selection);
+      if (inline) groups[2].push({ label: 'Inline…', key: 'Ctrl+Alt+N', description: inline.name, run: () => inlineHere(source, inline) });
+    } catch { /* Nothing at the caret can be inlined. */ }
+    if (source.document.uri.scheme === 'file') {
+      groups[3].push({ label: 'Move File…', key: 'F6', run: () => vscode.commands.executeCommand('rocketbrain.sql.moveFile') },
+        { label: 'Copy File…', key: 'F5', run: () => vscode.commands.executeCommand('rocketbrain.db.files.copyItem') });
+    }
+    const rows = groups.flatMap(group => group.map((row, index) => ({ ...row, line: index === 0 })));
+    if (rows.length) rows[0].line = false;
+    let selected;
+    if (isRocketbrainDesktop(vscode)) {
+      const index = await vscode.commands.executeCommand('rocketbrain.desktop.refactoring.choose', { title: 'Refactor', plain: true,
+        rows: rows.map(row => ({ label: row.label, ...row.key ? { key: row.key } : {}, ...row.off ? { off: true } : {}, ...row.line ? { line: true } : {} })) });
+      selected = Number.isInteger(index) ? rows[index] : undefined;
+    } else {
+      const usable = rows.filter(row => !row.off);
+      if (!usable.length) return vscode.window.showInformationMessage('No SQL refactoring is available at this selection.');
+      selected = await vscode.window.showQuickPick(usable.map(row => ({ label: row.label, description: row.description, row })), { title: 'Refactor' });
+      selected = selected?.row;
+    }
+    if (!selected || selected.off) return;
     source.assertEditor();
     return selected.run();
   }
@@ -243,30 +271,57 @@ function registerSqlRefactorings(vscode, { database, sqlAnalysis }) {
       document.positionAt(prepared.end)), { undoStopBefore: true, undoStopAfter: true, keepWhitespace: true });
     return { status: applied ? 'applied' : 'not-applied', name: prepared.name };
   }
-  // The row is on only with the caret or the selection in a parenthesized SELECT, as in DataGrip. The key starts off.
-  let subqueryShown = false;
+  // DataGrip changes the text at once, with no window: the alias or the CTE is gone and the places that used it say what
+  // it stood for. One undo takes it back.
+  async function inlineHere(source, prepared) {
+    if (!prepared) throw Error('Place the caret on a table alias or on a CTE that is used once.');
+    const applied = await apply(source, prepared.changes);
+    return { status: applied ? 'applied' : 'not-applied', kind: prepared.kind, name: prepared.name };
+  }
+  // Subquery as CTE is on only with the caret or the selection in a parenthesized SELECT, and Inline… only at what can be
+  // inlined, as in DataGrip. Both keys start off.
+  const shown = new Map([[SUBQUERY_AT_CARET, false], [INLINE_AT_CARET, false]]);
+  const show = (name, on) => {
+    if (shown.get(name) === on) return undefined;
+    shown.set(name, on);
+    return Promise.resolve(vscode.commands.executeCommand('setContext', name, on)).catch(() => {});
+  };
+  const showAt = (document, selection, usable) => {
+    let subquery = false, inline = false;
+    try { subquery = Boolean(usable && subqueryAt(document, selection)); }
+    catch { /* A closed editor has nothing to extract. */ }
+    try { inline = Boolean(usable && inlineAt(document, selection)); }
+    catch { /* A closed editor has nothing to inline. */ }
+    return Promise.all([show(SUBQUERY_AT_CARET, subquery), show(INLINE_AT_CARET, inline)]);
+  };
   const showSubquery = () => {
     const editor = vscode.window.activeTextEditor, document = editor?.document;
-    let on = false;
-    try { on = Boolean(!disposed && document?.languageId === 'sql' && editor.selections.length === 1 && subqueryAt(document, editor.selection)); }
-    catch { /* A closed editor has nothing to extract. */ }
-    if (on === subqueryShown) return;
-    subqueryShown = on;
-    void Promise.resolve(vscode.commands.executeCommand('setContext', SUBQUERY_AT_CARET, on)).catch(() => {});
+    void showAt(document, editor?.selection, !disposed && document?.languageId === 'sql' && editor.selections.length === 1);
+  };
+  // The desktop asks for the keys of the place a right-click put the caret before it opens the menu there; the
+  // selection event of that move may come later.
+  const caretKeys = async place => {
+    const editor = vscode.window.activeTextEditor, document = editor?.document;
+    if (disposed || !document || String(document.uri) !== place?.uri || !Number.isInteger(place.line) || !Number.isInteger(place.character)) return false;
+    const position = document.validatePosition ? document.validatePosition(new vscode.Position(place.line, place.character)) : new vscode.Position(place.line, place.character);
+    await showAt(document, new vscode.Selection(position, position), document.languageId === 'sql');
+    return true;
   };
   const watching = [vscode.window.onDidChangeTextEditorSelection?.(showSubquery), vscode.window.onDidChangeActiveTextEditor?.(showSubquery)];
   showSubquery();
   const subscriptions = [
     ['rocketbrain.sql.refactorThis', refactorThis],
     ['rocketbrain.sql.extractSubqueryAsCte', () => { const source = frame(); return extractCte(source, subqueryAt(source.document, source.selection)); }],
+    ['rocketbrain.sql.caretKeys', caretKeys],
+    ['rocketbrain.sql.inline', () => { const source = frame(); return inlineHere(source, inlineAt(source.document, source.selection)); }],
     ['rocketbrain.sql.changeRoutineSignature', () => { const source = frame(); return changeSignature(source, signature(source)); }],
     ['rocketbrain.sql.introduceRoutineVariable', () => introduceCurrent('variable')],
     ['rocketbrain.sql.introduceRoutineParameter', () => introduceCurrent('parameter')]
-  ].map(([command, action]) => vscode.commands.registerCommand(command, async () => {
-    try { return await action(); }
+  ].map(([command, action]) => vscode.commands.registerCommand(command, async (...args) => {
+    try { return await action(...args); }
     catch (error) { if (!disposed) return vscode.window.showErrorMessage(error.message); }
   }));
   return { dispose() { disposed = true; workspaceSignature.dispose(); for (const subscription of [...subscriptions, ...watching]) subscription?.dispose(); } };
 }
 
-module.exports = { SUBQUERY_AT_CARET, registerSqlRefactorings };
+module.exports = { INLINE_AT_CARET, SUBQUERY_AT_CARET, registerSqlRefactorings };

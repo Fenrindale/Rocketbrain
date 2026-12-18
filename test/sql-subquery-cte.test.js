@@ -107,7 +107,7 @@ test('the Refactor rows run the command, which is on only with the caret at a su
 });
 
 test('the editor gets one placeholder in every place of the name, with the name offered as its choice', async () => {
-  const { registerSqlRefactorings, SUBQUERY_AT_CARET } = require('../src/db/sql-refactoring-vscode');
+  const { registerSqlRefactorings, SUBQUERY_AT_CARET, INLINE_AT_CARET } = require('../src/db/sql-refactoring-vscode');
   const text = 'select tray.total\nfrom (select 6 * 7 as total) tray;\n';
   const offsetAt = position => text.split('\n').slice(0, position.line).reduce((sum, line) => sum + line.length + 1, 0) + position.character;
   const positionAt = offset => { const lines = text.slice(0, offset).split('\n'); return { line: lines.length - 1, character: lines.at(-1).length }; };
@@ -126,6 +126,8 @@ test('the editor gets one placeholder in every place of the name, with the name 
     insertSnippet: async (snippet, range, options) => { inserted.push({ parts: snippet.parts, range, options }); return true; } };
   const vscode = {
     SnippetString, Range: class { constructor(start, end) { this.start = start; this.end = end; } },
+    Position: class { constructor(line, character) { this.line = line; this.character = character; } },
+    Selection: class { constructor(start, end) { this.start = start; this.end = end; this.active = end; } },
     window: { activeTextEditor: editor, onDidChangeTextEditorSelection: listener => { listeners.push(listener); return { dispose() {} }; },
       onDidChangeActiveTextEditor: () => ({ dispose() {} }), showErrorMessage: message => { throw Error(message); } },
     workspace: { isTrusted: true, getConfiguration: () => ({ get: (key, fallback) => fallback }), getWorkspaceFolder: () => undefined },
@@ -146,5 +148,13 @@ test('the editor gets one placeholder in every place of the name, with the name 
     editor.selection = editor.selections[0] = { ...selection, start: positionAt(2), end: positionAt(2), active: positionAt(2) };
     listeners[0]();
     assert.deepEqual(context.at(-1), [SUBQUERY_AT_CARET, false]);
+    // A right-click asks for the keys of the place it put the caret before the selection event says so.
+    const inside = positionAt(text.indexOf('select 6') + 1), alias = positionAt(text.lastIndexOf('tray') + 1);
+    assert.equal(await commands['rocketbrain.sql.caretKeys']({ uri: 'file:///q.sql', ...inside }), true);
+    assert.deepEqual(context.at(-1), [SUBQUERY_AT_CARET, true]);
+    assert.equal(await commands['rocketbrain.sql.caretKeys']({ uri: 'file:///q.sql', ...alias }), true);
+    assert.deepEqual(context.at(-1), [SUBQUERY_AT_CARET, false]);
+    assert.ok(!context.some(([name]) => name === INLINE_AT_CARET), 'a subquery alias is not inlined');
+    assert.equal(await commands['rocketbrain.sql.caretKeys']({ uri: 'file:///other.sql', ...inside }), false, 'only the editor in front');
   } finally { refactorings.dispose(); }
 });
