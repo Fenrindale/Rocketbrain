@@ -3526,6 +3526,21 @@ test('Context menus follow the recorded IntelliJ IDEA and DataGrip editor, tab a
     .map(items => row(shown(row(items, 'More Run/Debug').submenu), 'Modify Run Configuration…').command);
   assert.deepEqual(modifies.map(command => command.id), Array(3).fill('rocketbrain.sql.modifyContextConfiguration'));
   assert.deepEqual([when(modifies[0], { editorLangId: 'sql' }), when(modifies[0], { editorLangId: 'sql', 'rocketbrain.profileConsole': true }), when(modifies[1], { resourceLangId: 'json' }), when(modifies[2], {})], [true, false, false, true]);
+  // A directory row of Files has the menu recorded on a directory in DataGrip 2026.3 (_local/qa-0351/observed.md), not the Rocketbrain rows.
+  const directory = shown('view-item-context', { view: 'rocketbrain.dbFiles', viewItem: 'rocketbrain.dbFiles.directory', isWorkspaceTrusted: true });
+  assert.deepEqual(directory.map(title).filter(Boolean), ['Attach Directory to Project…', 'New', 'Cut', 'Copy', 'Copy Path/Reference…', 'Paste', 'Add to Agent Context',
+    'Find Usages', 'Find in Files…', 'Replace in Files…', 'Inspect Code…', 'Rename…', 'Refactor', 'Bookmarks', 'Reformat Code', 'Delete…', 'Exclude from Project',
+    'Open In', 'Local History', 'Git', 'Repair IDE on File', 'Reload from Disk', 'Compare With…', 'Diagrams']);
+  assert.deepEqual(['Find in Files…', 'Replace in Files…', 'Reformat Code', 'Exclude from Project'].map(name => row(directory, name).command.id),
+    ['rocketbrain.project.findInFiles', 'rocketbrain.project.replaceInFiles', 'rocketbrain.db.files.reformatCode', 'rocketbrain.db.projectAnalysis.excludeFolder']);
+  assert.deepEqual(shown(row(directory, 'New').submenu).map(title).filter(Boolean), ['SQL File', 'File', 'Scratch File', 'Directory', 'Markdown File', 'Data Source in Path']);
+  const refactor = shown(row(directory, 'Refactor').submenu);
+  assert.deepEqual(refactor.map(title).filter(Boolean), ['Rename…', 'Inline…', 'Move Directory…', 'Copy Directory…', 'Safe Delete…']);
+  // A row whose recorded key is not the command's own runs it through an alias that shows the key.
+  assert.deepEqual(['Move Directory…', 'Copy Directory…'].map(name => row(refactor, name).command.id.replace(/^rocketbrain\.mainMenu\.key\.(.*)\.[^.]+$/u, '$1')),
+    ['rocketbrain.project.moveSelected', 'rocketbrain.db.files.copyItem']);
+  assert.equal(when(row(refactor, 'Safe Delete…').command, {}), false, 'Safe Delete… is off on a directory, as in the original');
+  assert.equal(when(row(directory, 'Git').command, {}), false);
   const dataSource = shown('view-item-context', { view: 'rocketbrain.databases', viewItem: 'rocketbrain.connectionProfile' });
   assert.equal(title(dataSource[0]), 'Properties');
   assert.equal(dataSource[0].command.id, 'rocketbrain.db.explorer.properties');

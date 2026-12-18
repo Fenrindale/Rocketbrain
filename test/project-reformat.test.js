@@ -10,10 +10,15 @@ const path = require('node:path');
 const test = require('node:test');
 const { buildSync } = require('esbuild');
 const { browserRuntime } = require('./helpers/browser-runtime');
-const { maskPattern, createProjectReformat, createFilesReformat } = require('../src/project-reformat-vscode');
+const { maskPattern, shownPath, createProjectReformat, createFilesReformat } = require('../src/project-reformat-vscode');
 
 const runtime = browserRuntime();
 const workbenchDir = path.join(__dirname, '..', 'desktop', 'workbench');
+
+test('the directory line writes the path with forward slashes and a capital drive letter', () => {
+  assert.equal(shownPath('d:\\work\\src\\chain'), 'D:/work/src/chain');
+  assert.equal(shownPath('/work/src'), '/work/src');
+});
 
 test('a file mask takes names with * and ?, several split by commas, and refuses paths', () => {
   const mask = maskPattern(' *.java, Build?.xml ;');
@@ -55,6 +60,7 @@ function host(root) {
       if (command === 'vscode.executeFormatDocumentProvider') return /[ \t]+\n/u.test(open.text) ? [text => text.replace(/[ \t]+\n/gu, '\n')] : [];
       if (command === 'vscode.executeCodeActionProvider') {
         assert.equal(args[2], 'source.organizeImports');
+        assert.equal(args[3], 1, 'the action is resolved, or the Java support gives no edit');
         if (!open.text.includes('import java.util.List;\n')) return [];
         const edit = new WorkspaceEdit(); edit.set(open.uri, text => text.replace('import java.util.List;\n\n', '')); return [{ title: 'Organize imports', edit }];
       }

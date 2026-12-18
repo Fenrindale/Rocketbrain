@@ -17,6 +17,9 @@ const FILES_ROWS = new Set(['rocketbrain.dbFiles.file', 'rocketbrain.dbFiles.dir
 const localUri = uri => uri?.scheme === 'file' && !uri.authority && !uri.query && !uri.fragment &&
   typeof uri.fsPath === 'string' && path.isAbsolute(uri.fsPath);
 
+// A path as the originals write it in "Reformat Code": forward slashes and a capital drive letter (Code OSS gives a small one).
+const shownPath = file => file.replace(/\\/gu, '/').replace(/^([a-z]):/u, (_, drive) => `${drive.toUpperCase()}:`);
+
 /** A file mask of Reformat Code: names with * and ?, several split by commas or semicolons, as "*.java, *.xml". */
 function maskPattern(text) {
   const parts = String(text ?? '').split(/[,;]/u).map(part => part.trim()).filter(Boolean);
@@ -85,8 +88,9 @@ function createReformat(vscode, { rows, isDisposed, mask: defaultMask, width }) 
   async function organize(document) {
     if (document.languageId !== 'java') return false;
     const kind = vscode.CodeActionKind?.SourceOrganizeImports?.value ?? 'source.organizeImports';
+    // The Java support gives the edit of "Organize imports" only when the action is resolved (installed 0.355.0).
     const actions = await vscode.commands.executeCommand('vscode.executeCodeActionProvider', document.uri,
-      new vscode.Range(0, 0, document.lineCount, 0), kind);
+      new vscode.Range(0, 0, document.lineCount, 0), kind, 1);
     const action = (actions ?? []).find(item => item && !item.disabled && (item.edit || item.command));
     if (action?.edit) return Boolean(await vscode.workspace.applyEdit(action.edit));
     if (action?.command?.command) { await vscode.commands.executeCommand(action.command.command, ...action.command.arguments ?? []); return true; }
@@ -133,7 +137,7 @@ function createReformat(vscode, { rows, isDisposed, mask: defaultMask, width }) 
     if (chosen.length === 1 && chosen[0].directory) {
       const inner = await nested(chosen[0].uri);
       const answer = await ask({ kind: 'reformat', title: 'Reformat Code', width, ok: 'Run',
-        label: `Directory '${chosen[0].uri.fsPath.replace(/\\/gu, '/')}'`, mask: { value: defaultMask },
+        label: `Directory '${shownPath(chosen[0].uri.fsPath)}'`, mask: { value: defaultMask },
         checks: [{ id: 'subdirectories', label: 'Include subdirectories', ...inner ? { checked: true } : { off: true } }, { id: 'imports', label: 'Optimize imports' },
           { id: 'rearrange', label: 'Rearrange entries', off: true }, { id: 'vcs', label: 'Only changes uncommitted to VCS', off: true },
           { id: 'cleanup', label: 'Cleanup code', off: true }] });
@@ -167,4 +171,4 @@ function createReformat(vscode, { rows, isDisposed, mask: defaultMask, width }) 
   return { reformatCode, optimizeImports, filesOf, rows };
 }
 
-module.exports = { MAX_FILES, maskPattern, createProjectReformat, createFilesReformat };
+module.exports = { MAX_FILES, maskPattern, shownPath, createProjectReformat, createFilesReformat };
