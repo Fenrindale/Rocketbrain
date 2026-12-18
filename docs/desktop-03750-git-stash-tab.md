@@ -48,4 +48,13 @@ IntelliJ IDEA 2026.3과 DataGrip 2026.3의 시험 프로젝트에서 보았다. 
 
 ## 설치본 결과
 
-설치본 확인 전.
+Windows 설치본 0.375.0(커밋 276c4fef)을 깨끗한 프로필 s160으로 띄워 시험 저장소 _local/qa-0364/work에서 눌러 보았다.
+
+- Git ▸ Uncommitted Changes ▸ Unstash Changes…가 켜져 있었고, 누르자 Commit 창의 Stash 탭이 열리고 초점이 stash 목록에 갔다. 목록에는 "Try apply"(side)와 "Put aside"(main)가 최근 것부터 있었고 첫 행이 골라져 있었다. 아래 칸에 그 stash의 파일이 프로젝트 이름 아래에 나왔다.
+- 시험 저장소에서 Apply를 누르자 first.sql의 변경이 돌아오고 stash는 남았다. Pop을 누르자 변경이 돌아오고 "Try apply"가 목록에서 빠졌다. 바뀐 파일 위에 다시 Apply를 눌렀을 때는 Git의 오류가 "Apply failed" 알림으로 나왔다.
+- stash 행의 오른쪽 클릭 메뉴는 Pop, Apply, 꺼진 Unstash…, Drop, Clear, 선, Show Diff, Show Diff in a New Tab이었다. stash 파일을 두 번 누르자 stash를 만든 커밋 옆에 비교가 열렸다.
+- stash를 모두 치우자 창 머리가 탭 없이 "Commit"으로 돌아갔다. stash를 되돌리자 Commit과 Stash 탭이 다시 나왔다.
+- Database 모드에서 Ctrl+K를 누르자 Database Explorer 자리에 같은 Commit 창이 열렸다. Git ▸ Current File ▸ Commit File…은 바뀌지 않은 파일에서 꺼져 있고, 바뀐 파일에서 켜져 그 파일만 체크한 Commit 창을 열었다("1 modified").
+- 빈 Commit을 누른 뒤 생긴 빨간 줄은 Commit File…로 파일이 체크되어도 남았다. 원본에서는 체크를 바꾸면 줄이 사라지는 것만 보았고, Commit File…로 열 때는 보지 못해 그대로 두었다.
+- 메뉴를 하나씩 눌러 센 결과는 지난 버전과 같았다.
+- 주 메뉴의 켜진 행은 Java 422개(꺼짐 104), Database 255개(꺼짐 64)다. 두 모드를 합친 켜진 행은 673개로, 원본 메뉴 행 841개의 80.0%다.
