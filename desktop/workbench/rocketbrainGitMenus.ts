@@ -1,5 +1,5 @@
 import { confirmGitRemove, gitShortId, showGitAsk, showGitChangelist, showGitConfirm, showGitDefineRemote, showGitMessage, showGitNewBranch, showGitPatch,
-	showGitPush, showGitRebase, showGitRemotes, showGitRenameBranch, showGitReset, showGitResetHead, showGitRun, showGitStash, showGitUpdate, showGitWorktree } from './rocketbrainGitDialogs.js';
+	showGitPush, showGitRebase, showGitRemotes, showGitRenameBranch, showGitReset, showGitRebaseRun, showGitResetHead, showGitRun, showGitStash, showGitUpdate, showGitWorktree } from './rocketbrainGitDialogs.js';
 import type { GitDialogHost, GitFile, GitPushInfo, GitRebaseRow, GitRemote } from './rocketbrainGitDialogs.js';
 import type { RecordedMenuEntry } from './rocketbrainToolWindowLayouts.js';
 
@@ -299,6 +299,14 @@ export function createGitActions(host: GitWindowHost, place: GitPlace) {
 		const result = await act<GitStopped & { nothing: boolean }>('mergeWith', { name: choice.branch, options: choice.options, message: choice.message }, 'Merge failed');
 		if (gitStaging(choice.options)) went(result, 'Merge stopped'); else merged(result, choice.branch);
 	};
+	const rebaseDialog = async () => {
+		const { refs } = repo(), into = current();
+		const choice = await showGitRebaseRun(host, { branches: [...refs.local.map(item => item.name), ...refs.remote.map(item => item.name), ...refs.tags.map(item => item.name)],
+			options: { title: 'Add Rebase Options', rows: gitRebaseOptions, apart: gitRebaseApart } });
+		if (!choice) return;
+		const result = await act<GitStopped>('rebaseWith', choice, 'Rebase failed');
+		if (went(result, 'Rebase stopped')) host.notify('info', `Rebased ${choice.branch ?? into} on ${choice.onto ?? choice.upstream ?? 'its first commit'}`);
+	};
 	const resetHead = async () => {
 		const { root, refs } = repo(), choice = await showGitResetHead(host, { roots: [root], root, branch: refs.branch ?? 'HEAD' });
 		if (choice) await act('reset', { id: choice.commit, mode: choice.mode }, 'Reset failed');
@@ -310,7 +318,7 @@ export function createGitActions(host: GitWindowHost, place: GitPlace) {
 		if (result && !result.stashed) host.notify('info', 'There are no local changes to stash');
 	};
 	return { abort, checkout, cherryPick, commitMenu, copyRevision, current, deletable, fetch, fileDiff, fileMenu, local, newBranch, newTag, proceed, push, refMenu, refsMenu, remotes, remoteGroupMenu, remoteMenu, remove, rename, reword,
-		pullDialog, mergeDialog, resetHead, stashDialog,
+		pullDialog, mergeDialog, rebaseDialog, resetHead, stashDialog,
 		take, updatable, update, updateProject, worktree, checkoutRevision: async () => {
 			const text = await showGitAsk(host, { title: 'Checkout', caption: 'Enter reference (branch, tag) name or commit hash:', width: 326 }); if (!text) return;
 			const { refs } = repo(); await checkout(refs.local.some(item => item.name === text) ? 'local' : refs.remote.some(item => item.name === text) ? 'remote' : refs.tags.some(item => item.name === text) ? 'tag' : 'commit', text);
@@ -329,5 +337,12 @@ export const gitMergeOptions = [{ flag: '--no-ff', text: 'Always make a merge co
 	{ flag: '--allow-unrelated-histories', text: 'Merge histories that share no commit' }] as const;
 const gitStaging = (options: readonly string[]) => options.includes('--squash') || options.includes('--no-commit');
 export const gitMergeApart = [['--no-ff', '--ff-only'], ['--no-ff', '--squash'], ['-m', '--no-commit']] as const;
+// "branch" and --onto add fields instead of tags. --interactive has no action here yet and stays off.
+export const gitRebaseOptions = [{ id: 'branch', flag: '', text: 'Rebase a branch other than the current one', field: true },
+	{ flag: '--onto', text: 'Move the commits onto another base', field: true }, { flag: '--rebase-merges', text: 'Keep the merge commits' },
+	{ flag: '--keep-empty', text: 'Keep the commits that change nothing' }, { flag: '--root', text: 'Rebase every commit of the branch' }, '-',
+	{ flag: '--interactive', text: 'Choose what happens to each commit', off: true }, { flag: '--update-refs', text: 'Move the branches that point at the rebased commits' },
+	{ flag: '--autosquash', text: 'Fold the fixup and squash commits into their targets' }, { flag: '--no-autosquash', text: 'Leave fixup and squash commits as they are' }] as const;
+export const gitRebaseApart = [['--autosquash', '--no-autosquash']] as const;
 export const gitPublished = (refs: GitRefs, id: string) => refs.remote.some(item => gitProtected(item.name) && item.commit === id);
 // END ROCKETBRAIN GIT MENUS

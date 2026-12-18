@@ -8597,7 +8597,7 @@ test('A Git project shows the Git menu recorded in IntelliJ IDEA and DataGrip, w
     const git = registry.getMenuItems('main').find(item => item.submenu?.id === 'RocketbrainGitMenu');
     assert.ok(git, `${mode} shows Git in a Git project`);
     const hosting = mode === 'intellij' ? ['GitLab >', 'GitHub >'] : [];
-    assert.deepEqual(rows('RocketbrainGitMenu'), ['Commit…', 'Push…', 'Update Project...', 'Pull…', 'Fetch', '-', 'Merge…', 'Rebase… (off)', '-',
+    assert.deepEqual(rows('RocketbrainGitMenu'), ['Commit…', 'Push…', 'Update Project...', 'Pull…', 'Fetch', '-', 'Merge…', 'Rebase…', '-',
       'Branches…', 'New Branch…', 'New Tag…', 'Reset HEAD…', '-', 'New Worktree…', 'Worktrees… (off)', '-',
       'Show Git Log', 'Patch >', 'Uncommitted Changes >', 'Current File >', '-', ...hosting, 'Manage Remotes…', 'Clone…', '-', 'VCS Operations Popup…']);
     const items = registry.getMenuItems('RocketbrainGitMenu'), row = text => items.find(item => title(item) === text);
@@ -8615,7 +8615,7 @@ test('A Git project shows the Git menu recorded in IntelliJ IDEA and DataGrip, w
       ['VCS Operations Popup…', 'rocketbrain.desktop.vcsOperationsPopup']]) runs(text, id);
     // The rows of the Git window run its own actions, as its toolbar and the Ctrl+T and Ctrl+Shift+K keys do.
     for (const [text, task] of [['Push…', 'push'], ['Update Project...', 'update'], ['Fetch', 'fetch'], ['Branches…', 'branches'], ['New Branch…', 'newBranch'],
-      ['New Worktree…', 'worktree'], ['Manage Remotes…', 'remotes'], ['Pull…', 'pull'], ['Merge…', 'merge'], ['Reset HEAD…', 'resetHead'], ['Stash Changes…', 'stash']]) {
+      ['New Worktree…', 'worktree'], ['Manage Remotes…', 'remotes'], ['Pull…', 'pull'], ['Merge…', 'merge'], ['Rebase…', 'rebase'], ['Reset HEAD…', 'resetHead'], ['Stash Changes…', 'stash']]) {
       const before = workbench.events.length;
       await workbench.commands.executeCommand((row(text) ?? registry.getMenuItems(row('Uncommitted Changes').submenu).find(item => title(item) === text)).command.id);
       assert.deepEqual(workbench.events.slice(before).find(event => event[0] === 'command' && event[1] === 'rocketbrain.desktop.git'), ['command', 'rocketbrain.desktop.git', task], text);

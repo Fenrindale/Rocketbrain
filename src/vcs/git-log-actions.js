@@ -15,6 +15,7 @@ const PULL = Object.freeze({ options: ['--rebase', '--ff-only', '--no-ff', '--sq
   apart: [['--rebase', '--ff-only'], ['--rebase', '--no-ff'], ['--rebase', '--squash'], ['--rebase', '--no-commit'], ['--no-ff', '--ff-only'], ['--no-ff', '--squash']] });
 const MERGE = Object.freeze({ options: ['--no-ff', '--ff-only', '--squash', '-m', '--no-commit', '--no-verify', '--allow-unrelated-histories'],
   apart: [['--no-ff', '--ff-only'], ['--no-ff', '--squash'], ['-m', '--no-commit']] });
+const REBASE = Object.freeze({ options: ['--rebase-merges', '--keep-empty', '--root', '--update-refs', '--autosquash', '--no-autosquash'], apart: [['--autosquash', '--no-autosquash']] });
 
 class GitFailure extends Error {
   constructor(message, details = {}) { super(message); this.name = 'GitFailure'; Object.assign(this, details); }
@@ -263,6 +264,15 @@ function createActions({ report = () => {}, timeout = 10 * 60 * 1000 } = {}) {
       const before = await commitOf(root, 'HEAD');
       const result = await stopping(root, ['merge', ...flags.filter(flag => flag !== '-m'), ...(flags.includes('-m') ? ['-m', text] : ['--no-edit']), name]);
       return { ...result, name, branch: await currentBranch(root), nothing: result.ok && before === await commitOf(root, 'HEAD') };
+    },
+    // Rebase… of the Git menu. --root takes no base; --onto moves the commits after the base onto another one.
+    async rebaseWith(root, { upstream, onto, branch, options = [] }) {
+      const flags = chosenOptions(options, REBASE), whole = flags.includes('--root');
+      if (!whole) await commitOf(root, upstream);
+      if (onto !== undefined) await commitOf(root, onto);
+      const args = ['rebase', ...flags, ...(onto !== undefined ? ['--onto', onto] : []), ...(whole ? [] : [upstream]), ...(branch !== undefined ? [await branchName(root, branch)] : [])];
+      const result = await stopping(root, args);
+      return { ...result, branch: branch ?? await currentBranch(root) };
     },
     // Stash Changes… of the Git menu. stashed is false when there was nothing to stash.
     async stash(root, { message = '', keepIndex = false, untracked = false }) {

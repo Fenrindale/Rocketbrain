@@ -237,3 +237,18 @@ test('the Pull…, Merge… and Stash Changes… actions take only known options
   assert.deepEqual(await actions.stash(root, {}), { stashed: false });
   assert.equal(git('stash', 'list'), 'stash@{0}: On main: Squashed side');
 });
+
+test('the Rebase… action takes known options, a base or --root, and --onto', async t => {
+  const item = await repository(t), { root, git, commit } = item, actions = createActions();
+  const first = await commit('One', { 'a.txt': '1\n' });
+  const second = await commit('Two', { 'a.txt': '2\n' });
+  git('checkout', '-q', '-b', 'side', first); await commit('Side', { 'b.txt': 'b\n' }); git('checkout', '-q', 'main');
+  await assert.rejects(actions.rebaseWith(root, { upstream: 'main', options: ['--interactive'] }), /Unknown option/);
+  await assert.rejects(actions.rebaseWith(root, { upstream: 'main', options: ['--autosquash', '--no-autosquash'] }), /--autosquash does not go with --no-autosquash/);
+  await assert.rejects(actions.rebaseWith(root, { upstream: 'nowhere', options: [] }), /Can't find nowhere/);
+  const result = await actions.rebaseWith(root, { upstream: 'main', branch: 'side', options: ['--keep-empty'] });
+  assert.deepEqual([result.ok, result.branch, git('rev-parse', 'side^'), git('rev-parse', 'main')], [true, 'side', second, second]);
+  // --onto moves the commits after the old base: Side alone goes onto One.
+  await actions.rebaseWith(root, { upstream: 'main', onto: first, branch: 'side', options: [] });
+  assert.equal(git('rev-parse', 'side^'), first);
+});

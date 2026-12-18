@@ -306,6 +306,29 @@ test('Pull…, Merge…, Reset HEAD… and Stash Changes… of the Git menu run 
   assert.equal(git('status', '--porcelain'), '');
 });
 
+test('Rebase… of the Git menu adds fields for another branch and --onto, and rebases with the options chosen', { skip: runtime.skip, timeout: 180000 }, async t => {
+  const item = await project(t), { git } = item, { page, texts, until, noted } = await open(t, item);
+  const popup = () => page.click('.rb-gitd-run-options'), option = id => page.locator(`.rb-gitd-popup-row[data-flag="${id}"]`);
+  const state = () => page.evaluate(() => ({ width: document.querySelector('.rb-gitd').offsetWidth, fields: [...document.querySelectorAll('.rb-gitd-run')].map(row => [...row.querySelectorAll('input')].filter(node => node.getClientRects().length).map(node => node.placeholder + (node.disabled ? ' (off)' : ''))),
+    tags: [...document.querySelectorAll('.rb-gitd-tag')].map(node => node.textContent), off: [...document.querySelectorAll('.rb-gitd-popup-row:disabled')].map(node => node.dataset.flag), ok: !document.querySelector('.rb-gitd .rb-dialog-primary').disabled }));
+  await page.evaluate('void window.shown.actions.rebaseDialog()'); await page.waitForSelector('.rb-gitd-run');
+  assert.deepEqual([await texts('.rb-gitd .rb-dialog-title'), await texts('.rb-gitd-run-command'), await state()], [['Rebase'], ['git rebase'], { width: 495, fields: [['branch or hash'], []], tags: [], off: [], ok: false }]);
+  await popup();
+  assert.deepEqual(await page.$$eval('.rb-gitd-popup-row', list => list.map(node => node.dataset.flag)), ['branch', '--onto', '--rebase-merges', '--keep-empty', '--root', '--interactive', '--update-refs', '--autosquash', '--no-autosquash']);
+  // --root needs no base; --autosquash turns --no-autosquash off; the other branch is a field, not a tag.
+  await option('--root').click(); assert.deepEqual(await state(), { width: 495, fields: [['branch or hash (off)'], []], tags: ['--root'], off: ['--interactive'], ok: true });
+  await option('--root').click(); await option('--autosquash').click(); await option('branch').click();
+  assert.deepEqual(await state(), { width: 565, fields: [['branch or hash', 'source branch'], []], tags: ['--autosquash'], off: ['--interactive', '--no-autosquash'], ok: false });
+  await option('--onto').click();
+  assert.deepEqual((await state()).fields, [['new base (branch or hash)'], ['old base (branch or hash)', 'source branch']]);
+  assert.equal((await state()).width, 630);
+  await option('--onto').click(); await page.keyboard.press('Escape'); await until(() => !document.querySelector('.rb-gitd-popup'));
+  await page.fill('.rb-gitd [aria-label="Base"]', 'main'); await page.fill('.rb-gitd [aria-label="Source branch"]', 'feature/login');
+  await page.click('.rb-gitd .rb-dialog-primary'); await noted('Rebased feature/login on main');
+  assert.equal(git('rev-parse', 'feature/login^'), git('rev-parse', 'main'));
+  assert.equal(git('log', '-1', '--format=%s', 'feature/login'), 'Login page');
+});
+
 test('Pull… of a repository without remotes shows None and waits for a branch', { skip: runtime.skip, timeout: 120000 }, async t => {
   const item = await repository(t); await item.commit('First files', { 'a.txt': 'a\n' });
   const { page, texts } = await open(t, item);
