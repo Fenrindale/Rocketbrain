@@ -572,6 +572,8 @@ const newBindings = [
   ['ctrl+k', 'git.commit', versionControl + ' && rocketbrain.workspaceMode == datagrip'],
   ['ctrl+t', 'rocketbrain.desktop.git', versionControl, 'update'],
   ['ctrl+shift+k', 'rocketbrain.desktop.git', versionControl, 'push'],
+  // Add of Git ▸ Current File for the file of the editor (docs/desktop-03720-git-add-ignore.md); in a diff editor the key accepts the right side.
+  ['ctrl+alt+a', 'rocketbrain.desktop.git', editor + ' && !isInDiffEditor && isWorkspaceTrusted && gitOpenRepositoryCount > 0 && (rocketbrain.git.fileUntracked || rocketbrain.git.fileAdded)', 'addFile'],
   // In an editor the key is Inline; the Git window answers it itself for the selected commit.
   ['ctrl+alt+n', 'rocketbrain.desktop.git', versionControl + ' && sideBarFocus && !inputFocus', 'newBranch'],
   ['ctrl+alt+z', 'git.clean', editor + ' && isWorkspaceTrusted && gitOpenRepositoryCount > 0 && resourceScheme == file'],

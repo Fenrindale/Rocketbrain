@@ -61,6 +61,16 @@ function createActions({ report = () => {}, timeout = 10 * 60 * 1000 } = {}) {
     });
   }
   const read = (root, args, options) => git(root, args, { ...options, quiet: true }).then(result => result.out.trim());
+  // Files given from the root of the repository, with forward slashes, that stay inside it.
+  const rootPaths = (root, paths) => {
+    if (!Array.isArray(paths) || !paths.length || paths.length > 1000) throw new GitFailure('No files were given.');
+    return paths.map(item => {
+      if (typeof item !== 'string' || !item || item.includes('\0') || path.isAbsolute(item)) throw new GitFailure('A file is not inside the repository.');
+      const relative = path.relative(root, path.resolve(root, item));
+      if (!relative || relative === '..' || relative.startsWith('..' + path.sep) || path.isAbsolute(relative)) throw new GitFailure('A file is not inside the repository.');
+      return relative.split(path.sep).join('/');
+    });
+  };
 
   async function branchName(root, name) {
     if (typeof name !== 'string' || !name || name.startsWith('-') || name.length > 250) throw new GitFailure('Invalid branch name');
@@ -282,6 +292,23 @@ function createActions({ report = () => {}, timeout = 10 * 60 * 1000 } = {}) {
       const before = await top();
       await git(root, ['stash', 'push', ...(keepIndex === true ? ['--keep-index'] : []), ...(untracked === true ? ['--include-untracked'] : []), ...(text ? ['-m', text] : [])]);
       return { stashed: before !== await top() };
+    },
+    // Git ▸ Add and Add to .gitignore of a file (docs/desktop-03720-git-add-ignore.md). Paths are the files' from the root.
+    async add(root, { paths }) {
+      const files = rootPaths(root, paths);
+      await git(root, ['add', '--', ...files]);
+      return { count: files.length };
+    },
+    // One line with the file from the root and a leading slash, at the end of the .gitignore of the root or of .git/info/exclude,
+    // as IntelliJ IDEA 2026.3 wrote it. Signs a pattern would read are escaped (a Rocketbrain decision; a plain name was observed).
+    async ignore(root, { path: file, exclude = false }) {
+      const [relative] = rootPaths(root, [file]);
+      const target = exclude === true ? path.resolve(root, await read(root, ['rev-parse', '--git-path', 'info/exclude'])) : path.join(root, '.gitignore');
+      const before = await fs.readFile(target, 'utf8').catch(error => { if (error.code === 'ENOENT') return ''; throw error; });
+      const line = '/' + relative.replace(/[\\*?[\]]/g, '\\$&').replace(/ $/, '\\ ');
+      await fs.mkdir(path.dirname(target), { recursive: true });
+      await fs.appendFile(target, (before && !before.endsWith('\n') ? '\n' : '') + line + '\n');
+      return { file: target };
     },
     async fetch(root) {
       const remotes = (await read(root, ['remote'])).split(/\r?\n/).filter(Boolean);

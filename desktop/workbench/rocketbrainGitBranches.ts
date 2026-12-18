@@ -94,7 +94,12 @@ export async function showGitCompareBranch(host: GitWindowHost, window: GitWindo
 	tree.node.addEventListener('click', event => { const key = (event.target as HTMLElement).closest<HTMLElement>('.rb-gitw-row')?.dataset.key, row = tree.rows().find(item => item.key === key); if (!row) return; if (row.rows) { if (!(event.target as HTMLElement).matches('.rb-gitw-twisty')) tree.toggle(row); } else compare(row); });
 	const draw = () => {
 		const repo = window.repo(); if (!repo) return; const query = search.value.trim(); if (query) for (const key of ['local', 'remote', 'tags']) closed.delete(key);
-		tree.show(gitBranchRows(repo, { folders: true, tags: true, query, recent: !query })); const first = tree.rows().find(item => !item.rows); if (first) tree.select(first.key);
+		// No HEAD (Current Branch) row here, and Recent without the current branch: the original started with Recent, its first branch
+		// chosen (found in the installed 0.370.0).
+		const current = repo.refs.local.find(item => item.current)?.name;
+		const rows = gitBranchRows(repo, { folders: true, tags: true, query, recent: !query }).filter(row => row.key !== 'head')
+			.map(row => row.key === 'recent' && row.rows ? { ...row, rows: row.rows.filter(item => item.key !== `recent|local:${current}`) } : row).filter(row => row.key !== 'recent' || row.rows?.length);
+		tree.show(rows); const first = tree.rows().find(item => !item.rows); if (first) tree.select(first.key);
 	};
 	// The settings of this popup were not recorded, so the button stays off.
 	const gear = gitButton(document, 'gear', 'Settings', () => undefined); gear.disabled = true;
@@ -181,6 +186,9 @@ export function connectGit(workbench: GitWorkbench) {
 		remotes: () => window().actions.remotes(), pull: () => window().actions.pullDialog(), merge: () => window().actions.mergeDialog(), rebase: () => window().actions.rebaseDialog(), resetHead: () => window().actions.resetHead(),
 		stash: () => window().actions.stashDialog(), fileHistory: async tab => { const file = current(tab); if (file) { await focus(); window().showHistory({ file, id: null }); } },
 		fileDiff: tab => { const file = current(tab); if (file) window().actions.currentFileDiff(file); },
+		addFile: tab => { const file = current(tab); return file ? window().actions.addFile(file) : undefined; },
+		ignoreFile: async tab => { const file = current(tab), written = file && await window().actions.ignoreFile(file, false); if (written) await workbench.run('vscode.open', URI.file(written)); },
+		excludeFile: async tab => { const file = current(tab), written = file && await window().actions.ignoreFile(file, true); if (written) await workbench.run('vscode.open', URI.file(written)); },
 		compareRevision: tab => { const file = current(tab); return file ? showGitFileRevisions(host, window(), file) : undefined; }, compareBranch: tab => { const file = current(tab); return file ? showGitCompareBranch(host, window(), file) : undefined; }, worktree: () => { const { actions } = window(); return actions.worktree(actions.current()); }, checkoutRevision: () => window().actions.checkoutRevision(),
 		show: async target => { if (target) await window().showCommit(target as { commit: string }); else window().focus(); }, history: async file => { await focus(); window().showHistory({ file: String(file), id: null }); }, tab: name => window().tab(name as 'next'),
 	};

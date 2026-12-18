@@ -1191,6 +1191,10 @@ test('shared desktop shortcuts preserve exact selections, viewport arguments and
   assert.match(pick('ctrl+f12', 'rocketbrain.sql.fileStructure')[2], /editorTextFocus.*editorLangId == sql.*datagrip/);
   assert.match(pick('ctrl+shift+7', 'rocketbrain.bookmarks.toggle7')[2], /editorTextFocus/);
   assert.match(pick('ctrl+shift+k', 'rocketbrain.desktop.git')[2], /isWorkspaceTrusted.*gitOpenRepositoryCount/);
+  // Add of Git ▸ Current File for an untracked or added file; a diff editor keeps the key for its right side.
+  const add = pick('ctrl+alt+a', 'rocketbrain.desktop.git');
+  assert.match(add[2], /!isInDiffEditor.*gitOpenRepositoryCount.*rocketbrain\.git\.fileUntracked \|\| rocketbrain\.git\.fileAdded/);
+  assert.equal(JSON.parse(add[3]), 'addFile');
 });
 
 test('a focused terminal hands the IDE the keys the original terminals hand it, per mode, and keeps the rest for the shell', () => {

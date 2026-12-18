@@ -13,6 +13,12 @@ const remotesKey = 'rocketbrain.git.remotes';
 const trackedKey = 'rocketbrain.git.fileTracked';
 // The Git rows of the editor tab menu follow the file of the tab they are opened on: the tabs whose file Git tracks.
 const tabsKey = 'rocketbrain.git.trackedTabs';
+// Add and Add to .gitignore follow whether Git does not track the file of the editor yet, or has it added but not committed
+// (docs/desktop-03720-git-add-ignore.md).
+const untrackedKey = 'rocketbrain.git.fileUntracked';
+const addedKey = 'rocketbrain.git.fileAdded';
+// Git's status numbers of the Git extension: added to the index, untracked, and added with --intent-to-add.
+const INDEX_ADDED = 1, UNTRACKED = 7, INTENT_TO_ADD = 9;
 // The Git rows of the Project and Files tool windows follow the row they are opened on: the workbench gets the roots of the
 // repositories and the files Git does not track, and marks the row the tree moves its focus to (docs/desktop-03710-git-tree-menus.md).
 const filesCommandId = 'rocketbrain.desktop.gitFiles';
@@ -23,6 +29,7 @@ function registerDesktopGitWidget(vscode, { above = repositoryAbove } = {}) {
   let disposed = false;
   let remotes = false;
   let tracked = false;
+  let fileState;
   let trackedTabs;
   let gitFiles;
   let apiWithListeners;
@@ -106,21 +113,30 @@ function registerDesktopGitWidget(vscode, { above = repositoryAbove } = {}) {
 
       const folders = vscode.workspace.workspaceFolders || [];
       const editor = vscode.window.activeTextEditor?.document?.uri;
-      // A file Git tracks lies in a repository and is not among its untracked files, which Git lists among the changes
-      // with the status 7 (or apart, by a setting of Git).
-      const isTracked = uri => {
-        if (uri?.scheme !== 'file') return false;
+      // A file of a repository is untracked when Git lists it with the status 7 (among the changes, or apart by a setting of Git),
+      // added when it is in the index as new but in no commit yet, and tracked otherwise.
+      const untrackedOf = repository => [...(repository.state?.untrackedChanges || []), ...(repository.state?.workingTreeChanges || []).filter(change => change.status === UNTRACKED)];
+      const addedOf = repository => [...(repository.state?.indexChanges || []).filter(change => change.status === INDEX_ADDED),
+        ...(repository.state?.workingTreeChanges || []).filter(change => change.status === INTENT_TO_ADD)];
+      const stateOf = uri => {
+        if (uri?.scheme !== 'file') return undefined;
         const owner = [...(api.repositories || [])]
           .filter(item => item.rootUri?.scheme === 'file' && inside(item.rootUri.fsPath, uri.fsPath))
           .sort((left, right) => right.rootUri.fsPath.length - left.rootUri.fsPath.length)[0];
         const same = change => typeof change?.uri?.fsPath === 'string' && path.relative(change.uri.fsPath, uri.fsPath) === '';
-        return !!owner && ![...(owner.state?.untrackedChanges || []), ...(owner.state?.workingTreeChanges || []).filter(change => change.status === 7)].some(same);
+        return !owner ? undefined : untrackedOf(owner).some(same) ? 'untracked' : addedOf(owner).some(same) ? 'added' : 'tracked';
       };
-      const known = isTracked(editor);
+      const isTracked = uri => stateOf(uri) === 'tracked';
+      const editorState = stateOf(editor), known = editorState === 'tracked';
+      if (editorState !== fileState) {
+        for (const [key, value] of [[untrackedKey, 'untracked'], [addedKey, 'added']]) {
+          if ((fileState === value) !== (editorState === value)) Promise.resolve(vscode.commands.executeCommand('setContext', key, editorState === value)).catch(() => {});
+        }
+        fileState = editorState;
+      }
       const repositories = [...(api.repositories || [])].filter(item => item.rootUri?.scheme === 'file');
-      const files = { roots: repositories.map(item => item.rootUri.toString()), untracked: [...new Set(repositories.flatMap(item =>
-        [...(item.state?.untrackedChanges || []), ...(item.state?.workingTreeChanges || []).filter(change => change.status === 7)])
-        .map(change => change?.uri).filter(uri => uri?.scheme === 'file').map(uri => uri.toString()))].slice(0, FILES_LIMIT) };
+      const uris = changes => [...new Set(changes.map(change => change?.uri).filter(uri => uri?.scheme === 'file').map(uri => uri.toString()))].slice(0, FILES_LIMIT);
+      const files = { roots: repositories.map(item => item.rootUri.toString()), untracked: uris(repositories.flatMap(untrackedOf)), added: uris(repositories.flatMap(addedOf)) };
       const filesText = JSON.stringify(files);
       if (filesText !== gitFiles) {
         gitFiles = filesText;
@@ -186,4 +202,4 @@ function registerDesktopGitWidget(vscode, { above = repositoryAbove } = {}) {
   };
 }
 
-module.exports = { registerDesktopGitWidget, commandId, refreshCommandId, remotesKey, trackedKey, tabsKey, filesCommandId };
+module.exports = { registerDesktopGitWidget, commandId, refreshCommandId, remotesKey, trackedKey, tabsKey, filesCommandId, untrackedKey, addedKey };

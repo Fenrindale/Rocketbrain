@@ -321,7 +321,11 @@ export function createGitActions(host: GitWindowHost, place: GitPlace) {
 	// Revision… and Compare with Branch or Tag… give another revision (docs/desktop-03700-git-compare-file.md).
 	const currentFileDiff = (path: string, left = 'HEAD') => void ask('diff', { file: { status: 'M', path }, left, local: true, title: path.split('/').at(-1) })
 		.catch(error => host.notify('error', 'The file could not be compared', error.message));
-	return { abort, checkout, cherryPick, commitMenu, copyRevision, current, deletable, fetch, fileDiff, fileMenu, local, newBranch, newTag, proceed, push, refMenu, refsMenu, remotes, remoteGroupMenu, remoteMenu, remove, rename, reword,
+	// Git ▸ Add and Add to .gitignore of one file (docs/desktop-03720-git-add-ignore.md): no dialog, as in IntelliJ IDEA 2026.3.
+	// Add to .gitignore gives the file it wrote, which the original opened.
+	const addFile = (path: string) => act('add', { paths: [path] }, 'The file could not be added to Git');
+	const ignoreFile = async (path: string, exclude: boolean) => (await act<{ file?: string }>('ignore', { path, exclude }, 'The file could not be ignored'))?.file;
+	return { abort, addFile, ignoreFile, checkout, cherryPick, commitMenu, copyRevision, current, deletable, fetch, fileDiff, fileMenu, local, newBranch, newTag, proceed, push, refMenu, refsMenu, remotes, remoteGroupMenu, remoteMenu, remove, rename, reword,
 		pullDialog, mergeDialog, rebaseDialog, resetHead, stashDialog, currentFileDiff,
 		take, updatable, update, updateProject, worktree, checkoutRevision: async () => {
 			const text = await showGitAsk(host, { title: 'Checkout', caption: 'Enter reference (branch, tag) name or commit hash:', width: 326 }); if (!text) return;

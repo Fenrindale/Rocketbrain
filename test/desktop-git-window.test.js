@@ -367,8 +367,11 @@ test('Compare with Revision… and Compare with Branch or Tag… compare the fil
   assert.match(diffs()[0][1], new RegExp(`App\\.java@${first}$`)); assert.equal(diffs()[0][3], 'App.java');
   assert.equal(await page.$$eval('[aria-label="File Revisions"]', list => list.length), 0, 'the popup closes');
   // Select Branch to Compare (350x400): Recent with feature/login chosen, then Local, Remote and Tags; Escape closes it.
+  // No HEAD (Current Branch) row, unlike the Git window (found in the installed 0.370.0).
   await page.evaluate("window.compareBranch('src/App.java')");
   await until(() => document.querySelector('[aria-label="Select Branch to Compare"] .rb-gitw-row[aria-selected=true]'));
+  assert.deepEqual(await texts('[aria-label="Select Branch to Compare"] .rb-gitw-row[aria-level="1"] .rb-gitw-text'), ['Recent', 'Local', 'Remote', 'Tags']);
+  assert.equal(await page.$eval('[aria-label="Select Branch to Compare"] .rb-gitw-row[aria-selected=true]', node => node.dataset.key), 'recent|local:feature/login');
   assert.deepEqual((await page.$eval('[aria-label="Select Branch to Compare"]', node => [node.offsetWidth, node.offsetHeight])), [350, 400]);
   assert.equal(await page.$eval('[aria-label="Select Branch to Compare"] .rb-gitw-search', node => node.placeholder), 'Search for branches and tags');
   assert.equal(await page.$eval('[aria-label="Select Branch to Compare"] [aria-label=Settings]', node => node.disabled), true);
@@ -379,6 +382,22 @@ test('Compare with Revision… and Compare with Branch or Tag… compare the fil
   await page.keyboard.type('login'); await page.keyboard.press('Enter');
   for (let tries = 0; tries < 40 && diffs().length < 2; tries++) await page.waitForTimeout(100);
   assert.match(diffs()[1][1], /App\.java@feature\/login$/);
+});
+
+test('Add puts a new file in the index, and Add to .gitignore writes one line and gives the file it wrote', { skip: runtime.skip, timeout: 120000 }, async t => {
+  const item = await project(t), { page } = await open(t, item);
+  fs.writeFileSync(path.join(item.root, 'src', 'New.java'), 'class New {}\n'); fs.writeFileSync(path.join(item.root, 'src', 'Draft[1].java'), 'class Draft {}\n');
+  await page.evaluate("window.shown.actions.addFile('src/New.java')");
+  assert.match(item.git('status', '--porcelain', '--', 'src/New.java'), /^A {2}src\/New\.java/);
+  // IntelliJ IDEA 2026.3 wrote "/src/demo/Flow3.java" at the end of .git/info/exclude; a sign a pattern reads is escaped.
+  const exclude = path.join(item.root, '.git', 'info', 'exclude'), before = fs.existsSync(exclude) ? fs.readFileSync(exclude, 'utf8') : '';
+  const written = await page.evaluate("window.shown.actions.ignoreFile('src/Draft[1].java', true)");
+  assert.equal(path.resolve(written), path.resolve(exclude));
+  assert.equal(fs.readFileSync(exclude, 'utf8'), before + (before && !before.endsWith('\n') ? '\n' : '') + '/src/Draft\\[1\\].java\n');
+  assert.equal(item.git('status', '--porcelain', '--', 'src/Draft[1].java').trim(), '', 'Git ignores the file now');
+  const gitignore = await page.evaluate("window.shown.actions.ignoreFile('web/index.html', false)");
+  assert.equal(fs.readFileSync(gitignore, 'utf8'), '/web/index.html\n');
+  assert.equal(await page.evaluate("window.shown.actions.ignoreFile('../outside.txt', false).then(String)"), 'undefined', 'a file outside the repository is refused');
 });
 
 test('Pull… of a repository without remotes shows None and waits for a branch', { skip: runtime.skip, timeout: 120000 }, async t => {
