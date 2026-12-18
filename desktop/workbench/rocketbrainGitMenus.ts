@@ -1,5 +1,5 @@
 import { confirmGitRemove, gitShortId, showGitAsk, showGitChangelist, showGitConfirm, showGitDefineRemote, showGitMessage, showGitNewBranch, showGitPatch,
-	showGitPush, showGitRebase, showGitRemotes, showGitRenameBranch, showGitReset, showGitUpdate, showGitWorktree } from './rocketbrainGitDialogs.js';
+	showGitPush, showGitRebase, showGitRemotes, showGitRenameBranch, showGitReset, showGitResetHead, showGitRun, showGitStash, showGitUpdate, showGitWorktree } from './rocketbrainGitDialogs.js';
 import type { GitDialogHost, GitFile, GitPushInfo, GitRebaseRow, GitRemote } from './rocketbrainGitDialogs.js';
 import type { RecordedMenuEntry } from './rocketbrainToolWindowLayouts.js';
 
@@ -98,10 +98,10 @@ export function createGitActions(host: GitWindowHost, place: GitPlace) {
 			}
 		}
 	};
-	const merge = async (name: string) => {
-		const result = await act<GitStopped & { nothing: boolean }>('merge', { name }, 'Merge failed');
+	const merge = (name: string) => act<GitStopped & { nothing: boolean }>('merge', { name }, 'Merge failed').then(result => merged(result, name));
+	const merged = (result: (GitStopped & { nothing: boolean }) | undefined, name: string) => {
 		if (!went(result, 'Merge stopped')) return;
-		if ((result as { nothing?: boolean }).nothing) { host.notify('info', 'Already up-to-date'); return; }
+		if (result!.nothing) { host.notify('info', 'Already up-to-date'); return; }
 		const local = repo().refs.local.some(item => item.name === name && !item.current);
 		host.notify('info', `Merged ${name} to ${current()}`, undefined, local ? [{ title: `Delete ${name}`, run: () => void remove([{ kind: 'local', name }]) }] : []);
 	};
@@ -277,12 +277,57 @@ export function createGitActions(host: GitWindowHost, place: GitPlace) {
 			row('History Up to Here', one && (() => place.history(one.path, at.id))), { title: 'Show Changes to Parents', checked: place.option('toParents') === true, run: () => place.option('toParents', place.option('toParents') !== true) }, row('Add to Agent Context', undefined)];
 	};
 
+	// The Pull…, Merge…, Reset HEAD… and Stash Changes… rows of the Git menu (docs/desktop-03640-git-menu-dialogs.md).
+	const pullDialog = async () => {
+		const { refs } = repo(), upstream = refs.local.find(item => item.current)?.upstream ?? null;
+		const owner = upstream ? refs.remotes.filter(name => upstream.startsWith(name + '/')).sort((a, b) => b.length - a.length)[0] : undefined;
+		const branches = Object.fromEntries(refs.remotes.map(name => [name, refs.remote.filter(item => item.remote === name).map(item => item.name.slice(name.length + 1))]));
+		const choice = await showGitRun(host, { title: `Pull to ${current()}`, command: 'git pull', ok: 'Pull', width: 465,
+			remotes: { value: owner ?? refs.remotes[0] ?? '', branches }, branch: { value: owner ? upstream!.slice(owner.length + 1) : refs.branch ?? '', list: [] },
+			options: { title: 'Add Pull Options', rows: gitPullOptions, apart: gitPullApart } });
+		if (!choice) return;
+		const result = await act<GitStopped & { nothing: boolean }>('pullWith', choice, 'Pull failed');
+		// --squash and --no-commit leave the changes staged for the Commit window, with no message.
+		if (went(result, 'Pull stopped') && !gitStaging(choice.options)) host.notify('info', result!.nothing ? 'All files are up-to-date' : `Pulled ${choice.remote}/${choice.branch} into ${current()}`);
+	};
+	const mergeDialog = async () => {
+		const { refs } = repo(), into = current();
+		const choice = await showGitRun(host, { title: `Merge into ${into}`, command: 'git merge', ok: 'Merge', width: 440,
+			branch: { value: refs.branch ?? '', list: [...refs.local.map(item => item.name), ...refs.remote.map(item => item.name)] },
+			options: { title: 'Add Merge Options', rows: gitMergeOptions, apart: gitMergeApart, message: '-m' } });
+		if (!choice) return;
+		const result = await act<GitStopped & { nothing: boolean }>('mergeWith', { name: choice.branch, options: choice.options, message: choice.message }, 'Merge failed');
+		if (gitStaging(choice.options)) went(result, 'Merge stopped'); else merged(result, choice.branch);
+	};
+	const resetHead = async () => {
+		const { root, refs } = repo(), choice = await showGitResetHead(host, { roots: [root], root, branch: refs.branch ?? 'HEAD' });
+		if (choice) await act('reset', { id: choice.commit, mode: choice.mode }, 'Reset failed');
+	};
+	const stashDialog = async () => {
+		const { root, refs } = repo(), choice = await showGitStash(host, { roots: [root], root, branch: refs.branch ?? 'HEAD' });
+		if (!choice) return;
+		const result = await act<{ stashed: boolean }>('stash', { message: choice.message, keepIndex: choice.keepIndex, untracked: choice.untracked }, 'Stash failed');
+		if (result && !result.stashed) host.notify('info', 'There are no local changes to stash');
+	};
 	return { abort, checkout, cherryPick, commitMenu, copyRevision, current, deletable, fetch, fileDiff, fileMenu, local, newBranch, newTag, proceed, push, refMenu, refsMenu, remotes, remoteGroupMenu, remoteMenu, remove, rename, reword,
+		pullDialog, mergeDialog, resetHead, stashDialog,
 		take, updatable, update, updateProject, worktree, checkoutRevision: async () => {
 			const text = await showGitAsk(host, { title: 'Checkout', caption: 'Enter reference (branch, tag) name or commit hash:', width: 326 }); if (!text) return;
 			const { refs } = repo(); await checkout(refs.local.some(item => item.name === text) ? 'local' : refs.remote.some(item => item.name === text) ? 'remote' : refs.tags.some(item => item.name === text) ? 'tag' : 'commit', text);
 		} };
 }
 export const gitProtected = (name: string) => /^[^/]+\/(?:main|master)$/.test(name);
+// The options of the Pull… and Merge… dialogs, in the originals' order, and the pairs that do not go together. The extension
+// checks the same lists (src/vcs/git-log-actions.js).
+export const gitPullOptions = [{ flag: '--rebase', text: 'Put the local commits on top of the pulled ones' }, { flag: '--ff-only', text: 'Pull only when the branch can move forward' },
+	{ flag: '--no-ff', text: 'Always make a merge commit' }, { flag: '--squash', text: 'Put the pulled changes into one commit' },
+	{ flag: '--no-commit', text: 'Merge without committing' }, { flag: '--no-verify', text: 'Skip the commit hooks' }] as const;
+export const gitPullApart = [['--rebase', '--ff-only'], ['--rebase', '--no-ff'], ['--rebase', '--squash'], ['--rebase', '--no-commit'], ['--no-ff', '--ff-only'], ['--no-ff', '--squash']] as const;
+export const gitMergeOptions = [{ flag: '--no-ff', text: 'Always make a merge commit' }, { flag: '--ff-only', text: 'Merge only when the branch can move forward' },
+	{ flag: '--squash', text: 'Put the merged changes into one commit' }, { flag: '-m', text: 'Write the message of the merge commit' },
+	{ flag: '--no-commit', text: 'Merge without committing' }, { flag: '--no-verify', text: 'Skip the commit hooks' },
+	{ flag: '--allow-unrelated-histories', text: 'Merge histories that share no commit' }] as const;
+const gitStaging = (options: readonly string[]) => options.includes('--squash') || options.includes('--no-commit');
+export const gitMergeApart = [['--no-ff', '--ff-only'], ['--no-ff', '--squash'], ['-m', '--no-commit']] as const;
 export const gitPublished = (refs: GitRefs, id: string) => refs.remote.some(item => gitProtected(item.name) && item.commit === id);
 // END ROCKETBRAIN GIT MENUS

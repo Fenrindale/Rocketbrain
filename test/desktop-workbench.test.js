@@ -8597,13 +8597,13 @@ test('A Git project shows the Git menu recorded in IntelliJ IDEA and DataGrip, w
     const git = registry.getMenuItems('main').find(item => item.submenu?.id === 'RocketbrainGitMenu');
     assert.ok(git, `${mode} shows Git in a Git project`);
     const hosting = mode === 'intellij' ? ['GitLab >', 'GitHub >'] : [];
-    assert.deepEqual(rows('RocketbrainGitMenu'), ['Commit…', 'Push…', 'Update Project...', 'Pull… (off)', 'Fetch', '-', 'Merge… (off)', 'Rebase… (off)', '-',
-      'Branches…', 'New Branch…', 'New Tag…', 'Reset HEAD… (off)', '-', 'New Worktree…', 'Worktrees… (off)', '-',
+    assert.deepEqual(rows('RocketbrainGitMenu'), ['Commit…', 'Push…', 'Update Project...', 'Pull…', 'Fetch', '-', 'Merge…', 'Rebase… (off)', '-',
+      'Branches…', 'New Branch…', 'New Tag…', 'Reset HEAD…', '-', 'New Worktree…', 'Worktrees… (off)', '-',
       'Show Git Log', 'Patch >', 'Uncommitted Changes >', 'Current File >', '-', ...hosting, 'Manage Remotes…', 'Clone…', '-', 'VCS Operations Popup…']);
     const items = registry.getMenuItems('RocketbrainGitMenu'), row = text => items.find(item => title(item) === text);
     const sub = text => rows(row(text).submenu);
     assert.deepEqual(sub('Patch'), ['Create Patch from Local Changes… (off)', 'Apply Patch… (off)', 'Apply Patch from Clipboard… (off)']);
-    assert.deepEqual(sub('Uncommitted Changes'), ['Shelve Changes… (off)', 'Show Shelf (off)', 'Stash Changes… (off)', 'Unstash Changes… (off)', 'Rollback… (off)',
+    assert.deepEqual(sub('Uncommitted Changes'), ['Shelve Changes… (off)', 'Show Shelf (off)', 'Stash Changes…', 'Unstash Changes… (off)', 'Rollback… (off)',
       ...mode === 'datagrip' ? ['Show Local Changes as UML (off)'] : []]);
     assert.deepEqual(sub('Current File'), ['Commit File… (off)', 'Add (off)', ...mode === 'intellij' ? ['Add to .gitignore (off)'] : [], '-', 'Show Diff (off)',
       'Compare with Revision… (off)', 'Compare with Branch or Tag… (off)', 'Show History (off)', 'Show History for Selection… (off)']);
@@ -8615,9 +8615,9 @@ test('A Git project shows the Git menu recorded in IntelliJ IDEA and DataGrip, w
       ['VCS Operations Popup…', 'rocketbrain.desktop.vcsOperationsPopup']]) runs(text, id);
     // The rows of the Git window run its own actions, as its toolbar and the Ctrl+T and Ctrl+Shift+K keys do.
     for (const [text, task] of [['Push…', 'push'], ['Update Project...', 'update'], ['Fetch', 'fetch'], ['Branches…', 'branches'], ['New Branch…', 'newBranch'],
-      ['New Worktree…', 'worktree'], ['Manage Remotes…', 'remotes']]) {
+      ['New Worktree…', 'worktree'], ['Manage Remotes…', 'remotes'], ['Pull…', 'pull'], ['Merge…', 'merge'], ['Reset HEAD…', 'resetHead'], ['Stash Changes…', 'stash']]) {
       const before = workbench.events.length;
-      await workbench.commands.executeCommand(row(text).command.id);
+      await workbench.commands.executeCommand((row(text) ?? registry.getMenuItems(row('Uncommitted Changes').submenu).find(item => title(item) === text)).command.id);
       assert.deepEqual(workbench.events.slice(before).find(event => event[0] === 'command' && event[1] === 'rocketbrain.desktop.git'), ['command', 'rocketbrain.desktop.git', task], text);
     }
     workbench.updateContext('gitOpenRepositoryCount', '0');

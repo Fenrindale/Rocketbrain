@@ -252,6 +252,57 @@ test('Push Commits shows what would be sent and sends it, and Git Remotes keeps 
   assert.equal(git('remote'), 'origin');
 });
 
+test('Pull…, Merge…, Reset HEAD… and Stash Changes… of the Git menu run Git with what their dialogs hold', { skip: runtime.skip, timeout: 180000 }, async t => {
+  const item = await project(t), { git, commit } = item;
+  git('push', '-q', 'origin', 'feature/login:shared');
+  git('checkout', '-q', '-b', 'side', 'v1.0'); await commit('Side note', { 'side.txt': 'side\n' }); git('checkout', '-q', 'main');
+  const { page, texts, until, noted } = await open(t, item);
+  const popup = () => page.click('.rb-gitd-run-options'), option = flag => page.locator(`.rb-gitd-popup-row[data-flag="${flag}"]`);
+  const flags = () => texts('.rb-gitd-tag'), off = () => page.$$eval('.rb-gitd-popup-row:disabled', list => list.map(node => node.dataset.flag));
+  // Pull: the remote of the branch, the branch, and the options as tags; one that does not go with a chosen one is off.
+  await page.evaluate('void window.shown.actions.pullDialog()'); await page.waitForSelector('.rb-gitd-run');
+  assert.deepEqual([await texts('.rb-gitd .rb-dialog-title'), await texts('.rb-gitd-run-command'), await page.$eval('.rb-gitd-run-remote', node => node.value), await page.$eval('.rb-gitd-run-branch', node => node.value)],
+    [['Pull to main'], ['git pull'], 'origin', 'main']);
+  await popup();
+  assert.deepEqual(await texts('.rb-gitd-popup-flag'), ['--rebase', '--ff-only', '--no-ff', '--squash', '--no-commit', '--no-verify']);
+  await option('--rebase').click();
+  assert.deepEqual([await flags(), await off()], [['--rebase'], ['--ff-only', '--no-ff', '--squash', '--no-commit']]);
+  await page.keyboard.press('Escape'); await until(() => !document.querySelector('.rb-gitd-popup'));
+  await page.click('.rb-gitd-tag-drop'); assert.deepEqual(await flags(), []);
+  await popup(); await option('--no-ff').click(); await page.keyboard.press('Escape');
+  await page.fill('.rb-gitd-run-branch', 'shared'); await page.click('.rb-gitd .rb-dialog-primary'); await noted('Pulled origin/shared into main');
+  assert.equal(git('rev-list', '--parents', '-1', 'HEAD').split(' ').length, 3);
+  // Merge: -m asks for the message, and Merge waits for it.
+  await page.evaluate('void window.shown.actions.mergeDialog()'); await page.waitForSelector('.rb-gitd-run');
+  assert.deepEqual([await texts('.rb-gitd .rb-dialog-title'), await texts('.rb-gitd-run-command'), await page.$$eval('.rb-gitd-run-remote', list => list.length)], [['Merge into main'], ['git merge'], 0]);
+  await popup();
+  assert.deepEqual(await texts('.rb-gitd-popup-flag'), ['--no-ff', '--ff-only', '--squash', '-m', '--no-commit', '--no-verify', '--allow-unrelated-histories']);
+  await option('-m').click(); assert.deepEqual([await flags(), await off()], [['-m'], ['--no-commit']]);
+  await page.keyboard.press('Escape');
+  await page.fill('.rb-gitd-run-branch', 'side');
+  assert.equal(await page.$eval('.rb-gitd .rb-dialog-primary', node => node.disabled), true);
+  await page.fill('.rb-gitd-run-message textarea', 'Join the side note'); await page.click('.rb-gitd .rb-dialog-primary'); await noted('Merged side to main');
+  assert.equal(git('log', '-1', '--format=%s'), 'Join the side note');
+  const merged = git('rev-parse', 'HEAD'), before = git('rev-parse', 'HEAD^1');
+  // Reset HEAD: the type and the commit.
+  await page.evaluate('void window.shown.actions.resetHead()'); await page.waitForSelector('.rb-gitd-reset-type');
+  assert.deepEqual([await texts('.rb-gitd .rb-dialog-title'), await texts('.rb-gitd-label'), await page.$eval('.rb-gitd-reset-type', node => [...node.options].map(option => option.textContent)),
+    await page.$eval('.rb-gitd [aria-label="To Commit"]', node => node.value)], [['Reset Head'], ['Git Root:', 'Current Branch:', 'Reset Type:', 'To Commit:'], ['Mixed', 'Soft', 'Hard'], 'HEAD']);
+  await page.selectOption('.rb-gitd-reset-type', 'soft'); await page.fill('.rb-gitd [aria-label="To Commit"]', 'HEAD~1'); await page.click('.rb-gitd .rb-dialog-primary');
+  await until(() => !document.querySelector('.rb-gitd-reset-type'));
+  assert.equal(git('rev-parse', 'HEAD'), before); assert.notEqual(before, merged);
+  assert.equal(git('diff', '--cached', '--name-only'), 'side.txt');
+  // Stash: the message, Keep index and Include untracked.
+  fs.writeFileSync(path.join(item.root, 'loose.txt'), 'loose\n');
+  await page.evaluate('void window.shown.actions.stashDialog()'); await page.waitForSelector('.rb-gitd-stash-message');
+  assert.deepEqual([await texts('.rb-gitd .rb-dialog-title'), await texts('.rb-gitd .rb-dialog-choice-label'), await texts('.rb-gitd .rb-dialog-primary')], [['Stash'], ['Keep index', 'Include untracked'], ['Create Stash']]);
+  await page.fill('.rb-gitd-stash-message', 'Put aside'); await page.click('.rb-gitd .rb-dialog-choice >> nth=1'); await page.click('.rb-gitd .rb-dialog-primary');
+  await until(() => !document.querySelector('.rb-gitd-stash-message'));
+  for (let wait = 0; wait < 50 && !git('stash', 'list'); wait++) await new Promise(done => setTimeout(done, 100));
+  assert.equal(git('stash', 'list'), 'stash@{0}: On main: Put aside');
+  assert.equal(git('status', '--porcelain'), '');
+});
+
 test('the Branches popup of the title bar lists actions and branches and opens their menus', { skip: runtime.skip, timeout: 120000 }, async t => {
   const item = await project(t), { git } = item, { page, texts, menu, entry, noted } = await open(t, item), rows = () => texts('.rb-gitb .rb-gitw-text'), show = () => page.evaluate('window.branchesPopup().then(() => 0)');
   await show();

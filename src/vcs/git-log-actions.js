@@ -10,9 +10,22 @@ const { spawn } = require('node:child_process');
 
 const ID = /^[0-9a-f]{40,64}$/;
 const LIMIT = 4 * 1024 * 1024;
+// The options of the Git menu's Pull… and Merge… dialogs and the pairs that do not go together (desktop/workbench/rocketbrainGitMenus.ts).
+const PULL = Object.freeze({ options: ['--rebase', '--ff-only', '--no-ff', '--squash', '--no-commit', '--no-verify'],
+  apart: [['--rebase', '--ff-only'], ['--rebase', '--no-ff'], ['--rebase', '--squash'], ['--rebase', '--no-commit'], ['--no-ff', '--ff-only'], ['--no-ff', '--squash']] });
+const MERGE = Object.freeze({ options: ['--no-ff', '--ff-only', '--squash', '-m', '--no-commit', '--no-verify', '--allow-unrelated-histories'],
+  apart: [['--no-ff', '--ff-only'], ['--no-ff', '--squash'], ['-m', '--no-commit']] });
 
 class GitFailure extends Error {
   constructor(message, details = {}) { super(message); this.name = 'GitFailure'; Object.assign(this, details); }
+}
+
+// Options from a dialog: each one known, once, and none with an option it does not go with.
+function chosenOptions(options, { options: known, apart }) {
+  if (!Array.isArray(options) || options.some(option => !known.includes(option)) || new Set(options).size !== options.length) throw new GitFailure('Unknown option');
+  const pair = apart.find(([one, other]) => options.includes(one) && options.includes(other));
+  if (pair) throw new GitFailure(`${pair[0]} does not go with ${pair[1]}`);
+  return known.filter(option => options.includes(option));
 }
 
 function environment({ network = false, extra = {} } = {}) {
@@ -233,6 +246,32 @@ function createActions({ report = () => {}, timeout = 10 * 60 * 1000 } = {}) {
       const before = await commitOf(root, 'HEAD');
       const result = await stopping(root, ['pull', rebase ? '--rebase' : '--no-rebase', '--no-edit', remote, branch], { network: true });
       return { ...result, nothing: result.ok && before === await commitOf(root, 'HEAD') };
+    },
+    // Pull… of the Git menu: a branch of a remote into the current branch.
+    async pullWith(root, { remote, branch, options = [] }) {
+      const flags = chosenOptions(options, PULL);
+      const args = ['pull', ...(flags.includes('--rebase') ? [] : ['--no-rebase']), '--no-edit', ...flags, await remoteName(root, remote), await branchName(root, branch)];
+      const before = await commitOf(root, 'HEAD');
+      const result = await stopping(root, args, { network: true });
+      return { ...result, nothing: result.ok && before === await commitOf(root, 'HEAD') };
+    },
+    // Merge… of the Git menu. -m takes the message the dialog shows for it.
+    async mergeWith(root, { name, options = [], message }) {
+      const flags = chosenOptions(options, MERGE), text = typeof message === 'string' ? message.trim() : '';
+      if (flags.includes('-m') && (!text || text.includes('\0'))) throw new GitFailure('Enter the message of the merge commit.');
+      await commitOf(root, name);
+      const before = await commitOf(root, 'HEAD');
+      const result = await stopping(root, ['merge', ...flags.filter(flag => flag !== '-m'), ...(flags.includes('-m') ? ['-m', text] : ['--no-edit']), name]);
+      return { ...result, name, branch: await currentBranch(root), nothing: result.ok && before === await commitOf(root, 'HEAD') };
+    },
+    // Stash Changes… of the Git menu. stashed is false when there was nothing to stash.
+    async stash(root, { message = '', keepIndex = false, untracked = false }) {
+      const text = typeof message === 'string' ? message.trim() : '';
+      if (text.includes('\0')) throw new GitFailure('The message cannot hold a NUL character.');
+      const top = () => git(root, ['rev-parse', '-q', '--verify', 'refs/stash'], { allow: [1, 128], quiet: true }).then(result => result.out.trim());
+      const before = await top();
+      await git(root, ['stash', 'push', ...(keepIndex === true ? ['--keep-index'] : []), ...(untracked === true ? ['--include-untracked'] : []), ...(text ? ['-m', text] : [])]);
+      return { stashed: before !== await top() };
     },
     async fetch(root) {
       const remotes = (await read(root, ['remote'])).split(/\r?\n/).filter(Boolean);

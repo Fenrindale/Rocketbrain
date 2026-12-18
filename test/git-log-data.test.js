@@ -221,3 +221,19 @@ test('remotes, push, fetch and update work with a second repository', async t =>
   assert.equal(await actions.currentBranch(path.join(folder, 'second')), 'tree');
   assert.match(await actions.patch(root, { ids: [two] }), /^Subject: \[PATCH\] Two/m);
 });
+
+test('the Pull…, Merge… and Stash Changes… actions take only known options that go together', async t => {
+  const item = await repository(t), { root, git, commit } = item, actions = createActions();
+  await commit('One', { 'a.txt': '1\n' });
+  git('checkout', '-q', '-b', 'side'); await commit('Side', { 'b.txt': 'b\n' }); git('checkout', '-q', 'main');
+  await assert.rejects(actions.mergeWith(root, { name: 'side', options: ['--no-ff', '--squash'] }), /--no-ff does not go with --squash/);
+  await assert.rejects(actions.mergeWith(root, { name: 'side', options: ['--strategy=ours'] }), /Unknown option/);
+  await assert.rejects(actions.mergeWith(root, { name: 'side', options: ['-m'], message: ' ' }), /Enter the message/);
+  await assert.rejects(actions.pullWith(root, { remote: 'origin', branch: 'main', options: ['--rebase', '--squash'] }), /--rebase does not go with --squash/);
+  await assert.rejects(actions.pullWith(root, { remote: 'nowhere', branch: 'main', options: [] }), /There is no remote nowhere/);
+  const result = await actions.mergeWith(root, { name: 'side', options: ['--squash'] });
+  assert.deepEqual([result.ok, result.nothing, git('diff', '--cached', '--name-only')], [true, true, 'b.txt']);
+  assert.deepEqual(await actions.stash(root, { message: 'Squashed side', keepIndex: false, untracked: false }), { stashed: true });
+  assert.deepEqual(await actions.stash(root, {}), { stashed: false });
+  assert.equal(git('stash', 'list'), 'stash@{0}: On main: Squashed side');
+});

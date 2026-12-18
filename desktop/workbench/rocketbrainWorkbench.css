@@ -9204,6 +9204,36 @@ body > iframe.rb-print-frame { position: fixed; left: 0; top: 0; width: 1px; hei
 .monaco-workbench.rb-workbench .rb-gitd-tools > .rb-gitd-split { height: 26px; margin-right: 8px; border: 1px solid var(--vscode-panel-border, var(--rb-border)); border-left: 0; border-radius: 0 4px 4px 0; }
 .monaco-workbench.rb-workbench .rb-gitd-rebase-details { flex: 0 0 34%; box-sizing: border-box; overflow: auto; padding: 14px; border-top: 1px solid var(--vscode-panel-border, var(--rb-border)); user-select: text; }
 .monaco-workbench.rb-workbench .rb-gitd-rebase-details > .rb-gitw-message { margin-bottom: 12px; }
+/* Pull…, Merge…, Reset HEAD… and Stash Changes… of the Git menu: the command in a box, then what it takes; chosen options as tags under
+   it; Modify options at the right of ? opens a list of options with a check on the chosen ones. */
+.monaco-workbench.rb-workbench .rb-gitd-run { display: flex; align-items: stretch; height: 28px; }
+.monaco-workbench.rb-workbench .rb-gitd-run > * { box-sizing: border-box; height: 28px; margin: 0; border-radius: 0; }
+.monaco-workbench.rb-workbench .rb-gitd-run > :first-child { border-radius: 4px 0 0 4px; }
+.monaco-workbench.rb-workbench .rb-gitd-run > :last-child, .monaco-workbench.rb-workbench .rb-gitd-run > .rb-gitd-run-branch { border-radius: 0 4px 4px 0; }
+.monaco-workbench.rb-workbench .rb-gitd-run-command { flex: none; display: flex; align-items: center; padding: 0 10px; border: 1px solid var(--vscode-input-border, var(--vscode-panel-border)); border-right: 0; white-space: nowrap; }
+.monaco-workbench.rb-workbench .rb-gitd-run-remote { flex: 0 0 90px; width: 90px; }
+.monaco-workbench.rb-workbench .rb-gitd-run-branch { flex: 1 1 0; min-width: 0; }
+.monaco-workbench.rb-workbench .rb-gitd-tags { display: flex; flex-wrap: wrap; gap: 8px; }
+.monaco-workbench.rb-workbench .rb-gitd-tag { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 6px 0 12px; border-radius: 13px; background: var(--vscode-badge-background); color: var(--vscode-badge-foreground); white-space: nowrap; }
+.monaco-workbench.rb-workbench .rb-gitd-tag-drop { width: 16px; height: 16px; padding: 0; border: 0; background: none; color: inherit; font-size: 12px; cursor: default; opacity: .75; }
+.monaco-workbench.rb-workbench .rb-gitd-tag-drop:hover { opacity: 1; }
+.monaco-workbench.rb-workbench .rb-gitd-run-message { display: flex; flex-direction: column; gap: 6px; }
+.monaco-workbench.rb-workbench .rb-gitd-run-message > textarea, .monaco-workbench.rb-workbench .rb-gitd-stash-message { height: 70px; resize: vertical; }
+.monaco-workbench.rb-workbench :is(.rb-gitd-tags, .rb-gitd-run-message)[hidden] { display: none; }
+.monaco-workbench.rb-workbench .rb-gitd .rb-dialog-actions > .rb-gitd-run-options { margin-right: auto; padding: 0 4px; border: 0; background: none; color: var(--vscode-textLink-foreground); cursor: pointer; }
+.monaco-workbench.rb-workbench .rb-gitd .rb-dialog-actions > .rb-gitd-run-options::after { content: ' \25BE'; }
+.monaco-workbench.rb-workbench .rb-gitd .rb-dialog-actions-with-help > .rb-dialog-help:has(+ .rb-gitd-run-options) { margin-right: 4px; }
+.monaco-workbench.rb-workbench .rb-gitd-popup { position: fixed; z-index: 5; min-width: 440px; padding: 4px 0; border: 1px solid var(--vscode-menu-border, var(--vscode-panel-border)); border-radius: 6px; background: var(--vscode-menu-background); color: var(--vscode-menu-foreground); box-shadow: 0 4px 16px rgba(0, 0, 0, .35); }
+.monaco-workbench.rb-workbench .rb-gitd-popup-title { padding: 4px 12px 6px; font-weight: 600; text-align: center; }
+.monaco-workbench.rb-workbench .rb-gitd-popup-row { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; align-items: center; gap: 4px; width: 100%; height: 24px; padding: 0 12px 0 8px; border: 0; background: none; color: inherit; text-align: left; cursor: default; }
+.monaco-workbench.rb-workbench .rb-gitd-popup-row:is(:hover, :focus) { outline: none; background: var(--vscode-menu-selectionBackground, var(--vscode-list-activeSelectionBackground)); color: var(--vscode-menu-selectionForeground, inherit); }
+.monaco-workbench.rb-workbench .rb-gitd-popup-row:disabled { color: var(--vscode-disabledForeground); background: none; }
+.monaco-workbench.rb-workbench .rb-gitd-popup-check { visibility: hidden; font-size: 14px; }
+.monaco-workbench.rb-workbench .rb-gitd-popup-row[aria-checked=true] > .rb-gitd-popup-check { visibility: visible; }
+.monaco-workbench.rb-workbench .rb-gitd-popup-flag { padding-left: 24px; color: var(--vscode-descriptionForeground); white-space: nowrap; }
+.monaco-workbench.rb-workbench .rb-gitd-stash-caption { display: flex; align-items: center; justify-content: space-between; }
+.monaco-workbench.rb-workbench .rb-gitd-value { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.monaco-workbench.rb-workbench .rb-gitd-wide :is(.rb-gitd-label) { min-width: 110px; }
 .monaco-workbench.rb-workbench .rb-gitd-empty { display: grid; place-items: center; color: var(--vscode-descriptionForeground); }
 
 /* A menu that a dialog or the Branches popup opens stands over it. */

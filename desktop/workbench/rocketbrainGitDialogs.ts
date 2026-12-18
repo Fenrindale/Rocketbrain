@@ -754,4 +754,140 @@ export function showGitRebase(host: GitDialogHost, commits: readonly GitRebaseRo
 		return { focus: list, read: () => gitRebaseSteps(rows) };
 	});
 }
+// The Pull… and Merge… dialogs of the Git menu: the Git command, what it takes, and the options chosen under "Modify options"
+// (docs/desktop-03640-git-menu-dialogs.md). A chosen option is a tag under the command; an option that does not go with a chosen one is off.
+export interface GitRunOption { readonly flag: string; readonly text: string }
+export interface GitRunRequest {
+	readonly title: string; readonly command: string; readonly ok: string; readonly width: number;
+	readonly remotes?: { readonly value: string; readonly branches: Readonly<Record<string, readonly string[]>> };
+	readonly branch: { readonly value: string; readonly list: readonly string[]; readonly placeholder?: string };
+	readonly options: { readonly title: string; readonly rows: readonly GitRunOption[]; readonly apart: readonly (readonly [string, string])[]; readonly message?: string };
+}
+export interface GitRunChoice { remote?: string; branch: string; options: string[]; message?: string }
+export function gitRunApart(apart: GitRunRequest['options']['apart'], chosen: readonly string[], flag: string): boolean {
+	return !chosen.includes(flag) && apart.some(([one, other]) => one === flag && chosen.includes(other) || other === flag && chosen.includes(one));
+}
+export function showGitRun(host: GitDialogHost, request: GitRunRequest): Promise<GitRunChoice | undefined> {
+	const document = host.root.ownerDocument;
+	return gitDialog<GitRunChoice>(host, { title: request.title, width: request.width, ok: request.ok, help: true }, (body, frame) => {
+		const chosen: string[] = [];
+		const line = gitPart(document, 'div', 'rb-gitd-run'), command = gitPart(document, 'span', 'rb-gitd-run-command', request.command);
+		const remote = request.remotes ? gitPart(document, 'select', 'rb-dialog-input rb-gitd-run-remote') : undefined;
+		if (remote && request.remotes) {
+			remote.setAttribute('aria-label', 'Remote');
+			remote.append(...Object.keys(request.remotes.branches).map(name => { const option = gitPart(document, 'option', '', name); option.value = name; option.selected = name === request.remotes!.value; return option; }));
+		}
+		const branch = gitInput(document, request.branch.value, 'Branch'), names = gitPart(document, 'datalist');
+		names.id = `rb-gitd-run-${Math.random().toString(36).slice(2)}`; branch.setAttribute('list', names.id); branch.classList.add('rb-gitd-run-branch');
+		if (request.branch.placeholder) branch.placeholder = request.branch.placeholder;
+		const fill = () => names.replaceChildren(...(remote && request.remotes ? request.remotes.branches[remote.value] ?? [] : request.branch.list).map(name => { const option = gitPart(document, 'option'); option.value = name; return option; }));
+		line.append(command, ...remote ? [remote] : [], branch, names);
+		const tags = gitPart(document, 'div', 'rb-gitd-tags'), words = gitPart(document, 'div', 'rb-gitd-run-message'), message = gitPart(document, 'textarea', 'rb-dialog-input');
+		message.spellcheck = false; message.setAttribute('aria-label', 'Commit message');
+		words.append(gitPart(document, 'label', 'rb-gitd-run-caption', 'Commit message:'), message);
+		body.classList.add('rb-gitd-run-body'); body.append(line, tags, words);
+		const link = gitPart(document, 'button', 'rb-gitd-run-options', 'Modify options');
+		link.type = 'button'; link.setAttribute('aria-haspopup', 'listbox'); link.setAttribute('aria-expanded', 'false');
+		frame.footer.insertBefore(link, frame.accept);
+		let popup: HTMLElement | undefined;
+		const check = () => { frame.accept.disabled = !branch.value.trim() || !!remote && !remote.value || chosen.includes(request.options.message ?? '\0') && !message.value.trim(); };
+		const draw = () => {
+			tags.replaceChildren(...chosen.map(flag => {
+				const tag = gitPart(document, 'span', 'rb-gitd-tag'), drop = gitPart(document, 'button', 'rb-gitd-tag-drop codicon codicon-close');
+				drop.type = 'button'; drop.setAttribute('aria-label', `Remove option ${flag}`); drop.addEventListener('click', () => toggle(flag));
+				tag.append(gitPart(document, 'span', '', flag), drop);
+				return tag;
+			}));
+			tags.hidden = !chosen.length; words.hidden = !chosen.includes(request.options.message ?? '\0');
+			if (popup) for (const row of popup.querySelectorAll<HTMLButtonElement>('[role=option]')) {
+				const flag = row.dataset.flag!;
+				row.setAttribute('aria-checked', String(chosen.includes(flag))); row.disabled = gitRunApart(request.options.apart, chosen, flag);
+				row.setAttribute('aria-disabled', String(row.disabled));
+			}
+			check();
+		};
+		function toggle(flag: string) {
+			const at = chosen.indexOf(flag);
+			if (at >= 0) chosen.splice(at, 1); else if (!gitRunApart(request.options.apart, chosen, flag)) chosen.push(flag);
+			draw();
+		}
+		const shut = (focus = true) => {
+			if (!popup) return;
+			popup.remove(); popup = undefined; link.setAttribute('aria-expanded', 'false');
+			document.removeEventListener('mousedown', away, true);
+			if (focus) link.focus();
+		};
+		const away = (event: MouseEvent) => { if (popup && !popup.contains(event.target as Node) && event.target !== link) shut(false); };
+		const open = () => {
+			if (popup) { shut(); return; }
+			popup = gitPart(document, 'div', 'rb-gitd-popup');
+			popup.setAttribute('role', 'listbox'); popup.setAttribute('aria-label', request.options.title); popup.setAttribute('aria-multiselectable', 'true');
+			popup.append(gitPart(document, 'div', 'rb-gitd-popup-title', request.options.title));
+			for (const option of request.options.rows) {
+				const row = gitPart(document, 'button', 'rb-gitd-popup-row');
+				row.type = 'button'; row.dataset.flag = option.flag; row.setAttribute('role', 'option');
+				row.append(gitPart(document, 'span', 'rb-gitd-popup-check codicon codicon-check'), gitPart(document, 'span', 'rb-gitd-popup-text', option.text), gitPart(document, 'span', 'rb-gitd-popup-flag', option.flag));
+				row.addEventListener('click', () => toggle(option.flag));
+				popup.append(row);
+			}
+			popup.addEventListener('keydown', event => {
+				const rows = [...popup!.querySelectorAll<HTMLButtonElement>('[role=option]:not(:disabled)')], at = rows.indexOf(document.activeElement as HTMLButtonElement);
+				if (event.key === 'Escape') shut();
+				else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') rows[(at + (event.key === 'ArrowDown' ? 1 : rows.length - 1)) % rows.length]?.focus();
+				else if (event.key === 'Enter' || event.key === ' ') { if (at >= 0) toggle(rows[at].dataset.flag!); }
+				else return;
+				event.preventDefault(); event.stopPropagation();
+			});
+			// Under the link and outside the dialog, as the originals show it.
+			const place = link.getBoundingClientRect?.();
+			if (place) { popup.style.left = `${place.left}px`; popup.style.top = `${place.bottom + 2}px`; }
+			(frame.dialog.parentElement ?? frame.dialog).append(popup); link.setAttribute('aria-expanded', 'true');
+			document.addEventListener('mousedown', away, true);
+			draw(); popup.querySelector<HTMLButtonElement>('[role=option]:not(:disabled)')?.focus();
+		};
+		link.addEventListener('click', open);
+		remote?.addEventListener('change', () => { fill(); check(); });
+		for (const input of [branch, message]) input.addEventListener('input', check);
+		fill(); draw();
+		return { focus: branch, read: () => {
+			check(); if (frame.accept.disabled) return undefined;
+			shut(false);
+			return { ...remote ? { remote: remote.value } : {}, branch: branch.value.trim(), options: [...chosen], ...chosen.includes(request.options.message ?? '\0') ? { message: message.value.trim() } : {} };
+		} };
+	});
+}
+// Reset HEAD… of the Git menu. Validate is there and off, as it was not pressed in the originals.
+export function showGitResetHead(host: GitDialogHost, request: { roots: readonly string[]; root: string; branch: string }): Promise<{ root: string; mode: 'mixed' | 'soft' | 'hard'; commit: string } | undefined> {
+	const document = host.root.ownerDocument;
+	return gitDialog(host, { title: 'Reset Head', width: 659, ok: 'Reset', help: true }, (body, frame) => {
+		const root = gitRoots(document, request.roots, request.root), mode = gitPart(document, 'select', 'rb-dialog-input rb-gitd-reset-type');
+		mode.append(...(['Mixed', 'Soft', 'Hard'] as const).map(label => { const option = gitPart(document, 'option', '', label); option.value = label.toLowerCase(); return option; }));
+		const commit = gitInput(document, 'HEAD', 'To Commit'), validate = gitPart(document, 'button', 'rb-dialog-button', 'Validate'), box = gitPart(document, 'div', 'rb-gitd-browse');
+		validate.type = 'button'; validate.disabled = true; box.append(commit, validate);
+		body.classList.add('rb-gitd-wide'); body.append(gitField(document, 'Git Root:', root), gitField(document, 'Current Branch:', gitPart(document, 'span', 'rb-gitd-value', request.branch)),
+			gitField(document, 'Reset Type:', mode), gitField(document, 'To Commit:', box));
+		const check = () => { frame.accept.disabled = !commit.value.trim(); };
+		commit.addEventListener('input', check); check();
+		return { focus: commit, read: () => commit.value.trim() ? { root: root.value, mode: mode.value as 'mixed' | 'soft' | 'hard', commit: commit.value.trim() } : undefined };
+	});
+}
+// Stash Changes… of the Git menu. The message history button is there and off.
+export function showGitStash(host: GitDialogHost, request: { roots: readonly string[]; root: string; branch: string }): Promise<{ root: string; message: string; keepIndex: boolean; untracked: boolean } | undefined> {
+	const document = host.root.ownerDocument;
+	return gitDialog(host, { title: 'Stash', width: 656, ok: 'Create Stash', help: true }, body => {
+		const root = gitRoots(document, request.roots, request.root), caption = gitPart(document, 'div', 'rb-gitd-stash-caption'), history = gitButton(document, 'history', 'Commit Message History', () => undefined);
+		history.disabled = true; caption.append(gitPart(document, 'span', '', 'Message:'), history);
+		const message = gitPart(document, 'textarea', 'rb-dialog-input rb-gitd-stash-message'), keep = gitChoice(document, 'checkbox', 'Keep index', false), untracked = gitChoice(document, 'checkbox', 'Include untracked', false);
+		message.spellcheck = false; message.setAttribute('aria-label', 'Message');
+		const line = gitPart(document, 'div', 'rb-gitd-line'); line.append(keep.row, untracked.row);
+		body.classList.add('rb-gitd-wide'); body.append(gitField(document, 'Git Root:', root), gitField(document, 'Current Branch:', gitPart(document, 'span', 'rb-gitd-value', request.branch)), caption, message, line);
+		return { focus: message, read: () => ({ root: root.value, message: message.value.trim(), keepIndex: keep.input.checked, untracked: untracked.input.checked }) };
+	});
+}
+const gitRoots = (document: Document, roots: readonly string[], value: string) => {
+	const select = gitPart(document, 'select', 'rb-dialog-input');
+	select.setAttribute('aria-label', 'Git Root');
+	select.append(...roots.map(root => { const option = gitPart(document, 'option', '', root); option.value = root; option.selected = root === value; return option; }));
+	return select;
+};
 // END ROCKETBRAIN GIT DIALOGS
