@@ -117,7 +117,7 @@ function setUp({ files, mode, state, answers, project, folder }) {
     await window.outside('run', command, ...args); const answer = answers[command];
     return answer?.byId ? answer.byId[args[0].files ? `${args[0].id}?` : args[0].id] : answer;
   };
-  window.find = finding.connectFind({ root, dialogs, run: window.run, mode: () => window.mode, button: () => document.querySelector('.test-find-button') ?? undefined, pane: () => document.querySelector('.pane'), changed: () => window.find?.update(button, true), read: () => window.stored, write: (_, value) => { window.stored = value; },
+  window.find = finding.connectFind({ root, dialogs, run: window.run, mode: () => window.mode, button: () => document.querySelector('.test-find-button') ?? undefined, pane: () => document.querySelector('.pane'), changed: () => window.find?.update(button, true), hide: () => window.outside('hide'), read: () => window.stored, write: (_, value) => { window.stored = value; },
     menu(point, label, entries) { window.closeMenu?.(); window.closeMenu = finding.showRecordedMenu(root, point, label, entries); }, prompt: (severity, message) => window.outside('prompt', severity, message) });
   window.dialogs = dialogs; window.find.update(button, true); document.querySelector('.monaco-list').focus();
 }

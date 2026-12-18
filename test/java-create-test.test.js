@@ -141,7 +141,7 @@ test('Fix puts a test dependency into the build file and leaves the rest as it i
 });
 
 test('names within the name of a test, and the classes that are tests', () => {
-  assert.deepEqual(namesWithin('CalcFixesTest'), ['CalcFixes', 'FixesTest', 'Fixes', 'Calc', 'Test']); assert.deepEqual(namesWithin('CalculusTest'), ['Calculus', 'Test']); assert.deepEqual(namesWithin('HTTPClientIT').slice(0, 2), ['HTTPClient', 'ClientIT']); assert.deepEqual(namesWithin('Flow2Test').slice(0, 2), ['Flow2', '2Test'].filter(name => /^\D/u.test(name)).concat('Flow'));
+  assert.deepEqual(namesWithin('CalcFixesTest'), ['CalcFixes', 'FixesTest', 'Calc', 'Fixes', 'Test']); assert.deepEqual(namesWithin('SumsCalcChecks').slice(2), ['Calc', 'Checks', 'Sums']); assert.deepEqual(namesWithin('CalculusTest'), ['Calculus', 'Test']); assert.deepEqual(namesWithin('HTTPClientIT').slice(0, 2), ['ClientIT', 'HTTPClient']); assert.deepEqual(namesWithin('Flow2Test').slice(0, 2), ['Flow2', '2Test'].filter(name => /^\D/u.test(name)).concat('Flow'));
   const text = 'import org.junit.Test;\nclass ATest { @Test public void one() { } }\nclass Helper { }\nclass BTest extends junit.framework.TestCase { }\nclass CTest extends TestCase { }\n';
   assert.deepEqual(testsIn(text).map(own => own.name), ['ATest', 'BTest']);
 });

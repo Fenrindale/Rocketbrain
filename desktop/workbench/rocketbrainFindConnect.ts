@@ -39,6 +39,7 @@ export interface FindWorkbench {
 	button(): HTMLElement | undefined;
 	// The tool window got its first results.
 	changed(): void;
+	hide(): void;
 	read(key: string): string | null;
 	write(key: string, value: string): void;
 }
@@ -230,6 +231,7 @@ export function connectFind(workbench: FindWorkbench) {
 			confirm: async request => !!await showGitConfirm({ root: workbench.root, get closeDialog() { return workbench.dialogs.closeDialog; }, set closeDialog(value) { workbench.dialogs.closeDialog = value; }, menu: workbench.menu, pickFile: async () => undefined, pickFolder: async () => undefined }, { ...request, mark: 'question' }),
 			save: async (name, text) => { const target = await pick.showSaveDialog({ title: 'Export to Text File', defaultUri: URI.joinPath(await pick.defaultFilePath(), name) }); if (target) await files.writeFile(target, VSBuffer.fromString(text)); },
 			usagesAgain: (usages, scope) => workbench.run(scope ? usages.settings ?? 'rocketbrain.java.findUsages.options' : usages.again ?? 'rocketbrain.java.findUsages.rerun', { id: usages.id }),
+			hideWindow: () => { if (workbench.pane()?.getClientRects().length) workbench.hide(); },
 			usagesClosed: (id, usages) => void workbench.run(usages?.closed ?? 'rocketbrain.java.findUsages.close', { id }).catch(() => undefined),
 			act: (action, left) => workbench.run(action.command!, ...Array.isArray(action.args) ? action.args : [], ...left.length ? [left] : []),
 			showWindow: () => workbench.run('rocketbrain.java.findResults.focus').then(() => { workbench.changed(); setTimeout(() => { if (window) workbench.changed(); }, 300); }),

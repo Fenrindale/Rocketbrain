@@ -64,6 +64,8 @@ export interface FindHost {
 	save(name: string, text: string): Promise<unknown>;
 	usagesAgain(usages: FindUsages, scope: boolean): Promise<unknown>;
 	usagesClosed?(id: string, usages?: FindUsages): void;
+	// The last tab was closed. IntelliJ IDEA 2026.3 takes the Find window away then (_local/qa-0343/observed.md).
+	hideWindow?(): void;
 	// left: the places that were excluded.
 	act(action: FindAction, left: FindRange[]): Promise<unknown>;
 	// Brings the Find tool window to the front.
@@ -496,7 +498,7 @@ export function createFindWindow(host: FindHost, view: FindView, popup: (start: 
 	};
 
 	const select = (tab: FindTab | undefined) => { active = tab; node.replaceChildren(tab ? tab.node : blank); if (tab) tab.show(); drawTabs(); };
-	const close = (tab: FindTab) => { const index = tabs.indexOf(tab); if (index < 0) return; tabs.splice(index, 1); tab.dispose(); const own = usageTabs.get(tab); if (own && !own.actions) host.usagesClosed?.(own.id, own); if (active === tab) select(tabs[Math.min(index, tabs.length - 1)]); else drawTabs(); };
+	const close = (tab: FindTab) => { const index = tabs.indexOf(tab); if (index < 0) return; tabs.splice(index, 1); tab.dispose(); const own = usageTabs.get(tab); if (own && !own.actions) host.usagesClosed?.(own.id, own); if (active === tab) select(tabs[Math.min(index, tabs.length - 1)]); else drawTabs(); if (!tabs.length) host.hideWindow?.(); };
 	const drawTabs = () => {
 		if (!strip) return; const element = (className: string, label: string) => { const button = gitPart(document, 'button', className); button.type = 'button'; button.title = label; button.setAttribute('aria-label', label); return button; };
 		strip.replaceChildren(...tabs.map(tab => {

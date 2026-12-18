@@ -119,6 +119,9 @@ test('from the editor, Close Active Tab closes the chosen tab of the tool window
   const close = () => page.evaluate(() => window.run('rocketbrain.desktop.tool.closeTab')), names = () => page.locator('.tool [role=tab]').allTextContents();
   const state = () => page.evaluate(() => { window.made.changed(); return [keys['rocketbrain.tool.active'], keys['rocketbrain.tool.last']]; });
   assert.deepEqual(await state(), [true, false]);
+  // A click on the editor is judged while the focus is still in the tool window; the focus that reaches the editor judges again.
+  const moved = () => page.evaluate(() => { window.away = true; document.body.dispatchEvent(new FocusEvent('focusin', { bubbles: true })); return [keys['rocketbrain.tool.active'], keys['rocketbrain.tool.last']]; });
+  assert.deepEqual(await moved(), [false, true], 'the keys of the editor see the tool window used last');
   await page.evaluate(() => { window.away = true; }); assert.deepEqual(await state(), [false, true], 'the row stays on while the window is shown');
   await close(); assert.deepEqual(await names(), ['Tests']);
   // No tab is chosen now, or the chosen one has nothing to close it, as Project's: the window hides.

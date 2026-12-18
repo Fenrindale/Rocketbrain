@@ -23,12 +23,13 @@ function testsIn(text, file = M.source(text)) {
 
 /** The words of a name: "Calc", "Fixes", "Test". */
 const wordsOf = name => name.match(/\p{Lu}+(?=\p{Lu}\p{Ll})|\p{Lu}?\p{Ll}+|\p{Lu}+|\p{N}+|[^\p{L}\p{N}]+|\p{L}+/gu) ?? [];
-/** Names that stand in a name as whole words beside each other, the longest first. */
+/** Names that stand in a name as whole words beside each other: those of more words first, then by name. IntelliJ IDEA
+ * 2026.3 listed CalcFixes, Calc, Fixes for CalcFixesTest and Calc, Sums for SumsCalcChecks (_local/qa-0336, qa-0343). */
 function namesWithin(name) {
-  const words = wordsOf(name), found = new Set();
-  for (let from = 0; from < words.length; from++) for (let to = words.length; to > from; to--) found.add(words.slice(from, to).join(''));
+  const words = wordsOf(name), found = new Map();
+  for (let from = 0; from < words.length; from++) for (let to = words.length; to > from; to--) { const item = words.slice(from, to).join(''); found.set(item, Math.max(found.get(item) ?? 0, to - from)); }
   found.delete(name);
-  return [...found].filter(item => /^[\p{L}_$]/u.test(item)).sort((a, b) => b.length - a.length || (a < b ? -1 : 1)).slice(0, MOST_NAMES);
+  return [...found.keys()].filter(item => /^[\p{L}_$]/u.test(item)).sort((a, b) => found.get(b) - found.get(a) || (a < b ? -1 : 1)).slice(0, MOST_NAMES);
 }
 /** Where the name of the class stands first, then the shorter names. */
 const testOrder = (name, home) => (a, b) => a.name.indexOf(name) - b.name.indexOf(name) || a.name.length - b.name.length || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0) || Number(b.package === home) - Number(a.package === home) || (a.package < b.package ? -1 : 1);

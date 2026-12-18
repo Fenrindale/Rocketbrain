@@ -2645,6 +2645,17 @@ class RocketbrainWorkbench {
 		};
 		this.root.addEventListener('focusin', recordToolFocus);
 		this.disposables.add({ dispose: () => this.root.removeEventListener('focusin', recordToolFocus) });
+		// A click in a webview, as in the content of Database Output, stays in its frame: the page is only told that it lost
+		// the focus, and the frame floats above the place of its view. The tool window is the one under the frame.
+		const frameFocus = () => this.root.ownerDocument.defaultView!.setTimeout(() => {
+			const document = this.root.ownerDocument, frame = document.activeElement;
+			if (frame?.tagName !== 'IFRAME') return;
+			const box = frame.getBoundingClientRect();
+			const under = document.elementsFromPoint(box.left + box.width / 2, box.top + box.height / 2).find(element => !element.contains(frame) && !frame.contains(element));
+			if (under) { this.markActiveToolWindow(under); this.menuCommands?.changed(); }
+		});
+		this.root.ownerDocument.defaultView!.addEventListener('blur', frameFocus);
+		this.disposables.add({ dispose: () => this.root.ownerDocument.defaultView!.removeEventListener('blur', frameFocus) });
 		const hideProjectOnEditorPointer = (event: PointerEvent) => {
 			const detached = this.projectDetachedHost;
 			const databaseDetached = this.databaseDetachedHost;
@@ -2745,7 +2756,7 @@ class RocketbrainWorkbench {
 			mode: () => this.currentMode(), project: () => this.workspace.getWorkspace().folders[0]?.name ?? '', widget: () => this.branchWidget, refreshWidget: () => void this.refreshHeaderWidgets(),
 			pane: () => (this.views.getActiveViewPaneContainerWithId?.(gitLogContainer) as unknown as { panes?: readonly { element?: HTMLElement }[] } | null)?.panes?.[0]?.element });
 		this.disposables.add(this.git);
-		this.finding = connectFind({ ...shared, dialogs: this.fileActionsHost(), changed: () => this.updateToolWindowHeaders(), button: () => this.javaToolActions.find(action => action.label === 'Find')?.button,
+		this.finding = connectFind({ ...shared, dialogs: this.fileActionsHost(), changed: () => this.updateToolWindowHeaders(), hide: () => this.hideToolWindow(findContainer, 'container'), button: () => this.javaToolActions.find(action => action.label === 'Find')?.button,
 			pane: () => (this.views.getActiveViewPaneContainerWithId?.(findContainer)?.getView?.('rocketbrain.java.findResults') as unknown as { element?: HTMLElement } | undefined)?.element });
 		this.disposables.add(this.finding);
 		this.disposables.add(connectDefinitions(shared)); this.disposables.add(connectTargets(shared));

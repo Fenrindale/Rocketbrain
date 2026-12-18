@@ -152,7 +152,7 @@ test('the usages of a safe delete have their own buttons', options, async t => {
   const before = view.calls.length; await page.keyboard.press('Control+F5'); await page.waitForTimeout(30); assert.equal(view.calls.length, before, 'Rerun is the button below');
   assert.deepEqual(await tabs(), ['Conflicts', 'Safe Delete Conflicts']);
   await page.getByRole('button', { name: 'Settings…' }).click(); await page.waitForTimeout(30); assert.deepEqual(view.calls.at(-1), ['run', 'x.safeDelete', { id: '1', action: 'rerun' }]);
-  assert.deepEqual(await tabs(), ['Conflicts']); const count = view.calls.length; await page.getByRole('button', { name: 'Cancel' }).click(); await page.waitForTimeout(30); assert.deepEqual([await tabs(), view.calls.length], [[], count]);
+  assert.deepEqual(await tabs(), ['Conflicts']); const count = view.calls.length; await page.getByRole('button', { name: 'Cancel' }).click(); await page.waitForTimeout(30); assert.deepEqual([await tabs(), view.calls.slice(count)], [[], [['hide']]], 'Cancel runs nothing, and the window goes away with its last tab');
 });
 
 test('the preview of a refactoring names every declaration and hands the excluded places to Refactor', options, async t => {
@@ -166,7 +166,7 @@ test('the preview of a refactoring names every declaration and hands the exclude
   await refactor(); await page.waitForTimeout(30); assert.deepEqual(view.calls.at(-1), ['run', 'x.apply', '3', [{ uri, line: 4, column: 24, endLine: 4, endColumn: 28 }]]);
 });
 
-test('Words in files that are not code have their own heading, and nothing found is said beside the button', options, async t => {
+test('Words in files that are not code have their own heading, the window goes away with its last tab, and nothing found is said beside the button', options, async t => {
   const view = await open(t), { page } = view, uri = 'file://' + at('test/demo/CalcTest.java'), other = 'file://' + at('src/demo/Calc.java');
   const usages = { id: '7', title: 'demo.Calc in Project Files', caption: 'Class', name: 'Calc', detail: 'of demo', where: 'Project Files', heading: 'Usages or implementing classes in Project Files' };
   const code = { uri, line: 4, column: 24, endLine: 4, endColumn: 28, type: 'Class static member access' }, words = { uri: other, line: 3, column: 14, endLine: 3, endColumn: 18, type: 'Unclassified', nonCode: true };
@@ -174,7 +174,7 @@ test('Words in files that are not code have their own heading, and nothing found
   assert.deepEqual((await view.lines()).filter(line => !line.startsWith('    ')), ['Class', '  Calcof demo', 'Usages or implementing classes in Project Files1 result', '  Class static member access1 result', 'Non-code usages in Project Files1 result', '  Unclassified1 result']);
   await view.run('findUsagesWindow', { ...usages, places: [words] }); await page.waitForTimeout(60);
   assert.deepEqual((await view.lines()).filter(line => !line.startsWith('  ')), ['Class', 'Non-code usages in Project Files1 result']);
-  await page.getByRole('button', { name: 'Close Tab' }).click(); await page.waitForTimeout(30); assert.deepEqual(view.calls.at(-1), ['run', 'rocketbrain.java.findUsages.close', { id: '7' }]);
+  await page.getByRole('button', { name: 'Close Tab' }).click(); await page.waitForTimeout(30); assert.deepEqual(view.calls.slice(-2), [['run', 'rocketbrain.java.findUsages.close', { id: '7' }], ['hide']]);
 
   await page.evaluate(() => { const button = document.createElement('button'); button.className = 'test-find-button'; button.style.cssText = 'position:fixed;left:4px;top:500px;width:30px;height:30px'; document.body.append(button); });
   const box = page.locator('.rb-fd-nothing'); await view.run('findNothing', { heading: 'Usages of twice()', where: 'Project Files', notes: ['One file was left out.'] }); await view.shot('nothing-found');

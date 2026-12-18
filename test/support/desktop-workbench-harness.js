@@ -205,7 +205,8 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
     }, BroadcastChannel: settings.BroadcastChannel, DOMParser: settings.DOMParser, Image: settings.Image,
       setTimeout(callback, delay) { return setTimeout(callback, delay); }, clearTimeout(id) { clearTimeout(id); },
       setInterval(callback, delay) { const timer = setInterval(callback, delay); timer.unref(); return timer; }, clearInterval(id) { clearInterval(id); },
-      addEventListener(name, listener) { windowListeners.set(name, listener); },
+      // Two listeners of one event, as blur, are called one after the other.
+      addEventListener(name, listener) { const before = windowListeners.get(name); windowListeners.set(name, before ? (...args) => { before(...args); return listener(...args); } : listener); },
       removeEventListener(name) { windowListeners.delete(name); } },
     createElementNS(_space, tag) { return document.createElement(tag); },
     createElement(tag) {

@@ -192,6 +192,8 @@ export function connectMenuCommands(host: MenuCommandsHost) {
 		};
 		// What a click or Alt leads to may be the menu, so the rows are judged before it opens.
 		listen(view, 'pointerdown', () => changed?.()); listen(view, 'keydown', event => { if (event.key === 'Alt' || event.key === 'F10') changed?.(); });
+		// A click on the editor is judged while the focus is still in the tool window; the keys of the editor are judged once it has the focus.
+		listen(view, 'focusin', () => changed?.());
 		on('rocketbrain.desktop.tool.hideSide', 'Hide Side Tool Windows', () => { const sides = host.sides(), side = sides[lastSide] ? lastSide : sides.left ? 'left' : 'right'; if (sides[side]) host.hideSide(side); }, 'rocketbrain.tool.side');
 		on('rocketbrain.desktop.tool.maximize', 'Maximize Tool Window', () => { const tool = host.tool(); if (tool) host.maximize(tool.side); }, 'rocketbrain.tool.active');
 		on('rocketbrain.desktop.tool.nextTab', 'Select Next Tool Window Tab', () => step(1), 'rocketbrain.tool.active');
