@@ -576,7 +576,9 @@ const newBindings = [
   ['ctrl+alt+a', 'rocketbrain.desktop.git', editor + ' && !isInDiffEditor && isWorkspaceTrusted && gitOpenRepositoryCount > 0 && (rocketbrain.git.fileUntracked || rocketbrain.git.fileAdded)', 'addFile'],
   // In an editor the key is Inline; the Git window answers it itself for the selected commit.
   ['ctrl+alt+n', 'rocketbrain.desktop.git', versionControl + ' && sideBarFocus && !inputFocus', 'newBranch'],
-  ['ctrl+alt+z', 'git.clean', editor + ' && isWorkspaceTrusted && gitOpenRepositoryCount > 0 && resourceScheme == file'],
+  // Rollback… of Git: the file of the editor when it has changes, elsewhere every change (docs/desktop-03730-git-revision-rollback.md).
+  ['ctrl+alt+z', 'rocketbrain.desktop.git', editor + ' && !isInDiffEditor && isWorkspaceTrusted && gitOpenRepositoryCount > 0 && (rocketbrain.git.fileChanged || rocketbrain.git.fileAdded)', 'rollbackFile'],
+  ['ctrl+alt+z', 'rocketbrain.desktop.git', versionControl + ' && sideBarFocus && !inputFocus && rocketbrain.git.hasChanges', 'rollback'],
   ['alt+0', 'rocketbrain.vcs.commit.show', versionControl + ' && rocketbrain.workspaceMode == intellij'],
   ['alt+0', 'workbench.view.scm', versionControl + ' && rocketbrain.workspaceMode == datagrip'],
   ['ctrl+d', 'rocketbrain.desktop.showSelectedChange', versionControl + ' && focusedView == workbench.scm && listFocus && !inputFocus'],

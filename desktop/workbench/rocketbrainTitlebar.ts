@@ -717,22 +717,26 @@ const mainMenuSpec = createMainMenuSpec<MenuId, MenuWhen>({
 			: target === 'rocketbrain.desktop.git' ? [args, ...rest.map(gitRowTarget)] : [args])),
 });
 // The Git rows of the Project and Files tool windows (docs/desktop-03710-git-tree-menus.md). The extension sends the roots of the
-// repositories, the files Git does not track and the files added but not committed (docs/desktop-03720-git-add-ignore.md); the row
+// repositories, the files Git does not track, the files added but not committed (docs/desktop-03720-git-add-ignore.md) and the
+// tracked files with changes (docs/desktop-03730-git-revision-rollback.md); the row
 // the tree moves its focus to before it builds its menu is tracked when it lies in a root and is among neither. A Git row then gets
 // the tree's handle, which stands for the file of that row. The tab and editor menus read the two lists themselves.
-const treeGitRows: { roots: string[]; untracked: Set<string>; added: Set<string>; focus: Map<string, URI | undefined>; last?: URI; trees: Set<ITreeView>;
-	tracked?: IContextKey<boolean>; untrackedRow?: IContextKey<boolean>; addedRow?: IContextKey<boolean>; untrackedFiles?: IContextKey<string[]>; addedFiles?: IContextKey<string[]> } =
-	{ roots: [], untracked: new Set(), added: new Set(), focus: new Map(), trees: new Set() };
+const treeGitRows: { roots: string[]; untracked: Set<string>; added: Set<string>; changed: Set<string>; focus: Map<string, URI | undefined>; last?: URI; trees: Set<ITreeView>;
+	tracked?: IContextKey<boolean>; untrackedRow?: IContextKey<boolean>; addedRow?: IContextKey<boolean>; changedRow?: IContextKey<boolean>;
+	untrackedFiles?: IContextKey<string[]>; addedFiles?: IContextKey<string[]>; changedFiles?: IContextKey<string[]> } =
+	{ roots: [], untracked: new Set(), added: new Set(), changed: new Set(), focus: new Map(), trees: new Set() };
 const gitRowKey = (uri: string): string => isWindows ? uri.toLowerCase() : uri;
 const markGitRow = (): void => {
 	const key = treeGitRows.last && gitRowKey(treeGitRows.last.toString());
 	const inside = !!key && treeGitRows.roots.some(root => key === root || key.startsWith(root.endsWith('/') ? root : `${root}/`)), untracked = inside && treeGitRows.untracked.has(key!);
 	const added = inside && !untracked && treeGitRows.added.has(key!);
 	treeGitRows.tracked?.set(inside && !untracked && !added); treeGitRows.untrackedRow?.set(untracked); treeGitRows.addedRow?.set(added);
+	treeGitRows.changedRow?.set(inside && !untracked && !added && treeGitRows.changed.has(key!));
 };
 const watchGitRows = (contextKeys: IContextKeyService): void => {
 	treeGitRows.tracked ??= contextKeys.createKey('rocketbrain.git.rowTracked', false); treeGitRows.untrackedRow ??= contextKeys.createKey('rocketbrain.git.rowUntracked', false);
-	treeGitRows.addedRow ??= contextKeys.createKey('rocketbrain.git.rowAdded', false);
+	treeGitRows.addedRow ??= contextKeys.createKey('rocketbrain.git.rowAdded', false); treeGitRows.changedRow ??= contextKeys.createKey('rocketbrain.git.rowChanged', false);
+	treeGitRows.changedFiles ??= contextKeys.createKey<string[]>('rocketbrain.git.changedFiles', []);
 	treeGitRows.untrackedFiles ??= contextKeys.createKey<string[]>('rocketbrain.git.untrackedFiles', []); treeGitRows.addedFiles ??= contextKeys.createKey<string[]>('rocketbrain.git.addedFiles', []);
 	for (const id of ['rocketbrain.project', 'rocketbrain.dbFiles']) {
 		const tree = (Registry.as<IViewsRegistry>('workbench.registry.view').getView(id) as ITreeViewDescriptor | null)?.treeView;
@@ -748,13 +752,14 @@ const gitRowTarget = (value: unknown): unknown => {
 	const id = (value as { $treeViewId?: unknown } | undefined)?.$treeViewId;
 	return typeof id === 'string' && treeGitRows.focus.has(id) ? treeGitRows.focus.get(id) : value;
 };
-CommandsRegistry.registerCommand('rocketbrain.desktop.gitFiles', (accessor, value?: { roots?: unknown; untracked?: unknown; added?: unknown }) => {
+CommandsRegistry.registerCommand('rocketbrain.desktop.gitFiles', (accessor, value?: { roots?: unknown; untracked?: unknown; added?: unknown; changed?: unknown }) => {
 	const strings = (list: unknown, limit: number): string[] => (Array.isArray(list) ? list : [])
 		.filter((item): item is string => typeof item === 'string' && item.length <= 4096).slice(0, limit);
-	const untracked = strings(value?.untracked, 20000), added = strings(value?.added, 20000);
+	const untracked = strings(value?.untracked, 20000), added = strings(value?.added, 20000), changed = strings(value?.changed, 20000);
 	treeGitRows.roots = strings(value?.roots, 64).map(gitRowKey); treeGitRows.untracked = new Set(untracked.map(gitRowKey)); treeGitRows.added = new Set(added.map(gitRowKey));
+	treeGitRows.changed = new Set(changed.map(gitRowKey));
 	watchGitRows(accessor.get(IContextKeyService));
-	treeGitRows.untrackedFiles?.set(untracked); treeGitRows.addedFiles?.set(added);
+	treeGitRows.untrackedFiles?.set(untracked); treeGitRows.addedFiles?.set(added); treeGitRows.changedFiles?.set(changed);
 	return true;
 });
 CommandsRegistry.registerCommand('rocketbrain.desktop.statusBarWidget.none', () => undefined);
@@ -13843,9 +13848,13 @@ class RocketbrainWorkbench {
 		const tracked = projectFile && this.context.getContextKeyValue('rocketbrain.git.fileTracked') === true;
 		// Add to VCS adds a file Git does not track yet, or one it has added (docs/desktop-03720-git-add-ignore.md).
 		const addable = projectFile && ['rocketbrain.git.fileUntracked', 'rocketbrain.git.fileAdded'].some(key => this.context.getContextKeyValue(key) === true);
+		// Rollback… rolls back the file of the editor when it has changes, otherwise every change of the project (a Rocketbrain decision;
+		// docs/desktop-03730-git-revision-rollback.md).
+		const fileChanges = projectFile && ['rocketbrain.git.fileChanged', 'rocketbrain.git.fileAdded'].some(key => this.context.getContextKeyValue(key) === true);
+		const anyChanges = this.context.getContextKeyValue('rocketbrain.git.hasChanges') === true;
 		const groups: GitOperation[][] = [[
 			{ label: 'Commit…', icon: 'git-commit', key: 'Ctrl+K', command: mode === 'java' ? 'rocketbrain.vcs.commit.show' : 'git.commit' },
-			{ label: 'Commit File…' }, { label: 'Rollback…', icon: 'discard', key: 'Ctrl+Alt+Z' }, { label: 'Show History', icon: 'history', ...tracked ? git('fileHistory') : {} },
+			{ label: 'Commit File…' }, { label: 'Rollback…', icon: 'discard', key: 'Ctrl+Alt+Z', ...fileChanges ? git('rollbackFile') : anyChanges ? git('rollback') : {} }, { label: 'Show History', icon: 'history', ...tracked ? git('fileHistory') : {} },
 			tracked ? { label: 'Annotate with Git Blame', command: 'rocketbrain.desktop.annotate' } : { label: 'Annotate' }, { label: 'Show Diff', icon: 'diff', key: 'Ctrl+D', ...tracked ? git('fileDiff') : {} },
 		], [
 			{ label: 'Branches…', icon: 'git-branch', key: 'Ctrl+Shift+`', ...git('branches') }, { label: 'Push…', icon: 'arrow-up', key: 'Ctrl+Shift+K', ...git('push') },

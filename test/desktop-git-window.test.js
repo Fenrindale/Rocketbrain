@@ -400,6 +400,44 @@ test('Add puts a new file in the index, and Add to .gitignore writes one line an
   assert.equal(await page.evaluate("window.shown.actions.ignoreFile('../outside.txt', false).then(String)"), 'undefined', 'a file outside the repository is refused');
 });
 
+test('Show Current Revision tells the last commit of the file, and Rollback Changes rolls back the checked changes', { skip: runtime.skip, timeout: 150000 }, async t => {
+  const item = await project(t), { page, texts } = await open(t, item);
+  // IntelliJ IDEA 2026.3 with a changed lib/tools.jar (_local/qa-0351/observed.md): file name, a blank line, the full hash, the author,
+  // the time and the subject, in the middle of the window.
+  const [id, author, subject] = item.git('log', '-1', '--format=%H%n%an%n%s', '--', 'src/App.java').split('\n');
+  await page.evaluate("window.currentRevision('src/App.java')");
+  await page.waitForSelector('[aria-label="Current Revision"]');
+  const lines = (await page.$eval('[aria-label="Current Revision"]', node => node.textContent)).split('\n');
+  assert.deepEqual([lines[0], lines[1], lines[2], lines[3], lines[5]], ['App.java', '', `Current version is ${id}.`, `Modified by ${author}`, subject]);
+  assert.match(lines[4], /^\d{4}-\d{2}-\d{2} \d{1,2}:\d{2} [AP]M$/);
+  await page.keyboard.press('Escape');
+  assert.equal(await page.$('[aria-label="Current Revision"]'), null);
+  // A changed, an added and a deleted file.
+  fs.writeFileSync(path.join(item.root, 'src', 'App.java'), 'class App { int changed; }\n');
+  fs.writeFileSync(path.join(item.root, 'src', 'New.java'), 'class New {}\n'); item.git('add', '--', 'src/New.java');
+  fs.rmSync(path.join(item.root, 'web', 'index.html'));
+  const dialog = '[aria-label="Rollback Changes"]', rows = () => texts(`${dialog} .rb-gitw-row .rb-gitw-text`);
+  // Rollback… of one file lists only its change.
+  const only = page.evaluate("window.shown.actions.rollbackDialog('src/App.java')");
+  await page.waitForSelector(dialog);
+  assert.deepEqual((await rows()).filter(text => /\.(java|html)$/.test(text)), ['App.java']);
+  await page.click(`${dialog} .rb-dialog-button:not(.rb-dialog-primary)`); await only;
+  const every = page.evaluate('window.shown.actions.rollbackDialog()');
+  await page.waitForSelector(dialog);
+  assert.equal((await rows())[0], 'Changes');
+  assert.deepEqual((await rows()).filter(text => /\.(java|html)$/.test(text)).sort(), ['App.java', 'New.java', 'index.html']);
+  assert.equal(await page.$eval(`${dialog} .rb-gitd-rollback-count`, node => node.textContent), '1 modified, 1 added, 1 deleted');
+  assert.deepEqual(await page.$$eval(`${dialog} .rb-gitw-check`, list => list.every(box => box.checked)), true, 'every row is checked');
+  assert.equal(await page.$eval(`${dialog} .rb-dialog-choice input, ${dialog} input[type=checkbox]:not(.rb-gitw-check)`, box => box.disabled), false, 'an added file is checked');
+  // Clearing App.java keeps its change; the added file leaves the index but stays on the disk.
+  await page.click(`${dialog} .rb-gitw-row[data-key$="file:src/App.java"] .rb-gitw-check`);
+  assert.equal(await page.$eval(`${dialog} .rb-gitw-row[data-key="changes"] .rb-gitw-check`, box => box.checked), false, 'Changes is no longer checked');
+  await page.click(`${dialog} .rb-dialog-primary`); await every;
+  await page.waitForFunction(() => !document.querySelector('[aria-label="Rollback Changes"]'));
+  assert.equal(item.git('status', '--porcelain', '--untracked-files=all', '--', 'src', 'web'), 'M src/App.java\n?? src/New.java');
+  assert.equal(fs.readFileSync(path.join(item.root, 'web', 'index.html'), 'utf8'), '<p>\n');
+});
+
 test('Pull… of a repository without remotes shows None and waits for a branch', { skip: runtime.skip, timeout: 120000 }, async t => {
   const item = await repository(t); await item.commit('First files', { 'a.txt': 'a\n' });
   const { page, texts } = await open(t, item);

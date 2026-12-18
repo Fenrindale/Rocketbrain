@@ -3425,6 +3425,15 @@ test('The tab and editor menus of a Git project have the Git rows of the origina
     const file = { scheme: 'file', fsPath: 'c:\\work\\src\\App.java' };
     await workbench.commands.executeCommand(history.command.id, file, { groupId: 1, editorIndex: 0 });
     assert.deepEqual(workbench.events.filter(event => event[0] === 'command' && event[1] === 'rocketbrain.desktop.git').at(-1), ['command', 'rocketbrain.desktop.git', 'fileHistory', file, { groupId: 1, editorIndex: 0 }]);
+    // A tracked file with changes turns on Show Current Revision and Rollback…, an added one Rollback… (IntelliJ IDEA 2026.3 with a changed
+    // file; docs/desktop-03730-git-revision-rollback.md).
+    const changed = { ...git, 'rocketbrain.git.changedFiles': [tracked] };
+    assert.deepEqual(rows({ resource: tracked, ...changed }).slice(8, 10), ['Show Current Revision', 'Rollback…']);
+    assert.deepEqual(rows({ resource: untracked, 'rocketbrain.git.untrackedFiles': [], 'rocketbrain.git.addedFiles': [untracked] }).filter(row => /^(Show Current|Rollback)/.test(row)), ['Show Current Revision (off)', 'Rollback…']);
+    for (const [text, task] of [['Show Current Revision', 'currentRevision'], ['Rollback…', 'rollbackFile']]) {
+      await workbench.commands.executeCommand(menu({ resource: tracked, ...changed }).find(item => title(item) === text).command.id, file);
+      assert.deepEqual(workbench.events.filter(event => event[0] === 'command' && event[1] === 'rocketbrain.desktop.git').at(-1), ['command', 'rocketbrain.desktop.git', task, file], text);
+    }
   }
 });
 
@@ -3443,8 +3452,10 @@ test('The Project and Files tool windows of a Git project have the Git rows of t
     const gitRows = file => { const extra = { viewItem: kind(file) }, git = shown('view-item-context', extra).find(item => title(item) === 'Git' && item.submenu); return git && names(git.submenu, extra); };
     // The extension sends the roots and the untracked files; the tree moves its focus to the row before it builds the menu.
     const added = { scheme: 'file', fsPath: 'c:\\work\\src\\Added.java', toString: () => `${root}/src/Added.java` };
-    await workbench.commands.executeCommand('rocketbrain.desktop.gitFiles', { roots: [root], untracked: [draft.toString()], added: [added.toString()] });
-    assert.deepEqual([workbench.contextValue('rocketbrain.git.untrackedFiles'), workbench.contextValue('rocketbrain.git.addedFiles')], [[draft.toString()], [added.toString()]]);
+    const edited = { scheme: 'file', fsPath: 'c:\\work\\src\\Edited.java', toString: () => `${root}/src/Edited.java` };
+    await workbench.commands.executeCommand('rocketbrain.desktop.gitFiles', { roots: [root], untracked: [draft.toString()], added: [added.toString()], changed: [edited.toString()] });
+    assert.deepEqual([workbench.contextValue('rocketbrain.git.untrackedFiles'), workbench.contextValue('rocketbrain.git.addedFiles'), workbench.contextValue('rocketbrain.git.changedFiles')],
+      [[draft.toString()], [added.toString()], [edited.toString()]]);
     const tree = mode === 'intellij' ? workbench.projectTree : workbench.filesTree, focus = uri => { for (const listener of tree.focusListeners) listener({ focus: { resourceUri: uri }, selection: [] }); };
     const after = ['-', 'Push…', 'Pull…', 'Fetch', '-', 'Merge…', 'Rebase…', '-', 'Branches…', 'New Branch…', 'New Tag…', 'Reset HEAD…', '-', 'Stash Changes…', 'Unstash Changes… (off)', '-',
       ...mode === 'intellij' ? ['GitHub (off)'] : [], 'Manage Remotes…', 'Clone…'];
@@ -3459,6 +3470,10 @@ test('The Project and Files tool windows of a Git project have the Git rows of t
       'Show History (off)', 'Show Current Revision (off)', 'Rollback… (off)']);
     focus(added);
     assert.deepEqual(gitRows('file').slice(0, 4), ['Commit File… (off)', 'Add', '-', 'Show Diff (off)']);
+    assert.deepEqual(gitRows('file').filter(row => /^(Show Current|Rollback)/.test(row)), ['Show Current Revision (off)', 'Rollback…']);
+    // A tracked file with changes (IntelliJ IDEA 2026.3 with lib/tools.jar).
+    focus(edited);
+    assert.deepEqual(gitRows('file').filter(row => /^(Show Current|Rollback|Annotate)/.test(row)), ['Annotate with Git Blame', 'Show Current Revision', 'Rollback…']);
     focus(outside);
     assert.equal(gitRows('file').includes('Show History (off)'), true, 'a file outside the repositories');
     assert.equal(gitRows('file').some(row => /Annotate|gitignore/.test(row)), false);
@@ -8715,6 +8730,11 @@ test('A Git project shows the Git menu recorded in IntelliJ IDEA and DataGrip, w
     assert.deepEqual(sub('Patch'), ['Create Patch from Local Changes… (off)', 'Apply Patch… (off)', 'Apply Patch from Clipboard… (off)']);
     assert.deepEqual(sub('Uncommitted Changes'), ['Shelve Changes… (off)', 'Show Shelf (off)', 'Stash Changes…', 'Unstash Changes… (off)', 'Rollback… (off)',
       ...mode === 'datagrip' ? ['Show Local Changes as UML (off)'] : []]);
+    // Rollback… of the project is on while Git tracks a change (both originals; docs/desktop-03730-git-revision-rollback.md).
+    const rollback = registry.getMenuItems(row('Uncommitted Changes').submenu).find(item => title(item) === 'Rollback…');
+    assert.equal(rollback.command.precondition.evaluate({ getValue: key => key === 'rocketbrain.git.hasChanges' ? true : undefined }), true);
+    { const before = workbench.events.length; await workbench.commands.executeCommand(rollback.command.id);
+      assert.deepEqual(workbench.events.slice(before).find(event => event[0] === 'command' && event[1] === 'rocketbrain.desktop.git'), ['command', 'rocketbrain.desktop.git', 'rollback']); }
     assert.deepEqual(sub('Current File'), ['Commit File… (off)', 'Add (off)', 'Add to .gitignore >', 'Annotate with Git Blame', '-', 'Show Diff (off)',
       'Compare with Revision… (off)', 'Compare with Branch or Tag… (off)', 'Show History (off)', 'Show History for Selection… (off)']);
     if (mode === 'intellij') for (const name of ['GitLab', 'GitHub']) assert.deepEqual(sub(name), [`Share Project on ${name}${name === 'GitHub' ? '' : ' (off)'}`, 'Clone Repository… (off)', '-', 'Manage Accounts… (off)']);
@@ -12113,6 +12133,21 @@ test('VCS Operations of a Git project follows the file of the editor: tracked, u
     assert.equal(row.disabled, false, state);
     row.listeners.get('click')({ preventDefault() {}, stopPropagation() {} }); await flush();
     assert.deepEqual(added.events.filter(([kind, id]) => kind === 'command' && id === 'rocketbrain.desktop.git').at(-1), ['command', 'rocketbrain.desktop.git', 'addFile'], state);
+  }
+  // Rollback… rolls back the file of the editor when it has changes, otherwise every change; off without changes
+  // (docs/desktop-03730-git-revision-rollback.md).
+  for (const [values, task] of [[{ 'rocketbrain.git.fileChanged': true, 'rocketbrain.git.hasChanges': true }, 'rollbackFile'], [{ 'rocketbrain.git.hasChanges': true }, 'rollback'], [{}, undefined]]) {
+    const workbench = createWorkbench('intellij', false, 1, [], { activeEditor: { resource: file('C:\\work\\src\\App.java') }, workspaceFolders: [{ uri: file('C:\\work'), name: 'work', index: 0 }],
+      externalCommands: { 'rocketbrain.desktop.git': () => undefined } });
+    workbench.updateContext('gitOpenRepositoryCount', 1); workbench.updateContext('rocketbrain.git.fileTracked', true);
+    for (const [key, value] of Object.entries(values)) workbench.updateContext(key, value);
+    await workbench.commands.executeCommand('rocketbrain.desktop.vcsOperationsPopup');
+    const popup = descendants(workbench.root).find(item => item.attributes.get('aria-label') === 'VCS Operations');
+    const row = descendants(popup).find(item => item.tag === 'button' && item.attributes.get('aria-label') === 'Rollback…');
+    assert.equal(row.disabled, !task, String(task));
+    if (!task) continue;
+    row.listeners.get('click')({ preventDefault() {}, stopPropagation() {} }); await flush();
+    assert.deepEqual(workbench.events.filter(([kind, id]) => kind === 'command' && id === 'rocketbrain.desktop.git').at(-1), ['command', 'rocketbrain.desktop.git', task]);
   }
 });
 

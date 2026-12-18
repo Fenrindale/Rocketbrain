@@ -63,19 +63,35 @@ export async function showGitBranches(host: GitWindowHost, window: GitWindowHand
 
 // Git ▸ Current File ▸ Compare with Revision… and Compare with Branch or Tag…: a popup over the editors, as in IntelliJ IDEA 2026.3
 // (docs/desktop-03700-git-compare-file.md). What is chosen there is compared with the file on the disk.
-function gitFilePopup(host: GitWindowHost, label: string, kind: string) {
+function gitFilePopup(host: GitWindowHost, label: string, kind: string, { titled = true, place = 'editor' }: { titled?: boolean; place?: 'editor' | 'window' } = {}) {
 	const document = host.root.ownerDocument, popup = gitPart(document, 'div', `rb-gitb ${kind}`), previous = document.activeElement as HTMLElement | null;
-	popup.setAttribute('role', 'dialog'); popup.setAttribute('aria-label', label); popup.append(gitPart(document, 'div', 'rb-gitb-title', label));
+	popup.setAttribute('role', 'dialog'); popup.setAttribute('aria-label', label); if (titled) popup.append(gitPart(document, 'div', 'rb-gitb-title', label));
 	const outside = (event: Event) => { if (!popup.contains(event.target as Node)) close(false); };
 	const close = (back = true) => { popup.remove(); document.removeEventListener('pointerdown', outside, true); if (back) previous?.focus?.(); };
 	popup.addEventListener('keydown', event => { if (event.key !== 'Escape') return; close(); event.preventDefault(); event.stopPropagation(); });
 	const show = (focus: HTMLElement) => {
-		// In the middle of the editors (a Rocketbrain decision; the original placed it near the editor).
-		host.root.append(popup); const area = (host.root.querySelector('.part.editor') ?? host.root).getBoundingClientRect();
+		// In the middle of the editors (a Rocketbrain decision; the original placed it near the editor), or of the window as observed.
+		host.root.append(popup); const area = (place === 'editor' && host.root.querySelector('.part.editor') || host.root).getBoundingClientRect();
 		popup.style.left = `${Math.max(8, Math.round(area.left + (area.width - popup.offsetWidth) / 2))}px`; popup.style.top = `${Math.max(8, Math.round(area.top + (area.height - popup.offsetHeight) / 2))}px`;
 		document.addEventListener('pointerdown', outside, true); focus.focus();
 	};
 	return { document, popup, close, show };
+}
+
+// Show Current Revision (docs/desktop-03730-git-revision-rollback.md): the last commit of the file as lines of text in the middle of
+// the window, as IntelliJ IDEA 2026.3 showed it; Escape or a press elsewhere closes it. The time is written the Rocketbrain way.
+export function gitRevisionTime(time: number): string {
+	const date = new Date(time), two = (value: number) => String(value).padStart(2, '0'), hours = date.getHours();
+	return `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())} ${hours % 12 || 12}:${two(date.getMinutes())} ${hours < 12 ? 'AM' : 'PM'}`;
+}
+export async function showGitCurrentRevision(host: GitWindowHost, window: GitWindowHandle, file: string): Promise<void> {
+	const fresh = window.reload(); if (!window.repo()) await fresh;
+	if (!window.repo()) return;
+	const revision = await window.actions.currentRevision(file); if (!revision) return;
+	const { popup, show } = gitFilePopup(host, 'Current Revision', 'rb-gitb-current', { titled: false, place: 'window' });
+	popup.tabIndex = -1;
+	popup.textContent = [file.split('/').at(-1), '', `Current version is ${revision.id}.`, `Modified by ${revision.author}`, gitRevisionTime(revision.date), revision.subject].join('\n');
+	show(popup);
 }
 
 // Select Branch to Compare: a search box and Settings, then Recent, Local, Remote and Tags. A branch or tag compares at once.
@@ -189,6 +205,8 @@ export function connectGit(workbench: GitWorkbench) {
 		addFile: tab => { const file = current(tab); return file ? window().actions.addFile(file) : undefined; },
 		ignoreFile: async tab => { const file = current(tab), written = file && await window().actions.ignoreFile(file, false); if (written) await workbench.run('vscode.open', URI.file(written)); },
 		excludeFile: async tab => { const file = current(tab), written = file && await window().actions.ignoreFile(file, true); if (written) await workbench.run('vscode.open', URI.file(written)); },
+		currentRevision: tab => { const file = current(tab); return file ? showGitCurrentRevision(host, window(), file) : undefined; },
+		rollbackFile: tab => { const file = current(tab); return file ? window().actions.rollbackDialog(file) : undefined; }, rollback: () => window().actions.rollbackDialog(),
 		compareRevision: tab => { const file = current(tab); return file ? showGitFileRevisions(host, window(), file) : undefined; }, compareBranch: tab => { const file = current(tab); return file ? showGitCompareBranch(host, window(), file) : undefined; }, worktree: () => { const { actions } = window(); return actions.worktree(actions.current()); }, checkoutRevision: () => window().actions.checkoutRevision(),
 		show: async target => { if (target) await window().showCommit(target as { commit: string }); else window().focus(); }, history: async file => { await focus(); window().showHistory({ file: String(file), id: null }); }, tab: name => window().tab(name as 'next'),
 	};

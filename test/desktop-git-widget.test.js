@@ -3,7 +3,7 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const { setTimeout: delay } = require('node:timers/promises');
-const { registerDesktopGitWidget, commandId, refreshCommandId, remotesKey, trackedKey, tabsKey, filesCommandId, untrackedKey, addedKey } = require('../src/desktop-git-widget');
+const { registerDesktopGitWidget, commandId, refreshCommandId, remotesKey, trackedKey, tabsKey, filesCommandId, untrackedKey, addedKey, changedKey, changesKey } = require('../src/desktop-git-widget');
 
 function event() {
   const listeners = new Set();
@@ -208,23 +208,28 @@ test('the Project and Files tool windows learn the roots of the repositories and
   fixture.repositories[0].state.untrackedChanges = [{ uri: file('C:\\work\\repo\\New.java') }];
   fixture.repositories[0].state.workingTreeChanges = [{ uri: file('C:\\work\\repo\\Other.java'), status: 7 }, { uri: file('C:\\work\\repo\\Main.java'), status: 5 }];
   await fixture.read(); await fixture.read();
-  assert.deepEqual(fixture.files, [{ roots: ['C:\\work\\repo'], untracked: ['file:///C:/work/repo/New.java', 'file:///C:/work/repo/Other.java'], added: [] }], 'told once, and again only when it changes');
+  assert.deepEqual(fixture.files, [{ roots: ['C:\\work\\repo'], untracked: ['file:///C:/work/repo/New.java', 'file:///C:/work/repo/Other.java'], added: [],
+    changed: ['file:///C:/work/repo/Main.java'] }], 'told once, and again only when it changes');
+  // Show Current Revision and Rollback… learn that the project has changes Git tracks (docs/desktop-03730-git-revision-rollback.md).
+  assert.deepEqual(fixture.contexts.filter(([key]) => key === changesKey), [[changesKey, true]]);
   fixture.repositories[0].state.untrackedChanges = [];
   // A file added but not committed (Git's status 1 in the index) is neither untracked nor tracked.
   fixture.repositories[0].state.indexChanges = [{ uri: file('C:\\work\\repo\\New.java'), status: 1 }, { uri: file('C:\\work\\repo\\Main.java'), status: 0 }];
   await fixture.read();
-  assert.deepEqual(fixture.files.at(-1), { roots: ['C:\\work\\repo'], untracked: ['file:///C:/work/repo/Other.java'], added: ['file:///C:/work/repo/New.java'] });
+  assert.deepEqual(fixture.files.at(-1), { roots: ['C:\\work\\repo'], untracked: ['file:///C:/work/repo/Other.java'], added: ['file:///C:/work/repo/New.java'],
+    changed: ['file:///C:/work/repo/Main.java'] });
   fixture.registration.dispose();
 });
 
 test('Add and Add to .gitignore learn whether the file of the editor is untracked, added or tracked', async () => {
-  for (const [state, expected] of [['untracked', [[untrackedKey, true]]], ['added', [[addedKey, true]]], ['tracked', [[trackedKey, true]]]]) {
+  for (const [state, expected] of [['untracked', [[untrackedKey, true]]], ['added', [[addedKey, true]]], ['tracked', [[trackedKey, true]]], ['changed', [[changedKey, true], [trackedKey, true]]]]) {
     const fixture = host({ roots: [['C:\\work\\repo', 'main']], folders: ['C:\\work\\repo'], editor: 'C:\\work\\repo\\New.java' });
     const uri = { scheme: 'file', fsPath: 'C:\\work\\repo\\New.java', toString: () => 'file:///C:/work/repo/New.java' };
     if (state === 'untracked') fixture.repositories[0].state.untrackedChanges = [{ uri }];
     if (state === 'added') fixture.repositories[0].state.indexChanges = [{ uri, status: 1 }];
+    if (state === 'changed') fixture.repositories[0].state.workingTreeChanges = [{ uri, status: 5 }];
     await fixture.read(); await fixture.read();
-    assert.deepEqual(fixture.contexts.filter(([key]) => [trackedKey, untrackedKey, addedKey].includes(key)), expected, state);
+    assert.deepEqual(fixture.contexts.filter(([key]) => [trackedKey, untrackedKey, addedKey, changedKey].includes(key)), expected, state);
     fixture.registration.dispose();
   }
 });

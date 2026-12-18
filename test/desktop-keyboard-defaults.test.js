@@ -1195,6 +1195,12 @@ test('shared desktop shortcuts preserve exact selections, viewport arguments and
   const add = pick('ctrl+alt+a', 'rocketbrain.desktop.git');
   assert.match(add[2], /!isInDiffEditor.*gitOpenRepositoryCount.*rocketbrain\.git\.fileUntracked \|\| rocketbrain\.git\.fileAdded/);
   assert.equal(JSON.parse(add[3]), 'addFile');
+  // Rollback… for the file of the editor with changes, and for every change from the side bar; no longer Code OSS's own discard.
+  const rollbacks = evaluateProfile(false).filter(row => row[0] === 'ctrl+alt+z' && row[1] === 'rocketbrain.desktop.git').map(row => [JSON.parse(row[3]), row[2]]);
+  assert.deepEqual(rollbacks.map(([task]) => task), ['rollbackFile', 'rollback']);
+  assert.match(rollbacks[0][1], /!isInDiffEditor.*rocketbrain\.git\.fileChanged \|\| rocketbrain\.git\.fileAdded/);
+  assert.match(rollbacks[1][1], /sideBarFocus && !inputFocus && rocketbrain\.git\.hasChanges/);
+  assert.equal(evaluateProfile(false).some(row => row[0] === 'ctrl+alt+z' && row[1] === 'git.clean'), false);
 });
 
 test('a focused terminal hands the IDE the keys the original terminals hand it, per mode, and keeps the rest for the shell', () => {

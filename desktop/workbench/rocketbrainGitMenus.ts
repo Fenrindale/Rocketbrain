@@ -1,5 +1,5 @@
 import { confirmGitRemove, gitShortId, showGitAsk, showGitChangelist, showGitConfirm, showGitDefineRemote, showGitMessage, showGitNewBranch, showGitPatch,
-	showGitPush, showGitRebase, showGitRemotes, showGitRenameBranch, showGitReset, showGitRebaseRun, showGitResetHead, showGitRun, showGitStash, showGitUpdate, showGitWorktree } from './rocketbrainGitDialogs.js';
+	showGitPush, showGitRebase, showGitRemotes, showGitRenameBranch, showGitReset, showGitRebaseRun, showGitResetHead, showGitRollback, showGitRun, showGitStash, showGitUpdate, showGitWorktree } from './rocketbrainGitDialogs.js';
 import type { GitDialogHost, GitFile, GitPushInfo, GitRebaseRow, GitRemote } from './rocketbrainGitDialogs.js';
 import type { RecordedMenuEntry } from './rocketbrainToolWindowLayouts.js';
 
@@ -325,7 +325,19 @@ export function createGitActions(host: GitWindowHost, place: GitPlace) {
 	// Add to .gitignore gives the file it wrote, which the original opened.
 	const addFile = (path: string) => act('add', { paths: [path] }, 'The file could not be added to Git');
 	const ignoreFile = async (path: string, exclude: boolean) => (await act<{ file?: string }>('ignore', { path, exclude }, 'The file could not be ignored'))?.file;
-	return { abort, addFile, ignoreFile, checkout, cherryPick, commitMenu, copyRevision, current, deletable, fetch, fileDiff, fileMenu, local, newBranch, newTag, proceed, push, refMenu, refsMenu, remotes, remoteGroupMenu, remoteMenu, remove, rename, reword,
+	// Show Current Revision and Rollback… (docs/desktop-03730-git-revision-rollback.md). Rollback… of a file lists the changes of that file,
+	// otherwise every change Git tracks.
+	const currentRevision = (path: string) => act<{ id: string; author: string; date: number; subject: string } | null>('currentRevision', { path }, 'The revision could not be read');
+	const rollbackDialog = async (only?: string) => {
+		let files: GitFile[];
+		try { files = (await ask<{ files: GitFile[] }>('compare', { left: 'HEAD' })).files; } catch (error) { host.notify('error', 'The changes could not be read', (error as Error).message); return; }
+		if (only) files = files.filter(file => file.path === only || file.previous === only);
+		if (!files.length) { host.notify('info', 'There are no changes to roll back'); return; }
+		const choice = await showGitRollback(host, { module: module(), files }, {
+			diff: file => void ask('diff', { file, left: 'HEAD', local: true, title: file.path.split('/').at(-1) }).catch(error => host.notify('error', 'The file could not be compared', error.message)) });
+		if (choice) await act('rollback', choice, 'The changes could not be rolled back');
+	};
+	return { abort, addFile, ignoreFile, currentRevision, rollbackDialog, checkout, cherryPick, commitMenu, copyRevision, current, deletable, fetch, fileDiff, fileMenu, local, newBranch, newTag, proceed, push, refMenu, refsMenu, remotes, remoteGroupMenu, remoteMenu, remove, rename, reword,
 		pullDialog, mergeDialog, rebaseDialog, resetHead, stashDialog, currentFileDiff,
 		take, updatable, update, updateProject, worktree, checkoutRevision: async () => {
 			const text = await showGitAsk(host, { title: 'Checkout', caption: 'Enter reference (branch, tag) name or commit hash:', width: 326 }); if (!text) return;

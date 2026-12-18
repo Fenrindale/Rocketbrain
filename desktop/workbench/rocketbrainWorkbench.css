@@ -9190,6 +9190,12 @@ body > iframe.rb-print-frame { position: fixed; left: 0; top: 0; width: 1px; hei
 .monaco-workbench.rb-workbench :is(.rb-gitd-row, .rb-gitd-push-list > [data-id], .rb-gitd-rebase-row)[aria-selected="true"] { background: var(--vscode-list-inactiveSelectionBackground); }
 .monaco-workbench.rb-workbench :is(.rb-gitd-table:focus > .rb-gitd-row, .rb-gitd-push-list:focus > [data-id], .rb-gitd-rebase-list:focus > .rb-gitd-rebase-row)[aria-selected="true"] { background: var(--vscode-list-activeSelectionBackground); color: var(--vscode-list-activeSelectionForeground); }
 .monaco-workbench.rb-workbench .rb-gitd-paths { border: 1px solid var(--vscode-panel-border, var(--rb-border)); padding: 4px 6px; }
+/* Rollback Changes (396x571): the tree with its tool bar in a frame, the count of the changes, then the check box (docs/desktop-03730-git-revision-rollback.md). */
+.monaco-workbench.rb-workbench .rb-gitd-rollback-tree { flex: 1 1 0; display: flex; flex-direction: column; min-height: 0; border: 1px solid var(--vscode-panel-border, var(--rb-border)); }
+.monaco-workbench.rb-workbench .rb-gitd-rollback-tree > .rb-gitw-tree { flex: 1 1 0; min-height: 0; overflow: auto; }
+.monaco-workbench.rb-workbench .rb-gitd-rollback-count { flex: none; color: var(--vscode-textLink-foreground); }
+/* Show Current Revision: lines of text in the middle of the window. */
+.monaco-workbench.rb-workbench .rb-gitb.rb-gitb-current { width: 405px; box-sizing: border-box; padding: 8px 14px; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
 
 /* Push Commits and Rebasing Commits: two halves under the title, the buttons below a line. */
 .monaco-workbench.rb-workbench .rb-gitd:has(> :is(.rb-gitd-push, .rb-gitd-rebase)) { padding: 0 0 12px; }

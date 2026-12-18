@@ -666,6 +666,46 @@ export function showGitPush(host: GitDialogHost, request: { project: string; mod
 	});
 }
 
+// Rollback Changes (docs/desktop-03730-git-revision-rollback.md): the changes in a tree under Changes, all checked, a count of them,
+// Delete local copies of added files, then Rollback and Close. A row checks or clears everything below it.
+export function gitRollbackCount(files: readonly GitFile[]): string {
+	const kinds: [string, (file: GitFile) => boolean][] = [['modified', file => file.status === 'M' || file.status === 'T'], ['renamed', file => file.status === 'R'],
+		['added', file => file.status === 'A' || file.status === 'C'], ['deleted', file => file.status === 'D']];
+	return kinds.map(([name, test]) => [files.filter(test).length, name] as const).filter(([count]) => count).map(([count, name]) => `${count} ${name}`).join(', ');
+}
+export function showGitRollback(host: GitDialogHost, request: { module?: string; files: readonly GitFile[] }, actions: { diff(file: GitFile): void }): Promise<{ paths: string[]; deleteAdded: boolean } | undefined> {
+	const document = host.root.ownerDocument;
+	return gitDialog<{ paths: string[]; deleteAdded: boolean }>(host, { title: 'Rollback Changes', width: 396, height: 571, ok: 'Rollback', cancel: 'Close' }, (body, frame) => {
+		const top: GitTreeRow = { key: 'changes', text: 'Changes', icon: 'list-tree', detail: gitCount(request.files.length, 'file'), rows: gitFileRows(request.files, { module: request.module, directory: true }) };
+		const all = (row: GitTreeRow): GitTreeRow[] => [row, ...(row.rows ?? []).flatMap(all)], leaves = (row: GitTreeRow) => all(row).filter(item => !item.rows);
+		const rows = all(top);
+		let before = new Set(rows.map(row => row.key));
+		const remove = gitChoice(document, 'checkbox', 'Delete local copies of added files', false);
+		const files = () => rows.filter(row => !row.rows && tree.checked.has(row.key)).map(row => row.data as GitFile);
+		const ready = () => { const chosen = files(); frame.accept.disabled = !chosen.length; remove.input.disabled = !chosen.some(file => file.status === 'A' || file.status === 'C'); };
+		const tree = createGitTree(document, { label: 'Changes', checks: true, open: row => { if (row.data) actions.diff(row.data as GitFile); }, check: () => {
+			const now = tree.checked;
+			// The row the user turned decides for the rows below it; a row with rows below it is checked when all of them are.
+			for (const row of rows) if (now.has(row.key) !== before.has(row.key)) for (const item of all(row)) if (now.has(row.key)) now.add(item.key); else now.delete(item.key);
+			for (const row of [...rows].reverse()) if (row.rows) { if (leaves(row).every(item => now.has(item.key))) now.add(row.key); else now.delete(row.key); }
+			before = new Set(now); tree.show([top]); ready();
+		} });
+		for (const row of rows) tree.checked.add(row.key);
+		const tools = gitPart(document, 'div', 'rb-gitd-tools'), group = gitButton(document, 'eye', 'Group By', () => {});
+		group.disabled = true;
+		tools.append(gitButton(document, 'diff', 'Show Diff', () => { const row = tree.picked().find(item => item.data) ?? rows.find(item => item.data); if (row) actions.diff(row.data as GitFile); }), group,
+			gitPart(document, 'span', 'rb-gitw-fill'), gitButton(document, 'expand-all', 'Expand All', () => tree.setAll(true)), gitButton(document, 'collapse-all', 'Collapse All', () => tree.setAll(false)));
+		const count = gitPart(document, 'div', 'rb-gitd-rollback-count', gitRollbackCount(request.files));
+		const box = gitPart(document, 'div', 'rb-gitd-rollback-tree'); box.append(tools, tree.node);
+		body.classList.add('rb-gitd-rollback'); body.append(box, count, remove.row);
+		tree.show([top]); const first = rows.find(row => !row.rows); if (first) tree.select(first.key); ready();
+		return { focus: tree.node, read: () => {
+			const chosen = files(); if (!chosen.length) return undefined;
+			return { paths: [...new Set(chosen.flatMap(file => file.previous ? [file.path, file.previous] : [file.path]))], deleteAdded: !remove.input.disabled && remove.input.checked };
+		} };
+	});
+}
+
 export interface GitRebaseRow { id: string; subject: string; author: string; message: string }
 export interface GitRebaseStep { action: 'pick' | 'edit' | 'drop' | 'fixup'; id: string; message?: string }
 type GitRebaseMark = 'pick' | 'edit' | 'drop' | 'squash' | 'fixup';

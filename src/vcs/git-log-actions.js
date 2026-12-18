@@ -296,7 +296,7 @@ function createActions({ report = () => {}, timeout = 10 * 60 * 1000 } = {}) {
     // Git ▸ Add and Add to .gitignore of a file (docs/desktop-03720-git-add-ignore.md). Paths are the files' from the root.
     async add(root, { paths }) {
       const files = rootPaths(root, paths);
-      await git(root, ['add', '--', ...files]);
+      await git(root, ['--literal-pathspecs', 'add', '--', ...files]);
       return { count: files.length };
     },
     // One line with the file from the root and a leading slash, at the end of the .gitignore of the root or of .git/info/exclude,
@@ -309,6 +309,26 @@ function createActions({ report = () => {}, timeout = 10 * 60 * 1000 } = {}) {
       await fs.mkdir(path.dirname(target), { recursive: true });
       await fs.appendFile(target, (before && !before.endsWith('\n') ? '\n' : '') + line + '\n');
       return { file: target };
+    },
+    // Show Current Revision (docs/desktop-03730-git-revision-rollback.md): the last commit that changed the file.
+    async currentRevision(root, { path: file }) {
+      const [relative] = rootPaths(root, [file]);
+      const text = (await git(root, ['--literal-pathspecs', 'log', '-1', '--format=%H%x00%an%x00%at%x00%s', '--', relative], { quiet: true, allow: [128] })).out.trim();
+      if (!text) return null;
+      const [id, author, time, subject] = text.split('\0');
+      return { id, author, date: Number(time) * 1000, subject };
+    },
+    // Rollback…: a file of HEAD gets its content and index entry back; a file HEAD does not have leaves the index, and with
+    // deleteAdded the disk too.
+    async rollback(root, { paths, deleteAdded = false }) {
+      const files = [...new Set(rootPaths(root, paths))];
+      const head = (await git(root, ['rev-parse', '-q', '--verify', 'HEAD^{commit}'], { allow: [1, 128], quiet: true })).out.trim();
+      const known = new Set(head ? (await git(root, ['--literal-pathspecs', 'ls-tree', '-r', '-z', '--name-only', 'HEAD', '--', ...files], { quiet: true })).out.split('\0').filter(Boolean) : []);
+      const restore = files.filter(file => known.has(file)), added = files.filter(file => !known.has(file));
+      if (restore.length) await git(root, ['--literal-pathspecs', 'restore', '--source=HEAD', '--staged', '--worktree', '--', ...restore]);
+      if (added.length) await git(root, ['--literal-pathspecs', 'rm', '--cached', '-q', '--ignore-unmatch', '--', ...added]);
+      if (added.length && deleteAdded === true) for (const file of added) await fs.rm(path.join(root, file), { force: true });
+      return { restored: restore.length, removed: added.length };
     },
     async fetch(root) {
       const remotes = (await read(root, ['remote'])).split(/\r?\n/).filter(Boolean);
