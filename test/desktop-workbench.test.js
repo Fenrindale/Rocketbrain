@@ -3409,8 +3409,8 @@ test('The tab and editor menus of a Git project have the Git rows of the origina
     assert.deepEqual(rows({ resource: tracked }), ['Commit File… (off)', 'Add (off)', '-', 'Annotate with Git Blame', 'Show Diff', 'Compare with Revision…', 'Compare with Branch or Tag…',
       'Show History', 'Show Current Revision (off)', 'Rollback… (off)', ...after]);
     // A new file of the same project: Add to .gitignore in place of Annotate (both originals), and no Show Diff or Show History.
-    // Commit File… opens the Commit tool window of IntelliJ IDEA; DataGrip's waits for its own window.
-    const commitFile = mode === 'intellij' ? 'Commit File…' : 'Commit File… (off)';
+    // Commit File… opens the Commit tool window (docs/desktop-03740-git-commit-window.md, docs/desktop-03750-git-stash-tab.md).
+    const commitFile = 'Commit File…';
     assert.deepEqual(rows({ resource: untracked }).slice(0, 9), [commitFile, 'Add', 'Add to .gitignore', '-', 'Show Diff (off)', 'Compare with Revision… (off)',
       'Compare with Branch or Tag… (off)', 'Show History (off)', 'Show Current Revision (off)']);
     // A file added but not committed: Add stays on, and neither Add to .gitignore nor Annotate shows (IntelliJ IDEA 2026.3 after Add).
@@ -3433,7 +3433,9 @@ test('The tab and editor menus of a Git project have the Git rows of the origina
     assert.deepEqual(rows({ resource: tracked, ...changed }).slice(8, 10), ['Show Current Revision', 'Rollback…']);
     assert.equal(rows({ resource: tracked, ...changed })[0], commitFile);
     assert.deepEqual(rows({ resource: untracked, 'rocketbrain.git.untrackedFiles': [], 'rocketbrain.git.addedFiles': [untracked] }).filter(row => /^(Show Current|Rollback)/.test(row)), ['Show Current Revision (off)', 'Rollback…']);
-    for (const [text, task] of [['Show Current Revision', 'currentRevision'], ['Rollback…', 'rollbackFile'], ...mode === 'intellij' ? [['Commit File…', 'commitFile']] : []]) {
+    // Unstash Changes… opens the Stash tab while the repository has stashes.
+    assert.deepEqual(rows({ resource: tracked, 'rocketbrain.git.hasStashes': true }).filter(row => /^Unstash/.test(row)), ['Unstash Changes…']);
+    for (const [text, task] of [['Show Current Revision', 'currentRevision'], ['Rollback…', 'rollbackFile'], ['Commit File…', 'commitFile']]) {
       await workbench.commands.executeCommand(menu({ resource: tracked, ...changed }).find(item => title(item) === text).command.id, file);
       assert.deepEqual(workbench.events.filter(event => event[0] === 'command' && event[1] === 'rocketbrain.desktop.git').at(-1), ['command', 'rocketbrain.desktop.git', task, file], text);
     }
@@ -3468,7 +3470,7 @@ test('The Project and Files tool windows of a Git project have the Git rows of t
       'Show Current Revision (off)', 'Rollback… (off)', ...after]);
     const items = names('view-item-context', { viewItem: kind('file') });
     assert.deepEqual(items.slice(items.indexOf('Local History'), items.indexOf('Local History') + 2), ['Local History', 'Git']);
-    const commitFile = mode === 'intellij' ? 'Commit File…' : 'Commit File… (off)';
+    const commitFile = 'Commit File…';
     focus(draft);
     assert.deepEqual(gitRows('file').slice(0, 10), [commitFile, 'Add', 'Add to .gitignore', '-', 'Show Diff (off)', 'Compare with Revision… (off)', 'Compare with Branch or Tag… (off)',
       'Show History (off)', 'Show Current Revision (off)', 'Rollback… (off)']);
@@ -3481,7 +3483,7 @@ test('The Project and Files tool windows of a Git project have the Git rows of t
     focus(outside);
     assert.equal(gitRows('file').includes('Show History (off)'), true, 'a file outside the repositories');
     assert.equal(gitRows('file').some(row => /Annotate|gitignore/.test(row)), false);
-    assert.deepEqual(gitRows('directory').slice(0, 10), [mode === 'intellij' ? 'Commit Directory…' : 'Commit Directory… (off)', 'Add (off)', 'Add to .gitignore (off)', '-', 'Show Diff (off)', 'Compare with Revision… (off)',
+    assert.deepEqual(gitRows('directory').slice(0, 10), ['Commit Directory…', 'Add (off)', 'Add to .gitignore (off)', '-', 'Show Diff (off)', 'Compare with Revision… (off)',
       'Compare with Branch or Tag… (off)', 'Show History (off)', 'Show Current Revision (off)', 'Rollback… (off)']);
     assert.deepEqual(gitRows('directory').slice(10), after);
     // A row gets the tree's handle, which stands for the file of the row the tree has its focus on.
@@ -8747,8 +8749,12 @@ test('A Git project shows the Git menu recorded in IntelliJ IDEA and DataGrip, w
       assert.deepEqual(workbench.events.slice(before).find(event => event[0] === 'command' && event[1] === 'rocketbrain.desktop.git'), ['command', 'rocketbrain.desktop.git', 'rollback']); }
     assert.deepEqual(sub('Current File'), ['Commit File… (off)', 'Add (off)', 'Add to .gitignore >', 'Annotate with Git Blame', '-', 'Show Diff (off)',
       'Compare with Revision… (off)', 'Compare with Branch or Tag… (off)', 'Show History (off)', 'Show History for Selection… (off)']);
-    // Commit File… of IntelliJ IDEA opens the Commit tool window with a changed, added or untracked file.
-    if (mode === 'intellij') {
+    // Commit File… opens the Commit tool window with a changed, added or untracked file; Unstash Changes… the Stash tab while there are stashes.
+    {
+      const unstash = registry.getMenuItems(row('Uncommitted Changes').submenu).find(item => title(item) === 'Unstash Changes…');
+      assert.equal(unstash.command.precondition.evaluate({ getValue: key => key === 'rocketbrain.git.hasStashes' ? true : undefined }), true);
+      { const before = workbench.events.length; await workbench.commands.executeCommand(unstash.command.id);
+        assert.deepEqual(workbench.events.slice(before).find(event => event[0] === 'command' && event[1] === 'rocketbrain.desktop.git'), ['command', 'rocketbrain.desktop.git', 'unstash']); }
       const commitFile = registry.getMenuItems(row('Current File').submenu).find(item => title(item) === 'Commit File…');
       for (const key of ['rocketbrain.git.fileChanged', 'rocketbrain.git.fileAdded', 'rocketbrain.git.fileUntracked']) assert.equal(commitFile.command.precondition.evaluate({ getValue: name => name === key ? true : undefined }), true, key);
       const before = workbench.events.length; await workbench.commands.executeCommand(commitFile.command.id);
@@ -8757,7 +8763,7 @@ test('A Git project shows the Git menu recorded in IntelliJ IDEA and DataGrip, w
     if (mode === 'intellij') for (const name of ['GitLab', 'GitHub']) assert.deepEqual(sub(name), [`Share Project on ${name}${name === 'GitHub' ? '' : ' (off)'}`, 'Clone Repository… (off)', '-', 'Manage Accounts… (off)']);
     // A row whose action shows another shortcut elsewhere runs it through a command of its own.
     const runs = (text, id) => assert.match(row(text).command.id, new RegExp(`^(rocketbrain\\.mainMenu\\.key\\.)?${id.replace(/\./g, '\\.')}($|\\.)`), text);
-    runs('Commit…', mode === 'intellij' ? 'rocketbrain.vcs.commit.show' : 'git.commit');
+    runs('Commit…', 'rocketbrain.vcs.commit.show');
     for (const [text, id] of [['Show Git Log', 'rocketbrain.vcs.log.show'], ['New Tag…', 'rocketbrain.vcs.tag.new'], ['Clone…', 'rocketbrain.desktop.cloneRepositoryDialog'],
       ['VCS Operations Popup…', 'rocketbrain.desktop.vcsOperationsPopup']]) runs(text, id);
     // The rows of the Git window run its own actions, as its toolbar and the Ctrl+T and Ctrl+Shift+K keys do.
@@ -12166,10 +12172,9 @@ test('VCS Operations of a Git project follows the file of the editor: tracked, u
     row.listeners.get('click')({ preventDefault() {}, stopPropagation() {} }); await flush();
     assert.deepEqual(workbench.events.filter(([kind, id]) => kind === 'command' && id === 'rocketbrain.desktop.git').at(-1), ['command', 'rocketbrain.desktop.git', task]);
   }
-  // Commit File… opens the Commit tool window with the file of the editor when it has something to commit; DataGrip's waits for its own
-  // window (docs/desktop-03740-git-commit-window.md).
+  // Commit File… opens the Commit tool window with the file of the editor when it has something to commit (docs/desktop-03740-git-commit-window.md).
   for (const [mode, values, on] of [['intellij', { 'rocketbrain.git.fileChanged': true }, true], ['intellij', { 'rocketbrain.git.fileUntracked': true }, true], ['intellij', {}, false],
-    ['datagrip', { 'rocketbrain.git.fileChanged': true }, false]]) {
+    ['datagrip', { 'rocketbrain.git.fileChanged': true }, true]]) {
     const workbench = createWorkbench(mode, false, 1, [], { activeEditor: { resource: file('C:\\work\\src\\App.java') }, workspaceFolders: [{ uri: file('C:\\work'), name: 'work', index: 0 }],
       externalCommands: { 'rocketbrain.desktop.git': () => undefined } });
     workbench.updateContext('gitOpenRepositoryCount', 1);
@@ -12181,6 +12186,19 @@ test('VCS Operations of a Git project follows the file of the editor: tracked, u
     if (!on) continue;
     row.listeners.get('click')({ preventDefault() {}, stopPropagation() {} }); await flush();
     assert.deepEqual(workbench.events.filter(([kind, id]) => kind === 'command' && id === 'rocketbrain.desktop.git').at(-1), ['command', 'rocketbrain.desktop.git', 'commitFile']);
+  }
+  // Unstash Changes… opens the Stash tab of the Commit tool window while the repository has stashes (docs/desktop-03750-git-stash-tab.md).
+  for (const stashes of [true, false]) {
+    const workbench = createWorkbench('datagrip', false, 1, [], { activeEditor: { resource: file('C:\\work\\Notes.sql') }, workspaceFolders: [{ uri: file('C:\\work'), name: 'work', index: 0 }],
+      externalCommands: { 'rocketbrain.desktop.git': () => undefined } });
+    workbench.updateContext('gitOpenRepositoryCount', 1); workbench.updateContext('rocketbrain.git.hasStashes', stashes);
+    await workbench.commands.executeCommand('rocketbrain.desktop.vcsOperationsPopup');
+    const popup = descendants(workbench.root).find(item => item.attributes.get('aria-label') === 'VCS Operations');
+    const row = descendants(popup).find(item => item.tag === 'button' && item.attributes.get('aria-label') === 'Unstash Changes…');
+    assert.equal(row.disabled, !stashes);
+    if (!stashes) continue;
+    row.listeners.get('click')({ preventDefault() {}, stopPropagation() {} }); await flush();
+    assert.deepEqual(workbench.events.filter(([kind, id]) => kind === 'command' && id === 'rocketbrain.desktop.git').at(-1), ['command', 'rocketbrain.desktop.git', 'unstash']);
   }
 });
 
@@ -12253,8 +12271,7 @@ test('VCS Operations Commit in a Git project runs the commit of the active produ
     assert.equal(commit.disabled, false);
     commit.click(); await flush();
     assert.equal(descendants(workbench.root).some(item => item.attributes.get('aria-label') === 'VCS Operations'), false);
-    assert.ok(workbench.events.some(event => event[1] ===
-      (mode === 'intellij' ? 'rocketbrain.vcs.commit.show' : 'git.commit')));
+    assert.ok(workbench.events.some(event => event[1] === 'rocketbrain.vcs.commit.show'));
   }
 });
 

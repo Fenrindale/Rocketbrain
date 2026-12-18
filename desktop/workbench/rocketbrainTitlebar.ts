@@ -1304,10 +1304,8 @@ MenuRegistry.appendMenuItems([
 		command: { id: 'rocketbrain.vcs.log.show', title: 'Show Git Log' } } },
 	{ id: gitMenu, item: { group: 'navigation', order: 0.5,
 		command: { id: 'rocketbrain.vcs.tag.new', title: 'New Tag…' } } },
-	{ id: gitMenu, item: { group: 'navigation', order: 1, when: ContextKeyExpr.equals('rocketbrain.workspaceMode', 'intellij'),
+	{ id: gitMenu, item: { group: 'navigation', order: 1,
 		command: { id: 'rocketbrain.vcs.commit.show', title: 'Commit…' } } },
-	{ id: gitMenu, item: { group: 'navigation', order: 1, when: ContextKeyExpr.equals('rocketbrain.workspaceMode', 'datagrip'),
-		command: { id: 'git.commit', title: 'Commit…' } } },
 	{ id: MenuId.SCMTitle, item: { group: 'navigation', order: 99,
 		command: { id: 'rocketbrain.desktop.resolveGitConflicts', title: 'Resolve Conflicts…', icon: { id: 'warning' } } } },
 	{ id: vcsMenu, item: { group: 'repository', order: 0,
@@ -13854,12 +13852,12 @@ class RocketbrainWorkbench {
 		const fileChanges = projectFile && ['rocketbrain.git.fileChanged', 'rocketbrain.git.fileAdded'].some(key => this.context.getContextKeyValue(key) === true);
 		const anyChanges = this.context.getContextKeyValue('rocketbrain.git.hasChanges') === true;
 		const groups: GitOperation[][] = [[
-			{ label: 'Commit…', icon: 'git-commit', key: 'Ctrl+K', command: mode === 'java' ? 'rocketbrain.vcs.commit.show' : 'git.commit' },
-			{ label: 'Commit File…', ...mode === 'java' && (fileChanges || addable) ? git('commitFile') : {} }, { label: 'Rollback…', icon: 'discard', key: 'Ctrl+Alt+Z', ...fileChanges ? git('rollbackFile') : anyChanges ? git('rollback') : {} }, { label: 'Show History', icon: 'history', ...tracked ? git('fileHistory') : {} },
+			{ label: 'Commit…', icon: 'git-commit', key: 'Ctrl+K', command: 'rocketbrain.vcs.commit.show' },
+			{ label: 'Commit File…', ...fileChanges || addable ? git('commitFile') : {} }, { label: 'Rollback…', icon: 'discard', key: 'Ctrl+Alt+Z', ...fileChanges ? git('rollbackFile') : anyChanges ? git('rollback') : {} }, { label: 'Show History', icon: 'history', ...tracked ? git('fileHistory') : {} },
 			tracked ? { label: 'Annotate with Git Blame', command: 'rocketbrain.desktop.annotate' } : { label: 'Annotate' }, { label: 'Show Diff', icon: 'diff', key: 'Ctrl+D', ...tracked ? git('fileDiff') : {} },
 		], [
 			{ label: 'Branches…', icon: 'git-branch', key: 'Ctrl+Shift+`', ...git('branches') }, { label: 'Push…', icon: 'arrow-up', key: 'Ctrl+Shift+K', ...git('push') },
-			{ label: 'Stash Changes…', ...git('stash') }, { label: 'Unstash Changes…' },
+			{ label: 'Stash Changes…', ...git('stash') }, { label: 'Unstash Changes…', ...this.context.getContextKeyValue('rocketbrain.git.hasStashes') === true ? git('unstash') : {} },
 		], [
 			{ label: 'Worktrees…', icon: 'repo-forked' },
 			...projectFile ? [...tracked ? [] : [{ label: 'Add to VCS', key: 'Ctrl+Alt+A', ...addable ? git('addFile') : {} }], { label: 'Copy Branch Name', icon: 'copy' }] : [],
@@ -13949,8 +13947,7 @@ class RocketbrainWorkbench {
 			{ label: 'Enable Version Control Integration…', command: 'rocketbrain.desktop.enableVersionControlIntegration', enabled: trusted },
 			{ label: 'Directory Mappings…', command: 'rocketbrain.desktop.settingsDialog',
 				args: [{ page: 'version-control' }], enabled: true },
-			{ label: 'Commit…', command: mode === 'java' ? 'rocketbrain.vcs.commit.show' : 'git.commit',
-				enabled: trusted && hasRepository },
+			{ label: 'Commit…', command: 'rocketbrain.vcs.commit.show', enabled: trusted && hasRepository },
 			{ label: 'Update Project…', command: 'rocketbrain.desktop.git', args: ['update'], enabled: trusted && hasRepository },
 			{ label: 'Push…', command: 'rocketbrain.desktop.git', args: ['push'], enabled: trusted && hasRepository },
 			{ label: 'New Tag…', command: 'rocketbrain.vcs.tag.new', enabled: trusted && hasRepository },

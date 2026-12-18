@@ -9195,25 +9195,33 @@ body > iframe.rb-print-frame { position: fixed; left: 0; top: 0; width: 1px; hei
 .monaco-workbench.rb-workbench .rb-gitd-rollback-tree > .rb-gitw-tree { flex: 1 1 0; min-height: 0; overflow: auto; }
 .monaco-workbench.rb-workbench .rb-gitd-rollback-count { flex: none; color: var(--vscode-textLink-foreground); }
 /* Commit tool window (rocketbrainGitBranches.ts): the tool bar, the changes, then Amend, the message and the buttons below a line. */
-.monaco-workbench.rb-workbench .rb-gitc { flex-direction: column; }
+.monaco-workbench.rb-workbench .rb-gitc { flex-direction: column; container-type: size; }
 .monaco-workbench.rb-workbench .rb-gitc-title > .title-label { display: none !important; }
-.monaco-workbench.rb-workbench .rb-gitc > .rb-gitc-tools { flex: none; height: 34px; padding: 0 6px; gap: 1px; }
-.monaco-workbench.rb-workbench .rb-gitc > .rb-gitc-tree { flex: 1 1 0; min-height: 60px; display: flex; }
+.monaco-workbench.rb-workbench :is(.rb-gitc-page, .rb-gitc-stash) { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
+.monaco-workbench.rb-workbench :is(.rb-gitc-page, .rb-gitc-stash)[hidden] { display: none !important; }
+.monaco-workbench.rb-workbench .rb-gitc-page > .rb-gitc-tools { flex: none; height: 34px; padding: 0 6px; gap: 1px; }
+.monaco-workbench.rb-workbench .rb-gitc-page > .rb-gitc-tree { flex: 1 1 0; min-height: 60px; display: flex; }
 .monaco-workbench.rb-workbench .rb-gitc-tree > .rb-gitw-tree { padding: 0 6px; }
 .monaco-workbench.rb-workbench .rb-gitc-group > .rb-gitw-text { font-weight: 600; }
-.monaco-workbench.rb-workbench .rb-gitc > .rb-gitc-lower { flex: none; display: flex; flex-direction: column; gap: 6px; padding: 8px 12px 12px; border-top: 1px solid var(--vscode-panel-border, var(--rb-border)); }
+.monaco-workbench.rb-workbench .rb-gitc-page > .rb-gitc-lower { flex: none; display: flex; flex-direction: column; gap: 6px; padding: 8px 12px 12px; border-top: 1px solid var(--vscode-panel-border, var(--rb-border)); }
 .monaco-workbench.rb-workbench .rb-gitc-amend { display: flex; align-items: center; gap: 6px; height: 24px; }
 .monaco-workbench.rb-workbench .rb-gitc-amend > input { margin: 0; }
 .monaco-workbench.rb-workbench .rb-gitc-link { display: inline-flex; align-items: center; padding: 0; border: 0; background: transparent; color: var(--vscode-textLink-foreground) !important; cursor: pointer; }
 .monaco-workbench.rb-workbench .rb-gitc-link:disabled { cursor: default; }
 .monaco-workbench.rb-workbench .rb-gitc-count { color: var(--vscode-textLink-foreground); white-space: nowrap; }
-.monaco-workbench.rb-workbench .rb-gitc-message { box-sizing: border-box; height: 240px; resize: none; padding: 6px 8px; font-family: var(--monaco-monospace-font, monospace); font-size: 13px; color: var(--vscode-input-foreground); background: var(--vscode-input-background); border: 1px solid var(--vscode-input-border, var(--rb-border)); border-radius: 4px; outline: none; }
+.monaco-workbench.rb-workbench .rb-gitc-message { box-sizing: border-box; height: clamp(72px, calc(100cqh - 420px), 240px); resize: none; padding: 6px 8px; font-family: var(--monaco-monospace-font, monospace); font-size: 13px; color: var(--vscode-input-foreground); background: var(--vscode-input-background); border: 1px solid var(--vscode-input-border, var(--rb-border)); border-radius: 4px; outline: none; }
 .monaco-workbench.rb-workbench .rb-gitc-message:focus { border-color: var(--vscode-focusBorder); }
 .monaco-workbench.rb-workbench .rb-gitc-author { color: var(--vscode-descriptionForeground); }
 .monaco-workbench.rb-workbench .rb-gitc-name { color: var(--vscode-textLink-foreground); }
 .monaco-workbench.rb-workbench .rb-gitc-limit { color: var(--vscode-editorWarning-foreground); }
 .monaco-workbench.rb-workbench .rb-gitc-error { display: flex; align-items: center; gap: 5px; color: var(--vscode-errorForeground); }
 .monaco-workbench.rb-workbench .rb-gitc-buttons { display: flex; align-items: center; gap: 6px; }
+/* The Stash tab: the stashes above, the files of the selected one below its own toolbar, then Apply and Pop. */
+.monaco-workbench.rb-workbench .rb-gitc-stash > :is(.rb-gitc-stash-list, .rb-gitc-stash-files) { flex: 1 1 0; min-height: 60px; display: flex; }
+.monaco-workbench.rb-workbench .rb-gitc-stash > :is(.rb-gitc-stash-list, .rb-gitc-stash-files) > .rb-gitw-tree { padding: 0 6px; }
+.monaco-workbench.rb-workbench .rb-gitc-stash > .rb-gitc-stash-tools { flex: none; height: 34px; padding: 0 6px; gap: 1px; border-top: 1px solid var(--vscode-panel-border, var(--rb-border)); border-bottom: 1px solid var(--vscode-panel-border, var(--rb-border)); }
+.monaco-workbench.rb-workbench .rb-gitc-stash > .rb-gitc-stash-buttons { flex: none; padding: 8px 12px 12px; border-top: 1px solid var(--vscode-panel-border, var(--rb-border)); }
+.monaco-workbench.rb-workbench .rb-gitc-help { color: var(--vscode-descriptionForeground); cursor: default; }
 /* Show Current Revision: lines of text in the middle of the window. */
 .monaco-workbench.rb-workbench .rb-gitb.rb-gitb-current { width: 405px; box-sizing: border-box; padding: 8px 14px; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
 

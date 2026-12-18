@@ -100,3 +100,28 @@ test('a moved mapped directory does not hide another healthy Git repository', as
     await assert.rejects(model.currentRepository(repos[0], [item.folder], [missing]), /no longer mapped/);
   } finally { await item.close(); }
 });
+
+test('a repository with stashes turns on Unstash Changes…, and the Commit window hears when the stashes change', async () => {
+  const { registerGitWindow, CHANGED } = require('../src/vcs/git-window-vscode');
+  const { fakeVscode } = require('./helpers/git-window-page');
+  const item = await fixture(), calls = [], vscode = fakeVscode(item.root, calls), listeners = [];
+  const repo = { rootUri: { scheme: 'file', fsPath: item.root }, state: { HEAD: { name: 'main' }, remotes: [], indexChanges: [], workingTreeChanges: [], untrackedChanges: [],
+    onDidChange: listener => { listeners.push(listener); return { dispose() {} }; } } };
+  const gitApi = async () => ({ repositories: [repo], onDidOpenRepository: () => ({ dispose() {} }), onDidCloseRepository: () => ({ dispose() {} }) });
+  const window = registerGitWindow({ workspaceState: { get: () => undefined, update: async () => {} } }, vscode, { gitApi });
+  const contexts = () => calls.filter(call => call[0] === 'setContext' && call[1] === 'rocketbrain.git.hasStashes').map(call => call[2]);
+  const heard = () => calls.filter(call => call[0] === CHANGED && call[1]?.what === 'changes').length;
+  const until = async done => { for (let tries = 0; tries < 200 && !done(); tries++) await new Promise(resolve => setTimeout(resolve, 50)); };
+  try {
+    await until(() => contexts().length === 1);
+    assert.deepEqual(contexts(), [false]);
+    await fs.writeFile(path.join(item.root, 'README.md'), 'changed\n'); await item.git('stash', 'push', '-m', 'Later');
+    const before = heard(); for (const listener of listeners) listener();
+    await until(() => contexts().length === 2);
+    assert.deepEqual(contexts(), [false, true]);
+    assert.ok(heard() > before, 'the Commit window reads the stashes again');
+    await item.git('stash', 'drop'); for (const listener of listeners) listener();
+    await until(() => contexts().length === 3);
+    assert.deepEqual(contexts(), [false, true, false]);
+  } finally { window.dispose(); await item.close(); }
+});

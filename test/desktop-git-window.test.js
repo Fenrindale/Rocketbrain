@@ -450,26 +450,26 @@ test('the Commit tool window commits the checked files, says what is missing, an
     window.shown.header(title, false); for (const child of [...body.children]) child.remove();
     window.committing = gitw.createGitCommitWindow(window.host, window.shown); window.committing.header(title, true); window.committing.attach(body);
   });
-  const rows = () => texts('.rb-gitc .rb-gitw-row .rb-gitw-text'), details = () => texts('.rb-gitc .rb-gitw-row .rb-gitw-detail');
-  const checked = () => page.$$eval('.rb-gitc .rb-gitw-row', list => list.filter(row => row.querySelector('.rb-gitw-check')?.checked).map(row => row.dataset.key));
+  const rows = () => texts('.rb-gitc-page .rb-gitw-row .rb-gitw-text'), details = () => texts('.rb-gitc-page .rb-gitw-row .rb-gitw-detail');
+  const checked = () => page.$$eval('.rb-gitc-page .rb-gitw-row', list => list.filter(row => row.querySelector('.rb-gitw-check')?.checked).map(row => row.dataset.key));
   const said = () => page.$eval('.rb-gitc-error', node => node.hidden ? '' : node.textContent);
-  const check = key => page.$$eval('.rb-gitc .rb-gitw-row', (list, key) => list.find(row => row.dataset.key === key).querySelector('.rb-gitw-check').click(), key);
-  await page.waitForFunction(() => document.querySelectorAll('.rb-gitc .rb-gitw-row').length === 4);
+  const check = key => page.$$eval('.rb-gitc-page .rb-gitw-row', (list, key) => list.find(row => row.dataset.key === key).querySelector('.rb-gitw-check').click(), key);
+  await page.waitForFunction(() => document.querySelectorAll('.rb-gitc-page .rb-gitw-row').length === 4);
   // As IntelliJ IDEA 2026.3 opens it from its button (_local/qa-0351/observed.md): Changes open, Unversioned Files closed, nothing checked.
-  assert.deepEqual(await texts('.rb-gitw-tabs [role=tab]'), ['Commit', 'Stash']);
-  assert.equal(await page.$eval('.rb-gitw-tabs [role=tab]:last-child', node => node.getAttribute('aria-disabled')), 'true');
+  // Without stashes the window has its name only, as IntelliJ IDEA 2026.3 shows it.
+  assert.deepEqual([await texts('.rb-gitw-tabs [role=tab]'), await page.$eval('.rb-tool-header-options', node => node.parentElement.classList.contains('rb-gitc-title'))], [[], false]);
   assert.deepEqual(await page.$$eval('.rb-gitc-tools button', list => list.map(button => button.getAttribute('aria-label') + (button.disabled ? ' (off)' : ''))),
     ['Refresh', 'Rollback…', 'Show Diff', 'Shelve Silently (off)', 'View Options (off)', 'Select Opened File in Changes View (off)', 'Expand All', 'Collapse All']);
   assert.deepEqual([await rows(), await details()], [['Changes', 'App.java', 'index.html', 'Unversioned Files'], ['2 files', 'src', 'web', '2 files']]);
-  assert.deepEqual([await checked(), await page.$eval('.rb-gitc-count', node => node.textContent), await texts('.rb-gitc-buttons .rb-dialog-button')],
+  assert.deepEqual([await checked(), await page.$eval('.rb-gitc-count', node => node.textContent), await texts('.rb-gitc-page .rb-gitc-buttons .rb-dialog-button')],
     [[], '', ['Commit', 'Commit and Push…']]);
   assert.equal(await page.$eval('.rb-gitc-message', node => node.placeholder), 'Commit Message');
   // Commit without files and message, then with a file and no message; a change of the boxes takes the line away.
-  await page.click('.rb-gitc-buttons .rb-dialog-primary');
+  await page.click('.rb-gitc-page .rb-gitc-buttons .rb-dialog-primary');
   assert.equal(await said(), 'Select files to commit and specify commit message');
   await check('file:src/App.java');
   assert.deepEqual([await said(), await page.$eval('.rb-gitc-count', node => node.textContent)], ['', '1 modified']);
-  await page.click('.rb-gitc-buttons .rb-dialog-primary');
+  await page.click('.rb-gitc-page .rb-gitc-buttons .rb-dialog-primary');
   assert.equal(await said(), 'Specify commit message');
   // Limit body line of Settings > Version Control > Commit.
   await page.fill('.rb-gitc-message', 'b'.repeat(75));
@@ -479,21 +479,21 @@ test('the Commit tool window commits the checked files, says what is missing, an
   // Amend brings the last message into an empty editor with its author, and takes it away again.
   await page.fill('.rb-gitc-message', '');
   await page.click('#rb-gitc-amend');
-  assert.deepEqual([await page.$eval('.rb-gitc-message', node => node.value), await page.$eval('.rb-gitc-author', node => node.textContent), await texts('.rb-gitc-buttons .rb-dialog-button')],
+  assert.deepEqual([await page.$eval('.rb-gitc-message', node => node.value), await page.$eval('.rb-gitc-author', node => node.textContent), await texts('.rb-gitc-page .rb-gitc-buttons .rb-dialog-button')],
     ['Three', 'By Solo', ['Amend Commit', 'Amend Commit and Push…']]);
   await page.click('#rb-gitc-amend');
-  assert.deepEqual([await page.$eval('.rb-gitc-message', node => node.value), await texts('.rb-gitc-buttons .rb-dialog-button')], ['', ['Commit', 'Commit and Push…']]);
+  assert.deepEqual([await page.$eval('.rb-gitc-message', node => node.value), await texts('.rb-gitc-page .rb-gitc-buttons .rb-dialog-button')], ['', ['Commit', 'Commit and Push…']]);
   // App.java and the unversioned New.java go in; the deleted page stays out.
-  await page.click('.rb-gitc .rb-gitw-row[data-key="unversioned"] .rb-gitw-twisty');
+  await page.click('.rb-gitc-page .rb-gitw-row[data-key="unversioned"] .rb-gitw-twisty');
   await check('new:src/New.java');
   assert.equal(await page.$eval('.rb-gitc-count', node => node.textContent), '1 modified, 1 unversioned');
   await page.fill('.rb-gitc-message', 'Change the app');
-  await page.click('.rb-gitc-buttons .rb-dialog-primary');
+  await page.click('.rb-gitc-page .rb-gitc-buttons .rb-dialog-primary');
   await page.waitForFunction(() => window.notes.some(note => /committed/.test(note.title)));
   assert.deepEqual([item.git('log', '-1', '--format=%s'), item.git('show', '--name-only', '--format=', 'HEAD').split('\n').sort(), item.git('status', '--porcelain', '--untracked-files=all')],
     ['Change the app', ['src/App.java', 'src/New.java'], 'D web/index.html\n?? notes/todo.txt']);
   assert.equal((await page.evaluate(() => window.notes.at(-1))).title, '2 files committed: Change the app');
-  await page.waitForFunction(() => [...document.querySelectorAll('.rb-gitc .rb-gitw-row .rb-gitw-text')].map(node => node.textContent).join() === 'Changes,index.html,Unversioned Files,todo.txt');
+  await page.waitForFunction(() => [...document.querySelectorAll('.rb-gitc-page .rb-gitw-row .rb-gitw-text')].map(node => node.textContent).join() === 'Changes,index.html,Unversioned Files,todo.txt');
   assert.deepEqual([await checked(), await page.$eval('.rb-gitc-message', node => node.value)], [[], '']);
   // Commit File…, Commit Directory… and Commit…: the window checks what they name.
   await page.evaluate(() => window.committing.open({ under: 'notes' }));
@@ -503,7 +503,7 @@ test('the Commit tool window commits the checked files, says what is missing, an
   await page.evaluate(() => window.committing.open({ all: true, message: 'Take the page away' }));
   assert.deepEqual([await checked(), await page.$eval('.rb-gitc-message', node => node.value)], [['changes', 'file:web/index.html'], 'Take the page away']);
   // Commit and Push… commits, then opens Push.
-  await page.click('.rb-gitc-buttons .rb-dialog-button:not(.rb-dialog-primary)');
+  await page.click('.rb-gitc-page .rb-gitc-buttons .rb-dialog-button:not(.rb-dialog-primary)');
   await page.waitForSelector('.rb-gitd-push');
   assert.equal(item.git('log', '-1', '--format=%s'), 'Take the page away');
   await page.keyboard.press('Escape'); await page.waitForSelector('.rb-gitd-push', { state: 'detached' });
@@ -511,9 +511,58 @@ test('the Commit tool window commits the checked files, says what is missing, an
   const parent = item.git('rev-parse', 'HEAD~1');
   await page.waitForFunction(() => !document.querySelector('.rb-gitc-message').value);
   await page.click('#rb-gitc-amend'); await page.fill('.rb-gitc-message', 'Take the old page away');
-  await page.click('.rb-gitc-buttons .rb-dialog-primary');
+  await page.click('.rb-gitc-page .rb-gitc-buttons .rb-dialog-primary');
   await page.waitForFunction(() => window.notes.some(note => note.title === 'Commit amended: Take the old page away'));
   assert.deepEqual([item.git('log', '-1', '--format=%s'), item.git('rev-parse', 'HEAD~1')], ['Take the old page away', parent]);
+});
+
+test('the Stash tab of the Commit tool window is there while the repository has stashes, and applies or pops them', { skip: runtime.skip, timeout: 180000 }, async t => {
+  const item = await project(t), { git } = item;
+  fs.writeFileSync(path.join(item.root, 'src', 'App.java'), 'class App { int kept; }\n'); fs.writeFileSync(path.join(item.root, 'Loose.txt'), 'loose\n');
+  git('stash', 'push', '--include-untracked', '-m', 'Keep for later');
+  fs.writeFileSync(path.join(item.root, 'web', 'index.html'), '<p>second</p>\n'); git('stash', 'push', '-m', 'Second thoughts');
+  const { page, texts, menu } = await open(t, item);
+  await page.evaluate(() => {
+    const body = document.querySelector('.pane-body'), title = document.querySelector('.rb-tool-header-options');
+    window.shown.header(title, false); for (const child of [...body.children]) child.remove();
+    window.committing = gitw.createGitCommitWindow(window.host, window.shown); window.committing.header(title, true); window.committing.attach(body);
+  });
+  // The tabs take the place of the name; Unstash Changes… opens the Stash tab with the focus in the stashes.
+  await page.waitForFunction(() => document.querySelectorAll('.rb-gitw-tabs [role=tab]').length === 2);
+  assert.deepEqual([await texts('.rb-gitw-tabs [role=tab]'), await page.$eval('.rb-tool-header-options', node => node.parentElement.classList.contains('rb-gitc-title'))], [['Commit', 'Stash'], true]);
+  await page.evaluate(() => window.committing.open({ stash: true }));
+  assert.deepEqual([await page.$eval('.rb-gitw-tabs .rb-selected', node => node.textContent), await page.$eval('.rb-gitc-page', node => node.hidden),
+    await page.evaluate(() => document.activeElement?.getAttribute('aria-label'))], ['Stash', true, 'Stashes']);
+  const files = () => texts('.rb-gitc-stash-files .rb-gitw-text');
+  await page.waitForFunction(() => document.querySelectorAll('.rb-gitc-stash-files .rb-gitw-row').length === 3);
+  assert.deepEqual([await texts('.rb-gitc-stash-list .rb-gitw-text'), await texts('.rb-gitc-stash-list .rb-gitw-right-text'), await files()],
+    [['Second thoughts', 'Keep for later'], ['main', 'main'], ['work', 'web', 'index.html']]);
+  assert.match((await texts('.rb-gitc-stash-list .rb-gitw-detail'))[0], /^\d{4}-\d\d-\d\d \d{1,2}:\d\d [AP]M$/);
+  assert.deepEqual([await page.$$eval('.rb-gitc-stash-tools button', list => list.map(button => button.getAttribute('aria-label') + (button.disabled ? ' (off)' : ''))), await texts('.rb-gitc-stash-buttons .rb-dialog-button')],
+    [['Show Diff', 'Group By (off)', 'Expand All', 'Collapse All'], ['Apply', 'Pop']]);
+  // The older stash took the file Git did not know along; those files are closed under a row of their own.
+  await page.click('.rb-gitc-stash-list .rb-gitw-row:last-child');
+  await page.waitForFunction(() => [...document.querySelectorAll('.rb-gitc-stash-files .rb-gitw-text')].map(node => node.textContent).join() === 'work,src,App.java,Untracked files on main');
+  // The menu of a stash: Pop and Apply on, Unstash…, Drop and Clear off, then Show Diff.
+  await page.click('.rb-gitc-stash-list .rb-gitw-row:last-child', { button: 'right' });
+  assert.deepEqual(await menu(), ['Pop', 'Apply', '-Unstash…', '-Drop', '-Clear', 'Show Diff', 'Show Diff in a New Tab']);
+  await page.keyboard.press('Escape');
+  // Apply keeps the stash; Pop takes it out of the list.
+  const settled = async done => { for (let tries = 0; tries < 150 && !done(); tries++) await new Promise(resolve => setTimeout(resolve, 100)); };
+  await page.click('.rb-gitc-stash-buttons .rb-dialog-primary');
+  await settled(() => fs.existsSync(path.join(item.root, 'Loose.txt')));
+  assert.deepEqual([item.git('stash', 'list', '--format=%gs'), fs.readFileSync(path.join(item.root, 'src', 'App.java'), 'utf8'), fs.readFileSync(path.join(item.root, 'Loose.txt'), 'utf8')],
+    ['On main: Second thoughts\nOn main: Keep for later', 'class App { int kept; }\n', 'loose\n']);
+  git('checkout', '--', 'src/App.java'); fs.rmSync(path.join(item.root, 'Loose.txt'));
+  await page.click('.rb-gitc-stash-list .rb-gitw-row:first-child');
+  await page.click('.rb-gitc-stash-buttons .rb-dialog-button:not(.rb-dialog-primary)');
+  await page.waitForFunction(() => document.querySelectorAll('.rb-gitc-stash-list .rb-gitw-row').length === 1);
+  assert.deepEqual([item.git('stash', 'list', '--format=%gs'), fs.readFileSync(path.join(item.root, 'web', 'index.html'), 'utf8')], ['On main: Keep for later', '<p>second</p>\n']);
+  // Without stashes the window goes back to Commit and its name.
+  git('checkout', '--', 'web/index.html'); git('stash', 'drop', '-q');
+  await page.evaluate(() => window.committing.reload());
+  await page.waitForFunction(() => !document.querySelector('.rb-gitw-tabs [role=tab]'));
+  assert.deepEqual([await page.$eval('.rb-gitc-page', node => node.hidden), await page.$eval('.rb-gitc-stash', node => node.hidden)], [false, true]);
 });
 
 test('Pull… of a repository without remotes shows None and waits for a branch', { skip: runtime.skip, timeout: 120000 }, async t => {

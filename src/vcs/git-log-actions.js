@@ -293,6 +293,15 @@ function createActions({ report = () => {}, timeout = 10 * 60 * 1000 } = {}) {
       await git(root, ['stash', 'push', ...(keepIndex === true ? ['--keep-index'] : []), ...(untracked === true ? ['--include-untracked'] : []), ...(text ? ['-m', text] : [])]);
       return { stashed: before !== await top() };
     },
+    // Apply and Pop of the Stash tab of the Commit tool window: the changes of the stash go back to the working tree, and Pop
+    // drops the stash afterwards. The stash is named by its place and its commit, so that a list that changed meanwhile is noticed.
+    async unstash(root, { ref, id, pop = false }) {
+      if (typeof ref !== 'string' || !/^stash@\{\d{1,6}\}$/.test(ref) || typeof id !== 'string' || !ID.test(id)) throw new GitFailure('Select a stash');
+      const { out } = await git(root, ['rev-parse', '-q', '--verify', ref], { allow: [1, 128], quiet: true });
+      if (out.trim() !== id) throw new GitFailure('The stashes changed. Look at the list again.');
+      await git(root, ['stash', pop === true ? 'pop' : 'apply', ref]);
+      return {};
+    },
     // Git ▸ Add and Add to .gitignore of a file (docs/desktop-03720-git-add-ignore.md). Paths are the files' from the root.
     async add(root, { paths }) {
       const files = rootPaths(root, paths);

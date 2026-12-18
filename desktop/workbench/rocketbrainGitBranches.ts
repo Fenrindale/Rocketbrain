@@ -179,7 +179,73 @@ export function gitLimitText(found: readonly { line: number; over: number; limit
 }
 // What to check when the window is opened by a command: every change (Commit…), the given files (Commit File…) or the files under a
 // folder (Commit Directory…). A message given stands in the editor (Undo Commit, Fixup and Squash Into of the Git window).
-export interface GitCommitOpen { all?: boolean; only?: readonly string[]; under?: string; message?: string }
+export interface GitStash { ref: string; id: string; parent: string; date: number; message: string; branch: string | null }
+interface GitStashFiles { id: string; files: GitFile[]; untracked: string[]; untrackedId: string | null }
+// The Stash tab of the Commit tool window, there while the repository has stashes (IntelliJ IDEA 2026.3 with a stash;
+// docs/desktop-03750-git-stash-tab.md): the stashes with their date and branch, the files of the selected one, Apply and Pop.
+function createGitStashPane(host: GitWindowHost, ask: <T>(op: string, details?: object) => Promise<T>, module: () => string | undefined, done: () => Promise<void>) {
+	const document = host.root.ownerDocument;
+	const node = gitPart(document, 'div', 'rb-gitc-stash'), tools = gitPart(document, 'div', 'rb-gitw-tools rb-gitc-stash-tools'), buttons = gitPart(document, 'div', 'rb-gitc-buttons rb-gitc-stash-buttons');
+	const apply = gitPart(document, 'button', 'rb-dialog-button rb-dialog-primary', 'Apply'), pop = gitPart(document, 'button', 'rb-dialog-button', 'Pop');
+	const help = gitPart(document, 'span', 'codicon codicon-question rb-gitc-help');
+	let stashes: GitStash[] = [], shown: GitStashFiles | undefined, ticket = 0;
+	const name = (file: string) => file.split('/').at(-1)!;
+	const current = () => { const [row] = list.picked(); return stashes.find(stash => stash.ref === row?.key); };
+	const fileRows = (): GitTreeRow[] => !shown ? [] : [...gitFileRows(shown.files, { module: module(), directory: true }),
+		...shown.untracked.length ? [{ key: 'untracked', text: `Untracked files on ${current()?.branch ?? 'HEAD'}`, detail: gitCount(shown.untracked.length, 'file'),
+			rows: gitFileRows(shown.untracked.map(path => ({ status: '?', path })), { directory: true, id: 'new:' }) }] : []];
+	// A file of the stash beside the commit the stash was made on; a file Git did not know beside nothing.
+	const diff = (file: GitFile, tab = false) => {
+		if (!shown) return; const untracked = file.status === '?', { id, untrackedId } = shown;
+		void ask('diff', { file: untracked ? { status: 'A', path: file.path } : file, left: `${id}^1`, right: untracked ? untrackedId : id, title: name(file.path), tab })
+			.catch(failure => host.notify('error', 'The file could not be compared', (failure as Error).message));
+	};
+	const pickedFiles = () => files.picked().filter(row => row.data).map(row => row.data as GitFile);
+	const firstFiles = () => { const all = (rows: GitTreeRow[]): GitFile[] => rows.flatMap(row => row.rows ? all(row.rows) : row.data ? [row.data as GitFile] : []); return all(fileRows()); };
+	const showDiff = (tab = false) => { for (const file of (pickedFiles().length ? pickedFiles() : firstFiles()).slice(0, 20)) diff(file, tab); };
+	const unstash = async (pop: boolean) => {
+		const stash = current(); if (!stash) return;
+		try { await ask('action', { name: 'unstash', args: { ref: stash.ref, id: stash.id, pop } }); }
+		catch (failure) { host.notify('error', pop ? 'Pop failed' : 'Apply failed', (failure as Error).message); return; }
+		await done();
+	};
+	const menu = (point: { x: number; y: number }) => {
+		const one = current(); if (!one) return;
+		const row = (title: string, run?: () => void, key?: string): RecordedMenuEntry => ({ title, run, ...key ? { key } : {} });
+		host.menu(point, 'Stash', [row('Pop', () => void unstash(true)), row('Apply', () => void unstash(false)), row('Unstash…'), row('Drop', undefined, 'Delete'), row('Clear'), '-',
+			row('Show Diff', () => showDiff(), 'Ctrl+D'), row('Show Diff in a New Tab', () => showDiff(true))]);
+	};
+	const read = async () => {
+		const stash = current(), now = ++ticket; if (!stash) { shown = undefined; draw(); return; }
+		try { const found = await ask<GitStashFiles>('stashFiles', { id: stash.id }); if (now === ticket) { shown = found; draw(); } }
+		catch (failure) { if (now === ticket) { shown = undefined; draw(); host.notify('error', 'The stash could not be read', (failure as Error).message); } }
+	};
+	const list = createGitTree(document, { label: 'Stashes', select: () => void read(), menu: (_rows, point) => menu(point),
+		key: event => { if (event.key.toLowerCase() === 'd' && event.ctrlKey && !event.shiftKey && !event.altKey) { showDiff(); return true; } return false; } });
+	const files = createGitTree(document, { label: 'Changes', many: true, closed: new Set(['untracked']), open: row => { if (row.data) diff(row.data as GitFile); },
+		menu: (_rows, point) => host.menu(point, 'Changes', [{ title: 'Show Diff', key: 'Ctrl+D', run: () => showDiff() }, { title: 'Show Diff in a New Tab', run: () => showDiff(true) }]) });
+	const draw = () => {
+		files.show(fileRows()); showButton.disabled = !shown || !firstFiles().length;
+		apply.disabled = pop.disabled = !current();
+	};
+	const showButton = gitButton(document, 'diff', 'Show Diff', () => showDiff()), group = gitButton(document, 'list-tree', 'Group By', () => {}); group.disabled = true;
+	tools.append(showButton, group, gitPart(document, 'span', 'rb-gitw-fill'), gitButton(document, 'expand-all', 'Expand All', () => files.setAll(true)), gitButton(document, 'collapse-all', 'Collapse All', () => files.setAll(false)));
+	apply.type = pop.type = 'button'; apply.addEventListener('click', () => void unstash(false)); pop.addEventListener('click', () => void unstash(true));
+	help.title = 'Apply brings the changes back and keeps the stash. Pop brings them back and takes the stash out of the list.';
+	buttons.append(apply, pop, help);
+	const upper = gitPart(document, 'div', 'rb-gitc-stash-list'), lower = gitPart(document, 'div', 'rb-gitc-stash-files');
+	upper.append(list.node); lower.append(files.node); node.append(upper, tools, lower, buttons);
+	return {
+		node,
+		show(found: GitStash[]) {
+			const before = current()?.ref; stashes = found;
+			list.show(found.map(stash => ({ key: stash.ref, text: stash.message, detail: gitRevisionTime(stash.date), right: stash.branch ?? undefined, className: 'rb-gitc-stash-row' })));
+			const keep = found.find(stash => stash.ref === before) ?? found[0]; if (keep) list.select(keep.ref); else { shown = undefined; draw(); }
+		},
+		focus() { list.node.focus(); },
+	};
+}
+export interface GitCommitOpen { all?: boolean; only?: readonly string[]; under?: string; message?: string; stash?: boolean }
 export function createGitCommitWindow(host: GitWindowHost, window: GitWindowHandle) {
 	const document = host.root.ownerDocument, view = document.defaultView!;
 	const node = gitPart(document, 'div', 'rb-gitw rb-gitc'), tools = gitPart(document, 'div', 'rb-gitw-tools rb-gitc-tools'), lower = gitPart(document, 'div', 'rb-gitc-lower');
@@ -188,6 +254,7 @@ export function createGitCommitWindow(host: GitWindowHost, window: GitWindowHand
 	const author = gitPart(document, 'div', 'rb-gitc-author'), limit = gitPart(document, 'div', 'rb-gitc-limit'), error = gitPart(document, 'div', 'rb-gitc-error'), buttons = gitPart(document, 'div', 'rb-gitc-buttons');
 	const commit = gitPart(document, 'button', 'rb-dialog-button rb-dialog-primary', 'Commit'), commitPush = gitPart(document, 'button', 'rb-dialog-button', 'Commit and Push…');
 	let changes: GitCommitChanges = { files: [], unversioned: [], last: null }, strip: HTMLElement | undefined, header: HTMLButtonElement | undefined;
+	let stashes: GitStash[] = [], tab: 'commit' | 'stash' = 'commit', stashFocus = false;
 	let before = new Set<string>(), ticket = 0, wantsFocus = false, stale = true, waiting = 0, pending: GitCommitOpen | undefined, filled: string | undefined, kept = '';
 	const closed = new Set(['unversioned']), all = (row: GitTreeRow): GitTreeRow[] => [row, ...(row.rows ?? []).flatMap(all)], leaves = (row: GitTreeRow) => all(row).filter(item => !item.rows);
 	const name = (file: string) => file.split('/').at(-1)!, folder = (file: string) => file.includes('/') ? file.slice(0, file.lastIndexOf('/')).replace(/\//g, '\\') : undefined;
@@ -221,8 +288,11 @@ export function createGitCommitWindow(host: GitWindowHost, window: GitWindowHand
 	const reload = async () => {
 		const now = ++ticket; stale = false;
 		if (!window.repo()) await window.reload();
-		let found: GitCommitChanges; try { found = await ask<GitCommitChanges>('changes'); } catch (failure) { if (now === ticket) host.notify('error', 'The changes could not be read', (failure as Error).message); return; }
+		let found: GitCommitChanges, list: GitStash[];
+		try { [found, list] = await Promise.all([ask<GitCommitChanges>('changes'), ask<GitStash[]>('stashes').catch(() => [])]); }
+		catch (failure) { if (now === ticket) host.notify('error', 'The changes could not be read', (failure as Error).message); return; }
 		if (now !== ticket) return;
+		stashes = list; stash.show(list); turn(stashFocus ? 'stash' : tab, stashFocus); stashFocus = false;
 		changes = found; const known = new Set(rows().map(row => row.key));
 		for (const key of [...tree.checked]) if (!known.has(key)) tree.checked.delete(key);
 		if (pending) { const { all: every, only, under } = pending; pending = undefined; tree.checked.clear();
@@ -269,27 +339,42 @@ export function createGitCommitWindow(host: GitWindowHost, window: GitWindowHand
 		gitButton(document, 'diff', 'Show Diff', () => { const [file] = selected(); if (file) diff(file); }), off('archive', 'Shelve Silently'), off('eye', 'View Options'), gitPart(document, 'span', 'rb-gitw-bar'),
 		off('target', 'Select Opened File in Changes View'), gitButton(document, 'expand-all', 'Expand All', () => tree.setAll(true)), gitButton(document, 'collapse-all', 'Collapse All', () => tree.setAll(false)));
 	const box = gitPart(document, 'div', 'rb-gitc-tree'); box.append(tree.node);
-	node.append(tools, box, lower); say(); press();
+	const page = gitPart(document, 'div', 'rb-gitc-page'); page.append(tools, box, lower);
+	const stash = createGitStashPane(host, ask, () => host.mode() === 'java' ? window.repo()?.name : undefined, () => reload());
+	node.append(page, stash.node); stash.node.hidden = true; say(); press();
 	const focus = () => { if (node.isConnected) { wantsFocus = false; message.focus(); } else wantsFocus = true; };
+	// The Commit and Stash tabs stand in place of the name of the tool window while the repository has stashes; without stashes the
+	// window has its name only (IntelliJ IDEA 2026.3 with and without a stash).
 	const drawTabs = () => {
-		if (!strip) return;
-		const tab = (text: string, on: boolean) => { const item = gitPart(document, 'div', `rb-terminal-tab${on ? ' rb-selected' : ''}`); item.setAttribute('role', 'tab'); item.setAttribute('aria-selected', String(on)); if (!on) item.setAttribute('aria-disabled', 'true'); item.append(gitPart(document, 'span', '', text)); return item; };
-		strip.replaceChildren(tab('Commit', true), tab('Stash', false));
+		const title = header?.parentElement;
+		if (!title || !stashes.length) { strip?.remove(); title?.classList.remove('rb-gitc-title'); title?.parentElement?.classList.remove('rb-terminal-header'); return; }
+		if (!strip) { strip = gitPart(document, 'div', 'rb-terminal-tabs rb-gitw-tabs'); strip.setAttribute('role', 'tablist'); strip.setAttribute('aria-label', 'Commit'); }
+		const item = (text: string, which: 'commit' | 'stash') => {
+			const on = tab === which, made = gitPart(document, 'div', `rb-terminal-tab${on ? ' rb-selected' : ''}`); made.setAttribute('role', 'tab'); made.setAttribute('aria-selected', String(on)); made.setAttribute('aria-label', text);
+			made.append(gitPart(document, 'span', 'rb-terminal-tab-label', text)); made.addEventListener('click', event => { event.stopPropagation(); turn(which, true); }); return made;
+		};
+		strip.replaceChildren(item('Commit', 'commit'), item('Stash', 'stash'));
+		title.classList.add('rb-gitc-title'); title.parentElement?.classList.add('rb-terminal-header'); if (strip.parentElement !== title) title.insertBefore(strip, title.querySelector(':scope > .title-label')?.nextSibling ?? title.firstChild);
+	};
+	const turn = (which: 'commit' | 'stash', focusIt = false) => {
+		tab = which === 'stash' && stashes.length ? 'stash' : 'commit'; page.hidden = tab !== 'commit'; stash.node.hidden = tab !== 'stash'; drawTabs();
+		if (focusIt && node.isConnected) { if (tab === 'stash') stash.focus(); else message.focus(); }
 	};
 	return {
 		node, reload,
 		// Commit…, Commit File… and Commit Directory…: the window shows the changes read again, with these checked.
 		async open(request: GitCommitOpen = {}) {
 			if (typeof request.message === 'string') { message.value = request.message; filled = undefined; press(); }
+			// Unstash Changes… opens the Stash tab with the focus in the stashes.
+			if (request.stash) { stashFocus = true; await reload(); return; }
+			if (tab !== 'commit') turn('commit');
 			pending = request.all || request.only || request.under !== undefined ? request : undefined; focus(); await reload();
 		},
 		changed(event?: { what?: string }) { if (event?.what !== 'changes' && event?.what !== 'repository') return; if (node.isConnected) later(); else stale = true; },
 		attach(body: HTMLElement | undefined) { if (!body || node.parentElement === body) return; body.classList.add('rb-gitw-body'); body.append(node); if (stale) void reload(); if (wantsFocus) focus(); },
 		header(button: HTMLButtonElement, shown: boolean) {
-			// The tabs stand in place of the name of the tool window, as in the original.
 			const title = button.parentElement; if (!shown || !title) { if (header === button) { strip?.remove(); strip = header = undefined; title?.parentElement?.classList.remove('rb-terminal-header'); title?.classList.remove('rb-gitc-title'); } return; }
-			if (!strip) { strip = gitPart(document, 'div', 'rb-terminal-tabs rb-gitw-tabs'); strip.setAttribute('role', 'tablist'); strip.setAttribute('aria-label', 'Commit'); }
-			header = button; title.parentElement?.classList.add('rb-terminal-header'); title.classList.add('rb-gitc-title'); if (strip.parentElement !== title) { title.insertBefore(strip, title.querySelector(':scope > .title-label')?.nextSibling ?? title.firstChild); drawTabs(); }
+			header = button; drawTabs();
 		},
 		dispose() { view.clearTimeout(waiting); strip?.remove(); node.remove(); },
 	};
@@ -346,7 +431,7 @@ export function connectGit(workbench: GitWorkbench) {
 		fileDiff: tab => { const file = current(tab); if (file) window().actions.currentFileDiff(file); },
 		commitWindow: argument => showCommit({ all: true, ...argument && typeof argument === 'object' && typeof (argument as { message?: unknown }).message === 'string' ? { message: (argument as { message: string }).message } : {} }),
 		commitFile: tab => { const file = current(tab); return file ? showCommit({ only: [file] }) : undefined; }, commitDirectory: tab => { const folder = currentFolder(tab); return folder !== undefined ? showCommit({ under: folder }) : undefined; },
-		commitRefresh: () => commitWindow().reload(),
+		commitRefresh: () => commitWindow().reload(), unstash: () => showCommit({ stash: true }),
 		addFile: tab => { const file = current(tab); return file ? window().actions.addFile(file) : undefined; },
 		ignoreFile: async tab => { const file = current(tab), written = file && await window().actions.ignoreFile(file, false); if (written) await workbench.run('vscode.open', URI.file(written)); },
 		excludeFile: async tab => { const file = current(tab), written = file && await window().actions.ignoreFile(file, true); if (written) await workbench.run('vscode.open', URI.file(written)); },

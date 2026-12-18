@@ -12,7 +12,7 @@ const { createActions } = require('./git-log-actions');
 
 const REQUEST = 'rocketbrain.gitWindow.request', CHANGED = 'rocketbrain.desktop.gitWindowChanged', VIEW = 'rocketbrain.gitLog';
 const NONE = 'rocketbrain-no-revision';
-const FAVORITES = 'rocketbrain.gitWindow.favorites', CONSOLE_LIMIT = 2000, SELECTION_LIMIT = 200, UNVERSIONED_LIMIT = 5000;
+const FAVORITES = 'rocketbrain.gitWindow.favorites', CONSOLE_LIMIT = 2000, SELECTION_LIMIT = 200, UNVERSIONED_LIMIT = 5000, STASH_LIMIT = 500;
 const pad = (value, size = 2) => String(value).padStart(size, '0');
 const stamp = date => `${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}.${pad(date.getMilliseconds(), 3)}`;
 
@@ -147,13 +147,13 @@ function registerGitWindow(context, vscode, { getMode = () => 'intellij', getMap
     clearConsole() { console_.length = 0; return console_; },
 
     // A file of a commit beside the one before it, beside the working tree, or two branches.
-    async diff({ key, file, left, right, local = false, title }) {
+    async diff({ key, file, left, right, local = false, title, tab = false }) {
       const repo = await repository(key), name = file.path.split('/').at(-1);
       const before = await revisionUri(repo.root, file.previous ?? file.path, file.status === 'A' ? null : left);
       const target = vscode.Uri.file(absolute(repo.root, file.path));
       const exists = !local || await fs.access(target.fsPath).then(() => true, () => false);
       const after = local ? exists ? target : vscode.Uri.from({ scheme: NONE, path: '/' + file.path }) : await revisionUri(repo.root, file.path, file.status === 'D' ? null : right);
-      await vscode.commands.executeCommand('vscode.diff', before, after, title ?? `Repository Diff: ${name}`, { preview: true });
+      await vscode.commands.executeCommand('vscode.diff', before, after, title ?? `Repository Diff: ${name}`, { preview: tab !== true });
       return true;
     },
     async openRevision({ key, file, id }) {
@@ -183,6 +183,28 @@ function registerGitWindow(context, vscode, { getMode = () => 'intellij', getMap
       const settings = vscode.workspace.getConfiguration?.('git'), whole = value => Number.isInteger(value) && value > 0 ? value : null;
       const limits = { on: settings?.get('inputValidation') === true, body: whole(settings?.get('inputValidationLength')) ?? 72, subject: whole(settings?.get('inputValidationSubjectLength')) };
       return { files, unversioned, last: last ? { author: last[0], message: last.slice(1).join('\0').replace(/\s+$/, '') } : null, limits };
+    },
+    // The Stash tab of the Commit tool window, newest first. A stash made with a message says "On <branch>: <message>"; one
+    // without a branch in it gets a branch that points at the commit it was made on.
+    async stashes({ key }) {
+      const repo = await repository(key), text = await data.git(repo.root, ['stash', 'list', '--max-count=' + STASH_LIMIT, '--format=%x1e%gd%x00%H%x00%P%x00%ct%x00%gs']);
+      const heads = new Map();
+      for (const line of (await data.git(repo.root, ['for-each-ref', '--format=%(objectname)%00%(refname:short)', 'refs/heads'])).split(/\r?\n/)) {
+        const [id, name] = line.split('\0'); if (id && name && !heads.has(id)) heads.set(id, name);
+      }
+      return text.split('\x1e').filter(Boolean).map(entry => {
+        const [ref, id, parents, time, ...rest] = entry.split('\0'), subject = rest.join('\0').replace(/\s+$/, ''), made = /^(?:WIP on|On) ([^:]+): /.exec(subject);
+        const parent = parents.split(' ')[0];
+        return { ref, id, parent, date: Number(time) * 1000, message: /^On /.test(subject) && made ? subject.slice(made[0].length) : subject, branch: made?.[1] ?? heads.get(parent) ?? null };
+      });
+    },
+    // The files of a stash: what it changed against the commit it was made on, and the files Git did not know that it took along.
+    async stashFiles({ key, id }) {
+      const repo = await repository(key), commit = await actions.commitOf(repo.root, id);
+      const files = data.parseFiles(await data.git(repo.root, ['diff', '--name-status', '-z', '--find-renames', '--no-ext-diff', commit + '^1', commit, '--']));
+      const third = (await actions.git(repo.root, ['rev-parse', '-q', '--verify', commit + '^3'], { allow: [1, 128], quiet: true })).out.trim();
+      const untracked = third ? (await data.git(repo.root, ['ls-tree', '-r', '-z', '--name-only', third])).split('\0').filter(Boolean).slice(0, UNVERSIONED_LIMIT) : [];
+      return { id: commit, files, untracked, untrackedId: third || null };
     },
     async patchText({ key, ids, reverse }) { return actions.patch((await repository(key)).root, { ids, reverse }); },
     // What Push would send: the commits that the remote does not have and the files they change. upTo stops before the newer ones.
@@ -236,7 +258,7 @@ function registerGitWindow(context, vscode, { getMode = () => 'intellij', getMap
       const repo = await repository(key);
       if (!Object.hasOwn(actions, name) || ['git', 'unmerged', 'currentBranch', 'commitOf'].includes(name)) throw Error(`Unknown action ${name}`);
       try { return await actions[name](repo.root, args) ?? {}; }
-      finally { if (!/^(?:pushInfo|remotes|state|patch|currentRevision)$/.test(name)) notify('repository', { key }); if (/^(?:add|ignore|rollback|commitFiles|stash)$/.test(name)) notify('changes', { key }); }
+      finally { if (!/^(?:pushInfo|remotes|state|patch|currentRevision)$/.test(name)) notify('repository', { key }); if (/^(?:add|ignore|rollback|commitFiles|stash|unstash)$/.test(name)) notify('changes', { key }); }
     },
   };
 
@@ -260,9 +282,24 @@ function registerGitWindow(context, vscode, { getMode = () => 'intellij', getMap
   void (async () => {
     const git = await api().catch(() => null);
     if (!git || disposed) return;
-    const seen = new WeakSet(), states = new WeakMap(), changes = new WeakMap();
+    const seen = new WeakSet(), states = new WeakMap(), changes = new WeakMap(), stashed = new Map();
+    // Unstash Changes… and the Stash tab of the Commit tool window are there while a repository has stashes.
+    let checking = false, again = false, anyStash;
+    const stashCheck = async () => {
+      if (checking) { again = true; return; } checking = true;
+      try {
+        for (const repo of git.repositories) {
+          const root = repo.rootUri?.fsPath; if (!root) continue;
+          const top = (await actions.git(root, ['rev-parse', '-q', '--verify', 'refs/stash'], { allow: [1, 128], quiet: true }).catch(() => ({ out: '' }))).out.trim();
+          if (stashed.has(root) && stashed.get(root) !== top) notify('changes');
+          stashed.set(root, top);
+        }
+        const now = git.repositories.some(repo => stashed.get(repo.rootUri?.fsPath));
+        if (now !== anyStash && !disposed) { anyStash = now; await vscode.commands.executeCommand('setContext', 'rocketbrain.git.hasStashes', now); }
+      } finally { checking = false; if (again && !disposed) { again = false; void stashCheck(); } }
+    };
     const watch = repo => {
-      if (seen.has(repo)) return; seen.add(repo);
+      if (seen.has(repo)) return; seen.add(repo); void stashCheck();
       const key = () => JSON.stringify([repo.state.HEAD?.name, repo.state.HEAD?.commit, repo.state.HEAD?.ahead, repo.state.HEAD?.behind, repo.state.remotes?.length]);
       // Edits of the working tree reach the Commit tool window only.
       const files = () => ['indexChanges', 'workingTreeChanges', 'untrackedChanges'].map(name => (repo.state[name] ?? []).slice(0, 2000).map(change => change.status + change.uri?.fsPath).join()).join('|');
@@ -270,6 +307,7 @@ function registerGitWindow(context, vscode, { getMode = () => 'intellij', getMap
       listeners.push(repo.state.onDidChange(() => {
         const now = key(), edited = files(); if (now !== states.get(repo)) { states.set(repo, now); notify('repository'); }
         if (edited !== changes.get(repo)) { changes.set(repo, edited); notify('changes'); }
+        void stashCheck();
       }));
     };
     for (const repo of git.repositories) watch(repo);

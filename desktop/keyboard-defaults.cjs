@@ -568,8 +568,8 @@ const newBindings = [
   ['f9', 'workbench.action.debug.continue', stopped],
   ['alt+`', 'rocketbrain.desktop.vcsOperationsPopup', workspace +
     ' && !inQuickInput && (rocketbrain.workspaceMode == datagrip || (workspaceFolderCount > 0 && rocketbrain.workspaceMode == intellij))'],
-  ['ctrl+k', 'rocketbrain.vcs.commit.show', versionControl + ' && rocketbrain.workspaceMode == intellij'],
-  ['ctrl+k', 'git.commit', versionControl + ' && rocketbrain.workspaceMode == datagrip'],
+  // Commit… of both originals opens the Commit tool window (DataGrip 2026.3 in place of Database Explorer; docs/desktop-03750-git-stash-tab.md).
+  ['ctrl+k', 'rocketbrain.vcs.commit.show', versionControl],
   ['ctrl+t', 'rocketbrain.desktop.git', versionControl, 'update'],
   ['ctrl+shift+k', 'rocketbrain.desktop.git', versionControl, 'push'],
   // Add of Git ▸ Current File for the file of the editor (docs/desktop-03720-git-add-ignore.md); in a diff editor the key accepts the right side.
