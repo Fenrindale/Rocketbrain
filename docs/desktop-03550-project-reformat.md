@@ -53,4 +53,14 @@ IntelliJ IDEA 2026.3 격리본(ps-observe 프로젝트, `_local/qa-0351/observed
 
 ## 설치본 결과
 
-설치본 확인 전.
+설치한 0.355.0(커밋 b6f17438)에서 시험용 프로젝트로 확인했다. 확인용으로 src/main/java/demo/fmt/Messy.java를 만들었다. 쓰지 않는 import 두 줄과 흐트러진 들여쓰기·띄어쓰기가 있는 파일이다.
+
+- Database 모드에서 MariaDB 11.4 QA가 선택된 채로 second.sqlite를 처음 오른쪽 클릭하니 Move ▸ Up이 켜져 있었다. 0.353.0 설치본의 차이가 사라졌다. 이어서 폴더 안 MariaDB 11.4 QA를 처음 오른쪽 클릭하니 Up, Down이 꺼지고 To Top Level이 켜져 있었다.
+- Java 모드 Project 트리에서 디렉터리 fmt와 파일 Messy.java의 메뉴에 Reformat Code [Ctrl+Alt+L]와 Optimize Imports [Ctrl+Alt+O]가 켜져 있었다.
+- fmt의 Reformat Code는 "Reformat Code" 창(584 너비)을 기록한 순서로 열었다. Options와 Filters 묶음, 비활성 Scope 목록 "Project Files", 비활성 "*.java" 칸, Help, Run, Cancel이 있었다.
+- 그 창에서 Optimize imports를 켜고 Run을 누르니 Messy.java의 들여쓰기와 띄어쓰기가 정리되고 파일이 저장되었다. 그러나 쓰지 않는 import 두 줄은 남았다. Java 지원은 "Organize imports" 동작의 편집 내용을 동작을 풀어 달라고 해야만 준다. 0.357.0에서 고친다.
+- 창 첫 줄의 경로가 "d:/Workspace/…"처럼 소문자 드라이브 글자로 시작했다. 원본은 대문자로 쓴다. 0.357.0에서 고친다.
+- fmt에는 디렉터리가 없는데 Include subdirectories가 켜져 있었다. DataGrip에서 디렉터리가 없는 디렉터리는 꺼진 채 비활성인 것을 본 뒤 0.356.0에서 맞췄다.
+- Messy.java의 Reformat Code는 "Reformat Files" 창(264x242)을 열었다. OK를 누르니 서식만 정리되고 상태 표시줄에 "Reformatted 1 file"이 보였다.
+- 트리에서 Messy.java를 고르고 Ctrl+Alt+L을 누르니 같은 Reformat Files 창이, fmt를 고르고 Ctrl+Alt+O를 누르니 "Optimize Imports" 창(356 너비, "Directory 'fmt'")이 열렸다. Escape로 닫았다.
+- 주 메뉴의 켜진 행은 Java 422개(꺼짐 104), Database 255개(꺼짐 64)다. 두 모드를 합친 켜진 행은 673개로, 원본 메뉴 행 841개의 80.0%다. 주 메뉴가 아닌 Project 트리 행 메뉴가 늘어서 이 수는 그대로다.
