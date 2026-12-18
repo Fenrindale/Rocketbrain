@@ -8603,11 +8603,20 @@ test('A Git project shows the Git menu recorded in IntelliJ IDEA and DataGrip, w
     const items = registry.getMenuItems('RocketbrainGitMenu'), row = text => items.find(item => title(item) === text);
     const sub = text => rows(row(text).submenu);
     // Fetch needs a remote, as in both originals.
+    // A file that Git tracks shows Annotate with Git Blame instead of Add to .gitignore, and turns on Show Diff and Show History.
+    const file = registry.getMenuItems(row('Current File').submenu), named = text => file.find(item => title(item) === text), tracked = { getValue: key => key === 'rocketbrain.git.fileTracked' ? true : undefined };
+    assert.deepEqual([named('Annotate with Git Blame').when.evaluate(tracked), named('Annotate with Git Blame').when.evaluate({ getValue: () => undefined }),
+      named('Show Diff').command.precondition.evaluate(tracked), named('Show History').command.precondition.evaluate(tracked)], [true, false, true, true]);
+    if (mode === 'intellij') assert.deepEqual([named('Add to .gitignore').when.evaluate(tracked), named('Add to .gitignore').when.evaluate({ getValue: () => undefined })], [false, true]);
+    for (const [text, task] of [['Show Diff', 'fileDiff'], ['Show History', 'fileHistory']]) {
+      const before = workbench.events.length; await workbench.commands.executeCommand(named(text).command.id);
+      assert.deepEqual(workbench.events.slice(before).find(event => event[0] === 'command' && event[1] === 'rocketbrain.desktop.git'), ['command', 'rocketbrain.desktop.git', task], text);
+    }
     assert.equal(row('Fetch').command.precondition.evaluate({ getValue: key => key === 'rocketbrain.git.remotes' ? true : undefined }), true);
     assert.deepEqual(sub('Patch'), ['Create Patch from Local Changes… (off)', 'Apply Patch… (off)', 'Apply Patch from Clipboard… (off)']);
     assert.deepEqual(sub('Uncommitted Changes'), ['Shelve Changes… (off)', 'Show Shelf (off)', 'Stash Changes…', 'Unstash Changes… (off)', 'Rollback… (off)',
       ...mode === 'datagrip' ? ['Show Local Changes as UML (off)'] : []]);
-    assert.deepEqual(sub('Current File'), ['Commit File… (off)', 'Add (off)', ...mode === 'intellij' ? ['Add to .gitignore (off)'] : [], '-', 'Show Diff (off)',
+    assert.deepEqual(sub('Current File'), ['Commit File… (off)', 'Add (off)', ...mode === 'intellij' ? ['Add to .gitignore (off)'] : [], 'Annotate with Git Blame', '-', 'Show Diff (off)',
       'Compare with Revision… (off)', 'Compare with Branch or Tag… (off)', 'Show History (off)', 'Show History for Selection… (off)']);
     if (mode === 'intellij') for (const name of ['GitLab', 'GitHub']) assert.deepEqual(sub(name), [`Share Project on ${name}${name === 'GitHub' ? '' : ' (off)'}`, 'Clone Repository… (off)', '-', 'Manage Accounts… (off)']);
     // A row whose action shows another shortcut elsewhere runs it through a command of its own.
@@ -11951,7 +11960,7 @@ test('VCS Operations of a Git project shows the Git group of IntelliJ IDEA and D
     const rows = list.children.map(item => item.attributes.get('role') === 'separator' ? '-' : item.tag !== 'button' ? `[${item.textContent}]`
       : [part(item, 'rb-git-operations-number'), part(item, 'rb-git-operations-label'), part(item, 'rb-git-operations-key'), item.disabled ? '(off)' : ''].filter(Boolean).join(' '));
     assert.deepEqual(rows, ['[Git]', '1 Commit… Ctrl+K', '2 Commit File… (off)', '3 Rollback… Ctrl+Alt+Z (off)', '4 Show History (off)', '5 Annotate (off)', '6 Show Diff Ctrl+D (off)', '-',
-      '7 Branches… Ctrl+Shift+`', '8 Push… Ctrl+Shift+K', '9 Stash Changes…', '0 Unstash Changes… (off)', '-', 'Worktrees… (off)', ...mode === 'intellij' ? ['Add to VCS Ctrl+Alt+A (off)', 'Copy Branch Name (off)'] : [], '-',
+      '7 Branches… Ctrl+Shift+`', '8 Push… Ctrl+Shift+K', '9 Stash Changes…', '0 Unstash Changes… (off)', '-', 'Worktrees… (off)', '-',
       'Show Local History…']);
     // A number key runs its row; Escape closes.
     const key = name => popup.listeners.get('keydown')({ key: name, preventDefault() {}, stopPropagation() {} });
@@ -11964,6 +11973,28 @@ test('VCS Operations of a Git project shows the Git group of IntelliJ IDEA and D
     assert.equal(descendants(workbench.root).some(item => item.attributes.get('aria-label') === 'VCS Operations'), false);
     popup = await open(); descendants(popup).find(item => item.attributes.get('aria-label') === 'Show Local History…').click(); await flush();
     assert.ok(workbench.events.some(([kind, id]) => kind === 'command' && id === 'rocketbrain.localHistory.show'));
+  }
+});
+
+test('VCS Operations of a Git project follows the file of the editor: tracked, untracked or outside the project', async () => {
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const file = path => ({ scheme: 'file', fsPath: path, path: '/' + path.replace(/\\/g, '/'), toString: () => 'file:///' + path.replace(/\\/g, '/') });
+  for (const mode of ['intellij', 'datagrip']) for (const [where, tracked, expected] of [
+    ['C:\\work\\src\\App.java', true, ['4 Show History', '5 Annotate with Git Blame', '6 Show Diff Ctrl+D', 'Copy Branch Name (off)']],
+    ['C:\\work\\Notes.sql', false, ['4 Show History (off)', '5 Annotate (off)', '6 Show Diff Ctrl+D (off)', 'Add to VCS Ctrl+Alt+A (off)', 'Copy Branch Name (off)']],
+    ['C:\\consoles\\console.sql', true, ['4 Show History (off)', '5 Annotate (off)', '6 Show Diff Ctrl+D (off)']]]) {
+    const workbench = createWorkbench(mode, false, 1, [], { activeEditor: { resource: file(where) }, workspaceFolders: [{ uri: file('C:\\work'), name: 'work', index: 0 }],
+      externalCommands: { 'rocketbrain.desktop.git': () => undefined, 'rocketbrain.desktop.annotate': () => undefined } });
+    workbench.updateContext('gitOpenRepositoryCount', 1); workbench.updateContext('rocketbrain.git.fileTracked', tracked);
+    await workbench.commands.executeCommand('rocketbrain.desktop.vcsOperationsPopup');
+    const popup = descendants(workbench.root).find(item => item.attributes.get('aria-label') === 'VCS Operations');
+    const part = (item, name) => item.children.find(child => child.className.includes(name))?.textContent ?? '';
+    const rows = descendants(popup).filter(item => item.tag === 'button' && item.attributes.get('role') === 'menuitem').map(item => [part(item, 'rb-git-operations-number'), part(item, 'rb-git-operations-label'), part(item, 'rb-git-operations-key'), item.disabled ? '(off)' : ''].filter(Boolean).join(' '));
+    assert.deepEqual(rows.filter(row => /^[456] |Add to VCS|Copy Branch/.test(row)), expected, `${mode} ${where}`);
+    if (tracked && where.endsWith('App.java')) {
+      popup.listeners.get('keydown')({ key: '4', preventDefault() {}, stopPropagation() {} }); await flush();
+      assert.deepEqual(workbench.events.filter(([kind, id]) => kind === 'command' && id === 'rocketbrain.desktop.git').at(-1), ['command', 'rocketbrain.desktop.git', 'fileHistory']);
+    } else popup.listeners.get('keydown')({ key: 'Escape', preventDefault() {}, stopPropagation() {} });
   }
 });
 

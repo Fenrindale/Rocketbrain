@@ -338,6 +338,19 @@ test('Rebase… of the Git menu adds fields for another branch and --onto, and r
   assert.equal(git('log', '-1', '--format=%s', 'feature/login'), 'Login page');
 });
 
+test('Git ▸ Current File ▸ Show Diff compares the file with HEAD, and Show History opens its History tab on HEAD', { skip: runtime.skip, timeout: 120000 }, async t => {
+  const item = await project(t), { page, texts, calls, until } = await open(t, item);
+  await page.evaluate("window.shown.actions.currentFileDiff('src/App.java')");
+  for (let tries = 0; tries < 40 && !calls.some(call => call[0] === 'vscode.diff'); tries++) await page.waitForTimeout(100);
+  const diff = calls.find(call => call[0] === 'vscode.diff');
+  assert.match(diff[1], /^git:.*App\.java@HEAD$/);
+  assert.deepEqual([/^file:.*[\\/]src[\\/]App\.java$/.test(diff[2]), diff[3]], [true, 'App.java'], 'the working file on the right');
+  await page.evaluate("window.shown.showHistory({ file: 'src/App.java', id: null })");
+  await until(() => [...document.querySelectorAll('.rb-gitw-tabs [role=tab]')].some(node => node.textContent.includes('History: App.java')));
+  await until(() => document.querySelectorAll('.rb-gitw-main .rb-gitw-commit').length);
+  assert.deepEqual(await texts('.rb-gitw-main .rb-gitw-chip'), ['Branch: HEAD']);
+});
+
 test('Pull… of a repository without remotes shows None and waits for a branch', { skip: runtime.skip, timeout: 120000 }, async t => {
   const item = await repository(t); await item.commit('First files', { 'a.txt': 'a\n' });
   const { page, texts } = await open(t, item);

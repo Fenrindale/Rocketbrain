@@ -3,7 +3,7 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const { setTimeout: delay } = require('node:timers/promises');
-const { registerDesktopGitWidget, commandId, refreshCommandId, remotesKey } = require('../src/desktop-git-widget');
+const { registerDesktopGitWidget, commandId, refreshCommandId, remotesKey, trackedKey } = require('../src/desktop-git-widget');
 
 function event() {
   const listeners = new Set();
@@ -17,6 +17,8 @@ function host({ active = true, activationFails = false, getRepositoryThrows = fa
   roots = [], folders = [], editor, above, trusted = false } = {}) {
   const commands = new Map();
   const notifications = [];
+  // What the widget tells the menus, apart from the refreshes it asks for.
+  const contexts = [];
   const opened = event();
   const closed = event();
   const editorChanged = event();
@@ -65,10 +67,10 @@ function host({ active = true, activationFails = false, getRepositoryThrows = fa
     commands: { registerCommand(id, action) {
       commands.set(id, action);
       return { dispose: () => commands.delete(id) };
-    }, async executeCommand(id, ...args) { notifications.push(args.length ? [id, ...args] : id); return commands.get(id)?.(); } }
+    }, async executeCommand(id, ...args) { if (id === 'setContext') { contexts.push(args); return undefined; } notifications.push(id); return commands.get(id)?.(); } }
   };
   const registration = registerDesktopGitWidget(vscode, above && { above });
-  return { vscode, api, registration, repositories, commands, notifications,
+  return { vscode, api, registration, repositories, commands, notifications, contexts,
     open(path, branch) { const repo = createRepository(path, branch); repositories.push(repo); opened.fire(repo); return repo; },
     close(repo) { repositories.splice(repositories.indexOf(repo), 1); closed.fire(repo); },
     changeBranch(repo, name) { repo.state.HEAD = name ? { name } : undefined; repo.changed.fire(); },
@@ -151,15 +153,30 @@ test('repository discovery and HEAD changes ask the workbench to refresh the bra
 
 test('the Git menu learns whether a repository has a remote, for Fetch', async () => {
   const fixture = host({ roots: [['C:\\work\\repo', 'main']], folders: ['C:\\work\\repo'] });
-  await fixture.read(); assert.deepEqual(fixture.notifications, []);
+  await fixture.read(); assert.deepEqual(fixture.contexts, []);
   fixture.repositories[0].state.remotes = [{ name: 'origin' }];
   await fixture.read(); await fixture.read();
-  assert.deepEqual(fixture.notifications, [['setContext', remotesKey, true]]);
+  assert.deepEqual(fixture.contexts, [[remotesKey, true]]);
   const other = fixture.open('C:\\work\\other', 'main'); other.state.remotes = [];
   await delay(10); await fixture.read();
   fixture.repositories[0].state.remotes = [];
   await fixture.read();
-  assert.deepEqual(fixture.notifications, [['setContext', remotesKey, true], refreshCommandId, ['setContext', remotesKey, false]]);
+  assert.deepEqual(fixture.contexts, [[remotesKey, true], [remotesKey, false]]);
+  fixture.registration.dispose();
+});
+
+test('the Git menu learns whether Git tracks the file of the editor, for the Current File rows', async () => {
+  const fixture = host({ roots: [['C:\\work\\repo', 'main']], folders: ['C:\\work\\repo'], editor: 'C:\\work\\repo\\Main.java' });
+  const status = (file, code) => ({ uri: { fsPath: file }, status: code });
+  await fixture.read(); assert.deepEqual(fixture.contexts, [[trackedKey, true]]);
+  // A new file is untracked; a changed one (status 5) is still tracked; a file outside every repository is not.
+  fixture.repositories[0].state.workingTreeChanges = [status('C:\\work\\repo\\Main.java', 7)];
+  await fixture.read(); fixture.repositories[0].state.workingTreeChanges = [status('C:\\work\\repo\\Main.java', 5)];
+  await fixture.read(); fixture.repositories[0].state.untrackedChanges = [status('C:\\work\\repo\\Main.java', 7)];
+  await fixture.read(); fixture.repositories[0].state.untrackedChanges = [];
+  await fixture.read(); fixture.setEditor('C:\\elsewhere\\Notes.java');
+  await fixture.read();
+  assert.deepEqual(fixture.contexts, [[trackedKey, true], [trackedKey, false], [trackedKey, true], [trackedKey, false], [trackedKey, true], [trackedKey, false]]);
   fixture.registration.dispose();
 });
 

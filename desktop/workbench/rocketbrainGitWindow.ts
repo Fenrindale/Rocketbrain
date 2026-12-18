@@ -494,7 +494,7 @@ function createGitChangesTab(shared: GitShared, left: string, right: string | nu
 }
 // History: the commits of one file.
 function createGitHistoryTab(shared: GitShared, file: string, id: string | null): GitTab {
-	const { host, actions } = shared, document = host.root.ownerDocument, number = ++gitTabNumber, node = gitPart(document, 'div', 'rb-gitw-main'), bar = gitPart(document, 'div', 'rb-gitw-tools'); let stale = true, branch: string[] | undefined;
+	const { host, actions } = shared, document = host.root.ownerDocument, number = ++gitTabNumber, node = gitPart(document, 'div', 'rb-gitw-main'), bar = gitPart(document, 'div', 'rb-gitw-tools'); let stale = true, branch: string[] | undefined = id ? undefined : ['HEAD'];
 	const diff = (row: GitRow) => void shared.ask<{ files: GitFile[]; parents: string[] }[]>('details', { ids: [row.id] }).then(([commit]) => actions.fileDiff(commit.files.find(item => item.path === file) ?? { status: 'M', path: file }, row.id), error => host.notify('error', 'The file could not be compared', error.message));
 	const table = createGitTable(shared, { id: `history-${number}`, label: `History of ${file}`, history: true, none: 'No commits of this file', select: rows => { show.disabled = rows.length !== 1; }, open: diff }), load = () => table.load({ paths: [file], branches: branch ?? (id ? [id] : ['HEAD']) });
 	const show = gitButton(document, 'diff', 'Show Diff', () => { const [row] = table.picked(); if (row) diff(row); }), chip = gitPart(document, 'button', 'rb-gitw-chip'); show.disabled = true; chip.type = 'button';

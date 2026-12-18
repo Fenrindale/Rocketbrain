@@ -317,8 +317,11 @@ export function createGitActions(host: GitWindowHost, place: GitPlace) {
 		const result = await act<{ stashed: boolean }>('stash', { message: choice.message, keepIndex: choice.keepIndex, untracked: choice.untracked }, 'Stash failed');
 		if (result && !result.stashed) host.notify('info', 'There are no local changes to stash');
 	};
+	// Git ▸ Current File ▸ Show Diff: the file of the editor beside its last commit (docs/desktop-03680-git-current-file.md).
+	const currentFileDiff = (path: string) => void ask('diff', { file: { status: 'M', path }, left: 'HEAD', local: true, title: path.split('/').at(-1) })
+		.catch(error => host.notify('error', 'The file could not be compared', error.message));
 	return { abort, checkout, cherryPick, commitMenu, copyRevision, current, deletable, fetch, fileDiff, fileMenu, local, newBranch, newTag, proceed, push, refMenu, refsMenu, remotes, remoteGroupMenu, remoteMenu, remove, rename, reword,
-		pullDialog, mergeDialog, rebaseDialog, resetHead, stashDialog,
+		pullDialog, mergeDialog, rebaseDialog, resetHead, stashDialog, currentFileDiff,
 		take, updatable, update, updateProject, worktree, checkoutRevision: async () => {
 			const text = await showGitAsk(host, { title: 'Checkout', caption: 'Enter reference (branch, tag) name or commit hash:', width: 326 }); if (!text) return;
 			const { refs } = repo(); await checkout(refs.local.some(item => item.name === text) ? 'local' : refs.remote.some(item => item.name === text) ? 'remote' : refs.tags.some(item => item.name === text) ? 'tag' : 'commit', text);

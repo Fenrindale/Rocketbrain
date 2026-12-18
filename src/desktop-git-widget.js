@@ -1,5 +1,6 @@
 'use strict';
 
+const path = require('path');
 const { inside } = require('./vcs/changelist-git');
 const { repositoryAbove } = require('./vcs/repository-above');
 
@@ -8,11 +9,14 @@ const refreshCommandId = 'rocketbrain.desktop.refreshGitHeader';
 const unavailable = Object.freeze({ label: 'Git', available: false });
 // Fetch needs a remote: both originals turn it off in the Git menu while the repository has none.
 const remotesKey = 'rocketbrain.git.remotes';
+// The Current File rows of the Git menu: on for a file that Git tracks, as in both originals.
+const trackedKey = 'rocketbrain.git.fileTracked';
 
 function registerDesktopGitWidget(vscode, { above = repositoryAbove } = {}) {
   let latest = unavailable;
   let disposed = false;
   let remotes = false;
+  let tracked = false;
   let apiWithListeners;
   let refreshTimer;
   const listeners = [];
@@ -93,6 +97,16 @@ function registerDesktopGitWidget(vscode, { above = repositoryAbove } = {}) {
 
       const folders = vscode.workspace.workspaceFolders || [];
       const editor = vscode.window.activeTextEditor?.document?.uri;
+      const owner = editor?.scheme === 'file' ? [...(api.repositories || [])]
+        .filter(item => item.rootUri?.scheme === 'file' && inside(item.rootUri.fsPath, editor.fsPath))
+        .sort((left, right) => right.rootUri.fsPath.length - left.rootUri.fsPath.length)[0] : undefined;
+      const same = change => typeof change?.uri?.fsPath === 'string' && path.relative(change.uri.fsPath, editor.fsPath) === '';
+      // An untracked file is listed among the changes with the status 7 (or apart, by a setting of Git).
+      const known = !!owner && ![...(owner.state?.untrackedChanges || []), ...(owner.state?.workingTreeChanges || []).filter(change => change.status === 7)].some(same);
+      if (known !== tracked) {
+        tracked = known;
+        Promise.resolve(vscode.commands.executeCommand('setContext', trackedKey, known)).catch(() => {});
+      }
       const inWorkspace = editor?.scheme === 'file' && folders.some(folder =>
         folder.uri?.scheme === 'file' && inside(folder.uri.fsPath, editor.fsPath));
       let repository = inWorkspace ? getRepository(editor) : undefined;
@@ -143,4 +157,4 @@ function registerDesktopGitWidget(vscode, { above = repositoryAbove } = {}) {
   };
 }
 
-module.exports = { registerDesktopGitWidget, commandId, refreshCommandId, remotesKey };
+module.exports = { registerDesktopGitWidget, commandId, refreshCommandId, remotesKey, trackedKey };

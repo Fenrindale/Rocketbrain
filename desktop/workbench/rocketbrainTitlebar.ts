@@ -2808,6 +2808,7 @@ class RocketbrainWorkbench {
 		const panes = () => Object.assign(this.fileActionsHost(), { focusBack: (previous: HTMLElement | null) => this.focusBack(previous) });
 		this.git = connectGit({ ...shared, dialogs: this.fileActionsHost(),
 			mode: () => this.currentMode(), project: () => this.workspace.getWorkspace().folders[0]?.name ?? '', widget: () => this.branchWidget, refreshWidget: () => void this.refreshHeaderWidgets(),
+			file: () => { const resource = this.editors.activeEditor?.resource; return resource?.scheme === 'file' ? resource.fsPath : undefined; },
 			pane: () => (this.views.getActiveViewPaneContainerWithId?.(gitLogContainer) as unknown as { panes?: readonly { element?: HTMLElement }[] } | null)?.panes?.[0]?.element });
 		this.disposables.add(this.git);
 		this.finding = connectFind({ ...shared, dialogs: this.fileActionsHost(), changed: () => this.updateToolWindowHeaders(), hide: () => this.hideToolWindow(findContainer, 'container'), button: () => this.javaToolActions.find(action => action.label === 'Find')?.button,
@@ -13781,16 +13782,21 @@ class RocketbrainWorkbench {
 		const document = this.root.ownerDocument, previous = document.activeElement as HTMLElement | null;
 		type GitOperation = { label: string; icon?: string; key?: string; command?: string; args?: unknown[] };
 		const git = (task: string): Pick<GitOperation, 'command' | 'args'> => ({ command: 'rocketbrain.desktop.git', args: [task] });
+		// The rows of the file in the editor follow it, as in both originals: a project file adds Copy Branch Name, and Add to VCS
+		// while Git does not track it; a tracked file turns on Show History and Show Diff and reads "Annotate with Git Blame".
+		const resource = this.editors.activeEditor?.resource, file = resource?.scheme === 'file' ? resource.fsPath.toLowerCase() : undefined;
+		const projectFile = !!file && this.workspace.getWorkspace().folders.some(folder => { const root = folder.uri.fsPath.replace(/[\\/]+$/, '').toLowerCase(); return file.startsWith(root + '\\') || file.startsWith(root + '/'); });
+		const tracked = projectFile && this.context.getContextKeyValue('rocketbrain.git.fileTracked') === true;
 		const groups: GitOperation[][] = [[
 			{ label: 'Commit…', icon: 'git-commit', key: 'Ctrl+K', command: mode === 'java' ? 'rocketbrain.vcs.commit.show' : 'git.commit' },
-			{ label: 'Commit File…' }, { label: 'Rollback…', icon: 'discard', key: 'Ctrl+Alt+Z' }, { label: 'Show History', icon: 'history' },
-			{ label: 'Annotate' }, { label: 'Show Diff', icon: 'diff', key: 'Ctrl+D' },
+			{ label: 'Commit File…' }, { label: 'Rollback…', icon: 'discard', key: 'Ctrl+Alt+Z' }, { label: 'Show History', icon: 'history', ...tracked ? git('fileHistory') : {} },
+			tracked ? { label: 'Annotate with Git Blame', command: 'rocketbrain.desktop.annotate' } : { label: 'Annotate' }, { label: 'Show Diff', icon: 'diff', key: 'Ctrl+D', ...tracked ? git('fileDiff') : {} },
 		], [
 			{ label: 'Branches…', icon: 'git-branch', key: 'Ctrl+Shift+`', ...git('branches') }, { label: 'Push…', icon: 'arrow-up', key: 'Ctrl+Shift+K', ...git('push') },
 			{ label: 'Stash Changes…', ...git('stash') }, { label: 'Unstash Changes…' },
 		], [
 			{ label: 'Worktrees…', icon: 'repo-forked' },
-			...mode === 'java' ? [{ label: 'Add to VCS', key: 'Ctrl+Alt+A' }, { label: 'Copy Branch Name', icon: 'copy' }] : [],
+			...projectFile ? [...tracked ? [] : [{ label: 'Add to VCS', key: 'Ctrl+Alt+A' }], { label: 'Copy Branch Name', icon: 'copy' }] : [],
 		], [
 			{ label: 'Show Local History…', command: 'rocketbrain.localHistory.show' },
 		]];
