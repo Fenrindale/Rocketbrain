@@ -56,4 +56,13 @@ DataGrip 2026.3 격리본(grid-observe 프로젝트, `_local/qa-0351/observed.md
 
 ## 설치본 결과
 
-설치본 확인 전.
+설치한 0.351.0(커밋 43b9c627)에서 시험용 프로젝트로 확인했다.
+
+- Database Explorer에서 second.sqlite 행 메뉴의 Set Color는 No Color (Current), Blue부터 Gray까지 여덟 색, Custom(꺼짐), Share through VCS와 Apply to Children(꺼짐), Settings…였다. 원본과 같은 자리, 같은 순서다.
+- Blue를 고르니 second.sqlite 아래 행(main, Server Objects)이 #26324d 띠를 띠었다. 다시 연 메뉴는 "No Color", "Blue (Current)"였다.
+- F4로 연 console [second.sqlite] 탭 머리가 옅은 파란색(#222939)을 띠었다. 다른 탭은 그대로였다.
+- Set Color ▸ Settings…는 Settings의 Database ▸ Database Explorer를 열었다. Colors 아래 Show database colors, Database Explorer, Editor tab headers, Editor backgrounds(꺼짐), Editor toolbars가 있었다. Database Explorer 상자를 끄고 Apply를 누르니 트리 색이 사라지고, 다시 켜고 OK를 누르니 돌아왔다.
+- No Color를 고르니 행과 탭의 색이 사라졌다.
+- MariaDB 11.4 QA 소스는 예전 Rocketbrain 프로필에 저장된 Blue가 있어서, 설치 직후부터 파란 띠를 띠고 메뉴가 "Blue (Current)"였다. 설계한 대로다. 이 색은 그대로 두었다.
+- 차이: 콘솔 도구 막대 줄이 칠해지지 않았다. 도구 막대가 놓인 줄에는 색이 들어갔지만, 그 위의 도구 막대가 편집기 바탕색으로 덮었다. 다음 버전에서 도구 막대 자체도 칠한다.
+- 주 메뉴의 켜진 행은 Java 422개(꺼짐 104), Database 255개(꺼짐 64)다. 두 모드를 합친 켜진 행은 673개로, 원본 메뉴 행 841개의 80.0%다.
