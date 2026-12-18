@@ -71,4 +71,17 @@ IntelliJ IDEA 2026.3 격리본(ps-observe 프로젝트):
 
 ## 설치본 결과
 
-설치본 확인 전.
+설치한 0.350.0(커밋 a4ca2935)에서 시험용 프로젝트로 확인했다.
+
+- Database 모드에서 `sql/run-check.sql`(값만 고르는 SELECT 한 줄)을 열고 편집기 메뉴를 여니 "Run 'run-check.sql'" [Ctrl+Shift+F10] 행이 있었다.
+- 그 행을 누르니 "Edit Configuration" 창이 떴다.
+  - Name은 run-check.sql, 대상 목록은 비어 있고, Script files에 그 파일 한 줄이 있었다.
+  - Show this page와 Activate tool window가 켜져 있고, 데이터 소스를 고르라는 오류 줄이 있었다.
+  - 단추는 Run, Cancel, Apply(꺼짐)였다.
+- 대상 목록의 +로 second.sqlite를 넣으니 오류 줄이 사라지고 Apply가 켜졌다. Run을 누르니 Run 창에 run-check.sql 탭이 생기고, second.sqlite (main)에서 한 문장이 한 행으로 끝났다.
+- 탭 메뉴의 Run Current File을 다시 누르니 같은 창이 second.sqlite / main을 지닌 채 다시 떴다. 편집기의 Ctrl+Shift+F10도 같은 창을 열었다. 둘 다 Cancel로 닫았다.
+- 편집기 메뉴와 Files 창 run-check.sql 행의 More Run/Debug ▸ Modify Run Configuration…은 "Edit Run Configuration: 'run-check.sql'" 창을 열었다. 단추는 도움말, OK, Cancel, Apply(꺼짐)였다. Cancel로 닫았다.
+- Java 모드에서 main이 있는 Cover.java 편집기의 More Run/Debug ▸ Modify Run Configuration…은 저장된 구성의 "Edit Run Configuration: 'Cover'" 창을 열었다. Cancel로 닫은 뒤에도 실행 위젯의 구성은 그대로였다.
+- 줄 번호를 오른쪽 클릭해 메뉴를 열고 Escape로 닫아도 캐럿은 18:25 그대로였고 선택도 생기지 않았다. 0.349.0에서 찾은 차이가 없어졌다.
+- 다른 점: 두 모드가 실행 구성 목록을 같이 써서, Database 모드에서 run-check.sql을 실행한 뒤 Java 모드의 실행 위젯에도 run-check.sql이 골라져 있었다. 원본은 두 제품이 따로라 이런 일이 없다. 시험 뒤 위젯은 원래 구성(talk | #1)으로 되돌렸다.
+- 주 메뉴의 켜진 행은 Java 422개(꺼짐 104), Database 255개(꺼짐 64)다. 두 모드를 합친 켜진 행은 673개로, 원본 메뉴 행 841개의 80.0%다.
