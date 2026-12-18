@@ -143,13 +143,15 @@ test('a colored row and toolbar take the shade and a console tab a fainter one',
     <main class="monaco-workbench rb-workbench vs-dark"><div class="monaco-list"><div id="row" class="monaco-list-row" ${blue}>s1</div>
       <div id="chosen" class="monaco-list-row selected" ${blue}>s1</div></div>
       <div id="tab" class="tab" ${blue}><div class="tab-fill"></div></div>
-      <div id="toolbar" class="breadcrumbs-below-tabs rb-sql-console-host" ${blue}></div></main>`);
+      <div id="toolbar" class="breadcrumbs-below-tabs rb-sql-console-host" ${blue}><div id="bar" class="rb-sql-console-toolbar">run</div></div></main>`);
   await page.addStyleTag({ content: stylesheet });
   const read = await page.evaluate(() => {
     const color = (id, inner) => { const element = document.getElementById(id); return getComputedStyle(inner ? element.querySelector('.tab-fill') : element).backgroundColor; };
-    return { row: color('row'), chosen: color('chosen'), tab: color('tab', true), toolbar: color('toolbar') };
+    return { row: color('row'), chosen: color('chosen'), tab: color('tab', true), toolbar: color('toolbar'), bar: color('bar') };
   });
   assert.equal(read.row, 'rgb(37, 50, 77)'); assert.equal(read.toolbar, 'rgb(37, 50, 77)');
+  // The toolbar inside its row has a background of its own, which takes the color too (installed 0.351.0 showed it uncolored).
+  assert.equal(read.bar, 'rgb(37, 50, 77)');
   assert.equal(read.chosen, 'rgb(40, 60, 110)', 'a selected row keeps the selection color');
   assert.match(read.tab, /0\.55\)$/u);
 });

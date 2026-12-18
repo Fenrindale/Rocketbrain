@@ -1311,7 +1311,7 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
      const handles = rowHandles(items, parentHandle);
      for (const item of items) {
       if (sourceRow(item)) { rows[handles.get(item)] = item.profileId.toLowerCase(); sources.push({ id: item.profileId, legacy: legacy.get(item.profileId) }); }
-      else if (item?.kind === 'group' && depth < 2) await visit(await database.databaseExplorerChildren(item) || [], handles.get(item), depth + 1);
+      else if ((item?.kind === 'group' || item?.kind === 'source-folder') && depth < 17) await visit(await database.databaseExplorerChildren(item) || [], handles.get(item), depth + 1);
      }
     };
     try { await visit(await database.databaseExplorerChildren(undefined) || [], '0', 0); } catch { return; }
@@ -1344,6 +1344,43 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
    const hue = /^hue:(\d{1,3})$/u.exec(current)?.[1];
    await vscode.commands.executeCommand('rocketbrain.desktop.customHueDialog', { source: profileId, hue: hue ? Number(hue) : 0 });
   });
+  // Move of a data source row: Up and Down among the data sources of its level, To Top Level, and To Folder…, which asks for a
+  // folder in a popup (DataGrip 2026.3, _local/qa-0351/observed.md; docs/desktop-03530-move-data-source.md).
+  const places = database.sourcePlaces;
+  const moveTarget = item => {
+   const focused = item?.kind ? item : database.selectedDatabaseExplorerItem?.();
+   if (!sourceRow(focused)) throw Error('Choose a data source to move.');
+   return focused;
+  };
+  const publishMoves = () => {
+   const row = database.selectedDatabaseExplorerItem?.(), moves = places && sourceRow(row) ? places.moves(row.profileId) : { up: false, down: false, inFolder: false };
+   for (const [key, on] of [['sourceMoveUp', moves.up], ['sourceMoveDown', moves.down], ['sourceInFolder', moves.inFolder]]) void vscode.commands.executeCommand('setContext', `rocketbrain.db.${key}`, on);
+  };
+  if (places) {
+   subscriptions.push(places.onDidChange(() => setTimeout(publishMoves, 0)));
+   if (database.onDidChangeDatabaseTreeSelection) subscriptions.push(database.onDidChangeDatabaseTreeSelection(publishMoves));
+   if (database.onDidChangeDatabaseExplorer) subscriptions.push(database.onDidChangeDatabaseExplorer(publishMoves));
+   // The moved row stays selected, as in the original.
+   const moved = async (item, move) => {
+    const row = moveTarget(item);
+    await move(row.profileId);
+    database.refreshDatabaseExplorer?.();
+    await Promise.resolve(database.revealDatabaseTreeItem?.(row)).catch(() => false);
+    publishMoves();
+   };
+   command('rocketbrain.connections.moveUp', item => moved(item, id => places.move(id, -1)));
+   command('rocketbrain.connections.moveDown', item => moved(item, id => places.move(id, 1)));
+   command('rocketbrain.connections.moveToTopLevel', item => moved(item, id => places.toTopLevel(id)));
+   command('rocketbrain.connections.moveToFolder', async item => {
+    const row = moveTarget(item), folders = places.folders();
+    // With no folder the name is asked at once; otherwise the folders are offered first, with New Folder.
+    let folder = folders.length ? await vscode.commands.executeCommand('rocketbrain.desktop.moveToFolderPopup', { folders }) : '';
+    if (folder === undefined || folder === null) return;
+    if (folder === '') folder = await vscode.commands.executeCommand('rocketbrain.desktop.newFolderPopup', {});
+    if (typeof folder !== 'string' || !folder.trim()) return;
+    await moved(row, id => places.toFolder(id, folder));
+   });
+  }
   command('rocketbrain.connections.copyReference', item => {
    trusted();
    const id = item === undefined ? selectedSource() : item?.kind === 'profile' ? item.profileId : undefined;

@@ -80,11 +80,14 @@ function rowsOf(family: TreeFamily, place: TreePlace, sources: readonly MainMenu
 }
 
 /** The recorded menus of both families. `sources` are the rows of New about data sources, which the menu of a data source has too. */
+// The row of a folder of data sources (DataGrip 2026.3, _local/qa-0351/observed.md). Rocketbrain has nothing behind these rows yet.
+const folderRows: MainMenuSpecRow[] = [{ t: 'New' }, { t: 'Copy/Paste' }, '-', { t: 'Rename…', k: 'Shift+F6' }, { t: 'Set Color' }, '-',
+	{ t: 'Quick Documentation', k: 'Ctrl+Q' }, { t: 'Compare Schema Structure', k: 'Ctrl+D' }, '-', { t: 'Drop…', k: 'Delete' }];
 export function databaseTreeMenus(sources: readonly MainMenuSpecRow[]): ContextMenuSpec[] {
-	return (['mysql', 'sqlite'] as const).flatMap(family => treePlaces.filter(place => family === 'mysql' || !/^routine/u.test(place)).map((place): ContextMenuSpec => ({
+	return [...(['mysql', 'sqlite'] as const).flatMap(family => treePlaces.filter(place => family === 'mysql' || !/^routine/u.test(place)).map((place): ContextMenuSpec => ({
 		place: `database-${family}-${place}`, menu: 'tree', samples: [], whole: 'view == rocketbrain.databases && viewItem =~ /^rocketbrain\\.tree\\./',
 		scope: `view == rocketbrain.databases && viewItem =~ /^rocketbrain\\.tree\\.${family === 'mysql' ? 'mysql' : '(?:sqlite|jdbc)'}\\.${place}\\b/`,
 		items: rowsOf(family, place, sources)
-	})));
+	}))), { place: 'database-folder', menu: 'tree', samples: [], scope: 'view == rocketbrain.databases && viewItem =~ /^rocketbrain\\.dataSourceFolder$/', items: folderRows }];
 }
 // END ROCKETBRAIN DATABASE TREE MENU

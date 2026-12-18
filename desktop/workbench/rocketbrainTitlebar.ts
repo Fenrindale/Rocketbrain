@@ -2520,6 +2520,23 @@ class RocketbrainWorkbench {
 			return showNewNamePopup(this.fileActionsHost(), request, (name, kind, typing) =>
 				commands.executeCommand<NewNameAnswer>('rocketbrain.project.newElement.answer', { token: request.token, name, kind, typing }));
 		}));
+		// Move > To Folder… of a data source (DataGrip 2026.3, _local/qa-0351/observed.md): the folders to take, with New Folder first,
+		// and the popup that asks for the name of a new folder. '' is New Folder; undefined is no choice.
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.moveToFolderPopup', (_, request: { folders?: unknown }) => {
+			const folders = Array.isArray(request?.folders) ? request.folders.filter((item): item is string => typeof item === 'string' && item.length > 0 && item.length <= 400).slice(0, 199) : [];
+			return showNewListPopup(this.fileActionsHost(), { title: 'Move to Folder', width: 191, rows: [{ id: 'new', label: 'New Folder', icon: 'folder' },
+				...folders.map((folder, index) => ({ id: `folder:${folder}`, label: folder, icon: 'folder', separator: index === 0 }))] })
+				.then(chosen => chosen === 'new' ? '' : chosen?.startsWith('folder:') ? chosen.slice(7) : undefined);
+		}));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.newFolderPopup', () => {
+			let name: string | undefined;
+			return showNewNamePopup(this.fileActionsHost(), { token: 0, title: 'New Folder', width: 523, note: 'A "/" in the name makes a folder inside a folder: "Work/Reports" puts Reports in Work.' },
+				async (typed, _kind, typing) => {
+					if (typing) return {};
+					if (!typed.trim() || !typed.split('/').some(part => part.trim())) return { error: 'Enter a folder name.' };
+					name = typed; return { done: true };
+				}).then(made => made ? name : undefined);
+		}));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.refusalDialog', (_, title: string, detail: string) =>
 			showRefusalDialog(this.fileActionsHost(), String(title).slice(0, 200), String(detail ?? '').slice(0, 2000))));
 		connectProjectDialogs<URI>({ dialogs: Object.assign(this.fileActionsHost(), { focusBack: (previous: HTMLElement | null) => this.focusBack(previous) }), run: (command, ...args) => this.commands.executeCommand(command, ...args),

@@ -54,6 +54,8 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
   const managedConsoles = require('./db/managed-console-files').createManagedConsoleFiles(
     require('./db/local-storage-uri').localGlobalStorageUri(context, vscode));
   const fileProfiles = require('./db/sql-file-profiles').createSqlFileProfiles(context.workspaceState);
+  // Move of a data source: its folder and its place among the data sources of its level.
+  const sourcePlaces = require('./db/data-source-places').createDataSourcePlaces(context.workspaceState);
   const movingSqlFiles = new Set();
   const isManagedConsole = document => {
     try { managedConsoles.inspectFile(document?.uri); return true; }
@@ -113,7 +115,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
   context.subscriptions.push(dataCompare);
   const projectDisk = followDisk(vscode, () => project.refresh());
   const project = new ProjectTree(vscode, { generatedMetadataForDirectory, fileNote }), explorerOptions = createExplorerViewOptions({ state: context.workspaceState, changed: id => { void vscode.commands.executeCommand('setContext', 'rocketbrain.databaseBoldSources', explorerOptions.read().boldSources); schemaTree.refresh(); explorerOptionEvents.fire(id); } }),
-    explorerOptionEvents = new vscode.EventEmitter(), schemaTree = Object.assign(new SchemaTree(state, vscode, explorerOptions.read), { queryFilesOf: fileProfiles.filesOf }), results = new ResultsView(vscode, context, {
+    explorerOptionEvents = new vscode.EventEmitter(), schemaTree = Object.assign(new SchemaTree(state, vscode, explorerOptions.read), { queryFilesOf: fileProfiles.filesOf, places: sourcePlaces }), results = new ResultsView(vscode, context, {
     editAction: (id, message) => liveTables.has(id) ? liveTables.handle(id, message) : liveGrid.has(id) ? liveGrid.handle(id, message) : tableEditor.handle(id, message),
     resultPaged: id => liveTables.has(id) ? liveTables.paged(id) : liveGrid.rebind(id),
     canOpenDefinition: record => liveTables.canOpenDefinition(record.id) || liveGrid.canOpenDefinition(record.id),
@@ -157,6 +159,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       return desktop ? await vscode.commands.executeCommand('rocketbrain.desktop.question', { title, message }) === true :
         await vscode.window.showWarningMessage(title, { modal: true, detail: message }, 'Yes') === 'Yes';
     } });
+  context.subscriptions.push(sourcePlaces.onDidChange(() => schemaTree.refresh()));
   const mysqlTables = new (require('./db/live/mysql-tables').MysqlTables)();
   const tableQueries = 'rocketbrain.database.tableQueries';
   liveTables = new LiveTables({ results, grid: liveGrid, trusted: () => vscode.workspace.isTrusted && !state.disposed,
@@ -2732,6 +2735,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     },
     databaseExplorerChildren: row => schemaTree.getChildren(row),
     onDidChangeDatabaseExplorer: listener => schemaTree.onDidChangeTreeData(() => listener()),
+    sourcePlaces,
     /** The data source of a console: a dedicated console of a saved source or a console file of a source; else undefined. */
     consoleSourceOf(uri) {
       if (uri?.scheme === 'rocketbrain-profile-sql') return /^\/([a-f\d]{8}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{12})\//iu.exec(uri.path || '')?.[1];

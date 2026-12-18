@@ -499,6 +499,10 @@ const newBindings = [
   ['ctrl+d', 'rocketbrain.connections.duplicateSelectedSource', savedSource],
   // The row of a data source itself; rows inside it keep their own Rename (rocketbrain.db.tree.rename).
   ['shift+f6', 'rocketbrain.connections.renameSelectedSource', databaseTree + ' && focusedView == rocketbrain.databases && rocketbrain.db.explorer.consoleSourceSelected'],
+  // Move of a data source row; Up and Down only where the row can go.
+  ['alt+shift+up', 'rocketbrain.connections.moveUp', databaseTree + ' && focusedView == rocketbrain.databases && rocketbrain.db.explorer.consoleSourceSelected && rocketbrain.db.sourceMoveUp'],
+  ['alt+shift+down', 'rocketbrain.connections.moveDown', databaseTree + ' && focusedView == rocketbrain.databases && rocketbrain.db.explorer.consoleSourceSelected && rocketbrain.db.sourceMoveDown'],
+  ['f6', 'rocketbrain.connections.moveToFolder', databaseTree + ' && focusedView == rocketbrain.databases && rocketbrain.db.explorer.consoleSourceSelected'],
   ['ctrl+shift+q', 'rocketbrain.connections.createSourceConsole', savedSource],
   ['ctrl+f2', 'rocketbrain.connections.disconnectSelectedSource', savedSource],
   ['ctrl+f2', 'rocketbrain.cancelQuery', databaseWorkspace + ' && rocketbrain.sqlToolbarCanCancel && editorLangId == sql && ' + editorFocus],

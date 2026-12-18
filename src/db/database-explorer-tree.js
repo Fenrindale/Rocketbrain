@@ -435,6 +435,14 @@ class SchemaTree {
       return item;
     });
   }
+  /** Folders and the saved order of the data sources (Move), in the desktop only. */
+  placed(rows, sorted) {
+    if (!this.state.desktop || !this.places) return rows;
+    const { vscode } = this;
+    return this.places.arrange(rows, { keepOrder: sorted, idOf: row => /^(?:[a-z]+-)*profile$/u.test(row?.kind ?? '') ? row.profileId : undefined, folderOf: row => row.legacyFolder,
+      folderRow: (path, name, children) => Object.assign(new vscode.TreeItem(name, vscode.TreeItemCollapsibleState.Expanded), {
+        id: `source-folder:${path}`, kind: 'source-folder', folderPath: path, contextValue: 'rocketbrain.dataSourceFolder', iconPath: new vscode.ThemeIcon('folder'), children }) });
+  }
   /** The SQL files that are attached to a data source, in a folder after its schemas. */
   queryFileRows(source) {
     const { queryFiles, showEmptyGroups } = this.viewOptions(), files = queryFiles && this.queryFilesOf?.(source.profileId) || [];
@@ -474,8 +482,10 @@ class SchemaTree {
     }
     if (!parent) {
       const groups = this.connectionTree?.getChildren() || [];
-      const sources = state.desktop ? groups.flatMap(group => group.kind === 'group' && group.group === ''
-        ? this.profileItems(group, true) : [group.kind === 'group' ? Object.assign(group, { description: undefined }) : group]) : groups;
+      // With places, a group of older MySQL profiles is the folder its profiles start in.
+      const sources = state.desktop && this.places ? groups.flatMap(group => group.kind === 'group' ? this.profileItems(group, true).map(item => Object.assign(item, { legacyFolder: group.group })) : [group])
+        : state.desktop ? groups.flatMap(group => group.kind === 'group' && group.group === ''
+          ? this.profileItems(group, true) : [group.kind === 'group' ? Object.assign(group, { description: undefined }) : group]) : groups;
       const savedActive = state.profile?.id && groups.some(group => group.kind === 'group' &&
         this.connectionTree.getChildren(group).some(profile => profile.profileId === state.profile.id));
       const jdbc = this.jdbcSource?.getChildren() || [];
@@ -493,7 +503,8 @@ class SchemaTree {
       const firebird = this.firebirdSource?.getChildren() || [];
       const clickhouse = this.clickhouseSource?.getChildren() || [];
       const dynamoDbLocal = this.dynamoDbLocalSource?.getChildren() || [];
-      const ordered = rows => this.viewOptions().sortSources ? [...rows].sort((one, other) => String(one.label).localeCompare(String(other.label))) : rows;
+      const sorted = this.viewOptions().sortSources;
+      const ordered = rows => this.placed(sorted ? [...rows].sort((one, other) => String(one.label).localeCompare(String(other.label))) : rows, sorted);
       const quickStart = state.desktop && !state.mysql && !state.sampleData && !groups.length &&
         !jdbc.length && !sqlite.length && !duckDb.length && !workspace.length && !sqlServer.length && !oracle.length && !h2.length && !hsqldb.length && !derby.length && !cockroach.length && !firebird.length && !clickhouse.length && !dynamoDbLocal.length;
       if (state.desktop) this.setQuickStartVisible(quickStart);
