@@ -32,4 +32,17 @@
 
 ## 설치본 결과
 
-설치본 확인 전.
+설치한 0.347.0(커밋 0e429627)에서 시험용 프로젝트의 Shape.java와 console_5로 확인했다.
+
+- 줄 번호 칸의 Configure Soft Wraps…를 누르니 Settings가 Editor › General로 열렸다. 검색 칸에 "Soft Wraps"가 들어 있고 포커스도 그 칸에 있었으며, 왼쪽 목록은 Editor › General › Console만 남았다. Soft Wraps 묶음 이름에 표시도 둘러졌다.
+- 다른 점: 쪽이 그 묶음 이름을 맨 위로 올리도록 움직여, 표시된 이름이 위의 제목 띠 아래에 가려졌다. 원본은 쪽을 움직이지 않고 둘째 묶음인 Soft Wraps를 그대로 보였다. 다음 판에서 이름이 보이지 않을 때만 쪽을 움직이고, 움직여도 제목 띠 아래에 서도록 고친다.
+- Configure Gutter Icons…는 Editor › General › Gutter Icons 쪽을 검색 없이 열었고, 포커스는 왼쪽 목록에 있었다.
+- Appearance ▸ Show Line Numbers는 줄 번호를 껐다. 줄 번호가 꺼진 뒤에는 그 칸이 없어져, 같은 메뉴를 중단점 칸에서 열어 다시 켰다. Show Indent Guides도 안내선을 껐다가 다시 켰다.
+- 편집기 탭의 Configure Editor Tabs…는 Editor › General › Editor Tabs 쪽을 열었다. Open In ▸ Path Popup은 Shape.java에서 드라이브까지의 목록을 열었고 Escape로 닫았다. Open In ▸ Terminal은 그 파일의 폴더에서 새 터미널 탭을 열었다.
+- 편집기의 Show Context Actions는 Alt+Enter와 같은 창("Introduce local variable")을 열었다. 동작을 계산하느라 3초쯤 걸려, 1.5초 뒤에 찍은 첫 그림에는 아직 없었다.
+- Folding ▸ Expand All to Level ▸ 1은 클래스는 연 채 두 메서드 본문을 접었다. 접힌 level()은 Ctrl+NumPad +로 다시 폈다. Expand Doc Comments는 이 파일에 문서 주석이 없어 누르지 않았다.
+- 편집기의 Open In ▸ Terminal도 그 파일의 폴더에서 새 터미널 탭을 열었다.
+- 주 메뉴 Window ▸ Editor Tabs ▸ Configure Editor Tabs…도 Editor Tabs 쪽을 열었다.
+- DataGrip 모드 console_5에서 Explain Plan을 누르니 캐럿이 UNION 안의 첫 SELECT에 있어 Statements 목록이 먼저 떴다. 문장 전체를 고르니 Database Output의 Query Plan 탭에 계획이 나왔다(질의는 실행하지 않음).
+- Go To ▸ Navigation Bar는 포커스를 아래쪽 내비게이션 막대로 옮겼다.
+- 주 메뉴의 켜진 행은 Java 422개(꺼짐 104), Database 255개(꺼짐 64)다. 두 모드를 합친 켜진 행은 673개로, 원본 메뉴 행 841개의 80.0%다. Configure Editor Tabs…는 이전 판에서도 켜진 행으로 세어져 있어 수가 그대로다.
