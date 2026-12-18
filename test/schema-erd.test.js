@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { buildDiagram, defaultLayout, parseLayout, normalizeLayout, logicalEdges, logicalRelation, scopeKey } = require('../src/db/schema-erd');
+const { buildDiagram, defaultLayout, parseLayout, normalizeLayout, logicalEdges, logicalRelation, scopeKey, linkedCatalog } = require('../src/db/schema-erd');
 const { registerSchemaDiagrams, parseDiagramPng } = require('../src/db/schema-erd-vscode');
 
 const column = (name, primaryKey = false) => ({ name, type: 'int', primaryKey, nullable: false, defaultValue: 'excluded default' });
@@ -192,6 +192,73 @@ test('Explorer diagram opens exact table scope, reuses it, and keeps popup separ
   assert.match(errors.at(-1), /selected data source/);
   await commands.get('rocketbrain.schema.diagram')({ kind: 'catalogObject', object: { schema: 'audit', name: 'events' } });
   assert.match(errors.at(-1), /active schema/);
+  await tools.dispose();
+});
+
+// ----- Data sources with a connection of their own
+const crate = { name: 'crate', kind: 'table', columns: [column('id', true), column('label')] };
+const shelf = { name: 'shelf', kind: 'table', columns: [column('id', true), column('crate_id'), column('row'), column('col')] };
+const spot = { name: 'spot', kind: 'table', columns: [column('row', true), column('col', true)] };
+const sqliteMetadata = { database: 'main', dialect: 'sqlite', tables: [crate, shelf, spot], views: [], coverage: { tables: 'loaded', columns: 'loaded' } };
+const sqliteLinks = { shelf: [{ catalog: null, schema: 'main', table: 'crate', columns: ['crate_id'], referenced: ['id'], incoming: false },
+  { name: 'shelf_spot', catalog: null, schema: 'main', table: 'spot', columns: ['row', 'col'], referenced: ['row', 'col'], incoming: false },
+  { catalog: null, schema: 'main', table: 'crate', columns: ['id'], referenced: ['crate_id'], incoming: true }] };
+
+test('a data source read through a connection of its own gets its foreign keys, a key without a name is called after its tables', () => {
+  const catalog = linkedCatalog(sqliteMetadata, sqliteLinks), diagram = buildDiagram(catalog);
+  assert.equal(catalog.coverage.foreignKeys, 'loaded');
+  assert.deepEqual(diagram.edges.map(edge => [edge.name, edge.child, edge.parent, edge.pairs.map(pair => `${pair.child}>${pair.parent}`).join(' ')]),
+    [['shelf_crate_1', 'shelf', 'crate', 'crate_id>id'], ['shelf_spot', 'shelf', 'spot', 'row>row col>col']]);
+  assert.deepEqual(buildDiagram(catalog, { focus: 'crate' }).nodes.map(node => node.name), ['crate', 'shelf']);
+});
+
+test('Show Diagram reads another data source, and the SQL editor shows the table at the caret or the whole source', async () => {
+  const stored = new Map(), panels = [], commands = new Map(), errors = [], opened = [];
+  let onCatalog;
+  const source = { id: 'lite-1', name: 'second.sqlite', dialect: 'sqlite', active: () => true };
+  const service = { metadata: async () => structuredClone(sqliteMetadata), foreignKeys: async names => Object.fromEntries(names.map(name => [name, sqliteLinks[name] ?? []])) };
+  const live = { ofNode: node => node?.sourceId === 'lite-1' || node?.parent?.sourceId === 'lite-1' ? source : undefined, ofFile: uri => uri.path === '/c/console.sql' ? source : undefined,
+    lend: (item, work) => work(service), openTable: (item, object) => { opened.push([item.id, object.name, object.schema]); } };
+  const editor = { document: { uri: { path: '/c/console.sql' }, getText: () => 'select s.id from shelf s;\nselect 1;', offsetAt: at => at.offset }, selection: { active: { offset: 7 } } };
+  const database = { catalogSnapshot: () => diagramCatalog, activeConnectionProfile: () => ({ id: 'profile-1', name: 'MariaDB', host: 'private.example', database: 'example', port: 3306 }),
+    describeEditorFile: uri => uri.path === '/c/central.sql' ? { profileId: 'profile-1' } : undefined, onDidChangeDatabase(callback) { onCatalog = callback; return { dispose() {} }; } };
+  const vscode = { workspace: { isTrusted: true, workspaceFolders: [{}] }, ViewColumn: { One: 1, Beside: 2 },
+    commands: { registerCommand(name, handler) { commands.set(name, handler); return { dispose() {} }; }, executeCommand: async (...args) => { opened.push(args); } },
+    window: { activeTextEditor: editor, async showErrorMessage(message) { errors.push(message); }, createWebviewPanel(type, title, column) {
+      const panel = { type, title, column, revealed: 0, disposed: false, sent: [], webview: { html: '', onDidReceiveMessage(callback) { panel.receive = callback; return { dispose() {} }; }, postMessage(message) { panel.sent.push(message); } },
+        onDidDispose(callback) { panel.onDispose = callback; return { dispose() {} }; }, reveal() { this.revealed++; }, dispose() { if (this.disposed) return; this.disposed = true; this.onDispose?.(); } };
+      panels.push(panel); return panel;
+    } } };
+  const tools = registerSchemaDiagrams({ workspaceState: { get: (key, fallback) => stored.get(key) ?? fallback, async update(key, value) { stored.set(key, structuredClone(value)); } } }, vscode, { database, live: () => live });
+  onCatalog({ epoch: 1 });
+
+  // From Database Explorer: the data source, then a table in it.
+  const whole = await commands.get('rocketbrain.schema.diagram')({ kind: 'sqlite-profile', sourceId: 'lite-1' });
+  assert.deepEqual([whole.diagram.focus, whole.diagram.nodes.map(node => node.name), panels[0].title], [null, ['crate', 'shelf', 'spot'], 'second.sqlite']);
+  const table = await commands.get('rocketbrain.schema.diagram')({ kind: 'sqlite-object', objectTarget: { object: { name: 'CRATE', kind: 'table' } }, parent: { sourceId: 'lite-1' } });
+  assert.deepEqual([table.diagram.focus, panels[0].title], ['crate', 'crate']);
+  // A change of the connected MySQL or MariaDB catalog leaves it alone; its table opens in the data source.
+  onCatalog({ epoch: 2 });
+  await panels[0].receive({ type: 'openTable', token: table.token, name: 'shelf' }, panels[0]);
+  assert.deepEqual(opened.at(-1), ['lite-1', 'shelf', 'main']);
+  await tools.saveLayout(table.token, table.layout);
+
+  // From the SQL editor: the alias at the caret stands for its table; a keyword shows the whole source.
+  editor.selection.active.offset = 7;
+  const aliased = await commands.get('rocketbrain.schema.editorDiagram')();
+  assert.equal(aliased.diagram.focus, 'shelf');
+  editor.selection.active.offset = 2;
+  const keyword = await commands.get('rocketbrain.schema.editorDiagramPopup')();
+  assert.deepEqual([keyword.diagram.focus, panels.at(-1).title], [null, 'Visualization for second.sqlite']);
+  // A file of the connected catalog, and one with no data source.
+  editor.document.uri = { path: '/c/central.sql' }; editor.document.getText = () => 'select * from child'; editor.selection.active.offset = 16;
+  assert.equal((await commands.get('rocketbrain.schema.editorDiagram')()).diagram.focus, 'child');
+  editor.document.uri = { path: '/c/loose.sql' };
+  await commands.get('rocketbrain.schema.editorDiagram')();
+  assert.match(errors.at(-1), /Choose a data source/);
+  source.active = () => false;
+  await commands.get('rocketbrain.schema.diagram')({ kind: 'sqlite-profile', sourceId: 'lite-1' });
+  assert.match(errors.at(-1), /Connect second.sqlite in Database Explorer/);
   await tools.dispose();
 });
 

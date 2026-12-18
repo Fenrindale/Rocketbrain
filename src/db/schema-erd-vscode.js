@@ -1,13 +1,16 @@
 'use strict';
 
 const { randomBytes, randomUUID } = require('node:crypto');
-const { tableInventory, buildDiagram, defaultLayout, normalizeLayout, parseLayout, maxLayoutBytes,
+const { tableInventory, buildDiagram, linkedCatalog, defaultLayout, normalizeLayout, parseLayout, maxLayoutBytes,
   digest, scopeKey, maxLogical, logicalRelation, logicalEdges, logicalKey } = require('./schema-erd');
 const { diagramHtml } = require('./schema-erd-view');
 const { crossLogicalKey, maxCrossLogical, maxPairs, compatibleColumns, sameMapping, readSaved } = require('./cross-schema-logical');
+const { subjectAt } = require('./live/console-completion');
 
 const layoutsKey = 'rocketbrain.schemaDiagram.layouts.v1';
 const maxSavedScopes = 24;
+// The foreign keys of at most so many tables of a data source with a connection of its own are read for its diagram.
+const maxLinkedTables = 200;
 const pngSignature = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
 const pngEnd = Buffer.from([0, 0, 0, 0, 73, 69, 78, 68, 174, 66, 96, 130]);
 
@@ -26,7 +29,7 @@ function parseDiagramPng(value) {
   return { data, width, height };
 }
 
-function registerSchemaDiagrams(context, vscode, { database }) {
+function registerSchemaDiagrams(context, vscode, { database, live = () => undefined }) {
   let frame, panel, epoch, generation = 0, disposed = false, pending, refreshing = false;
   let popupFrame, popupPanel;
   const subscriptions = [];
@@ -60,8 +63,17 @@ function registerSchemaDiagrams(context, vscode, { database }) {
     return revision;
   }
 
-  function capture(focus) {
+  // source: a data source with a connection of its own, as readLive gives it; without one, the connected MySQL or MariaDB catalog.
+  function capture(focus, source) {
     trusted();
+    if (source) {
+      const diagram = buildDiagram(source.catalog, { focus }), layoutScope = digest(['live-v1', source.id, diagram.identity]);
+      const savedLayout = getRecord(layoutsKey, layoutScope), placement = defaultLayout(diagram);
+      let layout = placement;
+      if (savedLayout) { try { layout = normalizeLayout(diagram, savedLayout.value); } catch { /* Older layout entries can be replaced. */ } }
+      return { token: randomUUID(), epoch, generation, source, name: source.name, catalog: source.catalog, diagram, layout, placement, layoutScope, profileScope: null, records: [],
+        layoutRevision: savedLayout?.revision };
+    }
     const catalog = database.catalogSnapshot();
     tableInventory(catalog);
     const profileScope = scopeKey(catalog, database.activeConnectionProfile?.());
@@ -74,13 +86,13 @@ function registerSchemaDiagrams(context, vscode, { database }) {
     if (savedLayout) {
       try { layout = normalizeLayout(diagram, savedLayout.value); } catch { /* Older layout entries can be replaced. */ }
     }
-    return { token: randomUUID(), epoch, generation, catalog, diagram, layout, placement, layoutScope, profileScope, records,
+    return { token: randomUUID(), epoch, generation, name: database.activeConnectionProfile?.()?.name || catalog.database, catalog, diagram, layout, placement, layoutScope, profileScope, records,
       layoutRevision: savedLayout?.revision, logicalRevision: savedRelations?.revision };
   }
 
   function active(token) {
     trusted();
-    if (!frame || token !== frame.token || frame.generation !== generation) throw new Error('The catalog changed. Reopen the diagram.');
+    if (!frame || token !== frame.token || !frame.source && frame.generation !== generation) throw new Error('The catalog changed. Reopen the diagram.');
     return frame;
   }
 
@@ -135,27 +147,27 @@ function registerSchemaDiagrams(context, vscode, { database }) {
     return work.finally(() => { if (pending === work) pending = undefined; });
   }
 
-  async function selectFocus(initial, allowPrompt) {
-    try { return capture(initial); }
+  async function selectFocus(initial, allowPrompt, source) {
+    try { return capture(initial, source); }
     catch (error) {
       if (!allowPrompt || initial !== undefined || error.code !== 'ROCKETBRAIN_DIAGRAM_SIZE') throw error;
       const ticket = generation;
-      const catalog = database.catalogSnapshot();
+      const catalog = source?.catalog ?? database.catalogSnapshot();
       const selected = await vscode.window.showQuickPick(tableInventory(catalog).map(table => table.name),
         { title: 'Select an entity and its immediate relationships' });
       if (selected === undefined) return;
-      if (ticket !== generation) throw new Error('The catalog changed while selecting a diagram.');
-      return capture(selected);
+      if (!source && ticket !== generation) throw new Error('The catalog changed while selecting a diagram.');
+      return capture(selected, source);
     }
   }
 
-  async function openDiagram({ focus, allowPrompt = false } = {}) {
+  async function openDiagram({ focus, allowPrompt = false, source } = {}) {
     return exclusive(async () => {
-      const current = await selectFocus(focus, allowPrompt);
+      const current = await selectFocus(focus, allowPrompt, source);
       if (!current) return;
       trusted();
-      if (current.generation !== generation) throw new Error('The catalog changed while opening the diagram.');
-      if (panel && frame?.generation === generation && frame.diagram.identity === current.diagram.identity &&
+      if (!source && current.generation !== generation) throw new Error('The catalog changed while opening the diagram.');
+      if (panel && frame?.generation === current.generation && frame.source?.id === current.source?.id && frame.diagram.identity === current.diagram.identity &&
           frame.diagram.focus === current.diagram.focus && frame.layoutRevision === current.layoutRevision &&
           frame.logicalRevision === current.logicalRevision &&
           digest(frame.diagram.edges) === digest(current.diagram.edges)) {
@@ -175,21 +187,22 @@ function registerSchemaDiagrams(context, vscode, { database }) {
         });
         shown.webview.html = diagramHtml(randomBytes(24).toString('hex'));
       } else { panel.reveal?.(); publish(current); }
-      panel.title = `Schema Diagram · ${current.diagram.focus || current.diagram.database}`;
+      // DataGrip 2026.3 names the tab after the table, or after the data source.
+      panel.title = current.diagram.focus || current.name;
       return { token: current.token, diagram: structuredClone(current.diagram), layout: structuredClone(current.layout) };
     });
   }
 
-  async function openPopup({ focus, allowPrompt = false } = {}) {
+  async function openPopup({ focus, allowPrompt = false, source } = {}) {
     return exclusive(async () => {
-      const current = await selectFocus(focus, allowPrompt);
+      const current = await selectFocus(focus, allowPrompt, source);
       if (!current) return;
       trusted();
-      if (current.generation !== generation) throw new Error('The catalog changed while opening the diagram.');
+      if (!source && current.generation !== generation) throw new Error('The catalog changed while opening the diagram.');
       popupPanel?.dispose();
       popupFrame = current;
       const shown = vscode.window.createWebviewPanel('rocketbrain.schemaDiagramPopup',
-        `Diagram Preview · ${current.diagram.focus || current.diagram.database}`,
+        `Visualization for ${current.diagram.focus || current.name}`,
         { viewColumn: vscode.ViewColumn?.Beside ?? vscode.ViewColumn?.One, preserveFocus: false },
         { enableScripts: true, retainContextWhenHidden: false, localResourceRoots: [] });
       popupPanel = shown;
@@ -260,6 +273,14 @@ function registerSchemaDiagrams(context, vscode, { database }) {
   }
 
   async function refresh(current) {
+    if (current.source) {
+      const source = await readLive(current.source.item);
+      trusted();
+      if (!panel || frame !== current) throw new Error('The diagram changed. Reopen it.');
+      frame = capture(current.diagram.focus || undefined, source);
+      publish(frame, true);
+      return;
+    }
     refreshing = true;
     try {
       await database.refreshSchema();
@@ -469,6 +490,7 @@ function registerSchemaDiagrams(context, vscode, { database }) {
           case 'logical': return chooseRelation(current);
           case 'openTable':
             if (current.diagram.nodes.some(node => node.kind === 'table' && node.name === message.name)) {
+              if (current.source) return live()?.openTable(current.source.item, { name: message.name, kind: 'table', schema: current.catalog.database });
               return vscode.commands.executeCommand('rocketbrain.openTable', message.name);
             }
         }
@@ -483,18 +505,58 @@ function registerSchemaDiagrams(context, vscode, { database }) {
     epoch = event.epoch;
     generation++;
     crossReviews.clear();
+    if (!popupFrame?.source) popupPanel?.dispose();
+    if (frame?.source) return;
     frame = undefined;
-    popupPanel?.dispose();
     if (!refreshing) post({ type: 'stale', text: 'The connection or catalog changed. Reopen Schema Diagram.' });
   }));
-  subscriptions.push(vscode.commands.registerCommand('rocketbrain.schema.diagram', async item => {
-    try { return await openDiagram({ focus: focusFromExplorer(item), allowPrompt: true }); }
+  // ----- Data sources with a connection of their own (SQLite, PostgreSQL, JDBC)
+  // DataGrip 2026.3 shows the diagram of a table, or of a whole data source, of any engine (_local/qa-0344/observed.md). Database
+  // Explorer must have connected the source; its catalog and the foreign keys of its tables are read through a connection of its own.
+  async function readLive(item) {
+    const consoles = live();
+    if (!consoles || !item.active()) throw new Error(`Connect ${item.name} in Database Explorer first.`);
+    const { metadata, links } = await consoles.lend(item, async service => {
+      const metadata = await service.metadata();
+      return { metadata, links: await service.foreignKeys(metadata.tables.slice(0, maxLinkedTables).map(table => table.name), metadata.database) };
+    });
+    trusted();
+    return { item, id: item.id, name: item.name, catalog: linkedCatalog(metadata, links) };
+  }
+  // The table or view a name stands for in a catalog, as its catalog writes it.
+  function tableNamed(catalog, name) {
+    if (typeof name !== 'string') return undefined;
+    const tables = tableInventory(catalog);
+    return (tables.find(table => table.name === name) ?? tables.find(table => table.name.toLowerCase() === name.toLowerCase()))?.name;
+  }
+  // A row of Database Explorer: a data source, or a table or view in it.
+  async function target(item) {
+    const other = item && vscode.workspace.isTrusted ? live()?.ofNode(item) : undefined;
+    if (!other) return { focus: focusFromExplorer(item) };
+    let object; for (let at = item; at && !object; at = at.parent) object = at.objectTarget?.object;
+    const source = await readLive(other);
+    return { source, focus: ['table', 'view'].includes(String(object?.kind).toLowerCase()) ? tableNamed(source.catalog, object.name) : undefined };
+  }
+  // The SQL editor: the table or the alias at the caret, else the whole data source of the console or file.
+  async function fromEditor() {
+    trusted();
+    const editor = vscode.window.activeTextEditor;
+    if (!editor) throw new Error('Open a query console or a SQL file.');
+    const document = editor.document, other = live()?.ofFile(document.uri);
+    const name = subjectAt(document.getText(), document.offsetAt(editor.selection.active), other?.dialect);
+    if (other) { const source = await readLive(other); return { source, focus: tableNamed(source.catalog, name) }; }
+    const attached = database.describeEditorFile?.(document.uri)?.profileId, profile = database.activeConnectionProfile?.();
+    if (!attached || attached !== profile?.id) throw new Error('Choose a data source for this file, and connect it.');
+    return { focus: tableNamed(database.catalogSnapshot(), name) };
+  }
+  const shown = (open, from) => async item => {
+    try { const { focus, source } = await from(item); return await open({ focus, source, allowPrompt: true }); }
     catch (error) { if (!disposed) await vscode.window.showErrorMessage('Rocketbrain Diagram: ' + error.message); }
-  }));
-  subscriptions.push(vscode.commands.registerCommand('rocketbrain.schema.diagramPopup', async item => {
-    try { return await openPopup({ focus: focusFromExplorer(item), allowPrompt: true }); }
-    catch (error) { if (!disposed) await vscode.window.showErrorMessage('Rocketbrain Diagram: ' + error.message); }
-  }));
+  };
+  subscriptions.push(vscode.commands.registerCommand('rocketbrain.schema.diagram', shown(openDiagram, target)));
+  subscriptions.push(vscode.commands.registerCommand('rocketbrain.schema.diagramPopup', shown(openPopup, target)));
+  subscriptions.push(vscode.commands.registerCommand('rocketbrain.schema.editorDiagram', shown(openDiagram, fromEditor)));
+  subscriptions.push(vscode.commands.registerCommand('rocketbrain.schema.editorDiagramPopup', shown(openPopup, fromEditor)));
   subscriptions.push(vscode.commands.registerCommand('rocketbrain.schema.logicalAcrossSchemas', async () => {
     try { return await exclusive(manageCrossRelations); }
     catch (error) { if (!disposed) await vscode.window.showErrorMessage('Rocketbrain Relationships: ' + error.message); }

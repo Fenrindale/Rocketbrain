@@ -291,6 +291,15 @@ class LiveConsoleService {
     return { database: name, dialect: this.dialect, serverVersion: connection.server.version, revision: this._revision, loadedAt: new Date().toISOString(), scope: 'database', visibility: 'current-account',
       tables: all.filter(item => item.kind !== 'view'), views: all.filter(item => item.kind === 'view'), routines: [], triggers: [], coverage: { tables: 'loaded', columns: 'loaded' }, warnings: [], complete: !truncated, limitations: [] };
   }
+  /** The foreign keys of tables of the database that metadata read, one table after the other: { table: [link] }. */
+  async foreignKeys(names, database) {
+    this._open();
+    const connection = await this._reader(), name = database ?? this._name(connection.state()), found = {};
+    if (!connection.links) return found;
+    const where = this._source.switches === 'catalog' ? { catalog: name, schema: '' } : { catalog: connection.state().catalog ?? '', schema: name };
+    for (const table of names) found[table] = await connection.links({ ...where, table }).catch(() => []);
+    return found;
+  }
   captureSqlTypeCompletionCatalog(_id, schema) { return this.metadata(schema).then(async catalog => ({ catalog, referenceContext: { sqlMode: [], serverVersion: catalog.serverVersion, dialect: this.dialect, database: catalog.database } })); }
   async _reader() {
     if (this._metadataConnection && !this._metadataConnection.closed()) return this._metadataConnection;

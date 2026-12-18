@@ -362,6 +362,9 @@ test('original keys reach Code OSS folding levels, inline suggestions, Git, Emme
     const sql = { ...editorState, 'rocketbrain.workspaceMode': 'datagrip', editorLangId: 'sql' };
     assert.notEqual(resolves('ctrl+shift+p', sql), 'editor.action.showHover');
     assert.equal(resolves('shift+alt+r', { ...sql, editorTextFocus: false }), undefined);
+    // The diagram of the table at the caret, or of the data source of the console.
+    assert.equal(resolves('ctrl+alt+shift+u', { ...sql, isWorkspaceTrusted: true }), 'rocketbrain.schema.editorDiagram');
+    assert.equal(resolves('ctrl+alt+u', { ...sql, isWorkspaceTrusted: true }), 'rocketbrain.schema.editorDiagramPopup');
   }
 });
 

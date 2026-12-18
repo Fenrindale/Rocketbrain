@@ -409,12 +409,14 @@ function createDatabaseExplorerActions(vscode, { database, dbConnections, schema
   }
   async function diagram(item) {
     const selected = item ?? database.selectedDatabaseExplorerItem?.();
+    if (selected && otherSource(selected)) return execute('rocketbrain.schema.diagram', selected);
     const context = active(selected);
     requireKind(context, 'profile', 'database', 'schema', 'table', 'column');
     return execute('rocketbrain.schema.diagram', selected);
   }
   async function diagramPopup(item) {
     const selected = item ?? database.selectedDatabaseExplorerItem?.();
+    if (selected && otherSource(selected)) return execute('rocketbrain.schema.diagramPopup', selected);
     const context = active(selected);
     requireKind(context, 'profile', 'database', 'schema', 'table', 'column');
     return execute('rocketbrain.schema.diagramPopup', selected);

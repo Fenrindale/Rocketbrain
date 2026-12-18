@@ -63,6 +63,15 @@ function statementAt(text, offset, dialect) {
   }
 }
 
+/** The name at the offset, or the table that the alias at the offset stands for in its statement. */
+function subjectAt(text, offset, dialect) {
+  const { start, end } = statementAt(text, offset, dialect), list = tokens(text.slice(start, end), dialect), at = offset - start;
+  const word = list.find(item => item.name !== undefined && item.start <= at && at <= item.end);
+  if (!word) return undefined;
+  const named = relations(list).find(item => item.alias.toLowerCase() === word.name.toLowerCase());
+  return named?.table ?? word.name;
+}
+
 /**
  * What can stand at the caret of a console of any engine: the columns of the tables the statement names, tables, views, aliases
  * and words. `catalog` is the one the console read.
@@ -109,4 +118,4 @@ function registerLiveCompletion(vscode, { dialectOf, catalogOf }) {
   }, '.');
 }
 
-module.exports = { liveCompletions, registerLiveCompletion, KEYWORDS };
+module.exports = { liveCompletions, registerLiveCompletion, subjectAt, KEYWORDS };

@@ -165,10 +165,12 @@ const newBindings = [
     ' && focusedView == rocketbrain.databases && (rocketbrain.db.explorer.profileSelected || rocketbrain.db.explorer.consoleSourceSelected) && !inQuickOpen'],
   ['f4', 'rocketbrain.db.explorer.openSelectedDefaultConsole', databaseTree +
     ' && focusedView == rocketbrain.databases && rocketbrain.db.explorer.consoleSourceSelected'],
-  ['ctrl+alt+shift+u', 'rocketbrain.db.explorer.diagram', databaseTree +
-    ' && focusedView == rocketbrain.databases && rocketbrain.mysqlConnected && !rocketbrain.offlineMetadataActive'],
-  ['ctrl+alt+u', 'rocketbrain.db.explorer.diagramPopup', databaseTree +
-    ' && focusedView == rocketbrain.databases && rocketbrain.mysqlConnected && !rocketbrain.offlineMetadataActive'],
+  // Every data source has a diagram, MySQL and MariaDB through the connected catalog, the others through a connection of their own.
+  ['ctrl+alt+shift+u', 'rocketbrain.db.explorer.diagram', databaseTree + ' && focusedView == rocketbrain.databases'],
+  ['ctrl+alt+u', 'rocketbrain.db.explorer.diagramPopup', databaseTree + ' && focusedView == rocketbrain.databases'],
+  // In the SQL editor: the table at the caret, else the data source of the console (DataGrip 2026.3).
+  ['ctrl+alt+shift+u', 'rocketbrain.schema.editorDiagram', databaseSqlEditor],
+  ['ctrl+alt+u', 'rocketbrain.schema.editorDiagramPopup', databaseSqlEditor],
   ['ctrl+shift+q', 'rocketbrain.db.files.newConsole', databaseWorkspace +
     ' && listFocus && (focusedView == rocketbrain.dbFiles || focusedView == rocketbrain.databases) && !inputFocus' +
     ' && !(focusedView == rocketbrain.databases && rocketbrain.connections.sourceSelected)'],

@@ -255,7 +255,7 @@ async function activate(context) {
   const tableTransfer=require('./db/table-transfer-vscode').registerTableTransfer(context,vscode,{database,backgroundTasks});
   activeTableTransfer=tableTransfer;
   context.subscriptions.push(tableTransfer);
-  const schemaDiagrams = require('./db/schema-erd-vscode').registerSchemaDiagrams(context, vscode, { database });
+  const schemaDiagrams = require('./db/schema-erd-vscode').registerSchemaDiagrams(context, vscode, { database, live: () => dbConnections?.liveConsoles });
   activeSchemaDiagrams = schemaDiagrams;
   context.subscriptions.push(schemaDiagrams);
   const schemaDdlExport = require('./db/schema-ddl-export-vscode').registerSchemaDdlExport(context, vscode, { database, objectSources });

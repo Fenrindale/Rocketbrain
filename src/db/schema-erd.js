@@ -202,7 +202,23 @@ function parseLayout(diagram, body) {
   return normalizeLayout(diagram, value);
 }
 
+/**
+ * The catalog of a data source read through a connection of its own (SQLite, PostgreSQL, JDBC), with the foreign keys of its
+ * tables. links: { table: [{ name, catalog, schema, table, columns, referenced }] } as those connections answer them. SQLite keys
+ * have no names; such a key is called after its two tables.
+ */
+function linkedCatalog(metadata, links) {
+  const tables = metadata.tables.map(table => {
+    const keys = (links[table.name] || []).filter(link => !link.incoming && label(link.table) && Array.isArray(link.columns) && link.columns.length > 0 &&
+      Array.isArray(link.referenced) && link.columns.length === link.referenced.length);
+    return { ...table, foreignKeys: keys.map((link, index) => ({ name: label(link.name) ? link.name : `${table.name}_${link.table}_${index + 1}`,
+      referencedSchema: [link.schema, link.catalog].find(value => label(value)) || metadata.database, referencedTable: link.table, onDelete: null, onUpdate: null,
+      columns: link.columns.map((name, at) => ({ ordinal: at + 1, name, referencedColumn: link.referenced[at] })) })) };
+  });
+  return { ...metadata, tables, coverage: { ...metadata.coverage, foreignKeys: 'loaded' } };
+}
+
 const logicalKey = 'rocketbrain.schemaDiagram.logical.v1';
 
-module.exports = { tableInventory, buildDiagram, defaultLayout, normalizeLayout, parseLayout, card, logicalKey,
+module.exports = { tableInventory, buildDiagram, linkedCatalog, defaultLayout, normalizeLayout, parseLayout, card, logicalKey,
   maxPosition, maxLayoutBytes, maxLogical, digest, exact, label, scopeKey, logicalRelation, logicalEdges };
