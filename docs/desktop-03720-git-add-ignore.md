@@ -40,4 +40,14 @@ IntelliJ IDEA 2026.3의 시험 프로젝트에서 Git이 추적하지 않는 파
 
 ## 설치본 결과
 
-설치본 확인 전.
+설치한 0.372.0(커밋 bb6b3ac4)을 시험 저장소 qa-0364/work로 열어 확인했다.
+
+- Java 모드 Project 창에서 추적하지 않는 loose3.sql의 Git ▸는 Commit File…(꺼짐), Add, Add to .gitignore ▸로 시작했다. Add를 누르자 창 없이 loose3.sql이 인덱스에 들어갔다(git status의 A).
+- 추가된 loose3.sql의 Git ▸에는 Commit File…(꺼짐), Add가 있고 Add to .gitignore와 Annotate는 없었다. Show Diff, Compare with Revision…, Show History, Show Current Revision은 꺼져 있었다.
+- loose4.sql의 Add to .gitignore ▸에는 .gitignore와 .git/info/exclude가 있었다. .git/info/exclude를 누르자 그 파일 끝에 "/loose4.sql"이 한 줄 붙고, 그 파일이 "exclude" 탭으로 커서 1:1에서 열렸다.
+- 편집기에 연 추적하지 않는 loose5.sql에서 Ctrl+Alt+A를 누르자 그 파일이 추가되었고 편집기에 글자가 들어가지 않았다. 그 상태의 VCS Operations에서 Add to VCS Ctrl+Alt+A가 켜져 있었다.
+- first.sql의 Select Branch to Compare에는 HEAD 행이 없고 Recent의 main이 골라져 있었으며 Local, Remote가 이어졌다.
+- Database 모드에서 추적하지 않는 loose6.sql을 열고 Git ▸ Current File을 펼치자 Commit File…(꺼짐), Add, Add to .gitignore ▸가 있었다. Add to .gitignore ▸ .gitignore를 누르자 저장소 루트에 .gitignore가 생겨 "/loose6.sql"이 적히고 새 탭으로 열렸다.
+- 시험한 파일과 .gitignore, exclude는 확인 뒤 되돌렸다.
+- 다른 점: 추가된 파일과 추적하지 않는 파일의 Compare with Branch or Tag…는 원본에서 켜져 있지만 여기서는 꺼져 있다. 추가된 파일의 Rollback…은 0.373.0에서 켠다.
+- 주 메뉴의 켜진 행은 Java 422개(꺼짐 104), Database 255개(꺼짐 64)다. 두 모드를 합친 켜진 행은 673개로, 원본 메뉴 행 841개의 80.0%다.
