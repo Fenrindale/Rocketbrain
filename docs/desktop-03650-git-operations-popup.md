@@ -36,4 +36,10 @@ Git 저장소인 내 시험 프로젝트에서 주 메뉴 Git ▸ VCS Operations
 
 ## 설치본 결과
 
-설치본 확인 전.
+설치한 0.365.0(커밋 2c9c5fff)으로 확인했다.
+
+- 원격이 있는 시험 저장소를 Database 모드로 열고 Alt+` 를 누르자 "VCS Operations" 팝업이 열렸다. 첫 줄은 Git 무리 이름이고, 1 Commit… Ctrl+K부터 0 Unstash Changes…까지 번호가 붙어 있었다. Commit File…, Rollback…, Show History, Annotate, Show Diff, Unstash Changes…, Worktrees…는 꺼져 있었고 검색 칸은 없었다. DataGrip에서 본 행과 같다.
+- 그 팝업에서 9를 누르자 Stash 대화상자가 열렸다(Escape로 닫음).
+- Java 모드의 같은 팝업에는 Worktrees… 다음에 Add to VCS Ctrl+Alt+A와 Copy Branch Name이 꺼진 채 더 있었다. 아래 화살표는 꺼진 행을 건너 Branches…, Push… 순으로 옮겨 갔다. Copy Branch Name은 클립보드를 쓰는 행이라 누르지 않았다.
+- 원격이 없는 저장소에서 Git ▸ Pull…을 열자 "Pull to trunk"가 떴다. 원격 칸은 기울어진 None, 브랜치 칸은 비어 있고 "Specify branch" 안내가 보였다. Pull은 꺼져 있었다(내가 정한 것).
+- 주 메뉴의 켜진 행은 Java 422개(꺼짐 104), Database 255개(꺼짐 64)다. 두 모드를 합친 켜진 행은 673개로, 원본 메뉴 행 841개의 80.0%다.
