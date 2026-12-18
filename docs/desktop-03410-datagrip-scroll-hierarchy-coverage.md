@@ -39,4 +39,12 @@ DataGrip 2026.3 격리본의 관찰용 프로젝트에서 주 메뉴를 마우�
 
 ## 설치본 결과
 
-설치본 확인 전.
+설치한 0.341.0(커밋 e7cc3111)의 DataGrip 모드에서 시험용 프로젝트로 확인했다.
+
+- Navigate ▸ Scroll from Editor가 켜져 있었다. console_5 [second.sqlite]가 앞에 있을 때 누르니 Files 창이 열리고 Database Consoles ▸ second.sqlite ▸ console_5.sql 줄이 골라졌다.
+- Query.sql(프로젝트 파일)이 앞에 있을 때도 Files 창이 열리고 src ▸ main ▸ java ▸ demo ▸ Query.sql이 골라졌다. Files 창을 닫은 채로, 앱을 다시 켠 직후 처음 누를 때, Java 모드에서 돌아온 직후, Database Explorer가 보이는 동안에도 같았다.
+- 다만 이번 확인의 맨 처음 한 번(모드를 바꾸고 Query.sql 탭을 누른 직후)은 눌러도 아무것도 바뀌지 않았다. 그 뒤 여섯 번은 모두 되었고 다시 일으키지 못했다. 0.342.0에서 원인을 찾는다.
+- View ▸ Tool Windows의 Hierarchy와 Coverage가 켜져 있었다. Coverage는 오른쪽에 열리고 "Open a coverage report from disk" 링크가 있었다. Hierarchy는 왼쪽에 열렸는데, 시험용 프로필에 전에 Hierarchy를 왼쪽으로 옮긴 기록이 남아 있어서였다. 창의 ⋯ ▸ Move to ▸ Right로 옮기니 오른쪽에 열리고 Coverage를 가렸다.
+- 머리의 More Tool Windows 목록에서 Coverage와 Hierarchy가 켜져 있고 Database Changes, Agent Sessions, Learn은 꺼져 있었다.
+- Ctrl+Tab의 Switcher 도구 창 목록에 B Bookmarks 다음으로 C Coverage가 나왔다.
+- 주 메뉴의 켜진 행은 Java 417개(꺼짐 109), Database 252개(꺼짐 67)다. Test History 아래의 실행 다섯 줄을 한 행으로 세면 841행 가운데 665행, 79.1%다.
