@@ -41,4 +41,11 @@ DataGrip 2026.3 격리본(grid-observe 프로젝트, `_local/qa-0351/observed.md
 
 ## 설치본 결과
 
-설치본 확인 전.
+설치한 0.356.0(커밋 2cf0298d)에서 시험용 프로젝트로 확인했다. 확인용으로 sql/fmt/messy.sql을 만들었다. 한 줄에 몰아 쓰고 띄어쓰기가 흐트러진 SELECT 한 문장이다.
+
+- Database 모드 Files 창에서 messy.sql 메뉴의 Reformat Code는 "Reformat Files" 창을 열었다. 네 칸이 모두 비활성이었고 OK를 누르니 문장이 SELECT, FROM, WHERE 세 줄로 정리되어 저장되고 상태 표시줄에 "Reformatted 1 file"이 보였다.
+- 트리에서 messy.sql을 고르고 Ctrl+Alt+L을 누르니 같은 창이 열렸다. Escape로 닫았다.
+- 디렉터리 fmt를 고르고 Ctrl+Alt+L을 누르니 "Reformat Code" 창이 열렸다. fmt에는 디렉터리가 없어 Include subdirectories가 꺼진 채 비활성이었고, 마스크 칸에 "*.sql"이 보였다. Run을 누르니 파일이 정리되고 "Reformatted 1 file"이 보였다.
+- 디렉터리 행 메뉴는 아직 예전 두 행(Exclude from Project, Copy…)이라 Reformat Code가 없었다. 원본 순서의 디렉터리 행 메뉴는 0.357.0에서 들어간다.
+- 창 첫 줄 경로가 "d:/Workspace/…"로 소문자 드라이브 글자였다. 0.357.0에서 고쳤다.
+- 주 메뉴의 켜진 행은 Java 422개(꺼짐 104), Database 255개(꺼짐 64)다. 두 모드를 합친 켜진 행은 673개로, 원본 메뉴 행 841개의 80.0%다.
