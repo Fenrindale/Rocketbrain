@@ -45,4 +45,16 @@ IntelliJ IDEA 2026.3 격리본의 관찰용 프로젝트에서 보았다. 기록
 
 ## 설치본 결과
 
-설치본 확인 전.
+설치한 0.343.0(커밋 60abf5cb)에서 시험용 프로젝트로 확인했다.
+
+- DataGrip 모드에서 Database Explorer를 누른 뒤 편집기를 누르고 Window ▸ Active Tool Window ▸ Close Active Tab을 누르니 Database Explorer가 숨었다. Hierarchy를 누른 뒤 편집기를 누르고 Ctrl+Shift+F4를 누르니 Hierarchy가 숨었다.
+- Java 모드에서 Find Usages로 Find 탭을 만들고 Find 트리를 누른 뒤 편집기를 누르고 메뉴의 Close Active Tab을 누르니 Find 탭이 닫혔다.
+- 다른 점: 같은 순서에서 Ctrl+Shift+F4는 Find 탭을 닫지 못했다. 편집기를 누르는 순간에는 포커스가 아직 Find 트리에 있어서 "도구 창이 활성"으로 기록되고, 포커스가 편집기로 넘어간 뒤 다시 계산하지 않아 편집기 쪽 키의 조건이 맞지 않았다. 내용에 포커스가 들어가지 않는 Hierarchy에서는 맞았다. 0.344.0에서 고친다.
+- 다른 점: Database Output의 내용을 누른 뒤 편집기에서 Shift+Escape를 누르니 아무 일도 없었다. 그 내용은 웹뷰라 눌러도 마지막 도구 창으로 기록되지 않는다. 0.344.0에서 고친다.
+- 다른 점: 원본은 마지막 Find 탭이 닫히면 Find 창이 사라졌는데, Rocketbrain에는 빈 Find 창이 남았다.
+- 다른 점: 편집기에 포커스가 있을 때 Active Tool Window 아래의 Maximize Tool Window, Select Next Tab, Select Previous Tab, View Mode, Move to가 켜져 있었다. 원본에서는 꺼져 있었다. 0.343.0 전부터 있던 차이다.
+- DataGrip 모드의 Query.sql에 `select b.id from big b;`를 쓰고 b에서 Edit ▸ Refactor ▸ Rename…을 누르니 b 위에 이름 바꾸기 칸이 열리고 두 b가 함께 표시되었다. Escape로 닫고 파일을 되돌렸다.
+- Java 모드의 CalcTest에서 Ctrl+Alt+Home을 누르니 Calc.java로 갔다. Calc.java에서는 "No related symbols"가 떴다. 두 클래스를 다루는 JUnit 테스트 CartShelfTest에서는 Choose Target 목록이 "Tested classes" 머리와 함께 열렸고, Cart를 고르니 Cart.java가 열렸다.
+- 다른 점: 그 목록이 Shelf, Cart 순서였다. 원본은 CalcFixesTest에서 CalcFixes, Calc, Fixes, SumsCalcChecks에서 Calc, Sums 순서였다. 낱말이 많은 이름이 먼저, 같으면 이름 순서로 보인다. Rocketbrain은 긴 이름을 먼저 두었다. Go to Test도 같은 순서를 쓴다.
+- 앱을 켤 때 Query.sql을 보여 주던 편집기에서 Imports.java로 바꾼 뒤 힌트 위에서 Alt+Enter를 누르니 java.nio.file.Path가 import되었다(0.342.0에서 찾은 문제가 고쳐짐). 파일은 되돌렸다.
+- 주 메뉴의 켜진 행은 Java 422개(꺼짐 104), Database 254개(꺼짐 65)다. 0.342.0보다 Java에서 Close Active Tab, Related Symbol…, Recent Find Usages, Last Edit Location이, Database에서 Close Active Tab, Rename…이 늘었다. 뒤의 둘은 이미 있던 기능인데 이번 확인 중에 검색과 편집을 한 뒤라 켜졌다. Test History 아래의 실행 다섯 줄을 한 행으로 세면 841행 가운데 672행, 79.9%다.
