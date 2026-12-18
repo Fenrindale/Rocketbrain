@@ -9,6 +9,7 @@ const { issueRules: rulesOf, issueSegments } = require('./issue-links');
 const data = require('./git-log-data');
 const model = require('./git-tool-window-model');
 const { createActions } = require('./git-log-actions');
+const selection = require('./git-selection-history');
 
 const REQUEST = 'rocketbrain.gitWindow.request', CHANGED = 'rocketbrain.desktop.gitWindowChanged', VIEW = 'rocketbrain.gitLog';
 const NONE = 'rocketbrain-no-revision';
@@ -156,6 +157,17 @@ function registerGitWindow(context, vscode, { getMode = () => 'intellij', getMap
       await vscode.commands.executeCommand('vscode.diff', before, after, title ?? `Repository Diff: ${name}`, { preview: tab !== true });
       return true;
     },
+    // History for Selection: the commits of a file with the lines of the editor as each of them left them, and where those lines
+    // stood in the file of a commit that did not change them.
+    async selectionHistory({ key, path: file, text, start, end }) {
+      const repo = await repository(key), target = absolute(repo.root, file), time = await fs.stat(target).then(stat => stat.mtimeMs, () => Date.now());
+      return selection.selectionHistory((root, args) => data.git(root, args), { root: repo.root, path: relative(repo.root, target), text: String(text ?? ''), start, end, time });
+    },
+    async selectionPlace({ key, id, path: file, text, near }) {
+      const repo = await repository(key);
+      if (typeof id !== 'string' || !/^(?:HEAD|[0-9a-f]{7,64})$/.test(id)) throw Error('Select a commit.');
+      return selection.placeAt((root, args) => data.git(root, args), { root: repo.root, id, path: relative(repo.root, absolute(repo.root, file)), text: String(text ?? ''), near: Number.isInteger(near) ? near : 0 });
+    },
     async openRevision({ key, file, id }) {
       const repo = await repository(key), name = file.path.split('/').at(-1);
       await vscode.commands.executeCommand('vscode.open', await revisionUri(repo.root, file.path, id), { preview: true }, `${name} (${id.slice(0, 8)})`);
@@ -183,7 +195,9 @@ function registerGitWindow(context, vscode, { getMode = () => 'intellij', getMap
       // Settings > Version Control > Commit: Limit body line (git.inputValidation, git.inputValidationLength) and Limit subject line.
       const settings = vscode.workspace.getConfiguration?.('git'), whole = value => Number.isInteger(value) && value > 0 ? value : null;
       const limits = { on: settings?.get('inputValidation') === true, body: whole(settings?.get('inputValidationLength')) ?? 72, subject: whole(settings?.get('inputValidationSubjectLength')) };
-      const skipped = ignored === true ? (await data.git(repo.root, ['ls-files', '-z', '--others', '--ignored', '--exclude-standard', '--directory'])).split('\0').filter(Boolean).slice(0, UNVERSIONED_LIMIT) : undefined;
+      // Git names a folder whose files are all ignored and, when no pattern names the folder itself, those files too: the folder stands for them.
+      const listed = ignored === true ? (await data.git(repo.root, ['ls-files', '-z', '--others', '--ignored', '--exclude-standard', '--directory'])).split('\0').filter(Boolean) : undefined;
+      const skipped = listed?.filter(path => !listed.some(folder => folder.endsWith('/') && path !== folder && path.startsWith(folder))).slice(0, UNVERSIONED_LIMIT);
       return { files, unversioned, ...skipped ? { ignored: skipped } : {}, last: last ? { author: last[0], message: last.slice(1).join('\0').replace(/\s+$/, '') } : null, limits };
     },
     // The Stash tab of the Commit tool window, newest first. A stash made with a message says "On <branch>: <message>"; one

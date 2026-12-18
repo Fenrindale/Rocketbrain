@@ -522,6 +522,8 @@ test('the Commit tool window groups its rows, shows ignored files, and keeps its
   fs.mkdirSync(path.join(item.root, 'notes')); fs.writeFileSync(path.join(item.root, 'notes', 'todo.txt'), 'later\n');
   fs.writeFileSync(path.join(item.root, '.git', 'info', 'exclude'), 'build/\n*.log\n'); fs.mkdirSync(path.join(item.root, 'build'));
   fs.writeFileSync(path.join(item.root, 'build', 'App.class'), 'x'); fs.writeFileSync(path.join(item.root, 'trace.log'), 'x');
+  // A folder of ignored files that no pattern names: one row, as Git gives the folder and its files (0.376.0 showed both).
+  fs.mkdirSync(path.join(item.root, 'logs')); fs.writeFileSync(path.join(item.root, 'logs', 'old.log'), 'x');
   const { page, texts, menu, entry, calls } = await open(t, item), name = path.basename(item.root);
   await page.evaluate(() => {
     const body = document.querySelector('.pane-body'), title = document.querySelector('.rb-tool-header-options');
@@ -547,13 +549,13 @@ test('the Commit tool window groups its rows, shows ignored files, and keeps its
   await entry('Ignored Files').click();
   await page.waitForFunction(() => document.querySelector('.rb-gitc-page .rb-gitw-row[data-key="ignored"]'));
   await page.keyboard.press('Escape');
-  assert.equal(await page.$eval('.rb-gitc-page .rb-gitw-row[data-key="ignored"] .rb-gitw-detail', node => node.textContent), '1 file, 1 directory');
+  assert.equal(await page.$eval('.rb-gitc-page .rb-gitw-row[data-key="ignored"] .rb-gitw-detail', node => node.textContent), '1 file, 2 directories');
   assert.equal(await page.$('.rb-gitc-page .rb-gitw-row[data-key="ignored"] .rb-gitw-check'), null, 'Ignored Files has no check box');
   // Ctrl+Alt+P and Ctrl+Alt+M in the tree turn the grouping off again; the window keeps what it was given.
   await page.click('.rb-gitc-page .rb-gitw-row[data-key="changes"] .rb-gitw-text');
   await page.keyboard.press('Control+Alt+KeyP'); await page.keyboard.press('Control+Alt+KeyM');
   await page.click('.rb-gitc-page .rb-gitw-row[data-key="ignored"] .rb-gitw-twisty');
-  assert.deepEqual(await keys(), ['changes', 'file:src/App.java', 'unversioned', 'new:Root.txt', 'new:notes/todo.txt', 'ignored', 'ignored:build/', 'ignored:trace.log']);
+  assert.deepEqual(await keys(), ['changes', 'file:src/App.java', 'unversioned', 'new:Root.txt', 'new:notes/todo.txt', 'ignored', 'ignored:build/', 'ignored:logs/', 'ignored:trace.log']);
   assert.deepEqual(await page.evaluate(() => { const saved = JSON.parse(window.stored); return [saved.commitDirectory, saved.commitModule, saved.commitIgnored]; }), [false, false, true]);
   assert.equal(await page.$('.rb-gitc-page .rb-gitw-row[data-key="ignored:build/"] .rb-gitw-check'), null);
   // last commit ▾ has one row, which checks Amend.

@@ -2854,6 +2854,8 @@ class RocketbrainWorkbench {
 		this.git = connectGit({ ...shared, dialogs: this.fileActionsHost(),
 			mode: () => this.currentMode(), project: () => this.workspace.getWorkspace().folders[0]?.name ?? '', widget: () => this.branchWidget, refreshWidget: () => void this.refreshHeaderWidgets(),
 			file: () => { const resource = this.editorFile(); return resource?.scheme === 'file' ? resource.fsPath : undefined; },
+			// A selection that ends at the start of a line leaves that line out; without a selection the caret's line is taken.
+			lines: () => { const control = this.editors.activeTextEditorControl as ICodeEditor | undefined, model = typeof control?.getModel === 'function' ? control.getModel() : undefined, at = control?.getSelection?.(); if (!at || !model || typeof model.getValue !== 'function') return undefined; const end = at.endLineNumber > at.startLineNumber && at.endColumn === 1 ? at.endLineNumber - 1 : at.endLineNumber; return { start: at.startLineNumber - 1, end, text: model.getValue() }; },
 			pane: () => (this.views.getActiveViewPaneContainerWithId?.(gitLogContainer) as unknown as { panes?: readonly { element?: HTMLElement }[] } | null)?.panes?.[0]?.element,
 			commitPane: () => (this.views.getActiveViewPaneContainerWithId?.(gitCommitContainer)?.getView?.('rocketbrain.gitCommit') as unknown as { element?: HTMLElement } | undefined)?.element });
 		this.disposables.add(this.git);

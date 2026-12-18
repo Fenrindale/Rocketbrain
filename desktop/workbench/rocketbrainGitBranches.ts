@@ -5,6 +5,7 @@ import type { ServicesAccessor } from '../../platform/instantiation/common/insta
 import { createGitTree, gitButton, gitCount, gitFileRows, gitPart, gitRollbackCount, gitStatusColor } from './rocketbrainGitDialogs.js';
 import type { GitFile, GitTreeRow } from './rocketbrainGitDialogs.js';
 import type { GitLink, GitMark, GitWindowHost } from './rocketbrainGitMenus.js';
+import type { GitSelectionRequest, GitSelectionRow } from './rocketbrainGitSelectionHistory.js';
 import { createGitWindow, gitBranchRows, gitWhen, gitWindowStorageKey } from './rocketbrainGitWindow.js';
 import type { RecordedMenuEntry } from './rocketbrainToolWindowLayouts.js';
 
@@ -522,6 +523,8 @@ interface GitWorkbench {
 	widget(): HTMLElement;
 	// The file of the active editor, when it is on the disk.
 	file(): string | undefined;
+	// The lines of the active editor's selection, from 0 with the end not included, and its text.
+	lines(): { start: number; end: number; text: string } | undefined;
 	refreshWidget(): void;
 	read(key: string): string | null;
 	write(key: string, value: string): void;
@@ -556,6 +559,17 @@ export function connectGit(workbench: GitWorkbench) {
 		remotes: () => window().actions.remotes(), pull: () => window().actions.pullDialog(), merge: () => window().actions.mergeDialog(), rebase: () => window().actions.rebaseDialog(), resetHead: () => window().actions.resetHead(),
 		stash: () => window().actions.stashDialog(), fileHistory: async tab => { const file = current(tab); if (file) { await focus(); window().showHistory({ file, id: null }); } },
 		fileDiff: tab => { const file = current(tab); if (file) window().actions.currentFileDiff(file); },
+		// History for Selection (docs/desktop-03770-git-selection-history.md): the window of its own with the lines of the editor.
+		selectionHistory: async tab => {
+			const file = current(tab), lines = workbench.lines(), repo = window().repo(); if (!file || !lines || !repo) return;
+			const ask = <T>(op: string, details: object) => host.request<T>(op, { key: repo.key, ...details }), { actions } = window();
+			let rows: GitSelectionRow[];
+			try { rows = await ask<GitSelectionRow[]>('selectionHistory', { path: file, ...lines }); } catch (failure) { host.notify('error', 'The history could not be read', (failure as Error).message); return; }
+			const request: GitSelectionRequest = { rows, date: gitRevisionTime, place: (id, path, text, near) => ask<number>('selectionPlace', { id, path, text, near }),
+				compare: row => actions.fileDiff({ status: row.parent ? 'M' : 'A', path: row.path }, row.id), compareLocal: row => actions.local({ status: 'M', path: row.path }, row.id),
+				copy: row => host.copy(row.id), showInLog: row => void focus().then(() => window().showCommit({ commit: row.id })) };
+			void workbench.run('rocketbrain.desktop.gitSelectionHistory', request);
+		},
 		commitWindow: argument => showCommit({ all: true, ...argument && typeof argument === 'object' && typeof (argument as { message?: unknown }).message === 'string' ? { message: (argument as { message: string }).message } : {} }),
 		commitFile: tab => { const file = current(tab); return file ? showCommit({ only: [file] }) : undefined; }, commitDirectory: tab => { const folder = currentFolder(tab); return folder !== undefined ? showCommit({ under: folder }) : undefined; },
 		commitRefresh: () => commitWindow().reload(), unstash: () => showCommit({ stash: true }),

@@ -3416,11 +3416,11 @@ test('The tab and editor menus of a Git project have the Git rows of the origina
     // A file added but not committed: Add stays on, and neither Add to .gitignore nor Annotate shows (IntelliJ IDEA 2026.3 after Add).
     assert.deepEqual(rows({ resource: untracked, 'rocketbrain.git.untrackedFiles': [], 'rocketbrain.git.addedFiles': [untracked] }).slice(0, 4), [commitFile, 'Add', '-', 'Show Diff (off)']);
     assert.equal(rows({ resource: tracked, 'rocketbrain.git.remotes': false }).includes('Fetch (off)'), true);
-    // The editor menu has the same rows with Show History for Selection… (both originals with App.java and notes.sql).
+    // The editor menu has the same rows with Show History for Selection… (both originals with App.java and notes.sql; docs/desktop-03770-git-selection-history.md).
     const text = names({ ...git, resource: tracked }, 'editor-context');
     assert.deepEqual(text.slice(text.indexOf('Local History'), text.indexOf('Local History') + 4), ['Local History', 'Git', '-', 'Compare with Clipboard (off)']);
     const inEditor = names({ ...git, resource: tracked }, shown('editor-context', { ...git, resource: tracked }).find(item => title(item) === 'Git').submenu);
-    assert.deepEqual(inEditor.slice(5, 10), ['Compare with Revision…', 'Compare with Branch or Tag…', 'Show History', 'Show History for Selection… (off)', 'Show Current Revision (off)']);
+    assert.deepEqual(inEditor.slice(5, 10), ['Compare with Revision…', 'Compare with Branch or Tag…', 'Show History', 'Show History for Selection…', 'Show Current Revision (off)']);
     assert.equal(inEditor.length, rows({ resource: tracked }).length + 1);
     // The rows pass the file of the tab: the menu gives it after the row's own argument.
     const history = menu({ ...git, resource: tracked }).find(item => title(item) === 'Show History');
@@ -8734,7 +8734,8 @@ test('A Git project shows the Git menu recorded in IntelliJ IDEA and DataGrip, w
       assert.deepEqual(workbench.events.slice(before).find(event => event[0] === 'command' && event[1] === 'rocketbrain.desktop.git'), ['command', 'rocketbrain.desktop.git', task], task);
     }
     assert.deepEqual(['Compare with Revision…', 'Compare with Branch or Tag…'].map(text => [named(text).command.precondition.evaluate(tracked), named(text).command.precondition.evaluate({ getValue: () => undefined })]), [[true, false], [true, false]]);
-    for (const [text, task] of [['Show Diff', 'fileDiff'], ['Show History', 'fileHistory'], ['Compare with Revision…', 'compareRevision'], ['Compare with Branch or Tag…', 'compareBranch']]) {
+    assert.equal(named('Show History for Selection…').command.precondition.evaluate(tracked), true);
+    for (const [text, task] of [['Show Diff', 'fileDiff'], ['Show History', 'fileHistory'], ['Show History for Selection…', 'selectionHistory'], ['Compare with Revision…', 'compareRevision'], ['Compare with Branch or Tag…', 'compareBranch']]) {
       const before = workbench.events.length; await workbench.commands.executeCommand(named(text).command.id);
       assert.deepEqual(workbench.events.slice(before).find(event => event[0] === 'command' && event[1] === 'rocketbrain.desktop.git'), ['command', 'rocketbrain.desktop.git', task], text);
     }

@@ -15,7 +15,9 @@ import { IEditorProgressService, emptyProgressRunner } from '../../platform/prog
 import type { IAuxiliaryWindow, IAuxiliaryWindowService } from '../services/auxiliaryWindow/browser/auxiliaryWindowService.js';
 import { IEditorService } from '../services/editor/common/editorService.js';
 import { connectLocalHistory } from './rocketbrainLocalHistory.js';
-import type { HistoryDiff, HistorySide, HistoryWindow } from './rocketbrainLocalHistory.js';
+import { showGitSelectionHistory } from './rocketbrainGitSelectionHistory.js';
+import type { GitSelectionRequest } from './rocketbrainGitSelectionHistory.js';
+import type { HistoryDiff, HistorySide, HistoryWindow, LocalHistoryHost } from './rocketbrainLocalHistory.js';
 import type { GitDialogHost } from './rocketbrainGitDialogs.js';
 import { showRecordedMenu } from './rocketbrainToolWindowLayouts.js';
 
@@ -100,18 +102,17 @@ export function connectLocalHistoryWindows(workbench: LocalHistoryWorkbench): Di
 		await auxiliary.whenStylesHaveLoaded;
 		return { root: container, focus: () => window.focus(), close, closed };
 	};
-	connectLocalHistory({
-		dialogs: hostOf(dialogs.root, dialogs),
-		run: (command, ...args) => workbench.run(command, ...args),
-		command: (id, run) => disposables.add(CommandsRegistry.registerCommand(id, (accessor: ServicesAccessor, request: unknown) => {
+	const command = (id: string, run: (request: unknown, host: LocalHistoryHost) => unknown) => disposables.add(CommandsRegistry.registerCommand(id, (accessor: ServicesAccessor, request: unknown) => {
 			const instantiation = accessor.get(IInstantiationService), editors = accessor.get(IEditorService);
 			return run(request, {
 				open, diff: (container, changed) => instantiation.invokeFunction(createHistoryDiff, container, changed),
 				dialogs: root => hostOf(root, { closeDialog: undefined, menu: (point, label, entries) => { showRecordedMenu(root, point, label, entries); } }),
 				jump: async (uri, line) => { await editors.openEditor({ resource: URI.parse(uri), options: { pinned: true, selection: { startLineNumber: line, startColumn: 1 } } }); dialogs.root.ownerDocument.defaultView!.focus(); }
 			});
-		}))
-	});
+		}));
+	connectLocalHistory({ dialogs: hostOf(dialogs.root, dialogs), run: (command, ...args) => workbench.run(command, ...args), command });
+	// History for Selection of Git stands in the same kind of window (docs/desktop-03770-git-selection-history.md).
+	command('rocketbrain.desktop.gitSelectionHistory', (given, host) => { const request = given as GitSelectionRequest | undefined; return Array.isArray(request?.rows) ? showGitSelectionHistory(host, request) : undefined; });
 	return disposables;
 }
 // END ROCKETBRAIN LOCAL HISTORY CONNECT

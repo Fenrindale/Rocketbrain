@@ -34,7 +34,17 @@ const filesWord = (count: number) => `${count} file${count === 1 ? '' : 's'}`;
 const baseName = (file: string) => file.slice(file.lastIndexOf('/') + 1);
 // The words of earlier searches and what was chosen in the menus stay while the IDE runs.
 const searches: { file: string[]; folder: string[] } = { file: [], folder: [] };
-const view = { system: true, directories: true, next: false, options: { columns: 2, folded: false, trim: false, blanks: false, numbers: true, guides: false, wrap: false } as HistoryDiffOptions, words: 'words' as 'words' | 'lines' | 'none' };
+const view = { system: true, directories: true, next: false, options: { columns: 2, folded: false, trim: false, blanks: false, numbers: true, guides: false, wrap: false } as HistoryDiffOptions, words: 'words' as HistoryWords };
+export type HistoryWords = 'words' | 'lines' | 'none';
+/** The Settings menu (gear) of a history window's difference. History for Selection of Git shows Align Changes without its mark. */
+export function historySettingRows(view: { options: HistoryDiffOptions; words: HistoryWords }, apply: () => void, align = true): RecordedMenuEntry[] {
+	const { options: set } = view, sides: RecordedMenuEntry[] = set.columns === 2 ? [{ title: 'Align Changes In Side-by-Side Diff', checked: align }, { title: 'Synchronize Scrolling', checked: true }, '-'] : [];
+	const change = (value: Partial<HistoryDiffOptions>) => () => { Object.assign(set, value); apply(); }, mark = (words: HistoryWords) => ({ checked: view.words === words, run: () => { view.words = words; apply(); } });
+	return [...sides, { caption: 'Ignore Differences' }, { title: 'None', checked: !set.trim, run: change({ trim: false }) }, { title: 'Trim whitespaces', checked: set.trim, run: change({ trim: true }) }, { title: 'Ignore whitespaces' }, { title: 'Ignore whitespaces and empty lines' }, { title: 'Ignore imports and formatting' }, '-',
+		{ caption: 'Highlighting Differences' }, { title: 'Lines', ...mark('lines') }, { title: 'Words', ...mark('words') }, { title: 'Split changes' }, { title: 'Characters' }, { title: 'None', ...mark('none') }, '-',
+		{ title: 'Appearance', rows: [{ title: 'Show Whitespaces', checked: set.blanks, run: change({ blanks: !set.blanks }) }, { title: 'Show Line Numbers', checked: set.numbers, run: change({ numbers: !set.numbers }) }, { title: 'Show Indent Guides', checked: set.guides, run: change({ guides: !set.guides }) }, { title: 'Soft-Wrap', checked: set.wrap, run: change({ wrap: !set.wrap }) },
+			'-', { caption: 'Breadcrumbs' }, { title: 'Top' }, { title: 'Bottom' }, { title: "Don't Show", checked: true }] }, { title: 'Help', key: 'F1' }];
+}
 
 /** The rows of the tree: the project, its folders with the ones that hold only one folder drawn together, and the files. */
 export function historyTreeRows(project: string, changes: readonly HistoryChange[], directories: boolean, query = ''): GitTreeRow[] {
@@ -180,14 +190,7 @@ export async function showLocalHistory(host: LocalHistoryHost, request: LocalHis
 	const leftTitle = title('Left side'), rightTitle = title('Right side'); titles.append(leftTitle.box, rightTitle.box);
 	const content = gitPart(document, 'div', 'rb-lh-diff'), blank = gitPart(document, 'div', 'rb-gitw-empty rb-lh-blank', 'Nothing to show');
 	right.append(tools, note, titles, content, blank);
-	const settingRows = (): RecordedMenuEntry[] => {
-		const { options: set } = view, sides: RecordedMenuEntry[] = set.columns === 2 ? [{ title: 'Align Changes In Side-by-Side Diff', checked: true }, { title: 'Synchronize Scrolling', checked: true }, '-'] : [];
-		const change = (value: Partial<HistoryDiffOptions>) => () => { Object.assign(set, value); apply(); }, mark = (words: typeof view.words) => ({ checked: view.words === words, run: () => { view.words = words; apply(); } });
-		return [...sides, { caption: 'Ignore Differences' }, { title: 'None', checked: !set.trim, run: change({ trim: false }) }, { title: 'Trim whitespaces', checked: set.trim, run: change({ trim: true }) }, { title: 'Ignore whitespaces' }, { title: 'Ignore whitespaces and empty lines' }, { title: 'Ignore imports and formatting' }, '-',
-			{ caption: 'Highlighting Differences' }, { title: 'Lines', ...mark('lines') }, { title: 'Words', ...mark('words') }, { title: 'Split changes' }, { title: 'Characters' }, { title: 'None', ...mark('none') }, '-',
-			{ title: 'Appearance', rows: [{ title: 'Show Whitespaces', checked: set.blanks, run: change({ blanks: !set.blanks }) }, { title: 'Show Line Numbers', checked: set.numbers, run: change({ numbers: !set.numbers }) }, { title: 'Show Indent Guides', checked: set.guides, run: change({ guides: !set.guides }) }, { title: 'Soft-Wrap', checked: set.wrap, run: change({ wrap: !set.wrap }) },
-				'-', { caption: 'Breadcrumbs' }, { title: 'Top' }, { title: 'Bottom' }, { title: "Don't Show", checked: true }] }, { title: 'Help', key: 'F1' }];
-	};
+	const settingRows = (): RecordedMenuEntry[] => historySettingRows(view, apply);
 	let oneSided = false;
 	const apply = () => {
 		side.setAttribute('aria-pressed', String(view.options.columns === 2)); single.setAttribute('aria-pressed', String(view.options.columns === 1)); fold.setAttribute('aria-pressed', String(view.options.folded));
