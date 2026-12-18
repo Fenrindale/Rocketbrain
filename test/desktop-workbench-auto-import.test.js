@@ -11,7 +11,7 @@ const favorites = ['java.lang.Math.*', 'org.junit.jupiter.api.Assertions.*'];
 const open = async mode => {
   const writes = [], values = new Map();
   const defaults = new Map([['javascript.suggest.autoImports', true], ['typescript.suggest.autoImports', true],
-    ['rocketbrain.java.staticImport.favorites', favorites]]);
+    ['rocketbrain.java.staticImport.favorites', favorites], ['rocketbrain.java.autoImport.tooltipClasses', true]]);
   const configurationService = {
     keys: () => ({ default: [...defaults.keys()] }),
     inspect: key => ({ defaultValue: defaults.get(key), userValue: values.get(key) }),
@@ -42,12 +42,16 @@ test('Auto Import has the groups of each original, with the recorded marks', asy
   assert.deepEqual(java.headings(), ['XML', 'TypeScript / JavaScript', 'Java', 'Kotlin', 'Ktor']);
   for (const [label, checked, disabled] of [['Show auto-import tooltip', true, true], ['Add JavaScript imports automatically', true, false],
     ['Add TypeScript imports automatically', true, false], ['On code completion', true, true], ['Unambiguous imports on the fly', false, true],
-    ['Classes', true, true], ['Static methods and fields', true, true], ['Add unambiguous imports on the fly', false, true],
+    ['Classes', true, false], ['Static methods and fields', true, true], ['Add unambiguous imports on the fly', false, true],
     ['Optimize imports on the fly', false, true], ['Add imports for Ktor modules automatically', false, true]]) {
     assert.equal(java.control(label).checked, checked, label);
     assert.equal(java.control(label).disabled, disabled, label);
   }
   assert.equal(java.control('Insert imports on paste:').value, 'always');
+  // Classes turns the auto-import hint on and off (docs/desktop-03420-import-hint.md).
+  java.change('Classes', false);
+  await java.press('Apply');
+  assert.deepEqual(java.writes, [['rocketbrain.java.autoImport.tooltipClasses', false, 2]]);
   assert.deepEqual(java.entries(statics), favorites.map(entry => [entry, 'false']));
   assert.equal(java.tool(statics, 'Add').disabled, false);
   assert.equal(java.tool(statics, 'Remove').disabled, true, 'nothing is selected yet');

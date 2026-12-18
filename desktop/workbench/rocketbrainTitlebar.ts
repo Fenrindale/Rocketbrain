@@ -121,6 +121,7 @@ import { createInlayHintsPage, inlayHintOptions, inlayHintsKey, storedInlayHints
 import './rocketbrainInspectionProblems.js';
 import './rocketbrainIntentionFilter.js';
 import { connectIntentions } from './rocketbrainIntentionPopup.js';
+import { connectImportHint, importPopupsKey, type ImportHintEditor } from './rocketbrainImportHint.js';
 import { createInspectionsPage } from './rocketbrainInspectionsPage.js';
 import { createIntentionsPage } from './rocketbrainIntentionsPage.js';
 import { createEditorBanner, setEditorInset, editorBannerHeight, javaSdkBannerApplies, javaSdkBannerKey, javaSdkBannerSpec, showDownloadJdkDialog, showSdkPopup } from './rocketbrainEditorBanner.js';
@@ -2732,6 +2733,7 @@ class RocketbrainWorkbench {
 		if (zenChange) this.disposables.add(zenChange);
 		this.updateEditorBanners();
 		this.connectCodeVision();
+		this.connectImportHint();
 		// What each window below asks of the workbench.
 		const shared = { root: this.root, mode: () => this.currentMode(), run: <T>(command: string, ...args: unknown[]) => this.commands.executeCommand<T>(command, ...args), say: (error: unknown) => void this.notifications.error(error as Error),
 			command: (id: string, run: (...args: unknown[]) => unknown) => CommandsRegistry.registerCommand(id, (_, ...args: unknown[]) => run(...args)), prompt: (severity: number, message: BalloonText | string, choices: { label: string; run(): void }[]) => void this.notifications.prompt(severity, message, choices),
@@ -6698,6 +6700,28 @@ class RocketbrainWorkbench {
 
 	// The usages, inheritors and author beside a declaration, and who wrote every line at the left (rocketbrainCodeVision.ts).
 	private codeVision!: ReturnType<typeof createCodeVision>;
+
+	// The auto-import hint over a Java class name the engine cannot resolve (rocketbrainImportHint.ts).
+	private connectImportHint(): void {
+		const popups = this.context.createKey<boolean>(importPopupsKey, true), key = 'rocketbrain.java.autoImport.tooltipClasses';
+		const hint = connectImportHint({ root: this.root, popups: on => popups.set(on),
+			enabled: () => this.currentMode() === 'java' && this.configuration.getValue(key) !== false,
+			run: (command, argument) => this.commands.executeCommand(command, ...argument === undefined ? [] : [argument]).then(value => value as never, () => undefined),
+			editor: () => {
+				const control = this.editors.activeTextEditorControl as Partial<ImportHintEditor> | undefined;
+				return typeof control?.getScrolledVisiblePosition === 'function' && typeof control.onDidChangeCursorPosition === 'function' && typeof control.createDecorationsCollection === 'function' ? control as ImportHintEditor : undefined;
+			} });
+		this.disposables.add(hint);
+		for (const changed of [this.editors.onDidActiveEditorChange, this.editors.onDidVisibleEditorsChange]) {
+			const listener = changed?.call(this.editors, () => hint.refresh());
+			if (listener) this.disposables.add(listener);
+		}
+		const setting = this.configuration.onDidChangeConfiguration?.(event => { if (event.affectsConfiguration(key)) hint.refresh(); });
+		if (setting) this.disposables.add(setting);
+		// DataGrip mode has no hint.
+		const mode = this.context.onDidChangeContext?.(event => { if (event.affectsSome(new Set([modeKey]))) hint.refresh(); });
+		if (mode) this.disposables.add(mode);
+	}
 	private services?: ReturnType<typeof connectServices>; // The Services tool window (rocketbrainServicesWindow.ts).
 	private debugging?: ReturnType<typeof connectDebug>; // The Run and Debug tool windows (rocketbrainDebugConnect.ts).
 	private menuCommands: ReturnType<typeof connectMenuCommands> | undefined; // rocketbrainMenuCommands.ts

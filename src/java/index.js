@@ -1424,6 +1424,12 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
   } catch (error) {
     output.appendLine(`Quick Definition command unavailable: ${error.message}`);
   }
+  // The auto-import hint over a class name the engine cannot resolve; the workbench draws it.
+  try {
+    subscriptions.push(require('./import-hint-vscode').registerImportHint(vscode,{java:api}));
+  } catch (error) {
+    output.appendLine(`Import hint unavailable: ${error.message}`);
+  }
   // Implementation(s) jumps or lists them in the same window as Go to Test, when a Rocketbrain list exists.
   try {
     api.goToImplementation=require('./go-to-implementation').registerGoToImplementation(vscode,{java:api,output});

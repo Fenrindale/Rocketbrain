@@ -506,8 +506,10 @@
 .monaco-workbench.rb-workbench .part.statusbar > .right-items > [id="rocketbrain.memoryIndicator"] { order: -10; margin: 0 4px;
 	background: linear-gradient(90deg, color-mix(in srgb, var(--vscode-focusBorder) 45%, transparent) var(--rb-memory, 0%), color-mix(in srgb, var(--vscode-foreground) 8%, transparent) 0) 0 2px / 100% calc(100% - 4px) no-repeat; }
 
-/* Code OSS widgets the originals do not have. IntelliJ IDEA keeps Notifications on its right tool window bar. */
-.monaco-workbench.rb-workbench .part.statusbar :is([id="status.problems"], [id="status.problemsVisibility"], [id="status.editor.mode"]),
+/* Code OSS widgets the originals do not have, the language status braces among them (a JSON file shows them, orig-idea/pages-0340).
+   IntelliJ IDEA keeps Notifications on its right tool window bar. */
+.monaco-workbench.rb-workbench .part.statusbar :is([id="status.problems"], [id="status.problemsVisibility"], [id="status.editor.mode"],
+	[id="status.languageStatus"]),
 .monaco-workbench.rb-workbench:not([data-rocketbrain-mode="database"]) .part.statusbar [id="status.notifications"] {
 	display: none !important;
 }
@@ -8704,6 +8706,19 @@
 .monaco-workbench.rb-workbench .rb-vision-choose-name { font-family: var(--vscode-editor-font-family, monospace); }
 .monaco-workbench.rb-workbench .rb-vision-choose-package, .monaco-workbench.rb-workbench .rb-vision-choose-module { color: var(--vscode-descriptionForeground); }
 .monaco-workbench.rb-workbench .rb-vision-choose-module { margin-left: auto; padding-left: 24px; }
+/* Class to Import: the title stands in the middle, without a button beside it. */
+.monaco-workbench.rb-workbench .rb-vision-choose-plain .rb-vision-choose-header { justify-content: center; padding: 0 12px; }
+
+/* The auto-import hint (rocketbrainImportHint.ts): the link, the class with a question mark and the key in one line above the name,
+   which is underlined while the hint shows; the point of the hint stands over its first letter. */
+.monaco-workbench.rb-workbench .rb-import-hint { position: fixed; z-index: 2600; display: flex; align-items: center; gap: 12px; box-sizing: border-box; height: 34px; padding: 0 12px; border: 1px solid var(--vscode-editorHoverWidget-border, var(--rb-border)); border-radius: 6px; background: var(--vscode-editorHoverWidget-background, var(--vscode-editorWidget-background)); color: var(--vscode-editorHoverWidget-foreground, var(--vscode-foreground)); box-shadow: 0 4px 14px rgba(0, 0, 0, .3); font: 13px/18px var(--vscode-workbench-font-family, "Segoe UI", sans-serif); white-space: nowrap; cursor: default; }
+.monaco-workbench.rb-workbench .rb-import-hint[hidden] { display: none; }
+.monaco-workbench.rb-workbench .rb-import-hint::after { content: ""; position: absolute; left: 13px; bottom: -6px; width: 10px; height: 10px; box-sizing: border-box; border-right: 1px solid var(--vscode-editorHoverWidget-border, var(--rb-border)); border-bottom: 1px solid var(--vscode-editorHoverWidget-border, var(--rb-border)); background: inherit; transform: rotate(45deg); }
+.monaco-workbench.rb-workbench .rb-import-hint.rb-import-hint-below::after { top: -6px; bottom: auto; transform: rotate(225deg); }
+.monaco-workbench.rb-workbench .rb-import-hint-link { color: var(--vscode-textLink-foreground); cursor: pointer; }
+.monaco-workbench.rb-workbench .rb-import-hint-link:hover { text-decoration: underline; }
+.monaco-workbench.rb-workbench .rb-import-hint-key { color: var(--vscode-descriptionForeground); }
+.monaco-workbench.rb-workbench .monaco-editor .rb-import-hint-ref { text-decoration: underline; text-underline-offset: 3px; }
 
 /* Annotate with Git Blame: the column at the left of the line numbers, one row for a line, its columns six pixels apart. */
 .monaco-workbench.rb-workbench .rb-annotate { position: absolute; left: 0; top: var(--rb-editor-top, 0); bottom: 0; z-index: 1; overflow: hidden; box-sizing: border-box; background: var(--vscode-editorGutter-background, var(--vscode-editor-background)); color: var(--vscode-descriptionForeground); font: 12px system-ui, "Segoe UI", sans-serif; cursor: pointer; user-select: none; }

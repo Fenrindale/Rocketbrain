@@ -549,8 +549,9 @@ const editorLanguageBoxes = (key: string, fixedPrefix: string, fields: Partial<S
 			cells, mode, requires: fields.requires }));
 // Editor > General > Auto Import as recorded in IntelliJ IDEA and DataGrip 2026.3 (orig-idea/settings-auto-import-0252.json,
 // orig-idea/settings-auto-import-t-0254.json, orig-dg/settings-auto-import-0252.json). DataGrip shows only the XML group. The
-// JavaScript and TypeScript boxes are Code OSS's completion imports, and the first Java list is the static members the Java
-// engine offers in completion; the other rows keep the recorded marks, and the exclusion list is empty as recorded.
+// JavaScript and TypeScript boxes are Code OSS's completion imports, the Java Classes box turns the auto-import hint on and off, and the
+// first Java list is the static members the Java engine offers in completion; the other rows keep the recorded marks, and the exclusion
+// list is empty as recorded.
 const autoImportFields = (): SettingField[] => {
 	const row = (section: string, key: string, label: string, value: boolean | string, more: Partial<SettingField> = {}): SettingField =>
 		({ key: `fixed:autoImport.${key}`, label, kind: 'checkbox', description: '', section, fixed: value, ...more });
@@ -570,7 +571,7 @@ const autoImportFields = (): SettingField[] => {
 		row(script, 'typescriptOnTheFly', 'Unambiguous imports on the fly', false, { indent: true, requires: 'typescript.suggest.autoImports',
 			help: 'Add an import as soon as a name has only one possible source, without asking', ...java }),
 		row(javaGroup, 'tooltipFor', 'Show auto-import tooltip for:', true, { kind: 'caption', ...java }),
-		row(javaGroup, 'tooltipClasses', 'Classes', true, { inline: true, ...java }),
+		{ key: 'rocketbrain.java.autoImport.tooltipClasses', label: 'Classes', kind: 'checkbox', source: 'application', section: javaGroup, inline: true, description: '', ...java },
 		row(javaGroup, 'tooltipStatics', 'Static methods and fields', true, { inline: true, ...java }),
 		// The list sits 35 px under the line of boxes, 2 px lower than a list under a check box.
 		row(javaGroup, 'insertOnPaste', 'Insert imports on paste:', 'always', { kind: 'select', spaceBefore: 2, ...java,

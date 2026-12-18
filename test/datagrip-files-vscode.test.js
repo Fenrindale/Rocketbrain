@@ -126,7 +126,10 @@ test('Select Opened File reveals project files, scratches and SQL consoles throu
   await reveal(await h.api.newConsole({ kind: 'consoleSource', profileId }), 'consoleSource');
   // A closed Files tool window opens for it, as DataGrip's Scroll from Editor opens it.
   h.vscode.view.visible = false;
+  const before = h.calls.executed.length;
   await reveal(await h.api.newConsole({ kind: 'consoleSource', profileId }), 'consoleSource');
+  // It opens before the folders are read down to the file.
+  assert.ok(h.calls.executed.slice(before).some(call => call.id === 'rocketbrain.dbFiles.focus'));
   h.vscode.view.visible = true;
   const count = h.calls.revealed.length;
   h.vscode.window.activeTextEditor = { document: { uri: uri(path.join(h.root, 'outside.sql')) } };

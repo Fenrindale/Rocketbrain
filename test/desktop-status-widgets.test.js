@@ -73,3 +73,11 @@ test('a widget of the extension opens its popup above itself and hears the chose
   assert.equal(menus.length, 1);
   widgets.dispose();
 });
+
+test('the status bar hides the Code OSS widgets the originals do not have, the language status braces among them', () => {
+  const css = require('node:fs').readFileSync(path.join(__dirname, '..', 'desktop', 'workbench', 'rocketbrainWorkbench.css'), 'utf8');
+  const rule = /\/\* Code OSS widgets the originals do not have[^]*?\*\/\n([^{]+)\{\s*display: none !important;/.exec(css);
+  assert.ok(rule, 'the rule that hides them');
+  for (const id of ['status.problems', 'status.problemsVisibility', 'status.editor.mode', 'status.languageStatus'])
+    assert.ok(rule[1].includes(`[id="${id}"]`), id);
+});

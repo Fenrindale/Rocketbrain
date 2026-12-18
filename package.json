@@ -2,7 +2,7 @@
   "name": "rocketbrain",
   "displayName": "Rocketbrain",
   "description": "Independent Java/Spring and MySQL/MariaDB workbench with reviewed Java refactoring, project/build/run tools and database authoring.",
-  "version": "0.342.163",
+  "version": "0.343.163",
   "repository": { "type": "git", "url": "https://github.com/Fenrindale/Rocketbrain.git" },
   "homepage": "https://github.com/Fenrindale/Rocketbrain",
   "bugs": { "url": "https://github.com/Fenrindale/Rocketbrain/issues" },
@@ -4204,6 +4204,11 @@
           "maxItems": 32,
           "default": ["java.lang.Math.*", "java.lang.StrictMath.*", "java.lang.Integer.MAX_VALUE", "java.util.Collections.*", "org.junit.Assert.*", "org.junit.jupiter.api.Assertions.*", "org.testng.Assert.*"],
           "description": "Static methods and fields JDT may suggest. Use a qualified member or a wildcard on a declaring type. Reviewed imports add the specific member."
+        },
+        "rocketbrain.java.autoImport.tooltipClasses": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show the auto-import hint above a class name that can be imported."
         },
         "rocketbrain.java.extractInterface.replaceUsages": {
           "type": "boolean",

@@ -47,7 +47,7 @@ const render = async (mode, page, prepare) => {
     ['editor.stickyScroll.enabled', true], ['editor.stickyScroll.maxLineCount', 5], ['breadcrumbs.enabled', true],
     ['rocketbrain.editor.breadcrumbsPlacement', 'bottom'], ['rocketbrain.editor.breadcrumbs', false],
     ['editor.showFoldingControls', 'mouseover'], ['editor.foldingImportsByDefault', true],
-    ['javascript.suggest.autoImports', true], ['typescript.suggest.autoImports', true],
+    ['javascript.suggest.autoImports', true], ['typescript.suggest.autoImports', true], ['rocketbrain.java.autoImport.tooltipClasses', true],
     // The shipped static members, more than the list shows at once (the first installed 0.255.0 grew the list to fit them).
     ['rocketbrain.java.staticImport.favorites', [require('../package.json').contributes.configuration].flat()
       .find(section => section.properties?.['rocketbrain.java.staticImport.favorites']).properties['rocketbrain.java.staticImport.favorites'].default],

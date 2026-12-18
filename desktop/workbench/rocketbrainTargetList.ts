@@ -1,21 +1,22 @@
 // BEGIN ROCKETBRAIN TARGET LIST
 // "Choose Test for Calc (1 found)" and "Choose Implementation of Shape (3 found)" (_local/qa-0336/observed.md): the classes by name, the
 // package beside them and the module at the right, a button that puts them into the Find tool window, and a row that makes a new one.
+// "Class to Import" of the auto-import hint (_local/qa-0342/observed.md) has the title alone above its rows.
 
 export interface TargetRow { label: string; detail?: string; where?: string; icon?: string; isTest?: boolean; isLibrary?: boolean }
-export interface TargetRequest { title: string; rows: TargetRow[]; create?: string; foot?: string }
+export interface TargetRequest { title: string; rows: TargetRow[]; create?: string; foot?: string; withoutFind?: boolean }
 export type TargetAnswer = { row: number } | { run: number } | { find: true } | { create: true };
 
 /** isTop: the list may go above the place when there is no room below it. */
 export function showTargetList(root: HTMLElement, anchor: { left: number; bottom: number; top?: number }, request: TargetRequest): { answer: Promise<TargetAnswer | undefined>; close(focus?: boolean): void } {
-	const document = root.ownerDocument, view = document.defaultView!, { title, rows, create, foot } = request, previous = document.activeElement as HTMLElement | null;
+	const document = root.ownerDocument, view = document.defaultView!, { title, rows, create, foot, withoutFind } = request, previous = document.activeElement as HTMLElement | null;
 	const make = (tag: string, className: string, text?: string) => { const element = document.createElement(tag); element.className = className; if (text !== undefined) element.textContent = text; return element; };
 	const popup = make('div', 'rb-vision-choose'), header = make('div', 'rb-vision-choose-header'), list = make('div', 'rb-vision-choose-list'), all = make('button', 'codicon codicon-link-external rb-vision-choose-all') as HTMLButtonElement;
 	let selected = 0, done = false, settle!: (answer: TargetAnswer | undefined) => void;
 	const answer = new Promise<TargetAnswer | undefined>(resolve => { settle = resolve; });
 	popup.setAttribute('role', 'dialog'); popup.setAttribute('aria-label', title);
 	all.type = 'button'; all.title = 'Open in Find Tool Window'; all.setAttribute('aria-label', all.title); all.disabled = !rows.length;
-	header.append(make('span', 'rb-vision-choose-title', title), all); list.tabIndex = 0; list.setAttribute('role', 'listbox'); list.setAttribute('aria-label', title);
+	header.append(make('span', 'rb-vision-choose-title', title)); if (withoutFind) popup.classList.add('rb-vision-choose-plain'); else header.append(all); list.tabIndex = 0; list.setAttribute('role', 'listbox'); list.setAttribute('aria-label', title);
 	const finish = (value?: TargetAnswer, focus = true) => { if (done) return; done = true; popup.remove(); document.removeEventListener('pointerdown', outside, true); if (focus) previous?.focus?.(); settle(value); };
 	const outside = (event: Event) => { if (!popup.contains(event.target as Node)) finish(undefined, false); };
 	const choose = (index: number) => finish(index < rows.length ? { row: index } : { create: true });

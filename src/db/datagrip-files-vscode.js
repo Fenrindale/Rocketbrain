@@ -609,8 +609,10 @@ function registerDataGripFiles(context, vscode, { database, dbConnections, defau
     return parent;
   }
   // Scroll from Editor, as in DataGrip 2026.3: the Files tool window opens when it is closed and the file in the editor is chosen in it.
+  // The window opens at once; reading the folders down to the file the first time can take a few seconds (installed 0.341.0).
   async function selectOpenedFile() {
     const uri = vscode.window.activeTextEditor?.document.uri;
+    if (uri && view && !view.visible) void Promise.resolve(vscode.commands.executeCommand(`${viewId}.focus`)).catch(() => undefined);
     const item = await openedFileItem(uri);
     if (item && !disposed && view && uri?.toString() === vscode.window.activeTextEditor?.document.uri.toString()) {
       await view.reveal(item, { focus: true, select: true, expand: false });
