@@ -55,4 +55,14 @@ IntelliJ IDEA 2026.3(ps-observe)과 DataGrip 2026.3(grid-observe)의 Commit 도�
 
 ## 설치본 결과
 
-설치본 확인 전.
+Windows 설치본 0.376.0(커밋 ed7da393)을 깨끗한 프로필 s160으로 띄워 시험 저장소 _local/qa-0364/work에서 눌러 보았다.
+
+- View Options(눈 단추)는 단추 아래에 "Group By" 아래 Directory Ctrl+Alt+P와 Module Ctrl+Alt+M, "Show" 아래 Ignored Files로 열렸고, 행을 눌러도 닫히지 않았다. Database 모드에는 Module이 없었다.
+- Module을 켜자 Unversioned Files 아래에 저장소 이름 행("work 1 file work")이 생겼다. 트리에서 Ctrl+Alt+M을 누르자 다시 풀렸다.
+- 시험 저장소에 무시되는 파일과 폴더를 두고 Ignored Files를 켜자 체크 상자 없는 "Ignored Files" 노드가 나왔다. 그런데 안의 파일이 모두 무시되고 폴더 자체는 패턴에 없는 폴더(build-out)가 폴더 묶음과 폴더 행으로 두 번 나왔고, 개수도 "2 files, 1 directory"였다. Git이 이런 폴더를 폴더와 그 파일로 함께 주기 때문이다. 다음 버전에서 고친다.
+- "last commit ▾"는 "✓ last commit" 행 하나를 보였고, 고르자 Amend가 켜지며 마지막 커밋 메시지가 들어갔다. Amend를 끄자 칸이 비었다.
+- Show Commit Options는 톱니 위에 단추 왼쪽 끝에 맞춰 열렸고, 처음 초점은 Sign-off commit에 있었다. 시험 저장소에서 Author에 다른 사람을 쓰고 Sign-off commit을 켠 채 파일 하나를 커밋하자, 커밋의 작성자가 그 사람이 되고 메시지 끝에 서명 줄이 붙었다.
+- 커밋 뒤 Commit Message History가 켜졌다. 메시지 칸 위에 붙어 열린 목록에서 방금 메시지를 Enter로 고르자 칸에 들어갔다.
+- 머리의 Options(⋮) 메뉴와 제목 오른쪽 클릭 메뉴(Hide Shift+Escape가 더 있음)가 기록대로였다. Show on Double-Click ▸ Source를 고른 뒤 바뀐 파일을 두 번 누르자 편집기에서 파일이 열렸다. Diff로 되돌려 두었다.
+- 메뉴를 하나씩 눌러 센 결과는 지난 버전과 같았다.
+- 주 메뉴의 켜진 행은 Java 422개(꺼짐 104), Database 255개(꺼짐 64)다. 두 모드를 합친 켜진 행은 673개로, 원본 메뉴 행 841개의 80.0%다.
