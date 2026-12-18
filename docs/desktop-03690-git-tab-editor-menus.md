@@ -33,4 +33,12 @@ Git 저장소인 내 시험 프로젝트에서 탭과 편집기를 오른쪽 클
 
 ## 설치본 결과
 
-설치본 확인 전.
+설치한 0.369.0(커밋 ab16d126)을 시험 저장소 qa-0364/work로 열어 확인했다.
+
+- Java 모드에서 loose3.sql(추적하지 않음)을 앞에 두고 first.sql(추적함) 탭을 오른쪽 클릭하자 Local History 아래에 Git ▸이 있었다. Commit File…(꺼짐), Add(꺼짐), Annotate with Git Blame, 구분선, Show Diff, Show History가 켜지고, Push…, Pull…, Fetch, Merge…, Rebase…, Branches…, New Branch…, New Tag…, Reset HEAD…, Stash Changes…, Manage Remotes…, Clone…가 켜졌다. 나머지는 꺼져 있다.
+- 그 탭 메뉴의 Show History는 loose3.sql을 앞에 둔 채 "History: first.sql" 탭을 Branch: HEAD로 열었다.
+- 그 탭 메뉴의 Annotate with Git Blame은 first.sql을 앞으로 가져오고 줄마다 날짜와 작성자를 보였다.
+- loose3.sql 탭의 Git ▸에는 Annotate 대신 Add to .gitignore(꺼짐)가 있고, Show Diff부터 Rollback…까지 꺼져 있었다.
+- Database 모드에서 first.sql 편집기를 오른쪽 클릭하자 Local History 아래 Git ▸에 Show History for Selection…(꺼짐)이 더 있고 GitHub는 없었다. Annotate with Git Blame에는 켜져 있다는 표시가 붙었다. 그 메뉴의 Show Diff는 HEAD와 비교하는 "first.sql" 비교 편집기를 열었다.
+- 다른 점(원본 기록을 다시 보고 찾음): 원본의 탭 메뉴와 편집기 메뉴에서는 Annotate with Git Blame이 첫 구분선 아래, Show Diff 바로 위에 있다. 0.369.0은 구분선 위에 두었다. 또 DataGrip도 추적하지 않는 파일에서 Add to .gitignore ▸를 보이는데 0.369.0은 IntelliJ IDEA에만 두었다. 둘 다 다음 버전에서 고친다.
+- 주 메뉴의 켜진 행은 Java 422개(꺼짐 104), Database 255개(꺼짐 64)다. 두 모드를 합친 켜진 행은 673개로, 원본 메뉴 행 841개의 80.0%다.
