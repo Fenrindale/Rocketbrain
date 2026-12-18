@@ -8,6 +8,7 @@ const { fileURLToPath, pathToFileURL } = require('node:url');
 const test = require('node:test');
 const { registerSqlRunConfigurations } = require('../src/db/sql-run-configurations-vscode');
 const { tableLayoutConnectionKey } = require('../src/db/result-layouts');
+const { createTemporaryRunConfigurations } = require('../src/java/temporary-run-configurations');
 
 const runContext = 'rocketbrain.sql.runContextConfiguration';
 const pickRun = 'rocketbrain.sql.pickRunConfiguration';
@@ -18,7 +19,9 @@ const uri = text => {
 };
 
 function harness({ state = new Map(), activate = true, folder = '/workspace/' } = {}) {
-  const commands = new Map(), errors = [], status = [], savedProfiles = [];
+  const commands = new Map(), errors = [], status = [], savedProfiles = [], dialogs = [];
+  // The run configurations of the Java side: temporary ones, the one chosen in the run widget, and their runs.
+  const runs = { temporary: createTemporaryRunConfigurations(), selection: { used: async id => status.push('chosen ' + id) }, run: async id => { status.push('run ' + id); return { finished: Promise.resolve(0) }; } };
   const instance = { pick: () => undefined, input: () => undefined, chooseFiles: () => undefined, run: (...args) => commands.get(args.shift())(...args) };
   const row = { id: 'profile-01', revision: 1, profile: { id: 'profile-01', name: 'Fixture database', host: '127.0.0.1',
     port: 3306, user: 'rb_fixture', database: 'rocketbrain_fixture' } };
@@ -31,11 +34,13 @@ function harness({ state = new Map(), activate = true, folder = '/workspace/' } 
     Uri: { parse: uri, file: fsPath => ({ scheme: 'file', fsPath }) },
     workspace: {
       isTrusted: true,
-      getWorkspaceFolder: resource => resource.path.startsWith(folder) ? { uri: uri('file://' + folder) } : undefined
+      getWorkspaceFolder: resource => resource.path.startsWith(folder) ? { uri: uri('file://' + folder) } : undefined,
+      openTextDocument: async resource => ({ uri: resource, version: 1, languageId: resource.path.endsWith('.sql') ? 'sql' : 'plaintext', getText: () => '', isClosed: false })
     },
     commands: {
       registerCommand(id, command) { commands.set(id, command); return { dispose: () => commands.delete(id) }; },
       async executeCommand(id, profileId) {
+        if (id === 'rocketbrain.desktop.runConfigurationsDialog') { dialogs.push(profileId); return undefined; }
         assert.equal(id, 'rocketbrain.connections.connect');
         assert.equal(profileId, row.id);
         live = { connection: targetConnection, epoch: 3, database: row.profile.database };
@@ -60,8 +65,9 @@ function harness({ state = new Map(), activate = true, folder = '/workspace/' } 
   const service = { openSession: async () => { status.push('open ' + row.id); return { autocommit: true }; }, closeSession: async () => { status.push('close'); }, query: async sql => { status.push(sql); return { columns: [], rows: [], rowCount: 0, affectedRows: 0 }; } };
   const places = { runnable: () => savedProfiles.map(({ id, profile }) => ({ id, name: profile.name, schema: profile.database })), ofId: () => ({ names: { dialect: 'mariadb' }, lend: work => work(service) }) };
   const app = registerSqlRunConfigurations(context, vscode, { database, dbConnections: { list: () => savedProfiles }, places,
-    runTask: async ({ name, task }) => { status.push('task ' + name); return { finished: task({ write() {}, signal: new AbortController().signal }) }; } });
-  Object.assign(instance, { app, errors, status, vscode, state, row,
+    runTask: async ({ name, task }) => { status.push('task ' + name); return { finished: task({ write() {}, signal: new AbortController().signal }) }; },
+    runs: () => runs, filesSelection: () => instance.filesItem });
+  Object.assign(instance, { app, errors, status, vscode, state, row, runs, dialogs,
     use(resource, text, more) {
       const document = { uri: uri(resource), version: 1, languageId: 'sql', getText: () => text, isClosed: false, ...more };
       vscode.window.activeTextEditor = { document, selection: { isEmpty: false } };
@@ -103,8 +109,23 @@ const ran = (...statements) => ['open profile-01', 'use `rocketbrain_fixture`', 
 
 test('D143 runs the whole current file and D144 saves and launches ordered script files', async t => {
   const { folder, write } = project(t), app = harness({ folder }), one = write('first.sql', 'SELECT 1;SELECT 2;'), two = write('second.sql', 'SELECT 3;');
-  const first = app.use(one, 'SELECT 1;SELECT 2;'); assert.equal(await (await app.run(runContext)).finished, 0);
-  assert.deepEqual(app.status, ['task first.sql', ...ran('select @@sql_mode', 'SELECT 1;', 'SELECT 2;')]);
+  // Run Current File of a file makes a temporary Database Script configuration named by it. With no data source to run on, it opens
+  // in Edit Configuration first, as DataGrip 2026.3 did (docs/desktop-03500-run-current-sql-file.md).
+  const first = app.use(one, 'SELECT 1;SELECT 2;'); assert.equal(await app.run(runContext), undefined);
+  const [made] = app.runs.temporary.list();
+  assert.deepEqual([made.type, made.name, made.values], ['database-script', 'first.sql', { scriptMode: 'files', files: [fileURLToPath(one)], targets: [] }]);
+  assert.deepEqual([app.dialogs, app.status], [[{ selectedId: made.id, run: true }], ['chosen ' + made.id]]);
+  // A data source chosen there stays with the file: the next run starts the configuration itself.
+  app.runs.temporary.change(made.id, { name: made.name, values: { ...made.values, targets: [{ id: app.row.id, namespace: '' }] } });
+  app.status.length = 0; assert.equal(await (await app.run(runContext)).finished, 0);
+  assert.deepEqual([app.runs.temporary.list().length, app.dialogs.length, app.status], [1, 1, ['chosen ' + made.id, 'run ' + made.id]]);
+  // From a tab or a Files row the file is the one of that row, also when another editor is active; the key of Files takes its selection.
+  app.use(two, 'SELECT 3;'); app.status.length = 0; await app.run(runContext, app.vscode.Uri.parse(one)); assert.deepEqual(app.status, ['chosen ' + made.id, 'run ' + made.id]);
+  app.status.length = 0; await app.run(runContext, { resourceUri: app.vscode.Uri.parse(one) }); assert.deepEqual(app.status, ['chosen ' + made.id, 'run ' + made.id]);
+  app.filesItem = { kind: 'file', resourceUri: app.vscode.Uri.parse(one) }; app.status.length = 0; await app.run(runContext, { files: true }); assert.deepEqual(app.status, ['chosen ' + made.id, 'run ' + made.id]);
+  app.filesItem = { kind: 'directory', resourceUri: app.vscode.Uri.parse(one) }; app.status.length = 0; await app.run(runContext, { files: true }); assert.deepEqual(app.status, []);
+  await app.run(runContext, app.vscode.Uri.parse(one.replace('first.sql', 'notes.txt'))); assert.deepEqual([app.status, app.errors], [[], []], 'a file of another language is not run');
+  app.status.length = 0;
   const second = app.use(two, 'SELECT 3;'), configuration = await newConfiguration(app, 'Ordered SQL scripts', [first, second, first]); assert.deepEqual(app.errors, []);
   assert.deepEqual(configuration.files, [one, two]);
   assert.deepEqual(configuration.target, { profileId: app.row.id, revision: 1, schema: 'rocketbrain_fixture', connection: tableLayoutConnectionKey(app.row.profile, app.row.profile) });

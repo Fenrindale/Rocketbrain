@@ -609,6 +609,12 @@ test('test and Database Explorer keys use separate mode, focus, and selection gu
   assert.match(find('ctrl+shift+f10', 'rocketbrain.java.runContextConfiguration'),
     /intellij.*editorTextFocus.*editorLangId == java/);
   assert.doesNotMatch(find('ctrl+shift+f10', 'rocketbrain.java.runContextConfiguration'), /inDebugMode/);
+  // Run Current File of a SQL file from its editor or its Files row; the Files key works on the selected row.
+  const sqlRuns = bindings.filter(row => row[0] === 'ctrl+shift+f10' && row[1] === 'rocketbrain.sql.runContextConfiguration');
+  assert.equal(sqlRuns.length, 2);
+  assert.match(sqlRuns[0][2], /datagrip.*!rocketbrain\.profileConsole && editorLangId == sql/);
+  assert.match(sqlRuns[1][2], /datagrip.*focusedView == rocketbrain\.dbFiles && rocketbrain\.dbFiles\.fileSelected/);
+  assert.deepEqual(JSON.parse(sqlRuns[1][3]), { files: true });
   assert.match(find('ctrl+shift+f10', 'rocketbrain.connections.selectSourceConsole'),
     /datagrip.*focusedView == rocketbrain.connections.*sourceSelected/);
   for (const [key, command] of [

@@ -404,7 +404,8 @@ async function activate(context) {
   activeSqlScripts=sqlScripts;context.subscriptions.push(sqlScripts);
   if (desktop) {
     const configurations = require('./db/sql-run-configurations-vscode').registerSqlRunConfigurations(context, vscode,
-      { database, dbConnections, places: treeObjects.places, runTask: options => java.runTask(options) });
+      { database, dbConnections, places: treeObjects.places, runTask: options => java.runTask(options), runs: () => java.requestRuns?.(),
+        filesSelection: () => dataGripFiles.selectedItem() });
     // Database Script of Run/Debug Configurations runs through them.
     scriptRuns = java.databaseScripts = configurations.scriptRuns;
     context.subscriptions.push(configurations, require('./db/sql-file-move').registerSqlFileMove(vscode,

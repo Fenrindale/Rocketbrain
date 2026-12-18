@@ -45,6 +45,13 @@ test('an HTTP Request is kept as IntelliJ IDEA keeps it, in its file and after a
   const all = Xml.writeFile({ ...read, values: { ...read.values, runType: 'all', environment: '' } }, at, text); assert.match(all, /nameIsGenerated="true"/u); assert.match(all, /runType="Run all in file"/u); assert.match(all, /path="\$PROJECT_DIR\$\/api\/a\.http"/u); assert.doesNotMatch(all, /environment=|index=|requestIdentifier=/u);
   // A run from the editor is kept for a while, once for each request.
   const run = (name, values) => f.temporary.record({ type: 'http', name, values: { ...Model.defaults('http'), file, ...values } }), first = await run('a | list', { runType: 'one', request: 'list', environment: 'dev' }); await run('a', { runType: 'all' }); const again = await run('a | list', { runType: 'one', request: 'list', environment: 'prod' });
+  // Run Current File of a SQL file is kept once for each file; a data source chosen in the dialog stays when it runs again.
+  const sql = path.join(f.root, 'notes.sql'), script = () => f.temporary.record({ type: 'database-script', name: 'notes.sql', values: { scriptMode: 'files', files: [sql], targets: [] } }), made = script();
+  const chosen = { ...f.store.list().find(item => item.id === made.id).values, targets: [{ id: 'source-1', namespace: 'main' }] };
+  await f.store.save({ id: made.id, type: 'database-script', name: 'notes.sql', folder: '', shared: null, temporary: true, values: chosen });
+  const kept = script(); assert.equal(kept.id, made.id);
+  const listed = f.store.list().find(item => item.id === made.id);
+  assert.deepEqual([listed.temporary, listed.name, listed.values.scriptMode, listed.values.files, listed.values.targets], [true, 'notes.sql', 'files', [sql], [{ id: 'source-1', namespace: 'main' }]]);
   assert.equal(again.id, first.id); const rows = f.store.list().filter(item => item.type === 'http'); assert.deepEqual(rows.map(item => [item.name, item.temporary, item.values.runType, item.values.environment]), [['a', true, 'all', ''], ['a | list', true, 'one', 'prod']]);
 });
 

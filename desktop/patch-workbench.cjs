@@ -35,6 +35,8 @@ const { patchTreeRows, patchEditorTabs } = require('./file-color-rows.cjs');
 const { patchListMarks, patchTreeKeys } = require('./tree-key-selection.cjs');
 const { sourcePath: editorMinSizePath, sourceSha256: editorMinSizeSha256,
   patchSource: patchEditorMinSizeSource } = require('./editor-min-size.cjs');
+const { sourcePath: lineNumberMenuPath, sourceSha256: lineNumberMenuSha256,
+  patchSource: patchLineNumberMenuSource } = require('./editor-line-number-menu.cjs');
 const { sourcePath: problemTooltipPath, sourceSha256: problemTooltipSha256, patchSource: patchProblemTooltipSource } = require('./problem-tooltip.cjs');
 const { sourcePath: markerLookPath, sourceSha256: markerLookSha256, patchSource: patchMarkerLookSource } = require('./marker-look.cjs');
 const { files: detectedIndentFiles, patchSource: patchDetectedIndentSource } = require('./detected-indent.cjs');
@@ -392,6 +394,7 @@ function installSourcePatch(checkout) {
   const ddlToolbarRowFile = path.join(checkout, ddlToolbarRowPath);
   const schemaCountActionFile = path.join(checkout, schemaCountActionPath);
   const editorMinSizeFile = path.join(checkout, editorMinSizePath);
+  const lineNumberMenuFile = path.join(checkout, lineNumberMenuPath);
   const problemTooltipFile = path.join(checkout, problemTooltipPath);
   const markerLookFile = path.join(checkout, markerLookPath);
   const javaDefinitionFile = path.join(checkout, javaDefinitionPreviewPath);
@@ -420,6 +423,7 @@ function installSourcePatch(checkout) {
   const ddlToolbarRow = fs.readFileSync(ddlToolbarRowFile, 'utf8').replaceAll('\r\n', '\n');
   const schemaCountAction = fs.readFileSync(schemaCountActionFile, 'utf8').replaceAll('\r\n', '\n');
   const editorMinSize = fs.readFileSync(editorMinSizeFile, 'utf8').replaceAll('\r\n', '\n');
+  const lineNumberMenu = fs.readFileSync(lineNumberMenuFile, 'utf8').replaceAll('\r\n', '\n');
   const problemTooltip = fs.readFileSync(problemTooltipFile, 'utf8').replaceAll('\r\n', '\n');
   const markerLook = fs.readFileSync(markerLookFile, 'utf8').replaceAll('\r\n', '\n');
   const detectedIndents = detectedIndentFiles.map(file => ({ name: path.join(checkout, file.sourcePath),
@@ -444,6 +448,7 @@ function installSourcePatch(checkout) {
   verify(breakpointGutterPath, digest(breakpointGutter), breakpointGutterSha256);
   verify(schemaCountActionPath, digest(schemaCountAction), schemaCountActionSha256);
   verify(editorMinSizePath, digest(editorMinSize), editorMinSizeSha256);
+  verify(lineNumberMenuPath, digest(lineNumberMenu), lineNumberMenuSha256);
   verify(problemTooltipPath, digest(problemTooltip), problemTooltipSha256);
   verify(markerLookPath, digest(markerLook), markerLookSha256);
   verify(ddlTabLabelPath, digest(ddlTabLabel), ddlTabLabelSha256);
@@ -545,6 +550,7 @@ function installSourcePatch(checkout) {
   fs.writeFileSync(ddlToolbarRowFile, patchEditorBreadcrumbs(patchDdlToolbarRowSource(ddlToolbarRow)));
   fs.writeFileSync(schemaCountActionFile, patchTreeKeys(patchTreeRows(patchSchemaCountAction(schemaCountAction))));
   fs.writeFileSync(editorMinSizeFile, patchEditorMinSizeSource(editorMinSize));
+  fs.writeFileSync(lineNumberMenuFile, patchLineNumberMenuSource(lineNumberMenu));
   fs.writeFileSync(problemTooltipFile, patchProblemTooltipSource(problemTooltip));
   fs.writeFileSync(markerLookFile, patchMarkerLookSource(markerLook));
   for (const { name, text } of detectedIndents) fs.writeFileSync(name, text);

@@ -3514,6 +3514,13 @@ test('Context menus follow the recorded IntelliJ IDEA and DataGrip editor, tab a
   assert.equal(row(sqlEditor, 'Execute').command.id, 'rocketbrain.runQuery');
   assert.ok(row(sqlEditor, 'Explain Plan'), 'the DataGrip editor menu has Explain Plan');
   assert.equal(row(sqlEditor, 'Analyze'), undefined, 'the DataGrip editor menu has no Analyze');
+  // Run Current File of the editor, a tab and a Files row runs that SQL file (DataGrip 2026.3, _local/qa-0349/observed.md).
+  const runs = [shown('editor-context'), shown('editor-title-context'), shown('view-item-context', { view: 'rocketbrain.dbFiles', viewItem: 'rocketbrain.dbFiles.file' })]
+    .map(items => row(items, 'Run Current File').command);
+  assert.deepEqual(runs.map(command => command.id), Array(3).fill('rocketbrain.sql.runContextConfiguration'));
+  const when = (command, values) => command.precondition?.evaluate({ getValue: key => values[key] }) !== false;
+  assert.deepEqual([when(runs[0], { editorLangId: 'sql' }), when(runs[0], { editorLangId: 'sql', 'rocketbrain.profileConsole': true }), when(runs[0], { editorLangId: 'java' })], [true, false, false]);
+  assert.deepEqual([when(runs[1], { resourceLangId: 'sql' }), when(runs[1], { resourceLangId: 'json' })], [true, false]);
   const dataSource = shown('view-item-context', { view: 'rocketbrain.databases', viewItem: 'rocketbrain.connectionProfile' });
   assert.equal(title(dataSource[0]), 'Properties');
   assert.equal(dataSource[0].command.id, 'rocketbrain.db.explorer.properties');

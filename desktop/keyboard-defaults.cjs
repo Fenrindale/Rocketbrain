@@ -509,6 +509,9 @@ const newBindings = [
   ['ctrl+shift+f10', 'rocketbrain.java.runProjectTests', javaWorkspace + ' && focusedView == rocketbrain.project && rocketbrain.project.tests'],
   ['shift+f10', 'rocketbrain.desktop.runSelected', javaLaunch],
   ['shift+f10', 'rocketbrain.sql.runContextConfiguration', databaseWorkspace + ' && !inDebugMode && !rocketbrain.profileConsole && editorLangId == sql && ' + editorInput],
+  // Run Current File of a SQL file, from its editor or its Files row, as the menus of DataGrip 2026.3 show the key.
+  ['ctrl+shift+f10', 'rocketbrain.sql.runContextConfiguration', databaseWorkspace + ' && !inDebugMode && !rocketbrain.profileConsole && editorLangId == sql && ' + editorInput],
+  ['ctrl+shift+f10', 'rocketbrain.sql.runContextConfiguration', databaseWorkspace + ' && !inDebugMode && focusedView == rocketbrain.dbFiles && rocketbrain.dbFiles.fileSelected', { files: true }],
   ['shift+f9', 'rocketbrain.desktop.debugSelected', javaLaunch],
   ['alt+shift+f10', 'rocketbrain.desktop.pickRunConfiguration', javaWorkspace + ' && !inQuickInput'],
   ['alt+shift+f10', 'rocketbrain.sql.pickRunConfiguration', databaseWorkspace + ' && !inDebugMode && ' + outsideResults],

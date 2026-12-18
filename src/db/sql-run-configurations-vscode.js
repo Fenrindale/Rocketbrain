@@ -1,6 +1,7 @@
 'use strict';
 
 const { randomUUID } = require('node:crypto');
+const path = require('node:path');
 const { createScriptRuns } = require('./script-runs-vscode');
 const { tableLayoutConnectionKey } = require('./result-layouts');
 const { isSqlFile } = require('./sql-file-move');
@@ -12,7 +13,7 @@ const commands = {
   runPickedFile: 'rocketbrain.sql.runPickedFile'
 };
 
-function registerSqlRunConfigurations(context, vscode, { database, dbConnections, places, runTask }) {
+function registerSqlRunConfigurations(context, vscode, { database, dbConnections, places, runTask, runs = () => undefined, filesSelection = () => undefined }) {
   let disposed = false;
   let handling = false;
   let moving;
@@ -182,14 +183,29 @@ function registerSqlRunConfigurations(context, vscode, { database, dbConnections
     return document.uri.scheme === 'file' ? scriptRuns.runPicked(document.uri) : scriptRuns.runText(document.getText(), document.uri.path.split('/').at(-1) || 'SQL');
   }
 
-  async function runContext() {
-    const document = vscode.window.activeTextEditor?.document;
+  // Run Current File works on the editor, or on the file of a tab or of a Files row it was chosen from; the key of Files gives { files: true }.
+  async function runContext(argument) {
+    if (argument?.files === true && filesSelection()?.kind !== 'file') return;
+    const chosen = argument?.files === true ? filesSelection()?.resourceUri : argument?.resourceUri ?? argument, given = typeof chosen?.scheme === 'string' && typeof chosen.fsPath === 'string' ? chosen : undefined;
+    const document = given ? await vscode.workspace.openTextDocument(given) : vscode.window.activeTextEditor?.document;
     if (!document || document.languageId !== 'sql') return;
     const uri = document.uri.toString();
     const saved = configurations().filter(item => item.files.includes(uri));
     if (saved.length === 1) return runSaved(saved[0]);
     if (saved.length > 1) return pick(saved, false);
-    return runCurrent(document);
+    return document.uri.scheme === 'file' && unattached(document) ? runFile(document.uri) : runCurrent(document);
+  }
+
+  // A SQL file runs as a temporary Database Script configuration named by the file, as in DataGrip 2026.3. With no data source to
+  // run on it opens in Edit Configuration first, as the original did (docs/desktop-03500-run-current-sql-file.md). Run again, it keeps
+  // what was chosen there.
+  async function runFile(uri) {
+    const made = runs(), name = path.basename(uri.fsPath);
+    if (!made) throw Error('The run configurations have not started.');
+    const row = made.temporary.record({ type: 'database-script', name, values: { scriptMode: 'files', files: [uri.fsPath], targets: [] } });
+    await made.selection?.used(row.id);
+    if (!row.values?.targets?.length) return vscode.commands.executeCommand('rocketbrain.desktop.runConfigurationsDialog', { selectedId: row.id, run: true });
+    return made.run(row.id);
   }
 
   async function pick(rows = configurations(), includeActions = true) {
@@ -217,7 +233,7 @@ function registerSqlRunConfigurations(context, vscode, { database, dbConnections
   const subscriptions = Object.entries({ runContext, pick, runPickedFile: scriptRuns.runPicked }).map(([id, action]) => vscode.commands.registerCommand(commands[id], async argument => {
     if (handling || moving || updatingMoves) return;
     handling = true;
-    try { trusted(); return await (id === 'runPickedFile' ? action(argument) : action()); }
+    try { trusted(); return await (id === 'pick' ? action() : action(argument)); }
     catch (error) { if (!disposed && error.name !== 'AbortError') void vscode.window.showErrorMessage('Database Script: ' + error.message); }
     finally { handling = false; void updateRenamedFiles(); }
   }));

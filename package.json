@@ -2,7 +2,7 @@
   "name": "rocketbrain",
   "displayName": "Rocketbrain",
   "description": "Independent Java/Spring and MySQL/MariaDB workbench with reviewed Java refactoring, project/build/run tools and database authoring.",
-  "version": "0.350.163",
+  "version": "0.351.163",
   "repository": { "type": "git", "url": "https://github.com/Fenrindale/Rocketbrain.git" },
   "homepage": "https://github.com/Fenrindale/Rocketbrain",
   "bugs": { "url": "https://github.com/Fenrindale/Rocketbrain/issues" },
@@ -1423,7 +1423,7 @@
         "title": "Run SQL Script or Selection",
         "category": "Rocketbrain"
       },
-      { "command": "rocketbrain.sql.runContextConfiguration", "title": "Run Current SQL Configuration", "category": "Database", "enablement": "isWorkspaceTrusted && rocketbrain.workspaceMode == datagrip && editorLangId == sql && !rocketbrain.profileConsole" },
+      { "command": "rocketbrain.sql.runContextConfiguration", "title": "Run Current SQL Configuration", "category": "Database", "enablement": "isWorkspaceTrusted && rocketbrain.workspaceMode == datagrip" },
       { "command": "rocketbrain.sql.pickRunConfiguration", "title": "Run SQL Configuration…", "category": "Database", "enablement": "isWorkspaceTrusted && rocketbrain.workspaceMode == datagrip" },
       { "command": "rocketbrain.sql.runPickedFile", "title": "Run SQL Script…", "category": "Database", "enablement": "isWorkspaceTrusted && rocketbrain.workspaceMode == datagrip" },
       {
