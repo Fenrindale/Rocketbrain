@@ -23,6 +23,7 @@ IntelliJ IDEA 2026.3의 격리 프로젝트 ps-observe에서 명령줄로 다른
 - Commit 창은 Git이 남긴 체리픽 메시지로 빈 칸을 채우고, 커밋할 때 합칠 때처럼 체크한 파일을 Git이 이미 인덱스에 둔 것과 함께 모두 커밋한다. 풀리지 않은 파일이 있으면 아무것도 더하지 않고 "Committing is not possible because you have unmerged files."로 거절한다.
 - Conflicts 창의 맨 위 줄과 열 이름은 원본과 같은 짜임이다. Yours는 지금 브랜치(Git의 --ours), Theirs는 체리픽한 커밋(Git의 --theirs)이다.
 - Abort Cherry-Pick은 먼저 묻고("Abort the cherry-pick? The changes it brought are lost.", Abort, Cancel), Abort를 누르면 git cherry-pick --abort를 한다.
+- 0.388.0 설치본에서 찾은 것: Git 프로젝트에서 Commit 창을 연 채 끝낸 뒤 Git이 없는 프로젝트를 열면 "The changes could not be read" 오류 알림이 떴다. 이제 Git 저장소가 없으면 Commit 창은 아무것도 읽지 않고 알리지도 않는다.
 
 ## 원본과 다른 점과 내가 정한 것
 
@@ -33,6 +34,7 @@ IntelliJ IDEA 2026.3의 격리 프로젝트 ps-observe에서 명령줄로 다른
 
 ## 시험
 
+- test/desktop-git-commit-no-repo.test.js: Git이 없는 프로젝트에서 Commit 창이 알림을 띄우지 않는 것.
 - test/desktop-git-cherry-pick-state.test.js: 제목 줄의 글, 화살표, 두 단추와 그 명령. 주 메뉴와 편집기 탭 Git 하위 메뉴의 줄. 실제 저장소에서 멈춘 체리픽의 상태, 열 이름과 멈춘 커밋, Commit 창 메시지, 풀리지 않은 파일이 있을 때 커밋 거절과 푼 뒤의 커밋, Abort Cherry-Pick. 브라우저에서 Conflicts 창의 맨 위 줄과 열 이름, Branches 팝업의 줄과 그 Abort Cherry-Pick.
 
 설치본 확인 전.

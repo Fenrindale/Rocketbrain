@@ -363,6 +363,8 @@ export function createGitCommitWindow(host: GitWindowHost, window: GitWindowHand
 	const reload = async () => {
 		const now = ++ticket; stale = false;
 		if (!window.repo()) await window.reload();
+		// A project without Git has nothing to read; the window may still be open from a Git project before it.
+		if (!window.repo()) return;
 		let found: GitCommitChanges, list: GitStash[], kept: GitShelf[];
 		try { [found, list, kept] = await Promise.all([ask<GitCommitChanges>('changes', { ignored: ignoredShown }), ask<GitStash[]>('stashes').catch(() => []), ask<GitShelf[]>('shelves').catch(() => [])]); }
 		catch (failure) { if (now === ticket) host.notify('error', 'The changes could not be read', (failure as Error).message); return; }
