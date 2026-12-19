@@ -364,6 +364,15 @@ function createActions({ report = () => {}, timeout = 10 * 60 * 1000 } = {}) {
       if (author !== undefined && (typeof author !== 'string' || !author.trim() || author.length > 400 || /[\0\r\n]/.test(author))) throw new GitFailure('The author is not valid');
       const files = paths.length ? [...new Set(rootPaths(root, paths))] : [], fresh = add.length ? rootPaths(root, add) : [];
       if (!files.length && amend !== true) throw new GitFailure('Select files to commit');
+      // Git cannot commit a part of a merge: the checked files join what the merge put in the index, and all of it is committed.
+      // Unmerged files stop the commit before anything is added, so a file with conflict markers is never marked resolved.
+      if (await state(root) === 'merge') {
+        if ((await read(root, ['ls-files', '-u', '-z'])).length) throw new GitFailure('Committing is not possible because you have unmerged files.');
+        if (fresh.length) await git(root, ['--literal-pathspecs', 'add', '--', ...fresh]);
+        if (files.length) await git(root, ['--literal-pathspecs', 'add', '-A', '--', ...files]);
+        await git(root, ['commit', ...(amend === true ? ['--amend'] : []), ...(author !== undefined ? ['--author=' + author.trim()] : []), ...(signoff === true ? ['--signoff'] : []), '-F', '-'], { input: message });
+        return { id: await commitOf(root, 'HEAD') };
+      }
       if (fresh.length) await git(root, ['--literal-pathspecs', 'add', '--', ...fresh]);
       await git(root, ['--literal-pathspecs', 'commit', '--only', ...(amend === true ? ['--amend'] : []), ...(author !== undefined ? ['--author=' + author.trim()] : []),
         ...(signoff === true ? ['--signoff'] : []), '-F', '-', '--', ...files], { input: message });
@@ -545,6 +554,7 @@ function createActions({ report = () => {}, timeout = 10 * 60 * 1000 } = {}) {
     saveMerge: (root, args) => conflicts.saveMerge(git, root, args),
     writeMerge: (root, args) => conflicts.writeMerge(git, root, args),
     resolveSimple: (root, args) => conflicts.resolveSimpleConflicts(git, root, args),
+    mergeState: root => conflicts.mergeState(git, root),
     worktrees: root => listWorktrees(root),
     async removeWorktree(root, { folder }) {
       const found = await worktreeAt(root, folder);

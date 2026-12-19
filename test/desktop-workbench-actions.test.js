@@ -21,7 +21,8 @@ test('the IntelliJ IDEA tool window bar keeps opened tool windows and shows buil
   first.updateContext('gitOpenRepositoryCount', 1);
   first.updateContext('rocketbrain.mavenProject', true);
   await flush();
-  assert.deepEqual(shown(first), ['Project', 'Structure', 'Commit', 'Run', 'Services', 'Terminal', 'Problems', 'Version Control',
+  // Commit stands at the top of the bar in a Git project, as IntelliJ IDEA 2026.3 shows it (docs/desktop-03740-git-commit-window.md).
+  assert.deepEqual(shown(first), ['Commit', 'Project', 'Structure', 'Run', 'Services', 'Terminal', 'Problems', 'Version Control',
     'Notifications', 'Database Explorer', 'Maven']);
   first.dispose();
   // The project remembers which tool windows were opened.

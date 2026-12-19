@@ -124,7 +124,7 @@ import { connectIntentions } from './rocketbrainIntentionPopup.js';
 import { connectImportHint, importPopupsKey, type ImportHintEditor } from './rocketbrainImportHint.js';
 import { createInspectionsPage } from './rocketbrainInspectionsPage.js';
 import { createIntentionsPage } from './rocketbrainIntentionsPage.js';
-import { createEditorBanner, setEditorInset, editorBannerHeight, javaSdkBannerApplies, javaSdkBannerKey, javaSdkBannerSpec, showDownloadJdkDialog, showSdkPopup } from './rocketbrainEditorBanner.js';
+import { createEditorBanner, setEditorInset, editorBannerHeight, gitConflictBanner, gitConflictBannerApplies, gitConflictFilesKey, javaSdkBannerApplies, javaSdkBannerKey, javaSdkBannerSpec, showDownloadJdkDialog, showSdkPopup } from './rocketbrainEditorBanner.js';
 import type { DownloadJdkInfo, EditorBannerSpec, SdkPopupJdk } from './rocketbrainEditorBanner.js';
 import { openStructureDialog, showBuildArtifacts } from './rocketbrainProjectStructure.js';
 import type { StructureActions } from './rocketbrainProjectStructure.js';
@@ -651,7 +651,9 @@ const stateKeys = new Set(['rocketbrain.dbFiles.canSelectOpenedFile',
 	'rocketbrain.databaseQuickStart',
 ]);
 const modeStateKeys = new Set([modeKey]);
-const editorBannerStateKeys = new Set([modeKey, javaSdkBannerKey]);
+const editorBannerStateKeys = new Set([modeKey, javaSdkBannerKey, gitConflictFilesKey]);
+// While a merge runs the branch widget says so and two buttons stand after it (docs/desktop-03830-git-merge-state.md).
+const gitMergingKey = 'rocketbrain.git.merging', gitMergeStateKeys = new Set([gitMergingKey]);
 // The TODO tool window's chosen tab, kept by the extension (src/db/todo-vscode.js) for the header's tabs.
 const todoTabKeys = new Set(['rocketbrain.todo.tab']), boldSourceKeys = new Set(['rocketbrain.databaseBoldSources']), powerSaveKeys = new Set(['rocketbrain.powerSave']);
 const projectWindowStateKeys = new Set([modeKey, 'workspaceFolderCount']);
@@ -1447,6 +1449,7 @@ class RocketbrainWorkbench {
 	private readonly databaseMode: HTMLButtonElement;
 	private readonly projectWidget: HTMLButtonElement;
 	private readonly branchWidget: HTMLButtonElement;
+	private readonly mergeButtons: HTMLButtonElement[];
 	private readonly runConfigurationWidget: HTMLButtonElement;
 	private readonly runConfigurationGroup: HTMLElement;
 	private readonly javaTools: HTMLElement;
@@ -2016,7 +2019,11 @@ class RocketbrainWorkbench {
 		projectGroup.append(this.projectWidget);
 		const branchGroup = this.group('Version control branch', 'rb-header-branch');
 		this.branchWidget = this.button({ label: 'Version Control', icon: 'source-control', run: () => this.git.branches() });
-		branchGroup.append(this.branchWidget);
+		this.mergeButtons = [this.button({ label: 'Resolve Conflicts…', icon: 'chevron-right', compact: true, run: () => this.commands.executeCommand('rocketbrain.desktop.git', 'conflicts') }),
+			this.button({ label: 'Abort Merge', icon: 'close', compact: true, run: () => this.commands.executeCommand('rocketbrain.desktop.git', 'abortMerge') })];
+		this.mergeButtons[0].classList.add('rb-header-merge', 'rb-header-merge-resolve'); this.mergeButtons[1].classList.add('rb-header-merge', 'rb-header-merge-abort');
+		for (const button of this.mergeButtons) button.hidden = true;
+		branchGroup.append(this.branchWidget, ...this.mergeButtons);
 		this.runConfigurationGroup = this.group('Run configuration', 'rb-header-run-configuration');
 		this.runConfigurationWidget = this.button({ label: 'Current File', icon: 'play-circle', run: () => this.runWidget.open() });
 		this.runWidget = createRunWidget(this.runWidgetHost());
@@ -2956,6 +2963,7 @@ class RocketbrainWorkbench {
 			if (event.affectsSome(modeStateKeys)) { this.codeVision.refresh(); this.requests?.refresh(); }
 			if (event.affectsSome(fileColorStateKeys)) this.fileColors.refresh();
 			if (event.affectsSome(editorBannerStateKeys)) this.updateEditorBanners();
+			if (event.affectsSome(gitMergeStateKeys)) void this.refreshHeaderWidgets();
 			if (event.affectsSome(viewingModeStateKeys)) this.updateViewingModeMenu();
 			if (event.affectsSome(toolWindowBarStateKeys)) { this.closeAbsentBuildToolWindows(); this.updateToolButtons(); }
 			if (event.affectsSome(todoTabKeys)) this.updateToolWindowHeaders();
@@ -6781,16 +6789,21 @@ class RocketbrainWorkbench {
 			if (visible) this.disposables.add(visible);
 		}
 		this.inspectionWidget?.update();
-		const spec = javaSdkBannerSpec(this.context.getContextKeyValue(javaSdkBannerKey));
+		const spec = javaSdkBannerSpec(this.context.getContextKeyValue(javaSdkBannerKey)), conflicts = this.context.getContextKeyValue(gitConflictFilesKey);
 		const mode = this.currentMode();
-		const wanted = new Set<ICodeEditor>();
-		for (const editor of this.plainEditors()) if (spec && javaSdkBannerApplies(editor.getModel()?.uri?.path, mode)) wanted.add(editor);
+		// A file with merge conflicts shows that banner first.
+		const wanted = new Map<ICodeEditor, EditorBannerSpec>();
+		for (const editor of this.plainEditors()) {
+			const path = editor.getModel()?.uri?.path;
+			if (gitConflictBannerApplies(path, conflicts)) wanted.set(editor, gitConflictBanner);
+			else if (spec && javaSdkBannerApplies(path, mode)) wanted.set(editor, spec);
+		}
 		for (const [editor, banner] of [...this.editorBanners]) {
-			if (wanted.has(editor) && banner.state === spec?.state) continue;
+			if (wanted.get(editor)?.state === banner.state) continue;
 			banner.dispose();
 			this.editorBanners.delete(editor);
 		}
-		for (const editor of wanted) if (!this.editorBanners.has(editor)) this.editorBanners.set(editor, this.addEditorBanner(editor, spec!));
+		for (const [editor, chosen] of wanted) if (!this.editorBanners.has(editor)) this.editorBanners.set(editor, this.addEditorBanner(editor, chosen));
 	}
 
 	// Only plain code editors: a diff editor holds two, and the original shows the banner on the file editor.
@@ -6905,6 +6918,7 @@ class RocketbrainWorkbench {
 	}
 
 	private async runEditorBannerChoice(spec: EditorBannerSpec, link: HTMLElement, banner: HTMLElement): Promise<void> {
+		if (spec.state === 'conflict') { await this.commands.executeCommand('rocketbrain.desktop.git', 'conflicts'); return; }
 		const choices = await this.commands.executeCommand<{ jdks?: SdkPopupJdk[]; download?: DownloadJdkInfo }>('rocketbrain.java.sdkBanner.choices');
 		if (this.disposed || banner.isConnected === false) return;
 		const linkBox = link.getBoundingClientRect(), bannerBox = banner.getBoundingClientRect();
@@ -8832,6 +8846,7 @@ class RocketbrainWorkbench {
 		this.setHeaderLabel(this.projectWidget, workspaceName || (database && this.firstRunComplete ? 'default' :
 			database ? 'Database Project' : 'Home'));
 		this.branchWidget.hidden = !database && !hasProject;
+		if (this.branchWidget.hidden) for (const button of this.mergeButtons) button.hidden = true;
 		this.javaMode.setAttribute('aria-pressed', String(!database));
 		this.databaseMode.setAttribute('aria-pressed', String(database));
 		this.runConfigurationGroup.hidden = database || !hasProject;
@@ -8947,8 +8962,12 @@ class RocketbrainWorkbench {
 		try {
 			const branch = await this.commands.executeCommand<{ label?: string; available?: boolean }>('rocketbrain.desktop.gitBranch');
 			if (this.disposed || ticket !== this.headerRefresh) return;
-			this.setHeaderLabel(this.branchWidget, branch?.label || 'Version Control');
+			const merging = this.context.getContextKeyValue(gitMergingKey) === true && branch?.available !== false && !!branch?.label;
+			this.setHeaderLabel(this.branchWidget, merging ? `Merging ${branch!.label}` : branch?.label || 'Version Control');
+			this.branchWidget.firstElementChild!.className = `codicon codicon-${merging ? 'warning' : 'source-control'}`;
+			this.branchWidget.classList.toggle('rb-header-merging', merging);
 			this.branchWidget.disabled = branch?.available === false;
+			for (const button of this.mergeButtons) button.hidden = !merging || this.branchWidget.hidden;
 		} catch { /* Built-in extensions can still be activating. */ }
 	}
 

@@ -932,6 +932,12 @@
 	font: 12px/1 codicon;
 	content: '\eab4';
 }
+/* While a merge runs: a warning sign in the branch widget, then Resolve Conflicts… and Abort Merge (docs/desktop-03830-git-merge-state.md). */
+.monaco-workbench.rb-workbench .rb-header-branch .rb-header-merging > .codicon { color: var(--vscode-editorWarning-foreground, #cca700); }
+.monaco-workbench.rb-workbench .rb-header-branch .rb-workbench-button.rb-header-merge::after { content: none; }
+.monaco-workbench.rb-workbench .rb-header-branch .rb-header-merge > .rb-workbench-label { display: none; }
+.monaco-workbench.rb-workbench .rb-header-merge-resolve > .codicon { color: var(--vscode-gitDecoration-addedResourceForeground, #73c991); }
+.monaco-workbench.rb-workbench .rb-header-merge-abort > .codicon { color: var(--vscode-errorForeground, #f14c4c); }
 .monaco-workbench.rb-workbench .rb-header-run-configuration .codicon[hidden] {
 	display: none;
 }
@@ -9228,6 +9234,9 @@ body > iframe.rb-print-frame { position: fixed; left: 0; top: 0; width: 1px; hei
 .monaco-workbench.rb-workbench .rb-gitc-page > .rb-gitc-tree { flex: 1 1 0; min-height: 60px; display: flex; }
 .monaco-workbench.rb-workbench .rb-gitc-tree > .rb-gitw-tree { padding: 0 6px; }
 .monaco-workbench.rb-workbench .rb-gitc-group > .rb-gitw-text { font-weight: 600; }
+/* Merge Conflicts below Changes while a merge runs, with Resolve after it (docs/desktop-03830-git-merge-state.md). */
+.monaco-workbench.rb-workbench .rb-gitc-conflicts > .rb-gitw-text { font-weight: 600; }
+.monaco-workbench.rb-workbench .rb-gitw-row > .rb-gitw-link { margin-left: 8px; flex: 0 0 auto; }
 .monaco-workbench.rb-workbench .rb-gitc-page > .rb-gitc-lower { flex: none; display: flex; flex-direction: column; gap: 6px; padding: 8px 12px 12px; border-top: 1px solid var(--vscode-panel-border, var(--rb-border)); }
 .monaco-workbench.rb-workbench .rb-gitc-amend { display: flex; align-items: center; gap: 6px; height: 24px; }
 .monaco-workbench.rb-workbench .rb-gitc-amend > input { margin: 0; }

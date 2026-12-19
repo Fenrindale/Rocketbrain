@@ -37,7 +37,7 @@ export function showGitConflicts(host: GitDialogHost, actions: GitConflictAction
 			host.menu({ x: box.left, y: box.bottom + 2 }, 'View Options', [{ title: 'Group by directory', checked: actions.grouped.get(), run: () => { actions.grouped.set(!actions.grouped.get()); draw(); } }]);
 		});
 		bar.append(simple, gitPart(document, 'span', 'rb-gitw-fill'), eye);
-		const table = gitPart(document, 'div', 'rb-gitd-conflicts-table'), head = gitPart(document, 'div', 'rb-gitd-conflicts-head'), rows = gitPart(document, 'div', 'rb-gitd-conflicts-rows');
+		const table = gitPart(document, 'div', 'rb-gitd-conflicts-table'), head = gitPart(document, 'div', 'rb-gitd-conflicts-head'), rows = gitPart(document, 'div', 'rb-gitd-conflicts-rows show-file-icons');
 		table.setAttribute('role', 'treegrid'); table.setAttribute('aria-label', 'Conflicts'); table.tabIndex = 0; table.append(head, rows);
 		body.append(line, bar, table);
 		// Close, Accept and Finish, Resolve Manually: the order of the original.

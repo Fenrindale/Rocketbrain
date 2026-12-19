@@ -49,6 +49,16 @@ async function mergedName(git, root) {
   return id ? { kind: 'commit', name: id } : null;
 }
 
+// The Commit tool window while a merge runs: the unmerged files, and the message Git keeps for the merge.
+async function mergeState(git, root) {
+  const files = [...new Set(unmergedOf(await read(git, root, ['ls-files', '-u', '-z'])).map(entry => entry.path))];
+  const head = (await read(git, root, ['rev-parse', '-q', '--verify', 'MERGE_HEAD']).catch(() => '')).trim();
+  if (!head) return { conflicts: files, message: null };
+  const file = (await read(git, root, ['rev-parse', '--git-path', 'MERGE_MSG'])).trim();
+  const message = (await fs.readFile(path.resolve(root, file), 'utf8').catch(() => '')).replace(/\r\n/g, '\n').replace(/\s+$/, '');
+  return { conflicts: files, message: message || null };
+}
+
 async function unmergedFile(git, root, file) {
   if (typeof file !== 'string' || !file) throw new ConflictFailure('Choose a file.');
   const [item] = unmergedOf(await read(git, root, ['ls-files', '-u', '-z', '--', file])).filter(entry => entry.path === file);
@@ -130,4 +140,4 @@ async function resolveSimpleConflicts(git, root, { paths } = {}) {
   return { resolved, left };
 }
 
-module.exports = { unmergedOf, conflictFiles, mergedName, mergeVersions, acceptSide, saveMerge, writeMerge, resolveSimpleConflicts };
+module.exports = { unmergedOf, conflictFiles, mergedName, mergeState, mergeVersions, acceptSide, saveMerge, writeMerge, resolveSimpleConflicts };

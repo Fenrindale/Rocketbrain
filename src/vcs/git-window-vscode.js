@@ -214,7 +214,8 @@ function registerGitWindow(context, vscode, { getMode = () => 'intellij', getMap
       // Git names a folder whose files are all ignored and, when no pattern names the folder itself, those files too: the folder stands for them.
       const listed = ignored === true ? (await data.git(repo.root, ['ls-files', '-z', '--others', '--ignored', '--exclude-standard', '--directory'])).split('\0').filter(Boolean) : undefined;
       const skipped = listed?.filter(path => !listed.some(folder => folder.endsWith('/') && path !== folder && path.startsWith(folder))).slice(0, UNVERSIONED_LIMIT);
-      return { files, unversioned, ...skipped ? { ignored: skipped } : {}, last: last ? { author: last[0], message: last.slice(1).join('\0').replace(/\s+$/, '') } : null, limits };
+      const merge = await actions.mergeState(repo.root).catch(() => ({ conflicts: [], message: null }));
+      return { files, unversioned, ...skipped ? { ignored: skipped } : {}, last: last ? { author: last[0], message: last.slice(1).join('\0').replace(/\s+$/, '') } : null, limits, conflicts: merge.conflicts, merge: merge.message };
     },
     // The Stash tab of the Commit tool window, newest first. A stash made with a message says "On <branch>: <message>"; one
     // without a branch in it gets a branch that points at the commit it was made on.
@@ -391,7 +392,7 @@ function registerGitWindow(context, vscode, { getMode = () => 'intellij', getMap
     const seen = new WeakSet(), states = new WeakMap(), changes = new WeakMap(), stashed = new Map();
     // Unstash Changes… and the Stash tab of the Commit tool window are there while a repository has stashes. Abort Merge and
     // Resolve Conflicts… of the Git menu are there while a merge runs or files are left unmerged (docs/desktop-03820-git-conflicts.md).
-    let checking = false, again = false, anyStash, anyMerge, anyConflict;
+    let checking = false, again = false, anyStash, anyMerge, anyConflict, conflictFiles = '';
     const merges = new Map(), unmerged = new Map();
     const stashCheck = async () => {
       if (checking) { again = true; return; } checking = true;
@@ -402,13 +403,17 @@ function registerGitWindow(context, vscode, { getMode = () => 'intellij', getMap
           if (stashed.has(root) && stashed.get(root) !== top) notify('changes');
           stashed.set(root, top);
           merges.set(root, !!(await actions.git(root, ['rev-parse', '-q', '--verify', 'MERGE_HEAD'], { allow: [1, 128], quiet: true }).catch(() => ({ out: '' }))).out.trim());
-          unmerged.set(root, !!(await actions.git(root, ['ls-files', '-u', '-z'], { quiet: true }).catch(() => ({ out: '' }))).out);
+          // The files as the paths of their URIs in lower case, which the editor banner compares (desktop/workbench/rocketbrainEditorBanner.ts).
+          const out = (await actions.git(root, ['ls-files', '-u', '-z'], { quiet: true }).catch(() => ({ out: '' }))).out;
+          unmerged.set(root, [...new Set(out.split('\0').filter(entry => entry.includes('\t')).map(entry => entry.slice(entry.indexOf('\t') + 1)))]
+            .map(file => `/${path.join(root, file).replace(/\\/g, '/').replace(/^\/+/, '')}`.toLowerCase()));
         }
         const now = git.repositories.some(repo => stashed.get(repo.rootUri?.fsPath));
         if (now !== anyStash && !disposed) { anyStash = now; await vscode.commands.executeCommand('setContext', 'rocketbrain.git.hasStashes', now); }
-        const merging = git.repositories.some(repo => merges.get(repo.rootUri?.fsPath)), conflicted = git.repositories.some(repo => unmerged.get(repo.rootUri?.fsPath));
+        const merging = git.repositories.some(repo => merges.get(repo.rootUri?.fsPath)), files = git.repositories.flatMap(repo => unmerged.get(repo.rootUri?.fsPath) ?? []).sort(), conflicted = files.length > 0;
         if (merging !== anyMerge && !disposed) { anyMerge = merging; await vscode.commands.executeCommand('setContext', 'rocketbrain.git.merging', merging); }
         if (conflicted !== anyConflict && !disposed) { anyConflict = conflicted; await vscode.commands.executeCommand('setContext', 'rocketbrain.git.conflicts', conflicted); }
+        if (JSON.stringify(files) !== conflictFiles && !disposed) { conflictFiles = JSON.stringify(files); await vscode.commands.executeCommand('setContext', 'rocketbrain.git.conflictFiles', files); }
       } finally { checking = false; if (again && !disposed) { again = false; void stashCheck(); } }
     };
     const watch = repo => {

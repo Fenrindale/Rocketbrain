@@ -170,7 +170,8 @@ export async function showGitFileRevisions(host: GitWindowHost, window: GitWindo
 // bar, the changes and the unversioned files with boxes, then Amend, the message and the buttons. Only the checked files go into
 // the commit.
 export interface GitCommitLimits { on: boolean; body: number; subject: number | null }
-interface GitCommitChanges { files: GitFile[]; unversioned: string[]; ignored?: string[]; last: { author: string; message: string } | null; limits?: GitCommitLimits }
+// conflicts: the files a merge left unmerged; merge: the message Git keeps for the merge that runs (docs/desktop-03830-git-merge-state.md).
+interface GitCommitChanges { files: GitFile[]; unversioned: string[]; ignored?: string[]; last: { author: string; message: string } | null; limits?: GitCommitLimits; conflicts?: string[]; merge?: string | null }
 // The lines of a message past Settings > Version Control > Commit: Limit body line and Limit subject line. Without a limit of its
 // own the first line follows the body limit.
 export function gitCommitLimits(message: string, limits: GitCommitLimits | undefined): { line: number; over: number; limit: number }[] {
@@ -283,7 +284,7 @@ export function createGitCommitWindow(host: GitWindowHost, window: GitWindowHand
 	const commit = gitPart(document, 'button', 'rb-dialog-button rb-dialog-primary', 'Commit'), commitPush = gitPart(document, 'button', 'rb-dialog-button', 'Commit and Push…');
 	let changes: GitCommitChanges = { files: [], unversioned: [], last: null }, strip: HTMLElement | undefined, header: HTMLButtonElement | undefined;
 	let stashes: GitStash[] = [], shelves: GitShelf[] = [], tab: 'commit' | 'shelf' | 'stash' = 'commit', stashFocus = false, shelfFocus: boolean | string = false;
-	let before = new Set<string>(), ticket = 0, wantsFocus = false, stale = true, waiting = 0, pending: GitCommitOpen | undefined, filled: string | undefined, kept = '';
+	let before = new Set<string>(), ticket = 0, wantsFocus = false, stale = true, waiting = 0, pending: GitCommitOpen | undefined, filled: string | undefined, kept = '', mergeText: string | undefined;
 	const closed = new Set(['unversioned', 'ignored']), seen = new Set<string>(), all = (row: GitTreeRow): GitTreeRow[] => [row, ...(row.rows ?? []).flatMap(all)], leaves = (row: GitTreeRow) => all(row).filter(item => !item.rows);
 	const name = (file: string) => file.split('/').at(-1)!;
 	// View Options and Show on Double-Click stay with the options of the Git tool window; Author and Sign-off commit stay while the window does.
@@ -292,7 +293,11 @@ export function createGitCommitWindow(host: GitWindowHost, window: GitWindowHand
 	const messages = (): string[] => { const value = window.option('commitMessages'); return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string' && item.trim() !== '').slice(0, 20) : []; };
 	const top = (): GitTreeRow[] => {
 		const shape = { directory, module: byModule && host.mode() === 'java' ? window.repo()?.name : undefined, root: window.repo()?.name ?? '' }, ignored = changes.ignored ?? [];
-		const list: GitTreeRow[] = [{ key: 'changes', text: 'Changes', className: 'rb-gitc-group', detail: changes.files.length ? gitCount(changes.files.length, 'file') : undefined, rows: gitCommitRows(changes.files, { id: 'file:', ...shape }) }];
+		// While a merge runs, its unmerged files stand first below Changes in a row of their own with Resolve after it.
+		const conflicted = new Set(changes.conflicts ?? []), plain = changes.files.filter(file => !conflicted.has(file.path)), total = plain.length + conflicted.size;
+		const merged: GitTreeRow[] = conflicted.size ? [{ key: 'conflicts', text: 'Merge Conflicts', className: 'rb-gitc-conflicts', link: { text: 'Resolve', run: () => void host.run('rocketbrain.desktop.git', 'conflicts') },
+			rows: gitCommitRows([...conflicted].map(path => changes.files.find(file => file.path === path) ?? { status: 'M', path }), { id: 'conflict:', ...shape, module: undefined, color: 'var(--vscode-gitDecoration-conflictingResourceForeground)' }) }] : [];
+		const list: GitTreeRow[] = [{ key: 'changes', text: 'Changes', className: 'rb-gitc-group', detail: total ? gitCount(total, 'file') : undefined, rows: [...merged, ...gitCommitRows(plain, { id: 'file:', ...shape })] }];
 		if (changes.unversioned.length) list.push({ key: 'unversioned', text: 'Unversioned Files', className: 'rb-gitc-group', detail: gitCount(changes.unversioned.length, 'file'),
 			rows: gitCommitRows(changes.unversioned.map(path => ({ status: '?', path })), { id: 'new:', ...shape, color: 'var(--vscode-gitDecoration-untrackedResourceForeground)' }) });
 		// Ignored Files has no check box and counts its folders apart from its files.
@@ -358,6 +363,9 @@ export function createGitCommitWindow(host: GitWindowHost, window: GitWindowHand
 		if (typeof shelfFocus === 'string') shelf.choose(shelfFocus);
 		turn(stashFocus ? 'stash' : shelfFocus !== false ? 'shelf' : tab, stashFocus || shelfFocus !== false); stashFocus = false; shelfFocus = false;
 		changes = found; regroup();
+		// As in the original, the message Git keeps for the merge fills an empty box, and goes again with the merge.
+		if (changes.merge && !message.value.trim() && filled === undefined) { message.value = mergeText = changes.merge; say(); }
+		else if (!changes.merge && mergeText !== undefined) { if (message.value === mergeText) message.value = ''; mergeText = undefined; }
 		if (pending) { const { all: every, only, under } = pending; pending = undefined; tree.checked.clear();
 			for (const row of rows()) { const file = row.data as GitFile | undefined; if (!file || file.status === '!') continue;
 				if (every && file.status !== '?' || only?.some(path => path === file.path || path === file.previous) || under !== undefined && (under === '' || file.path.startsWith(under + '/'))) tree.checked.add(row.key); } }

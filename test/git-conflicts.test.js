@@ -37,6 +37,13 @@ test('Conflicts lists the files with each side, and the sides, the merge window 
     { path: 'src/Gone.java', base: true, ours: 'Deleted', theirs: 'Modified' },
     { path: 'web/new.txt', base: false, ours: 'Modified', theirs: 'Modified' },
     { path: 'web/words.txt', base: true, ours: 'Modified', theirs: 'Modified' }]);
+  // The Commit tool window reads the unmerged files and the message Git keeps for the merge (docs/desktop-03830-git-merge-state.md).
+  const state = await actions.mergeState(repo.root);
+  assert.deepEqual(state.conflicts, ['src/Dates.java', 'src/Gone.java', 'web/new.txt', 'web/words.txt']);
+  assert.match(state.message, /^Merge branch 'long'/);
+  // A commit while files are unmerged is refused before anything is added.
+  await assert.rejects(actions.commitFiles(repo.root, { paths: ['src/Dates.java'], message: 'Merge' }), /unmerged files/);
+  assert.equal(repo.git('ls-files', '-u').split('\n').filter(Boolean).length, 10);
   // The three versions of a file; a file that both added takes the lines common to both as its base.
   const dates = await actions.mergeVersions(repo.root, { path: 'src/Dates.java' });
   assert.deepEqual([dates.base, dates.ours, dates.theirs, dates.added], ['class Dates {\n  int fifth = 5;\n  int sixth = 6;\n}\n', 'class Dates {\n  int fifth = 55;\n  int sixth = 6;\n}\n', 'class Dates {\n  int fifth = 50;\n  int sixth = 6;\n}\n', false]);
@@ -61,4 +68,11 @@ test('Conflicts lists the files with each side, and the sides, the merge window 
   assert.match(repo.git('status', '--porcelain'), /^M {2}src\/Dates\.java/m);
   await assert.rejects(actions.saveMerge(repo.root, { path: 'src/Dates.java', text: 'x' }), /no conflict any more/);
   await assert.rejects(actions.acceptConflict(repo.root, { paths: ['src/Dates.java'], side: 'both' }), /yours or theirs/);
+  // Git cannot commit a part of a merge: the commit holds all that the merge put in the index, with both parents.
+  const head = repo.git('rev-parse', 'HEAD').trim();
+  await actions.commitFiles(repo.root, { paths: ['src/Dates.java'], message: state.message });
+  assert.deepEqual(repo.git('log', '-1', '--format=%P').trim().split(' ')[0], head);
+  assert.equal(repo.git('log', '-1', '--format=%P').trim().split(' ').length, 2);
+  assert.equal(repo.git('status', '--porcelain'), '');
+  assert.deepEqual(await actions.mergeState(repo.root), { conflicts: [], message: null });
 });

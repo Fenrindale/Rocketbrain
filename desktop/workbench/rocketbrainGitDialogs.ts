@@ -24,6 +24,8 @@ export interface GitTreeRow {
 	badge?: string;
 	/** False for a row without a box in a tree with boxes. */
 	check?: boolean;
+	/** A link after the text, as Resolve after Merge Conflicts in the Commit tool window. */
+	link?: { readonly text: string; run(): void };
 }
 export const gitPart = <K extends keyof HTMLElementTagNameMap>(document: Document, tag: K, className = '', text = ''): HTMLElementTagNameMap[K] => {
 	const element = elementDocument(document).createElement(tag);
@@ -171,6 +173,14 @@ export function createGitTree(document: Document, options: {
 			text.append(name); line.append(text);
 			if (row.detail) line.append(gitPart(document, 'span', 'rb-gitw-detail', row.detail));
 			for (const part of row.parts ?? []) { const item = gitPart(document, 'span', 'rb-gitw-detail', part.text); item.style.color = part.color; line.append(item); }
+			if (row.link) {
+				const link = gitPart(document, 'button', 'rb-gitc-link rb-gitw-link', row.link.text), run = row.link.run;
+				link.type = 'button'; link.tabIndex = -1;
+				link.addEventListener('mousedown', event => event.stopPropagation());
+				link.addEventListener('dblclick', event => event.stopPropagation());
+				link.addEventListener('click', event => { event.stopPropagation(); run(); });
+				line.append(link);
+			}
 			if (row.right || row.arrow) line.append(gitPart(document, 'span', 'rb-gitw-right-text', row.right));
 			if (row.arrow) line.append(gitPart(document, 'span', 'codicon codicon-chevron-right rb-gitw-more'));
 			return line;

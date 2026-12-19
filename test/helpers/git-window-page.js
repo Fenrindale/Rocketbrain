@@ -38,7 +38,7 @@ async function openGitWindow(page, { root, mode = 'java', css = '', state = null
   const calls = [], vscode = fakeVscode(root, calls, settings), memory = new Map();
   const context = { workspaceState: { get: key => memory.get(key), update: async (key, value) => { memory.set(key, value); } } };
   const gitApi = async () => ({ repositories: [], onDidOpenRepository: () => ({ dispose() {} }), onDidCloseRepository: () => ({ dispose() {} }), toGitUri: (file, ref) => uri({ ...file, scheme: 'git', ref }) });
-  vscode.commands.registerCommand(CHANGED, event => page.evaluate(event => window.shown?.changed(event), event).catch(() => {}));
+  vscode.commands.registerCommand(CHANGED, event => page.evaluate(event => { window.shown?.changed(event); window.committing?.changed(event); }, event).catch(() => {}));
   const extension = registerGitWindow(context, vscode, { getMode: () => mode === 'java' ? 'intellij' : 'datagrip', gitApi });
   await page.exposeFunction('gitRequest', request => vscode.commands.executeCommand(REQUEST, request));
   await page.exposeFunction('outside', (...args) => { calls.push(args); });

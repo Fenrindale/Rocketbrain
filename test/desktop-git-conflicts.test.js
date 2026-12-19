@@ -78,6 +78,7 @@ test('Conflicts lists the files of the merge, takes sides, resolves simple confl
     };
     const run = window.host.run;
     window.host.run = (command, request) => {
+      if (command === 'rocketbrain.desktop.git' && request === 'conflicts') return window.shown.actions.conflicts();
       if (command !== 'rocketbrain.desktop.gitMergeWindow') return run(command, request);
       window.merging = request;
       return gitw.showGitMerge({
@@ -91,8 +92,26 @@ test('Conflicts lists the files of the merge, takes sides, resolves simple confl
       }, request);
     };
   });
+  // The Commit tool window in place of the Git window: Merge Conflicts stands first below Changes, and the message Git keeps for
+  // the merge fills the box. A commit with unmerged files is refused before anything is added.
+  await page.evaluate(() => {
+    const body = document.querySelector('.pane-body'), title = document.querySelector('.rb-tool-header-options');
+    window.shown.header(title, false); for (const child of [...body.children]) child.remove();
+    window.committing = gitw.createGitCommitWindow(window.host, window.shown); window.committing.header(title, true); window.committing.attach(body);
+  });
+  await until(() => [...document.querySelectorAll('.rb-gitc-page .rb-gitw-row .rb-gitw-text')].some(node => node.textContent === 'Merge Conflicts'));
+  const commitRows = () => page.$$eval('.rb-gitc-page .rb-gitw-row', list => list.map(row => [row.querySelector('.rb-gitw-text').textContent, row.querySelector('.rb-gitw-detail')?.textContent ?? '', row.querySelector('.rb-gitw-link')?.textContent ?? '']));
+  const name = path.basename(repo.root);
+  assert.deepEqual(await commitRows(), [['Changes', '3 files', ''], ['Merge Conflicts', '', 'Resolve'], ['Dates.java', 'src', ''], ['Gone.java', 'src', ''], ['words.txt', name, '']]);
+  assert.match(await page.$eval('.rb-gitc-message', node => node.value), /^Merge branch 'long'/);
+  await page.$$eval('.rb-gitc-page .rb-gitw-row', list => list.find(row => row.dataset.key === 'changes').querySelector('.rb-gitw-check').click());
+  await page.click('.rb-gitc-page .rb-gitc-buttons .rb-dialog-primary');
+  await until(() => window.notes.some(note => note.title === 'Commit failed'));
+  assert.equal(await page.evaluate(() => window.notes.find(note => note.title === 'Commit failed').text), 'Committing is not possible because you have unmerged files.');
+  assert.equal(repo.git('ls-files', '-u').split('\n').filter(Boolean).length, 8);
+  // Resolve after Merge Conflicts opens the Conflicts dialog.
   const dialog = '.rb-gitd[aria-label="Conflicts"]';
-  void page.evaluate('window.shown.actions.conflicts()');
+  await page.locator('.rb-gitc-page .rb-gitw-link', { hasText: 'Resolve' }).click();
   await until(dialog => document.querySelectorAll(`${dialog} .rb-gitd-conflicts-row`).length === 3, dialog);
   assert.deepEqual(await texts(`${dialog} .rb-gitd-conflicts-line`), ['Merging branch long into branch main']);
   assert.deepEqual(await texts(`${dialog} .rb-gitd-conflicts-head > div`), ['', 'Yours (main)', 'Theirs (long)']);
@@ -148,4 +167,12 @@ test('Conflicts lists the files of the merge, takes sides, resolves simple confl
   assert.equal(await repo.read('src/Dates.java'), 'class Dates {\n  int first = 11;\n  int second = 2;\n  int fifth = 55;\n  int fifth = 50;\n  int sixth = 6;\n  int tenth = 10;\n}\n');
   assert.equal(repo.git('ls-files', '-u'), '');
   assert.equal(await page.evaluate('window.mergeDisposed'), true);
+  // With nothing unmerged the Commit tool window commits the whole merge, with both parents.
+  await until(() => ![...document.querySelectorAll('.rb-gitc-page .rb-gitw-row .rb-gitw-text')].some(node => node.textContent === 'Merge Conflicts'));
+  if (!await page.$eval('.rb-gitc-page .rb-gitw-row[data-key="changes"] .rb-gitw-check', node => node.checked)) await page.click('.rb-gitc-page .rb-gitw-row[data-key="changes"] .rb-gitw-check');
+  await page.click('.rb-gitc-page .rb-gitc-buttons .rb-dialog-primary');
+  await until(() => window.notes.some(note => note.kind === 'info' && /committed: Merge branch 'long'/.test(note.title)));
+  assert.equal(repo.git('log', '-1', '--format=%P').trim().split(' ').length, 2);
+  assert.equal(repo.git('log', '-1', '--format=%s').trim(), "Merge branch 'long'");
+  assert.equal(repo.git('status', '--porcelain'), '');
 });

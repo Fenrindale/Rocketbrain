@@ -9,7 +9,7 @@ export interface EditorBannerHost {
 	closeDialog: (() => void) | undefined;
 	element<K extends keyof HTMLElementTagNameMap>(tag: K, className: string): HTMLElementTagNameMap[K];
 }
-export interface EditorBannerSpec { readonly state: 'jdk'; readonly text: string; readonly link: string }
+export interface EditorBannerSpec { readonly state: 'jdk' | 'conflict'; readonly text: string; readonly link: string }
 export interface SdkPopupJdk { readonly label: string; readonly path: string }
 export type SdkPopupChoice = { readonly kind: 'jdk'; readonly path: string } | { readonly kind: 'download' } | { readonly kind: 'disk' };
 export interface DownloadJdkInfo { readonly version: string; readonly vendor: string; readonly location: string }
@@ -21,6 +21,14 @@ export const editorBannerHeight = 32;
 export function javaSdkBannerSpec(state: unknown): EditorBannerSpec | undefined {
 	if (state === 'jdk') return { state, text: 'Project JDK is not defined', link: 'Setup SDK' };
 	return undefined;
+}
+
+// The banner above a file that a Git merge left unmerged, in both modes (docs/desktop-03830-git-merge-state.md). The extension
+// keeps the paths of those files, as the paths of their URIs in lower case.
+export const gitConflictFilesKey = 'rocketbrain.git.conflictFiles';
+export const gitConflictBanner: EditorBannerSpec = { state: 'conflict', text: 'File has unresolved merge conflicts', link: 'Resolve conflicts…' };
+export function gitConflictBannerApplies(path: unknown, files: unknown): boolean {
+	return typeof path === 'string' && Array.isArray(files) && files.includes(path.toLowerCase());
 }
 
 // The originals show it on Java files only, and only in an IntelliJ IDEA window.
