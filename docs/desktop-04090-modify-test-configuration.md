@@ -34,4 +34,11 @@ IntelliJ 모드 Project 창에서 테스트 클래스 파일 메뉴의 More Run/
 
 ## 설치본 결과
 
-설치본 확인 전.
+Windows 설치본 0.409.0(커밋 618b0551)을 프로필 s160으로 띄워 IntelliJ 모드에서 확인했다.
+
+- 시험 폴더는 qa-0404/ps(IntelliJ 모드, test 폴더가 모듈 파일의 테스트 루트)와 이번에 만든 qa-0409/mv(빌드 파일 없이 src/main/java와 src/test/java만 있는 폴더)다.
+- 다른 점: qa-0404/ps의 test/demo/CalcTest.java 메뉴에는 Run 'CalcTest', Debug 'CalcTest', More Run/Debug가 없었다. Java 엔진 준비가 끝나고 테스트 탐색을 돌린 뒤에도 같았다. 우리는 테스트 클래스를 src/test 아래 소스와 테스트 탐색 결과로만 알고, 모듈 파일의 테스트 루트는 읽지 않는다. 원본 ps-observe에서는 같은 배치의 CalcTest에 세 줄이 있었다. 뒤 판에서 고친다.
+- qa-0409/mv의 src/test/java/demo/TillTest.java 메뉴에는 Override File Type 다음 구분선 아래에 Run 'TillTest', Debug 'TillTest', More Run/Debug가 있었고, More Run/Debug에는 Run 'TillTest' with Coverage와 Modify Run Configuration…이 있었다.
+- 다른 점: Modify Run Configuration…을 누르자 창 대신 "Rocketbrain Java: Java test projects must be inside an open local workspace."가 떴다. 명령이 창을 열기 전에 테스트 탐색을 돌렸고, 빌드 파일이 없는 이 폴더에서는 탐색이 실패한다. 0.410.0에서 소스로 아는 클래스는 탐색 없이 창을 열게 고쳤다.
+- Run 'TillTest'도 같은 오류로 끝났다. 빌드 파일이 없는 폴더의 테스트 실행은 이번 판 전부터 되지 않는다. 뒤 판에서 다룬다.
+- 주 메뉴의 켜진 행은 Java 422개(꺼짐 104), Database 255개(꺼짐 64)다. 두 모드를 합친 켜진 행은 673개로, 원본 메뉴 행 841개의 80.0%다.
