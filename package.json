@@ -151,6 +151,7 @@
     "onView:rocketbrain.java.bytecode",
     "onView:rocketbrain.gitLog",
     "onView:rocketbrain.gitCommit",
+    "onView:rocketbrain.gitChanges",
     "onView:rocketbrain.kotlinCoroutines",
     "onView:rocketbrain.connections",
     "onFileSystem:rocketbrain-profile-sql",
@@ -2071,6 +2072,11 @@
           "id": "rocketbrain-git-commit",
           "title": "Commit",
           "icon": "media/rocketbrain.svg"
+        },
+        {
+          "id": "rocketbrain-git-changes",
+          "title": "Changes",
+          "icon": "media/rocketbrain.svg"
         }
       ],
       "panel": [
@@ -2199,6 +2205,12 @@
         {
           "id": "rocketbrain.gitCommit",
           "name": "Commit"
+        }
+      ],
+      "rocketbrain-git-changes": [
+        {
+          "id": "rocketbrain.gitChanges",
+          "name": "Changes"
         }
       ],
       "rocketbrain-database-files": [

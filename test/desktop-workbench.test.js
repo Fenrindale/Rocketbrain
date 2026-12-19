@@ -5922,7 +5922,7 @@ test('the header keeps project and branch first while the Java rail separates up
     'rb-workbench-actions', 'rb-workbench-actions', 'rb-workbench-modes', 'rb-workbench-utilities',
   ]);
   // IntelliJ IDEA 2026.3 puts Commit above Project in a Git project (_local/qa-0351/observed.md).
-  assert.deepEqual(javaTools.children.map(item => item.attributes.get('aria-label')), ['Commit', 'Project', 'Structure', 'Bookmarks']);
+  assert.deepEqual(javaTools.children.map(item => item.attributes.get('aria-label')), ['Commit', 'Changes', 'Project', 'Structure', 'Bookmarks']);
   const labels = items => items.map(item => item.attributes.get('aria-label'));
   // The IntelliJ IDEA bar order. TODO and Run to Documentation join the bar once opened; Commit needs a Git repository.
   assert.deepEqual(labels(javaBottomTools.children),
@@ -10781,8 +10781,8 @@ test('Java Home divider stays in the observed position across window sizes and r
     assert.equal(homeRight.hidden, false, 'default Home keeps the notification rail on the right');
     assert.deepEqual(homeRight.children.map(button => button.attributes.get('aria-label')), ['Notifications']);
     assert.equal(home.javaRightTools.hidden, true, 'project-only tools stay off the Home rail');
-    assert.deepEqual(home.javaTools.children.map(button => button.attributes.get('aria-label')).slice(0, 4),
-      ['Commit', 'Project', 'Structure', 'Bookmarks']);
+    assert.deepEqual(home.javaTools.children.map(button => button.attributes.get('aria-label')).slice(0, 5),
+      ['Commit', 'Changes', 'Project', 'Structure', 'Bookmarks']);
     assert.ok(home.javaBottomTools.children.some(button => button.attributes.get('aria-label') === 'Terminal'));
     assert.equal(home.partSizes.get('workbench.parts.sidebar').width, 625,
       `Home pane width at ${workbenchWidth}px`);

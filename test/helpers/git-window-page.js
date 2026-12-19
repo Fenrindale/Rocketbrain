@@ -9,7 +9,7 @@ const esbuild = require('esbuild');
 const { registerGitWindow, REQUEST, CHANGED } = require('../../src/vcs/git-window-vscode');
 
 const workbench = path.join(__dirname, '..', '..', 'desktop', 'workbench');
-const contents = ["export { createGitWindow, gitWindowStorageKey } from './rocketbrainGitWindow';", "export { createGitCommitWindow, gitCommitLimits, gitLimitText, showGitBranches, showGitCompareBranch, showGitCurrentRevision, showGitFileRevisions } from './rocketbrainGitBranches';", "export * from './rocketbrainGitDialogs';", "export { showRecordedMenu } from './rocketbrainToolWindowLayouts';"].join('\n');
+const contents = ["export { createGitWindow, gitWindowStorageKey } from './rocketbrainGitWindow';", "export { createGitCommitWindow, gitCommitLimits, gitLimitText, showGitBranches, showGitCompareBranch, showGitCurrentRevision, showGitFileRevisions } from './rocketbrainGitBranches';", "export * from './rocketbrainGitDialogs';", "export { createGitChangesWindow } from './rocketbrainGitChanges';", "export { showRecordedMenu } from './rocketbrainToolWindowLayouts';"].join('\n');
 // What the branches module takes from Code OSS; the page has no commands and no file dialogs.
 const outside = { name: 'code-oss', setup(build) {
   build.onResolve({ filter: /^\.\.\/\.\.\/(?:base|platform)\// }, () => ({ path: 'code-oss', namespace: 'stub' }));
@@ -53,7 +53,8 @@ async function openGitWindow(page, { root, mode = 'java', css = '', state = null
       async request(op, details = {}) { const answer = await window.gitRequest({ ...details, op }); if (answer.error) throw Error(answer.error); return answer.value; },
       run: async (command, ...args) => { await window.outside(command, ...args); }, notify(kind, title, text, links = []) { window.notes.push({ kind, title, text, links: links.map(link => link.title) }); window.noteLinks = links; },
       copy: text => window.outside('copy', text), project: () => project, mode: () => mode, pickFile: async file => file, pickFolder: async folder => folder, openFolder: folder => window.outside('openFolder', folder),
-      readState: () => window.stored ?? null, writeState: value => { window.stored = value; } };
+      readState: () => window.stored ?? null, writeState: value => { window.stored = value; },
+      affected: request => void window.outside('affected', request), reveal: () => window.outside('reveal') };
     window.notes = []; window.stored = state; window.host = host; window.shown = gitw.createGitWindow(host);
     window.shown.header(document.querySelector('.rb-tool-header-options'), true); window.shown.attach(document.querySelector('.pane-body'));
     window.branchesPopup = () => gitw.showGitBranches(host, window.shown, document.querySelector('.widget'), () => window.outside('commit'));

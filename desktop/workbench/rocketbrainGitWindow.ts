@@ -15,9 +15,11 @@ interface GitFilters { text?: string; regex?: boolean; matchCase?: boolean; bran
 interface GitDetails extends GitCommit { email: string; authored: string; committer: string; committerEmail: string; committed: string; message: string; issues: { text: string; url?: string }[] | null; files: GitFile[]; parentFiles: { parent: string; files: GitFile[] }[] | null; parentIds: string[] }
 interface GitViewOptions { compact: boolean; tagNames: boolean; longEdges: boolean; timestamp: boolean; left: boolean; author: boolean; hash: boolean; date: boolean; mine: boolean; merges: boolean; current: boolean; cherry: boolean;
 	sort: 'date' | 'topo'; firstParent: boolean; noMerges: boolean; click: 'filter' | 'navigate' | ''; folders: boolean; tags: boolean; directory: boolean; module: boolean; details: boolean; branches: boolean; toParents: boolean;
+	historyTimestamp: boolean; historyAuthor: boolean; historyHash: boolean; historyDate: boolean;
 	widths: { branches: number; files: number; details: number }; softWrap: boolean; scrollToEnd: boolean; searches: string[]; people: string[]; update?: unknown; dropQuietly?: unknown; repository?: string }
 const gitViewDefaults: GitViewOptions = { compact: true, tagNames: false, longEdges: false, timestamp: false, left: false, author: true, hash: false, date: true, mine: true, merges: true, current: true, cherry: false,
 	sort: 'date', firstParent: false, noMerges: false, click: '', folders: true, tags: true, directory: true, module: true, details: true, branches: true, toParents: false,
+	historyTimestamp: false, historyAuthor: true, historyHash: false, historyDate: true,
 	widths: { branches: 378, files: 266, details: 250 }, softWrap: false, scrollToEnd: true, searches: [], people: [] };
 export const gitWindowStorageKey = 'rocketbrain.workbench.gitWindow.v1';
 const gitRowHeight = 26;
@@ -175,9 +177,9 @@ function createGitTable(shared: GitShared, options: { id: string; label: string;
 			line.setAttribute('role', 'option'); line.setAttribute('aria-selected', String(chosen.has(row.id))); line.setAttribute('aria-label', `${row.subject}, ${row.author}`);
 			line.classList.toggle('rb-gitw-here', view.current && row.current); line.classList.toggle('rb-gitw-merge', view.merges && row.parents > 1 || row.faded);
 			line.classList.toggle('rb-gitw-mine', view.mine && !!me && (row.email === me.email && !!me.email || row.author === me.name));
-			const subject = gitPart(document, 'span', 'rb-gitw-subject'), title = gitPart(document, 'span', 'rb-gitw-title'), marks = labels(row), author = gitPart(document, 'span', 'rb-gitw-author', row.author + (row.committer !== row.author ? '*' : '')), when = gitPart(document, 'span', 'rb-gitw-date', gitWhen(view.timestamp ? row.committed : row.date, now));
+			const subject = gitPart(document, 'span', 'rb-gitw-subject'), title = gitPart(document, 'span', 'rb-gitw-title'), marks = labels(row), author = gitPart(document, 'span', 'rb-gitw-author', row.author + (row.committer !== row.author ? '*' : '')), when = gitPart(document, 'span', 'rb-gitw-date', gitWhen((options.history ? view.historyTimestamp : view.timestamp) ? row.committed : row.date, now));
 			title.append(...mark(row.subject)); title.title = row.subject; author.title = `${row.author} <${row.email}>`;
-			if (options.history) { subject.append(title, marks); line.append(author, when, subject); }
+			if (options.history) { subject.append(title, marks); line.append(...view.historyAuthor ? [author] : [], ...view.historyHash ? [gitPart(document, 'span', 'rb-gitw-hash', gitShortId(row.id))] : [], ...view.historyDate ? [when] : [], subject); }
 			else {
 				subject.style.paddingLeft = `${10 + 19 * Math.max(row.width, usual)}px`; subject.append(...view.left ? [marks, title] : [title, marks]);
 				line.append(subject, ...view.author ? [author] : [], ...view.hash ? [gitPart(document, 'span', 'rb-gitw-hash', gitShortId(row.id))] : [], ...view.date ? [when] : []);
@@ -260,20 +262,26 @@ function createGitTable(shared: GitShared, options: { id: string; label: string;
 }
 
 // Changed files and commit details at the right of a log.
-function createGitDetails(shared: GitShared) {
+// kind: a tab of the Changes tool window, with the message alone ('changes', from History for Selection) or the whole details ('paths').
+function createGitDetails(shared: GitShared, kind?: 'changes' | 'paths') {
 	const { host, view, actions } = shared, document = host.root.ownerDocument;
 	const node = gitPart(document, 'div', 'rb-gitw-right'), tools = gitPart(document, 'div', 'rb-gitw-tools'), files = gitPart(document, 'div', 'rb-gitw-files'), note = gitPart(document, 'div', 'rb-gitw-blank'), details = gitPart(document, 'div', 'rb-gitw-details');
-	details.tabIndex = 0; details.setAttribute('role', 'region'); details.setAttribute('aria-label', 'Commit details');
+	details.tabIndex = 0; details.setAttribute('role', 'region'); details.setAttribute('aria-label', 'Commit details'); if (kind) node.classList.add(`rb-gitw-${kind}`);
 	let commits: GitDetails[] = [], ticket = 0, opened = new Set<string>(); const sides = new Map<string, { file: GitFile; id: string; left?: string }>(), closed = new Set<string>();
 	const picked = () => tree.picked().filter(row => sides.has(row.key)).map(row => sides.get(row.key)!);
 	const diff = (list = picked()) => { for (const item of (list.length ? list : [...sides.values()].slice(0, 1)).slice(0, 20)) actions.fileDiff(item.file, item.id, item.left); };
 	const tree = createGitTree(document, { label: 'Changed files', many: true, closed, select: () => tell(), open: row => { const item = sides.get(row.key); if (item) diff([item]); },
-		menu: (rows, point) => { const list = rows.filter(row => sides.has(row.key)).map(row => sides.get(row.key)!); if (list.length) host.menu(point, 'Changed files', actions.fileMenu(list.map(item => item.file), { id: list[0].id, left: list[0].left, single: commits.length === 1 && commits[0].parents < 2 })); },
-		key: event => { if (event.ctrlKey && !event.shiftKey && !event.altKey && event.code === 'KeyD') { diff(); return true; } return false; } });
+		menu: (rows, point) => { const list = rows.filter(row => sides.has(row.key)).map(row => sides.get(row.key)!); if (list.length) host.menu(point, 'Changed files', actions.fileMenu(list.map(item => item.file), { id: list[0].id, left: list[0].left, single: commits.length === 1 && commits[0].parents < 2, changes: !!kind })); },
+		key: event => {
+			if (event.ctrlKey && !event.shiftKey && !event.altKey && event.code === 'KeyD') { diff(); return true; }
+			const [item] = picked(); if (!kind || event.key !== 'F4' || event.ctrlKey || event.shiftKey || event.altKey || !item || item.file.status === 'D') return false;
+			void shared.ask('openLocal', { path: item.file.path }).catch(error => host.notify('error', 'The file could not be opened', (error as Error).message)); return true;
+		} });
 	const show = gitButton(document, 'diff', 'Show Diff', () => diff()), revert = gitButton(document, 'discard', 'Revert Selected Changes', () => { const list = picked(); if (list.length) void actions.take('revert', list.map(item => item.file), list[0].id, 'Revert Selected Changes'); });
 	const history = gitButton(document, 'history', 'History Up to Here', () => { const [item] = picked(); if (item) shared.repo() && historyOf(item.file.path, item.id); }), expand = gitButton(document, 'expand-all', 'Expand All', () => tree.setAll(true)), collapse = gitButton(document, 'collapse-all', 'Collapse All', () => tree.setAll(false));
 	const toggle = (title: string, name: 'directory' | 'module' | 'details', key?: string) => ({ title, key, checked: view[name], run: () => { view[name] = !view[name]; shared.save(); shared.redraw(); } });
-	const options = gitButton(document, 'eye', 'View Options', button => { const box = button.getBoundingClientRect(); host.menu({ x: box.left, y: box.bottom + 2 }, 'View Options', [{ caption: 'Group By' }, toggle('Directory', 'directory', 'Ctrl+Alt+P'), ...host.mode() === 'java' ? [toggle('Module', 'module', 'Ctrl+Alt+M')] : [], '-', { caption: 'Layout' }, toggle('Show Details', 'details'), { title: 'Show Diff Preview', checked: false }]); });
+	const group = [{ caption: 'Group By' }, toggle('Directory', 'directory', 'Ctrl+Alt+P'), ...host.mode() === 'java' ? [toggle('Module', 'module', 'Ctrl+Alt+M')] : []];
+	const options = kind ? gitButton(document, 'eye', 'Group By', button => { const box = button.getBoundingClientRect(); host.menu({ x: box.left, y: box.bottom + 2 }, 'Group By', group); }) : gitButton(document, 'eye', 'View Options', button => { const box = button.getBoundingClientRect(); host.menu({ x: box.left, y: box.bottom + 2 }, 'View Options', [{ caption: 'Group By' }, toggle('Directory', 'directory', 'Ctrl+Alt+P'), ...host.mode() === 'java' ? [toggle('Module', 'module', 'Ctrl+Alt+M')] : [], '-', { caption: 'Layout' }, toggle('Show Details', 'details'), { title: 'Show Diff Preview', checked: false }]); });
 	let historyOf: (path: string, id: string) => void = () => undefined;
 	const tell = () => { const list = picked(); show.disabled = !sides.size; revert.disabled = !list.length || commits.length !== 1 || commits[0].parents > 1; history.hidden = !commits.length; history.disabled = list.length !== 1; expand.disabled = collapse.disabled = !sides.size && !tree.rows().length; };
 	tools.append(show, revert, history, options, gitPart(document, 'span', 'rb-gitw-fill'), expand, collapse); files.append(tree.node, note);
@@ -302,11 +310,12 @@ function createGitDetails(shared: GitShared) {
 		tree.show(rows); note.hidden = !note.childElementCount; tree.node.hidden = !note.hidden; tell();
 	};
 	const drawDetails = () => {
-		details.hidden = sash.hidden = !view.details; details.style.height = `${view.widths.details}px`;
+		details.hidden = sash.hidden = !kind && !view.details; details.style.height = `${view.widths.details}px`;
 		if (!commits.length) { details.replaceChildren(gitPart(document, 'div', 'rb-gitw-blank', 'No commits selected')); return; }
 		details.replaceChildren(...commits.slice(0, 50).map(commit => {
 			const box = gitPart(document, 'article', 'rb-gitw-detail-commit'), message = gitPart(document, 'div', 'rb-gitw-message'), [first, ...rest] = commit.message.split('\n'), meta = gitPart(document, 'div', 'rb-gitw-meta'), marks = gitPart(document, 'div', 'rb-gitw-detail-refs'), inside = gitPart(document, 'div', 'rb-gitw-inside');
 			const written = (text: string, at: number): Node[] => { if (!commit.issues) return [document.createTextNode(text)]; const nodes: Node[] = []; let place = 0; for (const part of commit.issues) { const from = Math.max(place, at), to = Math.min(place + part.text.length, at + text.length); if (to > from) nodes.push(part.url ? link(commit.message.slice(from, to), () => void shared.ask('openIssue', { url: part.url })) : document.createTextNode(commit.message.slice(from, to))); place += part.text.length; } return nodes; };
+			if (kind === 'changes') { message.append(...written(commit.message, 0)); box.append(message); return box; }
 			const title = gitPart(document, 'b'); title.append(...written(first, 0)); message.append(title); if (rest.length) message.append('\n', ...written(rest.join('\n'), first.length + 1));
 			const when = (iso: string) => ` on ${gitDay(new Date(iso))} at ${gitTime(new Date(iso))}`;
 			meta.append(`${gitShortId(commit.id)} ${commit.author} `, link(`<${commit.email}>`, () => void shared.ask('openIssue', { url: `mailto:${commit.email}` }), `Write to ${commit.author}`), when(commit.authored));
@@ -323,6 +332,8 @@ function createGitDetails(shared: GitShared) {
 	};
 	return {
 		node, historyOf: (run: (path: string, id: string) => void) => { historyOf = run; }, redraw: () => { drawFiles(); drawDetails(); },
+		// The file that the Changes tool window opens with.
+		choose(path: string) { const key = [...sides.keys()].find(item => sides.get(item)!.file.path === path); if (key) tree.select(key); }, focus: () => tree.node.focus(),
 		async show(rows: readonly { id: string }[], again = false) {
 			const now = ++ticket, ids = rows.map(row => row.id);
 			if (!again && ids.join() === commits.map(commit => commit.id).join()) return;
@@ -493,14 +504,20 @@ function createGitChangesTab(shared: GitShared, left: string, right: string | nu
 	return tab;
 }
 // History: the commits of one file.
-function createGitHistoryTab(shared: GitShared, file: string, id: string | null): GitTab {
+function createGitHistoryTab(shared: GitShared, file: string, id: string | null, inLog: (id: string) => void): GitTab {
 	const { host, actions } = shared, document = host.root.ownerDocument, number = ++gitTabNumber, node = gitPart(document, 'div', 'rb-gitw-main'), bar = gitPart(document, 'div', 'rb-gitw-tools'); let stale = true, branch: string[] | undefined = id ? undefined : ['HEAD'];
 	const diff = (row: GitRow) => void shared.ask<{ files: GitFile[]; parents: string[] }[]>('details', { ids: [row.id] }).then(([commit]) => actions.fileDiff(commit.files.find(item => item.path === file) ?? { status: 'M', path: file }, row.id), error => host.notify('error', 'The file could not be compared', error.message));
-	const table = createGitTable(shared, { id: `history-${number}`, label: `History of ${file}`, history: true, none: 'No commits of this file', select: rows => { show.disabled = rows.length !== 1; }, open: diff }), load = () => table.load({ paths: [file], branches: branch ?? (id ? [id] : ['HEAD']) });
+	const table = createGitTable(shared, { id: `history-${number}`, label: `History of ${file}`, history: true, none: 'No commits of this file', select: rows => { show.disabled = affected.disabled = log.disabled = rows.length !== 1; }, open: diff }), load = () => table.load({ paths: [file], branches: branch ?? (id ? [id] : ['HEAD']) });
 	const show = gitButton(document, 'diff', 'Show Diff', () => { const [row] = table.picked(); if (row) diff(row); }), chip = gitPart(document, 'button', 'rb-gitw-chip'); show.disabled = true; chip.type = 'button';
 	const label = () => { chip.replaceChildren(gitPart(document, 'span', 'rb-gitw-chip-name', branch ? 'Branch: ' : 'Branch'), ...branch ? [gitPart(document, 'span', 'rb-gitw-chip-value', branch[0])] : [], gitPart(document, 'span', `codicon codicon-${branch ? 'close' : 'chevron-down'}`)); };
 	chip.addEventListener('click', event => { if (branch && (event.target as HTMLElement).matches('.codicon')) { branch = undefined; label(); void load(); return; } const box = chip.getBoundingClientRect(), repo = shared.repo(); host.menu({ x: box.left, y: box.bottom + 2 }, 'Branch', ['HEAD', ...repo?.refs.local.map(item => item.name) ?? [], ...repo?.refs.remote.map(item => item.name) ?? []].map(name => ({ title: name, run: () => { branch = [name]; label(); void load(); } }))); });
-	label(); bar.append(chip, gitButton(document, 'refresh', 'Refresh', () => void load()), show, gitPart(document, 'span', 'rb-gitw-fill')); node.append(bar, table.node);
+	const affected = gitButton(document, 'list-flat', 'Show All Affected Files', () => { const [row] = table.picked(); if (row) host.affected?.({ kind: 'paths', id: row.id, path: file }); });
+	const log = gitButton(document, 'git-commit', 'Show in Git Log', () => { const [row] = table.picked(); if (row) inLog(row.id); }); affected.disabled = log.disabled = true;
+	// The rows of the original's View Options; Show Details and the diff preview are not in Rocketbrain yet (docs/desktop-03780-git-changes-window.md).
+	const flag = (title: string, name: 'historyTimestamp' | 'historyAuthor' | 'historyHash' | 'historyDate') => ({ title, checked: shared.view[name], run: () => { shared.view[name] = !shared.view[name]; shared.save(); table.redraw(); } });
+	const eye = gitButton(document, 'eye', 'View Options', button => { const box = button.getBoundingClientRect(); host.menu({ x: box.left, y: box.bottom + 2 }, 'View Options', [{ caption: 'Show' }, flag('Commit Timestamp', 'historyTimestamp'), { caption: 'Columns' }, flag('Author', 'historyAuthor'), flag('Hash', 'historyHash'), flag('Date', 'historyDate'), { title: 'GPG Signature', checked: false },
+		{ caption: 'Layout' }, { title: 'Show Details', checked: false }, { title: 'Show Diff Preview', checked: false }, { title: 'Diff Preview Location', rows: [{ title: 'Bottom', checked: false }, { title: 'Right', checked: false }] }]); });
+	label(); bar.append(chip, gitButton(document, 'refresh', 'Refresh', () => void load()), show, affected, eye, gitPart(document, 'span', 'rb-gitw-fill'), log); node.append(bar, table.node);
 	const name = file.split('/').at(-1)!, tab: GitTab = { id: `history-${number}`, node, title: () => `History: ${name}${id ? ` (${gitShortId(id)})` : ''}`, focus: () => table.node.focus(), redraw: () => table.redraw(), show() { table.redraw(); if (stale) { stale = false; void load().then(() => { if (!table.picked().length) void table.choose(0); }); } }, stale() { stale = true; if (node.isConnected) tab.show(); }, dispose: () => table.dispose() };
 	return tab;
 }
@@ -530,7 +547,7 @@ export function createGitWindow(host: GitWindowHost) {
 	const place: GitPlace = { repo: () => repo, reload: () => reload(), compare: (a, b) => open(createGitCompareTab(shared, a, b, showHistory)), changes: (left, right) => open(createGitChangesTab(shared, left, right)), show: id => void showCommit({ commit: id }), history: (file, id) => showHistory({ file, id }),
 		option: (name, ...value) => { const store = view as unknown as Record<string, unknown>; if (value.length) { store[name] = value[0]; save(); redraw(); } return store[name]; } };
 	const actions = createGitActions(host, place), shared: GitShared = { host, view, actions, repo: () => repo, ask, save, redraw };
-	const showHistory = ({ file, id }: { file: string; id: string | null }) => open(createGitHistoryTab(shared, file, id));
+	const showHistory = ({ file, id }: { file: string; id: string | null }) => open(createGitHistoryTab(shared, file, id, commit => void showCommit({ commit })));
 	const newLog = (fixed: boolean, filters?: GitFilters) => { const tab = createGitLogTab(shared, { fixed, filters, renamed: () => drawTabs(), reload: () => reload(), open: showHistory }) as GitTab & { compare(run: (a: string, b: string) => void): void }; tab.compare(place.compare); return tab; };
 	const select = (tab: GitTab | undefined) => { active = tab; if (tab && tab.node.parentElement !== node) node.replaceChildren(tab.node); if (!tab || !repo) { message.hidden = false; node.replaceChildren(message); } else tab.show(); drawTabs(); };
 	const open = (tab: GitTab) => { tabs.push(tab); select(tab); tab.focus(); };
@@ -561,6 +578,8 @@ export function createGitWindow(host: GitWindowHost) {
 	const showCommit = async ({ commit }: { root?: string; commit: string }) => { await (reading ?? (repo ? undefined : reload())); const tab = tabs[0]; select(tab); if (!await tab.go!(commit)) host.notify('warning', 'The commit is not in the log', gitShortId(commit)); else tab.focus(); };
 	return {
 		actions, repo: () => repo, reload, option: place.option,
+		// A tab of the Changes tool window.
+		details: (kind: 'changes' | 'paths') => createGitDetails(shared, kind),
 		attach(body: HTMLElement | undefined) { if (!body || node.parentElement === body) return; body.classList.add('rb-gitw-body'); body.append(node); if (repo) select(active); else void reload(); },
 		// The tabs stand in the title of the tool window, before Options and Hide.
 		header(button: HTMLButtonElement, shown: boolean) {

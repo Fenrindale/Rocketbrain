@@ -23,6 +23,10 @@ export interface GitWindowHost extends GitDialogHost {
 	openFolder(folder: string): void;
 	readState(): string | null;
 	writeState(value: string): void;
+	// Show All Affected Files: the Changes tool window with the files of a commit, the given file chosen.
+	affected?(request: { kind: 'changes' | 'paths'; id: string; path?: string }): void;
+	// Shows the Git tool window, for the rows that open a tab of it from elsewhere.
+	reveal?(): Promise<unknown>;
 }
 // What the menus need from the place that shows them.
 export interface GitPlace {
@@ -266,10 +270,17 @@ export function createGitActions(host: GitWindowHost, place: GitPlace) {
 		try { const { count } = await ask<{ count: number }>('files', { id, files, take: kind }); host.notify('info', title, count === 1 ? files[0].path : `${count} files`); } catch (error) { host.notify('error', `${title} failed`, (error as Error).message); }
 	};
 	const local = (file: GitFile, id: string) => void ask('diff', { file: { ...file, status: file.status === 'D' ? 'M' : 'C' }, left: id, local: true, title: `${file.path.split('/').at(-1)} (${gitShortId(id)}) and Local` }).catch(error => host.notify('error', 'The file could not be compared', error.message));
-	const fileMenu = (files: readonly GitFile[], at: { id: string; left?: string; single: boolean; parents?: boolean }): RecordedMenuEntry[] => {
+	// changes: the menu of the Changes tool window, which has Edit Source and Copy Revision Number (_local/qa-0351/observed.md).
+	const fileMenu = (files: readonly GitFile[], at: { id: string; left?: string; single: boolean; parents?: boolean; changes?: boolean }): RecordedMenuEntry[] => {
 		const one = files.length === 1 ? files[0] : undefined, left = at.left ?? `${at.id}^`, some = files.length > 0;
 		const row = (title: string, run: (() => void) | undefined | false, key?: string) => ({ title, run: run || undefined, ...key ? { key } : {} });
 		const diff = () => { for (const file of files.slice(0, 20)) fileDiff(file, at.id, at.left); };
+		const source = row('Edit Source', one && one.status !== 'D' && (() => void ask('openLocal', { path: one.path }).catch(error => host.notify('error', 'The file could not be opened', error.message))), 'F4');
+		if (at.changes) return [row('Show Diff', some && diff, 'Ctrl+D'), row('Show Diff in a New Tab', some && diff), row('Compare with Local', one && one.status !== 'D' && (() => local(one, at.id))), row('Compare Before with Local', one && one.status !== 'A' && (() => local({ ...one, path: one.previous ?? one.path }, left))), source,
+			row('Open Repository Version', one && one.status !== 'D' && (() => void ask('openRevision', { file: one, id: at.id }).catch(error => host.notify('error', 'The file could not be opened', error.message)))), '-',
+			row('Revert Selected Changes', some && at.single && (() => void take('revert', files, at.id, 'Revert Selected Changes'))), row('Cherry-Pick Selected Changes', some && at.single && (() => void take('pick', files, at.id, 'Cherry-Pick Selected Changes'))),
+			row('Create Patch…', undefined), row('Get from Revision', some && (() => void take('get', files, at.id, 'Get from Revision'))),
+			row('History Up to Here', one && (() => void Promise.resolve(host.reveal?.()).then(() => place.history(one.path, at.id)))), row('Copy Revision Number', () => host.copy(at.id), 'Ctrl+Alt+Shift+C')];
 		return [row('Show Diff', some && diff, 'Ctrl+D'), row('Show Diff in a New Tab', some && diff), row('Compare with Local', one && one.status !== 'D' && (() => local(one, at.id))), row('Compare Before with Local', one && one.status !== 'A' && (() => local({ ...one, path: one.previous ?? one.path }, left))),
 			row('Open Repository Version', one && one.status !== 'D' && (() => void ask('openRevision', { file: one, id: at.id }).catch(error => host.notify('error', 'The file could not be opened', error.message)))), '-',
 			row('Revert Selected Changes', some && at.single && (() => void take('revert', files, at.id, 'Revert Selected Changes'))), row('Cherry-Pick Selected Changes', some && at.single && (() => void take('pick', files, at.id, 'Cherry-Pick Selected Changes'))),

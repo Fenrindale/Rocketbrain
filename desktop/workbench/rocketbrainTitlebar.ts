@@ -568,6 +568,8 @@ const buildView = 'rocketbrain.java.buildOutput';
 const hierarchyContainer = 'workbench.view.extension.rocketbrain-hierarchy';
 const hierarchyView = 'rocketbrain.java.hierarchy';
 const gitCommitContainer = 'workbench.view.extension.rocketbrain-git-commit';
+// Show All Affected Files opens the Changes tool window (docs/desktop-03780-git-changes-window.md).
+const gitChangesContainer = 'workbench.view.extension.rocketbrain-git-changes';
 const infrastructureContainer = 'workbench.view.extension.rocketbrain-infrastructure';
 const filesContainer = 'workbench.view.extension.rocketbrain-database-files';
 const nativeFilesContainer = 'workbench.view.explorer';
@@ -615,12 +617,12 @@ const toolWindowLocations = {
 };
 const notificationsContainer = 'workbench.view.extension.rocketbrain-db-notifications';
 const layoutContainerIds = [projectContainer, databaseContainer, javaToolsContainer, mavenContainer, gradleContainer, hierarchyContainer, jsonPathContainer, moduleContainer, coverageContainer, messagesContainer, dependencyContainer, javaRunContainer,
-	javaDebugContainer, javaCoverContainer, documentationContainer, dbDocumentationContainer, todoContainer, gitLogContainer, gitCommitContainer, infrastructureContainer,
+	javaDebugContainer, javaCoverContainer, documentationContainer, dbDocumentationContainer, todoContainer, gitLogContainer, gitCommitContainer, gitChangesContainer, infrastructureContainer,
 	filesContainer, debugContainer, resultsContainer, sourceControlContainer];
 const layoutViewIds = ['outline', databaseFilesView, 'rocketbrain.bookmarks.view', 'workbench.panel.output',
 	'rocketbrain.java.runTool', 'rocketbrain.java.debugTool', 'rocketbrain.java.coverTool',
 	'rocketbrain.java.documentation', 'rocketbrain.db.documentation', 'rocketbrain.todo.view',
-	'rocketbrain.gitLog', 'rocketbrain.gitCommit', 'rocketbrain.java.findResults', buildView, 'workbench.panel.markers.view',
+	'rocketbrain.gitLog', 'rocketbrain.gitCommit', 'rocketbrain.gitChanges', 'rocketbrain.java.findResults', buildView, 'workbench.panel.markers.view',
 	servicesView, 'rocketbrain.dbServices',
 	'terminal'];
 // IntelliJ IDEA and DataGrip open these tool windows in the lower half below another one, each with its own header:
@@ -1670,6 +1672,7 @@ class RocketbrainWorkbench {
 	private runnableTestsContext: IContextKey<boolean> | undefined;
 	// DataGrip opens the Run tool window for a Database Script; the Run view stays available in the Database mode from then on.
 	private databaseRunWindowContext: IContextKey<boolean> | undefined;
+	private gitChangesContext: IContextKey<boolean> | undefined;
 	private headerRefresh = 0;
 	private readonly inlineResultSlots = new Map<number | 'legacy', {
 		webview: IOverlayWebview; targetWindow: CodeWindow; token: string;
@@ -1887,6 +1890,7 @@ class RocketbrainWorkbench {
 		this.runnableTestsContext = this.context.createKey('rocketbrain.runnableTests', false);
 		this.usedToolsContext = this.context.createKey('rocketbrain.usedTools', '');
 		this.databaseRunWindowContext = this.context.createKey('rocketbrain.databaseRunWindow', false);
+		this.gitChangesContext = this.context.createKey('rocketbrain.gitChanges.open', false);
 		this.navigationBarShowMembersContext = this.context.createKey('rocketbrain.navigationBarShowMembers', this.navigationBarShowMembers);
 		this.projectGroupTabsContext = this.context.createKey('rocketbrain.project.groupTabs', this.projectGroupTabs);
 		// Code OSS draws a webview over its part, not in the part's element, so panelFocus is false while the Database
@@ -2128,7 +2132,10 @@ class RocketbrainWorkbench {
 		const moduleTool = this.toolWindow('Module Dependencies', 'references', moduleContainer, Parts.AUXILIARYBAR_PART, 'container');
 		const coverageTool = this.toolWindow('Coverage', 'workspace-trusted', coverageContainer, Parts.AUXILIARYBAR_PART, 'container');
 		const javaTool = (label: string) => this.javaToolActions.find(action => action.label === label)!, structureTool = javaTool('Structure'), gitTool = javaTool('Version Control');
+		// IntelliJ IDEA puts the Changes button below Commit while the window has a tab; DataGrip shows the window without a button.
+		const changesTool = this.toolWindow('Changes', 'diff', gitChangesContainer, Parts.SIDEBAR_PART, 'container');
 		this.javaSupplementaryActions = [
+			changesTool,
 			notificationsTool,
 			hierarchyTool,
 			jsonPathTool,
@@ -2167,7 +2174,7 @@ class RocketbrainWorkbench {
 			...this.databaseSupplementaryActions.filter(action => action !== infrastructure && action !== bookmarksTool &&
 				action !== structureTool && action !== gitTool && action !== hierarchyTool && action !== coverageTool)];
 		this.javaTools = this.group('Java tool windows', 'rb-workbench-tool-group');
-		this.javaTools.append(...[javaTool('Commit'), javaTool('Project'), structureTool, bookmarksTool]
+		this.javaTools.append(...[javaTool('Commit'), changesTool, javaTool('Project'), structureTool, bookmarksTool]
 			.map(action => this.button(action)));
 		this.javaRightTools = this.group('Java right tool windows', 'rb-workbench-tool-rail rb-workbench-right-tools');
 		this.javaRightTools.tabIndex = -1;
@@ -2857,7 +2864,11 @@ class RocketbrainWorkbench {
 			// A selection that ends at the start of a line leaves that line out; without a selection the caret's line is taken.
 			lines: () => { const control = this.editors.activeTextEditorControl as ICodeEditor | undefined, model = typeof control?.getModel === 'function' ? control.getModel() : undefined, at = control?.getSelection?.(); if (!at || !model || typeof model.getValue !== 'function') return undefined; const end = at.endLineNumber > at.startLineNumber && at.endColumn === 1 ? at.endLineNumber - 1 : at.endLineNumber; return { start: at.startLineNumber - 1, end, text: model.getValue() }; },
 			pane: () => (this.views.getActiveViewPaneContainerWithId?.(gitLogContainer) as unknown as { panes?: readonly { element?: HTMLElement }[] } | null)?.panes?.[0]?.element,
-			commitPane: () => (this.views.getActiveViewPaneContainerWithId?.(gitCommitContainer)?.getView?.('rocketbrain.gitCommit') as unknown as { element?: HTMLElement } | undefined)?.element });
+			commitPane: () => (this.views.getActiveViewPaneContainerWithId?.(gitCommitContainer)?.getView?.('rocketbrain.gitCommit') as unknown as { element?: HTMLElement } | undefined)?.element,
+			changesPane: () => viewIn(gitChangesContainer, 'rocketbrain.gitChanges'),
+			showChanges: async () => { if (this.currentMode() === 'java') await showSideTool('Changes'); else { await this.views.openViewContainer(gitChangesContainer, true); this.updateToolWindowHeaders(); } },
+			hideChanges: () => { if (this.currentMode() === 'java') hideSideTool('Changes'); else if (this.views.isViewContainerVisible(gitChangesContainer)) this.hideToolWindow(gitChangesContainer, 'container'); },
+			changesOpen: open => { this.gitChangesContext?.set(open); this.updateToolButtons(); } });
 		this.disposables.add(this.git);
 		this.finding = connectFind({ ...shared, dialogs: this.fileActionsHost(), changed: () => this.updateToolWindowHeaders(), hide: () => this.hideToolWindow(findContainer, 'container'), button: () => this.javaToolActions.find(action => action.label === 'Find')?.button,
 			pane: () => (this.views.getActiveViewPaneContainerWithId?.(findContainer)?.getView?.('rocketbrain.java.findResults') as unknown as { element?: HTMLElement } | undefined)?.element });
@@ -11027,6 +11038,7 @@ class RocketbrainWorkbench {
 		this.moveContainer(gradleContainer, ViewContainerLocation.AuxiliaryBar);
 		for (const container of [hierarchyContainer, jsonPathContainer, moduleContainer, coverageContainer]) this.moveContainer(container, ViewContainerLocation.AuxiliaryBar);
 		this.moveContainer(gitCommitContainer, ViewContainerLocation.Sidebar);
+		this.moveContainer(gitChangesContainer, ViewContainerLocation.Sidebar);
 		for (const container of [...Object.values(runContainers), messagesContainer, dependencyContainer]) this.moveContainer(container, ViewContainerLocation.Panel);
 		this.moveContainer(gitLogContainer, ViewContainerLocation.Panel);
 		this.moveContainer(debugContainer, ViewContainerLocation.Panel);
@@ -18073,7 +18085,7 @@ class RocketbrainWorkbench {
 				{ run: id => this.commands.executeCommand(id), mode: this.currentMode(), ...this.inspecting ? { extra: this.inspecting.extra } : {} });
 			updateTodoHeader(button, part === Parts.PANEL_PART && target?.id === todoContainer, this.context.getContextKeyValue('rocketbrain.todo.tab'),
 				(id, ...args) => this.commands.executeCommand(id, ...args));
-			this.git?.update(button, target?.id === gitLogContainer); this.git?.updateCommit(button, target?.id === gitCommitContainer);
+			this.git?.update(button, target?.id === gitLogContainer); this.git?.updateCommit(button, target?.id === gitCommitContainer); this.git?.updateChanges(button, target?.id === gitChangesContainer);
 			this.finding?.update(button, part === Parts.PANEL_PART && target?.label === 'Find');
 			this.building?.update(button, part === Parts.PANEL_PART && target?.label === 'Build');
 			this.services?.update(button, target?.id === servicesView);

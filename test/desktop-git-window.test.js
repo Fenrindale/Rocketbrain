@@ -351,6 +351,62 @@ test('Git ▸ Current File ▸ Show Diff compares the file with HEAD, and Show H
   assert.deepEqual(await texts('.rb-gitw-main .rb-gitw-chip'), ['Branch: HEAD']);
 });
 
+test('a History tab has Show All Affected Files, View Options and Show in Git Log, and the Changes tool window shows the files of a commit', { skip: runtime.skip, timeout: 150000 }, async t => {
+  const item = await project(t), { page, texts, calls, until, menu, entry } = await open(t, item);
+  const marks = () => page.$$eval('.rb-tool-window-context-menu [role=menuitemcheckbox]', list => list.map(node => node.getAttribute('aria-checked')));
+  const [id] = item.git('log', '-1', '--format=%H', '--', 'src/App.java').split('\n');
+  await page.evaluate("window.shown.showHistory({ file: 'src/App.java', id: null })");
+  await until(() => document.querySelector('.rb-gitw-main .rb-gitw-commit[aria-selected=true]'));
+  // IntelliJ IDEA 2026.3 (_local/qa-0351/observed.md): Branch, Refresh, Show Diff, Show All Affected Files, View Options; Show in Git Log at the right.
+  assert.deepEqual(await page.$$eval('.rb-gitw-main > .rb-gitw-tools > button[aria-label]', list => list.map(node => node.getAttribute('aria-label'))), ['Refresh', 'Show Diff', 'Show All Affected Files', 'View Options', 'Show in Git Log']);
+  await page.click('.rb-gitw-main [aria-label="View Options"]');
+  assert.deepEqual([await texts('.rb-tool-window-context-menu .rb-tool-window-context-caption'), await menu(), await marks()],
+    [['Show', 'Columns', 'Layout'], ['Commit Timestamp', 'Author', 'Hash', 'Date', '-GPG Signature', '-Show Details', '-Show Diff Preview', 'Diff Preview Location'], ['false', 'true', 'false', 'true', 'false', 'false', 'false', 'false', 'false']]);
+  await entry('Hash').click(); await page.keyboard.press('Escape');
+  await page.click('.rb-gitw-main [aria-label="View Options"]'); await entry('Author').click(); await page.keyboard.press('Escape');
+  await until(() => !document.querySelector('.rb-gitw-main .rb-gitw-commit .rb-gitw-author'));
+  assert.deepEqual(await page.$$eval('.rb-gitw-main .rb-gitw-commit[aria-selected=true] > span', list => list.map(node => node.className)), ['rb-gitw-hash', 'rb-gitw-date', 'rb-gitw-subject']);
+  assert.deepEqual(JSON.parse(await page.evaluate('window.stored')).historyHash, true, 'the choice is kept with the window');
+  await page.click('.rb-gitw-main [aria-label="Show All Affected Files"]');
+  assert.deepEqual(calls.filter(call => call[0] === 'affected'), [['affected', { kind: 'paths', id, path: 'src/App.java' }]]);
+  await page.click('.rb-gitw-main [aria-label="Show in Git Log"]');
+  await until(() => document.querySelector('.rb-gitw-tabs [role=tab][aria-selected=true]')?.textContent === 'Log');
+  await until(id => document.querySelector('.rb-gitw-table .rb-gitw-commit[aria-selected=true] .rb-gitw-title')?.textContent === 'First files', id);
+  // The Changes tool window takes the place of the Git window here: one tab, the files of the commit with the history's file chosen.
+  await page.evaluate(() => {
+    const title = document.querySelector('.rb-tool-header-options'), body = document.querySelector('.pane-body');
+    window.shown.header(title, false); for (const child of [...body.children]) child.remove();
+    window.changes = gitw.createGitChangesWindow({ root: document.querySelector('.monaco-workbench'), make: kind => window.shown.details(kind), history: (file, id) => void window.outside('history', file, id),
+      show: () => window.outside('showChanges'), hide: () => void window.outside('hideChanges'), opened: open => void window.outside('opened', open) });
+    window.changes.header(title, true); window.changes.attach(body);
+  });
+  await page.evaluate(request => window.changes.open(request), { kind: 'paths', id, path: 'src/App.java' });
+  assert.deepEqual(await texts('.rb-gitw-tabs [role=tab]'), [`Paths Affected by Commit ${id.slice(0, 8)}`]);
+  assert.deepEqual(await page.$$eval('.rb-gitch .rb-gitw-tools > button', list => list.filter(node => !node.hidden).map(node => node.getAttribute('aria-label'))), ['Show Diff', 'Revert Selected Changes', 'History Up to Here', 'Group By', 'Expand All', 'Collapse All']);
+  assert.equal(await page.$eval('.rb-gitch .rb-gitw-row[aria-selected=true]', node => node.dataset.key), 'file:src/App.java');
+  assert.equal(await page.evaluate(() => document.activeElement?.closest('.rb-gitch .rb-gitw-tree') !== null), true, 'the tree takes the focus');
+  assert.deepEqual([await texts('.rb-gitch .rb-gitw-message b'), (await texts('.rb-gitch .rb-gitw-meta'))[0].startsWith(id.slice(0, 8))], [['First files'], true]);
+  assert.deepEqual(calls.filter(call => ['showChanges', 'opened'].includes(call[0])), [['opened', true], ['showChanges']]);
+  // Group By and the file menu of the Changes tool window.
+  await page.click('.rb-gitch [aria-label="Group By"]');
+  assert.deepEqual([await texts('.rb-tool-window-context-menu .rb-tool-window-context-caption'), await menu()], [['Group By'], ['Directory', 'Module']]);
+  await page.keyboard.press('Escape');
+  await page.click('.rb-gitch .rb-gitw-row[aria-selected=true]', { button: 'right' });
+  assert.deepEqual(await menu(), ['Show Diff', 'Show Diff in a New Tab', 'Compare with Local', '-Compare Before with Local', 'Edit Source', 'Open Repository Version', 'Revert Selected Changes', 'Cherry-Pick Selected Changes',
+    '-Create Patch…', 'Get from Revision', 'History Up to Here', 'Copy Revision Number']);
+  await entry('History Up to Here').click();
+  for (let tries = 0; tries < 40 && !calls.some(call => call[0] === 'reveal'); tries++) await page.waitForTimeout(100);
+  assert.deepEqual(calls.filter(call => call[0] === 'reveal'), [['reveal']]);
+  // Another one takes the place of the tab; from History for Selection the message stands alone.
+  await page.evaluate(request => window.changes.open(request), { kind: 'changes', id, path: 'web/index.html' });
+  assert.deepEqual(await texts('.rb-gitw-tabs [role=tab]'), [`Changes in ${id.slice(0, 8)}`]);
+  assert.deepEqual([await texts('.rb-gitch .rb-gitw-message'), await page.$$eval('.rb-gitch .rb-gitw-meta, .rb-gitch .rb-gitw-message b', list => list.length)], [['First files'], 0]);
+  assert.equal(await page.$eval('.rb-gitch .rb-gitw-row[aria-selected=true]', node => node.dataset.key), 'file:web/index.html');
+  // Closing the tab hides the window, whose button goes away.
+  await page.click('.rb-gitw-tabs .rb-terminal-tab-close');
+  assert.deepEqual([await texts('.rb-gitw-tabs [role=tab]'), calls.filter(call => ['hideChanges', 'opened'].includes(call[0])).slice(-2)], [[], [['opened', false], ['hideChanges']]]);
+});
+
 test('Compare with Revision… and Compare with Branch or Tag… compare the file with what their popups choose', { skip: runtime.skip, timeout: 120000 }, async t => {
   const item = await project(t), { page, texts, calls, until } = await open(t, item);
   const diffs = () => calls.filter(call => call[0] === 'vscode.diff');

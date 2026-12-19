@@ -9012,6 +9012,9 @@
 /* Changed files and details. */
 .monaco-workbench.rb-workbench .rb-gitw-right { flex: none; display: flex; flex-direction: column; min-width: 0; }
 .monaco-workbench.rb-workbench .rb-gitw-files { position: relative; flex: 1 1 0; display: flex; flex-direction: column; min-height: 0; }
+/* The Changes tool window (docs/desktop-03780-git-changes-window.md): the files fill it, a message alone is in the usual font. */
+.monaco-workbench.rb-workbench .rb-gitch > .rb-gitw-right { flex: 1 1 auto; }
+.monaco-workbench.rb-workbench .rb-gitw-changes .rb-gitw-message { font: inherit; line-height: 18px; }
 .monaco-workbench.rb-workbench .rb-gitw-details { position: relative; flex: none; box-sizing: border-box; max-height: 50%; overflow: auto; padding: 14px; outline: none; user-select: text; }
 .monaco-workbench.rb-workbench .rb-gitw-detail-commit + .rb-gitw-detail-commit { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--vscode-panel-border, var(--rb-border)); }
 .monaco-workbench.rb-workbench .rb-gitw-message { white-space: pre-wrap; overflow-wrap: anywhere; font: 13px/20px var(--vscode-editor-font-family, Consolas, monospace); }

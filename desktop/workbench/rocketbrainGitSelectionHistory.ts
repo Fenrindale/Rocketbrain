@@ -22,6 +22,8 @@ export interface GitSelectionRequest {
 	compareLocal(row: GitSelectionRow): void;
 	copy(row: GitSelectionRow): void;
 	showInLog(row: GitSelectionRow): void;
+	/** Show All Affected Files: the files of the commit in the Changes tool window. */
+	affected(row: GitSelectionRow): void;
 }
 
 // What was chosen stays while the IDE runs.
@@ -109,7 +111,7 @@ export async function showGitSelectionHistory(host: LocalHistoryHost, request: G
 	list.addEventListener('contextmenu', event => {
 		event.preventDefault(); const row = commit(rows[indexAt(event)]); if (indexAt(event) < 0) return;
 		dialogs.menu({ x: event.clientX, y: event.clientY }, 'History for Selection', [{ title: 'Compare', key: 'Ctrl+D', ...(row ? { run: () => request.compare(row) } : {}) }, { title: 'Compare with Local', ...(row ? { run: () => request.compareLocal(row) } : {}) },
-			{ title: 'Show All Affected Files', key: 'Alt+Shift+A' }, { title: 'Copy Revision Number', key: 'Ctrl+Alt+Shift+C', ...(row ? { run: () => request.copy(row) } : {}) }, { title: 'Show in Git Log', ...(row ? { run: () => request.showInLog(row) } : {}) }]);
+			{ title: 'Show All Affected Files', key: 'Alt+Shift+A', ...(row ? { run: () => request.affected(row) } : {}) }, { title: 'Copy Revision Number', key: 'Ctrl+Alt+Shift+C', ...(row ? { run: () => request.copy(row) } : {}) }, { title: 'Show in Git Log', ...(row ? { run: () => request.showInLog(row) } : {}) }]);
 	});
 	list.addEventListener('keydown', event => {
 		const page = Math.max(1, Math.floor(list.clientHeight / 25) - 1), to = { ArrowDown: lead + 1, ArrowUp: lead - 1, PageDown: lead + page, PageUp: lead - page, Home: 0, End: rows.length - 1 }[event.key];
@@ -130,6 +132,7 @@ export async function showGitSelectionHistory(host: LocalHistoryHost, request: G
 		else if (key === 'f7') diff.step(event.shiftKey ? -1 : 1);
 		else if (key === 'd' && event.ctrlKey && !event.shiftKey && !event.altKey && !inEditor) compare();
 		else if (key === 'c' && event.ctrlKey && event.altKey && event.shiftKey && !inEditor) copy();
+		else if (key === 'a' && event.altKey && event.shiftKey && !event.ctrlKey && !inEditor) { const row = commit(rows[lead]); if (row) request.affected(row); }
 		else return;
 		event.preventDefault(); event.stopPropagation();
 	});

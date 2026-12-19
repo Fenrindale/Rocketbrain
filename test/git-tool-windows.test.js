@@ -44,7 +44,7 @@ test('Commit… opens the Commit view and gives the window its message; Refresh 
     commands: { registerCommand: (id, callback) => { commands.set(id, callback); return { dispose: () => commands.delete(id) }; }, executeCommand: async (...args) => { ran.push(args); } } };
   let told = 0;
   const api = registerGitToolWindows({}, vscode, { onMappingsChanged: () => { told++; } });
-  assert.deepEqual(trees, [['rocketbrain.gitCommit', []]], 'the view holds nothing of its own');
+  assert.deepEqual(trees, [['rocketbrain.gitCommit', []], ['rocketbrain.gitChanges', []]], 'the views hold nothing of their own');
   await commands.get('rocketbrain.vcs.commit.show')();
   await commands.get('rocketbrain.vcs.commit.show')({ message: 'Undone commit' });
   await commands.get('rocketbrain.vcs.commit.refresh')();

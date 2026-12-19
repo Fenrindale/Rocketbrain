@@ -42,7 +42,7 @@ async function open(t) {
     };
     const ask = name => row => told.asked.push([name, row.id.slice(0, 2)]);
     window.done = made.showGitSelectionHistory(host, { rows: given, date: time => new Date(time).toISOString().slice(0, 10), place: async (commit, file, text, near) => { told.places.push([commit.slice(0, 2), file, text, near]); return 7; },
-      compare: ask('compare'), compareLocal: ask('local'), copy: ask('copy'), showInLog: ask('log') });
+      compare: ask('compare'), compareLocal: ask('local'), copy: ask('copy'), showInLog: ask('log'), affected: ask('affected') });
   }, rows);
   t.after(() => assert.deepEqual(failures, []));
   const until = async (read, wanted) => { let last; for (let turn = 0; turn < 150; turn++) { last = await read(); try { assert.deepEqual(last, wanted); return; } catch { await new Promise(resolve => setTimeout(resolve, 30)); } } assert.deepEqual(last, wanted); };
@@ -79,14 +79,15 @@ test('History for Selection: the rows, Changes only, the sides and the row menu'
 
   // The row menu of a commit; of the editor's row every entry is off.
   await page.locator('.rb-gsh-row').nth(2).click({ button: 'right' });
-  assert.deepEqual(await menu(), ['Compare', 'Compare with Local', 'Show All Affected Files (off)', 'Copy Revision Number', 'Show in Git Log']);
+  assert.deepEqual(await menu(), ['Compare', 'Compare with Local', 'Show All Affected Files', 'Copy Revision Number', 'Show in Git Log']);
   await page.getByRole('menu').first().locator('[role^=menuitem]', { hasText: 'Compare with Local' }).click();
+  await page.locator('.rb-gsh-row').nth(2).click({ button: 'right' }); await page.getByRole('menu').first().locator('[role^=menuitem]', { hasText: 'Show All Affected Files' }).click();
   await page.locator('.rb-gsh-row').nth(2).click({ button: 'right' }); await page.getByRole('menu').first().locator('[role^=menuitem]', { hasText: 'Show in Git Log' }).click();
   await page.locator('.rb-gsh-row').nth(0).click({ button: 'right' });
   assert.deepEqual(await menu(), ['Compare (off)', 'Compare with Local (off)', 'Show All Affected Files (off)', 'Copy Revision Number (off)', 'Show in Git Log (off)']);
   await page.keyboard.press('Escape'); await until(() => page.getByRole('menu').count(), 0);
-  await page.locator('.rb-gsh-row').nth(2).click(); await page.keyboard.press('Control+d'); await page.keyboard.press('F7'); await page.keyboard.press('Shift+F7');
-  assert.deepEqual([await told('asked'), await told('steps')], [[['local', '22'], ['log', '22'], ['compare', '22']], [1, -1]]);
+  await page.locator('.rb-gsh-row').nth(2).click(); await page.keyboard.press('Control+d'); await page.keyboard.press('F7'); await page.keyboard.press('Shift+F7'); await page.keyboard.press('Alt+Shift+A');
+  assert.deepEqual([await told('asked'), await told('steps')], [[['local', '22'], ['affected', '22'], ['log', '22'], ['compare', '22'], ['affected', '22']], [1, -1]]);
   // The gear has the settings of a difference, Align Changes without its mark.
   await button('Settings').click(); assert.deepEqual((await menu()).slice(0, 2), ['Align Changes In Side-by-Side Diff (off)', 'Synchronize Scrolling (off)']);
   assert.equal(await page.getByRole('menuitemcheckbox', { name: 'Align Changes In Side-by-Side Diff' }).getAttribute('aria-checked'), 'false');

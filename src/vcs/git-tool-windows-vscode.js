@@ -1,14 +1,15 @@
 'use strict';
 
-// The Commit tool window. The workbench draws it over this view, which holds nothing (desktop/workbench/rocketbrainGitBranches.ts);
-// the Git tool window with the log is in git-window-vscode.js.
+// The Commit and Changes tool windows. The workbench draws them over these views, which hold nothing
+// (desktop/workbench/rocketbrainGitBranches.ts and rocketbrainGitChanges.ts); the Git tool window with the log is in git-window-vscode.js.
 const VIEW = 'rocketbrain.gitCommit';
+const CHANGES_VIEW = 'rocketbrain.gitChanges';
 const COMMANDS = Object.freeze({ showCommit: 'rocketbrain.vcs.commit.show', refreshCommit: 'rocketbrain.vcs.commit.refresh' });
 
 // onMappingsChanged: the Git tool window reads the folders of Directory Mappings again.
 function registerGitToolWindows(context, vscode, { onMappingsChanged = () => {} } = {}) {
   const subscriptions = [];
-  if (vscode.window.registerTreeDataProvider) subscriptions.push(vscode.window.registerTreeDataProvider(VIEW, { getTreeItem: item => item, getChildren: () => [] }));
+  if (vscode.window.registerTreeDataProvider) for (const view of [VIEW, CHANGES_VIEW]) subscriptions.push(vscode.window.registerTreeDataProvider(view, { getTreeItem: item => item, getChildren: () => [] }));
   // Commit… checks every change. A message becomes the draft: Undo Commit, Fixup and Squash Into of the Git window.
   subscriptions.push(vscode.commands.registerCommand(COMMANDS.showCommit, async ({ message } = {}) => {
     await vscode.commands.executeCommand(VIEW + '.focus');
@@ -19,4 +20,4 @@ function registerGitToolWindows(context, vscode, { onMappingsChanged = () => {} 
   return { VIEW, COMMANDS, dispose() { for (const item of subscriptions) item.dispose(); } };
 }
 
-module.exports = { VIEW, COMMANDS, registerGitToolWindows };
+module.exports = { VIEW, CHANGES_VIEW, COMMANDS, registerGitToolWindows };

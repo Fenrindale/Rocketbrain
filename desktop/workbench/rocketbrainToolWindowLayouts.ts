@@ -97,6 +97,8 @@ const versionControl: RecordedMenus = {
 // The Commit tool window has the same menus in IntelliJ IDEA and DataGrip (_local/qa-0351/observed.md). A row that starts with #
 // is the caption of the rows below it.
 const commitMenus = recorded([['Show on Double-Click', ['Diff', 'Source']], ['Configure Local Changes', ['#Display as', 'Staging Area', 'Changelists']], '-', 'Speed Search', '-'], undefined, true);
+// The Changes tool window of Show All Affected Files, the same in both (docs/desktop-03780-git-changes-window.md).
+const changesMenus = recorded(['Speed Search', '-', 'Close All', '-']);
 // Run and Debug: a tab for each program.
 const runTabRows: ToolWindowMenuRow[] = ['Close Tab', 'Close All Tabs', 'Close Other Tabs', '-', 'Pin Tab', '-', 'Select Next Tab', 'Select Previous Tab', '-'];
 const debugRows: ToolWindowMenuRow[] = ['Customize Toolbar…', 'Add Actions…', '-', 'Speed Search', '-'];
@@ -118,7 +120,7 @@ const toolWindowMenus: Record<'java' | 'database', Record<string, RecordedMenus>
 				'Split Down', '-', 'Select Next Tab', 'Select Previous Tab'],
 			options: [['Terminal Engine', ['Reworked', 'Classic']], 'Settings', '-', 'Close All', ...shared, '-', 'Hide'],
 		},
-		'Version Control': versionControl, Commit: commitMenus,
+		'Version Control': versionControl, Commit: commitMenus, Changes: changesMenus,
 		Run: runMenus, Debug: debugMenus, Cover: runMenus,
 		Services: recorded(treeRows('Navigate with Single Click', 'Always Select Opened Element', 'Always Select Active Service',
 			'Show Services Tree', 'Configure Services Tool Window', 'Double Click to Run Configuration'), undefined, true),
@@ -141,6 +143,7 @@ const toolWindowMenus: Record<'java' | 'database', Record<string, RecordedMenus>
 		'Version Control': versionControl, Commit: commitMenus,
 		Debug: debugMenus,
 		// The header of Database Output has no menu; its Options button ends with Hide and Help.
+		Changes: changesMenus,
 		'Database Output': { header: [], options: ['Close All', 'Group Tabs', ...shared, '-', 'Hide', '-', 'Help'] },
 	},
 };
@@ -182,7 +185,7 @@ const toolWindowMenuCommands: Record<string, Record<string, string>> = {
 		'Show List of Tabs': 'rocketbrain.desktop.gitTab.list' },
 	Services: { 'Navigate with Single Click': `${servicesOptionPrefix}single`, 'Always Select Opened Element': `${servicesOptionPrefix}opened`, 'Always Select Active Service': `${servicesOptionPrefix}active`,
 		'Show Services Tree': `${servicesOptionPrefix}tree`, 'Configure Services Tool Window': `${servicesOptionPrefix}configure`, 'Double Click to Run Configuration': `${servicesOptionPrefix}twice` },
-	Run: runTabCommands('run'), Debug: runTabCommands('debug'), Cover: runTabCommands('cover'), Coverage: { 'Close All': 'rocketbrain.desktop.coverage.close' }, Hierarchy: { 'Close All': 'rocketbrain.desktop.hierarchy.closeAll' },
+	Run: runTabCommands('run'), Debug: runTabCommands('debug'), Cover: runTabCommands('cover'), Coverage: { 'Close All': 'rocketbrain.desktop.coverage.close' }, Hierarchy: { 'Close All': 'rocketbrain.desktop.hierarchy.closeAll' }, Changes: { 'Close All': 'rocketbrain.desktop.gitChanges.closeAll' },
 	'Evaluate JSONPath': { 'Close All': 'rocketbrain.desktop.jsonPath.closeAll' }, Messages: { 'Close All': 'rocketbrain.desktop.messages.closeAll' },
 	'Dependency Viewer': { 'Close All': 'rocketbrain.desktop.dependencies.closeAll' }, 'Module Dependencies': { 'Close All': 'rocketbrain.desktop.dependencies.closeModules' },
 	'Database Output': { 'Close All': 'rocketbrain.results.closeAllTabs', 'Group Tabs': 'rocketbrain.results.toggleGroupTabs' },
@@ -563,7 +566,7 @@ export function showRecordedMenu(root: HTMLElement, point: { x: number; y: numbe
 // the left bar below Structure once opened, and TODO the top of the lower left group (orig-idea/todo-toolwindow-hidden-0281.png).
 export const toolWindowsShownOnUse: readonly string[] = ['Run', 'Debug', 'Build', 'Find', 'Documentation', 'Bookmarks', 'TODO', 'Hierarchy', 'Cover', 'Coverage', 'Evaluate JSONPath', 'Messages', 'Dependency Viewer', 'Module Dependencies'];
 const toolWindowProjectKeys: Readonly<Record<string, string>> = {
-	Commit: 'gitOpenRepositoryCount', Maven: 'rocketbrain.mavenProject', Gradle: 'rocketbrain.gradleProject',
+	Commit: 'gitOpenRepositoryCount', Changes: 'rocketbrain.gitChanges.open', Maven: 'rocketbrain.mavenProject', Gradle: 'rocketbrain.gradleProject',
 };
 export const toolWindowBarStateKeys = new Set(Object.values(toolWindowProjectKeys));
 export const usedToolWindowsStorageKey = 'rocketbrain.workbench.usedToolWindows.v1';

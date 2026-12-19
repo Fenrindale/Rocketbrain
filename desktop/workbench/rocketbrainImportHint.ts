@@ -39,7 +39,8 @@ export interface ImportHintHost {
 export interface ImportHintItem { line: number; character: number; end: number; name: string; candidates: string[] }
 interface ImportHintShown { item: ImportHintItem; uri: string; box: HTMLElement }
 
-export const importPopupsCommand = 'rocketbrain.desktop.editor.importPopups', importPopupsKey = 'rocketbrain.view.importPopups';
+export const importPopupsCommand = 'rocketbrain.desktop.editor.importPopups';
+export const importPopupsKey = 'rocketbrain.view.importPopups';
 
 /** The name that gets the hint: one on the caret line, else the nearest that has only one class to import, else the nearest. */
 export function importHintChoice(items: readonly ImportHintItem[], caret: { line: number; character: number }, skipped: (item: ImportHintItem) => boolean = () => false): ImportHintItem | undefined {

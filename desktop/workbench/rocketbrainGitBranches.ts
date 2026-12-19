@@ -3,6 +3,7 @@ import { CommandsRegistry } from '../../platform/commands/common/commands.js';
 import { IFileDialogService } from '../../platform/dialogs/common/dialogs.js';
 import type { ServicesAccessor } from '../../platform/instantiation/common/instantiation.js';
 import { createGitTree, gitButton, gitCount, gitFileRows, gitPart, gitRollbackCount, gitStatusColor } from './rocketbrainGitDialogs.js';
+import { createGitChangesWindow } from './rocketbrainGitChanges.js';
 import type { GitFile, GitTreeRow } from './rocketbrainGitDialogs.js';
 import type { GitLink, GitMark, GitWindowHost } from './rocketbrainGitMenus.js';
 import type { GitSelectionRequest, GitSelectionRow } from './rocketbrainGitSelectionHistory.js';
@@ -520,6 +521,8 @@ interface GitWorkbench {
 	pane(): HTMLElement | undefined;
 	// The view of the Commit tool window.
 	commitPane(): HTMLElement | undefined;
+	// The Changes tool window: its view, and the button that stands on the bar while it has a tab.
+	changesPane(): HTMLElement | undefined; showChanges(): Promise<unknown>; hideChanges(): void; changesOpen(open: boolean): void;
 	widget(): HTMLElement;
 	// The file of the active editor, when it is on the disk.
 	file(): string | undefined;
@@ -537,10 +540,14 @@ export function connectGit(workbench: GitWorkbench) {
 		notify: (kind, title, text, links: GitLink[] = []) => workbench.prompt(kind === 'info' ? 1 : kind === 'warning' ? 2 : 3, text ? `${title}\n${text}` : title, links.map(link => ({ label: link.title, run: link.run }))),
 		pickFile: file => workbench.run<string>('rocketbrain.desktop.pickPath', { file }).then(value => value ?? undefined), pickFolder: folder => workbench.run<string>('rocketbrain.desktop.pickPath', { folder }).then(value => value ?? undefined),
 		openFolder: folder => void workbench.run('rocketbrain.desktop.openFolder', folder),
-		readState: () => workbench.read(gitWindowStorageKey), writeState: value => workbench.write(gitWindowStorageKey, value) };
+		readState: () => workbench.read(gitWindowStorageKey), writeState: value => workbench.write(gitWindowStorageKey, value),
+		affected: request => void changes().open(request), reveal: () => focus() };
 	// Made when something of Git is asked for first.
 	let made: ReturnType<typeof createGitWindow> | undefined; const window = () => made ??= createGitWindow(host); let closePopup: (() => void) | undefined;
 	let committing: ReturnType<typeof createGitCommitWindow> | undefined; const commitWindow = () => committing ??= createGitCommitWindow(host, window());
+	let changing: ReturnType<typeof createGitChangesWindow> | undefined;
+	const changes = () => changing ??= createGitChangesWindow({ root: workbench.root, make: kind => window().details(kind), history: (file, id) => void focus().then(() => window().showHistory({ file, id })),
+		show: () => workbench.showChanges(), hide: () => workbench.hideChanges(), opened: open => workbench.changesOpen(open) });
 	const showCommit = async (request: GitCommitOpen) => { await workbench.run('rocketbrain.gitCommit.focus'); await commitWindow().open(request); };
 	const branches = async () => { if (closePopup) { const close = closePopup; closePopup = undefined; if (workbench.root.querySelector('.rb-gitb')) { close(); return; } } closePopup = await showGitBranches(host, window(), workbench.widget(), () => void workbench.run('rocketbrain.vcs.commit.show')); };
 	const focus = () => workbench.run('rocketbrain.gitLog.focus');
@@ -567,7 +574,9 @@ export function connectGit(workbench: GitWorkbench) {
 			try { rows = await ask<GitSelectionRow[]>('selectionHistory', { path: file, ...lines }); } catch (failure) { host.notify('error', 'The history could not be read', (failure as Error).message); return; }
 			const request: GitSelectionRequest = { rows, date: gitRevisionTime, place: (id, path, text, near) => ask<number>('selectionPlace', { id, path, text, near }),
 				compare: row => actions.fileDiff({ status: row.parent ? 'M' : 'A', path: row.path }, row.id), compareLocal: row => actions.local({ status: 'M', path: row.path }, row.id),
-				copy: row => host.copy(row.id), showInLog: row => void focus().then(() => window().showCommit({ commit: row.id })) };
+				copy: row => host.copy(row.id), showInLog: row => void focus().then(() => window().showCommit({ commit: row.id })),
+				// The main window takes the focus back from History for Selection, which stays open.
+				affected: row => { workbench.root.ownerDocument.defaultView?.focus(); void changes().open({ kind: 'changes', id: row.id, path: row.path }); } };
 			void workbench.run('rocketbrain.desktop.gitSelectionHistory', request);
 		},
 		commitWindow: argument => showCommit({ all: true, ...argument && typeof argument === 'object' && typeof (argument as { message?: unknown }).message === 'string' ? { message: (argument as { message: string }).message } : {} }),
@@ -591,7 +600,7 @@ export function connectGit(workbench: GitWorkbench) {
 			return (await dialogs.showOpenDialog({ title: 'Location', canSelectFolders: true, canSelectFiles: false, canSelectMany: false, defaultUri: folder ? URI.file(folder) : undefined }))?.[0]?.fsPath;
 		}), ...(['next', 'previous', 'list', 'close', 'closeAll', 'closeOthers'] as const).map(name => CommandsRegistry.registerCommand(`rocketbrain.desktop.gitTab.${name}`, () => made?.tab(name))),
 		...(['diff', 'source'] as const).map(name => CommandsRegistry.registerCommand(`rocketbrain.desktop.gitCommit.${name}`, () => commitWindow().doubleClick(name))),
-		CommandsRegistry.registerCommand('rocketbrain.desktop.gitCommit.changelists', () => undefined)];
+		CommandsRegistry.registerCommand('rocketbrain.desktop.gitCommit.changelists', () => undefined), CommandsRegistry.registerCommand('rocketbrain.desktop.gitChanges.closeAll', () => changing?.closeAll())];
 	return {
 		branches,
 		// Runs whenever the tool window headers are drawn.
@@ -599,7 +608,8 @@ export function connectGit(workbench: GitWorkbench) {
 		// The marks of the Commit tool window's Options menu.
 		commitOption: (name: string) => commitWindow().option(name),
 		updateCommit(button: HTMLButtonElement, shown: boolean) { if (!committing && !shown) return; commitWindow().header(button, shown); if (shown) commitWindow().attach(workbench.commitPane()?.querySelector<HTMLElement>(':scope > .pane-body') ?? undefined); },
-		dispose() { for (const command of commands) command.dispose(); closePopup?.(); committing?.dispose(); made?.dispose(); },
+		updateChanges(button: HTMLButtonElement, shown: boolean) { if (!changing && !shown) return; changes().header(button, shown); if (shown) changes().attach(workbench.changesPane()?.querySelector<HTMLElement>(':scope > .pane-body') ?? undefined); },
+		dispose() { for (const command of commands) command.dispose(); closePopup?.(); committing?.dispose(); changing?.dispose(); made?.dispose(); },
 	};
 }
 // END ROCKETBRAIN GIT BRANCHES
