@@ -339,6 +339,8 @@ async function activate(context) {
     }), vscode.commands.registerCommand('rocketbrain.db.files.compareFileWithEditor', async item => {
       try { return await filesCompare.compareFileWithEditor(item); } catch (error) { void vscode.window.showErrorMessage(`Compare File with Editor: ${error.message}`); }
     }));
+    // Change Dialect (…) to… on an SQL file of the Files window (src/db/sql-dialects-vscode.js).
+    context.subscriptions.push(require('./db/sql-dialects-vscode').registerSqlDialects(vscode, { getMode: () => workspaceMode, filesSelection: dataGripFiles.selectedItem }));
   }
   if (desktop && database.projectTree?.()) require('./find-in-files-vscode').registerFindInFiles(context, vscode,
     { ...database.projectTree(), fileScopes: fileScopes(), specialRoots: dataGripFiles.specialRoots, filesSelection: dataGripFiles.selectedItem,

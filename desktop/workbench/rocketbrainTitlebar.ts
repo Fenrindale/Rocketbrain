@@ -60,7 +60,7 @@ import { createFileEncodingsPage, type EncodingScope } from './rocketbrainFileEn
 import { createSqlConsoleToolbar } from './rocketbrainSqlConsoleToolbar.js';
 import { createConnectionTestFeedback } from './rocketbrainConnectionTestFeedback.js';
 import { installCompactMainMenu, createMainMenuSpec, mainMenuSpecUnavailablePrefix, desktopCommandAvailable,
-	datagripMainMenuSpec, intellijMainMenuSpec, desktopExcludedSubmenus, mainMenuEditorKeys, arrangeAddBreakpointRows, nameCoverageRows, nameMainMenuRunRows, nameMigrationRows, nameProfilingRow, nameProjectTestRows, nameProjectMainRows, nameProjectBuildRows, nameZoomRow, nameColorRows, nameMoveRows } from './rocketbrainTitlebarMenu.js';
+	datagripMainMenuSpec, intellijMainMenuSpec, desktopExcludedSubmenus, mainMenuEditorKeys, arrangeAddBreakpointRows, nameCoverageRows, nameMainMenuRunRows, nameMigrationRows, nameProfilingRow, nameProjectTestRows, nameProjectMainRows, nameSqlDialectRows, nameProjectBuildRows, nameZoomRow, nameColorRows, nameMoveRows } from './rocketbrainTitlebarMenu.js';
 import type { MainMenuSpecItem, MainMenuSpecMode } from './rocketbrainTitlebarMenu.js';
 import { createFirstRunFrame, mountFirstRun } from './rocketbrainFirstRunFocus.js';
 import { openDatabaseFiles, openProblemsSpeedSearch, removeFilesHeader, showProblems, updateFilesHeader, updateProblemsHeader, updateTerminalHeader, updateTodoHeader } from './rocketbrainFilesHeader.js';
@@ -855,6 +855,36 @@ const watchCompareEditorRow = (contexts: IContextKeyService, editorFile: () => U
 	if (registered) store.add(registered);
 	const editorChange = onEditorChange(update);
 	if (editorChange) store.add(editorChange);
+	return store;
+};
+// Change Dialect (…) to… on an SQL file of the Files window (docs/desktop-04070-change-dialect.md). The extension sends the files that
+// have a dialect in .idea/sqldialects.xml with the name of the dialect; the row names it, or Generic SQL, as DataGrip 2026.3 did.
+const sqlDialects: { rows: Map<string, string>; focus?: string } = { rows: new Map() };
+nameSqlDialectRows(() => sqlDialects.focus === undefined ? undefined : sqlDialects.rows.get(projectTestKey(sqlDialects.focus)));
+CommandsRegistry.registerCommand('rocketbrain.desktop.sqlDialects', (_, value?: { rows?: unknown }) => {
+	const rows = (Array.isArray(value?.rows) ? value.rows : []).filter((row): row is [string, string] =>
+		Array.isArray(row) && typeof row[0] === 'string' && row[0].length <= 8192 && typeof row[1] === 'string' && row[1].length <= 100).slice(0, 20000);
+	sqlDialects.rows = new Map(rows.map(([uri, name]) => [projectTestKey(uri), name]));
+	return true;
+});
+const watchSqlDialectRow = (contexts: IContextKeyService): DisposableStore => {
+	const key = contexts.createKey('rocketbrain.files.sqlFile', false), store = new DisposableStore();
+	let watched: ITreeView | undefined;
+	const views = Registry.as<IViewsRegistry>('workbench.registry.view');
+	const attach = (): void => {
+		const tree = (views.getView('rocketbrain.dbFiles') as ITreeViewDescriptor | null)?.treeView;
+		if (!tree || tree === watched) return;
+		watched = tree;
+		store.add(tree.onDidChangeSelectionAndFocus(({ focus }) => {
+			const uri = focus?.resourceUri ? URI.revive(focus.resourceUri) : undefined;
+			const file = !!uri && /^rocketbrain\.dbFiles\.file(?:\.|$)/u.test(focus?.contextValue ?? '') && /\.sql$/iu.test(uri.path);
+			sqlDialects.focus = file ? uri!.toString() : undefined;
+			key.set(file);
+		}));
+	};
+	attach();
+	const registered = views.onViewsRegistered?.(() => attach());
+	if (registered) store.add(registered);
 	return store;
 };
 // Set Color of a data source (rocketbrainFileColors.ts). The extension sends the colors with the rows and consoles they belong to;
@@ -2337,6 +2367,7 @@ class RocketbrainWorkbench {
 		menuEditorState();
 		const menuEditorChange = this.editors.onDidActiveEditorChange?.(menuEditorState);
 		if (menuEditorChange) this.disposables.add(menuEditorChange);
+		this.disposables.add(watchSqlDialectRow(this.context));
 		this.disposables.add(watchCompareEditorRow(this.context, () => this.editors.activeEditor?.resource, listener => this.editors.onDidActiveEditorChange?.(listener)));
 		const navigationBarWorkspace = this.workspace.onDidChangeWorkspaceFolders?.(() => this.renderNavigationBar());
 		if (navigationBarWorkspace) this.disposables.add(navigationBarWorkspace);
