@@ -19,6 +19,12 @@ IntelliJ IDEA 2026.3의 격리 프로젝트 ps-observe(모듈 ps-observe와 web)
 - Open Module Settings는 그 폴더를 가진 가장 안쪽 모듈로 Project Structure를 열어 Modules 쪽에서 그 모듈을 고르고 Sources 탭을 보인다.
 - Project 창에서 폴더를 고르고 F4를 누르면 같은 일을 한다. 그런 폴더가 아니면 아무 일도 없다.
 
+## 0.389.0 설치본에서 찾아 고친 것
+
+- 시험용 저장소에서 멈춘 체리픽의 충돌을 Conflicts 창의 Accept로 풀고 Commit 창을 열자, Refresh를 누르기 전까지 파일이 Merge Conflicts 밑에 남아 있었다.
+- 원인: 다른 도구 창이 같은 자리를 차지하는 동안 Commit 창은 페이지 밖에 있어 바뀐 것을 "다시 읽을 것"으로만 적어 두었다. 같은 자리로 다시 보일 때는 아무것도 하지 않고 돌아가서 다시 읽지 않았다.
+- 이제 같은 자리로 다시 보일 때도 적어 둔 것이 있으면 다시 읽는다(desktop/workbench/rocketbrainGitBranches.ts).
+
 ## 원본과 다른 점과 내가 정한 것
 
 - Load/Unload Modules…는 원본에서 누르지 않았다. 줄만 꺼진 채 둔다.
@@ -34,6 +40,7 @@ IntelliJ IDEA 2026.3의 격리 프로젝트 ps-observe(모듈 ps-observe와 web)
 - test/java-project-structure.test.js: 모듈의 폴더와 소스 루트에서 Project Structure를 그 모듈로 여는 것, F4로 누른 다른 폴더에서는 아무 일도 없는 것, 메뉴에서 온 맞지 않는 폴더의 알림.
 - test/desktop-project-structure.test.js: 이름을 받은 모듈의 Sources 탭으로 열리는 Project Structure.
 - test/desktop-mark-directory.test.js: 모듈의 폴더에 붙는 content 표시.
+- test/desktop-git-commit-shown-again.test.js: 페이지 밖에 있는 동안 바뀐 것을 같은 자리로 다시 보일 때 읽는 Commit 창.
 
 ## 설치본 결과
 

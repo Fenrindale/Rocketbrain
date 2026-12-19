@@ -574,7 +574,8 @@ export function createGitCommitWindow(host: GitWindowHost, window: GitWindowHand
 		option: (name: string) => name === 'diff' ? !source : name === 'source' ? source : name === 'changelists',
 		doubleClick: (value: 'diff' | 'source') => setOption('source', value === 'source'),
 		changed(event?: { what?: string }) { if (event?.what !== 'changes' && event?.what !== 'repository') return; if (node.isConnected) later(); else stale = true; },
-		attach(body: HTMLElement | undefined) { if (!body || node.parentElement === body) return; body.classList.add('rb-gitw-body'); body.append(node); if (stale) void reload(); if (wantsFocus) focus(); },
+		// Shown again in the same pane, the window reads what changed while it was out of the page (docs/desktop-03900-module-settings.md).
+		attach(body: HTMLElement | undefined) { if (!body) return; if (node.parentElement === body) { if (stale) void reload(); return; } body.classList.add('rb-gitw-body'); body.append(node); if (stale) void reload(); if (wantsFocus) focus(); },
 		header(button: HTMLButtonElement, shown: boolean) {
 			const title = button.parentElement; if (!shown || !title) { if (header === button) { strip?.remove(); strip = header = undefined; title?.parentElement?.classList.remove('rb-terminal-header'); title?.classList.remove('rb-gitc-title'); } return; }
 			header = button; drawTabs();
