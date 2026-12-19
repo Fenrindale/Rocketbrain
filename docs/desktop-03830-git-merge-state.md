@@ -41,4 +41,14 @@
 
 ## 설치본 결과
 
-설치본 확인 전.
+Windows 설치본 0.383.0(커밋 0d1cf3af)을 프로필 s160으로 띄워 충돌난 시험 저장소 _local/qa-0382/conf에서 눌러 보았다.
+
+- 시험 저장소 _local/qa-0382/conf에서 명령줄로 long을 다시 합쳐 notes.txt와 src/demo/Dates.java에 충돌을 만들고 이 저장소를 열었다.
+- 제목 줄의 브랜치 위젯은 경고 표시와 "Merging main"을 보였고, 그 뒤에 초록 > 버튼(Resolve Conflicts…)과 빨간 × 버튼(Abort Merge)이 섰다. 위젯 폭이 좁아 글이 "Merging m…"으로 잘렸다. 0.384.0에서 넓힌다.
+- Commit 창은 Changes 2 files 아래에 굵은 Merge Conflicts와 Resolve 링크, 그 아래 충돌 색의 Dates.java(src\demo)와 notes.txt를 보였다. 메시지 칸에는 Git의 합치기 메시지("Merge branch 'long'"과 "# Conflicts:" 줄)가 들어 있었다.
+- Dates.java를 열자 편집기 위에 "File has unresolved merge conflicts"와 Resolve conflicts… 링크가 섰다. 함께 Code OSS의 충돌 색칠(Current Change, Incoming Change)과 오른쪽 아래 "Resolve in Merge Editor" 버튼이 보였다. 원본에 없는 것이라 0.384.0에서 없앤다.
+- 띠의 Resolve conflicts…, 제목 줄의 Resolve Conflicts… 버튼, Commit 창의 Resolve는 모두 Conflicts 창을 열었다. 제목 줄의 Abort Merge 버튼은 묻는 창을 열었고 Cancel로 닫았다.
+- 합쳐지지 않은 파일이 있는 채 Changes를 체크하고 Commit을 누르자 "Commit failed: Committing is not possible because you have unmerged files."가 뜨고 저장소는 그대로였다.
+- Conflicts 창에서 Resolve All Simple Conflicts로 notes.txt를, Yours의 Accept로 Dates.java를 풀자 Merge Conflicts 줄이 사라졌다. 편집기 띠는 몇 초 뒤에 사라졌다.
+- 다시 Commit을 누르자 "1 file committed: Merge branch 'long'"이 뜨고, 두 부모(main과 long)를 가진 합치기 커밋이 시험용 작성자 Solo로 만들어졌다. 제목 줄은 "main"으로 돌아갔고 두 버튼이 숨었으며 메시지 칸이 비었다.
+- 주 메뉴의 켜진 행은 Java 422개(꺼짐 104), Database 255개(꺼짐 64)다. 두 모드를 합친 켜진 행은 673개로, 원본 메뉴 행 841개의 80.0%다.
