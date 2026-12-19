@@ -71,4 +71,14 @@
 
 ## 설치본 결과
 
-설치본 확인 전.
+Windows 설치본 0.380.0(커밋 0a64cc26)을 프로필 s160으로 띄워 시험 저장소 _local/qa-0364/work에서 눌러 보았다.
+
+- 주 메뉴 Git ▸ Uncommitted Changes ▸ Shelve Changes…가 원본 순서의 Shelve Changes 창(체크 나무, "2 modified", Commit Message, Diff 부분, Shelve Changes와 Cancel)을 열었다. 메시지가 비어 있는 동안 Shelve Changes는 꺼져 있었다.
+- 파일 하나의 체크를 끄고 "Probe one"으로 shelf를 만들자 Commit 창이 Shelf 탭으로 열렸고, 체크한 side.sql만 HEAD로 돌아갔다. 체크를 끈 loose3.sql은 바뀐 채로 남았다.
+- shelf 행 메뉴는 Unshelve…(Ctrl+Shift+U), Restore(꺼짐), Show Diff(Ctrl+D), Show Diff in a New Tab, Compare with Local, Create Patch…(꺼짐), Copy as Patch to Clipboard, Import Patches…(꺼짐), Rename…(꺼짐), Delete…(꺼짐) 순서였다. Copy as Patch to Clipboard는 누르지 않았다.
+- Show Diff는 "Shelf: side.sql" 탭에 shelf 앞뒤를 나란히 보였다. Compare with Local은 "side.sql (Shelf) and Local" 탭을 열었다.
+- shelf에서 Ctrl+Shift+U를 누르자 Unshelve Changes 창이 원본 순서(나무, Name, Comment, Set active, "Remove successfully applied files from the shelf", Unshelve Changes, Cancel)로 떴다. 상자를 끈 채 누르자 파일이 돌아오고 shelf는 남았다.
+- 두 번째 shelf "Probe two"를 상자를 켠 채 Unshelve하자 파일이 돌아오고 그 shelf는 Recently Deleted 아래로 옮겨졌다.
+- Shelf 탭의 View Options는 Group By ▸ Directory(Ctrl+Alt+P)와 Show ▸ Already Unshelved(꺼짐)를 보였다.
+- 시험은 Database 모드에서 했다. Java 모드로 바꾸면 Commit 창은 왼쪽 띠의 도구 창으로 남는다.
+- 주 메뉴의 켜진 행은 Java 422개(꺼짐 104), Database 255개(꺼짐 64)다. 두 모드를 합친 켜진 행은 673개로, 원본 메뉴 행 841개의 80.0%다.
