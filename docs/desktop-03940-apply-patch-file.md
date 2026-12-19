@@ -29,4 +29,12 @@ IntelliJ IDEA 2026.3의 격리 프로젝트 ps-observe에서 보았다. 0.381.0 
 
 ## 설치본 결과
 
-설치본 확인 전.
+Windows 설치본 0.394.0(커밋 ec0cadd4)을 프로필 s160으로 띄워 내 시험용 Git 저장소 _local/qa-0389/pick에서 확인했다.
+
+- 내 시험용 Git 저장소 _local/qa-0389/pick에 src/demo/Dates.java 끝에 한 줄을 더하는 patch 파일 probe.patch를 만들고 Dates.java는 되돌린 뒤 띄웠다.
+- Project 창에서 probe.patch를 오른쪽 클릭하자 New, 구분선, Cut, Copy, Copy Path/Reference…, Paste 다음에 Apply Patch…가 있었고, 그 아래 Add to Agent Context(꺼짐), 구분선, Find Usages 순이었다.
+- Apply Patch…를 누르자 파일 고르기 창 없이 Apply Patch 창이 열렸다. Patch file name 칸에 probe.patch의 경로가 들어 있고, 목록에 pick ▸ src\demo ▸ Dates.java Modified가 체크되어 있었다.
+- OK를 누르자 창이 닫히고 Dates.java 끝에 그 줄이 붙었다(git status에 M src/demo/Dates.java).
+- Dates.java의 메뉴에는 Apply Patch…가 없었다.
+- 확인 뒤 Dates.java를 되돌리고 probe.patch를 지웠다. 저장소는 커밋 2d55fc0 그대로다.
+- 주 메뉴의 켜진 행은 Java 422개(꺼짐 104), Database 255개(꺼짐 64)다. 두 모드를 합친 켜진 행은 673개로, 원본 메뉴 행 841개의 80.0%다.
