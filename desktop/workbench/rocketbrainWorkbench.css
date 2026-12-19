@@ -9254,6 +9254,10 @@ body > iframe.rb-print-frame { position: fixed; left: 0; top: 0; width: 1px; hei
 .monaco-workbench.rb-workbench .rb-gitd .rb-dialog-actions > .rb-gitd-unshelve-remove { margin-right: auto; }
 .monaco-workbench.rb-workbench .rb-gitd .rb-dialog-actions-with-help > .rb-dialog-help:has(+ .rb-gitd-unshelve-remove) { margin-right: 8px; }
 .monaco-workbench.rb-workbench .rb-gitd-unshelve-comment { flex: 1 1 auto; width: 100%; min-width: 0; }
+/* Apply Patch: the patch file name over its field, and Import to Shelf between OK and Cancel. */
+.monaco-workbench.rb-workbench .rb-gitd-apply-file { display: flex; flex-direction: column; gap: 4px; }
+.monaco-workbench.rb-workbench .rb-gitd-apply-file > .rb-gitd-browse { width: 100%; }
+.monaco-workbench.rb-workbench .rb-gitd-apply-file > .rb-gitd-browse > .rb-dialog-input { flex: 1 1 auto; min-width: 0; }
 .monaco-workbench.rb-workbench .rb-gitc-help { color: var(--vscode-descriptionForeground); cursor: default; }
 /* Commit Message History stands on the message box; its filter shows once something is typed. */
 .monaco-workbench.rb-workbench .rb-gitc-history { min-width: 186px; max-width: 480px; display: flex; flex-direction: column; }

@@ -1,4 +1,4 @@
-import { createGitTree, gitButton, gitChoice, gitCount, gitDialog, gitField, gitFileRows, gitInput, gitPart, gitRollbackCount } from './rocketbrainGitDialogs.js';
+import { createGitTree, gitBrowse, gitButton, gitChoice, gitCount, gitDialog, gitField, gitFileRows, gitInput, gitPart, gitRollbackCount, showGitPatch } from './rocketbrainGitDialogs.js';
 import type { GitFile, GitTreeRow } from './rocketbrainGitDialogs.js';
 import type { GitWindowHost } from './rocketbrainGitMenus.js';
 import type { HistoryDiff, HistorySide } from './rocketbrainLocalHistory.js';
@@ -13,6 +13,10 @@ type GitShelfAsk = <T>(op: string, details?: object) => Promise<T>;
 const shelfName = (file: string) => file.split('/').at(-1)!;
 const shelfStatus: Record<string, string> = { M: 'Modified', T: 'Modified', A: 'Added', C: 'Added', D: 'Deleted', R: 'Renamed' };
 const shelfAll = (row: GitTreeRow): GitTreeRow[] => [row, ...(row.rows ?? []).flatMap(shelfAll)];
+// The rows of Unshelve Changes and Apply Patch: the files with what happens to them.
+const shelfFileRows = (files: GitFile[], module?: string) => gitFileRows(files, { module, directory: true }).map(function mark(row): GitTreeRow { return row.rows ? { ...row, rows: row.rows.map(mark) } : { ...row, detail: row.detail ?? shelfStatus[(row.data as GitFile).status] }; });
+// The name a patch file gets from a message, as the original makes Probe_shelf.patch of "Probe shelf".
+export const gitPatchName = (text: string) => `${text.replace(/[^\p{L}\p{N}]+/gu, '_').replace(/^_+|_+$/g, '').slice(0, 60) || 'changes'}.patch`;
 
 // A tree with boxes: the row the user turned decides for the rows below it, and a row with rows below it is checked when all of them are.
 function shelfChecks(document: Document, label: string, open: (file: GitFile) => void, changed: () => void) {
@@ -74,13 +78,14 @@ function shelfDiffPart(host: GitWindowHost, ask: GitShelfAsk, files: () => GitFi
 }
 
 // Shelve Changes: the changes with boxes, all checked, the message, and the Diff of the chosen file. Unversioned files are not offered.
+// Create Patch from Local Changes (patch) is the same window; its message may stay empty and starts with the last one, as the original's.
 export function showGitShelve(host: GitWindowHost, ask: GitShelfAsk, request: { files: GitFile[]; only?: readonly string[]; module?: string; messages: readonly string[];
-	refresh(): Promise<GitFile[]>; diff(file: GitFile): void }): Promise<{ files: GitFile[]; message: string } | undefined> {
-	const document = host.root.ownerDocument;
+	refresh(): Promise<GitFile[]>; diff(file: GitFile): void; patch?: boolean }): Promise<{ files: GitFile[]; message: string } | undefined> {
+	const document = host.root.ownerDocument, patch = request.patch === true;
 	let files = request.files.filter(file => file.status !== '?' && file.status !== '!'), part: ReturnType<typeof shelfDiffPart> | undefined;
-	return gitDialog<{ files: GitFile[]; message: string }>(host, { title: 'Shelve Changes', width: 1124, height: 700, ok: 'Shelve Changes', help: true }, (body, frame) => {
+	return gitDialog<{ files: GitFile[]; message: string }>(host, { title: patch ? 'Create Patch' : 'Shelve Changes', width: 1124, height: 700, ok: patch ? 'Create Patch…' : 'Shelve Changes', help: true }, (body, frame) => {
 		const message = gitPart(document, 'textarea', 'rb-gitd-shelve-message'), count = gitPart(document, 'div', 'rb-gitd-shelve-count');
-		const ready = () => { const chosen = checks.files(); count.textContent = gitRollbackCount(chosen); frame.accept.disabled = !chosen.length || !message.value.trim(); };
+		const ready = () => { const chosen = checks.files(); count.textContent = gitRollbackCount(chosen); frame.accept.disabled = !chosen.length || !patch && !message.value.trim(); };
 		const checks = shelfChecks(document, 'Changes', file => request.diff(file), () => { ready(); part?.show(); });
 		const draw = (checked: (file: GitFile) => boolean) => checks.show(gitFileRows(files, { module: request.module, directory: true }), checked);
 		const tools = gitPart(document, 'div', 'rb-gitd-tools'), group = gitButton(document, 'eye', 'Group By', () => {}), rollback = gitButton(document, 'discard', 'Rollback…', () => {});
@@ -98,13 +103,13 @@ export function showGitShelve(host: GitWindowHost, ask: GitShelfAsk, request: { 
 		});
 		history.disabled = !request.messages.length;
 		title.append(gitPart(document, 'span', '', 'Commit Message'), gitPart(document, 'span', 'rb-gitc-options-rule'), history);
-		message.spellcheck = false; message.setAttribute('aria-label', 'Commit Message'); message.addEventListener('input', ready);
+		message.spellcheck = false; message.setAttribute('aria-label', 'Commit Message'); message.addEventListener('input', ready); if (patch) message.value = request.messages[0] ?? '';
 		part = shelfDiffPart(host, ask, () => checks.files().length ? checks.files() : checks.all(), () => checks.picked()[0] ?? checks.files()[0]);
 		checks.tree.node.addEventListener('click', () => part?.show()); checks.tree.node.addEventListener('keyup', () => part?.show());
 		body.classList.add('rb-gitd-shelve'); body.append(box, count, title, message, part.node);
 		const only = request.only ? new Set(request.only) : undefined;
 		draw(file => !only || only.has(file.path) || !!file.previous && only.has(file.previous)); ready(); part.show();
-		return { focus: message, read: () => { const chosen = checks.files(); part?.dispose(); return chosen.length && message.value.trim() ? { files: chosen, message: message.value.trim() } : undefined; },
+		return { focus: message, read: () => { const chosen = checks.files(); part?.dispose(); return chosen.length && (patch || message.value.trim()) ? { files: chosen, message: message.value.trim() } : undefined; },
 			leave: async () => { part?.dispose(); return true; } };
 	});
 }
@@ -126,16 +131,56 @@ export function showGitUnshelve(host: GitWindowHost, shelf: GitShelf, request: {
 		const remove = gitChoice(document, 'checkbox', 'Remove successfully applied files from the shelf', request.remove);
 		remove.row.classList.add('rb-gitd-unshelve-remove'); frame.footer.insertBefore(remove.row, frame.accept);
 		body.classList.add('rb-gitd-unshelve'); body.append(box, gitField(document, 'Name:', name), gitField(document, 'Comment:', comment), active.row);
-		const rows = gitFileRows(shelf.files, { module: request.module, directory: true }).map(function mark(row): GitTreeRow { return row.rows ? { ...row, rows: row.rows.map(mark) } : { ...row, detail: row.detail ?? shelfStatus[(row.data as GitFile).status] }; });
-		const picked = new Set(request.picked); checks.show(rows, file => !picked.size || picked.has(file.path)); ready();
+		const picked = new Set(request.picked); checks.show(shelfFileRows(shelf.files, request.module), file => !picked.size || picked.has(file.path)); ready();
 		return { focus: checks.tree.node, read: () => { const chosen = checks.files(); return chosen.length ? { paths: chosen.map(file => file.path), remove: remove.input.checked } : undefined; } };
+	});
+}
+
+// Apply Patch: the patch file, its files with boxes, the changelist (Rocketbrain has the one list "Changes") and the comment, which
+// is the subject of a patch made by git format-patch. OK puts the chosen files on the working tree; Import to Shelf makes a shelf of
+// them, named by the comment (docs/desktop-03810-git-patch.md).
+export interface GitPatchRead { file: string; files: GitFile[]; comment: string }
+export interface GitPatchChosen { how: 'apply' | 'shelf'; file: string; paths: string[]; comment: string }
+export function showGitApplyPatch(host: GitWindowHost, first: GitPatchRead, request: { module?: string; read(file: string): Promise<GitPatchRead>; pick(file: string): Promise<string | undefined>;
+	diff(file: GitFile, patch: string): void }): Promise<GitPatchChosen | undefined> {
+	const document = host.root.ownerDocument;
+	return gitDialog<GitPatchChosen>(host, { title: 'Apply Patch', width: 704, height: 732, help: true }, (body, frame) => {
+		let shown = first, turn = 0;
+		const toShelf = gitPart(document, 'button', 'rb-dialog-button rb-gitd-apply-shelf', 'Import to Shelf');
+		const ready = () => { frame.accept.disabled = toShelf.disabled = !checks.files().length; };
+		const checks = shelfChecks(document, 'Changes', file => request.diff(file, shown.file), ready);
+		const file = gitInput(document, first.file, 'Patch file name:'), comment = gitPart(document, 'textarea', 'rb-gitd-unshelve-comment');
+		const draw = (read: GitPatchRead) => { shown = read; checks.show(shelfFileRows(read.files, request.module), () => true); comment.value = read.comment; ready(); };
+		const load = async () => {
+			const mine = ++turn, name = file.value.trim(); frame.say();
+			try { const read = await request.read(name); if (mine === turn) draw(read); }
+			catch (failure) { if (mine !== turn) return; frame.say((failure as Error).message); shown = { file: name, files: [], comment: '' }; checks.show([], () => true); ready(); }
+		};
+		file.addEventListener('change', () => void load());
+		file.addEventListener('keydown', event => { if (event.key === 'Enter') { event.preventDefault(); event.stopPropagation(); void load(); } });
+		const place = gitPart(document, 'div', 'rb-gitd-apply-file'), label = gitPart(document, 'label', 'rb-gitd-apply-label', 'Patch file name:');
+		file.id = 'rb-gitd-apply-file'; label.htmlFor = file.id; place.append(label, gitBrowse(document, file, value => request.pick(value), () => void load()));
+		const tools = gitPart(document, 'div', 'rb-gitd-tools'), paths = gitButton(document, 'folder-opened', 'Change Directory Paths', () => {}), group = gitButton(document, 'eye', 'Group By', () => {});
+		paths.disabled = group.disabled = true;
+		tools.append(gitButton(document, 'diff', 'Show Difference', () => { const [one] = checks.picked().length ? checks.picked() : checks.all(); if (one) request.diff(one, shown.file); }), paths,
+			gitButton(document, 'refresh', 'Refresh', () => void load()), group,
+			gitPart(document, 'span', 'rb-gitw-fill'), gitButton(document, 'expand-all', 'Expand All', () => checks.tree.setAll(true)), gitButton(document, 'collapse-all', 'Collapse All', () => checks.tree.setAll(false)));
+		const box = gitPart(document, 'div', 'rb-gitd-shelve-tree rb-gitd-unshelve-tree'); box.append(tools, checks.tree.node);
+		const name = gitInput(document, 'Changes'), active = gitChoice(document, 'checkbox', 'Set active', false);
+		name.disabled = true; comment.setAttribute('aria-label', 'Comment:'); comment.spellcheck = false; active.input.disabled = true;
+		const chosen = (how: GitPatchChosen['how']): GitPatchChosen | undefined => { const list = checks.files(); return list.length ? { how, file: shown.file, paths: list.map(item => item.path), comment: comment.value.trim() } : undefined; };
+		toShelf.type = 'button'; toShelf.addEventListener('click', () => { const value = chosen('shelf'); if (value && !toShelf.disabled) frame.finish(value); });
+		frame.accept.after(toShelf);
+		body.classList.add('rb-gitd-unshelve', 'rb-gitd-apply'); body.append(place, box, gitField(document, 'Name:', name), gitField(document, 'Comment:', comment), active.row);
+		draw(first);
+		return { focus: checks.tree.node, read: () => chosen('apply') };
 	});
 }
 
 // The Shelf tab: the shelves, newest first, with their files, and Recently Deleted for the ones all of whose files went back.
 // The options of the Shelf tab stay with the options of the Git tool window; remove is the box of Unshelve Changes and of
 // Settings | Version Control | Shelf, which are one setting.
-export function createGitShelfPane(host: GitWindowHost, request: GitShelfAsk, settings: { module(): string | undefined; option(name: string, value?: unknown): unknown;
+export function createGitShelfPane(host: GitWindowHost, request: GitShelfAsk, settings: { module(): string | undefined; root(): string; option(name: string, value?: unknown): unknown;
 	when(date: number): string; remove(value?: boolean): Promise<boolean>; done(): Promise<void> }) {
 	const document = host.root.ownerDocument, node = gitPart(document, 'div', 'rb-gitc-shelf'), tools = gitPart(document, 'div', 'rb-gitw-tools rb-gitc-shelf-tools');
 	let shelves: GitShelf[] = [];
@@ -176,11 +221,28 @@ export function createGitShelfPane(host: GitWindowHost, request: GitShelfAsk, se
 		await settings.done();
 	};
 	const copyPatch = async () => { const found = target(); if (!found) return; try { host.copy(await ask<string>('shelfPatch', { id: found.shelf.id, paths: found.files.length === found.shelf.files.length ? undefined : found.files.map(file => file.path) })); } catch (failure) { fail('The patch could not be made')(failure); } };
+	// Create Patch…: Patch File Settings, then the patch of the chosen files of the shelf in a file, or in the clipboard.
+	const createPatch = async () => {
+		const found = target(); if (!found) return;
+		const root = settings.root().replace(/\//g, '\\'), choice = await showGitPatch(host, { file: `${root}\\${gitPatchName(found.shelf.message)}`, base: root });
+		if (!choice) return;
+		const details = { id: found.shelf.id, paths: found.files.length === found.shelf.files.length ? undefined : found.files.map(file => file.path), reverse: choice.reverse };
+		try {
+			if (choice.clipboard) { host.copy(await ask<string>('shelfPatchFile', details)); host.notify('info', 'The patch is in the clipboard'); return; }
+			await ask('shelfPatchFile', { ...details, file: choice.file }); host.notify('info', 'Patch created', choice.file);
+		} catch (failure) { fail('The patch could not be created')(failure); }
+	};
+	// Import Patches…: a patch file becomes a shelf named by the file.
+	const importPatches = async () => {
+		const file = await host.run('rocketbrain.desktop.pickPath', { open: settings.root(), title: 'Import Patches' }) as string | undefined;
+		if (!file) return;
+		try { const made = await ask<{ id: string }>('patchShelf', { file }); await settings.done(); tree.select(`shelf:${made.id}`); draw(); } catch (failure) { fail('The patch could not be imported')(failure); }
+	};
 	const menu = (point: { x: number; y: number }) => {
 		const found = target(); if (!found) return;
 		const row = (title: string, run?: () => void, key?: string): RecordedMenuEntry => ({ title, ...run ? { run } : {}, ...key ? { key } : {} }), live = !found.shelf.recycled;
 		host.menu(point, 'Shelf', [row('Unshelve…', live ? () => void unshelve(false) : undefined, 'Ctrl+Shift+U'), row('Restore'), row('Show Diff', () => showDiff(), 'Ctrl+D'), row('Show Diff in a New Tab', () => showDiff(true)),
-			row('Compare with Local', () => showDiff(false, true)), row('Create Patch…'), row('Copy as Patch to Clipboard', () => void copyPatch()), row('Import Patches…'), '-', row('Rename…', undefined, 'F2'), row('Delete…', undefined, 'Delete')]);
+			row('Compare with Local', () => showDiff(false, true)), row('Create Patch…', () => void createPatch()), row('Copy as Patch to Clipboard', () => void copyPatch()), row('Import Patches…', () => void importPatches()), '-', row('Rename…', undefined, 'F2'), row('Delete…', undefined, 'Delete')]);
 	};
 	const group = (name: 'shelfDirectory' | 'shelfModule') => { settings.option(name, !saved(name)); draw(); };
 	const ready = () => { const found = target(); silent.disabled = !found || found.shelf.recycled; };

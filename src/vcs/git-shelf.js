@@ -88,6 +88,73 @@ async function unshelve(git, root, { id, paths, remove = false }) {
   return { count: chosen.length };
 }
 
+// A patch put on a commit in an index of its own, so that the working tree and the index of the repository stay as they are.
+async function withIndex(git, folder, { base, patch, only = [], what }, work) {
+  const index = path.join(folder, `index-${process.pid}-${Date.now().toString(36)}`), extra = { GIT_INDEX_FILE: index };
+  await fs.mkdir(folder, { recursive: true });
+  try {
+    await git(['read-tree', base], { extra, quiet: true });
+    const applied = await git(['apply', '--cached', '--binary', '--whitespace=nowarn', ...only, patch], { extra, allow: [1], quiet: true });
+    if (applied.code) throw Error(`${what}\n${(applied.err || applied.out).trim()}`);
+    return await work(extra);
+  } finally { await fs.rm(index, { force: true }); }
+}
+const statusOf = out => {
+  const parts = out.split('\0'), files = [];
+  for (let at = 0; at < parts.length - 1;) {
+    const code = parts[at++]; if (!code) continue;
+    if (code[0] === 'R' || code[0] === 'C') { const previous = parts[at++], file = parts[at++]; files.push(code[0] === 'R' ? { status: 'R', path: file, previous } : { status: 'A', path: file }); }
+    else files.push({ status: code[0] === 'T' ? 'M' : code[0], path: parts[at++] });
+  }
+  return files;
+};
+
+// Import to Shelf of Apply Patch and Import Patches… of the Shelf tab: a shelf made from a patch file without touching the working
+// tree. The patch has to fit HEAD; the shelf keeps the files as the patch makes them, for its diffs.
+async function importPatch(git, root, { file, paths, message, now = Date.now() }) {
+  if (typeof file !== 'string' || !path.isAbsolute(file)) throw Error('Choose the patch file.');
+  const text = String(message ?? '').trim() || path.basename(file).replace(/\.[^.]*$/, '') || 'Patch';
+  const base = (await git(['rev-parse', '-q', '--verify', 'HEAD^{commit}'], { allow: [1, 128], quiet: true })).out.trim();
+  if (!base) throw Error('Import to Shelf needs a commit to start from.');
+  const folder = await folderOf(git, root), id = `${now.toString(36)}-${Math.floor(Math.random() * 36 ** 6).toString(36)}`, place = path.join(folder, id);
+  const only = Array.isArray(paths) ? paths.map(name => `--include=${name.replace(/([*?[\\])/g, '\\$1')}`) : [];
+  await fs.mkdir(path.join(place, 'after'), { recursive: true });
+  try {
+    const files = await withIndex(git, folder, { base, patch: file, only, what: 'The patch does not fit HEAD, so it cannot go to a shelf.' }, async extra => {
+      const found = statusOf((await git(['diff', '--cached', '--name-status', '-z', '--find-renames', '--no-ext-diff', base], { extra, quiet: true })).out);
+      if (!found.length) throw Error('There is nothing in the patch to shelve.');
+      await git(['diff', '--cached', '--binary', '--find-renames', '--no-ext-diff', '--no-color', `--output=${path.join(place, 'changes.patch')}`, base], { extra, quiet: true });
+      const out = path.join(place, 'out'), kept = [];
+      for (const [index, item] of found.entries()) {
+        const copy = item.status === 'D' ? null : String(index);
+        if (copy) {
+          await git(['checkout-index', `--prefix=${out.replace(/\\/g, '/')}/`, '--', item.path], { extra, quiet: true });
+          await fs.rename(path.join(out, ...item.path.split('/')), path.join(place, 'after', copy));
+        }
+        kept.push({ ...item, after: copy });
+      }
+      await fs.rm(out, { recursive: true, force: true });
+      return kept;
+    });
+    await writeShelf(folder, { id, message: text, date: now, base, files, recycled: false });
+    return { id, count: files.length };
+  } catch (error) { await fs.rm(place, { recursive: true, force: true }); throw error; }
+}
+
+// Create Patch… of the Shelf tab: the patch of the shelf, or of some of its files, written to a file, turned around for Reverse
+// patch. Without a file, the text for the clipboard.
+async function shelfPatch(git, root, { id, paths, file, reverse = false }) {
+  const folder = await folderOf(git, root), meta = await readShelf(folder, id), to = typeof file === 'string' ? file : undefined;
+  if (to !== undefined && !path.isAbsolute(to)) throw Error('Enter the file of the patch.');
+  const chosen = meta.files.filter(item => !Array.isArray(paths) || paths.includes(item.path));
+  if (!chosen.length) throw Error('Select the changes to put in the patch.');
+  const only = Array.isArray(paths) ? namesOf(chosen).map(name => `--include=${name.replace(/([*?[\\])/g, '\\$1')}`) : [];
+  return withIndex(git, folder, { base: meta.base, patch: path.join(folder, id, 'changes.patch'), only, what: 'The patch of the shelf could not be read.' }, async extra => {
+    const { out } = await git(['diff', '--cached', '--binary', '--find-renames', '--no-ext-diff', '--no-color', ...reverse ? ['-R'] : [], ...to ? [`--output=${to}`] : [], meta.base], { extra, quiet: true });
+    return to ? { file: to } : { text: out };
+  });
+}
+
 // What a file of a shelf showed: the commit the shelf was made on and the copy of the file; Compare with Local puts the file beside it.
 async function fileOf(git, root, { id, path: file }) {
   const folder = await folderOf(git, root), meta = await readShelf(folder, id), found = meta.files.find(item => item.path === file);
@@ -110,4 +177,4 @@ async function readKept(file) {
   return fs.readFile(file, 'utf8');
 }
 
-module.exports = { FOLDER, list, shelve, unshelve, fileOf, patchOf, readKept, namesOf };
+module.exports = { FOLDER, list, shelve, unshelve, importPatch, shelfPatch, fileOf, patchOf, readKept, namesOf };

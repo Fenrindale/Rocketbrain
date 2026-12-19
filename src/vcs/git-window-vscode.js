@@ -11,9 +11,10 @@ const model = require('./git-tool-window-model');
 const { createActions } = require('./git-log-actions');
 const selection = require('./git-selection-history');
 const shelf = require('./git-shelf');
+const patches = require('./git-patch');
 
 const REQUEST = 'rocketbrain.gitWindow.request', CHANGED = 'rocketbrain.desktop.gitWindowChanged', VIEW = 'rocketbrain.gitLog';
-const NONE = 'rocketbrain-no-revision', SHELF = 'rocketbrain-shelf';
+const NONE = 'rocketbrain-no-revision', SHELF = 'rocketbrain-shelf', PATCHED = 'rocketbrain-patched';
 const FAVORITES = 'rocketbrain.gitWindow.favorites', CONSOLE_LIMIT = 2000, SELECTION_LIMIT = 200, UNVERSIONED_LIMIT = 5000, STASH_LIMIT = 500;
 // The preview of a History tab shows a file up to this many characters; a bigger one is shown as binary content.
 const PREVIEW_LIMIT = 5 * 1024 * 1024;
@@ -69,6 +70,8 @@ function registerGitWindow(context, vscode, { getMode = () => 'intellij', getMap
     if (!git) throw Error('Enable the Git extension to see revisions.');
     return git.toGitUri(vscode.Uri.file(absolute(root, file)), id);
   }
+  // The texts of Show Difference of Apply Patch, by the query of their address; the last 20 are kept.
+  const patched = new Map();
 
   const handlers = {
     // Repositories, branches, tags and the stars of a repository.
@@ -263,6 +266,42 @@ function registerGitWindow(context, vscode, { getMode = () => 'intellij', getMap
       await vscode.commands.executeCommand('vscode.diff', before, kept, `Shelf: ${name}`, { preview: tab !== true });
       return true;
     },
+    // Git > Patch (docs/desktop-03810-git-patch.md). Create Patch from Local Changes and Create Patch… of the Shelf tab write the
+    // patch to a file, or give its text for To clipboard.
+    async createPatch({ key, files, file, reverse }) {
+      const repo = await repository(key), to = typeof file === 'string' ? file : undefined;
+      if (!Array.isArray(files)) throw Error('Select the changes to put in the patch.');
+      for (const item of files) { absolute(repo.root, item.path); if (item.previous) absolute(repo.root, item.previous); }
+      const made = await patches.localPatch((args, options) => actions.git(repo.root, args, options), { files: files.map(({ status, path: name, previous }) => ({ status, path: name, ...previous ? { previous } : {} })), file: to, reverse: reverse === true });
+      return made.file ?? made.text;
+    },
+    async shelfPatchFile({ key, id, paths, file, reverse }) {
+      const repo = await repository(key), made = await shelf.shelfPatch((args, options) => actions.git(repo.root, args, options), repo.root, { id, paths, file: typeof file === 'string' ? file : undefined, reverse: reverse === true });
+      return made.file ?? made.text;
+    },
+    // Apply Patch: the files of a patch file, then those chosen put on the working tree, or on a new shelf (Import to Shelf).
+    async readPatch({ key, file }) { await repository(key); return patches.readPatch(file); },
+    async applyPatch({ key, file, paths }) {
+      const repo = await repository(key);
+      try { return await patches.applyPatch((args, options) => actions.git(repo.root, args, options), { file, paths: Array.isArray(paths) ? paths : undefined }); }
+      finally { notify('changes', { key }); notify('repository', { key }); }
+    },
+    async patchShelf({ key, file, paths, message }) {
+      const repo = await repository(key), { files } = await patches.readPatch(file);
+      const chosen = Array.isArray(paths) ? patches.namesOf(files.filter(item => paths.includes(item.path))) : undefined;
+      if (chosen && !chosen.length) throw Error('Select the changes to shelve.');
+      return shelf.importPatch((args, options) => actions.git(repo.root, args, options), repo.root, { file, paths: chosen, message });
+    },
+    // Show Difference of Apply Patch: the file as it is beside the file with the patch.
+    async patchDiff({ key, file, path: name }) {
+      const repo = await repository(key), shown = await patches.patchedText(actions.git, { root: repo.root, file, path: name }), title = String(name).split('/').at(-1);
+      const token = `${Date.now().toString(36)}${(patched.size).toString(36)}`; patched.set(token, shown.text ?? '');
+      while (patched.size > 20) patched.delete(patched.keys().next().value);
+      const left = shown.before ? vscode.Uri.file(shown.before) : vscode.Uri.from({ scheme: NONE, path: '/' + name });
+      const right = shown.text === null ? vscode.Uri.from({ scheme: NONE, path: '/' + name }) : vscode.Uri.from({ scheme: PATCHED, path: '/' + name, query: token });
+      await vscode.commands.executeCommand('vscode.diff', left, right, `Apply Patch: ${title}`, { preview: true });
+      return true;
+    },
     // Remove successfully applied files from the shelf: the box of Unshelve Changes is the setting of Settings | Version Control | Shelf.
     async shelfRemove({ value }) {
       const settings = vscode.workspace.getConfiguration('rocketbrain.vcs.shelf');
@@ -331,8 +370,9 @@ function registerGitWindow(context, vscode, { getMode = () => 'intellij', getMap
     try { return { value: await handlers[request.op](request) }; }
     catch (error) { return { error: String(error?.message ?? error) }; }
   }));
-  // The files kept on a shelf, read only, for the diffs of the Shelf tab.
-  if (vscode.workspace.registerTextDocumentContentProvider) listeners.push(vscode.workspace.registerTextDocumentContentProvider(SHELF, { provideTextDocumentContent: uri => shelf.readKept(uri.query) }));
+  // The files kept on a shelf, read only, for the diffs of the Shelf tab; the files with a patch, for Show Difference of Apply Patch.
+  if (vscode.workspace.registerTextDocumentContentProvider) listeners.push(vscode.workspace.registerTextDocumentContentProvider(SHELF, { provideTextDocumentContent: uri => shelf.readKept(uri.query) }),
+    vscode.workspace.registerTextDocumentContentProvider(PATCHED, { provideTextDocumentContent: uri => patched.get(uri.query) ?? '' }));
   // The window draws itself over this view; the view holds nothing.
   if (vscode.window.registerTreeDataProvider) listeners.push(vscode.window.registerTreeDataProvider(VIEW, { getTreeItem: item => item, getChildren: () => [] }));
   // With a commit, its row is selected and its details show: an annotation at the left of an editor opens it.

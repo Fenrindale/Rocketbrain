@@ -2,13 +2,13 @@ import { URI } from '../../base/common/uri.js';
 import { CommandsRegistry } from '../../platform/commands/common/commands.js';
 import { IFileDialogService } from '../../platform/dialogs/common/dialogs.js';
 import type { ServicesAccessor } from '../../platform/instantiation/common/instantiation.js';
-import { createGitTree, gitButton, gitCount, gitFileRows, gitPart, gitRollbackCount, gitStatusColor } from './rocketbrainGitDialogs.js';
+import { createGitTree, gitButton, gitCount, gitFileRows, gitPart, gitRollbackCount, gitStatusColor, showGitPatch } from './rocketbrainGitDialogs.js';
 import { createGitChangesWindow } from './rocketbrainGitChanges.js';
 import type { GitFile, GitTreeRow } from './rocketbrainGitDialogs.js';
 import type { GitLink, GitMark, GitWindowHost } from './rocketbrainGitMenus.js';
 import type { GitSelectionRequest, GitSelectionRow } from './rocketbrainGitSelectionHistory.js';
-import { createGitShelfPane, showGitShelve } from './rocketbrainGitShelf.js';
-import type { GitShelf } from './rocketbrainGitShelf.js';
+import { createGitShelfPane, gitPatchName, showGitApplyPatch, showGitShelve } from './rocketbrainGitShelf.js';
+import type { GitPatchRead, GitShelf } from './rocketbrainGitShelf.js';
 import { createGitWindow, gitBranchRows, gitWhen, gitWindowStorageKey } from './rocketbrainGitWindow.js';
 import type { RecordedMenuEntry } from './rocketbrainToolWindowLayouts.js';
 
@@ -414,7 +414,7 @@ export function createGitCommitWindow(host: GitWindowHost, window: GitWindowHand
 	const box = gitPart(document, 'div', 'rb-gitc-tree'); box.append(tree.node);
 	const page = gitPart(document, 'div', 'rb-gitc-page'); page.append(tools, box, lower);
 	const stash = createGitStashPane(host, ask, () => host.mode() === 'java' ? window.repo()?.name : undefined, () => reload());
-	const shelf = createGitShelfPane(host, ask, { module: () => window.repo()?.name, option: (name, value) => window.option(name, value), when: date => gitWhen(new Date(date).toISOString()),
+	const shelf = createGitShelfPane(host, ask, { module: () => window.repo()?.name, root: () => window.repo()?.root ?? '', option: (name, value) => window.option(name, value), when: date => gitWhen(new Date(date).toISOString()),
 		remove: value => ask<boolean>('shelfRemove', { value }), done: () => reload() });
 	node.append(page, shelf.node, stash.node); stash.node.hidden = shelf.node.hidden = true; say(); press();
 	const focus = () => { if (node.isConnected) { wantsFocus = false; message.focus(); } else wantsFocus = true; };
@@ -503,8 +503,42 @@ export function createGitCommitWindow(host: GitWindowHost, window: GitWindowHand
 		if (!choice) return undefined;
 		try { return (await ask<{ id: string }>('shelve', choice)).id; } catch (failure) { host.notify('error', 'Shelve failed', (failure as Error).message); await reload(); return undefined; }
 	};
+	// Git > Patch (docs/desktop-03810-git-patch.md). Create Patch from Local Changes: the Shelve Changes window as Create Patch, then
+	// Patch File Settings.
+	const createPatch = async () => {
+		const read = async () => (await ask<GitCommitChanges>('changes', {})).files;
+		let files: GitFile[];
+		try { files = await read(); } catch (failure) { host.notify('error', 'The changes could not be read', (failure as Error).message); return; }
+		const module = host.mode() === 'java' ? window.repo()?.name : undefined, root = (window.repo()?.root ?? '').replace(/\//g, '\\');
+		const choice = await showGitShelve(host, ask, { files, module, messages: messages(), refresh: read, diff, patch: true });
+		if (!choice) return;
+		const settings = await showGitPatch(host, { file: `${root}\\${gitPatchName(choice.message)}`, base: root });
+		if (!settings) return;
+		try {
+			if (settings.clipboard) { host.copy(await ask<string>('createPatch', { files: choice.files, reverse: settings.reverse })); host.notify('info', 'The patch is in the clipboard'); return; }
+			await ask('createPatch', { files: choice.files, file: settings.file, reverse: settings.reverse }); host.notify('info', 'Patch created', settings.file);
+		} catch (failure) { host.notify('error', 'The patch could not be created', (failure as Error).message); }
+	};
+	// Apply Patch…: the file chooser, then Apply Patch; Import to Shelf gives the new shelf, for the Shelf tab.
+	const applyPatch = async (): Promise<string | undefined> => {
+		const repo = window.repo(); if (!repo) { host.notify('error', 'There is no Git repository in this project.'); return undefined; }
+		const pick = (from: string) => host.run('rocketbrain.desktop.pickPath', { open: from, title: 'Select Path' }) as Promise<string | undefined>;
+		const file = await pick(repo.root); if (!file) return undefined;
+		let first: GitPatchRead;
+		try { first = await ask<GitPatchRead>('readPatch', { file }); } catch (failure) { host.notify('error', 'The patch could not be read', (failure as Error).message); return undefined; }
+		const module = host.mode() === 'java' ? repo.name : undefined;
+		const choice = await showGitApplyPatch(host, first, { module, read: name => ask<GitPatchRead>('readPatch', { file: name }), pick: value => pick(value || repo.root),
+			diff: (one, patch) => void ask('patchDiff', { file: patch, path: one.path }).catch(failure => host.notify('error', 'The file could not be compared', (failure as Error).message)) });
+		if (!choice) return undefined;
+		if (choice.how === 'shelf') {
+			try { return (await ask<{ id: string }>('patchShelf', { file: choice.file, paths: choice.paths, message: choice.comment })).id; }
+			catch (failure) { host.notify('error', 'Import to Shelf failed', (failure as Error).message); return undefined; }
+		}
+		try { await ask('applyPatch', { file: choice.file, paths: choice.paths }); } catch (failure) { host.notify('error', 'The patch could not be applied', (failure as Error).message); }
+		await reload(); return undefined;
+	};
 	return {
-		node, reload, shelve,
+		node, reload, shelve, createPatch, applyPatch,
 		// Commit…, Commit File… and Commit Directory…: the window shows the changes read again, with these checked.
 		async open(request: GitCommitOpen = {}) {
 			if (typeof request.message === 'string') { message.value = request.message; filled = undefined; press(); }
@@ -604,6 +638,7 @@ export function connectGit(workbench: GitWorkbench) {
 		commitFile: tab => { const file = current(tab); return file ? showCommit({ only: [file] }) : undefined; }, commitDirectory: tab => { const folder = currentFolder(tab); return folder !== undefined ? showCommit({ under: folder }) : undefined; },
 		commitRefresh: () => commitWindow().reload(), unstash: () => showCommit({ stash: true }),
 		shelve: async () => { const id = await commitWindow().shelve(); if (id) await showCommit({ shelf: id }); }, showShelf: () => showCommit({ shelf: true }),
+		createPatch: () => commitWindow().createPatch(), applyPatch: async () => { const id = await commitWindow().applyPatch(); if (id) await showCommit({ shelf: id }); },
 		addFile: tab => { const file = current(tab); return file ? window().actions.addFile(file) : undefined; },
 		ignoreFile: async tab => { const file = current(tab), written = file && await window().actions.ignoreFile(file, false); if (written) await workbench.run('vscode.open', URI.file(written)); },
 		excludeFile: async tab => { const file = current(tab), written = file && await window().actions.ignoreFile(file, true); if (written) await workbench.run('vscode.open', URI.file(written)); },

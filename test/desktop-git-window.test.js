@@ -791,7 +791,7 @@ test('Shelve Changes… puts changes on a shelf of the Commit tool window, and U
   assert.deepEqual([await texts('.rb-gitc-shelf .rb-gitw-text'), await texts('.rb-gitc-shelf .rb-gitw-detail')], [['Later work', 'App.java', 'Recently Deleted'], ['1 file, Moments ago', 'src']]);
   // The menu of a shelf; Show Diff puts the file of the commit beside the one kept on the shelf.
   await page.click('.rb-gitc-shelf .rb-gitw-row[aria-selected=true]', { button: 'right' });
-  assert.deepEqual(await menu(), ['Unshelve…', '-Restore', 'Show Diff', 'Show Diff in a New Tab', 'Compare with Local', '-Create Patch…', 'Copy as Patch to Clipboard', '-Import Patches…', '-Rename…', '-Delete…']);
+  assert.deepEqual(await menu(), ['Unshelve…', '-Restore', 'Show Diff', 'Show Diff in a New Tab', 'Compare with Local', 'Create Patch…', 'Copy as Patch to Clipboard', 'Import Patches…', '-Rename…', '-Delete…']);
   await entry('Show Diff').click();
   await page.waitForFunction(() => true); for (let wait = 0; wait < 50 && !calls.some(call => call[0] === 'vscode.diff'); wait++) await new Promise(done => setTimeout(done, 100));
   const shown = calls.find(call => call[0] === 'vscode.diff');
@@ -811,6 +811,46 @@ test('Shelve Changes… puts changes on a shelf of the Commit tool window, and U
   await page.waitForFunction(() => [...document.querySelectorAll('.rb-gitc-shelf .rb-gitw-text')].map(node => node.textContent).join() === 'Recently Deleted,Later work,App.java');
   assert.deepEqual([fs.readFileSync(path.join(item.root, 'src', 'App.java'), 'utf8'), settings.removeApplied, await page.$eval('.rb-gitc-shelf-tools [aria-label="Unshelve Silently"]', node => node.disabled)],
     ['class App { int kept; }\n', true, true]);
+});
+
+test('Git > Patch: Create Patch from Local Changes writes the chosen changes, and Apply Patch puts them back or on a shelf', { skip: runtime.skip, timeout: 180000 }, async t => {
+  const item = await project(t), { git } = item, file = path.join(path.dirname(item.root), `${path.basename(item.root)}-made.patch`);
+  t.after(() => fs.rmSync(file, { force: true }));
+  fs.writeFileSync(path.join(item.root, 'src', 'App.java'), 'class App { int kept; }\n'); fs.writeFileSync(path.join(item.root, 'web', 'index.html'), '<p>later</p>\n');
+  const { page, texts, calls } = await open(t, item);
+  await page.evaluate(() => { window.committing = gitw.createGitCommitWindow(window.host, window.shown); });
+  const primary = () => page.$eval('.rb-gitd .rb-dialog-primary', node => [node.textContent, node.disabled]);
+  // The Shelve Changes window as Create Patch: the message may stay empty, and OK goes on to Patch File Settings.
+  const making = page.evaluate(() => window.committing.createPatch());
+  await page.waitForSelector('.rb-gitd-shelve');
+  assert.deepEqual([await texts('.rb-gitd .rb-dialog-title'), await page.$eval('.rb-gitd-shelve-message', node => node.value), await primary()], [['Create Patch'], '', ['Create Patch…', false]]);
+  await page.click('.rb-gitd-shelve .rb-gitw-row[data-key$="file:web/index.html"] .rb-gitw-check'); await page.click('.rb-gitd .rb-dialog-primary');
+  await page.waitForFunction(() => document.querySelector('.rb-gitd .rb-dialog-title')?.textContent === 'Patch File Settings');
+  assert.match(await page.$eval('.rb-gitd [aria-label="File of the patch"]', node => node.value), /\\changes\.patch$/);
+  await page.fill('.rb-gitd [aria-label="File of the patch"]', file); await page.click('.rb-gitd .rb-dialog-primary'); await making;
+  const text = fs.readFileSync(file, 'utf8');
+  assert.deepEqual([/src\/App\.java/.test(text), /index\.html/.test(text), await page.evaluate(() => window.notes.at(-1).title)], [true, false, 'Patch created']);
+  // Apply Patch…: the chooser, then the files of the patch with boxes; Show Difference puts the file beside the file with the patch.
+  git('checkout', '--', 'src/App.java');
+  await page.evaluate(chosen => { window.host.run = async (command, options) => command === 'rocketbrain.desktop.pickPath' && options.title === 'Select Path' ? chosen : undefined; }, file);
+  let applying = page.evaluate(() => window.committing.applyPatch());
+  await page.waitForSelector('.rb-gitd-apply');
+  assert.deepEqual([await texts('.rb-gitd .rb-dialog-title'), await page.$eval('#rb-gitd-apply-file', node => node.value), await texts('.rb-gitd-apply .rb-gitw-text'), (await texts('.rb-gitd-apply .rb-gitw-detail')).at(-1),
+    await page.$$eval('.rb-gitd-apply .rb-gitd-tools button', list => list.map(button => button.getAttribute('aria-label') + (button.disabled ? ' (off)' : ''))),
+    await page.$$eval('.rb-gitd .rb-dialog-actions button', list => list.map(button => button.textContent))],
+  [['Apply Patch'], file, ['work', 'src', 'App.java'], 'Modified', ['Show Difference', 'Change Directory Paths (off)', 'Refresh', 'Group By (off)', 'Expand All', 'Collapse All'], ['?', 'OK', 'Import to Shelf', 'Cancel']]);
+  await page.click('.rb-gitd-apply [aria-label="Show Difference"]');
+  for (let wait = 0; wait < 50 && !calls.some(call => call[0] === 'vscode.diff'); wait++) await new Promise(done => setTimeout(done, 100));
+  const shown = calls.find(call => call[0] === 'vscode.diff');
+  assert.deepEqual([shown[2].replace(/\?.*$/, ''), shown[3]], ['rocketbrain-patched:/src/App.java', 'Apply Patch: App.java']);
+  await page.click('.rb-gitd .rb-dialog-primary'); await applying;
+  assert.deepEqual([fs.readFileSync(path.join(item.root, 'src', 'App.java'), 'utf8'), git('status', '--porcelain')], ['class App { int kept; }\n', 'M src/App.java\n M web/index.html']);
+  // Import to Shelf: a shelf named by the comment, and the working tree as it was.
+  git('checkout', '--', 'src/App.java');
+  applying = page.evaluate(() => window.committing.applyPatch());
+  await page.waitForSelector('.rb-gitd-apply'); await page.fill('.rb-gitd-unshelve-comment', 'From a patch'); await page.click('.rb-gitd-apply-shelf');
+  const id = await applying, shelves = await page.evaluate(() => window.gitRequest({ op: 'shelves', key: window.shown.repo().key }).then(answer => answer.value));
+  assert.deepEqual([typeof id, shelves.map(one => one.message), git('status', '--porcelain')], ['string', ['From a patch'], 'M web/index.html']);
 });
 
 test('Pull… of a repository without remotes shows None and waits for a branch', { skip: runtime.skip, timeout: 120000 }, async t => {
