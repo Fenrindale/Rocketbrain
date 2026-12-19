@@ -123,6 +123,106 @@ function imlLibraryJars(workspaceRoots = []) {
   return { jars: [...jars], sources };
 }
 
+// The folder of the IntelliJ IDEA project a file is in: the nearest folder with .idea from the file up to its workspace folder.
+function projectDirOf(file, workspaceRoots) {
+  const root = workspaceRoots.filter(folder => inside(folder, file)).sort((a, b) => b.length - a.length)[0];
+  for (let current = path.dirname(file); root && inside(root, current);) {
+    if (isFolder(path.join(current, '.idea'))) return current;
+    const parent = path.dirname(current);
+    if (parent === current) break;
+    current = parent;
+  }
+  return null;
+}
+
+/** Whether a folder holds a JAR file itself, as the folders IntelliJ IDEA 2026.3 offers Add as Library… for. */
+function holdsJars(directory) {
+  try { return fs.readdirSync(directory, { withFileTypes: true }).some(entry => entry.isFile() && /\.jar$/iu.test(entry.name)); } catch { return false; }
+}
+
+/**
+ * What Add as Library… of a JAR file or of a folder of JAR files works with (docs/desktop-03960-add-as-library.md): the project, its
+ * modules with their module files, the module the file is in, the library names already taken at each level and the name to suggest:
+ * the name of the file without .jar or of the folder, with " (2)" and on when taken, as IntelliJ IDEA 2026.3 suggested. Null outside an
+ * IntelliJ IDEA project with module files, or for a module with a build file.
+ */
+function libraryPlace(target, workspaceRoots = []) {
+  const projectDir = projectDirOf(target, workspaceRoots);
+  if (!projectDir) return null;
+  const modules = moduleFiles(projectDir).map(file => {
+    const list = elements(file), dir = path.dirname(file);
+    if (!list || list[0]?.name !== 'module' || BUILD_FILES.some(name => fs.existsSync(path.join(dir, name)))) return null;
+    const contents = list.filter(item => item.component === 'NewModuleRootManager' && item.name === 'content' && item.parent === 'component')
+      .map(item => addressPath(item.attributes.url, { moduleDir: dir, projectDir })).filter(Boolean);
+    const names = list.filter(item => item.name === 'library' && item.parent === 'orderEntry' && typeof item.attributes.name === 'string').map(item => item.attributes.name);
+    return { name: path.basename(file).replace(/\.iml$/iu, ''), file, dir, contents, names };
+  }).filter(Boolean);
+  if (!modules.length) return null;
+  const holder = modules.map(module => ({ module, depth: Math.max(-1, ...module.contents.filter(content => inside(content, target)).map(content => content.length)) }))
+    .sort((a, b) => b.depth - a.depth)[0];
+  const project = [...projectLibraries(projectDir).keys()];
+  const folder = isFolder(target), base = folder ? path.basename(target) : path.basename(target).replace(/\.jar$/iu, '');
+  let name = base;
+  for (let count = 2; project.includes(name); count++) name = `${base} (${count})`;
+  return { projectDir, target, folder, name, module: holder.depth >= 0 ? holder.module.name : modules[0].name,
+    modules: modules.map(({ name: moduleName, file, dir, names }) => ({ name: moduleName, file, dir, names })), taken: { project } };
+}
+
+const xml = value => value.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+// The address of a file in a module or library file, under the first of these folders it is in, or the whole path.
+function address(file, bases, jar) {
+  const [mark, base] = bases.find(([, folder]) => folder && inside(folder, file)) ?? [];
+  const relative = base ? path.relative(base, file).split(path.sep).join('/') : '';
+  const where = base ? `$${mark}$${relative ? `/${relative}` : ''}` : file.split(path.sep).join('/');
+  return jar ? `jar://${where}!/` : `file://${where}`;
+}
+// The lines of a library: its JAR file, or its folder kept as a folder of JAR files.
+function libraryLines(place, bases, name, indent, eol) {
+  const url = xml(address(place.target, bases, !place.folder)), named = name === undefined ? '' : ` name="${xml(name)}"`;
+  return [`<library${named}>`, '  <CLASSES>', `    <root url="${url}" />`, '  </CLASSES>', '  <JAVADOC />', '  <SOURCES />',
+    ...place.folder ? [`  <jarDirectory url="${url}" recursive="false" />`] : [], '</library>'].map(line => indent + line).join(eol);
+}
+// Puts lines after the last orderEntry of the module file, or at the end of its NewModuleRootManager.
+function addOrderEntry(file, lines) {
+  const text = fs.readFileSync(file, 'utf8'), eol = text.includes('\r\n') ? '\r\n' : '\n';
+  const start = text.search(/<component\s+name="NewModuleRootManager"/u), end = start < 0 ? -1 : text.indexOf('</component>', start);
+  if (end < 0) throw Error(`${path.basename(file)} has no module roots to add the library to.`);
+  let last = -1;
+  for (const found of text.slice(start, end).matchAll(/<orderEntry\b[^>]*\/>|<\/orderEntry>/gu)) last = start + found.index + found[0].length;
+  const lineOf = at => text.lastIndexOf('\n', at - 1) + 1, indentAt = at => /^[ \t]*/u.exec(text.slice(lineOf(at)))[0];
+  const next = last >= 0 ? `${text.slice(0, last)}${eol}${lines(indentAt(last - 1), eol)}${text.slice(last)}`
+    : `${text.slice(0, lineOf(end))}${lines(`${indentAt(start)}  `, eol)}${eol}${text.slice(lineOf(end))}`;
+  fs.writeFileSync(file, next);
+}
+
+/**
+ * Create Library of Add as Library…: a project library in .idea/libraries that the chosen module names, or a library of the chosen
+ * module kept in its module file, written as IntelliJ IDEA keeps them. Answers the library file or the module file written.
+ */
+function addLibrary(place, { name, level, module }) {
+  const chosen = place?.modules.find(item => item.name === module);
+  if (typeof name !== 'string' || !name.trim() || name.length > 200) throw Error('Enter a library name.');
+  if (!chosen) throw Error('Choose a module of the project.');
+  name = name.trim();
+  if (level === 'project') {
+    if (place.taken.project.includes(name)) throw Error(`A library named ${name} is already in the project.`);
+    const folder = path.join(place.projectDir, '.idea', 'libraries'), stem = name.replace(/[^A-Za-z0-9_]/gu, '_');
+    let file = path.join(folder, `${stem}.xml`);
+    for (let count = 2; fs.existsSync(file); count++) file = path.join(folder, `${stem}_${count}.xml`);
+    fs.mkdirSync(folder, { recursive: true });
+    fs.writeFileSync(file, ['<component name="libraryTable">', libraryLines(place, [['PROJECT_DIR', place.projectDir]], name, '  ', '\n'), '</component>', ''].join('\n'));
+    addOrderEntry(chosen.file, indent => `${indent}<orderEntry type="library" name="${xml(name)}" level="project" />`);
+    return file;
+  }
+  if (level === 'module') {
+    if (chosen.names.includes(name)) throw Error(`A library named ${name} is already in ${chosen.name}.`);
+    addOrderEntry(chosen.file, (indent, eol) => [`${indent}<orderEntry type="module-library">`,
+      libraryLines(place, [['MODULE_DIR', chosen.dir], ['PROJECT_DIR', place.projectDir]], name, `${indent}  `, eol), `${indent}</orderEntry>`].join(eol));
+    return chosen.file;
+  }
+  throw Error('Rocketbrain keeps no global libraries. Choose Project Library or Module Library.');
+}
+
 /** The engine's referencedLibraries setting with those JAR files, or undefined when there are none, so the engine keeps its own. */
 function referencedLibraries(found) {
   if (!found?.jars?.length) return undefined;
@@ -130,4 +230,4 @@ function referencedLibraries(found) {
   return { include: [DEFAULT, ...found.jars], exclude: [], sources };
 }
 
-module.exports = { addressPath, imlLibraryJars, referencedLibraries };
+module.exports = { addressPath, imlLibraryJars, referencedLibraries, holdsJars, libraryPlace, addLibrary };

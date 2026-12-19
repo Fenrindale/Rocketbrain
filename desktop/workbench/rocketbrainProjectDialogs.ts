@@ -96,6 +96,47 @@ export function connectProjectDialogs<T extends { toString(): string }>(workbenc
 			.then(answer => answer && { action: 'copy', values: { newName: answer.name, directory: [directory, ...destinations.map(row => row.path)].find(path => named(path) === answer.folder) ?? answer.folder, openInEditor: answer.open === true } });
 	});
 	workbench.command('rocketbrain.desktop.fileClipboard', (request, files) => clipboard(files, request as ProjectClipboardRequest<T>));
+	workbench.command('rocketbrain.desktop.createLibraryDialog', request => {
+		if (!validCreateLibrary(request)) throw new Error('Choose a JAR file or a directory of the project.');
+		return showCreateLibraryDialog(host, request);
+	});
+}
+
+// Create Library of Add as Library… (IntelliJ IDEA 2026.3, docs/desktop-03960-add-as-library.md): the name, the level and the module.
+// Rocketbrain keeps no global libraries, so Global Library stays in the list, unavailable. A name the level already has is refused.
+export interface CreateLibraryRequest { name: string; module: string; modules: { name: string; names: string[] }[]; project: string[] }
+export interface CreateLibraryAnswer { name: string; level: 'project' | 'module'; module: string }
+export function validCreateLibrary(request: unknown): request is CreateLibraryRequest {
+	const value = request as CreateLibraryRequest;
+	return Boolean(value) && projectText(value.name, 200) && projectText(value.module, 200) && projectTexts(value.project, 2000) && Array.isArray(value.modules) && value.modules.length > 0 &&
+		value.modules.length <= 200 && value.modules.every(item => item && projectText(item.name, 200) && projectTexts(item.names, 2000)) && value.modules.some(item => item.name === value.module);
+}
+export function showCreateLibraryDialog(outer: ProjectDialogHost, request: CreateLibraryRequest): Promise<CreateLibraryAnswer | undefined> {
+	if (outer.closeDialog) return Promise.resolve(undefined);
+	const host: GitDialogHost = { root: outer.root, get closeDialog() { return outer.closeDialog; }, set closeDialog(value) { outer.closeDialog = value; }, focusBack: outer.focusBack,
+		menu: () => undefined, pickFile: () => Promise.resolve(undefined), pickFolder: folder => outer.pickFolder(folder) };
+	const document = host.root.ownerDocument;
+	return gitDialog<CreateLibraryAnswer>(host, { title: 'Create Library', width: 416 }, (body, frame) => {
+		const name = gitInput(document, request.name, 'Name:'), level = gitPart(document, 'select', 'rb-dialog-input rb-gitd-short'), module = gitPart(document, 'select', 'rb-dialog-input rb-gitd-short');
+		name.maxLength = 200;
+		for (const [value, label] of [['global', 'Global Library'], ['project', 'Project Library'], ['module', 'Module Library']]) {
+			const option = gitPart(document, 'option', '', label); option.value = value; option.disabled = value === 'global'; level.append(option);
+		}
+		level.value = 'project'; level.setAttribute('aria-label', 'Level:');
+		module.append(...request.modules.map(item => { const option = gitPart(document, 'option', '', item.name); option.value = item.name; return option; }));
+		module.value = request.module; module.setAttribute('aria-label', 'Add to module:');
+		body.append(gitField(document, 'Name:', name), gitField(document, 'Level:', level), gitField(document, 'Add to module:', module));
+		const check = () => { frame.accept.disabled = !name.value.trim(); frame.say(); };
+		for (const control of [name, level, module]) control.addEventListener(control === name ? 'input' : 'change', check);
+		check();
+		document.defaultView!.setTimeout(() => name.select());
+		return { focus: name, read: () => {
+			const chosen = name.value.trim(), kind = level.value === 'module' ? 'module' : 'project';
+			const taken = kind === 'project' ? request.project : request.modules.find(item => item.name === module.value)?.names ?? [];
+			if (taken.includes(chosen)) { frame.say(kind === 'project' ? `A library named ${chosen} is already in the project.` : `A library named ${chosen} is already in ${module.value}.`); return undefined; }
+			return { name: chosen, level: kind, module: module.value };
+		} };
+	});
 }
 
 export function showProjectDialog(outer: ProjectDialogHost, request: ProjectDialogRequest): Promise<ProjectDialogAnswer | undefined> {

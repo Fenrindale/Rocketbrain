@@ -7,6 +7,7 @@ const { normalizeScopes, matchesScope, scopeMayContain } = require('./db/scopes-
 const {normalizeFileNesting, groupFileNames} = require('./project-file-nesting');
 const { ignoredPatterns, ignoredNameMatcher } = require('./ignored-files');
 const { folderRole } = require('./java/folder-roles');
+const { holdsJars, imlLibraryJars, libraryPlace } = require('./java/iml-libraries');
 
 const HIDDEN = new Set(['.git', '.rocketbrain', 'node_modules', 'dist', 'target', '.vscode-test']);
 const EXCLUDED = new Set(['dist', 'target']);
@@ -131,7 +132,8 @@ class ProjectTree {
   // A folder of a Java module also says what it is to the module, for Mark Directory As (docs/desktop-03880-mark-directory.md):
   // ".mark-<role>", with ".marks" when Sources Root and Unmark as Sources Root can change it and ".content" for the module's own folder
   // (docs/desktop-03900-module-settings.md), before that kind. A patch file says so with ".patch", for Apply Patch…
-  // (docs/desktop-03940-apply-patch-file.md).
+  // (docs/desktop-03940-apply-patch-file.md). A folder that holds JAR files says ".jars" and a JAR file no library has says ".jar", for
+  // Add as Library…, with ".iml" when the IntelliJ IDEA project it is in can take the library (docs/desktop-03960-add-as-library.md).
   async getTreeItem(item) {
     if (!['rocketbrain.project.directory', 'rocketbrain.project.file'].includes(item?.contextValue) || !localUri(item.resourceUri)) return item;
     const folder = this.containingFolder(item.resourceUri), note = this.fileNote?.(item.resourceUri.fsPath);
@@ -139,8 +141,22 @@ class ProjectTree {
       : folder && samePath(folder.uri.fsPath, item.resourceUri.fsPath) ? 'root' : undefined;
     const marked = item.contextValue === 'rocketbrain.project.directory' ? this.folderRole(item.resourceUri.fsPath) : null;
     const patch = item.contextValue === 'rocketbrain.project.file' && /\.(?:patch|diff)$/iu.test(item.resourceUri.fsPath);
-    const own = `${item.contextValue}${marked ? `.mark-${marked.role}${marked.marks ? '.marks' : ''}${marked.content ? '.content' : ''}` : ''}${patch ? '.patch' : ''}${kind ? `.${kind}` : ''}`;
+    const library = this.libraryFlag(item, folder);
+    const own = `${item.contextValue}${marked ? `.mark-${marked.role}${marked.marks ? '.marks' : ''}${marked.content ? '.content' : ''}` : ''}${patch ? '.patch' : ''}${library}${kind ? `.${kind}` : ''}`;
     return own !== item.contextValue || note ? Object.assign(Object.create(Object.getPrototypeOf(item)), item, { contextValue: own, ...note && { description: [item.description, note].filter(value => typeof value === 'string' && value).join('  ') } }) : item;
+  }
+  // Whether Add as Library… is offered for a row, with the JAR files the libraries of the project already have read once a refresh.
+  libraryFlag(item, folder) {
+    const file = item.resourceUri.fsPath, directory = item.contextValue === 'rocketbrain.project.directory';
+    if (!folder || (directory ? !holdsJars(file) : !/\.jar$/iu.test(file))) return '';
+    const roots = [folder.uri.fsPath], key = path.normalize(roots[0]).toLowerCase(), known = this.libraryJarsNow ??= new Map();
+    if (!directory) {
+      if (!known.has(key)) { try { known.set(key, new Set(imlLibraryJars(roots).jars.map(jar => path.normalize(jar).toLowerCase()))); } catch { known.set(key, new Set()); } }
+      if (known.get(key).has(path.normalize(file).toLowerCase())) return '';
+    }
+    let project = null;
+    try { project = libraryPlace(file, roots); } catch { /* No project to add to. */ }
+    return `.${directory ? 'jars' : 'jar'}${project ? '.iml' : ''}`;
   }
   // What a folder is to the imported Java modules, read once a refresh.
   folderRole(directory) {
@@ -866,7 +882,7 @@ class ProjectTree {
   }
 
   refresh() {
-    this.folderMatches = undefined; this.viewFilterNow = undefined; this.sourcePathsNow = undefined; this.folderRolesNow = undefined;
+    this.folderMatches = undefined; this.viewFilterNow = undefined; this.sourcePathsNow = undefined; this.folderRolesNow = undefined; this.libraryJarsNow = undefined;
     this.memberGeneration++; this.memberState.clear(); this.memberQueue = [];
     clearTimeout(this.memberReadyTimer); this.memberReadyTimer = undefined;
     for (const timer of this.memberRefreshTimers.values()) clearTimeout(timer);

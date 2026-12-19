@@ -11,6 +11,7 @@ const { sdkContents } = require('./project-sdks');
 const { displayedRecordedModules } = require('./existing-iml-module');
 const { hasBuildNature, editableProject: editable, folderKind, excludedFolders, folderRole } = require('./folder-roles');
 const { markInModuleFile } = require('./iml-layout');
+const { addLibrary, libraryPlace } = require('./iml-libraries');
 
 const OPEN = 'rocketbrain.java.projectStructure.open';
 const ARTIFACT_BUILD = 'rocketbrain.java.projectStructure.buildArtifact';
@@ -21,6 +22,7 @@ const FOLDERS = 'rocketbrain.java.projectStructure.folders';
 const SDK_CONTENTS = 'rocketbrain.java.projectStructure.sdkContents';
 const MARK_DIRECTORY = 'rocketbrain.java.markDirectory';
 const OPEN_MODULE_SETTINGS = 'rocketbrain.java.openModuleSettings';
+const ADD_AS_LIBRARY = 'rocketbrain.java.addAsLibrary';
 const PICK_SDK = 'rocketbrain.java.projectStructure.pickSdk';
 const DOWNLOAD_SDK = 'rocketbrain.java.projectStructure.downloadSdk';
 // What this window chose for language levels: the project's level ('' is SDK default) and the modules with one of their own.
@@ -364,12 +366,28 @@ function registerProjectStructure(vscode, { getSnapshot, refresh, workspaceRoots
     await vscode.commands.executeCommand('rocketbrain.desktop.projectStructureDialog', { section: 'modules', module: project.uri });
     return { status: 'opened', module: project.uri };
   }
+  // Add as Library… of a JAR file or a folder of JAR files (docs/desktop-03960-add-as-library.md): Create Library asks for the name,
+  // the level and the module; the library goes to the project's files and the Java engine gets its JAR files when they change.
+  async function addAsLibrary(item) {
+    trusted();
+    const uri = item?.resourceUri;
+    if (!uri || uri.scheme && uri.scheme !== 'file') throw Error('Choose a JAR file or a directory of the project.');
+    const target = physicalWorkspacePath(uri.fsPath, workspaceRoots()), place = libraryPlace(target, workspaceRoots());
+    if (!place) throw Error('Libraries are added to IntelliJ IDEA module files. This project has none to add to.');
+    const answer = await vscode.commands.executeCommand('rocketbrain.desktop.createLibraryDialog', { name: place.name, module: place.module,
+      modules: place.modules.map(module => ({ name: module.name, names: module.names })), project: place.taken.project });
+    if (!answer) return undefined;
+    const file = addLibrary(place, answer);
+    output?.appendLine(`Add as Library: ${answer.name} written to ${file}.`);
+    try { await vscode.commands.executeCommand('rocketbrain.project.refresh'); } catch { /* The Project view reads the change at its next refresh. */ }
+    return { status: 'added', file };
+  }
   const shown = handler => async (...args) => {
     try { return await handler(...args); }
     catch (error) { void vscode.window.showErrorMessage(error instanceof Error ? error.message : String(error)); return undefined; }
   };
 
-  for (const [name, handler] of [[MARK_DIRECTORY, shown(markDirectory)], [OPEN_MODULE_SETTINGS, shown(openModuleSettings)], [OPEN, open], [ARTIFACT_BUILD, buildArtifactCommand], [MAIN_CLASSES, mainClassesCommand],
+  for (const [name, handler] of [[MARK_DIRECTORY, shown(markDirectory)], [OPEN_MODULE_SETTINGS, shown(openModuleSettings)], [ADD_AS_LIBRARY, shown(addAsLibrary)], [OPEN, open], [ARTIFACT_BUILD, buildArtifactCommand], [MAIN_CLASSES, mainClassesCommand],
     [PICK_DIRECTORY, pickDirectory], [SAVE, save], [FOLDERS, folders], [SDK_CONTENTS, sdkContentsCommand],
     [PICK_SDK, pickSdk], [DOWNLOAD_SDK, downloadSdk]]) {
     subscriptions.push(vscode.commands.registerCommand(name, handler));
