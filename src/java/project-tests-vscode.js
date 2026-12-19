@@ -149,11 +149,12 @@ function registerProjectTests(vscode, { testing, configurations = () => [], proj
   const modify = async item => {
     if (disposed || !vscode.workspace.isTrusted) return;
     const target = await targetOf(item);
-    let snapshot = testing.snapshot();
-    if (snapshot.state === 'stale') snapshot = await testing.discover();
-    // A class read from its source before the first discovery is known by its package and name.
-    const classes = [...testClasses(snapshot), ...[...sources.values()].map(item => ({ ...item, className: [...item.packages, item.name].join('.') }))];
-    const own = classes.find(item => same(item.file, target));
+    // A class read from its source before the first discovery is known by its package and name. Discovery runs only for a class
+    // neither knows: the installed 0.409.0 failed in a folder with no build file, where discovery cannot run, before showing the window.
+    const find = snapshot => [...testClasses(snapshot), ...[...sources.values()].map(item => ({ ...item, className: [...item.packages, item.name].join('.') }))]
+      .find(item => same(item.file, target));
+    const snapshot = testing.snapshot();
+    const own = find(snapshot) ?? (snapshot.state === 'stale' ? find(await testing.discover()) : undefined);
     if (!own) throw Error('Select a test class in the Project view.');
     const type = own.project.framework === 'testng' ? 'testng' : 'junit';
     // The module is the Java project that holds the file, as for a main class (src/java/context-launch-vscode.js).

@@ -117,3 +117,27 @@ test('Modify Run Configuration… of a test class opens Create Run Configuration
   assert.deepEqual([sent.length - before, errors], [0, ['Rocketbrain Java: Select a test class in the Project view.']]);
   tools.dispose();
 });
+
+// The installed 0.409.0 ran discovery first and failed in a folder with no build file
+// (docs/desktop-04090-modify-test-configuration.md).
+test('Modify Run Configuration… opens the window for a class read from its source without discovering first', async () => {
+  const at = target => ({ scheme: 'file', fsPath: target, toString: () => uri(target) });
+  const source = file('demo', 'TillTest.java'), sent = [], errors = [], commands = new Map();
+  const vscode = { Uri: { file: at, parse: value => at(require('node:url').fileURLToPath(value)) }, window: { showErrorMessage: message => errors.push(message) },
+    commands: { registerCommand: (id, action) => { commands.set(id, action); return { dispose() {} }; }, executeCommand: async (id, value) => { sent.push([id, value]); return true; } },
+    workspace: { isTrusted: true, getWorkspaceFolder: () => ({ name: 'app', uri: at(app) }), findFiles: async () => [at(source)],
+      fs: { readFile: async () => Buffer.from('package demo;\nimport org.junit.Test;\npublic class TillTest { @Test public void adds() {} }\n') } } };
+  let discovered = 0;
+  const testing = { snapshot: () => ({ state: 'stale', projects: [], tests: [] }),
+    discover: async () => { discovered += 1; throw Error('Java test projects must be inside an open local workspace.'); } };
+  const tools = registerProjectTests(vscode, { testing, projects: () => [{ uri: uri(app), name: 'app' }] });
+  await tools.ready;
+  await commands.get('rocketbrain.java.modifyProjectTests')({ resourceUri: at(source) });
+  assert.deepEqual([discovered, errors], [0, []]);
+  assert.deepEqual(sent.at(-1), ['rocketbrain.desktop.runConfigurationsDialog',
+    { create: { type: 'junit', name: 'TillTest', values: { projectUri: uri(app), module: 'app', testKind: 'class', className: 'demo.TillTest' } } }]);
+  // A class no source names still asks discovery, and its failure is said.
+  await commands.get('rocketbrain.java.modifyProjectTests')({ resourceUri: at(file('demo', 'OtherTest.java')) });
+  assert.deepEqual([discovered, errors], [1, ['Rocketbrain Java: Java test projects must be inside an open local workspace.']]);
+  tools.dispose();
+});

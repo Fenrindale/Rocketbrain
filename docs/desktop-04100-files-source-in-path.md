@@ -25,6 +25,12 @@ DataGrip 모드 Files 창의 폴더와 파일 메뉴에서 New ▸ Data Source i
 - test/db-files-source-in-path.test.js: Files 창 파일과 폴더 메뉴의 New ▸ Data Source in Path가 그 명령으로 켜지는 것.
 - test/project-new-elements.test.js: New 목록의 줄이 켜져 있고, 고르면 Files 줄의 폴더로 창을 여는 것.
 
+## 0.409.0 설치본에서 고친 것
+
+- 0.409.0에서 빌드 파일 없이 src/test/java 배치만 있는 시험 폴더(qa-0409/mv)의 TillTest.java 줄로 More Run/Debug ▸ Modify Run Configuration…을 누르자 창 대신 "Rocketbrain Java: Java test projects must be inside an open local workspace."가 떴다. 명령이 창을 열기 전에 테스트 탐색부터 돌렸고, 이 폴더에서는 탐색이 실패한다.
+- src/java/project-tests-vscode.js: 소스에서 읽었거나 이미 탐색한 테스트 클래스면 탐색 없이 창을 연다. 어느 쪽에도 없는 클래스일 때만 탐색한다.
+- test/java-project-tests-vscode.test.js: 탐색이 실패하는 상태에서 소스에서 읽은 클래스의 창이 열리고, 모르는 클래스는 탐색 오류를 알리는 것.
+
 ## 설치본 결과
 
 설치본 확인 전.
