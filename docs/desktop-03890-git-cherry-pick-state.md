@@ -37,4 +37,15 @@ IntelliJ IDEA 2026.3의 격리 프로젝트 ps-observe에서 명령줄로 다른
 - test/desktop-git-commit-no-repo.test.js: Git이 없는 프로젝트에서 Commit 창이 알림을 띄우지 않는 것.
 - test/desktop-git-cherry-pick-state.test.js: 제목 줄의 글, 화살표, 두 단추와 그 명령. 주 메뉴와 편집기 탭 Git 하위 메뉴의 줄. 실제 저장소에서 멈춘 체리픽의 상태, 열 이름과 멈춘 커밋, Commit 창 메시지, 풀리지 않은 파일이 있을 때 커밋 거절과 푼 뒤의 커밋, Abort Cherry-Pick. 브라우저에서 Conflicts 창의 맨 위 줄과 열 이름, Branches 팝업의 줄과 그 Abort Cherry-Pick.
 
-설치본 확인 전.
+## 설치본 결과
+
+Windows 설치본 0.389.0(커밋 fb1ac11f)을 프로필 s160으로 띄워 멈춘 체리픽이 있는 시험용 저장소와 Git이 없는 프로젝트에서 확인했다.
+
+- 시험용 저장소 _local/qa-0389/pick(Solo 이름)에서 side의 커밋 "Side two"를 main에 체리픽해 src/demo/Dates.java 충돌로 멈추게 하고 설치본을 띄웠다.
+- 제목 줄은 경고 아이콘과 "Cherry-picking in main", 초록 단추(도움말 Resolve Conflicts…), 빨간 단추(도움말 Abort Cherry-Pick)를 보였다. Commit 창은 Merge Conflicts 밑에 Dates.java와 Resolve 링크를, 메시지 칸에 "Side two"와 충돌 줄을 보였다.
+- 메인 메뉴의 Git은 Merge…와 Rebase…를 끄고 Resolve Conflicts…를 켜 두었으며 맨 끝 구분선 뒤에 Abort Cherry-Pick이 있었다. 제목 줄의 Branches 팝업은 New Branch 묶음 맨 앞에 Abort Cherry-Pick을 보였다.
+- 초록 단추로 연 Conflicts 창은 "Conflicts during cherry-picking commit d95348fe made by Solo"와 "Side two", 열 이름 Yours (main)과 Theirs (cherry-pick)을 보였다. Theirs의 Accept로 파일을 풀었다.
+- 원본과 다른 점(0.390.0에서 고침): 그 뒤 연 Commit 창은 Refresh를 누르기 전까지 Dates.java를 Merge Conflicts 밑에 두었다. Refresh 뒤 Changes를 골라 Commit하자 "1 file committed: Side two" 알림과 함께 체리픽이 끝났고 제목 줄이 "Git Branch: main"으로 돌아왔다.
+- 다시 멈추게 한 체리픽에서 빨간 단추를 누르자 "Abort Cherry-Pick" 확인 창이 떴고, Abort를 누르자 HEAD가 "Main three", 파일이 원래 내용으로 돌아왔고 CHERRY_PICK_HEAD가 없어졌다.
+- Commit 창을 열어 둔 채 끝낸 뒤 Git이 없는 프로젝트 _local/qa-0388/ps로 띄우자 오류 알림이 뜨지 않았다.
+- 주 메뉴의 켜진 행은 Java 422개(꺼짐 104), Database 255개(꺼짐 64)다. 두 모드를 합친 켜진 행은 673개로, 원본 메뉴 행 841개의 80.0%다.
