@@ -832,6 +832,31 @@ CommandsRegistry.registerCommand('rocketbrain.desktop.projectMains', (accessor, 
 	return true;
 });
 CommandsRegistry.registerCommand('rocketbrain.desktop.projectFocus', () => projectTests.focus);
+// Compare File with Editor shows on a file row of the Project view or the Files window while the editor in front holds another file,
+// as DataGrip 2026.3 showed it on notes.sql with a console in front (docs/desktop-04060-compare-file-with-editor.md).
+const watchCompareEditorRow = (contexts: IContextKeyService, editorFile: () => URI | undefined, onEditorChange: (listener: () => void) => { dispose(): void } | undefined): DisposableStore => {
+	const key = contexts.createKey('rocketbrain.tree.otherEditorFile', false), trees = new Set<ITreeView>(), store = new DisposableStore();
+	let row: { uri: string; file: boolean } | undefined;
+	const update = (): void => { const editor = editorFile()?.toString(); key.set(!!row?.file && editor !== undefined && projectTestKey(editor) !== projectTestKey(row.uri)); };
+	const views = Registry.as<IViewsRegistry>('workbench.registry.view');
+	const attach = (): void => {
+		for (const id of ['rocketbrain.project', 'rocketbrain.dbFiles']) {
+			const tree = (views.getView(id) as ITreeViewDescriptor | null)?.treeView;
+			if (!tree || trees.has(tree)) continue;
+			trees.add(tree);
+			store.add(tree.onDidChangeSelectionAndFocus(({ focus }) => {
+				row = focus?.resourceUri ? { uri: URI.revive(focus.resourceUri).toString(), file: /^rocketbrain\.(?:project|dbFiles)\.file(?:\.|$)/u.test(focus.contextValue ?? '') } : undefined;
+				update();
+			}));
+		}
+	};
+	attach();
+	const registered = views.onViewsRegistered?.(() => attach());
+	if (registered) store.add(registered);
+	const editorChange = onEditorChange(update);
+	if (editorChange) store.add(editorChange);
+	return store;
+};
 // Set Color of a data source (rocketbrainFileColors.ts). The extension sends the colors with the rows and consoles they belong to;
 // the row Database Explorer has the focus on gets the (Current) mark in Set Color, as the tree moves its focus before it builds the menu.
 const sourceColors: { focus?: string; tree?: ITreeView; last?: unknown; painter?: ReturnType<typeof createDataSourceColorPainter> } = {};
@@ -2312,6 +2337,7 @@ class RocketbrainWorkbench {
 		menuEditorState();
 		const menuEditorChange = this.editors.onDidActiveEditorChange?.(menuEditorState);
 		if (menuEditorChange) this.disposables.add(menuEditorChange);
+		this.disposables.add(watchCompareEditorRow(this.context, () => this.editors.activeEditor?.resource, listener => this.editors.onDidActiveEditorChange?.(listener)));
 		const navigationBarWorkspace = this.workspace.onDidChangeWorkspaceFolders?.(() => this.renderNavigationBar());
 		if (navigationBarWorkspace) this.disposables.add(navigationBarWorkspace);
 		const projectWindowWorkspace = this.workspace.onDidChangeWorkspaceFolders?.(() => {

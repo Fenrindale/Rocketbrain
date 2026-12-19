@@ -333,6 +333,8 @@ async function activate(context) {
     const filesCompare = require('./project-compare-vscode').createFilesCompare(vscode, { filesSelection: dataGripFiles.selectedItem, isDisposed: () => false });
     context.subscriptions.push(filesCompare, vscode.commands.registerCommand('rocketbrain.db.files.compareWith', async item => {
       try { return await filesCompare.compareWith(item); } catch (error) { void vscode.window.showErrorMessage(`Compare With: ${error.message}`); }
+    }), vscode.commands.registerCommand('rocketbrain.db.files.compareFileWithEditor', async item => {
+      try { return await filesCompare.compareFileWithEditor(item); } catch (error) { void vscode.window.showErrorMessage(`Compare File with Editor: ${error.message}`); }
     }));
   }
   if (desktop && database.projectTree?.()) require('./find-in-files-vscode').registerFindInFiles(context, vscode,

@@ -1,0 +1,32 @@
+# Desktop 0.406.0: Compare File with Editor
+
+IntelliJ IDEA 모드 Project 창과 DataGrip 모드 Files 창의 파일 메뉴에서 Compare With… 바로 다음에 Compare File with Editor가 나온다. 누르면 고른 파일을 왼쪽에, 앞에 있는 편집기의 내용을 오른쪽에 둔 비교 탭이 열린다.
+
+## 원본에서 본 것
+
+2026-12-19에 격리 프로젝트에서 보았다.
+
+- DataGrip 2026.3, grid-observe: Files 창 notes.sql 메뉴는 Compare With…(Ctrl+D), Compare File with Editor, 구분선, Diagrams 순서였다.
+- 편집기 앞에 console_17이 있을 때 Compare File with Editor를 누르자 "notes.sql - console_17.sql" 비교 탭이 열렸다. 왼쪽이 notes.sql, 오른쪽이 console_17.sql이고 위에 "1 difference"가 보였다. Ctrl+F4로 닫았다.
+- IntelliJ IDEA 2026.3, ps-observe: JAR 파일 줄의 메뉴에도 Compare With… 다음에 Compare File with Editor가 있었다.
+
+## 바뀐 것
+
+- src/project-compare-vscode.js: Compare File with Editor가 고른 파일을 왼쪽, 편집기 내용을 오른쪽에 두고, 탭 이름을 "고른 파일 - 편집기 파일"로 한다. 전에는 반대 순서였다. 편집기가 디스크 파일이 아니어도(새 파일, 콘솔) 비교한다.
+- src/extension.js, package.json: DataGrip 모드 Files 창용 `rocketbrain.db.files.compareFileWithEditor`.
+- desktop/workbench/rocketbrainTitlebar.ts: `rocketbrain.tree.otherEditorFile` 키. Project 창이나 Files 창에서 파일 줄에 있고, 편집기가 다른 파일을 열고 있을 때만 참이다.
+- 메뉴(desktop/workbench/rocketbrainTitlebarMenu.ts): IntelliJ IDEA Project 창 파일 메뉴와 DataGrip Files 창 파일 메뉴의 Compare With… 다음 줄.
+
+## 원본과 다른 점과 내가 정한 것
+
+- 편집기가 비었거나 고른 파일과 같은 파일을 열고 있을 때 원본이 줄을 어떻게 보이는지는 보지 않았다. 우리는 그때 줄을 숨긴다. 같은 파일끼리는 비교할 것이 없기 때문이다.
+- 폴더 줄에는 이 줄을 두지 않는다. 원본에서도 폴더 메뉴에서는 보지 못했다.
+- 비교 탭은 Code OSS 비교 편집기다. "1 difference" 같은 차이 수 표시는 없다.
+
+## 시험
+
+- test/desktop-compare-file-with-editor.test.js: 왼쪽과 오른쪽, 탭 이름, 디스크 파일이 아닌 편집기, 폴더와 빈 편집기와 같은 파일의 거절, 두 메뉴의 줄 자리와 조건, Files 창 명령, 작업대 키가 파일 줄과 편집기를 따라 바뀌는 것.
+
+## 설치본 결과
+
+설치본 확인 전.

@@ -222,12 +222,17 @@ function createProjectCompare(vscode, { project, projectView, isDisposed, rowOf,
     if (!chosen?.length || isDisposed() || !(stillCurrent ? stillCurrent(selected) : selected.viewMode === project.viewMode)) return;
     return compare(selected.resourceUri, chosen[0]);
   }
+  // Compare File with Editor: the chosen file on the left and, on the right, what the editor in front holds, as DataGrip 2026.3
+  // showed notes.sql against the console in front (docs/desktop-04060-compare-file-with-editor.md).
   async function compareFileWithEditor(item) {
-    const selected = projectItem(item), editor = vscode.window.activeTextEditor;
-    if (await kind(selected.resourceUri) !== 'file' || !localUri(editor?.document?.uri)) {
-      throw Error('Open a local file in the editor and select another Project file.');
-    }
-    return compare(editor.document.uri, selected.resourceUri);
+    const selected = projectItem(item), editor = vscode.window.activeTextEditor?.document?.uri;
+    if (await kind(selected.resourceUri) !== 'file') throw Error('Select a file.');
+    if (!editor) throw Error('Open a file in the editor first.');
+    const same = editor.scheme === 'file' && (process.platform === 'win32' ? path.resolve(editor.fsPath).toLowerCase() === path.resolve(selected.resourceUri.fsPath).toLowerCase()
+      : path.resolve(editor.fsPath) === path.resolve(selected.resourceUri.fsPath));
+    if (same) throw Error('The editor holds the chosen file. Choose another file.');
+    return vscode.commands.executeCommand('vscode.diff', selected.resourceUri, editor,
+      `${path.basename(selected.resourceUri.fsPath)} - ${path.basename(editor.fsPath || editor.path)}`, { preview: false });
   }
   async function compareWithClipboard() {
     const editor = vscode.window.activeTextEditor;
