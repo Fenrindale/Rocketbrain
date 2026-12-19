@@ -37,4 +37,12 @@ IntelliJ IDEA 2026.3의 격리 프로젝트 ps-observe에서 2026-12-19에 src/d
 
 ## 설치본 결과
 
-설치본 확인 전.
+Windows 설치본 0.400.0(커밋 6b490087)을 프로필 s160으로 띄워 시험 프로젝트 qa-0400/ps의 IntelliJ IDEA 모드에서 확인했다.
+
+- 시험 프로젝트 qa-0400/ps는 0.399.0의 시험 프로젝트를 그대로 복사한 것이다(소스 폴더 src와 test, 패키지 demo).
+- IntelliJ IDEA 모드 Project 창 Calc.java 메뉴에서 Repair IDE on File이 Local History 아래, Reload from Disk 위에 켜져 있었다. 누르자 창 없이 오른쪽 아래에 "Repair IDE: step 1 is done…" 알림이 떴고, 단추는 Everything Works Now와 Rescan Project Indexes였다.
+- Everything Works Now를 누르자 알림이 닫히고 단계가 끝났다(다시 불러도 "이미 진행 중"이라고 하지 않았다). Rescan Project Indexes는 누르지 않았다.
+- 패키지 폴더 demo 메뉴의 Repair IDE on File(Local History 아래)도 같은 알림을 띄웠고 Everything Works Now로 닫혔다.
+- 0.399.0에서 고친 패키지 Find Usages: demo 메뉴의 Find Usages를 누르자 Find 창에 "demo in Project Files" 탭이 열렸다. ps-tests 6 results 아래 demo 6 results, 그 아래 Calc, Level, Mark, Shape, CalcTest, LabelTest가 저마다 "1 package demo;" 한 줄씩이었고, 미리보기에 Calc.java의 package demo가 보였다.
+- 다른 점은 찾지 못했다.
+- 주 메뉴의 켜진 행은 Java 422개(꺼짐 104), Database 255개(꺼짐 64)다. 두 모드를 합친 켜진 행은 673개로, 원본 메뉴 행 841개의 80.0%다.
