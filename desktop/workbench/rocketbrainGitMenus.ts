@@ -373,20 +373,26 @@ export function createGitActions(host: GitWindowHost, place: GitPlace) {
 	// Git ▸ Add and Add to .gitignore of one file (docs/desktop-03720-git-add-ignore.md): no dialog, as in IntelliJ IDEA 2026.3.
 	// Add to .gitignore gives the file it wrote, which the original opened.
 	const addFile = (path: string) => act('add', { paths: [path] }, 'The file could not be added to Git');
+	// Add of a folder ('' for the root) puts the files below it that Git does not know into the index (docs/desktop-03870-git-folder-rows.md).
+	const addFolder = (under: string) => act('add', { under }, 'The files could not be added to Git');
 	const ignoreFile = async (path: string, exclude: boolean) => (await act<{ file?: string }>('ignore', { path, exclude }, 'The file could not be ignored'))?.file;
 	// Show Current Revision and Rollback… (docs/desktop-03730-git-revision-rollback.md). Rollback… of a file lists the changes of that file,
 	// otherwise every change Git tracks.
 	const currentRevision = (path: string) => act<{ id: string; author: string; date: number; subject: string } | null>('currentRevision', { path }, 'The revision could not be read');
-	const rollbackDialog = async (only?: string | readonly string[]) => {
+	// Rollback… of a folder lists every change, with only the ones below the folder checked.
+	const rollbackDialog = async (only?: string | readonly string[] | { under: string }) => {
 		let files: GitFile[];
 		try { files = (await ask<{ files: GitFile[] }>('compare', { left: 'HEAD' })).files; } catch (error) { host.notify('error', 'The changes could not be read', (error as Error).message); return; }
-		const kept = typeof only === 'string' ? [only] : only; if (kept) files = files.filter(file => kept.includes(file.path) || file.previous !== undefined && kept.includes(file.previous));
+		const folder = typeof only === 'object' && 'under' in only ? only.under : undefined, kept = folder !== undefined ? undefined : typeof only === 'string' ? [only] : only as readonly string[] | undefined;
+		if (kept) files = files.filter(file => kept.includes(file.path) || file.previous !== undefined && kept.includes(file.previous));
 		if (!files.length) { host.notify('info', 'There are no changes to roll back'); return; }
-		const choice = await showGitRollback(host, { module: module(), files }, {
+		const below = (path: string) => !folder || path === folder || path.startsWith(`${folder}/`);
+		const checked = folder !== undefined ? files.filter(file => below(file.path) || file.previous !== undefined && below(file.previous)) : undefined;
+		const choice = await showGitRollback(host, { module: module(), files, checked }, {
 			diff: file => void ask('diff', { file, left: 'HEAD', local: true, title: file.path.split('/').at(-1) }).catch(error => host.notify('error', 'The file could not be compared', error.message)) });
 		if (choice) await act('rollback', choice, 'The changes could not be rolled back');
 	};
-	return { abort, abortMerge, continueRebase, skipCommit, abortRebase, conflicts, addFile, ignoreFile, currentRevision, rollbackDialog, checkout, cherryPick, commitMenu, copyRevision, current, deletable, fetch, fileDiff, fileMenu, local, newBranch, newTag, proceed, push, refMenu, refsMenu, remotes, remoteGroupMenu, remoteMenu, remove, rename, reword,
+	return { abort, abortMerge, continueRebase, skipCommit, abortRebase, conflicts, addFile, addFolder, ignoreFile, currentRevision, rollbackDialog, checkout, cherryPick, commitMenu, copyRevision, current, deletable, fetch, fileDiff, fileMenu, local, newBranch, newTag, proceed, push, refMenu, refsMenu, remotes, remoteGroupMenu, remoteMenu, remove, rename, reword,
 		pullDialog, mergeDialog, rebaseDialog, resetHead, stashDialog, currentFileDiff,
 		take, updatable, update, updateProject, worktree, checkoutRevision: async () => {
 			const text = await showGitAsk(host, { title: 'Checkout', caption: 'Enter reference (branch, tag) name or commit hash:', width: 326 }); if (!text) return;

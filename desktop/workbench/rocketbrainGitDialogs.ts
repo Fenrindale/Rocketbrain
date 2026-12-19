@@ -696,7 +696,8 @@ export function gitRollbackCount(files: readonly GitFile[]): string {
 		['added', file => file.status === 'A' || file.status === 'C'], ['deleted', file => file.status === 'D']];
 	return kinds.map(([name, test]) => [files.filter(test).length, name] as const).filter(([count]) => count).map(([count, name]) => `${count} ${name}`).join(', ');
 }
-export function showGitRollback(host: GitDialogHost, request: { module?: string; files: readonly GitFile[] }, actions: { diff(file: GitFile): void }): Promise<{ paths: string[]; deleteAdded: boolean } | undefined> {
+// checked: the files that start checked, all of them when it is not given. Rollback… of a folder checks the changes below it.
+export function showGitRollback(host: GitDialogHost, request: { module?: string; files: readonly GitFile[]; checked?: readonly GitFile[] }, actions: { diff(file: GitFile): void }): Promise<{ paths: string[]; deleteAdded: boolean } | undefined> {
 	const document = host.root.ownerDocument;
 	return gitDialog<{ paths: string[]; deleteAdded: boolean }>(host, { title: 'Rollback Changes', width: 396, height: 571, ok: 'Rollback', cancel: 'Close' }, (body, frame) => {
 		const top: GitTreeRow = { key: 'changes', text: 'Changes', icon: 'list-tree', detail: gitCount(request.files.length, 'file'), rows: gitFileRows(request.files, { module: request.module, directory: true }) };
@@ -705,7 +706,8 @@ export function showGitRollback(host: GitDialogHost, request: { module?: string;
 		let before = new Set(rows.map(row => row.key));
 		const remove = gitChoice(document, 'checkbox', 'Delete local copies of added files', false);
 		const files = () => rows.filter(row => !row.rows && tree.checked.has(row.key)).map(row => row.data as GitFile);
-		const ready = () => { const chosen = files(); frame.accept.disabled = !chosen.length; remove.input.disabled = !chosen.some(file => file.status === 'A' || file.status === 'C'); };
+		// The count under the tree tells the checked changes; IntelliJ IDEA 2026.3 showed none while no change was checked.
+		const ready = () => { const chosen = files(); frame.accept.disabled = !chosen.length; remove.input.disabled = !chosen.some(file => file.status === 'A' || file.status === 'C'); count.textContent = gitRollbackCount(chosen); };
 		const tree = createGitTree(document, { label: 'Changes', checks: true, open: row => { if (row.data) actions.diff(row.data as GitFile); }, check: () => {
 			const now = tree.checked;
 			// The row the user turned decides for the rows below it; a row with rows below it is checked when all of them are.
@@ -713,7 +715,9 @@ export function showGitRollback(host: GitDialogHost, request: { module?: string;
 			for (const row of [...rows].reverse()) if (row.rows) { if (leaves(row).every(item => now.has(item.key))) now.add(row.key); else now.delete(row.key); }
 			before = new Set(now); tree.show([top]); ready();
 		} });
-		for (const row of rows) tree.checked.add(row.key);
+		const marked = request.checked && new Set(request.checked.map(file => file.path));
+		for (const row of rows) if (!marked || !row.rows && marked.has((row.data as GitFile).path)) tree.checked.add(row.key);
+		if (marked) { for (const row of [...rows].reverse()) if (row.rows && leaves(row).every(item => tree.checked.has(item.key))) tree.checked.add(row.key); before = new Set(tree.checked); }
 		const tools = gitPart(document, 'div', 'rb-gitd-tools'), group = gitButton(document, 'eye', 'Group By', () => {});
 		group.disabled = true;
 		tools.append(gitButton(document, 'diff', 'Show Diff', () => { const row = tree.picked().find(item => item.data) ?? rows.find(item => item.data); if (row) actions.diff(row.data as GitFile); }), group,

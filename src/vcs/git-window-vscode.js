@@ -194,10 +194,13 @@ function registerGitWindow(context, vscode, { getMode = () => 'intellij', getMap
       await vscode.window.showTextDocument(vscode.Uri.file(absolute(repo.root, file)), { preview: true, ...at ? { selection: new vscode.Range(at, at) } : {} });
       return true;
     },
-    // The files that differ between two commits, or between a commit and the working tree.
-    async compare({ key, left, right }) {
+    // The files that differ between two commits, or between a commit and the working tree; with under, only the files below
+    // that folder of the repository.
+    async compare({ key, left, right, under }) {
       const repo = await repository(key), from = await actions.commitOf(repo.root, left), to = right && await actions.commitOf(repo.root, right);
-      const text = await data.git(repo.root, ['diff', '--name-status', '-z', '--find-renames', '--no-ext-diff', from, ...(to ? [to] : []), '--']);
+      const folder = typeof under === 'string' && under ? path.relative(repo.root, path.resolve(repo.root, under)).split(path.sep).join('/') : '';
+      if (folder === '..' || folder.startsWith('../') || path.isAbsolute(folder)) throw Error('The folder is not inside the repository.');
+      const text = await data.git(repo.root, ['diff', '--name-status', '-z', '--find-renames', '--no-ext-diff', from, ...(to ? [to] : []), '--', ...folder ? [folder] : []]);
       return { left: from, right: to ?? null, files: data.parseFiles(text) };
     },
     // The Commit tool window: the changes against HEAD, the files Git does not know, and the last commit for Amend.

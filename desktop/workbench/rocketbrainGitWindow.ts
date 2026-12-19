@@ -351,7 +351,7 @@ function createGitDetails(shared: GitShared, kind?: 'changes' | 'paths') {
 interface GitTab { readonly id: string; readonly fixed?: boolean; readonly node: HTMLElement; title(): string; show(): void; redraw(): void; stale(): void; focus(): void; dispose(): void; go?(revision: string): Promise<boolean> }
 let gitTabNumber = 0;
 
-function createGitLogTab(shared: GitShared, tools: { fixed: boolean; filters?: GitFilters; renamed(): void; reload(): Promise<void>; open(tab: { file: string; id: string }): void }): GitTab {
+function createGitLogTab(shared: GitShared, tools: { fixed: boolean; filters?: GitFilters; name?: string; renamed(): void; reload(): Promise<void>; open(tab: { file: string; id: string }): void }): GitTab {
 	const { host, view, actions } = shared, document = host.root.ownerDocument, id = `log-${++gitTabNumber}`;
 	const node = gitPart(document, 'div', 'rb-gitw-log'); let filters: GitFilters = { ...tools.filters }, stale = true, shown = false, query = '', mine: Set<string> | null = null;
 	const closed = new Set<string>();
@@ -463,7 +463,7 @@ function createGitLogTab(shared: GitShared, tools: { fixed: boolean; filters?: G
 		strip.hidden = view.branches; side.hidden = branches.hidden = first.hidden = !view.branches; branches.style.width = `${view.widths.branches}px`; right.node.style.width = `${view.widths.files}px`;
 		const repo = shared.repo(); where.hidden = (repo?.repositories.length ?? 0) < 2; where.textContent = repo ? `Repository: ${repo.name}` : ''; drawTree(); drawChips(); table.redraw(); if (toParents !== view.toParents) { toParents = view.toParents; void right.show(table.picked(), true); } else right.redraw();
 	};
-	const tab: GitTab & { compare(run: (a: string, b: string) => void): void } = { id, fixed: tools.fixed, node, title: () => gitLogTitle(filters), redraw, focus: () => table.node.focus(),
+	const tab: GitTab & { compare(run: (a: string, b: string) => void): void } = { id, fixed: tools.fixed, node, title: () => tools.name && JSON.stringify(filters) === JSON.stringify({ ...tools.filters }) ? tools.name : gitLogTitle(filters), redraw, focus: () => table.node.focus(),
 		show() { shown = true; redraw(); if (stale) { stale = false; void table.load(filters); } }, stale() { stale = true; if (shown && node.isConnected) tab.show(); },
 		async go(revision) { if (stale) { stale = false; await table.load(filters); } if (await table.go(revision)) return true; if (!active()) return false; input.value = ''; filters = {}; drawChips(); tools.renamed(); await table.load(filters); return table.go(revision); },
 		dispose() { watcher?.disconnect(); table.dispose(); }, compare: run => { compareWith = run; } };
@@ -504,6 +504,33 @@ function createGitChangesTab(shared: GitShared, left: string, right: string | nu
 	const title = right === null ? `Changes Between ${name(left)} and Current Working Tree` : `Changes Between ${name(left)} and ${name(right)}`;
 	const tab: GitTab = { id: `changes-${++gitTabNumber}`, node, title: () => title, focus: () => tree.node.focus(), redraw: draw, show() { draw(); if (stale) { stale = false; void load(); } }, stale() { stale = true; if (node.isConnected) tab.show(); }, dispose() { /* Nothing is kept outside. */ } };
 	return tab;
+}
+// A tab of the Changes tool window from Compare with Revision… and Compare with Branch or Tag… of a folder: the files below the folder
+// that differ between the revision and the working tree (docs/desktop-03870-git-folder-rows.md). Its tool bar is the one IntelliJ IDEA
+// 2026.3 showed there: Refresh, Show Diff, Get, Group By, Expand All and Collapse All.
+function createGitDifference(shared: GitShared, left: string, under: string) {
+	const { host, view, actions } = shared, document = host.root.ownerDocument, node = gitPart(document, 'div', 'rb-gitw-right rb-gitw-difference');
+	const tools = gitPart(document, 'div', 'rb-gitw-tools'), box = gitPart(document, 'div', 'rb-gitw-files'), note = gitPart(document, 'div', 'rb-gitw-blank');
+	let files: GitFile[] = [], from = left, ticket = 0; const closed = new Set<string>();
+	const picked = () => tree.picked().map(row => row.data as GitFile | undefined).filter((file): file is GitFile => !!file);
+	const diff = (list: GitFile[]) => { for (const file of list.slice(0, 20)) void shared.ask('diff', { file, left: from, local: true, title: file.path.split('/').at(-1) }).catch(error => host.notify('error', 'The file could not be compared', (error as Error).message)); };
+	const tree = createGitTree(document, { label: 'Changed files', many: true, closed, select: () => tell(), open: row => row.data && diff([row.data as GitFile]),
+		key: event => { if (!event.ctrlKey || event.shiftKey || event.altKey || event.code !== 'KeyD') return false; diff(picked().length ? picked() : files.slice(0, 1)); return true; } });
+	const refresh = gitButton(document, 'refresh', 'Refresh', () => void load()), show = gitButton(document, 'diff', 'Show Diff', () => diff(picked().length ? picked() : files.slice(0, 1)));
+	const get = gitButton(document, 'desktop-download', 'Get', () => { const list = picked(); if (list.length) void actions.take('get', list, from, 'Get').then(() => load()); });
+	const toggle = (title: string, name: 'directory' | 'module', key: string) => ({ title, key, checked: view[name], run: () => { view[name] = !view[name]; shared.save(); shared.redraw(); draw(); } });
+	const group = gitButton(document, 'eye', 'Group By', button => { const place = button.getBoundingClientRect(); host.menu({ x: place.left, y: place.bottom + 2 }, 'Group By', [{ caption: 'Group By' }, toggle('Directory', 'directory', 'Ctrl+Alt+P'), ...host.mode() === 'java' ? [toggle('Module', 'module', 'Ctrl+Alt+M')] : []]); });
+	const expand = gitButton(document, 'expand-all', 'Expand All', () => tree.setAll(true)), collapse = gitButton(document, 'collapse-all', 'Collapse All', () => tree.setAll(false));
+	const tell = () => { show.disabled = !files.length; get.disabled = !picked().length; expand.disabled = collapse.disabled = !files.length; };
+	const draw = () => { tree.show(gitFileRows(files, { module: host.mode() === 'java' && view.module ? shared.repo()?.name : undefined, directory: view.directory })); note.hidden = !!files.length; tell(); };
+	const load = async () => {
+		const now = ++ticket;
+		try { const result = await shared.ask<{ left: string; files: GitFile[] }>('compare', { left, right: null, under }); if (now !== ticket) return; files = result.files; from = result.left; note.textContent = 'No differences'; }
+		catch (error) { if (now !== ticket) return; files = []; note.textContent = (error as Error).message; }
+		draw();
+	};
+	tools.append(refresh, show, get, group, gitPart(document, 'span', 'rb-gitw-fill'), expand, collapse); box.append(tree.node, note); node.append(tools, box); tell();
+	return { node, show: () => load(), choose: (_path: string) => undefined, focus: () => tree.node.focus(), historyOf: (_run: (path: string, id: string) => void) => undefined };
 }
 // The settings of the diff preview of History tabs stay while the IDE runs. IntelliJ IDEA 2026.3 showed it unified with the unchanged
 // fragments folded (_local/qa-0351/observed.md).
@@ -650,7 +677,7 @@ export function createGitWindow(host: GitWindowHost) {
 		option: (name, ...value) => { const store = view as unknown as Record<string, unknown>; if (value.length) { store[name] = value[0]; save(); redraw(); } return store[name]; } };
 	const actions = createGitActions(host, place), shared: GitShared = { host, view, actions, repo: () => repo, ask, save, redraw };
 	const showHistory = ({ file, id }: { file: string; id: string | null }) => open(createGitHistoryTab(shared, file, id, commit => void showCommit({ commit })));
-	const newLog = (fixed: boolean, filters?: GitFilters) => { const tab = createGitLogTab(shared, { fixed, filters, renamed: () => drawTabs(), reload: () => reload(), open: showHistory }) as GitTab & { compare(run: (a: string, b: string) => void): void }; tab.compare(place.compare); return tab; };
+	const newLog = (fixed: boolean, filters?: GitFilters, name?: string) => { const tab = createGitLogTab(shared, { fixed, filters, name, renamed: () => drawTabs(), reload: () => reload(), open: showHistory }) as GitTab & { compare(run: (a: string, b: string) => void): void }; tab.compare(place.compare); return tab; };
 	const select = (tab: GitTab | undefined) => { active = tab; if (tab && tab.node.parentElement !== node) node.replaceChildren(tab.node); if (!tab || !repo) { message.hidden = false; node.replaceChildren(message); } else tab.show(); drawTabs(); };
 	const open = (tab: GitTab) => { tabs.push(tab); select(tab); tab.focus(); };
 	const close = (tab: GitTab) => { const index = tabs.indexOf(tab); if (index < 0 || tab.fixed) return; tabs.splice(index, 1); tab.dispose(); if (active === tab) select(tabs[Math.min(index, tabs.length - 1)]); else drawTabs(); };
@@ -681,7 +708,9 @@ export function createGitWindow(host: GitWindowHost) {
 	return {
 		actions, repo: () => repo, reload, option: place.option,
 		// A tab of the Changes tool window.
-		details: (kind: 'changes' | 'paths') => createGitDetails(shared, kind),
+		details: (kind: 'changes' | 'paths') => createGitDetails(shared, kind), difference: (left: string, under: string) => createGitDifference(shared, left, under),
+		// Show History of a folder: a Log tab of HEAD with the folder as its path, named for them as IntelliJ IDEA 2026.3 named it.
+		openLog(filters: GitFilters, name: string) { if (repo) open(newLog(false, filters, name)); },
 		attach(body: HTMLElement | undefined) { if (!body || node.parentElement === body) return; body.classList.add('rb-gitw-body'); body.append(node); if (repo) select(active); else void reload(); },
 		// The tabs stand in the title of the tool window, before Options and Hide.
 		header(button: HTMLButtonElement, shown: boolean) {

@@ -2,7 +2,7 @@ import { URI } from '../../base/common/uri.js';
 import { CommandsRegistry } from '../../platform/commands/common/commands.js';
 import { IFileDialogService } from '../../platform/dialogs/common/dialogs.js';
 import type { ServicesAccessor } from '../../platform/instantiation/common/instantiation.js';
-import { createGitTree, gitButton, gitCount, gitFileRows, gitPart, gitRollbackCount, gitStatusColor, showGitPatch } from './rocketbrainGitDialogs.js';
+import { createGitTree, gitButton, gitCount, gitFileRows, gitPart, gitRollbackCount, gitShortId, gitStatusColor, showGitPatch } from './rocketbrainGitDialogs.js';
 import { createGitChangesWindow } from './rocketbrainGitChanges.js';
 import type { GitFile, GitTreeRow } from './rocketbrainGitDialogs.js';
 import type { GitLink, GitMark, GitWindowHost } from './rocketbrainGitMenus.js';
@@ -103,13 +103,14 @@ export async function showGitCurrentRevision(host: GitWindowHost, window: GitWin
 }
 
 // Select Branch to Compare: a search box and Settings, then Recent, Local, Remote and Tags. A branch or tag compares at once.
-export async function showGitCompareBranch(host: GitWindowHost, window: GitWindowHandle, file: string): Promise<void> {
+// chosen: what the branch or tag is for, the diff of the file when it is not given (a folder opens the files that differ there).
+export async function showGitCompareBranch(host: GitWindowHost, window: GitWindowHandle, file: string, chosen?: (name: string) => void): Promise<void> {
 	const fresh = window.reload(); if (!window.repo()) await fresh;
 	if (!window.repo()) return;
 	const { document, popup, close, show } = gitFilePopup(host, 'Select Branch to Compare', 'rb-gitb-compare'), closed = new Set(['local', 'remote', 'tags']);
 	const head = gitPart(document, 'div', 'rb-gitb-head'), box = gitPart(document, 'div', 'rb-gitw-searching'), search = gitPart(document, 'input', 'rb-gitw-search');
 	search.type = 'text'; search.placeholder = 'Search for branches and tags'; search.setAttribute('aria-label', search.placeholder); search.spellcheck = false;
-	const compare = (row: GitTreeRow) => { const mark = row.data as GitMark | undefined; if (!mark?.kind) return; close(); window.actions.currentFileDiff(file, mark.name); };
+	const compare = (row: GitTreeRow) => { const mark = row.data as GitMark | undefined; if (!mark?.kind) return; close(); if (chosen) chosen(mark.name); else window.actions.currentFileDiff(file, mark.name); };
 	const tree = createGitTree(document, { label: 'Branches', closed, open: compare, key: event => {
 		if (event.key === 'ArrowUp' && tree.picked()[0] === tree.rows()[0]) { search.focus(); return true; }
 		if (event.key.length === 1 && !event.ctrlKey && !event.altKey) { search.focus(); search.value += event.key; draw(); return true; }
@@ -130,26 +131,27 @@ export async function showGitCompareBranch(host: GitWindowHost, window: GitWindo
 	box.append(gitPart(document, 'span', 'codicon codicon-search'), search); head.append(box, gear); popup.append(head, tree.node);
 	search.addEventListener('input', () => { if (!search.value) for (const key of ['local', 'remote', 'tags']) closed.add(key); draw(); });
 	search.addEventListener('keydown', event => {
-		if (event.key === 'ArrowDown') { const [chosen] = tree.picked(), first = chosen ?? tree.rows()[0]; tree.node.focus(); if (first) tree.select(first.key); }
+		if (event.key === 'ArrowDown') { const [row] = tree.picked(), first = row ?? tree.rows()[0]; tree.node.focus(); if (first) tree.select(first.key); }
 		else if (event.key === 'Enter') { const [row] = tree.picked(); if (row) compare(row); } else return; event.preventDefault(); event.stopPropagation();
 	});
 	draw(); show(search); void fresh.then(() => { if (popup.isConnected) draw(); });
 }
 
-// File Revisions: the commits of the file with their hash, date and author, and the message of the chosen one below them.
-export async function showGitFileRevisions(host: GitWindowHost, window: GitWindowHandle, file: string): Promise<void> {
+// File Revisions: the commits of the file with their hash, date and author, and the message of the chosen one below them. A folder
+// ('' for the root) has its own commits there too, and chosen tells what its revision is for.
+export async function showGitFileRevisions(host: GitWindowHost, window: GitWindowHandle, file: string, chosen?: (id: string) => void): Promise<void> {
 	const fresh = window.reload(); if (!window.repo()) await fresh;
 	const repo = window.repo(); if (!repo) return;
 	type Row = { id: string; author: string; date: string };
 	const tab = 'file-revisions', ask = <T>(op: string, details: object) => host.request<T>(op, { key: repo.key, ...details });
 	let rows: Row[];
-	try { await ask('log', { tab, filters: { paths: [file] } }); rows = await ask<Row[]>('rows', { tab, from: 0, to: 399, longEdges: false }); }
+	try { await ask('log', { tab, filters: file ? { paths: [file] } : {} }); rows = await ask<Row[]>('rows', { tab, from: 0, to: 399, longEdges: false }); }
 	catch (error) { host.notify('error', 'The revisions of the file could not be read', (error as Error).message); return; }
 	const { document, popup, close, show } = gitFilePopup(host, 'File Revisions', 'rb-gitb-revisions'), now = new Date();
 	const table = gitPart(document, 'div', 'rb-gitb-table'), message = gitPart(document, 'textarea', 'rb-gitb-message');
 	table.tabIndex = 0; table.setAttribute('role', 'listbox'); table.setAttribute('aria-label', 'Revisions');
 	message.readOnly = true; message.setAttribute('aria-label', 'Commit message');
-	let chosen = -1, ticket = 0;
+	let at = -1, ticket = 0;
 	const lines = rows.map((row, index) => {
 		const line = gitPart(document, 'div', 'rb-gitb-revision'); line.setAttribute('role', 'option'); line.dataset.id = row.id;
 		line.append(gitPart(document, 'span', 'rb-gitb-hash', row.id), gitPart(document, 'span', 'rb-gitb-date', gitWhen(row.date, now)), gitPart(document, 'span', 'rb-gitb-author', row.author));
@@ -157,13 +159,13 @@ export async function showGitFileRevisions(host: GitWindowHost, window: GitWindo
 		return line;
 	});
 	const pick = (index: number) => {
-		if (index < 0 || index >= lines.length) return; chosen = index;
+		if (index < 0 || index >= lines.length) return; at = index;
 		lines.forEach((line, at) => line.setAttribute('aria-selected', String(at === index))); lines[index].scrollIntoView?.({ block: 'nearest' });
 		const now = ++ticket; void ask<{ message: string }[]>('details', { ids: [rows[index].id] }).then(([commit]) => { if (now === ticket) message.value = commit?.message ?? ''; }, () => undefined);
 	};
-	const compare = () => { const row = rows[chosen]; if (!row) return; close(); window.actions.currentFileDiff(file, row.id); };
+	const compare = () => { const row = rows[at]; if (!row) return; close(); if (chosen) chosen(row.id); else window.actions.currentFileDiff(file, row.id); };
 	table.addEventListener('keydown', event => {
-		if (event.key === 'ArrowDown') pick(chosen + 1); else if (event.key === 'ArrowUp') pick(chosen - 1); else if (event.key === 'Enter') compare(); else return;
+		if (event.key === 'ArrowDown') pick(at + 1); else if (event.key === 'ArrowUp') pick(at - 1); else if (event.key === 'Enter') compare(); else return;
 		event.preventDefault(); event.stopPropagation();
 	});
 	table.append(...lines.length ? lines : [gitPart(document, 'div', 'rb-gitb-none', 'No revisions of this file')]);
@@ -613,7 +615,7 @@ export function connectGit(workbench: GitWorkbench) {
 	let made: ReturnType<typeof createGitWindow> | undefined; const window = () => made ??= createGitWindow(host); let closePopup: (() => void) | undefined;
 	let committing: ReturnType<typeof createGitCommitWindow> | undefined; const commitWindow = () => committing ??= createGitCommitWindow(host, window());
 	let changing: ReturnType<typeof createGitChangesWindow> | undefined;
-	const changes = () => changing ??= createGitChangesWindow({ root: workbench.root, make: kind => window().details(kind), history: (file, id) => void focus().then(() => window().showHistory({ file, id })),
+	const changes = () => changing ??= createGitChangesWindow({ root: workbench.root, make: kind => window().details(kind), difference: (left, under) => window().difference(left, under), history: (file, id) => void focus().then(() => window().showHistory({ file, id })),
 		show: () => workbench.showChanges(), hide: () => workbench.hideChanges(), opened: open => workbench.changesOpen(open) });
 	const showCommit = async (request: GitCommitOpen) => { await workbench.run('rocketbrain.gitCommit.focus'); await commitWindow().open(request); };
 	const branches = async () => { if (closePopup) { const close = closePopup; closePopup = undefined; if (workbench.root.querySelector('.rb-gitb')) { close(); return; } } closePopup = await showGitBranches(host, window(), workbench.widget(), () => void workbench.run('rocketbrain.vcs.commit.show')); };
@@ -628,6 +630,9 @@ export function connectGit(workbench: GitWorkbench) {
 		const folder = URI.isUri(tab) && tab.scheme === 'file' ? tab.fsPath.replace(/\\/g, '/').replace(/\/+$/, '') : undefined, root = window().repo()?.root.replace(/\\/g, '/').replace(/\/+$/, '');
 		return folder && root && folder.toLowerCase() === root.toLowerCase() ? '' : current(tab);
 	};
+	// The rows of a folder's Git menu (docs/desktop-03870-git-folder-rows.md): its name in the titles, the root's being the repository's.
+	const folderName = (folder: string) => folder.split('/').at(-1) || window().repo()?.name || '';
+	const difference = (under: string, left: string, title: string) => void changes().open({ kind: 'difference', left, under, title });
 	const tasks: Record<string, (argument?: unknown) => unknown> = {
 		branches, push: () => window().actions.push(), update: () => window().actions.updateProject(), fetch: () => window().actions.fetch(), newBranch: () => window().actions.newBranch(), newTag: () => { const head = window().repo()?.refs.head; return head ? window().actions.newTag(head) : undefined; },
 		conflicts: () => window().actions.conflicts(), abortMerge: () => window().actions.abortMerge(),
@@ -650,6 +655,14 @@ export function connectGit(workbench: GitWorkbench) {
 		},
 		commitWindow: argument => showCommit({ all: true, ...argument && typeof argument === 'object' && typeof (argument as { message?: unknown }).message === 'string' ? { message: (argument as { message: string }).message } : {} }),
 		commitFile: tab => { const file = current(tab); return file ? showCommit({ only: [file] }) : undefined; }, commitDirectory: tab => { const folder = currentFolder(tab); return folder !== undefined ? showCommit({ under: folder }) : undefined; },
+		addFolder: tab => { const folder = currentFolder(tab); return folder !== undefined ? window().actions.addFolder(folder) : undefined; },
+		folderHistory: async tab => { const folder = currentFolder(tab); if (folder === undefined) return; await focus(); window().openLog({ branches: ['HEAD'], ...folder ? { paths: [folder] } : {} }, `Log: on HEAD for ${folderName(folder)}`); },
+		compareFolderRevision: tab => { const folder = currentFolder(tab); return folder !== undefined ? showGitFileRevisions(host, window(), folder, id => difference(folder, id, `Difference Between ${gitShortId(id)} and Local Versions in ${folderName(folder)}`)) : undefined; },
+		compareFolderBranch: tab => {
+			const folder = currentFolder(tab), branch = window().repo()?.refs.branch; if (folder === undefined) return undefined;
+			return showGitCompareBranch(host, window(), folder, name => difference(folder, name, `Difference Between ${name} and ${branch ? `${branch} (Local)` : 'Local'} Versions in ${folderName(folder)}`));
+		},
+		rollbackFolder: tab => { const folder = currentFolder(tab); return folder !== undefined ? window().actions.rollbackDialog({ under: folder }) : undefined; },
 		commitRefresh: () => commitWindow().reload(), unstash: () => showCommit({ stash: true }),
 		shelve: async () => { const id = await commitWindow().shelve(); if (id) await showCommit({ shelf: id }); }, showShelf: () => showCommit({ shelf: true }),
 		createPatch: () => commitWindow().createPatch(), applyPatch: async () => { const id = await commitWindow().applyPatch(); if (id) await showCommit({ shelf: id }); },

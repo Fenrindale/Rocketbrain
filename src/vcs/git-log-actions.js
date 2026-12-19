@@ -320,7 +320,13 @@ function createActions({ report = () => {}, timeout = 10 * 60 * 1000 } = {}) {
       return {};
     },
     // Git ▸ Add and Add to .gitignore of a file (docs/desktop-03720-git-add-ignore.md). Paths are the files' from the root.
-    async add(root, { paths }) {
+    // Add of a folder (under: the folder from the root, '' for the root) takes the files below it that Git does not know yet.
+    async add(root, { paths, under }) {
+      if (typeof under === 'string') {
+        const unknown = (await read(root, ['--literal-pathspecs', 'ls-files', '-z', '--others', '--exclude-standard', '--', ...under ? rootPaths(root, [under]) : []])).split('\0').filter(Boolean);
+        for (let at = 0; at < unknown.length; at += 500) await git(root, ['--literal-pathspecs', 'add', '--', ...unknown.slice(at, at + 500)]);
+        return { count: unknown.length };
+      }
       const files = rootPaths(root, paths);
       await git(root, ['--literal-pathspecs', 'add', '--', ...files]);
       return { count: files.length };

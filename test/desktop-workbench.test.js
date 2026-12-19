@@ -3483,8 +3483,9 @@ test('The Project and Files tool windows of a Git project have the Git rows of t
     focus(outside);
     assert.equal(gitRows('file').includes('Show History (off)'), true, 'a file outside the repositories');
     assert.equal(gitRows('file').some(row => /Annotate|gitignore/.test(row)), false);
-    assert.deepEqual(gitRows('directory').slice(0, 10), ['Commit Directory…', 'Add (off)', 'Add to .gitignore (off)', '-', 'Show Diff (off)', 'Compare with Revision… (off)',
-      'Compare with Branch or Tag… (off)', 'Show History (off)', 'Show Current Revision (off)', 'Rollback… (off)']);
+    // The rows of a folder (docs/desktop-03870-git-folder-rows.md); Show Diff and Show Current Revision were off in IntelliJ IDEA 2026.3.
+    assert.deepEqual(gitRows('directory').slice(0, 10), ['Commit Directory…', 'Add', 'Add to .gitignore (off)', '-', 'Show Diff (off)', 'Compare with Revision…',
+      'Compare with Branch or Tag…', 'Show History', 'Show Current Revision (off)', 'Rollback…']);
     assert.deepEqual(gitRows('directory').slice(10), after);
     // A row gets the tree's handle, which stands for the file of the row the tree has its focus on.
     focus(app);
