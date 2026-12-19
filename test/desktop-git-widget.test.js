@@ -243,3 +243,13 @@ test('the branch widget falls back to scanned repositories when Git URI lookup t
   assert.deepEqual(await fixture.read(), { label: 'release', available: true });
   assert.deepEqual(fixture.notifications, [refreshCommandId]);
 });
+
+// IntelliJ IDEA 2026.3 shows an arrow after the branch name while the branch has commits its remote branch has not, and counts them
+// in the tooltip (docs/desktop-03860-git-branch-arrows.md).
+test('the branch carries the commits ahead of and behind its remote branch', async () => {
+  const fixture = host({ roots: [['C:\\work\\repo', 'main']], folders: ['C:\\work\\repo'] });
+  Object.assign(fixture.repositories[0].state.HEAD, { ahead: 3, behind: 0 });
+  assert.deepEqual(await fixture.read(), { label: 'main', available: true, ahead: 3 });
+  Object.assign(fixture.repositories[0].state.HEAD, { ahead: 1, behind: 2 });
+  assert.deepEqual(await fixture.read(), { label: 'main', available: true, ahead: 1, behind: 2 });
+});

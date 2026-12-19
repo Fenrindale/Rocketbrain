@@ -1457,6 +1457,7 @@ class RocketbrainWorkbench {
 	private readonly projectWidget: HTMLButtonElement;
 	private readonly branchWidget: HTMLButtonElement;
 	private readonly mergeButtons: HTMLButtonElement[];
+	private readonly branchArrows: HTMLElement;
 	private readonly runConfigurationWidget: HTMLButtonElement;
 	private readonly runConfigurationGroup: HTMLElement;
 	private readonly javaTools: HTMLElement;
@@ -2026,6 +2027,7 @@ class RocketbrainWorkbench {
 		projectGroup.append(this.projectWidget);
 		const branchGroup = this.group('Version control branch', 'rb-header-branch');
 		this.branchWidget = this.button({ label: 'Version Control', icon: 'source-control', run: () => this.git.branches() });
+		this.branchArrows = this.element('span', 'rb-header-branch-arrows'); this.branchArrows.setAttribute('aria-hidden', 'true');
 		this.mergeButtons = [this.button({ label: 'Resolve Conflicts…', icon: 'chevron-right', compact: true, run: () => this.commands.executeCommand('rocketbrain.desktop.git', 'conflicts') }),
 			this.button({ label: 'Abort Merge', icon: 'close', compact: true, run: () => this.commands.executeCommand('rocketbrain.desktop.git', 'abortMerge') }),
 			this.button({ label: 'Continue Rebase', icon: 'chevron-right', compact: true, run: () => this.commands.executeCommand('rocketbrain.desktop.git', 'continueRebase') }),
@@ -8906,7 +8908,7 @@ class RocketbrainWorkbench {
 	}
 
 	private setHeaderLabel(button: HTMLButtonElement, label: string): void {
-		button.lastElementChild!.textContent = label;
+		button.querySelector('.rb-workbench-label')!.textContent = label;
 		button.title = label;
 		button.setAttribute('aria-label', label);
 	}
@@ -8969,7 +8971,7 @@ class RocketbrainWorkbench {
 		const ticket = ++this.headerRefresh;
 		void this.runWidget.refresh();
 		try {
-			const branch = await this.commands.executeCommand<{ label?: string; available?: boolean }>('rocketbrain.desktop.gitBranch');
+			const branch = await this.commands.executeCommand<{ label?: string; available?: boolean; ahead?: number; behind?: number }>('rocketbrain.desktop.gitBranch');
 			if (this.disposed || ticket !== this.headerRefresh) return;
 			// During a rebase HEAD is detached; the widget names the branch being rebased, as Git keeps it for the rebase.
 			const rebasing = this.context.getContextKeyValue(gitRebasingKey) === true;
@@ -8980,6 +8982,16 @@ class RocketbrainWorkbench {
 			this.branchWidget.classList.toggle('rb-header-merging', merging || rebasing);
 			this.branchWidget.disabled = branch?.available === false && !rebasing;
 			this.mergeButtons.forEach((button, index) => button.hidden = !(index < 2 ? merging : rebasing) || this.branchWidget.hidden);
+			// Commits the branch has and its remote branch has not, and the other way round, as arrows after the name; the tooltip
+			// counts them (docs/desktop-03860-git-branch-arrows.md).
+			const ahead = branch?.available !== false && !rebasing ? branch?.ahead ?? 0 : 0, behind = branch?.available !== false && !rebasing ? branch?.behind ?? 0 : 0;
+			const plural = (count: number, what: string) => `${count} ${what} commit${count === 1 ? '' : 's'}`;
+			this.branchArrows.replaceChildren(...[[behind, 'in', '↙'], [ahead, 'out', '↗']].filter(([count]) => count).map(([, kind, arrow]) => {
+				const part = this.element('span', `rb-header-branch-${kind}`); part.textContent = arrow as string; return part;
+			}));
+			if (!this.branchArrows.children.length) this.branchArrows.remove(); else if (this.branchArrows.parentElement !== this.branchWidget) this.branchWidget.append(this.branchArrows);
+			if (!merging && !rebasing && branch?.available !== false && branch?.label) this.branchWidget.title = [`Git Branch: ${branch.label}`,
+				...behind ? [plural(behind, 'incoming')] : [], ...ahead ? [plural(ahead, 'outgoing')] : []].join('\n');
 		} catch { /* Built-in extensions can still be activating. */ }
 	}
 

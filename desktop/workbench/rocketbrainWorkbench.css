@@ -937,6 +937,10 @@
 .monaco-workbench.rb-workbench .rb-header-branch .rb-workbench-button.rb-header-merging { max-width: 200px; }
 .monaco-workbench.rb-workbench .rb-header-branch .rb-workbench-button.rb-header-merge::after { content: none; }
 .monaco-workbench.rb-workbench .rb-header-branch .rb-header-merge > .rb-workbench-label { display: none; }
+/* Commits ahead of and behind the remote branch, after the branch name (docs/desktop-03860-git-branch-arrows.md). */
+.monaco-workbench.rb-workbench .rb-header-branch .rb-header-branch-arrows { flex: 0 0 auto; margin-left: 4px; font-size: 12px; line-height: 18px; }
+.monaco-workbench.rb-workbench .rb-header-branch .rb-header-branch-out { color: #57a64a; }
+.monaco-workbench.rb-workbench .rb-header-branch .rb-header-branch-in { color: var(--vscode-textLink-foreground, #6c95eb); }
 .monaco-workbench.rb-workbench .rb-header-merge-resolve > .codicon { color: var(--vscode-gitDecoration-addedResourceForeground, #73c991); }
 .monaco-workbench.rb-workbench .rb-header-merge-abort > .codicon { color: var(--vscode-errorForeground, #f14c4c); }
 .monaco-workbench.rb-workbench .rb-header-run-configuration .codicon[hidden] {

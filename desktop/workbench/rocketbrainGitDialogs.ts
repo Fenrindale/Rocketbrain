@@ -55,11 +55,23 @@ export function gitFoldBar(document: Document, bar: HTMLElement, menu: (point: {
 	const Observer = (document.defaultView as (Window & typeof globalThis) | null)?.ResizeObserver, watcher = Observer ? new Observer(fit) : undefined; watcher?.observe(bar);
 	return { fit, dispose: () => watcher?.disconnect() };
 }
-// The classes the file icon theme reads, as Code OSS builds them for its own labels.
+// The classes the file icon theme reads, as Code OSS builds them for its own labels: the name and every run of its extensions as they
+// are, and the language of the file. The themes draw many files by their language only, Java files among them; without a language
+// service here the language comes from the extension or the name, as Code OSS's languages register them.
+const gitFileLanguages: Record<string, string> = { java: 'java', kt: 'kotlin', kts: 'kotlin', groovy: 'groovy', gradle: 'groovy', scala: 'scala', sql: 'sql',
+	xml: 'xml', xsd: 'xml', xsl: 'xml', svg: 'xml', json: 'json', jsonc: 'jsonc', md: 'markdown', js: 'javascript', mjs: 'javascript', cjs: 'javascript',
+	ts: 'typescript', mts: 'typescript', cts: 'typescript', jsx: 'javascriptreact', tsx: 'typescriptreact', html: 'html', htm: 'html', css: 'css', scss: 'scss',
+	less: 'less', properties: 'properties', yml: 'yaml', yaml: 'yaml', py: 'python', sh: 'shellscript', bash: 'shellscript', bat: 'bat', cmd: 'bat',
+	ps1: 'powershell', txt: 'plaintext', c: 'c', h: 'c', cpp: 'cpp', hpp: 'cpp', cs: 'csharp', go: 'go', rs: 'rust', php: 'php', rb: 'ruby', swift: 'swift',
+	ini: 'ini', http: 'rocketbrain-http', rest: 'rocketbrain-http', sbt: 'scala', jpql: 'rocketbrain-jpql', hql: 'rocketbrain-jpql', vue: 'vue',
+	'duckdb.sql': 'duckdb-sql', 'sqlite.sql': 'rocketbrain-sqlite', 'jdbc.sql': 'rocketbrain-jdbc' };
+const gitNameLanguages: Record<string, string> = { dockerfile: 'dockerfile', makefile: 'makefile', '.gitignore': 'ignore', 'pom.xml': 'xml' };
 export function gitFileIcon(name: string): string {
-	const clean = name.toLowerCase().replace(/[^\w.+#-]/g, ''), parts = clean.split('.');
-	return ['monaco-icon-label', 'file-icon', `${clean.replace(/\./g, '-')}-name-file-icon`, 'name-file-icon',
-		...parts.slice(1).map((_, index) => `${parts.slice(index + 1).join('.').replace(/\./g, '\\.')}-ext-file-icon`), 'ext-file-icon'].join(' ');
+	const clean = name.toLowerCase().replace(/\s/g, '/'), parts = clean.split('.');
+	const language = gitNameLanguages[clean] ?? (parts.length > 2 ? gitFileLanguages[parts.slice(-2).join('.')] : undefined) ?? (parts.length > 1 ? gitFileLanguages[parts.at(-1)!] : undefined);
+	return ['monaco-icon-label', 'file-icon', `${clean}-name-file-icon`, 'name-file-icon',
+		...clean.length <= 255 ? parts.slice(1).map((_, index) => `${parts.slice(index + 1).join('.')}-ext-file-icon`) : [], 'ext-file-icon',
+		...language ? [`${language}-lang-file-icon`] : []].join(' ');
 }
 export const gitShortId = (id: string) => /^[0-9a-f]{40,64}$/.test(id) ? id.slice(0, 8) : id;
 export const gitCount = (count: number, one: string, many = one + 's') => `${count} ${count === 1 ? one : many}`;

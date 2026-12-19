@@ -190,9 +190,11 @@ function registerDesktopGitWidget(vscode, { above = repositoryAbove } = {}) {
         if (unique.size === 1) repository = unique.values().next().value;
       }
 
-      const name = repository?.state?.HEAD?.name;
+      const head = repository?.state?.HEAD, name = head?.name;
+      // The commits the branch has and its remote branch has not (ahead), and the other way round (behind), for the arrows of the widget.
+      const count = value => Number.isInteger(value) && value > 0 ? value : 0, ahead = count(head?.ahead), behind = count(head?.behind);
       latest = typeof name === 'string' && name.trim()
-        ? { label: name, available: true } : unavailable;
+        ? { label: name, available: true, ...ahead ? { ahead } : {}, ...behind ? { behind } : {} } : unavailable;
     } catch {
       latest = unavailable;
     }
