@@ -8669,7 +8669,7 @@ test('A Git project shows the Git menu recorded in IntelliJ IDEA and DataGrip, w
     const hosting = mode === 'intellij' ? ['GitLab >', 'GitHub >'] : [];
     assert.deepEqual(rows('RocketbrainGitMenu'), ['Commit…', 'Push…', 'Update Project...', 'Pull…', 'Fetch (off)', '-', 'Merge…', 'Abort Merge', 'Rebase…', 'Rebase >', 'Resolve Conflicts…', '-',
       'Branches…', 'New Branch…', 'New Tag…', 'Reset HEAD…', '-', 'New Worktree…', 'Worktrees…', '-',
-      'Show Git Log', 'Patch >', 'Uncommitted Changes >', 'Current File >', '-', ...hosting, 'Manage Remotes…', 'Clone…', '-', 'VCS Operations Popup…']);
+      'Show Git Log', 'Patch >', 'Uncommitted Changes >', 'Current File >', '-', ...hosting, 'Manage Remotes…', 'Clone…', '-', 'VCS Operations Popup…', '-', 'Abort Cherry-Pick']);
     const items = registry.getMenuItems('RocketbrainGitMenu'), row = text => items.find(item => title(item) === text);
     const sub = text => rows(row(text).submenu);
     // While a merge runs, Abort Merge stands in place of Merge…, Rebase… is off, and Resolve Conflicts… follows unmerged files (docs/desktop-03820-git-conflicts.md).

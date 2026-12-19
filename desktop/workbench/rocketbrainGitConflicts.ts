@@ -8,7 +8,7 @@ import type { GitDialogHost } from './rocketbrainGitDialogs.js';
 
 export interface GitConflictFile { path: string; base: boolean; ours: 'Modified' | 'Deleted'; theirs: 'Modified' | 'Deleted' }
 // While a rebase runs, ours is the branch being rebased, theirs what it goes onto and applying the commit it stopped at.
-export interface GitConflicts { files: GitConflictFile[]; during: string | null; ours: string | null; theirs: { kind: 'branch' | 'commit'; name: string; id?: string } | null;
+export interface GitConflicts { files: GitConflictFile[]; during: string | null; ours: string | null; theirs: { kind: 'branch' | 'commit' | 'cherry-pick'; name: string; id?: string } | null;
 	applying?: { id: string; author: string; subject: string } | null }
 export interface GitConflictActions {
 	read(): Promise<GitConflicts>;
@@ -19,9 +19,12 @@ export interface GitConflictActions {
 	grouped: { get(): boolean; set(value: boolean): void };
 }
 
-// "Yours (main)" and "Theirs (long)": the names of the two sides while a merge or a rebase runs.
+// "Yours (main)" and "Theirs (long)": the names of the two sides while a merge or a rebase runs; "Theirs (cherry-pick)" while a
+// cherry-pick runs (docs/desktop-03890-git-cherry-pick-state.md).
 export function gitConflictNames(state: Pick<GitConflicts, 'during' | 'ours' | 'theirs' | 'applying'>): { ours: string; theirs: string; line?: { what: string; from: string; into: string };
-	rebase?: { branch: string; onto: { kind: string; name: string; id?: string }; applying?: { id: string; author: string; subject: string } | null } } {
+	rebase?: { branch: string; onto: { kind: string; name: string; id?: string }; applying?: { id: string; author: string; subject: string } | null };
+	picking?: { id: string; author: string; subject: string } | null } {
+	if (state.during === 'cherry-pick') return { ours: `Yours (${state.ours ?? 'HEAD'})`, theirs: 'Theirs (cherry-pick)', picking: state.applying ?? null };
 	if (state.during === 'rebase' && state.theirs) {
 		const branch = state.ours ?? 'HEAD';
 		return { ours: `Yours (${branch})`, theirs: `Theirs (${state.theirs.name})`, rebase: { branch, onto: state.theirs, applying: state.applying } };
@@ -81,15 +84,17 @@ export function showGitConflicts(host: GitDialogHost, actions: GitConflictAction
 			return row;
 		};
 		const draw = () => {
-			const { ours, theirs, line: said, rebase } = names(), short = (id: string) => id.slice(0, 8);
+			const { ours, theirs, line: said, rebase, picking } = names(), short = (id: string) => id.slice(0, 8);
 			// IntelliJ IDEA 2026.3 during a rebase: "Rebasing branch main onto branch long, revision 3fe48da6. Current commit f8e19d53 made by
 			// <author>:" with the subject of that commit below it.
 			if (rebase) line.replaceChildren('Rebasing branch ', gitPart(document, 'b', '', rebase.branch), ' onto ',
 				...rebase.onto.kind === 'branch' ? ['branch ', gitPart(document, 'b', '', rebase.onto.name), rebase.onto.id ? `, revision ${short(rebase.onto.id)}` : ''] : [`revision ${rebase.onto.name}`],
 				rebase.applying ? `. Current commit ${short(rebase.applying.id)} made by ${rebase.applying.author}:` : '.',
 				...rebase.applying ? [gitPart(document, 'div', 'rb-gitd-conflicts-subject', rebase.applying.subject)] : []);
+			// IntelliJ IDEA 2026.3 during a cherry-pick: "Conflicts during cherry-picking commit b62a821c made by <author>" and the subject below.
+			else if (picking) line.replaceChildren(`Conflicts during cherry-picking commit ${short(picking.id)} made by ${picking.author}`, gitPart(document, 'div', 'rb-gitd-conflicts-subject', picking.subject));
 			else line.replaceChildren(...said ? [`Merging ${said.what} `, gitPart(document, 'b', '', said.from), ` into branch `, gitPart(document, 'b', '', said.into)] : []);
-			line.hidden = !said && !rebase;
+			line.hidden = !said && !rebase && !picking;
 			head.replaceChildren(gitPart(document, 'div', ''), gitPart(document, 'div', '', ours), gitPart(document, 'div', '', theirs));
 			const group = gitPart(document, 'div', 'rb-gitd-conflicts-group'), list: HTMLElement[] = [group];
 			group.setAttribute('role', 'row'); group.style.paddingLeft = '6px';

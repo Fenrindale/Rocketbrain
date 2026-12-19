@@ -60,14 +60,25 @@ async function mergedName(git, root) {
 async function mergeState(git, root) {
   const files = [...new Set(unmergedOf(await read(git, root, ['ls-files', '-u', '-z'])).map(entry => entry.path))];
   const head = (await read(git, root, ['rev-parse', '-q', '--verify', 'MERGE_HEAD']).catch(() => '')).trim();
-  // A rebase stopped at a conflict leaves the message of the commit it was applying, with the files of the conflict, in MERGE_MSG too.
-  if (!head && !await rebasing(git, root)) return { conflicts: files, message: null };
+  // A rebase or a cherry-pick stopped at a conflict leaves the message of the commit it was applying, with the files of the conflict,
+  // in MERGE_MSG too.
+  if (!head && !await picked(git, root) && !await rebasing(git, root)) return { conflicts: files, message: null };
   const file = (await read(git, root, ['rev-parse', '--git-path', 'MERGE_MSG'])).trim();
   const message = (await fs.readFile(path.resolve(root, file), 'utf8').catch(() => '')).replace(/\r\n/g, '\n').replace(/\s+$/, '');
   return { conflicts: files, message: message || null };
 }
 
 // One Git call for both folders: the sides of every file ask it.
+const picked = async (git, root) => (await read(git, root, ['rev-parse', '-q', '--verify', 'CHERRY_PICK_HEAD^{commit}']).catch(() => '')).trim() || null;
+
+// The commit a stopped cherry-pick was applying (docs/desktop-03890-git-cherry-pick-state.md).
+async function cherryPickInfo(git, root) {
+  const id = await picked(git, root);
+  if (!id) return null;
+  const [author, subject] = (await read(git, root, ['show', '-s', '--format=%an%x00%s', id])).replace(/\n$/, '').split('\0');
+  return { id, author, subject };
+}
+
 async function rebasing(git, root) {
   const folders = (await read(git, root, ['rev-parse', '--git-path', 'rebase-merge', '--git-path', 'rebase-apply'])).split(/\r?\n/).filter(Boolean);
   for (const folder of folders) if (await fs.access(path.resolve(root, folder)).then(() => true, () => false)) return true;
@@ -188,4 +199,4 @@ async function resolveSimpleConflicts(git, root, { paths } = {}) {
   return { resolved, left };
 }
 
-module.exports = { unmergedOf, conflictFiles, mergedName, mergeState, rebaseBranch, rebaseInfo, mergeVersions, acceptSide, saveMerge, writeMerge, resolveSimpleConflicts };
+module.exports = { unmergedOf, conflictFiles, mergedName, mergeState, rebaseBranch, rebaseInfo, cherryPickInfo, mergeVersions, acceptSide, saveMerge, writeMerge, resolveSimpleConflicts };

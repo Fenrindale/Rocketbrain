@@ -396,8 +396,8 @@ function registerGitWindow(context, vscode, { getMode = () => 'intellij', getMap
     // Unstash Changes… and the Stash tab of the Commit tool window are there while a repository has stashes. Abort Merge and
     // Resolve Conflicts… of the Git menu are there while a merge runs or files are left unmerged (docs/desktop-03820-git-conflicts.md).
     // The Rebase submenu and the Rebasing branch widget are there while a rebase runs (docs/desktop-03850-git-rebase-state.md).
-    let checking = false, again = false, anyStash, anyMerge, anyConflict, conflictFiles = '', anyRebase, rebaseName;
-    const merges = new Map(), unmerged = new Map(), rebases = new Map();
+    let checking = false, again = false, anyStash, anyMerge, anyConflict, conflictFiles = '', anyRebase, rebaseName, anyPick;
+    const merges = new Map(), unmerged = new Map(), rebases = new Map(), picks = new Map();
     const stashCheck = async () => {
       if (checking) { again = true; return; } checking = true;
       try {
@@ -408,6 +408,7 @@ function registerGitWindow(context, vscode, { getMode = () => 'intellij', getMap
           stashed.set(root, top);
           merges.set(root, !!(await actions.git(root, ['rev-parse', '-q', '--verify', 'MERGE_HEAD'], { allow: [1, 128], quiet: true }).catch(() => ({ out: '' }))).out.trim());
           rebases.set(root, await actions.rebaseBranch(root).catch(() => null));
+          picks.set(root, !!(await actions.git(root, ['rev-parse', '-q', '--verify', 'CHERRY_PICK_HEAD'], { allow: [1, 128], quiet: true }).catch(() => ({ out: '' }))).out.trim());
           // The files as the paths of their URIs in lower case, which the editor banner compares (desktop/workbench/rocketbrainEditorBanner.ts).
           const out = (await actions.git(root, ['ls-files', '-u', '-z'], { quiet: true }).catch(() => ({ out: '' }))).out;
           unmerged.set(root, [...new Set(out.split('\0').filter(entry => entry.includes('\t')).map(entry => entry.slice(entry.indexOf('\t') + 1)))]
@@ -420,6 +421,8 @@ function registerGitWindow(context, vscode, { getMode = () => 'intellij', getMap
         const rebased = git.repositories.map(repo => rebases.get(repo.rootUri?.fsPath)).find(name => name) ?? '';
         if (rebased !== rebaseName && !disposed) { rebaseName = rebased; await vscode.commands.executeCommand('setContext', 'rocketbrain.git.rebasingBranch', rebased); }
         if (!!rebased !== anyRebase && !disposed) { anyRebase = !!rebased; await vscode.commands.executeCommand('setContext', 'rocketbrain.git.rebasing', !!rebased); }
+        const picking = git.repositories.some(repo => picks.get(repo.rootUri?.fsPath));
+        if (picking !== anyPick && !disposed) { anyPick = picking; await vscode.commands.executeCommand('setContext', 'rocketbrain.git.cherryPicking', picking); }
         if (conflicted !== anyConflict && !disposed) { anyConflict = conflicted; await vscode.commands.executeCommand('setContext', 'rocketbrain.git.conflicts', conflicted); }
         if (JSON.stringify(files) !== conflictFiles && !disposed) { conflictFiles = JSON.stringify(files); await vscode.commands.executeCommand('setContext', 'rocketbrain.git.conflictFiles', files); }
       } finally { checking = false; if (again && !disposed) { again = false; void stashCheck(); } }

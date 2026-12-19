@@ -654,8 +654,8 @@ const modeStateKeys = new Set([modeKey]);
 const editorBannerStateKeys = new Set([modeKey, javaSdkBannerKey, gitConflictFilesKey]);
 // While a merge runs the branch widget says so and two buttons stand after it (docs/desktop-03830-git-merge-state.md).
 // A rebase stopped on its way does the same with its own two buttons (docs/desktop-03850-git-rebase-state.md).
-const gitMergingKey = 'rocketbrain.git.merging', gitRebasingKey = 'rocketbrain.git.rebasing', gitRebasingBranchKey = 'rocketbrain.git.rebasingBranch';
-const gitMergeStateKeys = new Set([gitMergingKey, gitRebasingKey, gitRebasingBranchKey]);
+const gitMergingKey = 'rocketbrain.git.merging', gitRebasingKey = 'rocketbrain.git.rebasing', gitRebasingBranchKey = 'rocketbrain.git.rebasingBranch', gitCherryPickingKey = 'rocketbrain.git.cherryPicking';
+const gitMergeStateKeys = new Set([gitMergingKey, gitRebasingKey, gitRebasingBranchKey, gitCherryPickingKey]);
 // The TODO tool window's chosen tab, kept by the extension (src/db/todo-vscode.js) for the header's tabs.
 const todoTabKeys = new Set(['rocketbrain.todo.tab']), boldSourceKeys = new Set(['rocketbrain.databaseBoldSources']), powerSaveKeys = new Set(['rocketbrain.powerSave']);
 const projectWindowStateKeys = new Set([modeKey, 'workspaceFolderCount']);
@@ -2031,8 +2031,9 @@ class RocketbrainWorkbench {
 		this.mergeButtons = [this.button({ label: 'Resolve Conflicts…', icon: 'chevron-right', compact: true, run: () => this.commands.executeCommand('rocketbrain.desktop.git', 'conflicts') }),
 			this.button({ label: 'Abort Merge', icon: 'close', compact: true, run: () => this.commands.executeCommand('rocketbrain.desktop.git', 'abortMerge') }),
 			this.button({ label: 'Continue Rebase', icon: 'chevron-right', compact: true, run: () => this.commands.executeCommand('rocketbrain.desktop.git', 'continueRebase') }),
-			this.button({ label: 'Abort Rebase', icon: 'close', compact: true, run: () => this.commands.executeCommand('rocketbrain.desktop.git', 'abortRebase') })];
-		this.mergeButtons.forEach((button, index) => button.classList.add('rb-header-merge', index % 2 ? 'rb-header-merge-abort' : 'rb-header-merge-resolve'));
+			this.button({ label: 'Abort Rebase', icon: 'close', compact: true, run: () => this.commands.executeCommand('rocketbrain.desktop.git', 'abortRebase') }),
+			this.button({ label: 'Abort Cherry-Pick', icon: 'close', compact: true, run: () => this.commands.executeCommand('rocketbrain.desktop.git', 'abortCherryPick') })];
+		this.mergeButtons.forEach((button, index) => button.classList.add('rb-header-merge', index % 2 || index === 4 ? 'rb-header-merge-abort' : 'rb-header-merge-resolve'));
 		for (const button of this.mergeButtons) button.hidden = true;
 		branchGroup.append(this.branchWidget, ...this.mergeButtons);
 		this.runConfigurationGroup = this.group('Run configuration', 'rb-header-run-configuration');
@@ -8976,12 +8977,16 @@ class RocketbrainWorkbench {
 			// During a rebase HEAD is detached; the widget names the branch being rebased, as Git keeps it for the rebase.
 			const rebasing = this.context.getContextKeyValue(gitRebasingKey) === true;
 			const merging = !rebasing && this.context.getContextKeyValue(gitMergingKey) === true && branch?.available !== false && !!branch?.label;
+			// IntelliJ IDEA 2026.3 while a cherry-pick is stopped: "Cherry-picking in main", the arrows kept, then Resolve Conflicts… and
+			// Abort Cherry-Pick (docs/desktop-03890-git-cherry-pick-state.md).
+			const picking = !rebasing && !merging && this.context.getContextKeyValue(gitCherryPickingKey) === true && branch?.available !== false && !!branch?.label;
 			this.setHeaderLabel(this.branchWidget, rebasing ? `Rebasing ${String(this.context.getContextKeyValue(gitRebasingBranchKey) || 'HEAD')}`
-				: merging ? `Merging ${branch!.label}` : branch?.label || 'Version Control');
-			this.branchWidget.firstElementChild!.className = `codicon codicon-${merging || rebasing ? 'warning' : 'source-control'}`;
-			this.branchWidget.classList.toggle('rb-header-merging', merging || rebasing);
+				: merging ? `Merging ${branch!.label}` : picking ? `Cherry-picking in ${branch!.label}` : branch?.label || 'Version Control');
+			this.branchWidget.firstElementChild!.className = `codicon codicon-${merging || rebasing || picking ? 'warning' : 'source-control'}`;
+			this.branchWidget.classList.toggle('rb-header-merging', merging || rebasing || picking);
 			this.branchWidget.disabled = branch?.available === false && !rebasing;
-			this.mergeButtons.forEach((button, index) => button.hidden = !(index < 2 ? merging : rebasing) || this.branchWidget.hidden);
+			const shown = [merging || picking, merging, rebasing, rebasing, picking];
+			this.mergeButtons.forEach((button, index) => button.hidden = !shown[index] || this.branchWidget.hidden);
 			// Commits the branch has and its remote branch has not, and the other way round, as arrows after the name; the tooltip
 			// counts them (docs/desktop-03860-git-branch-arrows.md).
 			const ahead = branch?.available !== false && !rebasing ? branch?.ahead ?? 0 : 0, behind = branch?.available !== false && !rebasing ? branch?.behind ?? 0 : 0;
@@ -8990,7 +8995,7 @@ class RocketbrainWorkbench {
 				const part = this.element('span', `rb-header-branch-${kind}`); part.textContent = arrow as string; return part;
 			}));
 			if (!this.branchArrows.children.length) this.branchArrows.remove(); else if (this.branchArrows.parentElement !== this.branchWidget) this.branchWidget.append(this.branchArrows);
-			if (!merging && !rebasing && branch?.available !== false && branch?.label) this.branchWidget.title = [`Git Branch: ${branch.label}`,
+			if (!merging && !rebasing && !picking && branch?.available !== false && branch?.label) this.branchWidget.title = [`Git Branch: ${branch.label}`,
 				...behind ? [plural(behind, 'incoming')] : [], ...ahead ? [plural(ahead, 'outgoing')] : []].join('\n');
 		} catch { /* Built-in extensions can still be activating. */ }
 	}

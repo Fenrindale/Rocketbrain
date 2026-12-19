@@ -370,9 +370,10 @@ function createActions({ report = () => {}, timeout = 10 * 60 * 1000 } = {}) {
       if (author !== undefined && (typeof author !== 'string' || !author.trim() || author.length > 400 || /[\0\r\n]/.test(author))) throw new GitFailure('The author is not valid');
       const files = paths.length ? [...new Set(rootPaths(root, paths))] : [], fresh = add.length ? rootPaths(root, add) : [];
       if (!files.length && amend !== true) throw new GitFailure('Select files to commit');
-      // Git cannot commit a part of a merge or of a stopped rebase: the checked files join what Git put in the index, and all of it is
-      // committed. Unmerged files stop the commit before anything is added, so a file with conflict markers is never marked resolved.
-      if (['merge', 'rebase'].includes(await state(root))) {
+      // Git cannot commit a part of a merge, of a stopped rebase or of a stopped cherry-pick: the checked files join what Git put in the
+      // index, and all of it is committed. Unmerged files stop the commit before anything is added, so a file with conflict markers is
+      // never marked resolved.
+      if (['merge', 'rebase', 'cherry-pick'].includes(await state(root))) {
         if ((await read(root, ['ls-files', '-u', '-z'])).length) throw new GitFailure('Committing is not possible because you have unmerged files.');
         if (fresh.length) await git(root, ['--literal-pathspecs', 'add', '--', ...fresh]);
         if (files.length) await git(root, ['--literal-pathspecs', 'add', '-A', '--', ...files]);
@@ -561,6 +562,8 @@ function createActions({ report = () => {}, timeout = 10 * 60 * 1000 } = {}) {
       const during = await state(root);
       // While a rebase runs, Yours is the branch being rebased and Theirs what it goes onto, with the commit being applied.
       if (during === 'rebase') { const { onto, applying } = await conflicts.rebaseInfo(git, root); return { files: await conflicts.conflictFiles(git, root), during, ours: await conflicts.rebaseBranch(git, root), theirs: onto, applying }; }
+      // While a cherry-pick runs, Theirs is the commit being picked.
+      if (during === 'cherry-pick') return { files: await conflicts.conflictFiles(git, root), during, ours: await currentBranch(root), theirs: { kind: 'cherry-pick', name: 'cherry-pick' }, applying: await conflicts.cherryPickInfo(git, root) };
       return { files: await conflicts.conflictFiles(git, root), during, ours: await currentBranch(root), theirs: during === 'merge' ? await conflicts.mergedName(git, root) : null };
     },
     mergeVersions: (root, args) => conflicts.mergeVersions(git, root, args),
