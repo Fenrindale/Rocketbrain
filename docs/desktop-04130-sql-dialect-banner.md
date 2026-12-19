@@ -36,6 +36,14 @@ DataGrip 2026.3의 격리 프로젝트 grid-observe에서 2026-12-20에 보았�
 - test/db-sql-dialect-banner.test.js: 작업대에서 이름이 온 파일에만 안내 줄이 서고 링크 둘과 톱니가 순서대로 있는 것, Change dialect to…가 그 파일로 창을 여는 것, Cancel 뒤 같은 목록이 와도 다시 서지 않는 것, IntelliJ IDEA 모드에는 없는 것. 브라우저에서 링크와 톱니의 자리, 톱니 목록의 여섯 줄과 자리와 키, SQL Dialects의 모양과 고르기와 OK, Cancel. 확장에서 보낼 파일을 고르는 규칙(파일과 폴더와 프로젝트 전체 방언, 데이터 소스, 다른 종류 파일)과 창에서 고른 방언을 쓰는 것, 거절되는 경우.
 - test/db-change-sql-dialect.test.js: 방언 모듈 등록 줄에 데이터베이스 작업대가 들어간 것.
 
+## 0.412.0 설치본에서 고친 것
+
+- 0.412.0 설치본에서 DataGrip 모드 Files의 New ▸ Data Source in Path에 아직 없는 파일 이름(local.sqlite)을 적고 SQLite로 OK를 누르면, Data Sources and Drivers의 OK가 "ENOENT … realpath" 오류로 막혔다. 원본은 이 창의 경로 칸에 "new_file"을 먼저 넣어 두므로 새 파일을 만드는 쓰임이 기본이다.
+- src/db/sqlite-new-file.js: 파일이 없고 그 폴더는 있을 때만 빈 SQLite 데이터베이스 한 쪽(파일 머리 100바이트와 빈 sqlite_schema 쪽)을 쓴다. 이미 무언가 있으면 건드리지 않는다.
+- src/db/sqlite-dialog-adapter.js: Test Connection과 OK·Apply가 파일을 열기 전에 위를 부른다. DataGrip의 SQLite 드라이버가 처음 연결할 때 파일을 만드는 것에 맞춘 내 결정이다. 원본에서 데이터 소스를 새로 만들어 보지는 않았다(관찰용 DataGrip 프로젝트의 데이터 소스는 늘리지 않는다).
+- 폴더가 없으면 지금처럼 열 수 없다는 오류가 난다.
+- test/sqlite-dialog-adapter.test.js: 없는 파일로 저장하면 빈 데이터베이스가 생기고 무결성 검사가 통과하며, 있는 파일은 그대로이고 없는 폴더는 만들지 않는다. 실패하는 Test 경우는 없는 폴더 안의 파일로 바꿨다.
+
 ## 설치본 결과
 
 설치본 확인 전.

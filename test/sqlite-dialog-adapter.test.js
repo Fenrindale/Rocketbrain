@@ -68,7 +68,8 @@ test('Cancel, failed Test, stale revision and untrusted workspace do not save a 
 
   const next = createDataSourceDialogSession(data.manager, { sqliteAdapter: data.adapter });
   await next.dispatch({ action: 'add', provider: 'SQLite' });
-  await next.dispatch({ action: 'edit', values: { name: 'Missing', file: path.join(path.dirname(data.file), 'missing.sqlite') } });
+  // A file that is not there yet is made on Test (the last test below); one in a folder that is not there fails.
+  await next.dispatch({ action: 'edit', values: { name: 'Missing', file: path.join(path.dirname(data.file), 'gone', 'missing.sqlite') } });
   const failed = await next.dispatch({ action: 'test' });
   assert.equal(failed.selected.test.ok, false);
   assert.equal(failed.selected.test.diagnostics.code, 'ROCKETBRAIN_SQLITE_OPEN');
@@ -204,4 +205,24 @@ test('SQLite central profile rejects URL-only and network share paths', async t 
     name: 'Network share', file: '\\\\server\\share\\db.sqlite', connectionType: 'default' } }),
   /existing absolute local SQLite file/);
   assert.equal(data.adapter.list().length, 0);
+});
+
+// A data source on a file that is not there yet, as New > Data Source in Path suggests ("0.412.0 설치본에서 고친 것" in
+// docs/desktop-04130-sql-dialect-banner.md): saving it makes an empty SQLite database, as DataGrip's driver does on connecting.
+test('a SQLite data source on a file that is not there yet makes an empty database', async t => {
+  const data = fixture(t), folder = path.dirname(data.file), file = path.join(folder, 'fresh.sqlite');
+  const saved = await data.adapter.save({ profile: { id: randomUUID(), name: 'fresh.sqlite', file, connectionType: 'default' } });
+  assert.equal(saved.profile.file, file);
+  const db = new DatabaseSync(file);
+  try {
+    assert.equal(db.prepare('pragma integrity_check').get().integrity_check, 'ok');
+    assert.equal(db.prepare('select count(*) as tables from sqlite_schema').get().tables, 0);
+  } finally { db.close(); }
+  // A file that is there is left as it is, and a folder that is not there is not made.
+  const before = fs.readFileSync(data.file);
+  await data.adapter.save({ profile: { id: randomUUID(), name: 'owned', file: data.file, connectionType: 'default' } });
+  assert.deepEqual(fs.readFileSync(data.file), before);
+  const away = path.join(folder, 'missing', 'away.sqlite');
+  await assert.rejects(data.adapter.save({ profile: { id: randomUUID(), name: 'away', file: away, connectionType: 'default' } }));
+  assert.equal(fs.existsSync(path.dirname(away)), false);
 });

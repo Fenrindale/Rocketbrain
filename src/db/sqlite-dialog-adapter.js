@@ -3,6 +3,7 @@
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
 const { openSqliteSnapshot } = require('./sqlite-file');
+const { createMissingSqliteFile } = require('./sqlite-new-file');
 
 const storageKey = 'rocketbrain.sqlite.profiles.v1';
 const { connectionValidationError } = require('./connection-test-diagnostics');
@@ -24,7 +25,7 @@ function normalize(profile) {
 }
 
 function createSqliteDialogAdapter({ state, isTrusted = () => true, changed = () => {},
-  openSnapshot = openSqliteSnapshot }) {
+  openSnapshot = openSqliteSnapshot, createFile = createMissingSqliteFile }) {
   let disposed = false;
   let pending = Promise.resolve();
   const mutate = action => {
@@ -48,6 +49,8 @@ function createSqliteDialogAdapter({ state, isTrusted = () => true, changed = ()
   async function test({ profile }) {
     trusted();
     const reviewed = normalize(profile);
+    // Like the SQLite driver of DataGrip on its first connection, a file that is not there yet is made, empty.
+    await createFile(reviewed.file);
     const session = await openSnapshot(reviewed.file);
     try {
       trusted();
