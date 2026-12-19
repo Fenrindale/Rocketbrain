@@ -38,6 +38,12 @@ test('the branch widget shows an arrow for outgoing and incoming commits and cou
   workbench.dispose();
 });
 
+// Source Control's branch and sync button of the status bar stay hidden: the originals show the branch in the title bar only.
+test('the status bar has no branch of Source Control', () => {
+  const css = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'desktop', 'workbench', 'rocketbrainWorkbench.css'), 'utf8');
+  assert.match(css, /\.part\.statusbar :is\(\[id="status\.problems"\], [^)]*\[id\^="status\.scm\."\]\),[^{]*\{\s*display: none !important;/);
+});
+
 // The rows of the Git windows take the classes Code OSS gives its own file labels, so the file icon theme draws a Java file with
 // the icon of its language as on the editor tab.
 test('a file of a Git window row gets the classes of the file icon theme, with its language', () => {

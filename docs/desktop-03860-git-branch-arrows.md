@@ -1,6 +1,6 @@
 # Desktop 0.386.0: 브랜치 위젯의 화살표와 Git 창의 파일 아이콘
 
-제목 줄의 브랜치 위젯이 원격 브랜치보다 앞선 커밋을 화살표로 보이고 풍선 도움말에서 그 수를 센다. Git 창들의 파일 줄이 편집기 탭과 같은 파일 아이콘을 보인다.
+제목 줄의 브랜치 위젯이 원격 브랜치보다 앞선 커밋을 화살표로 보이고 풍선 도움말에서 그 수를 센다. Git 창들의 파일 줄이 편집기 탭과 같은 파일 아이콘을 보인다. 상태 줄에서 Code OSS의 Source Control 브랜치와 동기화 단추를 뺀다.
 
 ## 원본에서 본 것
 
@@ -19,6 +19,8 @@ IntelliJ IDEA 2026.3의 격리 프로젝트 ps-observe(main이 origin/main보다
 - 합치는 동안에도 화살표는 남는다. 위젯의 이름은 화살표가 아니라 이름 칸에만 다시 쓴다.
 - Git 창들(Commit, Changes, Conflicts, Shelf 같은 창의 파일 줄과 Find 창의 파일 이름)의 파일 아이콘 클래스를 Code OSS가 자기 이름표에 붙이는 방식대로 만든다. 이름과 확장자는 점을 그대로 두고, 확장자나 이름에서 정한 언어 클래스를 더한다. 아이콘 테마가 Java 파일을 언어로만 그리기 때문에 0.384.0 설치본의 Commit 창과 Conflicts 창에서 Dates.java가 일반 파일 아이콘으로 나왔다. 원본의 Commit 창은 이 파일을 클래스 아이콘으로 보인다.
 
+- 상태 줄 왼쪽의 Code OSS Source Control 항목(브랜치 이름과 동기화 단추)을 숨긴다. 0.385.0 설치본에서 리베이스 중에 "372a5d3c! (Rebasing)", 끝난 뒤 "main*"이 보였다. 원본 두 IDE의 상태 줄에는 브랜치가 없고 브랜치는 제목 줄의 위젯에만 있다.
+
 ## 원본과 다른 점과 내가 정한 것
 
 - 원본에서 본 것은 앞선 커밋뿐이다. 뒤진 커밋의 ↙ 화살표와 "incoming commits" 줄, 커밋이 하나일 때의 "1 outgoing commit"은 내가 정했다.
@@ -29,7 +31,7 @@ IntelliJ IDEA 2026.3의 격리 프로젝트 ps-observe(main이 origin/main보다
 ## 시험
 
 - test/desktop-git-widget.test.js: 브랜치 정보에 ahead와 behind가 0이 아닐 때만 들어가는지.
-- test/desktop-git-branch-arrows.test.js: 화살표가 없을 때, 앞선 커밋만 있을 때, 둘 다 있을 때의 화살표와 풍선 도움말, 합치는 동안 이름과 화살표가 함께 있는지, 커밋이 없어지면 화살표가 사라지는지. Java, TypeScript 선언, 글, SQLite SQL, Dockerfile, 공백이 든 모르는 확장자 파일의 아이콘 클래스.
+- test/desktop-git-branch-arrows.test.js: 상태 줄 CSS가 Source Control 항목을 숨기는지. 화살표가 없을 때, 앞선 커밋만 있을 때, 둘 다 있을 때의 화살표와 풍선 도움말, 합치는 동안 이름과 화살표가 함께 있는지, 커밋이 없어지면 화살표가 사라지는지. Java, TypeScript 선언, 글, SQLite SQL, Dockerfile, 공백이 든 모르는 확장자 파일의 아이콘 클래스.
 
 ## 설치본 결과
 

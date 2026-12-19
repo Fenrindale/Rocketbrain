@@ -506,10 +506,11 @@
 .monaco-workbench.rb-workbench .part.statusbar > .right-items > [id="rocketbrain.memoryIndicator"] { order: -10; margin: 0 4px;
 	background: linear-gradient(90deg, color-mix(in srgb, var(--vscode-focusBorder) 45%, transparent) var(--rb-memory, 0%), color-mix(in srgb, var(--vscode-foreground) 8%, transparent) 0) 0 2px / 100% calc(100% - 4px) no-repeat; }
 
-/* Code OSS widgets the originals do not have, the language status braces among them (a JSON file shows them, orig-idea/pages-0340).
+/* Code OSS widgets the originals do not have, the language status braces among them (a JSON file shows them, orig-idea/pages-0340),
+   and the branch and the sync button of Source Control (found in the installed 0.385.0; the branch stands in the title bar).
    IntelliJ IDEA keeps Notifications on its right tool window bar. */
 .monaco-workbench.rb-workbench .part.statusbar :is([id="status.problems"], [id="status.problemsVisibility"], [id="status.editor.mode"],
-	[id="status.languageStatus"]),
+	[id="status.languageStatus"], [id^="status.scm."]),
 .monaco-workbench.rb-workbench:not([data-rocketbrain-mode="database"]) .part.statusbar [id="status.notifications"] {
 	display: none !important;
 }
