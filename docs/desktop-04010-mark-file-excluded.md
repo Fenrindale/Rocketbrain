@@ -31,4 +31,11 @@ IntelliJ IDEA 2026.3의 격리 프로젝트 ps-observe에서 2026-12-19에 chars
 
 ## 설치본 결과
 
-설치본 확인 전.
+Windows 설치본 0.401.0(커밋 4ec84c81)을 프로필 s160으로 띄워 시험 프로젝트 qa-0401/ps의 IntelliJ IDEA 모드에서 확인했다.
+
+- 시험 프로젝트 qa-0401/ps는 0.400.0의 시험 프로젝트를 그대로 복사한 것이다(모듈 파일 ps-tests.iml, 제외 폴더 made).
+- IntelliJ IDEA 모드 Project 창 query.txt 메뉴의 Mark File As 하위 메뉴에 Excluded 한 줄이 켜져 있었다.
+- 다른 점: Excluded를 누르자 모듈 파일은 그대로이고 오른쪽 아래에 "Choose a file of the project." 오류가 떴다. 인자를 가진 메뉴 줄은 전달 명령을 거치는데, 그 명령이 트리의 줄을 함께 넘기는 명령 목록에 rocketbrain.java.markFile이 없었다. 0.402.0에서 고쳤다.
+- 같은 명령을 파일과 함께 직접 부르자 모듈 파일의 excludeFolder(made) 다음 줄에 `<excludeFolder url="file://$MODULE_DIR$/query.txt" />`가 생겼고, 그 뒤 메뉴의 Mark File As에는 Cancel Exclusion 한 줄이 보였다.
+- Cancel Exclusion도 메뉴에서는 같은 오류가 났다. 직접 부르자 그 줄이 빠지고 모듈 파일이 처음과 같은 바이트(md5 1417e2ce)로 돌아왔다.
+- 주 메뉴의 켜진 행은 Java 422개(꺼짐 104), Database 255개(꺼짐 64)다. 두 모드를 합친 켜진 행은 673개로, 원본 메뉴 행 841개의 80.0%다.
