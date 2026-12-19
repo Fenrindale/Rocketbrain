@@ -75,3 +75,17 @@ test('the Project view menu of a file has Excluded, or Cancel Exclusion for a fi
   assert.deepEqual(marks('rocketbrain.project.file.kinds.excluded'), ['Cancel Exclusion']);
   assert.deepEqual(marks('rocketbrain.project.file'), ['Excluded (off)']);
 });
+
+test('Excluded and Cancel Exclusion get the Project view row they were opened on (0.401.0 installed check)', () => {
+  const { createWorkbench } = require('./support/desktop-workbench-harness.js');
+  const workbench = createWorkbench('intellij', false, 1, [], { externalCommands: { 'rocketbrain.java.markFile': () => undefined } }), registry = workbench.menuRegistry;
+  const title = item => item.command?.title ?? (typeof item.title === 'string' ? item.title : item.title?.value);
+  const context = viewItem => ({ getValue: key => ({ view: 'rocketbrain.project', viewItem })[key] ?? workbench.contextValue(key) });
+  const rows = (menu, viewItem) => registry.getMenuItems(menu).filter(item => !item.when || item.when.evaluate(context(viewItem)));
+  const row = { resourceUri: { scheme: 'file', path: '/d:/work/shop/query.txt' } }, ran = [];
+  for (const [viewItem, name, as] of [['rocketbrain.project.file.kinds', 'Excluded', 'excluded'], ['rocketbrain.project.file.kinds.excluded', 'Cancel Exclusion', 'notExcluded']]) {
+    const item = rows(rows('view-item-context', viewItem).find(entry => title(entry) === 'Mark File As').submenu, viewItem).find(entry => title(entry) === name);
+    workbench.commandRegistry.getCommand(item.command.id).handler({ get: () => ({ executeCommand: (...args) => ran.push(args) }) }, row);
+    assert.deepEqual(ran.at(-1), ['rocketbrain.java.markFile', as, row]);
+  }
+});

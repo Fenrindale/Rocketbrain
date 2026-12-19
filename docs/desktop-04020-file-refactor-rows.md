@@ -25,6 +25,12 @@ IntelliJ IDEA 2026.3의 격리 프로젝트 ps-observe에서 2026-12-19에 보�
 
 - test/desktop-file-refactor-rows.test.js: 텍스트 파일, 소스 폴더의 텍스트 파일, 소스 폴더 밖 파일의 줄과 구분선, 클래스 파일의 줄, Move File…과 Copy File…이 여는 명령.
 
+## 0.401.0 설치본에서 고친 것
+
+- 설치본 0.401.0의 Project 창 query.txt 메뉴에서 Mark File As ▸ Excluded를 누르자 모듈 파일은 그대로이고 "Choose a file of the project." 오류가 떴다. 인자를 가진 메뉴 줄은 전달 명령을 거치는데, 그 명령이 트리의 줄을 함께 넘기는 명령 목록에 rocketbrain.java.markFile이 없어 파일 없이 불렸다.
+- desktop/workbench/rocketbrainTitlebar.ts: 그 목록에 rocketbrain.java.markFile을 넣는다.
+- test/java-mark-file-excluded.test.js: Excluded와 Cancel Exclusion이 메뉴를 연 줄을 받는 것.
+
 ## 설치본 결과
 
 설치본 확인 전.

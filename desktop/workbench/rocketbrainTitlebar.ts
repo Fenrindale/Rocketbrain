@@ -720,7 +720,7 @@ const mainMenuSpec = createMainMenuSpec<MenuId, MenuWhen>({
 	registeredCommand: id => MenuRegistry.getCommand(id),
 	forward: (id, target, args) => CommandsRegistry.registerCommand(id, (accessor, ...rest) =>
 		// A New row of a tree menu also needs the row it was opened on, and a Git row of the tab menu the file of its tab.
-		accessor.get(ICommandService).executeCommand(target, ...args === undefined ? rest : ['rocketbrain.project.newElement', 'rocketbrain.connections.setColor', 'rocketbrain.java.markDirectory', 'rocketbrain.java.openModuleSettings'].includes(target) ? [args, ...rest]
+		accessor.get(ICommandService).executeCommand(target, ...args === undefined ? rest : ['rocketbrain.project.newElement', 'rocketbrain.connections.setColor', 'rocketbrain.java.markDirectory', 'rocketbrain.java.markFile', 'rocketbrain.java.openModuleSettings'].includes(target) ? [args, ...rest]
 			: target === 'rocketbrain.desktop.git' ? [args, ...rest.map(gitRowTarget)] : [args])),
 });
 // The Git rows of the Project and Files tool windows (docs/desktop-03710-git-tree-menus.md). The extension sends the roots of the
