@@ -443,6 +443,8 @@ function registerGitWindow(context, vscode, { getMode = () => 'intellij', getMap
     listeners.push(git.onDidOpenRepository(repo => { watch(repo); notify('repository'); }), git.onDidCloseRepository(() => notify('repository')));
   })();
   if (vscode.workspace.onDidChangeWorkspaceFolders) listeners.push(vscode.workspace.onDidChangeWorkspaceFolders(() => { repositories = []; notify('repository'); }));
+  // A Git tool window shown before these commands were registered read an error in place of the repository; it reads again now.
+  notify('repository');
 
   return { REQUEST, CHANGED, request: (op, details = {}) => vscode.commands.executeCommand(REQUEST, { op, ...details }), relative,
     changed: () => { repositories = []; notify('repository'); },

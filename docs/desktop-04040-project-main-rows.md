@@ -30,6 +30,12 @@ IntelliJ IDEA 2026.3의 격리 프로젝트 ps-observe에서 2026-12-19에 보�
 
 - test/java-project-main-rows.test.js: main 클래스와 테스트 클래스 판별, 설정 이름 고르기, 표 보내기와 파일, 설정 변화 따라가기, 줄 명령이 저장한 설정을 실행하고 Modify가 그 설정을 여는 것, 설정이 없을 때 임시 설정, 포커스 줄의 단축키 실행, 커버리지, main이 없는 파일, 메뉴 줄과 명령, 단축키 선언.
 
+## 0.403.0 설치본에서 고친 것
+
+- 0.403.0을 Git 저장소가 없는 폴더로 띄우자 아래쪽 Git 창이 "command 'rocketbrain.gitWindow.request' not found"를 보이고 그대로 남았다. 창이 확장의 명령보다 먼저 저장소를 물었고, 저장소가 없으면 다시 물을 일이 없었다.
+- src/vcs/git-window-vscode.js: 명령을 다 등록한 뒤 Git 창에 다시 읽으라고 한 번 알린다. 이미 저장소를 읽은 창은 한 번 더 읽을 뿐이다.
+- test/git-issue-links.test.js: 등록 직후 그 알림이 한 번 가는 것.
+
 ## 설치본 결과
 
 설치본 확인 전.

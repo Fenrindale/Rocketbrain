@@ -50,7 +50,11 @@ test('the Git window gets the links of a commit message and opens web and mail a
     env: Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^GIT_/i.test(name))) });
   const calls = [], settings = { issueNavigation: rules }, vscode = fakeVscode(root, calls, settings);
   const window = registerGitWindow({ workspaceState: { get: () => undefined, update: async () => {} } }, vscode, { gitApi: async () => null });
+  const told = () => calls.filter(call => call[0] === 'rocketbrain.desktop.gitWindowChanged').map(call => call[1].what);
   try {
+    // A Git window that asked before the commands were there reads again (0.403.0 installed check).
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(told(), ['repository']);
     await git('init', '--initial-branch=main');
     await git('config', 'user.name', 'Rocketbrain fixture');
     await git('config', 'user.email', 'fixture@example.invalid');
@@ -65,7 +69,7 @@ test('the Git window gets the links of a commit message and opens web and mail a
     settings.issueNavigation = [];
     vscode.configurationChanged('rocketbrain.vcs.issueNavigation');
     assert.equal(await details(), null);
-    assert.deepEqual(calls.filter(call => call[0] === 'rocketbrain.desktop.gitWindowChanged').map(call => call[1].what), ['repository']);
+    assert.deepEqual(told(), ['repository', 'repository']);
   } finally {
     window.dispose();
     const resolved = await fs.realpath(root);
