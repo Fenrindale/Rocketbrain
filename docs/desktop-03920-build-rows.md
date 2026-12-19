@@ -36,4 +36,10 @@ IntelliJ IDEA 2026.3의 격리 프로젝트 ps-observe에서 2026-12-19에 폴�
 
 ## 설치본 결과
 
-설치본 확인 전.
+Windows 설치본 0.392.0(커밋 573abefe)을 프로필 s160으로 띄워 _local/qa-0388/ps에서 확인했다.
+
+- 모듈 파일만 있는 시험용 프로젝트 _local/qa-0388/ps(모듈 ps-tests)로 띄웠다.
+- 모듈 폴더 ps의 메뉴에서 Optimize Imports 다음에 Delete… 대신 꺼진 Remove Module(단축키 Delete)이 있었다. 그 아래 구분선 뒤에 Build Module 'ps-tests'와 Rebuild Module 'ps-tests'(Ctrl+Shift+F9)가 있었고, 구분선 뒤에 Open In이 이어졌다.
+- 소스 루트 src의 메뉴에는 Delete… 다음 구분선 뒤에 Rebuild '<default>'(Ctrl+Shift+F9)가 있었다.
+- Build Module 'ps-tests'를 누르자 Build 창에 "ps: build finished"가 남았다. src의 Rebuild '<default>'를 누르자 컴파일한 파일을 지우고 ps 전체를 다시 컴파일해 "ps: rebuild finished"가 남았다. 둘 다 성공으로 끝났다.
+- 주 메뉴의 켜진 행은 Java 422개(꺼짐 104), Database 255개(꺼짐 64)다. 두 모드를 합친 켜진 행은 673개로, 원본 메뉴 행 841개의 80.0%다.
