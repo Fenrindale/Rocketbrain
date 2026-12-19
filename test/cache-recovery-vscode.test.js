@@ -82,6 +82,31 @@ test('file action refuses a stale or non-project selection before showing recove
   assert.deepEqual(app.calls, []);
 });
 
+test('Repair IDE on File reads the project again at once and offers the second step of Repair IDE', async () => {
+  const app = harness();
+  const file = { resourceUri: { scheme: 'file', fsPath: 'C:/work/src/demo/App.java' } };
+  app.answers.information.push('Everything Works Now');
+  assert.equal((await app.handlers.get('rocketbrain.recovery.repairFile')(file)).status, 'completed');
+  assert.deepEqual(app.calls, ['workbench.files.action.refreshFilesExplorer', 'refresh-java']);
+  app.calls.length = 0;
+  app.answers.information.push('Rescan Project Indexes', undefined);
+  app.answers.warning.push('Rebuild Index');
+  assert.equal((await app.handlers.get('rocketbrain.recovery.repairFile')(file)).status, 'dismissed');
+  assert.deepEqual(app.calls, ['workbench.files.action.refreshFilesExplorer', 'refresh-java', 'review-index', 'apply-index']);
+});
+
+test('the Project view rows of a file and a folder have Repair IDE on File', () => {
+  const { createWorkbench } = require('./support/desktop-workbench-harness.js');
+  const workbench = createWorkbench('intellij', false, 1, [], { externalCommands: { 'rocketbrain.recovery.repairFile': () => undefined } });
+  const title = item => item.command?.title ?? (typeof item.title === 'string' ? item.title : item.title?.value);
+  for (const viewItem of ['rocketbrain.project.file', 'rocketbrain.project.directory.mark-plain']) {
+    const context = { getValue: key => ({ view: 'rocketbrain.project', viewItem })[key] ?? workbench.contextValue(key) };
+    const row = workbench.menuRegistry.getMenuItems('view-item-context').filter(item => !item.when || item.when.evaluate(context)).find(item => title(item) === 'Repair IDE on File');
+    assert.equal(row.command.id, 'rocketbrain.recovery.repairFile');
+    assert.ok(!row.command.precondition || row.command.precondition.evaluate(context));
+  }
+});
+
 test('database mode cannot start Java recovery and a failed refresh can be retried', async () => {
   const database = harness('datagrip');
   const rejected = await database.handlers.get('rocketbrain.recovery.repairIde')();

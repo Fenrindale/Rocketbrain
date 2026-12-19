@@ -56,34 +56,41 @@ function registerCacheRecovery(context, vscode, { java, getMode }) {
       'Invalidate Caches…', 'Close');
     if (choice === 'Invalidate Caches…') return vscode.commands.executeCommand('rocketbrain.desktop.invalidateCachesDialog');
   };
+  // The first step: the files of the project are read again, and the Java engine reads its project model again.
+  const refresh = label => withRetry(label, async () => {
+    await vscode.commands.executeCommand('workbench.files.action.refreshFilesExplorer');
+    if (java.getState().state === 'running') await progress('Refresh Java project model', token =>
+      java.workbench.refresh({ cancellation: token }));
+    return { status: 'completed' };
+  });
   const repair = async () => {
     ready(); busy = true;
     try {
-      const status = await withRetry('Refresh project', async () => {
-        await vscode.commands.executeCommand('workbench.files.action.refreshFilesExplorer');
-        if (java.getState().state === 'running') await progress('Refresh Java project model', token =>
-          java.workbench.refresh({ cancellation: token }));
-        return { status: 'completed' };
-      });
+      const status = await refresh('Refresh project');
       if (status.status !== 'completed') return status;
-      let choice = await showNext('Repair IDE: project files were refreshed. Check whether navigation works.',
+      const choice = await showNext('Repair IDE: project files were refreshed. Check whether navigation works.',
         'Rescan Project Indexes');
       if (choice === 'More') return more();
       if (choice !== 'Rescan Project Indexes') return { status: choice ? 'completed' : 'dismissed' };
-      const indexed = await withRetry('Rescan Project Indexes', rescan);
-      if (indexed.status !== 'completed') return indexed;
-      choice = await showNext('Repair IDE: a fresh Java workspace index is active. Check the problem again.',
-        'Re-sync Project');
-      if (choice === 'More') return more();
-      if (choice !== 'Re-sync Project') return { status: choice ? 'completed' : 'dismissed' };
-      const synced = await withRetry('Re-sync Project', resync);
-      if (synced.status !== 'completed') return synced;
-      choice = await vscode.window.showInformationMessage(
-        'Repair IDE: the selected build model was re-synced. Rocketbrain does not reopen the project at this step.',
-        'Everything Works Now', 'More');
-      if (choice === 'More') return more();
-      return { status: choice ? 'completed' : 'dismissed' };
+      return await afterRefresh();
     } finally { busy = false; }
+  };
+  // The steps after the first one, which Repair IDE and Repair IDE on File share.
+  const afterRefresh = async () => {
+    let choice;
+    const indexed = await withRetry('Rescan Project Indexes', rescan);
+    if (indexed.status !== 'completed') return indexed;
+    choice = await showNext('Repair IDE: a fresh Java workspace index is active. Check the problem again.',
+      'Re-sync Project');
+    if (choice === 'More') return more();
+    if (choice !== 'Re-sync Project') return { status: choice ? 'completed' : 'dismissed' };
+    const synced = await withRetry('Re-sync Project', resync);
+    if (synced.status !== 'completed') return synced;
+    choice = await vscode.window.showInformationMessage(
+      'Repair IDE: the selected build model was re-synced. Rocketbrain does not reopen the project at this step.',
+      'Everything Works Now', 'More');
+    if (choice === 'More') return more();
+    return { status: choice ? 'completed' : 'dismissed' };
   };
   const run = (id, action) => subscriptions.push(vscode.commands.registerCommand(id, async (...args) => {
     try { return await action(...args); }
@@ -95,16 +102,24 @@ function registerCacheRecovery(context, vscode, { java, getMode }) {
     }
   }));
   run('rocketbrain.recovery.repairIde', repair);
+  // Repair IDE on File (docs/desktop-04000-repair-file.md): IntelliJ IDEA 2026.3 read the chosen file or folder again at once and said
+  // the first step was done, with Everything Works Now and Rescan Project Indexes, the second step of Repair IDE.
   run('rocketbrain.recovery.repairFile', async item => {
     ready();
     const uri = item?.resourceUri;
     if (uri?.scheme !== 'file' || !vscode.workspace.getWorkspaceFolder(uri)) {
       throw Error('Select a local file in the current Java project.');
     }
-    const choice = await vscode.window.showWarningMessage(
-      'File-specific index repair is not available. Start project repair for the selected file’s workspace?',
-      'Repair Project');
-    return choice === 'Repair Project' ? repair() : { status: 'cancelled' };
+    busy = true;
+    try {
+      const status = await refresh('Refresh the file');
+      if (status.status !== 'completed') return status;
+      const choice = await vscode.window.showInformationMessage(
+        'Repair IDE: step 1 is done. The chosen file and the project model were read again.',
+        'Everything Works Now', 'Rescan Project Indexes');
+      if (choice !== 'Rescan Project Indexes') return { status: choice ? 'completed' : 'dismissed' };
+      return await afterRefresh();
+    } finally { busy = false; }
   });
   run('rocketbrain.recovery.invalidateCaches', () =>
     vscode.commands.executeCommand('rocketbrain.desktop.invalidateCachesDialog'));
