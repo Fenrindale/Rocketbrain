@@ -1,5 +1,6 @@
 # 기능별 현재 상태
 
+- **Desktop 0.401.0 Mark File As ▸ Excluded**: IntelliJ IDEA 모드 Project 창의 파일 메뉴에서 Excluded가 모듈 파일에 그 파일을 제외하는 줄을 쓰고, 제외한 파일에서는 같은 자리의 Cancel Exclusion이 그 줄을 뺀다. 자세한 내용은 [docs/desktop-04010-mark-file-excluded.md](desktop-04010-mark-file-excluded.md)를 본다.
 - **Desktop 0.400.0 Repair IDE on File**: IntelliJ IDEA 모드 Project 창의 파일과 폴더 메뉴에서 Repair IDE on File이 바로 첫 복구 단계를 하고 Everything Works Now와 Rescan Project Indexes를 고르게 한다. 설치본에서 Java 파일과 패키지 폴더의 Repair IDE on File이 첫 단계 알림을 띄우고 Everything Works Now로 끝났고, 패키지 demo의 Find Usages가 두 소스 폴더 파일의 package 문 6개를 보였다. 자세한 내용은 [docs/desktop-04000-repair-file.md](desktop-04000-repair-file.md)를 본다.
 - **Desktop 0.399.0 Find Usages in the Project view menu**: IntelliJ IDEA 모드 Project 창에서 Java 파일의 Find Usages는 그 클래스, 패키지 폴더의 Find Usages는 그 패키지의 사용처를 Find 창에 보인다. 설치본에서 Java 파일의 Find Usages는 Find 창에 사용처를 보였다. 패키지에서 아무것도 못 찾은 것은 0.400.0에서 고쳤다. 자세한 내용은 [docs/desktop-03990-find-usages-row.md](desktop-03990-find-usages-row.md)를 본다.
 - **Desktop 0.398.0 Override File Type**: Project 창 파일 메뉴와 편집기 탭 메뉴의 Override File Type이 "Choose File Type" 목록에서 고른 형식으로 그 파일을 열게 하고, 그 자리의 줄은 Revert File Type Override로 바뀐다. 설치본에서 Project 창과 탭 메뉴로 형식을 바꾸고 되돌렸다. 목록의 이름 문제는 0.399.0에서 고쳤다. 자세한 내용은 [docs/desktop-03980-override-file-type.md](desktop-03980-override-file-type.md)를 본다.
