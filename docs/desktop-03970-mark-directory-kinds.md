@@ -55,4 +55,15 @@ IntelliJ IDEA 2026.3의 격리 프로젝트 ps-observe에서 2026-12-19에 각 �
 
 ## 설치본 결과
 
-설치본 확인 전.
+Windows 설치본 0.397.0(커밋 e5aa0cb2)을 프로필 s160으로 띄워 시험 프로젝트 qa-0397/ps와 qa-0397/libs의 IntelliJ IDEA 모드에서 확인했다.
+
+- 시험 프로젝트 qa-0397/ps는 0.393.0의 모듈 파일 프로젝트(src 소스, test 테스트, res 리소스, tres 테스트 리소스 루트, made 제외 폴더)를 복사한 것이다.
+- 역할 없는 폴더 lib의 Mark Directory As 하위 메뉴는 Sources Root, Test Sources Root, Resources Root, Test Resources Root, Generated Sources Root, Excluded였고 모두 켜져 있었다.
+- lib의 Test Sources Root는 `<sourceFolder url="file://$MODULE_DIR$/lib" isTestSource="true" />`를 마지막 sourceFolder 줄(tres) 뒤, excludeFolder 줄 앞에 넣었다. 원본과 같은 줄과 자리다. 그 뒤 하위 메뉴 끝에 Unmark as Test Sources Root가 나왔다.
+- 이어서 Resources Root는 그 줄을 제자리에서 `type="java-resource"`로 바꿨다. 리소스 루트의 하위 메뉴에는 Generated Sources Root가 없었다(줄이 보이는 조건은 전과 같다).
+- Excluded는 lib의 sourceFolder 줄을 빼고 made의 excludeFolder 줄 뒤에 `<excludeFolder url="file://$MODULE_DIR$/lib" />`를 넣었다. 제외된 lib의 하위 메뉴 끝은 Not Excluded였고, 누르자 그 줄이 빠졌다.
+- Generated Sources Root는 `isTestSource="false" generated="true"`를 넣었고, Unmark as Sources Root를 누르자 모듈 파일이 처음 바이트와 같아졌다.
+- tres의 Test Sources Root는 그 줄을 제자리에서 `isTestSource="true"`로 바꿨고, Test Resources Root로 다시 누르자 처음 바이트와 같아졌다.
+- src의 Excluded 뒤 약 25초 안에 test/demo/CalcTest.java에 "Calc cannot be resolved" 문제 세 개가 생겼다. Not Excluded와 Sources Root로 되돌리자 문제가 사라졌다. 이때 src 줄은 마지막 sourceFolder 줄 뒤로 갔다(문서에 적은 규칙대로다). 시험이 끝난 뒤 모듈 파일은 백업으로 되돌렸다.
+- 0.396.0에서 오류가 났던 JAR 파일 하나의 Add as Library…: qa-0397/libs(라이브러리 줄이 없는 모듈)의 more/extra.jar에서 Create Library 창이 Name "extra", Project Library, libs로 열렸다. OK를 누르자 .idea/libraries/extra.xml(`jar://$PROJECT_DIR$/more/extra.jar!/` 루트)과 libs.iml의 `<orderEntry type="library" name="extra" level="project" />`가 생겼다. Main.java의 문제가 사라지고 Greeter로 가기가 extra.jar의 kit/Greeter를 가리켰다.
+- 주 메뉴의 켜진 행은 Java 422개(꺼짐 104), Database 255개(꺼짐 64)다. 두 모드를 합친 켜진 행은 673개로, 원본 메뉴 행 841개의 80.0%다.
