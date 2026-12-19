@@ -160,4 +160,4 @@ function markInModuleFile(file, directory, add, workspaceRoots = []) {
   return true;
 }
 
-module.exports = { imlLayout, applyImlLayout, markInModuleFile };
+module.exports = { imlLayout, applyImlLayout, markInModuleFile, elements };

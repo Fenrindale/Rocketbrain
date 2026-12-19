@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const { resolveJavaStorage } = require('./local-storage');
 const { Worker } = require('node:worker_threads');
 const { resolveLaunch, serverSettings, inspectServerPath } = require('./runtime');
+const { imlLibraryJars, referencedLibraries } = require('./iml-libraries');
 const { resolveMavenImportSettings } = require('./maven-import-settings');
 const { resolveMavenImporterRuntime } = require('./maven-importer-runtime');
 const { desktopJavaHome, desktopJdkLabel, discoverDesktopJdk, discoverDesktopJdks, discoverProjectJdks, projectJdk, projectRuntimes, inspectDesktopRuntime, updateManagedDebugger } = require('./desktop-runtime');
@@ -360,6 +361,21 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
     }
     state={...state,nullChecks:profile};
   }
+  // The JAR files of the libraries IntelliJ IDEA module files name; without any the engine keeps its own lib/**/*.jar.
+  function imlReferences() {
+    const roots = (vscode.workspace.workspaceFolders || []).filter(folder => folder.uri.scheme === 'file').map(folder => folder.uri.fsPath);
+    try { return referencedLibraries(imlLibraryJars(roots)); }
+    catch (error) { output.appendLine('IntelliJ IDEA libraries: ' + error.message); return undefined; }
+  }
+  // A module file or a project library changed: the engine gets the JAR files again (docs/desktop-03950-iml-libraries.md).
+  async function syncImlLibraries() {
+    if(!client?.isRunning()||!lastSettings||disposed||!vscode.workspace.isTrusted)return;
+    const server=client,references=imlReferences()??(lastSettings.java.project?.referencedLibraries?['lib/**/*.jar']:undefined);
+    if(references===undefined||JSON.stringify(lastSettings.java.project?.referencedLibraries)===JSON.stringify(references))return;
+    const settings={java:{...lastSettings.java,project:{...lastSettings.java.project,referencedLibraries:references}}};
+    await server.sendNotification('workspace/didChangeConfiguration',{settings});
+    if(client===server)lastSettings=settings;
+  }
   // Settings › Inspections: which problems the engine looks for stands in a preferences file. Its address changes with its content, and
   // the engine then reads it and checks the project again.
   async function syncInspections() {
@@ -623,6 +639,9 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
         gradleUserHome:config.get('gradleUserHome',''),
         mavenUserSettings:importer?.userSettings,extractInterfaceReplaceUsages,gradleAnnotationProcessing,
         favoriteStaticMembers:config.get('staticImport.favorites'),includeSourceMethodDeclarations:desktop });
+      // The libraries of IntelliJ IDEA module files, for folders of sources (docs/desktop-03950-iml-libraries.md).
+      const references = imlReferences();
+      if (references) settings.java.project = { ...settings.java.project, referencedLibraries: references };
       if (usableSourceFallback) {
         settings.java.import.gradle.enabled = false;
         settings.java.import.maven.enabled = false;
@@ -1729,6 +1748,12 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
   subscriptions.push(vscode.workspace.onDidChangeConfiguration(event=>{
     if(event.affectsConfiguration('rocketbrain.java.nullChecks'))void serial(syncNullChecks).catch(error=>output.appendLine(error.message));
   }));
+  const imlFiles = vscode.workspace.createFileSystemWatcher?.('**/{*.iml,.idea/libraries/*.xml,.idea/modules.xml}');
+  if (['onDidCreate', 'onDidChange', 'onDidDelete'].every(name => typeof imlFiles?.[name] === 'function')) {
+    let imlTimer;
+    const imlChanged = () => { clearTimeout(imlTimer); imlTimer = setTimeout(() => void serial(syncImlLibraries).catch(error => output.appendLine(error.message)), 500); };
+    subscriptions.push(imlFiles, imlFiles.onDidCreate(imlChanged), imlFiles.onDidChange(imlChanged), imlFiles.onDidDelete(imlChanged), { dispose: () => clearTimeout(imlTimer) });
+  }
   subscriptions.push(vscode.workspace.onDidChangeConfiguration(event => {
     const restartSettings = ['enabled', 'serverPath', 'javaHome', 'debugBundlePath', 'projectJdks', 'gradleHome', 'gradleImportHome', 'gradleDistribution', 'gradleJavaHome', 'gradleUserHome', 'maven.userSettings', 'maven.localRepository', 'maven.importerJdkSource', 'maven.importerJavaHome', 'maven.importerVmOptions',
       'extractInterface.replaceUsages', 'staticImport.favorites', 'annotationProcessing.gradleEnabled', 'annotationProcessing.lombokJar'];
