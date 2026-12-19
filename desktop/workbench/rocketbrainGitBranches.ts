@@ -540,11 +540,12 @@ export function createGitCommitWindow(host: GitWindowHost, window: GitWindowHand
 			await ask('createPatch', { files: choice.files, file: settings.file, reverse: settings.reverse }); host.notify('info', 'Patch created', settings.file);
 		} catch (failure) { host.notify('error', 'The patch could not be created', (failure as Error).message); }
 	};
-	// Apply Patch…: the file chooser, then Apply Patch; Import to Shelf gives the new shelf, for the Shelf tab.
-	const applyPatch = async (): Promise<string | undefined> => {
+	// Apply Patch…: the file chooser, then Apply Patch; Import to Shelf gives the new shelf, for the Shelf tab. The row of a patch file in
+	// the Project view gives that file and skips the chooser (docs/desktop-03940-apply-patch-file.md).
+	const applyPatch = async (given?: string): Promise<string | undefined> => {
 		const repo = window.repo(); if (!repo) { host.notify('error', 'There is no Git repository in this project.'); return undefined; }
 		const pick = (from: string) => host.run('rocketbrain.desktop.pickPath', { open: from, title: 'Select Path' }) as Promise<string | undefined>;
-		const file = await pick(repo.root); if (!file) return undefined;
+		const file = given ?? await pick(repo.root); if (!file) return undefined;
 		let first: GitPatchRead;
 		try { first = await ask<GitPatchRead>('readPatch', { file }); } catch (failure) { host.notify('error', 'The patch could not be read', (failure as Error).message); return undefined; }
 		const module = host.mode() === 'java' ? repo.name : undefined;
@@ -673,7 +674,7 @@ export function connectGit(workbench: GitWorkbench) {
 		rollbackFolder: tab => { const folder = currentFolder(tab); return folder !== undefined ? window().actions.rollbackDialog({ under: folder }) : undefined; },
 		commitRefresh: () => commitWindow().reload(), unstash: () => showCommit({ stash: true }),
 		shelve: async () => { const id = await commitWindow().shelve(); if (id) await showCommit({ shelf: id }); }, showShelf: () => showCommit({ shelf: true }),
-		createPatch: () => commitWindow().createPatch(), applyPatch: async () => { const id = await commitWindow().applyPatch(); if (id) await showCommit({ shelf: id }); },
+		createPatch: () => commitWindow().createPatch(), applyPatch: async (argument?: unknown) => { const file = URI.isUri(argument) ? argument as URI : undefined; const id = await commitWindow().applyPatch(file?.scheme === 'file' ? file.fsPath : undefined); if (id) await showCommit({ shelf: id }); },
 		addFile: tab => { const file = current(tab); return file ? window().actions.addFile(file) : undefined; },
 		ignoreFile: async tab => { const file = current(tab), written = file && await window().actions.ignoreFile(file, false); if (written) await workbench.run('vscode.open', URI.file(written)); },
 		excludeFile: async tab => { const file = current(tab), written = file && await window().actions.ignoreFile(file, true); if (written) await workbench.run('vscode.open', URI.file(written)); },

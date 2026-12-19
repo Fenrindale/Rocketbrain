@@ -851,6 +851,13 @@ test('Git > Patch: Create Patch from Local Changes writes the chosen changes, an
   await page.waitForSelector('.rb-gitd-apply'); await page.fill('.rb-gitd-unshelve-comment', 'From a patch'); await page.click('.rb-gitd-apply-shelf');
   const id = await applying, shelves = await page.evaluate(() => window.gitRequest({ op: 'shelves', key: window.shown.repo().key }).then(answer => answer.value));
   assert.deepEqual([typeof id, shelves.map(one => one.message), git('status', '--porcelain')], ['string', ['From a patch'], 'M web/index.html']);
+  // From the row of a patch file in the Project view: that file, without the chooser (docs/desktop-03940-apply-patch-file.md).
+  await page.evaluate(() => { window.picked = 0; window.host.run = async command => { if (command === 'rocketbrain.desktop.pickPath') window.picked++; }; });
+  applying = page.evaluate(chosen => window.committing.applyPatch(chosen), file);
+  await page.waitForSelector('.rb-gitd-apply');
+  assert.deepEqual([await page.$eval('#rb-gitd-apply-file', node => node.value), await texts('.rb-gitd-apply .rb-gitw-text'), await page.evaluate(() => window.picked)], [file, ['work', 'src', 'App.java'], 0]);
+  await page.locator('.rb-gitd .rb-dialog-actions button', { hasText: 'Cancel' }).click(); await applying;
+  assert.equal(git('status', '--porcelain'), 'M web/index.html');
 });
 
 test('Git > Worktrees… opens the Worktrees tab with the current worktree chosen; the others can be locked and deleted', { skip: runtime.skip, timeout: 180000 }, async t => {

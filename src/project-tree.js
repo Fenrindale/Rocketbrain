@@ -130,14 +130,16 @@ class ProjectTree {
   // The menus of a row in a source root differ (New lists classes there), so the workbench gets such a row under a kind of its own.
   // A folder of a Java module also says what it is to the module, for Mark Directory As (docs/desktop-03880-mark-directory.md):
   // ".mark-<role>", with ".marks" when Sources Root and Unmark as Sources Root can change it and ".content" for the module's own folder
-  // (docs/desktop-03900-module-settings.md), before that kind.
+  // (docs/desktop-03900-module-settings.md), before that kind. A patch file says so with ".patch", for Apply Patch…
+  // (docs/desktop-03940-apply-patch-file.md).
   async getTreeItem(item) {
     if (!['rocketbrain.project.directory', 'rocketbrain.project.file'].includes(item?.contextValue) || !localUri(item.resourceUri)) return item;
     const folder = this.containingFolder(item.resourceUri), note = this.fileNote?.(item.resourceUri.fsPath);
     const kind = (await this.sourcePaths()).some(root => { const relative = path.relative(root, item.resourceUri.fsPath); return !relative || relative !== '..' && !relative.startsWith('..' + path.sep) && !path.isAbsolute(relative); }) ? 'source'
       : folder && samePath(folder.uri.fsPath, item.resourceUri.fsPath) ? 'root' : undefined;
     const marked = item.contextValue === 'rocketbrain.project.directory' ? this.folderRole(item.resourceUri.fsPath) : null;
-    const own = `${item.contextValue}${marked ? `.mark-${marked.role}${marked.marks ? '.marks' : ''}${marked.content ? '.content' : ''}` : ''}${kind ? `.${kind}` : ''}`;
+    const patch = item.contextValue === 'rocketbrain.project.file' && /\.(?:patch|diff)$/iu.test(item.resourceUri.fsPath);
+    const own = `${item.contextValue}${marked ? `.mark-${marked.role}${marked.marks ? '.marks' : ''}${marked.content ? '.content' : ''}` : ''}${patch ? '.patch' : ''}${kind ? `.${kind}` : ''}`;
     return own !== item.contextValue || note ? Object.assign(Object.create(Object.getPrototypeOf(item)), item, { contextValue: own, ...note && { description: [item.description, note].filter(value => typeof value === 'string' && value).join('  ') } }) : item;
   }
   // What a folder is to the imported Java modules, read once a refresh.
