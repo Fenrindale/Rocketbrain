@@ -39,4 +39,12 @@
 
 ## 설치본 결과
 
-설치본 확인 전.
+Windows 설치본 0.384.0(커밋 df302b8f)을 프로필 s160으로 띄워 충돌난 시험 저장소 _local/qa-0382/conf에서 눌러 보았다.
+
+- 시험 저장소 _local/qa-0382/conf에서 명령줄로 side2를 합쳐 notes.txt와 src/demo/Dates.java에 충돌을 만들고 이 저장소를 열었다(Database 모드).
+- 제목 줄은 "Merging main"을 자르지 않고 다 보였고, 그 뒤에 초록 >와 빨간 × 버튼이 섰다.
+- Dates.java 편집기에는 Git이 넣은 <<<<<<< HEAD, =======, >>>>>>> side2 줄이 색칠 없이 그대로 보였다. Code OSS의 Current Change, Incoming Change 색과 받기 링크, 오른쪽 아래 Resolve in Merge Editor 버튼은 없었다. 위의 "File has unresolved merge conflicts" 띠는 그대로였다.
+- 편집기 오른쪽 클릭 ▸ Git: Rollback… 다음에 구분선과 함께 Resolve Conflicts…가 섰고, Push…, Pull…, Fetch(꺼짐) 다음 묶음에 Abort Merge와 꺼진 Rebase…가 섰다.
+- 그 Resolve Conflicts…는 Conflicts 창을 열었다. 창의 파일 줄에는 파일 아이콘이 생겼지만 Dates.java도 일반 파일 아이콘이었다. Commit 창의 파일 줄도 같았다. 원본은 Java 파일을 클래스 아이콘으로 보인다. 0.386.0에서 고친다.
+- 같은 하위 메뉴의 Abort Merge는 묻는 창("Abort the merge into main? The changes of the merge are lost.", Abort, Cancel)을 열었고, Abort를 누르자 "Aborted the merge" 알림과 함께 합치기가 그만두어졌다. 제목 줄은 "main"으로 돌아가고 띠가 사라졌으며, 하위 메뉴는 다시 Merge…와 Rebase…를 보였고 Resolve Conflicts…는 없었다.
+- 주 메뉴의 켜진 행은 Java 422개(꺼짐 104), Database 255개(꺼짐 64)다. 두 모드를 합친 켜진 행은 673개로, 원본 메뉴 행 841개의 80.0%다.
