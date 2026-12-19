@@ -623,16 +623,18 @@ export function openStructureDialog(host: StructureHost, actions: StructureActio
 		}
 		const tree = folderTree(module, root, path => roots.find(item => structureSame(item.path, path))?.kind ?? (excluded.some(item => structureSame(item, path)) ? 'excluded' : undefined));
 		const side = at('rb-ps-roots', at('rb-ps-add-root', structureIcon(host, 'add'), structureLine(host, '', 'Add Content Root')),
-			at('rb-ps-root-title', structureLine(host, 'rb-ps-root-path', structureShortPath(root)), structureButton(host, 'Remove Content Entry', 'close', undefined, 'rb-ps-mini')));
+			at('rb-ps-root-title', structureLine(host, 'rb-ps-root-path', structureShortPath(root)), structureButton(host, 'Remove content entry', 'close', undefined, 'rb-ps-mini')));
 		const addRoot = side.firstElementChild as HTMLElement;
 		addRoot.setAttribute('role', 'button'); addRoot.setAttribute('aria-disabled', 'true');
+		// The tips of the root rows as IntelliJ IDEA 2026.3 showed them; the one of a test resource root was not seen (docs/desktop-03930-structure-module-file.md).
+		const unmarkTips = { source: 'Unmark Source', test: 'Unmark Tests', resource: 'Unmark Resource', testResource: 'Unmark Test Resource' } as const;
 		for (const [kind, name] of [['source', 'Source Folders'], ['test', 'Test Source Folders'], ['resource', 'Resource Folders'], ['testResource', 'Test Resource Folders']] as const) {
 			const rows = roots.filter(item => item.kind === kind);
 			if (!rows.length) continue;
 			side.append(structureLine(host, `rb-ps-root-group rb-ps-${kind}`, name), ...rows.map(item => at(`rb-ps-root-row rb-ps-${kind}`, structureLine(host, 'rb-ps-root-folder', structureRelative(root, item.path)), host.element('span', 'rb-ps-dots'),
-				structureButton(host, 'Edit Root Properties', 'edit', undefined, 'rb-ps-mini'), structureButton(host, 'Unmark Root', 'close', live && kind === 'source' && !item.fixed ? () => unmark(item.path) : undefined, 'rb-ps-mini'))));
+				structureButton(host, 'Edit properties', 'edit', undefined, 'rb-ps-mini'), structureButton(host, unmarkTips[kind], 'close', live && kind === 'source' && !item.fixed ? () => unmark(item.path) : undefined, 'rb-ps-mini'))));
 		}
-		if (excluded.length) side.append(structureLine(host, 'rb-ps-root-group rb-ps-excluded', 'Excluded Folders'), ...excluded.map(path => at('rb-ps-root-row rb-ps-excluded', structureLine(host, 'rb-ps-root-folder', structureRelative(root, path)), host.element('span', 'rb-ps-dots'), structureButton(host, 'Cancel Exclusion', 'close', undefined, 'rb-ps-mini'))));
+		if (excluded.length) side.append(structureLine(host, 'rb-ps-root-group rb-ps-excluded', 'Excluded Folders'), ...excluded.map(path => at('rb-ps-root-row rb-ps-excluded', structureLine(host, 'rb-ps-root-folder', structureRelative(root, path)), host.element('span', 'rb-ps-dots'), structureButton(host, 'Remove', 'close', undefined, 'rb-ps-mini'))));
 		return [at('rb-ps-line rb-ps-level', label('Language level:'), levels), marks, at('rb-ps-sources', at('rb-ps-sources-left', tree,
 			at('rb-ps-exclude', label('Exclude files:'), structureField(host, 'Exclude files', '').box), structureLine(host, 'rb-ps-hint rb-ps-exclude-note', 'Name patterns with ; between them: * stands for any characters, ? for one.')), side)];
 	}

@@ -173,7 +173,7 @@ test('Modules > Sources: folders are marked and unmarked as Sources; a Maven mod
   assert.deepEqual(await marks(), ['Sources live', 'Tests', 'Resources', 'Test Resources', 'Excluded']);
   await page.locator('.rb-ps-mark').first().click();
   assert.deepEqual(await page.locator('.rb-ps-root-folder').allInnerTexts(), ['src', 'more', 'test', 'build']);
-  await page.locator('.rb-ps-root-row').first().getByRole('button', { name: 'Unmark Root' }).click();
+  await page.locator('.rb-ps-root-row').first().getByRole('button', { name: 'Unmark Source' }).click();
   // The tree works from the keyboard: from more to src, and open it.
   await page.locator('.rb-ps-folders').focus();
   await page.keyboard.press('ArrowDown'); await page.keyboard.press('ArrowRight');
@@ -192,6 +192,14 @@ test('Modules > Sources: folders are marked and unmarked as Sources; a Maven mod
   assert.match(await view.combo('Language level').innerText(), /^17 - /);
   await folder('src');
   assert.deepEqual(await marks(), ['Sources on', 'Tests', 'Resources', 'Test Resources', 'Excluded']);
+});
+
+test('Modules > Sources: the roots a module file names are listed by kind, with the tips of IntelliJ IDEA 2026.3', { skip }, async t => {
+  const view = await open(t, { start: { section: 'modules' }, change: value => { value.projects[0].sourceRoots.push(source('resources', 'resource'), source('fixtures', 'testResource')); return value; } }), { page } = view;
+  await page.waitForFunction(() => document.querySelectorAll('.rb-ps-root-group').length === 5);
+  assert.deepEqual(await page.locator('.rb-ps-root-group').allInnerTexts(), ['Source Folders', 'Test Source Folders', 'Resource Folders', 'Test Resource Folders', 'Excluded Folders']);
+  const tips = await page.locator('.rb-ps-roots [aria-label], .rb-ps-roots [title]').evaluateAll(items => items.map(item => item.getAttribute('aria-label') || item.getAttribute('title')));
+  assert.deepEqual(tips, ['Remove content entry', 'Edit properties', 'Unmark Source', 'Edit properties', 'Unmark Tests', 'Edit properties', 'Unmark Resource', 'Edit properties', 'Unmark Test Resource', 'Remove']);
 });
 
 test('Open Module Settings starts on the Sources tab of the module it names', { skip }, async t => {

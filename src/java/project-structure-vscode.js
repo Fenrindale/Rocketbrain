@@ -89,14 +89,18 @@ function publicProject(project, workspaceRoots = [], projects = [], { ownLevels 
     recordedModules = displayedRecordedModules(root, projects);
   } catch (error) { recordedModulesProblem = error.message; }
   return {
-    id: project.id, uri: project.uri, root: project.root, name: project.name,
+    // A module with an IntelliJ IDEA module file is named after that file (docs/desktop-03930-structure-module-file.md).
+    id: project.id, uri: project.uri, root: project.root, name: project.moduleFile ? path.basename(project.moduleFile).replace(/\.iml$/iu, '') : project.name,
     tool: project.tool, buildOnly: Boolean(project.buildOnly), jdk: project.jdk || null,
     languageLevel: shownLevel(project.compliance),
     outputRoots: (project.outputRoots || []).map(root => root.path),
-    sourceRoots: project.sourceRoots.map(root => ({ path: root.path,
+    sourceRoots: [...project.sourceRoots.map(root => ({ path: root.path,
       name: root.name || path.relative(project.root, root.path) || '.', scope: root.scope || 'source',
       generated: Boolean(root.generated), unavailable: Boolean(root.unavailable), kind: folderKind(project, root) })),
-    excluded: excludedFolders(project),
+    // The roots only an IntelliJ IDEA module file names (docs/desktop-03930-structure-module-file.md).
+    ...(project.moduleRoots || []).map(root => ({ path: root.path, name: path.relative(project.root, root.path) || '.',
+      scope: root.kind === 'test' || root.kind === 'testResource' ? 'test' : 'main', generated: false, unavailable: false, kind: root.kind }))],
+    excluded: excludedFolders(project, { outputs: false }),
     testOutputRoots: (project.outputRoots || []).filter(root => root.scopes?.includes('test')).map(root => root.path),
     ownLevel: Boolean(ownLevels[project.uri] && ownLevels[project.uri] === shownLevel(project.compliance)),
     libraries: publicLibraries(project, testClasspath),

@@ -40,7 +40,7 @@ test('the module file names its roots, its excluded folders and the project outp
   assert.equal(layout.file, path.join(root, 'shop.iml'));
   assert.deepEqual(layout.roots, [{ path: path.join(root, 'src'), kind: 'source' }, { path: path.join(root, 'test'), kind: 'test' },
     { path: path.join(root, 'resources'), kind: 'resource' }, { path: path.join(root, 'fixtures'), kind: 'testResource' }]);
-  assert.deepEqual(layout.excluded, [path.join(root, 'made'), path.join(root, 'out')]);
+  assert.deepEqual([layout.excluded, layout.outputs], [[path.join(root, 'made')], [path.join(root, 'out')]]);
 });
 
 test('a module keeps out its own output and nothing outside its folder', t => {
@@ -56,10 +56,11 @@ test('a module keeps out its own output and nothing outside its folder', t => {
   const root = project(t, { '.idea/misc.xml': misc, 'web/web.iml': own, 'web/src': null });
   const layout = imlLayout(path.join(root, 'web'), [root]);
   assert.deepEqual(layout.roots, [{ path: path.join(root, 'web', 'src'), kind: 'source' }]);
-  assert.deepEqual(layout.excluded, [path.join(root, 'web', 'classes'), path.join(root, 'web', 'test-classes')]);
+  assert.deepEqual([layout.excluded, layout.outputs], [[], [path.join(root, 'web', 'classes'), path.join(root, 'web', 'test-classes')]]);
   // Inheriting the project output, the module folder of web doesn't hold it.
   fs.writeFileSync(path.join(root, 'web', 'web.iml'), imlText(roots));
   assert.deepEqual(imlLayout(path.join(root, 'web'), [root]).excluded, [path.join(root, 'web', 'made')]);
+  assert.deepEqual(imlLayout(path.join(root, 'web'), [root]).outputs, []);
 });
 
 test('no layout for a folder with a build file, two module files or a file that is not a module', t => {
@@ -90,6 +91,20 @@ test('Mark Directory As reads a test root, a resource root and an excluded folde
   assert.deepEqual(role('made'), { role: 'excluded', marks: true });
   assert.deepEqual(role('lib'), { role: 'plain', marks: true });
   assert.deepEqual(role('.'), { role: 'plain', marks: true, content: true });
+});
+
+test('Project Structure lists the roots of the module file and only the folders it excludes by name', t => {
+  const { publicProject } = require('../src/java/project-structure-vscode');
+  const root = project(t, { '.idea/misc.xml': misc, 'shop.iml': imlText(roots), 'src/A.java': 'class A {}\n', 'test': null, 'resources': null, 'out': null, 'made': null });
+  const model = applyImlLayout({ id: 'shop', uri: 'file:///shop', tool: 'java', root, name: path.basename(root), sourceRoots: [{ path: path.join(root, 'src'), scope: 'unspecified' },
+    { path: path.join(root, 'test'), scope: 'unspecified' }], outputRoots: [], libraries: [] }, [root]);
+  const shown = publicProject(model, [root], [model]);
+  assert.equal(shown.name, 'shop');
+  assert.deepEqual(shown.sourceRoots.map(item => [path.relative(root, item.path), item.kind]),
+    [['src', 'source'], ['test', 'test'], ['resources', 'resource'], ['fixtures', 'testResource']]);
+  assert.deepEqual(shown.excluded, [path.join(root, 'made')]);
+  // The Project view still keeps the output out.
+  assert.equal(folderRole([model], path.join(root, 'out')).role, 'excluded');
 });
 
 test('a Maven module and a module with no module file stay as the Java engine reads them', t => {

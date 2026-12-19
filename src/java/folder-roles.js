@@ -25,11 +25,12 @@ function folderKind(project, root) {
 }
 
 // The folders a module keeps out: its output folders inside it; Maven and Gradle keep everything they make in one folder. A module
-// with an IntelliJ IDEA module file adds the folders that file excludes (src/java/iml-layout.js).
-function excludedFolders(project) {
+// with an IntelliJ IDEA module file adds the folders that file excludes and, unless `outputs` is false, the output it keeps out
+// (src/java/iml-layout.js): Project Structure listed only the first (docs/desktop-03930-structure-module-file.md).
+function excludedFolders(project, { outputs = true } = {}) {
   return [...new Set([...(project.outputRoots || []).filter(root => within(project.root, root.path) && !same(project.root, root.path))
     .map(root => project.tool === 'java' ? root.path : path.join(project.root, path.relative(project.root, root.path).split(path.sep)[0])),
-  ...(project.moduleExcluded || []).filter(folder => within(project.root, folder) && !same(project.root, folder))])];
+  ...[...project.moduleExcluded || [], ...outputs ? project.moduleOutputs || [] : []].filter(folder => within(project.root, folder) && !same(project.root, folder))])];
 }
 
 // The role of a folder: source, test, resource or testResource for a root (a generated root counts as source), excluded for an

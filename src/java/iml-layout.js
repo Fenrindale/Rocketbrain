@@ -68,7 +68,8 @@ const KINDS = { 'java-source': 'source', 'java-resource': 'resource', 'java-test
 
 /**
  * The layout of the one module file in a module folder without a build file: `roots` are its source folders with their kind (source,
- * test, resource or testResource), `excluded` its excluded folders with the compiler output when the module keeps its output out.
+ * test, resource or testResource), `excluded` the folders it excludes by name and `outputs` the compiler output it keeps out.
+ * IntelliJ IDEA 2026.3 listed only the first under Excluded Folders of Project Structure (docs/desktop-03930-structure-module-file.md).
  * Null when there is no such file to read.
  */
 function imlLayout(moduleDir, workspaceRoots = []) {
@@ -88,19 +89,19 @@ function imlLayout(moduleDir, workspaceRoots = []) {
       const kind = KINDS[item.attributes.type ?? 'java-source'];
       return { path: at(item), kind: kind === 'source' && item.attributes.isTestSource === 'true' ? 'test' : kind };
     }).filter(root => within(root.path));
-  const excluded = own.filter(item => item.name === 'excludeFolder' && item.parent === 'content').map(at).filter(within);
+  const excluded = own.filter(item => item.name === 'excludeFolder' && item.parent === 'content').map(at).filter(within), outputs = [];
   if (own.some(item => item.name === 'exclude-output' && item.parent === 'component')) {
-    const outputs = manager.attributes['inherit-compiler-output'] === 'true' ? [projectOutput(projectDir)]
-      : own.filter(item => ['output', 'output-test'].includes(item.name) && item.parent === 'component').map(at);
-    excluded.push(...outputs.filter(within));
+    outputs.push(...(manager.attributes['inherit-compiler-output'] === 'true' ? [projectOutput(projectDir)]
+      : own.filter(item => ['output', 'output-test'].includes(item.name) && item.parent === 'component').map(at)).filter(within));
   }
   const unique = folders => folders.filter((folder, index) => folders.findIndex(other => same(other, folder)) === index);
-  return { file, roots: roots.filter((root, index) => roots.findIndex(other => same(other.path, root.path)) === index), excluded: unique(excluded) };
+  return { file, roots: roots.filter((root, index) => roots.findIndex(other => same(other.path, root.path)) === index), excluded: unique(excluded),
+    outputs: unique(outputs).filter(folder => !excluded.some(other => same(other, folder))) };
 }
 
 // The module file's marks on a module the Java engine reads as a plain folder: a source root the engine can't place becomes a test
 // root when the module file says so; the roots the engine doesn't have stay in moduleRoots, and the module keeps the module file's
-// excluded folders in moduleExcluded.
+// excluded folders in moduleExcluded and the output it keeps out in moduleOutputs.
 function applyImlLayout(project, workspaceRoots = []) {
   if (project?.tool !== 'java' || !project.root) return project;
   const layout = imlLayout(project.root, workspaceRoots);
@@ -111,7 +112,9 @@ function applyImlLayout(project, workspaceRoots = []) {
   }
   project.moduleFile = layout.file;
   project.moduleRoots = layout.roots.filter(item => inside(project.root, item.path) && !engine.some(root => same(root.path, item.path)));
-  project.moduleExcluded = layout.excluded.filter(folder => !same(folder, project.root) && inside(project.root, folder));
+  const own = folder => !same(folder, project.root) && inside(project.root, folder);
+  project.moduleExcluded = layout.excluded.filter(own);
+  project.moduleOutputs = layout.outputs.filter(own);
   return project;
 }
 
