@@ -34,6 +34,17 @@ function rowPlace(text, typeName) {
 }
 
 /**
+ * The name in the package statement of a Java file when it names the package, as [start, end]; undefined for another package or none.
+ * IntelliJ IDEA 2026.3 counted these statements among the usages of a package (docs/desktop-03990-find-usages-row.md).
+ */
+function packageStatementName(text, name) {
+  const start = rowPlace(text);
+  if (start === undefined) return undefined;
+  const written = /^[\p{L}\p{N}_$.\s]*[\p{L}\p{N}_$]/u.exec(text.slice(start))?.[0];
+  return written !== undefined && written.replace(/\s+/gu, '') === name ? [start, start + written.length] : undefined;
+}
+
+/**
  * The declaration whose name stands at an offset. Without one it is a variable of a method.
  * title: the words after the kind in the window; name and detail: the row above the results; text: what files that are not Java are searched for.
  */
@@ -142,4 +153,4 @@ function usageHeading(target, chosen) {
   return upper(words.length < 3 ? words.join(' or ') : `${words.slice(0, -1).join(', ')}, or ${words.at(-1)}`);
 }
 
-module.exports = { chosenBoxes, declaredAt, offsetAt, packageOf, parameterAt, pointAt, rowPlace, savedBoxes, typeWordAt, unknownTarget, usageBoxes, usageHeading };
+module.exports = { chosenBoxes, declaredAt, offsetAt, packageOf, packageStatementName, parameterAt, pointAt, rowPlace, savedBoxes, typeWordAt, unknownTarget, usageBoxes, usageHeading };

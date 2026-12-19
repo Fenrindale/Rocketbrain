@@ -9,7 +9,7 @@ const { javaFile } = require('./java-syntax');
 const { CONFIG,xmlAnchors,configurationAnchors,javaValueAnchors } = require('./usage-spring');
 const { createUsageResultsView } = require('./usage-results-view');
 const { createUsagePopup } = require('./usage-popup-vscode');
-const { chosenBoxes,declaredAt,offsetAt,parameterAt,pointAt,rowPlace,savedBoxes,typeWordAt,unknownTarget,usageBoxes,usageHeading } = require('./usage-target');
+const { chosenBoxes,declaredAt,offsetAt,packageStatementName,parameterAt,pointAt,rowPlace,savedBoxes,typeWordAt,unknownTarget,usageBoxes,usageHeading } = require('./usage-target');
 const { OTHER,nameIn,usageKinds } = require('./usage-kind');
 const { contained } = require('../project-files');
 const { isRocketbrainDesktop } = require('../workspace-mode');
@@ -247,6 +247,17 @@ function createUsageSearch(vscode,java,progress,state) {
         found = kept;
       }
       add(found,target.usage);
+    }
+    // The engine names the imports and qualified names of a package. IntelliJ IDEA 2026.3 also listed the package statement of every Java
+    // file of the package; the installed 0.399.0 found nothing for a package that no file imports (docs/desktop-04000-repair-file.md).
+    if (target.kind === 'package' && own) {
+      const statements = [];
+      for (const file of await collection.find('**/*.java',MAX_TEXT_FILES)) {
+        check(cancellation);
+        const source = await textOf(file).catch(() => undefined), name = source === undefined ? undefined : packageStatementName(source,target.name);
+        if (name) statements.push({uri:file.toString(),range:{start:pointAt(source,name[0]),end:pointAt(source,name[1])}});
+      }
+      add(statements,target.usage);
     }
     if (chosen.has('constructors')) await members(target.constructors,'made');
     if (chosen.has('methods')) await members(target.methods,'read');

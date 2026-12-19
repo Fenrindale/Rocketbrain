@@ -28,6 +28,13 @@ IntelliJ IDEA 2026.3의 격리 프로젝트 ps-observe에서 2026-12-19에 src/d
 
 - test/cache-recovery-vscode.test.js: Repair IDE on File이 첫 단계를 하고 Everything Works Now에서 멈추는 것, Rescan Project Indexes에서 색인 다시 만들기로 이어지는 것, 파일과 폴더 메뉴의 줄이 이 명령을 부르는 것.
 
+## 0.399.0 설치본에서 고친 것
+
+- 설치본 0.399.0에서 Calc.java의 Find Usages는 "demo.Calc in Project Files"에 사용처 10개를 보였지만, 패키지 demo의 Find Usages는 "Usages of demo / Nothing found in 'Project Files'"였다. 원본은 각 Java 파일의 package 문을 패키지의 사용처로 셌다(desktop-03990-find-usages-row.md). Java 엔진은 import와 정규화된 이름만 알려 주어, demo를 import하는 파일이 없는 프로젝트에서는 아무것도 나오지 않았다.
+- src/java/usage-target.js: packageStatementName. Java 파일의 package 문이 그 패키지를 가리키면 이름 자리를 돌려준다.
+- src/java/usage-vscode.js: 패키지를 찾을 때 프로젝트의 Java 파일(최대 4000개)에서 그 package 문을 찾아 사용처에 더한다.
+- test/java-package-usages.test.js, test/java-find-usages-row.test.js: 두 소스 폴더의 같은 패키지 문과 엔진이 알려 준 import가 함께 나오고, 하위 패키지와 주석 속 package는 빠지는 것.
+
 ## 설치본 결과
 
 설치본 확인 전.

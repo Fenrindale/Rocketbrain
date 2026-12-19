@@ -4,7 +4,8 @@
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const test = require('node:test');
-const { rowPlace, declaredAt } = require('../src/java/usage-target');
+const fs = require('node:fs');
+const { rowPlace, declaredAt, packageStatementName } = require('../src/java/usage-target');
 const { ProjectTree } = require('../src/project-tree');
 const { createWorkbench } = require('./support/desktop-workbench-harness.js');
 
@@ -20,6 +21,19 @@ test('the class a Java file is named after and the name in a package statement a
   assert.equal(text.slice(named, named + 9), 'shop.cart');
   assert.deepEqual([declaredAt(text, named).kind, declaredAt(text, named).title], ['package', 'shop.cart']);
   assert.equal(rowPlace('class Plain {}\n'), undefined);
+});
+
+// The installed 0.399.0 found nothing for a package no file imports; IntelliJ IDEA 2026.3 listed the package statement of each file.
+test('the package statement of each Java file of the package counts as a usage of the package', () => {
+  const text = '/* package other; */\npackage  shop . cart ;\n\nclass Basket {}\n';
+  const [start, end] = packageStatementName(text, 'shop.cart');
+  assert.equal(text.slice(start, end), 'shop . cart');
+  assert.equal(packageStatementName(text, 'shop'), undefined);
+  assert.equal(packageStatementName('package shop.cart.extra;\n', 'shop.cart'), undefined);
+  assert.equal(packageStatementName('class Plain {}\n', 'shop.cart'), undefined);
+  const search = fs.readFileSync(path.join(__dirname, '../src/java/usage-vscode.js'), 'utf8');
+  assert.match(search, /if \(target\.kind === 'package' && own\) \{\n\s+const statements = \[\];\n\s+for \(const file of await collection\.find\('\*\*\/\*\.java',MAX_TEXT_FILES\)\)/u);
+  assert.match(search, /packageStatementName\(source,target\.name\)/u);
 });
 
 test('a Java file of a source folder says ".java" in the Project view', async () => {
