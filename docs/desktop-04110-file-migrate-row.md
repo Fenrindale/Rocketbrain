@@ -24,4 +24,10 @@ IntelliJ IDEA 2026.3 격리 프로젝트 ps-observe에서 보았다.
 
 ## 설치본 결과
 
-설치본 확인 전.
+Windows 설치본 0.411.0(커밋 791fe949)을 프로필 s160으로 띄워 IntelliJ 모드에서 확인했다.
+
+- 시험 폴더는 qa-0404/ps(IntelliJ 모드)다.
+- 텍스트 파일 query.txt 메뉴의 Refactor ▸: Rename…(Shift+F6), Inline…(Ctrl+Alt+N, 꺼짐), 구분선, Move File…(F6), Copy File…(F5), Safe Delete…(Alt+Delete), 구분선, Migrate Packages and Classes(꺼짐, 하위 메뉴 없음).
+- 클래스 파일 Kilo.java와 Calc.java 메뉴의 Refactor ▸: Rename…, Rename File…, Change Signature…(꺼짐), Introduce Parameter Object…(꺼짐), Extract Delegate…, Extract Interface…, Extract Superclass…, Inline…(꺼짐), Move Class…, Copy Class…, Safe Delete…, Pull Members Up…, Push Members Down…, Type Migration…(꺼짐), Make Static…(꺼짐), Convert To Instance Method…(꺼짐), Use Interface Where Possible…, Replace Inheritance with Delegation…, Encapsulate Fields…, Migrate Packages and Classes(꺼짐), Invert Boolean…(꺼짐).
+- 원본과 다른 점은 0.411.0 문서에 적은 그대로다. 원본은 클래스 파일에서 Change Signature…(Change Class Signature 창)와 Inline…(Inline to Anonymous Class 창)을 켰지만 우리는 꺼 둔다.
+- 주 메뉴의 켜진 행은 Java 422개(꺼짐 104), Database 255개(꺼짐 64)다. 두 모드를 합친 켜진 행은 673개로, 원본 메뉴 행 841개의 80.0%다.
