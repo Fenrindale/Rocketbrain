@@ -126,4 +126,11 @@ test('Choose File Type lists the languages of the editor by name, sorted as Inte
     { languageName: 'C#', languageId: 'csharp' }, { languageName: '', languageId: 'empty' }, { languageName: 'Bad', languageId: 'bad id' }]);
   assert.deepEqual(rows.map(row => row.label), ['.gitignore', 'C#', 'exclude', 'Plain Text', 'SQL']);
   assert.deepEqual(rows.map(row => row.id), ['gitignore', 'csharp', 'ignore', 'plaintext', 'sql']);
+  // The installed 0.398.0 named SQL after its first Code OSS alias and listed chat files and Rocketbrain's own languages.
+  const named = loaded.exports.fileTypeChoiceRows([{ languageName: 'MS SQL', languageId: 'sql' }, { languageName: 'Agent', languageId: 'chatagent' },
+    { languageName: 'Instructions', languageId: 'instructions' }, { languageName: 'Prompt', languageId: 'prompt' }, { languageName: 'Skill', languageId: 'skill' },
+    { languageName: 'Search Result', languageId: 'search-result' }, { languageName: 'Code Snippets', languageId: 'snippets' },
+    { languageName: 'Rocketbrain JDBC SQL', languageId: 'rocketbrain-jdbc' }, { languageName: 'Java Regular Expression', languageId: 'rocketbrain-java-regex' },
+    { languageName: 'rocketbrain-answer-json', languageId: 'rocketbrain-answer-json' }, { languageName: 'SQLite SQL', languageId: 'rocketbrain-sqlite' }]);
+  assert.deepEqual(named.map(row => row.label), ['SQL', 'SQLite SQL']);
 });

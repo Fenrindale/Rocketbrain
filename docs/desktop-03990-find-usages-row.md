@@ -30,6 +30,12 @@ IntelliJ IDEA 2026.3의 격리 프로젝트 ps-observe에서 2026-12-19에 보�
 
 - test/java-find-usages-row.test.js: rowPlace가 찾는 자리, 소스 폴더 안 Java 파일 줄의 ".java", 줄 종류에 따라 Find Usages가 켜지고 꺼지는 것.
 
+## 0.398.0 설치본에서 고친 것
+
+- 설치본 0.398.0의 Choose File Type 목록에 Code OSS의 채팅 파일 형식(Agent, Instructions, Prompt, Skill), Search Result, Code Snippets와 Rocketbrain이 자기 창에 쓰는 언어(Rocketbrain JDBC SQL 등)가 있었고, SQL은 Code OSS의 첫 별칭인 "MS SQL"로 나왔다. 원본 목록의 이름은 SQL이다.
+- desktop/workbench/rocketbrainFileTypes.ts: 그 언어들을 목록에서 빼고, SQL을 "SQL"로 부른다.
+- test/file-type-overrides.test.js: 빠지는 언어와 SQL의 이름.
+
 ## 설치본 결과
 
 설치본 확인 전.

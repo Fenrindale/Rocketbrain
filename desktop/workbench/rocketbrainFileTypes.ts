@@ -23,12 +23,17 @@ export interface FileTypesExclude {
 
 // Override File Type (docs/desktop-03980-override-file-type.md): IntelliJ IDEA 2026.3 listed its file types by name in "Choose File Type",
 // sorted without regard to case and the first one chosen. Rocketbrain lists the languages of its editor the same way; a file can open
-// only as one of them.
+// only as one of them. The installed 0.398.0 also listed the chat files of Code OSS (Agent, Instructions, Prompt, Skill), Search Result,
+// Code Snippets and the languages Rocketbrain keeps for its own windows, and named SQL "MS SQL" after the first alias Code OSS gives it.
+// Those are left out, and SQL is named as IntelliJ IDEA names the type.
+const hiddenFileTypes = new Set(['chatagent', 'instructions', 'prompt', 'skill', 'search-result', 'snippets', 'rocketbrain-jdbc', 'rocketbrain-java-regex',
+	'rocketbrain-answer-json', 'rocketbrain-answer-xml', 'rocketbrain-answer-html']);
+const fileTypeNames: Readonly<Record<string, string>> = { sql: 'SQL' };
 export function fileTypeChoiceRows(languages: readonly { languageName: string; languageId: string }[]): { id: string; label: string; icon: string }[] {
 	const seen = new Set<string>();
 	return languages.filter(item => typeof item?.languageName === 'string' && item.languageName.trim() && typeof item.languageId === 'string' &&
-		/^[A-Za-z0-9][\w.+#-]{0,79}$/.test(item.languageId) && !seen.has(item.languageId) && seen.add(item.languageId))
-		.map(item => ({ id: item.languageId, label: item.languageName.trim().slice(0, 200), icon: 'file' }))
+		/^[A-Za-z0-9][\w.+#-]{0,79}$/.test(item.languageId) && !hiddenFileTypes.has(item.languageId) && !seen.has(item.languageId) && seen.add(item.languageId))
+		.map(item => ({ id: item.languageId, label: (fileTypeNames[item.languageId] ?? item.languageName.trim()).slice(0, 200), icon: 'file' }))
 		.sort((a, b) => a.label.toLowerCase() < b.label.toLowerCase() ? -1 : a.label.toLowerCase() > b.label.toLowerCase() ? 1 : a.label < b.label ? -1 : a.label > b.label ? 1 : 0)
 		.slice(0, 200);
 }
