@@ -38,4 +38,11 @@
 
 ## 설치본 결과
 
-설치본 확인 전.
+Windows 설치본 0.379.0(커밋 729cafd4)을 프로필 s160으로 띄워 시험 저장소 _local/qa-0364/work에서 눌러 보았다.
+
+- Database 모드에서 편집기 오른쪽 클릭 Git ▸ Show History로 first.sql의 History 탭을 열었다. 목록 오른쪽에 비교 미리보기가 섰고, 도구 줄은 이전 차이, 다음 차이, Jump to Source, Collapse Unchanged Fragments, 차이 수("1 difference"), Side-by-side와 Unified, Settings 순서였다.
+- Change first를 고르자 df1954ce(부모)와 2a02c7ad의 first.sql이 Unified로 보였다. Side-by-side를 누르자 두 칸으로 바뀌었다.
+- 파일이 처음 생긴 First query를 고르자 f3572749 쪽만 보였다. Jump to Source를 누르자 first.sql 편집기의 커서가 1:1로 갔다.
+- View Options의 Diff Preview Location ▸ Bottom을 누르자 미리보기가 목록 아래로 갔고, Right로 오른쪽에 돌아왔다. Show Diff Preview를 끄자 목록만 남았고 다시 켜자 돌아왔다.
+- Window ▸ Active Tool Window ▸ Maximize Tool Window(Ctrl+Shift+')로 Git 창을 키우고 되돌렸다.
+- 주 메뉴의 켜진 행은 Java 422개(꺼짐 104), Database 254개(꺼짐 65)다. 두 모드를 합친 켜진 행은 672개로, 원본 메뉴 행 841개의 79.9%다.
