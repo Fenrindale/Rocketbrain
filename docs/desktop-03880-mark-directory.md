@@ -38,4 +38,14 @@ IntelliJ IDEA 2026.3의 격리 프로젝트 ps-observe(모듈 파일 ps-observe.
 - test/desktop-mark-directory.test.js: 일반 모듈과 Maven 모듈의 폴더 역할(루트의 종류, 제외 폴더와 그 안, 루트 안, 역할 없음, 모듈 밖), Project 창 줄 종류의 역할 꼬리, 역할마다 하위 메뉴의 줄과 켜짐.
 - test/java-project-structure.test.js: Sources Root와 Unmark as Sources Root가 Java 엔진의 소스 경로를 바꾸는지, 맞지 않는 줄과 모르는 표시가 아무것도 바꾸지 않는지, Maven 모듈에서는 막히는지.
 
-설치본 확인 전.
+## 설치본 결과
+
+Windows 설치본 0.388.0(커밋 45e011ba)을 프로필 s160으로 띄워 IntelliJ IDEA 형식 모듈 파일을 둔 시험 프로젝트 _local/qa-0388/ps와 Maven 프로젝트 _local/qa-0306/again에서 폴더의 Mark Directory As를 열고 눌러 보았다.
+
+- IntelliJ IDEA 형식 모듈 파일(ps-tests.iml, src는 소스 루트, test는 테스트 루트)을 둔 시험 프로젝트 _local/qa-0388/ps를 열었다. Java 엔진은 이 폴더를 빌드 파일 없는 일반 Java 모듈로 읽었다.
+- src의 Mark Directory As는 Test Sources Root, Resources Root, Test Resources Root, Generated Sources Root, Excluded(모두 꺼짐)와 켜진 Unmark as Sources Root를 보였다. lib와 모듈 폴더 ps는 켜진 Sources Root와 꺼진 나머지 다섯 줄을 보였고, src 안의 demo는 꺼진 Excluded 하나만 보였다.
+- lib에서 Sources Root를 누르자 lib의 하위 메뉴가 소스 루트의 줄(Unmark as Sources Root)로 바뀌었고, Unmark as Sources Root를 누르자 처음 줄로 돌아왔다.
+- 원본과 다른 점: Java 엔진은 .iml의 테스트 표시와 출력 폴더를 읽지 않는다. 그래서 test 폴더가 테스트 루트가 아니라 소스 루트로(Unmark as Sources Root), out 폴더가 제외 폴더가 아니라 보통 폴더로 보였다. Sources Root로 바꾼 것도 .iml에 쓰이지 않고 Java 엔진에만 남는다. .iml 모듈을 읽고 쓰는 일은 다음 버전들에서 다룬다.
+- Maven 프로젝트 _local/qa-0306/again의 src/main/java와 프로젝트 폴더는 모든 줄이 꺼져 있었다.
+- 처음 띄웠을 때, 앞서 Git 프로젝트에서 열어 둔 Commit 창 때문에 "The changes could not be read" 오류 알림이 떴다. 다시 띄우자 나오지 않았다. 0.389.0에서 고친다.
+- 주 메뉴의 켜진 행은 Java 422개(꺼짐 104), Database 255개(꺼짐 64)다. 두 모드를 합친 켜진 행은 673개로, 원본 메뉴 행 841개의 80.0%다.
