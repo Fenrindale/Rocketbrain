@@ -38,4 +38,14 @@ IntelliJ IDEA 2026.3, 격리 프로젝트 ps-observe. 메뉴와 창은 읽기만
 
 ## 설치본 결과
 
-설치본 확인 전.
+Windows 설치본 0.396.0(커밋 0274251b)을 프로필 s160으로 띄워 시험 프로젝트 qa-0396/libs의 IntelliJ IDEA 모드에서 확인했다.
+
+- 시험 프로젝트 qa-0396/libs는 0.395.0의 시험 프로젝트를 복사하고, 모듈 파일에서 util 라이브러리 줄을 빼고, more/extra.jar(같은 클래스가 든 JAR)를 더한 것이다.
+- JAR 폴더 more의 메뉴: Compare With… 다음 구분선, Mark Directory As, Add as Library…, Diagrams 순서였다.
+- more의 Add as Library…는 Create Library 창을 열었다. Name:은 "more"(전체 선택), Level:은 Project Library, Add to module:은 libs, OK와 Cancel.
+- OK를 누르자 .idea/libraries/more.xml(file:// 루트와 jarDirectory)이 생기고 libs.iml의 마지막 orderEntry 다음에 `<orderEntry type="library" name="more" level="project" />`가 들어갔다. 문서의 모양과 같다.
+- 그 뒤 Main.java에 문제가 없고, Greeter로 가기와 설명이 more/extra.jar의 kit/Greeter를 가리켰다. Project 창에 External Libraries가 생겼다.
+- jars 폴더에서 Create Library에 이름 "more"를 넣고 OK를 누르자 창 아래에 "A library named more is already in the project."가 나오고 창이 남았다. 아무 파일도 바뀌지 않았다. Escape로 닫았다.
+- 다른 점: JAR 파일 extra.jar의 메뉴에는 Mark File As 다음에 Add as Library…가 있었지만, 누르면 창을 열지 않고 "Java project/source paths must remain inside an open local workspace." 오류를 냈다. 경로 검사가 폴더만 받았기 때문이다. 0.397.0에서 고쳤다(커밋 e0fd0fbf).
+- 다른 점: 원본의 JAR 파일 메뉴에는 Compare With… 다음에 Compare File with Editor가 있다. 우리 메뉴에는 없다. 뒤 버전에서 넣는다.
+- 주 메뉴의 켜진 행은 Java 422개(꺼짐 104), Database 255개(꺼짐 64)다. 두 모드를 합친 켜진 행은 673개로, 원본 메뉴 행 841개의 80.0%다.
