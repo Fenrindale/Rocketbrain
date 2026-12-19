@@ -519,6 +519,9 @@ const newBindings = [
   ['ctrl+f2', 'rocketbrain.cancelQuery', databaseWorkspace + ' && rocketbrain.sqlToolbarCanCancel && editorLangId == sql && ' + editorFocus],
   ['ctrl+f9', 'rocketbrain.java.workbench.build', javaWorkspace],
   ['ctrl+shift+f9', 'rocketbrain.java.workbench.recompile', javaWorkspace + ' && !inDebugMode'],
+  // Ctrl+Shift+F9 on a folder of the Project view rebuilds what its menu's Rebuild row names (docs/desktop-03920-build-rows.md). It
+  // stands after Recompile so that it wins there.
+  ['ctrl+shift+f9', 'rocketbrain.project.rebuildSelection', javaWorkspace + ' && !inDebugMode && !inQuickInput && listFocus && !editorTextFocus && focusedView == rocketbrain.project'],
   ['ctrl+shift+f10', 'rocketbrain.java.runContextConfiguration', javaContextLaunch],
   // On a Project view row that holds tests, as its Run row shows.
   ['ctrl+shift+f10', 'rocketbrain.java.runProjectTests', javaWorkspace + ' && focusedView == rocketbrain.project && rocketbrain.project.tests'],

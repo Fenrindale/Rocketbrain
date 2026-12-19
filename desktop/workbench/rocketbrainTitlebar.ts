@@ -59,7 +59,7 @@ import { createFileEncodingsPage, type EncodingScope } from './rocketbrainFileEn
 import { createSqlConsoleToolbar } from './rocketbrainSqlConsoleToolbar.js';
 import { createConnectionTestFeedback } from './rocketbrainConnectionTestFeedback.js';
 import { installCompactMainMenu, createMainMenuSpec, mainMenuSpecUnavailablePrefix, desktopCommandAvailable,
-	datagripMainMenuSpec, intellijMainMenuSpec, desktopExcludedSubmenus, mainMenuEditorKeys, arrangeAddBreakpointRows, nameCoverageRows, nameMainMenuRunRows, nameMigrationRows, nameProfilingRow, nameProjectTestRows, nameZoomRow, nameColorRows, nameMoveRows } from './rocketbrainTitlebarMenu.js';
+	datagripMainMenuSpec, intellijMainMenuSpec, desktopExcludedSubmenus, mainMenuEditorKeys, arrangeAddBreakpointRows, nameCoverageRows, nameMainMenuRunRows, nameMigrationRows, nameProfilingRow, nameProjectTestRows, nameProjectBuildRows, nameZoomRow, nameColorRows, nameMoveRows } from './rocketbrainTitlebarMenu.js';
 import type { MainMenuSpecItem, MainMenuSpecMode } from './rocketbrainTitlebarMenu.js';
 import { createFirstRunFrame, mountFirstRun } from './rocketbrainFirstRunFocus.js';
 import { openDatabaseFiles, openProblemsSpeedSearch, removeFilesHeader, showProblems, updateFilesHeader, updateProblemsHeader, updateTerminalHeader, updateTodoHeader } from './rocketbrainFilesHeader.js';
@@ -776,6 +776,26 @@ const projectTests: { rows: Map<string, string>; focus?: string; tree?: ITreeVie
 const projectTestKey = (uri: string): string => isWindows ? uri.toLowerCase() : uri;
 const projectTestName = (): string | undefined => projectTests.focus === undefined ? undefined : projectTests.rows.get(projectTestKey(projectTests.focus));
 nameProjectTestRows(projectTestName);
+// Build Module, Rebuild Module and Rebuild in the Project view name the module whose folder the menu is opened on, or the package of
+// a folder in a root of it ('<default>' for the root itself). The extension sends the module folders and the roots
+// (src/java/project-build-rows-vscode.js, docs/desktop-03920-build-rows.md).
+const projectBuild: { modules: Map<string, string>; roots: string[] } = { modules: new Map(), roots: [] };
+CommandsRegistry.registerCommand('rocketbrain.desktop.projectBuildRows', (accessor, value?: { modules?: unknown; roots?: unknown }) => {
+	projectBuild.modules = new Map((Array.isArray(value?.modules) ? value.modules : []).filter((row): row is [string, string] =>
+		Array.isArray(row) && typeof row[0] === 'string' && typeof row[1] === 'string' && row[1].length <= 256).slice(0, 2000));
+	projectBuild.roots = (Array.isArray(value?.roots) ? value.roots : []).filter((root): root is string => typeof root === 'string' && root.length <= 4096).slice(0, 5000);
+	// The rows follow the focus of the Project view, which the test rows watch too.
+	watchProjectTests(accessor.get(IContextKeyService));
+	return true;
+});
+nameProjectBuildRows(() => {
+	const focus = projectTests.focus; if (focus === undefined) return undefined;
+	const module = projectBuild.modules.get(focus); if (module !== undefined) return { module };
+	const root = projectBuild.roots.filter(item => focus === item || focus.startsWith(`${item}/`)).sort((a, b) => b.length - a.length)[0];
+	if (root === undefined) return undefined;
+	if (focus === root) return { scope: '<default>' };
+	try { return { scope: focus.slice(root.length + 1).split('/').map(decodeURIComponent).join('.') }; } catch { return undefined; }
+});
 const watchProjectTests = (contextKeys: IContextKeyService): void => {
 	projectTests.key ??= contextKeys.createKey('rocketbrain.project.tests', false);
 	const tree = (Registry.as<IViewsRegistry>('workbench.registry.view').getView('rocketbrain.project') as ITreeViewDescriptor | null)?.treeView;

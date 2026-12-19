@@ -307,6 +307,8 @@ async function activate(context) {
     database.setProjectSourceRoots(() => java.workbench.getSnapshot().projects.flatMap(project => project.sourceRoots));
     database.setProjectImportedProjects(() => java.workbench.getSnapshot().projects);
     context.subscriptions.push(java.workbench.onDidChange(() => database.refreshProjectTree()));
+    context.subscriptions.push(require('./java/project-build-rows-vscode').registerProjectBuildRows(vscode,
+      { getProjects: () => java.workbench.getSnapshot().projects, onDidChange: listener => java.workbench.onDidChange(listener) }));
   }
   const gitWorktrees=require('./vcs/worktree-context-vscode').registerWorktreeContexts(context,vscode,{java,dbConnections});
   context.subscriptions.push(gitWorktrees);

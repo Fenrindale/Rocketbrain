@@ -2514,6 +2514,16 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     // F4 on a folder: Open Module Settings when the folder belongs to a module that way (docs/desktop-03900-module-settings.md).
     command('rocketbrain.project.openModuleSettings', () => projectView.visible && projectView.activeItem?.contextValue === 'rocketbrain.project.directory' &&
       projectView.activeItem.resourceUri?.scheme === 'file' ? vscode.commands.executeCommand('rocketbrain.java.openModuleSettings', projectView.activeItem, true) : undefined);
+    // Ctrl+Shift+F9 in the Project view (docs/desktop-03920-build-rows.md): Rebuild Module on the folder of a module and Rebuild on a
+    // root or a folder in one, as the rows of their menus; on a file it stays Recompile of the file in front.
+    command('rocketbrain.project.rebuildSelection', () => {
+      const item = projectView.visible ? projectView.activeItem : undefined;
+      if (item?.resourceUri?.scheme !== 'file') return undefined;
+      if (item.contextValue !== 'rocketbrain.project.directory') return vscode.commands.executeCommand('rocketbrain.java.workbench.recompile');
+      const found = project.folderRole(item.resourceUri.fsPath);
+      return found && (found.content || ['source', 'test', 'resource', 'testResource', 'inside'].includes(found.role))
+        ? vscode.commands.executeCommand('rocketbrain.java.workbench.rebuildModule', item) : undefined;
+    });
     command('rocketbrain.project.newInSelectedDirectory', () => projectView.visible && projectView.activeItem?.resourceUri?.scheme === 'file' ?
       vscode.commands.executeCommand('rocketbrain.project.newItem', projectView.activeItem) : undefined);
     context.subscriptions.push(projectView);
