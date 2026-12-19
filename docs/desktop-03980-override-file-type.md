@@ -43,4 +43,12 @@ IntelliJ IDEA 2026.3의 격리 프로젝트 ps-observe에서 2026-12-19에 chars
 
 ## 설치본 결과
 
-설치본 확인 전.
+Windows 설치본 0.398.0(커밋 9415be91)을 프로필 s160으로 띄워 시험 프로젝트 qa-0398/ps의 IntelliJ IDEA 모드와 Database 모드에서 확인했다.
+
+- 시험 프로젝트 qa-0398/ps는 0.397.0의 모듈 파일 프로젝트에 SQL 문장을 적은 query.txt를 더한 것이다.
+- Project 창 query.txt 메뉴의 Delete… 다음 줄에 Override File Type이 있었다. 누르자 Project 창 위에 "Choose File Type" 목록 팝업이 세로로 길게 열렸고 첫 줄이 골라져 있었다. 글자를 치자 친 글자가 제목 자리에 나오며 목록이 좁혀졌다.
+- SQL 언어를 고르고 Enter를 누르자 열린 query.txt가 SQL 색으로 바뀌고 Project 창 아이콘도 바뀌었다(언어 sql). 같은 줄의 메뉴에는 같은 자리에 Revert File Type Override가 있었고, 편집기 탭 메뉴에도 Revert File Type Override가 있었다.
+- 탭 메뉴의 Revert File Type Override를 누르자 plaintext로 돌아오고 Project 창 메뉴도 Override File Type으로 돌아왔다.
+- Database 모드의 탭 메뉴에서도 Override File Type으로 SQLite SQL을 고르고(rocketbrain-sqlite) Revert File Type Override로 plaintext로 돌렸다.
+- 다른 점: 목록에 Code OSS의 채팅 파일 형식(Agent, Instructions, Prompt, Skill), Search Result, Code Snippets와 우리 창에서만 쓰는 언어(Rocketbrain JDBC SQL 등)가 있었고, SQL은 "MS SQL"이라는 이름이었다. 0.399.0에서 고쳤다(커밋 1882096e).
+- 주 메뉴의 켜진 행은 Java 422개(꺼짐 104), Database 255개(꺼짐 64)다. 두 모드를 합친 켜진 행은 673개로, 원본 메뉴 행 841개의 80.0%다.
