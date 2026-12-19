@@ -58,4 +58,11 @@ IntelliJ IDEA 형식 모듈 파일(.iml)을 가진 일반 Java 모듈에서, Pro
 
 ## 설치본 결과
 
-설치본 확인 전.
+Windows 설치본 0.391.0(커밋 4b8d8551)을 프로필 s160으로 띄워 모듈 파일만 있는 시험용 프로젝트에서 확인했다.
+
+- 모듈 파일만 있는 시험용 프로젝트 _local/qa-0388/ps(ps-tests.iml에서 src는 소스 루트, test는 테스트 소스 루트, 출력은 프로젝트 것을 쓰고 제외)로 띄웠다.
+- Project 창에서 test 행은 테스트 루트 색으로 보였다. test의 Mark Directory As에는 Test Sources Root 줄이 없고 Unmark as Test Sources Root가 있었다(모듈 파일에만 있는 루트라 꺼져 있다).
+- out의 Mark Directory As에는 Excluded 대신 Not Excluded가 있었다(꺼져 있다). 제외 폴더로 읽혔다.
+- lib의 Mark Directory As > Sources Root를 누르자 ps-tests.iml의 test 줄 다음에 `<sourceFolder url="file://$MODULE_DIR$/lib" isTestSource="false" />` 한 줄이 들어갔다. 같은 하위 메뉴의 Unmark as Sources Root를 누르자 그 줄이 빠져 파일이 원래 바이트와 같아졌다.
+- 파일(ps-tests.iml)과 폴더(src) 메뉴의 Compare With…(Ctrl+D)가 켜져 있었다. 누르면 파일은 "Compare With File", 폴더는 "Compare With Directory" 선택 창이 열렸다. 둘 다 취소로 닫았다.
+- 주 메뉴의 켜진 행은 Java 422개(꺼짐 104), Database 255개(꺼짐 64)다. 두 모드를 합친 켜진 행은 673개로, 원본 메뉴 행 841개의 80.0%다.
