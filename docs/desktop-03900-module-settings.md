@@ -44,4 +44,14 @@ IntelliJ IDEA 2026.3의 격리 프로젝트 ps-observe(모듈 ps-observe와 web)
 
 ## 설치본 결과
 
-설치본 확인 전.
+Windows 설치본 0.390.0(커밋 bffd39e7)을 프로필 s160으로 띄워 모듈 파일만 있는 시험용 프로젝트와 시험용 Git 저장소에서 확인했다.
+
+- 모듈 파일만 있는 시험용 프로젝트 _local/qa-0388/ps(모듈 파일 ps-tests.iml)로 띄웠다. 지난번에 Commit 창을 열어 둔 채 끝냈지만 오류 알림은 뜨지 않았다.
+- Project 창에서 src와 프로젝트 폴더 ps의 메뉴: Compare With… 다음 구분선 뒤에 Open Module Settings(F4), 꺼진 Load/Unload Modules…, Mark Directory As, Diagrams가 원본 순서로 있었다.
+- src의 Open Module Settings를 누르자 Project Structure가 Modules에서 모듈 ps를 고른 채 Sources 탭으로 열렸다. Escape로 닫았다.
+- Project 창에서 lib를 고르고 F4를 누르면 아무 창도 열리지 않았고, src를 고르고 F4를 누르면 같은 Project Structure가 열렸다.
+- 원본과 다른 점(0.391.0과 0.393.0에서 고침): Sources 탭에서 test가 Source Folders 밑에 있었다(모듈 파일은 테스트 루트로 적는다). 모듈 이름이 모듈 파일 이름 ps-tests가 아니라 폴더 이름 ps였다.
+- 시험용 Git 저장소 _local/qa-0389/pick에서 Commit 창을 연 뒤 Project 창으로 바꾸고, 밖에서 src/demo/Dates.java에 한 줄을 붙인 다음 Commit 창으로 돌아오자 Refresh 없이 Changes 밑에 Dates.java가 보였다. 붙인 줄은 되돌렸다.
+- 원본과 다른 점(0.391.0에서 고침): Project 창에서 파일과 폴더의 Compare With…가 꺼져 있었다. 원본에서는 켜져 있다.
+- 메뉴 전수 점검: Java 모드 422개 켜짐, 104개 꺼짐, Database 모드 255개 켜짐, 64개 꺼짐으로 0.389.0과 같다.
+- 주 메뉴의 켜진 행은 Java 422개(꺼짐 104), Database 255개(꺼짐 64)다. 두 모드를 합친 켜진 행은 673개로, 원본 메뉴 행 841개의 80.0%다.
