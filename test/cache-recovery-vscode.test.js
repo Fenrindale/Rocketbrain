@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const test = require('node:test');
 const { registerCacheRecovery } = require('../src/java/cache-recovery-vscode');
 
-function harness(mode = 'intellij') {
+function harness(mode = 'intellij', more = {}) {
   const handlers = new Map(), calls = [];
   const answers = { information: [], warning: [], pick: [], error: [] };
   const vscode = {
@@ -35,7 +35,7 @@ function harness(mode = 'intellij') {
       resyncProject: async options => { assert.equal(options.projectUri, 'file:///sample'); calls.push('resync'); }
     }
   };
-  const service = registerCacheRecovery({}, vscode, { java, getMode: () => mode });
+  const service = registerCacheRecovery({}, vscode, { java, getMode: () => mode, ...more });
   return { handlers, calls, answers, vscode, java, service };
 }
 
@@ -105,6 +105,41 @@ test('the Project view rows of a file and a folder have Repair IDE on File', () 
     assert.equal(row.command.id, 'rocketbrain.recovery.repairFile');
     assert.ok(!row.command.precondition || row.command.precondition.evaluate(context));
   }
+});
+
+test('in DataGrip mode Repair IDE on File reads the file again in the Files window, and Rescan reads the SQL files again', async () => {
+  let refreshed = 0;
+  const app = harness('datagrip', { refreshFiles: () => { refreshed++; } });
+  const file = { resourceUri: { scheme: 'file', fsPath: 'C:/work/sql/notes.sql' } };
+  const messages = [];
+  const shown = app.vscode.window.showInformationMessage;
+  app.vscode.window.showInformationMessage = async (message, ...rows) => { messages.push([message, ...rows]); return shown(); };
+  app.answers.information.push('Everything Works Now');
+  assert.equal((await app.handlers.get('rocketbrain.recovery.repairFile')(file)).status, 'completed');
+  assert.equal(refreshed, 1);
+  assert.deepEqual(app.calls, [], 'nothing of the Java engine runs');
+  assert.deepEqual(messages, [['Repair IDE: step 1 is done. The chosen file was read again.', 'Everything Works Now', 'Rescan Project Indexes']]);
+  app.answers.information.push('Rescan Project Indexes', 'Everything Works Now');
+  assert.equal((await app.handlers.get('rocketbrain.recovery.repairFile')(file)).status, 'completed');
+  assert.equal(refreshed, 2);
+  assert.deepEqual(app.calls, ['rocketbrain.db.projectAnalysis.restart']);
+  assert.deepEqual(messages.at(-1), ['Repair IDE: the SQL files of the project were read again. Check the problem again.', 'Everything Works Now']);
+  const refused = await app.handlers.get('rocketbrain.recovery.repairFile')({ resourceUri: { scheme: 'untitled' } });
+  assert.equal(refused.status, 'failed');
+  assert.equal(refreshed, 2);
+});
+
+test('the Files window rows of a file and a folder in DataGrip mode have Repair IDE on File', () => {
+  const fs = require('node:fs'), path = require('node:path');
+  const source = fs.readFileSync(path.join(__dirname, '../desktop/workbench/rocketbrainTitlebarMenu.ts'), 'utf8');
+  const start = source.indexOf('export const datagripContextMenuSpec'), line = source.slice(start, source.indexOf('\n', start));
+  const spec = JSON.parse(line.slice(line.indexOf(' = [') + 3).replace(/;\s*$/u, ''));
+  for (const place of ['files-file', 'files-directory']) {
+    const row = spec.find(item => item.place === place).items.find(item => item !== '-' && item.t === 'Repair IDE on File');
+    assert.deepEqual(row, { t: 'Repair IDE on File', c: 'rocketbrain.recovery.repairFile' }, place);
+  }
+  const extension = fs.readFileSync(path.join(__dirname, '../src/extension.js'), 'utf8');
+  assert.match(extension, /registerCacheRecovery\(context, vscode, \{ java, getMode: \(\) => workspaceMode,\s+\/\/[^\n]*\n\s+refreshFiles: \(\) => dataGripFiles\.refresh\(\) \}\)/u);
 });
 
 test('database mode cannot start Java recovery and a failed refresh can be retried', async () => {

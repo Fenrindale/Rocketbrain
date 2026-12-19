@@ -2,7 +2,7 @@
 
 const { pendingKey, stageCacheInvalidation, cancelStagedCacheInvalidation } = require('./cache-invalidation');
 
-function registerCacheRecovery(context, vscode, { java, getMode }) {
+function registerCacheRecovery(context, vscode, { java, getMode, refreshFiles = () => undefined }) {
   const subscriptions = [];
   let busy = false;
   const ready = (retry = false) => {
@@ -102,9 +102,33 @@ function registerCacheRecovery(context, vscode, { java, getMode }) {
     }
   }));
   run('rocketbrain.recovery.repairIde', repair);
+  // Repair IDE on File in the Files window of DataGrip mode (docs/desktop-04050-files-repair-file.md): DataGrip 2026.3 showed the same
+  // balloon as IntelliJ IDEA. The Files window reads the file again; Rescan Project Indexes reads the SQL files of the project again.
+  const repairDatabaseFile = async item => {
+    if (!vscode.workspace.isTrusted) throw Error('Trust the project before repairing it.');
+    if (busy) throw Error('A Repair IDE step is already running.');
+    if (item?.resourceUri?.scheme !== 'file') throw Error('Select a local file in the Files window.');
+    busy = true;
+    try {
+      const status = await withRetry('Refresh the file', async () => { await refreshFiles(); return { status: 'completed' }; });
+      if (status.status !== 'completed') return status;
+      let choice = await vscode.window.showInformationMessage('Repair IDE: step 1 is done. The chosen file was read again.',
+        'Everything Works Now', 'Rescan Project Indexes');
+      if (choice !== 'Rescan Project Indexes') return { status: choice ? 'completed' : 'dismissed' };
+      const indexed = await withRetry('Rescan Project Indexes', async () => {
+        await progress('Rescan the SQL files of the project', () => vscode.commands.executeCommand('rocketbrain.db.projectAnalysis.restart'));
+        return { status: 'completed' };
+      });
+      if (indexed.status !== 'completed') return indexed;
+      choice = await vscode.window.showInformationMessage('Repair IDE: the SQL files of the project were read again. Check the problem again.',
+        'Everything Works Now');
+      return { status: choice ? 'completed' : 'dismissed' };
+    } finally { busy = false; }
+  };
   // Repair IDE on File (docs/desktop-04000-repair-file.md): IntelliJ IDEA 2026.3 read the chosen file or folder again at once and said
   // the first step was done, with Everything Works Now and Rescan Project Indexes, the second step of Repair IDE.
   run('rocketbrain.recovery.repairFile', async item => {
+    if (getMode() === 'datagrip') return repairDatabaseFile(item);
     ready();
     const uri = item?.resourceUri;
     if (uri?.scheme !== 'file' || !vscode.workspace.getWorkspaceFolder(uri)) {

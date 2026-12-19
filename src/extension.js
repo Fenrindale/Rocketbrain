@@ -101,7 +101,9 @@ async function activate(context) {
     startupOutput.appendLine(`Java Javadoc actions could not start: ${error?.stack || error}`);
   }
   if (desktop) context.subscriptions.push(require('./java/cache-recovery-vscode')
-    .registerCacheRecovery(context, vscode, { java, getMode: () => workspaceMode }));
+    .registerCacheRecovery(context, vscode, { java, getMode: () => workspaceMode,
+      // The Files window of DataGrip mode, made below.
+      refreshFiles: () => dataGripFiles.refresh() }));
   const javaTools = require('./java/independent-tools-vscode').registerIndependentJavaTools(context, vscode,
     { java, desktop, backgroundTasks, inspections, getMode: () => workspaceMode });
   const { temporaryRuns: temporaryJavaRuns, fx: javaFx,
