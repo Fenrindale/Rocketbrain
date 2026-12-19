@@ -25,7 +25,7 @@ export interface GitSelectionRequest {
 }
 
 // What was chosen stays while the IDE runs.
-const view = { options: { columns: 2, folded: false, trim: false, blanks: false, numbers: true, guides: false, wrap: false } as HistoryDiffOptions, words: 'words' as HistoryWords, changesOnly: true };
+const selectionView = { options: { columns: 2, folded: false, trim: false, blanks: false, numbers: true, guides: false, wrap: false } as HistoryDiffOptions, words: 'words' as HistoryWords, changesOnly: true };
 
 export async function showGitSelectionHistory(host: LocalHistoryHost, request: GitSelectionRequest): Promise<void> {
 	const frame = await host.open('History for Selection', { width: 1200, height: 792 }), document = frame.root.ownerDocument;
@@ -36,9 +36,9 @@ export async function showGitSelectionHistory(host: LocalHistoryHost, request: G
 
 	// ---- The difference ----
 	const previous = tool('arrow-up', 'Previous Difference (Shift+F7)', () => diff.step(-1)), next = tool('arrow-down', 'Next Difference (F7)', () => diff.step(1)), jump = tool('edit', 'Jump to Source (F4)', () => {});
-	const fold = tool('fold', 'Collapse Unchanged Fragments', () => { view.options.folded = !view.options.folded; apply(); }), differences = gitPart(document, 'span', 'rb-lh-differences');
-	const side = tool('split-horizontal', 'Side-by-side viewer', () => { view.options.columns = 2; apply(); }), single = tool('primitive-square', 'Unified viewer', () => { view.options.columns = 1; apply(); });
-	const settings = tool('gear', 'Settings', () => menuAt(settings, 'Settings', historySettingRows(view, apply, false)));
+	const fold = tool('fold', 'Collapse Unchanged Fragments', () => { selectionView.options.folded = !selectionView.options.folded; apply(); }), differences = gitPart(document, 'span', 'rb-lh-differences');
+	const side = tool('split-horizontal', 'Side-by-side viewer', () => { selectionView.options.columns = 2; apply(); }), single = tool('primitive-square', 'Unified viewer', () => { selectionView.options.columns = 1; apply(); });
+	const settings = tool('gear', 'Settings', () => menuAt(settings, 'Settings', historySettingRows(selectionView, apply, false)));
 	const arrows = gitPart(document, 'span', 'rb-gsh-arrows'), kinds = gitPart(document, 'span', 'rb-lh-kinds'); arrows.append(previous, next, bar()); kinds.append(side, single); jump.disabled = true;
 	const tools = gitPart(document, 'div', 'rb-gitw-tools rb-lh-tools'); tools.append(arrows, jump, bar(), fold, gitPart(document, 'span', 'rb-gitw-fill'), differences, kinds, settings);
 	const note = gitPart(document, 'div', 'rb-lh-note'), hide = gitPart(document, 'button', 'rb-gitd-link', 'Hide'); hide.type = 'button'; hide.addEventListener('click', () => { note.hidden = true; diff.layout(); });
@@ -48,9 +48,9 @@ export async function showGitSelectionHistory(host: LocalHistoryHost, request: G
 	const content = gitPart(document, 'div', 'rb-lh-diff'), blank = gitPart(document, 'div', 'rb-gitw-empty rb-lh-blank', 'Nothing to show');
 	const upper = gitPart(document, 'div', 'rb-gsh-upper'); upper.append(tools, note, titles, content, blank);
 	const apply = () => {
-		side.setAttribute('aria-pressed', String(view.options.columns === 2)); single.setAttribute('aria-pressed', String(view.options.columns === 1)); fold.setAttribute('aria-pressed', String(view.options.folded));
-		content.classList.toggle('rb-lh-lines', view.words !== 'words'); content.classList.toggle('rb-lh-plain', view.words === 'none');
-		titles.classList.toggle('rb-lh-stacked', view.options.columns === 1 && !oneSided); diff.options({ ...view.options, columns: oneSided ? 1 : view.options.columns }); diff.layout();
+		side.setAttribute('aria-pressed', String(selectionView.options.columns === 2)); single.setAttribute('aria-pressed', String(selectionView.options.columns === 1)); fold.setAttribute('aria-pressed', String(selectionView.options.folded));
+		content.classList.toggle('rb-lh-lines', selectionView.words !== 'words'); content.classList.toggle('rb-lh-plain', selectionView.words === 'none');
+		titles.classList.toggle('rb-lh-stacked', selectionView.options.columns === 1 && !oneSided); diff.options({ ...selectionView.options, columns: oneSided ? 1 : selectionView.options.columns }); diff.layout();
 	};
 	const counted = () => { const count = diff.count(); differences.textContent = count === undefined || oneSided ? '' : count ? `${count} difference${count === 1 ? '' : 's'}` : 'No differences'; previous.disabled = next.disabled = !count; };
 	const empty = () => { diff.clear(); content.hidden = titles.hidden = note.hidden = true; blank.hidden = false; differences.textContent = ''; arrows.hidden = false; for (const button of [previous, next, fold, side, single, settings]) button.disabled = true; };
@@ -77,7 +77,7 @@ export async function showGitSelectionHistory(host: LocalHistoryHost, request: G
 	};
 
 	// ---- The commits ----
-	const only = gitPart(document, 'input', 'rb-gsh-only'); only.type = 'checkbox'; only.checked = view.changesOnly;
+	const only = gitPart(document, 'input', 'rb-gsh-only'); only.type = 'checkbox'; only.checked = selectionView.changesOnly;
 	const onlyLabel = gitPart(document, 'label', 'rb-gsh-check'); onlyLabel.append(only, gitPart(document, 'span', '', 'Changes only'));
 	const head = gitPart(document, 'div', 'rb-gsh-head'), list = gitPart(document, 'div', 'rb-gsh-rows'), table = gitPart(document, 'div', 'rb-gsh-table');
 	head.setAttribute('role', 'row'); for (const name of ['Version', 'Date', 'Author', 'Commit Message']) { const cell = gitPart(document, 'div', 'rb-gsh-cell', name); cell.setAttribute('role', 'columnheader'); head.append(cell); }
@@ -98,10 +98,10 @@ export async function showGitSelectionHistory(host: LocalHistoryHost, request: G
 		list.querySelector(`[data-index="${lead}"]`)?.scrollIntoView({ block: 'nearest' }); void show(rows[lead]);
 	};
 	const filter = () => {
-		const kept = rows[lead]?.id; rows = view.changesOnly ? request.rows.filter(row => row.changed) : request.rows;
+		const kept = rows[lead]?.id; rows = selectionView.changesOnly ? request.rows.filter(row => row.changed) : request.rows;
 		lead = Math.max(0, rows.findIndex(row => row.id === kept)); draw(); if (rows.length) choose(lead); else { message.textContent = ''; empty(); }
 	};
-	only.addEventListener('change', () => { view.changesOnly = only.checked; filter(); });
+	only.addEventListener('change', () => { selectionView.changesOnly = only.checked; filter(); });
 	const commit = (row: GitSelectionRow | undefined) => row && row.id !== 'local' ? row : undefined;
 	const compare = () => { const row = commit(rows[lead]); if (row) request.compare(row); }, copy = () => { const row = commit(rows[lead]); if (row) request.copy(row); };
 	const indexAt = (event: MouseEvent) => { const line = (event.target as HTMLElement).closest<HTMLElement>('.rb-gsh-row'); return line ? Number(line.dataset.index) : -1; };
