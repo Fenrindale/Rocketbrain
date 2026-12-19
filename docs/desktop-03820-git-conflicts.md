@@ -64,4 +64,17 @@
 
 ## 설치본 결과
 
-설치본 확인 전.
+Windows 설치본 0.382.0(커밋 ce38a925)을 프로필 s160으로 띄워 충돌난 시험 저장소 _local/qa-0382/conf에서 눌러 보았다.
+
+- 시험 저장소 _local/qa-0382/conf(main과 long이 src/demo/Dates.java와 notes.txt를 서로 다르게 바꿈)에서 명령줄로 long을 합쳐 충돌을 만들었다. 이 저장소에는 시험용 작성자 Solo를 넣어 두었다.
+- 주 메뉴 Git에 Merge… 대신 Abort Merge가 서고, Rebase…가 꺼지고, 그 아래 Resolve Conflicts…가 섰다.
+- Resolve Conflicts…는 Conflicts 창을 열었다. "Merging branch long into branch main", Resolve All Simple Conflicts와 View Options, Yours (main)과 Theirs (long) 열, Unresolved 2 files 묶음 아래 notes.txt와 Dates.java(src\demo), 각 쪽의 Modified와 Accept, 아래의 Close, 꺼진 Accept and Finish, Resolve Manually가 보였다. 파일 줄에 파일 아이콘이 없었다.
+- Dates.java의 Resolve Manually는 "Merge Revisions for <파일 전체 경로>" 창을 바깥 크기 1000×700으로 열었다. 세 편집기에 글이 색과 함께 보였고, 충돌 줄이 양쪽과 결과에서 칠해졌으며, 틈에 × >>와 << ×가 섰다. 오른쪽 위 글은 "No changes, 1 conflict"였다.
+- 왼쪽 >>는 결과에 main의 줄을 넣었고, 그 뒤 오른쪽 << 버튼의 설명은 "Append"였다. 누르자 long의 줄이 그 뒤에 붙고 글이 "No changes, no conflicts"로 바뀌었다. Settings 메뉴는 Synchronize Scrolling부터 Help까지 원본의 행 순서였다.
+- Apply Changes는 결과를 파일에 쓰고 git add 했다. Conflicts 창은 notes.txt만 남겼고, Theirs의 Accept는 long의 notes.txt를 놓고 git add 했다. 남은 파일이 없어지자 Conflicts 창이 닫혔다.
+- 합치는 중 Commit 창에서 Changes를 체크하고 메시지를 넣어 Commit을 누르자 "Commit failed: fatal: cannot do a partial commit during a merge."가 떴다. 0.382.0의 Commit 창은 합치기 커밋을 만들지 못한다. 0.383.0에서 고친다.
+- Git ▸ Abort Merge는 묻는 창(Abort, Cancel)을 열었고 Abort를 누르자 합치기가 그만두어지고 저장소가 합치기 전 상태로 돌아갔다. 메뉴는 다시 Merge…를 보였다.
+- Git ▸ Merge…로 long을 다시 합치자 충돌에서 멈추고 "Merge stopped" 알림(Resolve…, Continue, Abort)이 떴다. Resolve…는 Conflicts 창을 열었다. 원본이 합치기 뒤 Conflicts 창을 스스로 여는지는 보지 못했다(원본 관찰은 명령줄로 만든 충돌이었다).
+- Resolve All Simple Conflicts는 서로 다른 낱말을 바꾼 notes.txt를 "ONE two THREE"로 풀고 git add 했으며, 목록은 2초쯤 뒤에 Dates.java만 남겼다.
+- 병합 창에서 왼쪽을 받은 뒤 Save and Close는 파일을 쓰기만 하고 Dates.java를 합쳐지지 않은 채로 두었다. 다시 연 병합 창에서 결과를 고치고 Escape를 누르자 "Close Merge" 창이 물었고, Cancel 뒤 Accept Right는 long의 Dates.java를 놓고 git add 했다. Conflicts 창이 닫혔다.
+- 주 메뉴의 켜진 행은 Java 422개(꺼짐 104), Database 255개(꺼짐 64)다. 두 모드를 합친 켜진 행은 673개로, 원본 메뉴 행 841개의 80.0%다.
