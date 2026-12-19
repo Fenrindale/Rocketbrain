@@ -138,8 +138,7 @@ test('the Files window rows of a file and a folder in DataGrip mode have Repair 
     const row = spec.find(item => item.place === place).items.find(item => item !== '-' && item.t === 'Repair IDE on File');
     assert.deepEqual(row, { t: 'Repair IDE on File', c: 'rocketbrain.recovery.repairFile' }, place);
   }
-  const extension = fs.readFileSync(path.join(__dirname, '../src/extension.js'), 'utf8');
-  assert.match(extension, /registerCacheRecovery\(context, vscode, \{ java, getMode: \(\) => workspaceMode,\s+\/\/[^\n]*\n\s+refreshFiles: \(\) => dataGripFiles\.refresh\(\) \}\)/u);
+  // That the refresh reaches the Files window is checked on the bundle below.
 });
 
 test('database mode cannot start Java recovery and a failed refresh can be retried', async () => {
@@ -157,4 +156,19 @@ test('database mode cannot start Java recovery and a failed refresh can be retri
   assert.equal(result.status, 'completed');
   assert.equal(attempts, 2);
   assert.ok(!java.calls.includes('apply-index'));
+});
+
+// 0.405.0 installed check: Repair IDE on File in the Files window failed with "dataGripFiles is not defined". The closure named the
+// Files window, which extension.js makes later inside the try block of the database part, out of the closure's reach; the bundle of
+// the extension gave that declaration another name and left the closure's name unbound (docs/desktop-04060-compare-file-with-editor.md).
+test('the extension as bundled hands Repair IDE on File a refresh that reaches the Files window', () => {
+  const { buildSync } = require('esbuild');
+  const path = require('node:path');
+  const text = buildSync({ entryPoints: [path.join(__dirname, '..', 'src', 'extension.js')], bundle: true, platform: 'node', format: 'cjs', write: false,
+    external: ['vscode', '*.node'], logLevel: 'silent' }).outputFiles[0].text;
+  const call = /refreshFiles: \(\) => (\w+)\(\)/u.exec(text)?.[1];
+  const files = /const (\w+) = require_datagrip_files_vscode\(\)\.registerDataGripFiles\(/u.exec(text)?.[1];
+  assert.ok(call && files, 'the refresh and the Files window are in the bundle');
+  assert.match(text, new RegExp(`let ${call} = \\(\\) => void 0;`, 'u'), 'the refresh is declared where the closure sees it');
+  assert.match(text, new RegExp(`\\b${call} = \\(\\) => ${files}\\.refresh\\(\\);`, 'u'), 'and set to the Files window once it is made');
 });

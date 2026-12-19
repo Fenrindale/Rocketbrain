@@ -27,6 +27,12 @@ IntelliJ IDEA 모드 Project 창과 DataGrip 모드 Files 창의 파일 메뉴�
 
 - test/desktop-compare-file-with-editor.test.js: 왼쪽과 오른쪽, 탭 이름, 디스크 파일이 아닌 편집기, 폴더와 빈 편집기와 같은 파일의 거절, 두 메뉴의 줄 자리와 조건, Files 창 명령, 작업대 키가 파일 줄과 편집기를 따라 바뀌는 것.
 
+## 0.405.0 설치본에서 고친 것
+
+- 0.405.0에서 DataGrip 모드 Files 창의 notes.sql 메뉴로 Repair IDE on File을 누르자 "Repair IDE: Refresh the file failed. dataGripFiles is not defined"가 떴다. Repair IDE에 넘긴 함수가 Files 창을 이름으로 불렀는데, Files 창은 extension.js에서 그보다 뒤, 데이터베이스 부분의 try 블록 안에서 만들어진다. 묶음 파일을 만들 때 그 선언의 이름이 바뀌었고 함수 쪽 이름은 어디에도 묶이지 않았다.
+- src/extension.js: Repair IDE 앞에 Files 창을 다시 읽는 함수 자리를 두고, Files 창이 만들어지면 그 자리를 채운다.
+- test/cache-recovery-vscode.test.js: extension.js를 설치본처럼 esbuild로 묶어, Repair IDE가 받는 함수가 Files 창의 refresh에 닿는지 본다. 고치기 전 코드에서는 이 시험이 실패한다.
+
 ## 설치본 결과
 
 설치본 확인 전.

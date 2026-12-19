@@ -100,10 +100,12 @@ async function activate(context) {
     context.subscriptions.push(startupOutput);
     startupOutput.appendLine(`Java Javadoc actions could not start: ${error?.stack || error}`);
   }
+  // The Files window of DataGrip mode is made further down, inside the try block of the database part, where this closure cannot
+  // name it; it fills this in once it is there.
+  let refreshDataGripFiles = () => undefined;
   if (desktop) context.subscriptions.push(require('./java/cache-recovery-vscode')
     .registerCacheRecovery(context, vscode, { java, getMode: () => workspaceMode,
-      // The Files window of DataGrip mode, made below.
-      refreshFiles: () => dataGripFiles.refresh() }));
+      refreshFiles: () => refreshDataGripFiles() }));
   const javaTools = require('./java/independent-tools-vscode').registerIndependentJavaTools(context, vscode,
     { java, desktop, backgroundTasks, inspections, getMode: () => workspaceMode });
   const { temporaryRuns: temporaryJavaRuns, fx: javaFx,
@@ -193,6 +195,7 @@ async function activate(context) {
     { database, dbConnections, defaultProject: defaultDataGripProject,
       isDataGripMode: () => workspaceMode === 'datagrip', projectAnalysis: dataGripProjectAnalysis,
       fileTypeOverride: file => database?.fileTypeOverridden?.(file) === true });
+  refreshDataGripFiles = () => dataGripFiles.refresh();
   database?.onFileTypesChange?.(() => dataGripFiles.refresh());
   if (desktop) database.setProjectSpecialFilesProvider(dataGripFiles.projectProvider);
   const dataSourceRows = () => [...(dbConnections?.list() || []), ...(dbConnections?.liveConsoles?.rows() || [])];
