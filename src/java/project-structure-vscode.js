@@ -388,7 +388,9 @@ function registerProjectStructure(vscode, { getSnapshot, refresh, workspaceRoots
     trusted();
     const uri = item?.resourceUri;
     if (!uri || uri.scheme && uri.scheme !== 'file') throw Error('Choose a JAR file or a directory of the project.');
-    const target = physicalWorkspacePath(uri.fsPath, workspaceRoots()), place = libraryPlace(target, workspaceRoots());
+    // A JAR file is a file: the check of the path is told so, as for Mark File As (installed 0.396.0 refused every JAR file).
+    const target = physicalWorkspacePath(uri.fsPath, workspaceRoots(), { directory: !fs.statSync(uri.fsPath, { throwIfNoEntry: false })?.isFile() }),
+      place = libraryPlace(target, workspaceRoots());
     if (!place) throw Error('Libraries are added to IntelliJ IDEA module files. This project has none to add to.');
     const answer = await vscode.commands.executeCommand('rocketbrain.desktop.createLibraryDialog', { name: place.name, module: place.module,
       modules: place.modules.map(module => ({ name: module.name, names: module.names })), project: place.taken.project });

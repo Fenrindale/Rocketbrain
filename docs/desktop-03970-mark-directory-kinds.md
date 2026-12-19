@@ -47,6 +47,12 @@ IntelliJ IDEA 2026.3의 격리 프로젝트 ps-observe에서 2026-12-19에 각 �
 - test/java-mark-directory-kinds.test.js: 줄마다 원본이 쓴 속성과 자리, 제자리 바꿈, Excluded와 Not Excluded, 제외 폴더를 루트로 만들 때, Unmark, CRLF 유지, 명령이 엔진 소스 경로와 모듈 파일을 바꾸는 순서, 컴파일 출력 폴더 거절, 모듈 파일 프로젝트의 하위 메뉴 켜짐과 Rebuild·Build Module 줄 유지.
 - test/java-iml-layout.test.js, test/desktop-mark-directory.test.js: 폴더 역할의 kinds 값.
 
+## 0.396.0 설치본에서 고친 것
+
+- 설치본 0.396.0에서 JAR 파일 줄의 Add as Library…가 Create Library 창을 열지 않고 "Java project/source paths must remain inside an open local workspace." 오류를 냈다. 경로 검사가 폴더만 받았기 때문이다. JAR 폴더 줄은 창을 열고 라이브러리를 적었다.
+- src/java/project-structure-vscode.js: 고른 것이 파일이면 경로 검사에 파일이라고 알린다.
+- test/java-add-as-library-command.test.js: 명령으로 JAR 파일과 JAR 폴더를 라이브러리로 적고, Cancel이면 아무것도 적지 않는 것.
+
 ## 설치본 결과
 
 설치본 확인 전.
