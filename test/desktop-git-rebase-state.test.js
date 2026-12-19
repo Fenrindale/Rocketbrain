@@ -163,6 +163,44 @@ test('the Branches popup shows the rows of a stopped rebase, and they go on, sto
   assert.equal(await actions.rebaseBranch(repo.root), null);
 });
 
+test('a rebase that stops again puts the message of the next commit in the Commit tool window unless the box was changed', { skip: runtime.skip, timeout: 180000 }, async t => {
+  const repo = await repository(t);
+  await repo.commit('Start', { 'a.txt': 'a\n', 'b.txt': 'b\n', 'c.txt': 'c\n' });
+  repo.git('checkout', '-q', '-b', 'long');
+  await repo.commit('Long', { 'a.txt': 'A long\n', 'b.txt': 'B long\n', 'c.txt': 'C long\n' });
+  repo.git('checkout', '-q', 'main');
+  for (const [subject, file] of [['Main one', 'a.txt'], ['Main two', 'b.txt'], ['Main three', 'c.txt']]) await repo.commit(subject, { [file]: `${subject}\n` });
+  assert.throws(() => repo.git('rebase', 'long'));
+  const browser = await runtime.chromium.launch({ executablePath: runtime.executablePath, headless: true });
+  if (t.signal.aborted) { await browser.close(); throw Error('The test ran out of time.'); }
+  t.after(() => browser.close());
+  const page = await browser.newPage(), errors = []; page.on('pageerror', error => errors.push(error.message));
+  const opened = await openGitWindow(page, { root: repo.root }); t.after(() => { opened.extension.dispose(); assert.deepEqual(errors, []); });
+  await page.waitForSelector('.rb-gitw-commit');
+  const until = (run, argument) => page.waitForFunction(run, argument, { timeout: 15000 });
+  await page.evaluate(() => {
+    const body = document.querySelector('.pane-body'), title = document.querySelector('.rb-tool-header-options');
+    window.shown.header(title, false); for (const child of [...body.children]) child.remove();
+    window.committing = gitw.createGitCommitWindow(window.host, window.shown); window.committing.header(title, true); window.committing.attach(body);
+  });
+  const message = () => page.$eval('.rb-gitc-message', node => node.value);
+  await until(() => /^Main one\n/.test(document.querySelector('.rb-gitc-message')?.value ?? ''));
+  // The next stop: Git keeps the message of Main two, and it takes the place of Main one's.
+  const next = async file => {
+    await require('node:fs/promises').writeFile(require('node:path').join(repo.root, file), 'merged\n');
+    repo.git('add', file); assert.throws(() => repo.git('-c', 'core.editor=true', 'rebase', '--continue'));
+    await page.evaluate(() => window.committing.changed({ what: 'changes' }));
+  };
+  await next('a.txt');
+  await until(() => /^Main two\n\n# Conflicts:/.test(document.querySelector('.rb-gitc-message')?.value ?? ''));
+  // Words of one's own stay at the stop after.
+  await page.fill('.rb-gitc-message', 'Own words');
+  await next('b.txt');
+  await until(() => [...document.querySelectorAll('.rb-gitc-page .rb-gitw-row .rb-gitw-text')].some(node => node.textContent === 'c.txt'));
+  assert.equal(await message(), 'Own words');
+  repo.git('rebase', '--abort');
+});
+
 test('the Branches popup shows Abort Merge while a merge runs', { skip: runtime.skip, timeout: 120000 }, async t => {
   const repo = await repository(t);
   await repo.commit('Start', { 'a.txt': 'a\n' });

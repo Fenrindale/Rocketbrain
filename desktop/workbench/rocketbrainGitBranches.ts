@@ -369,8 +369,11 @@ export function createGitCommitWindow(host: GitWindowHost, window: GitWindowHand
 		if (typeof shelfFocus === 'string') shelf.choose(shelfFocus);
 		turn(stashFocus ? 'stash' : shelfFocus !== false ? 'shelf' : tab, stashFocus || shelfFocus !== false); stashFocus = false; shelfFocus = false;
 		changes = found; regroup();
-		// As in the original, the message Git keeps for the merge fills an empty box, and goes again with the merge.
-		if (changes.merge && !message.value.trim() && filled === undefined) { message.value = mergeText = changes.merge; say(); }
+		// As in the original, the message Git keeps for the merge fills an empty box, and goes again with the merge. A rebase that stops
+		// again keeps the message of the next commit; it takes the place of the last one if the box still holds that unchanged.
+		if (changes.merge && filled === undefined && (!message.value.trim() || mergeText !== undefined && changes.merge !== mergeText && message.value === mergeText)) {
+			message.value = mergeText = changes.merge; say();
+		}
 		else if (!changes.merge && mergeText !== undefined) { if (message.value === mergeText) message.value = ''; mergeText = undefined; }
 		if (pending) { const { all: every, only, under } = pending; pending = undefined; tree.checked.clear();
 			for (const row of rows()) { const file = row.data as GitFile | undefined; if (!file || file.status === '!') continue;

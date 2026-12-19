@@ -1,6 +1,6 @@
 # Desktop 0.387.0: 폴더의 Git 메뉴 줄
 
-Project 창(IntelliJ 모드)과 Files 창(Database 모드)에서 폴더를 오른쪽 클릭했을 때 Git 하위 메뉴의 Add, Compare with Revision…, Compare with Branch or Tag…, Show History, Rollback…이 동작한다. 지금까지 이 줄들은 명령 없이 꺼져 있었다.
+Project 창(IntelliJ 모드)과 Files 창(Database 모드)에서 폴더를 오른쪽 클릭했을 때 Git 하위 메뉴의 Add, Compare with Revision…, Compare with Branch or Tag…, Show History, Rollback…이 동작한다. 지금까지 이 줄들은 명령 없이 꺼져 있었다. 0.386.0 설치본에서 찾은 Commit 창의 메시지 칸도 바로잡는다.
 
 ## 원본에서 본 것
 
@@ -22,6 +22,7 @@ IntelliJ IDEA 2026.3의 격리 프로젝트 ps-observe에서 폴더 src/demo(추
 - Compare with Revision…은 그 폴더를 바꾼 커밋의 File Revisions 팝업을 열고, Compare with Branch or Tag…는 Select Branch to Compare 팝업을 연다. 고르면 Changes 도구 창에 그 리비전과 작업 트리가 다른, 폴더 아래 파일의 탭이 열린다. 탭 이름은 "Difference Between <커밋 앞 8자리> and Local Versions in <폴더>", 브랜치나 태그면 "Difference Between <이름> and <현재 브랜치> (Local) Versions in <폴더>"다.
 - 그 탭의 도구 모음은 Refresh, Show Diff, Get, Group By, Expand All, Collapse All이다. 줄을 두 번 누르거나 Ctrl+D를 누르면 리비전과 디스크의 파일을 비교한다. Get은 고른 파일을 그 리비전의 것으로 바꾼다.
 - Rollback…은 저장소의 모든 변경을 보이고 그 폴더 아래 변경만 체크한다. Rollback Changes 창의 변경 수 줄은 이제 체크된 변경만 센다.
+- 리베이스가 다시 멈추면 Commit 창의 메시지 칸에 다음 커밋의 메시지(Git이 그때 남긴 것)가 들어간다. 칸이 아직 앞서 멈춘 커밋의 메시지 그대로일 때만 바꾸고, 사용자가 고친 글은 그대로 둔다. 0.386.0 설치본에서는 두 번째로 멈춘 뒤에도 첫 커밋의 "Main one" 메시지가 남아 있었다. Continue Rebase는 Git이 남긴 메시지로 커밋하므로 커밋 내용은 맞았다.
 
 ## 원본과 다른 점과 내가 정한 것
 
@@ -31,10 +32,12 @@ IntelliJ IDEA 2026.3의 격리 프로젝트 ps-observe에서 폴더 src/demo(추
 - 비교할 것이 없으면 탭에 "No differences"를 보인다. 원본에서 이 상태를 보지 않았다.
 - 현재 브랜치가 없을 때(HEAD가 떨어져 있을 때)는 탭 이름의 "<현재 브랜치> (Local)"을 "Local"로 쓴다.
 - 비교 탭은 Git이 모르는 파일을 보이지 않는다. 원본의 src/demo 비교에서도 모르는 파일은 나오지 않았다.
+- 리베이스가 다시 멈췄을 때의 원본 메시지 칸은 보지 않았다. 합치는 동안 "Git이 남긴 메시지가 빈 칸을 채우고 합치기가 끝나면 사라진다"는 기존 규칙을 멈춘 커밋마다 적용했다.
 
 ## 시험
 
 - test/desktop-git-folder-rows.test.js: 두 모드의 폴더 Git 하위 메뉴 줄과 명령, 작업의 연결과 탭 이름. Add가 폴더 아래의 모르는 파일만 넣고 무시하는 파일과 바뀐 파일은 두는지, 저장소 밖 폴더를 거절하는지. 브라우저에서 폴더의 Log 탭 이름과 커밋, File Revisions 팝업의 폴더 커밋과 루트의 모든 커밋, Select Branch to Compare의 선택, Changes 도구 창의 탭 이름·도구 모음·파일·Show Diff, Rollback…의 체크와 변경 수, Add.
+- test/desktop-git-rebase-state.test.js: 리베이스가 세 번 멈출 때 두 번째 멈춤에서 메시지 칸이 Main two의 메시지로 바뀌고, 고친 글은 세 번째 멈춤에서도 남는지.
 
 ## 설치본 결과
 
