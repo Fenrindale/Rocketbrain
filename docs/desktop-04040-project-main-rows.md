@@ -38,4 +38,12 @@ IntelliJ IDEA 2026.3의 격리 프로젝트 ps-observe에서 2026-12-19에 보�
 
 ## 설치본 결과
 
-설치본 확인 전.
+Windows 설치본 0.404.0(커밋 726c0433)을 프로필 s160으로 띄워 시험 폴더 qa-0404/ps의 IntelliJ 모드와 Git 저장소가 없는 폴더 qa-0404/nogit에서 확인했다.
+
+- 시험 프로젝트 qa-0404/ps는 qa-0402/ps를 out 폴더 없이 복사하고 src/demo/Kilo.java(main 메서드가 "kilo ready 5"를 찍는 클래스)를 더한 것이다. 저장한 Application 설정은 없고 JUnit 임시 설정 둘만 있다.
+- IntelliJ 모드 Project 창에서 Kilo.java 줄 메뉴에 Override File Type 다음 묶음으로 Run 'Kilo.main()'(Ctrl+Shift+F10), Debug 'Kilo.main()', More Run/Debug가 있었다.
+- Run 'Kilo.main()'을 누르자 Run 창에 Kilo 탭이 열리고 "kilo ready 5"와 "Process finished with exit code 0"이 찍혔다. 위쪽 실행 위젯은 Current File에서 Kilo로 바뀌었다.
+- Kilo.java 줄에 포커스를 두고 Ctrl+Shift+F10을 누르자 같은 탭에서 다시 실행되어 같은 출력이 나왔다.
+- Git 저장소가 없는 폴더 qa-0404/nogit으로 띄우자 아래쪽 Git 창이 "This project has no Git repository."를 보였다. 0.403.0의 "command … not found"는 나오지 않았다.
+- 다른 점: Run을 누른 뒤 프로젝트에 .vscode/settings.json이 새로 생겼고, 안에 Breakpoints 창의 예외 중단점 클래스(java.lang.IllegalStateException)가 들어 있었다. 확장이 워크벤치가 넘긴 예외 클래스를 작업 공간 설정으로 저장했기 때문이다. 0.405.0에서 설정에 쓰지 않게 고친다.
+- 주 메뉴의 켜진 행은 Java 422개(꺼짐 104), Database 255개(꺼짐 64)다. 두 모드를 합친 켜진 행은 673개로, 원본 메뉴 행 841개의 80.0%다.
