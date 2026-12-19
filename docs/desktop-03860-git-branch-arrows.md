@@ -40,4 +40,15 @@ IntelliJ IDEA 2026.3의 격리 프로젝트 ps-observe(main이 origin/main보다
 
 ## 설치본 결과
 
-설치본 확인 전.
+Windows 설치본 0.386.0(커밋 5eb184a4)을 프로필 s160으로 띄워 원격 브랜치보다 앞서고 뒤진 시험 저장소 _local/qa-0386/conf에서 눌러 보았고, 같은 저장소에서 명령줄로 리베이스를 멈추게 해 Conflicts 창과 병합 창을 확인했다.
+
+- 시험 저장소 _local/qa-0386/conf(원격 origin.git을 둠)에서 main이 origin/main보다 커밋 2개 앞서고 1개 뒤진 상태로 이 저장소를 열었다(Database 모드).
+- 제목 줄의 위젯은 "main" 다음에 파란 ↙와 초록 ↗를 보였다. 위젯의 풍선 도움말 글은 "Git Branch: main", "1 incoming commit", "2 outgoing commits" 세 줄이었다.
+- 상태 줄 왼쪽에는 프로젝트 이름만 있었고, Code OSS의 Source Control 브랜치와 동기화 단추는 없었다.
+- 명령줄로 main을 long 위에 리베이스해 "Main one"을 적용하다 src/demo/Dates.java의 충돌로 멈추게 했다. 제목 줄은 경고 표시와 "Rebasing main", Continue와 Abort 단추를 보였고, Commit 창의 Merge Conflicts 아래 Dates.java 줄에는 Java 아이콘이 있었다.
+- Resolve로 연 Conflicts 창의 맨 위 줄은 "Rebasing branch main onto branch long, revision 8a335736. Current commit 07190dc1 made by Solo:"와 그 아래 고정폭 글꼴의 "Main one"이었다. 열 이름은 "Yours (main)"과 "Theirs (long)"이었고 Dates.java 줄에도 Java 아이콘이 있었다.
+- Resolve Manually로 연 병합 창은 왼쪽 "Changes from main"에 다시 적용하는 커밋의 값(200), 오른쪽 "Changes from long"에 long의 값(20)을 보였다. Accept Left를 누르자 파일이 200으로 정해지고 충돌이 풀렸다.
+- Continue Rebase를 누르자 다음 커밋 "Main two"가 notes.txt의 충돌로 다시 멈췄다. Conflicts 창의 맨 위 줄은 "Current commit 9635274e made by Solo:"와 "Main two"로 바뀌었고, Yours의 Accept는 notes.txt를 "Main two" 쪽(third)으로 정했다.
+- 두 번째로 멈췄을 때 Commit 창의 메시지 칸은 첫 커밋의 "Main one"과 그 "# Conflicts:" 줄에 그대로 머물렀다(Git이 남긴 메시지는 "Main two"였다). Continue Rebase는 Git의 메시지로 커밋해 커밋 내용은 맞았다. 0.387.0에서 고친다.
+- 다시 Continue Rebase를 누르자 "Rebase successful" 알림과 함께 main이 Main two, Main one, Long 순서가 되었고, 위젯은 다시 ↙↗를 보였다.
+- 주 메뉴의 켜진 행은 Java 422개(꺼짐 104), Database 255개(꺼짐 64)다. 두 모드를 합친 켜진 행은 673개로, 원본 메뉴 행 841개의 80.0%다.
