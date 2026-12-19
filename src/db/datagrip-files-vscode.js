@@ -48,7 +48,7 @@ const byName = (a, b) => a.replace(/\.sql$/iu, '').localeCompare(b.replace(/\.sq
 const profileIdPattern = /^[a-f\d]{8}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{12}$/iu;
 
 function registerDataGripFiles(context, vscode, { database, dbConnections, defaultProject, projectAnalysis,
-  isDataGripMode = () => true } = {}) {
+  isDataGripMode = () => true, fileTypeOverride = () => false } = {}) {
   const events = new vscode.EventEmitter(), subscriptions = [events];
   const storageUri = localGlobalStorageUri(context, vscode);
   const managed = createManagedConsoleFiles(storageUri);
@@ -79,6 +79,8 @@ function registerDataGripFiles(context, vscode, { database, dbConnections, defau
     } else if (projectAnalysis?.isExcluded?.(uri.fsPath, isDirectory ? 'directory' : 'file')) {
       item.description = 'Inside excluded folder';
     }
+    // A file whose file type is overridden says so, for Revert File Type Override (docs/desktop-04030-files-override-file-type.md).
+    if (!isDirectory && item.contextValue === 'rocketbrain.dbFiles.file' && fileTypeOverride(uri.fsPath) === true) item.contextValue += '.typed';
     if (!isDirectory) item.command = { command: 'vscode.open', title: 'Open File', arguments: [uri] };
     return item;
   };

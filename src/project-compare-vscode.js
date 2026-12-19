@@ -247,7 +247,8 @@ function createProjectCompare(vscode, { project, projectView, isDisposed, rowOf,
     dispose() { for (const panel of panels) panel.dispose(); panels.clear(); } };
 }
 
-const FILES_ROWS = new Set(['rocketbrain.dbFiles.file', 'rocketbrain.dbFiles.directory']);
+// A file row of the Files window says ".typed" when its file type is overridden (docs/desktop-04030-files-override-file-type.md).
+const FILES_ROWS = new Set(['rocketbrain.dbFiles.file', 'rocketbrain.dbFiles.file.typed', 'rocketbrain.dbFiles.directory']);
 /** Compare With… (Ctrl+D) on a file or directory row of the Files window of the Database mode (docs/desktop-03610-files-compare-with.md). */
 function createFilesCompare(vscode, { filesSelection, isDisposed }) {
   const rowOf = item => {

@@ -189,7 +189,9 @@ async function activate(context) {
     .registerIdeaDirectoryMappings(context, vscode, { getMode: () => workspaceMode });
   const dataGripFiles = require('./db/datagrip-files-vscode').registerDataGripFiles(context, vscode,
     { database, dbConnections, defaultProject: defaultDataGripProject,
-      isDataGripMode: () => workspaceMode === 'datagrip', projectAnalysis: dataGripProjectAnalysis });
+      isDataGripMode: () => workspaceMode === 'datagrip', projectAnalysis: dataGripProjectAnalysis,
+      fileTypeOverride: file => database?.fileTypeOverridden?.(file) === true });
+  database?.onFileTypesChange?.(() => dataGripFiles.refresh());
   if (desktop) database.setProjectSpecialFilesProvider(dataGripFiles.projectProvider);
   const dataSourceRows = () => [...(dbConnections?.list() || []), ...(dbConnections?.liveConsoles?.rows() || [])];
   // Database | Query Files and Consoles: editor tab names of query consoles and query files.

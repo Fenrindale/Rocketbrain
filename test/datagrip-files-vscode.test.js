@@ -24,7 +24,7 @@ class EventEmitter {
 class TreeItem { constructor(label, collapsibleState) { this.label = label; this.collapsibleState = collapsibleState; } }
 
 async function host({ storage, profiles, choose, onCommand, onError, projectAnalysis, blank = false,
-  providers = {}, inputValue } = {}) {
+  providers = {}, inputValue, fileTypeOverride } = {}) {
   const root = storage || await fs.mkdtemp(path.join(os.tmpdir(), 'rb-dbfiles-'));
   const project = path.join(root, 'project');
   await fs.mkdir(project, { recursive: true });
@@ -100,7 +100,7 @@ async function host({ storage, profiles, choose, onCommand, onError, projectAnal
     onDidChangeSources: events.changed.event, ...providers };
   const defaultProject = blank ? createDefaultProject(root) : undefined;
   const api = registerDataGripFiles({ globalStorageUri: uri(root) }, vscode,
-    { database, dbConnections, defaultProject, projectAnalysis, isDataGripMode: () => true });
+    { database, dbConnections, defaultProject, projectAnalysis, isDataGripMode: () => true, fileTypeOverride });
   return { root, project, vscode, api, database, dbConnections, calls, rows, handlers, defaultProject,
     choose(value) { pick = value; },
     async dispose() { api.dispose(); if (ownsStorage) await fs.rm(root, { recursive: true, force: true }); } };

@@ -1019,7 +1019,8 @@ test('Project special menus and keys are scoped to IntelliJ Project items', () =
   }
   const project = id => menu.find(row => row.command === id &&
     row.when.includes('view == rocketbrain.project'));
-  assert.match(project(COMMANDS.openSpecial).when, /rocketbrain.dbFiles.file/);
+  // A Files row whose file type is overridden is "rocketbrain.dbFiles.file.typed" (docs/desktop-04030-files-override-file-type.md).
+  assert.ok(project(COMMANDS.openSpecial).when.includes(String.raw`viewItem =~ /^rocketbrain\.dbFiles\.file(\.typed)?$/`));
   assert.match(project(COMMANDS.renameSpecialConsole).when, /rocketbrain.dbFiles.console/);
   assert.match(project(COMMANDS.deleteSpecialConsole).when, /rocketbrain.dbFiles.console/);
   for (const [key, command] of [['enter', COMMANDS.openSpecial], ['space', COMMANDS.previewSpecial],

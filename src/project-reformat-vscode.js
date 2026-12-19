@@ -13,7 +13,8 @@ const MAX_FILES = 2000, MAX_BYTES = 2 * 1024 * 1024;
 // Folders left out of a directory: the ones the Project tree marks as excluded, version control, and IDE settings.
 const SKIPPED = new Set(['.git', '.idea', '.vscode', '.gradle', 'node_modules', 'target', 'dist']);
 const ROWS = new Set(['rocketbrain.project.file', 'rocketbrain.project.directory']);
-const FILES_ROWS = new Set(['rocketbrain.dbFiles.file', 'rocketbrain.dbFiles.directory']);
+// A file row of the Files window says ".typed" when its file type is overridden (docs/desktop-04030-files-override-file-type.md).
+const FILES_ROWS = new Set(['rocketbrain.dbFiles.file', 'rocketbrain.dbFiles.file.typed', 'rocketbrain.dbFiles.directory']);
 const localUri = uri => uri?.scheme === 'file' && !uri.authority && !uri.query && !uri.fragment &&
   typeof uri.fsPath === 'string' && path.isAbsolute(uri.fsPath);
 

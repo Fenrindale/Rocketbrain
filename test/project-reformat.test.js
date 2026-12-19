@@ -174,6 +174,11 @@ test('the Files window runs Reformat Code on its file and directory rows with Da
   assert.deepEqual({ ...view.asked[1], label: undefined, checks: view.asked[1].checks.slice(0, 1) },
     { kind: 'reformat', title: 'Reformat Code', width: 574, ok: 'Run', label: undefined, mask: { value: '*.sql' }, checks: [{ id: 'subdirectories', label: 'Include subdirectories', checked: true }] });
   assert.equal(view.read('sql/daily/run.sql'), 'select 2\n');
+  // A file whose file type is overridden is a file row too (docs/desktop-04030-files-override-file-type.md).
+  view.write('sql/typed.sql', 'select 3   \n');
+  view.answers.push({ action: 'ok', checks: [] });
+  await files.reformatCode({ ...row('sql/typed.sql'), contextValue: 'rocketbrain.dbFiles.file.typed' });
+  assert.equal(view.read('sql/typed.sql'), 'select 3\n');
   // A console or a row outside the project is refused.
   await assert.rejects(files.reformatCode({ resourceUri: view.Uri.file(path.join(view.root, 'sql/notes.sql')), contextValue: 'rocketbrain.dbFiles.console' }), /in Files/u);
   await assert.rejects(files.reformatCode({ resourceUri: view.Uri.file(path.join(os.tmpdir(), 'elsewhere.sql')), contextValue: 'rocketbrain.dbFiles.file' }), /in Files/u);
