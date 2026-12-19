@@ -553,6 +553,8 @@ function createActions({ report = () => {}, timeout = 10 * 60 * 1000 } = {}) {
     // Merge conflicts (docs/desktop-03820-git-conflicts.md).
     async conflicts(root) {
       const during = await state(root);
+      // While a rebase runs, Yours is the branch being rebased and Theirs what it goes onto, with the commit being applied.
+      if (during === 'rebase') { const { onto, applying } = await conflicts.rebaseInfo(git, root); return { files: await conflicts.conflictFiles(git, root), during, ours: await conflicts.rebaseBranch(git, root), theirs: onto, applying }; }
       return { files: await conflicts.conflictFiles(git, root), during, ours: await currentBranch(root), theirs: during === 'merge' ? await conflicts.mergedName(git, root) : null };
     },
     mergeVersions: (root, args) => conflicts.mergeVersions(git, root, args),

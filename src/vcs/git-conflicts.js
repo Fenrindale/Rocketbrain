@@ -33,10 +33,17 @@ function unmergedOf(out) {
 
 const sideOf = present => present ? 'Modified' : 'Deleted';
 
+// The stages of Yours and Theirs. While a rebase runs, IntelliJ IDEA 2026.3 named the branch being rebased Yours and the branch it
+// goes onto Theirs (docs/desktop-03860-git-branch-arrows.md), the other way round from Git's ours and theirs then.
+async function sides(git, root) {
+  return await rebasing(git, root) ? { ours: 3, theirs: 2 } : { ours: 2, theirs: 3 };
+}
+
 // The unmerged files with what each side did to them.
 async function conflictFiles(git, root) {
+  const stage = await sides(git, root);
   return unmergedOf(await read(git, root, ['ls-files', '-u', '-z'])).map(({ path: file, stages }) =>
-    ({ path: file, base: !!stages[1], ours: sideOf(!!stages[2]), theirs: sideOf(!!stages[3]) }));
+    ({ path: file, base: !!stages[1], ours: sideOf(!!stages[stage.ours]), theirs: sideOf(!!stages[stage.theirs]) }));
 }
 
 // The branch that is merged in, from the message Git keeps for the merge; else the short name of the commit.
@@ -60,12 +67,33 @@ async function mergeState(git, root) {
   return { conflicts: files, message: message || null };
 }
 
+// One Git call for both folders: the sides of every file ask it.
 async function rebasing(git, root) {
-  for (const name of ['rebase-merge', 'rebase-apply']) {
-    const folder = (await read(git, root, ['rev-parse', '--git-path', name])).trim();
-    if (await fs.access(path.resolve(root, folder)).then(() => true, () => false)) return true;
-  }
+  const folders = (await read(git, root, ['rev-parse', '--git-path', 'rebase-merge', '--git-path', 'rebase-apply'])).split(/\r?\n/).filter(Boolean);
+  for (const folder of folders) if (await fs.access(path.resolve(root, folder)).then(() => true, () => false)) return true;
   return false;
+}
+
+// What a stopped rebase goes onto: the branch at that commit, local ones first, or the commit; and the commit it was applying.
+async function rebaseInfo(git, root) {
+  const text = async name => {
+    for (const folder of ['rebase-merge', 'rebase-apply']) {
+      const file = (await read(git, root, ['rev-parse', '--git-path', `${folder}/${name}`])).trim();
+      const value = (await fs.readFile(path.resolve(root, file), 'utf8').catch(() => null))?.trim();
+      if (value) return value;
+    }
+    return null;
+  };
+  const verified = async value => /^[0-9a-f]{7,64}$/i.test(value ?? '') ? (await read(git, root, ['rev-parse', '-q', '--verify', `${value}^{commit}`]).catch(() => '')).trim() || null : null;
+  const onto = await verified(await text('onto'));
+  const named = onto ? (await read(git, root, ['for-each-ref', '--points-at', onto, '--format=%(refname)', 'refs/heads', 'refs/remotes']).catch(() => '')).split('\n').filter(Boolean) : [];
+  const ref = named.find(item => item.startsWith('refs/heads/')) ?? named.find(item => !item.endsWith('/HEAD'));
+  const applied = (await verified(await text('stopped-sha'))) ?? ((await read(git, root, ['rev-parse', '-q', '--verify', 'REBASE_HEAD^{commit}']).catch(() => '')).trim() || null);
+  const [author, subject] = applied ? (await read(git, root, ['show', '-s', '--format=%an%x00%s', applied])).replace(/\n$/, '').split('\0') : [];
+  return {
+    onto: onto ? { kind: ref ? 'branch' : 'commit', name: ref ? ref.replace(/^refs\/(?:heads|remotes)\//, '') : onto.slice(0, 8), id: onto } : null,
+    applying: applied ? { id: applied, author, subject } : null,
+  };
 }
 
 // The branch a rebase works on, without refs/heads/; HEAD when the rebase started from a detached HEAD, null when no rebase runs.
@@ -95,7 +123,7 @@ const inside = (root, file) => {
 // changed, and for a conflict the text it resolves to word by word, if it does. A file that both sides added has no base; the
 // lines common to both stand for it.
 async function mergeVersions(git, root, { path: file }) {
-  const { stages } = await unmergedFile(git, root, file);
+  const { stages } = await unmergedFile(git, root, file), stage = await sides(git, root);
   if (!stages[2] || !stages[3]) throw new ConflictFailure(`${file} was deleted on one side. Accept the side to keep.`);
   const blob = async stage => {
     if (!stages[stage]) return null;
@@ -104,7 +132,7 @@ async function mergeVersions(git, root, { path: file }) {
     if (text.includes('\0')) throw new ConflictFailure(`${file} is not a text file.`);
     return text;
   };
-  const [base, ours, theirs] = [await blob(1), await blob(2), await blob(3)], common = base ?? commonBase(ours, theirs);
+  const [base, ours, theirs] = [await blob(1), await blob(stage.ours), await blob(stage.theirs)], common = base ?? commonBase(ours, theirs);
   const chunks = merge3(common, ours, theirs).chunks.filter(chunk => chunk.kind !== 'same').map(chunk => {
     const simple = chunk.kind === 'conflict' ? resolveWords(chunk.text.base, chunk.text.ours, chunk.text.theirs) : undefined;
     return simple === undefined ? chunk : { ...chunk, simple };
@@ -116,10 +144,11 @@ async function mergeVersions(git, root, { path: file }) {
 async function acceptSide(git, root, { paths, side }) {
   if (side !== 'ours' && side !== 'theirs') throw new ConflictFailure('Choose yours or theirs.');
   if (!Array.isArray(paths) || !paths.length) throw new ConflictFailure('Choose a file.');
+  const stage = (await sides(git, root))[side];
   for (const file of paths) {
     const { stages } = await unmergedFile(git, root, file);
-    if (stages[side === 'ours' ? 2 : 3]) {
-      await git(root, ['checkout', `--${side}`, '--', file]);
+    if (stages[stage]) {
+      await git(root, ['checkout', stage === 2 ? '--ours' : '--theirs', '--', file]);
       await git(root, ['add', '--', file]);
     } else await git(root, ['rm', '-q', '--', file]);
   }
@@ -159,4 +188,4 @@ async function resolveSimpleConflicts(git, root, { paths } = {}) {
   return { resolved, left };
 }
 
-module.exports = { unmergedOf, conflictFiles, mergedName, mergeState, rebaseBranch, mergeVersions, acceptSide, saveMerge, writeMerge, resolveSimpleConflicts };
+module.exports = { unmergedOf, conflictFiles, mergedName, mergeState, rebaseBranch, rebaseInfo, mergeVersions, acceptSide, saveMerge, writeMerge, resolveSimpleConflicts };

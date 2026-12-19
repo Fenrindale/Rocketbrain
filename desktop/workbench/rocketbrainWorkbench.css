@@ -9004,6 +9004,7 @@
 /* The Conflicts dialog and the merge window of Git (docs/desktop-03820-git-conflicts.md). */
 .monaco-workbench.rb-workbench .rb-gitd-conflicts { display: flex; flex-direction: column; gap: 6px; min-height: 0; flex: 1 1 0; }
 .monaco-workbench.rb-workbench .rb-gitd-conflicts-line { flex: none; padding: 2px 0 4px; }
+.monaco-workbench.rb-workbench .rb-gitd-conflicts-subject { white-space: pre-wrap; font-family: var(--vscode-editor-font-family, Consolas, monospace); }
 .monaco-workbench.rb-workbench .rb-gitd-conflicts-bar { flex: none; display: flex; align-items: center; gap: 6px; }
 .monaco-workbench.rb-workbench .rb-gitd-conflicts-simple { display: inline-flex; align-items: center; gap: 6px; }
 .monaco-workbench.rb-workbench .rb-gitd-conflicts-table { flex: 1 1 0; display: flex; flex-direction: column; min-height: 0; border: 1px solid var(--vscode-panel-border, var(--rb-border)); outline: none; }

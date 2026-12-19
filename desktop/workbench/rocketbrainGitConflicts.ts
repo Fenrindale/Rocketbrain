@@ -7,7 +7,9 @@ import type { GitDialogHost } from './rocketbrainGitDialogs.js';
 // (src/vcs/git-conflicts.js); the merge window is rocketbrainGitMerge.ts.
 
 export interface GitConflictFile { path: string; base: boolean; ours: 'Modified' | 'Deleted'; theirs: 'Modified' | 'Deleted' }
-export interface GitConflicts { files: GitConflictFile[]; during: string | null; ours: string | null; theirs: { kind: 'branch' | 'commit'; name: string } | null }
+// While a rebase runs, ours is the branch being rebased, theirs what it goes onto and applying the commit it stopped at.
+export interface GitConflicts { files: GitConflictFile[]; during: string | null; ours: string | null; theirs: { kind: 'branch' | 'commit'; name: string; id?: string } | null;
+	applying?: { id: string; author: string; subject: string } | null }
 export interface GitConflictActions {
 	read(): Promise<GitConflicts>;
 	accept(paths: string[], side: 'ours' | 'theirs'): Promise<unknown>;
@@ -17,8 +19,13 @@ export interface GitConflictActions {
 	grouped: { get(): boolean; set(value: boolean): void };
 }
 
-// "Yours (main)" and "Theirs (long)": the names of the two sides while a merge runs.
-export function gitConflictNames(state: Pick<GitConflicts, 'during' | 'ours' | 'theirs'>): { ours: string; theirs: string; line?: { what: string; from: string; into: string } } {
+// "Yours (main)" and "Theirs (long)": the names of the two sides while a merge or a rebase runs.
+export function gitConflictNames(state: Pick<GitConflicts, 'during' | 'ours' | 'theirs' | 'applying'>): { ours: string; theirs: string; line?: { what: string; from: string; into: string };
+	rebase?: { branch: string; onto: { kind: string; name: string; id?: string }; applying?: { id: string; author: string; subject: string } | null } } {
+	if (state.during === 'rebase' && state.theirs) {
+		const branch = state.ours ?? 'HEAD';
+		return { ours: `Yours (${branch})`, theirs: `Theirs (${state.theirs.name})`, rebase: { branch, onto: state.theirs, applying: state.applying } };
+	}
 	if (state.during !== 'merge' || !state.theirs) return { ours: 'Yours', theirs: 'Theirs' };
 	const into = state.ours ?? 'HEAD';
 	return { ours: `Yours (${into})`, theirs: `Theirs (${state.theirs.name})`, line: { what: state.theirs.kind, from: state.theirs.name, into } };
@@ -74,9 +81,15 @@ export function showGitConflicts(host: GitDialogHost, actions: GitConflictAction
 			return row;
 		};
 		const draw = () => {
-			const { ours, theirs, line: said } = names();
-			line.replaceChildren(...said ? [`Merging ${said.what} `, gitPart(document, 'b', '', said.from), ` into branch `, gitPart(document, 'b', '', said.into)] : []);
-			line.hidden = !said;
+			const { ours, theirs, line: said, rebase } = names(), short = (id: string) => id.slice(0, 8);
+			// IntelliJ IDEA 2026.3 during a rebase: "Rebasing branch main onto branch long, revision 3fe48da6. Current commit f8e19d53 made by
+			// <author>:" with the subject of that commit below it.
+			if (rebase) line.replaceChildren('Rebasing branch ', gitPart(document, 'b', '', rebase.branch), ' onto ',
+				...rebase.onto.kind === 'branch' ? ['branch ', gitPart(document, 'b', '', rebase.onto.name), rebase.onto.id ? `, revision ${short(rebase.onto.id)}` : ''] : [`revision ${rebase.onto.name}`],
+				rebase.applying ? `. Current commit ${short(rebase.applying.id)} made by ${rebase.applying.author}:` : '.',
+				...rebase.applying ? [gitPart(document, 'div', 'rb-gitd-conflicts-subject', rebase.applying.subject)] : []);
+			else line.replaceChildren(...said ? [`Merging ${said.what} `, gitPart(document, 'b', '', said.from), ` into branch `, gitPart(document, 'b', '', said.into)] : []);
+			line.hidden = !said && !rebase;
 			head.replaceChildren(gitPart(document, 'div', ''), gitPart(document, 'div', '', ours), gitPart(document, 'div', '', theirs));
 			const group = gitPart(document, 'div', 'rb-gitd-conflicts-group'), list: HTMLElement[] = [group];
 			group.setAttribute('role', 'row'); group.style.paddingLeft = '6px';
