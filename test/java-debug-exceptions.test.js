@@ -29,7 +29,7 @@ test('Java exception policy validates exact types and the real JDI class pattern
   assert.equal(JSON.parse(debugSettings(value, { mode: 'never', updated: true })).exceptionFiltersUpdated, true);
 });
 
-test('workspace-wide Java filters update once after settings change and survive a second debug launch', async () => {
+test('Java filters update once after a change, survive a second debug launch and are not written into the project', async () => {
   const calls = [];
   let policy;
   let hasSessions = false;
@@ -49,12 +49,7 @@ test('workspace-wide Java filters update once after settings change and survive 
     getConfiguration() {
       return {
         get: key => key === 'exceptionBreakpoints' ? policy : 'never',
-        async update(key, value, target) {
-          assert.equal(key, 'exceptionBreakpoints');
-          assert.equal(target, 2);
-          policy = value;
-          listener({ affectsConfiguration: key => key === 'rocketbrain.java.exceptionBreakpoints' });
-        }
+        async update() { assert.fail('the filters are held for the window, not written into .vscode/settings.json (0.404.0 installed check)'); }
       };
     }
   } };
@@ -94,6 +89,10 @@ test('workspace-wide Java filters update once after settings change and survive 
     answers = [multi.exceptionTypes.join(', '), '', 'java.*'];
     assert.deepEqual(await controls.edit(), multi);
     assert.deepEqual(calls[3].exceptionFilters, multi);
+    // A setting changed by hand is read again.
+    policy = { ...defaultPolicy, exceptionTypes: ['java.lang.ArithmeticException'] };
+    listener({ affectsConfiguration: key => key === 'rocketbrain.java.exceptionBreakpoints' });
+    assert.deepEqual(controls.get(), policy);
   } finally { controls.dispose(); }
 });
 

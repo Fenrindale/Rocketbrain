@@ -25,6 +25,12 @@ DataGrip 2026.3의 격리 프로젝트 grid-observe에서 2026-12-19에 보았�
 
 - test/cache-recovery-vscode.test.js: DataGrip 모드에서 Java 엔진을 부르지 않고 Files 창만 다시 읽는 것, 알림 글과 단추, Rescan Project Indexes가 SQL 파일 분석을 다시 시작하는 것, 로컬 파일이 아닐 때 거절, Files 창 파일과 폴더 메뉴 줄의 명령.
 
+## 0.404.0 설치본에서 고친 것
+
+- 0.404.0에서 Project 창의 Kilo.java 줄로 Run 'Kilo.main()'을 누르자 실행은 "kilo ready 5"로 끝났지만, 프로젝트에 .vscode/settings.json이 새로 생겼다. 안에는 Breakpoints 창의 예외 중단점이 가리키는 예외 클래스가 들어 있었다. 워크벤치가 Java 모드에서 예외 클래스를 디버거에 넘길 때 확장이 그것을 작업 공간 설정으로 저장했기 때문이다. IntelliJ IDEA는 중단점을 프로젝트 파일에 쓰지 않는다.
+- src/java/debug-exceptions.js: 창이 고른 예외 클래스는 확장이 들고 있다가 디버거에 넘기고, 작업 공간 설정에는 쓰지 않는다. 사람이 설정 파일에 직접 쓴 값은 창이 다른 값을 고르기 전까지, 그리고 그 설정이 바뀐 뒤에 다시 읽는다.
+- test/java-debug-exceptions.test.js: 설정 쓰기가 불리면 실패하고, 손으로 바꾼 설정을 다시 읽는 것.
+
 ## 설치본 결과
 
 설치본 확인 전.

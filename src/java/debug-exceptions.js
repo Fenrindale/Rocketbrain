@@ -52,11 +52,14 @@ function checkEngine(policy, build) {
   }
 }
 
+// The exception breakpoints of the Breakpoints window are the workbench's; what they ask for is held here for the window and given
+// to the debugger, not written into the project (IntelliJ IDEA keeps breakpoints out of the project's files). A workspace setting
+// written by hand is still read until the window asks for others, and again after it changes.
 function createExceptionControls(vscode, { run, ensureTrusted, engineState, hasSessions, output }) {
   let queued = Promise.resolve();
-  let applied;
+  let applied, held;
   const config = () => vscode.workspace.getConfiguration?.('rocketbrain.java');
-  const get = () => exceptionPolicy(config()?.get(setting));
+  const get = () => held ?? exceptionPolicy(config()?.get(setting));
 
   function sync(updated = false) {
     const promise = queued.then(async () => {
@@ -85,7 +88,7 @@ function createExceptionControls(vscode, { run, ensureTrusted, engineState, hasS
     const policy = exceptionPolicy(value);
     if (engineState().debugBuild) checkEngine(policy, engineState().debugBuild);
     if (!vscode.workspace.workspaceFolders?.length) throw Error('Open a Java workspace to share exception filters with its debug sessions.');
-    await config().update(setting, policy, vscode.ConfigurationTarget.Workspace);
+    held = policy;
     return sync(true);
   }
 
@@ -112,12 +115,13 @@ function createExceptionControls(vscode, { run, ensureTrusted, engineState, hasS
       next[key] = parse(answer);
     }
     const policy = await update(next);
-    void vscode.window.showInformationMessage('Workspace Java exception filters updated. Toggle Caught or Uncaught in Run and Debug to enable them.');
+    void vscode.window.showInformationMessage('Java exception filters updated. Toggle Caught or Uncaught in Run and Debug to enable them.');
     return policy;
   }
 
   const listener = vscode.workspace.onDidChangeConfiguration?.(event => {
     if (event.affectsConfiguration(settingPath) && vscode.workspace.isTrusted) {
+      held = undefined;
       void sync(true).catch(error => output.appendLine('Java exception filters could not be applied. ' + error.message));
     }
   });
