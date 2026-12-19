@@ -24,10 +24,12 @@ function folderKind(project, root) {
   return resource ? test || /[\\/]test[\\/]resources$/i.test(root.path) ? 'testResource' : 'resource' : test ? 'test' : 'source';
 }
 
-// The folders a module keeps out: its output folders inside it; Maven and Gradle keep everything they make in one folder.
+// The folders a module keeps out: its output folders inside it; Maven and Gradle keep everything they make in one folder. A module
+// with an IntelliJ IDEA module file adds the folders that file excludes (src/java/iml-layout.js).
 function excludedFolders(project) {
-  return [...new Set((project.outputRoots || []).filter(root => within(project.root, root.path) && !same(project.root, root.path))
-    .map(root => project.tool === 'java' ? root.path : path.join(project.root, path.relative(project.root, root.path).split(path.sep)[0])))];
+  return [...new Set([...(project.outputRoots || []).filter(root => within(project.root, root.path) && !same(project.root, root.path))
+    .map(root => project.tool === 'java' ? root.path : path.join(project.root, path.relative(project.root, root.path).split(path.sep)[0])),
+  ...(project.moduleExcluded || []).filter(folder => within(project.root, folder) && !same(project.root, folder))])];
 }
 
 // The role of a folder: source, test, resource or testResource for a root (a generated root counts as source), excluded for an
@@ -41,8 +43,11 @@ function folderRole(projects, directory) {
   const roots = (owner.sourceRoots || []).filter(root => root?.path && !root.unavailable);
   const marks = editableProject(owner), root = roots.find(item => same(item.path, directory)), content = same(owner.root, directory) ? { content: true } : {};
   if (root) return { role: folderKind(owner, root), marks, generated: Boolean(root.generated), ...content };
+  // A root only the module file names: the Java engine doesn't have it, so Unmark can't take it away.
+  const named = (owner.moduleRoots || []).find(item => item?.path && same(item.path, directory));
+  if (named) return { role: named.kind, marks: false, generated: false, ...content };
   if (excludedFolders(owner).some(folder => within(folder, directory))) return { role: 'excluded', marks, ...content };
-  if (roots.some(item => within(item.path, directory))) return { role: 'inside', marks, ...content };
+  if ([...roots, ...owner.moduleRoots || []].some(item => item?.path && within(item.path, directory))) return { role: 'inside', marks, ...content };
   return { role: 'plain', marks, ...content };
 }
 

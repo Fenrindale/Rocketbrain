@@ -23,7 +23,8 @@ function fixture(tool = 'java') {
   const project = () => ({ id: 'project-1', uri, root: projectRoot, name: 'project', tool,
     buildOnly: false, natures: [], buildFingerprint: 'unchanged', jdk: 'C:\\jdk', compliance: level,
     sourceRoots: paths.map(root => ({ path: root, name: path.relative(projectRoot, root), scope: 'main',
-      generated: false, unavailable: false })), outputRoots: [{ path: path.join(projectRoot, 'bin') }], libraries: [] });
+      generated: false, unavailable: false })), outputRoots: [{ path: path.join(projectRoot, 'bin') }], libraries: [],
+    ...fs.existsSync(path.join(projectRoot, 'project.iml')) ? { moduleFile: path.join(projectRoot, 'project.iml') } : {} });
   const snapshot = () => ({ projects: [project(), ...extraProjects] });
   let level = '17';
   const java = { async requestWorkspaceCommand(name, args) {
@@ -89,6 +90,18 @@ test('Mark Directory As of the Project view makes a folder of a general module a
   assert.equal(await mark('excluded', f.additional), undefined);
   assert.deepEqual(errors, ['The directory changed. Open the menu again.', 'The directory changed. Open the menu again.', 'Choose how to mark the directory.']);
   assert.equal(f.requests.filter(([name]) => /SourcePath$/.test(name)).length, 2);
+  f.registration.dispose();
+});
+
+test('Mark Directory As writes the module file of a module that has one', async t => {
+  const f = fixture(); t.after(() => fs.rmSync(f.workspace, { recursive: true, force: true }));
+  const file = path.join(f.projectRoot, 'project.iml'), text = '<?xml version="1.0" encoding="UTF-8"?>\n<module type="JAVA_MODULE" version="4">\n  <component name="NewModuleRootManager" inherit-compiler-output="true">\n    <exclude-output />\n    <content url="file://$MODULE_DIR$">\n      <sourceFolder url="file://$MODULE_DIR$/src" isTestSource="false" />\n    </content>\n    <orderEntry type="inheritedJdk" />\n  </component>\n</module>\n';
+  fs.writeFileSync(file, text);
+  const mark = (as, fsPath) => f.commands.get('rocketbrain.java.markDirectory')(as, { resourceUri: { scheme: 'file', fsPath } });
+  assert.deepEqual(await mark('source', f.additional), { status: 'marked', directory: f.additional });
+  assert.equal(fs.readFileSync(file, 'utf8'), text.replace('    </content>', '      <sourceFolder url="file://$MODULE_DIR$/generated" isTestSource="false" />\n    </content>'));
+  assert.deepEqual(await mark('unmarkSource', f.additional), { status: 'marked', directory: f.additional });
+  assert.equal(fs.readFileSync(file, 'utf8'), text);
   f.registration.dispose();
 });
 

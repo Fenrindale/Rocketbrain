@@ -10,6 +10,7 @@ const { bundledEngine } = require('./bundled-engine');
 const { sdkContents } = require('./project-sdks');
 const { displayedRecordedModules } = require('./existing-iml-module');
 const { hasBuildNature, editableProject: editable, folderKind, excludedFolders, folderRole } = require('./folder-roles');
+const { markInModuleFile } = require('./iml-layout');
 
 const OPEN = 'rocketbrain.java.projectStructure.open';
 const ARTIFACT_BUILD = 'rocketbrain.java.projectStructure.buildArtifact';
@@ -339,6 +340,11 @@ function registerProjectStructure(vscode, { getSnapshot, refresh, workspaceRoots
     if (found.role !== (as === 'source' ? 'plain' : 'source') || found.generated) throw Error('The directory changed. Open the menu again.');
     const result = await save({ modules: [{ uri: project.uri, revision: revision(project), [as === 'source' ? 'add' : 'remove']: [directory] }] });
     if (result?.status !== 'applied') throw Error(result?.message || 'The Java engine did not confirm the change.');
+    // A module with an IntelliJ IDEA module file keeps the change there too (docs/desktop-03910-iml-layout.md).
+    if (project.moduleFile) {
+      try { markInModuleFile(project.moduleFile, directory, as === 'source', workspaceRoots()); }
+      catch (error) { throw Error(`The source root changed, but ${path.basename(project.moduleFile)} could not be written: ${error.message}`); }
+    }
     return { status: 'marked', directory };
   }
   // Open Module Settings of a folder in the Project view: Project Structure at the module whose own folder it is or which has it as a
