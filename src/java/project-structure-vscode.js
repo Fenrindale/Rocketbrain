@@ -9,6 +9,7 @@ const { readArtifactStore, saveArtifact, removeArtifact, buildArtifact, cleanArt
 const { bundledEngine } = require('./bundled-engine');
 const { sdkContents } = require('./project-sdks');
 const { displayedRecordedModules } = require('./existing-iml-module');
+const { hasBuildNature, editableProject: editable, folderKind, excludedFolders, folderRole } = require('./folder-roles');
 
 const OPEN = 'rocketbrain.java.projectStructure.open';
 const ARTIFACT_BUILD = 'rocketbrain.java.projectStructure.buildArtifact';
@@ -17,6 +18,7 @@ const PICK_DIRECTORY = 'rocketbrain.java.projectStructure.pickDirectory';
 const SAVE = 'rocketbrain.java.projectStructure.save';
 const FOLDERS = 'rocketbrain.java.projectStructure.folders';
 const SDK_CONTENTS = 'rocketbrain.java.projectStructure.sdkContents';
+const MARK_DIRECTORY = 'rocketbrain.java.markDirectory';
 const PICK_SDK = 'rocketbrain.java.projectStructure.pickSdk';
 const DOWNLOAD_SDK = 'rocketbrain.java.projectStructure.downloadSdk';
 // What this window chose for language levels: the project's level ('' is SDK default) and the modules with one of their own.
@@ -25,11 +27,6 @@ const validLevel = value => typeof value === 'string' && /^(?:1\.8|8|9|[1-9]\d)$
 const compliance = level => level === '8' ? '1.8' : level;
 const shownLevel = value => value === '1.8' ? '8' : value || null;
 const same = (a, b) => path.normalize(a).toLowerCase() === path.normalize(b).toLowerCase();
-const buildFiles = ['pom.xml', 'build.gradle', 'build.gradle.kts'];
-const hasBuildNature = natures => Array.isArray(natures) && natures.some(name =>
-  name === 'org.eclipse.m2e.core.maven2Nature' || name === 'org.eclipse.buildship.core.gradleprojectnature');
-const editable = project => project.tool === 'java' && !project.buildOnly &&
-  !hasBuildNature(project.natures) && !buildFiles.some(name => fs.existsSync(path.join(project.root, name)));
 // 'Maven: group:artifact:version' and 'Gradle: …' for what a build tool brought, the file name for a JAR of the project.
 function libraryLabel(file) {
   const parts = String(file || '').split(/[\\/]/), name = parts.at(-1);
@@ -42,11 +39,6 @@ function libraryLabel(file) {
   return name;
 }
 
-// The five kinds of folder on the Sources tab.
-function folderKind(project, root) {
-  const test = root.scope === 'test', resource = project.tool !== 'java' && /(?:^|[\\/])resources$/i.test(root.path);
-  return resource ? test || /[\\/]test[\\/]resources$/i.test(root.path) ? 'testResource' : 'resource' : test ? 'test' : 'source';
-}
 
 const revision = project => createHash('sha256').update(JSON.stringify([
   project.id, project.uri, project.root, project.tool, project.buildOnly, project.natures,
@@ -102,9 +94,7 @@ function publicProject(project, workspaceRoots = [], projects = [], { ownLevels 
     sourceRoots: project.sourceRoots.map(root => ({ path: root.path,
       name: root.name || path.relative(project.root, root.path) || '.', scope: root.scope || 'source',
       generated: Boolean(root.generated), unavailable: Boolean(root.unavailable), kind: folderKind(project, root) })),
-    excluded: [...new Set((project.outputRoots || []).filter(root => inside(project.root, root.path) && !same(project.root, root.path))
-      // Maven and Gradle keep everything they make in one folder.
-      .map(root => project.tool === 'java' ? root.path : path.join(project.root, path.relative(project.root, root.path).split(path.sep)[0])))],
+    excluded: excludedFolders(project),
     testOutputRoots: (project.outputRoots || []).filter(root => root.scopes?.includes('test')).map(root => root.path),
     ownLevel: Boolean(ownLevels[project.uri] && ownLevels[project.uri] === shownLevel(project.compliance)),
     libraries: publicLibraries(project, testClasspath),
@@ -333,7 +323,29 @@ function registerProjectStructure(vscode, { getSnapshot, refresh, workspaceRoots
     return { directory };
   }
 
-  for (const [name, handler] of [[OPEN, open], [ARTIFACT_BUILD, buildArtifactCommand], [MAIN_CLASSES, mainClassesCommand],
+  // Mark Directory As > Sources Root and Unmark as Sources Root of the Project view (docs/desktop-03880-mark-directory.md): one
+  // folder of a general Java module, through the same checks as Apply in this window. IntelliJ IDEA 2026.3 said nothing when it was
+  // done; the folder only changed its look.
+  async function markDirectory(as, item) {
+    trusted();
+    if (as !== 'source' && as !== 'unmarkSource') throw Error('Choose how to mark the directory.');
+    const uri = item?.resourceUri;
+    if (!uri || uri.scheme && uri.scheme !== 'file') throw Error('Choose a directory of the project.');
+    const directory = physicalWorkspacePath(uri.fsPath, workspaceRoots()), snapshot = await current();
+    const found = folderRole(snapshot.projects, directory);
+    const project = found && snapshot.projects.filter(each => inside(each.root, directory)).sort((a, b) => b.root.length - a.root.length)[0];
+    if (!project || !found.marks) throw Error('The source roots of this module come from its build. Change them in the build files.');
+    if (found.role !== (as === 'source' ? 'plain' : 'source') || found.generated) throw Error('The directory changed. Open the menu again.');
+    const result = await save({ modules: [{ uri: project.uri, revision: revision(project), [as === 'source' ? 'add' : 'remove']: [directory] }] });
+    if (result?.status !== 'applied') throw Error(result?.message || 'The Java engine did not confirm the change.');
+    return { status: 'marked', directory };
+  }
+  const shown = handler => async (...args) => {
+    try { return await handler(...args); }
+    catch (error) { void vscode.window.showErrorMessage(error instanceof Error ? error.message : String(error)); return undefined; }
+  };
+
+  for (const [name, handler] of [[MARK_DIRECTORY, shown(markDirectory)], [OPEN, open], [ARTIFACT_BUILD, buildArtifactCommand], [MAIN_CLASSES, mainClassesCommand],
     [PICK_DIRECTORY, pickDirectory], [SAVE, save], [FOLDERS, folders], [SDK_CONTENTS, sdkContentsCommand],
     [PICK_SDK, pickSdk], [DOWNLOAD_SDK, downloadSdk]]) {
     subscriptions.push(vscode.commands.registerCommand(name, handler));

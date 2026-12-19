@@ -1,0 +1,48 @@
+'use strict';
+
+// What a folder is to the Java modules of the project, for Mark Directory As of the Project view
+// (docs/desktop-03880-mark-directory.md) and the Sources tab of Project Structure.
+
+const fs = require('node:fs');
+const path = require('node:path');
+
+const buildFiles = ['pom.xml', 'build.gradle', 'build.gradle.kts'];
+const hasBuildNature = natures => Array.isArray(natures) && natures.some(name =>
+  name === 'org.eclipse.m2e.core.maven2Nature' || name === 'org.eclipse.buildship.core.gradleprojectnature');
+// Only the source roots of a general Java module can change here; Maven and Gradle take theirs from the build.
+const editableProject = project => project.tool === 'java' && !project.buildOnly &&
+  !hasBuildNature(project.natures) && !buildFiles.some(name => fs.existsSync(path.join(project.root, name)));
+
+const same = (a, b) => path.normalize(a).toLowerCase() === path.normalize(b).toLowerCase();
+const within = (parent, child) => {
+  const relative = path.relative(parent, child);
+  return !relative.startsWith('..') && !path.isAbsolute(relative);
+};
+
+function folderKind(project, root) {
+  const test = root.scope === 'test', resource = project.tool !== 'java' && /(?:^|[\\/])resources$/i.test(root.path);
+  return resource ? test || /[\\/]test[\\/]resources$/i.test(root.path) ? 'testResource' : 'resource' : test ? 'test' : 'source';
+}
+
+// The folders a module keeps out: its output folders inside it; Maven and Gradle keep everything they make in one folder.
+function excludedFolders(project) {
+  return [...new Set((project.outputRoots || []).filter(root => within(project.root, root.path) && !same(project.root, root.path))
+    .map(root => project.tool === 'java' ? root.path : path.join(project.root, path.relative(project.root, root.path).split(path.sep)[0])))];
+}
+
+// The role of a folder: source, test, resource or testResource for a root (a generated root counts as source), excluded for an
+// excluded folder or one inside it, inside for a folder inside a root, plain for any other folder of a module. A folder of no
+// module has no role. marks says whether Sources Root and Unmark as Sources Root can change it.
+function folderRole(projects, directory) {
+  const owner = (Array.isArray(projects) ? projects : []).filter(project => project?.root && within(project.root, directory))
+    .sort((a, b) => b.root.length - a.root.length)[0];
+  if (!owner) return null;
+  const roots = (owner.sourceRoots || []).filter(root => root?.path && !root.unavailable);
+  const marks = editableProject(owner), root = roots.find(item => same(item.path, directory));
+  if (root) return { role: folderKind(owner, root), marks, generated: Boolean(root.generated) };
+  if (excludedFolders(owner).some(folder => within(folder, directory))) return { role: 'excluded', marks };
+  if (roots.some(item => within(item.path, directory))) return { role: 'inside', marks };
+  return { role: 'plain', marks };
+}
+
+module.exports = { buildFiles, hasBuildNature, editableProject, folderKind, excludedFolders, folderRole };

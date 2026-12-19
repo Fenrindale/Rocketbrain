@@ -74,6 +74,33 @@ test('Project Structure stages a general Java Sources Root and applies only afte
   assert.equal(f.commands.size, 0);
 });
 
+test('Mark Directory As of the Project view makes a folder of a general module a Sources Root and unmarks it', async t => {
+  const f = fixture(); t.after(() => fs.rmSync(f.workspace, { recursive: true, force: true }));
+  const errors = []; f.vscode.window.showErrorMessage = async message => { errors.push(message); };
+  const mark = (as, fsPath) => f.commands.get('rocketbrain.java.markDirectory')(as, { resourceUri: { scheme: 'file', fsPath } });
+  assert.deepEqual(await mark('source', f.additional), { status: 'marked', directory: f.additional });
+  assert.deepEqual(f.paths, [f.source, f.additional]);
+  assert.deepEqual(f.requests.filter(([name]) => /SourcePath$/.test(name)).map(([name]) => name), ['java.project.addToSourcePath']);
+  assert.deepEqual(await mark('unmarkSource', f.additional), { status: 'marked', directory: f.additional });
+  assert.deepEqual(f.paths, [f.source]);
+  // A row of the menu that no longer fits the folder, or a folder outside the modules, changes nothing.
+  assert.equal(await mark('source', f.source), undefined);
+  assert.equal(await mark('unmarkSource', f.additional), undefined);
+  assert.equal(await mark('excluded', f.additional), undefined);
+  assert.deepEqual(errors, ['The directory changed. Open the menu again.', 'The directory changed. Open the menu again.', 'Choose how to mark the directory.']);
+  assert.equal(f.requests.filter(([name]) => /SourcePath$/.test(name)).length, 2);
+  f.registration.dispose();
+});
+
+test('Mark Directory As leaves the source roots of a Maven module to its build', async t => {
+  const f = fixture('maven'); t.after(() => fs.rmSync(f.workspace, { recursive: true, force: true }));
+  const errors = []; f.vscode.window.showErrorMessage = async message => { errors.push(message); };
+  assert.equal(await f.commands.get('rocketbrain.java.markDirectory')('source', { resourceUri: { scheme: 'file', fsPath: f.additional } }), undefined);
+  assert.deepEqual(errors, ['The source roots of this module come from its build. Change them in the build files.']);
+  assert.equal(f.requests.length, 0);
+  f.registration.dispose();
+});
+
 test('Project Structure reopens recorded .iml descriptors without presenting them as JDT modules', async t => {
   const f = fixture(); t.after(() => fs.rmSync(f.workspace, { recursive: true, force: true }));
   const module = path.join(f.workspace, 'external-module');

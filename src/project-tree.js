@@ -6,6 +6,7 @@ const yauzl = require('yauzl');
 const { normalizeScopes, matchesScope, scopeMayContain } = require('./db/scopes-model');
 const {normalizeFileNesting, groupFileNames} = require('./project-file-nesting');
 const { ignoredPatterns, ignoredNameMatcher } = require('./ignored-files');
+const { folderRole } = require('./java/folder-roles');
 
 const HIDDEN = new Set(['.git', '.rocketbrain', 'node_modules', 'dist', 'target', '.vscode-test']);
 const EXCLUDED = new Set(['dist', 'target']);
@@ -127,12 +128,26 @@ class ProjectTree {
   }
 
   // The menus of a row in a source root differ (New lists classes there), so the workbench gets such a row under a kind of its own.
+  // A folder of a Java module also says what it is to the module, for Mark Directory As (docs/desktop-03880-mark-directory.md):
+  // ".mark-<role>", with ".marks" when Sources Root and Unmark as Sources Root can change it, before that kind.
   async getTreeItem(item) {
     if (!['rocketbrain.project.directory', 'rocketbrain.project.file'].includes(item?.contextValue) || !localUri(item.resourceUri)) return item;
     const folder = this.containingFolder(item.resourceUri), note = this.fileNote?.(item.resourceUri.fsPath);
     const kind = (await this.sourcePaths()).some(root => { const relative = path.relative(root, item.resourceUri.fsPath); return !relative || relative !== '..' && !relative.startsWith('..' + path.sep) && !path.isAbsolute(relative); }) ? 'source'
       : folder && samePath(folder.uri.fsPath, item.resourceUri.fsPath) ? 'root' : undefined;
-    return kind || note ? Object.assign(Object.create(Object.getPrototypeOf(item)), item, { contextValue: kind ? `${item.contextValue}.${kind}` : item.contextValue, ...note && { description: [item.description, note].filter(value => typeof value === 'string' && value).join('  ') } }) : item;
+    const marked = item.contextValue === 'rocketbrain.project.directory' ? this.folderRole(item.resourceUri.fsPath) : null;
+    const own = `${item.contextValue}${marked ? `.mark-${marked.role}${marked.marks ? '.marks' : ''}` : ''}${kind ? `.${kind}` : ''}`;
+    return own !== item.contextValue || note ? Object.assign(Object.create(Object.getPrototypeOf(item)), item, { contextValue: own, ...note && { description: [item.description, note].filter(value => typeof value === 'string' && value).join('  ') } }) : item;
+  }
+  // What a folder is to the imported Java modules, read once a refresh.
+  folderRole(directory) {
+    const roles = this.folderRolesNow ??= new Map(), key = path.normalize(directory).toLowerCase();
+    if (!roles.has(key)) {
+      let projects = [];
+      try { projects = this.importedProjects() || []; } catch { /* A Java model may still be importing. */ }
+      try { roles.set(key, folderRole(projects, directory)); } catch { roles.set(key, null); }
+    }
+    return roles.get(key);
   }
   // Source roots of Java and Kotlin, read once for the rows of one refresh.
   sourcePaths() {
@@ -848,7 +863,7 @@ class ProjectTree {
   }
 
   refresh() {
-    this.folderMatches = undefined; this.viewFilterNow = undefined; this.sourcePathsNow = undefined;
+    this.folderMatches = undefined; this.viewFilterNow = undefined; this.sourcePathsNow = undefined; this.folderRolesNow = undefined;
     this.memberGeneration++; this.memberState.clear(); this.memberQueue = [];
     clearTimeout(this.memberReadyTimer); this.memberReadyTimer = undefined;
     for (const timer of this.memberRefreshTimers.values()) clearTimeout(timer);
