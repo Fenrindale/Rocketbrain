@@ -33,4 +33,11 @@ DataGrip 2026.3의 격리 프로젝트 grid-observe에서 2026-12-19에 보았�
 
 ## 설치본 결과
 
-설치본 확인 전.
+Windows 설치본 0.405.0(커밋 460b0b9a)을 프로필 s160으로 띄워 시험 폴더 qa-0403/dg의 DataGrip 모드와 qa-0404/ps의 IntelliJ 모드에서 확인했다.
+
+- 시험 폴더는 0.403.0 때 만든 qa-0403/dg(DataGrip 모드)와 0.404.0 때 만든 qa-0404/ps(IntelliJ 모드)다. qa-0404/ps에서는 0.404.0이 만든 .vscode/settings.json을 먼저 지웠다.
+- DataGrip 모드 Files 창의 notes.sql 메뉴에 Reformat Code, Delete…, Override File Type, Exclude from Project, Run Current File, More Run/Debug, Open in Right Split, Open In, Local History 다음으로 Repair IDE on File과 Reload from Disk가 있었고 Repair IDE on File은 켜져 있었다.
+- 다른 점: Repair IDE on File을 누르자 "Repair IDE: Refresh the file failed. dataGripFiles is not defined"가 떴다. Repair IDE에 넘긴 함수가 Files 창을 이름으로 불렀는데 Files 창은 extension.js에서 더 뒤, try 블록 안에서 만들어져 묶음 파일에서 그 이름이 묶이지 않았다. 0.406.0에서 고친다.
+- IntelliJ 모드 Project 창에서 Kilo.java 줄의 Run 'Kilo.main()'을 누르자 "kilo ready 5"가 찍혔고, 프로젝트에 .vscode 폴더가 생기지 않았다. 0.404.0의 차이가 고쳐졌다.
+- 띄운 지 1분쯤에 처음 누른 Run은 "The code navigation provider timed out"으로 실행되지 않았고, 20초 뒤 다시 누르자 실행되었다. Java 엔진이 아직 준비 중이었다.
+- 주 메뉴의 켜진 행은 Java 422개(꺼짐 104), Database 255개(꺼짐 64)다. 두 모드를 합친 켜진 행은 673개로, 원본 메뉴 행 841개의 80.0%다.
