@@ -1036,6 +1036,9 @@ MenuRegistry.getMenuItems = menu => {
 	if (mainMenuId(menu) === windowMenu.id) requestOpenProjectWindowMenuRefresh?.();
 	const standard = customizedMainMenuItems(menu, defaultDesktopMenuItems(menu));
 	if (mainMenuId(menu) === mainMenuId(MenuId.EditorTitle)) return editorTitleItems(standard);
+	// The buttons Code OSS floats over an editor, as Resolve in Merge Editor of its Git extension over a file with conflicts, are not
+	// in the originals; there the banner above the file opens the Conflicts dialog (docs/desktop-03840-git-context-merge.md).
+	if (mainMenuId(menu) === mainMenuId(MenuId.EditorContent)) return standard.filter(item => ('submenu' in item ? mainMenuId(item.submenu) : item.command.id).startsWith('rocketbrain.'));
 	if (mainMenuId(menu) === mainMenuId(MenuId.MenubarViewMenu)) return [
 		...standard.map(item => ({ ...item, when: item.when
 			? ContextKeyExpr.and(item.when, standardFileMenuWhen) : standardFileMenuWhen })),
@@ -1069,6 +1072,8 @@ const notifyMainMenuChanged = (keys: readonly MainMenuSection[]): void => {
 // in-window dialog rather than an operating system message box. A user setting still wins.
 Registry.as<{ registerDefaultConfigurations(defaults: { overrides: Record<string, unknown> }[]): void }>('base.contributions.configuration')
 	.registerDefaultConfigurations([{ overrides: { 'window.dialogStyle': 'custom',
+		// A file with conflicts shows Git's marker lines as they are, without Code OSS's colored blocks and Accept links over them.
+		'merge-conflict.decorators.enabled': false, 'merge-conflict.codeLens.enabled': false,
 		// IntelliJ IDEA and DataGrip select a tree row on a single click and expand or collapse it on a double-click.
 		'workbench.tree.expandMode': 'doubleClick',
 		// They also open a file from the Project or Files tree only on a double-click; a single click selects it.

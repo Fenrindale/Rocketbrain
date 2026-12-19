@@ -87,3 +87,45 @@ test('while a merge runs the branch widget says Merging and Resolve Conflicts…
   assert.deepEqual([resolve.hidden, abort.hidden], [true, true]);
   workbench.dispose();
 });
+
+// IntelliJ IDEA 2026.3 during a merge, right click on a file in the editor and in the Project view: Resolve Conflicts… in a
+// group of its own after Rollback…, Abort Merge in the place of Merge…, Rebase… off (docs/desktop-03840-git-context-merge.md).
+test('the Git submenu of a file shows Resolve Conflicts… and Abort Merge while a merge runs', async () => {
+  const tracked = 'file:///c%3A/work/src/App.java';
+  for (const mode of ['intellij', 'datagrip']) {
+    const calls = [], workbench = createWorkbench(mode, false, 1, [], { externalCommands: { 'rocketbrain.desktop.git': (...args) => { calls.push(args); } } }), registry = workbench.menuRegistry;
+    await flush();
+    const title = item => item.command?.title ?? (typeof item.title === 'string' ? item.title : item.title?.value);
+    const value = (values, key) => key in values ? values[key] : workbench.contextValue(key);
+    const shown = (id, values) => registry.getMenuItems(id).filter(item => !item.when || item.when.evaluate({ getValue: key => value(values, key) }))
+      .sort((a, b) => String(a.group ?? '').localeCompare(String(b.group ?? '')) || (a.order ?? 0) - (b.order ?? 0));
+    const names = (values, id) => { const items = shown(id, values); return items.map((item, index) => index && item.group !== items[index - 1].group ? ['-', item] : [item]).flat()
+      .map(item => item === '-' ? '-' : title(item) + (item.command?.precondition?.evaluate({ getValue: key => value(values, key) }) === false ? ' (off)' : '')); };
+    const git = { gitOpenRepositoryCount: 1, 'rocketbrain.git.trackedTabs': [tracked], 'rocketbrain.git.remotes': true, resource: tracked };
+    const rows = values => names({ ...git, ...values }, shown('editor-title-context', { ...git, ...values }).find(item => title(item) === 'Git').submenu);
+    const middle = list => list.slice(list.indexOf('Rollback… (off)'), list.indexOf('Branches…'));
+    assert.deepEqual(middle(rows({})), ['Rollback… (off)', '-', 'Push…', 'Pull…', 'Fetch', '-', 'Merge…', 'Rebase…', '-']);
+    assert.deepEqual(middle(rows({ 'rocketbrain.git.merging': true, 'rocketbrain.git.conflicts': true })),
+      ['Rollback… (off)', '-', 'Resolve Conflicts…', '-', 'Push…', 'Pull…', 'Fetch', '-', 'Abort Merge', 'Rebase… (off)', '-']);
+    // With every file merged the merge still runs: Abort Merge stays and Resolve Conflicts… goes.
+    assert.deepEqual(middle(rows({ 'rocketbrain.git.merging': true, 'rocketbrain.git.conflicts': false })),
+      ['Rollback… (off)', '-', 'Push…', 'Pull…', 'Fetch', '-', 'Abort Merge', 'Rebase… (off)', '-']);
+    const resolve = shown(shown('editor-title-context', { ...git, 'rocketbrain.git.merging': true, 'rocketbrain.git.conflicts': true }).find(item => title(item) === 'Git').submenu,
+      { ...git, 'rocketbrain.git.merging': true, 'rocketbrain.git.conflicts': true });
+    for (const name of ['Resolve Conflicts…', 'Abort Merge']) await workbench.commands.executeCommand(resolve.find(item => title(item) === name).command.id);
+    assert.deepEqual(calls.map(call => call[0]), ['conflicts', 'abortMerge'], 'the rows run the Git window tasks of the main menu rows');
+    workbench.dispose();
+  }
+});
+
+// Code OSS floats Resolve in Merge Editor over a file with conflicts; the originals have the banner instead.
+test('no Code OSS button floats over the editor of a file with conflicts', async () => {
+  const workbench = createWorkbench('intellij', false, 1, []);
+  await flush();
+  const registry = workbench.menuRegistry;
+  const added = [registry.appendMenuItem('editor-content', { group: 'navigation@-10', command: { id: 'git.openMergeEditor', title: 'Resolve in Merge Editor' } }),
+    registry.appendMenuItem('editor-content', { group: 'navigation', command: { id: 'rocketbrain.example.own', title: 'Own' } })];
+  assert.deepEqual(registry.getMenuItems('editor-content').map(item => item.command.id), ['rocketbrain.example.own']);
+  for (const item of added) item.dispose();
+  workbench.dispose();
+});

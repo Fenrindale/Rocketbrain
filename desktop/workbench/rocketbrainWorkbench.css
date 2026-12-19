@@ -934,6 +934,7 @@
 }
 /* While a merge runs: a warning sign in the branch widget, then Resolve Conflicts… and Abort Merge (docs/desktop-03830-git-merge-state.md). */
 .monaco-workbench.rb-workbench .rb-header-branch .rb-header-merging > .codicon { color: var(--vscode-editorWarning-foreground, #cca700); }
+.monaco-workbench.rb-workbench .rb-header-branch .rb-workbench-button.rb-header-merging { max-width: 200px; }
 .monaco-workbench.rb-workbench .rb-header-branch .rb-workbench-button.rb-header-merge::after { content: none; }
 .monaco-workbench.rb-workbench .rb-header-branch .rb-header-merge > .rb-workbench-label { display: none; }
 .monaco-workbench.rb-workbench .rb-header-merge-resolve > .codicon { color: var(--vscode-gitDecoration-addedResourceForeground, #73c991); }
