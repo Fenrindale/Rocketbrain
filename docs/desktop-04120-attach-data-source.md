@@ -39,4 +39,13 @@ DataGrip 2026.3 격리 프로젝트 grid-observe에서 2026-12-19와 2026-12-20�
 
 ## 설치본 결과
 
-설치본 확인 전.
+Windows 설치본 0.412.0(커밋 9b7da008)을 프로필 s160으로 띄워 DataGrip 모드에서 확인했다.
+
+- 시험 폴더는 qa-0403/dg(DataGrip 모드)다. .idea/sqldialects.xml에서 notes.sql은 MySQL이다.
+- Files의 notes.sql 메뉴: Run 'notes.sql', More Run/Debug 다음 구분선 아래에 Attach Data Source가 켜진 줄로 있고, 그 아래 구분선 다음이 Open in Right Split이다.
+- 데이터 소스가 하나도 없을 때 Attach Data Source는 "Add a data source before attaching one to a SQL file." 알림만 냈다(원본에서 보지 못한 경우).
+- reports 폴더에 SQLite 파일 local.sqlite를 두고 New ▸ Data Source in Path로 데이터 소스를 만든 뒤, Database Explorer에서 local.sqlite를 고르고 Attach Data Source를 눌렀다. "Data Sources"에는 All 한 줄만 있었다. notes.sql은 MySQL이라 SQLite 데이터 소스가 맞지 않기 때문이다(원본도 방언에 맞는 데이터 소스만 위에 보였다). 오른쪽 화살표로 All 옆 목록에 local.sqlite가 열렸고 Enter로 붙였다.
+- 붙인 뒤 Files 줄은 데이터베이스 아이콘과 "notes.sql [local.sqlite]", 편집기 탭은 "notes.sql [local.sqlite]"가 되었고 편집기 도구 막대 맨 앞에 실행 단추가 섰다.
+- 원본과 다른 점: Data Source in Path에 아직 없는 파일 이름을 적고 OK를 누르면 Data Sources and Drivers의 OK가 "ENOENT … realpath" 오류로 막혔다. 원본은 경로 칸에 new_file을 먼저 넣어 두므로 새 파일을 만드는 쓰임이 기본이다. 0.413.0에서 빈 데이터베이스 파일을 만들도록 고친다.
+- 0.411.0 설치본에서 추가로 본 것: 같은 창에서 Driver를 SQLite로 고르고 OK를 누르면 Data Sources and Drivers 창이 이름 local.sqlite, 드라이버 SQLite, 파일 reports\local.sqlite로 열렸다.
+- 주 메뉴의 켜진 행은 Java 422개(꺼짐 104), Database 255개(꺼짐 64)다. 두 모드를 합친 켜진 행은 673개로, 원본 메뉴 행 841개의 80.0%다.
