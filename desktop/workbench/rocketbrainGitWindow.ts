@@ -1,4 +1,4 @@
-import { createGitTree, gitButton, gitCount, gitFileRows, gitPart, gitShortId, showGitPaths, showGitPeriod } from './rocketbrainGitDialogs.js';
+import { createGitTree, gitButton, gitCount, gitFileRows, gitPart, gitShortId, showGitConfirm, showGitPaths, showGitPeriod } from './rocketbrainGitDialogs.js';
 import type { GitFile, GitTreeRow } from './rocketbrainGitDialogs.js';
 import { createGitActions } from './rocketbrainGitMenus.js';
 import type { GitCommit, GitMark, GitPlace, GitRepo, GitWindowHost } from './rocketbrainGitMenus.js';
@@ -599,6 +599,48 @@ function createGitConsoleTab(shared: GitShared): GitTab & { refresh(): void } {
 	return { id: 'console', node, title: () => 'Console', focus: () => text.focus(), redraw: press, show() { press(); refresh(); }, stale() { /* It has its own event. */ }, refresh: () => { if (node.isConnected) refresh(); }, dispose() { /* Nothing is kept outside. */ } };
 }
 
+// Worktrees (Git > Worktrees…): the worktrees of the repository with the current one marked; New Worktree…, Refresh, Delete…, Prune
+// and Help stand at the left (docs/desktop-03820-git-worktrees.md).
+interface GitWorktree { folder: string; name: string; head: string | null; branch: string | null; detached: boolean; bare: boolean; locked: boolean; prunable: boolean; main: boolean; current: boolean }
+function createGitWorktreesTab(shared: GitShared): GitTab {
+	const { host, actions, ask } = shared, document = host.root.ownerDocument, node = gitPart(document, 'div', 'rb-gitw-worktrees'), side = gitPart(document, 'div', 'rb-gitw-side');
+	let list: GitWorktree[] = [], turn = 0, first = true;
+	const chosen = () => { const key = tree.picked()[0]?.key; return list.find(item => item.folder === key); };
+	const fixed = (one: GitWorktree) => one.main || one.current;
+	const act = async (name: string, args: object, failed: string) => { try { await ask('action', { name, args }); } catch (error) { host.notify('error', failed, (error as Error).message); } await load(); };
+	const remove = async () => {
+		const one = chosen(); if (!one || fixed(one)) return;
+		if (await showGitConfirm(host, { title: 'Delete Worktree', text: `Delete the worktree ${one.name} in ${one.folder}?`, ok: 'Delete', cancel: 'Cancel', mark: 'warning' }))
+			await act('removeWorktree', { folder: one.folder }, `Couldn't delete the worktree ${one.name}`);
+	};
+	const menu = (point: { x: number; y: number }) => {
+		const one = chosen(); if (!one) return;
+		host.menu(point, 'Worktree', [{ title: 'Open Worktree', ...one.current ? {} : { run: () => host.openFolder(one.folder) } },
+			{ title: one.locked ? 'Unlock' : 'Lock', ...fixed(one) ? {} : { run: () => void act('lockWorktree', { folder: one.folder, lock: !one.locked }, `Couldn't ${one.locked ? 'unlock' : 'lock'} the worktree ${one.name}`) } }, '-',
+			{ title: 'Delete…', key: 'Delete', ...fixed(one) ? {} : { run: () => void remove() } }]);
+	};
+	const ready = () => { const one = chosen(); del.disabled = !one || fixed(one); prune.disabled = !list.some(item => item.prunable); };
+	const tree = createGitTree(document, { label: 'Worktrees', select: () => ready(), menu: (_rows, point) => menu(point),
+		key: event => { if (event.key !== 'Delete' || event.ctrlKey || event.altKey || event.shiftKey || event.metaKey) return false; void remove(); return true; } });
+	const create = gitButton(document, 'add', 'New Worktree…', () => void actions.worktree(actions.current())), refresh = gitButton(document, 'refresh', 'Refresh', () => void load());
+	const del = gitButton(document, 'trash', 'Delete…', () => void remove()), prune = gitButton(document, 'clear-all', 'Prune', () => void act('pruneWorktrees', {}, "Couldn't prune the worktrees"));
+	const help = gitButton(document, 'question', 'Help', () => {}); help.disabled = true;
+	side.append(create, refresh, del, prune, gitPart(document, 'hr'), help); node.append(side, tree.node);
+	const draw = () => {
+		const before = tree.picked()[0]?.key;
+		tree.show(list.map(item => ({ key: item.folder, text: item.name, icon: item.current ? 'check' : 'blank', detail: item.branch ?? (item.head ? gitShortId(item.head) : ''),
+			className: `rb-gitw-worktree${item.prunable ? ' rb-gitw-prunable' : ''}${item.locked ? ' rb-gitw-locked' : ''}`, data: item })));
+		const keep = list.find(item => item.folder === before) ?? (first ? list.find(item => item.current) : undefined); first = false;
+		if (keep) tree.select(keep.folder); ready();
+	};
+	const load = async () => {
+		const mine = ++turn;
+		try { const found = await ask<GitWorktree[]>('action', { name: 'worktrees' }); if (mine !== turn) return; list = found; draw(); }
+		catch (error) { if (mine === turn) host.notify('error', 'The worktrees could not be read', (error as Error).message); }
+	};
+	return { id: 'worktrees', node, title: () => 'Worktrees', focus: () => tree.node.focus(), redraw: () => ready(), show: () => void load(), stale: () => { if (node.isConnected) void load(); }, dispose() { turn++; } };
+}
+
 export function createGitWindow(host: GitWindowHost) {
 	const document = host.root.ownerDocument, view = readGitView(host.readState()), node = gitPart(document, 'div', 'rb-gitw'), message = gitPart(document, 'div', 'rb-gitw-blank');
 	let repo: GitRepo | undefined, tabs: GitTab[] = [], active: GitTab | undefined, strip: HTMLElement | undefined, options: HTMLButtonElement | undefined, reading: Promise<void> | undefined, again = false, waiting = 0, disposed = false;
@@ -648,6 +690,8 @@ export function createGitWindow(host: GitWindowHost) {
 			options = button; title.parentElement?.classList.add('rb-terminal-header'); if (strip.parentElement !== title) { title.insertBefore(strip, title.querySelector(':scope > .title-label')?.nextSibling ?? title.firstChild); drawTabs(); }
 		},
 		changed(event?: { what?: string }) { if (event?.what === 'console') { if (!tabs.includes(console_)) { tabs.splice(1, 0, console_); drawTabs(); } console_.refresh(); return; } if (!repo && !node.isConnected) return; document.defaultView!.clearTimeout(waiting); waiting = document.defaultView!.setTimeout(() => void reload(), 250); },
+		// Git > Worktrees…: the Worktrees tab, made once and chosen again.
+		worktrees() { if (!repo) return; const found = tabs.find(item => item.id === 'worktrees'); if (found) { select(found); found.focus(); } else open(createGitWorktreesTab(shared)); },
 		showCommit, showHistory, tab(name: 'next' | 'previous' | 'list' | 'close' | 'closeAll' | 'closeOthers' | 'new') {
 			const index = tabs.indexOf(active!);
 			if (name === 'next' || name === 'previous') { const tab = tabs[(index + (name === 'next' ? 1 : tabs.length - 1)) % tabs.length]; select(tab); tab.focus(); } else if (name === 'list') listTabs(); else if (name === 'new') { if (repo) open(newLog(false)); } else if (name === 'close') { if (active) close(active); }

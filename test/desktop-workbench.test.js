@@ -8715,7 +8715,7 @@ test('A Git project shows the Git menu recorded in IntelliJ IDEA and DataGrip, w
     assert.ok(git, `${mode} shows Git in a Git project`);
     const hosting = mode === 'intellij' ? ['GitLab >', 'GitHub >'] : [];
     assert.deepEqual(rows('RocketbrainGitMenu'), ['Commit…', 'Push…', 'Update Project...', 'Pull…', 'Fetch (off)', '-', 'Merge…', 'Rebase…', '-',
-      'Branches…', 'New Branch…', 'New Tag…', 'Reset HEAD…', '-', 'New Worktree…', 'Worktrees… (off)', '-',
+      'Branches…', 'New Branch…', 'New Tag…', 'Reset HEAD…', '-', 'New Worktree…', 'Worktrees…', '-',
       'Show Git Log', 'Patch >', 'Uncommitted Changes >', 'Current File >', '-', ...hosting, 'Manage Remotes…', 'Clone…', '-', 'VCS Operations Popup…']);
     const items = registry.getMenuItems('RocketbrainGitMenu'), row = text => items.find(item => title(item) === text);
     const sub = text => rows(row(text).submenu);
@@ -8776,7 +8776,7 @@ test('A Git project shows the Git menu recorded in IntelliJ IDEA and DataGrip, w
       ['VCS Operations Popup…', 'rocketbrain.desktop.vcsOperationsPopup']]) runs(text, id);
     // The rows of the Git window run its own actions, as its toolbar and the Ctrl+T and Ctrl+Shift+K keys do.
     for (const [text, task] of [['Push…', 'push'], ['Update Project...', 'update'], ['Fetch', 'fetch'], ['Branches…', 'branches'], ['New Branch…', 'newBranch'],
-      ['New Worktree…', 'worktree'], ['Manage Remotes…', 'remotes'], ['Pull…', 'pull'], ['Merge…', 'merge'], ['Rebase…', 'rebase'], ['Reset HEAD…', 'resetHead'], ['Stash Changes…', 'stash']]) {
+      ['New Worktree…', 'worktree'], ['Worktrees…', 'worktrees'], ['Manage Remotes…', 'remotes'], ['Pull…', 'pull'], ['Merge…', 'merge'], ['Rebase…', 'rebase'], ['Reset HEAD…', 'resetHead'], ['Stash Changes…', 'stash']]) {
       const before = workbench.events.length;
       await workbench.commands.executeCommand((row(text) ?? registry.getMenuItems(row('Uncommitted Changes').submenu).find(item => title(item) === text)).command.id);
       assert.deepEqual(workbench.events.slice(before).find(event => event[0] === 'command' && event[1] === 'rocketbrain.desktop.git'), ['command', 'rocketbrain.desktop.git', task], text);
@@ -12110,7 +12110,7 @@ test('VCS Operations of a Git project shows the Git group of IntelliJ IDEA and D
     const rows = list.children.map(item => item.attributes.get('role') === 'separator' ? '-' : item.tag !== 'button' ? `[${item.textContent}]`
       : [part(item, 'rb-git-operations-number'), part(item, 'rb-git-operations-label'), part(item, 'rb-git-operations-key'), item.disabled ? '(off)' : ''].filter(Boolean).join(' '));
     assert.deepEqual(rows, ['[Git]', '1 Commit… Ctrl+K', '2 Commit File… (off)', '3 Rollback… Ctrl+Alt+Z (off)', '4 Show History (off)', '5 Annotate (off)', '6 Show Diff Ctrl+D (off)', '-',
-      '7 Branches… Ctrl+Shift+`', '8 Push… Ctrl+Shift+K', '9 Stash Changes…', '0 Unstash Changes… (off)', '-', 'Worktrees… (off)', '-',
+      '7 Branches… Ctrl+Shift+`', '8 Push… Ctrl+Shift+K', '9 Stash Changes…', '0 Unstash Changes… (off)', '-', 'Worktrees…', '-',
       'Show Local History…']);
     // A number key runs its row; Escape closes.
     const key = name => popup.listeners.get('keydown')({ key: name, preventDefault() {}, stopPropagation() {} });

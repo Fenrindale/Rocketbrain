@@ -853,6 +853,42 @@ test('Git > Patch: Create Patch from Local Changes writes the chosen changes, an
   assert.deepEqual([typeof id, shelves.map(one => one.message), git('status', '--porcelain')], ['string', ['From a patch'], 'M web/index.html']);
 });
 
+test('Git > Worktrees… opens the Worktrees tab with the current worktree chosen; the others can be locked and deleted', { skip: runtime.skip, timeout: 180000 }, async t => {
+  const item = await project(t), base = path.basename(item.root), side = path.join(path.dirname(item.root), `${base}-side`);
+  t.after(() => fs.rmSync(side, { recursive: true, force: true }));
+  item.git('worktree', 'add', '-q', '-b', 'side', side, 'main');
+  const { page, texts, menu, entry, until, calls } = await open(t, item);
+  const bar = () => page.$$eval('.rb-gitw-worktrees > .rb-gitw-side > button', list => list.map(node => `${node.disabled ? '-' : ''}${node.title}`));
+  // The main worktree comes first.
+  const row = name => page.locator('.rb-gitw-worktree').nth(name === base ? 0 : 1);
+  await page.evaluate('window.shown.worktrees()');
+  await until(() => document.querySelectorAll('.rb-gitw-worktree').length === 2);
+  assert.deepEqual(await texts('.rb-gitw-tabs [role=tab]'), ['Log', 'Console', 'Worktrees']);
+  assert.deepEqual([await texts('.rb-gitw-worktree .rb-gitw-text'), await texts('.rb-gitw-worktree .rb-gitw-detail'), await texts('.rb-gitw-worktree[aria-selected=true] .rb-gitw-text')], [[base, `${base}-side`], ['main', 'side'], [base]]);
+  assert.deepEqual(await page.$$eval('.rb-gitw-worktree .rb-gitw-icon', list => list.map(node => node.classList.contains('codicon-check'))), [true, false]);
+  // The current worktree can be neither opened, locked nor deleted.
+  assert.deepEqual(await bar(), ['New Worktree…', 'Refresh', '-Delete…', '-Prune', '-Help']);
+  await row(base).click({ button: 'right' });
+  assert.deepEqual(await menu(), ['-Open Worktree', '-Lock', '-Delete…']);
+  await page.keyboard.press('Escape');
+  // Another one: Open Worktree opens its folder, Lock locks it, and Delete… asks before it removes the folder.
+  await row(`${base}-side`).click(); assert.deepEqual(await bar(), ['New Worktree…', 'Refresh', 'Delete…', '-Prune', '-Help']);
+  await row(`${base}-side`).click({ button: 'right' }); assert.deepEqual(await menu(), ['Open Worktree', 'Lock', 'Delete…']);
+  await entry('Open Worktree').click(); assert.deepEqual(calls.filter(call => call[0] === 'openFolder').map(call => path.resolve(call[1])), [path.resolve(side)]);
+  await row(`${base}-side`).click({ button: 'right' }); await entry('Lock').click();
+  await until(() => document.querySelector('.rb-gitw-worktree.rb-gitw-locked'));
+  assert.match(item.git('worktree', 'list', '--porcelain'), /locked/);
+  await row(`${base}-side`).click({ button: 'right' }); assert.deepEqual(await menu(), ['Open Worktree', 'Unlock', 'Delete…']);
+  await entry('Unlock').click(); await until(() => !document.querySelector('.rb-gitw-worktree.rb-gitw-locked'));
+  await row(`${base}-side`).click(); await page.keyboard.press('Delete');
+  await until(() => document.querySelector('.rb-gitd .rb-dialog-title')?.textContent === 'Delete Worktree');
+  assert.deepEqual(await texts('.rb-gitd .rb-dialog-button'), ['Delete', 'Cancel']);
+  await page.click('.rb-gitd .rb-dialog-primary');
+  await until(() => document.querySelectorAll('.rb-gitw-worktree').length === 1);
+  assert.equal(fs.existsSync(side), false);
+  assert.deepEqual(await bar(), ['New Worktree…', 'Refresh', '-Delete…', '-Prune', '-Help']);
+});
+
 test('Pull… of a repository without remotes shows None and waits for a branch', { skip: runtime.skip, timeout: 120000 }, async t => {
   const item = await repository(t); await item.commit('First files', { 'a.txt': 'a\n' });
   const { page, texts } = await open(t, item);

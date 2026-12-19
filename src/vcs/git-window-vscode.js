@@ -361,7 +361,7 @@ function registerGitWindow(context, vscode, { getMode = () => 'intellij', getMap
       const repo = await repository(key);
       if (!Object.hasOwn(actions, name) || ['git', 'unmerged', 'currentBranch', 'commitOf'].includes(name)) throw Error(`Unknown action ${name}`);
       try { return await actions[name](repo.root, args) ?? {}; }
-      finally { if (!/^(?:pushInfo|remotes|state|patch|currentRevision)$/.test(name)) notify('repository', { key }); if (/^(?:add|ignore|rollback|commitFiles|stash|unstash)$/.test(name)) notify('changes', { key }); }
+      finally { if (!/^(?:pushInfo|remotes|state|patch|currentRevision|worktrees)$/.test(name)) notify('repository', { key }); if (/^(?:add|ignore|rollback|commitFiles|stash|unstash)$/.test(name)) notify('changes', { key }); }
     },
   };
 

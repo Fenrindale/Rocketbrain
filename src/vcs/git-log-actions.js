@@ -61,6 +61,22 @@ function createActions({ report = () => {}, timeout = 10 * 60 * 1000 } = {}) {
     });
   }
   const read = (root, args, options) => git(root, args, { ...options, quiet: true }).then(result => result.out.trim());
+  // The worktrees of the repository, the main one first (docs/desktop-03820-git-worktrees.md); current is the one this window has open.
+  const samePlace = (one, other) => { const a = path.resolve(one), b = path.resolve(other); return process.platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b; };
+  async function listWorktrees(root) {
+    const out = await read(root, ['worktree', 'list', '--porcelain']), here = await fs.realpath(root).catch(() => root);
+    return out.split(/\r?\n\s*\r?\n/).map(block => block.split(/\r?\n/)).filter(lines => lines[0]?.startsWith('worktree ')).map((lines, index) => {
+      const value = name => lines.find(line => line === name || line.startsWith(name + ' '));
+      const folder = path.resolve(lines[0].slice(9)), branch = value('branch')?.slice(7).replace(/^refs\/heads\//, '') ?? null;
+      return { folder, name: path.basename(folder), head: value('HEAD')?.slice(5) ?? null, branch, detached: !!value('detached'), bare: !!value('bare'),
+        locked: !!value('locked'), prunable: !!value('prunable'), main: index === 0, current: samePlace(folder, here) || samePlace(folder, root) };
+    });
+  }
+  async function worktreeAt(root, folder) {
+    const found = typeof folder === 'string' ? (await listWorktrees(root)).find(item => samePlace(item.folder, folder)) : undefined;
+    if (!found) throw new GitFailure('The worktree is not there any more.');
+    return found;
+  }
   // Files given from the root of the repository, with forward slashes, that stay inside it.
   const rootPaths = (root, paths) => {
     if (!Array.isArray(paths) || !paths.length || paths.length > 1000) throw new GitFailure('No files were given.');
@@ -518,6 +534,20 @@ function createActions({ report = () => {}, timeout = 10 * 60 * 1000 } = {}) {
       await git(root, ['worktree', 'add', ...(branch ? ['-b', await branchName(root, branch)] : []), folder, from]);
       return { folder };
     },
+    worktrees: root => listWorktrees(root),
+    async removeWorktree(root, { folder }) {
+      const found = await worktreeAt(root, folder);
+      if (found.main || found.current) throw new GitFailure(`The worktree ${found.name} cannot be deleted.`);
+      await git(root, ['worktree', 'remove', found.folder]);
+      return { folder: found.folder };
+    },
+    async lockWorktree(root, { folder, lock }) {
+      const found = await worktreeAt(root, folder);
+      if (found.main || found.current) throw new GitFailure(`The worktree ${found.name} cannot be locked.`);
+      await git(root, ['worktree', lock === false ? 'unlock' : 'lock', found.folder]);
+      return { folder: found.folder, locked: lock !== false };
+    },
+    async pruneWorktrees(root) { await git(root, ['worktree', 'prune']); return {}; },
     async patch(root, { ids, reverse }) {
       const parts = [];
       for (const id of ids) {

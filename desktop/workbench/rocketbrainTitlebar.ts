@@ -13873,7 +13873,7 @@ class RocketbrainWorkbench {
 			{ label: 'Branches…', icon: 'git-branch', key: 'Ctrl+Shift+`', ...git('branches') }, { label: 'Push…', icon: 'arrow-up', key: 'Ctrl+Shift+K', ...git('push') },
 			{ label: 'Stash Changes…', ...git('stash') }, { label: 'Unstash Changes…', ...this.context.getContextKeyValue('rocketbrain.git.hasStashes') === true ? git('unstash') : {} },
 		], [
-			{ label: 'Worktrees…', icon: 'repo-forked' },
+			{ label: 'Worktrees…', icon: 'repo-forked', ...git('worktrees') },
 			...projectFile ? [...tracked ? [] : [{ label: 'Add to VCS', key: 'Ctrl+Alt+A', ...addable ? git('addFile') : {} }], { label: 'Copy Branch Name', icon: 'copy' }] : [],
 		], [
 			{ label: 'Show Local History…', command: 'rocketbrain.localHistory.show' },
