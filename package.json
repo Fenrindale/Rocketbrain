@@ -97,6 +97,7 @@
     "onCommand:rocketbrain.java.debugRowMain",
     "onCommand:rocketbrain.java.coverRowMain",
     "onCommand:rocketbrain.java.modifyRowMain",
+    "onCommand:rocketbrain.java.modifyProjectTests",
     "onCommand:rocketbrain.java.validateMavenImporterRuntime",
     "onCommand:rocketbrain.java.applyMavenImporterRuntime",
     "onCommand:rocketbrain.cloneDefaultParent",
@@ -1770,6 +1771,7 @@
       { "command": "rocketbrain.java.debugRowMain", "title": "Debug Main Class of Project Item", "category": "Rocketbrain", "enablement": "rocketbrain.workspaceMode == intellij && isWorkspaceTrusted" },
       { "command": "rocketbrain.java.coverRowMain", "title": "Run Main Class of Project Item with Coverage", "category": "Rocketbrain", "enablement": "rocketbrain.workspaceMode == intellij && isWorkspaceTrusted" },
       { "command": "rocketbrain.java.modifyRowMain", "title": "Modify Run Configuration of Project Item", "category": "Rocketbrain", "enablement": "rocketbrain.workspaceMode == intellij && isWorkspaceTrusted" },
+      { "command": "rocketbrain.java.modifyProjectTests", "title": "Modify Run Configuration of Project Tests", "category": "Rocketbrain", "enablement": "rocketbrain.workspaceMode == intellij && isWorkspaceTrusted" },
       { "command": "rocketbrain.java.debugContextConfiguration", "title": "Debug Current Java Context", "category": "Rocketbrain", "enablement": "rocketbrain.workspaceMode == intellij && isWorkspaceTrusted" },
       { "command": "rocketbrain.java.modifyContextConfiguration", "title": "Modify Current Java Run Configuration", "category": "Rocketbrain", "enablement": "rocketbrain.workspaceMode == intellij && isWorkspaceTrusted" },
       {

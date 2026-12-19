@@ -86,3 +86,34 @@ test('the commands run the classes under a Project row, discover again first whe
   assert.equal(sent.length, 1);
   tools.dispose();
 });
+
+test('Modify Run Configuration… of a test class opens Create Run Configuration for it, or the configuration it has', async () => {
+  // docs/desktop-04090-modify-test-configuration.md
+  const commands = new Map(), sent = [], errors = [];
+  const vscode = {
+    workspace: { isTrusted: true },
+    Uri: { file: target => ({ scheme: 'file', fsPath: target, toString: () => uri(target) }), parse: text => ({ scheme: 'file', fsPath: require('node:url').fileURLToPath(text) }) },
+    window: { showErrorMessage: message => errors.push(message) },
+    commands: { registerCommand: (id, action) => { commands.set(id, action); return { dispose() {} }; },
+      executeCommand: async (id, value) => { if (id === 'rocketbrain.desktop.projectFocus') return uri(file('demo', 'deep', 'DeepTest.java')); sent.push([id, value]); return true; } } };
+  let saved = [];
+  const testing = { snapshot: () => snapshot(), discover: async () => snapshot(), run: async () => ({}) };
+  const tools = registerProjectTests(vscode, { testing, configurations: () => saved, projects: () => [{ uri: uri(path.dirname(app)), name: 'work' }, { uri: uri(app), name: 'app' }] });
+  await new Promise(resolve => setImmediate(resolve));
+  sent.length = 0;
+  const modify = commands.get('rocketbrain.java.modifyProjectTests');
+  await modify({ resourceUri: { scheme: 'file', fsPath: file('demo', 'CalcTest.java') } });
+  assert.deepEqual(sent.at(-1), ['rocketbrain.desktop.runConfigurationsDialog',
+    { create: { type: 'junit', name: 'CalcTest', values: { projectUri: uri(app), module: 'app', testKind: 'class', className: 'demo.CalcTest' } } }]);
+  // The focused Project row stands in for a missing one.
+  await modify();
+  assert.equal(sent.at(-1)[1].create.values.className, 'demo.deep.DeepTest');
+  saved = [{ id: 'kept', type: 'junit', name: 'CalcTest', values: { testKind: 'class', className: 'demo.CalcTest' } }];
+  await modify({ resourceUri: { scheme: 'file', fsPath: file('demo', 'CalcTest.java') } });
+  assert.deepEqual(sent.at(-1), ['rocketbrain.desktop.runConfigurationsDialog', { selectedId: 'kept', modify: true }]);
+  // A folder is no test class.
+  const before = sent.length;
+  await modify({ resourceUri: { scheme: 'file', fsPath: file('demo') } });
+  assert.deepEqual([sent.length - before, errors], [0, ['Rocketbrain Java: Select a test class in the Project view.']]);
+  tools.dispose();
+});

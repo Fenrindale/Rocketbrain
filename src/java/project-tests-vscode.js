@@ -14,6 +14,9 @@ const PROJECT_FOCUS = 'rocketbrain.desktop.projectFocus';
 const RUN = 'rocketbrain.java.runProjectTests';
 const DEBUG = 'rocketbrain.java.debugProjectTests';
 const COVERAGE = 'rocketbrain.java.coverageProjectTests';
+// More Run/Debug > Modify Run Configuration… of a test class (docs/desktop-04090-modify-test-configuration.md).
+const MODIFY = 'rocketbrain.java.modifyProjectTests';
+const DIALOG = 'rocketbrain.desktop.runConfigurationsDialog';
 const MAX_ROWS = 20000;
 // The sources discovery reads (src/java/testing-vscode.js).
 const TEST_SOURCES = '**/src/test/**/*.java';
@@ -53,7 +56,7 @@ function testClasses(snapshot) {
     const packages = test.className.split('.').slice(0, -1);
     const root = sourceRoot(file, packages);
     if (!root) continue;
-    result.push({ file, root, packages, project, nativeId: test.nativeId, name: path.basename(file, path.extname(file)) });
+    result.push({ file, root, packages, project, nativeId: test.nativeId, className: test.className, name: path.basename(file, path.extname(file)) });
   }
   return result;
 }
@@ -95,7 +98,7 @@ function projectTestRows(snapshot, toUri, sources = []) {
   return rows;
 }
 
-function registerProjectTests(vscode, { testing }) {
+function registerProjectTests(vscode, { testing, configurations = () => [], projects = () => [] }) {
   let disposed = false, sent = '', timer;
   const sources = new Map(), changed = new Set();
   const toUri = target => vscode.Uri.file(target).toString();
@@ -141,11 +144,35 @@ function registerProjectTests(vscode, { testing }) {
     if (!found) throw Error('No discovered Java tests are under the selected Project item.');
     return testing.run({ ...options, includeIds: found.classes.map(entry => entry.nativeId), name: found.run });
   };
+  // IntelliJ IDEA 2026.3 opened "Create Run Configuration: 'CalcTest'" for a test class without a configuration and made nothing on
+  // Cancel; one that has a configuration opens it as the main classes do.
+  const modify = async item => {
+    if (disposed || !vscode.workspace.isTrusted) return;
+    const target = await targetOf(item);
+    let snapshot = testing.snapshot();
+    if (snapshot.state === 'stale') snapshot = await testing.discover();
+    // A class read from its source before the first discovery is known by its package and name.
+    const classes = [...testClasses(snapshot), ...[...sources.values()].map(item => ({ ...item, className: [...item.packages, item.name].join('.') }))];
+    const own = classes.find(item => same(item.file, target));
+    if (!own) throw Error('Select a test class in the Project view.');
+    const type = own.project.framework === 'testng' ? 'testng' : 'junit';
+    // The module is the Java project that holds the file, as for a main class (src/java/context-launch-vscode.js).
+    const home = (projects() || []).filter(item => { try { return within(fileURLToPath(item.uri), target); } catch { return false; } })
+      .sort((a, b) => b.uri.length - a.uri.length)[0];
+    const saved = (configurations() || []).find(row => row?.type === type && row.values?.testKind === 'class' && row.values.className === own.className);
+    if (saved) return vscode.commands.executeCommand(DIALOG, { selectedId: saved.id, modify: true });
+    const values = { projectUri: home?.uri ?? toUri(own.project.workspace || own.root), ...(home?.name && { module: home.name }), testKind: 'class', className: own.className };
+    return vscode.commands.executeCommand(DIALOG, { create: { type, name: own.name, values } });
+  };
   const commands = [[RUN, {}], [DEBUG, { debug: true }], [COVERAGE, { coverage: true }]].map(([id, options]) =>
     vscode.commands.registerCommand(id, async item => {
       try { return await run(options)(item); }
       catch (error) { if (!disposed) void vscode.window.showErrorMessage('Rocketbrain Java: ' + error.message); }
     }));
+  commands.push(vscode.commands.registerCommand(MODIFY, async item => {
+    try { return await modify(item); }
+    catch (error) { if (!disposed) void vscode.window.showErrorMessage('Rocketbrain Java: ' + error.message); }
+  }));
   const listening = testing.onDidDiscover?.(publish);
   const trust = vscode.workspace.onDidGrantWorkspaceTrust?.(() => { publish(testing.snapshot()); void scan().catch(() => {}); });
   const watcher = vscode.workspace.createFileSystemWatcher?.(TEST_SOURCES);
@@ -158,4 +185,4 @@ function registerProjectTests(vscode, { testing }) {
   } };
 }
 
-module.exports = { PROJECT_TESTS, PROJECT_FOCUS, RUN, DEBUG, COVERAGE, sourceTestClass, testClasses, rowTests, projectTestRows, registerProjectTests };
+module.exports = { PROJECT_TESTS, PROJECT_FOCUS, RUN, DEBUG, COVERAGE, MODIFY, sourceTestClass, testClasses, rowTests, projectTestRows, registerProjectTests };

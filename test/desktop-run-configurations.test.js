@@ -345,6 +345,30 @@ test('Modify Run Configuration… opens the form alone and names the configurati
   assert.deepEqual([await calls('run'), await calls('apply')], [[], []]);
 });
 
+test('Modify Run Configuration… of a test class without a configuration: Create Run Configuration, made only by OK', { skip }, async t => {
+  // As IntelliJ IDEA 2026.3 did for a test class: "Create Run Configuration: 'CalcTest'", the JUnit form alone, nothing made on Cancel
+  // (docs/desktop-04090-modify-test-configuration.md).
+  const create = { type: 'junit', name: 'TillTest', values: { projectUri: project, testKind: 'class', className: 'shop.TillTest' } };
+  const first = await open(t, { options: { create } });
+  assert.equal(await first.page.locator('.rb-runc-title').innerText(), "Create Run Configuration: 'TillTest'");
+  assert.equal(await first.dialog.getAttribute('aria-label'), "Create Run Configuration: 'TillTest'");
+  assert.equal(await first.page.locator('.rb-runc-left').isHidden(), true);
+  assert.deepEqual(await first.page.locator('.rb-runc-footer > button:not(.rb-ps-help)').allInnerTexts(), ['OK', 'Cancel', 'Apply']);
+  assert.equal(await first.page.evaluate(() => document.activeElement?.getAttribute('aria-label')), 'Name');
+  assert.equal(await first.field('Name').inputValue(), 'TillTest');
+  await first.page.locator('.rb-runc-footer').getByRole('button', { name: 'Cancel', exact: true }).click();
+  await first.page.waitForFunction(() => !document.querySelector('.rb-runc'));
+  assert.deepEqual(await first.calls('apply'), []);
+
+  const second = await open(t, { options: { create } });
+  await second.page.locator('.rb-runc-footer').getByRole('button', { name: 'OK', exact: true }).click();
+  await second.page.waitForFunction(() => !document.querySelector('.rb-runc'));
+  const [[, applied]] = await second.calls('apply');
+  const made = applied.rows.find(row => row.type === 'junit');
+  assert.deepEqual([made.name, made.id, made.values.testKind, made.values.className, made.values.projectUri, made.values.vmArgs], ['TillTest', undefined, 'class', 'shop.TillTest', project, '-ea']);
+  assert.deepEqual([applied.rows.length, applied.selected], [1, 'new:create']);
+});
+
 test('Code Coverage: the tables of names, and the way to start that was used last', { skip }, async t => {
   const { page, calls, tree, node, option, popup, choose, button } = await open(t, { change: data => { data.covers = true; data.modes = { kilo: 'coverage' }; data.configurations[2].values.coverageInclude = [{ name: 'demo.*', enabled: true }]; return data; } });
   const section = page.locator('.rb-runc-coverage-section'), tables = section.locator('.rb-runc-coverage'), run = page.locator('.rb-runc').getByRole('button', { name: /^(Run|Cover)$/ });

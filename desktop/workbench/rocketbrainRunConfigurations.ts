@@ -32,7 +32,9 @@ export interface RunConfigurationStep { kind: string; id?: string; url?: string;
 // `database`: the Add list of DataGrip, as the Database mode shows it.
 /** newProjects shows the templates of File > New Projects Setup alone. edit shows the form of one configuration alone, and copy a new one like it.
  * modify is edit as More Run/Debug > Modify Run Configuration… opens it: the title names the configuration. */
-export interface RunConfigurationsOptions { selectedId?: string; edit?: boolean; modify?: boolean; copy?: boolean; run?: boolean; debug?: boolean; coverage?: boolean; database?: boolean; newProjects?: boolean }
+// create: a configuration that is made only by OK, in "Create Run Configuration" (docs/desktop-04090-modify-test-configuration.md).
+export interface RunConfigurationsOptions { selectedId?: string; edit?: boolean; modify?: boolean; copy?: boolean; run?: boolean; debug?: boolean; coverage?: boolean; database?: boolean; newProjects?: boolean;
+	create?: { type: string; name: string; values: RunConfigurationValues } }
 
 const runcCommands = { open: 'rocketbrain.java.runConfigDialog.open', action: 'rocketbrain.java.runConfigDialog.action' };
 
@@ -387,6 +389,10 @@ export async function openRunConfigurationsDialog(host: RunConfigurationsHost, a
 
 	let templates: Record<string, RunConfigurationValues> = structuredClone(model.templates ?? {});
 	let drafts = model.configurations.map(row => runcDraft(row));
+	// Modify Run Configuration… of a test class without a configuration: a new one from the template of its kind, made only by OK.
+	const asked = options.create, creating = asked && typeof asked.name === 'string' && asked.name.trim() && asked.name.length <= 200 && Object.hasOwn(templates, asked.type) && asked.values && typeof asked.values === 'object'
+		? runcDraft({ id: '', type: asked.type, name: asked.name, values: { ...structuredClone(templates[asked.type]), ...structuredClone(asked.values) } }, 'new:create') : undefined;
+	if (creating) { creating.changed = true; drafts.push(creating); }
 	let removed: string[] = [], orderChanged = false, problems: Record<string, string> = {}, failure = '', busy = false, closed = false, made = 0;
 	let selected = '', checkTimer: number | undefined, closeOptions: (() => void) | undefined;
 	// The row chosen in each list of a form and the tab of each older form, by configuration; the Alt shortcuts of the form in front.
@@ -404,8 +410,8 @@ export async function openRunConfigurationsDialog(host: RunConfigurationsHost, a
 
 	// "Show this page" opens the form of the configuration alone, without the tree, before it runs.
 	// Modify Run Configuration… names the configuration in the title, as IntelliJ IDEA and DataGrip 2026.3 do (docs/desktop-03500-run-current-sql-file.md).
-	const alone = options.run === true || options.edit === true || options.modify === true, named = options.modify === true && !options.run && model.configurations.find(row => row.id === options.selectedId)?.name;
-	const title = named ? `Edit Run Configuration: '${named}'` : alone ? 'Edit Configuration' : 'Run/Debug Configurations';
+	const alone = options.run === true || options.edit === true || options.modify === true || !!creating, named = options.modify === true && !options.run && model.configurations.find(row => row.id === options.selectedId)?.name;
+	const title = creating ? `Create Run Configuration: '${creating.name}'` : named ? `Edit Run Configuration: '${named}'` : alone ? 'Edit Configuration' : 'Run/Debug Configurations';
 	const backdrop = el('div', 'rb-dialog-backdrop rb-runc-backdrop'), dialog = el('div', alone ? 'rb-ps-dialog rb-runc rb-runc-edit' : 'rb-ps-dialog rb-runc');
 	dialog.setAttribute('role', 'dialog'); dialog.setAttribute('aria-modal', 'true'); dialog.setAttribute('aria-label', title);
 	const body = el('div', 'rb-runc-body'), left = el('div', 'rb-runc-left'), tools = el('div', 'rb-runc-tools'), tree = el('div', 'rb-runc-tree'), page = el('div', 'rb-runc-page');
@@ -1503,7 +1509,7 @@ export async function openRunConfigurationsDialog(host: RunConfigurationsHost, a
 
 	if (options.newProjects) { await openTemplates(true); closed = true; view.removeEventListener('blur', blur); void call('close').catch(() => undefined); return; }
 	// The configuration asked for, or the one chosen in the run widget, is selected and its kind is open.
-	const first = drafts.find(draft => draft.id === (options.selectedId ?? model.selectedId)) ?? drafts[0];
+	const first = creating ?? drafts.find(draft => draft.id === (options.selectedId ?? model.selectedId)) ?? drafts[0];
 	if (first) { open(first); selected = first.key; } else selected = '';
 	host.root.append(backdrop);
 	host.closeDialog = finish;
