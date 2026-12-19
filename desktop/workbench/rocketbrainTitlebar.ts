@@ -60,7 +60,7 @@ import { createFileEncodingsPage, type EncodingScope } from './rocketbrainFileEn
 import { createSqlConsoleToolbar } from './rocketbrainSqlConsoleToolbar.js';
 import { createConnectionTestFeedback } from './rocketbrainConnectionTestFeedback.js';
 import { installCompactMainMenu, createMainMenuSpec, mainMenuSpecUnavailablePrefix, desktopCommandAvailable,
-	datagripMainMenuSpec, intellijMainMenuSpec, desktopExcludedSubmenus, mainMenuEditorKeys, arrangeAddBreakpointRows, nameCoverageRows, nameMainMenuRunRows, nameMigrationRows, nameProfilingRow, nameProjectTestRows, nameProjectBuildRows, nameZoomRow, nameColorRows, nameMoveRows } from './rocketbrainTitlebarMenu.js';
+	datagripMainMenuSpec, intellijMainMenuSpec, desktopExcludedSubmenus, mainMenuEditorKeys, arrangeAddBreakpointRows, nameCoverageRows, nameMainMenuRunRows, nameMigrationRows, nameProfilingRow, nameProjectTestRows, nameProjectMainRows, nameProjectBuildRows, nameZoomRow, nameColorRows, nameMoveRows } from './rocketbrainTitlebarMenu.js';
 import type { MainMenuSpecItem, MainMenuSpecMode } from './rocketbrainTitlebarMenu.js';
 import { createFirstRunFrame, mountFirstRun } from './rocketbrainFirstRunFocus.js';
 import { openDatabaseFiles, openProblemsSpeedSearch, removeFilesHeader, showProblems, updateFilesHeader, updateProblemsHeader, updateTerminalHeader, updateTodoHeader } from './rocketbrainFilesHeader.js';
@@ -774,9 +774,14 @@ CommandsRegistry.registerCommand('rocketbrain.desktop.statusBarWidget.none', () 
 // tests with the name of their rows; the row the menu or Ctrl+Shift+F10 is on picks the name. The tree moves its focus
 // to a row before it builds the row's menu, so the name and the condition are current when the menu reads them.
 const projectTests: { rows: Map<string, string>; focus?: string; tree?: ITreeView; key?: IContextKey<boolean> } = { rows: new Map() };
+// The same for a Java file with a main class: Run '<configuration>' or Run '<class>.main()' (src/java/project-mains-vscode.js,
+// docs/desktop-04040-project-main-rows.md).
+const projectMains: { rows: Map<string, string>; key?: IContextKey<boolean> } = { rows: new Map() };
 const projectTestKey = (uri: string): string => isWindows ? uri.toLowerCase() : uri;
 const projectTestName = (): string | undefined => projectTests.focus === undefined ? undefined : projectTests.rows.get(projectTestKey(projectTests.focus));
 nameProjectTestRows(projectTestName);
+const projectMainName = (): string | undefined => projectTests.focus === undefined ? undefined : projectMains.rows.get(projectTestKey(projectTests.focus));
+nameProjectMainRows(projectMainName);
 // Build Module, Rebuild Module and Rebuild in the Project view name the module whose folder the menu is opened on, or the package of
 // a folder in a root of it ('<default>' for the root itself). The extension sends the module folders and the roots
 // (src/java/project-build-rows-vscode.js, docs/desktop-03920-build-rows.md).
@@ -799,20 +804,30 @@ nameProjectBuildRows(() => {
 });
 const watchProjectTests = (contextKeys: IContextKeyService): void => {
 	projectTests.key ??= contextKeys.createKey('rocketbrain.project.tests', false);
+	projectMains.key ??= contextKeys.createKey('rocketbrain.project.main', false);
 	const tree = (Registry.as<IViewsRegistry>('workbench.registry.view').getView('rocketbrain.project') as ITreeViewDescriptor | null)?.treeView;
 	if (tree && tree !== projectTests.tree) {
 		projectTests.tree = tree;
 		tree.onDidChangeSelectionAndFocus(({ focus }) => {
 			projectTests.focus = focus?.resourceUri ? URI.revive(focus.resourceUri).toString() : undefined;
 			projectTests.key?.set(projectTestName() !== undefined);
+			projectMains.key?.set(projectMainName() !== undefined);
 		});
 	}
 	projectTests.key.set(projectTestName() !== undefined);
+	projectMains.key.set(projectMainName() !== undefined);
 };
 CommandsRegistry.registerCommand('rocketbrain.desktop.projectTests', (accessor, value?: { rows?: unknown }) => {
 	const rows = (Array.isArray(value?.rows) ? value.rows : []).filter((row): row is [string, string] =>
 		Array.isArray(row) && typeof row[0] === 'string' && typeof row[1] === 'string' && row[1].length <= 512).slice(0, 20000);
 	projectTests.rows = new Map(rows.map(([uri, name]) => [projectTestKey(uri), name]));
+	watchProjectTests(accessor.get(IContextKeyService));
+	return true;
+});
+CommandsRegistry.registerCommand('rocketbrain.desktop.projectMains', (accessor, value?: { rows?: unknown }) => {
+	const rows = (Array.isArray(value?.rows) ? value.rows : []).filter((row): row is [string, string] =>
+		Array.isArray(row) && typeof row[0] === 'string' && typeof row[1] === 'string' && row[1].length <= 512).slice(0, 20000);
+	projectMains.rows = new Map(rows.map(([uri, name]) => [projectTestKey(uri), name]));
 	watchProjectTests(accessor.get(IContextKeyService));
 	return true;
 });

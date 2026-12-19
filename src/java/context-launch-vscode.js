@@ -14,6 +14,12 @@ const RUN_TEST_CONTEXT = 'rocketbrain.java.runTestAtContext';
 const COVERAGE_CONTEXT = 'rocketbrain.java.coverContextConfiguration';
 // More Run/Debug > Modify Run Configuration… of the editor: the configuration Run Current File would use, in Edit Run Configuration.
 const MODIFY_CONTEXT = 'rocketbrain.java.modifyContextConfiguration';
+// The run rows of a Java file with a main method in the Project view menu (docs/desktop-04040-project-main-rows.md).
+const RUN_ROW = 'rocketbrain.java.runRowMain';
+const DEBUG_ROW = 'rocketbrain.java.debugRowMain';
+const COVERAGE_ROW = 'rocketbrain.java.coverRowMain';
+const MODIFY_ROW = 'rocketbrain.java.modifyRowMain';
+const PROJECT_FOCUS = 'rocketbrain.desktop.projectFocus';
 const DIALOG = 'rocketbrain.desktop.runConfigurationsDialog';
 const GUTTER_LAUNCH = 'rocketbrain.java.gutterLaunch';
 const GUTTER_TARGETS = 'rocketbrain.desktop.javaGutterTargets';
@@ -158,6 +164,69 @@ function registerJavaContextLaunch(vscode,{java,testing,getMode = ()=>'intellij'
     return vscode.debug.startDebugging(folder,configuration,{noDebug:!debug});
   }
 
+  // What runs a main class of a file: the first saved configuration of that class, else the one made by running it from
+  // its source (temporary). mode 'modify' opens that configuration instead.
+  function mainLauncher(folder,uri,main,mode) {
+    const debug=mode === true,covered=mode === 'coverage',editing=mode === 'modify';
+    const name=main.mainClass.split(/[.$/]/u).at(-1);
+    // Of several configurations for this class the first one runs.
+    const [saved] = java.workbench.listRunConfigurations().filter(configuration=>{
+      if (configuration.mainClass !== main.mainClass || configuration.projectName !== main.projectName) return false;
+      try { return localPath(fileURLToPath(configuration.projectUri),uri.fsPath); }
+      catch { return false; }
+    }).sort((a,b)=>String(a.name).localeCompare(String(b.name)));
+    if (saved && editing) return ()=>vscode.commands.executeCommand(DIALOG,{selectedId:saved.id,modify:true});
+    if (saved) return async()=>{
+      await selection?.used(saved.id);
+      return runs ? runs.runner.run(saved.id,{debug,coverage:covered}) : java.workbench.start({configurationId:saved.id,debug});
+    };
+    return async()=>{
+      if (editing && !temporaryConfigurations) return;
+      if (!temporaryConfigurations) return startSource(folder,{name,mainClass:main.mainClass,projectName:main.projectName},mode);
+      const projects=java.workbench.getSnapshot?.().projects || [];
+      const project=projects.filter(item=>{
+        try { const root=fileURLToPath(item.uri); return root===uri.fsPath || localPath(root,uri.fsPath); }
+        catch { return false; }
+      }).sort((a,b)=>b.uri.length-a.uri.length)[0];
+      const made=temporaryConfigurations.record({projectUri:project?.uri || folder.uri.toString(),
+        name,mainClass:main.mainClass,projectName:main.projectName || ''});
+      // Modify with Cancel left the chosen configuration of IntelliJ IDEA as it was (docs/desktop-03500-run-current-sql-file.md).
+      if (editing) return vscode.commands.executeCommand(DIALOG,{selectedId:made.id,modify:true});
+      await selection?.used(made.id);
+      // One that was changed in the dialog runs with its fields.
+      if (made.values && runs) return runs.runner.run(made.id,{debug,coverage:covered});
+      runs?.runner.started?.(made.id,mode);
+      return startSource(folder,made,mode);
+    };
+  }
+
+  // A file of the Project view: the main class that carries the file's name, else the first one the Java engine finds in it. The
+  // row, or Ctrl+Shift+F10 on the row in focus, runs it as the editor's Run does, without opening the file.
+  async function rowMain(mode,item) {
+    if (disposed || selecting || getMode() !== 'intellij' || !vscode.workspace.isTrusted) return;
+    const uri = item?.resourceUri ?? await Promise.resolve(vscode.commands.executeCommand(PROJECT_FOCUS)).then(value=>typeof value === 'string' ? vscode.Uri.parse(value) : undefined,()=>undefined);
+    if (!uri || !localUri(uri) || !/\.java$/iu.test(uri.fsPath)) throw Error('Select a Java file with a main method in the Project view.');
+    const folder = vscode.workspace.getWorkspaceFolder(uri);
+    if (!folder) throw Error('Select a Java file of the project.');
+    if (mode !== 'modify') await vscode.workspace.saveAll?.(false);
+    selecting = true;
+    try {
+      const start = await vscode.window.withProgress({title:'Find Java Run Target',location:vscode.ProgressLocation.Notification,cancellable:true},async (_progress,cancellation)=>{
+        await java.start();
+        if (cancellation.isCancellationRequested || disposed) return;
+        const source = (await vscode.workspace.openTextDocument(uri)).getText();
+        const own = source.length <= MAX_SOURCE ? fileClass(source,uri.fsPath).mainClass : undefined;
+        const mains = await requestLocations(vscode,token=>java.requestWorkspaceCommand('vscode.java.resolveMainMethod',[uri.toString()],token),cancellation);
+        if (cancellation.isCancellationRequested || disposed) return;
+        const found = (Array.isArray(mains) ? mains : []).filter(main=>typeof main?.mainClass === 'string' && JAVA_TYPE.test(main.mainClass));
+        const main = found.find(item=>item.mainClass === own) ?? found[0];
+        if (!main) throw Error('The Java engine found no main method in this file.');
+        return mainLauncher(folder,uri,main,mode);
+      });
+      if (start && !disposed) return await start();
+    } finally { selecting = false; }
+  }
+
   // whole: the file in the editor runs, wherever the caret is, and no configuration is made or chosen.
   // mode 'modify' opens the configuration instead of running it: nothing is saved, run or chosen in the run widget.
   async function context(mode,target,{testOnly=false,whole=false}={}) {
@@ -247,35 +316,7 @@ function registerJavaContextLaunch(vscode,{java,testing,getMode = ()=>'intellij'
           if (!main || !unchanged()) return;
           const name=main.mainClass.split(/[.$/]/u).at(-1);
           if (whole) return ()=>startSource(folder,{name,mainClass:main.mainClass,projectName:main.projectName},mode);
-          // Of several configurations for this class the first one runs.
-          const [saved] = java.workbench.listRunConfigurations().filter(configuration=>{
-            if (configuration.mainClass !== main.mainClass || configuration.projectName !== main.projectName) return false;
-            try { return localPath(fileURLToPath(configuration.projectUri),uri.fsPath); }
-            catch { return false; }
-          }).sort((a,b)=>String(a.name).localeCompare(String(b.name)));
-          if (saved && editing) return ()=>vscode.commands.executeCommand(DIALOG,{selectedId:saved.id,modify:true});
-          if (saved) return async()=>{
-            await selection?.used(saved.id);
-            return runs ? runs.runner.run(saved.id,{debug,coverage:covered}) : java.workbench.start({configurationId:saved.id,debug});
-          };
-          return async()=>{
-            if (editing && !temporaryConfigurations) return;
-            if (!temporaryConfigurations) return startSource(folder,{name,mainClass:main.mainClass,projectName:main.projectName},mode);
-            const projects=java.workbench.getSnapshot?.().projects || [];
-            const project=projects.filter(item=>{
-              try { const root=fileURLToPath(item.uri); return root===uri.fsPath || localPath(root,uri.fsPath); }
-              catch { return false; }
-            }).sort((a,b)=>b.uri.length-a.uri.length)[0];
-            const made=temporaryConfigurations.record({projectUri:project?.uri || folder.uri.toString(),
-              name,mainClass:main.mainClass,projectName:main.projectName || ''});
-            // Modify with Cancel left the chosen configuration of IntelliJ IDEA as it was (docs/desktop-03500-run-current-sql-file.md).
-            if (editing) return vscode.commands.executeCommand(DIALOG,{selectedId:made.id,modify:true});
-            await selection?.used(made.id);
-            // One that was changed in the dialog runs with its fields.
-            if (made.values && runs) return runs.runner.run(made.id,{debug,coverage:covered});
-            runs?.runner.started?.(made.id,mode);
-            return startSource(folder,made,mode);
-          };
+          return mainLauncher(folder,uri,main,mode);
         });
       if (start && isCurrent()) return await start();
     } finally { selecting = false; }
@@ -286,6 +327,10 @@ function registerJavaContextLaunch(vscode,{java,testing,getMode = ()=>'intellij'
     try { return await context(debug,contextTarget(target),{testOnly}); }
     catch (error) { if (!disposed) void vscode.window.showErrorMessage('Rocketbrain Java: '+error.message); }
   }));
+  commands.push(...[[RUN_ROW,false],[DEBUG_ROW,true],[MODIFY_ROW,'modify'],...(coverage() ? [[COVERAGE_ROW,'coverage']] : [])].map(([id,mode])=>vscode.commands.registerCommand(id,async item=>{
+    try { return await rowMain(mode,item); }
+    catch (error) { if (!disposed) void vscode.window.showErrorMessage('Rocketbrain Java: '+error.message); }
+  })));
   let gutterEditor, gutterRevision = Date.now() * 1024, gutterTimer, gutterCancellation, gutterTargets = new Map();
   const gutterSubscriptions=[];
   // How the tests of a file ended last, as the arrow of a test shows it. One that failed marks its class, too.
@@ -477,5 +522,5 @@ function registerJavaContextLaunch(vscode,{java,testing,getMode = ()=>'intellij'
   }};
 }
 
-module.exports = {RUN_CONTEXT,DEBUG_CONTEXT,COVERAGE_CONTEXT,RUN_TEST_CONTEXT,MODIFY_CONTEXT,GUTTER_LAUNCH,GUTTER_TARGETS,
+module.exports = {RUN_CONTEXT,DEBUG_CONTEXT,COVERAGE_CONTEXT,RUN_TEST_CONTEXT,MODIFY_CONTEXT,RUN_ROW,DEBUG_ROW,COVERAGE_ROW,MODIFY_ROW,GUTTER_LAUNCH,GUTTER_TARGETS,
   annotatedTests,fileClass,mainAtCursor,mainCodeLensOffsets,sourceScopes,testsAtCursor,registerJavaContextLaunch};

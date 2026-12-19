@@ -85,10 +85,15 @@ function registerIndependentJavaTools(context, vscode, { java, desktop, backgrou
       { java, testing, getMode, temporaryConfigurations: temporaryRuns, selection: runSelection, runs, coverage: () => coverage }));
   runWidget = runs && register('Java run widget', () => require('./run-widget-vscode')
     .registerRunWidget(vscode, { ...runs, workbench: java.workbench, selection: runSelection, launch: () => contextLaunch, getMode }));
+  // The Project view names the run rows of a file with a main class (docs/desktop-04040-project-main-rows.md).
+  const projectMains = desktop && runs?.store && register('Java Project view mains', () => require('./project-mains-vscode')
+    .registerProjectMains(vscode, { configurations: () => runs.store.list().filter(row => row.type === 'application')
+      .map(row => ({ name: row.name, mainClass: row.values?.mainClass, temporary: row.temporary === true })),
+      onDidChangeConfigurations: listener => runs.store.onDidChange(listener) }));
 
   const tools = { debugWindow, coverage, temporaryRuns, runSelection, runs, runWidget, fx, inspections, sourceAnalysis,
     jvmDiagnostics, navigation, editing, utilities, springRegistration,
-    springProjects, testing, testRunner, projectTests, contextLaunch };
+    springProjects, testing, testRunner, projectTests, projectMains, contextLaunch };
   registrations.set(context, tools);
   if (failures.length) {
     try {

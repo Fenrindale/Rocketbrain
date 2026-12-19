@@ -525,6 +525,8 @@ const newBindings = [
   ['ctrl+shift+f10', 'rocketbrain.java.runContextConfiguration', javaContextLaunch],
   // On a Project view row that holds tests, as its Run row shows.
   ['ctrl+shift+f10', 'rocketbrain.java.runProjectTests', javaWorkspace + ' && focusedView == rocketbrain.project && rocketbrain.project.tests'],
+  // On a Project view row of a Java file with a main class (docs/desktop-04040-project-main-rows.md).
+  ['ctrl+shift+f10', 'rocketbrain.java.runRowMain', javaWorkspace + ' && focusedView == rocketbrain.project && rocketbrain.project.main && !rocketbrain.project.tests'],
   ['shift+f10', 'rocketbrain.desktop.runSelected', javaLaunch],
   ['shift+f10', 'rocketbrain.sql.runContextConfiguration', databaseWorkspace + ' && !inDebugMode && !rocketbrain.profileConsole && editorLangId == sql && ' + editorInput],
   // Run Current File of a SQL file, from its editor or its Files row, as the menus of DataGrip 2026.3 show the key.
