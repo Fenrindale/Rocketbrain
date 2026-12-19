@@ -1,5 +1,6 @@
 # 기능별 현재 상태
 
+- **Desktop 0.400.0 Repair IDE on File**: IntelliJ IDEA 모드 Project 창의 파일과 폴더 메뉴에서 Repair IDE on File이 바로 첫 복구 단계를 하고 Everything Works Now와 Rescan Project Indexes를 고르게 한다. 자세한 내용은 [docs/desktop-04000-repair-file.md](desktop-04000-repair-file.md)를 본다.
 - **Desktop 0.399.0 Find Usages in the Project view menu**: IntelliJ IDEA 모드 Project 창에서 Java 파일의 Find Usages는 그 클래스, 패키지 폴더의 Find Usages는 그 패키지의 사용처를 Find 창에 보인다. 설치본에서 Java 파일의 Find Usages는 Find 창에 사용처를 보였다. 패키지에서 아무것도 못 찾은 것은 0.400.0에서 고쳤다. 자세한 내용은 [docs/desktop-03990-find-usages-row.md](desktop-03990-find-usages-row.md)를 본다.
 - **Desktop 0.398.0 Override File Type**: Project 창 파일 메뉴와 편집기 탭 메뉴의 Override File Type이 "Choose File Type" 목록에서 고른 형식으로 그 파일을 열게 하고, 그 자리의 줄은 Revert File Type Override로 바뀐다. 설치본에서 Project 창과 탭 메뉴로 형식을 바꾸고 되돌렸다. 목록의 이름 문제는 0.399.0에서 고쳤다. 자세한 내용은 [docs/desktop-03980-override-file-type.md](desktop-03980-override-file-type.md)를 본다.
 - **Desktop 0.397.0 Mark Directory As 나머지 줄**: IntelliJ IDEA 모듈 파일이 있는 Java 모듈에서 Mark Directory As의 Test Sources Root, Resources Root, Test Resources Root, Generated Sources Root, Excluded, Not Excluded, Unmark as … Root가 켜지고, 누르면 원본이 쓰던 모양대로 모듈 파일을 고친다. 설치본에서 줄마다 원본과 같은 줄을 같은 자리에 적었고, 되돌리면 모듈 파일이 처음 바이트로 돌아왔다. JAR 파일 하나의 Add as Library…도 고쳐졌다. 자세한 내용은 [docs/desktop-03970-mark-directory-kinds.md](desktop-03970-mark-directory-kinds.md)를 본다.
