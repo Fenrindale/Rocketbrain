@@ -31,4 +31,11 @@ IntelliJ IDEA 2026.3의 격리 프로젝트 ps-observe에서 Project 창의 src�
 
 ## 설치본 결과
 
-설치본 확인 전.
+Windows 설치본 0.393.0(커밋 e6f0aacc)을 프로필 s160으로 띄워 _local/qa-0393/ps에서 확인했다.
+
+- 모듈 파일만 있는 시험용 프로젝트 _local/qa-0393/ps를 새로 만들어 띄웠다. 모듈 파일 ps-tests.iml에서 src는 소스 루트, test는 테스트 소스 루트, res는 리소스 루트, tres는 테스트 리소스 루트, made는 제외 폴더이고, 출력은 프로젝트 것(out)을 쓰고 제외한다.
+- 모듈 폴더 ps에서 F4를 누르자 Project Structure가 Modules의 ps-tests에서 열렸다. Name 칸은 ps-tests였다.
+- Sources 탭 오른쪽에 Source Folders src, Test Source Folders test, Resource Folders res, Test Resource Folders tres, Excluded Folders made가 이 순서로 있었다. 출력 폴더 out은 없었다.
+- 줄 단추의 도움말은 Unmark Source, Unmark Tests, Unmark Resource, Unmark Test Resource, 연필은 Edit properties였다.
+- Cancel로 닫았고 모듈 파일은 그대로였다.
+- 주 메뉴의 켜진 행은 Java 422개(꺼짐 104), Database 255개(꺼짐 64)다. 두 모드를 합친 켜진 행은 673개로, 원본 메뉴 행 841개의 80.0%다.
