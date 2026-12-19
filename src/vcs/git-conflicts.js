@@ -53,10 +53,29 @@ async function mergedName(git, root) {
 async function mergeState(git, root) {
   const files = [...new Set(unmergedOf(await read(git, root, ['ls-files', '-u', '-z'])).map(entry => entry.path))];
   const head = (await read(git, root, ['rev-parse', '-q', '--verify', 'MERGE_HEAD']).catch(() => '')).trim();
-  if (!head) return { conflicts: files, message: null };
+  // A rebase stopped at a conflict leaves the message of the commit it was applying, with the files of the conflict, in MERGE_MSG too.
+  if (!head && !await rebasing(git, root)) return { conflicts: files, message: null };
   const file = (await read(git, root, ['rev-parse', '--git-path', 'MERGE_MSG'])).trim();
   const message = (await fs.readFile(path.resolve(root, file), 'utf8').catch(() => '')).replace(/\r\n/g, '\n').replace(/\s+$/, '');
   return { conflicts: files, message: message || null };
+}
+
+async function rebasing(git, root) {
+  for (const name of ['rebase-merge', 'rebase-apply']) {
+    const folder = (await read(git, root, ['rev-parse', '--git-path', name])).trim();
+    if (await fs.access(path.resolve(root, folder)).then(() => true, () => false)) return true;
+  }
+  return false;
+}
+
+// The branch a rebase works on, without refs/heads/; HEAD when the rebase started from a detached HEAD, null when no rebase runs.
+async function rebaseBranch(git, root) {
+  for (const name of ['rebase-merge', 'rebase-apply']) {
+    const file = (await read(git, root, ['rev-parse', '--git-path', name + '/head-name'])).trim();
+    const text = (await fs.readFile(path.resolve(root, file), 'utf8').catch(() => null))?.trim();
+    if (text) return text.startsWith('refs/heads/') ? text.slice('refs/heads/'.length) : 'HEAD';
+  }
+  return await rebasing(git, root) ? 'HEAD' : null;
 }
 
 async function unmergedFile(git, root, file) {
@@ -140,4 +159,4 @@ async function resolveSimpleConflicts(git, root, { paths } = {}) {
   return { resolved, left };
 }
 
-module.exports = { unmergedOf, conflictFiles, mergedName, mergeState, mergeVersions, acceptSide, saveMerge, writeMerge, resolveSimpleConflicts };
+module.exports = { unmergedOf, conflictFiles, mergedName, mergeState, rebaseBranch, mergeVersions, acceptSide, saveMerge, writeMerge, resolveSimpleConflicts };

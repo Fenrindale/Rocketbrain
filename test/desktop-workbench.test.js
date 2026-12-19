@@ -8666,7 +8666,7 @@ test('A Git project shows the Git menu recorded in IntelliJ IDEA and DataGrip, w
     const git = registry.getMenuItems('main').find(item => item.submenu?.id === 'RocketbrainGitMenu');
     assert.ok(git, `${mode} shows Git in a Git project`);
     const hosting = mode === 'intellij' ? ['GitLab >', 'GitHub >'] : [];
-    assert.deepEqual(rows('RocketbrainGitMenu'), ['Commit…', 'Push…', 'Update Project...', 'Pull…', 'Fetch (off)', '-', 'Merge…', 'Abort Merge', 'Rebase…', 'Resolve Conflicts…', '-',
+    assert.deepEqual(rows('RocketbrainGitMenu'), ['Commit…', 'Push…', 'Update Project...', 'Pull…', 'Fetch (off)', '-', 'Merge…', 'Abort Merge', 'Rebase…', 'Rebase >', 'Resolve Conflicts…', '-',
       'Branches…', 'New Branch…', 'New Tag…', 'Reset HEAD…', '-', 'New Worktree…', 'Worktrees…', '-',
       'Show Git Log', 'Patch >', 'Uncommitted Changes >', 'Current File >', '-', ...hosting, 'Manage Remotes…', 'Clone…', '-', 'VCS Operations Popup…']);
     const items = registry.getMenuItems('RocketbrainGitMenu'), row = text => items.find(item => title(item) === text);

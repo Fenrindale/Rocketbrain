@@ -1,0 +1,46 @@
+# Desktop 0.385.0: 리베이스가 멈춘 동안
+
+리베이스가 충돌에서 멈춘 동안의 제목 줄, Git 메뉴, 브랜치 팝업, Commit 창을 원본처럼 맞췄다.
+
+## 원본에서 본 것
+
+IntelliJ IDEA 2026.3의 격리 프로젝트 ps-observe에서 명령줄로 main을 long 위에 다시 쌓아(rebase) 첫 커밋에서 충돌로 멈추게 했다. 원본은 디스크에서 다시 읽게 하고 화면을 읽기만 했다. 원본의 행과 버튼은 누르지 않았다. 관찰 뒤 리베이스를 그만두게 하고 HEAD, git status, 파일 체크섬이 관찰 전과 같음을 확인했다.
+
+- 제목 줄의 브랜치 위젯은 경고 표시와 "Rebasing main"을 보였다. 그 뒤에 초록 >> 버튼과 빨간 × 버튼이 섰고, 풍선 도움말은 Continue Rebase와 Abort Rebase였다.
+- 충돌난 파일 위에는 합치기 때와 같은 띠("File has unresolved merge conflicts", Resolve conflicts…)가 섰다.
+- 주 메뉴 Git: Merge…가 꺼지고, Rebase… 자리에 하위 메뉴 Rebase(Abort Rebase, Continue Rebase, Skip Commit)가 서고, 그 아래 Resolve Conflicts…가 섰다. Abort Merge는 없었다.
+- 편집기 오른쪽 클릭 ▸ Git: Rollback… 다음에 Resolve Conflicts…가 구분선과 함께 서고, Merge…가 꺼지고, Rebase…가 하위 메뉴 Rebase로 바뀌었다.
+- 브랜치 팝업: Update Project…, Commit…, Push… 다음 묶음의 맨 앞에 Abort Rebase, Continue Rebase, Skip Commit이 서고 그 뒤에 New Branch…, New Worktree…, Checkout Tag or Revision…이 이어졌다.
+- 같은 방법으로 합치기를 멈추게 하고 본 브랜치 팝업에는 같은 자리에 Abort Merge 한 줄이 섰다.
+- Commit 창: Changes 아래 Merge Conflicts와 Resolve, 충돌난 파일이 서고, 메시지 칸에는 리베이스가 적용하던 커밋의 메시지와 "# Conflicts:" 줄이 들어 있었다.
+
+## 바뀐 것
+
+- Git 창의 확장이 리베이스 중인지와 리베이스하는 브랜치 이름을 상태 값으로 알린다. Git이 리베이스를 위해 남기는 head-name 파일에서 읽는다.
+- 제목 줄: 리베이스 중에는 위젯이 "Rebasing <브랜치>"와 경고 표시를 보이고, 그 뒤에 Continue Rebase와 Abort Rebase 버튼이 선다. 리베이스 중에는 HEAD가 브랜치를 떠나 있어도 위젯을 끄지 않는다.
+- 두 모드의 주 메뉴 Git과 Git 오른쪽 클릭 하위 메뉴 여덟 곳: 리베이스 중에는 Merge…가 꺼지고 Rebase… 대신 하위 메뉴 Rebase(Abort Rebase, Continue Rebase, Skip Commit)가 선다.
+- 브랜치 팝업: 리베이스 중에는 Abort Rebase, Continue Rebase, Skip Commit이, 합치는 동안에는 Abort Merge가 New Branch… 앞에 선다.
+- Commit 창: 리베이스가 멈춘 동안에도 Git이 남긴 메시지로 빈 메시지 칸을 채운다. 커밋은 합치기 때처럼 체크한 파일을 Git이 이미 넣어 둔 것과 함께 통째로 커밋하고, 합쳐지지 않은 파일이 있으면 거절한다.
+- Continue Rebase는 git rebase --continue, Skip Commit은 git rebase --skip, Abort Rebase는 git rebase --abort를 부른다.
+
+## 원본과 다른 점과 내가 정한 것
+
+- 원본의 Continue Rebase, Skip Commit, Abort Rebase는 누르지 않았다. 다시 멈추면 "Rebase stopped" 알림(Resolve…, Continue, Abort), 끝나면 "Rebase successful" 알림을 띄우는 것과 Abort Rebase 앞에 묻는 창을 여는 것은 내가 정했다. 묻는 창의 글도 내가 썼다.
+- 원본의 Commit 창에서 리베이스 중에 커밋하지 않았다. Git이 리베이스 중에는 파일 일부만 커밋하지 못하므로 합치기 때와 같이 통째로 커밋하게 했다.
+- 브랜치 팝업의 합치기 행은 이번에 처음 보았다. 합치기 상태의 다른 화면은 docs/desktop-03830-git-merge-state.md에 있다.
+- DataGrip과 Project 창, 폴더, Changes 창의 Git 메뉴는 리베이스 중에 보지 않았다. 같은 Git 메뉴 묶음이라 같은 행을 넣었다.
+- 원본 위젯의 "main" 옆 초록 화살표(아직 올리지 않은 커밋)는 이번 단위에서 다루지 않았다.
+
+## 시험
+
+- test/desktop-git-rebase-state.test.js:
+  - 리베이스 중 제목 줄의 "Rebasing main", 경고 표시, 두 버튼의 자리와 할 일. 브랜치를 떠난 HEAD에서도 위젯이 꺼지지 않는지.
+  - 두 모드의 주 메뉴 Git과 편집기 탭 Git 하위 메뉴의 리베이스 중 행, Rebase 하위 메뉴의 세 행과 할 일.
+  - 실제 저장소에서 멈춘 리베이스의 브랜치 이름, Commit 창 메시지, 합쳐지지 않은 파일이 있을 때의 커밋 거절, Skip Commit.
+  - 브라우저에서 브랜치 팝업의 리베이스 행, 충돌이 남은 채 Continue Rebase, Commit 창의 Merge Conflicts와 메시지, 손으로 푼 뒤 커밋과 Continue Rebase, 묻는 창을 거친 Abort Rebase.
+  - 합치는 동안 브랜치 팝업의 Abort Merge 행.
+- test/desktop-workbench.test.js: 주 메뉴 Git의 행 목록에 Rebase 하위 메뉴가 들어 있는지.
+
+## 설치본 결과
+
+설치본 확인 전.

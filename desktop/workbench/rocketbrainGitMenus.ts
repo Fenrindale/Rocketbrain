@@ -92,6 +92,14 @@ export function createGitActions(host: GitWindowHost, place: GitPlace) {
 		if (!await showGitConfirm(host, { title: 'Abort Merge', text: `Abort the merge into ${current()}? The changes of the merge are lost.`, ok: 'Abort', cancel: 'Cancel', mark: 'warning' })) return;
 		await abort();
 	};
+	// The Rebase submenu of the Git menu while a rebase runs (docs/desktop-03850-git-rebase-state.md). The originals' rows were not
+	// pressed: what they do, the question before Abort Rebase and the notifications are Rocketbrain's own.
+	const continueRebase = async () => { if (went(await act<GitStopped>('proceed', {}, 'Rebase failed'), 'Rebase stopped')) host.notify('info', 'Rebase successful'); };
+	const skipCommit = async () => { if (went(await act<GitStopped>('skip', {}, 'Rebase failed'), 'Rebase stopped')) host.notify('info', 'Rebase successful'); };
+	const abortRebase = async () => {
+		if (!await showGitConfirm(host, { title: 'Abort Rebase', text: 'Abort the rebase? The branch goes back to where it was before the rebase.', ok: 'Abort', cancel: 'Cancel', mark: 'warning' })) return;
+		await abort();
+	};
 
 	const checkout = async (kind: 'local' | 'remote' | 'tag' | 'commit', name: string) => {
 		const result = await act<{ name: string }>('checkout', { kind, name }, `Couldn't checkout ${kind === 'commit' ? gitShortId(name) : name}`);
@@ -378,7 +386,7 @@ export function createGitActions(host: GitWindowHost, place: GitPlace) {
 			diff: file => void ask('diff', { file, left: 'HEAD', local: true, title: file.path.split('/').at(-1) }).catch(error => host.notify('error', 'The file could not be compared', error.message)) });
 		if (choice) await act('rollback', choice, 'The changes could not be rolled back');
 	};
-	return { abort, abortMerge, conflicts, addFile, ignoreFile, currentRevision, rollbackDialog, checkout, cherryPick, commitMenu, copyRevision, current, deletable, fetch, fileDiff, fileMenu, local, newBranch, newTag, proceed, push, refMenu, refsMenu, remotes, remoteGroupMenu, remoteMenu, remove, rename, reword,
+	return { abort, abortMerge, continueRebase, skipCommit, abortRebase, conflicts, addFile, ignoreFile, currentRevision, rollbackDialog, checkout, cherryPick, commitMenu, copyRevision, current, deletable, fetch, fileDiff, fileMenu, local, newBranch, newTag, proceed, push, refMenu, refsMenu, remotes, remoteGroupMenu, remoteMenu, remove, rename, reword,
 		pullDialog, mergeDialog, rebaseDialog, resetHead, stashDialog, currentFileDiff,
 		take, updatable, update, updateProject, worktree, checkoutRevision: async () => {
 			const text = await showGitAsk(host, { title: 'Checkout', caption: 'Enter reference (branch, tag) name or commit hash:', width: 326 }); if (!text) return;

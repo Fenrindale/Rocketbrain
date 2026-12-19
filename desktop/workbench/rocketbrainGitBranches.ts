@@ -45,7 +45,11 @@ export async function showGitBranches(host: GitWindowHost, window: GitWindowHand
 		const repo = window.repo(); if (!repo) return; const query = search.value.trim(), attached = !!repo.refs.remotes.length;
 		const row = (text: string, icon: string | undefined, right: string | undefined, run: () => void, gap = false): GitTreeRow => ({ key: `action:${text}`, text, icon: icon ?? 'blank', right, gap, data: { run } });
 		const list = [...attached ? [row('Update Project…', 'repo-pull', 'Ctrl+T', () => void actions.updateProject())] : [], row('Commit…', 'git-commit', 'Ctrl+K', commit), row('Push…', 'repo-push', 'Ctrl+Shift+K', () => void actions.push()),
-			row('New Branch…', 'add', 'Ctrl+Alt+N', () => void actions.newBranch(), true), row('New Worktree…', 'repo-forked', undefined, () => void actions.worktree(actions.current())), row('Checkout Tag or Revision…', undefined, undefined, () => void actions.checkoutRevision())];
+			// While a merge or a rebase runs, its rows come first in the group of New Branch… (docs/desktop-03850-git-rebase-state.md).
+			...repo.during === 'merge' ? [row('Abort Merge', undefined, undefined, () => void actions.abortMerge(), true)]
+				: repo.during === 'rebase' ? [row('Abort Rebase', undefined, undefined, () => void actions.abortRebase(), true),
+					row('Continue Rebase', undefined, undefined, () => void actions.continueRebase()), row('Skip Commit', undefined, undefined, () => void actions.skipCommit())] : [],
+			row('New Branch…', 'add', 'Ctrl+Alt+N', () => void actions.newBranch(), repo.during !== 'merge' && repo.during !== 'rebase'), row('New Worktree…', 'repo-forked', undefined, () => void actions.worktree(actions.current())), row('Checkout Tag or Revision…', undefined, undefined, () => void actions.checkoutRevision())];
 		const found = !query ? list : option('popupActions') ? list.filter(item => item.text.toLowerCase().includes(query.toLowerCase())).map(item => ({ ...item, gap: false })) : [];
 		const branches = gitBranchRows(repo, { folders: option('popupFolders'), tags: option('popupTags'), query, recent: option('popupRecent') && !query, right: true });
 		if (query) for (const key of ['local', 'remote', 'tags']) closed.delete(key); if (branches[0] && found.length) branches[0] = { ...branches[0], gap: true };
@@ -627,6 +631,7 @@ export function connectGit(workbench: GitWorkbench) {
 	const tasks: Record<string, (argument?: unknown) => unknown> = {
 		branches, push: () => window().actions.push(), update: () => window().actions.updateProject(), fetch: () => window().actions.fetch(), newBranch: () => window().actions.newBranch(), newTag: () => { const head = window().repo()?.refs.head; return head ? window().actions.newTag(head) : undefined; },
 		conflicts: () => window().actions.conflicts(), abortMerge: () => window().actions.abortMerge(),
+		continueRebase: () => window().actions.continueRebase(), skipCommit: () => window().actions.skipCommit(), abortRebase: () => window().actions.abortRebase(),
 		remotes: () => window().actions.remotes(), pull: () => window().actions.pullDialog(), merge: () => window().actions.mergeDialog(), rebase: () => window().actions.rebaseDialog(), resetHead: () => window().actions.resetHead(),
 		stash: () => window().actions.stashDialog(), fileHistory: async tab => { const file = current(tab); if (file) { await focus(); window().showHistory({ file, id: null }); } },
 		fileDiff: tab => { const file = current(tab); if (file) window().actions.currentFileDiff(file); },
