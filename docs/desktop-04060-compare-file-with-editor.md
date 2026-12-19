@@ -35,4 +35,11 @@ IntelliJ IDEA 모드 Project 창과 DataGrip 모드 Files 창의 파일 메뉴�
 
 ## 설치본 결과
 
-설치본 확인 전.
+Windows 설치본 0.406.0(커밋 ac7e1def)을 프로필 s160으로 띄워 시험 폴더 qa-0403/dg의 DataGrip 모드와 qa-0404/ps의 IntelliJ 모드에서 확인했다.
+
+- 시험 폴더는 qa-0403/dg(DataGrip 모드)와 qa-0404/ps(IntelliJ 모드)다.
+- DataGrip 모드 Files 창에서 notes.sql 메뉴의 Repair IDE on File을 누르자 "Repair IDE: step 1 is done. The chosen file was read again."과 Everything Works Now, Rescan Project Indexes가 떴다. 0.405.0의 "dataGripFiles is not defined"가 고쳐졌다. Everything Works Now로 닫았다.
+- 편집기에 열린 파일이 없을 때 notes.sql 메뉴에는 Compare File with Editor가 없었다. cte.sql을 연 뒤에는 Compare With… 다음 줄에 있었고, 누르자 왼쪽에 notes.sql, 오른쪽에 cte.sql을 둔 "notes.sql - cte.sql" 비교 탭이 열렸다.
+- IntelliJ 모드 Project 창에서 query.txt를 연 뒤 query.txt 자신의 메뉴에는 Compare File with Editor가 없었고, ps-tests.iml의 메뉴에는 Compare With… 다음에 있었다. 누르자 "ps-tests.iml - query.txt" 비교 탭이 열렸다.
+- 비교 탭은 Ctrl+F4로 닫았고 파일은 바뀌지 않았다.
+- 주 메뉴의 켜진 행은 Java 422개(꺼짐 104), Database 255개(꺼짐 64)다. 두 모드를 합친 켜진 행은 673개로, 원본 메뉴 행 841개의 80.0%다.
