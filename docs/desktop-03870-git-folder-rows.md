@@ -41,4 +41,15 @@ IntelliJ IDEA 2026.3의 격리 프로젝트 ps-observe에서 폴더 src/demo(추
 
 ## 설치본 결과
 
-설치본 확인 전.
+Windows 설치본 0.387.0(커밋 37caf228)을 프로필 s160으로 띄워 시험 저장소 _local/qa-0387/fold의 폴더에서 Git 하위 메뉴를 눌러 보았고, 시험 저장소 _local/qa-0387/twice에서 명령줄로 리베이스를 두 번 멈추게 해 Commit 창의 메시지 칸을 확인했다.
+
+- 시험 저장소 _local/qa-0387/fold(lib 아래 수정 2개와 새 파일 1개, docs 아래 수정 1개, 태그 first와 브랜치 side)를 열었다.
+- Project 창에서 lib를 오른쪽 클릭한 Git 하위 메뉴는 Add, Compare with Revision…, Compare with Branch or Tag…, Show History, Rollback…이 켜져 있었다. Add to .gitignore, Show Diff, Show Current Revision, Fetch, Unstash Changes…는 꺼져 있었다.
+- Add를 누르자 lib/fresh.txt만 인덱스에 들어갔고 docs와 lib의 수정은 그대로였다.
+- Show History는 Git 도구 창에 "Log: on HEAD for lib" 탭을 열고 lib를 건드린 두 커밋(Change a, Start)을 보였다.
+- Compare with Revision…은 File Revisions 목록을 열었고, Start를 고르자 Changes 도구 창에 "Difference Between 38b1d732 and Local Version" 탭이 lib 아래 세 파일만 보였다.
+- Compare with Branch or Tag…는 Select Branch to Compare 팝업(Local, Tags)을 열었고, 태그 first를 고르자 "Difference Between first and main (Local) Version" 탭이 lib 아래 세 파일만 보였다.
+- Rollback…은 Rollback Changes 창을 열고 lib 아래 세 파일만 체크했다(docs/r.txt는 체크 안 됨, "2 modified, 1 added"). Rollback을 누르자 lib만 돌아가고 fresh.txt는 추적되지 않는 파일로 남았으며 docs/r.txt의 수정은 그대로였다.
+- Database 모드의 Files 창에서도 lib의 Git 하위 메뉴가 같은 줄을 보였고(GitHub 줄만 없음), Add는 lib/fresh.txt만 넣었으며, docs의 Show History는 "Log: on HEAD for docs" 탭에 Start 하나를 보였다.
+- 시험 저장소 _local/qa-0387/twice에서 명령줄로 main을 long 위에 리베이스해 "Main a"에서 멈추게 했다. Commit 창의 메시지 칸은 "Main a"와 "# Conflicts:" 줄을 보였다. a.txt를 명령줄로 풀고 제목 줄의 Continue를 누르자 "Main b"가 b.txt의 충돌로 다시 멈췄고, 메시지 칸은 "Main b"와 그 "# Conflicts:" 줄로 바뀌었다.
+- 주 메뉴의 켜진 행은 Java 422개(꺼짐 104), Database 255개(꺼짐 64)다. 두 모드를 합친 켜진 행은 673개로, 원본 메뉴 행 841개의 80.0%다.
