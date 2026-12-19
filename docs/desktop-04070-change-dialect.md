@@ -34,4 +34,10 @@ DataGrip 모드 Files 창에서 .sql 파일 메뉴의 Delete… 다음 줄에 Ch
 
 ## 설치본 결과
 
-설치본 확인 전.
+0.407.0은 DataGrip 모드 Files 창에서 SQL 파일의 방언을 바꾸는 Change Dialect 줄을 더한 판이다.
+
+- 시험 폴더는 qa-0403/dg(DataGrip 모드)다. 시작할 때 이 폴더에는 .idea가 없었다.
+- Files 창 notes.sql 메뉴의 Delete… 다음에 "Change Dialect (Generic SQL) to…"가 있었다. 누르자 notes.sql 줄 아래에 "Change SQL Dialect" 목록이 열렸고, 첫 줄 Amazon DynamoDB부터 방언이 이름순으로 있었다.
+- mysql을 치자 목록이 MySQL 한 줄로 줄었고 위에 친 글자가 보였다. Enter를 누르자 .idea/sqldialects.xml이 생기고 notes.sql의 방언이 MySQL로 적혔다.
+- .idea 폴더가 Files 창에 나타나 줄이 한 칸씩 밀렸다. 다시 연 notes.sql 메뉴의 줄은 "Change Dialect (MySQL) to…"였다. data.csv 메뉴에는 이 줄이 없었다.
+- 주 메뉴의 켜진 행은 Java 422개(꺼짐 104), Database 255개(꺼짐 64)다. 두 모드를 합친 켜진 행은 673개로, 원본 메뉴 행 841개의 80.0%다.
