@@ -37,6 +37,10 @@ IntelliJ IDEA 형식 모듈 파일(.iml)을 가진 일반 Java 모듈에서, Pro
   - 들여쓰기는 앞의 sourceFolder 줄을 따르고, 줄 끝(LF 또는 CRLF)은 파일의 것을 따른다.
   - 파일을 쓰지 못하면 "The source root changed, but <파일> could not be written: …" 오류를 보인다.
 
+## 0.390.0 설치본에서 찾아 고친 것
+
+- Project 창에서 파일과 폴더의 Compare With…가 꺼져 있었다. 원본에서는 켜져 있다. 그 줄의 조건이 편집기만 주는 resourceScheme 키를 기다렸기 때문이다. Project 창의 메뉴는 창과 행만 알려 준다. 이제 조건에서 그 키를 뺐다(package.json). 명령은 전처럼 로컬 파일과 폴더만 받는다.
+
 ## 원본과 다른 점과 내가 정한 것
 
 - 모듈 파일에만 있는 루트(엔진에 없는 루트)의 Unmark 줄은 꺼 둔다. 엔진에서 뺄 것이 없다.
@@ -50,6 +54,7 @@ IntelliJ IDEA 형식 모듈 파일(.iml)을 가진 일반 Java 모듈에서, Pro
 
 - test/java-iml-layout.test.js: 모듈 파일의 루트 종류와 제외 폴더, 프로젝트 출력과 모듈 출력, 읽지 않는 경우(빌드 파일, 모듈 파일 둘, 모듈 아닌 파일, DOCTYPE), 테스트 루트로 바뀌는 소스 루트, 모듈 파일 루트와 제외 폴더의 역할, Maven 모듈과 모듈 파일 없는 모듈, sourceFolder 줄을 넣는 자리와 빼기(CRLF, sourceFolder 없는 content, 한 줄짜리 content).
 - test/java-project-structure.test.js: Mark Directory As 명령이 모듈 파일을 고치고 되돌리는 것.
+- test/desktop-project-menu-conditions.test.js: Project 창 메뉴 줄의 조건이 그 창이 주지 않는 키를 기다리지 않는 것.
 
 ## 설치본 결과
 
