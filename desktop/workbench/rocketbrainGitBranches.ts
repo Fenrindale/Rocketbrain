@@ -541,7 +541,9 @@ export function connectGit(workbench: GitWorkbench) {
 		pickFile: file => workbench.run<string>('rocketbrain.desktop.pickPath', { file }).then(value => value ?? undefined), pickFolder: folder => workbench.run<string>('rocketbrain.desktop.pickPath', { folder }).then(value => value ?? undefined),
 		openFolder: folder => void workbench.run('rocketbrain.desktop.openFolder', folder),
 		readState: () => workbench.read(gitWindowStorageKey), writeState: value => workbench.write(gitWindowStorageKey, value),
-		affected: request => void changes().open(request), reveal: () => focus() };
+		affected: request => void changes().open(request), reveal: () => focus(), get diff() { return makeDiff; } };
+	// The diff editor of the History tab preview, from the Local History windows (desktop/workbench/rocketbrainLocalHistoryConnect.ts).
+	let makeDiff: GitWindowHost['diff']; void workbench.run<GitWindowHost['diff']>('rocketbrain.desktop.historyDiff').then(value => { makeDiff = value ?? undefined; }, () => undefined);
 	// Made when something of Git is asked for first.
 	let made: ReturnType<typeof createGitWindow> | undefined; const window = () => made ??= createGitWindow(host); let closePopup: (() => void) | undefined;
 	let committing: ReturnType<typeof createGitCommitWindow> | undefined; const commitWindow = () => committing ??= createGitCommitWindow(host, window());

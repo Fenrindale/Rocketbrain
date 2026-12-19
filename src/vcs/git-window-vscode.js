@@ -14,6 +14,8 @@ const selection = require('./git-selection-history');
 const REQUEST = 'rocketbrain.gitWindow.request', CHANGED = 'rocketbrain.desktop.gitWindowChanged', VIEW = 'rocketbrain.gitLog';
 const NONE = 'rocketbrain-no-revision';
 const FAVORITES = 'rocketbrain.gitWindow.favorites', CONSOLE_LIMIT = 2000, SELECTION_LIMIT = 200, UNVERSIONED_LIMIT = 5000, STASH_LIMIT = 500;
+// The preview of a History tab shows a file up to this many characters; a bigger one is shown as binary content.
+const PREVIEW_LIMIT = 5 * 1024 * 1024;
 const pad = (value, size = 2) => String(value).padStart(size, '0');
 const stamp = date => `${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}.${pad(date.getMilliseconds(), 3)}`;
 
@@ -163,6 +165,14 @@ function registerGitWindow(context, vscode, { getMode = () => 'intellij', getMap
       const repo = await repository(key), target = absolute(repo.root, file), time = await fs.stat(target).then(stat => stat.mtimeMs, () => Date.now());
       return selection.selectionHistory((root, args) => data.git(root, args), { root: repo.root, path: relative(repo.root, target), text: String(text ?? ''), start, end, time });
     },
+    // The diff preview of a History tab: a file as a commit (or the parent of one, "id^") left it. A file the commit did not have is none.
+    async revisionText({ key, id, path: file }) {
+      const repo = await repository(key);
+      if (typeof id !== 'string' || !/^[0-9a-f]{7,64}\^?$/.test(id)) throw Error('Select a commit.');
+      const text = await data.git(repo.root, ['show', `${id}:${relative(repo.root, absolute(repo.root, file))}`]).then(value => value, () => undefined);
+      if (text === undefined) return { state: 'none' };
+      return text.length > PREVIEW_LIMIT || text.includes('\0') ? { state: 'binary' } : { state: 'text', text };
+    },
     async selectionPlace({ key, id, path: file, text, near }) {
       const repo = await repository(key);
       if (typeof id !== 'string' || !/^(?:HEAD|[0-9a-f]{7,64})$/.test(id)) throw Error('Select a commit.');
@@ -173,9 +183,9 @@ function registerGitWindow(context, vscode, { getMode = () => 'intellij', getMap
       await vscode.commands.executeCommand('vscode.open', await revisionUri(repo.root, file.path, id), { preview: true }, `${name} (${id.slice(0, 8)})`);
       return true;
     },
-    async openLocal({ key, path: file }) {
-      const repo = await repository(key);
-      await vscode.window.showTextDocument(vscode.Uri.file(absolute(repo.root, file)), { preview: true });
+    async openLocal({ key, path: file, line }) {
+      const repo = await repository(key), at = Number.isInteger(line) && line > 0 ? new vscode.Position(line - 1, 0) : undefined;
+      await vscode.window.showTextDocument(vscode.Uri.file(absolute(repo.root, file)), { preview: true, ...at ? { selection: new vscode.Range(at, at) } : {} });
       return true;
     },
     // The files that differ between two commits, or between a commit and the working tree.

@@ -27,7 +27,8 @@ function fakeVscode(root, calls, settings = {}) {
   return { configurationChanged: name => { for (const listener of changed) listener({ affectsConfiguration: key => key === name }); },
     commands: { registerCommand: (id, run) => { commands.set(id, run); return { dispose: () => commands.delete(id) }; }, async executeCommand(id, ...args) { const run = commands.get(id); if (run) return run(...args); calls.push([id, ...args.map(arg => typeof arg?.fsPath === 'string' || arg?.scheme ? String(arg) : arg)]); } },
     workspace: { isTrusted: true, workspaceFolders: [{ name: path.basename(root), uri: uri({ fsPath: root }) }], getConfiguration: () => ({ get: (name, usual) => settings[name] ?? usual }), onDidChangeConfiguration: listener => { changed.add(listener); return { dispose: () => changed.delete(listener) }; } },
-    window: { registerTreeDataProvider: () => ({ dispose() {} }), showTextDocument: async document => { calls.push(['showTextDocument', String(document)]); } },
+    window: { registerTreeDataProvider: () => ({ dispose() {} }), showTextDocument: async (document, options) => { calls.push(['showTextDocument', String(document), ...options?.selection ? [options.selection.start.line] : []]); } },
+    Position: class { constructor(line, character) { this.line = line; this.character = character; } }, Range: class { constructor(start, end) { this.start = start; this.end = end; } },
     env: { openExternal: async target => { calls.push(['openExternal', String(target)]); return true; } },
     Uri: { file: fsPath => uri({ fsPath }), from: uri, parse: text => ({ toString: () => text }) } };
 }

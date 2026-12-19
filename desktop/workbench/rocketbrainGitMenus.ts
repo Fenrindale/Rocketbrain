@@ -1,6 +1,7 @@
 import { confirmGitRemove, gitShortId, showGitAsk, showGitChangelist, showGitConfirm, showGitDefineRemote, showGitMessage, showGitNewBranch, showGitPatch,
 	showGitPush, showGitRebase, showGitRemotes, showGitRenameBranch, showGitReset, showGitRebaseRun, showGitResetHead, showGitRollback, showGitRun, showGitStash, showGitUpdate, showGitWorktree } from './rocketbrainGitDialogs.js';
 import type { GitDialogHost, GitFile, GitPushInfo, GitRebaseRow, GitRemote } from './rocketbrainGitDialogs.js';
+import type { HistoryDiff } from './rocketbrainLocalHistory.js';
 import type { RecordedMenuEntry } from './rocketbrainToolWindowLayouts.js';
 
 // BEGIN ROCKETBRAIN GIT MENUS
@@ -27,6 +28,8 @@ export interface GitWindowHost extends GitDialogHost {
 	affected?(request: { kind: 'changes' | 'paths'; id: string; path?: string }): void;
 	// Shows the Git tool window, for the rows that open a tab of it from elsewhere.
 	reveal?(): Promise<unknown>;
+	// The diff editor of the preview of a History tab.
+	diff?(container: HTMLElement, changed: () => void): HistoryDiff;
 }
 // What the menus need from the place that shows them.
 export interface GitPlace {

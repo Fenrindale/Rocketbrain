@@ -111,6 +111,11 @@ export function connectLocalHistoryWindows(workbench: LocalHistoryWorkbench): Di
 			});
 		}));
 	connectLocalHistory({ dialogs: hostOf(dialogs.root, dialogs), run: (command, ...args) => workbench.run(command, ...args), command });
+	// The diff preview of a History tab of Git uses the same diff editor; the Git window asks for the way to make one once.
+	disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.historyDiff', (accessor: ServicesAccessor) => {
+		const instantiation = accessor.get(IInstantiationService);
+		return (container: HTMLElement, changed: () => void) => instantiation.invokeFunction(createHistoryDiff, container, changed);
+	}));
 	// History for Selection of Git stands in the same kind of window (docs/desktop-03770-git-selection-history.md).
 	command('rocketbrain.desktop.gitSelectionHistory', (given, host) => { const request = given as GitSelectionRequest | undefined; return Array.isArray(request?.rows) ? showGitSelectionHistory(host, request) : undefined; });
 	return disposables;

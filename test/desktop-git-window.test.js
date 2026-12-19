@@ -407,6 +407,50 @@ test('a History tab has Show All Affected Files, View Options and Show in Git Lo
   assert.deepEqual([await texts('.rb-gitw-tabs [role=tab]'), calls.filter(call => ['hideChanges', 'opened'].includes(call[0])).slice(-2)], [[], [['opened', false], ['hideChanges']]]);
 });
 
+test('a History tab shows the chosen commit beside its parent in a diff preview at the right or at the bottom', { skip: runtime.skip, timeout: 150000 }, async t => {
+  const item = await project(t); await item.commit('Change the app', { 'src/App.java': 'class App { int x; }\n' });
+  const { page, texts, calls, until, menu, entry } = await open(t, item);
+  const [id, parent] = item.git('log', '-1', '--format=%H %P', '--', 'src/App.java').split(' ');
+  // The diff editor of Code OSS is replaced by one that tells what it was given.
+  await page.evaluate(() => {
+    window.previewed = { shown: [], options: [], steps: [] };
+    window.host.diff = (container, changed) => ({ show: async (left, right) => { window.previewed.shown.push([left, right]); changed(); }, clear() {}, layout() {}, options: value => window.previewed.options.push(value),
+      step: by => window.previewed.steps.push(by), count: () => 1, line: () => 3, find() {}, focus() {}, dispose() { window.previewed.disposed = true; } });
+  });
+  await page.evaluate("window.shown.showHistory({ file: 'src/App.java', id: null })");
+  await until(() => window.previewed.shown.length > 0);
+  // IntelliJ IDEA 2026.3: at the right, its own toolbar, the parent with the path and the commit, unified with folded fragments.
+  assert.deepEqual(await page.$$eval('.rb-gitw-preview > .rb-gitw-tools button', list => list.map(node => [node.getAttribute('aria-label'), node.disabled])),
+    [['Previous Difference (Shift+F7)', false], ['Next Difference (F7)', false], ['Jump to Source (F4)', false], ['Collapse Unchanged Fragments', false], ['Side-by-side viewer', false], ['Unified viewer', false], ['Settings', false]]);
+  assert.deepEqual([await texts('.rb-gitw-preview .rb-lh-differences'), await texts('.rb-gitw-preview .rb-lh-title')], [['1 difference'], [`${parent.slice(0, 8)}src/App.java`, id.slice(0, 8)]]);
+  const [[left, right]] = await page.evaluate('window.previewed.shown');
+  assert.deepEqual([left, right], [{ state: 'text', text: 'class App {}\n', name: 'App.java' }, { state: 'text', text: 'class App { int x; }\n', name: 'App.java' }]);
+  assert.deepEqual((await page.evaluate('window.previewed.options')).at(-1), { columns: 1, folded: true, trim: false, blanks: false, numbers: true, guides: false, wrap: false });
+  const width = await page.$eval('.rb-gitw-preview', node => node.offsetWidth); assert.equal(width, 390);
+  // The first commit of the file has no parent side.
+  await page.locator('.rb-gitw-main .rb-gitw-commit', { has: page.locator('.rb-gitw-title:text-is("First files")') }).click();
+  await until(() => window.previewed.shown.length > 1);
+  assert.deepEqual([(await page.evaluate('window.previewed.shown'))[1][0], await texts('.rb-gitw-preview .rb-lh-title')], [{ state: 'none', name: 'App.java' }, [item.git('log', '--format=%H', '-1', '--', 'web/index.html').slice(0, 8)]]);
+  await page.locator('.rb-gitw-main .rb-gitw-commit', { has: page.locator('.rb-gitw-title:text-is("Change the app")') }).click();
+  await until(() => window.previewed.shown.length > 2);
+  // F7 goes to the next difference; Jump to Source opens the file at the line.
+  await page.keyboard.press('F7'); await page.keyboard.press('Shift+F7');
+  assert.deepEqual(await page.evaluate('window.previewed.steps'), [1, -1]);
+  await page.click('.rb-gitw-preview [aria-label="Jump to Source (F4)"]');
+  for (let tries = 0; tries < 40 && !calls.some(call => call[0] === 'showTextDocument'); tries++) await page.waitForTimeout(100);
+  assert.deepEqual(calls.filter(call => call[0] === 'showTextDocument').map(call => [call[1].endsWith('App.java'), call[2]]), [[true, 2]]);
+  // View Options: the preview goes off and on, and to the bottom.
+  await page.click('.rb-gitw-main [aria-label="View Options"]');
+  assert.deepEqual((await menu()).slice(-3), ['-Show Details', 'Show Diff Preview', 'Diff Preview Location']);
+  await entry('Show Diff Preview').click(); await page.keyboard.press('Escape');
+  assert.equal(await page.isVisible('.rb-gitw-preview'), false);
+  await page.click('.rb-gitw-main [aria-label="View Options"]'); await entry('Show Diff Preview').click(); await page.keyboard.press('Escape');
+  assert.equal(await page.isVisible('.rb-gitw-preview'), true);
+  await page.click('.rb-gitw-main [aria-label="View Options"]'); await entry('Diff Preview Location').hover(); await entry('Bottom').click(); await page.keyboard.press('Escape');
+  assert.deepEqual(await page.$eval('.rb-gitw-history-tab', node => [node.classList.contains('rb-gitw-preview-bottom'), node.querySelector('.rb-gitw-preview').offsetHeight, node.querySelector('.rb-gitw-sash').getAttribute('aria-orientation')]), [true, 390, 'horizontal']);
+  assert.deepEqual(JSON.parse(await page.evaluate('window.stored')).historyPreviewBottom, true);
+});
+
 test('Compare with Revision… and Compare with Branch or Tag… compare the file with what their popups choose', { skip: runtime.skip, timeout: 120000 }, async t => {
   const item = await project(t), { page, texts, calls, until } = await open(t, item);
   const diffs = () => calls.filter(call => call[0] === 'vscode.diff');
