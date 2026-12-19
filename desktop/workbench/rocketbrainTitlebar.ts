@@ -60,7 +60,7 @@ import { createFileEncodingsPage, type EncodingScope } from './rocketbrainFileEn
 import { createSqlConsoleToolbar } from './rocketbrainSqlConsoleToolbar.js';
 import { createConnectionTestFeedback } from './rocketbrainConnectionTestFeedback.js';
 import { installCompactMainMenu, createMainMenuSpec, mainMenuSpecUnavailablePrefix, desktopCommandAvailable,
-	datagripMainMenuSpec, intellijMainMenuSpec, desktopExcludedSubmenus, mainMenuEditorKeys, arrangeAddBreakpointRows, nameCoverageRows, nameMainMenuRunRows, nameMigrationRows, nameProfilingRow, nameProjectTestRows, nameProjectMainRows, nameSqlDialectRows, nameProjectBuildRows, nameZoomRow, nameColorRows, nameMoveRows } from './rocketbrainTitlebarMenu.js';
+	datagripMainMenuSpec, intellijMainMenuSpec, desktopExcludedSubmenus, mainMenuEditorKeys, arrangeAddBreakpointRows, nameCoverageRows, nameMainMenuRunRows, nameMigrationRows, nameProfilingRow, nameProjectTestRows, nameProjectMainRows, nameSqlDialectRows, nameFilesRunRows, nameProjectBuildRows, nameZoomRow, nameColorRows, nameMoveRows } from './rocketbrainTitlebarMenu.js';
 import type { MainMenuSpecItem, MainMenuSpecMode } from './rocketbrainTitlebarMenu.js';
 import { createFirstRunFrame, mountFirstRun } from './rocketbrainFirstRunFocus.js';
 import { openDatabaseFiles, openProblemsSpeedSearch, removeFilesHeader, showProblems, updateFilesHeader, updateProblemsHeader, updateTerminalHeader, updateTodoHeader } from './rocketbrainFilesHeader.js';
@@ -859,8 +859,10 @@ const watchCompareEditorRow = (contexts: IContextKeyService, editorFile: () => U
 };
 // Change Dialect (…) to… on an SQL file of the Files window (docs/desktop-04070-change-dialect.md). The extension sends the files that
 // have a dialect in .idea/sqldialects.xml with the name of the dialect; the row names it, or Generic SQL, as DataGrip 2026.3 did.
-const sqlDialects: { rows: Map<string, string>; focus?: string } = { rows: new Map() };
+const sqlDialects: { rows: Map<string, string>; focus?: string; name?: string } = { rows: new Map() };
 nameSqlDialectRows(() => sqlDialects.focus === undefined ? undefined : sqlDialects.rows.get(projectTestKey(sqlDialects.focus)));
+// Its Run row names the file, as DataGrip 2026.3 showed Run 'notes.sql' (docs/desktop-04080-files-run-rows.md).
+nameFilesRunRows(() => sqlDialects.name);
 CommandsRegistry.registerCommand('rocketbrain.desktop.sqlDialects', (_, value?: { rows?: unknown }) => {
 	const rows = (Array.isArray(value?.rows) ? value.rows : []).filter((row): row is [string, string] =>
 		Array.isArray(row) && typeof row[0] === 'string' && row[0].length <= 8192 && typeof row[1] === 'string' && row[1].length <= 100).slice(0, 20000);
@@ -879,6 +881,7 @@ const watchSqlDialectRow = (contexts: IContextKeyService): DisposableStore => {
 			const uri = focus?.resourceUri ? URI.revive(focus.resourceUri) : undefined;
 			const file = !!uri && /^rocketbrain\.dbFiles\.file(?:\.|$)/u.test(focus?.contextValue ?? '') && /\.sql$/iu.test(uri.path);
 			sqlDialects.focus = file ? uri!.toString() : undefined;
+			sqlDialects.name = file ? uri!.path.slice(uri!.path.lastIndexOf('/') + 1) : undefined;
 			key.set(file);
 		}));
 	};
