@@ -68,7 +68,7 @@ test('the New list of an editor or DataGrip has a title, and typing there is a s
   assert.equal(await page.locator('.rb-new-separator').count(), 2);
   assert.equal(Math.round((await view.box('.rb-new-popup')).height), 209);
   await page.keyboard.press('ArrowUp');
-  assert.equal(await page.locator('.rb-new-row[aria-selected=true] .rb-new-label').textContent(), 'Markdown File', 'Up from the first row goes round, past the disabled last one');
+  assert.equal(await page.locator('.rb-new-row[aria-selected=true] .rb-new-label').textContent(), 'Data Source in Path', 'Up from the first row goes round to the last one');
   await page.keyboard.type('mark');
   assert.equal(await page.locator('.rb-new-title').textContent(), 'mark');
   await page.keyboard.press('Escape');

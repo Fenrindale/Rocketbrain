@@ -54,6 +54,7 @@ async function host(t, { mode = 'java', settings = {}, last = 'project' } = {}) 
       async executeCommand(id, ...args) {
         if (id === 'setContext') { contexts.set(args[0], args[1]); return undefined; }
         if (id === 'rocketbrain.desktop.lastPlace') return last;
+        if (id === 'rocketbrain.desktop.newSourceInPath') { refusals.push(['source in path', await commands.get('rocketbrain.db.files.placeFolder')()]); return undefined; }
         if (id === 'vscode.executeFormatDocumentProvider') return settings.formatter ? [{ newText: ' ' }] : undefined;
         if (id === 'rocketbrain.desktop.refusalDialog') { refusals.push(args); return undefined; }
         if (id === 'rocketbrain.desktop.promptForm') { forms.push(args[0]); return steps.shift(); }
@@ -96,7 +97,7 @@ test('the New list holds the rows IntelliJ IDEA and DataGrip show for each place
   const database = listRows('database', {});
   assert.deepEqual(database.map(row => row.label), ['SQL File', 'File', 'New Scratch File', 'Directory', 'Markdown File', 'Data Source in Path']);
   assert.deepEqual(database.filter(row => row.separator).map(row => row.label), ['SQL File', 'File', 'Data Source in Path']);
-  assert.equal(database.at(-1).disabled, true);
+  assert.equal(database.at(-1).disabled, undefined);
   assert.equal(database.find(row => row.id === 'scratch').shortcut, 'Ctrl+Alt+Shift+Insert');
   for (const row of [...listRows('java', { sourceRoot: 'x' }), ...database]) assert.ok(ELEMENTS[row.id] && /^[a-z-]+(\/(blue|green|amber|violet))?$/.test(row.icon), row.id);
 });
@@ -303,6 +304,10 @@ test('DataGrip: SQL File adds its ending and the list comes from the Files tree'
   assert.equal(h.lists[0].search, undefined);
   assert.equal(h.names[0].title, 'New File');
   assert.equal(await exists(path.join(h.root, 'report.sql')), true);
+  // Data Source in Path opens New Data Source of the workbench for the folder of the Files row (docs/desktop-04100-files-source-in-path.md).
+  h.steps.push('Data Source in Path');
+  await h.list();
+  assert.deepEqual(h.refusals, [['source in path', h.root.replace(/^[a-z]:/u, drive => drive.toUpperCase())]]);
 });
 
 test('New makes nothing in an untrusted workspace, for a stale popup or outside the project', async t => {

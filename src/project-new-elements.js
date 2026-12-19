@@ -69,7 +69,8 @@ const ELEMENTS = Object.freeze({
   'resource-bundle': { label: 'Resource Bundle', icon: 'gear' },
   markdown: { label: 'Markdown File', icon: 'markdown/blue', title: 'New Markdown File', kinds: markdownKinds },
   sql: { label: 'SQL File', icon: 'database/blue', title: 'New File', sql: true },
-  'data-source-in-path': { label: 'Data Source in Path', icon: 'database', unavailable: true }
+  // The New Data Source window of the workbench, for a database file in the folder (docs/desktop-04100-files-source-in-path.md).
+  'data-source-in-path': { label: 'Data Source in Path', icon: 'database' }
 });
 const JAVA_LIST = ['module', 'java-class', 'kotlin-class', 'file', 'scratch', 'directory', 'kotlin-script', 'package', 'package-info', 'module-info', 'javascript',
   'typescript', 'html', 'stylesheet', 'dockerfile', 'docker-compose', 'http-request', 'openapi', 'editorconfig', 'resource-bundle', 'markdown'];
@@ -439,6 +440,7 @@ function registerNewElements(context, vscode, { project, projectView, getMode, f
   async function create(id, treeRow) {
     const item = Object.hasOwn(ELEMENTS, id) ? ELEMENTS[id] : undefined, own = /^template:(.+)$/u.exec(id ?? '')?.[1];
     if (id === 'scratch') return execute('rocketbrain.editor.scratchFile');
+    if (id === 'data-source-in-path') return execute('rocketbrain.desktop.newSourceInPath');
     trusted();
     const place = await placeOf(treeRow);
     if (own) {
