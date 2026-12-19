@@ -55,4 +55,14 @@ IntelliJ IDEA 2026.3(ps-observe)에서 src/demo/Dates.java의 두 줄을 고르�
 
 ## 설치본 결과
 
-설치본 확인 전.
+Windows 설치본 0.377.0(커밋 0a9bac6d)을 깨끗한 프로필 s160으로 띄워 시험 저장소 _local/qa-0364/work에서 눌러 보았다.
+
+- 첫 두 빌드는 실패하거나 내가 멈췄다. 새 파일 rocketbrainGitSelectionHistory.ts를 Code OSS 소스로 옮기는 목록에 넣지 않아 빌드가 그 파일을 찾지 못했고(c6018f68에서 고침), 모든 모듈을 한 범위로 합치는 시험 묶음에서 최상위 이름 view가 Local History와 겹쳤다(0a9bac6d에서 selectionView로 고침). 세 번째 빌드가 이 설치본이다.
+- 주 메뉴 Git ▸ Current File ▸ Show History for Selection…을 first.sql의 두 줄을 고른 채 누르자 "History for Selection" 별도 창이 열렸다. 위에 Revision df1954ce…와 Revision 2a02c7ad… 제목, 비교 화면과 "1 difference", 아래에 Changes only, 커밋 표(2a02c7ad Change first, f3572749 First query), 메시지 칸이 있었다.
+- 첫 커밋 행을 고르자 비교 화면이 그 커밋 쪽만 보였다. Changes only를 끄자 Local Changes [Current] 행이 더해졌고, 다시 켜자 두 행으로 돌아왔다.
+- 행 오른쪽 클릭 메뉴는 Compare Ctrl+D, Compare with Local, Show All Affected Files(꺼짐) Alt+Shift+A, Copy Revision Number Ctrl+Alt+Shift+C, Show in Git Log였다. Compare는 주 창에 "Repository Diff: first.sql"을, Compare with Local은 "first.sql (2a02c7ad) and Local"을 열었고, Show in Git Log는 아래 Git 창 Log에서 그 커밋을 골랐다. Copy Revision Number는 누르지 않았다.
+- F7을 누른 뒤 Escape로 창이 닫혔다. 편집기 오른쪽 클릭 Git ▸ Show History for Selection…을 캐럿만 둔 채 누르자 그 줄의 기록으로 열렸다.
+- 창 크기를 바꾸자 비교 화면이 새 크기로 다시 그려졌다.
+- Database 모드에서 side.sql의 편집기 메뉴 Git 행으로 열자 24af93ab Side change와 df1954ce Side query 두 행이 나왔다.
+- 시험 저장소에 패턴이 폴더 이름을 갖지 않는 무시 폴더(qa-ign)를 두고 Commit 창 Ignored Files를 켜자 "Ignored Files 1 directory" 아래 qa-ign 한 행만 나왔다. 0.376.0의 두 번 보이던 차이가 고쳐졌다. 폴더와 exclude는 되돌렸다.
+- 주 메뉴의 켜진 행은 Java 422개(꺼짐 104), Database 255개(꺼짐 64)다. 두 모드를 합친 켜진 행은 673개로, 원본 메뉴 행 841개의 80.0%다.
