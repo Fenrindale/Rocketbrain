@@ -9,7 +9,7 @@ const { readArtifactStore, saveArtifact, removeArtifact, buildArtifact, cleanArt
 const { bundledEngine } = require('./bundled-engine');
 const { sdkContents } = require('./project-sdks');
 const { displayedRecordedModules } = require('./existing-iml-module');
-const { hasBuildNature, editableProject: editable, folderKind, excludedFolders, folderRole } = require('./folder-roles');
+const { hasBuildNature, editableProject: editable, folderKind, excludedFolders, folderRole, fileRole } = require('./folder-roles');
 const { setFolderInModuleFile } = require('./iml-layout');
 const { addLibrary, libraryPlace } = require('./iml-libraries');
 
@@ -23,6 +23,7 @@ const SDK_CONTENTS = 'rocketbrain.java.projectStructure.sdkContents';
 const MARK_DIRECTORY = 'rocketbrain.java.markDirectory';
 const OPEN_MODULE_SETTINGS = 'rocketbrain.java.openModuleSettings';
 const ADD_AS_LIBRARY = 'rocketbrain.java.addAsLibrary';
+const MARK_FILE = 'rocketbrain.java.markFile';
 const PICK_SDK = 'rocketbrain.java.projectStructure.pickSdk';
 const DOWNLOAD_SDK = 'rocketbrain.java.projectStructure.downloadSdk';
 // What this window chose for language levels: the project's level ('' is SDK default) and the modules with one of their own.
@@ -369,6 +370,22 @@ function registerProjectStructure(vscode, { getSnapshot, refresh, workspaceRoots
     }
     return { status: 'marked', directory };
   }
+  // Mark File As of a file in the Project view (docs/desktop-04010-mark-file-excluded.md): IntelliJ IDEA 2026.3 wrote an excludeFolder
+  // line for the file in the module file after the other excluded folders, and Cancel Exclusion took it out again.
+  async function markFile(as, item) {
+    trusted();
+    if (as !== 'excluded' && as !== 'notExcluded') throw Error('Choose how to mark the file.');
+    const uri = item?.resourceUri;
+    if (!uri || uri.scheme && uri.scheme !== 'file') throw Error('Choose a file of the project.');
+    const file = physicalWorkspacePath(uri.fsPath, workspaceRoots(), { directory: false }), snapshot = await current(), found = fileRole(snapshot.projects, file);
+    const project = found && snapshot.projects.filter(each => inside(each.root, file)).sort((a, b) => b.root.length - a.root.length)[0];
+    if (!found?.kinds || !project?.moduleFile || found.excluded !== (as === 'notExcluded')) throw Error('The file changed. Open the menu again.');
+    try { setFolderInModuleFile(project.moduleFile, file, as, workspaceRoots()); }
+    catch (error) { throw Error(`${path.basename(project.moduleFile)} could not be written: ${error.message}`); }
+    // The look of the file comes from the module file, read again with the model.
+    try { await refresh(); } catch { /* The next refresh reads it. */ }
+    return { status: 'marked', file };
+  }
   // Open Module Settings of a folder in the Project view: Project Structure at the module whose own folder it is or which has it as a
   // root (docs/desktop-03900-module-settings.md). From F4 (quiet) another folder does nothing, as in IntelliJ IDEA.
   async function openModuleSettings(item, quiet) {
@@ -405,7 +422,7 @@ function registerProjectStructure(vscode, { getSnapshot, refresh, workspaceRoots
     catch (error) { void vscode.window.showErrorMessage(error instanceof Error ? error.message : String(error)); return undefined; }
   };
 
-  for (const [name, handler] of [[MARK_DIRECTORY, shown(markDirectory)], [OPEN_MODULE_SETTINGS, shown(openModuleSettings)], [ADD_AS_LIBRARY, shown(addAsLibrary)], [OPEN, open], [ARTIFACT_BUILD, buildArtifactCommand], [MAIN_CLASSES, mainClassesCommand],
+  for (const [name, handler] of [[MARK_DIRECTORY, shown(markDirectory)], [MARK_FILE, shown(markFile)], [OPEN_MODULE_SETTINGS, shown(openModuleSettings)], [ADD_AS_LIBRARY, shown(addAsLibrary)], [OPEN, open], [ARTIFACT_BUILD, buildArtifactCommand], [MAIN_CLASSES, mainClassesCommand],
     [PICK_DIRECTORY, pickDirectory], [SAVE, save], [FOLDERS, folders], [SDK_CONTENTS, sdkContentsCommand],
     [PICK_SDK, pickSdk], [DOWNLOAD_SDK, downloadSdk]]) {
     subscriptions.push(vscode.commands.registerCommand(name, handler));

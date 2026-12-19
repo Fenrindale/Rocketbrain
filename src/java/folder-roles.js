@@ -57,4 +57,15 @@ function folderRole(projects, directory) {
   return { role: 'plain', marks, kinds, ...content };
 }
 
-module.exports = { buildFiles, hasBuildNature, editableProject, folderKind, excludedFolders, folderRole };
+// What a file is to the modules, for Mark File As (docs/desktop-04010-mark-file-excluded.md): kinds says whether the module file can
+// exclude it, excluded whether it excludes it by name. A file in an excluded folder or of a module without a module file has neither.
+function fileRole(projects, file) {
+  const owner = (Array.isArray(projects) ? projects : []).filter(project => project?.root && within(project.root, file) && !same(project.root, file))
+    .sort((a, b) => b.root.length - a.root.length)[0];
+  if (!owner) return null;
+  const excluded = (owner.moduleExcluded || []).some(folder => same(folder, file));
+  const kinds = Boolean(owner.moduleFile) && editableProject(owner) && !excludedFolders(owner).some(folder => !same(folder, file) && within(folder, file));
+  return { kinds, excluded: kinds && excluded };
+}
+
+module.exports = { buildFiles, hasBuildNature, editableProject, folderKind, excludedFolders, folderRole, fileRole };

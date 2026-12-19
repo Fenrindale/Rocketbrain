@@ -6,7 +6,7 @@ const yauzl = require('yauzl');
 const { normalizeScopes, matchesScope, scopeMayContain } = require('./db/scopes-model');
 const {normalizeFileNesting, groupFileNames} = require('./project-file-nesting');
 const { ignoredPatterns, ignoredNameMatcher } = require('./ignored-files');
-const { folderRole } = require('./java/folder-roles');
+const { fileRole, folderRole } = require('./java/folder-roles');
 const { holdsJars, imlLibraryJars, libraryPlace } = require('./java/iml-libraries');
 
 const HIDDEN = new Set(['.git', '.rocketbrain', 'node_modules', 'dist', 'target', '.vscode-test']);
@@ -137,7 +137,8 @@ class ProjectTree {
   // (docs/desktop-03940-apply-patch-file.md). A folder that holds JAR files says ".jars" and a JAR file no library has says ".jar", for
   // Add as Library…, with ".iml" when the IntelliJ IDEA project it is in can take the library (docs/desktop-03960-add-as-library.md).
   // A file whose file type is overridden says ".typed", for Revert File Type Override (docs/desktop-03980-override-file-type.md). A Java
-  // file of a source folder says ".java", for Find Usages of its class (docs/desktop-03990-find-usages-row.md).
+  // file of a source folder says ".java", for Find Usages of its class (docs/desktop-03990-find-usages-row.md). A file a module file
+  // can exclude says ".kinds", and ".excluded" when it does (docs/desktop-04010-mark-file-excluded.md).
   async getTreeItem(item) {
     if (!['rocketbrain.project.directory', 'rocketbrain.project.file'].includes(item?.contextValue) || !localUri(item.resourceUri)) return item;
     const folder = this.containingFolder(item.resourceUri), note = this.fileNote?.(item.resourceUri.fsPath);
@@ -148,7 +149,8 @@ class ProjectTree {
     const library = this.libraryFlag(item, folder);
     const typed = item.contextValue === 'rocketbrain.project.file' && this.fileTypeOverride?.(item.resourceUri.fsPath) === true;
     const java = item.contextValue === 'rocketbrain.project.file' && kind === 'source' && /\.java$/iu.test(item.resourceUri.fsPath);
-    const own = `${item.contextValue}${marked ? `.mark-${marked.role}${marked.marks ? '.marks' : ''}${marked.kinds ? '.kinds' : ''}${marked.content ? '.content' : ''}` : ''}${patch ? '.patch' : ''}${typed ? '.typed' : ''}${library}${java ? '.java' : ''}${kind ? `.${kind}` : ''}`;
+    const fileKind = item.contextValue === 'rocketbrain.project.file' ? this.fileRole(item.resourceUri.fsPath) : null;
+    const own = `${item.contextValue}${fileKind?.kinds ? `.kinds${fileKind.excluded ? '.excluded' : ''}` : ''}${marked ? `.mark-${marked.role}${marked.marks ? '.marks' : ''}${marked.kinds ? '.kinds' : ''}${marked.content ? '.content' : ''}` : ''}${patch ? '.patch' : ''}${typed ? '.typed' : ''}${library}${java ? '.java' : ''}${kind ? `.${kind}` : ''}`;
     return own !== item.contextValue || note ? Object.assign(Object.create(Object.getPrototypeOf(item)), item, { contextValue: own, ...note && { description: [item.description, note].filter(value => typeof value === 'string' && value).join('  ') } }) : item;
   }
   // Whether Add as Library… is offered for a row, with the JAR files the libraries of the project already have read once a refresh.
@@ -163,6 +165,16 @@ class ProjectTree {
     let project = null;
     try { project = libraryPlace(file, roots); } catch { /* No project to add to. */ }
     return `.${directory ? 'jars' : 'jar'}${project ? '.iml' : ''}`;
+  }
+  // What a file is to the imported Java modules, read once a refresh.
+  fileRole(file) {
+    const roles = this.fileRolesNow ??= new Map(), key = path.normalize(file).toLowerCase();
+    if (!roles.has(key)) {
+      let projects = [];
+      try { projects = this.importedProjects() || []; } catch { /* A Java model may still be importing. */ }
+      try { roles.set(key, fileRole(projects, file)); } catch { roles.set(key, null); }
+    }
+    return roles.get(key);
   }
   // What a folder is to the imported Java modules, read once a refresh.
   folderRole(directory) {
@@ -888,7 +900,7 @@ class ProjectTree {
   }
 
   refresh() {
-    this.folderMatches = undefined; this.viewFilterNow = undefined; this.sourcePathsNow = undefined; this.folderRolesNow = undefined; this.libraryJarsNow = undefined;
+    this.folderMatches = undefined; this.viewFilterNow = undefined; this.sourcePathsNow = undefined; this.folderRolesNow = undefined; this.fileRolesNow = undefined; this.libraryJarsNow = undefined;
     this.memberGeneration++; this.memberState.clear(); this.memberQueue = [];
     clearTimeout(this.memberReadyTimer); this.memberReadyTimer = undefined;
     for (const timer of this.memberRefreshTimers.values()) clearTimeout(timer);
