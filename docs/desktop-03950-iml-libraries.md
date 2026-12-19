@@ -29,4 +29,10 @@
 
 ## 설치본 결과
 
-설치본 확인 전.
+Windows 설치본 0.395.0(커밋 6b2b3fe5)을 프로필 s160으로 띄워 내 시험용 프로젝트 _local/qa-0395/libs에서 확인했다.
+
+- 처음에는 Database 모드로 떠서, 제목 줄의 Java를 눌러 IntelliJ IDEA 모드로 바꾼 뒤 보았다.
+- Main.java에 문제가 없었다(편집기 오른쪽 위 녹색 표시). import kit.Greeter의 Greeter로 가기는 jars/util.jar 안의 kit/Greeter로 갔고, 설명에도 util.jar가 나왔다. Project 창에 External Libraries가 있었다.
+- 모듈 파일 libs.iml에서 `<orderEntry type="library" name="util" level="project" />` 줄을 빼자 약 40초 안에 "The import kit cannot be resolved"와 "Greeter cannot be resolved" 두 문제가 생기고 External Libraries가 사라졌다.
+- 그 줄을 원래대로 되돌리자 두 문제가 사라지고 External Libraries가 다시 나왔다. libs.iml은 원래 바이트 그대로다.
+- 주 메뉴의 켜진 행은 Java 422개(꺼짐 104), Database 255개(꺼짐 64)다. 두 모드를 합친 켜진 행은 673개로, 원본 메뉴 행 841개의 80.0%다.
