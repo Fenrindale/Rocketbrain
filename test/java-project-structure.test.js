@@ -92,6 +92,25 @@ test('Mark Directory As of the Project view makes a folder of a general module a
   f.registration.dispose();
 });
 
+test('Open Module Settings opens Project Structure at the module of its folder or of a root of it; F4 on another folder does nothing', async t => {
+  const f = fixture(); t.after(() => fs.rmSync(f.workspace, { recursive: true, force: true }));
+  const errors = [], calls = []; f.vscode.window.showErrorMessage = async message => { errors.push(message); };
+  f.vscode.commands.executeCommand = async (...args) => { calls.push(args); };
+  const open = (fsPath, quiet) => f.commands.get('rocketbrain.java.openModuleSettings')({ resourceUri: { scheme: 'file', fsPath } }, quiet);
+  const opened = { status: 'opened', module: f.uri }, dialog = ['rocketbrain.desktop.projectStructureDialog', { section: 'modules', module: f.uri }];
+  assert.deepEqual(await open(f.projectRoot), opened);
+  assert.deepEqual(await open(f.source), opened);
+  assert.deepEqual(calls, [dialog, dialog]);
+  assert.equal(await open(f.additional, true), undefined);
+  fs.mkdirSync(path.join(f.workspace, 'elsewhere'));
+  assert.equal(await open(path.join(f.workspace, 'elsewhere'), true), undefined);
+  assert.deepEqual(errors, []);
+  assert.equal(await open(f.additional), undefined);
+  assert.deepEqual(errors, ['Choose the folder of a module or a root of it.']);
+  assert.equal(calls.length, 2);
+  f.registration.dispose();
+});
+
 test('Mark Directory As leaves the source roots of a Maven module to its build', async t => {
   const f = fixture('maven'); t.after(() => fs.rmSync(f.workspace, { recursive: true, force: true }));
   const errors = []; f.vscode.window.showErrorMessage = async message => { errors.push(message); };

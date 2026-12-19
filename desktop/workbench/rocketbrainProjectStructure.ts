@@ -372,7 +372,7 @@ interface StructureDraftArtifact extends StructureArtifact { key: string; change
 // The page that was open comes back the next time, as in the original.
 let lastStructureSection: StructureSection = 'project';
 
-export function openStructureDialog(host: StructureHost, actions: StructureActions, start?: { section?: StructureSection; artifact?: string }): void {
+export function openStructureDialog(host: StructureHost, actions: StructureActions, start?: { section?: StructureSection; artifact?: string; module?: string }): void {
 	if (host.closeDialog) return;
 	const document = host.root.ownerDocument, previous = document.activeElement as HTMLElement | null;
 	const backdrop = host.element('div', 'rb-dialog-backdrop rb-ps-backdrop'), dialog = host.element('div', 'rb-ps-dialog rb-ps-main');
@@ -909,6 +909,7 @@ export function openStructureDialog(host: StructureHost, actions: StructureActio
 		take(next);
 		const artifact = start?.artifact && artifacts.find(item => item.id === start.artifact);
 		if (artifact) picked.set('artifacts', artifact.key);
+		if (start?.module && projects().some(item => item.uri === start.module)) { picked.set('modules', start.module); moduleTab = 'Sources'; }
 		render();
 	}).catch(error => { if (!closed) { problem = String((error as Error)?.message ?? error); render(); } });
 }

@@ -2511,6 +2511,9 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     command('rocketbrain.project.refresh', () => project.refresh());
     command(COPY_REFERENCE, copyProjectReference(vscode, projectView));
     if (desktop) command(COPY_PATH, copyProjectReference(vscode, projectView, { absolute: true }));
+    // F4 on a folder: Open Module Settings when the folder belongs to a module that way (docs/desktop-03900-module-settings.md).
+    command('rocketbrain.project.openModuleSettings', () => projectView.visible && projectView.activeItem?.contextValue === 'rocketbrain.project.directory' &&
+      projectView.activeItem.resourceUri?.scheme === 'file' ? vscode.commands.executeCommand('rocketbrain.java.openModuleSettings', projectView.activeItem, true) : undefined);
     command('rocketbrain.project.newInSelectedDirectory', () => projectView.visible && projectView.activeItem?.resourceUri?.scheme === 'file' ?
       vscode.commands.executeCommand('rocketbrain.project.newItem', projectView.activeItem) : undefined);
     context.subscriptions.push(projectView);

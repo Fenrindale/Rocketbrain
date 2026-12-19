@@ -87,6 +87,7 @@
     "onCommand:rocketbrain.java.projectStructure.open",
     "onCommand:rocketbrain.java.projectStructure.save",
     "onCommand:rocketbrain.java.markDirectory",
+    "onCommand:rocketbrain.java.openModuleSettings",
     "onCommand:rocketbrain.java.validateMavenImporterRuntime",
     "onCommand:rocketbrain.java.applyMavenImporterRuntime",
     "onCommand:rocketbrain.cloneDefaultParent",

@@ -19,6 +19,7 @@ const SAVE = 'rocketbrain.java.projectStructure.save';
 const FOLDERS = 'rocketbrain.java.projectStructure.folders';
 const SDK_CONTENTS = 'rocketbrain.java.projectStructure.sdkContents';
 const MARK_DIRECTORY = 'rocketbrain.java.markDirectory';
+const OPEN_MODULE_SETTINGS = 'rocketbrain.java.openModuleSettings';
 const PICK_SDK = 'rocketbrain.java.projectStructure.pickSdk';
 const DOWNLOAD_SDK = 'rocketbrain.java.projectStructure.downloadSdk';
 // What this window chose for language levels: the project's level ('' is SDK default) and the modules with one of their own.
@@ -340,12 +341,25 @@ function registerProjectStructure(vscode, { getSnapshot, refresh, workspaceRoots
     if (result?.status !== 'applied') throw Error(result?.message || 'The Java engine did not confirm the change.');
     return { status: 'marked', directory };
   }
+  // Open Module Settings of a folder in the Project view: Project Structure at the module whose own folder it is or which has it as a
+  // root (docs/desktop-03900-module-settings.md). From F4 (quiet) another folder does nothing, as in IntelliJ IDEA.
+  async function openModuleSettings(item, quiet) {
+    const fail = message => { if (quiet === true) return undefined; throw Error(message); };
+    const uri = item?.resourceUri;
+    if (!uri || uri.scheme && uri.scheme !== 'file') return fail('Choose a directory of the project.');
+    const directory = physicalWorkspacePath(uri.fsPath, workspaceRoots()), snapshot = await current();
+    const found = folderRole(snapshot.projects, directory);
+    if (!found || !found.content && !['source', 'test', 'resource', 'testResource'].includes(found.role)) return fail('Choose the folder of a module or a root of it.');
+    const project = snapshot.projects.filter(each => inside(each.root, directory)).sort((a, b) => b.root.length - a.root.length)[0];
+    await vscode.commands.executeCommand('rocketbrain.desktop.projectStructureDialog', { section: 'modules', module: project.uri });
+    return { status: 'opened', module: project.uri };
+  }
   const shown = handler => async (...args) => {
     try { return await handler(...args); }
     catch (error) { void vscode.window.showErrorMessage(error instanceof Error ? error.message : String(error)); return undefined; }
   };
 
-  for (const [name, handler] of [[MARK_DIRECTORY, shown(markDirectory)], [OPEN, open], [ARTIFACT_BUILD, buildArtifactCommand], [MAIN_CLASSES, mainClassesCommand],
+  for (const [name, handler] of [[MARK_DIRECTORY, shown(markDirectory)], [OPEN_MODULE_SETTINGS, shown(openModuleSettings)], [OPEN, open], [ARTIFACT_BUILD, buildArtifactCommand], [MAIN_CLASSES, mainClassesCommand],
     [PICK_DIRECTORY, pickDirectory], [SAVE, save], [FOLDERS, folders], [SDK_CONTENTS, sdkContentsCommand],
     [PICK_SDK, pickSdk], [DOWNLOAD_SDK, downloadSdk]]) {
     subscriptions.push(vscode.commands.registerCommand(name, handler));

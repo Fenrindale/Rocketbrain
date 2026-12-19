@@ -194,6 +194,13 @@ test('Modules > Sources: folders are marked and unmarked as Sources; a Maven mod
   assert.deepEqual(await marks(), ['Sources on', 'Tests', 'Resources', 'Test Resources', 'Excluded']);
 });
 
+test('Open Module Settings starts on the Sources tab of the module it names', { skip }, async t => {
+  const view = await open(t, { start: { section: 'modules', module: 'file:///two' } }), { page } = view;
+  await page.waitForFunction(() => document.querySelector('.rb-ps-name input')?.value === 'web');
+  assert.equal(await page.getByRole('tab', { name: 'Sources', exact: true }).getAttribute('aria-selected'), 'true');
+  assert.equal(await page.locator('.rb-ps-category[aria-selected="true"]').innerText(), 'Modules');
+});
+
 test('Modules: Paths and Dependencies show the module, and + offers the module kinds', { skip }, async t => {
   const view = await open(t, { start: { section: 'modules' } }), { page } = view;
   await view.tab('Dependencies');

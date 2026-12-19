@@ -32,17 +32,18 @@ function excludedFolders(project) {
 
 // The role of a folder: source, test, resource or testResource for a root (a generated root counts as source), excluded for an
 // excluded folder or one inside it, inside for a folder inside a root, plain for any other folder of a module. A folder of no
-// module has no role. marks says whether Sources Root and Unmark as Sources Root can change it.
+// module has no role. marks says whether Sources Root and Unmark as Sources Root can change it; content that the folder is the
+// module's own folder (docs/desktop-03900-module-settings.md).
 function folderRole(projects, directory) {
   const owner = (Array.isArray(projects) ? projects : []).filter(project => project?.root && within(project.root, directory))
     .sort((a, b) => b.root.length - a.root.length)[0];
   if (!owner) return null;
   const roots = (owner.sourceRoots || []).filter(root => root?.path && !root.unavailable);
-  const marks = editableProject(owner), root = roots.find(item => same(item.path, directory));
-  if (root) return { role: folderKind(owner, root), marks, generated: Boolean(root.generated) };
-  if (excludedFolders(owner).some(folder => within(folder, directory))) return { role: 'excluded', marks };
-  if (roots.some(item => within(item.path, directory))) return { role: 'inside', marks };
-  return { role: 'plain', marks };
+  const marks = editableProject(owner), root = roots.find(item => same(item.path, directory)), content = same(owner.root, directory) ? { content: true } : {};
+  if (root) return { role: folderKind(owner, root), marks, generated: Boolean(root.generated), ...content };
+  if (excludedFolders(owner).some(folder => within(folder, directory))) return { role: 'excluded', marks, ...content };
+  if (roots.some(item => within(item.path, directory))) return { role: 'inside', marks, ...content };
+  return { role: 'plain', marks, ...content };
 }
 
 module.exports = { buildFiles, hasBuildNature, editableProject, folderKind, excludedFolders, folderRole };

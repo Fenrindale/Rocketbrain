@@ -719,7 +719,7 @@ const mainMenuSpec = createMainMenuSpec<MenuId, MenuWhen>({
 	registeredCommand: id => MenuRegistry.getCommand(id),
 	forward: (id, target, args) => CommandsRegistry.registerCommand(id, (accessor, ...rest) =>
 		// A New row of a tree menu also needs the row it was opened on, and a Git row of the tab menu the file of its tab.
-		accessor.get(ICommandService).executeCommand(target, ...args === undefined ? rest : ['rocketbrain.project.newElement', 'rocketbrain.connections.setColor', 'rocketbrain.java.markDirectory'].includes(target) ? [args, ...rest]
+		accessor.get(ICommandService).executeCommand(target, ...args === undefined ? rest : ['rocketbrain.project.newElement', 'rocketbrain.connections.setColor', 'rocketbrain.java.markDirectory', 'rocketbrain.java.openModuleSettings'].includes(target) ? [args, ...rest]
 			: target === 'rocketbrain.desktop.git' ? [args, ...rest.map(gitRowTarget)] : [args])),
 });
 // The Git rows of the Project and Files tool windows (docs/desktop-03710-git-tree-menus.md). The extension sends the roots of the
@@ -2671,7 +2671,7 @@ class RocketbrainWorkbench {
 			this.openManageProjectTemplatesDialog()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.projectFileNestingDialog', () =>
 			this.openProjectFileNestingDialog()));
-		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.projectStructureDialog', () => this.openProjectStructure()));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.projectStructureDialog', (_accessor, start?: { section?: unknown; module?: unknown }) => this.openProjectStructure(start)));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.buildArtifactsDialog', () => this.openBuildArtifacts()));
 		// Run | Edit Configurations…; the Java extension opens it too, to show a configuration before it starts.
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.runConfigurationsDialog', (accessor, options?: RunConfigurationsOptions) =>
@@ -8950,8 +8950,10 @@ class RocketbrainWorkbench {
 		return (await actions.execute<{ path?: string }>('rocketbrain.java.projectStructure.downloadSdk'))?.path;
 	}
 
-	private openProjectStructure(): void {
-		if (!this.disposed) openStructureDialog(this.fileActionsHost(), this.structureActions());
+	// Open Module Settings starts at the module of a folder (docs/desktop-03900-module-settings.md).
+	private openProjectStructure(start?: { section?: unknown; module?: unknown }): void {
+		const module = start?.section === 'modules' && typeof start.module === 'string' ? start.module : undefined;
+		if (!this.disposed) openStructureDialog(this.fileActionsHost(), this.structureActions(), module ? { section: 'modules', module } : undefined);
 	}
 
 	private async openBuildArtifacts(): Promise<void> {

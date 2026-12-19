@@ -31,7 +31,7 @@ test('a folder is a root of its kind, excluded, inside a root or plain to the mo
   assert.deepEqual(role(general, 'bin', 'demo'), { role: 'excluded', marks: true });
   assert.deepEqual(role(general, 'lib'), { role: 'plain', marks: true });
   assert.deepEqual(role(general, 'gone'), { role: 'plain', marks: true });
-  assert.deepEqual(role(general), { role: 'plain', marks: true });
+  assert.deepEqual(role(general), { role: 'plain', marks: true, content: true });
   assert.deepEqual(role(maven, 'src', 'main', 'resources'), { role: 'resource', marks: false, generated: false });
   assert.deepEqual(role(maven, 'src', 'test', 'resources'), { role: 'testResource', marks: false, generated: false });
   assert.deepEqual(role(maven, 'target'), { role: 'excluded', marks: false });
@@ -49,7 +49,7 @@ test('a folder row of the Project view carries its role before the kind of its p
   assert.equal(await kind('src'), 'rocketbrain.project.directory.mark-source.marks.source');
   assert.equal(await kind('src', 'demo'), 'rocketbrain.project.directory.mark-inside.marks.source');
   assert.equal(await kind('lib'), 'rocketbrain.project.directory.mark-plain.marks');
-  assert.equal(await kind(), 'rocketbrain.project.directory.mark-plain.marks.root');
+  assert.equal(await kind(), 'rocketbrain.project.directory.mark-plain.marks.content.root');
   assert.equal((await tree.getTreeItem({ contextValue: 'rocketbrain.project.file', resourceUri: uri(path.join(general, 'lib', 'a.txt')) })).contextValue, 'rocketbrain.project.file');
   tree.importedProjects = () => [];
   tree.refresh();
@@ -72,7 +72,7 @@ test('the Mark Directory As rows follow what the folder is, and Sources Root and
   const roots = ['Sources Root', 'Test Sources Root', 'Resources Root', 'Test Resources Root', 'Generated Sources Root'];
   assert.deepEqual(marks('rocketbrain.project.directory'), off([...roots, 'Excluded']));
   assert.deepEqual(marks('rocketbrain.project.directory.mark-plain.marks'), ['Sources Root', ...off([...roots.slice(1), 'Excluded'])]);
-  assert.deepEqual(marks('rocketbrain.project.directory.mark-plain.marks.root'), ['Sources Root', ...off([...roots.slice(1), 'Excluded'])]);
+  assert.deepEqual(marks('rocketbrain.project.directory.mark-plain.marks.content.root'), ['Sources Root', ...off([...roots.slice(1), 'Excluded'])]);
   assert.deepEqual(marks('rocketbrain.project.directory.mark-plain'), off([...roots, 'Excluded']));
   assert.deepEqual(marks('rocketbrain.project.directory.mark-source.marks.source'), [...off([...roots.slice(1), 'Excluded']), 'Unmark as Sources Root']);
   assert.deepEqual(marks('rocketbrain.project.directory.mark-source.source'), off([...roots.slice(1), 'Excluded', 'Unmark as Sources Root']));
