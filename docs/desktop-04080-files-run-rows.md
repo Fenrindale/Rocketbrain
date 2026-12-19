@@ -26,4 +26,11 @@ DataGrip 모드 Files 창에서 .sql 파일 메뉴의 실행 줄이 "Run '<파�
 
 ## 설치본 결과
 
-설치본 확인 전.
+0.408.0은 DataGrip 모드 Files 창에서 SQL 파일의 실행 줄이 그 파일 이름을 보이게 한 판이다.
+
+- 시험 폴더는 qa-0403/dg(DataGrip 모드)다.
+- Files 창 notes.sql 메뉴의 Exclude from Project 다음 구분선 아래에 "Run 'notes.sql'"(Ctrl+Shift+F10)과 More Run/Debug ▸가 있었다.
+- readme.txt 메뉴에는 두 줄이 없고 Exclude from Project 다음 구분선 아래가 바로 Open in Right Split이었다.
+- "Run 'notes.sql'"을 누르자 전처럼 notes.sql의 "Edit Configuration" 창이 열렸다. 데이터 소스가 정해지지 않아 "Choose a data source to run the SQL on." 오류가 보였고, Cancel로 닫았다.
+- 원본 notes.sql 메뉴에서 More Run/Debug 다음에 있던 Attach Data Source는 아직 없다(뒤 판에서 더한다).
+- 주 메뉴의 켜진 행은 Java 422개(꺼짐 104), Database 255개(꺼짐 64)다. 두 모드를 합친 켜진 행은 673개로, 원본 메뉴 행 841개의 80.0%다.
