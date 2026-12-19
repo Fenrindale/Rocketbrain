@@ -33,4 +33,11 @@ IntelliJ IDEA 2026.3의 격리 프로젝트 ps-observe에서 2026-12-19에 보�
 
 ## 설치본 결과
 
-설치본 확인 전.
+Windows 설치본 0.402.0(커밋 6124c478)을 프로필 s160으로 띄워 시험 프로젝트 qa-0402/ps의 IntelliJ IDEA 모드에서 확인했다.
+
+- 시험 프로젝트 qa-0402/ps는 0.401.0의 시험 프로젝트를 그대로 복사한 것이다.
+- 프로젝트 폴더의 텍스트 파일 query.txt에서 Refactor 하위 메뉴는 Rename…(Shift+F6), 구분선, Inline…(Ctrl+Alt+N, 꺼짐), 구분선, Move File…(F6), Copy File…(F5), Safe Delete…(Alt+Delete), 구분선, Migrate Packages and Classes 순서였다. 소스 폴더 안의 텍스트 파일 notes.txt도 같았다.
+- 소스 폴더의 클래스 파일 Calc.java에서는 지금까지처럼 클래스 줄이 보였다(Rename…, Rename File…, Change Signature…, Introduce Parameter Object…, Extract Delegate…부터 Invert Boolean…까지).
+- 다른 점: 원본은 파일의 Migrate Packages and Classes를 꺼 두었는데 우리는 켜져 있다. 0.411.0에서 맞춘다. 원본 클래스 파일에서 켜져 있던 Change Signature…와 Inline…은 우리에서 꺼져 있다.
+- 0.401.0에서 메뉴가 파일을 넘기지 않던 Mark File As를 다시 눌렀다. Excluded가 모듈 파일에 query.txt 줄을 썼고, Cancel Exclusion이 그 줄을 지워 모듈 파일이 처음 바이트(md5 1417e2ce)로 돌아왔다.
+- 주 메뉴의 켜진 행은 Java 422개(꺼짐 104), Database 255개(꺼짐 64)다. 두 모드를 합친 켜진 행은 673개로, 원본 메뉴 행 841개의 80.0%다.
