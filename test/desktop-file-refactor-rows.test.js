@@ -44,3 +44,13 @@ test('Move File… and Copy File… run the move and copy of the Project view', 
   assert.match(found['Move File…'], /rocketbrain\.project\.moveSelected/u);
   assert.match(found['Copy File…'], /rocketbrain\.project\.copySelected/u);
 });
+
+test('Migrate Packages and Classes is off on a file, as IntelliJ IDEA 2026.3 showed it on a class and a text file', () => {
+  // docs/desktop-04110-file-migrate-row.md
+  for (const viewItem of ['rocketbrain.project.file', 'rocketbrain.project.file.java.source']) {
+    const submenu = rows('view-item-context', viewItem).find(item => title(item) === 'Refactor').submenu;
+    const row = rows(submenu, viewItem).find(item => title(item) === 'Migrate Packages and Classes');
+    assert.equal(row.submenu, undefined, viewItem);
+    assert.equal(row.command.precondition.evaluate({ getValue: () => true }), false, viewItem);
+  }
+});
