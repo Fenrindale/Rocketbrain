@@ -1,6 +1,6 @@
 'use strict';
 
-// The Worktrees tab of the Git tool window (src/vcs/git-log-actions.js; docs/desktop-03820-git-worktrees.md) on a small repository.
+// The Worktrees tab of the Git tool window (src/vcs/git-log-actions.js; docs/desktop-03811-git-worktrees.md) on a small repository.
 
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');

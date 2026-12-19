@@ -9039,7 +9039,7 @@
 .monaco-workbench.rb-workbench .rb-gitw-changes { display: flex; flex-direction: column; }
 .monaco-workbench.rb-workbench .rb-gitw-changes-text { flex: none; padding: 10px 12px 4px; line-height: 18px; }
 .monaco-workbench.rb-workbench .rb-gitw-console { display: flex; }
-/* Worktrees: the bar at the left, and rows of two lines, the folder name over the branch (docs/desktop-03820-git-worktrees.md). */
+/* Worktrees: the bar at the left, and rows of two lines, the folder name over the branch (docs/desktop-03811-git-worktrees.md). */
 .monaco-workbench.rb-workbench .rb-gitw-worktrees { display: flex; }
 .monaco-workbench.rb-workbench .rb-gitw-worktrees > .rb-gitw-tree { flex: 1 1 0; min-width: 0; }
 .monaco-workbench.rb-workbench .rb-gitw-row.rb-gitw-worktree { display: grid; grid-template-columns: auto 20px minmax(0, 1fr); grid-template-rows: 20px 18px; height: 44px; padding-top: 2px; padding-bottom: 2px; }

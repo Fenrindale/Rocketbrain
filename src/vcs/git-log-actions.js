@@ -61,7 +61,7 @@ function createActions({ report = () => {}, timeout = 10 * 60 * 1000 } = {}) {
     });
   }
   const read = (root, args, options) => git(root, args, { ...options, quiet: true }).then(result => result.out.trim());
-  // The worktrees of the repository, the main one first (docs/desktop-03820-git-worktrees.md); current is the one this window has open.
+  // The worktrees of the repository, the main one first (docs/desktop-03811-git-worktrees.md); current is the one this window has open.
   const samePlace = (one, other) => { const a = path.resolve(one), b = path.resolve(other); return process.platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b; };
   async function listWorktrees(root) {
     const out = await read(root, ['worktree', 'list', '--porcelain']), here = await fs.realpath(root).catch(() => root);

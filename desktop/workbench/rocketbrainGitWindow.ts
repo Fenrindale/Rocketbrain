@@ -600,7 +600,7 @@ function createGitConsoleTab(shared: GitShared): GitTab & { refresh(): void } {
 }
 
 // Worktrees (Git > Worktrees…): the worktrees of the repository with the current one marked; New Worktree…, Refresh, Delete…, Prune
-// and Help stand at the left (docs/desktop-03820-git-worktrees.md).
+// and Help stand at the left (docs/desktop-03811-git-worktrees.md).
 interface GitWorktree { folder: string; name: string; head: string | null; branch: string | null; detached: boolean; bare: boolean; locked: boolean; prunable: boolean; main: boolean; current: boolean }
 function createGitWorktreesTab(shared: GitShared): GitTab {
 	const { host, actions, ask } = shared, document = host.root.ownerDocument, node = gitPart(document, 'div', 'rb-gitw-worktrees'), side = gitPart(document, 'div', 'rb-gitw-side');
