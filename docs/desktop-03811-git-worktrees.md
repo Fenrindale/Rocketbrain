@@ -39,4 +39,10 @@
 
 ## 설치본 결과
 
-설치본 확인 전.
+Windows 설치본 0.381.0(커밋 98009034)을 프로필 s160으로 띄워 시험 저장소 _local/qa-0364/work에서 눌러 보았다.
+
+- Git ▸ Worktrees…는 Git 도구 창에 Worktrees 탭을 열었다. 현재 작업 트리 work(체크, side)와 명령줄로 만든 work-wt(wt-probe)가 두 줄로 보였다.
+- work-wt 행 메뉴는 Open Worktree, Lock, 구분선, Delete…(Delete) 순서였다. Lock을 누르자 Git이 그 작업 트리를 잠갔고 메뉴 줄이 Unlock으로 바뀌었다. Unlock으로 다시 풀렸다.
+- Delete…는 "Delete Worktree" 확인 창(Delete, Cancel)을 열었고, Delete를 누르자 폴더가 지워지고 목록에서 빠졌다. 브랜치 wt-probe는 남았다. Open Worktree는 새 창이 열리므로 누르지 않았다.
+- VCS Operations 팝업(Alt+`)에 Worktrees… 줄이 Unstash Changes… 아래에 있었다.
+- 주 메뉴의 켜진 행은 Java 422개(꺼짐 104), Database 255개(꺼짐 64)다. 두 모드를 합친 켜진 행은 673개로, 원본 메뉴 행 841개의 80.0%다.

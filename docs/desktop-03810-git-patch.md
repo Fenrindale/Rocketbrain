@@ -63,4 +63,10 @@
 
 ## 설치본 결과
 
-설치본 확인 전.
+Windows 설치본 0.381.0(커밋 98009034)을 프로필 s160으로 띄워 시험 저장소 _local/qa-0364/work에서 눌러 보았다.
+
+- 주 메뉴 Git ▸ Patch 하위 메뉴가 Create Patch from Local Changes…, Apply Patch…, Apply Patch from Clipboard…(꺼짐) 순서로 열렸다.
+- Create Patch from Local Changes…는 Create Patch 창(체크 나무, "2 modified", Commit Message, Diff, Create Patch…와 Cancel)을 열었다. Create Patch…를 누르자 Patch File Settings 창(To file, To clipboard, Base path, Reverse patch, Encoding)이 떴고, OK로 시험 저장소에 Keep_loose7.patch가 쓰였다. 파일에는 바뀐 두 파일의 diff가 들어 있었다. To clipboard는 고르지 않았다.
+- Apply Patch…는 파일 고르기 창 "Select Path"를 열었다. 방금 만든 패치를 고르자 Apply Patch 창(Patch file name, 파일 나무의 두 파일 Modified, Name, Comment, Set active, OK, Import to Shelf, Cancel)이 떴다. Import to Shelf를 누르자 Shelf 탭에 "Keep_loose7 2 files"가 생겼다.
+- Shelf 행 메뉴의 Create Patch…와 Import Patches…가 켜져 있었다. Create Patch…는 Patch File Settings 창을 열었고 OK로 패치 파일을 다시 썼다. 같은 이름의 파일이 있어도 묻지 않고 덮어썼다(원본은 이 경우를 보지 않았다).
+- 주 메뉴의 켜진 행은 Java 422개(꺼짐 104), Database 255개(꺼짐 64)다. 두 모드를 합친 켜진 행은 673개로, 원본 메뉴 행 841개의 80.0%다.
