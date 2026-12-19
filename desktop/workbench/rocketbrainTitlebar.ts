@@ -125,8 +125,8 @@ import { connectIntentions } from './rocketbrainIntentionPopup.js';
 import { connectImportHint, importPopupsKey, type ImportHintEditor } from './rocketbrainImportHint.js';
 import { createInspectionsPage } from './rocketbrainInspectionsPage.js';
 import { createIntentionsPage } from './rocketbrainIntentionsPage.js';
-import { createEditorBanner, setEditorInset, editorBannerHeight, gitConflictBanner, gitConflictBannerApplies, gitConflictFilesKey, javaSdkBannerApplies, javaSdkBannerKey, javaSdkBannerSpec, showDownloadJdkDialog, showSdkPopup } from './rocketbrainEditorBanner.js';
-import type { DownloadJdkInfo, EditorBannerSpec, SdkPopupJdk } from './rocketbrainEditorBanner.js';
+import { createEditorBanner, setEditorInset, editorBannerHeight, gitConflictBanner, gitConflictBannerApplies, gitConflictFilesKey, javaSdkBannerApplies, javaSdkBannerKey, javaSdkBannerSpec, showBannerOptions, showDownloadJdkDialog, showSdkPopup, showSqlDialectsDialog, sqlDialectBanner, sqlDialectBannerApplies, sqlDialectBannerKey, sqlDialectOptionRows, validSqlDialects } from './rocketbrainEditorBanner.js';
+import type { DownloadJdkInfo, EditorBannerSpec, SdkPopupJdk, SqlDialectsRequest } from './rocketbrainEditorBanner.js';
 import { openStructureDialog, showBuildArtifacts } from './rocketbrainProjectStructure.js';
 import type { StructureActions } from './rocketbrainProjectStructure.js';
 import { openRunConfigurationsDialog } from './rocketbrainRunConfigurations.js';
@@ -652,7 +652,7 @@ const stateKeys = new Set(['rocketbrain.dbFiles.canSelectOpenedFile',
 	'rocketbrain.databaseQuickStart',
 ]);
 const modeStateKeys = new Set([modeKey]);
-const editorBannerStateKeys = new Set([modeKey, javaSdkBannerKey, gitConflictFilesKey]);
+const editorBannerStateKeys = new Set([modeKey, javaSdkBannerKey, gitConflictFilesKey, sqlDialectBannerKey]);
 // While a merge runs the branch widget says so and two buttons stand after it (docs/desktop-03830-git-merge-state.md).
 // A rebase stopped on its way does the same with its own two buttons (docs/desktop-03850-git-rebase-state.md).
 const gitMergingKey = 'rocketbrain.git.merging', gitRebasingKey = 'rocketbrain.git.rebasing', gitRebasingBranchKey = 'rocketbrain.git.rebasingBranch', gitCherryPickingKey = 'rocketbrain.git.cherryPicking';
@@ -2680,6 +2680,14 @@ class RocketbrainWorkbench {
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.newListPopup', (_, request: NewListRequest) => {
 			if (!validNewList(request)) throw new Error('Choose what to create.');
 			return showNewListPopup(this.fileActionsHost(), request);
+		}));
+		// SQL Dialects of DataGrip mode: the extension names the files and dialects and writes what was changed.
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.sqlDialectsDialog', (_, request: SqlDialectsRequest) => {
+			if (!validSqlDialects(request)) throw new Error('Choose the files and the dialects to show.');
+			const dialogs: GitDialogHost = Object.assign(this.fileActionsHost(), { focusBack: (previous: HTMLElement | null) => this.focusBack(previous), pickFile: () => Promise.resolve(undefined),
+				pickFolder: () => Promise.resolve(undefined), menu: (point: { x: number; y: number }, label: string, entries: RecordedMenuEntry[]) => {
+					this.closeToolWindowMenu?.(); this.closeToolWindowMenu = showRecordedMenu(this.root, point, label, entries); } });
+			return showSqlDialectsDialog(dialogs, request);
 		}));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.newNamePopup', (accessor, request: NewNameRequest) => {
 			if (!validNewName(request)) throw new Error('Choose what to create.');
@@ -6898,6 +6906,8 @@ class RocketbrainWorkbench {
 	// engine, which the original has built in, as a second state of the same banner.
 	private readonly editorBanners = new Map<ICodeEditor, { readonly state: string; dispose(): void }>();
 	private editorBannerListeners = false;
+	// The files whose SQL dialect banner Cancel took away, by the paths of their URIs in lower case.
+	private readonly cancelledDialectBanners = new Set<string>();
 
 	private updateEditorBanners(): void {
 		if (this.disposed) return;
@@ -6908,6 +6918,7 @@ class RocketbrainWorkbench {
 		}
 		this.inspectionWidget?.update();
 		const spec = javaSdkBannerSpec(this.context.getContextKeyValue(javaSdkBannerKey)), conflicts = this.context.getContextKeyValue(gitConflictFilesKey);
+		const undialected = this.context.getContextKeyValue(sqlDialectBannerKey);
 		const mode = this.currentMode();
 		// A file with merge conflicts shows that banner first.
 		const wanted = new Map<ICodeEditor, EditorBannerSpec>();
@@ -6915,6 +6926,7 @@ class RocketbrainWorkbench {
 			const path = editor.getModel()?.uri?.path;
 			if (gitConflictBannerApplies(path, conflicts)) wanted.set(editor, gitConflictBanner);
 			else if (spec && javaSdkBannerApplies(path, mode)) wanted.set(editor, spec);
+			else if (sqlDialectBannerApplies(path, undialected, mode, this.cancelledDialectBanners)) wanted.set(editor, sqlDialectBanner);
 		}
 		for (const [editor, banner] of [...this.editorBanners]) {
 			if (wanted.get(editor)?.state === banner.state) continue;
@@ -6933,8 +6945,8 @@ class RocketbrainWorkbench {
 	}
 
 	private addEditorBanner(editor: ICodeEditor, spec: EditorBannerSpec): { readonly state: string; dispose(): void } {
-		const node: HTMLElement = createEditorBanner(this.fileActionsHost(), spec, link =>
-			void this.runEditorBannerLink(spec, link, node, editor).catch(error => this.notifications.error(error)));
+		const node: HTMLElement = createEditorBanner(this.fileActionsHost(), spec, (link, index) =>
+			void this.runEditorBannerLink(spec, link, node, editor, index).catch(error => this.notifications.error(error)));
 		// As in the original, the banner sits above the text rather than over it.
 		editor.getContainerDomNode().prepend(node);
 		setEditorInset(editor, 'top', editorBannerHeight);
@@ -7029,10 +7041,27 @@ class RocketbrainWorkbench {
 		}));
 	}
 
-	private async runEditorBannerLink(spec: EditorBannerSpec, link: HTMLElement, banner: HTMLElement, editor: ICodeEditor): Promise<void> {
+	private async runEditorBannerLink(spec: EditorBannerSpec, link: HTMLElement, banner: HTMLElement, editor: ICodeEditor, index = 0): Promise<void> {
 		// As in the original, the editor has the focus again once the list or the dialog closes, whatever was chosen.
-		try { await this.runEditorBannerChoice(spec, link, banner); }
+		try {
+			if (spec.state === 'dialect') await this.runDialectBannerChoice(link, banner, editor, index);
+			else await this.runEditorBannerChoice(spec, link, banner);
+		}
 		finally { if (!this.disposed) editor.focus(); }
+	}
+
+	// The SQL dialect banner (docs/desktop-04130-sql-dialect-banner.md): Change dialect to… opens SQL Dialects with the file first,
+	// Cancel takes the banner away from the file until the window closes, and the gear lists the options of the inspection, off.
+	private async runDialectBannerChoice(link: HTMLElement, banner: HTMLElement, editor: ICodeEditor, index: number): Promise<void> {
+		const uri = editor.getModel()?.uri;
+		if (!uri) return;
+		if (index === 1) { this.cancelledDialectBanners.add(uri.path.toLowerCase()); this.updateEditorBanners(); return; }
+		if (index === -1) {
+			const gear = link.getBoundingClientRect(), box = banner.getBoundingClientRect();
+			await showBannerOptions(this.fileActionsHost(), sqlDialectOptionRows, { right: Math.round(gear.right), y: Math.round(box.bottom + 1) });
+			return;
+		}
+		await this.commands.executeCommand('rocketbrain.db.sqlDialects.dialog', uri.toString());
 	}
 
 	private async runEditorBannerChoice(spec: EditorBannerSpec, link: HTMLElement, banner: HTMLElement): Promise<void> {

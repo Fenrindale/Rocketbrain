@@ -340,7 +340,7 @@ async function activate(context) {
       try { return await filesCompare.compareFileWithEditor(item); } catch (error) { void vscode.window.showErrorMessage(`Compare File with Editor: ${error.message}`); }
     }));
     // Change Dialect (…) to… on an SQL file of the Files window (src/db/sql-dialects-vscode.js).
-    context.subscriptions.push(require('./db/sql-dialects-vscode').registerSqlDialects(vscode, { getMode: () => workspaceMode, filesSelection: dataGripFiles.selectedItem }));
+    context.subscriptions.push(require('./db/sql-dialects-vscode').registerSqlDialects(vscode, { getMode: () => workspaceMode, filesSelection: dataGripFiles.selectedItem, database }));
     // Attach Data Source on an SQL file of the Files window (src/db/attach-data-source-vscode.js).
     context.subscriptions.push(require('./db/attach-data-source-vscode').registerAttachDataSource(vscode, { getMode: () => workspaceMode, database,
       sources: dataGripFiles.dataSources, focusedSource: dataGripFiles.sourceInFocus, filesSelection: dataGripFiles.selectedItem, refresh: dataGripFiles.refresh }));

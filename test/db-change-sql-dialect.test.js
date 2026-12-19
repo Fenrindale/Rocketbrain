@@ -155,7 +155,7 @@ test('the row sits between Delete… and Override File Type in the Files file me
   assert.equal(items[at + 2].t, 'Override File Type');
   const manifest = JSON.parse(fs.readFileSync(path.join(__dirname, '../package.json'), 'utf8'));
   assert.ok(manifest.contributes.commands.some(entry => entry.command === 'rocketbrain.db.files.changeDialect' && /datagrip/u.test(entry.enablement)));
-  assert.match(fs.readFileSync(path.join(__dirname, '../src/extension.js'), 'utf8'), /require\('\.\/db\/sql-dialects-vscode'\)\.registerSqlDialects\(vscode, \{ getMode: \(\) => workspaceMode, filesSelection: dataGripFiles\.selectedItem \}\)/u);
+  assert.match(fs.readFileSync(path.join(__dirname, '../src/extension.js'), 'utf8'), /require\('\.\/db\/sql-dialects-vscode'\)\.registerSqlDialects\(vscode, \{ getMode: \(\) => workspaceMode, filesSelection: dataGripFiles\.selectedItem, database \}\)/u);
 });
 
 test('the workbench shows the row on an SQL file of Files and names the dialect the file has', async () => {

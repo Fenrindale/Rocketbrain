@@ -1,15 +1,21 @@
+import { gitButton, gitDialog, gitPart } from './rocketbrainGitDialogs.js';
+import type { GitDialogHost } from './rocketbrainGitDialogs.js';
+
 // BEGIN ROCKETBRAIN EDITOR BANNER
 // The banner IntelliJ IDEA 2026.3 shows above a Java file of a project without a JDK, "Project JDK is not defined"
 // with Setup SDK at its right end, and what Setup SDK opens: a list of the JDKs found, Download JDK… and Add JDK from
 // disk…, and the Download JDK dialog (research/captures/original-dialogs-20261211, idea-no-jdk-frame.png,
 // idea-setup-sdk-popup.png, idea-download-jdk.png).
+// The banner DataGrip 2026.3 shows above an SQL file of the project with neither a dialect nor a data source, its "Change dialect to…"
+// dialog, SQL Dialects, and the list behind its gear (docs/desktop-04130-sql-dialect-banner.md).
 
 export interface EditorBannerHost {
 	readonly root: HTMLElement;
 	closeDialog: (() => void) | undefined;
 	element<K extends keyof HTMLElementTagNameMap>(tag: K, className: string): HTMLElementTagNameMap[K];
 }
-export interface EditorBannerSpec { readonly state: 'jdk' | 'conflict'; readonly text: string; readonly link: string }
+// more: the links after the first one; gear: the button with the options at the right end.
+export interface EditorBannerSpec { readonly state: 'jdk' | 'conflict' | 'dialect'; readonly text: string; readonly link: string; readonly more?: readonly string[]; readonly gear?: boolean }
 export interface SdkPopupJdk { readonly label: string; readonly path: string }
 export type SdkPopupChoice = { readonly kind: 'jdk'; readonly path: string } | { readonly kind: 'download' } | { readonly kind: 'disk' };
 export interface DownloadJdkInfo { readonly version: string; readonly vendor: string; readonly location: string }
@@ -30,6 +36,21 @@ export const gitConflictBanner: EditorBannerSpec = { state: 'conflict', text: 'F
 export function gitConflictBannerApplies(path: unknown, files: unknown): boolean {
 	return typeof path === 'string' && Array.isArray(files) && files.includes(path.toLowerCase());
 }
+
+// The extension keeps the paths of the open SQL files of the project that have neither a dialect nor a data source, in lower case.
+// Cancel takes the banner away from a file until the window closes, as DataGrip 2026.3 kept it away after the file was opened again.
+export const sqlDialectBannerKey = 'rocketbrain.db.dialectBannerFiles';
+export const sqlDialectBanner: EditorBannerSpec = { state: 'dialect', text: 'SQL dialect is not configured.', link: 'Change dialect to…', more: ['Cancel'], gear: true };
+export function sqlDialectBannerApplies(path: unknown, files: unknown, mode: string, cancelled: ReadonlySet<string>): boolean {
+	if (mode !== 'database' || typeof path !== 'string' || !Array.isArray(files)) return false;
+	const key = path.toLowerCase();
+	return files.includes(key) && !cancelled.has(key);
+}
+// The rows behind the gear, as DataGrip 2026.3 listed them. They belong to an inspection Rocketbrain does not have, so they stay off.
+export const sqlDialectOptionRows: readonly { readonly label: string; readonly icon?: string }[] = [
+	{ label: 'Edit inspection profile setting', icon: 'gear' }, { label: 'Run inspection on…' }, { label: 'Disable highlighting, keep fix' },
+	{ label: 'Disable inspection', icon: 'close' }, { label: 'Suppress for file' }, { label: 'Suppress for statement' },
+];
 
 // The originals show it on Java files only, and only in an IntelliJ IDEA window.
 export function javaSdkBannerApplies(path: unknown, mode: string): boolean {
@@ -71,7 +92,8 @@ export function setEditorInset(editor: object, side: 'top' | 'left', size: numbe
 	if (inset.outer) target.layout(inset.outer);
 }
 
-export function createEditorBanner(host: EditorBannerHost, spec: EditorBannerSpec, onLink: (link: HTMLButtonElement) => void): HTMLElement {
+// onLink gets the place of the link: 0 for the first one, then the ones of more, and -1 for the gear.
+export function createEditorBanner(host: EditorBannerHost, spec: EditorBannerSpec, onLink: (link: HTMLButtonElement, index: number) => void): HTMLElement {
 	const banner = host.element('div', 'rb-editor-banner');
 	banner.setAttribute('role', 'status');
 	banner.setAttribute('data-state', spec.state);
@@ -79,11 +101,22 @@ export function createEditorBanner(host: EditorBannerHost, spec: EditorBannerSpe
 	icon.setAttribute('aria-hidden', 'true');
 	const text = host.element('span', 'rb-editor-banner-text');
 	text.textContent = spec.text;
-	const link = host.element('button', 'rb-editor-banner-link');
-	link.type = 'button';
-	link.textContent = spec.link;
-	link.addEventListener('click', () => onLink(link));
-	banner.append(icon, text, link);
+	banner.append(icon, text);
+	[spec.link, ...spec.more ?? []].forEach((label, index) => {
+		const link = host.element('button', 'rb-editor-banner-link');
+		link.type = 'button';
+		link.textContent = label;
+		link.addEventListener('click', () => onLink(link, index));
+		banner.append(link);
+	});
+	if (spec.gear) {
+		const gear = host.element('button', 'rb-editor-banner-gear codicon codicon-gear');
+		gear.type = 'button';
+		gear.setAttribute('aria-label', 'Options');
+		gear.setAttribute('aria-haspopup', 'listbox');
+		gear.addEventListener('click', () => onLink(gear, -1));
+		banner.append(gear);
+	}
 	return banner;
 }
 
@@ -235,6 +268,176 @@ export function showDownloadJdkDialog(host: EditorBannerHost, info: DownloadJdkI
 			}
 		});
 		download.focus();
+	});
+}
+// The list under the gear of the SQL dialect banner, its right edge under the gear's, with the first row selected. Every row is off.
+export function showBannerOptions(host: EditorBannerHost, rows: readonly { readonly label: string; readonly icon?: string }[], anchor: { right: number; y: number }): Promise<void> {
+	const document = host.root.ownerDocument, view = document.defaultView, previous = document.activeElement as HTMLElement | null;
+	const popup = host.element('div', 'rb-sdk-popup rb-banner-options');
+	popup.setAttribute('role', 'listbox');
+	popup.setAttribute('aria-label', 'Options');
+	popup.tabIndex = 0;
+	const items = rows.map((row, index) => {
+		const item = host.element('div', 'rb-sdk-popup-row rb-banner-option');
+		item.setAttribute('role', 'option');
+		item.setAttribute('aria-disabled', 'true');
+		item.id = `rb-banner-option-${index}`;
+		const icon = host.element('span', row.icon ? `codicon codicon-${row.icon}` : 'rb-banner-option-blank');
+		icon.setAttribute('aria-hidden', 'true');
+		const label = host.element('span', 'rb-sdk-popup-label');
+		label.textContent = row.label;
+		item.append(icon, label);
+		popup.append(item);
+		return item;
+	});
+	host.root.append(popup);
+	const width = view?.innerWidth ?? 1024, height = view?.innerHeight ?? 768, box = popup.getBoundingClientRect();
+	popup.style.left = `${Math.max(4, Math.min(anchor.right - (box.width || 210), width - (box.width || 210) - 4))}px`;
+	popup.style.top = `${Math.max(4, Math.min(anchor.y, height - 16 - rows.length * 24))}px`;
+	let selected = 0;
+	const select = (index: number) => {
+		selected = Math.max(0, Math.min(items.length - 1, index));
+		items.forEach((item, position) => item.setAttribute('aria-selected', String(position === selected)));
+		if (items[selected]) popup.setAttribute('aria-activedescendant', items[selected].id);
+	};
+	select(0);
+	return new Promise(resolve => {
+		let finished = false;
+		const finish = () => {
+			if (finished) return;
+			finished = true;
+			document.removeEventListener('pointerdown', outside, true);
+			popup.remove();
+			previous?.focus?.();
+			resolve();
+		};
+		const outside = (event: Event) => { if (!popup.contains(event.target as Node)) finish(); };
+		document.addEventListener('pointerdown', outside, true);
+		items.forEach((item, index) => item.addEventListener('mousemove', () => { if (selected !== index) select(index); }));
+		popup.addEventListener('keydown', event => {
+			const move = event.key === 'ArrowDown' ? (selected + 1) % items.length : event.key === 'ArrowUp' ? (selected + items.length - 1) % items.length
+				: event.key === 'Home' ? 0 : event.key === 'End' ? items.length - 1 : undefined;
+			if (move !== undefined) select(move);
+			else if (event.key === 'Escape') finish();
+			else if (event.key !== 'Enter') return;
+			event.preventDefault(); event.stopPropagation();
+		});
+		popup.focus();
+	});
+}
+
+// SQL Dialects as "Change dialect to…" of DataGrip 2026.3 opened it: Global and Project SQL Dialect at <None>, the files with a dialect
+// under Path | SQL Dialect with the file of the banner first, and a comment. The dialect of a row is picked from a list under it.
+// Rocketbrain keeps no dialect for the whole project or for every project, and adds no path here, so those stay off.
+export interface SqlDialectsRow { readonly key: string; readonly path: string; readonly dialect: string }
+export interface SqlDialectsRequest { readonly rows: readonly SqlDialectsRow[]; readonly dialects: readonly string[] }
+export interface SqlDialectsChange { readonly key: string; readonly dialect: string }
+const dialectText = (value: unknown, limit: number): value is string => typeof value === 'string' && value.length > 0 && value.length <= limit;
+export function validSqlDialects(request: SqlDialectsRequest): boolean {
+	return Boolean(request) && Array.isArray(request.dialects) && request.dialects.length > 0 && request.dialects.length <= 200 && request.dialects.every(name => dialectText(name, 100)) &&
+		Array.isArray(request.rows) && request.rows.length <= 2000 && request.rows.every(row => row && dialectText(row.key, 8192) && dialectText(row.path, 8192) && request.dialects.includes(row.dialect)) &&
+		new Set(request.rows.map(row => row.key)).size === request.rows.length;
+}
+export function showSqlDialectsDialog(host: GitDialogHost, request: SqlDialectsRequest): Promise<SqlDialectsChange[] | undefined> {
+	return gitDialog<SqlDialectsChange[]>(host, { title: 'SQL Dialects', width: 468, help: true }, body => {
+		const document = host.root.ownerDocument, values = request.rows.map(row => row.dialect);
+		body.classList.add('rb-sqld-body');
+		for (const name of ['Global SQL Dialect:', 'Project SQL Dialect:']) {
+			const line = gitPart(document, 'div', 'rb-sqld-line'), label = gitPart(document, 'span', 'rb-sqld-label', name);
+			const combo = gitPart(document, 'button', 'rb-sqld-combo', '<None>');
+			combo.type = 'button'; combo.disabled = true; combo.setAttribute('aria-label', name.slice(0, -1));
+			combo.append(gitPart(document, 'span', 'codicon codicon-chevron-down'));
+			line.append(label, combo); body.append(line);
+		}
+		const box = gitPart(document, 'div', 'rb-sqld-box'), tools = gitPart(document, 'div', 'rb-sqld-tools');
+		const add = gitButton(document, 'add', 'Add', () => undefined), remove = gitButton(document, 'remove', 'Remove', () => undefined);
+		const change = gitButton(document, 'edit', 'Edit', () => open());
+		add.disabled = remove.disabled = true;
+		tools.append(add, remove, change);
+		const table = gitPart(document, 'div', 'rb-sqld-table');
+		table.setAttribute('role', 'grid'); table.setAttribute('aria-label', 'SQL Dialects'); table.tabIndex = 0;
+		const head = gitPart(document, 'div', 'rb-sqld-row rb-sqld-head');
+		head.setAttribute('role', 'row');
+		for (const name of ['Path', 'SQL Dialect']) { const cell = gitPart(document, 'span', 'rb-sqld-cell', name); cell.setAttribute('role', 'columnheader'); head.append(cell); }
+		const list = gitPart(document, 'div', 'rb-sqld-rows');
+		let selected = -1;
+		const lines = request.rows.map((row, index) => {
+			const line = gitPart(document, 'div', 'rb-sqld-row'), path = gitPart(document, 'span', 'rb-sqld-cell rb-sqld-path'), dialect = gitPart(document, 'span', 'rb-sqld-cell rb-sqld-dialect', values[index]);
+			line.setAttribute('role', 'row'); line.id = `rb-sqld-row-${index}`;
+			path.setAttribute('role', 'gridcell'); dialect.setAttribute('role', 'gridcell');
+			path.append(gitPart(document, 'span', 'codicon codicon-file-code'), gitPart(document, 'span', 'rb-sqld-name', row.path));
+			path.title = row.path;
+			line.append(path, dialect);
+			line.addEventListener('mousedown', event => { if (event.button === 0) { select(index); table.focus(); } });
+			dialect.addEventListener('click', () => open());
+			list.append(line);
+			return { line, dialect };
+		});
+		const select = (index: number) => {
+			selected = index < 0 || !lines.length ? -1 : Math.min(lines.length - 1, index);
+			lines.forEach((item, position) => item.line.setAttribute('aria-selected', String(position === selected)));
+			if (selected >= 0) { table.setAttribute('aria-activedescendant', lines[selected].line.id); lines[selected].line.scrollIntoView?.({ block: 'nearest' }); }
+			change.disabled = selected < 0;
+		};
+		select(-1);
+		table.append(head, list);
+		box.append(tools, table);
+		body.append(box, gitPart(document, 'p', 'rb-sqld-comment', 'Pick the SQL dialect for a file, a folder or the whole project, adding its path first if it is not listed. Generic SQL gets less help in the editor than a named dialect.'));
+		let picking: (() => void) | undefined;
+		// The list of the dialects opens under the dialect of the selected row, with its dialect chosen.
+		function open(): void {
+			if (selected < 0 || picking) return;
+			const index = selected, cell = lines[index].dialect, at = cell.getBoundingClientRect();
+			const popup = gitPart(document, 'div', 'rb-sdk-popup rb-sqld-pick');
+			popup.setAttribute('role', 'listbox'); popup.setAttribute('aria-label', 'SQL Dialect'); popup.tabIndex = 0;
+			const options = request.dialects.map((name, position) => {
+				const option = gitPart(document, 'div', 'rb-sdk-popup-row', name);
+				option.setAttribute('role', 'option'); option.id = `rb-sqld-pick-${position}`;
+				option.addEventListener('mousemove', () => mark(position));
+				option.addEventListener('click', () => done(position));
+				popup.append(option);
+				return option;
+			});
+			let chosen = Math.max(0, request.dialects.indexOf(values[index]));
+			const mark = (position: number) => {
+				chosen = Math.max(0, Math.min(options.length - 1, position));
+				options.forEach((option, place) => option.setAttribute('aria-selected', String(place === chosen)));
+				popup.setAttribute('aria-activedescendant', options[chosen].id);
+				options[chosen].scrollIntoView?.({ block: 'nearest' });
+			};
+			const view = document.defaultView, room = (view?.innerHeight ?? 768) - at.bottom - 8;
+			popup.style.left = `${Math.round(at.left)}px`; popup.style.top = `${Math.round(at.bottom)}px`;
+			popup.style.minWidth = `${Math.max(160, Math.round(at.width))}px`; popup.style.maxHeight = `${Math.max(120, Math.min(300, room))}px`;
+			const outside = (event: Event) => { if (!popup.contains(event.target as Node)) done(); };
+			const done = (position?: number) => {
+				document.removeEventListener('pointerdown', outside, true);
+				popup.remove(); picking = undefined;
+				if (position !== undefined) { values[index] = request.dialects[position]; cell.textContent = values[index]; }
+				table.focus();
+			};
+			popup.addEventListener('keydown', event => {
+				const move = event.key === 'ArrowDown' ? chosen + 1 : event.key === 'ArrowUp' ? chosen - 1 : event.key === 'Home' ? 0 : event.key === 'End' ? options.length - 1
+					: event.key === 'PageDown' ? chosen + 10 : event.key === 'PageUp' ? chosen - 10 : undefined;
+				if (move !== undefined) mark(move);
+				else if (event.key === 'Enter') done(chosen);
+				else if (event.key === 'Escape' || event.key === 'Tab') done();
+				else return;
+				event.preventDefault(); event.stopPropagation();
+			});
+			host.root.append(popup);
+			picking = () => done();
+			document.addEventListener('pointerdown', outside, true);
+			mark(chosen);
+			popup.focus();
+		}
+		table.addEventListener('keydown', event => {
+			const move = event.key === 'ArrowDown' ? selected + 1 : event.key === 'ArrowUp' ? Math.max(0, selected - 1) : event.key === 'Home' ? 0 : event.key === 'End' ? lines.length - 1 : undefined;
+			if (move !== undefined && lines.length) select(selected < 0 && event.key === 'ArrowDown' ? 0 : move);
+			else if (event.key === 'F2' || event.key === ' ') open();
+			else return;
+			event.preventDefault(); event.stopPropagation();
+		});
+		return { focus: table, read: () => request.rows.flatMap((row, index) => values[index] !== row.dialect ? [{ key: row.key, dialect: values[index] }] : []) };
 	});
 }
 // END ROCKETBRAIN EDITOR BANNER

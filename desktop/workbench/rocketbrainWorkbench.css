@@ -5382,6 +5382,37 @@
 }
 .monaco-workbench.rb-workbench .rb-editor-banner-link:hover { text-decoration: underline; }
 .monaco-workbench.rb-workbench .rb-editor-banner-link:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: 1px; }
+/* The SQL dialect banner of DataGrip mode: the gear at the right end, its list of options, and SQL Dialects (docs/desktop-04130-sql-dialect-banner.md). */
+.monaco-workbench.rb-workbench .rb-editor-banner-gear {
+	flex: none; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 4px; background: transparent; color: var(--vscode-icon-foreground, var(--vscode-foreground)); cursor: pointer;
+}
+.monaco-workbench.rb-workbench .rb-editor-banner-gear:hover { background: var(--vscode-toolbar-hoverBackground); }
+.monaco-workbench.rb-workbench .rb-editor-banner-gear:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: 1px; }
+.monaco-workbench.rb-workbench .rb-banner-option[aria-disabled='true'] { color: var(--vscode-disabledForeground); }
+.monaco-workbench.rb-workbench .rb-banner-option-blank { display: inline-block; width: 16px; }
+.monaco-workbench.rb-workbench .rb-sqld-body { gap: 6px; }
+.monaco-workbench.rb-workbench .rb-sqld-line { display: flex; align-items: center; gap: 8px; height: 28px; }
+.monaco-workbench.rb-workbench .rb-sqld-label { width: 108px; }
+.monaco-workbench.rb-workbench .rb-sqld-combo {
+	display: inline-flex; align-items: center; justify-content: space-between; gap: 6px; min-width: 80px; height: 24px; padding: 0 6px; box-sizing: border-box;
+	color: inherit; font: inherit; background: var(--vscode-dropdown-background); border: 1px solid var(--vscode-dropdown-border, var(--vscode-panel-border)); border-radius: 4px;
+}
+.monaco-workbench.rb-workbench .rb-sqld-combo:disabled { opacity: .6; }
+.monaco-workbench.rb-workbench .rb-sqld-box { display: flex; flex-direction: column; height: 152px; border: 1px solid var(--vscode-panel-border, var(--rb-border)); }
+.monaco-workbench.rb-workbench .rb-sqld-tools { display: flex; gap: 0; height: 25px; border-bottom: 1px solid var(--vscode-panel-border, var(--rb-border)); }
+.monaco-workbench.rb-workbench .rb-sqld-tools > .rb-gitw-tool { height: 24px; }
+.monaco-workbench.rb-workbench .rb-sqld-tools > .rb-gitw-tool:disabled { opacity: .4; }
+.monaco-workbench.rb-workbench .rb-sqld-table { flex: 1 1 auto; display: flex; flex-direction: column; min-height: 0; outline: none; }
+.monaco-workbench.rb-workbench .rb-sqld-rows { flex: 1 1 auto; overflow-y: auto; }
+.monaco-workbench.rb-workbench .rb-sqld-row { display: grid; grid-template-columns: 1fr 1fr; height: 24px; align-items: center; cursor: default; }
+.monaco-workbench.rb-workbench .rb-sqld-head { height: 25px; border-bottom: 1px solid var(--vscode-panel-border, var(--rb-border)); }
+.monaco-workbench.rb-workbench .rb-sqld-cell { display: flex; align-items: center; gap: 4px; min-width: 0; padding: 0 6px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.monaco-workbench.rb-workbench .rb-sqld-head > .rb-sqld-cell + .rb-sqld-cell { border-left: 1px solid var(--vscode-panel-border, var(--rb-border)); }
+.monaco-workbench.rb-workbench .rb-sqld-name { overflow: hidden; text-overflow: ellipsis; }
+.monaco-workbench.rb-workbench .rb-sqld-row[aria-selected='true'] { background: var(--vscode-list-inactiveSelectionBackground); }
+.monaco-workbench.rb-workbench .rb-sqld-table:focus .rb-sqld-row[aria-selected='true'] { color: var(--vscode-list-activeSelectionForeground); background: var(--vscode-list-activeSelectionBackground); }
+.monaco-workbench.rb-workbench .rb-sqld-comment { margin: 2px 0 0; color: var(--vscode-descriptionForeground); font-size: 12px; line-height: 15px; }
+.monaco-workbench.rb-workbench .rb-sqld-pick { overflow-y: auto; z-index: 10002; }
 .monaco-workbench.rb-workbench .rb-sdk-popup {
 	position: fixed; z-index: 10001; min-width: 190px; max-width: 420px; padding: 4px; overflow: hidden; outline: none;
 	color: var(--vscode-foreground); background: var(--vscode-menu-background, var(--vscode-editorWidget-background));
