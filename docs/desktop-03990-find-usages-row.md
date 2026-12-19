@@ -38,4 +38,13 @@ IntelliJ IDEA 2026.3의 격리 프로젝트 ps-observe에서 2026-12-19에 보�
 
 ## 설치본 결과
 
-설치본 확인 전.
+Windows 설치본 0.399.0(커밋 70d3778c)을 프로필 s160으로 띄워 시험 프로젝트 qa-0399/ps의 IntelliJ IDEA 모드에서 확인했다.
+
+- 시험 프로젝트 qa-0399/ps는 0.398.0의 시험 프로젝트를 그대로 복사한 것이다(소스 폴더 src와 test, 패키지 demo).
+- IntelliJ IDEA 모드 Project 창 Calc.java 메뉴에서 Find Usages가 Cut, Copy, Copy Path/Reference…, Paste, Add to Agent Context 다음 구분선 아래 첫 줄에 Alt+F7과 함께 켜져 있었고, 그 아래가 Analyze였다.
+- 누르자 창 없이 바로 찾아 Find 창에 "demo.Calc in Project Files" 탭이 열렸다. 위에 Class, "Calc of demo", 그 아래 "Usages in Project Files 10 results"였고, CalcTest의 addsTwoNumbers() 안 Calc.add(2, 3)가 미리보기에 보였다.
+- query.txt(일반 텍스트) 메뉴의 Find Usages는 꺼져 있었다.
+- 패키지 폴더 demo 메뉴의 Find Usages도 켜져 있었다. 누르자 Find 창 대신 왼쪽 도구 막대에 "Usages of demo / Nothing found in 'Project Files' / Find Options… (Ctrl+Alt+Shift+F7)"가 떴다.
+- 다른 점: 원본은 패키지 demo에서 각 Java 파일의 package 문을 사용처로 셌다. 우리 Java 엔진은 import와 정규화된 이름만 알려 주어, demo를 import하는 파일이 없는 이 프로젝트에서는 아무것도 나오지 않았다. 0.400.0에서 고쳤다(커밋 dd6a2298).
+- 0.398.0에서 고친 Choose File Type: query.txt의 Override File Type에서 "SQL"을 치자 DuckDB SQL, SQL, SQLite SQL만 남았다(MS SQL과 Rocketbrain JDBC SQL은 없었다). "Ag"는 Git Commit Message와 Git Rebase Message, "Pro"는 Properties만 남아 Agent와 Prompt도 목록에 없었다.
+- 주 메뉴의 켜진 행은 Java 422개(꺼짐 104), Database 255개(꺼짐 64)다. 두 모드를 합친 켜진 행은 673개로, 원본 메뉴 행 841개의 80.0%다.
