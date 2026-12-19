@@ -1,0 +1,102 @@
+'use strict';
+
+// Attach Data Source on an SQL file of the Files window in DataGrip mode (docs/desktop-04120-attach-data-source.md).
+
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const fsp = require('node:fs/promises');
+const os = require('node:os');
+const path = require('node:path');
+const test = require('node:test');
+const { randomUUID } = require('node:crypto');
+const { registerDatabaseWorkbench } = require('../src/database-workbench');
+const { registerAttachDataSource, attachRows, COMMAND, ALL } = require('../src/db/attach-data-source-vscode');
+const { workstation } = require('./sql-file-profiles-host');
+
+class Tree { refresh() {} dispose() {} }
+const spec = name => {
+  const line = fs.readFileSync(path.join(__dirname, '../desktop/workbench/rocketbrainTitlebarMenu.ts'), 'utf8').split('\n').find(text => text.startsWith(`export const ${name}`));
+  return JSON.parse(line.slice(line.indexOf(' = [') + 3).replace(/;\s*$/u, ''));
+};
+
+test('Attach Data Source stands on SQL files of Files, after More Run/Debug between two lines', () => {
+  const items = spec('datagripContextMenuSpec').find(item => item.place === 'files-file').items;
+  const at = items.findIndex(row => row.t === 'Attach Data Source');
+  assert.deepEqual(items[at], { t: 'Attach Data Source', c: COMMAND, w: 'rocketbrain.files.sqlFile' });
+  assert.equal(items[at - 2].t, 'More Run/Debug');
+  assert.equal(items[at - 1], '-');
+  assert.equal(items[at + 1], '-');
+  assert.equal(items[at + 2].t, 'Open in Right Split');
+  const command = JSON.parse(fs.readFileSync(path.join(__dirname, '../package.json'), 'utf8')).contributes.commands.find(row => row.command === COMMAND);
+  assert.equal(command?.title, 'Attach Data Source');
+});
+
+test('Data Sources shows the data source in focus, then All with every data source', () => {
+  const sources = [{ id: 'b', name: 'second.sqlite' }, { id: 'a', name: 'maria' }];
+  assert.deepEqual(attachRows(sources, sources[1]), [{ id: 'source:a', label: 'maria', icon: 'database' },
+    { id: ALL, label: 'All', rows: [{ id: 'source:b', label: 'second.sqlite', icon: 'database' }, { id: 'source:a', label: 'maria', icon: 'database' }] }]);
+  assert.deepEqual(attachRows(sources, undefined).map(row => row.label), ['All']);
+});
+
+test('the chosen data source is attached to the SQL file of the row; an empty choice or another file attaches nothing', async t => {
+  const routes = new Map(), errors = [], asked = [], attached = [];
+  let answer;
+  const vscode = { workspace: { isTrusted: true }, window: { showErrorMessage: async message => { errors.push(message); } },
+    commands: { registerCommand: (id, run) => { routes.set(id, run); return { dispose() {} }; },
+      executeCommand: async (id, request) => { asked.push([id, request]); return answer; } } };
+  const sources = [{ id: 'b', name: 'second.sqlite' }, { id: 'a', name: 'maria' }];
+  let mode = 'datagrip', refreshed = 0;
+  const made = registerAttachDataSource(vscode, { getMode: () => mode, sources: () => sources, focusedSource: () => sources[1],
+    database: { attachSqlFile: async (uri, source) => { attached.push([uri.path, source]); return { state: 'attached' }; } }, refresh: () => refreshed++ });
+  t.after(() => made.dispose());
+  const row = name => ({ resourceUri: { scheme: 'file', path: `/d:/work/${name}` } });
+  answer = 'source:b';
+  assert.deepEqual(await routes.get(COMMAND)(row('notes.sql')), { state: 'attached' });
+  assert.deepEqual(asked[0], ['rocketbrain.desktop.newListPopup', { title: 'Data Sources', width: 251, rows: attachRows(sources, sources[1]) }]);
+  assert.deepEqual(attached, [['/d:/work/notes.sql', { id: 'b', name: 'second.sqlite' }]]);
+  assert.equal(refreshed, 1);
+  answer = undefined;
+  assert.equal(await routes.get(COMMAND)(row('notes.sql')), undefined);
+  await routes.get(COMMAND)(row('.gitignore'));
+  mode = 'intellij';
+  await routes.get(COMMAND)(row('notes.sql'));
+  assert.equal(attached.length, 1);
+  assert.deepEqual(errors, ['Attach Data Source: Select an SQL file in Files.', 'Attach Data Source: Attach Data Source is a DataGrip mode action.']);
+});
+
+test('an attached SQL file names its data source and opens a session of it as a console does; another data source closes that session', async t => {
+  const folder = await fsp.mkdtemp(path.join(os.tmpdir(), 'rocketbrain-attach-'));
+  t.after(() => fsp.rm(folder, { recursive: true, force: true }));
+  const file = path.join(folder, 'notes.sql');
+  await fsp.writeFile(file, 'select 2;\n');
+  const shell = workstation(folder, new Map());
+  shell.vscode.window.createStatusBarItem = () => ({ show() {}, hide() {}, dispose() {} });
+  const api = await registerDatabaseWorkbench(shell.context, shell.vscode, Tree, Tree, undefined, undefined, { sampleData: false });
+  t.after(() => api.dispose());
+  const [first, second] = [randomUUID(), randomUUID()];
+  api.attachConsoleConnector({ available: id => [first, second].includes(id), dialect: () => 'sqlite', catalogKey: () => undefined,
+    catalog: async () => ({}), connect: async () => undefined });
+  const uri = shell.vscode.Uri.file(file);
+  await assert.rejects(api.attachSqlFile(shell.vscode.Uri.file(path.join(folder, 'notes.txt')), { id: first, name: 'one.sqlite' }), /SQL file/);
+  await assert.rejects(api.attachSqlFile(uri, { id: randomUUID(), name: 'gone' }), /saved data source/);
+  assert.deepEqual(await api.attachSqlFile(uri, { id: first, name: 'one.sqlite' }), { state: 'attached', uri: uri.toString(), profileId: first });
+  const document = await shell.vscode.workspace.openTextDocument(uri);
+  assert.equal(api.isProfileSql(document), true);
+  assert.deepEqual(api.describeEditorFile(uri), { kind: 'query', profileId: first, label: 'one.sqlite', fileName: 'notes.sql', database: '' });
+
+  const closed = [];
+  const source = (id, name) => ({ profile: { id, name }, label: name, endpoint: 'file', routeKey: `sqlite:${id}`, dialect: 'sqlite',
+    createService: () => ({ openSession: async () => ({ database: 'main' }), dispose: async () => { closed.push(name); },
+      getSessionState: () => ({ connected: true, database: 'main', connectionId: 1, readOnly: false, autocommit: true, inTransaction: false,
+        outcomeUnknown: false, needsReconnect: false }) }) });
+  await assert.rejects(api.openLiveConsole(source(second, 'two.sqlite'), { fileUri: uri.toString(), shown: true }), 'a session of another data source is refused');
+  const opened = await api.openLiveConsole(source(first, 'one.sqlite'), { fileUri: uri.toString(), shown: true });
+  assert.equal(opened.uri, uri.toString());
+  assert.equal(api.describeEditorFile(uri).database, 'main');
+  assert.deepEqual(await api.attachSqlFile(uri, { id: first, name: 'one.sqlite' }), { state: 'attached', uri: uri.toString(), profileId: first }, 'the same data source again changes nothing');
+  assert.deepEqual(closed, []);
+  assert.deepEqual(await api.attachSqlFile(uri, { id: second, name: 'two.sqlite' }), { state: 'attached', uri: uri.toString(), profileId: second });
+  assert.deepEqual(closed, ['one.sqlite']);
+  assert.deepEqual(api.describeEditorFile(uri), { kind: 'query', profileId: second, label: 'two.sqlite', fileName: 'notes.sql', database: '' });
+  assert.deepEqual(shell.errors, []);
+});

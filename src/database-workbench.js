@@ -63,6 +63,19 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
   };
   const isProfileConsole = document => isVirtualProfileConsole(document) || isManagedConsole(document) ||
     Boolean(fileProfiles.get(document?.uri));
+  // A SQL file attached to a data source with Attach Data Source in Files runs as a query console of that data source does, and
+  // connects it on its first run (docs/desktop-04120-attach-data-source.md).
+  const isAttachedFile = document => document?.uri?.scheme === 'file' && Boolean(fileProfiles.get(document.uri)) && !isManagedConsole(document);
+  const isQueryFile = document => isManagedConsole(document) || isAttachedFile(document);
+  const consoleSourceId = document => {
+    try { return managedConsoles.inspectFile(document?.uri).profileId; } catch { return isAttachedFile(document) ? fileProfiles.get(document.uri).id : undefined; }
+  };
+  // The file of a query console of the data source, or a SQL file attached to it.
+  async function assertConsoleFile(uri, profileId) {
+    const route = uri?.scheme === 'file' && fileProfiles.get(uri);
+    if (route && route.id.toLowerCase() === String(profileId).toLowerCase() && !isManagedConsole({ uri })) return;
+    await managedConsoles.assertFile(uri, profileId);
+  }
   const profileSessions = new Map(), profileBindings = new Map(), pendingProfileSources = new Map();
   const managedResolveModes = new Map();
   const managedSqlSourceEvents = new vscode.EventEmitter();
@@ -806,7 +819,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
   async function openManagedProfileEditor(id, uri, { right = false, preview = false, shown = false } = {}) {
     const record = profileSessions.get(id);
     if (!record || profileBindings.has(uri.toString())) throw Error('This query console already has a live session.');
-    await managedConsoles.assertFile(uri, record.profile.id);
+    await assertConsoleFile(uri, record.profile.id);
     const key = uri.toString(), binding = { id, uri, epoch: record.epoch };
     profileBindings.set(key, binding);
     try {
@@ -837,7 +850,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     if (exclusiveDatabaseWork()) throw connectionError('Finish the current database operation before opening a query console.');
     if (typeof fileUri !== 'string' || fileUri.length > 4096) throw connectionError('Choose an application-owned SQL console file.');
     const uri = vscode.Uri.parse(fileUri);
-    await managedConsoles.assertFile(uri, profile.id);
+    await assertConsoleFile(uri, profile.id);
     if (profileBindings.has(uri.toString())) throw connectionError('This query console already has a live session.');
     if (profileSessions.size + state.connecting.size >= 12) throw connectionError('Close an unused query console before opening another.');
     const epoch = ++sequence, id = 'profile-console-' + epoch;
@@ -874,7 +887,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     }
     const managedUri = fileUri === undefined ? undefined : vscode.Uri.parse(fileUri);
     if (managedUri) {
-      await managedConsoles.assertFile(managedUri, profile.id);
+      await assertConsoleFile(managedUri, profile.id);
       if (profileBindings.has(managedUri.toString())) throw connectionError('This query console already has a live session.');
     }
     const activeShared = state.mysql && state.profile?.id === profile.id &&
@@ -1035,6 +1048,41 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
           (readOnly ? 'The selected session is read only.' : inTransaction ?
             'This file will use the selected session’s open write transaction.' : 'Writes are enabled in the selected session.') }, 'Bind Database Profile') === 'Bind Database Profile');
   });
+  // Attach Data Source of a SQL file in Files (docs/desktop-04120-attach-data-source.md): the file runs on the chosen data source from
+  // its next statement on. A session the file had on another data source closes, unless another editor shares it.
+  async function attachSqlFile(uri, source) {
+    if (!vscode.workspace.isTrusted || state.disposed || state.switching) throw Error('Trust this workspace before attaching a data source.');
+    if (uri?.scheme !== 'file' || !/\.sql$/i.test(uri.path)) throw Error('Choose a SQL file in Files.');
+    if (isManagedConsole({ uri })) throw Error('A query console keeps the data source it was made for.');
+    const id = typeof source?.id === 'string' ? source.id : '';
+    if (!/^[a-f\d-]{36}$/i.test(id) || !consoleConnector?.available(id)) throw Error('Choose a saved data source.');
+    const key = uri.toString(), before = fileProfiles.get(uri);
+    if (before?.id.toLowerCase() === id.toLowerCase()) return { state: 'attached', uri: key, profileId: before.id };
+    if (fileProfiles.busy(uri) || movingSqlFiles.has(key)) throw Error('Finish changing this SQL file first.');
+    const binding = bindings.get(key) ?? profileBindings.get(key);
+    if (binding && (state.running.has(binding.id) || state.connecting.has(binding.id))) throw Error('Finish the current SQL operation in this file first.');
+    const shared = binding && linkedEditors(binding.id).length > 1;
+    const live = binding && (profileSessions.has(binding.id) || state.mysql);
+    if (binding && !shared && live) {
+      const session = consoleDatabase(binding.id).getSessionState(binding.id);
+      if (session.inTransaction || session.outcomeUnknown) throw Error('Commit or roll back the transaction of this SQL file first.');
+    }
+    const label = String(source.name ?? '').replace(/[\r\n]+/g, ' ').trim().slice(0, 200) || 'Data source';
+    const route = { id, key: require('node:crypto').createHash('sha256').update(JSON.stringify(['attached', id.toLowerCase()])).digest('hex'), label };
+    if (binding) state.running.add(binding.id);
+    try {
+      await fileProfiles.set(uri, route);
+    } finally { if (binding) state.running.delete(binding.id); }
+    try {
+      if (binding && !shared && live) await closeConsoleBindings(binding.id);
+      else if (binding) { if (bindings.get(key) === binding) bindings.delete(key); if (profileBindings.get(key) === binding) profileBindings.delete(key); }
+    } finally {
+      const document = vscode.workspace.textDocuments.find(item => item.uri.toString() === key);
+      if (document) sqlFileProfileEvents.fire(document);
+      schemaTree.refresh(); updateStatus();
+    }
+    return { state: 'attached', uri: key, profileId: id };
+  }
   command('rocketbrain.connections.forgetSqlFile', resource => changeSqlFileProfile(sqlEditorForAction(vscode, resource)?.document, undefined, async ({ path, before }) =>
     await vscode.window.showWarningMessage('Remove this SQL file’s database association?', { modal: true,
       detail: `${path}\nDatabase: ${before}\nFuture queries can use the active database. The dedicated session stays open.` },
@@ -1464,7 +1512,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
    * The answer is the selection of the chosen query, undefined to take the editor as it stands, null when the popup was cancelled.
    */
   async function chooseStatementToExplain(document, selection) {
-    if (!desktop || !isManagedConsole(document) || !selection?.isEmpty) return undefined;
+    if (!desktop || !isQueryFile(document) || !selection?.isEmpty) return undefined;
     const configuration = vscode.workspace.getConfiguration('rocketbrain.database', document.uri);
     const { readQueryExecutionSettings, resolveQueryExecution } = require('./db/query-execution-settings');
     const caret = document.offsetAt(selection.active), version = document.version;
@@ -1714,7 +1762,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
   }
   function parameterSource(editor, sql = selectedSql(editor, { allowProfile: true })) {
     const document = editor?.document;
-    if (!document || !isManagedConsole(document) || !vscode.workspace.isTrusted) {
+    if (!document || !isQueryFile(document) || !vscode.workspace.isTrusted) {
       throw Error('Open a trusted, connected managed SQL console to view parameters.');
     }
     if (!document.getText().includes(sql)) throw Error('The selected SQL is no longer in this console. Select it again.');
@@ -1774,26 +1822,26 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
   // A query console whose data source still exists runs also before it is connected: running connects it.
   function connectable(document) {
     if (!consoleConnector) return false;
-    try { return consoleConnector.available(managedConsoles.inspectFile(document?.uri).profileId); } catch { return false; }
+    try { const id = consoleSourceId(document); return Boolean(id && consoleConnector.available(id)); } catch { return false; }
   }
   // The dialect of a console whose engine is neither MySQL nor MariaDB, also before it is connected.
   function liveDialect(document) {
     const binding = existingBinding(document);
     if (binding) return profileSessions.get(binding.id)?.dialect;
-    return connectable(document) ? consoleConnector.dialect(managedConsoles.inspectFile(document.uri).profileId) : undefined;
+    return connectable(document) ? consoleConnector.dialect(consoleSourceId(document)) : undefined;
   }
   // A console that has no session yet is completed and checked with what its data source shows in Database Explorer, as in the
   // originals. Nothing is connected for it.
   function sourceCatalogKey(document) {
     if (!vscode.workspace.isTrusted || state.disposed || !connectable(document)) return undefined;
-    const id = managedConsoles.inspectFile(document.uri).profileId;
+    const id = consoleSourceId(document);
     if (state.profile?.id?.toLowerCase() === id.toLowerCase()) return state.mysql && !state.offlineMetadata && state.metadata
       ? JSON.stringify(['source', id, state.epoch, state.metadata.revision ?? null, consoleSchemaChanges]) : undefined;
     const key = consoleConnector.catalogKey?.(id);
     return key ? JSON.stringify(['source', id, key, consoleSchemaChanges]) : undefined;
   }
   async function sourceCatalog(document) {
-    const id = managedConsoles.inspectFile(document.uri).profileId;
+    const id = consoleSourceId(document);
     return state.profile?.id?.toLowerCase() === id.toLowerCase() ? structuredClone(state.metadata) : consoleConnector.catalog(id);
   }
   async function connectConsole(document) {
@@ -1879,7 +1927,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
   /** `toFile`: the rows go to a file. `asOne`: the selection is sent as it is, whatever delimiters stand in it. */
   async function executeAtCaret(resource, { toFile = false, asOne = false } = {}) {
     const editor = sqlEditorForAction(vscode, resource);
-    if (toFile && !(desktop && isManagedConsole(editor?.document))) throw Error('Open a query console, or choose a data source for this file.');
+    if (toFile && !(desktop && isQueryFile(editor?.document))) throw Error('Open a query console, or choose a data source for this file.');
     const workspaceResult = await workspaceQueryRunner?.(editor);
     if (workspaceResult?.handled) return workspaceResult.result;
     const dynamoDbLocal = await dynamoDbLocalQueryRunner?.(editor);
@@ -1890,7 +1938,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     }
     assertRunnable(editor?.document);
     const dedicated = isProfileConsole(editor?.document);
-    if ((state.mysql || dedicated) && !(desktop && isManagedConsole(editor?.document)) && !liveDialect(editor?.document) && editor?.document.languageId === 'sql' &&
+    if ((state.mysql || dedicated) && !(desktop && isQueryFile(editor?.document)) && !liveDialect(editor?.document) && editor?.document.languageId === 'sql' &&
         /^\uFEFF?[ \t]*DELIMITER(?=[ \t\r]|$)/im.test(editor.document.getText())) {
       if (dedicated) throw Error('DELIMITER calls and reviewed scripts use the active database console.');
       const {document,selection}=editor;
@@ -1905,7 +1953,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       if (state.epoch !== epoch) throw Error('The SQL connection changed. Select the statement again.');
       return runSql(document.getText(selection),document,{userQuery:true});
     }
-    if (desktop && isManagedConsole(editor?.document)) {
+    if (desktop && isQueryFile(editor?.document)) {
       const document = editor.document, version = document.version;
       if (!await connectConsole(document)) return;
       await readyLiveConsole(document);
@@ -2820,7 +2868,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     captureExplainTarget, connectConsole, chooseStatementToExplain,
     /** The dialect of a console whose engine is neither MySQL nor MariaDB. */
     liveConsoleDialect: document => document ? liveDialect(document) : undefined,
-    changeSqlFileProfile, reserveSqlFileMove, onDidChangeSqlFileProfile: sqlFileProfileEvents.event,
+    changeSqlFileProfile, reserveSqlFileMove, onDidChangeSqlFileProfile: sqlFileProfileEvents.event, attachSqlFile,
     onDidChangeProfileSessions: profileSessionEvents.event,
     onDidChangeManagedSqlSource: managedSqlSourceEvents.event,
     hasProfileConsole: id => [...profileSessions.values()].some(item => item.profile.id === id),
@@ -3355,7 +3403,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
   // connection or a different SQL editor's transaction.
   const managedToolbarDocument = resource => {
     const document = sqlEditorForAction(vscode, resource)?.document;
-    if (!document || document.isClosed || document.languageId !== 'sql' || !isManagedConsole(document)) {
+    if (!document || document.isClosed || document.languageId !== 'sql' || !isQueryFile(document)) {
       throw Error('Open an active managed query console to change its transaction settings.');
     }
     return document;

@@ -176,3 +176,29 @@ test('File > New and the tree menus list New for their place and hand over the r
   assert.deepEqual(listed('rocketbrain.project.file'), directory);
   assert.deepEqual(listed('rocketbrain.project.directory.root'), ['Module…', ...directory]);
 });
+
+test('a row with rows opens its own list beside it, and a row there ends the popup (Attach Data Source > All)', { skip: runtime.skip }, async t => {
+  const view = await open(t), { page } = view;
+  const source = (id, label) => ({ id, label, icon: 'database' });
+  await page.evaluate(rows => list({ title: 'Data Sources', width: 251, rows }), [source('source:a', 'maria'),
+    { id: 'all', label: 'All', rows: [source('source:b', 'second.sqlite'), source('source:a', 'maria'), source('source:c', 'observe.sqlite')] }]);
+  await view.shot('list-inner');
+  assert.equal(await page.locator('.rb-new-row[aria-selected=true] .rb-new-label').textContent(), 'maria');
+  assert.equal(await page.locator('.rb-new-more').count(), 1, 'only All has the arrow');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowRight');
+  assert.equal(await page.locator('.rb-new-inner .rb-new-row').count(), 3);
+  const all = await page.locator('.rb-new-row').nth(1).boundingBox(), side = await view.box('.rb-new-inner');
+  assert.ok(side.x >= all.x + all.width, 'beside the All row');
+  assert.equal(await page.locator('.rb-new-inner .rb-new-row[aria-selected=true] .rb-new-label').textContent(), 'second.sqlite');
+  await page.keyboard.press('ArrowLeft');
+  assert.equal(await page.locator('.rb-new-inner').count(), 0, 'Left closes it');
+  await page.keyboard.press('Enter');
+  assert.equal(await page.locator('.rb-new-inner').count(), 1, 'Enter on All opens it');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  assert.deepEqual(await view.results(), ['source:c']);
+  assert.equal(await page.locator('.rb-new-popup').count(), 0);
+  assert.equal(await page.evaluate(() => document.activeElement.className), 'monaco-list');
+});

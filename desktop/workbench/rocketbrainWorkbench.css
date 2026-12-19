@@ -5321,6 +5321,10 @@
 .monaco-workbench.rb-workbench .rb-new-violet { color: var(--vscode-charts-purple, #a571e6); }
 .monaco-workbench.rb-workbench .rb-new-label { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; }
 .monaco-workbench.rb-workbench .rb-new-shortcut { flex: 0 0 auto; margin-left: auto; padding-left: 8px; font-size: 12px; color: var(--vscode-descriptionForeground); }
+/* The list beside a row with rows (Attach Data Source > All): no title, as wide as its rows. */
+.monaco-workbench.rb-workbench .rb-new-more { margin-left: auto; padding-left: 8px; color: var(--vscode-descriptionForeground); }
+.monaco-workbench.rb-workbench .rb-new-inner { min-width: 120px; padding-top: 8px; outline: none; }
+.monaco-workbench.rb-workbench .rb-new-inner .rb-new-label { padding-right: 16px; }
 .monaco-workbench.rb-workbench .rb-new-separator { height: 1px; margin: 4px 0; background: var(--vscode-panel-border, var(--rb-border)); }
 .monaco-workbench.rb-workbench .rb-new-empty { height: 24px; line-height: 24px; padding: 0 8px; color: var(--vscode-descriptionForeground); }
 .monaco-workbench.rb-workbench .rb-new-name-row { display: flex; align-items: center; gap: 7px; height: 32px; padding: 0 20px; }

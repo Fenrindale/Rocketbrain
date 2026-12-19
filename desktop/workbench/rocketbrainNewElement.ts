@@ -7,7 +7,8 @@ export interface NewElementHost {
 	closeDialog: (() => void) | undefined;
 	element<K extends keyof HTMLElementTagNameMap>(tag: K, className: string): HTMLElementTagNameMap[K];
 }
-export interface NewListRow { id: string; label: string; icon?: string; shortcut?: string; disabled?: boolean; separator?: boolean }
+// rows: a row that opens a list of its own beside it, as "All" does in Attach Data Source (docs/desktop-04120-attach-data-source.md).
+export interface NewListRow { id: string; label: string; icon?: string; shortcut?: string; disabled?: boolean; separator?: boolean; rows?: NewListRow[] }
 // height: the most the list shows before it scrolls, for a long list such as Choose File Type.
 export interface NewListRequest { title: string; search?: string; rows: NewListRow[]; width?: number; center?: boolean; scroll?: boolean; height?: number }
 export interface NewNameKind { label: string; icon?: string; value?: string }
@@ -20,7 +21,8 @@ export interface NewNameAnswer { done?: boolean; error?: string; note?: string }
 const newElementText = (value: unknown, limit = 200): value is string => typeof value === 'string' && value.length <= limit;
 export function validNewList(request: NewListRequest): boolean {
 	return Boolean(request) && newElementText(request.title) && Array.isArray(request.rows) && request.rows.length > 0 && request.rows.length <= 200 &&
-		request.rows.every(row => row && newElementText(row.id) && newElementText(row.label));
+		request.rows.every(row => row && newElementText(row.id) && newElementText(row.label) && (row.rows === undefined || Array.isArray(row.rows) &&
+			row.rows.length > 0 && row.rows.length <= 200 && row.rows.every(inner => inner && newElementText(inner.id) && newElementText(inner.label) && inner.rows === undefined)));
 }
 export function validNewName(request: NewNameRequest): boolean {
 	return Boolean(request) && Number.isSafeInteger(request.token) && newElementText(request.title) && (request.value === undefined || newElementText(request.value, 1024)) &&
@@ -98,12 +100,59 @@ export function showNewListPopup(host: NewElementHost, request: NewListRequest):
 			finished = true;
 			document.removeEventListener('pointerdown', outside, true);
 			if (host.closeDialog === close) host.closeDialog = undefined;
-			popup.remove(); previous?.focus?.();
+			inner?.popup.remove(); popup.remove(); previous?.focus?.();
 			resolve(id);
 		};
 		const close = () => finish();
-		const outside = (event: Event) => { if (!popup.contains(event.target as Node)) finish(); };
-		const take = () => { const row = rows[selected]?.row; if (row && !row.disabled) finish(row.id); };
+		const outside = (event: Event) => { if (!popup.contains(event.target as Node) && !inner?.popup.contains(event.target as Node)) finish(); };
+		// The list of a row with rows opens beside that row with its first row chosen; Left and Escape close it, a row there ends the popup.
+		let inner: { popup: HTMLElement; owner: HTMLElement; rows: { row: NewListRow; element: HTMLElement }[]; selected: number } | undefined;
+		const closeInner = (focus = true) => { inner?.popup.remove(); inner = undefined; if (focus) focused.focus(); };
+		const selectInner = (index: number, step = 1) => {
+			if (!inner?.rows.length) return;
+			let next = (index + inner.rows.length) % inner.rows.length;
+			for (let tries = 0; inner.rows[next].row.disabled && tries < inner.rows.length; tries++) next = (next + step + inner.rows.length) % inner.rows.length;
+			if (inner.rows[next].row.disabled) return;
+			inner.selected = next;
+			inner.rows.forEach(({ element }, position) => element.setAttribute('aria-selected', String(position === next)));
+			inner.popup.setAttribute('aria-activedescendant', inner.rows[next].element.id);
+		};
+		const openInner = () => {
+			const at = rows[selected];
+			if (!at?.row.rows?.length || at.row.disabled || inner?.owner === at.element) return;
+			closeInner(false);
+			const sub = host.element('div', 'rb-new-popup rb-new-inner'), subList = host.element('div', 'rb-new-list');
+			sub.setAttribute('role', 'listbox'); sub.setAttribute('aria-label', at.row.label); sub.tabIndex = 0;
+			sub.append(subList);
+			const made: NonNullable<typeof inner> = { popup: sub, owner: at.element, rows: [], selected: 0 };
+			made.rows = at.row.rows.map((row, index) => {
+				if (row.separator && index) subList.append(host.element('div', 'rb-new-separator'));
+				const element = host.element('div', 'rb-new-row');
+				element.id = `rb-new-inner-${index}`; element.setAttribute('role', 'option'); element.setAttribute('aria-disabled', String(row.disabled === true));
+				const label = host.element('span', 'rb-new-label');
+				label.textContent = row.label;
+				element.append(newElementIcon(host, row.icon), label);
+				element.addEventListener('mousemove', () => { if (!row.disabled && inner === made && made.selected !== index) selectInner(index); });
+				element.addEventListener('click', () => { if (!row.disabled) finish(row.id); });
+				subList.append(element);
+				return { row, element };
+			});
+			inner = made;
+			sub.addEventListener('keydown', event => {
+				if (event.key === 'ArrowDown' || event.key === 'ArrowUp') selectInner(made.selected + (event.key === 'ArrowDown' ? 1 : -1), event.key === 'ArrowDown' ? 1 : -1);
+				else if (event.key === 'Enter') { const row = made.rows[made.selected]?.row; if (row && !row.disabled) finish(row.id); }
+				else if (event.key === 'ArrowLeft' || event.key === 'Escape') closeInner();
+				else if (event.key !== 'Tab') { event.stopPropagation(); return; }
+				event.preventDefault(); event.stopPropagation();
+			});
+			host.root.append(sub);
+			const box = at.element.getBoundingClientRect(), size = sub.getBoundingClientRect(), view = document.defaultView;
+			sub.style.left = `${Math.max(4, Math.round(Math.min(box.right + 4, (view?.innerWidth ?? 1024) - size.width - 4)))}px`;
+			sub.style.top = `${Math.max(4, Math.round(Math.min(box.top - 8, (view?.innerHeight ?? 768) - size.height - 4)))}px`;
+			selectInner(0);
+			sub.focus();
+		};
+		const take = () => { const row = rows[selected]?.row; if (row?.rows) openInner(); else if (row && !row.disabled) finish(row.id); };
 		// Typing narrows the list to the rows with the typed text; without a search field the title gives way to it, as a speed search does.
 		const render = () => {
 			const wanted = query.trim().toLowerCase();
@@ -117,8 +166,13 @@ export function showNewListPopup(host: NewElementHost, request: NewListRequest):
 				label.textContent = row.label;
 				element.append(newElementIcon(host, row.icon), label);
 				if (row.shortcut) { const shortcut = host.element('span', 'rb-new-shortcut'); shortcut.textContent = row.shortcut; element.append(shortcut); }
-				element.addEventListener('mousemove', () => { if (!row.disabled && rows[selected]?.element !== element) select(index); });
-				element.addEventListener('click', () => { if (!row.disabled) finish(row.id); });
+				if (row.rows) { element.setAttribute('aria-haspopup', 'listbox'); const more = newElementIcon(host, 'chevron-right'); more.classList.add('rb-new-more'); element.append(more); }
+				element.addEventListener('mousemove', () => {
+					if (row.disabled) return;
+					if (rows[selected]?.element !== element) select(index);
+					if (row.rows) openInner(); else if (inner) closeInner();
+				});
+				element.addEventListener('click', () => { if (row.rows) { select(index); openInner(); } else if (!row.disabled) finish(row.id); });
 				list.append(element);
 				return { row, element };
 			});
@@ -133,6 +187,7 @@ export function showNewListPopup(host: NewElementHost, request: NewListRequest):
 			if (event.ctrlKey || event.altKey || event.metaKey) { event.stopPropagation(); return; }
 			if (event.key in move) select(move[event.key], ['ArrowUp', 'PageUp', 'End'].includes(event.key) ? -1 : 1);
 			else if (event.key === 'Enter') take();
+			else if (event.key === 'ArrowRight' && rows[selected]?.row.rows) openInner();
 			else if (event.key === 'Escape') { if (!field && query) { query = ''; render(); } else finish(); }
 			else if (event.key === 'Tab') { /* The popup keeps the focus. */ }
 			else if (!field && event.key === 'Backspace') { query = query.slice(0, -1); render(); }

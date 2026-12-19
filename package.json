@@ -813,6 +813,7 @@
       { "command": "rocketbrain.db.files.compareWith", "title": "Compare With…", "category": "Database", "enablement": "rocketbrain.workspaceMode == datagrip" },
       { "command": "rocketbrain.db.files.compareFileWithEditor", "title": "Compare File with Editor", "category": "Database", "enablement": "rocketbrain.workspaceMode == datagrip" },
       { "command": "rocketbrain.db.files.changeDialect", "title": "Change Dialect to…", "category": "Database", "enablement": "rocketbrain.workspaceMode == datagrip && isWorkspaceTrusted" },
+      { "command": "rocketbrain.db.files.attachDataSource", "title": "Attach Data Source", "category": "Database", "enablement": "rocketbrain.workspaceMode == datagrip && isWorkspaceTrusted" },
       { "command": "rocketbrain.db.files.openInRightSplit", "title": "Open in Right Split", "category": "Database", "enablement": "rocketbrain.workspaceMode == datagrip && isWorkspaceTrusted" },
       { "command": "rocketbrain.db.files.duplicateConsole", "title": "Duplicate Query Console", "category": "Database", "enablement": "(rocketbrain.workspaceMode == datagrip || rocketbrain.workspaceMode == intellij) && isWorkspaceTrusted" },
       { "command": "rocketbrain.db.files.moveConsole", "title": "Move Query Console to Directory...", "category": "Database", "enablement": "(rocketbrain.workspaceMode == datagrip || rocketbrain.workspaceMode == intellij) && isWorkspaceTrusted" },

@@ -58,6 +58,11 @@ test('Workbench Java and Database action targets resolve to a declared or regist
   // Code navigation registers its commands from a table.
   const navigation = fs.readFileSync(path.join(root, 'src/java/navigation-vscode.js'), 'utf8');
   for (const [, name, id] of navigation.matchAll(/^ {2}(\w+): '(rocketbrain\.java\.\w+)',$/gmu)) if (navigation.includes(`register(COMMANDS.${name},`)) native.add(id);
+  // Local History registers its commands from a table (src/local-history-vscode.js).
+  const localHistory = fs.readFileSync(path.join(root, 'src/local-history-vscode.js'), 'utf8');
+  assert.ok(localHistory.includes('commands.registerCommand(`rocketbrain.localHistory.${id}`, work)'));
+  const table = localHistory.slice(localHistory.indexOf('for (const [id, work] of Object.entries({'), localHistory.indexOf('commands.registerCommand(`rocketbrain.localHistory.'));
+  for (const [, id] of table.matchAll(/(?:\{|,)\s*(\w+)(?=:|,|\s*\})/gu)) native.add(`rocketbrain.localHistory.${id}`);
   const commands = [...controlCommands()].filter(id => id.startsWith('rocketbrain.'));
   const unresolved = commands.filter(id => !commandIds.has(id) && !native.has(id) &&
     !(id.startsWith('rocketbrain.desktop.navigationBar.') &&
@@ -108,17 +113,16 @@ test('Workbench view providers have manifest entries', () => {
   for (const file of sourceFiles(path.join(root, 'src'))) {
     const source = fs.readFileSync(file, 'utf8');
     if (!/registerWebviewViewProvider|createTreeView|registerTreeDataProvider/u.test(source)) continue;
-    const variables = new Map([...source.matchAll(/const (\w+) = '([^']+)';/gu)]
+    // Constants may share one declaration (const REQUEST = '…', VIEW = '…';).
+    const variables = new Map([...source.matchAll(/(?:const |, *)([A-Za-z_]\w*) *= *'([^']+)'(?=[;,])/gu)]
       .map(match => [match[1], match[2]]));
-    if (source.includes("const prefix = 'rocketbrain.agentSessions.';") &&
-        source.includes("const viewId = prefix + 'view';"))
-      variables.set('viewId', 'rocketbrain.agentSessions.view');
     for (const match of source.matchAll(/(?:registerWebviewViewProvider|createTreeView|registerTreeDataProvider)\(\s*(?:'([^']+)'|(\w+))/gu)) {
       const id = match[1] || variables.get(match[2]);
       if (id?.startsWith('rocketbrain.')) providers.push({ id, file: path.relative(root, file) });
     }
   }
   // The Debug, Run and Services windows and the test results are drawn by the workbench, so they have no provider here.
-  assert.ok(providers.length >= 24, `the test must enumerate actual view providers, not ${providers.length}`);
+  // Agent Sessions, the 24th, went away on 2026-12-07.
+  assert.ok(providers.length >= 23, `the test must enumerate actual view providers, not ${providers.length}`);
   assert.deepEqual(providers.filter(item => !viewIds.has(item.id)), []);
 });

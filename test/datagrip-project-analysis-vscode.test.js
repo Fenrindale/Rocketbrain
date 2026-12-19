@@ -88,8 +88,11 @@ test('DataGrip project analysis indexes real SQL files, persists Files exclusion
 
 test('DataGrip folder exclusion and restore are exposed in the Files context menu', () => {
   const menu = manifest.contributes.menus['view/item/context'];
-  const has = (command, viewItem) => menu.some(row => row.command === command &&
-    row.when.includes(`viewItem == rocketbrain.dbFiles.${viewItem}`));
+  // A row may name its item, or match it with a pattern (a file whose file type is overridden says ".typed",
+  // docs/desktop-04030-files-override-file-type.md).
+  const matches = (when, item) => when.includes(`viewItem == ${item}`) ||
+    [...when.matchAll(/viewItem =~ \/((?:[^/\\]|\\.)+)\//gu)].some(([, pattern]) => new RegExp(pattern, 'u').test(item));
+  const has = (command, viewItem) => menu.some(row => row.command === command && matches(row.when, `rocketbrain.dbFiles.${viewItem}`));
   assert.equal(has('rocketbrain.db.projectAnalysis.excludeFolder', 'directory'), true);
   assert.equal(has('rocketbrain.db.projectAnalysis.includeFolder', 'excludedDirectory'), true);
   assert.equal(has('rocketbrain.db.projectAnalysis.excludeFile', 'file'), true);

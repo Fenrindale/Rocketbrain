@@ -81,6 +81,12 @@ function registerDataGripFiles(context, vscode, { database, dbConnections, defau
     }
     // A file whose file type is overridden says so, for Revert File Type Override (docs/desktop-04030-files-override-file-type.md).
     if (!isDirectory && item.contextValue === 'rocketbrain.dbFiles.file' && fileTypeOverride(uri.fsPath) === true) item.contextValue += '.typed';
+    // A SQL file attached to a data source shows it after its name, with a data source icon (docs/desktop-04120-attach-data-source.md).
+    const attached = !isDirectory && !item.description && database?.describeEditorFile?.(uri);
+    if (attached?.kind === 'query') {
+      item.description = `[${profileRow(attached.profileId)?.name ?? attached.label ?? ''}]`;
+      item.iconPath = new vscode.ThemeIcon('database');
+    }
     if (!isDirectory) item.command = { command: 'vscode.open', title: 'Open File', arguments: [uri] };
     return item;
   };
@@ -661,10 +667,12 @@ function registerDataGripFiles(context, vscode, { database, dbConnections, defau
   if (dbConnections?.onDidChange) subscriptions.push(dbConnections.onDidChange(refresh));
   if (dbConnections?.onDidChangeSources) subscriptions.push(dbConnections.onDidChangeSources(refresh));
   if (database?.onDidChangeProfileSessions) subscriptions.push(database.onDidChangeProfileSessions(refresh));
+  if (database?.onDidChangeSqlFileProfile) subscriptions.push(database.onDidChangeSqlFileProfile(refresh));
   publishSelection(); publishActiveEditor();
   // Where scratch files and database consoles live, for TODO's All Places and Scratches and Consoles.
   const specialRoots = () => [{ uri: scratchDirectory, label: 'Scratch Files' }, { uri: vscode.Uri.file(managed.root), label: 'Database Consoles' }];
-  return { provider, projectProvider, managed, specialRoots, refresh, selectedItem: () => view?.activeItem, newScratch, newConsole, openConsole, openDefaultConsole,
+  return { provider, projectProvider, managed, specialRoots, refresh, selectedItem: () => view?.activeItem, dataSources: sourceRows, sourceInFocus,
+    newScratch, newConsole, openConsole, openDefaultConsole,
     pickSourceConsole, newDirectory,
     renameConsole, copyItem, duplicateConsole, moveConsole, deleteConsole,
     dispose() { disposed = true; for (const subscription of subscriptions) subscription.dispose(); } };
