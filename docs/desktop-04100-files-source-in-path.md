@@ -33,4 +33,12 @@ DataGrip 모드 Files 창의 폴더와 파일 메뉴에서 New ▸ Data Source i
 
 ## 설치본 결과
 
-설치본 확인 전.
+Windows 설치본 0.410.0(커밋 8f97b2b4)을 프로필 s160으로 띄워 DataGrip 모드와 IntelliJ 모드에서 확인했다.
+
+- 시험 폴더는 qa-0403/dg(DataGrip 모드)와 0.409.0 때 만든 qa-0409/mv(IntelliJ 모드, 빌드 파일 없이 src/main/java와 src/test/java만 있는 폴더)다.
+- Files 창 reports 폴더 메뉴의 New ▸에 SQL File, 구분선, File, Scratch File(Ctrl+Alt+Shift+Insert), Directory, Markdown File, 구분선, Data Source in Path가 있었고 Data Source in Path는 켜져 있었다.
+- Data Source in Path를 누르자 "New Data Source" 창이 열렸다. Path 칸에 new_file이 선택되어 있었고 … 단추와 위아래 화살표, Driver 목록, OK와 Cancel이 있었다. Cancel로 닫았고 파일은 생기지 않았다.
+- notes.sql 메뉴의 New ▸에도 Data Source in Path가 켜져 있었다(Query Console, Query File… 다음).
+- reports 줄에서 Alt+Insert를 누른 New 목록의 Data Source in Path도 켜져 있었고, 고르자 같은 창이 열렸다(Driver 목록: Apache Derby, DuckDB, H2, HSQLDB, SQLite). Cancel로 닫았다.
+- 0.409.0에서 고친 것: qa-0409/mv의 TillTest.java 줄로 More Run/Debug ▸ Modify Run Configuration…을 누르자 "Create Run Configuration: 'TillTest'" 창이 열렸다. 이름 칸에 TillTest가 선택되어 있었고 Store as project file, Modify options(Alt+M), 모듈 SDK, -cp mv, -ea, Class와 demo.TillTest, Working directory, Environment variables, 칩 세 개, OK/Cancel/Apply가 있었다. Cancel로 닫았고 폴더에 아무것도 생기지 않았다.
+- 주 메뉴의 켜진 행은 Java 422개(꺼짐 104), Database 255개(꺼짐 64)다. 두 모드를 합친 켜진 행은 673개로, 원본 메뉴 행 841개의 80.0%다.
