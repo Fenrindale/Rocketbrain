@@ -142,7 +142,7 @@ class ProjectTree {
     const marked = item.contextValue === 'rocketbrain.project.directory' ? this.folderRole(item.resourceUri.fsPath) : null;
     const patch = item.contextValue === 'rocketbrain.project.file' && /\.(?:patch|diff)$/iu.test(item.resourceUri.fsPath);
     const library = this.libraryFlag(item, folder);
-    const own = `${item.contextValue}${marked ? `.mark-${marked.role}${marked.marks ? '.marks' : ''}${marked.content ? '.content' : ''}` : ''}${patch ? '.patch' : ''}${library}${kind ? `.${kind}` : ''}`;
+    const own = `${item.contextValue}${marked ? `.mark-${marked.role}${marked.marks ? '.marks' : ''}${marked.kinds ? '.kinds' : ''}${marked.content ? '.content' : ''}` : ''}${patch ? '.patch' : ''}${library}${kind ? `.${kind}` : ''}`;
     return own !== item.contextValue || note ? Object.assign(Object.create(Object.getPrototypeOf(item)), item, { contextValue: own, ...note && { description: [item.description, note].filter(value => typeof value === 'string' && value).join('  ') } }) : item;
   }
   // Whether Add as Library… is offered for a row, with the JAR files the libraries of the project already have read once a refresh.

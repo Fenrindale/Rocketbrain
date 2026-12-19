@@ -10,7 +10,7 @@ const { bundledEngine } = require('./bundled-engine');
 const { sdkContents } = require('./project-sdks');
 const { displayedRecordedModules } = require('./existing-iml-module');
 const { hasBuildNature, editableProject: editable, folderKind, excludedFolders, folderRole } = require('./folder-roles');
-const { markInModuleFile } = require('./iml-layout');
+const { setFolderInModuleFile } = require('./iml-layout');
 const { addLibrary, libraryPlace } = require('./iml-libraries');
 
 const OPEN = 'rocketbrain.java.projectStructure.open';
@@ -181,7 +181,8 @@ function registerProjectStructure(vscode, { getSnapshot, refresh, workspaceRoots
     }
     const known = project.sourceRoots.find(root => !root.unavailable && same(root.path, directory));
     if (action === 'add' && known) throw Error('This directory is already a source root.');
-    if (action === 'remove' && (!known || known.generated || known.scope === 'test')) {
+    // A test root only the module file makes a test root is a plain source path to the engine (docs/desktop-03970-mark-directory-kinds.md).
+    if (action === 'remove' && (!known || known.generated || known.scope === 'test' && !known.moduleTest)) {
       throw Error('Only a currently observed, ordinary Sources Root can be removed here.');
     }
     const sourceKey = 'org.eclipse.jdt.ls.core.sourcePaths', natureKey = 'org.eclipse.jdt.ls.core.natureIds';
@@ -331,25 +332,40 @@ function registerProjectStructure(vscode, { getSnapshot, refresh, workspaceRoots
     return { directory };
   }
 
-  // Mark Directory As > Sources Root and Unmark as Sources Root of the Project view (docs/desktop-03880-mark-directory.md): one
-  // folder of a general Java module, through the same checks as Apply in this window. IntelliJ IDEA 2026.3 said nothing when it was
-  // done; the folder only changed its look.
+  // Mark Directory As of the Project view (docs/desktop-03880-mark-directory.md): one folder of a general Java module, through the same
+  // checks as Apply in this window. IntelliJ IDEA 2026.3 said nothing when it was done; the folder only changed its look. The Java engine
+  // compiles source, test and generated roots, so they are in its source path and the other kinds are not. A module with an IntelliJ IDEA
+  // module file keeps every row there (docs/desktop-03910-iml-layout.md, docs/desktop-03970-mark-directory-kinds.md); without one only
+  // Sources Root and Unmark as Sources Root change the engine's source path.
+  const MARKS = ['source', 'test', 'resource', 'testResource', 'generated', 'excluded', 'notExcluded', 'unmark'];
   async function markDirectory(as, item) {
     trusted();
-    if (as !== 'source' && as !== 'unmarkSource') throw Error('Choose how to mark the directory.');
+    if (as === 'unmarkSource') as = 'unmark';
+    if (!MARKS.includes(as)) throw Error('Choose how to mark the directory.');
     const uri = item?.resourceUri;
     if (!uri || uri.scheme && uri.scheme !== 'file') throw Error('Choose a directory of the project.');
     const directory = physicalWorkspacePath(uri.fsPath, workspaceRoots()), snapshot = await current();
     const found = folderRole(snapshot.projects, directory);
     const project = found && snapshot.projects.filter(each => inside(each.root, directory)).sort((a, b) => b.root.length - a.root.length)[0];
-    if (!project || !found.marks) throw Error('The source roots of this module come from its build. Change them in the build files.');
-    if (found.role !== (as === 'source' ? 'plain' : 'source') || found.generated) throw Error('The directory changed. Open the menu again.');
-    const result = await save({ modules: [{ uri: project.uri, revision: revision(project), [as === 'source' ? 'add' : 'remove']: [directory] }] });
-    if (result?.status !== 'applied') throw Error(result?.message || 'The Java engine did not confirm the change.');
-    // A module with an IntelliJ IDEA module file keeps the change there too (docs/desktop-03910-iml-layout.md).
+    if (!project || !editable(project)) throw Error('The source roots of this module come from its build. Change them in the build files.');
+    const engine = project.sourceRoots.find(root => !root.unavailable && same(root.path, directory));
+    if (!project.moduleFile) {
+      if (as !== 'source' && as !== 'unmark') throw Error('Choose how to mark the directory.');
+      if (!found.marks || found.role !== (as === 'source' ? 'plain' : 'source') || found.generated) throw Error('The directory changed. Open the menu again.');
+    } else if (!found.kinds || engine?.generated || as === 'notExcluded' && found.role !== 'excluded' || as === 'unmark' && !['source', 'test', 'resource', 'testResource'].includes(found.role)) {
+      throw Error('The directory changed. Open the menu again.');
+    }
+    const compiled = ['source', 'test', 'generated'].includes(as);
+    const change = as === 'notExcluded' ? null : compiled && !engine ? 'add' : !compiled && engine ? 'remove' : null;
+    if (change) {
+      const result = await save({ modules: [{ uri: project.uri, revision: revision(project), [change]: [directory] }] });
+      if (result?.status !== 'applied') throw Error(result?.message || 'The Java engine did not confirm the change.');
+    }
     if (project.moduleFile) {
-      try { markInModuleFile(project.moduleFile, directory, as === 'source', workspaceRoots()); }
-      catch (error) { throw Error(`The source root changed, but ${path.basename(project.moduleFile)} could not be written: ${error.message}`); }
+      try { setFolderInModuleFile(project.moduleFile, directory, as === 'unmark' ? null : as, workspaceRoots()); }
+      catch (error) { throw Error(`${change ? 'The source root changed, but ' : ''}${path.basename(project.moduleFile)} could not be written: ${error.message}`); }
+      // The look of the folder comes from the module file, read again with the model.
+      try { await refresh(); } catch { /* The next refresh reads it. */ }
     }
     return { status: 'marked', directory };
   }

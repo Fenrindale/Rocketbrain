@@ -108,7 +108,7 @@ function applyImlLayout(project, workspaceRoots = []) {
   if (!layout) return project;
   const engine = (project.sourceRoots || []).filter(root => !root.unavailable && root.path);
   for (const root of engine) {
-    if (root.scope === 'unspecified' && layout.roots.some(item => item.kind === 'test' && same(item.path, root.path))) root.scope = 'test';
+    if (root.scope === 'unspecified' && layout.roots.some(item => item.kind === 'test' && same(item.path, root.path))) Object.assign(root, { scope: 'test', moduleTest: true });
   }
   project.moduleFile = layout.file;
   project.moduleRoots = layout.roots.filter(item => inside(project.root, item.path) && !engine.some(root => same(root.path, item.path)));
@@ -121,43 +121,65 @@ function applyImlLayout(project, workspaceRoots = []) {
 const escape = value => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const attribute = value => value.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
+// The attributes of a sourceFolder line for each kind of root, as IntelliJ IDEA 2026.3 wrote them (docs/desktop-03970-mark-directory-kinds.md).
+const ROOT_ATTRIBUTES = { source: 'isTestSource="false"', test: 'isTestSource="true"', resource: 'type="java-resource"',
+  testResource: 'type="java-test-resource"', generated: 'isTestSource="false" generated="true"' };
+
 /**
- * Sources Root (add) or Unmark as Sources Root of a folder, written in the module file as IntelliJ IDEA 2026.3 did: a sourceFolder
- * line after the last one of the content that holds the folder, before its excluded folders; Unmark takes the line out. Answers
- * whether the file changed. A file that can't be read as a module file stays as it is.
+ * One Mark Directory As row of a folder, written in the module file as IntelliJ IDEA 2026.3 did:
+ * - a kind of root (source, test, resource, testResource, generated) changes the folder's sourceFolder line in place, or adds one after
+ *   the last sourceFolder of the content that holds the folder, before its excluded folders;
+ * - 'excluded' takes the sourceFolder line out and adds an excludeFolder line after the last one of that content;
+ * - null (Unmark as … Root) takes the sourceFolder line out, and 'notExcluded' the excludeFolder line.
+ * Answers whether the file changed. A file that can't be read as a module file stays as it is.
  */
-function markInModuleFile(file, directory, add, workspaceRoots = []) {
+function setFolderInModuleFile(file, directory, kind, workspaceRoots = []) {
   const moduleDir = path.dirname(file);
+  if (kind !== null && kind !== 'excluded' && kind !== 'notExcluded' && !ROOT_ATTRIBUTES[kind]) throw Error('Choose how to mark the directory.');
   if (!elements(file) || !inside(moduleDir, directory)) return false;
-  const text = fs.readFileSync(file, 'utf8'), eol = text.includes('\r\n') ? '\r\n' : '\n';
+  let text = fs.readFileSync(file, 'utf8');
+  const eol = text.includes('\r\n') ? '\r\n' : '\n', original = text;
   const relative = path.relative(moduleDir, directory).split(path.sep).join('/');
   const url = attribute(`file://$MODULE_DIR$${relative ? `/${relative}` : ''}`);
-  const line = new RegExp(`^[ \\t]*<sourceFolder url="${escape(url)}"[^>]*/>[ \\t]*(?:\\r?\\n|$)`, 'mu');
-  if (!add) {
-    if (!line.test(text)) return false;
-    fs.writeFileSync(file, text.replace(line, ''));
-    return true;
+  const lineOf = tag => new RegExp(`^([ \\t]*)<${tag} url="${escape(url)}"[^>]*/>([ \\t]*(?:\\r?\\n|$))`, 'mu');
+  const source = lineOf('sourceFolder'), exclude = lineOf('excludeFolder');
+  const drop = pattern => { text = text.replace(pattern, ''); };
+  if (kind === null || kind === 'notExcluded') {
+    drop(kind === null ? source : exclude);
+    return write(file, original, text);
   }
-  if (new RegExp(`<sourceFolder url="${escape(url)}"`, 'u').test(text)) return false;
+  const tag = kind === 'excluded' ? 'excludeFolder' : 'sourceFolder', attrs = kind === 'excluded' ? '' : ` ${ROOT_ATTRIBUTES[kind]}`;
+  if (kind !== 'excluded' && source.test(text)) {
+    text = text.replace(source, (_, indent, end) => `${indent}<sourceFolder url="${url}"${attrs} />${end}`);
+    return write(file, original, text);
+  }
+  if (kind === 'excluded' && exclude.test(text)) return false;
+  drop(kind === 'excluded' ? source : exclude);
   const projectDir = projectDirOf(moduleDir, workspaceRoots);
   const contents = [...text.matchAll(/^([ \t]*)<content url="([^"]*)"\s*(\/?)>/gmu)].map(match => ({ match, at: urlPath(match[2]
     .replace(/&amp;/g, '&').replace(/&quot;/g, '"'), moduleDir, projectDir) })).filter(item => item.at && inside(item.at, directory))
     .sort((a, b) => b.at.length - a.at.length);
   if (!contents.length) return false;
-  const { match } = contents[0], indent = match[1], start = match.index, opened = start + match[0].length;
+  const { match } = contents[0], indent = match[1], start = match.index, opened = start + match[0].length, line = `<${tag} url="${url}"${attrs} />`;
   if (match[3]) {
-    const body = `${indent}<content url="${match[2]}">${eol}${indent}  <sourceFolder url="${url}" isTestSource="false" />${eol}${indent}</content>`;
-    fs.writeFileSync(file, text.slice(0, start) + body + text.slice(opened));
-    return true;
+    text = `${text.slice(0, start)}${indent}<content url="${match[2]}">${eol}${indent}  ${line}${eol}${indent}</content>${text.slice(opened)}`;
+    return write(file, original, text);
   }
   const close = text.indexOf('</content>', opened);
   if (close < 0) return false;
-  const inner = text.slice(opened, close), folders = [...inner.matchAll(/^([ \t]*)<sourceFolder\b[^>]*\/>[ \t]*\r?\n/gmu)];
-  const last = folders.at(-1), child = last?.[1] ?? `${indent}  `;
+  const inner = text.slice(opened, close), lines = name => [...inner.matchAll(new RegExp(`^([ \\t]*)<${name}\\b[^>]*/>[ \\t]*\\r?\\n`, 'gmu'))];
+  const last = (kind === 'excluded' ? lines('excludeFolder').at(-1) : undefined) ?? lines('sourceFolder').at(-1), child = last?.[1] ?? `${indent}  `;
   const at = last ? opened + last.index + last[0].length : opened + (/^[ \t]*\r?\n/u.exec(inner)?.[0].length ?? 0);
   const before = !last && at === opened ? eol : '';
-  fs.writeFileSync(file, `${text.slice(0, at)}${before}${child}<sourceFolder url="${url}" isTestSource="false" />${eol}${text.slice(at)}`);
+  text = `${text.slice(0, at)}${before}${child}${line}${eol}${text.slice(at)}`;
+  return write(file, original, text);
+}
+function write(file, original, text) {
+  if (text === original) return false;
+  fs.writeFileSync(file, text);
   return true;
 }
+// Sources Root (add) and Unmark as Sources Root, as 0.391.0 wrote them.
+const markInModuleFile = (file, directory, add, workspaceRoots = []) => setFolderInModuleFile(file, directory, add ? 'source' : null, workspaceRoots);
 
-module.exports = { imlLayout, applyImlLayout, markInModuleFile, elements };
+module.exports = { imlLayout, applyImlLayout, markInModuleFile, setFolderInModuleFile, elements };

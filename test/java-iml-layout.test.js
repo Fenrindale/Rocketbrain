@@ -82,15 +82,16 @@ test('Mark Directory As reads a test root, a resource root and an excluded folde
   assert.deepEqual(model.sourceRoots.map(item => item.scope), ['unspecified', 'test']);
   assert.deepEqual(model.moduleRoots, [{ path: path.join(root, 'resources'), kind: 'resource' }, { path: path.join(root, 'fixtures'), kind: 'testResource' }]);
   const role = folder => folderRole([model], path.join(root, folder));
-  assert.deepEqual(role('src'), { role: 'source', marks: true, generated: false });
-  assert.deepEqual(role('test'), { role: 'test', marks: true, generated: false });
-  assert.deepEqual(role('resources'), { role: 'resource', marks: false, generated: false });
-  assert.deepEqual(role(path.join('resources', 'deep')), { role: 'inside', marks: true });
-  assert.deepEqual(role('out'), { role: 'excluded', marks: true });
-  assert.deepEqual(role(path.join('out', 'production')), { role: 'excluded', marks: true });
-  assert.deepEqual(role('made'), { role: 'excluded', marks: true });
-  assert.deepEqual(role('lib'), { role: 'plain', marks: true });
-  assert.deepEqual(role('.'), { role: 'plain', marks: true, content: true });
+  // kinds: the module file can take every Mark Directory As row, except for the compiler output and the folders in it.
+  assert.deepEqual(role('src'), { role: 'source', marks: true, kinds: true, generated: false });
+  assert.deepEqual(role('test'), { role: 'test', marks: true, kinds: true, generated: false });
+  assert.deepEqual(role('resources'), { role: 'resource', marks: false, kinds: true, generated: false });
+  assert.deepEqual(role(path.join('resources', 'deep')), { role: 'inside', marks: true, kinds: true });
+  assert.deepEqual(role('out'), { role: 'excluded', marks: true, kinds: false });
+  assert.deepEqual(role(path.join('out', 'production')), { role: 'excluded', marks: true, kinds: false });
+  assert.deepEqual(role('made'), { role: 'excluded', marks: true, kinds: true });
+  assert.deepEqual(role('lib'), { role: 'plain', marks: true, kinds: true });
+  assert.deepEqual(role('.'), { role: 'plain', marks: true, kinds: true, content: true });
 });
 
 test('Project Structure lists the roots of the module file and only the folders it excludes by name', t => {

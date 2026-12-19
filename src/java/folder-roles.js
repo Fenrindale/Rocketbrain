@@ -43,13 +43,18 @@ function folderRole(projects, directory) {
   if (!owner) return null;
   const roots = (owner.sourceRoots || []).filter(root => root?.path && !root.unavailable);
   const marks = editableProject(owner), root = roots.find(item => same(item.path, directory)), content = same(owner.root, directory) ? { content: true } : {};
-  if (root) return { role: folderKind(owner, root), marks, generated: Boolean(root.generated), ...content };
+  // kinds: a module file can take every Mark Directory As row for the folder (docs/desktop-03970-mark-directory-kinds.md).
+  const kinds = Boolean(owner.moduleFile) && marks;
+  if (root) return { role: folderKind(owner, root), marks, kinds, generated: Boolean(root.generated), ...content };
   // A root only the module file names: the Java engine doesn't have it, so Unmark can't take it away.
   const named = (owner.moduleRoots || []).find(item => item?.path && same(item.path, directory));
-  if (named) return { role: named.kind, marks: false, generated: false, ...content };
-  if (excludedFolders(owner).some(folder => within(folder, directory))) return { role: 'excluded', marks, ...content };
-  if ([...roots, ...owner.moduleRoots || []].some(item => item?.path && within(item.path, directory))) return { role: 'inside', marks, ...content };
-  return { role: 'plain', marks, ...content };
+  if (named) return { role: named.kind, marks: false, kinds, generated: false, ...content };
+  // Only a folder the module file excludes by name can be Not Excluded; the compiler output and the folders inside stay as they are.
+  if (excludedFolders(owner).some(folder => within(folder, directory))) {
+    return { role: 'excluded', marks, kinds: kinds && (owner.moduleExcluded || []).some(folder => same(folder, directory)), ...content };
+  }
+  if ([...roots, ...owner.moduleRoots || []].some(item => item?.path && within(item.path, directory))) return { role: 'inside', marks, kinds, ...content };
+  return { role: 'plain', marks, kinds, ...content };
 }
 
 module.exports = { buildFiles, hasBuildNature, editableProject, folderKind, excludedFolders, folderRole };

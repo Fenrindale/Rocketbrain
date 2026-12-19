@@ -24,18 +24,18 @@ const projects = [
 
 test('a folder is a root of its kind, excluded, inside a root or plain to the module that holds it', () => {
   const role = (...parts) => folderRole(projects, path.join(...parts));
-  assert.deepEqual(role(general, 'src'), { role: 'source', marks: true, generated: false });
-  assert.deepEqual(role(general, 'test'), { role: 'test', marks: true, generated: false });
-  assert.deepEqual(role(general, 'src', 'demo'), { role: 'inside', marks: true });
-  assert.deepEqual(role(general, 'bin'), { role: 'excluded', marks: true });
-  assert.deepEqual(role(general, 'bin', 'demo'), { role: 'excluded', marks: true });
-  assert.deepEqual(role(general, 'lib'), { role: 'plain', marks: true });
-  assert.deepEqual(role(general, 'gone'), { role: 'plain', marks: true });
-  assert.deepEqual(role(general), { role: 'plain', marks: true, content: true });
-  assert.deepEqual(role(maven, 'src', 'main', 'resources'), { role: 'resource', marks: false, generated: false });
-  assert.deepEqual(role(maven, 'src', 'test', 'resources'), { role: 'testResource', marks: false, generated: false });
-  assert.deepEqual(role(maven, 'target'), { role: 'excluded', marks: false });
-  assert.deepEqual(role(maven, 'target', 'generated-sources', 'annotations'), { role: 'source', marks: false, generated: true });
+  assert.deepEqual(role(general, 'src'), { role: 'source', marks: true, kinds: false, generated: false });
+  assert.deepEqual(role(general, 'test'), { role: 'test', marks: true, kinds: false, generated: false });
+  assert.deepEqual(role(general, 'src', 'demo'), { role: 'inside', marks: true, kinds: false });
+  assert.deepEqual(role(general, 'bin'), { role: 'excluded', marks: true, kinds: false });
+  assert.deepEqual(role(general, 'bin', 'demo'), { role: 'excluded', marks: true, kinds: false });
+  assert.deepEqual(role(general, 'lib'), { role: 'plain', marks: true, kinds: false });
+  assert.deepEqual(role(general, 'gone'), { role: 'plain', marks: true, kinds: false });
+  assert.deepEqual(role(general), { role: 'plain', marks: true, kinds: false, content: true });
+  assert.deepEqual(role(maven, 'src', 'main', 'resources'), { role: 'resource', marks: false, kinds: false, generated: false });
+  assert.deepEqual(role(maven, 'src', 'test', 'resources'), { role: 'testResource', marks: false, kinds: false, generated: false });
+  assert.deepEqual(role(maven, 'target'), { role: 'excluded', marks: false, kinds: false });
+  assert.deepEqual(role(maven, 'target', 'generated-sources', 'annotations'), { role: 'source', marks: false, kinds: false, generated: true });
   assert.equal(role(path.resolve('mark-fixture', 'elsewhere')), null);
   assert.equal(folderRole(undefined, general), null);
 });
