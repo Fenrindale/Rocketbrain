@@ -22,6 +22,7 @@ const COMMANDS = Object.freeze({
   test: 'rocketbrain.java.goToTest',
   related: 'rocketbrain.java.relatedSymbol',
   usages: 'rocketbrain.java.findUsages',
+  rowUsages: 'rocketbrain.java.findRowUsages',
   usageSettings: 'rocketbrain.java.findUsages.settings',
   recentUsages: 'rocketbrain.java.findUsages.recent',
   quickUsages: 'rocketbrain.java.showUsagesPopup',
@@ -372,6 +373,17 @@ function registerJavaNavigation(context, vscode, { java, inspectCopyReference, d
     register(COMMANDS.test, refactorings ? () => refactorings.run('goToTest') : createTestNavigation(vscode, java)),
     ...(refactorings ? [register(COMMANDS.related, () => refactorings.run('relatedSymbol'))] : []),
     register(COMMANDS.usages, () => usages.choose()),
+    // Find Usages of a Java file or a package in the Project view (docs/desktop-03990-find-usages-row.md).
+    ...(desktop ? [vscode.commands.registerCommand(COMMANDS.rowUsages, async item => {
+      try {
+        if (disposed) return;
+        check(vscode);
+        return await usages.searchRow(item);
+      } catch (error) {
+        void vscode.window.showErrorMessage('Rocketbrain Java: ' + error.message);
+        return null;
+      }
+    })] : []),
     ...(desktop ? [register(COMMANDS.usageSettings, () => usages.showSettings()), register(COMMANDS.recentUsages, () => usages.showRecent()), ...registerRearrange(vscode)] : []),
     register(COMMANDS.quickUsages, () => usages.showPopup()),
     register(COMMANDS.reference, createCopyReference(vscode, java, inspectCopyReference), false)

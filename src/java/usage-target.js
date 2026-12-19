@@ -22,6 +22,18 @@ function offsetAt(text, { line, character }) {
 const packageOf = text => /^[ \t]*package\s+([\p{L}\p{N}_$.\s]+?)\s*;/mu.exec(text)?.[1].replace(/\s+/gu, '');
 
 /**
+ * Find Usages of a Project view row (docs/desktop-03990-find-usages-row.md): where the name of the top-level type a Java file is named
+ * after stands, or, without a type name, where the name in its package statement stands.
+ */
+function rowPlace(text, typeName) {
+  if (typeName === undefined) {
+    const statement = /^[ \t]*package\s+([\p{L}\p{N}_$.\s]+?)\s*;/mu.exec(text);
+    return statement ? statement.index + statement[0].lastIndexOf(statement[1]) : undefined;
+  }
+  return javaFile(text).parts.find(node => node.type === 'type' && node.parent?.type !== 'class-body' && text.slice(node.name[0], node.name[1]) === typeName)?.name[0];
+}
+
+/**
  * The declaration whose name stands at an offset. Without one it is a variable of a method.
  * title: the words after the kind in the window; name and detail: the row above the results; text: what files that are not Java are searched for.
  */
@@ -130,4 +142,4 @@ function usageHeading(target, chosen) {
   return upper(words.length < 3 ? words.join(' or ') : `${words.slice(0, -1).join(', ')}, or ${words.at(-1)}`);
 }
 
-module.exports = { chosenBoxes, declaredAt, offsetAt, packageOf, parameterAt, pointAt, savedBoxes, typeWordAt, unknownTarget, usageBoxes, usageHeading };
+module.exports = { chosenBoxes, declaredAt, offsetAt, packageOf, parameterAt, pointAt, rowPlace, savedBoxes, typeWordAt, unknownTarget, usageBoxes, usageHeading };

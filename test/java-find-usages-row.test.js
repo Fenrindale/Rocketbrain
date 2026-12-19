@@ -1,0 +1,54 @@
+'use strict';
+
+// Find Usages in the Project view menus of a Java file and of a package (docs/desktop-03990-find-usages-row.md).
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const test = require('node:test');
+const { rowPlace, declaredAt } = require('../src/java/usage-target');
+const { ProjectTree } = require('../src/project-tree');
+const { createWorkbench } = require('./support/desktop-workbench-harness.js');
+
+test('the class a Java file is named after and the name in a package statement are where the search starts', () => {
+  const text = 'package  shop.cart ;\n\n/** class Basket in a comment */\npublic final class Basket {\n  static class Line {}\n}\nclass Helper {}\n';
+  const own = rowPlace(text, 'Basket');
+  assert.equal(text.slice(own, own + 6), 'Basket');
+  assert.equal(declaredAt(text, own).title, 'shop.cart.Basket');
+  assert.equal(rowPlace(text, 'Line'), undefined);
+  assert.equal(text.slice(rowPlace(text, 'Helper'), rowPlace(text, 'Helper') + 6), 'Helper');
+  assert.equal(rowPlace(text, 'Missing'), undefined);
+  const named = rowPlace(text);
+  assert.equal(text.slice(named, named + 9), 'shop.cart');
+  assert.deepEqual([declaredAt(text, named).kind, declaredAt(text, named).title], ['package', 'shop.cart']);
+  assert.equal(rowPlace('class Plain {}\n'), undefined);
+});
+
+test('a Java file of a source folder says ".java" in the Project view', async () => {
+  const root = path.resolve('find-usages-fixture'), source = path.join(root, 'src');
+  const vscode = { EventEmitter: class { constructor() { this.event = () => ({ dispose() {} }); } fire() {} dispose() {} },
+    workspace: { workspaceFolders: [{ uri: { scheme: 'file', fsPath: root } }], getWorkspaceFolder: () => ({ uri: { scheme: 'file', fsPath: root } }), onDidChangeTextDocument: () => ({ dispose() {} }) } };
+  const tree = new ProjectTree(vscode, {});
+  tree.sourcePaths = async () => [source];
+  const kind = async (file, contextValue = 'rocketbrain.project.file') => (await tree.getTreeItem({ contextValue, resourceUri: { scheme: 'file', fsPath: file } })).contextValue;
+  assert.equal(await kind(path.join(source, 'shop', 'Basket.java')), 'rocketbrain.project.file.java.source');
+  assert.equal(await kind(path.join(source, 'shop', 'notes.txt')), 'rocketbrain.project.file.source');
+  assert.equal(await kind(path.join(root, 'tools', 'Script.java')), 'rocketbrain.project.file');
+});
+
+test('Find Usages of a Java file and of a package is on, as in IntelliJ IDEA 2026.3; other rows keep it off', () => {
+  const workbench = createWorkbench('intellij', false, 1, [], { externalCommands: { 'rocketbrain.java.findRowUsages': () => undefined } }), registry = workbench.menuRegistry;
+  const title = item => item.command?.title ?? (typeof item.title === 'string' ? item.title : item.title?.value);
+  const context = viewItem => ({ getValue: key => ({ view: 'rocketbrain.project', viewItem })[key] ?? workbench.contextValue(key) });
+  const row = viewItem => {
+    const item = registry.getMenuItems('view-item-context').filter(entry => !entry.when || entry.when.evaluate(context(viewItem))).find(entry => title(entry) === 'Find Usages');
+    assert.equal(item.command.id, 'rocketbrain.java.findRowUsages');
+    return !item.command.precondition || item.command.precondition.evaluate(context(viewItem));
+  };
+  assert.equal(row('rocketbrain.project.file.java.source'), true);
+  assert.equal(row('rocketbrain.project.file.typed.java.source'), true);
+  assert.equal(row('rocketbrain.project.file.source'), false);
+  assert.equal(row('rocketbrain.project.file'), false);
+  assert.equal(row('rocketbrain.project.directory.mark-inside.source'), true);
+  assert.equal(row('rocketbrain.project.directory.mark-inside.kinds.source'), true);
+  assert.equal(row('rocketbrain.project.directory.mark-source.marks.kinds.source'), false);
+  assert.equal(row('rocketbrain.project.directory.mark-plain'), false);
+});

@@ -9,7 +9,7 @@ const { javaFile } = require('./java-syntax');
 const { CONFIG,xmlAnchors,configurationAnchors,javaValueAnchors } = require('./usage-spring');
 const { createUsageResultsView } = require('./usage-results-view');
 const { createUsagePopup } = require('./usage-popup-vscode');
-const { chosenBoxes,declaredAt,offsetAt,parameterAt,pointAt,savedBoxes,typeWordAt,unknownTarget,usageBoxes,usageHeading } = require('./usage-target');
+const { chosenBoxes,declaredAt,offsetAt,parameterAt,pointAt,rowPlace,savedBoxes,typeWordAt,unknownTarget,usageBoxes,usageHeading } = require('./usage-target');
 const { OTHER,nameIn,usageKinds } = require('./usage-kind');
 const { contained } = require('../project-files');
 const { isRocketbrainDesktop } = require('../workspace-mode');
@@ -578,10 +578,7 @@ function createUsageSearch(vscode,java,progress,state) {
 
   async function choose({chooseScope=false}={}) {
     const own = !chooseScope && await underCaret();
-    if (own) {
-      const {target} = await describeQuery(own), boxes = chosenBoxes(target,saved().boxes);
-      return search({...own,chosen:[...boxes],within:['parameter','local'].includes(target.kind) ? PROJECT : await lastScope()});
-    }
+    if (own) return searchHere(own);
     const editor = vscode.window.activeTextEditor;
     if (!editor) throw Error('Open a Java, Kotlin, or Spring source file to find usages.');
     const {document} = editor, {active:position} = editor.selection, {version} = document;
@@ -610,7 +607,29 @@ function createUsageSearch(vscode,java,progress,state) {
     return report;
   }
 
-  return {inspect,reveal,choose,describe,words,scopes:scopeList,filesOf,showSettings:() => showSettings(),showRecent,showPopup,resultsView,popup,
+  /** A search at a place with the boxes and the scope of the last search, as Find Usages starts without its window. */
+  async function searchHere(own) {
+    const {target} = await describeQuery(own), boxes = chosenBoxes(target,saved().boxes);
+    return search({...own,chosen:[...boxes],within:['parameter','local'].includes(target.kind) ? PROJECT : await lastScope()});
+  }
+  /**
+   * Find Usages of a Project view row (docs/desktop-03990-find-usages-row.md): IntelliJ IDEA 2026.3 searched the class of a Java file
+   * and the package of a folder. The package is the one the first Java file of the folder names.
+   */
+  async function searchRow(item) {
+    const uri = item?.resourceUri ?? item;
+    if (!isDesktop || !resultsView || !uri || uri.scheme !== 'file' || typeof uri.fsPath !== 'string') throw Error('Choose a Java file or a package in the Project view.');
+    const directory = ((await vscode.workspace.fs.stat(uri)).type & vscode.FileType.Directory) !== 0;
+    const files = directory ? (await vscode.workspace.fs.readDirectory(uri)).filter(([name,type]) => (type & vscode.FileType.File) && /\.java$/iu.test(name))
+      .map(([name]) => name).sort().slice(0,40).map(name => vscode.Uri.joinPath(uri,name)) : /\.java$/iu.test(uri.fsPath) ? [uri] : [];
+    for (const file of files) {
+      const text = await textOf(file), offset = rowPlace(text,directory ? undefined : path.basename(file.fsPath).replace(/\.java$/iu,''));
+      if (offset !== undefined) return searchHere({uri:file,position:pointAt(text,offset),scope:'workspace'});
+    }
+    throw Error(directory ? 'No Java file of this folder names its package.' : 'This file has no class named after it.');
+  }
+
+  return {inspect,reveal,choose,searchRow,describe,words,scopes:scopeList,filesOf,showSettings:() => showSettings(),showRecent,showPopup,resultsView,popup,
     dispose(){disposed=true;popup?.dispose();resultsView?.dispose();}};
 }
 
