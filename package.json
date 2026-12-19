@@ -89,6 +89,8 @@
     "onCommand:rocketbrain.java.markDirectory",
     "onCommand:rocketbrain.java.openModuleSettings",
     "onCommand:rocketbrain.java.addAsLibrary",
+    "onCommand:rocketbrain.project.overrideFileType",
+    "onCommand:rocketbrain.project.revertFileTypeOverride",
     "onCommand:rocketbrain.java.validateMavenImporterRuntime",
     "onCommand:rocketbrain.java.applyMavenImporterRuntime",
     "onCommand:rocketbrain.cloneDefaultParent",

@@ -114,7 +114,10 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
   const relatedSources = new Map(), dataCompare = createDataCompare(vscode, { extensionUri: context.extensionUri, grids: () => results.comparableGrids() });
   context.subscriptions.push(dataCompare);
   const projectDisk = followDisk(vscode, () => project.refresh());
-  const project = new ProjectTree(vscode, { generatedMetadataForDirectory, fileNote }), explorerOptions = createExplorerViewOptions({ state: context.workspaceState, changed: id => { void vscode.commands.executeCommand('setContext', 'rocketbrain.databaseBoldSources', explorerOptions.read().boldSources); schemaTree.refresh(); explorerOptionEvents.fire(id); } }),
+  // Override File Type of a file (docs/desktop-03980-override-file-type.md): its rows in the Project view follow the overrides.
+  const fileTypes = require('./file-type-overrides-vscode').registerFileTypeOverrides(vscode, { state: context.workspaceState, changed: () => project.refresh() });
+  context.subscriptions.push(fileTypes);
+  const project = new ProjectTree(vscode, { generatedMetadataForDirectory, fileNote, fileTypeOverride: file => fileTypes.overridden(file) }), explorerOptions = createExplorerViewOptions({ state: context.workspaceState, changed: id => { void vscode.commands.executeCommand('setContext', 'rocketbrain.databaseBoldSources', explorerOptions.read().boldSources); schemaTree.refresh(); explorerOptionEvents.fire(id); } }),
     explorerOptionEvents = new vscode.EventEmitter(), schemaTree = Object.assign(new SchemaTree(state, vscode, explorerOptions.read), { queryFilesOf: fileProfiles.filesOf, places: sourcePlaces }), results = new ResultsView(vscode, context, {
     editAction: (id, message) => liveTables.has(id) ? liveTables.handle(id, message) : liveGrid.has(id) ? liveGrid.handle(id, message) : tableEditor.handle(id, message),
     resultPaged: id => liveTables.has(id) ? liveTables.paged(id) : liveGrid.rebind(id),

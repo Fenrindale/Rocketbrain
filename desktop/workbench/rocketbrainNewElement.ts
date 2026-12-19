@@ -8,7 +8,8 @@ export interface NewElementHost {
 	element<K extends keyof HTMLElementTagNameMap>(tag: K, className: string): HTMLElementTagNameMap[K];
 }
 export interface NewListRow { id: string; label: string; icon?: string; shortcut?: string; disabled?: boolean; separator?: boolean }
-export interface NewListRequest { title: string; search?: string; rows: NewListRow[]; width?: number; center?: boolean; scroll?: boolean }
+// height: the most the list shows before it scrolls, for a long list such as Choose File Type.
+export interface NewListRequest { title: string; search?: string; rows: NewListRow[]; width?: number; center?: boolean; scroll?: boolean; height?: number }
 export interface NewNameKind { label: string; icon?: string; value?: string }
 export interface NewNameRequest {
 	token: number; title: string; icon?: string; value?: string; kinds?: NewNameKind[]; heading?: string; note?: string; width?: number; live?: boolean;
@@ -77,6 +78,7 @@ export function showNewListPopup(host: NewElementHost, request: NewListRequest):
 		line.append(newElementIcon(host, 'search'), field); popup.append(line);
 	} else { heading.textContent = request.title; popup.append(heading); list.tabIndex = 0; }
 	popup.append(list);
+	if (typeof request.height === 'number' && Number.isFinite(request.height)) { list.style.maxHeight = `${Math.max(120, Math.min(Math.round(request.height), 900))}px`; list.style.overflowY = 'auto'; }
 	const focused = field ?? list;
 	let rows: { row: NewListRow; element: HTMLElement }[] = [];
 	const select = (index: number, step = 1) => {

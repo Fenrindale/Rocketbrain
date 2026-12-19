@@ -21,6 +21,18 @@ export interface FileTypesExclude {
 	write(next: Record<string, unknown>): Promise<void>;
 }
 
+// Override File Type (docs/desktop-03980-override-file-type.md): IntelliJ IDEA 2026.3 listed its file types by name in "Choose File Type",
+// sorted without regard to case and the first one chosen. Rocketbrain lists the languages of its editor the same way; a file can open
+// only as one of them.
+export function fileTypeChoiceRows(languages: readonly { languageName: string; languageId: string }[]): { id: string; label: string; icon: string }[] {
+	const seen = new Set<string>();
+	return languages.filter(item => typeof item?.languageName === 'string' && item.languageName.trim() && typeof item.languageId === 'string' &&
+		/^[A-Za-z0-9][\w.+#-]{0,79}$/.test(item.languageId) && !seen.has(item.languageId) && seen.add(item.languageId))
+		.map(item => ({ id: item.languageId, label: item.languageName.trim().slice(0, 200), icon: 'file' }))
+		.sort((a, b) => a.label.toLowerCase() < b.label.toLowerCase() ? -1 : a.label.toLowerCase() > b.label.toLowerCase() ? 1 : a.label < b.label ? -1 : a.label > b.label ? 1 : 0)
+		.slice(0, 200);
+}
+
 export const recordedFileTypes: Record<'java' | 'database', readonly RecordedFileType[]> = {
 	// orig-idea/settings-file-types-0262-patterns.json: 79 file types.
 	java: [

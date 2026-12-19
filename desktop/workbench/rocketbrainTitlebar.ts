@@ -30,7 +30,8 @@ import { IHistoryService } from '../services/history/common/history.js';
 import { IStatusbarService } from '../services/statusbar/browser/statusbar.js';
 import { ITextFileService } from '../services/textfile/common/textfiles.js';
 import { RocketbrainFileConflictController } from './rocketbrainFileConflict.js';
-import { createFileTypesSettingsController } from './rocketbrainFileTypes.js';
+import { createFileTypesSettingsController, fileTypeChoiceRows } from './rocketbrainFileTypes.js';
+import { ILanguageService } from '../../editor/common/languages/language.js';
 import { createHttpProxyPage } from './rocketbrainHttpProxyPage.js';
 import { createFileStatusColorsPage } from './rocketbrainFileStatusColorsPage.js';
 import { createCommitPage } from './rocketbrainCommitPage.js';
@@ -2618,6 +2619,16 @@ class RocketbrainWorkbench {
 			return showNewListPopup(this.fileActionsHost(), { title: 'Move to Folder', width: 191, rows: [{ id: 'new', label: 'New Folder', icon: 'folder' },
 				...folders.map((folder, index) => ({ id: `folder:${folder}`, label: folder, icon: 'folder', separator: index === 0 }))] })
 				.then(chosen => chosen === 'new' ? '' : chosen?.startsWith('folder:') ? chosen.slice(7) : undefined);
+		}));
+		// Override File Type (docs/desktop-03980-override-file-type.md): "Choose File Type" with the languages of the editor, and the
+		// language a file has without an override, for Revert File Type Override.
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.chooseFileType', accessor => {
+			const rows = fileTypeChoiceRows(accessor.get(ILanguageService).getSortedRegisteredLanguageNames());
+			return rows.length ? showNewListPopup(this.fileActionsHost(), { title: 'Choose File Type', width: 255, height: 740, rows }) : undefined;
+		}));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.usualFileType', (accessor, resource: unknown, firstLine?: unknown) => {
+			if (typeof resource !== 'string' || resource.length > 8192) return undefined;
+			return accessor.get(ILanguageService).guessLanguageIdByFilepathOrFirstLine(URI.parse(resource), typeof firstLine === 'string' ? firstLine.slice(0, 200) : undefined) ?? 'plaintext';
 		}));
 		// New > Folder of a folder row asks in "Create a New Folder", which starts with "New Folder" and has no note.
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.newFolderPopup', (_, request?: { title?: unknown; value?: unknown }) => {

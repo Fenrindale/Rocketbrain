@@ -85,7 +85,7 @@ function archiveTree(entries) {
 
 class ProjectTree {
   constructor(vscode, { sourceRoots = () => [], importedProjects = () => [],
-    generatedMetadataForDirectory = () => [], fileNote } = {}) {
+    generatedMetadataForDirectory = () => [], fileNote, fileTypeOverride } = {}) {
     this.vscode = vscode;
     this.events = new vscode.EventEmitter();
     this.onDidChangeTreeData = this.events.event;
@@ -98,6 +98,8 @@ class ProjectTree {
     this.generatedMetadataForDirectory = generatedMetadataForDirectory;
     // Text beside a folder or a file, such as how much of it a run covered.
     this.fileNote = fileNote;
+    // Whether a file has an override of its file type, for Override File Type and Revert File Type Override.
+    this.fileTypeOverride = fileTypeOverride;
     this.specialFilesProvider = undefined;
     this.specialFilesChanges = undefined;
     this.javaScratchSource = undefined;
@@ -134,6 +136,7 @@ class ProjectTree {
   // (docs/desktop-03900-module-settings.md), before that kind. A patch file says so with ".patch", for Apply Patch…
   // (docs/desktop-03940-apply-patch-file.md). A folder that holds JAR files says ".jars" and a JAR file no library has says ".jar", for
   // Add as Library…, with ".iml" when the IntelliJ IDEA project it is in can take the library (docs/desktop-03960-add-as-library.md).
+  // A file whose file type is overridden says ".typed", for Revert File Type Override (docs/desktop-03980-override-file-type.md).
   async getTreeItem(item) {
     if (!['rocketbrain.project.directory', 'rocketbrain.project.file'].includes(item?.contextValue) || !localUri(item.resourceUri)) return item;
     const folder = this.containingFolder(item.resourceUri), note = this.fileNote?.(item.resourceUri.fsPath);
@@ -142,7 +145,8 @@ class ProjectTree {
     const marked = item.contextValue === 'rocketbrain.project.directory' ? this.folderRole(item.resourceUri.fsPath) : null;
     const patch = item.contextValue === 'rocketbrain.project.file' && /\.(?:patch|diff)$/iu.test(item.resourceUri.fsPath);
     const library = this.libraryFlag(item, folder);
-    const own = `${item.contextValue}${marked ? `.mark-${marked.role}${marked.marks ? '.marks' : ''}${marked.kinds ? '.kinds' : ''}${marked.content ? '.content' : ''}` : ''}${patch ? '.patch' : ''}${library}${kind ? `.${kind}` : ''}`;
+    const typed = item.contextValue === 'rocketbrain.project.file' && this.fileTypeOverride?.(item.resourceUri.fsPath) === true;
+    const own = `${item.contextValue}${marked ? `.mark-${marked.role}${marked.marks ? '.marks' : ''}${marked.kinds ? '.kinds' : ''}${marked.content ? '.content' : ''}` : ''}${patch ? '.patch' : ''}${typed ? '.typed' : ''}${library}${kind ? `.${kind}` : ''}`;
     return own !== item.contextValue || note ? Object.assign(Object.create(Object.getPrototypeOf(item)), item, { contextValue: own, ...note && { description: [item.description, note].filter(value => typeof value === 'string' && value).join('  ') } }) : item;
   }
   // Whether Add as Library… is offered for a row, with the JAR files the libraries of the project already have read once a refresh.
