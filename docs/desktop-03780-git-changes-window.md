@@ -51,4 +51,14 @@ IntelliJ IDEA 2026.3(ps-observe, src/demo/Dates.java)에서 History for Selectio
 
 ## 설치본 결과
 
-설치본 확인 전.
+Windows 설치본 0.378.0(커밋 1222dfa0)을 프로필 s160으로 띄워 시험 저장소 _local/qa-0364/work에서 눌러 보았다.
+
+- 편집기 오른쪽 클릭 Git ▸ Show History for Selection…을 first.sql의 두 줄을 고른 채 눌렀다. 행 메뉴는 Compare, Compare with Local, Show All Affected Files, Copy Revision Number, Show in Git Log였고 Show All Affected Files가 이제 켜져 있었다. Copy Revision Number는 누르지 않았다.
+- Show All Affected Files를 누르자 Java 모드 왼쪽 막대의 Commit 바로 아래에 Changes 단추가 생기고 Changes 창이 열렸다. 탭은 "Changes in 2a02c7ad"와 ×, 트리는 "work 2 files work" 아래 first.sql(골라짐)과 loose3.sql, 트리 아래에 메시지 "Change first"가 있었다.
+- 파일 행 메뉴는 Show Diff, Show Diff in a New Tab, Compare with Local, Compare Before with Local, Edit Source, Open Repository Version, Revert Selected Changes, Cherry-Pick Selected Changes, Create Patch…, Get from Revision, History Up to Here, Copy Revision Number였다. History Up to Here를 누르자 아래 Git 창에 "History: first.sql (2a02c7ad)" 탭이 두 행으로 열렸다. 나머지 행은 누르지 않았다.
+- History 탭 도구 줄은 Branch, Refresh, Show Diff, Show All Affected Files, View Options, 오른쪽 끝 Show in Git Log였다. Show All Affected Files를 누르자 Changes 탭이 "Paths Affected by Commit 2a02c7ad"로 바뀌고 아래에 메시지, 해시, 작성자, 날짜와 "In 2 branches: HEAD, side"가 나왔다.
+- View Options는 Show의 Commit Timestamp, Columns의 Author(켜짐), Hash, Date(켜짐), GPG Signature, Layout의 Show Details, Show Diff Preview, Diff Preview Location ▸ Bottom, Right였다. Show in Git Log는 Log 탭에서 Change first를 골랐다.
+- 탭의 ×를 누르자 Changes 창과 왼쪽 막대의 단추가 함께 사라졌다.
+- Database 모드에서 History 탭의 Show All Affected Files를 누르자 Changes 창이 단추 없이 왼쪽 자리에 열렸고 트리는 모듈 없이 first.sql과 loose3.sql이었다. 탭 오른쪽 클릭 메뉴의 Close All로 닫혔다.
+- 메뉴 걷기에서 Java의 Edit ▸ Find Usages ▸ Recent Find Usages와 Database의 Window ▸ Active Tool Window ▸ Close Active Tab이 0.377.0 때와 달리 꺼져 있었다. 앞의 것은 그 실행에서 Find Usages를 한 적이 없을 때 꺼지는 행이고, 뒤의 것은 걷기 때 고른 도구 창이 없었기 때문이다. 이번 바뀜과는 관계가 없다. 처음 걷기는 QA 뒤 Project와 Find 창이 닫힌 채로 돌아 Hide Side Tool Windows까지 꺼져 있었으므로, 두 창을 다시 열고 다시 걸은 결과를 적는다.
+- 주 메뉴의 켜진 행은 Java 421개(꺼짐 105), Database 254개(꺼짐 65)다. 두 모드를 합친 켜진 행은 671개로, 원본 메뉴 행 841개의 79.8%다.
