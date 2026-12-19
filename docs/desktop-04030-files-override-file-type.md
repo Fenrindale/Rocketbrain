@@ -30,4 +30,11 @@ DataGrip 2026.3의 격리 프로젝트 grid-observe에서 2026-12-19에 보았�
 
 ## 설치본 결과
 
-설치본 확인 전.
+Windows 설치본 0.403.0(커밋 d1ba7820)을 프로필 s160으로 띄워 시험 폴더 qa-0403/dg의 DataGrip 모드에서 확인했다.
+
+- 시험 프로젝트 qa-0403/dg는 이번에 만든 폴더다. SQL 파일 둘(cte.sql, notes.sql), data.csv, readme.txt, 하위 폴더 reports가 있고 데이터 소스는 붙이지 않았다.
+- Database 모드에서 Files 창의 readme.txt 메뉴에 Reformat Code, Delete… 다음으로 Override File Type과 Exclude from Project가 있었다. data.csv의 메뉴도 같았다.
+- Override File Type은 "Choose File Type" 목록을 열었다. 글자를 치면 목록이 좁혀졌고, ini를 쳐서 Ini를 고르자 목록이 닫혔다.
+- 그 뒤 readme.txt 메뉴의 같은 자리가 Revert File Type Override로 바뀌었다. 그것을 누르자 다시 Override File Type이 되었다.
+- 다른 점: 처음 띄울 때 아래쪽 Git 창이 "command 'rocketbrain.gitWindow.request' not found"를 보이고 그대로 남았다. 확장이 명령을 등록하기 전에 창이 물었고 Git 저장소가 없는 폴더에서는 다시 묻지 않았다. 0.404.0에서 고친다.
+- 주 메뉴의 켜진 행은 Java 422개(꺼짐 104), Database 255개(꺼짐 64)다. 두 모드를 합친 켜진 행은 673개로, 원본 메뉴 행 841개의 80.0%다.
