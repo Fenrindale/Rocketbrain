@@ -8741,8 +8741,15 @@ test('A Git project shows the Git menu recorded in IntelliJ IDEA and DataGrip, w
     }
     assert.equal(row('Fetch').command.precondition.evaluate({ getValue: key => key === 'rocketbrain.git.remotes' ? true : undefined }), true);
     assert.deepEqual(sub('Patch'), ['Create Patch from Local Changes… (off)', 'Apply Patch… (off)', 'Apply Patch from Clipboard… (off)']);
-    assert.deepEqual(sub('Uncommitted Changes'), ['Shelve Changes… (off)', 'Show Shelf (off)', 'Stash Changes…', 'Unstash Changes… (off)', 'Rollback… (off)',
+    assert.deepEqual(sub('Uncommitted Changes'), ['Shelve Changes… (off)', 'Show Shelf', 'Stash Changes…', 'Unstash Changes… (off)', 'Rollback… (off)',
       ...mode === 'datagrip' ? ['Show Local Changes as UML (off)'] : []]);
+    // Shelve Changes… is on while Git tracks a change; Show Shelf opens the Shelf tab (docs/desktop-03800-git-shelf.md).
+    for (const [text, task] of [['Shelve Changes…', 'shelve'], ['Show Shelf', 'showShelf']]) {
+      const item = registry.getMenuItems(row('Uncommitted Changes').submenu).find(entry => title(entry) === text);
+      if (task === 'shelve') assert.equal(item.command.precondition.evaluate({ getValue: key => key === 'rocketbrain.git.hasChanges' ? true : undefined }), true);
+      const before = workbench.events.length; await workbench.commands.executeCommand(item.command.id);
+      assert.deepEqual(workbench.events.slice(before).find(event => event[0] === 'command' && event[1] === 'rocketbrain.desktop.git'), ['command', 'rocketbrain.desktop.git', task], text);
+    }
     // Rollback… of the project is on while Git tracks a change (both originals; docs/desktop-03730-git-revision-rollback.md).
     const rollback = registry.getMenuItems(row('Uncommitted Changes').submenu).find(item => title(item) === 'Rollback…');
     assert.equal(rollback.command.precondition.evaluate({ getValue: key => key === 'rocketbrain.git.hasChanges' ? true : undefined }), true);

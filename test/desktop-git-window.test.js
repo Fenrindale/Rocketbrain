@@ -754,6 +754,65 @@ test('the Stash tab of the Commit tool window is there while the repository has 
   assert.deepEqual([await page.$eval('.rb-gitc-page', node => node.hidden), await page.$eval('.rb-gitc-stash', node => node.hidden)], [false, true]);
 });
 
+test('Shelve Changes… puts changes on a shelf of the Commit tool window, and Unshelve brings them back', { skip: runtime.skip, timeout: 180000 }, async t => {
+  const item = await project(t), { git } = item, settings = {};
+  fs.writeFileSync(path.join(item.root, 'src', 'App.java'), 'class App { int kept; }\n'); fs.writeFileSync(path.join(item.root, 'web', 'index.html'), '<p>later</p>\n');
+  fs.writeFileSync(path.join(item.root, 'Loose.txt'), 'loose\n');
+  const { page, texts, menu, entry, calls } = await open(t, item, { settings });
+  await page.evaluate(() => {
+    const body = document.querySelector('.pane-body'), title = document.querySelector('.rb-tool-header-options');
+    window.shown.header(title, false); for (const child of [...body.children]) child.remove();
+    window.committing = gitw.createGitCommitWindow(window.host, window.shown); window.committing.header(title, true); window.committing.attach(body);
+  });
+  await page.waitForFunction(() => document.querySelectorAll('.rb-gitc-page .rb-gitw-row').length > 3);
+  assert.equal(await page.$$eval('.rb-gitw-tabs [role=tab]', list => list.length), 0, 'without shelves the window has its name only');
+  // Shelve Changes…: the changes Git knows, all checked, without the unversioned file; the focus is in the message.
+  const shelving = page.evaluate(() => window.committing.shelve().then(id => id && window.committing.open({ shelf: id }).then(() => id)));
+  await page.waitForSelector('.rb-gitd-shelve');
+  const dialog = '.rb-gitd-shelve', primary = () => page.$eval('.rb-gitd .rb-dialog-primary', node => [node.textContent, node.disabled]);
+  assert.deepEqual([await texts('.rb-gitd .rb-dialog-title'), await texts(`${dialog} .rb-gitw-text`), await texts('.rb-gitd-shelve-count'), await primary(),
+    await page.evaluate(() => document.activeElement?.getAttribute('aria-label')), await page.$$eval(`${dialog} .rb-gitw-check`, list => list.every(box => box.checked))],
+  [['Shelve Changes'], ['work', 'src', 'App.java', 'web', 'index.html'], ['2 modified'], ['Shelve Changes', true], 'Commit Message', true]);
+  assert.deepEqual(await page.$$eval('.rb-gitd-shelve-tree .rb-gitd-tools button', list => list.map(button => button.getAttribute('aria-label') + (button.disabled ? ' (off)' : ''))),
+    ['Show Diff', 'Rollback… (off)', 'Refresh', 'Group By (off)', 'Expand All', 'Collapse All']);
+  await page.click(`${dialog} .rb-gitw-row[data-key$="file:web/index.html"] .rb-gitw-check`);
+  await page.fill('.rb-gitd-shelve-message', 'Later work');
+  assert.deepEqual([await texts('.rb-gitd-shelve-count'), await primary()], [['1 modified'], ['Shelve Changes', false]]);
+  await page.click('.rb-gitd .rb-dialog-primary');
+  const id = await shelving;
+  // The checked change left the working tree; the window shows Commit and Shelf with the new shelf chosen and the focus in the shelves.
+  assert.deepEqual([fs.readFileSync(path.join(item.root, 'src', 'App.java'), 'utf8'), git('status', '--porcelain')], ['class App {}\n', 'M web/index.html\n?? Loose.txt']);
+  await page.waitForFunction(() => document.querySelectorAll('.rb-gitw-tabs [role=tab]').length === 2);
+  assert.deepEqual([await texts('.rb-gitw-tabs [role=tab]'), await page.$eval('.rb-gitw-tabs .rb-selected', node => node.textContent), await page.evaluate(() => document.activeElement?.getAttribute('aria-label')),
+    await texts('.rb-gitc-shelf .rb-gitw-text'), await texts('.rb-gitc-shelf .rb-gitw-detail'), await page.$eval('.rb-gitc-shelf .rb-gitw-row[aria-selected=true]', node => node.dataset.key)],
+  [['Commit', 'Shelf'], 'Shelf', 'Shelves', ['Later work', 'Recently Deleted'], ['1 file, Moments ago'], `shelf:${id}`]);
+  assert.deepEqual(await page.$$eval('.rb-gitc-shelf-tools button', list => list.map(button => button.getAttribute('aria-label') + (button.disabled ? ' (off)' : ''))), ['Unshelve Silently', 'View Options', 'Expand All', 'Collapse All']);
+  await page.click('.rb-gitc-shelf-tools [aria-label="Expand All"]');
+  assert.deepEqual([await texts('.rb-gitc-shelf .rb-gitw-text'), await texts('.rb-gitc-shelf .rb-gitw-detail')], [['Later work', 'App.java', 'Recently Deleted'], ['1 file, Moments ago', 'src']]);
+  // The menu of a shelf; Show Diff puts the file of the commit beside the one kept on the shelf.
+  await page.click('.rb-gitc-shelf .rb-gitw-row[aria-selected=true]', { button: 'right' });
+  assert.deepEqual(await menu(), ['Unshelve…', '-Restore', 'Show Diff', 'Show Diff in a New Tab', 'Compare with Local', '-Create Patch…', 'Copy as Patch to Clipboard', '-Import Patches…', '-Rename…', '-Delete…']);
+  await entry('Show Diff').click();
+  await page.waitForFunction(() => true); for (let wait = 0; wait < 50 && !calls.some(call => call[0] === 'vscode.diff'); wait++) await new Promise(done => setTimeout(done, 100));
+  const shown = calls.find(call => call[0] === 'vscode.diff');
+  assert.deepEqual([shown[2], shown[3], shown[4]], ['rocketbrain-shelf:/src/App.java', 'Shelf: App.java', { preview: true }]);
+  await page.click('.rb-gitc-shelf-tools [aria-label="View Options"]');
+  assert.deepEqual(await menu(), ['Directory', 'Module', '-Already Unshelved']);
+  await page.keyboard.press('Escape');
+  // Ctrl+Shift+U: Unshelve Changes with the files of the shelf, the one changelist and the message of the shelf.
+  await page.click('.rb-gitc-shelf .rb-gitw-row[data-key^="shelf:"]'); await page.keyboard.press('Control+Shift+U');
+  await page.waitForSelector('.rb-gitd-unshelve');
+  assert.deepEqual([await texts('.rb-gitd .rb-dialog-title'), await texts('.rb-gitd-unshelve .rb-gitw-text'), (await texts('.rb-gitd-unshelve .rb-gitw-detail')).at(-1),
+    await page.$eval('.rb-gitd-unshelve input.rb-dialog-input, .rb-gitd-unshelve input[type=text]', node => [node.value, node.disabled]), await page.$eval('.rb-gitd-unshelve-comment', node => node.value),
+    await page.$eval('.rb-gitd-unshelve-remove input', node => node.checked), await primary()],
+  [['Unshelve Changes'], ['work', 'src', 'App.java'], 'Modified', ['Changes', true], 'Later work', false, ['Unshelve Changes', false]]);
+  // With the files taken off the shelf, a shelf without files goes to Recently Deleted; the box is kept in the settings.
+  await page.click('.rb-gitd-unshelve-remove input'); await page.click('.rb-gitd .rb-dialog-primary');
+  await page.waitForFunction(() => [...document.querySelectorAll('.rb-gitc-shelf .rb-gitw-text')].map(node => node.textContent).join() === 'Recently Deleted,Later work,App.java');
+  assert.deepEqual([fs.readFileSync(path.join(item.root, 'src', 'App.java'), 'utf8'), settings.removeApplied, await page.$eval('.rb-gitc-shelf-tools [aria-label="Unshelve Silently"]', node => node.disabled)],
+    ['class App { int kept; }\n', true, true]);
+});
+
 test('Pull… of a repository without remotes shows None and waits for a branch', { skip: runtime.skip, timeout: 120000 }, async t => {
   const item = await repository(t); await item.commit('First files', { 'a.txt': 'a\n' });
   const { page, texts } = await open(t, item);

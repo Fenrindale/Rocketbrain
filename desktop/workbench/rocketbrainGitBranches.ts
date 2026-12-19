@@ -7,6 +7,8 @@ import { createGitChangesWindow } from './rocketbrainGitChanges.js';
 import type { GitFile, GitTreeRow } from './rocketbrainGitDialogs.js';
 import type { GitLink, GitMark, GitWindowHost } from './rocketbrainGitMenus.js';
 import type { GitSelectionRequest, GitSelectionRow } from './rocketbrainGitSelectionHistory.js';
+import { createGitShelfPane, showGitShelve } from './rocketbrainGitShelf.js';
+import type { GitShelf } from './rocketbrainGitShelf.js';
 import { createGitWindow, gitBranchRows, gitWhen, gitWindowStorageKey } from './rocketbrainGitWindow.js';
 import type { RecordedMenuEntry } from './rocketbrainToolWindowLayouts.js';
 
@@ -270,7 +272,8 @@ export function gitCommitRows(files: readonly GitFile[], options: { id: string; 
 	if (options.module && files.length) return [{ key: `module:${id}`, text: options.module, icon: 'root-folder', detail: `${gitCount(files.length, 'file')}  ${options.module}`, rows, ...fixed }];
 	return options.directory && rows.some(item => !item.rows) ? [{ key: `dir:${id}`, text: '', icon: 'folder', detail: gitCount(files.length, 'file'), rows, ...fixed }] : rows;
 }
-export interface GitCommitOpen { all?: boolean; only?: readonly string[]; under?: string; message?: string; stash?: boolean }
+// shelf: the Shelf tab, with this shelf chosen when it is a name.
+export interface GitCommitOpen { all?: boolean; only?: readonly string[]; under?: string; message?: string; stash?: boolean; shelf?: boolean | string }
 export function createGitCommitWindow(host: GitWindowHost, window: GitWindowHandle) {
 	const document = host.root.ownerDocument, view = document.defaultView!;
 	const node = gitPart(document, 'div', 'rb-gitw rb-gitc'), tools = gitPart(document, 'div', 'rb-gitw-tools rb-gitc-tools'), lower = gitPart(document, 'div', 'rb-gitc-lower');
@@ -279,7 +282,7 @@ export function createGitCommitWindow(host: GitWindowHost, window: GitWindowHand
 	const author = gitPart(document, 'div', 'rb-gitc-author'), limit = gitPart(document, 'div', 'rb-gitc-limit'), error = gitPart(document, 'div', 'rb-gitc-error'), buttons = gitPart(document, 'div', 'rb-gitc-buttons');
 	const commit = gitPart(document, 'button', 'rb-dialog-button rb-dialog-primary', 'Commit'), commitPush = gitPart(document, 'button', 'rb-dialog-button', 'Commit and Push…');
 	let changes: GitCommitChanges = { files: [], unversioned: [], last: null }, strip: HTMLElement | undefined, header: HTMLButtonElement | undefined;
-	let stashes: GitStash[] = [], tab: 'commit' | 'stash' = 'commit', stashFocus = false;
+	let stashes: GitStash[] = [], shelves: GitShelf[] = [], tab: 'commit' | 'shelf' | 'stash' = 'commit', stashFocus = false, shelfFocus: boolean | string = false;
 	let before = new Set<string>(), ticket = 0, wantsFocus = false, stale = true, waiting = 0, pending: GitCommitOpen | undefined, filled: string | undefined, kept = '';
 	const closed = new Set(['unversioned', 'ignored']), seen = new Set<string>(), all = (row: GitTreeRow): GitTreeRow[] => [row, ...(row.rows ?? []).flatMap(all)], leaves = (row: GitTreeRow) => all(row).filter(item => !item.rows);
 	const name = (file: string) => file.split('/').at(-1)!;
@@ -347,11 +350,13 @@ export function createGitCommitWindow(host: GitWindowHost, window: GitWindowHand
 	const reload = async () => {
 		const now = ++ticket; stale = false;
 		if (!window.repo()) await window.reload();
-		let found: GitCommitChanges, list: GitStash[];
-		try { [found, list] = await Promise.all([ask<GitCommitChanges>('changes', { ignored: ignoredShown }), ask<GitStash[]>('stashes').catch(() => [])]); }
+		let found: GitCommitChanges, list: GitStash[], kept: GitShelf[];
+		try { [found, list, kept] = await Promise.all([ask<GitCommitChanges>('changes', { ignored: ignoredShown }), ask<GitStash[]>('stashes').catch(() => []), ask<GitShelf[]>('shelves').catch(() => [])]); }
 		catch (failure) { if (now === ticket) host.notify('error', 'The changes could not be read', (failure as Error).message); return; }
 		if (now !== ticket) return;
-		stashes = list; stash.show(list); turn(stashFocus ? 'stash' : tab, stashFocus); stashFocus = false;
+		stashes = list; stash.show(list); shelves = kept; shelf.show(kept);
+		if (typeof shelfFocus === 'string') shelf.choose(shelfFocus);
+		turn(stashFocus ? 'stash' : shelfFocus !== false ? 'shelf' : tab, stashFocus || shelfFocus !== false); stashFocus = false; shelfFocus = false;
 		changes = found; regroup();
 		if (pending) { const { all: every, only, under } = pending; pending = undefined; tree.checked.clear();
 			for (const row of rows()) { const file = row.data as GitFile | undefined; if (!file || file.status === '!') continue;
@@ -409,7 +414,9 @@ export function createGitCommitWindow(host: GitWindowHost, window: GitWindowHand
 	const box = gitPart(document, 'div', 'rb-gitc-tree'); box.append(tree.node);
 	const page = gitPart(document, 'div', 'rb-gitc-page'); page.append(tools, box, lower);
 	const stash = createGitStashPane(host, ask, () => host.mode() === 'java' ? window.repo()?.name : undefined, () => reload());
-	node.append(page, stash.node); stash.node.hidden = true; say(); press();
+	const shelf = createGitShelfPane(host, ask, { module: () => window.repo()?.name, option: (name, value) => window.option(name, value), when: date => gitWhen(new Date(date).toISOString()),
+		remove: value => ask<boolean>('shelfRemove', { value }), done: () => reload() });
+	node.append(page, shelf.node, stash.node); stash.node.hidden = shelf.node.hidden = true; say(); press();
 	const focus = () => { if (node.isConnected) { wantsFocus = false; message.focus(); } else wantsFocus = true; };
 	// A popup of the window closes with Escape, a press outside it, or the next popup.
 	const popup = (element: HTMLElement, place: () => void, first: HTMLElement) => {
@@ -469,30 +476,42 @@ export function createGitCommitWindow(host: GitWindowHost, window: GitWindowHand
 			gitPart(document, 'div', 'rb-gitc-options-line'), choice('Run advanced checks after a commit is done', true).row, gitPart(document, 'div', 'rb-gitc-options-note', 'A failed check does not stop the commit'));
 		popup(box, () => { const gear = options.getBoundingClientRect(); box.style.left = `${Math.max(8, Math.min(gear.left, view.innerWidth - box.offsetWidth - 8))}px`; box.style.top = `${Math.max(8, gear.top - box.offsetHeight)}px`; }, sign.input);
 	};
-	// The Commit and Stash tabs stand in place of the name of the tool window while the repository has stashes; without stashes the
-	// window has its name only (IntelliJ IDEA 2026.3 with and without a stash).
+	// The Commit, Shelf and Stash tabs stand in place of the name of the tool window while the repository has shelves or stashes;
+	// without them the window has its name only (IntelliJ IDEA 2026.3 with and without a stash, and with a shelf).
 	const drawTabs = () => {
 		const title = header?.parentElement;
-		if (!title || !stashes.length) { strip?.remove(); title?.classList.remove('rb-gitc-title'); title?.parentElement?.classList.remove('rb-terminal-header'); return; }
+		if (!title || !stashes.length && !shelves.length) { strip?.remove(); title?.classList.remove('rb-gitc-title'); title?.parentElement?.classList.remove('rb-terminal-header'); return; }
 		if (!strip) { strip = gitPart(document, 'div', 'rb-terminal-tabs rb-gitw-tabs'); strip.setAttribute('role', 'tablist'); strip.setAttribute('aria-label', 'Commit'); }
-		const item = (text: string, which: 'commit' | 'stash') => {
+		const item = (text: string, which: 'commit' | 'shelf' | 'stash') => {
 			const on = tab === which, made = gitPart(document, 'div', `rb-terminal-tab${on ? ' rb-selected' : ''}`); made.setAttribute('role', 'tab'); made.setAttribute('aria-selected', String(on)); made.setAttribute('aria-label', text);
 			made.append(gitPart(document, 'span', 'rb-terminal-tab-label', text)); made.addEventListener('click', event => { event.stopPropagation(); turn(which, true); }); return made;
 		};
-		strip.replaceChildren(item('Commit', 'commit'), item('Stash', 'stash'));
+		strip.replaceChildren(item('Commit', 'commit'), ...shelves.length ? [item('Shelf', 'shelf')] : [], ...stashes.length ? [item('Stash', 'stash')] : []);
 		title.classList.add('rb-gitc-title'); title.parentElement?.classList.add('rb-terminal-header'); if (strip.parentElement !== title) title.insertBefore(strip, title.querySelector(':scope > .title-label')?.nextSibling ?? title.firstChild);
 	};
-	const turn = (which: 'commit' | 'stash', focusIt = false) => {
-		tab = which === 'stash' && stashes.length ? 'stash' : 'commit'; page.hidden = tab !== 'commit'; stash.node.hidden = tab !== 'stash'; drawTabs();
-		if (focusIt && node.isConnected) { if (tab === 'stash') stash.focus(); else message.focus(); }
+	const turn = (which: 'commit' | 'shelf' | 'stash', focusIt = false) => {
+		tab = which === 'stash' && stashes.length ? 'stash' : which === 'shelf' && shelves.length ? 'shelf' : 'commit'; page.hidden = tab !== 'commit'; stash.node.hidden = tab !== 'stash'; shelf.node.hidden = tab !== 'shelf'; drawTabs();
+		if (focusIt && node.isConnected) { if (tab === 'stash') stash.focus(); else if (tab === 'shelf') shelf.focus(); else message.focus(); }
+	};
+	// Shelve Changes…: the changes Git knows, all checked, or the given ones; after shelving, the Shelf tab with the new shelf.
+	const shelve = async (only?: readonly string[]): Promise<string | undefined> => {
+		const read = async () => (await ask<GitCommitChanges>('changes', {})).files;
+		let files: GitFile[];
+		try { files = await read(); } catch (failure) { host.notify('error', 'The changes could not be read', (failure as Error).message); return undefined; }
+		const module = host.mode() === 'java' ? window.repo()?.name : undefined;
+		const choice = await showGitShelve(host, ask, { files, only, module, messages: messages(), refresh: read, diff });
+		if (!choice) return undefined;
+		try { return (await ask<{ id: string }>('shelve', choice)).id; } catch (failure) { host.notify('error', 'Shelve failed', (failure as Error).message); await reload(); return undefined; }
 	};
 	return {
-		node, reload,
+		node, reload, shelve,
 		// Commit…, Commit File… and Commit Directory…: the window shows the changes read again, with these checked.
 		async open(request: GitCommitOpen = {}) {
 			if (typeof request.message === 'string') { message.value = request.message; filled = undefined; press(); }
 			// Unstash Changes… opens the Stash tab with the focus in the stashes.
 			if (request.stash) { stashFocus = true; await reload(); return; }
+			// Show Shelf and Shelve Changes… open the Shelf tab with the focus in the shelves.
+			if (request.shelf) { shelfFocus = request.shelf; await reload(); return; }
 			if (tab !== 'commit') turn('commit');
 			pending = request.all || request.only || request.under !== undefined ? request : undefined; focus(); await reload();
 		},
@@ -584,6 +603,7 @@ export function connectGit(workbench: GitWorkbench) {
 		commitWindow: argument => showCommit({ all: true, ...argument && typeof argument === 'object' && typeof (argument as { message?: unknown }).message === 'string' ? { message: (argument as { message: string }).message } : {} }),
 		commitFile: tab => { const file = current(tab); return file ? showCommit({ only: [file] }) : undefined; }, commitDirectory: tab => { const folder = currentFolder(tab); return folder !== undefined ? showCommit({ under: folder }) : undefined; },
 		commitRefresh: () => commitWindow().reload(), unstash: () => showCommit({ stash: true }),
+		shelve: async () => { const id = await commitWindow().shelve(); if (id) await showCommit({ shelf: id }); }, showShelf: () => showCommit({ shelf: true }),
 		addFile: tab => { const file = current(tab); return file ? window().actions.addFile(file) : undefined; },
 		ignoreFile: async tab => { const file = current(tab), written = file && await window().actions.ignoreFile(file, false); if (written) await workbench.run('vscode.open', URI.file(written)); },
 		excludeFile: async tab => { const file = current(tab), written = file && await window().actions.ignoreFile(file, true); if (written) await workbench.run('vscode.open', URI.file(written)); },

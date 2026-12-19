@@ -1,0 +1,113 @@
+'use strict';
+
+// The shelf of IntelliJ IDEA 2026.3 for a Git repository (docs/desktop-03800-git-shelf.md): changes taken out of the working tree
+// and kept apart as a patch with a message, to be brought back later. A shelf lives in the repository's Git folder, in
+// rocketbrain-shelf/<id>: shelf.json, the patch against the commit it was made on, and the files as they were, for the diffs.
+const fs = require('node:fs/promises');
+const path = require('node:path');
+
+const FOLDER = 'rocketbrain-shelf', SHELF_LIMIT = 500;
+const unique = list => [...new Set(list)];
+const namesOf = files => unique(files.flatMap(file => file.previous ? [file.previous, file.path] : [file.path]));
+const safeId = id => typeof id === 'string' && /^[0-9a-z]+-[0-9a-z]+$/.test(id);
+
+// git: (args, options) => Promise<{ out }> for what changes the repository; root: the folder of the repository.
+async function folderOf(git, root) {
+  const { out } = await git(['rev-parse', '--git-path', FOLDER], { quiet: true });
+  return path.resolve(root, out.trim());
+}
+async function readShelf(folder, id) {
+  if (!safeId(id)) throw Error('Select a shelf.');
+  const meta = JSON.parse(await fs.readFile(path.join(folder, id, 'shelf.json'), 'utf8').catch(() => { throw Error('The shelf is not there any more.'); }));
+  if (meta?.id !== id || !Array.isArray(meta.files)) throw Error('The shelf could not be read.');
+  return meta;
+}
+const writeShelf = (folder, meta) => fs.writeFile(path.join(folder, meta.id, 'shelf.json'), JSON.stringify(meta, null, 1));
+
+// The shelves, newest first; the ones all of whose files were brought back and taken off the shelf are recycled (Recently Deleted).
+async function list(git, root) {
+  const folder = await folderOf(git, root), shelves = [];
+  for (const name of (await fs.readdir(folder).catch(() => [])).filter(safeId).slice(0, SHELF_LIMIT)) {
+    const meta = await readShelf(folder, name).catch(() => null);
+    if (meta) shelves.push({ id: meta.id, message: meta.message, date: meta.date, files: meta.files.map(({ status, path: file, previous }) => ({ status, path: file, ...previous ? { previous } : {} })), recycled: !!meta.recycled });
+  }
+  return shelves.sort((a, b) => b.date - a.date);
+}
+
+// Shelve Changes: the patch of the chosen changes against HEAD and copies of the files, then the files as HEAD has them.
+async function shelve(git, root, { files, message, now = Date.now() }) {
+  if (!Array.isArray(files) || !files.length) throw Error('Select the changes to shelve.');
+  const text = String(message ?? '').trim(); if (!text) throw Error('Specify the name of the shelf.');
+  const base = (await git(['rev-parse', '-q', '--verify', 'HEAD^{commit}'], { allow: [1, 128], quiet: true })).out.trim();
+  if (!base) throw Error('Shelve needs a commit to start from.');
+  const folder = await folderOf(git, root), id = `${now.toString(36)}-${Math.floor(Math.random() * 36 ** 6).toString(36)}`, place = path.join(folder, id), names = namesOf(files);
+  await fs.mkdir(path.join(place, 'after'), { recursive: true });
+  try {
+    // The patch goes straight to its file, so the bytes of the files stay as they are.
+    await git(['diff', '--binary', '--find-renames', '--no-ext-diff', '--no-color', `--output=${path.join(place, 'changes.patch')}`, base, '--', ...names], { quiet: true });
+    if (!(await fs.stat(path.join(place, 'changes.patch'))).size) throw Error('There is nothing to shelve.');
+    const kept = [];
+    for (const [index, file] of files.entries()) {
+      const copy = file.status === 'D' ? null : String(index);
+      if (copy) await fs.copyFile(path.join(root, ...file.path.split('/')), path.join(place, 'after', copy));
+      kept.push({ status: file.status, path: file.path, ...file.previous ? { previous: file.previous } : {}, after: copy });
+    }
+    await writeShelf(folder, { id, message: text, date: now, base, files: kept, recycled: false });
+  } catch (error) { await fs.rm(place, { recursive: true, force: true }); throw error; }
+  // Then the working tree loses the changes: what HEAD has comes back and a file HEAD does not have goes away.
+  await git(['reset', '-q', base, '--', ...names]);
+  const known = unique(files.filter(file => file.status !== 'A').map(file => file.previous ?? file.path));
+  if (known.length) await git(['checkout', base, '--', ...known]);
+  for (const file of files.filter(item => item.status === 'A' || item.previous)) await fs.rm(path.join(root, ...file.path.split('/')), { force: true });
+  return { id, count: files.length };
+}
+
+// Unshelve: the patch of the chosen files goes on the working tree; a file the shelf added is added to Git again. With remove, the
+// files brought back leave the shelf, and a shelf left without files is recycled.
+async function unshelve(git, root, { id, paths, remove = false }) {
+  const folder = await folderOf(git, root), meta = await readShelf(folder, id);
+  const chosen = meta.files.filter(file => !Array.isArray(paths) || paths.includes(file.path));
+  if (!chosen.length) throw Error('Select the changes to unshelve.');
+  const include = namesOf(chosen).map(name => `--include=${name.replace(/([*?[\\])/g, '\\$1')}`), patch = path.join(folder, id, 'changes.patch');
+  const plain = await git(['apply', '--binary', '--whitespace=nowarn', ...include, patch], { allow: [1] });
+  if (plain.code) {
+    // What changed since the shelf was made: Git merges it with the help of the files the patch was made from. Conflicts stay
+    // marked in the files, and the shelf keeps all of its files.
+    const merged = await git(['apply', '--3way', '--whitespace=nowarn', ...include, patch], { allow: [1] });
+    if (merged.code) throw Error(`The shelf could not be brought back without conflicts.\n${(merged.err || merged.out).trim()}`);
+    const back = namesOf(chosen.filter(file => file.status !== 'A'));
+    if (back.length) await git(['reset', '-q', '--', ...back], { allow: [1] });
+  }
+  const added = namesOf(chosen.filter(file => file.status === 'A' || file.previous));
+  if (added.length) await git(['add', '--', ...added]);
+  if (remove) {
+    const left = meta.files.filter(file => !chosen.includes(file));
+    if (left.length) meta.files = left; else meta.recycled = true;
+    await writeShelf(folder, meta);
+  }
+  return { count: chosen.length };
+}
+
+// What a file of a shelf showed: the commit the shelf was made on and the copy of the file; Compare with Local puts the file beside it.
+async function fileOf(git, root, { id, path: file }) {
+  const folder = await folderOf(git, root), meta = await readShelf(folder, id), found = meta.files.find(item => item.path === file);
+  if (!found) throw Error('The file is not on the shelf any more.');
+  return { base: meta.base, status: found.status, path: found.path, previous: found.previous ?? null, after: found.after === null || found.after === undefined ? null : path.join(folder, id, 'after', found.after) };
+}
+
+// The patch of a shelf, or of some of its files: the parts of the stored patch for those files.
+async function patchOf(git, root, { id, paths }) {
+  const folder = await folderOf(git, root), meta = await readShelf(folder, id), text = await fs.readFile(path.join(folder, id, 'changes.patch'), 'utf8');
+  if (!Array.isArray(paths)) return text;
+  const wanted = new Set(namesOf(meta.files.filter(file => paths.includes(file.path))));
+  return text.split(/(?=^diff --git )/m).filter(part => { const head = /^diff --git a\/(.+?) b\/(.+?)$/m.exec(part); return head && (wanted.has(head[1]) || wanted.has(head[2])); }).join('');
+}
+
+// Only the files kept for a shelf are read through the scheme of its diffs.
+async function readKept(file) {
+  const parts = path.resolve(file).split(path.sep);
+  if (!parts.includes(FOLDER) || parts.at(-2) !== 'after') throw Error('This is not a file of a shelf.');
+  return fs.readFile(file, 'utf8');
+}
+
+module.exports = { FOLDER, list, shelve, unshelve, fileOf, patchOf, readKept, namesOf };

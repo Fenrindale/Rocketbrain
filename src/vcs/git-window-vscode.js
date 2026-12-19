@@ -10,9 +10,10 @@ const data = require('./git-log-data');
 const model = require('./git-tool-window-model');
 const { createActions } = require('./git-log-actions');
 const selection = require('./git-selection-history');
+const shelf = require('./git-shelf');
 
 const REQUEST = 'rocketbrain.gitWindow.request', CHANGED = 'rocketbrain.desktop.gitWindowChanged', VIEW = 'rocketbrain.gitLog';
-const NONE = 'rocketbrain-no-revision';
+const NONE = 'rocketbrain-no-revision', SHELF = 'rocketbrain-shelf';
 const FAVORITES = 'rocketbrain.gitWindow.favorites', CONSOLE_LIMIT = 2000, SELECTION_LIMIT = 200, UNVERSIONED_LIMIT = 5000, STASH_LIMIT = 500;
 // The preview of a History tab shows a file up to this many characters; a bigger one is shown as binary content.
 const PREVIEW_LIMIT = 5 * 1024 * 1024;
@@ -166,10 +167,12 @@ function registerGitWindow(context, vscode, { getMode = () => 'intellij', getMap
       return selection.selectionHistory((root, args) => data.git(root, args), { root: repo.root, path: relative(repo.root, target), text: String(text ?? ''), start, end, time });
     },
     // The diff preview of a History tab: a file as a commit (or the parent of one, "id^") left it. A file the commit did not have is none.
-    async revisionText({ key, id, path: file }) {
+    // local: the file in the working tree (the Diff of Shelve Changes).
+    async revisionText({ key, id, path: file, local = false }) {
       const repo = await repository(key);
-      if (typeof id !== 'string' || !/^[0-9a-f]{7,64}\^?$/.test(id)) throw Error('Select a commit.');
-      const text = await data.git(repo.root, ['show', `${id}:${relative(repo.root, absolute(repo.root, file))}`]).then(value => value, () => undefined);
+      if (!local && (typeof id !== 'string' || !/^(?:HEAD|[0-9a-f]{7,64})\^?$/.test(id))) throw Error('Select a commit.');
+      const text = local ? await fs.readFile(absolute(repo.root, file), 'utf8').then(value => value, () => undefined)
+        : await data.git(repo.root, ['show', `${id}:${relative(repo.root, absolute(repo.root, file))}`]).then(value => value, () => undefined);
       if (text === undefined) return { state: 'none' };
       return text.length > PREVIEW_LIMIT || text.includes('\0') ? { state: 'binary' } : { state: 'text', text };
     },
@@ -232,6 +235,41 @@ function registerGitWindow(context, vscode, { getMode = () => 'intellij', getMap
       const untracked = third ? (await data.git(repo.root, ['ls-tree', '-r', '-z', '--name-only', third])).split('\0').filter(Boolean).slice(0, UNVERSIONED_LIMIT) : [];
       return { id: commit, files, untracked, untrackedId: third || null };
     },
+    // The Shelf tab of the Commit tool window and the Shelve Changes and Unshelve Changes windows (docs/desktop-03800-git-shelf.md).
+    async shelves({ key }) { const repo = await repository(key); return shelf.list((args, options) => actions.git(repo.root, args, options), repo.root); },
+    async shelve({ key, files, message }) {
+      const repo = await repository(key);
+      if (!Array.isArray(files)) throw Error('Select the changes to shelve.');
+      for (const file of files) { absolute(repo.root, file.path); if (file.previous) absolute(repo.root, file.previous); }
+      try { return await shelf.shelve((args, options) => actions.git(repo.root, args, options), repo.root, { files: files.map(({ status, path: file, previous }) => ({ status, path: file, ...previous ? { previous } : {} })), message }); }
+      finally { notify('changes', { key }); notify('repository', { key }); }
+    },
+    async unshelve({ key, id, paths, remove }) {
+      const repo = await repository(key);
+      try { return await shelf.unshelve((args, options) => actions.git(repo.root, args, options), repo.root, { id, paths, remove: remove === true }); }
+      finally { notify('changes', { key }); notify('repository', { key }); }
+    },
+    // Show Diff: the file of the commit the shelf was made on beside the file kept on the shelf. Compare with Local: the kept file
+    // beside the file as it is now.
+    async shelfDiff({ key, id, path: file, local = false, tab = false }) {
+      const repo = await repository(key), found = await shelf.fileOf((args, options) => actions.git(repo.root, args, options), repo.root, { id, path: file }), name = found.path.split('/').at(-1);
+      const kept = found.after ? vscode.Uri.from({ scheme: SHELF, path: '/' + found.path, query: found.after }) : vscode.Uri.from({ scheme: NONE, path: '/' + found.path });
+      if (local) {
+        const target = vscode.Uri.file(absolute(repo.root, found.path)), exists = await fs.access(target.fsPath).then(() => true, () => false);
+        await vscode.commands.executeCommand('vscode.diff', kept, exists ? target : vscode.Uri.from({ scheme: NONE, path: '/' + found.path }), `${name} (Shelf) and Local`, { preview: tab !== true });
+        return true;
+      }
+      const before = await revisionUri(repo.root, found.previous ?? found.path, found.status === 'A' ? null : found.base);
+      await vscode.commands.executeCommand('vscode.diff', before, kept, `Shelf: ${name}`, { preview: tab !== true });
+      return true;
+    },
+    // Remove successfully applied files from the shelf: the box of Unshelve Changes is the setting of Settings | Version Control | Shelf.
+    async shelfRemove({ value }) {
+      const settings = vscode.workspace.getConfiguration('rocketbrain.vcs.shelf');
+      if (typeof value === 'boolean' && settings.get('removeApplied') !== value) await settings.update('removeApplied', value, vscode.ConfigurationTarget?.Global ?? true);
+      return settings.get('removeApplied') === true;
+    },
+    async shelfPatch({ key, id, paths }) { const repo = await repository(key); return shelf.patchOf((args, options) => actions.git(repo.root, args, options), repo.root, { id, paths }); },
     async patchText({ key, ids, reverse }) { return actions.patch((await repository(key)).root, { ids, reverse }); },
     // What Push would send: the commits that the remote does not have and the files they change. upTo stops before the newer ones.
     async pushInfo({ key, branch, upTo, remote, target }) {
@@ -293,6 +331,8 @@ function registerGitWindow(context, vscode, { getMode = () => 'intellij', getMap
     try { return { value: await handlers[request.op](request) }; }
     catch (error) { return { error: String(error?.message ?? error) }; }
   }));
+  // The files kept on a shelf, read only, for the diffs of the Shelf tab.
+  if (vscode.workspace.registerTextDocumentContentProvider) listeners.push(vscode.workspace.registerTextDocumentContentProvider(SHELF, { provideTextDocumentContent: uri => shelf.readKept(uri.query) }));
   // The window draws itself over this view; the view holds nothing.
   if (vscode.window.registerTreeDataProvider) listeners.push(vscode.window.registerTreeDataProvider(VIEW, { getTreeItem: item => item, getChildren: () => [] }));
   // With a commit, its row is selected and its details show: an annotation at the left of an editor opens it.
