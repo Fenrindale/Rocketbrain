@@ -145,7 +145,7 @@ import { IFileDialogService } from '../../platform/dialogs/common/dialogs.js';
 import { IKeybindingService } from '../../platform/keybinding/common/keybinding.js';
 import { ResolvedKeybindingItem } from '../../platform/keybinding/common/resolvedKeybindingItem.js';
 import { IExtensionGalleryService } from '../../platform/extensionManagement/common/extensionManagement.js';
-import { ISCMResource, ISCMService } from '../contrib/scm/common/scm.js';
+import { ISCMResource } from '../contrib/scm/common/scm.js';
 import { IExtension, IExtensionsWorkbenchService } from '../contrib/extensions/common/extensions.js';
 import { IWorkbenchExtensionEnablementService, EnablementState } from '../services/extensionManagement/common/extensionManagement.js';
 import { IEditorGroupsService } from '../services/editor/common/editorGroupsService.js';
@@ -1300,16 +1300,12 @@ MenuRegistry.appendMenuItems([
 		command: { id: 'rocketbrain.desktop.importSettingsDialog', title: 'Import Settings…' } } },
 	{ id: gitMenu, item: { group: 'repository', order: 0,
 		command: { id: 'rocketbrain.desktop.cloneRepositoryDialog', title: 'Clone…' } } },
-	{ id: gitMenu, item: { group: 'conflicts', order: 0,
-		command: { id: 'rocketbrain.desktop.resolveGitConflicts', title: 'Resolve Conflicts…' } } },
 	{ id: gitMenu, item: { group: 'navigation', order: 0,
 		command: { id: 'rocketbrain.vcs.log.show', title: 'Show Git Log' } } },
 	{ id: gitMenu, item: { group: 'navigation', order: 0.5,
 		command: { id: 'rocketbrain.vcs.tag.new', title: 'New Tag…' } } },
 	{ id: gitMenu, item: { group: 'navigation', order: 1,
 		command: { id: 'rocketbrain.vcs.commit.show', title: 'Commit…' } } },
-	{ id: MenuId.SCMTitle, item: { group: 'navigation', order: 99,
-		command: { id: 'rocketbrain.desktop.resolveGitConflicts', title: 'Resolve Conflicts…', icon: { id: 'warning' } } } },
 	{ id: vcsMenu, item: { group: 'repository', order: 0,
 		command: { id: 'rocketbrain.desktop.cloneRepositoryDialog', title: 'Get from Version Control…' } } },
 	{ id: vcsMenu, item: { group: 'repository', order: 1,
@@ -2679,8 +2675,8 @@ class RocketbrainWorkbench {
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.compareOptions', () => this.compareOptions()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.acceptRightDiff', () => this.acceptRightDiff()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.showSelectedChange', () => this.showSelectedChange()));
-		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.resolveGitConflicts', accessor =>
-			this.openGitConflicts(accessor.get(ISCMService))));
+		// The Conflicts dialog of the Git window (docs/desktop-03820-git-conflicts.md).
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.resolveGitConflicts', () => this.commands.executeCommand('rocketbrain.desktop.git', 'conflicts')));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.settingsDialog', (accessor, options?: { page?: string; settingKey?: string; scope?: 'newProjects'; actionGroup?: string; inspection?: string; intention?: string; search?: string }) =>
 			this.openSettingsDialog(accessor.get(IConfigurationService), accessor.get(IExtensionsWorkbenchService),
 				accessor.get(IExtensionGalleryService), accessor.get(IWorkbenchExtensionEnablementService),
@@ -13095,133 +13091,6 @@ class RocketbrainWorkbench {
 		if (width || height) {
 			this.layout.resizePart(part, width, height);
 		}
-	}
-
-	private async openGitConflicts(scm: ISCMService): Promise<void> {
-		if (this.closeDialog || this.disposed) return;
-		if (this.context.getContextKeyValue('isWorkspaceTrusted') !== true) {
-			this.notifications.info('Trust this project to resolve Git conflicts.');
-			return;
-		}
-		type Conflict = { key: string; uri: URI; file: string; path: string; repository: string };
-		const conflicts = (): Conflict[] => Array.from(scm.repositories).flatMap(repository => {
-			const provider = repository.provider;
-			if (provider.providerId !== 'git') return [];
-			return provider.groups.filter(group => group.id === 'merge').flatMap(group => group.resources.map(resource => {
-				const uri = resource.sourceUri;
-				const fullPath = uri.path.replaceAll('\\', '/');
-				const rootPath = provider.rootUri?.path.replaceAll('\\', '/').replace(/\/$/, '');
-				const relativePath = rootPath && fullPath.toLocaleLowerCase().startsWith(`${rootPath.toLocaleLowerCase()}/`)
-					? fullPath.slice(rootPath.length + 1) : fullPath;
-				return { key: `${provider.id}\u0000${uri.toString()}`, uri,
-					file: fullPath.split('/').pop() || fullPath, path: relativePath,
-					repository: provider.name || provider.label || provider.rootUri?.fsPath || 'Repository' };
-			}));
-		}).sort((a, b) => a.repository.localeCompare(b.repository) || a.path.localeCompare(b.path));
-		const document = this.root.ownerDocument;
-		const previous = document.activeElement as HTMLElement | null;
-		const backdrop = this.element('div', 'rb-clone-backdrop rb-conflicts-backdrop');
-		const dialog = this.element('div', 'rb-clone-dialog rb-conflicts-dialog');
-		dialog.setAttribute('role', 'dialog'); dialog.setAttribute('aria-modal', 'true');
-		dialog.setAttribute('aria-label', 'Merge Conflicts');
-		const header = this.element('div', 'rb-clone-header');
-		const title = this.element('h2', 'rb-clone-title'); title.textContent = 'Merge Conflicts';
-		const closeButton = this.element('button', 'rb-clone-close'); closeButton.type = 'button';
-		closeButton.textContent = '×'; closeButton.setAttribute('aria-label', 'Close');
-		header.append(title, closeButton);
-		const body = this.element('div', 'rb-conflicts-body');
-		const list = this.element('div', 'rb-conflicts-list'); list.setAttribute('role', 'listbox');
-		list.setAttribute('aria-label', 'Conflicted files'); body.append(list);
-		const footer = this.element('div', 'rb-clone-footer rb-conflicts-footer');
-		const status = this.element('span', 'rb-conflicts-status'); status.setAttribute('role', 'status');
-		const actions = this.element('div', 'rb-clone-actions');
-		const refresh = this.element('button', 'rb-clone-button'); refresh.type = 'button'; refresh.textContent = 'Refresh';
-		const cancel = this.element('button', 'rb-clone-button'); cancel.type = 'button'; cancel.textContent = 'Cancel';
-		const resolve = this.element('button', 'rb-clone-button rb-clone-primary'); resolve.type = 'button';
-		resolve.textContent = 'Resolve Manually';
-		actions.append(refresh, cancel, resolve); footer.append(status, actions);
-		dialog.append(header, body, footer); backdrop.append(dialog); this.root.append(backdrop);
-		const subscriptions = new DisposableStore();
-		const watched = new Set<string>();
-		let selectedKey: string | undefined;
-		let closed = false;
-		const finish = () => {
-			if (closed) return;
-			closed = true; subscriptions.dispose(); this.closeDialog = undefined;
-			backdrop.remove(); previous?.focus?.();
-		};
-		this.closeDialog = finish;
-		const select = (key: string) => {
-			selectedKey = key;
-			for (const child of Array.from(list.children)) {
-				if (!(child instanceof HTMLButtonElement)) continue;
-				const active = child.dataset.conflictKey === key;
-				child.setAttribute('aria-selected', String(active));
-				child.classList.toggle('rb-conflicts-row-selected', active);
-			}
-		};
-		const render = () => {
-			if (closed) return;
-			const rows = conflicts();
-			if (!rows.some(row => row.key === selectedKey)) selectedKey = rows[0]?.key;
-			list.replaceChildren();
-			if (rows.length === 0) {
-				const empty = this.element('div', 'rb-conflicts-empty');
-				empty.textContent = 'No unresolved Git conflicts.'; list.append(empty);
-			} else for (const row of rows) {
-				const button = this.element('button', 'rb-conflicts-row'); button.type = 'button';
-				button.dataset.conflictKey = row.key;
-				button.setAttribute('role', 'option'); button.setAttribute('aria-selected', String(row.key === selectedKey));
-				button.classList.toggle('rb-conflicts-row-selected', row.key === selectedKey);
-				const file = this.element('span', 'rb-conflicts-file'); file.textContent = row.file;
-				const path = this.element('span', 'rb-conflicts-path'); path.textContent = row.path;
-				const repository = this.element('span', 'rb-conflicts-repository'); repository.textContent = row.repository;
-				button.append(file, path, repository);
-				button.addEventListener('click', () => select(row.key));
-				button.addEventListener('dblclick', () => { selectedKey = row.key; void openSelected(); });
-				button.addEventListener('keydown', event => {
-					if (event.key === 'Enter') { event.preventDefault(); selectedKey = row.key; void openSelected(); }
-				});
-				list.append(button);
-			}
-			status.textContent = rows.length === 1 ? '1 file with conflicts' : `${rows.length} files with conflicts`;
-			resolve.disabled = rows.length === 0;
-		};
-		const watch = () => {
-			for (const repository of scm.repositories) {
-				if (repository.provider.providerId !== 'git') continue;
-				if (watched.has(repository.id)) continue;
-				watched.add(repository.id);
-				subscriptions.add(repository.provider.onDidChangeResources(render));
-				subscriptions.add(repository.provider.onDidChangeResourceGroups(render));
-			}
-		};
-		const openSelected = async () => {
-			const row = conflicts().find(item => item.key === selectedKey);
-			if (!row) { render(); return; }
-			finish();
-			try { await this.commands.executeCommand('git.openMergeEditor', row.uri); }
-			catch (error) { this.notifications.error(error); }
-		};
-		watch();
-		subscriptions.add(scm.onDidAddRepository(() => { watch(); render(); }));
-		subscriptions.add(scm.onDidRemoveRepository(repository => { watched.delete(repository.id); render(); }));
-		closeButton.addEventListener('click', finish);
-		cancel.addEventListener('click', finish);
-		refresh.addEventListener('click', render);
-		resolve.addEventListener('click', () => { void openSelected(); });
-		dialog.addEventListener('keydown', event => {
-			if (event.key === 'Escape') { event.preventDefault(); finish(); }
-			if (event.key === 'Tab') {
-				const focusable = [closeButton, ...Array.from(list.children).filter((child): child is HTMLButtonElement =>
-					child instanceof HTMLButtonElement), refresh, cancel, resolve].filter(button => !button.disabled);
-				const first = focusable[0], last = focusable[focusable.length - 1];
-				if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
-				else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
-			}
-		});
-		render();
-		(list.firstElementChild as HTMLElement | null)?.focus?.();
 	}
 
 	private openRunAnythingDialog(): void {

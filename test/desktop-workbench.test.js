@@ -5264,60 +5264,12 @@ test('source-control comparison follows the focused Git row regardless of click 
   assert.equal(compare.modified.resource, index);
 });
 
-test('Git and Commit resolve actions list only merge conflicts and open the native merge editor', async () => {
-  const uri = value => ({ path: value, fsPath: value, toString: () => `file:${value}` });
-  const first = uri('/repo/src/First.java'), second = uri('/repo/src/Second.java');
-  const group = { id: 'merge', resources: [{ sourceUri: first }, { sourceUri: second }] };
-  const providerListeners = new Set();
-  const provider = {
-    id: 'git-provider', providerId: 'git', name: 'repo', rootUri: uri('/repo'),
-    groups: [group, { id: 'workingTree', resources: [{ sourceUri: uri('/repo/src/Unrelated.java') }] }],
-    onDidChangeResources(fn) { providerListeners.add(fn); return { dispose() { providerListeners.delete(fn); } }; },
-    onDidChangeResourceGroups(fn) { providerListeners.add(fn); return { dispose() { providerListeners.delete(fn); } }; }
-  };
-  const scm = {
-    repositories: [{ id: 'repository', provider }],
-    onDidAddRepository: () => ({ dispose() {} }),
-    onDidRemoveRepository: () => ({ dispose() {} })
-  };
-  const workbench = createWorkbench('intellij', false, 1, [], {
-    scm, externalCommands: { 'git.openMergeEditor': () => undefined }
-  });
+test('Resolve Conflicts… opens the Conflicts dialog of the Git window, not a list of its own', async () => {
+  const workbench = createWorkbench('intellij', false, 1, [], { externalCommands: { 'rocketbrain.desktop.git': () => undefined } });
   await flush();
-  assert.ok(workbench.menus.some(row => row.id?.id === 'RocketbrainGitMenu' &&
-    row.item.command?.id === 'rocketbrain.desktop.resolveGitConflicts'));
-  assert.ok(workbench.menus.some(row => row.id === 'scm-title' &&
-    row.item.command?.id === 'rocketbrain.desktop.resolveGitConflicts'));
-  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
-  const dialog = () => descendants(workbench.root).find(element => element.className === 'rb-clone-dialog rb-conflicts-dialog');
-  const action = label => descendants(dialog()).find(element => element.tag === 'button' && element.textContent === label);
-  const rows = () => descendants(dialog()).filter(element => element.className === 'rb-conflicts-row');
+  assert.equal(workbench.menus.some(row => row.item?.command?.id === 'rocketbrain.desktop.resolveGitConflicts'), false);
   await workbench.commands.executeCommand('rocketbrain.desktop.resolveGitConflicts');
-  assert.deepEqual(rows().map(row => row.children[0].textContent), ['First.java', 'Second.java']);
-  assert.equal(rows()[1].children[1].textContent, 'src/Second.java');
-  assert.equal(rows()[1].children[2].textContent, 'repo');
-  action('Cancel').click();
-  assert.equal(dialog(), undefined);
-  assert.equal(workbench.events.some(event => event[1] === 'git.openMergeEditor'), false);
-
-  await workbench.commands.executeCommand('rocketbrain.desktop.resolveGitConflicts');
-  rows()[1].click();
-  action('Resolve Manually').click();
-  await flush();
-  assert.equal(dialog(), undefined);
-  assert.deepEqual(workbench.events.at(-1), ['command', 'git.openMergeEditor', second]);
-  assert.equal(workbench.events.some(event => event[1] === 'git.acceptMerge' || event[1] === 'git.stage'), false);
-
-  await workbench.commands.executeCommand('rocketbrain.desktop.resolveGitConflicts');
-  group.resources = [{ sourceUri: first }];
-  for (const listener of providerListeners) listener();
-  assert.deepEqual(rows().map(row => row.children[0].textContent), ['First.java']);
-  group.resources = [];
-  for (const listener of providerListeners) listener();
-  assert.equal(action('Resolve Manually').disabled, true);
-  assert.ok(descendants(dialog()).some(element => element.textContent === 'No unresolved Git conflicts.'));
-  action('Cancel').click();
-  assert.equal(providerListeners.size, 0);
+  assert.deepEqual(workbench.events.at(-1), ['command', 'rocketbrain.desktop.git', 'conflicts']);
 });
 
 test('Accept Right applies the prepared hunk to the editable original and rejects stale versions', async () => {
@@ -8714,11 +8666,19 @@ test('A Git project shows the Git menu recorded in IntelliJ IDEA and DataGrip, w
     const git = registry.getMenuItems('main').find(item => item.submenu?.id === 'RocketbrainGitMenu');
     assert.ok(git, `${mode} shows Git in a Git project`);
     const hosting = mode === 'intellij' ? ['GitLab >', 'GitHub >'] : [];
-    assert.deepEqual(rows('RocketbrainGitMenu'), ['Commit…', 'Push…', 'Update Project...', 'Pull…', 'Fetch (off)', '-', 'Merge…', 'Rebase…', '-',
+    assert.deepEqual(rows('RocketbrainGitMenu'), ['Commit…', 'Push…', 'Update Project...', 'Pull…', 'Fetch (off)', '-', 'Merge…', 'Abort Merge', 'Rebase…', 'Resolve Conflicts…', '-',
       'Branches…', 'New Branch…', 'New Tag…', 'Reset HEAD…', '-', 'New Worktree…', 'Worktrees…', '-',
       'Show Git Log', 'Patch >', 'Uncommitted Changes >', 'Current File >', '-', ...hosting, 'Manage Remotes…', 'Clone…', '-', 'VCS Operations Popup…']);
     const items = registry.getMenuItems('RocketbrainGitMenu'), row = text => items.find(item => title(item) === text);
     const sub = text => rows(row(text).submenu);
+    // While a merge runs, Abort Merge stands in place of Merge…, Rebase… is off, and Resolve Conflicts… follows unmerged files (docs/desktop-03820-git-conflicts.md).
+    const merging = { getValue: key => key === 'rocketbrain.git.merging' ? true : undefined }, conflicted = { getValue: key => key === 'rocketbrain.git.conflicts' ? true : undefined }, none = { getValue: () => undefined };
+    assert.deepEqual([none, merging].map(values => [row('Merge…').when.evaluate(values), row('Abort Merge').when.evaluate(values), row('Rebase…').command.precondition.evaluate(values)]), [[true, false, true], [false, true, false]]);
+    assert.deepEqual([none, conflicted].map(values => row('Resolve Conflicts…').when.evaluate(values)), [false, true]);
+    for (const [text, task] of [['Abort Merge', 'abortMerge'], ['Resolve Conflicts…', 'conflicts']]) {
+      const before = workbench.events.length; await workbench.commands.executeCommand(row(text).command.id);
+      assert.deepEqual(workbench.events.slice(before).find(event => event[0] === 'command' && event[1] === 'rocketbrain.desktop.git'), ['command', 'rocketbrain.desktop.git', task], text);
+    }
     // Fetch needs a remote, as in both originals.
     // A file that Git tracks shows Annotate with Git Blame instead of Add to .gitignore, and turns on Show Diff and Show History.
     const file = registry.getMenuItems(row('Current File').submenu), named = text => file.find(item => title(item) === text), tracked = { getValue: key => key === 'rocketbrain.git.fileTracked' ? true : undefined };

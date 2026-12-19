@@ -9,7 +9,7 @@ const esbuild = require('esbuild');
 const { registerGitWindow, REQUEST, CHANGED } = require('../../src/vcs/git-window-vscode');
 
 const workbench = path.join(__dirname, '..', '..', 'desktop', 'workbench');
-const contents = ["export { createGitWindow, gitWindowStorageKey } from './rocketbrainGitWindow';", "export { createGitCommitWindow, gitCommitLimits, gitLimitText, showGitBranches, showGitCompareBranch, showGitCurrentRevision, showGitFileRevisions } from './rocketbrainGitBranches';", "export * from './rocketbrainGitDialogs';", "export { createGitChangesWindow } from './rocketbrainGitChanges';", "export { showRecordedMenu } from './rocketbrainToolWindowLayouts';"].join('\n');
+const contents = ["export { createGitWindow, gitWindowStorageKey } from './rocketbrainGitWindow';", "export { createGitCommitWindow, gitCommitLimits, gitLimitText, showGitBranches, showGitCompareBranch, showGitCurrentRevision, showGitFileRevisions } from './rocketbrainGitBranches';", "export * from './rocketbrainGitDialogs';", "export { createGitChangesWindow } from './rocketbrainGitChanges';", "export { showRecordedMenu } from './rocketbrainToolWindowLayouts';", "export { showGitMerge, gitMergeCount, gitMergeMapLine, gitMergeKind } from './rocketbrainGitMerge';", "export { gitConflictNames } from './rocketbrainGitConflicts';"].join('\n');
 // What the branches module takes from Code OSS; the page has no commands and no file dialogs.
 const outside = { name: 'code-oss', setup(build) {
   build.onResolve({ filter: /^\.\.\/\.\.\/(?:base|platform)\// }, () => ({ path: 'code-oss', namespace: 'stub' }));

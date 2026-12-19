@@ -618,6 +618,7 @@ export function connectGit(workbench: GitWorkbench) {
 	};
 	const tasks: Record<string, (argument?: unknown) => unknown> = {
 		branches, push: () => window().actions.push(), update: () => window().actions.updateProject(), fetch: () => window().actions.fetch(), newBranch: () => window().actions.newBranch(), newTag: () => { const head = window().repo()?.refs.head; return head ? window().actions.newTag(head) : undefined; },
+		conflicts: () => window().actions.conflicts(), abortMerge: () => window().actions.abortMerge(),
 		remotes: () => window().actions.remotes(), pull: () => window().actions.pullDialog(), merge: () => window().actions.mergeDialog(), rebase: () => window().actions.rebaseDialog(), resetHead: () => window().actions.resetHead(),
 		stash: () => window().actions.stashDialog(), fileHistory: async tab => { const file = current(tab); if (file) { await focus(); window().showHistory({ file, id: null }); } },
 		fileDiff: tab => { const file = current(tab); if (file) window().actions.currentFileDiff(file); },

@@ -1,7 +1,10 @@
 import { Event } from '../../base/common/event.js';
 import { DisposableStore } from '../../base/common/lifecycle.js';
 import { URI } from '../../base/common/uri.js';
+import { EditorExtensionsRegistry } from '../../editor/browser/editorExtensions.js';
+import { CodeEditorWidget } from '../../editor/browser/widget/codeEditor/codeEditorWidget.js';
 import { DiffEditorWidget } from '../../editor/browser/widget/diffEditor/diffEditorWidget.js';
+import { Range } from '../../editor/common/core/range.js';
 import { ILanguageService } from '../../editor/common/languages/language.js';
 import { TrackedRangeStickiness } from '../../editor/common/model.js';
 import type { ITextModel } from '../../editor/common/model.js';
@@ -17,6 +20,8 @@ import { IEditorService } from '../services/editor/common/editorService.js';
 import { connectLocalHistory } from './rocketbrainLocalHistory.js';
 import { showGitSelectionHistory } from './rocketbrainGitSelectionHistory.js';
 import type { GitSelectionRequest } from './rocketbrainGitSelectionHistory.js';
+import { showGitMerge } from './rocketbrainGitMerge.js';
+import type { GitMergeLines, GitMergeRequest, GitMergeSide, GitMergeView } from './rocketbrainGitMerge.js';
 import type { HistoryDiff, HistorySide, HistoryWindow, LocalHistoryHost } from './rocketbrainLocalHistory.js';
 import type { GitDialogHost } from './rocketbrainGitDialogs.js';
 import { showRecordedMenu } from './rocketbrainToolWindowLayouts.js';
@@ -86,6 +91,87 @@ function createHistoryDiff(accessor: ServicesAccessor, container: HTMLElement, c
 	};
 }
 
+// The three editors of the merge window of Git (docs/desktop-03820-git-conflicts.md). The sides are read-only; the result is
+// a document of its own until the window saves it.
+const mergeScheme = 'rocketbrain-git-merge';
+function createGitMergeView(accessor: ServicesAccessor, containers: Record<GitMergeSide, HTMLElement>): GitMergeView {
+	const instantiation = accessor.get(IInstantiationService), models = accessor.get(IModelService), languages = accessor.get(ILanguageService);
+	const services = instantiation.createChild(new ServiceCollection([IEditorProgressService, quietProgress])), lifetime = new DisposableStore(), sides = ['ours', 'result', 'theirs'] as const;
+	const make = (side: GitMergeSide) => services.createInstance(CodeEditorWidget, containers[side], { automaticLayout: true, readOnly: side !== 'result', minimap: { enabled: false }, scrollBeyondLastLine: false,
+		contextmenu: false, fixedOverflowWidgets: true, glyphMargin: false, folding: false, lineDecorationsWidth: 6, lineNumbersMinChars: 3, overviewRulerLanes: 0, stickyScroll: { enabled: false },
+		renderLineHighlight: side === 'result' ? 'line' : 'none', occurrencesHighlight: 'off', selectionHighlight: false }, { contributions: EditorExtensionsRegistry.getSomeEditorContributions(['editor.contrib.findController']) });
+	const editors = { ours: make('ours'), result: make('result'), theirs: make('theirs') };
+	const owned: ITextModel[] = [], tracked = new Map<string, string>(), paints = new Map<GitMergeSide, string[]>(), changes: (() => void)[] = [];
+	let tracks = 0;
+	// The documents go before the editors, as in the diff of Local History.
+	lifetime.add({ dispose: () => { for (const side of sides) editors[side].setModel(null); for (const model of owned) model.dispose(); } });
+	for (const side of sides) lifetime.add(editors[side]);
+	lifetime.add(services);
+	const model = (side: GitMergeSide) => editors[side].getModel()!;
+	const at = (text: ITextModel, line: number) => line < text.getLineCount() ? { lineNumber: line + 1, column: 1 } : { lineNumber: text.getLineCount(), column: text.getLineMaxColumn(text.getLineCount()) };
+	const rangeOf = (text: ITextModel, [from, to]: GitMergeLines) => { const start = at(text, from), end = at(text, to); return new Range(start.lineNumber, start.column, end.lineNumber, end.column); };
+	const height = (side: GitMergeSide) => { const editor = editors[side]; return Math.max(1, editor.getTopForLineNumber(2) - editor.getTopForLineNumber(1)) || 19; };
+	return {
+		show({ ours, result, theirs, name }) {
+			const language = languages.createByFilepathOrFirstLine(URI.file(`/${name}`));
+			for (const [side, text] of [['ours', ours], ['result', result], ['theirs', theirs]] as const) {
+				const made = models.createModel(text, language, URI.from({ scheme: mergeScheme, path: `/${side}/${name}`, query: String(++modelCount) }));
+				owned.push(made); editors[side].setModel(made);
+			}
+			lifetime.add(model('result').onDidChangeContent(() => { for (const listener of changes) listener(); }));
+		},
+		result() { return model('result').getValue(); },
+		track(lines) {
+			const key = String(++tracks), [id] = model('result').deltaDecorations([], [{ range: rangeOf(model('result'), lines), options: { description: 'rocketbrain-git-merge-track', stickiness: TrackedRangeStickiness.NeverGrowsWhenTypingAtEdges } }]);
+			tracked.set(key, id); return key;
+		},
+		lines(key) {
+			const id = tracked.get(key), range = id ? model('result').getDecorationRange(id) : null;
+			if (!range) return undefined;
+			return [range.startColumn === 1 ? range.startLineNumber - 1 : range.startLineNumber, range.endColumn === 1 ? range.endLineNumber - 1 : range.endLineNumber];
+		},
+		replace(key, text) {
+			const id = tracked.get(key), result = model('result'), range = id ? result.getDecorationRange(id) : null;
+			if (!id || !range) return;
+			const start = result.getOffsetAt(range.getStartPosition()), editor = editors.result;
+			editor.pushUndoStop(); editor.executeEdits('rocketbrain-git-merge', [{ range, text, forceMoveMarkers: true }]); editor.pushUndoStop();
+			const from = result.getPositionAt(start), to = result.getPositionAt(start + text.length);
+			result.changeDecorations(change => change.changeDecoration(id, new Range(from.lineNumber, from.column, to.lineNumber, to.column)));
+		},
+		paint(marks) {
+			for (const side of sides) {
+				const text = model(side), list = marks.filter(mark => mark.side === side).map(({ lines: [from, to], kind }) => {
+					// Lines that a side took away show as a line between the lines around them.
+					if (from === to) {
+						const below = from >= text.getLineCount();
+						const line = below ? text.getLineCount() : from + 1;
+						return { range: new Range(line, 1, line, 1), options: { description: 'rocketbrain-git-merge', isWholeLine: true, className: `rb-gitm-line rb-gitm-${kind} rb-gitm-empty rb-gitm-empty-${below ? 'below' : 'above'}` } };
+					}
+					return { range: new Range(from + 1, 1, Math.min(to, text.getLineCount()), 1), options: { description: 'rocketbrain-git-merge', isWholeLine: true, className: `rb-gitm-line rb-gitm-${kind}`, linesDecorationsClassName: `rb-gitm-margin rb-gitm-${kind}` } };
+				});
+				paints.set(side, text.deltaDecorations(paints.get(side) ?? [], list));
+			}
+		},
+		top(side, line) {
+			const editor = editors[side], text = model(side), shown = line < text.getLineCount() ? editor.getTopForLineNumber(line + 1) : editor.getBottomForLineNumber(text.getLineCount());
+			return shown - editor.getScrollTop();
+		},
+		topLine(side) { return editors[side].getScrollTop() / height(side); },
+		showLine(side, line) { const editor = editors[side], whole = Math.floor(line); editor.setScrollTop(editor.getTopForLineNumber(whole + 1) + (line - whole) * height(side)); },
+		caret() { return (editors.result.getPosition()?.lineNumber ?? 1) - 1; },
+		moveCaret(line) { editors.result.setPosition({ lineNumber: Math.min(line + 1, model('result').getLineCount()), column: 1 }); },
+		options(value) {
+			for (const side of sides) editors[side].updateOptions({ lineNumbers: value.numbers ? 'on' : 'off', renderWhitespace: value.blanks ? 'all' : 'none', guides: { indentation: value.guides }, wordWrap: value.wrap ? 'on' : 'off' });
+		},
+		onScroll(listener) { for (const side of sides) lifetime.add(editors[side].onDidScrollChange(event => { if (event.scrollTopChanged) listener(side); })); },
+		onChange(listener) { changes.push(listener); },
+		onCaret(listener) { lifetime.add(editors.result.onDidChangeCursorPosition(() => listener())); },
+		layout() { for (const side of sides) editors[side].layout(); },
+		focus() { editors.result.focus(); },
+		dispose() { lifetime.dispose(); }
+	};
+}
+
 export function connectLocalHistoryWindows(workbench: LocalHistoryWorkbench): DisposableStore {
 	const disposables = new DisposableStore(), { dialogs } = workbench;
 	const pick = (request: Record<string, unknown>) => workbench.run<string>('rocketbrain.desktop.pickPath', request).then(value => value ?? undefined);
@@ -115,6 +201,12 @@ export function connectLocalHistoryWindows(workbench: LocalHistoryWorkbench): Di
 	disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.historyDiff', (accessor: ServicesAccessor) => {
 		const instantiation = accessor.get(IInstantiationService);
 		return (container: HTMLElement, changed: () => void) => instantiation.invokeFunction(createHistoryDiff, container, changed);
+	}));
+	// The merge window of Git stands in the same kind of window too.
+	disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.gitMergeWindow', (accessor: ServicesAccessor, request: GitMergeRequest) => {
+		const instantiation = accessor.get(IInstantiationService);
+		return showGitMerge({ open, view: containers => instantiation.invokeFunction(createGitMergeView, containers),
+			dialogs: root => hostOf(root, { closeDialog: undefined, menu: (point, label, entries) => { showRecordedMenu(root, point, label, entries); } }) }, request);
 	}));
 	// History for Selection of Git stands in the same kind of window (docs/desktop-03770-git-selection-history.md).
 	command('rocketbrain.desktop.gitSelectionHistory', (given, host) => { const request = given as GitSelectionRequest | undefined; return Array.isArray(request?.rows) ? showGitSelectionHistory(host, request) : undefined; });

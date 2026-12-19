@@ -2,6 +2,9 @@ import { confirmGitRemove, gitShortId, showGitAsk, showGitChangelist, showGitCon
 	showGitPush, showGitRebase, showGitRemotes, showGitRenameBranch, showGitReset, showGitRebaseRun, showGitResetHead, showGitRollback, showGitRun, showGitStash, showGitUpdate, showGitWorktree } from './rocketbrainGitDialogs.js';
 import type { GitDialogHost, GitFile, GitPushInfo, GitRebaseRow, GitRemote } from './rocketbrainGitDialogs.js';
 import type { HistoryDiff } from './rocketbrainLocalHistory.js';
+import { showGitConflicts } from './rocketbrainGitConflicts.js';
+import type { GitConflicts } from './rocketbrainGitConflicts.js';
+import type { GitMergeChunk } from './rocketbrainGitMerge.js';
 import type { RecordedMenuEntry } from './rocketbrainToolWindowLayouts.js';
 
 // BEGIN ROCKETBRAIN GIT MENUS
@@ -42,6 +45,8 @@ export interface GitPlace {
 	option(name: string, value?: unknown): unknown;
 }
 interface GitStopped { ok: boolean; during?: string | null; conflicts?: string[]; message?: string }
+// Group by directory of the Conflicts dialog stays while the IDE runs.
+let conflictsGrouped = false;
 
 export function createGitActions(host: GitWindowHost, place: GitPlace) {
 	const repo = () => { const found = place.repo(); if (!found) throw Error('There is no Git repository in this project.'); return found; };
@@ -59,12 +64,34 @@ export function createGitActions(host: GitWindowHost, place: GitPlace) {
 		if (result.ok) return true;
 		const files = result.conflicts ?? [];
 		host.notify('warning', failed, files.length ? `Conflicts in ${files.slice(0, 5).join(', ')}${files.length > 5 ? ` and ${files.length - 5} more` : ''}` : result.message, [
-			...files.length ? [{ title: 'Resolve…', run: () => void host.run('workbench.view.scm') }] : [],
+			...files.length ? [{ title: 'Resolve…', run: () => void conflicts() }] : [],
 			{ title: 'Continue', run: () => void proceed() }, { title: 'Abort', run: () => void abort() }]);
 		return false;
 	};
 	const proceed = async () => { const result = await act<GitStopped>('proceed', {}, 'Git could not go on'); if (went(result, 'Conflicts are left')) host.notify('info', 'Finished'); };
 	const abort = async () => { const result = await act<{ during: string | null }>('abort', {}, 'Git could not stop'); if (result?.during) host.notify('info', `Aborted the ${result.during}`); };
+	// Resolve Conflicts… (docs/desktop-03820-git-conflicts.md): the Conflicts dialog, and from it the merge window of one file.
+	const conflicts = () => {
+		const root = repo().root, run = <T>(name: string, args: object) => ask<T>('action', { name, args });
+		return showGitConflicts(host, {
+			read: () => run<GitConflicts>('conflicts', {}),
+			accept: (paths, side) => run('acceptConflict', { paths, side }),
+			simple: paths => run('resolveSimple', { paths }),
+			manual: async (file, names) => {
+				const versions = await run<{ base: string; ours: string; theirs: string; chunks: GitMergeChunk[] }>('mergeVersions', { path: file.path });
+				const full = root.includes('\\') ? `${root.replace(/\\+$/, '')}\\${file.path.replaceAll('/', '\\')}` : `${root.replace(/\/+$/, '')}/${file.path}`;
+				await host.run('rocketbrain.desktop.gitMergeWindow', { path: file.path, full, names, base: versions.base, ours: versions.ours, theirs: versions.theirs, chunks: versions.chunks,
+					accept: (side: 'ours' | 'theirs') => run('acceptConflict', { paths: [file.path], side }),
+					save: (text: string, resolved: boolean) => run(resolved ? 'saveMerge' : 'writeMerge', { path: file.path, text }) });
+			},
+			grouped: { get: () => conflictsGrouped, set: value => { conflictsGrouped = value; } }
+		});
+	};
+	// Abort Merge of the Git menu. The original was not pressed; asking first is Rocketbrain's own decision.
+	const abortMerge = async () => {
+		if (!await showGitConfirm(host, { title: 'Abort Merge', text: `Abort the merge into ${current()}? The changes of the merge are lost.`, ok: 'Abort', cancel: 'Cancel', mark: 'warning' })) return;
+		await abort();
+	};
 
 	const checkout = async (kind: 'local' | 'remote' | 'tag' | 'commit', name: string) => {
 		const result = await act<{ name: string }>('checkout', { kind, name }, `Couldn't checkout ${kind === 'commit' ? gitShortId(name) : name}`);
@@ -351,7 +378,7 @@ export function createGitActions(host: GitWindowHost, place: GitPlace) {
 			diff: file => void ask('diff', { file, left: 'HEAD', local: true, title: file.path.split('/').at(-1) }).catch(error => host.notify('error', 'The file could not be compared', error.message)) });
 		if (choice) await act('rollback', choice, 'The changes could not be rolled back');
 	};
-	return { abort, addFile, ignoreFile, currentRevision, rollbackDialog, checkout, cherryPick, commitMenu, copyRevision, current, deletable, fetch, fileDiff, fileMenu, local, newBranch, newTag, proceed, push, refMenu, refsMenu, remotes, remoteGroupMenu, remoteMenu, remove, rename, reword,
+	return { abort, abortMerge, conflicts, addFile, ignoreFile, currentRevision, rollbackDialog, checkout, cherryPick, commitMenu, copyRevision, current, deletable, fetch, fileDiff, fileMenu, local, newBranch, newTag, proceed, push, refMenu, refsMenu, remotes, remoteGroupMenu, remoteMenu, remove, rename, reword,
 		pullDialog, mergeDialog, rebaseDialog, resetHead, stashDialog, currentFileDiff,
 		take, updatable, update, updateProject, worktree, checkoutRevision: async () => {
 			const text = await showGitAsk(host, { title: 'Checkout', caption: 'Enter reference (branch, tag) name or commit hash:', width: 326 }); if (!text) return;

@@ -732,12 +732,12 @@
           "symbol": "rocketbrain.desktop.resolveGitConflicts"
         },
         "surface": {
-          "file": "desktop/workbench/rocketbrainTitlebar.ts",
-          "symbol": "openGitConflicts"
+          "file": "desktop/workbench/rocketbrainGitConflicts.ts",
+          "symbol": "showGitConflicts"
         },
         "result": {
-          "file": "desktop/workbench/rocketbrainTitlebar.ts",
-          "symbol": "git.openMergeEditor"
+          "file": "desktop/workbench/rocketbrainGitMerge.ts",
+          "symbol": "showGitMerge"
         }
       },
       "sourceGates": {
@@ -749,8 +749,8 @@
         "success": "host",
         "restart": "host"
       },
-      "missingOrBounded": "Automatic conflict prompt, IntelliJ merge controls and guarded Abort/index outcome.",
-      "unverified": "Installed merge editor, save/cancel/reentry and Git index result.",
+      "missingOrBounded": "Title bar merge state, editor banner, Commit window Merge Conflicts node, and the merge window settings that have no behavior yet (Compare Contents, Collapse Unchanged Fragments, Revert Conflict Resolution, other ignore and highlight modes).",
+      "unverified": "Installed Conflicts dialog and merge window on a real merge (docs/desktop-03820-git-conflicts.md).",
       "pairedInstalled": "not-observed",
       "nextSameInputInstalledCheck": "In the same owned two-branch text conflict, merge, close the conflict dialog, reopen from Commit, accept one side then Cancel, reopen and Apply, inspect index; repeat on a fresh conflict and Abort. Repeat in IDEA and Rocketbrain; compare file bytes and Git state."
     },

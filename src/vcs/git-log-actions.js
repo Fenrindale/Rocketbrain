@@ -7,6 +7,7 @@ const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
+const conflicts = require('./git-conflicts');
 
 const ID = /^[0-9a-f]{40,64}$/;
 const LIMIT = 4 * 1024 * 1024;
@@ -534,6 +535,16 @@ function createActions({ report = () => {}, timeout = 10 * 60 * 1000 } = {}) {
       await git(root, ['worktree', 'add', ...(branch ? ['-b', await branchName(root, branch)] : []), folder, from]);
       return { folder };
     },
+    // Merge conflicts (docs/desktop-03820-git-conflicts.md).
+    async conflicts(root) {
+      const during = await state(root);
+      return { files: await conflicts.conflictFiles(git, root), during, ours: await currentBranch(root), theirs: during === 'merge' ? await conflicts.mergedName(git, root) : null };
+    },
+    mergeVersions: (root, args) => conflicts.mergeVersions(git, root, args),
+    acceptConflict: (root, args) => conflicts.acceptSide(git, root, args),
+    saveMerge: (root, args) => conflicts.saveMerge(git, root, args),
+    writeMerge: (root, args) => conflicts.writeMerge(git, root, args),
+    resolveSimple: (root, args) => conflicts.resolveSimpleConflicts(git, root, args),
     worktrees: root => listWorktrees(root),
     async removeWorktree(root, { folder }) {
       const found = await worktreeAt(root, folder);

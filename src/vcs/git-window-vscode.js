@@ -361,7 +361,7 @@ function registerGitWindow(context, vscode, { getMode = () => 'intellij', getMap
       const repo = await repository(key);
       if (!Object.hasOwn(actions, name) || ['git', 'unmerged', 'currentBranch', 'commitOf'].includes(name)) throw Error(`Unknown action ${name}`);
       try { return await actions[name](repo.root, args) ?? {}; }
-      finally { if (!/^(?:pushInfo|remotes|state|patch|currentRevision|worktrees)$/.test(name)) notify('repository', { key }); if (/^(?:add|ignore|rollback|commitFiles|stash|unstash)$/.test(name)) notify('changes', { key }); }
+      finally { if (!/^(?:pushInfo|remotes|state|patch|currentRevision|worktrees|conflicts|mergeVersions)$/.test(name)) notify('repository', { key }); if (/^(?:add|ignore|rollback|commitFiles|stash|unstash|acceptConflict|saveMerge|writeMerge|resolveSimple|abort)$/.test(name)) notify('changes', { key }); }
     },
   };
 
@@ -389,8 +389,10 @@ function registerGitWindow(context, vscode, { getMode = () => 'intellij', getMap
     const git = await api().catch(() => null);
     if (!git || disposed) return;
     const seen = new WeakSet(), states = new WeakMap(), changes = new WeakMap(), stashed = new Map();
-    // Unstash Changes… and the Stash tab of the Commit tool window are there while a repository has stashes.
-    let checking = false, again = false, anyStash;
+    // Unstash Changes… and the Stash tab of the Commit tool window are there while a repository has stashes. Abort Merge and
+    // Resolve Conflicts… of the Git menu are there while a merge runs or files are left unmerged (docs/desktop-03820-git-conflicts.md).
+    let checking = false, again = false, anyStash, anyMerge, anyConflict;
+    const merges = new Map(), unmerged = new Map();
     const stashCheck = async () => {
       if (checking) { again = true; return; } checking = true;
       try {
@@ -399,9 +401,14 @@ function registerGitWindow(context, vscode, { getMode = () => 'intellij', getMap
           const top = (await actions.git(root, ['rev-parse', '-q', '--verify', 'refs/stash'], { allow: [1, 128], quiet: true }).catch(() => ({ out: '' }))).out.trim();
           if (stashed.has(root) && stashed.get(root) !== top) notify('changes');
           stashed.set(root, top);
+          merges.set(root, !!(await actions.git(root, ['rev-parse', '-q', '--verify', 'MERGE_HEAD'], { allow: [1, 128], quiet: true }).catch(() => ({ out: '' }))).out.trim());
+          unmerged.set(root, !!(await actions.git(root, ['ls-files', '-u', '-z'], { quiet: true }).catch(() => ({ out: '' }))).out);
         }
         const now = git.repositories.some(repo => stashed.get(repo.rootUri?.fsPath));
         if (now !== anyStash && !disposed) { anyStash = now; await vscode.commands.executeCommand('setContext', 'rocketbrain.git.hasStashes', now); }
+        const merging = git.repositories.some(repo => merges.get(repo.rootUri?.fsPath)), conflicted = git.repositories.some(repo => unmerged.get(repo.rootUri?.fsPath));
+        if (merging !== anyMerge && !disposed) { anyMerge = merging; await vscode.commands.executeCommand('setContext', 'rocketbrain.git.merging', merging); }
+        if (conflicted !== anyConflict && !disposed) { anyConflict = conflicted; await vscode.commands.executeCommand('setContext', 'rocketbrain.git.conflicts', conflicted); }
       } finally { checking = false; if (again && !disposed) { again = false; void stashCheck(); } }
     };
     const watch = repo => {
