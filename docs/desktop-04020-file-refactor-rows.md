@@ -1,0 +1,30 @@
+# Desktop 0.402.0: Project 창 파일의 Refactor 하위 메뉴
+
+IntelliJ IDEA 모드의 Project 창에서 파일 메뉴의 Refactor 하위 메뉴가 파일 종류를 따른다. 소스 폴더의 Java 클래스 파일은 지금까지처럼 클래스 줄을 보이고, 그 밖의 파일은 원본이 텍스트 파일에서 보인 줄만 보인다.
+
+## 원본에서 본 것
+
+IntelliJ IDEA 2026.3의 격리 프로젝트 ps-observe에서 2026-12-19에 보았다.
+
+- 소스 폴더의 클래스 파일 App.java: Rename…(Shift+F6), Rename File…, Change Signature…(Ctrl+F6), 구분선, Introduce Parameter Object…, 구분선, Extract Delegate…, Extract Interface…, Extract Superclass…, Inline…(Ctrl+Alt+N), 구분선, Move Class…(F6), Copy Class…(F5), Safe Delete…(Alt+Delete), 구분선, Pull Members Up…, Push Members Down…, 구분선, Type Migration…, Make Static…, Convert To Instance Method…, 구분선, Use Interface Where Possible…, Replace Inheritance with Delegation…, 구분선, Encapsulate Fields…, Migrate Packages and Classes, 구분선, Invert Boolean…. 우리 메뉴 기록이 이 줄들이다.
+- 프로젝트 폴더의 텍스트 파일 chars.txt: Rename…(Shift+F6), 구분선, Inline…(Ctrl+Alt+N, 꺼짐), 구분선, Move File…(F6), Copy File…(F5), Safe Delete…(Alt+Delete), 구분선, Migrate Packages and Classes(꺼짐).
+- chars.txt의 Move File…은 "Move" 창을 열었다. 첫 줄 "Move file"과 파일 경로, To directory 콤보와 찾아보기 단추, 경로 완성 안내, Search for references(켜짐), 도움말 단추, Open in editor(꺼짐), Refactor, Cancel. Cancel로 닫았다.
+
+## 바뀐 것
+
+- 메뉴(desktop/workbench/rocketbrainTitlebarMenu.ts): Project 창 파일 메뉴의 Refactor 하위 메뉴에서 클래스에만 있는 줄은 줄 종류가 ".java.source"로 끝날 때(0.399.0, 소스 폴더의 .java 파일)만 보인다. 그 밖의 파일에서는 Move Class…와 Copy Class… 자리에 Move File…(F6)과 Copy File…(F5)이 보이고, 둘은 지금의 Project 창 이동과 복사를 연다.
+- Rename…, Inline…, Safe Delete…, Migrate Packages and Classes는 두 경우 모두 있다.
+
+## 원본과 다른 점과 내가 정한 것
+
+- 소스 폴더 밖의 .java 파일, package-info.java와 module-info.java, 제외된 Java 파일의 하위 메뉴는 원본에서 보지 않았다. 앞의 것은 파일 줄로, 소스 폴더 안의 두 파일과 제외된 파일은 클래스 줄로 둔다.
+- 원본은 텍스트 파일의 Migrate Packages and Classes 하위 메뉴를 끈다. 우리는 그 하위 메뉴를 지금처럼 둔다.
+- 우리 Move 창의 모양은 이번에 바꾸지 않았다. 설치본에서 원본의 Move 창과 비교한다.
+
+## 시험
+
+- test/desktop-file-refactor-rows.test.js: 텍스트 파일, 소스 폴더의 텍스트 파일, 소스 폴더 밖 파일의 줄과 구분선, 클래스 파일의 줄, Move File…과 Copy File…이 여는 명령.
+
+## 설치본 결과
+
+설치본 확인 전.
