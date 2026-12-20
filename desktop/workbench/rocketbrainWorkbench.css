@@ -10847,9 +10847,3 @@ body > iframe.rb-print-frame { position: fixed; left: 0; top: 0; width: 1px; hei
 .monaco-workbench.rb-workbench .rb-ep-lower-blank { flex: 1 1 0; display: flex; align-items: center; justify-content: center; color: var(--vscode-descriptionForeground); }
 .monaco-workbench.rb-workbench .pane-composite-part > .composite.title > .rb-ep-configure { flex: 0 0 28px; align-self: center; width: 28px; height: 26px; margin: 0 0 0 2px; padding: 0; border: 0; border-radius: 4px; background: transparent; color: var(--vscode-charts-green, #5fb865); cursor: default; }
 .monaco-workbench.rb-workbench .pane-composite-part > .composite.title > .rb-ep-configure:is(:hover, :focus-visible) { background: var(--vscode-toolbar-hoverBackground, var(--rb-hover)); outline: 1px solid var(--vscode-focusBorder); }
-/* The Database Changes tool window (rocketbrainDatabaseChangesWindow.ts): a toolbar down the left side and the list of changes. */
-.monaco-workbench.rb-workbench .rb-dbc { position: absolute; inset: 0; display: flex; min-height: 0; }
-.monaco-workbench.rb-workbench .rb-gitw > .rb-dbc-bar { flex: 0 0 38px; display: flex; flex-direction: column; align-items: center; gap: 2px; padding-top: 4px; border-right: 1px solid var(--vscode-panel-border, transparent); }
-.monaco-workbench.rb-workbench .rb-dbc-separator { width: 20px; height: 1px; margin: 3px 0; background: var(--vscode-panel-border, rgba(128, 128, 128, .35)); }
-.monaco-workbench.rb-workbench .rb-gitw > .rb-dbc-tree { position: relative; flex: 1 1 0; min-width: 0; overflow: auto; outline: none; display: flex; align-items: center; justify-content: center; }
-.monaco-workbench.rb-workbench .rb-dbc-empty { color: var(--vscode-descriptionForeground); }

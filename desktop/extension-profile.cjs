@@ -125,15 +125,13 @@ function applyDesktopExtensionProfile(manifest) {
   contributions.views['rocketbrain-hierarchy'] = [{ id: 'rocketbrain.java.hierarchy', name: 'Hierarchy' }];
   // It draws the coverage, and the programs that ran with it, too.
   contributions.views['rocketbrain-coverage'] = [{ id: 'rocketbrain.java.coverage', name: 'Coverage' }];
-  contributions.viewsContainers.panel = [...contributions.viewsContainers.panel.filter(item => !['rocketbrain-java-cover', 'rocketbrain-messages', 'rocketbrain-dependencies', 'rocketbrain-database-changes'].includes(item.id)), { id: 'rocketbrain-java-cover', title: 'Cover', icon: 'media/rocketbrain.svg' }, { id: 'rocketbrain-messages', title: 'Messages', icon: 'media/rocketbrain.svg' },
-    { id: 'rocketbrain-dependencies', title: 'Dependency Viewer', icon: 'media/rocketbrain.svg' }, { id: 'rocketbrain-database-changes', title: 'Database Changes', icon: 'media/rocketbrain.svg' }];
+  contributions.viewsContainers.panel = [...contributions.viewsContainers.panel.filter(item => !['rocketbrain-java-cover', 'rocketbrain-messages', 'rocketbrain-dependencies'].includes(item.id)), { id: 'rocketbrain-java-cover', title: 'Cover', icon: 'media/rocketbrain.svg' }, { id: 'rocketbrain-messages', title: 'Messages', icon: 'media/rocketbrain.svg' },
+    { id: 'rocketbrain-dependencies', title: 'Dependency Viewer', icon: 'media/rocketbrain.svg' }];
   contributions.views['rocketbrain-json-path'] = [{ id: 'rocketbrain.jsonPath', name: 'Evaluate JSONPath', when: 'rocketbrain.workspaceMode != datagrip' }];
   contributions.views['rocketbrain-messages'] = [{ id: 'rocketbrain.messages', name: 'Messages', when: 'rocketbrain.workspaceMode != datagrip' }];
   contributions.views['rocketbrain-dependencies'] = [{ id: 'rocketbrain.dependencies', name: 'Dependency Viewer', when: 'rocketbrain.workspaceMode != datagrip' }];
   // The workbench draws Endpoints (desktop/workbench/rocketbrainEndpointsWindow.ts); DataGrip has no such tool window.
   contributions.views['rocketbrain-endpoints'] = [{ id: 'rocketbrain.endpoints', name: 'Endpoints', when: 'rocketbrain.workspaceMode != datagrip' }];
-  // The workbench draws Database Changes (desktop/workbench/rocketbrainDatabaseChangesWindow.ts); IntelliJ IDEA has no such tool window.
-  contributions.views['rocketbrain-database-changes'] = [{ id: 'rocketbrain.databaseChanges', name: 'Database Changes', when: 'rocketbrain.workspaceMode == datagrip' }];
   contributions.views['rocketbrain-module-dependencies'] = [{ id: 'rocketbrain.moduleDependencies', name: 'Module Dependencies', when: 'rocketbrain.workspaceMode != datagrip' }];
   contributions.views['rocketbrain-java-cover'] = [{ id: 'rocketbrain.java.coverTool', name: 'Cover', when: 'rocketbrain.workspaceMode == intellij' }];
   contributions.keybindings = (contributions.keybindings || []).filter(desktopKeybinding);

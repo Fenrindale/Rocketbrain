@@ -36,8 +36,9 @@ test('More Tool Windows drops DataGrip\'s tool window list below the button, wit
   assert.equal(row(menu, 'Agent Sessions').disabled, true);
   assert.equal(row(menu, 'Services').disabled, false);
   assert.equal(row(menu, 'Bookmarks').disabled, false, 'DataGrip opens Bookmarks from this list');
-  // DataGrip opens Hierarchy and Coverage on the right, and Database Changes below.
-  for (const label of ['Hierarchy', 'Coverage', 'Database Changes']) assert.equal(row(menu, label).disabled, false, label);
+  // DataGrip opens Hierarchy and Coverage on the right; Database Changes has no window yet.
+  for (const label of ['Hierarchy', 'Coverage']) assert.equal(row(menu, label).disabled, false, label);
+  assert.equal(row(menu, 'Database Changes').disabled, true);
   // The three tool windows in the bar show their pin; the others cannot be pinned yet.
   const pin = label => row(menu, label).children.at(-1);
   for (const label of ['Database Explorer', 'Database Output', 'Files']) assert.ok(pin(label).classList.contains('rb-pinned'), label);
@@ -62,18 +63,6 @@ test('a pin in More Tool Windows unpins the tool window and keeps the list open;
   assert.equal(workbench.root.children.includes(menu), false);
   assert.ok(workbench.events.some(event => event[0] === 'open-container' &&
     event[1] === 'workbench.view.extension.rocketbrain-query-panel'));
-});
-
-test('Database Changes opens below from DataGrip\'s More list and gets no button on the bar', async () => {
-  const workbench = createWorkbench('datagrip', false, 1, []);
-  const menu = await openMore(workbench);
-  const header = workbench.header.children.find(group => group.className === 'rb-database-top-tools');
-  assert.ok(row(menu, 'Database Changes').children.at(-1).classList.contains('rb-unpinnable'));
-  row(menu, 'Database Changes').listeners.get('click')();
-  await flush();
-  assert.ok(workbench.events.some(event => event[0] === 'open-container' && event[1] === 'workbench.view.extension.rocketbrain-database-changes'));
-  assert.equal(workbench.kinds.get('workbench.view.extension.rocketbrain-database-changes'), 1, 'it stands in the lower area');
-  assert.deepEqual(header.children[0].children.map(item => item.attributes.get('aria-label')), ['Database Explorer', 'Database Output', 'Files']);
 });
 
 test('More Tool Windows moves its selection with the arrow keys past disabled rows and closes on Escape', async () => {
