@@ -1,5 +1,6 @@
 # 기능별 현재 상태
 
+- **Desktop 0.424.0 붙은 SQL 파일의 색**: DataGrip 모드에서 데이터 소스에 붙은 SQL 파일의 편집기 탭과 Files 창 줄이 그 데이터 소스의 색을 띤다. 자세한 내용은 [docs/desktop-04240-attached-file-colors.md](desktop-04240-attached-file-colors.md)를 본다.
 - **Desktop 0.423.0 데이터 소스 밑 줄의 Set Color**: DataGrip 모드 Database Explorer의 스키마, 테이블, 뷰 줄에서 Set Color가 그 줄과 밑의 줄을 칠하고, Auto가 위 줄의 색으로 돌린다. 데이터 소스와 그 밑 줄의 Apply to Children이 밑 줄의 색을 지운다. 0.423.0 설치본에서 스키마와 테이블 줄의 색, (Current) 표시, Apply to Children이 원본과 같게 움직였다. 자세한 내용은 [docs/desktop-04230-row-colors.md](desktop-04230-row-colors.md)를 본다.
 - **Desktop 0.422.0 Tests outside src/test**: IntelliJ IDEA 모드에서 모듈 파일(.iml)의 테스트 루트에 있는 테스트 클래스도 Project 창 실행 줄을 얻고 그 줄로 돌며, 빌드 파일 없이 src/test/java만 있는 폴더의 테스트도 돈다. 0.422.0 설치본에서 .iml 프로젝트의 CalcTest가 Project 창 줄로 돌았고, JUnit이 클래스패스에 있으면 빌드 파일 없는 폴더의 테스트도 돌았다. 자세한 내용은 [docs/desktop-04220-tests-outside-src-test.md](desktop-04220-tests-outside-src-test.md)를 본다.
 - **Desktop 0.421.0 Project 창 Alt+F7**: IntelliJ IDEA 모드 Project 창의 Java 파일과 소스 폴더 안 폴더 줄에서 Alt+F7이 그 줄의 Find Usages와 같은 검색을 한다. IntelliJ IDEA 모드 Project 창에서 Alt+F7이 Java 파일과 소스 폴더 안 폴더 줄의 Find Usages를 한다. 자세한 내용은 [docs/desktop-04210-project-alt-f7.md](desktop-04210-project-alt-f7.md)를 본다.
