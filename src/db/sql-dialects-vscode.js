@@ -159,21 +159,23 @@ function registerSqlDialects(vscode, { getMode, filesSelection = () => undefined
     if (getMode?.() !== 'datagrip') throw Error('Change Dialect is a DataGrip mode action.');
     if (!vscode.workspace.isTrusted) throw Error('Trust this workspace before changing the dialect of a file.');
     // The editor's menu passes its file; DataGrip 2026.3 drew the list there 305 wide and 340 high (docs/desktop-04290-editor-menu-by-sql-editor.md),
-    // as high as the list of the Files window, whose rows take 306 of it under the title (docs/desktop-04300-toolbar-overflow.md).
+    // as high as the list of the Files window. The height asked for is the rows': the title line (39) and the bottom margin (8) make
+    // the rest of the 340 (docs/desktop-04310-diagram-editor.md).
     const editor = !item?.resourceUri && item?.scheme === 'file';
     const row = item?.resourceUri ? item : editor ? { resourceUri: item } : filesSelection();
     const { root, relative } = placeOf(row?.resourceUri);
     await loading;
     const files = mappings.get(root), rows = sqlDialectRows(files?.get(relative), [...files?.values() ?? []]);
-    const chosen = await vscode.commands.executeCommand('rocketbrain.desktop.newListPopup', editor ? { title: 'Change SQL Dialect', width: 305, height: 306, rows, caret: true }
-      : { title: 'Change SQL Dialect', width: 251, height: 306, rows });
+    const chosen = await vscode.commands.executeCommand('rocketbrain.desktop.newListPopup', editor ? { title: 'Change SQL Dialect', width: 305, height: 293, rows, caret: true }
+      : { title: 'Change SQL Dialect', width: 251, height: 293, rows });
     if (disposed || typeof chosen !== 'string') return undefined;
     if (chosen === SETTINGS_ROW) return vscode.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'database-sql-dialects' });
     return writeOne(root, relative, chosen);
   }
 
   // The dialect button of the SQL file toolbar: the list opens under the button with its first row chosen, as DataGrip 2026.3 opened it
-  // for cte.sql and notes.sql. A dialect is written as Change Dialect writes it; SQL Dialects… opens SQL Dialects for the file.
+  // for cte.sql and notes.sql, 160×340: the list has no title, so its rows take all of that but the bottom margin (8).
+  // A dialect is written as Change Dialect writes it; SQL Dialects… opens SQL Dialects for the file.
   async function toolbarDialect({ resource, at } = {}) {
     if (getMode?.() !== 'datagrip') throw Error('The SQL file toolbar is a DataGrip mode toolbar.');
     if (!vscode.workspace.isTrusted) throw Error('Trust this workspace before changing the dialect of a file.');
@@ -183,7 +185,7 @@ function registerSqlDialects(vscode, { getMode, filesSelection = () => undefined
     await loading;
     const point = at && Number.isFinite(at.x) && Number.isFinite(at.y) ? { x: at.x, y: at.y } : undefined;
     const chosen = await vscode.commands.executeCommand('rocketbrain.desktop.newListPopup',
-      { title: 'SQL Dialect', untitled: true, width: 160, height: 340, rows: toolbarDialectRows(), ...point ? { at: point } : {} });
+      { title: 'SQL Dialect', untitled: true, width: 160, height: 332, rows: toolbarDialectRows(), ...point ? { at: point } : {} });
     if (disposed || typeof chosen !== 'string') return undefined;
     if (chosen === SETTINGS_ROW) return openDialog(uri);
     return writeOne(root, relative, chosen);

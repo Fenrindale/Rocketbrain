@@ -91,8 +91,8 @@ test('Change Dialect from the editor asks for the file in front under the caret,
   await handlers.get('rocketbrain.db.files.changeDialect')(Uri.file(path.join(root, 'cte.sql')));
   const [id, asked] = calls[0];
   assert.equal(id, 'rocketbrain.desktop.newListPopup');
-  // 306 for the rows makes the whole list, with its title, as high as the 340 DataGrip drew.
-  assert.deepEqual([asked.title, asked.width, asked.height, asked.caret], ['Change SQL Dialect', 305, 306, true]);
+  // 293 for the rows makes the whole list, with its title and bottom margin, as high as the 340 DataGrip drew.
+  assert.deepEqual([asked.title, asked.width, asked.height, asked.caret], ['Change SQL Dialect', 305, 293, true]);
   assert.deepEqual(asked.rows.slice(0, 2).map(row => [row.label, row.separator ?? false]), [['MySQL', false], ['Amazon DynamoDB', true]]);
   assert.match(fs.readFileSync(path.join(root, '.idea', 'sqldialects.xml'), 'utf8'), /cte\.sql" dialect="MySQL"/u);
   assert.equal(calls.length, 1);

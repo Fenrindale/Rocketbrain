@@ -117,18 +117,19 @@ test('the dialect list opens untitled at the point it is given, with a line afte
     const root = document.querySelector('.monaco-workbench');
     window.host = { root, closeDialog: undefined, element: (tag, name) => { const item = document.createElement(tag); item.className = name; return item; } };
     window.results = [];
-    window.request = { title: 'SQL Dialect', untitled: true, width: 160, height: 340, rows, at: { x: 330, y: 95 } };
+    window.request = { title: 'SQL Dialect', untitled: true, width: 160, height: 332, rows, at: { x: 330, y: 95 } };
     window.valid = made.validNewList(request);
     void made.showNewListPopup(host, request).then(answer => results.push(answer ?? null));
   }, toolbarDialectRows());
   const shown = await tab.evaluate(() => {
     const popup = document.querySelector('.rb-new-popup'), rect = popup.getBoundingClientRect(), list = popup.querySelector('.rb-new-list');
-    return { valid, left: Math.round(rect.left), top: Math.round(rect.top), width: Math.round(rect.width), title: popup.querySelector('.rb-new-title').hidden,
+    return { valid, left: Math.round(rect.left), top: Math.round(rect.top), width: Math.round(rect.width), height: Math.round(rect.height), title: popup.querySelector('.rb-new-title').hidden,
       label: popup.getAttribute('aria-label'), first: list.querySelector('[aria-selected=true]').textContent,
       order: [...list.children].map(item => item.classList.contains('rb-new-separator') ? '-' : item.textContent) };
   });
   assert.equal(shown.valid, true);
-  assert.deepEqual([shown.left, shown.top, shown.width], [330, 95, 160]);
+  // 160×340 as DataGrip drew it: the rows' 332 and the bottom margin (installed 0.430.0 check: 348 when the rows had 340).
+  assert.deepEqual([shown.left, shown.top, shown.width, shown.height], [330, 95, 160, 340]);
   assert.equal(shown.title, true, 'no title line');
   assert.equal(shown.label, 'SQL Dialect');
   assert.equal(shown.first, 'Amazon DynamoDB');
@@ -209,7 +210,7 @@ test('the dialect list writes the chosen dialect for the file and SQL Dialects�
   h.state.list = 'PostgreSQL';
   assert.equal(await h.choose({ resource: h.uri('cte.sql').toString(), at: { x: 722, y: 113 } }), 'PostgreSQL');
   const asked = h.state.popups[0];
-  assert.deepEqual({ ...asked, rows: undefined }, { title: 'SQL Dialect', untitled: true, width: 160, height: 340, rows: undefined, at: { x: 722, y: 113 } });
+  assert.deepEqual({ ...asked, rows: undefined }, { title: 'SQL Dialect', untitled: true, width: 160, height: 332, rows: undefined, at: { x: 722, y: 113 } });
   assert.deepEqual(asked.rows, toolbarDialectRows());
   assert.equal(asked.rows.length, 36);
   assert.deepEqual(asked.rows.at(-1), { id: SETTINGS_ROW, label: 'SQL Dialects…', separator: true });
