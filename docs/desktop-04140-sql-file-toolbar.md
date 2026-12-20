@@ -40,4 +40,12 @@ DataGrip 2026.3의 격리 프로젝트 grid-observe에서 2026-12-20에 보았�
 
 ## 설치본 결과
 
-설치본 확인 전.
+Windows 설치본 0.414.0(커밋 1be7afff)을 프로필 s160으로 띄워 DataGrip 모드에서 확인했다.
+
+- 시험 폴더는 qa-0403/dg(DataGrip 모드)다. cte.sql에는 방언도 데이터 소스도 없고, notes.sql은 MySQL이며 local.sqlite가 붙어 있다. 데이터 소스는 local.sqlite와 spare.sqlite 둘이다.
+- cte.sql을 열자 편집기 탭 아래에 도구 모음이 섰다. 왼쪽부터 Execute(꺼짐), 실행 설정 톱니, Script ▾(꺼짐), AI 단추(꺼짐), 오른쪽에 "Generic SQL ▾"와 "<data source> ▾"였다. 방언 안내 줄은 그 아래에 섰다(문서에 적은 대로 원본과 순서가 반대다).
+- Generic SQL 단추는 단추 바로 아래, 왼쪽 끝을 맞춰 제목 없는 목록을 열었다. 첫 줄 Amazon DynamoDB 다음에 구분선이 있고 방언이 이름순으로 이어졌으며, 맨 끝 구분선 아래에 SQL Dialects…가 있었다. 폭이 좁아 긴 이름은 말줄임표로 잘렸다.
+- SQL Dialects…는 안내 줄의 것과 같은 SQL Dialects 창을 열었다(cte.sql Generic SQL, notes.sql MySQL). Cancel로 닫았다.
+- <data source> 단추는 "Data Sources" 제목 아래 local.sqlite와 spare.sqlite를 보였다. spare.sqlite를 고르자 Files 줄과 탭이 "cte.sql [spare.sqlite]"가 되고, 도구 모음과 안내 줄이 사라지고 탭 줄에 실행 단추가 섰다. 붙은 파일의 도구 모음은 0.415.0에서 다룬다.
+- 주 메뉴 세기는 0.413.0과 같았다. 원본에서 켜져 있고 우리 것이 꺼진 줄은 IntelliJ IDEA 38개, DataGrip 27개다.
+- 주 메뉴의 켜진 행은 Java 430개(꺼짐 99), Database 255개(꺼짐 64)다. 두 모드를 합친 켜진 행은 681개로, 원본 메뉴 행 841개의 81.0%다.
