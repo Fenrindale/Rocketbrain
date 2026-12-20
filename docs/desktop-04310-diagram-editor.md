@@ -51,4 +51,14 @@ DataGrip 2026.3의 격리 프로젝트 grid-observe에서 2026-12-20에 보았�
 
 ## 설치본 결과
 
-설치본 확인 전.
+Windows 설치본 0.431.0(커밋 4eeed4bb)을 프로필 s160으로 띄워 DataGrip 모드에서 다이어그램 편집기와 0.430.0에서 고친 방언 목록 높이를 확인했다.
+
+- DataGrip 모드(qa-0403/dg): 내 QA 파일 spare.sqlite에 표 넷(shelf, crate, stamp, crate_stamp)과 외래 키 셋(crate→shelf, crate_stamp→crate, crate_stamp의 두 열 sa, sb→stamp의 a, b)을 만들었다. Database Explorer에서 spare.sqlite ▸ main의 오른쪽 클릭 메뉴 Diagrams ▸ Show Diagram…을 누르자 "main" 탭이 열렸다.
+- 툴바는 Key columns, Columns, Virtual foreign keys(눌림), Comments(꺼짐) | Zoom In, Zoom Out, Actual Size, Fit Content | Apply Current Layout, Auto Route Edges(꺼짐) | Copy Diagram to Clipboard(꺼짐), Copy Selection to Clipboard(꺼짐), Export Diagram | Refresh Data Model, Open Diagrams Settings(꺼짐), Help(꺼짐) 순이었다. 원본은 앞의 네 단추가 눌린 모양이었는데, 우리 것은 Comments가 꺼진 단추라 눌린 모양이 아니다.
+- 캔버스는 격자 바탕에 처음 열 때 내용 전체가 들어오게 1:1보다 크게 그렸다. 표 상자는 키가 아닌 열, 선, 열쇠 표시의 키 열 순이었다(crate: shelf_id, note 다음에 id. stamp: ink 다음에 a, b). crate_stamp에서 stamp로 가는 선은 둥근 모서리로 꺾여 stamp 위에 화살촉이 있었고 "sa, sb:a, b"가 쓰여 있었다.
+- crate, crate_stamp, shelf가 한 줄에 놓였는데, crate→shelf 선이 가운데 crate_stamp 상자 밑으로 지나 가려졌다. 그 선이 crate와 crate_stamp 사이를 crate_stamp→crate 선과 같이 써서, "crate_id:id"가 상자에 덮여 "r crat"처럼 잘렸다. 0.432.0에서 고친다.
+- Actual Size를 누르자 1:1로 작아지고 그 단추가 눌린 모양이 되었다. Key columns를 끄자 키 열(id, a, b)이 사라지고 단추가 풀렸다. 다시 눌러 되돌렸다. Export Diagram은 단추 아래에 Open in Web Editor ›, Copy to Clipboard ›, Export to File ›(셋 다 꺼짐), Export to Image…, Print…(꺼짐) 목록을 열었다. Escape로 닫았다. Fit Content는 내용 전체를 다시 맞췄다.
+- spare.sqlite는 비어 있던 원래 파일로 되돌릴 수 있게 백업해 두었다.
+- 0.430.0에서 고친 방언 목록 높이: cte.sql 편집기 메뉴의 Change SQL Dialect 목록은 305×340, Files 창 메뉴의 목록은 251×340, cte.sql 툴바의 방언 단추가 연 제목 없는 목록은 160×340이었다. 셋 다 원본 높이와 같다. 앞의 두 목록은 맨 위가 MySQL이었다.
+- 주 메뉴 세기는 IntelliJ IDEA 424/102, DataGrip 255/64다(합계 675). 원본에서 켜져 있고 우리 것이 꺼진 줄은 IntelliJ IDEA 36개, DataGrip 27개다.
+- 주 메뉴의 켜진 행은 Java 424개(꺼짐 102), Database 255개(꺼짐 64)다. 두 모드를 합친 켜진 행은 675개로, 원본 메뉴 행 841개의 80.3%다.
