@@ -324,7 +324,7 @@ export function keepDialogFocus(root: HTMLElement): { dispose(): void } {
 	document.addEventListener('mousedown', press); document.addEventListener('focusin', focused); document.addEventListener('keydown', escape, true);
 	return { dispose: () => { document.removeEventListener('mousedown', press); document.removeEventListener('focusin', focused); document.removeEventListener('keydown', escape, true); } };
 }
-export function gitDialog<T>(host: GitDialogHost, options: { title: string; width: number; height?: number; ok?: string; cancel?: string | null; help?: boolean; mark?: 'question' | 'warning'; text?: string; label?: string; free?: boolean },
+export function gitDialog<T>(host: GitDialogHost, options: { title: string; width: number; height?: number; ok?: string; cancel?: string | null; help?: boolean; mark?: 'question' | 'warning' | 'info'; text?: string; label?: string; free?: boolean },
 	build: (body: HTMLElement, frame: GitDialogFrame<T>) => { focus?: HTMLElement; read(): T | undefined; leave?(): Promise<boolean> }): Promise<T | undefined> {
 	// A free dialog leaves the window behind it usable, and others can be opened beside it.
 	const document = host.root.ownerDocument, previous = document.activeElement as HTMLElement | null, outer = host.closeDialog;
@@ -342,7 +342,7 @@ export function gitDialog<T>(host: GitDialogHost, options: { title: string; widt
 	if (options.mark) {
 		const shut = gitPart(document, 'button', 'rb-gitd-shut codicon codicon-close');
 		shut.type = 'button'; shut.setAttribute('aria-label', 'Close'); shut.addEventListener('click', () => finish());
-		dialog.append(gitPart(document, 'span', `rb-gitd-mark codicon codicon-${options.mark === 'warning' ? 'warning' : 'question'}`), shut);
+		dialog.append(gitPart(document, 'span', `rb-gitd-mark codicon codicon-${options.mark === 'warning' ? 'warning' : options.mark === 'info' ? 'info' : 'question'}`), shut);
 	}
 	dialog.append(heading); if (options.text) dialog.append(gitPart(document, 'p', 'rb-gitd-text', options.text));
 	dialog.append(body, error, footer); backdrop.append(dialog);

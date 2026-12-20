@@ -78,6 +78,7 @@ test('invalid global database settings do not stop Java or project database star
     ['./java/javadoc-vscode', { registerJavadocActions: disposable }],
     ['./java/cache-invalidation', { applyPendingCacheInvalidation: async () => ({ status: 'none' }) }],
     ['./java/cache-recovery-vscode', { registerCacheRecovery: disposable }],
+    ['./command-line-launcher-vscode', { registerCommandLineLauncher: disposable }],
     ['./project-name-vscode', { registerProjectName: disposable }],
     ['./java/independent-tools-vscode', { registerIndependentJavaTools: () => ({}) }],
     ['./core-workbenches', { registerCoreWorkbenches }],
@@ -153,6 +154,7 @@ test('desktop startup keeps Java and database active without registering Agent S
     ['./java/javadoc-vscode', { registerJavadocActions: disposable }],
     ['./java/cache-invalidation', { applyPendingCacheInvalidation: async () => ({ status: 'none' }) }],
     ['./java/cache-recovery-vscode', { registerCacheRecovery: disposable }],
+    ['./command-line-launcher-vscode', { registerCommandLineLauncher: disposable }],
     ['./project-name-vscode', { registerProjectName: disposable }],
     ['./java/independent-tools-vscode', { registerIndependentJavaTools: () => ({}) }],
     ['./core-workbenches', { registerCoreWorkbenches }],
@@ -290,6 +292,7 @@ test('invalid project data source record leaves Java Run and Test registered and
     ['./java/javadoc-vscode', { registerJavadocActions: disposable }],
     ['./java/cache-invalidation', { applyPendingCacheInvalidation: async () => ({ status: 'none' }) }],
     ['./java/cache-recovery-vscode', { registerCacheRecovery: disposable }],
+    ['./command-line-launcher-vscode', { registerCommandLineLauncher: disposable }],
     ['./project-name-vscode', { registerProjectName: disposable }],
     ['./java/independent-tools-vscode', { registerIndependentJavaTools: () => {
       commands.set('rocketbrain.java.runContextConfiguration', () => 'run');

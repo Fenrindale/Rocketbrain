@@ -79,7 +79,7 @@ import type { FileActionsHost } from './rocketbrainFileActions.js';
 import { showEditorConfigDialog, showNewListPopup, showNewNamePopup, showRefusalDialog, showResourceBundleDialog, validLocale, validNewList, validNewName } from './rocketbrainNewElement.js';
 import type { NewListRequest, NewNameAnswer, NewNameRequest } from './rocketbrainNewElement.js';
 import { connectProjectDialogs } from './rocketbrainProjectDialogs.js';
-import { keepDialogFocus, openTreeSearch, showGitAsk, type GitDialogHost } from './rocketbrainGitDialogs.js';
+import { gitDialog, keepDialogFocus, openTreeSearch, showGitAsk, type GitDialogHost } from './rocketbrainGitDialogs.js';
 import { connectDatabaseDialogs } from './rocketbrainDatabaseDialogs.js';
 import { connectTableEditor, type TableEditorWorkbench } from './rocketbrainTableEditor.js';
 import { connectDataTransfer } from './rocketbrainDataTransfer.js';
@@ -2692,6 +2692,14 @@ class RocketbrainWorkbench {
 				pickFile: () => Promise.resolve(undefined), pickFolder: () => Promise.resolve(undefined), menu: () => undefined });
 			return showGitAsk(host, { title: request.title as string, caption: request.caption as string, width: Math.max(240, Math.min(Math.round(request.width), 720)),
 				mark: request.mark === true, needed: request.needed === true, value: request.value as string | undefined });
+		}));
+		// A message with an information mark and OK, for the extension: Create Command Line Launcher… (docs/desktop-04200-command-line-launcher.md).
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.messageAlert', (_, request: { title?: unknown; text?: unknown }) => {
+			const text = (value: unknown, longest: number) => typeof value === 'string' && value.length > 0 && value.length <= longest;
+			if (!request || !text(request.title, 120) || !text(request.text, 1000)) throw new Error('Name the message to show.');
+			const host: GitDialogHost = Object.assign(this.fileActionsHost(), { focusBack: (previous: HTMLElement | null) => this.focusBack(previous),
+				pickFile: () => Promise.resolve(undefined), pickFolder: () => Promise.resolve(undefined), menu: () => undefined });
+			return gitDialog(host, { title: request.title as string, width: 440, mark: 'info', text: request.text as string, cancel: null }, () => ({ read: () => true }));
 		}));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.sqlDialectsDialog', (_, request: SqlDialectsRequest) => {
 			if (!validSqlDialects(request)) throw new Error('Choose the files and the dialects to show.');

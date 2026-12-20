@@ -108,6 +108,8 @@ async function activate(context) {
       refreshFiles: () => refreshDataGripFiles() }));
   // File > Rename Project… and the project name of .idea/.name in the title bar (src/project-name-vscode.js).
   if (desktop) context.subscriptions.push(require('./project-name-vscode').registerProjectName(vscode, { getMode: () => workspaceMode }));
+  // Tools > Create Command Line Launcher… names the installed command-line script (src/command-line-launcher-vscode.js).
+  if (desktop) context.subscriptions.push(require('./command-line-launcher-vscode').registerCommandLineLauncher(vscode));
   const javaTools = require('./java/independent-tools-vscode').registerIndependentJavaTools(context, vscode,
     { java, desktop, backgroundTasks, inspections, getMode: () => workspaceMode });
   const { temporaryRuns: temporaryJavaRuns, fx: javaFx,
