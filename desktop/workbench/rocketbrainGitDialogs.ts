@@ -453,11 +453,11 @@ export function showGitRenameBranch(host: GitDialogHost, request: { name: string
 		return { focus: name, read: () => { check(); return frame.accept.disabled ? undefined : { to: name.value.trim(), unsetUpstream: unset.input.checked }; } };
 	});
 }
-// One line of text under a caption: New Tag, Checkout Tag or Revision.
-export function showGitAsk(host: GitDialogHost, request: { title: string; caption: string; width: number; mark?: boolean; needed?: boolean; taken?: readonly string[] }): Promise<string | undefined> {
+// One line of text under a caption: New Tag, Checkout Tag or Revision, and Rename Project with the current name chosen.
+export function showGitAsk(host: GitDialogHost, request: { title: string; caption: string; width: number; mark?: boolean; needed?: boolean; taken?: readonly string[]; value?: string }): Promise<string | undefined> {
 	const document = host.root.ownerDocument;
 	return gitDialog(host, { title: request.title, width: request.width }, (body, frame) => {
-		const input = gitInput(document, '', request.caption), caption = gitPart(document, 'div', 'rb-gitd-caption', request.caption);
+		const input = gitInput(document, request.value ?? '', request.caption), caption = gitPart(document, 'div', 'rb-gitd-caption', request.caption);
 		if (request.mark) body.classList.add('rb-gitd-asking');
 		if (request.mark) body.append(gitPart(document, 'span', 'rb-gitd-mark codicon codicon-question'));
 		body.append(caption, input);

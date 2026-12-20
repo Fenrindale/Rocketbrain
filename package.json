@@ -812,6 +812,7 @@
       { "command": "rocketbrain.db.files.reformatCode", "title": "Reformat Code", "category": "Database", "enablement": "rocketbrain.workspaceMode == datagrip && isWorkspaceTrusted" },
       { "command": "rocketbrain.db.files.compareWith", "title": "Compare With…", "category": "Database", "enablement": "rocketbrain.workspaceMode == datagrip" },
       { "command": "rocketbrain.db.files.compareFileWithEditor", "title": "Compare File with Editor", "category": "Database", "enablement": "rocketbrain.workspaceMode == datagrip" },
+      { "command": "rocketbrain.project.renameProject", "title": "Rename Project…", "category": "Rocketbrain", "enablement": "rocketbrain.workspaceMode == datagrip && isWorkspaceTrusted && workspaceFolderCount > 0" },
       { "command": "rocketbrain.db.files.changeDialect", "title": "Change Dialect to…", "category": "Database", "enablement": "rocketbrain.workspaceMode == datagrip && isWorkspaceTrusted" },
       { "command": "rocketbrain.db.files.attachDataSource", "title": "Attach Data Source", "category": "Database", "enablement": "rocketbrain.workspaceMode == datagrip && isWorkspaceTrusted" },
       { "command": "rocketbrain.db.files.openInRightSplit", "title": "Open in Right Split", "category": "Database", "enablement": "rocketbrain.workspaceMode == datagrip && isWorkspaceTrusted" },

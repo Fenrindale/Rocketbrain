@@ -134,6 +134,7 @@ test('a failing optional Java registrar leaves Run, Test, navigation and databas
     ['./inspections/inspections-vscode', { registerInspections: () => undefined }],
     ['./java/cache-invalidation', { applyPendingCacheInvalidation: async () => ({ status: 'none' }) }],
     ['./java/cache-recovery-vscode', { registerCacheRecovery: disposable }],
+    ['./project-name-vscode', { registerProjectName: disposable }],
     ['./java/independent-tools-vscode', javaModule.exports],
     ['./core-workbenches', { registerCoreWorkbenches }],
     ['./desktop-extension-profile', { createDesktopExtensionProfile: () =>

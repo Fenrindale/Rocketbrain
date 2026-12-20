@@ -106,6 +106,8 @@ async function activate(context) {
   if (desktop) context.subscriptions.push(require('./java/cache-recovery-vscode')
     .registerCacheRecovery(context, vscode, { java, getMode: () => workspaceMode,
       refreshFiles: () => refreshDataGripFiles() }));
+  // File > Rename Project… and the project name of .idea/.name in the title bar (src/project-name-vscode.js).
+  if (desktop) context.subscriptions.push(require('./project-name-vscode').registerProjectName(vscode, { getMode: () => workspaceMode }));
   const javaTools = require('./java/independent-tools-vscode').registerIndependentJavaTools(context, vscode,
     { java, desktop, backgroundTasks, inspections, getMode: () => workspaceMode });
   const { temporaryRuns: temporaryJavaRuns, fx: javaFx,

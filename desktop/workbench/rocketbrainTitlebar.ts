@@ -79,7 +79,7 @@ import type { FileActionsHost } from './rocketbrainFileActions.js';
 import { showEditorConfigDialog, showNewListPopup, showNewNamePopup, showRefusalDialog, showResourceBundleDialog, validLocale, validNewList, validNewName } from './rocketbrainNewElement.js';
 import type { NewListRequest, NewNameAnswer, NewNameRequest } from './rocketbrainNewElement.js';
 import { connectProjectDialogs } from './rocketbrainProjectDialogs.js';
-import { keepDialogFocus, openTreeSearch, type GitDialogHost } from './rocketbrainGitDialogs.js';
+import { keepDialogFocus, openTreeSearch, showGitAsk, type GitDialogHost } from './rocketbrainGitDialogs.js';
 import { connectDatabaseDialogs } from './rocketbrainDatabaseDialogs.js';
 import { connectTableEditor, type TableEditorWorkbench } from './rocketbrainTableEditor.js';
 import { connectDataTransfer } from './rocketbrainDataTransfer.js';
@@ -642,7 +642,7 @@ const splitViewTops: Record<string, Record<WorkspaceMode, string>> = {
 	outline: { java: projectContainer, database: filesContainer },
 };
 const navigationPathKeys = new Set(['rocketbrain.navigationPath', 'rocketbrain.dbFiles.managedConsoleActive']);
-const stateKeys = new Set(['rocketbrain.dbFiles.canSelectOpenedFile',
+const stateKeys = new Set(['rocketbrain.dbFiles.canSelectOpenedFile', 'rocketbrain.projectName',
 	modeKey, 'isWorkspaceTrusted', 'workspaceFolderCount', 'inDebugMode',
 	'gitOpenRepositoryCount', 'canNavigateBack', 'canNavigateForward',
 	'rocketbrain.sqlToolbarRunnable', 'rocketbrain.sqlToolbarPendingTransaction',
@@ -2683,6 +2683,16 @@ class RocketbrainWorkbench {
 			return showNewListPopup(this.fileActionsHost(), caret ? { ...request, at: { x: caret.x, y: caret.y } } : request);
 		}));
 		// SQL Dialects of DataGrip mode: the extension names the files and dialects and writes what was changed.
+		// A line of text under a caption, for the extension: Rename Project of DataGrip mode (docs/desktop-04170-rename-project.md).
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.askText', (_, request: { title?: unknown; caption?: unknown; width?: unknown; mark?: unknown; needed?: unknown; value?: unknown }) => {
+			const text = (value: unknown, longest: number) => typeof value === 'string' && value.length > 0 && value.length <= longest;
+			if (!request || !text(request.title, 120) || !text(request.caption, 200) || request.value !== undefined && !(typeof request.value === 'string' && request.value.length <= 1000) ||
+				typeof request.width !== 'number' || !Number.isFinite(request.width)) throw new Error('Name the question to ask.');
+			const host: GitDialogHost = Object.assign(this.fileActionsHost(), { focusBack: (previous: HTMLElement | null) => this.focusBack(previous),
+				pickFile: () => Promise.resolve(undefined), pickFolder: () => Promise.resolve(undefined), menu: () => undefined });
+			return showGitAsk(host, { title: request.title as string, caption: request.caption as string, width: Math.max(240, Math.min(Math.round(request.width), 720)),
+				mark: request.mark === true, needed: request.needed === true, value: request.value as string | undefined });
+		}));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.sqlDialectsDialog', (_, request: SqlDialectsRequest) => {
 			if (!validSqlDialects(request)) throw new Error('Choose the files and the dialects to show.');
 			const dialogs: GitDialogHost = Object.assign(this.fileActionsHost(), { focusBack: (previous: HTMLElement | null) => this.focusBack(previous), pickFile: () => Promise.resolve(undefined),
@@ -8994,7 +9004,9 @@ class RocketbrainWorkbench {
 		this.root.dataset.rocketbrainDatabaseBalloons = this.configuration.getValue?.<boolean>('rocketbrain.database.displayBalloonNotifications') === false
 			? 'hidden' : 'shown';
 		const workspaceName = this.workspace.getWorkspace?.()?.folders?.[0]?.name;
-		this.setHeaderLabel(this.projectWidget, workspaceName || (database && this.firstRunComplete ? 'default' :
+		// A project renamed with Rename Project shows the name in .idea/.name (src/project-name-vscode.js).
+		const projectName = this.context.getContextKeyValue<string>('rocketbrain.projectName');
+		this.setHeaderLabel(this.projectWidget, workspaceName && projectName || workspaceName || (database && this.firstRunComplete ? 'default' :
 			database ? 'Database Project' : 'Home'));
 		this.branchWidget.hidden = !database && !hasProject;
 		if (this.branchWidget.hidden) for (const button of this.mergeButtons) button.hidden = true;
