@@ -1,5 +1,6 @@
 # 기능별 현재 상태
 
+- **Desktop 0.435.0 트리에서 Numpad \***: Project 창, Database Explorer 같은 도구 창 트리에서 Numpad *가 포커스된 줄과 그 밑의 이미 읽어 둔 줄을 모두 연다. 처음 읽은 줄은 닫아 두어 다음 누름에 열린다. 0.434.0 설치본에서 DataGrip 모드의 Ctrl+Alt+.이 아무 일도 하지 않던 것도 고쳤다. 자세한 내용은 [docs/desktop-04350-fully-expand-tree-node.md](desktop-04350-fully-expand-tree-node.md)를 본다.
 - **Desktop 0.434.0 Custom Folding 안내와 DataGrip 모드 Ctrl+Alt+.**: DataGrip 모드 편집기에서도 Ctrl+Alt+.이 Custom Folding을 부르고, region 주석이 없는 파일에서는 캐럿 위에 안내가 뜬다. 0.434.0 설치본에서 IntelliJ IDEA 모드의 안내와 영역 목록은 떴지만, DataGrip 모드에서는 아무것도 뜨지 않아 0.435.0에서 고쳤다. 자세한 내용은 [docs/desktop-04340-custom-folding-datagrip.md](desktop-04340-custom-folding-datagrip.md)를 본다.
 - **Desktop 0.433.0 상태 표시줄의 Git Branch 위젯**: IntelliJ IDEA 모드 Status Bar Widgets의 Git Branch가 상태 표시줄에 현재 브랜치를 보이고, 누르면 Branches 팝업이 열린다. 처음에는 꺼져 있다. 0.433.0 설치본에서 Git Branch 위젯의 메뉴 자리, 위젯 자리, 도움말, Branches 팝업이 원본과 같았다. 자세한 내용은 [docs/desktop-04330-git-branch-widget.md](desktop-04330-git-branch-widget.md)를 본다.
 - **Desktop 0.432.0 DataGrip 모드의 Cyclic Expand Word**: DataGrip 모드 편집기에서도 Alt+/와 Alt+Shift+/가 캐럿 앞 글자로 시작하는 낱말을 차례로 채운다. 0.431.0에서 본, 다이어그램 선이 다른 표 밑으로 지나가던 것도 고쳐 이제 선이 그 표를 돌아간다. 0.432.0 설치본에서 DataGrip 모드의 Alt+/와 Alt+Shift+/가 같은 파일의 낱말을 채웠고, 다이어그램 선은 다른 표를 돌아갔다. 자세한 내용은 [docs/desktop-04320-cyclic-expand-word-datagrip.md](desktop-04320-cyclic-expand-word-datagrip.md)를 본다.
