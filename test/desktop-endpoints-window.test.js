@@ -42,9 +42,9 @@ function stage() {
     say: error => log.push(['error', String(error)]), read: key => store.get(key) ?? null, write: (key, value) => store.set(key, value) };
 }
 
-async function open(t, saved) {
+async function open(t, saved, width = 520) {
   const browser = await runtime.chromium.launch({ executablePath: runtime.executablePath, headless: true }); t.after(() => browser.close());
-  const page = await browser.newPage({ viewport: { width: 520, height: 900 } });
+  const page = await browser.newPage({ viewport: { width, height: 900 } });
   await page.setContent(`<!doctype html><style>${fs.readFileSync(path.join(workbench, 'rocketbrainWorkbench.css'), 'utf8')}</style>
     <div class="monaco-workbench rb-workbench"><div class="pane"><div class="pane-header"><h3 class="title-label">Endpoints</h3><div class="title-actions"></div><button class="rb-tool-header-options">Options</button><button class="hide">Hide</button></div>
     <div class="pane-body" style="position:relative;height:860px"></div></div></div>`);
@@ -79,6 +79,20 @@ test('the empty window has the filters, the search field, what a specification g
   assert.deepEqual(await page.locator('.pane-header > *').evaluateAll(parts => parts.map(part => part.getAttribute('aria-label') ?? part.className)), ['title-label', 'title-actions', 'Configure OpenAPI Specifications…', 'rb-tool-header-options', 'hide']);
   await page.evaluate(() => draw(false));
   assert.equal(await page.getByRole('button', { name: 'Configure OpenAPI Specifications…' }).count(), 0);
+});
+
+// The installed 0.426.0 opened the window at the narrow width of the right side bar: the link took the gray of the text
+// around it, HTTP Client broke onto two lines, and Examples and the eye were cut off at the right edge.
+test('in a narrow window the link keeps its color and the filters and tabs keep one line', options, async t => {
+  const page = await open(t, undefined, 256);
+  const color = selector => page.locator(selector).first().evaluate(part => getComputedStyle(part).color);
+  assert.notEqual(await color('.rb-ep-blank-line > .rb-ep-link'), await color('.rb-ep-gain'));
+  assert.equal(await color('.rb-ep-blank-line > .rb-ep-link'), await color('.rb-ep-help .rb-ep-link'));
+  const boxes = await page.getByRole('tab').evaluateAll(tabs => tabs.map(tab => tab.getBoundingClientRect().height));
+  assert.ok(boxes.every(height => height <= 26), JSON.stringify(boxes));
+  const [bar, eye] = await Promise.all(['.rb-ep-bar', '.rb-ep-eye'].map(part => page.locator(part).boundingBox()));
+  assert.ok(eye.x + eye.width <= bar.x + bar.width + 0.5 && eye.width >= 20, JSON.stringify([bar, eye]));
+  assert.equal(await page.locator('.rb-ep-lower-blank').evaluate(part => getComputedStyle(part).textAlign), 'center');
 });
 
 test('Configure OpenAPI Specifications… and the link open the OpenAPI Specifications page of Settings', options, async t => {

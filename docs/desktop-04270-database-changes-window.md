@@ -36,6 +36,17 @@ DataGrip 2026.3의 격리 프로젝트 grid-observe에서 2026-12-20에 두 번 
 - test/desktop-workbench-switcher.test.js: DataGrip Switcher에 Database Changes가 D 키로 오는 것.
 - test/desktop-extension-profile.test.js: 아래 영역 컨테이너와 보기의 조건.
 
+## 0.426.0 설치본에서 고친 것
+
+0.426.0 설치본은 Endpoints 창을 오른쪽 막대의 좁은 너비(약 255px)로 열었다. 그 너비에서 원본과 다른 네 가지가 보였다.
+
+- "Add OpenAPI specifications" 링크가 둘레 글자와 같은 회색이었다. Git 창 단추들에 부모 글자색을 주는 공통 규칙이 링크 색보다 앞섰기 때문이다. desktop/workbench/rocketbrainWorkbench.css에서 링크와 거르개 단추, 아래 탭의 선택자에 .rb-gitw를 더해 제 색을 지키게 했다. 이제 링크는 아래 도움말 링크와 같은 링크 색이다.
+- 아래 탭 HTTP Client가 두 줄로 꺾였다. 탭은 이제 줄을 바꾸지 않고, 자리가 모자라면 탭 줄 오른쪽 끝에서 잘린다.
+- 눈 모양 단추가 오른쪽 끝에서 잘렸다. 거르개 단추가 줄어들 수 있게 해 눈 모양 단추가 늘 줄 안에 남는다.
+- 아래 안내 "Select HTTP endpoints to view HTTP requests"가 왼쪽 끝에 붙었다. 이제 가운데 맞춤이고, 위의 빈 목록 안내와 함께 양옆에 여백을 둔다.
+- 창의 너비는 오른쪽 막대의 공통 너비를 그대로 따른다. 원본은 이 창을 화면의 약 3분의 1 너비로 열었지만, 창마다 다른 너비를 기억하는 일은 이번에 하지 않았다.
+- test/desktop-endpoints-window.test.js: 256px 너비에서 링크 색이 둘레 글자와 다르고 도움말 링크와 같은 것, 탭이 한 줄인 것, 눈 모양 단추가 줄 안에 있는 것, 아래 안내가 가운데 맞춤인 것.
+
 ## 설치본 결과
 
 설치본 확인 전.
