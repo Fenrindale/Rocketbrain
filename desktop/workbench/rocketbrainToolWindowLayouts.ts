@@ -147,6 +147,8 @@ const toolWindowMenus: Record<'java' | 'database', Record<string, RecordedMenus>
 		// The header of Database Output has no menu; its Options button ends with Hide and Help.
 		Changes: changesMenus,
 		'Database Output': { header: [], options: ['Close All', 'Group Tabs', ...shared, '-', 'Hide', '-', 'Help'] },
+		// Its Options button had Speed Search and the shared rows, without Help (orig-dg/pages-0398, dc5).
+		'Database Changes': recorded(['Speed Search', '-']),
 	},
 };
 // Every IntelliJ IDEA bar button has the same menu; in DataGrip the recorded button is a tool window pinned to the main

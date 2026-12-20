@@ -101,6 +101,7 @@ import { connectBuild } from './rocketbrainBuildWindow.js';
 import { connectHierarchy } from './rocketbrainHierarchyWindow.js';
 import { connectCoverage } from './rocketbrainCoverageConnect.js';
 import { createEndpointsWindow } from './rocketbrainEndpointsWindow.js';
+import { createDatabaseChangesWindow } from './rocketbrainDatabaseChangesWindow.js';
 import { connectHttp } from './rocketbrainHttpConnect.js';
 import { connectMarkup } from './rocketbrainMarkupConnect.js';
 import { connectDependencies } from './rocketbrainDependencyConnect.js';
@@ -554,6 +555,7 @@ const javaDebugContainer = 'workbench.view.extension.rocketbrain-java-debug';
 const javaCoverContainer = 'workbench.view.extension.rocketbrain-java-cover';
 const coverageContainer = 'workbench.view.extension.rocketbrain-coverage';
 const endpointsContainer = 'workbench.view.extension.rocketbrain-endpoints';
+const databaseChangesContainer = 'workbench.view.extension.rocketbrain-database-changes';
 const jsonPathContainer = 'workbench.view.extension.rocketbrain-json-path';
 const messagesContainer = 'workbench.view.extension.rocketbrain-messages';
 const dependencyContainer = 'workbench.view.extension.rocketbrain-dependencies';
@@ -619,7 +621,7 @@ const toolWindowLocations = {
 	[Parts.PANEL_PART]: ViewContainerLocation.Panel,
 };
 const notificationsContainer = 'workbench.view.extension.rocketbrain-db-notifications';
-const layoutContainerIds = [projectContainer, databaseContainer, javaToolsContainer, mavenContainer, gradleContainer, hierarchyContainer, jsonPathContainer, moduleContainer, coverageContainer, endpointsContainer, messagesContainer, dependencyContainer, javaRunContainer,
+const layoutContainerIds = [projectContainer, databaseContainer, javaToolsContainer, mavenContainer, gradleContainer, hierarchyContainer, jsonPathContainer, moduleContainer, coverageContainer, endpointsContainer, databaseChangesContainer, messagesContainer, dependencyContainer, javaRunContainer,
 	javaDebugContainer, javaCoverContainer, documentationContainer, dbDocumentationContainer, todoContainer, gitLogContainer, gitCommitContainer, gitChangesContainer, infrastructureContainer,
 	filesContainer, debugContainer, resultsContainer, sourceControlContainer];
 const layoutViewIds = ['outline', databaseFilesView, 'rocketbrain.bookmarks.view', 'workbench.panel.output',
@@ -2289,6 +2291,8 @@ class RocketbrainWorkbench {
 			// DataGrip opens Hierarchy and Coverage on the right, where Files is (orig-dg/pages-0338).
 			hierarchyTool,
 			coverageTool,
+			// DataGrip opens Database Changes in the lower area without a button on its bar (orig-dg/pages-0398, dc1, dc4c).
+			this.toolWindow('Database Changes', 'database', databaseChangesContainer, Parts.PANEL_PART, 'container'),
 		];
 		this.databaseRunTool = this.toolWindow('Run', 'play', javaRunContainer, Parts.PANEL_PART, 'container');
 		this.toolActions = [...this.javaToolActions, ...this.databaseToolActions, ...this.javaSupplementaryActions,
@@ -3066,6 +3070,7 @@ class RocketbrainWorkbench {
 			changed: () => notifyMainMenuChanged([mainMenuId(MenuId.MenubarDebugMenu)]), openFile: (uri, focus) => void this.editors.openEditor({ resource: URI.parse(uri), options: { preserveFocus: !focus, pinned: focus } }) });
 		this.disposables.add(this.covering); nameCoverageRows(() => this.covering.suites);
 		this.endpoints = createEndpointsWindow(shared); this.disposables.add(this.endpoints);
+		this.databaseChanges = createDatabaseChangesWindow(shared); this.disposables.add(this.databaseChanges);
 		this.disposables.add(connectLiveTemplates({ ...shared, save: seed => this.saveAsLiveTemplate(seed) }));
 		this.disposables.add(connectRefactoring({ ...shared, dialogs: panes() }));
 		this.disposables.add(this.requests = connectHttp(Object.assign(panes(), { ...shared, editors: () => this.plainEditors(), service: this.editors, configuration: this.configuration })));
@@ -7047,6 +7052,7 @@ class RocketbrainWorkbench {
 	private requests?: ReturnType<typeof connectHttp>; // The HTTP Client over its files (rocketbrainHttpConnect.ts).
 	private covering!: ReturnType<typeof connectCoverage>; // Run with Coverage (rocketbrainCoverageConnect.ts).
 	private endpoints?: ReturnType<typeof createEndpointsWindow>; // The Endpoints tool window (rocketbrainEndpointsWindow.ts).
+	private databaseChanges?: ReturnType<typeof createDatabaseChangesWindow>; // DataGrip's Database Changes (rocketbrainDatabaseChangesWindow.ts).
 	private hierarchies!: ReturnType<typeof connectHierarchy>; // The Hierarchy tool window (rocketbrainHierarchyWindow.ts).
 	private inspecting!: ReturnType<typeof connectInspections>; // The results of Inspect Code… in Problems (rocketbrainInspectionConnect.ts).
 	private depending!: ReturnType<typeof connectDependencies>; // Dependency Viewer and Module Dependencies (rocketbrainDependencyConnect.ts).
@@ -11260,7 +11266,7 @@ class RocketbrainWorkbench {
 		for (const container of [hierarchyContainer, jsonPathContainer, moduleContainer, coverageContainer, endpointsContainer]) this.moveContainer(container, ViewContainerLocation.AuxiliaryBar);
 		this.moveContainer(gitCommitContainer, ViewContainerLocation.Sidebar);
 		this.moveContainer(gitChangesContainer, ViewContainerLocation.Sidebar);
-		for (const container of [...Object.values(runContainers), messagesContainer, dependencyContainer]) this.moveContainer(container, ViewContainerLocation.Panel);
+		for (const container of [...Object.values(runContainers), messagesContainer, dependencyContainer, databaseChangesContainer]) this.moveContainer(container, ViewContainerLocation.Panel);
 		this.moveContainer(gitLogContainer, ViewContainerLocation.Panel);
 		this.moveContainer(debugContainer, ViewContainerLocation.Panel);
 		this.moveContainer(resultsContainer, ViewContainerLocation.Panel);
@@ -18186,6 +18192,7 @@ class RocketbrainWorkbench {
 			this.hierarchies?.update(button, target?.id === hierarchyContainer);
 			if (!this.runDetachedHost) this.debugging?.update('run', button, target?.id === javaRunContainer);
 			this.covering?.update(button, target?.id === coverageContainer);
+			this.databaseChanges?.update(part === Parts.PANEL_PART && target?.id === databaseChangesContainer, () => (this.views.getActiveViewPaneContainerWithId?.(databaseChangesContainer)?.getView?.('rocketbrain.databaseChanges') as unknown as { element?: HTMLElement } | undefined)?.element?.querySelector<HTMLElement>(':scope > .pane-body') ?? undefined);
 			this.endpoints?.update(button, target?.id === endpointsContainer, () => (this.views.getActiveViewPaneContainerWithId?.(endpointsContainer)?.getView?.('rocketbrain.endpoints') as unknown as { element?: HTMLElement } | undefined)?.element?.querySelector<HTMLElement>(':scope > .pane-body') ?? undefined);
 			this.marking?.update(button, target?.id === messagesContainer ? 'messages' : target?.id === jsonPathContainer ? 'jsonPath' : undefined);
 			this.depending?.update(button, target?.id === dependencyContainer ? 'viewer' : target?.id === moduleContainer ? 'modules' : undefined);
