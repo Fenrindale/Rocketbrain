@@ -423,6 +423,9 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 		};
 		const heading = element('div', 'rb-sql-console-heading'); heading.textContent = 'File Resolve Mode'; menu.append(heading);
 		const items: HTMLButtonElement[] = [];
+		// The line under the rows tells what the row in focus means, as DataGrip 2026.3 changed it with the row.
+		const description = element('div', 'rb-sql-console-description');
+		const meaning = { Script: 'Each statement may use what the ones above it made', Playground: 'Each statement is read on its own' } as const;
 		for (const mode of ['Script', 'Playground'] as const) {
 			const button = element<HTMLButtonElement>('button', 'rb-sql-console-menu-item');
 			button.type = 'button'; button.textContent = mode; button.setAttribute('role', 'menuitemradio');
@@ -433,10 +436,10 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 				void options.execute('rocketbrain.consoleToolbar.setResolveMode',
 					{ resource: options.activeResource(), mode, expectedMode: current }).then(refresh).catch(options.error);
 			});
+			button.addEventListener('focus', () => { description.textContent = meaning[mode]; });
 			items.push(button); menu.append(button);
 		}
-		const description = element('div', 'rb-sql-console-description');
-		description.textContent = 'Sequence of statements forming a coherent SQL script';
+		description.textContent = meaning.Script;
 		menu.append(description);
 		root.append(menu); opener.setAttribute('aria-expanded', 'true');
 		root.ownerDocument.addEventListener('pointerdown', outside, true);

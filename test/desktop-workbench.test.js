@@ -198,6 +198,13 @@ test('managed SQL consoles alone replace breadcrumbs with working local controls
   const resolveMenu = workbench.root.querySelector('.rb-sql-console-resolve-menu');
   assert.deepEqual(resolveMenu.children.slice(1, 3).map(child => child.textContent), ['Script', 'Playground']);
   assert.equal(resolveMenu.children[2].getAttribute('aria-checked'), 'true');
+  // The line under the rows follows the row in focus (docs/desktop-04180-resolve-mode-hint.md).
+  const hint = () => resolveMenu.querySelector('.rb-sql-console-description').textContent;
+  assert.equal(hint(), 'Each statement may use what the ones above it made');
+  resolveMenu.children[2].listeners.get('focus')();
+  assert.equal(hint(), 'Each statement is read on its own');
+  resolveMenu.children[1].listeners.get('focus')();
+  assert.equal(hint(), 'Each statement may use what the ones above it made');
   resolveMenu.children[1].click(); await flush();
   assert.ok(button('Script'));
   button('Script').click();
