@@ -28,4 +28,10 @@ IntelliJ IDEA 모드에서 앱을 띄운 직후 Java 엔진이 아직 프로젝�
 
 ## 설치본 결과
 
-설치본 확인 전.
+Windows 설치본 0.419.0(커밋 fd85da04)을 프로필 s160으로 띄워 Java 모드와 DataGrip 모드에서 확인했다.
+
+- Java 모드: qa-0404/ps를 새 폴더(qa-0419/ps)에 복사해 처음 여는 프로젝트로 띄웠다. 창이 뜬 지 13초쯤에 Kilo.java를 열고 Ctrl+Shift+F10을 눌렀다. 진행 알림 "Find Current Java Run Target"이 보였고, 3초 안에 Run 창에 "Process finished with exit code 0"이 나왔다. 이 프로젝트는 Java 엔진이 이미 다 읽은 뒤라 "Waiting for indexing to finish…"는 볼 수 없었다. 기다리는 길은 시험으로만 확인했다.
+- 원래의 qa-0404/ps에서도 다시 띄운 직후 Ctrl+Shift+F10으로 Kilo가 바로 실행되어 "kilo ready 5"가 나왔다.
+- DataGrip 모드(qa-0403/dg): local.sqlite 콘솔에서 Playground 단추를 누르자 "File Resolve Mode" 목록이 열리고 포커스가 Script 줄에 있었다(0.418.0에서는 편집기에 남았다). 아래 화살표로 Playground 줄에 갔다. Explain 단추의 목록도 Explain Plan 줄에 포커스가 있었다. Escape로 닫자 포커스는 단추로 돌아왔다.
+- 주 메뉴 세기는 IntelliJ IDEA 422/104, DataGrip 256/63이다(합계 674). 걸을 때 Database Explorer가 닫혀 있어 Window ▸ Active Tool Window 줄이 다시 꺼졌다. 원본에서 켜져 있고 우리 것이 꺼진 줄은 IntelliJ IDEA 38개, DataGrip 26개로 그대로다.
+- 주 메뉴의 켜진 행은 Java 422개(꺼짐 104), Database 256개(꺼짐 63)다. 두 모드를 합친 켜진 행은 674개로, 원본 메뉴 행 841개의 80.1%다.
