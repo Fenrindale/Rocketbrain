@@ -71,7 +71,7 @@ import type { HomeRecentGroup } from './rocketbrainHomeRecentGroups.js';
 import { homeProjectIconMaxFileBytes, homeProjectIconMaxDataUrlLength, homeProjectIconMaxSaved,
 	homeProjectIconPngPattern, readHomeRecentIcons } from './rocketbrainHomeRecentIcons.js';
 import { readUsedToolWindows, structureFollowsCursorKey, servicesOptionPrefix, gitCommitOptionPrefix, structureSingleClickKey, toolWindowBarStateKeys, placeToolWindowButtons, updateToolWindowBarButtons, usedToolWindowsStorageKey, writeUsedToolWindows,
-	arrangeToolWindowMenu, arrangeToolWindowRows, showSwitcher, switcherKeys, captureToolWindowLayouts, focusToolWindowMenu, keepClearOfRightToolWindowBar, setTitleInView, showRecordedMenu, statusBarWidgetEntries, statusBarWidgetRows, projectOptionRows, projectToolWindowViewModes, readToolWindowLayouts, toolWindowMenuFor, toolWindowMenuItems, structureViewOptions } from './rocketbrainToolWindowLayouts.js';
+	arrangeToolWindowMenu, arrangeToolWindowRows, showSwitcher, switcherKeys, captureToolWindowLayouts, focusToolWindowMenu, keepClearOfRightToolWindowBar, setTitleInView, showRecordedMenu, showSourceDocumentation, type SourceDocumentation, statusBarWidgetEntries, statusBarWidgetRows, projectOptionRows, projectToolWindowViewModes, readToolWindowLayouts, toolWindowMenuFor, toolWindowMenuItems, structureViewOptions } from './rocketbrainToolWindowLayouts.js';
 import type { RecordedMenuEntry, StructureSort, SwitcherRow, ToolWindowLayouts, ToolWindowMenuPlace, ToolWindowViewMode } from './rocketbrainToolWindowLayouts.js';
 import { openCloneRepositoryDialog } from './rocketbrainCloneRepository.js';
 import { filePathRows, reformatFileCommands, showFilePathPopup, showReformatFileDialog } from './rocketbrainFileActions.js';
@@ -2637,6 +2637,9 @@ class RocketbrainWorkbench {
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.toggleMaximizedPanel', () => this.toggleMaximizedPanel()));
 		// Numpad * in a tree (Fully Expand Tree Node, docs/desktop-04350-fully-expand-tree-node.md).
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.tree.expandFully', () => this.expandTreeRowFully()));
+		// Quick Documentation of a data source below its row (docs/desktop-04380-data-source-documentation.md).
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.sourceDocumentation', () => this.showSourceDocumentation()));
+		this.disposables.add({ dispose: () => this.sourceDocumentation?.close() });
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.toggleMaximizedSideBar',
 			() => this.toggleMaximizedSidePart(Parts.SIDEBAR_PART)));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.toggleMaximizedAuxiliaryBar',
@@ -17743,6 +17746,29 @@ class RocketbrainWorkbench {
 	// The focused row of the focused tree opens, and so does every row below it whose own rows are already read. Rows that are
 	// read only now stay closed: DataGrip 2026.3 opened Server Objects with its folders closed and opened them on a second press,
 	// while IntelliJ IDEA 2026.3 opened a test folder and its package at once.
+	// The extension tells what to show; the popup stands below the focused row with the focus left in the tree. Ctrl+Q on the same
+	// row again opens the page in the Documentation tool window, as the original's More menu names that key.
+	private sourceDocumentation: { row: HTMLElement; close(): void; toolWindow(): void } | undefined;
+	private async showSourceDocumentation(): Promise<void> {
+		const active = this.root.ownerDocument.activeElement as HTMLElement | null;
+		const row = active?.closest?.('.monaco-list')?.querySelector<HTMLElement>('.monaco-list-row.focused') ?? undefined;
+		if (row && this.sourceDocumentation?.row === row && row.isConnected) { this.sourceDocumentation.toolWindow(); return; }
+		const found = await this.commands.executeCommand<SourceDocumentation | undefined>('rocketbrain.db.sourceDocumentation');
+		this.sourceDocumentation?.close();
+		if (!found || !row?.isConnected) return;
+		const box = row.getBoundingClientRect(), icon = row.querySelector<HTMLElement>('.custom-view-tree-node-item-icon')?.getBoundingClientRect();
+		const text = [...found.rows.map((entry: [string, string] | null) => entry ? `${entry[0]}: ${entry[1]}` : ''), ...found.contents.length ? ['', 'Contents:', ...found.contents.map((item: string) => `  ${item}`)] : []].join('\n');
+		const toolWindow = () => { this.sourceDocumentation?.close(); void this.commands.executeCommand('rocketbrain.sql.documentationPage', { key: found.title, label: found.title, text }).catch(error => this.notifications.error(error)); };
+		const close = showSourceDocumentation(this.root, { left: icon?.left ?? box.left, top: box.top, bottom: box.bottom }, found, point => {
+			this.closeToolWindowMenu?.();
+			this.closeToolWindowMenu = showRecordedMenu(this.root, point, 'More', [{ title: 'Open in Documentation Tool Window', key: 'Ctrl+Q', run: toolWindow },
+				{ title: 'Show Documentation Popup First', checked: true }, { title: 'Show on Mouse Move', checked: true }, { title: 'Adjust Font Size…' }, '-',
+				{ title: 'Back', key: 'Ctrl+Alt+Left' }, { title: 'Forward', key: 'Ctrl+Alt+Right' }]);
+		});
+		const shown = { row, toolWindow, close: () => { close(); if (this.sourceDocumentation === shown) this.sourceDocumentation = undefined; } };
+		this.sourceDocumentation = shown;
+	}
+
 	private async expandTreeRowFully(): Promise<void> {
 		type Row = { readonly collapsible: boolean; readonly element: unknown; readonly children: readonly Row[] };
 		type Tree = { getFocus(): readonly unknown[]; getNode(element: unknown): Row; expand(element: unknown): boolean | Promise<boolean> };

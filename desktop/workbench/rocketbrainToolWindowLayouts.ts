@@ -566,6 +566,39 @@ export function showRecordedMenu(root: HTMLElement, point: { x: number; y: numbe
 	if (!toolWindowMenuItems(menu).length) { menu.tabIndex = -1; menu.focus?.(); } else focusToolWindowMenu(menu);
 	return close;
 }
+// Quick Documentation of a data source, as DataGrip 2026.3 shows it below the row in Database Explorer: what the data source is,
+// how many objects of each kind it holds, and a More button at the bottom (docs/desktop-04380-data-source-documentation.md). The
+// focus stays in the tree, so Escape or a press elsewhere closes it.
+export type SourceDocumentation = { title: string; rows: ([string, string] | null)[]; contents: string[] };
+export function showSourceDocumentation(root: HTMLElement, anchor: { left: number; top: number; bottom: number }, documentation: SourceDocumentation,
+	more: (point: { x: number; y: number }) => void): () => void {
+	const document = root.ownerDocument, view = document.defaultView!, maker = elementDocument(document);
+	const part = (tag: string, className: string, text?: string) => { const element = maker.createElement(tag); element.className = className; if (text !== undefined) element.textContent = text; return element; };
+	const line = (label: string, value?: string) => { const row = part('div', 'rb-source-doc-line'); row.append(part('b', 'rb-source-doc-label', label), ...value === undefined ? [] : [part('span', 'rb-source-doc-value', `: ${value}`)]); return row; };
+	const popup = part('div', 'rb-source-doc'), body = part('div', 'rb-source-doc-body');
+	popup.setAttribute('role', 'dialog'); popup.setAttribute('aria-label', `Documentation: ${documentation.title}`);
+	for (const entry of documentation.rows) body.append(entry ? line(entry[0], entry[1]) : part('div', 'rb-source-doc-gap'));
+	if (documentation.contents.length) {
+		const list = part('ul', 'rb-source-doc-list');
+		for (const item of documentation.contents) list.append(part('li', 'rb-source-doc-item', item));
+		body.append(part('div', 'rb-source-doc-gap'), line('Contents:'), list);
+	}
+	const button = part('button', 'rb-source-doc-more codicon codicon-kebab-vertical') as HTMLButtonElement;
+	button.type = 'button'; button.title = 'More'; button.setAttribute('aria-label', 'More');
+	button.addEventListener('click', () => { const box = button.getBoundingClientRect?.(); more({ x: box?.left ?? 0, y: box?.bottom ?? 0 }); });
+	popup.append(body, button);
+	const close = () => { popup.remove(); document.removeEventListener('pointerdown', outside, true); document.removeEventListener('keydown', keydown, true); };
+	// A row of the More menu is no press elsewhere; Escape closes that menu first.
+	const outside = (event: Event) => { const target = event.target as Element | null; if (!popup.contains(target) && !target?.closest?.('.rb-tool-window-context-menu')) close(); };
+	const keydown = (event: KeyboardEvent) => { if (event.key === 'Escape' && !root.querySelector?.('.rb-tool-window-context-menu')) { close(); event.preventDefault(); event.stopPropagation(); } };
+	root.append(popup);
+	const { width = 0, height = 0 } = popup.getBoundingClientRect?.() ?? {};
+	popup.style.left = `${Math.max(8, Math.min(anchor.left, view.innerWidth - width - 8))}px`;
+	popup.style.top = `${anchor.bottom + height > view.innerHeight - 8 ? Math.max(8, anchor.top - height) : anchor.bottom}px`;
+	document.addEventListener('pointerdown', outside, true);
+	document.addEventListener('keydown', keydown, true);
+	return close;
+}
 // IntelliJ IDEA puts Run, Debug, Find and similar tool windows on the tool window bar only after they were first
 // opened in the project, and shows Commit, Maven and Gradle only in projects that use Git, Maven or Gradle. Bookmarks joins
 // the left bar below Structure once opened, and TODO the top of the lower left group (orig-idea/todo-toolwindow-hidden-0281.png).

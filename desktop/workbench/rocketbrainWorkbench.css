@@ -10861,3 +10861,21 @@ body > iframe.rb-print-frame { position: fixed; left: 0; top: 0; width: 1px; hei
 .monaco-workbench.rb-workbench .rb-dbc-separator { width: 20px; height: 1px; margin: 3px 0; background: var(--vscode-panel-border, rgba(128, 128, 128, .35)); }
 .monaco-workbench.rb-workbench .rb-gitw > .rb-dbc-tree { position: relative; flex: 1 1 0; min-width: 0; overflow: auto; outline: none; display: flex; align-items: center; justify-content: center; }
 .monaco-workbench.rb-workbench .rb-dbc-empty { color: var(--vscode-descriptionForeground); }
+
+/* Quick Documentation of a data source below its row in Database Explorer (docs/desktop-04380-data-source-documentation.md). */
+.monaco-workbench.rb-workbench .rb-source-doc {
+	position: fixed; z-index: 990; box-sizing: border-box; width: max-content; min-width: 300px; max-width: 480px;
+	padding: 12px 18px 30px 16px; border: 1px solid var(--vscode-editorHoverWidget-border, var(--rb-border)); border-radius: 6px;
+	background: var(--vscode-editorHoverWidget-background); color: var(--vscode-editorHoverWidget-foreground);
+	box-shadow: 0 8px 28px rgba(0, 0, 0, .38); font-size: 13px; line-height: 21px; -webkit-app-region: no-drag;
+}
+.monaco-workbench.rb-workbench .rb-source-doc-gap { height: 21px; }
+.monaco-workbench.rb-workbench .rb-source-doc-label { font-weight: 600; }
+.monaco-workbench.rb-workbench .rb-source-doc-list { margin: 12px 0 0; padding: 0; list-style: none; }
+.monaco-workbench.rb-workbench .rb-source-doc-item { margin: 0 0 9px 2px; }
+.monaco-workbench.rb-workbench .rb-source-doc-item::before { content: '•'; margin-right: 6px; }
+.monaco-workbench.rb-workbench .rb-source-doc-more {
+	position: absolute; right: 6px; bottom: 6px; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 4px;
+	background: transparent; color: inherit; cursor: pointer;
+}
+.monaco-workbench.rb-workbench .rb-source-doc-more:hover { background: var(--vscode-toolbar-hoverBackground); }

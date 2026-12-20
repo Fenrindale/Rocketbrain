@@ -14,6 +14,7 @@ const COMMANDS = Object.freeze({
   closeAll: 'rocketbrain.sql.documentationCloseAll',
   explorer: 'rocketbrain.sql.documentationFromExplorer',
   grid: 'rocketbrain.sql.documentationFromGrid',
+  page: 'rocketbrain.sql.documentationPage',
 });
 
 const escapeHtml = value => String(value).replace(/[&<>"']/gu, character =>
@@ -97,6 +98,12 @@ function registerSqlDocumentation(vscode, sqlAnalysis, { database, dbConnections
         context.assertSource();
         return vscode.commands.executeCommand('rocketbrain.db.openObjectSource', selected);
       } });
+  }
+
+  // A page the window made, such as Quick Documentation of a data source (docs/desktop-04380-data-source-documentation.md).
+  async function openMadePage({ key, label, text } = {}) {
+    if (closed || !vscode.workspace.isTrusted || typeof text !== 'string') return false;
+    return openPage({ id: ++generation, key: `made:${key}`, label: String(label ?? '').slice(0, 80), text: text.slice(0, 24000) });
   }
 
   async function openGrid(cell) {
@@ -187,7 +194,7 @@ function registerSqlDocumentation(vscode, sqlAnalysis, { database, dbConnections
     },
   }));
   for (const [name, command] of Object.entries(COMMANDS)) {
-    const handler = { open, back, forward, pin, follow, source, closeAll, explorer: openExplorer, grid: openGrid }[name];
+    const handler = { open, back, forward, pin, follow, source, closeAll, explorer: openExplorer, grid: openGrid, page: openMadePage }[name];
     disposables.push(vscode.commands.registerCommand(command, async (...args) => {
       try { return await handler(...args); }
       catch (error) { await vscode.window.showErrorMessage?.('Documentation: ' + (error.message || String(error))); return false; }

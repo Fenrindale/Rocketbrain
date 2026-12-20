@@ -561,6 +561,9 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
   const message=/^ROCKETBRAIN_JDBC(?:_|$)/u.test(error?.code||'')
    ?safeJdbcError(error) : error.message;
   await vscode.window.showErrorMessage('Rocketbrain: '+message);}}));
+ // Quick Documentation of a SQLite data source; the window shows it below the row (docs/desktop-04380-data-source-documentation.md).
+ command('rocketbrain.db.sourceDocumentation',async()=>{const item=database.selectedDatabaseExplorerItem?.();
+  return vscode.workspace.isTrusted&&item?.kind==='sqlite-profile'&&sqliteTree?sqliteTree.documentation(item.profileId):undefined;});
  let demoSqlite;
  command('rocketbrain.connections.demoSqlite',async()=>{
   trusted();

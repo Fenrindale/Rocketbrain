@@ -2,6 +2,7 @@
 
 const { createTreeRows } = require('./source-tree');
 const { createSqliteSource } = require('./live/sqlite-source');
+const { sourceDocumentation } = require('./source-documentation');
 
 /** Reads the structure of a SQLite file in a process of its own. */
 async function readOutline(file) {
@@ -21,6 +22,12 @@ async function readScript(file, what, options) {
   try { return await connection.script(what, options); } finally { await connection.close(); }
 }
 
+/** Reads the SQLite version and the Node.js version of node:sqlite the same way. */
+async function readAbout(file) {
+  const connection = await createSqliteSource({ file }).connect({ readOnly: true });
+  try { return await connection.about(); } finally { await connection.close(); }
+}
+
 /** Reads a table for the Create and Modify window, see sqliteTable. */
 async function readTable(file, name, options) {
   const connection = await createSqliteSource({ file }).connect({ readOnly: true });
@@ -28,7 +35,7 @@ async function readTable(file, name, options) {
 }
 
 /** The rows of the saved SQLite files. Each file is read when its row is opened for the first time, and again after `forget`. */
-function createSqliteProfileTree(vscode, { adapter, options, read = readOutline }) {
+function createSqliteProfileTree(vscode, { adapter, options, read = readOutline, about = readAbout }) {
   const rows = createTreeRows(vscode, options), { Collapsed } = vscode.TreeItemCollapsibleState, kept = new Map();
   const saved = (id, revision) => adapter.list().find(item => item.id === id && item.revision === revision);
   function outline(row) {
@@ -52,6 +59,15 @@ function createSqliteProfileTree(vscode, { adapter, options, read = readOutline 
     } catch (error) { return [rows.row(node, error.message, { id: 'problem', kind: 'source-problem', icon: 'error' })]; }
   }
   return {
+    /** Quick Documentation of a saved file (docs/desktop-04380-data-source-documentation.md). DataGrip 2026.3 named the case
+     *  sensitivity of a SQLite file so; the driver is node:sqlite, which Rocketbrain uses in place of a JDBC driver. */
+    async documentation(id) {
+      const row = adapter.list().find(item => item.id === id);
+      if (!row) return undefined;
+      const [found, told] = await Promise.all([outline(row), about(row.profile.file)]);
+      return sourceDocumentation({ title: row.profile.name, dialect: 'SQLite', product: 'SQLite', version: told?.version,
+        caseSensitivity: 'plain=mixed, delimited=mixed', driver: told?.node ? `node:sqlite (Node.js ${told.node})` : 'node:sqlite', outline: found });
+    },
     /** Reads a file anew: at once for `refresh`, else when its row is opened. */
     forget(id) { kept.delete(id); },
     async refresh(id, revision) {
