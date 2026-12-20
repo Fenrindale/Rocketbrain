@@ -49,4 +49,12 @@ DataGrip 2026.3의 격리 프로젝트 grid-observe에서 2026-12-20에 두 번 
 
 ## 설치본 결과
 
-설치본 확인 전.
+Windows 설치본 0.427.0(커밋 5db44d1e)을 프로필 s160으로 띄워 DataGrip 모드의 Database Changes 창과 IntelliJ IDEA 모드의 고친 Endpoints 창을 확인했다.
+
+- DataGrip 모드(qa-0404/ps 폴더): View ▸ Tool Windows와 위쪽 막대의 More 목록에 Database Changes가 켜진 줄로 있었다. View ▸ Tool Windows ▸ Database Changes를 누르자 아래 영역에 창이 가로 전체로 열렸고 포커스가 목록(Changes)으로 갔다. 위쪽 도구 창 막대에는 단추가 더해지지 않았다.
+- 왼쪽 세로 도구 막대는 Show Diff(Ctrl+D, 꺼짐), 구분선, Group By, 구분선, Expand All(Ctrl+NumPad +, 꺼짐), Collapse All(Ctrl+NumPad -, 꺼짐)이었고, 목록 가운데에 "No differences"가 있었다. 아래 영역이 낮아 세로 막대의 아래 두 단추는 화면 밖에 있었다.
+- Group By는 제목 "Group By" 아래 표시된 Directory(Ctrl+Alt+P) 한 줄을 보였다. Escape로 닫았다.
+- 머리글 Options 목록은 Speed Search(Ctrl+F or any symbol), 구분선, View Mode, Move to, Resize, 구분선, Remove from Sidebar였고 Help는 없었다. 원본과 같다.
+- 0.426.0에서 고친 것: IntelliJ IDEA 모드의 Endpoints 창을 같은 좁은 너비로 다시 열었다. "Add OpenAPI specifications"가 아래 도움말 링크와 같은 링크 색이 되었고, HTTP Client 탭이 한 줄에 들어갔으며, 눈 모양 단추가 줄 안에 남았고, 아래 안내가 가운데에 왔다. 자리가 모자란 Documentation과 Examples 탭은 탭 줄 오른쪽 끝에서 잘린다.
+- 주 메뉴 세기는 IntelliJ IDEA 424/102, DataGrip 256/63이다(합계 676). DataGrip에서 View ▸ Tool Windows ▸ Database Changes가 켜진 줄이 되었고, 대신 Window ▸ Active Tool Window ▸ Hide Bottom Tool Windows가 꺼진 줄로 세어졌다. 전수 확인 전에 아래 영역 창을 숨겨 둔 탓으로, 아래 영역에 창이 열려 있으면 켜지는 줄이다. 원본에서 켜져 있고 우리 것이 꺼진 줄은 IntelliJ IDEA 36개, DataGrip 26개다.
+- 주 메뉴의 켜진 행은 Java 424개(꺼짐 102), Database 256개(꺼짐 63)다. 두 모드를 합친 켜진 행은 676개로, 원본 메뉴 행 841개의 80.4%다.
