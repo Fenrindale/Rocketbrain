@@ -656,7 +656,9 @@ function registerDataGripFiles(context, vscode, { database, dbConnections, defau
     duplicateConsole, moveConsole, deleteConsole };
   for (const [name, id] of Object.entries(commands)) subscriptions.push(vscode.commands.registerCommand(id, async (...args) => {
     try {
-      if (!args.length && managedActive() && ['renameConsole', 'duplicateConsole'].includes(name)) {
+      // The editor's menu of a console passes the file of the editor (docs/desktop-04290-editor-menu-by-sql-editor.md).
+      const fromEditor = args.length === 1 && typeof args[0]?.scheme === 'string' && !args[0].resourceUri && !args[0].kind;
+      if ((!args.length || fromEditor) && managedActive() && ['renameConsole', 'duplicateConsole'].includes(name)) {
         const uri = vscode.window.activeTextEditor.document.uri;
         return await actions[name]({ kind: 'console', resourceUri: uri, profileId: managed.inspectFile(uri).profileId });
       }

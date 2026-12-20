@@ -60,7 +60,7 @@ import { createFileEncodingsPage, type EncodingScope } from './rocketbrainFileEn
 import { createSqlConsoleToolbar } from './rocketbrainSqlConsoleToolbar.js';
 import { createConnectionTestFeedback } from './rocketbrainConnectionTestFeedback.js';
 import { installCompactMainMenu, createMainMenuSpec, mainMenuSpecUnavailablePrefix, desktopCommandAvailable,
-	datagripMainMenuSpec, intellijMainMenuSpec, desktopExcludedSubmenus, mainMenuEditorKeys, arrangeAddBreakpointRows, nameCoverageRows, nameMainMenuRunRows, nameMigrationRows, nameProfilingRow, nameProjectTestRows, nameProjectMainRows, nameSqlDialectRows, nameFilesRunRows, nameProjectBuildRows, nameZoomRow, nameColorRows, nameMoveRows } from './rocketbrainTitlebarMenu.js';
+	datagripMainMenuSpec, intellijMainMenuSpec, desktopExcludedSubmenus, mainMenuEditorKeys, arrangeAddBreakpointRows, nameCoverageRows, nameMainMenuRunRows, nameMigrationRows, nameProfilingRow, nameProjectTestRows, nameProjectMainRows, nameSqlDialectRows, nameEditorSqlDialectRow, nameFilesRunRows, nameProjectBuildRows, nameZoomRow, nameColorRows, nameMoveRows } from './rocketbrainTitlebarMenu.js';
 import type { MainMenuSpecItem, MainMenuSpecMode } from './rocketbrainTitlebarMenu.js';
 import { createFirstRunFrame, mountFirstRun } from './rocketbrainFirstRunFocus.js';
 import { openDatabaseFiles, openProblemsSpeedSearch, removeFilesHeader, showProblems, updateFilesHeader, updateProblemsHeader, updateTerminalHeader, updateTodoHeader } from './rocketbrainFilesHeader.js';
@@ -2387,6 +2387,11 @@ class RocketbrainWorkbench {
 		const menuEditorChange = this.editors.onDidActiveEditorChange?.(menuEditorState);
 		if (menuEditorChange) this.disposables.add(menuEditorChange);
 		this.disposables.add(watchSqlDialectRow(this.context));
+		// The editor's Change Dialect row names the dialect of the SQL file in front, which the SQL file toolbar has too.
+		nameEditorSqlDialectRow(() => {
+			const resource = this.editors.activeEditor?.resource, files = this.context.getContextKeyValue<Record<string, string>>('rocketbrain.db.sqlFileToolbar');
+			return resource && files && typeof files === 'object' ? files[resource.path.toLowerCase()] : undefined;
+		});
 		this.disposables.add(watchCompareEditorRow(this.context, () => this.editors.activeEditor?.resource, listener => this.editors.onDidActiveEditorChange?.(listener)));
 		const navigationBarWorkspace = this.workspace.onDidChangeWorkspaceFolders?.(() => this.renderNavigationBar());
 		if (navigationBarWorkspace) this.disposables.add(navigationBarWorkspace);

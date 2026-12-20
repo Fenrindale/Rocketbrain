@@ -93,7 +93,10 @@ function registerAttachDataSource(vscode, { getMode, database, sources = () => [
     refresh();
     return result;
   }
-  async function fromToolbar({ resource, at } = {}) {
+  async function fromToolbar(request = {}) {
+    // Attach Data Source and Switch Data Source of the editor's menu pass the file itself. DataGrip 2026.3 drew the list there 305 wide;
+    // it opens under the caret (docs/desktop-04290-editor-menu-by-sql-editor.md).
+    const editor = typeof request?.scheme === 'string', { resource, at } = editor ? { resource: request } : request ?? {};
     if (getMode?.() !== 'datagrip') throw Error('The SQL file toolbar is a DataGrip mode toolbar.');
     if (!vscode.workspace.isTrusted) throw Error('Trust this workspace before attaching a data source.');
     const uri = typeof resource === 'string' ? vscode.Uri.parse(resource, true) : resource;
@@ -107,8 +110,8 @@ function registerAttachDataSource(vscode, { getMode, database, sources = () => [
     // A file with a data source and no dialect of its own speaks the dialect of that data source.
     const engines = own ? enginesOfDialect(own) : attached ? enginesOfEngine(current?.engine) : undefined;
     const rows = toolbarRows(all, fittingSources(all, engines, attached), Boolean(attached));
-    const point = at && Number.isFinite(at.x) && Number.isFinite(at.y) ? { at: { x: at.x, y: at.y } } : {};
-    const chosen = await vscode.commands.executeCommand('rocketbrain.desktop.newListPopup', { title: 'Data Sources', width: 160, rows, ...point });
+    const point = editor ? { caret: true } : at && Number.isFinite(at.x) && Number.isFinite(at.y) ? { at: { x: at.x, y: at.y } } : {};
+    const chosen = await vscode.commands.executeCommand('rocketbrain.desktop.newListPopup', { title: 'Data Sources', width: editor ? 305 : 160, rows, ...point });
     if (disposed) return undefined;
     if (chosen === DETACH && attached) return detach(uri);
     return attachChosen(uri, chosen);

@@ -580,6 +580,21 @@ test('Rename, duplicate, move and delete act on stored SQL files and release ses
   } finally { await ui.dispose(); }
 });
 
+test('Duplicate of the editor menu of a console copies the console in front (docs/desktop-04290-editor-menu-by-sql-editor.md)', async () => {
+  const ui = await host();
+  try {
+    const source = (await ui.api.provider.getChildren((await ui.api.provider.getChildren(
+      (await ui.api.provider.getChildren()).at(-1)))[1]))[0];
+    const original = await ui.api.newConsole(source);
+    await fs.writeFile(original.fsPath, 'SELECT 7;\n');
+    ui.vscode.window.activeTextEditor = { document: { uri: original, languageId: 'sql', isClosed: false, isDirty: false } };
+    const copy = await ui.handlers.get('rocketbrain.db.files.duplicateConsole')(original);
+    assert.ok(copy.fsPath.endsWith(path.basename(original.fsPath, '.sql') + '_copy.sql'), copy.fsPath);
+    assert.equal(await fs.readFile(copy.fsPath, 'utf8'), 'SELECT 7;\n');
+    assert.deepEqual(ui.calls.errors, []);
+  } finally { await ui.dispose(); }
+});
+
 test('A removed profile retains its console file offline and stale selections cannot create files', async () => {
   const ui = await host();
   try {

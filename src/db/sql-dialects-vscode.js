@@ -154,11 +154,14 @@ function registerSqlDialects(vscode, { getMode, filesSelection = () => undefined
   async function changeDialect(item) {
     if (getMode?.() !== 'datagrip') throw Error('Change Dialect is a DataGrip mode action.');
     if (!vscode.workspace.isTrusted) throw Error('Trust this workspace before changing the dialect of a file.');
-    const row = item?.resourceUri ? item : filesSelection();
+    // The editor's menu passes its file; DataGrip 2026.3 drew the list there 305 wide and 340 high (docs/desktop-04290-editor-menu-by-sql-editor.md).
+    const editor = !item?.resourceUri && item?.scheme === 'file';
+    const row = item?.resourceUri ? item : editor ? { resourceUri: item } : filesSelection();
     const { root, relative } = placeOf(row?.resourceUri);
     await loading;
     const rows = sqlDialectRows(mappings.get(root)?.get(relative));
-    const chosen = await vscode.commands.executeCommand('rocketbrain.desktop.newListPopup', { title: 'Change SQL Dialect', width: 251, height: 306, rows });
+    const chosen = await vscode.commands.executeCommand('rocketbrain.desktop.newListPopup', editor ? { title: 'Change SQL Dialect', width: 305, height: 340, rows, caret: true }
+      : { title: 'Change SQL Dialect', width: 251, height: 306, rows });
     if (disposed || typeof chosen !== 'string') return undefined;
     if (chosen === SETTINGS_ROW) return vscode.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'database-sql-dialects' });
     return writeOne(root, relative, chosen);
