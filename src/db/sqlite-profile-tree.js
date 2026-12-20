@@ -3,6 +3,10 @@
 const { createTreeRows } = require('./source-tree');
 const { createSqliteSource } = require('./live/sqlite-source');
 const { sourceDocumentation } = require('./source-documentation');
+const { sqliteName } = require('./live/sqlite-definition');
+
+// Show table preview in Quick Documentation reads this many rows, as DataGrip 2026.3 did (docs/desktop-04390-table-documentation.md).
+const PREVIEW_ROWS = 10;
 
 /** Reads the structure of a SQLite file in a process of its own. */
 async function readOutline(file) {
@@ -28,6 +32,15 @@ async function readAbout(file) {
   try { return await connection.about(); } finally { await connection.close(); }
 }
 
+/** The first rows of a table for Quick Documentation, or how many rows it has, read the same way. */
+async function readPreview(file, name, { count = false } = {}) {
+  const connection = await createSqliteSource({ file }).connect({ readOnly: true }), target = `main.${sqliteName(name)}`;
+  try {
+    const [result] = (await connection.run(count ? `select count(*) from ${target}` : `select * from ${target} limit ${PREVIEW_ROWS}`, { maxRows: PREVIEW_ROWS })).results;
+    return count ? { count: Number(result.rows[0]?.[0] ?? 0) } : { columns: result.columns.map(column => column.name), rows: result.rows };
+  } finally { await connection.close(); }
+}
+
 /** Reads a table for the Create and Modify window, see sqliteTable. */
 async function readTable(file, name, options) {
   const connection = await createSqliteSource({ file }).connect({ readOnly: true });
@@ -35,7 +48,7 @@ async function readTable(file, name, options) {
 }
 
 /** The rows of the saved SQLite files. Each file is read when its row is opened for the first time, and again after `forget`. */
-function createSqliteProfileTree(vscode, { adapter, options, read = readOutline, about = readAbout }) {
+function createSqliteProfileTree(vscode, { adapter, options, read = readOutline, about = readAbout, definition = readDefinition, preview = readPreview }) {
   const rows = createTreeRows(vscode, options), { Collapsed } = vscode.TreeItemCollapsibleState, kept = new Map();
   const saved = (id, revision) => adapter.list().find(item => item.id === id && item.revision === revision);
   function outline(row) {
@@ -68,6 +81,21 @@ function createSqliteProfileTree(vscode, { adapter, options, read = readOutline,
       return sourceDocumentation({ title: row.profile.name, dialect: 'SQLite', product: 'SQLite', version: told?.version,
         caseSensitivity: 'plain=mixed, delimited=mixed', driver: told?.node ? `node:sqlite (Node.js ${told.node})` : 'node:sqlite', outline: found });
     },
+    /** Quick Documentation of a table or a view: where it is and its definition, as the DDL editor writes it; a view keeps its own text
+     *  (docs/desktop-04390-table-documentation.md). The outline of a SQLite file has the objects of main only. */
+    async tableDocumentation(id, name) {
+      const row = adapter.list().find(item => item.id === id);
+      if (!row) return undefined;
+      const found = await definition(row.profile.file, name, {});
+      return { title: found.name ?? name, rows: [['Data Source', row.profile.name], ['Schema', 'main'], [found.kind === 'view' ? 'View' : 'Table', found.name ?? name]],
+        contents: [], code: found.text.trimEnd(),
+        preview: { profileId: id, name: found.name ?? name } };
+    },
+    /** Show table preview and its count line ask for this. */
+    async tablePreview(id, name, { count = false } = {}) {
+      const row = adapter.list().find(item => item.id === id);
+      return row ? preview(row.profile.file, name, { count }) : undefined;
+    },
     /** Reads a file anew: at once for `refresh`, else when its row is opened. */
     forget(id) { kept.delete(id); },
     async refresh(id, revision) {
@@ -88,4 +116,4 @@ function createSqliteProfileTree(vscode, { adapter, options, read = readOutline,
   };
 }
 
-module.exports = { createSqliteProfileTree, readDefinition, readScript, readTable };
+module.exports = { createSqliteProfileTree, readDefinition, readScript, readTable, readPreview, PREVIEW_ROWS };

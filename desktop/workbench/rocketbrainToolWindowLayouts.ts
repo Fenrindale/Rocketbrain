@@ -569,9 +569,11 @@ export function showRecordedMenu(root: HTMLElement, point: { x: number; y: numbe
 // Quick Documentation of a data source, as DataGrip 2026.3 shows it below the row in Database Explorer: what the data source is,
 // how many objects of each kind it holds, and a More button at the bottom (docs/desktop-04380-data-source-documentation.md). The
 // focus stays in the tree, so Escape or a press elsewhere closes it.
-export type SourceDocumentation = { title: string; rows: ([string, string] | null)[]; contents: string[] };
+// A table has its definition below and Show table preview, which reads its first rows and can count them (docs/desktop-04390-table-documentation.md).
+export type SourceDocumentation = { title: string; rows: ([string, string] | null)[]; contents: string[]; code?: string; preview?: { profileId: string; name: string } };
+export type SourceDocumentationTable = { preview(): Promise<{ columns: string[]; rows: (string | null)[][] } | undefined>; count(): Promise<number | undefined> };
 export function showSourceDocumentation(root: HTMLElement, anchor: { left: number; top: number; bottom: number }, documentation: SourceDocumentation,
-	more: (point: { x: number; y: number }) => void): () => void {
+	more: (point: { x: number; y: number }) => void, table?: SourceDocumentationTable): () => void {
 	const document = root.ownerDocument, view = document.defaultView!, maker = elementDocument(document);
 	const part = (tag: string, className: string, text?: string) => { const element = maker.createElement(tag); element.className = className; if (text !== undefined) element.textContent = text; return element; };
 	const line = (label: string, value?: string) => { const row = part('div', 'rb-source-doc-line'); row.append(part('b', 'rb-source-doc-label', label), ...value === undefined ? [] : [part('span', 'rb-source-doc-value', `: ${value}`)]); return row; };
@@ -583,18 +585,54 @@ export function showSourceDocumentation(root: HTMLElement, anchor: { left: numbe
 		for (const item of documentation.contents) list.append(part('li', 'rb-source-doc-item', item));
 		body.append(part('div', 'rb-source-doc-gap'), line('Contents:'), list);
 	}
+	if (documentation.code !== undefined) body.append(part('div', 'rb-source-doc-gap'), part('pre', 'rb-source-doc-code', documentation.code));
+	const link = (text: string, run: () => void) => { const item = part('button', 'rb-source-doc-link', text) as HTMLButtonElement; item.type = 'button'; item.addEventListener('click', run); return item; };
+	if (table) {
+		const shown = link('Show table preview', () => void table.preview().then(found => {
+			if (!found || !popup.parentElement) return;
+			const rows = part('div', 'rb-source-doc-line'), count = part('span', 'rb-source-doc-value', ': ?');
+			const counting = (text: string) => link(text, () => void table.count().then(total => {
+				if (total === undefined || !popup.parentElement) return;
+				count.textContent = `: ${total}`; rows.lastElementChild?.remove(); rows.append(counting('click to refresh'));
+			}));
+			rows.append(part('b', 'rb-source-doc-label', 'Rows'), count, counting('click to count(*)'));
+			const grid = part('table', 'rb-source-doc-table'), head = part('tr', 'rb-source-doc-head');
+			for (const name of found.columns) head.append(part('th', 'rb-source-doc-cell', name));
+			grid.append(head);
+			for (const values of found.rows) {
+				const row = part('tr', 'rb-source-doc-row');
+				for (const value of values) row.append(part('td', `rb-source-doc-cell${value === null ? ' rb-source-doc-null' : ''}`, value === null ? 'null' : value.slice(0, 200)));
+				grid.append(row);
+			}
+			// The link was the last line; what it read takes its place.
+			shown.remove();
+			body.append(rows, part('div', 'rb-source-doc-gap'), line(`First ${found.rows.length} rows:`), grid);
+			place();
+		}));
+		body.append(shown);
+	}
 	const button = part('button', 'rb-source-doc-more codicon codicon-kebab-vertical') as HTMLButtonElement;
 	button.type = 'button'; button.title = 'More'; button.setAttribute('aria-label', 'More');
 	button.addEventListener('click', () => { const box = button.getBoundingClientRect?.(); more({ x: box?.left ?? 0, y: box?.bottom ?? 0 }); });
 	popup.append(body, button);
-	const close = () => { popup.remove(); document.removeEventListener('pointerdown', outside, true); document.removeEventListener('keydown', keydown, true); };
+	// The tree had the focus; when a press in the window took it, the tree gets it back.
+	const previous = document.activeElement as HTMLElement | null;
+	const close = () => {
+		const inside = !!document.activeElement && popup.contains(document.activeElement);
+		popup.remove(); document.removeEventListener('pointerdown', outside, true); document.removeEventListener('keydown', keydown, true);
+		if (inside && previous?.isConnected) previous.focus?.({ preventScroll: true });
+	};
 	// A row of the More menu is no press elsewhere; Escape closes that menu first.
 	const outside = (event: Event) => { const target = event.target as Element | null; if (!popup.contains(target) && !target?.closest?.('.rb-tool-window-context-menu')) close(); };
 	const keydown = (event: KeyboardEvent) => { if (event.key === 'Escape' && !root.querySelector?.('.rb-tool-window-context-menu')) { close(); event.preventDefault(); event.stopPropagation(); } };
 	root.append(popup);
-	const { width = 0, height = 0 } = popup.getBoundingClientRect?.() ?? {};
-	popup.style.left = `${Math.max(8, Math.min(anchor.left, view.innerWidth - width - 8))}px`;
-	popup.style.top = `${anchor.bottom + height > view.innerHeight - 8 ? Math.max(8, anchor.top - height) : anchor.bottom}px`;
+	// Below the row, or above it when there is no room below; a popup that grew is placed again.
+	const place = () => {
+		const { width = 0, height = 0 } = popup.getBoundingClientRect?.() ?? {};
+		popup.style.left = `${Math.max(8, Math.min(anchor.left, view.innerWidth - width - 8))}px`;
+		popup.style.top = `${anchor.bottom + height > view.innerHeight - 8 ? Math.max(8, anchor.top - height) : anchor.bottom}px`;
+	};
+	place();
 	document.addEventListener('pointerdown', outside, true);
 	document.addEventListener('keydown', keydown, true);
 	return close;

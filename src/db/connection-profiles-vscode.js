@@ -563,7 +563,14 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
   await vscode.window.showErrorMessage('Rocketbrain: '+message);}}));
  // Quick Documentation of a SQLite data source; the window shows it below the row (docs/desktop-04380-data-source-documentation.md).
  command('rocketbrain.db.sourceDocumentation',async()=>{const item=database.selectedDatabaseExplorerItem?.();
-  return vscode.workspace.isTrusted&&item?.kind==='sqlite-profile'&&sqliteTree?sqliteTree.documentation(item.profileId):undefined;});
+  if(!vscode.workspace.isTrusted||!sqliteTree)return undefined;
+  if(item?.kind==='sqlite-profile')return sqliteTree.documentation(item.profileId);
+  // A table or a view of a SQLite data source (docs/desktop-04390-table-documentation.md).
+  const object=item?.kind==='sqlite-object'?item.objectTarget:undefined;
+  return ['table','view'].includes(object?.object?.kind)?sqliteTree.tableDocumentation(object.profileId,object.object.name):undefined;});
+ // Show table preview and the count line of that window.
+ command('rocketbrain.db.sourceDocumentationPreview',async target=>vscode.workspace.isTrusted&&sqliteTree&&typeof target?.profileId==='string'&&typeof target.name==='string'
+  ?sqliteTree.tablePreview(target.profileId,target.name,{count:target.count===true}):undefined);
  let demoSqlite;
  command('rocketbrain.connections.demoSqlite',async()=>{
   trusted();

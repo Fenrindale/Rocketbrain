@@ -93,3 +93,70 @@ test('Ctrl+Q shows the documentation below the focused row with a More menu, and
   assert.equal(pages.length, 2);
   workbench.dispose();
 });
+
+// Quick Documentation of a SQLite table (docs/desktop-04390-table-documentation.md).
+const { readPreview, PREVIEW_ROWS } = require('../src/db/sqlite-profile-tree');
+
+test('a table of a saved SQLite file tells where it is and its definition, and reads its first rows or counts them', async () => {
+  const vscode = { TreeItemCollapsibleState: { None: 0, Collapsed: 1, Expanded: 2 }, workspace: { isTrusted: true },
+    TreeItem: class { constructor(label, state) { this.label = label; this.collapsibleState = state; } }, ThemeIcon: class { constructor(id) { this.id = id; } } };
+  const asked = [];
+  const tree = createSqliteProfileTree(vscode, { adapter: { list: () => [{ id: 'a', revision: 1, profile: { name: 'local.sqlite', file: 'D:\\q\\local.sqlite' } }] },
+    read: async () => outline, definition: async (file, name) => (asked.push(['definition', file, name]), name === 'glow'
+      ? { name, kind: 'view', text: 'create view glow as select 1;\n\n' } : { name, kind: 'table', text: 'create table lamp\n(\n    id integer\n);' }),
+    preview: async (file, name, options) => (asked.push(['preview', file, name, options]), options.count ? { count: 12 } : { columns: ['id'], rows: [['1']] }) });
+  assert.deepEqual(await tree.tableDocumentation('a', 'lamp'), { title: 'lamp', rows: [['Data Source', 'local.sqlite'], ['Schema', 'main'], ['Table', 'lamp']], contents: [],
+    code: 'create table lamp\n(\n    id integer\n);', preview: { profileId: 'a', name: 'lamp' } });
+  assert.deepEqual(await tree.tablePreview('a', 'lamp'), { columns: ['id'], rows: [['1']] });
+  assert.deepEqual(await tree.tablePreview('a', 'lamp', { count: true }), { count: 12 });
+  assert.deepEqual(asked, [['definition', 'D:\\q\\local.sqlite', 'lamp'], ['preview', 'D:\\q\\local.sqlite', 'lamp', { count: false }], ['preview', 'D:\\q\\local.sqlite', 'lamp', { count: true }]]);
+  // A view keeps its own text, without the empty lines after it.
+  const view = await tree.tableDocumentation('a', 'glow');
+  assert.deepEqual([view.rows[2], view.code], [['View', 'glow'], 'create view glow as select 1;']);
+  assert.equal(await tree.tableDocumentation('gone', 'lamp'), undefined);
+  assert.equal(await tree.tablePreview('gone', 'lamp'), undefined);
+});
+
+test('Show table preview reads the first ten rows of a SQLite table and counts all of them', async () => {
+  const { DatabaseSync } = require('node:sqlite');
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'rb-preview-')), file = path.join(folder, 'preview.sqlite'), db = new DatabaseSync(file);
+  db.exec('create table "shelf row" (n integer primary key, label text)');
+  for (let at = 1; at <= 12; at++) db.prepare('insert into "shelf row" values (?, ?)').run(at, at === 2 ? null : `box ${at}`);
+  db.close();
+  try {
+    const found = await readPreview(file, 'shelf row');
+    assert.equal(PREVIEW_ROWS, 10);
+    assert.deepEqual(found.columns, ['n', 'label']);
+    assert.equal(found.rows.length, 10);
+    assert.deepEqual(found.rows.slice(0, 3), [['1', 'box 1'], ['2', null], ['3', 'box 3']]);
+    assert.deepEqual(await readPreview(file, 'shelf row', { count: true }), { count: 12 });
+  } finally { fs.rmSync(folder, { recursive: true, force: true }); }
+});
+
+test('a table shows its definition and Show table preview, which reads the first rows and then counts them', async () => {
+  const asked = [];
+  const told = { title: 'big', rows: [['Data Source', 'local.sqlite'], ['Schema', 'main'], ['Table', 'big']], contents: [], code: 'create table big\n(\n    n integer\n);',
+    preview: { profileId: 'a', name: 'big' } };
+  const workbench = createWorkbench('datagrip', false, 1, [], { externalCommands: { 'rocketbrain.db.sourceDocumentation': () => told,
+    'rocketbrain.db.sourceDocumentationPreview': target => (asked.push(JSON.parse(JSON.stringify(target))), target.count ? { count: 1200 } : { columns: ['n', 'label'], rows: [['1', 'row 1'], ['2', null]] }) } });
+  await flush();
+  const document = workbench.root.ownerDocument, row = document.createElement('div');
+  row.className = 'monaco-list-row focused'; row.isConnected = true;
+  document.defaultView.innerHeight = 2000;
+  document.activeElement = { closest: selector => selector === '.monaco-list' ? { querySelector: () => row } : null };
+  const text = element => element.textContent ?? element.children.map(text).join('');
+  const popup = () => workbench.root.children.find(child => child.className === 'rb-source-doc');
+  await workbench.commands.executeCommand('rocketbrain.desktop.sourceDocumentation'); await flush();
+  const [body] = popup().children;
+  assert.deepEqual(body.children.map(text), ['Data Source: local.sqlite', 'Schema: main', 'Table: big', '', 'create table big\n(\n    n integer\n);', 'Show table preview']);
+  assert.equal(body.children[4].tag, 'pre');
+  body.children.at(-1).click(); await flush(); await flush();
+  assert.deepEqual(body.children.slice(5).map(text), ['Rows: ?click to count(*)', '', 'First 2 rows:', 'nlabel1row 12null']);
+  const grid = body.children.at(-1);
+  assert.deepEqual(grid.children.map(line => line.children.map(cell => cell.tag)), [['th', 'th'], ['td', 'td'], ['td', 'td']]);
+  assert.match(grid.children[2].children[1].className, /rb-source-doc-null/u);
+  body.children[5].children.at(-1).click(); await flush(); await flush();
+  assert.equal(text(body.children[5]), 'Rows: 1200click to refresh');
+  assert.deepEqual(asked, [{ profileId: 'a', name: 'big', count: false }, { profileId: 'a', name: 'big', count: true }]);
+  workbench.dispose();
+});

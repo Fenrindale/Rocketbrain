@@ -17757,14 +17757,20 @@ class RocketbrainWorkbench {
 		this.sourceDocumentation?.close();
 		if (!found || !row?.isConnected) return;
 		const box = row.getBoundingClientRect(), icon = row.querySelector<HTMLElement>('.custom-view-tree-node-item-icon')?.getBoundingClientRect();
-		const text = [...found.rows.map((entry: [string, string] | null) => entry ? `${entry[0]}: ${entry[1]}` : ''), ...found.contents.length ? ['', 'Contents:', ...found.contents.map((item: string) => `  ${item}`)] : []].join('\n');
+		const text = [...found.rows.map((entry: [string, string] | null) => entry ? `${entry[0]}: ${entry[1]}` : ''), ...found.contents.length ? ['', 'Contents:', ...found.contents.map((item: string) => `  ${item}`)] : [],
+			...found.code !== undefined ? ['', found.code] : []].join('\n');
+		// Show table preview and its count line ask the extension again for the table the window shows.
+		const target = found.preview, ask = (count: boolean) => this.commands.executeCommand<{ columns?: string[]; rows?: (string | null)[][]; count?: number } | undefined>('rocketbrain.db.sourceDocumentationPreview', { ...target, count })
+			.catch(error => { this.notifications.error(error); return undefined; });
+		const table = target ? { preview: async () => { const answer = await ask(false); return answer?.columns && answer.rows ? { columns: answer.columns, rows: answer.rows } : undefined; },
+			count: async () => (await ask(true))?.count } : undefined;
 		const toolWindow = () => { this.sourceDocumentation?.close(); void this.commands.executeCommand('rocketbrain.sql.documentationPage', { key: found.title, label: found.title, text }).catch(error => this.notifications.error(error)); };
 		const close = showSourceDocumentation(this.root, { left: icon?.left ?? box.left, top: box.top, bottom: box.bottom }, found, point => {
 			this.closeToolWindowMenu?.();
 			this.closeToolWindowMenu = showRecordedMenu(this.root, point, 'More', [{ title: 'Open in Documentation Tool Window', key: 'Ctrl+Q', run: toolWindow },
 				{ title: 'Show Documentation Popup First', checked: true }, { title: 'Show on Mouse Move', checked: true }, { title: 'Adjust Font Size…' }, '-',
 				{ title: 'Back', key: 'Ctrl+Alt+Left' }, { title: 'Forward', key: 'Ctrl+Alt+Right' }]);
-		});
+		}, table);
 		const shown = { row, toolWindow, close: () => { close(); if (this.sourceDocumentation === shown) this.sourceDocumentation = undefined; } };
 		this.sourceDocumentation = shown;
 	}
