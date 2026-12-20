@@ -906,7 +906,7 @@ const watchSourceColorFocus = (): void => {
 	sourceColors.tree = tree;
 	tree.onDidChangeSelectionAndFocus(({ focus }) => { sourceColors.focus = focus?.handle; });
 };
-nameColorRows(() => sourceColors.painter?.isSourceRow(sourceColors.focus) ? sourceColors.painter.colorOfRow(sourceColors.focus) : undefined);
+nameColorRows(() => sourceColors.painter?.isSourceRow(sourceColors.focus) ? sourceColors.painter.colorOfRow(sourceColors.focus) : sourceColors.painter?.ownColorOfRow(sourceColors.focus));
 // Move of the row the tree has just moved its focus to, for a row that was not chosen before the right click.
 nameMoveRows(() => sourceColors.painter?.movesOfRow(sourceColors.focus));
 CommandsRegistry.registerCommand(dataSourceColorsCommand, (_accessor, value?: unknown) => {

@@ -281,6 +281,8 @@ export interface DataSourceColorsMessage {
 	resources: Record<string, string>;
 	// The tree handle of each folder row with its color, 'none' when it has none. A folder shows its color in its icon only.
 	folders?: Record<string, string>;
+	// The tree handle of each row below a data source with a color of its own ('none' for No Color). The rows below it take it too.
+	objects?: Record<string, string>;
 	// The tree handle of each data source row with what Move offers there: u (Up), d (Down) and f (To Top Level, in a folder).
 	moves?: Record<string, string>;
 }
@@ -310,7 +312,8 @@ const readMessage = (value: unknown): DataSourceColorsMessage | undefined => {
 		return out;
 	};
 	const message = value as Record<string, unknown>;
-	return { colors: record(message.colors), rows: record(message.rows), resources: record(message.resources), folders: record(message.folders), moves: record(message.moves) };
+	return { colors: record(message.colors), rows: record(message.rows), resources: record(message.resources), folders: record(message.folders), moves: record(message.moves),
+		objects: record(message.objects) };
 };
 
 export function createDataSourceColorPainter(ctx: DataSourceColorContext) {
@@ -325,14 +328,26 @@ export function createDataSourceColorPainter(ctx: DataSourceColorContext) {
 		// A hidden view takes its rows out of the page and puts the same ones back, so a row is kept until it is gone for good.
 		for (const held of rows) { const element = held.deref(); if (element) run(element); else rows.delete(held); }
 	};
-	const paint = (element: HTMLElement, source: string | undefined, shown: boolean) => {
-		const value = shown && source ? dataSourceColorValue(message.colors[source] ?? '') : undefined;
-		if (value) { element.dataset.rbSourceColor = source; element.style.setProperty('--rb-source-color', value); }
+	// `owner` is the data source the color is of, or 'row' for the color of a row below one.
+	const paintColor = (element: HTMLElement, owner: string | undefined, color: string | undefined, shown: boolean) => {
+		const value = shown && owner && color ? dataSourceColorValue(color) : undefined;
+		if (value) { element.dataset.rbSourceColor = owner; element.style.setProperty('--rb-source-color', value); }
 		else if (element.dataset.rbSourceColor !== undefined) { delete element.dataset.rbSourceColor; element.style.removeProperty('--rb-source-color'); }
 	};
+	const paint = (element: HTMLElement, source: string | undefined, shown: boolean) => paintColor(element, source, source ? message.colors[source] ?? '' : undefined, shown);
 	// The data source a tree row belongs to: its own, or the one of the nearest row above it that is a data source.
 	const sourceOfHandle = (handle: string | undefined): string | undefined => {
 		for (let step = 0, at = handle; at && step < 64; step++, at = parents.get(at)) if (message.rows[at]) return message.rows[at];
+		return undefined;
+	};
+	// The color a tree row shows: the one of the nearest row, itself first, that has one of its own, up to its data source
+	// (docs/desktop-04230-row-colors.md).
+	const colorOfHandle = (handle: string | undefined): { owner: string; color: string } | undefined => {
+		for (let step = 0, at = handle; at && step < 64; step++, at = parents.get(at)) {
+			const own = message.objects?.[at];
+			if (own !== undefined) return sourceOfHandle(at) !== undefined ? { owner: 'row', color: own } : undefined;
+			if (message.rows[at]) return { owner: message.rows[at], color: message.colors[message.rows[at]] ?? '' };
+		}
 		return undefined;
 	};
 	const paintFolder = (element: HTMLElement) => {
@@ -340,7 +355,10 @@ export function createDataSourceColorPainter(ctx: DataSourceColorContext) {
 		if (color) { element.dataset.rbFolderColor = ''; element.style.setProperty('--rb-folder-color', color); }
 		else if (element.dataset.rbFolderColor !== undefined) { delete element.dataset.rbFolderColor; element.style.removeProperty('--rb-folder-color'); }
 	};
-	const paintRow = (element: HTMLElement) => { paint(element, sourceOfHandle(element.dataset.rocketbrainItem), on(dataSourceColorSettings.explorer)); paintFolder(element); };
+	const paintRow = (element: HTMLElement) => {
+		const found = colorOfHandle(element.dataset.rocketbrainItem);
+		paintColor(element, found?.owner, found?.color, on(dataSourceColorSettings.explorer)); paintFolder(element);
+	};
 	const paintTab = (element: HTMLElement) => paint(element, message.resources[element.dataset.rocketbrainResource ?? ''], on(dataSourceColorSettings.tabs));
 	const paintToolbar = () => { if (toolbar) paint(toolbar.row, message.resources[toolbar.resource ?? ''], on(dataSourceColorSettings.toolbars)); };
 	return {
@@ -372,6 +390,11 @@ export function createDataSourceColorPainter(ctx: DataSourceColorContext) {
 		},
 		// A data source row or a folder row: the rows with Set Color.
 		isSourceRow(handle: string | undefined): boolean { return Boolean(handle && (message.rows[handle] || message.folders?.[handle])); },
+		// The color a row below a data source has of its own, 'auto' when it has none; undefined for another row.
+		ownColorOfRow(handle: string | undefined): string | undefined {
+			if (!handle || message.rows[handle] || message.folders?.[handle] || sourceOfHandle(parents.get(handle)) === undefined) return undefined;
+			return message.objects?.[handle] ?? 'auto';
+		},
 		// What Move offers on a data source row; undefined for another row.
 		movesOfRow(handle: string | undefined): { up: boolean; down: boolean; inFolder: boolean } | undefined {
 			const flags = handle !== undefined ? message.moves?.[handle] : undefined;

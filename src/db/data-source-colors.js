@@ -57,6 +57,50 @@ function createDataSourceColors(state) {
   };
 }
 
+// Set Color of a row below a data source: a schema, a table and the rows inside them (DataGrip 2026.3; docs/desktop-04230-row-colors.md).
+// A row without a colour of its own (Auto) shows the one of the nearest row above it that has one, up to its data source. Each colour
+// is kept with the rows above its row, so that Apply to Children of one of them can take the colours below it away.
+const ROW_STORAGE_KEY = 'rocketbrain.db.rowColors.v1';
+const MAX_ROWS = 2000, MAX_ABOVE = 64;
+
+function createRowColors(state) {
+  const listeners = new Set();
+  const read = () => {
+    const saved = state.get(ROW_STORAGE_KEY, {});
+    return saved && typeof saved === 'object' && !Array.isArray(saved) ? saved : {};
+  };
+  const entry = value => value && typeof value === 'object' && colorValue(value.color) ? value : undefined;
+  const changed = async next => { await state.update(ROW_STORAGE_KEY, next); for (const listener of listeners) listener(); };
+  return {
+    // The colour a row has of its own, or undefined for Auto.
+    get(id) { return typeof id === 'string' && id ? entry(read()[id])?.color : undefined; },
+    // 'auto' takes the row's own colour away. `above` are the ids of the rows above it, its data source among them.
+    async set(id, color, above) {
+      if (typeof id !== 'string' || !id) throw Error('Choose a row to color.');
+      const saved = read();
+      if (color === 'auto') { if (saved[id] === undefined) return; const { [id]: _, ...rest } = saved; return changed(rest); }
+      const value = colorValue(color);
+      if (!value) throw Error('Choose one of the data source colors.');
+      const rows = Array.isArray(above) ? above.filter(item => typeof item === 'string' && item).slice(0, MAX_ABOVE) : [];
+      const next = { ...saved, [id]: { color: value, above: rows } };
+      if (Object.keys(next).length > MAX_ROWS) throw Error('Too many row colors are saved.');
+      return changed(next);
+    },
+    // Apply to Children: the rows below this one go back to Auto.
+    async clearBelow(id) {
+      const saved = read(), kept = Object.fromEntries(Object.entries(saved).filter(([, value]) => !entry(value)?.above.includes(id)));
+      if (Object.keys(kept).length !== Object.keys(saved).length) await changed(kept);
+    },
+    // The rows with a colour of their own, by the handle Code OSS gives a row with an id.
+    shown() {
+      const out = {};
+      for (const [id, value] of Object.entries(read())) { const color = entry(value)?.color; if (color) out[`1/${id}`] = color; }
+      return out;
+    },
+    onDidChange(listener) { listeners.add(listener); return { dispose: () => listeners.delete(listener) }; },
+  };
+}
+
 // The handles Code OSS gives the rows a tree returns (extHostTreeViews.ts of the pinned Code OSS): '1/<id>' for a row with an id,
 // else the parent's handle, '/', a counter among rows of the same label, ':' and the label ('/' in it doubled once).
 function rowHandles(rows, parentHandle = '0') {
@@ -72,4 +116,4 @@ function rowHandles(rows, parentHandle = '0') {
   return handles;
 }
 
-module.exports = { COLORS, STORAGE_KEY, colorValue, createDataSourceColors, rowHandles };
+module.exports = { COLORS, STORAGE_KEY, ROW_STORAGE_KEY, colorValue, createDataSourceColors, createRowColors, rowHandles };

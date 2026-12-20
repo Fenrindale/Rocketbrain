@@ -19,7 +19,7 @@ const { createSqliteDialogAdapter } = require('./sqlite-dialog-adapter');
 const { createDemoSqliteSource } = require('./demo-sqlite-source');
 const { createDuckDbDialogAdapter } = require('./duckdb-dialog-adapter');
 const { defaults: viewDefaults } = require('./explorer-view-options');
-const { createDataSourceColors, rowHandles } = require('./data-source-colors');
+const { createDataSourceColors, createRowColors, rowHandles } = require('./data-source-colors');
 const { createDuckDbProfileTree } = require('./duckdb-profile-tree');
 const { createSqlServerProfileTree, createOracleProfileTree, createH2ProfileTree, createHSQLDBProfileTree, createDerbyProfileTree, createCockroachProfileTree, createFirebirdProfileTree, createClickHouseProfileTree } = require('./engine-trees');
 const { duckDbObjectTableRequest } = require('./duckdb-object-data');
@@ -1299,7 +1299,7 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
   });
   // Set Color of a data source row: the colour of the data source, its rows below it, its consoles' tabs and their toolbar (DataGrip
   // 2026.3, _local/qa-0351/observed.md; docs/desktop-03510-data-source-colors.md). The workbench paints them from what is sent here.
-  const colors = createDataSourceColors(context.workspaceState);
+  const colors = createDataSourceColors(context.workspaceState), rowColors = createRowColors(context.workspaceState);
   const folderKey = path => `folder:${path}`;
   const sourceRow = item => item && !item.parent?.profileId && /^(?:[a-z]+-)*profile$/u.test(item.kind ?? '') && typeof item.profileId === 'string';
   let colorTimer, colorsSent = '';
@@ -1330,28 +1330,50 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
      const uri = tab.input?.uri, source = uri && database.consoleSourceOf?.(uri);
      if (source) { resources[uri.toString()] = source.toLowerCase(); sources.push({ id: source, legacy: legacy.get(source) }); }
     }
-    const message = { colors: colors.shown(sources), rows, resources, folders, moves }, text = JSON.stringify(message);
+    const message = { colors: colors.shown(sources), rows, resources, folders, moves, objects: rowColors.shown() }, text = JSON.stringify(message);
     if (text === colorsSent) return;
     colorsSent = text;
     void Promise.resolve(vscode.commands.executeCommand('rocketbrain.desktop.dataSourceColors', message)).catch(() => { colorsSent = ''; });
    }, 50);
   };
-  subscriptions.push(colors.onDidChange(publishColors), { dispose: () => clearTimeout(colorTimer) });
+  subscriptions.push(colors.onDidChange(publishColors), rowColors.onDidChange(publishColors), { dispose: () => clearTimeout(colorTimer) });
   if (database.onDidChangeDatabaseExplorer) subscriptions.push(database.onDidChangeDatabaseExplorer(publishColors));
   if (vscode.window.tabGroups?.onDidChangeTabs) subscriptions.push(vscode.window.tabGroups.onDidChangeTabs(publishColors));
   publishColors();
-  // The row Set Color colors: a data source, or a folder of data sources, whose colour is kept under 'folder:<path>'.
+  // The row Set Color colors: a data source, a folder of data sources, whose colour is kept under 'folder:<path>', or a row below a
+  // data source, whose colour is kept with the ids of the rows above it (docs/desktop-04230-row-colors.md).
+  const rowsAbove = item => { const ids = []; for (let at = item?.parent, step = 0; at && step < 64; at = at.parent, step++) if (typeof at.id === 'string' && at.id) ids.push(at.id); return ids; };
+  const belowSource = item => { for (let at = item?.parent, step = 0; at && step < 64; at = at.parent, step++) if (sourceRow(at)) return true; return false; };
+  const objectRow = item => item && !sourceRow(item) && typeof item.id === 'string' && item.id && belowSource(item);
   const colorTarget = item => {
    const focused = item?.kind ? item : database.selectedDatabaseExplorerItem?.();
    if (focused?.kind === 'source-folder' && typeof focused.folderPath === 'string' && focused.folderPath) return { key: folderKey(focused.folderPath), target: { kind: 'source-folder', folderPath: focused.folderPath } };
+   // Set Custom Hue gives back the row it was opened for.
+   if (focused?.kind === 'row' && typeof focused.id === 'string' && focused.id) return { row: { id: focused.id, above: Array.isArray(focused.above) ? focused.above : [] } };
+   if (objectRow(focused)) return { row: { id: focused.id, above: rowsAbove(focused) } };
    if (!sourceRow(focused)) throw Error('Choose a data source to color.');
    return { key: focused.profileId, target: { kind: 'profile', profileId: focused.profileId }, legacy: manager.list().find(row => row.id === focused.profileId)?.profile?.color };
   };
   // A row of Set Color gives its colour first and the row it was chosen on after it.
-  command('rocketbrain.connections.setColor', async (color, item) => { await colors.set(colorTarget(item).key, color); });
+  command('rocketbrain.connections.setColor', async (color, item) => {
+   const target = colorTarget(item);
+   if (target.row) await rowColors.set(target.row.id, color, target.row.above); else await colors.set(target.key, color);
+  });
+  // Apply to Children of a data source or a row below one: the rows below it go back to Auto, as in DataGrip.
+  command('rocketbrain.connections.applyColorToChildren', async item => {
+   const focused = item?.kind ? item : database.selectedDatabaseExplorerItem?.();
+   if (!(sourceRow(focused) || objectRow(focused)) || typeof focused.id !== 'string' || !focused.id) throw Error('Choose a data source or a row below one.');
+   await rowColors.clearBelow(focused.id);
+  });
   // Custom opens "Set Custom Hue" at the hue the row has, or at 0; the window colors it with the hue chosen there.
   command('rocketbrain.connections.customColor', async item => {
-   const { key, target, legacy } = colorTarget(item), current = colors.get(key, legacy);
+   const chosen = colorTarget(item);
+   if (chosen.row) {
+    const hue = /^hue:(\d{1,3})$/u.exec(rowColors.get(chosen.row.id) ?? '')?.[1];
+    await vscode.commands.executeCommand('rocketbrain.desktop.customHueDialog', { source: chosen.row.id, target: { kind: 'row', ...chosen.row }, hue: hue ? Number(hue) : 0 });
+    return;
+   }
+   const { key, target, legacy } = chosen, current = colors.get(key, legacy);
    const hue = /^hue:(\d{1,3})$/u.exec(current)?.[1];
    await vscode.commands.executeCommand('rocketbrain.desktop.customHueDialog', { source: key, target, hue: hue ? Number(hue) : 0 });
   });

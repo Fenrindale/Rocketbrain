@@ -21,6 +21,14 @@ const sub = (t: string, s: MainMenuSpecRow[]): MainMenuSpecRow => ({ t, s });
 const counted = (one: string, several: string, k: string | undefined, c: string): MainMenuSpecRow[] => [[one, ' == false'], [several, '']].map(([t, e]) => ({ t, ...(k ? { k } : {}), c: `rocketbrain.db.tree.${c}`, w: `rocketbrain.databaseTreeSeveral${e}` as const }));
 const free = '!(viewItem =~ /\\.fixed/)', own = '!(viewItem =~ /\\.other/)', change = `${free} && ${own}`, told = '!(viewItem =~ /\\.tree\\.jdbc/)';
 
+// The colors of Set Color on a data source, a folder of them and the rows below a data source.
+const colorRows: MainMenuSpecRow[] = [...['none', 'blue', 'teal', 'green', 'yellow', 'orange', 'red', 'purple', 'gray'].map((color): MainMenuSpecRow =>
+	({ t: color === 'none' ? 'No Color' : color[0].toUpperCase() + color.slice(1), c: 'rocketbrain.connections.setColor', a: color })),
+	{ t: 'Custom', c: 'rocketbrain.connections.customColor' }];
+const settingsRow: MainMenuSpecRow = { t: 'Settings…', c: 'rocketbrain.desktop.settingsDialog', a: { page: 'database-explorer' } };
+// A row below a data source: the colors, then Share through VCS (off) and Apply to Children, which takes the colors below it away.
+const rowColors: MainMenuSpecRow[] = [...colorRows, '-', { t: 'Share through VCS' }, { t: 'Apply to Children', c: 'rocketbrain.connections.applyColorToChildren' }, '-', settingsRow];
+
 function rowsOf(family: TreeFamily, place: TreePlace, sources: readonly MainMenuSpecRow[]): MainMenuSpecRow[] {
 	const mysql = family === 'mysql', folder = folders.has(place), part = parts.has(place), inTable = part || partFolders.has(place) || place === 'table';
 	const data = place === 'table' || place === 'view', object = data || place === 'routine', only = (command: string) => mysql ? command : undefined;
@@ -36,7 +44,8 @@ function rowsOf(family: TreeFamily, place: TreePlace, sources: readonly MainMenu
 
 	const name = { schema: 'Schema', table: 'Table', view: 'View', views: 'View', column: 'Column', key: 'Key', keys: 'Key', foreignKey: 'Foreign Key', index: 'Index', check: 'Check', checks: 'Check', trigger: 'Trigger', triggers: 'Trigger' }[place as string];
 	const modifies = mysql ? name : data || place === 'column' || place === 'index' ? name : undefined;
-	const colors = sub('Set Color', [row('Auto (Current)'), '-', ...['No Color', 'Blue', 'Teal', 'Green', 'Yellow', 'Orange', 'Red', 'Purple', 'Gray', 'Custom'].map(color => row(color)), '-', row('Share through VCS'), row('Apply to Children'), '-', row('Settings…')]);
+	// Set Color of a row colors it and the rows below it; Auto gives it the color of the row above it again (docs/desktop-04230-row-colors.md).
+	const colors = sub('Set Color', [{ t: 'Auto (Current)', c: 'rocketbrain.connections.setColor', a: 'auto' }, '-', ...rowColors]);
 
 	// What a driver of another engine cannot tell or do stays off there.
 	const renamed = object || place === 'column' || (mysql ? part : place === 'index' || place === 'trigger') ? 'rename' : undefined;
@@ -82,12 +91,10 @@ function rowsOf(family: TreeFamily, place: TreePlace, sources: readonly MainMenu
 /** The recorded menus of both families. `sources` are the rows of New about data sources, which the menu of a data source has too. */
 // The row of a folder of data sources (DataGrip 2026.3, _local/qa-0351/observed.md, "Folder row rbq"). New holds the data source rows of
 // a data source row, Folder and Driver; Set Color has the rows of a data source, with Apply to Children on in the original (off here).
-const colorRows: MainMenuSpecRow[] = [...['none', 'blue', 'teal', 'green', 'yellow', 'orange', 'red', 'purple', 'gray'].map((color): MainMenuSpecRow =>
-	({ t: color === 'none' ? 'No Color' : color[0].toUpperCase() + color.slice(1), c: 'rocketbrain.connections.setColor', a: color })),
-	{ t: 'Custom', c: 'rocketbrain.connections.customColor' }, '-', { t: 'Share through VCS' }, { t: 'Apply to Children' }, '-', { t: 'Settings…', c: 'rocketbrain.desktop.settingsDialog', a: { page: 'database-explorer' } }];
+const folderColorRows: MainMenuSpecRow[] = [...colorRows, '-', { t: 'Share through VCS' }, { t: 'Apply to Children' }, '-', settingsRow];
 const folderRows = (sources: readonly MainMenuSpecRow[]): MainMenuSpecRow[] => [
 	sub('New', [...sources, '-', { t: 'Folder', c: 'rocketbrain.connections.newFolder' }, { t: 'Driver', c: 'rocketbrain.desktop.newDriver' }]), { t: 'Copy/Paste' }, '-',
-	{ t: 'Rename…', k: 'Shift+F6', c: 'rocketbrain.connections.renameFolder' }, sub('Set Color', colorRows), '-',
+	{ t: 'Rename…', k: 'Shift+F6', c: 'rocketbrain.connections.renameFolder' }, sub('Set Color', folderColorRows), '-',
 	{ t: 'Quick Documentation', k: 'Ctrl+Q' }, { t: 'Compare Schema Structure', k: 'Ctrl+D' }, '-', { t: 'Drop…', k: 'Delete' }];
 export function databaseTreeMenus(sources: readonly MainMenuSpecRow[]): ContextMenuSpec[] {
 	return [...(['mysql', 'sqlite'] as const).flatMap(family => treePlaces.filter(place => family === 'mysql' || !/^routine/u.test(place)).map((place): ContextMenuSpec => ({

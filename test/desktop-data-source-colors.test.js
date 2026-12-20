@@ -9,7 +9,7 @@ const path = require('node:path');
 const test = require('node:test');
 const { createWorkbench } = require('./support/desktop-workbench-harness.js');
 const { browserRuntime } = require('./helpers/browser-runtime');
-const { COLORS, STORAGE_KEY, colorValue, createDataSourceColors, rowHandles } = require('../src/db/data-source-colors.js');
+const { COLORS, STORAGE_KEY, ROW_STORAGE_KEY, colorValue, createDataSourceColors, createRowColors, rowHandles } = require('../src/db/data-source-colors.js');
 
 const runtime = browserRuntime();
 
@@ -74,7 +74,8 @@ test('Set Color rows run the color of the row\'s data source and mark the one it
   assert.deepEqual(ran.map(([id, color]) => [id, color]), ['none', ...COLORS].map(color => ['rocketbrain.connections.setColor', color]));
   assert.deepEqual(ran[1][2], { kind: 'sqlite-profile' }, 'the row the menu was opened on comes after the color');
   const disabled = item => item.command.precondition?.evaluate({ getValue: () => undefined }) === false;
-  assert.deepEqual(setColor().slice(9).map(disabled), [false, true, true, false]);
+  // Custom, Share through VCS (off), Apply to Children (on since 0.423.0), Settings….
+  assert.deepEqual(setColor().slice(9).map(disabled), [false, true, false, false]);
   // Custom runs the command of the extension with the row the menu was opened on, which opens Set Custom Hue.
   assert.equal(setColor()[9].command.id, 'rocketbrain.connections.customColor');
   assert.deepEqual(setColor().at(-1).command.id.startsWith('rocketbrain.mainMenu.invoke.rocketbrain.desktop.settingsDialog.'), true);
@@ -237,5 +238,140 @@ test('Set Color and Custom of the extension color the row\'s data source, and Cu
     await vscode.commands.executeCommand('rocketbrain.connections.setColor', 'hue:40', folder);
     await vscode.commands.executeCommand('rocketbrain.connections.customColor', folder);
     assert.deepEqual(asked.at(-1), { source: 'folder:Work/Reports', target: folder, hue: 40 });
+  } finally { await api.dispose(); }
+});
+
+// Set Color of the rows below a data source (DataGrip 2026.3, observed 2026-12-20; docs/desktop-04230-row-colors.md).
+test('a row below a data source keeps a color of its own with the rows above it, and Apply to Children takes the colors below a row away', async () => {
+  const saved = new Map(), state = { get: (key, fallback) => saved.has(key) ? saved.get(key) : fallback, update: async (key, value) => { saved.set(key, value); } };
+  const rows = createRowColors(state);
+  let changes = 0; rows.onDidChange(() => { changes++; });
+  const source = 'sqlite-profile:S1', schema = `${source}/schema:main`, table = `${schema}/table:people`;
+  await rows.set(schema, 'teal', [source]);
+  await rows.set(table, 'orange', [schema, source]);
+  assert.deepEqual([rows.get(schema), rows.get(table), rows.get(source)], ['teal', 'orange', undefined]);
+  assert.deepEqual(rows.shown(), { [`1/${schema}`]: 'teal', [`1/${table}`]: 'orange' });
+  assert.deepEqual(saved.get(ROW_STORAGE_KEY)[table], { color: 'orange', above: [schema, source] });
+  await assert.rejects(rows.set(table, 'pink', []), /colors/u);
+  await assert.rejects(rows.set('', 'blue', []), /row/u);
+  // Apply to Children of the schema: the table goes back to Auto, the schema keeps its own color.
+  await rows.clearBelow(schema);
+  assert.deepEqual(rows.shown(), { [`1/${schema}`]: 'teal' });
+  await rows.set(schema, 'auto');
+  assert.deepEqual([rows.get(schema), rows.shown()], [undefined, {}]);
+  await rows.set(schema, 'none', [source]);
+  assert.deepEqual(rows.shown(), { [`1/${schema}`]: 'none' }, 'No Color is a color of its own');
+  assert.equal(changes, 5);
+  await rows.clearBelow('elsewhere');
+  assert.equal(changes, 5, 'nothing below the row: nothing changes');
+});
+
+test('a row below a data source shows its own color, the rows below it take it, and Auto shows the one above again', () => {
+  const { workbench, send, element } = setup();
+  const hook = workbench.drawn;
+  const source = element({ rocketbrainItem: '1/sqlite-profile:S1', rocketbrainView: 'rocketbrain.databases', rocketbrainParent: '' });
+  const schema = element({ rocketbrainItem: '1/sqlite-profile:S1/schema:main', rocketbrainView: 'rocketbrain.databases', rocketbrainParent: '1/sqlite-profile:S1' });
+  const folder = element({ rocketbrainItem: '1/sqlite-profile:S1/schema:main/tables', rocketbrainView: 'rocketbrain.databases', rocketbrainParent: '1/sqlite-profile:S1/schema:main' });
+  const table = element({ rocketbrainItem: '1/sqlite-profile:S1/schema:main/tables/table:people', rocketbrainView: 'rocketbrain.databases', rocketbrainParent: '1/sqlite-profile:S1/schema:main/tables' });
+  const sibling = element({ rocketbrainItem: '1/sqlite-profile:S1/server', rocketbrainView: 'rocketbrain.databases', rocketbrainParent: '1/sqlite-profile:S1' });
+  for (const drawn of [source, schema, folder, table, sibling]) hook(drawn);
+  const painted = () => [source, schema, folder, table, sibling].map(drawn => drawn.style['--rb-source-color'] ?? null);
+  const blue = 'var(--rb-source-color-blue)', teal = 'var(--rb-source-color-teal)', orange = 'var(--rb-source-color-orange)';
+  const base = { colors: { s1: 'blue' }, rows: { '1/sqlite-profile:S1': 's1' }, resources: {} };
+  send(base);
+  assert.deepEqual(painted(), [blue, blue, blue, blue, blue]);
+  send({ ...base, objects: { '1/sqlite-profile:S1/schema:main': 'teal' } });
+  assert.deepEqual(painted(), [blue, teal, teal, teal, blue], 'the schema and the rows below it, not its siblings');
+  assert.equal(table.dataset.rbSourceColor, 'row');
+  send({ ...base, objects: { '1/sqlite-profile:S1/schema:main': 'teal', '1/sqlite-profile:S1/schema:main/tables/table:people': 'orange' } });
+  assert.deepEqual(painted(), [blue, teal, teal, orange, blue]);
+  send({ ...base, objects: { '1/sqlite-profile:S1/schema:main': 'none' } });
+  assert.deepEqual(painted(), [blue, null, null, null, blue], 'No Color on a schema: no band there and below');
+  // Without a data source color the schema still shows its own.
+  send({ colors: {}, rows: { '1/sqlite-profile:S1': 's1' }, resources: {}, objects: { '1/sqlite-profile:S1/schema:main': 'teal' } });
+  assert.deepEqual(painted(), [null, teal, teal, teal, null]);
+  send({ ...base, objects: {} });
+  assert.deepEqual(painted(), [blue, blue, blue, blue, blue], 'Auto: the color of the data source again');
+  // A row that is not below a data source takes no color from the list.
+  const lone = element({ rocketbrainItem: '1/lone', rocketbrainView: 'rocketbrain.databases', rocketbrainParent: '' });
+  hook(lone);
+  send({ ...base, objects: { '1/lone': 'red' } });
+  assert.equal(lone.style['--rb-source-color'] ?? null, null);
+  workbench.dispose?.();
+});
+
+test('Set Color of a row below a data source runs its colors, Auto and Apply to Children, and marks the color the row has', () => {
+  const { workbench, send, element } = setup();
+  const registry = workbench.menuRegistry;
+  const values = { view: 'rocketbrain.databases', viewItem: 'rocketbrain.tree.sqlite.schema' };
+  const shown = id => registry.getMenuItems(id)
+    .filter(item => !item.when || item.when.evaluate({ getValue: key => key in values ? values[key] : workbench.contextValue(key) }))
+    .sort((a, b) => String(a.group ?? '').localeCompare(String(b.group ?? '')) || (a.order ?? 0) - (b.order ?? 0));
+  const title = item => item.command?.title ?? (typeof item.title === 'string' ? item.title : item.title?.value);
+  const setColor = () => shown(shown('view-item-context').find(item => title(item) === 'Set Color').submenu);
+  const disabled = item => item.command.precondition?.evaluate({ getValue: () => undefined }) === false;
+  assert.deepEqual(setColor().map(item => `${title(item)}${disabled(item) ? ' (off)' : ''}`),
+    ['Auto', 'No Color', 'Blue', 'Teal', 'Green', 'Yellow', 'Orange', 'Red', 'Purple', 'Gray', 'Custom', 'Share through VCS (off)', 'Apply to Children', 'Settings…']);
+  const ran = [], node = { kind: 'source-schema', id: 'sqlite-profile:S1/schema:main' };
+  for (const row of setColor().slice(0, 2)) workbench.commandRegistry.getCommand(row.command.id).handler({ get: () => ({ executeCommand: (...args) => ran.push(args) }) }, node);
+  assert.deepEqual(ran, [['rocketbrain.connections.setColor', 'auto', node], ['rocketbrain.connections.setColor', 'none', node]]);
+  assert.equal(setColor()[10].command.id, 'rocketbrain.connections.customColor');
+  assert.equal(setColor()[12].command.id, 'rocketbrain.connections.applyColorToChildren');
+  // The row the tree has the focus on: Auto while it has no color of its own, else its color.
+  const hook = workbench.drawn;
+  hook(element({ rocketbrainItem: '1/sqlite-profile:S1', rocketbrainView: 'rocketbrain.databases', rocketbrainParent: '' }));
+  hook(element({ rocketbrainItem: '1/sqlite-profile:S1/schema:main', rocketbrainView: 'rocketbrain.databases', rocketbrainParent: '1/sqlite-profile:S1' }));
+  const focus = handle => { for (const listener of workbench.databaseTree.focusListeners) listener({ focus: { handle }, selection: [] }); };
+  send({ colors: { s1: 'blue' }, rows: { '1/sqlite-profile:S1': 's1' }, resources: {} });
+  focus('1/sqlite-profile:S1/schema:main');
+  assert.deepEqual(setColor().slice(0, 4).map(title), ['Auto (Current)', 'No Color', 'Blue', 'Teal']);
+  send({ colors: { s1: 'blue' }, rows: { '1/sqlite-profile:S1': 's1' }, resources: {}, objects: { '1/sqlite-profile:S1/schema:main': 'teal' } });
+  assert.deepEqual(setColor().slice(0, 4).map(title), ['Auto', 'No Color', 'Blue', 'Teal (Current)']);
+  // The data source row marks its own color, and its Apply to Children is on too.
+  values.viewItem = 'rocketbrain.sqliteProfileActive';
+  focus('1/sqlite-profile:S1');
+  assert.deepEqual(setColor().slice(0, 3).map(title), ['No Color', 'Blue (Current)', 'Teal']);
+  const apply = setColor().find(item => title(item) === 'Apply to Children');
+  assert.equal(apply.command.id, 'rocketbrain.connections.applyColorToChildren'); assert.equal(disabled(apply), false);
+  workbench.dispose?.();
+});
+
+test('Set Color, Custom and Apply to Children of the extension on a row below a data source', async () => {
+  const { registerConnectionProfiles } = require('../src/db/connection-profiles-vscode');
+  const disposed = { dispose() {} }, id = '11111111-1111-4111-8111-111111111111';
+  const state = new Map(), commands = new Map(), asked = [];
+  const vscode = { workspace: { isTrusted: true }, ViewColumn: { Active: 1 }, EventEmitter: class { event = () => disposed; fire() {} dispose() {} }, TreeItemCollapsibleState: { None: 0, Collapsed: 1 },
+    commands: { registerCommand(command, action) { commands.set(command, action); return disposed; },
+      executeCommand(command, ...args) {
+        if (command === 'rocketbrain.desktop.customHueDialog') { asked.push(args[0]); return undefined; }
+        return command === 'setContext' ? undefined : commands.get(command)?.(...args);
+      } },
+    window: { createTreeView: () => ({ onDidChangeActiveItem: () => disposed, onDidChangeVisibility: () => disposed, dispose() {} }), showErrorMessage: message => { throw Error(message); } } };
+  const context = { subscriptions: [], workspaceState: { get: (key, fallback) => state.get(key) ?? fallback, async update(key, value) { state.set(key, structuredClone(value)); } }, secrets: { async get() {}, async store() {}, async delete() {} }, globalState: { get: (key, fallback) => fallback, async update() {} } };
+  const database = { connectMysql() {}, disconnectMysql() {}, activeConnectionProfile: () => null, onDidChangeDatabase: () => disposed, selectedDatabaseExplorerItem: () => undefined };
+  const api = registerConnectionProfiles(context, vscode, { database, desktop: true, getMode: () => 'datagrip' });
+  try {
+    const source = { kind: 'sqlite-profile', id: `sqlite-profile:${id}`, profileId: id };
+    const schema = { kind: 'source-schema', id: `sqlite-profile:${id}/schema:main`, parent: source };
+    const table = { kind: 'source-object', id: `sqlite-profile:${id}/schema:main/table:people`, parent: { kind: 'source-folder', id: `sqlite-profile:${id}/schema:main/tables`, parent: schema } };
+    await vscode.commands.executeCommand('rocketbrain.connections.setColor', 'teal', schema);
+    await vscode.commands.executeCommand('rocketbrain.connections.setColor', 'orange', table);
+    assert.deepEqual(state.get(ROW_STORAGE_KEY), {
+      [schema.id]: { color: 'teal', above: [source.id] },
+      [table.id]: { color: 'orange', above: [`sqlite-profile:${id}/schema:main/tables`, schema.id, source.id] } });
+    assert.equal(state.get(STORAGE_KEY), undefined, 'the data source keeps its own color');
+    // Custom opens at the hue of the row and gives back the row with the rows above it.
+    await vscode.commands.executeCommand('rocketbrain.connections.setColor', 'hue:30', table);
+    await vscode.commands.executeCommand('rocketbrain.connections.customColor', table);
+    const target = { kind: 'row', id: table.id, above: state.get(ROW_STORAGE_KEY)[table.id].above };
+    assert.deepEqual(asked.at(-1), { source: table.id, target, hue: 30 });
+    await vscode.commands.executeCommand('rocketbrain.connections.setColor', 'hue:90', target);
+    assert.equal(state.get(ROW_STORAGE_KEY)[table.id].color, 'hue:90');
+    // Apply to Children of the data source: every row below it goes back to Auto.
+    await vscode.commands.executeCommand('rocketbrain.connections.applyColorToChildren', source);
+    assert.deepEqual(state.get(ROW_STORAGE_KEY), {});
+    await vscode.commands.executeCommand('rocketbrain.connections.setColor', 'auto', schema);
+    await assert.rejects(Promise.resolve().then(() => vscode.commands.executeCommand('rocketbrain.connections.setColor', 'auto', source)), /colors/u, 'a data source has no Auto');
+    await assert.rejects(Promise.resolve().then(() => vscode.commands.executeCommand('rocketbrain.connections.applyColorToChildren', { kind: 'group', id: 'g' })), /data source/u);
   } finally { await api.dispose(); }
 });
