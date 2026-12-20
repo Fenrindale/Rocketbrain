@@ -32,4 +32,12 @@ Project 창, Database Explorer 같은 도구 창 트리에서 Numpad *(Fully Exp
 
 ## 설치본 결과
 
-설치본 확인 전.
+Windows 설치본 0.435.0(커밋 816b1c4f)을 프로필 s160으로 띄워 IntelliJ IDEA 모드 Project 창과 DataGrip 모드 Database Explorer에서 Numpad *를, DataGrip 모드에서 0.434.0 설치본에서 고친 Ctrl+Alt+.을 눌러 보았다.
+
+- IntelliJ IDEA 모드 Project 창(qa-0404/ps): 이번에 한 번도 열지 않은 src 폴더를 고르고 Numpad *를 누르자 src만 열리고 그 밑 demo는 닫힌 채였다. 한 번 더 누르자 demo가 열려 Calc.java부터 Shape.java까지 여섯 줄이 보였다.
+- test와 그 밑 demo를 한 번씩 열어 두었다가 demo, test 순으로 닫고 test에서 Numpad *를 누르자, test와 demo가 한 번에 열려 CalcTest.java와 LabelTest.java가 보였다. 원본 ps-observe에서 본 것과 같다.
+- 키 순서를 잘못 맞춰 맨 위 ps에서 Numpad *가 눌렸을 때, 그 밑에서 읽어 둔 줄들이 열렸지만 전에 열어 본 src ▸ demo는 닫힌 채였다. 그 사이 트리가 폴더를 다시 읽었는지는 확인하지 못했다. 같은 때 test ▸ demo에서 오른쪽 화살표가 한 번 그 줄을 열지 않았는데, 뒤에 같은 줄과 한 번도 열지 않은 .idea ▸ libraries에서는 오른쪽 화살표가 열어 다시 일으키지 못했다.
+- DataGrip 모드 Database Explorer(qa-0403/dg): 닫힌 local.sqlite에서 Numpad *를 누르자 local.sqlite가 열리고 main, Server Objects, Query Files는 닫힌 채였다. 두 번째에 그 셋이 열리고 tables, collations, modules, routines는 닫힌 채였고, 세 번째에 그 넷도 열렸다. 원본 DataGrip의 Server Objects처럼 한 번에 한 단계씩 열렸다. 본 뒤 local.sqlite를 닫았다.
+- 0.434.0 설치본에서 고친 것: DataGrip 모드 cte.sql에서 Ctrl+Alt+.을 누르자 캐럿 위에 "This file has no custom folding regions."가 떴다. 저장하지 않은 SQL 파일에 `--region Doors`와 `--endregion`을 두고 누르자 Go to Custom Folding 목록(167×74)이 떴고, Enter로 고르자 캐럿이 1행으로 갔다. 그 파일은 저장하지 않고 닫았다.
+- 주 메뉴 세기는 IntelliJ IDEA 425/102, DataGrip 255/64다(합계 676, 0.434.0과 같다). 원본에서 켜져 있고 우리 것이 꺼진 줄은 IntelliJ IDEA 36개, DataGrip 27개다.
+- 주 메뉴의 켜진 행은 Java 425개(꺼짐 102), Database 255개(꺼짐 64)다. 두 모드를 합친 켜진 행은 676개로, 원본 메뉴 행 841개의 80.4%다.
