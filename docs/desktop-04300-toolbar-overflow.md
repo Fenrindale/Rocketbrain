@@ -39,4 +39,12 @@ DataGrip 2026.3의 격리 프로젝트 grid-observe에서 2026-12-20에 보았�
 
 ## 설치본 결과
 
-설치본 확인 전.
+Windows 설치본 0.430.0(커밋 508e3aa9)을 프로필 s160으로 띄워 DataGrip 모드에서 좁은 SQL 툴바의 ">"와 0.429.0에서 고친 Change SQL Dialect 목록을 확인했다.
+
+- DataGrip 모드(qa-0403/dg): 편집기를 세 그룹으로 나눠 console [local.sqlite]의 툴바를 318 너비로 줄였다. 왼쪽 부분에 Execute, Explain, 구분선, Browse Query History, View Parameters, Query Execution Settings가 남고 그 끝에 ">"가 보였다. 나머지 단추는 숨었고, 오른쪽의 <schema>는 그대로였다.
+- ">"를 누르자 471×30 줄이 툴바 아래에 열렸다. Execute, Explain, 구분선, Browse Query History, View Parameters, Query Execution Settings, 구분선, In-Editor Results, 구분선, Tx: Auto, 구분선, Cancel(꺼짐), 구분선, Playground, AI(꺼짐) 순으로, 원본 창(407×34)과 순서가 같다. 줄이 창 오른쪽 끝을 넘지 않게 툴바 왼쪽 끝보다 왼쪽으로 밀려 열렸다. 줄 안의 단추는 누르지 않았다.
+- Escape로 줄이 닫히고 단추가 툴바로 돌아왔다. 그룹을 합쳐 툴바가 950 너비가 되자 단추가 모두 보이고 ">"는 숨었다.
+- 0.429.0에서 고친 Change SQL Dialect: cte.sql 편집기 메뉴의 Change Dialect (Generic SQL) to…가 연 목록은 맨 위에 MySQL이 골라진 채 있고 그 아래 구분선, Amazon DynamoDB 순이었다. notes.sql이 MySQL이기 때문이다. 목록은 캐럿 아래 305×353이었다(원본 305×340). 줄 부분에 306을 주니 제목과 여백 47이 더해져 원본보다 13 높다. 0.429.0 수정 때 제목 부분을 34로 잡은 것이 틀렸다. Escape로 닫았다.
+- 같은 이유로 Files 창 메뉴의 Change SQL Dialect 목록은 251×353(제목 39, 줄 부분 306, 아래 여백 8), cte.sql 툴바의 방언 단추가 연 제목 없는 목록은 160×348(줄 부분 340, 아래 여백 8)이었다. 원본은 각각 251×340, 160×340이었다. 세 목록 모두 0.431.0에서 고친다.
+- 주 메뉴 세기는 IntelliJ IDEA 424/102, DataGrip 255/64다(합계 675). 원본에서 켜져 있고 우리 것이 꺼진 줄은 IntelliJ IDEA 36개, DataGrip 27개다. Window ▸ Active Tool Window의 Close Active Tab과 Hide Bottom Tool Windows는 아래 도구 창이 없는 상태라 꺼진 줄로 세어졌다.
+- 주 메뉴의 켜진 행은 Java 424개(꺼짐 102), Database 255개(꺼짐 64)다. 두 모드를 합친 켜진 행은 675개로, 원본 메뉴 행 841개의 80.3%다.
