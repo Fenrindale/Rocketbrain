@@ -120,7 +120,8 @@ test('SQLite F4 consoles never execute on another selected or reopened owned fil
   await second.dispatch({ action: 'cancel' });
   const bad = createDataSourceDialogSession(manager, { sqliteAdapter: adapter });
   await bad.dispatch({ action: 'add', provider: 'SQLite' });
-  await bad.dispatch({ action: 'edit', values: { name: 'Missing', file: file('missing') } });
+  // A file that is not there yet is made, empty (0.413.0); one in a folder that is not there cannot be.
+  await bad.dispatch({ action: 'edit', values: { name: 'Missing', file: path.join(folder, 'gone', 'missing.sqlite') } });
   assert.equal((await bad.dispatch({ action: 'test' })).selected.test.ok, false);
   await bad.dispatch({ action: 'cancel' });
   assert.equal(adapter.list().length, 2);
