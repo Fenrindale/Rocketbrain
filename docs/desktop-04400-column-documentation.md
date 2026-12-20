@@ -38,4 +38,9 @@ DataGrip 모드 Database Explorer에서 SQLite 테이블의 열 행을 고르고
 
 ## 설치본 결과
 
-설치본 확인 전.
+Windows 설치본 0.440.0(커밋 9ac48761)을 프로필 s160으로 띄워 DataGrip 모드에서 SQLite 열의 Quick Documentation과, 0.439.0 설치본에서 고친 창 다시 띄우기와 링크의 포커스를 확인했다.
+
+- DataGrip 모드(qa-0403/dg): local.sqlite ▸ main ▸ tables ▸ lamp ▸ columns의 id와 room에서 Ctrl+Q를 누르자 0.2초 안에 창이 행 바로 아래(79,235와 79,257)에 300×209로 떴다. Data Source: local.sqlite, Schema: main, Table: lamp, Column 줄 다음 코드 상자에 id는 alter table lamp와 add id integer;, room은 add room text;가 있었다. 기본 키인 id에 primary key가 붙지 않은 것은 원본에서 본 대로다.
+- 0.439.0 설치본에서 고친 것: local.sqlite에서 Ctrl+Q로 띄운 창을 Escape로 닫고 같은 행의 메뉴에서 Quick Documentation을 누르자 창이 다시 떴고, Documentation 도구 창은 열리지 않았다. 다시 닫고 Ctrl+Q를 눌러도 창이 떴다.
+- lamp 테이블 창에서 Show table preview와 click to count(*)를 누르는 동안 포커스는 트리에 있었다. Escape로 닫은 뒤 아래 화살표를 누르자 트리에서 다음 행(columns)으로 옮겨 갔다.
+- 주 메뉴의 켜진 행은 Java 425개(꺼짐 102), Database 256개(꺼짐 64)다. 두 모드를 합친 켜진 행은 677개로, 원본 메뉴 행 841개의 80.5%다.
