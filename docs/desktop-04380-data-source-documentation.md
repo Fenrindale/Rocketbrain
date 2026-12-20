@@ -39,4 +39,11 @@ DataGrip 모드 Database Explorer에서 SQLite 데이터 소스 행을 고르고
 
 ## 설치본 결과
 
-설치본 확인 전.
+Windows 설치본 0.438.0(커밋 a3b0bbca)을 프로필 s160으로 띄워 DataGrip 모드에서 SQLite 데이터 소스의 Quick Documentation을 확인했다.
+
+- DataGrip 모드(qa-0403/dg): Database Explorer에서 local.sqlite 행을 고르고 Ctrl+Q를 눌렀으나 창이 뜨지 않았다. 키 바인딩이 행의 viewItem을 조건으로 썼는데, 그 값은 메뉴에서만 보이고 키 바인딩에서는 보이지 않는다. 0.439.0에서 고친다.
+- 같은 행의 오른쪽 클릭 메뉴에는 Quick Documentation(Ctrl+Q)이 켜져 있었지만, 눌러도 8초 동안 창이 뜨지 않았다. 메뉴 행이 불릴 때는 포커스가 메뉴에 있어서 창이 포커스된 행을 찾지 못했다. 0.439.0에서 고친다.
+- 같은 명령을 확장 쪽에서 부르자 창이 행 바로 아래 39,125에 307×353으로 떴다. Dialect: SQLite, 빈 줄, DBMS: SQLite (ver. 3.53.4), Case sensitivity: plain=mixed, delimited=mixed, Driver: node:sqlite (Node.js 24.21.0), 빈 줄, Contents: 아래 1 schema, 2 tables, 10 modules, 196 routines, 3 collations가 점 목록으로 있었다.
+- 오른쪽 아래 ⋮를 누르자 More 메뉴가 Open in Documentation Tool Window(Ctrl+Q), 체크된 Show Documentation Popup First와 Show on Mouse Move, Adjust Font Size…, Back(Ctrl+Alt+Left), Forward(Ctrl+Alt+Right) 순서로 열렸다. 첫 행만 켜져 있었다. Escape를 한 번 누르면 메뉴만, 한 번 더 누르면 창이 닫혔다. ⋮를 누른 뒤에 닫으면 포커스가 트리로 돌아가지 않았다. 0.439.0에서 고친 대로다.
+- Open in Documentation Tool Window를 누르자 창이 닫히고 아래 Documentation 도구 창에 local.sqlite * 제목과 같은 줄들이 들어갔다. 창이 떠 있을 때 같은 명령을 한 번 더 부르면 바로 Documentation 도구 창이 열렸다.
+- 주 메뉴의 켜진 행은 Java 425개(꺼짐 102), Database 256개(꺼짐 64)다. 두 모드를 합친 켜진 행은 677개로, 원본 메뉴 행 841개의 80.5%다.
