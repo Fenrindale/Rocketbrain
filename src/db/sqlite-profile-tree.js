@@ -80,6 +80,9 @@ function createSqliteProfileTree(vscode, { adapter, options, read = readOutline,
     } catch (error) { return [rows.row(node, error.message, { id: 'problem', kind: 'source-problem', icon: 'error' })]; }
   }
   const labelOf = item => typeof item.label === 'string' ? item.label : item.label?.label;
+  // What the code box of a view column or a routine says: SQLite keeps no statement for either
+  // (docs/desktop-04420-trigger-and-routine-documentation.md).
+  const NO_TEXT = '-- SQLite stores no definition for it';
   const tree = {
     /** Quick Documentation of a saved file (docs/desktop-04380-data-source-documentation.md). DataGrip 2026.3 named the case
      *  sensitivity of a SQLite file so; the driver is node:sqlite, which Rocketbrain uses in place of a JDBC driver. */
@@ -122,7 +125,29 @@ function createSqliteProfileTree(vscode, { adapter, options, read = readOutline,
       if (!row || !['key', 'foreign key', 'check', 'index'].includes(kind)) return undefined;
       return { title: name, rows: [['Data Source', row.profile.name], ['Schema', 'main'], ['Table', table], ...kind === 'index' ? [['Index', name]] : []], contents: [] };
     },
-    /** Quick Documentation of a row of this tree; nothing for a folder, a trigger, a column of a view or a row of another tree. */
+    /** Quick Documentation of a column of a view: where it is, and no statement (docs/desktop-04420-trigger-and-routine-documentation.md). */
+    async viewColumnDocumentation(id, view, column) {
+      const row = adapter.list().find(item => item.id === id);
+      if (!row) return undefined;
+      return { title: column, rows: [['Data Source', row.profile.name], ['Schema', 'main'], ['View', view], ['Column', column]], contents: [], code: NO_TEXT };
+    },
+    /** Quick Documentation of a trigger of a table: where it is and the statement the file keeps for it. */
+    async triggerDocumentation(id, table, name) {
+      const row = adapter.list().find(item => item.id === id);
+      if (!row) return undefined;
+      const found = await definition(row.profile.file, name, { kind: 'trigger' });
+      return { title: found.name ?? name, rows: [['Data Source', row.profile.name], ['Schema', 'main'], ['Table', table], ['Trigger', found.name ?? name]], contents: [], code: found.text.trimEnd() };
+    },
+    /** Quick Documentation of a collation, a module or a routine below Server Objects. A module shows nothing but the More button,
+     *  as in DataGrip 2026.3; a routine has no statement in SQLite. */
+    async serverDocumentation(id, kind, name) {
+      const row = adapter.list().find(item => item.id === id);
+      if (!row) return undefined;
+      if (kind === 'module') return { title: name, rows: [], contents: [] };
+      if (kind === 'collation') return { title: name, rows: [['Data Source', row.profile.name], ['Collation', name]], contents: [] };
+      return kind === 'routine' ? { title: name, rows: [['Data Source', row.profile.name], ['Routine', name]], contents: [], code: NO_TEXT } : undefined;
+    },
+    /** Quick Documentation of a row of this tree; nothing for a folder, a trigger of a view or a row of another tree. */
     async rowDocumentation(item) {
       if (item?.kind === 'sqlite-profile') return tree.documentation(item.profileId);
       const up = kind => { let found = item.parent; while (found && found.kind !== kind) found = found.parent; return found; };
@@ -132,11 +157,19 @@ function createSqliteProfileTree(vscode, { adapter, options, read = readOutline,
       }
       if (item?.kind === 'source-schema') { const source = up('sqlite-profile'); return source ? tree.schemaDocumentation(source.profileId, labelOf(item)) : undefined; }
       if (item?.kind !== 'source-element') return undefined;
-      // A column, a key and the like are below a folder below their table.
+      // Collations, modules and routines are below Server Objects of the data source.
+      if (['collation', 'module', 'routine'].includes(item.elementKind)) {
+        const source = up('sqlite-profile');
+        return source ? tree.serverDocumentation(source.profileId, item.elementKind, labelOf(item)) : undefined;
+      }
+      // A column, a key and the like are below a folder below their table or view.
       const target = up('sqlite-object')?.objectTarget;
       if (!target) return undefined;
-      if (item.elementKind === 'column') return item.contextValue === 'rocketbrain.sqliteColumn' ? tree.columnDocumentation(target.profileId, target.object.name, labelOf(item)) : undefined;
-      return target.object.kind === 'table' ? tree.elementDocumentation(target.profileId, target.object.name, item.elementKind, labelOf(item)) : undefined;
+      const { profileId, object } = target;
+      if (item.elementKind === 'column') return item.contextValue === 'rocketbrain.sqliteColumn' ? tree.columnDocumentation(profileId, object.name, labelOf(item))
+        : object.kind === 'view' ? tree.viewColumnDocumentation(profileId, object.name, labelOf(item)) : undefined;
+      if (object.kind !== 'table') return undefined;
+      return item.elementKind === 'trigger' ? tree.triggerDocumentation(profileId, object.name, labelOf(item)) : tree.elementDocumentation(profileId, object.name, item.elementKind, labelOf(item));
     },
     /** Show table preview and its count line ask for this. */
     async tablePreview(id, name, { count = false } = {}) {

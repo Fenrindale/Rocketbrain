@@ -260,22 +260,25 @@ test('the column rows of a SQLite table can show Quick Documentation, those of a
 
 // Quick Documentation of a SQLite schema and of the keys, foreign keys, checks and indexes of a table
 // (docs/desktop-04410-schema-and-key-documentation.md).
-test('each row of a SQLite file says what its Quick Documentation is, and folders, triggers and view columns have none', async () => {
+test('each row of a SQLite file says what its Quick Documentation is, and folders have none', async () => {
   const vscode = { TreeItemCollapsibleState: { None: 0, Collapsed: 1, Expanded: 2 }, workspace: { isTrusted: true },
     TreeItem: class { constructor(label, state) { this.label = label; this.collapsibleState = state; } }, ThemeIcon: class { constructor(id) { this.id = id; } } };
   const small = { schemas: [{ name: 'main', objects: [{ name: 'tray', kind: 'table', columns: [{ name: 'id', type: 'integer', primaryKey: true }, { name: 'lamp_id', type: 'integer' }],
     keys: [{ number: 1, columns: ['id'] }], foreignKeys: [{ number: 1, columns: ['lamp_id'], table: 'lamp', referenced: ['id'] }],
     indexes: [{ name: 'tray_lamp', columns: ['lamp_id'], unique: false }], checks: [{ number: 1, text: '(id > 0)' }], triggers: [{ name: 'tray_note', event: 'insert' }] },
-  { name: 'glow', kind: 'view', columns: [{ name: 'shine', type: 'text' }] }] }], server: {} };
+  { name: 'glow', kind: 'view', columns: [{ name: 'shine', type: 'text' }] }] }],
+  server: { collations: [{ name: 'NOCASE' }], modules: [{ name: 'fts5' }], routines: [{ name: 'abs', arguments: 1 }] } };
   const tree = createSqliteProfileTree(vscode, { adapter: { list: () => [{ id: 'a', revision: 1, profile: { name: 'local.sqlite', file: 'D:\\q\\local.sqlite' } }] },
     read: async () => small, about: async () => ({ version: '3.50.0', node: '24.0.0' }),
-    definition: async (file, name) => ({ name, kind: name === 'glow' ? 'view' : 'table', text: `create table ${name}\n` }),
+    definition: async (file, name, options) => options?.kind === 'trigger' ? { name, kind: 'trigger', text: `create trigger ${name} after insert on tray begin select 1; end;\n\n` }
+      : { name, kind: name === 'glow' ? 'view' : 'table', text: `create table ${name}\n` },
     column: async (file, table, column) => ({ table, column, text: `alter table ${table}\n    add ${column} integer;` }) });
   const told = [];
   const walk = async (node, depth) => {
     for (const child of await tree.getChildren(node)) {
       const found = await tree.rowDocumentation(child);
-      told.push([child.label, found ? [found.title, ...found.heading ? [found.heading.join(' ')] : [], ...found.rows.map(entry => entry && entry.join(': ')), ...found.lines ?? []] : null]);
+      told.push([child.label, found ? [found.title, ...found.heading ? [found.heading.join(' ')] : [], ...found.rows.map(entry => entry && entry.join(': ')), ...found.lines ?? [],
+        ...found.code !== undefined && !/^create table|^alter table/u.test(found.code) ? [found.code] : []] : null]);
       if (depth < 6) await walk(child, depth + 1);
     }
   };
@@ -291,10 +294,17 @@ test('each row of a SQLite file says what its Quick Documentation is, and folder
   assert.deepEqual(of('foreign-key #1'), [['foreign-key #1', 'Data Source: local.sqlite', 'Schema: main', 'Table: tray']]);
   assert.deepEqual(of('check #1'), [['check #1', 'Data Source: local.sqlite', 'Schema: main', 'Table: tray']]);
   assert.deepEqual(of('tray_lamp'), [['tray_lamp', 'Data Source: local.sqlite', 'Schema: main', 'Table: tray', 'Index: tray_lamp']]);
-  assert.deepEqual(of('tray_note'), [null]);
-  assert.deepEqual(of('shine'), [null]);
+  // A trigger shows its statement; a view column and a routine say that SQLite keeps none (docs/desktop-04420-trigger-and-routine-documentation.md).
+  assert.deepEqual(of('tray_note'), [['tray_note', 'Data Source: local.sqlite', 'Schema: main', 'Table: tray', 'Trigger: tray_note',
+    'create trigger tray_note after insert on tray begin select 1; end;']]);
+  assert.deepEqual(of('shine'), [['shine', 'Data Source: local.sqlite', 'Schema: main', 'View: glow', 'Column: shine', '-- SQLite stores no definition for it']]);
+  assert.deepEqual(of('NOCASE'), [['NOCASE', 'Data Source: local.sqlite', 'Collation: NOCASE']]);
+  assert.deepEqual(of('fts5'), [['fts5']]);
+  assert.deepEqual(of('abs'), [['abs', 'Data Source: local.sqlite', 'Routine: abs', '-- SQLite stores no definition for it']]);
   assert.deepEqual(of('glow'), [['glow', 'Data Source: local.sqlite', 'Schema: main', 'View: glow']]);
-  for (const folder of ['tables', 'views', 'columns', 'keys', 'foreign keys', 'indexes', 'checks', 'triggers']) assert.deepEqual(of(folder).filter(Boolean), [], folder);
+  for (const folder of ['tables', 'views', 'columns', 'keys', 'foreign keys', 'indexes', 'checks', 'triggers', 'Server Objects', 'collations', 'modules', 'routines']) {
+    assert.deepEqual(of(folder).filter(Boolean), [], folder);
+  }
   // Rows of another tree, and no row.
   assert.equal(await tree.rowDocumentation({ kind: 'source-schema', label: 'main', parent: { kind: 'profile' } }), undefined);
   assert.equal(await tree.rowDocumentation(undefined), undefined);

@@ -10863,8 +10863,9 @@ body > iframe.rb-print-frame { position: fixed; left: 0; top: 0; width: 1px; hei
 .monaco-workbench.rb-workbench .rb-dbc-empty { color: var(--vscode-descriptionForeground); }
 
 /* Quick Documentation of a data source below its row in Database Explorer (docs/desktop-04380-data-source-documentation.md). */
+/* A long line of a definition widens the window, as the statement of a trigger did in the original (docs/desktop-04420-trigger-and-routine-documentation.md). */
 .monaco-workbench.rb-workbench .rb-source-doc {
-	position: fixed; z-index: 990; box-sizing: border-box; width: max-content; min-width: 300px; max-width: 480px;
+	position: fixed; z-index: 990; box-sizing: border-box; width: max-content; min-width: 300px; max-width: min(900px, calc(100vw - 16px));
 	padding: 12px 18px 30px 16px; border: 1px solid var(--vscode-editorHoverWidget-border, var(--rb-border)); border-radius: 6px;
 	background: var(--vscode-editorHoverWidget-background); color: var(--vscode-editorHoverWidget-foreground);
 	box-shadow: 0 8px 28px rgba(0, 0, 0, .38); font-size: 13px; line-height: 21px; -webkit-app-region: no-drag;
