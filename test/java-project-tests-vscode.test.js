@@ -141,3 +141,32 @@ test('Modify Run Configuration… opens the window for a class read from its sou
   assert.deepEqual([discovered, errors], [1, ['Rocketbrain Java: Java test projects must be inside an open local workspace.']]);
   tools.dispose();
 });
+
+// IntelliJ IDEA 2026.3 offered Run 'CalcTest' on a class of a module file's test root outside src/test; the installed 0.409.0
+// had no run rows there (docs/desktop-04220-tests-outside-src-test.md).
+test('the test classes of a module file test root get rows once the Java project names the root', async () => {
+  const fs = require('node:fs'), os = require('node:os');
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'rb-rows-')), checks = path.join(base, 'checks'), source = path.join(checks, 'demo', 'CalcTest.java');
+  fs.mkdirSync(path.dirname(source), { recursive: true });
+  fs.writeFileSync(source, 'package demo;\nimport org.junit.Test;\npublic class CalcTest { @Test public void adds() {} }\n');
+  try {
+    const at = target => ({ scheme: 'file', fsPath: target, toString: () => uri(target) });
+    const sent = [], listeners = [];
+    let snapshot = [];
+    const vscode = { Uri: { file: at, parse: value => at(require('node:url').fileURLToPath(value)) }, window: {},
+      commands: { registerCommand: () => ({ dispose() {} }), executeCommand: async (_id, value) => { sent.push(value.rows); } },
+      workspace: { isTrusted: true, workspaceFolders: [{ uri: at(base) }], getWorkspaceFolder: () => ({ name: 'shop', uri: at(base) }), findFiles: async () => [],
+        fs: { readFile: async target => fs.readFileSync(target.fsPath) } } };
+    const tools = registerProjectTests(vscode, { testing: { snapshot: () => ({ state: 'stale', projects: [], tests: [] }) }, projects: () => snapshot,
+      onDidChangeProjects: listener => { listeners.push(listener); return { dispose() {} }; } });
+    await tools.ready;
+    assert.equal(new Map(sent.at(-1) ?? []).has(uri(source)), false);
+    // The Java engine imports the project and names the test root.
+    snapshot = [{ root: base, uri: uri(base), sourceRoots: [{ path: checks, scope: 'test' }] }];
+    for (const listener of listeners) listener();
+    await new Promise(resolve => setTimeout(resolve, 100));
+    const rows = new Map(sent.at(-1));
+    assert.deepEqual([rows.get(uri(source)), rows.get(uri(path.join(checks, 'demo'))), rows.get(uri(checks))], ['CalcTest', "Tests in 'demo'", 'All Tests']);
+    tools.dispose();
+  } finally { fs.rmSync(base, { recursive: true, force: true }); }
+});

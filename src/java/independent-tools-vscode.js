@@ -79,7 +79,8 @@ function registerIndependentJavaTools(context, vscode, { java, desktop, backgrou
       folder: context.storageUri && require('node:path').join(context.storageUri.fsPath, 'testHistory'), report: error => console.error(`[Java test history] ${error?.message}`) }));
   // The Project view runs the tests under a folder or a class file.
   const projectTests = desktop && testing && register('Java Project view tests', () =>
-    require('./project-tests-vscode').registerProjectTests(vscode, { testing, configurations: () => runs?.store?.list?.() ?? [], projects: () => java.workbench?.getSnapshot?.().projects ?? [] }));
+    require('./project-tests-vscode').registerProjectTests(vscode, { testing, configurations: () => runs?.store?.list?.() ?? [], projects: () => java.workbench?.getSnapshot?.().projects ?? [],
+      onDidChangeProjects: listener => java.workbench?.onDidChange?.(listener) }));
   contextLaunch = desktop && register('Java context launch', () =>
     require('./context-launch-vscode').registerJavaContextLaunch(vscode,
       { java, testing, getMode, temporaryConfigurations: temporaryRuns, selection: runSelection, runs, coverage: () => coverage }));

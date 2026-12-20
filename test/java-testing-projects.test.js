@@ -16,3 +16,27 @@ test('explicit test framework profiles reject unsupported runners',async()=>{
  const h=fixture([]);await assert.rejects(resolveTestingProjects(h.context,h.vscode,h.java,[{workspace:h.root,classPath:[h.root],framework:'invented'}]),/junit or testng/);
  const projects=await resolveTestingProjects(h.context,h.vscode,h.java,[{workspace:h.root,classPath:[h.root],framework:'testng'}]);assert.equal(projects[0].framework,'testng');
 });
+// A folder with no build file and a module file's module are projects the Java engine keeps in this window's storage
+// (docs/desktop-04220-tests-outside-src-test.md).
+test('a project the engine keeps in its storage runs from the open folder, with test files of the module file test roots', async () => {
+ const fs = require('node:fs'), os = require('node:os');
+ const base = fs.mkdtempSync(path.join(os.tmpdir(), 'rb-tests-')), root = path.join(base, 'shop'), storage = path.join(base, 'storage');
+ const kept = path.join(storage, 'java', 'workspaces', 'w1', 'shop_1'), bin = path.join(kept, 'bin'), jar = path.join(root, 'lib', 'junit-4.13.2.jar');
+ for (const folder of [path.join(root, 'checks', 'demo'), path.join(root, 'src', 'demo'), bin, path.dirname(jar)]) fs.mkdirSync(folder, { recursive: true });
+ fs.writeFileSync(path.join(root, 'checks', 'demo', 'TillTest.java'), 'package demo;\nclass TillTest {}\n');
+ fs.writeFileSync(path.join(root, 'src', 'demo', 'Till.java'), 'package demo;\nclass Till {}\n');
+ fs.writeFileSync(jar, '');
+ try {
+  const uri = file => ({ scheme: 'file', fsPath: file, toString: () => pathToFileURL(file).href });
+  const asked = [];
+  const vscode = { Uri: { file: uri }, workspace: { isTrusted: true, workspaceFolders: [{ uri: uri(root) }], getConfiguration: () => ({ get: (key, fallback) => key === 'javaHome' ? root : fallback }), findFiles: async () => [] } };
+  const java = { workbench: { getSnapshot: () => ({ projects: [{ root, sourceRoots: [{ path: path.join(root, 'checks'), scope: 'test' }, { path: path.join(root, 'src'), scope: 'unspecified' }] }] }) },
+   requestWorkspaceCommand: async (command, args) => { asked.push([command, args[0]]); return command === 'java.project.getClasspaths' ? { projectRoot: pathToFileURL(kept).href, classpaths: [bin, jar], modulepaths: [] } : {}; } };
+  const projects = await resolveTestingProjects({ globalStorageUri: uri(storage), storageUri: uri(storage) }, vscode, java);
+  assert.equal(projects.length, 1);
+  assert.deepEqual([projects[0].workspace, projects[0].framework, projects[0].testClassPaths], [root, 'junit', [bin]]);
+  assert.deepEqual(asked[0], ['java.project.getClasspaths', pathToFileURL(path.join(root, 'checks', 'demo', 'TillTest.java')).href]);
+  // A project outside the open folders and outside this window's storage is still refused.
+  await assert.rejects(resolveTestingProjects({ globalStorageUri: uri(storage), storageUri: uri(path.join(base, 'elsewhere')) }, vscode, java), /inside an open local workspace/);
+ } finally { fs.rmSync(base, { recursive: true, force: true }); }
+});

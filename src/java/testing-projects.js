@@ -5,6 +5,29 @@ const {lexJava}=require('../spring/java');
 const {bundledEngine,toolJavaHome}=require('./bundled-engine');
 const {namedModule,namedFramework,modularTestingJar}=require('./testing/module-path');
 const inside=(root,file)=>{const relative=path.relative(root,file);return !relative.startsWith('..'+path.sep)&&relative!=='..'&&!path.isAbsolute(relative);};
+// The Java files under test roots, at most `limit`, without following links. A module file's test root need not be under src/test
+// (docs/desktop-04220-tests-outside-src-test.md).
+const SKIPPED_FOLDERS=new Set(['node_modules','target','build','out','bin','.git','.gradle']);
+function testRootFiles(roots,limit=5000){
+  const files=[];
+  const visit=(folder,depth)=>{
+    if(files.length>=limit||depth>32)return;
+    let entries=[];try{entries=fs.readdirSync(folder,{withFileTypes:true});}catch{return;}
+    for(const entry of entries.sort((a,b)=>a.name<b.name?-1:a.name>b.name?1:0)){
+      if(files.length>=limit)return;
+      const file=path.join(folder,entry.name);
+      if(entry.isDirectory()&&!SKIPPED_FOLDERS.has(entry.name))visit(file,depth+1);
+      else if(entry.isFile()&&/\.java$/i.test(entry.name))files.push(file);
+    }
+  };
+  for(const root of [...new Set(roots)])visit(root,0);
+  return files;
+}
+// The test roots of the imported Java projects inside the open folders, each with the folder of its project.
+function projectTestRoots(projects,workspaceRoots){
+  return (Array.isArray(projects)?projects:[]).flatMap(project=>(project?.sourceRoots||[]).filter(root=>root?.scope==='test'&&!root.unavailable&&typeof root.path==='string'&&typeof project.root==='string')
+    .map(root=>({root:root.path,project:project.root}))).filter(item=>workspaceRoots.some(root=>inside(root,item.root)));
+}
 function localPath(value,root){if(typeof value!=='string'||!value||value.includes('\0'))throw new Error('Use local test project paths.');return value.startsWith('file:')?fileURLToPath(value):path.resolve(root,value);}
 const isNamedOutput=file=>fs.statSync(file,{throwIfNoEntry:false})?.isDirectory()&&
   fs.statSync(path.join(file,'module-info.class'),{throwIfNoEntry:false})?.isFile();
@@ -54,19 +77,26 @@ async function resolveTestingProjects(context,vscode,java,supplied,cancellation)
   const configured=supplied||configuration.get('projects',[]);
   if(!Array.isArray(configured)||configured.length>30)throw new Error('Configure at most 30 Java test projects.');
   if(configured.length)return configured.map(raw=>normalize(raw,workspaceRoots[0]||''));
-  const uris=await vscode.workspace.findFiles('**/src/test/**/*.java','**/{node_modules,.git,build,target,bin,out,.gradle}/**',501);
+  const testRoots=projectTestRoots(java?.workbench?.getSnapshot?.()?.projects,workspaceRoots);
+  const found=await vscode.workspace.findFiles('**/src/test/**/*.java','**/{node_modules,.git,build,target,bin,out,.gradle}/**',501),known=new Set(found.map(uri=>uri.fsPath));
+  const uris=[...found,...testRootFiles(testRoots.map(item=>item.root),501).filter(file=>!known.has(file)).map(file=>vscode.Uri.file(file))];
   if(uris.length>500)throw new Error('Automatic test-project resolution is limited to 500 Java test source files. Configure explicit test projects for a larger workspace.');
   if(!uris.length)return [];
   const command=(name,...args)=>java.requestWorkspaceCommand?java.requestWorkspaceCommand(name,args,cancellation):java.executeWorkspaceCommand(name,...args);
   const seen=new Set(),projects=[];
   for(const uri of uris){
-    const guessed=uri.fsPath.split(path.sep+'src'+path.sep+'test'+path.sep)[0];if(seen.has(guessed))continue;seen.add(guessed);
+    const owner=testRoots.filter(item=>inside(item.root,uri.fsPath)).sort((a,b)=>b.root.length-a.root.length)[0];
+    const guessed=owner?owner.project:uri.fsPath.split(path.sep+'src'+path.sep+'test'+path.sep)[0];if(seen.has(guessed))continue;seen.add(guessed);
     const cp=await command('java.project.getClasspaths',uri.toString(),{scope:'test'});
     const settings=await command('java.project.getSettings',uri.toString(),['org.eclipse.jdt.ls.core.sourcePaths','org.eclipse.jdt.ls.core.vm.location']);
-    const workspace=cp.projectRoot?localPath(cp.projectRoot,guessed):guessed;
+    // The Java engine keeps a folder with no build file, and a module of a module file, as a project of its own in this window's
+    // storage, where it also builds the classes. The project is then the open folder, and its classes are the engine's.
+    const engineRoot=cp.projectRoot?localPath(cp.projectRoot,guessed):guessed;
+    const kept=!workspaceRoots.some(root=>inside(root,engineRoot))&&typeof context.storageUri?.fsPath==='string'&&inside(context.storageUri.fsPath,engineRoot);
+    const workspace=kept?guessed:engineRoot;
     const classPath=(cp.classpaths||cp.classPaths||[]).filter(file=>fs.existsSync(file)||path.extname(file).toLowerCase()==='.jar');
     const configuredModulePath=cp.modulepaths||cp.modulePaths||[];
-    const directories=classPath.filter(file=>fs.existsSync(file)&&fs.statSync(file).isDirectory()&&inside(workspace,file));
+    const directories=classPath.filter(file=>fs.existsSync(file)&&fs.statSync(file).isDirectory()&&(inside(workspace,file)||kept&&inside(engineRoot,file)));
     const sourceRoots=(settings?.['org.eclipse.jdt.ls.core.sourcePaths']||[path.join(workspace,'src/main/java'),path.join(workspace,'src/test/java')]).filter(file=>fs.existsSync(file));
     const base={workspace,classPath,testClassPaths:directories,sourceRoots,classDirectories:directories.filter(file=>!/(?:[\\/]bin[\\/]test|[\\/]classes[\\/](?:java[\\/])?test|[\\/]test-classes)(?:[\\/]|$)/i.test(file)),javaHome:settings?.['org.eclipse.jdt.ls.core.vm.location']||javaConfig.get('javaHome')};
     const testModule=declaredTestModule(workspace);
@@ -89,4 +119,4 @@ async function resolveTestingProjects(context,vscode,java,supplied,cancellation)
   }
   return projects;
 }
-module.exports={resolveTestingProjects,inside};
+module.exports={resolveTestingProjects,inside,testRootFiles,projectTestRoots};

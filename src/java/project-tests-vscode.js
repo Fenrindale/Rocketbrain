@@ -8,6 +8,7 @@
 const path = require('node:path');
 const {fileURLToPath} = require('node:url');
 const {annotatedTests, fileClass} = require('./context-launch-vscode');
+const {testRootFiles, projectTestRoots} = require('./testing-projects');
 
 const PROJECT_TESTS = 'rocketbrain.desktop.projectTests';
 const PROJECT_FOCUS = 'rocketbrain.desktop.projectFocus';
@@ -18,8 +19,10 @@ const COVERAGE = 'rocketbrain.java.coverageProjectTests';
 const MODIFY = 'rocketbrain.java.modifyProjectTests';
 const DIALOG = 'rocketbrain.desktop.runConfigurationsDialog';
 const MAX_ROWS = 20000;
-// The sources discovery reads (src/java/testing-vscode.js).
+// The sources discovery reads (src/java/testing-vscode.js), and the test roots a module file names
+// (docs/desktop-04220-tests-outside-src-test.md).
 const TEST_SOURCES = '**/src/test/**/*.java';
+const JAVA_SOURCES = '**/*.java';
 const NOT_SOURCES = '**/{node_modules,target,build,out,bin,.git,.gradle}/**';
 const MAX_SOURCES = 5000;
 
@@ -98,8 +101,8 @@ function projectTestRows(snapshot, toUri, sources = []) {
   return rows;
 }
 
-function registerProjectTests(vscode, { testing, configurations = () => [], projects = () => [] }) {
-  let disposed = false, sent = '', timer;
+function registerProjectTests(vscode, { testing, configurations = () => [], projects = () => [], onDidChangeProjects }) {
+  let disposed = false, sent = '', timer, roots = [];
   const sources = new Map(), changed = new Set();
   const toUri = target => vscode.Uri.file(target).toString();
   const publish = snapshot => {
@@ -121,11 +124,19 @@ function registerProjectTests(vscode, { testing, configurations = () => [], proj
     for (let at = 0; at < uris.length && !disposed; at += 32) await Promise.all(uris.slice(at, at + 32).map(read));
     publish(testing.snapshot());
   };
+  const openRoots = () => (vscode.workspace.workspaceFolders || []).filter(folder => folder.uri?.scheme === 'file').map(folder => folder.uri.fsPath);
+  const testRoots = () => { try { return projectTestRoots(projects(), openRoots()).map(item => item.root); } catch { return []; } };
+  const testSource = file => /[\\/]src[\\/]test[\\/]/iu.test(file) || roots.some(root => within(root, file));
   const scan = async () => {
     if (disposed || !vscode.workspace.isTrusted || !vscode.workspace.findFiles) return;
-    await readAll(await vscode.workspace.findFiles(TEST_SOURCES, NOT_SOURCES, MAX_SOURCES));
+    roots = testRoots();
+    const found = await vscode.workspace.findFiles(TEST_SOURCES, NOT_SOURCES, MAX_SOURCES), known = new Set(found.map(uri => uri.fsPath));
+    const more = testRootFiles(roots, MAX_SOURCES).filter(file => !known.has(file)).map(file => vscode.Uri.file(file));
+    for (const file of [...sources.keys()]) if (!testSource(file)) sources.delete(file);
+    await readAll([...found, ...more].slice(0, MAX_SOURCES));
   };
   const again = uri => {
+    if (!testSource(uri.fsPath)) return;
     changed.add(uri.toString()); clearTimeout(timer);
     timer = setTimeout(() => { const uris = [...changed].map(text => vscode.Uri.parse(text)); changed.clear(); if (vscode.workspace.isTrusted) void readAll(uris); }, 300);
   };
@@ -176,13 +187,15 @@ function registerProjectTests(vscode, { testing, configurations = () => [], proj
   }));
   const listening = testing.onDidDiscover?.(publish);
   const trust = vscode.workspace.onDidGrantWorkspaceTrust?.(() => { publish(testing.snapshot()); void scan().catch(() => {}); });
-  const watcher = vscode.workspace.createFileSystemWatcher?.(TEST_SOURCES);
+  const watcher = vscode.workspace.createFileSystemWatcher?.(JAVA_SOURCES);
+  // A module file that marks or unmarks a test root changes the Java projects; the rows follow.
+  const reimported = onDidChangeProjects?.(() => { if (!disposed && JSON.stringify(testRoots()) !== JSON.stringify(roots)) void scan().catch(() => {}); });
   const watching = watcher ? [watcher, watcher.onDidCreate(again), watcher.onDidChange(again), watcher.onDidDelete(again)] : [];
   publish(testing.snapshot());
   const ready = scan().catch(() => {});
   return { ready, rows: () => projectTestRows(testing.snapshot(), toUri, [...sources.values()]), dispose() {
     disposed = true; clearTimeout(timer);
-    for (const item of [...commands, listening, trust, ...watching]) item?.dispose();
+    for (const item of [...commands, listening, trust, reimported, ...watching]) item?.dispose();
   } };
 }
 
