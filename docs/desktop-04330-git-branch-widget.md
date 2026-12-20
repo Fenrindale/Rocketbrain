@@ -33,4 +33,11 @@ IntelliJ IDEA 2026.3의 격리 프로젝트 ps-observe(Git 저장소)에서 2026
 
 ## 설치본 결과
 
-설치본 확인 전.
+Windows 설치본 0.433.0(커밋 d32262d1)을 프로필 s160으로 띄워 IntelliJ IDEA 모드에서 상태 표시줄의 Git Branch 위젯을 확인하고, 원본 IntelliJ IDEA에서 Branches 팝업 자리를 다시 재었다.
+
+- IntelliJ IDEA 모드(qa-0364/work, Solo 신원의 버리는 저장소, 브랜치 side): 처음 띄웠을 때 상태 표시줄에 Git Branch 위젯은 없었다. 상태 표시줄을 오른쪽 단추로 누르자 나온 목록에서 Git Branch는 MCP Server와 Read-Only Attribute 사이에 꺼진 채 있었다. 원본과 같은 자리다.
+- Git Branch를 켜자 상태 표시줄에서 "4 spaces" 바로 뒤, 읽기 전용 자물쇠 앞에 브랜치 아이콘과 "side"가 섰다. 위에 머물자 "Git Branch: side"가 보였다. side에는 추적하는 원격 브랜치가 없어 커밋 수는 없었다.
+- 위젯을 누르자 375×377 Branches 팝업이 열렸다. 검색 칸, Fetch와 Settings 단추, Update Project…, Commit…, Push…, New Branch…, New Worktree…, Checkout Tag or Revision…, Recent(side, main ↗1 origin/main), Local, Remote 순이었다. 위젯 밑에 자리가 없어 팝업은 창 안으로 밀려 올라가 위젯을 덮었다. Escape로 닫고 위젯을 다시 껐다.
+- 원본 IntelliJ IDEA에서 같은 위젯을 켜고 눌러 팝업 자리를 재었다. 팝업(375×425)의 왼쪽 끝은 위젯 왼쪽 끝과 같고, 화면 안으로 밀려 위젯을 덮었다(창 아래쪽보다도 내려가 화면 끝에 닿았다). 0.433.0 문서에 쓴 "위젯 위쪽에 섰다"는 팝업이 위로 밀려 올라갔다는 뜻이고, 위젯을 비켜 그 위에 선 것은 아니다. Rocketbrain은 창 안으로 밀므로 같은 모습이다. Escape로 닫고 원본 위젯도 다시 껐다.
+- 주 메뉴 세기는 IntelliJ IDEA 425/102, DataGrip 255/64다(합계 676). View ▸ Appearance ▸ Status Bar Widgets에 Git Branch 줄이 생겨 IntelliJ IDEA의 켜진 줄이 하나 늘었다. 원본에서 켜져 있고 우리 것이 꺼진 줄은 IntelliJ IDEA 36개, DataGrip 27개다.
+- 주 메뉴의 켜진 행은 Java 425개(꺼짐 102), Database 255개(꺼짐 64)다. 두 모드를 합친 켜진 행은 676개로, 원본 메뉴 행 841개의 80.4%다.
