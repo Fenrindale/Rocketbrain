@@ -264,6 +264,7 @@ export function createFileColorsPage(host: any, ctx: FileColorsPageContext) {
 
 export const dataSourceColorsCommand = 'rocketbrain.desktop.dataSourceColors';
 export const dataSourceColorsView = 'rocketbrain.databases';
+export const attachedFileColorsView = 'rocketbrain.dbFiles';
 export const dataSourceColorNames = ['blue', 'teal', 'green', 'yellow', 'orange', 'red', 'purple', 'gray'] as const;
 // The boxes of Database › Database Explorer › Colors.
 export const dataSourceColorSettings = {
@@ -283,6 +284,8 @@ export interface DataSourceColorsMessage {
 	folders?: Record<string, string>;
 	// The tree handle of each row below a data source with a color of its own ('none' for No Color). The rows below it take it too.
 	objects?: Record<string, string>;
+	// The handle of the Files window row of each SQL file attached to a data source, with that data source.
+	files?: Record<string, string>;
 	// The tree handle of each data source row with what Move offers there: u (Up), d (Down) and f (To Top Level, in a folder).
 	moves?: Record<string, string>;
 }
@@ -313,7 +316,7 @@ const readMessage = (value: unknown): DataSourceColorsMessage | undefined => {
 	};
 	const message = value as Record<string, unknown>;
 	return { colors: record(message.colors), rows: record(message.rows), resources: record(message.resources), folders: record(message.folders), moves: record(message.moves),
-		objects: record(message.objects) };
+		objects: record(message.objects), files: record(message.files) };
 };
 
 export function createDataSourceColorPainter(ctx: DataSourceColorContext) {
@@ -360,10 +363,15 @@ export function createDataSourceColorPainter(ctx: DataSourceColorContext) {
 		paintColor(element, found?.owner, found?.color, on(dataSourceColorSettings.explorer)); paintFolder(element);
 	};
 	const paintTab = (element: HTMLElement) => paint(element, message.resources[element.dataset.rocketbrainResource ?? ''], on(dataSourceColorSettings.tabs));
+	// A row of the Files window of an SQL file attached to a data source: its color, where its tab shows it
+	// (docs/desktop-04240-attached-file-colors.md).
+	const paintFileRow = (element: HTMLElement) => paint(element, message.files?.[element.dataset.rocketbrainItem ?? ''], on(dataSourceColorSettings.tabs));
+	const isFileRow = (element: HTMLElement) => element.dataset.rocketbrainView === attachedFileColorsView;
 	const paintToolbar = () => { if (toolbar) paint(toolbar.row, message.resources[toolbar.resource ?? ''], on(dataSourceColorSettings.toolbars)); };
 	return {
 		// A Database Explorer row or an editor tab the renderers drew.
 		row(element: HTMLElement): void {
+			if (isFileRow(element)) { keep(element); paintFileRow(element); return; }
 			const handle = element.dataset.rocketbrainItem, parent = element.dataset.rocketbrainParent;
 			if (handle) { if (parent) parents.set(handle, parent); else parents.delete(handle); }
 			keep(element); paintRow(element);
@@ -380,7 +388,7 @@ export function createDataSourceColorPainter(ctx: DataSourceColorContext) {
 			message = next; this.refresh();
 		},
 		refresh(): void {
-			each(element => element.dataset.rocketbrainResource !== undefined ? paintTab(element) : paintRow(element));
+			each(element => element.dataset.rocketbrainResource !== undefined ? paintTab(element) : isFileRow(element) ? paintFileRow(element) : paintRow(element));
 			paintToolbar();
 		},
 		// The color of the data source of a tree row, for the (Current) mark of Set Color.

@@ -44,7 +44,7 @@ import { createCsvFormatsPage, createDatabaseMiscPage, keepTableFocus, databaseA
 import { createMenusToolbarsController } from './rocketbrainMenusToolbars.js';
 import { createQuickListsPage } from './rocketbrainQuickListsPage.js';
 import { createFileTemplatesPage } from './rocketbrainFileTemplatesPage.js';
-import { createDataSourceColorPainter, createFileColorPainter, createFileColorsPage, dataSourceColorSettings, dataSourceColorsCommand, dataSourceColorsView, fileColorHook } from './rocketbrainFileColors.js';
+import { attachedFileColorsView, createDataSourceColorPainter, createFileColorPainter, createFileColorsPage, dataSourceColorSettings, dataSourceColorsCommand, dataSourceColorsView, fileColorHook } from './rocketbrainFileColors.js';
 import { mergeSetting, recordedPageId, recordedSettingsPages, type RecordedPageContext } from './rocketbrainRecordedPages.js';
 import { colorSchemePagePrefix, createColorSchemePages, type SchemeRule } from './rocketbrainColorSchemePages.js';
 import { buildSettingsTree, createSettingsTree } from './rocketbrainSettingsTree.js';
@@ -2402,6 +2402,8 @@ class RocketbrainWorkbench {
 		const colorable = (element: HTMLElement) => {
 			if (element.dataset.rocketbrainView === dataSourceColorsView) { this.sourceColors.row(element); return; }
 			this.fileColors.show(element);
+			// A Files row of an SQL file attached to a data source takes the color of its data source too.
+			if (element.dataset.rocketbrainView === attachedFileColorsView) this.sourceColors.row(element);
 			if (element.dataset.rocketbrainResource !== undefined) this.sourceColors.tab(element);
 		};
 		fileColorHooks[fileColorHook] = colorable;

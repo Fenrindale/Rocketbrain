@@ -35,7 +35,10 @@ function createSqlFileProfiles(state) {
   /** The files that are attached to a data source. */
   const filesOf = id => [...routes].filter(([, route]) => route.id === id).map(([key]) => key).sort();
 
-  return { set, filesOf, get: uri => routes.get(uri?.toString()), busy: uri => pending.has(uri?.toString()) };
+  /** Every attached file with its data source, as [file address, data source id]. */
+  const attached = () => [...routes].map(([key, route]) => [key, route.id]).sort(([a], [b]) => a.localeCompare(b));
+
+  return { set, filesOf, attached, get: uri => routes.get(uri?.toString()), busy: uri => pending.has(uri?.toString()) };
 }
 
 module.exports = { createSqlFileProfiles };

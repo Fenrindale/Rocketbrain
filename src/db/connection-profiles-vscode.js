@@ -1324,13 +1324,15 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
      }
     };
     try { await visit(await database.databaseExplorerChildren(undefined) || [], '0', 0); } catch { return; }
-    // The consoles open in tabs, by the data source they belong to.
-    const resources = {};
+    // The consoles open in tabs, by the data source they belong to, and the SQL files attached to a data source: their tabs and
+    // their rows of the Files window, whose handle is '1/' and the file's address (docs/desktop-04240-attached-file-colors.md).
+    const resources = {}, files = {}, attached = new Map(database.attachedSqlFiles?.() ?? []);
     for (const tab of vscode.window.tabGroups?.all.flatMap(group => group.tabs) ?? []) {
-     const uri = tab.input?.uri, source = uri && database.consoleSourceOf?.(uri);
+     const uri = tab.input?.uri, source = uri && (database.consoleSourceOf?.(uri) ?? attached.get(uri.toString()));
      if (source) { resources[uri.toString()] = source.toLowerCase(); sources.push({ id: source, legacy: legacy.get(source) }); }
     }
-    const message = { colors: colors.shown(sources), rows, resources, folders, moves, objects: rowColors.shown() }, text = JSON.stringify(message);
+    for (const [file, source] of attached) { files[`1/${file}`] = source.toLowerCase(); sources.push({ id: source, legacy: legacy.get(source) }); }
+    const message = { colors: colors.shown(sources), rows, resources, folders, moves, objects: rowColors.shown(), files }, text = JSON.stringify(message);
     if (text === colorsSent) return;
     colorsSent = text;
     void Promise.resolve(vscode.commands.executeCommand('rocketbrain.desktop.dataSourceColors', message)).catch(() => { colorsSent = ''; });
@@ -1338,6 +1340,7 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
   };
   subscriptions.push(colors.onDidChange(publishColors), rowColors.onDidChange(publishColors), { dispose: () => clearTimeout(colorTimer) });
   if (database.onDidChangeDatabaseExplorer) subscriptions.push(database.onDidChangeDatabaseExplorer(publishColors));
+  if (database.onDidChangeSqlFileProfile) subscriptions.push(database.onDidChangeSqlFileProfile(publishColors));
   if (vscode.window.tabGroups?.onDidChangeTabs) subscriptions.push(vscode.window.tabGroups.onDidChangeTabs(publishColors));
   publishColors();
   // The row Set Color colors: a data source, a folder of data sources, whose colour is kept under 'folder:<path>', or a row below a

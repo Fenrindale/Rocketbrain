@@ -375,3 +375,51 @@ test('Set Color, Custom and Apply to Children of the extension on a row below a 
     await assert.rejects(Promise.resolve().then(() => vscode.commands.executeCommand('rocketbrain.connections.applyColorToChildren', { kind: 'group', id: 'g' })), /data source/u);
   } finally { await api.dispose(); }
 });
+
+// An SQL file attached to a data source takes its color in its tab and its Files row (DataGrip 2026.3, observed 2026-12-20;
+// docs/desktop-04240-attached-file-colors.md).
+test('the Files row and the tab of an SQL file attached to a data source take its color where tabs show it', async () => {
+  const { workbench, send, element, configurationService } = setup();
+  const hook = workbench.drawn;
+  const file = 'file:///work/intent.sql';
+  const row = element({ rocketbrainItem: `1/${file}`, rocketbrainView: 'rocketbrain.dbFiles', rocketbrainParent: '1/file:///work' });
+  const plain = element({ rocketbrainItem: '1/file:///work/cte.sql', rocketbrainView: 'rocketbrain.dbFiles', rocketbrainParent: '1/file:///work' });
+  const tab = element({ rocketbrainResource: file });
+  for (const drawn of [row, plain, tab]) hook(drawn);
+  const painted = () => [row, plain, tab].map(drawn => drawn.style['--rb-source-color'] ?? null);
+  send({ colors: { s1: 'blue' }, rows: {}, resources: { [file]: 's1' }, files: { [`1/${file}`]: 's1' } });
+  const blue = 'var(--rb-source-color-blue)';
+  assert.deepEqual(painted(), [blue, null, blue]);
+  assert.equal(row.dataset.rbSourceColor, 's1');
+  await configurationService.updateValue('rocketbrain.database.colors.editorTabs', false);
+  assert.deepEqual(painted(), [null, null, null]);
+  await configurationService.updateValue('rocketbrain.database.colors.editorTabs', true);
+  send({ colors: {}, rows: {}, resources: { [file]: 's1' }, files: { [`1/${file}`]: 's1' } });
+  assert.deepEqual(painted(), [null, null, null], 'No Color on the data source');
+  workbench.dispose?.();
+});
+
+test('the extension sends the attached SQL files and their open tabs with their data source', async () => {
+  const { registerConnectionProfiles } = require('../src/db/connection-profiles-vscode');
+  const disposed = { dispose() {} }, id = '11111111-1111-4111-8111-111111111111', published = [];
+  const state = new Map([[STORAGE_KEY, { [id]: 'teal' }]]), commands = new Map();
+  const tabs = [{ input: { uri: { toString: () => 'file:///work/intent.sql' } } }, { input: { uri: { toString: () => 'file:///work/cte.sql' } } }];
+  const vscode = { workspace: { isTrusted: true }, ViewColumn: { Active: 1 }, EventEmitter: class { event = () => disposed; fire() {} dispose() {} }, TreeItemCollapsibleState: { None: 0, Collapsed: 1 },
+    commands: { registerCommand(command, action) { commands.set(command, action); return disposed; },
+      executeCommand(command, ...args) {
+        if (command === 'rocketbrain.desktop.dataSourceColors') { published.push(args[0]); return true; }
+        return command === 'setContext' ? undefined : commands.get(command)?.(...args);
+      } },
+    window: { tabGroups: { all: [{ tabs }] }, createTreeView: () => ({ onDidChangeActiveItem: () => disposed, onDidChangeVisibility: () => disposed, dispose() {} }), showErrorMessage: message => { throw Error(message); } } };
+  const context = { subscriptions: [], workspaceState: { get: (key, fallback) => state.get(key) ?? fallback, async update(key, value) { state.set(key, structuredClone(value)); } }, secrets: { async get() {}, async store() {}, async delete() {} } };
+  const database = { connectMysql() {}, disconnectMysql() {}, activeConnectionProfile: () => null, onDidChangeDatabase: () => disposed, selectedDatabaseExplorerItem: () => undefined,
+    databaseExplorerChildren: async () => [], consoleSourceOf: () => undefined, attachedSqlFiles: () => [['file:///work/intent.sql', id.toUpperCase()]] };
+  const api = registerConnectionProfiles(context, vscode, { database, desktop: true, getMode: () => 'datagrip' });
+  try {
+    await new Promise(resolve => setTimeout(resolve, 150));
+    const sent = published.at(-1);
+    assert.deepEqual(sent.files, { '1/file:///work/intent.sql': id });
+    assert.deepEqual(sent.resources, { 'file:///work/intent.sql': id }, 'the attached file\'s tab, not the other one');
+    assert.equal(sent.colors[id], 'teal');
+  } finally { await api.dispose(); }
+});

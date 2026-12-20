@@ -2809,6 +2809,8 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     onDidChangeDatabaseExplorer: listener => schemaTree.onDidChangeTreeData(() => listener()),
     sourcePlaces,
     /** The data source of a console: a dedicated console of a saved source or a console file of a source; else undefined. */
+    /** The SQL files attached to a data source, as [file address, data source id] (docs/desktop-04240-attached-file-colors.md). */
+    attachedSqlFiles: () => fileProfiles.attached(),
     consoleSourceOf(uri) {
       if (uri?.scheme === 'rocketbrain-profile-sql') return /^\/([a-f\d]{8}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{12})\//iu.exec(uri.path || '')?.[1];
       if (uri?.scheme !== 'file') return undefined;
