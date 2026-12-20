@@ -425,14 +425,15 @@ export function statusBarWidgetRows(mode: 'java' | 'database', popup: boolean, g
 	return ['Status Text', ...(menu ? ['-'] : []), 'File System Sync', ...(grid ? ['Aggregator', 'Grid Position'] : []),
 		'Line:Column Number', 'Language Services', 'Line Separator', 'File Encoding', 'Power Save Mode',
 		...(menu ? ['Editor Selection Mode'] : []), 'Indentation', 'MCP Server', ...(menu ? ['JSON Schema'] : []),
-		...(database ? ['Encoding'] : []), 'Read-Only Attribute', ...(database ? ['Notifications'] : []), 'Memory Indicator'];
+		// IntelliJ IDEA has Git Branch where DataGrip has Encoding.
+		...(database ? ['Encoding'] : ['Git Branch']), 'Read-Only Attribute', ...(database ? ['Notifications'] : []), 'Memory Indicator'];
 }
 // The status bar entry behind a widget row. Status Text shows Rocketbrain's own status messages. The other rows have
 // no widget in Rocketbrain and stay disabled.
 export const statusBarWidgetEntries: Record<string, string> = {
 	'Status Text': 'rocketbrain-local.rocketbrain', 'Line:Column Number': 'status.editor.selection',
 	'Line Separator': 'status.editor.eol', 'File Encoding': 'status.editor.encoding', Indentation: 'status.editor.indentation', 'Editor Selection Mode': 'status.editor.columnSelectionMode',
-	'Read-Only Attribute': 'rocketbrain-local.rocketbrain.readOnlyAttribute', 'JSON Schema': 'rocketbrain-local.rocketbrain.jsonSchema', Notifications: 'status.notifications',
+	'Git Branch': 'rocketbrain.gitBranch', 'Read-Only Attribute': 'rocketbrain-local.rocketbrain.readOnlyAttribute', 'JSON Schema': 'rocketbrain-local.rocketbrain.jsonSchema', Notifications: 'status.notifications',
 	Aggregator: 'rocketbrain.aggregator', 'Grid Position': 'rocketbrain.gridPosition', 'Power Save Mode': 'rocketbrain.powerSaveMode', 'Memory Indicator': 'rocketbrain.memoryIndicator',
 };
 // A popup of recorded rows, such as the status bar's own menu. A row runs, checks or opens a submenu; a row with

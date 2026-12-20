@@ -925,6 +925,22 @@ test('the Branches popup of the title bar lists actions and branches and opens t
   assert.equal(await page.$$eval('.rb-gitb', list => list.length), 0);
 });
 
+// From the status bar's Git Branch widget there is no room below, so the popup is pushed up into the window (docs/desktop-04330-git-branch-widget.md).
+test('the Branches popup opened from the bottom of the window stays inside it', { skip: runtime.skip, timeout: 120000 }, async t => {
+  const item = await project(t), { page, texts } = await open(t, item);
+  await page.evaluate(`(() => { const widget = document.createElement('button'); widget.className = 'bottom-widget'; widget.textContent = 'main';
+    Object.assign(widget.style, { position: 'fixed', left: '900px', bottom: '0', height: '24px' }); document.body.append(widget);
+    return window.branchesPopup(widget).then(() => 0); })()`);
+  assert.deepEqual((await texts('.rb-gitb .rb-gitw-text')).slice(0, 3), ['Update Project…', 'Commit…', 'Push…']);
+  const [box, widget, height] = await page.evaluate(`[document.querySelector('.rb-gitb').getBoundingClientRect().toJSON(),
+    document.querySelector('.bottom-widget').getBoundingClientRect().toJSON(), innerHeight]`);
+  assert.ok(box.bottom <= height - 8 + 0.5 && box.top >= 8, 'inside the window');
+  assert.ok(box.top < widget.top, 'above the widget');
+  assert.equal(Math.round(box.left), Math.round(Math.min(widget.left, await page.evaluate('innerWidth') - box.width - 8)));
+  await page.keyboard.press('Escape');
+  assert.equal(await page.$$eval('.rb-gitb', list => list.length), 0);
+});
+
 test('a project without Git or without trust says so', { skip: runtime.skip, timeout: 60000 }, async t => {
   const { folder } = await repository(t), plain = path.join(folder, 'plain'); fs.mkdirSync(plain);
   const browser = await runtime.chromium.launch({ executablePath: runtime.executablePath, headless: true }); t.after(() => browser.close());

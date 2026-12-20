@@ -5607,7 +5607,7 @@ test('View Appearance Status Bar Widgets lists the recorded widgets and toggles 
   // IntelliJ IDEA 2026.3 lists these; Status Text sits apart above the widgets.
   assert.deepEqual(submenu().map(entry => entry.command.title), ['Status Text', 'File System Sync', 'Aggregator',
     'Grid Position', 'Line:Column Number', 'Language Services', 'Line Separator', 'File Encoding', 'Power Save Mode',
-    'Editor Selection Mode', 'Indentation', 'MCP Server', 'JSON Schema', 'Read-Only Attribute', 'Memory Indicator']);
+    'Editor Selection Mode', 'Indentation', 'MCP Server', 'JSON Schema', 'Git Branch', 'Read-Only Attribute', 'Memory Indicator']);
   assert.deepEqual([...new Set(submenu().map(entry => entry.group))], ['text', 'widgets']);
   assert.equal(item('File System Sync').command.precondition.serialize(), 'false');
   assert.deepEqual(['Power Save Mode', 'Memory Indicator'].map(title => item(title).command.precondition), [undefined, undefined]);
@@ -5626,6 +5626,10 @@ test('View Appearance Status Bar Widgets lists the recorded widgets and toggles 
   assert.equal(item('JSON Schema').command.precondition, undefined);
   await workbench.commands.executeCommand(item('JSON Schema').command.id);
   assert.equal(hiddenStatusbarEntries.has('rocketbrain-local.rocketbrain.jsonSchema'), true);
+  // Git Branch is off at first (docs/desktop-04330-git-branch-widget.md).
+  assert.equal(workbench.contextValue(item('Git Branch').command.toggled.serialize().split(' ')[0]), false);
+  await workbench.commands.executeCommand(item('Git Branch').command.id);
+  assert.equal(hiddenStatusbarEntries.has('rocketbrain.gitBranch'), false);
 
   // DataGrip 2026.3 adds Encoding and Notifications.
   const database = createWorkbench('datagrip', false, 1, [], settings);
@@ -5653,7 +5657,7 @@ test('the status bar opens the recorded menu with the Navigation Bar placement a
   const row = text => menu.children.find(entry => label(entry) === text);
   assert.deepEqual(menu.children.map(label), ['Status Text', 'Navigation Bar', '-', 'File System Sync',
     'Line:Column Number', 'Language Services', 'Line Separator', 'File Encoding', 'Power Save Mode', 'Indentation',
-    'MCP Server', 'Read-Only Attribute', 'Memory Indicator']);
+    'MCP Server', 'Git Branch', 'Read-Only Attribute', 'Memory Indicator']);
   assert.equal(row('Line:Column Number').attributes.get('aria-checked'), 'true');
   assert.equal(row('Line Separator').attributes.get('aria-checked'), 'false');
   assert.equal(row('MCP Server').disabled, true);

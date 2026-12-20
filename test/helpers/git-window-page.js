@@ -58,7 +58,7 @@ async function openGitWindow(page, { root, mode = 'java', css = '', state = null
       affected: request => void window.outside('affected', request), reveal: () => window.outside('reveal') };
     window.notes = []; window.stored = state; window.host = host; window.shown = gitw.createGitWindow(host);
     window.shown.header(document.querySelector('.rb-tool-header-options'), true); window.shown.attach(document.querySelector('.pane-body'));
-    window.branchesPopup = () => gitw.showGitBranches(host, window.shown, document.querySelector('.widget'), () => window.outside('commit'));
+    window.branchesPopup = (anchor = document.querySelector('.widget')) => gitw.showGitBranches(host, window.shown, anchor, () => window.outside('commit'));
     window.compareBranch = file => gitw.showGitCompareBranch(host, window.shown, file); window.fileRevisions = file => gitw.showGitFileRevisions(host, window.shown, file);
     window.currentRevision = file => gitw.showGitCurrentRevision(host, window.shown, file);
   }, { mode, state, project: path.basename(root) });

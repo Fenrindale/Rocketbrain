@@ -206,6 +206,8 @@ interface NavigationBarSymbol {
 // VS Code DocumentSymbol kinds: Method, Property, Field, Constructor, Function.
 const navigationBarMemberKinds = new Set([5, 6, 7, 8, 11]);
 const mainMenuPlacementStorageKey = 'rocketbrain.workbench.mainMenuPlacement.v1';
+// The Git Branch widget of the status bar is off until it is chosen, as in IntelliJ IDEA 2026.3. The key remembers that it was put away once.
+const gitBranchEntryId = 'rocketbrain.gitBranch', gitBranchWidgetStorageKey = 'rocketbrain.workbench.statusWidgets.gitBranch';
 const navigationBarPlacementStorageKey = 'rocketbrain.workbench.navigationBarPlacement.v1';
 const navigationBarShowMembersStorageKey = 'rocketbrain.workbench.navigationBarShowMembers.v1';
 const keepPopupsOpenForToggleItemsStorageKey = 'rocketbrain.workbench.keepPopupsOpenForToggleItems.v1';
@@ -2651,6 +2653,9 @@ class RocketbrainWorkbench {
 			(_accessor, clear: boolean = false) => this.projectRecentDiagnostics(clear)));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.captureCurrentLayout', () => this.captureCurrentLayout()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.refreshGitHeader', () => this.refreshHeaderWidgets()));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.statusWidget.gitBranch', () =>
+			this.git.branches(this.root.querySelector<HTMLElement>(`.part.statusbar [id="${gitBranchEntryId}"]`) ?? undefined)));
+		this.disposables.add({ dispose: () => { this.gitBranchEntry?.dispose(); this.gitBranchEntry = undefined; } });
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.switchEditorOrTool',
 			(_accessor, options?: { pinned?: boolean }) => this.switchEditorOrTool(options?.pinned === true)));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.recentChanges', accessor => this.recentChanges(workingCopyHistory(accessor))));
@@ -7065,6 +7070,18 @@ class RocketbrainWorkbench {
 	private usedToolsContext!: IContextKey<string>;
 	private finding!: ReturnType<typeof connectFind>; // Find in Files and the Find tool window (rocketbrainFindConnect.ts).
 	private git!: ReturnType<typeof connectGit>; // The Git tool window and the Branches popup (rocketbrainGitBranches.ts).
+	// IntelliJ IDEA's Git Branch widget of the status bar: the branch of the toolbar's button, after Indentation. A press opens the Branches
+	// popup. DataGrip has no such widget (docs/desktop-04330-git-branch-widget.md).
+	private gitBranchStatus: { label: string; tooltip: string } | null = null;
+	private gitBranchEntry: { update(entry: { name: string; text: string; ariaLabel: string; tooltip: string; command: string }): void; dispose(): void } | undefined;
+	private showGitBranchStatus(status: { label: string; tooltip: string } | null = this.gitBranchStatus): void {
+		this.gitBranchStatus = status;
+		try { if (this.layoutStorage && this.layoutStorage.getItem(gitBranchWidgetStorageKey) === null) { this.statusbar.updateEntryVisibility(gitBranchEntryId, false); this.layoutStorage.setItem(gitBranchWidgetStorageKey, '1'); } }
+		catch { /* The widget keeps the visibility Code OSS has for it. */ }
+		if (!status || this.currentMode() !== 'java' || !(Number(this.context.getContextKeyValue('workspaceFolderCount')) > 0)) { this.gitBranchEntry?.dispose(); this.gitBranchEntry = undefined; return; }
+		const entry = { name: 'Git Branch', text: `$(git-branch) ${status.label.replace(/\$\(/g, '\\$(')}`, ariaLabel: `Git Branch: ${status.label}`, tooltip: status.tooltip, command: 'rocketbrain.desktop.statusWidget.gitBranch' };
+		if (this.gitBranchEntry) this.gitBranchEntry.update(entry); else this.gitBranchEntry = this.statusbar.addEntry(entry, gitBranchEntryId, 1 /* right */);
+	}
 	private connectCodeVision(): void {
 		const annotatedContext = this.context.createKey<boolean>(annotatedKey, false);
 		this.codeVision = createCodeVision({ root: this.root, editors: () => this.plainEditors() as unknown as VisionEditor[],
@@ -9045,6 +9062,7 @@ class RocketbrainWorkbench {
 			database ? 'Database Project' : 'Home'));
 		this.branchWidget.hidden = !database && !hasProject;
 		if (this.branchWidget.hidden) for (const button of this.mergeButtons) button.hidden = true;
+		this.showGitBranchStatus();
 		this.javaMode.setAttribute('aria-pressed', String(!database));
 		this.databaseMode.setAttribute('aria-pressed', String(database));
 		this.runConfigurationGroup.hidden = database || !hasProject;
@@ -9185,6 +9203,9 @@ class RocketbrainWorkbench {
 			if (!this.branchArrows.children.length) this.branchArrows.remove(); else if (this.branchArrows.parentElement !== this.branchWidget) this.branchWidget.append(this.branchArrows);
 			if (!merging && !rebasing && !picking && branch?.available !== false && branch?.label) this.branchWidget.title = [`Git Branch: ${branch.label}`,
 				...behind ? [plural(behind, 'incoming')] : [], ...ahead ? [plural(ahead, 'outgoing')] : []].join('\n');
+			// The status bar's widget names what the toolbar's button names, without the arrows; without a repository it is away.
+			const label = this.branchWidget.querySelector('.rb-workbench-label')?.textContent ?? '';
+			this.showGitBranchStatus(branch?.available !== false && branch?.label || rebasing ? { label, tooltip: this.branchWidget.title || label } : null);
 		} catch { /* Built-in extensions can still be activating. */ }
 	}
 

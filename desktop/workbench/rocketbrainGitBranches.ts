@@ -67,7 +67,11 @@ export async function showGitBranches(host: GitWindowHost, window: GitWindowHand
 		else if (event.target === search && event.key === 'Enter') { const [row] = tree.picked(); if (row) open(row); } else return; event.preventDefault(); event.stopPropagation();
 	});
 	draw(); host.root.append(popup); void fresh.then(() => { if (popup.isConnected) draw(); }); const at = anchor.getBoundingClientRect();
-	popup.style.left = `${Math.max(8, Math.min(at.left, view.innerWidth - popup.offsetWidth - 8))}px`; popup.style.top = `${at.bottom + 2}px`; popup.style.maxHeight = `${Math.max(160, view.innerHeight - at.bottom - 16)}px`;
+	popup.style.left = `${Math.max(8, Math.min(at.left, view.innerWidth - popup.offsetWidth - 8))}px`;
+	// Below the button; from the status bar's widget there is no room below, so the popup is pushed up into the window, as the original
+	// pushes it into the screen (docs/desktop-04330-git-branch-widget.md).
+	if (view.innerHeight - at.bottom - 16 >= Math.min(popup.offsetHeight, 160)) { popup.style.top = `${at.bottom + 2}px`; popup.style.maxHeight = `${Math.max(160, view.innerHeight - at.bottom - 16)}px`; }
+	else { popup.style.maxHeight = `${Math.max(160, view.innerHeight - 16)}px`; popup.style.top = `${Math.max(8, view.innerHeight - popup.offsetHeight - 8)}px`; }
 	document.addEventListener('pointerdown', outside, true); search.focus(); return close;
 }
 
@@ -627,7 +631,8 @@ export function connectGit(workbench: GitWorkbench) {
 	const changes = () => changing ??= createGitChangesWindow({ root: workbench.root, make: kind => window().details(kind), difference: (left, under) => window().difference(left, under), history: (file, id) => void focus().then(() => window().showHistory({ file, id })),
 		show: () => workbench.showChanges(), hide: () => workbench.hideChanges(), opened: open => workbench.changesOpen(open) });
 	const showCommit = async (request: GitCommitOpen) => { await workbench.run('rocketbrain.gitCommit.focus'); await commitWindow().open(request); };
-	const branches = async () => { if (closePopup) { const close = closePopup; closePopup = undefined; if (workbench.root.querySelector('.rb-gitb')) { close(); return; } } closePopup = await showGitBranches(host, window(), workbench.widget(), () => void workbench.run('rocketbrain.vcs.commit.show')); };
+	// The popup stands at the toolbar's branch button, or at the widget that asked for it, as the status bar's Git Branch.
+	const branches = async (anchor?: HTMLElement) => { if (closePopup) { const close = closePopup; closePopup = undefined; if (workbench.root.querySelector('.rb-gitb')) { close(); return; } } closePopup = await showGitBranches(host, window(), anchor ?? workbench.widget(), () => void workbench.run('rocketbrain.vcs.commit.show')); };
 	const focus = () => workbench.run('rocketbrain.gitLog.focus');
 	// The path of the editor's file, or of the file of the tab whose menu ran the row, in the repository of the Git window, with forward slashes.
 	const current = (tab?: unknown) => {
@@ -643,7 +648,7 @@ export function connectGit(workbench: GitWorkbench) {
 	const folderName = (folder: string) => folder.split('/').at(-1) || window().repo()?.name || '';
 	const difference = (under: string, left: string, title: string) => void changes().open({ kind: 'difference', left, under, title });
 	const tasks: Record<string, (argument?: unknown) => unknown> = {
-		branches, push: () => window().actions.push(), update: () => window().actions.updateProject(), fetch: () => window().actions.fetch(), newBranch: () => window().actions.newBranch(), newTag: () => { const head = window().repo()?.refs.head; return head ? window().actions.newTag(head) : undefined; },
+		branches: () => branches(), push: () => window().actions.push(), update: () => window().actions.updateProject(), fetch: () => window().actions.fetch(), newBranch: () => window().actions.newBranch(), newTag: () => { const head = window().repo()?.refs.head; return head ? window().actions.newTag(head) : undefined; },
 		conflicts: () => window().actions.conflicts(), abortMerge: () => window().actions.abortMerge(), abortCherryPick: () => window().actions.abortCherryPick(),
 		continueRebase: () => window().actions.continueRebase(), skipCommit: () => window().actions.skipCommit(), abortRebase: () => window().actions.abortRebase(),
 		remotes: () => window().actions.remotes(), pull: () => window().actions.pullDialog(), merge: () => window().actions.mergeDialog(), rebase: () => window().actions.rebaseDialog(), resetHead: () => window().actions.resetHead(),
