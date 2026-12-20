@@ -36,4 +36,12 @@ DataGrip 2026.3의 격리 프로젝트 grid-observe에서 2026-12-20에 보았�
 
 ## 설치본 결과
 
-설치본 확인 전.
+Windows 설치본 0.429.0(커밋 ac586e2d)을 프로필 s160으로 띄워 DataGrip 모드에서 세 종류의 SQL 편집기 메뉴와 그 목록을 확인했다.
+
+- DataGrip 모드(qa-0403/dg): 데이터 소스가 없는 cte.sql 편집기 메뉴는 Show Context Actions, 구분선, Paste, Copy / Paste Special, Add to Agent Context(꺼짐), Column Selection Mode, 구분선, Find Usages, Go To, 구분선, Folding, Save as Live Template…(꺼짐), Reformat Code, 구분선, Change Dialect (Generic SQL) to…, 구분선, Rename…, Refactor, Generate…, 구분선, Run 'cte.sql', More Run/Debug, 구분선, Attach Data Source, 구분선, Execute, 구분선, Open In, 구분선, Local History, 구분선, Compare with Clipboard(꺼짐), Diagrams…였다. 원본 기록과 같은 순서다. 이 폴더는 Git 저장소가 아니라 Git 줄은 없었다. Rename…은 원본에서 꺼져 있었는데 우리 것은 켜져 있었다.
+- local.sqlite가 붙은 notes.sql은 Change Dialect 줄과 그 구분선이 없고, More Run/Debug 다음에 Switch Data Source, 구분선, Explain Plan(꺼짐), Execute, Execute to File이 왔다. Run 'notes.sql'은 문서대로 꺼져 있었다. 맨 끝은 Compare with Clipboard(꺼짐), Diagrams, Send to Workspace Console(꺼짐)이었다.
+- 쿼리 콘솔 console [local.sqlite]는 Reformat Code 다음에 구분선, Duplicate, 구분선이 있고, Run 줄과 More Run/Debug가 없었다. Explain Plan은 하위 메뉴 없는 한 줄이었다(SQLite 콘솔).
+- cte.sql 메뉴의 Change Dialect (Generic SQL) to…는 "Change SQL Dialect" 목록을 캐럿 아래에 305 너비로 열었다. 다만 맨 위가 Amazon DynamoDB였고(원본은 MySQL과 구분선) 전체 높이가 387이었다(원본 340). 0.430.0에서 고친다. Escape로 닫았다.
+- cte.sql 메뉴의 Attach Data Source는 "Data Sources" 목록(local.sqlite, spare.sqlite)을 캐럿 아래에 305 너비로 열었다. Escape로 닫았다.
+- 주 메뉴 세기는 IntelliJ IDEA 424/102, DataGrip 255/64다(합계 675). 0.428.0처럼 Window ▸ Active Tool Window의 Close Active Tab과 Hide Bottom Tool Windows가 꺼진 줄로 세어졌다. 원본에서 켜져 있고 우리 것이 꺼진 줄은 IntelliJ IDEA 36개, DataGrip 27개다.
+- 주 메뉴의 켜진 행은 Java 424개(꺼짐 102), Database 255개(꺼짐 64)다. 두 모드를 합친 켜진 행은 675개로, 원본 메뉴 행 841개의 80.3%다.
