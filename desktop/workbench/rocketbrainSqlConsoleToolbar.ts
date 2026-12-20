@@ -83,6 +83,9 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 	const invoke = (id: string) => {
 		void options.execute(id, options.activeResource()).catch(options.error);
 	};
+	// A list opened by a press takes the focus once the press is over: the editor group takes it back while the click goes up through it,
+	// which left the File Resolve Mode list of the installed 0.418.0 without a row in focus (docs/desktop-04190-run-waits-for-indexing.md).
+	const focusSoon = (item: HTMLElement | null | undefined) => { window.setTimeout(() => { if (item?.isConnected) item.focus(); }); };
 	// Both IDEs show this bar above a query console. DataGrip shows it above a project SQL file with a data source too, with that data
 	// source on a button at the right end, as DataGrip 2026.3 showed it above intent.sql (docs/desktop-04150-attached-file-toolbar.md).
 	const attachedSource = (): string | undefined => {
@@ -444,7 +447,7 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 		root.append(menu); opener.setAttribute('aria-expanded', 'true');
 		root.ownerDocument.addEventListener('pointerdown', outside, true);
 		root.ownerDocument.addEventListener('keydown', onKey, true);
-		closeMenu = close; items[0].focus();
+		closeMenu = close; focusSoon(items[0]);
 	};
 	const openSchemaMenu = async (opener: HTMLButtonElement): Promise<void> => {
 		closeMenu?.();
@@ -710,7 +713,7 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 		root.ownerDocument.addEventListener('pointerdown', outside, true);
 		root.ownerDocument.addEventListener('keydown', escape, true);
 		closeMenu = close;
-		menu.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus();
+		focusSoon(menu.querySelector<HTMLButtonElement>('button:not(:disabled)'));
 	};
 	const openTransactionMenu = async (opener: HTMLButtonElement): Promise<void> => {
 		closeMenu?.();
