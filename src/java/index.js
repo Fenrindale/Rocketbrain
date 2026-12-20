@@ -1207,6 +1207,11 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
     const key=({line,character})=>`${line}:${character}`,declared=key(pointAt(inner.text,inner.offset)),isOwn=item=>fileId(item.uri)===fileId(parameters.textDocument.uri),known=new Set((locations??[]).filter(isOwn).map(item=>key(item.range.start)));
     return [...(locations??[]),...inner.ranges.filter(range=>!known.has(key(range.start))&&(parameters.context?.includeDeclaration!==false||key(range.start)!==declared)).map(range=>({uri:parameters.textDocument.uri,range}))];
   };
+  // True once the engine has imported the project, as long as the engine waits for that; Run waits on it (context-launch-vscode.js).
+  api.whenIndexed=async cancellation=>{
+    if(eclipseClient)return true;
+    return Boolean(await definitionReadiness?.wait(cancellation));
+  };
   api.navigationLocations=async(kind,position,cancellation)=>{
     const methods={declaration:'textDocument/definition',type:'textDocument/typeDefinition',
       implementation:'textDocument/implementation',super:'java/findLinks',references:'textDocument/references'};

@@ -200,6 +200,16 @@ function registerJavaContextLaunch(vscode,{java,testing,getMode = ()=>'intellij'
     };
   }
 
+  // While the Java engine still imports the project it answers no request about main methods. Run waits for the import to end,
+  // as long as the engine waits for it, instead of failing after a request's 40 seconds (docs/desktop-04190-run-waits-for-indexing.md).
+  async function indexed(progress,cancellation) {
+    if (typeof java.whenIndexed !== 'function' || java.getState?.()?.ready) return true;
+    progress?.report?.({message:'Waiting for indexing to finish…'});
+    if (await java.whenIndexed(cancellation)) return true;
+    if (!cancellation?.isCancellationRequested && !disposed) throw Error('Java project indexing has not finished. Try again when it is done.');
+    return false;
+  }
+
   // A file of the Project view: the main class that carries the file's name, else the first one the Java engine finds in it. The
   // row, or Ctrl+Shift+F10 on the row in focus, runs it as the editor's Run does, without opening the file.
   async function rowMain(mode,item) {
@@ -211,9 +221,10 @@ function registerJavaContextLaunch(vscode,{java,testing,getMode = ()=>'intellij'
     if (mode !== 'modify') await vscode.workspace.saveAll?.(false);
     selecting = true;
     try {
-      const start = await vscode.window.withProgress({title:'Find Java Run Target',location:vscode.ProgressLocation.Notification,cancellable:true},async (_progress,cancellation)=>{
+      const start = await vscode.window.withProgress({title:'Find Java Run Target',location:vscode.ProgressLocation.Notification,cancellable:true},async (progress,cancellation)=>{
         await java.start();
         if (cancellation.isCancellationRequested || disposed) return;
+        if (!await indexed(progress,cancellation) || disposed) return;
         const source = (await vscode.workspace.openTextDocument(uri)).getText();
         const own = source.length <= MAX_SOURCE ? fileClass(source,uri.fsPath).mainClass : undefined;
         const mains = await requestLocations(vscode,token=>java.requestWorkspaceCommand('vscode.java.resolveMainMethod',[uri.toString()],token),cancellation);
@@ -264,10 +275,11 @@ function registerJavaContextLaunch(vscode,{java,testing,getMode = ()=>'intellij'
     selecting = true;
     try {
       const start = await vscode.window.withProgress({title:'Find Current Java Run Target',location:vscode.ProgressLocation.Notification,cancellable:true},
-        async (_progress,cancellation)=>{
+        async (progress,cancellation)=>{
           const unchanged = () => !cancellation.isCancellationRequested && isCurrent();
           await java.start();
           if (!unchanged()) return;
+          if (!await indexed(progress,cancellation) || !unchanged()) return;
           if (target?.kind === 'test') {
             let found=testing.snapshot();
             if (found.state === 'stale') {await testing.discover({cancellation});found=testing.snapshot();}
@@ -387,6 +399,9 @@ function registerJavaContextLaunch(vscode,{java,testing,getMode = ()=>'intellij'
     gutterCancellation=cancellation;
     try {
       await java.start();
+      if (disposed || revision!==gutterRevision || cancellation.token.isCancellationRequested) return;
+      // The arrows wait for the same import.
+      if (typeof java.whenIndexed === 'function' && !java.getState?.()?.ready && !await java.whenIndexed(cancellation.token)) return;
       if (disposed || revision!==gutterRevision || cancellation.token.isCancellationRequested) return;
       const mains=await requestLocations(vscode,token=>java.requestWorkspaceCommand(
         'vscode.java.resolveMainMethod',[uri.toString()],token),cancellation.token);

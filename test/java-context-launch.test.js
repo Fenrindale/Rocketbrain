@@ -624,3 +624,44 @@ test('Modify Run Configuration… opens nothing for tests, which run without a c
   await f.commands.get(MODIFY_CONTEXT)();
   assert.deepEqual([dialogs,f.testRuns,f.launches,temporaryConfigurations.list(),f.errors],[[],[],[],[],[]]);
 });
+
+test('Run waits while the Java engine imports the project, says so, and starts once it is done (docs/desktop-04190-run-waits-for-indexing.md)',async t=>{
+  const f=fixture();t.after(()=>f.handler.dispose());
+  const reports=[];let indexing=true,finish;
+  f.vscode.window.withProgress=async (_options,work)=>work({report:value=>reports.push(value)},{isCancellationRequested:false});
+  f.java.getState=()=>({ready:!indexing});
+  f.java.whenIndexed=()=>new Promise(resolve=>{finish=resolve;});
+  f.state.main=[{mainClass:'fixture.Main',projectName:'compiled-project',range:range(2,2)}];
+  f.state.symbols=[type('Main',0,6,[method('main(String[])',2,2)])];
+  f.editor.selection.active=point(2);
+  const running=f.commands.get(RUN_CONTEXT)(f.document.uri);
+  for(let tries=0;tries<50&&!finish;tries++)await new Promise(resolve=>setImmediate(resolve));
+  assert.deepEqual([reports,f.launches.length],[[{message:'Waiting for indexing to finish…'}],0],'nothing is asked of the engine yet');
+  indexing=false;finish(true);await running;
+  assert.equal(f.launches[0][1].mainClass,'fixture.Main');
+  assert.deepEqual(f.errors,[]);
+  // Once indexed, Run does not wait or say anything.
+  reports.length=0;await f.commands.get(RUN_CONTEXT)(f.document.uri);
+  assert.deepEqual([reports,f.launches.length],[[],2]);
+});
+
+test('Run that the engine leaves unindexed says so and starts nothing, and a cancelled wait is quiet',async t=>{
+  const f=fixture();t.after(()=>f.handler.dispose());
+  f.java.getState=()=>({ready:false});
+  f.java.whenIndexed=async()=>false;
+  f.state.main=[{mainClass:'fixture.Main',projectName:'compiled-project',range:range(2,2)}];
+  f.state.symbols=[type('Main',0,6,[method('main(String[])',2,2)])];
+  f.editor.selection.active=point(2);
+  await f.commands.get(RUN_CONTEXT)(f.document.uri);
+  assert.equal(f.launches.length,0);
+  assert.match(f.errors.join('\n'),/Java project indexing has not finished/);
+  f.errors.length=0;
+  f.vscode.window.withProgress=async (_options,work)=>work(null,{isCancellationRequested:true});
+  await f.commands.get(RUN_CONTEXT)(f.document.uri);
+  assert.deepEqual([f.launches.length,f.errors],[0,[]]);
+  // The gutter asks for no arrows before the import ends.
+  const before=f.state.gutterSent.length;
+  await f.handler.refreshGutter();
+  assert.equal(f.state.gutterSent.filter(sent=>sent.targets.length).length,0);
+  assert.ok(f.state.gutterSent.length>=before);
+});
