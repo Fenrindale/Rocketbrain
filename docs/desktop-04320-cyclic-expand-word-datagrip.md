@@ -33,4 +33,9 @@ DataGrip 모드의 편집기에서도 Alt+/가 캐럿 앞 글자로 시작하는
 
 ## 설치본 결과
 
-설치본 확인 전.
+Windows 설치본 0.432.0(커밋 8b893c4d)을 프로필 s160으로 띄워 DataGrip 모드에서 Alt+/와 Alt+Shift+/, 0.431.0에서 고친 다이어그램 선을 확인했다.
+
+- DataGrip 모드(qa-0403/dg): cte.sql 끝에 새 줄을 넣고 "tw"를 친 뒤 Alt+/를 누르자 같은 파일의 낱말 "two"로 바뀌었다. 한 번 더 누르자 다른 후보가 없어 "tw"로 돌아왔다. Alt+Shift+/도 "tw"를 "two"로 바꾸었다. Ctrl+Z로 친 것을 모두 되돌려 파일이 바뀌지 않은 상태로 돌아갔다. 문장은 실행하지 않았다.
+- 0.431.0에서 고친 다이어그램 선: spare.sqlite ▸ main의 다이어그램에서 crate→shelf 선이 가운데 crate_stamp 상자 밑으로 지나지 않고 그 줄의 상자들 아래로 돌아 shelf 아래에 화살촉이 닿았다. "crate_id:id", "shelf_id:id", "sa, sb:a, b"가 모두 보였다. crate_stamp에서 stamp로 내려가는 선이 "shelf_id:id" 글자를 가로지르는 것은 남아 있다.
+- 주 메뉴 세기는 IntelliJ IDEA 424/102, DataGrip 255/64다(합계 675). 원본에서 켜져 있고 우리 것이 꺼진 줄은 IntelliJ IDEA 36개, DataGrip 27개다.
+- 주 메뉴의 켜진 행은 Java 424개(꺼짐 102), Database 255개(꺼짐 64)다. 두 모드를 합친 켜진 행은 675개로, 원본 메뉴 행 841개의 80.3%다.
