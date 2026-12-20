@@ -27,4 +27,11 @@ DataGrip 모드의 Status Bar Widgets와 상태 표시줄 메뉴에도 Encoding 
 
 ## 설치본 결과
 
-설치본 확인 전.
+Windows 설치본 0.436.0(커밋 7e525c92)을 프로필 s160으로 띄워 DataGrip 모드에서 시험용 Git 저장소를 열고 상태 표시줄 메뉴와 Git Branch 위젯을 눌러 보았다.
+
+- DataGrip 모드(qa-0364/work, 시험용 Git 저장소, 브랜치 side): 상태 표시줄을 오른쪽 클릭하자 Git Branch 줄이 Encoding(꺼짐) 다음, Read-Only Attribute 앞에 꺼진 채 있었다. 원본 DataGrip에서 본 자리와 같다.
+- 그 줄을 누르자 상태 표시줄의 4 spaces와 자물쇠 사이에 가지 모양과 "side"가 떴고, 풍선 도움말 이름은 "Git Branch: side"였다. 주 메뉴 View ▸ Appearance ▸ Status Bar Widgets에서도 Git Branch가 Encoding(꺼짐) 다음에 체크된 채 있었다.
+- 위젯을 누르자 Branches 팝업(375×377)이 위젯 위로 창 안에 떴고, Escape로 닫혔다. 저장소의 브랜치와 커밋은 그대로였다. 다시 상태 표시줄 메뉴에서 Git Branch를 눌러 위젯을 껐다.
+- 팝업이 떠 있을 때 팝업 아래쪽 Local 묶음을 누르자 묶음이 펼쳐지며 팝업이 길어져(449) 창 아래로 넘어갔다. IntelliJ 모드와 같은 코드다. 0.437.0에서 고쳤다.
+- 주 메뉴 세기는 IntelliJ IDEA 425/102, DataGrip 256/64다(합계 677, 0.435.0보다 DataGrip의 Git Branch 한 줄이 늘었다). 원본에서 켜져 있고 우리 것이 꺼진 줄은 IntelliJ IDEA 36개, DataGrip 27개다.
+- 주 메뉴의 켜진 행은 Java 425개(꺼짐 102), Database 256개(꺼짐 64)다. 두 모드를 합친 켜진 행은 677개로, 원본 메뉴 행 841개의 80.5%다.
