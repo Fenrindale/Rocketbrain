@@ -120,7 +120,7 @@ function applyDesktopExtensionProfile(manifest) {
   }
   // The workbench draws the Hierarchy window; outside the desktop app there is a tree of the editor's own.
   contributions.viewsContainers.secondarySidebar = [{ id: 'rocketbrain-hierarchy', title: 'Hierarchy', icon: 'media/rocketbrain.svg' },
-    { id: 'rocketbrain-json-path', title: 'Evaluate JSONPath', icon: 'media/rocketbrain.svg' }, { id: 'rocketbrain-module-dependencies', title: 'Module Dependencies', icon: 'media/rocketbrain.svg' }, { id: 'rocketbrain-coverage', title: 'Coverage', icon: 'media/rocketbrain.svg' }];
+    { id: 'rocketbrain-json-path', title: 'Evaluate JSONPath', icon: 'media/rocketbrain.svg' }, { id: 'rocketbrain-module-dependencies', title: 'Module Dependencies', icon: 'media/rocketbrain.svg' }, { id: 'rocketbrain-endpoints', title: 'Endpoints', icon: 'media/rocketbrain.svg' }, { id: 'rocketbrain-coverage', title: 'Coverage', icon: 'media/rocketbrain.svg' }];
   // DataGrip opens both on the right too (orig-dg/pages-0338), empty until a hierarchy or a coverage report is asked for.
   contributions.views['rocketbrain-hierarchy'] = [{ id: 'rocketbrain.java.hierarchy', name: 'Hierarchy' }];
   // It draws the coverage, and the programs that ran with it, too.
@@ -130,6 +130,8 @@ function applyDesktopExtensionProfile(manifest) {
   contributions.views['rocketbrain-json-path'] = [{ id: 'rocketbrain.jsonPath', name: 'Evaluate JSONPath', when: 'rocketbrain.workspaceMode != datagrip' }];
   contributions.views['rocketbrain-messages'] = [{ id: 'rocketbrain.messages', name: 'Messages', when: 'rocketbrain.workspaceMode != datagrip' }];
   contributions.views['rocketbrain-dependencies'] = [{ id: 'rocketbrain.dependencies', name: 'Dependency Viewer', when: 'rocketbrain.workspaceMode != datagrip' }];
+  // The workbench draws Endpoints (desktop/workbench/rocketbrainEndpointsWindow.ts); DataGrip has no such tool window.
+  contributions.views['rocketbrain-endpoints'] = [{ id: 'rocketbrain.endpoints', name: 'Endpoints', when: 'rocketbrain.workspaceMode != datagrip' }];
   contributions.views['rocketbrain-module-dependencies'] = [{ id: 'rocketbrain.moduleDependencies', name: 'Module Dependencies', when: 'rocketbrain.workspaceMode != datagrip' }];
   contributions.views['rocketbrain-java-cover'] = [{ id: 'rocketbrain.java.coverTool', name: 'Cover', when: 'rocketbrain.workspaceMode == intellij' }];
   contributions.keybindings = (contributions.keybindings || []).filter(desktopKeybinding);

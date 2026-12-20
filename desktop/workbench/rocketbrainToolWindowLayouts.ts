@@ -128,6 +128,8 @@ const toolWindowMenus: Record<'java' | 'database', Record<string, RecordedMenus>
 		Bookmarks: bookmarks,
 		Hierarchy: recorded(['Speed Search', '-', 'Close All'], undefined, true),
 		Coverage: recorded(['Speed Search', '-', 'Close All'], undefined, true),
+		// Endpoints' Options button showed the shared rows and Help (orig-idea/pages-0320, ep-dots).
+		Endpoints: recorded([], undefined, true),
 		'Evaluate JSONPath': recorded(['Close All'], undefined, true), Messages: recorded(['Close All'], undefined, true),
 		'Dependency Viewer': recorded(['Speed Search', '-', 'Close All'], undefined, true), 'Module Dependencies': recorded(['Speed Search', '-', 'Close All'], undefined, true),
 		Maven: recorded(treeRows('Group Modules', 'Show Ignored Projects', 'Show Basic Phases Only', 'Always Show ArtifactId',
@@ -564,7 +566,7 @@ export function showRecordedMenu(root: HTMLElement, point: { x: number; y: numbe
 // IntelliJ IDEA puts Run, Debug, Find and similar tool windows on the tool window bar only after they were first
 // opened in the project, and shows Commit, Maven and Gradle only in projects that use Git, Maven or Gradle. Bookmarks joins
 // the left bar below Structure once opened, and TODO the top of the lower left group (orig-idea/todo-toolwindow-hidden-0281.png).
-export const toolWindowsShownOnUse: readonly string[] = ['Run', 'Debug', 'Build', 'Find', 'Documentation', 'Bookmarks', 'TODO', 'Hierarchy', 'Cover', 'Coverage', 'Evaluate JSONPath', 'Messages', 'Dependency Viewer', 'Module Dependencies'];
+export const toolWindowsShownOnUse: readonly string[] = ['Run', 'Debug', 'Build', 'Find', 'Documentation', 'Bookmarks', 'TODO', 'Hierarchy', 'Cover', 'Coverage', 'Endpoints', 'Evaluate JSONPath', 'Messages', 'Dependency Viewer', 'Module Dependencies'];
 const toolWindowProjectKeys: Readonly<Record<string, string>> = {
 	Commit: 'gitOpenRepositoryCount', Changes: 'rocketbrain.gitChanges.open', Maven: 'rocketbrain.mavenProject', Gradle: 'rocketbrain.gradleProject',
 };

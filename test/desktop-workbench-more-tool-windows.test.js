@@ -104,7 +104,9 @@ test('IntelliJ IDEA\'s More button lists the tool windows that are not on a bar 
   assert.equal(menu.style.left, '43px');
   assert.equal(menu.style.top, '40px');
   assert.ok(menu.children.every(item => !item.children.some(part => part.className.includes('rb-more-tool-window-pin'))));
-  assert.equal(row(menu, 'Endpoints').disabled, true);
+  // Endpoints opens its tool window; Learn has none in Rocketbrain.
+  assert.equal(row(menu, 'Endpoints').disabled, false);
+  assert.equal(row(menu, 'Learn').disabled, true);
   row(menu, 'Bookmarks').listeners.get('click')();
   await flush();
   assert.equal(workbench.root.children.includes(menu), false);

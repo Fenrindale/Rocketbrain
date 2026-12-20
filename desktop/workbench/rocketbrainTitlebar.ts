@@ -100,6 +100,7 @@ import { connectDefinitions, connectTargets } from './rocketbrainDefinitionPopup
 import { connectBuild } from './rocketbrainBuildWindow.js';
 import { connectHierarchy } from './rocketbrainHierarchyWindow.js';
 import { connectCoverage } from './rocketbrainCoverageConnect.js';
+import { createEndpointsWindow } from './rocketbrainEndpointsWindow.js';
 import { connectHttp } from './rocketbrainHttpConnect.js';
 import { connectMarkup } from './rocketbrainMarkupConnect.js';
 import { connectDependencies } from './rocketbrainDependencyConnect.js';
@@ -552,6 +553,7 @@ const javaRunContainer = 'workbench.view.extension.rocketbrain-java-run';
 const javaDebugContainer = 'workbench.view.extension.rocketbrain-java-debug';
 const javaCoverContainer = 'workbench.view.extension.rocketbrain-java-cover';
 const coverageContainer = 'workbench.view.extension.rocketbrain-coverage';
+const endpointsContainer = 'workbench.view.extension.rocketbrain-endpoints';
 const jsonPathContainer = 'workbench.view.extension.rocketbrain-json-path';
 const messagesContainer = 'workbench.view.extension.rocketbrain-messages';
 const dependencyContainer = 'workbench.view.extension.rocketbrain-dependencies';
@@ -617,7 +619,7 @@ const toolWindowLocations = {
 	[Parts.PANEL_PART]: ViewContainerLocation.Panel,
 };
 const notificationsContainer = 'workbench.view.extension.rocketbrain-db-notifications';
-const layoutContainerIds = [projectContainer, databaseContainer, javaToolsContainer, mavenContainer, gradleContainer, hierarchyContainer, jsonPathContainer, moduleContainer, coverageContainer, messagesContainer, dependencyContainer, javaRunContainer,
+const layoutContainerIds = [projectContainer, databaseContainer, javaToolsContainer, mavenContainer, gradleContainer, hierarchyContainer, jsonPathContainer, moduleContainer, coverageContainer, endpointsContainer, messagesContainer, dependencyContainer, javaRunContainer,
 	javaDebugContainer, javaCoverContainer, documentationContainer, dbDocumentationContainer, todoContainer, gitLogContainer, gitCommitContainer, gitChangesContainer, infrastructureContainer,
 	filesContainer, debugContainer, resultsContainer, sourceControlContainer];
 const layoutViewIds = ['outline', databaseFilesView, 'rocketbrain.bookmarks.view', 'workbench.panel.output',
@@ -2247,12 +2249,15 @@ class RocketbrainWorkbench {
 		const jsonPathTool = this.toolWindow('Evaluate JSONPath', 'json', jsonPathContainer, Parts.AUXILIARYBAR_PART, 'container');
 		const moduleTool = this.toolWindow('Module Dependencies', 'references', moduleContainer, Parts.AUXILIARYBAR_PART, 'container');
 		const coverageTool = this.toolWindow('Coverage', 'workspace-trusted', coverageContainer, Parts.AUXILIARYBAR_PART, 'container');
+		// IntelliJ IDEA opens Endpoints on the right; its button comes below Notifications once it was opened (orig-idea/pages-0320).
+		const endpointsTool = this.toolWindow('Endpoints', 'plug', endpointsContainer, Parts.AUXILIARYBAR_PART, 'container');
 		const javaTool = (label: string) => this.javaToolActions.find(action => action.label === label)!, structureTool = javaTool('Structure'), gitTool = javaTool('Version Control');
 		// IntelliJ IDEA puts the Changes button below Commit while the window has a tab; DataGrip shows the window without a button.
 		const changesTool = this.toolWindow('Changes', 'diff', gitChangesContainer, Parts.SIDEBAR_PART, 'container');
 		this.javaSupplementaryActions = [
 			changesTool,
 			notificationsTool,
+			endpointsTool,
 			hierarchyTool,
 			jsonPathTool,
 			moduleTool,
@@ -2296,7 +2301,7 @@ class RocketbrainWorkbench {
 		this.javaRightTools.tabIndex = -1;
 		this.javaRightTools.classList.toggle('rb-show-tool-window-names', this.showToolWindowNames);
 		this.javaRightTools.append(...this.javaSupplementaryActions
-			.filter(action => [notificationsTool, hierarchyTool, jsonPathTool, moduleTool, coverageTool].includes(action) || action.label === 'Database Explorer' || action.label === 'Maven' || action.label === 'Gradle')
+			.filter(action => [notificationsTool, endpointsTool, hierarchyTool, jsonPathTool, moduleTool, coverageTool].includes(action) || action.label === 'Database Explorer' || action.label === 'Maven' || action.label === 'Gradle')
 			.map(action => this.button(action)));
 		this.homeRightTools = this.group('Home right tool windows',
 			'rb-workbench-tool-rail rb-workbench-right-tools rb-home-right-tools');
@@ -3060,6 +3065,7 @@ class RocketbrainWorkbench {
 			pane: () => viewIn(coverageContainer, 'rocketbrain.java.coverage'), show: () => showSideTool('Coverage', coverageContainer), hide: () => hideSideTool('Coverage'),
 			changed: () => notifyMainMenuChanged([mainMenuId(MenuId.MenubarDebugMenu)]), openFile: (uri, focus) => void this.editors.openEditor({ resource: URI.parse(uri), options: { preserveFocus: !focus, pinned: focus } }) });
 		this.disposables.add(this.covering); nameCoverageRows(() => this.covering.suites);
+		this.endpoints = createEndpointsWindow(shared); this.disposables.add(this.endpoints);
 		this.disposables.add(connectLiveTemplates({ ...shared, save: seed => this.saveAsLiveTemplate(seed) }));
 		this.disposables.add(connectRefactoring({ ...shared, dialogs: panes() }));
 		this.disposables.add(this.requests = connectHttp(Object.assign(panes(), { ...shared, editors: () => this.plainEditors(), service: this.editors, configuration: this.configuration })));
@@ -7040,6 +7046,7 @@ class RocketbrainWorkbench {
 	private building!: ReturnType<typeof connectBuild>; // The Build tool window (rocketbrainBuildWindow.ts).
 	private requests?: ReturnType<typeof connectHttp>; // The HTTP Client over its files (rocketbrainHttpConnect.ts).
 	private covering!: ReturnType<typeof connectCoverage>; // Run with Coverage (rocketbrainCoverageConnect.ts).
+	private endpoints?: ReturnType<typeof createEndpointsWindow>; // The Endpoints tool window (rocketbrainEndpointsWindow.ts).
 	private hierarchies!: ReturnType<typeof connectHierarchy>; // The Hierarchy tool window (rocketbrainHierarchyWindow.ts).
 	private inspecting!: ReturnType<typeof connectInspections>; // The results of Inspect Code… in Problems (rocketbrainInspectionConnect.ts).
 	private depending!: ReturnType<typeof connectDependencies>; // Dependency Viewer and Module Dependencies (rocketbrainDependencyConnect.ts).
@@ -11250,7 +11257,7 @@ class RocketbrainWorkbench {
 		this.moveContainer(mavenContainer, ViewContainerLocation.AuxiliaryBar);
 		this.moveContainer(notificationsContainer, database ? ViewContainerLocation.Panel : ViewContainerLocation.AuxiliaryBar);
 		this.moveContainer(gradleContainer, ViewContainerLocation.AuxiliaryBar);
-		for (const container of [hierarchyContainer, jsonPathContainer, moduleContainer, coverageContainer]) this.moveContainer(container, ViewContainerLocation.AuxiliaryBar);
+		for (const container of [hierarchyContainer, jsonPathContainer, moduleContainer, coverageContainer, endpointsContainer]) this.moveContainer(container, ViewContainerLocation.AuxiliaryBar);
 		this.moveContainer(gitCommitContainer, ViewContainerLocation.Sidebar);
 		this.moveContainer(gitChangesContainer, ViewContainerLocation.Sidebar);
 		for (const container of [...Object.values(runContainers), messagesContainer, dependencyContainer]) this.moveContainer(container, ViewContainerLocation.Panel);
@@ -18179,6 +18186,7 @@ class RocketbrainWorkbench {
 			this.hierarchies?.update(button, target?.id === hierarchyContainer);
 			if (!this.runDetachedHost) this.debugging?.update('run', button, target?.id === javaRunContainer);
 			this.covering?.update(button, target?.id === coverageContainer);
+			this.endpoints?.update(button, target?.id === endpointsContainer, () => (this.views.getActiveViewPaneContainerWithId?.(endpointsContainer)?.getView?.('rocketbrain.endpoints') as unknown as { element?: HTMLElement } | undefined)?.element?.querySelector<HTMLElement>(':scope > .pane-body') ?? undefined);
 			this.marking?.update(button, target?.id === messagesContainer ? 'messages' : target?.id === jsonPathContainer ? 'jsonPath' : undefined);
 			this.depending?.update(button, target?.id === dependencyContainer ? 'viewer' : target?.id === moduleContainer ? 'modules' : undefined);
 			for (const kind of ['debug', 'cover'] as const) this.debugging?.update(kind, button, target?.id === runContainers[kind]);

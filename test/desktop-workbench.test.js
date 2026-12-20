@@ -673,7 +673,7 @@ test('the editor and tool switcher opens the prior editor and cycles while Contr
   // Ctrl+Tab opens the Switcher with Ctrl held: no tool window shortcuts and no Recent Locations row. TODO is last, as IntelliJ IDEA
   // lists it.
   assert.deepEqual(labels(tools), ['Terminal', 'Project', 'Problems', 'Structure', 'Services', 'Version Control', 'Bookmarks',
-    'Coverage', 'Notifications', 'TODO']);
+    'Coverage', 'Endpoints', 'Notifications', 'TODO']);
   assert.deepEqual(tools.children[1].children.map(part => part.textContent ?? ''), ['1', '', 'Project']);
   assert.equal(selected(), 'Second.java');
   workbench.windowListeners.get('keyup')({ key: 'Control', ctrlKey: false });
@@ -1651,7 +1651,7 @@ test('Java project Recent Files uses real editor history, skips stale files, and
   assert.equal(popup().children.at(-1).title, '/project/src');
   // Find, Run, Debug and Build are there only while they have a button, and Commit only with a Git repository.
   assert.deepEqual(names(lists()[0]), ['Terminal', 'Project', 'Problems', 'Structure', 'Services', 'Version Control', 'Bookmarks',
-    'Coverage', 'Notifications', 'TODO', 'Recent Locations']);
+    'Coverage', 'Endpoints', 'Notifications', 'TODO', 'Recent Locations']);
   key('p'); key('p');
   assert.deepEqual(names(lists()[1]), ['App.java'], 'typed letters keep the files that have them');
   key('Escape');
@@ -6346,9 +6346,9 @@ test('IDEA right Database Explorer opens its tree, closes, and restores independ
   const explorer = workbench.javaRightTools.children.find(child =>
     child.attributes.get('aria-label') === 'Database Explorer');
   assert.deepEqual(workbench.javaRightTools.children.map(child => child.attributes.get('aria-label')),
-    ['Notifications', 'Hierarchy', 'Evaluate JSONPath', 'Module Dependencies', 'Coverage', 'Database Explorer', 'Maven', 'Gradle']);
-  // Hierarchy, Evaluate JSONPath, Module Dependencies and Coverage have no button before they were opened.
-  assert.deepEqual(workbench.javaRightTools.children.slice(1, 4).map(child => child.hidden), [true, true, true]);
+    ['Notifications', 'Endpoints', 'Hierarchy', 'Evaluate JSONPath', 'Module Dependencies', 'Coverage', 'Database Explorer', 'Maven', 'Gradle']);
+  // Endpoints, Hierarchy, Evaluate JSONPath, Module Dependencies and Coverage have no button before they were opened.
+  assert.deepEqual(workbench.javaRightTools.children.slice(1, 6).map(child => child.hidden), [true, true, true, true, true]);
   assert.equal(workbench.kinds.get('workbench.view.extension.rocketbrain-database'), 2);
   assert.equal(workbench.visible.has(2), false);
   explorer.click(); await flush();

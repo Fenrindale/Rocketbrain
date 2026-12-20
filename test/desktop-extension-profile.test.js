@@ -165,13 +165,13 @@ test('Desktop projection preserves Java, database, navigation, settings and upda
   delete expectedViews['rocketbrain-java-run'];
   delete expectedViews['rocketbrain-java-services'];
   const { 'rocketbrain-java-run': run, 'rocketbrain-java-services': services, 'rocketbrain-hierarchy': hierarchy, 'rocketbrain-coverage': coverage, 'rocketbrain-java-cover': cover, 'rocketbrain-json-path': jsonPath, 'rocketbrain-messages': messages,
-    'rocketbrain-dependencies': dependencies, 'rocketbrain-module-dependencies': modules,
+    'rocketbrain-dependencies': dependencies, 'rocketbrain-module-dependencies': modules, 'rocketbrain-endpoints': endpoints,
     ...sharedViews } = contributes.views;
   assert.ok(run && services);
   // The Hierarchy and the Coverage window stand on the right in IntelliJ IDEA and in DataGrip. DataGrip has no window of covered programs.
-  assert.deepEqual(contributes.viewsContainers.secondarySidebar.map(container => [container.id, container.title]), [['rocketbrain-hierarchy', 'Hierarchy'], ['rocketbrain-json-path', 'Evaluate JSONPath'], ['rocketbrain-module-dependencies', 'Module Dependencies'], ['rocketbrain-coverage', 'Coverage']]);
+  assert.deepEqual(contributes.viewsContainers.secondarySidebar.map(container => [container.id, container.title]), [['rocketbrain-hierarchy', 'Hierarchy'], ['rocketbrain-json-path', 'Evaluate JSONPath'], ['rocketbrain-module-dependencies', 'Module Dependencies'], ['rocketbrain-endpoints', 'Endpoints'], ['rocketbrain-coverage', 'Coverage']]);
   assert.deepEqual([...coverage, ...cover].map(view => [view.id, view.when]), [['rocketbrain.java.coverage', undefined], ['rocketbrain.java.coverTool', 'rocketbrain.workspaceMode == intellij']]);
-  assert.deepEqual([...jsonPath, ...messages, ...dependencies, ...modules].map(view => [view.id, view.when]), ['rocketbrain.jsonPath', 'rocketbrain.messages', 'rocketbrain.dependencies', 'rocketbrain.moduleDependencies'].map(id => [id, 'rocketbrain.workspaceMode != datagrip']));
+  assert.deepEqual([...jsonPath, ...messages, ...dependencies, ...modules, ...endpoints].map(view => [view.id, view.when]), ['rocketbrain.jsonPath', 'rocketbrain.messages', 'rocketbrain.dependencies', 'rocketbrain.moduleDependencies', 'rocketbrain.endpoints'].map(id => [id, 'rocketbrain.workspaceMode != datagrip']));
   assert.deepEqual(hierarchy.map(view => [view.id, view.when]), [['rocketbrain.java.hierarchy', undefined]]);
   assert.deepEqual(sharedViews, expectedViews);
   assert.deepEqual(contributes.views.rocketbrain.map(view => view.id), ['rocketbrain.project']);
