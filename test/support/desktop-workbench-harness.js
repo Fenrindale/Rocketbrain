@@ -29,6 +29,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
     ['workbench.view.extension.rocketbrain-dependencies', 1],
     ['workbench.view.extension.rocketbrain-module-dependencies', 2],
     ['workbench.view.extension.rocketbrain-endpoints', 2],
+    ['workbench.view.extension.rocketbrain-database-changes', 1],
     ['workbench.view.extension.rocketbrain-java-run', 1],
     ['workbench.view.extension.rocketbrain-java-debug', 1],
     ['workbench.view.extension.rocketbrain-java-documentation', 1],

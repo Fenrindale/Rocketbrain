@@ -165,7 +165,7 @@ test('Desktop projection preserves Java, database, navigation, settings and upda
   delete expectedViews['rocketbrain-java-run'];
   delete expectedViews['rocketbrain-java-services'];
   const { 'rocketbrain-java-run': run, 'rocketbrain-java-services': services, 'rocketbrain-hierarchy': hierarchy, 'rocketbrain-coverage': coverage, 'rocketbrain-java-cover': cover, 'rocketbrain-json-path': jsonPath, 'rocketbrain-messages': messages,
-    'rocketbrain-dependencies': dependencies, 'rocketbrain-module-dependencies': modules, 'rocketbrain-endpoints': endpoints,
+    'rocketbrain-dependencies': dependencies, 'rocketbrain-module-dependencies': modules, 'rocketbrain-endpoints': endpoints, 'rocketbrain-database-changes': databaseChanges,
     ...sharedViews } = contributes.views;
   assert.ok(run && services);
   // The Hierarchy and the Coverage window stand on the right in IntelliJ IDEA and in DataGrip. DataGrip has no window of covered programs.
@@ -173,6 +173,9 @@ test('Desktop projection preserves Java, database, navigation, settings and upda
   assert.deepEqual([...coverage, ...cover].map(view => [view.id, view.when]), [['rocketbrain.java.coverage', undefined], ['rocketbrain.java.coverTool', 'rocketbrain.workspaceMode == intellij']]);
   assert.deepEqual([...jsonPath, ...messages, ...dependencies, ...modules, ...endpoints].map(view => [view.id, view.when]), ['rocketbrain.jsonPath', 'rocketbrain.messages', 'rocketbrain.dependencies', 'rocketbrain.moduleDependencies', 'rocketbrain.endpoints'].map(id => [id, 'rocketbrain.workspaceMode != datagrip']));
   assert.deepEqual(hierarchy.map(view => [view.id, view.when]), [['rocketbrain.java.hierarchy', undefined]]);
+  // Database Changes stands below, in DataGrip only.
+  assert.deepEqual(databaseChanges.map(view => [view.id, view.when]), [['rocketbrain.databaseChanges', 'rocketbrain.workspaceMode == datagrip']]);
+  assert.ok(contributes.viewsContainers.panel.some(container => container.id === 'rocketbrain-database-changes'));
   assert.deepEqual(sharedViews, expectedViews);
   assert.deepEqual(contributes.views.rocketbrain.map(view => view.id), ['rocketbrain.project']);
   assert.deepEqual(contributes.views['rocketbrain-database'].map(view => view.id),
