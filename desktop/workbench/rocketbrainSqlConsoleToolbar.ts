@@ -74,6 +74,8 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 	let fileDialectButton: HTMLButtonElement | undefined;
 	let fileSourceButton: HTMLButtonElement | undefined;
 	let closeMenu: (() => void) | undefined;
+	let consoleOverflow: ReturnType<typeof overflowRow> | undefined;
+	let fileOverflow: ReturnType<typeof overflowRow> | undefined;
 	let closeParametersDialog: (() => void) | undefined;
 	const element = <T extends HTMLElement>(tag: string, className: string): T => {
 		const item = root.ownerDocument.createElement(tag) as T;
@@ -86,6 +88,70 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 	// A list opened by a press takes the focus once the press is over: the editor group takes it back while the click goes up through it,
 	// which left the File Resolve Mode list of the installed 0.418.0 without a row in focus (docs/desktop-04190-run-waits-for-indexing.md).
 	const focusSoon = (item: HTMLElement | null | undefined) => { window.setTimeout(() => { if (item?.isConnected) item.focus(); }); };
+	// A bar too narrow for its left part hides the actions that do not fit behind ">" at the right end of that part. ">" opens the whole
+	// left part in a row of its own, as DataGrip 2026.3 did above intent.sql (docs/desktop-04300-toolbar-overflow.md). The actions move into
+	// that row while it is open, so their lists open under them; it closes on Escape, outside it, or after an action that opens no list.
+	// The right part keeps its width until the left part is gone.
+	const overflowRow = (bar: HTMLElement): { layout(): void; dispose(): void } => {
+		const more = element<HTMLButtonElement>('button', 'rb-sql-console-action rb-sql-console-more');
+		more.type = 'button'; more.title = 'More'; more.setAttribute('aria-label', 'More');
+		more.setAttribute('aria-haspopup', 'true'); more.setAttribute('aria-expanded', 'false'); more.hidden = true;
+		const symbol = element('span', 'codicon codicon-chevron-right'); symbol.setAttribute('aria-hidden', 'true'); more.append(symbol);
+		bar.insertBefore(more, bar.querySelector(':scope > .rb-sql-console-spacer'));
+		const hidden = 'rb-sql-console-overflowed', squeezed = 'rb-sql-console-squeezed';
+		const left = () => { const items: HTMLElement[] = []; for (let item = bar.firstElementChild; item && item !== more; item = item.nextElementSibling) items.push(item as HTMLElement); return items; };
+		const tight = () => bar.scrollWidth > bar.clientWidth + 1;
+		let row: HTMLElement | undefined, moved: HTMLElement[] = [];
+		const layout = () => {
+			if (row) return;
+			const items = left();
+			for (const item of items) item.classList.remove(hidden);
+			bar.classList.remove(squeezed); more.hidden = true;
+			if (!tight()) return;
+			more.hidden = false;
+			for (let index = items.length - 1; index >= 0 && tight(); index--) items[index].classList.add(hidden);
+			// A line never ends what is left of the part.
+			for (let index = items.length - 1; index >= 0; index--) {
+				const item = items[index];
+				if (item.hidden || item.classList.contains(hidden)) continue;
+				if (!item.classList.contains('rb-sql-console-separator')) break;
+				item.classList.add(hidden);
+			}
+			if (tight()) bar.classList.add(squeezed);
+		};
+		const close = () => {
+			if (!row) return;
+			for (const item of moved) bar.insertBefore(item, more);
+			moved = []; row.remove(); row = undefined; more.setAttribute('aria-expanded', 'false');
+			root.ownerDocument.removeEventListener('pointerdown', outside, true);
+			root.ownerDocument.removeEventListener('keydown', onKey, true);
+			layout();
+		};
+		const outside = (event: Event) => { const target = event.target as Node; if (row && !row.contains(target) && !more.contains(target)) close(); };
+		const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') { close(); more.focus(); } };
+		more.addEventListener('click', () => {
+			if (row) { close(); return; }
+			row = element('div', 'rb-sql-console-toolbar rb-sql-console-overflow');
+			row.setAttribute('role', 'toolbar'); row.setAttribute('aria-label', bar.getAttribute('aria-label') ?? 'Toolbar');
+			moved = left();
+			for (const item of moved) { item.classList.remove(hidden); row.append(item); }
+			row.addEventListener('click', event => {
+				const button = (event.target as HTMLElement).closest<HTMLButtonElement>('button');
+				if (button && !button.disabled && !button.hasAttribute('aria-haspopup')) close();
+			});
+			const box = bar.getBoundingClientRect(), width = window.innerWidth;
+			root.append(row);
+			// Under the bar at its left edge; Rocketbrain's choice, as the place of the original's row was not measured.
+			row.style.left = `${Math.round(Math.max(4, Math.min(box.left, width - row.getBoundingClientRect().width - 4)))}px`;
+			row.style.top = `${Math.round(box.bottom)}px`;
+			more.setAttribute('aria-expanded', 'true');
+			root.ownerDocument.addEventListener('pointerdown', outside, true);
+			root.ownerDocument.addEventListener('keydown', onKey, true);
+		});
+		const Observer = (window as Window & Partial<typeof globalThis>).ResizeObserver, watch = Observer ? new Observer(() => layout()) : undefined;
+		watch?.observe(bar);
+		return { layout, dispose() { close(); watch?.disconnect(); more.remove(); } };
+	};
 	// Both IDEs show this bar above a query console. DataGrip shows it above a project SQL file with a data source too, with that data
 	// source on a button at the right end, as DataGrip 2026.3 showed it above intent.sql (docs/desktop-04150-attached-file-toolbar.md).
 	const attachedSource = (): string | undefined => {
@@ -120,6 +186,7 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 	const discard = () => {
 		closeMenu?.();
 		closeParametersDialog?.();
+		consoleOverflow?.dispose(); consoleOverflow = undefined;
 		toolbar?.remove();
 		schemaBanner?.remove(); schemaBanner = undefined;
 		errorBar?.remove(); errorBar = undefined;
@@ -130,6 +197,7 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 			resolveButton = schemaButton = sourceButton = undefined;
 	};
 	const discardFile = () => {
+		fileOverflow?.dispose(); fileOverflow = undefined;
 		fileToolbar?.remove();
 		fileHost?.classList.remove('rb-sql-console-host');
 		fileToolbar = fileHost = fileDialectButton = fileSourceButton = fileExecuteButton = undefined;
@@ -190,10 +258,12 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 			row.prepend(bar);
 			fileToolbar = bar;
 			fileHost = row;
+			fileOverflow = overflowRow(bar);
 		}
 		const dialectButton = fileDialectButton!, label = dialectButton.querySelector<HTMLElement>('.rb-sql-file-label')!;
 		if (label.textContent !== dialect) { label.textContent = dialect; dialectButton.title = dialect; dialectButton.setAttribute('aria-label', dialect); }
 		dialectButton.disabled = fileSourceButton!.disabled = fileExecuteButton!.disabled = options.context('isWorkspaceTrusted') !== true;
+		fileOverflow?.layout();
 	};
 	/** The answer of the server to a statement it refused, in a bar under the editor, until it is closed or the text changes. */
 	const drawError = (row: HTMLElement) => {
@@ -336,6 +406,7 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 			row.classList.add('rb-sql-console-host');
 			row.prepend(toolbar);
 			host = row;
+			consoleOverflow = overflowRow(toolbar);
 		}
 		const ready = options.context('rocketbrain.sqlToolbarRunnable') === true;
 		const auto = options.context('rocketbrain.sqlToolbarAutocommit') === true;
@@ -378,6 +449,7 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 		if (sourceButton!.lastElementChild!.textContent !== sourceLabel) {
 			sourceButton!.lastElementChild!.textContent = sourceLabel; sourceButton!.title = sourceLabel; sourceButton!.setAttribute('aria-label', sourceLabel);
 		}
+		consoleOverflow?.layout();
 		const introspected = options.context('rocketbrain.sqlToolbarIntrospectedSchema');
 		const needsIntrospection = typeof introspected === 'string' && typeof currentSchema === 'string' &&
 			currentSchema !== introspected;

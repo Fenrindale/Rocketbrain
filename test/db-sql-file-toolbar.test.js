@@ -53,9 +53,9 @@ async function toolbarPage(t) {
       const toolbar = document.querySelector('.rb-sql-file-toolbar'), row = document.querySelector('.breadcrumbs-below-tabs');
       if (!toolbar) return { shown: false, host: row.classList.contains('rb-sql-console-host'), global: document.getElementById('global-execute').hidden };
       return { shown: true, host: row.classList.contains('rb-sql-console-host'), global: document.getElementById('global-execute').hidden, console: !!document.querySelector('.rb-sql-console-toolbar:not(.rb-sql-file-toolbar)'),
-        parts: [...toolbar.children].map(part => part.classList.contains('rb-sql-console-separator') ? '|' : part.classList.contains('rb-sql-console-spacer') ? '<->'
+        parts: [...toolbar.children].filter(part => !part.hidden).map(part => part.classList.contains('rb-sql-console-separator') ? '|' : part.classList.contains('rb-sql-console-spacer') ? '<->'
           : `${part.getAttribute('aria-label')}${part.textContent ? ` [${part.textContent}]` : ''}${part.disabled ? ' (off)' : ''}`),
-        boxes: [...toolbar.querySelectorAll('button')].map(button => { const box = button.getBoundingClientRect(); return [Math.round(box.left), Math.round(box.right), Math.round(box.bottom)]; }),
+        boxes: [...toolbar.querySelectorAll('button')].filter(button => !button.hidden).map(button => { const box = button.getBoundingClientRect(); return [Math.round(box.left), Math.round(box.right), Math.round(box.bottom)]; }),
         right: Math.round(toolbar.getBoundingClientRect().right) };
     };
   });

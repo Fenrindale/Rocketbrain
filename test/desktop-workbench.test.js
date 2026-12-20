@@ -190,8 +190,9 @@ test('managed SQL consoles alone replace breadcrumbs with working local controls
     child.getAttribute('aria-label')), ['Execute Ctrl+Enter', 'Explain',
     'Browse Query History Ctrl+Alt+E', 'View Parameters', 'Query Execution Settings',
     'In-Editor Results', 'Tx: Auto', 'Commit Ctrl+Alt+Shift+Enter', 'Roll back', 'Cancel Running Statements Ctrl+F2', 'Playground',
-    'Write, Explain, or Improve SQL with AI (Double Ctrl)', 'rocketbrain_fixture', '<data source>']);
+    'Write, Explain, or Improve SQL with AI (Double Ctrl)', 'More', 'rocketbrain_fixture', '<data source>']);
   assert.deepEqual([button('Commit Ctrl+Alt+Shift+Enter').hidden, button('Roll back').hidden], [true, true], 'Auto mode has no transaction to end');
+  assert.equal(button('More').hidden, true, 'a toolbar its actions fit has no ">" (docs/desktop-04300-toolbar-overflow.md)');
   assert.equal(button('<data source>').hidden, true, 'a console has no data source button (docs/desktop-04150-attached-file-toolbar.md)');
   assert.equal(button('Write, Explain, or Improve SQL with AI (Double Ctrl)').disabled, true);
   button('Playground').click();

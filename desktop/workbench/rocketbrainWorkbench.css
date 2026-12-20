@@ -5190,6 +5190,12 @@
 .rb-sql-console-toolbar .rb-sql-console-action:disabled, .rb-sql-console-menu button:disabled { opacity: .45; cursor: default; }
 .rb-sql-console-toolbar .rb-sql-console-action[aria-pressed="true"] { background: var(--vscode-toolbar-activeBackground, var(--vscode-toolbar-hoverBackground)); }
 .rb-sql-console-toolbar .rb-sql-console-spacer { flex: 1; min-width: 8px; }
+/* The actions keep their width; those that do not fit wait behind ">" (docs/desktop-04300-toolbar-overflow.md). */
+.rb-sql-console-toolbar > :not(.rb-sql-console-spacer) { flex-shrink: 0; }
+.rb-sql-console-host > .rb-sql-console-toolbar { flex: 1 1 auto; width: 100%; min-width: 0; }
+.rb-sql-console-toolbar.rb-sql-console-squeezed > :is(.rb-sql-console-schema, .rb-sql-file-choice) { flex-shrink: 1; min-width: 24px; }
+.rb-sql-console-toolbar > .rb-sql-console-overflowed { display: none !important; }
+.rb-sql-console-toolbar.rb-sql-console-overflow { position: fixed; z-index: 3000; height: 30px; padding: 0 5px; overflow: visible; border: 1px solid var(--vscode-menu-border, var(--vscode-widget-border)); background: var(--vscode-menu-background, var(--vscode-editor-background)); box-shadow: 0 5px 18px rgba(0,0,0,.3); }
 .rb-sql-console-toolbar .rb-sql-console-separator { flex: 0 0 1px; height: 16px; margin: 0 4px; background: var(--vscode-widget-border, var(--vscode-panel-border)); }
 .rb-sql-console-toolbar .rb-sql-console-action[hidden] { display: none; }
 .rb-sql-console-toolbar .rb-sql-console-commit:not(:disabled) { color: #57965C; }
