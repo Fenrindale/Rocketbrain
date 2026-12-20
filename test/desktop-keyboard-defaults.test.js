@@ -1089,7 +1089,7 @@ test('IDE keys route by active editor, focused database object, and Java debug s
 
 test('Find by XPath takes two strokes, and Custom Folding one in an editor', () => {
   const rules = evaluateProfile(false), when = (key, command) => rules.find(row => row[0] === key && row[1] === command)?.[2] ?? '';
-  assert.match(when('ctrl+alt+x f', 'rocketbrain.desktop.markup.findByXPath'), /!inQuickInput.*intellij.*workspaceFolderCount != 0/); assert.match(when('ctrl+alt+.', 'rocketbrain.desktop.markup.customFolding'), /editorTextFocus.*intellij/);
+  assert.match(when('ctrl+alt+x f', 'rocketbrain.desktop.markup.findByXPath'), /!inQuickInput.*intellij.*workspaceFolderCount != 0/); assert.match(when('ctrl+alt+.', 'rocketbrain.desktop.markup.customFolding'), /editorTextFocus.*\(rocketbrain\.workspaceMode == intellij \|\| rocketbrain\.workspaceMode == datagrip\)/);
 });
 
 test('Java hierarchy keys require a focused Java editor and leave DataGrip replace alone', () => {

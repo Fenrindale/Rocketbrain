@@ -1,4 +1,5 @@
 import type { ICodeEditor } from '../../editor/browser/editorBrowser.js';
+import { MessageController } from '../../editor/contrib/message/browser/messageController.js';
 import { ITextModelService } from '../../editor/common/services/resolverService.js';
 import { URI } from '../../base/common/uri.js';
 import { CommandsRegistry } from '../../platform/commands/common/commands.js';
@@ -51,8 +52,11 @@ export function connectMarkup(host: MarkupConnectHost) {
 			editScopes: () => void host.run('rocketbrain.desktop.settingsDialog', { page: 'Appearance & Behavior > Scopes' }).catch(host.say) });
 		if (query) await host.run('rocketbrain.markup.xpath', query);
 	};
+	const noCustomFoldings = 'This file has no custom folding regions.';
 	const fold = async () => {
-		const editor = code(), model = editor?.getModel(); if (!editor || !model) return; const regions = customRegions(model.getLinesContent()); if (!regions.length) return;
+		const editor = code(), model = editor?.getModel(); if (!editor || !model) return; const regions = customRegions(model.getLinesContent());
+		// Without regions IntelliJ IDEA and DataGrip 2026.3 say so in a hint above the caret; the words are Rocketbrain's.
+		if (!regions.length) { const caret = editor.getPosition(); if (caret) MessageController.get(editor)?.showMessage(noCustomFoldings, caret); return; }
 		const chosen = await showRegionList(host.root, 'Go to Custom Folding', regions); editor.focus(); if (chosen === undefined || editor.getModel() !== model) return;
 		const { line, column } = regions[chosen]; editor.setPosition({ lineNumber: line, column }); editor.revealLineInCenterIfOutsideViewport(line);
 	};
