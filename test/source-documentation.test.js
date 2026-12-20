@@ -258,6 +258,72 @@ test('the column rows of a SQLite table can show Quick Documentation, those of a
   assert.deepEqual(columns, [['id', 'rocketbrain.sqliteColumn', 'a'], ['shine', undefined, 'a']]);
 });
 
+// Quick Documentation of a SQLite schema and of the keys, foreign keys, checks and indexes of a table
+// (docs/desktop-04410-schema-and-key-documentation.md).
+test('each row of a SQLite file says what its Quick Documentation is, and folders, triggers and view columns have none', async () => {
+  const vscode = { TreeItemCollapsibleState: { None: 0, Collapsed: 1, Expanded: 2 }, workspace: { isTrusted: true },
+    TreeItem: class { constructor(label, state) { this.label = label; this.collapsibleState = state; } }, ThemeIcon: class { constructor(id) { this.id = id; } } };
+  const small = { schemas: [{ name: 'main', objects: [{ name: 'tray', kind: 'table', columns: [{ name: 'id', type: 'integer', primaryKey: true }, { name: 'lamp_id', type: 'integer' }],
+    keys: [{ number: 1, columns: ['id'] }], foreignKeys: [{ number: 1, columns: ['lamp_id'], table: 'lamp', referenced: ['id'] }],
+    indexes: [{ name: 'tray_lamp', columns: ['lamp_id'], unique: false }], checks: [{ number: 1, text: '(id > 0)' }], triggers: [{ name: 'tray_note', event: 'insert' }] },
+  { name: 'glow', kind: 'view', columns: [{ name: 'shine', type: 'text' }] }] }], server: {} };
+  const tree = createSqliteProfileTree(vscode, { adapter: { list: () => [{ id: 'a', revision: 1, profile: { name: 'local.sqlite', file: 'D:\\q\\local.sqlite' } }] },
+    read: async () => small, about: async () => ({ version: '3.50.0', node: '24.0.0' }),
+    definition: async (file, name) => ({ name, kind: name === 'glow' ? 'view' : 'table', text: `create table ${name}\n` }),
+    column: async (file, table, column) => ({ table, column, text: `alter table ${table}\n    add ${column} integer;` }) });
+  const told = [];
+  const walk = async (node, depth) => {
+    for (const child of await tree.getChildren(node)) {
+      const found = await tree.rowDocumentation(child);
+      told.push([child.label, found ? [found.title, ...found.heading ? [found.heading.join(' ')] : [], ...found.rows.map(entry => entry && entry.join(': ')), ...found.lines ?? []] : null]);
+      if (depth < 6) await walk(child, depth + 1);
+    }
+  };
+  await walk(undefined, 0);
+  const of = label => told.filter(([name]) => name === label).map(([, found]) => found);
+  assert.equal(of('local.sqlite')[0][0], 'local.sqlite');
+  const [schema] = of('main');
+  assert.deepEqual(schema.slice(0, 2), ['main', 'Schema main']);
+  assert.match(schema[2], /^Introspected at \S/u);
+  assert.deepEqual(of('tray'), [['tray', 'Data Source: local.sqlite', 'Schema: main', 'Table: tray']]);
+  assert.deepEqual(of('lamp_id'), [['lamp_id', 'Data Source: local.sqlite', 'Schema: main', 'Table: tray', 'Column: lamp_id']]);
+  assert.deepEqual(of('key #1'), [['key #1', 'Data Source: local.sqlite', 'Schema: main', 'Table: tray']]);
+  assert.deepEqual(of('foreign-key #1'), [['foreign-key #1', 'Data Source: local.sqlite', 'Schema: main', 'Table: tray']]);
+  assert.deepEqual(of('check #1'), [['check #1', 'Data Source: local.sqlite', 'Schema: main', 'Table: tray']]);
+  assert.deepEqual(of('tray_lamp'), [['tray_lamp', 'Data Source: local.sqlite', 'Schema: main', 'Table: tray', 'Index: tray_lamp']]);
+  assert.deepEqual(of('tray_note'), [null]);
+  assert.deepEqual(of('shine'), [null]);
+  assert.deepEqual(of('glow'), [['glow', 'Data Source: local.sqlite', 'Schema: main', 'View: glow']]);
+  for (const folder of ['tables', 'views', 'columns', 'keys', 'foreign keys', 'indexes', 'checks', 'triggers']) assert.deepEqual(of(folder).filter(Boolean), [], folder);
+  // Rows of another tree, and no row.
+  assert.equal(await tree.rowDocumentation({ kind: 'source-schema', label: 'main', parent: { kind: 'profile' } }), undefined);
+  assert.equal(await tree.rowDocumentation(undefined), undefined);
+});
+
+test('a schema shows its name after a plain label and when it was read, also in the Documentation tool window', async () => {
+  const pages = [];
+  const told = { title: 'main', heading: ['Schema', 'main'], rows: [], contents: [], lines: ['Introspected at 12/21/2026, 2:40:49 AM'] };
+  const workbench = createWorkbench('datagrip', false, 1, [], { externalCommands: {
+    'rocketbrain.db.sourceDocumentation': () => told, 'rocketbrain.sql.documentationPage': page => { pages.push(page); return true; } } });
+  await flush();
+  const document = workbench.root.ownerDocument, row = document.createElement('div');
+  row.className = 'monaco-list-row focused'; row.isConnected = true;
+  document.defaultView.innerHeight = 2000;
+  document.activeElement = { closest: selector => selector === '.monaco-list' ? { querySelector: () => row } : null };
+  const text = element => element.textContent ?? element.children.map(text).join('');
+  await workbench.commands.executeCommand('rocketbrain.desktop.sourceDocumentation'); await flush();
+  const popup = workbench.root.children.find(child => child.className === 'rb-source-doc');
+  const [body] = popup.children;
+  assert.deepEqual(body.children.map(child => [child.className, text(child)]),
+    [['rb-source-doc-line', 'Schema main'], ['rb-source-doc-gap', ''], ['rb-source-doc-line', 'Introspected at 12/21/2026, 2:40:49 AM']]);
+  // The name is bold, the label is not.
+  assert.deepEqual(body.children[0].children.map(child => [child.tag, text(child)]), [['span', 'Schema '], ['b', 'main']]);
+  // Ctrl+Q again opens the Documentation tool window with the same lines.
+  await workbench.commands.executeCommand('rocketbrain.desktop.sourceDocumentation'); await flush();
+  assert.deepEqual(JSON.parse(JSON.stringify(pages)), [{ key: 'main', label: 'main', text: 'Schema main\n\nIntrospected at 12/21/2026, 2:40:49 AM' }]);
+  workbench.dispose();
+});
+
 test('after Escape or a press elsewhere closed the documentation, Ctrl+Q on the same row shows it again', async () => {
   const pages = [];
   const told = { title: 'second.sqlite', rows: [['Dialect', 'SQLite']], contents: [] };

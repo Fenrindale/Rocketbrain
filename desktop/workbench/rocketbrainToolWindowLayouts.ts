@@ -570,7 +570,9 @@ export function showRecordedMenu(root: HTMLElement, point: { x: number; y: numbe
 // how many objects of each kind it holds, and a More button at the bottom (docs/desktop-04380-data-source-documentation.md). The
 // focus stays in the tree, so Escape or a press elsewhere closes it.
 // A table has its definition below and Show table preview, which reads its first rows and can count them (docs/desktop-04390-table-documentation.md).
-export type SourceDocumentation = { title: string; rows: ([string, string] | null)[]; contents: string[]; code?: string; preview?: { profileId: string; name: string } };
+// A schema has its name after a plain label and lines of plain text below (docs/desktop-04410-schema-and-key-documentation.md).
+export type SourceDocumentation = { title: string; heading?: [string, string]; rows: ([string, string] | null)[]; contents: string[]; lines?: string[]; code?: string;
+	preview?: { profileId: string; name: string } };
 export type SourceDocumentationTable = { preview(): Promise<{ columns: string[]; rows: (string | null)[][] } | undefined>; count(): Promise<number | undefined> };
 export function showSourceDocumentation(root: HTMLElement, anchor: { left: number; top: number; bottom: number }, documentation: SourceDocumentation,
 	more: (point: { x: number; y: number }) => void, table?: SourceDocumentationTable, closed?: () => void): () => void {
@@ -579,7 +581,13 @@ export function showSourceDocumentation(root: HTMLElement, anchor: { left: numbe
 	const line = (label: string, value?: string) => { const row = part('div', 'rb-source-doc-line'); row.append(part('b', 'rb-source-doc-label', label), ...value === undefined ? [] : [part('span', 'rb-source-doc-value', `: ${value}`)]); return row; };
 	const popup = part('div', 'rb-source-doc'), body = part('div', 'rb-source-doc-body');
 	popup.setAttribute('role', 'dialog'); popup.setAttribute('aria-label', `Documentation: ${documentation.title}`);
+	if (documentation.heading) {
+		const heading = part('div', 'rb-source-doc-line');
+		heading.append(part('span', 'rb-source-doc-value', `${documentation.heading[0]} `), part('b', 'rb-source-doc-label', documentation.heading[1]));
+		body.append(heading);
+	}
 	for (const entry of documentation.rows) body.append(entry ? line(entry[0], entry[1]) : part('div', 'rb-source-doc-gap'));
+	for (const text of documentation.lines ?? []) body.append(part('div', 'rb-source-doc-gap'), part('div', 'rb-source-doc-line', text));
 	if (documentation.contents.length) {
 		const list = part('ul', 'rb-source-doc-list');
 		for (const item of documentation.contents) list.append(part('li', 'rb-source-doc-item', item));

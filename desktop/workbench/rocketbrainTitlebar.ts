@@ -17765,7 +17765,8 @@ class RocketbrainWorkbench {
 		}
 		if (!found || !row?.isConnected) return;
 		const box = row.getBoundingClientRect(), icon = row.querySelector<HTMLElement>('.custom-view-tree-node-item-icon')?.getBoundingClientRect();
-		const text = [...found.rows.map((entry: [string, string] | null) => entry ? `${entry[0]}: ${entry[1]}` : ''), ...found.contents.length ? ['', 'Contents:', ...found.contents.map((item: string) => `  ${item}`)] : [],
+		const text = [...found.heading ? [found.heading.join(' ')] : [], ...found.rows.map((entry: [string, string] | null) => entry ? `${entry[0]}: ${entry[1]}` : ''),
+			...found.contents.length ? ['', 'Contents:', ...found.contents.map((item: string) => `  ${item}`)] : [], ...(found.lines ?? []).flatMap((item: string) => ['', item]),
 			...found.code !== undefined ? ['', found.code] : []].join('\n');
 		// Show table preview and its count line ask the extension again for the table the window shows.
 		const target = found.preview, ask = (count: boolean) => this.commands.executeCommand<{ columns?: string[]; rows?: (string | null)[][]; count?: number } | undefined>('rocketbrain.db.sourceDocumentationPreview', { ...target, count })

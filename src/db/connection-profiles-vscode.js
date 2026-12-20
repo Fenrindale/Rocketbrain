@@ -563,15 +563,9 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
   await vscode.window.showErrorMessage('Rocketbrain: '+message);}}));
  // Quick Documentation of a SQLite data source; the window shows it below the row (docs/desktop-04380-data-source-documentation.md).
  command('rocketbrain.db.sourceDocumentation',async()=>{const item=database.selectedDatabaseExplorerItem?.();
-  if(!vscode.workspace.isTrusted||!sqliteTree)return undefined;
-  if(item?.kind==='sqlite-profile')return sqliteTree.documentation(item.profileId);
-  // A table or a view of a SQLite data source (docs/desktop-04390-table-documentation.md).
-  const object=item?.kind==='sqlite-object'?item.objectTarget:undefined;
-  if(['table','view'].includes(object?.object?.kind))return sqliteTree.tableDocumentation(object.profileId,object.object.name);
-  // A column of a table: the table is the row above its folder (docs/desktop-04400-column-documentation.md).
-  if(item?.kind!=='source-element'||item.elementKind!=='column'||item.contextValue!=='rocketbrain.sqliteColumn')return undefined;
-  let table=item.parent;while(table&&table.kind!=='sqlite-object')table=table.parent;
-  return table?.objectTarget?sqliteTree.columnDocumentation(table.objectTarget.profileId,table.objectTarget.object.name,item.element?.name??item.label):undefined;});
+  // A SQLite data source and its schema, tables, views, columns, keys and indexes (docs/desktop-04380-data-source-documentation.md,
+  // docs/desktop-04390-table-documentation.md, docs/desktop-04400-column-documentation.md, docs/desktop-04410-schema-and-key-documentation.md).
+  return vscode.workspace.isTrusted&&sqliteTree?sqliteTree.rowDocumentation(item):undefined;});
  // Show table preview and the count line of that window.
  command('rocketbrain.db.sourceDocumentationPreview',async target=>vscode.workspace.isTrusted&&sqliteTree&&typeof target?.profileId==='string'&&typeof target.name==='string'
   ?sqliteTree.tablePreview(target.profileId,target.name,{count:target.count===true}):undefined);

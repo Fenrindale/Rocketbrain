@@ -79,7 +79,8 @@ function createSqliteProfileTree(vscode, { adapter, options, read = readOutline,
           : { ...object, columns: object.columns?.map(column => ({ ...column, row: { contextValue: 'rocketbrain.sqliteColumn' } })) } })) })) });
     } catch (error) { return [rows.row(node, error.message, { id: 'problem', kind: 'source-problem', icon: 'error' })]; }
   }
-  return {
+  const labelOf = item => typeof item.label === 'string' ? item.label : item.label?.label;
+  const tree = {
     /** Quick Documentation of a saved file (docs/desktop-04380-data-source-documentation.md). DataGrip 2026.3 named the case
      *  sensitivity of a SQLite file so; the driver is node:sqlite, which Rocketbrain uses in place of a JDBC driver. */
     async documentation(id) {
@@ -106,6 +107,37 @@ function createSqliteProfileTree(vscode, { adapter, options, read = readOutline,
       const found = await columnOf(row.profile.file, table, column);
       return { title: found.column, rows: [['Data Source', row.profile.name], ['Schema', 'main'], ['Table', found.table], ['Column', found.column]], contents: [], code: found.text };
     },
+    /** Quick Documentation of a schema: its name and when the tree read the file, which DataGrip 2026.3 calls the time it introspected
+     *  the schema (docs/desktop-04410-schema-and-key-documentation.md). */
+    async schemaDocumentation(id, schema) {
+      const row = adapter.list().find(item => item.id === id);
+      if (!row) return undefined;
+      const found = await outline(row);
+      if (!found.schemas.some(item => item.name === schema)) return undefined;
+      return { title: schema, heading: ['Schema', schema], rows: [], contents: [], lines: [`Introspected at ${new Date(found.loadedAt).toLocaleString()}`] };
+    },
+    /** Quick Documentation of a key, a foreign key, a check or an index of a table: where it is, and the name of an index. */
+    async elementDocumentation(id, table, kind, name) {
+      const row = adapter.list().find(item => item.id === id);
+      if (!row || !['key', 'foreign key', 'check', 'index'].includes(kind)) return undefined;
+      return { title: name, rows: [['Data Source', row.profile.name], ['Schema', 'main'], ['Table', table], ...kind === 'index' ? [['Index', name]] : []], contents: [] };
+    },
+    /** Quick Documentation of a row of this tree; nothing for a folder, a trigger, a column of a view or a row of another tree. */
+    async rowDocumentation(item) {
+      if (item?.kind === 'sqlite-profile') return tree.documentation(item.profileId);
+      const up = kind => { let found = item.parent; while (found && found.kind !== kind) found = found.parent; return found; };
+      if (item?.kind === 'sqlite-object') {
+        const { profileId, object } = item.objectTarget ?? {};
+        return ['table', 'view'].includes(object?.kind) ? tree.tableDocumentation(profileId, object.name) : undefined;
+      }
+      if (item?.kind === 'source-schema') { const source = up('sqlite-profile'); return source ? tree.schemaDocumentation(source.profileId, labelOf(item)) : undefined; }
+      if (item?.kind !== 'source-element') return undefined;
+      // A column, a key and the like are below a folder below their table.
+      const target = up('sqlite-object')?.objectTarget;
+      if (!target) return undefined;
+      if (item.elementKind === 'column') return item.contextValue === 'rocketbrain.sqliteColumn' ? tree.columnDocumentation(target.profileId, target.object.name, labelOf(item)) : undefined;
+      return target.object.kind === 'table' ? tree.elementDocumentation(target.profileId, target.object.name, item.elementKind, labelOf(item)) : undefined;
+    },
     /** Show table preview and its count line ask for this. */
     async tablePreview(id, name, { count = false } = {}) {
       const row = adapter.list().find(item => item.id === id);
@@ -129,6 +161,7 @@ function createSqliteProfileTree(vscode, { adapter, options, read = readOutline,
       });
     }
   };
+  return tree;
 }
 
 module.exports = { createSqliteProfileTree, readDefinition, readScript, readTable, readPreview, readColumn, PREVIEW_ROWS };
