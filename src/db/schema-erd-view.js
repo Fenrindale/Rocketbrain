@@ -1,11 +1,11 @@
 'use strict';
 
-const { card, maxPosition, nodeSize, edgeRoute } = require('./schema-erd');
+const { card, maxPosition, nodeSize, edgeRoute, labelPlace } = require('./schema-erd');
 
 // The diagram editor as DataGrip 2026.3 lays it out (observed 2026-12-20, docs/desktop-04310-diagram-editor.md): a row of icon
 // buttons over a canvas with a grid. A node shows its table name, the columns that are not in the primary key, a line, and the key
 // columns. A foreign key is a line that ends in an arrow at the referenced table and carries "<columns>:<referenced columns>".
-function diagramClient({ card, maxPosition, nodeSize, edgeRoute }) {
+function diagramClient({ card, maxPosition, nodeSize, edgeRoute, labelPlace }) {
   const vscode = acquireVsCodeApi();
   const byId = id => document.getElementById(id);
   const canvas = byId('diagram'), context = canvas.getContext('2d'), viewport = byId('viewport');
@@ -111,9 +111,8 @@ function diagramClient({ card, maxPosition, nodeSize, edgeRoute }) {
   }
 
   // Draws the line and its arrow, and gives back what draws its label, which comes after the nodes so that none covers it.
-  function drawEdge(target, edge, spread, palette, scale) {
-    const path = route(edge, spread);
-    if (!path) return undefined;
+  // The label keeps clear of the other lines and the nodes (labelPlace in schema-erd.js).
+  function drawEdge(target, edge, path, palette, scale, others) {
     const active = selected && (edge.child === selected || edge.parent === selected);
     const color = edge.kind === 'logical' ? palette.virtual : active ? palette.current : palette.line;
     target.strokeStyle = color; target.fillStyle = color;
@@ -132,8 +131,11 @@ function diagramClient({ card, maxPosition, nodeSize, edgeRoute }) {
     target.closePath(); target.fill();
     if (scale < 0.35) return undefined;
     return () => {
-      target.font = `11px ${family}`; target.fillStyle = palette.muted; target.textBaseline = 'middle'; target.textAlign = path.align;
-      target.fillText(edge.pairs.map(pair => pair.child).join(', ') + ':' + edge.pairs.map(pair => pair.parent).join(', '), ...path.label);
+      const text = edge.pairs.map(pair => pair.child).join(', ') + ':' + edge.pairs.map(pair => pair.parent).join(', ');
+      target.font = `11px ${family}`; target.fillStyle = palette.muted; target.textBaseline = 'middle';
+      const { lines, boxes } = others(), place = labelPlace(path, target.measureText(text).width, lines, boxes);
+      target.textAlign = place.align;
+      target.fillText(text, ...place.label);
       target.textAlign = 'left';
     };
   }
@@ -172,7 +174,10 @@ function diagramClient({ card, maxPosition, nodeSize, edgeRoute }) {
       target.stroke();
     }
     target.save(); target.scale(scale, scale);
-    const labels = edgesShown().map(({ edge, spread }) => drawEdge(target, edge, spread, palette, scale)).filter(Boolean);
+    const routed = edgesShown().map(item => ({ ...item, path: route(item.edge, item.spread) })).filter(item => item.path);
+    const boxes = current.diagram.nodes.map(node => rect(node.name)).filter(Boolean);
+    const labels = routed.map(({ edge, path }, index) => drawEdge(target, edge, path, palette, scale,
+      () => ({ lines: routed.filter((_, other) => other !== index).map(item => item.path.points), boxes }))).filter(Boolean);
     for (const node of current.diagram.nodes) drawNode(target, node, palette, scale);
     for (const label of labels) label();
     target.restore();
@@ -429,7 +434,8 @@ ${button('refresh', 'Refresh Data Model', icons.refresh)}${button('diagram-setti
 <script nonce="${nonce}">const card = ${JSON.stringify(card)}, maxPosition = ${maxPosition};
 const nodeSize = ${nodeSize.toString()};
 const edgeRoute = ${edgeRoute.toString()};
-(${diagramClient.toString()})({ card, maxPosition, nodeSize, edgeRoute });</script></html>`;
+const labelPlace = ${labelPlace.toString()};
+(${diagramClient.toString()})({ card, maxPosition, nodeSize, edgeRoute, labelPlace });</script></html>`;
 }
 
 module.exports = { diagramHtml };

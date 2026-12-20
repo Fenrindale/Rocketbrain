@@ -3,7 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { browserRuntime } = require('./helpers/browser-runtime');
-const { buildDiagram, defaultLayout, nodeSize, edgeRoute, card } = require('../src/db/schema-erd');
+const { buildDiagram, defaultLayout, nodeSize, edgeRoute, labelPlace, card } = require('../src/db/schema-erd');
 const { diagramHtml } = require('../src/db/schema-erd-view');
 const { parseDiagramPng } = require('../src/db/schema-erd-vscode');
 
@@ -93,6 +93,24 @@ test('a line goes round a box in its way, and its label is clear of the boxes', 
   assert.ok(side.points[1][0] > 260);
   // A box that is not in the way changes nothing.
   assert.deepEqual(edgeRoute(crate, middle, one, [{ x: 0, y: 400, width: 100, height: 100 }]), edgeRoute(crate, middle, one));
+});
+
+test('a label that another line crosses moves along its own line', () => {
+  // The installed 0.432.0 check: crate's line to shelf goes below the row, and crate_stamp's line down to stamp crossed its label.
+  const crate = { x: 0, y: 0, width: 225, height: 154 }, middle = { x: 295, y: 0, width: 225, height: 148 }, shelf = { x: 590, y: 0, width: 165, height: 154 };
+  const stamp = { x: 295, y: 260, width: 225, height: 100 }, boxes = [crate, middle, shelf, stamp], width = 56;
+  const one = { count: 1, at: 0, inCount: 1, inAt: 0 };
+  const round = edgeRoute(crate, shelf, one, [middle, stamp]), down = edgeRoute(middle, stamp, { count: 2, at: 1, inCount: 1, inAt: 0 }, [crate, shelf]);
+  const area = ({ label: [x, y], align }) => ({ x: align === 'center' ? x - width / 2 : align === 'right' ? x - width : x, y: y - 7, width, height: 14 });
+  const crosses = (points, box) => points.slice(1).some(([bx, by], at) => { const [ax, ay] = points[at];
+    return Math.max(ax, bx) > box.x && Math.min(ax, bx) < box.x + box.width && Math.max(ay, by) > box.y && Math.min(ay, by) < box.y + box.height; });
+  assert.equal(crosses(down.points, area(round)), true, 'where edgeRoute puts it, the line down crosses it');
+  const placed = labelPlace(round, width, [down.points], boxes);
+  assert.equal(crosses(down.points, area(placed)), false);
+  assert.ok(Math.abs(placed.label[1] - round.points[1][1]) <= 8, 'next to the part of its line below the row');
+  for (const box of boxes) assert.equal(crosses([[area(placed).x, area(placed).y], [area(placed).x + width, area(placed).y + 14]], box), false);
+  // A label that nothing crosses stays where edgeRoute put it.
+  assert.deepEqual(labelPlace(round, width, [], boxes), { label: round.label, align: round.align });
 });
 
 test('the diagram editor has the original toolbar, selects, drags, toggles groups, zooms and exports an image', {

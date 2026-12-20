@@ -202,6 +202,32 @@ function edgeRoute(from, to, spread, others = [], self = false) {
   return inWay(above.points).length ? below : above;
 }
 
+// Where the label of a line goes: where edgeRoute put it, unless another line or a box crosses it there. Then it goes to the
+// first place along its own line that nothing crosses, above or below a level part, or beside an upright part. width is the
+// width of the label's text, lines the points of the other lines, boxes the nodes.
+function labelPlace(path, width, lines = [], boxes = []) {
+  const area = ([x, y], align) => ({ x: align === 'center' ? x - width / 2 : align === 'right' ? x - width : x, y: y - 7, width, height: 14 });
+  const hits = ([ax, ay], [bx, by], box) => Math.max(ax, bx) > box.x && Math.min(ax, bx) < box.x + box.width &&
+    Math.max(ay, by) > box.y && Math.min(ay, by) < box.y + box.height;
+  const overlaps = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+  const clear = place => {
+    const box = area(place.label, place.align);
+    return !lines.some(points => points.slice(1).some((point, at) => hits(points[at], point, box))) && !boxes.some(other => overlaps(box, other));
+  };
+  const first = { label: path.label, align: path.align };
+  if (clear(first)) return first;
+  const tries = [];
+  path.points.slice(1).forEach(([bx, by], at) => {
+    const [ax, ay] = path.points[at];
+    for (const share of [0.5, 0.25, 0.75, 0.1, 0.9]) {
+      const x = ax + (bx - ax) * share, y = ay + (by - ay) * share;
+      if (ay === by && Math.abs(bx - ax) >= width + 8) tries.push({ label: [x, y - 7], align: 'center' }, { label: [x, y + 8], align: 'center' });
+      if (ax === bx && Math.abs(by - ay) >= 20) tries.push({ label: [x + 5, y], align: 'left' }, { label: [x - 5, y], align: 'right' });
+    }
+  });
+  return tries.find(clear) ?? first;
+}
+
 function makeLayout(diagram, positions) {
   return { format: layoutFormat, version: 1, diagram: diagram.identity, positions };
 }
@@ -290,5 +316,5 @@ function linkedCatalog(metadata, links) {
 
 const logicalKey = 'rocketbrain.schemaDiagram.logical.v1';
 
-module.exports = { tableInventory, buildDiagram, linkedCatalog, defaultLayout, normalizeLayout, parseLayout, card, nodeSize, edgeRoute, logicalKey,
+module.exports = { tableInventory, buildDiagram, linkedCatalog, defaultLayout, normalizeLayout, parseLayout, card, nodeSize, edgeRoute, labelPlace, logicalKey,
   maxPosition, maxLayoutBytes, maxLogical, digest, exact, label, scopeKey, logicalRelation, logicalEdges };
