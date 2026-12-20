@@ -5631,12 +5631,12 @@ test('View Appearance Status Bar Widgets lists the recorded widgets and toggles 
   await workbench.commands.executeCommand(item('Git Branch').command.id);
   assert.equal(hiddenStatusbarEntries.has('rocketbrain.gitBranch'), false);
 
-  // DataGrip 2026.3 adds Encoding and Notifications.
+  // DataGrip 2026.3 adds Encoding and Notifications, and has Git Branch after Encoding.
   const database = createWorkbench('datagrip', false, 1, [], settings);
   const databaseWidgets = database.menuRegistry.getMenuItems('appearance')
     .find(entry => entry.title === 'Status Bar Widgets');
   const titles = database.menuRegistry.getMenuItems(databaseWidgets.submenu).map(entry => entry.command.title);
-  assert.deepEqual(titles.slice(-6), ['MCP Server', 'JSON Schema', 'Encoding', 'Read-Only Attribute', 'Notifications',
+  assert.deepEqual(titles.slice(-7), ['MCP Server', 'JSON Schema', 'Encoding', 'Git Branch', 'Read-Only Attribute', 'Notifications',
     'Memory Indicator']);
 });
 
@@ -5676,7 +5676,7 @@ test('the status bar opens the recorded menu with the Navigation Bar placement a
   const database = createWorkbench('datagrip', false, 1, [], settings);
   await flush();
   menu = open(database);
-  assert.deepEqual(menu.children.map(label).slice(-5), ['MCP Server', 'Encoding', 'Read-Only Attribute', 'Notifications',
+  assert.deepEqual(menu.children.map(label).slice(-6), ['MCP Server', 'Encoding', 'Git Branch', 'Read-Only Attribute', 'Notifications',
     'Memory Indicator']);
 });
 

@@ -35,13 +35,14 @@ test('the Git Branch widget is off at first and names the branch of the toolbar 
   workbench.dispose();
 });
 
-test('DataGrip mode has no Git Branch widget', async () => {
-  const ownStatusbarEntries = new Map();
+test('DataGrip mode has the Git Branch widget too', async () => {
+  const ownStatusbarEntries = new Map(), hiddenStatusbarEntries = new Set();
   const workbench = createWorkbench('datagrip', false, 1, [], { ownStatusbarEntries,
-    externalCommands: { 'rocketbrain.desktop.gitBranch': () => ({ label: 'main', available: true }) } });
+    hiddenStatusbarEntries, externalCommands: { 'rocketbrain.desktop.gitBranch': () => ({ label: 'main', available: true }) } });
   await flush();
   await workbench.commands.executeCommand('rocketbrain.desktop.refreshGitHeader'); await flush(); await flush();
-  assert.equal(ownStatusbarEntries.has(entryId), false);
+  assert.equal(ownStatusbarEntries.get(entryId)?.entry.text, '$(git-branch) main');
+  assert.equal(hiddenStatusbarEntries.has(entryId), true, 'the widget is off until it is chosen');
   workbench.dispose();
 });
 

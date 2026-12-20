@@ -7072,15 +7072,15 @@ class RocketbrainWorkbench {
 	private usedToolsContext!: IContextKey<string>;
 	private finding!: ReturnType<typeof connectFind>; // Find in Files and the Find tool window (rocketbrainFindConnect.ts).
 	private git!: ReturnType<typeof connectGit>; // The Git tool window and the Branches popup (rocketbrainGitBranches.ts).
-	// IntelliJ IDEA's Git Branch widget of the status bar: the branch of the toolbar's button, after Indentation. A press opens the Branches
-	// popup. DataGrip has no such widget (docs/desktop-04330-git-branch-widget.md).
+	// The Git Branch widget of the status bar: the branch of the toolbar's button, after Indentation. A press opens the Branches popup
+	// (docs/desktop-04330-git-branch-widget.md). DataGrip has it too (docs/desktop-04360-git-branch-widget-datagrip.md).
 	private gitBranchStatus: { label: string; tooltip: string } | null = null;
 	private gitBranchEntry: { update(entry: { name: string; text: string; ariaLabel: string; tooltip: string; command: string }): void; dispose(): void } | undefined;
 	private showGitBranchStatus(status: { label: string; tooltip: string } | null = this.gitBranchStatus): void {
 		this.gitBranchStatus = status;
 		try { if (this.layoutStorage && this.layoutStorage.getItem(gitBranchWidgetStorageKey) === null) { this.statusbar.updateEntryVisibility(gitBranchEntryId, false); this.layoutStorage.setItem(gitBranchWidgetStorageKey, '1'); } }
 		catch { /* The widget keeps the visibility Code OSS has for it. */ }
-		if (!status || this.currentMode() !== 'java' || !(Number(this.context.getContextKeyValue('workspaceFolderCount')) > 0)) { this.gitBranchEntry?.dispose(); this.gitBranchEntry = undefined; return; }
+		if (!status || !(Number(this.context.getContextKeyValue('workspaceFolderCount')) > 0)) { this.gitBranchEntry?.dispose(); this.gitBranchEntry = undefined; return; }
 		const entry = { name: 'Git Branch', text: `$(git-branch) ${status.label.replace(/\$\(/g, '\\$(')}`, ariaLabel: `Git Branch: ${status.label}`, tooltip: status.tooltip, command: 'rocketbrain.desktop.statusWidget.gitBranch' };
 		if (this.gitBranchEntry) this.gitBranchEntry.update(entry); else this.gitBranchEntry = this.statusbar.addEntry(entry, gitBranchEntryId, 1 /* right */);
 	}

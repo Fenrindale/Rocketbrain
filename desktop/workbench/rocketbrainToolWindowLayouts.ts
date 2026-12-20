@@ -425,8 +425,8 @@ export function statusBarWidgetRows(mode: 'java' | 'database', popup: boolean, g
 	return ['Status Text', ...(menu ? ['-'] : []), 'File System Sync', ...(grid ? ['Aggregator', 'Grid Position'] : []),
 		'Line:Column Number', 'Language Services', 'Line Separator', 'File Encoding', 'Power Save Mode',
 		...(menu ? ['Editor Selection Mode'] : []), 'Indentation', 'MCP Server', ...(menu ? ['JSON Schema'] : []),
-		// IntelliJ IDEA has Git Branch where DataGrip has Encoding.
-		...(database ? ['Encoding'] : ['Git Branch']), 'Read-Only Attribute', ...(database ? ['Notifications'] : []), 'Memory Indicator'];
+		// DataGrip has Encoding before Git Branch (docs/desktop-04360-git-branch-widget-datagrip.md).
+		...(database ? ['Encoding'] : []), 'Git Branch', 'Read-Only Attribute', ...(database ? ['Notifications'] : []), 'Memory Indicator'];
 }
 // The status bar entry behind a widget row. Status Text shows Rocketbrain's own status messages. The other rows have
 // no widget in Rocketbrain and stay disabled.
