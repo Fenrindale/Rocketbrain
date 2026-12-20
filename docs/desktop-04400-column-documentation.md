@@ -29,6 +29,13 @@ DataGrip 모드 Database Explorer에서 SQLite 테이블의 열 행을 고르고
 
 - test/source-documentation.test.js: 실제 SQLite 파일에서 기본 키, not null, 기본값, references, 따옴표가 필요한 이름과 collate가 있는 열의 문장, 없는 열과 뷰에서의 오류, 워커로 읽은 문장, 열 설명의 줄, 테이블의 열 행에만 표시가 붙는 것.
 
+## 0.439.0 설치본에서 고친 것
+
+- 0.439.0 설치본에서 local.sqlite에 Ctrl+Q를 눌러 뜬 창을 Escape로 닫고, 같은 행의 메뉴에서 Quick Documentation을 누르자 창 대신 Documentation 도구 창이 열렸다. 창이 Escape나 바깥 누름으로 닫혀도 창은 그 행의 창이 떠 있는 줄로 알고, 창이 떠 있을 때의 두 번째 누름처럼 도구 창을 열었다. 원본에서는 닫힌 뒤 Ctrl+Q를 누르면 창이 다시 뜬다.
+- 이제 창이 어떻게 닫히든 그 사실을 잊고, 다음 누름에 창을 다시 띄운다.
+- 같은 설치본에서 lamp 테이블 창의 Show table preview와 click to count(*)를 누른 뒤 Escape로 닫자 포커스가 트리로 돌아가지 않았다. 링크가 눌릴 때 포커스를 가져갔고, 눌린 링크가 다른 링크로 바뀌면서 포커스가 문서 바깥으로 빠졌다. 원본에서는 창이 떠 있는 동안 포커스가 트리에 있다. 이제 링크는 포커스를 가져가지 않는다.
+- test/source-documentation.test.js: Escape와 바깥 누름으로 닫은 뒤 같은 행의 Ctrl+Q가 창을 다시 띄우고 도구 창을 열지 않는 것, 창의 링크가 포커스를 가져가지 않는 것.
+
 ## 설치본 결과
 
 설치본 확인 전.

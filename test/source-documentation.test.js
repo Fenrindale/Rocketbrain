@@ -158,6 +158,16 @@ test('a table shows its definition and Show table preview, which reads the first
   body.children[5].children.at(-1).click(); await flush(); await flush();
   assert.equal(text(body.children[5]), 'Rows: 1200click to refresh');
   assert.deepEqual(asked, [{ profileId: 'a', name: 'big', count: false }, { profileId: 'a', name: 'big', count: true }]);
+  // The links take no focus: the tree keeps it (installed 0.439.0).
+  const links = [];
+  const collect = element => { if (element.className === 'rb-source-doc-link') links.push(element); element.children?.forEach(collect); };
+  collect(popup());
+  assert.ok(links.length);
+  for (const item of links) {
+    let prevented = false;
+    item.listeners.get('mousedown')({ preventDefault() { prevented = true; } });
+    assert.deepEqual([item.tabIndex, prevented], [-1, true], item.textContent);
+  }
   workbench.dispose();
 });
 
@@ -246,4 +256,29 @@ test('the column rows of a SQLite table can show Quick Documentation, those of a
   };
   await walk(undefined, 0);
   assert.deepEqual(columns, [['id', 'rocketbrain.sqliteColumn', 'a'], ['shine', undefined, 'a']]);
+});
+
+test('after Escape or a press elsewhere closed the documentation, Ctrl+Q on the same row shows it again', async () => {
+  const pages = [];
+  const told = { title: 'second.sqlite', rows: [['Dialect', 'SQLite']], contents: [] };
+  const workbench = createWorkbench('datagrip', false, 1, [], { externalCommands: {
+    'rocketbrain.db.sourceDocumentation': () => told, 'rocketbrain.sql.documentationPage': page => { pages.push(page); return true; } } });
+  await flush();
+  const document = workbench.root.ownerDocument, row = document.createElement('div');
+  row.className = 'monaco-list-row focused'; row.isConnected = true;
+  document.defaultView.innerHeight = 2000;
+  document.activeElement = { closest: selector => selector === '.monaco-list' ? { querySelector: () => row } : null };
+  const popup = () => workbench.root.children.find(child => child.className === 'rb-source-doc');
+  await workbench.commands.executeCommand('rocketbrain.desktop.sourceDocumentation'); await flush();
+  assert.ok(popup());
+  workbench.documentListeners.get('keydown')({ key: 'Escape', preventDefault() {}, stopPropagation() {} });
+  assert.equal(popup(), undefined);
+  await workbench.commands.executeCommand('rocketbrain.desktop.sourceDocumentation'); await flush();
+  assert.ok(popup(), 'the popup again, not the tool window');
+  workbench.documentListeners.get('pointerdown')({ target: { closest: () => null } });
+  assert.equal(popup(), undefined);
+  await workbench.commands.executeCommand('rocketbrain.desktop.sourceDocumentation'); await flush();
+  assert.ok(popup());
+  assert.deepEqual(pages, []);
+  workbench.dispose();
 });

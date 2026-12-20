@@ -573,7 +573,7 @@ export function showRecordedMenu(root: HTMLElement, point: { x: number; y: numbe
 export type SourceDocumentation = { title: string; rows: ([string, string] | null)[]; contents: string[]; code?: string; preview?: { profileId: string; name: string } };
 export type SourceDocumentationTable = { preview(): Promise<{ columns: string[]; rows: (string | null)[][] } | undefined>; count(): Promise<number | undefined> };
 export function showSourceDocumentation(root: HTMLElement, anchor: { left: number; top: number; bottom: number }, documentation: SourceDocumentation,
-	more: (point: { x: number; y: number }) => void, table?: SourceDocumentationTable): () => void {
+	more: (point: { x: number; y: number }) => void, table?: SourceDocumentationTable, closed?: () => void): () => void {
 	const document = root.ownerDocument, view = document.defaultView!, maker = elementDocument(document);
 	const part = (tag: string, className: string, text?: string) => { const element = maker.createElement(tag); element.className = className; if (text !== undefined) element.textContent = text; return element; };
 	const line = (label: string, value?: string) => { const row = part('div', 'rb-source-doc-line'); row.append(part('b', 'rb-source-doc-label', label), ...value === undefined ? [] : [part('span', 'rb-source-doc-value', `: ${value}`)]); return row; };
@@ -586,7 +586,13 @@ export function showSourceDocumentation(root: HTMLElement, anchor: { left: numbe
 		body.append(part('div', 'rb-source-doc-gap'), line('Contents:'), list);
 	}
 	if (documentation.code !== undefined) body.append(part('div', 'rb-source-doc-gap'), part('pre', 'rb-source-doc-code', documentation.code));
-	const link = (text: string, run: () => void) => { const item = part('button', 'rb-source-doc-link', text) as HTMLButtonElement; item.type = 'button'; item.addEventListener('click', run); return item; };
+	// A press on a link leaves the focus in the tree, as in the original; the pressed link may be replaced (installed 0.439.0).
+	const link = (text: string, run: () => void) => {
+		const item = part('button', 'rb-source-doc-link', text) as HTMLButtonElement;
+		item.type = 'button'; item.tabIndex = -1;
+		item.addEventListener('mousedown', event => event.preventDefault()); item.addEventListener('click', run);
+		return item;
+	};
 	if (table) {
 		const shown = link('Show table preview', () => void table.preview().then(found => {
 			if (!found || !popup.parentElement) return;
@@ -621,6 +627,7 @@ export function showSourceDocumentation(root: HTMLElement, anchor: { left: numbe
 		const inside = !!document.activeElement && popup.contains(document.activeElement);
 		popup.remove(); document.removeEventListener('pointerdown', outside, true); document.removeEventListener('keydown', keydown, true);
 		if (inside && previous?.isConnected) previous.focus?.({ preventScroll: true });
+		closed?.();
 	};
 	// A row of the More menu is no press elsewhere; Escape closes that menu first.
 	const outside = (event: Event) => { const target = event.target as Element | null; if (!popup.contains(target) && !target?.closest?.('.rb-tool-window-context-menu')) close(); };

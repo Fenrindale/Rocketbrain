@@ -17778,8 +17778,9 @@ class RocketbrainWorkbench {
 			this.closeToolWindowMenu = showRecordedMenu(this.root, point, 'More', [{ title: 'Open in Documentation Tool Window', key: 'Ctrl+Q', run: toolWindow },
 				{ title: 'Show Documentation Popup First', checked: true }, { title: 'Show on Mouse Move', checked: true }, { title: 'Adjust Font Size…' }, '-',
 				{ title: 'Back', key: 'Ctrl+Alt+Left' }, { title: 'Forward', key: 'Ctrl+Alt+Right' }]);
-		}, table);
-		const shown = { row, toolWindow, close: () => { close(); if (this.sourceDocumentation === shown) this.sourceDocumentation = undefined; } };
+		// However the window closes, Ctrl+Q on the row shows it again (installed 0.439.0).
+		}, table, () => { if (this.sourceDocumentation === shown) this.sourceDocumentation = undefined; });
+		const shown = { row, toolWindow, close };
 		this.sourceDocumentation = shown;
 	}
 
