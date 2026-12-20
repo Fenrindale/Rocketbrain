@@ -28,4 +28,11 @@ DataGrip 2026.3의 격리 프로젝트 grid-observe에서 2026-12-20에 보았�
 
 ## 설치본 결과
 
-설치본 확인 전.
+Windows 설치본 0.424.0(커밋 81ca3b4a)을 프로필 s160으로 띄워 DataGrip 모드에서 데이터 소스에 붙은 SQL 파일의 색을 확인했다.
+
+- DataGrip 모드(qa-0403/dg): Database Explorer에서 local.sqlite의 Set Color는 No Color (Current)로 시작했다. Blue를 주자 local.sqlite에 붙은 notes.sql의 Files 창 줄이 파란 띠를 얻었고, 같은 데이터 소스의 쿼리 콘솔 탭과 notes.sql 탭, 콘솔 툴바도 파란 빛을 띠었다.
+- 데이터 소스가 없는 cte.sql의 탭과 Files 줄, data.csv와 readme.txt 줄은 그대로였다.
+- 탭의 색은 어두운 테마의 파랑을 55%로 섞은 것이라 줄 띠보다 옅다.
+- local.sqlite를 No Color로 돌리자 줄과 탭의 색이 모두 사라졌고, Set Color는 다시 No Color (Current)였다.
+- 주 메뉴 세기는 IntelliJ IDEA 423/103, DataGrip 256/63이다(합계 675). 원본에서 켜져 있고 우리 것이 꺼진 줄은 IntelliJ IDEA 37개, DataGrip 26개로 그대로다.
+- 주 메뉴의 켜진 행은 Java 423개(꺼짐 103), Database 256개(꺼짐 63)다. 두 모드를 합친 켜진 행은 675개로, 원본 메뉴 행 841개의 80.3%다.
