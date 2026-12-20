@@ -34,4 +34,11 @@ DataGrip 2026.3의 격리 프로젝트 grid-observe에서 2026-12-20에 observe.
 
 ## 설치본 결과
 
-설치본 확인 전.
+Windows 설치본 0.423.0(커밋 5e1e6be0)을 프로필 s160으로 띄워 DataGrip 모드 Database Explorer의 스키마와 테이블 줄에서 Set Color를 확인했다.
+
+- DataGrip 모드(qa-0403/dg): Database Explorer에서 local.sqlite ▸ main의 Set Color가 원본과 같은 줄로 열렸다(Auto (Current), No Color, Blue, Teal, Green, Yellow, Orange, Red, Purple, Gray, Custom, 꺼진 Share through VCS, Apply to Children, Settings…).
+- main에 Teal을 주자 main, tables, lamp, sqlite_master 줄이 청록 띠를 얻었다. 같은 데이터 소스의 Server Objects와 Query Files는 그대로였다.
+- lamp의 Set Color는 Auto (Current)로 시작했다. Orange를 주자 lamp만 주황이 되고 나머지는 청록으로 남았다.
+- 그 뒤 main의 Set Color에는 Teal (Current)가 보였다. main에서 Apply to Children을 누르자 lamp가 청록으로 돌아갔고, lamp의 Set Color는 다시 Auto (Current)였다. 끝으로 main을 Auto로 돌려 띠가 모두 사라졌다.
+- 주 메뉴 세기는 IntelliJ IDEA 423/103, DataGrip 256/63이다(합계 675). 원본에서 켜져 있고 우리 것이 꺼진 줄은 IntelliJ IDEA 37개, DataGrip 26개로 그대로다.
+- 주 메뉴의 켜진 행은 Java 423개(꺼짐 103), Database 256개(꺼짐 63)다. 두 모드를 합친 켜진 행은 675개로, 원본 메뉴 행 841개의 80.3%다.
