@@ -69,6 +69,7 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 	let ddlHost: HTMLElement | undefined;
 	let ddlView = false;
 	let fileToolbar: HTMLElement | undefined;
+	let fileExecuteButton: HTMLButtonElement | undefined;
 	let fileHost: HTMLElement | undefined;
 	let fileDialectButton: HTMLButtonElement | undefined;
 	let fileSourceButton: HTMLButtonElement | undefined;
@@ -128,12 +129,12 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 	const discardFile = () => {
 		fileToolbar?.remove();
 		fileHost?.classList.remove('rb-sql-console-host');
-		fileToolbar = fileHost = fileDialectButton = fileSourceButton = undefined;
+		fileToolbar = fileHost = fileDialectButton = fileSourceButton = fileExecuteButton = undefined;
 	};
 	// A project SQL file without a data source in DataGrip mode: Execute, the execution settings, Script and the assistant on the left,
 	// its dialect and "<data source>" on the right, as DataGrip 2026.3 showed them above cte.sql and notes.sql
-	// (docs/desktop-04140-sql-file-toolbar.md). There Execute first asked for a data source and Script opened a list; what came after
-	// was not seen, so both stay off here.
+	// (docs/desktop-04140-sql-file-toolbar.md). Execute asks for a data source under the caret and runs on the chosen one
+	// (docs/desktop-04160-execute-asks-data-source.md). Script opened a list whose rows were not tried, so it stays off.
 	const drawFile = (row: HTMLElement, dialect: string) => {
 		if (!fileToolbar) {
 			const bar = element('div', 'rb-sql-console-toolbar rb-sql-file-toolbar');
@@ -165,7 +166,12 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 				void options.execute(command, { resource: resource.toString(), at: { x: Math.round(box.left), y: Math.round(box.bottom) } })
 					.catch(options.error).finally(() => button.setAttribute('aria-expanded', 'false'));
 			};
-			action('Execute Ctrl+Enter', 'play').setAttribute('aria-keyshortcuts', 'Control+Enter');
+			fileExecuteButton = action('Execute Ctrl+Enter', 'play', button => {
+				const resource = options.activeResource();
+				if (!resource || button.disabled) return;
+				void options.execute('rocketbrain.db.sqlFileToolbar.execute', { resource: resource.toString() }).catch(options.error);
+			});
+			fileExecuteButton.setAttribute('aria-keyshortcuts', 'Control+Enter');
 			separator();
 			action('Query Execution Settings', 'gear', () => {
 				void options.execute('rocketbrain.desktop.settingsDialog', { page: 'database-query-execute' }).catch(options.error);
@@ -184,7 +190,7 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 		}
 		const dialectButton = fileDialectButton!, label = dialectButton.querySelector<HTMLElement>('.rb-sql-file-label')!;
 		if (label.textContent !== dialect) { label.textContent = dialect; dialectButton.title = dialect; dialectButton.setAttribute('aria-label', dialect); }
-		dialectButton.disabled = fileSourceButton!.disabled = options.context('isWorkspaceTrusted') !== true;
+		dialectButton.disabled = fileSourceButton!.disabled = fileExecuteButton!.disabled = options.context('isWorkspaceTrusted') !== true;
 	};
 	/** The answer of the server to a statement it refused, in a bar under the editor, until it is closed or the text changes. */
 	const drawError = (row: HTMLElement) => {

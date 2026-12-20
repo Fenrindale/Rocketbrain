@@ -2679,7 +2679,8 @@ class RocketbrainWorkbench {
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.lastPlace', () => this.lastPlace));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.newListPopup', (_, request: NewListRequest) => {
 			if (!validNewList(request)) throw new Error('Choose what to create.');
-			return showNewListPopup(this.fileActionsHost(), request);
+			const caret = request.caret ? this.caretPoint() : undefined;
+			return showNewListPopup(this.fileActionsHost(), caret ? { ...request, at: { x: caret.x, y: caret.y } } : request);
 		}));
 		// SQL Dialects of DataGrip mode: the extension names the files and dialects and writes what was changed.
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.sqlDialectsDialog', (_, request: SqlDialectsRequest) => {
@@ -6896,6 +6897,16 @@ class RocketbrainWorkbench {
 			write: value => this.configuration.updateValue(liveTemplatesKey, value, ConfigurationTarget.USER) });
 	}
 
+	/** The window point under the caret of the active editor, with the top of its line, when the caret is in view. */
+	private caretPoint(): { x: number; y: number; top: number } | undefined {
+		const editor = this.editors.activeTextEditorControl as ICodeEditor | undefined;
+		const position = editor?.getPosition?.(), node = editor?.getDomNode?.();
+		const visible = position ? editor?.getScrolledVisiblePosition?.(position) : undefined;
+		if (!node || !visible) return undefined;
+		const box = node.getBoundingClientRect();
+		return { x: box.left + visible.left, y: box.top + visible.top + visible.height, top: box.top + visible.top };
+	}
+
 	private fileActionsHost(): FileActionsHost {
 		const workbench = this;
 		return { root: this.root, storage: this.layoutStorage, element: this.element.bind(this),
@@ -7578,14 +7589,7 @@ class RocketbrainWorkbench {
 			onEditorChange: listener => this.editors.onDidActiveEditorChange?.(listener),
 			execute: <T = unknown>(command: string, ...args: unknown[]) => this.commands.executeCommand<T>(command, ...args),
 			error: error => this.notifications.error(error instanceof Error ? error : String(error)),
-			caretAnchor: () => {
-				const editor = this.editors.activeTextEditorControl as ICodeEditor | undefined;
-				const position = editor?.getPosition?.(), node = editor?.getDomNode?.();
-				const visible = position ? editor?.getScrolledVisiblePosition?.(position) : undefined;
-				if (!node || !visible) return undefined;
-				const box = node.getBoundingClientRect();
-				return { x: box.left + visible.left, y: box.top + visible.top + visible.height, top: box.top + visible.top };
-			},
+			caretAnchor: () => this.caretPoint(),
 			highlight: (start, end) => {
 				const editor = this.editors.activeTextEditorControl as ICodeEditor | undefined;
 				const model = editor?.getModel?.();

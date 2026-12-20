@@ -478,7 +478,9 @@ const newBindings = [
   ['shift+escape', 'workbench.action.closeAuxiliaryBar', '!inQuickOpen && auxiliaryBarFocus'],
   ...['left', 'right', 'up', 'down'].map(direction =>
     ['ctrl+alt+shift+' + direction, 'rocketbrain.desktop.stretchTool', workbenchTool, direction]),
-  ['ctrl+enter', 'rocketbrain.runQuery', sqlEditor + ' && rocketbrain.sqlToolbarRunnable'],
+  ['ctrl+enter', 'rocketbrain.runQuery', sqlEditor + ' && rocketbrain.sqlToolbarRunnable && !rocketbrain.db.sqlFileToolbarActive'],
+  // A project SQL file without a data source first asks for one (docs/desktop-04160-execute-asks-data-source.md).
+  ['ctrl+enter', 'rocketbrain.db.sqlFileToolbar.execute', databaseSqlEditor + ' && rocketbrain.db.sqlFileToolbarActive'],
   ['ctrl+alt+e', 'rocketbrain.sql.showRecentQueries', databaseSqlEditor],
   ['ctrl+alt+shift+f', 'rocketbrain.db.searchRows', databaseWorkspace + ' && (rocketbrain.mysqlConnected || rocketbrain.hasDatabaseProfiles)'],
   ['f4', 'rocketbrain.connections.openFocusedDatabaseObject', databaseTree + ' && focusedView == rocketbrain.databases'],

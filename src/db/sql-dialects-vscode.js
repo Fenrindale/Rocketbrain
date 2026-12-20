@@ -16,6 +16,8 @@ const COMMAND = 'rocketbrain.db.files.changeDialect';
 const DIALOG = 'rocketbrain.db.sqlDialects.dialog';
 const BANNER_KEY = 'rocketbrain.db.dialectBannerFiles';
 const TOOLBAR_KEY = 'rocketbrain.db.sqlFileToolbar';
+// True while the active editor is one of those files: Ctrl+Enter there asks for a data source (attach-data-source-vscode.js).
+const TOOLBAR_ACTIVE_KEY = 'rocketbrain.db.sqlFileToolbarActive';
 const TOOLBAR_DIALECT = 'rocketbrain.db.sqlFileToolbar.dialect';
 const SETTINGS_ROW = 'rocketbrain.sqlDialects.settings';
 const fileOf = folder => path.join(folder, '.idea', 'sqldialects.xml');
@@ -40,7 +42,7 @@ function shownPath(relative, separator = path.sep) {
 function registerSqlDialects(vscode, { getMode, filesSelection = () => undefined, readFile = file => fs.readFile(file, 'utf8'), writeFile = (file, text) => fs.writeFile(file, text, 'utf8'),
   makeFolder = folder => fs.mkdir(folder, { recursive: true }), database } = {}) {
   const mappings = new Map(), subscriptions = [];
-  let disposed = false, loading = Promise.resolve(), sent = '[]', bannerSent = '[]', toolbarSent = '{}';
+  let disposed = false, loading = Promise.resolve(), sent = '[]', bannerSent = '[]', toolbarSent = '{}', activeSent = false;
   const folders = () => (vscode.workspace.workspaceFolders ?? []).filter(folder => folder.uri.scheme === 'file').map(folder => folder.uri.fsPath);
 
   // A line for the whole project names no path ("PROJECT"); the files of that project then all have a dialect.
@@ -114,6 +116,12 @@ function registerSqlDialects(vscode, { getMode, filesSelection = () => undefined
     if (!disposed && toolbarText !== toolbarSent) {
       toolbarSent = toolbarText;
       try { await vscode.commands.executeCommand('setContext', TOOLBAR_KEY, shown); } catch { toolbarSent = undefined; }
+    }
+    const activeUri = vscode.window.activeTextEditor?.document?.uri;
+    const active = Boolean(activeUri && Object.hasOwn(shown, String(activeUri.path).toLowerCase()));
+    if (!disposed && active !== activeSent) {
+      activeSent = active;
+      try { await vscode.commands.executeCommand('setContext', TOOLBAR_ACTIVE_KEY, active); } catch { activeSent = undefined; }
     }
   }
 
@@ -226,6 +234,8 @@ function registerSqlDialects(vscode, { getMode, filesSelection = () => undefined
   }));
   const shown = vscode.window.onDidChangeVisibleTextEditors?.(() => void publishBanner());
   if (shown) subscriptions.push(shown);
+  const activeChange = vscode.window.onDidChangeActiveTextEditor?.(() => void publishBanner());
+  if (activeChange) subscriptions.push(activeChange);
   const sourceChange = database?.onDidChangeSqlFileProfile?.(() => void publishBanner());
   if (sourceChange) subscriptions.push(sourceChange);
   const watcher = vscode.workspace.createFileSystemWatcher?.('**/.idea/sqldialects.xml');
@@ -245,4 +255,5 @@ function registerSqlDialects(vscode, { getMode, filesSelection = () => undefined
   };
 }
 
-module.exports = { registerSqlDialects, sqlDialectRows, toolbarDialectRows, shownPath, COMMAND, SETTINGS_ROW, DIALOG, BANNER_KEY, TOOLBAR_KEY, TOOLBAR_DIALECT };
+module.exports = { registerSqlDialects, sqlDialectRows, toolbarDialectRows, shownPath, COMMAND, SETTINGS_ROW, DIALOG, BANNER_KEY, TOOLBAR_KEY, TOOLBAR_ACTIVE_KEY,
+  TOOLBAR_DIALECT };

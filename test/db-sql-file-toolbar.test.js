@@ -68,7 +68,7 @@ test('a project SQL file without a data source gets the toolbar with its dialect
     'nothing before the extension names the file');
   const shown = await tab.evaluate(() => { state.context['rocketbrain.db.sqlFileToolbar'] = { '/d:/w/cte.sql': 'Generic SQL', '/d:/w/notes.sql': 'MySQL' }; bar.refresh(); return read(); });
   assert.equal(shown.shown, true);
-  assert.deepEqual(shown.parts, ['Execute Ctrl+Enter (off)', '|', 'Query Execution Settings', '|', 'Script [Script] (off)', 'Write, Explain, or Improve SQL with AI (Double Ctrl) (off)',
+  assert.deepEqual(shown.parts, ['Execute Ctrl+Enter', '|', 'Query Execution Settings', '|', 'Script [Script] (off)', 'Write, Explain, or Improve SQL with AI (Double Ctrl) (off)',
     '<->', 'Generic SQL [Generic SQL]', '<data source> [<data source>]']);
   assert.equal(shown.host, true, 'the toolbar takes the row of the breadcrumbs');
   assert.equal(shown.global, true, 'the Run SQL button of the title bar gives way to Execute');
@@ -104,7 +104,8 @@ test('the dialect and data source buttons ask the extension for their lists unde
     await new Promise(resolve => setTimeout(resolve, 0));
     return { runs: state.runs, dialect: box(buttons.at(-2)), source: box(buttons.at(-1)), popup: buttons.at(-1).getAttribute('aria-haspopup') };
   });
-  assert.deepEqual(asked.runs, [['rocketbrain.desktop.settingsDialog', { page: 'database-query-execute' }],
+  assert.deepEqual(asked.runs, [['rocketbrain.db.sqlFileToolbar.execute', { resource: 'file:///d:/w/cte.sql' }],
+    ['rocketbrain.desktop.settingsDialog', { page: 'database-query-execute' }],
     [TOOLBAR_DIALECT, { resource: 'file:///d:/w/cte.sql', at: asked.dialect }], [TOOLBAR_COMMAND, { resource: 'file:///d:/w/cte.sql', at: asked.source }]],
     'the buttons that are off run nothing');
   assert.equal(asked.popup, 'listbox');

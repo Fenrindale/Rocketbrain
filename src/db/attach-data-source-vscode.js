@@ -7,8 +7,11 @@
 // observe.sqlite, whichever source was in focus in Database Explorer. Above a file whose dialect fits none, the toolbar list holds
 // every data source in one list, as it did above cte.sql (Generic SQL). A file with a data source has Detach Data Source first.
 // The chosen data source becomes the one the file runs on; the database workbench keeps it.
+// Execute on such a file (the toolbar button and Ctrl+Enter) asks first, under the caret, with "Data Sources" whose rows open
+// Use Default Schema and Choose Schema (docs/desktop-04160-execute-asks-data-source.md).
 const COMMAND = 'rocketbrain.db.files.attachDataSource';
 const TOOLBAR_COMMAND = 'rocketbrain.db.sqlFileToolbar.dataSource';
+const EXECUTE_COMMAND = 'rocketbrain.db.sqlFileToolbar.execute';
 const ALL = 'rocketbrain.attachDataSource.all';
 const DETACH = 'rocketbrain.attachDataSource.detach';
 const sourceRowId = id => `source:${id}`;
@@ -37,6 +40,18 @@ function fittingSources(sources, engines, current) {
 /** The rows of Data Sources: the fitting data sources, then All with every data source, under a line when rows stand above it. */
 function attachRows(sources, fitting = []) {
   return [...fitting.map(sourceRow), { id: ALL, label: 'All', rows: sources.map(sourceRow), ...fitting.length ? { separator: true } : {} }];
+}
+
+const byName = sources => [...sources].sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }) ||
+  String(a.id).localeCompare(String(b.id)));
+const RUN = 'run:', SCHEMA = 'schema:';
+/** A data source row of the Execute list, with the schema rows of DataGrip 2026.3; choosing a schema is not there yet. */
+const executeSourceRow = source => ({ ...sourceRow(source), rows: [{ id: RUN + source.id, label: 'Use Default Schema' },
+  { id: SCHEMA + source.id, label: 'Choose Schema', disabled: true }] });
+/** The rows of the Execute list, by name: the fitting data sources and All; every data source when none fits. */
+function executeRows(sources, fitting) {
+  return fitting.length ? [...byName(fitting).map(executeSourceRow), { id: ALL, label: 'All', rows: byName(sources).map(sourceRow), separator: true }] :
+    byName(sources).map(executeSourceRow);
 }
 
 /** The rows of the toolbar list: Detach first above a file with a data source; every data source in one list when none fits. */
@@ -98,12 +113,37 @@ function registerAttachDataSource(vscode, { getMode, database, sources = () => [
     if (chosen === DETACH && attached) return detach(uri);
     return attachChosen(uri, chosen);
   }
+  // Execute on a project SQL file without a data source: the chosen data source is attached and the statement at the caret runs
+  // on it, as Execute does on a file that has one. A file that has one by now runs at once.
+  async function execute({ resource } = {}) {
+    if (getMode?.() !== 'datagrip') throw Error('The SQL file toolbar is a DataGrip mode toolbar.');
+    if (!vscode.workspace.isTrusted) throw Error('Trust this workspace before running SQL.');
+    const uri = typeof resource === 'string' ? vscode.Uri.parse(resource, true) : resource ?? vscode.window.activeTextEditor?.document?.uri;
+    if (uri?.scheme !== 'file' || !/\.sql$/iu.test(uri.path) || !vscode.workspace.getWorkspaceFolder?.(uri)) throw Error('Open an SQL file of the project.');
+    if (vscode.window.activeTextEditor?.document?.uri.toString() !== uri.toString()) throw Error('Activate this SQL editor before running it.');
+    let described;
+    try { described = database.describeEditorFile?.(uri); } catch { described = undefined; }
+    if (described?.kind === 'query') return vscode.commands.executeCommand('rocketbrain.runQuery', uri);
+    const all = sources();
+    if (!all.length) throw Error('Add a data source before running SQL from a file.');
+    const rows = executeRows(all, fittingSources(all, enginesOfDialect(dialectOf(uri))));
+    const chosen = await vscode.commands.executeCommand('rocketbrain.desktop.newListPopup', { title: 'Data Sources', width: 160, rows, caret: true });
+    if (disposed || typeof chosen !== 'string') return undefined;
+    const id = chosen.startsWith(RUN) ? chosen.slice(RUN.length) : chosen.startsWith('source:') ? chosen.slice('source:'.length) : undefined;
+    if (id === undefined) return undefined;
+    await attachChosen(uri, sourceRowId(id));
+    if (disposed) return undefined;
+    return vscode.commands.executeCommand('rocketbrain.runQuery', uri);
+  }
   const subscriptions = [vscode.commands.registerCommand(COMMAND, async item => {
     try { return await attach(item); } catch (error) { void vscode.window.showErrorMessage(`Attach Data Source: ${error.message}`); return undefined; }
   }), vscode.commands.registerCommand(TOOLBAR_COMMAND, async request => {
     try { return await fromToolbar(request); } catch (error) { void vscode.window.showErrorMessage(`Data Sources: ${error.message}`); return undefined; }
+  }), vscode.commands.registerCommand(EXECUTE_COMMAND, async request => {
+    try { return await execute(request); } catch (error) { void vscode.window.showErrorMessage(`Execute: ${error.message}`); return undefined; }
   })];
-  return { attach, fromToolbar, dispose() { disposed = true; for (const item of subscriptions) item.dispose(); } };
+  return { attach, fromToolbar, execute, dispose() { disposed = true; for (const item of subscriptions) item.dispose(); } };
 }
 
-module.exports = { registerAttachDataSource, attachRows, toolbarRows, fittingSources, enginesOfDialect, enginesOfEngine, COMMAND, TOOLBAR_COMMAND, ALL, DETACH };
+module.exports = { registerAttachDataSource, attachRows, toolbarRows, executeRows, fittingSources, enginesOfDialect, enginesOfEngine, COMMAND,
+  TOOLBAR_COMMAND, EXECUTE_COMMAND, ALL, DETACH };
