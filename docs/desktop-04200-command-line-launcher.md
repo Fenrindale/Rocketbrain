@@ -30,4 +30,8 @@ IntelliJ IDEA 2026.3(Windows)의 격리 프로젝트 ps-observe에서 2026-12-20
 
 ## 설치본 결과
 
-설치본 확인 전.
+Windows 설치본 0.420.0(커밋 b64792c7)을 프로필 s160으로 띄워 IntelliJ IDEA 모드에서 확인했다.
+
+- IntelliJ IDEA 모드(qa-0404/ps): 주 메뉴 Tools에서 Create Command Line Launcher…가 Generate Javadoc… 다음 자리에 켜져 있었다. 누르자 가운데에 "Configuring Command-Line Launcher" 창이 열렸다. 왼쪽 위 정보 아이콘, 굵은 제목, 설치 폴더 qa-install-04200\bin을 Path 변수에 넣으면 명령줄에서 rocketbrain-desktop으로 폴더와 파일을 연다는 글, OK 단추 하나였다. 그 bin 폴더에 rocketbrain-desktop.cmd가 있었다. Enter(OK)로 닫자 포커스가 편집기로 돌아갔다. 파일은 아무것도 만들어지지 않았다.
+- 주 메뉴 세기는 IntelliJ IDEA 423/103, DataGrip 256/63이다(합계 675). Create Command Line Launcher…가 켜져 원본에서 켜져 있고 우리 것이 꺼진 줄은 IntelliJ IDEA 37개, DataGrip 26개다.
+- 주 메뉴의 켜진 행은 Java 423개(꺼짐 103), Database 256개(꺼짐 63)다. 두 모드를 합친 켜진 행은 675개로, 원본 메뉴 행 841개의 80.3%다.
