@@ -44,4 +44,13 @@ DataGrip 모드 Database Explorer에서 SQLite 데이터 소스의 테이블이�
 
 ## 설치본 결과
 
-설치본 확인 전.
+Windows 설치본 0.439.0(커밋 470a95ce)을 프로필 s160으로 띄워 DataGrip 모드에서 SQLite 테이블의 Quick Documentation과, 0.438.0 설치본에서 고친 Ctrl+Q와 메뉴 행을 확인했다.
+
+- 0.438.0 설치본에서 고친 것: DataGrip 모드(qa-0403/dg)에서 local.sqlite 행을 고르고 Ctrl+Q를 누르자 0.2초 안에 데이터 소스 창이 행 아래 39,125에 떴다. spare.sqlite의 오른쪽 클릭 메뉴에서 Quick Documentation을 누르자 0.3초 안에 창이 39,279에 떴다.
+- ⋮를 누르고 Escape를 두 번 누르자 More 메뉴, 창 순서로 닫히고 포커스가 트리로 돌아갔다.
+- local.sqlite ▸ main ▸ tables ▸ lamp에서 Ctrl+Q를 누르자 창이 행 아래 63,191에 300×315로 떴다. Data Source, Schema, Table 줄, 코드 상자(-- auto-generated definition 다음 create table lamp와 id integer primary key, room text), Show table preview, ⋮ 순서였다.
+- Show table preview를 누르자 그 자리에 Rows: ?와 click to count(*), First 2 rows:, id와 room 열의 두 행(1 hall, 2 attic)이 들어가고 창 높이가 447이 되었다. 위쪽 자리는 그대로였다. click to count(*)를 누르자 Rows: 2와 click to refresh가 되었다.
+- 링크를 누른 뒤 Escape로 닫자 포커스가 트리로 돌아가지 않고 문서 바깥에 남았다. 눌린 링크가 다른 링크로 바뀌며 포커스가 빠졌다. 0.440.0에서 고친다.
+- local.sqlite에서 Ctrl+Q로 띄운 창을 Escape로 닫은 뒤 같은 행의 메뉴에서 Quick Documentation을 누르자 창 대신 Documentation 도구 창이 열렸다. 닫힌 창을 떠 있는 창으로 여겼다. 0.440.0에서 고친다.
+- qa-0403/dg의 SQLite 파일에는 뷰가 없어 뷰의 창은 설치본에서 보지 않았다.
+- 주 메뉴의 켜진 행은 Java 425개(꺼짐 102), Database 256개(꺼짐 64)다. 두 모드를 합친 켜진 행은 677개로, 원본 메뉴 행 841개의 80.5%다.
