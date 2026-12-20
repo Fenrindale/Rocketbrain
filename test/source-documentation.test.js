@@ -196,3 +196,54 @@ test('Quick Documentation in the menu of a data source shows the documentation b
   assert.equal(popup?.attributes.get('aria-label'), 'Documentation: second.sqlite');
   workbench.dispose();
 });
+
+// Quick Documentation of a SQLite column (docs/desktop-04400-column-documentation.md).
+const { sqliteColumn } = require('../src/db/live/sqlite-definition');
+const { readColumn } = require('../src/db/sqlite-profile-tree');
+
+test('a column is written as the statement that adds it, with its first line of the table definition only', async () => {
+  const { DatabaseSync } = require('node:sqlite');
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'rb-column-')), file = path.join(folder, 'column.sqlite'), db = new DatabaseSync(file);
+  db.exec(`create table people (id integer primary key, name text not null, city text default 'Busan', score integer references people (id));
+    create table "odd shelf" ("box label" varchar(20) collate nocase); create view glow as select id from people`);
+  const all = (sql, ...values) => db.prepare(sql).all(...values);
+  try {
+    assert.deepEqual(sqliteColumn(all, 'people', 'id'), { table: 'people', column: 'id', text: 'alter table people\n    add id integer;' });
+    assert.equal(sqliteColumn(all, 'people', 'name').text, 'alter table people\n    add name text not null;');
+    assert.equal(sqliteColumn(all, 'people', 'CITY').text, "alter table people\n    add city text default 'Busan';");
+    // A reference stands below the column's line in the table, so it is left out as the primary key is.
+    assert.equal(sqliteColumn(all, 'people', 'score').text, 'alter table people\n    add score integer;');
+    assert.equal(sqliteColumn(all, 'odd shelf', 'box label').text, 'alter table "odd shelf"\n    add "box label" varchar(20) collate NOCASE;');
+    assert.throws(() => sqliteColumn(all, 'people', 'gone'), /no column gone/u);
+    assert.throws(() => sqliteColumn(all, 'glow', 'id'), /no table glow/u);
+    db.close();
+    assert.deepEqual(await readColumn(file, 'people', 'name'), { table: 'people', column: 'name', text: 'alter table people\n    add name text not null;' });
+  } finally { if (db.isOpen) db.close(); fs.rmSync(folder, { recursive: true, force: true }); }
+});
+
+test('a column of a saved SQLite table tells where it is and the statement that adds it', async () => {
+  const vscode = { TreeItemCollapsibleState: { None: 0, Collapsed: 1, Expanded: 2 }, workspace: { isTrusted: true },
+    TreeItem: class { constructor(label, state) { this.label = label; this.collapsibleState = state; } }, ThemeIcon: class { constructor(id) { this.id = id; } } };
+  const tree = createSqliteProfileTree(vscode, { adapter: { list: () => [{ id: 'a', revision: 1, profile: { name: 'local.sqlite', file: 'D:\\q\\local.sqlite' } }] },
+    read: async () => outline, column: async (file, table, column) => ({ table, column, text: `alter table ${table}\n    add ${column} text;` }) });
+  assert.deepEqual(await tree.columnDocumentation('a', 'lamp', 'glow'), { title: 'glow', rows: [['Data Source', 'local.sqlite'], ['Schema', 'main'], ['Table', 'lamp'], ['Column', 'glow']],
+    contents: [], code: 'alter table lamp\n    add glow text;' });
+  assert.equal(await tree.columnDocumentation('gone', 'lamp', 'glow'), undefined);
+});
+
+test('the column rows of a SQLite table can show Quick Documentation, those of a view cannot', async () => {
+  const vscode = { TreeItemCollapsibleState: { None: 0, Collapsed: 1, Expanded: 2 }, workspace: { isTrusted: true },
+    TreeItem: class { constructor(label, state) { this.label = label; this.collapsibleState = state; } }, ThemeIcon: class { constructor(id) { this.id = id; } } };
+  const small = { schemas: [{ name: 'main', objects: [{ name: 'lamp', kind: 'table', columns: [{ name: 'id', type: 'integer' }] },
+    { name: 'glow', kind: 'view', columns: [{ name: 'shine', type: 'text' }] }] }], server: {} };
+  const tree = createSqliteProfileTree(vscode, { adapter: { list: () => [{ id: 'a', revision: 1, profile: { name: 'local.sqlite', file: 'D:\\q\\local.sqlite' } }] }, read: async () => small });
+  const columns = [];
+  const walk = async (node, depth) => {
+    for (const child of await tree.getChildren(node)) {
+      if (child.kind === 'source-element' && child.elementKind === 'column') columns.push([child.label, child.contextValue, child.profileId]);
+      else if (depth < 6) await walk(child, depth + 1);
+    }
+  };
+  await walk(undefined, 0);
+  assert.deepEqual(columns, [['id', 'rocketbrain.sqliteColumn', 'a'], ['shine', undefined, 'a']]);
+});

@@ -59,6 +59,7 @@ async function openSqliteConnection({ file, autocommit = true, readOnly = false,
     /** The tables, views and server objects with everything Database Explorer shows of them. */
     outline: async () => (await ask(['outline'], { timeoutMs: READ_MS })).outline,
     about: async () => (await ask(['about'], { timeoutMs: READ_MS })).about,
+    column: async (table, column) => (await ask(['column', { table, column }], { timeoutMs: READ_MS })).column,
     /** The text of a table, view or trigger for the DDL editor. */
     definition: async (name, options) => (await ask(['definition', { name, options }], { timeoutMs: READ_MS })).definition,
     /** Statements that make what a row of Database Explorer stands for. */

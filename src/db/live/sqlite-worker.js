@@ -5,7 +5,7 @@
 const { Worker, isMainThread, parentPort, workerData } = require('node:worker_threads');
 const readline = require('node:readline');
 
-const { sqliteDefinition, sqliteScript, sqliteTable } = require('./sqlite-definition');
+const { sqliteDefinition, sqliteScript, sqliteTable, sqliteColumn } = require('./sqlite-definition');
 const { sqliteOutline } = require('./sqlite-outline');
 const CLIP = 512 * 1024;
 const SYSTEM = /^sqlite_/iu;
@@ -113,6 +113,7 @@ function database() {
     // What Quick Documentation of the data source names: the SQLite version and the Node.js that runs node:sqlite.
     about: () => ({ about: { version: all('select sqlite_version() as version')[0]?.version ?? null, node: process.versions.node } }),
     definition: ({ name, options }) => ({ definition: sqliteDefinition(all, name, options) }),
+    column: ({ table, column }) => ({ column: sqliteColumn(all, table, column) }),
     script: ({ what, options }) => ({ script: sqliteScript(all, what, options) }),
     table: ({ name, options }) => ({ table: sqliteTable(all, name ?? undefined, options) }),
     tables: ({ schema, limit }) => {

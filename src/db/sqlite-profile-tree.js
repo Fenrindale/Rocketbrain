@@ -32,6 +32,12 @@ async function readAbout(file) {
   try { return await connection.about(); } finally { await connection.close(); }
 }
 
+/** The statement that adds one column of a table, read the same way, see sqliteColumn. */
+async function readColumn(file, table, column) {
+  const connection = await createSqliteSource({ file }).connect({ readOnly: true });
+  try { return await connection.column(table, column); } finally { await connection.close(); }
+}
+
 /** The first rows of a table for Quick Documentation, or how many rows it has, read the same way. */
 async function readPreview(file, name, { count = false } = {}) {
   const connection = await createSqliteSource({ file }).connect({ readOnly: true }), target = `main.${sqliteName(name)}`;
@@ -48,7 +54,7 @@ async function readTable(file, name, options) {
 }
 
 /** The rows of the saved SQLite files. Each file is read when its row is opened for the first time, and again after `forget`. */
-function createSqliteProfileTree(vscode, { adapter, options, read = readOutline, about = readAbout, definition = readDefinition, preview = readPreview }) {
+function createSqliteProfileTree(vscode, { adapter, options, read = readOutline, about = readAbout, definition = readDefinition, preview = readPreview, column: columnOf = readColumn }) {
   const rows = createTreeRows(vscode, options), { Collapsed } = vscode.TreeItemCollapsibleState, kept = new Map();
   const saved = (id, revision) => adapter.list().find(item => item.id === id && item.revision === revision);
   function outline(row) {
@@ -68,7 +74,9 @@ function createSqliteProfileTree(vscode, { adapter, options, read = readOutline,
     try {
       const found = await outline(row);
       return rows.outlineRows(node, { ...found, schemas: found.schemas.map(schema => ({ ...schema,
-        objects: schema.objects.map(object => ({ name: object.name, kind: object.kind, details: () => object, row: objectRow(row, object) })) })) });
+        // A column of a table can show its Quick Documentation (docs/desktop-04400-column-documentation.md).
+        objects: schema.objects.map(object => ({ name: object.name, kind: object.kind, row: objectRow(row, object), details: () => object.kind !== 'table' ? object
+          : { ...object, columns: object.columns?.map(column => ({ ...column, row: { contextValue: 'rocketbrain.sqliteColumn' } })) } })) })) });
     } catch (error) { return [rows.row(node, error.message, { id: 'problem', kind: 'source-problem', icon: 'error' })]; }
   }
   return {
@@ -90,6 +98,13 @@ function createSqliteProfileTree(vscode, { adapter, options, read = readOutline,
       return { title: found.name ?? name, rows: [['Data Source', row.profile.name], ['Schema', 'main'], [found.kind === 'view' ? 'View' : 'Table', found.name ?? name]],
         contents: [], code: found.text.trimEnd(),
         preview: { profileId: id, name: found.name ?? name } };
+    },
+    /** Quick Documentation of a column of a table: where it is and the statement that adds it (docs/desktop-04400-column-documentation.md). */
+    async columnDocumentation(id, table, column) {
+      const row = adapter.list().find(item => item.id === id);
+      if (!row) return undefined;
+      const found = await columnOf(row.profile.file, table, column);
+      return { title: found.column, rows: [['Data Source', row.profile.name], ['Schema', 'main'], ['Table', found.table], ['Column', found.column]], contents: [], code: found.text };
     },
     /** Show table preview and its count line ask for this. */
     async tablePreview(id, name, { count = false } = {}) {
@@ -116,4 +131,4 @@ function createSqliteProfileTree(vscode, { adapter, options, read = readOutline,
   };
 }
 
-module.exports = { createSqliteProfileTree, readDefinition, readScript, readTable, readPreview, PREVIEW_ROWS };
+module.exports = { createSqliteProfileTree, readDefinition, readScript, readTable, readPreview, readColumn, PREVIEW_ROWS };

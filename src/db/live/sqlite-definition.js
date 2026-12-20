@@ -145,13 +145,16 @@ const missing = part => Error(`${part.name ?? 'This part'} is no longer in the t
  * `only`: { kind: 'key' | 'foreignKey' | 'check', name, columns, primary, text } asks for the statement that adds this part.
  */
 function tableDefinition({ name, sql, info, keysOf = () => [], prefix = '', only }) {
+  return tableText({ name, rows: columnRows(sql, info), made: tableParts(sql), keysOf, prefix, only });
+}
+/** The columns of a table as `createTable` takes them, from the text that made it and the rows of table_xinfo. */
+function columnRows(sql, info) {
   const made = tableParts(sql), shown = info.filter(column => column.hidden !== 1);
-  const rows = shown.map(column => {
+  return shown.map(column => {
     const own = made.columns.get(column.name.toLowerCase()) ?? { type: column.type ?? '', initial: column.dflt_value ?? undefined };
     return { name: column.name, label: quoted(column.name), type: own.type, initial: own.initial, more: [own.collate && `collate ${own.collate}`, own.generated].filter(Boolean).join(' '),
       mark: column.notnull === 1 ? ['not null', own.nullConflict].filter(Boolean).join(' ') : undefined, below: [] };
   });
-  return tableText({ name, rows, made, keysOf, prefix, only });
 }
 /** The same for a table that only stands in a window: its `rows` as `createTable` takes them, with their names, and the other parts as `tableParts` gives them. */
 function tableText({ name, rows, made, keysOf = () => [], prefix = '', only }) {
@@ -214,6 +217,7 @@ function schemaReader(all, schema) {
   return {
     find: (name, types) => all(`SELECT type, name, tbl_name, sql FROM ${where}.sqlite_schema WHERE type IN (${types.map(type => `'${type}'`).join(', ')}) AND name = ? COLLATE NOCASE`, name)[0],
     objects: () => all(`SELECT type, name, sql FROM ${where}.sqlite_schema WHERE type IN ('table', 'view')`),
+    columns: object => columnRows(object.sql ?? '', xinfo(object.name)),
     /** A table with its indexes, or a part of it. */
     table(object, { prefix = '', only } = {}) {
       if (virtual(object)) return virtualDefinition(object.name, object.sql, prefix);
@@ -289,4 +293,17 @@ function renamedText(object, name) {
 }
 const sqliteScriptOfKey = (found, what, prefix) => createIndex(prefix + quoted(found.name), prefix + quoted(found.tbl_name), { kind: 'unique', columns: (what.columns ?? []).map(name => ({ text: quoted(name), order: '' })) });
 
-module.exports = { sqliteName: quoted, sameNames: same, spaced, tableParts, tableText, sqliteDefinition, sqliteScript, sqliteTable, tableDefinition, indexDefinition, virtualDefinition };
+/**
+ * The statement that adds one column of a table, for Quick Documentation: the first line the column has in the table's definition, so
+ * without the keys and references below it, as DataGrip 2026.3 showed "id integer" for a primary key (docs/desktop-04400-column-documentation.md).
+ */
+function sqliteColumn(all, table, column, { schema = 'main' } = {}) {
+  const read = schemaReader(all, schema), found = read.find(table, ['table']);
+  if (!found || virtual(found)) throw Error(`There is no table ${table}.`);
+  const row = read.columns(found).find(item => item.name.toLowerCase() === String(column).toLowerCase());
+  if (!row) throw Error(`There is no column ${column} in ${found.name}.`);
+  const line = createTable(quoted(found.name), { rows: [{ ...row, below: [] }] }).split('\n')[2].trim();
+  return { table: found.name, column: row.name, text: `alter table ${quoted(found.name)}\n    add ${line};` };
+}
+
+module.exports = { sqliteName: quoted, sqliteColumn, sameNames: same, spaced, tableParts, tableText, sqliteDefinition, sqliteScript, sqliteTable, tableDefinition, indexDefinition, virtualDefinition };
