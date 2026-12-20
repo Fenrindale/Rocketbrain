@@ -1187,6 +1187,7 @@ test('shared desktop shortcuts preserve exact selections, viewport arguments and
   assert.match(pick('f2', 'rocketbrain.desktop.nextProblem')[2], /editorTextFocus/);
   assert.match(pick('shift+f2', 'rocketbrain.desktop.previousProblem')[2], /editorTextFocus/);
   assert.match(pick('ctrl+numpad_subtract', 'editor.fold')[2], /editorTextFocus/);
+  assert.match(pick('numpad_multiply', 'rocketbrain.desktop.tree.expandFully')[2], /^listFocus && !inputFocus && !editorTextFocus/);
   assert.match(pick('f7', 'workbench.action.compareEditor.nextChange')[2], /editorTextFocus.*isInDiffEditor/);
   assert.match(pick('ctrl+f12', 'rocketbrain.sql.fileStructure')[2], /editorTextFocus.*editorLangId == sql.*datagrip/);
   assert.match(pick('ctrl+shift+7', 'rocketbrain.bookmarks.toggle7')[2], /editorTextFocus/);

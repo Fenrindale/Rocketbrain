@@ -886,7 +886,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
     { isInsideWorkspace: settings.isInsideWorkspace ?? (() => true),
       getWorkspace: () => ({ folders: settings.workspaceFolders ?? [] }),
       onDidChangeWorkspaceFolders: () => ({ dispose() {} }) },
-    { lastFocusedList: { getFocus: () => settings.focusedRows ?? [] } },
+    { get lastFocusedList() { return settings.focusedList ?? { getFocus: () => settings.focusedRows ?? [] }; } },
     settings.workspacesService ?? { getRecentlyOpened: async () => ({ workspaces: settings.recentProjects ?? [], files: [] }),
       onDidChangeRecentlyOpened: () => ({ dispose() {} }) },
     settings.trustService ?? {

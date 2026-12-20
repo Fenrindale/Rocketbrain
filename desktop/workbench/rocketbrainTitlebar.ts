@@ -2635,6 +2635,8 @@ class RocketbrainWorkbench {
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.toolWindowOptions', (_accessor, point) => this.showViewToolWindowOptions(point)));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.hideToolWindow', () => this.hideViewToolWindow()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.toggleMaximizedPanel', () => this.toggleMaximizedPanel()));
+		// Numpad * in a tree (Fully Expand Tree Node, docs/desktop-04350-fully-expand-tree-node.md).
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.tree.expandFully', () => this.expandTreeRowFully()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.toggleMaximizedSideBar',
 			() => this.toggleMaximizedSidePart(Parts.SIDEBAR_PART)));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.toggleMaximizedAuxiliaryBar',
@@ -17736,6 +17738,36 @@ class RocketbrainWorkbench {
 		window.setTimeout(restoreInitialFocus, 75);
 		if (selectedPage === 'file-colors') void loadFileColorScopes();
 		void refreshInstalled();
+	}
+
+	// The focused row of the focused tree opens, and so does every row below it whose own rows are already read. Rows that are
+	// read only now stay closed: DataGrip 2026.3 opened Server Objects with its folders closed and opened them on a second press,
+	// while IntelliJ IDEA 2026.3 opened a test folder and its package at once.
+	private async expandTreeRowFully(): Promise<void> {
+		type Row = { readonly collapsible: boolean; readonly element: unknown; readonly children: readonly Row[] };
+		type Tree = { getFocus(): readonly unknown[]; getNode(element: unknown): Row; expand(element: unknown): boolean | Promise<boolean> };
+		const list = this.lists.lastFocusedList as unknown as Partial<Tree> | undefined;
+		if (typeof list?.getNode !== 'function' || typeof list.expand !== 'function' || typeof list.getFocus !== 'function') {
+			return;
+		}
+		const tree = list as Tree;
+		const node = (element: unknown): Row | undefined => { try { return tree.getNode(element); } catch { return undefined; } };
+		const open = async (element: unknown): Promise<void> => {
+			const read = (node(element)?.children.length ?? 0) > 0;
+			await tree.expand(element);
+			if (!read) {
+				return;
+			}
+			for (const child of [...node(element)?.children ?? []]) {
+				if (child.collapsible) {
+					await open(child.element);
+				}
+			}
+		};
+		const row = tree.getFocus()[0];
+		if (row !== undefined && row !== null && node(row)?.collapsible) {
+			await open(row);
+		}
 	}
 
 	private async showSelectedChange(): Promise<void> {

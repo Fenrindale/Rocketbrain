@@ -619,6 +619,8 @@ const newBindings = [
   ['ctrl+shift+numpad_divide', 'editor.action.blockComment', editable],
   ['numpad_add', 'list.expand', toolTree],
   ['numpad_subtract', 'list.collapse', toolTree],
+  // Fully Expand Tree Node in both originals' keymaps; IntelliJ IDEA opened a folder and the package below it with one press.
+  ['numpad_multiply', 'rocketbrain.desktop.tree.expandFully', toolTree],
   ['alt+backspace', 'undo', editable],
   ['alt+shift+backspace', 'redo', editable],
   ['insert', 'editor.action.toggleOvertypeInsertMode', editable],
