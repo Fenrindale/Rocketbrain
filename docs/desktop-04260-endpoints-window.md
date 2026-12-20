@@ -23,6 +23,7 @@ IntelliJ IDEA 2026.3의 격리 프로젝트 둘에서 2026-12-20에 보았다. �
 - desktop/workbench/rocketbrainToolWindowLayouts.ts: Endpoints의 Options 목록(공통 줄과 Help)과, 열어 본 뒤에 막대에 서는 창 목록에 Endpoints를 더한다.
 - desktop/extension-profile.cjs: 오른쪽 보조 막대의 컨테이너 rocketbrain-endpoints와 보기 rocketbrain.endpoints. DataGrip 모드에는 없다.
 - desktop/patch-workbench.cjs: 새 파일을 빌드에 넣는다.
+- scripts/source-patch-manifest.cjs, scripts/verify-source-contributions.cjs, test/verify-source-contributions.test.cjs: 빌드가 확인하는 복사 파일 목록에 새 파일을 넣는다. 처음 0.426.0 빌드(실행 50604220095)는 이 목록이 빠져 실패했다.
 - desktop/workbench/rocketbrainWorkbench.css: 창의 모양.
 
 ## 원본과 다른 점과 내가 정한 것
