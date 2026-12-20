@@ -63,7 +63,9 @@ export function connectMarkup(host: MarkupConnectHost) {
 	const onFile = (command: string) => () => { const uri = front(); return uri && host.run(command, uri.toString()); };
 	const commands: Record<string, (...args: unknown[]) => unknown> = { 'messages.told': event => messages.told(event as MessagesTold), 'messages.closeAll': () => messages.closeAll(), 'jsonPath.closeAll': () => finder?.closeAll(), 'markup.findByXPath': search, 'markup.customFolding': fold,
 		'markup.generateDtd': onFile('rocketbrain.markup.generateDtd'), 'markup.validate': onFile('rocketbrain.markup.validate'), 'markup.generateXsd': () => about(source => showGenerateXsd(dialogs, source)), 'markup.generateXml': () => about(source => showGenerateXml(dialogs, source)), 'markup.convert': () => about(source => showConvertSchema(dialogs, source)) };
-	for (const [name, run] of Object.entries(commands)) drops.push(host.command(`rocketbrain.desktop.${name}`, async (...args) => { if (host.mode() !== 'java' && !name.endsWith('closeAll')) return; try { await run(...args); } catch (error) { host.say(error); } }));
+	// The windows are IntelliJ IDEA's; Custom Folding is in DataGrip's keymap too (docs/desktop-04340-custom-folding-datagrip.md).
+	const everyMode = (name: string) => name.endsWith('closeAll') || name === 'markup.customFolding';
+	for (const [name, run] of Object.entries(commands)) drops.push(host.command(`rocketbrain.desktop.${name}`, async (...args) => { if (host.mode() !== 'java' && !everyMode(name)) return; try { await run(...args); } catch (error) { host.say(error); } }));
 	drops.push(CommandsRegistry.registerCommand('rocketbrain.desktop.markup.connect', accessor => { start(accessor); host.changed(); }), CommandsRegistry.registerCommand('rocketbrain.desktop.markup.jsonPath', accessor => start(accessor).open().catch(host.say)));
 	let asked = false;
 	const body = (tool: MarkupTool) => () => tool.pane()?.querySelector<HTMLElement>(':scope > .pane-body') ?? undefined;

@@ -153,7 +153,10 @@ test('the windows of XML Actions make a schema, a document and another kind of s
 test('Custom Folding lists the regions in the middle of the window and goes to the chosen one', browser, () => withWindows(async ({ page, shot, start, focused }) => {
   // Without regions a hint above the caret says so, as in IntelliJ IDEA and DataGrip 2026.3 (docs/desktop-04340-custom-folding-datagrip.md).
   await page.evaluate(() => { editor.caret = { lineNumber: 1, column: 1 }; }); await start('markup.customFolding'); assert.equal(await page.getByRole('listbox', { name: 'Go to Custom Folding' }).count(), 0);
-  assert.deepEqual(await page.evaluate(() => window.hints), [['This file has no custom folding regions.', { lineNumber: 1, column: 1 }]]); await page.evaluate(() => { editor.caret = undefined; });
+  assert.deepEqual(await page.evaluate(() => window.hints), [['This file has no custom folding regions.', { lineNumber: 1, column: 1 }]]);
+  // DataGrip mode says it too: in the installed 0.434.0 the key reached the command, which left DataGrip mode out.
+  await page.evaluate(() => { mode = 'database'; }); await start('markup.customFolding'); assert.equal(await page.evaluate(() => window.hints.length), 2);
+  await page.evaluate(() => { mode = 'java'; window.hints.length = 1; editor.caret = undefined; });
   await start('markup.customFolding'); assert.equal(await page.evaluate(() => window.hints.length), 1, 'no caret, no hint'); await page.evaluate(() => { editor.model.text = '  //region Doors\n    //region Inner doors\n    //endregion\n  //endregion'; }); const list = page.getByRole('listbox', { name: 'Go to Custom Folding' }), caret = () => page.evaluate(() => editor.caret ?? null);
   await start('markup.customFolding'); await list.waitFor(); await shot('folding'); const box = await page.locator('.rb-mk-regions').boundingBox(); assert.ok(Math.abs(box.x + box.width / 2 - 500) <= 1 && Math.abs(box.y + box.height / 2 - 320) <= 1); assert.ok(Math.abs(box.height - 95) <= 4, String(box.height));
   await page.keyboard.press('Escape'); assert.equal(await list.count(), 0); assert.equal(await caret(), null); await start('markup.customFolding'); await list.waitFor(); await page.keyboard.press('ArrowDown'); await page.keyboard.press('Enter'); await wait(caret, { lineNumber: 2, column: 5 }); assert.equal(await focused(), 'editor');

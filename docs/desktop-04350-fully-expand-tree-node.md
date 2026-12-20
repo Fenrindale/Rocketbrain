@@ -25,6 +25,11 @@ Project 창, Database Explorer 같은 도구 창 트리에서 Numpad *(Fully Exp
 - test/desktop-tree-expand-fully.test.js: 읽어 둔 줄은 끝까지 열리고, 처음 읽은 줄은 닫힌 채 남았다가 다음 누름에 열리는 것. 잎 줄, 포커스 없음, 트리가 아닌 목록에서는 아무 일도 없는 것.
 - test/desktop-keyboard-defaults.test.js: Numpad *가 도구 창 트리 조건으로 그 명령에 닿는 것.
 
+## 0.434.0 설치본에서 고친 것
+
+- 0.434.0 설치본의 DataGrip 모드에서 cte.sql에 Ctrl+Alt+.을 눌러도 안내가 뜨지 않았다. 키는 Custom Folding 명령에 닿았지만, 그 명령을 감싼 곳이 IntelliJ IDEA 모드가 아니면 XML 창 명령들과 함께 아무것도 하지 않고 돌아갔다. desktop/workbench/rocketbrainMarkupConnect.ts에서 Custom Folding만은 두 모드에서 모두 돌게 했다. 같은 설치본의 IntelliJ IDEA 모드에서는 안내와 영역 목록이 둘 다 떴다.
+- test/desktop-markup-windows.test.js: Database 모드에서도 안내가 뜨는 것을 본다.
+
 ## 설치본 결과
 
 설치본 확인 전.
