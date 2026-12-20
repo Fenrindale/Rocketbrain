@@ -3,7 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { browserRuntime } = require('./helpers/browser-runtime');
-const { buildDiagram, defaultLayout, nodeSize, card } = require('../src/db/schema-erd');
+const { buildDiagram, defaultLayout, nodeSize, edgeRoute, card } = require('../src/db/schema-erd');
 const { diagramHtml } = require('../src/db/schema-erd-view');
 const { parseDiagramPng } = require('../src/db/schema-erd-vscode');
 
@@ -65,6 +65,34 @@ test('the default layout keeps nodes of different sizes apart', () => {
     const apart = one.x + one.width <= other.x || other.x + other.width <= one.x || one.y + one.height <= other.y || other.y + other.height <= one.y;
     assert.ok(apart, `${one.name} and ${other.name} overlap`);
   }
+});
+
+test('a line goes round a box in its way, and its label is clear of the boxes', () => {
+  // The row of the installed 0.431.0 check: crate, crate_stamp and shelf side by side, and crate's key to shelf.
+  const crate = { x: 0, y: 0, width: 225, height: 154 }, middle = { x: 295, y: 0, width: 225, height: 148 }, shelf = { x: 590, y: 0, width: 165, height: 154 };
+  const one = { count: 1, at: 0, inCount: 1, inAt: 0 };
+  const crosses = (points, box) => points.slice(1).some(([bx, by], at) => { const [ax, ay] = points[at];
+    return Math.max(ax, bx) > box.x && Math.min(ax, bx) < box.x + box.width && Math.max(ay, by) > box.y && Math.min(ay, by) < box.y + box.height; });
+  const inside = ([x, y], box) => x > box.x && x < box.x + box.width && y > box.y && y < box.y + box.height;
+  // Without the box between, the line goes straight across; it would run under the box in the middle.
+  const straight = edgeRoute(crate, shelf, one);
+  assert.equal(crosses(straight.points, middle), true);
+  const round = edgeRoute(crate, shelf, one, [middle]);
+  assert.equal(crosses(round.points, middle), false);
+  assert.deepEqual([round.points[0][1], round.points.at(-1)[1]], [154, 154], 'from the bottom of one to the bottom of the other');
+  assert.ok(round.points[1][1] > 154, 'below the boxes');
+  for (const box of [crate, middle, shelf]) assert.equal(inside(round.label, box), false);
+  // Next to each other at one height, the label sits above the line between them, in the middle.
+  const near = edgeRoute(middle, crate, one, [shelf]);
+  assert.deepEqual([near.align, near.label[0]], ['center', 260]);
+  assert.ok(near.label[1] < near.points[0][1]);
+  // One above the other with a box between, the line goes round on the right.
+  const top = { x: 0, y: 0, width: 200, height: 100 }, between = { x: 0, y: 160, width: 260, height: 100 }, bottom = { x: 0, y: 320, width: 200, height: 100 };
+  const side = edgeRoute(top, bottom, one, [between]);
+  assert.equal(crosses(side.points, between), false);
+  assert.ok(side.points[1][0] > 260);
+  // A box that is not in the way changes nothing.
+  assert.deepEqual(edgeRoute(crate, middle, one, [{ x: 0, y: 400, width: 100, height: 100 }]), edgeRoute(crate, middle, one));
 });
 
 test('the diagram editor has the original toolbar, selects, drags, toggles groups, zooms and exports an image', {

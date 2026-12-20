@@ -1,11 +1,11 @@
 'use strict';
 
-const { card, maxPosition, nodeSize } = require('./schema-erd');
+const { card, maxPosition, nodeSize, edgeRoute } = require('./schema-erd');
 
 // The diagram editor as DataGrip 2026.3 lays it out (observed 2026-12-20, docs/desktop-04310-diagram-editor.md): a row of icon
 // buttons over a canvas with a grid. A node shows its table name, the columns that are not in the primary key, a line, and the key
 // columns. A foreign key is a line that ends in an arrow at the referenced table and carries "<columns>:<referenced columns>".
-function diagramClient({ card, maxPosition, nodeSize }) {
+function diagramClient({ card, maxPosition, nodeSize, edgeRoute }) {
   const vscode = acquireVsCodeApi();
   const byId = id => document.getElementById(id);
   const canvas = byId('diagram'), context = canvas.getContext('2d'), viewport = byId('viewport');
@@ -102,32 +102,18 @@ function diagramClient({ card, maxPosition, nodeSize }) {
     for (const column of keyed) row(column, true);
   }
 
-  // The points of an edge: down or up between two nodes one above the other, else across. Several edges at one side spread out.
+  // The points of an edge and of its label (edgeRoute in schema-erd.js), going round the other nodes in its way.
   function route(edge, spread) {
     const from = rect(edge.child), to = rect(edge.parent);
     if (!from || !to) return undefined;
-    if (edge.child === edge.parent) {
-      const right = from.x + from.width, top = from.y + 10 + spread.at * 10;
-      return { points: [[right, top], [right + 26, top], [right + 26, top + 26], [right, top + 26]], label: [right + 30, top + 13], align: 'left' };
-    }
-    const shift = (count, at, length) => Math.max(-length / 2 + 10, Math.min(length / 2 - 10, (at - (count - 1) / 2) * 14));
-    if (from.y + from.height < to.y || to.y + to.height < from.y) {
-      const down = from.y < to.y;
-      const sx = from.x + from.width / 2 + shift(spread.count, spread.at, from.width);
-      const ex = to.x + to.width / 2 + shift(spread.inCount, spread.inAt, to.width);
-      const sy = down ? from.y + from.height : from.y, ey = down ? to.y : to.y + to.height, middle = Math.round((sy + ey) / 2);
-      return { points: [[sx, sy], [sx, middle], [ex, middle], [ex, ey]], label: [(sx + ex) / 2, middle - 7], align: 'center' };
-    }
-    const right = from.x < to.x;
-    const sy = from.y + from.height / 2 + shift(spread.count, spread.at, from.height);
-    const ey = to.y + to.height / 2 + shift(spread.inCount, spread.inAt, to.height);
-    const sx = right ? from.x + from.width : from.x, ex = right ? to.x : to.x + to.width, middle = Math.round((sx + ex) / 2);
-    return { points: [[sx, sy], [middle, sy], [middle, ey], [ex, ey]], label: [middle + 5, (sy + ey) / 2], align: 'left' };
+    const others = current.diagram.nodes.filter(node => node.name !== edge.child && node.name !== edge.parent).map(node => rect(node.name)).filter(Boolean);
+    return edgeRoute(from, to, spread, others, edge.child === edge.parent);
   }
 
+  // Draws the line and its arrow, and gives back what draws its label, which comes after the nodes so that none covers it.
   function drawEdge(target, edge, spread, palette, scale) {
     const path = route(edge, spread);
-    if (!path) return;
+    if (!path) return undefined;
     const active = selected && (edge.child === selected || edge.parent === selected);
     const color = edge.kind === 'logical' ? palette.virtual : active ? palette.current : palette.line;
     target.strokeStyle = color; target.fillStyle = color;
@@ -144,10 +130,12 @@ function diagramClient({ card, maxPosition, nodeSize }) {
     target.lineTo(ex - 9 * Math.cos(angle - 0.4), ey - 9 * Math.sin(angle - 0.4));
     target.lineTo(ex - 9 * Math.cos(angle + 0.4), ey - 9 * Math.sin(angle + 0.4));
     target.closePath(); target.fill();
-    if (scale < 0.35) return;
-    target.font = `11px ${family}`; target.fillStyle = palette.muted; target.textBaseline = 'middle'; target.textAlign = path.align;
-    target.fillText(edge.pairs.map(pair => pair.child).join(', ') + ':' + edge.pairs.map(pair => pair.parent).join(', '), ...path.label);
-    target.textAlign = 'left';
+    if (scale < 0.35) return undefined;
+    return () => {
+      target.font = `11px ${family}`; target.fillStyle = palette.muted; target.textBaseline = 'middle'; target.textAlign = path.align;
+      target.fillText(edge.pairs.map(pair => pair.child).join(', ') + ':' + edge.pairs.map(pair => pair.parent).join(', '), ...path.label);
+      target.textAlign = 'left';
+    };
   }
 
   function measure() {
@@ -184,8 +172,9 @@ function diagramClient({ card, maxPosition, nodeSize }) {
       target.stroke();
     }
     target.save(); target.scale(scale, scale);
-    for (const { edge, spread } of edgesShown()) drawEdge(target, edge, spread, palette, scale);
+    const labels = edgesShown().map(({ edge, spread }) => drawEdge(target, edge, spread, palette, scale)).filter(Boolean);
     for (const node of current.diagram.nodes) drawNode(target, node, palette, scale);
+    for (const label of labels) label();
     target.restore();
   }
 
@@ -439,7 +428,8 @@ ${button('refresh', 'Refresh Data Model', icons.refresh)}${button('diagram-setti
 <p id="status" class="visually-hidden" role="status" aria-live="polite"></p>
 <script nonce="${nonce}">const card = ${JSON.stringify(card)}, maxPosition = ${maxPosition};
 const nodeSize = ${nodeSize.toString()};
-(${diagramClient.toString()})({ card, maxPosition, nodeSize });</script></html>`;
+const edgeRoute = ${edgeRoute.toString()};
+(${diagramClient.toString()})({ card, maxPosition, nodeSize, edgeRoute });</script></html>`;
 }
 
 module.exports = { diagramHtml };

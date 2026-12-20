@@ -157,6 +157,51 @@ function nodeSize(node, shown = { keys: true, columns: true }) {
     height: card.header + (rows ? 6 + rows * card.row + (plain.length && keyed.length ? card.split : 0) : 0) };
 }
 
+/**
+ * The points of a foreign key line from the child's box to the parent's on the 1:1 scale, and where its label goes. Between boxes one
+ * above the other the line goes down or up, else across; several lines at one side spread out. A line that would cross another box
+ * goes round the boxes in its way, below them (or to their right, for boxes one above the other), and failing that above them: in the
+ * installed 0.431.0 a line ran under the box between its two tables and its neighbour's label was cut (docs/desktop-04320-cyclic-expand-word-datagrip.md).
+ * The page gets this function as text, so it uses only its arguments.
+ */
+function edgeRoute(from, to, spread, others = [], self = false) {
+  if (self) {
+    const right = from.x + from.width, top = from.y + 10 + spread.at * 10;
+    return { points: [[right, top], [right + 26, top], [right + 26, top + 26], [right, top + 26]], label: [right + 30, top + 13], align: 'left' };
+  }
+  const shift = (count, at, length) => Math.max(-length / 2 + 10, Math.min(length / 2 - 10, (at - (count - 1) / 2) * 14));
+  const hits = ([ax, ay], [bx, by], box) => Math.max(ax, bx) > box.x && Math.min(ax, bx) < box.x + box.width &&
+    Math.max(ay, by) > box.y && Math.min(ay, by) < box.y + box.height;
+  const inWay = points => others.filter(box => points.slice(1).some((point, at) => hits(points[at], point, box)));
+  const stacked = from.y + from.height < to.y || to.y + to.height < from.y;
+  const sx = from.x + from.width / 2 + shift(spread.count, spread.at, from.width), ex = to.x + to.width / 2 + shift(spread.inCount, spread.inAt, to.width);
+  const sy = from.y + from.height / 2 + shift(spread.count, spread.at, from.height), ey = to.y + to.height / 2 + shift(spread.inCount, spread.inAt, to.height);
+  let straight;
+  if (stacked) {
+    const down = from.y < to.y, top = down ? from.y + from.height : from.y, bottom = down ? to.y : to.y + to.height, middle = Math.round((top + bottom) / 2);
+    straight = { points: [[sx, top], [sx, middle], [ex, middle], [ex, bottom]], label: [(sx + ex) / 2, middle - 7], align: 'center' };
+  } else {
+    const right = from.x < to.x, left = right ? from.x + from.width : from.x, end = right ? to.x : to.x + to.width, middle = Math.round((left + end) / 2);
+    straight = { points: [[left, sy], [middle, sy], [middle, ey], [end, ey]], align: Math.abs(sy - ey) < 20 ? 'center' : 'left',
+      label: Math.abs(sy - ey) < 20 ? [middle, Math.min(sy, ey) - 7] : [middle + 5, (sy + ey) / 2] };
+  }
+  const blocking = inWay(straight.points);
+  if (!blocking.length) return straight;
+  const boxes = [from, to, ...blocking];
+  // 12 from the boxes, so that the line stays apart from a line that goes down or up halfway between two rows of boxes.
+  const tries = stacked ? [Math.max(...boxes.map(box => box.x + box.width)) + 12, Math.min(...boxes.map(box => box.x)) - 12]
+    : [Math.max(...boxes.map(box => box.y + box.height)) + 12, Math.min(...boxes.map(box => box.y)) - 12];
+  const round = (channel, first) => stacked
+    ? { points: [[first ? from.x + from.width : from.x, sy], [channel, sy], [channel, ey], [first ? to.x + to.width : to.x, ey]],
+      label: first ? [channel + 5, (sy + ey) / 2] : [channel - 5, (sy + ey) / 2], align: first ? 'left' : 'right' }
+    : { points: [[sx, first ? from.y + from.height : from.y], [sx, channel], [ex, channel], [ex, first ? to.y + to.height : to.y]],
+      label: [(sx + ex) / 2, channel - 7], align: 'center' };
+  const below = round(tries[0], true);
+  if (!inWay(below.points).length) return below;
+  const above = round(tries[1], false);
+  return inWay(above.points).length ? below : above;
+}
+
 function makeLayout(diagram, positions) {
   return { format: layoutFormat, version: 1, diagram: diagram.identity, positions };
 }
@@ -245,5 +290,5 @@ function linkedCatalog(metadata, links) {
 
 const logicalKey = 'rocketbrain.schemaDiagram.logical.v1';
 
-module.exports = { tableInventory, buildDiagram, linkedCatalog, defaultLayout, normalizeLayout, parseLayout, card, nodeSize, logicalKey,
+module.exports = { tableInventory, buildDiagram, linkedCatalog, defaultLayout, normalizeLayout, parseLayout, card, nodeSize, edgeRoute, logicalKey,
   maxPosition, maxLayoutBytes, maxLogical, digest, exact, label, scopeKey, logicalRelation, logicalEdges };
