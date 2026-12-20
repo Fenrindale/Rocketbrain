@@ -1,6 +1,6 @@
 # 기능별 현재 상태
 
-- **Desktop 0.421.0 Project 창 Alt+F7**: IntelliJ IDEA 모드 Project 창의 Java 파일과 소스 폴더 안 폴더 줄에서 Alt+F7이 그 줄의 Find Usages와 같은 검색을 한다. 자세한 내용은 [docs/desktop-04210-project-alt-f7.md](desktop-04210-project-alt-f7.md)를 본다.
+- **Desktop 0.421.0 Project 창 Alt+F7**: IntelliJ IDEA 모드 Project 창의 Java 파일과 소스 폴더 안 폴더 줄에서 Alt+F7이 그 줄의 Find Usages와 같은 검색을 한다. IntelliJ IDEA 모드 Project 창에서 Alt+F7이 Java 파일과 소스 폴더 안 폴더 줄의 Find Usages를 한다. 자세한 내용은 [docs/desktop-04210-project-alt-f7.md](desktop-04210-project-alt-f7.md)를 본다.
 - **Desktop 0.420.0 Create Command Line Launcher…**: IntelliJ IDEA 모드 Tools ▸ Create Command Line Launcher…가 설치 폴더의 bin을 Path 변수에 넣으면 rocketbrain-desktop으로 폴더와 파일을 열 수 있다는 안내 창(정보 아이콘, OK)을 연다. IntelliJ IDEA 모드 Tools ▸ Create Command Line Launcher…가 설치 폴더의 bin을 Path 변수에 넣으라는 안내 창을 연다. 자세한 내용은 [docs/desktop-04200-command-line-launcher.md](desktop-04200-command-line-launcher.md)를 본다.
 - **Desktop 0.419.0 Run은 색인을 기다린다**: IntelliJ IDEA 모드에서 Java 엔진이 프로젝트를 읽는 동안 누른 Run이 실패하지 않고 "Waiting for indexing to finish…"를 보이며 기다렸다가 실행한다. 설치본 0.419.0에서 막 연 프로젝트의 Run이 바로 실행되었고(기다림은 시험으로만 확인), 콘솔의 두 목록이 열릴 때 첫 줄에 포커스가 있었다. 자세한 내용은 [docs/desktop-04190-run-waits-for-indexing.md](desktop-04190-run-waits-for-indexing.md)를 본다.
 - **Desktop 0.418.0 File Resolve Mode 설명 줄**: DataGrip 모드 쿼리 콘솔의 Script/Playground 목록 맨 아래 설명이 포커스가 간 줄의 뜻으로 바뀐다. 설치본에서 File Resolve Mode 목록의 설명 줄이 포커스가 간 줄을 따르는 것을 확인했고, 목록이 열릴 때 포커스가 편집기에 남는 것을 찾아 0.419.0에서 고쳤다. 자세한 내용은 [docs/desktop-04180-resolve-mode-hint.md](desktop-04180-resolve-mode-hint.md)를 본다.
