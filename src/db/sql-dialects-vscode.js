@@ -235,8 +235,12 @@ function registerSqlDialects(vscode, { getMode, filesSelection = () => undefined
   const folderChange = vscode.workspace.onDidChangeWorkspaceFolders?.(() => reload());
   if (folderChange) subscriptions.push(folderChange);
   void reload();
+  /** The dialect id a file speaks: its own, its folder's or the project's; undefined when none is set (Generic SQL). */
+  function dialectIdFor(uri) {
+    try { const { root, relative } = placeOf(uri); return dialectIdOf(root, relative); } catch { return undefined; }
+  }
   return {
-    dialectOf, reload, defaultName: DEFAULT_DIALECT,
+    dialectOf, dialectIdFor, reload, defaultName: DEFAULT_DIALECT,
     dispose() { disposed = true; for (const item of subscriptions.splice(0)) item.dispose?.(); }
   };
 }

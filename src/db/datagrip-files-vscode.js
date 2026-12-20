@@ -112,10 +112,12 @@ function registerDataGripFiles(context, vscode, { database, dbConnections, defau
     return item;
   }
   // The saved data sources of every engine that has query consoles.
+  // `engine` names what the data source speaks (mysql, mariadb, sqlite, postgresql, …); Data Sources offers the ones that fit a file.
   const sourceRows = () => [
-    ...(dbConnections?.list() || []).map(row => ({ id: row.id, revision: row.revision, name: row.profile.name, description: row.profile.database })),
+    ...(dbConnections?.list() || []).map(row => ({ id: row.id, revision: row.revision, name: row.profile.name, description: row.profile.database,
+      engine: row.profile.provider || 'mysql' })),
     ...(dbConnections?.liveConsoles?.rows() || []).filter(row => profileIdPattern.test(row.id || ''))
-      .map(row => ({ id: row.id, revision: row.revision, name: row.name, description: row.label }))
+      .map(row => ({ id: row.id, revision: row.revision, name: row.name, description: row.label, engine: row.dialect || row.engine }))
   ];
   const profileRow = id => sourceRows().find(row => row.id.toLowerCase() === String(id ?? '').toLowerCase());
   function managedNode(row, parent) {

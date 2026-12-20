@@ -245,14 +245,16 @@ test('the dialect list is refused outside DataGrip mode, in an untrusted folder,
 
 test('the data source button lists the data sources under it and attaches the chosen one to the file', async t => {
   const routes = new Map(), errors = [], asked = [], attached = [];
-  let answer, mode = 'datagrip', refreshed = 0, focused;
+  let answer, mode = 'datagrip', refreshed = 0;
   const folder = { uri: { scheme: 'file', path: '/d:/work' } };
   const Uri = { parse: text => ({ scheme: text.split(':')[0], path: text.replace(/^[a-z]+:\/\//u, ''), toString: () => text }) };
   const vscode = { Uri, workspace: { isTrusted: true, getWorkspaceFolder: uri => uri.path.startsWith('/d:/work/') ? folder : undefined },
     window: { showErrorMessage: async message => { errors.push(message); } },
     commands: { registerCommand: (id, run) => { routes.set(id, run); return { dispose() {} }; }, executeCommand: async (id, request) => { asked.push([id, request]); return answer; } } };
-  const sources = [{ id: 'b', name: 'second.sqlite' }, { id: 'c', name: 'maria' }, { id: 'a', name: 'observe.sqlite' }];
-  const made = registerAttachDataSource(vscode, { getMode: () => mode, sources: () => sources, focusedSource: () => focused,
+  const sources = [{ id: 'b', name: 'second.sqlite', engine: 'sqlite' }, { id: 'c', name: 'maria', engine: 'mariadb' }, { id: 'a', name: 'observe.sqlite', engine: 'sqlite' }];
+  // Since 0.415.0 the list follows the dialect of the file (docs/desktop-04150-attached-file-toolbar.md).
+  const dialects = { '/d:/work/notes.sql': 'MySQL' };
+  const made = registerAttachDataSource(vscode, { getMode: () => mode, sources: () => sources, fileDialect: uri => dialects[uri.path],
     database: { attachSqlFile: async (uri, source) => { attached.push([uri.path, source]); return { state: 'attached' }; } }, refresh: () => refreshed++ });
   t.after(() => made.dispose());
   const run = request => routes.get(TOOLBAR_COMMAND)(request);
@@ -260,16 +262,14 @@ test('the data source button lists the data sources under it and attaches the ch
   assert.deepEqual(await run({ resource: 'file:///d:/work/cte.sql', at: { x: 808, y: 113 } }), { state: 'attached' });
   assert.deepEqual(asked[0], ['rocketbrain.desktop.newListPopup', { title: 'Data Sources', width: 160, at: { x: 808, y: 113 },
     rows: [{ id: 'source:b', label: 'second.sqlite', icon: 'database' }, { id: 'source:c', label: 'maria', icon: 'database' }, { id: 'source:a', label: 'observe.sqlite', icon: 'database' }] }],
-    'with no data source in focus, every data source in one list');
+    'a Generic SQL file: every data source in one list');
   assert.deepEqual(attached, [['/d:/work/cte.sql', { id: 'c', name: 'maria' }]]);
   assert.equal(refreshed, 1);
-  focused = { id: 'c', name: 'maria' };
   answer = 'source:a';
   await run({ resource: 'file:///d:/work/notes.sql', at: { x: 808, y: 113 } });
-  assert.deepEqual(asked[1][1].rows.map(row => `${row.label}${row.rows ? ` › ${row.rows.map(inner => inner.label).join(', ')}` : ''}`),
-    ['maria', 'All › second.sqlite, maria, observe.sqlite'], 'the data source in focus, then All');
+  assert.deepEqual(asked[1][1].rows.map(row => `${row.separator ? '| ' : ''}${row.label}${row.rows ? ` › ${row.rows.map(inner => inner.label).join(', ')}` : ''}`),
+    ['maria', '| All › second.sqlite, maria, observe.sqlite'], 'a MySQL file: the MariaDB data source, then All under a line');
   assert.deepEqual(attached[1], ['/d:/work/notes.sql', { id: 'a', name: 'observe.sqlite' }]);
-  focused = undefined;
   answer = undefined;
   assert.equal(await run({ resource: 'file:///d:/work/cte.sql' }), undefined, 'Escape attaches nothing');
   assert.equal(attached.length, 2);

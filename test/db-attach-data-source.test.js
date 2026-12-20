@@ -10,7 +10,7 @@ const path = require('node:path');
 const test = require('node:test');
 const { randomUUID } = require('node:crypto');
 const { registerDatabaseWorkbench } = require('../src/database-workbench');
-const { registerAttachDataSource, attachRows, COMMAND, ALL } = require('../src/db/attach-data-source-vscode');
+const { registerAttachDataSource, attachRows, fittingSources, enginesOfDialect, enginesOfEngine, COMMAND, ALL } = require('../src/db/attach-data-source-vscode');
 const { workstation } = require('./sql-file-profiles-host');
 
 class Tree { refresh() {} dispose() {} }
@@ -31,11 +31,20 @@ test('Attach Data Source stands on SQL files of Files, after More Run/Debug betw
   assert.equal(command?.title, 'Attach Data Source');
 });
 
-test('Data Sources shows the data source in focus, then All with every data source', () => {
-  const sources = [{ id: 'b', name: 'second.sqlite' }, { id: 'a', name: 'maria' }];
-  assert.deepEqual(attachRows(sources, sources[1]), [{ id: 'source:a', label: 'maria', icon: 'database' },
-    { id: ALL, label: 'All', rows: [{ id: 'source:b', label: 'second.sqlite', icon: 'database' }, { id: 'source:a', label: 'maria', icon: 'database' }] }]);
-  assert.deepEqual(attachRows(sources, undefined).map(row => row.label), ['All']);
+// Since 0.415.0 the rows above All are the data sources that fit the file's dialect, not the one in focus
+// (docs/desktop-04150-attached-file-toolbar.md).
+test('Data Sources shows the data sources that fit the dialect of the file, then All with every data source under a line', () => {
+  const sources = [{ id: 'b', name: 'second.sqlite', engine: 'sqlite' }, { id: 'a', name: 'maria', engine: 'mariadb' }, { id: 'c', name: 'shop', engine: 'mysql' }];
+  assert.deepEqual(attachRows(sources, fittingSources(sources, enginesOfDialect('MySQL'))), [{ id: 'source:a', label: 'maria', icon: 'database' },
+    { id: 'source:c', label: 'shop', icon: 'database' },
+    { id: ALL, label: 'All', separator: true, rows: [{ id: 'source:b', label: 'second.sqlite', icon: 'database' }, { id: 'source:a', label: 'maria', icon: 'database' },
+      { id: 'source:c', label: 'shop', icon: 'database' }] }]);
+  assert.deepEqual(fittingSources(sources, enginesOfDialect('SQLite')).map(row => row.name), ['second.sqlite']);
+  assert.deepEqual(fittingSources(sources, enginesOfDialect('MariaDB')).map(row => row.name), ['maria', 'shop']);
+  assert.deepEqual(fittingSources(sources, enginesOfEngine('sqlite'), { id: 'B' }), [], 'the data source the file is on is left out');
+  for (const id of [undefined, 'GenericSQL', 'Snowflake', 'toString']) assert.equal(enginesOfDialect(id), undefined, String(id));
+  assert.deepEqual(attachRows(sources, []).map(row => row.label), ['All']);
+  assert.equal(attachRows(sources, []).at(-1).separator, undefined, 'no line when All stands alone');
 });
 
 test('the chosen data source is attached to the SQL file of the row; an empty choice or another file attaches nothing', async t => {
@@ -44,15 +53,15 @@ test('the chosen data source is attached to the SQL file of the row; an empty ch
   const vscode = { workspace: { isTrusted: true }, window: { showErrorMessage: async message => { errors.push(message); } },
     commands: { registerCommand: (id, run) => { routes.set(id, run); return { dispose() {} }; },
       executeCommand: async (id, request) => { asked.push([id, request]); return answer; } } };
-  const sources = [{ id: 'b', name: 'second.sqlite' }, { id: 'a', name: 'maria' }];
+  const sources = [{ id: 'b', name: 'second.sqlite', engine: 'sqlite' }, { id: 'a', name: 'maria', engine: 'mariadb' }];
   let mode = 'datagrip', refreshed = 0;
-  const made = registerAttachDataSource(vscode, { getMode: () => mode, sources: () => sources, focusedSource: () => sources[1],
+  const made = registerAttachDataSource(vscode, { getMode: () => mode, sources: () => sources, fileDialect: uri => uri.path.endsWith('/notes.sql') ? 'MySQL' : undefined,
     database: { attachSqlFile: async (uri, source) => { attached.push([uri.path, source]); return { state: 'attached' }; } }, refresh: () => refreshed++ });
   t.after(() => made.dispose());
   const row = name => ({ resourceUri: { scheme: 'file', path: `/d:/work/${name}` } });
   answer = 'source:b';
   assert.deepEqual(await routes.get(COMMAND)(row('notes.sql')), { state: 'attached' });
-  assert.deepEqual(asked[0], ['rocketbrain.desktop.newListPopup', { title: 'Data Sources', width: 251, rows: attachRows(sources, sources[1]) }]);
+  assert.deepEqual(asked[0], ['rocketbrain.desktop.newListPopup', { title: 'Data Sources', width: 251, rows: attachRows(sources, [sources[1]]) }]);
   assert.deepEqual(attached, [['/d:/work/notes.sql', { id: 'b', name: 'second.sqlite' }]]);
   assert.equal(refreshed, 1);
   answer = undefined;

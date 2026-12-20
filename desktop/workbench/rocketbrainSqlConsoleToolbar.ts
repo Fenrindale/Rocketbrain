@@ -63,6 +63,7 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 	const consoleErrors = new Map<string, string>();
 	let resolveButton: HTMLButtonElement | undefined;
 	let schemaButton: HTMLButtonElement | undefined;
+	let sourceButton: HTMLButtonElement | undefined;
 	let schemaBanner: HTMLElement | undefined;
 	let ddlToolbar: HTMLElement | undefined;
 	let ddlHost: HTMLElement | undefined;
@@ -81,9 +82,14 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 	const invoke = (id: string) => {
 		void options.execute(id, options.activeResource()).catch(options.error);
 	};
-	// Both IDEs show this bar above a query console.
+	// Both IDEs show this bar above a query console. DataGrip shows it above a project SQL file with a data source too, with that data
+	// source on a button at the right end, as DataGrip 2026.3 showed it above intent.sql (docs/desktop-04150-attached-file-toolbar.md).
+	const attachedSource = (): string | undefined => {
+		const name = options.context('rocketbrain.sqlToolbarDataSource');
+		return options.mode() === 'database' && typeof name === 'string' && name ? name : undefined;
+	};
 	const managedActive = () => options.context('rocketbrain.dbFiles.managedConsoleActive') === true ||
-		['Playground', 'Script'].includes(String(options.context('rocketbrain.sqlToolbarResolveMode')));
+		['Playground', 'Script'].includes(String(options.context('rocketbrain.sqlToolbarResolveMode'))) || attachedSource() !== undefined;
 	const managedDdlActive = () => {
 		const resource = options.activeResource();
 		return options.mode() === 'database' && resource?.scheme === 'rocketbrain-object-source' &&
@@ -117,7 +123,7 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 		if (host) options.paint?.(undefined, undefined);
 		toolbar = host = undefined;
 		executeButton = explainButton = parametersButton = transactionButton = commitButton = rollbackButton = resultsButton = cancelButton =
-			resolveButton = schemaButton = undefined;
+			resolveButton = schemaButton = sourceButton = undefined;
 	};
 	const discardFile = () => {
 		fileToolbar?.remove();
@@ -305,6 +311,19 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 			schemaButton.setAttribute('aria-haspopup', 'menu');
 			const schemaLabel = element('span', 'rb-sql-console-schema-label');
 			schemaLabel.textContent = '<schema>'; schemaButton.append(schemaLabel);
+			// Its list opens under it at its left edge, as the original list did above intent.sql.
+			sourceButton = action('<data source>', 'database', () => {
+				const resource = options.activeResource(), button = sourceButton!;
+				if (!resource || button.disabled) return;
+				const box = button.getBoundingClientRect();
+				button.setAttribute('aria-expanded', 'true');
+				void options.execute('rocketbrain.db.sqlFileToolbar.dataSource', { resource: resource.toString(), at: { x: Math.round(box.left), y: Math.round(box.bottom) } })
+					.catch(options.error).finally(() => button.setAttribute('aria-expanded', 'false'));
+			});
+			sourceButton.classList.add('rb-sql-console-schema', 'rb-sql-console-source');
+			sourceButton.setAttribute('aria-haspopup', 'listbox'); sourceButton.setAttribute('aria-expanded', 'false');
+			const sourceLabel = element('span', 'rb-sql-console-schema-label');
+			sourceLabel.textContent = '<data source>'; sourceButton.append(sourceLabel);
 			row.classList.add('rb-sql-console-host');
 			row.prepend(toolbar);
 			host = row;
@@ -330,6 +349,9 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 		const resourceKey = options.activeResource()?.toString();
 		const storedResolve = options.context('rocketbrain.sqlToolbarResolveMode');
 		const resolveLabel = storedResolve === 'Script' ? 'Script' : 'Playground';
+		// Script resolution is a console's; a file with a data source shows Playground, which is how its statements resolve here.
+		const source = attachedSource();
+		resolveButton!.disabled = source !== undefined && storedResolve === undefined;
 		resolveButton!.title = resolveLabel;
 		resolveButton!.setAttribute('aria-label', resolveLabel);
 		if (resolveButton!.lastElementChild!.textContent !== resolveLabel)
@@ -341,6 +363,12 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 		if (schemaButton!.lastElementChild!.textContent !== schemaLabel)
 			schemaButton!.lastElementChild!.textContent = schemaLabel;
 		schemaButton!.disabled = !ready || options.context('isWorkspaceTrusted') !== true;
+		sourceButton!.hidden = source === undefined;
+		sourceButton!.disabled = options.context('isWorkspaceTrusted') !== true;
+		const sourceLabel = source ?? '<data source>';
+		if (sourceButton!.lastElementChild!.textContent !== sourceLabel) {
+			sourceButton!.lastElementChild!.textContent = sourceLabel; sourceButton!.title = sourceLabel; sourceButton!.setAttribute('aria-label', sourceLabel);
+		}
 		const introspected = options.context('rocketbrain.sqlToolbarIntrospectedSchema');
 		const needsIntrospection = typeof introspected === 'string' && typeof currentSchema === 'string' &&
 			currentSchema !== introspected;

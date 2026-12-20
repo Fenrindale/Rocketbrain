@@ -5208,6 +5208,7 @@
 .rb-sql-file-toolbar .rb-sql-file-choice[aria-expanded="true"] { background: var(--vscode-toolbar-activeBackground, var(--vscode-toolbar-hoverBackground)); }
 .rb-sql-console-toolbar .rb-sql-console-schema { max-width: 220px; justify-content: flex-start; }
 .rb-sql-console-toolbar .rb-sql-console-schema-label { overflow: hidden; text-overflow: ellipsis; }
+.rb-sql-console-toolbar .rb-sql-console-source[aria-expanded="true"] { background: var(--vscode-toolbar-activeBackground, var(--vscode-toolbar-hoverBackground)); }
 .rb-sql-console-schema-menu { width: 188px; min-width: 188px; max-width: 188px; }
 .rb-sql-console-schema-banner { min-height: 24px; box-sizing: border-box; display: flex; align-items: center; gap: 12px; padding: 2px 10px; border-bottom: 1px solid var(--vscode-editorWarning-foreground, var(--vscode-widget-border)); background: var(--vscode-editorWarning-background, var(--vscode-editor-background)); color: var(--vscode-editorWarning-foreground, var(--vscode-foreground)); font-size: 12px; }
 .rb-sql-console-schema-banner button { border: 0; background: transparent; color: var(--vscode-textLink-foreground); cursor: pointer; }

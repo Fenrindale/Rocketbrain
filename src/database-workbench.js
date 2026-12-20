@@ -424,6 +424,9 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       sqlToolbarSchema: dedicated && session?.connected ? session.database : undefined,
       sqlToolbarIntrospectedSchema: dedicated && binding ? profileSessions.get(binding.id)?.profile.database : undefined,
       sqlToolbarResolveMode: managedResolveMode(document),
+      // A project SQL file with a data source has the console bar and a button with the name of that data source
+      // (docs/desktop-04150-attached-file-toolbar.md).
+      sqlToolbarDataSource: isAttachedFile(document) ? fileProfiles.get(document.uri)?.label || 'Data source' : undefined,
       sqlToolbarActiveCatalog: Boolean(action?.live),
       sqlToolbarIdleSession: sessionActions && !session?.inTransaction,
       sqlToolbarPendingTransaction: sessionActions && Boolean(session?.inTransaction),
