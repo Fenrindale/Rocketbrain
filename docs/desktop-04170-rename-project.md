@@ -30,4 +30,11 @@ DataGrip 2026.3의 격리 프로젝트 grid-observe에서 2026-12-20에 보았�
 
 ## 설치본 결과
 
-설치본 확인 전.
+Windows 설치본 0.417.0(커밋 69cf9aed)을 프로필 s160으로 띄워 DataGrip 모드에서 확인했다.
+
+- 시험 폴더는 qa-0403/dg(DataGrip 모드)다. 이 폴더의 .idea에는 .name이 없어 제목 표시줄의 프로젝트 단추가 폴더 이름 dg를 보였다.
+- File 메뉴의 Close Project와 Attach Directory to Project… 사이에 Rename Project…가 있었다. 누르자 "Rename Project" 창(419×156)이 열렸다. 왼쪽에 물음표 아이콘, "Enter new project name:", 그 아래 칸에 dg가 모두 골라진 채로 포커스를 받고 있었고, 오른쪽 아래에 OK(기본 단추)와 Cancel이 있었다.
+- 칸에 shelf를 쳐 넣고 Enter를 누르자 창이 닫히고 .idea/.name에 shelf가 쓰였다. 제목 표시줄의 프로젝트 단추가 shelf로 바뀌었다. 창 제목(우리 창의 제목 줄)은 폴더 이름 dg를 그대로 보였다. 원본에서 OK를 누르지 않아 원본 창 제목이 어떻게 되는지는 보지 못했다.
+- 다시 열자 칸에 shelf가 모두 골라져 있었다. dg로 되돌린 뒤 내가 만든 .idea/.name을 지웠다.
+- 주 메뉴 세기는 IntelliJ IDEA 422/104, DataGrip 256/63이다(합계 674). DataGrip의 File ▸ Rename Project…가 켜져, 원본에서 켜져 있고 우리 것이 꺼진 줄은 IntelliJ IDEA 38개, DataGrip 26개가 되었다.
+- 주 메뉴의 켜진 행은 Java 422개(꺼짐 104), Database 256개(꺼짐 63)다. 두 모드를 합친 켜진 행은 674개로, 원본 메뉴 행 841개의 80.1%다.
