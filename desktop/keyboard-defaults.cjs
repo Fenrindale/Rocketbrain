@@ -638,8 +638,9 @@ const newBindings = [
   ['ctrl+shift+f4', 'rocketbrain.desktop.tool.closeTab', editorInput + ' && rocketbrain.tool.last'],
   ['shift+escape', 'rocketbrain.desktop.hideActiveToolWindow', editor + ' && !findWidgetVisible && !parameterHintsVisible && !referenceSearchVisible && !inSnippetMode && rocketbrain.tool.last'],
   ['alt+q', 'rocketbrain.desktop.contextInfo', editor + ' && rocketbrain.workspaceMode == intellij'],
-  ['alt+/', 'rocketbrain.desktop.expandWord', editable + ' && rocketbrain.workspaceMode == intellij'],
-  ['alt+shift+/', 'rocketbrain.desktop.expandWordBackward', editable + ' && rocketbrain.workspaceMode == intellij'],
+  // Cyclic Expand Word is in the DataGrip keymap too; Alt+/ expanded a word in a DataGrip console (docs/desktop-04320-cyclic-expand-word-datagrip.md).
+  ['alt+/', 'rocketbrain.desktop.expandWord', editable + ' && (rocketbrain.workspaceMode == intellij || rocketbrain.workspaceMode == datagrip)'],
+  ['alt+shift+/', 'rocketbrain.desktop.expandWordBackward', editable + ' && (rocketbrain.workspaceMode == intellij || rocketbrain.workspaceMode == datagrip)'],
   // Original keys that reach a Code OSS action.
   ['ctrl+shift+f4', 'workbench.action.terminal.kill', 'terminalFocus && !inQuickInput'],
   ['ctrl+j', 'rocketbrain.liveTemplates.insert', editable + ' && rocketbrain.workspaceMode == intellij'],
