@@ -21,9 +21,13 @@ const TOOLBAR_ACTIVE_KEY = 'rocketbrain.db.sqlFileToolbarActive';
 const TOOLBAR_DIALECT = 'rocketbrain.db.sqlFileToolbar.dialect';
 const SETTINGS_ROW = 'rocketbrain.sqlDialects.settings';
 const fileOf = folder => path.join(folder, '.idea', 'sqldialects.xml');
-/** The rows of Change SQL Dialect for a file whose dialect id is current (undefined for none). */
-function sqlDialectRows(current) {
-  const own = dialectName(current) ? [{ id: current, label: dialectName(current), icon: 'database' }] : [];
+/**
+ * The rows of Change SQL Dialect for a file whose dialect id is current (undefined for none). Above a line come that dialect and the
+ * dialects other files of the project are set to: DataGrip 2026.3 put MySQL first for cte.sql, which had none, after notes.sql was
+ * set to MySQL (docs/desktop-04300-toolbar-overflow.md).
+ */
+function sqlDialectRows(current, others = []) {
+  const own = [...new Set([current, ...others])].filter(id => dialectName(id)).map(id => ({ id, label: dialectName(id), icon: 'database' }));
   return [...own, ...SQL_DIALECTS.map((dialect, index) => ({ id: dialect.id, label: dialect.name, icon: 'database', ...index === 0 && own.length ? { separator: true } : {} })),
     { id: SETTINGS_ROW, label: 'SQL Dialects...', separator: true }];
 }
@@ -154,13 +158,14 @@ function registerSqlDialects(vscode, { getMode, filesSelection = () => undefined
   async function changeDialect(item) {
     if (getMode?.() !== 'datagrip') throw Error('Change Dialect is a DataGrip mode action.');
     if (!vscode.workspace.isTrusted) throw Error('Trust this workspace before changing the dialect of a file.');
-    // The editor's menu passes its file; DataGrip 2026.3 drew the list there 305 wide and 340 high (docs/desktop-04290-editor-menu-by-sql-editor.md).
+    // The editor's menu passes its file; DataGrip 2026.3 drew the list there 305 wide and 340 high (docs/desktop-04290-editor-menu-by-sql-editor.md),
+    // as high as the list of the Files window, whose rows take 306 of it under the title (docs/desktop-04300-toolbar-overflow.md).
     const editor = !item?.resourceUri && item?.scheme === 'file';
     const row = item?.resourceUri ? item : editor ? { resourceUri: item } : filesSelection();
     const { root, relative } = placeOf(row?.resourceUri);
     await loading;
-    const rows = sqlDialectRows(mappings.get(root)?.get(relative));
-    const chosen = await vscode.commands.executeCommand('rocketbrain.desktop.newListPopup', editor ? { title: 'Change SQL Dialect', width: 305, height: 340, rows, caret: true }
+    const files = mappings.get(root), rows = sqlDialectRows(files?.get(relative), [...files?.values() ?? []]);
+    const chosen = await vscode.commands.executeCommand('rocketbrain.desktop.newListPopup', editor ? { title: 'Change SQL Dialect', width: 305, height: 306, rows, caret: true }
       : { title: 'Change SQL Dialect', width: 251, height: 306, rows });
     if (disposed || typeof chosen !== 'string') return undefined;
     if (chosen === SETTINGS_ROW) return vscode.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'database-sql-dialects' });

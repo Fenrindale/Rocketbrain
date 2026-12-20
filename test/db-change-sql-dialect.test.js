@@ -67,6 +67,10 @@ test('Change SQL Dialect puts the dialect the file has first, then the list, the
   const mysql = sqlDialectRows('MySQL');
   assert.equal(mysql.length, 37);
   assert.deepEqual(mysql.slice(0, 2), [{ id: 'MySQL', label: 'MySQL', icon: 'database' }, { id: 'Dynamo', label: 'Amazon DynamoDB', icon: 'database', separator: true }]);
+  // The dialects other files of the project are set to come there too, once each, after the file's own (installed 0.429.0 check).
+  assert.deepEqual(sqlDialectRows(undefined, ['MySQL']).slice(0, 2).map(row => [row.label, row.separator ?? false]), [['MySQL', false], ['Amazon DynamoDB', true]]);
+  assert.deepEqual(sqlDialectRows('H2', ['MySQL', 'H2', 'MySQL']).slice(0, 3).map(row => [row.label, row.separator ?? false]), [['H2', false], ['MySQL', false], ['Amazon DynamoDB', true]]);
+  assert.equal(sqlDialectRows(undefined, ['Nope']).length, 36);
 });
 
 function host(t, { mode = 'datagrip', trusted = true } = {}) {

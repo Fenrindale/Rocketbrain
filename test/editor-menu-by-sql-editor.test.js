@@ -74,6 +74,9 @@ test('Change Dialect from the editor asks for the file in front under the caret,
   const root = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'rb-editor-dialect-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   fs.writeFileSync(path.join(root, 'cte.sql'), 'select 1;\n');
+  // notes.sql is set to MySQL, as it was in the DataGrip project where cte.sql's list began with MySQL.
+  fs.mkdirSync(path.join(root, '.idea'));
+  fs.writeFileSync(path.join(root, '.idea', 'sqldialects.xml'), '<?xml version="1.0" encoding="UTF-8"?>\n<project version="4">\n  <component name="SqlDialectMappings">\n    <file url="file://$PROJECT_DIR$/notes.sql" dialect="MySQL" />\n  </component>\n</project>\n');
   const calls = [], handlers = new Map();
   class Uri { constructor(fsPath) { this.scheme = 'file'; this.fsPath = fsPath; this.path = fsPath.replace(/\\/g, '/'); }
     static file(fsPath) { return new Uri(fsPath); } toString() { return `file://${this.path}`; } }
@@ -88,7 +91,9 @@ test('Change Dialect from the editor asks for the file in front under the caret,
   await handlers.get('rocketbrain.db.files.changeDialect')(Uri.file(path.join(root, 'cte.sql')));
   const [id, asked] = calls[0];
   assert.equal(id, 'rocketbrain.desktop.newListPopup');
-  assert.deepEqual([asked.title, asked.width, asked.height, asked.caret], ['Change SQL Dialect', 305, 340, true]);
+  // 306 for the rows makes the whole list, with its title, as high as the 340 DataGrip drew.
+  assert.deepEqual([asked.title, asked.width, asked.height, asked.caret], ['Change SQL Dialect', 305, 306, true]);
+  assert.deepEqual(asked.rows.slice(0, 2).map(row => [row.label, row.separator ?? false]), [['MySQL', false], ['Amazon DynamoDB', true]]);
   assert.match(fs.readFileSync(path.join(root, '.idea', 'sqldialects.xml'), 'utf8'), /cte\.sql" dialect="MySQL"/u);
   assert.equal(calls.length, 1);
 });
