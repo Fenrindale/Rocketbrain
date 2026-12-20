@@ -34,6 +34,10 @@ DataGrip 2026.3의 격리 프로젝트 grid-observe에서 2026-12-20에 보았�
 - test/db-execute-asks-data-source.test.js: 브라우저에서 파일 도구 모음의 Execute가 켜져 있고 새 명령을 부르는 것, 신뢰하지 않은 폴더에서 꺼지는 것. 목록 팝업에서 데이터 소스 줄이 Use Default Schema와 꺼진 Choose Schema를 여는 것과 caret 값의 검사. 확장에서 방언에 맞는 데이터 소스와 All, 맞는 것이 없을 때 모든 데이터 소스, 이름순, Escape면 아무것도 하지 않는 것, 고르면 붙이고 실행하는 것, 데이터 소스가 있는 파일은 바로 실행하는 것, DataGrip 모드 밖, 신뢰하지 않은 폴더, 앞에 없는 파일, 프로젝트 밖 파일에서는 묻지 않는 것. 앞에 있는 편집기를 알리는 문맥 값과 Ctrl+Enter의 두 규칙.
 - test/db-sql-file-toolbar.test.js: Execute가 켜진 도구 모음.
 
+## 0.415.0 설치본에서 고친 것
+
+- 데이터 소스 단추는 창 오른쪽 끝에 있어서, 그 목록의 All을 열면 하위 목록이 창 안으로 밀려 들어와 All 줄을 덮었다. 이제 줄 오른쪽에 자리가 없으면 하위 목록이 목록 왼쪽에 열린다. 원본에서 이 자리의 하위 목록은 보지 못했고, 왼쪽에 여는 것은 내가 정했다(desktop/workbench/rocketbrainNewElement.ts, test/desktop-new-element.test.js).
+
 ## 설치본 결과
 
 설치본 확인 전.

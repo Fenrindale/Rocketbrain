@@ -155,7 +155,10 @@ export function showNewListPopup(host: NewElementHost, request: NewListRequest):
 			});
 			host.root.append(sub);
 			const box = at.element.getBoundingClientRect(), size = sub.getBoundingClientRect(), view = document.defaultView;
-			sub.style.left = `${Math.max(4, Math.round(Math.min(box.right + 4, (view?.innerWidth ?? 1024) - size.width - 4)))}px`;
+			// Without room on the right of its row the list opens on the left of the popup. Pushed back from the edge it covered its
+			// own row in the installed 0.415.0 (All of the toolbar's Data Sources at the right end); the side is Rocketbrain's choice.
+			const width = view?.innerWidth ?? 1024, left = box.right + 4 + size.width <= width - 4 ? box.right + 4 : popup.getBoundingClientRect().left - size.width - 4;
+			sub.style.left = `${Math.max(4, Math.round(Math.min(left, width - size.width - 4)))}px`;
 			sub.style.top = `${Math.max(4, Math.round(Math.min(box.top - 8, (view?.innerHeight ?? 768) - size.height - 4)))}px`;
 			selectInner(0);
 			sub.focus();

@@ -201,4 +201,14 @@ test('a row with rows opens its own list beside it, and a row there ends the pop
   assert.deepEqual(await view.results(), ['source:c']);
   assert.equal(await page.locator('.rb-new-popup').count(), 0);
   assert.equal(await page.evaluate(() => document.activeElement.className), 'monaco-list');
+  // At the right end of the window, as under the toolbar's data source button, the list opens on the left of the popup.
+  const right = await page.evaluate(() => innerWidth - 170);
+  await page.evaluate(([rows, x]) => list({ title: 'Data Sources', width: 160, rows, at: { x, y: 120 } }), [[{ id: 'detach', label: 'Detach Data Source', icon: 'close' },
+    { id: 'all', label: 'All', rows: [source('source:b', 'second.sqlite'), source('source:c', 'observe.sqlite')] }], right]);
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowRight');
+  const outer = await view.box('.rb-new-popup:not(.rb-new-inner)'), left = await view.box('.rb-new-inner');
+  assert.ok(left.x + left.width <= outer.x, 'on the left of the popup');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
 });
