@@ -25,7 +25,8 @@ export async function showGitBranches(host: GitWindowHost, window: GitWindowHand
 	const popup = gitPart(document, 'div', 'rb-gitb'), head = gitPart(document, 'div', 'rb-gitb-head'), box = gitPart(document, 'div', 'rb-gitw-searching'), search = gitPart(document, 'input', 'rb-gitw-search'), closed = new Set(['local', 'remote', 'tags']);
 	popup.setAttribute('role', 'dialog'); popup.setAttribute('aria-label', 'Git Branches');
 	search.type = 'text'; search.placeholder = 'Search for branches and actions'; search.setAttribute('aria-label', search.placeholder); search.spellcheck = false;
-	const close = () => { popup.remove(); document.removeEventListener('pointerdown', outside, true); };
+	let watch: ResizeObserver | undefined;
+	const close = () => { popup.remove(); watch?.disconnect(); document.removeEventListener('pointerdown', outside, true); };
 	// The menu of a branch stands outside the popup and belongs to it.
 	const outside = (event: Event) => { const target = event.target as HTMLElement; if (!popup.contains(target) && !target.closest?.('.rb-tool-window-context-menu')) close(); };
 	const closing = (entries: RecordedMenuEntry[]): RecordedMenuEntry[] => entries.map(entry => entry === '-' || 'caption' in entry ? entry : { ...entry, ...entry.rows ? { rows: closing(entry.rows) } : {}, ...entry.run ? { run: () => { close(); entry.run!(); } } : {} });
@@ -71,7 +72,12 @@ export async function showGitBranches(host: GitWindowHost, window: GitWindowHand
 	// Below the button; from the status bar's widget there is no room below, so the popup is pushed up into the window, as the original
 	// pushes it into the screen (docs/desktop-04330-git-branch-widget.md).
 	if (view.innerHeight - at.bottom - 16 >= Math.min(popup.offsetHeight, 160)) { popup.style.top = `${at.bottom + 2}px`; popup.style.maxHeight = `${Math.max(160, view.innerHeight - at.bottom - 16)}px`; }
-	else { popup.style.maxHeight = `${Math.max(160, view.innerHeight - 16)}px`; popup.style.top = `${Math.max(8, view.innerHeight - popup.offsetHeight - 8)}px`; }
+	else {
+		const pushUp = () => { popup.style.top = `${Math.max(8, view.innerHeight - popup.offsetHeight - 8)}px`; };
+		popup.style.maxHeight = `${Math.max(160, view.innerHeight - 16)}px`; pushUp();
+		// A group opened afterwards makes the popup taller; it is pushed up again (installed 0.436.0, docs/desktop-04370-diagram-label-clear.md).
+		if (view.ResizeObserver) { watch = new view.ResizeObserver(pushUp); watch.observe(popup); }
+	}
 	document.addEventListener('pointerdown', outside, true); search.focus(); return close;
 }
 

@@ -937,6 +937,12 @@ test('the Branches popup opened from the bottom of the window stays inside it', 
   assert.ok(box.bottom <= height - 8 + 0.5 && box.top >= 8, 'inside the window');
   assert.ok(box.top < widget.top, 'above the widget');
   assert.equal(Math.round(box.left), Math.round(Math.min(widget.left, await page.evaluate('innerWidth') - box.width - 8)));
+  // A group opened afterwards makes it taller, and it stays inside (installed 0.436.0).
+  await page.evaluate(`[...document.querySelectorAll('.rb-gitb .rb-gitw-row')].find(row => row.querySelector('.rb-gitw-text')?.textContent === 'Local').querySelector('.rb-gitw-text').click()`);
+  await page.evaluate('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
+  const grown = await page.evaluate(`document.querySelector('.rb-gitb').getBoundingClientRect().toJSON()`);
+  assert.ok(grown.height > box.height, 'Local opened');
+  assert.ok(grown.bottom <= height - 8 + 0.5 && grown.top >= 8, 'still inside the window');
   await page.keyboard.press('Escape');
   assert.equal(await page.$$eval('.rb-gitb', list => list.length), 0);
 });
