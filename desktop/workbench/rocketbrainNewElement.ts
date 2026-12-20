@@ -10,7 +10,12 @@ export interface NewElementHost {
 // rows: a row that opens a list of its own beside it, as "All" does in Attach Data Source (docs/desktop-04120-attach-data-source.md).
 export interface NewListRow { id: string; label: string; icon?: string; shortcut?: string; disabled?: boolean; separator?: boolean; rows?: NewListRow[] }
 // height: the most the list shows before it scrolls, for a long list such as Choose File Type.
-export interface NewListRequest { title: string; search?: string; rows: NewListRow[]; width?: number; center?: boolean; scroll?: boolean; height?: number }
+// at: the window point of the popup's top left, under the toolbar button that opened it. untitled: no title line; the title names the
+// list for screen readers and typing still shows what was typed (the dialect list of the SQL file toolbar, docs/desktop-04140-sql-file-toolbar.md).
+export interface NewListRequest {
+	title: string; search?: string; rows: NewListRow[]; width?: number; center?: boolean; scroll?: boolean; height?: number;
+	at?: { x: number; y: number }; untitled?: boolean;
+}
 export interface NewNameKind { label: string; icon?: string; value?: string }
 export interface NewNameRequest {
 	token: number; title: string; icon?: string; value?: string; kinds?: NewNameKind[]; heading?: string; note?: string; width?: number; live?: boolean;
@@ -21,6 +26,7 @@ export interface NewNameAnswer { done?: boolean; error?: string; note?: string }
 const newElementText = (value: unknown, limit = 200): value is string => typeof value === 'string' && value.length <= limit;
 export function validNewList(request: NewListRequest): boolean {
 	return Boolean(request) && newElementText(request.title) && Array.isArray(request.rows) && request.rows.length > 0 && request.rows.length <= 200 &&
+		(request.at === undefined || Boolean(request.at) && Number.isFinite(request.at.x) && Number.isFinite(request.at.y)) &&
 		request.rows.every(row => row && newElementText(row.id) && newElementText(row.label) && (row.rows === undefined || Array.isArray(row.rows) &&
 			row.rows.length > 0 && row.rows.length <= 200 && row.rows.every(inner => inner && newElementText(inner.id) && newElementText(inner.label) && inner.rows === undefined)));
 }
@@ -65,7 +71,7 @@ export function newListAnchor(root: HTMLElement): { x: number; y: number } | und
 export function showNewListPopup(host: NewElementHost, request: NewListRequest): Promise<string | undefined> {
 	if (host.closeDialog) return Promise.resolve(undefined);
 	const document = host.root.ownerDocument, previous = document.activeElement as HTMLElement | null;
-	const anchor = request.center ? undefined : newListAnchor(host.root);
+	const anchor = request.at ? { x: request.at.x, y: request.at.y } : request.center ? undefined : newListAnchor(host.root);
 	const popup = newPopupFrame(host, request.title, request.width ?? 274);
 	popup.classList.toggle('rb-new-scratch', request.scroll === true);
 	const list = host.element('div', 'rb-new-list');
@@ -78,7 +84,7 @@ export function showNewListPopup(host: NewElementHost, request: NewListRequest):
 		field.type = 'text'; field.placeholder = request.search!; field.setAttribute('aria-label', request.search!); field.spellcheck = false;
 		field.setAttribute('aria-controls', list.id);
 		line.append(newElementIcon(host, 'search'), field); popup.append(line);
-	} else { heading.textContent = request.title; popup.append(heading); list.tabIndex = 0; }
+	} else { heading.textContent = request.title; heading.hidden = request.untitled === true; popup.append(heading); list.tabIndex = 0; }
 	popup.append(list);
 	if (typeof request.height === 'number' && Number.isFinite(request.height)) { list.style.maxHeight = `${Math.max(120, Math.min(Math.round(request.height), 900))}px`; list.style.overflowY = 'auto'; }
 	const focused = field ?? list;
@@ -177,7 +183,7 @@ export function showNewListPopup(host: NewElementHost, request: NewListRequest):
 				return { row, element };
 			});
 			if (!rows.length) { const empty = host.element('div', 'rb-new-empty'); empty.textContent = 'Nothing found'; list.append(empty); focused.removeAttribute('aria-activedescendant'); }
-			if (!field) { heading.textContent = query ? query : request.title; heading.classList.toggle('rb-new-typed', Boolean(query)); }
+			if (!field) { heading.textContent = query ? query : request.title; heading.classList.toggle('rb-new-typed', Boolean(query)); heading.hidden = request.untitled === true && !query; }
 			selected = 0; select(0);
 		};
 		popup.addEventListener('keydown', event => {

@@ -5201,6 +5201,11 @@
 .rb-sql-console-error-close { color: inherit; opacity: .7; }
 .vs .rb-sql-console-error { background: #FFF2F2; color: #1F2328; }
 .rb-sql-console-toolbar .rb-sql-console-resolve { padding-inline: 6px; }
+/* The SQL file toolbar (docs/desktop-04140-sql-file-toolbar.md): Script, the dialect and the data source read as words with a chevron after them. */
+.rb-sql-file-toolbar .rb-sql-file-choice { padding-inline: 6px; gap: 3px; max-width: 220px; }
+.rb-sql-file-toolbar .rb-sql-file-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rb-sql-file-toolbar .rb-sql-file-more { font-size: 12px; opacity: .8; }
+.rb-sql-file-toolbar .rb-sql-file-choice[aria-expanded="true"] { background: var(--vscode-toolbar-activeBackground, var(--vscode-toolbar-hoverBackground)); }
 .rb-sql-console-toolbar .rb-sql-console-schema { max-width: 220px; justify-content: flex-start; }
 .rb-sql-console-toolbar .rb-sql-console-schema-label { overflow: hidden; text-overflow: ellipsis; }
 .rb-sql-console-schema-menu { width: 188px; min-width: 188px; max-width: 188px; }

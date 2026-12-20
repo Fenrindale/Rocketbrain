@@ -6,6 +6,8 @@
 // The menu row names the file's dialect, which a DataGrip project already holding that file brings along.
 // An open SQL file of the project with neither a dialect nor a data source gets the banner "SQL dialect is not configured."; its
 // "Change dialect to…" opens SQL Dialects with that file first (docs/desktop-04130-sql-dialect-banner.md).
+// Such a file without a data source gets the SQL file toolbar, whose dialect button names its dialect and lists the dialects, with
+// SQL Dialects… last (docs/desktop-04140-sql-file-toolbar.md).
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { SQL_DIALECTS, DEFAULT_DIALECT, dialectName, mappingPath, readDialectMappings, writeDialectMapping } = require('./sql-dialect-mappings');
@@ -13,6 +15,8 @@ const { SQL_DIALECTS, DEFAULT_DIALECT, dialectName, mappingPath, readDialectMapp
 const COMMAND = 'rocketbrain.db.files.changeDialect';
 const DIALOG = 'rocketbrain.db.sqlDialects.dialog';
 const BANNER_KEY = 'rocketbrain.db.dialectBannerFiles';
+const TOOLBAR_KEY = 'rocketbrain.db.sqlFileToolbar';
+const TOOLBAR_DIALECT = 'rocketbrain.db.sqlFileToolbar.dialect';
 const SETTINGS_ROW = 'rocketbrain.sqlDialects.settings';
 const fileOf = folder => path.join(folder, '.idea', 'sqldialects.xml');
 /** The rows of Change SQL Dialect for a file whose dialect id is current (undefined for none). */
@@ -20,6 +24,12 @@ function sqlDialectRows(current) {
   const own = dialectName(current) ? [{ id: current, label: dialectName(current), icon: 'database' }] : [];
   return [...own, ...SQL_DIALECTS.map((dialect, index) => ({ id: dialect.id, label: dialect.name, icon: 'database', ...index === 0 && own.length ? { separator: true } : {} })),
     { id: SETTINGS_ROW, label: 'SQL Dialects...', separator: true }];
+}
+
+/** The rows of the dialect list of the SQL file toolbar: every dialect, a line after the first as DataGrip 2026.3 drew it, then SQL Dialects…. */
+function toolbarDialectRows() {
+  return [...SQL_DIALECTS.map((dialect, index) => ({ id: dialect.id, label: dialect.name, icon: 'database', ...index === 1 ? { separator: true } : {} })),
+    { id: SETTINGS_ROW, label: 'SQL Dialects…', separator: true }];
 }
 
 /** The path SQL Dialects shows for a file under the project folder, as DataGrip showed "...\cte.sql". */
@@ -30,7 +40,7 @@ function shownPath(relative, separator = path.sep) {
 function registerSqlDialects(vscode, { getMode, filesSelection = () => undefined, readFile = file => fs.readFile(file, 'utf8'), writeFile = (file, text) => fs.writeFile(file, text, 'utf8'),
   makeFolder = folder => fs.mkdir(folder, { recursive: true }), database } = {}) {
   const mappings = new Map(), subscriptions = [];
-  let disposed = false, loading = Promise.resolve(), sent = '[]', bannerSent = '[]';
+  let disposed = false, loading = Promise.resolve(), sent = '[]', bannerSent = '[]', toolbarSent = '{}';
   const folders = () => (vscode.workspace.workspaceFolders ?? []).filter(folder => folder.uri.scheme === 'file').map(folder => folder.uri.fsPath);
 
   // A line for the whole project names no path ("PROJECT"); the files of that project then all have a dialect.
@@ -39,7 +49,8 @@ function registerSqlDialects(vscode, { getMode, filesSelection = () => undefined
     try { text = await readFile(fileOf(folder)); }
     catch (error) { if (error?.code === 'ENOENT') return new Map(); throw error; }
     const files = readDialectMappings(text);
-    if (typeof text === 'string' && /<file\s+url="PROJECT"\s+dialect="[^"]+"\s*\/>/u.test(text)) files.projectWide = true;
+    const whole = typeof text === 'string' && /<file\s+url="PROJECT"\s+dialect="([^"]+)"\s*\/>/u.exec(text);
+    if (whole) files.projectWide = whole[1];
     return files;
   }
   // The menu names the dialect of the row it was opened on; the workbench gets the files that have one.
@@ -70,29 +81,40 @@ function registerSqlDialects(vscode, { getMode, filesSelection = () => undefined
     return loading;
   }
   // A dialect of a folder holds for the files in it, and one of the whole project for all of them.
-  function hasDialect(root, relative) {
+  function dialectIdOf(root, relative) {
     const files = mappings.get(root);
-    if (!files) return false;
-    if (files.projectWide) return true;
+    if (!files) return undefined;
     const parts = relative.split('/');
-    for (let count = parts.length; count > 0; count--) if (files.has(parts.slice(0, count).join('/'))) return true;
-    return false;
+    for (let count = parts.length; count > 0; count--) { const id = files.get(parts.slice(0, count).join('/')); if (id) return id; }
+    return files.projectWide || undefined;
   }
-  // The open SQL files of the project that have neither a dialect nor a data source, as the paths of their URIs in lower case.
+  const hasDialect = (root, relative) => Boolean(dialectIdOf(root, relative));
+  // The open SQL files of the project that have neither a dialect nor a data source, as the paths of their URIs in lower case; and
+  // for the toolbar, those without a data source with the name of their dialect (Generic SQL when they have none).
   async function publishBanner() {
-    const files = new Set();
+    const files = new Set(), toolbar = {};
     for (const editor of vscode.window.visibleTextEditors ?? []) {
       const uri = editor?.document?.uri;
       let place;
       try { place = placeOf(uri); } catch { continue; }
       let source;
       try { source = database?.describeEditorFile?.(uri); } catch { source = undefined; }
-      if (!source && !hasDialect(place.root, place.relative)) files.add(uri.path.toLowerCase());
+      if (source) continue;
+      const id = dialectIdOf(place.root, place.relative);
+      if (!id) files.add(uri.path.toLowerCase());
+      toolbar[uri.path.toLowerCase()] = dialectName(id) ?? DEFAULT_DIALECT;
     }
     const value = [...files].sort(), text = JSON.stringify(value);
-    if (disposed || text === bannerSent) return;
-    bannerSent = text;
-    try { await vscode.commands.executeCommand('setContext', BANNER_KEY, value); } catch { bannerSent = undefined; }
+    const shown = Object.fromEntries(Object.entries(toolbar).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)), toolbarText = JSON.stringify(shown);
+    if (disposed) return;
+    if (text !== bannerSent) {
+      bannerSent = text;
+      try { await vscode.commands.executeCommand('setContext', BANNER_KEY, value); } catch { bannerSent = undefined; }
+    }
+    if (!disposed && toolbarText !== toolbarSent) {
+      toolbarSent = toolbarText;
+      try { await vscode.commands.executeCommand('setContext', TOOLBAR_KEY, shown); } catch { toolbarSent = undefined; }
+    }
   }
 
   function placeOf(uri) {
@@ -107,16 +129,7 @@ function registerSqlDialects(vscode, { getMode, filesSelection = () => undefined
     try { const { root, relative } = placeOf(uri); return mappings.get(root)?.get(relative); } catch { return undefined; }
   }
 
-  async function changeDialect(item) {
-    if (getMode?.() !== 'datagrip') throw Error('Change Dialect is a DataGrip mode action.');
-    if (!vscode.workspace.isTrusted) throw Error('Trust this workspace before changing the dialect of a file.');
-    const row = item?.resourceUri ? item : filesSelection();
-    const { root, relative } = placeOf(row?.resourceUri);
-    await loading;
-    const rows = sqlDialectRows(mappings.get(root)?.get(relative));
-    const chosen = await vscode.commands.executeCommand('rocketbrain.desktop.newListPopup', { title: 'Change SQL Dialect', width: 251, height: 306, rows });
-    if (disposed || typeof chosen !== 'string') return undefined;
-    if (chosen === SETTINGS_ROW) return vscode.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'database-sql-dialects' });
+  async function writeOne(root, relative, chosen) {
     if (!dialectName(chosen)) throw Error('Choose a dialect from the list.');
     const file = fileOf(root);
     let before;
@@ -128,6 +141,36 @@ function registerSqlDialects(vscode, { getMode, filesSelection = () => undefined
     }
     await reload();
     return chosen;
+  }
+
+  async function changeDialect(item) {
+    if (getMode?.() !== 'datagrip') throw Error('Change Dialect is a DataGrip mode action.');
+    if (!vscode.workspace.isTrusted) throw Error('Trust this workspace before changing the dialect of a file.');
+    const row = item?.resourceUri ? item : filesSelection();
+    const { root, relative } = placeOf(row?.resourceUri);
+    await loading;
+    const rows = sqlDialectRows(mappings.get(root)?.get(relative));
+    const chosen = await vscode.commands.executeCommand('rocketbrain.desktop.newListPopup', { title: 'Change SQL Dialect', width: 251, height: 306, rows });
+    if (disposed || typeof chosen !== 'string') return undefined;
+    if (chosen === SETTINGS_ROW) return vscode.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'database-sql-dialects' });
+    return writeOne(root, relative, chosen);
+  }
+
+  // The dialect button of the SQL file toolbar: the list opens under the button with its first row chosen, as DataGrip 2026.3 opened it
+  // for cte.sql and notes.sql. A dialect is written as Change Dialect writes it; SQL Dialects… opens SQL Dialects for the file.
+  async function toolbarDialect({ resource, at } = {}) {
+    if (getMode?.() !== 'datagrip') throw Error('The SQL file toolbar is a DataGrip mode toolbar.');
+    if (!vscode.workspace.isTrusted) throw Error('Trust this workspace before changing the dialect of a file.');
+    const uri = typeof resource === 'string' ? vscode.Uri.parse(resource, true) : resource;
+    const { root, relative } = placeOf(uri);
+    if (database?.describeEditorFile?.(uri)) throw Error('The file runs on a data source, which gives it its dialect.');
+    await loading;
+    const point = at && Number.isFinite(at.x) && Number.isFinite(at.y) ? { x: at.x, y: at.y } : undefined;
+    const chosen = await vscode.commands.executeCommand('rocketbrain.desktop.newListPopup',
+      { title: 'SQL Dialect', untitled: true, width: 160, height: 340, rows: toolbarDialectRows(), ...point ? { at: point } : {} });
+    if (disposed || typeof chosen !== 'string') return undefined;
+    if (chosen === SETTINGS_ROW) return openDialog(uri);
+    return writeOne(root, relative, chosen);
   }
 
   // SQL Dialects from the banner: the file of the banner first with Generic SQL, then the files that have a dialect, by path. What
@@ -178,6 +221,8 @@ function registerSqlDialects(vscode, { getMode, filesSelection = () => undefined
     try { return await changeDialect(item); } catch (error) { void vscode.window.showErrorMessage(`Change Dialect: ${error.message}`); return undefined; }
   }), vscode.commands.registerCommand(DIALOG, async target => {
     try { return await openDialog(target); } catch (error) { void vscode.window.showErrorMessage(`SQL Dialects: ${error.message}`); return undefined; }
+  }), vscode.commands.registerCommand(TOOLBAR_DIALECT, async request => {
+    try { return await toolbarDialect(request); } catch (error) { void vscode.window.showErrorMessage(`SQL Dialect: ${error.message}`); return undefined; }
   }));
   const shown = vscode.window.onDidChangeVisibleTextEditors?.(() => void publishBanner());
   if (shown) subscriptions.push(shown);
@@ -196,4 +241,4 @@ function registerSqlDialects(vscode, { getMode, filesSelection = () => undefined
   };
 }
 
-module.exports = { registerSqlDialects, sqlDialectRows, shownPath, COMMAND, SETTINGS_ROW, DIALOG, BANNER_KEY };
+module.exports = { registerSqlDialects, sqlDialectRows, toolbarDialectRows, shownPath, COMMAND, SETTINGS_ROW, DIALOG, BANNER_KEY, TOOLBAR_KEY, TOOLBAR_DIALECT };

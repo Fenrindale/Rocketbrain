@@ -67,6 +67,10 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 	let ddlToolbar: HTMLElement | undefined;
 	let ddlHost: HTMLElement | undefined;
 	let ddlView = false;
+	let fileToolbar: HTMLElement | undefined;
+	let fileHost: HTMLElement | undefined;
+	let fileDialectButton: HTMLButtonElement | undefined;
+	let fileSourceButton: HTMLButtonElement | undefined;
 	let closeMenu: (() => void) | undefined;
 	let closeParametersDialog: (() => void) | undefined;
 	const element = <T extends HTMLElement>(tag: string, className: string): T => {
@@ -85,6 +89,14 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 		return options.mode() === 'database' && resource?.scheme === 'rocketbrain-object-source' &&
 			resource.query?.startsWith('rbDdlProfile=') &&
 			/^\/Database\/[^/]+\/[^/]+\/(?:tables|views|triggers|routines)\/[^/]+$/.test(resource.path ?? '');
+	};
+	// The extension names the open SQL files of the project that have no data source, by the path of their URI in lower case, with
+	// the name of their dialect (src/db/sql-dialects-vscode.js).
+	const fileDialect = (): string | undefined => {
+		const resource = options.activeResource(), files = options.context('rocketbrain.db.sqlFileToolbar');
+		if (options.mode() !== 'database' || resource?.scheme !== 'file' || !files || typeof files !== 'object') return undefined;
+		const name = (files as Record<string, unknown>)[String(resource.path ?? '').toLowerCase()];
+		return typeof name === 'string' && name ? name : undefined;
 	};
 	const activeBreadcrumbRow = (): HTMLElement | undefined => {
 		const activeGroup = root.querySelector<HTMLElement>('.part.editor .editor-group-container.active') ??
@@ -106,6 +118,67 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 		toolbar = host = undefined;
 		executeButton = explainButton = parametersButton = transactionButton = commitButton = rollbackButton = resultsButton = cancelButton =
 			resolveButton = schemaButton = undefined;
+	};
+	const discardFile = () => {
+		fileToolbar?.remove();
+		fileHost?.classList.remove('rb-sql-console-host');
+		fileToolbar = fileHost = fileDialectButton = fileSourceButton = undefined;
+	};
+	// A project SQL file without a data source in DataGrip mode: Execute, the execution settings, Script and the assistant on the left,
+	// its dialect and "<data source>" on the right, as DataGrip 2026.3 showed them above cte.sql and notes.sql
+	// (docs/desktop-04140-sql-file-toolbar.md). There Execute first asked for a data source and Script opened a list; what came after
+	// was not seen, so both stay off here.
+	const drawFile = (row: HTMLElement, dialect: string) => {
+		if (!fileToolbar) {
+			const bar = element('div', 'rb-sql-console-toolbar rb-sql-file-toolbar');
+			bar.setAttribute('role', 'toolbar');
+			bar.setAttribute('aria-label', 'SQL File');
+			const action = (label: string, icon: string | undefined, run?: (button: HTMLButtonElement) => void, text?: string): HTMLButtonElement => {
+				const button = element<HTMLButtonElement>('button', `rb-sql-console-action${text === undefined ? '' : ' rb-sql-file-choice'}`);
+				button.type = 'button';
+				button.title = label;
+				button.setAttribute('aria-label', label);
+				const part = (className: string, words?: string) => {
+					const node = element('span', className);
+					if (words === undefined) node.setAttribute('aria-hidden', 'true'); else node.textContent = words;
+					button.append(node);
+				};
+				if (icon) part(`codicon codicon-${icon}`);
+				if (text !== undefined) { part('rb-sql-file-label', text); part('codicon codicon-chevron-down rb-sql-file-more'); }
+				if (run) button.addEventListener('click', () => run(button)); else button.disabled = true;
+				bar.append(button);
+				return button;
+			};
+			const separator = () => bar.append(element('span', 'rb-sql-console-separator'));
+			// The list of each button opens under it, at its left edge, as the original lists did.
+			const open = (command: string) => (button: HTMLButtonElement) => {
+				const resource = options.activeResource();
+				if (!resource || button.disabled) return;
+				const box = button.getBoundingClientRect();
+				button.setAttribute('aria-expanded', 'true');
+				void options.execute(command, { resource: resource.toString(), at: { x: Math.round(box.left), y: Math.round(box.bottom) } })
+					.catch(options.error).finally(() => button.setAttribute('aria-expanded', 'false'));
+			};
+			action('Execute Ctrl+Enter', 'play').setAttribute('aria-keyshortcuts', 'Control+Enter');
+			separator();
+			action('Query Execution Settings', 'gear', () => {
+				void options.execute('rocketbrain.desktop.settingsDialog', { page: 'database-query-execute' }).catch(options.error);
+			});
+			separator();
+			action('Script', undefined, undefined, 'Script');
+			action('Write, Explain, or Improve SQL with AI (Double Ctrl)', 'sparkle');
+			bar.append(element('span', 'rb-sql-console-spacer'));
+			fileDialectButton = action(dialect, undefined, open('rocketbrain.db.sqlFileToolbar.dialect'), dialect);
+			fileSourceButton = action('<data source>', 'database', open('rocketbrain.db.sqlFileToolbar.dataSource'), '<data source>');
+			for (const button of [fileDialectButton, fileSourceButton]) { button.setAttribute('aria-haspopup', 'listbox'); button.setAttribute('aria-expanded', 'false'); }
+			row.classList.add('rb-sql-console-host');
+			row.prepend(bar);
+			fileToolbar = bar;
+			fileHost = row;
+		}
+		const dialectButton = fileDialectButton!, label = dialectButton.querySelector<HTMLElement>('.rb-sql-file-label')!;
+		if (label.textContent !== dialect) { label.textContent = dialect; dialectButton.title = dialect; dialectButton.setAttribute('aria-label', dialect); }
+		dialectButton.disabled = fileSourceButton!.disabled = options.context('isWorkspaceTrusted') !== true;
 	};
 	/** The answer of the server to a statement it refused, in a bar under the editor, until it is closed or the text changes. */
 	const drawError = (row: HTMLElement) => {
@@ -162,9 +235,13 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 		for (const child of ddlToolbar?.children ?? []) (child as HTMLButtonElement).disabled =
 			(child as HTMLElement).dataset.absent !== undefined || options.context('isWorkspaceTrusted') !== true;
 		const row = ddlRow ? undefined : managedActive() ? activeBreadcrumbRow() : undefined;
+		const fileName = ddlRow || row ? undefined : fileDialect();
+		const fileRow = fileName === undefined ? undefined : activeBreadcrumbRow();
 		const globalExecute = options.globalExecute();
-		if (globalExecute) globalExecute.hidden = Boolean(row || ddlRow);
+		if (globalExecute) globalExecute.hidden = Boolean(row || ddlRow || fileRow);
+		if (fileHost !== fileRow) discardFile();
 		if (host !== row) discard();
+		if (fileRow) drawFile(fileRow, fileName!);
 		if (!row) return;
 		if (!toolbar) {
 			toolbar = element('div', 'rb-sql-console-toolbar');
@@ -781,7 +858,7 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 	};
 	return { refresh, showParameters, chooseStatement, chooseUnwrap, chooseRecentUsages, showError, dispose() {
 		closeStatements?.();
-		editorChange?.dispose(); observer?.disconnect(); discard();
+		editorChange?.dispose(); observer?.disconnect(); discard(); discardFile();
 		ddlToolbar?.remove(); ddlHost?.classList.remove('rb-ddl-source-host');
 	} };
 }
