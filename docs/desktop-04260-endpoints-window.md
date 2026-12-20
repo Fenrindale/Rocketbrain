@@ -44,4 +44,12 @@ IntelliJ IDEA 2026.3의 격리 프로젝트 둘에서 2026-12-20에 보았다. �
 
 ## 설치본 결과
 
-설치본 확인 전.
+Windows 설치본 0.426.0(커밋 2c5adb2a)을 프로필 s160으로 띄워 IntelliJ IDEA 모드에서 Endpoints 도구 창을 확인했다.
+
+- IntelliJ IDEA 모드(qa-0404/ps): 열기 전 오른쪽 막대에는 Notifications와 Database 단추가 있었다. View ▸ Tool Windows ▸ Endpoints를 누르자 오른쪽에 Endpoints 창이 열렸고, Notifications 바로 아래에 Endpoints 단추가 생겼다.
+- 머리글에 마우스를 올리면 Configure OpenAPI Specifications…(초록 톱니), Options for Endpoints, Hide 단추가 보였다. Options 목록은 View Mode, Move to, Resize, 구분선, Remove from Sidebar, 구분선, Help로 원본 사진과 같았다.
+- Module 목록은 All(골라짐), Select...(꺼짐), External(꺼짐), 구분선, 모듈 ps-tests(꺼짐)였다. Type 목록은 All, Select..., 구분선, API Definition. Framework 목록은 All, Select..., 구분선, AsyncAPI Specification, OpenAPI Specification. 눈 모양 목록은 Layout 아래 Compact List Items(표시)와 Group by Module(표시), Filter 아래 Show From Libraries와 Show From Tests였다.
+- "Add OpenAPI specifications" 링크와 머리글 톱니 단추는 모두 Settings의 Languages & Frameworks › OpenAPI Specifications 쪽을 열었다. Cancel로 닫았다.
+- 원본과 달랐던 것: 오른쪽 막대의 좁은 너비(약 255px)에서 "Add OpenAPI specifications"가 링크 색이 아니라 둘레 글자와 같은 회색이었고, 아래 탭 HTTP Client가 두 줄로 꺾였으며, Examples 탭과 눈 모양 단추가 오른쪽 끝에서 잘렸다. 아래 안내 "Select HTTP endpoints to view HTTP requests"는 가운데가 아니라 왼쪽 끝에 붙었다. 원본 창은 화면의 약 3분의 1 너비로 열렸고 글이 가운데에 있었다. 0.427.0에서 고친다.
+- 주 메뉴 세기는 IntelliJ IDEA 424/102, DataGrip 256/63이다(합계 676). 원본에서 켜져 있고 우리 것이 꺼진 줄은 IntelliJ IDEA 36개(View ▸ Tool Windows ▸ Endpoints가 빠짐), DataGrip 26개다.
+- 주 메뉴의 켜진 행은 Java 424개(꺼짐 102), Database 256개(꺼짐 63)다. 두 모드를 합친 켜진 행은 676개로, 원본 메뉴 행 841개의 80.4%다.
