@@ -11,7 +11,8 @@ const commands = {
   runContext: 'rocketbrain.sql.runContextConfiguration',
   modifyContext: 'rocketbrain.sql.modifyContextConfiguration',
   pick: 'rocketbrain.sql.pickRunConfiguration',
-  runPickedFile: 'rocketbrain.sql.runPickedFile'
+  runPickedFile: 'rocketbrain.sql.runPickedFile',
+  runOnSource: 'rocketbrain.sql.runScriptOnSource'
 };
 
 function registerSqlRunConfigurations(context, vscode, { database, dbConnections, places, runTask, runs = () => undefined, filesSelection = () => undefined }) {
@@ -250,7 +251,14 @@ function registerSqlRunConfigurations(context, vscode, { database, dbConnections
     const saved = dbConnections.list().some(row => row.id === id);
     if (saved && !(database.liveCatalogIdentity() && database.activeConnectionProfile?.()?.id === id)) await vscode.commands.executeCommand('rocketbrain.connections.connect', id);
   } });
-  const subscriptions = Object.entries({ runContext, modifyContext, pick, runPickedFile: scriptRuns.runPicked }).map(([id, action]) => vscode.commands.registerCommand(commands[id], async argument => {
+  // SQL Scripts > Run SQL Script… of a data source in Database Explorer: DataGrip 2026.3 asked for the file with "Select Path"; the
+  // files run on that data source, in the schema it works in.
+  const runOnSource = item => {
+    const found = item?.profileId && places.runnable().find(row => row.id === item.profileId);
+    if (!found) throw Error('Select a data source in Database Explorer.');
+    return scriptRuns.runOn({ id: found.id, namespace: found.schema });
+  };
+  const subscriptions = Object.entries({ runContext, modifyContext, pick, runPickedFile: scriptRuns.runPicked, runOnSource }).map(([id, action]) => vscode.commands.registerCommand(commands[id], async argument => {
     if (handling || moving || updatingMoves) return;
     handling = true;
     try { trusted(); return await (id === 'pick' ? action() : action(argument)); }

@@ -158,6 +158,21 @@ test('Run picker and the Files context run a file in the Run tool window, wherev
   assert.equal(await app.run(runPickedFile, { scheme: 'file', fsPath: file }), undefined); assert.equal(await app.run(runPickedFile, { scheme: 'file', fsPath: file }), undefined); assert.equal(app.errors.length, 2);
 });
 
+test('Run SQL Script… of a data source in Database Explorer asks for the files and runs them on that data source', async t => {
+  const app = harness(), folder = fs.mkdtempSync(path.join(os.tmpdir(), 'rb-on-source-')), file = path.join(folder, 'on source.sql');
+  t.after(async () => { await app.close(); fs.rmSync(folder, { recursive: true, force: true }); });
+  fs.writeFileSync(file, 'SELECT 45 AS on_source;');
+  app.pick = () => assert.fail('The data source of the row is not asked.');
+  app.chooseFiles = options => { assert.equal(options.title, 'Run SQL Script'); return [{ scheme: 'file', fsPath: file }]; };
+  assert.equal(await (await app.run('rocketbrain.sql.runScriptOnSource', { profileId: 'profile-01' })).finished, 0);
+  assert.deepEqual(app.status, ['task on source.sql', 'open profile-01', 'use `rocketbrain_fixture`', 'select @@sql_mode', 'SELECT 45 AS on_source;', 'close']);
+  app.chooseFiles = () => undefined; app.status.length = 0;
+  assert.equal(await app.run('rocketbrain.sql.runScriptOnSource', { profileId: 'profile-01' }), undefined, 'Cancel runs nothing');
+  assert.deepEqual(app.status, []);
+  assert.equal(await app.run('rocketbrain.sql.runScriptOnSource', { profileId: 'gone' }), undefined);
+  assert.match(app.errors.pop(), /Select a data source in Database Explorer/u);
+});
+
 test('configured runs reject foreign paths and changed data sources', async t => {
   const { folder, write } = project(t), app = harness({ folder }); t.after(() => app.close());
   assert.equal(await newConfiguration(app, 'Outside', [app.use('file:///c:/outside/file.sql', 'SELECT 99')]), undefined); assert.match(app.errors.pop(), /in this workspace/);

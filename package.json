@@ -1450,6 +1450,7 @@
       { "command": "rocketbrain.sql.modifyContextConfiguration", "title": "Modify Current SQL Run Configuration", "category": "Database", "enablement": "isWorkspaceTrusted && rocketbrain.workspaceMode == datagrip" },
       { "command": "rocketbrain.sql.pickRunConfiguration", "title": "Run SQL Configuration…", "category": "Database", "enablement": "isWorkspaceTrusted && rocketbrain.workspaceMode == datagrip" },
       { "command": "rocketbrain.sql.runPickedFile", "title": "Run SQL Script…", "category": "Database", "enablement": "isWorkspaceTrusted && rocketbrain.workspaceMode == datagrip" },
+      { "command": "rocketbrain.sql.runScriptOnSource", "title": "Run SQL Script on Data Source…", "category": "Database", "enablement": "isWorkspaceTrusted && rocketbrain.workspaceMode == datagrip" },
       {
         "command": "rocketbrain.sql.reviewScript",
         "title": "Review SQL Script Before Running",
