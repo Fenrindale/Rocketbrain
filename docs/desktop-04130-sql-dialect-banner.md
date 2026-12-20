@@ -46,4 +46,13 @@ DataGrip 2026.3의 격리 프로젝트 grid-observe에서 2026-12-20에 보았�
 
 ## 설치본 결과
 
-설치본 확인 전.
+Windows 설치본 0.413.0(커밋 09954c78)을 프로필 s160으로 띄워 DataGrip 모드에서 확인했다.
+
+- 시험 폴더는 qa-0403/dg(DataGrip 모드)다. cte.sql에는 방언도 데이터 소스도 없고, notes.sql은 MySQL이며 local.sqlite가 붙어 있다.
+- Files에서 cte.sql을 열자 편집기 탭 아래에 노란 안내 줄이 섰다. 왼쪽부터 경고 아이콘, "SQL dialect is not configured.", 링크 "Change dialect to…"와 "Cancel", 오른쪽 끝 톱니 순서였다. notes.sql 탭에는 안내 줄이 없었다.
+- Change dialect to…는 SQL Dialects 창을 열었다. Global SQL Dialect와 Project SQL Dialect는 <None>이고, Path | SQL Dialect 표에 "...\cte.sql Generic SQL"과 "...\notes.sql MySQL"이 있었다. Cancel로 닫았다.
+- 톱니는 그 아래로 여섯 줄 목록을 열었고, 첫 줄 Edit inspection profile setting이 골라진 채 모든 줄이 꺼져 있었다. Escape로 닫았다.
+- 안내 줄의 Cancel을 누르자 안내 줄이 사라졌다. 탭을 닫고 Files에서 다시 열어도 다시 서지 않았다.
+- 0.412.0에서 고친 것: reports 폴더의 New ▸ Data Source in Path에 없는 파일 이름 spare.sqlite를 적고 Driver를 SQLite로 골라 OK를 누르자 Data Sources and Drivers가 이름 spare.sqlite, 파일 reports\spare.sqlite로 열렸다. 그 창의 OK가 막히지 않고 닫혔고, reports\spare.sqlite가 4096바이트 빈 데이터베이스로 생겼다(무결성 검사 ok, 표 0개). Database Explorer에 local.sqlite와 spare.sqlite가 함께 섰다.
+- 주 메뉴 세기: Window ▸ Active Tool Window의 줄은 메뉴를 셀 때 어느 도구 창이 활성인지에 따라 켜지고 꺼진다. 이번에는 Java 모드 Window 메뉴의 켜진 줄이 0.412.0보다 8개 많았는데 기능이 바뀐 것이 아니다. 원본에서 켜져 있고 우리 것이 꺼진 줄은 IntelliJ IDEA 38개, DataGrip 27개로 0.412.0과 같다.
+- 주 메뉴의 켜진 행은 Java 430개(꺼짐 99), Database 255개(꺼짐 64)다. 두 모드를 합친 켜진 행은 681개로, 원본 메뉴 행 841개의 81.0%다.
