@@ -777,6 +777,11 @@ const projectTests: { rows: Map<string, string>; focus?: string; tree?: ITreeVie
 // The same for a Java file with a main class: Run '<configuration>' or Run '<class>.main()' (src/java/project-mains-vscode.js,
 // docs/desktop-04040-project-main-rows.md).
 const projectMains: { rows: Map<string, string>; key?: IContextKey<boolean> } = { rows: new Map() };
+// The focused Project view row is one whose Find Usages row is on: a Java file of a source folder, or a folder inside one. Alt+F7 there
+// searches as that row does (docs/desktop-04210-project-alt-f7.md).
+const projectUsages: { key?: IContextKey<boolean> } = {};
+const projectRowHasUsages = (contextValue: string | undefined): boolean =>
+	typeof contextValue === 'string' && (/\.java\.source$/u.test(contextValue) || /\.mark-inside(?:\.[^.]+)*\.source$/u.test(contextValue));
 const projectTestKey = (uri: string): string => isWindows ? uri.toLowerCase() : uri;
 const projectTestName = (): string | undefined => projectTests.focus === undefined ? undefined : projectTests.rows.get(projectTestKey(projectTests.focus));
 nameProjectTestRows(projectTestName);
@@ -805,6 +810,7 @@ nameProjectBuildRows(() => {
 const watchProjectTests = (contextKeys: IContextKeyService): void => {
 	projectTests.key ??= contextKeys.createKey('rocketbrain.project.tests', false);
 	projectMains.key ??= contextKeys.createKey('rocketbrain.project.main', false);
+	projectUsages.key ??= contextKeys.createKey('rocketbrain.project.usages', false);
 	const tree = (Registry.as<IViewsRegistry>('workbench.registry.view').getView('rocketbrain.project') as ITreeViewDescriptor | null)?.treeView;
 	if (tree && tree !== projectTests.tree) {
 		projectTests.tree = tree;
@@ -812,6 +818,7 @@ const watchProjectTests = (contextKeys: IContextKeyService): void => {
 			projectTests.focus = focus?.resourceUri ? URI.revive(focus.resourceUri).toString() : undefined;
 			projectTests.key?.set(projectTestName() !== undefined);
 			projectMains.key?.set(projectMainName() !== undefined);
+			projectUsages.key?.set(projectRowHasUsages(focus?.contextValue));
 		});
 	}
 	projectTests.key.set(projectTestName() !== undefined);

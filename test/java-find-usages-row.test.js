@@ -66,3 +66,26 @@ test('Find Usages of a Java file and of a package is on, as in IntelliJ IDEA 202
   assert.equal(row('rocketbrain.project.directory.mark-source.marks.kinds.source'), false);
   assert.equal(row('rocketbrain.project.directory.mark-plain'), false);
 });
+
+// Alt+F7 in the Project view (docs/desktop-04210-project-alt-f7.md).
+test('Alt+F7 in the Project view runs Find Usages of the focused row where its menu row is on', async () => {
+  const { newBindings } = require('../desktop/keyboard-defaults.cjs');
+  const bound = newBindings.filter(([key, command]) => key === 'alt+f7' && command === 'rocketbrain.java.findRowUsages');
+  assert.equal(bound.length, 1);
+  assert.match(bound[0][2], /focusedView == rocketbrain\.project && rocketbrain\.project\.usages$/u);
+  assert.match(bound[0][2], /rocketbrain\.workspaceMode == intellij && isWorkspaceTrusted/u);
+  const workbench = createWorkbench('intellij', false, 1, [], { externalCommands: { 'rocketbrain.java.findRowUsages': () => undefined } });
+  const focus = contextValue => { for (const listener of workbench.projectTree.focusListeners) listener({ focus: { contextValue, resourceUri: { scheme: 'file', toString: () => 'file:///d%3A/work/shop/src/shop/Till.java' } }, selection: [] }); };
+  await workbench.commands.executeCommand('rocketbrain.desktop.projectMains', { rows: [] });
+  for (const [contextValue, on] of [['rocketbrain.project.file.java.source', true], ['rocketbrain.project.file.typed.java.source', true],
+    ['rocketbrain.project.file.source', false], ['rocketbrain.project.file', false], ['rocketbrain.project.directory.mark-inside.source', true],
+    ['rocketbrain.project.directory.mark-inside.kinds.source', true], ['rocketbrain.project.directory.mark-source.marks.kinds.source', false],
+    ['rocketbrain.project.directory.mark-plain', false], [undefined, false]]) {
+    focus(contextValue);
+    assert.equal(workbench.contextValue('rocketbrain.project.usages'), on, String(contextValue));
+  }
+  // With no row given, the command searches the focused one.
+  const navigation = fs.readFileSync(path.join(__dirname, '../src/java/navigation-vscode.js'), 'utf8');
+  assert.match(navigation, /const row = item \?\? await Promise\.resolve\(vscode\.commands\.executeCommand\('rocketbrain\.desktop\.projectFocus'\)\)/u);
+  assert.match(navigation, /return await usages\.searchRow\(row\);/u);
+});

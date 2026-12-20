@@ -529,6 +529,8 @@ const newBindings = [
   ['ctrl+shift+f10', 'rocketbrain.java.runProjectTests', javaWorkspace + ' && focusedView == rocketbrain.project && rocketbrain.project.tests'],
   // On a Project view row of a Java file with a main class (docs/desktop-04040-project-main-rows.md).
   ['ctrl+shift+f10', 'rocketbrain.java.runRowMain', javaWorkspace + ' && focusedView == rocketbrain.project && rocketbrain.project.main && !rocketbrain.project.tests'],
+  // Find Usages of the focused Project view row, as its menu row does (docs/desktop-04210-project-alt-f7.md).
+  ['alt+f7', 'rocketbrain.java.findRowUsages', javaWorkspace + ' && focusedView == rocketbrain.project && rocketbrain.project.usages'],
   ['shift+f10', 'rocketbrain.desktop.runSelected', javaLaunch],
   ['shift+f10', 'rocketbrain.sql.runContextConfiguration', databaseWorkspace + ' && !inDebugMode && !rocketbrain.profileConsole && editorLangId == sql && ' + editorInput],
   // Run Current File of a SQL file, from its editor or its Files row, as the menus of DataGrip 2026.3 show the key.

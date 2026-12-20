@@ -378,7 +378,10 @@ function registerJavaNavigation(context, vscode, { java, inspectCopyReference, d
       try {
         if (disposed) return;
         check(vscode);
-        return await usages.searchRow(item);
+        // Alt+F7 in the Project view gives no row: the focused one is asked for (docs/desktop-04210-project-alt-f7.md).
+        const row = item ?? await Promise.resolve(vscode.commands.executeCommand('rocketbrain.desktop.projectFocus'))
+          .then(value => typeof value === 'string' ? vscode.Uri.parse(value) : undefined, () => undefined);
+        return await usages.searchRow(row);
       } catch (error) {
         void vscode.window.showErrorMessage('Rocketbrain Java: ' + error.message);
         return null;
