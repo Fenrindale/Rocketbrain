@@ -160,3 +160,39 @@ test('a table shows its definition and Show table preview, which reads the first
   assert.deepEqual(asked, [{ profileId: 'a', name: 'big', count: false }, { profileId: 'a', name: 'big', count: true }]);
   workbench.dispose();
 });
+
+test('Ctrl+Q on a row the extension does not describe is the Quick Documentation of MySQL while MySQL is connected', async () => {
+  const mysql = [];
+  const workbench = createWorkbench('datagrip', false, 1, [], { externalCommands: { 'rocketbrain.db.sourceDocumentation': () => undefined,
+    'rocketbrain.sql.documentationFromExplorer': () => { mysql.push('asked'); return true; } } });
+  await flush();
+  const document = workbench.root.ownerDocument, row = document.createElement('div');
+  row.className = 'monaco-list-row focused'; row.isConnected = true;
+  document.activeElement = { closest: selector => selector === '.monaco-list' ? { querySelector: () => row } : null };
+  await workbench.commands.executeCommand('rocketbrain.desktop.sourceDocumentation'); await flush();
+  assert.deepEqual(mysql, []);
+  workbench.updateContext('rocketbrain.mysqlConnected', true);
+  await workbench.commands.executeCommand('rocketbrain.desktop.sourceDocumentation'); await flush();
+  assert.deepEqual(mysql, ['asked']);
+  workbench.updateContext('rocketbrain.offlineMetadataActive', true);
+  await workbench.commands.executeCommand('rocketbrain.desktop.sourceDocumentation'); await flush();
+  assert.deepEqual(mysql, ['asked']);
+  assert.equal(workbench.root.children.some(child => child.className === 'rb-source-doc'), false);
+  workbench.dispose();
+});
+
+test('Quick Documentation in the menu of a data source shows the documentation below its focused row in Database Explorer', async () => {
+  const told = { title: 'second.sqlite', rows: [['Dialect', 'SQLite']], contents: [] };
+  const workbench = createWorkbench('datagrip', false, 1, [], { externalCommands: { 'rocketbrain.db.sourceDocumentation': () => told } });
+  await flush();
+  const document = workbench.root.ownerDocument, row = document.createElement('div');
+  row.className = 'monaco-list-row focused'; row.isConnected = true;
+  document.defaultView.innerHeight = 2000;
+  // The menu has the focus, outside any list.
+  document.activeElement = { closest: () => null };
+  workbench.databaseTree.container.querySelector = selector => selector === '.monaco-list-row.focused' ? row : null;
+  await workbench.commands.executeCommand('rocketbrain.desktop.sourceDocumentation'); await flush();
+  const popup = workbench.root.children.find(child => child.className === 'rb-source-doc');
+  assert.equal(popup?.attributes.get('aria-label'), 'Documentation: second.sqlite');
+  workbench.dispose();
+});

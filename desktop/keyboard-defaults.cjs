@@ -335,9 +335,10 @@ const newBindings = [
     ' && rocketbrain.workspaceMode == datagrip && editorLangId == sql && editorHoverVisible && !codeActionMenuVisible && isWorkspaceTrusted'],
   ['ctrl+q', 'rocketbrain.sql.documentationFromExplorer', databaseTree +
     ' && focusedView == rocketbrain.databases && rocketbrain.mysqlConnected && !rocketbrain.offlineMetadataActive'],
-  // Quick Documentation of a SQLite data source or table in Database Explorer (docs/desktop-04380-data-source-documentation.md,
-  // docs/desktop-04390-table-documentation.md); on other objects of the file it shows nothing.
-  ['ctrl+q', 'rocketbrain.desktop.sourceDocumentation', databaseTree + ' && focusedView == rocketbrain.databases && (viewItem == rocketbrain.sqliteProfileActive || viewItem == rocketbrain.sqliteObject) && isWorkspaceTrusted'],
+  // Quick Documentation of a SQLite data source, table or view in Database Explorer (docs/desktop-04380-data-source-documentation.md,
+  // docs/desktop-04390-table-documentation.md). A key binding does not see the context value of a row, so the window asks the extension
+  // what the focused row is; on any other row it passes the key on to the Quick Documentation of MySQL (installed 0.438.0).
+  ['ctrl+q', 'rocketbrain.desktop.sourceDocumentation', databaseTree + ' && focusedView == rocketbrain.databases && isWorkspaceTrusted'],
   ['ctrl+q', 'rocketbrain.editor.quickDocumentation', editorJava +
     ' && !editorHoverVisible && !codeActionMenuVisible && isWorkspaceTrusted && workspaceFolderCount > 0'],
   ['ctrl+q', 'rocketbrain.editor.documentationToolWindow',

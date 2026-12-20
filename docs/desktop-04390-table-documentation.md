@@ -35,6 +35,13 @@ DataGrip 모드 Database Explorer에서 SQLite 데이터 소스의 테이블이�
 
 - test/source-documentation.test.js: 테이블과 뷰 설명의 줄과 정의, 앞쪽 행과 행 수를 묻는 것, 실제 SQLite 파일에서 10행만 읽고 NULL을 그대로 두며 12행을 세는 것, 창에서 Show table preview와 click to count(*)를 눌렀을 때.
 
+## 0.438.0 설치본에서 고친 것
+
+- 0.438.0 설치본에서 Database Explorer의 local.sqlite 행을 고르고 Ctrl+Q를 눌러도 아무것도 뜨지 않았다. 같은 명령을 직접 부르면 창이 행 아래에 떴다. 키 바인딩이 행의 viewItem을 조건으로 썼는데, 그 값은 메뉴에서만 보이고 키 바인딩에서는 보이지 않는다.
+- 이제 Ctrl+Q는 Database Explorer의 모든 행에서 창의 명령을 부르고, 창이 확장에 포커스된 행을 묻는다. 확장이 설명하지 않는 행에서는 MySQL이 연결되어 있으면 지금까지처럼 MySQL 테이블과 열의 Quick Documentation을 부른다.
+- 0.438.0 설치본에서 local.sqlite의 메뉴에서 Quick Documentation을 눌러도 창이 뜨지 않았다. 메뉴 행이 불릴 때는 포커스가 메뉴에 있어서 창이 포커스된 행을 찾지 못했다. 이제 포커스가 목록 밖에 있으면 Database Explorer에서 포커스된 행, 곧 메뉴를 연 행을 쓴다.
+- test/desktop-keyboard-defaults.test.js: 어떤 키 바인딩도 viewItem을 조건으로 쓰지 않는 것. test/source-documentation.test.js: 확장이 설명하지 않는 행에서 MySQL이 연결되어 있을 때만 MySQL의 Quick Documentation을 부르는 것, 포커스가 메뉴에 있을 때 Database Explorer의 포커스된 행 아래에 창을 띄우는 것.
+
 ## 설치본 결과
 
 설치본 확인 전.

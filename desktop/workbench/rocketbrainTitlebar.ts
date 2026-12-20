@@ -17751,10 +17751,18 @@ class RocketbrainWorkbench {
 	private sourceDocumentation: { row: HTMLElement; close(): void; toolWindow(): void } | undefined;
 	private async showSourceDocumentation(): Promise<void> {
 		const active = this.root.ownerDocument.activeElement as HTMLElement | null;
-		const row = active?.closest?.('.monaco-list')?.querySelector<HTMLElement>('.monaco-list-row.focused') ?? undefined;
+		// A menu row runs after its menu took the focus; then the row is the focused one of Database Explorer, which the menu was
+		// opened on (installed 0.438.0).
+		const list = active?.closest?.('.monaco-list') ?? this.databaseTreeView()?.container as HTMLElement | undefined;
+		const row = list?.querySelector<HTMLElement>('.monaco-list-row.focused') ?? undefined;
 		if (row && this.sourceDocumentation?.row === row && row.isConnected) { this.sourceDocumentation.toolWindow(); return; }
 		const found = await this.commands.executeCommand<SourceDocumentation | undefined>('rocketbrain.db.sourceDocumentation');
 		this.sourceDocumentation?.close();
+		// A row the extension does not describe keeps the Quick Documentation of a MySQL table or column (installed 0.438.0).
+		if (!found && this.context.getContextKeyValue('rocketbrain.mysqlConnected') === true && this.context.getContextKeyValue('rocketbrain.offlineMetadataActive') !== true) {
+			void this.commands.executeCommand('rocketbrain.sql.documentationFromExplorer').catch(error => this.notifications.error(error));
+			return;
+		}
 		if (!found || !row?.isConnected) return;
 		const box = row.getBoundingClientRect(), icon = row.querySelector<HTMLElement>('.custom-view-tree-node-item-icon')?.getBoundingClientRect();
 		const text = [...found.rows.map((entry: [string, string] | null) => entry ? `${entry[0]}: ${entry[1]}` : ''), ...found.contents.length ? ['', 'Contents:', ...found.contents.map((item: string) => `  ${item}`)] : [],

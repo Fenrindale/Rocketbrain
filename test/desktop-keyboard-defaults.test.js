@@ -7,6 +7,7 @@ const { patchKeyboardDefaults } = require('../desktop/keyboard-defaults.cjs');
 const { applyDesktopExtensionProfile } = require('../desktop/extension-profile.cjs');
 const { createWorkbench } = require('./support/desktop-workbench-harness.js');
 const sourceManifest = require('../package.json');
+const { newBindings } = require('../desktop/keyboard-defaults.cjs');
 
 const extension = 'rocketbrain-local.rocketbrain';
 const key = label => ({ label, equals: other => label === other?.label });
@@ -1226,4 +1227,9 @@ test('a focused terminal hands the IDE the keys the original terminals hand it, 
       'workbench.action.terminal.kill', 'rocketbrain.desktop.quickSwitchScheme'].includes(row[1])),
       'every twin command is in terminal.integrated.commandsToSkipShell, so xterm lets the workbench have the key');
   }
+});
+
+// The context value of a tree row is there for its menus only; a key binding that asks for it never works (installed 0.438.0).
+test('no key binding asks for the context value of a tree row', () => {
+  assert.deepEqual(newBindings.filter(([, , when]) => /\bviewItem\b/u.test(when ?? '')).map(([keys, command]) => `${keys} ${command}`), []);
 });
