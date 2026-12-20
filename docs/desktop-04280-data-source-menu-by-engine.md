@@ -36,4 +36,11 @@ DataGrip 2026.3의 격리 프로젝트 grid-observe에서 2026-12-20에 보았�
 
 ## 설치본 결과
 
-설치본 확인 전.
+Windows 설치본 0.428.0(커밋 79e2cad8)을 프로필 s160으로 띄워 DataGrip 모드에서 SQLite 데이터 소스 메뉴와 Run SQL Script…를 확인했다.
+
+- DataGrip 모드(qa-0403/dg): Database Explorer에서 spare.sqlite 줄 메뉴는 Properties, 구분선, New, Copy/Paste, Refresh, Deactivate, 구분선, Rename…, Move, Set Color, 구분선, Quick Documentation(꺼짐), Compare Schema Structure(꺼짐), Navigation, 구분선, SQL Scripts, Object Actions, Tools, Import/Export, Diagrams, DDL Mapping, 구분선, Diagnostics, 구분선, Remove Data Source…였다. 원본 SQLite 메뉴와 같은 순서이고 Introspection Level이 없다. Quick Documentation은 원본에서 켜져 있었는데 우리 것은 전부터 꺼져 있다.
+- New ▸는 Query Console, Query File…, 구분선, Virtual View(꺼짐), 구분선, 데이터 소스 줄들, DDL Data Source(꺼짐), 구분선, Folder(꺼짐), Driver였다. SQL Scripts ▸는 SQL Generator…(꺼짐), Generate DDL to Clipboard(꺼짐), 구분선, Run SQL Script…. Object Actions ▸는 Truncate…(꺼짐) 한 줄. Import/Export ▸는 Import Data from File(s)…(꺼짐)와 Dump to DDL Data Source(꺼짐)였다.
+- SQL Scripts ▸ Run SQL Script…를 누르자 Windows 파일 창 "Run SQL Script"(Run, 취소)가 떴다. SELECT 한 줄만 든 실험 파일을 고르자 Run 도구 창에 그 파일 이름의 탭이 생기고 spare.sqlite (main)에 연결해 문장 하나를 실행했다(1 row). 다시 열어 취소를 누르면 창이 닫히고 아무것도 실행되지 않았다.
+- 이 폴더의 데이터 소스는 SQLite 둘뿐이라 MariaDB 데이터 소스의 줄(Introspection Level, New의 Schema·User·Role, Export와 Restore)은 설치본에서 보지 않았다.
+- 주 메뉴 세기는 IntelliJ IDEA 424/102, DataGrip 255/64이다(합계 675). DataGrip에서 Window ▸ Active Tool Window의 Close Active Tab과 Hide Bottom Tool Windows가 꺼진 줄로 세어졌다. 둘 다 그때 앞에 있는 도구 창과 그 탭을 따르는 줄로, 이번 단계가 바꾼 데이터 소스 메뉴와는 상관이 없다. 원본에서 켜져 있고 우리 것이 꺼진 줄은 IntelliJ IDEA 36개, DataGrip 27개다.
+- 주 메뉴의 켜진 행은 Java 424개(꺼짐 102), Database 255개(꺼짐 64)다. 두 모드를 합친 켜진 행은 675개로, 원본 메뉴 행 841개의 80.3%다.
