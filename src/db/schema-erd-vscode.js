@@ -175,7 +175,7 @@ function registerSchemaDiagrams(context, vscode, { database, live = () => undefi
     }
   }
 
-  async function openDiagram({ focus, allowPrompt = false, source } = {}) {
+  async function openDiagram({ focus, allowPrompt = false, source, title } = {}) {
     return exclusive(async () => {
       const current = await selectFocus(focus, allowPrompt, source);
       if (!current) return;
@@ -187,12 +187,13 @@ function registerSchemaDiagrams(context, vscode, { database, live = () => undefi
       if (frame && frame.generation === current.generation && frame.diagram.identity === current.diagram.identity &&
           frame.layoutRevision === current.layoutRevision && frame.logicalRevision === current.logicalRevision &&
           digest(frame.diagram.edges) === digest(current.diagram.edges)) {
+        tab.panel.title = current.diagram.focus || title || current.name;
         tab.panel.reveal?.();
         return { token: frame.token, diagram: structuredClone(frame.diagram), layout: structuredClone(frame.layout) };
       }
       if (!tab) {
         // DataGrip 2026.3 names the tab after the table, or after the data source.
-        const panel = vscode.window.createWebviewPanel('rocketbrain.schemaDiagram', current.diagram.focus || current.name, vscode.ViewColumn.One, {
+        const panel = vscode.window.createWebviewPanel('rocketbrain.schemaDiagram', current.diagram.focus || title || current.name, vscode.ViewColumn.One, {
           enableScripts: true, retainContextWhenHidden: true, localResourceRoots: []
         });
         tab = { key, panel, frame: current, focus: current.diagram.focus || undefined };
@@ -204,12 +205,12 @@ function registerSchemaDiagrams(context, vscode, { database, live = () => undefi
         });
         panel.webview.html = diagramHtml(randomBytes(24).toString('hex'));
       } else { tab.frame = current; tab.panel.reveal?.(); publish(current); }
-      tab.panel.title = current.diagram.focus || current.name;
+      tab.panel.title = current.diagram.focus || title || current.name;
       return { token: current.token, diagram: structuredClone(current.diagram), layout: structuredClone(current.layout) };
     });
   }
 
-  async function openPopup({ focus, allowPrompt = false, source } = {}) {
+  async function openPopup({ focus, allowPrompt = false, source, title } = {}) {
     return exclusive(async () => {
       const current = await selectFocus(focus, allowPrompt, source);
       if (!current) return;
@@ -218,7 +219,7 @@ function registerSchemaDiagrams(context, vscode, { database, live = () => undefi
       popupPanel?.dispose();
       popupFrame = current;
       const shown = vscode.window.createWebviewPanel('rocketbrain.schemaDiagramPopup',
-        `Visualization for ${current.diagram.focus || current.name}`,
+        `Visualization for ${current.diagram.focus || title || current.name}`,
         { viewColumn: vscode.ViewColumn?.Beside ?? vscode.ViewColumn?.One, preserveFocus: false },
         { enableScripts: true, retainContextWhenHidden: false, localResourceRoots: [] });
       popupPanel = shown;
@@ -551,13 +552,16 @@ function registerSchemaDiagrams(context, vscode, { database, live = () => undefi
     const tables = tableInventory(catalog);
     return (tables.find(table => table.name === name) ?? tables.find(table => table.name.toLowerCase() === name.toLowerCase()))?.name;
   }
-  // A row of Database Explorer: a data source, or a table or view in it.
+  // DataGrip 2026.3 names the diagram of a schema row after the schema (observed 2026-12-20); other rows keep their names.
+  const schemaTitle = item => ['source-schema', 'schema'].includes(item?.kind) ?
+    item.schemaName ?? (typeof item.label === 'string' ? item.label : item.label?.label) : undefined;
+  // A row of Database Explorer: a data source, a schema, or a table or view in it.
   async function target(item) {
     const other = item && vscode.workspace.isTrusted ? live()?.ofNode(item) : undefined;
-    if (!other) return { focus: focusFromExplorer(item) };
+    if (!other) return { focus: focusFromExplorer(item), title: schemaTitle(item) };
     let object; for (let at = item; at && !object; at = at.parent) object = at.objectTarget?.object;
     const source = await readLive(other);
-    return { source, focus: ['table', 'view'].includes(String(object?.kind).toLowerCase()) ? tableNamed(source.catalog, object.name) : undefined };
+    return { source, title: schemaTitle(item), focus: ['table', 'view'].includes(String(object?.kind).toLowerCase()) ? tableNamed(source.catalog, object.name) : undefined };
   }
   // The SQL editor: the table or the alias at the caret, else the whole data source of the console or file.
   async function fromEditor() {
@@ -572,7 +576,7 @@ function registerSchemaDiagrams(context, vscode, { database, live = () => undefi
     return { focus: tableNamed(database.catalogSnapshot(), name) };
   }
   const shown = (open, from) => async item => {
-    try { const { focus, source } = await from(item); return await open({ focus, source, allowPrompt: true }); }
+    try { const { focus, source, title } = await from(item); return await open({ focus, source, title, allowPrompt: true }); }
     catch (error) { if (!disposed) await vscode.window.showErrorMessage('Rocketbrain Diagram: ' + error.message); }
   };
   subscriptions.push(vscode.commands.registerCommand('rocketbrain.schema.diagram', shown(openDiagram, target)));

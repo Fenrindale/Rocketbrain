@@ -240,6 +240,11 @@ test('Show Diagram reads another data source, and the SQL editor shows the table
   assert.deepEqual([table.diagram.focus, panels.map(panel => panel.title)], ['crate', ['second.sqlite', 'crate']]);
   assert.equal((await commands.get('rocketbrain.schema.diagram')({ kind: 'sqlite-object', objectTarget: { object: { name: 'crate', kind: 'table' } }, parent: { sourceId: 'lite-1' } })).token, table.token);
   assert.deepEqual([panels.length, panels[1].revealed], [2, 1]);
+  // A schema row shows the same diagram as its data source, in the tab named after the schema (docs/desktop-04310-diagram-editor.md).
+  const schema = await commands.get('rocketbrain.schema.diagram')({ kind: 'source-schema', label: 'main', parent: { sourceId: 'lite-1' } });
+  assert.deepEqual([schema.diagram.focus, panels.length, panels[0].title], [null, 2, 'main']);
+  await commands.get('rocketbrain.schema.diagram')({ kind: 'sqlite-profile', sourceId: 'lite-1' });
+  assert.equal(panels[0].title, 'second.sqlite');
   // A change of the connected MySQL or MariaDB catalog leaves it alone; its table opens in the data source.
   onCatalog({ epoch: 2 });
   await panels[1].receive({ type: 'openTable', token: table.token, name: 'shelf' });

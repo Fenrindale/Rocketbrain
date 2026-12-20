@@ -1,192 +1,235 @@
 'use strict';
 
-const { card, maxPosition } = require('./schema-erd');
+const { card, maxPosition, nodeSize } = require('./schema-erd');
 
-function diagramClient({ card, maxPosition }) {
+// The diagram editor as DataGrip 2026.3 lays it out (observed 2026-12-20, docs/desktop-04310-diagram-editor.md): a row of icon
+// buttons over a canvas with a grid. A node shows its table name, the columns that are not in the primary key, a line, and the key
+// columns. A foreign key is a line that ends in an arrow at the referenced table and carries "<columns>:<referenced columns>".
+function diagramClient({ card, maxPosition, nodeSize }) {
   const vscode = acquireVsCodeApi();
   const byId = id => document.getElementById(id);
-  const canvas = byId('diagram'), context = canvas.getContext('2d');
-  const entity = byId('entity'), viewport = byId('viewport'), status = byId('status');
-  let current, layout, selected, drag, zoom = 1, positioned = new Map();
+  const canvas = byId('diagram'), context = canvas.getContext('2d'), viewport = byId('viewport');
+  const status = byId('status'), notice = byId('notice'), exportMenu = byId('export-menu');
+  const shown = { keys: true, columns: true, virtual: true };
+  const family = getComputedStyle(document.body).fontFamily || 'system-ui';
+  let current, layout, selected = null, drag, zoom = 1, positioned = new Map(), sizes = new Map(), extent = { width: 1, height: 1 };
 
   function send(type, more = {}) {
     if (current) vscode.postMessage({ type, token: current.token, ...more });
   }
-  window.addEventListener('keydown', event => {
-    if (current?.popup && event.key === 'Escape') {
-      event.preventDefault();
-      send('closePopup');
-    }
-  });
 
   function colors() {
     const styles = getComputedStyle(document.body);
     const css = (name, fallback) => styles.getPropertyValue('--vscode-' + name).trim() || fallback;
-    return { canvas: css('editor-background', '#172029'), border: css('widget-border', '#526375'),
-      text: css('foreground', '#e5ecf4'), muted: css('descriptionForeground', '#afbac8'),
-      line: css('charts-blue', '#6bb1e8'), virtual: css('charts-orange', '#f0ae61'),
-      card: css('sideBar-background', '#263542'), current: css('focusBorder', '#6cd7cc') };
+    return { canvas: css('editor-background', '#1e1f22'), grid: css('editorIndentGuide-background', '#393b40'),
+      node: css('editorWidget-background', '#2b2d30'), border: css('widget-border', '#4e5157'),
+      text: css('foreground', '#dfe1e5'), muted: css('descriptionForeground', '#868a91'),
+      line: css('editorLineNumber-foreground', '#a8adb5'), key: css('charts-yellow', '#d9a343'),
+      virtual: css('charts-purple', '#a571e6'), current: css('focusBorder', '#3574f0') };
   }
 
-  function caption(text, x, y, maxWidth) {
-    if (context.measureText(text).width <= maxWidth) { context.fillText(text, x, y); return; }
+  function caption(target, text, x, y, maxWidth) {
+    if (maxWidth <= 0) return;
+    if (target.measureText(text).width <= maxWidth) { target.fillText(text, x, y); return; }
     const characters = [...text];
-    while (characters.length && context.measureText(characters.join('') + '…').width > maxWidth) characters.pop();
-    context.fillText(characters.join('') + '…', x, y);
+    while (characters.length && target.measureText(characters.join('') + '…').width > maxWidth) characters.pop();
+    target.fillText(characters.join('') + '…', x, y);
   }
 
-  function drawEdge(edge, index, palette) {
-    const from = positioned.get(edge.child), to = positioned.get(edge.parent);
-    if (!edge.childInDiagram || !edge.parentInDiagram || !from || !to) return;
-    const active = edge.child === selected || edge.parent === selected;
-    context.globalAlpha = active ? 1 : 0.48;
-    context.strokeStyle = edge.kind === 'logical' ? palette.virtual : palette.line;
-    context.lineWidth = active ? 2.6 : 1.5;
-    context.setLineDash(edge.kind === 'logical' ? [6, 4] : []);
-    const offset = 40 + index % 6 * 12;
-    context.beginPath();
-    if (from === to) {
-      const right = from.x + card.width, up = from.y + offset;
-      context.moveTo(right, up);
-      context.bezierCurveTo(right + 46, up, right + 46, up + 35, right, up + 35);
-      context.stroke();
-      context.beginPath();
-      context.moveTo(right + 8, up + 30); context.lineTo(right, up + 35); context.lineTo(right + 8, up + 40);
-    } else {
-      const rightwards = to.x >= from.x + card.width / 2;
-      const vertically = Math.abs(to.x - from.x) < card.width * 0.8;
-      const below = to.y >= from.y;
-      const x1 = vertically ? from.x + offset * 1.5 : from.x + (rightwards ? card.width : 0);
-      const x2 = vertically ? to.x + offset * 1.5 : to.x + (rightwards ? 0 : card.width);
-      const y1 = vertically ? from.y + (below ? card.height : 0) : from.y + offset;
-      const y2 = vertically ? to.y + (below ? 0 : card.height) : to.y + offset;
-      context.moveTo(x1, y1);
-      if (vertically) context.bezierCurveTo(x1, (y1 + y2) / 2, x2, (y1 + y2) / 2, x2, y2);
-      else context.bezierCurveTo((x1 + x2) / 2, y1, (x1 + x2) / 2, y2, x2, y2);
-      context.stroke();
-      context.beginPath();
-      if (vertically) {
-        const start = y2 + (below ? -8 : 8);
-        context.moveTo(x2 - 4, start); context.lineTo(x2, y2); context.lineTo(x2 + 4, start);
-      } else {
-        const start = x2 + (rightwards ? -8 : 8);
-        context.moveTo(start, y2 - 4); context.lineTo(x2, y2); context.lineTo(start, y2 + 4);
-      }
-    }
-    context.setLineDash([]);
-    context.stroke();
-    context.globalAlpha = 1;
+  const groups = node => ({
+    plain: shown.columns ? node.columns.filter(column => !column.primaryKey) : [],
+    keyed: shown.keys ? node.columns.filter(column => column.primaryKey) : []
+  });
+  const rect = name => {
+    const at = positioned.get(name), size = sizes.get(name);
+    return at && size ? { x: at.x, y: at.y, width: size.width, height: size.height } : undefined;
+  };
+
+  // Small glyphs of our own for a table, a column and a key column.
+  function tableGlyph(target, x, y, color) {
+    target.strokeStyle = color; target.lineWidth = 1;
+    target.strokeRect(x + 0.5, y + 0.5, 12, 11);
+    target.beginPath(); target.moveTo(x + 0.5, y + 4.5); target.lineTo(x + 12.5, y + 4.5); target.moveTo(x + 6.5, y + 4.5); target.lineTo(x + 6.5, y + 11.5);
+    target.stroke();
+  }
+  function columnGlyph(target, x, y, color, key, keyColor) {
+    target.strokeStyle = color; target.lineWidth = 1;
+    target.strokeRect(x + 0.5, y + 0.5, 12, 10);
+    target.beginPath(); target.moveTo(x + 4.5, y + 0.5); target.lineTo(x + 4.5, y + 10.5); target.stroke();
+    if (!key) return;
+    target.strokeStyle = keyColor;
+    target.beginPath(); target.arc(x + 9.5, y + 9.5, 2.2, 0, Math.PI * 2);
+    target.moveTo(x + 9.5, y + 11.7); target.lineTo(x + 9.5, y + 14.5); target.stroke();
   }
 
-  function drawCard(node, position, palette) {
-    const { x, y } = position, active = node.name === selected;
-    context.fillStyle = palette.card;
-    context.strokeStyle = active ? palette.current : palette.border;
-    context.lineWidth = active ? 2 : 1;
-    context.beginPath();
-    context.roundRect(x, y, card.width, card.height, 9);
-    context.fill(); context.stroke();
-    context.font = '600 15px system-ui';
-    context.fillStyle = palette.text;
-    caption(node.name, x + 12, y + 23, card.width - 22);
-    context.font = '12px system-ui';
-    context.fillStyle = palette.muted;
-    context.fillText(node.kind === 'view' ? 'View' : 'Table', x + 12, y + 42);
-    context.strokeStyle = palette.border;
-    context.lineWidth = 1;
-    context.beginPath();
-    context.moveTo(x + 11, y + 51); context.lineTo(x + card.width - 11, y + 51); context.stroke();
-    for (const [index, column] of node.columns.slice(0, 4).entries()) {
-      context.font = '12px ui-monospace, Consolas, monospace';
-      context.fillStyle = palette.text;
-      caption((column.primaryKey ? 'PK  ' : '    ') + column.name, x + 12, y + 72 + index * 17, card.width - 24);
+  function drawNode(target, node, palette, scale) {
+    const box = rect(node.name), active = node.name === selected;
+    if (!box) return;
+    target.fillStyle = palette.node;
+    target.strokeStyle = active ? palette.current : palette.border;
+    target.lineWidth = (active ? 2 : 1) / scale;
+    target.fillRect(box.x, box.y, box.width, box.height);
+    target.strokeRect(box.x, box.y, box.width, box.height);
+    // At a small scale the original draws the boxes without their text.
+    if (scale < 0.35) return;
+    target.textBaseline = 'middle';
+    target.font = `600 13px ${family}`;
+    const nameWidth = Math.min(target.measureText(node.name).width, box.width - 34), start = box.x + Math.max(8, (box.width - nameWidth - 18) / 2);
+    tableGlyph(target, start, box.y + 9, palette.muted);
+    target.fillStyle = palette.text;
+    caption(target, node.name, start + 18, box.y + card.header / 2, box.width - (start - box.x) - 26);
+    const { plain, keyed } = groups(node);
+    if (!plain.length && !keyed.length) return;
+    target.strokeStyle = palette.border; target.lineWidth = 1 / scale;
+    target.beginPath(); target.moveTo(box.x, box.y + card.header); target.lineTo(box.x + box.width, box.y + card.header); target.stroke();
+    let top = box.y + card.header + 3;
+    const row = (column, key) => {
+      columnGlyph(target, box.x + 8, top + 5, palette.muted, key, palette.key);
+      target.font = `12px ${family}`;
+      const type = column.type || '', typeWidth = Math.min(target.measureText(type).width, box.width / 2);
+      target.fillStyle = palette.muted; target.textAlign = 'right';
+      caption(target, type, box.x + box.width - 8, top + card.row / 2, box.width / 2);
+      target.textAlign = 'left'; target.fillStyle = palette.text; target.font = `500 13px ${family}`;
+      caption(target, column.name, box.x + 28, top + card.row / 2, box.width - 28 - typeWidth - 16);
+      top += card.row;
+    };
+    for (const column of plain) row(column, false);
+    if (plain.length && keyed.length) {
+      target.strokeStyle = palette.border; target.lineWidth = 1 / scale;
+      target.beginPath(); target.moveTo(box.x, top + 2.5); target.lineTo(box.x + box.width, top + 2.5); target.stroke();
+      top += card.split;
     }
-    if (node.columns.length > 4) {
-      context.font = '11px system-ui'; context.fillStyle = palette.muted;
-      context.fillText('+' + (node.columns.length - 4) + ' columns', x + 12, y + 144);
+    for (const column of keyed) row(column, true);
+  }
+
+  // The points of an edge: down or up between two nodes one above the other, else across. Several edges at one side spread out.
+  function route(edge, spread) {
+    const from = rect(edge.child), to = rect(edge.parent);
+    if (!from || !to) return undefined;
+    if (edge.child === edge.parent) {
+      const right = from.x + from.width, top = from.y + 10 + spread.at * 10;
+      return { points: [[right, top], [right + 26, top], [right + 26, top + 26], [right, top + 26]], label: [right + 30, top + 13], align: 'left' };
     }
+    const shift = (count, at, length) => Math.max(-length / 2 + 10, Math.min(length / 2 - 10, (at - (count - 1) / 2) * 14));
+    if (from.y + from.height < to.y || to.y + to.height < from.y) {
+      const down = from.y < to.y;
+      const sx = from.x + from.width / 2 + shift(spread.count, spread.at, from.width);
+      const ex = to.x + to.width / 2 + shift(spread.inCount, spread.inAt, to.width);
+      const sy = down ? from.y + from.height : from.y, ey = down ? to.y : to.y + to.height, middle = Math.round((sy + ey) / 2);
+      return { points: [[sx, sy], [sx, middle], [ex, middle], [ex, ey]], label: [(sx + ex) / 2, middle - 7], align: 'center' };
+    }
+    const right = from.x < to.x;
+    const sy = from.y + from.height / 2 + shift(spread.count, spread.at, from.height);
+    const ey = to.y + to.height / 2 + shift(spread.inCount, spread.inAt, to.height);
+    const sx = right ? from.x + from.width : from.x, ex = right ? to.x : to.x + to.width, middle = Math.round((sx + ex) / 2);
+    return { points: [[sx, sy], [middle, sy], [middle, ey], [ex, ey]], label: [middle + 5, (sy + ey) / 2], align: 'left' };
+  }
+
+  function drawEdge(target, edge, spread, palette, scale) {
+    const path = route(edge, spread);
+    if (!path) return;
+    const active = selected && (edge.child === selected || edge.parent === selected);
+    const color = edge.kind === 'logical' ? palette.virtual : active ? palette.current : palette.line;
+    target.strokeStyle = color; target.fillStyle = color;
+    target.lineWidth = (active ? 2 : 1) / scale;
+    target.setLineDash(edge.kind === 'logical' ? [6, 4] : []);
+    const points = path.points;
+    target.beginPath(); target.moveTo(...points[0]);
+    for (let at = 1; at < points.length - 1; at++) target.arcTo(...points[at], ...points[at + 1], 8);
+    target.lineTo(...points[points.length - 1]);
+    target.stroke(); target.setLineDash([]);
+    const [ex, ey] = points[points.length - 1], [px, py] = points[points.length - 2];
+    const angle = Math.atan2(ey - py, ex - px);
+    target.beginPath(); target.moveTo(ex, ey);
+    target.lineTo(ex - 9 * Math.cos(angle - 0.4), ey - 9 * Math.sin(angle - 0.4));
+    target.lineTo(ex - 9 * Math.cos(angle + 0.4), ey - 9 * Math.sin(angle + 0.4));
+    target.closePath(); target.fill();
+    if (scale < 0.35) return;
+    target.font = `11px ${family}`; target.fillStyle = palette.muted; target.textBaseline = 'middle'; target.textAlign = path.align;
+    target.fillText(edge.pairs.map(pair => pair.child).join(', ') + ':' + edge.pairs.map(pair => pair.parent).join(', '), ...path.label);
+    target.textAlign = 'left';
+  }
+
+  function measure() {
+    positioned = new Map(layout.positions.map(position => [position.name, position]));
+    sizes = new Map(current.diagram.nodes.map(node => [node.name, nodeSize(node, shown)]));
+    extent = { width: 1, height: 1 };
+    for (const [name, size] of sizes) {
+      const at = positioned.get(name);
+      if (!at) continue;
+      extent.width = Math.max(extent.width, at.x + size.width + card.margin + 40);
+      extent.height = Math.max(extent.height, at.y + size.height + card.margin);
+    }
+  }
+
+  function edgesShown() {
+    const edges = current.diagram.edges.filter(edge => edge.childInDiagram && edge.parentInDiagram && (shown.virtual || edge.kind !== 'logical'));
+    const out = new Map(), into = new Map();
+    for (const edge of edges) {
+      out.set(edge.child, [...out.get(edge.child) || [], edge]);
+      into.set(edge.parent, [...into.get(edge.parent) || [], edge]);
+    }
+    return edges.map(edge => ({ edge, spread: { count: out.get(edge.child).length, at: out.get(edge.child).indexOf(edge),
+      inCount: into.get(edge.parent).length, inAt: into.get(edge.parent).indexOf(edge) } }));
+  }
+
+  function paint(target, scale, width, height, palette, grid) {
+    target.fillStyle = palette.canvas;
+    target.fillRect(0, 0, width, height);
+    const step = 20 * scale;
+    if (grid && step >= 5) {
+      target.strokeStyle = palette.grid; target.lineWidth = 1; target.beginPath();
+      for (let x = 0.5; x < width; x += step) { target.moveTo(Math.round(x) + 0.5, 0); target.lineTo(Math.round(x) + 0.5, height); }
+      for (let y = 0.5; y < height; y += step) { target.moveTo(0, Math.round(y) + 0.5); target.lineTo(width, Math.round(y) + 0.5); }
+      target.stroke();
+    }
+    target.save(); target.scale(scale, scale);
+    for (const { edge, spread } of edgesShown()) drawEdge(target, edge, spread, palette, scale);
+    for (const node of current.diagram.nodes) drawNode(target, node, palette, scale);
+    target.restore();
   }
 
   function draw() {
     if (!current) return;
-    positioned = new Map(layout.positions.map(position => [position.name, position]));
-    const end = layout.positions.reduce((size, item) => ({
-      width: Math.max(size.width, item.x + card.width + card.gap),
-      height: Math.max(size.height, item.y + card.height + card.margin)
-    }), { width: 610, height: 350 });
-    if (canvas.width !== end.width || canvas.height !== end.height) {
-      canvas.width = end.width;
-      canvas.height = end.height;
-    }
-    canvas.style.width = canvas.width * zoom + 'px';
-    canvas.style.height = canvas.height * zoom + 'px';
-    const palette = colors();
-    context.fillStyle = palette.canvas;
-    context.fillRect(0, 0, canvas.width, canvas.height);
-    context.fillStyle = palette.text; context.font = '600 16px system-ui';
-    caption(current.diagram.database, 24, 27, canvas.width - 48);
-    context.font = '12px system-ui';
-    context.fillStyle = palette.line; context.fillText('→ Physical foreign key', 24, 46);
-    if (current.diagram.edges.some(edge => edge.kind === 'logical')) {
-      context.fillStyle = palette.virtual; context.fillText('⇢ Logical relationship', 167, 46);
-    }
-    current.diagram.edges.forEach((edge, index) => drawEdge(edge, index, palette));
-    for (const node of current.diagram.nodes) drawCard(node, positioned.get(node.name), palette);
+    measure();
+    const width = Math.max(viewport.clientWidth, Math.ceil(extent.width * zoom));
+    const height = Math.max(viewport.clientHeight, Math.ceil(extent.height * zoom));
+    const ratio = window.devicePixelRatio || 1;
+    canvas.width = Math.round(width * ratio); canvas.height = Math.round(height * ratio);
+    canvas.style.width = width + 'px'; canvas.style.height = height + 'px';
+    context.setTransform(ratio, 0, 0, ratio, 0, 0);
+    paint(context, zoom, width, height, colors(), true);
+    canvas.dataset.zoom = String(Math.round(zoom * 1000) / 1000);
+    canvas.dataset.selected = selected || '';
+    byId('actual-size').setAttribute('aria-pressed', String(Math.abs(zoom - 1) < 0.001));
   }
 
-  function text(tag, value) {
-    const element = document.createElement(tag);
-    element.textContent = value;
-    return element;
+  // Zoom around the middle of what is in view, or around a point of the canvas.
+  function zoomTo(next, around) {
+    next = Math.max(0.05, Math.min(4, next));
+    const cx = around?.x ?? (viewport.scrollLeft + viewport.clientWidth / 2) / zoom;
+    const cy = around?.y ?? (viewport.scrollTop + viewport.clientHeight / 2) / zoom;
+    zoom = next; draw();
+    viewport.scrollLeft = cx * zoom - viewport.clientWidth / 2;
+    viewport.scrollTop = cy * zoom - viewport.clientHeight / 2;
   }
-
-  function showDetails() {
-    entity.value = selected || '';
-    byId('attributes').replaceChildren();
-    byId('relationships').replaceChildren();
-    const node = current.diagram.nodes.find(value => value.name === selected);
-    byId('open-table').disabled = node?.kind !== 'table';
-    byId('move').disabled = !node;
-    if (!node) return;
-    const position = layout.positions.find(item => item.name === selected);
-    byId('left').value = position.x;
-    byId('top').value = position.y;
-    for (const col of node.columns) {
-      const row = document.createElement('li');
-      row.append(text('strong', col.name), text('span', [col.type, col.primaryKey ? 'PK' : '', col.nullable ? 'nullable' : ''].filter(Boolean).join(' · ')));
-      byId('attributes').append(row);
-    }
-    const edges = current.diagram.edges.filter(edge => edge.child === node.name ||
-      edge.parentInDiagram && edge.parent === node.name);
-    if (!edges.length) byId('relationships').append(text('li', 'No observed relationships.'));
-    for (const edge of edges) {
-      const row = document.createElement('li');
-      row.append(text('strong', edge.name));
-      row.append(text('span', edge.kind === 'logical' ? 'Logical · workspace only' : 'Physical foreign key'));
-      const outbound = edge.child === node.name, target = outbound ? edge.parent : edge.child;
-      const destination = outbound && edge.parentSchema !== current.diagram.database ? edge.parentSchema + '.' + target : target;
-      if ((outbound && edge.parentInDiagram) || (!outbound && edge.childInDiagram)) {
-        const button = text('button', (outbound ? '→ ' : '← ') + destination);
-        button.addEventListener('click', () => choose(target, true));
-        row.append(button);
-      } else row.append(text('span', (outbound ? '→ ' : '← ') + destination + ' · outside diagram'));
-      row.append(text('span', edge.pairs.map(pair => pair.child + ' → ' + pair.parent).join(', ')));
-      if (edge.onDelete || edge.onUpdate) row.append(text('span', [edge.onDelete && 'DELETE ' + edge.onDelete, edge.onUpdate && 'UPDATE ' + edge.onUpdate].filter(Boolean).join(' · ')));
-      byId('relationships').append(row);
-    }
-  }
-
-  function choose(name, center) {
-    if (!current.diagram.nodes.some(node => node.name === name)) return;
-    selected = name;
+  function fit() {
+    if (!current) return;
+    measure();
+    const across = (viewport.clientWidth - 16) / extent.width, down = (viewport.clientHeight - 16) / extent.height;
+    zoom = Math.max(0.05, Math.min(2, across, down));
     draw();
-    showDetails();
-    if (center) {
-      const position = positioned.get(name);
-      viewport.scrollLeft = (position.x + card.width / 2) * zoom - viewport.clientWidth / 2;
-      viewport.scrollTop = (position.y + card.height / 2) * zoom - viewport.clientHeight / 2;
-    }
+    viewport.scrollLeft = 0; viewport.scrollTop = 0;
   }
+
+  const point = event => {
+    const bounds = canvas.getBoundingClientRect();
+    return { x: (event.clientX - bounds.left) / zoom, y: (event.clientY - bounds.top) / zoom };
+  };
+  const hit = ({ x, y }) => [...layout.positions].reverse().find(item => {
+    const box = rect(item.name);
+    return box && x >= box.x && x <= box.x + box.width && y >= box.y && y <= box.y + box.height;
+  });
 
   function setPosition(name, x, y) {
     const position = layout.positions.find(item => item.name === name);
@@ -194,23 +237,16 @@ function diagramClient({ card, maxPosition }) {
     position.x = Math.max(card.margin, Math.min(maxPosition, Math.round(x)));
     position.y = Math.max(card.top, Math.min(maxPosition, Math.round(y)));
     draw();
-    byId('left').value = position.x;
-    byId('top').value = position.y;
-    status.textContent = 'Unsaved layout changes';
   }
 
-  const point = event => {
-    const rect = canvas.getBoundingClientRect();
-    return { x: (event.clientX - rect.left) / zoom, y: (event.clientY - rect.top) / zoom };
-  };
   canvas.addEventListener('pointerdown', event => {
     if (!current || event.button !== 0) return;
-    const { x, y } = point(event);
-    const hit = [...layout.positions].reverse().find(item => x >= item.x && x <= item.x + card.width && y >= item.y && y <= item.y + card.height);
-    if (!hit) return;
-    choose(hit.name, false);
-    if (current.popup) return;
-    drag = { name: hit.name, dx: x - hit.x, dy: y - hit.y, x, y };
+    viewport.focus();
+    const at = point(event), found = hit(at);
+    selected = found?.name || null;
+    draw();
+    if (!found || current.popup) return;
+    drag = { name: found.name, dx: at.x - found.x, dy: at.y - found.y, x: at.x, y: at.y };
     canvas.setPointerCapture(event.pointerId);
   });
   canvas.addEventListener('pointermove', event => {
@@ -222,25 +258,67 @@ function diagramClient({ card, maxPosition }) {
     }
   });
   for (const type of ['pointerup', 'pointercancel']) canvas.addEventListener(type, () => { drag = undefined; });
-  entity.addEventListener('change', () => choose(entity.value, true));
-  byId('zoom').addEventListener('change', event => { zoom = Number(event.target.value); if (selected) choose(selected, true); else draw(); });
-  byId('coordinates').addEventListener('submit', event => {
-    event.preventDefault();
-    setPosition(selected, Number(byId('left').value), Number(byId('top').value));
+  // My own choice: a double click on a table opens it, as the side panel's Open Table Preview did before.
+  canvas.addEventListener('dblclick', event => {
+    const found = current && hit(point(event));
+    if (found && current.diagram.nodes.find(node => node.name === found.name)?.kind === 'table') send('openTable', { name: found.name });
   });
-  byId('reset').addEventListener('click', () => {
+
+  // ----- Toolbar
+  const toggles = { 'key-columns': 'keys', columns: 'columns', 'virtual-keys': 'virtual' };
+  for (const [id, key] of Object.entries(toggles)) byId(id).addEventListener('click', () => {
+    shown[key] = !shown[key];
+    byId(id).setAttribute('aria-pressed', String(shown[key]));
+    draw();
+  });
+  byId('zoom-in').addEventListener('click', () => zoomTo(zoom * 1.25));
+  byId('zoom-out').addEventListener('click', () => zoomTo(zoom / 1.25));
+  byId('actual-size').addEventListener('click', () => zoomTo(1));
+  byId('fit-content').addEventListener('click', fit);
+  function applyLayout() {
+    if (!current || current.popup) return;
     layout = structuredClone(current.defaultLayout);
-    draw(); showDetails(); status.textContent = 'Default positions restored';
-  });
-  byId('save').addEventListener('click', () => send('saveLayout', { layout }));
-  byId('export-layout').addEventListener('click', () => send('exportLayout', { layout }));
-  byId('import-layout').addEventListener('click', () => send('importLayout'));
+    draw();
+  }
+  byId('apply-layout').addEventListener('click', applyLayout);
   byId('refresh').addEventListener('click', () => send('refresh'));
-  byId('open-table').addEventListener('click', () => send('openTable', { name: selected }));
-  byId('logical').addEventListener('click', () => send('logical'));
-  byId('export-png').addEventListener('click', () => {
-    const token = current.token;
-    canvas.toBlob(blob => {
+
+  // Export Diagram opens a list under its button, as in the original. Only Export to Image… does something here.
+  function closeExport(focusButton) {
+    if (exportMenu.hidden) return;
+    exportMenu.hidden = true;
+    byId('export').setAttribute('aria-expanded', 'false');
+    if (focusButton) byId('export').focus();
+  }
+  const exportRows = () => [...exportMenu.querySelectorAll('[role=menuitem]:not([aria-disabled=true])')];
+  byId('export').addEventListener('click', () => {
+    if (!exportMenu.hidden) { closeExport(true); return; }
+    const button = byId('export').getBoundingClientRect();
+    exportMenu.style.left = Math.max(0, Math.min(button.left, window.innerWidth - 200)) + 'px';
+    exportMenu.style.top = button.bottom + 2 + 'px';
+    exportMenu.hidden = false;
+    byId('export').setAttribute('aria-expanded', 'true');
+    exportRows()[0]?.focus();
+  });
+  exportMenu.addEventListener('keydown', event => {
+    const rows = exportRows(), at = rows.indexOf(document.activeElement);
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      rows[(at + (event.key === 'ArrowDown' ? 1 : rows.length - 1)) % rows.length]?.focus();
+    } else if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); closeExport(true); }
+    else if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); document.activeElement?.click(); }
+  });
+  document.addEventListener('pointerdown', event => {
+    if (!exportMenu.hidden && !exportMenu.contains(event.target) && !byId('export').contains(event.target)) closeExport(false);
+  });
+  byId('export-image').addEventListener('click', () => {
+    closeExport(true);
+    if (!current) return;
+    const token = current.token, image = document.createElement('canvas');
+    measure();
+    image.width = Math.ceil(extent.width); image.height = Math.ceil(extent.height);
+    paint(image.getContext('2d'), 1, image.width, image.height, colors(), false);
+    image.toBlob(blob => {
       if (!blob || blob.type !== 'image/png' || token !== current?.token) return;
       const reader = new FileReader();
       reader.addEventListener('load', () => {
@@ -250,6 +328,21 @@ function diagramClient({ card, maxPosition }) {
       reader.readAsDataURL(blob);
     }, 'image/png');
   });
+
+  // The keys of the original's diagram keymap: = and - zoom, Shift+F5 applies the layout.
+  viewport.addEventListener('keydown', event => {
+    if (!current) return;
+    if ((event.key === '=' || event.key === '+') && !event.ctrlKey && !event.altKey) { event.preventDefault(); zoomTo(zoom * 1.25); }
+    else if (event.key === '-' && !event.ctrlKey && !event.altKey) { event.preventDefault(); zoomTo(zoom / 1.25); }
+    else if (event.key === 'F5' && event.shiftKey) { event.preventDefault(); applyLayout(); }
+  });
+  window.addEventListener('keydown', event => {
+    if (current?.popup && event.key === 'Escape' && exportMenu.hidden) {
+      event.preventDefault();
+      send('closePopup');
+    }
+  });
+
   window.addEventListener('message', event => {
     const message = event.data;
     if (message?.type === 'diagram') {
@@ -257,57 +350,96 @@ function diagramClient({ card, maxPosition }) {
       const previous = preserve ? selected : null;
       current = message;
       if (!preserve) layout = structuredClone(message.layout);
-      const options = message.diagram.nodes.map(node => {
-        const option = text('option', node.name); option.value = node.name; return option;
-      });
-      entity.replaceChildren(...options);
-      selected = previous || message.diagram.focus || message.diagram.nodes[0]?.name;
-      byId('scope').textContent = ['Visible to the connected account', message.diagram.nodes.length + ' entities',
-        message.diagram.foreignKeysLoaded ? '' : 'Foreign key metadata unavailable'].filter(Boolean).join(' · ');
-      byId('logical').hidden = !message.logicalAvailable;
-      status.textContent = message.popup ? 'Preview · Esc to close' : '';
-      byId('controls').disabled = message.popup === true;
-      draw(); showDetails();
+      selected = previous && message.diagram.nodes.some(node => node.name === previous) ? previous : null;
+      notice.hidden = true;
+      byId('toolbar').classList.remove('stale');
+      status.textContent = message.popup ? 'Preview. Escape closes it.' : '';
+      if (preserve) draw(); else requestAnimationFrame(fit);
     } else if (message?.token === current?.token && message.type === 'layout') {
       layout = structuredClone(message.layout);
-      draw(); showDetails(); status.textContent = 'Layout imported';
+      draw(); status.textContent = 'Layout imported';
     } else if (message?.token === current?.token && message.type === 'status') status.textContent = message.text;
     else if (message?.type === 'stale') {
-      byId('controls').disabled = true;
       current = undefined;
-      status.textContent = message.text;
+      byId('toolbar').classList.add('stale');
+      notice.textContent = message.text;
+      notice.hidden = false;
     }
   });
+  new ResizeObserver(() => draw()).observe(viewport);
   new MutationObserver(() => draw()).observe(document.body, { attributes: true, attributeFilter: ['class'] });
   vscode.postMessage({ type: 'ready' });
 }
+
+// Icons of our own, 16 by 16, drawn with the button's text colour.
+const icon = body => `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2" aria-hidden="true">${body}</svg>`;
+const icons = {
+  keys: icon('<rect x="2.5" y="3.5" width="11" height="9"/><circle cx="10" cy="10" r="1.6"/><path d="M10 11.6v2.4M5.5 3.5v9"/>'),
+  columns: icon('<rect x="2.5" y="2.5" width="11" height="11"/><path d="M2.5 6.5h11M2.5 10h11"/>'),
+  virtual: icon('<path d="M2 12l9-8" stroke-dasharray="2 1.6"/><path d="M8 3.5h3.5V7"/>'),
+  comments: icon('<path d="M2.5 3.5h11v7h-6l-3 2.5v-2.5h-2z"/>'),
+  zoomIn: icon('<circle cx="7" cy="7" r="4.5"/><path d="M10.3 10.3L14 14M5 7h4M7 5v4"/>'),
+  zoomOut: icon('<circle cx="7" cy="7" r="4.5"/><path d="M10.3 10.3L14 14M5 7h4"/>'),
+  fit: icon('<path d="M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10"/>'),
+  layout: icon('<rect x="6" y="2" width="4" height="3"/><rect x="2" y="11" width="4" height="3"/><rect x="10" y="11" width="4" height="3"/><path d="M8 5v3M4 11V8h8v3"/>'),
+  route: icon('<path d="M2.5 13.5V8h8V3.5"/><path d="M8.5 5.5l2-2 2 2"/>'),
+  copy: icon('<rect x="5.5" y="5.5" width="8" height="8"/><path d="M3.5 10.5h-1v-8h8v1"/>'),
+  copySelection: icon('<rect x="5.5" y="5.5" width="8" height="8" stroke-dasharray="2 1.5"/><path d="M3.5 10.5h-1v-8h8v1"/>'),
+  export: icon('<path d="M8 2v8M5 5l3-3 3 3M3 9.5v4h10v-4"/>'),
+  refresh: icon('<path d="M13 8a5 5 0 1 1-1.5-3.6"/><path d="M12 2v3h-3"/>'),
+  settings: icon('<circle cx="8" cy="8" r="2.2"/><path d="M8 1.8v2M8 12.2v2M1.8 8h2M12.2 8h2M3.6 3.6l1.4 1.4M11 11l1.4 1.4M3.6 12.4L5 11M11 5l1.4-1.4"/>'),
+  help: icon('<circle cx="8" cy="8" r="6"/><path d="M6.2 6.3a1.9 1.9 0 1 1 2.6 1.8c-.5.3-.8.6-.8 1.2v.4M8 11.6v.4"/>')
+};
+const button = (id, name, glyph, { pressed, disabled } = {}) =>
+  `<button id="${id}" type="button" title="${name}" aria-label="${name}"${pressed === undefined ? '' : ` aria-pressed="${pressed}"`}${disabled ? ' disabled' : ''}>${glyph}</button>`;
 
 function diagramHtml(nonce) {
   return `<!doctype html><html lang="en"><meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'nonce-${nonce}'; script-src 'nonce-${nonce}';">
-<title>Schema Diagram</title>
+<title>Diagram</title>
 <style nonce="${nonce}">
-*{box-sizing:border-box}html,body{height:100%;margin:0}body{display:flex;flex-direction:column;color:var(--vscode-foreground,#e5ecf4);background:var(--vscode-editor-background,#172029);font:13px var(--vscode-font-family,system-ui)}
-header{padding:14px 18px 10px;border-bottom:1px solid var(--vscode-widget-border,#526375)}h1{font-size:17px;margin:0 0 4px}header p{margin:0;color:var(--vscode-descriptionForeground,#afbac8)}
-fieldset{display:flex;flex:1;min-height:0;min-width:0;flex-direction:column;border:0;margin:0;padding:0}nav{display:flex;gap:7px;flex-wrap:wrap;padding:10px 18px;border-bottom:1px solid var(--vscode-widget-border,#526375)}
-button,select,input{font:inherit;color:var(--vscode-input-foreground,#f4f8fc);background:var(--vscode-input-background,#263542);border:1px solid var(--vscode-widget-border,#526375);border-radius:5px;padding:5px 8px}
-button:enabled{cursor:pointer}button:enabled:hover{border-color:var(--vscode-focusBorder,#6cd7cc)}button:disabled{opacity:.45}button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--vscode-focusBorder,#6cd7cc);outline-offset:1px}
-.workbench{display:grid;grid-template-columns:minmax(0,1fr) minmax(230px,29%);min-height:0;flex:1}.viewport{overflow:auto;overscroll-behavior:contain}canvas{display:block;touch-action:none;cursor:grab}canvas:active{cursor:grabbing}
-aside{padding:12px 14px;overflow:auto;background:var(--vscode-sideBar-background,#263542);border-left:1px solid var(--vscode-widget-border,#526375)}h2{font-size:13px;margin:12px 0 6px}ul{margin:0;padding:0;list-style:none}li{display:flex;flex-direction:column;gap:4px;padding:6px 0;border-bottom:1px solid var(--vscode-widget-border,#526375);overflow-wrap:anywhere}li span{color:var(--vscode-descriptionForeground,#afbac8)}li button{text-align:left}
-#entity{display:block;max-width:100%;width:100%;margin:5px 0 8px}form{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px}input[type=number]{width:63px}footer{padding:7px 18px;min-height:30px;border-top:1px solid var(--vscode-widget-border,#526375);color:var(--vscode-descriptionForeground,#afbac8)}
-@media(max-width:610px){.workbench{grid-template-columns:1fr;grid-template-rows:minmax(190px,1fr) minmax(150px,40%)}aside{border-left:0;border-top:1px solid var(--vscode-widget-border,#526375)}}
+*{box-sizing:border-box}html,body{height:100%;margin:0;overflow:hidden}body{display:flex;flex-direction:column;color:var(--vscode-foreground,#dfe1e5);background:var(--vscode-editor-background,#1e1f22);font:13px var(--vscode-font-family,system-ui)}
+#toolbar{display:flex;align-items:center;gap:0;height:27px;padding:1px 4px;flex:none;border-bottom:1px solid var(--vscode-widget-border,#393b40)}
+#toolbar button{display:inline-flex;align-items:center;justify-content:center;width:26px;height:24px;padding:0;border:0;border-radius:4px;color:var(--vscode-icon-foreground,#ced0d6);background:transparent}
+#toolbar button:enabled{cursor:pointer}#toolbar button:enabled:hover{background:var(--vscode-toolbar-hoverBackground,#393b40)}
+#toolbar button[aria-pressed=true]{background:var(--vscode-inputOption-activeBackground,#43454a)}
+#toolbar button:disabled{opacity:.4}#toolbar.stale button{opacity:.4;pointer-events:none}
+#toolbar button:focus-visible{outline:1px solid var(--vscode-focusBorder,#3574f0);outline-offset:-1px}
+#actual-size span{font-size:11px;font-weight:600;letter-spacing:-.3px}
+.separator{width:1px;height:16px;margin:0 3px;background:var(--vscode-widget-border,#43454a)}
+#viewport{flex:1;min-height:0;overflow:auto;position:relative;outline:none}canvas{display:block;touch-action:none}
+#notice{position:absolute;inset:40px 0 auto;text-align:center;color:var(--vscode-descriptionForeground,#868a91)}
+#export-menu{position:fixed;z-index:5;min-width:190px;padding:4px;border:1px solid var(--vscode-menu-border,var(--vscode-widget-border,#43454a));border-radius:6px;background:var(--vscode-menu-background,#2b2d30);color:var(--vscode-menu-foreground,#dfe1e5);box-shadow:0 4px 14px rgba(0,0,0,.35)}
+#export-menu[hidden]{display:none}
+#export-menu [role=menuitem]{display:flex;align-items:center;gap:8px;width:100%;height:24px;padding:0 8px;border:0;border-radius:4px;color:inherit;background:transparent;font:inherit;text-align:left}
+#export-menu [role=menuitem] .label{flex:1}#export-menu [aria-disabled=true]{opacity:.45}
+#export-menu [role=menuitem]:not([aria-disabled=true]):focus,#export-menu [role=menuitem]:not([aria-disabled=true]):hover{outline:none;background:var(--vscode-menu-selectionBackground,#2e436e)}
+.visually-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 </style>
-<header><h1>Schema Diagram</h1><p id="scope"></p></header>
-<fieldset id="controls" disabled>
-<nav aria-label="Diagram actions"><button id="refresh">Refresh</button><button id="save">Save Layout</button><button id="reset">Reset Positions</button><button id="import-layout">Import Layout</button><button id="export-layout">Export Layout</button><button id="export-png">Export PNG</button><button id="logical" hidden>Logical Relationships</button><label>Zoom <select id="zoom"><option value=".5">50%</option><option value=".75">75%</option><option value="1" selected>100%</option><option value="1.25">125%</option><option value="1.5">150%</option></select></label></nav>
-<div class="workbench"><div class="viewport" id="viewport" tabindex="0" aria-label="Schema diagram canvas"><canvas id="diagram" aria-hidden="true"></canvas></div>
-<aside><label for="entity">Entity</label><select id="entity"></select><button id="open-table" disabled>Open Table Preview</button>
-<form id="coordinates"><label>X <input id="left" type="number" min="${card.margin}" max="${maxPosition}" required></label><label>Y <input id="top" type="number" min="${card.top}" max="${maxPosition}" required></label><button id="move" disabled>Move</button></form>
-<h2>Columns</h2><ul id="attributes"></ul><h2>Relationships</h2><ul id="relationships"></ul></aside></div>
-</fieldset>
-<footer id="status" role="status" aria-live="polite"></footer>
-<script nonce="${nonce}">(${diagramClient.toString()})(${JSON.stringify({ card, maxPosition })});</script></html>`;
+<div id="toolbar" role="toolbar" aria-label="Diagram">
+${button('key-columns', 'Key columns', icons.keys, { pressed: true })}${button('columns', 'Columns', icons.columns, { pressed: true })}${button('virtual-keys', 'Virtual foreign keys', icons.virtual, { pressed: true })}${button('comments', 'Comments', icons.comments, { disabled: true })}
+<span class="separator"></span>
+${button('zoom-in', 'Zoom In', icons.zoomIn)}${button('zoom-out', 'Zoom Out', icons.zoomOut)}${button('actual-size', 'Actual Size', '<span aria-hidden="true">1:1</span>', { pressed: false })}${button('fit-content', 'Fit Content', icons.fit)}
+<span class="separator"></span>
+${button('apply-layout', 'Apply Current Layout', icons.layout)}${button('auto-route', 'Auto Route Edges', icons.route, { disabled: true })}
+<span class="separator"></span>
+${button('copy-diagram', 'Copy Diagram to Clipboard', icons.copy, { disabled: true })}${button('copy-selection', 'Copy Selection to Clipboard', icons.copySelection, { disabled: true })}<button id="export" type="button" title="Export Diagram" aria-label="Export Diagram" aria-haspopup="menu" aria-expanded="false">${icons.export}</button>
+<span class="separator"></span>
+${button('refresh', 'Refresh Data Model', icons.refresh)}${button('diagram-settings', 'Open Diagrams Settings', icons.settings, { disabled: true })}${button('help', 'Help', icons.help, { disabled: true })}
+</div>
+<div id="export-menu" role="menu" aria-label="Export Diagram" hidden>
+<button type="button" role="menuitem" aria-disabled="true" tabindex="-1"><span class="label">Open in Web Editor</span><span aria-hidden="true">›</span></button>
+<button type="button" role="menuitem" aria-disabled="true" tabindex="-1"><span class="label">Copy to Clipboard</span><span aria-hidden="true">›</span></button>
+<button type="button" role="menuitem" aria-disabled="true" tabindex="-1"><span class="label">Export to File</span><span aria-hidden="true">›</span></button>
+<button id="export-image" type="button" role="menuitem" tabindex="-1"><span class="label">Export to Image…</span></button>
+<button type="button" role="menuitem" aria-disabled="true" tabindex="-1"><span class="label">Print…</span></button>
+</div>
+<div id="viewport" tabindex="0" aria-label="Diagram canvas"><canvas id="diagram" aria-hidden="true"></canvas><p id="notice" hidden></p></div>
+<p id="status" class="visually-hidden" role="status" aria-live="polite"></p>
+<script nonce="${nonce}">const card = ${JSON.stringify(card)}, maxPosition = ${maxPosition};
+const nodeSize = ${nodeSize.toString()};
+(${diagramClient.toString()})({ card, maxPosition, nodeSize });</script></html>`;
 }
 
 module.exports = { diagramHtml };

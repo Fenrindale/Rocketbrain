@@ -5,10 +5,11 @@ const { createHash } = require('node:crypto');
 const maxNodes = 64;
 const maxEdges = 256;
 const maxColumns = 1400;
-const maxPosition = 3650;
+const maxPosition = 20000;
 const maxLayoutBytes = 64 * 1024;
 const maxLogical = 32;
-const card = Object.freeze({ width: 224, height: 156, gap: 53, margin: 28, top: 64 });
+// Sizes on the 1:1 scale. A node is a header with the name, then its columns in rows (see nodeSize).
+const card = Object.freeze({ gap: 48, margin: 28, top: 28, header: 30, row: 22, split: 5, minWidth: 110, maxWidth: 420 });
 const layoutFormat = 'RocketbrainSchemaDiagramLayout';
 const digest = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const compare = (a, b) => a < b ? -1 : a > b ? 1 : 0;
@@ -140,6 +141,22 @@ function buildDiagram(catalog, { focus, logical = [] } = {}) {
     accountLimited: true, capturedAt: catalog.loadedAt || null };
 }
 
+/**
+ * The size of a node on the 1:1 scale, as the diagram editor draws it. DataGrip 2026.3 draws a header with the table name, then
+ * the columns that are not in the primary key, a line, and the key columns (observed 2026-12-20). `shown` says which of the two
+ * groups the toolbar shows. The widths come from the number of characters, so the layout and the page agree; a longer text is cut.
+ * The page gets this function as text, so it uses only `card` and its arguments.
+ */
+function nodeSize(node, shown = { keys: true, columns: true }) {
+  const plain = shown.columns ? node.columns.filter(column => !column.primaryKey) : [];
+  const keyed = shown.keys ? node.columns.filter(column => column.primaryKey) : [];
+  const chars = (value, size) => Math.ceil([...String(value)].length * size);
+  const widest = Math.max(44 + chars(node.name, 8), ...[...plain, ...keyed].map(column => 50 + chars(column.name, 7.2) + chars(column.type, 6.6)));
+  const rows = plain.length + keyed.length;
+  return { width: Math.max(card.minWidth, Math.min(card.maxWidth, widest)),
+    height: card.header + (rows ? 6 + rows * card.row + (plain.length && keyed.length ? card.split : 0) : 0) };
+}
+
 function makeLayout(diagram, positions) {
   return { format: layoutFormat, version: 1, diagram: diagram.identity, positions };
 }
@@ -163,10 +180,18 @@ function defaultLayout(diagram) {
       }
     }
   }
+  // A grid, each of its columns as wide as its widest node and each row as high as its highest one.
   const columns = Math.max(1, Math.ceil(Math.sqrt(order.length * 1.25)));
+  const sizes = new Map(diagram.nodes.map(node => [node.name, nodeSize(node)])), widths = [], heights = [];
+  order.forEach((name, index) => {
+    const column = index % columns, row = Math.floor(index / columns), size = sizes.get(name);
+    widths[column] = Math.max(widths[column] || 0, size.width);
+    heights[row] = Math.max(heights[row] || 0, size.height);
+  });
+  const starts = (lengths, first) => lengths.reduce((all, length) => [...all, all[all.length - 1] + length + card.gap], [first]);
+  const lefts = starts(widths, card.margin), tops = starts(heights, card.top);
   const placements = new Map(order.map((name, index) => [name, {
-    name, x: card.margin + index % columns * (card.width + card.gap),
-    y: card.top + Math.floor(index / columns) * (card.height + card.gap)
+    name, x: lefts[index % columns], y: tops[Math.floor(index / columns)]
   }]));
   return makeLayout(diagram, diagram.nodes.map(node => placements.get(node.name)));
 }
@@ -220,5 +245,5 @@ function linkedCatalog(metadata, links) {
 
 const logicalKey = 'rocketbrain.schemaDiagram.logical.v1';
 
-module.exports = { tableInventory, buildDiagram, linkedCatalog, defaultLayout, normalizeLayout, parseLayout, card, logicalKey,
+module.exports = { tableInventory, buildDiagram, linkedCatalog, defaultLayout, normalizeLayout, parseLayout, card, nodeSize, logicalKey,
   maxPosition, maxLayoutBytes, maxLogical, digest, exact, label, scopeKey, logicalRelation, logicalEdges };
