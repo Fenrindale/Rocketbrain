@@ -44,4 +44,14 @@ DataGrip 2026.3의 격리 프로젝트 grid-observe에서 2026-12-20에 보았�
 
 ## 설치본 결과
 
-설치본 확인 전.
+Windows 설치본 0.415.0(커밋 516e7e62)을 프로필 s160으로 띄워 DataGrip 모드에서 확인했다.
+
+- 시험 폴더는 qa-0403/dg(DataGrip 모드)다. cte.sql에는 spare.sqlite가, 방언이 MySQL인 notes.sql에는 local.sqlite가 붙어 있었다. 데이터 소스는 local.sqlite와 spare.sqlite 둘이다.
+- cte.sql 위에 쿼리 콘솔과 같은 도구 모음이 섰다. 왼쪽부터 Execute, Explain Plan, 구분선, 기록, 매개 변수, 실행 설정, 구분선, In-Editor Results, 구분선, Tx: Auto ▾, Cancel, 구분선, Playground(꺼짐), AI 단추, 오른쪽 끝에 "<schema>"와 "spare.sqlite"였다. 아직 연결하지 않아 스키마 단추는 "<schema>"였다. 원본에서는 연결된 데이터 소스에서 "main"을 보았고, 연결 전 모습은 보지 못했다.
+- 편집기가 좁을 때(양옆 도구 창이 열려 있을 때) 도구 모음은 접히지 않고 오른쪽 단추 이름이 말줄임표로 줄었다. 문서에 적은 대로 원본은 접힘 단추를 쓴다.
+- spare.sqlite 단추는 "Data Sources" 목록을 열었다. "✕ Detach Data Source"(골라져 있음, 폭 160이라 이름이 잘림), local.sqlite, 구분선, "All ›" 순이었다. 같은 방언(SQLite)의 다른 데이터 소스가 윗줄에 왔다.
+- All에 마우스를 올리자 local.sqlite와 spare.sqlite가 든 하위 목록이 열렸는데, 단추가 창 오른쪽 끝에 있어 하위 목록이 창 안으로 밀려 All 줄을 덮었다. 0.416.0에서 고친다.
+- notes.sql의 목록은 Detach Data Source, 구분선, All이었다. MySQL에 맞는 데이터 소스가 없어서다.
+- cte.sql 목록에서 Detach Data Source를 고르자 탭이 "cte.sql"이 되고, 도구 모음이 데이터 소스 없는 파일의 것(Generic SQL ▾, <data source> ▾)으로 바뀌고 방언 안내 줄이 다시 섰다. 더 묻지 않았다. cte.sql은 0.416.0 확인을 위해 뗀 채로 둔다.
+- 주 메뉴 세기는 IntelliJ IDEA 422/104, DataGrip 255/64로 합계 673이다. 0.414.0보다 8줄 적은데, 모두 Window ▸ Active Tool Window 줄이다. 세기를 돌릴 때 활성 도구 창이 없었다(앞서 모든 도구 창을 숨겼다). 원본에서 켜져 있고 우리 것이 꺼진 줄은 IntelliJ IDEA 38개, DataGrip 27개로 그대로다.
+- 주 메뉴의 켜진 행은 Java 422개(꺼짐 104), Database 255개(꺼짐 64)다. 두 모드를 합친 켜진 행은 673개로, 원본 메뉴 행 841개의 80.0%다.
