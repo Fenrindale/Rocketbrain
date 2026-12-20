@@ -27,4 +27,12 @@ DataGrip 모드 다이어그램에서 선 옆의 열 이름이 다른 선이나 
 
 ## 설치본 결과
 
-설치본 확인 전.
+Windows 설치본 0.437.0(커밋 c83c5a35)을 프로필 s160으로 띄워 DataGrip 모드에서 spare.sqlite 다이어그램의 선 이름 자리와, 0.436.0 설치본에서 고친 상태 표시줄 Branches 팝업을 확인했다.
+
+- DataGrip 모드(qa-0403/dg): Database Explorer에서 spare.sqlite ▸ main의 오른쪽 클릭 메뉴 Diagrams ▸ Show Diagram…을 누르자 "main" 탭이 열렸다. crate, crate_stamp, shelf가 한 줄에, stamp가 그 아래에 놓였다.
+- crate에서 shelf로 가는 선의 "shelf_id:id"는 shelf 가까이 수평 부분 위에 있었고, crate_stamp에서 stamp로 내려가는 선과 떨어져 있었다. 0.432.0 설치본에서는 그 선이 이 글자를 가로질렀다.
+- "sa, sb:a, b"는 제 선의 내려가는 부분 오른쪽, crate에서 shelf로 가는 선 아래에 걸리지 않고 있었다. "crate_id:id"는 crate와 crate_stamp 사이 제 선 위에 있었고, 제 선의 꺾인 끝이 글자 끝에 닿았다. 제 선과 겹치는 것은 보지 않는다고 문서에 적은 대로다.
+- 0.436.0 설치본에서 고친 것: DataGrip 모드(qa-0364/work, 브랜치 side)에서 Git Branch 위젯을 켜고 누르자 Branches 팝업이 1017,465에 375×377로 떴다. Local 묶음을 펼치자 높이가 449가 되며 위쪽이 393으로 올라가, 아래 끝이 창 높이 850 안의 842에 그대로 있었다. Escape로 닫았고 위젯은 다시 껐다.
+- 앱을 띄운 직후 처음 누른 위젯은 팝업이 1.2초 뒤에도 뜨지 않았다가 조금 뒤에 떴다. 그 뒤로는 0.5초 안에 떴다.
+- 주 메뉴 세기는 IntelliJ IDEA 425/102, DataGrip 256/64다(합계 677, 0.436.0과 같다). 원본에서 켜져 있고 우리 것이 꺼진 줄은 IntelliJ IDEA 36개, DataGrip 27개다.
+- 주 메뉴의 켜진 행은 Java 425개(꺼짐 102), Database 256개(꺼짐 64)다. 두 모드를 합친 켜진 행은 677개로, 원본 메뉴 행 841개의 80.5%다.
