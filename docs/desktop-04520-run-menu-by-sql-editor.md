@@ -58,4 +58,17 @@ DataGrip 2026.3의 격리 프로젝트 grid-observe에서 2026-12-21에 보았�
 
 ## 설치본 결과
 
-설치본 확인 전.
+0.452.0 설치본을 받아 설치하고 눌러 봤다(2026-12-21, 2026-12-22).
+
+- Run 메뉴(DataGrip 모드, qa-0403/dg): SQLite 콘솔에서는 Execute, Execute to File, Explain Plan, Edit Configurations…, Compare Schema Structure(꺼짐), Compare Data, Full-Text Search…, Import Data from File(s)…가 나왔다. 데이터 소스가 없는 cte.sql에서는 Execute, Run 'cte.sql', Edit Configurations…, Compare Schema Structure(꺼짐), Compare Data만 나왔다. 데이터 소스가 붙은 notes.sql에는 콘솔의 행에 Run 'notes.sql'이 더 있었다.
+- 편집기의 오른쪽 클릭 메뉴는 캐럿이 문장 위에 있으면 Execute to File을 보이고, `;` 뒤에서는 숨겼다.
+- Import Data from File(s)…를 누르면 "Select Path" 파일 창이 떴고, 표본 CSV를 고르자 `main [local.sqlite]`로 가져오는 창이 열렸다. 가져오기는 취소했다.
+- SQLite 콘솔에서 캐럿을 lamp에서 room으로 옮기자 Documentation 도구 창이 `* lamp`에서 `* room`으로 따라왔다. Java 모드의 Calc.java에서도 `* add`가 `* twice`로 따라왔다.
+- 두 모드에서 Keep This Documentation 뒤에 캐럿을 옮겨도 새 탭이 열리지 않았고, Ctrl+Q를 두 번 누르면 새 `*` 탭이 열렸다. Alt+Left, Alt+Right, Alt+Down의 탭 목록, Ctrl+Shift+F4가 도구 창의 탭에 들었다. 편집기에서 누른 Ctrl+Shift+F4는 마지막 탭을 닫고 도구 창을 숨겼다.
+- 원본과 다른 점: 메인 메뉴의 Run ▸ Execute to File은 캐럿을 `;` 뒤로 옮겨도 남아 있다. 0.453.0에서 고친다.
+- 원본과 다른 점: 0.449.0 이전에 저장한 배치를 쓰는 프로필에서 Java 모드의 Documentation이 도구 창 밖으로 빠져 아래쪽에 열린다. Options 버튼과 오른쪽 막대의 버튼도 없다. Move to로 오른쪽에 옮긴 뒤에 위의 Java 모드 확인을 했다. 0.453.0에서 고친다.
+- 원본과 다른 점: 두 번째 Ctrl+Q 뒤에 포커스가 도구 창으로 간다. 원본은 편집기에 남는다. 아래쪽 도구 창의 Move to 메뉴는 창 밖으로 내려가고, Alt+Down의 목록은 늘 첫 탭에서 시작한다. 모두 0.453.0에서 고친다.
+- 원본과 다른 점: 데이터 소스가 붙은 SQL 파일에서 Explain Plan과 Run '파일'이 꺼져 있다. 원본에서는 켜져 있다. 다음 버전들에서 다룬다.
+- Java 모드 도구 창의 글은 여전히 서식 기호가 그대로 나온다. 0.454.0에서 다룬다.
+- 켜진 메뉴 행은 0.451.0보다 3개 적다. 메뉴를 셀 때 앞에 둔 Query.sql은 데이터 소스가 없는 파일이라 Execute to File과 Full-Text Search…가 원본처럼 빠졌다. Close Active Tab은 시작한 뒤 도구 창을 한 번도 쓰지 않은 상태에서 세어서 꺼져 있었고, 도구 창을 쓴 뒤에는 켜진다.
+- 주 메뉴의 켜진 행은 Java 425개(꺼짐 102), Database 254개(꺼짐 63)다. 두 모드를 합친 켜진 행은 675개로, 원본 메뉴 행 841개의 80.3%다.
