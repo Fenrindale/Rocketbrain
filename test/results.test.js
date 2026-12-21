@@ -1690,12 +1690,13 @@ test('actual result Webview renders database values as text and routes history/c
         ['Adjust Font Size…', false, null], ['Back', true, null], ['Forward', true, null]]);
     // A press on a mark asks the extension and leaves the menu open; its answer turns the mark and sets the size of the popup.
     await moreMenu.getByRole('menuitemcheckbox', { name: 'Show on Mouse Move' }).click();
-    assert.deepEqual((await sent('documentationOption')).map(message => message.name), ['onHover']);
+    assert.deepEqual((await sent('documentationOption')).map(message => [message.name, Number.isFinite(message.x), Number.isFinite(message.y)]), [['onHover', true, true]]);
     assert.equal(await moreMenu.count(), 1);
+    assert.equal(await moreMenu.locator('[data-option="onHover"]').getAttribute('aria-checked'), 'false', 'the mark turns at the press');
     const answer = documentation => page.evaluate(documentation => window.postMessage({ type: 'documentationOptions', documentation }, '*'), documentation);
     await answer({ popupFirst: true, onHover: false, fontSize: 18 });
-    await page.waitForFunction(() => document.querySelector('[data-option="onHover"]')?.getAttribute('aria-checked') === 'false');
-    assert.equal(await valueDoc.evaluate(element => getComputedStyle(element).fontSize), '18px');
+    await page.waitForFunction(() => getComputedStyle(document.querySelector('.result-value-doc')).fontSize === '18px');
+    assert.equal(await moreMenu.locator('[data-option="onHover"]').getAttribute('aria-checked'), 'false');
     await answer({ popupFirst: true, onHover: true, fontSize: 13 });
     await page.waitForFunction(() => document.querySelector('[data-option="onHover"]')?.getAttribute('aria-checked') === 'true');
     await keyboard.press('Escape');

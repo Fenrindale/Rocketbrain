@@ -98,6 +98,23 @@ test('Adjust Font Size… opens a slider of seven steps at the mouse, applies ea
   await page.mouse.click(300, 600); assert.equal(await popup.count(), 0); assert.deepEqual(errors, []);
 });
 
+test('a step of the font size and a mark count before the settings are written, and a page tells where it was pressed', options, async t => {
+  const { page, errors, taken, values } = await open(t, { mode: 'database' });
+  await page.evaluate(() => {
+    const root = document.querySelector('.monaco-workbench'), frame = document.createElement('iframe'); frame.style.cssText = 'position:absolute;left:300px;top:200px;width:600px;height:400px;border:0'; root.append(frame); frame.focus();
+  });
+  await page.mouse.move(20, 20); await page.evaluate(() => run('rocketbrain.sql.documentationFontSize', { x: 100, y: 50 }));
+  const box = await page.locator('.rb-doc-size').boundingBox(); assert.ok(Math.abs(box.x + box.width / 2 - 400) <= 1 && Math.abs(box.y + box.height / 2 - 250) <= 1, JSON.stringify(box));
+  await taken(); await page.keyboard.press('ArrowRight');
+  assert.deepEqual(await taken(), [['rocketbrain.sql.documentationSize', 14]], 'the page hears of the step at once');
+  await page.keyboard.press('Escape');
+  // Nothing has the focus in a page: the window opens at the mouse.
+  await page.evaluate(() => document.activeElement.blur()); await page.mouse.move(1000, 700); await page.evaluate(() => run('rocketbrain.sql.documentationFontSize', { x: 100, y: 50 }));
+  const other = await page.locator('.rb-doc-size').boundingBox(); assert.ok(Math.abs(other.x + other.width / 2 - 1000) <= 1); await page.keyboard.press('Escape');
+  assert.deepEqual(await page.evaluate(() => { run('rocketbrain.sql.documentationPopupFirst'); return keys['rocketbrain.sql.documentationPopupFirst']; }), false, 'the mark turns at the press');
+  assert.deepEqual(await values(['rocketbrain.java.documentationPopupFirst']), [true]); assert.deepEqual(errors, []);
+});
+
 test('the list of tabs opens on the chosen tab, and the arrows go on from there', options, async t => {
   const { page, errors } = await open(t), focus = () => page.evaluate(() => document.activeElement.textContent);
   await page.evaluate(() => { doc.showRecordedMenu(document.querySelector('.monaco-workbench'), { x: 40, y: 40 }, 'Tabs', [['lamp', false], ['room', true], ['id', false]].map(([title, shown]) => ({ title, checked: shown, start: shown, run() {} }))); });
@@ -124,7 +141,7 @@ test('in Database Explorer the second Ctrl+Q moves the focus into the popup and 
   await press(); assert.equal(await popup.count(), 1); assert.equal(await focus(), 'monaco-list'); assert.deepEqual((await taken())[0], ['rocketbrain.sql.documentationKey', { tree: true }]);
   await press(); assert.equal(await popup.count(), 1); assert.equal(await focus(), 'rb-source-doc');
   await page.keyboard.press('Control+q'); assert.equal(await popup.count(), 0); assert.equal(await focus(), 'monaco-list', 'the focus goes back to the tree');
-  assert.deepEqual(await taken(), [['rocketbrain.sql.documentationPage', { key: 'second.sqlite', label: 'second.sqlite', text: 'Dialect: SQLite' }]]);
+  assert.deepEqual(await taken(), [['rocketbrain.sql.documentationPage', { key: 'second.sqlite', label: 'second.sqlite', text: 'Dialect: SQLite', found: { title: 'second.sqlite', rows: [['Dialect', 'SQLite']], contents: [] } }]]);
   // The More menu has the choices as they are now; a check mark keeps the menu open.
   await press(); await popup.getByRole('button', { name: 'More' }).click();
   const rows = () => page.evaluate(() => menu.filter(row => row !== '-').map(row => [row.title, row.checked, row.stay === true, !!row.run]));

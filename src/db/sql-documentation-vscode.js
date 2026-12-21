@@ -2,7 +2,8 @@
 
 const { randomBytes } = require('node:crypto');
 const { createDatabaseExplorerActions } = require('./database-explorer-actions-vscode');
-const { createDocumentationTabs, TAB_STYLE, TAB_SCRIPT, sizeStyle } = require('../documentation-tabs');
+const { createDocumentationTabs, documentationSize, TAB_STYLE, TAB_SCRIPT, sizeStyle } = require('../documentation-tabs');
+const { sourceHtml, PAGE_STYLE } = require('../documentation-html');
 
 const VIEW_ID = 'rocketbrain.db.documentation';
 const COMMANDS = Object.freeze({
@@ -24,6 +25,7 @@ const COMMANDS = Object.freeze({
   page: 'rocketbrain.sql.documentationPage',
   key: 'rocketbrain.sql.documentationKey',
   hover: 'rocketbrain.sql.documentationHover',
+  size: 'rocketbrain.sql.documentationSize',
 });
 
 // The cells a data grid's value popup showed: one value, or a table in its regular and transposed forms
@@ -47,7 +49,7 @@ const FOLLOW_DELAY = 400;
 const escapeHtml = value => String(value).replace(/[&<>"']/gu, character =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]);
 
-function registerSqlDocumentation(vscode, sqlAnalysis, { database, dbConnections, schemaCatalog } = {}) {
+function registerSqlDocumentation(vscode, sqlAnalysis, { database, dbConnections, schemaCatalog, sized } = {}) {
   let view, viewMessages, closed = false, generation = 0, asked = 0, waiting, rowWaiting;
   const disposables = [];
   const tabs = createDocumentationTabs(vscode, { keys: 'rocketbrain.sql.documentation', render: () => render(), hasView: () => Boolean(view) });
@@ -77,7 +79,7 @@ function registerSqlDocumentation(vscode, sqlAnalysis, { database, dbConnections
     const page = currentPage();
     const nonce = randomBytes(16).toString('base64');
     view.webview.options = { enableScripts: true, enableCommandUris: false, localResourceRoots: [] };
-    view.webview.html = `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'nonce-${nonce}'; script-src 'nonce-${nonce}'"><style nonce="${nonce}">body{margin:0;background:var(--vscode-editor-background);color:var(--vscode-editor-foreground);font-family:var(--vscode-font-family);font-size:var(--vscode-font-size)}${TAB_STYLE}main{padding:14px}pre{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.5;font-family:var(--vscode-editor-font-family);font-size:var(--vscode-editor-font-size)}.muted{color:var(--vscode-descriptionForeground)}a{color:var(--vscode-textLink-foreground);text-decoration:none}table{border-collapse:collapse;font-family:var(--vscode-editor-font-family);font-size:var(--vscode-editor-font-size);background:var(--vscode-textCodeBlock-background)}th,td{padding:3px 14px;text-align:left;white-space:nowrap}th{font-weight:600}.grid-value{padding:8px 14px;background:var(--vscode-textCodeBlock-background)}${sizeStyle(setting('documentationFontSize', 13))}</style></head><body>${tabs.header()}<main>${page ? `${page.view ? gridViewHtml(page.view) : `<pre>${escapeHtml(page.text)}</pre>`}` : '<p class="muted">Place the caret on a SQL symbol and press Ctrl+Q twice.</p>'}</main><script nonce="${nonce}">const vscode=acquireVsCodeApi();document.addEventListener('click',event=>{const link=event.target.closest('[data-grid-mode]');if(!link)return;event.preventDefault();for(const form of document.querySelectorAll('[data-grid-form]'))form.hidden=!form.hidden;link.textContent=document.querySelector('[data-grid-form="transposed"]').hidden?'Transposed mode':'Regular mode';});${TAB_SCRIPT}document.addEventListener('keydown',event=>{if(event.key==='F4'){event.preventDefault();vscode.postMessage({action:'source'});}});</script></body></html>`;
+    view.webview.html = `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'nonce-${nonce}'; script-src 'nonce-${nonce}'"><style nonce="${nonce}">body{margin:0;background:var(--vscode-editor-background);color:var(--vscode-editor-foreground);font-family:var(--vscode-font-family);font-size:var(--vscode-font-size)}${PAGE_STYLE}${TAB_STYLE}main{padding:14px}pre{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.5;font-family:var(--vscode-editor-font-family);font-size:var(--vscode-editor-font-size)}.muted{color:var(--vscode-descriptionForeground)}a{color:var(--vscode-textLink-foreground);text-decoration:none}table{border-collapse:collapse;font-family:var(--vscode-editor-font-family);font-size:var(--vscode-editor-font-size);background:var(--vscode-textCodeBlock-background)}th,td{padding:3px 14px;text-align:left;white-space:nowrap}th{font-weight:600}.grid-value{padding:8px 14px;background:var(--vscode-textCodeBlock-background)}${sizeStyle(setting('documentationFontSize', 13))}</style></head><body>${tabs.header()}<main${page?.html ? ' class="page"' : ''}>${page ? page.html ?? `${page.view ? gridViewHtml(page.view) : `<pre>${escapeHtml(page.text)}</pre>`}` : '<p class="muted">Place the caret on a SQL symbol and press Ctrl+Q twice.</p>'}</main><script nonce="${nonce}">const vscode=acquireVsCodeApi();document.addEventListener('click',event=>{const link=event.target.closest('[data-grid-mode]');if(!link)return;event.preventDefault();for(const form of document.querySelectorAll('[data-grid-form]'))form.hidden=!form.hidden;link.textContent=document.querySelector('[data-grid-form="transposed"]').hidden?'Transposed mode':'Regular mode';});${TAB_SCRIPT}document.addEventListener('keydown',event=>{if(event.key==='F4'){event.preventDefault();vscode.postMessage({action:'source'});}});</script></body></html>`;
   }
 
   function gridViewHtml(view) {
@@ -125,7 +127,7 @@ function registerSqlDocumentation(vscode, sqlAnalysis, { database, dbConnections
 
   // SQLite consoles and files have no analysis here. Their page comes from the reader of their Quick Documentation popup
   // (docs/desktop-04430-editor-documentation.md), under the key the popup opens it with.
-  const madePage = found => ({ id: ++generation, key: `made:${found.title}`, label: String(found.title ?? '').slice(0, 80), text: sourceDocumentationText(found).slice(0, 24000) });
+  const madePage = found => ({ id: ++generation, key: `made:${found.title}`, label: String(found.title ?? '').slice(0, 80), text: sourceDocumentationText(found).slice(0, 24000), html: sourceHtml(found) });
   async function sourcePage(editor = vscode.window.activeTextEditor, place) {
     const document = editor?.document, position = place ?? editor?.selection?.active, request = ++asked;
     if (closed || !vscode.workspace.isTrusted || !document || document.isClosed || document.languageId !== 'sql' || !position) return;
@@ -187,9 +189,14 @@ function registerSqlDocumentation(vscode, sqlAnalysis, { database, dbConnections
   }
 
   // A page the window made, such as Quick Documentation of a data source (docs/desktop-04380-data-source-documentation.md).
-  async function openMadePage({ key, label, text } = {}) {
+  async function openMadePage({ key, label, text, found } = {}) {
     if (closed || !vscode.workspace.isTrusted || typeof text !== 'string') return false;
-    return openPage({ id: ++generation, key: `made:${key}`, label: String(label ?? '').slice(0, 80), text: text.slice(0, 24000) });
+    return openPage({ id: ++generation, key: `made:${key}`, label: String(label ?? '').slice(0, 80), text: text.slice(0, 24000), html: sourceHtml(found) });
+  }
+  // Adjust Font Size… reaches the page before the setting is written.
+  function size(value) {
+    void view?.webview.postMessage?.({ fontSize: documentationSize(value) });
+    sized?.(documentationSize(value));
   }
 
   async function openGrid(cell) {
@@ -270,7 +277,7 @@ function registerSqlDocumentation(vscode, sqlAnalysis, { database, dbConnections
   }));
   for (const [name, command] of Object.entries(COMMANDS)) {
     const handler = { open, back: tabs.back, forward: tabs.forward, pin: tabs.keep, follow, source, closeAll: tabs.closeAll, closeTab: tabs.closeTab,
-      closeOthers: tabs.closeOthers, nextTab: tabs.nextTab, previousTab: tabs.previousTab, tabList: tabs.tabList, showTab: tabs.showTab, explorer: openExplorer, grid: openGrid, page: openMadePage, key, hover }[name];
+      closeOthers: tabs.closeOthers, nextTab: tabs.nextTab, previousTab: tabs.previousTab, tabList: tabs.tabList, showTab: tabs.showTab, explorer: openExplorer, grid: openGrid, page: openMadePage, key, hover, size }[name];
     disposables.push(vscode.commands.registerCommand(command, async (...args) => {
       try { return await handler(...args); }
       catch (error) { await vscode.window.showErrorMessage?.('Documentation: ' + (error.message || String(error))); return false; }
@@ -283,7 +290,7 @@ function registerSqlDocumentation(vscode, sqlAnalysis, { database, dbConnections
   const rows = database?.onDidChangeDatabaseTreeSelection?.(followRow);
   if (rows) disposables.push(rows);
   if (vscode.workspace.onDidChangeConfiguration) disposables.push(vscode.workspace.onDidChangeConfiguration(event => {
-    if (event.affectsConfiguration('rocketbrain.database.documentationFontSize')) render();
+    if (event.affectsConfiguration('rocketbrain.database.documentationFontSize')) size(setting('documentationFontSize', 13));
   }));
   tabs.setFollows(setting('documentationAutoUpdate', true) !== false);
   return { open, openExplorer, openGrid, back: tabs.back, forward: tabs.forward, pin: tabs.keep, follow, source, closeAll: tabs.closeAll,

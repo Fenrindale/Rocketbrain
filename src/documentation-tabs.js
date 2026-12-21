@@ -8,14 +8,17 @@
 const escapeHtml = value => String(value).replace(/[&<>"']/gu, character =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]);
 
-// The style and the script of the tab row. A click chooses or closes a tab; the context menu of a tab asks for its menu.
+// The style and the script of the tab row. A click chooses or closes a tab; the context menu of a tab asks for its menu. Escape goes back
+// to the editor, and the size of Adjust Font Size… comes as a message.
 const TAB_STYLE = 'header{display:flex;gap:2px;align-items:center;flex-wrap:wrap;padding:4px 7px;border-bottom:1px solid var(--vscode-panel-border)}' +
   'header button{background:transparent;color:var(--vscode-foreground);border:0;border-radius:3px;padding:4px 7px;cursor:pointer;font-family:inherit;font-size:inherit}' +
   'header button[aria-selected="true"]{background:var(--vscode-toolbar-activeBackground,var(--vscode-button-secondaryBackground))}';
 const TAB_SCRIPT = "document.addEventListener('contextmenu',event=>{const tab=event.target.closest('[role=\"tab\"]');if(!tab)return;" +
   "event.preventDefault();vscode.postMessage({action:'tab-menu',id:Number(tab.dataset.id),x:event.clientX,y:event.clientY});});" +
   "document.addEventListener('click',event=>{const button=event.target.closest('header button[data-action]');" +
-  'if(button)vscode.postMessage({action:button.dataset.action,id:Number(button.dataset.id)});});';
+  'if(button)vscode.postMessage({action:button.dataset.action,id:Number(button.dataset.id)});});' +
+  "document.addEventListener('keydown',event=>{if(event.key==='Escape')vscode.postMessage({action:'leave'});});" +
+  "window.addEventListener('message',event=>{if(Number.isFinite(event.data?.fontSize))document.documentElement.style.setProperty('--doc-size',event.data.fontSize+'px');});";
 
 const HISTORY_LIMIT = 32, KEPT_LIMIT = 8;
 
@@ -104,7 +107,8 @@ function createDocumentationTabs(vscode, { keys, render, hasView }) {
   }
   // The messages of the tab row; false for a message that is not about the tabs.
   function handle(message) {
-    if (message.action === 'select-current') choose(undefined);
+    if (message.action === 'leave') void Promise.resolve(vscode.commands.executeCommand('workbench.action.focusActiveEditorGroup')).catch(() => {});
+    else if (message.action === 'select-current') choose(undefined);
     else if (message.action === 'select-pin' && Number.isSafeInteger(message.id)) choose(message.id);
     else if (message.action === 'close-pin' && Number.isSafeInteger(message.id)) closeKept(message.id);
     else if (message.action === 'tab-menu') void Promise.resolve(openTabMenu(message)).catch(() => {});
@@ -133,6 +137,6 @@ function createDocumentationTabs(vscode, { keys, render, hasView }) {
 // The sizes of Adjust Font Size…, and the style that gives the page the chosen one.
 const DOCUMENTATION_SIZES = [10, 12, 13, 14, 16, 18, 24];
 const documentationSize = value => DOCUMENTATION_SIZES.includes(value) ? value : 13;
-const sizeStyle = value => `main,main pre,main code,main table{font-size:${documentationSize(value)}px}`;
+const sizeStyle = value => `:root{--doc-size:${documentationSize(value)}px}main,main pre,main code,main table{font-size:var(--doc-size)}`;
 
 module.exports = { createDocumentationTabs, TAB_STYLE, TAB_SCRIPT, escapeHtml, DOCUMENTATION_SIZES, documentationSize, sizeStyle };

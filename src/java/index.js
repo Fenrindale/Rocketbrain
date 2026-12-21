@@ -1427,7 +1427,7 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
     }
   });
   subscriptions.push(semanticSelection);
-  api.codeInformation=require('./code-information-vscode').registerCodeInformation(vscode,{java:api,
+  api.codeInformation=require('./code-information-vscode').registerCodeInformation(vscode,{java:api,desktop,request:refactoringRequest,
     readJava:async (document,position,{method},cancellation)=>{
       await api.start();
       const server=client;

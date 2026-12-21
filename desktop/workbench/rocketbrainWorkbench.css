@@ -10897,6 +10897,42 @@ body > iframe.rb-print-frame { position: fixed; left: 0; top: 0; width: 1px; hei
 	background: transparent; color: inherit; cursor: pointer;
 }
 .monaco-workbench.rb-workbench .rb-source-doc-more:hover { background: var(--vscode-toolbar-hoverBackground); }
+/* Quick Documentation of a Java name below the caret (docs/desktop-04540-java-documentation-page.md): 314 to 528 pixels wide, as in the
+   original, with the module or the library beside the More button. */
+.monaco-workbench.rb-workbench .rb-java-doc { min-width: 314px; max-width: min(528px, calc(100vw - 16px)); padding: 14px 6px 12px 20px; line-height: 1.6923; }
+.monaco-workbench.rb-workbench .rb-java-doc > .rb-source-doc-body { padding-right: 24px; min-height: 26px; }
+.monaco-workbench.rb-workbench .rb-java-doc > .rb-source-doc-more { bottom: 11px; }
+.monaco-workbench.rb-workbench .rb-java-doc :is(pre, code) { font-family: var(--monaco-monospace-font); font-size: 1em; }
+.monaco-workbench.rb-workbench .rb-java-doc :is(a, a:hover, a:active) { color: var(--vscode-textLink-foreground); text-decoration: none; cursor: pointer; }
+.monaco-workbench.rb-workbench .rb-java-doc a:hover { text-decoration: underline; }
+.monaco-workbench.rb-workbench .rb-java-doc a:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: 1px; border-radius: 2px; }
+.monaco-workbench.rb-workbench .rb-java-doc-icon.codicon { margin-right: 6px; font-size: 14px; vertical-align: -2px; color: var(--vscode-icon-foreground); }
+.monaco-workbench.rb-workbench .rb-java-doc-definition { margin: 6px 0 0; line-height: 1.3846; white-space: pre-wrap; overflow-wrap: anywhere; }
+.monaco-workbench.rb-workbench .rb-java-doc-definition:first-child { margin-top: 0; }
+.monaco-workbench.rb-workbench .rb-java-doc-rule { height: 0; margin: 10px 0 12px; border: 0; border-top: 1px solid var(--vscode-editorHoverWidget-border, var(--rb-border)); }
+.monaco-workbench.rb-workbench .rb-java-doc :is(.rb-java-doc-content, .rb-java-doc-sections) p { margin: 0 0 11px; }
+.monaco-workbench.rb-workbench .rb-java-doc-sections p { margin-bottom: 4px; }
+.monaco-workbench.rb-workbench .rb-java-doc :is(ul, ol) { margin: 8px 0; padding-left: 24px; }
+.monaco-workbench.rb-workbench .rb-java-doc blockquote { margin: 10px 0 10px 20px; padding: 0; border: 0; }
+.monaco-workbench.rb-workbench .rb-java-doc :is(h1, h2, h3, h4, h5, h6) { margin: 10px 0 4px; font-size: 1.1538em; font-weight: 600; }
+.monaco-workbench.rb-workbench .rb-java-doc-content :not(pre) > code, .monaco-workbench.rb-workbench .rb-java-doc-sections code { padding: 1px 5px; border-radius: 4px; background: var(--vscode-textCodeBlock-background, rgba(0, 0, 0, .25)); }
+.monaco-workbench.rb-workbench .rb-java-doc-content pre { margin: 10px 0; overflow-x: auto; }
+.monaco-workbench.rb-workbench .rb-java-doc-block { padding: 8px 12px; border-radius: 6px; line-height: 1.5385; background: var(--vscode-textCodeBlock-background, rgba(0, 0, 0, .25)); }
+.monaco-workbench.rb-workbench .rb-java-doc-sections { border-collapse: collapse; }
+.monaco-workbench.rb-workbench .rb-java-doc-sections > tbody > tr > td { padding: 5px 0; vertical-align: top; }
+.monaco-workbench.rb-workbench .rb-java-doc-sections > tbody > tr > .rb-java-doc-label { padding-right: 6px; white-space: pre; color: var(--vscode-descriptionForeground); }
+.monaco-workbench.rb-workbench .rb-java-doc-place { margin-top: 10px; }
+.monaco-workbench.rb-workbench .rb-java-doc { --rb-doc-keyword: #b6a5e8; --rb-doc-method: #a8c4e8; --rb-doc-field: #a8c4e8; --rb-doc-parameter: #8ec6c0; --rb-doc-note: #d6b58a; --rb-doc-number: #d6b58a; --rb-doc-string: #a8c58d; }
+.monaco-workbench.rb-workbench.vs .rb-java-doc { --rb-doc-keyword: #0033b3; --rb-doc-method: #00627a; --rb-doc-field: #871094; --rb-doc-parameter: #007e8a; --rb-doc-note: #9e880d; --rb-doc-number: #1750eb; --rb-doc-string: #067d17; }
+.monaco-workbench.rb-workbench .rb-java-doc [data-kind="keyword"] { color: var(--rb-doc-keyword); }
+.monaco-workbench.rb-workbench .rb-java-doc [data-kind="method"] { color: var(--rb-doc-method); }
+.monaco-workbench.rb-workbench .rb-java-doc [data-kind="field"] { color: var(--rb-doc-field); }
+.monaco-workbench.rb-workbench .rb-java-doc [data-kind="parameter"] { color: var(--rb-doc-parameter); }
+.monaco-workbench.rb-workbench .rb-java-doc [data-kind="annotation"] { color: var(--rb-doc-note); }
+.monaco-workbench.rb-workbench .rb-java-doc [data-kind="number"] { color: var(--rb-doc-number); }
+.monaco-workbench.rb-workbench .rb-java-doc [data-kind="string"] { color: var(--rb-doc-string); }
+.monaco-workbench.rb-workbench .rb-java-doc [data-kind="comment"] { color: var(--vscode-descriptionForeground); }
+.monaco-workbench.rb-workbench .rb-java-doc a[data-kind="type"] { color: inherit; }
 /* Adjust Font Size… of the documentation, and the documentation part of the editor's popup in that size
    (docs/desktop-04530-documentation-options.md). Code OSS writes its own size on the code of the popup. */
 .monaco-workbench.rb-workbench .monaco-editor .monaco-hover .markdown-hover { font-size: var(--rb-documentation-font-size, 13px); }

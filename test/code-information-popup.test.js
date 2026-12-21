@@ -2,18 +2,19 @@
 
 const assert=require('node:assert/strict');
 const {test}=require('node:test');
-const {registerCodeInformation,COMMANDS,DOCUMENTATION_VIEW,OPEN_DOCUMENTATION_WINDOW,DOCUMENTATION_COMMANDS}=
+const {registerCodeInformation,COMMANDS,DOCUMENTATION_VIEW,OPEN_DOCUMENTATION_WINDOW,DOCUMENTATION_COMMANDS,SHOW_POPUP,FOLLOW_LINK,OPEN_PAGE,SET_SIZE}=
   require('../src/java/code-information-vscode');
 
-function fixture({readJava,autoUpdate,options={}}={}) {
+function fixture({readJava,autoUpdate,options={},more={}}={}) {
   const commands=new Map(),calls=[],messages=[],context=new Map(),settings=[];
+  const posted=[];
   let onChange,onSelection,onMessage,onConfiguration,viewProvider,readCount=0,text='class Item { void call() {} }';
   const point=(line,character)=>({line,character,isEqual(other){return line===other?.line&&character===other?.character;}});
   const position=point(0,19);
   const document={languageId:'java',version:1,isClosed:false,uri:{scheme:'file',toString:()=>'file:///Item.java'},
     getText:()=>text,validatePosition:value=>value,offsetAt:value=>value.character};
   const editor={document,selection:{active:position}};
-  const view={webview:{onDidReceiveMessage:listener=>{onMessage=listener;return {dispose(){}};}},onDidDispose:()=>({dispose(){}})};
+  const view={webview:{postMessage:async message=>{posted.push(message);},onDidReceiveMessage:listener=>{onMessage=listener;return {dispose(){}};}},onDidDispose:()=>({dispose(){}})};
   const vscode={
     Position:class {constructor(line,character){Object.assign(this,point(line,character));}},
     workspace:{isTrusted:true,textDocuments:[document],
@@ -35,8 +36,8 @@ function fixture({readJava,autoUpdate,options={}}={}) {
   };
   const service=registerCodeInformation(vscode,{java:{},
     readJava:async()=>{++readCount;return readJava?readJava():
-      {contents:{kind:'markdown',value:'API docs <script>unsafe()</script>'}};}});
-  return {vscode,editor,document,position,commands,calls,messages,view,service,context,settings,
+      {contents:{kind:'markdown',value:'API docs <script>unsafe()</script>'}};},...more});
+  return {vscode,editor,document,position,posted,commands,calls,messages,view,service,context,settings,
     configure:(key,value)=>{options[key]=value;onConfiguration({affectsConfiguration:name=>name==='rocketbrain.java.'+key});},
     select:()=>onSelection({textEditor:editor}),message:value=>onMessage(value),
     getReadCount:()=>readCount,moveCaret(character){editor.selection.active=point(0,character);},
@@ -193,19 +194,64 @@ test('the name under the mouse goes to the tab that follows the source, and the 
     assert.equal(await hover('file:///Item.java',0,3),false,'no window yet');
     await item.commands.get(OPEN_DOCUMENTATION_WINDOW)();
     assert.match(item.view.webview.html,/page 1/);
-    assert.match(item.view.webview.html,/main table\{font-size:13px\}/);
+    assert.match(item.view.webview.html,/:root\{--doc-size:13px\}/);
     assert.equal(await hover('file:///Item.java',0,6),true);
     assert.match(item.view.webview.html,/page 2/);
     assert.equal(await hover('file:///Other.java',0,6),false);
     assert.equal(await hover('file:///Item.java',-1,6),false);
+    // The page hears of a new size and keeps its place; a size that is none of the seven is the usual one.
     item.configure('documentationFontSize',18);
-    assert.match(item.view.webview.html,/main table\{font-size:18px\}/);
-    // A size that is none of the seven is the usual one.
     item.configure('documentationFontSize',99);
-    assert.match(item.view.webview.html,/main table\{font-size:13px\}/);
+    await item.commands.get(SET_SIZE)(24);
+    assert.deepEqual(item.posted,[{fontSize:18},{fontSize:13},{fontSize:24}]);
     // A tab that does not follow keeps its page.
     await item.commands.get(DOCUMENTATION_COMMANDS.follow)();
     await hover('file:///Item.java',0,8);
     assert.match(item.view.webview.html,/page 2/);
+  }finally{item.service.dispose();}
+});
+
+test('Ctrl+Q on a Java name shows its page in the popup, and a link, the tool window and Escape work on it',async()=>{
+  const text='package shop;\nclass Item {\n    /** Counts {@link Box}. */\n    void call() {}\n}\nclass Box {}\n';
+  const places={Box:{line:5,character:6}};
+  const lookups=[];
+  const item=fixture({more:{desktop:true,request:async()=>[],java:{navigationLocations:async(relation,{position})=>{
+    lookups.push([relation,position.line]);
+    return relation==='declaration'?[{uri:'file:///Item.java',range:{start:places.Box,end:{line:5,character:9}}}]:[];}}}});
+  try {
+    // A document whose lines can be asked for, as the pages need.
+    const lines=text.split('\n'),offsetAt=({line,character})=>lines.slice(0,line).reduce((sum,value)=>sum+value.length+1,0)+character;
+    const positionAt=offset=>{let line=0;while(offset>lines[line].length){offset-=lines[line].length+1;line++;}return {line,character:offset};};
+    const uri={scheme:'file',path:'/Item.java',fsPath:'/Item.java',toString:()=>'file:///Item.java'};
+    Object.assign(item.document,{uri,getText:()=>text,offsetAt,positionAt});
+    item.vscode.workspace.openTextDocument=async()=>item.document;
+    item.vscode.Uri={parse:()=>uri};
+    const caret=item.editor.selection.active=new item.vscode.Position(3,10);
+    const popup=()=>item.calls.filter(([id])=>id===SHOW_POPUP).at(-1)?.[1];
+    await item.commands.get(COMMANDS.documentation)();
+    assert.deepEqual([popup().uri,popup().line,popup().character],['file:///Item.java',caret.line,caret.character]);
+    assert.deepEqual([popup().page.label,popup().page.owner.text],['call()','shop.Item']);
+    assert.equal(item.view.webview.html,undefined,'the tool window stays closed');
+    // The link in the text leads to the page of its class, from the popup and from the tool window.
+    const link=popup().page.links.findIndex(value=>value.name==='Box');
+    assert.notEqual(link,-1);
+    const next=await item.commands.get(FOLLOW_LINK)(popup().id,link);
+    assert.equal(next.page.label,'Box');
+    assert.equal(await item.commands.get(FOLLOW_LINK)(popup().id,99),undefined);
+    assert.equal(await item.commands.get(OPEN_PAGE)(popup().id),true);
+    assert.match(item.view.webview.html,/<main class="page">/);
+    assert.match(item.view.webview.html,/\* call\(\)<\/button>/);
+    item.message({action:'link',link});
+    await new Promise(resolve=>setTimeout(resolve,30));
+    assert.match(item.view.webview.html,/\* Box<\/button>/);
+    // Escape in the page goes back to the editor.
+    item.calls.length=0;
+    item.message({action:'leave'});
+    assert.deepEqual(item.calls,['workbench.action.focusActiveEditorGroup']);
+    // A keyword has no page.
+    item.editor.selection.active=new item.vscode.Position(1,2);
+    item.calls.length=0;item.view.visible=false;
+    assert.equal(await item.commands.get(COMMANDS.documentation)(),null);
+    assert.deepEqual(item.calls.filter(([id])=>id===SHOW_POPUP),[]);
   }finally{item.service.dispose();}
 });

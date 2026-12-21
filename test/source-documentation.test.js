@@ -84,7 +84,7 @@ test('Ctrl+Q shows the documentation below the focused row with a More menu, aga
   assert.deepEqual(rows.slice(1, 3).map(item => item.attributes.get('aria-checked')), ['true', 'true']);
   rows[0].click(); await flush();
   assert.equal(popup(), undefined);
-  assert.deepEqual(JSON.parse(JSON.stringify(pages)), [{ key: 'second.sqlite', label: 'second.sqlite', text: 'Dialect: SQLite\n\nDBMS: SQLite (ver. 3.51.1)\n\nContents:\n  1 schema\n  23 tables' }]);
+  assert.deepEqual(JSON.parse(JSON.stringify(pages)), [{ key: 'second.sqlite', label: 'second.sqlite', text: 'Dialect: SQLite\n\nDBMS: SQLite (ver. 3.51.1)\n\nContents:\n  1 schema\n  23 tables', found: JSON.parse(JSON.stringify(told)) }]);
   // Ctrl+Q on the same row while the popup is up moves the focus into it, and there it opens the tool window (0.453.0).
   document.activeElement = list;
   await workbench.commands.executeCommand('rocketbrain.desktop.sourceDocumentation'); await flush();
@@ -337,7 +337,7 @@ test('a schema shows its name after a plain label and when it was read, also in 
   document.activeElement = popup;
   popup.children[1].click();
   workbench.root.children.find(child => child.className === 'rb-tool-window-context-menu').children.find(child => child.tag === 'button').click(); await flush();
-  assert.deepEqual(JSON.parse(JSON.stringify(pages)), [{ key: 'main', label: 'main', text: 'Schema main\n\nIntrospected at 12/21/2026, 2:40:49 AM' }]);
+  assert.deepEqual(JSON.parse(JSON.stringify(pages)), [{ key: 'main', label: 'main', text: 'Schema main\n\nIntrospected at 12/21/2026, 2:40:49 AM', found: JSON.parse(JSON.stringify(told)) }]);
   workbench.dispose();
 });
 

@@ -10,7 +10,7 @@ function host(dependencies) {
     languageId: 'sql', version: 1, isClosed: false, getText: () => 'SELECT people.id FROM people;',
     offsetAt: position => position.character };
   const editor = { document, selection: { active: { line: 0, character: 14 } } };
-  const webview = { html: '', onDidReceiveMessage(listener) { listeners.message = listener; return { dispose() {} }; } };
+  const posted = [], webview = { html: '', async postMessage(message) { posted.push(message); }, onDidReceiveMessage(listener) { listeners.message = listener; return { dispose() {} }; } };
   const view = { webview, onDidDispose() { return { dispose() {} }; } };
   let provider;
   const settings = { documentationAutoUpdate: false };
@@ -40,7 +40,7 @@ function host(dependencies) {
     assert.equal(doc, document); reads.push(position.character);
     return position.character === 14 ? 'id <script>alert(1)</script>' : 'people table';
   } }, dependencies);
-  return { controller, vscode, editor, document, view, commands, calls, reads, listeners, context, settings, message: value => listeners.message(value) };
+  return { controller, vscode, editor, document, view, posted, commands, calls, reads, listeners, context, settings, message: value => listeners.message(value) };
 }
 
 test('SQL Documentation opens a safe bottom view with history, pinned tab and source navigation', async () => {
@@ -268,7 +268,7 @@ test('the tool window follows the caret in a SQLite console with the page of its
     answers.shift()(lamp); await opened;
     assert.equal(controller.snapshot().hasPage, true);
     assert.match(h.view.webview.html, /\* lamp/u);
-    assert.match(h.view.webview.html, /Data Source: local\.sqlite\nSchema: main\nTable: lamp\n\ncreate table lamp/u);
+    assert.match(h.view.webview.html, /<b>Data Source<\/b>: local\.sqlite<\/div><div class="line"><b>Schema<\/b>: main<\/div><div class="line"><b>Table<\/b>: lamp<\/div><div class="line">&nbsp;<\/div><pre class="block">create table lamp/u);
     move(3); move(12);
     t.mock.timers.tick(FOLLOW_DELAY - 1); await settle();
     assert.equal(asked.length, 1, 'waits until the caret rests');
@@ -354,19 +354,19 @@ test('the window follows the rows of Database Explorer while the tree has the fo
   const { FOLLOW_DELAY } = require('../src/db/sql-documentation-vscode'), h = host();
   const settle = async () => { for (let turn = 0; turn < 8; turn++) await Promise.resolve(); };
   let select, focused = true, row = { title: 'second.sqlite', rows: [['Dialect', 'SQLite']], contents: [] };
-  const run = h.vscode.commands.executeCommand, rows = [];
+  const run = h.vscode.commands.executeCommand, rows = [], sizes = [];
   h.vscode.commands.executeCommand = async (id, ...args) => id === 'rocketbrain.db.sourceDocumentation' ? (rows.push(row?.title), row) : id === 'rocketbrain.desktop.databaseTreeFocused' ? focused : run(id, ...args);
   h.settings.documentationAutoUpdate = true;
   const controller = registerSqlDocumentation(h.vscode, { documentationAt: (_document, position) => position.character === 14 ? 'id' : 'people table' },
-    { database: { onDidChangeDatabaseTreeSelection(listener) { select = listener; return { dispose() { select = undefined; } }; } } });
+    { database: { onDidChangeDatabaseTreeSelection(listener) { select = listener; return { dispose() { select = undefined; } }; } }, sized: value => sizes.push(value) });
   const choose = async () => { select(); t.mock.timers.tick(FOLLOW_DELAY); await settle(); }, html = () => h.view.webview.html;
   try {
     await choose(); assert.deepEqual(rows, [], 'no window yet');
     await h.commands.get(COMMANDS.open)(); await choose();
-    assert.match(html(), /Dialect: SQLite/u);
+    assert.match(html(), /<b>Dialect<\/b>: SQLite/u);
     // A row without documentation keeps the page, and so does a row chosen from elsewhere.
-    row = undefined; await choose(); assert.match(html(), /Dialect: SQLite/u);
-    row = { title: 'main', rows: [], lines: ['read today'], contents: [] }; focused = false; await choose(); assert.match(html(), /Dialect: SQLite/u);
+    row = undefined; await choose(); assert.match(html(), /<b>Dialect<\/b>: SQLite/u);
+    row = { title: 'main', rows: [], lines: ['read today'], contents: [] }; focused = false; await choose(); assert.match(html(), /<b>Dialect<\/b>: SQLite/u);
     focused = true; await choose(); assert.match(html(), /read today/u);
     // Ctrl+Q in the tree keeps the focus there.
     h.view.visible = true; h.calls.length = 0;
@@ -377,7 +377,8 @@ test('the window follows the rows of Database Explorer while the tree has the fo
     assert.equal(await hover('file:///project/query.sql', 0, 8), true); assert.match(html(), /people table/u);
     assert.equal(await hover('file:///project/other.sql', 0, 8), false);
     h.settings.documentationFontSize = 16; h.listeners.configuration({ affectsConfiguration: name => name === 'rocketbrain.database.documentationFontSize' });
-    assert.match(html(), /main table\{font-size:16px\}/u);
+    assert.deepEqual(h.posted, [{ fontSize: 16 }]);
+    await h.commands.get(COMMANDS.size)(18); assert.deepEqual(h.posted.at(-1), { fontSize: 18 }); assert.deepEqual(sizes, [16, 18], 'the popup of the grid hears of it too');
     assert.equal(controller.pin(), true); assert.equal(await hover('file:///project/query.sql', 0, 14), false);
   } finally { controller.dispose(); }
   assert.equal(select, undefined);

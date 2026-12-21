@@ -105,6 +105,8 @@ function membersOf(own, node, from) {
     return { ...base, kind: 'field', name, nameAt: range, type: `${type}${brackets}`, typeAt, index, count: node.names.length, value, isStatic: isInterface || words.includes('static'), isFinal: isInterface || words.includes('final'), label: `${name}: ${type}${brackets}` };
   });
 }
+/** A member of a class without a name, as the members of the others are described. */
+const memberOf = (file, node) => membersOf({ file, isInterface: false }, node, file.tokens.findLast(token => token.end <= node.start)?.end ?? 0);
 /** The type around a place, with its words and comments; else the first type of the file. */
 function classAt(text, offset, file = source(text)) {
   const list = file.parts.filter(node => node.type === 'type' && node.body && ['class', 'interface', 'enum', 'record', '@interface'].includes(node.word)).map(node => classOf(file, node));
@@ -351,4 +353,4 @@ function headRemovals(own, word, items) {
   return items.map(item => { const index = part.items.indexOf(item), next = part.items[index + 1]; return next ? { start: item.start, end: next.start, text: '' } : { start: part.items[index - 1].end, end: item.end, text: '' }; });
 }
 
-module.exports = { changed, classAt, classIn, classNamed, classesOf, commentsBefore, eolOf, headEdit, headRemovals, headWords, importEdits, importsFor, importsOf, indented, insertions, localPlaces, localsIn, memberText, membersUsed, namesIn, removal, removals, shownMembers, simpleName, source, stepOf, unusedImports, visibilityIn };
+module.exports = { changed, classAt, classIn, classNamed, classesOf, commentsBefore, eolOf, headEdit, headRemovals, headWords, importEdits, importsFor, importsOf, indented, insertions, localPlaces, localsIn, memberOf, memberText, membersUsed, namesIn, removal, removals, shownMembers, simpleName, source, stepOf, unusedImports, visibilityIn };

@@ -166,8 +166,8 @@ class ResultsView {
       fontSize: documentationSize(config?.get?.('documentationFontSize', 13)) };
   }
   // An open popup keeps its cells: the pages hear only the choices.
-  sendDocumentationOptions() {
-    const message = { type: 'documentationOptions', documentation: this.documentationOptions() };
+  sendDocumentationOptions(change) {
+    const message = { type: 'documentationOptions', documentation: { ...this.documentationOptions(), ...change } };
     const views = new Set([this.view, this.panelView, this.windowView, ...this.inlineViews.values(), ...[...this.tablePanels.values(), ...this.queryPanels.values()].map(entry => entry.panel)]);
     for (const view of views) view?.webview?.postMessage?.(message);
   }
@@ -891,7 +891,8 @@ class ResultsView {
         await this.relatedReturn?.(record.id);
       } else if (msg.type === 'documentationOption') {
         const names = { popupFirst: 'PopupFirst', onHover: 'MouseMove', fontSize: 'FontSize' };
-        if (Object.hasOwn(names, msg.name)) await v.commands.executeCommand('rocketbrain.sql.documentation' + names[msg.name]);
+        if (Object.hasOwn(names, msg.name)) await v.commands.executeCommand('rocketbrain.sql.documentation' + names[msg.name],
+          ...Number.isFinite(msg.x) && Number.isFinite(msg.y) ? [{ x: msg.x, y: msg.y }] : []);
       } else if (msg.type === 'documentResultCell') {
         if (!liveSurface() || !v.workspace.isTrusted || activeRecord() !== record) {
           throw Error('Select a current result cell in the active grid.');

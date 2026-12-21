@@ -638,31 +638,32 @@ export function showRecordedMenu(root: HTMLElement, point: { x: number; y: numbe
 export type SourceDocumentation = { title: string; heading?: [string, string]; rows: ([string, string] | null)[]; contents: string[]; lines?: string[]; code?: string;
 	preview?: { profileId: string; name: string } };
 export type SourceDocumentationTable = { preview(): Promise<{ columns: string[]; rows: (string | null)[][] } | undefined>; count(): Promise<number | undefined> };
-/** The text of a Quick Documentation window for the Documentation tool window, the rows of its More menu as DataGrip 2026.3 listed them,
- *  and Show table preview with its count line, which ask the extension again for the table the window shows. */
+/** The choices of Quick Documentation, and the command that turns one or opens the window of the font size, there. */
+export type DocumentationOptions = { popupFirst: boolean; mouseMove: boolean; run(name: 'PopupFirst' | 'MouseMove' | 'FontSize'): void };
+/** The rows of the More menu of Quick Documentation, as the originals listed them. Back and Forward need a page to go to. */
+export const documentationMore = (open: () => void, { popupFirst, mouseMove, run }: DocumentationOptions, { back, forward }: { back?: () => void; forward?: () => void } = {}): RecordedMenuEntry[] =>
+	[{ title: 'Open in Documentation Tool Window', key: 'Ctrl+Q', run: open }, { title: 'Show Documentation Popup First', checked: popupFirst, stay: true, run: () => run('PopupFirst') },
+		{ title: 'Show on Mouse Move', checked: mouseMove, stay: true, run: () => run('MouseMove') }, { title: 'Adjust Font Size…', run: () => run('FontSize') }, '-', { title: 'Back', key: 'Ctrl+Alt+Left', run: back }, { title: 'Forward', key: 'Ctrl+Alt+Right', run: forward }];
+/** What a Quick Documentation window shows as text for the Documentation tool window, its More menu, and Show table preview with its
+ *  count line, which ask the extension again for the table the window shows. */
 export function sourceDocumentationParts(found: SourceDocumentation, toolWindow: (text: string) => void,
 	ask: (count: boolean) => Promise<{ columns?: string[]; rows?: (string | null)[][]; count?: number } | undefined>,
-	options: () => { popupFirst: boolean; mouseMove: boolean; run(name: 'PopupFirst' | 'MouseMove' | 'FontSize'): void }) {
+	options: () => DocumentationOptions) {
 	const text = [...found.heading ? [found.heading.join(' ')] : [], ...found.rows.map(entry => entry ? `${entry[0]}: ${entry[1]}` : ''),
 		...found.contents.length ? ['', 'Contents:', ...found.contents.map(item => `  ${item}`)] : [], ...(found.lines ?? []).flatMap(item => ['', item]),
 		...found.code !== undefined ? ['', found.code] : []].join('\n');
 	const open = () => toolWindow(text);
-	const more = (): RecordedMenuEntry[] => {
-		const { popupFirst, mouseMove, run } = options();
-		return [{ title: 'Open in Documentation Tool Window', key: 'Ctrl+Q', run: open }, { title: 'Show Documentation Popup First', checked: popupFirst, stay: true, run: () => run('PopupFirst') },
-			{ title: 'Show on Mouse Move', checked: mouseMove, stay: true, run: () => run('MouseMove') }, { title: 'Adjust Font Size…', run: () => run('FontSize') }, '-', { title: 'Back', key: 'Ctrl+Alt+Left' }, { title: 'Forward', key: 'Ctrl+Alt+Right' }];
-	};
+	const more = () => documentationMore(open, options());
 	const table: SourceDocumentationTable | undefined = found.preview ? { preview: async () => { const answer = await ask(false); return answer?.columns && answer.rows ? { columns: answer.columns, rows: answer.rows } : undefined; },
 		count: async () => (await ask(true))?.count } : undefined;
 	return { text, more, table, open };
 }
 export function showSourceDocumentation(root: HTMLElement, anchor: { left: number; top: number; bottom: number }, documentation: SourceDocumentation,
 	more: (point: { x: number; y: number }) => void, table?: SourceDocumentationTable, closed?: () => void, open?: () => void): { close(): void; focus(): boolean } {
-	const document = root.ownerDocument, view = document.defaultView!, maker = elementDocument(document);
+	const maker = elementDocument(root.ownerDocument);
 	const part = (tag: string, className: string, text?: string) => { const element = maker.createElement(tag); element.className = className; if (text !== undefined) element.textContent = text; return element; };
 	const line = (label: string, value?: string) => { const row = part('div', 'rb-source-doc-line'); row.append(part('b', 'rb-source-doc-label', label), ...value === undefined ? [] : [part('span', 'rb-source-doc-value', `: ${value}`)]); return row; };
-	const popup = part('div', 'rb-source-doc'), body = part('div', 'rb-source-doc-body');
-	popup.setAttribute('role', 'dialog'); popup.setAttribute('aria-label', `Documentation: ${documentation.title}`); popup.tabIndex = -1;
+	const body = part('div', 'rb-source-doc-body');
 	if (documentation.heading) {
 		const heading = part('div', 'rb-source-doc-line');
 		heading.append(part('span', 'rb-source-doc-value', `${documentation.heading[0]} `), part('b', 'rb-source-doc-label', documentation.heading[1]));
@@ -685,10 +686,10 @@ export function showSourceDocumentation(root: HTMLElement, anchor: { left: numbe
 	};
 	if (table) {
 		const shown = link('Show table preview', () => void table.preview().then(found => {
-			if (!found || !popup.parentElement) return;
+			if (!found || !popup.element.parentElement) return;
 			const rows = part('div', 'rb-source-doc-line'), count = part('span', 'rb-source-doc-value', ': ?');
 			const counting = (text: string) => link(text, () => void table.count().then(total => {
-				if (total === undefined || !popup.parentElement) return;
+				if (total === undefined || !popup.element.parentElement) return;
 				count.textContent = `: ${total}`; rows.lastElementChild?.remove(); rows.append(counting('click to refresh'));
 			}));
 			rows.append(part('b', 'rb-source-doc-label', 'Rows'), count, counting('click to count(*)'));
@@ -703,12 +704,21 @@ export function showSourceDocumentation(root: HTMLElement, anchor: { left: numbe
 			// The link was the last line; what it read takes its place.
 			shown.remove();
 			body.append(rows, part('div', 'rb-source-doc-gap'), line(`First ${found.rows.length} rows:`), grid);
-			place();
+			popup.place();
 		}));
 		body.append(shown);
 	}
-	const button = part('button', 'rb-source-doc-more codicon codicon-kebab-vertical') as HTMLButtonElement;
-	button.type = 'button'; button.title = 'More'; button.setAttribute('aria-label', 'More');
+	const popup = showDocumentationPopup(root, anchor, documentation.title, body, { more, closed, open });
+	return popup;
+}
+/** The window of Quick Documentation around its text: below the anchor, or above it when there is no room below, with the More button at
+ *  the bottom. key gets the keys pressed in the window and tells whether it took one. */
+export function showDocumentationPopup(root: HTMLElement, anchor: { left: number; top: number; bottom: number }, title: string, body: HTMLElement,
+	{ className, more, closed, open, key }: { className?: string; more(point: { x: number; y: number }): void; closed?(): void; open?(): void; key?(event: KeyboardEvent): boolean }): { element: HTMLElement; close(): void; place(): void; focus(): boolean } {
+	const document = root.ownerDocument, view = document.defaultView!, maker = elementDocument(document);
+	const popup = maker.createElement('div'), button = maker.createElement('button');
+	popup.className = `rb-source-doc${className ? ` ${className}` : ''}`; popup.setAttribute('role', 'dialog'); popup.setAttribute('aria-label', `Documentation: ${title}`); popup.tabIndex = -1;
+	button.className = 'rb-source-doc-more codicon codicon-kebab-vertical'; button.type = 'button'; button.title = 'More'; button.setAttribute('aria-label', 'More');
 	button.addEventListener('click', () => { const box = button.getBoundingClientRect?.(); more({ x: box?.left ?? 0, y: box?.bottom ?? 0 }); });
 	popup.append(body, button);
 	// The tree had the focus; when a press in the window took it, the tree gets it back.
@@ -727,8 +737,8 @@ export function showSourceDocumentation(root: HTMLElement, anchor: { left: numbe
 		if (root.querySelector?.(over)) return;
 		// Ctrl+Q with the focus in the popup opens the tool window.
 		const again = event.ctrlKey && !event.shiftKey && !event.altKey && event.code === 'KeyQ' && !!open && focused();
-		if (event.key !== 'Escape' && !again) return;
-		if (again) open(); else close();
+		if (event.key !== 'Escape' && !again && !(focused() && key?.(event))) return;
+		if (again) open(); else if (event.key === 'Escape') close();
 		event.preventDefault(); event.stopPropagation();
 	};
 	root.append(popup);
@@ -742,7 +752,7 @@ export function showSourceDocumentation(root: HTMLElement, anchor: { left: numbe
 	document.addEventListener('pointerdown', outside, true);
 	document.addEventListener('keydown', keydown, true);
 	// false when the focus is in the popup already.
-	return { close, focus: () => { if (focused()) return false; popup.focus?.({ preventScroll: true }); return true; } };
+	return { element: popup, close, place, focus: () => { if (focused()) return false; popup.focus?.({ preventScroll: true }); return true; } };
 }
 // IntelliJ IDEA puts Run, Debug, Find and similar tool windows on the tool window bar only after they were first
 // opened in the project, and shows Commit, Maven and Gradle only in projects that use Git, Maven or Gradle. Bookmarks joins

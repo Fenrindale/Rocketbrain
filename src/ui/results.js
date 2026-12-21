@@ -4893,9 +4893,14 @@
   function openValueDocMenu(button) {
     const at = valueDocAt;
     if (!at) return;
-    const menu = document.createElement('div'), box = button.getBoundingClientRect();
+    // Where the mouse chose a row: the window of the font size opens there. The keys choose at the menu.
+    const menu = document.createElement('div'), box = button.getBoundingClientRect(), place = { x: Math.round(box.left), y: Math.round(box.bottom) };
     menu.className = 'result-value-doc-menu'; menu.setAttribute('role', 'menu'); menu.setAttribute('aria-label', 'More');
-    const choose = name => vscode.postMessage({ type: 'documentationOption', id: at.record.id, name });
+    // A mark turns at the press; the answer of the extension comes later and has the last word.
+    const choose = name => {
+      if (name in documentationOptions) takeDocumentationOptions({ ...documentationOptions, [name]: !documentationOptions[name] });
+      vscode.postMessage({ type: 'documentationOption', id: at.record.id, name, ...place });
+    };
     const rows = [['Open in Documentation Tool Window', 'Ctrl+Q', () => { at.cell.focus({ preventScroll: true }); showValueDoc(at.record, at.cell, at.position); }],
       ['Show Documentation Popup First', '', () => choose('popupFirst'), 'popupFirst'], ['Show on Mouse Move', '', () => choose('onHover'), 'onHover'], ['Adjust Font Size…', '', () => choose('fontSize')], '-',
       ['Back', 'Ctrl+Alt+Left'], ['Forward', 'Ctrl+Alt+Right']];
@@ -4906,7 +4911,7 @@
       if (option) { item.setAttribute('aria-checked', String(checked)); item.dataset.option = option; }
       for (const [name, text] of [['mark', checked ? '✓' : ''], ['title', title], ['key', key]]) item.appendChild(Object.assign(document.createElement('span'), { className: name, textContent: text }));
       // A press on a check mark keeps the menu open.
-      if (run) item.addEventListener('click', () => { if (!option) closeValueDocMenu(); run(); });
+      if (run) item.addEventListener('click', event => { if (event.detail) Object.assign(place, { x: event.clientX, y: event.clientY }); if (!option) closeValueDocMenu(); run(); });
       menu.appendChild(item);
     }
     menu.addEventListener('pointerdown', event => event.stopPropagation());

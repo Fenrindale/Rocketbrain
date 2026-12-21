@@ -2817,6 +2817,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       try { return managedConsoles.inspectFile(uri).profileId; } catch { return undefined; }
     },
     onDidChangeDatabaseTreeSelection: databaseTreeSelectionEvents.event,
+    sendDocumentationSize: fontSize => results.sendDocumentationOptions({ fontSize }),
     async revealDatabaseTreeItem(item) {
       if (!databaseTreeView?.visible || !vscode.workspace.isTrusted) return false;
       await databaseTreeView.reveal(item, { select: true, focus: true });

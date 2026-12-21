@@ -7,8 +7,9 @@ import { ConfigurationTarget, IConfigurationService } from '../../platform/confi
 import { IContextKeyService } from '../../platform/contextkey/common/contextkey.js';
 import type { ServicesAccessor } from '../../platform/instantiation/common/instantiation.js';
 import { IViewsService } from '../services/views/common/viewsService.js';
+import { connectJavaDocumentation } from './rocketbrainJavaDocumentation.js';
 import { showSourceDocumentation, sourceDocumentationParts } from './rocketbrainToolWindowLayouts.js';
-import type { RecordedMenuEntry, SourceDocumentation } from './rocketbrainToolWindowLayouts.js';
+import type { DocumentationOptions, RecordedMenuEntry, SourceDocumentation } from './rocketbrainToolWindowLayouts.js';
 
 // BEGIN ROCKETBRAIN DOCUMENTATION
 // Quick Documentation of IntelliJ IDEA and DataGrip 2026.3 around the Documentation tool window: the popups below a row of Database
@@ -83,33 +84,48 @@ export function connectDocumentation(host: DocumentationHost) {
 	const drops: { dispose(): void }[] = [], document = host.root.ownerDocument;
 	let read = (_key: string): unknown => undefined, write = (_key: string, _value: unknown): unknown => undefined, stop: (() => void) | undefined, started = false;
 	const own = () => documentationWindows[host.mode()];
-	const on = (key: string) => read(key) !== false;
-	const sizeOf = (settings: string) => { const value = read(settings + 'FontSize'); return typeof value === 'number' && documentationSizes.includes(value) ? value : usualDocumentationSize; };
+	// A choice counts from the press on: the settings take it later.
+	const chosen = new Map<string, unknown>(), valueOf = (key: string) => chosen.has(key) ? chosen.get(key) : read(key);
+	let refresh = () => {};
+	const choose = (key: string, value: unknown) => { chosen.set(key, value); refresh(); void Promise.resolve(write(key, value)).finally(() => { if (chosen.get(key) !== value) return; chosen.delete(key); refresh(); }); };
+	const on = (key: string) => valueOf(key) !== false;
+	const sizeOf = (settings: string) => { const value = valueOf(settings + 'FontSize'); return typeof value === 'number' && documentationSizes.includes(value) ? value : usualDocumentationSize; };
 
 	// ----- The options
 	// Where the mouse was last, for the window of the font size.
 	let pointer = { x: 0, y: 0 }, closeSize: (() => void) | undefined;
 	const follow = (event: MouseEvent) => { pointer = { x: event.clientX, y: event.clientY }; };
 	for (const type of ['mousemove', 'mousedown'] as const) { document.addEventListener(type, follow, true); drops.push({ dispose: () => document.removeEventListener(type, follow, true) }); }
-	const adjustSize = (settings: string) => {
-		closeSize?.();
-		closeSize = showDocumentationSize(host.root, pointer, documentationSizes.indexOf(sizeOf(settings)), at => write(settings + 'FontSize', documentationSizes[at]));
+	// A page tells where it was pressed inside itself: its frame has the focus then.
+	const placeOf = (point: unknown) => {
+		const { x, y } = (point ?? {}) as { x?: unknown; y?: unknown }, frame = document.activeElement;
+		if (typeof x !== 'number' || typeof y !== 'number' || !Number.isFinite(x) || !Number.isFinite(y) || frame?.tagName !== 'IFRAME') return pointer;
+		const box = frame.getBoundingClientRect(); return { x: box.left + x, y: box.top + y };
 	};
-	for (const { prefix, settings } of Object.values(documentationWindows)) drops.push(
-		host.command(prefix + 'PopupFirst', () => write(settings + 'PopupFirst', !on(settings + 'PopupFirst'))),
-		host.command(prefix + 'MouseMove', () => write(documentationOnHoverKey, !on(documentationOnHoverKey))),
-		host.command(prefix + 'FontSize', () => adjustSize(settings)));
-	const options = () => {
+	const adjustSize = ({ prefix, settings }: { prefix: string; settings: string }, point: unknown) => {
+		closeSize?.();
+		closeSize = showDocumentationSize(host.root, placeOf(point), documentationSizes.indexOf(sizeOf(settings)), at => {
+			choose(settings + 'FontSize', documentationSizes[at]);
+			void host.run(prefix + 'Size', documentationSizes[at]).catch(() => undefined);
+		});
+	};
+	for (const window of Object.values(documentationWindows)) drops.push(
+		host.command(window.prefix + 'PopupFirst', () => choose(window.settings + 'PopupFirst', !on(window.settings + 'PopupFirst'))),
+		host.command(window.prefix + 'MouseMove', () => choose(documentationOnHoverKey, !on(documentationOnHoverKey))),
+		host.command(window.prefix + 'FontSize', (point: unknown) => adjustSize(window, point)));
+	const options = (): DocumentationOptions => {
 		const { prefix, settings } = own();
 		return { popupFirst: on(settings + 'PopupFirst'), mouseMove: on(documentationOnHoverKey), run: (name: 'PopupFirst' | 'MouseMove' | 'FontSize') => void host.run(prefix + name).catch(host.say) };
 	};
 
 	// ----- The popups
+	const java = connectJavaDocumentation({ root: host.root, run: (command, ...args) => host.run(command, ...args), say: host.say, menu: (point, label, entries) => host.menu(point, label, entries), editor: () => host.editor(), options });
+	drops.push(java, host.command('rocketbrain.desktop.javaDocumentation', java.show));
 	let shown: { row: HTMLElement | string; close(): void; toolWindow(): void; focus?(): boolean } | undefined;
 	// The Documentation tool window may answer the key itself: true when it did.
 	const windowTakes = (tree: boolean) => host.run<boolean>('rocketbrain.sql.documentationKey', { tree }).then(value => value === true, () => false);
 	const present = (found: SourceDocumentation, anchor: { left: number; top: number; bottom: number }, row: HTMLElement | string, focusable: boolean) => {
-		const { more, table, open } = sourceDocumentationParts(found, text => { shown?.close(); void host.run('rocketbrain.sql.documentationPage', { key: found.title, label: found.title, text }).catch(host.say); },
+		const { more, table, open } = sourceDocumentationParts(found, text => { shown?.close(); void host.run('rocketbrain.sql.documentationPage', { key: found.title, label: found.title, text, found }).catch(host.say); },
 			count => host.run<{ columns?: string[]; rows?: (string | null)[][]; count?: number }>('rocketbrain.db.sourceDocumentationPreview', { ...found.preview, count }).catch(error => { host.say(error); return undefined; }), options);
 		// Closed any way, Ctrl+Q shows it again (installed 0.439.0).
 		const popup = showSourceDocumentation(host.root, anchor, found, point => host.menu(point, 'More', more()), table, () => { if (shown === now) shown = undefined; }, open);
@@ -161,7 +177,7 @@ export function connectDocumentation(host: DocumentationHost) {
 		const before = settings.inspect<string | boolean>('editor.hover.enabled').userValue;
 		if (before === 'off' || before === false) void Promise.resolve(write(documentationOnHoverKey, false)).then(() => write('editor.hover.enabled', undefined));
 		const marks = Object.values(documentationWindows).map(window => ({ window, first: contexts.createKey(window.prefix + 'PopupFirst', true), move: contexts.createKey(window.prefix + 'MouseMove', true) }));
-		const refresh = () => {
+		refresh = () => {
 			for (const { window, first, move } of marks) { first.set(on(window.settings + 'PopupFirst')); move.set(on(documentationOnHoverKey)); }
 			host.root.style.setProperty('--rb-documentation-font-size', `${sizeOf(own().settings)}px`);
 		};
