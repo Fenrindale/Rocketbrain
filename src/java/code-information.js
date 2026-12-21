@@ -92,16 +92,23 @@ function renderSignature(signature) {
     (parameterDocs?'<dl>'+parameterDocs+'</dl>':'')+'</details>';
 }
 
-function informationHtml(report) {
-  const nonce=randomBytes(18).toString('base64url');
+// The style of an information page; the Documentation tool window draws its pages with it too.
+const INFORMATION_STYLE='body{background:var(--vscode-editor-background);color:var(--vscode-editor-foreground);font-family:var(--vscode-font-family);line-height:1.55;margin:0;padding:24px}main{max-width:70ch;margin:auto}details,pre{border:1px solid var(--vscode-panel-border);border-radius:4px;margin:0 0 14px;padding:12px}summary{cursor:pointer;overflow-wrap:anywhere}code{font-family:var(--vscode-editor-font-family);font-size:var(--vscode-editor-font-size)}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--vscode-textCodeBlock-background)}.documentation{white-space:pre-wrap;overflow-wrap:anywhere;margin:12px 0}.current,.muted{color:var(--vscode-descriptionForeground)}.current{margin-left:8px;font-family:var(--vscode-font-family)}mark{background:var(--vscode-editor-selectionBackground);color:var(--vscode-editor-foreground);font-weight:bold}dt{font-weight:bold}dd{margin:0 0 10px 1em}';
+
+// The page of a report, escaped: the documentation parts or the signatures, and a note when the display limit cut them.
+function informationBody(report) {
   const body=report.kind==='documentation'?report.parts.map(part=>part.language?'<pre><code>'+escape(part.text)+'</code></pre>':readable(part.text)).join(''):
     report.signatures.map(renderSignature).join('');
-  const limited=report.limited?'<p class="muted">Some information exceeds the display limit.</p>':'';
+  return body+(report.limited?'<p class="muted">Some information exceeds the display limit.</p>':'');
+}
+
+function informationHtml(report) {
+  const nonce=randomBytes(18).toString('base64url');
   return '<!doctype html><html lang="en"><head><meta charset="utf-8">'+
     '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'nonce-'+nonce+'\';">'+
     '<meta name="viewport" content="width=device-width, initial-scale=1">'+
-    '<style nonce="'+nonce+'">body{background:var(--vscode-editor-background);color:var(--vscode-editor-foreground);font-family:var(--vscode-font-family);line-height:1.55;margin:0;padding:24px}main{max-width:70ch;margin:auto}details,pre{border:1px solid var(--vscode-panel-border);border-radius:4px;margin:0 0 14px;padding:12px}summary{cursor:pointer;overflow-wrap:anywhere}code{font-family:var(--vscode-editor-font-family);font-size:var(--vscode-editor-font-size)}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--vscode-textCodeBlock-background)}.documentation{white-space:pre-wrap;overflow-wrap:anywhere;margin:12px 0}.current,.muted{color:var(--vscode-descriptionForeground)}.current{margin-left:8px;font-family:var(--vscode-font-family)}mark{background:var(--vscode-editor-selectionBackground);color:var(--vscode-editor-foreground);font-weight:bold}dt{font-weight:bold}dd{margin:0 0 10px 1em}</style>'+
-    '</head><body><main>'+body+limited+'</main></body></html>';
+    '<style nonce="'+nonce+'">'+INFORMATION_STYLE+'</style>'+
+    '</head><body><main>'+informationBody(report)+'</main></body></html>';
 }
 
-module.exports={normalizeHover,normalizeSignatures,informationHtml};
+module.exports={normalizeHover,normalizeSignatures,informationHtml,informationBody,INFORMATION_STYLE};

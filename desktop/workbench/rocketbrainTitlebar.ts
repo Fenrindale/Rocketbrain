@@ -71,7 +71,7 @@ import type { HomeRecentGroup } from './rocketbrainHomeRecentGroups.js';
 import { homeProjectIconMaxFileBytes, homeProjectIconMaxDataUrlLength, homeProjectIconMaxSaved,
 	homeProjectIconPngPattern, readHomeRecentIcons, checkHomeProjectIconSvg } from './rocketbrainHomeRecentIcons.js';
 import { readUsedToolWindows, structureFollowsCursorKey, servicesOptionPrefix, gitCommitOptionPrefix, structureSingleClickKey, toolWindowBarStateKeys, placeToolWindowButtons, updateToolWindowBarButtons, usedToolWindowsStorageKey, writeUsedToolWindows,
-	arrangeToolWindowMenu, arrangeToolWindowRows, showSwitcher, switcherKeys, captureToolWindowLayouts, focusToolWindowMenu, keepClearOfRightToolWindowBar, setTitleInView, showRecordedMenu, sourceDocumentationParts, showSourceDocumentation, type SourceDocumentation, statusBarWidgetEntries, statusBarWidgetRows, projectOptionRows, projectToolWindowViewModes, readToolWindowLayouts, toolWindowMenuFor, toolWindowMenuItems, structureViewOptions } from './rocketbrainToolWindowLayouts.js';
+	arrangeToolWindowMenu, arrangeToolWindowRows, moveSavedDocumentationRight, showSwitcher, switcherKeys, captureToolWindowLayouts, focusToolWindowMenu, keepClearOfRightToolWindowBar, setTitleInView, showRecordedMenu, sourceDocumentationParts, showSourceDocumentation, type SourceDocumentation, statusBarWidgetEntries, statusBarWidgetRows, projectOptionRows, projectToolWindowViewModes, readToolWindowLayouts, toolWindowMenuFor, toolWindowMenuItems, structureViewOptions } from './rocketbrainToolWindowLayouts.js';
 import type { RecordedMenuEntry, StructureSort, SwitcherRow, ToolWindowLayouts, ToolWindowMenuPlace, ToolWindowViewMode } from './rocketbrainToolWindowLayouts.js';
 import { openCloneRepositoryDialog } from './rocketbrainCloneRepository.js';
 import { filePathRows, reformatFileCommands, showFilePathPopup, showReformatFileDialog } from './rocketbrainFileActions.js';
@@ -1948,6 +1948,7 @@ class RocketbrainWorkbench {
 				if (saved === 'default' || saved === 'custom') this.layoutPreferences.set(mode, saved);
 				try {
 					const snapshot = JSON.parse(layoutStorage.getItem(`rocketbrain.workbench.layoutState.${mode}`) || 'null');
+					moveSavedDocumentationRight(snapshot, layoutStorage, mode);
 					if (snapshot?.parts && snapshot?.locations && snapshot?.viewLocations && snapshot?.visible) {
 						this.modeLayouts.set(mode, snapshot as ModeLayoutSnapshot);
 					}
@@ -2629,7 +2630,16 @@ class RocketbrainWorkbench {
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.hideActiveToolWindow', () => this.hideActiveToolWindow()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.toolWindowOptions', (_accessor, point) => this.showViewToolWindowOptions(point)));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.hideToolWindow', (_accessor: unknown, which: unknown) =>
-			this.hideViewToolWindow(which === 'documentation' ? dbDocumentationContainer : resultsContainer)));
+			this.hideViewToolWindow(which === 'documentation' ? this.documentationWindow() : resultsContainer)));
+		// The editor closes its hover as Ctrl+Q goes down, before the key is resolved; this key keeps the hover's state for the
+		// second Ctrl+Q (docs/desktop-04510-java-documentation-tabs.md).
+		const hoverOnKey = this.context.createKey('rocketbrain.hoverOnKey', false), keyWindow = this.root.ownerDocument.defaultView!;
+		const hoverKey = (event: KeyboardEvent) => {
+			if (!event.ctrlKey || event.code !== 'KeyQ' || !this.context.getContext(event.target as HTMLElement).getValue('editorHoverVisible')) return;
+			hoverOnKey.set(true); keyWindow.setTimeout(() => hoverOnKey.set(false));
+		};
+		keyWindow.addEventListener('keydown', hoverKey, true);
+		this.disposables.add({ dispose: () => keyWindow.removeEventListener('keydown', hoverKey, true) });
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.toggleMaximizedPanel', () => this.toggleMaximizedPanel()));
 		// Numpad * in a tree (Fully Expand Tree Node, docs/desktop-04350-fully-expand-tree-node.md).
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.tree.expandFully', () => this.expandTreeRowFully()));
@@ -10748,11 +10758,14 @@ class RocketbrainWorkbench {
 		return undefined;
 	}
 
-	// The point is the Options button's lower left corner in the view. DataGrip's Documentation draws its tabs in its view
-	// and opens the menu of a tab there.
+	// The Documentation tool window of the mode on show.
+	private documentationWindow(): string { return this.currentMode() === 'database' ? dbDocumentationContainer : documentationContainer; }
+
+	// The point is the Options button's lower left corner in the view. Documentation draws its tabs in its view and opens
+	// the menu of a tab there.
 	private showViewToolWindowOptions(point: unknown): boolean {
 		const { x, y, tab } = (point ?? {}) as { x?: unknown; y?: unknown; tab?: unknown };
-		const id = tab === true ? dbDocumentationContainer : resultsContainer, found = this.viewToolWindow(id);
+		const id = tab === true ? this.documentationWindow() : resultsContainer, found = this.viewToolWindow(id);
 		if (!found || typeof x !== 'number' || typeof y !== 'number' || !Number.isFinite(x) || !Number.isFinite(y)) return false;
 		const box = this.layout.getContainer(this.root.ownerDocument.defaultView!, found.part)
 			?.querySelector<HTMLElement>(':scope > .content')?.getBoundingClientRect();

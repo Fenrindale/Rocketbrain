@@ -762,6 +762,8 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
     commands,
     {
       getContextKeyValue: key => contextValues.get(key),
+      // The context of an element: its own values (an editor's), then the window's.
+      getContext: element => ({ getValue: key => element?.contextValues?.get(key) ?? contextValues.get(key) }),
       onDidChangeContext(fn) { contextListener = fn; },
       createKey(key, defaultValue) {
         const changed = contextValues.get(key) !== defaultValue;
@@ -923,7 +925,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
   // Menus built inside the workbench context are arrays of that context; tests compare them as local arrays.
   const contextMenuItems = menuRegistry.getMenuItems;
   menuRegistry.getMenuItems = menu => Array.from(contextMenuItems.call(menuRegistry, menu));
-  return { button, events, menus, kinds, viewContainers, moveCalls, root, updateContext,
+  return { button, events, menus, kinds, viewContainers, moveCalls, root, updateContext, contextValue: key => contextValues.get(key),
     customEditorLabels, openMenu: id => menuRegistry.getMenuItems({ id }), menuKeys: () => registrationGlobal.rocketbrainMenuKeys,
     // What the patched tree and tab renderers call with each row and tab they draw.
     drawn: element => registrationGlobal.rocketbrainFileColors?.(element), gutterActions,

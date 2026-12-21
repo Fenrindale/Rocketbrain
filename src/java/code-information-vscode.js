@@ -1,10 +1,17 @@
 'use strict';
 
-const {normalizeHover,normalizeSignatures,informationHtml}=require('./code-information');
+const {randomBytes}=require('node:crypto');
+const {normalizeHover,normalizeSignatures,informationHtml,informationBody,INFORMATION_STYLE}=require('./code-information');
+const {createDocumentationTabs,TAB_STYLE,TAB_SCRIPT}=require('../documentation-tabs');
 
 const COMMANDS={documentation:'rocketbrain.editor.quickDocumentation',signatures:'rocketbrain.editor.callSignatures'};
 const DOCUMENTATION_VIEW='rocketbrain.java.documentation';
 const OPEN_DOCUMENTATION_WINDOW='rocketbrain.editor.documentationToolWindow';
+// The rows of the Documentation tool window's menus (docs/desktop-04510-java-documentation-tabs.md).
+const DOCUMENTATION_COMMANDS=Object.freeze({back:'rocketbrain.java.documentationBack',forward:'rocketbrain.java.documentationForward',
+  keep:'rocketbrain.java.documentationPin',closeTab:'rocketbrain.java.documentationCloseTab',closeAll:'rocketbrain.java.documentationCloseAll',
+  closeOthers:'rocketbrain.java.documentationCloseOthers',nextTab:'rocketbrain.java.documentationNextTab',
+  previousTab:'rocketbrain.java.documentationPreviousTab',follow:'rocketbrain.java.documentationFollowCaret'});
 const TITLES={documentation:'Quick Code Documentation',signatures:'Show Call Signatures'};
 const PROTOCOL={documentation:{method:'textDocument/hover',capability:'hoverProvider'},
   signatures:{method:'textDocument/signatureHelp',capability:'signatureHelpProvider'}};
@@ -15,7 +22,9 @@ const freeze=value=>{
 
 function registerCodeInformation(vscode,{java,readJava}) {
   const receipts=new WeakMap();
-  let panel,viewedDocument,documentationView,documentationReport,documentationSource,popupAnchor,closed=false;
+  let panel,viewedDocument,documentationView,popupAnchor,closed=false,generation=0,following,followTimer;
+  const tabs=createDocumentationTabs(vscode,{keys:'rocketbrain.java.documentation',render:()=>renderDocumentationView(),
+    hasView:()=>Boolean(documentationView)});
   const available=document=>!closed&&vscode.workspace.isTrusted&&document&&!document.isClosed&&
     ['java','kotlin'].includes(document.languageId)&&document.uri?.scheme==='file'&&
     !document.uri.authority&&!document.uri.query&&!document.uri.fragment&&vscode.workspace.getWorkspaceFolder(document.uri);
@@ -68,12 +77,43 @@ function registerCodeInformation(vscode,{java,readJava}) {
     return panel;
   }
 
+  // The tabs of the window over the page of the tab on show. Only the tab row runs a script; the page is escaped text.
   function renderDocumentationView() {
     if(!documentationView)return;
-    documentationView.webview.options={enableScripts:false,enableCommandUris:false,localResourceRoots:[]};
-    documentationView.webview.html=informationHtml(documentationReport||{
-      kind:'documentation',parts:[{text:'Place the cursor on a Java or Kotlin symbol and press Ctrl+Q twice.'}],limited:false
-    });
+    const page=tabs.page(),nonce=randomBytes(16).toString('base64');
+    documentationView.webview.options={enableScripts:true,enableCommandUris:false,localResourceRoots:[]};
+    documentationView.webview.html='<!doctype html><html lang="en"><head><meta charset="utf-8">'+
+      '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'nonce-'+nonce+'\'; script-src \'nonce-'+nonce+'\'">'+
+      '<style nonce="'+nonce+'">'+INFORMATION_STYLE+'body{padding:0}main{padding:16px 24px}'+TAB_STYLE+'</style></head><body>'+tabs.header()+
+      '<main>'+(page?page.text:'<p class="muted">Place the cursor on a Java or Kotlin symbol and press Ctrl+Q twice.</p>')+'</main>'+
+      '<script nonce="'+nonce+'">const vscode=acquireVsCodeApi();'+TAB_SCRIPT+'</script></body></html>';
+  }
+
+  // A page of the window: the report under the name at the caret, as the original names its tab.
+  function documentationPage(document,position,report) {
+    const source=document.getText(),offset=document.offsetAt(position);
+    const name=/[\w$]*$/u.exec(source.slice(Math.max(0,offset-80),offset))[0]+/^[\w$]*/u.exec(source.slice(offset,offset+80))[0]||
+      document.uri?.path?.split('/').at(-1)||'Documentation';
+    return {id:++generation,key:'java:'+String(document.uri?.toString?.()??'')+':'+document.version+':'+position.line+':'+position.character,
+      label:name.slice(0,80),text:informationBody(report)};
+  }
+
+  // Auto-Update from Source: while the window is on show, the tab that follows the source follows the caret.
+  function followCaret(event) {
+    clearTimeout(followTimer);
+    following?.cancel();
+    const editor=event?.textEditor;
+    if(!tabs.follows()||!documentationView||documentationView.visible===false||editor!==vscode.window.activeTextEditor||!available(editor?.document))return;
+    const position=editor.selection?.active;
+    followTimer=setTimeout(async()=>{
+      const cancellation=new vscode.CancellationTokenSource();
+      following=cancellation;
+      try {
+        const report=await inspect({document:editor.document,position,kind:'documentation',cancellation:cancellation.token});
+        if(following===cancellation&&vscode.window.activeTextEditor===editor&&editor.selection.active.isEqual(position))
+          tabs.remember(documentationPage(editor.document,position,report));
+      }catch{}finally{if(following===cancellation)following=undefined;cancellation.dispose();}
+    },400);
   }
 
   async function openDocumentationToolWindow() {
@@ -93,9 +133,7 @@ function registerCodeInformation(vscode,{java,readJava}) {
         (_progress,cancellation)=>inspect({document:editor?.document,position,kind:'documentation',cancellation}));
       if((vscode.window.activeTextEditor&&vscode.window.activeTextEditor!==editor)||
           !editor?.selection?.active?.isEqual(position))return null;
-      documentationReport=report;
-      documentationSource=editor.document;
-      renderDocumentationView();
+      tabs.remember(documentationPage(editor.document,position,report));
       await vscode.commands.executeCommand(DOCUMENTATION_VIEW+'.focus');
       return report;
     }catch(error){if(!closed)void vscode.window.showInformationMessage('Rocketbrain: '+error.message);return null;}
@@ -103,10 +141,24 @@ function registerCodeInformation(vscode,{java,readJava}) {
 
   const subscriptions=[];
   subscriptions.push(vscode.window.registerWebviewViewProvider(DOCUMENTATION_VIEW,{
-    resolveWebviewView(value){documentationView=value;renderDocumentationView();
-      value.onDidDispose?.(()=>{if(documentationView===value)documentationView=undefined;});}
+    resolveWebviewView(value){documentationView=value;
+      const messages=value.webview.onDidReceiveMessage?.(message=>{if(!closed&&message&&typeof message.action==='string')tabs.handle(message);});
+      value.onDidDispose?.(()=>{messages?.dispose();if(documentationView===value)documentationView=undefined;});
+      tabs.update();}
   }));
   subscriptions.push(vscode.commands.registerCommand(OPEN_DOCUMENTATION_WINDOW,openDocumentationToolWindow));
+  async function follow() {
+    const value=!tabs.follows();
+    await vscode.workspace.getConfiguration?.('rocketbrain.java')?.update?.('documentationAutoUpdate',value,vscode.ConfigurationTarget?.Global);
+    tabs.setFollows(value);
+    if(value)followCaret({textEditor:vscode.window.activeTextEditor});
+    return value;
+  }
+  for(const [name,id] of Object.entries(DOCUMENTATION_COMMANDS))
+    subscriptions.push(vscode.commands.registerCommand(id,name==='follow'?follow:()=>tabs[name]()));
+  if(vscode.window.onDidChangeTextEditorSelection)subscriptions.push(vscode.window.onDidChangeTextEditorSelection(followCaret));
+  // IntelliJ IDEA had Auto-Update from Source checked.
+  tabs.setFollows(vscode.workspace.getConfiguration?.('rocketbrain.java')?.get?.('documentationAutoUpdate',true)!==false);
 
   const commands=Object.entries(COMMANDS).map(([kind,id])=>vscode.commands.registerCommand(id,async ()=>{
     const editor=vscode.window.activeTextEditor;
@@ -126,14 +178,12 @@ function registerCodeInformation(vscode,{java,readJava}) {
   }));
   const changes=vscode.workspace.onDidChangeTextDocument(event=>{
     if(event.document===viewedDocument&&event.contentChanges.length)panel?.dispose();
-    if(event.document===documentationSource&&event.contentChanges.length) {
-      documentationReport=undefined;documentationSource=undefined;renderDocumentationView();
-    }
     if(event.document===popupAnchor?.editor?.document&&event.contentChanges.length)popupAnchor=undefined;
   });
   return {inspect,show,openDocumentationToolWindow,
-    getDocumentationState:()=>({hasView:Boolean(documentationView),hasResult:Boolean(documentationReport)}),
-    dispose(){closed=true;changes.dispose();panel?.dispose();for(const command of [...commands,...subscriptions])command.dispose();}};
+    getDocumentationState:()=>({hasView:Boolean(documentationView),hasResult:Boolean(tabs.page()),...tabs.snapshot(),followCaret:tabs.follows()}),
+    documentationTabs:tabs,
+    dispose(){closed=true;clearTimeout(followTimer);following?.cancel();changes.dispose();panel?.dispose();for(const command of [...commands,...subscriptions])command.dispose();}};
 }
 
-module.exports={registerCodeInformation,COMMANDS,PROTOCOL,DOCUMENTATION_VIEW,OPEN_DOCUMENTATION_WINDOW};
+module.exports={registerCodeInformation,COMMANDS,PROTOCOL,DOCUMENTATION_VIEW,OPEN_DOCUMENTATION_WINDOW,DOCUMENTATION_COMMANDS};

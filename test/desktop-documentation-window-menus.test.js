@@ -1,7 +1,8 @@
 'use strict';
 
-// The menus of DataGrip's Documentation tool window (docs/desktop-04500-documentation-window-menus.md): the header, the
-// Options (⋮) button and the tabs, whose rows follow the tabs the window has.
+// The menus of the Documentation tool window of DataGrip and IntelliJ IDEA (docs/desktop-04500-documentation-window-menus.md,
+// docs/desktop-04510-java-documentation-tabs.md): the header, the Options (⋮) button and the tabs, whose rows follow the tabs the
+// window has.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -82,4 +83,88 @@ test('the Documentation header keeps Back and Forward only, enabled from the his
   assert.equal(commands.get('rocketbrain.sql.documentationForward').enablement, 'rocketbrain.sql.documentationCanGoForward');
   const settings = Object.assign({}, ...[manifest.contributes.configuration].flat().map(item => item.properties));
   assert.equal(settings['rocketbrain.database.documentationAutoUpdate'].default, true);
+});
+
+test('IntelliJ IDEA\'s Documentation tool window has the same tab menu, run by the Java commands, and hides its own window', async () => {
+  const workbench = createWorkbench();
+  await flush(); await flush();
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  descendants(workbench.javaRightTools).find(element => element.attributes.get('aria-label') === 'Documentation').listeners.get('click')();
+  await flush(); await flush();
+  assert.deepEqual(workbench.events.filter(event => event[0] === 'open-container').at(-1)?.[1], 'workbench.view.extension.rocketbrain-java-documentation');
+  const part = workbench.part('workbench.parts.auxiliarybar'), content = part.ownerDocument.createElement('div');
+  content.className = 'content';
+  part.append(content);
+  const menu = () => workbench.root.children.find(child => child.className === 'rb-tool-window-context-menu');
+  const row = item => item.children[0] ?? item;
+  const rows = () => menu().children.map(item => item.attributes.get('role') === 'separator' ? '-'
+    : row(item).textContent + (row(item).disabled ? ' (disabled)' : '') + (row(item).attributes.get('aria-checked') === 'true' ? ' ✓' : ''));
+  const lastCommand = () => workbench.events.filter(event => event[0] === 'command').at(-1);
+  // "first" kept and "* second" chosen (IntelliJ IDEA 2026.3, Dates.java).
+  for (const key of ['HasTabs', 'ManyTabs', 'CanKeep', 'FollowsCaret']) workbench.updateContext('rocketbrain.java.documentation' + key, true);
+  assert.equal(await workbench.commands.executeCommand('rocketbrain.desktop.toolWindowOptions', { x: 30, y: 10, tab: true }), true);
+  const shared = ['View Mode (disabled)', 'Move to', 'Resize', '-', 'Remove from Sidebar (disabled)'];
+  assert.deepEqual(rows(), ['Keep This Documentation', '-', 'Close Tab', 'Close All Tabs', 'Close Other Tabs', '-', 'Select Next Tab',
+    'Select Previous Tab', 'Show List of Tabs (disabled)', '-', 'Show Documentation Popup First (disabled)', 'Show on Mouse Move (disabled)',
+    'Auto-Update from Source ✓', '-', 'Close All', 'Group Tabs (disabled)', ...shared, '-', 'Hide', '-', 'Help (disabled)']);
+  menu().children.map(row).find(item => item.textContent === 'Close All Tabs').click();
+  await flush();
+  assert.deepEqual(lastCommand(), ['command', 'rocketbrain.java.documentationCloseAll']);
+  assert.equal(await workbench.commands.executeCommand('rocketbrain.desktop.hideToolWindow', 'documentation'), true);
+  assert.deepEqual(workbench.events.at(-1), ['close-container', 'workbench.view.extension.rocketbrain-java-documentation']);
+});
+
+test('the Java Documentation header keeps Back and Forward, and Auto-Update from Source starts on', () => {
+  const manifest = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'));
+  const header = manifest.contributes.menus['view/title'].filter(item => item.when === 'view == rocketbrain.java.documentation');
+  assert.deepEqual(header.map(item => item.command), ['rocketbrain.java.documentationBack', 'rocketbrain.java.documentationForward']);
+  const commands = new Map(manifest.contributes.commands.map(item => [item.command, item]));
+  for (const [name, title] of [['Pin', 'Keep This Documentation'], ['CloseTab', 'Close Tab'], ['CloseAll', 'Close All Tabs'], ['CloseOthers', 'Close Other Tabs'],
+    ['NextTab', 'Select Next Tab'], ['PreviousTab', 'Select Previous Tab'], ['FollowCaret', 'Auto-Update from Source']])
+    assert.equal(commands.get('rocketbrain.java.documentation' + name)?.title, title);
+  assert.equal(commands.get('rocketbrain.java.documentationBack').enablement, 'rocketbrain.java.documentationCanGoBack');
+  const settings = Object.assign({}, ...[manifest.contributes.configuration].flat().map(item => item.properties));
+  assert.equal(settings['rocketbrain.java.documentationAutoUpdate'].default, true);
+});
+
+test('a layout saved before 0.449.0 with Documentation at the bottom moves it to the right once, and a later move stays', async () => {
+  const java = 'workbench.view.extension.rocketbrain-java-documentation', db = 'workbench.view.extension.rocketbrain-db-documentation';
+  const custom = {
+    locations: { [java]: 1, [db]: 1 }, viewLocations: {}, visible: { sidebar: 'workbench.view.extension.rocketbrain-database', panel: db },
+    parts: { sidebar: true, auxiliary: false, panel: true }, structureVisible: false, panelPosition: 2, sideBarPosition: 0,
+  };
+  const profileStorage = new Map([['rocketbrain.workbench.layout.database', 'custom'], ['rocketbrain.workbench.layoutState.database', JSON.stringify(custom)]]);
+  const workbench = createWorkbench('datagrip', false, 1, [], { profileStorage });
+  await flush(); await flush();
+  assert.equal(workbench.kinds.get(db), 2, 'DataGrip Documentation is on the right');
+  assert.equal(workbench.kinds.get(java), 2);
+  assert.equal(profileStorage.get('rocketbrain.workbench.documentationRight.database'), '1');
+  // The user moves it to the bottom afterwards: the next start keeps it there.
+  profileStorage.set('rocketbrain.workbench.layoutState.database', JSON.stringify(custom));
+  const again = createWorkbench('datagrip', false, 1, [], { profileStorage });
+  await flush(); await flush();
+  assert.equal(again.kinds.get(db), 1);
+});
+
+test('the second Ctrl+Q knows the editor hover was on show, though the editor closes it as the key goes down', async () => {
+  const workbench = createWorkbench();
+  await flush();
+  const keydown = workbench.windowListeners.get('keydown');
+  const hovered = { contextValues: new Map([['editorHoverVisible', true]]) }, plain = { contextValues: new Map([['editorHoverVisible', false]]) };
+  keydown({ ctrlKey: true, code: 'KeyQ', target: plain });
+  assert.equal(workbench.contextValue('rocketbrain.hoverOnKey'), false, 'the first Ctrl+Q opens the popup');
+  keydown({ ctrlKey: true, code: 'KeyW', target: hovered });
+  assert.equal(workbench.contextValue('rocketbrain.hoverOnKey'), false);
+  keydown({ ctrlKey: true, code: 'KeyQ', target: hovered });
+  assert.equal(workbench.contextValue('rocketbrain.hoverOnKey'), true, 'the key is resolved while this is true');
+  await new Promise(resolve => setTimeout(resolve, 5));
+  assert.equal(workbench.contextValue('rocketbrain.hoverOnKey'), false);
+  // The key map opens the Documentation tool window on this key, and the popup only without it.
+  const defaults = require('../desktop/keyboard-defaults.cjs');
+  const rows = defaults.newBindings.filter(row => row[0] === 'ctrl+q');
+  const when = command => rows.find(row => row[1] === command)[2];
+  assert.match(when('rocketbrain.editor.documentationToolWindow'), /\(editorHoverVisible \|\| rocketbrain\.hoverOnKey\)/);
+  assert.match(when('rocketbrain.editor.quickDocumentation'), /!editorHoverVisible && !rocketbrain\.hoverOnKey/);
+  assert.match(when('rocketbrain.sql.documentationToolWindow'), /\(editorHoverVisible \|\| rocketbrain\.hoverOnKey\)/);
+  assert.match(when('rocketbrain.desktop.editorSourceDocumentation'), /!editorHoverVisible && !rocketbrain\.hoverOnKey/);
 });

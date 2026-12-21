@@ -984,10 +984,11 @@ test('DataGrip SQL Ctrl+Q asks for the window of a SQLite name, which falls back
   const showHover = rows.find(([, command]) => command === 'editor.action.showHover')?.[2];
   const sqlWindow = rows.find(([, command]) => command === 'rocketbrain.sql.documentationToolWindow')?.[2];
   const named = rows.find(([, command]) => command === 'rocketbrain.desktop.editorSourceDocumentation')?.[2];
-  assert.match(showHover, /!\(rocketbrain\.workspaceMode == datagrip && editorLangId == sql && \(editorHoverVisible \|\| isWorkspaceTrusted\)\)/u);
-  assert.match(named, /rocketbrain\.workspaceMode == datagrip && editorLangId == sql && !editorHoverVisible/u);
+  // rocketbrain.hoverOnKey: the hover was on show as Ctrl+Q went down (docs/desktop-04510-java-documentation-tabs.md).
+  assert.match(showHover, /!\(rocketbrain\.workspaceMode == datagrip && editorLangId == sql && \(editorHoverVisible \|\| rocketbrain\.hoverOnKey \|\| isWorkspaceTrusted\)\)/u);
+  assert.match(named, /rocketbrain\.workspaceMode == datagrip && editorLangId == sql && !editorHoverVisible && !rocketbrain\.hoverOnKey/u);
   assert.match(named, /isWorkspaceTrusted/u);
-  assert.match(sqlWindow, /rocketbrain\.workspaceMode == datagrip && editorLangId == sql && editorHoverVisible/u);
+  assert.match(sqlWindow, /rocketbrain\.workspaceMode == datagrip && editorLangId == sql && \(editorHoverVisible \|\| rocketbrain\.hoverOnKey\)/u);
   assert.match(sqlWindow, /isWorkspaceTrusted/u);
   assert.equal(evaluateProfile(false).some(([key, command, clause]) => key === 'f4' &&
     command === 'rocketbrain.sql.documentationSource' && /focusedView == rocketbrain\.db\.documentation/u.test(clause)), true);

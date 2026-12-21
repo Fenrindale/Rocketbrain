@@ -330,13 +330,14 @@ const newBindings = [
   // Type Info shows the hover, which names the expression's type.
   ['ctrl+shift+p', 'editor.action.showHover', editorJava],
   ['ctrl+q', 'editor.action.showHover', editor +
-    ' && !codeActionMenuVisible && !(rocketbrain.workspaceMode == datagrip && editorLangId == sql && (editorHoverVisible || isWorkspaceTrusted)) && (rocketbrain.workspaceMode != intellij || (editorLangId != java && editorLangId != kotlin) || resourceScheme != file || !isWorkspaceTrusted || workspaceFolderCount == 0)'],
+    ' && !codeActionMenuVisible && !(rocketbrain.workspaceMode == datagrip && editorLangId == sql && (editorHoverVisible || rocketbrain.hoverOnKey || isWorkspaceTrusted)) && (rocketbrain.workspaceMode != intellij || (editorLangId != java && editorLangId != kotlin) || resourceScheme != file || !isWorkspaceTrusted || workspaceFolderCount == 0)'],
   // A table or a column named in a SQL console of a SQLite file shows its Quick Documentation below the caret; other names keep the hover
   // (docs/desktop-04430-editor-documentation.md).
   ['ctrl+q', 'rocketbrain.desktop.editorSourceDocumentation', editor +
-    ' && rocketbrain.workspaceMode == datagrip && editorLangId == sql && !editorHoverVisible && !codeActionMenuVisible && isWorkspaceTrusted'],
+    ' && rocketbrain.workspaceMode == datagrip && editorLangId == sql && !editorHoverVisible && !rocketbrain.hoverOnKey && !codeActionMenuVisible && isWorkspaceTrusted'],
+  // The hover closes as Ctrl+Q goes down; rocketbrain.hoverOnKey tells the key it was on show (docs/desktop-04510-java-documentation-tabs.md).
   ['ctrl+q', 'rocketbrain.sql.documentationToolWindow', editor +
-    ' && rocketbrain.workspaceMode == datagrip && editorLangId == sql && editorHoverVisible && !codeActionMenuVisible && isWorkspaceTrusted'],
+    ' && rocketbrain.workspaceMode == datagrip && editorLangId == sql && (editorHoverVisible || rocketbrain.hoverOnKey) && !codeActionMenuVisible && isWorkspaceTrusted'],
   ['ctrl+q', 'rocketbrain.sql.documentationFromExplorer', databaseTree +
     ' && focusedView == rocketbrain.databases && rocketbrain.mysqlConnected && !rocketbrain.offlineMetadataActive'],
   // Quick Documentation of a SQLite data source, table or view in Database Explorer (docs/desktop-04380-data-source-documentation.md,
@@ -344,9 +345,9 @@ const newBindings = [
   // what the focused row is; on any other row it passes the key on to the Quick Documentation of MySQL (installed 0.438.0).
   ['ctrl+q', 'rocketbrain.desktop.sourceDocumentation', databaseTree + ' && focusedView == rocketbrain.databases && isWorkspaceTrusted'],
   ['ctrl+q', 'rocketbrain.editor.quickDocumentation', editorJava +
-    ' && !editorHoverVisible && !codeActionMenuVisible && isWorkspaceTrusted && workspaceFolderCount > 0'],
+    ' && !editorHoverVisible && !rocketbrain.hoverOnKey && !codeActionMenuVisible && isWorkspaceTrusted && workspaceFolderCount > 0'],
   ['ctrl+q', 'rocketbrain.editor.documentationToolWindow',
-    'rocketbrain.workspaceMode == intellij && (editorLangId == java || editorLangId == kotlin) && resourceScheme == file && editorHoverVisible && !suggestWidgetVisible && !codeActionMenuVisible && isWorkspaceTrusted && workspaceFolderCount > 0'],
+    'rocketbrain.workspaceMode == intellij && (editorLangId == java || editorLangId == kotlin) && resourceScheme == file && (editorHoverVisible || rocketbrain.hoverOnKey) && !suggestWidgetVisible && !codeActionMenuVisible && isWorkspaceTrusted && workspaceFolderCount > 0'],
   ['ctrl+q', 'toggleSuggestionDetails', 'editorTextFocus && suggestWidgetVisible && rocketbrain.workspaceMode == intellij && (editorLangId == java || editorLangId == kotlin)'],
   ['ctrl+shift+i', 'rocketbrain.editor.quickDefinition', editorJava + ' && editorLangId == java && isWorkspaceTrusted && workspaceFolderCount > 0 && !codeActionMenuVisible'],
   // The same in the source of a library class.

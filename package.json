@@ -1396,6 +1396,15 @@
       { "command": "rocketbrain.sql.documentationCloseOthers", "title": "Close Other Tabs", "category": "Documentation", "enablement": "rocketbrain.sql.documentationManyTabs" },
       { "command": "rocketbrain.sql.documentationNextTab", "title": "Select Next Tab", "category": "Documentation", "enablement": "rocketbrain.sql.documentationManyTabs" },
       { "command": "rocketbrain.sql.documentationPreviousTab", "title": "Select Previous Tab", "category": "Documentation", "enablement": "rocketbrain.sql.documentationManyTabs" },
+      { "command": "rocketbrain.java.documentationBack", "title": "Back", "category": "Documentation", "icon": "$(arrow-left)", "enablement": "rocketbrain.java.documentationCanGoBack" },
+      { "command": "rocketbrain.java.documentationForward", "title": "Forward", "category": "Documentation", "icon": "$(arrow-right)", "enablement": "rocketbrain.java.documentationCanGoForward" },
+      { "command": "rocketbrain.java.documentationPin", "title": "Keep This Documentation", "category": "Documentation", "enablement": "rocketbrain.java.documentationCanKeep" },
+      { "command": "rocketbrain.java.documentationFollowCaret", "title": "Auto-Update from Source", "category": "Documentation" },
+      { "command": "rocketbrain.java.documentationCloseTab", "title": "Close Tab", "category": "Documentation", "enablement": "rocketbrain.java.documentationHasTabs" },
+      { "command": "rocketbrain.java.documentationCloseAll", "title": "Close All Tabs", "category": "Documentation", "enablement": "rocketbrain.java.documentationHasTabs" },
+      { "command": "rocketbrain.java.documentationCloseOthers", "title": "Close Other Tabs", "category": "Documentation", "enablement": "rocketbrain.java.documentationManyTabs" },
+      { "command": "rocketbrain.java.documentationNextTab", "title": "Select Next Tab", "category": "Documentation", "enablement": "rocketbrain.java.documentationManyTabs" },
+      { "command": "rocketbrain.java.documentationPreviousTab", "title": "Select Previous Tab", "category": "Documentation", "enablement": "rocketbrain.java.documentationManyTabs" },
       { "command": "rocketbrain.editor.quickDefinition", "title": "Quick Definition", "category": "View", "enablement": "isWorkspaceTrusted && resourceScheme =~ /^(file|jdt)$/ && editorLangId == java" },
       { "command": "rocketbrain.java.quickTypeDefinition", "title": "Quick Type Definition", "category": "View", "enablement": "isWorkspaceTrusted && resourceScheme =~ /^(file|jdt)$/ && editorLangId == java" },
       { "command": "rocketbrain.java.generateJavadoc", "title": "Generate Javadoc…", "category": "Tools", "enablement": "isWorkspaceTrusted" },
@@ -2747,6 +2756,8 @@
       "view/title": [
         { "command": "rocketbrain.sql.documentationBack", "when": "view == rocketbrain.db.documentation", "group": "navigation@1" },
         { "command": "rocketbrain.sql.documentationForward", "when": "view == rocketbrain.db.documentation", "group": "navigation@2" },
+        { "command": "rocketbrain.java.documentationBack", "when": "view == rocketbrain.java.documentation", "group": "navigation@1" },
+        { "command": "rocketbrain.java.documentationForward", "when": "view == rocketbrain.java.documentation", "group": "navigation@2" },
         { "command": "rocketbrain.java.refreshBytecode", "when": "view == rocketbrain.java.bytecode && isWorkspaceTrusted", "group": "navigation@1" },
         { "command": "rocketbrain.java.refactorPreview.verifySelection", "when": "view == rocketbrain.java.refactorPreview && rocketbrain.java.refactorPreviewPending", "group": "navigation@1" },
         { "command": "rocketbrain.java.refactorPreview.apply", "when": "view == rocketbrain.java.refactorPreview && rocketbrain.java.refactorPreviewPending", "group": "navigation@2" },
@@ -4257,6 +4268,12 @@
         },
         "rocketbrain.http.customMethods": { "type": "array", "items": { "type": "string", "pattern": "^[A-Z][A-Z0-9_-]*$" }, "default": [], "description": "More methods that requests of .http files may use." },
         "rocketbrain.http.customHeaders": { "type": "array", "items": { "type": "string" }, "default": [], "description": "More names of headers that requests of .http files may use." },
+        "rocketbrain.java.documentationAutoUpdate": {
+          "type": "boolean",
+          "default": true,
+          "scope": "application",
+          "description": "IntelliJ IDEA Documentation tool window: follow the Java or Kotlin editor caret while the window is on show."
+        },
         "rocketbrain.java.enabled": {
           "type": "boolean",
           "default": true,
