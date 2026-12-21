@@ -59,4 +59,14 @@ IntelliJ IDEA 2026.3(ps-observe)과 DataGrip 2026.3(grid-observe)에서 2026-12-
 
 ## 설치본 결과
 
-설치본 확인 전.
+0.457.0 설치본을 받아 설치하고 눌러 봤다(2026-12-22).
+
+- Java 모드(qa-0364/work, 시험용 Git 저장소): Alt+0으로 연 Commit 창에 Commit, Shelf, Stash 탭이 있었다. 굵은 "Changes 2 files" 아래에 loose3.sql과 side.sql이, 그 아래에 "Unversioned Files 1 file"이 있었다.
+- 파일 행의 메뉴는 원본 기록과 행, 순서, 단축키가 같았다. Commit File…, Rollback… Ctrl+Alt+Z, Move to Another Changelist… Alt+Shift+M, Show Diff Ctrl+D, Show Diff in a New Tab, Jump to Source F4, Copy Path/Reference…, Delete… Delete, 꺼진 Add to VCS Ctrl+Alt+A, New Changelist…, Edit Changelist… F2, Create Patch from Local Changes…, Copy as Patch to Clipboard, Shelve Changes…, Refresh, Local History ▸, Git ▸ 순서다.
+- loose3.sql에서 Alt+Shift+M을 누르자 Move to Another Changelist 창이 열렸다. 이름 칸에 `Probe`를 치자 New 표시가 붙었고, OK를 누르자 loose3.sql이 새 목록 Probe로 갔다.
+- Probe 행에서 Ctrl+Space를 누르자 Probe가 굵어지고 맨 위로 올라갔다. F2로 연 Edit Changelist에서는 Set active가 체크된 채 꺼져 있었다. 목록 행의 메뉴에는 Move Files to Another Changelist…와 Delete Changelist가 있었다.
+- 활성 목록 Probe에서 Delete Changelist를 누르자 변경을 받을 목록을 고르는 창이 나왔다. OK를 누르자 loose3.sql이 Changes로 돌아왔고, 저장소 안의 목록 파일도 없어졌다.
+- 파일 행의 Delete…와 Copy Path/Reference…는 Commit 창의 행에서도 열렸다. 둘 다 Escape로 닫았고 파일은 그대로였다. Local History ▸ Show History…는 그 파일의 Local History 창을 따로 열었다.
+- 원본과 다른 점: 목록을 바꾸면 저장은 바로 되지만 트리는 2~5초 뒤에 바뀌었다. 창을 처음 열었을 때도 트리가 1초 남짓 비어 있었다. 변경을 한 번 읽는 데 1.1초쯤 걸리고, 목록을 바꾼 뒤 새로 읽을 때마다 앞서 읽던 것을 버렸기 때문이다. 0.458.0에서 고친다.
+- Local History 창에서 오른쪽 차이 화면이 창 끝까지 차지 않고 회색 띠와 빈 곳이 남았다. 그림을 찍은 방법 때문일 수도 있어서 0.458.0 설치본에서 다시 본다.
+- 주 메뉴의 켜진 행은 Java 425개(꺼짐 102), Database 255개(꺼짐 62)다. 두 모드를 합친 켜진 행은 676개로, 원본 메뉴 행 841개의 80.4%다.
