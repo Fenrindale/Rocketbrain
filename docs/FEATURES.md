@@ -1,5 +1,6 @@
 # 기능별 현재 상태
 
+- **Desktop 0.444.0 없는 열을 부르는 뷰가 있는 SQLite 파일**: 테이블에 없는 열을 부르는 뷰가 있어도 DataGrip 모드 Database Explorer가 그 파일의 객체를 평소처럼 보이고, 그 뷰는 원본처럼 아래에 아무것도 없이 남는다. 0.442.0 설치본에서 찾았다. 자세한 내용은 [docs/desktop-04440-broken-view.md](desktop-04440-broken-view.md)를 본다.
 - **Desktop 0.443.0 SQL 콘솔에서 테이블과 열의 Quick Documentation**: DataGrip 모드에서 SQLite 데이터 소스의 SQL 콘솔에서 테이블 이름이나 열 이름에 Ctrl+Q를 누르면, Database Explorer에서와 같은 설명 창이 캐럿 줄 바로 아래에 뜬다. 0.443.0 설치본에서 콘솔의 테이블 이름과 열 이름이 원본처럼 캐럿 줄 바로 아래 캐럿 위치에 그 창을 띄웠다. 자세한 내용은 [docs/desktop-04430-editor-documentation.md](desktop-04430-editor-documentation.md)를 본다.
 - **Desktop 0.442.0 트리거, 루틴, 뷰 열의 Quick Documentation**: DataGrip 모드 Database Explorer에서 SQLite 테이블의 트리거에 Ctrl+Q를 누르면 그 트리거 문장이, 뷰의 열과 Server Objects의 루틴, 콜레이션에서는 그 객체가 있는 곳이 행 아래에 뜬다. 0.442.0 설치본에서 뷰 열, 트리거, 콜레이션, 모듈, 루틴이 원본과 같은 창을 보였고, 트리거 창은 문장에 맞춰 넓어졌다. 자세한 내용은 [docs/desktop-04420-trigger-and-routine-documentation.md](desktop-04420-trigger-and-routine-documentation.md)를 본다.
 - **Desktop 0.441.0 스키마, 키, 인덱스의 Quick Documentation**: DataGrip 모드 Database Explorer에서 SQLite 스키마 행에 Ctrl+Q를 누르면 스키마 이름과 파일을 읽은 시각이, 테이블의 키, 외래 키, 체크, 인덱스 행에서는 그 객체가 있는 곳이 행 아래에 뜬다. 0.441.0 설치본에서 스키마는 이름과 읽은 시각을, 키와 외래 키와 인덱스는 원본처럼 있는 곳을 보였다. 자세한 내용은 [docs/desktop-04410-schema-and-key-documentation.md](desktop-04410-schema-and-key-documentation.md)를 본다.
