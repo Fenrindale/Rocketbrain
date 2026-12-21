@@ -5890,9 +5890,9 @@ test('the header keeps project and branch first while the Java rail separates up
   // IntelliJ IDEA 2026.3 puts Commit above Project in a Git project (_local/qa-0351/observed.md).
   assert.deepEqual(javaTools.children.map(item => item.attributes.get('aria-label')), ['Commit', 'Changes', 'Project', 'Structure', 'Bookmarks']);
   const labels = items => items.map(item => item.attributes.get('aria-label'));
-  // The IntelliJ IDEA bar order. TODO and Run to Documentation join the bar once opened; Commit needs a Git repository.
+  // The IntelliJ IDEA bar order. TODO and Run to Find join the bar once opened; Commit needs a Git repository.
   assert.deepEqual(labels(javaBottomTools.children),
-    ['Messages', 'Dependency Viewer', 'TODO', 'Run', 'Debug', 'Cover', 'Build', 'Find', 'Documentation', 'Services', 'Terminal', 'Problems', 'Version Control']);
+    ['Messages', 'Dependency Viewer', 'TODO', 'Run', 'Debug', 'Cover', 'Build', 'Find', 'Services', 'Terminal', 'Problems', 'Version Control']);
   assert.deepEqual(labels(javaBottomTools.children.filter(item => !item.hidden)), ['Services', 'Terminal', 'Problems', 'Version Control']);
   assert.deepEqual(labels(javaTools.children.filter(item => !item.hidden)), ['Project', 'Structure']);
   // Git gives the number of its repositories as text.
@@ -6351,7 +6351,7 @@ test('IDEA right Database Explorer opens its tree, closes, and restores independ
   const explorer = workbench.javaRightTools.children.find(child =>
     child.attributes.get('aria-label') === 'Database Explorer');
   assert.deepEqual(workbench.javaRightTools.children.map(child => child.attributes.get('aria-label')),
-    ['Notifications', 'Endpoints', 'Hierarchy', 'Evaluate JSONPath', 'Module Dependencies', 'Coverage', 'Database Explorer', 'Maven', 'Gradle']);
+    ['Notifications', 'Endpoints', 'Hierarchy', 'Evaluate JSONPath', 'Module Dependencies', 'Coverage', 'Documentation', 'Database Explorer', 'Maven', 'Gradle']);
   // Endpoints, Hierarchy, Evaluate JSONPath, Module Dependencies and Coverage have no button before they were opened.
   assert.deepEqual(workbench.javaRightTools.children.slice(1, 6).map(child => child.hidden), [true, true, true, true, true]);
   assert.equal(workbench.kinds.get('workbench.view.extension.rocketbrain-database'), 2);
@@ -15922,7 +15922,7 @@ test('desktop closes previously restored exclusive native panels', async () => {
 });
 
 test('the side rail connects each tool button directly to its native view or command', async () => {
-  const { button, commands, events, menus, rail, root, documentListeners, javaTools, javaBottomTools, javaRightTools, databaseTools,
+  const { button, commands, events, kinds, menus, rail, root, documentListeners, javaTools, javaBottomTools, javaRightTools, databaseTools,
     statusItems } = createWorkbench();
   // The More list beside the bar: the tool windows that are not on a bar.
   const moreRows = () => {
@@ -15933,7 +15933,7 @@ test('the side rail connects each tool button directly to its native view or com
   };
   const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
   const toolButton = label => label === 'Documentation' && !javaTools.hidden
-    ? descendants(javaBottomTools).find(element => element.attributes.get('aria-label') === label)
+    ? descendants(javaRightTools).find(element => element.attributes.get('aria-label') === label)
     : button(label);
   const click = async label => {
     const target = toolButton(label);
@@ -15967,7 +15967,7 @@ test('the side rail connects each tool button directly to its native view or com
     ['Run', 'open-container', 'workbench.view.extension.rocketbrain-java-run', panel],
     ['Commit', 'open-container', 'workbench.view.extension.rocketbrain-git-commit', 'workbench.parts.sidebar'],
     ['Find', 'open-view', 'rocketbrain.java.findResults', panel],
-    ['Documentation', 'open-container', 'workbench.view.extension.rocketbrain-java-documentation', panel],
+    ['Documentation', 'open-container', 'workbench.view.extension.rocketbrain-java-documentation', 'workbench.parts.auxiliarybar'],
     ['Problems', 'open-view', 'workbench.panel.markers.view', panel],
     ['Terminal', 'open-view', 'terminal', panel],
   ];
@@ -16012,14 +16012,16 @@ test('the side rail connects each tool button directly to its native view or com
     event[1] === 'workbench.view.extension.rocketbrain-query-panel'));
   await click('Database Output');
   assert.deepEqual(events.at(-1), ['hidden', true, panel]);
+  // DataGrip 2026.3 opened its Documentation tool window on the right (docs/desktop-04490-documentation-on-the-right.md).
+  assert.equal(kinds.get('workbench.view.extension.rocketbrain-db-documentation'), 2);
   await click('Documentation');
   assert.deepEqual(events.at(-1), ['open-container', 'workbench.view.extension.rocketbrain-db-documentation']);
   await click('Documentation');
-  assert.deepEqual(events.at(-1), ['hidden', true, panel]);
-  await click('Files');
   assert.deepEqual(events.at(-1), ['hidden', true, 'workbench.parts.auxiliarybar']);
   await click('Files');
   assert.deepEqual(events.at(-1), ['open-view', 'rocketbrain.dbFiles']);
+  await click('Files');
+  assert.deepEqual(events.at(-1), ['hidden', true, 'workbench.parts.auxiliarybar']);
   await click('More Tools');
   assert.deepEqual(moreRows(), ['Commit', 'Agent Sessions', 'Find', 'Debug', 'Problems', 'Structure', 'Version Control',
     'Bookmarks', 'Coverage', 'Database Changes', 'Hierarchy', 'Learn', 'Run', 'Terminal']);

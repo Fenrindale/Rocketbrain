@@ -69,7 +69,7 @@ import type { DataSourceDialogState, DataSourcesStart } from './rocketbrainDataS
 import { readHomeRecentGroups } from './rocketbrainHomeRecentGroups.js';
 import type { HomeRecentGroup } from './rocketbrainHomeRecentGroups.js';
 import { homeProjectIconMaxFileBytes, homeProjectIconMaxDataUrlLength, homeProjectIconMaxSaved,
-	homeProjectIconPngPattern, readHomeRecentIcons } from './rocketbrainHomeRecentIcons.js';
+	homeProjectIconPngPattern, readHomeRecentIcons, checkHomeProjectIconSvg } from './rocketbrainHomeRecentIcons.js';
 import { readUsedToolWindows, structureFollowsCursorKey, servicesOptionPrefix, gitCommitOptionPrefix, structureSingleClickKey, toolWindowBarStateKeys, placeToolWindowButtons, updateToolWindowBarButtons, usedToolWindowsStorageKey, writeUsedToolWindows,
 	arrangeToolWindowMenu, arrangeToolWindowRows, showSwitcher, switcherKeys, captureToolWindowLayouts, focusToolWindowMenu, keepClearOfRightToolWindowBar, setTitleInView, showRecordedMenu, sourceDocumentationParts, showSourceDocumentation, type SourceDocumentation, statusBarWidgetEntries, statusBarWidgetRows, projectOptionRows, projectToolWindowViewModes, readToolWindowLayouts, toolWindowMenuFor, toolWindowMenuItems, structureViewOptions } from './rocketbrainToolWindowLayouts.js';
 import type { RecordedMenuEntry, StructureSort, SwitcherRow, ToolWindowLayouts, ToolWindowMenuPlace, ToolWindowViewMode } from './rocketbrainToolWindowLayouts.js';
@@ -224,13 +224,6 @@ const projectToolWindowViewModeStorageKey = 'rocketbrain.workbench.projectToolWi
 const projectGroupTabsStorageKey = 'rocketbrain.workbench.projectGroupTabs.v1';
 const homeRecentGroupsStorageKey = 'rocketbrain.workbench.homeRecentGroups.v1';
 const homeRecentIconsStorageKey = 'rocketbrain.workbench.homeRecentIcons.v1';
-const homeProjectIconSvgElements = new Set(['svg', 'g', 'path', 'rect', 'circle', 'ellipse', 'line',
-	'polyline', 'polygon', 'text', 'tspan', 'defs', 'linearGradient', 'radialGradient', 'stop', 'title', 'desc']);
-const homeProjectIconSvgAttributes = new Set(['xmlns', 'width', 'height', 'viewBox', 'x', 'y', 'x1', 'y1',
-	'x2', 'y2', 'cx', 'cy', 'r', 'rx', 'ry', 'd', 'points', 'fill', 'fill-rule', 'fill-opacity',
-	'stroke', 'stroke-width', 'stroke-linecap', 'stroke-linejoin', 'stroke-dasharray', 'stroke-opacity',
-	'opacity', 'transform', 'offset', 'stop-color', 'stop-opacity', 'font-size', 'font-family',
-	'font-weight', 'text-anchor', 'id', 'gradientUnits', 'gradientTransform', 'fx', 'fy']);
 interface HomeRecentProject {
 	label: string;
 	path: string;
@@ -2171,7 +2164,7 @@ class RocketbrainWorkbench {
 			this.toolWindow('Run', 'play', javaRunContainer, Parts.PANEL_PART, 'container'),
 			this.toolWindow('Find', 'search', 'rocketbrain.java.findResults', Parts.PANEL_PART),
 			this.toolWindow('Build', 'tools', buildView, Parts.PANEL_PART),
-			this.toolWindow('Documentation', 'book', documentationContainer, Parts.PANEL_PART, 'container'),
+			this.toolWindow('Documentation', 'book', documentationContainer, Parts.AUXILIARYBAR_PART, 'container'),
 			this.toolWindow('Terminal', 'terminal', 'terminal', Parts.PANEL_PART),
 			this.toolWindow('Problems', 'warning', 'workbench.panel.markers.view', Parts.PANEL_PART),
 			this.toolWindow('Version Control', 'git-branch', gitLogContainer, Parts.PANEL_PART, 'container'),
@@ -2180,7 +2173,7 @@ class RocketbrainWorkbench {
 			this.toolWindow('Database Explorer', 'database', databaseContainer, Parts.SIDEBAR_PART, 'container'),
 			this.toolWindow('Database Output', 'output', resultsContainer, Parts.PANEL_PART, 'container'),
 			this.toolWindow('Files', 'folder', filesContainer, Parts.AUXILIARYBAR_PART, 'container'),
-			this.toolWindow('Documentation', 'book', dbDocumentationContainer, Parts.PANEL_PART, 'container'),
+			this.toolWindow('Documentation', 'book', dbDocumentationContainer, Parts.AUXILIARYBAR_PART, 'container'),
 		];
 		const databaseOutputTool = this.databaseToolActions[1];
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.focusFilesTool', () =>
@@ -2308,6 +2301,8 @@ class RocketbrainWorkbench {
 		this.javaRightTools.classList.toggle('rb-show-tool-window-names', this.showToolWindowNames);
 		this.javaRightTools.append(...this.javaSupplementaryActions
 			.filter(action => [notificationsTool, endpointsTool, hierarchyTool, jsonPathTool, moduleTool, coverageTool].includes(action) || action.label === 'Database Explorer' || action.label === 'Maven' || action.label === 'Gradle')
+			// IntelliJ IDEA 2026.3 put Documentation on the right bar after Coverage (docs/desktop-04490-documentation-on-the-right.md).
+			.flatMap(action => action === coverageTool ? [action, this.javaToolActions.find(item => item.label === 'Documentation')!] : [action])
 			.map(action => this.button(action)));
 		this.homeRightTools = this.group('Home right tool windows',
 			'rb-workbench-tool-rail rb-workbench-right-tools rb-home-right-tools');
@@ -2316,8 +2311,8 @@ class RocketbrainWorkbench {
 			command: 'notifications.showList', compact: true }));
 		this.homeRightTools.hidden = true;
 		this.javaBottomTools = this.group('Java lower tool windows', 'rb-workbench-tool-group rb-java-bottom-tools');
-		// The order of the IntelliJ IDEA bar; TODO and Run to Documentation appear once they have been opened in the project.
-		this.javaBottomTools.append(...['Messages', 'Dependency Viewer', 'TODO', 'Run', 'Debug', 'Cover', 'Build', 'Find', 'Documentation', 'Services', 'Terminal', 'Problems', 'Version Control']
+		// The order of the IntelliJ IDEA bar; TODO and Run to Find appear once they have been opened in the project.
+		this.javaBottomTools.append(...['Messages', 'Dependency Viewer', 'TODO', 'Run', 'Debug', 'Cover', 'Build', 'Find', 'Services', 'Terminal', 'Problems', 'Version Control']
 			.map(label => this.button([...this.javaToolActions, ...this.javaSupplementaryActions].find(action => action.label === label)!)));
 		this.databaseTools = this.group('Database tool windows', 'rb-workbench-tool-group');
 		this.databaseTools.append(...this.databaseToolActions.map(action => this.button(action)),
@@ -8382,33 +8377,8 @@ class RocketbrainWorkbench {
 		const file = await this.fileService.readFile(uri, { limits: { size: homeProjectIconMaxFileBytes } });
 		if (file.value.byteLength > homeProjectIconMaxFileBytes) throw new Error('The SVG icon exceeds 256 KB.');
 		const svg = file.value.toString();
-		if (!svg || /<!|<\?(?!xml\b)/i.test(svg)) throw new Error('The SVG icon contains unsupported XML.');
 		const window = this.root.ownerDocument.defaultView!;
-		const parsed = new window.DOMParser().parseFromString(svg, 'image/svg+xml');
-		const root = parsed.documentElement;
-		if (root.localName !== 'svg' || root.namespaceURI !== 'http://www.w3.org/2000/svg' ||
-			parsed.getElementsByTagName('parsererror').length) throw new Error('Choose a valid SVG icon.');
-		const nodes: Element[] = [root];
-		for (let index = 0; index < nodes.length; index++) {
-			const node = nodes[index];
-			if (nodes.length > 512 || node.namespaceURI !== 'http://www.w3.org/2000/svg' ||
-				!homeProjectIconSvgElements.has(node.localName)) throw new Error('The SVG icon contains unsupported elements.');
-			for (const attribute of node.attributes) {
-				if (!homeProjectIconSvgAttributes.has(attribute.name) || attribute.prefix ||
-					(attribute.name === 'xmlns' && attribute.value !== 'http://www.w3.org/2000/svg') ||
-					(attribute.name !== 'xmlns' && /[\u0000-\u001f]|url\s*\(|(?:https?|javascript|data|file):|@import/i.test(attribute.value))) {
-					throw new Error('The SVG icon contains unsupported attributes.');
-				}
-			}
-			for (const child of node.children) nodes.push(child);
-		}
-		for (const name of ['width', 'height']) {
-			const value = root.getAttribute(name);
-			if (value && (!/^\d+(?:\.\d+)?(?:px)?$/.test(value) ||
-				Number.parseFloat(value) < 1 || Number.parseFloat(value) > 4096)) {
-				throw new Error('The SVG icon has unsupported dimensions.');
-			}
-		}
+		const root = checkHomeProjectIconSvg(window, svg);
 		const source = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(root.outerHTML)}`;
 		const image = new window.Image();
 		await new Promise<void>((resolve, reject) => {
@@ -11295,7 +11265,7 @@ class RocketbrainWorkbench {
 		this.moveContainer(mavenContainer, ViewContainerLocation.AuxiliaryBar);
 		this.moveContainer(notificationsContainer, database ? ViewContainerLocation.Panel : ViewContainerLocation.AuxiliaryBar);
 		this.moveContainer(gradleContainer, ViewContainerLocation.AuxiliaryBar);
-		for (const container of [hierarchyContainer, jsonPathContainer, moduleContainer, coverageContainer, endpointsContainer]) this.moveContainer(container, ViewContainerLocation.AuxiliaryBar);
+		for (const container of [hierarchyContainer, jsonPathContainer, moduleContainer, coverageContainer, endpointsContainer, documentationContainer, dbDocumentationContainer]) this.moveContainer(container, ViewContainerLocation.AuxiliaryBar);
 		this.moveContainer(gitCommitContainer, ViewContainerLocation.Sidebar);
 		this.moveContainer(gitChangesContainer, ViewContainerLocation.Sidebar);
 		for (const container of [...Object.values(runContainers), messagesContainer, dependencyContainer, databaseChangesContainer]) this.moveContainer(container, ViewContainerLocation.Panel);
