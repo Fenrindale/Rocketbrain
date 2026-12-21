@@ -71,7 +71,7 @@ import type { HomeRecentGroup } from './rocketbrainHomeRecentGroups.js';
 import { homeProjectIconMaxFileBytes, homeProjectIconMaxDataUrlLength, homeProjectIconMaxSaved,
 	homeProjectIconPngPattern, readHomeRecentIcons } from './rocketbrainHomeRecentIcons.js';
 import { readUsedToolWindows, structureFollowsCursorKey, servicesOptionPrefix, gitCommitOptionPrefix, structureSingleClickKey, toolWindowBarStateKeys, placeToolWindowButtons, updateToolWindowBarButtons, usedToolWindowsStorageKey, writeUsedToolWindows,
-	arrangeToolWindowMenu, arrangeToolWindowRows, showSwitcher, switcherKeys, captureToolWindowLayouts, focusToolWindowMenu, keepClearOfRightToolWindowBar, setTitleInView, showRecordedMenu, showSourceDocumentation, type SourceDocumentation, statusBarWidgetEntries, statusBarWidgetRows, projectOptionRows, projectToolWindowViewModes, readToolWindowLayouts, toolWindowMenuFor, toolWindowMenuItems, structureViewOptions } from './rocketbrainToolWindowLayouts.js';
+	arrangeToolWindowMenu, arrangeToolWindowRows, showSwitcher, switcherKeys, captureToolWindowLayouts, focusToolWindowMenu, keepClearOfRightToolWindowBar, setTitleInView, showRecordedMenu, sourceDocumentationParts, showSourceDocumentation, type SourceDocumentation, statusBarWidgetEntries, statusBarWidgetRows, projectOptionRows, projectToolWindowViewModes, readToolWindowLayouts, toolWindowMenuFor, toolWindowMenuItems, structureViewOptions } from './rocketbrainToolWindowLayouts.js';
 import type { RecordedMenuEntry, StructureSort, SwitcherRow, ToolWindowLayouts, ToolWindowMenuPlace, ToolWindowViewMode } from './rocketbrainToolWindowLayouts.js';
 import { openCloneRepositoryDialog } from './rocketbrainCloneRepository.js';
 import { filePathRows, reformatFileCommands, showFilePathPopup, showReformatFileDialog } from './rocketbrainFileActions.js';
@@ -2639,6 +2639,7 @@ class RocketbrainWorkbench {
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.tree.expandFully', () => this.expandTreeRowFully()));
 		// Quick Documentation of a data source below its row (docs/desktop-04380-data-source-documentation.md).
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.sourceDocumentation', () => this.showSourceDocumentation()));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.editorSourceDocumentation', () => this.showEditorSourceDocumentation()));
 		this.disposables.add({ dispose: () => this.sourceDocumentation?.close() });
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.toggleMaximizedSideBar',
 			() => this.toggleMaximizedSidePart(Parts.SIDEBAR_PART)));
@@ -17746,42 +17747,48 @@ class RocketbrainWorkbench {
 	// The focused row of the focused tree opens, and so does every row below it whose own rows are already read. Rows that are
 	// read only now stay closed: DataGrip 2026.3 opened Server Objects with its folders closed and opened them on a second press,
 	// while IntelliJ IDEA 2026.3 opened a test folder and its package at once.
-	// The extension tells what to show; the popup stands below the focused row with the focus left in the tree. Ctrl+Q on the same
-	// row again opens the page in the Documentation tool window, as the original's More menu names that key.
-	private sourceDocumentation: { row: HTMLElement; close(): void; toolWindow(): void } | undefined;
+	// Quick Documentation below the focused row; Ctrl+Q on it again opens the tool window (docs/desktop-04380-data-source-documentation.md).
+	private sourceDocumentation: { row: HTMLElement | string; close(): void; toolWindow(): void } | undefined;
 	private async showSourceDocumentation(): Promise<void> {
 		const active = this.root.ownerDocument.activeElement as HTMLElement | null;
-		// A menu row runs after its menu took the focus; then the row is the focused one of Database Explorer, which the menu was
-		// opened on (installed 0.438.0).
+		// A menu row runs with the focus in its menu: the row is the focused one of Database Explorer (installed 0.438.0).
 		const list = active?.closest?.('.monaco-list') ?? this.databaseTreeView()?.container as HTMLElement | undefined;
 		const row = list?.querySelector<HTMLElement>('.monaco-list-row.focused') ?? undefined;
 		if (row && this.sourceDocumentation?.row === row && row.isConnected) { this.sourceDocumentation.toolWindow(); return; }
 		const found = await this.commands.executeCommand<SourceDocumentation | undefined>('rocketbrain.db.sourceDocumentation');
 		this.sourceDocumentation?.close();
-		// A row the extension does not describe keeps the Quick Documentation of a MySQL table or column (installed 0.438.0).
+		// Other rows keep the Quick Documentation of MySQL (installed 0.438.0).
 		if (!found && this.context.getContextKeyValue('rocketbrain.mysqlConnected') === true && this.context.getContextKeyValue('rocketbrain.offlineMetadataActive') !== true) {
 			void this.commands.executeCommand('rocketbrain.sql.documentationFromExplorer').catch(error => this.notifications.error(error));
 			return;
 		}
 		if (!found || !row?.isConnected) return;
 		const box = row.getBoundingClientRect(), icon = row.querySelector<HTMLElement>('.custom-view-tree-node-item-icon')?.getBoundingClientRect();
-		const text = [...found.heading ? [found.heading.join(' ')] : [], ...found.rows.map((entry: [string, string] | null) => entry ? `${entry[0]}: ${entry[1]}` : ''),
-			...found.contents.length ? ['', 'Contents:', ...found.contents.map((item: string) => `  ${item}`)] : [], ...(found.lines ?? []).flatMap((item: string) => ['', item]),
-			...found.code !== undefined ? ['', found.code] : []].join('\n');
-		// Show table preview and its count line ask the extension again for the table the window shows.
-		const target = found.preview, ask = (count: boolean) => this.commands.executeCommand<{ columns?: string[]; rows?: (string | null)[][]; count?: number } | undefined>('rocketbrain.db.sourceDocumentationPreview', { ...target, count })
-			.catch(error => { this.notifications.error(error); return undefined; });
-		const table = target ? { preview: async () => { const answer = await ask(false); return answer?.columns && answer.rows ? { columns: answer.columns, rows: answer.rows } : undefined; },
-			count: async () => (await ask(true))?.count } : undefined;
-		const toolWindow = () => { this.sourceDocumentation?.close(); void this.commands.executeCommand('rocketbrain.sql.documentationPage', { key: found.title, label: found.title, text }).catch(error => this.notifications.error(error)); };
-		const close = showSourceDocumentation(this.root, { left: icon?.left ?? box.left, top: box.top, bottom: box.bottom }, found, point => {
-			this.closeToolWindowMenu?.();
-			this.closeToolWindowMenu = showRecordedMenu(this.root, point, 'More', [{ title: 'Open in Documentation Tool Window', key: 'Ctrl+Q', run: toolWindow },
-				{ title: 'Show Documentation Popup First', checked: true }, { title: 'Show on Mouse Move', checked: true }, { title: 'Adjust Font Size…' }, '-',
-				{ title: 'Back', key: 'Ctrl+Alt+Left' }, { title: 'Forward', key: 'Ctrl+Alt+Right' }]);
-		// However the window closes, Ctrl+Q on the row shows it again (installed 0.439.0).
-		}, table, () => { if (this.sourceDocumentation === shown) this.sourceDocumentation = undefined; });
-		const shown = { row, toolWindow, close };
+		this.presentSourceDocumentation(found, { left: icon?.left ?? box.left, top: box.top, bottom: box.bottom }, row);
+	}
+
+	// Ctrl+Q in a SQL console of a SQLite file (docs/desktop-04430-editor-documentation.md).
+	private async showEditorSourceDocumentation(): Promise<void> {
+		const control = this.editors.activeTextEditorControl as ICodeEditor | undefined, model = control?.getModel?.(), position = control?.getPosition?.();
+		const hover = () => void this.commands.executeCommand('editor.action.showHover').catch(error => this.notifications.error(error));
+		if (!control || !model || !position) return hover();
+		const uri = model.uri.toString(), offset = model.getOffsetAt(position), key = `${uri}#${offset}`;
+		if (this.sourceDocumentation?.row === key) return this.sourceDocumentation.toolWindow();
+		const found = await this.commands.executeCommand<SourceDocumentation | undefined>('rocketbrain.db.editorDocumentation', uri, offset).catch(() => undefined);
+		this.sourceDocumentation?.close();
+		if (!found) return hover();
+		const at = control.getModel() === model && control.getPosition()?.equals(position) ? control.getScrolledVisiblePosition(position) : null, box = control.getDomNode()?.getBoundingClientRect();
+		if (at && box) this.presentSourceDocumentation(found, { left: box.left + at.left, top: box.top + at.top, bottom: box.top + at.top + at.height }, key);
+	}
+
+	private presentSourceDocumentation(found: SourceDocumentation, anchor: { left: number; top: number; bottom: number }, row: HTMLElement | string): void {
+		const { more, table, open } = sourceDocumentationParts(found, text => { this.sourceDocumentation?.close(); void this.commands.executeCommand('rocketbrain.sql.documentationPage', { key: found.title, label: found.title, text }).catch(error => this.notifications.error(error)); },
+			count => this.commands.executeCommand<{ columns?: string[]; rows?: (string | null)[][]; count?: number } | undefined>('rocketbrain.db.sourceDocumentationPreview', { ...found.preview, count })
+				.catch(error => { this.notifications.error(error); return undefined; }));
+		// Closed any way, Ctrl+Q shows it again (installed 0.439.0).
+		const close = showSourceDocumentation(this.root, anchor, found, point => { this.closeToolWindowMenu?.(); this.closeToolWindowMenu = showRecordedMenu(this.root, point, 'More', more); },
+			table, () => { if (this.sourceDocumentation === shown) this.sourceDocumentation = undefined; });
+		const shown = { row, toolWindow: open, close };
 		this.sourceDocumentation = shown;
 	}
 

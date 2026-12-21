@@ -330,7 +330,11 @@ const newBindings = [
   // Type Info shows the hover, which names the expression's type.
   ['ctrl+shift+p', 'editor.action.showHover', editorJava],
   ['ctrl+q', 'editor.action.showHover', editor +
-    ' && !codeActionMenuVisible && !(rocketbrain.workspaceMode == datagrip && editorLangId == sql && editorHoverVisible) && (rocketbrain.workspaceMode != intellij || (editorLangId != java && editorLangId != kotlin) || resourceScheme != file || !isWorkspaceTrusted || workspaceFolderCount == 0)'],
+    ' && !codeActionMenuVisible && !(rocketbrain.workspaceMode == datagrip && editorLangId == sql && (editorHoverVisible || isWorkspaceTrusted)) && (rocketbrain.workspaceMode != intellij || (editorLangId != java && editorLangId != kotlin) || resourceScheme != file || !isWorkspaceTrusted || workspaceFolderCount == 0)'],
+  // A table or a column named in a SQL console of a SQLite file shows its Quick Documentation below the caret; other names keep the hover
+  // (docs/desktop-04430-editor-documentation.md).
+  ['ctrl+q', 'rocketbrain.desktop.editorSourceDocumentation', editor +
+    ' && rocketbrain.workspaceMode == datagrip && editorLangId == sql && !editorHoverVisible && !codeActionMenuVisible && isWorkspaceTrusted'],
   ['ctrl+q', 'rocketbrain.sql.documentationToolWindow', editor +
     ' && rocketbrain.workspaceMode == datagrip && editorLangId == sql && editorHoverVisible && !codeActionMenuVisible && isWorkspaceTrusted'],
   ['ctrl+q', 'rocketbrain.sql.documentationFromExplorer', databaseTree +

@@ -569,6 +569,12 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
  // Show table preview and the count line of that window.
  command('rocketbrain.db.sourceDocumentationPreview',async target=>vscode.workspace.isTrusted&&sqliteTree&&typeof target?.profileId==='string'&&typeof target.name==='string'
   ?sqliteTree.tablePreview(target.profileId,target.name,{count:target.count===true}):undefined);
+ // Quick Documentation of a table or a column named in a SQL console of a SQLite file, below the caret (docs/desktop-04430-editor-documentation.md).
+ command('rocketbrain.db.editorDocumentation',async(uri,offset)=>{
+  if(!vscode.workspace.isTrusted||!sqliteTree||typeof uri!=='string'||!Number.isInteger(offset))return undefined;
+  const document=vscode.workspace.textDocuments.find(item=>item.uri.toString()===uri);
+  const profileId=document&&database.describeEditorFile?.(document.uri)?.profileId;
+  return profileId?sqliteTree.nameDocumentation(profileId,document.getText(),offset).catch(()=>undefined):undefined;});
  let demoSqlite;
  command('rocketbrain.connections.demoSqlite',async()=>{
   trusted();

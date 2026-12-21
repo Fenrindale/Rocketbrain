@@ -574,6 +574,20 @@ export function showRecordedMenu(root: HTMLElement, point: { x: number; y: numbe
 export type SourceDocumentation = { title: string; heading?: [string, string]; rows: ([string, string] | null)[]; contents: string[]; lines?: string[]; code?: string;
 	preview?: { profileId: string; name: string } };
 export type SourceDocumentationTable = { preview(): Promise<{ columns: string[]; rows: (string | null)[][] } | undefined>; count(): Promise<number | undefined> };
+/** The text of a Quick Documentation window for the Documentation tool window, the rows of its More menu as DataGrip 2026.3 listed them,
+ *  and Show table preview with its count line, which ask the extension again for the table the window shows. */
+export function sourceDocumentationParts(found: SourceDocumentation, toolWindow: (text: string) => void,
+	ask: (count: boolean) => Promise<{ columns?: string[]; rows?: (string | null)[][]; count?: number } | undefined>) {
+	const text = [...found.heading ? [found.heading.join(' ')] : [], ...found.rows.map(entry => entry ? `${entry[0]}: ${entry[1]}` : ''),
+		...found.contents.length ? ['', 'Contents:', ...found.contents.map(item => `  ${item}`)] : [], ...(found.lines ?? []).flatMap(item => ['', item]),
+		...found.code !== undefined ? ['', found.code] : []].join('\n');
+	const open = () => toolWindow(text);
+	const more: RecordedMenuEntry[] = [{ title: 'Open in Documentation Tool Window', key: 'Ctrl+Q', run: open }, { title: 'Show Documentation Popup First', checked: true },
+		{ title: 'Show on Mouse Move', checked: true }, { title: 'Adjust Font Size…' }, '-', { title: 'Back', key: 'Ctrl+Alt+Left' }, { title: 'Forward', key: 'Ctrl+Alt+Right' }];
+	const table: SourceDocumentationTable | undefined = found.preview ? { preview: async () => { const answer = await ask(false); return answer?.columns && answer.rows ? { columns: answer.columns, rows: answer.rows } : undefined; },
+		count: async () => (await ask(true))?.count } : undefined;
+	return { text, more, table, open };
+}
 export function showSourceDocumentation(root: HTMLElement, anchor: { left: number; top: number; bottom: number }, documentation: SourceDocumentation,
 	more: (point: { x: number; y: number }) => void, table?: SourceDocumentationTable, closed?: () => void): () => void {
 	const document = root.ownerDocument, view = document.defaultView!, maker = elementDocument(document);

@@ -358,3 +358,69 @@ test('after Escape or a press elsewhere closed the documentation, Ctrl+Q on the 
   assert.deepEqual(pages, []);
   workbench.dispose();
 });
+
+test('in a SQL console of a SQLite file the name under the caret shows its table, or its column when one table of the statement has it', async () => {
+  const vscode = { TreeItemCollapsibleState: { None: 0, Collapsed: 1, Expanded: 2 }, workspace: { isTrusted: true },
+    TreeItem: class { constructor(label, state) { this.label = label; this.collapsibleState = state; } }, ThemeIcon: class { constructor(id) { this.id = id; } } };
+  const saved = { schemas: [{ name: 'main', objects: [{ name: 'lamp', kind: 'table', columns: [{ name: 'id' }, { name: 'room' }] },
+    { name: 'Crate', kind: 'table', columns: [{ name: 'id' }, { name: 'label' }] }, { name: 'glow', kind: 'view', columns: [{ name: 'room' }] }] }] };
+  const tree = createSqliteProfileTree(vscode, { adapter: { list: () => [{ id: 'a', revision: 1, profile: { name: 'local.sqlite', file: 'D:\\q\\local.sqlite' } }] },
+    read: async () => saved, definition: async (file, name) => ({ name, kind: 'table', text: `create table ${name}\n(\n    id integer\n);\n` }),
+    column: async (file, table, column) => ({ table, column, text: `alter table ${table}\n    add ${column} text;` }) });
+  const at = (text, word, nth = 0) => { let index = -1; for (let i = 0; i <= nth; i++) index = text.indexOf(word, index + 1); return index + 1; };
+  const place = async (text, word, nth) => (await tree.nameDocumentation('a', text, at(text, word, nth)))?.rows.map(row => row.join(': ')).join(' / ');
+  assert.equal(await place('select id, room from lamp', 'lamp'), 'Data Source: local.sqlite / Schema: main / Table: lamp');
+  assert.equal((await tree.nameDocumentation('a', 'select id, room from lamp', 25)).code, 'create table lamp\n(\n    id integer\n);');
+  assert.equal(await place('select id, room from lamp', 'room'), 'Data Source: local.sqlite / Schema: main / Table: lamp / Column: room');
+  assert.equal(await place('select label from crate', 'crate'), 'Data Source: local.sqlite / Schema: main / Table: Crate');
+  assert.equal(await place('SELECT LABEL FROM "Crate"', 'LABEL'), 'Data Source: local.sqlite / Schema: main / Table: Crate / Column: label');
+  // Two tables of the statement have id; a qualifier or an alias names one.
+  assert.equal(await place('select id from lamp, crate', 'id'), undefined);
+  assert.equal(await place('select c.id from lamp join crate as c on 1', 'id'), 'Data Source: local.sqlite / Schema: main / Table: Crate / Column: id');
+  assert.equal(await place('select l.id from lamp l, crate', 'id'), 'Data Source: local.sqlite / Schema: main / Table: lamp / Column: id');
+  assert.equal(await place('select lamp.id from lamp, crate', 'id'), 'Data Source: local.sqlite / Schema: main / Table: lamp / Column: id');
+  // The statement around the caret counts, not the others.
+  assert.equal(await place('select label from crate;\nselect room from lamp', 'room'), 'Data Source: local.sqlite / Schema: main / Table: lamp / Column: room');
+  assert.equal(await place('select label from lamp;\nselect 1 from crate', 'label'), undefined);
+  // Strings, comments, unknown names, views and their columns show nothing here.
+  for (const [text, word] of [["select 'lamp'", 'lamp'], ['-- lamp', 'lamp'], ['/* lamp */ select 1', 'lamp'], ['select x from lamp', 'x'],
+    ['select * from glow', 'glow'], ['select room from glow', 'room'], ['select ', 'select']])
+    assert.equal(await tree.nameDocumentation('a', text, at(text, word)), undefined, text);
+  assert.equal(await tree.nameDocumentation('gone', 'select 1 from lamp', 16), undefined);
+  assert.equal(await tree.nameDocumentation('a', 'select 1 from lamp', 3.5), undefined);
+});
+
+test('Ctrl+Q on a name in a SQLite console shows the window below the caret, again opens the tool window, and other names keep the hover', async () => {
+  const asked = [], hover = [], pages = [];
+  let told = { title: 'lamp', rows: [['Data Source', 'local.sqlite'], ['Schema', 'main'], ['Table', 'lamp']], contents: [], code: 'create table lamp\n(\n    id integer\n);' };
+  let column = 23;
+  const position = () => ({ lineNumber: 1, column, equals: other => other.lineNumber === 1 && other.column === column });
+  const model = { uri: { toString: () => 'file:///q/console.sql' }, getOffsetAt: at => at.column - 1 };
+  const editor = { getModel: () => model, getPosition: position, getScrolledVisiblePosition: () => ({ left: 190, top: 22, height: 22 }),
+    getDomNode: () => ({ getBoundingClientRect: () => ({ left: 440, top: 75 }) }) };
+  const workbench = createWorkbench('datagrip', false, 1, [], { activeTextEditorControl: editor, externalCommands: {
+    'rocketbrain.db.editorDocumentation': (uri, offset) => { asked.push([uri, offset]); return told; },
+    'editor.action.showHover': () => { hover.push('hover'); return true; },
+    'rocketbrain.sql.documentationPage': page => { pages.push(page.key); return true; } } });
+  await flush();
+  const document = workbench.root.ownerDocument;
+  document.defaultView.innerHeight = 2000; document.defaultView.innerWidth = 3000;
+  const popup = () => workbench.root.children.find(child => child.className === 'rb-source-doc');
+  await workbench.commands.executeCommand('rocketbrain.desktop.editorSourceDocumentation'); await flush();
+  assert.deepEqual(asked, [['file:///q/console.sql', 22]]);
+  // Below the line of the caret, at the caret.
+  assert.deepEqual([popup().style.left, popup().style.top], ['630px', '119px']);
+  assert.deepEqual(hover, []);
+  // Ctrl+Q at the same place opens the tool window.
+  await workbench.commands.executeCommand('rocketbrain.desktop.editorSourceDocumentation'); await flush();
+  assert.deepEqual(pages, ['lamp']);
+  assert.equal(popup(), undefined);
+  assert.equal(asked.length, 1);
+  // A name the extension does not describe keeps the hover.
+  told = undefined; column = 3;
+  await workbench.commands.executeCommand('rocketbrain.desktop.editorSourceDocumentation'); await flush();
+  assert.deepEqual(asked.at(-1), ['file:///q/console.sql', 2]);
+  assert.deepEqual(hover, ['hover']);
+  assert.equal(popup(), undefined);
+  workbench.dispose();
+});

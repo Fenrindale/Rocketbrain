@@ -83,6 +83,29 @@ function createSqliteProfileTree(vscode, { adapter, options, read = readOutline,
   // What the code box of a view column or a routine says: SQLite keeps no statement for either
   // (docs/desktop-04420-trigger-and-routine-documentation.md).
   const NO_TEXT = '-- SQLite stores no definition for it';
+  // The name under the caret of a SQL console and the statement around it; strings and comments are skipped and a quoted name keeps
+  // its text (docs/desktop-04430-editor-documentation.md).
+  const WORDS = new Set(['as', 'on', 'where', 'join', 'inner', 'left', 'right', 'full', 'cross', 'outer', 'natural', 'using', 'group', 'order',
+    'limit', 'union', 'except', 'intersect', 'having', 'set', 'values', 'select', 'from', 'window', 'returning', 'and', 'or', 'not', 'into', 'update']);
+  function nameAt(text, offset) {
+    const tokens = [], pattern = /--[^\n]*|\/\*[\s\S]*?(?:\*\/|$)|'(?:[^']|'')*'?|"((?:[^"]|"")*)"?|`((?:[^`]|``)*)`?|\[([^\]]*)\]?|([\p{L}_][\p{L}\p{N}_$]*)|([;.,()])|\s+|./gu;
+    for (const match of text.matchAll(pattern)) {
+      const [whole, double, back, square, word, mark] = match, start = match.index, end = start + whole.length;
+      if (word !== undefined) tokens.push({ name: word, word: true, start, end });
+      else if (double !== undefined) tokens.push({ name: double.replace(/""/gu, '"'), start, end });
+      else if (back !== undefined) tokens.push({ name: back.replace(/``/gu, '`'), start, end });
+      else if (square !== undefined) tokens.push({ name: square, start, end });
+      else if (mark !== undefined) tokens.push({ mark, start, end });
+    }
+    const at = tokens.findIndex(token => token.name !== undefined && token.start <= offset && offset <= token.end);
+    if (at < 0) return undefined;
+    let first = at, last = at;
+    while (first > 0 && tokens[first - 1].mark !== ';') first -= 1;
+    while (last < tokens.length - 1 && tokens[last + 1].mark !== ';') last += 1;
+    const statement = tokens.slice(first, last + 1), index = at - first;
+    const qualifier = index >= 2 && statement[index - 1].mark === '.' && statement[index - 2].name !== undefined ? statement[index - 2].name : undefined;
+    return { name: tokens[at].name, qualifier, statement };
+  }
   const tree = {
     /** Quick Documentation of a saved file (docs/desktop-04380-data-source-documentation.md). DataGrip 2026.3 named the case
      *  sensitivity of a SQLite file so; the driver is node:sqlite, which Rocketbrain uses in place of a JDBC driver. */
@@ -109,6 +132,28 @@ function createSqliteProfileTree(vscode, { adapter, options, read = readOutline,
       if (!row) return undefined;
       const found = await columnOf(row.profile.file, table, column);
       return { title: found.column, rows: [['Data Source', row.profile.name], ['Schema', 'main'], ['Table', found.table], ['Column', found.column]], contents: [], code: found.text };
+    },
+    /** Quick Documentation of the name under the caret of a SQL console of a saved file: a table of main, or a column of the one table
+     *  of the statement that has it (docs/desktop-04430-editor-documentation.md). */
+    async nameDocumentation(id, text, offset) {
+      const row = adapter.list().find(item => item.id === id);
+      const found = row && typeof text === 'string' && Number.isInteger(offset) ? nameAt(text, offset) : undefined;
+      if (!found) return undefined;
+      const tables = (await outline(row)).schemas.find(schema => schema.name === 'main')?.objects.filter(object => object.kind === 'table') ?? [];
+      const same = (one, other) => one.toLowerCase() === other.toLowerCase(), table = name => tables.find(object => same(object.name, name));
+      if (!found.qualifier && table(found.name)) return tree.tableDocumentation(id, table(found.name).name);
+      // The tables the statement names, and the names it gives them.
+      const named = new Map();
+      found.statement.forEach((token, index) => {
+        const object = token.name !== undefined && found.statement[index - 1]?.mark !== '.' ? table(token.name) : undefined;
+        if (!object) return;
+        named.set(token.name.toLowerCase(), object);
+        const next = found.statement[index + 1], alias = next?.word && same(next.name, 'as') ? found.statement[index + 2] : next;
+        if (alias?.name !== undefined && !(alias.word && WORDS.has(alias.name.toLowerCase()))) named.set(alias.name.toLowerCase(), object);
+      });
+      const candidates = found.qualifier ? [named.get(found.qualifier.toLowerCase()) ?? table(found.qualifier)].filter(Boolean) : [...new Set(named.values())];
+      const owners = candidates.filter(object => object.columns?.some(column => same(column.name, found.name)));
+      return owners.length === 1 ? tree.columnDocumentation(id, owners[0].name, owners[0].columns.find(column => same(column.name, found.name)).name) : undefined;
     },
     /** Quick Documentation of a schema: its name and when the tree read the file, which DataGrip 2026.3 calls the time it introspected
      *  the schema (docs/desktop-04410-schema-and-key-documentation.md). */

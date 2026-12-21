@@ -979,11 +979,14 @@ test('Java Ctrl+Q moves from editor hover into Documentation without stealing su
   assert.match(clause('toggleSuggestionDetails'),/editorLangId == java \|\| editorLangId == kotlin/u);
 });
 
-test('DataGrip SQL Ctrl+Q uses hover first and Documentation on the second press', () => {
+test('DataGrip SQL Ctrl+Q asks for the window of a SQLite name, which falls back to hover, and Documentation on the second press', () => {
   const rows = evaluateProfile(false).filter(([key]) => key === 'ctrl+q');
   const showHover = rows.find(([, command]) => command === 'editor.action.showHover')?.[2];
   const sqlWindow = rows.find(([, command]) => command === 'rocketbrain.sql.documentationToolWindow')?.[2];
-  assert.match(showHover, /!\(rocketbrain\.workspaceMode == datagrip && editorLangId == sql && editorHoverVisible\)/u);
+  const named = rows.find(([, command]) => command === 'rocketbrain.desktop.editorSourceDocumentation')?.[2];
+  assert.match(showHover, /!\(rocketbrain\.workspaceMode == datagrip && editorLangId == sql && \(editorHoverVisible \|\| isWorkspaceTrusted\)\)/u);
+  assert.match(named, /rocketbrain\.workspaceMode == datagrip && editorLangId == sql && !editorHoverVisible/u);
+  assert.match(named, /isWorkspaceTrusted/u);
   assert.match(sqlWindow, /rocketbrain\.workspaceMode == datagrip && editorLangId == sql && editorHoverVisible/u);
   assert.match(sqlWindow, /isWorkspaceTrusted/u);
   assert.equal(evaluateProfile(false).some(([key, command, clause]) => key === 'f4' &&
