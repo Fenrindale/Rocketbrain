@@ -31,4 +31,12 @@
 
 ## 설치본 결과
 
-설치본 확인 전.
+DataGrip 모드에서 SQLite 표의 데이터 편집기를 열고, 칸을 골라 Ctrl+Q를 두 번 눌렀다.
+
+- DataGrip 모드(qa-0403/dg): local.sqlite의 lamp 표 데이터 편집기에서 room 열의 hall과 attic 두 칸을 고르고 Ctrl+Q를 두 번 눌렀다.
+- 값 창이 닫히고 Documentation 도구 창이 열렸다. 이름 줄은 `[1x2..2x2] *`였고, 그 아래에 Transposed mode 링크와 room, hall, attic 표가 있었다.
+- Transposed mode를 누르자 Column, Value (1), Value (2) 머리글 아래 id 1 2, room hall attic 두 줄로 바뀌고 링크가 Regular mode가 됐다. 다시 누르자 처음 표로 돌아왔다.
+- attic 한 칸만 고르고 Ctrl+Q를 두 번 누르자 이름 줄 `[2x2] *`, Transposed mode 링크, 값 attic이 나왔다. Back 단추가 켜졌다.
+- 다른 점: 이름 줄과 링크가 브라우저 기본 세리프 글꼴로 그려졌다. 페이지 CSS의 글꼴 지정이 무시됐다. 0.450.0에서 고친다.
+- 도구 창은 이번에도 아래 패널에 아주 낮게 열려, 경계를 끌어 올려서 봤다. 0.449.0에서 원본처럼 오른쪽으로 옮긴다.
+- 주 메뉴의 켜진 행은 Java 425개(꺼짐 102), Database 256개(꺼짐 64)다. 두 모드를 합친 켜진 행은 677개로, 원본 메뉴 행 841개의 80.5%다.
