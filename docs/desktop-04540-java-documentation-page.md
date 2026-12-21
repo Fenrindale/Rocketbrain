@@ -57,3 +57,17 @@ IntelliJ IDEA 2026.3(ps-observe)에서 2026-12-22에 보았다. 임시 파일 �
 - test/desktop-java-documentation.test.js: 작은 창의 자리와 순서, 링크, 앞뒤 이동, More 메뉴, Ctrl+Q와 Escape.
 - test/code-information-popup.test.js, test/sql-documentation.test.js: Ctrl+Q와 도구 창의 페이지, 링크, Escape, 글꼴 크기.
 - test/desktop-documentation-options.test.js, test/results.test.js: 글꼴 크기 창의 자리와 바로 바뀌는 표시.
+
+## 설치본 결과
+
+0.454.0 설치본을 받아 설치하고 눌러 봤다(2026-12-22).
+
+- Java 모드(qa-0306/again에 둔 예제 Docs.java, 확인 뒤 지움): 클래스 이름에서 Ctrl+Q를 누르자 패키지, 선언, 굵은 글자와 목록이 있는 설명, 코드 조각, Since·See Also·Version·Author·Type parameters 표가 있는 작은 창이 떴다. 링크를 누르면 메서드의 페이지로 바뀌었고 왼쪽·오른쪽 화살표로 오갔다. Escape를 누르면 닫히고 포커스가 편집기로 돌아왔다.
+- 두 번째 Ctrl+Q는 같은 페이지를 오른쪽 Documentation 도구 창에 열었다. 도구 창 안의 링크, Ctrl+Alt+왼쪽·오른쪽 화살표, 머리글의 뒤로·앞으로 버튼이 동작했다. 페이지에 포커스가 있을 때 Escape를 누르면 편집기로 돌아왔다.
+- 도구 창이 소스를 따라가는 동안 캐럿을 옮기자 페이지가 그 이름으로 바뀌었다. 필드 `plain`, `String.trim()`, `java.util.List`의 페이지가 나왔고, JDK 클래스는 JDK의 소스 주석에서 읽었다.
+- Adjust Font Size…의 창은 누른 자리에 떴고, 화살표 키를 누르는 순간 글자 크기가 바뀌었다. 데이터 표 값 창의 More에서 열었을 때도 누른 자리에 떴고, 값 창의 글자가 바로 바뀌었다. 크기는 처음 값으로 돌려 두었다.
+- DataGrip 모드(qa-0403/dg): SQLite 콘솔과 Database Explorer에서 연 표의 페이지가 도구 창에서도 굵은 이름표와 코드 상자로 나왔다. 페이지에서 Escape를 누르면 편집기로 돌아왔다.
+- 원본과 다른 점: 내용이 긴 작은 창의 스크롤 막대가 밝은 색의 기본 모양이고, More 버튼이 그 밑에 가려진다. 0.456.0에서 고친다.
+- 원본과 다른 점: 탭이 하나뿐인 도구 창에 포커스가 있을 때 Alt+왼쪽·오른쪽 화살표를 누르면 편집기 탭이 바뀐다. 원본에서는 아무 일도 없다. 전부터 있던 차이이고 0.456.0에서 고친다.
+- 메인 메뉴의 켜진 행이 0.453.0보다 하나 많다. Window ▸ Active Tool Window ▸ Close Active Tab인데, 셀 때 마지막에 쓴 도구 창이 달라서 생긴 차이다. 새로 만든 행은 없다.
+- 주 메뉴의 켜진 행은 Java 425개(꺼짐 102), Database 255개(꺼짐 62)다. 두 모드를 합친 켜진 행은 676개로, 원본 메뉴 행 841개의 80.4%다.

@@ -44,3 +44,7 @@ DataGrip에서 intent.sql [observe.sqlite]로 보았다.
 - test/desktop-documentation-options.test.js: 창의 자리, 포커스, 같은 이름과 다른 이름, 멀어질 때와 키와 휠, 창에 포커스가 있을 때, 문제가 있는 이름, SQL 콘솔.
 - test/code-information-popup.test.js: 마우스 아래 이름의 페이지와 그 링크, 앞의 물음을 그만두는 것.
 - test/sql-run-configurations.test.js, test/run-menu-by-sql-editor.test.js, test/db-attached-file-toolbar.test.js: 데이터 소스가 붙은 파일의 실행 구성과 메뉴 조건.
+
+## 설치본 결과
+
+설치본 확인 전.
