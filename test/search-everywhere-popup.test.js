@@ -424,16 +424,30 @@ test('the Database tab finds the tables and views of saved SQLite files and open
   const f = fixture(), asked = [], opened = [];
   f.vscode.workspace.isTrusted = true;
   const target = { profileId: 'second', revision: 2, object: { name: 'crate', kind: 'table' } };
-  f.handlers.set('rocketbrain.db.searchSavedObjects', request => { asked.push(request); return [{ name: 'crate', kind: 'table', schema: 'main', source: 'second.sqlite', target }]; });
+  const preview = 'rocketbrain-search-definition:/crate.sql?%7B%7D';
+  f.handlers.set('rocketbrain.db.searchSavedObjects', request => { asked.push(request); return request.kinds.includes('schema')
+    ? [{ name: 'main', kind: 'schema', schema: 'second.sqlite', source: 'second.sqlite', target: { profileId: 'second', revision: 2, schema: 'main' }, preview },
+      { name: 'label', kind: 'column', schema: 'main.crate', source: 'second.sqlite', target: { ...target, column: 'label' }, preview }]
+    : [{ name: 'crate', kind: 'table', schema: 'main', source: 'second.sqlite', target, preview }]; });
+  const consoles = [];
+  f.handlers.set('rocketbrain.db.files.openDefaultConsole', value => { consoles.push(value); });
   f.handlers.set('rocketbrain.sqlite.openSavedObject', value => { opened.push(value); });
   const navigation = registerNavigation(f.vscode, f.context, { desktop: true, getMode: () => 'datagrip' });
   const collect = f.handlers.get('rocketbrain.searchEverywhere.collect'), open = f.handlers.get('rocketbrain.searchEverywhere.openResult');
   const found = await collect({ sessionId: 'popup:5', revision: 0, query: 'cr', tab: 'database', scope: 'project', databaseKinds: ['table', 'view'] });
   assert.deepEqual(asked, [{ term: 'cr', kinds: ['table', 'view'] }]);
   assert.deepEqual(found.items.map(item => [item.type, item.label, item.kind, item.container, item.source]), [['database', 'crate', 'table', 'main', 'second.sqlite']]);
+  // Its Preview is the whole definition, marked.
+  assert.deepEqual(found.items[0].place, { uri: preview, line: 1, column: 1, endLine: Number.MAX_SAFE_INTEGER, endColumn: Number.MAX_SAFE_INTEGER, mark: true, whole: true });
   // A row opens the data of its table, as DataGrip did.
   await open({ sessionId: 'popup:5', id: found.items[0].id });
   assert.deepEqual(opened, [target]);
+  // A schema opens the console of its data source; a column opens its table; their definitions are not marked.
+  const more = await collect({ sessionId: 'popup:5', revision: 1, query: 'ma', tab: 'database', scope: 'project', databaseKinds: ['schema', 'column'] });
+  assert.deepEqual(more.items.map(item => [item.label, item.container, item.place.mark]), [['main', 'second.sqlite', false], ['label', 'main.crate', false]]);
+  await open({ sessionId: 'popup:5', id: more.items[0].id });
+  await open({ sessionId: 'popup:5', id: more.items[1].id });
+  assert.deepEqual([consoles, opened.length, opened[1].object], [[{ profileId: 'second' }], 2, target.object]);
   navigation.dispose();
 });
 

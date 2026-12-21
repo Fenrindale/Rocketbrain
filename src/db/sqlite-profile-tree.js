@@ -107,21 +107,37 @@ function createSqliteProfileTree(vscode, { adapter, options, read = readOutline,
     return { name: tokens[at].name, qualifier, statement };
   }
   const tree = {
-    /** The tables and views of the saved files whose names hold the term, for Search Everywhere (docs/desktop-04610-search-everywhere-sqlite.md).
-     *  The kinds are those asked; a file that cannot be read is left out. */
+    /** The schemas, tables, views and columns of the saved files whose names hold the term, for Search Everywhere
+     *  (docs/desktop-04610-search-everywhere-sqlite.md, docs/desktop-04620-search-everywhere-definition.md). The kinds are those asked;
+     *  a file that cannot be read is left out. A schema stands in the data source, a column in its schema and table, as DataGrip writes them. */
     async search(term, kinds = ['table', 'view']) {
       const word = String(term ?? '').trim().toLowerCase(), wanted = new Set(kinds), found = [];
       if (!word) return found;
+      const holds = name => String(name).toLowerCase().includes(word);
       for (const row of adapter.list()) {
         let read;
         try { read = await outline(row); } catch { continue; }
-        for (const schema of read.schemas ?? []) for (const object of schema.objects ?? []) {
-          const kind = object.kind === 'view' ? 'view' : 'table';
-          if (object.system || !wanted.has(kind) || !String(object.name).toLowerCase().includes(word)) continue;
-          found.push({ name: object.name, kind, schema: schema.name, source: row.profile.name, target: objectRow(row, object).objectTarget });
+        for (const schema of read.schemas ?? []) {
+          if (wanted.has('schema') && holds(schema.name)) found.push({ name: schema.name, kind: 'schema', schema: row.profile.name, source: row.profile.name,
+            target: { profileId: row.id, revision: row.revision, schema: schema.name } });
+          for (const object of schema.objects ?? []) {
+            if (object.system) continue;
+            const kind = object.kind === 'view' ? 'view' : 'table', target = objectRow(row, object).objectTarget;
+            if (wanted.has(kind) && holds(object.name)) found.push({ name: object.name, kind, schema: schema.name, source: row.profile.name, target });
+            if (wanted.has('column')) for (const column of object.columns ?? []) if (holds(column.name))
+              found.push({ name: column.name, kind: 'column', schema: `${schema.name}.${object.name}`, source: row.profile.name, target: { ...target, column: column.name } });
+          }
         }
       }
       return found;
+    },
+    /** The definition of a table or view found by search, for the Preview of Search Everywhere (docs/desktop-04620-search-everywhere-definition.md). */
+    async definitionText(target) {
+      const row = saved(target?.profileId, target?.revision);
+      if (!row) return '-- The SQLite data source changed. Search again.';
+      if (typeof target.object?.name !== 'string') return NO_TEXT;
+      if (typeof target.column === 'string') return (await columnOf(row.profile.file, target.object.name, target.column)).text;
+      return (await definition(row.profile.file, target.object.name, {})).text;
     },
     /** Quick Documentation of a saved file (docs/desktop-04380-data-source-documentation.md). DataGrip 2026.3 named the case
      *  sensitivity of a SQLite file so; the driver is node:sqlite, which Rocketbrain uses in place of a JDBC driver. */

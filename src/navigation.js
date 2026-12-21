@@ -263,7 +263,10 @@ function registerNavigation(vscode, context, { databaseSearch, hasLiveDatabase =
         const found = await (async () => vscode.commands.executeCommand('rocketbrain.db.searchSavedObjects', { term, ...kinds ? { kinds } : {} }))().catch(() => []);
         return (Array.isArray(found) ? found : []).filter(object => object && typeof object.name === 'string').map(object => ({ type: 'database', label: object.name,
           description: [object.kind, object.schema, object.source].filter(Boolean).join(' · '), objectKind: object.kind, objectSchema: object.schema,
-          objectSource: object.source, open: () => vscode.commands.executeCommand('rocketbrain.sqlite.openSavedObject', object.target) }));
+          objectSource: object.source, previewUri: typeof object.preview === 'string' ? object.preview : undefined,
+          // A schema opens the console of its data source, a column the data of its table, as DataGrip did.
+          open: () => object.kind === 'schema' ? vscode.commands.executeCommand('rocketbrain.db.files.openDefaultConsole', { profileId: object.target?.profileId })
+            : vscode.commands.executeCommand('rocketbrain.sqlite.openSavedObject', object.target) }));
       }
       async function liveDatabaseItems() {
         const command = databaseKindCommand(term);
@@ -441,6 +444,9 @@ function registerNavigation(vscode, context, { databaseSearch, hasLiveDatabase =
       parts.place = { uri: item.uri.toString(), line: (start?.line ?? 0) + 1, column: (start?.character ?? 0) + 1,
         endLine: (end?.line ?? 0) + 1, endColumn: (end?.character ?? 0) + 1, mark: Boolean(start) };
     }
+    // A saved object shows its definition; that of a table or view is marked whole, as DataGrip did (docs/desktop-04620-search-everywhere-definition.md).
+    if (item.type === 'database' && item.previewUri) parts.place = { uri: item.previewUri, line: 1, column: 1, endLine: Number.MAX_SAFE_INTEGER, endColumn: Number.MAX_SAFE_INTEGER,
+      mark: ['table', 'view'].includes(item.objectKind), whole: true };
     if (item.type === 'database') { parts.kind = item.objectKind; if (item.objectSchema) parts.container = item.objectSchema; if (item.objectSource) parts.source = item.objectSource; }
     return parts;
   }

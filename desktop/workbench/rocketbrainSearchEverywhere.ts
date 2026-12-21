@@ -23,7 +23,7 @@ export interface SeFound {
 	/** Where the row stands in its file: the preview shows it, marked when mark is true. */
 	place?: SePlace;
 }
-export interface SePlace { uri: string; line: number; column: number; endLine: number; endColumn: number; mark: boolean }
+export interface SePlace { uri: string; line: number; column: number; endLine: number; endColumn: number; mark: boolean; whole?: boolean }
 /** The editor of the preview: it shows a place, or nothing. */
 export interface SePreview { show(place: SePlace | undefined): void; dispose(): void }
 export const searchPreviewCommand = 'rocketbrain.desktop.searchEverywherePreview';
@@ -498,9 +498,14 @@ export function connectSearchPreview(): { dispose(): void } {
 		const put = (place: SePlace) => {
 			const model = editor?.getModel(); if (!editor || !model) return;
 			const last = model.getLineCount(), line = Math.min(Math.max(1, place.line), last), endLine = Math.min(Math.max(line, place.endLine), last);
-			const range = { startLineNumber: line, startColumn: Math.max(1, place.column), endLineNumber: endLine, endColumn: Math.max(1, place.endColumn) };
-			marks?.clear(); marks = editor.createDecorationsCollection(place.mark ? [{ range, options: { description: 'rocketbrain-search-preview', inlineClassName: 'rb-se-preview-found' } }] : []);
-			editor.setPosition({ lineNumber: line, column: range.startColumn }); editor.revealRangeInCenter(range);
+			const range = { startLineNumber: line, startColumn: Math.max(1, place.column), endLineNumber: endLine, endColumn: Math.min(Math.max(1, place.endColumn), model.getLineMaxColumn(endLine)) };
+			// A mark over the whole text (the definition of a table) colors its lines to the edge, without the empty line after its end, and starts at the top.
+			const whole = place.whole === true, wholeEnd = whole && range.endColumn === 1 && endLine > 1 ? endLine - 1 : endLine;
+			marks?.clear(); marks = editor.createDecorationsCollection(!place.mark ? [] : whole
+				? [{ range: { ...range, endLineNumber: wholeEnd, endColumn: 1 }, options: { description: 'rocketbrain-search-preview', isWholeLine: true, className: 'rb-se-preview-found' } }]
+				: [{ range, options: { description: 'rocketbrain-search-preview', inlineClassName: 'rb-se-preview-found' } }]);
+			editor.setPosition({ lineNumber: line, column: range.startColumn });
+			if (whole) editor.setScrollTop(0); else editor.revealRangeInCenter(range);
 		};
 		return {
 			show: place => {

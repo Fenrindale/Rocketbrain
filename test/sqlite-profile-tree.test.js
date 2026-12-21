@@ -45,10 +45,12 @@ test('every saved SQLite file has its own tree, read when its row is opened and 
   assert.deepEqual(source.getChildren(), []);
 });
 
-test('Search Everywhere finds the tables and views of the saved files whose names hold the text', async () => {
+test('Search Everywhere finds the schemas, tables, views and columns of the saved files whose names hold the text', async () => {
   const saved = ['first', 'second'].map(id => ({ id, revision: 'r1', profile: { id, name: id + '.sqlite', file: `C:\\owned\\${id}.sqlite`, connectionType: 'default' } }));
-  const source = createSqliteProfileTree(vscode, { adapter: { list: () => saved }, read: async file => {
-    if (/first/u.test(file)) return { schemas: [{ name: 'main', objects: [object('crate', 'table'), object('crate_view', 'view'), { ...object('sqlite_sequence', 'table'), system: true }] }] };
+  const source = createSqliteProfileTree(vscode, { adapter: { list: () => saved }, definition: async (file, name) => ({ name, kind: 'table', text: `-- auto-generated definition\ncreate table ${name} in ${file}` }),
+    column: async (file, table, column) => ({ table, column, text: `alter table ${table}\n    add ${column} text;` }), read: async file => {
+    if (/first/u.test(file)) return { schemas: [{ name: 'main', objects: [{ ...object('crate', 'table'), columns: [{ name: 'id' }, { name: 'label' }] }, object('crate_view', 'view'),
+      { ...object('sqlite_sequence', 'table'), system: true, columns: [{ name: 'label_seq' }] }] }] };
     throw Error('unable to open database file');
   } });
   assert.deepEqual(await source.search('CRA'), [
@@ -57,4 +59,15 @@ test('Search Everywhere finds the tables and views of the saved files whose name
   // The kinds asked, and nothing for an empty text or a system table; the file that cannot be read is left out.
   assert.deepEqual((await source.search('cra', ['view'])).map(found => found.name), ['crate_view']);
   assert.deepEqual([await source.search('  '), await source.search('sequence')], [[], []]);
+  // A schema stands in its data source, a column in its schema and table.
+  assert.deepEqual(await source.search('mai', ['schema']), [{ name: 'main', kind: 'schema', schema: 'first.sqlite', source: 'first.sqlite', target: { profileId: 'first', revision: 'r1', schema: 'main' } }]);
+  assert.deepEqual(await source.search('lab', ['column']), [{ name: 'label', kind: 'column', schema: 'main.crate', source: 'first.sqlite',
+    target: { profileId: 'first', revision: 'r1', object: { name: 'crate', kind: 'table' }, column: 'label' } }]);
+  const [main] = await source.search('main', ['schema']), [label] = await source.search('label', ['column']);
+  assert.deepEqual([await source.definitionText(main.target), await source.definitionText(label.target)], ['-- SQLite stores no definition for it', 'alter table crate\n    add label text;']);
+  // The Preview reads the definition of a row found; a row of a file saved again since says so.
+  const [crate] = await source.search('crate');
+  assert.equal(await source.definitionText(crate.target), '-- auto-generated definition\ncreate table crate in C:\\owned\\first.sqlite');
+  saved[0].revision = 'r2';
+  assert.equal(await source.definitionText(crate.target), '-- The SQLite data source changed. Search again.');
 });

@@ -566,9 +566,18 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
   // A SQLite data source and its schema, tables, views, columns, keys and indexes (docs/desktop-04380-data-source-documentation.md,
   // docs/desktop-04390-table-documentation.md, docs/desktop-04400-column-documentation.md, docs/desktop-04410-schema-and-key-documentation.md).
   return vscode.workspace.isTrusted&&sqliteTree?sqliteTree.rowDocumentation(item):undefined;});
- // The tables and views of the saved SQLite files for Search Everywhere; a row opens with rocketbrain.sqlite.openSavedObject.
+ // The tables and views of the saved SQLite files for Search Everywhere; a row opens with rocketbrain.sqlite.openSavedObject,
+ // and its Preview reads its definition from searchDefinitionScheme.
+ const searchDefinitionScheme='rocketbrain-search-definition';
  command('rocketbrain.db.searchSavedObjects',async request=>vscode.workspace.isTrusted&&sqliteTree&&typeof request?.term==='string'
-  ?sqliteTree.search(request.term,Array.isArray(request.kinds)?request.kinds.filter(kind=>typeof kind==='string'):undefined):[]);
+  ?(await sqliteTree.search(request.term,Array.isArray(request.kinds)?request.kinds.filter(kind=>typeof kind==='string'):undefined)).map(found=>({...found,
+   preview:`${searchDefinitionScheme}:/${encodeURIComponent(String(found.name).replace(/[\\/]/g,'_'))}.sql?${encodeURIComponent(JSON.stringify(found.target))}`})):[]);
+ if(sqliteTree)subscriptions.push(vscode.workspace.registerTextDocumentContentProvider?.(searchDefinitionScheme,{
+  async provideTextDocumentContent(uri){
+   if(closed||!vscode.workspace.isTrusted)return '';
+   let target;try{target=JSON.parse(uri.query);}catch{return '';}
+   return sqliteTree.definitionText(target).catch(error=>`-- ${error.message}`);
+  }}));
  // Show table preview and the count line of that window.
  command('rocketbrain.db.sourceDocumentationPreview',async target=>vscode.workspace.isTrusted&&sqliteTree&&typeof target?.profileId==='string'&&typeof target.name==='string'
   ?sqliteTree.tablePreview(target.profileId,target.name,{count:target.count===true}):undefined);

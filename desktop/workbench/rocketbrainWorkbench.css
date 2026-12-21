@@ -2931,6 +2931,7 @@
 .monaco-workbench.rb-workbench .rb-se-hit { color: var(--vscode-list-highlightForeground); font-weight: 600; }
 /* The originals mark the matched letters in the chosen row only. */
 .monaco-workbench.rb-workbench .rb-se-row:not(.rb-se-row-chosen) .rb-se-hit { color: inherit; font-weight: inherit; }
+.monaco-workbench.rb-workbench .rb-se-row-chosen .rb-se-hit { color: inherit; background: var(--vscode-editor-findMatchHighlightBackground); border-radius: 2px; }
 .monaco-workbench.rb-workbench .rb-se-after { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; color: var(--vscode-descriptionForeground); }
 .monaco-workbench.rb-workbench .rb-se-key { font-weight: 600; }
 .monaco-workbench.rb-workbench .rb-se-right { margin-left: auto; padding-left: 12px; color: var(--vscode-descriptionForeground); overflow: hidden; text-overflow: ellipsis; }
