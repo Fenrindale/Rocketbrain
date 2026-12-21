@@ -1694,10 +1694,14 @@ test('actual result Webview renders database values as text and routes history/c
     await keyboard.press('Control+q');
     assert.equal(await valueDoc.count(), 0);
     await page.waitForFunction(id => window.__completed.some(message => message.id === id && message.type === 'documentResultCell'), id);
-    assert.deepEqual(statementSelection, { command: 'rocketbrain.sql.documentationFromGrid',
+    // The tool window gets what the popup showed, under the range of the cells.
+    const { view: secondView, ...secondCell } = statementSelection;
+    assert.deepEqual(secondCell, { command: 'rocketbrain.sql.documentationFromGrid',
       resultId: id, revision: host.history.find(item => item.id === id).chart.revision,
       rowNumber: 2, column: 2, columnName: 'note', columnType: 'varchar(40)',
       sourceLabel: 'Grid shortcuts', value: 'Second' });
+    assert.deepEqual([secondView.range, secondView.single, secondView.mode, secondView.regular, secondView.transposed.head],
+      ['[2x3]', 'Second', 'regular', { head: ['note'], rows: [['Second']] }, ['Column', 'Value (1)']]);
     const selectedCell = host.history.find(item => item.id === id);
     assert.throws(() => host.captureCellDocumentation(selectedCell, {
       revision: selectedCell.chart.revision - 1, rowNumber: 2, column: 2,
@@ -1746,10 +1750,12 @@ test('actual result Webview renders database values as text and routes history/c
     assert.equal(await valueDoc.count(), 0);
     await page.waitForFunction(id => window.__completed.filter(message => message.id === id &&
       message.type === 'documentResultCell').length === 2, id);
-    assert.deepEqual(statementSelection, { command: 'rocketbrain.sql.documentationFromGrid',
+    const { view: firstView, ...firstCell } = statementSelection;
+    assert.deepEqual(firstCell, { command: 'rocketbrain.sql.documentationFromGrid',
       resultId: id, revision: host.history.find(item => item.id === id).chart.revision,
       rowNumber: 1, column: 1, columnName: 'label', columnType: 'varchar(40)',
       sourceLabel: 'Grid shortcuts', value: 'Apple' });
+    assert.equal(firstView.range, '[1x2]');
     // The cells of a column: a table under the name of the column, below the last of them.
     await edited('one', 'label').press('Control+Space');
     await edited('one', 'label').press('Control+q');

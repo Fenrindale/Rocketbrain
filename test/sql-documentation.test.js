@@ -117,6 +117,28 @@ test('grid documentation displays captured cell text safely and has no source ac
   } finally { h.controller.dispose(); }
 });
 
+test('grid documentation shows the cells of the value popup under the range of their rows and columns', async () => {
+  const h = host();
+  try {
+    const input = { resultId: 11, revision: 4, rowNumber: 1, column: 1, columnName: 'label', sourceLabel: 'crate', value: 'edited',
+      view: { range: '[1x2..2x2]', regular: { head: ['label'], rows: [['edited'], ['<b>fresh</b>']] },
+        transposed: { head: ['Column', 'Value (1)', 'Value (2)'], rows: [['id', '1', '2'], ['label', 'edited', '<b>fresh</b>']] }, mode: 'regular' } };
+    assert.equal(await h.commands.get(COMMANDS.grid)(input), true);
+    const html = h.view.webview.html;
+    assert.match(html, /<strong>\[1x2\.\.2x2\] \*<\/strong>/);
+    assert.match(html, /<a href="#" data-grid-mode>Transposed mode<\/a>/);
+    assert.match(html, /<div data-grid-form="regular"><table><thead><tr><th>label<\/th><\/tr><\/thead><tbody><tr><td>edited<\/td><\/tr><tr><td>&lt;b&gt;fresh&lt;\/b&gt;<\/td><\/tr>/);
+    assert.match(html, /<div data-grid-form="transposed" hidden><table><thead><tr><th>Column<\/th><th>Value \(1\)<\/th><th>Value \(2\)<\/th>/);
+    // One cell keeps its value as a block; the transposed form opens first when the popup was left in it.
+    assert.equal(await h.commands.get(COMMANDS.grid)({ ...input, view: { ...input.view, range: '[1x2]', single: 'edited',
+      regular: { head: ['label'], rows: [['edited']] }, mode: 'transposed' } }), true);
+    assert.match(h.view.webview.html, /Regular mode<\/a><\/p><div data-grid-form="regular" hidden><pre class="grid-value">edited<\/pre><\/div><div data-grid-form="transposed">/);
+    // A view of another shape falls back to the text page.
+    assert.equal(await h.commands.get(COMMANDS.grid)({ ...input, view: { ...input.view, range: 'x' } }), true);
+    assert.match(h.view.webview.html, /<pre>crate · Row 1/);
+  } finally { h.controller.dispose(); }
+});
+
 test('SQL Documentation follows the caret only after enabling the persisted option', async () => {
   const h = host();
   try {

@@ -4908,15 +4908,24 @@
     if (!cell?.isConnected || !position || position.inserted) return;
     const chosen = selectedGridCells().filter(item => cellPositions.get(item)?.result === record.id && item.parentElement?.dataset.sourceRow !== undefined);
     const cells = chosen.includes(cell) ? chosen : [cell], key = cells.map(item => cellPositions.get(item).rowId + ':' + cellPositions.get(item).column).join(',');
+    const rows = [...new Set(cells.map(item => item.parentElement))], columns = [...new Set(cells.map(item => cellPositions.get(item).column))];
+    const valueOf = (row, column) => [...row.children].find(item => cellPositions.get(item)?.column === column)?.textContent ?? '';
+    const every = [...rows[0].children].map(item => cellPositions.get(item)?.column).filter(column => column !== undefined);
+    const regular = { head: columns.map(column => record.result.columns[column]), rows: rows.map(row => columns.map(column => valueOf(row, column))) };
+    const transposed = { head: ['Column', ...rows.map((row, at) => `Value (${at + 1})`)],
+      rows: every.map(column => [record.result.columns[column], ...rows.map(row => valueOf(row, column))]) };
     if (valueDoc && valueDocKey === key) {
+      // The Documentation tool window shows the same cells under the range of their rows and columns, as DataGrip 2026.3 names its tab.
+      const numbers = cells.map(item => cellPositions.get(item).number), places = cells.map(item => cellPositions.get(item).column + 1);
+      const from = `${Math.min(...numbers)}x${Math.min(...places)}`, to = `${Math.max(...numbers)}x${Math.max(...places)}`;
       closeValueDoc();
       send('documentResultCell', { revision: record.chart?.revision, rowNumber: position.number, column: position.column,
-        modelId: position.model, rowId: position.rowId, windowId: position.window });
+        modelId: position.model, rowId: position.rowId, windowId: position.window,
+        view: { range: from === to ? `[${from}]` : `[${from}..${to}]`, ...(cells.length === 1 && { single: cell.textContent }), regular, transposed,
+          mode: valueDocTransposed ? 'transposed' : 'regular' } });
       return;
     }
     closeValueDoc();
-    const rows = [...new Set(cells.map(item => item.parentElement))], columns = [...new Set(cells.map(item => cellPositions.get(item).column))];
-    const valueOf = (row, column) => [...row.children].find(item => cellPositions.get(item)?.column === column)?.textContent ?? '';
     const popup = document.createElement('div'), link = document.createElement('a'), body = document.createElement('div');
     popup.className = 'result-value-doc'; popup.setAttribute('role', 'dialog'); popup.setAttribute('aria-label', 'Quick Documentation');
     link.href = '#'; body.className = 'result-value-doc-body';
@@ -4929,12 +4938,9 @@
     };
     const fill = () => {
       link.textContent = valueDocTransposed ? 'Regular mode' : 'Transposed mode';
-      if (valueDocTransposed) {
-        const every = [...rows[0].children].map(item => cellPositions.get(item)?.column).filter(column => column !== undefined);
-        body.replaceChildren(table(['Column', ...rows.map((row, at) => `Value (${at + 1})`)],
-          every.map(column => [record.result.columns[column], ...rows.map(row => valueOf(row, column))])));
-      } else if (cells.length === 1) body.replaceChildren(Object.assign(document.createElement('pre'), { textContent: cell.textContent }));
-      else body.replaceChildren(table(columns.map(column => record.result.columns[column]), rows.map(row => columns.map(column => valueOf(row, column)))));
+      if (valueDocTransposed) body.replaceChildren(table(transposed.head, transposed.rows));
+      else if (cells.length === 1) body.replaceChildren(Object.assign(document.createElement('pre'), { textContent: cell.textContent }));
+      else body.replaceChildren(table(regular.head, regular.rows));
     };
     link.addEventListener('click', event => { event.preventDefault(); valueDocTransposed = !valueDocTransposed; fill(); });
     popup.addEventListener('pointerdown', event => event.stopPropagation());

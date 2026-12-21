@@ -1598,7 +1598,7 @@ class ResultsView {
     const values = record.result.rows[row];
     await this.vscode.env.clipboard.writeText(column === undefined ? values.map(tsvField).join('\t') : spreadsheetText(values[column]));
   }
-  captureCellDocumentation(record, { revision, rowNumber, column, modelId, rowId, windowId } = {}) {
+  captureCellDocumentation(record, { revision, rowNumber, column, modelId, rowId, windowId, view } = {}) {
     const result = record?.result;
     if (!this.history.includes(record) || record.closing || record.state !== 'done' ||
         record.hasDraft || record.review || record.editBusy ||
@@ -1620,7 +1620,9 @@ class ResultsView {
     return { resultId: record.id, revision, rowNumber, column,
       columnName: result.columns[column],
       columnType: result.edit?.columns?.[column]?.type || result.fields?.[column]?.type,
-      sourceLabel: record.sourceLabel, value: result.rows[index][column] };
+      sourceLabel: record.sourceLabel, value: result.rows[index][column],
+      // What the grid's value popup showed; the Documentation tool window checks its shape.
+      ...(view && typeof view === 'object' && JSON.stringify(view).length <= 262144 && { view }) };
   }
   async openCellQuickLink(record, { revision, rowNumber, column, modelId, rowId, windowId, linkKind, trigger } = {}) {
     const result = record?.result;
