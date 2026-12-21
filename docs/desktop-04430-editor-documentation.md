@@ -33,4 +33,11 @@ DataGrip 모드에서 SQLite 데이터 소스의 SQL 콘솔이나 그 데이터 
 
 ## 설치본 결과
 
-설치본 확인 전.
+Windows 설치본 0.443.0(커밋 108d463f)을 프로필 s160으로 띄워 DataGrip 모드에서 SQLite 콘솔의 테이블 이름과 열 이름에 Ctrl+Q를 눌러 확인했다.
+
+- DataGrip 모드(qa-0403/dg): console [local.sqlite]에 select id, room from lamp를 쓰고 캐럿을 lamp 안에 두고 Ctrl+Q를 누르자, 첫 줄 바로 아래(690,116)에 캐럿의 가로 위치에 맞춰 lamp 테이블의 창이 300×315로 떴다. Data Source, Schema, Table 줄, 테이블 정의, Show table preview가 있었고, 포커스는 편집기에 남았다.
+- 같은 자리에서 Ctrl+Q를 다시 누르자 창이 닫히고 Documentation 도구 창이 열렸다.
+- 캐럿을 room 안에 두자 Column: room 줄과 alter table lamp / add room text;가 있는 열의 창이 캐럿 위치(613,116)에 떴다.
+- 키워드 select 위에서는 창이 뜨지 않았고 호버도 보일 것이 없었다. 0.442.0까지와 같다.
+- 시험한 글은 지워서 콘솔을 비운 채로 두었다.
+- 주 메뉴의 켜진 행은 Java 425개(꺼짐 102), Database 256개(꺼짐 64)다. 두 모드를 합친 켜진 행은 677개로, 원본 메뉴 행 841개의 80.5%다.
