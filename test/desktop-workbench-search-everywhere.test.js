@@ -230,12 +230,18 @@ test('DataGrip Search Everywhere has the Database tab with its kinds and the /db
   assert.equal(w.named('Open in Find Tool Window').disabled, true);
   w.type('cra'); await w.wait();
   assert.equal(queries.at(-1).tab, 'database');
-  assert.ok(queries.at(-1).databaseKinds.includes('view'));
+  // The Filter of DataGrip: its rows and first marks; columns, indexes and constraints are left out until they are ticked.
+  assert.deepEqual([...queries.at(-1).databaseKinds], ['schema', 'table', 'view', 'procedure', 'function', 'package', 'package-body']);
   w.named('Filter').click();
-  const views = workbench.root.children.find(element => element.className === 'rb-se-popup')
-    .children[0].children.find(line => line.children[1]?.textContent === 'Views');
-  views.children[0].checked = false; views.children[0].listeners.get('change')(); await w.wait();
+  const lines = workbench.root.children.find(element => element.className === 'rb-se-popup').children[0].children;
+  assert.deepEqual(lines.map(line => `${line.children[0].disabled ? '-' : ''}${line.children[0].checked ? '[x]' : '[ ]'} ${line.children[1].textContent}`), ['-[x] Data Sources',
+    '[x] Databases, Schemas…', '[x] Tables, Views…', '[x] Routines, Packages…', '-[x] Types', '-[x] Synonyms', '-[ ] User, Roles…', '[ ] Columns', '[ ] Indexes', '[ ] Constraints',
+    '-[ ] Servers', '[ ] Other objects']);
+  const tables = lines.find(line => line.children[1]?.textContent === 'Tables, Views…'), columns = lines.find(line => line.children[1]?.textContent === 'Columns');
+  tables.children[0].checked = false; tables.children[0].listeners.get('change')(); await w.wait();
   assert.equal(queries.at(-1).databaseKinds.includes('view'), false);
+  columns.children[0].checked = true; columns.children[0].listeners.get('change')(); await w.wait();
+  assert.equal(queries.at(-1).databaseKinds.includes('column'), true);
   assert.deepEqual(w.rowTexts(), ['crate main']);
   w.key('Escape');
   w.type('/db.tables cr'); await w.wait();

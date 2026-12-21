@@ -420,6 +420,23 @@ test('a query that starts with / is left to the window, and a file row says its 
   navigation.dispose();
 });
 
+test('the Database tab finds the tables and views of saved SQLite files and opens their data', async () => {
+  const f = fixture(), asked = [], opened = [];
+  f.vscode.workspace.isTrusted = true;
+  const target = { profileId: 'second', revision: 2, object: { name: 'crate', kind: 'table' } };
+  f.handlers.set('rocketbrain.db.searchSavedObjects', request => { asked.push(request); return [{ name: 'crate', kind: 'table', schema: 'main', source: 'second.sqlite', target }]; });
+  f.handlers.set('rocketbrain.sqlite.openSavedObject', value => { opened.push(value); });
+  const navigation = registerNavigation(f.vscode, f.context, { desktop: true, getMode: () => 'datagrip' });
+  const collect = f.handlers.get('rocketbrain.searchEverywhere.collect'), open = f.handlers.get('rocketbrain.searchEverywhere.openResult');
+  const found = await collect({ sessionId: 'popup:5', revision: 0, query: 'cr', tab: 'database', scope: 'project', databaseKinds: ['table', 'view'] });
+  assert.deepEqual(asked, [{ term: 'cr', kinds: ['table', 'view'] }]);
+  assert.deepEqual(found.items.map(item => [item.type, item.label, item.kind, item.container, item.source]), [['database', 'crate', 'table', 'main', 'second.sqlite']]);
+  // A row opens the data of its table, as DataGrip did.
+  await open({ sessionId: 'popup:5', id: found.items[0].id });
+  assert.deepEqual(opened, [target]);
+  navigation.dispose();
+});
+
 test('Desktop Search Everywhere and direct class/action entry commands use one popup', async () => {
   const f = fixture(), tabs = [];
   f.handlers.set('rocketbrain.desktop.searchEverywhereDialog', options => tabs.push(options.tab));

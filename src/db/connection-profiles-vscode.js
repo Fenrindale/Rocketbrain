@@ -566,6 +566,9 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
   // A SQLite data source and its schema, tables, views, columns, keys and indexes (docs/desktop-04380-data-source-documentation.md,
   // docs/desktop-04390-table-documentation.md, docs/desktop-04400-column-documentation.md, docs/desktop-04410-schema-and-key-documentation.md).
   return vscode.workspace.isTrusted&&sqliteTree?sqliteTree.rowDocumentation(item):undefined;});
+ // The tables and views of the saved SQLite files for Search Everywhere; a row opens with rocketbrain.sqlite.openSavedObject.
+ command('rocketbrain.db.searchSavedObjects',async request=>vscode.workspace.isTrusted&&sqliteTree&&typeof request?.term==='string'
+  ?sqliteTree.search(request.term,Array.isArray(request.kinds)?request.kinds.filter(kind=>typeof kind==='string'):undefined):[]);
  // Show table preview and the count line of that window.
  command('rocketbrain.db.sourceDocumentationPreview',async target=>vscode.workspace.isTrusted&&sqliteTree&&typeof target?.profileId==='string'&&typeof target.name==='string'
   ?sqliteTree.tablePreview(target.profileId,target.name,{count:target.count===true}):undefined);

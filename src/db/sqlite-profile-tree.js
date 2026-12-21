@@ -107,6 +107,22 @@ function createSqliteProfileTree(vscode, { adapter, options, read = readOutline,
     return { name: tokens[at].name, qualifier, statement };
   }
   const tree = {
+    /** The tables and views of the saved files whose names hold the term, for Search Everywhere (docs/desktop-04610-search-everywhere-sqlite.md).
+     *  The kinds are those asked; a file that cannot be read is left out. */
+    async search(term, kinds = ['table', 'view']) {
+      const word = String(term ?? '').trim().toLowerCase(), wanted = new Set(kinds), found = [];
+      if (!word) return found;
+      for (const row of adapter.list()) {
+        let read;
+        try { read = await outline(row); } catch { continue; }
+        for (const schema of read.schemas ?? []) for (const object of schema.objects ?? []) {
+          const kind = object.kind === 'view' ? 'view' : 'table';
+          if (object.system || !wanted.has(kind) || !String(object.name).toLowerCase().includes(word)) continue;
+          found.push({ name: object.name, kind, schema: schema.name, source: row.profile.name, target: objectRow(row, object).objectTarget });
+        }
+      }
+      return found;
+    },
     /** Quick Documentation of a saved file (docs/desktop-04380-data-source-documentation.md). DataGrip 2026.3 named the case
      *  sensitivity of a SQLite file so; the driver is node:sqlite, which Rocketbrain uses in place of a JDBC driver. */
     async documentation(id) {

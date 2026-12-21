@@ -44,3 +44,17 @@ test('every saved SQLite file has its own tree, read when its row is opened and 
   vscode.workspace.isTrusted = false;
   assert.deepEqual(source.getChildren(), []);
 });
+
+test('Search Everywhere finds the tables and views of the saved files whose names hold the text', async () => {
+  const saved = ['first', 'second'].map(id => ({ id, revision: 'r1', profile: { id, name: id + '.sqlite', file: `C:\\owned\\${id}.sqlite`, connectionType: 'default' } }));
+  const source = createSqliteProfileTree(vscode, { adapter: { list: () => saved }, read: async file => {
+    if (/first/u.test(file)) return { schemas: [{ name: 'main', objects: [object('crate', 'table'), object('crate_view', 'view'), { ...object('sqlite_sequence', 'table'), system: true }] }] };
+    throw Error('unable to open database file');
+  } });
+  assert.deepEqual(await source.search('CRA'), [
+    { name: 'crate', kind: 'table', schema: 'main', source: 'first.sqlite', target: { profileId: 'first', revision: 'r1', object: { name: 'crate', kind: 'table' } } },
+    { name: 'crate_view', kind: 'view', schema: 'main', source: 'first.sqlite', target: { profileId: 'first', revision: 'r1', object: { name: 'crate_view', kind: 'view' } } }]);
+  // The kinds asked, and nothing for an empty text or a system table; the file that cannot be read is left out.
+  assert.deepEqual((await source.search('cra', ['view'])).map(found => found.name), ['crate_view']);
+  assert.deepEqual([await source.search('  '), await source.search('sequence')], [[], []]);
+});

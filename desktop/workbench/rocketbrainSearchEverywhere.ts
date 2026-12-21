@@ -79,9 +79,17 @@ const searchSources: readonly (readonly [string, boolean])[] = [['Actions', true
 	['Files', true], ['Git', false], ['Non-indexable files', false], ['Recent Files', false], ['Run Configurations', false], ['Symbols', true], ['Text', true], ['Top Hit', false]];
 const searchFileTypes: readonly (readonly [string, string])[] = [['java', 'Java'], ['kotlin', 'Kotlin'], ['sql', 'SQL'], ['other', 'Other']];
 const searchSymbolKinds: readonly (readonly [string, string])[] = [['class', 'Classes'], ['method', 'Methods'], ['field', 'Fields'], ['other', 'Other']];
-const searchObjectKinds: readonly (readonly [string, string])[] = [['schema', 'Schemas and databases'], ['table', 'Tables'], ['view', 'Views'], ['procedure', 'Procedures'],
-	['function', 'Functions'], ['trigger', 'Triggers'], ['event', 'Events'], ['sequence', 'Sequences'], ['package', 'Packages'], ['package-body', 'Package bodies'],
-	['column', 'Columns'], ['index', 'Indexes'], ['constraint', 'Constraints']];
+// The Filter of DataGrip's Database tab, in its order and with its first marks (orig-dg/pages-0460), and the kinds of the database search of
+// Rocketbrain each row stands for. A row without kinds keeps its mark and cannot change.
+const searchObjectKinds: readonly (readonly [string, string, boolean, readonly string[]])[] = [['data-sources', 'Data Sources', true, []],
+	['schemas', 'Databases, Schemas…', true, ['schema']], ['tables', 'Tables, Views…', true, ['table', 'view']],
+	['routines', 'Routines, Packages…', true, ['procedure', 'function', 'package', 'package-body']], ['types', 'Types', true, []], ['synonyms', 'Synonyms', true, []],
+	['roles', 'User, Roles…', false, []], ['columns', 'Columns', false, ['column']], ['indexes', 'Indexes', false, ['index']], ['constraints', 'Constraints', false, ['constraint']],
+	['servers', 'Servers', false, []], ['other', 'Other objects', false, ['trigger', 'event', 'sequence']]];
+/** The kinds of the rows of the Filter that are ticked. */
+export function searchKindsOf(rows: ReadonlySet<string>): string[] {
+	return searchObjectKinds.filter(([id]) => rows.has(id)).flatMap(([, , , kinds]) => kinds);
+}
 const searchMasks: readonly (readonly [string, string])[] = [['', 'All file types'], ['java', '*.java'], ['kotlin', '*.kt'], ['sql', '*.sql']];
 const searchHistoryKey = 'rocketbrain.workbench.searchEverywhere.history';
 // What the field held when the window closed: it is there, chosen, when the window opens again, as in the originals.
@@ -217,7 +225,7 @@ export function showSearchEverywhere(host: SeHost, options: { tab?: SeTab } = {}
 	// Preview stays as it was left, in every tab that has it.
 	let previewOn = host.storage?.getItem(searchPreviewKey) === 'true', preview: SePreview | undefined, previewAsked = false;
 	const sources = new Set(searchSources.map(([name]) => name)), fileTypes = new Set(searchFileTypes.map(([id]) => id)), symbolKinds = new Set(searchSymbolKinds.map(([id]) => id));
-	const objectKinds = new Set(searchObjectKinds.map(([id]) => id)), textOptions = { matchCase: false, wholeWords: false, regex: false };
+	const objectKinds = new Set(searchObjectKinds.filter(([, , on, kinds]) => on && kinds.length).map(([id]) => id)), textOptions = { matchCase: false, wholeWords: false, regex: false };
 	let fields: Map<string, SettingField> | undefined, actions: Extract<SeRow, { kind: 'action' }>[] | undefined, configurations: SeConfigurations | undefined;
 	const fieldsNow = () => fields ??= searchFields(host.pages(), mode, key => host.setting.has(key));
 	const history = (): string[] => { try { const saved = JSON.parse(host.storage?.getItem(searchHistoryKey) ?? '[]'); return Array.isArray(saved) ? saved.filter(item => typeof item === 'string') : []; } catch { return []; } };
@@ -239,11 +247,12 @@ export function showSearchEverywhere(host: SeHost, options: { tab?: SeTab } = {}
 		const at = under.getBoundingClientRect(); popup.style.left = `${at.left}px`; popup.style.top = `${at.bottom + 2}px`;
 		host.root.append(popup);
 	};
-	const checkList = (target: HTMLElement, choices: readonly (readonly [string, string, boolean?])[], selection: Set<string>, changed: () => void) => {
+	// A row that is off keeps its mark (ticked unless it says otherwise) and cannot change.
+	const checkList = (target: HTMLElement, choices: readonly (readonly [string, string, boolean?, boolean?])[], selection: Set<string>, changed: () => void) => {
 		const boxes: HTMLInputElement[] = [];
 		const listBox = searchPart(document, 'div', 'rb-se-checks');
-		for (const [id, label, off] of choices) {
-			const line = searchPart(document, 'label', 'rb-se-check'), check = searchPart(document, 'input'); check.type = 'checkbox'; check.checked = off || selection.has(id); check.disabled = !!off;
+		for (const [id, label, off, mark] of choices) {
+			const line = searchPart(document, 'label', 'rb-se-check'), check = searchPart(document, 'input'); check.type = 'checkbox'; check.checked = off ? mark ?? true : selection.has(id); check.disabled = !!off;
 			check.addEventListener('change', () => { if (check.checked) selection.add(id); else selection.delete(id); changed(); });
 			boxes.push(check); line.append(check, searchPart(document, 'span', '', label)); listBox.append(line);
 		}
@@ -270,7 +279,7 @@ export function showSearchEverywhere(host: SeHost, options: { tab?: SeTab } = {}
 		}));
 		return button;
 	};
-	const filterButton = (choices: readonly (readonly [string, string, boolean?])[], selection: Set<string>) => {
+	const filterButton = (choices: readonly (readonly [string, string, boolean?, boolean?])[], selection: Set<string>) => {
 		const button = toolButton('filter', 'Filter', () => openPopup(button, target => checkList(target, choices, selection, () => search(true))));
 		return button;
 	};
@@ -305,7 +314,7 @@ export function showSearchEverywhere(host: SeHost, options: { tab?: SeTab } = {}
 			tools.append(scopeLink(), types, preview, findButton(true));
 		} else if (tab === 'database') {
 			const scope = searchPart(document, 'button', 'rb-se-scope'); scope.type = 'button'; scope.disabled = true; scope.append(seIcon(document, 'database'), searchPart(document, 'span', '', 'All Data Sources'), seIcon(document, 'chevron-down', 'rb-se-small'));
-			tools.append(scope, preview, filterButton(searchObjectKinds, objectKinds), findButton(false));
+			tools.append(scope, preview, filterButton(searchObjectKinds.map(([id, label, on, kinds]) => [id, label, !kinds.length, on] as const), objectKinds), findButton(false));
 		} else tools.append(scopeLink(), preview, tab === 'files' ? filterButton(searchFileTypes, fileTypes) : filterButton(searchSymbolKinds, symbolKinds), findButton(true));
 		hint.hidden = tab !== 'all' && tab !== 'database';
 		textToggles.replaceChildren(); textToggles.hidden = tab !== 'text';
@@ -393,7 +402,7 @@ export function showSearchEverywhere(host: SeHost, options: { tab?: SeTab } = {}
 		if (!as) return [];
 		await host.ready('rocketbrain.searchEverywhere'); if (closed || now !== revision) return [];
 		const answer = await host.run<SeAnswer>('rocketbrain.searchEverywhere.collect', { sessionId, revision: now, query, tab: as, scope: everywhere ? 'all' : 'project',
-			fileTypes: tab === 'text' && mask ? [mask] : [...fileTypes], symbolKinds: [...symbolKinds], textOptions: { ...textOptions }, ...as === 'database' ? { databaseKinds: [...objectKinds] } : {}, ...more });
+			fileTypes: tab === 'text' && mask ? [mask] : [...fileTypes], symbolKinds: [...symbolKinds], textOptions: { ...textOptions }, ...as === 'database' ? { databaseKinds: searchKindsOf(objectKinds) } : {}, ...more });
 		return closed || now !== revision || answer?.stale || !Array.isArray(answer?.items) ? [] : answer.items;
 	};
 	const slashRows = async (query: string, now: number): Promise<SeRow[]> => {
@@ -407,7 +416,7 @@ export function showSearchEverywhere(host: SeHost, options: { tab?: SeTab } = {}
 		if (complete && mode === 'database' && searchDatabaseKinds[name] !== undefined) {
 			if (rest.length < 2) return [];
 			const kinds = searchDatabaseKinds[name]!;
-			return (await collect(rest, now, { databaseKinds: kinds.length ? kinds : searchObjectKinds.map(([id]) => id) }, 'database')).map(item => ({ kind: 'found', item }));
+			return (await collect(rest, now, { databaseKinds: kinds.length ? kinds : searchObjectKinds.flatMap(([, , , own]) => own) }, 'database')).map(item => ({ kind: 'found', item }));
 		}
 		if (!configurations && mode === 'java' && !complete) { await host.ready('rocketbrain.java.workbench.runAnything'); configurations = await host.run<SeConfigurations>('rocketbrain.java.workbench.runAnythingCatalog').catch(() => undefined); }
 		return searchSlashRows(mode, query, fieldsNow(), !!configurations?.rows.some(row => row.kind === 'configuration'));

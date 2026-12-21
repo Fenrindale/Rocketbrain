@@ -191,6 +191,7 @@ function registerNavigation(vscode, context, { databaseSearch, hasLiveDatabase =
       await vscode.window.showTextDocument(uri, { preview: false });
       return { uri: uri.toString(), hash: item.hash };
     }
+    if (item.type === 'database' && item.open) return item.open();
     if (item.type === 'database') return databaseSearch.open(item.report, item.index);
     await vscode.window.showTextDocument(item.uri, {
       preview: false,
@@ -247,8 +248,24 @@ function registerNavigation(vscode, context, { databaseSearch, hasLiveDatabase =
       async function databaseItems() {
         // The explicit `$` route predates desktop modes and also serves VSIX callers.
         // All-tab callers are separately limited to DataGrip below.
-        if (term.length < 2 || term.length > 128 || !databaseSearch ||
-            !hasLiveDatabase() || !vscode.workspace.isTrusted) return [];
+        if (term.length < 2 || term.length > 128 || !vscode.workspace.isTrusted) return [];
+        const saved = await savedDatabaseItems();
+        if (!databaseSearch || !hasLiveDatabase()) return saved.slice(0, MAX_RESULTS);
+        // A live search that fails says so only when the saved files found nothing.
+        const live = await liveDatabaseItems().catch(error => { if (!saved.length) throw error; return []; });
+        return [...saved, ...live].slice(0, MAX_RESULTS);
+      }
+      // The tables and views of the SQLite files saved as data sources: "crate main [second.sqlite]" as in DataGrip.
+      async function savedDatabaseItems() {
+        if (databaseKindCommand(term)) return [];
+        const kinds = filters.databaseKinds ? [...filters.databaseKinds] : undefined;
+        // Without the database part of the extension there are no saved files to search.
+        const found = await (async () => vscode.commands.executeCommand('rocketbrain.db.searchSavedObjects', { term, ...kinds ? { kinds } : {} }))().catch(() => []);
+        return (Array.isArray(found) ? found : []).filter(object => object && typeof object.name === 'string').map(object => ({ type: 'database', label: object.name,
+          description: [object.kind, object.schema, object.source].filter(Boolean).join(' · '), objectKind: object.kind, objectSchema: object.schema,
+          objectSource: object.source, open: () => vscode.commands.executeCommand('rocketbrain.sqlite.openSavedObject', object.target) }));
+      }
+      async function liveDatabaseItems() {
         const command = databaseKindCommand(term);
         if (command && !databaseSearch.searchKind) return [];
         const selected = filters.databaseSchemas && { schemas: filters.databaseSchemas,
@@ -424,7 +441,7 @@ function registerNavigation(vscode, context, { databaseSearch, hasLiveDatabase =
       parts.place = { uri: item.uri.toString(), line: (start?.line ?? 0) + 1, column: (start?.character ?? 0) + 1,
         endLine: (end?.line ?? 0) + 1, endColumn: (end?.character ?? 0) + 1, mark: Boolean(start) };
     }
-    if (item.type === 'database') { parts.kind = item.objectKind; if (item.objectSchema) parts.container = item.objectSchema; }
+    if (item.type === 'database') { parts.kind = item.objectKind; if (item.objectSchema) parts.container = item.objectSchema; if (item.objectSource) parts.source = item.objectSource; }
     return parts;
   }
 
