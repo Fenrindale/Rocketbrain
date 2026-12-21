@@ -39,4 +39,12 @@ IntelliJ IDEA 2026.3(ps-observe)과 DataGrip 2026.3(grid-observe)에서 2026-12-
 
 ## 설치본 결과
 
-설치본 확인 전.
+0.460.0 설치본을 받아 설치하고 눌러 봤다(2026-12-22).
+
+- Java 모드 Shift 두 번, `twice`: Preview 버튼을 누르자 목록이 위 158 px로 줄고 아래에 편집기가 섰다. 고른 줄의 파일(Calc.java)이 나오고 `twice`가 표시된 5번째 줄에 캐럿이 있었다.
+- 아래 키로 다음 줄을 고르자 편집기가 Calls.java로 바뀌고 표시된 52번째 줄이 가운데에 왔다.
+- Actions 탭: 편집기 칸이 없어지고, 찾은 것이 없는 `twice`에 `Nothing found.`가 가운데에 나왔다. 아래 줄에 Assign Shortcut Alt+Enter가 흐리게 있다.
+- All 탭에서 `commit`: 동작 줄을 고르자 편집기 자리에 `There is no preview for the selected item`이 나오고 아래 줄 오른쪽에 Assign Shortcut Alt+Enter가 보였다.
+- 찾은 글자의 강조는 고른 줄에만 있다. Preview를 다시 눌러 끄자 편집기 칸이 없어졌다.
+- 다른 점: 고른 줄의 찾은 글자가 파란 바탕 위 파란 글자라 잘 보이지 않는다.
+- 주 메뉴의 켜진 행은 Java 425개(꺼짐 102), Database 256개(꺼짐 61)다. 두 모드를 합친 켜진 행은 677개로, 원본 메뉴 행 841개의 80.5%다.
