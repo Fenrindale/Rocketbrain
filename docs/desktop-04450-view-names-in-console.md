@@ -27,4 +27,11 @@ DataGrip 모드에서 SQLite 데이터 소스의 SQL 콘솔에 쓴 뷰 이름에
 
 ## 설치본 결과
 
-설치본 확인 전.
+DataGrip 모드에서 SQLite 콘솔에 뷰를 부르는 문장을 쓰고 Ctrl+Q를 눌렀다.
+
+- DataGrip 모드(qa-0403/dg): QA 파일 local.sqlite에 lamp의 room을 고르는 뷰 lamp_rooms를 더하고, console [local.sqlite]에 `select room from lamp_rooms;`와 `select r.room from lamp, lamp_rooms r;`를 썼다.
+- lamp_rooms에서 Ctrl+Q를 누르자 캐럿 줄 바로 아래, 캐럿 자리에 Data Source, Schema, View 줄과 뷰 문장, Show table preview가 떴다.
+- 첫 줄의 room에서는 Data Source, Schema, View: lamp_rooms, Column: room 줄과 문장이 없다는 줄이 떴다. 둘째 줄의 r.room은 lamp에도 room이 있지만 별칭 r이 뷰를 가리켜서 같은 뷰 열 창이 떴다. 둘째 줄의 lamp에서는 테이블 창이 떴다.
+- 확인한 뒤 콘솔 글을 비우고 저장했다.
+- 메뉴 검사의 첫 번째는 앱이 늦게 떠서 Java 쪽이 기록되지 않아 다시 돌렸다. 다시 돌린 값을 기록한다.
+- 주 메뉴의 켜진 행은 Java 425개(꺼짐 102), Database 256개(꺼짐 64)다. 두 모드를 합친 켜진 행은 677개로, 원본 메뉴 행 841개의 80.5%다.
