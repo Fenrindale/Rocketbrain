@@ -165,6 +165,7 @@ test('the database workbench names the data source of the SQL file in front for 
   await api.attachSqlFile(uri, { id, name: 'observe.sqlite' });
   await flush();
   assert.equal(contexts.get('rocketbrain.sqlToolbarDataSource'), 'observe.sqlite');
+  assert.deepEqual([api.isProfileSql(document), api.isAttachedSql(document), contexts.get('rocketbrain.sqlToolbarRunnable')], [true, true, true], 'its plan and its run configuration are there');
   assert.equal(contexts.get('rocketbrain.sqlToolbarResolveMode'), undefined, 'the resolve mode stays a console\'s');
   assert.deepEqual(await api.changeSqlFileProfile(document, undefined, async () => true), { state: 'forgotten', uri: uri.toString() });
   await flush();

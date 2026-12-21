@@ -2869,6 +2869,8 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       ? captureProfileSqlCatalog(document, { typeCompletion: true, requestedSchema: schema }) : undefined,
     withManagedSqlObjectSource,
     isManagedSql: isManagedConsole,
+    /** A SQL file with a data source of its own, whose source isn't changing now. */
+    isAttachedSql: document => isAttachedFile(document) && !fileProfiles.busy(document.uri),
     managedResolveMode,
     isProfileSql: document => isProfileConsole(document) || fileProfiles.busy(document?.uri),
     captureExplainTarget, connectConsole, chooseStatementToExplain,

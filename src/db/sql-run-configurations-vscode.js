@@ -24,7 +24,8 @@ function registerSqlRunConfigurations(context, vscode, { database, dbConnections
   const trusted = () => {
     if (disposed || !vscode.workspace.isTrusted) throw Error('Trust the workspace to run a database script configuration.');
   };
-  const unattached = document => document?.languageId === 'sql' && !document.isClosed && ['file', 'untitled'].includes(document.uri.scheme) && !database.isProfileSql(document);
+  // A file with a data source runs like one without: its configuration asks for the data source (docs/desktop-04550-documentation-under-mouse.md).
+  const runnable = document => document?.languageId === 'sql' && !document.isClosed && ['file', 'untitled'].includes(document.uri.scheme) && (!database.isProfileSql(document) || database.isAttachedSql?.(document) === true);
 
   function configurations() {
     const rows = context.workspaceState.get(storageKey, []);
@@ -181,7 +182,7 @@ function registerSqlRunConfigurations(context, vscode, { database, dbConnections
   }
 
   function runCurrent(document) {
-    if (!unattached(document)) throw Error('Open SQL in a file or scratch editor that is not a console.');
+    if (!runnable(document)) throw Error('Open SQL in a file or scratch editor that is not a console.');
     return document.uri.scheme === 'file' ? scriptRuns.runPicked(document.uri) : scriptRuns.runText(document.getText(), document.uri.path.split('/').at(-1) || 'SQL');
   }
 
@@ -200,7 +201,7 @@ function registerSqlRunConfigurations(context, vscode, { database, dbConnections
     const saved = configurations().filter(item => item.files.includes(uri));
     if (saved.length === 1) return runSaved(saved[0]);
     if (saved.length > 1) return pick(saved, false);
-    return document.uri.scheme === 'file' && unattached(document) ? runFile(document.uri) : runCurrent(document);
+    return document.uri.scheme === 'file' && runnable(document) ? runFile(document.uri) : runCurrent(document);
   }
 
   // A SQL file runs as a temporary Database Script configuration named by the file, as in DataGrip 2026.3. It is made with
@@ -224,7 +225,7 @@ function registerSqlRunConfigurations(context, vscode, { database, dbConnections
   async function modifyContext(argument) {
     const document = await contextDocument(argument);
     if (!document) return;
-    if (document.uri.scheme !== 'file' || !unattached(document)) throw Error('Open a SQL file that is not a console to modify its run configuration.');
+    if (document.uri.scheme !== 'file' || !runnable(document)) throw Error('Open a SQL file that is not a console to modify its run configuration.');
     const { row } = temporaryOf(document.uri);
     return vscode.commands.executeCommand('rocketbrain.desktop.runConfigurationsDialog', { selectedId: row.id, modify: true });
   }
@@ -233,7 +234,7 @@ function registerSqlRunConfigurations(context, vscode, { database, dbConnections
     const choices = rows.map(configuration => ({ label: configuration.name, description: configuration.target.schema, configuration }));
     if (includeActions) {
       const document = vscode.window.activeTextEditor?.document;
-      if (unattached(document)) choices.push({ label: 'Current SQL File', document });
+      if (runnable(document)) choices.push({ label: 'Current SQL File', document });
       choices.push({ label: 'Run SQL Script…', runFile: true });
       choices.push({ label: '0. Edit Configurations…' });
     }

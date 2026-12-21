@@ -13,8 +13,8 @@ const { browserRuntime } = require('./helpers/browser-runtime');
 const workbench = path.join(__dirname, '..', 'desktop', 'workbench'), runtime = browserRuntime(), options = { skip: runtime.skip };
 const contents = `export const IConfigurationService = 'configuration', IContextKeyService = 'contexts', IViewsService = 'views', ConfigurationTarget = { USER: 2 };
 export const CommandsRegistry = { registerCommand(id, run) { (globalThis.rbCommands ??= {})[id] = run; return { dispose() { delete globalThis.rbCommands[id]; } }; } };
-export const AsyncIterableProducer = { EMPTY: 'empty' };
-export class MarkdownHoverParticipant { constructor(editor) { this._editor = editor; } computeAsync(anchor, decorations, source) { return 'popup'; } }`;
+export const AsyncIterableProducer = { EMPTY: [] };
+export class MarkdownHoverParticipant { constructor(editor) { this._editor = editor; } computeAsync(anchor, decorations, source) { return ['popup']; } }`;
 const codeOss = { name: 'code-oss', setup(build) {
   build.onResolve({ filter: /^\.\.\/(?:\.\.|contrib|services|common)\// }, () => ({ path: 'all', namespace: 'code-oss' }));
   build.onLoad({ filter: /.*/, namespace: 'code-oss' }, () => ({ contents, loader: 'js' }));
@@ -27,7 +27,7 @@ async function open(t, { mode = 'java', settings = {} } = {}) {
   const page = await browser.newPage({ viewport: { width: 1300, height: 800 } }), errors = []; page.on('pageerror', error => errors.push(error.message));
   await page.setContent(`<!doctype html><style>${fs.readFileSync(path.join(workbench, 'rocketbrainWorkbench.css'), 'utf8')}:root{--vscode-editorHoverWidget-background:#2b2d30;--vscode-button-background:#3574f0}body{margin:0}
     .monaco-workbench{position:relative;width:100vw;height:100vh;background:#191a1c;color:#dfe1e5;font:13px "Segoe UI",sans-serif}</style><div class="monaco-workbench rb-workbench vs-dark" tabindex="0">
-    <div class="monaco-list" tabindex="0" style="width:300px;outline:none"><div class="monaco-list-row focused" style="height:24px">second.sqlite</div></div></div>`);
+    <div class="monaco-list" tabindex="0" style="width:300px;outline:none"><div class="monaco-list-row focused" style="height:24px">second.sqlite</div></div><textarea id="code" style="position:absolute;left:400px;top:100px;width:600px;height:400px"></textarea></div>`);
   bundle ??= (await esbuild.build({ stdin: { contents: entry, resolveDir: workbench, loader: 'ts' }, plugins: [codeOss], bundle: true, write: false, logLevel: 'silent', format: 'iife', globalName: 'doc', platform: 'browser' })).outputFiles[0].text;
   await page.addScriptTag({ content: bundle });
   await page.evaluate(({ mode, settings }) => {
@@ -41,8 +41,17 @@ async function open(t, { mode = 'java', settings = {} } = {}) {
     window.run = async (id, ...args) => { if (window.rbCommands?.[id]) return window.rbCommands[id]({ get: name => services[name] }, ...args); calls.push([id, ...args]); return window.answers[id]?.(...args); };
     window.host = doc.connectDocumentation({ root, mode: () => window.mode, run, say: error => calls.push(['say', String(error)]), command: (id, run) => { (window.rbCommands ??= {})[id] = (_, ...args) => run(...args); return none; },
       menu: (point, label, entries) => { window.menu = entries; }, tree: () => document.querySelector('.monaco-list'), editor: () => window.editor, key: name => keys[name] });
-    window.hover = (source, { language = 'java', problem = false } = {}) => new doc.MarkdownHoverParticipant({ getModel: () => ({ getLanguageId: () => language, uri: { toString: () => 'file:///a' } }) })
-      .computeAsync({ range: { startLineNumber: 4, startColumn: 7 } }, problem ? [{ options: { description: 'marker-decoration' } }] : [], source, {});
+    // An editor at 400, 100 with columns of 8 and lines of 20 pixels: the words of a line are the columns 5 to 10 and 13 to 18.
+    const box = document.querySelector('#code'), editorOf = language => ({ getDomNode: () => box, getScrolledVisiblePosition: ({ lineNumber, column }) => ({ left: column * 8, top: lineNumber * 20, height: 20 }), getPosition: () => null, getModel: () => models[language] });
+    const models = Object.fromEntries(['java', 'sql', 'json'].map(language => [language, { getLanguageId: () => language, getVersionId: () => 1, uri: { toString: () => 'file:///a' }, getOffsetAt: ({ lineNumber, column }) => lineNumber * 100 + column,
+      getWordAtPosition: ({ column }) => column >= 5 && column <= 11 ? { startColumn: 5, endColumn: 11 } : column >= 13 && column <= 19 ? { startColumn: 13, endColumn: 19 } : null }]));
+    window.token = { isCancellationRequested: false };
+    // The text of the hover of Code OSS, or empty when it shows nothing.
+    window.hover = async (source, { language = 'java', problem = false, column = 7 } = {}) => {
+      const parts = [];
+      for await (const part of new doc.MarkdownHoverParticipant(editorOf(language)).computeAsync({ range: { startLineNumber: 4, startColumn: column } }, problem ? [{ options: { description: 'marker-decoration' } }] : [], source, token)) parts.push(part);
+      return parts[0] ?? 'empty';
+    };
   }, { mode, settings });
   return { page, errors, taken: () => page.evaluate(() => calls.splice(0)), values: names => page.evaluate(names => names.map(name => keys[name]), names) };
 }
@@ -66,17 +75,53 @@ test('the hover switch of Code OSS that Settings used to turn off becomes Show o
 
 test('the documentation under the mouse shows in the popup, goes to the window that follows the source, or stays away', options, async t => {
   const { page, errors, taken } = await open(t), hover = (...args) => page.evaluate(args => window.hover(...args), args); await taken();
-  assert.equal(await hover(0), 'popup', 'no window that follows the source');
+  assert.equal(await hover(0), 'popup', 'no window that follows the source, and no page for the name');
+  assert.deepEqual(await taken(), [['rocketbrain.java.documentationUnderMouse', 'file:///a', 3, 6]]);
   await page.evaluate(() => { keys['rocketbrain.java.documentationFollowing'] = true; });
   assert.equal(await hover(0), 'empty'); assert.deepEqual(await taken(), [['rocketbrain.java.documentationHover', 'file:///a', 3, 6]]);
   // A problem under the mouse shows alone, and the page stays.
   assert.equal(await hover(0, { problem: true }), 'empty'); assert.deepEqual(await taken(), []);
   // Ctrl+Q and Type Info are no mouse, other languages have no page, and a hidden window follows nothing.
   assert.equal(await hover(2), 'popup'); assert.equal(await hover(0, { language: 'json' }), 'popup');
-  await page.evaluate(() => { visible = false; }); assert.equal(await hover(0), 'popup'); assert.deepEqual(await taken(), []);
+  await page.evaluate(() => { visible = false; }); assert.equal(await hover(0), 'popup'); assert.deepEqual((await taken()).map(call => call[0]), ['rocketbrain.java.documentationUnderMouse']);
   await page.evaluate(() => run('rocketbrain.java.documentationMouseMove'));
   assert.equal(await hover(0), 'empty'); assert.equal(await hover(0, { language: 'json' }), 'empty'); assert.equal(await hover(2), 'popup'); assert.deepEqual(await taken(), []);
   await page.evaluate(() => { host.dispose(); }); assert.equal(await hover(0), 'popup'); assert.deepEqual(errors, []);
+});
+
+// The original kept its popup in the same way (docs/desktop-04550-documentation-under-mouse.md).
+test('the page of the name under the mouse shows below it and leaves the focus in the editor, until the mouse or a key goes elsewhere', options, async t => {
+  const { page, errors, taken } = await open(t), popup = page.locator('.rb-java-doc'), focus = () => page.evaluate(() => document.activeElement.id || document.activeElement.className);
+  const hover = (column = 7, more = {}) => page.evaluate(options => window.hover(0, options), { column, ...more }), at = (column, line = 4) => page.mouse.move(400 + column * 8, 100 + line * 20 + 10);
+  await page.evaluate(() => { let id = 0; answers['rocketbrain.java.documentationUnderMouse'] = (uri, line, character) => ({ id: ++id, page: { kind: 'field', name: 'n' + character, label: 'n' + character, definition: ['int n' + character], content: ['text'], sections: [] } }); });
+  const title = () => popup.getAttribute('aria-label');
+  await page.locator('#code').focus(); await at(7); await taken();
+  assert.equal(await hover(), 'empty', 'the hover of Code OSS stays away'); assert.equal(await title(), 'Documentation: n6'); assert.equal(await focus(), 'code');
+  const box = await popup.boundingBox(); assert.deepEqual([box.x, box.y], [400 + 56, 100 + 100], 'the left edge at the character under the mouse, below its line');
+  // Within the word it stays as it is and nothing is asked again; so it does in the popup.
+  await taken(); await at(9); assert.equal(await hover(9), 'empty'); assert.deepEqual(await taken(), []); await page.mouse.move(box.x + 20, box.y + 20, { steps: 5 }); await page.waitForTimeout(300); assert.equal(await popup.count(), 1);
+  // Over another name its page takes the place.
+  await at(15); assert.equal(await hover(15), 'empty'); assert.equal(await popup.count(), 1); assert.equal(await title(), 'Documentation: n14');
+  // Away from the name and the popup it closes; another key than a modifier closes it too.
+  await page.mouse.move(900, 180, { steps: 6 }); await page.waitForFunction(() => !document.querySelector('.rb-java-doc')); assert.equal(await focus(), 'code');
+  await at(7); await hover(); await page.keyboard.press('Shift'); assert.equal(await popup.count(), 1); await page.keyboard.press('ArrowDown'); assert.equal(await popup.count(), 0); assert.equal(await focus(), 'code');
+  await hover(); await page.mouse.wheel(0, 40); await page.waitForFunction(() => !document.querySelector('.rb-java-doc'));
+  // A press in the popup gives it the focus: then it stays until it is closed, and other names leave it alone.
+  await hover(); await popup.locator('.rb-java-doc-definition').click(); await page.mouse.move(1200, 700, { steps: 6 }); await page.waitForTimeout(300); assert.equal(await popup.count(), 1);
+  await at(15); assert.equal(await hover(15), 'empty'); assert.equal(await title(), 'Documentation: n6'); await popup.focus(); await page.keyboard.press('Escape'); assert.equal(await popup.count(), 0); assert.equal(await focus(), 'code');
+  // Nothing shows for a place the mouse has left, off a word, and over a problem: that is the hover of Code OSS.
+  await page.evaluate(() => { token.isCancellationRequested = true; }); assert.equal(await hover(), 'empty'); assert.equal(await popup.count(), 0); await page.evaluate(() => { token.isCancellationRequested = false; });
+  assert.equal(await hover(12), 'popup'); assert.equal(await hover(7, { problem: true }), 'popup'); assert.equal(await popup.count(), 0); assert.deepEqual(errors, []);
+});
+
+test('a name of a SQL console shows its page under the mouse, and Ctrl+Q then shows the popup of the caret', options, async t => {
+  const { page, errors, taken } = await open(t, { mode: 'database' }), popup = page.locator('.rb-source-doc'), hover = column => page.evaluate(column => window.hover(0, { language: 'sql', column }), column);
+  await page.evaluate(() => { answers['rocketbrain.db.editorDocumentation'] = (uri, offset) => offset === 407 ? { title: 'crate', rows: [['Table', 'crate']], contents: [] } : undefined; });
+  await page.locator('#code').focus(); await page.mouse.move(456, 190); await taken();
+  assert.equal(await hover(7), 'empty'); assert.equal(await popup.count(), 1); assert.equal(await page.evaluate(() => document.activeElement.id), 'code');
+  assert.deepEqual(await taken(), [['rocketbrain.db.editorDocumentation', 'file:///a', 407]]); const box = await popup.boundingBox(); assert.deepEqual([box.x, box.y], [456, 200]);
+  assert.equal(await hover(15), 'popup', 'a name without a page keeps the hover of Code OSS');
+  await page.keyboard.press('Control+q'); assert.equal(await popup.count(), 0); assert.deepEqual(errors, []);
 });
 
 test('Adjust Font Size… opens a slider of seven steps at the mouse, applies each step and closes with Escape', options, async t => {

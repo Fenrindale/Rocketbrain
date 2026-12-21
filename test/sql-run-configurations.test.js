@@ -57,7 +57,8 @@ function harness({ state = new Map(), activate = true, folder = '/workspace/' } 
     }
   };
   const database = {
-    isProfileSql: document => document?.attached === true,
+    isProfileSql: document => document?.attached === true || document?.source === true,
+    isAttachedSql: document => document?.source === true,
     activeConnectionProfile: () => live && { id: row.id },
     liveCatalogIdentity: () => live,
     savedQueryTarget: () => ({ profile: activate || live ? { id: row.id } : undefined, label: row.profile.name })
@@ -203,4 +204,17 @@ test('Modify Run Configuration… of a SQL file opens its temporary configuratio
   await app.run(modifyContext, app.vscode.Uri.parse(one.replace('notes.sql', 'notes.txt'))); assert.deepEqual([app.dialogs, app.errors], [[], []]);
   app.use('file:///c:/x/console.sql', 'SELECT 9', { attached: true }); await app.run(modifyContext); assert.match(app.errors.pop(), /not a console/u);
   assert.deepEqual([app.dialogs, app.status, app.runs.temporary.list().length], [[], [], 2]);
+});
+
+test('a SQL file with a data source runs and is modified like one without: its configuration has no data source yet', async t => {
+  const { folder, write } = project(t), app = harness({ folder }), file = write('intent.sql', 'SELECT 3;');
+  t.after(() => app.close());
+  // "Create Run Configuration: 'intent.sql'" of DataGrip 2026.3 listed no data source for a file on observe.sqlite
+  // (docs/desktop-04550-documentation-under-mouse.md).
+  app.use(file, 'SELECT 3;', { source: true }); await app.run(modifyContext);
+  const [made] = app.runs.temporary.list();
+  assert.deepEqual([made.name, made.values.files, made.values.targets, app.errors], ['intent.sql', [fileURLToPath(file)], [], []]);
+  assert.deepEqual(app.dialogs, [{ selectedId: made.id, modify: true }]);
+  app.dialogs.length = 0; await app.run(runContext);
+  assert.deepEqual([app.dialogs.length, app.errors, app.runs.temporary.list().length], [1, [], 1], 'Run asks for the data source first');
 });

@@ -2,7 +2,7 @@
 
 const assert=require('node:assert/strict');
 const {test}=require('node:test');
-const {registerCodeInformation,COMMANDS,DOCUMENTATION_VIEW,OPEN_DOCUMENTATION_WINDOW,DOCUMENTATION_COMMANDS,SHOW_POPUP,FOLLOW_LINK,OPEN_PAGE,SET_SIZE}=
+const {registerCodeInformation,COMMANDS,DOCUMENTATION_VIEW,OPEN_DOCUMENTATION_WINDOW,DOCUMENTATION_COMMANDS,SHOW_POPUP,FOLLOW_LINK,OPEN_PAGE,UNDER_MOUSE,SET_SIZE}=
   require('../src/java/code-information-vscode');
 
 function fixture({readJava,autoUpdate,options={},more={}}={}) {
@@ -248,6 +248,14 @@ test('Ctrl+Q on a Java name shows its page in the popup, and a link, the tool wi
     item.calls.length=0;
     item.message({action:'leave'});
     assert.deepEqual(item.calls,['workbench.action.focusActiveEditorGroup']);
+    // The name under the mouse: its page without a popup of the caret, whose links work too. Another place ends the question before it.
+    item.calls.length=0;item.vscode.workspace.textDocuments=[item.document];
+    const under=(...place)=>item.commands.get(UNDER_MOUSE)(...place);
+    const [late,found]=await Promise.all([under('file:///Item.java',3,10),under('file:///Item.java',5,7)]);
+    assert.equal(late,undefined);assert.equal(found.page.label,'Box');assert.deepEqual(item.calls.filter(([id])=>id===SHOW_POPUP),[]);
+    const call=await under('file:///Item.java',3,10);
+    assert.equal((await item.commands.get(FOLLOW_LINK)(call.id,call.page.links.findIndex(value=>value.name==='Box'))).page.label,'Box');
+    assert.equal(await under('file:///Item.java',1,2),undefined,'a keyword');assert.equal(await under('file:///Other.java',3,10),undefined);assert.equal(await under('file:///Item.java',-1,0),undefined);
     // A keyword has no page.
     item.editor.selection.active=new item.vscode.Position(1,2);
     item.calls.length=0;item.view.visible=false;

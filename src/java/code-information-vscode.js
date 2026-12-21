@@ -18,7 +18,7 @@ const DOCUMENTATION_COMMANDS=Object.freeze({back:'rocketbrain.java.documentation
 // The popup of a Java name (docs/desktop-04540-java-documentation-page.md): the workbench shows it and asks for the page behind a link
 // and for the tool window with its page.
 const SHOW_POPUP='rocketbrain.desktop.javaDocumentation',FOLLOW_LINK='rocketbrain.java.documentationLink',OPEN_PAGE='rocketbrain.java.documentationOpenPage',
-  SET_SIZE='rocketbrain.java.documentationSize',POPUP_PAGES=64;
+  SET_SIZE='rocketbrain.java.documentationSize',UNDER_MOUSE='rocketbrain.java.documentationUnderMouse',POPUP_PAGES=64;
 const TITLES={documentation:'Quick Code Documentation',signatures:'Show Call Signatures'};
 const PROTOCOL={documentation:{method:'textDocument/hover',capability:'hoverProvider'},
   signatures:{method:'textDocument/signatureHelp',capability:'signatureHelpProvider'}};
@@ -202,6 +202,21 @@ function registerCodeInformation(vscode,{java,readJava,request,desktop}) {
     }catch(error){if(!closed)void vscode.window.showInformationMessage('Rocketbrain: '+error.message);return null;}
   }
 
+  // The page of the name under the mouse, for its popup. The next place ends the question.
+  let hovering;
+  async function underMouse(uri,line,character) {
+    hovering?.cancel();
+    const document=vscode.workspace.textDocuments?.find(item=>item.uri.toString()===uri);
+    if(!hasPages(document)||!Number.isSafeInteger(line)||!Number.isSafeInteger(character)||line<0||character<0)return undefined;
+    const cancellation=hovering=new vscode.CancellationTokenSource(),version=document.version;
+    try {
+      const page=await lookup.pageAt(document,new vscode.Position(line,character),cancellation.token);
+      if(!page||page.kind==='none'||hovering!==cancellation||document.version!==version)return undefined;
+      const {id}=keepPage(page);
+      return {id,page};
+    }finally{if(hovering===cancellation)hovering=undefined;cancellation.dispose();}
+  }
+
   const subscriptions=[];
   subscriptions.push(vscode.window.registerWebviewViewProvider(DOCUMENTATION_VIEW,{
     resolveWebviewView(value){documentationView=value;
@@ -213,6 +228,7 @@ function registerCodeInformation(vscode,{java,readJava,request,desktop}) {
   subscriptions.push(vscode.commands.registerCommand(OPEN_DOCUMENTATION_WINDOW,openDocumentationToolWindow),
     vscode.commands.registerCommand(FOLLOW_LINK,async (id,link)=>{const next=await pageBehind(popupPages.get(id),link);return next&&{id:next.id,page:next.page};}),
     vscode.commands.registerCommand(OPEN_PAGE,async id=>{const page=popupPages.get(id);if(page)await openPage(page);return Boolean(page);}),
+    vscode.commands.registerCommand(UNDER_MOUSE,underMouse),
     vscode.commands.registerCommand(SET_SIZE,showSize));
   async function follow() {
     const value=!tabs.follows();
@@ -267,4 +283,4 @@ function registerCodeInformation(vscode,{java,readJava,request,desktop}) {
     dispose(){closed=true;clearTimeout(followTimer);following?.cancel();changes.dispose();panel?.dispose();for(const command of [...commands,...subscriptions])command.dispose();}};
 }
 
-module.exports={registerCodeInformation,COMMANDS,PROTOCOL,DOCUMENTATION_VIEW,OPEN_DOCUMENTATION_WINDOW,DOCUMENTATION_COMMANDS,SHOW_POPUP,FOLLOW_LINK,OPEN_PAGE,SET_SIZE};
+module.exports={registerCodeInformation,COMMANDS,PROTOCOL,DOCUMENTATION_VIEW,OPEN_DOCUMENTATION_WINDOW,DOCUMENTATION_COMMANDS,SHOW_POPUP,FOLLOW_LINK,OPEN_PAGE,SET_SIZE,UNDER_MOUSE};

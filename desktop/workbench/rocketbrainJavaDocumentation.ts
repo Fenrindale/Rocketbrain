@@ -55,23 +55,47 @@ export function drawJavaDocumentation(document: Document, page: JavaDocumentatio
 	return found;
 }
 
+/** Keeps a popup that opened under the mouse as long as the mouse stays on its name, in the popup or on the way there. Another key, a turn
+ *  of the wheel elsewhere or the mouse moving away closes it; a popup that got the focus stays. Returns what ends the watch. */
+export function watchDocumentationMouse(root: HTMLElement, popup: { element: HTMLElement; close(): void }, name: { left: number; top: number; right: number; bottom: number }): () => void {
+	const document = root.ownerDocument, view = document.defaultView!;
+	let last = Infinity, waiting: number | undefined;
+	const taken = () => !!document.activeElement && popup.element.contains(document.activeElement) || !!root.querySelector('.rb-tool-window-context-menu, .rb-doc-size');
+	const away = ({ left, top, right, bottom }: { left: number; top: number; right: number; bottom: number }, { clientX: x, clientY: y }: MouseEvent) => Math.hypot(Math.max(left - x, 0, x - right), Math.max(top - y, 0, y - bottom));
+	const move = (event: MouseEvent) => {
+		const far = away(popup.element.getBoundingClientRect(), event), isOn = !far || !away(name, event), before = last;
+		last = isOn ? Infinity : far;
+		if (isOn || far < before || taken()) { view.clearTimeout(waiting); waiting = undefined; } else waiting ??= view.setTimeout(() => popup.close(), 200);
+	};
+	const key = (event: KeyboardEvent) => { if (!taken() && !['Control', 'Shift', 'Alt', 'Meta'].includes(event.key)) popup.close(); };
+	const wheel = (event: Event) => { if (!popup.element.contains(event.target as Node)) popup.close(); };
+	document.addEventListener('mousemove', move, true); document.addEventListener('keydown', key, true); document.addEventListener('wheel', wheel, { capture: true, passive: true });
+	return () => { view.clearTimeout(waiting); document.removeEventListener('mousemove', move, true); document.removeEventListener('keydown', key, true); document.removeEventListener('wheel', wheel, true); };
+}
+/** Where a word of an editor stands in the window. Undefined when it is out of sight. */
+export function documentationWord(editor: ICodeEditor, line: number, start: number, end: number): { left: number; top: number; right: number; bottom: number } | undefined {
+	const from = editor.getScrolledVisiblePosition({ lineNumber: line, column: start }), to = editor.getScrolledVisiblePosition({ lineNumber: line, column: end }), box = editor.getDomNode()?.getBoundingClientRect();
+	return from && to && box ? { left: box.left + from.left, top: box.top + from.top, right: box.left + to.left, bottom: box.top + from.top + from.height } : undefined;
+}
+
 /** Shows the page the extension read for the caret. The popup takes the focus; Ctrl+Q in it opens the tool window with the page on show. */
 export function connectJavaDocumentation(host: JavaDocumentationHost) {
 	let shown: { close(): void } | undefined;
-	const show = (value: unknown) => {
+	// under: the editor and the word under the mouse. The popup leaves the focus where it is then.
+	const show = (value: unknown, under?: { editor: ICodeEditor; word: { left: number; top: number; right: number; bottom: number }; closed(): void }) => {
 		const { id, page, uri, line, character } = (value ?? {}) as Partial<NumberedPage> & { uri?: string; line?: number; character?: number };
-		const control = host.editor(), model = control?.getModel?.();
+		const control = under?.editor ?? host.editor(), model = control?.getModel?.();
 		shown?.close();
 		if (typeof id !== 'number' || !page || !control || !model || model.uri.toString() !== uri || line === undefined || character === undefined) return false;
 		const at = control.getScrolledVisiblePosition({ lineNumber: line + 1, column: character + 1 }), box = control.getDomNode()?.getBoundingClientRect();
 		if (!at || !box) return false;
 		const pages: NumberedPage[] = [{ id, page }], body = host.root.ownerDocument.createElement('div');
-		let current = 0, asked = 0;
+		let current = 0, asked = 0, unwatch: (() => void) | undefined;
 		body.className = 'rb-source-doc-body';
 		const draw = () => {
 			asked++;
 			body.replaceChildren(...drawJavaDocumentation(body.ownerDocument, pages[current].page, follow, address => void host.run('vscode.open', address).catch(host.say)));
-			body.scrollTop = 0; popup.element.setAttribute('aria-label', `Documentation: ${pages[current].page.label}`); popup.place(); popup.focus();
+			body.scrollTop = 0; popup.element.setAttribute('aria-label', `Documentation: ${pages[current].page.label}`); popup.place(); if (!under || pages.length > 1) popup.focus();
 		};
 		const go = (by: number) => { if (!pages[current + by]) return false; current += by; draw(); return true; };
 		const follow = (link: number) => {
@@ -83,7 +107,7 @@ export function connectJavaDocumentation(host: JavaDocumentationHost) {
 		};
 		const open = () => { const { id: number } = pages[current]; popup.close(); void host.run('rocketbrain.java.documentationOpenPage', number).catch(host.say); };
 		const popup = showDocumentationPopup(host.root, { left: box.left + at.left, top: box.top + at.top, bottom: box.top + at.top + at.height }, page.label, body, {
-			className: 'rb-java-doc', open, closed: () => { if (shown === popup) shown = undefined; },
+			className: 'rb-java-doc', open, closed: () => { unwatch?.(); if (shown === popup) shown = undefined; under?.closed(); },
 			more: point => host.menu(point, 'More', documentationMore(open, host.options(), { back: current > 0 ? () => void go(-1) : undefined, forward: pages[current + 1] ? () => void go(1) : undefined })),
 			key: event => {
 				const by = event.code === 'ArrowLeft' ? -1 : event.code === 'ArrowRight' ? 1 : 0;
@@ -92,8 +116,9 @@ export function connectJavaDocumentation(host: JavaDocumentationHost) {
 			},
 		});
 		shown = popup; draw();
+		if (under) unwatch = watchDocumentationMouse(host.root, popup, under.word);
 		return true;
 	};
-	return { show, dispose: () => shown?.close() };
+	return { show, close: () => shown?.close(), dispose: () => shown?.close() };
 }
 // END ROCKETBRAIN JAVA DOCUMENTATION

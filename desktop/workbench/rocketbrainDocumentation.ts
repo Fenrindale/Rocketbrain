@@ -1,5 +1,6 @@
 import { AsyncIterableProducer } from '../../base/common/async.js';
 import type { ICodeEditor } from '../../editor/browser/editorBrowser.js';
+import type { CancellationToken } from '../../base/common/cancellation.js';
 import type { IRange } from '../../editor/common/core/range.js';
 import { MarkdownHoverParticipant } from '../../editor/contrib/hover/browser/markdownHoverParticipant.js';
 import { CommandsRegistry } from '../../platform/commands/common/commands.js';
@@ -7,7 +8,7 @@ import { ConfigurationTarget, IConfigurationService } from '../../platform/confi
 import { IContextKeyService } from '../../platform/contextkey/common/contextkey.js';
 import type { ServicesAccessor } from '../../platform/instantiation/common/instantiation.js';
 import { IViewsService } from '../services/views/common/viewsService.js';
-import { connectJavaDocumentation } from './rocketbrainJavaDocumentation.js';
+import { connectJavaDocumentation, documentationWord, watchDocumentationMouse } from './rocketbrainJavaDocumentation.js';
 import { showSourceDocumentation, sourceDocumentationParts } from './rocketbrainToolWindowLayouts.js';
 import type { DocumentationOptions, RecordedMenuEntry, SourceDocumentation } from './rocketbrainToolWindowLayouts.js';
 
@@ -120,15 +121,16 @@ export function connectDocumentation(host: DocumentationHost) {
 
 	// ----- The popups
 	const java = connectJavaDocumentation({ root: host.root, run: (command, ...args) => host.run(command, ...args), say: host.say, menu: (point, label, entries) => host.menu(point, label, entries), editor: () => host.editor(), options });
-	drops.push(java, host.command('rocketbrain.desktop.javaDocumentation', java.show));
+	drops.push(java, host.command('rocketbrain.desktop.javaDocumentation', (value: unknown) => java.show(value)));
 	let shown: { row: HTMLElement | string; close(): void; toolWindow(): void; focus?(): boolean } | undefined;
 	// The Documentation tool window may answer the key itself: true when it did.
 	const windowTakes = (tree: boolean) => host.run<boolean>('rocketbrain.sql.documentationKey', { tree }).then(value => value === true, () => false);
-	const present = (found: SourceDocumentation, anchor: { left: number; top: number; bottom: number }, row: HTMLElement | string, focusable: boolean) => {
+	const present = (found: SourceDocumentation, anchor: { left: number; top: number; bottom: number }, row: HTMLElement | string, focusable: boolean, under?: { word: { left: number; top: number; right: number; bottom: number }; closed(): void }) => {
 		const { more, table, open } = sourceDocumentationParts(found, text => { shown?.close(); void host.run('rocketbrain.sql.documentationPage', { key: found.title, label: found.title, text, found }).catch(host.say); },
 			count => host.run<{ columns?: string[]; rows?: (string | null)[][]; count?: number }>('rocketbrain.db.sourceDocumentationPreview', { ...found.preview, count }).catch(error => { host.say(error); return undefined; }), options);
 		// Closed any way, Ctrl+Q shows it again (installed 0.439.0).
-		const popup = showSourceDocumentation(host.root, anchor, found, point => host.menu(point, 'More', more()), table, () => { if (shown === now) shown = undefined; }, open);
+		const popup = showSourceDocumentation(host.root, anchor, found, point => host.menu(point, 'More', more()), table, () => { unwatch?.(); if (shown === now) shown = undefined; under?.closed(); }, open);
+		const unwatch = under && watchDocumentationMouse(host.root, popup, under.word);
 		const now = { row, toolWindow: open, close: popup.close, ...focusable ? { focus: popup.focus } : {} };
 		shown = now;
 	};
@@ -161,6 +163,26 @@ export function connectDocumentation(host: DocumentationHost) {
 		if (!found) return hover();
 		const at = control.getModel() === model && control.getPosition()?.equals(position) ? control.getScrolledVisiblePosition(position) : null, box = control.getDomNode()?.getBoundingClientRect();
 		if (at && box) present(found, { left: box.left + at.left, top: box.top + at.top, bottom: box.top + at.top + at.height }, key, false);
+	};
+	// The popup under the mouse (docs/desktop-04550-documentation-under-mouse.md): the page of a Java name, or of a name in a SQL console of a
+	// SQLite file. It stays while the mouse is on the name. true when it is on show; other names keep the hover of Code OSS.
+	let under: { place: string } | undefined;
+	const showUnderMouse = async (editor: ICodeEditor, range: IRange, token: CancellationToken): Promise<boolean> => {
+		const model = editor.getModel(), mode = host.mode(), line = range.startLineNumber, at = { lineNumber: line, column: range.startColumn }, word = model?.getWordAtPosition(at);
+		if (!model || !word || model.getLanguageId() !== (mode === 'java' ? 'java' : 'sql')) return false;
+		const uri = model.uri.toString(), place = `${uri}#${model.getVersionId()}:${line}:${word.startColumn}`;
+		if (under?.place === place) return true;
+		const found = await (mode === 'java' ? host.run('rocketbrain.java.documentationUnderMouse', uri, line - 1, at.column - 1) : host.run('rocketbrain.db.editorDocumentation', uri, model.getOffsetAt(at))).catch(() => undefined);
+		if (!found) return false;
+		const box = documentationWord(editor, line, word.startColumn, word.endColumn), edge = documentationWord(editor, line, at.column, at.column), active = document.activeElement;
+		// The mouse is elsewhere by now, or a popup has the focus.
+		if (token.isCancellationRequested || !box || !edge || editor.getModel() !== model || active?.closest('.rb-source-doc')) return true;
+		shown?.close(); java.close();
+		const now = { place }, watched = { word: box, closed: () => { if (under === now) under = undefined; } };
+		if (mode === 'java') { if (!java.show({ ...found, uri, line: line - 1, character: at.column - 1 }, { editor, ...watched })) return false; }
+		else present(found as SourceDocumentation, edge, `${uri}#${model.getOffsetAt(at)}`, true, watched);
+		under = now;
+		return true;
 	};
 	drops.push(host.command('rocketbrain.desktop.sourceDocumentation', showTree), host.command('rocketbrain.desktop.editorSourceDocumentation', showEditor),
 		// Whether the rows of Database Explorer have the focus: only then the tool window follows them.
@@ -196,8 +218,11 @@ export function connectDocumentation(host: DocumentationHost) {
 		const participant = MarkdownHoverParticipant.prototype, compute = participant.computeAsync;
 		participant.computeAsync = function (this: MarkdownHoverParticipant, anchor, decorations, source, token) {
 			// 0 is the mouse; Ctrl+Q and Type Info ask for themselves.
-			const taken = Number(source) === 0 && takesHover((this as unknown as { _editor: ICodeEditor })._editor, anchor.range, decorations.some(item => item.options.description === 'marker-decoration'));
-			return taken ? AsyncIterableProducer.EMPTY : compute.call(this, anchor, decorations, source, token);
+			const editor = (this as unknown as { _editor: ICodeEditor })._editor, problem = decorations.some(item => item.options.description === 'marker-decoration'), usual = () => compute.call(this, anchor, decorations, source, token);
+			if (Number(source) !== 0) return usual();
+			if (takesHover(editor, anchor.range, problem)) return AsyncIterableProducer.EMPTY;
+			// A problem shows its documentation in the same window, as before.
+			return problem ? usual() : (async function* () { if (!await showUnderMouse(editor, anchor.range, token)) yield* usual(); })();
 		};
 		stop = () => { participant.computeAsync = compute; };
 	};
