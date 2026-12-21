@@ -66,7 +66,7 @@ DataGrip 2026.3의 console_17에서 crate에 캐럿을 두고 Ctrl+Q를 두 번 
 - 우리 탭 줄에서 오른쪽 단추를 누르면 그 탭이 먼저 골라진다. 원본은 고르지 않는다. 메뉴가 누른 탭에 작용하게 하려고 이렇게 정했다.
 - Jump to Source 단추는 넣지 않았다. 원본에서 어떤 페이지에 나타나는지 아직 다 보지 못했다. F4는 전처럼 동작한다.
 - Show Documentation Popup First, Show on Mouse Move, Adjust Font Size…, Show List of Tabs, Group Tabs, Help는 동작이 없어 꺼 둔 채 보인다. 체크 표시도 없다.
-- 원본 메뉴에 보이던 단축키(Ctrl+Shift+F4, Alt+Right, Alt+Left, Alt+Down, Shift+Escape)는 메뉴에 적지 않았고 키도 잇지 않았다.
+- 원본 메뉴에 보이던 단축키(Ctrl+Shift+F4, Alt+Right, Alt+Left, Alt+Down, Shift+Escape)는 우리 메뉴에도 보인다. 도구 창 메뉴의 공통 단축키 표에서 온다. 그러나 앞의 네 키는 이 창의 탭에 잇지 않았다.
 - 탭이 좁아 넘칠 때 원본에 나타나는 Show Hidden Tabs 단추는 없다. 우리 탭 줄은 다음 줄로 넘어간다.
 - Back과 Forward는 따라가는 탭의 기록만 오간다.
 - Java 모드의 Documentation 도구 창은 이번에 바꾸지 않았다. 탭, 기록, 메뉴가 없고 Rocketbrain 메뉴를 쓴다.
@@ -86,4 +86,16 @@ DataGrip 2026.3의 console_17에서 crate에 캐럿을 두고 Ctrl+Q를 두 번 
 
 ## 설치본 결과
 
-설치본 확인 전.
+0.450.0 설치본을 받아 설치하고 눌러 봤다(2026-12-21).
+
+- DataGrip 모드(qa-0403/dg)의 console [local.sqlite]에 `select id, room from lamp;`를 적고 확인했다.
+- lamp에서 Ctrl+Q를 두 번 누르자 Documentation 도구 창이 오른쪽에 열리고 탭 `* lamp`가 생겼다. 머리줄에 마우스를 올리면 Back, Forward, Options, Hide가 나왔다.
+- 탭 메뉴의 Keep This Documentation을 누르자 탭이 `lamp`로 바뀌고 × 단추가 생겼다. id에서 Ctrl+Q를 두 번 누르자 그 뒤에 `* id`가 열렸다.
+- 탭 메뉴와 Options 메뉴의 행, 순서, 켜짐은 탭 하나와 둘에서 모두 기록한 원본과 같았다. 동작이 없는 행만 꺼져 있다. 탭 하나일 때 보고 탭 둘일 때 다시 봤다.
+- 따라가는 탭에 id와 room 두 페이지를 만든 뒤 Back과 Forward를 누르자 `* id`와 `* room`을 오갔다. 남겨 둔 탭을 누르면 그 페이지가 나오고 Back과 Forward가 꺼졌다.
+- Options ▸ Auto-Update from Source를 누르면 설정과 체크가 함께 꺼지고 켜졌다. 처음 한 번은 누른 뒤에도 체크가 남아 보였다. 같은 순서로 다시 하니 그러지 않았다.
+- Options ▸ Close All을 누르자 탭이 닫히고 도구 창이 숨었다. 도구 창이 숨은 상태에서 Ctrl+Q를 두 번 눌러도 다시 열렸다.
+- room에서 한 번은 Ctrl+Q를 두 번 눌러도 페이지가 바뀌지 않았다. 같은 순서로 다시 하니 바뀌었다. 원인은 찾지 못했다.
+- 원본과 다른 점: Auto-Update from Source가 켜져 있어도 SQLite 콘솔에서 캐럿을 옮길 때 페이지가 따라오지 않았다. SQLite 콘솔의 페이지는 데이터 소스에 물어봐야 하는데, 따라가는 코드는 연결 없이 알 수 있는 이름만 봤다. 0.451.0에도 남아 있고 0.452.0에서 고친다.
+- 원본과 다른 점: 탭 메뉴에 적힌 Alt+Right, Alt+Left, Ctrl+Shift+F4가 이 창의 탭에 듣지 않았다. Alt+Right와 Alt+Left는 편집기 탭을 옮겼고, 편집기에서 누른 Ctrl+Shift+F4는 탭 하나가 아니라 도구 창 전체를 숨겼다. 0.452.0에서 고친다.
+- 주 메뉴의 켜진 행은 Java 425개(꺼짐 102), Database 257개(꺼짐 63)다. 두 모드를 합친 켜진 행은 678개로, 원본 메뉴 행 841개의 80.6%다.
