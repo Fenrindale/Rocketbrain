@@ -47,4 +47,12 @@ DataGrip에서 intent.sql [observe.sqlite]로 보았다.
 
 ## 설치본 결과
 
-설치본 확인 전.
+0.455.0 설치본을 받아 설치하고 눌러 봤다(2026-12-22).
+
+- Java 모드(qa-0306/again의 Calc.java): `add` 위에 마우스를 두자 잠시 뒤 줄 바로 아래에 문서 창이 떴다. 창의 왼쪽 끝은 마우스에서 가장 가까운 글자 사이에 맞았고, 포커스는 편집기에 남았다. 이름 안에서 움직이거나 창 안으로 들어가면 그대로 있고, 멀어지거나 화살표 키를 누르면 닫혔다. 창이 떠 있을 때 Ctrl+Q를 누르자 캐럿이 있는 이름의 창이 새로 떴고 포커스가 그 안으로 갔다.
+- `return` 위에서는 뜨지 않았다. `public static int add`의 `public`에서는 add의 문서가 떴다. 원본에서 다시 확인하니 원본도 그렇다.
+- DataGrip 모드(qa-0403/dg): console [local.sqlite]의 표 `lamp`와 열 `room`에서 같은 창이 떴고, 다른 이름으로 가자 그 이름의 창으로 바뀌었다. `select` 위에서는 뜨지 않았다.
+- 데이터 소스가 붙은 notes.sql [local.sqlite]에서 Run 메뉴의 Explain Plan과 Run 'notes.sql'이 켜져 있었다. Explain Plan을 누르자 Database Output의 Query Plan 탭에 계획이 나왔다.
+- 원본과 다른 점: `class Calc`의 `class`와 필드 앞의 `int` 같은 말에서는 문서가 뜨지 않는다. 원본은 그 클래스나 필드의 문서를 보여 준다. 0.456.0에서 고친다.
+- 원본과 다른 점: SQL 콘솔에서 Ctrl+Q로 연 창이 포커스를 받지 않는다. 원본은 포커스가 창 안으로 간다. 0.456.0에서 고친다.
+- 주 메뉴의 켜진 행은 Java 425개(꺼짐 102), Database 255개(꺼짐 62)다. 두 모드를 합친 켜진 행은 676개로, 원본 메뉴 행 841개의 80.4%다.
