@@ -113,7 +113,11 @@ function sqliteOutline(all, schema = 'main') {
   const primary = new Map(), objects = [];
   for (const item of all(`PRAGMA ${where}.table_list`).filter(item => item.schema === schema)) {
     const system = item.name === 'sqlite_schema', name = system ? 'sqlite_master' : item.name, kind = item.type === 'view' ? 'view' : item.type === 'virtual' ? 'virtual table' : 'table';
-    const info = all(`PRAGMA ${where}.table_xinfo(${quote(item.name)})`), text = kind === 'table' && !system ? tableText(sqlOf('table', item.name)) : { constraints: [], columns: new Map() };
+    const text = kind === 'table' && !system ? tableText(sqlOf('table', item.name)) : { constraints: [], columns: new Map() };
+    // A view that names a column its tables lack cannot tell its columns; DataGrip 2026.3 listed such a view with nothing
+    // below it and the rest of the file as usual (docs/desktop-04440-broken-view.md).
+    let info;
+    try { info = all(`PRAGMA ${where}.table_xinfo(${quote(item.name)})`); } catch (error) { if (kind !== 'view') throw error; info = []; }
     const columns = info.filter(column => column.hidden !== 1).map(column => {
       const more = text.columns.get(column.name.toLowerCase()) ?? {};
       return { name: column.name, type: more.type ?? column.type ?? '', nullable: !column.notnull && !column.pk, primaryKey: column.pk > 0, defaultValue: more.generated ?? column.dflt_value ?? null, autoIncrement: more.autoIncrement === true };

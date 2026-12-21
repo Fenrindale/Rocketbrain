@@ -424,3 +424,15 @@ test('Ctrl+Q on a name in a SQLite console shows the window below the caret, aga
   assert.equal(popup(), undefined);
   workbench.dispose();
 });
+
+test('a view that names a missing column is listed without columns and the rest of the file reads as usual', () => {
+  const { DatabaseSync } = require('node:sqlite');
+  const { sqliteOutline } = require('../src/db/live/sqlite-outline');
+  const db = new DatabaseSync(':memory:');
+  db.exec('create table log (id integer primary key, size int); create view good as select id from log; create view ghost as select id, ghost from log');
+  const found = sqliteOutline(query => db.prepare(query).all());
+  const object = name => found.schemas[0].objects.find(item => item.name === name);
+  assert.deepEqual(['log', 'good', 'ghost'].map(name => [object(name)?.kind, object(name)?.columns.map(column => column.name)]),
+    [['table', ['id', 'size']], ['view', ['id']], ['view', []]]);
+  db.close();
+});
