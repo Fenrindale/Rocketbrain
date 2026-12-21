@@ -27,4 +27,12 @@ Documentation 도구 창이 원본처럼 오른쪽에 열린다. Java 모드와 
 
 ## 설치본 결과
 
-설치본 확인 전.
+DataGrip 모드에서 SQLite 표의 데이터 편집기 칸에, Java 모드에서 Calc.java의 메서드 이름에 Ctrl+Q를 두 번 눌렀다.
+
+- DataGrip 모드(qa-0403/dg): local.sqlite의 lamp 표 데이터 편집기에서 attic 칸을 고르고 Ctrl+Q를 두 번 눌렀다.
+- 처음에는 Documentation 도구 창이 아래 패널에 열렸다. 이 QA 프로필에는 0.448.0까지 쓰던 사용자 배치가 저장돼 있었다. 저장된 배치를 되살릴 때는 Documentation을 오른쪽으로 옮기는 단계를 건너뛰어, 예전 자리가 남았다. 0.451.0에서 저장된 배치도 한 번 오른쪽으로 옮기게 고친다.
+- 기본 배치로 되돌린 뒤 다시 누르자 Documentation 도구 창이 오른쪽에 열렸다. 오른쪽 자리에 있던 Files 대신 열렸고, 내용은 `[2x2] *`, Transposed mode, attic이었다.
+- Java 모드(qa-0306/again의 Calc.java, add에 캐럿): 첫 Ctrl+Q는 값 창을 띄웠다. 두 번째 Ctrl+Q는 Documentation 도구 창을 열지 못하고 값 창을 다시 띄웠다. 키 기록에서는 두 번 다 첫 번째 Ctrl+Q 명령이 불렸다. 편집기가 키가 눌리는 순간 값 창을 닫아서, 키를 풀이할 때는 값 창이 없는 것으로 보였다. 0.451.0에서 고친다.
+- 같은 동작(Open in Documentation Tool Window)을 명령으로 부르자 Documentation 도구 창이 열렸다. 저장된 Java 모드 배치에서는 아래 패널에, 기본 배치에서는 원본처럼 오른쪽에 열렸다. 기본 배치에서는 Documentation 버튼이 오른쪽 막대의 Coverage 다음에 생겼다.
+- 메뉴 행을 셀 때 DataGrip 모드의 Window ▸ Active Tool Window ▸ Close Active Tab이 이번에는 켜짐이었다. 코드가 바뀐 것이 아니다. 위 확인에서 DataGrip 모드 배치를 기본으로 되돌려 Files 도구 창이 보이는 채로 셌기 때문이다.
+- 주 메뉴의 켜진 행은 Java 425개(꺼짐 102), Database 257개(꺼짐 63)다. 두 모드를 합친 켜진 행은 678개로, 원본 메뉴 행 841개의 80.6%다.
