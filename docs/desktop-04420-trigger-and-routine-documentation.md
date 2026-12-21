@@ -31,4 +31,11 @@ DataGrip 모드 Database Explorer에서 SQLite 데이터 소스의 뷰 열, 테�
 
 ## 설치본 결과
 
-설치본 확인 전.
+Windows 설치본 0.442.0(커밋 06e08564)을 프로필 s160으로 띄워 DataGrip 모드에서 SQLite 뷰 열, 트리거, 콜레이션, 모듈, 루틴의 Quick Documentation을 확인했다.
+
+- DataGrip 모드(qa-0403/dg): 확인하려고 spare.sqlite에 뷰 crate_names(crate의 id, shelf_id)와 stamp의 트리거 stamp_touch를 더하고 새로 읽었다. 이 파일은 QA가 끝나면 되돌린다.
+- 뷰 crate_names ▸ columns ▸ shelf_id에서 Ctrl+Q를 누르자 Data Source, Schema, View: crate_names, Column: shelf_id 줄과, SQLite가 정의를 저장하지 않는다는 주석 한 줄의 코드 상자가 떴다.
+- stamp ▸ triggers ▸ stamp_touch에서는 Table: stamp, Trigger: stamp_touch 줄 다음에 파일에 있는 트리거 문장이 끝의 쌍반점과 함께 한 줄로 나왔다. 창은 그 줄에 맞춰 700픽셀로 넓어졌다.
+- Server Objects ▸ collations ▸ NOCASE에서는 Data Source와 Collation 두 줄, modules ▸ dbstat에서는 내용 없이 More 단추만 있는 창(300×44), routines의 첫 행(->)에서는 Data Source, Routine 줄과 같은 주석의 코드 상자가 떴다. 원본에서 본 것과 같다.
+- 확인하는 동안 따로 찾은 것: 처음에 없는 열을 부르는 뷰를 더했더니, 파일 전체가 SQL logic error 한 행으로만 보였다. 뷰를 고치자 다시 보였다. 원본이 깨진 뷰를 어떻게 보이는지는 아직 보지 않았다.
+- 주 메뉴의 켜진 행은 Java 425개(꺼짐 102), Database 256개(꺼짐 64)다. 두 모드를 합친 켜진 행은 677개로, 원본 메뉴 행 841개의 80.5%다.
