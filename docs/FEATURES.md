@@ -1,5 +1,6 @@
 # 기능별 현재 상태
 
+- **Desktop 0.449.0 오른쪽의 Documentation 도구 창**: Java 모드와 DataGrip 모드의 Documentation 도구 창이 원본처럼 오른쪽에 열린다. Java 모드에서는 도구 창 버튼도 오른쪽 막대의 Coverage 다음으로 옮겼다. 자세한 내용은 [docs/desktop-04490-documentation-on-the-right.md](desktop-04490-documentation-on-the-right.md)를 본다.
 - **Desktop 0.448.0 데이터 표 칸의 Documentation 도구 창**: 데이터 표에서 Ctrl+Q를 두 번 누르면 Documentation 도구 창에 원본처럼 값 창과 같은 값이나 표가 고른 칸의 범위 이름으로 나오고, Transposed mode 링크로 모양을 바꿀 수 있다. 설치본에서 두 칸과 한 칸의 Documentation 도구 창 페이지와 Transposed mode 링크를 확인했다. 자세한 내용은 [docs/desktop-04480-grid-documentation-tool-window.md](desktop-04480-grid-documentation-tool-window.md)를 본다.
 - **Desktop 0.447.0 데이터 표 값 창의 More 메뉴**: 데이터 표의 Ctrl+Q 값 창 오른쪽 아래에 원본처럼 More 단추가 생겼다. 누르면 원본과 같은 여섯 줄이 뜨고, Open in Documentation Tool Window는 Documentation 도구 창을 연다. 설치본에서 More 메뉴의 여섯 행, Escape, Open in Documentation Tool Window를 확인했다. 자세한 내용은 [docs/desktop-04470-grid-value-documentation-more.md](desktop-04470-grid-value-documentation-more.md)를 본다.
 - **Desktop 0.446.0 데이터 표의 Quick Documentation**: 데이터 표에서 칸을 고르고 Ctrl+Q를 누르면 원본처럼 고른 칸 바로 아래에 값 창이 뜬다. 칸 하나는 값을, 여러 칸은 열 이름 아래에 값을 표로 보이고, Transposed mode 링크로 고른 행의 모든 열을 세로로 볼 수 있다. 같은 칸에서 한 번 더 누르면 Documentation 도구 창이 열린다. 설치본에서 칸 하나와 열 선택의 값 창, Transposed mode, 두 번째 Ctrl+Q의 도구 창을 확인했다. 자세한 내용은 [docs/desktop-04460-grid-value-documentation.md](desktop-04460-grid-value-documentation.md)를 본다.
