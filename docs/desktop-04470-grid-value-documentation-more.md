@@ -26,4 +26,10 @@
 
 ## 설치본 결과
 
-설치본 확인 전.
+DataGrip 모드에서 SQLite 표의 데이터 편집기를 열고, 값 창의 More 단추와 그 메뉴를 눌렀다.
+
+- DataGrip 모드(qa-0403/dg): local.sqlite의 lamp 표 데이터 편집기에서 hall 칸을 고르고 Ctrl+Q를 눌렀다.
+- 값 창 오른쪽 아래에 More 단추가 생겼다. 누르자 단추 바로 아래에 Open in Documentation Tool Window(Ctrl+Q), 체크된 Show Documentation Popup First와 Show on Mouse Move, Adjust Font Size…, 구분선, Back(Ctrl+Alt+Left), Forward(Ctrl+Alt+Right) 메뉴가 떴다. 첫 행만 켜져 있었다.
+- Escape를 누르자 메뉴만 닫히고 값 창은 남았다. 다시 More를 열어 Open in Documentation Tool Window를 누르자 값 창이 닫히고 Documentation 도구 창이 열렸다.
+- 도구 창은 이번에도 아래 패널에 아주 낮게 열렸다. 0.449.0에서 원본처럼 오른쪽으로 옮긴다.
+- 주 메뉴의 켜진 행은 Java 425개(꺼짐 102), Database 256개(꺼짐 64)다. 두 모드를 합친 켜진 행은 677개로, 원본 메뉴 행 841개의 80.5%다.
