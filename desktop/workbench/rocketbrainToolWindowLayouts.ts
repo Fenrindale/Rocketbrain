@@ -94,6 +94,22 @@ const versionControl: RecordedMenus = {
 	tab: recorded(['Close Tab', 'Close All Tabs', 'Close Other Tabs', '-', 'Pin Tab', '-', 'Select Next Tab', 'Select Previous Tab', 'Show List of Tabs', '-', ...gitRows]).header,
 	fixedTab: recorded([...tabRows('Show List of Tabs'), ...gitRows]).header,
 };
+// Rows a menu shows only while the context key is true, by the rows of the menu.
+const rowsShownWhen = new WeakMap<ToolWindowMenuRow[], Record<string, string>>();
+const shownWhen = (rows: ToolWindowMenuRow[], keys: Record<string, string>) => (rowsShownWhen.set(rows, keys), rows);
+// The Documentation tool window of DataGrip (docs/desktop-04500-documentation-window-menus.md): the menus of its header, its
+// Options button and its tabs. Keep This Documentation is there for the tab that follows the source; some rows only while
+// there are two tabs or more. IntelliJ IDEA showed the same Options rows.
+const documentationRows = ['Show Documentation Popup First', 'Show on Mouse Move', 'Auto-Update from Source'];
+const canKeep = 'rocketbrain.sql.documentationCanKeep', manyTabs = 'rocketbrain.sql.documentationManyTabs';
+const documentation: RecordedMenus = {
+	header: shownWhen(['Keep This Documentation', ...documentationRows, '-', 'Close All', 'Group Tabs', ...shared, '-', 'Hide', '-', 'Help'],
+		{ 'Keep This Documentation': canKeep, 'Group Tabs': manyTabs }),
+	options: shownWhen([...documentationRows, 'Adjust Font Size…', '-', 'Close All', 'Group Tabs', ...shared, '-', 'Help'], { 'Group Tabs': manyTabs }),
+	tab: shownWhen(['Keep This Documentation', '-', 'Close Tab', 'Close All Tabs', 'Close Other Tabs', '-', 'Select Next Tab', 'Select Previous Tab',
+		'Show List of Tabs', '-', ...documentationRows, '-', 'Close All', 'Group Tabs', ...shared, '-', 'Hide', '-', 'Help'],
+	{ 'Keep This Documentation': canKeep, 'Show List of Tabs': manyTabs, 'Close All': manyTabs, 'Group Tabs': manyTabs }),
+};
 // The Commit tool window has the same menus in IntelliJ IDEA and DataGrip (_local/qa-0351/observed.md). A row that starts with #
 // is the caption of the rows below it.
 const commitMenus = recorded([['Show on Double-Click', ['Diff', 'Source']], ['Configure Local Changes', ['#Display as', 'Staging Area', 'Changelists']], '-', 'Speed Search', '-'], undefined, true);
@@ -149,6 +165,7 @@ const toolWindowMenus: Record<'java' | 'database', Record<string, RecordedMenus>
 		'Database Output': { header: [], options: ['Close All', 'Group Tabs', ...shared, '-', 'Hide', '-', 'Help'] },
 		// Its Options button had Speed Search and the shared rows, without Help (orig-dg/pages-0398, dc5).
 		'Database Changes': recorded(['Speed Search', '-']),
+		Documentation: documentation,
 	},
 };
 // Every IntelliJ IDEA bar button has the same menu; in DataGrip the recorded button is a tool window pinned to the main
@@ -194,6 +211,9 @@ const toolWindowMenuCommands: Record<string, Record<string, string>> = {
 	'Dependency Viewer': { 'Close All': 'rocketbrain.desktop.dependencies.closeAll' }, 'Module Dependencies': { 'Close All': 'rocketbrain.desktop.dependencies.closeModules' },
 	'Database Output': { 'Close All': 'rocketbrain.results.closeAllTabs', 'Group Tabs': 'rocketbrain.results.toggleGroupTabs' },
 	Commit: gitCommitOptions,
+	Documentation: Object.fromEntries([['Keep This Documentation', 'Pin'], ['Close Tab', 'CloseTab'], ['Close All Tabs', 'CloseAll'], ['Close All', 'CloseAll'],
+		['Close Other Tabs', 'CloseOthers'], ['Select Next Tab', 'NextTab'], ['Select Previous Tab', 'PreviousTab'], ['Auto-Update from Source', 'FollowCaret']]
+		.map(([title, name]) => [title, 'rocketbrain.sql.documentation' + name])),
 };
 // The outline keeps Follow Cursor in its own view; the workbench answers this key from there.
 export const structureFollowsCursorKey = 'rocketbrain.structureFollowsCursor';
@@ -205,6 +225,12 @@ const toolWindowMenuChecks: Record<string, Record<string, string>> = {
 	Services: Object.fromEntries([['Navigate with Single Click', 'single'], ['Always Select Opened Element', 'opened'], ['Always Select Active Service', 'active'], ['Show Services Tree', 'tree'], ['Double Click to Run Configuration', 'twice']].map(([title, name]) => [title, servicesOptionPrefix + name])),
 	Structure: { 'Always Select Opened Element': structureFollowsCursorKey, 'Navigate with Single Click': structureSingleClickKey },
 	Commit: gitCommitOptions,
+	Documentation: { 'Auto-Update from Source': 'rocketbrain.sql.documentationFollowsCaret' },
+};
+// Recorded rows that are enabled only while the context key is true, by tool window.
+const toolWindowMenuEnables: Record<string, Record<string, string>> = {
+	Documentation: { 'Close Tab': 'rocketbrain.sql.documentationHasTabs', 'Close All Tabs': 'rocketbrain.sql.documentationHasTabs',
+		'Close Other Tabs': manyTabs, 'Select Next Tab': manyTabs, 'Select Previous Tab': manyTabs },
 };
 // Maximize Tool Window is Rocketbrain's for every part: the bottom part spans the window, and a side tool window takes
 // only the editor's width, where Code OSS would hide the rest of the workbench.
@@ -238,7 +264,8 @@ export function toolWindowMenuItems(container: HTMLElement): HTMLElement[] {
 }
 // keep leaves rows the record does not have in place, after the row they followed.
 interface RowContext { top?: HTMLElement; here?: string; part?: string; run?: (command: string) => void; keyed?: boolean; keep?: boolean;
-	commands?: Record<string, string>; checks?: Record<string, string>; contextValue?: (key: string) => unknown }
+	commands?: Record<string, string>; checks?: Record<string, string>; enables?: Record<string, string>; shows?: Record<string, string>;
+	contextValue?: (key: string) => unknown }
 function placeRows(container: HTMLElement, list: ToolWindowMenuRow[], context: RowContext): void {
 	const document = container.ownerDocument;
 	const item = (title: string, role = 'menuitem') => {
@@ -253,6 +280,8 @@ function placeRows(container: HTMLElement, list: ToolWindowMenuRow[], context: R
 	for (const entry of children) entries.set(menuRow(entry)?.textContent?.trim() ?? '', entry);
 	const next: HTMLElement[] = [];
 	for (const recorded of list) {
+		const shown = typeof recorded === 'string' ? context.shows?.[recorded] : undefined;
+		if (shown && context.contextValue?.(shown) !== true) continue;
 		if (typeof recorded === 'string' && recorded.startsWith('#')) {
 			const caption = document.createElement('div');
 			caption.className = 'rb-tool-window-context-caption';
@@ -320,6 +349,8 @@ function placeRows(container: HTMLElement, list: ToolWindowMenuRow[], context: R
 			const action = item(title, names || check ? 'menuitemcheckbox' : 'menuitem');
 			if (names) action.setAttribute('aria-checked', String(!!document.querySelector?.('.rb-show-tool-window-names')));
 			if (check) action.setAttribute('aria-checked', String(context.contextValue?.(check) === true));
+			const enable = context.enables?.[title];
+			if (enable) action.disabled = context.contextValue?.(enable) !== true;
 			action.addEventListener('click', () => run(command));
 			entry = action;
 		} else {
@@ -364,7 +395,8 @@ export function arrangeToolWindowMenu(menu: HTMLElement, rows: ToolWindowMenuRow
 		: box.left + box.width / 2 < (document.defaultView?.innerWidth ?? 0) / 2 ? 'Left Top' : 'Right Top';
 	const keyed = !Object.values(stripeMenus).includes(rows);
 	placeRows(menu, rows, { top: menu, here, part, run, keyed, commands: keyed ? toolWindowMenuCommands[label] : undefined,
-		checks: keyed ? toolWindowMenuChecks[label] : undefined, contextValue });
+		checks: keyed ? toolWindowMenuChecks[label] : undefined, enables: keyed ? toolWindowMenuEnables[label] : undefined,
+		shows: rowsShownWhen.get(rows), contextValue });
 }
 // DataGrip draws the Database Output title, its tabs and its buttons in one header row, which the results view draws
 // itself. While a part shows that tool window, the part hides its own title row and gives the view the height.

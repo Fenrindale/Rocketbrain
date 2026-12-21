@@ -2628,7 +2628,8 @@ class RocketbrainWorkbench {
 			this.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'appearance' })));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.hideActiveToolWindow', () => this.hideActiveToolWindow()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.toolWindowOptions', (_accessor, point) => this.showViewToolWindowOptions(point)));
-		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.hideToolWindow', () => this.hideViewToolWindow()));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.hideToolWindow', (_accessor: unknown, which: unknown) =>
+			this.hideViewToolWindow(which === 'documentation' ? dbDocumentationContainer : resultsContainer)));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.toggleMaximizedPanel', () => this.toggleMaximizedPanel()));
 		// Numpad * in a tree (Fully Expand Tree Node, docs/desktop-04350-fully-expand-tree-node.md).
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.tree.expandFully', () => this.expandTreeRowFully()));
@@ -10739,27 +10740,28 @@ class RocketbrainWorkbench {
 	}
 
 	// The results view draws the Database Output header row (see setTitleInView), and its Options and Hide buttons come here.
-	private viewToolWindow(): { part: ToolWindowPart; target: { id: string; label: string; kind: 'view' | 'container' } } | undefined {
+	private viewToolWindow(id = resultsContainer): { part: ToolWindowPart; target: { id: string; label: string; kind: 'view' | 'container' } } | undefined {
 		for (const part of toolWindowParts) {
 			const target = this.activeToolWindowAt(part);
-			if (target?.id === resultsContainer) return { part, target };
+			if (target?.id === id) return { part, target };
 		}
 		return undefined;
 	}
 
-	// The point is the Options button's lower left corner in the view.
+	// The point is the Options button's lower left corner in the view. DataGrip's Documentation draws its tabs in its view
+	// and opens the menu of a tab there.
 	private showViewToolWindowOptions(point: unknown): boolean {
-		const { x, y } = (point ?? {}) as { x?: unknown; y?: unknown };
-		const found = this.viewToolWindow();
+		const { x, y, tab } = (point ?? {}) as { x?: unknown; y?: unknown; tab?: unknown };
+		const id = tab === true ? dbDocumentationContainer : resultsContainer, found = this.viewToolWindow(id);
 		if (!found || typeof x !== 'number' || typeof y !== 'number' || !Number.isFinite(x) || !Number.isFinite(y)) return false;
 		const box = this.layout.getContainer(this.root.ownerDocument.defaultView!, found.part)
 			?.querySelector<HTMLElement>(':scope > .content')?.getBoundingClientRect();
 		if (!box) return false;
 		// Escape goes back to the view, as it goes back to the Options button in the original.
 		const anchor = this.element('button', 'rb-tool-view-options');
-		anchor.focus = () => { void this.views.openViewContainer(resultsContainer, true); };
+		anchor.focus = () => { void this.views.openViewContainer(id, true); };
 		this.showToolWindowContextMenu(anchor, found.target.label, found.target.id, found.target.kind,
-			{ x: box.left + x, y: box.top + y }, undefined, 'options');
+			{ x: box.left + x, y: box.top + y }, undefined, tab === true ? 'tab' : 'options');
 		// The click in the view gives the view focus after the menu opens, so the menu takes it back for its keys.
 		const menu = this.root.querySelector<HTMLElement>(':scope > .rb-tool-window-context-menu');
 		const window = this.root.ownerDocument.defaultView!;
@@ -10769,8 +10771,8 @@ class RocketbrainWorkbench {
 		return true;
 	}
 
-	private hideViewToolWindow(): boolean {
-		const found = this.viewToolWindow();
+	private hideViewToolWindow(id: string): boolean {
+		const found = this.viewToolWindow(id);
 		if (!found) return false;
 		if (found.target.kind === 'container') this.views.closeViewContainer(found.target.id);
 		else this.views.closeView(found.target.id);

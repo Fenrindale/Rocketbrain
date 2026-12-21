@@ -13,6 +13,7 @@ function host(dependencies) {
   const webview = { html: '', onDidReceiveMessage(listener) { listeners.message = listener; return { dispose() {} }; } };
   const view = { webview, onDidDispose() { return { dispose() {} }; } };
   let provider, follow = false;
+  const context = new Map();
   const vscode = { Range: class { constructor(start, end) { this.start = start; this.end = end; } },
     ConfigurationTarget: { Global: 1 },
     window: { activeTextEditor: editor,
@@ -28,7 +29,7 @@ function host(dependencies) {
       }; },
       async openTextDocument(uri) { assert.equal(uri, document.uri); return document; } },
     commands: { registerCommand(id, handler) { commands.set(id, handler); return { dispose() { commands.delete(id); } }; },
-      async executeCommand(id) { calls.push(['command', id]);
+      async executeCommand(id, key, value) { if (id === 'setContext') { context.set(key, value); return; } calls.push(key === undefined ? ['command', id] : ['command', id, key]);
         if (id === VIEW_ID + '.focus') provider.resolveWebviewView(view); }
     } };
   const reads = [];
@@ -36,7 +37,7 @@ function host(dependencies) {
     assert.equal(doc, document); reads.push(position.character);
     return position.character === 14 ? 'id <script>alert(1)</script>' : 'people table';
   } }, dependencies);
-  return { controller, vscode, editor, document, view, commands, calls, reads, listeners, message: value => listeners.message(value) };
+  return { controller, vscode, editor, document, view, commands, calls, reads, listeners, context, message: value => listeners.message(value) };
 }
 
 test('SQL Documentation opens a safe bottom view with history, pinned tab and source navigation', async () => {
@@ -46,8 +47,6 @@ test('SQL Documentation opens a safe bottom view with history, pinned tab and so
     assert.match(h.view.webview.html, /id &lt;script&gt;alert\(1\)&lt;\/script&gt;/);
     assert.doesNotMatch(h.view.webview.html, /<script>alert\(1\)<\/script>/);
     assert.equal(h.controller.snapshot().history, 1);
-    assert.equal(h.controller.pin(), true);
-    assert.equal(h.controller.snapshot().pins, 1);
     h.editor.selection.active = { line: 0, character: 8 };
     await h.commands.get(COMMANDS.open)();
     assert.equal(h.controller.snapshot().history, 2);
@@ -60,9 +59,11 @@ test('SQL Documentation opens a safe bottom view with history, pinned tab and so
     h.document.version++;
     assert.equal(await h.controller.source(), false);
     assert.equal(h.calls.some(call => call[0] === 'message' && /source changed/.test(call[1])), true);
-    h.message({ action: 'select-pin', id: 1 });
-    assert.equal(h.controller.snapshot().selectedPin, 1);
-    h.message({ action: 'close-pin', id: 1 });
+    assert.equal(h.controller.pin(), true);
+    assert.equal(h.controller.snapshot().pins, 1);
+    h.message({ action: 'select-pin', id: 2 });
+    assert.equal(h.controller.snapshot().selectedPin, 2);
+    h.message({ action: 'close-pin', id: 2 });
     assert.equal(h.controller.snapshot().pins, 0);
     await h.controller.closeAll();
     assert.equal(h.controller.snapshot().history, 0);
@@ -109,7 +110,6 @@ test('grid documentation displays captured cell text safely and has no source ac
     assert.equal(await h.commands.get(COMMANDS.grid)(input), true);
     assert.match(h.view.webview.html, /&lt;img src=x onerror=alert\(1\)&gt;/);
     assert.doesNotMatch(h.view.webview.html, /<img src=x/);
-    assert.match(h.view.webview.html, /data-action="source" disabled aria-label="Edit Source"/);
     assert.equal(await h.controller.source(), false);
     assert.equal(h.controller.snapshot().history, 1);
     assert.equal(await h.commands.get(COMMANDS.grid)({ ...input, column: -1 }), false);
@@ -125,7 +125,7 @@ test('grid documentation shows the cells of the value popup under the range of t
         transposed: { head: ['Column', 'Value (1)', 'Value (2)'], rows: [['id', '1', '2'], ['label', 'edited', '<b>fresh</b>']] }, mode: 'regular' } };
     assert.equal(await h.commands.get(COMMANDS.grid)(input), true);
     const html = h.view.webview.html;
-    assert.match(html, /<strong>\[1x2\.\.2x2\] \*<\/strong>/);
+    assert.match(html, /<button role="tab" data-action="select-current" aria-selected="true">\* \[1x2\.\.2x2\]<\/button>/);
     assert.match(html, /<a href="#" data-grid-mode>Transposed mode<\/a>/);
     assert.match(html, /<div data-grid-form="regular"><table><thead><tr><th>label<\/th><\/tr><\/thead><tbody><tr><td>edited<\/td><\/tr><tr><td>&lt;b&gt;fresh&lt;\/b&gt;<\/td><\/tr>/);
     assert.match(html, /<div data-grid-form="transposed" hidden><table><thead><tr><th>Column<\/th><th>Value \(1\)<\/th><th>Value \(2\)<\/th>/);
@@ -169,4 +169,77 @@ test('SQL Documentation refuses untrusted or non-SQL editor input without creati
     assert.equal(h.controller.snapshot().history, 0);
     assert.match(h.view.webview.html, /Place the caret on a SQL symbol/);
   } finally { h.controller.dispose(); }
+});
+
+test('Documentation shows its pages as tabs and tells the workbench the state of its menus', async () => {
+  const h = host();
+  try {
+    assert.equal(h.context.get('rocketbrain.sql.documentationFollowsCaret'), false);
+    assert.equal(h.context.get('rocketbrain.sql.documentationHasTabs'), false);
+    assert.equal(await h.commands.get(COMMANDS.open)(), true);
+    const tabs = () => [...h.view.webview.html.matchAll(/<button role="tab"[^>]*aria-selected="(true|false)">([^<]*)<\/button>/g)]
+      .map(([, selected, label]) => label + (selected === 'true' ? ' (selected)' : ''));
+    assert.match(h.view.webview.html, /<header role="tablist" aria-label="Documentation tabs"><button role="tab" data-action="select-current" aria-selected="true">\* id<\/button><\/header>/);
+    assert.doesNotMatch(h.view.webview.html, /data-action="(back|forward|pin|source|follow|close-all)"/);
+    // 0.448.0 drew the tabs and links in the browser's serif font: "font:" with a family alone is not a valid shorthand.
+    assert.match(h.view.webview.html, /body\{[^}]*font-family:var\(--vscode-font-family\)/);
+    assert.doesNotMatch(h.view.webview.html, /[{;]font:/);
+    assert.equal(h.context.get('rocketbrain.sql.documentationCanKeep'), true);
+    assert.equal(h.context.get('rocketbrain.sql.documentationManyTabs'), false);
+    assert.equal(await h.commands.get(COMMANDS.nextTab)(), false);
+    assert.equal(await h.commands.get(COMMANDS.closeOthers)(), false);
+    // DataGrip 2026.3: Keep This Documentation turned "* crate" into "crate", and the next page opened "* label" after it.
+    assert.equal(await h.commands.get(COMMANDS.pin)(), true);
+    assert.deepEqual(tabs(), ['id (selected)']);
+    assert.equal(h.context.get('rocketbrain.sql.documentationCanKeep'), false);
+    assert.equal(await h.commands.get(COMMANDS.pin)(), false);
+    h.editor.selection.active = { line: 0, character: 8 };
+    await h.commands.get(COMMANDS.open)();
+    assert.deepEqual(tabs(), ['id', '* eople (selected)']);
+    assert.equal(h.context.get('rocketbrain.sql.documentationManyTabs'), true);
+    assert.equal(h.context.get('rocketbrain.sql.documentationCanKeep'), true);
+    assert.equal(await h.commands.get(COMMANDS.nextTab)(), true);
+    assert.deepEqual(tabs(), ['id (selected)', '* eople']);
+    assert.equal(h.context.get('rocketbrain.sql.documentationCanKeep'), false);
+    assert.equal(await h.commands.get(COMMANDS.previousTab)(), true);
+    assert.deepEqual(tabs(), ['id', '* eople (selected)']);
+    // The menu of a tab chooses the tab and asks the workbench for the tab menu at the point.
+    h.message({ action: 'tab-menu', id: 1, x: 20, y: 12 });
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(tabs(), ['id (selected)', '* eople']);
+    assert.deepEqual(h.calls.at(-1), ['command', 'rocketbrain.desktop.toolWindowOptions', { x: 20, y: 12, tab: true }]);
+    assert.equal(await h.controller.openTabMenu({ id: 9, x: 1, y: 1 }), false);
+    assert.equal(await h.commands.get(COMMANDS.closeTab)(), true);
+    assert.deepEqual(tabs(), ['* eople (selected)']);
+    h.message({ action: 'source' });
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(h.calls.some(call => call[0] === 'source'), true, 'F4 in the view still opens the source');
+    await h.commands.get(COMMANDS.pin)();
+    h.editor.selection.active = { line: 0, character: 14 };
+    await h.commands.get(COMMANDS.open)();
+    assert.deepEqual(tabs(), ['eople', '* id (selected)']);
+    assert.equal(await h.commands.get(COMMANDS.closeOthers)(), true);
+    assert.deepEqual(tabs(), ['* id (selected)']);
+    await h.commands.get(COMMANDS.pin)();
+    h.editor.selection.active = { line: 0, character: 8 };
+    await h.commands.get(COMMANDS.open)();
+    assert.equal(await h.commands.get(COMMANDS.closeTab)(), true);
+    assert.deepEqual(tabs(), ['id (selected)'], 'the kept tab takes the view');
+    assert.equal(h.calls.some(call => call[1] === 'rocketbrain.desktop.hideToolWindow'), false);
+    assert.equal(await h.commands.get(COMMANDS.closeTab)(), true);
+    assert.equal(h.context.get('rocketbrain.sql.documentationHasTabs'), false);
+    assert.deepEqual(h.calls.at(-1), ['command', 'rocketbrain.desktop.hideToolWindow', 'documentation'], 'the last tab hides the tool window');
+    assert.equal(await h.commands.get(COMMANDS.follow)(), true);
+    assert.equal(h.context.get('rocketbrain.sql.documentationFollowsCaret'), true);
+  } finally { h.controller.dispose(); }
+});
+
+test('Auto-Update from Source is on unless it was turned off', () => {
+  for (const [stored, expected] of [[undefined, true], [true, true], [false, false]]) {
+    const h = host();
+    h.controller.dispose();
+    const vscode = { ...h.vscode, workspace: { ...h.vscode.workspace, getConfiguration: () => ({ get: (key, fallback) => stored ?? fallback }) } };
+    const controller = registerSqlDocumentation(vscode, { documentationAt: () => '' });
+    try { assert.equal(controller.snapshot().followCaret, expected); } finally { controller.dispose(); }
+  }
 });
