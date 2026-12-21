@@ -133,16 +133,16 @@ function createSqliteProfileTree(vscode, { adapter, options, read = readOutline,
       const found = await columnOf(row.profile.file, table, column);
       return { title: found.column, rows: [['Data Source', row.profile.name], ['Schema', 'main'], ['Table', found.table], ['Column', found.column]], contents: [], code: found.text };
     },
-    /** Quick Documentation of the name under the caret of a SQL console of a saved file: a table of main, or a column of the one table
-     *  of the statement that has it (docs/desktop-04430-editor-documentation.md). */
+    /** Quick Documentation of the name under the caret of a SQL console of a saved file: a table or a view of main, or a column of the
+     *  one table or view of the statement that has it (docs/desktop-04430-editor-documentation.md, docs/desktop-04450-view-names-in-console.md). */
     async nameDocumentation(id, text, offset) {
       const row = adapter.list().find(item => item.id === id);
       const found = row && typeof text === 'string' && Number.isInteger(offset) ? nameAt(text, offset) : undefined;
       if (!found) return undefined;
-      const tables = (await outline(row)).schemas.find(schema => schema.name === 'main')?.objects.filter(object => object.kind === 'table') ?? [];
+      const tables = (await outline(row)).schemas.find(schema => schema.name === 'main')?.objects.filter(object => ['table', 'view'].includes(object.kind)) ?? [];
       const same = (one, other) => one.toLowerCase() === other.toLowerCase(), table = name => tables.find(object => same(object.name, name));
       if (!found.qualifier && table(found.name)) return tree.tableDocumentation(id, table(found.name).name);
-      // The tables the statement names, and the names it gives them.
+      // The tables and views the statement names, and the names it gives them.
       const named = new Map();
       found.statement.forEach((token, index) => {
         const object = token.name !== undefined && found.statement[index - 1]?.mark !== '.' ? table(token.name) : undefined;
@@ -153,7 +153,9 @@ function createSqliteProfileTree(vscode, { adapter, options, read = readOutline,
       });
       const candidates = found.qualifier ? [named.get(found.qualifier.toLowerCase()) ?? table(found.qualifier)].filter(Boolean) : [...new Set(named.values())];
       const owners = candidates.filter(object => object.columns?.some(column => same(column.name, found.name)));
-      return owners.length === 1 ? tree.columnDocumentation(id, owners[0].name, owners[0].columns.find(column => same(column.name, found.name)).name) : undefined;
+      if (owners.length !== 1) return undefined;
+      const owner = owners[0], column = owner.columns.find(item => same(item.name, found.name)).name;
+      return owner.kind === 'view' ? tree.viewColumnDocumentation(id, owner.name, column) : tree.columnDocumentation(id, owner.name, column);
     },
     /** Quick Documentation of a schema: its name and when the tree read the file, which DataGrip 2026.3 calls the time it introspected
      *  the schema (docs/desktop-04410-schema-and-key-documentation.md). */

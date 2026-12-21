@@ -359,13 +359,14 @@ test('after Escape or a press elsewhere closed the documentation, Ctrl+Q on the 
   workbench.dispose();
 });
 
-test('in a SQL console of a SQLite file the name under the caret shows its table, or its column when one table of the statement has it', async () => {
+test('in a SQL console of a SQLite file the name under the caret shows its table or view, or its column when one of the statement has it', async () => {
   const vscode = { TreeItemCollapsibleState: { None: 0, Collapsed: 1, Expanded: 2 }, workspace: { isTrusted: true },
     TreeItem: class { constructor(label, state) { this.label = label; this.collapsibleState = state; } }, ThemeIcon: class { constructor(id) { this.id = id; } } };
   const saved = { schemas: [{ name: 'main', objects: [{ name: 'lamp', kind: 'table', columns: [{ name: 'id' }, { name: 'room' }] },
     { name: 'Crate', kind: 'table', columns: [{ name: 'id' }, { name: 'label' }] }, { name: 'glow', kind: 'view', columns: [{ name: 'room' }] }] }] };
   const tree = createSqliteProfileTree(vscode, { adapter: { list: () => [{ id: 'a', revision: 1, profile: { name: 'local.sqlite', file: 'D:\\q\\local.sqlite' } }] },
-    read: async () => saved, definition: async (file, name) => ({ name, kind: 'table', text: `create table ${name}\n(\n    id integer\n);\n` }),
+    read: async () => saved, definition: async (file, name) => name === 'glow' ? { name, kind: 'view', text: 'create view glow as select room from lamp;\n' }
+      : { name, kind: 'table', text: `create table ${name}\n(\n    id integer\n);\n` },
     column: async (file, table, column) => ({ table, column, text: `alter table ${table}\n    add ${column} text;` }) });
   const at = (text, word, nth = 0) => { let index = -1; for (let i = 0; i <= nth; i++) index = text.indexOf(word, index + 1); return index + 1; };
   const place = async (text, word, nth) => (await tree.nameDocumentation('a', text, at(text, word, nth)))?.rows.map(row => row.join(': ')).join(' / ');
@@ -382,9 +383,16 @@ test('in a SQL console of a SQLite file the name under the caret shows its table
   // The statement around the caret counts, not the others.
   assert.equal(await place('select label from crate;\nselect room from lamp', 'room'), 'Data Source: local.sqlite / Schema: main / Table: lamp / Column: room');
   assert.equal(await place('select label from lamp;\nselect 1 from crate', 'label'), undefined);
-  // Strings, comments, unknown names, views and their columns show nothing here.
+  // A view shows its statement, and a column of a view where it is, as DataGrip 2026.3 showed them in a console.
+  assert.equal(await place('select * from glow', 'glow'), 'Data Source: local.sqlite / Schema: main / View: glow');
+  assert.equal((await tree.nameDocumentation('a', 'select * from glow', 16)).code, 'create view glow as select room from lamp;');
+  assert.equal(await place('select room from glow', 'room'), 'Data Source: local.sqlite / Schema: main / View: glow / Column: room');
+  assert.match((await tree.nameDocumentation('a', 'select room from glow', 9)).code, /^-- /);
+  assert.equal(await place('select room from lamp, glow', 'room'), undefined);
+  assert.equal(await place('select g.room from lamp, glow g', 'room'), 'Data Source: local.sqlite / Schema: main / View: glow / Column: room');
+  // Strings, comments and unknown names show nothing here.
   for (const [text, word] of [["select 'lamp'", 'lamp'], ['-- lamp', 'lamp'], ['/* lamp */ select 1', 'lamp'], ['select x from lamp', 'x'],
-    ['select * from glow', 'glow'], ['select room from glow', 'room'], ['select ', 'select']])
+    ["select 'glow'", 'glow'], ['select ', 'select']])
     assert.equal(await tree.nameDocumentation('a', text, at(text, word)), undefined, text);
   assert.equal(await tree.nameDocumentation('gone', 'select 1 from lamp', 16), undefined);
   assert.equal(await tree.nameDocumentation('a', 'select 1 from lamp', 3.5), undefined);
