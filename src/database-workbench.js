@@ -2811,6 +2811,17 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     /** The data source of a console: a dedicated console of a saved source or a console file of a source; else undefined. */
     /** The SQL files attached to a data source, as [file address, data source id] (docs/desktop-04240-attached-file-colors.md). */
     attachedSqlFiles: () => fileProfiles.attached(),
+    /** The console files of a data source in application storage, with those in its folders (Find Usages, docs/desktop-04580-sql-find-usages.md). */
+    async consoleFilesOf(profileId) {
+      const found = [], walk = async (directory, depth) => {
+        for (const entry of await managedConsoles.listDirectory(directory, profileId).catch(() => [])) {
+          if (found.length >= 500) return;
+          if (entry.directory) { if (depth < 8) await walk(entry.path, depth + 1); } else found.push(entry.path);
+        }
+      };
+      await walk(managedConsoles.profileDirectory(profileId), 0);
+      return found;
+    },
     consoleSourceOf(uri) {
       if (uri?.scheme === 'rocketbrain-profile-sql') return /^\/([a-f\d]{8}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{12})\//iu.exec(uri.path || '')?.[1];
       if (uri?.scheme !== 'file') return undefined;

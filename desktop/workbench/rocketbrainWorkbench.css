@@ -10964,3 +10964,28 @@ body > iframe.rb-print-frame { position: fixed; left: 0; top: 0; width: 1px; hei
 .monaco-workbench.rb-workbench .rb-doc-size-tick { position: absolute; top: 7px; width: 1px; height: 5px; background: var(--vscode-descriptionForeground); }
 .monaco-workbench.rb-workbench .rb-doc-size-thumb { position: absolute; top: -5px; width: 13px; height: 13px; margin-left: -6px; border-radius: 50%; background: var(--vscode-button-background, var(--vscode-focusBorder)); }
 .monaco-workbench.rb-workbench .rb-doc-size-slider:focus .rb-doc-size-thumb { box-shadow: 0 0 0 2px var(--vscode-focusBorder); }
+/* Show Usages (rocketbrainUsagesPopup.ts): DataGrip 2026.3's window at the caret, 390 px wide, and the red words above the caret. */
+.monaco-workbench.rb-workbench .rb-up { position: fixed; z-index: 60; display: flex; flex-direction: column; box-sizing: border-box; width: 390px; max-height: 420px; border: 1px solid var(--vscode-editorHoverWidget-border, var(--vscode-panel-border)); border-radius: 6px; color: var(--vscode-foreground); background: var(--vscode-editorHoverWidget-background, var(--vscode-editor-background)); box-shadow: 0 4px 14px var(--vscode-widget-shadow); font-family: var(--vscode-font-family, sans-serif); font-size: 13px; outline: none; }
+.monaco-workbench.rb-workbench .rb-up-head { display: flex; align-items: center; gap: 6px; height: 34px; padding: 0 8px 0 12px; }
+.monaco-workbench.rb-workbench .rb-up-title { flex: 1 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.monaco-workbench.rb-workbench .rb-up-detail, .monaco-workbench.rb-workbench .rb-up-count, .monaco-workbench.rb-workbench .rb-up-word, .monaco-workbench.rb-workbench .rb-up-line { color: var(--vscode-descriptionForeground); }
+.monaco-workbench.rb-workbench .rb-up-tools { display: flex; align-items: center; gap: 2px; height: 32px; padding: 0 8px; border-top: 1px solid var(--vscode-panel-border); border-bottom: 1px solid var(--vscode-panel-border); }
+.monaco-workbench.rb-workbench .rb-up-gap { width: 1px; height: 16px; margin: 0 4px; background: var(--vscode-panel-border); }
+.monaco-workbench.rb-workbench .rb-up-button { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 4px; color: var(--vscode-icon-foreground); background: none; cursor: pointer; }
+.monaco-workbench.rb-workbench .rb-up-button:disabled { opacity: .45; cursor: default; }
+.monaco-workbench.rb-workbench .rb-up-button:not(:disabled):hover, .monaco-workbench.rb-workbench .rb-up-toggle[aria-pressed="true"] { background: var(--vscode-toolbar-hoverBackground); }
+.monaco-workbench.rb-workbench .rb-up-toggle[hidden] { display: none; }
+.monaco-workbench.rb-workbench .rb-up-scope { display: inline-flex; align-items: center; gap: 2px; margin-left: 6px; padding: 2px 6px; border: 0; border-radius: 4px; color: inherit; background: none; font: inherit; cursor: pointer; }
+.monaco-workbench.rb-workbench .rb-up-scope:hover { background: var(--vscode-toolbar-hoverBackground); }
+.monaco-workbench.rb-workbench .rb-up-word { margin-left: auto; padding: 0 4px; }
+.monaco-workbench.rb-workbench .rb-up-list { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 4px 0; }
+.monaco-workbench.rb-workbench .rb-up-row { display: flex; align-items: center; gap: 6px; height: 24px; padding: 0 12px; white-space: nowrap; cursor: pointer; }
+.monaco-workbench.rb-workbench .rb-up-row[aria-selected="true"] { color: var(--vscode-list-activeSelectionForeground); background: var(--vscode-list-activeSelectionBackground); }
+.monaco-workbench.rb-workbench .rb-up-text { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-family: var(--vscode-editor-font-family, monospace); font-size: 12px; }
+.monaco-workbench.rb-workbench .rb-up-read { color: var(--vscode-testing-iconPassed); }
+.monaco-workbench.rb-workbench .rb-up-write { color: var(--vscode-errorForeground); }
+.monaco-workbench.rb-workbench .rb-up-current { flex: none; padding: 0 6px; border-radius: 3px; color: var(--vscode-descriptionForeground); background: var(--vscode-badge-background); font-size: 11px; }
+.monaco-workbench.rb-workbench .rb-up-foot { height: 24px; padding: 0 12px; overflow: hidden; color: var(--vscode-descriptionForeground); font-size: 12px; line-height: 24px; white-space: nowrap; text-overflow: ellipsis; border-top: 1px solid var(--vscode-panel-border); }
+.monaco-workbench.rb-workbench .rb-up-hint { position: fixed; z-index: 61; padding: 6px 10px; border: 1px solid var(--vscode-inputValidation-errorBorder, var(--vscode-errorForeground)); border-radius: 4px; color: var(--vscode-foreground); background: var(--vscode-inputValidation-errorBackground, var(--vscode-editorHoverWidget-background)); font-family: var(--vscode-font-family, sans-serif); font-size: 12px; line-height: 17px; }
+/* The bell of the Database mode while the Notifications tool window is open (rocketbrainStatusWidgets.ts). */
+.monaco-workbench.rb-workbench .part.statusbar [id="status.notifications"].rb-pressed { background: var(--vscode-statusBarItem-activeBackground, var(--vscode-toolbar-activeBackground)); border-radius: 4px; }

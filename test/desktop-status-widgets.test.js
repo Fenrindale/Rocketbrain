@@ -25,7 +25,7 @@ test('the widgets follow the grid, power saving and the memory', t => {
   t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
   const { connectStatusWidgets, statusWidgetIds } = load(), commands = {}, shown = {}, hidden = [], ran = [], menus = [], back = [], kept = new Map(), styles = {}; let saving = false, used = 157286400;
   const item = id => ({ getBoundingClientRect: () => ({ left: 700, top: 820 }), style: { setProperty: (name, value) => { styles[id] = [name, value]; } }, classList: { toggle: (name, on) => { styles[id] = [name, on]; } } });
-  const root = { ownerDocument: { activeElement: 'the grid', defaultView: { setInterval: (...args) => setInterval(...args), clearInterval: id => clearInterval(id), setTimeout: (...args) => setTimeout(...args), clearTimeout: id => clearTimeout(id), performance: { memory: { get usedJSHeapSize() { return used; }, jsHeapSizeLimit: 2097152000 } } } }, querySelector: selector => item(/id="([^"]+)"/.exec(selector)[1]) };
+  const root = { addEventListener() {}, removeEventListener() {}, ownerDocument: { activeElement: 'the grid', defaultView: { setInterval: (...args) => setInterval(...args), clearInterval: id => clearInterval(id), setTimeout: (...args) => setTimeout(...args), clearTimeout: id => clearTimeout(id), performance: { memory: { get usedJSHeapSize() { return used; }, jsHeapSizeLimit: 2097152000 } } } }, querySelector: selector => item(/id="([^"]+)"/.exec(selector)[1]) };
   const open = () => connectStatusWidgets({ root, command: (id, run) => { commands[id] = run; return { dispose: () => delete commands[id] }; }, run: async (...args) => { ran.push(args); }, menu: (point, label, entries) => menus.push([point, label, entries]),
     add: (widget, id) => { shown[id] = widget; return { update: next => { shown[id] = next; }, dispose: () => delete shown[id] }; }, visible: id => !hidden.includes(id), hide: id => hidden.push(id), saving: () => saving, focusBack: previous => back.push(previous), read: key => kept.get(key) ?? null, write: (key, value) => kept.set(key, value) });
   const widgets = open(), say = value => commands['rocketbrain.desktop.gridStatus'](value), texts = () => Object.fromEntries(Object.entries(shown).map(([id, widget]) => [id, widget.text]));
@@ -51,7 +51,7 @@ test('the widgets follow the grid, power saving and the memory', t => {
 
 test('a widget of the extension opens its popup above itself and hears the chosen row', () => {
   const { connectStatusWidgets, readStatusWidgetMenu } = load(), commands = {}, ran = [], menus = [];
-  const root = { ownerDocument: { activeElement: null, defaultView: { setInterval: () => 0, clearInterval() {}, setTimeout: () => 0, clearTimeout() {}, performance: {} } },
+  const root = { addEventListener() {}, removeEventListener() {}, ownerDocument: { activeElement: null, defaultView: { setInterval: () => 0, clearInterval() {}, setTimeout: () => 0, clearTimeout() {}, performance: {} } },
     querySelector: selector => (selector.includes('rocketbrain-local.rocketbrain.jsonSchema') ? { getBoundingClientRect: () => ({ left: 1180, top: 970 }) } : null) };
   const widgets = connectStatusWidgets({ root, command: (id, run) => { commands[id] = run; return { dispose: () => delete commands[id] }; }, run: async (...args) => { ran.push(args); },
     menu: (point, label, entries) => menus.push([point, label, entries]), add: () => ({ update() {}, dispose() {} }), visible: () => true, hide() {}, saving: () => false,
@@ -80,4 +80,21 @@ test('the status bar hides the Code OSS widgets the originals do not have, the l
   assert.ok(rule, 'the rule that hides them');
   for (const id of ['status.problems', 'status.problemsVisibility', 'status.editor.mode', 'status.languageStatus'])
     assert.ok(rule[1].includes(`[id="${id}"]`), id);
+});
+
+test('the bell of the Database mode opens and hides the Notifications tool window and looks pressed while it is open', () => {
+  const { connectStatusWidgets } = load(), listeners = new Map(), classes = {}; let mode = 'database', open = false, runs = 0;
+  const bell = { closest: selector => selector.includes('status.notifications') ? bell : null, classList: { toggle: (name, on) => { classes[name] = on; } } };
+  const root = { addEventListener: (kind, run, capture) => { assert.equal(capture, true); listeners.set(kind, run); }, removeEventListener: kind => listeners.delete(kind),
+    ownerDocument: { activeElement: null, defaultView: { setInterval: () => 0, clearInterval() {}, setTimeout: () => 0, clearTimeout() {}, performance: {} } }, querySelector: selector => selector.includes('status.notifications') ? bell : null };
+  const widgets = connectStatusWidgets({ root, command: () => ({ dispose() {} }), run: async () => undefined, menu() {}, add: () => ({ update() {}, dispose() {} }), visible: () => true, hide() {}, saving: () => false,
+    focusBack() {}, read: () => '1', write() {}, mode: () => mode, bell: { run: () => { runs++; open = !open; }, pressed: () => open } });
+  const press = (kind, more = {}) => { const event = { target: bell, preventDefault() { event.stopped = true; }, stopImmediatePropagation() {}, ...more }; listeners.get(kind)(event); return event.stopped === true; };
+  assert.equal(press('click'), true); assert.equal(runs, 1); widgets.tint(); assert.equal(classes['rb-pressed'], true);
+  assert.equal(press('click'), true); widgets.tint(); assert.deepEqual([runs, classes['rb-pressed']], [2, false]);
+  // Other keys, other places and the other mode are left to Code OSS.
+  assert.equal(press('keydown', { key: 'Enter' }), true); assert.equal(press('keydown', { key: 'a' }), false); assert.equal(runs, 3); open = false;
+  assert.equal(press('click', { target: { closest: () => null } }), false);
+  mode = 'java'; assert.equal(press('click'), false); assert.equal(runs, 3);
+  widgets.dispose(); assert.equal(listeners.size, 0);
 });

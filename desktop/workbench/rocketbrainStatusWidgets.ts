@@ -19,6 +19,9 @@ export interface StatusWidgetsHost {
 	focusBack(previous: HTMLElement | null): void;
 	read(key: string): string | null;
 	write(key: string, value: string): void;
+	mode(): string;
+	// The Notifications tool window, which the bell of the Database mode opens and hides.
+	bell?: { run?(): unknown; pressed?(): boolean };
 }
 // A widget of the extension asks for its popup above itself: the rows it names, and the command that hears the chosen row.
 export type StatusWidgetMenuRow = '-' | { caption: string } | { id: string; title: string; disabled?: boolean };
@@ -97,13 +100,21 @@ export function connectStatusWidgets(host: StatusWidgetsHost) {
 		show(statusWidgetIds.memory, { name: 'Memory Indicator', text, ariaLabel: `Memory: ${text}`, tooltip: `This window uses ${used} MB of at most ${most} MB` });
 		element(statusWidgetIds.memory)?.style.setProperty('--rb-memory', `${Math.min(100, 100 * used / most).toFixed(1)}%`);
 	};
+	// DataGrip's bell opens and hides the Notifications tool window and looks pressed while it is open, where Code OSS's opens its list.
+	const bellOf = (event: Event) => host.bell && host.mode() === 'database' ? (event.target as HTMLElement | null)?.closest?.('.part.statusbar [id="status.notifications"]') : null;
+	const tint = () => element('status.notifications')?.classList.toggle('rb-pressed', host.mode() === 'database' && host.bell?.pressed?.() === true);
+	const ring = (event: Event) => {
+		const { key } = event as KeyboardEvent; if (!bellOf(event) || key !== undefined && key !== 'Enter' && key !== ' ') return;
+		event.preventDefault(); event.stopImmediatePropagation(); void Promise.resolve(host.bell!.run?.()).then(tint);
+	};
+	for (const kind of ['click', 'keydown']) { host.root.addEventListener(kind, ring, true); drops.push({ dispose: () => host.root.removeEventListener(kind, ring, true) }); }
 	// Both are off until they are chosen, as in the originals.
 	if (host.read(firstKey) === null) { host.hide(statusWidgetIds.power); host.hide(statusWidgetIds.memory); host.write(firstKey, '1'); }
 	showPower(); showMemory();
 	const clock = heap() ? view.setInterval(showMemory, 2000) : 0;
 	return {
 		get grid() { return !!grid; },
-		refresh: showPower,
+		refresh: showPower, tint,
 		dispose() { if (clock) view.clearInterval(clock); view.clearTimeout(leaving); for (const drop of [...drops.splice(0), ...entries.values()]) drop.dispose(); entries.clear(); },
 	};
 }

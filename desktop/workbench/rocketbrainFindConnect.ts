@@ -187,7 +187,8 @@ export function connectFind(workbench: FindWorkbench) {
 		const host: FindHost = {
 			root: workbench.root, get closeDialog() { return workbench.dialogs.closeDialog; }, set closeDialog(value) { workbench.dialogs.closeDialog = value; }, mode: workbench.mode, menu: workbench.menu, say,
 			// The path of a folder keeps the drive letter as it was given, so the texts of the URIs are compared.
-			file: uri => { const own = URI.parse(uri), parts = own.path.split('/'), name = parts.at(-1)!, folder = folders().filter(item => { const at = item.uri.toString().replace(/\/$/u, ''), text = own.toString(); return text === at || text.startsWith(at + '/'); }).sort((a, b) => b.uri.path.length - a.uri.path.length)[0]; return { name, path: own.fsPath, folder: parts.slice(0, -1).join('/').slice(folder ? folder.uri.path.replace(/\/$/u, '').length + 1 : 0) }; },
+			file: uri => { const own = URI.parse(uri), parts = own.path.split('/'), name = parts.at(-1)!, folder = folders().filter(item => { const at = item.uri.toString().replace(/\/$/u, ''), text = own.toString(); return text === at || text.startsWith(at + '/'); }).sort((a, b) => b.uri.path.length - a.uri.path.length)[0]; // A file outside the project, as a console of a data source, is under its whole folder.
+				return { name, path: own.fsPath, folder: !folder && own.scheme === 'file' ? own.fsPath.slice(0, own.fsPath.length - name.length - 1) : parts.slice(0, -1).join('/').slice(folder ? folder.uri.path.replace(/\/$/u, '').length + 1 : 0) }; },
 			search: async (query, limit, stop) => { const answer = await search(query, limit, stop); return answer; }, fill, replace,
 			preview: box => {
 				let editor: CodeEditorWidget | undefined, held: { uri: string; dispose(): void } | undefined, turn = 0, gone = false;

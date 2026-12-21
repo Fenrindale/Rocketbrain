@@ -20,7 +20,9 @@ export interface FindQuery {
 // Lines and columns count from 1. text is the line without its indent, and from and to the found part in it.
 export interface FindRange { uri: string; line: number; column: number; endLine: number; endColumn: number }
 // note: words for a balloon below the place in the preview.
-export interface FindPlace extends FindRange { text: string; from: number; to: number; note?: string; within?: FindOwner[]; table?: FindTable }
+// unit: the statement of a SQL file the place stands in, as a row between its file and its line. access: the place reads or writes.
+export interface FindUnit { id: string; title: string; icon?: string }
+export interface FindPlace extends FindRange { text: string; from: number; to: number; note?: string; within?: FindOwner[]; table?: FindTable; unit?: FindUnit; access?: 'read' | 'write' }
 // A table of a data source that holds what Full-text Search looked for: its row runs command, the preview shows its definition.
 export interface FindTable { source: string; engine?: string; schema: string; name: string; kind?: string; count: string; command: string; args?: unknown[] }
 // The class a place of a Java file stands in, and the method of it.
@@ -39,7 +41,7 @@ export interface FindAction { label: string; command?: string; args?: unknown[];
 // heading: the words above the usages. Without a caption there is no row for what was looked for.
 // also: more rows beside the one that was looked for. access: the usages read or write what was looked for.
 // again, settings, closed: the commands that run with { id } for Rerun, Settings… and closing the tab, where they are not those of Java's Find Usages.
-export interface FindUsages { also?: { name: string; detail?: string }[]; heading?: string; actions?: FindAction[]; again?: string; settings?: string; closed?: string; id: string; title: string; caption: string; name: string; detail?: string; where: string; places: (FindRange & { type: string; nonCode?: boolean; note?: string; table?: FindTable })[]; notes?: string[]; icon?: string; access?: boolean }
+export interface FindUsages { also?: { name: string; detail?: string }[]; heading?: string; actions?: FindAction[]; again?: string; settings?: string; closed?: string; id: string; title: string; caption: string; name: string; detail?: string; where: string; places: (FindRange & { type: string; nonCode?: boolean; note?: string; table?: FindTable; unit?: FindUnit; access?: 'read' | 'write' })[]; notes?: string[]; icon?: string; access?: boolean }
 export interface FindHost {
 	readonly root: HTMLElement;
 	closeDialog: (() => void) | undefined;
@@ -165,8 +167,9 @@ export interface FindFound { also?: { name: string; detail?: string }[]; icon?: 
 export const findOwnerLook = (kind = ''): [icon: string, color: string] => kind === 'interface' || kind === 'annotation' ? ['symbol-interface', 'interface'] : kind === 'enum' ? ['symbol-enum', 'enumerator'] : kind === 'method' || kind === 'constructor' ? ['symbol-method', 'method'] : ['symbol-class', 'class'];
 /** The row of a class or a method above its usages. */
 const findOwnerRow = ({ name, kind, access }: FindOwner): Omit<GitTreeRow, 'key'> => { const [icon, color] = findOwnerLook(kind); return { text: name, icon, color: `var(--vscode-symbolIcon-${color}Foreground)`, badge: access, data: undefined }; };
-export function findShown<T extends { uri: string; type?: string }>(places: readonly T[], hidden: FindHidden, groups: Record<string, FindGroup>, access?: boolean): T[] {
-	return places.filter(({ uri, type }) => !(type === 'Usage in import' && hidden.imports || type === 'Usage in comments' && hidden.comments || hidden.generated && groups[uri]?.generated || access && (type === 'Value write' ? hidden.write : hidden.read)));
+export function findShown<T extends { uri: string; type?: string; access?: 'read' | 'write' }>(places: readonly T[], hidden: FindHidden, groups: Record<string, FindGroup>, access?: boolean): T[] {
+	// A place that says whether it reads or writes is shown by that; the others by their kind.
+	return places.filter(({ uri, type, access: own }) => !(type === 'Usage in import' && hidden.imports || type === 'Usage in comments' && hidden.comments || hidden.generated && groups[uri]?.generated || access && ((own ?? (type === 'Value write' ? 'write' : 'read')) === 'write' ? hidden.write : hidden.read)));
 }
 // DataGrip shows the tables Full-text Search found below their data source and schema, with the number of rows found.
 export function findTableRows(found: FindFound, excluded: ReadonlySet<FindPlace>): GitTreeRow[] {
@@ -201,8 +204,11 @@ export function findRows(found: FindFound, options: { mode: 'java' | 'database';
 		const [owner, method] = own[0].within ?? [];
 		if (found.usages && owner) go(`class:${uri}:${owner.name}`, findOwnerRow(owner)); else go(`file:${uri}`, { text: name, file: name });
 		if (method) go(`method:${method.name}`, findOwnerRow(method));
+		// DataGrip: the statement of a SQL file between the file and the line; a statement that makes a view or a table is called by its name.
+		const { unit, access } = own[0]; if (unit) go(`unit:${unit.id}`, { text: unit.title, icon: unit.icon });
 		const out = own.every(place => excluded.has(place));
-		at.rows!.push({ key: `${at.key}\0${line}:${own[0].column}`, text, pieces: [{ text: `${line} `, className: 'rb-fd-number' }, ...findPieces(text, marks, 'rb-fd-bold')], className: out ? 'rb-fd-out' : undefined, data: own });
+		at.rows!.push({ key: `${at.key}\0${line}:${own[0].column}`, text, pieces: [{ text: `${line} `, className: 'rb-fd-number' }, ...findPieces(text, marks, 'rb-fd-bold')], className: out ? 'rb-fd-out' : undefined, data: own,
+			...access ? { icon: access === 'write' ? 'arrow-right' : 'arrow-left', color: `var(--vscode-${access === 'write' ? 'errorForeground' : 'testing-iconPassed'})` } : {} });
 		for (const row of path) { counts.set(row, (counts.get(row) ?? 0) + 1); const list = places.get(row); if (list) list.push(...own); else places.set(row, [...own]); }
 	}
 	return root;
@@ -220,7 +226,7 @@ export function findRows(found: FindFound, options: { mode: 'java' | 'database';
 	for (const [row, own] of places) { row.detail = results(counts.get(row)!); row.data = own; if (own.every(place => excluded.has(place))) row.className = 'rb-fd-out'; }
 	const targets: GitTreeRow = { key: 'targets', text: found.usages ? found.caption : 'Targets', className: 'rb-fd-root', rows: [{ key: 'target', text: found.name, detail: found.detail, icon: found.usages ? found.icon ?? 'symbol-class' : 'search' }, ...(found.also ?? []).map((item, index) => ({ key: `target:${index}`, text: item.name, detail: item.detail, icon: found.icon ?? 'symbol-class' }))] };
 	// DataGrip puts the kinds of usages beside Targets.
-	if (options.mode === 'database' && grouping.type && !found.usages) return [targets, ...root.rows!.map(row => ({ ...row, className: `rb-fd-root${row.className ? ' ' + row.className : ''}` }))];
+	if (options.mode === 'database' && grouping.type && (!found.usages || code.some(place => place.unit))) return [targets, ...root.rows!.map(row => ({ ...row, className: `rb-fd-root${row.className ? ' ' + row.className : ''}` }))];
 	return [...found.caption ? [targets] : [], ...code.length || !other ? [{ ...root, text: found.heading ?? (found.usages ? `Usages in ${found.where}` : `Found occurrences in ${found.where}`), detail: results(counts.get(root) ?? 0), data: code, className: 'rb-fd-root' }] : [],
 		...other ? [{ ...other, text: `Non-code usages in ${found.where}`, detail: results(counts.get(other) ?? 0), data: words, className: 'rb-fd-root' }] : []];
 }
@@ -447,7 +453,10 @@ export function createFindWindow(host: FindHost, view: FindView, popup: (start: 
 		const reveal = (key: string) => { let part = ''; for (const piece of key.split('\0')) { part = part ? `${part}\0${piece}` : piece; closed.delete(part); } tree.show(rows); };
 		// Every file but the first is closed at the start. All usages of a symbol can be seen.
 		const fold = () => {
-			closed.clear(); if (opening === 'all' || !opening && usages && !usages.actions) return; rows = rowsOf(); let first = true;
+			closed.clear(); rows = rowsOf();
+			// DataGrip opens only the way to the first usage of SQL: the other groups and statements are closed.
+			if (!opening && found?.places.some(place => place.unit)) { const walk = (list: GitTreeRow[]) => { for (const row of list) if (row.rows) { if (row.key !== 'targets') closed.add(row.key); walk(row.rows); } }; walk(rows); return; }
+			if (opening === 'all' || !opening && usages && !usages.actions) return; let first = true;
 			const walk = (list: GitTreeRow[], isTop: boolean) => { for (const row of list) if (row.rows) { if (opening === 'first' ? !isTop : row.file !== undefined) { if (!first || opening === 'first') closed.add(row.key); first = false; } walk(row.rows, false); } }; walk(rows, true);
 		};
 		const exclude = () => { const list = picked(), out = list.every(place => excluded.has(place)); for (const place of list) if (out) excluded.delete(place); else excluded.add(place); draw(tree.picked()[0]?.key); };
@@ -475,7 +484,8 @@ export function createFindWindow(host: FindHost, view: FindView, popup: (start: 
 		const press = () => { const list = leaves(), at = list.findIndex(row => row.key === tree.picked()[0]?.key); up.disabled = at <= 0 || !list.length; down.disabled = !list.length || at === list.length - 1; for (const item of changing) item.disabled = !list.length; };
 		const refresh = button('refresh', 'Rerun', 'Ctrl+F5', () => void rerun().catch(host.say)), gear = button('gear', 'Settings…', 'Ctrl+Alt+Shift+F7', () => settings()), gearLine = gitPart(document, 'hr');
 		const toggle = (icon: string, label: string, name: keyof FindHidden) => { const made = button(icon, label, '', () => { view.hidden[name] = !view.hidden[name]; save(); for (const tab of tabs) tab.show(); tab.show(); }); made.dataset.hides = name; return made; };
-		const toggles = host.mode() === 'java' ? [toggle('arrow-left', 'Show Read Access', 'read'), toggle('arrow-right', 'Show Write Access', 'write'), toggle('folder-library', 'Show Results In Generated Code', 'generated'), toggle('symbol-namespace', 'Show Import Statements', 'imports'), toggle('comment', 'Show Usages in Comments', 'comments')] : [];
+		const toggles = host.mode() === 'java' ? [toggle('arrow-left', 'Show Read Access', 'read'), toggle('arrow-right', 'Show Write Access', 'write'), toggle('folder-library', 'Show Results In Generated Code', 'generated'), toggle('symbol-namespace', 'Show Import Statements', 'imports'), toggle('comment', 'Show Usages in Comments', 'comments')]
+			: [toggle('arrow-left', 'Show Read Access', 'read'), toggle('arrow-right', 'Show Write Access', 'write'), toggle('comment', 'Show Usages in Comments', 'comments')];
 		const tint = () => { for (const item of toggles) item.setAttribute('aria-pressed', String(!view.hidden[item.dataset.hides as keyof FindHidden])); };
 		side.append(refresh, up, down, gearLine, gear, gitPart(document, 'hr'), button('eye', 'Group By', '', made => { const at = made.getBoundingClientRect(); host.menu({ x: at.right + 2, y: at.top }, 'Group By', grouping()); }), ...toggles, button('expand-all', 'Expand All', '', () => all(false)), button('collapse-all', 'Collapse All', '', () => all(true)), gitPart(document, 'hr'), eye); const folding = gitFoldBar(document, side, host.menu);
 		const change = (label: string, title: string, run: () => void) => { const made = gitPart(document, 'button', 'rb-dialog-button', label); made.type = 'button'; made.title = title; made.addEventListener('click', run); return made; };
@@ -492,7 +502,7 @@ export function createFindWindow(host: FindHost, view: FindView, popup: (start: 
 		const load = async () => {
 			tell(false); stop?.abort(); const asked = stop = new AbortController(), scopes = await host.scopes().catch(() => []); if (asked.signal.aborted) return;
 			if (query) { const answer = await host.search(query, findWindowLimit, asked.signal), where = findWhere(query, scopes); if (asked.signal.aborted) return; found = { title: findTitle(query), caption: 'Targets', name: `${findTitle(query)} in ${where}`, where, places: answer.places, more: answer.more, usages: false }; tell(answer.skipped === true); }
-			else if (usages) { const shown = usages, tables = shown.places.length > 0 && shown.places.every(place => place.table), filled = tables ? shown.places.map(place => ({ ...place, text: place.table!.name, from: 0, to: 0 })) : await host.fill(shown.places); if (asked.signal.aborted) return; const types = new Map(shown.places.map(place => [`${place.uri}:${place.line}:${place.column}`, { type: place.type, nonCode: place.nonCode, note: place.note }])); found = { also: shown.also, icon: shown.icon, title: shown.title, caption: shown.caption, name: shown.name, detail: shown.detail, where: shown.where, heading: shown.heading, access: shown.access, places: filled.map(place => ({ ...place, ...types.get(`${place.uri}:${place.line}:${place.column}`) })), more: false, usages: true }; }
+			else if (usages) { const shown = usages, tables = shown.places.length > 0 && shown.places.every(place => place.table), filled = tables ? shown.places.map(place => ({ ...place, text: place.table!.name, from: 0, to: 0 })) : await host.fill(shown.places); if (asked.signal.aborted) return; const types = new Map(shown.places.map(place => [`${place.uri}:${place.line}:${place.column}`, { type: place.type, nonCode: place.nonCode, note: place.note, unit: place.unit, access: place.access }])); found = { also: shown.also, icon: shown.icon, title: shown.title, caption: shown.caption, name: shown.name, detail: shown.detail, where: shown.where, heading: shown.heading, access: shown.access, places: filled.map(place => ({ ...place, ...types.get(`${place.uri}:${place.line}:${place.column}`) })), more: false, usages: true }; }
 			if (!found) return; const { places } = found; groups = places.some(place => place.table) ? {} : await host.groups([...new Set(places.map(place => place.uri))]).catch(() => ({})); if (asked.signal.aborted) return;
 			const owners = host.mode() === 'java' ? await host.owners(places).catch(() => []) : []; if (asked.signal.aborted) return; places.forEach((place, index) => { place.within = owners[index]; });
 			excluded.clear(); dress(); fold(); draw(); hint.hidden = found.places.length > 0;

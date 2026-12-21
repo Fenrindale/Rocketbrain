@@ -295,3 +295,32 @@ test('Places move with the edits around them, and contexts tell comments from st
   const view = readFindView('{"query":{"text":"old","matchCase":true,"kind":"module"},"texts":["a",3],"split":7}');
   assert.deepEqual([view.query.text, view.query.matchCase, view.query.kind, view.texts, view.split, view.grouping.package], ['', true, 'project', ['a'], 0.36, true]);
 });
+
+test('the usages of SQL stand below their statement with read and write, only the way to the first is open, and Show Usages lists them at the caret', options, async t => {
+  const text = "select id, label from crate;\ninsert into crate (id, label) values (1, 'a');\ncreate view boxes as select label from crate;\n";
+  const view = await open(t, { mode: 'database', files: { 'observe.sql': text }, answers: { ...answers, 'rocketbrain.project.findGroups': {} } }), { page } = view, uri = 'file://' + at('observe.sql');
+  const place = (line, column, type, access, unit) => ({ uri, line, column, endLine: line, endColumn: column + 5, type, access, unit });
+  const one = { id: 's1', title: 'select id, label from crate' }, two = { id: 's2', title: "insert into crate (id, label) values (1, 'a')" }, three = { id: 's3', title: 'boxes', icon: 'eye' };
+  const places = [place(1, 23, 'Value read', 'read', one), place(2, 13, 'Value write', 'write', two), place(3, 40, 'Value read', 'read', three)];
+  await view.run('findUsagesWindow', { id: 'sql:1', title: 'main.crate in Project Files', caption: 'Table', name: 'crate', detail: 'main [second.sqlite]', icon: 'symbol-structure', where: 'Project Files', access: true, places,
+    again: 'rocketbrain.sql.findUsages.again', settings: 'rocketbrain.sql.findUsages.settings', closed: 'rocketbrain.sql.findUsages.closed' });
+  await page.waitForTimeout(80); await view.shot('sql-usages');
+  assert.deepEqual(await view.lines(), ['Table', '  cratemain [second.sqlite]', 'Value read2 results', '  observe.sql2 results', '    select id, label from crate1 result', '      1 select id, label from crate; ◀', '    boxes1 result', 'Value write1 result']);
+  assert.deepEqual(await page.locator('.rb-fw [role=treeitem] .codicon-arrow-left').count(), 1, 'the open read line has its arrow');
+  await page.getByRole('button', { name: 'Show Read Access', exact: true }).click(); await page.waitForTimeout(40);
+  assert.deepEqual((await view.lines()).slice(2), ['Value write1 result', '  observe.sql1 result', "    insert into crate (id, label) values (1, 'a')1 result", "      2 insert into crate (id, label) values (1, 'a'); ◀"]);
+  await page.locator('.rb-fw [role=treeitem]', { hasText: 'Value write' }).click(); await page.keyboard.press('Control+F5'); await page.waitForTimeout(30); assert.deepEqual(view.calls.filter(call => /^rocketbrain\.sql/.test(call[1])), [['run', 'rocketbrain.sql.findUsages.again', { id: 'sql:1' }]]);
+
+  // Show Usages: one row a line, the usage at the caret marked Current and not chosen, and the keys of the original.
+  const shown = await page.evaluate(([request, text]) => {
+    const lines = text.split('\n'); window.popup = finding.showUsagesPopup({ root: document.querySelector('.monaco-workbench'), menu: () => undefined, scopes: async () => [] }, request, (_, line) => lines[line - 1], { x: 40, y: 60 });
+    window.popup.answer.then(value => { window.answered = value ?? null; }); const box = window.popup.element.getBoundingClientRect();
+    return { width: box.width, head: window.popup.element.querySelector('.rb-up-head').textContent, rows: [...window.popup.element.querySelectorAll('.rb-up-row')].map(row => `${row.textContent}${row.getAttribute('aria-selected') === 'true' ? ' ◀' : ''}`), bold: [...window.popup.element.querySelectorAll('.rb-up-text b')].map(item => item.textContent) };
+  }, [{ caption: 'Table', name: 'crate', detail: 'main [second.sqlite]', where: 'Project Files', access: true, places, from: { uri, line: 2, column: 15 } }, text]);
+  await view.shot('sql-show-usages');
+  assert.deepEqual(shown, { width: 390, head: 'Table crate main [second.sqlite]3 usages', bold: ['crate', 'crate', 'crate'],
+    rows: ['observe.sql1select id, label from crate; ◀', "observe.sql2insert into crate (id, label) values (1, 'a');Current", 'observe.sql3create view boxes as select label from crate;'] });
+  await page.keyboard.press('End'); await page.keyboard.press('Enter'); await page.waitForTimeout(20);
+  assert.deepEqual(await page.evaluate(() => window.answered), { action: 'open', index: 2 });
+  assert.equal(await page.locator('.rb-up').count(), 0);
+});

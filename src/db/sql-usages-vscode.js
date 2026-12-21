@@ -1,0 +1,191 @@
+'use strict';
+
+// Find Usages and Show Usages of SQL for the desktop app: from the caret of a SQL editor and from the tables, views and columns of
+// Database Explorer (docs/desktop-04580-sql-find-usages.md). The names are looked up in what the data source holds; no statement runs.
+
+const fs = require('node:fs/promises');
+const { catalogLookup, sqlReferences, usageTarget, usagesIn, isLocal } = require('./sql-usages');
+const { parseSql, LIMITS } = require('./sql-tree');
+const { treePlace, upwards } = require('./tree-place');
+
+const SAVED = 'rocketbrain.sql.findUsagesOptions', PROJECT = Object.freeze({ id: 'project', label: 'Project Files' }), ALL = 'All Places';
+const EXCLUDE = '**/{.git,.idea,.gradle,node_modules,target,build,out,dist,.vscode-test}/**', MAX_FILES = 2000, KEPT = 20;
+const CAPTIONS = { table: 'Table', view: 'View', column: 'Column', alias: 'Alias', output: 'Alias', query: 'Common Table Expression', new: 'View' };
+const ICONS = { table: 'table', view: 'eye', column: 'symbol-field', alias: 'symbol-variable', output: 'symbol-variable', query: 'symbol-variable', new: 'eye' };
+const CONSOLE_USE = 'Usage in Database Consoles', NOWHERE = ['Cannot search for usages from this location.', 'Place the caret on the element to find usages for and try again.'];
+const labelOf = row => typeof row?.label === 'string' ? row.label : row?.label?.label;
+
+/** The line and the column of places of a text, counted from 1. */
+function placeReader(text) {
+  const starts = [0]; for (const match of text.matchAll(/\r\n|\n|\r/gu)) starts.push(match.index + match[0].length);
+  return offset => { let low = 0, high = starts.length - 1; while (low < high) { const middle = (low + high + 1) >> 1; if (starts[middle] <= offset) low = middle; else high = middle - 1; } return { line: low + 1, column: offset - starts[low] + 1 }; };
+}
+
+/** `database`: the API of database-workbench.js, `live()`: the live data sources. */
+function registerSqlUsages(vscode, { context, database, live }) {
+  const kept = new Map(), catalogs = new Map(), disposables = [];
+  let next = 0, memory;
+  const execute = (command, ...values) => vscode.commands.executeCommand(command, ...values);
+  const trusted = () => { if (!vscode.workspace.isTrusted) throw Error('Trust this workspace before finding usages.'); };
+  const saved = () => memory ??= context.globalState.get(SAVED) ?? {};
+  const remember = value => { memory = { ...saved(), ...value }; return context.globalState.update(SAVED, memory); };
+
+  // What a data source holds is read once for each state of it.
+  async function catalogOnce(key, read) {
+    const before = catalogs.get(key.id); if (before?.key === key.key) return before.catalog;
+    const reading = { key: key.key, catalog: Promise.resolve(read()) }; catalogs.set(key.id, reading);
+    try { return await reading.catalog; } catch (error) { if (catalogs.get(key.id) === reading) catalogs.delete(key.id); throw error; }
+  }
+  /** The data source of an editor and what it holds: { id?, name, catalog?, dialect }. */
+  async function sourceOfDocument(document) {
+    let own; try { own = database.describeEditorFile?.(document.uri); } catch { own = undefined; }
+    const id = own?.profileId ?? database.consoleSourceOf?.(document.uri), dialect = database.liveConsoleDialect?.(document);
+    if (id) {
+      const key = database.profileCatalog.key(document);
+      const catalog = key ? await catalogOnce({ id: document.uri.toString(), key }, () => database.profileCatalog.read(document)) : undefined;
+      return { id, name: own?.label ?? '', catalog, dialect: catalog?.dialect ?? dialect ?? 'mysql' };
+    }
+    // A file without a data source of its own is read with the one Database Explorer shows, as its completion and its checks are.
+    const catalog = database.catalogSnapshot?.() ?? undefined;
+    return { name: database.activeConnectionProfile?.()?.name ?? '', catalog, dialect: catalog?.dialect ?? 'mysql' };
+  }
+  /** The table, view or column of a row of Database Explorer with its data source. */
+  async function sourceOfRow(row) {
+    const place = treePlace(row), rows = [...upwards(row)]; if (!place) return undefined;
+    const object = rows.find(at => at.table || at.objectTarget || at.kind === 'catalogObject'), own = object?.objectTarget?.object ?? object?.object ?? object?.table;
+    if (!own?.name) return undefined;
+    const column = place.place === 'column' ? row.column?.name ?? labelOf(row) : undefined, item = live()?.ofNode(row);
+    if (!item && !database.activeConnectionProfile?.()) return undefined;
+    const catalog = item ? await catalogOnce({ id: item.id, key: live().catalogKey(item.id) ?? '' }, () => live().catalog(item.id)) : database.liveCatalogSnapshot?.();
+    if (!catalog) return undefined;
+    const schema = own.schema || own.catalog, table = catalogLookup(catalog)([...schema ? [{ value: schema }] : [], { value: own.name }]) ?? catalogLookup(catalog)([{ value: own.name }]);
+    if (!table) return undefined;
+    const named = column === undefined ? undefined : table.columns.find(name => name.toLowerCase() === column.toLowerCase()); if (column !== undefined && named === undefined) return undefined;
+    const target = named === undefined ? { key: `table:${table.schema}\0${table.name}`.toLowerCase(), kind: table.kind, schema: table.schema, name: table.name }
+      : { key: `column:${table.schema}\0${table.name}\0${named}`.toLowerCase(), kind: 'column', schema: table.schema, table: table.name, name: named };
+    return { source: { id: item?.id ?? database.activeConnectionProfile()?.id, name: item?.name ?? database.activeConnectionProfile()?.name ?? '', catalog, dialect: item?.dialect ?? catalog.dialect ?? 'mysql' }, target };
+  }
+  const optionsOf = source => ({ dialect: source.dialect, ansiQuotes: source.catalog?.sqlMode?.includes?.('ANSI_QUOTES') === true, lookup: source.catalog ? catalogLookup(source.catalog) : undefined });
+
+  /** What the caret stands on: { target, source, uri, text } or undefined. */
+  async function underCaret() {
+    const editor = vscode.window.activeTextEditor, document = editor?.document; if (document?.languageId !== 'sql') return undefined;
+    const text = document.getText(), caret = document.offsetAt(editor.selection.active), { version } = document, source = await sourceOfDocument(document);
+    if (document.version !== version || Buffer.byteLength(text) > LIMITS.bytes) return undefined;
+    const target = usageTarget(text, caret, optionsOf(source));
+    return target && { target, source, uri: document.uri.toString(), text };
+  }
+  const nameOf = ({ target }) => target.kind === 'column' ? [target.schema, target.table, target.name].filter(Boolean).join('.') : isLocal(target) ? target.name : [target.schema, target.name].filter(Boolean).join('.');
+  const detailOf = ({ target, source }) => isLocal(target) ? undefined : [target.kind === 'column' ? [target.schema, target.table].filter(Boolean).join('.') : target.schema, source.name && `[${source.name}]`].filter(Boolean).join(' ');
+
+  /** The consoles and the SQL files that read their names in a data source. */
+  async function filesOf(source) {
+    const files = new Map(), add = (uri, isConsole) => { if (!files.has(uri.toString())) files.set(uri.toString(), { uri, isConsole }); };
+    const consoleOf = uri => { try { return database.consoleSourceOf?.(uri); } catch { return undefined; } }, attached = new Map(database.attachedSqlFiles?.() ?? []);
+    for (const document of vscode.workspace.textDocuments) {
+      if (document.isClosed || document.languageId !== 'sql' || !['file', 'untitled', 'rocketbrain-profile-sql'].includes(document.uri.scheme)) continue;
+      const own = consoleOf(document.uri); if (source.id && own === source.id) add(document.uri, true); else if (!own && !source.id && !attached.has(document.uri.toString())) add(document.uri, false);
+    }
+    if (source.id) {
+      for (const path of await database.consoleFilesOf?.(source.id).catch(() => []) ?? []) add(vscode.Uri.file(path), true);
+      for (const [uri, id] of attached) if (id === source.id) add(vscode.Uri.parse(uri), false);
+    } else for (const uri of await vscode.workspace.findFiles('**/*.sql', EXCLUDE, MAX_FILES)) if (!attached.has(uri.toString()) && !consoleOf(uri)) add(uri, false);
+    return [...files.values()];
+  }
+  async function textOf(uri) {
+    const open = vscode.workspace.textDocuments.find(document => !document.isClosed && document.uri.toString() === uri.toString()); if (open) return open.getText();
+    if (uri.scheme !== 'file') return undefined;
+    try { const { size } = await fs.stat(uri.fsPath); return size > LIMITS.bytes ? undefined : await fs.readFile(uri.fsPath, 'utf8'); } catch { return undefined; }
+  }
+  /** Whether the chosen scope of the window holds a file. */
+  async function inScope(within, uri, uris) {
+    if (!within || within.id === PROJECT.id) return () => true;
+    const same = path => process.platform === 'win32' ? path.toLowerCase() : path;
+    if (within.id === 'current') return other => other.toString() === uri;
+    const ask = request => execute('rocketbrain.project.findScope', { id: within.id, ...request }), places = await ask() ?? {};
+    const held = new Set((places.filter ? await ask({ files: uris.map(item => item.fsPath) }) ?? [] : places.files ?? []).map(same));
+    return other => held.has(same(other.fsPath)) || (places.folders ?? []).some(folder => same(other.fsPath).startsWith(same(folder.replace(/[\\/]$/u, '') + (process.platform === 'win32' ? '\\' : '/'))));
+  }
+
+  /** The places of a target: { uri, line, column, endLine, endColumn, type, access, unit }. */
+  async function placesOf(found, chosen = {}) {
+    const { target, source, uri } = found, options = optionsOf(source), places = [], notes = [];
+    const read = (file, text, isConsole) => {
+      if (typeof text !== 'string') return;
+      if (!isLocal(target) && target.kind !== 'column' && !text.toLowerCase().includes(target.name.toLowerCase())) return;
+      const parsed = parseSql(text, options), at = placeReader(text), type = access => isConsole ? CONSOLE_USE : isLocal(target) ? 'Unclassified' : access === 'write' ? 'Value write' : 'Value read';
+      const put = (start, end, rest) => { const from = at(start), to = at(end); places.push({ uri: file, line: from.line, column: from.column, endLine: to.line, endColumn: to.column, ...rest }); };
+      if (parsed.open) notes.push('A SQL file with an open string or comment was not read.');
+      const references = sqlReferences(text, { ...options, parsed });
+      for (const item of usagesIn(text, target, { references })) put(item.start, item.end, { type: type(item.access), ...isLocal(target) ? {} : { access: item.access }, unit: { id: String(item.statement.start), title: item.statement.title, icon: item.statement.icon } });
+      if (chosen.text && !isLocal(target)) for (const comment of parsed.comments) for (const match of text.slice(comment.start, comment.end).matchAll(new RegExp(`(?<![\\p{L}\\p{N}_$])${target.name.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')}(?![\\p{L}\\p{N}_$])`, 'giu'))) put(comment.start + match.index, comment.start + match.index + match[0].length, { type: 'Usage in comments', nonCode: true });
+    };
+    if (isLocal(target)) {
+      // The statement may have moved: the same name at the same turn is looked for again.
+      const text = await textOf(vscode.Uri.parse(uri)) ?? found.text; if (text !== found.text) { const again = usageTarget(text, Math.min(target.start, text.length), options); if (again?.kind !== target.kind || again.name !== target.name) return { places, notes }; Object.assign(target, again); }
+      read(uri, text, Boolean(database.consoleSourceOf?.(vscode.Uri.parse(uri))));
+      return { places, notes };
+    }
+    const files = await filesOf(source); if (uri && !files.some(file => file.uri.toString() === uri)) files.push({ uri: vscode.Uri.parse(uri), isConsole: false });
+    const held = await inScope(chosen.within, uri, files.map(file => file.uri));
+    for (const file of files) if (held(file.uri)) read(file.uri.toString(), await textOf(file.uri), file.isConsole);
+    return { places, notes: [...new Set(notes)] };
+  }
+
+  const describe = (found, chosen) => { const where = isLocal(found.target) ? ALL : chosen?.within?.label ?? PROJECT.label; return { where, title: `${nameOf(found)} in ${where}`, caption: CAPTIONS[found.target.kind], name: found.target.name, detail: detailOf(found), icon: ICONS[found.target.kind] }; };
+  async function search(found, { id, chosen = { within: saved().within }, newTab = false } = {}) {
+    const { places, notes } = await vscode.window.withProgress({ location: vscode.ProgressLocation.Window, title: 'Find Usages' }, () => placesOf(found, chosen)), shown = describe(found, chosen);
+    if (!places.length) { await execute('rocketbrain.desktop.findNothing', { heading: `Usages of ${found.target.name}`, where: isLocal(found.target) ? PROJECT.label : shown.where, notes, options: { command: 'rocketbrain.sql.findUsages.settings' } }); return { found: 0 }; }
+    if (places.length === 1 && chosen.single) { await open(places[0]); return { found: 1 }; }
+    const own = id ?? `sql-usages:${++next}`; kept.delete(own); kept.set(own, { found, chosen }); while (kept.size > KEPT) kept.delete(kept.keys().next().value);
+    await execute('rocketbrain.desktop.findUsagesWindow', { id: own, ...shown, ...isLocal(found.target) ? {} : { access: true }, places, notes, again: 'rocketbrain.sql.findUsages.again', settings: 'rocketbrain.sql.findUsages.settings', closed: 'rocketbrain.sql.findUsages.closed' }, newTab);
+    return { found: places.length };
+  }
+  const open = place => vscode.window.showTextDocument(vscode.Uri.parse(place.uri), { selection: new vscode.Range(place.line - 1, place.column - 1, place.endLine - 1, place.endColumn - 1), preview: false });
+  const nowhere = () => execute('rocketbrain.desktop.editorHint', { lines: NOWHERE });
+  const isRow = value => Boolean(value && typeof value === 'object' && treePlace(value));
+  async function subject(row) {
+    trusted();
+    if (!isRow(row)) return underCaret();
+    const found = await sourceOfRow(row); return found && { ...found, text: '' };
+  }
+
+  /** Find Usages: the window with the check boxes and the scope, then the search. */
+  async function settings(argument) {
+    const before = argument?.id !== undefined ? kept.get(argument.id) : undefined, found = before?.found ?? await subject(argument); if (!found) return nowhere();
+    const local = isLocal(found.target), last = before?.chosen ?? { ...saved(), text: false }, list = local ? [] : await execute('rocketbrain.project.findScopes', { usages: true }) ?? [PROJECT];
+    const within = list.find(item => item.id === last.within?.id && !item.off) ?? PROJECT;
+    const answer = await execute('rocketbrain.desktop.projectItemDialog', { kind: 'form', title: 'Find Usages', ok: 'Find', width: local ? 236 : 374, subject: { kind: CAPTIONS[found.target.kind], name: found.target.name },
+      checks: [...local ? [] : [{ id: 'text', label: 'Text occurrences', checked: last.text === true }], { id: 'single', label: 'Skip results tab with one usage', checked: last.single === true }],
+      ...!local && { scopes: { value: within.id, list } }, tab: kept.size ? 'on' : 'off' });
+    if (answer?.action !== 'ok') return undefined;
+    const checks = answer.checks ?? [], picked = list.find(item => item.id === answer.scope), chosen = { single: checks.includes('single'), text: checks.includes('text'), within: picked && picked.id !== PROJECT.id ? { id: picked.id, label: picked.label } : undefined };
+    await remember({ single: chosen.single, ...!local && { within: chosen.within } });
+    return search(found, { chosen, newTab: answer.tab === true, id: before && !answer.tab ? argument.id : undefined });
+  }
+  async function find(argument) { const found = await subject(argument); return found ? search(found, { chosen: { single: saved().single === true, within: saved().within } }) : nowhere(); }
+  /** Show Usages: the places in a popup at the caret, or in the middle for a row of Database Explorer. */
+  async function show(argument, within = saved().within) {
+    const found = await subject(argument); if (!found) return nowhere();
+    const chosen = { within: isLocal(found.target) ? undefined : within }, { places } = await placesOf(found, chosen), shown = describe(found, chosen), editor = isRow(argument) ? undefined : vscode.window.activeTextEditor, at = editor && editor.document.offsetAt(editor.selection.active);
+    if (!places.length) return execute('rocketbrain.desktop.findNothing', { heading: `Usages of ${found.target.name}`, where: shown.where, options: { command: 'rocketbrain.sql.findUsages.settings' } });
+    const answer = await execute('rocketbrain.desktop.usagesPopup', { ...shown, access: !isLocal(found.target), places, ...editor && { from: { uri: editor.document.uri.toString(), line: editor.selection.active.line + 1, column: editor.selection.active.character + 1, offset: at } } });
+    if (answer?.action === 'window') return search(found, { chosen });
+    if (answer?.action === 'scope') { const picked = (await execute('rocketbrain.project.findScopes', { usages: true }) ?? []).find(item => item.id === answer.scope); return show(argument, picked && picked.id !== PROJECT.id ? { id: picked.id, label: picked.label } : undefined); }
+    if (answer?.action === 'settings') return settings(argument);
+    if (answer?.action === 'open' && places[answer.index]) return open(places[answer.index]);
+    return undefined;
+  }
+
+  const command = (id, run) => disposables.push(vscode.commands.registerCommand(id, async argument => { try { return await run(argument); } catch (error) { await vscode.window.showErrorMessage(`Find Usages: ${error.message}`); return undefined; } }));
+  command('rocketbrain.sql.findUsages', find);
+  command('rocketbrain.sql.findUsages.settings', settings);
+  command('rocketbrain.sql.showUsages', show);
+  command('rocketbrain.sql.findUsages.again', async ({ id } = {}) => { const before = kept.get(id); if (!before) throw Error('Search again from the editor.'); trusted(); return search(before.found, { id, chosen: before.chosen }); });
+  command('rocketbrain.sql.findUsages.closed', ({ id } = {}) => kept.delete(id));
+  // The lines of the usages that Show Usages lists.
+  command('rocketbrain.desktop.usagesPopup.text', async uri => typeof uri === 'string' && vscode.workspace.isTrusted ? await textOf(vscode.Uri.parse(uri)) ?? '' : '');
+  return { dispose() { for (const item of disposables) item.dispose(); kept.clear(); catalogs.clear(); }, find, show, settings, placesOf };
+}
+
+module.exports = { registerSqlUsages, placeReader };

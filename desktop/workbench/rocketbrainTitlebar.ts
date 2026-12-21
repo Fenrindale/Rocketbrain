@@ -97,6 +97,7 @@ import type { RunWidgetHost, RunWidgetState } from './rocketbrainRunWidget.js';
 import { connectGit } from './rocketbrainGitBranches.js';
 import { connectFind } from './rocketbrainFindConnect.js';
 import { connectDefinitions, connectTargets } from './rocketbrainDefinitionPopup.js';
+import { connectUsagesPopup } from './rocketbrainUsagesPopup.js';
 import { connectBuild } from './rocketbrainBuildWindow.js';
 import { connectHierarchy } from './rocketbrainHierarchyWindow.js';
 import { connectCoverage } from './rocketbrainCoverageConnect.js';
@@ -2239,7 +2240,7 @@ class RocketbrainWorkbench {
 			this.showToolbarContextMenu(event.clientX, event.clientY);
 		});
 		const infrastructure = this.toolWindow('Infrastructure', 'server', infrastructureContainer, Parts.SIDEBAR_PART, 'container');
-		// IntelliJ IDEA keeps Notifications on the right tool window bar; DataGrip keeps it at the bottom.
+		// Both products open Notifications on the right (DataGrip from its status bar bell, orig-dg/pages-0458).
 		const notificationsTool = this.toolWindow('Notifications', 'bell', notificationsContainer, Parts.AUXILIARYBAR_PART, 'container');
 		// Both products open Bookmarks on the left from View > Tool Windows, More and the Switcher.
 		const bookmarksTool = this.toolWindow('Bookmarks', 'bookmark', 'rocketbrain.bookmarks.view', Parts.SIDEBAR_PART);
@@ -2279,7 +2280,7 @@ class RocketbrainWorkbench {
 		this.databaseSupplementaryActions = [
 			this.toolWindow('Services', 'server', 'rocketbrain.dbServices', Parts.PANEL_PART),
 			this.toolWindow('TODO', 'tasklist', todoContainer, Parts.PANEL_PART, 'container'),
-			this.toolWindow('Notifications', 'bell', notificationsContainer, Parts.PANEL_PART, 'container'),
+			this.toolWindow('Notifications', 'bell', notificationsContainer, Parts.AUXILIARYBAR_PART, 'container'),
 			infrastructure,
 			bookmarksTool,
 			// DataGrip opens the same Structure tool window, below Files.
@@ -3058,7 +3059,7 @@ class RocketbrainWorkbench {
 		this.finding = connectFind({ ...shared, dialogs: this.fileActionsHost(), changed: () => this.updateToolWindowHeaders(), hide: () => this.hideToolWindow(findContainer, 'container'), button: () => this.javaToolActions.find(action => action.label === 'Find')?.button,
 			pane: () => (this.views.getActiveViewPaneContainerWithId?.(findContainer)?.getView?.('rocketbrain.java.findResults') as unknown as { element?: HTMLElement } | undefined)?.element });
 		this.disposables.add(this.finding);
-		this.disposables.add(connectDefinitions(shared)); this.disposables.add(connectTargets(shared));
+		this.disposables.add(connectDefinitions(shared)); this.disposables.add(connectTargets(shared)); this.disposables.add(connectUsagesPopup(shared));
 		this.building = connectBuild({ ...shared,
 			pane: () => (this.views.getActiveViewPaneContainerWithId?.(buildContainer)?.getView?.(buildView) as unknown as { element?: HTMLElement } | undefined)?.element,
 			used: () => { if (this.usedToolWindows.has('Build')) return; this.usedToolWindows.add('Build'); this.layoutStorage?.setItem(usedToolWindowsStorageKey, writeUsedToolWindows(this.layoutStorage.getItem(usedToolWindowsStorageKey), this.workspace.getWorkspace().id, this.usedToolWindows)); },
@@ -3116,7 +3117,7 @@ class RocketbrainWorkbench {
 			sign: shown => { macroSign.entry?.dispose(); macroSign.entry = shown ? this.statusbar.addEntry({ name: 'Macro Recording', text: '$(device-camera-video)', ariaLabel: 'A macro is being recorded', tooltip: 'A macro is being recorded. Click to stop.', command: 'rocketbrain.desktop.macro.record' }, 'rocketbrain.macroRecording', 1 /* right */, { location: { id: 'status.editor.encoding', priority: 100.3 }, alignment: 1 }) : undefined; } }));
 		this.statusWidgets = connectStatusWidgets({ ...shared,
 			add: (widget, id) => this.statusbar.addEntry(widget, id, 1 /* right */), visible: id => this.statusbar.isEntryVisible(id), hide: id => this.statusbar.updateEntryVisibility(id, false),
-			saving: () => this.context.getContextKeyValue('rocketbrain.powerSave') === true, focusBack: previous => this.focusBack(previous) });
+			saving: () => this.context.getContextKeyValue('rocketbrain.powerSave') === true, focusBack: previous => this.focusBack(previous), bell: this.databaseSupplementaryActions[2] });
 		this.disposables.add(this.statusWidgets);
 		this.menuCommands = connectMenuCommands({ ...shared, say: (message, choices) => void this.notifications.prompt(1, message, choices ?? []), tool: () => this.activeTool(), lastTool: () => this.lastShownTool(),
 			sides: () => ({ left: this.layout.isVisible(this.sidePart('left')), right: this.layout.isVisible(this.sidePart('right')) }), hideSide: side => { this.layout.setPartHidden(true, this.sidePart(side)); this.keepToolLayout(); },
@@ -11284,7 +11285,7 @@ class RocketbrainWorkbench {
 		this.moveContainer(databaseContainer, database ? ViewContainerLocation.Sidebar : ViewContainerLocation.AuxiliaryBar);
 		this.moveContainer(filesContainer, ViewContainerLocation.AuxiliaryBar);
 		this.moveContainer(mavenContainer, ViewContainerLocation.AuxiliaryBar);
-		this.moveContainer(notificationsContainer, database ? ViewContainerLocation.Panel : ViewContainerLocation.AuxiliaryBar);
+		this.moveContainer(notificationsContainer, ViewContainerLocation.AuxiliaryBar);
 		this.moveContainer(gradleContainer, ViewContainerLocation.AuxiliaryBar);
 		for (const container of [hierarchyContainer, jsonPathContainer, moduleContainer, coverageContainer, endpointsContainer, documentationContainer, dbDocumentationContainer]) this.moveContainer(container, ViewContainerLocation.AuxiliaryBar);
 		this.moveContainer(gitCommitContainer, ViewContainerLocation.Sidebar);
@@ -19110,7 +19111,7 @@ class RocketbrainWorkbench {
 	}
 
 	private updateToolButtons(): void {
-		this.menuCommands?.changed();
+		this.menuCommands?.changed(); this.statusWidgets?.tint();
 		const live = new Set<string | undefined>(this.debugging?.running().map(item => item.window === 'services' || item.window === 'servicesDebug' ? servicesView : runContainers[item.kind]));
 		if (this.building?.running) live.add(buildView);
 		for (const action of [...this.toolActions, ...this.databaseTopActions, ...this.databaseRunTool ? [this.databaseRunTool] : []]) {

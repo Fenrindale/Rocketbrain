@@ -15,7 +15,7 @@ const ACTIONS = {
   newConsole: ['rocketbrain.db.explorer.newConsole', 'table', 'catalogObject', 'schema', 'catalogSchema', 'profile'],
   newSchema: ['rocketbrain.db.explorer.newSchema', 'schema', 'catalogSchema', 'profile'],
   refresh: ['rocketbrain.db.explorer.refresh', 'column', 'table', 'catalogObject', 'schema', 'catalogSchema', 'profile'],
-  documentation: ['rocketbrain.sql.documentationFromExplorer', 'column', 'table'], findUsages: ['rocketbrain.db.findCatalogUsages', 'table'], sqlGenerator: ['rocketbrain.db.explorer.sqlGenerator', 'table'],
+  documentation: ['rocketbrain.sql.documentationFromExplorer', 'column', 'table'], sqlGenerator: ['rocketbrain.db.explorer.sqlGenerator', 'table'],
   selectSchema: ['rocketbrain.db.explorer.selectSchema', 'profile'], generatePojos: ['rocketbrain.db.explorer.generatePojos', 'table'], importData: ['rocketbrain.db.explorer.importData', 'table'],
   diagram: ['rocketbrain.db.explorer.diagram', 'column', 'table', 'schema'], diagramPopup: ['rocketbrain.db.explorer.diagramPopup', 'column', 'table', 'schema'],
   diagnosticFiles: ['rocketbrain.db.explorer.generateIntrospectorDiagnostics', 'profile']
@@ -362,7 +362,8 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
   // A data source has no place in this tree; its Refresh is the one of the source.
   const refresh = item => treePlace(item ?? database.selectedDatabaseExplorerItem?.()) ? passed.refresh(item) : execute('rocketbrain.db.explorer.refresh', ...(item ? [item] : []));
   const adds = Object.fromEntries(Object.entries({ newColumn: 'column', newKey: 'key', newForeignKey: 'foreignKey', newIndex: 'index', newCheck: 'check', newTrigger: 'trigger' }).map(([name, add]) => [name, item => editObject(item, { add })]));
-  const actions = { ...passed, ...adds, newTable: item => editObject(item, { create: 'table' }), newView: item => editObject(item, { create: 'view' }), modify: item => editObject(item), modifyNamed, editorPreview: editors.preview, editorApply: editors.apply, transfer: transfer.answer, exportData, copyTable, importFiles, importIntoEditor, runScript, refresh, editData, goToDdl, copyReference, runRoutine, rename, drop, dropPrimaryKey, truncate,
+  // Find Usages of a table, a view or a column, in every engine (docs/desktop-04580-sql-find-usages.md).
+  const actions = { ...passed, ...adds, findUsages: item => execute('rocketbrain.sql.findUsages', selected(item)), showUsages: item => execute('rocketbrain.sql.showUsages', selected(item)), newTable: item => editObject(item, { create: 'table' }), newView: item => editObject(item, { create: 'view' }), modify: item => editObject(item), modifyNamed, editorPreview: editors.preview, editorApply: editors.apply, transfer: transfer.answer, exportData, copyTable, importFiles, importIntoEditor, runScript, refresh, editData, goToDdl, copyReference, runRoutine, rename, drop, dropPrimaryKey, truncate,
     selectAll: item => write('selectAll', item), selectFirst: item => write('selectFirst', item), insertRows: item => write('insertRows', item), updateRows: item => write('updateRows', item), deleteRows: item => write('deleteRows', item),
     viewDefinition: item => write('viewDefinition', item),
     copyDdl: async (item, items) => copy(await ddlOfAll(item, items)), copyOriginalDdl: async (item, items) => copy(await ddlOfAll(item, items, { original: true })),

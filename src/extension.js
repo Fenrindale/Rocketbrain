@@ -433,6 +433,8 @@ async function activate(context) {
       return undefined;
     } }));
   if (desktop) context.subscriptions.push(require('./db/sql-refactoring-vscode').registerSqlRefactorings(vscode, { database, sqlAnalysis }));
+  // Find Usages and Show Usages of SQL in the Find window (docs/desktop-04580-sql-find-usages.md).
+  if (desktop) context.subscriptions.push(require('./db/sql-usages-vscode').registerSqlUsages(vscode, { context, database, live: () => dbConnections.liveConsoles }));
   const sqlScripts=require('./db/sql-script-vscode').registerSqlScripts(context,vscode,{database,analysisOnly:sqlAnalysis.analysisOnly});
   activeSqlScripts=sqlScripts;context.subscriptions.push(sqlScripts);
   if (desktop) {
