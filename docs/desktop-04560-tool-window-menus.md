@@ -70,4 +70,17 @@ IntelliJ IDEA 2026.3(ps-observe의 Dates.java)과 DataGrip 2026.3(grid-observe)�
 
 ## 설치본 결과
 
-설치본 확인 전.
+0.456.0 설치본을 받아 설치하고 눌러 봤다(2026-12-22).
+
+- Java 모드(qa-0306/again의 Calc.java): Alt+F7로 연 Find 창에서 Options와 탭 메뉴의 행과 순서가 원본 기록과 같았다. 탭이 하나면 Show List of Tabs와 Group Tabs가 없고, 둘이면 있었다. View Options에서 하나를 눌러도 메뉴는 열려 있었다.
+- `label`의 탭을 고정하고 `add`를 찾자 오른쪽에 새 탭이 생겼다. 고정된 탭에는 X 대신 핀이 있었고, 핀을 누르자 X로 돌아왔다. 선택되지 않은 탭을 오른쪽 버튼으로 눌러도 선택된 탭은 그대로였다. 그 메뉴의 Close Other Tabs는 누른 탭만 남겼다.
+- Open Results in New Tab을 켜자 다음 Find Usages가 둘째 탭에 열렸다. Navigate with Single Click을 켜고 결과를 한 번 누르자 편집기에 Figure.java의 그 줄이 나왔고 포커스는 트리에 남았다.
+- 탭이 둘일 때 Alt+왼쪽·오른쪽 화살표가 Find 창의 탭을 바꾸었다. 탭이 하나인 Find 창과 Problems 창에서는 아무 일도 없었고 편집기 탭도 그대로였다.
+- Ctrl+F9로 빌드한 뒤 Build Output 탭에서도 고정, 핀 누르기, Close Tab이 되었다.
+- TODO: Current File 탭에서 Modules를 켜도 Project 탭의 표시는 Packages 그대로였다. Speed Search에 `sw`를 치자 글자가 든 줄로 갔다. 한 번 눌러 이동하기도 되었다.
+- `class`와 메서드 앞의 `int`, `public`에서 Ctrl+Q가 그 선언의 문서를, `package`에서 패키지의 문서를 보여 주었다. `return`에서는 뜨지 않았다. String의 긴 문서에서는 가는 스크롤 막대가 More 버튼 위에서 끝났다.
+- DataGrip 모드(qa-0403/dg): console [local.sqlite]의 `lamp`에서 Ctrl+Q를 누르자 포커스가 문서 창으로 갔고, Escape를 누르자 편집기로 돌아왔다. 창에서 Ctrl+Q를 한 번 더 누르자 Documentation 도구 창에 열렸다. TODO와 Find 창의 메뉴도 기록과 같았다.
+- Sort Members Alphabetically는 켜지는 것만 보았다. 순서가 바뀌는 것은 시험에서 확인했다.
+- 원본과 다른 점: DataGrip 모드의 SQL 편집기에서 Alt+F7이 Find 창을 열지 않는다. 편집기 안의 작은 창에 결과를 보여 주고, 콘솔에 한 번만 나오는 표에서는 "No references found"라고 한다. 원본은 Find 창에 연다. 0.458.0에서 만든다.
+- 원본과 다른 점: DataGrip 모드에서 상태 표시줄의 종을 누르면 Notifications 도구 창이 아니라 오른쪽 아래의 작은 목록이 열린다.
+- 주 메뉴의 켜진 행은 Java 425개(꺼짐 102), Database 255개(꺼짐 62)다. 두 모드를 합친 켜진 행은 676개로, 원본 메뉴 행 841개의 80.4%다.
