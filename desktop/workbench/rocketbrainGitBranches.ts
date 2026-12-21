@@ -491,7 +491,22 @@ export function createGitCommitWindow(host: GitWindowHost, window: GitWindowHand
 		const choice = await showGitChangelistForm(host, { title: 'Move to Another Changelist', lists: every, choose: others.length ? others : every });
 		// The box follows the comment of the active changelist when it is changed here.
 		if (choice && !choice.fresh) follow(every.find(list => list.name.toLowerCase() === choice.name.toLowerCase()), choice.comment);
-		if (choice) await changelist('move', { paths: files.map(item => item.path), add: files.filter(item => item.status === '?').map(item => item.path), ...listed(choice) });
+		if (!choice) return;
+		const made = showMoved(files.map(item => item.path), choice);
+		await changelist('move', { paths: files.map(item => item.path), add: files.filter(item => item.status === '?').map(item => item.path), ...listed(choice), ...made ? { made } : {} });
+	};
+	// The tree shows the files in their new list at once, as the originals do; the reading after the move brings what Git and the list
+	// file say (0.458.0 installed: the tree changed 1.2 s after OK). A reading started before this one is old now. A new list gets its id
+	// here, so that its row keeps its key when the reading comes.
+	const showMoved = (paths: readonly string[], choice: GitChangelistChoice): string | undefined => {
+		const every = lists(), moved = new Set(paths), name = choice.name.trim().toLowerCase(), target = every.find(list => list.name.trim().toLowerCase() === name);
+		const next = every.map(list => ({ ...list, paths: [...list.paths.filter(path => !moved.has(path)), ...list === target ? paths : []], ...choice.active ? { active: list === target } : {} }));
+		// A version 4 UUID from random bytes: randomUUID is missing from pages that are not secure.
+		const made = target ? undefined : (bytes => [...bytes].map((byte, index) => (index === 6 ? byte & 15 | 64 : index === 8 ? byte & 63 | 128 : byte).toString(16).padStart(2, '0'))
+			.join('').replace(/^(.{8})(.{4})(.{4})(.{4})/u, '$1-$2-$3-$4-'))(globalThis.crypto.getRandomValues(new Uint8Array(16)));
+		if (made) next.push({ id: made, name: choice.name.trim(), comment: choice.comment, active: choice.active, paths: [...paths] });
+		drawnTicket = ++ticket; changes.lists = next; regroup(); draw();
+		return made;
 	};
 	const listed = ({ name, comment, active }: GitChangelistChoice) => ({ name, comment, active });
 	const dropList = async () => { const { lists: [list] } = target(), answer = list && await askGitListDelete(host, list, lists()); if (answer) await changelist('remove', { id: list.id, ...answer }); };

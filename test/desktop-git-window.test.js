@@ -782,7 +782,7 @@ test('Shelve Changes… puts changes on a shelf of the Commit tool window, and U
   const id = await shelving;
   // The checked change left the working tree; the window shows Commit and Shelf with the new shelf chosen and the focus in the shelves.
   assert.deepEqual([fs.readFileSync(path.join(item.root, 'src', 'App.java'), 'utf8'), git('status', '--porcelain')], ['class App {}\n', 'M web/index.html\n?? Loose.txt']);
-  await page.waitForFunction(() => document.querySelectorAll('.rb-gitw-tabs [role=tab]').length === 2);
+  await page.waitForFunction(() => [...document.querySelectorAll('.rb-gitw-tabs [role=tab]')].filter(node => node.getClientRects().length).length === 2);
   assert.deepEqual([await texts('.rb-gitw-tabs [role=tab]'), await page.$eval('.rb-gitw-tabs .rb-selected', node => node.textContent), await page.evaluate(() => document.activeElement?.getAttribute('aria-label')),
     await texts('.rb-gitc-shelf .rb-gitw-text'), await texts('.rb-gitc-shelf .rb-gitw-detail'), await page.$eval('.rb-gitc-shelf .rb-gitw-row[aria-selected=true]', node => node.dataset.key)],
   [['Commit', 'Shelf'], 'Shelf', 'Shelves', ['Later work', 'Recently Deleted'], ['1 file, Moments ago'], `shelf:${id}`]);

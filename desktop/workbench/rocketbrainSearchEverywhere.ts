@@ -1,0 +1,439 @@
+import { datagripMainMenuSpec, intellijMainMenuSpec, type MainMenuSpecRow } from './rocketbrainTitlebarMenu.js';
+import type { SettingField, SettingsPage } from './rocketbrainSettingsCatalog.js';
+
+// BEGIN ROCKETBRAIN SEARCH EVERYWHERE
+// Search Everywhere of IntelliJ IDEA and DataGrip 2026.3 (docs/desktop-04590-search-everywhere.md, orig-idea/pages-0459 and
+// orig-dg/pages-0459): a window of 700 x 600 at the top of the frame with the tabs of each product, the tools each tab has at the right,
+// the field with the searches chosen before and "Type / to see commands", one line for each result, and the path of the chosen row with
+// Open In Right Split below. A tab other than All shows only its head while the field is empty.
+// Typing / lists the commands of the originals. A command lists the options of its Settings pages with their switches, the run
+// configurations, or the objects of one kind of the data sources. An option Rocketbrain has no setting for keeps its row and its switch is off.
+
+export type SeTab = 'all' | 'classes' | 'files' | 'symbols' | 'actions' | 'text' | 'database' | 'git';
+export interface SeFound {
+	id: string; type: string; label: string; description: string; preview: string; external: boolean;
+	folder?: string; module?: string; container?: string; line?: number; kind?: string; source?: string;
+}
+interface SeAnswer { revision: number; stale?: boolean; recent?: boolean; items: SeFound[] }
+interface SeConfigurations { sessionId: string; rows: { id: string; label: string; kind: string }[] }
+export interface SeHost {
+	root: HTMLElement;
+	mode(): 'java' | 'database';
+	run<T = unknown>(command: string, ...args: unknown[]): Promise<T>;
+	/** Wakes the extension that has the command. */
+	ready(command: string): Promise<void>;
+	storage?: { getItem(key: string): string | null; setItem(key: string, value: string): void };
+	/** The window is the open dialog of the title bar until it closes. */
+	hold(close: () => void): void;
+	release(close: () => void): void;
+	/** A main menu row can run now. */
+	enabled(row: { c: string; e?: string }): boolean;
+	pages(): readonly SettingsPage[];
+	setting: { has(key: string): boolean; get(key: string): unknown; set(key: string, value: unknown): Promise<void> };
+}
+export type SeRow =
+	| { kind: 'found'; item: SeFound }
+	| { kind: 'action'; label: string; key?: string; group: string; enabled: boolean; command: string; args: unknown[] }
+	| { kind: 'option'; label: string; field?: SettingField }
+	| { kind: 'page'; label: string; where: string; page: string }
+	| { kind: 'command'; name: string; detail?: string; usable: boolean }
+	| { kind: 'configuration'; label: string; id: string; session: string };
+
+const searchOptionRows: readonly string[] = ["File Colors enabled", "Use File Colors in Editor Tabs", "Use File Colors in Project View", "Window: Show tool window bars", "Window: Show tool window numbers", "Different tool window background", "Window: Enable mnemonics in menu", "Window: Enable mnemonics in controls", "UI: Smooth scrolling", "Window: Widescreen tool window layout", "Window: Side-by-side layout on the left", "Window: Side-by-side layout on the right", "UI: Use smaller indents", "UI: Show indent guides", "UI: Drag-and-drop with Alt pressed only", "Always show full path in window header", "UI: Use project colors in main toolbar", "Window: Display icons in menu items", "View: Show Main Toolbar", "View: Show Status Bar", "View: Show Navigation Bar", "View: Show Members in Navigation Bar", "Window: Show code lens on scrollbar hover", "UI: Display balloon notifications", "Appearance: Caret blinking", "Appearance: Use block caret", "Appearance: Show right margin", "Appearance: Show method separators", "Appearance: Show whitespaces", "Appearance: Show leading whitespaces", "Appearance: Show inner whitespaces", "Appearance: Show trailing whitespaces", "Appearance: Show vertical indent guides", "Closing Policy: Close unchanged", "Appearance: Show line numbers", "Appearance: Show gutter icons", "Show directory for non-unique file names", "Mark modified", "Show full path on mouse hover", "Show file extension", "Hide tabs if there is no space", "Sort tabs alphabetically", "Open new tabs at the end", "Enable preview tab", "Use small font for labels", "Tab placement | Top", "Tab placement | Left", "Tab placement | Bottom", "Tab placement | Right", "Tab placement | None", "Close button position | Left", "Close button position | Right", "Close button position | None", "Home moves caret to first non-whitespace character", "End on blank line moves caret to indent position", "Insert paired brackets (), [], {}, <>", "Insert pair quote", "Reformat block on typing '}'", "Use \"CamelHumps\" words", "Surround selection on typing quote or brace", "Jump outside closing bracket/quote with Tab when typing", "Add multiple carets on double Ctrl with arrow keys", "Smart indent", "Insert pair '}'", "Close block comment", "Insert documentation comment stub", "Honor \"CamelHumps\" words settings when selecting on double c...", "Automatically insert closing tag in JavaDoc", "Convert pasted Java code to Kotlin", "Don't show Java to Kotlin conversion dialog on paste", "Auto add 'val' keyword to data/value class constructor param...", "Show code folding outline", "Fold by default in General: File header", "Fold by default in General: Imports", "Fold by default in General: Documentation comments", "Fold by default in General: Method bodies", "Fold by default in General: Custom folding regions", "Fold by default in Java: One-line methods", "Fold by default in Java: Simple property accessors", "Fold by default in Java: Inner classes", "Fold by default in Java: Anonymous classes", "Fold by default in Java: Annotations", "Fold by default in Java: \"Closures\" (anonymous classes imple...", "Fold by default in Java: Generic constructor and method para...", "Fold by default in Java: Replace 'var' with inferred type", "Fold by default in Java: I18n strings", "Fold by default in Java: @SuppressWarnings", "Fold by default in Java: End of line comments sequence", "Fold by default in Java: Multiline comments", "Fold by default in JavaScript: One-line functions in JavaScr...", "Fold by default in JavaScript: Object literals", "Fold by default in JavaScript: Array literals", "Fold by default in JavaScript: XML literals", "Show key count in folded JSON", "Show the first key in folded JSON", "Fold by default in Markdown: Collapse front matter", "Fold by default in Markdown: Collapse links", "Fold by default in Markdown: Collapse tables", "Fold by default in Markdown: Collapse code fences", "Fold by default in Markdown: Collapse table of contents", "Fold by default in XML: XML tags", "Fold by default in XML: HTML 'style' attribute", "Fold by default in XML: XML entities", "Fold by default in XML: Data URIs", "Change font size with Ctrl+Mouse Wheel in", "Move code fragments with drag-and-drop", "Allow Caret Placement: After the end of line", "Allow Caret Placement: Inside tabs", "Show virtual space at the bottom of the file", "Highlight on Caret Movement: Matched brace", "Highlight on Caret Movement: Current scope", "Highlight on Caret Movement: Usages of element at caret", "Specify Refactoring Options: In the editor", "Refactorings: Preselect current symbol name for Rename refac...", "Show inline dialog for local variables", "Reopen projects on startup", "Confirm before exiting the IDE", "Move files to the bin instead of deleting permanently", "When switching to the IDE window or opening an editor tab", "Periodically when the IDE is inactive (experimental)", "Save files when switching to a different application or a bu...", "Save files if the IDE is idle for", "Back up files before saving", "Show tips on startup", "Support screen readers", "Start search in background", "Toggle 'File System Sync' Widget", "Language", "Toggle 'Language Services' Widget", "Appearance: Show lines between statements or functions", "Fold by default in SQL: Put underscores inside numeric liter..."];
+const searchOptionLists: Record<'java' | 'database', Record<string, readonly number[]>> = { java: { "appearance": [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23], "editor": [24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,87,88,89,90,91,92,93,94,95,96,97,98,99,100,101,102,103], "editor.preferences.folding": [71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,87,88,89,90,91,92,93,94,95,96,97,98,99,100,101,102,103], "editor.preferences.tabs": [36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70], "editor.title.kotlin": [68,69,70], "preferences.editor": [66,104,105,106,107,108,109,110,111,112,113,114], "system": [115,116,117,118,119,120,121,122,123,124,125,126], "language": [127,128] }, database: { "appearance": [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23], "editor": [24,25,26,129,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,71,72,73,74,75,76,93,94,95,96,97,98,99,130,100,101,102,103], "editor.preferences.folding": [71,72,73,74,75,76,93,94,95,96,97,98,99,130,100,101,102,103], "editor.preferences.tabs": [36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66], "preferences.editor": [66,104,105,106,107,108,109,110,111,112,113,114], "system": [115,116,117,118,119,120,121,122,123,124,125,126], "language": [127,128] } };
+
+// The commands of the originals' list, in its order. A command Rocketbrain cannot follow stays in the list and cannot be chosen.
+const searchCommands: Record<'java' | 'database', readonly (readonly [string, string?])[]> = {
+	java: [['appearance'], ['debug', 'Start Run Configuration in \'Debug\' mode'], ['editor'], ['editor.preferences.folding'], ['editor.preferences.tabs'],
+		['editor.title.kotlin'], ['language'], ['PluginAutoUpdate'], ['plugins'], ['preferences.editor'], ['run', 'Start Run Configuration in \'Run\' mode'],
+		['system'], ['templates'], ['url', 'Search Endpoints']],
+	database: [['appearance'], ['db', 'Go to database object'], ['db.columns', 'Go to Columns'], ['db.constraints', 'Go to Constraints'],
+		['db.data-sources', 'Go to Data Sources'], ['db.indices', 'Go to Indexes'], ['db.namespaces', 'Go to Databases, Schemas…'], ['db.roles', 'Go to User, Roles…'],
+		['db.scripting', 'Go to Routines, Packages…'], ['db.servers', 'Go to Servers'], ['db.synonyms', 'Go to Synonyms'], ['db.tables', 'Go to Tables, Views…'],
+		['db.types', 'Go to Types'], ['debug', 'Start Run Configuration in \'Debug\' mode'], ['editor'], ['editor.preferences.folding'], ['editor.preferences.tabs'],
+		['language'], ['PluginAutoUpdate'], ['plugins'], ['preferences.editor'], ['run', 'Start Run Configuration in \'Run\' mode'], ['system'], ['templates']],
+};
+// The kinds of objects the database search of Rocketbrain gives for a /db command; the other /db commands have no kind here.
+const searchDatabaseKinds: Record<string, readonly string[] | undefined> = { db: [], 'db.columns': ['column'], 'db.constraints': ['constraint'], 'db.indices': ['index'],
+	'db.namespaces': ['schema'], 'db.scripting': ['procedure', 'function', 'package', 'package-body'], 'db.tables': ['table', 'view'] };
+const searchTabs: Record<'java' | 'database', readonly (readonly [SeTab, string])[]> = {
+	java: [['all', 'All'], ['classes', 'Classes'], ['files', 'Files'], ['symbols', 'Symbols'], ['actions', 'Actions'], ['text', 'Text']],
+	database: [['all', 'All'], ['database', 'Database'], ['files', 'Files'], ['symbols', 'Code'], ['actions', 'Actions'], ['text', 'Text']],
+};
+// The sources of the All tab's Filter in IntelliJ IDEA; those Rocketbrain does not search are there and cannot be cleared.
+const searchSources: readonly (readonly [string, boolean])[] = [['Actions', true], ['Calculator', false], ['Classes', true], ['Config keys', false], ['Endpoints', false],
+	['Files', true], ['Git', false], ['Non-indexable files', false], ['Recent Files', false], ['Run Configurations', false], ['Symbols', true], ['Text', true], ['Top Hit', false]];
+const searchFileTypes: readonly (readonly [string, string])[] = [['java', 'Java'], ['kotlin', 'Kotlin'], ['sql', 'SQL'], ['other', 'Other']];
+const searchSymbolKinds: readonly (readonly [string, string])[] = [['class', 'Classes'], ['method', 'Methods'], ['field', 'Fields'], ['other', 'Other']];
+const searchObjectKinds: readonly (readonly [string, string])[] = [['schema', 'Schemas and databases'], ['table', 'Tables'], ['view', 'Views'], ['procedure', 'Procedures'],
+	['function', 'Functions'], ['trigger', 'Triggers'], ['event', 'Events'], ['sequence', 'Sequences'], ['package', 'Packages'], ['package-body', 'Package bodies'],
+	['column', 'Columns'], ['index', 'Indexes'], ['constraint', 'Constraints']];
+const searchMasks: readonly (readonly [string, string])[] = [['', 'All file types'], ['java', '*.java'], ['kotlin', '*.kt'], ['sql', '*.sql']];
+const searchHistoryKey = 'rocketbrain.workbench.searchEverywhere.history';
+// What the field held when the window closed: it is there, chosen, when the window opens again, as in the originals.
+const searchRemembered: Record<'java' | 'database', string> = { java: '', database: '' };
+
+const searchPart = <K extends keyof HTMLElementTagNameMap>(document: Document, tag: K, className = '', text?: string) => {
+	const made = document.createElement(tag); if (className) made.className = className; if (text !== undefined) made.textContent = text; return made;
+};
+const seIcon = (document: Document, name: string, className = '') => searchPart(document, 'span', `codicon codicon-${name}${className ? ' ' + className : ''}`);
+const searchWords = (text: string) => text.toLocaleLowerCase().split(/\s+/u).filter(Boolean);
+const searchPlain = (text: string) => text.toLocaleLowerCase().replace(/\s*\((?:ms|px)\)\s*/gu, ' ').replace(/(?:…|\.\.\.|:)\s*$/u, '').replace(/\s+/gu, ' ').trim();
+
+/** Every word of the query is in the label; labels that start with the query come first. */
+export function searchMatches<T>(items: readonly T[], query: string, label: (item: T) => string): T[] {
+	const words = searchWords(query), whole = query.trim().toLocaleLowerCase(); if (!words.length) return [...items];
+	const found = items.filter(item => { const text = label(item).toLocaleLowerCase(); return words.every(word => text.includes(word)); });
+	const rank = (item: T) => { const text = label(item).toLocaleLowerCase(); return text.startsWith(whole) ? 0 : text.split(/[^a-z0-9]+/u).some(word => word.startsWith(words[0])) ? 1 : 2; };
+	return found.map((item, index) => ({ item, index, rank: rank(item) })).sort((a, b) => a.rank - b.rank || a.index - b.index).map(entry => entry.item);
+}
+
+/** The rows of the main menu of a mode that run something, with their keys and the menus they are in. */
+export function searchActions(mode: 'java' | 'database', enabled: (row: { c: string; e?: string }) => boolean): Extract<SeRow, { kind: 'action' }>[] {
+	const found = new Map<string, Extract<SeRow, { kind: 'action' }>>();
+	const walk = (rows: readonly MainMenuSpecRow[], path: string[]) => {
+		for (const row of rows) {
+			if (row === '-') continue;
+			if (row.s) { walk(row.s, [...path, row.t]); continue; }
+			if (!row.c) continue;
+			const label = row.t.replace(/&&/gu, ''), group = path.join(' | '), key = `${label}\n${group}`;
+			if (!found.has(key)) found.set(key, { kind: 'action', label, key: row.k, group, enabled: enabled({ c: row.c, e: row.e }), command: row.c, args: row.a === undefined ? [] : [row.a] });
+		}
+	};
+	for (const menu of mode === 'java' ? intellijMainMenuSpec : datagripMainMenuSpec) walk(menu.items, [menu.title]);
+	return [...found.values()];
+}
+
+/** A check box of the Settings pages that Rocketbrain keeps in a setting of its own, else undefined. */
+const searchLiveField = (field: SettingField, mode: 'java' | 'database', has: (key: string) => boolean) => field.kind === 'checkbox' && field.fixed === undefined &&
+	field.source !== 'layout' && !field.pairValues && !field.disabled && !field.override && (!field.mode || field.mode === mode) && has(field.key);
+
+/** The check boxes of the Settings pages by their plain labels. */
+export function searchFields(pages: readonly SettingsPage[], mode: 'java' | 'database', has: (key: string) => boolean): Map<string, SettingField> {
+	const fields = new Map<string, SettingField>();
+	for (const page of pages) if (!page.mode || page.mode === mode) for (const field of page.fields) {
+		const plain = searchPlain(field.label ?? ''); if (plain && searchLiveField(field, mode, has) && !fields.has(plain)) fields.set(plain, field);
+	}
+	return fields;
+}
+/** The field of an option of the originals' lists: its label as it is, or without the name of its group ("Appearance: Show whitespaces"). */
+export const searchOptionField = (label: string, fields: ReadonlyMap<string, SettingField>) =>
+	fields.get(searchPlain(label)) ?? fields.get(searchPlain(label.replace(/^[A-Za-z ]+:\s+/u, '')));
+
+/** What the field holds when it starts with /: the command it names and the text after it. */
+export function searchSlash(text: string): { name: string; rest: string; complete: boolean } {
+	const match = /^\/(\S*)(\s+([\s\S]*))?$/u.exec(text);
+	return { name: match?.[1] ?? '', rest: (match?.[3] ?? '').trim(), complete: match?.[2] !== undefined };
+}
+
+/** The rows a query that starts with / gives, before the searches of the extension. */
+export function searchSlashRows(mode: 'java' | 'database', text: string, fields: ReadonlyMap<string, SettingField>, configurations: boolean): SeRow[] {
+	const { name, rest, complete } = searchSlash(text), commands = searchCommands[mode], lists = searchOptionLists[mode];
+	const usable = (command: string) => Object.hasOwn(lists, command) && command !== 'language' && command !== 'editor.title.kotlin' ||
+		(command === 'run' || command === 'debug') && configurations || mode === 'database' && searchDatabaseKinds[command] !== undefined;
+	const options = (indexes: readonly number[]) => indexes.map(index => searchOptionRows[index]).map((label): SeRow => ({ kind: 'option', label, field: searchOptionField(label, fields) }));
+	if (complete) {
+		const own = lists[commands.find(([command]) => command.toLocaleLowerCase() === name.toLocaleLowerCase())?.[0] ?? ''];
+		return own ? searchMatches(options(own), rest, row => (row as { label: string }).label) : [];
+	}
+	const lower = name.toLocaleLowerCase(), chosen = commands.filter(([command]) => command.toLocaleLowerCase().startsWith(lower));
+	const rows: SeRow[] = chosen.map(([command, detail]) => ({ kind: 'command', name: command, detail, usable: usable(command) }));
+	if (!lower) return rows;
+	// "/sys" also gives the options of the commands it starts and those with the word in them, in the order of the alphabet.
+	const labels = new Set<string>();
+	for (const [command] of chosen) for (const index of lists[command] ?? []) labels.add(searchOptionRows[index]);
+	for (const indexes of Object.values(lists)) for (const index of indexes) if (searchOptionRows[index].toLocaleLowerCase().includes(lower)) labels.add(searchOptionRows[index]);
+	return [...rows, ...[...labels].sort((a, b) => a.localeCompare(b)).map((label): SeRow => ({ kind: 'option', label, field: searchOptionField(label, fields) }))];
+}
+
+/** Whether an option's switch is on now. */
+export function searchOptionOn(field: SettingField | undefined, get: (key: string) => unknown): boolean {
+	if (!field) return false;
+	const value = get(field.key);
+	return field.toggleValues ? value !== undefined && String(value) !== field.toggleValues.disabled : value === true || value === 'true';
+}
+/** The value an option's switch writes. */
+export function searchOptionValue(field: SettingField, on: boolean): unknown {
+	const own = field as SettingField & { unsetWhenChecked?: boolean; unsetWhenUnchecked?: boolean };
+	if (own.unsetWhenChecked && on || own.unsetWhenUnchecked && !on) return undefined;
+	return field.toggleValues ? on ? field.toggleValues.enabled : field.toggleValues.disabled : on;
+}
+
+/** The label a found row shows, the grey words after it, and what stands at its right. */
+export function searchFoundParts(item: SeFound): { icon: string; label: string; after: string; right: string; module: boolean } {
+	const path = item.description.replace(/\\/gu, '/'), file = path.split('/').pop() ?? item.label;
+	const folder = item.folder ?? (path.includes('/') ? path.split('/').slice(0, -1).join('/') : '.');
+	switch (item.type) {
+		case 'file': return { icon: /\.(?:java|kt|kts)$/iu.test(item.label) ? 'symbol-class' : /\.sql$/iu.test(item.label) ? 'database' : 'file', label: item.label, after: folder, right: item.module ?? '', module: !!item.module };
+		case 'symbol': {
+			const icon = item.kind === 'class' ? 'symbol-class' : item.kind === 'method' ? 'symbol-method' : item.kind === 'field' ? 'symbol-field' : 'symbol-misc';
+			return { icon, label: item.label, after: item.container ? `of ${item.container}` : '', right: item.module ?? '', module: !!item.module };
+		}
+		case 'text': return { icon: 'symbol-text', label: item.preview || item.label, after: '', right: `${file.replace(/:\d+$/u, '')}${item.line ? ` ${item.line}` : ''}`, module: false };
+		case 'database': return { icon: item.kind === 'table' || item.kind === 'view' ? 'table' : item.kind === 'column' ? 'symbol-field' : item.kind === 'schema' ? 'symbol-namespace' : 'database',
+			label: item.label, after: [item.container, item.source ? `[${item.source}]` : ''].filter(Boolean).join(' '), right: '', module: false };
+		default: return { icon: 'file', label: item.label, after: item.description, right: '', module: false };
+	}
+}
+
+/** Opens the window. The tab is the one a key asked for (Go to Class, Find Action); a tab the product does not have opens All. */
+export function showSearchEverywhere(host: SeHost, options: { tab?: SeTab } = {}): void {
+	const document = host.root.ownerDocument, view = document.defaultView!, mode = host.mode(), tabs = searchTabs[mode];
+	const previous = document.activeElement as HTMLElement | null, sessionId = `desktop:${Date.now().toString(36)}:${Math.random().toString(36).slice(2, 10)}`;
+	const box = searchPart(document, 'div', 'rb-se'), head = searchPart(document, 'div', 'rb-se-head'), tabRow = searchPart(document, 'div', 'rb-se-tabs'), tools = searchPart(document, 'div', 'rb-se-tools');
+	const fieldRow = searchPart(document, 'div', 'rb-se-field'), historyButton = searchPart(document, 'button', 'rb-se-history'), field = searchPart(document, 'input', 'rb-se-input');
+	const hint = searchPart(document, 'span', 'rb-se-hint', 'Type / to see commands'), textToggles = searchPart(document, 'span', 'rb-se-text-toggles');
+	const list = searchPart(document, 'div', 'rb-se-list'), foot = searchPart(document, 'div', 'rb-se-foot'), path = searchPart(document, 'span', 'rb-se-path'), link = searchPart(document, 'button', 'rb-se-link');
+	box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', 'Search Everywhere'); tabRow.setAttribute('role', 'tablist'); list.setAttribute('role', 'listbox'); list.setAttribute('aria-label', 'Search Everywhere results');
+	field.type = 'text'; field.setAttribute('aria-label', 'Search Everywhere query'); field.spellcheck = false;
+	historyButton.type = 'button'; historyButton.setAttribute('aria-label', 'Recent Searches'); historyButton.append(seIcon(document, 'search'), seIcon(document, 'chevron-down', 'rb-se-small'));
+	link.type = 'button';
+	head.append(tabRow, tools); fieldRow.append(historyButton, field, hint, textToggles); foot.append(path, link); box.append(head, fieldRow, list, foot);
+	host.root.append(box);
+	// The originals place it in the middle of the window, a fifth of the window's height below its top.
+	const place = () => { const width = view.innerWidth, height = view.innerHeight; box.style.left = `${Math.max(0, Math.round((width - 700) / 2))}px`; box.style.top = `${Math.round(height * 0.207)}px`; };
+	place();
+
+	let tab: SeTab = tabs.some(([id]) => id === options.tab) ? options.tab! : options.tab === 'symbols' ? 'symbols' : 'all';
+	let rows: SeRow[] = [], chosen = 0, revision = 0, timer: number | undefined, closed = false, opening = false, lastShift = 0, message = '';
+	let everywhere = false, disabledActions = false, mask = '', popup: HTMLElement | undefined;
+	const sources = new Set(searchSources.map(([name]) => name)), fileTypes = new Set(searchFileTypes.map(([id]) => id)), symbolKinds = new Set(searchSymbolKinds.map(([id]) => id));
+	const objectKinds = new Set(searchObjectKinds.map(([id]) => id)), textOptions = { matchCase: false, wholeWords: false, regex: false };
+	let fields: Map<string, SettingField> | undefined, actions: Extract<SeRow, { kind: 'action' }>[] | undefined, configurations: SeConfigurations | undefined;
+	const fieldsNow = () => fields ??= searchFields(host.pages(), mode, key => host.setting.has(key));
+	const history = (): string[] => { try { const saved = JSON.parse(host.storage?.getItem(searchHistoryKey) ?? '[]'); return Array.isArray(saved) ? saved.filter(item => typeof item === 'string') : []; } catch { return []; } };
+	const remember = (text: string) => { const own = text.trim(); if (!own) return; try { host.storage?.setItem(searchHistoryKey, JSON.stringify([own, ...history().filter(item => item !== own)].slice(0, 20))); } catch { /* The window works without the list. */ } };
+
+	const closePopup = () => { popup?.remove(); popup = undefined; };
+	const close = (restore = true) => {
+		if (closed) return; closed = true; ++revision; if (timer) view.clearTimeout(timer); closePopup();
+		searchRemembered[mode] = field.value; host.release(close); box.remove(); document.removeEventListener('pointerdown', outside, true);
+		void host.run('rocketbrain.searchEverywhere.closeSession', sessionId).catch(() => undefined);
+		if (restore) previous?.focus?.();
+	};
+	const outside = (event: Event) => { const target = event.target as Node; if (popup?.contains(target)) return; if (popup) { closePopup(); if (box.contains(target)) return; } if (!box.contains(target)) close(); };
+	document.addEventListener('pointerdown', outside, true); host.hold(close);
+	// A small list under a button: the scope, the Filter, the searches chosen before.
+	const openPopup = (under: HTMLElement, fill: (popupBox: HTMLElement) => void) => {
+		if (popup) { closePopup(); return; }
+		popup = searchPart(document, 'div', 'rb-se-popup'); fill(popup);
+		const at = under.getBoundingClientRect(); popup.style.left = `${at.left}px`; popup.style.top = `${at.bottom + 2}px`;
+		host.root.append(popup);
+	};
+	const checkList = (target: HTMLElement, choices: readonly (readonly [string, string, boolean?])[], selection: Set<string>, changed: () => void) => {
+		const boxes: HTMLInputElement[] = [];
+		const listBox = searchPart(document, 'div', 'rb-se-checks');
+		for (const [id, label, off] of choices) {
+			const line = searchPart(document, 'label', 'rb-se-check'), check = searchPart(document, 'input'); check.type = 'checkbox'; check.checked = off || selection.has(id); check.disabled = !!off;
+			check.addEventListener('change', () => { if (check.checked) selection.add(id); else selection.delete(id); changed(); });
+			boxes.push(check); line.append(check, searchPart(document, 'span', '', label)); listBox.append(line);
+		}
+		const buttons = searchPart(document, 'div', 'rb-se-check-buttons');
+		for (const [label, apply] of [['All', () => true], ['None', () => false], ['Invert', (check: HTMLInputElement) => !check.checked]] as const) {
+			const button = searchPart(document, 'button', 'rb-dialog-button', label); button.type = 'button';
+			button.addEventListener('click', () => { choices.forEach(([id, , off], index) => { if (off) return; const check = boxes[index]; check.checked = apply(check); if (check.checked) selection.add(id); else selection.delete(id); }); changed(); });
+			buttons.append(button);
+		}
+		target.append(listBox, buttons);
+	};
+
+	const toolButton = (icon: string, label: string, run?: () => void) => {
+		const button = searchPart(document, 'button', 'rb-se-tool'); button.type = 'button'; button.title = label; button.setAttribute('aria-label', label); button.append(seIcon(document, icon));
+		if (run) button.addEventListener('click', run); else button.disabled = true; return button;
+	};
+	const scopeLink = () => {
+		const button = searchPart(document, 'button', 'rb-se-scope'); button.type = 'button'; button.append(searchPart(document, 'span', '', everywhere ? 'All Places' : 'Project Files'), seIcon(document, 'chevron-down', 'rb-se-small'));
+		button.addEventListener('click', () => openPopup(button, target => {
+			for (const [value, label] of [[false, 'Project Files'], [true, 'All Places']] as const) {
+				const item = searchPart(document, 'button', 'rb-se-popup-row', label); item.type = 'button'; item.classList.toggle('rb-se-popup-chosen', everywhere === value);
+				item.addEventListener('click', () => { everywhere = value; closePopup(); drawHead(); search(true); field.focus(); }); target.append(item);
+			}
+		}));
+		return button;
+	};
+	const filterButton = (choices: readonly (readonly [string, string, boolean?])[], selection: Set<string>) => {
+		const button = toolButton('filter', 'Filter', () => openPopup(button, target => checkList(target, choices, selection, () => search(true))));
+		return button;
+	};
+	const findButton = (usable: boolean) => toolButton('link-external', 'Open in Find Tool Window', usable ? () => {
+		const text = field.value.trim(); if (!text) return; close(false);
+		const masks: Record<string, string> = { java: '*.java', kotlin: '*.kt, *.kts', sql: '*.sql' };
+		void host.run('rocketbrain.desktop.findWindow.show', tab === 'text' ? { text, matchCase: textOptions.matchCase, words: textOptions.wholeWords, regex: textOptions.regex, ...mask ? { mask: masks[mask] } : {} } : { text });
+	} : undefined);
+	const drawHead = () => {
+		tabRow.replaceChildren(...tabs.map(([id, label]) => {
+			const button = searchPart(document, 'button', 'rb-se-tab', label); button.type = 'button'; button.setAttribute('role', 'tab'); button.setAttribute('aria-selected', String(tab === id));
+			button.classList.toggle('rb-se-tab-chosen', tab === id); button.addEventListener('click', () => { turn(id); field.focus(); }); return button;
+		}));
+		tools.replaceChildren();
+		const preview = toolButton('layout-panel', 'Preview');
+		if (tab === 'all') {
+			const label = searchPart(document, 'label', 'rb-se-check-tool'), check = searchPart(document, 'input'); check.type = 'checkbox'; check.checked = everywhere;
+			check.addEventListener('change', () => { everywhere = check.checked; search(true); field.focus(); }); label.append(check, searchPart(document, 'span', '', 'Include non-project items'));
+			tools.append(label, preview, filterButton(searchSources.map(([name, own]) => [name, name, !own] as const), sources), findButton(true));
+		} else if (tab === 'actions') {
+			const label = searchPart(document, 'label', 'rb-se-check-tool'), check = searchPart(document, 'input'); check.type = 'checkbox'; check.checked = disabledActions;
+			check.addEventListener('change', () => { disabledActions = check.checked; search(true); field.focus(); }); label.append(check, searchPart(document, 'span', '', 'Include disabled actions'));
+			tools.append(label, findButton(false));
+		} else if (tab === 'text') {
+			const types = searchPart(document, 'select', 'rb-se-mask'); types.setAttribute('aria-label', 'File mask');
+			for (const [value, label] of searchMasks) { const option = searchPart(document, 'option', '', label); option.value = value; types.append(option); }
+			types.value = mask; types.addEventListener('change', () => { mask = types.value; search(true); });
+			tools.append(scopeLink(), types, preview, findButton(true));
+		} else if (tab === 'database') {
+			const scope = searchPart(document, 'button', 'rb-se-scope'); scope.type = 'button'; scope.disabled = true; scope.append(seIcon(document, 'database'), searchPart(document, 'span', '', 'All Data Sources'), seIcon(document, 'chevron-down', 'rb-se-small'));
+			tools.append(scope, preview, filterButton(searchObjectKinds, objectKinds), findButton(false));
+		} else tools.append(scopeLink(), preview, tab === 'files' ? filterButton(searchFileTypes, fileTypes) : filterButton(searchSymbolKinds, symbolKinds), findButton(true));
+		hint.hidden = tab !== 'all' && tab !== 'database';
+		textToggles.replaceChildren(); textToggles.hidden = tab !== 'text';
+		for (const [key, label, title] of [['matchCase', 'Cc', 'Match Case'], ['wholeWords', 'W', 'Words'], ['regex', '.*', 'Regex']] as const) {
+			const toggle = searchPart(document, 'button', 'rb-se-text-toggle', label); toggle.type = 'button'; toggle.title = title; toggle.setAttribute('aria-pressed', String(textOptions[key]));
+			toggle.addEventListener('click', () => { textOptions[key] = !textOptions[key]; toggle.setAttribute('aria-pressed', String(textOptions[key])); search(true); field.focus(); }); textToggles.append(toggle);
+		}
+	};
+	const turn = (id: SeTab) => { if (tab === id) return; tab = id; closePopup(); drawHead(); search(true); };
+
+	// ---- The rows
+	const marked = (text: string, query: string) => {
+		const span = searchPart(document, 'span', 'rb-se-name'), word = query.trim().toLocaleLowerCase(), at = word ? text.toLocaleLowerCase().indexOf(word) : -1;
+		if (at < 0) span.textContent = text;
+		else span.append(searchPart(document, 'span', '', text.slice(0, at)), searchPart(document, 'span', 'rb-se-hit', text.slice(at, at + word.length)), searchPart(document, 'span', '', text.slice(at + word.length)));
+		return span;
+	};
+	const switchOf = (row: Extract<SeRow, { kind: 'option' }>) => {
+		const own = searchPart(document, 'span', 'rb-se-switch'), on = searchOptionOn(row.field, key => host.setting.get(key));
+		own.classList.toggle('rb-se-switch-on', on); own.classList.toggle('rb-se-switch-off', !row.field); own.setAttribute('role', 'switch'); own.setAttribute('aria-checked', String(on)); own.setAttribute('aria-disabled', String(!row.field));
+		return own;
+	};
+	const drawRow = (row: SeRow, index: number, query: string) => {
+		const line = searchPart(document, 'div', 'rb-se-row'); line.setAttribute('role', 'option'); line.setAttribute('aria-selected', String(index === chosen)); line.classList.toggle('rb-se-row-chosen', index === chosen);
+		const icon = (name: string) => line.append(seIcon(document, name, 'rb-se-icon'));
+		const blank = () => line.append(searchPart(document, 'span', 'rb-se-icon'));
+		const right = (text: string) => line.append(searchPart(document, 'span', 'rb-se-right', text));
+		if (row.kind === 'found') {
+			const parts = searchFoundParts(row.item); icon(parts.icon); line.append(marked(parts.label, query.startsWith('/') ? searchSlash(query).rest : query));
+			if (parts.after) line.append(searchPart(document, 'span', 'rb-se-after', parts.after));
+			if (parts.right) { right(parts.right); if (parts.module) line.append(seIcon(document, 'folder', 'rb-se-module')); }
+			line.classList.toggle('rb-se-external', row.item.external);
+		} else if (row.kind === 'action') {
+			blank(); line.append(marked(row.label, query)); if (row.key) line.append(searchPart(document, 'span', 'rb-se-key', row.key)); right(row.group); line.classList.toggle('rb-se-off', !row.enabled);
+		} else if (row.kind === 'option') {
+			blank(); line.append(marked(row.label, searchSlash(query).complete ? searchSlash(query).rest : query.startsWith('/') ? '' : query));
+			if (!row.label.startsWith('Toggle ')) line.append(switchOf(row)); line.classList.toggle('rb-se-off', !row.field);
+		}
+		else if (row.kind === 'page') { blank(); line.append(marked(row.label, query)); right(row.where); }
+		else if (row.kind === 'command') { blank(); line.append(searchPart(document, 'span', 'rb-se-name', `/${row.name}`)); if (row.detail) line.append(searchPart(document, 'span', 'rb-se-after', row.detail)); line.classList.toggle('rb-se-off', !row.usable); }
+		else { icon('run'); line.append(marked(row.label, searchSlash(query).rest)); right('Debug(Enter) / Run(Shift+Enter)'); }
+		line.addEventListener('mousedown', event => event.preventDefault());
+		line.addEventListener('click', event => { chosen = index; mark(); void activate(event.shiftKey); });
+		return line;
+	};
+	const drawFoot = () => {
+		const row = rows[chosen], empty = !field.value.trim() && tab !== 'all';
+		box.classList.toggle('rb-se-short', empty); list.hidden = empty; foot.hidden = empty;
+		path.textContent = message || (row?.kind === 'found' ? row.item.type === 'text' ? row.item.description.replace(/:\d+$/u, '') : row.item.type === 'database' ? [row.item.container, row.item.label].filter(Boolean).join('.') : row.item.description : '');
+		link.hidden = false;
+		if (tab === 'actions') { link.textContent = 'Assign Shortcut Alt+Enter'; link.disabled = true; }
+		else { link.textContent = 'Open In Right Split'; link.disabled = row?.kind !== 'found' || row.item.type === 'database'; }
+	};
+	const mark = () => { [...list.children].forEach((line, index) => { line.classList.toggle('rb-se-row-chosen', index === chosen); line.setAttribute('aria-selected', String(index === chosen)); }); (list.children[chosen] as HTMLElement | undefined)?.scrollIntoView?.({ block: 'nearest' }); drawFoot(); };
+	const draw = () => { const query = field.value; list.replaceChildren(...rows.map((row, index) => drawRow(row, index, query))); drawFoot(); };
+	const choose = (index: number) => { if (!rows.length) return; chosen = Math.max(0, Math.min(rows.length - 1, index)); mark(); };
+
+	// ---- The searches
+	const localRows = (query: string): SeRow[] => {
+		actions ??= searchActions(mode, row => host.enabled(row));
+		const own = searchMatches(actions.filter(action => action.enabled || disabledActions), query, action => action.label);
+		const options = searchMatches([...fieldsNow().entries()].map(([, field]): SeRow => ({ kind: 'option', label: field.label.replace(/:\s*$/u, ''), field })), query, row => (row as { label: string }).label);
+		const pages = searchMatches(host.pages().filter(page => !page.mode || page.mode === mode).map((page): SeRow => ({ kind: 'page', label: page.path.at(-1) ?? page.id, where: 'Settings', page: page.id })), query, row => (row as { label: string }).label);
+		return [...own, ...options, ...pages];
+	};
+	const extensionTab = (): string | undefined => tab === 'actions' ? undefined : tab === 'symbols' && mode === 'database' ? 'symbols' : tab;
+	const collect = async (query: string, now: number, more: Record<string, unknown> = {}, as = extensionTab()): Promise<SeFound[]> => {
+		if (!as) return [];
+		await host.ready('rocketbrain.searchEverywhere'); if (closed || now !== revision) return [];
+		const answer = await host.run<SeAnswer>('rocketbrain.searchEverywhere.collect', { sessionId, revision: now, query, tab: as, scope: everywhere ? 'all' : 'project',
+			fileTypes: tab === 'text' && mask ? [mask] : [...fileTypes], symbolKinds: [...symbolKinds], textOptions: { ...textOptions }, ...as === 'database' ? { databaseKinds: [...objectKinds] } : {}, ...more });
+		return closed || now !== revision || answer?.stale || !Array.isArray(answer?.items) ? [] : answer.items;
+	};
+	const slashRows = async (query: string, now: number): Promise<SeRow[]> => {
+		const { name, rest, complete } = searchSlash(query);
+		if (complete && (name === 'run' || name === 'debug')) {
+			if (mode !== 'java') return [];
+			if (!configurations) { await host.ready('rocketbrain.java.workbench.runAnything'); configurations = await host.run<SeConfigurations>('rocketbrain.java.workbench.runAnythingCatalog').catch(() => undefined); }
+			const own = configurations?.rows.filter(row => row.kind === 'configuration') ?? [];
+			return searchMatches(own, rest, row => row.label).map(row => ({ kind: 'configuration', label: row.label, id: row.id, session: configurations!.sessionId }));
+		}
+		if (complete && mode === 'database' && searchDatabaseKinds[name] !== undefined) {
+			if (rest.length < 2) return [];
+			const kinds = searchDatabaseKinds[name]!;
+			return (await collect(rest, now, { databaseKinds: kinds.length ? kinds : searchObjectKinds.map(([id]) => id) }, 'database')).map(item => ({ kind: 'found', item }));
+		}
+		if (!configurations && mode === 'java' && !complete) { await host.ready('rocketbrain.java.workbench.runAnything'); configurations = await host.run<SeConfigurations>('rocketbrain.java.workbench.runAnythingCatalog').catch(() => undefined); }
+		return searchSlashRows(mode, query, fieldsNow(), !!configurations?.rows.some(row => row.kind === 'configuration'));
+	};
+	const run = async (now: number) => {
+		const query = field.value, term = query.trim();
+		let found: SeRow[] = [];
+		try {
+			if (term.startsWith('/') && (tab === 'all' || tab === 'database' || tab === 'actions')) found = await slashRows(term, now);
+			else if (tab === 'actions') found = term ? localRows(term) : [];
+			else if (term || tab === 'all') {
+				const items = (await collect(term, now)).filter(item => tab !== 'all' || ['file', 'symbol', 'text', 'database'].includes(item.type));
+				const shown = (item: SeFound) => tab !== 'all' || item.type === 'file' ? sources.has('Files') : item.type === 'text' ? sources.has('Text') : item.type === 'symbol' ? sources.has(item.kind === 'class' ? 'Classes' : 'Symbols') : true;
+				const own = items.filter(shown).map((item): SeRow => ({ kind: 'found', item }));
+				const extra = tab === 'all' && term.length >= 2 && sources.has('Actions') ? localRows(term).slice(0, 30) : [];
+				found = [...own.filter(row => row.kind === 'found' && row.item.type !== 'text'), ...extra, ...own.filter(row => row.kind === 'found' && row.item.type === 'text')];
+			}
+			message = '';
+		} catch (error) { if (closed || now !== revision) return; message = `Search failed: ${String(error instanceof Error ? error.message : error)}`; }
+		if (closed || now !== revision) return;
+		rows = found.slice(0, 120); chosen = 0; draw();
+	};
+	const search = (now = false) => { if (closed) return; const own = ++revision; if (timer) view.clearTimeout(timer); timer = view.setTimeout(() => { timer = undefined; void run(own); }, now ? 0 : tab === 'text' || tab === 'database' ? 260 : 120); drawFoot(); };
+
+	// ---- Choosing a row
+	const activate = async (shift = false) => {
+		const row = rows[chosen]; if (!row || opening || closed) return;
+		if (row.kind === 'command') { if (!row.usable) return; field.value = `/${row.name} `; search(true); field.focus(); return; }
+		if (row.kind === 'option') {
+			if (!row.field) return;
+			const on = !searchOptionOn(row.field, key => host.setting.get(key));
+			try { await host.setting.set(row.field.key, searchOptionValue(row.field, on)); } catch (error) { message = `The option could not change: ${String(error instanceof Error ? error.message : error)}`; }
+			draw(); return;
+		}
+		if (row.kind === 'action' && !row.enabled) return;
+		remember(field.value); opening = true; close(false);
+		try {
+			if (row.kind === 'found') await host.run('rocketbrain.searchEverywhere.openResult', { sessionId, id: row.item.id });
+			else if (row.kind === 'action') await host.run(row.command, ...row.args);
+			else if (row.kind === 'page') await host.run('rocketbrain.desktop.settingsDialog', { page: row.page });
+			else if (row.kind === 'configuration') await host.run('rocketbrain.java.workbench.runAnythingExecute', { sessionId: row.session, rowId: row.id, debug: !shift });
+		} catch { /* The command says what went wrong itself. */ } finally { opening = false; }
+	};
+	const openSide = async () => {
+		const row = rows[chosen]; if (row?.kind !== 'found' || row.item.type === 'database' || closed) return;
+		remember(field.value); close(false);
+		await host.run('rocketbrain.searchEverywhere.openResult', { sessionId, id: row.item.id, side: true }).catch(() => undefined);
+	};
+	link.addEventListener('click', () => { if (!link.disabled) void openSide(); });
+	historyButton.addEventListener('click', () => openPopup(historyButton, target => {
+		const saved = history(); if (!saved.length) target.append(searchPart(document, 'div', 'rb-se-popup-empty', 'No recent searches'));
+		for (const text of saved) { const item = searchPart(document, 'button', 'rb-se-popup-row', text); item.type = 'button'; item.addEventListener('click', () => { field.value = text; closePopup(); search(true); field.focus(); }); target.append(item); }
+	}));
+	field.addEventListener('input', () => search());
+	box.addEventListener('keydown', event => {
+		if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); if (popup) closePopup(); else close(); return; }
+		if (event.key === 'Shift' && !event.ctrlKey && !event.altKey) {
+			const now = Date.now(); if (now - lastShift < 550 && tab === 'all') { event.preventDefault(); everywhere = !everywhere; drawHead(); search(true); } lastShift = now; return;
+		}
+		if (event.key === 'Tab') { event.preventDefault(); event.stopPropagation(); const index = tabs.findIndex(([id]) => id === tab); turn(tabs[(index + (event.shiftKey ? -1 : 1) + tabs.length) % tabs.length][0]); return; }
+		if (event.ctrlKey && event.shiftKey && event.key.toLowerCase() === 'a') { event.preventDefault(); event.stopPropagation(); turn('actions'); return; }
+		if (event.ctrlKey && event.key.toLowerCase() === 'n') { event.preventDefault(); event.stopPropagation(); turn(event.altKey ? 'symbols' : event.shiftKey ? 'files' : mode === 'java' ? 'classes' : 'database'); return; }
+		if (event.key === 'ArrowDown' || event.key === 'ArrowUp') { event.preventDefault(); event.stopPropagation(); choose(event.ctrlKey ? event.key === 'ArrowDown' ? rows.length - 1 : 0 : chosen + (event.key === 'ArrowDown' ? 1 : -1)); return; }
+		if (event.key === 'PageDown' || event.key === 'PageUp') { event.preventDefault(); choose(chosen + (event.key === 'PageDown' ? 20 : -20)); return; }
+		if (event.key === 'Enter') { event.preventDefault(); event.stopPropagation(); void activate(event.shiftKey); }
+	});
+	field.value = searchRemembered[mode]; drawHead(); search(true); field.focus(); field.select?.();
+}
+// END ROCKETBRAIN SEARCH EVERYWHERE

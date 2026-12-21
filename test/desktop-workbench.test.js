@@ -4897,7 +4897,26 @@ test('Run Anything command actions release the popup before opening Settings and
   assert.deepEqual(sequence, ['dispatch', 'close-session']);
 });
 
-test('Search Everywhere header and Navigate entry open one central popup with tabs, scope, filters and Find transfer', async () => {
+// Search Everywhere (desktop/workbench/rocketbrainSearchEverywhere.ts) in the window of the originals.
+const searchWindowParts = workbench => {
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const box = () => workbench.root.querySelector('.rb-se');
+  const find = predicate => box() && descendants(box()).find(predicate);
+  const all = predicate => box() ? descendants(box()).filter(predicate) : [];
+  const named = label => find(element => element.attributes.get('aria-label') === label);
+  const tab = label => find(element => element.className === 'rb-se-tab' && element.textContent === label);
+  const field = () => named('Search Everywhere query');
+  const type = text => { const input = field(); input.value = text; input.listeners.get('input')(); };
+  const key = (name, other = {}) => box().listeners.get('keydown')({ key: name, ctrlKey: false, altKey: false, shiftKey: false,
+    preventDefault() {}, stopPropagation() {}, ...other });
+  const rows = () => all(element => element.className === 'rb-se-row');
+  const text = element => element.textContent ?? element.children.map(text).join('');
+  const rowTexts = () => rows().map(row => row.children.map(text).filter(Boolean).join(' '));
+  const wait = () => new Promise(resolve => setTimeout(resolve, 300));
+  return { box, find, all, named, tab, field, type, key, rows, rowTexts, text, wait };
+};
+
+test('Search Everywhere opens the window of the originals with the tabs and tools of each tab', async () => {
   const queries = [], opened = [], closed = [];
   let workbench;
   const externalCommands = {
@@ -4906,223 +4925,185 @@ test('Search Everywhere header and Navigate entry open one central popup with ta
       queries.push(request);
       return { revision: request.revision, recent: !request.query,
         items: [{ id: `${request.revision}:0`, type: 'file', label: request.query ? 'Main.java' : 'Recent.java',
-          description: 'src/Main.java', preview: '', external: false }] };
+          description: 'src/demo/Main.java', preview: '', external: false, folder: 'src/demo', module: 'shop' }] };
     },
     'rocketbrain.searchEverywhere.openResult': request => { opened.push(request); },
     'rocketbrain.searchEverywhere.closeSession': sessionId => { closed.push(sessionId); },
   };
   workbench = createWorkbench('intellij', false, 1, [], { externalCommands });
-  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
-  const dialog = () => workbench.root.querySelector('.rb-search-backdrop')?.children[0];
-  const find = predicate => descendants(dialog()).find(predicate);
-  const button = label => find(element => element.tag === 'button' && element.textContent === label);
-  const keyboard = (key, other = {}) => dialog().listeners.get('keydown')({ key, ctrlKey: false, altKey: false,
-    shiftKey: false, preventDefault() {}, stopPropagation() {}, ...other });
+  const w = searchWindowParts(workbench);
   assert.ok(workbench.menus.some(row => row.id === 'go' && row.item.command?.id === 'rocketbrain.searchEverywhere'));
-  assert.ok(workbench.menuRegistry.getMenuItems('main').some(item => item.submenu === 'go' &&
-    item.title?.value === 'Navigate' && item.title?.original === 'Go'));
-  workbench.button('Search Everywhere').click(); await flush(); await flush();
-  assert.equal(dialog().attributes.get('aria-modal'), 'true');
-  assert.equal(find(element => element.tag === 'input' && element.attributes.get('aria-label') === 'Search Everywhere query'), workbench.activeElement);
-  assert.ok(find(element => element.className === 'rb-search-result-name' && element.textContent === 'Recent.java'));
-  assert.ok(button('All') && button('Classes') && button('Files') && button('Symbols') && button('Actions') && button('Text'));
-  assert.equal(button('Git'), undefined);
-  keyboard('Tab'); await flush();
-  assert.equal(button('Classes').attributes.get('aria-selected'), 'true');
-  keyboard('n', { altKey: true }); await flush();
-  assert.equal(find(element => element.tag === 'input' && element.type === 'checkbox').checked, true);
-  keyboard('Shift'); keyboard('Shift'); await flush();
-  assert.equal(find(element => element.tag === 'input' && element.type === 'checkbox').checked, false);
-  keyboard('n', { altKey: true }); await flush();
-  assert.equal(find(element => element.tag === 'input' && element.type === 'checkbox').checked, true);
-  button('Files').click(); await flush();
-  const input = find(element => element.attributes.get('aria-label') === 'Search Everywhere query');
-  input.value = 'Main'; input.listeners.get('input')();
-  button('Files').click(); await flush();
-  assert.equal(queries.at(-1).tab, 'files');
-  assert.equal(queries.at(-1).scope, 'all');
-  button('Filter').click();
-  assert.ok(find(element => element.textContent === 'File types'));
-  button('Actions').click(); await flush();
-  assert.equal(find(element => element.attributes.get('aria-label') === 'Open in Find Tool Window').disabled, true);
-  button('Files').click(); await flush();
-  keyboard('Enter'); await flush();
+  workbench.button('Search Everywhere').click(); await w.wait();
+  assert.ok(w.box(), 'the window opens');
+  assert.equal(workbench.root.querySelector('.rb-search-backdrop'), undefined, 'it has no backdrop and no title');
+  assert.equal(w.box().style.left, `${(1440 - 700) / 2}px`);
+  assert.equal(w.field(), workbench.activeElement);
+  assert.deepEqual(w.all(element => element.className === 'rb-se-tab').map(element => element.textContent),
+    ['All', 'Classes', 'Files', 'Symbols', 'Actions', 'Text']);
+  assert.equal(w.tab('All').attributes.get('aria-selected'), 'true');
+  assert.ok(w.find(element => element.tag === 'span' && element.textContent === 'Include non-project items'));
+  assert.equal(w.named('Preview').disabled, true, 'Preview has no behavior yet');
+  assert.ok(w.named('Filter') && w.named('Open in Find Tool Window'));
+  assert.equal(w.find(element => element.className === 'rb-se-hint').hidden, false);
+  assert.deepEqual(w.rowTexts(), ['Recent.java src/demo shop']);
+  assert.equal(w.find(element => element.className === 'rb-se-path').textContent, 'src/demo/Main.java');
+  assert.equal(w.find(element => element.className === 'rb-se-link').textContent, 'Open In Right Split');
+
+  // Filter of All: the sources of the original; those Rocketbrain does not search stay ticked and cannot change.
+  w.named('Filter').click();
+  const checks = () => workbench.root.children.filter(element => element.className === 'rb-se-popup').flatMap(popup => w.text(popup) ? [popup] : []);
+  assert.equal(checks().length, 1);
+  w.named('Filter').click();
+  assert.equal(checks().length, 0);
+
+  // Tab goes to the next tab; a tab other than All shows only its head while the field is empty.
+  w.key('Tab'); await w.wait();
+  assert.equal(w.tab('Classes').attributes.get('aria-selected'), 'true');
+  assert.equal(w.box().classList.contains('rb-se-short'), true);
+  assert.equal(w.find(element => element.className === 'rb-se-hint').hidden, true);
+  assert.ok(w.find(element => element.className === 'rb-se-scope'), 'Project Files');
+  w.type('Main'); await w.wait();
+  assert.equal(queries.at(-1).tab, 'classes');
+  assert.equal(queries.at(-1).query, 'Main');
+  assert.equal(w.box().classList.contains('rb-se-short'), false);
+  w.key('Enter'); await w.wait();
   assert.equal(opened.length, 1);
-  assert.equal(dialog(), undefined);
+  assert.equal(w.box(), undefined);
   assert.equal(closed.length, 1);
 
-  await workbench.commands.executeCommand('rocketbrain.desktop.searchEverywhereDialog', { tab: 'files' });
-  await flush();
-  const again = find(element => element.attributes.get('aria-label') === 'Search Everywhere query');
-  again.value = 'needle'; again.listeners.get('input')();
-  button('Files').click(); await flush();
-  button('Open in Find').click(); await flush();
-  assert.equal(dialog(), undefined);
-  assert.ok(workbench.events.some(event => event[1] === 'rocketbrain.desktop.findWindow.show' && event[2]?.text === 'needle'));
+  // The text is there when the window opens again; Open in Find Tool Window hands it over.
+  await workbench.commands.executeCommand('rocketbrain.desktop.searchEverywhereDialog', { tab: 'files' }); await w.wait();
+  assert.equal(w.field().value, 'Main');
+  assert.equal(w.tab('Files').attributes.get('aria-selected'), 'true');
+  w.named('Open in Find Tool Window').click(); await w.wait();
+  assert.equal(w.box(), undefined);
+  assert.ok(workbench.events.some(event => event[1] === 'rocketbrain.desktop.findWindow.show' && event[2]?.text === 'Main'));
+
+  // Open In Right Split opens the chosen file beside the editor.
+  await workbench.commands.executeCommand('rocketbrain.desktop.searchEverywhereDialog'); await w.wait();
+  w.find(element => element.className === 'rb-se-link').click(); await w.wait();
+  assert.equal(opened.at(-1).side, true);
 });
 
-test('Search Everywhere Text filter exposes case, word and regex controls to its collector', async () => {
+test('Search Everywhere lists the / commands of each product and the options of a command with their switches', async () => {
+  const values = new Map([['editor.renderWhitespace', 'selection']]), written = [];
+  const configurationService = {
+    getValue: key => values.get(key), keys: () => ({ default: [...values.keys()] }), inspect: () => ({}),
+    async updateValue(key, value) { written.push([key, value]); values.set(key, value); },
+  };
+  for (const product of ['intellij', 'datagrip']) {
+    values.set('editor.renderWhitespace', 'selection');
+    const workbench = createWorkbench(product, false, 1, [], { configurationService, externalCommands: {
+      'rocketbrain.searchEverywhere.collect': request => ({ revision: request.revision, items: [] }),
+      'rocketbrain.searchEverywhere.closeSession': () => {},
+      'rocketbrain.java.workbench.runAnythingCatalog': () => ({ sessionId: 'runs', rows: [{ id: '0', label: 'Kilo', kind: 'configuration' }], directories: [] }),
+    } });
+    const w = searchWindowParts(workbench);
+    await workbench.commands.executeCommand('rocketbrain.desktop.searchEverywhereDialog'); await w.wait();
+    w.type('/'); await w.wait();
+    const commands = w.rowTexts();
+    if (product === 'intellij') {
+      assert.deepEqual(commands.map(row => row.split(' ')[0]), ['/appearance', '/debug', '/editor', '/editor.preferences.folding', '/editor.preferences.tabs',
+        '/editor.title.kotlin', '/language', '/PluginAutoUpdate', '/plugins', '/preferences.editor', '/run', '/system', '/templates', '/url']);
+      assert.equal(commands[1], "/debug Start Run Configuration in 'Debug' mode");
+    } else {
+      assert.ok(commands.includes('/db.tables Go to Tables, Views…'));
+      assert.equal(commands.some(row => row.startsWith('/url')), false);
+      assert.equal(commands.some(row => row.startsWith('/editor.title.kotlin')), false);
+    }
+    // A command that Rocketbrain cannot follow keeps its row and cannot be chosen.
+    const plugins = w.rows().find(row => w.text(row).startsWith('/plugins'));
+    assert.equal(plugins.classList.contains('rb-se-off'), true);
+    // Enter on a command puts it in the field and lists its options.
+    const system = w.rows().findIndex(row => w.text(row).startsWith('/system'));
+    for (let index = 0; index < system; index++) w.key('ArrowDown');
+    w.key('Enter'); await w.wait();
+    assert.equal(w.field().value, '/system ');
+    assert.ok(w.rowTexts().length >= 10);
+    w.type('/editor whitespaces'); await w.wait();
+    const row = w.rows().find(element => w.text(element) === 'Appearance: Show whitespaces');
+    assert.ok(row, 'the option of the original is listed');
+    const toggle = row.children.find(child => child.className === 'rb-se-switch');
+    assert.equal(toggle.attributes.get('aria-checked'), 'false');
+    row.listeners.get('click')({ shiftKey: false }); await w.wait();
+    assert.deepEqual(written.at(-1), ['editor.renderWhitespace', 'all']);
+    assert.equal(w.rows().find(element => w.text(element) === 'Appearance: Show whitespaces').children.find(child => child.className === 'rb-se-switch').attributes.get('aria-checked'), 'true');
+    // An option Rocketbrain has no setting for keeps its row and its switch cannot change.
+    const leading = w.rows().find(element => w.text(element) === 'Appearance: Show leading whitespaces');
+    assert.equal(leading.classList.contains('rb-se-off'), true);
+    const before = written.length; leading.listeners.get('click')({ shiftKey: false }); await w.wait();
+    assert.equal(written.length, before);
+    workbench.root.querySelector('.rb-se').listeners.get('keydown')({ key: 'Escape', preventDefault() {}, stopPropagation() {} });
+  }
+});
+
+test('Search Everywhere Text tab passes Cc, W, .* and the file mask to its search and to the Find window', async () => {
   const queries = [];
   const workbench = createWorkbench('intellij', false, 1, [], { externalCommands: {
-    'rocketbrain.searchEverywhere.collect': request => { queries.push(request);
-      return { revision: request.revision, items: [] }; },
+    'rocketbrain.searchEverywhere.collect': request => { queries.push(request); return { revision: request.revision, items: [
+      { id: `${request.revision}:0`, type: 'text', label: 'Flow.java', description: 'src/Flow.java:11', preview: 'int order = 1;', external: false, line: 11 }] }; },
     'rocketbrain.searchEverywhere.closeSession': () => {}
   } });
-  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
-  const dialog = () => workbench.root.querySelector('.rb-search-backdrop')?.children[0];
-  const find = predicate => descendants(dialog()).find(predicate);
-  const button = label => find(element => element.tag === 'button' && element.textContent === label);
-  await workbench.commands.executeCommand('rocketbrain.desktop.searchEverywhereDialog'); await flush();
-  button('Text').click(); await flush();
-  button('Filter').click();
-  for (const label of ['Match case', 'Whole words', 'Regular expression']) {
-    const checkbox = find(element => element.tag === 'input' && element.attributes.get('aria-label') === label);
-    assert.ok(checkbox);
-    checkbox.checked = true; checkbox.listeners.get('change')(); await flush();
-  }
-  for (const key of ['matchCase', 'wholeWords', 'regex']) assert.equal(queries.at(-1).textOptions[key], true);
-  button('Files').click(); await flush(); button('Text').click(); await flush();
-  for (const key of ['matchCase', 'wholeWords', 'regex']) assert.equal(queries.at(-1).textOptions[key], true);
-  const input = find(element => element.attributes.get('aria-label') === 'Search Everywhere query');
-  input.value = 'n\\w+dle'; input.listeners.get('input')(); button('Text').click(); await flush();
-  button('Open in Find').click(); await flush();
+  const w = searchWindowParts(workbench);
+  await workbench.commands.executeCommand('rocketbrain.desktop.searchEverywhereDialog', { tab: 'text' }); await w.wait();
+  assert.equal(w.find(element => element.className === 'rb-se-text-toggles').hidden, false);
+  w.type('order'); await w.wait();
+  for (const label of ['Cc', 'W', '.*']) w.find(element => element.className === 'rb-se-text-toggle' && element.textContent === label).click();
+  await w.wait();
+  assert.deepEqual({ ...queries.at(-1).textOptions }, { matchCase: true, wholeWords: true, regex: true });
+  const mask = w.named('File mask'); mask.value = 'sql'; mask.listeners.get('change')(); await w.wait();
+  assert.deepEqual([...queries.at(-1).fileTypes], ['sql']);
+  assert.deepEqual(w.rowTexts(), ['int order = 1; Flow.java 11']);
+  w.named('Open in Find Tool Window').click(); await w.wait();
   const findCommand = workbench.events.find(event => event[1] === 'rocketbrain.desktop.findWindow.show');
-  assert.equal(findCommand[2].text, 'n\\w+dle');
-  assert.deepEqual([findCommand[2].regex, findCommand[2].matchCase, findCommand[2].words], [true, true, true]);
+  assert.deepEqual(JSON.parse(JSON.stringify(findCommand[2])), { text: 'order', matchCase: true, words: true, regex: true, mask: '*.sql' });
 });
 
-test('DataGrip Search Everywhere filters current database kinds without claiming All Places', async () => {
+test('DataGrip Search Everywhere has the Database tab with its kinds and the /db commands', async () => {
   const queries = [];
   const workbench = createWorkbench('datagrip', false, 1, [], { externalCommands: {
-    'rocketbrain.searchEverywhere.collect': request => {
-      queries.push(request); return { revision: request.revision, items: [], databaseScope: 'sakila' };
-    },
+    'rocketbrain.searchEverywhere.collect': request => { queries.push(request); return { revision: request.revision, items: [
+      { id: `${request.revision}:0`, type: 'database', label: 'crate', description: 'table · main', preview: '', external: false, kind: 'table', container: 'main' }] }; },
     'rocketbrain.searchEverywhere.closeSession': () => {}
   } });
-  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
-  const dialog = () => workbench.root.querySelector('.rb-search-backdrop')?.children[0];
-  const find = predicate => descendants(dialog()).find(predicate);
-  const button = label => find(element => element.tag === 'button' && element.textContent === label);
-  await workbench.commands.executeCommand('rocketbrain.desktop.searchEverywhereDialog'); await flush();
-  const scope = find(element => element.tag === 'input' && element.type === 'checkbox');
-  scope.checked = true; scope.listeners.get('change')(); await flush();
-  button('Database').click(); await flush();
-  assert.equal(scope.parentElement.hidden, true, 'All Places is a file scope, not a database scope');
-  assert.equal(scope.checked, false);
-  assert.equal(find(element => element.attributes.get('aria-label') === 'Database search scope').textContent,
-    'Current schema: sakila (this connection)');
-  assert.equal(button('Open in Find').disabled, true,
-    'the file Find handoff must not pretend to display database objects');
-  button('Filter').click();
-  assert.ok(find(element => element.textContent === 'Database object types'));
-  const views = find(element => element.tag === 'label' && element.children.some(child => child.textContent === 'Views'));
-  assert.ok(views);
-  const checkbox = views.children.find(child => child.tag === 'input');
-  checkbox.checked = false; checkbox.listeners.get('change')(); await flush();
+  const w = searchWindowParts(workbench);
+  await workbench.commands.executeCommand('rocketbrain.desktop.searchEverywhereDialog'); await w.wait();
+  assert.deepEqual(w.all(element => element.className === 'rb-se-tab').map(element => element.textContent), ['All', 'Database', 'Files', 'Code', 'Actions', 'Text']);
+  w.tab('Database').click(); await w.wait();
+  assert.equal(w.find(element => element.className === 'rb-se-scope').disabled, true, 'All Data Sources has no behavior yet');
+  assert.equal(w.named('Open in Find Tool Window').disabled, true);
+  w.type('cra'); await w.wait();
   assert.equal(queries.at(-1).tab, 'database');
-  assert.equal(queries.at(-1).scope, 'project');
+  assert.ok(queries.at(-1).databaseKinds.includes('view'));
+  w.named('Filter').click();
+  const views = workbench.root.children.find(element => element.className === 'rb-se-popup')
+    .children[0].children.find(line => line.children[1]?.textContent === 'Views');
+  views.children[0].checked = false; views.children[0].listeners.get('change')(); await w.wait();
   assert.equal(queries.at(-1).databaseKinds.includes('view'), false);
-  assert.equal(queries.at(-1).databaseKinds.includes('table'), true);
-  button('All').click(); await flush();
-  assert.equal(scope.parentElement.hidden, false);
-  assert.equal(scope.checked, true, 'the prior non-project selection returns outside the database tab');
-  assert.equal(queries.at(-1).scope, 'all');
-  assert.equal(queries.at(-1).databaseKinds, undefined);
+  assert.deepEqual(w.rowTexts(), ['crate main']);
+  w.key('Escape');
+  w.type('/db.tables cr'); await w.wait();
+  assert.equal(queries.at(-1).query, 'cr');
+  assert.deepEqual([...queries.at(-1).databaseKinds], ['table', 'view']);
 });
 
-test('DataGrip Database search selects only listed schemas on one connection and restores current scope', async () => {
-  const queries = [];
-  const workbench = createWorkbench('datagrip', false, 1, [], { externalCommands: {
-    'rocketbrain.searchEverywhere.collect': request => {
-      queries.push(request); return { revision: request.revision, items: [], databaseScope: 'inventory' };
-    },
-    'rocketbrain.searchEverywhere.databaseSchemas': () => ({ revision: 5, dialect: 'mysql',
-      current: 'inventory', schemas: ['inventory', 'reporting'], limited: false }),
-    'rocketbrain.searchEverywhere.closeSession': () => {}
-  } });
-  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
-  const dialog = () => workbench.root.querySelector('.rb-search-backdrop')?.children[0];
-  const find = predicate => descendants(dialog()).find(predicate);
-  const button = label => find(element => element.tag === 'button' && element.textContent === label);
-  await workbench.commands.executeCommand('rocketbrain.desktop.searchEverywhereDialog', { tab: 'database' });
-  await flush();
-  const scopeButton = find(element => element.attributes.get('aria-label') === 'Database search scope');
-  assert.equal(scopeButton.textContent, 'Current schema: inventory (this connection)');
-  scopeButton.click(); await flush();
-  const reporting = find(element => element.tag === 'label' && element.children.some(child => child.textContent === 'reporting'));
-  assert.ok(reporting);
-  const reportingCheck = reporting.children.find(child => child.tag === 'input');
-  reportingCheck.checked = true; reportingCheck.listeners.get('change')();
-  button('Apply schemas').click(); await flush();
-  assert.deepEqual(Array.from(queries.at(-1).databaseSchemas), ['inventory', 'reporting']);
-  assert.equal(queries.at(-1).databaseScopeRevision, 5);
-  assert.equal(scopeButton.textContent, 'Schemas: inventory, reporting (this connection)');
-  const input = find(element => element.attributes.get('aria-label') === 'Search Everywhere query');
-  input.value = '/tables film'; input.listeners.get('input')();
-  button('Database').click(); await flush();
-  assert.equal(queries.at(-1).query, '/tables film');
-  assert.deepEqual(Array.from(queries.at(-1).databaseSchemas), ['inventory', 'reporting']);
-  const footer = find(element => element.className === 'rb-search-footer');
-  assert.match(footer.textContent, /inventory, reporting on this connection/);
-  scopeButton.click(); await flush();
-  button('Current schema only: inventory').click(); await flush();
-  assert.equal(queries.at(-1).databaseSchemas, undefined);
-  assert.equal(scopeButton.textContent, 'Current schema: inventory (this connection)');
-});
-
-test('DataGrip Database scope ignores a schema list returned after the popup changes tabs', async () => {
-  let releaseList;
-  const workbench = createWorkbench('datagrip', false, 1, [], { externalCommands: {
-    'rocketbrain.searchEverywhere.collect': request => ({ revision: request.revision, items: [], databaseScope: 'inventory' }),
-    'rocketbrain.searchEverywhere.databaseSchemas': () => new Promise(resolve => { releaseList = resolve; }),
-    'rocketbrain.searchEverywhere.closeSession': () => {}
-  } });
-  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
-  const dialog = () => workbench.root.querySelector('.rb-search-backdrop')?.children[0];
-  const find = predicate => descendants(dialog()).find(predicate);
-  const button = label => find(element => element.tag === 'button' && element.textContent === label);
-  await workbench.commands.executeCommand('rocketbrain.desktop.searchEverywhereDialog', { tab: 'database' });
-  await flush();
-  find(element => element.attributes.get('aria-label') === 'Database search scope').click(); await flush();
-  button('Files').click();
-  releaseList({ revision: 2, dialect: 'mysql', current: 'inventory', schemas: ['inventory', 'reporting'], limited: false });
-  await flush();
-  assert.equal(find(element => element.className.includes('rb-search-schema-panel')).hidden, true);
-  assert.equal(find(element => element.textContent === 'reporting'), undefined);
-});
-
-test('Search Everywhere Text handoff preserves file types and starts a scoped Find search', async () => {
+test('Search Everywhere Actions tab lists the main menu rows with their keys and menus', async () => {
   const workbench = createWorkbench('intellij', false, 1, [], { externalCommands: {
     'rocketbrain.searchEverywhere.collect': request => ({ revision: request.revision, items: [] }),
     'rocketbrain.searchEverywhere.closeSession': () => {}
   } });
-  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
-  const dialog = () => workbench.root.querySelector('.rb-search-backdrop')?.children[0];
-  const find = predicate => descendants(dialog()).find(predicate);
-  const button = label => find(element => element.tag === 'button' && element.textContent === label);
-  await workbench.commands.executeCommand('rocketbrain.desktop.searchEverywhereDialog', { tab: 'text' });
-  await flush();
-  const input = find(element => element.attributes.get('aria-label') === 'Search Everywhere query');
-  input.value = 'order'; input.listeners.get('input')(); button('Text').click(); await flush();
-  button('Filter').click();
-  for (const label of ['Java', 'Kotlin', 'Other']) {
-    const option = find(element => element.tag === 'label' && element.children.some(child => child.textContent === label));
-    assert.ok(option, label);
-    const checkbox = option.children.find(child => child.tag === 'input');
-    checkbox.checked = false; checkbox.listeners.get('change')(); await flush();
-  }
-  const sqlOption = find(element => element.tag === 'label' && element.children.some(child => child.textContent === 'SQL'));
-  const sqlCheckbox = sqlOption.children.find(child => child.tag === 'input');
-  sqlCheckbox.checked = false; sqlCheckbox.listeners.get('change')(); await flush();
-  assert.equal(button('Open in Find').disabled, true);
-  sqlCheckbox.checked = true; sqlCheckbox.listeners.get('change')(); await flush();
-  assert.equal(button('Open in Find').disabled, false);
-  button('Open in Find').click(); await flush();
-  const findCommand = workbench.events.find(event => event[1] === 'rocketbrain.desktop.findWindow.show');
-  assert.deepEqual(JSON.parse(JSON.stringify(findCommand[2])), { text: 'order', matchCase: false, words: false, regex: false, mask: '*.sql' });
+  const w = searchWindowParts(workbench);
+  await workbench.commands.executeCommand('rocketbrain.desktop.searchEverywhereDialog', { tab: 'actions' }); await w.wait();
+  assert.ok(w.find(element => element.tag === 'span' && element.textContent === 'Include disabled actions'));
+  assert.equal(w.find(element => element.className === 'rb-se-link').textContent, 'Assign Shortcut Alt+Enter');
+  w.type('find usages'); await w.wait();
+  const row = w.rows().find(element => w.text(element).startsWith('Find Usages'));
+  assert.ok(row, 'Edit | Find Usages | Find Usages');
+  assert.match(w.text(row), /Alt\+F7/);
+  assert.match(w.text(row), /Edit \| Find Usages/);
 });
 
-test('Search Everywhere discards late results and Escape closes the popup session', async () => {
+test('Search Everywhere discards late results and Escape or a click outside closes it', async () => {
   let workbench, releaseOld;
   const closed = [];
   const externalCommands = {
@@ -5134,22 +5115,22 @@ test('Search Everywhere discards late results and Escape closes the popup sessio
     'rocketbrain.searchEverywhere.closeSession': id => closed.push(id),
   };
   workbench = createWorkbench('intellij', false, 1, [], { externalCommands });
-  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
-  const dialog = () => workbench.root.querySelector('.rb-search-backdrop')?.children[0];
-  const find = predicate => descendants(dialog()).find(predicate);
-  const button = label => find(element => element.tag === 'button' && element.textContent === label);
-  await workbench.commands.executeCommand('rocketbrain.desktop.searchEverywhereDialog'); await flush();
-  const input = find(element => element.attributes.get('aria-label') === 'Search Everywhere query');
-  input.value = 'old'; input.listeners.get('input')(); button('Files').click(); await flush();
+  const w = searchWindowParts(workbench);
+  await workbench.commands.executeCommand('rocketbrain.desktop.searchEverywhereDialog', { tab: 'files' }); await w.wait();
+  w.type('old'); await w.wait();
   assert.equal(typeof releaseOld, 'function');
-  input.value = 'new'; input.listeners.get('input')(); button('Files').click(); await flush();
-  releaseOld(); await flush();
-  assert.ok(find(element => element.className === 'rb-search-result-name' && element.textContent === 'New.java'));
-  assert.equal(find(element => element.className === 'rb-search-result-name' && element.textContent === 'Old.java'), undefined);
-  dialog().listeners.get('keydown')({ key: 'Escape', preventDefault() {}, stopPropagation() {} });
-  await flush();
-  assert.equal(dialog(), undefined);
+  w.type('new'); await w.wait();
+  releaseOld(); await w.wait();
+  assert.deepEqual(w.rowTexts(), ['New.java src']);
+  w.key('Escape'); await w.wait();
+  assert.equal(w.box(), undefined);
   assert.equal(closed.length, 1);
+  await workbench.commands.executeCommand('rocketbrain.desktop.searchEverywhereDialog'); await w.wait();
+  assert.ok(w.box());
+  // A press outside the window closes it, as a popup of the originals.
+  workbench.documentListeners.get('pointerdown')({ target: workbench.root });
+  assert.equal(w.box(), undefined);
+  assert.equal(closed.length, 2);
 });
 
 test('Plugins stage compatible extension changes, install VSIX and expose repository and restart state', async () => {

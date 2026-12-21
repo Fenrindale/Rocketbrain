@@ -281,6 +281,13 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
     },
   };
   const root = document.createElement('main');
+  // Every listener of the root runs, as several modules listen there (the bell of the status bar and the Database Explorer both take clicks).
+  const rootHandlers = new Map();
+  root.addEventListener = (name, fn) => { const list = rootHandlers.get(name) ?? []; list.push(fn); rootHandlers.set(name, list);
+    root.listeners.set(name, (...args) => { let result; for (const handler of [...list]) result = handler(...args); return result; }); };
+  root.removeEventListener = (name, fn) => { const list = (rootHandlers.get(name) ?? []).filter(handler => fn !== undefined && handler !== fn);
+    if (list.length) { rootHandlers.set(name, list); root.listeners.set(name, (...args) => { let result; for (const handler of [...list]) result = handler(...args); return result; }); }
+    else { rootHandlers.delete(name); root.listeners.delete(name); } };
   const parts = new Map(['titlebar', 'editor', 'statusbar', 'activitybar'].map(name => ['workbench.parts.' + name, document.createElement('div')]));
   parts.get('workbench.parts.editor').className = 'monaco-editor';
   for (const [name, location] of [['sidebar', 0], ['panel', 1], ['auxiliarybar', 2]]) {

@@ -167,7 +167,7 @@ function registerNavigation(vscode, context, { databaseSearch, hasLiveDatabase =
     return session;
   }
 
-  async function openItem(item) {
+  async function openItem(item, side = false) {
     if (item.type === 'plugins') {
       await vscode.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'plugins' });
       return { page: 'plugins' };
@@ -194,7 +194,9 @@ function registerNavigation(vscode, context, { databaseSearch, hasLiveDatabase =
     if (item.type === 'database') return databaseSearch.open(item.report, item.index);
     await vscode.window.showTextDocument(item.uri, {
       preview: false,
-      ...(item.range ? { selection: item.range } : {})
+      ...(item.range ? { selection: item.range } : {}),
+      // Open In Right Split of Search Everywhere.
+      ...(side ? { viewColumn: vscode.ViewColumn?.Beside ?? -2 } : {})
     });
     return { uri: item.uri.toString() };
   }
@@ -358,10 +360,9 @@ function registerNavigation(vscode, context, { databaseSearch, hasLiveDatabase =
     const term = query.trim();
     try {
       let items;
-      if ((tab === 'all' || tab === 'actions') && /^\/plugins(?:\s|$)/i.test(term)) {
-        items = [{ type: 'plugins', label: 'Plugins', description: 'Settings · installed and compatible extensions' }];
-      } else if ((tab === 'all' || tab === 'actions') && term.startsWith('/')) {
-        items = rankItems(settingsIndex(vscode.extensions.all), term.slice(1).trim()).slice(0, MAX_RESULTS);
+      // The commands that start with / are listed by the window itself (rocketbrainSearchEverywhere.ts).
+      if ((tab === 'all' || tab === 'actions') && term.startsWith('/')) {
+        items = [];
       } else if (!term && (tab === 'all' || tab === 'files')) {
         items = (await enqueueHistory(pruneHistory)).map(fileItem);
       } else {
@@ -387,7 +388,7 @@ function registerNavigation(vscode, context, { databaseSearch, hasLiveDatabase =
         const id = `${revision}:${index}`;
         session.results.set(id, item);
         return { id, type: item.type, label: item.label, description: item.description || '',
-          preview: item.preview || '', external: Boolean(item.external) };
+          preview: item.preview || '', external: Boolean(item.external), ...rowParts(item) };
       });
       const liveScope = tab === 'database' && vscode.workspace.isTrusted && hasLiveDatabase()
         ? databaseSearch?.currentScope?.() : null;
@@ -401,11 +402,31 @@ function registerNavigation(vscode, context, { databaseSearch, hasLiveDatabase =
     }
   }
 
+  // What one line of Search Everywhere shows besides the name: the folder of a file, the class of a member, the line of a text
+  // match, the kind and schema of a database object, and the project folder the file is in.
+  function rowParts(item) {
+    const parts = {};
+    if (item.uri && item.type !== 'database') {
+      const folder = vscode.workspace.getWorkspaceFolder?.(item.uri);
+      if (folder?.name) parts.module = folder.name;
+      const relative = vscode.workspace.asRelativePath(item.uri, false).replace(/\\/g, '/');
+      parts.folder = relative.includes('/') ? relative.split('/').slice(0, -1).join('/') : '';
+    }
+    if (item.type === 'symbol') {
+      parts.kind = symbolFamily(item.symbolKind);
+      const container = /^Symbol · (.+) · [^·]+$/u.exec(item.description || '')?.[1];
+      if (container) parts.container = container;
+    }
+    if (item.type === 'text' && item.range) parts.line = item.range.start.line + 1;
+    if (item.type === 'database') { parts.kind = item.objectKind; if (item.objectSchema) parts.container = item.objectSchema; }
+    return parts;
+  }
+
   async function openPopupResult(request) {
     const session = popupSessions.get(request?.sessionId);
     const item = session?.results.get(request?.id);
     if (!item || !request?.id?.startsWith(`${session.revision}:`)) throw Error('This result changed. Search again.');
-    return openItem(item);
+    return openItem(item, request?.side === true);
   }
 
   function showSearch(title, hint, fixedMode) {

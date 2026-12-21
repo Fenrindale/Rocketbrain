@@ -400,21 +400,21 @@ test('older symbol searches cannot overwrite a newer popup revision or reopen th
   navigation.dispose();
 });
 
-test('slash settings and Plugins results keep their destination when selected', async () => {
-  const f = fixture(), destinations = [];
-  f.handlers.set('workbench.action.openSettings', query => destinations.push(['setting', query]));
-  f.handlers.set('rocketbrain.desktop.settingsDialog', options => destinations.push(['dialog', options]));
+test('a query that starts with / is left to the window, and a file row says its folder and project folder', async () => {
+  const f = fixture();
   const navigation = registerNavigation(f.vscode, f.context, { desktop: true });
   const collect = f.handlers.get('rocketbrain.searchEverywhere.collect');
   const open = f.handlers.get('rocketbrain.searchEverywhere.openResult');
-  const settings = await collect({ sessionId: 'popup:4', revision: 0, query: '/editor.fontSize', tab: 'all', scope: 'project' });
-  assert.equal(settings.items[0].label, 'editor.fontSize');
-  await open({ sessionId: 'popup:4', id: settings.items[0].id });
-  assert.deepEqual(destinations[0], ['setting', '@id:editor.fontSize']);
-  const plugins = await collect({ sessionId: 'popup:4', revision: 1, query: '/plugins', tab: 'all', scope: 'project' });
-  assert.equal(plugins.items[0].type, 'plugins');
-  await open({ sessionId: 'popup:4', id: plugins.items[0].id });
-  assert.deepEqual(destinations[1], ['dialog', { page: 'plugins' }]);
+  // The commands of the originals are listed by the window itself; Code OSS settings are not results.
+  for (const [revision, query] of ['/editor.fontSize', '/plugins', '/'].entries())
+    assert.deepEqual((await collect({ sessionId: 'popup:4', revision, query, tab: 'all', scope: 'project' })).items, []);
+  const files = await collect({ sessionId: 'popup:4', revision: 3, query: 'Main', tab: 'files', scope: 'project' });
+  assert.equal(files.items[0].folder, 'src');
+  assert.equal(files.items[0].module, 'Work');
+  // Open In Right Split opens the file beside the editor.
+  await open({ sessionId: 'popup:4', id: files.items[0].id, side: true });
+  assert.equal(f.opened.at(-1)[0], f.source);
+  assert.equal(f.opened.at(-1)[1].viewColumn, -2);
   navigation.dispose();
 });
 

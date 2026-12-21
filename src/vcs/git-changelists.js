@@ -68,10 +68,12 @@ function named(state, name, own) {
   return text;
 }
 const commented = text => String(text ?? '').slice(0, COMMENT_LIMIT);
-function add(state, { name, comment, active }) {
+// made: the id the window gave a new list it already shows (rocketbrainGitBranches.ts showMoved).
+const madeId = (state, made) => typeof made === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(made) && !state.lists.some(list => list.id === made) ? made : randomUUID();
+function add(state, { name, comment, active, made }) {
   if (state.lists.length >= LIST_LIMIT) throw Error('The project has too many changelists.');
   if (state.lists.length === 1) state.rest = state.lists[0].id;
-  const list = { id: randomUUID(), name: named(state, name), comment: commented(comment), paths: [] };
+  const list = { id: madeId(state, made), name: named(state, name), comment: commented(comment), paths: [] };
   state.lists.push(list); if (active === true) state.active = list.id;
   return list;
 }
@@ -112,9 +114,9 @@ const remove = (git, root, { id, to }) => change(git, root, state => {
   return { id: target.id };
 });
 // The changes go to a list, or to a new one when the name is new; with active it becomes the active one.
-const move = (git, root, { paths, id, name, comment, active }) => change(git, root, state => {
+const move = (git, root, { paths, id, name, comment, active, made }) => change(git, root, state => {
   if (!Array.isArray(paths)) throw Error('Select the changes to move.');
-  const given = id !== undefined ? listOf(state, id) : state.lists.find(list => same(list.name, String(name ?? ''))), target = given ?? add(state, { name, comment });
+  const given = id !== undefined ? listOf(state, id) : state.lists.find(list => same(list.name, String(name ?? ''))), target = given ?? add(state, { name, comment, made });
   if (given && comment !== undefined) given.comment = commented(comment);
   const wanted = new Set(paths.filter(item => typeof item === 'string' && item));
   for (const list of state.lists) if (list !== target) list.paths = list.paths.filter(item => !wanted.has(item));

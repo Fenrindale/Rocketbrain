@@ -44,7 +44,7 @@ let modelCount = 0;
 // The diff editor with the two contents. The right side is the document itself when it is the file as it is now.
 function createHistoryDiff(accessor: ServicesAccessor, container: HTMLElement, changed: () => void): HistoryDiff {
 	const instantiation = accessor.get(IInstantiationService), models = accessor.get(IModelService), languages = accessor.get(ILanguageService), texts = accessor.get(ITextModelService);
-	const services = instantiation.createChild(new ServiceCollection([IEditorProgressService, quietProgress])), editor = services.createInstance(DiffEditorWidget, container, { automaticLayout: true, originalEditable: false, readOnly: true, minimap: { enabled: false }, scrollBeyondLastLine: false, useInlineViewWhenSpaceIsLimited: false, renderMarginRevertIcon: false, renderGutterMenu: false, renderOverviewRuler: true, fixedOverflowWidgets: true, enableSplitViewResizing: true }, {});
+	const services = instantiation.createChild(new ServiceCollection([IEditorProgressService, quietProgress])), editor = services.createInstance(DiffEditorWidget, container, { automaticLayout: true, originalEditable: false, readOnly: true, minimap: { enabled: false }, scrollBeyondLastLine: false, useInlineViewWhenSpaceIsLimited: false, renderMarginRevertIcon: false, renderGutterMenu: false, renderOverviewRuler: false, fixedOverflowWidgets: true, enableSplitViewResizing: true }, {});
 	const lifetime = new DisposableStore(); let shown = new DisposableStore(), turn = 0, numbers = true, lone = false, starts: [number, number] = [0, 0];
 	lifetime.add(editor.onDidUpdateDiff(changed));
 	const text = (side: HistorySide, store: DisposableStore): ITextModel => {

@@ -50,7 +50,7 @@ async function open(t, { mode = 'java', log = false } = {}) {
 }
 
 test('changes stand in changelists that are made, filled, changed and deleted', options, async t => {
-  const { page, until, row, choose, dialog, ok, lists, entry, menu, message, write } = await open(t);
+  const { page, until, rows, row, choose, dialog, ok, lists, entry, menu, message, write } = await open(t);
   // New Changelist: a name that is free, and OK while it is.
   await choose('Lamp.java', 'New Changelist…');
   assert.deepEqual(await dialog(), { title: 'New Changelist', name: 'New changelist', comment: '', active: [false, false], ok: true, badge: false, help: true });
@@ -67,6 +67,8 @@ test('changes stand in changelists that are made, filled, changed and deleted', 
   await page.keyboard.press('ArrowDown'); assert.deepEqual(await menu(), ['Lamps']);
   await entry('Lamps').click(); assert.deepEqual([(await dialog()).name, (await dialog()).badge, (await dialog()).comment], ['Lamps', false, 'Brighter lamps']);
   await ok();
+  // The tree shows the move when the window closes, before the changes are read again (0.458.0 installed: 1.2 s later).
+  assert.deepEqual(await rows(), ['[ ]*Changes 1 file', '[ ]Room.java src', '[ ]Lamps 1 file', '[ ]Unversioned Files 1 file']);
   await until(['[ ]*Changes 1 file', '[ ]Room.java src', '[ ]Lamps 1 file', '[ ]Unversioned Files 1 file']);
   assert.deepEqual(await lists(), ['*Changes: src/Room.java', 'Lamps (Brighter lamps): src/Lamp.java']);
   // Ctrl+Space makes a list the active one; it goes first, and the next change belongs to it.
