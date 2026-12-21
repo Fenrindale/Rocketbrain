@@ -33,4 +33,11 @@
 
 ## 설치본 결과
 
-설치본 확인 전.
+DataGrip 모드에서 SQLite 표의 데이터 편집기를 열고, 칸 하나와 열 하나를 골라 Ctrl+Q를 눌렀다.
+
+- DataGrip 모드(qa-0403/dg): local.sqlite의 lamp 표를 두 번 눌러 데이터 편집기를 열었다.
+- room 열의 hall 칸에서 Ctrl+Q를 누르자, 그 칸 바로 아래 열 왼쪽에 Transposed mode 링크와 값 hall이 뜬 창이 나왔다.
+- Transposed mode를 누르자 Column과 Value (1) 머리글 아래 id 1, room hall 두 줄이 나오고 링크가 Regular mode로 바뀌었다. Regular mode로 돌아온 뒤 Ctrl+Q를 한 번 더 누르자 창이 닫히고 Documentation 도구 창이 열렸다. 도구 창에는 전처럼 결과 이름, 행 번호, 열 이름, 값이 글로 나왔다. 0.448.0에서 원본처럼 바꾼다.
+- hall 칸에서 Ctrl+Space로 room 열을 고르고 Ctrl+Q를 누르자, attic 칸 바로 아래에 room 머리글과 hall, attic 두 줄의 표가 떴다. 표 아래의 "2 rows" 단추와 겹치는 곳에서는 값 창이 위에 그려졌다.
+- 도구 창은 아래 패널에 아주 낮게 열려서, 경계를 끌어 올린 뒤 내용을 읽었다. 원본은 Documentation 도구 창을 오른쪽에 연다.
+- 주 메뉴의 켜진 행은 Java 425개(꺼짐 102), Database 256개(꺼짐 64)다. 두 모드를 합친 켜진 행은 677개로, 원본 메뉴 행 841개의 80.5%다.
