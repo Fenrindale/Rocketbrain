@@ -67,4 +67,16 @@ DataGrip 2026.3(grid-observe)에서 2026-12-22에 보았다. 콘솔에 시험용
 
 ## 설치본 결과
 
-설치본 확인 전.
+0.458.0 설치본을 받아 설치하고 눌러 봤다(2026-12-22).
+
+- Database 모드에서 데이터 소스(local.sqlite)를 붙인 SQL 파일의 표 이름에 캐럿을 두고 Alt+F7을 눌렀다. 아래 Find 창에 `main.lamp in Project Files` 탭이 열리고 `Table` 아래 `lamp main [local.sqlite]`, `Value read 2 results`, `Value write 2 results`가 나왔다. 첫 사용처 묶음만 열려 그 줄이 골라졌고 오른쪽 미리보기에 파일이 나왔다.
+- 데이터 소스가 없는 같은 파일에서는 캐럿 위에 빨간 글 "Cannot search for usages from this location."이 떴다. 원본의 cte.sql(데이터 소스 없음)과 같다.
+- Ctrl+Alt+F7: 캐럿 아래에 `Table lamp main [local.sqlite]`, `4 usages`, 도구 막대와 Project Files, 읽기·쓰기 화살표가 붙은 네 줄, 지금 줄의 `Current` 표시, 아래쪽 폴더 경로가 나왔다.
+- Ctrl+Alt+Shift+F7: `Table lamp`, Text occurrences, Skip results tab with one usage, Scope, Open results in new tab, Find, Cancel이 있는 창이 떴다. Escape로 닫았다.
+- Database Explorer의 lamp 행에서 Alt+F7: Find 탭을 닫은 뒤 눌러 같은 결과가 다시 열렸다.
+- 상태 표시줄의 종: 누르면 오른쪽에 Notifications 창이 열리고 종이 눌린 모양이 된다. 다시 누르면 창이 닫히고 모양이 돌아온다.
+- Commit 창: 처음 열 때 1초 뒤에 이미 파일이 보였다(0.457.0은 약 1초 동안 비어 있었다). 체크 상자는 2.5초 뒤에 채워졌다.
+- 다른 점: 파일을 다른 목록으로 옮기고 OK를 누른 뒤 트리가 바뀌기까지 1.24초 걸렸다(0.457.0은 2~5초). 원본은 바로 바뀐다.
+- 다른 점: Local History 창의 오른쪽 비교 편집기 옆에 회색 띠(약 30 px)가 있다. Code OSS 비교 편집기의 개요 눈금자이며 원본에는 없다.
+- 다른 점: 처음 연 Find 창이 탭 줄과 한 줄만 보일 만큼 낮게 열렸다. 이 프로필이 앞서 기억한 높이인지 확인하지 못했다.
+- 주 메뉴의 켜진 행은 Java 425개(꺼짐 102), Database 256개(꺼짐 61)다. 두 모드를 합친 켜진 행은 677개로, 원본 메뉴 행 841개의 80.5%다.
