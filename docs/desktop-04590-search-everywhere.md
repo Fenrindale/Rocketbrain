@@ -76,4 +76,14 @@ IntelliJ IDEA 2026.3(ps-observe)과 DataGrip 2026.3(grid-observe)에서 2026-12-
 
 ## 설치본 결과
 
-설치본 확인 전.
+0.459.0 설치본을 받아 설치하고 눌러 봤다(2026-12-22).
+
+- Shift 두 번: 700x600 창이 편집기 위 가운데에 열렸다. 탭 줄은 Database 모드에서 All, Database, Files, Code, Actions, Text, Java 모드에서 All, Classes, Files, Symbols, Actions, Text였다. 입력란 오른쪽에 "Type / to see commands"가 있고, 아래쪽에 고른 줄의 경로와 Open In Right Split이 있다.
+- `/`: 명령 줄(/appearance, /db, /db.tables, /debug, /editor, /plugins 등)이 나오고 동작이 없는 명령은 흐리다. `/sys`에서 `/system` 줄을 고르고 Enter를 누르면 그 아래 System 설정 줄과 스위치가 나왔다. 동작이 없는 설정은 흐리다.
+- `/editor show whitespaces`: Show whitespaces 줄에서 Enter를 누르면 스위치가 켜지고 편집기 설정이 바뀌었다. 다시 Enter로 끄고 처음 값으로 돌렸다.
+- Actions 탭에서 `commit`: Commit Alt+0, Commit... Ctrl+K, Skip Commit 등이 메뉴 경로와 함께 나왔고 아래쪽에 Assign Shortcut Alt+Enter가 흐리게 있다. Text 탭은 Project Files, All file types, Cc, W, .* 를 보였다. Escape로 닫혔다.
+- Java 모드 Ctrl+N: Classes 탭이 열렸다. Java 서버가 준비된 뒤 `Calc`에 Calc of demo, CalcTest of demo가 나왔다.
+- Local History 창: 비교 편집기 오른쪽의 회색 띠가 없어졌다.
+- Commit 창: side.sql을 새 목록 Probe459로 옮기고 OK를 누르자 0.15초 안에 트리가 `Probe459 1 file`로 바뀌었다. 되돌린 이동도 바로 보였다. 목록은 지웠다.
+- 다른 점: Ctrl+N을 Java 서버가 준비되기 전에 누르면 Classes 탭이 비어 있다. 글을 다시 치면 나온다.
+- 주 메뉴의 켜진 행은 Java 425개(꺼짐 102), Database 256개(꺼짐 61)다. 두 모드를 합친 켜진 행은 677개로, 원본 메뉴 행 841개의 80.5%다.
