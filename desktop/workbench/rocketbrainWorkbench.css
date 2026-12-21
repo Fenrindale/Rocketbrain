@@ -9206,6 +9206,18 @@
 .monaco-workbench.rb-workbench .rb-gitd-error { flex: none; margin-top: 8px; color: var(--vscode-errorForeground); line-height: 17px; overflow-wrap: anywhere; }
 .monaco-workbench.rb-workbench .rb-gitd-text { margin: 0; line-height: 18px; white-space: pre-line; overflow-wrap: anywhere; }
 .monaco-workbench.rb-workbench .rb-gitd-reset { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* New Changelist, Edit Changelist and Move to Another Changelist (docs/desktop-04570-commit-changelists.md). */
+.monaco-workbench.rb-workbench .rb-gitd-list-name { position: relative; flex: 1 1 0; min-width: 0; display: flex; align-items: center; }
+.monaco-workbench.rb-workbench .rb-gitd-list-name > .rb-dialog-input { width: 100%; }
+.monaco-workbench.rb-workbench .rb-gitd-list-name:has(> .codicon-chevron-down) > .rb-dialog-input { padding-right: 74px; }
+.monaco-workbench.rb-workbench .rb-gitd-list-name > .rb-gitw-tool { position: absolute; right: 2px; width: 24px; height: 24px; }
+.monaco-workbench.rb-workbench .rb-gitd-list-name > .rb-gitd-list-new { position: absolute; right: 30px; padding: 0 6px; border-radius: 8px; font-size: 11px; line-height: 16px; color: var(--vscode-gitDecoration-addedResourceForeground); background: color-mix(in srgb, currentColor 18%, transparent); }
+.monaco-workbench.rb-workbench .rb-gitd-list-name > .rb-gitd-list-new[hidden] { display: none; }
+.monaco-workbench.rb-workbench .rb-gitd-list-name > .rb-gitd-list-taken { border-color: var(--vscode-inputValidation-errorBorder); }
+.monaco-workbench.rb-workbench .rb-gitd-list { display: flex; flex-direction: column; gap: 8px; }
+.monaco-workbench.rb-workbench .rb-gitd-list > .rb-gitd-field:nth-child(2) { flex: 1 1 0; align-items: flex-start; min-height: 0; }
+.monaco-workbench.rb-workbench textarea.rb-gitd-list-comment:not(.rb-gitd-unshelve-comment) { flex: 1 1 0; align-self: stretch; box-sizing: border-box; min-width: 0; resize: none; padding: 5px 8px; font: inherit; color: var(--vscode-input-foreground); background: var(--vscode-input-background); border: 1px solid var(--vscode-input-border, var(--vscode-panel-border)); border-radius: 4px; outline: none; }
+.monaco-workbench.rb-workbench textarea.rb-gitd-list-comment:focus { border-color: var(--vscode-focusBorder); }
 .monaco-workbench.rb-workbench .rb-gitd-message { position: relative; padding: 18px 18px 14px 66px; }
 .monaco-workbench.rb-workbench .rb-gitd-message > .rb-gitd-mark { position: absolute; left: 18px; top: 18px; }
 .monaco-workbench.rb-workbench .rb-gitd-message > .rb-dialog-title { height: auto; margin: 0 24px 8px 0; line-height: 20px; font-weight: 600; white-space: normal; }
@@ -9288,7 +9300,7 @@ body > iframe.rb-print-frame { position: fixed; left: 0; top: 0; width: 1px; hei
 .monaco-workbench.rb-workbench .rb-gitc-page > .rb-gitc-tools { flex: none; height: 34px; padding: 0 6px; gap: 1px; }
 .monaco-workbench.rb-workbench .rb-gitc-page > .rb-gitc-tree { flex: 1 1 0; min-height: 60px; display: flex; }
 .monaco-workbench.rb-workbench .rb-gitc-tree > .rb-gitw-tree { padding: 0 6px; }
-.monaco-workbench.rb-workbench .rb-gitc-group > .rb-gitw-text { font-weight: 600; }
+.monaco-workbench.rb-workbench .rb-gitc-active > .rb-gitw-text { font-weight: 600; }
 /* Merge Conflicts below Changes while a merge runs, with Resolve after it (docs/desktop-03830-git-merge-state.md). */
 .monaco-workbench.rb-workbench .rb-gitc-conflicts > .rb-gitw-text { font-weight: 600; }
 .monaco-workbench.rb-workbench .rb-gitw-row > .rb-gitw-link { margin-left: 8px; flex: 0 0 auto; }
@@ -9318,7 +9330,7 @@ body > iframe.rb-print-frame { position: fixed; left: 0; top: 0; width: 1px; hei
 .monaco-workbench.rb-workbench .rb-gitd-shelve-tree { flex: 1 1 0; display: flex; flex-direction: column; min-height: 110px; border: 1px solid var(--vscode-panel-border, var(--rb-border)); }
 .monaco-workbench.rb-workbench .rb-gitd-shelve-tree > .rb-gitw-tree { flex: 1 1 0; min-height: 0; overflow: auto; }
 .monaco-workbench.rb-workbench .rb-gitd-shelve-list-label { flex: none; margin: 0 6px 0 10px; color: var(--vscode-descriptionForeground); }
-.monaco-workbench.rb-workbench .rb-gitd-shelve-list { flex: none; height: 24px; margin-right: 4px; }
+.monaco-workbench.rb-workbench .rb-gitd-shelve-tree .rb-gitd-shelve-list { flex: none; width: auto; min-width: 120px; max-width: 280px; min-height: 24px; height: 24px; margin-right: 4px; padding-block: 0; }
 .monaco-workbench.rb-workbench .rb-gitd-shelve-count { flex: none; color: var(--vscode-textLink-foreground); }
 .monaco-workbench.rb-workbench .rb-gitd-shelve-title { flex: none; display: flex; align-items: center; gap: 8px; }
 .monaco-workbench.rb-workbench :is(.rb-gitd-shelve-message, .rb-gitd-unshelve-comment) { flex: none; box-sizing: border-box; height: 72px; resize: none; padding: 6px 8px; font-family: var(--monaco-monospace-font, monospace); font-size: 13px; color: var(--vscode-input-foreground); background: var(--vscode-input-background); border: 1px solid var(--vscode-input-border, var(--rb-border)); border-radius: 4px; outline: none; }

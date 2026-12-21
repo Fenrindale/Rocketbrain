@@ -559,7 +559,7 @@ test('the Commit tool window commits the checked files, says what is missing, an
   // Without stashes the window has its name only, as IntelliJ IDEA 2026.3 shows it.
   assert.deepEqual([await texts('.rb-gitw-tabs [role=tab]'), await page.$eval('.rb-tool-header-options', node => node.parentElement.classList.contains('rb-gitc-title'))], [[], false]);
   assert.deepEqual(await page.$$eval('.rb-gitc-tools button', list => list.map(button => button.getAttribute('aria-label') + (button.disabled ? ' (off)' : ''))),
-    ['Refresh', 'Rollback…', 'Show Diff', 'Shelve Silently (off)', 'View Options', 'Select Opened File in Changes View (off)', 'Expand All', 'Collapse All']);
+    ['Refresh', 'Rollback…', 'Show Diff', 'Shelve Silently (off)', 'View Options', 'Select Opened File in Changes View', 'Expand All', 'Collapse All']);
   assert.deepEqual([await rows(), await details()], [['Changes', 'App.java', 'index.html', 'Unversioned Files'], ['2 files', 'src', 'web', '2 files']]);
   assert.deepEqual([await checked(), await page.$eval('.rb-gitc-count', node => node.textContent), await texts('.rb-gitc-page .rb-gitc-buttons .rb-dialog-button')],
     [[], '', ['Commit', 'Commit and Push…']]);
@@ -805,7 +805,7 @@ test('Shelve Changes… puts changes on a shelf of the Commit tool window, and U
   assert.deepEqual([await texts('.rb-gitd .rb-dialog-title'), await texts('.rb-gitd-unshelve .rb-gitw-text'), (await texts('.rb-gitd-unshelve .rb-gitw-detail')).at(-1),
     await page.$eval('.rb-gitd-unshelve input.rb-dialog-input, .rb-gitd-unshelve input[type=text]', node => [node.value, node.disabled]), await page.$eval('.rb-gitd-unshelve-comment', node => node.value),
     await page.$eval('.rb-gitd-unshelve-remove input', node => node.checked), await primary()],
-  [['Unshelve Changes'], ['work', 'src', 'App.java'], 'Modified', ['Changes', true], 'Later work', false, ['Unshelve Changes', false]]);
+  [['Unshelve Changes'], ['work', 'src', 'App.java'], 'Modified', ['Changes', false], 'Later work', false, ['Unshelve Changes', false]]);
   // With the files taken off the shelf, a shelf without files goes to Recently Deleted; the box is kept in the settings.
   await page.click('.rb-gitd-unshelve-remove input'); await page.click('.rb-gitd .rb-dialog-primary');
   await page.waitForFunction(() => [...document.querySelectorAll('.rb-gitc-shelf .rb-gitw-text')].map(node => node.textContent).join() === 'Recently Deleted,Later work,App.java');

@@ -12,6 +12,7 @@ const { createActions } = require('./git-log-actions');
 const selection = require('./git-selection-history');
 const shelf = require('./git-shelf');
 const patches = require('./git-patch');
+const changelists = require('./git-changelists');
 
 const REQUEST = 'rocketbrain.gitWindow.request', CHANGED = 'rocketbrain.desktop.gitWindowChanged', VIEW = 'rocketbrain.gitLog';
 const NONE = 'rocketbrain-no-revision', SHELF = 'rocketbrain-shelf', PATCHED = 'rocketbrain-patched';
@@ -64,6 +65,9 @@ function registerGitWindow(context, vscode, { getMode = () => 'intellij', getMap
     if (!inside || inside.startsWith('..') || path.isAbsolute(inside)) throw Error('Select a file of this repository.');
     return target;
   };
+  const runner = root => (args, options) => actions.git(root, args, options);
+  // The files that came back go to the changelist of the window that asked for them.
+  const listed = async (root, paths, list) => { if (list && paths.length) await changelists.move(runner(root), root, { ...list, paths }); };
   async function revisionUri(root, file, id) {
     if (!id) return vscode.Uri.from({ scheme: NONE, path: '/' + file });
     const git = await api();
@@ -206,7 +210,7 @@ function registerGitWindow(context, vscode, { getMode = () => 'intellij', getMap
     // The Commit tool window: the changes against HEAD, the files Git does not know, and the last commit for Amend.
     // Show Ignored Files adds what Git ignores; a folder that is ignored as a whole stands for its files and ends with /.
     async changes({ key, ignored }) {
-      const repo = await repository(key), head = (await actions.git(repo.root, ['rev-parse', '-q', '--verify', 'HEAD^{commit}'], { allow: [1, 128], quiet: true })).out.trim();
+      const repo = await repository(key), at = changelists.began(repo.root), head = (await actions.git(repo.root, ['rev-parse', '-q', '--verify', 'HEAD^{commit}'], { allow: [1, 128], quiet: true })).out.trim();
       const files = head ? data.parseFiles(await data.git(repo.root, ['diff', '--name-status', '-z', '--find-renames', '--no-ext-diff', head, '--']))
         : (await data.git(repo.root, ['ls-files', '-z', '--cached'])).split('\0').filter(Boolean).map(file => ({ status: 'A', path: file }));
       const unversioned = (await data.git(repo.root, ['ls-files', '-z', '--others', '--exclude-standard'])).split('\0').filter(Boolean).slice(0, UNVERSIONED_LIMIT);
@@ -218,7 +222,17 @@ function registerGitWindow(context, vscode, { getMode = () => 'intellij', getMap
       const listed = ignored === true ? (await data.git(repo.root, ['ls-files', '-z', '--others', '--ignored', '--exclude-standard', '--directory'])).split('\0').filter(Boolean) : undefined;
       const skipped = listed?.filter(path => !listed.some(folder => folder.endsWith('/') && path !== folder && path.startsWith(folder))).slice(0, UNVERSIONED_LIMIT);
       const merge = await actions.mergeState(repo.root).catch(() => ({ conflicts: [], message: null }));
-      return { files, unversioned, ...skipped ? { ignored: skipped } : {}, last: last ? { author: last[0], message: last.slice(1).join('\0').replace(/\s+$/, '') } : null, limits, conflicts: merge.conflicts, merge: merge.message };
+      const lists = await changelists.read(runner(repo.root), repo.root, files, at);
+      return { files, lists, unversioned, ...skipped ? { ignored: skipped } : {}, last: last ? { author: last[0], message: last.slice(1).join('\0').replace(/\s+$/, '') } : null, limits, conflicts: merge.conflicts, merge: merge.message };
+    },
+    // The changelists of the Commit tool window (docs/desktop-04570-commit-changelists.md). Files Git does not know are added before they go to
+    // a list. A comment kept while the message is typed asks for no new reading of the changes.
+    async changelist({ key, how, add = [], quiet = false, ...request }) {
+      const repo = await repository(key);
+      if (!['create', 'edit', 'activate', 'remove', 'move'].includes(how)) throw Error('Rocketbrain does not know this change of the changelists.');
+      if (how === 'move') for (const file of [...Array.isArray(request.paths) ? request.paths : [], ...add]) absolute(repo.root, file);
+      try { if (how === 'move' && add.length) await actions.add(repo.root, { paths: add }); return await changelists[how](runner(repo.root), repo.root, request); }
+      finally { if (quiet !== true) notify('changes', { key }); }
     },
     // The Stash tab of the Commit tool window, newest first. A stash made with a message says "On <branch>: <message>"; one
     // without a branch in it gets a branch that points at the commit it was made on.
@@ -251,9 +265,15 @@ function registerGitWindow(context, vscode, { getMode = () => 'intellij', getMap
       try { return await shelf.shelve((args, options) => actions.git(repo.root, args, options), repo.root, { files: files.map(({ status, path: file, previous }) => ({ status, path: file, ...previous ? { previous } : {} })), message }); }
       finally { notify('changes', { key }); notify('repository', { key }); }
     },
-    async unshelve({ key, id, paths, remove }) {
+    // list: the changelist the files go to, by its name, which may be a new one.
+    async unshelve({ key, id, paths, remove, list }) {
       const repo = await repository(key);
-      try { return await shelf.unshelve((args, options) => actions.git(repo.root, args, options), repo.root, { id, paths, remove: remove === true }); }
+      try {
+        const { files } = list ? (await shelf.list(runner(repo.root), repo.root)).find(item => item.id === id) ?? { files: [] } : { files: [] };
+        const done = await shelf.unshelve(runner(repo.root), repo.root, { id, paths, remove: remove === true });
+        await listed(repo.root, files.filter(file => !Array.isArray(paths) || paths.includes(file.path)).map(file => file.path), list);
+        return done;
+      }
       finally { notify('changes', { key }); notify('repository', { key }); }
     },
     // Show Diff: the file of the commit the shelf was made on beside the file kept on the shelf. Compare with Local: the kept file
@@ -285,9 +305,14 @@ function registerGitWindow(context, vscode, { getMode = () => 'intellij', getMap
     },
     // Apply Patch: the files of a patch file, then those chosen put on the working tree, or on a new shelf (Import to Shelf).
     async readPatch({ key, file }) { await repository(key); return patches.readPatch(file); },
-    async applyPatch({ key, file, paths }) {
+    async applyPatch({ key, file, paths, list }) {
       const repo = await repository(key);
-      try { return await patches.applyPatch((args, options) => actions.git(repo.root, args, options), { file, paths: Array.isArray(paths) ? paths : undefined }); }
+      try {
+        const { files } = list ? await patches.readPatch(file) : { files: [] };
+        const done = await patches.applyPatch(runner(repo.root), { file, paths: Array.isArray(paths) ? paths : undefined });
+        await listed(repo.root, files.filter(item => !Array.isArray(paths) || paths.includes(item.path)).map(item => item.path), list);
+        return done;
+      }
       finally { notify('changes', { key }); notify('repository', { key }); }
     },
     async patchShelf({ key, file, paths, message }) {

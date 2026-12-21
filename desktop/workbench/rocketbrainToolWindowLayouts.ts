@@ -147,7 +147,8 @@ function documentationMenus(prefix: string): RecordedMenus {
 }
 // Find, Build and TODO, the same in both (docs/desktop-04560-tool-window-menus.md). The windows answer the names that start with their
 // prefix: any, many, pinned and loose tell of their tabs, the other names are their choices. A row that starts with > stands further in.
-export const findTabPrefix = 'rocketbrain.desktop.findTab.', buildTabPrefix = 'rocketbrain.desktop.buildTab.';
+export const findTabPrefix = 'rocketbrain.desktop.findTab.';
+export const buildTabPrefix = 'rocketbrain.desktop.buildTab.';
 const closableTabRows: ToolWindowMenuRow[] = ['Close Tab', 'Close All Tabs', 'Close Other Tabs', '-', 'Pin Tab', 'Unpin Tab', '-', 'Select Next Tab', 'Select Previous Tab', 'Show List of Tabs', '-'];
 function closableTabKeys(prefix: string, choices: Record<string, string> = {}): MenuRowKeys {
 	const named = (rows: Record<string, string>) => Object.fromEntries(Object.entries(rows).map(([title, name]) => [title, prefix + name]));

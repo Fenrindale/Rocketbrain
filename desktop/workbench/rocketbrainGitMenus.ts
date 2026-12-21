@@ -1,5 +1,7 @@
-import { confirmGitRemove, gitShortId, showGitAsk, showGitChangelist, showGitConfirm, showGitDefineRemote, showGitMessage, showGitNewBranch, showGitPatch,
+import { confirmGitRemove, gitShortId, showGitAsk, showGitConfirm, showGitDefineRemote, showGitMessage, showGitNewBranch, showGitPatch,
 	showGitPush, showGitRebase, showGitRemotes, showGitRenameBranch, showGitReset, showGitRebaseRun, showGitResetHead, showGitRollback, showGitRun, showGitStash, showGitUpdate, showGitWorktree } from './rocketbrainGitDialogs.js';
+import { gitListKey, gitListsOf, showGitChangelist } from './rocketbrainGitChangelists.js';
+import type { GitChangelist } from './rocketbrainGitChangelists.js';
 import type { GitDialogHost, GitFile, GitPushInfo, GitRebaseRow, GitRemote } from './rocketbrainGitDialogs.js';
 import type { HistoryDiff } from './rocketbrainLocalHistory.js';
 import { showGitConflicts } from './rocketbrainGitConflicts.js';
@@ -244,10 +246,15 @@ export function createGitActions(host: GitWindowHost, place: GitPlace) {
 	};
 	const message = async (id: string) => (await ask<{ message: string }[]>('details', { ids: [id] }))[0].message;
 	const undo = async (commit: GitCommit) => {
-		const text = await message(commit.id), target = await showGitChangelist(host, { name: 'Changes', comment: text.split('\n')[0], lists: ['Changes'] });
+		const [{ message: text, files }] = await ask<{ message: string; files: GitFile[] }[]>('details', { ids: [commit.id] }), subject = text.split('\n')[0], found = await ask<{ files: GitFile[]; lists?: GitChangelist[] }>('changes');
+		const target = await showGitChangelist(host, { lists: gitListsOf(found.lists, found.files), comment: subject });
 		if (!target) return;
 		const result = await act<{ message: string }>('undoCommit', { id: commit.id }, 'Undo failed');
-		if (result) await ask('commitMessage', { text: result.message }).catch(() => undefined);
+		if (!result) return;
+		// The changes of the commit go to the list; a new one keeps the whole message for its comment.
+		await ask('changelist', { how: 'move', paths: files.map(file => file.path), name: target.name, active: target.active, ...target.fresh ? { comment: target.comment === subject ? result.message : target.comment } : {} })
+			.catch(failure => host.notify('error', 'The changes could not be moved', (failure as Error).message));
+		await ask('commitMessage', { text: result.message }).catch(() => undefined);
 	};
 	const reword = async (commit: GitCommit) => {
 		const text = await message(commit.id), next = await showGitMessage(host, { title: 'Edit Commit Message', caption: `Edit message for commit ${gitShortId(commit.id)} by ${commit.author}`, message: text });
@@ -388,14 +395,15 @@ export function createGitActions(host: GitWindowHost, place: GitPlace) {
 	const currentRevision = (path: string) => act<{ id: string; author: string; date: number; subject: string } | null>('currentRevision', { path }, 'The revision could not be read');
 	// Rollback… of a folder lists every change, with only the ones below the folder checked.
 	const rollbackDialog = async (only?: string | readonly string[] | { under: string }) => {
-		let files: GitFile[];
-		try { files = (await ask<{ files: GitFile[] }>('compare', { left: 'HEAD' })).files; } catch (error) { host.notify('error', 'The changes could not be read', (error as Error).message); return; }
+		let files: GitFile[], lists: GitChangelist[];
+		try { const found = await ask<{ files: GitFile[]; lists?: GitChangelist[] }>('changes'); files = found.files; lists = gitListsOf(found.lists, found.files); } catch (error) { host.notify('error', 'The changes could not be read', (error as Error).message); return; }
 		const folder = typeof only === 'object' && 'under' in only ? only.under : undefined, kept = folder !== undefined ? undefined : typeof only === 'string' ? [only] : only as readonly string[] | undefined;
 		if (kept) files = files.filter(file => kept.includes(file.path) || file.previous !== undefined && kept.includes(file.previous));
 		if (!files.length) { host.notify('info', 'There are no changes to roll back'); return; }
 		const below = (path: string) => !folder || path === folder || path.startsWith(`${folder}/`);
 		const checked = folder !== undefined ? files.filter(file => below(file.path) || file.previous !== undefined && below(file.previous)) : undefined;
-		const choice = await showGitRollback(host, { module: module(), files, checked }, {
+		const groups = lists.map(list => ({ key: gitListKey(list), name: list.name, files: files.filter(file => list.paths.includes(file.path)) })).filter(group => group.files.length);
+		const choice = await showGitRollback(host, { module: module(), files, checked, lists: groups }, {
 			diff: file => void ask('diff', { file, left: 'HEAD', local: true, title: file.path.split('/').at(-1) }).catch(error => host.notify('error', 'The file could not be compared', error.message)) });
 		if (choice) await act('rollback', choice, 'The changes could not be rolled back');
 	};

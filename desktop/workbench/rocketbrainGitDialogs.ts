@@ -159,6 +159,8 @@ export function createGitTree(document: Document, options: {
 	opened?(row: GitTreeRow): void;
 	// A double click opens every row, not only one without rows below it.
 	openAny?: boolean;
+	// A right click beside the rows gives the menu of the chosen ones.
+	menuBeside?: boolean;
 }) {
 	const node = gitPart(document, 'div', 'rb-gitw-tree show-file-icons');
 	node.tabIndex = 0; node.setAttribute('role', 'tree'); node.setAttribute('aria-label', options.label);
@@ -259,7 +261,7 @@ export function createGitTree(document: Document, options: {
 	node.addEventListener('contextmenu', event => {
 		event.preventDefault(); event.stopPropagation();
 		const row = found(at(event));
-		if (row && options.menu) options.menu(picked(), { x: event.clientX, y: event.clientY });
+		if ((row || options.menuBeside && chosen.size) && options.menu) options.menu(picked(), { x: event.clientX, y: event.clientY });
 	});
 	node.addEventListener('keydown', event => {
 		if (search.open && search.key(event) || options.key?.(event, picked()) || search.key(event)) { event.preventDefault(); event.stopPropagation(); return; }
@@ -637,18 +639,6 @@ export function showGitPaths(host: GitDialogHost, read: (folder: string) => Prom
 		return { focus: tree.node, read: () => { const all = [...tree.checked]; return all.filter(path => !all.some(other => path.startsWith(other + '/'))).sort(); } };
 	});
 }
-// Select Target Changelist of Undo Commit.
-export function showGitChangelist(host: GitDialogHost, request: { name: string; comment: string; lists: readonly string[] }): Promise<{ name: string; comment: string; active: boolean } | undefined> {
-	const document = host.root.ownerDocument;
-	return gitDialog(host, { title: 'Select Target Changelist', width: 498, help: true }, (body, frame) => {
-		const name = gitInput(document, request.name), list = gitPart(document, 'datalist'), comment = gitInput(document, request.comment), active = gitChoice(document, 'checkbox', 'Set active', false);
-		list.id = 'rb-gitd-changelists'; name.setAttribute('list', list.id); list.append(...request.lists.map(text => { const option = gitPart(document, 'option'); option.value = text; return option; }));
-		active.input.disabled = true;
-		body.append(gitField(document, 'Name:', name), list, gitField(document, 'Comment:', comment), active.row);
-		name.addEventListener('input', () => { frame.accept.disabled = !name.value.trim(); });
-		return { focus: name, read: () => ({ name: name.value.trim(), comment: comment.value.trim(), active: false }) };
-	});
-}
 
 export interface GitPushInfo { branch: string | null; source: string; base: string | null; remotes: string[]; remote: string | null; target: string | null; isNew: boolean; commits: { id: string; subject: string }[]; files: GitFile[] }
 export interface GitPushChoice { remote: string; target: string; force: boolean; tags: 'all' | 'branch' | null }
@@ -711,12 +701,14 @@ export function gitRollbackCount(files: readonly GitFile[]): string {
 	return kinds.map(([name, test]) => [files.filter(test).length, name] as const).filter(([count]) => count).map(([count, name]) => `${count} ${name}`).join(', ');
 }
 // checked: the files that start checked, all of them when it is not given. Rollback… of a folder checks the changes below it.
-export function showGitRollback(host: GitDialogHost, request: { module?: string; files: readonly GitFile[]; checked?: readonly GitFile[] }, actions: { diff(file: GitFile): void }): Promise<{ paths: string[]; deleteAdded: boolean } | undefined> {
+// lists: the changes of every changelist, below its name.
+export function showGitRollback(host: GitDialogHost, request: { module?: string; files: readonly GitFile[]; checked?: readonly GitFile[]; lists?: readonly { key: string; name: string; files: readonly GitFile[] }[] }, actions: { diff(file: GitFile): void }): Promise<{ paths: string[]; deleteAdded: boolean } | undefined> {
 	const document = host.root.ownerDocument;
 	return gitDialog<{ paths: string[]; deleteAdded: boolean }>(host, { title: 'Rollback Changes', width: 396, height: 571, ok: 'Rollback', cancel: 'Close' }, (body, frame) => {
-		const top: GitTreeRow = { key: 'changes', text: 'Changes', icon: 'list-tree', detail: gitCount(request.files.length, 'file'), rows: gitFileRows(request.files, { module: request.module, directory: true }) };
+		const tops = (request.lists ?? [{ key: 'changes', name: 'Changes', files: request.files }]).map(({ key, name, files }): GitTreeRow => ({ key, text: name, icon: 'list-tree', detail: gitCount(files.length, 'file'),
+			rows: gitFileRows(files, { module: request.module, directory: true, id: key === 'changes' ? '' : `${key}:` }) }));
 		const all = (row: GitTreeRow): GitTreeRow[] => [row, ...(row.rows ?? []).flatMap(all)], leaves = (row: GitTreeRow) => all(row).filter(item => !item.rows);
-		const rows = all(top);
+		const rows = tops.flatMap(all);
 		let before = new Set(rows.map(row => row.key));
 		const remove = gitChoice(document, 'checkbox', 'Delete local copies of added files', false);
 		const files = () => rows.filter(row => !row.rows && tree.checked.has(row.key)).map(row => row.data as GitFile);
@@ -727,7 +719,7 @@ export function showGitRollback(host: GitDialogHost, request: { module?: string;
 			// The row the user turned decides for the rows below it; a row with rows below it is checked when all of them are.
 			for (const row of rows) if (now.has(row.key) !== before.has(row.key)) for (const item of all(row)) if (now.has(row.key)) now.add(item.key); else now.delete(item.key);
 			for (const row of [...rows].reverse()) if (row.rows) { if (leaves(row).every(item => now.has(item.key))) now.add(row.key); else now.delete(row.key); }
-			before = new Set(now); tree.show([top]); ready();
+			before = new Set(now); tree.show(tops); ready();
 		} });
 		const marked = request.checked && new Set(request.checked.map(file => file.path));
 		for (const row of rows) if (!marked || !row.rows && marked.has((row.data as GitFile).path)) tree.checked.add(row.key);
@@ -739,7 +731,7 @@ export function showGitRollback(host: GitDialogHost, request: { module?: string;
 		const count = gitPart(document, 'div', 'rb-gitd-rollback-count', gitRollbackCount(request.files));
 		const box = gitPart(document, 'div', 'rb-gitd-rollback-tree'); box.append(tools, tree.node);
 		body.classList.add('rb-gitd-rollback'); body.append(box, count, remove.row);
-		tree.show([top]); const first = rows.find(row => !row.rows); if (first) tree.select(first.key); ready();
+		tree.show(tops); const first = rows.find(row => !row.rows); if (first) tree.select(first.key); ready();
 		return { focus: tree.node, read: () => {
 			const chosen = files(); if (!chosen.length) return undefined;
 			return { paths: [...new Set(chosen.flatMap(file => file.previous ? [file.path, file.previous] : [file.path]))], deleteAdded: !remove.input.disabled && remove.input.checked };

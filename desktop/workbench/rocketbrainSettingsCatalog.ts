@@ -776,7 +776,7 @@ const confirmationFields = (mode: 'java' | 'database'): SettingField[] => {
 };
 // Version Control > Changelists as recorded in IntelliJ IDEA and DataGrip 2026.3 (orig-idea/settings-vcs-changelists-0267.png and
 // .json with the list of the inactive changelist row in -inactive-list-0267.png, orig-dg/settings-vcs-changelists-0267.png and .json).
-// The same rows in both. Rocketbrain's changelists hold whole files and have no inactive changelist, so every row keeps the recorded
+// The same rows in both. Rocketbrain's changelists hold whole files and none of these choices has behavior yet, so every row keeps the recorded
 // mark and is disabled.
 const changelistsFields = (): SettingField[] => {
 	const fixed = (key: string, label: string, value: boolean | string, more: Partial<SettingField> = {}): SettingField =>
