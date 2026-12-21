@@ -74,4 +74,13 @@ Java 모드의 Documentation 도구 창도 DataGrip 모드처럼 원본의 탭�
 
 ## 설치본 결과
 
-설치본 확인 전.
+0.451.0 설치본을 받아 설치하고 눌러 봤다(2026-12-21).
+
+- Java 모드(qa-0306/again의 Calc.java): add에서 첫 Ctrl+Q는 값 창을 띄웠고, 두 번째 Ctrl+Q는 오른쪽에 Documentation 도구 창과 `* add` 탭을 열었다. 0.449.0 설치본에서 듣지 않던 두 번째 Ctrl+Q가 고쳐졌다.
+- twice와 String을 차례로 누르자 `*` 탭이 `* twice`, `* String`으로 따라왔고, Back을 누르자 `* twice`로 돌아갔다.
+- 탭 메뉴와 Options 메뉴의 행과 순서는 탭 하나일 때 기록한 원본과 같았다. Keep This Documentation은 `* add`를 `add`로 바꿨다. twice에서 Ctrl+Q를 두 번 누르면 `add` 뒤에 `* twice`가 있었다. ×는 그 탭만 닫았고, Close All은 탭을 닫고 도구 창을 숨겼다.
+- 저장된 배치: 도구 창을 Move to로 아래 패널에 옮기고 옮김 표시를 지운 뒤 다시 시작했다. Documentation이 오른쪽 막대로 돌아왔다. 예전 버전이 저장한 배치를 흉내 낸 것이다.
+- 원본과 다른 점: Keep This Documentation 뒤에 캐럿만 옮겨도 새 `*` 탭이 열렸다. IntelliJ IDEA 2026.3에서 다시 보니, 남겨 둔 탭만 있을 때는 캐럿을 옮겨도 새 탭이 열리지 않고 Ctrl+Q를 두 번 눌러야 열린다. 0.452.0에서 고친다.
+- 원본과 다른 점: `*` 탭이 보일 때 Ctrl+Q를 누르면 원본은 값 창 없이 포커스를 도구 창으로 옮긴다. 우리는 값 창을 다시 띄운다. 0.453.0에서 고친다.
+- 원본과 다른 점: 페이지의 글이 값 창과 다르다. 값 창은 `Calc`와 선언을 보여 주지만, 도구 창에는 `int demo.Calc.add(int a, int b)`와 `Source: *mvn-tests*`처럼 서식 기호가 그대로 나온다. String의 문서에도 백틱이 그대로 보인다. 다음 버전들에서 값 창과 같게 한다.
+- 주 메뉴의 켜진 행은 Java 425개(꺼짐 102), Database 257개(꺼짐 63)다. 두 모드를 합친 켜진 행은 678개로, 원본 메뉴 행 841개의 80.6%다.
