@@ -1671,7 +1671,19 @@ test('actual result Webview renders database values as text and routes history/c
     await keyboard.press('Control+c');
     await page.waitForFunction(id => window.__completed.some(message => message.id === id && message.type === 'copySelection'), id);
     assert.equal(clipboard, 'Second');
+    // Ctrl+Q shows the value below the cell, as DataGrip 2026.3 does; the link turns it to the transposed form and back,
+    // and Ctrl+Q again opens the Documentation tool window.
     await keyboard.press('Control+q');
+    const valueDoc = page.locator('.result-value-doc'), cellsOf = () => valueDoc.locator('tr').evaluateAll(rows => rows.map(row => [...row.cells].map(item => item.textContent)));
+    assert.equal(await valueDoc.locator('pre').textContent(), 'Second');
+    assert.deepEqual(await sent('documentResultCell'), []);
+    await valueDoc.getByRole('link', { name: 'Transposed mode' }).click();
+    const transposed = await cellsOf();
+    assert.deepEqual([transposed[0], transposed.map(line => line[0]).slice(1), transposed.at(-1)], [['Column', 'Value (1)'], ['id', 'label', 'note'], ['note', 'Second']]);
+    await valueDoc.getByRole('link', { name: 'Regular mode' }).click();
+    assert.equal(await valueDoc.locator('pre').textContent(), 'Second');
+    await keyboard.press('Control+q');
+    assert.equal(await valueDoc.count(), 0);
     await page.waitForFunction(id => window.__completed.some(message => message.id === id && message.type === 'documentResultCell'), id);
     assert.deepEqual(statementSelection, { command: 'rocketbrain.sql.documentationFromGrid',
       resultId: id, revision: host.history.find(item => item.id === id).chart.revision,
@@ -1715,12 +1727,26 @@ test('actual result Webview renders database values as text and routes history/c
 
     await edited('one', 'label').press('Shift+F10');
     await menu.getByRole('menuitem', { name: 'Quick Documentation Ctrl+Q', exact: true }).click();
+    assert.equal(await valueDoc.locator('pre').textContent(), 'Apple');
+    await keyboard.press('Escape');
+    assert.equal(await valueDoc.count(), 0);
+    await edited('one', 'label').press('Control+q');
+    await edited('one', 'label').press('Control+q');
     await page.waitForFunction(id => window.__completed.filter(message => message.id === id &&
       message.type === 'documentResultCell').length === 2, id);
     assert.deepEqual(statementSelection, { command: 'rocketbrain.sql.documentationFromGrid',
       resultId: id, revision: host.history.find(item => item.id === id).chart.revision,
       rowNumber: 1, column: 1, columnName: 'label', columnType: 'varchar(40)',
       sourceLabel: 'Grid shortcuts', value: 'Apple' });
+    // The cells of a column: a table under the name of the column, below the last of them.
+    await edited('one', 'label').press('Control+Space');
+    await edited('one', 'label').press('Control+q');
+    const column = await cellsOf(), below = await page.evaluate(() => [document.querySelector('.result-value-doc').getBoundingClientRect().top,
+      Math.max(...[...document.querySelectorAll('[data-result-cell]')].map(item => item.getBoundingClientRect().bottom))]);
+    assert.deepEqual([column.length, column[0], column[1]], [3, ['label'], ['Apple']]);
+    assert.ok(Math.abs(below[0] - below[1]) < 1, String(below));
+    await keyboard.press('Escape');
+    assert.equal(await valueDoc.count(), 0);
 
     await edited('one', 'label').press('Control+F12');
     assert.equal(await page.getByRole('dialog', { name: 'Manage Columns' }).isVisible(), true);

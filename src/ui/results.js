@@ -4873,6 +4873,69 @@
     return value === undefined ? cell.parentElement.sectionRowIndex : Number(value);
   }
 
+  // Quick Documentation of the selected cells, as DataGrip 2026.3 shows it below them: one value as a block, more as a table under the
+  // names of their columns, and a link to the transposed form, which lists every column of the chosen rows. Ctrl+Q again with the same
+  // cells opens the Documentation tool window (docs/desktop-04460-grid-value-documentation.md).
+  let valueDoc, valueDocKey, valueDocAt, valueDocTransposed = false;
+  function closeValueDoc() { valueDoc?.remove(); valueDoc = valueDocKey = valueDocAt = undefined; }
+  function showValueDoc(record, cell, position) {
+    if (!cell?.isConnected || !position || position.inserted) return;
+    const chosen = selectedGridCells().filter(item => cellPositions.get(item)?.result === record.id && item.parentElement?.dataset.sourceRow !== undefined);
+    const cells = chosen.includes(cell) ? chosen : [cell], key = cells.map(item => cellPositions.get(item).rowId + ':' + cellPositions.get(item).column).join(',');
+    if (valueDoc && valueDocKey === key) {
+      closeValueDoc();
+      send('documentResultCell', { revision: record.chart?.revision, rowNumber: position.number, column: position.column,
+        modelId: position.model, rowId: position.rowId, windowId: position.window });
+      return;
+    }
+    closeValueDoc();
+    const rows = [...new Set(cells.map(item => item.parentElement))], columns = [...new Set(cells.map(item => cellPositions.get(item).column))];
+    const valueOf = (row, column) => [...row.children].find(item => cellPositions.get(item)?.column === column)?.textContent ?? '';
+    const popup = document.createElement('div'), link = document.createElement('a'), body = document.createElement('div');
+    popup.className = 'result-value-doc'; popup.setAttribute('role', 'dialog'); popup.setAttribute('aria-label', 'Quick Documentation');
+    link.href = '#'; body.className = 'result-value-doc-body';
+    const table = (head, lines) => {
+      const element = document.createElement('table'), top = element.createTHead().insertRow();
+      for (const text of head) top.appendChild(document.createElement('th')).textContent = text;
+      const part = element.createTBody();
+      for (const line of lines) { const out = part.insertRow(); for (const text of line) out.insertCell().textContent = text; }
+      return element;
+    };
+    const fill = () => {
+      link.textContent = valueDocTransposed ? 'Regular mode' : 'Transposed mode';
+      if (valueDocTransposed) {
+        const every = [...rows[0].children].map(item => cellPositions.get(item)?.column).filter(column => column !== undefined);
+        body.replaceChildren(table(['Column', ...rows.map((row, at) => `Value (${at + 1})`)],
+          every.map(column => [record.result.columns[column], ...rows.map(row => valueOf(row, column))])));
+      } else if (cells.length === 1) body.replaceChildren(Object.assign(document.createElement('pre'), { textContent: cell.textContent }));
+      else body.replaceChildren(table(columns.map(column => record.result.columns[column]), rows.map(row => columns.map(column => valueOf(row, column)))));
+    };
+    link.addEventListener('click', event => { event.preventDefault(); valueDocTransposed = !valueDocTransposed; fill(); });
+    popup.addEventListener('pointerdown', event => event.stopPropagation());
+    fill(); popup.append(link, body); document.body.appendChild(popup);
+    const boxes = cells.map(item => item.getBoundingClientRect()), left = Math.min(...boxes.map(box => box.left));
+    const top = Math.min(...boxes.map(box => box.top)), bottom = Math.max(...boxes.map(box => box.bottom)), height = popup.offsetHeight;
+    popup.style.left = Math.max(0, Math.min(left, window.innerWidth - popup.offsetWidth)) + 'px';
+    popup.style.top = (bottom + height > window.innerHeight && top - height >= 0 ? top - height : bottom) + 'px';
+    valueDoc = popup; valueDocKey = key; valueDocAt = { record, cell, position };
+  }
+  document.addEventListener('pointerdown', event => { if (valueDoc && !valueDoc.contains(event.target)) closeValueDoc(); }, true);
+  // Any other key closes it; Enter and Space still follow its link, and Ctrl+Q or Escape with the focus in it act on the cells below.
+  document.addEventListener('keydown', event => {
+    if (!valueDoc || ['Control', 'Shift', 'Alt', 'Meta'].includes(event.key)) return;
+    const inside = valueDoc.contains(document.activeElement), at = valueDocAt;
+    if (inside && !event.ctrlKey && !event.altKey && ['Enter', ' '].includes(event.key)) return;
+    if (event.ctrlKey && !event.shiftKey && !event.altKey && event.key.toLowerCase() === 'q') {
+      if (!inside) return;
+      event.preventDefault(); event.stopImmediatePropagation();
+      at.cell.focus({ preventScroll: true }); showValueDoc(at.record, at.cell, at.position);
+      return;
+    }
+    closeValueDoc();
+    if (inside) at.cell.isConnected && at.cell.focus({ preventScroll: true });
+    if (event.key === 'Escape') { event.preventDefault(); event.stopImmediatePropagation(); }
+  }, true);
+
   function copyCell(cell, single) {
     if (!cell?.isConnected || $('copy-cell').disabled) return;
     const position = cellPositions.get(cell), record = current();
@@ -5244,8 +5307,7 @@
       });
       return parent;
     };
-    const documentCell = () => send('documentResultCell', { revision: record.chart.revision, rowNumber: position.number,
-      column: position.column, modelId: position.model, rowId: position.rowId, windowId: position.window });
+    const documentCell = () => showValueDoc(record, cell, position);
     const editTools = !$('edit-tools').hidden;
     const deleteButton = row?.querySelector('button[aria-label^="Delete "]');
 
@@ -7736,9 +7798,7 @@
         else if (key === 'arrowup') action = () => { if (!$('browse-pagination').hidden) $('page-previous').click(); };
         else if (key === 'arrowdown') action = () => { if (!$('browse-pagination').hidden) $('page-next').click(); };
       } else {
-        if (key === 'q' && position && !position.inserted) action = () => send('documentResultCell', {
-          revision: record.chart?.revision, rowNumber: position.number, column: position.column,
-          modelId: position.model, rowId: position.rowId, windowId: position.window });
+        if (key === 'q' && position && !position.inserted) action = () => showValueDoc(record, cell, position);
         if (key === ' ' && position) action = () => selectGridColumn(record, position.column);
         else if (key === 'w' && position) action = () => growGridSelection(cell, false);
         else if (key === 'a' && position) action = () => selectGridCells('all', 'all', cell, cell);
