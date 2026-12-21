@@ -120,7 +120,7 @@ import { connectDocumentation } from './rocketbrainDocumentation.js';
 import { connectInspectionWidget } from './rocketbrainInspectionWidget.js';
 import type { ActiveTool } from './rocketbrainMenuCommands.js';
 import { recentToolNames, showRecentFiles } from './rocketbrainRecentFiles.js';
-import { showSearchEverywhere } from './rocketbrainSearchEverywhere.js';
+import { connectSearchPreview, showSearchEverywhere } from './rocketbrainSearchEverywhere.js';
 import { showDatabaseViewOptions } from './rocketbrainDatabaseExplorer.js';
 import type { ExplorerOptions } from './rocketbrainDatabaseExplorer.js';
 import { createInlayHintsPage, inlayHintOptions, inlayHintsKey, storedInlayHints } from './rocketbrainInlayHintsPage.js';
@@ -3057,7 +3057,7 @@ class RocketbrainWorkbench {
 		this.finding = connectFind({ ...shared, dialogs: this.fileActionsHost(), changed: () => this.updateToolWindowHeaders(), hide: () => this.hideToolWindow(findContainer, 'container'), button: () => this.javaToolActions.find(action => action.label === 'Find')?.button,
 			pane: () => (this.views.getActiveViewPaneContainerWithId?.(findContainer)?.getView?.('rocketbrain.java.findResults') as unknown as { element?: HTMLElement } | undefined)?.element });
 		this.disposables.add(this.finding);
-		this.disposables.add(connectDefinitions(shared)); this.disposables.add(connectTargets(shared)); this.disposables.add(connectUsagesPopup(shared));
+		this.disposables.add(connectDefinitions(shared)); this.disposables.add(connectTargets(shared)); this.disposables.add(connectUsagesPopup(shared)); this.disposables.add(connectSearchPreview());
 		this.building = connectBuild({ ...shared,
 			pane: () => (this.views.getActiveViewPaneContainerWithId?.(buildContainer)?.getView?.(buildView) as unknown as { element?: HTMLElement } | undefined)?.element,
 			used: () => { if (this.usedToolWindows.has('Build')) return; this.usedToolWindows.add('Build'); this.layoutStorage?.setItem(usedToolWindowsStorageKey, writeUsedToolWindows(this.layoutStorage.getItem(usedToolWindowsStorageKey), this.workspace.getWorkspace().id, this.usedToolWindows)); },

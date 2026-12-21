@@ -2929,6 +2929,8 @@
 .monaco-workbench.rb-workbench .rb-se-icon { flex: 0 0 16px; width: 16px; }
 .monaco-workbench.rb-workbench .rb-se-name { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; }
 .monaco-workbench.rb-workbench .rb-se-hit { color: var(--vscode-list-highlightForeground); font-weight: 600; }
+/* The originals mark the matched letters in the chosen row only. */
+.monaco-workbench.rb-workbench .rb-se-row:not(.rb-se-row-chosen) .rb-se-hit { color: inherit; font-weight: inherit; }
 .monaco-workbench.rb-workbench .rb-se-after { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; color: var(--vscode-descriptionForeground); }
 .monaco-workbench.rb-workbench .rb-se-key { font-weight: 600; }
 .monaco-workbench.rb-workbench .rb-se-right { margin-left: auto; padding-left: 12px; color: var(--vscode-descriptionForeground); overflow: hidden; text-overflow: ellipsis; }
@@ -2941,7 +2943,19 @@
 .monaco-workbench.rb-workbench .rb-se-switch-on { background: var(--vscode-button-background); border-color: var(--vscode-button-background); }
 .monaco-workbench.rb-workbench .rb-se-switch-on::after { left: 16px; background: var(--vscode-button-foreground); }
 .monaco-workbench.rb-workbench .rb-se-switch-off { opacity: .45; }
-.monaco-workbench.rb-workbench .rb-se-foot { display: flex; align-items: center; justify-content: space-between; height: 25px; padding: 0 10px; box-sizing: border-box; border-top: 1px solid var(--vscode-widget-border, var(--rb-border)); color: var(--vscode-descriptionForeground); font-size: 12px; }
+.monaco-workbench.rb-workbench .rb-se-nothing,
+.monaco-workbench.rb-workbench .rb-se-preview-none { flex: 1 1 auto; display: flex; align-items: center; justify-content: center; color: var(--vscode-descriptionForeground); }
+.monaco-workbench.rb-workbench .rb-se-nothing[hidden],
+.monaco-workbench.rb-workbench .rb-se-preview[hidden],
+.monaco-workbench.rb-workbench .rb-se-preview-none[hidden],
+.monaco-workbench.rb-workbench .rb-se-preview-code[hidden] { display: none; }
+/* Preview: the list keeps 158 px and the editor takes the rest above the foot (IntelliJ IDEA 2026.3, 158 and 322 px). */
+.monaco-workbench.rb-workbench .rb-se.rb-se-previewing .rb-se-list { flex: 0 0 158px; }
+.monaco-workbench.rb-workbench .rb-se-preview { flex: 1 1 auto; display: flex; min-height: 0; border-top: 1px solid var(--vscode-widget-border, var(--rb-border)); }
+.monaco-workbench.rb-workbench .rb-se-preview-code { flex: 1 1 auto; min-width: 0; height: 100%; }
+.monaco-workbench.rb-workbench .rb-se-preview-found { background: var(--vscode-editor-findMatchHighlightBackground); }
+.monaco-workbench.rb-workbench .rb-se-tool.rb-se-tool-on { background: var(--vscode-inputOption-activeBackground); outline: 1px solid var(--vscode-inputOption-activeBorder, transparent); }
+.monaco-workbench.rb-workbench .rb-se-foot { display: flex; align-items: center; justify-content: space-between; height: 33px; padding: 0 10px; box-sizing: border-box; border-top: 1px solid var(--vscode-widget-border, var(--rb-border)); color: var(--vscode-descriptionForeground); font-size: 12px; }
 .monaco-workbench.rb-workbench .rb-se-path { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .monaco-workbench.rb-workbench .rb-se-link { border: 0; padding: 0; background: transparent; color: var(--vscode-textLink-foreground); font: inherit; cursor: pointer; white-space: nowrap; }
 .monaco-workbench.rb-workbench .rb-se-link:disabled { color: var(--vscode-disabledForeground); cursor: default; }

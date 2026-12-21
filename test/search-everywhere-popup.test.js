@@ -411,6 +411,8 @@ test('a query that starts with / is left to the window, and a file row says its 
   const files = await collect({ sessionId: 'popup:4', revision: 3, query: 'Main', tab: 'files', scope: 'project' });
   assert.equal(files.items[0].folder, 'src');
   assert.equal(files.items[0].module, 'Work');
+  // Preview shows a file from its top, unmarked.
+  assert.deepEqual(files.items[0].place, { uri: f.source.toString(), line: 1, column: 1, endLine: 1, endColumn: 1, mark: false });
   // Open In Right Split opens the file beside the editor.
   await open({ sessionId: 'popup:4', id: files.items[0].id, side: true });
   assert.equal(f.opened.at(-1)[0], f.source);

@@ -418,6 +418,12 @@ function registerNavigation(vscode, context, { databaseSearch, hasLiveDatabase =
       if (container) parts.container = container;
     }
     if (item.type === 'text' && item.range) parts.line = item.range.start.line + 1;
+    // The preview of the window shows the place in its file; a file alone starts at its top.
+    if (item.uri && ['file', 'symbol', 'text'].includes(item.type)) {
+      const start = item.range?.start, end = item.range?.end ?? start;
+      parts.place = { uri: item.uri.toString(), line: (start?.line ?? 0) + 1, column: (start?.character ?? 0) + 1,
+        endLine: (end?.line ?? 0) + 1, endColumn: (end?.character ?? 0) + 1, mark: Boolean(start) };
+    }
     if (item.type === 'database') { parts.kind = item.objectKind; if (item.objectSchema) parts.container = item.objectSchema; }
     return parts;
   }

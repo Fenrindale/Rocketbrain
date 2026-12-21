@@ -1,3 +1,9 @@
+import { URI } from '../../base/common/uri.js';
+import { CodeEditorWidget } from '../../editor/browser/widget/codeEditor/codeEditorWidget.js';
+import { ITextModelService } from '../../editor/common/services/resolverService.js';
+import { CommandsRegistry } from '../../platform/commands/common/commands.js';
+import { IInstantiationService } from '../../platform/instantiation/common/instantiation.js';
+import type { ServicesAccessor } from '../../platform/instantiation/common/instantiation.js';
 import { datagripMainMenuSpec, intellijMainMenuSpec, type MainMenuSpecRow } from './rocketbrainTitlebarMenu.js';
 import type { SettingField, SettingsPage } from './rocketbrainSettingsCatalog.js';
 
@@ -8,12 +14,20 @@ import type { SettingField, SettingsPage } from './rocketbrainSettingsCatalog.js
 // Open In Right Split below. A tab other than All shows only its head while the field is empty.
 // Typing / lists the commands of the originals. A command lists the options of its Settings pages with their switches, the run
 // configurations, or the objects of one kind of the data sources. An option Rocketbrain has no setting for keeps its row and its switch is off.
+// Preview (docs/desktop-04600-search-everywhere-preview.md) shows the file of the chosen row below the list, its place in the middle.
 
 export type SeTab = 'all' | 'classes' | 'files' | 'symbols' | 'actions' | 'text' | 'database' | 'git';
 export interface SeFound {
 	id: string; type: string; label: string; description: string; preview: string; external: boolean;
 	folder?: string; module?: string; container?: string; line?: number; kind?: string; source?: string;
+	/** Where the row stands in its file: the preview shows it, marked when mark is true. */
+	place?: SePlace;
 }
+export interface SePlace { uri: string; line: number; column: number; endLine: number; endColumn: number; mark: boolean }
+/** The editor of the preview: it shows a place, or nothing. */
+export interface SePreview { show(place: SePlace | undefined): void; dispose(): void }
+export const searchPreviewCommand = 'rocketbrain.desktop.searchEverywherePreview';
+const searchPreviewKey = 'rocketbrain.workbench.searchEverywhere.preview';
 interface SeAnswer { revision: number; stale?: boolean; recent?: boolean; items: SeFound[] }
 interface SeConfigurations { sessionId: string; rows: { id: string; label: string; kind: string }[] }
 export interface SeHost {
@@ -184,11 +198,14 @@ export function showSearchEverywhere(host: SeHost, options: { tab?: SeTab } = {}
 	const fieldRow = searchPart(document, 'div', 'rb-se-field'), historyButton = searchPart(document, 'button', 'rb-se-history'), field = searchPart(document, 'input', 'rb-se-input');
 	const hint = searchPart(document, 'span', 'rb-se-hint', 'Type / to see commands'), textToggles = searchPart(document, 'span', 'rb-se-text-toggles');
 	const list = searchPart(document, 'div', 'rb-se-list'), foot = searchPart(document, 'div', 'rb-se-foot'), path = searchPart(document, 'span', 'rb-se-path'), link = searchPart(document, 'button', 'rb-se-link');
+	const lower = searchPart(document, 'div', 'rb-se-preview'), none = searchPart(document, 'div', 'rb-se-preview-none', 'There is no preview for the selected item'), code = searchPart(document, 'div', 'rb-se-preview-code');
+	const nothing = searchPart(document, 'div', 'rb-se-nothing', 'Nothing found.');
 	box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', 'Search Everywhere'); tabRow.setAttribute('role', 'tablist'); list.setAttribute('role', 'listbox'); list.setAttribute('aria-label', 'Search Everywhere results');
 	field.type = 'text'; field.setAttribute('aria-label', 'Search Everywhere query'); field.spellcheck = false;
 	historyButton.type = 'button'; historyButton.setAttribute('aria-label', 'Recent Searches'); historyButton.append(seIcon(document, 'search'), seIcon(document, 'chevron-down', 'rb-se-small'));
 	link.type = 'button';
-	head.append(tabRow, tools); fieldRow.append(historyButton, field, hint, textToggles); foot.append(path, link); box.append(head, fieldRow, list, foot);
+	lower.append(none, code);
+	head.append(tabRow, tools); fieldRow.append(historyButton, field, hint, textToggles); foot.append(path, link); box.append(head, fieldRow, list, nothing, lower, foot);
 	host.root.append(box);
 	// The originals place it in the middle of the window, a fifth of the window's height below its top.
 	const place = () => { const width = view.innerWidth, height = view.innerHeight; box.style.left = `${Math.max(0, Math.round((width - 700) / 2))}px`; box.style.top = `${Math.round(height * 0.207)}px`; };
@@ -196,7 +213,9 @@ export function showSearchEverywhere(host: SeHost, options: { tab?: SeTab } = {}
 
 	let tab: SeTab = tabs.some(([id]) => id === options.tab) ? options.tab! : options.tab === 'symbols' ? 'symbols' : 'all';
 	let rows: SeRow[] = [], chosen = 0, revision = 0, timer: number | undefined, closed = false, opening = false, lastShift = 0, message = '';
-	let everywhere = false, disabledActions = false, mask = '', popup: HTMLElement | undefined;
+	let everywhere = false, disabledActions = false, mask = '', popup: HTMLElement | undefined, searched = false;
+	// Preview stays as it was left, in every tab that has it.
+	let previewOn = host.storage?.getItem(searchPreviewKey) === 'true', preview: SePreview | undefined, previewAsked = false;
 	const sources = new Set(searchSources.map(([name]) => name)), fileTypes = new Set(searchFileTypes.map(([id]) => id)), symbolKinds = new Set(searchSymbolKinds.map(([id]) => id));
 	const objectKinds = new Set(searchObjectKinds.map(([id]) => id)), textOptions = { matchCase: false, wholeWords: false, regex: false };
 	let fields: Map<string, SettingField> | undefined, actions: Extract<SeRow, { kind: 'action' }>[] | undefined, configurations: SeConfigurations | undefined;
@@ -206,7 +225,7 @@ export function showSearchEverywhere(host: SeHost, options: { tab?: SeTab } = {}
 
 	const closePopup = () => { popup?.remove(); popup = undefined; };
 	const close = (restore = true) => {
-		if (closed) return; closed = true; ++revision; if (timer) view.clearTimeout(timer); closePopup();
+		if (closed) return; closed = true; ++revision; if (timer) view.clearTimeout(timer); closePopup(); preview?.dispose(); preview = undefined;
 		searchRemembered[mode] = field.value; host.release(close); box.remove(); document.removeEventListener('pointerdown', outside, true);
 		void host.run('rocketbrain.searchEverywhere.closeSession', sessionId).catch(() => undefined);
 		if (restore) previous?.focus?.();
@@ -266,7 +285,11 @@ export function showSearchEverywhere(host: SeHost, options: { tab?: SeTab } = {}
 			button.classList.toggle('rb-se-tab-chosen', tab === id); button.addEventListener('click', () => { turn(id); field.focus(); }); return button;
 		}));
 		tools.replaceChildren();
-		const preview = toolButton('layout-panel', 'Preview');
+		const preview = toolButton('layout-panel', 'Preview', () => {
+			previewOn = !previewOn; try { host.storage?.setItem(searchPreviewKey, String(previewOn)); } catch { /* It is on for this window only. */ }
+			preview.setAttribute('aria-pressed', String(previewOn)); preview.classList.toggle('rb-se-tool-on', previewOn); drawFoot(); field.focus();
+		});
+		preview.setAttribute('aria-pressed', String(previewOn)); preview.classList.toggle('rb-se-tool-on', previewOn);
 		if (tab === 'all') {
 			const label = searchPart(document, 'label', 'rb-se-check-tool'), check = searchPart(document, 'input'); check.type = 'checkbox'; check.checked = everywhere;
 			check.addEventListener('change', () => { everywhere = check.checked; search(true); field.focus(); }); label.append(check, searchPart(document, 'span', '', 'Include non-project items'));
@@ -329,12 +352,29 @@ export function showSearchEverywhere(host: SeHost, options: { tab?: SeTab } = {}
 		return line;
 	};
 	const drawFoot = () => {
-		const row = rows[chosen], empty = !field.value.trim() && tab !== 'all';
-		box.classList.toggle('rb-se-short', empty); list.hidden = empty; foot.hidden = empty;
+		const row = rows[chosen], empty = !field.value.trim() && tab !== 'all', lost = !empty && searched && !rows.length && !!field.value.trim() && !message;
+		// "Nothing found." takes the place of the list and of the preview.
+		box.classList.toggle('rb-se-short', empty); list.hidden = empty || lost; nothing.hidden = !lost; foot.hidden = empty;
 		path.textContent = message || (row?.kind === 'found' ? row.item.type === 'text' ? row.item.description.replace(/:\d+$/u, '') : row.item.type === 'database' ? [row.item.container, row.item.label].filter(Boolean).join('.') : row.item.description : '');
 		link.hidden = false;
-		if (tab === 'actions') { link.textContent = 'Assign Shortcut Alt+Enter'; link.disabled = true; }
+		// An action row has Assign Shortcut in every tab, as in the originals.
+		if (row?.kind === 'action' || tab === 'actions' && !row) { link.textContent = 'Assign Shortcut Alt+Enter'; link.disabled = true; }
 		else { link.textContent = 'Open In Right Split'; link.disabled = row?.kind !== 'found' || row.item.type === 'database'; }
+		showPreview(empty || lost);
+	};
+	// The preview of the chosen row: its file with the place in the middle, or the words of the originals when the row has no file.
+	const showPreview = (hide: boolean) => {
+		const shown = previewOn && tab !== 'actions' && !hide;
+		box.classList.toggle('rb-se-previewing', shown); lower.hidden = !shown;
+		if (!shown) { preview?.show(undefined); return; }
+		const row = rows[chosen], place = row?.kind === 'found' ? row.item.place : undefined;
+		none.hidden = !!place; code.hidden = !place;
+		if (!preview && place && !previewAsked) {
+			previewAsked = true;
+			void host.run<SePreview | undefined>(searchPreviewCommand, code).then(made => { if (closed) { made?.dispose(); return; } preview = made; drawFoot(); }).catch(() => undefined);
+			return;
+		}
+		preview?.show(place);
 	};
 	const mark = () => { [...list.children].forEach((line, index) => { line.classList.toggle('rb-se-row-chosen', index === chosen); line.setAttribute('aria-selected', String(index === chosen)); }); (list.children[chosen] as HTMLElement | undefined)?.scrollIntoView?.({ block: 'nearest' }); drawFoot(); };
 	const draw = () => { const query = field.value; list.replaceChildren(...rows.map((row, index) => drawRow(row, index, query))); drawFoot(); };
@@ -388,7 +428,7 @@ export function showSearchEverywhere(host: SeHost, options: { tab?: SeTab } = {}
 			message = '';
 		} catch (error) { if (closed || now !== revision) return; message = `Search failed: ${String(error instanceof Error ? error.message : error)}`; }
 		if (closed || now !== revision) return;
-		rows = found.slice(0, 120); chosen = 0; draw();
+		rows = found.slice(0, 120); chosen = 0; searched = true; draw();
 	};
 	const search = (now = false) => { if (closed) return; const own = ++revision; if (timer) view.clearTimeout(timer); timer = view.setTimeout(() => { timer = undefined; void run(own); }, now ? 0 : tab === 'text' || tab === 'database' ? 260 : 120); drawFoot(); };
 
@@ -423,6 +463,8 @@ export function showSearchEverywhere(host: SeHost, options: { tab?: SeTab } = {}
 	}));
 	field.addEventListener('input', () => search());
 	box.addEventListener('keydown', event => {
+		// The keys typed in the preview are the editor's.
+		if (lower.contains(event.target as Node) && event.key !== 'Escape') return;
 		if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); if (popup) closePopup(); else close(); return; }
 		if (event.key === 'Shift' && !event.ctrlKey && !event.altKey) {
 			const now = Date.now(); if (now - lastShift < 550 && tab === 'all') { event.preventDefault(); everywhere = !everywhere; drawHead(); search(true); } lastShift = now; return;
@@ -435,5 +477,37 @@ export function showSearchEverywhere(host: SeHost, options: { tab?: SeTab } = {}
 		if (event.key === 'Enter') { event.preventDefault(); event.stopPropagation(); void activate(event.shiftKey); }
 	});
 	field.value = searchRemembered[mode]; drawHead(); search(true); field.focus(); field.select?.();
+}
+
+/** The editor of Preview: the file of a row, its place marked and in the middle. It can be edited, as the preview of the Find window. */
+export function connectSearchPreview(): { dispose(): void } {
+	return CommandsRegistry.registerCommand(searchPreviewCommand, (accessor: ServicesAccessor, into: HTMLElement): SePreview | undefined => {
+		const texts = accessor.get(ITextModelService), make = accessor.get(IInstantiationService);
+		if (!into?.ownerDocument || !texts || !make) return undefined;
+		let editor: CodeEditorWidget | undefined, held: { uri: string; dispose(): void } | undefined, turn = 0, gone = false, shown = '';
+		let marks: ReturnType<CodeEditorWidget['createDecorationsCollection']> | undefined;
+		const put = (place: SePlace) => {
+			const model = editor?.getModel(); if (!editor || !model) return;
+			const last = model.getLineCount(), line = Math.min(Math.max(1, place.line), last), endLine = Math.min(Math.max(line, place.endLine), last);
+			const range = { startLineNumber: line, startColumn: Math.max(1, place.column), endLineNumber: endLine, endColumn: Math.max(1, place.endColumn) };
+			marks?.clear(); marks = editor.createDecorationsCollection(place.mark ? [{ range, options: { description: 'rocketbrain-search-preview', inlineClassName: 'rb-se-preview-found' } }] : []);
+			editor.setPosition({ lineNumber: line, column: range.startColumn }); editor.revealRangeInCenter(range);
+		};
+		return {
+			show: place => {
+				const own = ++turn, key = place ? JSON.stringify(place) : '';
+				if (!place) { shown = ''; marks?.clear(); editor?.setModel(null); held?.dispose(); held = undefined; return; }
+				if (key === shown) return; shown = key;
+				if (held?.uri === place.uri) { put(place); return; }
+				void texts.createModelReference(URI.parse(place.uri)).then((found: { object: { textEditorModel: Parameters<CodeEditorWidget['setModel']>[0] }; dispose(): void }) => {
+					if (gone || own !== turn) { found.dispose(); return; }
+					editor ??= make.createInstance(CodeEditorWidget, into, { minimap: { enabled: false }, scrollBeyondLastLine: false, automaticLayout: true, lineNumbersMinChars: 3, folding: false, glyphMargin: false,
+						codeLens: false, inlayHints: { enabled: 'off' }, overviewRulerLanes: 0, stickyScroll: { enabled: false }, fixedOverflowWidgets: true, renderLineHighlight: 'gutter' }, {});
+					marks?.clear(); editor.setModel(found.object.textEditorModel); held?.dispose(); held = { uri: place.uri, dispose: () => found.dispose() }; put(place);
+				}).catch(() => { if (!gone && own === turn) { shown = ''; editor?.setModel(null); held?.dispose(); held = undefined; } });
+			},
+			dispose: () => { gone = true; marks?.clear(); editor?.setModel(null); editor?.dispose(); held?.dispose(); held = undefined; },
+		};
+	});
 }
 // END ROCKETBRAIN SEARCH EVERYWHERE
