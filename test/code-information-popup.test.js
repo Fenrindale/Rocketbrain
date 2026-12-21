@@ -109,6 +109,13 @@ test('the Documentation tool window keeps tabs like IntelliJ IDEA: * name, Keep,
     assert.equal(item.context.get('rocketbrain.java.documentationCanKeep'),true);
     await item.commands.get(DOCUMENTATION_COMMANDS.keep)();
     assert.deepEqual(tabs(),['void (selected)']);
+    // With kept tabs alone the caret opens no new tab.
+    const kept=item.getReadCount();
+    item.moveCaret(8);
+    item.select();
+    await new Promise(resolve=>setTimeout(resolve,600));
+    assert.equal(item.getReadCount(),kept);
+    assert.deepEqual(tabs(),['void (selected)']);
     item.moveCaret(19);
     await item.commands.get(OPEN_DOCUMENTATION_WINDOW)();
     assert.deepEqual(tabs(),['void','* call (selected)']);

@@ -138,7 +138,7 @@ function registerSqlDocumentation(vscode, sqlAnalysis, { database, dbConnections
     const page = capture(editor);
     if (page || editor?.document?.languageId !== 'sql') { asked++; if (page) remember(page); return; }
     waiting = setTimeout(() => {
-      void sourcePage(editor).then(found => { if (found && view && tabs.follows()) remember(found); });
+      void sourcePage(editor).then(found => { if (found && view && tabs.following()) remember(found); });
     }, FOLLOW_DELAY);
     waiting.unref?.();
   }
@@ -186,7 +186,7 @@ function registerSqlDocumentation(vscode, sqlAnalysis, { database, dbConnections
     await vscode.workspace.getConfiguration('rocketbrain.database').update('documentationAutoUpdate', value,
       vscode.ConfigurationTarget?.Global);
     tabs.setFollows(value);
-    if (value) followEditor();
+    if (tabs.following()) followEditor();
     return value;
   }
   async function source() {
@@ -221,7 +221,7 @@ function registerSqlDocumentation(vscode, sqlAnalysis, { database, dbConnections
           vscode.window.showErrorMessage?.('Documentation: ' + (error.message || String(error))));
       });
       value.onDidDispose?.(() => { if (view === value) { view = undefined; viewMessages?.dispose(); viewMessages = undefined; } });
-      if (!currentPage()) { remember(capture()); if (!currentPage() && tabs.follows()) followEditor(); }
+      if (!currentPage()) { remember(capture()); if (!currentPage()) void sourcePage().then(found => { if (found && view && !currentPage()) remember(found); }); }
       tabs.update();
     },
   }));
@@ -235,7 +235,7 @@ function registerSqlDocumentation(vscode, sqlAnalysis, { database, dbConnections
   }
   if (vscode.window.onDidChangeTextEditorSelection) disposables.push(
     vscode.window.onDidChangeTextEditorSelection(event => {
-      if (view && tabs.follows() && event.textEditor === vscode.window.activeTextEditor) followEditor(event.textEditor);
+      if (view && tabs.following() && event.textEditor === vscode.window.activeTextEditor) followEditor(event.textEditor);
     }));
   tabs.setFollows(vscode.workspace.getConfiguration('rocketbrain.database').get('documentationAutoUpdate', true) !== false);
   return { open, openExplorer, openGrid, back: tabs.back, forward: tabs.forward, pin: tabs.keep, follow, source, closeAll: tabs.closeAll,

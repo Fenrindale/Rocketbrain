@@ -286,6 +286,12 @@ test('the tool window follows the caret in a SQLite console with the page of its
     move(1); t.mock.timers.tick(FOLLOW_DELAY); await settle();
     answers.shift()(undefined); await settle();
     assert.match(h.view.webview.html, /\* room/u);
+    // With kept tabs alone the caret opens no new tab.
+    const before = asked.length;
+    assert.equal(controller.pin(), true);
+    move(20); t.mock.timers.tick(FOLLOW_DELAY); await settle();
+    assert.equal(asked.length, before);
+    assert.deepEqual([controller.snapshot().pins, controller.snapshot().history], [1, 0]);
     const all = { title: 'x', heading: ['Table', 'x'], rows: [null, ['A', '1']], contents: ['c'], lines: ['l'], code: 'd' };
     assert.equal(sourceDocumentationText(all), 'Table x\n\nA: 1\n\nContents:\n  c\n\nl\n\nd');
   } finally { controller.dispose(); }

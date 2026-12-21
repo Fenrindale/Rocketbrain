@@ -41,6 +41,10 @@ DataGrip 2026.3의 격리 프로젝트 grid-observe에서 2026-12-21에 보았�
   - 도구 창에서 누른 Ctrl+Shift+F4는 보고 있는 탭을 닫았다. 편집기에서 눌러도 보고 있는 탭을 닫았고, 마지막 탭이 닫히자 도구 창이 숨었다.
   - 탭 메뉴의 Show List of Tabs도 이 목록을 연다. 원본 목록은 이름 앞에 아이콘이 있지만 우리 목록은 보고 있는 탭에 체크 표시를 한다.
 
+## 0.451.0 설치본에서 고친 것
+
+- Keep This Documentation을 누른 뒤 캐럿만 옮겨도 새 `*` 탭이 열렸다. 원본(IntelliJ IDEA 2026.3, Dates.java, 2026-12-21)에서는 남겨 둔 탭만 있을 때 화살표 키로 캐럿을 옮겨도 새 탭이 열리지 않았고, Ctrl+Q를 두 번 누르면 열렸다. 이제 `*` 탭이 있을 때만 캐럿을 따라간다. 두 모드가 같다.
+
 ## 시험
 
 - test/run-menu-by-sql-editor.test.js: 원본에서 확인한 캐럿 자리, 캐럿과 오른쪽 클릭을 따르는 키, 네 가지 편집기의 Run 메뉴 행.
@@ -48,6 +52,7 @@ DataGrip 2026.3의 격리 프로젝트 grid-observe에서 2026-12-21에 보았�
 - test/tree-objects.test.js: 가져오기가 편집기의 데이터 소스와 스키마로 간다. 데이터 소스가 없거나 연결되지 않았으면 알리고, 파일 창을 닫으면 아무것도 하지 않는다.
 - test/sql-routine-refactoring.test.js, test/sql-subquery-cte.test.js: 새 컨텍스트 키를 시험 틀에 반영했다.
 - test/sql-documentation.test.js: SQLite 콘솔에서 캐럿을 따라가는 것, 늦은 답을 버리는 것, Ctrl+Q 창과 같은 글을 만드는 것, 탭 수와 탭 목록.
+- test/sql-documentation.test.js, test/code-information-popup.test.js: 남겨 둔 탭만 있을 때는 캐럿을 옮겨도 새 탭이 열리지 않는다.
 - test/desktop-menu-commands.test.js: 도구 창 탭 명령이 Documentation 도구 창의 탭 명령을 부르고, 편집기에서 누른 Ctrl+Shift+F4가 탭이 있으면 탭을, 없으면 창을 닫는다.
 - test/desktop-documentation-window-menus.test.js: 탭 메뉴의 Show List of Tabs가 켜져 있다.
 

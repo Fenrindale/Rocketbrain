@@ -104,7 +104,7 @@ function registerCodeInformation(vscode,{java,readJava}) {
     clearTimeout(followTimer);
     following?.cancel();
     const editor=event?.textEditor;
-    if(!tabs.follows()||!documentationView||documentationView.visible===false||editor!==vscode.window.activeTextEditor||!available(editor?.document))return;
+    if(!tabs.following()||!documentationView||documentationView.visible===false||editor!==vscode.window.activeTextEditor||!available(editor?.document))return;
     const position=editor.selection?.active;
     followTimer=setTimeout(async()=>{
       const cancellation=new vscode.CancellationTokenSource();

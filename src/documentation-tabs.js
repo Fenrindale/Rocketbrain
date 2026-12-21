@@ -118,7 +118,8 @@ function createDocumentationTabs(vscode, { keys, render, hasView }) {
   return {
     page, remember, back, forward, keep, closeTab, closeAll, closeOthers, openTabMenu, handle, header, update, tabList, showTab: tab => choose(tab?.id),
     nextTab: () => step(1), previousTab: () => step(-1), selectCurrent: () => choose(undefined), selectPin: id => choose(id),
-    closePin: closeKept, follows: () => follows, setFollows(value) { follows = value === true; update(); },
+    // With kept tabs alone, IntelliJ IDEA did not open a new tab as the caret moved; Ctrl+Q does.
+    closePin: closeKept, following: () => follows && Boolean(history[current]), follows: () => follows, setFollows(value) { follows = value === true; update(); },
     snapshot: () => ({ history: history.length, current, pins: kept.length, selectedPin: selected }),
   };
 }
