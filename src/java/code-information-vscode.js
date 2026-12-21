@@ -11,7 +11,8 @@ const OPEN_DOCUMENTATION_WINDOW='rocketbrain.editor.documentationToolWindow';
 const DOCUMENTATION_COMMANDS=Object.freeze({back:'rocketbrain.java.documentationBack',forward:'rocketbrain.java.documentationForward',
   keep:'rocketbrain.java.documentationPin',closeTab:'rocketbrain.java.documentationCloseTab',closeAll:'rocketbrain.java.documentationCloseAll',
   closeOthers:'rocketbrain.java.documentationCloseOthers',nextTab:'rocketbrain.java.documentationNextTab',
-  previousTab:'rocketbrain.java.documentationPreviousTab',follow:'rocketbrain.java.documentationFollowCaret'});
+  previousTab:'rocketbrain.java.documentationPreviousTab',tabList:'rocketbrain.java.documentationTabList',
+  showTab:'rocketbrain.java.documentationShowTab',follow:'rocketbrain.java.documentationFollowCaret'});
 const TITLES={documentation:'Quick Code Documentation',signatures:'Show Call Signatures'};
 const PROTOCOL={documentation:{method:'textDocument/hover',capability:'hoverProvider'},
   signatures:{method:'textDocument/signatureHelp',capability:'signatureHelpProvider'}};
@@ -155,7 +156,7 @@ function registerCodeInformation(vscode,{java,readJava}) {
     return value;
   }
   for(const [name,id] of Object.entries(DOCUMENTATION_COMMANDS))
-    subscriptions.push(vscode.commands.registerCommand(id,name==='follow'?follow:()=>tabs[name]()));
+    subscriptions.push(vscode.commands.registerCommand(id,name==='follow'?follow:(...args)=>tabs[name](...args)));
   if(vscode.window.onDidChangeTextEditorSelection)subscriptions.push(vscode.window.onDidChangeTextEditorSelection(followCaret));
   // IntelliJ IDEA had Auto-Update from Source checked.
   tabs.setFollows(vscode.workspace.getConfiguration?.('rocketbrain.java')?.get?.('documentationAutoUpdate',true)!==false);

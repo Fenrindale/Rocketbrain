@@ -10745,7 +10745,7 @@ class RocketbrainWorkbench {
 			[projectContainer]: [this.projectToolWindowViewMode, five, mode => this.setProjectToolWindowViewMode(mode)], [databaseContainer]: [this.databaseToolWindowViewMode, five, mode => this.setDatabaseToolWindowViewMode(mode)],
 			[javaRunContainer]: [this.runToolWindowViewMode, five, mode => this.setRunToolWindowViewMode(mode)], [resultsContainer]: [this.resultToolWindowViewMode(), ['dock-pinned', 'window'], mode => this.setResultToolWindowViewMode(mode)] };
 		const [viewMode, viewModes, setViewMode] = modes[id] ?? ['dock-pinned', ['dock-pinned'], async () => undefined];
-		return { element, side, kind: id === projectContainer ? 'project' : Object.values(runContainers).includes(id) ? 'run' : 'other', viewMode, viewModes, setViewMode: mode => setViewMode(mode), move: to => this.moveToolWindow(id, target.kind, to),
+		return { id, element, side, kind: id === projectContainer ? 'project' : Object.values(runContainers).includes(id) ? 'run' : 'other', viewMode, viewModes, setViewMode: mode => setViewMode(mode), move: to => this.moveToolWindow(id, target.kind, to),
 			hide: () => this.hideToolAt(part, view) };
 	}
 

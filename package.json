@@ -2054,6 +2054,7 @@
       { "command": "rocketbrain.db.explorer.copyReference", "title": "Copy Reference", "category": "Database Explorer" },
       { "command": "rocketbrain.db.explorer.copyDataSource", "title": "Copy Data Source", "category": "Database Explorer", "enablement": "isWorkspaceTrusted && rocketbrain.workspaceMode == datagrip" },
       { "command": "rocketbrain.db.explorer.importData", "title": "Import Data to Table", "category": "Database Explorer", "enablement": "isWorkspaceTrusted" },
+      { "command": "rocketbrain.db.tree.importIntoEditor", "title": "Import Data from File(s)…", "category": "Database", "enablement": "isWorkspaceTrusted && (rocketbrain.dbFiles.managedConsoleActive || rocketbrain.profileConsole || rocketbrain.sqlToolbarDataSource)" },
       { "command": "rocketbrain.db.explorer.diagram", "title": "Show Diagram", "category": "Database Explorer", "enablement": "isWorkspaceTrusted" },
       { "command": "rocketbrain.db.explorer.diagramPopup", "title": "Show Diagram Popup", "category": "Database Explorer", "enablement": "isWorkspaceTrusted" },
       { "command": "rocketbrain.db.explorer.sqlGenerator", "title": "SQL Generator", "category": "Database Explorer", "enablement": "isWorkspaceTrusted" },

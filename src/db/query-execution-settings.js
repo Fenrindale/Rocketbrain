@@ -195,6 +195,25 @@ function* eachStatement(text, { dialect = 'mysql', noBackslashEscapes } = {}) {
   yield* statements;
 }
 
+/**
+ * Whether the caret is on a statement: anywhere from its first code to its last, but not on the semicolon, on the blank
+ * lines after it or on a comment before it. The original shows Execute to File only there (docs/desktop-04520-run-menu-by-sql-editor.md).
+ */
+function caretOnStatement(text, caret, { dialect = 'mysql' } = {}) {
+  let last = 0;
+  try {
+    for (const statement of eachStatement(text, { dialect: Object.hasOwn(TRAITS, dialect) ? dialect : 'mysql', noBackslashEscapes: false })) {
+      if (statement.firstCode > caret) return false;
+      if (caret <= codeEnd(text, statement)) return true;
+      last = statement.end;
+    }
+  } catch {
+    // An open quote or comment: the caret is on the statement being written when there is code before it.
+    return /\S/u.test(text.slice(last, caret));
+  }
+  return false;
+}
+
 // The branch of a UNION, INTERSECT or EXCEPT that holds the caret; the ORDER BY or LIMIT after the last branch belongs to none.
 function branchAt(text, operators, from, to, caret) {
   for (const operator of [...operators, { start: to, end: to }]) {
@@ -292,4 +311,4 @@ function resolveQueryExecution(input, settingsInput = DEFAULTS) {
 }
 
 module.exports = { OPTIONS, DEFAULTS, supportedChoices, validateSettings, readQueryExecutionSettings,
-  eachStatement, splitVisibleStatements, resolveQueryExecution };
+  eachStatement, splitVisibleStatements, caretOnStatement, resolveQueryExecution };

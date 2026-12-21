@@ -91,14 +91,15 @@ async function connect(page, kind = 'run') {
     const model = { uri, getLanguageId: () => 'java', getVersionId: () => version, getValue: () => text, getLineContent: () => text, getValueLength: () => text.length, mightContainRTL: () => false, pushStackElement() {}, pushEOL: kind => calls.push(`eol ${kind}`) };
     const editor = { getModel: () => model, getPosition: () => position, setPosition: at => Object.assign(position, at), getSelection: () => ({ isEmpty: () => true }), pushUndoStop() {}, updateOptions: look => { window.look = look; }, onDidChangeModel: event, onDidChangeModelContent: event, onDidDispose: event,
       executeEdits(_, [{ range, text: next }]) { text = text.slice(0, range.startColumn - 1) + next + text.slice(range.endColumn - 1); version++; } };
-    const services = { IContextKeyService: { createKey(name, value) { keys[name] = value; return { get: () => keys[name], set(next) { keys[name] = next; } }; } },
+    const services = { IContextKeyService: { createKey(name, value) { keys[name] = value; return { get: () => keys[name], set(next) { keys[name] = next; } }; },
+        getContextKeyValue: name => keys[name], onDidChangeContext(listener) { window.tell = (name, value) => { keys[name] = value; listener({ affectsSome: names => names.has(name) }); }; return none; } },
       // A value of one language is kept as [language]key.
       IConfigurationService: { getValue: (key, at) => key === 'editor' ? { lineNumbers: 'on', glyphMargin: true, guides: { indentation: true }, fontSize: 13, lineHeight: 0 } : settings[at?.overrideIdentifier ? `[${at.overrideIdentifier}]${key}` : key],
         updateValue(key, value, at) { settings[at?.overrideIdentifier ? `[${at.overrideIdentifier}]${key}` : key] = value; }, onDidChangeConfiguration: event },
       IEditorService: { activeEditor: { resource: uri, isReadonly: () => false }, onDidActiveEditorChange: event }, IEditorGroupsService: window.groups ?? { activeGroup: {} }, ISCMService: window.scm ?? { repositories: [] }, ITextFileService: { files: { get: () => ({ getEncoding: () => 'utf8', setEncoding: encoding => calls.push(encoding) }), onDidChangeEncoding: event, onDidChangeDirty: event } },
       ICodeEditorService: { getActiveCodeEditor: () => editor, getFocusedCodeEditor: () => null, listCodeEditors: () => [editor], onCodeEditorAdd: event }, IKeybindingService: { softDispatch: own => ({ commandId: { d: 'editor.action.duplicateSelection', e: 'rocketbrain.desktop.homeRecentFiles', s: 'editor.action.someEdit', ArrowLeft: 'cursorLeft' }[own.key] ?? null }), resolveKeyboardEvent: own => ({ getLabel: () => `Ctrl+${own.key.toUpperCase()}` }), lookupKeybinding: () => undefined }, ICommandService: { onDidExecuteCommand: event } };
     window.run = async (id, ...args) => rbCommands[id] ? rbCommands[id]({ get: name => services[name] }, ...args) : void calls.push([id, ...args].join(' '));
-    const own = tool && { element: tool, side: 'bottom', kind, viewMode: 'dock-pinned', viewModes: ['dock-pinned', 'float'], setViewMode: mode => calls.push(mode), move: side => calls.push(side), hide: () => calls.push('hide tool') };
+    const own = tool && { id: window.toolId, element: tool, side: 'bottom', kind, viewMode: 'dock-pinned', viewModes: ['dock-pinned', 'float'], setViewMode: mode => calls.push(mode), move: side => calls.push(side), hide: () => calls.push('hide tool') };
     // window.away: the editor has the focus, and the tool window was the one active last (shown while window.shown is not false).
     window.made = menu.connectMenuCommands({ root, run: window.run, say: text => calls.push(text), tool: () => window.away ? undefined : own,
       lastTool: () => window.away && window.shown !== false ? own : undefined, sides: () => ({ left: true, right: true }), hideSide: side => calls.push(`hide ${side}`), maximize: side => calls.push(`maximize ${side}`),
@@ -114,6 +115,23 @@ test('the rows of the active tool window work on its tabs', options, async t => 
   await run('tabList'); await run('closeOtherTabs'); assert.deepEqual(await left(), ['*Maven']); await run('closeAllTabs'); assert.deepEqual(await left(), []);
   await run('hideSide'); await run('maximize'); await run('viewMode.float'); await run('move.left');
   assert.deepEqual(await page.evaluate(() => calls), ['Tabs: App,Tests,*Maven', 'hide left', 'maximize bottom', 'float', 'left']); assert.deepEqual(errors, []);
+});
+
+// The Documentation tool window draws its tabs in a web page (docs/desktop-04520-run-menu-by-sql-editor.md).
+test('the rows and keys of the active tool window work on the tabs of the Documentation tool window', options, async t => {
+  const { page, errors } = await open(t, '<div class="tool"><div class="composite title" style="height:30px"></div><iframe></iframe></div>');
+  await page.evaluate(() => { window.toolId = 'workbench.view.extension.rocketbrain-db-documentation'; }); await connect(page, 'other');
+  const run = id => page.evaluate(id => window.run(`rocketbrain.desktop.tool.${id}`), id), taken = () => page.evaluate(() => calls.splice(0)), count = () => page.evaluate(() => [keys['rocketbrain.tool.tabs'], keys['rocketbrain.tool.closable']]);
+  assert.deepEqual(await count(), [0, 0]);
+  await page.evaluate(() => tell('rocketbrain.sql.documentationTabCount', 2)); assert.deepEqual(await count(), [2, 2], 'told by the window');
+  for (const id of ['nextTab', 'previousTab', 'closeTab', 'closeOtherTabs', 'closeAllTabs']) await run(id);
+  const own = name => `rocketbrain.sql.documentation${name}`; assert.deepEqual(await taken(), ['NextTab', 'PreviousTab', 'CloseTab', 'CloseOthers', 'CloseAll'].map(own));
+  await page.evaluate(() => { rbCommands['rocketbrain.sql.documentationTabList'] = () => [{ id: 4, title: 'lamp', shown: false }, { title: '* room', shown: true }]; });
+  await run('tabList'); assert.deepEqual(await taken(), ['Tabs: lamp,** room']);
+  await page.evaluate(() => { rbCommands['rocketbrain.sql.documentationTabList'] = () => [{ title: '* room', shown: true }]; }); await run('tabList'); assert.deepEqual(await taken(), [], 'no list for one tab');
+  // From the editor, Ctrl+Shift+F4 closes the shown tab; without a tab the window is hidden.
+  await page.evaluate(() => { window.away = true; }); await run('closeTab'); assert.deepEqual(await taken(), [own('CloseTab')]);
+  await page.evaluate(() => tell('rocketbrain.sql.documentationTabCount', 0)); await run('closeTab'); assert.deepEqual(await taken(), ['hide tool']); assert.deepEqual(errors, []);
 });
 
 // The rows of the tab menu that need several tabs (docs/desktop-03620-editor-tab-rows.md). A row gets (resource, { groupId, editorIndex }).

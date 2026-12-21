@@ -17,6 +17,8 @@ const COMMANDS = Object.freeze({
   closeOthers: 'rocketbrain.sql.documentationCloseOthers',
   nextTab: 'rocketbrain.sql.documentationNextTab',
   previousTab: 'rocketbrain.sql.documentationPreviousTab',
+  tabList: 'rocketbrain.sql.documentationTabList',
+  showTab: 'rocketbrain.sql.documentationShowTab',
   explorer: 'rocketbrain.sql.documentationFromExplorer',
   grid: 'rocketbrain.sql.documentationFromGrid',
   page: 'rocketbrain.sql.documentationPage',
@@ -30,11 +32,21 @@ const gridForm = form => Boolean(form) && Array.isArray(form.head) && form.head.
 const gridView = view => Boolean(view) && text(view.range, 64) && /^\[\d+x\d+(\.\.\d+x\d+)?\]$/u.test(view.range) && (view.single === undefined || text(view.single, 23000)) &&
   gridForm(view.regular) && gridForm(view.transposed) && ['regular', 'transposed'].includes(view.mode);
 
+// The page of a name in a SQLite console, as its Quick Documentation popup shows it: sourceDocumentationParts in
+// desktop/workbench/rocketbrainToolWindowLayouts.ts builds the same text.
+function sourceDocumentationText(found) {
+  return [...found.heading ? [found.heading.join(' ')] : [], ...found.rows.map(entry => entry ? `${entry[0]}: ${entry[1]}` : ''),
+    ...found.contents.length ? ['', 'Contents:', ...found.contents.map(item => `  ${item}`)] : [], ...(found.lines ?? []).flatMap(item => ['', item]),
+    ...found.code !== undefined ? ['', found.code] : []].join('\n');
+}
+// How long the caret rests before a source is asked for its page.
+const FOLLOW_DELAY = 400;
+
 const escapeHtml = value => String(value).replace(/[&<>"']/gu, character =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]);
 
 function registerSqlDocumentation(vscode, sqlAnalysis, { database, dbConnections, schemaCatalog } = {}) {
-  let view, viewMessages, closed = false, generation = 0;
+  let view, viewMessages, closed = false, generation = 0, asked = 0, waiting;
   const disposables = [];
   const tabs = createDocumentationTabs(vscode, { keys: 'rocketbrain.sql.documentation', render: () => render(), hasView: () => Boolean(view) });
   const currentPage = tabs.page, remember = tabs.remember;
@@ -106,6 +118,31 @@ function registerSqlDocumentation(vscode, sqlAnalysis, { database, dbConnections
       } });
   }
 
+  // SQLite consoles and files have no analysis here. Their page comes from the reader of their Quick Documentation popup
+  // (docs/desktop-04430-editor-documentation.md), under the key the popup opens it with.
+  async function sourcePage(editor = vscode.window.activeTextEditor) {
+    const document = editor?.document, position = editor?.selection?.active, request = ++asked;
+    if (closed || !vscode.workspace.isTrusted || !document || document.isClosed || document.languageId !== 'sql' || !position) return;
+    const version = document.version;
+    let found;
+    try { found = await vscode.commands.executeCommand('rocketbrain.db.editorDocumentation', document.uri.toString(), document.offsetAt(position)); }
+    catch { return; }
+    const active = vscode.window.activeTextEditor === editor ? editor.selection?.active : undefined;
+    if (!found || request !== asked || closed || document.isClosed || document.version !== version ||
+        active?.line !== position.line || active?.character !== position.character) return;
+    return { id: ++generation, key: `made:${found.title}`, label: String(found.title ?? '').slice(0, 80), text: sourceDocumentationText(found).slice(0, 24000) };
+  }
+  // The page of the caret: at once where the analysis knows the name, after a short rest where its source is asked.
+  function followEditor(editor = vscode.window.activeTextEditor) {
+    clearTimeout(waiting);
+    const page = capture(editor);
+    if (page || editor?.document?.languageId !== 'sql') { asked++; if (page) remember(page); return; }
+    waiting = setTimeout(() => {
+      void sourcePage(editor).then(found => { if (found && view && tabs.follows()) remember(found); });
+    }, FOLLOW_DELAY);
+    waiting.unref?.();
+  }
+
   // A page the window made, such as Quick Documentation of a data source (docs/desktop-04380-data-source-documentation.md).
   async function openMadePage({ key, label, text } = {}) {
     if (closed || !vscode.workspace.isTrusted || typeof text !== 'string') return false;
@@ -139,7 +176,7 @@ function registerSqlDocumentation(vscode, sqlAnalysis, { database, dbConnections
 
   async function open() {
     if (closed || !vscode.workspace.isTrusted) return false;
-    const page = capture();
+    const page = capture() ?? await sourcePage();
     if (page) return openPage(page);
     await vscode.commands.executeCommand(VIEW_ID + '.focus');
     return true;
@@ -149,7 +186,7 @@ function registerSqlDocumentation(vscode, sqlAnalysis, { database, dbConnections
     await vscode.workspace.getConfiguration('rocketbrain.database').update('documentationAutoUpdate', value,
       vscode.ConfigurationTarget?.Global);
     tabs.setFollows(value);
-    if (value) remember(capture());
+    if (value) followEditor();
     return value;
   }
   async function source() {
@@ -184,13 +221,13 @@ function registerSqlDocumentation(vscode, sqlAnalysis, { database, dbConnections
           vscode.window.showErrorMessage?.('Documentation: ' + (error.message || String(error))));
       });
       value.onDidDispose?.(() => { if (view === value) { view = undefined; viewMessages?.dispose(); viewMessages = undefined; } });
-      if (!currentPage()) remember(capture());
+      if (!currentPage()) { remember(capture()); if (!currentPage() && tabs.follows()) followEditor(); }
       tabs.update();
     },
   }));
   for (const [name, command] of Object.entries(COMMANDS)) {
     const handler = { open, back: tabs.back, forward: tabs.forward, pin: tabs.keep, follow, source, closeAll: tabs.closeAll, closeTab: tabs.closeTab,
-      closeOthers: tabs.closeOthers, nextTab: tabs.nextTab, previousTab: tabs.previousTab, explorer: openExplorer, grid: openGrid, page: openMadePage }[name];
+      closeOthers: tabs.closeOthers, nextTab: tabs.nextTab, previousTab: tabs.previousTab, tabList: tabs.tabList, showTab: tabs.showTab, explorer: openExplorer, grid: openGrid, page: openMadePage }[name];
     disposables.push(vscode.commands.registerCommand(command, async (...args) => {
       try { return await handler(...args); }
       catch (error) { await vscode.window.showErrorMessage?.('Documentation: ' + (error.message || String(error))); return false; }
@@ -198,14 +235,14 @@ function registerSqlDocumentation(vscode, sqlAnalysis, { database, dbConnections
   }
   if (vscode.window.onDidChangeTextEditorSelection) disposables.push(
     vscode.window.onDidChangeTextEditorSelection(event => {
-      if (view && tabs.follows() && event.textEditor === vscode.window.activeTextEditor) remember(capture(event.textEditor));
+      if (view && tabs.follows() && event.textEditor === vscode.window.activeTextEditor) followEditor(event.textEditor);
     }));
   tabs.setFollows(vscode.workspace.getConfiguration('rocketbrain.database').get('documentationAutoUpdate', true) !== false);
   return { open, openExplorer, openGrid, back: tabs.back, forward: tabs.forward, pin: tabs.keep, follow, source, closeAll: tabs.closeAll,
     closeTab: tabs.closeTab, closeOthers: tabs.closeOthers, nextTab: tabs.nextTab, previousTab: tabs.previousTab, openTabMenu: tabs.openTabMenu,
     selectCurrent: tabs.selectCurrent, selectPin: tabs.selectPin, closePin: tabs.closePin,
     snapshot: () => ({ ...tabs.snapshot(), followCaret: tabs.follows(), hasView: Boolean(view), hasPage: Boolean(currentPage()) }),
-    dispose() { closed = true; viewMessages?.dispose(); for (const item of disposables) item.dispose(); } };
+    dispose() { closed = true; clearTimeout(waiting); viewMessages?.dispose(); for (const item of disposables) item.dispose(); } };
 }
 
-module.exports = { registerSqlDocumentation, VIEW_ID, COMMANDS };
+module.exports = { registerSqlDocumentation, sourceDocumentationText, FOLLOW_DELAY, VIEW_ID, COMMANDS };

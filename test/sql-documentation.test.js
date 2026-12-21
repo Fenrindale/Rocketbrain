@@ -243,3 +243,76 @@ test('Auto-Update from Source is on unless it was turned off', () => {
     try { assert.equal(controller.snapshot().followCaret, expected); } finally { controller.dispose(); }
   }
 });
+
+test('the tool window follows the caret in a SQLite console with the page of its popup', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { sourceDocumentationText, FOLLOW_DELAY } = require('../src/db/sql-documentation-vscode');
+  const h = host(), asked = [], answers = [];
+  const settle = async () => { for (let turn = 0; turn < 5; turn++) await Promise.resolve(); };
+  const lamp = { title: 'lamp', rows: [['Data Source', 'local.sqlite'], ['Schema', 'main'], ['Table', 'lamp']], contents: [], lines: [], code: 'create table lamp' };
+  const room = { title: 'room', rows: [['Data Source', 'local.sqlite'], ['Table', 'lamp'], ['Column', 'room']], contents: [], code: 'alter table lamp\n    add room text;' };
+  const run = h.vscode.commands.executeCommand;
+  h.vscode.commands.executeCommand = async (id, ...args) => {
+    if (id === 'rocketbrain.db.editorDocumentation') { asked.push(args); return new Promise(done => answers.push(done)); }
+    return run(id, ...args);
+  };
+  await h.vscode.workspace.getConfiguration('rocketbrain.database').update('documentationAutoUpdate', true, 1);
+  const controller = registerSqlDocumentation(h.vscode, { documentationAt: () => null });
+  const move = character => { h.editor.selection = { active: { line: 0, character } }; h.listeners.selection({ textEditor: h.editor }); };
+  try {
+    const opened = h.commands.get(COMMANDS.open)();
+    assert.equal(asked.length, 1, 'opening asks for the name at the caret');
+    answers.shift()(lamp); await opened;
+    assert.equal(controller.snapshot().hasPage, true);
+    assert.match(h.view.webview.html, /\* lamp/u);
+    assert.match(h.view.webview.html, /Data Source: local\.sqlite\nSchema: main\nTable: lamp\n\ncreate table lamp/u);
+    move(3); move(12);
+    t.mock.timers.tick(FOLLOW_DELAY - 1); await settle();
+    assert.equal(asked.length, 1, 'waits until the caret rests');
+    t.mock.timers.tick(1); await settle();
+    assert.deepEqual(asked[1], ['file:///project/query.sql', 12]);
+    answers.shift()(room); await settle();
+    assert.equal(controller.snapshot().history, 2);
+    assert.match(h.view.webview.html, /\* room/u);
+    // A caret that moved on drops the answer it asked for before.
+    move(5); t.mock.timers.tick(FOLLOW_DELAY); await settle();
+    const late = answers.shift();
+    move(8); late(lamp); await settle();
+    assert.match(h.view.webview.html, /\* room/u);
+    t.mock.timers.tick(FOLLOW_DELAY); await settle();
+    answers.shift()(room); await settle();
+    assert.equal(controller.snapshot().history, 2, 'the same object is not a second page');
+    // Where nothing is found the page stays.
+    move(1); t.mock.timers.tick(FOLLOW_DELAY); await settle();
+    answers.shift()(undefined); await settle();
+    assert.match(h.view.webview.html, /\* room/u);
+    const all = { title: 'x', heading: ['Table', 'x'], rows: [null, ['A', '1']], contents: ['c'], lines: ['l'], code: 'd' };
+    assert.equal(sourceDocumentationText(all), 'Table x\n\nA: 1\n\nContents:\n  c\n\nl\n\nd');
+  } finally { controller.dispose(); }
+});
+
+test('the popup and the tool window build the page of a SQLite name the same way', () => {
+  const fs = require('node:fs'), path = require('node:path'), root = path.join(__dirname, '..');
+  const body = file => /return \[\.\.\.found\.heading[\s\S]*?\.join\('\\n'\)|const text = \[\.\.\.found\.heading[\s\S]*?\.join\('\\n'\)/u
+    .exec(fs.readFileSync(path.join(root, file), 'utf8'))?.[0].replace(/^return |^const text = /u, '').replace(/\s+/gu, ' ');
+  const ours = body('src/db/sql-documentation-vscode.js');
+  assert.ok(ours);
+  assert.equal(ours, body('desktop/workbench/rocketbrainToolWindowLayouts.ts'));
+});
+
+test('the tabs tell their number, and the list of tabs shows one of them', async () => {
+  const h = host();
+  h.vscode.commands.executeCommand = async (id, key, value) => { if (id === 'setContext') h.context.set(key, value); };
+  const page = (label, id) => ({ key: label, label, text: label, id });
+  const { createDocumentationTabs } = require('../src/documentation-tabs');
+  const tabs = createDocumentationTabs(h.vscode, { keys: 'k.', render() {}, hasView: () => true });
+  tabs.remember(page('lamp', 1)); tabs.keep(); tabs.remember(page('room', 2));
+  assert.equal(h.context.get('k.TabCount'), 2);
+  assert.deepEqual(tabs.tabList(), [{ id: 1, title: 'lamp', shown: false }, { title: '* room', shown: true }]);
+  assert.equal(tabs.showTab({ id: 1 }), true);
+  assert.deepEqual(tabs.tabList().map(tab => tab.shown), [true, false]);
+  assert.equal(tabs.showTab({}), true); assert.equal(tabs.showTab({ id: 9 }), false);
+  assert.deepEqual(tabs.tabList().map(tab => tab.shown), [false, true]);
+  tabs.closeAll(); assert.equal(h.context.get('k.TabCount'), 0); assert.deepEqual(tabs.tabList(), []);
+  h.controller.dispose();
+});

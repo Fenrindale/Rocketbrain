@@ -137,7 +137,7 @@ test('the editor gets one placeholder in every place of the name, with the name 
   const sqlAnalysis = { virtualActive: () => false, snapshot: () => ({ dialect: 'sqlite' }) };
   const refactorings = registerSqlRefactorings(vscode, { database: { liveCatalogIdentity: () => ({}) }, sqlAnalysis });
   try {
-    assert.deepEqual(context, [[SUBQUERY_AT_CARET, true]]);
+    assert.deepEqual(context, [[SUBQUERY_AT_CARET, true], ['rocketbrain.sql.statementAtCaret', true]]);
     const answer = await commands['rocketbrain.sql.extractSubqueryAsCte']();
     assert.deepEqual(answer, { status: 'applied', name: 'tray' });
     const [{ parts, range, options }] = inserted;

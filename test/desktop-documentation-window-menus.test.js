@@ -53,7 +53,7 @@ test('DataGrip\'s Documentation tool window has the recorded header, Options and
   workbench.updateContext('rocketbrain.sql.documentationCanKeep', true);
   await workbench.commands.executeCommand('rocketbrain.desktop.toolWindowOptions', { x: 30, y: 10, tab: true });
   assert.deepEqual(rows(), ['Keep This Documentation', '-', 'Close Tab', 'Close All Tabs', 'Close Other Tabs', '-', 'Select Next Tab',
-    'Select Previous Tab', 'Show List of Tabs (disabled)', '-', ...checks, 'Auto-Update from Source ✓', '-', 'Close All', 'Group Tabs (disabled)',
+    'Select Previous Tab', 'Show List of Tabs', '-', ...checks, 'Auto-Update from Source ✓', '-', 'Close All', 'Group Tabs (disabled)',
     ...shared, '-', 'Hide', '-', 'Help (disabled)']);
   find('Keep This Documentation').click();
   await flush();
@@ -105,7 +105,7 @@ test('IntelliJ IDEA\'s Documentation tool window has the same tab menu, run by t
   assert.equal(await workbench.commands.executeCommand('rocketbrain.desktop.toolWindowOptions', { x: 30, y: 10, tab: true }), true);
   const shared = ['View Mode (disabled)', 'Move to', 'Resize', '-', 'Remove from Sidebar (disabled)'];
   assert.deepEqual(rows(), ['Keep This Documentation', '-', 'Close Tab', 'Close All Tabs', 'Close Other Tabs', '-', 'Select Next Tab',
-    'Select Previous Tab', 'Show List of Tabs (disabled)', '-', 'Show Documentation Popup First (disabled)', 'Show on Mouse Move (disabled)',
+    'Select Previous Tab', 'Show List of Tabs', '-', 'Show Documentation Popup First (disabled)', 'Show on Mouse Move (disabled)',
     'Auto-Update from Source ✓', '-', 'Close All', 'Group Tabs (disabled)', ...shared, '-', 'Hide', '-', 'Help (disabled)']);
   menu().children.map(row).find(item => item.textContent === 'Close All Tabs').click();
   await flush();

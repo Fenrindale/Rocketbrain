@@ -33,7 +33,7 @@ function createDocumentationTabs(vscode, { keys, render, hasView }) {
     const count = list().length;
     for (const [name, value] of [['FollowsCaret', follows], ['CanGoBack', selected === undefined && current > 0],
       ['CanGoForward', selected === undefined && current < history.length - 1], ['CanKeep', selected === undefined && Boolean(history[current])],
-      ['HasTabs', count > 0], ['ManyTabs', count > 1]]) {
+      ['HasTabs', count > 0], ['ManyTabs', count > 1], ['TabCount', count]]) {
       if (told.get(name) === value) continue;
       told.set(name, value);
       const sent = Promise.resolve(vscode.commands.executeCommand?.('setContext', keys + name, value)).catch(() => {});
@@ -91,6 +91,11 @@ function createDocumentationTabs(vscode, { keys, render, hasView }) {
     if (tabs.length < 2) return false;
     selected = tabs[(tabs.indexOf(selected) + by + tabs.length) % tabs.length]; update(); return true;
   }
+  // Show List of Tabs and the choice in it; the tab that follows the source has no id.
+  function tabList() {
+    return list().map(id => ({ ...id === undefined ? {} : { id }, title: id === undefined ? `* ${history[current].label}` : kept.find(item => item.id === id).label,
+      shown: id === selected }));
+  }
   // The menu of a tab in the view. The tab is chosen first, and the workbench opens the tab menu at the point.
   async function openTabMenu({ id, x, y } = {}) {
     if (!Number.isFinite(x) || !Number.isFinite(y) || !choose(Number.isSafeInteger(id) ? id : undefined)) return false;
@@ -111,7 +116,7 @@ function createDocumentationTabs(vscode, { keys, render, hasView }) {
     `<button data-action="close-pin" data-id="${item.id}" aria-label="Close ${escapeHtml(item.label)}">×</button>`).join('')}${history[current]
     ? `<button role="tab" data-action="select-current" aria-selected="${selected === undefined}">* ${escapeHtml(history[current].label)}</button>` : ''}</header>`;
   return {
-    page, remember, back, forward, keep, closeTab, closeAll, closeOthers, openTabMenu, handle, header, update,
+    page, remember, back, forward, keep, closeTab, closeAll, closeOthers, openTabMenu, handle, header, update, tabList, showTab: tab => choose(tab?.id),
     nextTab: () => step(1), previousTab: () => step(-1), selectCurrent: () => choose(undefined), selectPin: id => choose(id),
     closePin: closeKept, follows: () => follows, setFollows(value) { follows = value === true; update(); },
     snapshot: () => ({ history: history.length, current, pins: kept.length, selectedPin: selected }),

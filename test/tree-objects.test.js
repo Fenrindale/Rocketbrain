@@ -96,14 +96,14 @@ async function explorer(t) {
   const saved = [{ id: 'lite', revision: 'r1', profile: { id: 'lite', name: 'shop.sqlite', file } }], adapter = { list: () => saved };
   const source = createSqliteProfileTree(vscode, { adapter }), tree = new SchemaTree({ desktop: true, mysql: false, sampleData: false }, vscode);
   tree.attachSqliteSource(source);
-  const opened = [], live = createLiveConsoles({ execute: vscode.commands.executeCommand, database: { openLiveTable: async (...values) => { opened.push(values[0]); return 'opened'; } }, sources: {}, sqliteTree: source, sqliteAdapter: adapter });
+  const editors = {}, opened = [], live = createLiveConsoles({ execute: vscode.commands.executeCommand, database: { openLiveTable: async (...values) => { opened.push(values[0]); return 'opened'; } }, sources: {}, sqliteTree: source, sqliteAdapter: adapter });
   let selected = [];
   const shown = [], scripts = { runOn: async target => { shown.push(target); return 'started'; } };
-  const actions = createTreeObjects(vscode, { scripts: () => scripts, dbConnections: { liveConsoles: live }, objectSources: {}, database: { databaseExplorerChildren: row => tree.getChildren(row), selectedDatabaseExplorerItem: () => selected[0], selectedDatabaseExplorerItems: () => selected, revealDatabaseTreeItem: async row => { shown.push(row); } } });
+  const actions = createTreeObjects(vscode, { scripts: () => scripts, dbConnections: { liveConsoles: live }, objectSources: {}, database: { describeEditorFile: uri => editors[uri], databaseExplorerChildren: row => tree.getChildren(row), selectedDatabaseExplorerItem: () => selected[0], selectedDatabaseExplorerItems: () => selected, revealDatabaseTreeItem: async row => { shown.push(row); } } });
   t.after(async () => { tree.dispose(); await fs.rm(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); });
   const all = async () => below(tree, (await tree.getChildren())[0]);
   const at = async (place, label) => (await all()).find(row => treePlace(row)?.place === place && (label === undefined || row.label === label));
-  return { tree, vscode, actions, answers, ran, written, errors, opened, shown, sql, all, at, select: rows => { selected = rows; }, console: () => console.replace(/\r/gu, '') };
+  return { editors, tree, vscode, actions, answers, ran, written, errors, opened, shown, sql, all, at, select: rows => { selected = rows; }, console: () => console.replace(/\r/gu, '') };
 }
 const names = sql => sql("select name from sqlite_master where name not like 'sqlite%' order by name").map(row => row.name);
 
@@ -262,6 +262,25 @@ test('Export Data, Copy Table and Import Data open their windows about the selec
   await actions.importFiles(await at('table', 'item')); await actions.importFiles(await at('schema'));
   assert.deepEqual(asked.splice(0), [['C:\\in\\boxes.csv'], { source: 'lite', schema: 'main', table: 'item' }, ['C:\\in\\boxes.csv'], { source: 'lite', schema: 'main' }]);
   assert.deepEqual(await actions.transfer({ id: 'gone', action: 'places' }), { error: 'The window was closed.' });
+});
+
+test('Import Data from File(s) of the Run menu goes into the data source of the SQL editor in front', async t => {
+  const { actions, answers, editors, vscode } = await explorer(t), asked = [], pickers = [];
+  vscode.window.showOpenDialog = async options => { pickers.push(options); return [{ fsPath: 'C:\\in\\lamps.csv' }, { fsPath: 'C:\\in\\rooms.tsv' }]; };
+  answers['rocketbrain.desktop.importData'] = ({ from, to }) => { asked.push(from.map(item => item.path), to); };
+  await assert.rejects(actions.importIntoEditor(), /Open a query console, or choose a data source for this file\./u);
+  vscode.window.activeTextEditor = { document: { uri: 'file:///query.sql' } };
+  await assert.rejects(actions.importIntoEditor(), /choose a data source/u, 'a file without a data source');
+  editors['file:///query.sql'] = { kind: 'query', profileId: 'lite', label: 'shop.sqlite', database: '' };
+  assert.deepEqual(await actions.importIntoEditor(), { state: 'cancelled' });
+  assert.deepEqual(asked, [['C:\\in\\lamps.csv', 'C:\\in\\rooms.tsv'], { source: 'lite', schema: 'main' }]);
+  assert.equal(pickers[0].title, 'Select Path');
+  assert.equal(pickers[0].canSelectMany, true);
+  vscode.window.showOpenDialog = async () => undefined;
+  assert.deepEqual(await actions.importIntoEditor(), { state: 'cancelled' });
+  assert.equal(asked.length, 2, 'nothing chosen, no window');
+  editors['file:///query.sql'] = { kind: 'query', profileId: 'gone', label: 'gone', database: '' };
+  await assert.rejects(actions.importIntoEditor(), /not connected/u);
 });
 
 test('pressing Modify twice opens one window', async t => {

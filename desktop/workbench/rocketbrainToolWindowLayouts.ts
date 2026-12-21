@@ -125,6 +125,7 @@ function documentationMenus(prefix: string): RecordedMenus {
 	const commands = Object.fromEntries([['Keep This Documentation', 'Pin'], ['Close Tab', 'CloseTab'], ['Close All Tabs', 'CloseAll'], ['Close All', 'CloseAll'],
 		['Close Other Tabs', 'CloseOthers'], ['Select Next Tab', 'NextTab'], ['Select Previous Tab', 'PreviousTab'], ['Auto-Update from Source', 'FollowCaret']]
 		.map(([title, name]) => [title, prefix + name]));
+	commands['Show List of Tabs'] = 'rocketbrain.desktop.tool.tabList';
 	const checks = { 'Auto-Update from Source': prefix + 'FollowsCaret' };
 	const enables = { 'Close Tab': hasTabs, 'Close All Tabs': hasTabs, 'Close Other Tabs': manyTabs, 'Select Next Tab': manyTabs, 'Select Previous Tab': manyTabs };
 	const menu = (rows: ToolWindowMenuRow[], shows: Record<string, string>) => withRowKeys(rows, { commands, checks, enables, shows });

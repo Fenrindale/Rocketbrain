@@ -34,6 +34,7 @@ import { datagripMainMenuSpec, intellijMainMenuSpec, type MainMenuSpecRow } from
 
 type Side = 'left' | 'right' | 'bottom';
 export interface ActiveTool {
+	readonly id?: string;
 	readonly element: HTMLElement;
 	readonly side: Side;
 	// Project has views in place of tabs, and a run has more rows than other tabs.
@@ -119,6 +120,10 @@ export function followProgress(service: { withProgress(options: any, task: (prog
 
 // ----- The commands
 
+// The context keys and commands of the tool windows whose tabs are in a web page, by the window.
+const pageTabWindows: Record<string, string> = { 'workbench.view.extension.rocketbrain-java-documentation': 'rocketbrain.java.documentation',
+	'workbench.view.extension.rocketbrain-db-documentation': 'rocketbrain.sql.documentation' };
+
 const powerSaving: Readonly<Record<string, unknown>> = { 'editor.semanticHighlighting.enabled': false, 'editor.inlayHints.enabled': 'off', 'editor.codeLens': false,
 	'editor.occurrencesHighlight': 'off', 'editor.lightbulb.enabled': 'off', 'problems.visibility': false };
 const autoShowKey = 'rocketbrain.workbench.processes.autoShow', assistantKey = 'rocketbrain.workbench.presentationAssistant', quietPowerKey = 'rocketbrain.workbench.powerSave.quiet',
@@ -143,7 +148,12 @@ export function connectMenuCommands(host: MenuCommandsHost) {
 	};
 	const chosen = (tab: HTMLElement) => tab.getAttribute('aria-selected') === 'true';
 	const cross = (tab: HTMLElement) => tab.querySelector<HTMLElement>('.codicon-close, [aria-label^="Close"]') ?? undefined;
+	// The Documentation tool window draws its tabs in a web page: it tells their number in a context key and has commands for them
+	// (docs/desktop-04520-run-menu-by-sql-editor.md).
+	let tabCount = (_prefix: string) => 0;
+	const pageTabs = (tool = host.tool()) => tool?.id ? pageTabWindows[tool.id] : undefined;
 	const step = (by: 1 | -1) => {
+		const page = pageTabs(); if (page) return void host.run(page + (by === 1 ? 'NextTab' : 'PreviousTab'));
 		if (host.tool()?.kind === 'project') return void host.run(by === 1 ? 'rocketbrain.project.nextView' : 'rocketbrain.project.previousView');
 		const all = tabs(), at = all.findIndex(chosen); if (all.length > 1) all[(Math.max(0, at) + by + all.length) % all.length].click();
 	};
@@ -151,10 +161,12 @@ export function connectMenuCommands(host: MenuCommandsHost) {
 	// window when the tab cannot be closed, as Project's (_local/qa-0343/observed.md).
 	const closeActiveTab = () => {
 		if (host.tool()) return closeTabs('active');
-		const last = host.lastTool(), open = last && tabs(last).find(tab => chosen(tab) && cross(tab));
+		const last = host.lastTool(), page = pageTabs(last); if (page && tabCount(page)) return void host.run(page + 'CloseTab');
+		const open = last && tabs(last).find(tab => chosen(tab) && cross(tab));
 		if (open) cross(open)!.click(); else last?.hide();
 	};
 	const closeTabs = async (which: 'active' | 'others' | 'all') => {
+		const page = pageTabs(); if (page) return void host.run(page + { active: 'CloseTab', others: 'CloseOthers', all: 'CloseAll' }[which]);
 		// A closed tab draws the strip again, so the next one is looked up each time.
 		for (let turns = 0; turns < 60; turns++) {
 			const next = tabs().find(tab => cross(tab) && (which === 'all' || chosen(tab) === (which === 'active')));
@@ -188,11 +200,14 @@ export function connectMenuCommands(host: MenuCommandsHost) {
 
 		// ----- The active tool window
 		changed = () => {
-			const tool = host.tool(), own = tool ? tabs() : [], { left, right } = host.sides();
+			const tool = host.tool(), page = pageTabs(tool), own = tool && !page ? tabs() : [], { left, right } = host.sides();
 			if (tool && tool.side !== 'bottom') lastSide = tool.side;
-			context.tool.set(!!tool); context.last.set(!tool && !!host.lastTool()); context.tabs.set(own.length); context.closable.set(own.filter(cross).length); context.side.set(left || right); context.place.set(tool?.side ?? '');
+			context.tool.set(!!tool); context.last.set(!tool && !!host.lastTool()); context.tabs.set(page ? tabCount(page) : own.length); context.closable.set(page ? tabCount(page) : own.filter(cross).length); context.side.set(left || right); context.place.set(tool?.side ?? '');
 			context.kind.set(tool?.kind ?? ''); context.mode.set(tool?.viewMode ?? ''); context.modes.set(tool?.viewModes.join(' ') ?? '');
 		};
+		tabCount = prefix => Number(contexts.getContextKeyValue(prefix + 'TabCount') ?? 0);
+		const counts = new Set(Object.values(pageTabWindows).map(prefix => prefix + 'TabCount'));
+		drops.push(contexts.onDidChangeContext(event => { if (event.affectsSome(counts)) changed?.(); }));
 		// What a click or Alt leads to may be the menu, so the rows are judged before it opens.
 		listen(view, 'pointerdown', () => changed?.()); listen(view, 'keydown', event => { if (event.key === 'Alt' || event.key === 'F10') changed?.(); });
 		// A click on the editor is judged while the focus is still in the tool window; the keys of the editor are judged once it has the focus.
@@ -209,7 +224,14 @@ export function connectMenuCommands(host: MenuCommandsHost) {
 		for (const side of ['left', 'right', 'bottom'] as const) on(`rocketbrain.desktop.tool.move.${side}`, `Move Tool Window to the ${side[0].toUpperCase()}${side.slice(1)}`, () => host.tool()?.move(side), `rocketbrain.tool.active && rocketbrain.tool.place != '${side}'`);
 		// The places and the splits of the originals that Code OSS has no room for.
 		on('rocketbrain.desktop.tool.none', 'Tool Window', () => undefined, 'false');
-		on('rocketbrain.desktop.tool.tabList', 'Show List of Tool Window Tabs', () => {
+		on('rocketbrain.desktop.tool.tabList', 'Show List of Tool Window Tabs', async () => {
+			const page = pageTabs(), tool = host.tool();
+			if (page && tool) {
+				const rows = await host.run<{ id?: number; title: string; shown: boolean }[]>(page + 'TabList'), box = tool.element.getBoundingClientRect(); if ((rows?.length ?? 0) < 2) return;
+				// Below the row of tabs, the first line of the page under the header.
+				return host.list({ x: box.left + 7, y: (tool.element.querySelector('.composite.title')?.getBoundingClientRect().bottom ?? box.top) + 36 }, 'Tabs',
+					rows!.map(row => ({ title: row.title, checked: row.shown, run: () => void host.run(page + 'ShowTab', { id: row.id }) })));
+			}
 			if (host.tool()?.kind === 'project') return void host.run('rocketbrain.desktop.showProjectViewList');
 			const all = tabs(); if (!all.length) return;
 			const box = (all.find(chosen) ?? all[0]).getBoundingClientRect();

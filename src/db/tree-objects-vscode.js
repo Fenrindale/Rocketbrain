@@ -275,6 +275,17 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
     if (!files?.length) return { state: 'cancelled' };
     return transfer.importData({ from: files.map(file => ({ kind: 'file', path: file.fsPath })), to: { source: source.id, schema, ...(target?.kind === 'table' && { table: target.name }) } });
   }
+  /** Run ▸ Import Data from File(s)… puts the files into the data source of the SQL editor in front, at the schema it works in. */
+  async function importIntoEditor() {
+    const uri = vscode.window.activeTextEditor?.document?.uri, editor = uri && database.describeEditorFile?.(uri);
+    if (!editor?.profileId) throw Error('Open a query console, or choose a data source for this file.');
+    const source = places.ofId(editor.profileId);
+    if (source.family === 'jdbc') throw Error('Rocketbrain imports into MySQL, MariaDB and SQLite.');
+    if (source.family === 'mysql' && database.activeConnectionProfile?.()?.writeProtection?.connectionReadOnly) throw Error('The selected data source is read only.');
+    const files = await vscode.window.showOpenDialog({ title: 'Select Path', canSelectMany: true, openLabel: 'Open' });
+    if (!files?.length) return { state: 'cancelled' };
+    return transfer.importData({ from: files.map(file => ({ kind: 'file', path: file.fsPath })), to: { source: source.id, schema: editor.database || source.names.current || (source.family === 'sqlite' ? 'main' : undefined) } });
+  }
   function runScript(item) {
     const row = selected(item), source = sourceOf(row);
     source.assertCurrent();
@@ -351,7 +362,7 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
   // A data source has no place in this tree; its Refresh is the one of the source.
   const refresh = item => treePlace(item ?? database.selectedDatabaseExplorerItem?.()) ? passed.refresh(item) : execute('rocketbrain.db.explorer.refresh', ...(item ? [item] : []));
   const adds = Object.fromEntries(Object.entries({ newColumn: 'column', newKey: 'key', newForeignKey: 'foreignKey', newIndex: 'index', newCheck: 'check', newTrigger: 'trigger' }).map(([name, add]) => [name, item => editObject(item, { add })]));
-  const actions = { ...passed, ...adds, newTable: item => editObject(item, { create: 'table' }), newView: item => editObject(item, { create: 'view' }), modify: item => editObject(item), modifyNamed, editorPreview: editors.preview, editorApply: editors.apply, transfer: transfer.answer, exportData, copyTable, importFiles, runScript, refresh, editData, goToDdl, copyReference, runRoutine, rename, drop, dropPrimaryKey, truncate,
+  const actions = { ...passed, ...adds, newTable: item => editObject(item, { create: 'table' }), newView: item => editObject(item, { create: 'view' }), modify: item => editObject(item), modifyNamed, editorPreview: editors.preview, editorApply: editors.apply, transfer: transfer.answer, exportData, copyTable, importFiles, importIntoEditor, runScript, refresh, editData, goToDdl, copyReference, runRoutine, rename, drop, dropPrimaryKey, truncate,
     selectAll: item => write('selectAll', item), selectFirst: item => write('selectFirst', item), insertRows: item => write('insertRows', item), updateRows: item => write('updateRows', item), deleteRows: item => write('deleteRows', item),
     viewDefinition: item => write('viewDefinition', item),
     copyDdl: async (item, items) => copy(await ddlOfAll(item, items)), copyOriginalDdl: async (item, items) => copy(await ddlOfAll(item, items, { original: true })),

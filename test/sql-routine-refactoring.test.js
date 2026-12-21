@@ -603,7 +603,8 @@ function editorHarness(text, selected, configure) {
       showInformationMessage: message => notes.push(message), showErrorMessage: message => notes.push(message) },
     commands: {
       registerCommand(command, fn) { commands.set(command, fn); return { dispose() { commands.delete(command); } }; },
-      executeCommand: (...args) => forwarded.push(args)
+      // The context keys of the caret are not commands that a refactoring sends.
+      executeCommand: (...args) => args[0] === 'setContext' ? undefined : forwarded.push(args)
     }
   };
   const database = { liveCatalogIdentity: () => ({ connection: 'test', epoch: 1 }) };

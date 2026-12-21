@@ -7,7 +7,10 @@ const { registerWorkspaceRoutineSignature } = require('./sql-routine-workspace-v
 const { prepareSubqueryAsCte } = require('./sql-subquery-cte');
 const { prepareInline } = require('./sql-inline');
 
+const { caretOnStatement } = require('./query-execution-settings');
 const SUBQUERY_AT_CARET = 'rocketbrain.sql.subqueryAtCaret';
+// Execute to File is in the Run menu and in the SQL editor menu only with the caret on a statement (docs/desktop-04520-run-menu-by-sql-editor.md).
+const STATEMENT_AT_CARET = 'rocketbrain.sql.statementAtCaret';
 const INLINE_AT_CARET = 'rocketbrain.sql.inlineAtCaret';
 
 function registerSqlRefactorings(vscode, { database, sqlAnalysis }) {
@@ -277,19 +280,21 @@ function registerSqlRefactorings(vscode, { database, sqlAnalysis }) {
   }
   // Subquery as CTE is on only with the caret or the selection in a parenthesized SELECT, and Inline… only at what can be
   // inlined, as in DataGrip. Both keys start off.
-  const shown = new Map([[SUBQUERY_AT_CARET, false], [INLINE_AT_CARET, false]]);
+  const shown = new Map([[SUBQUERY_AT_CARET, false], [INLINE_AT_CARET, false], [STATEMENT_AT_CARET, false]]);
   const show = (name, on) => {
     if (shown.get(name) === on) return undefined;
     shown.set(name, on);
     return Promise.resolve(vscode.commands.executeCommand('setContext', name, on)).catch(() => {});
   };
   const showAt = (document, selection, usable) => {
-    let subquery = false, inline = false;
+    let subquery = false, inline = false, statement = false;
     try { subquery = Boolean(usable && subqueryAt(document, selection)); }
     catch { /* A closed editor has nothing to extract. */ }
     try { inline = Boolean(usable && inlineAt(document, selection)); }
     catch { /* A closed editor has nothing to inline. */ }
-    return Promise.all([show(SUBQUERY_AT_CARET, subquery), show(INLINE_AT_CARET, inline)]);
+    try { statement = Boolean(usable && caretOnStatement(document.getText(), document.offsetAt(selection.active), { dialect: sqlAnalysis.snapshot?.()?.dialect })); }
+    catch { /* A closed editor has no statement. */ }
+    return Promise.all([show(SUBQUERY_AT_CARET, subquery), show(INLINE_AT_CARET, inline), show(STATEMENT_AT_CARET, statement)]);
   };
   const showSubquery = () => {
     const editor = vscode.window.activeTextEditor, document = editor?.document;

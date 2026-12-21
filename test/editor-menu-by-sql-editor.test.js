@@ -41,13 +41,16 @@ test('a project SQL file without a data source has Change Dialect, Attach Data S
 });
 
 test('a project SQL file with a data source has Switch Data Source, the run rows and Send to Workspace Console', () => {
-  assert.equal(text({ ...repo, 'rocketbrain.profileConsole': true, 'rocketbrain.sqlToolbarDataSource': 'observe.sqlite' }), top + rename
+  const keys = { ...repo, 'rocketbrain.profileConsole': true, 'rocketbrain.sqlToolbarDataSource': 'observe.sqlite', 'rocketbrain.sql.statementAtCaret': true };
+  assert.equal(text(keys), top + rename
     + 'Run Current File; More Run/Debug>; |; Switch Data Source; |; Explain Plan; Execute; Execute to File; |; Open In>; |; Local History>; Git>; |; '
     + 'Compare with Clipboard; Diagrams>; Send to Workspace Console');
+  // Execute to File is there only with the caret on a statement (docs/desktop-04520-run-menu-by-sql-editor.md).
+  assert.equal(text({ ...keys, 'rocketbrain.sql.statementAtCaret': false }).includes('Execute to File'), false);
 });
 
 test('a query console has Duplicate and no Run or Git rows; a MySQL or MariaDB one has Explain Plan with Explain Analyse', () => {
-  const keys = { ...repo, 'rocketbrain.profileConsole': true, 'rocketbrain.dbFiles.managedConsoleActive': true, 'rocketbrain.sqlToolbarAnalysable': true };
+  const keys = { ...repo, 'rocketbrain.profileConsole': true, 'rocketbrain.dbFiles.managedConsoleActive': true, 'rocketbrain.sqlToolbarAnalysable': true, 'rocketbrain.sql.statementAtCaret': true };
   assert.equal(text(keys), top + 'Duplicate; |; ' + rename + 'Explain Plan>; Execute; Execute to File; |; Open In>; |; Local History>; |; '
     + 'Compare with Clipboard; Diagrams>; Send to Workspace Console');
   const plan = shown(editorMenu.items, keys).find(row => row !== '-' && row.t === 'Explain Plan');
