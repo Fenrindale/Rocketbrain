@@ -306,7 +306,7 @@ export function createGitCommitWindow(host: GitWindowHost, window: GitWindowHand
 	const commit = gitPart(document, 'button', 'rb-dialog-button rb-dialog-primary', 'Commit'), commitPush = gitPart(document, 'button', 'rb-dialog-button', 'Commit and Push…');
 	let changes: GitCommitChanges = { files: [], unversioned: [], last: null }, strip: HTMLElement | undefined, header: HTMLButtonElement | undefined;
 	let stashes: GitStash[] = [], shelves: GitShelf[] = [], tab: 'commit' | 'shelf' | 'stash' = 'commit', stashFocus = false, shelfFocus: boolean | string = false;
-	let before = new Set<string>(), ticket = 0, wantsFocus = false, stale = true, waiting = 0, pending: GitCommitOpen | undefined, mergeText: string | undefined, keeping = 0, begun = false, typed = false, given = false;
+	let before = new Set<string>(), ticket = 0, drawnTicket = 0, wantsFocus = false, stale = true, waiting = 0, pending: GitCommitOpen | undefined, mergeText: string | undefined, keeping = 0, begun = false, typed = false, given = false;
 	const closed = new Set(['unversioned', 'ignored']), seen = new Set<string>(), all = (row: GitTreeRow): GitTreeRow[] => [row, ...(row.rows ?? []).flatMap(all)], leaves = (row: GitTreeRow) => all(row).filter(item => !item.rows);
 	const name = (file: string) => file.split('/').at(-1)!;
 	// View Options and Show on Double-Click stay with the options of the Git tool window; Author and Sign-off commit stay while the window does.
@@ -402,8 +402,10 @@ export function createGitCommitWindow(host: GitWindowHost, window: GitWindowHand
 		let found: GitCommitChanges, list: GitStash[], kept: GitShelf[];
 		try { [found, list, kept] = await Promise.all([ask<GitCommitChanges>('changes', { ignored: ignoredShown }), ask<GitStash[]>('stashes').catch(() => []), ask<GitShelf[]>('shelves').catch(() => [])]); }
 		catch (failure) { if (now === ticket) host.notify('error', 'The changes could not be read', (failure as Error).message); return; }
-		if (now !== ticket) return;
-		stashes = list; stash.show(list); shelves = kept; shelf.show(kept);
+		// A reading started before the one on the screen is old. A newer one may still run: this one is shown until it comes (0.457.0 installed:
+		// each change of a list also sent a signal, and the tree waited seconds while each new reading threw away the one before it).
+		if (now < drawnTicket) return;
+		drawnTicket = now; stashes = list; stash.show(list); shelves = kept; shelf.show(kept);
 		if (typeof shelfFocus === 'string') shelf.choose(shelfFocus);
 		turn(stashFocus ? 'stash' : shelfFocus !== false ? 'shelf' : tab, stashFocus || shelfFocus !== false); stashFocus = false; shelfFocus = false;
 		changes = found; regroup();

@@ -211,17 +211,19 @@ function registerGitWindow(context, vscode, { getMode = () => 'intellij', getMap
     // Show Ignored Files adds what Git ignores; a folder that is ignored as a whole stands for its files and ends with /.
     async changes({ key, ignored }) {
       const repo = await repository(key), at = changelists.began(repo.root), head = (await actions.git(repo.root, ['rev-parse', '-q', '--verify', 'HEAD^{commit}'], { allow: [1, 128], quiet: true })).out.trim();
-      const files = head ? data.parseFiles(await data.git(repo.root, ['diff', '--name-status', '-z', '--find-renames', '--no-ext-diff', head, '--']))
-        : (await data.git(repo.root, ['ls-files', '-z', '--cached'])).split('\0').filter(Boolean).map(file => ({ status: 'A', path: file }));
-      const unversioned = (await data.git(repo.root, ['ls-files', '-z', '--others', '--exclude-standard'])).split('\0').filter(Boolean).slice(0, UNVERSIONED_LIMIT);
-      const last = head ? (await actions.git(repo.root, ['show', '-s', '--format=%an%x00%B', head], { quiet: true })).out.split('\0') : null;
+      // The readings that do not wait for each other run together: each Git call takes a while on Windows (0.457.0 installed: 1.1 s in all).
+      const [files, unversioned, last, listed, merge] = await Promise.all([
+        head ? data.git(repo.root, ['diff', '--name-status', '-z', '--find-renames', '--no-ext-diff', head, '--']).then(text => data.parseFiles(text))
+          : data.git(repo.root, ['ls-files', '-z', '--cached']).then(text => text.split('\0').filter(Boolean).map(file => ({ status: 'A', path: file }))),
+        data.git(repo.root, ['ls-files', '-z', '--others', '--exclude-standard']).then(text => text.split('\0').filter(Boolean).slice(0, UNVERSIONED_LIMIT)),
+        head ? actions.git(repo.root, ['show', '-s', '--format=%an%x00%B', head], { quiet: true }).then(answer => answer.out.split('\0')) : null,
+        // Git names a folder whose files are all ignored and, when no pattern names the folder itself, those files too: the folder stands for them.
+        ignored === true ? data.git(repo.root, ['ls-files', '-z', '--others', '--ignored', '--exclude-standard', '--directory']).then(text => text.split('\0').filter(Boolean)) : undefined,
+        actions.mergeState(repo.root).catch(() => ({ conflicts: [], message: null }))]);
       // Settings > Version Control > Commit: Limit body line (git.inputValidation, git.inputValidationLength) and Limit subject line.
       const settings = vscode.workspace.getConfiguration?.('git'), whole = value => Number.isInteger(value) && value > 0 ? value : null;
       const limits = { on: settings?.get('inputValidation') === true, body: whole(settings?.get('inputValidationLength')) ?? 72, subject: whole(settings?.get('inputValidationSubjectLength')) };
-      // Git names a folder whose files are all ignored and, when no pattern names the folder itself, those files too: the folder stands for them.
-      const listed = ignored === true ? (await data.git(repo.root, ['ls-files', '-z', '--others', '--ignored', '--exclude-standard', '--directory'])).split('\0').filter(Boolean) : undefined;
       const skipped = listed?.filter(path => !listed.some(folder => folder.endsWith('/') && path !== folder && path.startsWith(folder))).slice(0, UNVERSIONED_LIMIT);
-      const merge = await actions.mergeState(repo.root).catch(() => ({ conflicts: [], message: null }));
       const lists = await changelists.read(runner(repo.root), repo.root, files, at);
       return { files, lists, unversioned, ...skipped ? { ignored: skipped } : {}, last: last ? { author: last[0], message: last.slice(1).join('\0').replace(/\s+$/, '') } : null, limits, conflicts: merge.conflicts, merge: merge.message };
     },

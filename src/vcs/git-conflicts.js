@@ -58,11 +58,12 @@ async function mergedName(git, root) {
 
 // The Commit tool window while a merge runs: the unmerged files, and the message Git keeps for the merge.
 async function mergeState(git, root) {
-  const files = [...new Set(unmergedOf(await read(git, root, ['ls-files', '-u', '-z'])).map(entry => entry.path))];
-  const head = (await read(git, root, ['rev-parse', '-q', '--verify', 'MERGE_HEAD']).catch(() => '')).trim();
+  // The four readings run together: the Commit window reads them each time the changes are read.
+  const [unmerged, merging, pick, rebase] = await Promise.all([read(git, root, ['ls-files', '-u', '-z']), read(git, root, ['rev-parse', '-q', '--verify', 'MERGE_HEAD']).catch(() => ''), picked(git, root), rebasing(git, root)]);
+  const files = [...new Set(unmergedOf(unmerged).map(entry => entry.path))], head = merging.trim();
   // A rebase or a cherry-pick stopped at a conflict leaves the message of the commit it was applying, with the files of the conflict,
   // in MERGE_MSG too.
-  if (!head && !await picked(git, root) && !await rebasing(git, root)) return { conflicts: files, message: null };
+  if (!head && !pick && !rebase) return { conflicts: files, message: null };
   const file = (await read(git, root, ['rev-parse', '--git-path', 'MERGE_MSG'])).trim();
   const message = (await fs.readFile(path.resolve(root, file), 'utf8').catch(() => '')).replace(/\r\n/g, '\n').replace(/\s+$/, '');
   return { conflicts: files, message: message || null };
