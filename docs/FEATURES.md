@@ -1,5 +1,6 @@
 # 기능별 현재 상태
 
+- **Desktop 0.446.0 데이터 표의 Quick Documentation**: 데이터 표에서 칸을 고르고 Ctrl+Q를 누르면 원본처럼 고른 칸 바로 아래에 값 창이 뜬다. 칸 하나는 값을, 여러 칸은 열 이름 아래에 값을 표로 보이고, Transposed mode 링크로 고른 행의 모든 열을 세로로 볼 수 있다. 같은 칸에서 한 번 더 누르면 Documentation 도구 창이 열린다. 자세한 내용은 [docs/desktop-04460-grid-value-documentation.md](desktop-04460-grid-value-documentation.md)를 본다.
 - **Desktop 0.445.0 SQL 콘솔에서 뷰와 뷰 열의 Quick Documentation**: DataGrip 모드에서 SQLite 데이터 소스의 SQL 콘솔에 쓴 뷰 이름에 Ctrl+Q를 누르면 원본처럼 뷰가 있는 곳과 뷰 문장이, 뷰의 열 이름에 누르면 그 열이 있는 곳이 뜬다. 0.445.0 설치본에서 콘솔의 뷰 이름과 뷰 열에 Ctrl+Q를 누르면 원본처럼 뷰 문장과 뷰 열 창이 뜨는 것을 확인했다. 자세한 내용은 [docs/desktop-04450-view-names-in-console.md](desktop-04450-view-names-in-console.md)를 본다.
 - **Desktop 0.444.0 없는 열을 부르는 뷰가 있는 SQLite 파일**: 테이블에 없는 열을 부르는 뷰가 있어도 DataGrip 모드 Database Explorer가 그 파일의 객체를 평소처럼 보이고, 그 뷰는 원본처럼 아래에 아무것도 없이 남는다. 0.442.0 설치본에서 찾았다. 0.444.0 설치본에서 없는 열을 부르는 뷰가 있어도 파일의 객체가 평소처럼 보이고 그 뷰가 원본처럼 아래에 아무것도 없이 남는 것을 확인했다. 자세한 내용은 [docs/desktop-04440-broken-view.md](desktop-04440-broken-view.md)를 본다.
 - **Desktop 0.443.0 SQL 콘솔에서 테이블과 열의 Quick Documentation**: DataGrip 모드에서 SQLite 데이터 소스의 SQL 콘솔에서 테이블 이름이나 열 이름에 Ctrl+Q를 누르면, Database Explorer에서와 같은 설명 창이 캐럿 줄 바로 아래에 뜬다. 0.443.0 설치본에서 콘솔의 테이블 이름과 열 이름이 원본처럼 캐럿 줄 바로 아래 캐럿 위치에 그 창을 띄웠다. 자세한 내용은 [docs/desktop-04430-editor-documentation.md](desktop-04430-editor-documentation.md)를 본다.
