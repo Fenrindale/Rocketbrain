@@ -1,10 +1,10 @@
 {
-  "version": "0.453.0",
-  "installerFileVersion": "0.453.0.0",
+  "version": "0.454.0",
+  "installerFileVersion": "0.454.0.0",
   "updateChannel": "development",
   "platform": "win32-x64",
   "extensionId": "rocketbrain-local.rocketbrain",
-  "extensionVersion": "0.454.163",
+  "extensionVersion": "0.455.163",
   "source": {
     "codeOssTag": "1.143.1",
     "codeOssCommit": "e646868227c3e3a9e3f24277c8c7220be42c0be7",
