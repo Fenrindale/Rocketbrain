@@ -30,4 +30,10 @@ SQLite 파일에 테이블에 없는 열을 부르는 뷰가 있어도, DataGrip
 
 ## 설치본 결과
 
-설치본 확인 전.
+DataGrip 모드에서 테이블에 없는 열을 부르는 뷰가 있는 SQLite 파일을 띄웠다.
+
+- DataGrip 모드(qa-0403/dg): QA 파일 spare.sqlite에 crate에 없는 열을 부르는 뷰 ghost_view를 더하고 띄웠다. 0.442.0에서는 이런 뷰 때문에 파일 아래에 SQL logic error 한 행만 보였다.
+- 이제 spare.sqlite ▸ main 아래에 tables 5와 views 2가 평소처럼 보였고, views 아래에 crate_names와 ghost_view가 있었다. ghost_view를 펼치자 원본처럼 아래에 아무것도 없었다.
+- ghost_view에서 Ctrl+Q를 누르자 Data Source, Schema, View 줄, 뷰가 저장한 문장, Show table preview가 떴다. 원본에서 본 것과 같다.
+- 메뉴 검사를 세 번 돌렸다. 첫 번째는 Window ▸ Active Tool Window 행 8개가 더 켜진 채 셌는데, 검사를 시작할 때 활성 도구 창 상태가 달랐기 때문이다. 두 번째는 앱이 늦게 떠서 Java 쪽이 File 메뉴에서 끊겼다. 세 번째 값을 기록한다. 0.443.0과 같다.
+- 주 메뉴의 켜진 행은 Java 425개(꺼짐 102), Database 256개(꺼짐 64)다. 두 모드를 합친 켜진 행은 677개로, 원본 메뉴 행 841개의 80.5%다.
