@@ -232,10 +232,12 @@ export function showSearchEverywhere(host: SeHost, options: { tab?: SeTab } = {}
 	const remember = (text: string) => { const own = text.trim(); if (!own) return; try { host.storage?.setItem(searchHistoryKey, JSON.stringify([own, ...history().filter(item => item !== own)].slice(0, 20))); } catch { /* The window works without the list. */ } };
 
 	const closePopup = () => { popup?.remove(); popup = undefined; };
-	const close = (restore = true) => {
+	const endSession = () => void host.run('rocketbrain.searchEverywhere.closeSession', sessionId).catch(() => undefined);
+	// keep: the session stays until the chosen row has opened, since its results live there.
+	const close = (restore = true, keep = false) => {
 		if (closed) return; closed = true; ++revision; if (timer) view.clearTimeout(timer); closePopup(); preview?.dispose(); preview = undefined;
 		searchRemembered[mode] = field.value; host.release(close); box.remove(); document.removeEventListener('pointerdown', outside, true);
-		void host.run('rocketbrain.searchEverywhere.closeSession', sessionId).catch(() => undefined);
+		if (!keep) endSession();
 		if (restore) previous?.focus?.();
 	};
 	const outside = (event: Event) => { const target = event.target as Node; if (popup?.contains(target)) return; if (popup) { closePopup(); if (box.contains(target)) return; } if (!box.contains(target)) close(); };
@@ -245,6 +247,8 @@ export function showSearchEverywhere(host: SeHost, options: { tab?: SeTab } = {}
 		if (popup) { closePopup(); return; }
 		popup = searchPart(document, 'div', 'rb-se-popup'); fill(popup);
 		const at = under.getBoundingClientRect(); popup.style.left = `${at.left}px`; popup.style.top = `${at.bottom + 2}px`;
+		// Escape in the popup closes it alone and the field takes the keys again, as in DataGrip.
+		popup.addEventListener('keydown', event => { if (event.key !== 'Escape') return; event.preventDefault(); event.stopPropagation(); closePopup(); field.focus(); });
 		host.root.append(popup);
 	};
 	// A row that is off keeps its mark (ticked unless it says otherwise) and cannot change.
@@ -452,18 +456,19 @@ export function showSearchEverywhere(host: SeHost, options: { tab?: SeTab } = {}
 			draw(); return;
 		}
 		if (row.kind === 'action' && !row.enabled) return;
-		remember(field.value); opening = true; close(false);
+		remember(field.value); opening = true; close(false, true);
 		try {
 			if (row.kind === 'found') await host.run('rocketbrain.searchEverywhere.openResult', { sessionId, id: row.item.id });
 			else if (row.kind === 'action') await host.run(row.command, ...row.args);
 			else if (row.kind === 'page') await host.run('rocketbrain.desktop.settingsDialog', { page: row.page });
 			else if (row.kind === 'configuration') await host.run('rocketbrain.java.workbench.runAnythingExecute', { sessionId: row.session, rowId: row.id, debug: !shift });
-		} catch { /* The command says what went wrong itself. */ } finally { opening = false; }
+		} catch { /* The command says what went wrong itself. */ } finally { opening = false; endSession(); }
 	};
 	const openSide = async () => {
 		const row = rows[chosen]; if (row?.kind !== 'found' || row.item.type === 'database' || closed) return;
-		remember(field.value); close(false);
+		remember(field.value); close(false, true);
 		await host.run('rocketbrain.searchEverywhere.openResult', { sessionId, id: row.item.id, side: true }).catch(() => undefined);
+		endSession();
 	};
 	link.addEventListener('click', () => { if (!link.disabled) void openSide(); });
 	historyButton.addEventListener('click', () => openPopup(historyButton, target => {

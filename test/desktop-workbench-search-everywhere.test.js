@@ -35,9 +35,10 @@ test('Search Everywhere opens the window of the originals with the tabs and tool
         items: [{ id: `${request.revision}:0`, type: 'file', label: request.query ? 'Main.java' : 'Recent.java',
           description: 'src/demo/Main.java', preview: '', external: false, folder: 'src/demo', module: 'shop' }] };
     },
-    'rocketbrain.searchEverywhere.openResult': request => { opened.push(request); },
-    'rocketbrain.searchEverywhere.closeSession': sessionId => { closed.push(sessionId); },
+    'rocketbrain.searchEverywhere.openResult': request => { opened.push(request); order.push('open'); },
+    'rocketbrain.searchEverywhere.closeSession': sessionId => { closed.push(sessionId); order.push('close'); },
   };
+  const order = [];
   workbench = createWorkbench('intellij', false, 1, [], { externalCommands });
   const w = searchWindowParts(workbench);
   assert.ok(workbench.menus.some(row => row.id === 'go' && row.item.command?.id === 'rocketbrain.searchEverywhere'));
@@ -78,6 +79,8 @@ test('Search Everywhere opens the window of the originals with the tabs and tool
   assert.equal(opened.length, 1);
   assert.equal(w.box(), undefined);
   assert.equal(closed.length, 1);
+  // The extension keeps the results until the row has opened.
+  assert.deepEqual(order, ['open', 'close']);
 
   // The text is there when the window opens again; Open in Find Tool Window hands it over.
   await workbench.commands.executeCommand('rocketbrain.desktop.searchEverywhereDialog', { tab: 'files' }); await w.wait();
@@ -243,7 +246,11 @@ test('DataGrip Search Everywhere has the Database tab with its kinds and the /db
   columns.children[0].checked = true; columns.children[0].listeners.get('change')(); await w.wait();
   assert.equal(queries.at(-1).databaseKinds.includes('column'), true);
   assert.deepEqual(w.rowTexts(), ['crate main']);
-  w.key('Escape');
+  // Escape on a row of the Filter closes the Filter alone, and the field has the keys again.
+  workbench.root.children.find(element => element.className === 'rb-se-popup').listeners.get('keydown')({ key: 'Escape', preventDefault() {}, stopPropagation() {} });
+  assert.equal(workbench.root.children.some(element => element.className === 'rb-se-popup'), false);
+  assert.ok(w.box());
+  assert.equal(w.field(), workbench.activeElement);
   w.type('/db.tables cr'); await w.wait();
   assert.equal(queries.at(-1).query, 'cr');
   assert.deepEqual([...queries.at(-1).databaseKinds], ['table', 'view']);

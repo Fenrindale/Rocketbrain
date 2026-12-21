@@ -21,6 +21,11 @@ DataGrip 2026.3(grid-observe)에서 2026-12-22에 보았다. 다 본 뒤 Columns
 - desktop/workbench/rocketbrainSearchEverywhere.ts: 글 전체를 표시하는 자리는 줄 전체 폭으로 칠하고, 끝의 빈 줄은 칠하지 않으며, 맨 위부터 보인다.
 - desktop/workbench/rocketbrainWorkbench.css: 고른 줄의 찾은 글자에 바탕을 깔았다. 0.460.0 설치본에서 고른 줄의 파란 바탕 위 파란 글자가 잘 보이지 않았다.
 
+## 0.461.0 설치본에서 고친 것
+
+- 0.461.0 설치본에서 검색 창의 줄을 Enter로 골라도 아무것도 열리지 않았다. 창이 닫히면서 확장에 검색이 끝났다고 먼저 알려, 확장이 찾은 줄들을 지운 뒤에 그 줄을 열라는 요청이 갔다. 0.459.0부터 그랬다. 이제 창은 고른 줄이 열린 뒤에 검색을 끝낸다(desktop/workbench/rocketbrainSearchEverywhere.ts). 같은 설치본에서 `rocketbrain.searchEverywhere.collect`와 `openResult`를 직접 부르면 `main.crate [second.sqlite]` 탭이 열렸다.
+- Database 탭의 Filter에서 체크 상자를 누른 뒤 Escape를 누르면 Filter가 닫히지 않았다. Filter는 창 밖에 붙어 있어 창이 키를 받지 못했다. 이제 Filter와 다른 목록 팝업은 Escape로 저만 닫히고 입력란이 다시 키를 받는다. DataGrip에서도 Escape는 Filter만 닫았다.
+
 ## 원본과 다른 점과 내가 정한 것
 
 - 열 줄에서 Enter는 표의 데이터를 열지만 그 열의 칸을 고르지는 않는다.
@@ -34,6 +39,7 @@ DataGrip 2026.3(grid-observe)에서 2026-12-22에 보았다. 다 본 뒤 Columns
 
 - test/sqlite-profile-tree.test.js: 스키마와 열 찾기, 찾은 줄의 정의 글, 다시 저장한 데이터 소스의 줄.
 - test/search-everywhere-popup.test.js: 표 줄은 미리 보기로 정의 전체를 표시하고, 스키마와 열 줄은 표시가 없다. 스키마 줄은 기본 콘솔을, 열 줄은 표를 연다.
+- test/desktop-workbench-search-everywhere.test.js: Enter로 고른 줄은 검색이 끝나기 전에 열린다. Filter 안의 Escape는 Filter만 닫는다.
 
 ## 설치본 결과
 
