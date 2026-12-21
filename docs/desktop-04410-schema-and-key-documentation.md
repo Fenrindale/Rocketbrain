@@ -31,4 +31,9 @@ DataGrip 모드 Database Explorer에서 SQLite 데이터 소스의 스키마 행
 
 ## 설치본 결과
 
-설치본 확인 전.
+Windows 설치본 0.441.0(커밋 0d2da086)을 프로필 s160으로 띄워 DataGrip 모드에서 SQLite 스키마, 키, 외래 키, 인덱스의 Quick Documentation을 확인했다.
+
+- DataGrip 모드(qa-0403/dg): local.sqlite ▸ main에서 Ctrl+Q를 누르자 창이 행 바로 아래(47,147)에 300×107로 떴다. 굵은 main을 붙인 Schema 줄과, 한 줄을 띄운 뒤 Introspected at과 트리가 파일을 읽은 시각이 있었다. 시각은 앱의 언어 설정을 따라 영어 형식(12/21/2026, 1:18:55 PM)으로 나왔다. 원본은 한국어 형식이었다.
+- lamp ▸ keys ▸ key #1 (id)에서는 Data Source: local.sqlite, Schema: main, Table: lamp 세 줄만 나왔다. keys 폴더에서는 아무것도 뜨지 않았고 Documentation 도구 창도 열리지 않았다.
+- spare.sqlite ▸ crate_stamp ▸ foreign keys ▸ foreign-key #1에서는 Data Source: spare.sqlite, Schema: main, Table: crate_stamp 세 줄, stamp ▸ indexes ▸ sqlite_autoindex_stamp_1에서는 거기에 Index: sqlite_autoindex_stamp_1 줄이 더해졌다. 원본에서 본 것과 같다.
+- 주 메뉴의 켜진 행은 Java 425개(꺼짐 102), Database 256개(꺼짐 64)다. 두 모드를 합친 켜진 행은 677개로, 원본 메뉴 행 841개의 80.5%다.
