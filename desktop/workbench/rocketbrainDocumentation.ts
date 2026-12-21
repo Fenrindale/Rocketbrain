@@ -150,7 +150,8 @@ export function connectDocumentation(host: DocumentationHost) {
 		const box = row.getBoundingClientRect(), icon = row.querySelector<HTMLElement>('.custom-view-tree-node-item-icon')?.getBoundingClientRect();
 		present(found, { left: icon?.left ?? box.left, top: box.top, bottom: box.bottom }, row, true);
 	};
-	// Ctrl+Q in a SQL console of a SQLite file (docs/desktop-04430-editor-documentation.md); a second one opens the tool window.
+	// Ctrl+Q in a SQL console of a SQLite file (docs/desktop-04430-editor-documentation.md). The popup takes the focus; a second one opens
+	// the tool window.
 	const showEditor = async () => {
 		const control = host.editor(), model = control?.getModel?.(), position = control?.getPosition?.();
 		const hover = () => void host.run('editor.action.showHover').catch(host.say);
@@ -162,7 +163,7 @@ export function connectDocumentation(host: DocumentationHost) {
 		shown?.close();
 		if (!found) return hover();
 		const at = control.getModel() === model && control.getPosition()?.equals(position) ? control.getScrolledVisiblePosition(position) : null, box = control.getDomNode()?.getBoundingClientRect();
-		if (at && box) present(found, { left: box.left + at.left, top: box.top + at.top, bottom: box.top + at.top + at.height }, key, false);
+		if (at && box) { present(found, { left: box.left + at.left, top: box.top + at.top, bottom: box.top + at.top + at.height }, key, true); shown?.focus?.(); }
 	};
 	// The popup under the mouse (docs/desktop-04550-documentation-under-mouse.md): the page of a Java name, or of a name in a SQL console of a
 	// SQLite file. It stays while the mouse is on the name. true when it is on show; other names keep the hover of Code OSS.

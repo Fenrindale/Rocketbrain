@@ -6917,7 +6917,7 @@ test('the Git window has a menu for its header, for a tab that can be closed and
     await flush();
     const title = workbench.toolHeader('panel'), strip = title.children.find(child => child.className.includes('rb-gitw-tabs'));
     const [log, console_] = strip.children, common = ['Speed Search', '-', 'Close All', 'Group Tabs', 'View Mode', 'Move to', 'Resize', '-', 'Remove from Sidebar'];
-    const open = tab => title.listeners.get('contextmenu')({ target: tab ? { closest: selector => selector === '.rb-terminal-tab' ? { querySelector: () => tab.children.find(child => child.tag === 'button') ?? null } : null } : title,
+    const open = tab => title.listeners.get('contextmenu')({ target: tab ? { closest: selector => selector.split(', ').includes('.rb-terminal-tab') ? { querySelector: () => tab.children.find(child => child.tag === 'button') ?? null } : null } : title,
       clientX: 120, clientY: 400, preventDefault() {}, stopImmediatePropagation() {} });
     title.children.find(child => child.className.includes('rb-tool-header-options')).click();
     assert.deepEqual(rows(), common);
@@ -7002,11 +7002,11 @@ test('Terminal, Structure and DataGrip Files menus follow their recorded rows', 
   assert.ok(focus >= 0 && actions.findIndex(event => event[0] === 'command' && event[1] === 'list.find') > focus);
   structure();
   assert.equal(rows().includes('Hide'), false, 'the Options button has no Hide row');
-  // A tool window that was not recorded keeps the Rocketbrain rows.
   workbench.button('TODO').click();
   await flush();
   open('panel', true);
-  assert.deepEqual(rows(), ['Move to', 'Hide']);
+  assert.deepEqual(rows(), ['View Options', '-', 'Speed Search', '-', 'Group Tabs', 'View Mode', 'Move to', 'Resize', '-', 'Remove from Sidebar', '-',
+    'Hide', '-', 'Help']);
 
   const database = createWorkbench('datagrip', false, 1, [], { sidebarPaneTitles: ['Database Explorer'] });
   await flush();

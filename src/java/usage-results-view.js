@@ -157,7 +157,11 @@ function createUsageResultsView(vscode, {inspect, reveal, progress, desktop = fa
 
   async function present(report, query, {newTab = false, session: own} = {}) {
     if (disposed) return;
-    let session = own && sessions.includes(own) ? own : !newTab && active && !active.pinned && sessions.includes(active) ? active : undefined;
+    // Rocketbrain Desktop tells where the next results go: a tab of their own, or the chosen one (docs/desktop-04560-tool-window-menus.md).
+    const target = desktop && !own && !newTab ? await Promise.resolve(vscode.commands.executeCommand('rocketbrain.desktop.findTab.target')).catch(() => undefined) : undefined;
+    if (target?.own) newTab = true;
+    let session = own && sessions.includes(own) ? own : target ? !target.own && sessions.find(item => String(item.id) === target.id) || undefined
+      : !newTab && active && !active.pinned && sessions.includes(active) ? active : undefined;
     if (!session) {
       session = {kind: 'session', id: nextId++, pinned: false, preview: false, grouping: 'file'};
       sessions.push(session);

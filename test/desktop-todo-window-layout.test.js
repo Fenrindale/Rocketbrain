@@ -89,3 +89,29 @@ test('TODO tool window places its tools, tree, Scope row and preview where Intel
     'dots left': 389, 'dots width': 34, 'row 0 top': 42 };
   assert.deepEqual(near(await measure(), scope), ok(scope));
 });
+
+// Speed Search is one of the rows of the window's menus; a letter or Ctrl+F in the tree starts it too.
+test('Speed Search in the TODO tree goes from match to match, and Group By has its keys on every tab', { skip: runtime.skip }, async t => {
+  const browser = await runtime.chromium.launch({ executablePath: runtime.executablePath, headless: true }); t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 900, height: 277 } }), errors = []; page.on('pageerror', error => errors.push(String(error)));
+  const html = webviewHtml({ cspSource: "'self'" }), nonce = html.match(/'nonce-([^']+)'/)[1], open = `<script nonce="${nonce}">`;
+  await page.setContent(html.replace(open, `${open}window.sent=[];window.acquireVsCodeApi=()=>({postMessage:message=>window.sent.push(message)});</script>${open}`));
+  const items = (id, name, ...texts) => ({ id, name, root: { id: 'r', label: 'work' }, folders: [], items: texts.map((text, index) => ({ index: `${id}${index}`, line: index + 3, source: text, column: 0, length: text.length })) });
+  const files = [items('a', 'Lamp.java', 'TODO name the lamp', 'TODO count the rows'), items('b', 'notes.sql', 'FIXME lamp without a room')], rows = todoTreeRows(files, { tab: 'project' }).map(({ shown, ...row }) => row);
+  const show = (selected, tab = 'project') => page.evaluate(message => window.postMessage(message, '*'), { type: 'results', tab, selected, rows, canPrevious: false, canNext: false, scopes: [], scopeId: 'all', filters: [], filter: '', singleClick: false, preview: true, modules: false, packages: true, flatten: false });
+  const chosen = async () => { await page.waitForTimeout(20); return page.locator('.row[aria-selected="true"]').textContent(); }, box = page.locator('#search'), text = () => page.locator('#search-text').textContent();
+  // The extension answers a chosen row with the rows again; the test does so in its place.
+  await page.exposeFunction('answer', id => show(id)); await page.evaluate(() => { const push = window.sent.push.bind(window.sent); window.sent.push = message => { if (message.type === 'select') window.answer(message.value); return push(message); }; });
+  await show('summary'); await page.waitForTimeout(20); assert.equal(await box.isVisible(), false);
+  await page.evaluate(() => window.postMessage({ type: 'speedSearch' }, '*')); await page.waitForTimeout(20); assert.equal(await box.isVisible(), true); assert.equal(await page.evaluate(() => document.activeElement.id), 'tree');
+  await page.keyboard.type('lamp'); assert.equal(await text(), 'lamp'); assert.match(await chosen(), /^Lamp\.java/u); if (process.env.RB_PD_SHOTS) await page.screenshot({ path: require('node:path').join(process.env.RB_PD_SHOTS, 'todo-search.png') });
+  await page.keyboard.press('ArrowDown'); assert.match(await chosen(), /name the lamp/u); await page.keyboard.press('ArrowDown'); assert.match(await chosen(), /lamp without a room/u); await page.keyboard.press('ArrowDown'); assert.match(await chosen(), /^Lamp\.java/u, 'round to the first');
+  await page.keyboard.press('ArrowUp'); assert.match(await chosen(), /lamp without a room/u);
+  await page.keyboard.type('x'); assert.equal(await box.evaluate(item => item.classList.contains('none')), true); await page.keyboard.press('Backspace'); assert.equal(await box.evaluate(item => item.classList.contains('none')), false);
+  await page.keyboard.press('Escape'); assert.equal(await box.isVisible(), false);
+  // Without the box the arrows walk through all rows, and a letter opens it.
+  await page.keyboard.press('ArrowUp'); assert.match(await chosen(), /^notes\.sql/u); await page.keyboard.press('c'); assert.equal(await text(), 'c'); await page.keyboard.press('Enter'); assert.equal(await box.isVisible(), false);
+  await page.keyboard.press('Control+f'); assert.equal(await box.isVisible(), true); await page.evaluate(() => document.activeElement.blur()); assert.equal(await box.isVisible(), false);
+  await show('', 'current'); await page.evaluate(() => { window.sent.length = 0; }); await page.focus('#tree'); await page.keyboard.press('Control+Alt+p'); await page.keyboard.press('Control+Alt+m');
+  assert.deepEqual(await page.evaluate(() => window.sent.filter(message => message.type === 'group').map(message => message.value)), [{ packages: false }, { modules: true }]); assert.deepEqual(errors, []);
+});

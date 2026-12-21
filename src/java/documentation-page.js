@@ -11,7 +11,7 @@ const { documentationOf, flat, isBlank, namesOf, node, pathOf, trimmed } = requi
 
 const MODIFIERS = new Set(['public', 'protected', 'private', 'static', 'final', 'abstract', 'native', 'synchronized', 'transient', 'volatile', 'strictfp', 'default', 'sealed']);
 const TYPES = new Set(['boolean', 'byte', 'short', 'int', 'long', 'char', 'float', 'double', 'void', 'var']), NOT_TYPES = new Set(['throw', 'else', 'yield', 'assert', 'do', 'import', 'package', 'when', 'permits', 'break', 'continue']);
-const KEYWORDS = new Set([...MODIFIERS, ...TYPES, 'class', 'interface', 'enum', 'extends', 'implements', 'throws', 'super', 'new', 'this', 'null', 'true', 'false', 'instanceof', 'return', 'switch', 'case']);
+const KEYWORDS = new Set([...MODIFIERS, ...TYPES, 'class', 'interface', 'enum', 'extends', 'implements', 'throws', 'super', 'new', 'this', 'null', 'true', 'false', 'instanceof', 'return', 'switch', 'case', 'import', 'package', 'if', 'else', 'for', 'while', 'do', 'try', 'catch', 'finally', 'throw', 'break', 'continue', 'assert']);
 /** The annotations of the JDK that have @Documented; a declaration shows only those that have it. */
 const DOCUMENTED = new Set(['Deprecated', 'FunctionalInterface', 'SafeVarargs', 'Documented', 'Inherited', 'Repeatable', 'Retention', 'Target']), UNDOCUMENTED = new Set(['Override', 'SuppressWarnings', 'Native']);
 /** Words of a declaration that the page leaves out. */
@@ -122,13 +122,17 @@ function declarationAt(file, offset) {
   return token && { kind: 'variable', name: token.value, nameAt: [token.start, token.end], type: typeBefore(file, [token.start, token.end]) };
 }
 /**
- * The name at a place that Quick Documentation is about. A word before the name of a method, such as static, is about the method. In a
- * documentation comment it is a name that the comment refers to. Undefined on anything else.
+ * The name at a place that Quick Documentation is about. A reserved word before the name of a class or a member, such as static, class or
+ * int, is about that declaration. In a documentation comment it is a name that the comment refers to. Undefined on anything else.
  */
 function wordAt(file, offset) {
-  const near = file.tokens.filter(item => item.start <= offset && offset <= item.end).reverse(), name = near.find(item => isName(item.value) && !KEYWORDS.has(item.value)); if (name) return { at: name.start };
-  const word = near.find(item => MODIFIERS.has(item.value));
-  if (word) { const [method] = classesOf(file).flatMap(own => own.members).filter(item => item.kind === 'method' && item.nameAt && item.start <= word.start && word.end <= item.nameAt[0]).sort((a, b) => b.start - a.start); return method && { at: method.nameAt[0] }; }
+  const near = file.tokens.filter(item => item.start <= offset && offset <= item.end).reverse(), declares = word => {
+    const names = classesOf(file).flatMap(own => [{ start: own.start, nameAt: own.node.name }, ...own.members]).filter(item => item.nameAt && item.start <= word.start && word.end <= item.nameAt[0]);
+    return names.sort((a, b) => a.nameAt[0] - b.nameAt[0])[0]?.nameAt[0];
+  };
+  const name = near.find(item => isName(item.value) && !KEYWORDS.has(item.value) && !(item.value === 'record' && declares(item) !== undefined)); if (name) return { at: name.start };
+  const word = near.find(item => MODIFIERS.has(item.value) || TYPES.has(item.value) || ['class', 'interface', 'enum', 'record'].includes(item.value));
+  if (word) { const at = declares(word); return at === undefined ? undefined : { at }; }
   if (near.length) return undefined;
   const from = offset - /[\p{L}\p{N}_$]*$/u.exec(file.text.slice(Math.max(0, offset - 200), offset))[0].length, start = file.text.lastIndexOf('/**', from);
   return start >= 0 && file.text.indexOf('*/', start) >= from && isName(file.text[from]) && /(?:\{@(?:link|linkplain|value)|@(?:see|throws|exception))\s+(?:[^\s{}]*[^\p{L}\p{N}_$\s{}])?$/u.test(file.text.slice(Math.max(start, from - 400), from)) ? { at: from } : undefined;
@@ -312,7 +316,8 @@ function packagePage(name, classes) {
 /** The package that the package statement names up to the word at a place. */
 function packageAt(text, offset) {
   const statement = /^[ \t]*package\s+([\p{L}\p{N}_$.]+)\s*;/mu.exec(text); if (!statement) return undefined;
-  const from = statement.index + statement[0].indexOf(statement[1], statement[0].indexOf('package') + 7);
+  const word = statement.index + statement[0].indexOf('package'), from = word + 7 + statement[0].slice(word - statement.index + 7).indexOf(statement[1]);
+  if (offset >= word && offset <= word + 7) return statement[1];
   return offset < from || offset > from + statement[1].length ? undefined : statement[1].slice(0, offset - from) + /^[^.]*/u.exec(statement[1].slice(offset - from))[0];
 }
 

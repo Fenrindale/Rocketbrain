@@ -212,7 +212,7 @@ test('the name under the mouse goes to the tab that follows the source, and the 
 });
 
 test('Ctrl+Q on a Java name shows its page in the popup, and a link, the tool window and Escape work on it',async()=>{
-  const text='package shop;\nclass Item {\n    /** Counts {@link Box}. */\n    void call() {}\n}\nclass Box {}\n';
+  const text='package shop;\nclass Item {\n    /** Counts {@link Box}. */\n    void call() { return; }\n}\nclass Box {}\n';
   const places={Box:{line:5,character:6}};
   const lookups=[];
   const item=fixture({more:{desktop:true,request:async()=>[],java:{navigationLocations:async(relation,{position})=>{
@@ -255,9 +255,9 @@ test('Ctrl+Q on a Java name shows its page in the popup, and a link, the tool wi
     assert.equal(late,undefined);assert.equal(found.page.label,'Box');assert.deepEqual(item.calls.filter(([id])=>id===SHOW_POPUP),[]);
     const call=await under('file:///Item.java',3,10);
     assert.equal((await item.commands.get(FOLLOW_LINK)(call.id,call.page.links.findIndex(value=>value.name==='Box'))).page.label,'Box');
-    assert.equal(await under('file:///Item.java',1,2),undefined,'a keyword');assert.equal(await under('file:///Other.java',3,10),undefined);assert.equal(await under('file:///Item.java',-1,0),undefined);
+    assert.equal(await under('file:///Item.java',3,20),undefined,'a keyword');assert.equal(await under('file:///Other.java',3,10),undefined);assert.equal(await under('file:///Item.java',-1,0),undefined);
     // A keyword has no page.
-    item.editor.selection.active=new item.vscode.Position(1,2);
+    item.editor.selection.active=new item.vscode.Position(3,20);
     item.calls.length=0;item.view.visible=false;
     assert.equal(await item.commands.get(COMMANDS.documentation)(),null);
     assert.deepEqual(item.calls.filter(([id])=>id===SHOW_POPUP),[]);

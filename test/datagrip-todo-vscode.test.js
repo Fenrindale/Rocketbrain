@@ -333,7 +333,8 @@ test('TODO tree groups by folders, folds, previews the selected item and switche
     setup.send({ type: 'group', value: { modules: false, packages: false } });
     await waitUntil(() => setup.last().packages === false);
     assert.deepEqual(shape().filter(line => line.endsWith(')')), ['  notes.sql (1 item)', '  daily.sql (2 items)']);
-    assert.deepEqual(values.get('rocketbrain.todo.view.v1'), { singleClick: false, preview: true, modules: false, packages: false, flatten: false });
+    const none = { modules: false, packages: false, flatten: false };
+    assert.deepEqual(values.get('rocketbrain.todo.view.v1'), { singleClick: false, preview: true, grouping: { project: none, current: none, scope: none } });
     setup.send({ type: 'group', value: { packages: true } });
     await waitUntil(() => setup.last().packages === true);
     // Selecting an item previews its file with the item's line marked.
@@ -359,11 +360,32 @@ test('TODO tree groups by folders, folds, previews the selected item and switche
     assert.deepEqual(shape(), ['empty.sql (0 items)']);
     assert.equal(setup.last().selected, '');
     assert.ok(setup.calls.some(call => call.id === 'setContext' && call.args[0] === 'rocketbrain.todo.tab' && call.args[1] === 'current'));
+    // Each tab has marks of its own under Group By, and the menus of the tool window know them.
+    const mark = name => setup.calls.filter(call => call.id === 'setContext' && call.args[0] === 'rocketbrain.todo.' + name).at(-1)?.args[1];
+    const marks = () => ['singleClick', 'modules', 'packages', 'flatten'].filter(mark);
+    assert.deepEqual([marks(), setup.last().packages], [[], false]);
+    await setup.commands.get('rocketbrain.todo.flatten')(); assert.deepEqual(marks(), [], 'Flatten View needs Packages');
+    await setup.commands.get('rocketbrain.todo.packages')(); await setup.commands.get('rocketbrain.todo.flatten')();
+    assert.deepEqual(marks(), ['packages', 'flatten']);
+    await setup.commands.get('rocketbrain.todo.packages')(); assert.deepEqual(marks(), []);
+    // Navigate with Single Click is the same in all three.
+    await setup.commands.get('rocketbrain.todo.singleClick')(); await setup.commands.get('rocketbrain.todo.tab')('project');
+    await waitUntil(() => setup.last().tab === 'project'); assert.deepEqual(marks(), ['singleClick', 'packages']);
+    await setup.commands.get('rocketbrain.todo.singleClick')(); assert.deepEqual(marks(), ['packages']);
+    await setup.commands.get('rocketbrain.todo.speedSearch')(); assert.ok(setup.messages.some(message => message.type === 'speedSearch'));
     // Scope Based's ... button opens the scopes page.
     setup.send({ type: 'scopes' });
     await waitUntil(() => setup.calls.some(call => call.id === 'rocketbrain.desktop.settingsDialog'));
     assert.deepEqual(setup.calls.find(call => call.id === 'rocketbrain.desktop.settingsDialog').args, [{ page: 'file-scopes' }]);
     result.dispose();
+    // The marks kept by 0.455.0 and older belong to Project.
+    values.set('rocketbrain.todo.view.v1', { singleClick: true, preview: false, modules: true, packages: true, flatten: true });
+    const later = mockVscode(project), next = registerDataGripTodo(context, later.vscode, { getMode: () => 'intellij' });
+    later.resolve(); later.send({ type: 'ready' }); await waitUntil(() => status(later.last())?.startsWith('Found 3 TODO'));
+    const shown = () => ['singleClick', 'preview', 'modules', 'packages', 'flatten'].filter(name => later.last()[name]);
+    assert.deepEqual(shown(), ['singleClick', 'modules', 'packages', 'flatten']);
+    await later.commands.get('rocketbrain.todo.tab')('scope'); await waitUntil(() => later.last().tab === 'scope'); assert.deepEqual(shown(), ['singleClick']);
+    next.dispose();
   } finally { await fs.rm(root, { recursive: true, force: true }); }
 });
 

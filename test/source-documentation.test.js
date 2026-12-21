@@ -423,8 +423,9 @@ test('Ctrl+Q on a name in a SQLite console shows the window below the caret, aga
   const popup = () => workbench.root.children.find(child => child.className === 'rb-source-doc');
   await workbench.commands.executeCommand('rocketbrain.desktop.editorSourceDocumentation'); await flush();
   assert.deepEqual(asked, [['file:///q/console.sql', 22]]);
-  // Below the line of the caret, at the caret.
+  // Below the line of the caret, at the caret, with the focus in it.
   assert.deepEqual([popup().style.left, popup().style.top], ['630px', '119px']);
+  assert.equal(document.activeElement, popup());
   assert.deepEqual(hover, []);
   // Ctrl+Q at the same place opens the tool window.
   await workbench.commands.executeCommand('rocketbrain.desktop.editorSourceDocumentation'); await flush();

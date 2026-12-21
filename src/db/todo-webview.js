@@ -24,6 +24,7 @@ const ICONS = {
   chevronDown: icon('<path d="M4 6l4 4 4-4"/>'),
   file: icon('<path d="M4 1.5h5l3 3v10H4z"/><path d="M9 1.5v3h3"/>'),
   folder: icon('<path d="M1.5 3.5h4.5l1.5 1.5h7v8h-13z"/>'),
+  search: icon('<circle cx="7" cy="7" r="4"/><path d="M10 10l3.5 3.5"/>'),
   root: icon('<rect x="2" y="2.5" width="12" height="11" rx="1"/><path d="M2 6h12"/>'),
 };
 
@@ -60,6 +61,12 @@ body{margin:0;padding:0;overflow:hidden;color:var(--vscode-foreground);font:var(
 .label{overflow:hidden;text-overflow:ellipsis;padding-left:2px}
 .detail,.line{color:var(--vscode-descriptionForeground)}.detail{margin-left:8px}.line{margin-right:4px}
 .todo{color:var(--vscode-editorInfo-foreground);font-style:italic}
+/* Speed Search: the typed text over the top of the tree, red when no row has it. */
+.left{position:relative}
+.search{position:absolute;z-index:5;top:2px;left:8px;display:flex;align-items:center;gap:6px;height:26px;box-sizing:border-box;padding:0 10px 0 6px;border:1px solid var(--vscode-focusBorder);border-radius:4px;
+  color:var(--vscode-input-foreground);background:var(--vscode-input-background);white-space:pre}
+.search[hidden]{display:none}.search svg{flex:none;opacity:.8}.search.none{color:var(--vscode-errorForeground)}
+::highlight(rb-speed-search){color:var(--vscode-editor-foreground);background-color:var(--vscode-editor-findMatchBackground)}
 .preview{flex:1 1 50%;min-width:0;border-left:1px solid var(--vscode-panel-border);position:relative;overflow:auto}
 .preview[hidden]{display:none}
 /* The empty preview's text sits across the middle a third of the way down, as in the originals. */
@@ -94,6 +101,7 @@ body{margin:0;padding:0;overflow:hidden;color:var(--vscode-foreground);font:var(
 <div class="main" id="main"><div class="left">
 <div class="scope" id="scope-row" hidden><label for="scope">Scope:</label><select id="scope"></select>
 <button id="scopes" title="Edit the scopes" aria-label="Edit the scopes">...</button></div>
+<div class="search" id="search" role="search" hidden>${ICONS.search}<span id="search-text" role="textbox" aria-label="Search for"></span></div>
 <div id="tree" role="tree" tabindex="0" aria-label="TODO items"></div></div>
 <div class="preview" id="preview"><div class="empty" id="empty">Select a TODO item to see its source here.</div><div class="code" id="code"></div></div></div>
 <div class="menu" id="menu" role="menu" hidden></div>
@@ -129,8 +137,41 @@ function renderRows(){
     line.addEventListener('contextmenu',e=>{e.preventDefault();select(r.id);rowMenu({left:e.clientX,bottom:e.clientY,top:e.clientY});});
     tree.append(line);
   }
-  tree.querySelector('[aria-selected="true"]')?.scrollIntoView({block:'nearest'});
+  tree.querySelector('[aria-selected="true"]')?.scrollIntoView({block:'nearest'});markSearch();
 }
+// Speed Search looks at the rows on show, from the selected one on.
+let searching='';
+const rowText=r=>(r.kind==='item'?r.line+' '+r.label:r.label).toLowerCase(),fits=r=>searching!==''&&rowText(r).includes(searching.toLowerCase());
+function markSearch(){
+  const box=$('search'),open=!box.hidden;$('search-text').textContent=searching;box.classList.toggle('none',open&&searching!==''&&!state.rows.some(fits));
+  if(!window.Highlight||!CSS.highlights)return;const ranges=[];
+  if(open&&searching)for(const label of tree.querySelectorAll('.label')){
+    const whole=label.textContent.toLowerCase(),from=whole.indexOf(searching.toLowerCase());if(from<0)continue;
+    const range=document.createRange(),walker=document.createTreeWalker(label,NodeFilter.SHOW_TEXT);let at=0,part,begun=false;
+    while((part=walker.nextNode())){const end=at+part.length;if(!begun&&from<end){range.setStart(part,from-at);begun=true;}
+      if(begun&&from+searching.length<=end){range.setEnd(part,from+searching.length-at);ranges.push(range);break;}at=end;}
+  }
+  if(ranges.length)CSS.highlights.set('rb-speed-search',new Highlight(...ranges));else CSS.highlights.delete('rb-speed-search');
+}
+function searchFor(step){
+  const rows=state.rows,at=Math.max(0,rows.findIndex(r=>r.id===state.selected)),count=rows.length;
+  for(let i=step?1:0;i<=count;i++){const r=rows[(at+(step<0?-i:i)+count*2)%count];if(r&&fits(r)){if(r.id!==state.selected)select(r.id);break;}}
+  markSearch();
+}
+function openSearch(letter=''){$('search').hidden=false;searching+=letter;searchFor(0);}
+function closeSearch(){$('search').hidden=true;searching='';markSearch();}
+function searchKey(e){
+  const open=!$('search').hidden;if(e.isComposing||e.metaKey||e.altKey)return false;
+  if(e.ctrlKey){if(e.code!=='KeyF'||e.shiftKey)return false;openSearch();}
+  else if(e.key.length===1&&(open||e.key!==' '))openSearch(e.key);
+  else if(!open)return false;
+  else if(e.key==='Backspace'){searching=searching.slice(0,-1);markSearch();}
+  else if(e.key==='ArrowDown'||e.key==='ArrowUp')searchFor(e.key==='ArrowDown'?1:-1);
+  else if(e.key==='Escape')closeSearch();
+  else{if(!['Shift','Control','Alt','Meta'].includes(e.key))closeSearch();return false;}
+  e.preventDefault();e.stopPropagation();return true;
+}
+tree.addEventListener('blur',()=>{if(!$('search').hidden)closeSearch();});
 function render(message){
   Object.assign(state,message);
   for(const button of document.querySelectorAll('.tool'))button.disabled=false;
@@ -206,7 +247,8 @@ function rowMenu(box){
   openMenu(box,[{label:'Jump to Source',keys:'F4',disabled:!r||(r.kind!=='item'&&r.kind!=='file'),run:()=>send('navigate',{id:state.selected,focus:true})},
     {separator:true},{label:'Expand All',keys:'Ctrl+NumPad +',run:()=>send('expandAll')},{label:'Collapse All',keys:'Ctrl+NumPad -',run:()=>send('collapseAll')}],tree);
 }
-window.addEventListener('message',event=>{if(event.data?.type==='results')render(event.data);else if(event.data?.type==='preview')showPreview(event.data);});
+window.addEventListener('message',event=>{if(event.data?.type==='results')render(event.data);else if(event.data?.type==='preview')showPreview(event.data);
+  else if(event.data?.type==='speedSearch'){tree.focus();openSearch();}});
 $('previous').addEventListener('click',()=>send('previous'));$('next').addEventListener('click',()=>send('next'));
 $('filter').addEventListener('click',filterMenu);$('options').addEventListener('click',optionsMenu);
 $('single').addEventListener('click',()=>send('singleClick',!state.singleClick));
@@ -214,6 +256,7 @@ $('expand').addEventListener('click',()=>send('expandAll'));$('collapse').addEve
 $('preview-toggle').addEventListener('click',()=>send('preview',!state.preview));
 $('scope').addEventListener('change',()=>send('scope',$('scope').value));$('scopes').addEventListener('click',()=>send('scopes'));
 tree.addEventListener('keydown',e=>{
+  if(searchKey(e))return;
   const rows=state.rows,at=rows.findIndex(r=>r.id===state.selected),r=rows[at];
   const go=index=>{e.preventDefault();if(rows[index])select(rows[index].id);};
   if(e.key==='ArrowDown')go(at<0?0:Math.min(rows.length-1,at+1));
@@ -231,7 +274,7 @@ tree.addEventListener('keydown',e=>{
 document.addEventListener('keydown',e=>{
   if(e.ctrlKey&&e.altKey&&e.key==='ArrowDown'){e.preventDefault();send('next');}
   else if(e.ctrlKey&&e.altKey&&e.key==='ArrowUp'){e.preventDefault();send('previous');}
-  else if(e.ctrlKey&&e.altKey&&state.tab!=='current'&&/^Key[MPC]$/.test(e.code)){e.preventDefault();
+  else if(e.ctrlKey&&e.altKey&&/^Key[MPC]$/.test(e.code)){e.preventDefault();
     if(e.code==='KeyM')send('group',{modules:!state.modules});else if(e.code==='KeyP')send('group',{packages:!state.packages});
     else if(state.packages)send('group',{flatten:!state.flatten});}
 });

@@ -116,10 +116,15 @@ function registerDataGripTodo(context, vscode, { defaultProject, fileScopes, spe
   const savedScopeId = context.workspaceState?.get('rocketbrain.todo.selectedScope.v1');
   const saved = context.workspaceState?.get(VIEW_STATE_KEY);
   const flag = (name, fallback) => typeof saved?.[name] === 'boolean' ? saved[name] : fallback;
-  // Preview Source and Packages are on at first, as in the originals (orig-idea/todo-toolwindow-0281.png, todo-view-options-0282.png).
+  // Preview Source is on at first, as in the originals (orig-idea/todo-toolwindow-0281.png). Each tab has marks of its own under Group By:
+  // Packages is on at first on Project, nothing is on the other two (docs/desktop-04560-tool-window-menus.md).
+  const GROUPS = ['modules', 'packages', 'flatten'];
+  const grouping = Object.fromEntries([...TABS].map(tab => {
+    const own = saved?.grouping?.[tab] ?? (tab === 'project' ? saved : undefined);
+    return [tab, Object.fromEntries(GROUPS.map(name => [name, typeof own?.[name] === 'boolean' ? own[name] : tab === 'project' && name === 'packages']))];
+  }));
   const state = { tab: 'project', scopeId: typeof savedScopeId === 'string' ? savedScopeId : 'all', filter: '', selected: '',
-    singleClick: flag('singleClick', false), preview: flag('preview', true), modules: flag('modules', false),
-    packages: flag('packages', true), flatten: flag('flatten', false), collapsed: new Set(), summary: undefined, problem: '' };
+    singleClick: flag('singleClick', false), preview: flag('preview', true), collapsed: new Set(), summary: undefined, problem: '' };
   const subscriptions = [];
   // The open file as the originals name it: "…" and its path in the project (orig-idea/todo-scope-combo-0283.json), or its full path.
   const openFile = () => {
@@ -142,7 +147,19 @@ function registerDataGripTodo(context, vscode, { defaultProject, fileScopes, spe
     ? 'rocketbrain.desktop.settingsDialog' : 'workbench.action.openSettings',
   desktop ? { page: 'todo' } : 'rocketbrain.database.todoPatterns');
   const saveView = () => void context.workspaceState?.update(VIEW_STATE_KEY, { singleClick: state.singleClick, preview: state.preview,
-    modules: state.modules, packages: state.packages, flatten: state.flatten })?.then(undefined, () => {});
+    grouping })?.then(undefined, () => {});
+  // The marks of View Options in the menus of the tool window (desktop/workbench/rocketbrainToolWindowLayouts.ts).
+  const tellMenus = () => {
+    for (const [name, value] of [['tab', state.tab], ['singleClick', state.singleClick], ...GROUPS.map(name => [name, grouping[state.tab][name]])])
+      void vscode.commands.executeCommand('setContext', 'rocketbrain.todo.' + name, value)?.then?.(undefined, () => {});
+  };
+  const group = values => {
+    const own = grouping[state.tab];
+    for (const name of GROUPS) if (typeof values[name] === 'boolean') own[name] = values[name];
+    if (!own.packages) own.flatten = false;
+    saveView(); tellMenus(); send();
+  };
+  const singleClick = value => { state.singleClick = value; saveView(); tellMenus(); send(); };
   const tell = text => void Promise.resolve(vscode.window.showWarningMessage?.(text)).then(undefined, () => {});
   const post = message => { if (view && !disposed) void view.webview.postMessage(message).then(undefined, () => {}); };
   // The tree's first row is selected at first on Project and Scope Based; Current File starts with nothing selected.
@@ -156,7 +173,7 @@ function registerDataGripTodo(context, vscode, { defaultProject, fileScopes, spe
   };
   const send = () => {
     if (!view || disposed) return;
-    tree = todoTreeRows(files, { tab: state.tab, modules: state.modules, packages: state.packages, flatten: state.flatten,
+    tree = todoTreeRows(files, { tab: state.tab, ...grouping[state.tab],
       collapsed: state.collapsed, summary: state.summary });
     if (!tree.some(row => row.id === state.selected)) state.selected = defaultSelection();
     const { previous, next } = neighbours();
@@ -166,7 +183,7 @@ function registerDataGripTodo(context, vscode, { defaultProject, fileScopes, spe
       selected: state.selected, canPrevious: Boolean(previous), canNext: Boolean(next),
       scopes: choices(),
       scopeId: state.scopeId, filter: state.filter, filters: normalizedSettings(vscode).filters.map(row => row.name),
-      singleClick: state.singleClick, preview: state.preview, modules: state.modules, packages: state.packages, flatten: state.flatten });
+      singleClick: state.singleClick, preview: state.preview, ...grouping[state.tab] });
     void sendPreview();
   };
   // The preview shows the selected item's file around its line with the item marked, read again from the open document or disk.
@@ -191,8 +208,7 @@ function registerDataGripTodo(context, vscode, { defaultProject, fileScopes, spe
       line: row.line, column: row.column, length: row.text.length });
   };
   const setTab = tab => {
-    state.tab = tab; state.selected = ''; state.collapsed = new Set();
-    void vscode.commands.executeCommand('setContext', 'rocketbrain.todo.tab', tab)?.then?.(undefined, () => {});
+    state.tab = tab; state.selected = ''; state.collapsed = new Set(); tellMenus();
   };
   const load = async () => {
     const revision = ++generation;
@@ -342,14 +358,9 @@ function registerDataGripTodo(context, vscode, { defaultProject, fileScopes, spe
       case 'filter': if (message.value === '' || normalizedSettings(vscode).filters.some(row => row.name === message.value)) {
         state.filter = message.value; state.selected = ''; await load();
       } break;
-      case 'singleClick': state.singleClick = message.value === true; saveView(); send(); break;
+      case 'singleClick': singleClick(message.value === true); break;
       case 'preview': state.preview = message.value === true; saveView(); send(); break;
-      case 'group': {
-        const value = message.value && typeof message.value === 'object' ? message.value : {};
-        for (const name of ['modules', 'packages', 'flatten']) if (typeof value[name] === 'boolean') state[name] = value[name];
-        if (!state.packages) state.flatten = false;
-        saveView(); send();
-      } break;
+      case 'group': group(message.value && typeof message.value === 'object' ? message.value : {}); break;
       case 'toggle': if (tree.some(row => row.id === message.value && !row.leaf)) {
         if (state.collapsed.has(message.value)) state.collapsed.delete(message.value); else state.collapsed.add(message.value);
         send();
@@ -390,7 +401,11 @@ function registerDataGripTodo(context, vscode, { defaultProject, fileScopes, spe
   register('next', () => step(1));
   register('previous', () => step(-1));
   register('settings', () => active() ? openSettings() : undefined);
-  void vscode.commands.executeCommand('setContext', 'rocketbrain.todo.tab', state.tab)?.then?.(undefined, () => {});
+  // View Options and Speed Search of the tool window's menus.
+  register('singleClick', () => { if (active()) singleClick(!state.singleClick); });
+  for (const name of GROUPS) register(name, () => { if (active() && (name !== 'flatten' || grouping[state.tab].packages)) group({ [name]: !grouping[state.tab][name] }); });
+  register('speedSearch', () => { if (!active() || !view) return; view.show?.(false); post({ type: 'speedSearch' }); });
+  tellMenus();
   subscriptions.push(vscode.workspace.onDidChangeConfiguration(event => {
     if (event.affectsConfiguration('rocketbrain.database.todoPatterns') ||
         event.affectsConfiguration('rocketbrain.database.todoFilters') ||

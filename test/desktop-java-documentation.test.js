@@ -22,8 +22,8 @@ const pages = {
   3: { kind: 'type', name: 'T', label: 'T', definition: ['<T>'], content: ['what it holds'], sections: [], isPlain: true },
 };
 
-async function open(t) {
-  const browser = await runtime.chromium.launch({ executablePath: runtime.executablePath, headless: true }); t.after(() => browser.close());
+async function open(t, launch = {}) {
+  const browser = await runtime.chromium.launch({ executablePath: runtime.executablePath, headless: true, ...launch }); t.after(() => browser.close());
   const page = await browser.newPage({ viewport: { width: 1300, height: 800 } }), errors = []; page.on('pageerror', error => errors.push(error.message));
   await page.setContent(`<!doctype html><style>${fs.readFileSync(path.join(workbench, 'rocketbrainWorkbench.css'), 'utf8')}:root{--vscode-editorHoverWidget-background:#2b2d30;--vscode-textLink-foreground:#548af7}body{margin:0}
     .monaco-workbench{position:relative;width:100vw;height:100vh;background:#191a1c;color:#dfe1e5;font:13px "Segoe UI",sans-serif}</style><div class="monaco-workbench rb-workbench vs-dark">
@@ -57,6 +57,15 @@ test('the popup stands below the caret with the owner, the declaration, the text
   await page.evaluate(() => show(3)); assert.equal(await popup.locator('.rb-java-doc-rule').count(), 0); await page.mouse.click(1200, 700); assert.equal(await popup.count(), 0);
   // An answer for another file or without a page shows nothing.
   assert.equal(await page.evaluate(() => show(1, { uri: 'file:///Other.java' })), false); assert.equal(await page.evaluate(() => host.show(undefined)), false); assert.equal(await popup.count(), 0); assert.deepEqual(errors, []);
+});
+
+test('a long page scrolls with a thin bar that ends above the More button', options, async t => {
+  const { page, errors, popup } = await open(t, { ignoreDefaultArgs: ['--hide-scrollbars'] });
+  await page.evaluate(() => { pages[4] = { ...pages[2], content: Array.from({ length: 40 }, (_, at) => ({ t: 'p', c: ['line ' + at] })) }; pages[4].content[3] = { t: 'pre', c: ['long '.repeat(60)] }; return show(4); });
+  const seen = await page.evaluate(() => { const box = document.querySelector('.rb-java-doc'), body = box.querySelector('.rb-source-doc-body'), more = box.querySelector('.rb-source-doc-more'), at = more.getBoundingClientRect(), look = getComputedStyle(body, '::-webkit-scrollbar');
+    return { height: box.offsetHeight, bar: body.offsetWidth - body.clientWidth, width: look.width, end: getComputedStyle(body, '::-webkit-scrollbar-track').marginBottom, arrows: getComputedStyle(body, '::-webkit-scrollbar-button').display, hit: document.elementFromPoint(at.left + at.width / 2, at.top + at.height / 2) === more }; });
+  assert.deepEqual(seen, { height: 500, bar: 8, width: '8px', end: '26px', arrows: 'none', hit: true });
+  if (process.env.RB_PD_SHOTS) await popup.screenshot({ path: path.join(process.env.RB_PD_SHOTS, 'java-documentation-long.png') }); assert.deepEqual(errors, []);
 });
 
 test('a link shows its page in the same popup, Left and Right go back and forward, and Ctrl+Q opens the tool window', options, async t => {

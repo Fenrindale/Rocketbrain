@@ -1,4 +1,4 @@
-import { createGitTree, gitButton, gitCount, gitFileIcon, gitFoldBar, gitPart } from './rocketbrainGitDialogs.js';
+import { createGitTree, createTabAim, gitButton, gitCount, gitFileIcon, gitFoldBar, gitPart } from './rocketbrainGitDialogs.js';
 import type { GitTreeRow } from './rocketbrainGitDialogs.js';
 import { createTypeMigrationTab } from './rocketbrainTypeMigration.js';
 import type { TypeMigrationRequest } from './rocketbrainTypeMigration.js';
@@ -84,7 +84,7 @@ const findFilters: readonly (readonly [FindFilter, string])[] = [['anywhere', 'A
 export interface FindGrouping { directory: boolean; module: boolean; package: boolean; test: boolean; type: boolean; merge: boolean }
 // The kinds of usages that are left out.
 export interface FindHidden { read: boolean; write: boolean; generated: boolean; imports: boolean; comments: boolean }
-export interface FindView { hidden: FindHidden; query: FindQuery; texts: string[]; replaces: string[]; folders: string[]; masks: string[]; pinned: boolean; newTab: boolean; split: number; preview: boolean; grouping: FindGrouping; mode?: 'java' | 'database' }
+export interface FindView { singleClick: boolean; sortMembers: boolean; usagesInNewTab: boolean; hidden: FindHidden; query: FindQuery; texts: string[]; replaces: string[]; folders: string[]; masks: string[]; pinned: boolean; newTab: boolean; split: number; preview: boolean; grouping: FindGrouping; mode?: 'java' | 'database' }
 export function readFindView(raw: string | null): FindView {
 	let saved: Record<string, unknown> = {};
 	try { const value = JSON.parse(raw ?? '{}'); if (value && typeof value === 'object') saved = value as Record<string, unknown>; } catch { /* Start with the usual choices. */ }
@@ -92,6 +92,7 @@ export function readFindView(raw: string | null): FindView {
 	const part = (value: unknown) => (value && typeof value === 'object' ? value : {}) as Record<string, unknown>, query = part(saved.query), grouping = part(saved.grouping), hidden = part(saved.hidden);
 	const on = (value: unknown, usual: boolean) => typeof value === 'boolean' ? value : usual, word = (value: unknown) => typeof value === 'string' && value.length <= 2000 ? value : '';
 	return {
+		singleClick: on(saved.singleClick, false), sortMembers: on(saved.sortMembers, false), usagesInNewTab: on(saved.usagesInNewTab, false),
 		mode: saved.mode === 'java' || saved.mode === 'database' ? saved.mode : undefined,
 		query: { text: '', matchCase: on(query.matchCase, false), words: on(query.words, false), regex: on(query.regex, false), preserveCase: on(query.preserveCase, false), masked: on(query.masked, false), mask: word(query.mask), filter: 'anywhere',
 			kind: 'project', module: word(query.module), directory: word(query.directory), recursive: on(query.recursive, true), scope: word(query.scope) },
@@ -179,7 +180,7 @@ export function findTableRows(found: FindFound, excluded: ReadonlySet<FindPlace>
 	count(root);
 	return [{ key: 'targets', text: found.caption || 'Targets', className: 'rb-fd-root', rows: [{ key: 'target', text: found.name, detail: found.detail, icon: found.icon ?? 'search' }] }, root];
 }
-export function findRows(found: FindFound, options: { mode: 'java' | 'database'; grouping: FindGrouping; groups: Record<string, FindGroup>; excluded: ReadonlySet<FindPlace>; file(uri: string): { name: string; folder: string } }): GitTreeRow[] {
+export function findRows(found: FindFound, options: { mode: 'java' | 'database'; sorted?: boolean; grouping: FindGrouping; groups: Record<string, FindGroup>; excluded: ReadonlySet<FindPlace>; file(uri: string): { name: string; folder: string } }): GitTreeRow[] {
 	if (found.usages && found.places.length && found.places.every(place => place.table)) return findTableRows(found, options.excluded);
 	const { grouping, groups, excluded } = options, results = (count: number) => `${count}${found.more ? '+' : ''} ${count === 1 ? 'result' : 'results'}`;
 	const places = new Map<GitTreeRow, FindPlace[]>(), counts = new Map<GitTreeRow, number>();
@@ -211,6 +212,11 @@ export function findRows(found: FindFound, options: { mode: 'java' | 'database';
 	const root = grouped('found', code), other = words.length ? grouped('words', words) : undefined;
 	// The methods of a class stand before the lines outside of them.
 	for (const row of places.keys()) if (row.rows!.some(item => item.rows) && row.rows!.some(item => !item.rows)) row.rows = [...row.rows!.filter(item => item.rows), ...row.rows!.filter(item => !item.rows)];
+	// Sort Members Alphabetically: the methods of a class go by their names. Classes and lines keep their places.
+	if (options.sorted) for (const row of places.keys()) {
+		const members = row.rows!.filter(item => /\0method:[^\0]*$/u.test(item.key)); if (members.length < 2) continue;
+		row.rows = [...members.sort((a, b) => a.text.localeCompare(b.text)), ...row.rows!.filter(item => !members.includes(item))];
+	}
 	for (const [row, own] of places) { row.detail = results(counts.get(row)!); row.data = own; if (own.every(place => excluded.has(place))) row.className = 'rb-fd-out'; }
 	const targets: GitTreeRow = { key: 'targets', text: found.usages ? found.caption : 'Targets', className: 'rb-fd-root', rows: [{ key: 'target', text: found.name, detail: found.detail, icon: found.usages ? found.icon ?? 'symbol-class' : 'search' }, ...(found.also ?? []).map((item, index) => ({ key: `target:${index}`, text: item.name, detail: item.detail, icon: found.icon ?? 'symbol-class' }))] };
 	// DataGrip puts the kinds of usages beside Targets.
@@ -413,13 +419,13 @@ export function showFindPopup(host: FindHost, view: FindView, start: FindStart, 
 }
 
 // pieces: the title with parts in bold. owner: a tab that another window made, which no search takes over.
-interface FindTab { id: number; node: HTMLElement; owner?: string; pieces?(): readonly { text: string; isStrong?: boolean }[]; title(): string; show(): void; focus(): void; same(query: FindQuery | undefined, usages: FindUsages | undefined, stay?: boolean): void; next(step: 1 | -1): void; rerun(): Promise<void>; settings(): void; dispose(): void }
+interface FindTab { id: number; pinned?: boolean; node: HTMLElement; owner?: string; pieces?(): readonly { text: string; isStrong?: boolean }[]; title(): string; show(): void; focus(): void; same(query: FindQuery | undefined, usages: FindUsages | undefined, stay?: boolean): void; next(step: 1 | -1): void; rerun(): Promise<void>; settings(): void; dispose(): void }
 
 // The Find tool window: one tab for each search.
 export function createFindWindow(host: FindHost, view: FindView, popup: (start: FindStart) => void) {
 	const document = host.root.ownerDocument, node = gitPart(document, 'div', 'rb-gitw rb-fw'), blank = gitPart(document, 'div', 'rb-gitw-blank', 'Results of Find in Files and Find Usages appear here.');
 	let tabs: FindTab[] = [], active: FindTab | undefined, strip: HTMLElement | undefined, options: HTMLButtonElement | undefined, number = 0;
-	const save = () => host.writeState(JSON.stringify(view));
+	const save = () => host.writeState(JSON.stringify(view)), aim = createTabAim<FindTab>(document);
 
 	// opening: every row is open at the start, or only those above the first place.
 	const create = (first: FindQuery | undefined, firstUsages: FindUsages | undefined, opening?: 'all' | 'first'): FindTab => {
@@ -433,7 +439,7 @@ export function createFindWindow(host: FindHost, view: FindView, popup: (start: 
 		const picked = () => [...new Set(tree.picked().flatMap(placesOf))];
 		const open = (how?: { split?: boolean; keep?: boolean }) => { const [place] = picked(); if (place) void host.open(place, how).catch(host.say); };
 		const leaves = () => { const all: GitTreeRow[] = []; const walk = (list: GitTreeRow[]) => { for (const row of list) if (row.rows) walk(row.rows); else if (leaf(row)) all.push(row); }; walk(rows); return all; };
-		const rowsOf = () => findRows(found!.usages ? { ...found!, places: findShown(found!.places, view.hidden, groups, found!.access) } : found!, { mode: host.mode(), grouping: view.grouping, groups, excluded, file: host.file });
+		const rowsOf = () => findRows(found!.usages ? { ...found!, places: findShown(found!.places, view.hidden, groups, found!.access) } : found!, { mode: host.mode(), sorted: view.sortMembers, grouping: view.grouping, groups, excluded, file: host.file });
 		const draw = (keepKey?: string) => {
 			if (!found) return; rows = rowsOf(); tree.show(rows);
 			const all = leaves(), want = all.find(row => row.key === keepKey) ?? all[0]; if (want) { reveal(want.key); tree.select(want.key); } else preview?.show(undefined, []); press();
@@ -450,14 +456,16 @@ export function createFindWindow(host: FindHost, view: FindView, popup: (start: 
 		const text = () => { const out: string[] = []; const walk = (list: GitTreeRow[], level: number) => { for (const row of list) { out.push(`${'    '.repeat(level)}${row.pieces ? row.pieces.map(piece => piece.text).join('') : row.text}${row.detail ? `  (${row.detail})` : ''}`); if (row.rows) walk(row.rows, level + 1); } }; walk(rows, 0); return out.join('\n') + '\n'; };
 		const group = (name: keyof FindGrouping) => { const value = !view.grouping[name]; view.grouping[name] = value; if (value && name === 'directory') view.grouping.package = false; if (value && name === 'package') view.grouping.directory = false; save(); for (const tab of tabs) tab.show(); };
 		const grouping = (): RecordedMenuEntry[] => { const row = (title: string, name: keyof FindGrouping, key?: string) => ({ title, key, checked: view.grouping[name], run: () => group(name) });
-			return [{ caption: 'Group By' }, row('Directory Structure', 'directory', 'Ctrl+Alt+D'), { title: 'File Structure', key: 'Ctrl+Alt+F', checked: true }, ...host.mode() === 'java' ? [row('Module', 'module', 'Ctrl+Alt+M'), { title: 'Flatten Modules', key: 'Ctrl+Alt+O', checked: true }, row('Package', 'package', 'Ctrl+Alt+P'), row('Production/Test', 'test')] : [], row('Usage Type', 'type', 'Ctrl+Alt+T'), '-', row('Merge Usages from the Same Line', 'merge', 'Ctrl+L')]; };
+			return [{ caption: 'Group By' }, row('Directory Structure', 'directory', 'Ctrl+Alt+D'), { title: 'File Structure', key: 'Ctrl+Alt+F', checked: true }, ...host.mode() === 'java' ? [row('Module', 'module', 'Ctrl+Alt+M'), { title: 'Flatten Modules', key: 'Ctrl+Alt+O', checked: true }, row('Package', 'package', 'Ctrl+Alt+P'), row('Production/Test', 'test')] : [row('Group by Directory', 'package', 'Ctrl+Alt+P')], row('Usage Type', 'type', 'Ctrl+Alt+T'), '-', row('Merge Usages from the Same Line', 'merge', 'Ctrl+L')]; };
 		const entries = (): RecordedMenuEntry[] => { const list = picked(), has = list.length > 0, out = has && list.every(place => excluded.has(place)), run = (action: () => void) => has ? { run: action } : {};
 			return [{ title: 'Rerun', key: 'Ctrl+F5', ...usages?.actions ? {} : { run: () => void rerun().catch(host.say) } }, '-', { title: 'Jump to Source', key: 'F4', ...run(() => open()) }, { title: 'Open in Right Split', key: 'Shift+Enter', ...run(() => open({ split: true })) }, { title: out ? 'Include' : 'Exclude', key: 'Delete', ...run(exclude) }, { title: 'Remove', key: 'Ctrl+X', ...run(() => remove()) }, '-', { title: 'Recent Find Usages', key: 'Alt+Down' }, '-', { title: 'Export to Text File', key: 'Alt+O', run: exporting }]; };
 		const exporting = () => void host.save('occurrences.txt', text()).catch(host.say);
-		const keys: Record<string, () => void> = { 'ctrl+f5': () => void rerun().catch(host.say), 'f4': () => open(), 'shift+enter': () => open({ split: true }), 'delete': exclude, 'ctrl+x': () => remove(), 'alt+o': exporting, 'ctrl+alt+arrowdown': () => next(1), 'ctrl+alt+arrowup': () => next(-1), 'ctrl+alt+d': () => group('directory'), 'ctrl+alt+m': () => { if (host.mode() === 'java') group('module'); }, 'ctrl+alt+p': () => { if (host.mode() === 'java') group('package'); }, 'ctrl+alt+t': () => group('type'), 'ctrl+l': () => group('merge'), 'ctrl+alt+shift+f7': () => settings(), 'alt+enter': () => { if (query?.replace !== undefined) void replace(picked()).catch(host.say); }, 'alt+shift+enter': () => { if (query?.replace !== undefined) void replace().catch(host.say); } };
+		const keys: Record<string, () => void> = { 'ctrl+f5': () => void rerun().catch(host.say), 'f4': () => open(), 'shift+enter': () => open({ split: true }), 'delete': exclude, 'ctrl+x': () => remove(), 'alt+o': exporting, 'ctrl+alt+arrowdown': () => next(1), 'ctrl+alt+arrowup': () => next(-1), 'ctrl+alt+d': () => group('directory'), 'ctrl+alt+m': () => { if (host.mode() === 'java') group('module'); }, 'ctrl+alt+p': () => group('package'), 'ctrl+alt+t': () => group('type'), 'ctrl+l': () => group('merge'), 'ctrl+alt+shift+f7': () => settings(), 'alt+enter': () => { if (query?.replace !== undefined) void replace(picked()).catch(host.say); }, 'alt+shift+enter': () => { if (query?.replace !== undefined) void replace().catch(host.say); } };
 		const tree = createGitTree(document, { label: 'Usages', many: true, closed, menu: (_rows, point) => host.menu(point, 'Usage', entries()), open: () => open(),
 			select: list => { const row = leaf(list[0]), [place] = placesOf(row); press(); if (!view.preview) return; if (place) preview ??= host.preview(box); preview?.show(place, place ? found!.places.filter(item => item.uri === place.uri) : []); hint.hidden = !!place; },
 			key: event => { const run = keys[`${event.ctrlKey ? 'ctrl+' : ''}${event.altKey ? 'alt+' : ''}${event.shiftKey ? 'shift+' : ''}${event.key.toLowerCase()}`]; run?.(); return !!run; } });
+		// Navigate with Single Click: the editor shows the pressed place, the focus stays in the tree.
+		tree.node.addEventListener('click', event => { if (view.singleClick && !event.ctrlKey && !event.shiftKey && !(event.target as HTMLElement).closest('.rb-gitw-twisty, button') && leaf(tree.picked()[0])) open({ keep: true }); });
 		const box = gitPart(document, 'div', 'rb-fw-preview'), hint = gitPart(document, 'div', 'rb-gitw-blank', 'Choose an occurrence to see its file here.'); right.append(box, hint);
 		const button = (icon: string, label: string, key: string, run: (button: HTMLButtonElement) => void) => { const made = gitButton(document, icon, key ? `${label} ${key}` : label, run); made.setAttribute('aria-label', label); return made; };
 		const up = button('arrow-up', 'Previous Occurrence', 'Ctrl+Alt+Up', () => next(-1)), down = button('arrow-down', 'Next Occurrence', 'Ctrl+Alt+Down', () => next(1)), all = (shut: boolean) => { const walk = (list: GitTreeRow[]) => { for (const row of list) if (row.rows) { if (shut && row.key !== 'found' && row.key !== 'targets') closed.add(row.key); else closed.delete(row.key); walk(row.rows); } }; walk(rows); tree.show(rows); };
@@ -502,13 +510,15 @@ export function createFindWindow(host: FindHost, view: FindView, popup: (start: 
 	const drawTabs = () => {
 		if (!strip) return; const element = (className: string, label: string) => { const button = gitPart(document, 'button', className); button.type = 'button'; button.title = label; button.setAttribute('aria-label', label); return button; };
 		strip.replaceChildren(...tabs.map(tab => {
-			const item = gitPart(document, 'div', `rb-terminal-tab${tab === active ? ' rb-selected' : ''}`), shut = element('rb-terminal-tab-close codicon codicon-close', 'Close Tab'); item.setAttribute('role', 'tab'); item.setAttribute('aria-selected', String(tab === active)); item.setAttribute('aria-label', tab.title()); item.title = tab.title();
-			shut.addEventListener('click', event => { event.stopPropagation(); close(tab); }); const label = gitPart(document, 'span', 'rb-terminal-tab-label', tab.pieces ? '' : tab.title()); label.append(...(tab.pieces?.() ?? []).map(piece => gitPart(document, piece.isStrong ? 'b' : 'span', '', piece.text))); item.append(label, shut);
+			const item = gitPart(document, 'div', `rb-terminal-tab${tab === active ? ' rb-selected' : ''}`), shut = tab.pinned ? element('rb-terminal-tab-close rb-tab-pinned codicon codicon-pinned', 'Unpin Tab') : element('rb-terminal-tab-close codicon codicon-close', 'Close Tab'); aim.watch(item, tab); item.setAttribute('role', 'tab'); item.setAttribute('aria-selected', String(tab === active)); item.setAttribute('aria-label', tab.title()); item.title = tab.title();
+			shut.addEventListener('click', event => { event.stopPropagation(); if (tab.pinned) pin(tab); else close(tab); }); const label = gitPart(document, 'span', 'rb-terminal-tab-label', tab.pieces ? '' : tab.title()); label.append(...(tab.pieces?.() ?? []).map(piece => gitPart(document, piece.isStrong ? 'b' : 'span', '', piece.text))); item.append(label, shut);
 			item.addEventListener('mousedown', event => { if (event.button === 1) { event.preventDefault(); close(tab); } }); item.addEventListener('click', () => { if (tab !== active) select(tab); tab.focus(); }); return item;
 		}));
 	};
+	// The next search leaves a pinned tab alone.
+	const pin = (tab: FindTab) => { tab.pinned = !tab.pinned; drawTabs(); };
 	const open = async (query: FindQuery | undefined, usages: FindUsages | undefined, newTab: boolean) => {
-		const before = usages ? tabs.find(tab => usageTabs.get(tab)?.id === usages.id) : undefined, reuse = before ?? (newTab || active?.owner ? undefined : active);
+		const before = usages ? tabs.find(tab => usageTabs.get(tab)?.id === usages.id) : undefined, reuse = before ?? (newTab || active?.owner || active?.pinned || usages && !usages.actions && view.usagesInNewTab ? undefined : active);
 		if (reuse) { reuse.same(query, usages); if (usages) usageTabs.set(reuse, usages); else usageTabs.delete(reuse); select(reuse); } else { const tab = create(query, usages); tabs.push(tab); if (usages) usageTabs.set(tab, usages); select(tab); }
 		await host.showWindow();
 	};
@@ -528,13 +538,21 @@ export function createFindWindow(host: FindHost, view: FindView, popup: (start: 
 			if (!strip) { strip = gitPart(document, 'div', 'rb-terminal-tabs rb-gitw-tabs'); strip.setAttribute('role', 'tablist'); strip.setAttribute('aria-label', 'Find'); }
 			options = button; title.parentElement?.classList.add('rb-terminal-header'); if (strip.parentElement !== title) { title.insertBefore(strip, title.querySelector(':scope > .title-label')?.nextSibling ?? title.firstChild); drawTabs(); }
 		},
-		tab(name: 'next' | 'previous' | 'close' | 'closeAll' | 'closeOthers') {
-			const index = tabs.indexOf(active!); if (index < 0) return;
-			if (name === 'next' || name === 'previous') { const tab = tabs[(index + (name === 'next' ? 1 : tabs.length - 1)) % tabs.length]; select(tab); tab.focus(); } else if (name === 'close') close(active!); else for (const tab of [...tabs]) if (name === 'closeAll' || tab !== active) close(tab);
+		// Where the next Find Usages goes: a tab of its own, or the chosen one with the usages of this id.
+		target: () => ({ own: view.usagesInNewTab || active?.pinned === true || !!active?.owner, id: active && usageTabs.get(active)?.id }),
+		// The choices under View Options, and what the menus of the window ask about its tabs.
+		toggle(name: 'singleClick' | 'sortMembers' | 'usagesInNewTab') { view[name] = !view[name]; save(); if (name === 'sortMembers') active?.show(); },
+		option(name: string): boolean {
+			const tab = aim.at(tabs, active);
+			return name === 'any' ? tabs.length > 0 : name === 'many' ? tabs.length > 1 : name === 'pinned' ? tab?.pinned === true : name === 'loose' ? !!tab && !tab.pinned : name === 'singleClick' || name === 'sortMembers' || name === 'usagesInNewTab' ? view[name] : false;
+		},
+		tab(name: 'next' | 'previous' | 'close' | 'closeAll' | 'closeOthers' | 'pin') {
+			const at = aim.take(tabs, active), index = tabs.indexOf(at!); if (index < 0) return; if (name === 'pin') return pin(at!);
+			if (name === 'next' || name === 'previous') { const tab = tabs[(index + (name === 'next' ? 1 : tabs.length - 1)) % tabs.length]; select(tab); tab.focus(); } else if (name === 'close') close(at!); else for (const tab of [...tabs]) if (name === 'closeAll' || tab !== at) close(tab);
 		},
 		// For the keys that work outside the window.
 		next: (step: 1 | -1) => active?.next(step), rerun: () => active?.rerun(), settings: () => active?.settings(), get filled() { return tabs.length > 0; },
-		focus: () => active?.focus(), dispose() { for (const tab of tabs) tab.dispose(); tabs = []; strip?.remove(); node.remove(); },
+		focus: () => active?.focus(), dispose() { aim.dispose(); for (const tab of tabs) tab.dispose(); tabs = []; strip?.remove(); node.remove(); },
 	};
 }
 // END ROCKETBRAIN FIND WINDOW

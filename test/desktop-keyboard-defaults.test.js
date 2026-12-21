@@ -1237,3 +1237,16 @@ test('a focused terminal hands the IDE the keys the original terminals hand it, 
 test('no key binding asks for the context value of a tree row', () => {
   assert.deepEqual(newBindings.filter(([, , when]) => /\bviewItem\b/u.test(when ?? '')).map(([keys, command]) => `${keys} ${command}`), []);
 });
+
+test('Alt+Left and Alt+Right go through the tabs of the editor or of a tool window, and do nothing in a tool window with one tab', () => {
+  const { newBindings } = require('../desktop/keyboard-defaults.cjs'), quiet = ['true', 'false'];
+  const holds = (when, state) => new Function('state', 'return ' + when.replace(/'[^']*'|[A-Za-z][\w.]*/gu, word => word.startsWith("'") || quiet.includes(word) ? word : `state[${JSON.stringify(word)}]`)
+    .replace(/== state\["([^"]+)"\]/gu, (_, word) => `=== ${JSON.stringify(word)}`))(state);
+  // The last rule that fits is the one that runs.
+  const runs = (key, state) => newBindings.filter(([name, command, when]) => name === key && /\.(?:previousEditor|nextEditor|previousTab|nextTab|previousView|nextView)$/u.test(command) && holds(when, state)).at(-1)?.[1];
+  const editing = { editorTextFocus: true, inputFocus: true, editorFocus: true }, tool = tabs => ({ 'rocketbrain.tool.active': true, 'rocketbrain.tool.tabs': tabs });
+  for (const mode of ['intellij', 'datagrip']) { const state = more => ({ 'rocketbrain.workspaceMode': mode, ...more });
+    assert.deepEqual(['alt+left', 'alt+right'].map(key => runs(key, state(editing))), ['workbench.action.previousEditor', 'workbench.action.nextEditor']);
+    assert.deepEqual(['alt+left', 'alt+right'].map(key => runs(key, state(tool(2)))), ['rocketbrain.desktop.tool.previousTab', 'rocketbrain.desktop.tool.nextTab']);
+    for (const tabs of [0, 1]) assert.deepEqual(['alt+left', 'alt+right'].map(key => runs(key, state(tool(tabs)))), [undefined, undefined]); }
+});

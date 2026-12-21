@@ -195,6 +195,14 @@ test('from the editor, Close Active Tab closes the chosen tab of the tool window
   await close(); assert.deepEqual(await page.evaluate(() => calls), ['hide tool']); assert.deepEqual(errors, []);
 });
 
+test('closing takes a pinned tab too, though its button takes the pin off', options, async t => {
+  const { page, errors } = await open(t, tabs(['App', 'Tests', 'More'])); await connect(page);
+  await page.evaluate(() => { window.shut = []; for (const [at, tab] of [...document.querySelectorAll('.tool [role=tab]')].entries()) {
+    const button = tab.querySelector('button'); if (at < 2) button.className = 'rb-terminal-tab-close rb-tab-pinned codicon codicon-pinned';
+    button.addEventListener('click', event => { event.stopPropagation(); if (at < 2) shut.push('pin off'); }, true); tab.addEventListener('mousedown', event => { if (event.button === 1) { shut.push(tab.textContent); tab.remove(); } }); } });
+  await page.evaluate(() => window.run('rocketbrain.desktop.tool.closeTab')); assert.deepEqual(await page.evaluate(() => shut), ['App']); assert.deepEqual(errors, []);
+});
+
 // Appearance > Breadcrumbs of the gutter (IntelliJ IDEA 2026.3, _local/qa-0349/observed.md).
 test('Breadcrumbs of the gutter places or hides the breadcrumbs of the active editor language, and checks the row in force', options, async t => {
   const { page } = await open(t); await connect(page); const run = id => page.evaluate(id => window.run(`rocketbrain.desktop.editor.breadcrumbs.${id}`), id);

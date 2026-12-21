@@ -449,8 +449,9 @@ const newBindings = [
   ['ctrl+f1', 'rocketbrain.editor.showDiagnostic', editor],
   ['ctrl+alt+left', 'workbench.action.navigateBack', workspace],
   ['ctrl+alt+right', 'workbench.action.navigateForward', workspace],
-  ['alt+left', 'workbench.action.previousEditor', workspace],
-  ['alt+right', 'workbench.action.nextEditor', workspace],
+  // In a tool window with a single tab, or without tabs, these keys do nothing in the originals.
+  ['alt+left', 'workbench.action.previousEditor', workspace + ' && !rocketbrain.tool.active'],
+  ['alt+right', 'workbench.action.nextEditor', workspace + ' && !rocketbrain.tool.active'],
   // After the two above, because the last rule that fits is the one that runs.
   ['alt+left', 'rocketbrain.project.previousView', javaProjectTree],
   ['alt+right', 'rocketbrain.project.nextView', javaProjectTree],

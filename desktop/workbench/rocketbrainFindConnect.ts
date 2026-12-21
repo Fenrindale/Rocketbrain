@@ -266,7 +266,8 @@ export function connectFind(workbench: FindWorkbench) {
 				return show(query, view.newTab);
 			},
 			'findWindow.next': () => made.next(1), 'findWindow.previous': () => made.next(-1), 'findWindow.rerun': () => made.rerun(), 'findWindow.settings': () => made.settings(),
-			...Object.fromEntries((['next', 'previous', 'close', 'closeAll', 'closeOthers'] as const).map(name => [`findTab.${name}`, () => made.tab(name)])),
+			...Object.fromEntries((['next', 'previous', 'close', 'closeAll', 'closeOthers', 'pin'] as const).map(name => [`findTab.${name}`, () => made.tab(name)])),
+			...Object.fromEntries((['singleClick', 'sortMembers', 'usagesInNewTab'] as const).map(name => [`findTab.${name}`, () => made.toggle(name)])), 'findTab.target': () => made.target(),
 		};
 		for (const [name, action] of Object.entries(commands)) { const item = CommandsRegistry.registerCommand(`rocketbrain.desktop.${name}`, action as (accessor: ServicesAccessor, ...args: unknown[]) => unknown); drops.push(() => item.dispose()); }
 		workbench.changed();
@@ -275,6 +276,8 @@ export function connectFind(workbench: FindWorkbench) {
 	void workbench.run('rocketbrain.desktop.find.connect').catch(say);
 	return {
 		get filled() { return window?.filled === true; },
+		// What the menus of the window mark and show.
+		option: (name: string) => window?.option(name) === true,
 		// The usages that the Dependency Viewer shows below its trees.
 		part: (usages: FindUsages) => window?.part(usages),
 		// The same preview beside the results of an inspection.

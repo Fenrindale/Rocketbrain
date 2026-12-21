@@ -80,7 +80,16 @@ test('menus, filters, pinned tabs and what stays for the next time', { skip: run
   await page.keyboard.press('Escape'); await button('Filters').click(); assert.deepEqual(await r.menu(), ['+Show Warnings', '+Show Successful Steps']); await page.getByText('Show Warnings', { exact: true }).click();
   assert.deepEqual((await rows()).slice(1, 3), ['Broken.java|src\\demo 2 errors', 'Type mismatch|:7']); assert.equal(JSON.parse(await page.evaluate(() => seen.store.get('rocketbrain.workbench.buildWindow.v1'))).warnings, false);
   await button('Pin Tab').click(); await build(2, 'succeeded', []); assert.equal(await page.locator('.rb-terminal-tab').count(), 2); assert.match((await rows())[0], /^shop: rebuild finished\|At /u);
-  await page.locator('.rb-terminal-tab').first().click(); assert.equal((await rows()).length, 5); await page.locator('.rb-terminal-tab-close').first().click(); assert.equal(await page.locator('.rb-terminal-tab').count(), 1); assert.equal((await rows()).length, 1);
+  await page.locator('.rb-terminal-tab').first().click(); assert.equal((await rows()).length, 5); // The pin of a pinned tab takes the pin off; then there is the cross.
+  const shuts = () => page.locator('.rb-terminal-tab-close').evaluateAll(list => list.map(item => item.title)); assert.deepEqual(await shuts(), ['Unpin Tab', 'Close Tab']);
+  await page.locator('.rb-terminal-tab-close').first().click(); assert.deepEqual(await shuts(), ['Close Tab', 'Close Tab']);
+  await page.locator('.rb-terminal-tab-close').first().click(); assert.equal(await page.locator('.rb-terminal-tab').count(), 1); assert.equal((await rows()).length, 1);
+  // The rows of the tab menu are about the tab under the mouse, and the chosen one stays.
+  const option = name => page.evaluate(name => window.build.option(name), name), run = name => page.evaluate(name => commands['rocketbrain.desktop.buildTab.' + name](), name), chosen = () => page.locator('.rb-terminal-tab').evaluateAll(list => list.map(item => item.getAttribute('aria-selected') === 'true'));
+  await button('Pin Tab').click(); await build(5, 'succeeded', []); assert.deepEqual([await chosen(), await option('many'), await option('pinned'), await option('loose')], [[false, true], true, false, true]);
+  await page.locator('.rb-terminal-tab').first().click({ button: 'right' }); assert.deepEqual([await chosen(), await option('pinned'), await option('loose')], [[false, true], true, false]);
+  await run('pin'); assert.deepEqual(await shuts(), ['Close Tab', 'Close Tab']); await run('next'); assert.deepEqual(await chosen(), [true, false]); await run('previous'); assert.deepEqual(await chosen(), [false, true]);
+  await page.locator('.rb-terminal-tab').first().click({ button: 'right' }); await run('closeOthers'); assert.deepEqual([await chosen(), await option('any'), await option('many')], [[true], true, false]);
   await button('Clear All').click(); assert.deepEqual(await text(), []); await button('Soft-Wrap').click(); assert.equal(await page.locator('.rb-bw-text.rb-bw-wrap').count(), 1);
   await page.locator('.rb-terminal-tab-close').first().click(); assert.equal(await page.locator('.rb-gitw-blank').isVisible(), true); assert.equal(await seen('hidden'), 1);
   await page.evaluate(([started]) => commands['rocketbrain.desktop.buildWindow']({ type: 'start', id: 3, title: 'shop', kind: 'build', started }), [noon - 4]); await tell({ type: 'end', id: 3, state: 'succeeded', ended: noon, files: [], upToDate: true, notify: true });

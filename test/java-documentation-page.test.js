@@ -104,8 +104,15 @@ test('a method without a text takes the one of the method it overrides', () => {
 
 test('the places without a page, a package and a name nobody knows', () => {
   assert.equal(wordAt(file, at('return total')), undefined, 'a keyword');
+  // A reserved word before the name of a class or a member is about it; not one of a parameter, a component or a variable.
+  const about = (needle, word) => { const found = wordAt(file, at(needle) + needle.indexOf(word) + 1); return found && /^\w+/u.exec(text.slice(found.at))[0]; };
+  for (const [needle, word, name] of [['public abstract class', 'public', 'Shelf'], ['public abstract class', 'class', 'Shelf'], ['public static final int MOST', 'final', 'MOST'],
+    ['static final int TWICE', 'int', 'TWICE'], ['private List', 'private', 'labels'], ['public synchronized int', 'int', 'put'], ['int add', 'int', 'add'], ['enum Size', 'enum', 'Size'], ['record Spot', 'record', 'Spot'],
+    ['final int weight', 'final'], ['final int weight', 'int'], ['int total', 'int'], ['int row', 'int'], ['throws IOException, I', 'throws'], ['import java.util', 'import']])
+    assert.equal(about(needle, word), name, `${word} of ${needle}`);
   assert.equal(wordAt(file, at('total;')).at, at('total;'));
   assert.equal(packageAt(text, at('shop;') + 1), 'shop');
+  assert.equal(packageAt('package a.b;\nclass C {}', 3), 'a.b', 'the word package is about the whole name');
   const list = packagePage('shop', [{ name: 'Rack', kind: 'class', uri }, { name: 'Named', kind: 'interface', uri }]);
   assert.match(words(list.content), /Package classes:[\s\S]*Rack[\s\S]*Named/u);
   assert.deepEqual(list.links.map(link => link.name), ['Rack', 'Named']);

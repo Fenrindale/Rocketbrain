@@ -147,7 +147,9 @@ export function connectMenuCommands(host: MenuCommandsHost) {
 		return [];
 	};
 	const chosen = (tab: HTMLElement) => tab.getAttribute('aria-selected') === 'true';
-	const cross = (tab: HTMLElement) => tab.querySelector<HTMLElement>('.codicon-close, [aria-label^="Close"]') ?? undefined;
+	// A pinned tab has a pin where the others have the cross; it closes like a tab pressed with the middle button.
+	const cross = (tab: HTMLElement) => tab.querySelector<HTMLElement>('.codicon-close, [aria-label^="Close"], .rb-tab-pinned') ?? undefined;
+	const shutTab = (tab: HTMLElement) => { const button = cross(tab)!; if (button.classList.contains('rb-tab-pinned')) tab.dispatchEvent(new MouseEvent('mousedown', { button: 1, bubbles: true, cancelable: true })); else button.click(); };
 	// The Documentation tool window draws its tabs in a web page: it tells their number in a context key and has commands for them
 	// (docs/desktop-04520-run-menu-by-sql-editor.md).
 	let tabCount = (_prefix: string) => 0;
@@ -163,7 +165,7 @@ export function connectMenuCommands(host: MenuCommandsHost) {
 		if (host.tool()) return closeTabs('active');
 		const last = host.lastTool(), page = pageTabs(last); if (page && tabCount(page)) return void host.run(page + 'CloseTab');
 		const open = last && tabs(last).find(tab => chosen(tab) && cross(tab));
-		if (open) cross(open)!.click(); else last?.hide();
+		if (open) shutTab(open); else last?.hide();
 	};
 	const closeTabs = async (which: 'active' | 'others' | 'all') => {
 		const page = pageTabs(); if (page) return void host.run(page + { active: 'CloseTab', others: 'CloseOthers', all: 'CloseAll' }[which]);
@@ -171,7 +173,7 @@ export function connectMenuCommands(host: MenuCommandsHost) {
 		for (let turns = 0; turns < 60; turns++) {
 			const next = tabs().find(tab => cross(tab) && (which === 'all' || chosen(tab) === (which === 'active')));
 			if (!next) return;
-			cross(next)!.click();
+			shutTab(next);
 			if (which === 'active') return;
 			await new Promise(done => setTimeout(done, 20));
 		}

@@ -70,7 +70,7 @@ import { readHomeRecentGroups } from './rocketbrainHomeRecentGroups.js';
 import type { HomeRecentGroup } from './rocketbrainHomeRecentGroups.js';
 import { homeProjectIconMaxFileBytes, homeProjectIconMaxDataUrlLength, homeProjectIconMaxSaved,
 	homeProjectIconPngPattern, readHomeRecentIcons, checkHomeProjectIconSvg } from './rocketbrainHomeRecentIcons.js';
-import { readUsedToolWindows, structureFollowsCursorKey, servicesOptionPrefix, gitCommitOptionPrefix, structureSingleClickKey, toolWindowBarStateKeys, placeToolWindowButtons, updateToolWindowBarButtons, usedToolWindowsStorageKey, writeUsedToolWindows,
+import { readUsedToolWindows, structureFollowsCursorKey, servicesOptionPrefix, gitCommitOptionPrefix, findTabPrefix, buildTabPrefix, structureSingleClickKey, toolWindowBarStateKeys, placeToolWindowButtons, updateToolWindowBarButtons, usedToolWindowsStorageKey, writeUsedToolWindows,
 	arrangeToolWindowMenu, arrangeToolWindowRows, moveSavedDocumentationRight, showSwitcher, switcherKeys, captureToolWindowLayouts, focusToolWindowMenu, keepMenuInWindow, keepClearOfRightToolWindowBar, setTitleInView, showRecordedMenu, statusBarWidgetEntries, statusBarWidgetRows, projectOptionRows, projectToolWindowViewModes, readToolWindowLayouts, toolWindowMenuFor, toolWindowMenuItems, structureViewOptions } from './rocketbrainToolWindowLayouts.js';
 import type { RecordedMenuEntry, StructureSort, SwitcherRow, ToolWindowLayouts, ToolWindowMenuPlace, ToolWindowViewMode } from './rocketbrainToolWindowLayouts.js';
 import { openCloneRepositoryDialog } from './rocketbrainCloneRepository.js';
@@ -18182,12 +18182,12 @@ class RocketbrainWorkbench {
 			const context = (event: MouseEvent) => {
 				const target = event.target as HTMLElement | null;
 				// A Terminal session tab opens the original's tab menu (Rename Session, Close Tab and the rest).
-				if (target !== title && target !== button && !target?.closest?.('.rb-terminal-tab') &&
+				if (target !== title && target !== button && !target?.closest?.('.rb-terminal-tab, .rb-problems-tab') &&
 					!title.querySelector('.title-label')?.contains(target)) return;
 				if (!this.activeToolWindowAt(part)) return;
 				event.preventDefault();
 				event.stopImmediatePropagation();
-				const tab = target?.closest?.('.rb-terminal-tab');
+				const tab = target?.closest?.('.rb-terminal-tab, .rb-problems-tab');
 				open({ x: event.clientX, y: event.clientY }, !tab ? undefined : tab.querySelector('button') ? 'tab' : 'fixedTab');
 			};
 			button.addEventListener('click', click);
@@ -18875,7 +18875,8 @@ class RocketbrainWorkbench {
 			key => key === structureFollowsCursorKey ? (this.views.getActiveViewWithId?.('outline') as unknown as
 				{ outlineViewState?: { followCursor?: boolean } } | null)?.outlineViewState?.followCursor === true
 				: key === structureSingleClickKey ? this.structureSingleClick() : key.startsWith(servicesOptionPrefix) ? this.services?.option(key.slice(servicesOptionPrefix.length)) === true
-					: key.startsWith(gitCommitOptionPrefix) ? this.git?.commitOption(key.slice(gitCommitOptionPrefix.length)) === true : this.context.getContextKeyValue(key));
+					: key.startsWith(gitCommitOptionPrefix) ? this.git?.commitOption(key.slice(gitCommitOptionPrefix.length)) === true : key.startsWith(findTabPrefix) ? this.finding?.option(key.slice(findTabPrefix.length))
+						: key.startsWith(buildTabPrefix) ? this.building?.option(key.slice(buildTabPrefix.length)) : this.context.getContextKeyValue(key));
 		const rect = button.getBoundingClientRect();
 		const x = Math.max(8, Math.min(point?.x ?? rect.left, window.innerWidth - 188));
 		const y = Math.max(8, Math.min(point?.y ?? rect.bottom, window.innerHeight - 180));

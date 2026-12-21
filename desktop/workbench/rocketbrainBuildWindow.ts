@@ -1,4 +1,4 @@
-import { createGitTree, gitButton, gitCount, gitPart } from './rocketbrainGitDialogs.js';
+import { createGitTree, createTabAim, gitButton, gitCount, gitPart } from './rocketbrainGitDialogs.js';
 import type { GitTreeRow } from './rocketbrainGitDialogs.js';
 import { findSplitter } from './rocketbrainFindWindow.js';
 import type { RecordedMenuEntry } from './rocketbrainToolWindowLayouts.js';
@@ -79,7 +79,7 @@ export function createBuildWindow(host: BuildWorkbench) {
 	const document = host.root.ownerDocument, view = document.defaultView!, node = gitPart(document, 'div', 'rb-gitw rb-bw show-file-icons'), blank = gitPart(document, 'div', 'rb-gitw-blank', 'The builds of the project appear here.');
 	const saved = (() => { try { const value = JSON.parse(host.read(storageKey) ?? '{}'); return value && typeof value === 'object' ? value as Record<string, unknown> : {}; } catch { return {}; } })();
 	const options = { warnings: saved.warnings !== false, steps: saved.steps === true, wrap: saved.wrap === true, end: saved.end !== false, share: typeof saved.share === 'number' && saved.share > .1 && saved.share < .9 ? saved.share : .33 };
-	const save = () => host.write(storageKey, JSON.stringify(options));
+	const save = () => host.write(storageKey, JSON.stringify(options)), aim = createTabAim<Tab>(document);
 	interface Tab { build: Build; pinned: boolean; closed: Set<string>; picked: string }
 	let tabs: Tab[] = [], active: Tab | undefined, rows: GitTreeRow[] = [], strip: HTMLElement | undefined, header: HTMLButtonElement | undefined, clock = 0, shownText = '';
 	const running = () => tabs.some(tab => tab.build.state === 'running');
@@ -107,7 +107,7 @@ export function createBuildWindow(host: BuildWorkbench) {
 	const content = gitPart(document, 'div', 'rb-fw-tab'), side = gitPart(document, 'div', 'rb-gitw-side'), body = gitPart(document, 'div', 'rb-fw-body'), left = gitPart(document, 'div', 'rb-fw-left'), right = gitPart(document, 'div', 'rb-fw-right rb-bw-right'), bar = gitPart(document, 'div', 'rb-bw-bar'), text = gitPart(document, 'div', 'rb-bw-text'), tools = gitPart(document, 'div', 'rb-gitw-side rb-bw-tools');
 	text.tabIndex = 0; text.setAttribute('role', 'log'); text.setAttribute('aria-label', 'Build output'); bar.setAttribute('role', 'progressbar'); bar.setAttribute('aria-label', 'Build');
 	const again = gitButton(document, 'tools', 'Rerun \'Build\'', rerun), halt = gitButton(document, 'debug-stop', 'Stop', stop, 'rb-bw-stop');
-	const pin = gitButton(document, 'pin', 'Pin Tab', () => { if (active) { active.pinned = !active.pinned; press(); drawTabs(); } });
+	const fix = (tab: Tab | undefined) => { if (tab) { tab.pinned = !tab.pinned; press(); drawTabs(); } }, pin = gitButton(document, 'pin', 'Pin Tab', () => fix(active));
 	const eye = gitButton(document, 'eye', 'Filters', made => { const at = made.getBoundingClientRect(); host.menu({ x: at.right + 2, y: at.top }, 'Filters', filters()); });
 	side.append(again, halt, gitPart(document, 'hr'), gitButton(document, 'gear', 'Compiler Properties', () => host.settings()), gitPart(document, 'hr'), pin, eye);
 	const wrap = gitButton(document, 'word-wrap', 'Soft-Wrap', () => { options.wrap = !options.wrap; save(); press(); });
@@ -146,9 +146,9 @@ export function createBuildWindow(host: BuildWorkbench) {
 	const drawTabs = () => {
 		if (!strip) return;
 		strip.replaceChildren(...tabs.map(tab => {
-			const item = gitPart(document, 'div', `rb-terminal-tab${tab === active ? ' rb-selected' : ''}`), shut = gitPart(document, 'button', 'rb-terminal-tab-close codicon codicon-close'); shut.type = 'button'; shut.title = 'Close Tab'; shut.setAttribute('aria-label', 'Close Tab');
-			item.setAttribute('role', 'tab'); item.setAttribute('aria-selected', String(tab === active)); item.setAttribute('aria-label', 'Build Output'); item.append(...tab.pinned ? [gitPart(document, 'span', 'codicon codicon-pinned rb-bw-pinned')] : [], gitPart(document, 'span', 'rb-terminal-tab-label', 'Build Output'), ...tab.build.state === 'running' ? [gitPart(document, 'span', 'rb-bw-live')] : [], shut);
-			shut.addEventListener('click', event => { event.stopPropagation(); close(tab); }); item.addEventListener('mousedown', event => { if (event.button === 1) { event.preventDefault(); close(tab); } }); item.addEventListener('click', () => { if (tab !== active) select(tab); tree.node.focus(); }); return item;
+			const item = gitPart(document, 'div', `rb-terminal-tab${tab === active ? ' rb-selected' : ''}`), shut = gitPart(document, 'button', `rb-terminal-tab-close codicon codicon-${tab.pinned ? 'pinned rb-tab-pinned' : 'close'}`); shut.type = 'button'; shut.title = tab.pinned ? 'Unpin Tab' : 'Close Tab'; aim.watch(item, tab); shut.setAttribute('aria-label', shut.title);
+			item.setAttribute('role', 'tab'); item.setAttribute('aria-selected', String(tab === active)); item.setAttribute('aria-label', 'Build Output'); item.append(gitPart(document, 'span', 'rb-terminal-tab-label', 'Build Output'), ...tab.build.state === 'running' ? [gitPart(document, 'span', 'rb-bw-live')] : [], shut);
+			shut.addEventListener('click', event => { event.stopPropagation(); if (tab.pinned) fix(tab); else close(tab); }); item.addEventListener('mousedown', event => { if (event.button === 1) { event.preventDefault(); close(tab); } }); item.addEventListener('click', () => { if (tab !== active) select(tab); tree.node.focus(); }); return item;
 		}));
 	};
 	const told = (event: BuildEvent) => {
@@ -175,6 +175,12 @@ export function createBuildWindow(host: BuildWorkbench) {
 	};
 	select(undefined);
 	return {
+		// What the menus of the window ask about its tabs, and what they do.
+		option(name: string): boolean { const tab = aim.at(tabs, active); return name === 'any' ? tabs.length > 0 : name === 'many' ? tabs.length > 1 : name === 'pinned' ? tab?.pinned === true : name === 'loose' ? !!tab && !tab.pinned : false; },
+		tab(name: 'next' | 'previous' | 'close' | 'closeAll' | 'closeOthers' | 'pin') {
+			const at = aim.take(tabs, active), index = tabs.indexOf(at!); if (index < 0) return;
+			if (name === 'pin') fix(at); else if (name === 'next' || name === 'previous') select(tabs[(index + (name === 'next' ? 1 : tabs.length - 1)) % tabs.length]); else if (name === 'close') close(at!); else for (const tab of [...tabs]) if (name === 'closeAll' || tab !== at) close(tab);
+		},
 		told, step, jump, running, get filled() { return tabs.length > 0; }, focus: () => (active ? tree.node : node).focus(),
 		attach(box: HTMLElement | undefined) { if (!box || node.parentElement === box) return; box.classList.add('rb-gitw-body'); box.append(node); if (active) draw(); },
 		// The tabs stand in the title of the tool window, before Options and Hide.
@@ -183,7 +189,7 @@ export function createBuildWindow(host: BuildWorkbench) {
 			if (!strip) { strip = gitPart(document, 'div', 'rb-terminal-tabs rb-gitw-tabs'); strip.setAttribute('role', 'tablist'); strip.setAttribute('aria-label', 'Build'); }
 			header = button; title.parentElement?.classList.add('rb-terminal-header'); if (strip.parentElement !== title) { title.insertBefore(strip, title.querySelector(':scope > .title-label')?.nextSibling ?? title.firstChild); drawTabs(); }
 		},
-		dispose() { view.clearInterval(clock); tabs = []; strip?.remove(); node.remove(); },
+		dispose() { aim.dispose(); view.clearInterval(clock); tabs = []; strip?.remove(); node.remove(); },
 	};
 }
 
@@ -192,10 +198,11 @@ export function connectBuild(host: BuildWorkbench) {
 	const commands: Record<string, (...args: unknown[]) => unknown> = {
 		buildWindow: event => { if (event && typeof event === 'object' && typeof (event as BuildEvent).id === 'number') window.told(event as BuildEvent); },
 		'build.show': () => host.show(true).then(() => window.focus()), 'build.next': () => window.step(1), 'build.previous': () => window.step(-1),
+		...Object.fromEntries((['next', 'previous', 'close', 'closeAll', 'closeOthers', 'pin'] as const).map(name => [`buildTab.${name}`, () => window.tab(name)])),
 	};
 	for (const [name, action] of Object.entries(commands)) drops.push(host.command(`rocketbrain.desktop.${name}`, action));
 	return {
-		get running() { return window.running(); },
+		get running() { return window.running(); }, option: window.option,
 		// Runs whenever the tool window headers are drawn.
 		update(button: HTMLButtonElement, shown: boolean) { window.header(button, shown); if (shown) window.attach(host.pane()?.querySelector<HTMLElement>(':scope > .pane-body') ?? undefined); },
 		dispose() { for (const drop of drops.splice(0)) drop.dispose(); window.dispose(); },

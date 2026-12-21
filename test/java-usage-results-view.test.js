@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const {test} = require('node:test');
 const {buildGroups, COMMANDS, VIEW_ID, createUsageResultsView, desktopUsages} = require('../src/java/usage-results-view');
 
-function fixture({desktop} = {}) {
+function fixture({desktop, target} = {}) {
   const commands = new Map(), calls = {opened: [], revealed: [], errors: [], queries: []};
   let selectionListener, pick, inspectError, inspectOverride;
   const view = {selection: [], dispose() {}, async reveal(node, options) {calls.revealed.push({node, options});},
@@ -19,7 +19,7 @@ function fixture({desktop} = {}) {
       async showQuickPick(options) {return options.find(item => item.mode === pick || item.scope === pick);},
       async showErrorMessage(message) {calls.errors.push(message);}},
     commands: {registerCommand(id, action) {assert.equal(commands.has(id), false); commands.set(id, action); return {dispose() {commands.delete(id);}};},
-      async executeCommand(id, ...args) {calls.opened.push(desktop ? [id, ...args] : id);}}
+      async executeCommand(id, ...args) {if (id === 'rocketbrain.desktop.findTab.target') return target?.(); calls.opened.push(desktop ? [id, ...args] : id);}}
   };
   const report = (count = 2) => ({symbol: 'echo', scope: 'folder', notes: [], targets: [
     {id: 0, uri: 'file:///project/src/main/java/com/example/Service.java',
@@ -52,6 +52,20 @@ test('the desktop build gets the usages for its own Find tool window, and search
   await f.commands.get(COMMANDS.rerun)({id: String(second.id)});
   assert.deepEqual(f.calls.queries.at(-1).position, {line: 3, character: 1});
   assert.deepEqual(f.calls.opened.map(([id, usages]) => [id, usages.id, usages.places.length]), [['rocketbrain.desktop.findUsagesWindow', String(second.id), 1]]);
+  f.service.dispose();
+});
+
+test('the Find tool window tells where the next usages go', async () => {
+  let target; const f = fixture({desktop: true, target: () => target}), uri = {fsPath: '/project/src/main/java/com/example/Service.java'};
+  const find = line => f.service.present(f.report(1), {uri, position: {line, character: 1}, scope: 'file'}), last = () => f.calls.opened.at(-1).slice(1);
+  target = {own: false}; const first = await find(1);
+  // The chosen tab holds these usages: the next ones take their place.
+  target = {own: false, id: String(first.id)}; assert.equal(await find(2), first);
+  // It is pinned, or Open Results in New Tab is on.
+  target = {own: true, id: String(first.id)}; const second = await find(3); assert.notEqual(second, first); assert.equal(last()[0].id, String(second.id)); assert.equal(last()[1], true);
+  // The tab of the first usages is chosen again, or a tab with found words.
+  target = {own: false, id: String(first.id)}; assert.equal(await find(4), first);
+  target = {own: false}; const third = await find(5); assert.ok(third !== first && third !== second); assert.notEqual(last()[1], true);
   f.service.dispose();
 });
 

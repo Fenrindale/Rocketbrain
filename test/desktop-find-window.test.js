@@ -233,6 +233,47 @@ test('the usages of a symbol stand below classes and methods, and kinds of usage
   assert.deepEqual((await view.lines()).slice(-6), ['        CalcTest.java4 results', '          one()1 result', '            4 int one() { return Calc.add(1, 2) + Calc.twice(2); }', '          3 public class CalcTest {', '          5 // Calc in a comment', '          6 String name = "Calc";']); assert.equal(await page.getByRole('button', { name: 'Show Read Access' }).isVisible(), false);
 });
 
+test('a pinned tab is left alone, the tab menu is about the tab under the mouse, and View Options are kept', options, async t => {
+  const view = await open(t), { page } = view, uri = 'file://' + at('test/demo/CalcTest.java');
+  const place = (line, column) => ({ uri, line, column, endLine: line, endColumn: column + 4, type: 'Java reference' }), names = [];
+  const find = async (name, id = String(names.push(name)), newTab) => { await view.run('findUsagesWindow', { id, title: name, caption: 'Class', name, where: 'Project Files', places: [place(4, 24)] }, newTab); await page.waitForTimeout(40); };
+  const tabs = () => page.locator('.rb-terminal-tab').evaluateAll(list => list.map(item => `${item.getAttribute('aria-selected') === 'true' ? '*' : ''}${item.textContent}${item.querySelector('.rb-tab-pinned') ? ' (pin)' : ''}`));
+  const option = name => page.evaluate(name => window.find.option(name), name), run = name => view.run('findTab.' + name), target = () => run('target');
+  await find('one'); await find('two'); assert.deepEqual(await tabs(), ['*two'], 'the chosen tab takes the next usages'); assert.deepEqual(await target(), { own: false, id: '2' });
+  await run('pin'); assert.deepEqual(await tabs(), ['*two (pin)']); assert.deepEqual([await option('pinned'), await option('loose'), await option('many')], [true, false, false]); assert.equal((await target()).own, true); await view.shot('find-pinned');
+  await find('three'); assert.deepEqual(await tabs(), ['two (pin)', '*three']);
+  // Another tab without a pin is not taken when the chosen one has it.
+  await page.locator('.rb-terminal-tab').first().click(); await find('four'); assert.deepEqual(await tabs(), ['two (pin)', 'three', '*four']);
+  // The chosen tab stays with a right click. Escape forgets the tab under the mouse.
+  await page.locator('.rb-terminal-tab').first().click({ button: 'right' }); assert.deepEqual([(await tabs())[2], await option('pinned')], ['*four', true]);
+  await page.keyboard.press('Escape'); assert.equal(await option('pinned'), false); await run('next'); assert.equal((await tabs())[0], '*two (pin)'); await run('previous');
+  // The pin takes itself off; the cross closes.
+  await page.getByRole('button', { name: 'Unpin Tab' }).click(); assert.deepEqual(await tabs(), ['two', 'three', '*four']);
+  await page.locator('.rb-terminal-tab').nth(1).click({ button: 'right' }); await run('close'); assert.deepEqual(await tabs(), ['two', '*four']);
+  await run('pin'); await page.locator('.rb-terminal-tab').first().click({ button: 'right' }); await run('closeOthers'); assert.deepEqual(await tabs(), ['*two'], 'a pinned tab closes too');
+  // Open Results in New Tab.
+  await run('usagesInNewTab'); assert.equal(await option('usagesInNewTab'), true); assert.equal((await target()).own, true); await find('five'); assert.deepEqual(await tabs(), ['two', '*five']);
+  assert.equal(JSON.parse(await page.evaluate(() => window.stored)).usagesInNewTab, true); await run('usagesInNewTab');
+  // Navigate with Single Click.
+  const opened = () => view.calls.filter(call => call[0] === 'open'), row = page.locator('.rb-fw [role=treeitem]').last(); view.calls.length = 0;
+  await row.click(); await page.waitForTimeout(30); assert.deepEqual(opened(), []); await run('singleClick'); await row.click(); await page.waitForTimeout(30);
+  assert.deepEqual(opened(), [['open', at('test/demo/CalcTest.java'), 4, 24, true, null]]);
+  await run('closeAll'); assert.deepEqual([await tabs(), await option('any')], [[], false]);
+});
+
+test('Sort Members Alphabetically puts the methods of a class in order, and lines and classes stay', async () => {
+  const bundle = await findBundle({ format: 'cjs', platform: 'node' }), module = { exports: {} }; new Function('module', 'exports', 'require', bundle)(module, module.exports, require);
+  const uri = 'file:///p/A.java', type = name => ({ name, kind: 'class', access: 'public' }), method = name => ({ name, kind: 'method', access: 'public' }), lines = Array.from({ length: 9 }, (_, i) => `line ${i + 1}`);
+  const place = (line, ...within) => ({ uri, line, column: 1, endLine: line, endColumn: 5, text: lines[line - 1], from: 0, to: 4, within, type: 'Java reference' });
+  const found = { usages: true, title: 'x', caption: 'Class', name: 'x', where: 'Project Files', more: false, places: [place(2, type('A'), method('walk()')), place(4, type('A'), method('add(int)')), place(5, type('A'), method('add()')), place(6, type('A')), place(3, type('A')), place(7, type('Z')), place(8, type('B'))] };
+  const names = sorted => { const out = [], visit = rows => { for (const row of rows ?? []) { out.push(row.text); visit(row.rows); } };
+    visit(module.exports.findRows(found, { mode: 'java', sorted, grouping: { directory: false, module: false, package: false, test: false, type: false, merge: false }, groups: {}, excluded: new Set(), file: () => ({ name: 'A.java', folder: '' }) })); return out.filter(text => /\(|^line/.test(text)); };
+  const plain = names(false), sorted = names(true);
+  assert.deepEqual(sorted.filter(text => text.includes('(')), ['add()', 'add(int)', 'walk()']); assert.deepEqual(plain.filter(text => text.includes('(')), ['walk()', 'add(int)', 'add()']);
+  // Below their methods first, then the lines outside of them in the order they were found.
+  assert.deepEqual(plain.filter(text => text.startsWith('line')), ['line 2', 'line 4', 'line 5', 'line 6', 'line 3', 'line 7', 'line 8']); assert.deepEqual(sorted.filter(text => text.startsWith('line')), ['line 5', 'line 4', 'line 2', 'line 6', 'line 3', 'line 7', 'line 8']);
+});
+
 test('Places move with the edits around them, and contexts tell comments from strings', async () => {
   const module = { exports: {} }; new Function('module', 'exports', await findBundle({ format: 'cjs', platform: 'node' }))(module, module.exports);
   const { findContexts, findFilterFits, findPattern, findPieces, findShownLine, moveFindPlaces, readFindMask, readFindView } = module.exports;

@@ -134,6 +134,20 @@ function createTreeSearch(node: HTMLElement, rows: () => readonly { key: string;
 	};
 }
 
+// The tab that the menu of a tool window's tab was opened on. A right click leaves the chosen tab as it is.
+export function createTabAim<T>(document: Document) {
+	let aimed: T | undefined;
+	const clear = (event: Event) => { if (event.type === 'keydown' ? (event as KeyboardEvent).key === 'Escape' : !(event.target as HTMLElement | null)?.closest?.('.rb-tool-window-context-menu')) aimed = undefined; };
+	for (const type of ['pointerdown', 'keydown']) document.addEventListener(type, clear, true);
+	const at = (tabs: readonly T[], active: T | undefined) => aimed !== undefined && tabs.includes(aimed) ? aimed : active;
+	return {
+		at, watch(item: HTMLElement, tab: T) { item.addEventListener('mousedown', event => { if (event.button === 2) aimed = tab; }); },
+		// For a chosen row: the next command, such as one from a key, is about the chosen tab again.
+		take(tabs: readonly T[], active: T | undefined) { const tab = at(tabs, active); aimed = undefined; return tab; },
+		dispose() { for (const type of ['pointerdown', 'keydown']) document.removeEventListener(type, clear, true); },
+	};
+}
+
 // A tree of rows: branches, changed files, paths of the filter.
 const gitBadges: Record<string, string> = { public: 'unlock', protected: 'key', private: 'lock', package: 'circle-small' };
 export function createGitTree(document: Document, options: {
