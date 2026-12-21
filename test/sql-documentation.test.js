@@ -12,21 +12,24 @@ function host(dependencies) {
   const editor = { document, selection: { active: { line: 0, character: 14 } } };
   const webview = { html: '', onDidReceiveMessage(listener) { listeners.message = listener; return { dispose() {} }; } };
   const view = { webview, onDidDispose() { return { dispose() {} }; } };
-  let provider, follow = false;
+  let provider;
+  const settings = { documentationAutoUpdate: false };
   const context = new Map();
   const vscode = { Range: class { constructor(start, end) { this.start = start; this.end = end; } },
     ConfigurationTarget: { Global: 1 },
-    window: { activeTextEditor: editor,
+    Position: class { constructor(line, character) { this.line = line; this.character = character; } },
+    window: { activeTextEditor: editor, visibleTextEditors: [editor],
       registerWebviewViewProvider(id, value) { assert.equal(id, VIEW_ID); provider = value; return { dispose() {} }; },
       onDidChangeTextEditorSelection(listener) { listeners.selection = listener; return { dispose() {} }; },
       async showTextDocument(value, options) { calls.push(['source', value, options]); },
       showInformationMessage(message) { calls.push(['message', message]); } },
     workspace: { isTrusted: true,
       getConfiguration(section) { assert.equal(section, 'rocketbrain.database'); return {
-        get: () => follow,
+        get: (key, usual) => settings[key] ?? usual,
         async update(key, value, target) { assert.equal(key, 'documentationAutoUpdate'); assert.equal(target, 1);
-          follow = value; calls.push(['follow', value]); }
+          settings[key] = value; calls.push(['follow', value]); }
       }; },
+      onDidChangeConfiguration(listener) { listeners.configuration = listener; return { dispose() {} }; },
       async openTextDocument(uri) { assert.equal(uri, document.uri); return document; } },
     commands: { registerCommand(id, handler) { commands.set(id, handler); return { dispose() { commands.delete(id); } }; },
       async executeCommand(id, key, value) { if (id === 'setContext') { context.set(key, value); return; } calls.push(key === undefined ? ['command', id] : ['command', id, key]);
@@ -37,7 +40,7 @@ function host(dependencies) {
     assert.equal(doc, document); reads.push(position.character);
     return position.character === 14 ? 'id <script>alert(1)</script>' : 'people table';
   } }, dependencies);
-  return { controller, vscode, editor, document, view, commands, calls, reads, listeners, context, message: value => listeners.message(value) };
+  return { controller, vscode, editor, document, view, commands, calls, reads, listeners, context, settings, message: value => listeners.message(value) };
 }
 
 test('SQL Documentation opens a safe bottom view with history, pinned tab and source navigation', async () => {
@@ -321,4 +324,61 @@ test('the tabs tell their number, and the list of tabs shows one of them', async
   assert.deepEqual(tabs.tabList().map(tab => tab.shown), [false, true]);
   tabs.closeAll(); assert.equal(h.context.get('k.TabCount'), 0); assert.deepEqual(tabs.tabList(), []);
   h.controller.dispose();
+});
+
+// docs/desktop-04530-documentation-options.md
+test('Ctrl+Q asks the tool window first: it takes the focus while it follows, the name while it does not, and the popup comes otherwise', async () => {
+  const h = host(), key = tree => h.commands.get(COMMANDS.key)({ tree }), entered = ['command', VIEW_ID + '.focus'], opened = [...entered, { preserveFocus: true }];
+  const taken = () => h.calls.splice(0).filter(call => call[0] === 'command');
+  try {
+    assert.equal(await key(false), false);
+    h.settings.documentationPopupFirst = false;
+    assert.equal(await key(false), true);
+    assert.deepEqual(taken(), [opened], 'the focus stays in the editor');
+    // Auto-Update from Source is off: the name at the caret, again without a popup.
+    h.view.visible = true; h.settings.documentationPopupFirst = true; h.editor.selection.active = { line: 0, character: 8 };
+    assert.equal(await key(false), true);
+    assert.deepEqual(taken(), [opened]); assert.match(h.view.webview.html, /people table/);
+    await h.commands.get(COMMANDS.follow)(); taken();
+    assert.equal(h.context.get('rocketbrain.sql.documentationFollowing'), true);
+    assert.equal(await key(false), true);
+    assert.deepEqual(taken(), [entered]);
+    assert.equal(h.controller.pin(), true);
+    assert.equal(h.context.get('rocketbrain.sql.documentationFollowing'), false);
+    assert.equal(await key(false), false, 'kept tabs alone leave the key to the popup');
+  } finally { h.controller.dispose(); }
+});
+
+test('the window follows the rows of Database Explorer while the tree has the focus, and the name under the mouse', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { FOLLOW_DELAY } = require('../src/db/sql-documentation-vscode'), h = host();
+  const settle = async () => { for (let turn = 0; turn < 8; turn++) await Promise.resolve(); };
+  let select, focused = true, row = { title: 'second.sqlite', rows: [['Dialect', 'SQLite']], contents: [] };
+  const run = h.vscode.commands.executeCommand, rows = [];
+  h.vscode.commands.executeCommand = async (id, ...args) => id === 'rocketbrain.db.sourceDocumentation' ? (rows.push(row?.title), row) : id === 'rocketbrain.desktop.databaseTreeFocused' ? focused : run(id, ...args);
+  h.settings.documentationAutoUpdate = true;
+  const controller = registerSqlDocumentation(h.vscode, { documentationAt: (_document, position) => position.character === 14 ? 'id' : 'people table' },
+    { database: { onDidChangeDatabaseTreeSelection(listener) { select = listener; return { dispose() { select = undefined; } }; } } });
+  const choose = async () => { select(); t.mock.timers.tick(FOLLOW_DELAY); await settle(); }, html = () => h.view.webview.html;
+  try {
+    await choose(); assert.deepEqual(rows, [], 'no window yet');
+    await h.commands.get(COMMANDS.open)(); await choose();
+    assert.match(html(), /Dialect: SQLite/u);
+    // A row without documentation keeps the page, and so does a row chosen from elsewhere.
+    row = undefined; await choose(); assert.match(html(), /Dialect: SQLite/u);
+    row = { title: 'main', rows: [], lines: ['read today'], contents: [] }; focused = false; await choose(); assert.match(html(), /Dialect: SQLite/u);
+    focused = true; await choose(); assert.match(html(), /read today/u);
+    // Ctrl+Q in the tree keeps the focus there.
+    h.view.visible = true; h.calls.length = 0;
+    assert.equal(await h.commands.get(COMMANDS.key)({ tree: true }), true);
+    assert.deepEqual(h.calls, [['command', VIEW_ID + '.focus', { preserveFocus: true }]]);
+    row = undefined; assert.equal(await h.commands.get(COMMANDS.key)({ tree: true }), false);
+    const hover = (...args) => h.commands.get(COMMANDS.hover)(...args);
+    assert.equal(await hover('file:///project/query.sql', 0, 8), true); assert.match(html(), /people table/u);
+    assert.equal(await hover('file:///project/other.sql', 0, 8), false);
+    h.settings.documentationFontSize = 16; h.listeners.configuration({ affectsConfiguration: name => name === 'rocketbrain.database.documentationFontSize' });
+    assert.match(html(), /main table\{font-size:16px\}/u);
+    assert.equal(controller.pin(), true); assert.equal(await hover('file:///project/query.sql', 0, 14), false);
+  } finally { controller.dispose(); }
+  assert.equal(select, undefined);
 });

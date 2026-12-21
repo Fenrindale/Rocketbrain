@@ -1509,8 +1509,9 @@ export function createSettingsPages(keys: { mainMenuPlacementStorageKey: string;
 			fixed: false },
 		{ key: 'editor.occurrencesHighlight', label: 'Usages of element at caret', kind: 'checkbox', section: 'Highlight on Caret Movement',
 			source: 'application', toggleValues: { enabled: 'singleFile', disabled: 'off' } },
-		{ key: 'editor.hover.enabled', label: 'Show quick documentation on hover', kind: 'checkbox', section: 'Quick Documentation',
-			source: 'application', toggleValues: { enabled: 'on', disabled: 'off' } },
+		// Problems show on hover either way, so the row is not the hover switch of Code OSS (docs/desktop-04530-documentation-options.md).
+		{ key: 'rocketbrain.editor.documentationOnHover', label: 'Show quick documentation on hover', kind: 'checkbox', section: 'Quick Documentation',
+			source: 'application' },
 		// Rename asks for the new name in the editor, with the old name selected.
 		{ key: 'fixed:codeEditing.refactoringOptions', label: 'Specify refactoring options:', kind: 'select', section: 'Refactorings',
 			radio: true, fixed: 'editor', options: [{ value: 'editor', label: 'In the editor' }, { value: 'dialog', label: 'In modal dialogs' }] },

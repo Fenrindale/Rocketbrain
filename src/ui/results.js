@@ -4877,7 +4877,17 @@
   // names of their columns, and a link to the transposed form, which lists every column of the chosen rows. Ctrl+Q again with the same
   // cells opens the Documentation tool window (docs/desktop-04460-grid-value-documentation.md). Its More button opens the rows DataGrip
   // 2026.3 lists there; only Open in Documentation Tool Window runs (docs/desktop-04470-grid-value-documentation-more.md).
-  let valueDoc, valueDocKey, valueDocAt, valueDocMenu, valueDocTransposed = false;
+  let valueDoc, valueDocKey, valueDocAt, valueDocMenu, valueDocTransposed = false, documentationOptions = { popupFirst: true, onHover: true };
+  // The choices of the Documentation tool window (docs/desktop-04530-documentation-options.md); the extension tells them.
+  function takeDocumentationOptions(value) {
+    if (!value || typeof value !== 'object') return;
+    documentationOptions = { popupFirst: value.popupFirst !== false, onHover: value.onHover !== false };
+    if (Number.isFinite(value.fontSize) && value.fontSize >= 10 && value.fontSize <= 24) document.body.style.setProperty('--documentation-font-size', value.fontSize + 'px');
+    for (const [name, on] of Object.entries(documentationOptions)) {
+      const item = valueDocMenu?.querySelector('[data-option="' + name + '"]');
+      if (item) { item.setAttribute('aria-checked', String(on)); item.firstElementChild.textContent = on ? '✓' : ''; }
+    }
+  }
   function closeValueDocMenu() { valueDocMenu?.remove(); valueDocMenu = undefined; }
   function closeValueDoc() { closeValueDocMenu(); valueDoc?.remove(); valueDoc = valueDocKey = valueDocAt = undefined; }
   function openValueDocMenu(button) {
@@ -4885,16 +4895,18 @@
     if (!at) return;
     const menu = document.createElement('div'), box = button.getBoundingClientRect();
     menu.className = 'result-value-doc-menu'; menu.setAttribute('role', 'menu'); menu.setAttribute('aria-label', 'More');
+    const choose = name => vscode.postMessage({ type: 'documentationOption', id: at.record.id, name });
     const rows = [['Open in Documentation Tool Window', 'Ctrl+Q', () => { at.cell.focus({ preventScroll: true }); showValueDoc(at.record, at.cell, at.position); }],
-      ['Show Documentation Popup First', '', undefined, true], ['Show on Mouse Move', '', undefined, true], ['Adjust Font Size…'], '-',
+      ['Show Documentation Popup First', '', () => choose('popupFirst'), 'popupFirst'], ['Show on Mouse Move', '', () => choose('onHover'), 'onHover'], ['Adjust Font Size…', '', () => choose('fontSize')], '-',
       ['Back', 'Ctrl+Alt+Left'], ['Forward', 'Ctrl+Alt+Right']];
     for (const row of rows) {
       if (row === '-') { menu.appendChild(document.createElement('hr')); continue; }
-      const [title, key = '', run, checked] = row, item = document.createElement('button');
-      item.type = 'button'; item.disabled = !run; item.setAttribute('role', checked ? 'menuitemcheckbox' : 'menuitem');
-      if (checked) item.setAttribute('aria-checked', 'true');
+      const [title, key = '', run, option] = row, checked = Boolean(option) && documentationOptions[option], item = document.createElement('button');
+      item.type = 'button'; item.disabled = !run; item.setAttribute('role', option ? 'menuitemcheckbox' : 'menuitem');
+      if (option) { item.setAttribute('aria-checked', String(checked)); item.dataset.option = option; }
       for (const [name, text] of [['mark', checked ? '✓' : ''], ['title', title], ['key', key]]) item.appendChild(Object.assign(document.createElement('span'), { className: name, textContent: text }));
-      if (run) item.addEventListener('click', () => { closeValueDocMenu(); run(); });
+      // A press on a check mark keeps the menu open.
+      if (run) item.addEventListener('click', () => { if (!option) closeValueDocMenu(); run(); });
       menu.appendChild(item);
     }
     menu.addEventListener('pointerdown', event => event.stopPropagation());
@@ -4914,7 +4926,7 @@
     const regular = { head: columns.map(column => record.result.columns[column]), rows: rows.map(row => columns.map(column => valueOf(row, column))) };
     const transposed = { head: ['Column', ...rows.map((row, at) => `Value (${at + 1})`)],
       rows: every.map(column => [record.result.columns[column], ...rows.map(row => valueOf(row, column))]) };
-    if (valueDoc && valueDocKey === key) {
+    if (valueDoc && valueDocKey === key || !documentationOptions.popupFirst) {
       // The Documentation tool window shows the same cells under the range of their rows and columns, as DataGrip 2026.3 names its tab.
       const numbers = cells.map(item => cellPositions.get(item).number), places = cells.map(item => cellPositions.get(item).column + 1);
       const from = `${Math.min(...numbers)}x${Math.min(...places)}`, to = `${Math.max(...numbers)}x${Math.max(...places)}`;
@@ -6861,6 +6873,7 @@
       syncOutputPaneTools();
       return;
     }
+    if (event.data?.type === 'documentationOptions') { takeDocumentationOptions(event.data.documentation); return; }
     if (event.data?.type === 'databaseOutput') {
       if (event.data.sessions) clientSessions = event.data.sessions;
       if (Array.isArray(event.data.entries)) databaseOutputEntries = event.data.entries;
@@ -6980,6 +6993,7 @@
     workspaceTrusted = event.data.workspaceTrusted === true;
     groupTabs = event.data.groupTabs === true;
     const requestedPreferences = event.data.dataEditorPreferences;
+    takeDocumentationOptions(requestedPreferences?.documentation);
     if (requestedPreferences && typeof requestedPreferences === 'object') {
       const requestedSize = requestedPreferences.filterHistorySize;
       const nextPreferences = {

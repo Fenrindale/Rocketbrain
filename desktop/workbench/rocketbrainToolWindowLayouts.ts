@@ -16,14 +16,18 @@ export type ToolWindowLayouts = Partial<Record<ToolWindowId, ToolWindowLayoutSta
 // a later move by the user is saved and stays (docs/desktop-04510-java-documentation-tabs.md).
 export function moveSavedDocumentationRight(snapshot: { locations: Record<string, unknown>; visible: Record<string, unknown> } | null | undefined,
 	storage: { getItem(key: string): string | null; setItem(key: string, value: string): void }, mode: string): void {
+	// 0.449.0 to 0.452.0 set the mark to 1 and could leave the old layout in the storage, so the next start opened it at the bottom again.
 	const key = `rocketbrain.workbench.documentationRight.${mode}`;
-	if (storage.getItem(key)) return;
+	if (storage.getItem(key) === '2') return;
 	for (const id of ['workbench.view.extension.rocketbrain-java-documentation', 'workbench.view.extension.rocketbrain-db-documentation']) {
 		if (!snapshot?.locations) break;
 		snapshot.locations[id] = 2;
 		if (snapshot.visible?.panel === id) delete snapshot.visible.panel;
 	}
-	try { storage.setItem(key, '1'); } catch { /* Move them again at the next start. */ }
+	try {
+		if (snapshot?.locations) storage.setItem(`rocketbrain.workbench.layoutState.${mode}`, JSON.stringify(snapshot));
+		storage.setItem(key, '2');
+	} catch { /* Move them again at the next start. */ }
 }
 type CaptureInput = readonly [ToolWindowViewMode, boolean, unknown];
 export const projectToolWindowViewModes: readonly { id: ToolWindowViewMode; label: string }[] = [
@@ -112,7 +116,8 @@ const versionControl: RecordedMenus = {
 // Rows a menu shows only while the context key is true, by the rows of the menu.
 // What a menu's own rows run, mark, enable and show, by the rows of the menu, for menus whose rows the tool window keys
 // itself; otherwise the maps by tool window below. shows holds rows that are there only while the context key is true.
-type MenuRowKeys = { commands?: Record<string, string>; checks?: Record<string, string>; enables?: Record<string, string>; shows?: Record<string, string> };
+// A press on a check mark keeps the menu open where stays is true.
+type MenuRowKeys = { commands?: Record<string, string>; checks?: Record<string, string>; enables?: Record<string, string>; shows?: Record<string, string>; stays?: boolean };
 const menuRowKeys = new WeakMap<ToolWindowMenuRow[], MenuRowKeys>();
 const withRowKeys = (rows: ToolWindowMenuRow[], keys: MenuRowKeys) => (menuRowKeys.set(rows, keys), rows);
 // The Documentation tool window of IntelliJ IDEA and DataGrip, the same in both (docs/desktop-04500-documentation-window-menus.md,
@@ -123,12 +128,14 @@ const documentationRows = ['Show Documentation Popup First', 'Show on Mouse Move
 function documentationMenus(prefix: string): RecordedMenus {
 	const canKeep = prefix + 'CanKeep', manyTabs = prefix + 'ManyTabs', hasTabs = prefix + 'HasTabs';
 	const commands = Object.fromEntries([['Keep This Documentation', 'Pin'], ['Close Tab', 'CloseTab'], ['Close All Tabs', 'CloseAll'], ['Close All', 'CloseAll'],
-		['Close Other Tabs', 'CloseOthers'], ['Select Next Tab', 'NextTab'], ['Select Previous Tab', 'PreviousTab'], ['Auto-Update from Source', 'FollowCaret']]
+		['Close Other Tabs', 'CloseOthers'], ['Select Next Tab', 'NextTab'], ['Select Previous Tab', 'PreviousTab'], ['Auto-Update from Source', 'FollowCaret'],
+		// The choices of docs/desktop-04530-documentation-options.md (rocketbrainDocumentation.ts).
+		['Show Documentation Popup First', 'PopupFirst'], ['Show on Mouse Move', 'MouseMove'], ['Adjust Font Size…', 'FontSize']]
 		.map(([title, name]) => [title, prefix + name]));
 	commands['Show List of Tabs'] = 'rocketbrain.desktop.tool.tabList';
-	const checks = { 'Auto-Update from Source': prefix + 'FollowsCaret' };
+	const checks = { 'Show Documentation Popup First': prefix + 'PopupFirst', 'Show on Mouse Move': prefix + 'MouseMove', 'Auto-Update from Source': prefix + 'FollowsCaret' };
 	const enables = { 'Close Tab': hasTabs, 'Close All Tabs': hasTabs, 'Close Other Tabs': manyTabs, 'Select Next Tab': manyTabs, 'Select Previous Tab': manyTabs };
-	const menu = (rows: ToolWindowMenuRow[], shows: Record<string, string>) => withRowKeys(rows, { commands, checks, enables, shows });
+	const menu = (rows: ToolWindowMenuRow[], shows: Record<string, string>) => withRowKeys(rows, { commands, checks, enables, shows, stays: true });
 	return {
 		header: menu(['Keep This Documentation', ...documentationRows, '-', 'Close All', 'Group Tabs', ...shared, '-', 'Hide', '-', 'Help'],
 			{ 'Keep This Documentation': canKeep, 'Group Tabs': manyTabs }),
@@ -283,7 +290,7 @@ export function toolWindowMenuItems(container: HTMLElement): HTMLElement[] {
 	return [...container.children].map(menuRow).filter((item): item is HTMLButtonElement => !!item && !item.disabled);
 }
 // keep leaves rows the record does not have in place, after the row they followed.
-interface RowContext extends MenuRowKeys { top?: HTMLElement; here?: string; part?: string; run?: (command: string) => void; keyed?: boolean; keep?: boolean;
+interface RowContext extends MenuRowKeys { top?: HTMLElement; here?: string; part?: string; run?: (command: string, stay?: boolean) => void; keyed?: boolean; keep?: boolean;
 	contextValue?: (key: string) => unknown }
 function placeRows(container: HTMLElement, list: ToolWindowMenuRow[], context: RowContext): void {
 	const document = container.ownerDocument;
@@ -370,7 +377,8 @@ function placeRows(container: HTMLElement, list: ToolWindowMenuRow[], context: R
 			if (check) action.setAttribute('aria-checked', String(context.contextValue?.(check) === true));
 			const enable = context.enables?.[title];
 			if (enable) action.disabled = context.contextValue?.(enable) !== true;
-			action.addEventListener('click', () => run(command));
+			const stay = !!check && context.stays === true;
+			action.addEventListener('click', () => { if (stay) action.setAttribute('aria-checked', String(action.getAttribute('aria-checked') !== 'true')); run(command, stay); });
 			entry = action;
 		} else {
 			const placeholder = item(title);
@@ -405,7 +413,7 @@ function placeRows(container: HTMLElement, list: ToolWindowMenuRow[], context: R
 // without a Rocketbrain action run their command through run, or stay disabled. part is the id of the workbench part
 // showing the tool window, if known.
 export function arrangeToolWindowMenu(menu: HTMLElement, rows: ToolWindowMenuRow[] | undefined, part?: string,
-	run?: (command: string) => void, label = '', contextValue?: (key: string) => unknown): void {
+	run?: (command: string, stay?: boolean) => void, label = '', contextValue?: (key: string) => unknown): void {
 	if (!rows) return;
 	const document = menu.ownerDocument;
 	const box = part ? document.getElementById?.(part)?.getBoundingClientRect() : undefined;
@@ -415,7 +423,7 @@ export function arrangeToolWindowMenu(menu: HTMLElement, rows: ToolWindowMenuRow
 	const keyed = !Object.values(stripeMenus).includes(rows);
 	const own = menuRowKeys.get(rows);
 	placeRows(menu, rows, { top: menu, here, part, run, keyed, commands: keyed ? own?.commands ?? toolWindowMenuCommands[label] : undefined,
-		checks: keyed ? own?.checks ?? toolWindowMenuChecks[label] : undefined, enables: own?.enables, shows: own?.shows, contextValue });
+		checks: keyed ? own?.checks ?? toolWindowMenuChecks[label] : undefined, enables: own?.enables, shows: own?.shows, stays: own?.stays, contextValue });
 }
 // DataGrip draws the Database Output title, its tabs and its buttons in one header row, which the results view draws
 // itself. While a part shows that tool window, the part hides its own title row and gives the view the height.
@@ -438,6 +446,14 @@ export function setTitleInView(layout: unknown, part: string, container: HTMLEle
 // and rows other views add stay.
 export function arrangeToolWindowRows(submenu: HTMLElement, rows: ToolWindowMenuRow[]): void {
 	placeRows(submenu, rows, { keep: true });
+}
+// A menu or submenu that would reach below the window moves up, as in the originals; one that is taller than the window scrolls.
+export function keepMenuInWindow(menu: HTMLElement, innerHeight: number): void {
+	menu.style.marginTop = '';
+	const room = innerHeight - 16, height = menu.getBoundingClientRect?.().height ?? 0;
+	if (height > room) { menu.style.maxHeight = `${room}px`; menu.style.overflowY = 'auto'; menu.style.boxSizing = 'border-box'; }
+	const { top = 0, bottom = 0 } = menu.getBoundingClientRect?.() ?? {};
+	if (bottom > room + 8) menu.style.marginTop = `${Math.max(8 - top, room + 8 - bottom)}px`;
 }
 // Focus the first row that can be used; a recorded menu may start with disabled rows.
 export function focusToolWindowMenu(menu: HTMLElement): void {
@@ -490,7 +506,8 @@ export const statusBarWidgetEntries: Record<string, string> = {
 // A popup of recorded rows, such as the status bar's own menu. A row runs, checks or opens a submenu; a row with
 // nothing to run is disabled. Returns the function that closes it.
 // A row that stays turns its mark and leaves the menu open, as the toggles of a list popup in the originals do.
-export interface RecordedMenuRow { title: string; key?: string; checked?: boolean; run?: () => void; rows?: RecordedMenuEntry[]; stay?: boolean }
+// A list opens on the row with start, such as the chosen tab.
+export interface RecordedMenuRow { title: string; key?: string; checked?: boolean; run?: () => void; rows?: RecordedMenuEntry[]; stay?: boolean; start?: boolean }
 // A caption names the section of a list popup below it, as Sort, Show and Group in Structure's View Options.
 export type RecordedMenuEntry = '-' | RecordedMenuRow | { caption: string };
 export type StructureSort = 'position' | 'name' | 'kind';
@@ -531,13 +548,7 @@ export function showRecordedMenu(root: HTMLElement, point: { x: number; y: numbe
 		for (const other of submenus) other.hidden = !submenu || !other.contains(submenu);
 		if (submenu && before) keepInWindow(submenu);
 	};
-	// A submenu that would reach below the window moves up; one that is taller than the window scrolls.
-	const keepInWindow = (submenu: HTMLElement) => {
-		const room = view.innerHeight - 16, height = submenu.getBoundingClientRect?.().height ?? 0;
-		if (height > room) { submenu.style.maxHeight = `${room}px`; submenu.style.overflowY = 'auto'; submenu.style.boxSizing = 'border-box'; }
-		const { top = 0, bottom = 0 } = submenu.getBoundingClientRect?.() ?? {};
-		if (bottom > room + 8) submenu.style.marginTop = `${Math.max(8 - top, room + 8 - bottom)}px`;
-	};
+	const keepInWindow = (submenu: HTMLElement) => keepMenuInWindow(submenu, view.innerHeight);
 	const close = () => {
 		// What had the focus before gets it back, when the menu took it.
 		const inside = !!document.activeElement && menu.contains(document.activeElement);
@@ -565,6 +576,7 @@ export function showRecordedMenu(root: HTMLElement, point: { x: number; y: numbe
 		} else return;
 		event.preventDefault(); event.stopPropagation();
 	};
+	let first: HTMLElement | undefined;
 	const fill = (container: HTMLElement, list: RecordedMenuEntry[]) => {
 		for (const entry of list) {
 			if (entry === '-') {
@@ -597,6 +609,7 @@ export function showRecordedMenu(root: HTMLElement, point: { x: number; y: numbe
 				continue;
 			}
 			item.disabled = !entry.run;
+			if (entry.start) first = item;
 			item.addEventListener('mouseenter', () => showSubmenu(container === menu ? undefined : container));
 			item.addEventListener('click', () => {
 				if (!entry.stay) { close(); entry.run?.(); return; }
@@ -614,7 +627,7 @@ export function showRecordedMenu(root: HTMLElement, point: { x: number; y: numbe
 	menu.classList.toggle('rb-tool-window-context-flip', point.x + 420 > view.innerWidth);
 	document.addEventListener('pointerdown', outside, true);
 	document.addEventListener('keydown', keydown, true);
-	if (!toolWindowMenuItems(menu).length) { menu.tabIndex = -1; menu.focus?.(); } else focusToolWindowMenu(menu);
+	if (!toolWindowMenuItems(menu).length) { menu.tabIndex = -1; menu.focus?.(); } else if (first) first.focus?.(); else focusToolWindowMenu(menu);
 	return close;
 }
 // Quick Documentation of a data source, as DataGrip 2026.3 shows it below the row in Database Explorer: what the data source is,
@@ -628,24 +641,28 @@ export type SourceDocumentationTable = { preview(): Promise<{ columns: string[];
 /** The text of a Quick Documentation window for the Documentation tool window, the rows of its More menu as DataGrip 2026.3 listed them,
  *  and Show table preview with its count line, which ask the extension again for the table the window shows. */
 export function sourceDocumentationParts(found: SourceDocumentation, toolWindow: (text: string) => void,
-	ask: (count: boolean) => Promise<{ columns?: string[]; rows?: (string | null)[][]; count?: number } | undefined>) {
+	ask: (count: boolean) => Promise<{ columns?: string[]; rows?: (string | null)[][]; count?: number } | undefined>,
+	options: () => { popupFirst: boolean; mouseMove: boolean; run(name: 'PopupFirst' | 'MouseMove' | 'FontSize'): void }) {
 	const text = [...found.heading ? [found.heading.join(' ')] : [], ...found.rows.map(entry => entry ? `${entry[0]}: ${entry[1]}` : ''),
 		...found.contents.length ? ['', 'Contents:', ...found.contents.map(item => `  ${item}`)] : [], ...(found.lines ?? []).flatMap(item => ['', item]),
 		...found.code !== undefined ? ['', found.code] : []].join('\n');
 	const open = () => toolWindow(text);
-	const more: RecordedMenuEntry[] = [{ title: 'Open in Documentation Tool Window', key: 'Ctrl+Q', run: open }, { title: 'Show Documentation Popup First', checked: true },
-		{ title: 'Show on Mouse Move', checked: true }, { title: 'Adjust Font Size…' }, '-', { title: 'Back', key: 'Ctrl+Alt+Left' }, { title: 'Forward', key: 'Ctrl+Alt+Right' }];
+	const more = (): RecordedMenuEntry[] => {
+		const { popupFirst, mouseMove, run } = options();
+		return [{ title: 'Open in Documentation Tool Window', key: 'Ctrl+Q', run: open }, { title: 'Show Documentation Popup First', checked: popupFirst, stay: true, run: () => run('PopupFirst') },
+			{ title: 'Show on Mouse Move', checked: mouseMove, stay: true, run: () => run('MouseMove') }, { title: 'Adjust Font Size…', run: () => run('FontSize') }, '-', { title: 'Back', key: 'Ctrl+Alt+Left' }, { title: 'Forward', key: 'Ctrl+Alt+Right' }];
+	};
 	const table: SourceDocumentationTable | undefined = found.preview ? { preview: async () => { const answer = await ask(false); return answer?.columns && answer.rows ? { columns: answer.columns, rows: answer.rows } : undefined; },
 		count: async () => (await ask(true))?.count } : undefined;
 	return { text, more, table, open };
 }
 export function showSourceDocumentation(root: HTMLElement, anchor: { left: number; top: number; bottom: number }, documentation: SourceDocumentation,
-	more: (point: { x: number; y: number }) => void, table?: SourceDocumentationTable, closed?: () => void): () => void {
+	more: (point: { x: number; y: number }) => void, table?: SourceDocumentationTable, closed?: () => void, open?: () => void): { close(): void; focus(): boolean } {
 	const document = root.ownerDocument, view = document.defaultView!, maker = elementDocument(document);
 	const part = (tag: string, className: string, text?: string) => { const element = maker.createElement(tag); element.className = className; if (text !== undefined) element.textContent = text; return element; };
 	const line = (label: string, value?: string) => { const row = part('div', 'rb-source-doc-line'); row.append(part('b', 'rb-source-doc-label', label), ...value === undefined ? [] : [part('span', 'rb-source-doc-value', `: ${value}`)]); return row; };
 	const popup = part('div', 'rb-source-doc'), body = part('div', 'rb-source-doc-body');
-	popup.setAttribute('role', 'dialog'); popup.setAttribute('aria-label', `Documentation: ${documentation.title}`);
+	popup.setAttribute('role', 'dialog'); popup.setAttribute('aria-label', `Documentation: ${documentation.title}`); popup.tabIndex = -1;
 	if (documentation.heading) {
 		const heading = part('div', 'rb-source-doc-line');
 		heading.append(part('span', 'rb-source-doc-value', `${documentation.heading[0]} `), part('b', 'rb-source-doc-label', documentation.heading[1]));
@@ -702,9 +719,18 @@ export function showSourceDocumentation(root: HTMLElement, anchor: { left: numbe
 		if (inside && previous?.isConnected) previous.focus?.({ preventScroll: true });
 		closed?.();
 	};
-	// A row of the More menu is no press elsewhere; Escape closes that menu first.
-	const outside = (event: Event) => { const target = event.target as Element | null; if (!popup.contains(target) && !target?.closest?.('.rb-tool-window-context-menu')) close(); };
-	const keydown = (event: KeyboardEvent) => { if (event.key === 'Escape' && !root.querySelector?.('.rb-tool-window-context-menu')) { close(); event.preventDefault(); event.stopPropagation(); } };
+	// A row of the More menu and the window of its font size are no press elsewhere; Escape closes them first.
+	const over = '.rb-tool-window-context-menu, .rb-doc-size';
+	const outside = (event: Event) => { const target = event.target as Element | null; if (!popup.contains(target) && !target?.closest?.(over)) close(); };
+	const focused = () => !!document.activeElement && popup.contains(document.activeElement);
+	const keydown = (event: KeyboardEvent) => {
+		if (root.querySelector?.(over)) return;
+		// Ctrl+Q with the focus in the popup opens the tool window.
+		const again = event.ctrlKey && !event.shiftKey && !event.altKey && event.code === 'KeyQ' && !!open && focused();
+		if (event.key !== 'Escape' && !again) return;
+		if (again) open(); else close();
+		event.preventDefault(); event.stopPropagation();
+	};
 	root.append(popup);
 	// Below the row, or above it when there is no room below; a popup that grew is placed again.
 	const place = () => {
@@ -715,7 +741,8 @@ export function showSourceDocumentation(root: HTMLElement, anchor: { left: numbe
 	place();
 	document.addEventListener('pointerdown', outside, true);
 	document.addEventListener('keydown', keydown, true);
-	return close;
+	// false when the focus is in the popup already.
+	return { close, focus: () => { if (focused()) return false; popup.focus?.({ preventScroll: true }); return true; } };
 }
 // IntelliJ IDEA puts Run, Debug, Find and similar tool windows on the tool window bar only after they were first
 // opened in the project, and shows Commit, Maven and Gradle only in projects that use Git, Maven or Gradle. Bookmarks joins

@@ -1,0 +1,139 @@
+'use strict';
+
+// Show Documentation Popup First, Show on Mouse Move and Adjust Font Size… (docs/desktop-04530-documentation-options.md):
+// desktop/workbench/rocketbrainDocumentation.ts on a page with small stand-ins for the services of Code OSS.
+
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const test = require('node:test');
+const esbuild = require('esbuild');
+const { browserRuntime } = require('./helpers/browser-runtime');
+
+const workbench = path.join(__dirname, '..', 'desktop', 'workbench'), runtime = browserRuntime(), options = { skip: runtime.skip };
+const contents = `export const IConfigurationService = 'configuration', IContextKeyService = 'contexts', IViewsService = 'views', ConfigurationTarget = { USER: 2 };
+export const CommandsRegistry = { registerCommand(id, run) { (globalThis.rbCommands ??= {})[id] = run; return { dispose() { delete globalThis.rbCommands[id]; } }; } };
+export const AsyncIterableProducer = { EMPTY: 'empty' };
+export class MarkdownHoverParticipant { constructor(editor) { this._editor = editor; } computeAsync(anchor, decorations, source) { return 'popup'; } }`;
+const codeOss = { name: 'code-oss', setup(build) {
+  build.onResolve({ filter: /^\.\.\/(?:\.\.|contrib|services|common)\// }, () => ({ path: 'all', namespace: 'code-oss' }));
+  build.onLoad({ filter: /.*/, namespace: 'code-oss' }, () => ({ contents, loader: 'js' }));
+} };
+const entry = "export * from './rocketbrainDocumentation'; export { showRecordedMenu, keepMenuInWindow } from './rocketbrainToolWindowLayouts'; export { MarkdownHoverParticipant } from '../../editor/contrib/hover/browser/markdownHoverParticipant.js';";
+let bundle;
+
+async function open(t, { mode = 'java', settings = {} } = {}) {
+  const browser = await runtime.chromium.launch({ executablePath: runtime.executablePath, headless: true }); t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 1300, height: 800 } }), errors = []; page.on('pageerror', error => errors.push(error.message));
+  await page.setContent(`<!doctype html><style>${fs.readFileSync(path.join(workbench, 'rocketbrainWorkbench.css'), 'utf8')}:root{--vscode-editorHoverWidget-background:#2b2d30;--vscode-button-background:#3574f0}body{margin:0}
+    .monaco-workbench{position:relative;width:100vw;height:100vh;background:#191a1c;color:#dfe1e5;font:13px "Segoe UI",sans-serif}</style><div class="monaco-workbench rb-workbench vs-dark" tabindex="0">
+    <div class="monaco-list" tabindex="0" style="width:300px;outline:none"><div class="monaco-list-row focused" style="height:24px">second.sqlite</div></div></div>`);
+  bundle ??= (await esbuild.build({ stdin: { contents: entry, resolveDir: workbench, loader: 'ts' }, plugins: [codeOss], bundle: true, write: false, logLevel: 'silent', format: 'iife', globalName: 'doc', platform: 'browser' })).outputFiles[0].text;
+  await page.addScriptTag({ content: bundle });
+  await page.evaluate(({ mode, settings }) => {
+    const root = document.querySelector('.monaco-workbench'), none = { dispose() {} };
+    Object.assign(window, { calls: [], keys: {}, settings, mode, visible: true, answers: {} });
+    const services = {
+      configuration: { getValue: key => settings[key], inspect: key => ({ userValue: settings[key] }), async updateValue(key, value) { if (value === undefined) delete settings[key]; else settings[key] = value; window.changed({ affectsConfiguration: name => name === key }); }, onDidChangeConfiguration(run) { window.changed = run; return none; } },
+      contexts: { createKey: (name, value) => { keys[name] = value; return { set(next) { keys[name] = next; } }; }, getContextKeyValue: name => keys[name], onDidChangeContext(run) { window.told = names => run({ affectsSome: set => names.some(name => set.has(name)) }); return none; } },
+      views: { isViewVisible: () => window.visible },
+    };
+    window.run = async (id, ...args) => { if (window.rbCommands?.[id]) return window.rbCommands[id]({ get: name => services[name] }, ...args); calls.push([id, ...args]); return window.answers[id]?.(...args); };
+    window.host = doc.connectDocumentation({ root, mode: () => window.mode, run, say: error => calls.push(['say', String(error)]), command: (id, run) => { (window.rbCommands ??= {})[id] = (_, ...args) => run(...args); return none; },
+      menu: (point, label, entries) => { window.menu = entries; }, tree: () => document.querySelector('.monaco-list'), editor: () => window.editor, key: name => keys[name] });
+    window.hover = (source, { language = 'java', problem = false } = {}) => new doc.MarkdownHoverParticipant({ getModel: () => ({ getLanguageId: () => language, uri: { toString: () => 'file:///a' } }) })
+      .computeAsync({ range: { startLineNumber: 4, startColumn: 7 } }, problem ? [{ options: { description: 'marker-decoration' } }] : [], source, {});
+  }, { mode, settings });
+  return { page, errors, taken: () => page.evaluate(() => calls.splice(0)), values: names => page.evaluate(names => names.map(name => keys[name]), names) };
+}
+
+test('the choices are kept per mode, marked in context keys, and the mouse choice is one for both', options, async t => {
+  const { page, errors, values } = await open(t), marks = ['java', 'sql'].flatMap(name => ['PopupFirst', 'MouseMove'].map(key => `rocketbrain.${name}.documentation${key}`));
+  assert.deepEqual(await values(marks), [true, true, true, true]);
+  await page.evaluate(() => run('rocketbrain.java.documentationPopupFirst')); assert.deepEqual(await values(marks), [false, true, true, true]);
+  await page.evaluate(() => run('rocketbrain.sql.documentationMouseMove')); assert.deepEqual(await values(marks), [false, false, true, false]);
+  assert.deepEqual(await page.evaluate(() => settings), { 'rocketbrain.java.documentationPopupFirst': false, 'rocketbrain.editor.documentationOnHover': false });
+  await page.evaluate(async () => { await run('rocketbrain.java.documentationPopupFirst'); await run('rocketbrain.java.documentationMouseMove'); }); assert.deepEqual(await values(marks), [true, true, true, true]);
+  assert.deepEqual(errors, []);
+});
+
+test('the hover switch of Code OSS that Settings used to turn off becomes Show on Mouse Move', options, async t => {
+  const { page, values } = await open(t, { settings: { 'editor.hover.enabled': 'off' } });
+  await page.waitForFunction(() => !('editor.hover.enabled' in settings));
+  assert.deepEqual(await page.evaluate(() => settings), { 'rocketbrain.editor.documentationOnHover': false });
+  assert.deepEqual(await values(['rocketbrain.java.documentationMouseMove']), [false]);
+});
+
+test('the documentation under the mouse shows in the popup, goes to the window that follows the source, or stays away', options, async t => {
+  const { page, errors, taken } = await open(t), hover = (...args) => page.evaluate(args => window.hover(...args), args); await taken();
+  assert.equal(await hover(0), 'popup', 'no window that follows the source');
+  await page.evaluate(() => { keys['rocketbrain.java.documentationFollowing'] = true; });
+  assert.equal(await hover(0), 'empty'); assert.deepEqual(await taken(), [['rocketbrain.java.documentationHover', 'file:///a', 3, 6]]);
+  // A problem under the mouse shows alone, and the page stays.
+  assert.equal(await hover(0, { problem: true }), 'empty'); assert.deepEqual(await taken(), []);
+  // Ctrl+Q and Type Info are no mouse, other languages have no page, and a hidden window follows nothing.
+  assert.equal(await hover(2), 'popup'); assert.equal(await hover(0, { language: 'json' }), 'popup');
+  await page.evaluate(() => { visible = false; }); assert.equal(await hover(0), 'popup'); assert.deepEqual(await taken(), []);
+  await page.evaluate(() => run('rocketbrain.java.documentationMouseMove'));
+  assert.equal(await hover(0), 'empty'); assert.equal(await hover(0, { language: 'json' }), 'empty'); assert.equal(await hover(2), 'popup'); assert.deepEqual(await taken(), []);
+  await page.evaluate(() => { host.dispose(); }); assert.equal(await hover(0), 'popup'); assert.deepEqual(errors, []);
+});
+
+test('Adjust Font Size… opens a slider of seven steps at the mouse, applies each step and closes with Escape', options, async t => {
+  const { page, errors } = await open(t), size = () => page.evaluate(() => [settings['rocketbrain.java.documentationFontSize'], document.querySelector('.monaco-workbench').style.getPropertyValue('--rb-documentation-font-size')]);
+  assert.deepEqual(await size(), [undefined, '13px']);
+  await page.mouse.move(600, 300); await page.locator('.monaco-list').focus(); await page.evaluate(() => run('rocketbrain.java.documentationFontSize'));
+  const popup = page.locator('.rb-doc-size'), slider = page.getByRole('slider', { name: 'Font size' }), box = await popup.boundingBox();
+  assert.ok(Math.abs(box.x + box.width / 2 - 600) <= 1 && Math.abs(box.y + box.height / 2 - 300) <= 1, 'centred on the mouse'); assert.equal(box.height, 33);
+  assert.equal(await popup.innerText(), 'Font size:'); assert.equal(await page.locator('.rb-doc-size-tick').count(), 7); assert.equal(await slider.getAttribute('aria-valuenow'), '3', 'the third one is the usual size');
+  const track = await page.locator('.rb-doc-size-track').boundingBox(), press = at => page.mouse.click(track.x + track.width * at, track.y + 1);
+  await press(1); assert.deepEqual(await size(), [14, '14px'], 'a press on the track goes one step'); await press(0); await press(0); assert.deepEqual(await size(), [12, '12px']);
+  await page.keyboard.press('ArrowRight'); assert.deepEqual(await size(), [13, '13px']);
+  const thumb = await page.locator('.rb-doc-size-thumb').boundingBox(); await page.mouse.move(thumb.x + 6, thumb.y + 6); await page.mouse.down(); await page.mouse.move(track.x + track.width, track.y + 2); await page.mouse.up(); assert.deepEqual(await size(), [24, '24px'], 'the thumb can be dragged');
+  if (process.env.RB_PD_SHOTS) await page.screenshot({ path: path.join(process.env.RB_PD_SHOTS, 'documentation-size.png'), clip: { x: 400, y: 200, width: 420, height: 200 } });
+  await page.keyboard.press('Escape'); assert.equal(await popup.count(), 0); assert.equal(await page.evaluate(() => document.activeElement.className), 'monaco-list', 'the focus goes back');
+  // The other mode has a size of its own.
+  await page.evaluate(() => { mode = 'database'; told(['rocketbrain.workspaceMode']); }); assert.equal((await size())[1], '13px');
+  await page.mouse.move(1295, 795); await page.evaluate(() => run('rocketbrain.sql.documentationFontSize')); const corner = await popup.boundingBox(); assert.ok(corner.x + corner.width <= 1300 && corner.y + corner.height <= 800, 'inside the window');
+  await page.mouse.click(300, 600); assert.equal(await popup.count(), 0); assert.deepEqual(errors, []);
+});
+
+test('the list of tabs opens on the chosen tab, and the arrows go on from there', options, async t => {
+  const { page, errors } = await open(t), focus = () => page.evaluate(() => document.activeElement.textContent);
+  await page.evaluate(() => { doc.showRecordedMenu(document.querySelector('.monaco-workbench'), { x: 40, y: 40 }, 'Tabs', [['lamp', false], ['room', true], ['id', false]].map(([title, shown]) => ({ title, checked: shown, start: shown, run() {} }))); });
+  assert.equal(await focus(), 'room'); await page.keyboard.press('ArrowDown'); assert.equal(await focus(), 'id'); await page.keyboard.press('ArrowDown'); assert.equal(await focus(), 'lamp');
+  await page.keyboard.press('Escape'); assert.equal(await page.getByRole('menu').count(), 0); assert.deepEqual(errors, []);
+});
+
+test('a menu that would reach below the window moves up, and one taller than the window scrolls', options, async t => {
+  const { page, errors } = await open(t);
+  const placed = await page.evaluate(() => {
+    const menu = document.createElement('div'); document.body.append(menu); const at = (top, height) => {
+      menu.style.cssText = `position:fixed;box-sizing:border-box;left:0;top:${top}px`; menu.innerHTML = `<div style="height:${height}px"></div>`;
+      doc.keepMenuInWindow(menu, innerHeight); const box = menu.getBoundingClientRect(); return [Math.round(box.top), Math.round(innerHeight - box.bottom), menu.style.overflowY];
+    };
+    return { room: at(20, 100), low: at(innerHeight - 40, 100), tall: at(20, innerHeight + 200) };
+  });
+  assert.deepEqual(placed.room.filter((_v, i) => i !== 1), [20, '']); assert.deepEqual(placed.low.slice(1), [8, '']); assert.deepEqual(placed.tall, [8, 8, 'auto']); assert.deepEqual(errors, []);
+});
+
+test('in Database Explorer the second Ctrl+Q moves the focus into the popup and the third opens the tool window', options, async t => {
+  const { page, errors, taken } = await open(t, { mode: 'database' }), press = () => page.evaluate(() => run('rocketbrain.desktop.sourceDocumentation')), popup = page.locator('.rb-source-doc'), focus = () => page.evaluate(() => document.activeElement.className);
+  await page.evaluate(() => { answers['rocketbrain.db.sourceDocumentation'] = () => ({ title: 'second.sqlite', rows: [['Dialect', 'SQLite']], contents: [] }); }); await page.locator('.monaco-list').focus(); await taken();
+  assert.equal(await page.evaluate(() => run('rocketbrain.desktop.databaseTreeFocused')), true);
+  await press(); assert.equal(await popup.count(), 1); assert.equal(await focus(), 'monaco-list'); assert.deepEqual((await taken())[0], ['rocketbrain.sql.documentationKey', { tree: true }]);
+  await press(); assert.equal(await popup.count(), 1); assert.equal(await focus(), 'rb-source-doc');
+  await page.keyboard.press('Control+q'); assert.equal(await popup.count(), 0); assert.equal(await focus(), 'monaco-list', 'the focus goes back to the tree');
+  assert.deepEqual(await taken(), [['rocketbrain.sql.documentationPage', { key: 'second.sqlite', label: 'second.sqlite', text: 'Dialect: SQLite' }]]);
+  // The More menu has the choices as they are now; a check mark keeps the menu open.
+  await press(); await popup.getByRole('button', { name: 'More' }).click();
+  const rows = () => page.evaluate(() => menu.filter(row => row !== '-').map(row => [row.title, row.checked, row.stay === true, !!row.run]));
+  assert.deepEqual(await rows(), [['Open in Documentation Tool Window', undefined, false, true], ['Show Documentation Popup First', true, true, true], ['Show on Mouse Move', true, true, true], ['Adjust Font Size…', undefined, false, true], ['Back', undefined, false, false], ['Forward', undefined, false, false]]);
+  await page.evaluate(() => { menu[1].run(); }); await page.waitForFunction(() => settings['rocketbrain.database.documentationPopupFirst'] === false);
+  await popup.getByRole('button', { name: 'More' }).click(); assert.equal((await rows())[1][1], false);
+  // The window for the font size leaves the popup on show, and Escape closes it first.
+  await page.evaluate(() => { menu[3].run(); }); assert.equal(await page.locator('.rb-doc-size').count(), 1); await page.keyboard.press('ArrowRight');
+  assert.equal(await popup.evaluate(element => getComputedStyle(element).fontSize), '14px'); await page.keyboard.press('Escape'); assert.equal(await popup.count(), 1); await page.keyboard.press('Escape'); assert.equal(await popup.count(), 0);
+  // A window that answers the key leaves no popup.
+  await page.evaluate(() => { answers['rocketbrain.sql.documentationKey'] = () => true; }); await taken(); await press(); assert.equal(await popup.count(), 0); assert.deepEqual((await taken()).map(call => call[0]), ['rocketbrain.sql.documentationKey']); assert.deepEqual(errors, []);
+});

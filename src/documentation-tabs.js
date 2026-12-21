@@ -31,7 +31,7 @@ function createDocumentationTabs(vscode, { keys, render, hasView }) {
     if (selected !== undefined && !kept.some(item => item.id === selected)) selected = undefined;
     if (selected === undefined && !history[current] && kept.length) selected = kept.at(-1).id;
     const count = list().length;
-    for (const [name, value] of [['FollowsCaret', follows], ['CanGoBack', selected === undefined && current > 0],
+    for (const [name, value] of [['FollowsCaret', follows], ['Following', follows && Boolean(history[current])], ['CanGoBack', selected === undefined && current > 0],
       ['CanGoForward', selected === undefined && current < history.length - 1], ['CanKeep', selected === undefined && Boolean(history[current])],
       ['HasTabs', count > 0], ['ManyTabs', count > 1], ['TabCount', count]]) {
       if (told.get(name) === value) continue;
@@ -111,12 +111,18 @@ function createDocumentationTabs(vscode, { keys, render, hasView }) {
     else return false;
     return true;
   }
+  // What Ctrl+Q does while the window is open or the popup does not come first (docs/desktop-04530-documentation-options.md): a tab that
+  // follows the source takes the focus, one that does not shows the name at the caret, and 'popup' leaves the key to the popup.
+  function keyStep(popupFirst, visible) {
+    if (visible && follows && history[current]) return 'focus';
+    return visible && history[current] || !popupFirst ? 'page' : 'popup';
+  }
   const header = () => `<header role="tablist" aria-label="Documentation tabs">${kept.map(item =>
     `<button role="tab" data-action="select-pin" data-id="${item.id}" aria-selected="${selected === item.id}">${escapeHtml(item.label)}</button>` +
     `<button data-action="close-pin" data-id="${item.id}" aria-label="Close ${escapeHtml(item.label)}">×</button>`).join('')}${history[current]
     ? `<button role="tab" data-action="select-current" aria-selected="${selected === undefined}">* ${escapeHtml(history[current].label)}</button>` : ''}</header>`;
   return {
-    page, remember, back, forward, keep, closeTab, closeAll, closeOthers, openTabMenu, handle, header, update, tabList, showTab: tab => choose(tab?.id),
+    page, remember, keyStep, back, forward, keep, closeTab, closeAll, closeOthers, openTabMenu, handle, header, update, tabList, showTab: tab => choose(tab?.id),
     nextTab: () => step(1), previousTab: () => step(-1), selectCurrent: () => choose(undefined), selectPin: id => choose(id),
     // With kept tabs alone, IntelliJ IDEA did not open a new tab as the caret moved; Ctrl+Q does.
     closePin: closeKept, following: () => follows && Boolean(history[current]), follows: () => follows, setFollows(value) { follows = value === true; update(); },
@@ -124,4 +130,9 @@ function createDocumentationTabs(vscode, { keys, render, hasView }) {
   };
 }
 
-module.exports = { createDocumentationTabs, TAB_STYLE, TAB_SCRIPT, escapeHtml };
+// The sizes of Adjust Font Size…, and the style that gives the page the chosen one.
+const DOCUMENTATION_SIZES = [10, 12, 13, 14, 16, 18, 24];
+const documentationSize = value => DOCUMENTATION_SIZES.includes(value) ? value : 13;
+const sizeStyle = value => `main,main pre,main code,main table{font-size:${documentationSize(value)}px}`;
+
+module.exports = { createDocumentationTabs, TAB_STYLE, TAB_SCRIPT, escapeHtml, DOCUMENTATION_SIZES, documentationSize, sizeStyle };

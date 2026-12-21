@@ -70,7 +70,7 @@ test('the rows of a file without a data source run the commands of its toolbar a
   assert.deepEqual([of('Execute').c, of('Execute').k], ['rocketbrain.db.sqlFileToolbar.execute', 'Ctrl+Enter']);
   assert.equal(shown(editorMenu.items, { 'rocketbrain.sqlToolbarDataSource': 'x' }).find(row => row !== '-' && row.t === 'Switch Data Source').c, TOOLBAR_COMMAND);
   assert.match(source, /const editorDialectNamed = rowsNamed\(sqlDialectTitles, \(\) => editorSqlDialectRowName\(\)\);/u);
-  assert.match(source, /: \/\^!\?rocketbrain\\\.\/\.test\(row\.w \?\? ''\) \? host\.expr\.deserialize\(row\.w!\)/u);
+  assert.match(source, /const asked = \/\^!\?rocketbrain\\\.\/\.test\(row\.w \?\? ''\) \? host\.expr\.deserialize\(row\.w!\)[^]*: asked \? place \? asked/u);
 });
 
 test('Change Dialect from the editor asks for the file in front under the caret, 305 wide as DataGrip drew it', async t => {

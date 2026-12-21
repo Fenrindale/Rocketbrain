@@ -512,6 +512,9 @@ export function createMainMenuSpec<M, E extends MainMenuSpecExpr<E>>(host: MainM
 					item = { ...item, when: undefined, ...(item.command ? { command: { ...item.command,
 						precondition: precondition ? host.expr.and(precondition, hidden) ?? hidden : hidden } } : {}) };
 				}
+				// The main menu asks for the editor in front, as its other conditions do: Execute to File stayed with the caret off a
+				// statement (installed 0.452.0).
+				const asked = /^!?rocketbrain\./.test(row.w ?? '') ? host.expr.deserialize(row.w!) : undefined;
 				const when = row.w === 'editor' ? host.expr.equals('editorIsOpen', true)
 					: row.w === 'noEditor' ? host.expr.notEquals('editorIsOpen', true)
 					: row.w === 'selection' ? host.expr.equals('editorHasSelection', true)
@@ -526,7 +529,7 @@ export function createMainMenuSpec<M, E extends MainMenuSpecExpr<E>>(host: MainM
 					: row.w === 'runnable' ? host.expr.equals('rocketbrain.runnableFile', true)
 					: row.w === 'tests' ? host.expr.equals('rocketbrain.project.tests', true)
 					// A negated one too, such as the rows of an SQL editor that is not a query console (docs/desktop-04290-editor-menu-by-sql-editor.md).
-					: /^!?rocketbrain\./.test(row.w ?? '') ? host.expr.deserialize(row.w!)
+					: asked ? place ? asked : windowCondition(asked)
 					// What a tree row is, such as the role of a folder for Mark Directory As (docs/desktop-03880-mark-directory.md), or
 					// what the file of a tab is, such as one with an override of its file type (docs/desktop-03980-override-file-type.md).
 					: /^!?\(?(?:viewItem|resource) /.test(row.w ?? '') ? host.expr.deserialize(row.w!)

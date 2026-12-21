@@ -591,11 +591,11 @@ test('DataGrip query result setting reuses an unpinned tab per SQL editor and se
   let newTabs = false;
   const closed = [];
   const vscode = { workspace: { getConfiguration(section) {
-    assert.equal(section, 'rocketbrain.database');
+    assert.ok(['rocketbrain.database', 'rocketbrain.editor'].includes(section), section);
     return { get(key, fallback) {
       if (key === 'activateOutputOnlyForSelectedFile') return true;
       if (key === 'showResultsIn') return 'databaseOutput';
-      if (key.startsWith('dataEditor.')) return fallback;
+      if (key.startsWith('dataEditor.') || key.startsWith('documentation')) return fallback;
       assert.equal(key, 'openResultsInNewTab'); return newTabs ?? fallback;
     } };
   } } };
@@ -1686,8 +1686,18 @@ test('actual result Webview renders database values as text and routes history/c
     await valueDoc.getByRole('button', { name: 'More' }).click();
     const moreMenu = page.getByRole('menu', { name: 'More' });
     assert.deepEqual(await moreMenu.locator('button').evaluateAll(items => items.map(item => [item.querySelector('.title').textContent, item.disabled, item.getAttribute('aria-checked')])),
-      [['Open in Documentation Tool Window', false, null], ['Show Documentation Popup First', true, 'true'], ['Show on Mouse Move', true, 'true'],
-        ['Adjust Font Size…', true, null], ['Back', true, null], ['Forward', true, null]]);
+      [['Open in Documentation Tool Window', false, null], ['Show Documentation Popup First', false, 'true'], ['Show on Mouse Move', false, 'true'],
+        ['Adjust Font Size…', false, null], ['Back', true, null], ['Forward', true, null]]);
+    // A press on a mark asks the extension and leaves the menu open; its answer turns the mark and sets the size of the popup.
+    await moreMenu.getByRole('menuitemcheckbox', { name: 'Show on Mouse Move' }).click();
+    assert.deepEqual((await sent('documentationOption')).map(message => message.name), ['onHover']);
+    assert.equal(await moreMenu.count(), 1);
+    const answer = documentation => page.evaluate(documentation => window.postMessage({ type: 'documentationOptions', documentation }, '*'), documentation);
+    await answer({ popupFirst: true, onHover: false, fontSize: 18 });
+    await page.waitForFunction(() => document.querySelector('[data-option="onHover"]')?.getAttribute('aria-checked') === 'false');
+    assert.equal(await valueDoc.evaluate(element => getComputedStyle(element).fontSize), '18px');
+    await answer({ popupFirst: true, onHover: true, fontSize: 13 });
+    await page.waitForFunction(() => document.querySelector('[data-option="onHover"]')?.getAttribute('aria-checked') === 'true');
     await keyboard.press('Escape');
     assert.equal(await moreMenu.count(), 0);
     assert.equal(await valueDoc.count(), 1);

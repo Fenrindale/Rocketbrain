@@ -61,6 +61,8 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
   viewContainers.set('rocketbrain.todo.view', 'workbench.view.extension.rocketbrain-db-todo');
   viewContainers.set('rocketbrain.db.notifications', 'workbench.view.extension.rocketbrain-db-notifications');
   viewContainers.set('rocketbrain.db.documentation', 'workbench.view.extension.rocketbrain-db-documentation');
+  for (const [id, location] of settings.startKinds ?? []) kinds.set(id, location);
+  for (const [id, container] of settings.startViewContainers ?? []) viewContainers.set(id, container);
   const viewExpanded = new Map([['workbench.explorer.fileView', true], ['rocketbrain.dbFiles', false],
     ['rocketbrain.project', !settings.projectTreeInitiallyUnrendered],
     ['rocketbrain.databases', !settings.databaseTreeInitiallyUnrendered]]);
@@ -783,7 +785,8 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
         ? 'workbench.view.extension.rocketbrain-database-files'
         : id === 'workbench.explorer.fileView' ? 'workbench.view.explorer' : id) } : null,
       getDefaultContainerById: id => id === 'outline' ? { id: 'workbench.view.explorer' }
-        : id === 'rocketbrain.bookmarks.view' ? { id } : null,
+        : id === 'rocketbrain.java.documentation' ? { id: 'workbench.view.extension.rocketbrain-java-documentation' }
+          : id === 'rocketbrain.bookmarks.view' ? { id } : null,
       getViewContainerLocation: ({ id }) => kinds.get(id),
       moveViewContainerToLocation({ id }, location) {
         moveCalls.push(['container', id, location]);

@@ -2,7 +2,7 @@
 
 const {randomBytes}=require('node:crypto');
 const {normalizeHover,normalizeSignatures,informationHtml,informationBody,INFORMATION_STYLE}=require('./code-information');
-const {createDocumentationTabs,TAB_STYLE,TAB_SCRIPT}=require('../documentation-tabs');
+const {createDocumentationTabs,TAB_STYLE,TAB_SCRIPT,sizeStyle}=require('../documentation-tabs');
 
 const COMMANDS={documentation:'rocketbrain.editor.quickDocumentation',signatures:'rocketbrain.editor.callSignatures'};
 const DOCUMENTATION_VIEW='rocketbrain.java.documentation';
@@ -11,7 +11,7 @@ const OPEN_DOCUMENTATION_WINDOW='rocketbrain.editor.documentationToolWindow';
 const DOCUMENTATION_COMMANDS=Object.freeze({back:'rocketbrain.java.documentationBack',forward:'rocketbrain.java.documentationForward',
   keep:'rocketbrain.java.documentationPin',closeTab:'rocketbrain.java.documentationCloseTab',closeAll:'rocketbrain.java.documentationCloseAll',
   closeOthers:'rocketbrain.java.documentationCloseOthers',nextTab:'rocketbrain.java.documentationNextTab',
-  previousTab:'rocketbrain.java.documentationPreviousTab',tabList:'rocketbrain.java.documentationTabList',
+  previousTab:'rocketbrain.java.documentationPreviousTab',hover:'rocketbrain.java.documentationHover',tabList:'rocketbrain.java.documentationTabList',
   showTab:'rocketbrain.java.documentationShowTab',follow:'rocketbrain.java.documentationFollowCaret'});
 const TITLES={documentation:'Quick Code Documentation',signatures:'Show Call Signatures'};
 const PROTOCOL={documentation:{method:'textDocument/hover',capability:'hoverProvider'},
@@ -26,6 +26,7 @@ function registerCodeInformation(vscode,{java,readJava}) {
   let panel,viewedDocument,documentationView,popupAnchor,closed=false,generation=0,following,followTimer;
   const tabs=createDocumentationTabs(vscode,{keys:'rocketbrain.java.documentation',render:()=>renderDocumentationView(),
     hasView:()=>Boolean(documentationView)});
+  const setting=(name,usual)=>vscode.workspace.getConfiguration?.('rocketbrain.java')?.get?.(name,usual)??usual;
   const available=document=>!closed&&vscode.workspace.isTrusted&&document&&!document.isClosed&&
     ['java','kotlin'].includes(document.languageId)&&document.uri?.scheme==='file'&&
     !document.uri.authority&&!document.uri.query&&!document.uri.fragment&&vscode.workspace.getWorkspaceFolder(document.uri);
@@ -85,7 +86,7 @@ function registerCodeInformation(vscode,{java,readJava}) {
     documentationView.webview.options={enableScripts:true,enableCommandUris:false,localResourceRoots:[]};
     documentationView.webview.html='<!doctype html><html lang="en"><head><meta charset="utf-8">'+
       '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'nonce-'+nonce+'\'; script-src \'nonce-'+nonce+'\'">'+
-      '<style nonce="'+nonce+'">'+INFORMATION_STYLE+'body{padding:0}main{padding:16px 24px}'+TAB_STYLE+'</style></head><body>'+tabs.header()+
+      '<style nonce="'+nonce+'">'+INFORMATION_STYLE+'body{padding:0}main{padding:16px 24px}'+TAB_STYLE+sizeStyle(setting('documentationFontSize',13))+'</style></head><body>'+tabs.header()+
       '<main>'+(page?page.text:'<p class="muted">Place the cursor on a Java or Kotlin symbol and press Ctrl+Q twice.</p>')+'</main>'+
       '<script nonce="'+nonce+'">const vscode=acquireVsCodeApi();'+TAB_SCRIPT+'</script></body></html>';
   }
@@ -99,6 +100,16 @@ function registerCodeInformation(vscode,{java,readJava}) {
       label:name.slice(0,80),text:informationBody(report)};
   }
 
+  // The tab that follows the source shows the name at a place, unless something else was asked meanwhile.
+  async function followAt(document,position,still=()=>true) {
+    following?.cancel();
+    const cancellation=new vscode.CancellationTokenSource();
+    following=cancellation;
+    try {
+      const report=await inspect({document,position,kind:'documentation',cancellation:cancellation.token});
+      if(following===cancellation&&tabs.following()&&still())tabs.remember(documentationPage(document,position,report));
+    }catch{}finally{if(following===cancellation)following=undefined;cancellation.dispose();}
+  }
   // Auto-Update from Source: while the window is on show, the tab that follows the source follows the caret.
   function followCaret(event) {
     clearTimeout(followTimer);
@@ -106,15 +117,15 @@ function registerCodeInformation(vscode,{java,readJava}) {
     const editor=event?.textEditor;
     if(!tabs.following()||!documentationView||documentationView.visible===false||editor!==vscode.window.activeTextEditor||!available(editor?.document))return;
     const position=editor.selection?.active;
-    followTimer=setTimeout(async()=>{
-      const cancellation=new vscode.CancellationTokenSource();
-      following=cancellation;
-      try {
-        const report=await inspect({document:editor.document,position,kind:'documentation',cancellation:cancellation.token});
-        if(following===cancellation&&vscode.window.activeTextEditor===editor&&editor.selection.active.isEqual(position))
-          tabs.remember(documentationPage(editor.document,position,report));
-      }catch{}finally{if(following===cancellation)following=undefined;cancellation.dispose();}
-    },400);
+    followTimer=setTimeout(()=>void followAt(editor.document,position,()=>vscode.window.activeTextEditor===editor&&editor.selection.active.isEqual(position)),400);
+  }
+  // Show on Mouse Move: the workbench tells the place under the mouse while the window follows the source.
+  async function hover(uri,line,character) {
+    const document=vscode.workspace.textDocuments?.find(item=>item.uri?.toString?.()===uri);
+    if(!documentationView||!available(document)||!Number.isSafeInteger(line)||!Number.isSafeInteger(character)||line<0||character<0)return false;
+    clearTimeout(followTimer);
+    await followAt(document,new vscode.Position(line,character));
+    return true;
   }
 
   async function openDocumentationToolWindow() {
@@ -135,7 +146,8 @@ function registerCodeInformation(vscode,{java,readJava}) {
       if((vscode.window.activeTextEditor&&vscode.window.activeTextEditor!==editor)||
           !editor?.selection?.active?.isEqual(position))return null;
       tabs.remember(documentationPage(editor.document,position,report));
-      await vscode.commands.executeCommand(DOCUMENTATION_VIEW+'.focus');
+      // The focus stays in the editor, as in IntelliJ IDEA.
+      await vscode.commands.executeCommand(DOCUMENTATION_VIEW+'.focus',{preserveFocus:true});
       return report;
     }catch(error){if(!closed)void vscode.window.showInformationMessage('Rocketbrain: '+error.message);return null;}
   }
@@ -156,12 +168,18 @@ function registerCodeInformation(vscode,{java,readJava}) {
     return value;
   }
   for(const [name,id] of Object.entries(DOCUMENTATION_COMMANDS))
-    subscriptions.push(vscode.commands.registerCommand(id,name==='follow'?follow:(...args)=>tabs[name](...args)));
+    subscriptions.push(vscode.commands.registerCommand(id,name==='follow'?follow:name==='hover'?hover:(...args)=>tabs[name](...args)));
+  if(vscode.workspace.onDidChangeConfiguration)subscriptions.push(vscode.workspace.onDidChangeConfiguration(event=>{
+    if(event.affectsConfiguration('rocketbrain.java.documentationFontSize'))renderDocumentationView();}));
   if(vscode.window.onDidChangeTextEditorSelection)subscriptions.push(vscode.window.onDidChangeTextEditorSelection(followCaret));
   // IntelliJ IDEA had Auto-Update from Source checked.
-  tabs.setFollows(vscode.workspace.getConfiguration?.('rocketbrain.java')?.get?.('documentationAutoUpdate',true)!==false);
+  tabs.setFollows(setting('documentationAutoUpdate',true)!==false);
 
   const commands=Object.entries(COMMANDS).map(([kind,id])=>vscode.commands.registerCommand(id,async ()=>{
+    // An open Documentation tool window, or Show Documentation Popup First turned off, comes before the popup.
+    const step=kind==='documentation'?tabs.keyStep(setting('documentationPopupFirst',true)!==false,documentationView?.visible===true):'popup';
+    if(step==='focus'){await vscode.commands.executeCommand(DOCUMENTATION_VIEW+'.focus');return;}
+    if(step==='page')return openDocumentationToolWindow();
     const editor=vscode.window.activeTextEditor;
     const position=editor?.selection.active;
     try {

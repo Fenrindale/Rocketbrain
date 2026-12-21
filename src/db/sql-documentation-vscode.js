@@ -2,7 +2,7 @@
 
 const { randomBytes } = require('node:crypto');
 const { createDatabaseExplorerActions } = require('./database-explorer-actions-vscode');
-const { createDocumentationTabs, TAB_STYLE, TAB_SCRIPT } = require('../documentation-tabs');
+const { createDocumentationTabs, TAB_STYLE, TAB_SCRIPT, sizeStyle } = require('../documentation-tabs');
 
 const VIEW_ID = 'rocketbrain.db.documentation';
 const COMMANDS = Object.freeze({
@@ -22,6 +22,8 @@ const COMMANDS = Object.freeze({
   explorer: 'rocketbrain.sql.documentationFromExplorer',
   grid: 'rocketbrain.sql.documentationFromGrid',
   page: 'rocketbrain.sql.documentationPage',
+  key: 'rocketbrain.sql.documentationKey',
+  hover: 'rocketbrain.sql.documentationHover',
 });
 
 // The cells a data grid's value popup showed: one value, or a table in its regular and transposed forms
@@ -46,15 +48,17 @@ const escapeHtml = value => String(value).replace(/[&<>"']/gu, character =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]);
 
 function registerSqlDocumentation(vscode, sqlAnalysis, { database, dbConnections, schemaCatalog } = {}) {
-  let view, viewMessages, closed = false, generation = 0, asked = 0, waiting;
+  let view, viewMessages, closed = false, generation = 0, asked = 0, waiting, rowWaiting;
   const disposables = [];
   const tabs = createDocumentationTabs(vscode, { keys: 'rocketbrain.sql.documentation', render: () => render(), hasView: () => Boolean(view) });
   const currentPage = tabs.page, remember = tabs.remember;
 
-  function capture(editor = vscode.window.activeTextEditor) {
+  const setting = (name, usual) => vscode.workspace.getConfiguration('rocketbrain.database').get(name, usual) ?? usual;
+
+  // The page of the name at the caret, or at a place under the mouse.
+  function capture(editor = vscode.window.activeTextEditor, position = editor?.selection?.active) {
     const document = editor?.document;
     if (closed || !vscode.workspace.isTrusted || !document || document.isClosed || document.languageId !== 'sql') return;
-    const position = editor.selection?.active;
     if (!position) return;
     const text = sqlAnalysis.documentationAt(document, position);
     if (!text) return;
@@ -73,7 +77,7 @@ function registerSqlDocumentation(vscode, sqlAnalysis, { database, dbConnections
     const page = currentPage();
     const nonce = randomBytes(16).toString('base64');
     view.webview.options = { enableScripts: true, enableCommandUris: false, localResourceRoots: [] };
-    view.webview.html = `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'nonce-${nonce}'; script-src 'nonce-${nonce}'"><style nonce="${nonce}">body{margin:0;background:var(--vscode-editor-background);color:var(--vscode-editor-foreground);font-family:var(--vscode-font-family);font-size:var(--vscode-font-size)}${TAB_STYLE}main{padding:14px}pre{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.5;font-family:var(--vscode-editor-font-family);font-size:var(--vscode-editor-font-size)}.muted{color:var(--vscode-descriptionForeground)}a{color:var(--vscode-textLink-foreground);text-decoration:none}table{border-collapse:collapse;font-family:var(--vscode-editor-font-family);font-size:var(--vscode-editor-font-size);background:var(--vscode-textCodeBlock-background)}th,td{padding:3px 14px;text-align:left;white-space:nowrap}th{font-weight:600}.grid-value{padding:8px 14px;background:var(--vscode-textCodeBlock-background)}</style></head><body>${tabs.header()}<main>${page ? `${page.view ? gridViewHtml(page.view) : `<pre>${escapeHtml(page.text)}</pre>`}` : '<p class="muted">Place the caret on a SQL symbol and press Ctrl+Q twice.</p>'}</main><script nonce="${nonce}">const vscode=acquireVsCodeApi();document.addEventListener('click',event=>{const link=event.target.closest('[data-grid-mode]');if(!link)return;event.preventDefault();for(const form of document.querySelectorAll('[data-grid-form]'))form.hidden=!form.hidden;link.textContent=document.querySelector('[data-grid-form="transposed"]').hidden?'Transposed mode':'Regular mode';});${TAB_SCRIPT}document.addEventListener('keydown',event=>{if(event.key==='F4'){event.preventDefault();vscode.postMessage({action:'source'});}});</script></body></html>`;
+    view.webview.html = `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'nonce-${nonce}'; script-src 'nonce-${nonce}'"><style nonce="${nonce}">body{margin:0;background:var(--vscode-editor-background);color:var(--vscode-editor-foreground);font-family:var(--vscode-font-family);font-size:var(--vscode-font-size)}${TAB_STYLE}main{padding:14px}pre{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.5;font-family:var(--vscode-editor-font-family);font-size:var(--vscode-editor-font-size)}.muted{color:var(--vscode-descriptionForeground)}a{color:var(--vscode-textLink-foreground);text-decoration:none}table{border-collapse:collapse;font-family:var(--vscode-editor-font-family);font-size:var(--vscode-editor-font-size);background:var(--vscode-textCodeBlock-background)}th,td{padding:3px 14px;text-align:left;white-space:nowrap}th{font-weight:600}.grid-value{padding:8px 14px;background:var(--vscode-textCodeBlock-background)}${sizeStyle(setting('documentationFontSize', 13))}</style></head><body>${tabs.header()}<main>${page ? `${page.view ? gridViewHtml(page.view) : `<pre>${escapeHtml(page.text)}</pre>`}` : '<p class="muted">Place the caret on a SQL symbol and press Ctrl+Q twice.</p>'}</main><script nonce="${nonce}">const vscode=acquireVsCodeApi();document.addEventListener('click',event=>{const link=event.target.closest('[data-grid-mode]');if(!link)return;event.preventDefault();for(const form of document.querySelectorAll('[data-grid-form]'))form.hidden=!form.hidden;link.textContent=document.querySelector('[data-grid-form="transposed"]').hidden?'Transposed mode':'Regular mode';});${TAB_SCRIPT}document.addEventListener('keydown',event=>{if(event.key==='F4'){event.preventDefault();vscode.postMessage({action:'source'});}});</script></body></html>`;
   }
 
   function gridViewHtml(view) {
@@ -87,7 +91,8 @@ function registerSqlDocumentation(vscode, sqlAnalysis, { database, dbConnections
   async function openPage(page) {
     if (closed || !vscode.workspace.isTrusted || !page) return false;
     remember(page);
-    await vscode.commands.executeCommand(VIEW_ID + '.focus');
+    // The focus stays where Ctrl+Q was pressed, as in DataGrip.
+    await vscode.commands.executeCommand(VIEW_ID + '.focus', { preserveFocus: true });
     return true;
   }
 
@@ -120,17 +125,23 @@ function registerSqlDocumentation(vscode, sqlAnalysis, { database, dbConnections
 
   // SQLite consoles and files have no analysis here. Their page comes from the reader of their Quick Documentation popup
   // (docs/desktop-04430-editor-documentation.md), under the key the popup opens it with.
-  async function sourcePage(editor = vscode.window.activeTextEditor) {
-    const document = editor?.document, position = editor?.selection?.active, request = ++asked;
+  const madePage = found => ({ id: ++generation, key: `made:${found.title}`, label: String(found.title ?? '').slice(0, 80), text: sourceDocumentationText(found).slice(0, 24000) });
+  async function sourcePage(editor = vscode.window.activeTextEditor, place) {
+    const document = editor?.document, position = place ?? editor?.selection?.active, request = ++asked;
     if (closed || !vscode.workspace.isTrusted || !document || document.isClosed || document.languageId !== 'sql' || !position) return;
     const version = document.version;
     let found;
     try { found = await vscode.commands.executeCommand('rocketbrain.db.editorDocumentation', document.uri.toString(), document.offsetAt(position)); }
     catch { return; }
-    const active = vscode.window.activeTextEditor === editor ? editor.selection?.active : undefined;
+    const active = place ?? (vscode.window.activeTextEditor === editor ? editor.selection?.active : undefined);
     if (!found || request !== asked || closed || document.isClosed || document.version !== version ||
         active?.line !== position.line || active?.character !== position.character) return;
-    return { id: ++generation, key: `made:${found.title}`, label: String(found.title ?? '').slice(0, 80), text: sourceDocumentationText(found).slice(0, 24000) };
+    return madePage(found);
+  }
+  // The page of the row chosen in Database Explorer, for the rows that have a Quick Documentation popup.
+  async function rowPage() {
+    const request = ++asked, found = await Promise.resolve(vscode.commands.executeCommand('rocketbrain.db.sourceDocumentation')).catch(() => undefined);
+    return found && request === asked && !closed ? madePage(found) : undefined;
   }
   // The page of the caret: at once where the analysis knows the name, after a short rest where its source is asked.
   function followEditor(editor = vscode.window.activeTextEditor) {
@@ -141,6 +152,38 @@ function registerSqlDocumentation(vscode, sqlAnalysis, { database, dbConnections
       void sourcePage(editor).then(found => { if (found && view && tabs.following()) remember(found); });
     }, FOLLOW_DELAY);
     waiting.unref?.();
+  }
+
+  // The chosen row of Database Explorer has its page in the tab that follows the source while the tree has the focus.
+  function followRow() {
+    clearTimeout(rowWaiting);
+    if (!view || !tabs.following()) return;
+    rowWaiting = setTimeout(async () => {
+      if (await Promise.resolve(vscode.commands.executeCommand('rocketbrain.desktop.databaseTreeFocused')).catch(() => false) !== true) return;
+      const page = await rowPage();
+      if (page && view && tabs.following()) remember(page);
+    }, FOLLOW_DELAY);
+    rowWaiting.unref?.();
+  }
+  // Show on Mouse Move: the workbench tells the place under the mouse while the window follows the source.
+  async function hover(uri, line, character) {
+    const editor = vscode.window.visibleTextEditors?.find(item => item.document?.uri?.toString() === uri);
+    if (!editor || !view || !tabs.following() || !Number.isSafeInteger(line) || !Number.isSafeInteger(character) || line < 0 || character < 0) return false;
+    clearTimeout(waiting);
+    const position = new vscode.Position(line, character), page = capture(editor, position) ?? await sourcePage(editor, position);
+    if (page && view && tabs.following()) remember(page);
+    return true;
+  }
+  // Ctrl+Q in the editor or in Database Explorer before its popup: true when the window answered it.
+  async function key({ tree } = {}) {
+    if (closed || !vscode.workspace.isTrusted) return false;
+    const step = tabs.keyStep(setting('documentationPopupFirst', true) !== false, view?.visible === true);
+    if (step === 'popup') return false;
+    // In the tree the focus stays, also while the window follows the rows. A row without a page keeps its own answer.
+    if (tree) { const page = await rowPage(); return page ? openPage(page) : false; }
+    if (step === 'page') return open();
+    await vscode.commands.executeCommand(VIEW_ID + '.focus');
+    return true;
   }
 
   // A page the window made, such as Quick Documentation of a data source (docs/desktop-04380-data-source-documentation.md).
@@ -178,7 +221,7 @@ function registerSqlDocumentation(vscode, sqlAnalysis, { database, dbConnections
     if (closed || !vscode.workspace.isTrusted) return false;
     const page = capture() ?? await sourcePage();
     if (page) return openPage(page);
-    await vscode.commands.executeCommand(VIEW_ID + '.focus');
+    await vscode.commands.executeCommand(VIEW_ID + '.focus', { preserveFocus: true });
     return true;
   }
   async function follow() {
@@ -227,7 +270,7 @@ function registerSqlDocumentation(vscode, sqlAnalysis, { database, dbConnections
   }));
   for (const [name, command] of Object.entries(COMMANDS)) {
     const handler = { open, back: tabs.back, forward: tabs.forward, pin: tabs.keep, follow, source, closeAll: tabs.closeAll, closeTab: tabs.closeTab,
-      closeOthers: tabs.closeOthers, nextTab: tabs.nextTab, previousTab: tabs.previousTab, tabList: tabs.tabList, showTab: tabs.showTab, explorer: openExplorer, grid: openGrid, page: openMadePage }[name];
+      closeOthers: tabs.closeOthers, nextTab: tabs.nextTab, previousTab: tabs.previousTab, tabList: tabs.tabList, showTab: tabs.showTab, explorer: openExplorer, grid: openGrid, page: openMadePage, key, hover }[name];
     disposables.push(vscode.commands.registerCommand(command, async (...args) => {
       try { return await handler(...args); }
       catch (error) { await vscode.window.showErrorMessage?.('Documentation: ' + (error.message || String(error))); return false; }
@@ -237,12 +280,17 @@ function registerSqlDocumentation(vscode, sqlAnalysis, { database, dbConnections
     vscode.window.onDidChangeTextEditorSelection(event => {
       if (view && tabs.following() && event.textEditor === vscode.window.activeTextEditor) followEditor(event.textEditor);
     }));
-  tabs.setFollows(vscode.workspace.getConfiguration('rocketbrain.database').get('documentationAutoUpdate', true) !== false);
+  const rows = database?.onDidChangeDatabaseTreeSelection?.(followRow);
+  if (rows) disposables.push(rows);
+  if (vscode.workspace.onDidChangeConfiguration) disposables.push(vscode.workspace.onDidChangeConfiguration(event => {
+    if (event.affectsConfiguration('rocketbrain.database.documentationFontSize')) render();
+  }));
+  tabs.setFollows(setting('documentationAutoUpdate', true) !== false);
   return { open, openExplorer, openGrid, back: tabs.back, forward: tabs.forward, pin: tabs.keep, follow, source, closeAll: tabs.closeAll,
     closeTab: tabs.closeTab, closeOthers: tabs.closeOthers, nextTab: tabs.nextTab, previousTab: tabs.previousTab, openTabMenu: tabs.openTabMenu,
     selectCurrent: tabs.selectCurrent, selectPin: tabs.selectPin, closePin: tabs.closePin,
     snapshot: () => ({ ...tabs.snapshot(), followCaret: tabs.follows(), hasView: Boolean(view), hasPage: Boolean(currentPage()) }),
-    dispose() { closed = true; clearTimeout(waiting); viewMessages?.dispose(); for (const item of disposables) item.dispose(); } };
+    dispose() { closed = true; clearTimeout(waiting); clearTimeout(rowWaiting); viewMessages?.dispose(); for (const item of disposables) item.dispose(); } };
 }
 
 module.exports = { registerSqlDocumentation, sourceDocumentationText, FOLLOW_DELAY, VIEW_ID, COMMANDS };

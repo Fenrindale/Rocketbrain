@@ -7,6 +7,7 @@ const { createResultExport } = require('./db/result-export');
 const { createResultExtract, extractors: dataExtractors, resultColumns } = require('./db/result-extract');
 const { readsRows } = require('./db/sql-lexis');
 const { quoteName } = require('./db/grid-statements');
+const { documentationSize } = require('./documentation-tabs');
 const { createResultLayouts, resultTableKey } = require('./db/result-layouts');
 const { createResultFilters, filterName } = require('./db/result-filters');
 const { createResultSorts, sortPresetName } = require('./db/result-sorts');
@@ -126,6 +127,7 @@ class ResultsView {
         event.affectsConfiguration?.('rocketbrain.editor.consoleSoftWraps')) this.sendDatabaseOutput();
       if (event.affectsConfiguration?.('rocketbrain.database.showResultsIn')) this.onResultsLocationChanged();
       if (event.affectsConfiguration?.('rocketbrain.database.dataEditor')) this.send();
+      if (['database.documentationPopupFirst', 'database.documentationFontSize', 'editor.documentationOnHover'].some(name => event.affectsConfiguration?.('rocketbrain.' + name))) this.sendDocumentationOptions();
       if (event.affectsConfiguration?.('rocketbrain.database.resultToolWindowViewMode')) {
         void this.onWindowModeChanged();
       }
@@ -156,6 +158,19 @@ class ResultsView {
     return this.vscode.workspace?.getConfiguration?.('rocketbrain.database')
       ?.get?.('resultToolWindowViewMode', 'dock-pinned') === 'window';
   }
+  // The choices of the Documentation tool window, for the popup of the grid's values (docs/desktop-04530-documentation-options.md).
+  documentationOptions() {
+    const config = this.vscode.workspace?.getConfiguration?.('rocketbrain.database');
+    return { popupFirst: config?.get?.('documentationPopupFirst', true) !== false,
+      onHover: this.vscode.workspace?.getConfiguration?.('rocketbrain.editor')?.get?.('documentationOnHover', true) !== false,
+      fontSize: documentationSize(config?.get?.('documentationFontSize', 13)) };
+  }
+  // An open popup keeps its cells: the pages hear only the choices.
+  sendDocumentationOptions() {
+    const message = { type: 'documentationOptions', documentation: this.documentationOptions() };
+    const views = new Set([this.view, this.panelView, this.windowView, ...this.inlineViews.values(), ...[...this.tablePanels.values(), ...this.queryPanels.values()].map(entry => entry.panel)]);
+    for (const view of views) view?.webview?.postMessage?.(message);
+  }
   dataEditorPreferences() {
     const config = this.vscode.workspace?.getConfiguration?.('rocketbrain.database');
     const requestedHistory = config?.get?.('dataEditor.filterHistorySize', 10);
@@ -165,6 +180,7 @@ class ResultsView {
     const requestedFontSize = config?.get?.('dataEditor.fontSize', 13);
     const requestedLineHeight = config?.get?.('dataEditor.lineHeight', 1.2);
     return {
+      documentation: this.documentationOptions(),
       // Appearance & Behavior > Data Editor and Viewer: the grid font, shaded rows and how true and false are shown.
       customFont: config?.get?.('dataEditor.customFont', false) === true,
       fontFamily: typeof requestedFamily === 'string' ? requestedFamily.trim().slice(0, 200) : '',
@@ -873,6 +889,9 @@ class ResultsView {
           .update('dataEditor.showQuickActionsPopupToolbar', false, true);
       } else if (msg.type === 'returnToRelatedSource') {
         await this.relatedReturn?.(record.id);
+      } else if (msg.type === 'documentationOption') {
+        const names = { popupFirst: 'PopupFirst', onHover: 'MouseMove', fontSize: 'FontSize' };
+        if (Object.hasOwn(names, msg.name)) await v.commands.executeCommand('rocketbrain.sql.documentation' + names[msg.name]);
       } else if (msg.type === 'documentResultCell') {
         if (!liveSurface() || !v.workspace.isTrusted || activeRecord() !== record) {
           throw Error('Select a current result cell in the active grid.');

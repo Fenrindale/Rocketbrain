@@ -10868,22 +10868,23 @@ body > iframe.rb-print-frame { position: fixed; left: 0; top: 0; width: 1px; hei
 	position: fixed; z-index: 990; box-sizing: border-box; width: max-content; min-width: 300px; max-width: min(900px, calc(100vw - 16px));
 	padding: 12px 18px 30px 16px; border: 1px solid var(--vscode-editorHoverWidget-border, var(--rb-border)); border-radius: 6px;
 	background: var(--vscode-editorHoverWidget-background); color: var(--vscode-editorHoverWidget-foreground);
-	box-shadow: 0 8px 28px rgba(0, 0, 0, .38); font-size: 13px; line-height: 21px; -webkit-app-region: no-drag;
+	box-shadow: 0 8px 28px rgba(0, 0, 0, .38); font-size: var(--rb-documentation-font-size, 13px); line-height: 1.6154; -webkit-app-region: no-drag;
 }
-.monaco-workbench.rb-workbench .rb-source-doc-gap { height: 21px; }
+.monaco-workbench.rb-workbench .rb-source-doc:focus { outline: none; }
+.monaco-workbench.rb-workbench .rb-source-doc-gap { height: 1.6154em; }
 /* A table: its definition, Show table preview, and the first rows; the window grows to 500 pixels and then scrolls. */
 .monaco-workbench.rb-workbench .rb-source-doc { max-height: 500px; display: flex; flex-direction: column; }
 .monaco-workbench.rb-workbench .rb-source-doc-body { min-height: 0; overflow: auto; }
 .monaco-workbench.rb-workbench .rb-source-doc-code {
 	margin: 0; padding: 10px 14px; border-radius: 6px; background: var(--vscode-textCodeBlock-background, rgba(0, 0, 0, .25));
-	font-family: var(--monaco-monospace-font); font-size: 13px; line-height: 20px; white-space: pre;
+	font-family: var(--monaco-monospace-font); font-size: 1em; line-height: 1.5385; white-space: pre;
 }
 .monaco-workbench.rb-workbench .rb-source-doc-link {
 	margin: 6px 0 0; padding: 0; border: 0; background: transparent; color: var(--vscode-textLink-foreground); font: inherit; cursor: pointer;
 }
 .monaco-workbench.rb-workbench .rb-source-doc-line .rb-source-doc-link { margin: 0 0 0 10px; }
 .monaco-workbench.rb-workbench .rb-source-doc-link:hover { text-decoration: underline; }
-.monaco-workbench.rb-workbench .rb-source-doc-table { margin-top: 12px; border-collapse: collapse; font-family: var(--monaco-monospace-font); font-size: 12px; }
+.monaco-workbench.rb-workbench .rb-source-doc-table { margin-top: 12px; border-collapse: collapse; font-family: var(--monaco-monospace-font); font-size: .9231em; }
 .monaco-workbench.rb-workbench .rb-source-doc-cell { padding: 3px 14px 3px 14px; text-align: left; white-space: nowrap; border-bottom: 1px solid var(--vscode-editorHoverWidget-border, var(--rb-border)); }
 .monaco-workbench.rb-workbench .rb-source-doc-head .rb-source-doc-cell { font-weight: 600; }
 .monaco-workbench.rb-workbench .rb-source-doc-null { opacity: .6; }
@@ -10896,3 +10897,17 @@ body > iframe.rb-print-frame { position: fixed; left: 0; top: 0; width: 1px; hei
 	background: transparent; color: inherit; cursor: pointer;
 }
 .monaco-workbench.rb-workbench .rb-source-doc-more:hover { background: var(--vscode-toolbar-hoverBackground); }
+/* Adjust Font Size… of the documentation, and the documentation part of the editor's popup in that size
+   (docs/desktop-04530-documentation-options.md). Code OSS writes its own size on the code of the popup. */
+.monaco-workbench.rb-workbench .monaco-editor .monaco-hover .markdown-hover { font-size: var(--rb-documentation-font-size, 13px); }
+.monaco-workbench.rb-workbench .monaco-editor .monaco-hover .markdown-hover .code { font-size: var(--rb-documentation-font-size, 13px) !important; line-height: 1.5385 !important; }
+.monaco-workbench.rb-workbench .rb-doc-size {
+	position: fixed; z-index: 1100; box-sizing: border-box; display: flex; align-items: center; justify-content: space-between; width: 280px; height: 33px; padding: 0 12px;
+	border: 1px solid var(--vscode-editorHoverWidget-border, var(--rb-border)); border-radius: 6px; background: var(--vscode-editorHoverWidget-background);
+	color: var(--vscode-editorHoverWidget-foreground); box-shadow: 0 8px 28px rgba(0, 0, 0, .38); font-size: 13px; -webkit-app-region: no-drag;
+}
+.monaco-workbench.rb-workbench .rb-doc-size-slider { position: relative; width: 184px; height: 25px; border-radius: 4px; outline: none; cursor: pointer; }
+.monaco-workbench.rb-workbench .rb-doc-size-track { position: absolute; left: 10px; right: 10px; top: 11px; height: 3px; border-radius: 2px; background: var(--vscode-scrollbarSlider-background, rgba(128, 128, 128, .5)); }
+.monaco-workbench.rb-workbench .rb-doc-size-tick { position: absolute; top: 7px; width: 1px; height: 5px; background: var(--vscode-descriptionForeground); }
+.monaco-workbench.rb-workbench .rb-doc-size-thumb { position: absolute; top: -5px; width: 13px; height: 13px; margin-left: -6px; border-radius: 50%; background: var(--vscode-button-background, var(--vscode-focusBorder)); }
+.monaco-workbench.rb-workbench .rb-doc-size-slider:focus .rb-doc-size-thumb { box-shadow: 0 0 0 2px var(--vscode-focusBorder); }

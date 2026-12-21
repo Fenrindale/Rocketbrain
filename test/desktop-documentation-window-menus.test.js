@@ -29,14 +29,27 @@ test('DataGrip\'s Documentation tool window has the recorded header, Options and
   const options = () => title.children.find(child => child.className.includes('rb-tool-header-options')).click();
   const header = () => title.listeners.get('contextmenu')({ target: title, clientX: 120, clientY: 60, preventDefault() {}, stopImmediatePropagation() {} });
   const shared = ['View Mode (disabled)', 'Move to', 'Resize', '-', 'Remove from Sidebar (disabled)'];
-  const checks = ['Show Documentation Popup First (disabled)', 'Show on Mouse Move (disabled)'];
+  const checks = ['Show Documentation Popup First ✓', 'Show on Mouse Move ✓'];
+  for (const key of ['PopupFirst', 'MouseMove']) workbench.updateContext('rocketbrain.sql.documentation' + key, true);
   // One kept tab, "crate" (DataGrip 2026.3, console_17).
   workbench.updateContext('rocketbrain.sql.documentationHasTabs', true);
   options();
-  assert.deepEqual(rows(), [...checks, 'Auto-Update from Source', 'Adjust Font Size… (disabled)', '-', 'Close All', ...shared, '-', 'Help (disabled)']);
+  assert.deepEqual(rows(), [...checks, 'Auto-Update from Source', 'Adjust Font Size…', '-', 'Close All', ...shared, '-', 'Help (disabled)']);
+  // A press on a check mark keeps the menu open and turns the mark at once; the other rows close it.
   find('Auto-Update from Source').click();
   await flush();
   assert.deepEqual(lastCommand(), ['command', 'rocketbrain.sql.documentationFollowCaret']);
+  assert.equal(find('Auto-Update from Source').attributes.get('aria-checked'), 'true');
+  for (const [title, name] of [['Show Documentation Popup First', 'PopupFirst'], ['Show on Mouse Move', 'MouseMove']]) {
+    find(title).click();
+    await flush();
+    assert.deepEqual(lastCommand(), ['command', 'rocketbrain.sql.documentation' + name]);
+    assert.equal(find(title).attributes.get('aria-checked'), 'false');
+  }
+  find('Adjust Font Size…').click();
+  await flush();
+  assert.deepEqual(lastCommand(), ['command', 'rocketbrain.sql.documentationFontSize']);
+  assert.equal(menu(), undefined);
   workbench.updateContext('rocketbrain.sql.documentationFollowsCaret', true);
   header();
   assert.deepEqual(rows(), [...checks, 'Auto-Update from Source ✓', '-', 'Close All', ...shared, '-', 'Hide', '-', 'Help (disabled)']);
@@ -63,7 +76,7 @@ test('DataGrip\'s Documentation tool window has the recorded header, Options and
     ...shared, '-', 'Hide', '-', 'Help (disabled)']);
   await escape();
   options();
-  assert.deepEqual(rows(), [...checks, 'Auto-Update from Source ✓', 'Adjust Font Size… (disabled)', '-', 'Close All', 'Group Tabs (disabled)',
+  assert.deepEqual(rows(), [...checks, 'Auto-Update from Source ✓', 'Adjust Font Size…', '-', 'Close All', 'Group Tabs (disabled)',
     ...shared, '-', 'Help (disabled)']);
   find('Close All').click();
   await flush();
@@ -101,11 +114,11 @@ test('IntelliJ IDEA\'s Documentation tool window has the same tab menu, run by t
     : row(item).textContent + (row(item).disabled ? ' (disabled)' : '') + (row(item).attributes.get('aria-checked') === 'true' ? ' ✓' : ''));
   const lastCommand = () => workbench.events.filter(event => event[0] === 'command').at(-1);
   // "first" kept and "* second" chosen (IntelliJ IDEA 2026.3, Dates.java).
-  for (const key of ['HasTabs', 'ManyTabs', 'CanKeep', 'FollowsCaret']) workbench.updateContext('rocketbrain.java.documentation' + key, true);
+  for (const key of ['HasTabs', 'ManyTabs', 'CanKeep', 'FollowsCaret', 'MouseMove']) workbench.updateContext('rocketbrain.java.documentation' + key, true);
   assert.equal(await workbench.commands.executeCommand('rocketbrain.desktop.toolWindowOptions', { x: 30, y: 10, tab: true }), true);
   const shared = ['View Mode (disabled)', 'Move to', 'Resize', '-', 'Remove from Sidebar (disabled)'];
   assert.deepEqual(rows(), ['Keep This Documentation', '-', 'Close Tab', 'Close All Tabs', 'Close Other Tabs', '-', 'Select Next Tab',
-    'Select Previous Tab', 'Show List of Tabs', '-', 'Show Documentation Popup First (disabled)', 'Show on Mouse Move (disabled)',
+    'Select Previous Tab', 'Show List of Tabs', '-', 'Show Documentation Popup First', 'Show on Mouse Move ✓',
     'Auto-Update from Source ✓', '-', 'Close All', 'Group Tabs (disabled)', ...shared, '-', 'Hide', '-', 'Help (disabled)']);
   menu().children.map(row).find(item => item.textContent === 'Close All Tabs').click();
   await flush();
@@ -138,12 +151,34 @@ test('a layout saved before 0.449.0 with Documentation at the bottom moves it to
   await flush(); await flush();
   assert.equal(workbench.kinds.get(db), 2, 'DataGrip Documentation is on the right');
   assert.equal(workbench.kinds.get(java), 2);
-  assert.equal(profileStorage.get('rocketbrain.workbench.documentationRight.database'), '1');
+  assert.equal(profileStorage.get('rocketbrain.workbench.documentationRight.database'), '2');
+  assert.equal(JSON.parse(profileStorage.get('rocketbrain.workbench.layoutState.database')).locations[db], 2, 'the next start reads the moved layout');
   // The user moves it to the bottom afterwards: the next start keeps it there.
   profileStorage.set('rocketbrain.workbench.layoutState.database', JSON.stringify(custom));
   const again = createWorkbench('datagrip', false, 1, [], { profileStorage });
   await flush(); await flush();
   assert.equal(again.kinds.get(db), 1);
+});
+
+test('a layout saved with the Java Documentation page at the bottom leaves the page in its tool window', async () => {
+  const java = 'workbench.view.extension.rocketbrain-java-documentation', view = 'rocketbrain.java.documentation';
+  const custom = {
+    locations: { [java]: 1 }, viewLocations: { [view]: 1 }, visible: { sidebar: 'workbench.view.extension.rocketbrain' },
+    parts: { sidebar: true, auxiliary: false, panel: false }, structureVisible: false, panelPosition: 2, sideBarPosition: 0,
+  };
+  // 1 is the mark of 0.449.0 to 0.452.0, which could leave the old layout behind.
+  const profileStorage = new Map([['rocketbrain.workbench.layout.java', 'custom'], ['rocketbrain.workbench.layoutState.java', JSON.stringify(custom)], ['rocketbrain.workbench.documentationRight.java', '1']]);
+  const workbench = createWorkbench('intellij', false, 1, [], { profileStorage });
+  await flush(); await flush();
+  assert.equal(workbench.kinds.get(java), 2);
+  assert.equal(workbench.viewContainers.get(view), java);
+  assert.equal(workbench.moveCalls.some(call => call[0] === 'view' && call[1] === view), false, 'the page is not moved alone');
+  // 0.451.0 and 0.452.0 had put it into a tool window of its own; it comes back.
+  const kinds = new Map([[view, 1]]), viewContainers = new Map([[view, 'workbench.views.service.panel.made']]);
+  const again = createWorkbench('intellij', false, 1, [], { profileStorage, startKinds: kinds, startViewContainers: viewContainers });
+  await flush(); await flush();
+  assert.equal(again.viewContainers.get(view), java);
+  assert.equal(again.kinds.get(view), 2);
 });
 
 test('the second Ctrl+Q knows the editor hover was on show, though the editor closes it as the key goes down', async () => {

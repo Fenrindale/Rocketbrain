@@ -10,7 +10,7 @@ const { createWorkbench } = require('./support/desktop-workbench-harness.js');
 const open = async ({ mode = 'datagrip', options = { page: 'editor-code-editing' } } = {}) => {
   const writes = [], values = new Map();
   const known = new Map([['editor.matchBrackets', 'always'], ['editor.occurrencesHighlight', 'singleFile'],
-    ['editor.hover.enabled', 'on'], ['editor.hover.delay', 500]]);
+    ['rocketbrain.editor.documentationOnHover', true], ['editor.hover.delay', 500]]);
   const configurationService = {
     keys: () => ({ default: [...known.keys()] }),
     inspect: key => ({ defaultValue: known.get(key), userValue: values.get(key) }),
@@ -79,8 +79,8 @@ test('the editor rows stage their changes and Apply writes them', async () => {
   const delay = control('Tooltip delay:'); delay.value = '800'; delay.listeners.get('input')();
   assert.deepEqual(writes, []);
   button('Apply').click(); await flush();
-  assert.deepEqual(writes.sort(), [['editor.hover.delay', 800, 2], ['editor.hover.enabled', 'off', 2],
-    ['editor.matchBrackets', 'never', 2], ['editor.occurrencesHighlight', 'off', 2]]);
+  assert.deepEqual(writes.sort(), [['editor.hover.delay', 800, 2], ['editor.matchBrackets', 'never', 2],
+    ['editor.occurrencesHighlight', 'off', 2], ['rocketbrain.editor.documentationOnHover', false, 2]]);
 });
 
 test('opening Settings at a Code Editing setting focuses its row', async () => {

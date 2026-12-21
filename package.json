@@ -3625,6 +3625,12 @@
           "scope": "language-overridable",
           "description": "Editor | General | Breadcrumbs: show breadcrumbs in editors of this language. Set it for a language, as in [java]."
         },
+        "rocketbrain.editor.documentationOnHover": {
+          "type": "boolean",
+          "default": true,
+          "scope": "application",
+          "description": "Editor | Code Editing | Quick Documentation: show the documentation of the name under the mouse."
+        },
         "rocketbrain.editor.breadcrumbsPlacement": {
           "type": "string",
           "enum": ["top", "bottom"],
@@ -3799,6 +3805,19 @@
           "default": true,
           "scope": "application",
           "description": "DataGrip Documentation tool window: follow the SQL editor caret when the window is open."
+        },
+        "rocketbrain.database.documentationPopupFirst": {
+          "type": "boolean",
+          "default": true,
+          "scope": "application",
+          "description": "DataGrip Quick Documentation: show the popup before the Documentation tool window."
+        },
+        "rocketbrain.database.documentationFontSize": {
+          "type": "number",
+          "enum": [10, 12, 13, 14, 16, 18, 24],
+          "default": 13,
+          "scope": "application",
+          "description": "DataGrip Quick Documentation: the font size of the popup and the Documentation tool window."
         },
         "rocketbrain.database.showResultsIn": {
           "type": "string",
@@ -4274,6 +4293,19 @@
           "default": true,
           "scope": "application",
           "description": "IntelliJ IDEA Documentation tool window: follow the Java or Kotlin editor caret while the window is on show."
+        },
+        "rocketbrain.java.documentationPopupFirst": {
+          "type": "boolean",
+          "default": true,
+          "scope": "application",
+          "description": "IntelliJ IDEA Quick Documentation: show the popup before the Documentation tool window."
+        },
+        "rocketbrain.java.documentationFontSize": {
+          "type": "number",
+          "enum": [10, 12, 13, 14, 16, 18, 24],
+          "default": 13,
+          "scope": "application",
+          "description": "IntelliJ IDEA Quick Documentation: the font size of the popup and the Documentation tool window."
         },
         "rocketbrain.java.enabled": {
           "type": "boolean",

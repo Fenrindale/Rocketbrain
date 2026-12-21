@@ -44,3 +44,11 @@ test('one\'s own migration maps stand under those that come with the app', async
   const plain = titles(spec, sub); nameMigrationRows(() => ['Shop to Store']); assert.ok(titles(spec, sub).includes('Shop to Store')); assert.equal(titles(spec, sub).length, plain.length + 1);
   assert.deepEqual(forwarded.at(-1).slice(1), ['rocketbrain.java.migratePackages', 'Shop to Store']); nameMigrationRows(() => []);
 });
+
+test('a row of the main menu asks for the editor in front, not for the keys of the focused editor', async () => {
+  const { createMainMenuSpec } = await load(), text = value => ({ ...condition(() => true), serialize: () => value }), made = createMainMenuSpec({ ...host, expr: { ...host.expr, deserialize: text } });
+  const when = made.items('run', 'database').find(item => item.command?.title === 'Execute to File').when.serialize();
+  assert.match(when, /rocketbrain\.activeEditor\.langId != sql \|\| rocketbrain\.sql\.statementAtCaret/u); assert.doesNotMatch(when, /editorLangId/u);
+  // The menu of the editor has the keys of its editor.
+  assert.match(made.items('editorContext', 'database').find(item => item.command?.title === 'Execute to File').when.serialize(), /statementAtCaret/u);
+});

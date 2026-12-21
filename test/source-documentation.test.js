@@ -56,7 +56,7 @@ test('the SQLite worker tells its SQLite version and the Node.js that runs it', 
   } finally { await connection.close(); fs.rmSync(folder, { recursive: true, force: true }); }
 });
 
-test('Ctrl+Q shows the documentation below the focused row with a More menu, and again opens the Documentation tool window', async () => {
+test('Ctrl+Q shows the documentation below the focused row with a More menu, again moves the focus into it, and there opens the Documentation tool window', async () => {
   const pages = [];
   const told = { title: 'second.sqlite', rows: [['Dialect', 'SQLite'], null, ['DBMS', 'SQLite (ver. 3.51.1)']], contents: ['1 schema', '23 tables'] };
   const workbench = createWorkbench('datagrip', false, 1, [], { externalCommands: {
@@ -80,15 +80,20 @@ test('Ctrl+Q shows the documentation below the focused row with a More menu, and
   const menu = workbench.root.children.find(child => child.className === 'rb-tool-window-context-menu');
   const rows = menu.children.filter(child => child.tag === 'button');
   assert.deepEqual(rows.map(item => [item.textContent, item.disabled]), [['Open in Documentation Tool Window', false],
-    ['Show Documentation Popup First', true], ['Show on Mouse Move', true], ['Adjust Font Size…', true], ['Back', true], ['Forward', true]]);
+    ['Show Documentation Popup First', false], ['Show on Mouse Move', false], ['Adjust Font Size…', false], ['Back', true], ['Forward', true]]);
+  assert.deepEqual(rows.slice(1, 3).map(item => item.attributes.get('aria-checked')), ['true', 'true']);
   rows[0].click(); await flush();
   assert.equal(popup(), undefined);
   assert.deepEqual(JSON.parse(JSON.stringify(pages)), [{ key: 'second.sqlite', label: 'second.sqlite', text: 'Dialect: SQLite\n\nDBMS: SQLite (ver. 3.51.1)\n\nContents:\n  1 schema\n  23 tables' }]);
-  // Ctrl+Q on the same row while the popup is up opens the tool window. The menu had the focus; the tree gets it back.
+  // Ctrl+Q on the same row while the popup is up moves the focus into it, and there it opens the tool window (0.453.0).
   document.activeElement = list;
   await workbench.commands.executeCommand('rocketbrain.desktop.sourceDocumentation'); await flush();
-  assert.ok(popup());
+  const shown = popup();
+  assert.ok(shown);
+  let focused = 0; shown.focus = () => { focused++; document.activeElement = shown; };
   await workbench.commands.executeCommand('rocketbrain.desktop.sourceDocumentation'); await flush();
+  assert.deepEqual([popup() === shown, focused, pages.length], [true, 1, 1]);
+  workbench.documentListeners.get('keydown')({ key: 'q', code: 'KeyQ', ctrlKey: true, preventDefault() {}, stopPropagation() {} }); await flush();
   assert.equal(popup(), undefined);
   assert.equal(pages.length, 2);
   workbench.dispose();
@@ -328,8 +333,10 @@ test('a schema shows its name after a plain label and when it was read, also in 
     [['rb-source-doc-line', 'Schema main'], ['rb-source-doc-gap', ''], ['rb-source-doc-line', 'Introspected at 12/21/2026, 2:40:49 AM']]);
   // The name is bold, the label is not.
   assert.deepEqual(body.children[0].children.map(child => [child.tag, text(child)]), [['span', 'Schema '], ['b', 'main']]);
-  // Ctrl+Q again opens the Documentation tool window with the same lines.
-  await workbench.commands.executeCommand('rocketbrain.desktop.sourceDocumentation'); await flush();
+  // The Documentation tool window gets the same lines.
+  document.activeElement = popup;
+  popup.children[1].click();
+  workbench.root.children.find(child => child.className === 'rb-tool-window-context-menu').children.find(child => child.tag === 'button').click(); await flush();
   assert.deepEqual(JSON.parse(JSON.stringify(pages)), [{ key: 'main', label: 'main', text: 'Schema main\n\nIntrospected at 12/21/2026, 2:40:49 AM' }]);
   workbench.dispose();
 });

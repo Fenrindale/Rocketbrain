@@ -71,7 +71,7 @@ import type { HomeRecentGroup } from './rocketbrainHomeRecentGroups.js';
 import { homeProjectIconMaxFileBytes, homeProjectIconMaxDataUrlLength, homeProjectIconMaxSaved,
 	homeProjectIconPngPattern, readHomeRecentIcons, checkHomeProjectIconSvg } from './rocketbrainHomeRecentIcons.js';
 import { readUsedToolWindows, structureFollowsCursorKey, servicesOptionPrefix, gitCommitOptionPrefix, structureSingleClickKey, toolWindowBarStateKeys, placeToolWindowButtons, updateToolWindowBarButtons, usedToolWindowsStorageKey, writeUsedToolWindows,
-	arrangeToolWindowMenu, arrangeToolWindowRows, moveSavedDocumentationRight, showSwitcher, switcherKeys, captureToolWindowLayouts, focusToolWindowMenu, keepClearOfRightToolWindowBar, setTitleInView, showRecordedMenu, sourceDocumentationParts, showSourceDocumentation, type SourceDocumentation, statusBarWidgetEntries, statusBarWidgetRows, projectOptionRows, projectToolWindowViewModes, readToolWindowLayouts, toolWindowMenuFor, toolWindowMenuItems, structureViewOptions } from './rocketbrainToolWindowLayouts.js';
+	arrangeToolWindowMenu, arrangeToolWindowRows, moveSavedDocumentationRight, showSwitcher, switcherKeys, captureToolWindowLayouts, focusToolWindowMenu, keepMenuInWindow, keepClearOfRightToolWindowBar, setTitleInView, showRecordedMenu, statusBarWidgetEntries, statusBarWidgetRows, projectOptionRows, projectToolWindowViewModes, readToolWindowLayouts, toolWindowMenuFor, toolWindowMenuItems, structureViewOptions } from './rocketbrainToolWindowLayouts.js';
 import type { RecordedMenuEntry, StructureSort, SwitcherRow, ToolWindowLayouts, ToolWindowMenuPlace, ToolWindowViewMode } from './rocketbrainToolWindowLayouts.js';
 import { openCloneRepositoryDialog } from './rocketbrainCloneRepository.js';
 import { filePathRows, reformatFileCommands, showFilePathPopup, showReformatFileDialog } from './rocketbrainFileActions.js';
@@ -115,6 +115,7 @@ import { connectLiveTemplates } from './rocketbrainLiveTemplates.js';
 import { connectMacros } from './rocketbrainMacros.js';
 import { connectStatusWidgets } from './rocketbrainStatusWidgets.js';
 import { connectMenuCommands } from './rocketbrainMenuCommands.js';
+import { connectDocumentation } from './rocketbrainDocumentation.js';
 import { connectInspectionWidget } from './rocketbrainInspectionWidget.js';
 import type { ActiveTool } from './rocketbrainMenuCommands.js';
 import { recentToolNames, showRecentFiles } from './rocketbrainRecentFiles.js';
@@ -2643,10 +2644,6 @@ class RocketbrainWorkbench {
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.toggleMaximizedPanel', () => this.toggleMaximizedPanel()));
 		// Numpad * in a tree (Fully Expand Tree Node, docs/desktop-04350-fully-expand-tree-node.md).
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.tree.expandFully', () => this.expandTreeRowFully()));
-		// Quick Documentation of a data source below its row (docs/desktop-04380-data-source-documentation.md).
-		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.sourceDocumentation', () => this.showSourceDocumentation()));
-		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.editorSourceDocumentation', () => this.showEditorSourceDocumentation()));
-		this.disposables.add({ dispose: () => this.sourceDocumentation?.close() });
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.toggleMaximizedSideBar',
 			() => this.toggleMaximizedSidePart(Parts.SIDEBAR_PART)));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.toggleMaximizedAuxiliaryBar',
@@ -3127,6 +3124,8 @@ class RocketbrainWorkbench {
 			list: shared.menu, closeFirstNotification: () => this.notificationFeedModel()?.notifications[0]?.close(),
 			zoomed: () => notifyMainMenuChanged([mainMenuId(MenuId.MenubarViewMenu)]) });
 		this.disposables.add(this.menuCommands);
+		// Quick Documentation and its options (rocketbrainDocumentation.ts).
+		this.disposables.add(connectDocumentation({ ...shared, tree: () => this.databaseTreeView()?.container as HTMLElement | undefined, editor: () => this.editors.activeTextEditorControl as ICodeEditor | undefined, key: name => this.context.getContextKeyValue(name) }));
 		this.inspectionWidget = connectInspectionWidget({ ...shared, editors: () => this.plainEditors(), active: () => { const all = this.plainEditors(); return all.find(editor => editor === (this.editors as { activeTextEditorControl?: unknown }).activeTextEditorControl) ?? all[0]; }, list: shared.menu,
 			problems: () => void this.toggleProblems().catch(error => this.notifications.error(error)) });
 		this.disposables.add(this.inspectionWidget);
@@ -11046,6 +11045,13 @@ class RocketbrainWorkbench {
 			const location = snapshot.viewLocations[id];
 			const descriptor = this.descriptors.getViewDescriptorById(id);
 			if (!descriptor || !validLocation(location)) continue;
+			// The only view of a tool window that moves as a whole stays in it. A layout saved before 0.449.0 pulled the Java
+			// Documentation out of its tool window, to the bottom (installed 0.452.0).
+			const own = this.descriptors.getDefaultContainerById(id);
+			if (own && !splitViewTops[id] && this.toolWindowTargets.get(own.id)?.kind === 'container') {
+				if (this.descriptors.getViewContainerByViewId(id)?.id !== own.id) this.descriptors.moveViewsToContainer([descriptor], own, undefined, 'rocketbrain-workbench-user');
+				continue;
+			}
 			const exactContainer = id === 'outline' && snapshot.outlineContainer
 				? this.descriptors.getViewContainerById(snapshot.outlineContainer) : undefined;
 			if (exactContainer && this.descriptors.getViewContainerLocation(exactContainer) === location) {
@@ -17732,51 +17738,6 @@ class RocketbrainWorkbench {
 	// The focused row of the focused tree opens, and so does every row below it whose own rows are already read. Rows that are
 	// read only now stay closed: DataGrip 2026.3 opened Server Objects with its folders closed and opened them on a second press,
 	// while IntelliJ IDEA 2026.3 opened a test folder and its package at once.
-	// Quick Documentation below the focused row; Ctrl+Q on it again opens the tool window (docs/desktop-04380-data-source-documentation.md).
-	private sourceDocumentation: { row: HTMLElement | string; close(): void; toolWindow(): void } | undefined;
-	private async showSourceDocumentation(): Promise<void> {
-		const active = this.root.ownerDocument.activeElement as HTMLElement | null;
-		// A menu row runs with the focus in its menu: the row is the focused one of Database Explorer (installed 0.438.0).
-		const list = active?.closest?.('.monaco-list') ?? this.databaseTreeView()?.container as HTMLElement | undefined;
-		const row = list?.querySelector<HTMLElement>('.monaco-list-row.focused') ?? undefined;
-		if (row && this.sourceDocumentation?.row === row && row.isConnected) { this.sourceDocumentation.toolWindow(); return; }
-		const found = await this.commands.executeCommand<SourceDocumentation | undefined>('rocketbrain.db.sourceDocumentation');
-		this.sourceDocumentation?.close();
-		// Other rows keep the Quick Documentation of MySQL (installed 0.438.0).
-		if (!found && this.context.getContextKeyValue('rocketbrain.mysqlConnected') === true && this.context.getContextKeyValue('rocketbrain.offlineMetadataActive') !== true) {
-			void this.commands.executeCommand('rocketbrain.sql.documentationFromExplorer').catch(error => this.notifications.error(error));
-			return;
-		}
-		if (!found || !row?.isConnected) return;
-		const box = row.getBoundingClientRect(), icon = row.querySelector<HTMLElement>('.custom-view-tree-node-item-icon')?.getBoundingClientRect();
-		this.presentSourceDocumentation(found, { left: icon?.left ?? box.left, top: box.top, bottom: box.bottom }, row);
-	}
-
-	// Ctrl+Q in a SQL console of a SQLite file (docs/desktop-04430-editor-documentation.md).
-	private async showEditorSourceDocumentation(): Promise<void> {
-		const control = this.editors.activeTextEditorControl as ICodeEditor | undefined, model = control?.getModel?.(), position = control?.getPosition?.();
-		const hover = () => void this.commands.executeCommand('editor.action.showHover').catch(error => this.notifications.error(error));
-		if (!control || !model || !position) return hover();
-		const uri = model.uri.toString(), offset = model.getOffsetAt(position), key = `${uri}#${offset}`;
-		if (this.sourceDocumentation?.row === key) return this.sourceDocumentation.toolWindow();
-		const found = await this.commands.executeCommand<SourceDocumentation | undefined>('rocketbrain.db.editorDocumentation', uri, offset).catch(() => undefined);
-		this.sourceDocumentation?.close();
-		if (!found) return hover();
-		const at = control.getModel() === model && control.getPosition()?.equals(position) ? control.getScrolledVisiblePosition(position) : null, box = control.getDomNode()?.getBoundingClientRect();
-		if (at && box) this.presentSourceDocumentation(found, { left: box.left + at.left, top: box.top + at.top, bottom: box.top + at.top + at.height }, key);
-	}
-
-	private presentSourceDocumentation(found: SourceDocumentation, anchor: { left: number; top: number; bottom: number }, row: HTMLElement | string): void {
-		const { more, table, open } = sourceDocumentationParts(found, text => { this.sourceDocumentation?.close(); void this.commands.executeCommand('rocketbrain.sql.documentationPage', { key: found.title, label: found.title, text }).catch(error => this.notifications.error(error)); },
-			count => this.commands.executeCommand<{ columns?: string[]; rows?: (string | null)[][]; count?: number } | undefined>('rocketbrain.db.sourceDocumentationPreview', { ...found.preview, count })
-				.catch(error => { this.notifications.error(error); return undefined; }));
-		// Closed any way, Ctrl+Q shows it again (installed 0.439.0).
-		const close = showSourceDocumentation(this.root, anchor, found, point => { this.closeToolWindowMenu?.(); this.closeToolWindowMenu = showRecordedMenu(this.root, point, 'More', more); },
-			table, () => { if (this.sourceDocumentation === shown) this.sourceDocumentation = undefined; });
-		const shown = { row, toolWindow: open, close };
-		this.sourceDocumentation = shown;
-	}
-
 	private async expandTreeRowFully(): Promise<void> {
 		type Row = { readonly collapsible: boolean; readonly element: unknown; readonly children: readonly Row[] };
 		type Tree = { getFocus(): readonly unknown[]; getNode(element: unknown): Row; expand(element: unknown): boolean | Promise<boolean> };
@@ -18583,6 +18544,7 @@ class RocketbrainWorkbench {
 				resize.setAttribute('aria-expanded', String(selected === 'resize'));
 			}
 			positionOpenProjectSubmenu();
+			for (const open of [submenu, viewModeSubmenu, resizeSubmenu]) if (open && !open.hidden) keepMenuInWindow(open, window.innerHeight);
 		};
 		const closeSubmenus = () => {
 			submenu.hidden = true;
@@ -18905,7 +18867,7 @@ class RocketbrainWorkbench {
 		}
 		if (id !== projectContainer || recorded) menu.append(hide);
 		// Speed Search opens the find box of the tool window's tree, so the tool window takes focus first. Problems has its own.
-		arrangeToolWindowMenu(menu, recorded, toolPart, command => { close(); void Promise.resolve(command === 'list.find' &&
+		arrangeToolWindowMenu(menu, recorded, toolPart, (command, stay) => { if (!stay) close(); void Promise.resolve(command === 'list.find' &&
 			(kind === 'container' ? this.views.openViewContainer(id, true) : this.views.openView(id, true)))
 			.then(() => command === 'list.find' && (label === 'Problems' ? openProblemsSpeedSearch(this.views.getActiveViewWithId?.(
 				'workbench.panel.markers.view') as unknown as ProblemsViewLike | undefined) : toolPart && openTreeSearch(this.layout.getContainer(window, toolPart))) ? undefined : this.commands.executeCommand(command))
@@ -18924,6 +18886,7 @@ class RocketbrainWorkbench {
 		// A wide row may need more room than the place at the button has.
 		const over = menu.getBoundingClientRect().right - (window.innerWidth - 8);
 		if (over > 0) menu.style.left = `${Math.max(8, x - over)}px`;
+		keepMenuInWindow(menu, window.innerHeight);
 		document.addEventListener('pointerdown', outside, true);
 		document.addEventListener('focusin', focusOutside, true);
 		document.addEventListener('keydown', keydown, true);

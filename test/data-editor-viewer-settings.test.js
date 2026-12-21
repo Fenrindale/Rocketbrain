@@ -50,7 +50,7 @@ test('Data Editor settings are validated and sent to active results when Apply c
       inEditorPagingByDefault: true,
       showQuickActionsPopupToolbar: true, customizeQuickActionsPopupToolbar: true,
       quickActionRelatedRows: true, quickActionOpenUrl: true, quickActionOpenFile: true,
-      paginationPosition: 'gridBottomRight' });
+      paginationPosition: 'gridBottomRight', documentation: { popupFirst: true, onHover: true, fontSize: 13 } });
   values.set('dataEditor.filterHistorySize', 1000);
   values.set('dataEditor.localFilterByDefault', 'true');
   values.set('dataEditor.sortViaOrderBy', false);
@@ -72,7 +72,11 @@ test('Data Editor settings are validated and sent to active results when Apply c
       inEditorPagingByDefault: false,
       showQuickActionsPopupToolbar: true, customizeQuickActionsPopupToolbar: true,
       quickActionRelatedRows: true, quickActionOpenUrl: true, quickActionOpenFile: true,
-      paginationPosition: 'gridBottom' });
+      paginationPosition: 'gridBottom', documentation: { popupFirst: true, onHover: true, fontSize: 13 } });
+  // The choices of the Documentation tool window go out alone, so an open grid keeps its cells.
+  values.set('documentationPopupFirst', false); values.set('documentationFontSize', 16);
+  changed({ affectsConfiguration: key => key === 'rocketbrain.database.documentationFontSize' });
+  assert.deepEqual(messages.at(-1), { type: 'documentationOptions', documentation: { popupFirst: false, onHover: true, fontSize: 16 } });
 });
 
 const runtime = browserRuntime();

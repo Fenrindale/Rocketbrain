@@ -55,7 +55,7 @@ export interface MenuCommandsHost {
 	sides(): { left: boolean; right: boolean };
 	hideSide(side: 'left' | 'right'): void;
 	maximize(side: Side): void;
-	list(point: { x: number; y: number }, label: string, rows: { title: string; checked?: boolean; run(): void }[]): void;
+	list(point: { x: number; y: number }, label: string, rows: { title: string; checked?: boolean; start?: boolean; run(): void }[]): void;
 	closeFirstNotification(): void;
 	// The zoom of the window, which the View menu names, changed.
 	zoomed(): void;
@@ -230,12 +230,12 @@ export function connectMenuCommands(host: MenuCommandsHost) {
 				const rows = await host.run<{ id?: number; title: string; shown: boolean }[]>(page + 'TabList'), box = tool.element.getBoundingClientRect(); if ((rows?.length ?? 0) < 2) return;
 				// Below the row of tabs, the first line of the page under the header.
 				return host.list({ x: box.left + 7, y: (tool.element.querySelector('.composite.title')?.getBoundingClientRect().bottom ?? box.top) + 36 }, 'Tabs',
-					rows!.map(row => ({ title: row.title, checked: row.shown, run: () => void host.run(page + 'ShowTab', { id: row.id }) })));
+					rows!.map(row => ({ title: row.title, checked: row.shown, start: row.shown, run: () => void host.run(page + 'ShowTab', { id: row.id }) })));
 			}
 			if (host.tool()?.kind === 'project') return void host.run('rocketbrain.desktop.showProjectViewList');
 			const all = tabs(); if (!all.length) return;
 			const box = (all.find(chosen) ?? all[0]).getBoundingClientRect();
-			host.list({ x: box.left, y: box.bottom + 2 }, 'Tabs', all.map(tab => ({ title: tabName(tab), checked: chosen(tab), run: () => tab.click() })));
+			host.list({ x: box.left, y: box.bottom + 2 }, 'Tabs', all.map(tab => ({ title: tabName(tab), checked: chosen(tab), start: chosen(tab), run: () => tab.click() })));
 		}, "rocketbrain.tool.tabs > 0 || rocketbrain.tool.kind == 'project'");
 
 		// ----- Editor tabs and splits
