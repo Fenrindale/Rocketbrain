@@ -1088,3 +1088,16 @@ body[data-side-panel-open="bottom"][data-pagination-position^="gridBottom"] #bro
 .result-value-doc-body table { border-collapse: collapse; }
 .result-value-doc-body th, .result-value-doc-body td { padding: 3px 14px; text-align: left; white-space: nowrap; }
 .result-value-doc-body th { font-weight: 600; }
+.result-value-doc { padding-bottom: 30px; }
+.result-value-doc-more { position: absolute; right: 6px; bottom: 6px; width: 26px; height: 24px; padding: 0; border: 0; border-radius: 4px;
+  color: inherit; background: transparent; cursor: pointer; }
+.result-value-doc-more:hover, .result-value-doc-more:focus-visible { background: var(--vscode-toolbar-hoverBackground, rgba(127, 127, 127, .2)); }
+.result-value-doc-menu { position: fixed; z-index: 26; min-width: 314px; padding: 4px; box-sizing: border-box;
+  color: var(--vscode-menu-foreground, var(--vscode-foreground)); background: var(--vscode-menu-background, var(--vscode-editor-background));
+  border: 1px solid var(--vscode-menu-border, var(--vscode-panel-border)); box-shadow: 0 4px 12px rgba(0, 0, 0, .35); }
+.result-value-doc-menu > button { display: grid; grid-template-columns: 18px 1fr auto; gap: 6px; width: 100%; padding: 3px 8px; border: 0;
+  border-radius: 4px; color: inherit; background: transparent; text-align: left; font: inherit; }
+.result-value-doc-menu > button:disabled { opacity: .45; }
+.result-value-doc-menu > button:not(:disabled):hover, .result-value-doc-menu > button:focus-visible { background: var(--vscode-menu-selectionBackground, var(--vscode-list-activeSelectionBackground)); }
+.result-value-doc-menu > button > .key { opacity: .7; }
+.result-value-doc-menu > hr { margin: 4px 0; border: 0; border-top: 1px solid var(--vscode-menu-separatorBackground, var(--vscode-panel-border)); }

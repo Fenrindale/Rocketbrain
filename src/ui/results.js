@@ -4875,9 +4875,35 @@
 
   // Quick Documentation of the selected cells, as DataGrip 2026.3 shows it below them: one value as a block, more as a table under the
   // names of their columns, and a link to the transposed form, which lists every column of the chosen rows. Ctrl+Q again with the same
-  // cells opens the Documentation tool window (docs/desktop-04460-grid-value-documentation.md).
-  let valueDoc, valueDocKey, valueDocAt, valueDocTransposed = false;
-  function closeValueDoc() { valueDoc?.remove(); valueDoc = valueDocKey = valueDocAt = undefined; }
+  // cells opens the Documentation tool window (docs/desktop-04460-grid-value-documentation.md). Its More button opens the rows DataGrip
+  // 2026.3 lists there; only Open in Documentation Tool Window runs (docs/desktop-04470-grid-value-documentation-more.md).
+  let valueDoc, valueDocKey, valueDocAt, valueDocMenu, valueDocTransposed = false;
+  function closeValueDocMenu() { valueDocMenu?.remove(); valueDocMenu = undefined; }
+  function closeValueDoc() { closeValueDocMenu(); valueDoc?.remove(); valueDoc = valueDocKey = valueDocAt = undefined; }
+  function openValueDocMenu(button) {
+    const at = valueDocAt;
+    if (!at) return;
+    const menu = document.createElement('div'), box = button.getBoundingClientRect();
+    menu.className = 'result-value-doc-menu'; menu.setAttribute('role', 'menu'); menu.setAttribute('aria-label', 'More');
+    const rows = [['Open in Documentation Tool Window', 'Ctrl+Q', () => { at.cell.focus({ preventScroll: true }); showValueDoc(at.record, at.cell, at.position); }],
+      ['Show Documentation Popup First', '', undefined, true], ['Show on Mouse Move', '', undefined, true], ['Adjust Font Size…'], '-',
+      ['Back', 'Ctrl+Alt+Left'], ['Forward', 'Ctrl+Alt+Right']];
+    for (const row of rows) {
+      if (row === '-') { menu.appendChild(document.createElement('hr')); continue; }
+      const [title, key = '', run, checked] = row, item = document.createElement('button');
+      item.type = 'button'; item.disabled = !run; item.setAttribute('role', checked ? 'menuitemcheckbox' : 'menuitem');
+      if (checked) item.setAttribute('aria-checked', 'true');
+      for (const [name, text] of [['mark', checked ? '✓' : ''], ['title', title], ['key', key]]) item.appendChild(Object.assign(document.createElement('span'), { className: name, textContent: text }));
+      if (run) item.addEventListener('click', () => { closeValueDocMenu(); run(); });
+      menu.appendChild(item);
+    }
+    menu.addEventListener('pointerdown', event => event.stopPropagation());
+    document.body.appendChild(menu);
+    menu.style.left = Math.max(0, Math.min(box.left, window.innerWidth - menu.offsetWidth)) + 'px';
+    menu.style.top = (box.bottom + menu.offsetHeight > window.innerHeight && box.top - menu.offsetHeight >= 0 ? box.top - menu.offsetHeight : box.bottom) + 'px';
+    valueDocMenu = menu;
+    menu.querySelector('button:not(:disabled)')?.focus({ preventScroll: true });
+  }
   function showValueDoc(record, cell, position) {
     if (!cell?.isConnected || !position || position.inserted) return;
     const chosen = selectedGridCells().filter(item => cellPositions.get(item)?.result === record.id && item.parentElement?.dataset.sourceRow !== undefined);
@@ -4912,17 +4938,31 @@
     };
     link.addEventListener('click', event => { event.preventDefault(); valueDocTransposed = !valueDocTransposed; fill(); });
     popup.addEventListener('pointerdown', event => event.stopPropagation());
-    fill(); popup.append(link, body); document.body.appendChild(popup);
+    const more = Object.assign(document.createElement('button'), { type: 'button', className: 'result-value-doc-more', title: 'More', textContent: '⋮' });
+    more.setAttribute('aria-label', 'More'); more.setAttribute('aria-haspopup', 'menu');
+    more.addEventListener('click', () => { if (valueDocMenu) closeValueDocMenu(); else openValueDocMenu(more); });
+    fill(); popup.append(link, body, more); document.body.appendChild(popup);
     const boxes = cells.map(item => item.getBoundingClientRect()), left = Math.min(...boxes.map(box => box.left));
     const top = Math.min(...boxes.map(box => box.top)), bottom = Math.max(...boxes.map(box => box.bottom)), height = popup.offsetHeight;
     popup.style.left = Math.max(0, Math.min(left, window.innerWidth - popup.offsetWidth)) + 'px';
     popup.style.top = (bottom + height > window.innerHeight && top - height >= 0 ? top - height : bottom) + 'px';
     valueDoc = popup; valueDocKey = key; valueDocAt = { record, cell, position };
   }
-  document.addEventListener('pointerdown', event => { if (valueDoc && !valueDoc.contains(event.target)) closeValueDoc(); }, true);
+  document.addEventListener('pointerdown', event => {
+    if (valueDocMenu && !valueDocMenu.contains(event.target)) closeValueDocMenu();
+    if (valueDoc && !valueDoc.contains(event.target) && !valueDocMenu?.contains(event.target)) closeValueDoc();
+  }, true);
   // Any other key closes it; Enter and Space still follow its link, and Ctrl+Q or Escape with the focus in it act on the cells below.
   document.addEventListener('keydown', event => {
     if (!valueDoc || ['Control', 'Shift', 'Alt', 'Meta'].includes(event.key)) return;
+    if (valueDocMenu?.contains(document.activeElement)) {
+      const items = [...valueDocMenu.querySelectorAll('button:not(:disabled)')], index = items.indexOf(document.activeElement);
+      if (event.key === 'Escape') { closeValueDocMenu(); valueDoc.querySelector('.result-value-doc-more')?.focus({ preventScroll: true }); }
+      else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') items[(index + (event.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length]?.focus({ preventScroll: true });
+      else if (['Enter', ' '].includes(event.key)) return;
+      event.preventDefault(); event.stopImmediatePropagation();
+      return;
+    }
     const inside = valueDoc.contains(document.activeElement), at = valueDocAt;
     if (inside && !event.ctrlKey && !event.altKey && ['Enter', ' '].includes(event.key)) return;
     if (event.ctrlKey && !event.shiftKey && !event.altKey && event.key.toLowerCase() === 'q') {

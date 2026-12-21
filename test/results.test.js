@@ -1682,6 +1682,15 @@ test('actual result Webview renders database values as text and routes history/c
     assert.deepEqual([transposed[0], transposed.map(line => line[0]).slice(1), transposed.at(-1)], [['Column', 'Value (1)'], ['id', 'label', 'note'], ['note', 'Second']]);
     await valueDoc.getByRole('link', { name: 'Regular mode' }).click();
     assert.equal(await valueDoc.locator('pre').textContent(), 'Second');
+    // More lists the rows DataGrip 2026.3 lists there; Escape closes the menu and leaves the popup.
+    await valueDoc.getByRole('button', { name: 'More' }).click();
+    const moreMenu = page.getByRole('menu', { name: 'More' });
+    assert.deepEqual(await moreMenu.locator('button').evaluateAll(items => items.map(item => [item.querySelector('.title').textContent, item.disabled, item.getAttribute('aria-checked')])),
+      [['Open in Documentation Tool Window', false, null], ['Show Documentation Popup First', true, 'true'], ['Show on Mouse Move', true, 'true'],
+        ['Adjust Font Size…', true, null], ['Back', true, null], ['Forward', true, null]]);
+    await keyboard.press('Escape');
+    assert.equal(await moreMenu.count(), 0);
+    assert.equal(await valueDoc.count(), 1);
     await keyboard.press('Control+q');
     assert.equal(await valueDoc.count(), 0);
     await page.waitForFunction(id => window.__completed.some(message => message.id === id && message.type === 'documentResultCell'), id);
@@ -1730,8 +1739,11 @@ test('actual result Webview renders database values as text and routes history/c
     assert.equal(await valueDoc.locator('pre').textContent(), 'Apple');
     await keyboard.press('Escape');
     assert.equal(await valueDoc.count(), 0);
+    // Open in Documentation Tool Window does what Ctrl+Q again does.
     await edited('one', 'label').press('Control+q');
-    await edited('one', 'label').press('Control+q');
+    await valueDoc.getByRole('button', { name: 'More' }).click();
+    await page.getByRole('menuitem', { name: 'Open in Documentation Tool Window' }).click();
+    assert.equal(await valueDoc.count(), 0);
     await page.waitForFunction(id => window.__completed.filter(message => message.id === id &&
       message.type === 'documentResultCell').length === 2, id);
     assert.deepEqual(statementSelection, { command: 'rocketbrain.sql.documentationFromGrid',
