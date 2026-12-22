@@ -34,4 +34,13 @@ DataGrip 2026.3, 2026-12-22, console_17 [second.sqlite]. 창은 Cancel이나 Esc
 
 ## 설치본 결과
 
-설치본 확인 전.
+0.476.0 설치본을 받아 설치하고 눌러 봤다(2026-12-22).
+
+- SQLite 콘솔(console_7 [second.sqlite])의 `select id, label from crate;`에서 `crate`에 캐럿을 두고 Shift+F6을 누르자 제목 "Rename" 창이 열렸다: "Rename table 'crate' and its usages to:", 골라진 이름 `crate`, "Nothing to rename", 꺼진 Refactor. 원본에서 본 것과 같다.
+- 이름을 `crate2`로 바꾸자 Preview의 글이 `alter table crate` / `    rename to crate2;`가 되고 Refactor가 켜졌다. Refactor를 누르자 데이터베이스 파일의 표 이름이 `crate2`로 바뀌었다. 같은 방법으로 `crate`로 되돌렸다.
+- 열 `label`에서 Refactor This(Ctrl+Alt+Shift+T)의 첫 줄은 1 Rename… Shift+F6이었고, 누르자 "Rename column 'label' and its usages to:" 창이 열렸다. 뷰 `ab_view`에서 편집기 메뉴의 Rename…는 "Rename view 'ab_view' and its usages to:" 창을 열었다. 둘 다 Escape로 닫았다.
+- 별칭 `c`에서 Shift+F6은 전처럼 글 안의 이름 바꾸기였다.
+- 문제: 표의 이름을 바꾼 바로 뒤에는 콘솔이 길게는 2분 동안 옛 이름을 알고 있어, 새 이름에서 Shift+F6과 Edit ▸ Refactor ▸ Rename…가 창을 열지 않았다. 2분이 지나자 열렸다. 0.477.0에서 고친다.
+- MariaDB 콘솔(console_5 [MariaDB 11.4 QA])의 `departments`에서는 Database Explorer에 그 데이터 소스가 연결되어 있어야 "Rename table 'departments' and its usages to:" 창이 열렸다. 연결되어 있지 않으면 "Connect the data source of this table first."가 나왔다. 창은 Escape로 닫았고 이름은 바꾸지 않았다.
+- 문제(코드에서 찾음, 두 서버로 눌러 보지는 않았다): MySQL과 MariaDB 콘솔은 콘솔의 데이터 소스가 아니라 Database Explorer에 연결된 데이터 소스에서 표를 찾는다. 두 서버에 같은 이름의 표가 있으면 다른 서버의 표 이름을 바꿀 수 있다. Modify…와 File ▸ New의 객체 줄, Edit Data도 같다. 0.477.0에서 고친다. 그때까지는 콘솔과 같은 데이터 소스가 연결되어 있는지 보고 써야 한다.
+- 주 메뉴의 켜진 행은 Java 425개(꺼짐 102), Database 258개(꺼짐 60)다. 두 모드를 합친 켜진 행은 679개로, 원본 메뉴 행 841개의 80.7%다.
