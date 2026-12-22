@@ -87,11 +87,11 @@ export function connectProjectDialogs<T extends { toString(): string }>(workbenc
 	// Copy of one file: F5 and Save As… of DataGrip, and F5 in the editor of IntelliJ IDEA. A directory, as Refactor > Copy
 	// Directory… of DataGrip's Files window shows it, says so in its first line and leaves Open in editor off.
 	workbench.command('rocketbrain.desktop.copyProjectFileDialog', request => {
-		const { name, directory, destinations, isDirectory } = (request ?? {}) as { name?: string; directory?: string; destinations?: { path: string }[]; isDirectory?: boolean };
-		if (!projectText(name, 1024) || !projectText(directory) || !Array.isArray(destinations) || destinations.length > 100 || !destinations.every(row => projectText(row?.path))) throw new Error('Choose a project file to copy.');
+		const { name, directory, destinations, isDirectory, source } = (request ?? {}) as { name?: string; directory?: string; destinations?: { path: string }[]; isDirectory?: boolean; source?: string };
+		if (!projectText(name, 1024) || !projectText(directory) || !Array.isArray(destinations) || destinations.length > 100 || !destinations.every(row => projectText(row?.path)) || source !== undefined && !projectText(source)) throw new Error('Choose a project file to copy.');
 		const named = (path: string) => path.replace(/^[a-z]:/u, drive => drive.toUpperCase()), folder = named(directory.replace(/[\\/]+$/u, '')), slash = directory.includes('\\') || !directory.includes('/') ? '\\' : '/';
 		const dot = isDirectory === true ? -1 : name.lastIndexOf('.');
-		return showProjectDialog(host, { kind: 'form', title: 'Copy', ok: 'OK', width: 516, heading: `Copy ${isDirectory === true ? 'directory' : 'file'} ${folder}${slash}${name}`, name: { value: name, stem: dot > 0 ? dot : name.length, caption: 'New name:' },
+		return showProjectDialog(host, { kind: 'form', title: 'Copy', ok: 'OK', width: 516, heading: `Copy ${isDirectory === true ? 'directory' : 'file'} ${source === undefined ? `${folder}${slash}${name}` : named(source)}`, name: { value: name, stem: dot > 0 ? dot : name.length, caption: 'New name:' },
 			folder: { value: named(directory), choices: destinations.map(row => named(row.path)), caption: 'To directory:', hint: true }, open: isDirectory !== true })
 			.then(answer => answer && { action: 'copy', values: { newName: answer.name, directory: [directory, ...destinations.map(row => row.path)].find(path => named(path) === answer.folder) ?? answer.folder, openInEditor: answer.open === true } });
 	});

@@ -247,6 +247,11 @@ test('HTML/CSS Smart Keys and Remote JSON Schemas change Code OSS settings', asy
   assert.deepEqual(schemas.writes, [['json.schemaDownload.enable', false]]);
 });
 
+test('the SQL page of Smart Keys turns its two rules', async () => {
+  const view = await open('datagrip', 'Editor > General > Smart Keys > SQL'); view.tick('Insert string concatenation on Enter', false); view.tick('Close code blocks on Enter', false); await view.apply();
+  assert.deepEqual(view.writes, [['rocketbrain.editor.smartKeys.sqlConcatenation', false], ['rocketbrain.editor.smartKeys.sqlCloseBlocks', false]]);
+});
+
 test('JSON Schema Mappings lists the mappings of the project and the user by the names of their schemas', async () => {
   const names = view => view.all().filter(view.has('rb-dbmisc-cell')).map(cell => cell.textContent);
   assert.deepEqual(names(await open('intellij', 'Languages & Frameworks > Schemas and DTDs > JSON Schema Mappings')), []);

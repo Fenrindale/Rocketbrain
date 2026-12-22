@@ -152,14 +152,17 @@ function applyDesktopExtensionProfile(manifest) {
   } else if (contributions.configuration) {
     contributions.configuration = desktopConfiguration(contributions.configuration);
   }
+  // A closing sign is typed over the one that stands there, and Backspace takes both signs of an empty pair, whoever typed them
+  // (docs/desktop-04860-smart-keys.md).
+  const typedOver = { 'editor.autoClosingOvertype': 'always', 'editor.autoClosingDelete': 'always' };
   contributions.configurationDefaults = {
     ...contributions.configurationDefaults,
     '[java]': {
       ...(contributions.configurationDefaults?.['[java]'] ?? {}),
-      'editor.codeLens': false, 'editor.wordBasedSuggestions': 'off',
+      'editor.codeLens': false, 'editor.wordBasedSuggestions': 'off', ...typedOver,
     },
     // The originals complete Java and SQL from what they know of the code and the database, never with any word of the text.
-    '[sql]': { ...(contributions.configurationDefaults?.['[sql]'] ?? {}), 'editor.wordBasedSuggestions': 'off' },
+    '[sql]': { ...(contributions.configurationDefaults?.['[sql]'] ?? {}), 'editor.wordBasedSuggestions': 'off', ...typedOver },
     // Settings > Editor > Code Style, the defaults of the originals that Code OSS does not share: JSON indents by two with tabs of
     // four, shell scripts by two; braces of JavaScript and TypeScript objects without spaces and with double quotes; long HTML tags
     // wrap with their attributes aligned, and two blank lines stay.

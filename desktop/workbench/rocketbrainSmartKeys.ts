@@ -1,0 +1,103 @@
+import type { ICodeEditor } from '../../editor/browser/editorBrowser.js';
+import type { ICodeEditorService } from '../../editor/browser/services/codeEditorService.js';
+import { Range } from '../../editor/common/core/range.js';
+import { Selection } from '../../editor/common/core/selection.js';
+import { EndOfLinePreference } from '../../editor/common/model.js';
+import type { ITextModel } from '../../editor/common/model.js';
+import { javaBackspace, javaEnter, javaIndent, javaTyped, type SmartEdit } from './rocketbrainSmartKeysJava.js';
+import { sqlEnter, sqlIndent } from './rocketbrainSmartKeysSql.js';
+
+// BEGIN ROCKETBRAIN SMART KEYS
+// Editor > General > Smart Keys of IntelliJ IDEA and DataGrip 2026.3 for Java and SQL (docs/desktop-04860-smart-keys.md): what Enter,
+// Backspace, Tab and End do beside what the editor does by itself, and the signs that bring something with them.
+
+export interface SmartKeysHost {
+	readonly editors: ICodeEditorService;
+	active(): ICodeEditor | undefined;
+	setting(key: string): unknown;
+	context(key: string): unknown;
+	on(id: string, title: string, run: () => unknown, precondition?: string): void;
+	keep(item: { dispose(): void }): void;
+}
+export const smartKeysPrefix = 'rocketbrain.editor.smartKeys.';
+/** A text this long is left to the editor: reading all of it for a key takes too long. */
+const smartKeysLongest = 1024 * 1024;
+
+interface SmartPlace { readonly editor: ICodeEditor; readonly model: ITextModel; readonly text: string; readonly at: number; readonly language: 'java' | 'sql'; readonly unit: number }
+const smartLanguageOf = (model: ITextModel | null | undefined): 'java' | 'sql' | undefined => { const id = model?.getLanguageId(); return id === 'java' || id === 'sql' ? id : undefined; };
+
+/** Turns the blanks that begin a new line into tabs where the file has them. */
+const smartIndented = (text: string, model: ITextModel) => {
+	const { insertSpaces, tabSize } = model.getOptions(); return insertSpaces ? text : text.replace(/\n( +)/gu, (_, blanks: string) => `\n${'\t'.repeat(Math.floor(blanks.length / tabSize))}${' '.repeat(blanks.length % tabSize)}`);
+};
+
+export function connectSmartKeys(host: SmartKeysHost): void {
+	const isOn = (name: string) => host.setting(smartKeysPrefix + name) !== false, plain = (editor: ICodeEditor, command: string, payload: unknown = null) => editor.trigger('keyboard', command, payload);
+	const read = (editor: ICodeEditor | undefined): SmartPlace | undefined => {
+		const model = editor?.getModel(), language = smartLanguageOf(model), selections = editor?.getSelections(); if (!editor || !model || !language || selections?.length !== 1 || model.getValueLength() > smartKeysLongest) return undefined;
+		const start = selections[0].getStartPosition(); return { editor, model, language, text: model.getValue(EndOfLinePreference.LF), at: model.getValueInRange(new Range(1, 1, start.lineNumber, start.column), EndOfLinePreference.LF).length, unit: model.getOptions().indentSize };
+	};
+	const positionOf = (text: string, at: number) => { const before = text.slice(0, at), line = before.lastIndexOf('\n'); return { lineNumber: before.split('\n').length, column: at - line }; };
+	/** Changes the text as one step with what was typed before it, and puts the caret where the change says. */
+	const apply = ({ editor, model, text }: SmartPlace, edit: SmartEdit) => {
+		const from = positionOf(text, edit.start), to = positionOf(text, edit.end), before = smartIndented(edit.text.slice(0, edit.caret - edit.start), model), after = smartIndented(edit.text.slice(edit.caret - edit.start), model);
+		const whole = before + after, lines = before.split('\n'), line = from.lineNumber + lines.length - 1, column = lines.length > 1 ? lines.at(-1)!.length + 1 : from.column + before.length, caret = new Selection(line, column, line, column);
+		editor.executeEdits('rocketbrain.smartKeys', [{ range: new Range(from.lineNumber, from.column, to.lineNumber, to.column), text: whole, forceMoveMarkers: true }], [caret]); editor.revealPosition({ lineNumber: line, column });
+	};
+	const enter = (editor: ICodeEditor | undefined): boolean => {
+		if (!isOn('enterSmartIndent')) return false; let place = read(editor); if (!place) return false;
+		const selection = place.editor.getSelection(); place.editor.pushUndoStop();
+		if (selection && !selection.isEmpty()) { place.editor.executeEdits('rocketbrain.smartKeys', [{ range: selection, text: '' }]); place = read(editor); if (!place) return false; }
+		const options = { unit: place.unit, closeBrace: isOn('enterPairBrace'), closeComment: isOn('enterCloseBlockComment'), stub: isOn('enterDocumentationStub') };
+		const edit = place.language === 'java' ? javaEnter(place.text, place.at, options) : sqlEnter(place.text, place.at, { ...options, concatenate: isOn('sqlConcatenation'), closeBlock: isOn('sqlCloseBlocks'), dialect: String(host.context('rocketbrain.sql.caretDialect') ?? '') });
+		if (!edit) return false; apply(place, edit); place.editor.pushUndoStop(); return true;
+	};
+	const editable = 'editorTextFocus && !editorReadonly';
+	host.on('rocketbrain.desktop.smart.enter', 'New Line', () => { const editor = host.active(); if (editor && !enter(editor)) plain(editor, 'type', { text: '\n' }); }, editable);
+	// Split Line: what Enter does, and the caret goes back to where it was.
+	host.on('rocketbrain.desktop.splitLine', 'Split Line', () => {
+		const editor = host.active(), model = editor?.getModel(); if (!editor || !model) return; const carets = editor.getSelections() ?? [], start = carets.length === 1 ? carets[0].getStartPosition() : undefined;
+		if (start && enter(editor)) { editor.setPosition(start); return; }
+		editor.pushUndoStop(); plain(editor, 'type', { text: '\n' });
+		editor.setSelections((editor.getSelections() ?? []).map(({ positionLineNumber }) => { const line = Math.max(1, positionLineNumber - 1), column = model.getLineMaxColumn(line); return new Selection(line, column, line, column); })); editor.pushUndoStop();
+	}, editable);
+	host.on('rocketbrain.desktop.smart.backspace', 'Backspace', () => {
+		const editor = host.active(); if (!editor) return; const mode = host.setting(`${smartKeysPrefix}unindentOnBackspace`), place = mode !== 'disabled' && mode !== 'nearest' && editor.getSelection()?.isEmpty() ? read(editor) : undefined;
+		const edit = place?.language === 'java' ? javaBackspace(place.text, place.at, place.unit) : undefined; if (place && edit) { apply(place, edit); return; }
+		// Disabled: one blank at a time.
+		const caret = editor.getPosition(), model = editor.getModel(); if (mode === 'disabled' && caret && model && editor.getSelections()?.length === 1 && editor.getSelection()?.isEmpty() && /^[ \t]+$/u.test(model.getLineContent(caret.lineNumber).slice(0, caret.column - 1))) { editor.executeEdits('rocketbrain.smartKeys', [{ range: new Range(caret.lineNumber, caret.column - 1, caret.lineNumber, caret.column), text: '' }]); return; }
+		plain(editor, 'deleteLeft');
+	}, editable);
+	// Tab goes behind a bracket or quote that came with the one that was typed.
+	host.on('rocketbrain.desktop.smart.tab', 'Tab', () => {
+		const editor = host.active(), selections = editor?.getSelections(); if (!editor || !selections) return; const caret = selections[0].getPosition();
+		const isBefore = isOn('tabOutOfBrackets') && selections.length === 1 && selections[0].isEmpty() && editor._getViewModel()?.getCursorAutoClosedCharacters().some(range => range.startLineNumber === caret.lineNumber && range.startColumn === caret.column);
+		if (isBefore) editor.setPosition({ lineNumber: caret.lineNumber, column: caret.column + 1 }); else plain(editor, 'tab');
+	}, editable);
+	host.on('rocketbrain.desktop.smart.end', 'Move Caret to Line End', () => {
+		const editor = host.active(); if (!editor) return; const place = isOn('endBlankLineIndent') ? read(editor) : undefined, line = editor.getPosition()?.lineNumber ?? 0;
+		if (!place || place.model.getLineContent(line).trim()) { plain(editor, 'cursorEnd', {}); return; }
+		const start = place.text.lastIndexOf('\n', place.at - 1) + 1, found = place.text.indexOf('\n', place.at), end = found < 0 ? place.text.length : found;
+		const depth = place.language === 'java' ? javaIndent(place.text, place.at, place.unit) : sqlIndent(place.text, place.at, { unit: place.unit, dialect: String(host.context('rocketbrain.sql.caretDialect') ?? '') });
+		if (end - start >= depth) plain(editor, 'cursorEnd', {}); else apply(place, { start, end, text: ' '.repeat(depth), caret: start + depth });
+	}, editable);
+
+	// ---- the typed signs of Java
+	const typed = (editor: ICodeEditor, sign: string) => {
+		if (!['{', '<', '>', ';', '"'].includes(sign) || smartLanguageOf(editor.getModel()) !== 'java' || !editor.hasTextFocus()) return;
+		if ((sign === '"' ? host.setting('editor.autoClosingQuotes') : sign === ';' ? undefined : host.setting('editor.autoClosingBrackets')) === 'never') return;
+		const selection = editor.getSelection(), model = editor.getModel()!; if (!selection) return;
+		if (!selection.isEmpty()) { if (sign === '{') block(editor, model, selection); return; }
+		const place = read(editor), edit = place && javaTyped(place.text, place.at, sign, place.unit); if (place && edit) apply(place, edit);
+	};
+	/** Statements that a brace was typed around go into a block of their own lines. */
+	const block = (editor: ICodeEditor, model: ITextModel, selection: Selection) => {
+		const { startLineNumber, startColumn, endLineNumber, endColumn } = selection, code = model.getValueInRange(selection, EndOfLinePreference.LF), around = new Range(startLineNumber, startColumn - 1, endLineNumber, endColumn + 1);
+		if (startColumn < 2 || !/[;}]\s*$/u.test(code) || !model.getValueInRange(around).startsWith('{') || !model.getValueInRange(around).endsWith('}') || model.getLineContent(startLineNumber).slice(0, startColumn - 2).trim()) return;
+		const { indentSize } = model.getOptions(), pad = model.getLineContent(startLineNumber).slice(0, startColumn - 2), deeper = pad + ' '.repeat(indentSize), lines = code.replace(/\s+$/u, '').split('\n').map((line, index) => index ? line && ' '.repeat(indentSize) + line : line);
+		editor.executeEdits('rocketbrain.smartKeys', [{ range: around, text: smartIndented(`{\n${deeper}${lines.join('\n')}\n${pad}}`, model) }], [new Selection(startLineNumber + 1, deeper.length + 1, startLineNumber + lines.length, (lines.length > 1 ? 0 : deeper.length) + lines.at(-1)!.length + 1)]);
+	};
+	const meet = (editor: ICodeEditor) => { const listener = editor.onDidType(text => typed(editor, text)), gone = editor.onDidDispose(() => { listener.dispose(); gone.dispose(); }); host.keep(listener); };
+	for (const editor of host.editors.listCodeEditors()) meet(editor); host.keep(host.editors.onCodeEditorAdd(meet));
+}
+// END ROCKETBRAIN SMART KEYS

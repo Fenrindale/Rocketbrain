@@ -440,7 +440,7 @@ function registerDataGripFiles(context, vscode, { database, dbConnections, defau
     let name = path.basename(source), directory = sourceDirectory;
     for (;;) {
       const response = await vscode.commands.executeCommand('rocketbrain.desktop.copyProjectFileDialog',
-        { name, directory, destinations, isDirectory: item.kind === 'directory' });
+        { name, directory, destinations, isDirectory: item.kind === 'directory', ...isConsole ? { source } : {} });
       if (!response || response.action !== 'copy') return;
       name = response.values?.newName;
       directory = response.values?.directory;

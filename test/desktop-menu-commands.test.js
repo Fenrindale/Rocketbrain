@@ -14,6 +14,9 @@ const workbench = path.join(__dirname, '..', 'desktop', 'workbench'), runtime = 
 const services = ['ICodeEditorService', 'ILanguageService', 'IModelService', 'ICommandService', 'IConfigurationService', 'IContextKeyService', 'IKeybindingService', 'IDecorationsService', 'IEditorGroupsService', 'IEditorService', 'ITextFileService', 'ISCMService'];
 const contents = `${services.map(name => `export const ${name} = '${name}';`).join('\n')}
 export const getZoomLevel = () => globalThis.zoomLevel ?? 0, onDidChangeZoomLevel = () => ({ dispose() {} }), getIconClasses = () => ['file-icon'];
+export class Range { constructor(startLineNumber, startColumn, endLineNumber, endColumn) { Object.assign(this, { startLineNumber, startColumn, endLineNumber, endColumn }); } }
+export class Selection extends Range { constructor(line, column, toLine, toColumn) { super(line, column, toLine, toColumn); Object.assign(this, { selectionStartLineNumber: line, selectionStartColumn: column, positionLineNumber: toLine, positionColumn: toColumn }); } isEmpty() { return this.startLineNumber === this.endLineNumber && this.startColumn === this.endColumn; } getPosition() { return { lineNumber: this.positionLineNumber, column: this.positionColumn }; } getStartPosition() { return { lineNumber: this.startLineNumber, column: this.startColumn }; } }
+export const EndOfLinePreference = { TextDefined: 0, LF: 1 };
 export class StandardKeyboardEvent { constructor(event) { this.target = event.target; this.key = event.key; } }
 export const EditorZoom = { setZoomLevel() {} }, EndOfLineSequence = { LF: 0, CRLF: 1 }, TextDirection = { LTR: 0, RTL: 1 }, FoldingController = { get: () => globalThis.folds && { getFoldingModel: async () => globalThis.folds } }, EditorExtensionsRegistry = { getEditorActions: () => [{ id: 'editor.action.someEdit', label: 'Some Edit' }] };
 export const ConfigurationTarget = { USER: 2, MEMORY: 8 }, GroupDirection = { UP: 0, DOWN: 1, LEFT: 2, RIGHT: 3 }, CloseDirection = { LEFT: 0, RIGHT: 1 }, EncodingMode = { Encode: 0 }, ContextKeyExpr = { deserialize: text => text };
@@ -89,7 +92,7 @@ async function connect(page, kind = 'run') {
     tool?.addEventListener('click', event => { const tab = event.target.closest('[role=tab]'); if (event.target.matches('.codicon-close')) tab.remove(); else for (const other of tool.querySelectorAll('[role=tab]')) other.setAttribute('aria-selected', String(other === tab)); });
     const position = { lineNumber: 1, column: 16 }, uri = { toString: () => 'file:///a.txt' };
     const model = { uri, getLanguageId: () => 'java', getVersionId: () => version, getValue: () => text, getLineContent: () => text, getValueLength: () => text.length, mightContainRTL: () => false, pushStackElement() {}, pushEOL: kind => calls.push(`eol ${kind}`) };
-    const editor = { getModel: () => model, getPosition: () => position, setPosition: at => Object.assign(position, at), getSelection: () => ({ isEmpty: () => true }), pushUndoStop() {}, updateOptions: look => { window.look = look; }, onDidChangeModel: event, onDidChangeModelContent: event, onDidDispose: event,
+    const editor = { getModel: () => model, getPosition: () => position, setPosition: at => Object.assign(position, at), getSelection: () => ({ isEmpty: () => true }), pushUndoStop() {}, updateOptions: look => { window.look = look; }, onDidChangeModel: event, onDidChangeModelContent: event, onDidDispose: event, onDidType: event,
       executeEdits(_, [{ range, text: next }]) { text = text.slice(0, range.startColumn - 1) + next + text.slice(range.endColumn - 1); version++; } };
     window.editor = editor;
     const services = { IContextKeyService: { createKey(name, value) { keys[name] = value; return { get: () => keys[name], set(next) { keys[name] = next; } }; },
@@ -232,9 +235,9 @@ test('Scroll to Center, Split Line and the keyboard in the main toolbar and the 
   }); assert.deepEqual(tops, [1100, 0]);
   // Split Line does what Enter does and returns every caret to the end of the line above.
   const split = await page.evaluate(async () => {
-    const lines = ['ab', 'cd', 'ef']; let carets = [{ positionLineNumber: 1 }, { positionLineNumber: 3 }]; const typed = [];
+    const lines = ['ab', 'cd', 'ef']; const caret = line => ({ positionLineNumber: line, getStartPosition: () => ({ lineNumber: line, column: 1 }) }); let carets = [caret(1), caret(3)]; const typed = [];
     Object.assign(editor.getModel(), { getLineMaxColumn: line => [0, 2, 3, 5, 4, 3][line] });
-    Object.assign(editor, { trigger: (...args) => { typed.push(args); carets = [{ positionLineNumber: 2 }, { positionLineNumber: 5 }]; }, getSelections: () => carets, setSelections: list => { carets = list; } });
+    Object.assign(editor, { trigger: (...args) => { typed.push(args); carets = [caret(2), caret(5)]; }, getSelections: () => carets, setSelections: list => { carets = list; } });
     await run('rocketbrain.desktop.splitLine'); return { typed, carets, lines };
   }); assert.deepEqual(split.typed, [['keyboard', 'type', { text: '\n' }]]); assert.deepEqual(split.carets.map(item => [item.positionLineNumber, item.positionColumn]), [[1, 2], [4, 4]]);
   await page.evaluate(() => made.dispose()); assert.deepEqual(errors, []);

@@ -24,6 +24,7 @@ const MODIFY_AT_CARET = 'rocketbrain.sql.modifyAtCaret';
 // Rename… of Edit ▸ Refactor is on only at a name that can be changed: an object of the data source, the alias of a table or the name of a
 // query in WITH (docs/desktop-04770-refactor-rows.md).
 const RENAME_AT_CARET = 'rocketbrain.sql.canRenameAtCaret';
+const DIALECT_AT_CARET = 'rocketbrain.sql.caretDialect';
 // The Extract Routine window asks this while the name and the parameters change.
 const EXTRACT_ROUTINE_CHECK = 'rocketbrain.sql.extractRoutine.check';
 
@@ -391,7 +392,7 @@ function registerSqlRefactorings(vscode, { database, sqlAnalysis, dialectOf = ()
   }
   // Subquery as CTE is on only with the caret or the selection in a parenthesized SELECT, and Inline… only at what can be
   // inlined, as in DataGrip. Both keys start off.
-  const shown = new Map([[SUBQUERY_AT_CARET, false], [INLINE_AT_CARET, false], [STATEMENT_AT_CARET, false], [TABLE_ALIAS_AT_CARET, false], [MODIFY_AT_CARET, ''], [RENAME_AT_CARET, false]]);
+  const shown = new Map([[SUBQUERY_AT_CARET, false], [INLINE_AT_CARET, false], [STATEMENT_AT_CARET, false], [TABLE_ALIAS_AT_CARET, false], [MODIFY_AT_CARET, ''], [RENAME_AT_CARET, false], [DIALECT_AT_CARET, '']]);
   const show = (name, on) => {
     if (shown.get(name) === on) return undefined;
     shown.set(name, on);
@@ -411,7 +412,9 @@ function registerSqlRefactorings(vscode, { database, sqlAnalysis, dialectOf = ()
     catch { /* A closed editor names nothing. */ }
     try { renames = Boolean(usable && (modifies || localName(document.getText(), document.offsetAt(selection.active), { dialect: sqlAnalysis.snapshot?.()?.dialect }))); }
     catch { /* Nothing at the caret can be renamed in the statement. */ }
-    return Promise.all([show(SUBQUERY_AT_CARET, subquery), show(INLINE_AT_CARET, inline), show(STATEMENT_AT_CARET, statement), show(TABLE_ALIAS_AT_CARET, alias),
+    // Enter reads strings and comments by the dialect (desktop/workbench/rocketbrainSmartKeys.ts).
+    let dialect = ''; try { dialect = document?.languageId === 'sql' ? routineDialect(document) : ''; } catch { /* A closed editor has none. */ }
+    return Promise.all([show(DIALECT_AT_CARET, dialect), show(SUBQUERY_AT_CARET, subquery), show(INLINE_AT_CARET, inline), show(STATEMENT_AT_CARET, statement), show(TABLE_ALIAS_AT_CARET, alias),
       show(MODIFY_AT_CARET, modifies), show(RENAME_AT_CARET, renames)]);
   };
   const showSubquery = () => {

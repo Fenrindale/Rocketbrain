@@ -255,6 +255,9 @@ const newBindings = [
   ['ctrl+d', 'editor.action.duplicateSelection', editable],
   ['ctrl+y', 'editor.action.deleteLines', editable],
   ['shift+enter', 'editor.action.insertLineAfter', editable],
+  // Smart Keys of Java and SQL (docs/desktop-04860-smart-keys.md). The editor keeps the keys while a word is composed, a template is filled in or a list is open.
+  ...[['enter', 'enter'], ['backspace', 'backspace'], ['tab', 'tab'], ['end', 'end']].map(([key, command]) => [key, 'rocketbrain.desktop.smart.' + command,
+    editable + ' && !isComposing && !inSnippetMode && !codeActionMenuVisible && !inlineSuggestionVisible && !accessibilityModeEnabled && (editorLangId == java || editorLangId == sql)']),
   // Split Line, where Ctrl+Enter runs nothing.
   ['ctrl+enter', 'rocketbrain.desktop.splitLine', editable + ' && !codeActionMenuVisible && !(editorLangId =~ /^(?:sql|duckdb-sql|rocketbrain-[a-z]+)$/)'],
   ...[['ctrl+up', 'scrollLineUp'], ['ctrl+down', 'scrollLineDown']].map(([key, command]) => [key, command, editor + ' && !(' + cloneCaretContext + ')']),
@@ -803,7 +806,7 @@ function expression(registry, parser, conditions) {
         keybinding, command, when: ${conditions}(when), commandArgs,
         extensionId: null, isBuiltinExtension: false,
         weight1: wordNavigationOverrides.has(command) || clipboardHistoryOverrides.has(command) ||
-          projectTreeOverrides.has(command) || databaseAndProjectOverrides.has(command) || command.startsWith('rocketbrain.db.tree.') ? 101 :
+          projectTreeOverrides.has(command) || databaseAndProjectOverrides.has(command) || command.startsWith('rocketbrain.db.tree.') || command.startsWith('rocketbrain.desktop.smart.') ? 101 :
           command === javaCompletionOverride ? 191 : 0, weight2: 0
       });
     }

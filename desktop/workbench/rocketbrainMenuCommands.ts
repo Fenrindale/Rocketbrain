@@ -26,6 +26,7 @@ import { IEditorService } from '../services/editor/common/editorService.js';
 import { ProgressService } from '../services/progress/browser/progressService.js';
 import { EncodingMode, ITextFileService } from '../services/textfile/common/textfiles.js';
 import { encodeMarkup } from './rocketbrainMarkupWindows.js';
+import { connectSmartKeys } from './rocketbrainSmartKeys.js';
 import { datagripMainMenuSpec, intellijMainMenuSpec, type MainMenuSpecRow } from './rocketbrainTitlebarMenu.js';
 import { databaseNewList } from './rocketbrainDatabaseTreeMenu.js';
 
@@ -400,13 +401,7 @@ export function connectMenuCommands(host: MenuCommandsHost) {
 		on('rocketbrain.desktop.scrollToCenter', 'Scroll to Center', () => {
 			const editor = active(), caret = editor?.getPosition(); if (editor && caret) editor.setScrollTop(Math.max(0, editor.getTopForPosition(caret.lineNumber, caret.column) - Math.round(editor.getLayoutInfo().height / 3)));
 		}, 'editorIsOpen');
-		// Split Line: what Enter does, and the caret goes back to where it was, which is now the end of the line above.
-		on('rocketbrain.desktop.splitLine', 'Split Line', () => {
-			const editor = active(), model = editor?.getModel(); if (!editor || !model) return;
-			editor.pushUndoStop(); editor.trigger('keyboard', 'type', { text: '\n' });
-			editor.setSelections((editor.getSelections() ?? []).map(({ positionLineNumber }) => { const line = Math.max(1, positionLineNumber - 1), column = model.getLineMaxColumn(line); return { selectionStartLineNumber: line, selectionStartColumn: column, positionLineNumber: line, positionColumn: column }; }));
-			editor.pushUndoStop();
-		}, 'editorTextFocus && !editorReadonly');
+		connectSmartKeys({ editors: code, active, setting: key => settings.getValue(key), context: key => contexts.getContextKeyValue(key), on, keep: item => { drops.push(item); } });
 		on('rocketbrain.desktop.goToEndpoint', 'Endpoint…', () => host.run('rocketbrain.desktop.searchEverywhereDialog', { tab: 'all', query: '/url ' }));
 
 		// ----- The main toolbar and the status bar with the keyboard: the arrows and Tab go round, Escape returns to the editor

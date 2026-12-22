@@ -381,10 +381,13 @@ test('Editor Tabs has every row of the original page, and the Database group onl
   }
 });
 
+// The settings of the rows that work (package.json, docs/desktop-04860-smart-keys.md).
+const smartKeyDefaults = Object.entries(require('../package.json').contributes.configuration.properties).filter(([key]) => key.startsWith('rocketbrain.editor.smartKeys.')).map(([key, item]) => [key, item.default]);
+
 test('Smart Keys has the rows of the original DataGrip page, and the rows after the Enter group return to the left edge', async () => {
   // orig-dg/settings-smart-keys-0230.png; the list choices come from settings-smart-keys-combo1-popup-0230.png and combo2-popup.
   const defaults = new Map([['editor.autoClosingBrackets', 'languageDefined'], ['editor.autoClosingQuotes', 'languageDefined'],
-    ['editor.autoSurround', 'languageDefined']]);
+    ['editor.autoSurround', 'languageDefined'], ...smartKeyDefaults]);
   const configurationService = {
     keys: () => ({ default: [...defaults.keys()] }),
     inspect: key => ({ defaultValue: defaults.get(key) }),
@@ -407,10 +410,10 @@ test('Smart Keys has the rows of the original DataGrip page, and the rows after 
     'Reformat again to remove custom line breaks']);
   assert.equal(all().some(element => element.className === 'rb-settings-note'), false);
   assert.deepEqual([control('Use "CamelHumps" words').checked, control('Use "CamelHumps" words').disabled], [false, true]);
-  assert.deepEqual([control('Smart indent').checked, control('Insert paired brackets (), [], {}, <>').disabled], [true, false]);
+  assert.deepEqual([control('Smart indent').checked, control('Smart indent').disabled, control('Insert paired brackets (), [], {}, <>').disabled], [true, false, false]);
   assert.deepEqual([...control('Unindent on Backspace').children].map(option => option.textContent),
     ['Disabled', 'To proper indent position', 'To nearest indent position']);
-  assert.equal(control('Unindent on Backspace').value, 'proper');
+  assert.deepEqual([control('Unindent on Backspace').value, control('Unindent on Backspace').disabled], ['proper', false]);
   assert.deepEqual([...control('Reformat on paste').children].map(option => option.textContent),
     ['None', 'Indent block', 'Indent each line', 'Reformat block']);
   assert.deepEqual([control('Reformat on paste').value, control('Reformat on paste').disabled], ['indentEachLine', true]);
@@ -419,8 +422,8 @@ test('Smart Keys has the rows of the original DataGrip page, and the rows after 
 test('Smart Keys in Java mode adds the IDEA rows: the documentation stub under Enter and the JavaDoc and Kotlin groups', async () => {
   // orig-idea/settings-smart-keys-0230.png and settings-smart-keys-2-0230.png.
   const configurationService = {
-    keys: () => ({ default: ['editor.autoClosingBrackets', 'editor.autoClosingQuotes', 'editor.autoSurround'] }),
-    inspect: () => ({ defaultValue: 'languageDefined' }),
+    keys: () => ({ default: ['editor.autoClosingBrackets', 'editor.autoClosingQuotes', 'editor.autoSurround', ...smartKeyDefaults.map(([key]) => key)] }),
+    inspect: key => ({ defaultValue: new Map(smartKeyDefaults).get(key) ?? 'languageDefined' }),
     async updateValue() {},
   };
   const workbench = createWorkbench('intellij', false, 1, [], { configurationService });

@@ -3673,6 +3673,61 @@
           "scope": "application",
           "description": "Editor | General | Gutter Icons: show the run marker beside a Java main method while gutter icons are shown."
         },
+        "rocketbrain.editor.smartKeys.endBlankLineIndent": {
+          "type": "boolean",
+          "default": true,
+          "scope": "application",
+          "description": "Editor | General | Smart Keys: End on blank line moves caret to indent position. End fills an empty line up to the depth its code would have."
+        },
+        "rocketbrain.editor.smartKeys.tabOutOfBrackets": {
+          "type": "boolean",
+          "default": true,
+          "scope": "application",
+          "description": "Editor | General | Smart Keys: Jump outside closing bracket/quote with Tab when typing. Tab goes behind a bracket or quote that came with the typed one."
+        },
+        "rocketbrain.editor.smartKeys.enterSmartIndent": {
+          "type": "boolean",
+          "default": true,
+          "scope": "application",
+          "description": "Editor | General | Smart Keys: Smart indent. Enter puts the caret where the code of the new line belongs."
+        },
+        "rocketbrain.editor.smartKeys.enterPairBrace": {
+          "type": "boolean",
+          "default": true,
+          "scope": "application",
+          "description": "Editor | General | Smart Keys: Insert pair '}'. Enter behind an open brace adds the one that closes it."
+        },
+        "rocketbrain.editor.smartKeys.enterCloseBlockComment": {
+          "type": "boolean",
+          "default": true,
+          "scope": "application",
+          "description": "Editor | General | Smart Keys: Close block comment. Enter in a new block comment adds its end."
+        },
+        "rocketbrain.editor.smartKeys.enterDocumentationStub": {
+          "type": "boolean",
+          "default": true,
+          "scope": "application",
+          "description": "Editor | General | Smart Keys: Insert documentation comment stub. Enter behind /** adds the tags of the declaration below."
+        },
+        "rocketbrain.editor.smartKeys.sqlConcatenation": {
+          "type": "boolean",
+          "default": true,
+          "scope": "application",
+          "description": "Editor | General | Smart Keys | SQL: Enter in a string goes on with || and a string of its own."
+        },
+        "rocketbrain.editor.smartKeys.sqlCloseBlocks": {
+          "type": "boolean",
+          "default": true,
+          "scope": "application",
+          "description": "Editor | General | Smart Keys | SQL: Enter behind BEGIN and THEN adds the END that closes the block."
+        },
+        "rocketbrain.editor.smartKeys.unindentOnBackspace": {
+          "type": "string",
+          "enum": ["disabled", "proper", "nearest"],
+          "default": "proper",
+          "scope": "application",
+          "description": "Editor | General | Smart Keys: Unindent on Backspace."
+        },
         "rocketbrain.editor.consoleSoftWraps": {
           "type": "boolean",
           "default": false,

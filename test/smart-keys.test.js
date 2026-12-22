@@ -1,0 +1,73 @@
+'use strict';
+
+// Enter, Backspace and the typed signs of Java and SQL (docs/desktop-04860-smart-keys.md). test/fixtures/smart-keys.json holds what the
+// keys made of our own small texts in IntelliJ IDEA and DataGrip 2026.3: [name, keys, text with the caret at |, text afterwards].
+
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const test = require('node:test');
+const esbuild = require('esbuild');
+const seen = require('./fixtures/smart-keys.json');
+const { typedPairs } = require('../src/typed-pairs');
+
+const load = async name => { const module = { exports: {} }; Function('module', 'exports', (await esbuild.build({ entryPoints: [path.join(__dirname, '..', 'desktop', 'workbench', `${name}.ts`)], bundle: true, write: false, format: 'cjs', logLevel: 'silent' })).outputFiles[0].text)(module, module.exports); return module.exports; };
+const java = load('rocketbrainSmartKeysJava'), sql = load('rocketbrainSmartKeysSql');
+const applied = (text, at, edit) => [text.slice(0, edit.start) + edit.text + text.slice(edit.end), edit.caret], split = marked => [marked.replace('|', ''), marked.indexOf('|')], joined = (text, at) => `${text.slice(0, at)}|${text.slice(at)}`;
+
+/** What the rules make of a row, or the name of the first key that they leave to the editor. */
+function after([, keys, marked], press) {
+  let [text, at] = split(marked);
+  for (const key of keys) { const typed = !['Enter', 'Backspace', 'Tab', 'Home', 'End'].includes(key); if (typed) { text = text.slice(0, at) + key + text.slice(at); at += key.length; } const edit = press(text, at, key); if (edit) [text, at] = applied(text, at, edit); else if (!typed) return { left: key }; }
+  return { text: joined(text, at) };
+}
+const plainRows = rows => rows.filter(([, , marked]) => marked.split('|').length === 2);
+
+test('Enter, Backspace and typed signs of Java do what they did in IntelliJ IDEA', async () => {
+  const { javaEnter, javaBackspace, javaTyped } = await java, wrong = [], left = [];
+  for (const row of plainRows(seen.java)) {
+    const found = after(row, (text, at, key) => key === 'Enter' ? javaEnter(text, at, { unit: 4 }) : key === 'Backspace' ? javaBackspace(text, at, 4) : ['Tab', 'Home', 'End'].includes(key) ? undefined : javaTyped(text, at, key));
+    if (found.left) { if (found.left === 'Enter' || found.left === 'Backspace') left.push(row[0]); } else if (found.text !== row[3]) wrong.push(row[0]);
+  }
+  // The pairs of quotes and round brackets, and the place of a typed }, are the editor's own; a block isn't formatted again when it closes.
+  assert.deepEqual(wrong, ['type close brace', 'type close brace block', 'type close over', 'type quote', 'type quote over', 'type apostrophe', 'type bracket', 'quote after word', 'brace close reindent']);
+  // Here Enter and Backspace of the editor do the same as the original, but for the text block that has no end yet.
+  assert.deepEqual(left, ['line comment end', 'line comment start', 'second dot', 'blank line', 'text block', 'backspace pair', 'backspace typed pair', 'backspace quotes', 'line start', 'after method blank', 'empty comment', 'char', 'backspace middle']);
+});
+
+test('Enter of SQL does what it did in DataGrip', async () => {
+  const { sqlEnter } = await sql;
+  for (const [dialect, off, own] of [['sqlite', ['column list end'], ['line comment end', 'line comment only', 'line comment before', 'blank', 'item blank end', 'second line from', 'empty']],
+    // DataGrip leaves the rest of a MySQL comment as code, which breaks the statement; here it stays a comment.
+    ['mysql', ['comment', 'comment glued'], []]]) {
+    const wrong = [], left = [];
+    for (const row of plainRows(seen[dialect]).filter(([, keys]) => keys.join() === 'Enter')) { const found = after(row, (text, at) => sqlEnter(text, at, { unit: 4, dialect })); if (found.left) left.push(row[0]); else if (found.text !== row[3]) wrong.push(row[0]); }
+    assert.deepEqual([wrong, left], [off, own], dialect);
+  }
+  assert.equal(joined(...applied(...split('-- one| two'), sqlEnter('-- one two', 6, { unit: 4, dialect: 'mysql' }))), '-- one\n-- |two');
+});
+
+test('the settings of Smart Keys turn single rules off', async () => {
+  const { javaEnter } = await java, { sqlEnter } = await sql, run = (enter, marked, more) => { const [text, at] = split(marked), edit = enter(text, at, { unit: 4, ...more }); return edit && joined(...applied(text, at, edit)); };
+  assert.equal(run(javaEnter, 'class A {|', { closeBrace: false }), 'class A {\n    |'); assert.equal(run(javaEnter, '/**|\nvoid go(int a) {}', { stub: false }), '/**\n * |\n */\nvoid go(int a) {}'); assert.equal(run(javaEnter, '/**|\nint a;', { closeComment: false }), '/**\n * |\nint a;'); assert.equal(run(javaEnter, '/*|', { closeComment: false }), undefined);
+  assert.equal(run(sqlEnter, "select 'one| two'", { dialect: 'sqlite', concatenate: false }), "select 'one\n|two'"); assert.equal(run(sqlEnter, 'create trigger t after insert on a begin|', { dialect: 'sqlite', closeBlock: false }), 'create trigger t after insert on a begin\n    |');
+  assert.equal(run(sqlEnter, 'CREATE PROCEDURE p() BEGIN|', { dialect: 'mysql' }), 'CREATE PROCEDURE p() BEGIN\n    |\nEND;');
+});
+
+test('an indentation of two and the depth of empty lines follow the code around them', async () => {
+  const { javaEnter, javaIndent } = await java, { sqlIndent } = await sql, run = (marked, unit) => { const [text, at] = split(marked); return joined(...applied(text, at, javaEnter(text, at, { unit }))); };
+  assert.equal(run('class A {\n  void go() {|\n}', 2), 'class A {\n  void go() {\n    |\n  }\n}'); assert.equal(run('class A {\n  int a = 1 +|;\n}', 2), 'class A {\n  int a = 1 +\n      |;\n}');
+  const depth = (marked, unit = 4) => { const [text, at] = split(marked); return javaIndent(text, at, unit); };
+  assert.deepEqual([depth('class A {\n|\n}'), depth('class A {\n    void go() {\n|\n    }\n}'), depth('class A {\n    void go() {\n        if (a)\n|\n    }\n}'), depth('|')], [4, 8, 12, 0]);
+  assert.deepEqual([['select id,\n|\nfrom crate;', 4], ['select 1;\n|', 0], ['|', 0]].map(([marked, wanted]) => { const [text, at] = split(marked); return sqlIndent(text, at, { unit: 4, dialect: 'sqlite' }) === wanted; }), [true, true, true]);
+});
+
+test('a text that is being written keeps Enter, Backspace and the signs from failing', async () => {
+  const { javaEnter, javaBackspace, javaTyped, docTags } = await java, { sqlEnter } = await sql;
+  const texts = ['class A { void go( { [ } ) ] "one \'a /* b', '}}}}((((', '"""', '/**', '@', 'case', 'a ? b : c ? d', '<<<>>>', 'x -> { y -> {', "select 'a", '((((select', 'begin begin end if then', '/* /* */', '"a\\', 'switch (a) { case 1 -> { default: '];
+  for (const text of texts) for (let at = 0; at <= text.length; at++) { for (const dialect of ['sqlite', 'mysql', 'postgresql']) sqlEnter(text, at, { unit: 4, dialect }); javaEnter(text, at, { unit: 4 }); javaBackspace(text, at, 4); for (const sign of ['{', '<', '>', ';', '"']) javaTyped(text, at, sign); docTags(text.slice(at)); }
+});
+
+test('the signs that bring the closing one', () => {
+  const pairs = typedPairs(), signs = list => list.map(pair => pair.open).join('');
+  assert.equal(signs(pairs.java), '(["\''); assert.equal(signs(pairs.sql), '([{"\'`'); assert.deepEqual(pairs.java.find(pair => pair.open === '"').notIn, [2, 1]);
+});

@@ -280,6 +280,7 @@ async function activate(context) {
     databaseSearch, hasLiveDatabase: () => Boolean(database.liveCatalogSnapshot()), liveSourceName: () => database.activeConnectionProfile?.()?.name,
     getMode: () => workspaceMode, desktop, declarationCommandRegistered: desktop
   });
+  if (desktop) context.subscriptions.push(...require('./typed-pairs').registerTypedPairs(vscode));
   if (desktop) require('./desktop-editor-shortcuts').registerDesktopEditorShortcuts(vscode, context,
     { getSqlOptions: () => sqlAnalysis?.snapshot(), inspectJavaSurround: async options => activeJavaSourceAnalysis?.inspectSurround(options),
       onScratchCreated: () => dataGripFiles.refresh(), getMode: () => workspaceMode === 'datagrip' ? 'database' : 'java' });

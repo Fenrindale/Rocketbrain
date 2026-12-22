@@ -1258,8 +1258,8 @@ export const recordedSettingsPages: readonly RecordedPage[] = [
 		{ kind: 'box', text: 'Escape JSDoc leading asterisks on copy and paste', top: 112, left: -4, checked: true },
 	] },
 	{ path: 'Editor > General > Smart Keys > SQL', mode: 'database', height: 200, rows: () => [
-		{ kind: 'box', text: 'Insert string concatenation on Enter', top: -4, left: -4, checked: true },
-		{ kind: 'box', text: 'Close code blocks on Enter', top: 25, left: -4, checked: true },
+		{ kind: 'box', text: 'Insert string concatenation on Enter', top: -4, left: -4, checked: true, setting: { key: 'rocketbrain.editor.smartKeys.sqlConcatenation' } },
+		{ kind: 'box', text: 'Close code blocks on Enter', top: 25, left: -4, checked: true, setting: { key: 'rocketbrain.editor.smartKeys.sqlCloseBlocks' } },
 	] },
 	{ path: 'Editor > Copyright > Copyright Profiles', mode: 'java', height: 566, rows: w => [
 		{ kind: 'table', top: -10, left: -16, width: 120, height: 567, columns: [], rows: [], tools: ['Add', 'Remove', 'Duplicate', 'Import'], side: true, empty: 'No profiles', emptyTop: 191 },
@@ -1629,6 +1629,7 @@ export const recordedPageSettings: Readonly<Record<string, readonly { key: strin
 	'Languages & Frameworks > Markdown': markdownSettings, 'Languages > Markdown': markdownSettings,
 	'Languages & Frameworks > Schemas and DTDs > Remote JSON Schemas': schemaSettings, 'Languages > Schemas and DTDs > Remote JSON Schemas': schemaSettings,
 	'Languages & Frameworks > TypeScript': [{ key: 'js/ts.tsserver.experimental.enableProjectDiagnostics', label: 'Show project errors' }, { key: 'js/ts.suggestionActions.enabled', label: 'Show suggestions' }, { key: scriptMemoryKey, label: 'Set memory limit' }],
+	'Editor > General > Smart Keys > SQL': [{ key: 'rocketbrain.editor.smartKeys.sqlConcatenation', label: 'Insert string concatenation on Enter' }, { key: 'rocketbrain.editor.smartKeys.sqlCloseBlocks', label: 'Close code blocks on Enter' }],
 	'Editor > General > Smart Keys > HTML/CSS': [{ key: 'html.autoCreateQuotes', label: 'Add quotes for attribute value' }, { key: 'html.autoClosingTags', label: 'Auto-close tag' }, { key: 'editor.linkedEditing', label: 'Simultaneous tag editing' }],
 	'Editor > General > Smart Keys > Markdown': [{ key: 'markdown.editor.drop.enabled', label: 'Insert links to images or files on drag-and-drop' }],
 };

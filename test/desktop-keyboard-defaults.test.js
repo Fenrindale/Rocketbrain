@@ -400,6 +400,11 @@ test('the keys of the originals that did nothing in an editor, and none that onl
     assert.equal(resolves('ctrl+down', { ...java, 'rocketbrain.editor.cloneCaret': true }), 'editor.action.insertCursorBelow'); assert.notEqual(resolves('ctrl+down', { ...java, suggestWidgetVisible: true }), 'scrollLineDown');
     assert.equal(resolves('ctrl+enter', java), 'rocketbrain.desktop.splitLine'); assert.equal(resolves('ctrl+enter', { ...java, editorReadonly: true }), undefined);
     for (const language of ['sql', 'rocketbrain-http', 'rocketbrain-sqlite', 'duckdb-sql']) assert.notEqual(resolves('ctrl+enter', { ...sql, editorLangId: language }), 'rocketbrain.desktop.splitLine', language);
+    // Smart Keys of Java and SQL; a list, a template or a word that is being composed keeps its keys.
+    for (const [key, command] of [['enter', 'enter'], ['tab', 'tab'], ['backspace', 'backspace'], ['end', 'end']]) {
+      for (const state of [java, sql]) assert.equal(resolves(key, state), `rocketbrain.desktop.smart.${command}`);
+      for (const more of [{ editorLangId: 'plaintext' }, { editorReadonly: true }, { suggestWidgetVisible: true }, { inSnippetMode: true }, { isComposing: true }, { renameInputVisible: true }, { editorTextFocus: false }]) assert.notEqual(resolves(key, { ...java, ...more }), `rocketbrain.desktop.smart.${command}`, `${key} ${JSON.stringify(more)}`);
+    }
     assert.equal(resolves('f4', java), 'rocketbrain.editor.jumpToSource'); assert.notEqual(resolves('f4', sql), 'rocketbrain.editor.jumpToSource');
     assert.equal(resolves('ctrl+shift+f8', java), 'rocketbrain.desktop.debug.breakpointHere'); assert.equal(resolves('ctrl+shift+\\', java), 'rocketbrain.desktop.goToEndpoint'); assert.equal(resolves('alt+2', java), 'rocketbrain.desktop.focusBookmarksToolWindow'); assert.equal(resolves('alt+2', sql), undefined);
     for (const state of [sql, console]) {
