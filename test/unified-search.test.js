@@ -106,10 +106,13 @@ test('kind search API stores only current-schema objects and invalidates opening
         { type: 'database-name', object: { kind: 'table', schema: 'other', name: 'other_film' } }
       ], coverage: { dialect: 'mysql', activeSchema: 'inventory', scopes: ['inventory'] } };
     },
-    async openSearchResult(result) { opened.push(result.object); }
+    async openSearchResult(result) { opened.push(result.object); },
+    async sourceText(object) { return `create table ${object.name}`; }
   };
   const search = registerUnifiedSearch(context, vscode, { database, objectSources });
   const report = await search.searchKind({ kind: 'table' });
+  // The Preview of Search Everywhere reads the text of a row of the current report only.
+  assert.deepEqual([await search.previewText(report.id, 0), await search.previewText('gone', 0)], ['create table film', '-- Search again to see the definition.']);
   assert.deepEqual(calls, [{ term: undefined, schemas: ['inventory'], kinds: ['table'], includeDdl: false }]);
   assert.equal(report.results.length, 1);
   assert.equal(report.results[0].object.name, 'film');
@@ -118,6 +121,7 @@ test('kind search API stores only current-schema objects and invalidates opening
   assert.deepEqual(opened.map(item => item.name), ['film']);
   changed();
   await assert.rejects(search.open(report.id, 0), /active database changed/);
+  await assert.rejects(search.previewText(report.id, 0), /active database changed/);
 });
 
 test('database scope list and searches retain only selected visible schemas on one connection', async () => {

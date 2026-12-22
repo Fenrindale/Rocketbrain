@@ -11,6 +11,8 @@ const HISTORY_KEY = 'rocketbrain.recentFiles';
 const MAX_RECENT_FILES = 30;
 const MAX_FILES = 20000;
 const MAX_RESULTS = 120;
+// The Preview of a row of the current live connection reads its text from here (docs/desktop-04630-search-everywhere-sources.md).
+const LIVE_PREVIEW = 'rocketbrain-search-live';
 const MAX_POPUP_SESSIONS = 4;
 const MAX_TEXT_FILES = 600;
 const MAX_TEXT_FILE_BYTES = 256 * 1024;
@@ -264,8 +266,10 @@ function registerNavigation(vscode, context, { databaseSearch, hasLiveDatabase =
         return (Array.isArray(found) ? found : []).filter(object => object && typeof object.name === 'string').map(object => ({ type: 'database', label: object.name,
           description: [object.kind, object.schema, object.source].filter(Boolean).join(' · '), objectKind: object.kind, objectSchema: object.schema,
           objectSource: object.source, previewUri: typeof object.preview === 'string' ? object.preview : undefined,
-          // A schema opens the console of its data source, a column the data of its table, as DataGrip did.
-          open: () => object.kind === 'schema' ? vscode.commands.executeCommand('rocketbrain.db.files.openDefaultConsole', { profileId: object.target?.profileId })
+          // A data source or schema opens the console of the data source, a trigger its source, a column or an index the data of its table, as DataGrip did.
+          open: () => ['data-source', 'schema'].includes(object.kind) ? vscode.commands.executeCommand('rocketbrain.db.files.openDefaultConsole', { profileId: object.target?.profileId })
+            : object.kind === 'trigger' ? vscode.commands.executeCommand('rocketbrain.sqlite.openSavedDefinition', { profileId: object.target?.profileId, revision: object.target?.revision,
+              name: object.target?.trigger, kind: 'trigger', table: object.target?.object?.name })
             : vscode.commands.executeCommand('rocketbrain.sqlite.openSavedObject', object.target) }));
       }
       async function liveDatabaseItems() {
@@ -280,7 +284,8 @@ function registerNavigation(vscode, context, { databaseSearch, hasLiveDatabase =
           : await databaseSearch.search({ term, roots: [], includeDdl: false, ...scoped }, token);
         return report.results.map((item, index) => ({ type: 'database', label: item.object.name,
           description: [item.object.kind, item.object.schema, item.object.owner?.name].filter(Boolean).join(' · '),
-          objectKind: item.object.kind, objectSchema: item.object.schema, report: report.id, index }))
+          objectKind: item.object.kind, objectSchema: item.object.schema, report: report.id, index,
+          previewUri: databaseSearch.previewText ? `${LIVE_PREVIEW}:/${encodeURIComponent(String(item.object.name).replace(/[\\/]/g, '_'))}.sql?${encodeURIComponent(JSON.stringify({ report: report.id, index }))}` : undefined }))
           .filter(item => (!filters.databaseKinds || filters.databaseKinds.has(item.objectKind)) &&
             (!filters.databaseSchemas || filters.databaseSchemas.includes(item.objectSchema)))
           .slice(0, MAX_RESULTS);
@@ -414,7 +419,12 @@ function registerNavigation(vscode, context, { databaseSearch, hasLiveDatabase =
         ? databaseSearch?.currentScope?.() : null;
       const databaseScope = typeof liveScope?.database === 'string' && liveScope.database.length <= 128
         ? liveScope.database : undefined;
-      return { revision, recent: !term && (tab === 'all' || tab === 'files'), items: rows, databaseScope,
+      // Classes and symbols come from the Java server: while it is still starting or indexing, the window asks again
+      // (docs/desktop-04630-search-everywhere-sources.md).
+      const waiting = ['classes', 'symbols'].includes(tab) && term.length >= 2 && !term.startsWith('/') && !rows.some(row => row.type === 'symbol') &&
+        await Promise.resolve().then(() => vscode.commands.executeCommand('rocketbrain.java.status'))
+          .then(state => state?.indexingPending === true || state?.state === 'starting', () => false);
+      return { revision, recent: !term && (tab === 'all' || tab === 'files'), items: rows, databaseScope, ...waiting ? { waiting: true } : {},
         ...(tab === 'database' && databaseSchemas && { databaseSchemas }) };
     } finally {
       active.dispose();
@@ -542,6 +552,13 @@ function registerNavigation(vscode, context, { databaseSearch, hasLiveDatabase =
       provideTextDocumentContent: uri => vscode.workspace.isTrusted ? gitReports.get(uri.toString()) ?? 'Search Git again to reopen this revision.'
         : 'Trust this workspace to show Git revision details.'
     }),
+    ...databaseSearch?.previewText ? [vscode.workspace.registerTextDocumentContentProvider(LIVE_PREVIEW, {
+      async provideTextDocumentContent(uri) {
+        if (!vscode.workspace.isTrusted) return '';
+        let at; try { at = JSON.parse(uri.query); } catch { return ''; }
+        if (typeof at?.report !== 'string' || !Number.isSafeInteger(at.index)) return '';
+        return databaseSearch.previewText(at.report, at.index).then(text => String(text ?? ''), error => `-- ${error.message}`);
+      } })] : [],
     vscode.window.onDidChangeActiveTextEditor(rememberEditor),
     vscode.commands.registerCommand('rocketbrain.searchEverywhere', () => desktop
       ? vscode.commands.executeCommand('rocketbrain.desktop.searchEverywhereDialog', { tab: 'all' })

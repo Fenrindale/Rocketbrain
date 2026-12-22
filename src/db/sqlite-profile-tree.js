@@ -54,7 +54,7 @@ async function readTable(file, name, options) {
 }
 
 /** The rows of the saved SQLite files. Each file is read when its row is opened for the first time, and again after `forget`. */
-function createSqliteProfileTree(vscode, { adapter, options, read = readOutline, about = readAbout, definition = readDefinition, preview = readPreview, column: columnOf = readColumn }) {
+function createSqliteProfileTree(vscode, { adapter, options, read = readOutline, about = readAbout, definition = readDefinition, preview = readPreview, column: columnOf = readColumn, script = readScript }) {
   const rows = createTreeRows(vscode, options), { Collapsed } = vscode.TreeItemCollapsibleState, kept = new Map();
   const saved = (id, revision) => adapter.list().find(item => item.id === id && item.revision === revision);
   function outline(row) {
@@ -124,8 +124,18 @@ function createSqliteProfileTree(vscode, { adapter, options, read = readOutline,
             if (object.system) continue;
             const kind = object.kind === 'view' ? 'view' : 'table', target = objectRow(row, object).objectTarget;
             if (wanted.has(kind) && holds(object.name)) found.push({ name: object.name, kind, schema: schema.name, source: row.profile.name, target });
+            const within = `${schema.name}.${object.name}`;
             if (wanted.has('column')) for (const column of object.columns ?? []) if (holds(column.name))
-              found.push({ name: column.name, kind: 'column', schema: `${schema.name}.${object.name}`, source: row.profile.name, target: { ...target, column: column.name } });
+              found.push({ name: column.name, kind: 'column', schema: within, source: row.profile.name, target: { ...target, column: column.name } });
+            // The indexes SQLite makes for keys are found too, as DataGrip finds them.
+            if (wanted.has('index')) for (const index of object.indexes ?? []) if (holds(index.name))
+              found.push({ name: index.name, kind: 'index', schema: within, source: row.profile.name,
+                target: { ...target, index: { name: index.name, unique: index.unique === true, columns: index.columns ?? [] } } });
+            // Keys, and the foreign keys and checks that have a name; SQLite keeps no text of their own.
+            if (wanted.has('constraint')) for (const part of [...object.keys ?? [], ...object.foreignKeys ?? [], ...object.checks ?? []]) if (part?.name && holds(part.name))
+              found.push({ name: part.name, kind: 'constraint', schema: within, source: row.profile.name, target: { ...target, constraint: part.name } });
+            if (wanted.has('trigger')) for (const trigger of object.triggers ?? []) if (holds(trigger.name))
+              found.push({ name: trigger.name, kind: 'trigger', schema: within, source: row.profile.name, target: { ...target, trigger: trigger.name } });
           }
         }
       }
@@ -135,8 +145,11 @@ function createSqliteProfileTree(vscode, { adapter, options, read = readOutline,
     async definitionText(target) {
       const row = saved(target?.profileId, target?.revision);
       if (!row) return '-- The SQLite data source changed. Search again.';
-      if (typeof target.object?.name !== 'string') return NO_TEXT;
+      if (typeof target.object?.name !== 'string' || typeof target.constraint === 'string') return NO_TEXT;
       if (typeof target.column === 'string') return (await columnOf(row.profile.file, target.object.name, target.column)).text;
+      if (typeof target.trigger === 'string') return (await definition(row.profile.file, target.trigger, { kind: 'trigger' })).text;
+      if (typeof target.index?.name === 'string')
+        return script(row.profile.file, { kind: 'index', name: target.index.name, table: target.object.name, unique: target.index.unique, columns: target.index.columns }, { bare: true });
       return (await definition(row.profile.file, target.object.name, {})).text;
     },
     /** Quick Documentation of a saved file (docs/desktop-04380-data-source-documentation.md). DataGrip 2026.3 named the case

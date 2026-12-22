@@ -569,13 +569,20 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
  // The tables and views of the saved SQLite files for Search Everywhere; a row opens with rocketbrain.sqlite.openSavedObject,
  // and its Preview reads its definition from searchDefinitionScheme.
  const searchDefinitionScheme='rocketbrain-search-definition';
- command('rocketbrain.db.searchSavedObjects',async request=>vscode.workspace.isTrusted&&sqliteTree&&typeof request?.term==='string'
-  ?(await sqliteTree.search(request.term,Array.isArray(request.kinds)?request.kinds.filter(kind=>typeof kind==='string'):undefined)).map(found=>({...found,
-   preview:`${searchDefinitionScheme}:/${encodeURIComponent(String(found.name).replace(/[\\/]/g,'_'))}.sql?${encodeURIComponent(JSON.stringify(found.target))}`})):[]);
+ // The data sources of every engine stand by their names alone and open their consoles (docs/desktop-04630-search-everywhere-sources.md).
+ command('rocketbrain.db.searchSavedObjects',async request=>{
+  if(!vscode.workspace.isTrusted||!sqliteTree||typeof request?.term!=='string')return [];
+  const kinds=Array.isArray(request.kinds)?request.kinds.filter(kind=>typeof kind==='string'):undefined,word=request.term.trim().toLowerCase();
+  const sources=kinds?.includes('data-source')&&word?live.rows().filter(row=>String(row.name).toLowerCase().includes(word))
+   .map(row=>({name:row.name,kind:'data-source',schema:'',source:'',target:{profileId:row.id,dataSource:true}})):[];
+  return [...sources,...await sqliteTree.search(request.term,kinds)].map(found=>({...found,
+   preview:`${searchDefinitionScheme}:/${encodeURIComponent(String(found.name).replace(/[\\/]/g,'_'))}.sql?${encodeURIComponent(JSON.stringify(found.target))}`}));
+ });
  if(sqliteTree)subscriptions.push(vscode.workspace.registerTextDocumentContentProvider?.(searchDefinitionScheme,{
   async provideTextDocumentContent(uri){
    if(closed||!vscode.workspace.isTrusted)return '';
    let target;try{target=JSON.parse(uri.query);}catch{return '';}
+   if(target?.dataSource===true)return '-- A data source has no definition';
    return sqliteTree.definitionText(target).catch(error=>`-- ${error.message}`);
   }}));
  // Show table preview and the count line of that window.

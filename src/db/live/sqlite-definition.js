@@ -241,7 +241,7 @@ function sqliteDefinition(all, name, { schema = 'main', kind, place } = {}) {
  * tables, views, table, view, index, trigger, key, foreignKey and check. `original` gives the text the file holds instead, `renamed` the
  * statement that makes a view, index or trigger under another name.
  */
-function sqliteScript(all, what, { schema = 'main', original = false, renamed } = {}) {
+function sqliteScript(all, what, { schema = 'main', original = false, renamed, bare = false } = {}) {
   const read = schemaReader(all, schema), { kind } = what, wanted = name => what.names === undefined || what.names.includes(name);
   if (['schema', 'tables', 'views'].includes(kind)) {
     // Virtual tables have a folder of their own, which names them.
@@ -253,7 +253,8 @@ function sqliteScript(all, what, { schema = 'main', original = false, renamed } 
     if (original) return [...tables, ...views, ...others].filter(object => object.sql).map(object => own(object.sql)).join('');
     return [...tables.map(object => read.table(object, { prefix })), ...views.map(object => own(object.sql)), ...others.map(object => read.table(object, { prefix }))].join('');
   }
-  const prefix = `${quoted(schema)}.`, master = what.name === 'sqlite_master' || what.table === 'sqlite_master';
+  // `bare` leaves the schema out of the name, as the Preview of Search Everywhere shows an index.
+  const prefix = bare ? '' : `${quoted(schema)}.`, master = what.name === 'sqlite_master' || what.table === 'sqlite_master';
   const found = master ? { type: 'table', name: 'sqlite_master' } : ['key', 'foreignKey', 'check'].includes(kind) ? read.find(what.table, ['table']) : read.find(what.name, [kind]);
   if (!found) {
     // SQLite makes the indexes of keys itself.

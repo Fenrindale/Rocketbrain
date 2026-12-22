@@ -99,8 +99,11 @@ test('DataGrip All includes current live database objects and Database filters t
         { object: { name: 'actor', kind: 'table', schema: 'sakila' } }
       ] };
     },
-    async open(report, index) { opened.push([report, index]); }
+    async open(report, index) { opened.push([report, index]); },
+    async previewText(report, index) { return `create table ${report}:${index}`; }
   };
+  const providers = new Map();
+  f.vscode.workspace.registerTextDocumentContentProvider = (scheme, provider) => { providers.set(scheme, provider); return { dispose() {} }; };
   const navigation = registerNavigation(f.vscode, f.context, {
     desktop: true, databaseSearch, hasLiveDatabase: () => true, getMode: () => mode });
   try {
@@ -114,6 +117,12 @@ test('DataGrip All includes current live database objects and Database filters t
     await f.handlers.get('rocketbrain.searchEverywhere.openResult')({
       sessionId: 'dg:objects', id: tables.items[0].id });
     assert.deepEqual(opened, [['live:1', 1]], 'a filtered row keeps its original report index');
+    // A live row shows the text of its object in Preview, a table marked whole.
+    const place = tables.items[0].place;
+    assert.deepEqual([place.uri.split('?')[0], place.mark, place.whole], ['rocketbrain-search-live:/actor.sql', true, true]);
+    assert.equal(decodeURIComponent(place.uri.split('?')[1]), JSON.stringify({ report: 'live:1', index: 1 }));
+    assert.equal(await providers.get('rocketbrain-search-live').provideTextDocumentContent({ query: JSON.stringify({ report: 'live:1', index: 1 }) }), 'create table live:1:1');
+    assert.equal(await providers.get('rocketbrain-search-live').provideTextDocumentContent({ query: '{' }), '');
     const none = await collect({ sessionId: 'dg:objects', revision: 2, query: 'actor', tab: 'database',
       scope: 'project', databaseKinds: ['unsupported-kind'] });
     assert.deepEqual(none.items, []);
@@ -320,6 +329,22 @@ test('Files tab reaches a named file beyond the large project first 1500 entries
   } finally { navigation.dispose(); }
 });
 
+test('Classes says it waits while the Java server is not ready', async () => {
+  const f = fixture();
+  f.setSymbols(() => []);
+  let java = { state: 'running', indexingPending: true };
+  f.handlers.set('rocketbrain.java.status', () => java);
+  const navigation = registerNavigation(f.vscode, f.context, { desktop: true });
+  try {
+    const collect = f.handlers.get('rocketbrain.searchEverywhere.collect');
+    const first = await collect({ sessionId: 'popup:wait', revision: 1, query: 'Calc', tab: 'classes', scope: 'project' });
+    java = { state: 'running', indexingPending: false };
+    const later = await collect({ sessionId: 'popup:wait', revision: 2, query: 'Calc', tab: 'classes', scope: 'project' });
+    const files = await collect({ sessionId: 'popup:wait', revision: 3, query: 'Calc', tab: 'files', scope: 'project' });
+    assert.deepEqual([first.waiting, later.waiting, files.waiting], [true, undefined, undefined]);
+  } finally { navigation.dispose(); }
+});
+
 test('project scope keeps a later workspace symbol after external symbol candidates', async () => {
   const f = fixture();
   const symbol = (name, uri) => ({ name, kind: f.vscode.SymbolKind.Method,
@@ -425,12 +450,16 @@ test('the Database tab finds the tables and views of saved SQLite files and open
   f.vscode.workspace.isTrusted = true;
   const target = { profileId: 'second', revision: 2, object: { name: 'crate', kind: 'table' } };
   const preview = 'rocketbrain-search-definition:/crate.sql?%7B%7D';
-  f.handlers.set('rocketbrain.db.searchSavedObjects', request => { asked.push(request); return request.kinds.includes('schema')
+  f.handlers.set('rocketbrain.db.searchSavedObjects', request => { asked.push(request); if (request.kinds.includes('trigger')) return [
+      { name: 'second.sqlite', kind: 'data-source', schema: '', source: '', target: { profileId: 'second', dataSource: true }, preview },
+      { name: 'crate_touch', kind: 'trigger', schema: 'main.crate', source: 'second.sqlite', target: { ...target, trigger: 'crate_touch' }, preview }];
+    return request.kinds.includes('schema')
     ? [{ name: 'main', kind: 'schema', schema: 'second.sqlite', source: 'second.sqlite', target: { profileId: 'second', revision: 2, schema: 'main' }, preview },
       { name: 'label', kind: 'column', schema: 'main.crate', source: 'second.sqlite', target: { ...target, column: 'label' }, preview }]
     : [{ name: 'crate', kind: 'table', schema: 'main', source: 'second.sqlite', target, preview }]; });
-  const consoles = [];
+  const consoles = [], sources = [];
   f.handlers.set('rocketbrain.db.files.openDefaultConsole', value => { consoles.push(value); });
+  f.handlers.set('rocketbrain.sqlite.openSavedDefinition', value => { sources.push(value); });
   f.handlers.set('rocketbrain.sqlite.openSavedObject', value => { opened.push(value); });
   const navigation = registerNavigation(f.vscode, f.context, { desktop: true, getMode: () => 'datagrip' });
   const collect = f.handlers.get('rocketbrain.searchEverywhere.collect'), open = f.handlers.get('rocketbrain.searchEverywhere.openResult');
@@ -448,6 +477,12 @@ test('the Database tab finds the tables and views of saved SQLite files and open
   await open({ sessionId: 'popup:5', id: more.items[0].id });
   await open({ sessionId: 'popup:5', id: more.items[1].id });
   assert.deepEqual([consoles, opened.length, opened[1].object], [[{ profileId: 'second' }], 2, target.object]);
+  // A data source stands by its name alone and opens its console; a trigger opens its source.
+  const last = await collect({ sessionId: 'popup:5', revision: 2, query: 'se', tab: 'database', scope: 'project', databaseKinds: ['data-source', 'trigger'] });
+  assert.deepEqual(last.items.map(item => [item.label, item.container ?? '', item.source ?? '']), [['second.sqlite', '', ''], ['crate_touch', 'main.crate', 'second.sqlite']]);
+  await open({ sessionId: 'popup:5', id: last.items[0].id });
+  await open({ sessionId: 'popup:5', id: last.items[1].id });
+  assert.deepEqual([consoles.at(-1), sources], [{ profileId: 'second' }, [{ profileId: 'second', revision: 2, name: 'crate_touch', kind: 'trigger', table: 'crate' }]]);
   navigation.dispose();
 });
 

@@ -82,7 +82,10 @@ test('Search Everywhere opens the window of the originals with the tabs and tool
   // The extension keeps the results until the row has opened.
   assert.deepEqual(order, ['open', 'close']);
 
-  // The text is there when the window opens again; Open in Find Tool Window hands it over.
+  // The text is there when the window opens again; a window closed with an empty field keeps it. Open in Find Tool Window hands it over.
+  await workbench.commands.executeCommand('rocketbrain.desktop.searchEverywhereDialog', { tab: 'files' }); await w.wait();
+  assert.equal(w.field().value, 'Main');
+  w.type(''); w.key('Escape'); await w.wait();
   await workbench.commands.executeCommand('rocketbrain.desktop.searchEverywhereDialog', { tab: 'files' }); await w.wait();
   assert.equal(w.field().value, 'Main');
   assert.equal(w.tab('Files').attributes.get('aria-selected'), 'true');
@@ -234,10 +237,10 @@ test('DataGrip Search Everywhere has the Database tab with its kinds and the /db
   w.type('cra'); await w.wait();
   assert.equal(queries.at(-1).tab, 'database');
   // The Filter of DataGrip: its rows and first marks; columns, indexes and constraints are left out until they are ticked.
-  assert.deepEqual([...queries.at(-1).databaseKinds], ['schema', 'table', 'view', 'procedure', 'function', 'package', 'package-body']);
+  assert.deepEqual([...queries.at(-1).databaseKinds], ['data-source', 'schema', 'table', 'view', 'procedure', 'function', 'package', 'package-body']);
   w.named('Filter').click();
   const lines = workbench.root.children.find(element => element.className === 'rb-se-popup').children[0].children;
-  assert.deepEqual(lines.map(line => `${line.children[0].disabled ? '-' : ''}${line.children[0].checked ? '[x]' : '[ ]'} ${line.children[1].textContent}`), ['-[x] Data Sources',
+  assert.deepEqual(lines.map(line => `${line.children[0].disabled ? '-' : ''}${line.children[0].checked ? '[x]' : '[ ]'} ${line.children[1].textContent}`), ['[x] Data Sources',
     '[x] Databases, Schemas…', '[x] Tables, Views…', '[x] Routines, Packages…', '-[x] Types', '-[x] Synonyms', '-[ ] User, Roles…', '[ ] Columns', '[ ] Indexes', '[ ] Constraints',
     '-[ ] Servers', '[ ] Other objects']);
   const tables = lines.find(line => line.children[1]?.textContent === 'Tables, Views…'), columns = lines.find(line => line.children[1]?.textContent === 'Columns');
@@ -300,4 +303,26 @@ test('Search Everywhere discards late results and Escape or a click outside clos
   workbench.documentListeners.get('pointerdown')({ target: workbench.root });
   assert.equal(w.box(), undefined);
   assert.equal(closed.length, 2);
+});
+
+test('Search Everywhere asks again while the Java server is not ready', async () => {
+  let workbench, asked = 0;
+  const externalCommands = {
+    'rocketbrain.searchEverywhere.collect': request => {
+      asked += request.query ? 1 : 0;
+      return asked < 2 ? { revision: request.revision, waiting: Boolean(request.query), items: [] } : { revision: request.revision,
+        items: [{ id: `${request.revision}:0`, type: 'symbol', label: 'Calc', description: 'Symbol · demo · Calc.java', preview: '', external: false, kind: 'class', container: 'demo' }] };
+    },
+    'rocketbrain.searchEverywhere.openResult': () => undefined,
+    'rocketbrain.searchEverywhere.closeSession': () => undefined,
+  };
+  workbench = createWorkbench('intellij', false, 1, [], { externalCommands });
+  const w = searchWindowParts(workbench);
+  await workbench.commands.executeCommand('rocketbrain.desktop.searchEverywhereDialog', { tab: 'classes' }); await w.wait();
+  w.type('Calc'); await w.wait();
+  assert.deepEqual([asked, w.rows().length], [1, 0]);
+  await new Promise(resolve => setTimeout(resolve, 2300));
+  assert.equal(asked, 2);
+  assert.match(w.rowTexts()[0], /^Calc/u);
+  w.key('Escape');
 });

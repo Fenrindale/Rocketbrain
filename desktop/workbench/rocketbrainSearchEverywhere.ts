@@ -28,7 +28,8 @@ export interface SePlace { uri: string; line: number; column: number; endLine: n
 export interface SePreview { show(place: SePlace | undefined): void; dispose(): void }
 export const searchPreviewCommand = 'rocketbrain.desktop.searchEverywherePreview';
 const searchPreviewKey = 'rocketbrain.workbench.searchEverywhere.preview';
-interface SeAnswer { revision: number; stale?: boolean; recent?: boolean; items: SeFound[] }
+// waiting: the Java server is still starting or indexing, and classes and symbols may come later.
+interface SeAnswer { revision: number; stale?: boolean; recent?: boolean; waiting?: boolean; items: SeFound[] }
 interface SeConfigurations { sessionId: string; rows: { id: string; label: string; kind: string }[] }
 export interface SeHost {
 	root: HTMLElement;
@@ -68,7 +69,7 @@ const searchCommands: Record<'java' | 'database', readonly (readonly [string, st
 		['language'], ['PluginAutoUpdate'], ['plugins'], ['preferences.editor'], ['run', 'Start Run Configuration in \'Run\' mode'], ['system'], ['templates']],
 };
 // The kinds of objects the database search of Rocketbrain gives for a /db command; the other /db commands have no kind here.
-const searchDatabaseKinds: Record<string, readonly string[] | undefined> = { db: [], 'db.columns': ['column'], 'db.constraints': ['constraint'], 'db.indices': ['index'],
+const searchDatabaseKinds: Record<string, readonly string[] | undefined> = { db: [], 'db.columns': ['column'], 'db.constraints': ['constraint'], 'db.data-sources': ['data-source'], 'db.indices': ['index'],
 	'db.namespaces': ['schema'], 'db.scripting': ['procedure', 'function', 'package', 'package-body'], 'db.tables': ['table', 'view'] };
 const searchTabs: Record<'java' | 'database', readonly (readonly [SeTab, string])[]> = {
 	java: [['all', 'All'], ['classes', 'Classes'], ['files', 'Files'], ['symbols', 'Symbols'], ['actions', 'Actions'], ['text', 'Text']],
@@ -81,7 +82,7 @@ const searchFileTypes: readonly (readonly [string, string])[] = [['java', 'Java'
 const searchSymbolKinds: readonly (readonly [string, string])[] = [['class', 'Classes'], ['method', 'Methods'], ['field', 'Fields'], ['other', 'Other']];
 // The Filter of DataGrip's Database tab, in its order and with its first marks (orig-dg/pages-0460), and the kinds of the database search of
 // Rocketbrain each row stands for. A row without kinds keeps its mark and cannot change.
-const searchObjectKinds: readonly (readonly [string, string, boolean, readonly string[]])[] = [['data-sources', 'Data Sources', true, []],
+const searchObjectKinds: readonly (readonly [string, string, boolean, readonly string[]])[] = [['data-sources', 'Data Sources', true, ['data-source']],
 	['schemas', 'Databases, Schemas…', true, ['schema']], ['tables', 'Tables, Views…', true, ['table', 'view']],
 	['routines', 'Routines, Packages…', true, ['procedure', 'function', 'package', 'package-body']], ['types', 'Types', true, []], ['synonyms', 'Synonyms', true, []],
 	['roles', 'User, Roles…', false, []], ['columns', 'Columns', false, ['column']], ['indexes', 'Indexes', false, ['index']], ['constraints', 'Constraints', false, ['constraint']],
@@ -92,7 +93,7 @@ export function searchKindsOf(rows: ReadonlySet<string>): string[] {
 }
 const searchMasks: readonly (readonly [string, string])[] = [['', 'All file types'], ['java', '*.java'], ['kotlin', '*.kt'], ['sql', '*.sql']];
 const searchHistoryKey = 'rocketbrain.workbench.searchEverywhere.history';
-// What the field held when the window closed: it is there, chosen, when the window opens again, as in the originals.
+// What the field held when the window closed: it is there, chosen, when the window opens again, as in the originals. An empty field leaves it as it was.
 const searchRemembered: Record<'java' | 'database', string> = { java: '', database: '' };
 
 const searchPart = <K extends keyof HTMLElementTagNameMap>(document: Document, tag: K, className = '', text?: string) => {
@@ -236,7 +237,8 @@ export function showSearchEverywhere(host: SeHost, options: { tab?: SeTab } = {}
 	// keep: the session stays until the chosen row has opened, since its results live there.
 	const close = (restore = true, keep = false) => {
 		if (closed) return; closed = true; ++revision; if (timer) view.clearTimeout(timer); closePopup(); preview?.dispose(); preview = undefined;
-		searchRemembered[mode] = field.value; host.release(close); box.remove(); document.removeEventListener('pointerdown', outside, true);
+		if (field.value.trim()) searchRemembered[mode] = field.value;
+		host.release(close); box.remove(); document.removeEventListener('pointerdown', outside, true);
 		if (!keep) endSession();
 		if (restore) previous?.focus?.();
 	};
@@ -407,6 +409,7 @@ export function showSearchEverywhere(host: SeHost, options: { tab?: SeTab } = {}
 		await host.ready('rocketbrain.searchEverywhere'); if (closed || now !== revision) return [];
 		const answer = await host.run<SeAnswer>('rocketbrain.searchEverywhere.collect', { sessionId, revision: now, query, tab: as, scope: everywhere ? 'all' : 'project',
 			fileTypes: tab === 'text' && mask ? [mask] : [...fileTypes], symbolKinds: [...symbolKinds], textOptions: { ...textOptions }, ...as === 'database' ? { databaseKinds: searchKindsOf(objectKinds) } : {}, ...more });
+		if (answer?.waiting === true && now === revision) waiting = now;
 		return closed || now !== revision || answer?.stale || !Array.isArray(answer?.items) ? [] : answer.items;
 	};
 	const slashRows = async (query: string, now: number): Promise<SeRow[]> => {
@@ -425,6 +428,7 @@ export function showSearchEverywhere(host: SeHost, options: { tab?: SeTab } = {}
 		if (!configurations && mode === 'java' && !complete) { await host.ready('rocketbrain.java.workbench.runAnything'); configurations = await host.run<SeConfigurations>('rocketbrain.java.workbench.runAnythingCatalog').catch(() => undefined); }
 		return searchSlashRows(mode, query, fieldsNow(), !!configurations?.rows.some(row => row.kind === 'configuration'));
 	};
+	let waiting = -1;
 	const run = async (now: number) => {
 		const query = field.value, term = query.trim();
 		let found: SeRow[] = [];
@@ -442,6 +446,8 @@ export function showSearchEverywhere(host: SeHost, options: { tab?: SeTab } = {}
 		} catch (error) { if (closed || now !== revision) return; message = `Search failed: ${String(error instanceof Error ? error.message : error)}`; }
 		if (closed || now !== revision) return;
 		rows = found.slice(0, 120); chosen = 0; searched = true; draw();
+		// Asks again while the Java server is not ready, as the list of the originals fills in when indexing ends.
+		if (waiting === now) view.setTimeout(() => { if (!closed && now === revision) search(true); }, 2000);
 	};
 	const search = (now = false) => { if (closed) return; const own = ++revision; if (timer) view.clearTimeout(timer); timer = view.setTimeout(() => { timer = undefined; void run(own); }, now ? 0 : tab === 'text' || tab === 'database' ? 260 : 120); drawFoot(); };
 

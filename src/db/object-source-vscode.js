@@ -415,6 +415,11 @@ function registerObjectSources(vscode, { database, captureFileUsages, savedSourc
   }
 
   /** The statement that makes a view, as the server gives it. */
+  /** The text the database keeps for an object, for the Preview of Search Everywhere. */
+  async function sourceText(object) {
+    const { value } = await inspect((query, context) => loadSource(query, context, object));
+    return value.source;
+  }
   async function viewSource({ schema, name }) {
     const { value } = await inspect(async (query, context) => ({ sql: (await loadSource(query, context, { schema, name, kind: 'view' })).source, dialect: context.dialect }));
     return value;
@@ -619,7 +624,7 @@ function registerObjectSources(vscode, { database, captureFileUsages, savedSourc
     definition,
     definitionForManagedConsole,
     openTableDefinition,
-    script, tableModel, viewSource,
+    script, tableModel, viewSource, sourceText,
     columnOrigin,
     openSequenceDetails,
     search(options, assertActive = () => {}) {

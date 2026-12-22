@@ -48,8 +48,12 @@ test('every saved SQLite file has its own tree, read when its row is opened and 
 test('Search Everywhere finds the schemas, tables, views and columns of the saved files whose names hold the text', async () => {
   const saved = ['first', 'second'].map(id => ({ id, revision: 'r1', profile: { id, name: id + '.sqlite', file: `C:\\owned\\${id}.sqlite`, connectionType: 'default' } }));
   const source = createSqliteProfileTree(vscode, { adapter: { list: () => saved }, definition: async (file, name) => ({ name, kind: 'table', text: `-- auto-generated definition\ncreate table ${name} in ${file}` }),
-    column: async (file, table, column) => ({ table, column, text: `alter table ${table}\n    add ${column} text;` }), read: async file => {
-    if (/first/u.test(file)) return { schemas: [{ name: 'main', objects: [{ ...object('crate', 'table'), columns: [{ name: 'id' }, { name: 'label' }] }, object('crate_view', 'view'),
+    column: async (file, table, column) => ({ table, column, text: `alter table ${table}\n    add ${column} text;` }),
+    script: async (file, what, options) => `create ${what.unique ? 'unique ' : ''}index ${what.name}\n    on ${what.table} (${what.columns.join(', ')}); ${JSON.stringify(options)}`, read: async file => {
+    if (/first/u.test(file)) return { schemas: [{ name: 'main', objects: [{ ...object('crate', 'table'), columns: [{ name: 'id' }, { name: 'label' }],
+      indexes: [{ name: 'sqlite_autoindex_crate_1', unique: true, automatic: true, columns: ['id'] }, { name: 'crate_label', unique: false, columns: ['label'] }],
+      triggers: [{ name: 'crate_touch', event: 'after insert' }], keys: [{ name: 'crate_pk', primary: true, columns: ['id'] }],
+      foreignKeys: [{ name: null, table: 'shelf', columns: ['id'] }, { name: 'crate_shelf', table: 'shelf', columns: ['id'] }], checks: [{ name: 'crate_size', text: '(id > 0)' }] }, object('crate_view', 'view'),
       { ...object('sqlite_sequence', 'table'), system: true, columns: [{ name: 'label_seq' }] }] }] };
     throw Error('unable to open database file');
   } });
@@ -65,6 +69,16 @@ test('Search Everywhere finds the schemas, tables, views and columns of the save
     target: { profileId: 'first', revision: 'r1', object: { name: 'crate', kind: 'table' }, column: 'label' } }]);
   const [main] = await source.search('main', ['schema']), [label] = await source.search('label', ['column']);
   assert.deepEqual([await source.definitionText(main.target), await source.definitionText(label.target)], ['-- SQLite stores no definition for it', 'alter table crate\n    add label text;']);
+  // Indexes, those SQLite made for keys too, and triggers stand in their table; an index is written without its schema.
+  const marks = await source.search('crate_', ['index', 'trigger']);
+  assert.deepEqual(marks.map(found => [found.name, found.kind, found.schema]), [['sqlite_autoindex_crate_1', 'index', 'main.crate'], ['crate_label', 'index', 'main.crate'], ['crate_touch', 'trigger', 'main.crate']]);
+  assert.deepEqual(marks[0].target, { profileId: 'first', revision: 'r1', object: { name: 'crate', kind: 'table' }, index: { name: 'sqlite_autoindex_crate_1', unique: true, columns: ['id'] } });
+  // Keys, and named foreign keys and checks, stand in their table without text.
+  const parts = await source.search('crate_', ['constraint']);
+  assert.deepEqual(parts.map(found => [found.name, found.schema]), [['crate_pk', 'main.crate'], ['crate_shelf', 'main.crate'], ['crate_size', 'main.crate']]);
+  assert.equal(await source.definitionText(parts[0].target), '-- SQLite stores no definition for it');
+  assert.deepEqual([await source.definitionText(marks[0].target), await source.definitionText(marks[2].target)],
+    ['create unique index sqlite_autoindex_crate_1\n    on crate (id); {"bare":true}', '-- auto-generated definition\ncreate table crate_touch in C:\\owned\\first.sqlite']);
   // The Preview reads the definition of a row found; a row of a file saved again since says so.
   const [crate] = await source.search('crate');
   assert.equal(await source.definitionText(crate.target), '-- auto-generated definition\ncreate table crate in C:\\owned\\first.sqlite');

@@ -379,7 +379,16 @@ function registerUnifiedSearch(context, vscode, { database, objectSources, schem
     try { return await goToSqlSymbol(); }
     catch (error) { if (!disposed && !/was cancelled\./.test(error.message)) void vscode.window.showErrorMessage('Rocketbrain Search: ' + error.message); }
   }));
-  return { search, searchKind, listVisibleSchemas, open, currentScope: () => {
+  // The Preview of a row of a current search: the text of its object, or of the table a column or an index belongs to.
+  async function previewText(id, index) {
+    const observed = reports.get(id);
+    const result = observed?.report.results[index];
+    if (!result || !['database-name', 'database-ddl'].includes(result.type) || !objectSources.sourceText) return '-- Search again to see the definition.';
+    guard(undefined, observed.frame);
+    return objectSources.sourceText(result.object.owner ?? result.object);
+  }
+
+  return { search, searchKind, listVisibleSchemas, open, previewText, currentScope: () => {
     const live = database.liveCatalogSnapshot();
     return live ? { dialect: live.dialect, database: live.database } : null;
   } };
