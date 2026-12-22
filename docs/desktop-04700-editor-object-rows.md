@@ -68,4 +68,13 @@ console_17에서 캐럿을 옮기고 File 메뉴를 열어 New의 줄을 읽었�
 
 ## 설치본 결과
 
-설치본 확인 전.
+0.470.0 설치본을 받아 설치하고 눌러 봤다(2026-12-22).
+
+- second.sqlite 콘솔(console_7)에 `select id, label from crate;`와 `select * from ab_view;`를 두고 Ctrl+Alt+Shift+T를 눌렀다. 제목 "Refactor This" 아래 "Extract/Introduce" 묶음 이름, 1 Extract Routine... Ctrl+Alt+M, 구분선, 2 Copy File… F5가 번호와 함께 나왔다. 키워드 `select`에서는 원본과 같다.
+- 차이: 표 `crate`, 열 `id`, 뷰 `ab_view`에서 원본은 맨 앞에 1 Rename… Shift+F6이 있는데 여기는 없다. 여기서는 콘솔에서 SQLite 표·열·뷰의 이름을 바꾸지 못한다(Shift+F6을 누르면 "Only the alias of a table and the name of a query in WITH can be changed here."). MariaDB 콘솔의 표 `departments`에서도 Rename… 줄이 없었다.
+- F4: `crate`에서 `crate [second.sqlite]` 데이터 탭이 열리고 칸은 골라지지 않았다. `id`에서는 같은 탭에 첫 줄의 `id` 칸이 골라졌다. `ab_view`에서는 `ab_view [second.sqlite]` 탭이 열렸다. `select`에서는 아무 일도 없었고 메시지도 없었다. MariaDB 콘솔의 `departments`에서 F4로 `departments [MariaDB 11.4 QA]` 탭이 열렸다.
+- 주 메뉴 Navigate의 Edit Data F4 줄은 `crate`, `id`, `ab_view`에서 Scroll from Editor 다음에 있었고 `select`에서는 없었다.
+- File ▸ New: `crate`와 `id`에서 Column, Index, Table, View, Virtual Column, Virtual Foreign Key, Virtual View(뒤 셋은 꺼짐), `ab_view`에서 View, Table, Virtual Column, Virtual Foreign Key, Virtual View, `select`에서 Virtual View만 있었다. 원본과 같다.
+- File ▸ New ▸ Table은 제목 "Create" 창(`table_name main [second.sqlite]`)을, Column은 `crate`의 Modify 창에 새 열 `column_name integer`를 넣어, View는 `view_name`의 Create 창을 열었다. 창은 모두 Escape나 Cancel로 닫았다. 새 열이 들어간 Modify 창은 Warning 창을 띄웠고 그 OK로 아무것도 쓰지 않고 닫았다.
+- 차이: 새 열의 Preview가 원본은 `alter table crate add column_name integer;` 한 줄인데 여기는 두 줄이다. 새 뷰 창의 Source Text가 원본은 `select * from my_table`인데 여기는 `select 1`이다. 새 표 창의 Preview와 Create 창을 닫을 때의 질문은 0.471.0에서 고친다.
+- 주 메뉴의 켜진 행은 Java 425개(꺼짐 102), Database 258개(꺼짐 60)다. 두 모드를 합친 켜진 행은 679개로, 원본 메뉴 행 841개의 80.7%다.
