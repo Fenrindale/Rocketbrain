@@ -1073,7 +1073,8 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
   trusted();
   const row=live.find(target?.profileId);
   if(!row||row.revision!==target.revision)throw Error('The SQLite data source changed. Reopen Database Explorer.');
-  return live.openTable(row,target.object);
+  // A column row of Search Everywhere opens its table at that column (docs/desktop-04660-search-everywhere-column.md).
+ return live.openTable(row,target.object,undefined,typeof target.column==='string'?{column:target.column}:undefined);
  });
  command('rocketbrain.connections.add',engine=>desktop?
   vscode.commands.executeCommand('rocketbrain.desktop.dataSourcesDialog',{startAdd:true,engine}):openEditor());

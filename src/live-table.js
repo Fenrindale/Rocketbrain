@@ -35,22 +35,23 @@ function sortColumns(order, columns) {
 class LiveTables {
   constructor({ results, grid, trusted = () => true, pageSize = () => 500, memory = { read: () => undefined, write: () => {} } }) {
     Object.assign(this, { results, grid, trusted, pageSize, memory });
-    this.tables = new Map(); this.kept = new Map(); this.disposed = false;
+    this.tables = new Map(); this.kept = new Map(); this.disposed = false; this.chosen = 0;
   }
   has(id) { return this.tables.has(id); }
 
   /**
    * Opens the tab of a table, or shows the one it has. `source`: { id, name }, `createService` makes the connection,
    * `openDefinition` opens its DDL, `openRelated(object, where)` another table, `changed` is called after rows were written.
-   * `where` replaces the WHERE the tab has.
+   * `where` replaces the WHERE the tab has. `column` chooses the first cell of that column, once.
    */
-  async open({ key, source, table, schema, kind, dialect, createService, openDefinition, openRelated, changed = () => {}, where }) {
+  async open({ key, source, table, schema, kind, dialect, createService, openDefinition, openRelated, changed = () => {}, where, column }) {
     if (this.disposed || !this.trusted()) throw Error('Trust this workspace to open table data.');
     const existing = this.results.tableRecord(key);
     if (existing) {
       this.results.openTablePanel(existing.id);
       const item = this.tables.get(existing.id);
       if (item && where !== undefined) await this._apply(item, { where });
+      this._choose(existing.id, column);
       return existing.id;
     }
     const kept = this.kept.get(key), before = this.memory.read(key) ?? {};
@@ -73,9 +74,12 @@ class LiveTables {
     item.clientId = this._record(id).clientId;
     this.tables.set(id, item);
     this._show(item);
+    this._choose(id, column);
     await this._first(item);
     return id;
   }
+  // The page chooses the cell when it draws the rows; `at` tells one request from the next.
+  _choose(id, column) { if (typeof column === 'string' && column) this.results.editState(id, { chosenColumn: { name: column, at: ++this.chosen } }); }
   _record(id) { return this.results.history.find(record => record.id === id); }
   _statement(item, skip, limit) { return tableStatement(item, { where: item.where, order: item.order, limit, skip }); }
   _show(item) { this.results.editState(item.id, { tableQuery: { where: item.where, order: item.order, sort: sortColumns(item.order, this._record(item.id)?.result?.columns ?? []) } }); }

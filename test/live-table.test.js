@@ -74,7 +74,7 @@ test('a table opens on a connection of its own and reads page after page', async
   const { open, output, panels, contexts, host, tables, services } = await tablesOf(t);
   const record = await open();
   assert.equal(record.error, undefined);
-  assert.equal(panels[0].title, 'main.big [grid.sqlite]');
+  assert.equal(panels[0].title, 'big [grid.sqlite]');
   assert.deepEqual(JSON.parse(contexts['rocketbrain.navigationPath']), ['Database', 'grid.sqlite', 'main', 'tables', 'big']);
   assert.deepEqual([record.result.rows.length, record.result.truncated, record.result.edit.canEdit, record.result.edit.columns[0].sqlName], [10, true, true, 'n']);
   assert.equal(await open(), record);
@@ -271,4 +271,48 @@ test('the tab of a table has the bar, the toolbar and the paging of DataGrip', {
   assert.equal(record.surface, 'table');
   assert.equal(host.history.length, 1);
   assert.deepEqual(errors, []);
+});
+
+test('a table opened for a column chooses the first cell of that column once, as from Search Everywhere', { skip: runtime.skip, timeout: 90000 }, async t => {
+  const { tables, panels, host, open } = await tablesOf(t);
+  const openAt = column => tables.open({ key: 'big', source: { id: 's1', name: 'grid.sqlite' }, table: 'big', schema: 'main', kind: 'table', dialect: 'sqlite', column,
+    createService: () => { throw Error('The tab is open already.'); } });
+  const record = await open();
+  // The request reaches the record of the tab; a second one is told from the first.
+  await openAt('label');
+  const first = record.chosenColumn;
+  assert.deepEqual(first.name, 'label');
+  const panel = panels[0], browser = await runtime.chromium.launch({ executablePath: runtime.executablePath, headless: true });
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 1200, height: 520 } }), errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.route('**/*', route => {
+    const name = path.posix.basename(route.request().url());
+    return /^results\.(?:js|css)$/u.test(name) ? route.fulfill({ status: 200, contentType: name.endsWith('.js') ? 'application/javascript' : 'text/css', body: fs.readFileSync(path.join(__dirname, '../src/ui', name)) }) : route.abort();
+  });
+  let posted = Promise.resolve();
+  panel.post = data => (posted = posted.then(() => page.evaluate(payload => { window.dispatchEvent(new MessageEvent('message', { data: payload })); }, data)));
+  await page.exposeFunction('__post', message => panel.receive(message));
+  await page.evaluate(() => { window.acquireVsCodeApi = () => ({ postMessage: message => { void window.__post(message); }, getState() {}, setState() {} }); });
+  await page.setContent(panel.webview.html, { waitUntil: 'networkidle' });
+  const settled = async () => { for (let turn = 0; turn < 8; turn++) { await page.waitForTimeout(25); await posted; } };
+  await settled();
+  host.send();
+  await settled();
+  const selected = () => page.evaluate(() => [...document.querySelectorAll('#grid .result-cell-selected')].map(item => [item.parentElement.sectionRowIndex + 1, item.cellIndex, item.textContent]));
+  const focused = () => page.evaluate(() => document.activeElement?.textContent);
+  assert.deepEqual([await selected(), await focused()], [[[1, 2, 'row 1']], 'row 1']);
+  // Another cell stays chosen when the rows are drawn again.
+  await page.locator('#grid tbody tr:nth-child(3) td:nth-child(2)').click();
+  host.send();
+  await settled();
+  assert.deepEqual(await selected(), [[3, 1, '3']]);
+  // Opening the tab again for a column chooses it again.
+  await openAt('n');
+  await settled();
+  assert.notEqual(record.chosenColumn.at, first.at);
+  assert.deepEqual(await selected(), [[1, 1, '1']]);
+  await openAt('nothing');
+  await settled();
+  assert.deepEqual([await selected(), errors], [[[1, 1, '1']], []], 'a column the table does not have chooses nothing');
 });

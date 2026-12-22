@@ -35,7 +35,7 @@
   let querySqlPopupResultId;
   let rowCountButton, rowCountMenu;
   let columnPicker, rowPicker, resultFind, headerColumn;
-  const cellPositions = new WeakMap(), selectedCells = new Map();
+  const cellPositions = new WeakMap(), selectedCells = new Map(), chosenColumns = new Map();
   // What is selected in a grid is a set of rows times a set of columns, as in DataGrip. A grid without an entry has only the cell of the keyboard selected.
   const gridSelections = new Map();
   let gridSelectionHeld = false, gridDrag;
@@ -6582,6 +6582,19 @@
     if (!selected && first) first.tabIndex = 0;
     else setGridTabCell((preferred && !preferred.closest('tr')?.hidden && preferred) || first);
     if (!gridTabCell) $('grid').tabIndex = 0;
+    chooseAskedColumn(active, result, first);
+  }
+  // A column row of Search Everywhere opens its table with the first cell of that column chosen, as DataGrip 2026.3 did. Once for each request.
+  function chooseAskedColumn(active, result, first) {
+    const asked = active.chosenColumn, index = asked ? result.columns.indexOf(asked.name) : -1;
+    if (!asked || chosenColumns.get(active.id) === asked.at || index < 0 || !first) return;
+    const cell = first.closest('tr').querySelector(`td[data-result-column="${index}"]`);
+    if (!cell) return;
+    chosenColumns.set(active.id, asked.at);
+    setGridTabCell(cell);
+    // The drawing gives the focus back to the cell that had it; the asked one takes it after that.
+    const position = cellPositions.get(cell);
+    queueMicrotask(() => { const again = findDataCell(position); if (again) { setGridTabCell(again); again.focus({ preventScroll: false }); } });
   }
 
   function resultTabs() {

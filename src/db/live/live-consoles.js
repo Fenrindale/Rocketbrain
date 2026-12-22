@@ -77,12 +77,13 @@ function createLiveConsoles({ execute, database, sources, sqliteTree, sqliteAdap
   }
   const openDefinition = (item, name, kind) => execute('rocketbrain.sqlite.openSavedDefinition', { profileId: item.id, revision: item.revision, name, kind });
   /** Opens the data of a table or view with a connection of its own. `object`: { name, schema, catalog, kind } as Database Explorer read it, `where`: the filter to show it with. */
-  async function openTable(item, object, where) {
+  /** Opens the data of a table. `column` names the column whose first cell is chosen, as a column row of Search Everywhere does. */
+  async function openTable(item, object, where, { column } = {}) {
     if (typeof object?.name !== 'string' || !object.name) throw Error('Select a table or view in Database Explorer.');
     const connect = await connector(item), schema = object.schema || object.catalog || (item.engine === 'sqlite' ? 'main' : undefined);
     if (!connect) return undefined;
     return database.openLiveTable({ key: JSON.stringify([item.engine, item.id, schema ?? '', object.name]), source: { id: item.id, name: item.name }, table: object.name, schema, kind: object.kind,
-      dialect: item.dialect, createService: () => new LiveConsoleService(connect()), changed: change => changed(item, change), where, openRelated: (other, filter) => openTable(item, other, filter),
+      dialect: item.dialect, createService: () => new LiveConsoleService(connect()), changed: change => changed(item, change), where, column, openRelated: (other, filter) => openTable(item, other, filter),
       ...(item.engine === 'sqlite' && { openDefinition: () => openDefinition(item, object.name, object.kind) }) });
   }
   // What a data source holds, for its consoles that have no connection yet; read again after a change that was made here.

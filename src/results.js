@@ -1078,7 +1078,8 @@ class ResultsView {
     if (previous) { previous.panel.reveal?.(undefined, false); return previous.panel; }
     const v = this.vscode;
     if (typeof v.window?.createWebviewPanel !== 'function') throw Error('The central table data editor is unavailable.');
-    const panel = v.window.createWebviewPanel('rocketbrain.tableData', record.live ? `${[record.tableSchema, record.tableName].filter(Boolean).join('.')} [${record.sourceLabel}]` : record.tableName || record.clientLabel,
+    // DataGrip 2026.3 names the tab of table data by the table and its data source alone: `crate [second.sqlite]` (docs/desktop-04660-search-everywhere-column.md).
+    const panel = v.window.createWebviewPanel('rocketbrain.tableData', record.live ? `${record.tableName} [${record.sourceLabel}]` : record.tableName || record.clientLabel,
       { viewColumn: v.ViewColumn?.Active, preserveFocus: false },
       { enableScripts: true, retainContextWhenHidden: true, localResourceRoots: [v.Uri.joinPath(this.context.extensionUri, 'dist')] });
     if (record.live && v.ThemeIcon) panel.iconPath = new v.ThemeIcon(/view/iu.test(record.tableKind ?? '') ? 'eye' : 'table');
