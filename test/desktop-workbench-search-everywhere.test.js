@@ -257,6 +257,15 @@ test('DataGrip Search Everywhere has the Database tab with its kinds and the /db
   w.type('/db.tables cr'); await w.wait();
   assert.equal(queries.at(-1).query, 'cr');
   assert.deepEqual([...queries.at(-1).databaseKinds], ['table', 'view']);
+  // The ticked rows stay when the window opens again, as in DataGrip.
+  w.type('cra'); w.key('Escape'); await w.wait();
+  assert.equal(w.box(), undefined);
+  await workbench.commands.executeCommand('rocketbrain.desktop.searchEverywhereDialog'); await w.wait();
+  w.tab('Database').click(); await w.wait();
+  assert.deepEqual([...queries.at(-1).databaseKinds], ['data-source', 'schema', 'procedure', 'function', 'package', 'package-body', 'column']);
+  w.named('Filter').click();
+  const again = workbench.root.children.find(element => element.className === 'rb-se-popup').children[0].children;
+  assert.deepEqual(again.filter(line => line.children[0]?.checked && !line.children[0].disabled).map(line => line.children[1].textContent), ['Data Sources', 'Databases, Schemas…', 'Routines, Packages…', 'Columns']);
 });
 
 test('Search Everywhere Actions tab lists the main menu rows with their keys and menus', async () => {

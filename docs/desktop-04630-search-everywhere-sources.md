@@ -27,6 +27,10 @@ DataGrip 2026.3(grid-observe)에서 2026-12-22에 보았다. 다 본 뒤 Indexes
 
 - 0.459.0 설치본에서 Java 서버가 준비되기 전에 Ctrl+N으로 연 Classes 탭은 글을 바꿀 때까지 비어 있었다. 이제 Classes와 Symbols 탭은 찾은 클래스나 심볼이 없고 Java 서버가 아직 시작 중이거나 색인 중이면 2초 뒤에 다시 찾는다(src/navigation.js, desktop/workbench/rocketbrainSearchEverywhere.ts). 원본에서 색인 중에 창을 열어 보지는 않았다. 다시 찾는 간격과 방법은 내가 정한 것이다.
 
+## 0.462.0 설치본에서 고친 것
+
+- 0.462.0 설치본에서 Database 탭의 Filter는 창을 열 때마다 처음 표시로 돌아갔다. DataGrip 2026.3에서 Columns를 체크하고 창을 닫았다 다시 열자 Columns는 체크된 채였다(2026-12-22, 본 뒤 체크를 풀었다). 이제 체크한 행을 저장해 두고 창을 다시 열 때 그대로 쓴다(desktop/workbench/rocketbrainSearchEverywhere.ts). Files, Code, All 탭의 Filter는 원본에서 보지 않아 그대로 둔다.
+
 ## 원본과 다른 점과 내가 정한 것
 
 - 데이터 소스 줄의 Preview 글은 Rocketbrain의 말이다.
@@ -39,7 +43,7 @@ DataGrip 2026.3(grid-observe)에서 2026-12-22에 보았다. 다 본 뒤 Indexes
 
 - test/sqlite-profile-tree.test.js: 색인, 키 색인, 제약, 트리거 찾기와 그 글.
 - test/search-everywhere-popup.test.js: 데이터 소스 줄은 이름뿐이고 콘솔을 연다. 트리거 줄은 소스를 연다.
-- test/desktop-workbench-search-everywhere.test.js: Filter의 Data Sources 행이 동작한다. 빈 입력란으로 닫아도 앞서 기억한 글이 남는다. Java 서버가 준비되지 않았다는 답이 오면 2초 뒤에 다시 찾는다.
+- test/desktop-workbench-search-everywhere.test.js: Filter의 Data Sources 행이 동작하고, 체크한 행은 창을 다시 열어도 남는다. 빈 입력란으로 닫아도 앞서 기억한 글이 남는다. Java 서버가 준비되지 않았다는 답이 오면 2초 뒤에 다시 찾는다.
 - test/search-everywhere-popup.test.js: Java 서버가 색인 중이면 Classes 탭의 답에 그 표시가 있고, Files 탭에는 없다. 실시간 연결의 표 줄 Preview는 그 표의 글이고 전체가 표시된다.
 - test/unified-search.test.js: Preview는 지금 검색의 줄만 읽고, 연결이 바뀌면 읽지 않는다.
 

@@ -28,6 +28,8 @@ export interface SePlace { uri: string; line: number; column: number; endLine: n
 export interface SePreview { show(place: SePlace | undefined): void; dispose(): void }
 export const searchPreviewCommand = 'rocketbrain.desktop.searchEverywherePreview';
 const searchPreviewKey = 'rocketbrain.workbench.searchEverywhere.preview';
+// The ticked rows of the Filter of the Database tab: DataGrip 2026.3 kept them when its window closed and opened again (2026-12-22).
+const searchObjectKindsKey = 'rocketbrain.workbench.searchEverywhere.objectKinds';
 // waiting: the Java server is still starting or indexing, and classes and symbols may come later.
 interface SeAnswer { revision: number; stale?: boolean; recent?: boolean; waiting?: boolean; items: SeFound[] }
 interface SeConfigurations { sessionId: string; rows: { id: string; label: string; kind: string }[] }
@@ -87,6 +89,12 @@ const searchObjectKinds: readonly (readonly [string, string, boolean, readonly s
 	['routines', 'Routines, Packages…', true, ['procedure', 'function', 'package', 'package-body']], ['types', 'Types', true, []], ['synonyms', 'Synonyms', true, []],
 	['roles', 'User, Roles…', false, []], ['columns', 'Columns', false, ['column']], ['indexes', 'Indexes', false, ['index']], ['constraints', 'Constraints', false, ['constraint']],
 	['servers', 'Servers', false, []], ['other', 'Other objects', false, ['trigger', 'event', 'sequence']]];
+/** The rows of the Filter that are ticked when the window opens: those saved, or those DataGrip ticks at first. */
+export function savedObjectKinds(saved: string | null): string[] {
+	const usable = searchObjectKinds.filter(([, , , kinds]) => kinds.length).map(([id]) => id);
+	try { const list = JSON.parse(saved ?? 'null'); if (Array.isArray(list)) return usable.filter(id => list.includes(id)); } catch { /* The first ones then. */ }
+	return searchObjectKinds.filter(([, , on, kinds]) => on && kinds.length).map(([id]) => id);
+}
 /** The kinds of the rows of the Filter that are ticked. */
 export function searchKindsOf(rows: ReadonlySet<string>): string[] {
 	return searchObjectKinds.filter(([id]) => rows.has(id)).flatMap(([, , , kinds]) => kinds);
@@ -226,7 +234,7 @@ export function showSearchEverywhere(host: SeHost, options: { tab?: SeTab } = {}
 	// Preview stays as it was left, in every tab that has it.
 	let previewOn = host.storage?.getItem(searchPreviewKey) === 'true', preview: SePreview | undefined, previewAsked = false;
 	const sources = new Set(searchSources.map(([name]) => name)), fileTypes = new Set(searchFileTypes.map(([id]) => id)), symbolKinds = new Set(searchSymbolKinds.map(([id]) => id));
-	const objectKinds = new Set(searchObjectKinds.filter(([, , on, kinds]) => on && kinds.length).map(([id]) => id)), textOptions = { matchCase: false, wholeWords: false, regex: false };
+	const objectKinds = new Set(savedObjectKinds(host.storage?.getItem(searchObjectKindsKey) ?? null)), textOptions = { matchCase: false, wholeWords: false, regex: false };
 	let fields: Map<string, SettingField> | undefined, actions: Extract<SeRow, { kind: 'action' }>[] | undefined, configurations: SeConfigurations | undefined;
 	const fieldsNow = () => fields ??= searchFields(host.pages(), mode, key => host.setting.has(key));
 	const history = (): string[] => { try { const saved = JSON.parse(host.storage?.getItem(searchHistoryKey) ?? '[]'); return Array.isArray(saved) ? saved.filter(item => typeof item === 'string') : []; } catch { return []; } };
@@ -285,8 +293,8 @@ export function showSearchEverywhere(host: SeHost, options: { tab?: SeTab } = {}
 		}));
 		return button;
 	};
-	const filterButton = (choices: readonly (readonly [string, string, boolean?, boolean?])[], selection: Set<string>) => {
-		const button = toolButton('filter', 'Filter', () => openPopup(button, target => checkList(target, choices, selection, () => search(true))));
+	const filterButton = (choices: readonly (readonly [string, string, boolean?, boolean?])[], selection: Set<string>, saved?: () => void) => {
+		const button = toolButton('filter', 'Filter', () => openPopup(button, target => checkList(target, choices, selection, () => { saved?.(); search(true); })));
 		return button;
 	};
 	const findButton = (usable: boolean) => toolButton('link-external', 'Open in Find Tool Window', usable ? () => {
@@ -320,7 +328,8 @@ export function showSearchEverywhere(host: SeHost, options: { tab?: SeTab } = {}
 			tools.append(scopeLink(), types, preview, findButton(true));
 		} else if (tab === 'database') {
 			const scope = searchPart(document, 'button', 'rb-se-scope'); scope.type = 'button'; scope.disabled = true; scope.append(seIcon(document, 'database'), searchPart(document, 'span', '', 'All Data Sources'), seIcon(document, 'chevron-down', 'rb-se-small'));
-			tools.append(scope, preview, filterButton(searchObjectKinds.map(([id, label, on, kinds]) => [id, label, !kinds.length, on] as const), objectKinds), findButton(false));
+			tools.append(scope, preview, filterButton(searchObjectKinds.map(([id, label, on, kinds]) => [id, label, !kinds.length, on] as const), objectKinds,
+				() => { try { host.storage?.setItem(searchObjectKindsKey, JSON.stringify([...objectKinds])); } catch { /* They stay for this window only. */ } }), findButton(false));
 		} else tools.append(scopeLink(), preview, tab === 'files' ? filterButton(searchFileTypes, fileTypes) : filterButton(searchSymbolKinds, symbolKinds), findButton(true));
 		hint.hidden = tab !== 'all' && tab !== 'database';
 		textToggles.replaceChildren(); textToggles.hidden = tab !== 'text';
