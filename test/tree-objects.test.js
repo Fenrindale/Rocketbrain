@@ -438,6 +438,9 @@ test('a table, view or column named in an editor of a SQLite source opens the Mo
   assert.deepEqual([request.title, request.place, request.chosen], ['Modify', 'main [shop.sqlite]', { kind: 'columns', id: request.model.columns[2].id }]);
   await actions.modifyNamed({ uri: 'file:///lite.sql', table: 'labels', view: true });
   assert.equal(ran.at(-1)[0], 'rocketbrain.desktop.viewEditor');
+  // An editor names a table without its schema; the window is of main then.
+  await actions.modifyNamed({ uri: 'file:///lite.sql', table: 'item' });
+  assert.deepEqual([ran.at(-1)[1].title, ran.at(-1)[1].place], ['Modify', 'main [shop.sqlite]']);
   // A file of no data source goes on to the connected MySQL source, and there is none.
   await assert.rejects(actions.modifyNamed({ uri: 'file:///other.sql', table: 'item' }), /Connect the data source/u);
 });

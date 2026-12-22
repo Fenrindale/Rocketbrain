@@ -253,7 +253,8 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
     if (mine) {
       if (typeof table !== 'string' || !table) throw Error('Put the caret on a table, view or column of the data source.');
       if (mine.engine !== 'sqlite') throw Error('Rocketbrain writes these statements for MySQL, MariaDB and SQLite.');
-      const source = liveSource(mine, 'sqlite'), name = schema || source.names.current;
+      // A SQLite source names no current schema: its own file is main.
+      const source = liveSource(mine, 'sqlite'), name = schema || source.names.current || 'main';
       if (view) return editors.openView(source, { schema: name, name: table });
       return editors.open(source, { schema: name, name: table, target: column ? { kind: 'column', name: column, table } : undefined });
     }

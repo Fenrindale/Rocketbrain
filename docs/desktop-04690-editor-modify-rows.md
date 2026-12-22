@@ -16,7 +16,7 @@ DataGrip 2026.3, 2026-12-22. second.sqlite에 붙은 console_17의 첫 줄에 �
 
 - src/db/sql-catalog-object.js(새 파일): 캐럿이 있는 문장의 FROM 항목과 파일의 데이터 소스 카탈로그로, 캐럿이 가리키는 표·뷰·열을 찾는다. 열은 한정자(별칭이나 표 이름)의 표, 한정자가 없으면 그 열을 가진 가장 안쪽 질의의 표다.
 - src/db/sql-refactoring-vscode.js: 캐럿 문맥 `rocketbrain.sql.modifyAtCaret`(table, view, column 또는 빈 값)과 `rocketbrain.sql.modifyAtCaret` 명령. Ctrl+F6은 루틴이 아니고 연결된 카탈로그도 모르는 자리에서 이 명령으로 넘어간다.
-- src/db/tree-objects-vscode.js: Modify 창을 여는 `modifyNamed`가 편집기의 데이터 소스를 먼저 본다. SQLite면 그 데이터 소스의 Modify 창을, 뷰면 뷰의 창을 연다.
+- src/db/tree-objects-vscode.js: Modify 창을 여는 `modifyNamed`가 편집기의 데이터 소스를 먼저 본다. SQLite면 그 데이터 소스의 Modify 창을, 뷰면 뷰의 창을 연다. 편집기의 이름에 스키마가 없으면 SQLite에서는 main의 표로 연다.
 - desktop/workbench/rocketbrainTitlebarMenu.ts: 편집기 메뉴 Refactor의 Rename… 아래 세 줄. 캐럿 문맥에 맞는 한 줄만 보인다. package.json에 명령을 적었다.
 
 ## 원본과 다른 점과 내가 정한 것
