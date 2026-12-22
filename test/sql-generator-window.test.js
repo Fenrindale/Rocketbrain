@@ -178,6 +178,12 @@ test('an engine gets only the choices it has, and the kept options come back for
   assert.deepEqual(usableOptions(stored.get(MEMORY_KEY)), { mode: 'asIs', qualify: 'auto', place: 'after', ifExists: false, cascade: false });
   await window.handle({ type: 'option', key: 'mode', value: 'drop' });
   assert.deepEqual(asked.at(-1), { mode: 'drop', qualify: 'auto', place: 'column', ifExists: false, cascade: true });
+  // Truncate table hides Qualify, and the names come as Auto writes them; Drop objects has Always back.
+  await window.handle({ type: 'option', key: 'qualify', value: 'always' });
+  await window.handle({ type: 'option', key: 'mode', value: 'truncate' });
+  assert.deepEqual([asked.at(-1).mode, asked.at(-1).qualify], ['truncate', 'auto']);
+  await window.handle({ type: 'option', key: 'mode', value: 'drop' });
+  assert.deepEqual([asked.at(-1).mode, asked.at(-1).qualify], ['drop', 'always']);
 });
 
 test('the SQL Generator window has the rows of DataGrip in their order, and those Rocketbrain cannot do stay off', () => {

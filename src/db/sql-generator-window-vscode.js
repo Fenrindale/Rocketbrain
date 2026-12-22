@@ -19,8 +19,10 @@ function readOptions(raw) {
 }
 
 /** The options as one object gets them: a choice its engine cannot do falls back to the first one, without changing what is kept. */
+// Truncate table shows Generate alone, and DataGrip 2026.3 left its names as Auto writes them with Always chosen before (docs/desktop-04650-sql-generator-engines.md).
 function usableOptions(options, can = EVERYTHING) {
-  return { ...options, mode: can.modes?.includes(options.mode) ? options.mode : 'create', place: can.place ? options.place : 'column', cascade: can.cascade ? options.cascade : false };
+  const mode = can.modes?.includes(options.mode) ? options.mode : 'create';
+  return { ...options, mode, place: can.place ? options.place : 'column', cascade: can.cascade ? options.cascade : false, ...(mode === 'truncate' && { qualify: 'auto' }) };
 }
 
 /**

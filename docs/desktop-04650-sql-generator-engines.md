@@ -29,6 +29,10 @@
 - test/sql-generator-window.test.js: 엔진이 못 하는 선택은 첫 선택으로 바꿔 묻고 꺼진 채 보이며, 저장한 옵션은 다음 개체에 다시 쓴다.
 - test/database-tree-menu.test.js, test/desktop-keyboard-defaults.test.js: 메뉴 행과 Ctrl+Alt+G가 MySQL·MariaDB와 JDBC 엔진의 그 줄들에서 켜지고, 다른 스키마의 줄에서는 꺼진다.
 
+## 0.464.0 설치본에서 고친 것
+
+- SQL Generator의 Truncate table이 숨은 Qualify objects with schema names를 따라, Always를 고른 뒤에는 `delete` / `from main.crate;`를 썼다. DataGrip 2026.3은 Qualify를 Always로 두고 Truncate table을 골라도 `delete` / `from crate;`를 썼다(2026-12-22). 이제 Truncate table은 Auto처럼 이름을 쓰고, 다른 Generate로 돌아가면 고른 Qualify가 다시 듣는다. src/db/sql-generator-window-vscode.js, test/sql-generator-window.test.js.
+
 ## 설치본 결과
 
 설치본 확인 전.
