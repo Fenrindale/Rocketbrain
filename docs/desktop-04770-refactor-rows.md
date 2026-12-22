@@ -1,0 +1,45 @@
+# Desktop 0.477.0: Edit ▸ Refactor의 SQL 줄이 캐럿을 따라 켜지고 꺼진다
+
+Database 모드 주 메뉴 Edit ▸ Refactor의 Rename…, Expand Column List, Convert to Subquery, Qualify Identifier, Unqualify Identifier, Quote Identifier, Unquote Identifier, Flip Expression은 원본 DataGrip처럼 캐럿 자리에서 그 일을 할 수 있을 때만 켜진다. 0.476.0까지는 늘 켜져 있었고, 할 일이 없는 자리에서 누르면 상태 표시줄에 "nothing at the caret to change"라고만 했다. Subquery as CTE는 전부터 괄호 안의 SELECT에서만 켜졌다.
+
+## 원본에서 본 것
+
+DataGrip 2026.3, 2026-12-22, console_17 [second.sqlite]. 글을 넣고 캐럿을 둔 뒤 File 메뉴에서 Edit ▸ Refactor를 열어 줄의 켜짐만 읽었다. 줄은 누르지 않았고 Escape로 닫았으며, 콘솔 글과 캐럿은 원래대로 돌려놓았다.
+
+| 글과 캐럿 | 켜진 줄 |
+| --- | --- |
+| `select id, label from crate;`의 `select` | Convert to Subquery |
+| 같은 글의 `crate` | Rename…, Convert to Subquery, Qualify Identifier, Quote Identifier |
+| 같은 글의 `id` | Rename…, Convert to Subquery, Qualify Identifier, Quote Identifier |
+| `select c.id from crate c;`의 별칭 `c`(끝) | Rename…, Convert to Subquery, Quote Identifier |
+| 같은 글의 `c.id`의 `c` | Rename…, Convert to Subquery, Unqualify Identifier, Quote Identifier |
+| `select 12;`의 수 | Convert to Subquery |
+| `select count(*) from crate;`의 `count` | Convert to Subquery, Qualify Identifier, Quote Identifier |
+| `with q as (select 1) select * from q;`의 `q` | Rename…, Convert to Subquery, Quote Identifier |
+| `select * from main.crate;`의 `crate` | Rename…, Convert to Subquery, Qualify Identifier, Unqualify Identifier, Quote Identifier |
+| 빈 줄 | 없음 |
+
+Expand Column List, Subquery as CTE, Unquote Identifier, Flip Expression, Inject Language or Reference, Uninject Language or Reference는 이 자리들에서 모두 꺼져 있었다. Extract/Introduce는 늘 열 수 있는 하위 메뉴였다.
+
+같은 날 편집기 글자 위를 오른쪽 클릭해 편집기 메뉴도 읽었다(줄은 누르지 않고 Escape). 줄의 차례와 켜짐은 Rename…만 빼고 모든 자리에서 같았다. Rename…은 `crate`, `id`, 별칭 `c`(끝), WITH의 `q`(앞), `main.crate`, 뷰 `ab_view`에서 켜지고, `select` 안, `select c.id`에서 `select`와 빈칸 사이, 수 `12`, `count`에서 꺼졌다.
+
+## 바뀐 것
+
+- src/db/sql-intentions-vscode.js: SQL 편집기에서 캐럿이 움직이면 Alt+Enter와 같은 판단으로 캐럿에서 할 수 있는 일을 문맥 키 `rocketbrain.sql.refactorRows`에 적는다(예: `|qualify-identifier|quote-identifier|`).
+- src/db/sql-refactoring-vscode.js: 캐럿이 데이터 소스의 표·뷰·열, 표의 별칭, WITH의 이름에 있으면 문맥 키 `rocketbrain.sql.canRenameAtCaret`을 켠다.
+- desktop/workbench/rocketbrainTitlebarMenu.ts: 위 줄들이 그 키를 보고 켜진다. Rename… 세 줄(Edit ▸ Refactor, 편집기 오른쪽 클릭의 Rename…와 Refactor ▸ Rename…)은 SQL 편집기에서 `rocketbrain.sql.canRenameAtCaret`을 본다. SQL이 아닌 편집기에서는 전과 같다.
+
+## 원본과 다른 점
+
+- `count` 같은 함수 이름과 이미 스키마가 붙은 `main.crate`에서 원본은 Qualify Identifier를 켰지만, 여기서는 꺼진다. 그 자리에서 원본이 무엇으로 한정하는지는 누르지 않아 보지 않았다.
+- Shift+F6은 Rename… 줄이 꺼진 자리에서도 전처럼 "Only the alias of a table and the name of a query in WITH can be changed here."라고 알린다. 원본에서 그 자리의 Shift+F6은 보지 않았다.
+- 메뉴 전수 걷기는 정해진 캐럿 자리에서 줄을 세므로, 이번 판에서 Database 모드의 켜진 줄 수가 달라질 수 있다.
+
+## 시험
+
+- test/sql-intentions-vscode.test.js: 캐럿 자리마다 문맥 키 값을 주 메뉴 Edit ▸ Refactor 줄의 조건에 대어 켜지는 줄을 확인한다(열, 한정된 열, `*`, `=`, `select`, 수, 빈 글).
+- test/sql-refactor-this.test.js: 원본에서 본 12곳에서 Rename…의 키가 원본의 켜짐과 같은지 확인한다.
+
+## 설치본 결과
+
+설치본 확인 전.

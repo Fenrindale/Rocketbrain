@@ -284,3 +284,20 @@ test('Rename… at a table, view or column of the data source opens its Rename w
     assert.deepEqual(other.calls, [['rocketbrain.refactoring.rename']]);
   } finally { other.dispose(); }
 });
+
+// Edit ▸ Refactor ▸ Rename… of DataGrip 2026.3 is on at a table, column or view of the data source, at the alias of a table and at the name
+// of a query in WITH, and off at a keyword, a number, a function or an empty line (docs/desktop-04770-refactor-rows.md).
+test('the caret key of Rename… holds where a name can be changed', async () => {
+  const consoleCatalog = { database: 'main', tables: [{ name: 'crate', columns: [{ name: 'id' }, { name: 'label' }] }], views: [{ name: 'ab_view', columns: [{ name: 'id' }] }] };
+  const seen = [];
+  for (const [text, at] of [['select id, label from crate;\n', 23], ['select id, label from crate;\n', 8], ['select * from ab_view;\n', 16], ['select c.id from crate c;\n', 24],
+    ['select c.id from crate c;\n', 7], ['with q as (select 1) select * from q;\n', 6], ['select id, label from crate;\n', 2], ['select 12;\n', 8], ['select count(*) from crate;\n', 9], ['\n', 0],
+    ['with q as (select 1) select * from q;\n', 5], ['select c.id from crate c;\n', 6]]) {
+    const host = desktopEditor(text, at, { consoleCatalog });
+    try {
+      await new Promise(resolve => setImmediate(resolve));
+      seen.push(host.contexts['rocketbrain.sql.canRenameAtCaret'] === true);
+    } finally { host.dispose(); }
+  }
+  assert.deepEqual(seen, [true, true, true, true, true, true, false, false, false, false, true, false]);
+});

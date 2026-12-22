@@ -5,7 +5,7 @@ const { NAME, CARET, sqlIntentions } = require('./sql-intentions');
 
 const LANGUAGES = { sql: 'mysql', 'rocketbrain-sqlite': 'sqlite', 'duckdb-sql': 'duckdb', 'rocketbrain-jdbc': 'generic' };
 const RUN = { sql: 'rocketbrain.runQuery', 'rocketbrain-sqlite': 'rocketbrain.sqlite.run', 'duckdb-sql': 'rocketbrain.duckdb.run', 'rocketbrain-jdbc': 'rocketbrain.jdbc.run' };
-const command = 'rocketbrain.sql.applyIntention';
+const command = 'rocketbrain.sql.applyIntention', REFACTOR_ROWS = 'rocketbrain.sql.refactorRows';
 
 // Alt+Enter in SQL files and consoles. The catalog of a console is the one of its own session; a SQLite console has the one of the open snapshot.
 function registerSqlIntentions(vscode, { database, consoleCatalog, sqliteCatalog, consoleDialect, readOnly = () => false }) {
@@ -57,7 +57,30 @@ function registerSqlIntentions(vscode, { database, consoleCatalog, sqliteCatalog
       });
     }
   }, { providedCodeActionKinds: [kind] })];
+  // Edit ▸ Refactor of DataGrip 2026.3 has its SQL rows on only where they change something at the caret
+  // (docs/desktop-04770-refactor-rows.md). The key names those rows, as |qualify-identifier|quote-identifier|.
+  let rowsShown, rowsTimer;
+  const rowsAt = () => {
+    const editor = vscode.window.activeTextEditor, document = editor?.document;
+    if (!supported(document) || editor.selections?.length > 1) return '';
+    const titles = sqlIntentions(document.getText(), document.offsetAt(editor.selection.active), contextOf(document)).map(item => item.title.toLowerCase().replace(/\s+/gu, '-'));
+    return titles.length ? `|${titles.join('|')}|` : '';
+  };
+  const showRows = () => {
+    clearTimeout(rowsTimer);
+    rowsTimer = setTimeout(() => {
+      let value = '';
+      try { value = rowsAt(); } catch { /* A closed or changing editor has no rows. */ }
+      if (value === rowsShown) return;
+      rowsShown = value;
+      Promise.resolve(vscode.commands.executeCommand('setContext', REFACTOR_ROWS, value)).catch(() => {});
+    }, 100);
+  };
+  if (vscode.window.onDidChangeTextEditorSelection) {
+    subscriptions.push(vscode.window.onDidChangeTextEditorSelection(showRows), vscode.window.onDidChangeActiveTextEditor(showRows), { dispose: () => clearTimeout(rowsTimer) });
+    showRows();
+  }
   return { dispose() { for (const item of subscriptions) item.dispose(); } };
 }
 
-module.exports = { registerSqlIntentions };
+module.exports = { REFACTOR_ROWS, registerSqlIntentions };

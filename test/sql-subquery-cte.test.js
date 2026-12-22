@@ -147,13 +147,13 @@ test('the editor gets one placeholder in every place of the name, with the name 
     assert.deepEqual(options, { undoStopBefore: true, undoStopAfter: true, keepWhitespace: true });
     editor.selection = editor.selections[0] = { ...selection, start: positionAt(2), end: positionAt(2), active: positionAt(2) };
     listeners[0]();
-    assert.deepEqual(context.at(-1), [SUBQUERY_AT_CARET, false]);
+    assert.deepEqual(context.filter(([name]) => name === SUBQUERY_AT_CARET).at(-1), [SUBQUERY_AT_CARET, false]);
     // A right-click asks for the keys of the place it put the caret before the selection event says so.
     const inside = positionAt(text.indexOf('select 6') + 1), alias = positionAt(text.lastIndexOf('tray') + 1);
     assert.equal(await commands['rocketbrain.sql.caretKeys']({ uri: 'file:///q.sql', ...inside }), true);
-    assert.deepEqual(context.at(-1), [SUBQUERY_AT_CARET, true]);
+    assert.deepEqual(context.filter(([name]) => name === SUBQUERY_AT_CARET).at(-1), [SUBQUERY_AT_CARET, true]);
     assert.equal(await commands['rocketbrain.sql.caretKeys']({ uri: 'file:///q.sql', ...alias }), true);
-    assert.deepEqual(context.at(-1), [SUBQUERY_AT_CARET, false]);
+    assert.deepEqual(context.filter(([name]) => name === SUBQUERY_AT_CARET).at(-1), [SUBQUERY_AT_CARET, false]);
     assert.ok(!context.some(([name]) => name === INLINE_AT_CARET), 'a subquery alias is not inlined');
     assert.equal(await commands['rocketbrain.sql.caretKeys']({ uri: 'file:///other.sql', ...inside }), false, 'only the editor in front');
   } finally { refactorings.dispose(); }

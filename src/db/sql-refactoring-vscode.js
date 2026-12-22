@@ -12,6 +12,7 @@ const { ExtractHint, extractRoutineEdits, prepareExtractRoutine, routineSignatur
 const { SQL_DIALECTS } = require('./sql-dialect-mappings');
 
 const { caretOnStatement } = require('./query-execution-settings');
+const { localName } = require('./sql-local-names');
 const SUBQUERY_AT_CARET = 'rocketbrain.sql.subqueryAtCaret';
 // Execute to File is in the Run menu and in the SQL editor menu only with the caret on a statement (docs/desktop-04520-run-menu-by-sql-editor.md).
 const STATEMENT_AT_CARET = 'rocketbrain.sql.statementAtCaret';
@@ -20,6 +21,9 @@ const INLINE_AT_CARET = 'rocketbrain.sql.inlineAtCaret';
 const TABLE_ALIAS_AT_CARET = 'rocketbrain.sql.tableAliasAtCaret';
 // The editor menu's Refactor shows Modify Table…, Modify View… or Modify Column… at those objects of the data source (docs/desktop-04690-editor-modify-rows.md).
 const MODIFY_AT_CARET = 'rocketbrain.sql.modifyAtCaret';
+// Rename… of Edit ▸ Refactor is on only at a name that can be changed: an object of the data source, the alias of a table or the name of a
+// query in WITH (docs/desktop-04770-refactor-rows.md).
+const RENAME_AT_CARET = 'rocketbrain.sql.canRenameAtCaret';
 // The Extract Routine window asks this while the name and the parameters change.
 const EXTRACT_ROUTINE_CHECK = 'rocketbrain.sql.extractRoutine.check';
 
@@ -387,14 +391,14 @@ function registerSqlRefactorings(vscode, { database, sqlAnalysis, dialectOf = ()
   }
   // Subquery as CTE is on only with the caret or the selection in a parenthesized SELECT, and Inline… only at what can be
   // inlined, as in DataGrip. Both keys start off.
-  const shown = new Map([[SUBQUERY_AT_CARET, false], [INLINE_AT_CARET, false], [STATEMENT_AT_CARET, false], [TABLE_ALIAS_AT_CARET, false], [MODIFY_AT_CARET, '']]);
+  const shown = new Map([[SUBQUERY_AT_CARET, false], [INLINE_AT_CARET, false], [STATEMENT_AT_CARET, false], [TABLE_ALIAS_AT_CARET, false], [MODIFY_AT_CARET, ''], [RENAME_AT_CARET, false]]);
   const show = (name, on) => {
     if (shown.get(name) === on) return undefined;
     shown.set(name, on);
     return Promise.resolve(vscode.commands.executeCommand('setContext', name, on)).catch(() => {});
   };
   const showAt = (document, selection, usable) => {
-    let subquery = false, inline = false, statement = false, alias = false, modifies = '';
+    let subquery = false, inline = false, statement = false, alias = false, modifies = '', renames = false;
     try { subquery = Boolean(usable && subqueryAt(document, selection)); }
     catch { /* A closed editor has nothing to extract. */ }
     try { inline = Boolean(usable && inlineAt(document, selection)); }
@@ -405,8 +409,10 @@ function registerSqlRefactorings(vscode, { database, sqlAnalysis, dialectOf = ()
     catch { /* A closed editor has no table. */ }
     try { modifies = usable ? objectAt(document, selection)?.kind ?? '' : ''; }
     catch { /* A closed editor names nothing. */ }
+    try { renames = Boolean(usable && (modifies || localName(document.getText(), document.offsetAt(selection.active), { dialect: sqlAnalysis.snapshot?.()?.dialect }))); }
+    catch { /* Nothing at the caret can be renamed in the statement. */ }
     return Promise.all([show(SUBQUERY_AT_CARET, subquery), show(INLINE_AT_CARET, inline), show(STATEMENT_AT_CARET, statement), show(TABLE_ALIAS_AT_CARET, alias),
-      show(MODIFY_AT_CARET, modifies)]);
+      show(MODIFY_AT_CARET, modifies), show(RENAME_AT_CARET, renames)]);
   };
   const showSubquery = () => {
     const editor = vscode.window.activeTextEditor, document = editor?.document;

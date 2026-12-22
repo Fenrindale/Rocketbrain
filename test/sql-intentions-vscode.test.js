@@ -5,6 +5,7 @@
 
 const assert = require('node:assert/strict');
 const test = require('node:test');
+const fs = require('node:fs'), path = require('node:path');
 const { registerSqlIntentions } = require('../src/db/sql-intentions-vscode');
 const { registerSQLAnalysis } = require('../src/db/sql-vscode');
 
@@ -108,6 +109,38 @@ test('the rows of Edit > Refactor work on the caret and say when there is nothin
   assert.deepEqual(host.ran, ['Qualify With…', ['p', 'orders']], 'a column of two tables asks for its table');
   assert.equal(await refactor('select 1|;', 'Expand Column List'), false);
   assert.deepEqual(said, ['Expand Column List: nothing at the caret to change.']);
+});
+
+// DataGrip 2026.3 has Qualify Identifier, Quote Identifier, Convert to Subquery and the other SQL rows of Edit > Refactor on only where
+// they change something at the caret (docs/desktop-04770-refactor-rows.md).
+test('the rows of Edit > Refactor are on only where they change something at the caret', async () => {
+  const line = fs.readFileSync(path.join(__dirname, '..', 'desktop', 'workbench', 'rocketbrainTitlebarMenu.ts'), 'utf8').split('\n').find(text => text.startsWith('export const datagripMainMenuSpec'));
+  const refactor = JSON.parse(line.slice(line.indexOf('= [') + 2, line.lastIndexOf(']') + 1)).find(menu => menu.title === 'Edit').items.find(row => row.t === 'Refactor').s;
+  const refactorRows = refactor.filter(row => row !== '-' && /refactorRows/u.test(row.e ?? ''));
+  assert.equal(refactor.find(row => row.t === 'Rename…').e, 'editorHasRenameProvider && !editorReadonly && (editorLangId != sql || rocketbrain.sql.canRenameAtCaret)');
+  const host = editor(), shown = [], moved = new Set(), outside = host.vscode.commands.executeCommand;
+  host.vscode.commands.executeCommand = async (id, ...args) => id === 'setContext' ? shown.push(args) : outside(id, ...args);
+  host.vscode.window.onDidChangeTextEditorSelection = run => { moved.add(run); return { dispose: () => moved.delete(run) }; };
+  host.vscode.window.onDidChangeActiveTextEditor = () => ({ dispose() { } });
+  const active = host.vscode.window.activeTextEditor; active.selection = { active: { offset: 0 } };
+  const api = registerSqlIntentions(host.vscode, { database: { catalogSnapshot: () => catalog, isProfileSql: () => false, canRunSql: () => true } });
+  const rows = async marked => {
+    host.document.text = marked.replace('|', ''); host.document.version++; active.selection = { active: { offset: marked.indexOf('|') } };
+    for (const run of moved) run();
+    await new Promise(resolve => { setTimeout(resolve, 150); });
+    const [key, value] = shown.at(-1); assert.equal(key, 'rocketbrain.sql.refactorRows');
+    return refactorRows.filter(row => new RegExp(row.e.match(/^rocketbrain\.sql\.refactorRows =~ \/(.+)\/$/u)[1], 'u').test(value)).map(row => row.t);
+  };
+  try {
+    assert.deepEqual(refactorRows.map(row => row.t), ['Expand Column List', 'Convert to Subquery', 'Qualify Identifier', 'Unqualify Identifier', 'Quote Identifier', 'Unquote Identifier', 'Flip Expression']);
+    assert.deepEqual(await rows('select ci|ty from people;'), ['Convert to Subquery', 'Qualify Identifier', 'Quote Identifier']);
+    assert.deepEqual(await rows('select p.ci|ty from people p;'), ['Convert to Subquery', 'Unqualify Identifier', 'Quote Identifier']);
+    assert.deepEqual(await rows('select |* from people;'), ['Expand Column List', 'Convert to Subquery']);
+    assert.deepEqual(await rows('select id from people where id |= 1;'), ['Convert to Subquery', 'Flip Expression']);
+    assert.deepEqual(await rows('sel|ect id from people;'), ['Convert to Subquery']);
+    assert.deepEqual(await rows('select 1|2;'), ['Convert to Subquery']);
+    assert.deepEqual(await rows('|'), []);
+  } finally { api.dispose(); }
 });
 
 test('nothing runs from a folder that is not trusted, or without a console to run in', () => {
