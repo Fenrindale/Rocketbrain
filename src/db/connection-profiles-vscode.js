@@ -24,6 +24,7 @@ const { createDuckDbProfileTree } = require('./duckdb-profile-tree');
 const { createSqlServerProfileTree, createOracleProfileTree, createH2ProfileTree, createHSQLDBProfileTree, createDerbyProfileTree, createCockroachProfileTree, createFirebirdProfileTree, createClickHouseProfileTree } = require('./engine-trees');
 const { duckDbObjectTableRequest } = require('./duckdb-object-data');
 const { createSqliteProfileTree } = require('./sqlite-profile-tree');
+const { registerDdlSources } = require('./ddl-sources');
 const { createSqlServerDialogAdapter } = require('./sqlserver-dialog-adapter');
 const { createLocalDbSetupAdapter } = require('./localdb-setup');
 const { createOracleDialogAdapter } = require('./oracle-dialog-adapter');
@@ -441,6 +442,8 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
   return [...roots,...(duckDbSource?.getChildren()||[])];
  }};
  if(sqliteAdapter)database.attachSqliteSource?.(sqliteTree);
+ const ddl=desktop&&context.workspaceState?registerDdlSources(vscode,{state:context.workspaceState,options:viewOptions,refresh:()=>database.refreshDatabaseExplorer?.()}):undefined;
+ if(ddl)database.attachDdlSource?.(ddl.tree);
  if(duckDbSource)database.attachDuckDbSource?.(duckDbSource);
  database.attachSqlServerSource?.(createSqlServerProfileTree(vscode,{adapter:sqlServerAdapter,options:viewOptions}));
  subscriptions.push(vscode.workspace.onDidCloseTextDocument?.(document=>{
@@ -660,7 +663,7 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
    clipboardProfile=parseDataSourceSnippet(await vscode.env.clipboard.readText());
   }
   const sessionId=randomUUID();
-  const session=createDataSourceDialogSession(manager,{
+  const connections=createDataSourceDialogSession(manager,{
    isTrusted:()=>vscode.workspace.isTrusted,
    selectedId:clipboardProfile?undefined:options?.selectedId,
    engine:clipboardProfile?undefined:options?.engine,
@@ -715,8 +718,10 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
     return connected;
    }
   });
+  const session=ddl?.wrap(connections)??connections;
   let notice;
   try{
+   if(options?.ddl===true&&ddl)await session.dispatch({action:'ddlAdd'});
    // The rows of New: a source from a URL or a file, and the window on another of its sections.
    if(options?.url!==undefined||options?.file!==undefined){
     trusted();
@@ -1581,6 +1586,6 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
    editors.clear();for(const session of dialogSessions.values())session.dispose();dialogSessions.clear();dialogAutoConsoles.clear();
    sqliteAdapter?.dispose();duckDbAdapter?.dispose();sqlServerAdapter.dispose();oracleAdapter.dispose();h2Adapter.dispose();hsqldbAdapter.dispose();await derbyAdapter.dispose();await cockroachAdapter.dispose();firebirdAdapter.dispose();clickhouseAdapter.dispose();dynamoDbLocalAdapter.dispose();await manager.dispose();
    clickhouseProjectionDocuments.clear();
-   for(const s of subscriptions)s.dispose();events.dispose();}};context.subscriptions.push(api);return api;
+   ddl?.dispose();for(const s of subscriptions)s.dispose();events.dispose();}};context.subscriptions.push(api);return api;
 }
 module.exports={connectionHtml,registerConnectionProfiles,promptProfileCredentials,reviewAzureMysqlProfile};

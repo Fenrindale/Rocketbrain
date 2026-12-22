@@ -2,6 +2,7 @@ import { gitChoice, gitDialog, gitField, gitInput, gitPart, showGitConfirm } fro
 import type { GitDialogHost } from './rocketbrainGitDialogs.js';
 import { showSqlEvaluate } from './rocketbrainDebugDialogs.js';
 import type { SqlEvaluation } from './rocketbrainDebugDialogs.js';
+import type { DdlSourceState } from './rocketbrainDataSourceDialogState.js';
 
 // BEGIN ROCKETBRAIN DATABASE DIALOGS
 // The small windows behind File > New of the Database mode, laid out as DataGrip 2026.3 shows them (orig-dg/pages-0309): a data
@@ -227,6 +228,53 @@ export function showCustomHue(host: GitDialogHost, request: CustomHueRequest): P
 	});
 }
 
+// The page of a DDL data source in Data Sources and Drivers, as DataGrip 2026.3 lays it out: the name, the tabs, the files with their
+// buttons, Auto sync, what is missing, and the dialect (docs/desktop-04820-ddl-data-source.md). New File Layout says how DDL would be
+// written into files, which is not done here yet, so its tab stays off. `act` hands a change to the session of the window.
+let chosenFile = '';
+export function ddlSourcePage(document: Document, source: DdlSourceState, act: (action: string, details?: Record<string, unknown>) => void, off: boolean): HTMLElement {
+	const page = gitPart(document, 'div', 'rb-dds'), edit = (values: Record<string, unknown>) => act('ddlEdit', { values });
+	const button = (label: string, icon: string, run: () => void, isOff = false) => { const made = gitPart(document, 'button', `rb-dds-tool codicon codicon-${icon}`); made.type = 'button'; made.disabled = off || isOff; made.title = label; made.setAttribute('aria-label', label); made.addEventListener('click', run); return made; };
+	const name = gitInput(document, source.name, 'Name'); name.disabled = off; name.addEventListener('change', () => edit({ name: name.value }));
+	const tabs = gitPart(document, 'nav', 'rb-datasources-settings-tabs'); tabs.setAttribute('role', 'tablist');
+	for (const label of ['Sources', 'New File Layout']) { const tab = gitPart(document, 'button', `rb-clone-button${label === 'Sources' ? ' rb-datasources-selected' : ''}`, label); tab.type = 'button'; tab.disabled = label !== 'Sources'; tab.setAttribute('role', 'tab'); tabs.append(tab); }
+	const at = source.files.indexOf(chosenFile), tools = gitPart(document, 'div', 'rb-dds-tools'), holder = gitPart(document, 'div', 'rb-dds-files');
+	const move = (by: number) => { const files = [...source.files], [file] = files.splice(at, 1); files.splice(at + by, 0, file); edit({ files }); };
+	// DataGrip's chooser takes files and directories at once; the one of Windows takes either, so the list has a row for each.
+	let menu: HTMLElement | undefined;
+	const add = (under: HTMLElement) => {
+		if (menu) { menu.remove(); menu = undefined; return; }
+		const made = menu = gitPart(document, 'div', 'rb-dds-menu'); made.setAttribute('role', 'menu');
+		for (const [label, folders] of [['DDL Files', false], ['Directories', true], ['Files Scope', undefined]] as const) {
+			const row = gitPart(document, 'button', 'rb-dds-menu-row', label); row.type = 'button'; row.setAttribute('role', 'menuitem'); row.disabled = folders === undefined;
+			row.addEventListener('click', () => { made.remove(); menu = undefined; act('ddlPick', { folders }); }); made.append(row);
+		}
+		const box = under.getBoundingClientRect(), base = page.getBoundingClientRect(); made.style.left = `${box.left - base.left}px`; made.style.top = `${box.bottom - base.top + 2}px`;
+		page.append(made); made.querySelector('button')?.focus();
+	};
+	page.addEventListener('keydown', event => { if (event.key === 'Escape' && menu) { event.stopPropagation(); menu.remove(); menu = undefined; } });
+	page.addEventListener('pointerdown', event => { if (menu && !menu.contains(event.target as Node) && !(event.target as HTMLElement).closest('.rb-dds-adds')) { menu.remove(); menu = undefined; } });
+	const plus = button('Add', 'add', () => add(plus)), dialect = gitPart(document, 'select', 'rb-dialog-input');
+	plus.classList.add('rb-dds-adds');
+	tools.append(plus, button('Remove', 'remove', () => edit({ files: source.files.filter(file => file !== chosenFile) }), at < 0), button('Up', 'arrow-up', () => move(-1), at < 1), button('Down', 'arrow-down', () => move(1), at < 0 || at === source.files.length - 1),
+		button('Configure SQL Dialect', 'edit', () => dialect.focus()));
+	if (source.files.length) {
+		holder.setAttribute('role', 'listbox'); holder.setAttribute('aria-label', 'Sources');
+		for (const file of source.files) {
+			const row = gitPart(document, 'button', 'rb-dds-file', file); row.type = 'button'; row.title = file; row.setAttribute('role', 'option'); row.setAttribute('aria-selected', String(file === chosenFile));
+			row.addEventListener('click', () => { chosenFile = file; page.replaceWith(ddlSourcePage(document, source, act, off)); }); holder.append(row);
+		}
+	} else { const link = gitPart(document, 'button', 'rb-dds-link rb-dds-adds', 'Add directories or DDL files'); link.type = 'button'; link.disabled = off; link.addEventListener('click', () => add(link)); holder.append(link); }
+	const sync = gitChoice(document, 'checkbox', 'Auto sync', source.autoSync); sync.input.disabled = off; sync.input.addEventListener('change', () => edit({ autoSync: sync.input.checked }));
+	for (const label of ['', ...source.dialects]) { const option = gitPart(document, 'option', '', label || 'UNKNOWN'); option.value = label; dialect.append(option); }
+	dialect.value = source.dialect; dialect.disabled = off; dialect.setAttribute('aria-label', 'Dialect'); dialect.addEventListener('change', () => edit({ dialect: dialect.value }));
+	const problem = gitPart(document, 'div', 'rb-dds-problem'); problem.hidden = !source.problem; problem.append(gitPart(document, 'span', 'codicon codicon-warning'), gitPart(document, 'b', '', 'Incomplete configuration'), gitPart(document, 'span', '', `: ${source.problem ?? ''}`));
+	const foot = gitPart(document, 'div', 'rb-dds-dialect'); foot.append(gitPart(document, 'span', '', 'Dialect:'), dialect);
+	const head = gitPart(document, 'div', 'rb-dds-name'); head.append(gitPart(document, 'span', '', 'Name:'), name);
+	page.append(head, tabs, tools, holder, sync.row, problem, foot);
+	return page;
+}
+
 export function connectDatabaseDialogs(workbench: DatabaseDialogsWorkbench): void {
 	const { dialogs } = workbench, text = (value: unknown) => typeof value === 'string' ? value : undefined;
 	const host: GitDialogHost = { root: dialogs.root, get closeDialog() { return dialogs.closeDialog; }, set closeDialog(value) { dialogs.closeDialog = value; }, focusBack: dialogs.focusBack, menu: (point, label, entries) => workbench.menu?.(point, label, entries),
@@ -238,6 +286,7 @@ export function connectDatabaseDialogs(workbench: DatabaseDialogsWorkbench): voi
 		try { await run(); } catch (error) { workbench.fail(error); }
 	});
 	task('newSourceFromUrl', async () => { const made = await showSourceFromUrl(host); if (made) await open(made); });
+	task('newDdlSource', () => open({ ddl: true }));
 	task('newSourceInPath', async () => { const made = await showSourceInPath(host, { folder: await place() }); if (made) await open(made); });
 	task('newSourceFromFile', async () => {
 		const file = await host.pickFile(await place()); if (!file) return;

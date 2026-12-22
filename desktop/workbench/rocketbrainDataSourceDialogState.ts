@@ -3,7 +3,10 @@ export interface ConnectionTestDiagnostics {
 }
 
 // How Data Sources and Drivers opens: on a source, with a new one (of a driver, from a URL or from a file), or on another section.
-export interface DataSourcesStart { selectedId?: string; engine?: string; startAdd?: boolean; startDuplicate?: boolean; importFromClipboard?: boolean; url?: string; file?: string; section?: string; addDriver?: boolean }
+export interface DataSourcesStart { selectedId?: string; engine?: string; startAdd?: boolean; startDuplicate?: boolean; importFromClipboard?: boolean; url?: string; file?: string; section?: string; addDriver?: boolean; ddl?: boolean }
+
+// A data source made of SQL files (docs/desktop-04820-ddl-data-source.md).
+export interface DdlSourceState { id: string; name: string; files: string[]; dialect: string; autoSync: boolean; problem: string | null; dialects: string[] }
 
 export interface DataSourceDialogState {
 	sessionId?: string;
@@ -22,6 +25,7 @@ export interface DataSourceDialogState {
 	pendingConnection?: { id: string; revision: string | number; engine: string; draftId: string } | null;
 	dataSources: { id: string; name: string; engine: string; dirty: boolean; created: boolean;
 		hasSavedPassword: boolean; driverStatus?: 'ready' | 'missing' | 'changed' }[];
+	ddlSources?: { id: string; name: string; dirty: boolean }[]; selectedDdl?: DdlSourceState;
 	pendingRemovals?: string[];
 	pendingSessionModeChanges?: { id: string; name: string; from: string; to: string }[];
 	drivers: { id: string; name: string; referenceTier: string; dialogAdapter: string | null; legacyCommand: string | null;

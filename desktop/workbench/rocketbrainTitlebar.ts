@@ -80,7 +80,7 @@ import { showEditorConfigDialog, showNewListPopup, showNewNamePopup, showRefusal
 import type { NewListRequest, NewNameAnswer, NewNameRequest } from './rocketbrainNewElement.js';
 import { connectProjectDialogs } from './rocketbrainProjectDialogs.js';
 import { gitDialog, keepDialogFocus, openTreeSearch, showGitAsk, type GitDialogHost } from './rocketbrainGitDialogs.js';
-import { connectDatabaseDialogs } from './rocketbrainDatabaseDialogs.js';
+import { connectDatabaseDialogs, ddlSourcePage } from './rocketbrainDatabaseDialogs.js';
 import { connectTableEditor, type TableEditorWorkbench } from './rocketbrainTableEditor.js';
 import { connectDataTransfer } from './rocketbrainDataTransfer.js';
 import { connectEmptyEditor } from './rocketbrainEmptyEditor.js';
@@ -4166,7 +4166,7 @@ class RocketbrainWorkbench {
 				if (await flush()) await command(state?.section === 'Drivers' ? 'driverDuplicate' : 'duplicate');
 			})(); }, false,
 				!(state.section === 'Drivers' ? state.selectedDriverId :
-					state.section === 'Data Source Templates' || unsupportedSection ? null : state.selectedId) || state.restricted || busy);
+					state.section === 'Data Source Templates' || unsupportedSection ? null : state.selectedId ?? state.selectedDdl) || state.restricted || busy);
 			duplicate.setAttribute('aria-label', state.section === 'Drivers' ? 'Duplicate driver' : 'Duplicate data source');
 			const remove = makeButton('−', () => { void (async () => {
 				if (await flush()) await command(state?.section === 'Drivers' ? 'driverRemove' :
@@ -4174,7 +4174,7 @@ class RocketbrainWorkbench {
 			})(); }, false,
 				!(state.section === 'Drivers' ? state.selectedDriverId :
 					state.section === 'Data Source Templates' ? state.selectedTemplateId :
-					unsupportedSection ? null : state.selectedId) || state.restricted || busy);
+					unsupportedSection ? null : state.selectedId ?? state.selectedDdl) || state.restricted || busy);
 			remove.setAttribute('aria-label', state.section === 'Drivers' ? 'Remove driver' :
 				state.section === 'Data Source Templates' ? 'Remove template' : 'Remove data source');
 			const linkedDriver = state.selected?.engine === 'custom-jdbc' ?
@@ -4229,6 +4229,10 @@ class RocketbrainWorkbench {
 						'Set up a local JDBC driver for this Basic provider' : 'Central dialog connection is unavailable');
 					list.append(item);
 				}
+				if (showingProviders && state.ddlSources) {
+					const item = this.element('button', 'rb-datasources-list-item'); item.type = 'button'; item.textContent = 'DDL Data Source';
+					item.addEventListener('click', () => { void (async () => { if (await flush()) { showingProviders = false; await command('ddlAdd'); } })(); }); list.append(item);
+				}
 				if (state.section === 'Drivers' && state.customDrivers?.length) {
 					const heading = this.element('div', 'rb-datasources-list-heading');
 					heading.textContent = 'User Drivers'; list.append(heading);
@@ -4253,6 +4257,13 @@ class RocketbrainWorkbench {
 					item.classList.toggle('rb-datasources-selected', state.selectedId === row.id);
 					item.addEventListener('click', () => { void (async () => { if (await flush()) await command('select', { id: row.id }); })(); });
 					list.append(item);
+				}
+				if (state.ddlSources?.length) { const heading = this.element('div', 'rb-datasources-list-heading'); heading.textContent = 'DDL Data Sources'; list.append(heading); }
+				for (const row of state.ddlSources ?? []) {
+					const item = this.element('button', 'rb-datasources-list-item'); item.type = 'button'; item.dataset.ddlSourceId = row.id;
+					item.textContent = row.name + (row.dirty ? ' *' : ''); item.setAttribute('aria-label', row.name + ' DDL data source');
+					item.classList.toggle('rb-datasources-selected', state.selectedDdl?.id === row.id);
+					item.addEventListener('click', () => { void (async () => { if (await flush()) await command('ddlSelect', { id: row.id }); })(); }); list.append(item);
 				}
 			}
 			sidebar.append(list);
@@ -4436,6 +4447,8 @@ class RocketbrainWorkbench {
 				note.textContent = state.sectionAvailability?.reason ||
 					`${state.section} are unavailable in this dialog.`;
 				content.append(note);
+			} else if (state.selectedDdl) {
+				content.append(ddlSourcePage(document, state.selectedDdl, (action, details) => { void command(action, details); }, state.restricted || busy));
 			} else if (state.selected) {
 				const profile = state.selected.profile;
 				if (state.clipboardImport) {
@@ -5414,7 +5427,7 @@ class RocketbrainWorkbench {
 				} : undefined,
 				test: selected?.test, sourceProblems: selected?.problems || [], driverTest: state.selectedDriver?.test,
 				problem: state.problem, lastApply: state.lastApply, restricted: state.restricted, localError,
-				showTest: !unsupportedSection && state.section !== 'Data Source Templates', disableTest: !state.actions.test && !canReviewTrust || busy,
+				showTest: !unsupportedSection && !state.selectedDdl && state.section !== 'Data Source Templates', disableTest: !state.actions.test && !canReviewTrust || busy,
 			});
 			actions.append(makeButton('OK', () => { void act('ok'); }, true, !state.actions.ok || busy));
 			const pendingChanges = state.dataSources.some(row => row.dirty) ||

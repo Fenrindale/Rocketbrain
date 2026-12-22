@@ -1,0 +1,168 @@
+'use strict';
+
+// A data source made of SQL files (docs/desktop-04820-ddl-data-source.md).
+const test = require('node:test'), assert = require('node:assert/strict'), fs = require('node:fs/promises'), os = require('node:os'), path = require('node:path');
+const { DatabaseSync } = require('node:sqlite');
+const { readDdl } = require('../src/db/ddl-files');
+const { createDdlStore, createDdlTree, readSource, registerDdlSources, withDdlSources } = require('../src/db/ddl-sources');
+
+const read = (text, dialect) => readDdl([{ file: 'a.sql', text }], { dialect }).schemas;
+const columns = object => object.columns.map(column => [column.name, column.type, ...['primaryKey', 'foreignKey', 'autoIncrement'].filter(flag => column[flag]), ...column.nullable === false ? ['not null'] : [], ...column.defaultValue ? [`= ${column.defaultValue}`] : []]);
+const plain = parts => parts.map(({ at, ...part }) => part);
+
+test('a dump of mysqldump: its versioned comments, enums, keys, checks, triggers behind DELIMITER and views', () => {
+  const [schema] = read("/*!40101 SET NAMES utf8 */;\nDROP TABLE IF EXISTS `orders`;\nCREATE TABLE `orders` (\n  `id` int(11) unsigned NOT NULL AUTO_INCREMENT,\n  `kind` enum('a;b','c''d') NOT NULL DEFAULT 'a;b',\n  `total` decimal(10,2) DEFAULT 0.00 COMMENT 'sum; of',\n"
+    + "  `made` timestamp NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),\n  `who` int(11) DEFAULT NULL,\n  PRIMARY KEY (`id`),\n  UNIQUE KEY `by_kind` (`kind`,`who`),\n  KEY `who_ix` (`who`),\n  KEY `part` (`kind`(10)),\n  CONSTRAINT `orders_fk` FOREIGN KEY (`who`) REFERENCES `people` (`id`) ON DELETE CASCADE,\n  CONSTRAINT `pos` CHECK (`total` >= 0)\n) ENGINE=InnoDB;\n"
+    + "DELIMITER ;;\n/*!50003 CREATE*/ /*!50017 DEFINER=`root`@`localhost`*/ /*!50003 TRIGGER `t1` BEFORE INSERT ON `orders` FOR EACH ROW BEGIN SET NEW.total = 1; IF 1 THEN SET @a = 1; END IF; END */;;\nDELIMITER ;\n/*!50001 CREATE VIEW `v` AS select `orders`.`id` AS `id`, total from `orders` */;\n", 'mysql');
+  const [orders, view] = schema.objects;
+  assert.equal(schema.name, 'default');
+  assert.deepEqual(columns(orders), [['id', 'int(11) unsigned', 'primaryKey', 'autoIncrement', 'not null'], ['kind', "enum('a;b','c''d')", 'not null', "= 'a;b'"], ['total', 'decimal(10,2)', '= 0.00'], ['made', 'timestamp', '= current_timestamp()'], ['who', 'int(11)', 'foreignKey', '= NULL']]);
+  assert.deepEqual(plain(orders.keys), [{ name: undefined, columns: ['id'], primary: true, number: 1 }, { name: 'by_kind', columns: ['kind', 'who'] }]);
+  assert.deepEqual([orders.foreignKeys, orders.checks], [[{ name: 'orders_fk', columns: ['who'], table: 'people', referenced: ['id'] }], [{ name: 'pos', text: '`total` >= 0' }]]);
+  assert.deepEqual(orders.indexes, [{ name: 'who_ix', columns: ['who'], unique: false }, { name: 'part', columns: ['kind'], unique: false }]);
+  assert.deepEqual(plain(orders.triggers), [{ name: 't1', event: 'INSERT', when: 'BEFORE' }]);
+  assert.deepEqual([view.name, view.kind, view.columns], ['v', 'view', [{ name: 'id' }, { name: 'total' }]]);
+});
+
+test('a dump of pg_dump: search_path, keys added later, casts, $$ bodies, indexes on expressions and other schemas', () => {
+  const schemas = read("SET search_path = shop, pg_catalog;\nCREATE TABLE people (\n id integer NOT NULL,\n name character varying(40) DEFAULT 'x'::character varying,\n at timestamp with time zone DEFAULT now() NOT NULL,\n tags text[]\n);\nALTER TABLE ONLY people ADD CONSTRAINT people_pkey PRIMARY KEY (id);\nCREATE UNIQUE INDEX people_name ON people USING btree (lower(name), at);\n"
+    + "CREATE FUNCTION f() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN CREATE TABLE no (a int); RETURN NEW; END; $$;\nCREATE TRIGGER tr AFTER INSERT OR UPDATE ON people FOR EACH ROW EXECUTE FUNCTION f();\nCREATE MATERIALIZED VIEW mv AS SELECT name, count(*) AS n FROM people GROUP BY name;\nCREATE TABLE audit.log (id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, who int REFERENCES shop.people(id));\n", 'postgresql');
+  assert.deepEqual(schemas.map(schema => [schema.name, schema.objects.map(object => `${object.kind} ${object.name}`)]), [['shop', ['table people', 'materialized view mv']], ['audit', ['table log']]]);
+  const [people] = schemas[0].objects, [log] = schemas[1].objects;
+  assert.deepEqual(columns(people), [['id', 'integer', 'primaryKey', 'not null'], ['name', 'character varying(40)', "= 'x'::character varying"], ['at', 'timestamp with time zone', 'not null', '= now()'], ['tags', 'text[]']]);
+  assert.deepEqual([people.keys, people.indexes, plain(people.triggers)], [[{ name: 'people_pkey', columns: ['id'], primary: true }], [{ name: 'people_name', columns: ['lower(name)', 'at'], unique: true }], [{ name: 'tr', event: 'INSERT OR UPDATE', when: 'AFTER' }]]);
+  assert.deepEqual([columns(log), log.foreignKeys[0].table], [[['id', 'bigint', 'primaryKey', 'autoIncrement'], ['who', 'int', 'foreignKey']], 'people']);
+});
+
+test('a script of SQL Server: brackets, GO and dbo', () => {
+  const [schema] = read('CREATE TABLE [dbo].[Items](\n\t[Id] [int] IDENTITY(1,1) NOT NULL,\n\t[Name] [nvarchar](50) NULL,\n CONSTRAINT [PK_Items] PRIMARY KEY CLUSTERED ([Id] ASC)\n) ON [PRIMARY]\nGO\nCREATE NONCLUSTERED INDEX [IX] ON [dbo].[Items] ([Name] ASC)\nGO\n', 'mssql');
+  assert.equal(schema.name, 'dbo');
+  assert.deepEqual([columns(schema.objects[0]), schema.objects[0].keys, schema.objects[0].indexes], [[['Id', 'int', 'primaryKey', 'autoIncrement', 'not null'], ['Name', 'nvarchar(50)']], [{ name: 'PK_Items', columns: ['Id'], primary: true }], [{ name: 'IX', columns: ['Name'], unique: false }]]);
+});
+
+test('what the files of SQLite make is what SQLite itself makes of them', () => {
+  const sql = `create table crate(id integer primary key, label text not null default 'a;b', key text, "check" int);
+create table if not exists "odd name" (key text, "primary" int, weight real default (1.5 + 2), unique (key), foreign key ("primary") references crate(id));
+alter table crate add column size varchar(20) default -1;
+alter table crate rename to box; -- a comment; with a semicolon
+create view labels as select label, id * 2 as twice from box;
+create trigger seen after update on box begin insert into box(id) values (1); update box set label = case when 1 then 'a' else 'b' end; end;
+create table after_it (a, b numeric);
+create table gone (a); drop table gone;
+create temp table passing (a);
+create unique index by_label on box (label, size);`;
+  const [schema] = read(sql, 'sqlite'), db = new DatabaseSync(':memory:');
+  db.exec(sql);
+  const rows = query => db.prepare(query).all().map(row => ({ ...row }));
+  const tables = rows("select name from sqlite_master where type = 'table' order by name").map(row => row.name);
+  assert.deepEqual(schema.objects.filter(object => object.kind === 'table' && object.name !== 'passing').map(object => object.name).sort(), tables);
+  for (const name of tables) {
+    const own = schema.objects.find(object => object.name === name);
+    assert.deepEqual(own.columns.map(column => [column.name, column.type.toLowerCase(), column.defaultValue?.replace(/^\((.*)\)$/u, '$1') ?? null, Boolean(column.primaryKey), column.nullable === false]),
+      rows(`select * from pragma_table_info('${name}')`).map(row => [row.name, row.type.toLowerCase(), row.dflt_value === null ? null : row.dflt_value, row.pk > 0, row.notnull === 1]), name);
+  }
+  const box = schema.objects.find(object => object.name === 'box');
+  assert.deepEqual([box.indexes, plain(box.triggers)], [[{ name: 'by_label', columns: ['label', 'size'], unique: true }], [{ name: 'seen', event: 'UPDATE', when: 'AFTER' }]]);
+  assert.deepEqual(schema.objects.find(object => object.name === 'labels').columns, rows("select name from pragma_table_info('labels')"));
+});
+
+test('objects know their file and place, later files see earlier ones, and what cannot be read is passed over', () => {
+  const files = [{ file: 'one.sql', text: 'create table a (id int);' }, { file: 'two.sql', text: 'nonsense here; create table (; create index by_id on a (id);\ncreate or replace view v as select id from a;' }];
+  const [{ objects }] = readDdl(files, {}).schemas;
+  assert.deepEqual(objects.map(object => [object.name, object.at.file, files.find(item => item.file === object.at.file).text.slice(object.at.offset, object.at.offset + object.name.length)]), [['a', 'one.sql', 'a'], ['v', 'two.sql', 'v']]);
+  assert.deepEqual(objects[0].indexes, [{ name: 'by_id', columns: ['id'], unique: false }]);
+  assert.deepEqual(read('', 'mysql'), []);
+});
+
+const memory = () => { const values = new Map(); return { get: key => values.get(key), update: async (key, value) => { values.set(key, structuredClone(value)); } }; };
+function editor() {
+  const shown = [], handlers = new Map(), watched = [];
+  class TreeItem { constructor(label, collapsibleState) { Object.assign(this, { label, collapsibleState }); } }
+  return { shown, handlers, watched, TreeItem, TreeItemCollapsibleState: { None: 0, Collapsed: 1, Expanded: 2 }, ThemeIcon: class { constructor(id) { this.id = id; } }, Uri: { file: fsPath => ({ scheme: 'file', fsPath }) }, Range: class { constructor(start) { this.start = start; } },
+    RelativePattern: class { constructor(base, pattern) { Object.assign(this, { base: base.fsPath, pattern }); } },
+    workspace: { isTrusted: true, openTextDocument: async uri => ({ uri, positionAt: offset => offset }), createFileSystemWatcher: pattern => { const watcher = { pattern, dispose() { watcher.gone = true; } }; for (const name of ['onDidCreate', 'onDidChange', 'onDidDelete']) watcher[name] = run => { watcher.run = run; }; watched.push(watcher); return watcher; } },
+    window: { showTextDocument: async (document, options) => { shown.push([document.uri.fsPath, options.selection.start]); } }, commands: { registerCommand: (id, run) => { handlers.set(id, run); return { dispose: () => handlers.delete(id) }; } } };
+}
+
+test('Database Explorer shows the schemas, tables and columns of the files, and a row goes to its definition', async t => {
+  const folder = await fs.mkdtemp(path.join(os.tmpdir(), 'rocketbrain-ddl-'));
+  t.after(() => fs.rm(folder, { recursive: true, force: true }));
+  await fs.mkdir(path.join(folder, 'more')); await fs.writeFile(path.join(folder, 'a.sql'), '\uFEFFcreate table crate (id integer primary key, label text);\n'); await fs.writeFile(path.join(folder, 'more', 'b.ddl'), 'create view labels as select label from crate;'); await fs.writeFile(path.join(folder, 'readme.md'), 'create table no (a);');
+  const vscode = editor(), state = memory(), refreshed = [];
+  await createDdlStore(state).save([{ id: 'one', name: 'shop', files: [folder, path.join(folder, 'gone.sql')], dialect: 'SQLite', autoSync: true }, { id: 'two', name: 'empty', files: [], dialect: '', autoSync: true }]);
+  const made = registerDdlSources(vscode, { state, refresh: () => refreshed.push(1) });
+  t.after(() => made.dispose());
+  const [shop, empty] = made.tree.getChildren(), labels = async row => (await row.children()).map(item => [item.label, item.description].filter(Boolean).join(' '));
+  assert.deepEqual([shop.label, empty.label, await labels(empty)], ['shop', 'empty', ['No DDL files specified']]);
+  const [main, missing] = await shop.children();
+  assert.deepEqual([main.label, missing.label], ['main', 'gone.sql is missing']);
+  const [tables, views] = await main.children();
+  assert.deepEqual([tables.label, await labels(tables), await labels(views)], ['tables', ['crate'], ['labels']]);
+  const [crate] = await tables.children(), [columnsRow] = await crate.children();
+  assert.deepEqual(await labels(columnsRow), ['id integer', 'label text']);
+  await vscode.handlers.get(crate.command.command)(...crate.command.arguments);
+  assert.deepEqual(vscode.shown, [[path.join(folder, 'a.sql'), 13]]);
+  // Auto sync: a change of a file reads the source again.
+  assert.ok(vscode.watched.some(watcher => watcher.pattern.base === folder));
+  await fs.writeFile(path.join(folder, 'a.sql'), 'create table box (id int);');
+  vscode.watched[0].run();
+  await new Promise(resolve => setTimeout(resolve, 400));
+  assert.deepEqual([refreshed.length, await labels((await (await made.tree.getChildren()[0].children())[0].children())[0])], [1, ['box']]);
+});
+
+test('Data Sources and Drivers sets one up: a draft until Apply, with its files, dialect and what is missing', async () => {
+  const state = memory(), store = createDdlStore(state), asked = [], changes = [];
+  const base = { sessionId: 's', section: 'Data Sources', selectedId: 'maria', selected: { engine: 'mariadb' }, dataSources: [], actions: { test: true, apply: false, ok: true, cancel: true } };
+  const inner = { snapshot: () => base, dispatch: async request => { asked.push(request.action); return request.action === 'ok' ? { closed: true } : base; }, dispose() {} };
+  const session = withDdlSources(inner, { store, pick: async folders => folders ? ['C:\\ddl'] : ['C:\\ddl\\a.sql', 'C:\\ddl\\b.sql'], changed: () => changes.push(store.list().length) });
+  assert.deepEqual([session.snapshot().selectedId, session.snapshot().ddlSources], ['maria', []]);
+  let now = await session.dispatch({ action: 'ddlAdd' });
+  assert.deepEqual([now.selectedId, now.selected, now.selectedDdl.name, now.selectedDdl.problem, now.selectedDdl.autoSync, now.actions.apply, now.actions.test], [null, null, 'DDL data source', 'No DDL files specified', true, true, false]);
+  now = await session.dispatch({ action: 'ddlPick', folders: false });
+  assert.deepEqual([now.selectedDdl.files.length, now.selectedDdl.problem], [2, null]);
+  now = await session.dispatch({ action: 'ddlEdit', values: { name: 'shop', dialect: 'PostgreSQL' } });
+  assert.deepEqual([now.selectedDdl.name, now.selectedDdl.dialect, now.ddlSources], ['shop', 'PostgreSQL', [{ id: now.selectedDdl.id, name: 'shop', dirty: true }]]);
+  assert.match((await session.dispatch({ action: 'ddlEdit', values: { name: '  ' } })).problem.message, /Enter a name/u);
+  assert.deepEqual(store.list(), [], 'nothing is kept before Apply');
+  now = await session.dispatch({ action: 'apply' });
+  assert.deepEqual([store.list().map(item => item.name), now.ddlSources[0].dirty, now.actions.apply, changes], [['shop'], false, false, [1]]);
+  now = await session.dispatch({ action: 'duplicate' });
+  assert.deepEqual(now.ddlSources.map(item => item.name), ['shop', 'shop [2]']);
+  assert.match((await session.dispatch({ action: 'ddlEdit', values: { name: 'SHOP' } })).problem.message, /already used/u);
+  await session.dispatch({ action: 'remove' });
+  now = await session.dispatch({ action: 'select', id: 'maria' });
+  assert.deepEqual([now.selectedDdl, now.selectedId], [undefined, 'maria']);
+  await session.dispatch({ action: 'ddlSelect', id: store.list()[0].id });
+  await session.dispatch({ action: 'remove' });
+  assert.deepEqual(await session.dispatch({ action: 'ok' }), { closed: true });
+  assert.deepEqual([store.list(), asked], [[], ['apply', 'select', 'ok']], 'Remove and Duplicate of a DDL data source never reach the connections');
+});
+
+test('the page of a DDL data source has the parts of DataGrip in its order, and hands every change on', async t => {
+  const { readFileSync } = require('node:fs'), { buildSync } = require('esbuild'), { browserRuntime } = require('./helpers/browser-runtime');
+  const folder = path.join(__dirname, '..', 'desktop', 'workbench'), runtime = browserRuntime();
+  const browser = await runtime.chromium.launch({ executablePath: runtime.executablePath, headless: true });
+  t.after(() => browser.close());
+  const tab = await browser.newPage({ viewport: { width: 700, height: 640 } });
+  const script = buildSync({ stdin: { contents: `export { ddlSourcePage } from './rocketbrainDatabaseDialogs';`, resolveDir: folder, loader: 'ts' }, bundle: true, write: false, format: 'iife', globalName: 'made' }).outputFiles[0].text;
+  await tab.setContent(`<style>body{margin:0;font:13px "Segoe UI"}${readFileSync(path.join(folder, 'rocketbrainWorkbench.css'), 'utf8')}</style><div class="monaco-workbench rb-workbench" style="height:600px"></div>`);
+  await tab.addScriptTag({ content: script });
+  const show = source => tab.evaluate(source => { window.asked = []; const root = document.querySelector('.rb-workbench'); root.replaceChildren(made.ddlSourcePage(document, { id: 'one', name: 'shop', files: [], dialect: '', autoSync: true, problem: null, dialects: ['MySQL', 'SQLite'], ...source }, (action, details) => { window.asked.push([action, details]); }, false));
+    return { text: [...root.querySelector('.rb-dds').children].filter(part => !part.hidden).map(part => part.textContent), tabs: [...root.querySelectorAll('[role=tab]')].map(item => [item.textContent, item.disabled]), tools: [...root.querySelectorAll('.rb-dds-tool')].map(item => [item.title, item.disabled]), dialect: root.querySelector('select').selectedOptions[0].textContent }; }, source);
+  const asked = () => tab.evaluate(() => window.asked.splice(0));
+  assert.deepEqual(await show({ problem: 'No DDL files specified' }), { text: ['Name:', 'SourcesNew File Layout', '', 'Add directories or DDL files', 'Auto sync', 'Incomplete configuration: No DDL files specified', 'Dialect:UNKNOWNMySQLSQLite'],
+    tabs: [['Sources', false], ['New File Layout', true]], tools: [['Add', false], ['Remove', true], ['Up', true], ['Down', true], ['Configure SQL Dialect', false]], dialect: 'UNKNOWN' });
+  await tab.click('text=Add directories or DDL files');
+  assert.deepEqual(await tab.evaluate(() => [...document.querySelectorAll('.rb-dds-menu-row')].map(row => [row.textContent, row.disabled])), [['DDL Files', false], ['Directories', false], ['Files Scope', true]]);
+  await tab.click('.rb-dds-menu-row:nth-child(2)');
+  assert.deepEqual(await asked(), [['ddlPick', { folders: true }]]);
+  await show({ files: ['C:\\a.sql', 'C:\\b.sql'], dialect: 'SQLite' });
+  await tab.click('text=C:\\b.sql');
+  await tab.click('[title=Up]');
+  assert.deepEqual(await asked(), [['ddlEdit', { values: { files: ['C:\\b.sql', 'C:\\a.sql'] } }]]);
+  await tab.click('[title=Remove]');
+  assert.deepEqual(await asked(), [['ddlEdit', { values: { files: ['C:\\a.sql'] } }]]);
+  await tab.selectOption('select', 'MySQL'); await tab.click('text=Auto sync'); await tab.fill('input:not([type=checkbox])', 'store'); await tab.keyboard.press('Tab');
+  assert.deepEqual(await asked(), [['ddlEdit', { values: { dialect: 'MySQL' } }], ['ddlEdit', { values: { autoSync: false } }], ['ddlEdit', { values: { name: 'store' } }]]);
+  if (process.env.ROCKETBRAIN_DDL_PICTURE) { await show({ files: ['C:\\a.sql', 'C:\\b.sql'], problem: 'No DDL files specified' }); await tab.screenshot({ path: process.env.ROCKETBRAIN_DDL_PICTURE }); }
+});

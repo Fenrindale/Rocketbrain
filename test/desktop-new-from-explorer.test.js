@@ -88,7 +88,7 @@ const bundled = (() => {
 const popup = (keys, toolbar = false) => bundled.databaseNewList(rows, condition => holds(toolbar ? condition.replace(/rocketbrain\.lastPlace == databases/gu, 'true')
   .replace(/rocketbrain\.lastPlace != databases/gu, 'false') : condition, keys), toolbar);
 const drawn = list => list.rows.map(row => `${row.separator ? '| ' : ''}${row.disabled ? '~' : ''}${row.label}${row.rows ? '>' : ''}`).join(', ');
-const sources = 'Data Source>, Data Source from Cloud Provider>, Data Source Templates, Workspace Data Source, Data Source from File/Folder, Data Source from URL, ~DDL Data Source';
+const sources = 'Data Source>, Data Source from Cloud Provider>, Data Source Templates, Workspace Data Source, Data Source from File/Folder, Data Source from URL, DDL Data Source';
 
 test('Alt+Insert in Database Explorer lists what File > New shows for the chosen row', () => {
   assert.equal(drawn(popup(tree('', 'source'))), `~Project…, | SQL File, | New Scratch File, Query Console, Query File…, | ~Virtual View, | ${sources}, | ~Create a New Folder, Driver`);

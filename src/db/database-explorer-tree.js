@@ -27,6 +27,7 @@ class SchemaTree {
   }
   attachJdbcSource(source) { this.jdbcSource = source; this.refresh(); }
   attachSqliteSource(source) { this.sqliteSource = source; this.refresh(); }
+  attachDdlSource(source) { this.ddlSource = source; this.refresh(); }
   attachDuckDbSource(source) { this.duckDbSource = source; this.refresh(); }
   attachWorkspaceSource(source) {
     this.workspaceChanges?.dispose();
@@ -491,6 +492,7 @@ class SchemaTree {
       const jdbc = this.jdbcSource?.getChildren() || [];
       const sqlite = this.sqliteSource?.getChildren() || [];
       const duckDb = this.duckDbSource?.getChildren() || [];
+      const ddl = this.ddlSource?.getChildren() || [];
       const workspace = this.workspaceSource?.getChildren() || [];
       const sourceIds = new Set(sources.map(item => item.id).filter(Boolean));
       const separateDuckDb = duckDb.filter(item => !item.id || !sourceIds.has(item.id));
@@ -506,12 +508,12 @@ class SchemaTree {
       const sorted = this.viewOptions().sortSources;
       const ordered = rows => this.placed(sorted ? [...rows].sort((one, other) => String(one.label).localeCompare(String(other.label))) : rows, sorted);
       const quickStart = state.desktop && !state.mysql && !state.sampleData && !groups.length &&
-        !jdbc.length && !sqlite.length && !duckDb.length && !workspace.length && !sqlServer.length && !oracle.length && !h2.length && !hsqldb.length && !derby.length && !cockroach.length && !firebird.length && !clickhouse.length && !dynamoDbLocal.length;
+        !jdbc.length && !sqlite.length && !ddl.length && !duckDb.length && !workspace.length && !sqlServer.length && !oracle.length && !h2.length && !hsqldb.length && !derby.length && !cockroach.length && !firebird.length && !clickhouse.length && !dynamoDbLocal.length;
       if (state.desktop) this.setQuickStartVisible(quickStart);
       if (quickStart) {
         return this.quickSourceItems();
       }
-      if ((!state.mysql || savedActive) && !state.sampleData) return ordered([...sources, ...jdbc, ...sqlite, ...separateDuckDb, ...workspace, ...sqlServer, ...oracle, ...h2, ...hsqldb, ...derby, ...cockroach, ...firebird, ...clickhouse, ...dynamoDbLocal]);
+      if ((!state.mysql || savedActive) && !state.sampleData) return ordered([...sources, ...jdbc, ...sqlite, ...separateDuckDb, ...workspace, ...sqlServer, ...oracle, ...h2, ...hsqldb, ...derby, ...cockroach, ...firebird, ...clickhouse, ...dynamoDbLocal, ...ddl]);
       const root = new vscode.TreeItem(state.label, vscode.TreeItemCollapsibleState.Expanded);
       root.id = JSON.stringify([state.tableLayoutConnection ?? 'database']);
       root.kind = 'database';
@@ -519,7 +521,7 @@ class SchemaTree {
       root.iconPath = new vscode.ThemeIcon('database');
       root.description = state.mysql ? 'MySQL / MariaDB · console sessions' : 'SQLite · sample data';
       Object.assign(root, this.catalogBinding());
-      return [root, ...ordered([...sources, ...jdbc, ...sqlite, ...separateDuckDb, ...workspace, ...sqlServer, ...oracle, ...h2, ...hsqldb, ...derby, ...cockroach, ...firebird, ...clickhouse, ...dynamoDbLocal])];
+      return [root, ...ordered([...sources, ...jdbc, ...sqlite, ...separateDuckDb, ...workspace, ...sqlServer, ...oracle, ...h2, ...hsqldb, ...derby, ...cockroach, ...firebird, ...clickhouse, ...dynamoDbLocal, ...ddl])];
     }
     if (parent.kind === 'database') {
       if (!state.mysql) return this.tableItems(parent);
