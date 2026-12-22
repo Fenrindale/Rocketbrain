@@ -26,6 +26,7 @@ import { IEditorService } from '../services/editor/common/editorService.js';
 import { ProgressService } from '../services/progress/browser/progressService.js';
 import { EncodingMode, ITextFileService } from '../services/textfile/common/textfiles.js';
 import { encodeMarkup } from './rocketbrainMarkupWindows.js';
+import { connectAskWindows } from './rocketbrainAskWindows.js';
 import { connectCompletionKeys } from './rocketbrainCompletionKeys.js';
 import { connectSmartKeys } from './rocketbrainSmartKeys.js';
 import { datagripMainMenuSpec, intellijMainMenuSpec, type MainMenuSpecRow } from './rocketbrainTitlebarMenu.js';
@@ -403,6 +404,7 @@ export function connectMenuCommands(host: MenuCommandsHost) {
 			const editor = active(), caret = editor?.getPosition(); if (editor && caret) editor.setScrollTop(Math.max(0, editor.getTopForPosition(caret.lineNumber, caret.column) - Math.round(editor.getLayoutInfo().height / 3)));
 		}, 'editorIsOpen');
 		connectSmartKeys({ editors: code, active, run: command => host.run(command), setting: key => settings.getValue(key), context: key => contexts.getContextKeyValue(key), on, keep: item => { drops.push(item); } });
+		connectAskWindows({ root: host.root, run: (command, ...args) => host.run(command, ...args), on });
 		connectCompletionKeys({ editors: code, active, on, run: command => host.run(command), setting: key => settings.getValue(key), keep: item => { drops.push(item); } });
 		on('rocketbrain.desktop.goToEndpoint', 'Endpoint…', () => host.run('rocketbrain.desktop.searchEverywhereDialog', { tab: 'all', query: '/url ' }));
 

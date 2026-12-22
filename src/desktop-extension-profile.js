@@ -1,6 +1,7 @@
 'use strict';
 
 const { instrumentClipboard } = require('./desktop-clipboard-history');
+const { createAskWindows } = require('./ask-windows');
 
 const desktopProfileVersion = 1;
 const featureGroups = {
@@ -50,7 +51,14 @@ function createDesktopExtensionProfile(vscode, context) {
     properties.clipboard = { value: instrumentClipboard(env.clipboard), enumerable: true };
     env = Object.create(Object.getPrototypeOf(env), properties);
   }
-  return { vscode: { ...vscode, commands, env }, desktop: true, allows: feature => !Object.hasOwn(featureGroups, feature) };
+  // Lists and questions open in the windows of the app. What the window has besides keeps its getters.
+  let window = vscode.window;
+  if (window) {
+    const own = createAskWindows(vscode, window), properties = Object.getOwnPropertyDescriptors(window);
+    for (const name of ['showQuickPick', 'showInputBox']) properties[name] = { value: own[name], enumerable: true };
+    window = Object.create(Object.getPrototypeOf(window), properties); context.subscriptions?.push?.(own);
+  }
+  return { vscode: { ...vscode, commands, env, window }, desktop: true, allows: feature => !Object.hasOwn(featureGroups, feature) };
 }
 
 module.exports = { createDesktopExtensionProfile, desktopProfileVersion, isDesktopExcludedContribution };
