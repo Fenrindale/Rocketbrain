@@ -7,8 +7,11 @@ const { generateRows, canGenerateAt, snippetOf } = require('./sql-generate');
 const commandIds = {
   selectIn: 'rocketbrain.database.selectIn',
   generate: 'rocketbrain.database.generate',
-  generateFromCodeMenu: 'rocketbrain.database.generateFromCodeMenu'
+  generateFromCodeMenu: 'rocketbrain.database.generateFromCodeMenu',
+  generateRow: 'rocketbrain.database.generateRow'
 };
+// The rows of the Generate list at the caret of a SQL editor, as |table|index|; empty inside a statement and in other editors.
+const GENERATE_ROWS = 'rocketbrain.sql.generateRows';
 
 const commandChoice = (label, command, args = [], description) => ({ label, command, args, description });
 const draftDefinitions = [
@@ -143,6 +146,33 @@ function registerDesktopDbKeymap(vscode, { database, objectSources, dbConnection
     return editor.insertSnippet(new vscode.SnippetString(snippetOf(row.text)), at);
   }
 
+  // The same rows stand at the top of Edit ▸ Generate… where the list has them (docs/desktop-04790-generate-menu-rows.md).
+  async function generateRow(label) {
+    const frame = editorFrame(), editor = vscode.window.activeTextEditor;
+    if (frame?.document.languageId !== 'sql') throw Error('Open a SQL editor to generate a statement.');
+    frame.assertCurrent();
+    const { document } = frame, at = editor.selection.active, dialect = dialectOf(document);
+    const row = canGenerateAt(document.getText(), document.offsetAt(at), dialect) ? generateRows(dialect).find(item => item.label === label) : undefined;
+    return row ? editor.insertSnippet(new vscode.SnippetString(snippetOf(row.text)), at) : false;
+  }
+  let rowsShown, rowsTimer;
+  const rowsAt = () => {
+    const editor = vscode.window.activeTextEditor, document = editor?.document;
+    if (document?.languageId !== 'sql' || document.isClosed || editor.selections?.length > 1) return '';
+    const dialect = dialectOf(document);
+    return canGenerateAt(document.getText(), document.offsetAt(editor.selection.active), dialect) ? `|${generateRows(dialect).map(row => row.label.toLowerCase().replace(/\s+/gu, '-')).join('|')}|` : '';
+  };
+  const showRows = () => {
+    clearTimeout(rowsTimer);
+    rowsTimer = setTimeout(() => {
+      let value = '';
+      try { value = rowsAt(); } catch { /* A closed or changing editor has no rows. */ }
+      if (value === rowsShown) return;
+      rowsShown = value;
+      Promise.resolve(vscode.commands.executeCommand('setContext', GENERATE_ROWS, value)).catch(() => {});
+    }, 100);
+  };
+
   async function generate(scope = 'editor') {
     trusted();
     if (scope === 'editor') {
@@ -209,11 +239,15 @@ function registerDesktopDbKeymap(vscode, { database, objectSources, dbConnection
     return generate('editor');
   }
 
-  const subscriptions = Object.entries({ selectIn, generate, generateFromCodeMenu }).map(([name, action]) =>
+  const subscriptions = Object.entries({ selectIn, generate, generateFromCodeMenu, generateRow }).map(([name, action]) =>
     vscode.commands.registerCommand(commandIds[name], async (...args) => {
       try { return await action(...args); }
       catch (error) { if (!disposed) await vscode.window.showErrorMessage('Rocketbrain Database: ' + error.message); }
     }));
+  if (vscode.window.onDidChangeTextEditorSelection) {
+    subscriptions.push(vscode.window.onDidChangeTextEditorSelection(showRows), vscode.window.onDidChangeActiveTextEditor(showRows), { dispose: () => clearTimeout(rowsTimer) });
+    showRows();
+  }
   return { dispose() {
     if (disposed) return;
     disposed = true;

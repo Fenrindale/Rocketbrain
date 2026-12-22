@@ -3762,6 +3762,16 @@ test('Code, Refactor, Build and Tools main menus follow the recorded IntelliJ ID
   assert.ok(ids(extractRow().submenu.id).includes('rocketbrain.java.extractMethod'));
 });
 
+test('Edit > Generate… of DataGrip runs the row of the Generate list and shows it only where the list has it', async () => {
+  const workbench = createWorkbench('datagrip', false, 1);
+  const generate = workbench.menuRegistry.getMenuItems('edit').find(item => item.title === 'Generate…').submenu, rows = workbench.menuRegistry.getMenuItems(generate);
+  const off = ['XML Tag…', 'Implement Methods…', 'Generate Table Of Contents'];
+  assert.deepEqual(rows.map(item => item.command.title), ['Function', 'Procedure', 'Table', 'Index', 'Trigger', 'View', 'Virtual Table', 'Schema', 'Database', 'Sequence', 'User', 'Role', 'Event', ...off]);
+  for (const item of rows.slice(0, -3)) assert.match(String(item.when?.serialize?.() ?? item.when), /^rocketbrain\.sql\.generateRows =~ /u, item.command.title);
+  await workbench.commands.executeCommand(rows[2].command.id);
+  assert.ok(workbench.events.some(([kind, id, argument]) => kind === 'command' && id === 'rocketbrain.database.generateRow' && argument === 'Table'), 'the row passes its name');
+});
+
 test('Copy… of DataGrip copies the item of the Files view', () => {
   const workbench = createWorkbench('datagrip', false, 1);
   assert.ok(workbench.menuRegistry.getMenuItems({ id: 'RocketbrainRefactorMenu' }).some(item => item.command?.id === 'rocketbrain.db.files.copyItem'));

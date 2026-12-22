@@ -193,6 +193,45 @@ test('Code Generate and Alt+Insert in a SQL editor list what the dialect can cre
   next.dispose();
 });
 
+// Edit ▸ Generate… of DataGrip 2026.3 on 2026-12-22 (docs/desktop-04790-generate-menu-rows.md): the rows of the Generate list stand above the
+// three rows that are off, only where that list has rows.
+test('Edit Generate shows the rows of the dialect at the caret and writes the chosen one there', async () => {
+  const source = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'desktop', 'workbench', 'rocketbrainTitlebarMenu.ts'), 'utf8');
+  const line = source.split('\n').find(text => text.startsWith('export const datagripMainMenuSpec'));
+  const rows = JSON.parse(line.slice(line.indexOf('= [') + 2, line.lastIndexOf(']') + 1)).find(menu => menu.title === 'Edit').items.find(row => row.t === 'Generate…').s;
+  const off = ['XML Tag…', 'Implement Methods…', 'Generate Table Of Contents'];
+  const h = harness(), moved = [];
+  let dialect = 'sqlite';
+  for (const name of ['onDidChangeTextEditorSelection', 'onDidChangeActiveTextEditor']) h.vscode.window[name] = run => { moved.push(run); return { dispose() {} }; };
+  const app = startActions(h, { dialectOf: () => dialect });
+  let key = '';
+  const shownAt = async (text, offset, next = dialect) => {
+    Object.assign(h.text, { value: text, offset }); dialect = next; h.calls.length = 0; moved[0]();
+    await new Promise(resolve => setTimeout(resolve, 160));
+    // The key is written again only when it changes.
+    for (const call of h.calls) { assert.deepEqual(call.slice(0, 2), ['setContext', 'rocketbrain.sql.generateRows']); key = call[2]; }
+    return rows.filter(row => !row.w || new RegExp(row.w.match(/^rocketbrain\.sql\.generateRows =~ \/(.+)\/$/u)[1], 'u').test(key)).map(row => row.t);
+  };
+  const crate = 'select id, label from crate;\n', sqlite = ['Table', 'Index', 'Trigger', 'View', 'Virtual Table'];
+  assert.deepEqual(await shownAt(crate, 29), [...sqlite, ...off]);
+  assert.deepEqual(await shownAt(crate, 3), off, 'nothing can be written inside a statement');
+  assert.deepEqual(await shownAt('\n', 0), [...sqlite, ...off]);
+  assert.deepEqual(await shownAt('-- TODO add an index on name\nSELECT 3;\n-- second\nselect 2;\n', 59, 'mysql'), ['Function', 'Procedure', 'Table', 'Trigger', 'View', 'Schema', 'User', 'Role', 'Event', ...off]);
+  assert.deepEqual(await shownAt('', 0, 'generic'), ['Function', 'Procedure', 'Table', 'Index', 'Trigger', 'View', 'Schema', 'Database', 'Sequence', ...off]);
+  h.editor.document.languageId = 'java';
+  assert.deepEqual(await shownAt('', 0), off);
+  h.editor.document.languageId = 'sql';
+  Object.assign(h.text, { value: crate, offset: 29 }); dialect = 'sqlite'; h.calls.length = 0;
+  const table = rows.find(row => row.t === 'Table');
+  await h.run(table.c, table.a);
+  assert.deepEqual(h.calls, [{ snippet: 'create table ${1:table_name}\n(\n    ${2:column_name} ${3:integer}\n);', at: h.editor.selection.active }]);
+  h.text.offset = 3;
+  assert.equal(await h.run(table.c, table.a), false);
+  assert.equal(h.calls.length, 1);
+  assert.deepEqual(h.errors, []);
+  app.dispose();
+});
+
 test('Database Run Anything runs the chosen saved query read-only and refuses changed targets or editor selections', async () => {
   const h = harness(), values = new Map();
   let target = defaultDestination, sql = 'SELECT 24 AS current_probe';
