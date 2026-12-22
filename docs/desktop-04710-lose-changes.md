@@ -32,4 +32,10 @@ DataGrip 2026.3, 2026-12-22, console_17 [second.sqlite]. 창은 모두 닫았고
 
 ## 설치본 결과
 
-설치본 확인 전.
+0.471.0 설치본을 받아 설치하고 눌러 봤다(2026-12-22).
+
+- second.sqlite의 스키마 `main`에서 오른쪽 클릭 ▸ New ▸ Table로 제목 "Create" 창을 열었다. Preview는 `create table table_name;` 한 줄이었다. 원본과 같다.
+- 아무것도 바꾸지 않고 Escape를 누르자 Warning 창("The changes in this window were not applied. Close the window and lose them?", Don't ask again 칸, OK, Cancel)이 떴다. Cancel을 누르면 Create 창으로 돌아갔다.
+- 다시 Escape를 누르고 Don't ask again을 켠 뒤 OK를 누르자 창이 닫혔다. 그다음 New ▸ View로 연 Create 창은 Escape 한 번에 묻지 않고 닫혔다.
+- 이 고름은 앱에 저장된다. 확인 뒤 저장된 값을 지웠고, 다시 연 Create 창에서 Escape를 누르자 Warning 창이 다시 떴다. 그 OK로 아무것도 만들지 않고 닫았다.
+- 주 메뉴의 켜진 행은 Java 425개(꺼짐 102), Database 258개(꺼짐 60)다. 두 모드를 합친 켜진 행은 679개로, 원본 메뉴 행 841개의 80.7%다.
