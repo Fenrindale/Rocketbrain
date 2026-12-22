@@ -1254,3 +1254,11 @@ test('Alt+Left and Alt+Right go through the tabs of the editor or of a tool wind
     assert.deepEqual(['alt+left', 'alt+right'].map(key => runs(key, state(tool(2)))), ['rocketbrain.desktop.tool.previousTab', 'rocketbrain.desktop.tool.nextTab']);
     for (const tabs of [0, 1]) assert.deepEqual(['alt+left', 'alt+right'].map(key => runs(key, state(tool(tabs)))), [undefined, undefined]); }
 });
+
+// DataGrip 2026.3 renames a table, view or column of a console in its data source (docs/desktop-04760-console-rename.md); the
+// later row is the one Code OSS uses where both apply.
+test('Shift+F6 at a table, view or column of a SQL editor opens the Rename window of the data source', () => {
+  const rows = evaluateProfile(false).filter(row => row[0] === 'shift+f6' && /refactoring\.rename|renameAtCaret/u.test(row[1]));
+  assert.deepEqual(rows.map(row => row[1]), ['rocketbrain.refactoring.rename', 'rocketbrain.sql.renameAtCaret']);
+  assert.match(rows[1][2], /editorLangId == sql && rocketbrain\.sql\.modifyAtCaret =~ \/\^\(\?:table\|view\|column\)\$\//u);
+});

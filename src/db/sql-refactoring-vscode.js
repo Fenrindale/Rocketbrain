@@ -231,6 +231,9 @@ function registerSqlRefactorings(vscode, { database, sqlAnalysis, dialectOf = ()
       if (prepared) groups[0].push({ label: 'Rename…', key: 'Shift+F6', description: prepared.placeholder,
         run: () => vscode.commands.executeCommand(isRocketbrainDesktop(vscode) ? 'rocketbrain.refactoring.rename' : 'editor.action.rename') });
     } catch { /* The selection may be a catalog target or a stored routine expression. */ }
+    // A table, view or column of the file's own data source is renamed in it, as DataGrip does (docs/desktop-04760-console-rename.md).
+    const object = !groups[0].length && objectAt(source.document, source.selection);
+    if (object) groups[0].push({ label: 'Rename…', key: 'Shift+F6', description: object.column ?? object.table, run: () => renameAtCaret(source) });
     const catalog = catalogAt(source);
     if (catalog && !groups[0].length) {
       groups[0].push({ label: 'Rename…', key: 'Shift+F6', description: catalog.column ?? catalog.table,
@@ -426,6 +429,15 @@ function registerSqlRefactorings(vscode, { database, sqlAnalysis, dialectOf = ()
     return vscode.commands.executeCommand('rocketbrain.db.tree.modifyNamed', { uri: String(source.document.uri), schema: found.schema, table: found.table,
       ...found.kind === 'column' ? { column: found.column } : {}, ...found.kind === 'view' ? { view: true } : {} });
   }
+  // Shift+F6 and the Rename… rows of the DataGrip menus on a table, view or column of the data source open the Rename window of
+  // DataGrip 2026.3 for it; anywhere else they rename as before (docs/desktop-04760-console-rename.md).
+  function renameAtCaret(source) {
+    if (!source) try { source = frame(); } catch { return vscode.commands.executeCommand('rocketbrain.refactoring.rename'); }
+    const found = objectAt(source.document, source.selection);
+    if (!found) return vscode.commands.executeCommand('rocketbrain.refactoring.rename');
+    return vscode.commands.executeCommand('rocketbrain.db.tree.renameNamed', { uri: String(source.document.uri), schema: found.schema, table: found.table,
+      ...found.kind === 'column' ? { column: found.column } : {}, ...found.kind === 'view' ? { view: true } : {} });
+  }
   // Edit Data (F4) of DataGrip 2026.3 opens the data tab of the table or view at the caret, with the first cell of a column chosen;
   // elsewhere F4 does nothing and Navigate has no Edit Data row (docs/desktop-04700-editor-object-rows.md).
   function editDataAtCaret(source = frame()) {
@@ -470,6 +482,7 @@ function registerSqlRefactorings(vscode, { database, sqlAnalysis, dialectOf = ()
     ['rocketbrain.sql.introduceTableAlias', () => introduceTableAlias()],
     ['rocketbrain.sql.modifyAtCaret', () => modifyAtCaret()],
     ['rocketbrain.sql.editDataAtCaret', () => editDataAtCaret()],
+    ['rocketbrain.sql.renameAtCaret', () => renameAtCaret()],
     ['rocketbrain.sql.newAtCaret', kind => newAtCaret(kind)],
     [EXTRACT_ROUTINE_CHECK, (token, values) => routineChecks.get(token)?.(values)]
   ].map(([command, action]) => vscode.commands.registerCommand(command, async (...args) => {

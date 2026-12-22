@@ -347,6 +347,29 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
     const row = selected(item), source = sourceOf(row), target = targetOf(row);
     if (!target || target.kind === 'schema') throw Error('Select an object to rename.');
     assertWritable([row]);
+    return renameTarget(source, target, row);
+  }
+  /** Rename… (Shift+F6) of a table, view or column a SQL editor names: the Rename window of DataGrip 2026.3 for that object of the
+   * editor's data source (docs/desktop-04760-console-rename.md). uri: the editor, whose own SQLite data source is asked first. */
+  async function renameNamed({ schema, table, column, view, uri } = {}) {
+    if (!vscode.workspace.isTrusted) throw Error('Trust this workspace before using the database connection.');
+    if (typeof table !== 'string' || !table) throw Error('Put the caret on a table, view or column of the data source.');
+    const file = typeof uri === 'string' ? vscode.Uri?.parse?.(uri) ?? uri : undefined, mine = file && live()?.ofFile?.(file);
+    let source, own;
+    if (mine) {
+      if (mine.engine !== 'sqlite') throw Error('Rocketbrain writes these statements for MySQL, MariaDB and SQLite.');
+      source = liveSource(mine, 'sqlite'); own = schema || source.names.current || 'main';
+    } else {
+      const at = connected(), profile = database.activeConnectionProfile?.();
+      if (!at || !profile) throw Error('Connect the data source of this table first.');
+      if (profile.writeProtection?.connectionReadOnly) throw Error('The selected data source is read only.');
+      source = mysqlSource(at); own = schema || at.catalogDatabase;
+    }
+    const target = typeof column === 'string' && column ? { family: source.family, kind: 'column', schema: own, name: column, table, tableKind: view ? 'view' : 'table' }
+      : { family: source.family, kind: view ? 'view' : 'table', schema: own, name: table };
+    return renameTarget(source, target);
+  }
+  async function renameTarget(source, target, row) {
     const writer = await renamer(target, source.names, source.script);
     preview = writer;
     let answer;
@@ -361,7 +384,7 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
     if (files && result.state === 'applied' && !await files.write()) {
       void vscode.window.showWarningMessage(`SQL files of the project still use the name '${target.name}'.`);
     }
-    if (result.state === 'applied') await selectRenamed(row, answer.name).catch(() => undefined);
+    if (result.state === 'applied' && row) await selectRenamed(row, answer.name).catch(() => undefined);
     return result;
   }
 
@@ -446,7 +469,7 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
       return source.script(folder ? await folderOf(row, source) : targetOf(row), options);
     };
   }
-  const actions = { ...passed, ...adds, sqlGenerator, findUsages: item => execute('rocketbrain.sql.findUsages', selected(item)), showUsages: item => execute('rocketbrain.sql.showUsages', selected(item)), newTable: item => editObject(item, { create: 'table' }), newView: item => editObject(item, { create: 'view' }), modify: item => editObject(item), modifyNamed, editDataNamed, newNamed, editorPreview: editors.preview, editorApply: editors.apply, transfer: transfer.answer, exportData, copyTable, importFiles, importIntoEditor, runScript, refresh, editData, goToDdl, copyReference, runRoutine, rename, drop, dropPrimaryKey, truncate,
+  const actions = { ...passed, ...adds, sqlGenerator, findUsages: item => execute('rocketbrain.sql.findUsages', selected(item)), showUsages: item => execute('rocketbrain.sql.showUsages', selected(item)), newTable: item => editObject(item, { create: 'table' }), newView: item => editObject(item, { create: 'view' }), modify: item => editObject(item), modifyNamed, renameNamed, editDataNamed, newNamed, editorPreview: editors.preview, editorApply: editors.apply, transfer: transfer.answer, exportData, copyTable, importFiles, importIntoEditor, runScript, refresh, editData, goToDdl, copyReference, runRoutine, rename, drop, dropPrimaryKey, truncate,
     selectAll: item => write('selectAll', item), selectFirst: item => write('selectFirst', item), insertRows: item => write('insertRows', item), updateRows: item => write('updateRows', item), deleteRows: item => write('deleteRows', item),
     viewDefinition: item => write('viewDefinition', item),
     copyDdl: async (item, items) => copy(await ddlOfAll(item, items)), copyOriginalDdl: async (item, items) => copy(await ddlOfAll(item, items, { original: true })),

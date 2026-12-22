@@ -256,3 +256,31 @@ test('File ▸ New ▸ Column, Index, Table and View at the caret ask for the wi
     await assert.rejects(nothing.commands['rocketbrain.sql.newAtCaret']('table'), /Put the caret on a table, view or column of the data source/u);
   } finally { nothing.dispose(); }
 });
+
+// DataGrip 2026.3 starts Refactor This with 1 Rename… at a table, view or column of a console, and its Rename window renames the
+// object in the data source (docs/desktop-04760-console-rename.md).
+test('Rename… at a table, view or column of the data source opens its Rename window, and Shift+F6 renames in the text elsewhere', async () => {
+  const consoleCatalog = { database: 'main', tables: [{ name: 'crate', columns: [{ name: 'id' }, { name: 'label' }] }], views: [{ name: 'ab_view', columns: [{ name: 'id' }] }] };
+  const asked = [];
+  for (const [text, word] of [['select id, label from crate;\n', 'crate'], ['select id, label from crate;\n', 'label'], ['select * from ab_view;\n', 'ab_view'], ['select id, label from crate;\n', 'select']]) {
+    const host = desktopEditor(text, text.indexOf(word) + 1, { consoleCatalog });
+    try {
+      host.answers.push(0);
+      await host.run();
+      const [, list] = host.calls[0];
+      if (word === 'select') assert.notEqual(list.rows[0].label, 'Rename…');
+      else assert.deepEqual(list.rows[0], { label: 'Rename…', key: 'Shift+F6' });
+      await host.commands['rocketbrain.sql.renameAtCaret']();
+      asked.push(host.calls.at(-1));
+    } finally { host.dispose(); }
+  }
+  const named = request => ['rocketbrain.db.tree.renameNamed', { uri: 'file:///shelf.sql', schema: undefined, ...request }];
+  assert.deepEqual(asked, [named({ table: 'crate' }), named({ table: 'crate', column: 'label' }), named({ table: 'ab_view', view: true }), ['rocketbrain.refactoring.rename']]);
+  // The Rename… rows of the DataGrip menus run the same command in every editor; outside SQL they rename as before.
+  const other = desktopEditor('crate\n', 1, { consoleCatalog });
+  try {
+    other.editor.document.languageId = 'markdown';
+    await other.commands['rocketbrain.sql.renameAtCaret']();
+    assert.deepEqual(other.calls, [['rocketbrain.refactoring.rename']]);
+  } finally { other.dispose(); }
+});

@@ -472,3 +472,25 @@ test('File ▸ New from a name in an editor of a SQLite source opens the Create 
   await assert.rejects(actions.newNamed({ uri: 'file:///lite.sql', kind: 'index' }), /Put the caret on a table of the data source/u);
   await assert.rejects(actions.newNamed({ uri: 'file:///other.sql', table: 'item', kind: 'table' }), /Connect the data source/u);
 });
+
+test('Rename… of a table, view or column named in an editor of a SQLite source renames it in that source', async t => {
+  // DataGrip 2026.3: "Rename table 'crate' and its usages to:" from a console (docs/desktop-04760-console-rename.md).
+  const { actions, answers, editors, sql } = await explorer(t), seen = [];
+  editors['file:///lite.sql'] = { kind: 'console', profileId: 'lite' };
+  const rename = (request, name) => {
+    answers['rocketbrain.desktop.renameObject'] = ({ kind, name: old }) => { seen.push([kind, old, actions.renamePreview(name).text]); return { name }; };
+    return actions.renameNamed({ uri: 'file:///lite.sql', ...request });
+  };
+  assert.deepEqual(await rename({ table: 'item', column: 'note' }, 'remark'), { state: 'applied' });
+  assert.deepEqual(seen[0], ['column', 'note', 'alter table item\n    rename column note to remark;']);
+  assert.deepEqual(await rename({ table: 'box' }, 'crate'), { state: 'applied' });
+  assert.deepEqual(seen[1], ['table', 'box', 'alter table box\n    rename to crate;']);
+  await rename({ table: 'labels', view: true }, 'tags');
+  assert.equal(seen[2][0], 'view');
+  assert.match(seen[2][2], /^drop view labels;\n\ncreate view tags /iu);
+  assert.deepEqual(names(sql), ['crate', 'item', 'item_note', 'item_seen', 'tags']);
+  answers['rocketbrain.desktop.renameObject'] = () => undefined;
+  assert.deepEqual(await actions.renameNamed({ uri: 'file:///lite.sql', table: 'item' }), { state: 'cancelled' });
+  await assert.rejects(actions.renameNamed({ uri: 'file:///lite.sql' }), /Put the caret on a table, view or column/u);
+  await assert.rejects(actions.renameNamed({ uri: 'file:///other.sql', table: 'item' }), /Connect the data source/u);
+});

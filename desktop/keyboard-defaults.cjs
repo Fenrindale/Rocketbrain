@@ -394,6 +394,8 @@ const newBindings = [
   ['ctrl+f6', 'rocketbrain.sql.changeRoutineSignature', sqlStatement],
   // The same key once more, while the name is written, opens the window.
   ['shift+f6', 'rocketbrain.refactoring.rename', editorInput + ' && !editorReadonly && editorHasRenameProvider'],
+  // A table, view or column of the data source is renamed in it (docs/desktop-04760-console-rename.md).
+  ['shift+f6', 'rocketbrain.sql.renameAtCaret', editorInput + " && !editorReadonly && editorLangId == sql && rocketbrain.sql.modifyAtCaret =~ /^(?:table|view|column)$/"],
   ['ctrl+alt+m', 'rocketbrain.java.extractMethod', javaRefactoring],
   ['ctrl+alt+m', 'rocketbrain.sql.extractRoutine', sqlStatement],
   ['ctrl+alt+c', 'rocketbrain.java.extractConstant', javaRefactoring],
