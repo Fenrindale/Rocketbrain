@@ -29,4 +29,11 @@ DataGrip 2026.3, 2026-12-22, SQLite 데이터 소스 second.sqlite.
 
 ## 설치본 결과
 
-설치본 확인 전.
+0.466.0 설치본을 받아 설치하고 눌러 봤다(2026-12-22).
+
+- Database 모드에서 Shift 두 번으로 검색 창을 열고 Database 탭의 Filter에서 Columns를 켠 뒤 `label`을 쳤다. `label main.aa_parent [second.sqlite]`부터 `label main.qh_script [second.sqlite]`까지 다섯 줄이 나왔다.
+- `label main.crate [second.sqlite]`에서 Enter: `crate [second.sqlite]` 탭이 열리고 1행의 `label` 칸(`changed`)이 골라져 있었다. 탭 제목에 스키마 `main`은 붙지 않았다.
+- 같은 표의 `id main.crate [second.sqlite]`에서 Enter: 이미 열린 그 탭으로 가서 1행의 `id` 칸이 골라졌다.
+- Database Explorer에서 second.sqlite ▸ main ▸ tables ▸ crate를 두 번 눌러도 탭 제목은 `crate [second.sqlite]`였다.
+- Filter의 Columns는 다시 껐다. 메뉴 행 수는 0.465.0과 같다.
+- 주 메뉴의 켜진 행은 Java 425개(꺼짐 102), Database 257개(꺼짐 61)다. 두 모드를 합친 켜진 행은 678개로, 원본 메뉴 행 841개의 80.6%다.
