@@ -47,4 +47,11 @@ Expand Column List, Subquery as CTE, Unquote Identifier, Flip Expression, Inject
 
 ## 설치본 결과
 
-설치본 확인 전.
+0.477.0 설치본을 받아 설치하고 눌러 봤다(2026-12-22).
+
+- SQLite 콘솔(console_7 [second.sqlite])에서 원본에서 본 열 자리에 캐럿을 두고 주 메뉴 Edit ▸ Refactor를 열었다. Rename…, Expand Column List, Convert to Subquery, Qualify·Unqualify·Quote·Unquote Identifier, Flip Expression의 켜짐은 위에 적은 차이(`count`와 `main.crate`의 Qualify Identifier)를 빼고 모두 원본과 같았다.
+- 문제: Subquery as CTE는 열 자리 모두에서 켜져 있었다. 원본에서는 꺼져 있다. 편집기 메뉴의 같은 줄은 맞게 꺼져 있었다. 0.478.0에서 고친다.
+- 표 이름을 `crate2`로 바꾸고 10초가 안 되어 새 이름에서 Shift+F6을 누르자 "Rename table 'crate2' and its usages to:" 창이 열렸다. 0.476.0에서는 길게는 2분을 기다려야 했다. 이름은 되돌려 놓았다.
+- Database Explorer에 MariaDB 데이터 소스를 연결해 두고, 다른 데이터 소스에 속한 콘솔의 주소로 Rename…, Modify…, New ▸ Column, Edit Data 명령을 부르자 모두 "Connect the data source of this table first."를 보이고 창을 열지 않았다. 그 데이터 소스의 콘솔에서는 Shift+F6이 창을 열었다. 서버 두 대를 놓고 눌러 본 것은 아니다.
+- 주 메뉴의 켜진 줄 수가 0.476.0보다 8 적다. Edit ▸ Refactor의 위 여덟 줄이 늘 켜져 있다가 이제 캐럿을 따라 켜지고, 줄을 셀 때의 자리에서는 꺼져 있기 때문이다. 없어진 기능은 없다.
+- 주 메뉴의 켜진 행은 Java 425개(꺼짐 102), Database 250개(꺼짐 68)다. 두 모드를 합친 켜진 행은 671개로, 원본 메뉴 행 841개의 79.8%다.
