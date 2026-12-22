@@ -391,7 +391,8 @@ async function activate(context) {
     onProjectExclusionsChanged: dataGripProjectAnalysis?.onDidChangeExclusions,desktop,
     inspectionOn: code => inspections?.reportsCode('sql', code) === true, onInspectionsChanged: inspections?.onDidChange});
   if (desktop) context.subscriptions.push(require('./db/desktop-db-keymap-vscode').registerDesktopDbKeymap(vscode,
-    { database, objectSources, dbConnections, schemaCatalog, sqlAnalysis, dbAuthoring }));
+    { database, objectSources, dbConnections, schemaCatalog, sqlAnalysis, dbAuthoring,
+      dialectOf: document => database.liveConsoleDialect(document) ?? (database.describeEditorFile(document.uri) ? 'mysql' : sqlFileDialect(document.uri)) }));
   if (desktop) context.subscriptions.push(require('./db/sql-documentation-vscode').registerSqlDocumentation(vscode, sqlAnalysis,
     { database, dbConnections, schemaCatalog, sized: database.sendDocumentationSize }));
   if (desktop) context.subscriptions.push(require('./db/sql-quick-definition-vscode').registerSqlQuickDefinition(vscode));

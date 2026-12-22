@@ -2,6 +2,7 @@
 
 const { qualifiedSqlName } = require('./object-reference');
 const { newInDirectory } = require('../desktop-new-resource');
+const { generateRows, canGenerateAt, snippetOf } = require('./sql-generate');
 
 const commandIds = {
   selectIn: 'rocketbrain.database.selectIn',
@@ -41,7 +42,7 @@ function draftDefinition({ prefix, name, suffix, unqualified }, { schema, table 
   return { text: head + quoted + tail, name, start: head.length + quoted.length - name.length - 1 };
 }
 
-function registerDesktopDbKeymap(vscode, { database, objectSources, dbConnections, schemaCatalog, sqlAnalysis, dbAuthoring }) {
+function registerDesktopDbKeymap(vscode, { database, objectSources, dbConnections, schemaCatalog, sqlAnalysis, dbAuthoring, dialectOf = () => undefined }) {
   let disposed = false;
   function trusted() {
     if (disposed || !vscode.workspace.isTrusted) throw Error('Trust the workspace to use database shortcuts.');
@@ -129,8 +130,25 @@ function registerDesktopDbKeymap(vscode, { database, objectSources, dbConnection
     }, undefined, { queryFile: true });
   }
 
+  // Generate in a SQL editor is the list of DataGrip: what the dialect can create, or Nothing here inside a statement
+  // (docs/desktop-04740-sql-generate.md). The chosen row is written at the caret with its names as fields.
+  async function generateInEditor(frame) {
+    const editor = vscode.window.activeTextEditor, { document } = frame, at = editor.selection.active;
+    const rows = canGenerateAt(document.getText(), document.offsetAt(at), dialectOf(document)) ? generateRows(dialectOf(document)) : [];
+    const chosen = await vscode.commands.executeCommand('rocketbrain.desktop.refactoring.choose', { title: 'Generate', plain: true, uri: document.uri.toString(),
+      rows: rows.length ? rows.map(row => ({ label: row.label })) : [{ label: 'Nothing here', off: true }] });
+    const row = typeof chosen === 'number' ? rows[chosen] : undefined;
+    if (!row) return false;
+    frame.assertCurrent();
+    return editor.insertSnippet(new vscode.SnippetString(snippetOf(row.text)), at);
+  }
+
   async function generate(scope = 'editor') {
     trusted();
+    if (scope === 'editor') {
+      const frame = editorFrame();
+      if (frame?.document.languageId === 'sql') return generateInEditor(frame);
+    }
     const target = generationContext(scope);
     const items = [];
     const live = database.liveCatalogIdentity();

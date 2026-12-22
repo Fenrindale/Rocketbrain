@@ -11,12 +11,15 @@ const defaultDestination = { label: 'Database fixture', key: 'a'.repeat(64), con
   profile: { id: profileId, database: defaultCatalog.database } };
 function harness() {
   const commands = new Map(), calls = [], errors = [];
-  const selection = { isEqual(other) { return other === selection; } };
+  const selection = { active: { line: 0, character: 0 }, isEqual(other) { return other === selection; } };
   const uri = { scheme: 'file', toString: () => 'file:///workspace/query.sql' };
-  const editor = { selection, document: { uri, languageId: 'sql', version: 1 } };
-  let pick = () => undefined;
+  const text = { value: '', offset: 0 };
+  const editor = { selection, document: { uri, languageId: 'sql', version: 1, getText: () => text.value, offsetAt: () => text.offset },
+    async insertSnippet(snippet, at) { calls.push({ snippet: snippet.value, at }); return true; } };
+  let pick = () => undefined, popup = () => undefined;
   const vscode = {
     Range: class { constructor(start, end) { Object.assign(this, { start, end }); } },
+    SnippetString: class { constructor(value) { this.value = value; } },
     QuickPickItemKind: { Separator: -1 },
     workspace: {
       isTrusted: true, workspaceFolders: [{}], getWorkspaceFolder: resource => resource === uri ? {} : undefined,
@@ -32,10 +35,10 @@ function harness() {
     },
     commands: {
       registerCommand(id, action) { commands.set(id, action); return { dispose: () => commands.delete(id) }; },
-      async executeCommand(...args) { calls.push(args); }
+      async executeCommand(...args) { if (args[0] === 'rocketbrain.desktop.refactoring.choose') return popup(args[1]); calls.push(args); }
     }
   };
-  return { vscode, editor, calls, errors, run: (...args) => commands.get(args.shift())(...args), choose(next) { pick = next; } };
+  return { vscode, editor, calls, errors, text, run: (...args) => commands.get(args.shift())(...args), choose(next) { pick = next; }, popup(next) { popup = next; } };
 }
 
 function startActions(h, custom = {}) {
@@ -60,7 +63,8 @@ function startActions(h, custom = {}) {
     },
     schemaCatalog: { captureFocusedSchema: () => undefined, ...custom.schemaCatalog },
     sqlAnalysis: { captureExplorerTarget: async () => undefined, ...custom.sqlAnalysis },
-    dbAuthoring: { async openDesigner(request) { request.assertSqlSourceCurrent(); calls.push({ table: request.table }); } }
+    dbAuthoring: { async openDesigner(request) { request.assertSqlSourceCurrent(); calls.push({ table: request.table }); } },
+    dialectOf: custom.dialectOf
   };
   return registerDesktopDbKeymap(vscode, services);
 }
@@ -130,16 +134,14 @@ test('Generate opens a reviewed table designer or a database-specific draft with
   const { document, options } = h.calls[1];
   assert.equal(document.text, 'CREATE PROCEDURE `schema``other`.`new_procedure`()\nSELECT 1;\n');
   assert.equal(document.text.slice(options.selection.start, options.selection.end), 'new_procedure');
-  await h.run('rocketbrain.database.generate', 'editor');
-  assert.match(h.calls[2].document.text, /^CREATE PROCEDURE `default_schema`\./);
   h.choose(items => items.find(item => item.label === 'Query Console'));
   await h.run('rocketbrain.database.generate', 'connections');
-  assert.deepEqual(h.calls[3], ['rocketbrain.connections.openDedicatedConsole', profileId]);
+  assert.deepEqual(h.calls[2], ['rocketbrain.connections.openDedicatedConsole', profileId]);
   assert.deepEqual(h.errors, []);
   app.dispose();
 });
 
-test('Generate offers connection setup without a selected source and scoped entity templates from an exact table', async () => {
+test('Generate offers connection setup without a selected source', async () => {
   const h = harness();
   const app = startActions(h, {
     dbConnections: { captureSource: () => undefined },
@@ -154,45 +156,40 @@ test('Generate offers connection setup without a selected source and scoped enti
   });
   await h.run('rocketbrain.database.generate', 'connections');
   assert.deepEqual(h.calls[0], ['rocketbrain.jdbc.addDriver']);
-
-  h.choose(items => items.find(item => item.label === 'Trigger SQL Draft'));
-  await h.run('rocketbrain.database.generate', 'editor');
-  const trigger = h.calls[1];
-  assert.match(trigger.document.text, /^CREATE TRIGGER `retained``schema`\.`new_trigger`\nBEFORE INSERT ON `retained``schema`\.`employee``log`/);
-  assert.equal(trigger.document.text.slice(trigger.options.selection.start, trigger.options.selection.end), 'new_trigger');
-  h.choose(items => items.find(item => item.label === 'Foreign Key SQL Draft'));
-  await h.run('rocketbrain.database.generate', 'editor');
-  assert.match(h.calls[2].document.text, /^ALTER TABLE `retained``schema`\.`employee``log`\n  ADD CONSTRAINT `new_foreign_key`/);
   assert.deepEqual(h.errors, []);
   app.dispose();
 });
 
-test('DataGrip Code Generate matches Alt+Insert in SQL editors and explains non-SQL context', async () => {
+// Generate in a SQL editor, as DataGrip 2026.3 shows it (docs/desktop-04740-sql-generate.md).
+test('Code Generate and Alt+Insert in a SQL editor list what the dialect can create and write the chosen one at the caret', async () => {
   const h = harness();
-  const app = startActions(h, { database: {
-    captureSqlConsoleOrigin: () => ({ schema: defaultCatalog.database, profileId, revealCatalog() {}, assertCurrent() {} })
-  } });
-  h.choose((items, options) => {
-    assert.equal(options.title, 'Generate');
-    return items.find(item => item.label === 'Procedure SQL Draft');
-  });
+  const app = startActions(h, { dialectOf: () => 'sqlite' });
+  const lists = [];
+  h.popup(request => { lists.push(request); return 0; });
+  h.text.value = 'select 1;\n\n';
+  h.text.offset = 10;
   await h.run('rocketbrain.database.generateFromCodeMenu');
-  assert.match(h.calls[0].document.text, /^CREATE PROCEDURE `default_schema`\./u);
+  assert.equal(lists[0].title, 'Generate');
+  assert.equal(lists[0].plain, true);
+  assert.deepEqual(lists[0].rows.map(row => row.label), ['Table', 'Index', 'Trigger', 'View', 'Virtual Table']);
+  assert.deepEqual(h.calls[0], { snippet: 'create table ${1:table_name}\n(\n    ${2:column_name} ${3:integer}\n);', at: h.editor.selection.active });
+  // Inside a statement there is nothing to write.
+  h.text.offset = 3;
+  await h.run('rocketbrain.database.generate', 'editor');
+  assert.deepEqual(lists[1].rows, [{ label: 'Nothing here', off: true }]);
+  assert.equal(h.calls.length, 1);
+  assert.deepEqual(h.errors, []);
   app.dispose();
 
-  const withoutSource = harness();
-  const next = startActions(withoutSource);
-  const choices = [];
-  withoutSource.choose(items => { choices.push(items.map(item => item.label)); return undefined; });
-  await withoutSource.run('rocketbrain.database.generate', 'editor');
-  await withoutSource.run('rocketbrain.database.generateFromCodeMenu');
-  assert.ok(choices[0].length > 0);
-  assert.deepEqual(choices[1], choices[0]);
-  assert.equal(withoutSource.calls.length, 0);
-  assert.deepEqual(withoutSource.errors, []);
-  withoutSource.editor.document.languageId = 'java';
-  await withoutSource.run('rocketbrain.database.generateFromCodeMenu');
-  assert.match(withoutSource.errors[0], /Open a SQL editor/u);
+  const other = harness();
+  const next = startActions(other, { dialectOf: () => 'MariaDB' });
+  other.popup(request => { lists.push(request); return undefined; });
+  await other.run('rocketbrain.database.generate', 'editor');
+  assert.deepEqual(lists[2].rows.map(row => row.label), ['Function', 'Procedure', 'Table', 'Trigger', 'View', 'Schema', 'User', 'Role', 'Event']);
+  assert.equal(other.calls.length, 0);
+  other.editor.document.languageId = 'java';
+  await other.run('rocketbrain.database.generateFromCodeMenu');
+  assert.match(other.errors[0], /Open a SQL editor/u);
   next.dispose();
 });
 
