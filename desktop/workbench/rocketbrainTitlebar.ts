@@ -10672,10 +10672,11 @@ class RocketbrainWorkbench {
 	}
 
 	// New goes to the Project tree or to the editor, whichever had the focus last; a menu that takes it in between changes nothing.
-	private lastPlace: 'project' | 'files' | 'editor' | undefined;
+	private lastPlace: 'project' | 'files' | 'editor' | 'databases' | undefined;
 	private recordLastPlace(target: EventTarget | null): void {
 		const element = target as HTMLElement | null, view = element?.closest?.('.pane-body') ? this.views.getFocusedView()?.id : undefined;
-		const place = element?.closest?.('.part.editor') ? 'editor' : view === 'rocketbrain.project' ? 'project' : view === 'rocketbrain.dbFiles' ? 'files' : undefined;
+		const place = element?.closest?.('.part.editor') ? 'editor' : view === 'rocketbrain.project' ? 'project' : view === 'rocketbrain.dbFiles' ? 'files'
+			: view === 'rocketbrain.databases' && this.currentMode() === 'database' ? 'databases' : undefined;
 		if (!place || place === this.lastPlace) return;
 		this.lastPlace = place;
 		this.lastPlaceContext.set(place);

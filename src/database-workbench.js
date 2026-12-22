@@ -2533,6 +2533,9 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       const place = treePlace(row);
       void vscode.commands.executeCommand('setContext', 'rocketbrain.databaseTreePlace', place ? placeValue(place).replace('rocketbrain.tree.', '') : '');
       void vscode.commands.executeCommand('setContext', 'rocketbrain.databaseTreeSeveral', view.visible && (view.selection?.length ?? 0) > 1);
+      // File > New after Database Explorer: a folder of data sources, a data source, or a row below one.
+      void vscode.commands.executeCommand('setContext', 'rocketbrain.databaseTreeRow', !row?.kind ? '' : row.kind === 'source-folder' && typeof row.folderPath === 'string' && row.folderPath ? 'folder'
+        : row.kind === 'profile' || /-profile$/u.test(row.kind) ? 'source' : row.kind === 'group' ? '' : 'other');
       databaseTreeSelectionEvents.fire();
     }
     // A refresh forgets the selected row until the view has asked for the rows again.
