@@ -88,15 +88,25 @@ test('Rename, Modify, New and Edit Data of a MariaDB console work on its own ser
   await assert.rejects(actions.modifyNamed({ uri: uri.toString(), table: 'crate' }));
   assert.ok(asked.every(([id]) => id !== 'error'), JSON.stringify(asked.filter(([id]) => id === 'error')));
 
-  // A console in a transaction changes nothing, and one of a read-only data source neither.
-  const session = api.managedConsoleSession(uri).sessionId;
+  // A console in a transaction changes nothing: an ALTER of another session would wait for it.
+  await vscode.window.showTextDocument(document);
+  await vscode.commands.executeCommand('rocketbrain.beginTransaction', uri);
+  await api.evaluateInConsole(document, 'select * from box');
+  assert.equal(api.managedConsoleSession(uri).inTransaction, true);
+  asked.length = 0;
+  answers.push(() => ({ name: 'crate' }));
+  await assert.rejects(actions.renameNamed({ uri: uri.toString(), table: 'box' }), /Commit or roll back the transaction of this console/u);
+  assert.ok((await names(own)).every(name => !name.startsWith('crate(')), 'the table keeps its name');
+  await vscode.commands.executeCommand('rocketbrain.rollback', uri);
+  assert.equal(api.managedConsoleSession(uri).inTransaction, false);
+  answers.length = 0;
+  // One of a read-only data source changes nothing either.
   await api.evaluateInConsole(document, 'select 1');
   // Evaluate names the types of the server.
   await own.withAdmin(admin => admin.query("CREATE TABLE rocketbrain_fixture.kinds (a INT, b BIGINT UNSIGNED, c DECIMAL(10,2), d DOUBLE, e VARCHAR(20), f VARBINARY(20), g CHAR(3), h TEXT, i BLOB, j DATETIME, k DATE, l ENUM('x','y'), m SET('x','y'), n TINYINT, o LONGTEXT)"));
   assert.deepEqual(quickEvaluation(await api.evaluateInConsole(document, 'select * from kinds')).columns.map(column => column.type),
     ['int', 'bigint', 'decimal', 'double', 'varchar', 'varbinary', 'char', 'text', 'blob', 'datetime', 'date', 'enum', 'set', 'tinyint', 'text']);
   assert.equal(api.managedConsoleSession(uri).connected, true);
-  assert.ok(session);
   const guarded = randomUUID(), other = vscode.Uri.file(await createManagedConsoleFiles({ scheme: 'file', fsPath: path.join(folder, 'global-storage') }).createConsole(guarded));
   await api.openProfileConsole(identifyConnection({ ...own.config, writeProtection: { connectionReadOnly: true } }, { ...own.config, password: undefined, id: guarded, name: 'guarded', writeProtection: { connectionReadOnly: true } }), { fileUri: other.toString() });
   await vscode.workspace.openTextDocument(other);
