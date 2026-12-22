@@ -50,7 +50,7 @@ function createTableEditor({ execute, newConsole, withProgress, say }) {
   async function openView(source, { schema, name }) {
     const before = name === undefined ? undefined : await once(source, ['view', schema, name], () => source.viewModel({ schema, name }));
     if (name !== undefined && !before) return { state: 'opening' };
-    return show({ source, schema, before, view: true }, String(++count), 'rocketbrain.desktop.viewEditor', { family: source.family, name: before?.name ?? 'view_name', definer: before?.definer ?? '', source: before?.source ?? 'select 1' });
+    return show({ source, schema, before, view: true }, String(++count), 'rocketbrain.desktop.viewEditor', { family: source.family, name: before?.name ?? 'view_name', definer: before?.definer ?? '', source: before?.source ?? 'select * from my_table' });
   }
   async function show(entry, id, command, request) {
     const { source } = entry;

@@ -202,7 +202,7 @@ test('a view has its name, its definer and its text', { skip: runtime.skip }, as
   await page.evaluate(() => { document.querySelector('.before').onclick = () => { window.pressed = true; }; }); await page.mouse.click(5, 5); assert.equal(await page.evaluate(() => window.pressed), true);
   await dialog.getByRole('button', { name: 'OK' }).click(); assert.deepEqual(await done, { state: 'applied' });
   // A new view counts as a change, as in DataGrip.
-  const fresh = editor.openView(source(mysql), { schema: 'shop' }); await dialog.waitFor(); await shows('create view view_name as\nselect 1;');
+  const fresh = editor.openView(source(mysql), { schema: 'shop' }); await dialog.waitFor(); await shows('create view view_name as\nselect * from my_table;');
   await page.keyboard.press('Escape');
   const question = page.locator('.rb-gitd-message'); await question.waitFor();
   await question.getByRole('button', { name: 'OK' }).click(); assert.deepEqual(await fresh, { state: 'cancelled' });
