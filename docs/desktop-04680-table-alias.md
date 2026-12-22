@@ -39,4 +39,12 @@ DataGrip 2026.3, 2026-12-22. second.sqlite에 붙은 console_17과 데이터 소
 
 ## 설치본 결과
 
-설치본 확인 전.
+0.468.0 설치본을 받아 설치하고 눌러 봤다(2026-12-22).
+
+- second.sqlite의 콘솔(console_7)에 `select crate.id, label from crate;`를 두고 캐럿을 FROM의 `crate`에 두었다. Edit ▸ Refactor ▸ Extract/Introduce의 첫 줄 Table alias...가 켜져 있었다. 누르니 `select c.id, label from crate c;`가 되고, 새 이름 `c`가 골라졌으며 그 뒤에 `//` 표시가 섰다.
+- 이어서 `tag`를 치니 두 자리가 함께 `tag`가 되었고 Enter로 끝났다. Ctrl+Z 한 번에 `select crate.id, label from crate;`로 돌아갔다.
+- 편집기 오른쪽 클릭 Refactor: Rename…, Introduce Variable…(꺼짐), Extract Routine..., Table alias..., Subquery as CTE(꺼짐), Inline…(꺼짐), Move File…, Copy File…, Safe Delete…(꺼짐). 여기서 Table alias...를 누르고 Escape를 누르니 `c`가 그대로 남았다.
+- 별칭 `c`와 열 `label`에서는 Extract/Introduce에 Table alias...가 없었다.
+- MariaDB 11.4 QA 콘솔(console_5)의 `select name from departments where departments.id > 1;`에서 `departments`에 두고 누르니 `select name from departments d where d.id > 1;`이 되었다(Escape로 끝냄). 두 콘솔의 글은 되돌렸다.
+- 차이: 원본의 오른쪽 클릭 Refactor에는 Rename… 다음에 Modify Table… Ctrl+F6이 있다. 0.469.0에서 넣는다.
+- 주 메뉴의 켜진 행은 Java 425개(꺼짐 102), Database 258개(꺼짐 60)다. 두 모드를 합친 켜진 행은 679개로, 원본 메뉴 행 841개의 80.7%다.
