@@ -96,7 +96,7 @@ async function explorer(t) {
   const saved = [{ id: 'lite', revision: 'r1', profile: { id: 'lite', name: 'shop.sqlite', file } }], adapter = { list: () => saved };
   const source = createSqliteProfileTree(vscode, { adapter }), tree = new SchemaTree({ desktop: true, mysql: false, sampleData: false }, vscode);
   tree.attachSqliteSource(source);
-  const editors = {}, opened = [], live = createLiveConsoles({ execute: vscode.commands.executeCommand, database: { openLiveTable: async (...values) => { opened.push(values[0]); return 'opened'; } }, sources: {}, sqliteTree: source, sqliteAdapter: adapter });
+  const editors = {}, opened = [], live = createLiveConsoles({ execute: vscode.commands.executeCommand, database: { openLiveTable: async (...values) => { opened.push(values[0]); return 'opened'; }, describeEditorFile: uri => editors[uri] }, sources: {}, sqliteTree: source, sqliteAdapter: adapter });
   let selected = [];
   const shown = [], scripts = { runOn: async target => { shown.push(target); return 'started'; } };
   const generated = [], actions = createTreeObjects(vscode, { generator: { show: async target => { generated.push(target); return 'shown'; } }, scripts: () => scripts, dbConnections: { liveConsoles: live }, objectSources: {}, database: { describeEditorFile: uri => editors[uri], databaseExplorerChildren: row => tree.getChildren(row), selectedDatabaseExplorerItem: () => selected[0], selectedDatabaseExplorerItems: () => selected, revealDatabaseTreeItem: async row => { shown.push(row); } } });
@@ -427,4 +427,17 @@ test('SQL Generator of MySQL, MariaDB and JDBC rows writes Generate DDL, Truncat
   assert.equal(await driven.generate({ mode: 'drop', cascade: true }), 'drop table item cascade;\n\n');
   await actions.sqlGenerator(publicSchema);
   assert.match(await generated.at(-1).generate({ mode: 'create' }), /^create table item\n/u, 'the objects of a schema are written without it');
+});
+
+test('a table, view or column named in an editor of a SQLite source opens the Modify window of that source', async t => {
+  const { actions, editors, ran } = await explorer(t);
+  editors['file:///lite.sql'] = { kind: 'console', profileId: 'lite' };
+  assert.deepEqual(await actions.modifyNamed({ uri: 'file:///lite.sql', schema: 'main', table: 'item', column: 'note' }), { state: 'cancelled' });
+  const [command, request] = ran.at(-1);
+  assert.equal(command, 'rocketbrain.desktop.tableEditor');
+  assert.deepEqual([request.title, request.place, request.chosen], ['Modify', 'main [shop.sqlite]', { kind: 'columns', id: request.model.columns[2].id }]);
+  await actions.modifyNamed({ uri: 'file:///lite.sql', table: 'labels', view: true });
+  assert.equal(ran.at(-1)[0], 'rocketbrain.desktop.viewEditor');
+  // A file of no data source goes on to the connected MySQL source, and there is none.
+  await assert.rejects(actions.modifyNamed({ uri: 'file:///other.sql', table: 'item' }), /Connect the data source/u);
 });

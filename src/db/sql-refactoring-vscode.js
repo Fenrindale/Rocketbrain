@@ -7,6 +7,7 @@ const { registerWorkspaceRoutineSignature } = require('./sql-routine-workspace-v
 const { prepareSubqueryAsCte } = require('./sql-subquery-cte');
 const { prepareInline } = require('./sql-inline');
 const { prepareTableAlias } = require('./sql-table-alias');
+const { catalogObjectAt } = require('./sql-catalog-object');
 const { ExtractHint, extractRoutineEdits, prepareExtractRoutine, routineSignature } = require('./sql-extract-routine');
 const { SQL_DIALECTS } = require('./sql-dialect-mappings');
 
@@ -17,6 +18,8 @@ const STATEMENT_AT_CARET = 'rocketbrain.sql.statementAtCaret';
 const INLINE_AT_CARET = 'rocketbrain.sql.inlineAtCaret';
 // Table alias... stands in Extract/Introduce only at a table of the data source that has no alias (docs/desktop-04680-table-alias.md).
 const TABLE_ALIAS_AT_CARET = 'rocketbrain.sql.tableAliasAtCaret';
+// The editor menu's Refactor shows Modify Table…, Modify View… or Modify Column… at those objects of the data source (docs/desktop-04690-editor-modify-rows.md).
+const MODIFY_AT_CARET = 'rocketbrain.sql.modifyAtCaret';
 // The Extract Routine window asks this while the name and the parameters change.
 const EXTRACT_ROUTINE_CHECK = 'rocketbrain.sql.extractRoutine.check';
 
@@ -30,6 +33,12 @@ function registerSqlRefactorings(vscode, { database, sqlAnalysis, dialectOf = ()
   // Inline… works on the caret alone, as in DataGrip; a selection is read at its active end.
   const inlineAt = (document, selection) => prepareInline(document.getText(), document.offsetAt(selection.active ?? selection.start));
   const aliasAt = (document, selection) => prepareTableAlias(document.getText(), document.offsetAt(selection.active ?? selection.start), { isTable: knownTables(document, selection) });
+  /** The table, view or column of the data source the caret names: read with the catalog of the file's data source. */
+  function objectAt(document, selection) {
+    let catalog;
+    try { catalog = sqlAnalysis.consoleCatalog?.(document); } catch { catalog = undefined; }
+    return catalogObjectAt(document.getText(), document.offsetAt(selection.active ?? selection.start), catalog) ?? undefined;
+  }
   /** Whether the data source of the file has a table of that name: in its catalog, or as the table the caret is on. */
   function knownTables(document, selection) {
     let catalog;
@@ -380,14 +389,14 @@ function registerSqlRefactorings(vscode, { database, sqlAnalysis, dialectOf = ()
   }
   // Subquery as CTE is on only with the caret or the selection in a parenthesized SELECT, and Inline… only at what can be
   // inlined, as in DataGrip. Both keys start off.
-  const shown = new Map([[SUBQUERY_AT_CARET, false], [INLINE_AT_CARET, false], [STATEMENT_AT_CARET, false], [TABLE_ALIAS_AT_CARET, false]]);
+  const shown = new Map([[SUBQUERY_AT_CARET, false], [INLINE_AT_CARET, false], [STATEMENT_AT_CARET, false], [TABLE_ALIAS_AT_CARET, false], [MODIFY_AT_CARET, '']]);
   const show = (name, on) => {
     if (shown.get(name) === on) return undefined;
     shown.set(name, on);
     return Promise.resolve(vscode.commands.executeCommand('setContext', name, on)).catch(() => {});
   };
   const showAt = (document, selection, usable) => {
-    let subquery = false, inline = false, statement = false, alias = false;
+    let subquery = false, inline = false, statement = false, alias = false, modifies = '';
     try { subquery = Boolean(usable && subqueryAt(document, selection)); }
     catch { /* A closed editor has nothing to extract. */ }
     try { inline = Boolean(usable && inlineAt(document, selection)); }
@@ -396,7 +405,10 @@ function registerSqlRefactorings(vscode, { database, sqlAnalysis, dialectOf = ()
     catch { /* A closed editor has no statement. */ }
     try { alias = Boolean(usable && aliasAt(document, selection)); }
     catch { /* A closed editor has no table. */ }
-    return Promise.all([show(SUBQUERY_AT_CARET, subquery), show(INLINE_AT_CARET, inline), show(STATEMENT_AT_CARET, statement), show(TABLE_ALIAS_AT_CARET, alias)]);
+    try { modifies = usable ? objectAt(document, selection)?.kind ?? '' : ''; }
+    catch { /* A closed editor names nothing. */ }
+    return Promise.all([show(SUBQUERY_AT_CARET, subquery), show(INLINE_AT_CARET, inline), show(STATEMENT_AT_CARET, statement), show(TABLE_ALIAS_AT_CARET, alias),
+      show(MODIFY_AT_CARET, modifies)]);
   };
   const showSubquery = () => {
     const editor = vscode.window.activeTextEditor, document = editor?.document;
@@ -412,6 +424,13 @@ function registerSqlRefactorings(vscode, { database, sqlAnalysis, dialectOf = ()
   // Ctrl+F6 on a table or column opens the Modify window of Database Explorer at it (docs/desktop-03600-editor-modify-table.md).
   const modify = catalog => vscode.commands.executeCommand('rocketbrain.db.tree.modifyNamed', { schema: catalog.database, table: catalog.table,
     ...catalog.kind === 'column' ? { column: catalog.column } : {} });
+  // The same window for what the catalog of the file's own data source names: also a SQLite file and a console of any data source.
+  function modifyAtCaret(source = frame()) {
+    const found = objectAt(source.document, source.selection);
+    if (!found) throw Error('Put the caret on a table, view or column of the data source.');
+    return vscode.commands.executeCommand('rocketbrain.db.tree.modifyNamed', { uri: String(source.document.uri), schema: found.schema, table: found.table,
+      ...found.kind === 'column' ? { column: found.column } : {}, ...found.kind === 'view' ? { view: true } : {} });
+  }
   // The desktop asks for the keys of the place a right-click put the caret before it opens the menu there; the
   // selection event of that move may come later.
   const caretKeys = async place => {
@@ -432,13 +451,14 @@ function registerSqlRefactorings(vscode, { database, sqlAnalysis, dialectOf = ()
       const source = frame();
       let plan;
       try { plan = signature(source); }
-      catch (error) { const catalog = catalogAt(source); if (catalog) return modify(catalog); throw error; }
+      catch (error) { const catalog = catalogAt(source); if (catalog) return modify(catalog); if (objectAt(source.document, source.selection)) return modifyAtCaret(source); throw error; }
       return changeSignature(source, plan);
     }],
     ['rocketbrain.sql.introduceRoutineVariable', () => introduceCurrent('variable')],
     ['rocketbrain.sql.introduceRoutineParameter', () => introduceCurrent('parameter')],
     ['rocketbrain.sql.extractRoutine', () => extractRoutine()],
     ['rocketbrain.sql.introduceTableAlias', () => introduceTableAlias()],
+    ['rocketbrain.sql.modifyAtCaret', () => modifyAtCaret()],
     [EXTRACT_ROUTINE_CHECK, (token, values) => routineChecks.get(token)?.(values)]
   ].map(([command, action]) => vscode.commands.registerCommand(command, async (...args) => {
     try { return await action(...args); }

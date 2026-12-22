@@ -206,3 +206,29 @@ test('Table alias... stands in the menus only at a table of the data source with
     assert.equal(resolved.contexts['rocketbrain.sql.tableAliasAtCaret'], true);
   } finally { resolved.dispose(); }
 });
+
+test('Modify Table…, Modify View… and Modify Column… stand in the editor menu at those objects of the data source, and open the Modify window there', async () => {
+  const consoleCatalog = { database: 'main', tables: [{ name: 'crate', columns: [{ name: 'id' }, { name: 'label' }] }], views: [{ name: 'ab_view', columns: [{ name: 'id' }] }] };
+  const kinds = [];
+  for (const [text, word] of [['select id, label from crate;\n', 'crate'], ['select id, label from crate;\n', 'label'], ['select * from ab_view;\n', 'ab_view'], ['select id, label from crate;\n', 'select']]) {
+    const host = desktopEditor(text, text.indexOf(word) + 1, { consoleCatalog });
+    try {
+      await new Promise(resolve => setImmediate(resolve));
+      kinds.push(host.contexts['rocketbrain.sql.modifyAtCaret'] ?? '');
+      if (word === 'select') await assert.rejects(host.commands['rocketbrain.sql.modifyAtCaret'](), /Put the caret on a table, view or column of the data source/u);
+      else await host.commands['rocketbrain.sql.modifyAtCaret']();
+      if (word !== 'select') assert.deepEqual(host.calls.at(-1), ['rocketbrain.db.tree.modifyNamed', { uri: 'file:///shelf.sql', schema: undefined, table: word === 'label' ? 'crate' : word,
+        ...word === 'label' ? { column: 'label' } : {}, ...word === 'ab_view' ? { view: true } : {} }]);
+    } finally { host.dispose(); }
+  }
+  assert.deepEqual(kinds, ['table', 'column', 'view', '']);
+});
+
+test('Ctrl+F6 at a table of a console opens its Modify window, also where the connected catalog does not reach', async () => {
+  const text = 'select id from crate;\n';
+  const host = desktopEditor(text, text.indexOf('crate') + 1, { consoleCatalog: { database: 'main', tables: [{ name: 'crate', columns: [{ name: 'id' }] }], views: [] } });
+  try {
+    await host.commands['rocketbrain.sql.changeRoutineSignature']();
+    assert.deepEqual(host.calls.at(-1), ['rocketbrain.db.tree.modifyNamed', { uri: 'file:///shelf.sql', schema: undefined, table: 'crate' }]);
+  } finally { host.dispose(); }
+});
