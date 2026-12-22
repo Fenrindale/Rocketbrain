@@ -32,72 +32,84 @@ const quoted = (name, dialect) => /^[A-Za-z_][A-Za-z0-9_$]*$/u.test(name) ? name
   : ['mysql', 'mariadb'].includes(dialect) ? `\`${String(name).replaceAll('`', '``')}\`` : `"${String(name).replaceAll('"', '""')}"`;
 
 /**
- * What the Expression field holds when Evaluate Expression… opens: the selected text (a query as it is, anything else after SELECT),
- * at a table or a column of the data source the first rows of it, at an expression the smallest one there after SELECT, and anywhere
- * else in a query the innermost query there. After the statement and in a comment there is nothing.
+ * What Evaluate Expression… takes at the caret or from the selection, with its place in the text: the selected text (a query as it is,
+ * anything else after SELECT), at a table or a column of the data source the first rows of it, at an expression the smallest one there
+ * after SELECT, and anywhere else in a query the innermost query there. After the statement and in a comment there is nothing.
  *
  * `objectAt(offset)` answers what the catalog has there: { kind: 'table' | 'view' | 'column', schema?, table, column? }. The schema
  * `current` of the console is not written before a table.
  */
-function evaluateExpressionAt(text, start, end = start, { dialect, objectAt, current } = {}) {
-  const chosen = text.slice(Math.min(start, end), Math.max(start, end)).trim().replace(/;\s*$/u, '').trim();
-  if (chosen) return /^(?:select|with|values)\b/iu.test(chosen) ? chosen : `SELECT ${chosen}`;
-  const caret = Math.min(start, end), same = (a, b) => String(a).toLowerCase() === String(b).toLowerCase();
+function evaluationAt(text, start, end = start, { dialect, objectAt, current } = {}) {
+  const from = Math.min(start, end), to = Math.max(start, end), chosen = text.slice(from, to).trim().replace(/;\s*$/u, '').trim();
+  if (chosen) return { expression: /^(?:select|with|values)\b/iu.test(chosen) ? chosen : `SELECT ${chosen}`, start: from, end: to };
+  const caret = from, same = (a, b) => String(a).toLowerCase() === String(b).toLowerCase();
   const rowsOf = object => {
     const table = `${object.schema && !(current && same(object.schema, current)) ? `${quoted(object.schema, dialect)}.` : ''}${quoted(object.table, dialect)}`;
     const limit = NO_LIMIT.has(String(dialect ?? '').toLowerCase()) ? '' : ' LIMIT 51';
     return `SELECT t.${object.kind === 'column' ? quoted(object.column, dialect) : '*'} FROM ${table} t${limit}`;
   };
+  const word = () => ({ start: caret - /[\p{L}\p{N}_$]*$/u.exec(text.slice(0, caret))[0].length, end: caret + /^[\p{L}\p{N}_$]*/u.exec(text.slice(caret))[0].length });
   const object = objectAt?.(caret);
-  if (object?.table) return rowsOf(object);
+  if (object?.table) return { expression: rowsOf(object), ...word() };
   let tree;
-  try { tree = parseSql(text, { dialect: dialect === 'mariadb' ? 'mysql' : dialect }); } catch { return ''; }
+  try { tree = parseSql(text, { dialect: dialect === 'mariadb' ? 'mysql' : dialect }); } catch { return undefined; }
   const statement = tree.statements.find(item => item.start <= caret && caret < item.end);
-  if (!statement || tree.comments?.some(item => item.start <= caret && caret < item.end)) return '';
-  const path = pathAt(statement.tree, caret), of = node => text.slice(node.start, node.end).trim();
+  if (!statement || tree.comments?.some(item => item.start <= caret && caret < item.end)) return undefined;
+  const path = pathAt(statement.tree, caret), of = (node, begin = node.start, before = '') => ({ expression: before + text.slice(begin, node.end).trim(), start: begin, end: node.end });
   for (let at = path.length - 1; at >= 0; at--) {
     const node = path[at];
     // At the alias a table was given, the table.
     if (node.kind === 'table' && node.alias && node.alias.start <= caret && caret < node.alias.end) {
       const named = objectAt?.(node.parts.at(-1).start);
-      if (named?.table) return rowsOf(named);
+      if (named?.table) return { expression: rowsOf(named), start: node.alias.start, end: node.alias.end };
     }
-    if (EXPRESSIONS.has(node.kind)) return `SELECT ${of(node)}`;
-    if (node.kind === 'paren') return `SELECT ${of(node.value)}`;
+    if (EXPRESSIONS.has(node.kind)) return of(node, node.start, 'SELECT ');
+    if (node.kind === 'paren') return of(node.value, node.value.start, 'SELECT ');
     if (node.kind === 'subquery') return of(node.query);
     if (path[at - 1]?.kind === 'set' && ['select', 'values', 'query'].includes(node.kind)) return of(node);
     // In a query with WITH, the part after WITH is a query of its own.
-    if (node.kind === 'query') return text.slice(caret < node.bodyStart ? node.start : node.bodyStart, node.end).trim();
+    if (node.kind === 'query') return of(node, caret < node.bodyStart ? node.start : node.bodyStart);
   }
   return of(statement);
 }
+/** What the Expression field holds when Evaluate Expression… opens. */
+const evaluateExpressionAt = (...values) => evaluationAt(...values)?.expression ?? '';
 
-// SQLite gives a computed column no type; the value then says it. Its numbers come as text in a column marked numeric.
+// SQLite gives a computed column no type; the value then says it, with the names DataGrip 2026.3 showed: integer, float, text, and
+// numeric for nothing but null. Its numbers come as text in a column marked numeric.
 const typeOf = (field, value) => {
   const declared = String(field?.type ?? '').trim().toLowerCase();
   if (declared) return declared;
-  if (value === null || value === undefined) return 'null';
-  if (field?.numeric === true && typeof value === 'string') return /^-?\d+$/u.test(value) ? 'integer' : 'real';
-  if (typeof value === 'number') return Number.isInteger(value) ? 'integer' : 'real';
+  if (value === null || value === undefined) return 'numeric';
+  if (field?.numeric === true && typeof value === 'string') return /^-?\d+$/u.test(value) ? 'integer' : 'float';
+  if (typeof value === 'number') return Number.isInteger(value) ? 'integer' : 'float';
   if (typeof value === 'bigint') return 'integer';
   if (typeof value === 'boolean') return 'boolean';
   return 'text';
 };
 const shown = value => value === null || value === undefined ? 'null' : typeof value === 'object' ? JSON.stringify(value) : String(value);
+const columnsOf = ({ columns = [], fields = [], rows = [] }) => (fields.length ? fields.map(field => String(field.name)) : columns.map(String))
+  .map((name, index) => ({ name, type: typeOf(fields[index], rows.find(row => row[index] !== null && row[index] !== undefined)?.[index]) }));
 
 /**
- * The Result tree of an answer { columns, fields, rows }: one value is `result = {type} value`; anything else is `result (n rows)` with
- * its columns and a node for each row, as DataGrip showed for two rows of two columns.
+ * The Result tree of an answer { columns, fields, rows, truncated }: one value is `result = {type} value`; anything else is
+ * `result (n rows)` with its columns and a node for each row. `more`: the data source has more rows than were read, as (50+ rows).
  */
-function evaluationTree({ columns = [], fields = [], rows = [] } = {}) {
-  const names = fields.length ? fields.map(field => String(field.name)) : columns.map(String);
-  if (rows.length === 1 && names.length === 1) return [{ name: 'result', type: typeOf(fields[0], rows[0][0]), value: shown(rows[0][0]) }];
-  const sample = index => rows.find(row => row[index] !== null && row[index] !== undefined)?.[index];
-  return [{ name: 'result', note: `(${rows.length} ${rows.length === 1 ? 'row' : 'rows'})`, icon: 'table', open: true, children: [
-    { name: 'columns', note: `{${names.join(', ')}}`, children: names.map((name, index) => ({ name, note: `{${typeOf(fields[index], sample(index))}}`, icon: 'column' })) },
+function evaluationTree(answer = {}) {
+  const { rows = [], truncated } = answer, columns = columnsOf(answer);
+  if (rows.length === 1 && columns.length === 1) return [{ name: 'result', type: columns[0].type, value: shown(rows[0][0]) }];
+  return [{ name: 'result', note: `(${rows.length}${truncated ? '+' : ''} ${rows.length === 1 && !truncated ? 'row' : 'rows'})`, ...truncated && { more: true }, icon: 'table', open: true, children: [
+    { name: 'columns', note: `{${columns.map(column => column.name).join(', ')}}`, children: columns.map(({ name, type }) => ({ name, note: `{${type}}`, icon: 'column' })) },
     ...rows.map((row, at) => ({ name: String(at + 1), note: `{${row.map(shown).join(', ')}}`,
-      children: names.map((name, index) => ({ name, type: typeOf(fields[index], row[index]), value: shown(row[index]) })) }))
+      children: columns.map(({ name, type }, index) => ({ name, type, value: shown(row[index]) })) }))
   ] }];
 }
 
-module.exports = { evaluateExpressionAt, evaluationTree };
+/** What the popup of Quick Evaluate Expression shows of an answer: one value with its type, or the columns and rows. */
+function quickEvaluation(answer = {}) {
+  const { rows = [], truncated } = answer, columns = columnsOf(answer);
+  if (rows.length === 1 && columns.length === 1) return { value: { type: columns[0].type, text: shown(rows[0][0]) } };
+  return { columns, rows: rows.map(row => row.map(shown)), ...truncated && { more: true } };
+}
+
+module.exports = { evaluateExpressionAt, evaluationAt, evaluationTree, quickEvaluation };

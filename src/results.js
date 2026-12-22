@@ -2022,10 +2022,11 @@ class ResultsView {
     this.databaseOutput.note({ id: `note:${crypto.randomUUID()}`, clientId: sqlClientId(uri, sessionId), clientLabel: clientName || outputClientLabel({ uri }, undefined, source), sessionId, source, clientUri: uri }, text, state);
     this.sendDatabaseOutput();
   }
-  /** Writes a statement to the Output of a console that opens no result tab. Answers what writes its outcome. */
+  /** Writes a statement to the Output of a console that opens no result tab, and shows that console there. Answers what writes its outcome. */
   logClient({ uri, sessionId, source, clientName, outputSchema }, sql) {
-    const id = `evaluate:${crypto.randomUUID()}`;
-    this.databaseOutput.begin({ id, clientId: sqlClientId(uri, sessionId), clientLabel: clientName || outputClientLabel({ uri }, undefined, source), sessionId, source, clientUri: uri, outputSchema, sql });
+    const id = `evaluate:${crypto.randomUUID()}`, clientId = this.activeClientId = sqlClientId(uri, sessionId);
+    this.outputClient = undefined;
+    this.databaseOutput.begin({ id, clientId, clientLabel: clientName || outputClientLabel({ uri }, undefined, source), sessionId, source, clientUri: uri, outputSchema, sql });
     this.sendDatabaseOutput();
     return (result, error) => {
       this.databaseOutput.finish(id, result, error && (error.message || String(error)), result?.state ?? error?.state);

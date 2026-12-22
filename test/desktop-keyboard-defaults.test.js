@@ -1267,4 +1267,7 @@ test('Alt+F8 in a query console opens Evaluate, and the debuggers keep it while 
   const rows = evaluateProfile(false).filter(row => row[0] === 'alt+f8');
   assert.deepEqual(rows.map(row => row[1]), ['rocketbrain.sql.evaluateExpression', 'rocketbrain.java.evaluateExpression', 'rocketbrain.oracle.evaluateScalar']);
   assert.match(rows[0][2], /editorLangId == sql && \(rocketbrain\.dbFiles\.managedConsoleActive \|\| rocketbrain\.profileConsole && !rocketbrain\.sqlToolbarDataSource\) && debugState != stopped$/u);
+  const quick = evaluateProfile(false).filter(row => row[0] === 'ctrl+alt+f8');
+  assert.deepEqual(quick.map(row => row[1]), ['rocketbrain.sql.quickEvaluateExpression', 'rocketbrain.java.quickEvaluateExpression', 'rocketbrain.oracle.quickEvaluateScalar']);
+  assert.equal(quick[0][2], rows[0][2]);
 });

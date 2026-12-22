@@ -3,7 +3,7 @@
 // What Evaluate Expression… of a console starts with and how it shows an answer, as DataGrip 2026.3 did in console_17 [second.sqlite]
 // on 2026-12-22 (docs/desktop-04780-evaluate-expression.md).
 const test = require('node:test'), assert = require('node:assert/strict');
-const { evaluateExpressionAt, evaluationTree } = require('../src/db/sql-evaluate');
+const { evaluateExpressionAt, evaluationAt, evaluationTree, quickEvaluation } = require('../src/db/sql-evaluate');
 const { catalogObjectAt } = require('../src/db/sql-catalog-object');
 
 // What DataGrip 2026.3 put into the field in console_17 [second.sqlite], by the text and the caret: 86 carets, each read from the window.
@@ -72,6 +72,22 @@ test('my own choices for what was not seen: quoted names, another schema, MySQL 
   assert.equal(at('oracle', { kind: 'table', table: 'T' }), 'SELECT t.* FROM T t');
 });
 
+test('the text that is evaluated is marked: what DataGrip shaded under its popup', () => {
+  const marked = (sql, start, end = start) => { const found = evaluationAt(sql, start, end, { dialect: 'sqlite', objectAt: offset => catalogObjectAt(sql, offset, catalog) }); return found && sql.slice(found.start, found.end); };
+  assert.deepEqual([marked('select 1 + 2;', 7), marked('select 1 + 2;', 9), marked("select upper('abc');", 10), marked('select 1 + 2;', 2)], ['1', '1 + 2', "upper('abc')", 'select 1 + 2']);
+  assert.equal(marked("select 1 as a, 'x' as b union all select 2, 'y';", 2), "select 1 as a, 'x' as b");
+  assert.equal(marked('\n', 0), undefined);
+  // Not seen, as these read a table: the name itself.
+  assert.deepEqual([marked('select label from crate;', 9), marked('select * from crate c;', 20)], ['label', 'c']);
+});
+
+test('the popup gets one value with its type, or the columns and rows', () => {
+  assert.deepEqual(quickEvaluation({ fields: [{ name: '1', type: '', numeric: true }], rows: [['1']] }), { value: { type: 'integer', text: '1' } });
+  assert.deepEqual(quickEvaluation({ fields: [{ name: 'a', type: '', numeric: true }, { name: 'b', type: '' }], rows: [['1', 'x'], ['2', null]] }),
+    { columns: [{ name: 'a', type: 'integer' }, { name: 'b', type: 'text' }], rows: [['1', 'x'], ['2', 'null']] });
+  assert.equal(quickEvaluation({ columns: ['n'], rows: [[1], [2]], truncated: true }).more, true);
+});
+
 test('the Result tree is one line for one value, and the rows with their columns otherwise', () => {
   assert.deepEqual(evaluationTree({ fields: [{ name: '1', type: '' }], rows: [[1]] }), [{ name: 'result', type: 'integer', value: '1' }]);
   assert.deepEqual(evaluationTree({ fields: [{ name: 'a', type: '' }, { name: 'b', type: '' }], rows: [[1, 'x'], [2, 'y']] }), [{ name: 'result', note: '(2 rows)', icon: 'table', open: true, children: [
@@ -81,7 +97,12 @@ test('the Result tree is one line for one value, and the rows with their columns
   const none = evaluationTree({ fields: [{ name: 'label', type: 'TEXT' }], rows: [] });
   assert.equal(none[0].note, '(0 rows)');
   assert.deepEqual(none[0].children, [{ name: 'columns', note: '{label}', children: [{ name: 'label', note: '{text}', icon: 'column' }] }]);
-  assert.equal(evaluationTree({ fields: [{ name: 'x', type: '' }], rows: [[null]] })[0].value, 'null');
+  // SELECT null, a row of three types and 120 rows, of which DataGrip read 50.
+  assert.deepEqual(evaluationTree({ fields: [{ name: 'x', type: '' }], rows: [[null]] }), [{ name: 'result', type: 'numeric', value: 'null' }]);
+  const mixed = { fields: [{ name: 'a', type: '', numeric: true }, { name: 'b', type: '', numeric: true }, { name: 'c', type: '', numeric: true }], rows: [['1', null, '1.5']] };
+  assert.deepEqual([evaluationTree(mixed)[0].note, evaluationTree(mixed)[0].children[0].children.map(item => item.note)], ['(1 row)', ['{integer}', '{numeric}', '{float}']]);
+  const many = evaluationTree({ fields: [{ name: 'column1', type: '', numeric: true }], rows: Array.from({ length: 50 }, (_, at) => [String(at + 1)]), truncated: true });
+  assert.deepEqual([many[0].note, many[0].more, many[0].children.length], ['(50+ rows)', true, 51]);
 });
 
 test('Evaluate Expression… opens the window with the expression at the caret and answers it in the session of the console', async () => {
@@ -99,7 +120,7 @@ test('Evaluate Expression… opens the window with the expression at the caret a
   const sqlAnalysis = { consoleCatalog: () => ({ tables: [{ name: 'crate', columns: [{ name: 'id' }, { name: 'label' }] }] }) };
   const registered = registerSqlEvaluate(vscode, { database, sqlAnalysis, dialectOf: () => 'sqlite' });
   await handlers.get('rocketbrain.sql.evaluateExpression')();
-  assert.deepEqual(calls, [['rocketbrain.desktop.sqlEvaluate', { expression: 'SELECT t.label FROM crate t LIMIT 51', evaluate: 'rocketbrain.sql.evaluateRun', uri: 'file:///c/console_7.sql' }]]);
+  assert.deepEqual(calls, [['rocketbrain.desktop.sqlEvaluate', { expression: 'SELECT t.label FROM crate t LIMIT 51', evaluate: 'rocketbrain.sql.evaluateRun', count: 'rocketbrain.sql.evaluateCount', uri: 'file:///c/console_7.sql' }]]);
   const answer = await handlers.get('rocketbrain.sql.evaluateRun')('file:///c/console_7.sql', "select 1 as a, 'x' as b union all select 2, 'y';");
   assert.deepEqual(asked, [[true, "select 1 as a, 'x' as b union all select 2, 'y'"]], 'the semicolon at the end is left out');
   const [root] = answer.items;
@@ -109,7 +130,25 @@ test('Evaluate Expression… opens the window with the expression at the caret a
   assert.equal(new Set([root, ...root.children, ...root.children.flatMap(item => item.children)].map(item => item.key)).size, 10, 'every row has a key of its own');
   assert.deepEqual(await handlers.get('rocketbrain.sql.evaluateRun')('file:///c/console_7.sql', 'select broken'), { error: 'no such column: broken' });
   assert.deepEqual(await handlers.get('rocketbrain.sql.evaluateRun')('file:///c/other.sql', 'select 1'), { error: 'The console of this window was closed.' });
+  // Quick Evaluate Expression runs at once, marks what it runs while the popup is open, and says nothing where there is nothing to run.
+  const editor = vscode.window.activeTextEditor, marks = [], place = offset => ({ start: { offset }, end: { offset } });
+  Object.assign(vscode, { ThemeColor: class {}, Range: class { constructor(start, end) { this.at = [start, end]; } } });
+  vscode.window.createTextEditorDecorationType = () => ({ dispose() { marks.push('gone'); } });
+  Object.assign(editor, { setDecorations: (_, ranges) => marks.push(ranges.map(range => range.at)) }); document.positionAt = offset => offset; document.version = 1;
+  calls.length = 0; asked.length = 0; editor.selection = place(2);
+  await handlers.get('rocketbrain.sql.quickEvaluateExpression')();
+  assert.deepEqual(asked, [[true, 'select id, label from crate']]);
+  assert.deepEqual(calls, [['rocketbrain.desktop.sqlQuickEvaluate', { uri: 'file:///c/console_7.sql', expression: 'select id, label from crate', count: 'rocketbrain.sql.evaluateCount',
+    answer: { columns: [{ name: 'a', type: 'integer' }, { name: 'b', type: 'text' }], rows: [['1', 'x'], ['2', 'y']] } }]]);
+  assert.deepEqual(marks, [[[0, 27]], []]);
+  editor.selection = place(text.length);
+  await handlers.get('rocketbrain.sql.quickEvaluateExpression')();
+  assert.deepEqual([calls.length, asked.length], [1, 1]);
+  database.countInConsole = async (doc, sql) => { asked.push(['count', sql]); return 120; };
+  assert.deepEqual(await handlers.get('rocketbrain.sql.evaluateCount')('file:///c/console_7.sql', 'values (1), (2);'), { count: 120 });
+  assert.deepEqual(asked.at(-1), ['count', 'values (1), (2)']);
   registered.dispose();
+  assert.equal(marks.at(-1), 'gone');
   assert.equal(handlers.size, 0);
 });
 
@@ -126,7 +165,8 @@ test('a query is evaluated in the session of its SQLite console and written to O
   shell.vscode.window.createStatusBarItem = () => ({ show() {}, hide() {}, dispose() {} });
   const logged = [], log = ResultsView.prototype.logClient;
   ResultsView.prototype.logClient = function (client, sql) {
-    const finish = log.call(this, client, sql), id = this.databaseOutput.snapshot().at(-1).id;
+    const finish = log.call(this, client, sql), entry = this.databaseOutput.snapshot().at(-1), id = entry.id;
+    assert.equal(this.activeClientId, entry.clientId, 'Output shows the console');
     return (...outcome) => { finish(...outcome); logged.push(this.databaseOutput.snapshot().find(entry => entry.id === id)); };
   };
   t.after(() => { ResultsView.prototype.logClient = log; });
@@ -145,10 +185,18 @@ test('a query is evaluated in the session of its SQLite console and written to O
   assert.deepEqual(evaluationTree(answer)[0].children[0].children.map(item => item.note), ['{integer}', '{text}']);
   assert.deepEqual(evaluationTree(await api.evaluateInConsole(document, 'SELECT 1')), [{ name: 'result', type: 'integer', value: '1' }]);
   assert.deepEqual(evaluationTree(await api.evaluateInConsole(document, "SELECT '12'")), [{ name: 'result', type: 'text', value: '12' }]);
-  assert.equal(evaluationTree(await api.evaluateInConsole(document, 'SELECT 1.5'))[0].type, 'real');
+  assert.equal(evaluationTree(await api.evaluateInConsole(document, 'SELECT 1.5'))[0].type, 'float');
   logged.splice(1);
   assert.deepEqual([logged[0].sql, logged[0].schema, logged[0].status, logged[0].clientUri], ["select 1 as a, 'x' as b union all select 2, 'y'", 'main', 'done', uri.toString()]);
   assert.match(logged[0].message, /^2 rows retrieved starting from 1 in /u);
+  const rows = await api.evaluateInConsole(document, `values ${Array.from({ length: 120 }, (_, at) => `(${at + 1})`).join(', ')}`);
+  assert.deepEqual([rows.rows.length, rows.truncated, evaluationTree(rows)[0].note], [50, true, '(50+ rows)']);
+  logged.length = 0;
+  assert.equal(await api.countInConsole(document, 'values (1), (2), (3)'), 3);
+  assert.equal(logged[0].sql, 'SELECT COUNT(*) FROM (values (1), (2), (3)) t');
+  assert.match(logged[0].message, /^completed in /u);
+  assert.equal(await api.countInConsole(document, "select 1 as a union all select 2 order by 1"), 2);
+  logged.splice(1);
   assert.deepEqual(api.editorSource(uri), { profileId: id, database: 'main' });
   assert.equal(api.editorSource(shell.vscode.Uri.file(path.join(folder, 'plain.sql'))), undefined);
   // A change of the objects made elsewhere makes the console read its catalog again.
@@ -159,6 +207,7 @@ test('a query is evaluated in the session of its SQLite console and written to O
   await assert.rejects(api.evaluateInConsole(document, 'select absent'), /no such column: absent/u);
   assert.deepEqual([logged[1].status, /no such column: absent/u.test(logged[1].message)], ['error', true]);
   await assert.rejects(api.evaluateInConsole(document, 'create table made (id integer)'), /Only a query can be evaluated/u);
+  await assert.rejects(api.countInConsole(document, 'delete from sqlite_master'), /Only a query can be evaluated/u);
   assert.equal(logged.length, 2, 'a refused statement never reaches the console');
   assert.deepEqual((await api.evaluateInConsole(document, "select count(*) from sqlite_master where name = 'made'")).rows, [['0']]);
 });
@@ -172,15 +221,15 @@ test('the Evaluate window shows the answer as DataGrip did: 500 by 350, the tree
   const script = buildSync({ stdin: { contents: `export { connectDatabaseDialogs } from './rocketbrainDatabaseDialogs';`, resolveDir: folder, loader: 'ts' }, bundle: true, write: false, format: 'iife', globalName: 'made' }).outputFiles[0].text;
   await tab.setContent(`<style>body{margin:0;font:13px "Segoe UI"}${fs.readFileSync(path.join(folder, 'rocketbrainWorkbench.css'), 'utf8')}</style><div class="monaco-workbench rb-workbench" style="position:relative;height:700px"><textarea id="editor"></textarea></div>`);
   await tab.addScriptTag({ content: script });
-  const many = [{ key: 'r', icon: 'table', name: 'result', note: '(2 rows)', open: true, children: [
+  const many = [{ key: 'r', icon: 'table', name: 'result', note: '(50+ rows)', more: true, open: true, children: [
     { key: 'c', icon: 'none', name: 'columns', note: '{a, b}', children: [{ key: 'ca', icon: 'column', name: 'a', note: '{integer}' }] },
     { key: '1', icon: 'none', name: '1', note: '{1, x}', children: [{ key: '1a', icon: 'none', name: 'a', value: '1', valueType: 'integer' }, { key: '1b', icon: 'none', name: 'b', value: 'user@12 x', valueType: 'text' }] }] }];
   await tab.evaluate(many => {
     const root = document.querySelector('.monaco-workbench'), commands = new Map();
     window.state = { asked: [], menus: [], answer: { items: [{ key: 'v', icon: 'none', name: 'result', value: '1', valueType: 'integer' }] }, many };
-    made.connectDatabaseDialogs({ dialogs: { root, closeDialog: undefined, focusBack: () => {} }, run: async (...call) => { state.asked.push(call); return state.answer; }, command: (id, run) => commands.set(id, run),
+    made.connectDatabaseDialogs({ dialogs: { root, closeDialog: undefined, focusBack: () => {} }, run: async (...call) => { state.asked.push(call); return call[0] === 'count' ? { count: 120 } : state.answer; }, command: (id, run) => commands.set(id, run),
       fail: error => { throw error; }, menu: (point, label, entries) => state.menus.push([label, entries.map(entry => entry.title)]) });
-    window.open = () => commands.get('rocketbrain.desktop.sqlEvaluate')({ expression: 'SELECT 1', evaluate: 'answer', uri: 'file:///console.sql' });
+    window.open = () => commands.get('rocketbrain.desktop.sqlEvaluate')({ expression: 'SELECT 1', evaluate: 'answer', count: 'count', uri: 'file:///console.sql' });
     open();
   }, many);
   const read = () => tab.evaluate(() => { const dialog = document.querySelector('.rb-dialog'), box = dialog.getBoundingClientRect();
@@ -195,7 +244,11 @@ test('the Evaluate window shows the answer as DataGrip did: 500 by 350, the tree
   await tab.evaluate(() => { state.answer = { items: state.many }; });
   await tab.fill('.rb-dialog textarea', 'select two rows'); await tab.click('.rb-dialog-primary');
   await tab.waitForFunction(() => document.querySelectorAll('.rb-dbg-row').length === 3);
-  assert.deepEqual((await read()).rows, ['result(2 rows)', 'columns{a, b}', '1{1, x}'], 'the result is open and what is in it closed');
+  assert.deepEqual((await read()).rows, ['result(50+ rows)', 'columns{a, b}', '1{1, x}'], 'the result is open and what is in it closed');
+  await tab.click('.rb-dbg-link');
+  await tab.waitForFunction(() => /120/u.test(document.querySelector('.rb-dbg-row').textContent));
+  assert.deepEqual((await read()).rows, ['result(120 rows)', 'columns{a, b}', '1{1, x}'], 'the link had the rows counted');
+  assert.deepEqual([await tab.evaluate(() => state.asked.at(-1)), await tab.evaluate(() => document.querySelectorAll('.rb-dbg-link').length)], [['count', 'file:///console.sql', 'select two rows'], 0]);
   // The page has no icon font, so the arrow has no size to click on.
   await tab.evaluate(() => document.querySelector('.rb-dbg-row:nth-child(3) .rb-dbg-twist').dispatchEvent(new MouseEvent('mousedown', { bubbles: true })));
   await tab.waitForFunction(() => document.querySelectorAll('.rb-dbg-row').length === 5);
@@ -204,8 +257,62 @@ test('the Evaluate window shows the answer as DataGrip did: 500 by 350, the tree
   await tab.click('.rb-dialog-primary');
   await tab.waitForSelector('.rb-dbgd-wrong');
   assert.deepEqual((await read()).rows, ['no such column: absent']);
+  assert.equal(await tab.evaluate(() => document.querySelector('.rb-dbg-row').getAttribute('aria-selected')), 'false', 'an error is not chosen');
   await tab.click('[aria-label="Recent Expressions"]');
   assert.deepEqual(await tab.evaluate(() => state.menus), [['Recent Expressions', ['select two rows', 'SELECT 1']]]);
   await tab.keyboard.press('Escape');
   assert.equal(await tab.evaluate(() => document.querySelectorAll('.rb-dialog').length), 0);
+});
+
+test('the popup of Quick Evaluate Expression shows what DataGrip did for each answer, and closes as it did', async t => {
+  const fs = require('node:fs'), path = require('node:path'), { buildSync } = require('esbuild'), { browserRuntime } = require('./helpers/browser-runtime');
+  const folder = path.join(__dirname, '..', 'desktop', 'workbench'), runtime = browserRuntime();
+  const browser = await runtime.chromium.launch({ executablePath: runtime.executablePath, headless: true });
+  t.after(() => browser.close());
+  const tab = await browser.newPage({ viewport: { width: 1000, height: 700 } });
+  const script = buildSync({ stdin: { contents: `export { showSqlQuickEvaluate } from './rocketbrainDebugDialogs';`, resolveDir: folder, loader: 'ts' }, bundle: true, write: false, format: 'iife', globalName: 'made' }).outputFiles[0].text;
+  await tab.setContent(`<style>body{margin:0;font:13px "Segoe UI"}${fs.readFileSync(path.join(folder, 'rocketbrainWorkbench.css'), 'utf8')}</style><div class="monaco-workbench rb-workbench" style="position:relative;height:700px"><textarea id="editor"></textarea></div>`);
+  await tab.addScriptTag({ content: script });
+  const show = (answer, anchor = { x: 100, top: 100, y: 120 }) => tab.evaluate(([answer, anchor]) => { window.shut = 0; document.getElementById('editor').focus();
+    window.popup = made.showSqlQuickEvaluate(document.querySelector('.monaco-workbench'), anchor, answer, { count: async () => 120, closed: () => { window.shut++; } });
+    const box = document.querySelector('.rb-qe'), at = box.getBoundingClientRect(); return { text: box.querySelector('table') ? box.innerText : box.textContent, at: [Math.round(at.left), Math.round(at.top)], rows: box.querySelectorAll('td').length, focus: document.activeElement.id }; }, [answer, anchor]);
+  const open = () => tab.evaluate(() => [document.querySelectorAll('.rb-qe').length, window.shut]);
+  const list = count => ({ columns: [{ name: 'column1', type: 'integer' }], rows: Array.from({ length: count }, (_, at) => [String(at + 1)]) });
+  assert.deepEqual(await show({ value: { type: 'integer', text: '1' } }), { text: '{integer}1', at: [100, 120], rows: 0, focus: 'editor' }, 'under the caret, which stays in the editor');
+  await tab.keyboard.press('ArrowRight');
+  assert.deepEqual(await open(), [0, 1], 'a key of the editor closes it');
+  assert.equal((await show({ value: { type: 'numeric', text: 'null' } })).text, '{numeric}null');
+  await tab.keyboard.press('Shift');
+  assert.deepEqual(await open(), [1, 0]);
+  await tab.keyboard.press('Escape');
+  assert.deepEqual(await open(), [0, 1]);
+  assert.equal((await show({ value: { type: 'text', text: 'l1\nl2' } })).text, '{text}l1\\nl2');
+  await tab.mouse.click(800, 600);
+  assert.deepEqual(await open(), [0, 1], 'a click elsewhere closes it');
+  const two = await show({ columns: [{ name: 'a', type: 'integer' }, { name: 'b', type: 'text' }], rows: [['1', 'x'], ['2', 'y']] });
+  assert.deepEqual([two.text.replace(/\s+/gu, ' '), two.rows], ['a: integer b: text 1 x 2 y', 4]);
+  await tab.evaluate(() => popup.close());
+  assert.deepEqual([(await show(list(10))).rows, await tab.evaluate(() => document.querySelectorAll('.rb-qe-total, .rb-qe-link').length)], [10, 0], 'ten rows need no more');
+  await tab.evaluate(() => popup.close());
+  const eleven = await show(list(11));
+  assert.deepEqual([eleven.rows, /^Rows: 11\s/u.test(eleven.text), /More…$/u.test(eleven.text)], [10, true, true]);
+  await tab.click('text=More…');
+  assert.deepEqual(await tab.evaluate(() => [document.querySelectorAll('.rb-qe td').length, document.querySelectorAll('.rb-qe-link').length]), [11, 0]);
+  await tab.evaluate(() => popup.close());
+  assert.match((await show({ ...list(50), more: true })).text, /^Rows: 50\+\s/u);
+  await tab.click('text=50+');
+  await tab.waitForFunction(() => /^Rows: 120\s/u.test(document.querySelector('.rb-qe').innerText));
+  assert.deepEqual(await open(), [1, 0], 'its links leave it open');
+  await tab.evaluate(() => popup.close());
+  const long = 'a rather long text that goes on and on and on so that the popup has to do something about its width, or not, who knows, it may cut it somewhere here';
+  assert.equal((await show({ value: { type: 'text', text: long } })).text, `{text}${long.slice(0, 117)}...… View`);
+  await tab.click('text=… View');
+  assert.deepEqual(await tab.evaluate(() => { const area = document.querySelector('.rb-qe-text'), box = area.getBoundingClientRect(); return [area.value, area.readOnly, box.width, box.height]; }), [long, true, 700, 496]);
+  await tab.keyboard.press('Escape');
+  assert.deepEqual(await open(), [1, 0], 'Escape closes the text first');
+  await tab.keyboard.press('Escape');
+  assert.deepEqual(await open(), [0, 1]);
+  const wrong = await show({ error: '[SQLITE_ERROR] SQL error or missing database (no such function: absent_fn)' }, { x: 950, top: 660, y: 680 });
+  assert.match(wrong.text, /no such function: absent_fn/u);
+  assert.ok(wrong.at[0] < 950 && wrong.at[1] < 660, 'above the line and inside the window where there is no room below');
 });

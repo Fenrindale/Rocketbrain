@@ -580,6 +580,7 @@ const newBindings = [
   ['ctrl+alt+shift+f8', 'rocketbrain.oracle.toggleTemporaryBreakpoint', oracleBreakpointEditor],
   // Evaluate Expression… of a query console, while no program stops in the debugger (docs/desktop-04780-evaluate-expression.md).
   ['alt+f8', 'rocketbrain.sql.evaluateExpression', sqlEditor + ' && (rocketbrain.dbFiles.managedConsoleActive || rocketbrain.profileConsole && !rocketbrain.sqlToolbarDataSource) && debugState != stopped'],
+  ['ctrl+alt+f8', 'rocketbrain.sql.quickEvaluateExpression', sqlEditor + ' && (rocketbrain.dbFiles.managedConsoleActive || rocketbrain.profileConsole && !rocketbrain.sqlToolbarDataSource) && debugState != stopped'],
   ['alt+f8', 'rocketbrain.java.evaluateExpression', stopped + ' && rocketbrain.workspaceMode == intellij && isWorkspaceTrusted'],
   ['alt+f10', 'workbench.action.debug.callStackTop', stopped + ' && rocketbrain.workspaceMode == intellij && isWorkspaceTrusted && debugType == rocketbrain-java'],
   ['alt+f10', 'workbench.action.debug.callStackTop', stopped + ' && ' + oracleDebug],

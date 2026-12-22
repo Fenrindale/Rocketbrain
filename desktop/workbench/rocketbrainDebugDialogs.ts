@@ -84,8 +84,9 @@ export function showDebugEvaluate(host: DebugWindowHost & DebugExpressionHost, e
 }
 // Evaluate Expression… of a console (docs/desktop-04780-evaluate-expression.md): the same window as DataGrip 2026.3 shows it, whose Evaluate
 // runs what the field holds in the session of the console. `evaluate` answers the rows of Result, or throws what went wrong.
-export interface SqlEvaluation { key: string; icon: DebugNode['icon']; name: string; note?: string; value?: string; valueType?: string; open?: boolean; children?: SqlEvaluation[] }
-export function showSqlEvaluate(host: DebugExpressionHost, expression: string, evaluate: (text: string) => Promise<SqlEvaluation[]>): void {
+// `more`: only the first rows were read, and the note is a link that has them counted by `count`.
+export interface SqlEvaluation { key: string; icon: DebugNode['icon']; name: string; note?: string; more?: boolean; value?: string; valueType?: string; open?: boolean; children?: SqlEvaluation[] }
+export function showSqlEvaluate(host: DebugExpressionHost, expression: string, evaluate: (text: string) => Promise<SqlEvaluation[]>, count: (text: string) => Promise<number>): void {
 	void gitDialog<never>(host, { title: 'Evaluate', width: 500, height: 350, ok: 'Evaluate', cancel: 'Close', help: true }, (body, frame) => {
 		const document = host.root.ownerDocument, result = createDebugTree(document, { label: 'Result' }), empty = gitPart(document, 'div', 'rb-dbgd-empty', 'Nothing to show'), holder = gitPart(document, 'div', 'rb-dbgd-result'); let turn = 0;
 		const node = (item: SqlEvaluation): DebugNode => ({ key: item.key, icon: item.icon, name: item.name, ...item.note !== undefined && { note: item.note }, ...item.value !== undefined && { value: item.value, valueType: item.valueType ?? '' },
@@ -96,14 +97,64 @@ export function showSqlEvaluate(host: DebugExpressionHost, expression: string, e
 			let items: SqlEvaluation[];
 			try { items = await evaluate(text); } catch (error) { items = [{ key: 'error', icon: 'error', name: error instanceof Error ? error.message : String(error) }]; field.box.classList.add('rb-dbgd-wrong'); }
 			if (now !== turn) return;
-			const shown = items.map(node); result.clearState(); result.show(shown);
-			items.forEach((item, at) => { if (item.open) result.toggle(shown[at], true); }); if (shown[0]) result.choose(shown[0].key); holder.replaceChildren(result.node);
+			// Counting puts the number of all rows in the place of the link; what is open stays open.
+			const counted = (item: SqlEvaluation): DebugNode => { const made = node(item); if (item.more) made.link = () => {
+				made.link = undefined; void count(text).then(rows => ({ note: `(${rows} rows)` }), error => ({ note: error instanceof Error ? error.message : String(error) })).then(({ note }) => { if (now === turn) { made.note = note; result.show(shown); } });
+			}; return made; };
+			const shown = items.map(counted); result.clearState(); result.show(shown);
+			items.forEach((item, at) => { if (item.open) result.toggle(shown[at], true); }); if (shown[0] && shown[0].icon !== 'error') result.choose(shown[0].key); holder.replaceChildren(result.node);
 		};
 		const field = debugExpression(host, 'Expression', expression, { enter: () => void run() });
 		frame.dialog.classList.add('rb-dbg-free', 'rb-dbgd-evaluate'); holder.append(empty);
 		body.append(gitPart(document, 'div', 'rb-dbgd-label', 'Expression:'), field.box, gitPart(document, 'div', 'rb-dbgd-label', 'Result:'), holder); field.input.setSelectionRange(0, field.input.value.length);
 		return { focus: field.input, read: () => { void run(); return undefined; } };
 	});
+}
+// Quick Evaluate Expression of a console (docs/desktop-04800-quick-evaluate.md): the answer in a popup under the caret, as DataGrip 2026.3
+// shows it. One value stands behind its type and a long one is cut; ten rows are shown, and a link brings the others that were read. The
+// caret stays in the editor: a key or a click elsewhere closes the popup.
+export interface SqlQuickAnswer { error?: string; value?: { type: string; text: string }; columns?: { name: string; type: string }[]; rows?: string[][]; more?: boolean }
+const quickRows = 10, quickText = 120;
+export function showSqlQuickEvaluate(root: HTMLElement, anchor: { x: number; y: number; top: number }, answer: SqlQuickAnswer, actions: { count(): Promise<number>; closed(): void }): { close(): void } {
+	const document = root.ownerDocument, view = document.defaultView!, box = gitPart(document, 'div', `rb-qe${answer.error === undefined ? '' : ' rb-qe-error'}`); let text: HTMLElement | undefined, done = false;
+	box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', 'Quick Evaluate Expression');
+	const link = (name: string, run: () => void) => { const made = gitPart(document, 'button', 'rb-qe-link', name); made.type = 'button'; made.tabIndex = -1; made.addEventListener('mousedown', event => event.preventDefault()); made.addEventListener('click', run); return made; };
+	const inside = (target: EventTarget | null) => box.contains(target as Node) || text?.contains(target as Node) === true;
+	const close = () => { if (done) return; done = true; for (const [name, run] of heard) document.removeEventListener(name, run, true); text?.remove(); box.remove(); actions.closed(); };
+	const heard: [string, (event: Event) => void][] = [
+		['keydown', event => {
+			const { key } = event as KeyboardEvent; if (['Shift', 'Control', 'Alt', 'Meta'].includes(key)) return;
+			if (key === 'Escape') { event.preventDefault(); event.stopImmediatePropagation(); if (text) { text.remove(); text = undefined; } else close(); return; }
+			if (!inside(event.target)) close();
+		}],
+		['pointerdown', event => { if (!inside(event.target)) close(); }], ['wheel', event => { if (!inside(event.target)) close(); }],
+	];
+	// The whole text in a read-only field of its own.
+	const whole = (value: string) => {
+		text?.remove(); const area = gitPart(document, 'textarea', 'rb-qe-text'); area.readOnly = true; area.value = value; area.setAttribute('aria-label', 'Value'); text = area; root.append(area);
+		const at = box.getBoundingClientRect(); area.style.left = `${Math.max(4, Math.min(at.left, view.innerWidth - area.offsetWidth - 4))}px`; area.style.top = `${Math.max(4, Math.min(at.bottom, view.innerHeight - area.offsetHeight - 4))}px`; area.focus();
+	};
+	if (answer.error !== undefined) box.append(gitPart(document, 'span', 'codicon codicon-error'), gitPart(document, 'span', '', answer.error));
+	else if (answer.value) {
+		const value = answer.value.text, long = value.length > quickText, line = gitPart(document, 'div', 'rb-qe-value');
+		line.append(gitPart(document, 'span', 'rb-qe-type', `{${answer.value.type}}`), gitPart(document, 'span', '', (long ? `${value.slice(0, quickText - 3)}...` : value).replace(/\r?\n/gu, '\\n')));
+		if (long) line.append(link('… View', () => whole(value))); box.append(line);
+	} else {
+		const { columns = [], rows = [] } = answer, table = gitPart(document, 'table', 'rb-qe-table'), head = gitPart(document, 'tr', ''), line = (cells: readonly string[]) => { const row = gitPart(document, 'tr', ''); row.append(...cells.map(cell => gitPart(document, 'td', '', cell))); return row; };
+		head.append(...columns.map(({ name, type }) => gitPart(document, 'th', '', `${name}: ${type}`))); table.append(head, ...rows.slice(0, quickRows).map(line));
+		const scroll = gitPart(document, 'div', 'rb-qe-rows'); scroll.append(table);
+		if (rows.length > quickRows || answer.more) {
+			const total = gitPart(document, 'div', 'rb-qe-total', 'Rows: '), number = (count: number) => gitPart(document, 'b', '', String(count));
+			const some: HTMLElement = answer.more ? link(`${rows.length}+`, () => { void actions.count().then(count => { some.replaceWith(number(count)); }, error => { some.title = error instanceof Error ? error.message : String(error); }); }) : number(rows.length);
+			total.append(some); box.append(total);
+		}
+		box.append(scroll);
+		if (rows.length > quickRows) { const rest = link('More…', () => { box.style.width = `${box.offsetWidth}px`; box.style.height = `${box.offsetHeight}px`; rest.remove(); table.append(...rows.slice(quickRows).map(line)); }); box.append(rest); }
+	}
+	root.append(box);
+	const { offsetWidth: width, offsetHeight: height } = box; box.style.left = `${Math.max(4, Math.min(anchor.x, view.innerWidth - width - 4))}px`; box.style.top = `${anchor.y + height <= view.innerHeight - 4 ? anchor.y : Math.max(4, anchor.top - height)}px`;
+	for (const [name, run] of heard) document.addEventListener(name, run, true);
+	return { close };
 }
 
 export interface DebugExceptionState { any: boolean; caught: boolean; uncaught: boolean; types: { name: string; enabled: boolean }[]; filter: string }

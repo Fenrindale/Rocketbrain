@@ -272,13 +272,17 @@ export function connectDatabaseDialogs(workbench: DatabaseDialogsWorkbench): voi
 	// The last expressions are kept while Rocketbrain runs, for the list beside the field.
 	let expressions: string[] = [];
 	workbench.command('rocketbrain.desktop.sqlEvaluate', request => {
-		const { expression, evaluate, uri } = record(request);
+		const { expression, evaluate, count, uri } = record(request);
 		if (dialogs.closeDialog || !text(evaluate) || !text(uri)) return;
 		const history = (value?: string) => { if (value) expressions = [value, ...expressions.filter(item => item !== value)].slice(0, 20); return expressions; };
 		showSqlEvaluate({ ...host, history }, text(expression) ?? '', async value => {
 			const answer = record(await workbench.run(text(evaluate)!, text(uri), value));
 			if (text(answer.error)) throw Error(text(answer.error));
 			return Array.isArray(answer.items) ? answer.items as SqlEvaluation[] : [];
+		}, async value => {
+			const answer = record(text(count) ? await workbench.run(text(count)!, text(uri), value) : undefined);
+			if (typeof answer.count !== 'number') throw Error(text(answer.error) ?? 'The rows were not counted.');
+			return answer.count;
 		});
 	});
 	// Set Color > Custom: `source` is the data source to color, or `target` the row (a data source, a folder of them or a row below a

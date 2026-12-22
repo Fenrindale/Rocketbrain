@@ -1572,6 +1572,24 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     }
     return require('./db/sql-lexis').withParameters(sql, dialect, item => values.get(item.key));
   }
+  // Evaluate in the session of a console (docs/desktop-04780-evaluate-expression.md). `work` gets `read`, which runs a statement and writes
+  // it to Output with what `told` makes of its answer.
+  async function withEvaluation(document, sql, work) {
+    if (!isProfileConsole(document)) throw Error('Evaluate Expression… needs a console of a data source.');
+    if (desktop && isQueryFile(document) && !await connectConsole(document)) return undefined;
+    await readyLiveConsole(document);
+    const target = captureExplainTarget(document);
+    // Only a query is evaluated, so that what the field holds changes nothing in the database.
+    if (!require('./db/sql-lexis').readsRows(sql, profileSessions.get(target.sessionId)?.dialect ?? consoleDialect(document))) throw Error('Only a query can be evaluated.');
+    return withSession(target.sessionId, async (id, db) => {
+      if (profileSessions.get(id)?.db !== db || !sameExplainTarget(target, captureExplainTarget(document))) throw Error('The console connection changed. Evaluate the expression again.');
+      return work(async (statement, maxRows, told = answer => answer) => {
+        const finish = results.logClient({ uri: document.uri.toString(), sessionId: id, source: consoleLabel(id), clientName: consoleName(document), outputSchema: db.getSessionState(id)?.database }, statement);
+        try { const answer = await db.query(statement, { sessionId: id, maxRows }); finish(told(answer)); return answer; }
+        catch (error) { finish(undefined, error); throw error; }
+      }, db);
+    });
+  }
   /** Execute to File: the Export Data window for a statement. It runs when the window is confirmed, in the session of its console. */
   async function exportStatement(text, document) {
     const { id, epoch } = existingBinding(document), db = consoleDatabase(id), dialect = profileSessions.get(id)?.dialect ?? consoleDialect(document);
@@ -3094,20 +3112,15 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       const key='schema-program-analysis';state.running.add(key);updateStatus();
       try{const input=structuredClone({routines:request.routines,...(request.inputs!==undefined?{inputs:request.inputs}:{}),...(request.sessionVariables!==undefined?{sessionVariables:request.sessionVariables}:{})});const report=await db.analyzeSchemaPrograms(input);if(!databaseGuard(db,epoch)())throw new Error('The database changed during stored-program analysis. Inspect again.');return{...report,connectionEpoch:epoch};}finally{state.running.delete(key);updateStatus();}
     },
-    /** Evaluate Expression… of a console (docs/desktop-04780-evaluate-expression.md): the answer of a statement in the session of the console. */
-    async evaluateInConsole(document, sql) {
-      if (!isProfileConsole(document)) throw Error('Evaluate Expression… needs a console of a data source.');
-      if (desktop && isQueryFile(document) && !await connectConsole(document)) return undefined;
-      await readyLiveConsole(document);
-      const target = captureExplainTarget(document);
-      // Only a query is evaluated, so that what the field holds changes nothing in the database.
-      if (!require('./db/sql-lexis').readsRows(sql, profileSessions.get(target.sessionId)?.dialect ?? consoleDialect(document))) throw Error('Only a query can be evaluated.');
-      return withSession(target.sessionId, async (id, db) => {
-        if (profileSessions.get(id)?.db !== db || !sameExplainTarget(target, captureExplainTarget(document))) throw Error('The console connection changed. Evaluate the expression again.');
-        const finish = results.logClient({ uri: document.uri.toString(), sessionId: id, source: consoleLabel(id), clientName: consoleName(document), outputSchema: db.getSessionState(id)?.database }, sql);
-        try { const answer = await db.query(sql, { sessionId: id, maxRows: 500 }); finish(answer); return answer; }
-        catch (error) { finish(undefined, error); throw error; }
-      });
+    /** Evaluate Expression… of a console: the first 50 rows of a query. */
+    evaluateInConsole: (document, sql) => withEvaluation(document, sql, read => read(sql, 50)),
+    /** The number of all rows of that query, counted by the data source as Count Rows does. Output says "completed in 3 ms" for it. */
+    async countInConsole(document, sql) {
+      const answer = await withEvaluation(document, sql, (read, db) => read((db.countRowsSql ? db.countRowsSql(sql) : require('./db/count-rows-sql').countRowsSql(sql))
+        ?? `SELECT COUNT(*) FROM (${sql}) t`, 1, ({ durationMs, state }) => ({ durationMs, state })));
+      const count = Number(answer?.rows?.[0]?.[0] ?? NaN);
+      if (!Number.isSafeInteger(count) || count < 0) throw Error('The server did not return a row count.');
+      return count;
     },
     async explainQueryPlan(sql, { cancellation, beforeDispatch, format, sourceDocument, target } = {}) {
       if (target?.kind === 'profile') {

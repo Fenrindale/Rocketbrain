@@ -5,6 +5,8 @@ import { CommandsRegistry } from '../../platform/commands/common/commands.js';
 import type { ServicesAccessor } from '../../platform/instantiation/common/instantiation.js';
 import { createGitTree, gitButton, gitChoice, gitDialog, gitPart } from './rocketbrainGitDialogs.js';
 import type { GitDialogHost, GitTreeRow } from './rocketbrainGitDialogs.js';
+import { showSqlQuickEvaluate } from './rocketbrainDebugDialogs.js';
+import type { SqlQuickAnswer } from './rocketbrainDebugDialogs.js';
 
 // BEGIN ROCKETBRAIN REFACTORING
 // Refactorings as IntelliJ IDEA 2026.3 shows them (docs/desktop-03200-refactoring-windows.md): the new name is written in the editor
@@ -575,7 +577,7 @@ export interface RefactoringWorkbench {
 	run(command: string, ...args: unknown[]): Promise<unknown>; say(error: unknown): void;
 }
 export function connectRefactoring(workbench: RefactoringWorkbench) {
-	const drops: { dispose(): void }[] = []; let session: InplaceSession | undefined, numbered: { close(): void } | undefined;
+	const drops: { dispose(): void }[] = []; let session: InplaceSession | undefined, numbered: { close(): void } | undefined, quick: { close(): void } | undefined;
 	const on = (id: string, run: (accessor: ServicesAccessor, ...args: any[]) => unknown) => drops.push(CommandsRegistry.registerCommand(id, run));
 	const host: RefactorWindowHost = { root: workbench.root, get closeDialog() { return workbench.dialogs.closeDialog; }, set closeDialog(value) { workbench.dialogs.closeDialog = value; }, focusBack: previous => workbench.dialogs.focusBack?.(previous), run: (command, ...args) => workbench.run(command, ...args) };
 	on('rocketbrain.desktop.refactoring.window', (_, request?: RefactorWindowRequest) => { if (!validRefactorWindow(request)) throw new Error('Choose a refactoring.'); return showRefactorWindow(host, request); });
@@ -594,6 +596,17 @@ export function connectRefactoring(workbench: RefactoringWorkbench) {
 		const model = editor.getModel(), isShown = model !== null && model.uri.toString() === request?.uri && rows.some(row => row.edits); let before: ReturnType<typeof model.applyEdits> | void;
 		const look = (index?: number) => { if (before) model!.applyEdits(before as Parameters<typeof model.applyEdits>[0]); before = undefined; const edits = index === undefined ? undefined : rows[index].edits; if (edits?.length) before = model!.applyEdits(edits, true); };
 		const made = chooseNumbered(workbench.root, { x, top, y: top + (place?.height ?? 20) }, request?.title ?? 'Refactor This', rows, () => editor.focus(), request?.plain === true, { first: request?.now, ...isShown ? { look } : {} }); numbered = made; return made.answer;
+	});
+	// The answer of Quick Evaluate Expression at the caret of its console, until the popup closes.
+	on('rocketbrain.desktop.sqlQuickEvaluate', (accessor, request?: { uri?: string; expression?: string; answer?: SqlQuickAnswer; count?: string }) => {
+		const service = accessor.get(ICodeEditorService), editor = service.getFocusedCodeEditor() ?? service.getActiveCodeEditor(), node = editor?.getDomNode(), position = editor?.getPosition();
+		quick?.close(); if (!request?.answer || !editor || !node || !position || editor.getModel()?.uri.toString() !== request.uri) return undefined;
+		const place = editor.getScrolledVisiblePosition(position), box = node.getBoundingClientRect(), top = box.top + (place?.top ?? 40), { uri, expression, answer, count } = request;
+		return new Promise<void>(resolve => {
+			const made = quick = showSqlQuickEvaluate(workbench.root, { x: box.left + (place?.left ?? 60), top, y: top + (place?.height ?? 20) }, answer, {
+				count: async () => { const found = await workbench.run(String(count), uri, expression) as { count?: number; error?: string } | undefined; if (typeof found?.count !== 'number') throw new Error(found?.error ?? 'The rows were not counted.'); return found.count; },
+				closed: () => { if (quick === made) quick = undefined; resolve(); } });
+		});
 	});
 	// The key of the refactoring pressed once more while its name is written: its window, or its options when it has none. The key of
 	// another one takes the name first.
@@ -623,6 +636,6 @@ export function connectRefactoring(workbench: RefactoringWorkbench) {
 	drops.push({ dispose: () => page.removeEventListener('contextmenu', sqlMenu, true) });
 	// Why something isn't possible, at the caret.
 	on('rocketbrain.desktop.refactoring.hint', (accessor, request?: { message?: string }) => { const service = accessor.get(ICodeEditorService), editor = service.getFocusedCodeEditor() ?? service.getActiveCodeEditor(), position = editor?.getPosition(); if (!editor || !position || typeof request?.message !== 'string') return false; MessageController.get(editor)?.showMessage(request.message, position); return true; });
-	return { dispose() { session?.cancel(); numbered?.close(); for (const drop of drops.splice(0)) drop.dispose(); } };
+	return { dispose() { session?.cancel(); numbered?.close(); quick?.close(); for (const drop of drops.splice(0)) drop.dispose(); } };
 }
 // END ROCKETBRAIN REFACTORING

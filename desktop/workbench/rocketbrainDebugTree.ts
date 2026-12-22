@@ -10,6 +10,8 @@ export interface DebugNode {
 	key: string; icon: DebugIcon; name: string; detail?: string; note?: string; value?: string; type?: string; changed?: boolean; faded?: boolean; failed?: boolean;
 	// The type of a value of SQL, which its text does not carry: the value is then shown as it is.
 	valueType?: string;
+	// What a click on the note does, which is then a link.
+	link?(): void;
 	expression?: IExpression; owner?: IExpression; watch?: boolean; data?: unknown; children?(): Promise<DebugNode[]>;
 }
 export interface DebugTreeOptions {
@@ -60,7 +62,7 @@ export function createDebugTree(document: Document, options: DebugTreeOptions) {
 				if (item.failed) row.append(gitPart(document, 'span', 'rb-dbg-faded', item.value));
 				else { if (value.type) row.append(gitPart(document, 'span', 'rb-dbg-type', `{${value.type}} `)); if (text) row.append(gitPart(document, 'span', `rb-dbg-value rb-dbg-${value.kind}`, text.replaceAll('\n', '\\n'))); }
 			}
-			if (item.note) row.append(gitPart(document, 'span', item.icon === 'info' ? 'rb-dbg-note' : 'rb-dbg-faded', item.note));
+			if (item.note) row.append(gitPart(document, 'span', item.link ? 'rb-dbg-link' : item.icon === 'info' ? 'rb-dbg-note' : 'rb-dbg-faded', item.note));
 			row.title = item.value !== undefined ? `${item.name} = ${item.value.slice(0, 500)}` : '';
 			if (editing?.key === item.key) row.append(editing.box);
 			return row;
@@ -80,6 +82,7 @@ export function createDebugTree(document: Document, options: DebugTreeOptions) {
 	node.addEventListener('mousedown', event => {
 		const item = at(event.target); if ((event.target as HTMLElement).closest?.('.rb-dbg-edit')) return;
 		if (!item) { choose(undefined); return; }
+		if (event.button === 0 && item.link && (event.target as HTMLElement).classList.contains('rb-dbg-link')) { event.preventDefault(); choose(item); item.link(); return; }
 		if (event.button === 0 && (event.target as HTMLElement).classList.contains('rb-dbg-twist') && item.children) { event.preventDefault(); node.focus(); toggle(item); return; }
 		choose(item);
 	});

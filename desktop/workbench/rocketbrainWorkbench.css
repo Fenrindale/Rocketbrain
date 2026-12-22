@@ -9549,6 +9549,22 @@ body > iframe.rb-print-frame { position: fixed; left: 0; top: 0; width: 1px; hei
 .monaco-workbench.rb-workbench .rb-dbg-icon-info::before { content: '\ea74'; color: var(--vscode-charts-blue, #548af7); }
 .monaco-workbench.rb-workbench .rb-dbg-icon-error::before { content: '\ea87'; color: var(--vscode-errorForeground); }
 /* The answer of Evaluate Expression… of a console: the rows of a query and its columns. */
+.monaco-workbench.rb-workbench .rb-dbg-link { margin-left: 2px; color: var(--vscode-textLink-foreground); cursor: pointer; }
+.monaco-workbench.rb-workbench .rb-dbgd-evaluate .rb-dbg-faded { margin-left: 5px; color: var(--vscode-descriptionForeground); }
+.monaco-workbench.rb-workbench .rb-dbgd-evaluate .rb-dbg-icon-table ~ .rb-dbg-faded { margin-left: 2px; }
+.monaco-workbench.rb-workbench .rb-dbgd-evaluate .rb-dbg-icon-error ~ .rb-dbg-name { color: var(--vscode-errorForeground); }
+/* The popup of Quick Evaluate Expression at the caret. */
+.monaco-workbench.rb-workbench .rb-qe { position: fixed; z-index: 2600; box-sizing: border-box; display: flex; flex-direction: column; max-width: min(900px, calc(100vw - 8px)); max-height: calc(100vh - 8px); padding: 10px; border: 1px solid var(--vscode-editorHoverWidget-border, var(--rb-border)); color: var(--vscode-editorHoverWidget-foreground, inherit); background: var(--vscode-editorHoverWidget-background); font-size: 13px; line-height: 20px; }
+.monaco-workbench.rb-workbench .rb-qe-error { flex-direction: row; gap: 6px; background: color-mix(in srgb, var(--vscode-errorForeground) 28%, var(--vscode-editorHoverWidget-background)); }
+.monaco-workbench.rb-workbench .rb-qe-error > .codicon { flex: none; line-height: 20px; color: var(--vscode-errorForeground); }
+.monaco-workbench.rb-workbench .rb-qe-value { display: flex; gap: 5px; padding: 0 4px; white-space: pre; }
+.monaco-workbench.rb-workbench .rb-qe-type { color: var(--vscode-descriptionForeground); }
+.monaco-workbench.rb-workbench .rb-qe-link { align-self: flex-start; padding: 0; border: 0; background: none; color: var(--vscode-textLink-foreground); font: inherit; cursor: pointer; }
+.monaco-workbench.rb-workbench .rb-qe-total > .rb-qe-link { font-weight: 600; }
+.monaco-workbench.rb-workbench .rb-qe-rows { flex: 0 1 auto; min-height: 0; overflow: auto; }
+.monaco-workbench.rb-workbench .rb-qe-table { border-collapse: collapse; font-family: var(--vscode-editor-font-family, Consolas, monospace); }
+.monaco-workbench.rb-workbench .rb-qe-table :is(th, td) { padding: 1px 15px; border: 1px solid var(--vscode-editorHoverWidget-border, var(--rb-border)); text-align: left; white-space: pre; }
+.monaco-workbench.rb-workbench .rb-qe-text { position: fixed; z-index: 2601; box-sizing: border-box; width: 700px; height: 496px; max-width: calc(100vw - 8px); max-height: calc(100vh - 8px); padding: 4px 8px; border: 1px solid var(--vscode-editorHoverWidget-border, var(--rb-border)); outline: none; resize: none; color: var(--vscode-editor-foreground); background: var(--vscode-editor-background); font: var(--vscode-editor-font-size, 13px)/1.6 var(--vscode-editor-font-family, Consolas, monospace); }
 .monaco-workbench.rb-workbench .rb-dbg-icon-table::before { content: '\ebb7'; color: var(--vscode-charts-blue, #548af7); }
 .monaco-workbench.rb-workbench .rb-dbg-icon-column::before { content: '\eb5f'; color: var(--vscode-charts-blue, #548af7); }
 .monaco-workbench.rb-workbench .rb-dbg-icon:is(.rb-dbg-icon-thread, .rb-dbg-icon-dump)::before { content: '\eb99'; font-size: 14px; }
