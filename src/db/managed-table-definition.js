@@ -62,4 +62,14 @@ async function mysqlScript(what, query, load, { original = false, qualified, ren
   return texts.join('');
 }
 
-module.exports = { renderDefinition, mysqlScript };
+/** The tables, views, sequences, procedures, functions, triggers and events of a schema: [{ name, kind }]. */
+async function mysqlObjects(query, schema) {
+  const { rows: tables } = await query('SELECT TABLE_NAME,TABLE_TYPE FROM information_schema.TABLES WHERE BINARY TABLE_SCHEMA=BINARY ?', [schema]);
+  const { rows: routines } = await query("SELECT ROUTINE_NAME,ROUTINE_TYPE FROM information_schema.ROUTINES WHERE BINARY ROUTINE_SCHEMA=BINARY ? AND ROUTINE_TYPE IN ('PROCEDURE','FUNCTION')", [schema]);
+  const { rows: triggers } = await query('SELECT TRIGGER_NAME FROM information_schema.TRIGGERS WHERE BINARY TRIGGER_SCHEMA=BINARY ?', [schema]);
+  const { rows: events } = await query('SELECT EVENT_NAME FROM information_schema.EVENTS WHERE BINARY EVENT_SCHEMA=BINARY ?', [schema]);
+  return [...tables.map(([name, type]) => ({ name, kind: type === 'SEQUENCE' ? 'sequence' : /VIEW/u.test(type) ? 'view' : 'table' })), ...routines.map(([name, type]) => ({ name, kind: type.toLowerCase() })),
+    ...triggers.map(([name]) => ({ name, kind: 'trigger' })), ...events.map(([name]) => ({ name, kind: 'event' }))];
+}
+
+module.exports = { renderDefinition, mysqlObjects, mysqlScript };

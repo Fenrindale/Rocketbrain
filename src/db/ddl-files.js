@@ -213,6 +213,7 @@ function createReader(text, file, outline, state) {
     } catch { return []; }
   }
 
+  /** Reads one statement. The answer is false when the table it is about was not made yet. */
   return function statement(tokens) {
     if (is(tokens[0], 'USE') && named(tokens[1])) { state.schema = tokens[1].name; return; }
     if (is(tokens[0], 'SET') && is(tokens[1], 'SEARCH_PATH')) { const first = tokens.slice(2).find(token => named(token) && !is(token, 'TO')); if (first) state.schema = first.name; return; }
@@ -225,7 +226,7 @@ function createReader(text, file, outline, state) {
       let at = skipIf(tokens, 2);
       if (is(tokens[at], 'ONLY')) at++;
       const target = nameAt(tokens, at), table = target && find(target);
-      if (!table) return;
+      if (!table) return !target;
       for (const action of parts(tokens.slice(target.next))) {
         if (is(action[0], 'ADD')) {
           const rest = action.slice(skipIf(action, is(action[1], 'COLUMN') ? 2 : 1)), many = group(rest, 0);
@@ -254,14 +255,14 @@ function createReader(text, file, outline, state) {
       put(target, { kind: tokens.slice(0, at).some(token => is(token, 'MATERIALIZED')) ? 'materialized view' : 'view', columns });
     } else if (kind === 'INDEX') {
       const on = tokens.findIndex(token => is(token, 'ON')), owner = on > 0 && nameAt(tokens, is(tokens[on + 1], 'ONLY') ? on + 2 : on + 1), table = owner && find(owner, ['table', 'materialized view']);
-      if (!table) return;
+      if (!table) return !owner;
       let place = owner.next;
       while (place < tokens.length && tokens[place].mark !== '(') place++;
       (table.indexes ??= []).push({ name: target.name === tokens[on]?.name ? undefined : target.name, columns: indexed(group(tokens, place)?.inside ?? []), unique: tokens.slice(0, at).some(token => is(token, 'UNIQUE')) });
       if (table.kind === 'table') number(table);
     } else if (kind === 'TRIGGER') {
       const on = tokens.findIndex(token => is(token, 'ON')), owner = on > 0 && nameAt(tokens, on + 1), table = owner && find(owner, ['table', 'view']);
-      if (!table) return;
+      if (!table) return !owner;
       const words = tokens.slice(target.next, on), when = words.filter(token => is(token, 'BEFORE', 'AFTER', 'INSTEAD')).map(token => token.upper === 'INSTEAD' ? 'INSTEAD OF' : token.upper)[0];
       (table.triggers ??= []).push({ name: target.name, event: words.filter(token => is(token, 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE')).map(token => token.upper).join(' OR '), when, at: { file, offset: target.start } });
     }
@@ -276,11 +277,14 @@ function createReader(text, file, outline, state) {
 function readDdl(files, { dialect } = {}) {
   const outline = [], start = DEFAULT_SCHEMA[String(dialect ?? '').toLowerCase()] ?? 'default';
   const state = { dialect: String(dialect ?? '').toLowerCase(), schema: start };
+  // An index, a trigger or a change can stand in a file before the one with its table: it is read again after all files.
+  const waiting = [], attempt = (read, tokens) => { try { return read(tokens) !== false; } catch { return true; /* What cannot be read is passed over. */ } };
   for (const { file, text } of files) {
     state.schema = start;
     const read = createReader(text, file, outline, state);
-    for (const tokens of statementsOf(text, state.dialect)) { try { read(tokens); } catch { /* What cannot be read is passed over. */ } }
+    for (const tokens of statementsOf(text, state.dialect)) if (!attempt(read, tokens)) waiting.push([read, tokens, state.schema]);
   }
+  for (const [read, tokens, schema] of waiting) { state.schema = schema; attempt(read, tokens); }
   return { schemas: outline.filter(schema => schema.objects.length || schema.name !== start) };
 }
 

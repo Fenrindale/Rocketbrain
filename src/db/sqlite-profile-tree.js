@@ -289,4 +289,4 @@ function createSqliteProfileTree(vscode, { adapter, options, read = readOutline,
   return tree;
 }
 
-module.exports = { createSqliteProfileTree, readDefinition, readScript, readTable, readPreview, readColumn, PREVIEW_ROWS };
+module.exports = { createSqliteProfileTree, readOutline, readDefinition, readScript, readTable, readPreview, readColumn, PREVIEW_ROWS };

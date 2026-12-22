@@ -229,15 +229,38 @@ export function showCustomHue(host: GitDialogHost, request: CustomHueRequest): P
 }
 
 // The page of a DDL data source in Data Sources and Drivers, as DataGrip 2026.3 lays it out: the name, the tabs, the files with their
-// buttons, Auto sync, what is missing, and the dialect (docs/desktop-04820-ddl-data-source.md). New File Layout says how DDL would be
-// written into files, which is not done here yet, so its tab stays off. `act` hands a change to the session of the window.
-let chosenFile = '';
+// buttons, Auto sync, what is missing, and the dialect (docs/desktop-04820-ddl-data-source.md). New File Layout says how Dump to DDL Data
+// Source writes its files (docs/desktop-04840-dump-to-ddl.md). `act` hands a change to the session of the window.
+let chosenFile = '', chosenTab = { id: '', tab: 'Sources' };
+const layoutChoices: readonly [string, string][] = [['database', 'File per object by schema and database'], ['type', 'File per object by schema and type'], ['schema', 'File per object by schema'], ['order', 'File per object with order'], ['object', 'File per object']];
+function ddlLayoutPage(document: Document, source: DdlSourceState, act: (action: string, details?: Record<string, unknown>) => void, off: boolean): HTMLElement {
+	const page = gitPart(document, 'div', 'rb-dds-layout'), { layout } = source, change = (values: Record<string, unknown>) => act('ddlEdit', { values: { layout: values } });
+	const line = (label: string, ...parts: HTMLElement[]) => { const row = gitPart(document, 'div', 'rb-dds-row'); row.append(gitPart(document, 'span', '', label), ...parts); page.append(row); };
+	const pick = (label: string, value: string, choices: readonly (readonly [string, string])[], run?: (value: string) => void) => {
+		const field = gitPart(document, 'select', 'rb-dialog-input'); for (const [id, text] of choices) { const option = gitPart(document, 'option', '', text); option.value = id; field.append(option); }
+		field.value = value; field.disabled = off || !run; field.setAttribute('aria-label', label); field.addEventListener('change', () => run?.(field.value)); line(`${label}:`, field);
+	};
+	pick('Layout', layout.files, layoutChoices, files => change({ files }));
+	const path = gitInput(document, layout.root, 'Root path'), open = gitPart(document, 'button', 'rb-dds-tool codicon codicon-folder'); path.disabled = open.disabled = off; path.placeholder = source.files[0] ?? '';
+	path.addEventListener('change', () => change({ root: path.value.trim() })); open.type = 'button'; open.title = 'Browse'; open.setAttribute('aria-label', 'Browse'); open.addEventListener('click', () => act('ddlRoot')); line('Root path:', path, open);
+	pick('Code style', '', [['', 'Default']]);
+	pick('Qualify objects with schema names', layout.qualify, [['auto', 'Auto'], ['never', 'Never'], ['always', 'Always']], qualify => change({ qualify }));
+	// Only SQLite is written with its constraints in another place, as in SQL Generator.
+	pick('Place constraints', source.dialect === 'SQLite' ? layout.place : 'column', [['column', 'Inside column'], ['table', 'Inside table'], ['after', 'After table']], source.dialect === 'SQLite' ? place => change({ place }) : undefined);
+	for (const [label, on] of [...source.dialect ? [['Use surrogate (auto-generated) names', false]] as const : [], ['Regenerate database-provided code', false], ['Reformat generated code', true]] as const) { const { row, input } = gitChoice(document, 'checkbox', label, on); input.disabled = true; page.append(row); }
+	const schemas = gitPart(document, 'div', 'rb-dds-schemas', 'Nothing to show'); schemas.setAttribute('aria-disabled', 'true'); page.append(gitPart(document, 'div', 'rb-dds-caption', 'Default schemas/databases:'), schemas);
+	return page;
+}
 export function ddlSourcePage(document: Document, source: DdlSourceState, act: (action: string, details?: Record<string, unknown>) => void, off: boolean): HTMLElement {
 	const page = gitPart(document, 'div', 'rb-dds'), edit = (values: Record<string, unknown>) => act('ddlEdit', { values });
 	const button = (label: string, icon: string, run: () => void, isOff = false) => { const made = gitPart(document, 'button', `rb-dds-tool codicon codicon-${icon}`); made.type = 'button'; made.disabled = off || isOff; made.title = label; made.setAttribute('aria-label', label); made.addEventListener('click', run); return made; };
 	const name = gitInput(document, source.name, 'Name'); name.disabled = off; name.addEventListener('change', () => edit({ name: name.value }));
 	const tabs = gitPart(document, 'nav', 'rb-datasources-settings-tabs'); tabs.setAttribute('role', 'tablist');
-	for (const label of ['Sources', 'New File Layout']) { const tab = gitPart(document, 'button', `rb-clone-button${label === 'Sources' ? ' rb-datasources-selected' : ''}`, label); tab.type = 'button'; tab.disabled = label !== 'Sources'; tab.setAttribute('role', 'tab'); tabs.append(tab); }
+	if (chosenTab.id !== source.id) chosenTab = { id: source.id, tab: 'Sources' };
+	for (const label of ['Sources', 'New File Layout']) {
+		const isChosen = label === chosenTab.tab, tab = gitPart(document, 'button', `rb-clone-button${isChosen ? ' rb-datasources-selected' : ''}`, label); tab.type = 'button'; tab.setAttribute('role', 'tab'); tab.setAttribute('aria-selected', String(isChosen));
+		tab.addEventListener('click', () => { chosenTab = { id: source.id, tab: label }; page.replaceWith(ddlSourcePage(document, source, act, off)); }); tabs.append(tab);
+	}
 	const at = source.files.indexOf(chosenFile), tools = gitPart(document, 'div', 'rb-dds-tools'), holder = gitPart(document, 'div', 'rb-dds-files');
 	const move = (by: number) => { const files = [...source.files], [file] = files.splice(at, 1); files.splice(at + by, 0, file); edit({ files }); };
 	// DataGrip's chooser takes files and directories at once; the one of Windows takes either, so the list has a row for each.
@@ -271,7 +294,7 @@ export function ddlSourcePage(document: Document, source: DdlSourceState, act: (
 	const problem = gitPart(document, 'div', 'rb-dds-problem'); problem.hidden = !source.problem; problem.append(gitPart(document, 'span', 'codicon codicon-warning'), gitPart(document, 'b', '', 'Incomplete configuration'), gitPart(document, 'span', '', `: ${source.problem ?? ''}`));
 	const foot = gitPart(document, 'div', 'rb-dds-dialect'); foot.append(gitPart(document, 'span', '', 'Dialect:'), dialect);
 	const head = gitPart(document, 'div', 'rb-dds-name'); head.append(gitPart(document, 'span', '', 'Name:'), name);
-	page.append(head, tabs, tools, holder, sync.row, problem, foot);
+	page.append(head, tabs, ...chosenTab.tab === 'Sources' ? [tools, holder, sync.row] : [ddlLayoutPage(document, source, act, off)], problem, foot);
 	return page;
 }
 

@@ -2,7 +2,7 @@
 
 const { treePlace, upwards } = require('./tree-place');
 const { targetOf, targetsOf, tablesOf, dependentsFirst, namesOf, dropSql, truncateSql, renamer, template, statements } = require('./tree-objects');
-const { readScript, readTable } = require('./sqlite-profile-tree');
+const { readOutline, readScript, readTable } = require('./sqlite-profile-tree');
 const { createTableEditor, sqliteTableModel } = require('./table-editor-vscode');
 const { createDataTransfer } = require('./data-transfer-vscode');
 const { mysqlView, sqliteView } = require('./view-model');
@@ -74,7 +74,7 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
     assertCurrent();
     if (!profile) throw Error('Select a saved data source.');
     return { family: 'mysql', id: profile.id, name: profile.name, names: namesOf({ family: 'mysql', dialect: database.liveCatalogSnapshot()?.dialect, current: at.catalogDatabase }), assertCurrent,
-      script: (what, options) => objectSources.script(plain(what), options), tableModel: what => objectSources.tableModel(what),
+      script: (what, options) => objectSources.script(plain(what), options), objects: schema => objectSources.schemaObjects(schema), tableModel: what => objectSources.tableModel(what),
       viewModel: async what => { const { sql, dialect } = await objectSources.viewSource(what); return mysqlView(sql, { dialect }); }, run: (sql, options) => database.runCatalogStatements({ statements: sql, assertSource: assertCurrent, ...options }),
       lend: (work, options) => database.lendCatalogService(work, { assertSource: assertCurrent, ...options }) };
   }
@@ -488,7 +488,36 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
       return source.script(folder ? await folderOf(row, source) : targetOf(row), options);
     };
   }
-  const actions = { ...passed, ...adds, sqlGenerator, findUsages: item => execute('rocketbrain.sql.findUsages', selected(item)), showUsages: item => execute('rocketbrain.sql.showUsages', selected(item)), newTable: item => editObject(item, { create: 'table' }), newView: item => editObject(item, { create: 'view' }), modify: item => editObject(item), modifyNamed, renameNamed, editDataNamed, newNamed, editorPreview: editors.preview, editorApply: editors.apply, transfer: transfer.answer, exportData, copyTable, importFiles, importIntoEditor, runScript, refresh, editData, goToDdl, copyReference, runRoutine, rename, drop, dropPrimaryKey, truncate,
+  /**
+   * What Dump to DDL Data Source writes for a row (docs/desktop-04840-dump-to-ddl.md): its data source and the tables, views, routines and the like in
+   * it: { id, name, dialect, left, objects: [{ schema, kind, name, write({ qualify, place }) }] }. `left` counts what the engine gives no text for.
+   */
+  async function dumpOf(item) {
+    const row = item ?? database.selectedDatabaseExplorerItem?.(), place = row && treePlace(row)?.place;
+    if (!row) throw Error('Select a data source in Database Explorer.');
+    const source = place ? sourceOf(row) : places.ofId(live()?.ofNode(row)?.id ?? [...upwards(row)].find(node => node.kind === 'profile')?.profileId), { family } = source;
+    const known = target => ['table', 'view', 'procedure', 'function'].includes(target.kind);
+    async function schemaRows(from, depth = 0) {
+      const rows = await children(from);
+      return (await Promise.all(rows.map(child => treePlace(child)?.place === 'schema' ? [child] : child.kind === 'source-folder' && depth < 2 && String(child.label?.label ?? child.label) === 'schemas' ? schemaRows(child, depth + 1) : []))).flat();
+    }
+    async function inside(schemaRow) {
+      const { name: schema } = targetOf(schemaRow);
+      if (family === 'mysql') return (await source.objects(schema)).map(object => ({ schema, ...object }));
+      if (family === 'sqlite') return ((await readOutline(source.item.route().file)).schemas.find(one => one.name === schema)?.objects ?? []).filter(object => !object.system && !/^sqlite_/iu.test(object.name))
+        .map(object => ({ schema, name: object.name, kind: object.kind === 'view' ? 'view' : 'table' }));
+      return (await Promise.all((await children(schemaRow)).map(child => targetsOf(child, children)))).flat().filter(known);
+    }
+    // A column, a key and the like stand for their table.
+    const own = target => target.table ? { schema: target.schema, kind: target.tableKind, name: target.table } : target;
+    const found = !place || place === 'schema' ? (await Promise.all((place ? [row] : await schemaRows(row)).map(inside))).flat() : (await targetsOf(row, children)).map(own).filter(known);
+    const objects = family === 'jdbc' ? found.filter(object => object.kind === 'table') : found;
+    if (!objects.length) throw Error('There is no table, view or routine to write.');
+    const write = object => ({ qualify = 'auto', place: where = 'column' } = {}) => family === 'sqlite' ? source.script(object, { generator: { mode: 'create', qualify, place: where, ifExists: false, cascade: false } })
+      : source.script(object, { ...qualify !== 'auto' && { qualified: qualify === 'always' } });
+    return { id: source.id, name: source.name, dialect: source.names.dialect ?? family, left: found.length - objects.length, objects: objects.map(object => ({ schema: object.schema, kind: object.kind, name: object.name, write: write(object) })) };
+  }
+  const actions = { ...passed, ...adds, sqlGenerator, dumpDdl: item => execute('rocketbrain.db.ddl.dump', ...(item ? [item] : [])), findUsages: item => execute('rocketbrain.sql.findUsages', selected(item)), showUsages: item => execute('rocketbrain.sql.showUsages', selected(item)), newTable: item => editObject(item, { create: 'table' }), newView: item => editObject(item, { create: 'view' }), modify: item => editObject(item), modifyNamed, renameNamed, editDataNamed, newNamed, editorPreview: editors.preview, editorApply: editors.apply, transfer: transfer.answer, exportData, copyTable, importFiles, importIntoEditor, runScript, refresh, editData, goToDdl, copyReference, runRoutine, rename, drop, dropPrimaryKey, truncate,
     selectAll: item => write('selectAll', item), selectFirst: item => write('selectFirst', item), insertRows: item => write('insertRows', item), updateRows: item => write('updateRows', item), deleteRows: item => write('deleteRows', item),
     viewDefinition: item => write('viewDefinition', item),
     copyDdl: async (item, items) => copy(await ddlOfAll(item, items)), copyOriginalDdl: async (item, items) => copy(await ddlOfAll(item, items, { original: true })),
@@ -498,7 +527,7 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
       try { return { text: statements(preview(String(name))) }; } catch (error) { return { error: error.message }; }
     } };
   // Not commands: the data sources, for the other windows that work on them, and the Export Data window of a grid.
-  return Object.defineProperties(actions, { places: { value: places }, exportGrid: { value: transfer.exportGrid } });
+  return Object.defineProperties(actions, { places: { value: places }, dumpOf: { value: dumpOf }, exportGrid: { value: transfer.exportGrid } });
 }
 
 function registerTreeObjects(context, vscode, dependencies) {

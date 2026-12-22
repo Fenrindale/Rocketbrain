@@ -12,7 +12,7 @@ const NOTES=new Set(['sql.script.sessionMode','sql.script.incomplete','sql.scrip
 
 function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChangeDatabase,output,joinCatalog,joinLogicalRelationships,objectDefinition,managedObjectDefinition,objectColumnOrigin,liveCatalogIdentity,completeRelations,confirmObjectReference,routineArgumentTypes,captureProfileSqlTypeCatalog,captureManagedSqlResolveCatalog,isManagedSql=()=>false,managedResolveMode=()=>undefined,desktop=false,
   openTableData,revealDatabaseObject,isProfileConsole=isVirtualProfileConsole,onDidChangeSqlFileProfile,profileCatalog,liveDialect,onDidChangeProfileSessions,
-  isProjectExcluded=()=>false,onProjectExclusionsChanged,inspectionOn=()=>false,onInspectionsChanged}={}) {
+  isProjectExcluded=()=>false,onProjectExclusionsChanged,knownTable=()=>false,onKnownTablesChanged,inspectionOn=()=>false,onInspectionsChanged}={}) {
   const collection=vscode.languages.createDiagnosticCollection('rocketbrain-sql');
   const events=new vscode.EventEmitter(),subscriptions=[collection,events];
   let metadata=catalogSnapshot?.()||null,epoch=0,request=0,disposed=false;
@@ -83,6 +83,8 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
     const found=[];
     for(const statement of statements)for(const issue of statement.model.diagnostics||[]){
       const start=statement.start+(issue.start??0),end=statement.start+(issue.end??issue.start??0);
+      // A table that a DDL data source has is not missing (installed 0.483.0).
+      if(issue.code==='sql.name.table'&&knownTable(document,document.getText().slice(start,end)))continue;
       const item=new vscode.Diagnostic(new vscode.Range(document.positionAt(start),document.positionAt(end)),issue.message,
         cached ? vscode.DiagnosticSeverity.Information : issue.severity==='error'?vscode.DiagnosticSeverity.Error:issue.severity==='warning'?vscode.DiagnosticSeverity.Warning:vscode.DiagnosticSeverity.Information);
       item.source=cached?'Rocketbrain SQL (cached metadata)':virtual?'Rocketbrain SQL (virtual DDL preview)':
@@ -1126,6 +1128,7 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
   subscriptions.push(vscode.workspace.onDidChangeTextDocument(event=>{if(event.document.languageId==='sql')analyzeDocument(event.document);}),vscode.workspace.onDidCloseTextDocument(document=>{cache.delete(document.uri.toString());navigationCache.delete(document.uri.toString());columnOrigins.delete(document.uri.toString());ddlPreviews.delete(document.uri.toString());preparedRenames.delete(document.uri.toString());forgetConsole(document.uri.toString());collection.delete(document.uri);}),vscode.workspace.onDidChangeConfiguration(event=>{if(event.affectsConfiguration('rocketbrain.sql.analysis')){scopeCache.clear();navigationCache.clear();columnOrigins.clear();reanalyze();}}));
   if(onProjectExclusionsChanged)subscriptions.push(onProjectExclusionsChanged(()=>reanalyze()));
   if(onInspectionsChanged)subscriptions.push(onInspectionsChanged(()=>reanalyze()));
+  if(onKnownTablesChanged)subscriptions.push(onKnownTablesChanged(()=>reanalyze()));
   if(onDidChangeDatabase)subscriptions.push(onDidChangeDatabase(value=>{
     for(const [uri,preview] of ddlPreviews)if(preview.type==='observed')ddlPreviews.delete(uri);
     invalidate();

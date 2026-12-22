@@ -660,7 +660,8 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
   if(closed)throw Error('Connection management is closed.');
   if(dialogSessions.size>=8)throw Error('Close an existing Data Sources and Drivers dialog first.');
   // Opened for nothing in particular, the window shows the data source of the chosen row, as DataGrip 2026.3 does.
-  if(!Object.values(options??{}).some(Boolean)){
+  // The toolbar hands over what its view knows; only these say what to open.
+  if(!['selectedId','engine','startAdd','startDuplicate','importFromClipboard','url','file','section','addDriver','ddl','ddlId','ddlFrom'].some(key=>options?.[key])){
    const chosen=database.selectedDatabaseExplorerItem?.(),ddlId=ddl?.of(chosen);
    let own=chosen;while(own&&own.kind!=='profile')own=own.parent;
    const selectedId=ddlId?undefined:own?.profileId??live.ofNode(chosen)?.id??otherSourceOf(chosen)?.profileId;
@@ -731,6 +732,7 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
   let notice;
   try{
    if(options?.ddl===true&&ddl)await session.dispatch({action:'ddlAdd'});
+   if(options?.ddlFrom&&ddl)await session.dispatch({action:'ddlFrom',request:options.ddlFrom});
    if(options?.ddlId&&ddl){await session.dispatch({action:'ddlSelect',id:options.ddlId});if(options.startDuplicate===true)await session.dispatch({action:'duplicate'});}
    // The rows of New: a source from a URL or a file, and the window on another of its sections.
    if(options?.url!==undefined||options?.file!==undefined){

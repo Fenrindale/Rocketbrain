@@ -72,6 +72,9 @@ test('objects know their file and place, later files see earlier ones, and what 
   assert.deepEqual(objects.map(object => [object.name, object.at.file, files.find(item => item.file === object.at.file).text.slice(object.at.offset, object.at.offset + object.name.length)]), [['a', 'one.sql', 'a'], ['v', 'two.sql', 'v']]);
   assert.deepEqual(objects[0].indexes, [{ name: 'by_id', columns: ['id'], unique: false }]);
   assert.deepEqual(read('', 'mysql'), []);
+  // A part in a file before the one of its table finds it all the same, in the schema that was chosen there.
+  const [late] = readDdl([{ file: '1.sql', text: 'use shop; create index ix on t (a); alter table t add column b int; create index nowhere on gone (a);' }, { file: '2.sql', text: 'use shop; create table t (a int);' }], { dialect: 'mysql' }).schemas;
+  assert.deepEqual([late.name, late.objects[0].columns.map(column => column.name), late.objects[0].indexes.map(index => index.name)], ['shop', ['a', 'b'], ['ix']]);
 });
 
 const memory = () => { const values = new Map(); return { get: key => values.get(key), update: async (key, value) => { values.set(key, structuredClone(value)); } }; };
@@ -133,11 +136,21 @@ test('a SQL file completes and finds the names of the DDL data source it belongs
   assert.deepEqual(await define('shop/v.sql', view, at(view, 'from cr')), [['shop/a.sql', 13]]);
   assert.deepEqual(await define('shop/v.sql', 'select c.label from crate c;', 12), [['shop/a.sql', at(shop, 'primary key, ')]]);
   assert.deepEqual(await define('shop/a.sql', shop, at(shop, 'references cr')), [['shop/a.sql', 13]]);
+  assert.deepEqual(await define('shop/v.sql', view, at(view, 'select c.la')), [['shop/a.sql', at(shop, 'primary key, ')]], 'a column in the query of a view');
   assert.deepEqual(await define('shop/a.sql', shop, at(shop, 'item (i')), [], 'a column where it is made names nothing else');
   assert.deepEqual(await define('else.sql', 'insert into shelf values (1, 2)', 14), [['store/b.sql', 13]]);
+  // What the other checks ask: is a table that the connected database lacks made by a DDL data source?
+  let told = 0; const listening = made.onDidChange(() => told++), other = sqlFile(path.join(folder, 'else.sql'), '');
+  assert.deepEqual(['shelf', '"Crate"', '`labels`', 'nowhere'].map(name => made.knows(other, name)), [true, true, true, false]);
+  made.tree.forget();
+  assert.equal(made.knows(other, 'shelf'), false, 'not read yet');
+  for (let turn = 0; turn < 100 && told < 2; turn++) await new Promise(resolve => setTimeout(resolve, 10));
+  assert.deepEqual([told, made.knows(other, 'shelf')], [2, true], 'one call for each source that was read');
+  listening.dispose();
   // A file or console with a data source of its own is left to that one.
   own.add(path.join(folder, 'else.sql'));
   assert.deepEqual([await complete('else.sql', 'select * from ', 14), await define('else.sql', 'select * from shelf', 16)], [undefined, undefined]);
+  assert.equal(made.knows(other, 'shelf'), false);
   vscode.workspace.isTrusted = false;
   assert.equal(await complete('shop/v.sql', 'select * from ', 14), undefined);
 });
@@ -206,11 +219,11 @@ test('the page of a DDL data source has the parts of DataGrip in its order, and 
   const script = buildSync({ stdin: { contents: `export { ddlSourcePage } from './rocketbrainDatabaseDialogs';`, resolveDir: folder, loader: 'ts' }, bundle: true, write: false, format: 'iife', globalName: 'made' }).outputFiles[0].text;
   await tab.setContent(`<style>body{margin:0;font:13px "Segoe UI"}${readFileSync(path.join(folder, 'rocketbrainWorkbench.css'), 'utf8')}</style><div class="monaco-workbench rb-workbench" style="height:600px"></div>`);
   await tab.addScriptTag({ content: script });
-  const show = source => tab.evaluate(source => { window.asked = []; const root = document.querySelector('.rb-workbench'); root.replaceChildren(made.ddlSourcePage(document, { id: 'one', name: 'shop', files: [], dialect: '', autoSync: true, problem: null, dialects: ['MySQL', 'SQLite'], ...source }, (action, details) => { window.asked.push([action, details]); }, false));
+  const show = source => tab.evaluate(source => { window.asked = []; const root = document.querySelector('.rb-workbench'); root.replaceChildren(made.ddlSourcePage(document, { id: 'one', name: 'shop', files: [], dialect: '', autoSync: true, problem: null, dialects: ['MySQL', 'SQLite'], layout: { files: 'schema', root: '', qualify: 'auto', place: 'column' }, ...source }, (action, details) => { window.asked.push([action, details]); }, false));
     return { text: [...root.querySelector('.rb-dds').children].filter(part => !part.hidden).map(part => part.textContent), tabs: [...root.querySelectorAll('[role=tab]')].map(item => [item.textContent, item.disabled]), tools: [...root.querySelectorAll('.rb-dds-tool')].map(item => [item.title, item.disabled]), dialect: root.querySelector('select').selectedOptions[0].textContent }; }, source);
   const asked = () => tab.evaluate(() => window.asked.splice(0));
   assert.deepEqual(await show({ problem: 'No DDL files specified' }), { text: ['Name:', 'SourcesNew File Layout', '', 'Add directories or DDL files', 'Auto sync', 'Incomplete configuration: No DDL files specified', 'Dialect:UNKNOWNMySQLSQLite'],
-    tabs: [['Sources', false], ['New File Layout', true]], tools: [['Add', false], ['Remove', true], ['Up', true], ['Down', true], ['Configure SQL Dialect', false]], dialect: 'UNKNOWN' });
+    tabs: [['Sources', false], ['New File Layout', false]], tools: [['Add', false], ['Remove', true], ['Up', true], ['Down', true], ['Configure SQL Dialect', false]], dialect: 'UNKNOWN' });
   await tab.click('text=Add directories or DDL files');
   assert.deepEqual(await tab.evaluate(() => [...document.querySelectorAll('.rb-dds-menu-row')].map(row => [row.textContent, row.disabled])), [['DDL Files', false], ['Directories', false], ['Files Scope', true]]);
   await tab.click('.rb-dds-menu-row:nth-child(2)');
@@ -223,5 +236,17 @@ test('the page of a DDL data source has the parts of DataGrip in its order, and 
   assert.deepEqual(await asked(), [['ddlEdit', { values: { files: ['C:\\a.sql'] } }]]);
   await tab.selectOption('select', 'MySQL'); await tab.click('text=Auto sync'); await tab.fill('input:not([type=checkbox])', 'store'); await tab.keyboard.press('Tab');
   assert.deepEqual(await asked(), [['ddlEdit', { values: { dialect: 'MySQL' } }], ['ddlEdit', { values: { autoSync: false } }], ['ddlEdit', { values: { name: 'store' } }]]);
+  // New File Layout, read in DataGrip 2026.3 on 2026-12-23 for a source of SQLite.
+  await show({ files: ['C:\\ddl'], dialect: 'SQLite' });
+  await tab.click('text=New File Layout');
+  assert.deepEqual(await tab.evaluate(() => [...document.querySelectorAll('.rb-dds-layout select')].map(field => [field.getAttribute('aria-label'), [...field.options].map(option => option.textContent), field.selectedOptions[0].textContent, field.disabled])), [
+    ['Layout', ['File per object by schema and database', 'File per object by schema and type', 'File per object by schema', 'File per object with order', 'File per object'], 'File per object by schema', false], ['Code style', ['Default'], 'Default', true],
+    ['Qualify objects with schema names', ['Auto', 'Never', 'Always'], 'Auto', false], ['Place constraints', ['Inside column', 'Inside table', 'After table'], 'Inside column', false]]);
+  assert.deepEqual(await tab.evaluate(() => [...document.querySelectorAll('.rb-dds-layout input[type=checkbox]')].map(box => [box.closest('label, div').textContent, box.checked, box.disabled])),
+    [['Use surrogate (auto-generated) names', false, true], ['Regenerate database-provided code', false, true], ['Reformat generated code', true, true]]);
+  await tab.selectOption('[aria-label=Layout]', 'order'); await tab.fill('[aria-label="Root path"]', 'C:\\out'); await tab.keyboard.press('Tab'); await tab.click('[title=Browse]');
+  assert.deepEqual(await asked(), [['ddlEdit', { values: { layout: { files: 'order' } } }], ['ddlEdit', { values: { layout: { root: 'C:\\out' } } }], ['ddlRoot', undefined]]);
+  if (process.env.ROCKETBRAIN_DDL_PICTURE) await tab.screenshot({ path: process.env.ROCKETBRAIN_DDL_PICTURE.replace('.png', '-layout.png') });
+  await tab.click('text=Sources');
   if (process.env.ROCKETBRAIN_DDL_PICTURE) { await show({ files: ['C:\\a.sql', 'C:\\b.sql'], problem: 'No DDL files specified' }); await tab.screenshot({ path: process.env.ROCKETBRAIN_DDL_PICTURE }); }
 });

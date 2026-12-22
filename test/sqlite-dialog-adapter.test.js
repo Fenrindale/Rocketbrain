@@ -147,8 +147,8 @@ test('extension bridge saves and reopens a local SQLite profile without MySQL or
     // Without a choice the window opens on the data source of the chosen row, also from a row inside it (DataGrip 2026.3, 2026-12-23).
     [chosenRow] = sqliteTree.getChildren();
     chosenRow = { kind: 'source-schema', parent: chosenRow };
-    const reopened = await vscode.commands.executeCommand('rocketbrain.connections.dialogOpen');
-    assert.equal(reopened.selectedId, row.id);
+    const reopened = await vscode.commands.executeCommand('rocketbrain.connections.dialogOpen', { $treeViewId: 'rocketbrain.databases', $focused: true });
+    assert.equal(reopened.selectedId, row.id, 'also from the toolbar, which hands over what its view knows');
     await vscode.commands.executeCommand('rocketbrain.connections.dialogAction', { sessionId: reopened.sessionId, action: 'cancel' });
     chosenRow = undefined;
     await vscode.commands.executeCommand('rocketbrain.sqlite.openSaved',

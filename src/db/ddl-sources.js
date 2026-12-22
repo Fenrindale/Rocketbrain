@@ -7,6 +7,7 @@ const { readDdl } = require('./ddl-files');
 const { SQL_DIALECTS } = require('./sql-dialect-mappings');
 const { catalogObjectAt } = require('./sql-catalog-object');
 const { liveCompletions, subjectAt } = require('./live/console-completion');
+const { compare, filesOf: dumpedFiles, normalLayout, write: writeFiles } = require('./ddl-dump');
 
 // DDL data sources (docs/desktop-04820-ddl-data-source.md): a data source that is made of SQL files. It is set up in Data Sources and
 // Drivers, stands in Database Explorer with the schemas, tables and views the files make, and is read again when they change.
@@ -15,6 +16,8 @@ const FILES = 2000, BYTES = 8 * 1024 * 1024, ALL_BYTES = 64 * 1024 * 1024;
 const NO_FILES = 'No DDL files specified';
 // The dialects of SQL Dialects, with the name this program reads SQL by.
 const READS = { MySQL: 'mysql', MariaDB: 'mariadb', PostgreSQL: 'postgresql', Cockroach: 'postgresql', Greenplum: 'postgresql', Redshift: 'postgresql', SQLite: 'sqlite', TSQL: 'mssql', AZURE: 'mssql', Oracle: 'oracle', OracleSqlPlus: 'oracle' };
+// The name of a dialect in SQL Dialects from the one this program has for an engine.
+const NAMES = { mysql: 'MySQL', mariadb: 'MariaDB', postgresql: 'PostgreSQL', cockroachdb: 'CockroachDB', cockroach: 'CockroachDB', sqlite: 'SQLite', sqlserver: 'Microsoft SQL Server', mssql: 'Microsoft SQL Server', oracle: 'Oracle', h2: 'H2', hsqldb: 'HSQLDB', derby: 'Apache Derby', clickhouse: 'ClickHouse', duckdb: 'DuckDB' };
 const readsAs = name => READS[SQL_DIALECTS.find(item => item.name === name)?.id];
 const same = (one, other) => String(one).toLowerCase() === String(other).toLowerCase();
 
@@ -23,7 +26,8 @@ function normal(value) {
   const id = text(value?.id, 64), name = text(value?.name, 120)?.trim();
   if (!id || !name) return undefined;
   const files = (Array.isArray(value.files) ? value.files : []).filter(file => text(file, 4096) && path.isAbsolute(file)).slice(0, FILES);
-  return { id, name, files: [...new Set(files)], dialect: SQL_DIALECTS.some(item => item.name === value.dialect) ? value.dialect : '', autoSync: value.autoSync !== false };
+  return { id, name, files: [...new Set(files)], dialect: SQL_DIALECTS.some(item => item.name === value.dialect) ? value.dialect : '', autoSync: value.autoSync !== false,
+    layout: normalLayout(value.layout), ...text(value.origin, 100) && { origin: value.origin } };
 }
 function createDdlStore(state) {
   const list = () => (Array.isArray(state.get(KEY)) ? state.get(KEY) : []).map(normal).filter(Boolean).slice(0, MAX);
@@ -63,7 +67,7 @@ function createDdlTree(vscode, { store, options, read = readSource }) {
   function outline(source) {
     const key = JSON.stringify([source.files, source.dialect]), before = kept.get(source.id);
     if (before?.key === key) return before.outline;
-    const reading = { key, outline: read(source).then(found => ({ ...found, loadedAt: new Date().toISOString() })) };
+    const reading = { key, outline: read(source).then(found => reading.found = { ...found, loadedAt: new Date().toISOString() }) };
     kept.set(source.id, reading);
     return reading.outline;
   }
@@ -82,6 +86,8 @@ function createDdlTree(vscode, { store, options, read = readSource }) {
   }
   return {
     outline,
+    /** What was read of a source, or nothing while it has not been. */
+    read: source => kept.get(source.id)?.found,
     forget(id) { if (id === undefined) kept.clear(); else kept.delete(id); },
     /** The DDL data source a row of Database Explorer belongs to. */
     of(node) { for (let at = node; at; at = at.parent) if (at.kind === 'ddl-source') return at.ddlSourceId; return undefined; },
@@ -101,6 +107,8 @@ function createDdlTree(vscode, { store, options, read = readSource }) {
 function createDdlNames({ store, tree, fileDialect = () => undefined }) {
   const plain = file => process.platform === 'win32' ? path.normalize(file).toLowerCase() : path.normalize(file);
   // A table that is not in a query stands behind one of these words.
+  // The query of CREATE VIEW is looked at by itself.
+  const HEAD = /\bcreate\b(?:(?!\bas\b)[^;])*?\bview\b(?:(?!\bas\b)[^;])*\bas\s+(?=select\b|with\b)/giu, bare = text => text.replace(HEAD, part => part.replace(/[^\r\n]/gu, ' '));
   const NAMED = /\b(?:references|on|only|into|update|table|view|exists|from|join)\s+(?:["`[]?[\p{L}\p{N}_$]+["`\]]?\s*\.\s*)?["`[]?$/iu;
   async function scopes(document) {
     const file = plain(document.uri.fsPath), found = [];
@@ -125,9 +133,9 @@ function createDdlNames({ store, tree, fileDialect = () => undefined }) {
       return found;
     },
     async find(document, offset) {
-      const text = document.getText(), found = [], start = offset - /[\p{L}\p{N}_$]*$/u.exec(text.slice(0, offset))[0].length;
+      const text = document.getText(), query = bare(text), found = [], start = offset - /[\p{L}\p{N}_$]*$/u.exec(text.slice(0, offset))[0].length;
       for (const { dialect, catalogs } of await scopes(document)) for (const catalog of catalogs) {
-        const object = catalogObjectAt(text, offset, catalog), name = object?.table ?? (NAMED.test(text.slice(0, start)) ? subjectAt(text, offset, dialect) : undefined);
+        const object = catalogObjectAt(query, offset, catalog), name = object?.table ?? (NAMED.test(text.slice(0, start)) ? subjectAt(text, offset, dialect) : undefined);
         const table = name === undefined ? undefined : [...catalog.tables, ...catalog.views].find(item => same(item.name, name));
         const at = object?.column === undefined ? table?.at : table?.columns.find(column => same(column.name, object.column))?.at ?? table?.at;
         if (at && !found.some(item => item.file === at.file && item.offset === at.offset)) found.push(at);
@@ -141,8 +149,10 @@ function createDdlNames({ store, tree, fileDialect = () => undefined }) {
  * The session of Data Sources and Drivers with the DDL data sources beside the others. It has the actions ddlAdd, ddlSelect, ddlEdit and
  * ddlPick of its own, and takes Remove, Duplicate, Apply and OK while one of them is chosen or changed.
  */
-function withDdlSources(session, { store, pick, isTrusted = () => true, changed = () => {} }) {
+function withDdlSources(session, { store, pick, isTrusted = () => true, changed = () => {}, requested = () => undefined, dump = () => {} }) {
   let drafts = store.list(), saved = JSON.stringify(drafts), chosen = null;
+  // The data sources to be written into the files of a draft once it is saved.
+  const dumps = new Map();
   const dirty = () => JSON.stringify(drafts) !== saved, current = () => drafts.find(item => item.id === chosen);
   const free = (name, own) => { let next = name; for (let number = 2; drafts.some(item => item.id !== own && same(item.name, next)); number++) next = `${name} [${number}]`; return next; };
   function shown(state) {
@@ -159,14 +169,24 @@ function withDdlSources(session, { store, pick, isTrusted = () => true, changed 
       case 'ddlAdd': {
         if (drafts.length >= MAX) return refused(`At most ${MAX} DDL data sources are supported.`);
         const id = randomUUID();
-        drafts = [...drafts, { id, name: free(NAME), files: [], dialect: '', autoSync: true }]; chosen = id;
+        drafts = [...drafts, normal({ id, name: free(NAME), files: [] })]; chosen = id;
+        break;
+      }
+      case 'ddlFrom': {
+        const made = requested(details.request);
+        if (!made) return refused('Choose Dump to DDL Data Source again.');
+        if (drafts.length >= MAX) return refused(`At most ${MAX} DDL data sources are supported.`);
+        const id = randomUUID();
+        drafts = [...drafts, normal({ id, name: free(`${made.name.slice(0, 100)} (DDL)`), files: [], dialect: NAMES[made.dialect], origin: made.id })]; chosen = id; dumps.set(id, made);
         break;
       }
       case 'ddlSelect': if (drafts.some(item => item.id === details.id)) chosen = details.id; break;
-      case 'ddlEdit': case 'ddlPick': {
+      case 'ddlEdit': case 'ddlPick': case 'ddlRoot': {
         if (!source) break;
         let values = details.values ?? {};
         if (action === 'ddlPick') { const files = await pick(details.folders === true) ?? []; values = { files: [...source.files, ...files] }; }
+        if (action === 'ddlRoot') { const [directory] = await pick(true) ?? []; values = directory ? { layout: { root: directory } } : {}; }
+        if (values.layout) values = { ...values, layout: { ...source.layout, ...values.layout } };
         const next = normal({ ...source, ...values, id: source.id });
         if (!next) return refused('Enter a name for the DDL data source.');
         if (drafts.some(item => item.id !== source.id && same(item.name, next.name))) return refused(`The name ${next.name} is already used.`);
@@ -187,7 +207,10 @@ function withDdlSources(session, { store, pick, isTrusted = () => true, changed 
         if (!isTrusted()) throw Error('Trust this workspace before changing data sources.');
         return own(action, details);
       }
-      if (['apply', 'ok'].includes(action) && dirty()) { await store.save(drafts); saved = JSON.stringify(drafts); changed(); }
+      if (['apply', 'ok'].includes(action) && dirty()) {
+        await store.save(drafts); saved = JSON.stringify(drafts); changed();
+        for (const [id, made] of dumps) { dumps.delete(id); const source = drafts.find(item => item.id === id); if (source) dump(source, made); }
+      }
       if (['select', 'add', 'section', 'driver', 'back', 'forward'].includes(action)) chosen = null;
       return shown(await session.dispatch(request));
     },
@@ -200,9 +223,12 @@ function withDdlSources(session, { store, pick, isTrusted = () => true, changed 
  * SQL file has a data source of its own.
  */
 function registerDdlSources(vscode, { state, options, refresh, ownSource = () => false, fileDialect, selected = () => undefined }) {
+  // Those who show what the names of the files say: they are told when it was read anew.
+  const listeners = new Set(), tell = () => { for (const listener of listeners) listener(); }, requests = new Map(), waited = new WeakSet();
+  let objectsOf;
   const store = createDdlStore(state), tree = createDdlTree(vscode, { store, options }), names = createDdlNames({ store, tree, fileDialect });
   let watchers = [], timer;
-  const again = () => { clearTimeout(timer); timer = setTimeout(() => { tree.forget(); refresh(); }, 300); timer.unref?.(); };
+  const again = () => { clearTimeout(timer); timer = setTimeout(() => { tree.forget(); refresh(); tell(); }, 300); timer.unref?.(); };
   function watch() {
     for (const watcher of watchers.splice(0)) watcher.dispose();
     for (const source of store.list()) if (source.autoSync) for (const file of source.files) {
@@ -224,14 +250,14 @@ function registerDdlSources(vscode, { state, options, refresh, ownSource = () =>
       ...!folders && { filters: { 'SQL files': ['sql', 'ddl'], 'All files': ['*'] } } });
     return chosen?.filter(uri => uri.scheme === 'file').map(uri => uri.fsPath);
   }
-  const changed = () => { tree.forget(); watch(); refresh(); }, sourceOf = node => store.find(tree.of(node ?? selected()));
+  const changed = () => { tree.forget(); watch(); refresh(); tell(); }, sourceOf = node => store.find(tree.of(node ?? selected()));
   const need = node => { const source = sourceOf(node); if (!source) throw Error('Select a DDL data source in Database Explorer.'); return source; };
   const dialog = values => vscode.commands.executeCommand('rocketbrain.desktop.dataSourcesDialog', values);
   /** Reads the files of a source again, also when Auto sync is off. */
   async function reread(node) {
     if (!vscode.workspace.isTrusted) throw Error('Trust this workspace before reading its files.');
     const source = need(node);
-    tree.forget(source.id); await tree.outline(source); refresh();
+    tree.forget(source.id); await tree.outline(source); refresh(); tell();
     return { state: 'refreshed' };
   }
   async function remove(node) {
@@ -240,7 +266,47 @@ function registerDdlSources(vscode, { state, options, refresh, ownSource = () =>
     await store.save(store.list().filter(item => item.id !== source.id)); changed();
     return { state: 'removed' };
   }
-  const actions = { open: value => open(value?.ddlAt ?? (typeof value?.file === 'string' ? value : selected()?.ddlAt)), properties: node => dialog({ ddlId: need(node).id }),
+  /** Dump to DDL Data Source: into the one that was made from this data source before, or into a new one of Data Sources and Drivers. */
+  async function dump(item) {
+    if (!vscode.workspace.isTrusted) throw Error('Trust this workspace before writing files.');
+    if (!objectsOf) throw Error('Database Explorer is not ready yet.');
+    const made = await objectsOf(item), before = store.list().filter(source => source.origin === made.id);
+    if (before.length) {
+      const chosen = await vscode.window.showQuickPick([...before.map(source => ({ label: source.name, source })), { label: 'New DDL Data Source…' }], { title: 'Dump to DDL Data Source' });
+      if (!chosen) return undefined;
+      if (chosen.source) return dumpInto(chosen.source, made);
+    }
+    const request = randomUUID();
+    requests.clear(); requests.set(request, made);
+    return dialog({ ddlFrom: request });
+  }
+  async function dumpInto(source, made) {
+    let root = source.layout.root;
+    for (const file of root ? [] : source.files) if ((await fs.stat(file).catch(() => undefined))?.isDirectory()) { root = file; break; }
+    if (!root) throw Error(`Add a directory to ${source.name} and choose Dump to DDL Data Source again.`);
+    const progress = { location: vscode.ProgressLocation?.Notification, title: `Dump to ${source.name}`, cancellable: true };
+    const files = await vscode.window.withProgress(progress, async (report, token) => {
+      const texts = [];
+      for (const { write, ...object } of made.objects) {
+        if (token?.isCancellationRequested) return undefined;
+        report?.report?.({ message: object.name, increment: 100 / made.objects.length });
+        texts.push({ ...object, text: await write(source.layout) });
+      }
+      return dumpedFiles(texts, source.layout, { dialect: readsAs(source.dialect) });
+    });
+    if (!files) return { state: 'cancelled' };
+    const found = await compare(root, files), many = count => `${count} ${count === 1 ? 'file' : 'files'}`;
+    if (found.replaced.length && await vscode.window.showWarningMessage(`${many(found.replaced.length)} in ${root} will be replaced.`, { modal: true, detail: found.replaced.slice(0, 10).map(file => file.path).join('\n') }, 'Replace') !== 'Replace') return { state: 'cancelled' };
+    await writeFiles(root, [...found.made, ...found.replaced]);
+    // The files belong to the source also when its root path is another directory.
+    const now = store.list(), at = now.find(item => item.id === source.id), covered = at?.files.some(file => { const inside = path.relative(file, root); return inside === '' || !inside.startsWith('..') && !path.isAbsolute(inside); });
+    if (at && !covered) await store.save(now.map(item => item === at ? { ...item, files: [...item.files, root] } : item));
+    changed();
+    void vscode.window.showInformationMessage(`${many(files.length)} of ${made.name} ${files.length === 1 ? 'is' : 'are'} in ${root}.${made.left ? ` ${made.left} views have no text to write.` : ''}`);
+    return { state: 'written', files: files.length };
+  }
+  const failed = error => { void vscode.window.showErrorMessage(error.message); };
+  const actions = { dump, open: value => open(value?.ddlAt ?? (typeof value?.file === 'string' ? value : selected()?.ddlAt)), properties: node => dialog({ ddlId: need(node).id }),
     duplicate: node => dialog({ ddlId: need(node).id, startDuplicate: true }), remove };
   const subscriptions = Object.entries(actions).map(([name, run]) => vscode.commands.registerCommand(`rocketbrain.db.ddl.${name}`, async value => {
     try { return await run(value); } catch (error) { return vscode.window.showErrorMessage(error.message); }
@@ -268,9 +334,24 @@ function registerDdlSources(vscode, { state, options, refresh, ownSource = () =>
   }));
   watch();
   return { store, tree, refresh: reread, of: node => tree.of(node),
+    /** What the rows of Database Explorer hold, for Dump to DDL Data Source. */
+    attachObjects(read) { objectsOf = read; },
+    onDidChange(listener) { listeners.add(listener); return { dispose: () => listeners.delete(listener) }; },
+    /** Whether a table or view a SQL file names is made by a DDL data source. A source that was not read yet is read, and the listeners are told. */
+    knows(document, name) {
+      if (document?.uri?.scheme !== 'file' || !serves(document)) return false;
+      const wanted = String(name).replace(/^["`[]|["`\]]$/gu, '');
+      return store.list().some(source => {
+        const found = tree.read(source);
+        if (!found && source.files.length) { const reading = tree.outline(source); if (!waited.has(reading)) { waited.add(reading); reading.then(tell, () => {}); } }
+        if (!found) return false;
+        return found.schemas.some(schema => schema.objects.some(object => same(object.name, wanted)));
+      });
+    },
     /** What the chosen row is, for the shortcuts: the data source, something with a definition, or another row of one. */
     placeOf: node => !tree.of(node) ? '' : node.kind === 'ddl-source' ? 'source' : node.ddlAt ? 'object' : 'other',
-    wrap: session => withDdlSources(session, { store, pick, isTrusted: () => vscode.workspace.isTrusted, changed }),
+    wrap: session => withDdlSources(session, { store, pick, isTrusted: () => vscode.workspace.isTrusted, changed,
+      requested: id => requests.get(id), dump: (source, made) => { requests.clear(); void dumpInto(source, made).catch(failed); } }),
     dispose() { clearTimeout(timer); for (const subscription of subscriptions) subscription.dispose(); for (const watcher of watchers.splice(0)) watcher.dispose(); } };
 }
 

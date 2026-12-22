@@ -6,7 +6,7 @@ const { inspectSequence, sequenceDetailsText } = require('./sequence-details');
 const { searchDatabaseText, textHash } = require('./unified-search');
 const { sourceTokens, sourceRange } = require('./sql-analysis');
 const { ddlDefinitionLocation, ddlUsageTargetAt } = require('./sql-ddl-location');
-const { renderDefinition, mysqlScript } = require('./managed-table-definition');
+const { renderDefinition, mysqlObjects, mysqlScript } = require('./managed-table-definition');
 const { readMysqlTable } = require('./mysql-table-model');
 const { mysqlName } = require('./mysql-ddl');
 const { placeOf } = require('./table-ddl');
@@ -415,12 +415,14 @@ function registerObjectSources(vscode, { database, captureFileUsages, savedSourc
   const readersOf = look => ({
     /** Statements that make what a row of Database Explorer stands for, see mysqlScript. */
     script: (what, options) => look((query, context) => mysqlScript(what, query, object => loadSource(query, context, object), options)),
+    /** The tables, views and routines of a schema, for Dump to DDL Data Source. */
+    objects: schema => look(query => mysqlObjects(query, schema)),
     /** The statement that makes a view, as the server gives it. */
     viewSource: ({ schema, name }) => look(async (query, context) => ({ sql: (await loadSource(query, context, { schema, name, kind: 'view' })).source, dialect: context.dialect })),
     /** What the Create and Modify window needs of a schema and of the table it changes, see readMysqlTable. */
     tableModel: ({ schema, name }) => look(async (query, context) => ({ ...await readMysqlTable(query, object => loadSource(query, context, object), { schema, name, dialect: context.dialect }), dialect: context.dialect }))
   });
-  const { script, tableModel, viewSource } = readersOf(async action => (await inspect(action)).value);
+  const { script, tableModel, viewSource, objects: schemaObjects } = readersOf(async action => (await inspect(action)).value);
   const consoleReaders = read => { const look = action => read(async query => action(query, await contextOf(query))); return { ...readersOf(look), dialect: () => look((_, context) => context.dialect) }; };
 
   /** The text the database keeps for an object, for the Preview of Search Everywhere. */
@@ -623,7 +625,7 @@ function registerObjectSources(vscode, { database, captureFileUsages, savedSourc
     definition,
     definitionForManagedConsole,
     openTableDefinition,
-    script, tableModel, viewSource, consoleReaders, sourceText,
+    script, tableModel, viewSource, schemaObjects, consoleReaders, sourceText,
     columnOrigin,
     openSequenceDetails,
     search(options, assertActive = () => {}) {

@@ -389,6 +389,7 @@ async function activate(context) {
     isProfileConsole:database.isProfileSql,onDidChangeSqlFileProfile:database.onDidChangeSqlFileProfile,
     profileCatalog:database.profileCatalog,liveDialect:database.liveConsoleDialect,onDidChangeProfileSessions:database.onDidChangeProfileSessions,
     isProjectExcluded: uri => dataGripProjectAnalysis?.isExcluded(uri?.fsPath) === true,
+    knownTable: (document, name) => dbConnections.ddlSources?.knows(document, name) === true, onKnownTablesChanged: dbConnections.ddlSources?.onDidChange,
     onProjectExclusionsChanged: dataGripProjectAnalysis?.onDidChangeExclusions,desktop,
     inspectionOn: code => inspections?.reportsCode('sql', code) === true, onInspectionsChanged: inspections?.onDidChange});
   if (desktop) context.subscriptions.push(require('./db/desktop-db-keymap-vscode').registerDesktopDbKeymap(vscode,
@@ -430,6 +431,7 @@ async function activate(context) {
   let scriptRuns;
   const treeObjects = desktop && require('./db/tree-objects-vscode').registerTreeObjects(context, vscode, { database, dbConnections, objectSources, renames: () => schemaRename, memory: context.globalState, scripts: () => scriptRuns });
   if (desktop) database.attachRowExport(treeObjects.exportGrid);
+  if (desktop) dbConnections.ddlSources?.attachObjects(treeObjects.dumpOf);
   // Full-text Search shows the definitions the sources give, as Database Explorer does.
   if (desktop) context.subscriptions.push(require('./db/full-text-search-vscode').registerFullTextSearch(vscode, { context, database, live: () => dbConnections.liveConsoles,
     definition: async ({ family, item, schema, name, kind }) => {

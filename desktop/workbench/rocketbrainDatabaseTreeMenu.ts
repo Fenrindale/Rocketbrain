@@ -75,7 +75,7 @@ function rowsOf(family: TreeFamily, place: TreePlace, sources: readonly MainMenu
 		...folder ? [] : [row('Add Bookmark', 'F11')], '-', ...place === 'schema' ? [row('Hide Schemas'), '-' as const] : [],
 		sub('Scripted Extensions', [row('Generate POJOs.groovy', undefined, data ? only('generatePojos') : undefined, own), '-', row('Go To Scripts Directory')])]);
 
-	const load = row('Import Data from File(s)…', undefined, 'importFiles', `${free} && ${told}`), copy = data ? counted('Copy Table to…', 'Copy Tables to…', 'F5', 'copyTable') : [row('Copy Table to…', 'F5', 'copyTable')], dump = row('Dump to DDL Data Source');
+	const load = row('Import Data from File(s)…', undefined, 'importFiles', `${free} && ${told}`), copy = data ? counted('Copy Table to…', 'Copy Tables to…', 'F5', 'copyTable') : [row('Copy Table to…', 'F5', 'copyTable')], dump = row('Dump to DDL Data Source', undefined, 'dumpDdl');
 	const save = row("Export with 'mariadb-dump'…"), one = counted('Export Data to File', 'Export Data to Files', undefined, 'exportData'), many = row('Export Data to Files', undefined, 'exportData');
 	const moved: MainMenuSpecRow[] = place === 'schema' ? [load, dump, ...mysql ? ['-' as const, save, row("Restore with 'mysql'…")] : []] : place === 'tables' || place === 'views' && !mysql ? [many, load] : place === 'views' ? [row('Export Data to File', undefined, 'exportData'), load] : place === 'routines' ? [load]
 		: data ? [...one, ...place === 'table' ? [load] : [], ...copy, dump, ...mysql ? ['-' as const, save] : []] : partFolders.has(place) ? [load, ...copy] : [dump];
