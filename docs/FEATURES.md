@@ -1,5 +1,6 @@
 # 기능별 현재 상태
 
+- **Desktop 0.489.0 SQL 코드 완성**: SQL 편집기의 완성 목록이 DataGrip처럼 커서 자리에서 이어질 수 있는 키워드, 열, 테이블, 별칭, 함수만 보인다. `join` 뒤에서는 조건까지 붙인 줄을, `insert into t (`에서는 모든 열을 한 번에 넣는다. 자세한 내용은 [docs/desktop-04890-sql-completion.md](desktop-04890-sql-completion.md)에 있다.
 - **Desktop 0.488.0 Java 코드 완성**: 완성 목록이 IntelliJ IDEA의 순서로 나오고, 고른 항목이 키워드의 괄호와 블록, 세미콜론까지 원본처럼 넣는다. Ctrl+Space는 후보가 하나면 바로 넣고, 점이나 세미콜론으로도 고른 항목을 넣는다. `name.sout` 같은 틀 35개가 식의 타입에 맞춰 나온다. 0.488.0 설치본에서 원본에서 본 경우를 입력해 견줬다. 자세한 내용은 [docs/desktop-04880-java-completion.md](desktop-04880-java-completion.md)에 있다.
 - **Desktop 0.487.0 중단점 팝업과 Java 완성**: 중단점을 오른쪽 클릭하거나 그 줄에서 Ctrl+Shift+F8을 누르면 IntelliJ IDEA처럼 아이콘 아래 창에서 켜고 끄기, 멈출지, 조건, 기록할 것을 바꾼다. 조건이 있는 중단점도 묻지 않고 지우고, 같은 줄에 다시 두면 되돌릴 수 있다. Java 편집기의 완성 목록에서 Enter와 Tab이 항목을 넣지 못하던 문제를 고쳤고, 완성한 호출의 괄호는 비워 두고 Parameter Info를 연다. 0.487.0 설치본에서 완성 받아들이기와 중단점 창을 눌러 확인했다. 자세한 내용은 [docs/desktop-04870-breakpoint-popup.md](desktop-04870-breakpoint-popup.md)에 있다.
 - **Desktop 0.486.0 Smart Keys**: Java와 SQL 편집기에서 Enter, Backspace, Tab, End와 괄호·따옴표 입력이 IntelliJ IDEA와 DataGrip처럼 글을 만든다. 여는 중괄호를 닫고, 문자열을 `+`나 `||`로 잇고, `/**`에 문서 주석의 틀을 쓰고, SQL의 절과 목록을 맞춰 들인다. Settings의 Smart Keys에서 하나씩 끌 수 있다. 0.486.0 설치본에 원본에서 본 경우를 입력해 Java 184가지 가운데 172가지, SQLite 125가지 가운데 124가지가 같은 것을 확인했다. 자세한 내용은 [docs/desktop-04860-smart-keys.md](desktop-04860-smart-keys.md)에 있다.
