@@ -6,6 +6,7 @@ const { prepareRoutineRefactor, prepareRoutineSignature, describeRoutineSignatur
 const { registerWorkspaceRoutineSignature } = require('./sql-routine-workspace-vscode');
 const { prepareSubqueryAsCte } = require('./sql-subquery-cte');
 const { prepareInline } = require('./sql-inline');
+const { prepareTableAlias } = require('./sql-table-alias');
 const { ExtractHint, extractRoutineEdits, prepareExtractRoutine, routineSignature } = require('./sql-extract-routine');
 const { SQL_DIALECTS } = require('./sql-dialect-mappings');
 
@@ -14,6 +15,8 @@ const SUBQUERY_AT_CARET = 'rocketbrain.sql.subqueryAtCaret';
 // Execute to File is in the Run menu and in the SQL editor menu only with the caret on a statement (docs/desktop-04520-run-menu-by-sql-editor.md).
 const STATEMENT_AT_CARET = 'rocketbrain.sql.statementAtCaret';
 const INLINE_AT_CARET = 'rocketbrain.sql.inlineAtCaret';
+// Table alias... stands in Extract/Introduce only at a table of the data source that has no alias (docs/desktop-04680-table-alias.md).
+const TABLE_ALIAS_AT_CARET = 'rocketbrain.sql.tableAliasAtCaret';
 // The Extract Routine window asks this while the name and the parameters change.
 const EXTRACT_ROUTINE_CHECK = 'rocketbrain.sql.extractRoutine.check';
 
@@ -26,6 +29,18 @@ function registerSqlRefactorings(vscode, { database, sqlAnalysis, dialectOf = ()
     { start: document.offsetAt(selection.start), end: document.offsetAt(selection.end) }, cteOptions(document));
   // Inline… works on the caret alone, as in DataGrip; a selection is read at its active end.
   const inlineAt = (document, selection) => prepareInline(document.getText(), document.offsetAt(selection.active ?? selection.start));
+  const aliasAt = (document, selection) => prepareTableAlias(document.getText(), document.offsetAt(selection.active ?? selection.start), { isTable: knownTables(document, selection) });
+  /** Whether the data source of the file has a table of that name: in its catalog, or as the table the caret is on. */
+  function knownTables(document, selection) {
+    let catalog;
+    try { catalog = sqlAnalysis.consoleCatalog?.(document); } catch { catalog = undefined; }
+    const tables = [...catalog?.tables ?? [], ...catalog?.views ?? []];
+    const same = (a, b) => String(a).toLowerCase() === String(b).toLowerCase();
+    // Asked only at a table without an alias, so that moving the caret elsewhere reads nothing more.
+    const targetOf = () => { try { return sqlAnalysis.catalogTargetAt?.(document, selection.active ?? selection.start); } catch { return undefined; } };
+    return ({ schema, table }) => (schema === undefined || catalog?.database === undefined || same(catalog.database, schema)) && tables.some(item => same(item.name, table)) ||
+      [targetOf()].some(target => target?.kind === 'table' && same(target.table, table) && (schema === undefined || target.database === undefined || same(target.database, schema)));
+  }
   const liveIdentity = () => JSON.stringify(database.liveCatalogIdentity());
   function frame() {
     const editor = vscode.window.activeTextEditor;
@@ -325,6 +340,16 @@ function registerSqlRefactorings(vscode, { database, sqlAnalysis, dialectOf = ()
     return undefined;
   }
 
+  // DataGrip writes the alias at once and lets it be typed over in all its places; Escape keeps it as it is (docs/desktop-04680-table-alias.md).
+  async function introduceTableAlias() {
+    const source = frame(), prepared = aliasAt(source.document, source.selection);
+    if (!prepared) throw Error('Place the caret on a table of the data source that has no alias.');
+    source.assertSource();
+    if (!isRocketbrainDesktop(vscode)) return apply(source, prepared.edits);
+    return vscode.commands.executeCommand('rocketbrain.desktop.refactoring.inplace', { uri: String(source.document.uri), kind: 'alias',
+      edits: prepared.edits, names: prepared.names, primary: prepared.primary, sign: 'comments', keep: true });
+  }
+
   const introduceCurrent = mode => {
     const source = frame();
     return introduce(source, routine(source, mode));
@@ -355,21 +380,23 @@ function registerSqlRefactorings(vscode, { database, sqlAnalysis, dialectOf = ()
   }
   // Subquery as CTE is on only with the caret or the selection in a parenthesized SELECT, and Inline… only at what can be
   // inlined, as in DataGrip. Both keys start off.
-  const shown = new Map([[SUBQUERY_AT_CARET, false], [INLINE_AT_CARET, false], [STATEMENT_AT_CARET, false]]);
+  const shown = new Map([[SUBQUERY_AT_CARET, false], [INLINE_AT_CARET, false], [STATEMENT_AT_CARET, false], [TABLE_ALIAS_AT_CARET, false]]);
   const show = (name, on) => {
     if (shown.get(name) === on) return undefined;
     shown.set(name, on);
     return Promise.resolve(vscode.commands.executeCommand('setContext', name, on)).catch(() => {});
   };
   const showAt = (document, selection, usable) => {
-    let subquery = false, inline = false, statement = false;
+    let subquery = false, inline = false, statement = false, alias = false;
     try { subquery = Boolean(usable && subqueryAt(document, selection)); }
     catch { /* A closed editor has nothing to extract. */ }
     try { inline = Boolean(usable && inlineAt(document, selection)); }
     catch { /* A closed editor has nothing to inline. */ }
     try { statement = Boolean(usable && caretOnStatement(document.getText(), document.offsetAt(selection.active), { dialect: sqlAnalysis.snapshot?.()?.dialect })); }
     catch { /* A closed editor has no statement. */ }
-    return Promise.all([show(SUBQUERY_AT_CARET, subquery), show(INLINE_AT_CARET, inline), show(STATEMENT_AT_CARET, statement)]);
+    try { alias = Boolean(usable && aliasAt(document, selection)); }
+    catch { /* A closed editor has no table. */ }
+    return Promise.all([show(SUBQUERY_AT_CARET, subquery), show(INLINE_AT_CARET, inline), show(STATEMENT_AT_CARET, statement), show(TABLE_ALIAS_AT_CARET, alias)]);
   };
   const showSubquery = () => {
     const editor = vscode.window.activeTextEditor, document = editor?.document;
@@ -411,6 +438,7 @@ function registerSqlRefactorings(vscode, { database, sqlAnalysis, dialectOf = ()
     ['rocketbrain.sql.introduceRoutineVariable', () => introduceCurrent('variable')],
     ['rocketbrain.sql.introduceRoutineParameter', () => introduceCurrent('parameter')],
     ['rocketbrain.sql.extractRoutine', () => extractRoutine()],
+    ['rocketbrain.sql.introduceTableAlias', () => introduceTableAlias()],
     [EXTRACT_ROUTINE_CHECK, (token, values) => routineChecks.get(token)?.(values)]
   ].map(([command, action]) => vscode.commands.registerCommand(command, async (...args) => {
     try { return await action(...args); }

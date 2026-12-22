@@ -12,7 +12,7 @@ function desktopEditor(text, caretAt, { catalog, end = caretAt, dialect, console
   const selection = { start: caret, end: last, active: last, isEqual: other => other === selection };
   const document = { uri: { scheme: 'file', toString: () => 'file:///shelf.sql' }, languageId: 'sql', isClosed: false, version: 1,
     getText: () => text, offsetAt, positionAt };
-  const calls = [], answers = [], commands = {};
+  const calls = [], answers = [], commands = {}, contexts = {};
   class SnippetString {
     constructor() { this.parts = []; }
     appendText(value) { this.parts.push(value); return this; }
@@ -35,12 +35,12 @@ function desktopEditor(text, caretAt, { catalog, end = caretAt, dialect, console
       showErrorMessage: message => { throw Error(message); }, showQuickPick: () => { throw Error('The desktop shows its own list.'); } },
     workspace: { isTrusted: true, getConfiguration: () => ({ get: (key, fallback) => fallback }), getWorkspaceFolder: () => undefined },
     commands: { registerCommand: (id, run) => { commands[id] = run; return { dispose() {} }; },
-      executeCommand: async (id, ...args) => { if (id === 'setContext') return; calls.push([id, ...args]); if (['rocketbrain.desktop.refactoring.choose', 'rocketbrain.desktop.refactoring.window', 'rocketbrain.desktop.chooseUnwrap'].includes(id)) return answers.shift(); if (id === 'rocketbrain.desktop.refactoring.hint') return true; } },
+      executeCommand: async (id, ...args) => { if (id === 'setContext') { contexts[args[0]] = args[1]; return; } calls.push([id, ...args]); if (['rocketbrain.desktop.refactoring.choose', 'rocketbrain.desktop.refactoring.window', 'rocketbrain.desktop.chooseUnwrap'].includes(id)) return answers.shift(); if (id === 'rocketbrain.desktop.refactoring.hint') return true; } },
   };
   const sqlAnalysis = { virtualActive: () => false, snapshot: () => ({ dialect: 'sqlite' }), prepareRename: () => undefined, catalogTargetAt: () => catalog,
     consoleCatalog: () => consoleCatalog };
   const registered = registerSqlRefactorings(vscode, { database: { liveCatalogIdentity: () => ({ connection: 'shelf', epoch: 1 }) }, sqlAnalysis, dialectOf: () => dialect });
-  return { calls, answers, commands, editor, text: () => text, run: () => commands['rocketbrain.sql.refactorThis'](), dispose: () => registered.dispose() };
+  return { calls, answers, commands, contexts, editor, text: () => text, run: () => commands['rocketbrain.sql.refactorThis'](), dispose: () => registered.dispose() };
 }
 
 test('Refactor This shows a plain list titled Refactor in the groups of the Refactor menu', async () => {
@@ -180,4 +180,29 @@ test('Extract Routine at the caret offers the expressions around it, and says wh
     await statement.commands['rocketbrain.sql.extractRoutine']();
     assert.deepEqual(statement.calls, [['rocketbrain.desktop.refactoring.hint', { message: 'Selected fragment must be a valid expression' }]]);
   } finally { statement.dispose(); }
+});
+
+test('Table alias... stands in the menus only at a table of the data source without an alias, and writes the alias in place', async () => {
+  const text = 'select crate.id, label from crate where crate.id > 1;\n', at = text.indexOf('from crate') + 7;
+  const consoleCatalog = { database: 'main', tables: [{ name: 'crate', columns: [] }], views: [] };
+  const host = desktopEditor(text, at, { consoleCatalog });
+  try {
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(host.contexts['rocketbrain.sql.tableAliasAtCaret'], true);
+    await host.commands['rocketbrain.sql.introduceTableAlias']();
+    assert.deepEqual(host.calls, [['rocketbrain.desktop.refactoring.inplace', { uri: 'file:///shelf.sql', kind: 'alias', edits: [
+      { start: 7, end: 12, text: 'c' }, { start: 33, end: 33, text: ' c' }, { start: 40, end: 45, text: 'c' }], names: [[7, 8], [30, 31], [38, 39]], primary: 1, sign: 'comments', keep: true }]]);
+  } finally { host.dispose(); }
+  // The same name in no catalog, or the table the caret is on as the database names it.
+  const unknown = desktopEditor(text, at, { consoleCatalog: { database: 'main', tables: [], views: [] } });
+  try {
+    await new Promise(resolve => setImmediate(resolve));
+    assert.notEqual(unknown.contexts['rocketbrain.sql.tableAliasAtCaret'], true);
+    await assert.rejects(unknown.commands['rocketbrain.sql.introduceTableAlias'](), /Place the caret on a table of the data source that has no alias/u);
+  } finally { unknown.dispose(); }
+  const resolved = desktopEditor(text, at, { catalog: { kind: 'table', database: 'main', table: 'crate' } });
+  try {
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(resolved.contexts['rocketbrain.sql.tableAliasAtCaret'], true);
+  } finally { resolved.dispose(); }
 });

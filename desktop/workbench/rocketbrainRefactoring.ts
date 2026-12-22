@@ -29,8 +29,10 @@ export interface InplaceRequest {
 	// A declaration that is shown above the name, as it reads now.
 	balloon?: [number, number];
 	options?: InplaceOption[]; hint?: string; link?: { label: string; key?: string };
-	// What stands behind the name: the gear of the options, the two signs of Rename, or a word.
-	sign?: 'gear' | 'rename' | 'delegate';
+	// What stands behind the name: the gear of the options, the two signs of Rename, the comment sign alone (Table alias of DataGrip), or a word.
+	sign?: 'gear' | 'rename' | 'comments' | 'delegate';
+	// Escape keeps the name as it stands, as Table alias of DataGrip did, instead of taking the change back.
+	keep?: boolean;
 	// The change itself is made afterwards, so the text goes back to what it was (Rename).
 	back?: boolean;
 }
@@ -67,7 +69,7 @@ export function composeInplace(text: string, first: readonly InplaceEdit[], seco
 	return edits.filter(edit => edit.text !== text.slice(edit.start, edit.end));
 }
 
-const inplaceSigns = { gear: '  ', rename: '  //  ≡ ', delegate: ' Delegate ' } as const;
+const inplaceSigns = { gear: '  ', rename: '  //  ≡ ', comments: '  // ', delegate: ' Delegate ' } as const;
 
 export interface InplaceSession { answer: Promise<InplaceAnswer>; readonly kind?: string; again(): void; accept(): void; cancel(): void }
 /** Writes the change into the editor and lets the name be typed there. Every place of the name follows. */
@@ -179,12 +181,12 @@ export function startInplace(editor: ICodeEditor, request: InplaceRequest, root:
 	drops.push(editor.onDidChangeModel(() => void leave({ action: 'done', name: name(), options: on() }, false)));
 	drops.push(editor.onMouseDown((event: IEditorMouseEvent) => {
 		const detail = (event.target as { detail?: { injectedText?: { options?: { attachedData?: unknown } } } }).detail;
-		if (detail?.injectedText?.options?.attachedData === 'rocketbrain-inplace') { event.event.preventDefault(); if (request.sign !== 'rename') openPanel(); } else if (panel) closePanel(false);
+		if (detail?.injectedText?.options?.attachedData === 'rocketbrain-inplace') { event.event.preventDefault(); if (request.sign !== 'rename' && request.sign !== 'comments') openPanel(); } else if (panel) closePanel(false);
 	}));
 	drops.push(editor.onKeyDown(event => {
 		const { key, altKey, shiftKey, ctrlKey, metaKey, isComposing } = event.browserEvent, plain = !altKey && !ctrlKey && !metaKey; if (isComposing || finished) return;
 		if ((key === 'Enter' || key === 'Tab') && plain && !shiftKey) void finish('done');
-		else if (key === 'Escape' && plain) void finish('cancel');
+		else if (key === 'Escape' && plain) void finish(request.keep ? 'done' : 'cancel');
 		else if ((key === 'ArrowDown' || key === 'ArrowUp') && plain && !shiftKey && shown().length) { const all = shown(); chosen = chosen < 0 ? key === 'ArrowDown' ? all[0] === name() && all.length > 1 ? 1 : 0 : all.length - 1 : (chosen + (key === 'ArrowDown' ? 1 : -1) + all.length) % all.length; const keep = typed; write1(all[chosen]); typed = keep; draw(); }
 		else if (altKey && shiftKey && !ctrlKey && event.browserEvent.code === 'KeyO') openPanel();
 		else return;

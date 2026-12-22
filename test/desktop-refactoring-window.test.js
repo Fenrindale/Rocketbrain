@@ -170,6 +170,16 @@ test('Rename and parameters leave the text to the extension; typing elsewhere en
   assert.equal(await page.evaluate(() => call('hint', { message: 'Not here.' })), true); assert.equal((await see(() => editor.told))[0], 'Not here.');
 });
 
+test('Table alias: the comment sign stands after the name, and Escape keeps the name as it is', options, async t => {
+  const r = await open(t, text), { page, see } = r, alias = { ...variable, kind: 'alias', choices: undefined, hint: undefined, sign: 'comments', keep: true };
+  await r.begin(alias); assert.equal(await see(() => editor.text()), body('i')); assert.deepEqual(await see(() => editor.signs()), [['rb-inplace-sign rb-inplace-comments', '\u2009\u2009//\u2009']]);
+  await r.shot('inplace-alias');
+  await r.type('su'); await r.key('Escape');
+  assert.deepEqual(await r.done(), { action: 'done', name: 'su', options: [] }); assert.equal(await see(() => editor.text()), body('su'));
+  await see(() => editor.model.undo()); assert.equal(await see(() => editor.text()), text, 'one step back');
+  await r.begin(alias); await r.key('Escape'); assert.equal((await r.done()).action, 'done'); assert.equal(await see(() => editor.text()), body('i'));
+});
+
 test('a constant shows its declaration above the name', options, async t => {
   const r = await open(t, text), { page } = r;
   await r.begin({ ...variable, kind: 'constant', window: true, balloon: [line + 8, line + added.length - 1], options: [{ id: 'move', label: 'Move to another class', off: true }] });

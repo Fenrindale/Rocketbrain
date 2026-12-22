@@ -42,7 +42,9 @@ function fakeEditor(text, uri = 'file:///p/A.java') {
       if (command === 'acceptSelectedSuggestion' && editor.suggestion) { const word = /[\p{L}\p{N}_]*$/u.exec(text.slice(0, selection.end))[0].length, spot = { start: selection.start === selection.end ? selection.start - word : selection.start, end: selection.end }, { insertText } = editor.suggestion; editor.suggestion = undefined; change([{ range: ranged(spot), text: insertText }]); selection = { start: spot.start + insertText.length, end: spot.start + insertText.length }; return; }
       if (command === 'hideSuggestWidget') editor.suggestion = undefined; editor.told.push(command);
     }, onDidBlurEditorWidget: () => ({ dispose() {} }), onDidChangeCursorPosition: () => ({ dispose() {} }),
-    text: () => text, marks: name => [...collections].flat().filter(mark => mark.options.className === name).map(mark => text.slice(mark.start, mark.end)), chosen: () => text.slice(selection.start, selection.end), caret: () => text.slice(0, selection.end) + '|' + text.slice(selection.end),
+    text: () => text, marks: name => [...collections].flat().filter(mark => mark.options.className === name).map(mark => text.slice(mark.start, mark.end)),
+    // What the marks write after their text, with its class.
+    signs: () => [...collections].flat().filter(mark => mark.options.after).map(mark => [mark.options.after.inlineClassName, mark.options.after.content]), chosen: () => text.slice(selection.start, selection.end), caret: () => text.slice(0, selection.end) + '|' + text.slice(selection.end),
     key: (key, more = {}) => { const browserEvent = { key, code: '', altKey: false, shiftKey: false, ctrlKey: false, metaKey: false, ...more }; let taken = false; tell('keys', { browserEvent, preventDefault: () => { taken = true; }, stopPropagation() {} }); return taken; },
     type: (word, at = selection) => { for (const letter of word) { const spot = { ...at }; change([{ range: ranged(spot), text: letter }]); at = selection = { start: spot.start + 1, end: spot.start + 1 }; } } };
   return editor;

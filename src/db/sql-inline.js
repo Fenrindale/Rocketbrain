@@ -190,4 +190,4 @@ function prepareInline(sql, offset) {
   return def ? inlineCte(def) : null;
 }
 
-module.exports = { prepareInline };
+module.exports = { prepareInline, fromItems };
