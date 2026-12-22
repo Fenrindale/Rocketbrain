@@ -1,0 +1,75 @@
+'use strict';
+
+// The completion list of the Java engine made into that of IntelliJ IDEA 2026.3 (docs/desktop-04880-java-completion.md): what the
+// original leaves out goes, keywords the engine forgets come in, the order and the inserted text follow the original.
+
+const { arrangeCompletions, completionPlace } = require('./completion-order');
+const { codeBefore, completedText, isWord, missingKeywords } = require('./completion-text');
+
+/** Packages of the JDK that are not for other code. */
+const CLOSED = /^(?:sun|java\.awt\.peer|jdk\.dynalink)(?:\.|$)|^(?:jdk|com\.sun)\.(?:.*\.)?internal(?:\.|$)|^com\.sun\.(?!source(?:\.|$)|jdi(?:\.|$)|management(?:\.|$)|net\.httpserver|nio\.sctp|security\.|tools\.attach)/u;
+/** The numbers of the engine for members of an instance, and for static ones behind it; a type that fits takes 480 or 320 off. */
+const OF_INSTANCE = /^\d{5}(?:903[45]|855[45]|871[45])$/u, STATIC = /^\d{5}(?:921[013]|873[01]|889[01])$/u;
+const TYPES = new Set(['Class', 'Interface', 'Enum', 'Struct', 'Constructor']), LONGEST = 2 * 1024 * 1024, KEPT = 300;
+
+const nameOf = item => typeof item.label === 'string' ? item.label : item.label?.label ?? '', describedOf = item => typeof item.label === 'string' ? '' : item.label?.description ?? '', argumentsOf = item => typeof item.label === 'string' ? '' : item.label?.detail ?? '';
+const textOf = item => typeof item.insertText === 'string' ? item.insertText : item.insertText?.value ?? nameOf(item);
+/** What tells a proposal from the others, to find it again: the class and the arguments of a method, the full name of a class. */
+const keyOf = item => (item.detail ? String(item.detail).split(' : ')[0] : `${describedOf(item)} ${nameOf(item)}${argumentsOf(item)}`).slice(0, 300);
+
+/** Whether the original leaves a proposal out: templates of the engine, closed packages, static members behind an instance or of a class far away. */
+function isLeftOut(item, kind, place, isInstance) {
+  if (kind === 'Snippet') return true;
+  if (TYPES.has(kind) || kind === 'Module') { const holder = kind === 'Module' ? nameOf(item) : /^[\p{L}\p{N}_$.]+$/u.test(item.detail ?? '') && item.detail.includes('.') ? item.detail.slice(0, item.detail.lastIndexOf('.')) : describedOf(item); return CLOSED.test(holder); }
+  // Static members that are not imported have the package of their class with them; the original names them on the second Ctrl+Space.
+  if (place.kind === 'code' && ['Method', 'Field', 'Constant', 'EnumMember'].includes(kind) && /^\p{Ll}[\p{L}\p{N}_$]*\.[\p{L}\p{N}_$.]+\.[\p{L}\p{N}_$]+(?:\(| :)/u.test(item.detail ?? '')) return true;
+  return isInstance && place.kind === 'member' && STATIC.test(item.sortText ?? '');
+}
+
+/** Editor | General | Code Completion: which letters have to be written as in the name, and how the list is made. */
+function completionOptions(vscode) {
+  const settings = vscode.workspace.getConfiguration('rocketbrain.editor.completion'); return { letters: settings.get('matchCase', true) === false ? 'none' : settings.get('matchCaseLetters', 'first'), isAlphabetical: settings.get('sortAlphabetically', false) === true, brackets: settings.get('insertParentheses', true) !== false };
+}
+/** Whether a name fits the letters that were typed: one that begins with the first letter has it as it is written, or all of them are. */
+function fitsCase(name, prefix, letters) {
+  if (!prefix || letters === 'none') return true; if (letters !== 'all') return name[0] === prefix[0] || name[0]?.toLowerCase() !== prefix[0].toLowerCase();
+  let at = 0; for (const letter of name) if (letter === prefix[at]) at++; return at >= prefix.length;
+}
+
+/** The list of the engine at a place, changed where it stands. `recent` holds the keys of what was chosen, the last one first. */
+function shapeCompletions(vscode, document, position, result, { recent = [], letters = 'first', isAlphabetical = false, brackets = true } = {}) {
+  const items = Array.isArray(result) ? result : result?.items, text = document.getText(); if (!Array.isArray(items) || text.length > LONGEST) return result;
+  const offset = document.offsetAt(position), place = completionPlace(text, offset); let end = offset; while (isWord(text[end])) end++;
+  const line = text.indexOf('\n', end), blankBelow = new Set(), rest = text.slice(end, line < 0 ? text.length : line).replace(/\r$/u, ''), below = line < 0 ? '' : text.slice(line + 1).split('\n', 1)[0], kindOf = item => vscode.CompletionItemKind[item.kind], facts = place.kind === 'code' ? codeBefore(text, place.start) : { follows: [] };
+  const isInstance = place.kind === 'member' && items.some(item => OF_INSTANCE.test(item.sortText ?? '')), kept = [], seen = new Set();
+  for (const item of items) {
+    const kind = kindOf(item), key = `${nameOf(item)}${argumentsOf(item)}#${TYPES.has(kind) ? item.detail ?? describedOf(item) : kind === 'Keyword' ? '' : item.detail ?? ''}`; if (isLeftOut(item, kind, place, isInstance) || seen.has(key) || !fitsCase(nameOf(item), place.prefix, letters)) continue; seen.add(key); kept.push(item);
+  }
+  const start = document.positionAt(place.start);
+  if (place.kind === 'code') for (const word of missingKeywords({ facts, prefix: place.prefix, there: new Set(kept.filter(item => kindOf(item) === 'Keyword').map(nameOf)) })) {
+    const item = new vscode.CompletionItem(word, vscode.CompletionItemKind.Keyword); item.range = { inserting: new vscode.Range(start, position), replacing: new vscode.Range(start, document.positionAt(end)) }; item.insertText = new vscode.SnippetString(word); kept.push(item);
+  }
+  for (const item of kept) {
+    const own = completedText({ name: nameOf(item), kind: kindOf(item), text: textOf(item), place, facts, rest, isWanted: /^\d{5}8/u.test(item.sortText ?? '') }); if (!own) continue;
+    if (own.isMember && !rest.trim() && /^\s*[^\s}]/u.test(below)) blankBelow.add(item);
+    item.insertText = new vscode.SnippetString(own.text); const { inserting, replacing } = item.range?.inserting ? item.range : { inserting: item.range, replacing: item.range }; if (!inserting || !own.swallow || inserting.start.line !== position.line) continue;
+    const after = document.positionAt(end + own.swallow); item.range = { inserting: end === offset ? new vscode.Range(inserting.start, after) : inserting, replacing: new vscode.Range(replacing.start, after) };
+  }
+  if (!brackets) for (const item of kept) if (kindOf(item) === 'Method' && facts.isMember !== true) item.insertText = new vscode.SnippetString(textOf(item).replace(/\([\s\S]*$/u, ''));
+  const order = new Map(recent.slice(0, KEPT).map((key, index) => [key, index + 1])); arrangeCompletions(kept, { text, offset, kindOf, isAlphabetical, recent: item => order.get(keyOf(item)) });
+  // The command that runs behind a completed name learns what was chosen, and whether a call needs its brackets.
+  for (const item of kept) if (item.command?.arguments) item.command.arguments[1] = { key: keyOf(item), ...brackets && ['Method', 'Constructor'].includes(kindOf(item)) && argumentsOf(item) ? { call: argumentsOf(item) !== '()' } : {}, ...blankBelow.has(item) ? { blankAt: position.line + 1 } : {} };
+  // The engine names no classes at an empty place; the first letter asks again.
+  const isIncomplete = Boolean(result.isIncomplete) || place.kind === 'code' && !place.prefix; return Array.isArray(result) && !isIncomplete ? kept : new vscode.CompletionList(kept, isIncomplete);
+}
+
+/** The keys of what was chosen with one more in front. */
+const chosen = (recent, key) => [key, ...recent.filter(other => other !== key)].slice(0, KEPT);
+
+/** Where the caret goes when a call was completed before brackets or letters that were there already: { insert?, move? }. */
+function bracketsAfter(text, at, hasArguments) {
+  if (text[at] === '(') return { move: text[at + 1] === ')' && !hasArguments ? 2 : 1 };
+  return isWord(text[at]) ? { insert: '()', move: hasArguments ? 1 : 2 } : undefined;
+}
+
+module.exports = { completionOptions, bracketsAfter, chosen, isLeftOut, keyOf, shapeCompletions };

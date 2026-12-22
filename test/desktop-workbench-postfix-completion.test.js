@@ -7,7 +7,7 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
 const { createWorkbench } = require('./support/desktop-workbench-harness.js');
-const { postfixCandidates } = require('../src/java/postfix-templates.js');
+const { EXAMPLES } = require('../src/java/postfix-templates');
 
 const open = async (mode, stored = {}) => {
   const writes = [], values = new Map(Object.entries(stored));
@@ -51,10 +51,9 @@ test('Postfix Completion has each original\'s rows, groups and templates, with t
   assert.deepEqual(rows.filter(row => row.level === '1').map(row => row.name), ['TypeScript', 'Java', 'JavaScript', 'Kotlin', 'Groovy']);
   assert.equal(rows.filter(row => row.level === '2').length, 134);
   assert.ok(rows.every(row => row.checked), 'every recorded template is checked');
-  // The Java templates Rocketbrain or the Java engine completes are the rows that can change.
+  // The Java templates Rocketbrain completes are the rows that can change; toList has three examples.
   assert.deepEqual(rows.filter(row => !row.disabled).map(row => row.name.split(' ')[0]),
-    ['assert', 'cast', 'else', 'for', 'fori', 'format', 'forr', 'if', 'nn', 'not', 'null', 'opt', 'par', 'serr', 'souf', 'sout', 'soutv',
-      'throw', 'var', 'while']);
+    Object.keys(EXAMPLES).flatMap(key => key === 'toList' ? [key, key, key] : [key]).sort((a, b) => a < b ? -1 : a > b ? 1 : 0));
   assert.deepEqual(java.byClass('rb-file-colors-tool').map(button => [button.attributes.get('aria-label'), button.disabled]),
     [['Add', true], ['Remove', true], ['Edit', true], ['Duplicate', true]]);
   assert.deepEqual(java.code('Before'), ['The code where the template is typed', 'appears here.']);
@@ -103,13 +102,4 @@ test('Selecting a template shows its code, the arrows fold and move, and Space t
   assert.equal(page.rows().find(row => row.name === 'nn if (expr != null)').disabled, false, 'the tree stays usable');
   await page.press('Apply');
   assert.deepEqual(JSON.parse(JSON.stringify(page.writes.sort())), [['rocketbrain.java.postfixCompletion', false, 2], ['rocketbrain.java.postfixDisabled', ['if', 'var'], 2]]);
-});
-
-test('Java postfix completion leaves out the templates turned off, and offers none while it is off', () => {
-  const source = 'class A { void f(boolean ready) {\n  ready.\n} }';
-  const cursor = source.indexOf('ready.') + 'ready.'.length;
-  const offered = postfix => postfixCandidates(source, cursor, postfix).map(item => item.prefix);
-  assert.deepEqual(offered(true), ['if', 'nn', 'null', 'for', 'var', 'not']);
-  assert.deepEqual(offered(['if', 'var']), ['nn', 'null', 'for', 'not']);
-  assert.deepEqual(offered(false), []);
 });

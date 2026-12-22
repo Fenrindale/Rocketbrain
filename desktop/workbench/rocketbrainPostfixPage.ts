@@ -4,8 +4,7 @@
 // orig-dg/settings-postfix-0257.png, .json and -rows-0257.json, with a template selected in orig-dg/settings-postfix-from-0257.*).
 // A bordered list with Add, Remove, Edit and Duplicate over a tree of language groups and their templates, each with a check box,
 // its key and an example; beside it a description over Before and After code. Selecting a template shows its code there.
-// The Java templates completed by Rocketbrain (src/java/postfix-templates.js) or the Java engine (src/java/jdt-postfix-filter.js) can be
-// turned off one by one; the other rows show the recorded mark and are disabled. The descriptions and the code shown are Rocketbrain's own.
+// The Java templates completed by Rocketbrain (src/java/postfix-templates.js) can be turned off one by one; the other rows show the recorded mark and are disabled. The descriptions and the code shown are Rocketbrain's own.
 
 export type PostfixRow = readonly [key: string, example: string];
 export type PostfixGroup = readonly [name: string, rows: readonly PostfixRow[]];
@@ -168,10 +167,9 @@ export const postfixTemplateGroups: Record<'java' | 'database', readonly Postfix
 	],
 };
 
-// The Java templates completed after an expression and a dot: Rocketbrain's own (src/java/postfix-templates.js) and the Java engine's,
-// which follow this page too (src/java/jdt-postfix-filter.js).
-export const rocketbrainJavaPostfix: ReadonlySet<string> = new Set(['if', 'nn', 'null', 'for', 'var', 'not', 'assert', 'cast', 'else',
-	'fori', 'forr', 'format', 'opt', 'par', 'sout', 'souf', 'soutv', 'serr', 'throw', 'while']);
+// The Java templates completed after an expression and a dot (src/java/postfix-templates.js).
+export const rocketbrainJavaPostfix: ReadonlySet<string> = new Set(['arg', 'assert', 'cast', 'castvar', 'else', 'for', 'fori', 'format', 'forr', 'if', 'inst', 'instanceof', 'iter', 'lambda', 'nn', 'not', 'notnull', 'null',
+	'opt', 'par', 'reqnonnull', 'return', 'serr', 'souf', 'sout', 'soutv', 'stream', 'switch', 'synchronized', 'throw', 'toList', 'toSet', 'try', 'var', 'while']);
 export const postfixDisabledKey = 'rocketbrain.java.postfixDisabled';
 
 // What the list shows while no template is selected, and the code of a selected template.

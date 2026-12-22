@@ -26,6 +26,7 @@ import { IEditorService } from '../services/editor/common/editorService.js';
 import { ProgressService } from '../services/progress/browser/progressService.js';
 import { EncodingMode, ITextFileService } from '../services/textfile/common/textfiles.js';
 import { encodeMarkup } from './rocketbrainMarkupWindows.js';
+import { connectCompletionKeys } from './rocketbrainCompletionKeys.js';
 import { connectSmartKeys } from './rocketbrainSmartKeys.js';
 import { datagripMainMenuSpec, intellijMainMenuSpec, type MainMenuSpecRow } from './rocketbrainTitlebarMenu.js';
 import { databaseNewList } from './rocketbrainDatabaseTreeMenu.js';
@@ -401,7 +402,8 @@ export function connectMenuCommands(host: MenuCommandsHost) {
 		on('rocketbrain.desktop.scrollToCenter', 'Scroll to Center', () => {
 			const editor = active(), caret = editor?.getPosition(); if (editor && caret) editor.setScrollTop(Math.max(0, editor.getTopForPosition(caret.lineNumber, caret.column) - Math.round(editor.getLayoutInfo().height / 3)));
 		}, 'editorIsOpen');
-		connectSmartKeys({ editors: code, active, setting: key => settings.getValue(key), context: key => contexts.getContextKeyValue(key), on, keep: item => { drops.push(item); } });
+		connectSmartKeys({ editors: code, active, run: command => host.run(command), setting: key => settings.getValue(key), context: key => contexts.getContextKeyValue(key), on, keep: item => { drops.push(item); } });
+		connectCompletionKeys({ editors: code, setting: key => settings.getValue(key), keep: item => { drops.push(item); } });
 		on('rocketbrain.desktop.goToEndpoint', 'Endpoint…', () => host.run('rocketbrain.desktop.searchEverywhereDialog', { tab: 'all', query: '/url ' }));
 
 		// ----- The main toolbar and the status bar with the keyboard: the arrows and Tab go round, Escape returns to the editor

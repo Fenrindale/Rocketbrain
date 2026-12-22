@@ -3679,6 +3679,37 @@
           "scope": "application",
           "description": "Editor | General | Smart Keys: End on blank line moves caret to indent position. End fills an empty line up to the depth its code would have."
         },
+        "rocketbrain.editor.completion.insertSingle": {
+          "type": "boolean",
+          "default": true,
+          "scope": "application",
+          "description": "Editor | General | Code Completion: Automatically insert single suggestions for: Basic Completion. Ctrl+Space writes the only suggestion at once."
+        },
+        "rocketbrain.editor.completion.matchCase": {
+          "type": "boolean",
+          "default": true,
+          "scope": "application",
+          "description": "Editor | General | Code Completion: Match case. A name is suggested only where the typed letters are written as in it."
+        },
+        "rocketbrain.editor.completion.matchCaseLetters": {
+          "type": "string",
+          "enum": ["first", "all"],
+          "default": "first",
+          "scope": "application",
+          "description": "Editor | General | Code Completion: Match case: the first letter only, or all letters."
+        },
+        "rocketbrain.editor.completion.sortAlphabetically": {
+          "type": "boolean",
+          "default": false,
+          "scope": "application",
+          "description": "Editor | General | Code Completion: Sort suggestions alphabetically."
+        },
+        "rocketbrain.editor.completion.insertParentheses": {
+          "type": "boolean",
+          "default": true,
+          "scope": "application",
+          "description": "Editor | General | Code Completion: Insert parentheses automatically when applicable."
+        },
         "rocketbrain.editor.smartKeys.tabOutOfBrackets": {
           "type": "boolean",
           "default": true,
@@ -4724,7 +4755,7 @@
         },
         "rocketbrain.java.postfixDisabled": {
           "type": "array",
-          "items": { "type": "string", "enum": ["if", "nn", "null", "for", "var", "not", "assert", "cast", "else", "fori", "forr", "format", "opt", "par", "sout", "souf", "soutv", "serr", "throw", "while"] },
+          "items": { "type": "string", "enum": ["arg", "assert", "cast", "castvar", "else", "for", "fori", "format", "forr", "if", "inst", "instanceof", "iter", "lambda", "nn", "not", "notnull", "null", "opt", "par", "reqnonnull", "return", "serr", "souf", "sout", "soutv", "stream", "switch", "synchronized", "throw", "toList", "toSet", "try", "var", "while"] },
           "uniqueItems": true,
           "default": [],
           "scope": "resource",

@@ -1,0 +1,123 @@
+'use strict';
+
+// Code completion of Java (docs/desktop-04880-java-completion.md): the order and the text of what the engine proposes, the keywords it
+// leaves out, and the postfix templates. test/fixtures/java-postfix.json holds what the templates made of our own small texts in
+// IntelliJ IDEA 2026.3: [text with the caret at |, text afterwards, an import that came with it].
+
+const assert = require('node:assert/strict');
+const test = require('node:test');
+const { bracketsAfter, chosen, completionOptions, keyOf, shapeCompletions } = require('../src/java/completion-list');
+const { codeBefore } = require('../src/java/completion-text');
+const { completionPlace } = require('../src/java/completion-order');
+const { EXAMPLES, opposite, postfixTemplates, receiverAt, registerJavaPostfixTemplates, typedSource } = require('../src/java/postfix-templates');
+const seen = require('./fixtures/java-postfix.json');
+
+// ----- A small stand-in for the editor
+class Position { constructor(line, character) { this.line = line; this.character = character; } }
+class Range { constructor(start, end) { this.start = start; this.end = end; } }
+class SnippetString { constructor(value) { this.value = value; } }
+class CompletionItem { constructor(label, kind) { this.label = label; this.kind = kind; } }
+class CompletionList { constructor(items, isIncomplete) { this.items = items; this.isIncomplete = isIncomplete; } }
+class TextEdit { constructor(range, newText) { this.range = range; this.newText = newText; } }
+const CompletionItemKind = {}; ['Text', 'Method', 'Function', 'Constructor', 'Field', 'Variable', 'Class', 'Interface', 'Module', 'Property', 'Unit', 'Value', 'Enum', 'Keyword', 'Snippet', 'Color', 'File', 'Reference', 'Folder', 'EnumMember', 'Constant'].forEach((name, index) => { CompletionItemKind[name] = index; CompletionItemKind[index] = name; });
+const vscode = { Position, Range, SnippetString, CompletionItem, CompletionList, CompletionItemKind, TextEdit };
+const documentOf = text => ({ version: 1, languageId: 'java', isClosed: false, uri: { fsPath: 'A.java' }, getText: () => text, positionAt: at => { const lines = text.slice(0, at).split('\n'); return new Position(lines.length - 1, lines.at(-1).length); }, offsetAt: ({ line, character }) => text.split('\n').slice(0, line).reduce((sum, row) => sum + row.length + 1, 0) + character });
+
+const inMethod = (code, type = 'void') => `package demo;\n\nimport java.util.*;\n\nclass Spare {\n    int size;\n    static int COUNT;\n    ${type} go(String name) {\n        ${code}\n    }\n}\n`;
+/** A proposal as the engine gives it: name(arguments) : result, its kind, the last four digits of its number, the class it belongs to. */
+function proposal([name, kind, number, owner = '', text], { start, position, end }) {
+  const [, word, more = '', result = ''] = /^([^(:]+?)(\(.*\))?(?: : (.*))?$/u.exec(name), item = new CompletionItem({ label: word, ...more ? { detail: more } : {}, description: result }, CompletionItemKind[kind]);
+  return Object.assign(item, { sortText: number ? `99999${number}` : undefined, detail: owner && (kind === 'Method' || kind === 'Field' ? `${owner}.${word}${more} : ${result}` : `${owner}.${word}`), insertText: new SnippetString(text ?? word + (more ? more === '()' ? '()' : '(${0})' : '')), range: { inserting: new Range(start, position), replacing: new Range(start, end) }, command: { command: 'after', arguments: [null] } });
+}
+function shaped(marked, proposals, options = {}) {
+  const at = marked.indexOf('|'), text = marked.replace('|', ''), document = documentOf(text), place = completionPlace(text, at); let end = at; while (/[\p{L}\p{N}_$]/u.test(text[end] ?? '')) end++;
+  const where = { start: document.positionAt(place.start), position: document.positionAt(at), end: document.positionAt(end) }, result = shapeCompletions(vscode, document, where.position, { isIncomplete: false, items: proposals.map(row => proposal(row, where)) }, options), items = [...result.items].sort((a, b) => a.sortText < b.sortText ? -1 : 1);
+  const label = item => typeof item.label === 'string' ? item.label : item.label.label + (item.label.detail ?? '');
+  /** The text after an item was taken with Enter, or with Tab. */
+  const taken = (name, mode = 'inserting') => { const item = items.find(other => label(other) === name || (other.label.label ?? other.label) === name), range = item.range[mode]; return text.slice(0, document.offsetAt(range.start)) + item.insertText.value + text.slice(document.offsetAt(range.end)); };
+  return { items, names: items.map(label), isIncomplete: result.isIncomplete, line: (name, mode) => taken(name, mode).split('\n').slice(place.start === 0 ? 0 : text.slice(0, place.start).split('\n').length - 1).join('\n').split('\n    }\n')[0].trim() };
+}
+
+test('the members of a value stand in the order of IntelliJ IDEA', () => {
+  const rows = [['charAt(int index) : char', 'Method', 9035, 'String'], ['getClass() : Class<?>', 'Method', 9035, 'Object'], ['notify() : void', 'Method', 9035, 'Object'], ['subSequence(int a, int b) : CharSequence', 'Method', 9035, 'String'], ['substring(int a) : String', 'Method', 9035, 'String'], ['trim() : String', 'Method', 9035, 'String'], ['CASE_ORDER : Comparator<String>', 'Field', 9210, 'String'], ['format(String a) : String', 'Method', 9211, 'String'], ['syserr', 'Snippet', 9999]];
+  assert.deepEqual(shaped(inMethod('name.|'), rows).names, ['charAt(int index)', 'substring(int a)', 'trim()', 'subSequence(int a, int b)', 'getClass()', 'notify()'], 'what is static and the templates of the engine are left out');
+  const wanted = shaped(inMethod('String s = name.|;'), [['charAt(int index) : char', 'Method', 9035, 'String'], ['trim() : String', 'Method', 8555, 'String'], ['notify() : void', 'Method', 9115, 'Object'], ['valueOf(int a) : String', 'Method', 8731, 'String']]);
+  assert.deepEqual(wanted.names, ['trim()', 'charAt(int index)', 'notify()'], 'the wanted type goes first'); assert.equal(wanted.isIncomplete, false);
+  assert.deepEqual(shaped(inMethod('Math.|'), [['max(int a) : int', 'Method', 9179, 'Math'], ['PI : double', 'Field', 9178, 'Math']]).names, ['max(int a)', 'PI'], 'a class keeps its static members');
+  const recent = [keyOf(proposal(rows[5], {})), 'String.gone()']; assert.equal(shaped(inMethod('name.|'), rows, { recent }).names[0], 'trim()', 'what was chosen lately goes first'); assert.deepEqual(chosen(['a', 'b'], 'b'), ['b', 'a']);
+});
+
+test('names, members, keywords and classes at a statement', () => {
+  const { names, isIncomplete } = shaped(inMethod('|'), [['stop() : void', 'Method', 9163, 'Spare'], ['hashCode() : int', 'Method', 9163, 'Object'], ['wait() : void', 'Method', 9163, 'Object'], ['size : int', 'Field', 9162, 'Spare'], ['COUNT : int', 'Field', 9162, 'Spare'], ['name : String', 'Variable', 9161], ['Spare', 'Class', 9164, 'demo'], ['Frame', 'Class', 9164, 'java.awt'], ['List', 'Interface', 9164, 'java.util'], ['String', 'Class', 9164, 'java.lang'], ['Inner', 'Class', 9164, 'sun.misc'], ['standard', 'Class', 9164, 'jdk.javadoc.internal.doclets.formats.html.resources'], ['Internal', 'Class', 9164, 'com.sun.org.apache.xml.internal.utils'], ['abs(int a) : int', 'Method', 9211, 'java.lang.Math'], ['PI : double', 'Field', 9210, 'java.lang.Math'], ['ListPeer', 'Class', 9164, 'java.awt.peer'], ['fori', 'Snippet', 9999]]);
+  assert.deepEqual(names.slice(0, 6), ['name', 'size', 'stop()', 'COUNT', 'hashCode()', 'abstract class']); assert.deepEqual(names.slice(names.indexOf('while') + 1), ['wait()', 'boolean', 'byte', 'char', 'double', 'float', 'int', 'long', 'short', 'void', 'Spare', 'String', 'List', 'Frame']); assert.equal(isIncomplete, true, 'the engine names classes only for a letter');
+  assert.deepEqual(shaped(inMethod('|'), [['b() : void', 'Method', 9163, 'Spare'], ['a : int', 'Variable', 9161]], { isAlphabetical: true }).names.slice(0, 2), ['a', 'abstract class']);
+});
+
+test('the first letter is written as in the name, or all of them are', () => {
+  const rows = [['String', 'Class', 9164, 'java.lang'], ['size : int', 'Field', 9162, 'Spare'], ['toString() : String', 'Method', 9163, 'Object'], ['sTop : int', 'Field', 9162, 'Spare']], names = options => shaped(inMethod('st|'), rows, options).names.filter(name => !/^(?:switch|super)/u.test(name));
+  assert.deepEqual(names(), ['size', 'sTop', 'toString()']); assert.deepEqual(names({ letters: 'none' }), ['size', 'sTop', 'toString()', 'String']); assert.deepEqual(names({ letters: 'all' }), [], 'sTop and toString have a letter that is written otherwise');
+  const stored = { matchCase: false }; assert.deepEqual(completionOptions({ workspace: { getConfiguration: () => ({ get: (key, value) => stored[key] ?? value }) } }), { letters: 'none', isAlphabetical: false, brackets: true });
+});
+
+test('what a completed keyword brings with it', () => {
+  const statement = (code, name, type) => shaped(inMethod(code, type), []).line(name);
+  assert.deepEqual(['if', 'while', 'for', 'switch', 'synchronized'].map(name => statement('|', name)), ['if ($0)', 'while ($0)', 'for ($0)', 'switch ($0)', 'synchronized ($0)']); assert.equal(statement('i|(size > 1)', 'if'), 'if ($0size > 1)', 'brackets that are there are used');
+  assert.equal(statement('tr|', 'try'), 'try {\n\t$0\n}'); assert.equal(statement('d|', 'do'), 'do {\n\t$0\n}'); assert.equal(statement('thro|', 'throw'), 'throw'); assert.equal(statement('thi|', 'this'), 'this');
+  assert.equal(statement('retur|;', 'return'), 'return;'); assert.equal(statement('retur|', 'return'), 'return;'); assert.equal(statement('retur|;', 'return', 'int'), 'return ;'); assert.equal(statement('Object a = ne|;', 'new'), 'Object a = new ;');
+  assert.equal(statement('if (size > 1) {\n} els|', 'else'), 'if (size > 1) {\n} else'.slice(16)); assert.equal(statement('try {\n} catc|', 'catch'), '} catch ($0)'); assert.equal(statement('do {\n} whi|', 'while'), '} while ($0)'); assert.equal(statement('boolean a = name inst|;', 'instanceof'), 'boolean a = name instanceof ;');
+  assert.deepEqual(shaped('class A {\n    seal|\n}\n', []).names, ['sealed']);
+});
+
+test('what a completed name brings with it', () => {
+  assert.equal(shaped(inMethod('sto|;'), [['stop() : void', 'Method', 9163, 'Spare', 'stop();']]).line('stop'), 'stop();', 'the semicolon that is there is taken along'); assert.equal(shaped(inMethod('Object o = new ArrayLis|;'), [['ArrayList', 'Class', 8843, 'java.util', 'ArrayList<>()']]).line('ArrayList'), 'Object o = new ArrayList<>($0);');
+  assert.equal(shaped(inMethod('new Runnabl|'), [['Runnable', 'Interface', 9164, 'java.lang', 'Runnable() {\n\t${0}\n};']]).line('Runnable'), 'new Runnable()'); assert.match(shaped(inMethod('Runnable a = new Runnabl|;'), [['Runnable', 'Interface', 8684, 'java.lang', 'Runnable() {\n\t${0}\n}']]).line('Runnable'), /Runnable\(\) \{/u);
+  assert.equal(shaped('class A {\n    @SuppressWarning|\n    int a;\n}\n', [['SuppressWarnings', 'Interface', 8732, 'java.lang', 'SuppressWarnings ']]).line('SuppressWarnings').split('\n')[0], '@SuppressWarnings($0)'); assert.equal(shaped('class A {\n    @Overrid|\n    int a;\n}\n', [['Override', 'Interface', 8732, 'java.lang', 'Override ']]).line('Override').split('\n')[0], '@Override');
+  assert.equal(shaped('import java.util.ArrayLis|\n', [['ArrayList', 'Class', 9164, 'java.util', 'ArrayList;']]).line('ArrayList'), 'import java.util.ArrayList'); assert.equal(shaped('import java.ut|\n', [['java.util', 'Module', 9164, '', 'util.${0:*};']]).line('java.util'), 'import java.util.');
+  const getter = shaped('class A {\n    getSiz|\n    int size;\n}\n', [['getSize() : int', 'Method', 9979, 'int', 'public int getSize() {\n    return size;\n}']]); assert.match(getter.line('getSize'), /\$\{0:return size;\}/u); assert.equal(getter.items[0].command.arguments[1].blankAt, 2, 'an empty line goes below it');
+  assert.equal(shaped(inMethod('name.tri|'), [['trim() : String', 'Method', 9035, 'String']], { brackets: false }).line('trim'), 'name.trim');
+});
+
+test('a call in front of brackets or letters gets its own, or uses them', () => {
+  assert.deepEqual(bracketsAfter('name.substring(1);', 14, true), { move: 1 }); assert.deepEqual(bracketsAfter('name.length();', 11, false), { move: 2 }); assert.deepEqual(bracketsAfter('name.substringabc();', 14, true), { insert: '()', move: 1 }); assert.deepEqual(bracketsAfter('name.lengthabc();', 11, false), { insert: '()', move: 2 }); assert.equal(bracketsAfter('name.length;', 11, false), undefined);
+});
+
+test('what the code before a place says of it', () => {
+  const facts = code => { const text = inMethod(code), at = text.indexOf('|'); const { isStatement, isMember, isValue, isVoid, isSwitch, follows } = codeBefore(text.slice(0, at), at); return [isStatement && 'statement', isMember && 'member', isValue && 'value', isVoid && 'void', isSwitch && 'switch', ...follows].filter(Boolean).join(' '); };
+  assert.equal(facts('|'), 'statement void'); assert.equal(facts('int a = |'), 'void'); assert.equal(facts('if (a) b(); |'), 'statement void else'); assert.equal(facts('try { a(); } catch (E e) { } |'), 'statement void catch finally'); assert.equal(facts('do { a(); } |'), 'statement void while'); assert.equal(facts('switch (a) { |'), 'statement void switch'); assert.equal(facts('a |'), 'value void'); assert.equal(facts('return |'), 'void'); assert.equal(facts('new Runnable() { |'), 'member void');
+});
+
+// ----- Postfix templates
+const TYPES = { name: 'String', all: 'List<String>', parts: 'String[]', ok: 'boolean', size: 'int', error: 'Exception', any: 'Object', numbers: 'List<Integer>', '"text"': 'String', 'name.trim()': 'String' }, typeOf = code => TYPES[code] ?? (/isEmpty\(\)$|equals\(|>/u.test(code) ? 'boolean' : /^\d+$/u.test(code) ? 'int' : undefined);
+const wrapped = code => `class Spare {\n    int size;\n    int run(int size, String name, List<String> all, boolean ok, String[] parts, Exception error, Object any, List<Integer> numbers) throws Exception {\n        ${code.replaceAll('\n', '\n        ')}\n        return 1;\n    }\n}\n`;
+function templatesAt(code, more = {}) {
+  const marked = wrapped(code), at = marked.indexOf('|'), text = marked.replace('|', ''), place = receiverAt(text, at), types = place && [...new Set([place.inner, place.outer])].map(start => ({ start, end: place.dot, type: typeOf(text.slice(start, place.dot)) })).filter(item => item.type); return { text, at, place, list: postfixTemplates(text, at, { types, ...more }) };
+}
+
+test('the postfix templates write what they wrote in IntelliJ IDEA', () => {
+  for (const [code, wanted, ...imports] of seen) {
+    const { text, place, list } = templatesAt(code), made = list.find(item => item.key === place.prefix); assert.ok(made, code);
+    const body = made.body.replaceAll('\n', '\n        ').replaceAll('\t', '    ').replace(/\$1|\$\{1:([^}]*)\}|\$0/u, (_, word) => word ? `«${word}»` : '|').replace(/\$\d/gu, '').replace(/\$\{\d:([^}]*)\}/gu, '$1').replace(/\\([\\$}])/gu, '$1');
+    assert.equal(text.slice(0, made.start) + body + text.slice(made.end), wrapped(wanted), code); assert.deepEqual(made.imports.filter(name => !/ArrayList$/u.test(name) || imports.length), imports.filter(name => !/^java\.util\.List$/u.test(name)), code);
+  }
+});
+
+test('the templates fit the type of the expression', () => {
+  const keys = (code, more) => templatesAt(code, more).list.map(item => item.key).join(' ');
+  assert.equal(keys('name.|'), 'arg cast castvar format inst instanceof lambda nn notnull null opt par reqnonnull return serr souf sout soutv switch synchronized try var'); assert.equal(keys('all.|'), 'arg cast castvar for fori forr inst instanceof iter lambda nn notnull null opt par reqnonnull return serr souf sout soutv synchronized toList toSet try var');
+  assert.equal(keys('String s = name.|;'), 'arg cast format opt par reqnonnull switch', 'in an expression'); assert.equal(keys('ok.|'), '', 'a primitive value shows nothing before a letter'); assert.equal(keys('ok.a|'), 'assert'); assert.equal(keys('error.th|'), 'throw'); assert.deepEqual(templatesAt('parts.to|').list.map(item => item.example), ['Arrays.asList(exp)', 'List.of(exp)']); assert.equal(keys('name.so|', { off: ['souf'] }), 'sout soutv');
+  assert.equal(keys('Math.|', { types: [] }), '', 'a class is no expression'); assert.match(keys('"a".|', { types: [] }), /^arg cast castvar format lambda /u); assert.match(keys('name.|', { types: undefined }), /if .*sout/u); assert.equal(keys('// name.|'), ''); assert.equal(keys('"a.|"'), ''); assert.equal(keys('name .|'), '');
+  assert.deepEqual(['a > 1', 'a == b', '!ok', 'ok', 'a && b', 'name.isEmpty()', '!(a && b)'].map(opposite), ['a <= 1', 'a != b', 'ok', '!ok', '!(a && b)', '!name.isEmpty()', '(a && b)']);
+  const { enum: offered } = [require('../package.json').contributes.configuration].flat().map(section => section.properties?.['rocketbrain.java.postfixDisabled']).find(Boolean).items; assert.deepEqual(offered, Object.keys(EXAMPLES), 'each of them can be turned off');
+});
+
+test('the source that is asked for types holds the expression as a value', () => {
+  const { text, at, place } = templatesAt('name.trim().so|'), asked = typedSource(text, place, at); assert.match(asked.text, /\n {8}var rocketbrain\$ = name\.trim\(\);\n {8}return 1;/u); assert.equal(asked.text.slice(asked.at - 6, asked.at), 'trim()'); const inner = templatesAt('run(size.pa|);'); assert.match(typedSource(inner.text, inner.place, inner.at).text, /\n {8}run\(size\);\n/u);
+});
+
+test('the provider asks for the types and adds imports', async () => {
+  const text = wrapped('name.op').replace('name.op\n', 'name.op\n'), at = text.indexOf('name.op') + 7, document = documentOf(text); let provider; const asked = [];
+  const host = { ...vscode, workspace: { getConfiguration: () => ({ get: (_, value) => value }) }, languages: { registerCompletionItemProvider: (_, given) => { provider = given; return { dispose() {} }; } }, commands: { executeCommand: async (id, uri, source, place) => { asked.push(id); const start = source.indexOf('= name;') + 2; return [{ start, end: place, type: 'String' }]; } } };
+  registerJavaPostfixTemplates(host); const items = await provider.provideCompletionItems(document, document.positionAt(at), {}); assert.deepEqual(asked, ['rocketbrain.java.expressionTypes']); assert.deepEqual(items.map(item => [item.label.label, item.insertText.value, item.filterText, item.additionalTextEdits.map(edit => edit.newText.trim())]), [['opt', 'Optional.ofNullable(name)$0', 'opt', ['import java.util.Optional;', '']]]);
+  const gone = items[0].additionalTextEdits[1].range; assert.equal(text.slice(document.offsetAt(gone.start), document.offsetAt(gone.end)), 'name.'); assert.equal(document.offsetAt(items[0].range.start), at - 2);
+  assert.equal(items[0].sortText[0], '~', 'behind the members');
+});

@@ -168,6 +168,11 @@ function registerLiveInspections(context, vscode, { java, inspections, output, e
     if (disposed || document.isClosed || document.version !== version || vscode.window.activeTextEditor !== editor) return undefined;
     return showTypeInfo(vscode, editor, list, 'No expression found');
   }
+  /** The expressions around a place of a text that need not be the one of the document, with their types: for the postfix templates. */
+  subscriptions.push(vscode.commands.registerCommand('rocketbrain.java.expressionTypes', async (uri, text, at) => {
+    const document = vscode.workspace.textDocuments.find(item => item.uri.toString() === uri?.toString()); if (disposed || !document || vscode.workspace.isTrusted === false || typeof text !== 'string' || text.length > MOST_FILE) return undefined;
+    const modules = await modulesFor(document); return modules.length ? live().types?.({ path: document.uri.fsPath, text, modules }, at) : undefined;
+  }));
   subscriptions.push(vscode.commands.registerCommand(TYPE, async () => { try { return await typeInfo(); } catch (error) { note(error); void vscode.window.showErrorMessage(error.message); return undefined; } }));
 
   const documentAt = async uri => vscode.workspace.openTextDocument(vscode.Uri.parse(uri));

@@ -1,105 +1,141 @@
 'use strict';
 
-const { lexJava } = require('../spring/java');
+// The Java templates of Editor | General | Postfix Completion as IntelliJ IDEA 2026.3 offers them behind an expression and a dot
+// (docs/desktop-04880-java-completion.md): which ones fit the type of the expression, and what each one writes. `$0` is the caret.
 
-const MAX_SOURCE_BYTES = 512 * 1024;
-const POSTFIX = [
-  { prefix: 'if', description: 'If statement', emit: value => 'if (' + value + ') {\n\t$0\n}' },
-  { prefix: 'nn', description: 'Non-null guard', emit: value => 'if (' + value + ' != null) {\n\t$0\n}' },
-  { prefix: 'null', description: 'Null guard', emit: value => 'if (' + value + ' == null) {\n\t$0\n}' },
-  { prefix: 'for', description: 'Enhanced for loop', emit: value => 'for (${1:Object} ${2:item} : ' + value + ') {\n\t$0\n}' },
-  { prefix: 'var', description: 'Local variable (Java 10+)', emit: value => 'var ${1:value} = ' + value + ';$0' },
-  { prefix: 'not', description: 'Negate expression', expression: true, emit: value => '!(' + value + ')' }
-];
+const { lexJava } = require('../spring/java');
+const { componentOf, namesFor } = require('../live-templates/functions');
+const { importEdits, source } = require('./class-members');
+const { valueNames } = require('./introduce');
+
+const LONGEST = 512 * 1024, TYPES = 'rocketbrain.java.expressionTypes', EXPAND = 'rocketbrain.java.postfix.expand';
+const PRIMITIVES = new Set(['boolean', 'byte', 'char', 'double', 'float', 'int', 'long', 'short']), WHOLE = new Set(['byte', 'char', 'int', 'long', 'short', 'Byte', 'Character', 'Integer', 'Long', 'Short']);
 const STRUCTURAL = new Set(('abstract assert break case catch class continue default do else enum extends final finally for if implements '
   + 'import instanceof interface native new package private protected public record return sealed static super switch synchronized throw '
   + 'throws try void while yield').split(' '));
+/** key: what the list shows behind it. */
+const EXAMPLES = {
+  arg: 'functionCall(expr)', assert: 'assert expr', cast: '((SomeType) expr)', castvar: 'T name = (T)expr', else: 'if (!expr)', for: 'for (T item : expr)', fori: 'for (int i = 0; i < expr.length; i++)', format: 'String.format(expr)',
+  forr: 'for (int i = expr.length-1; i >= 0; i--)', if: 'if (expr)', inst: 'expr instanceof Type ? ((Type) expr). : null', instanceof: 'expr instanceof Type ? ((Type) expr). : null', iter: 'for (T item : expr)', lambda: '() -> expr', nn: 'if (expr != null)',
+  not: '!expr', notnull: 'if (expr != null)', null: 'if (expr == null)', opt: 'Optional.ofNullable(expr)', par: '(expr)', reqnonnull: 'Objects.requireNonNull(expr)', return: 'return expr', serr: 'System.err.println(expr)', souf: 'System.out.printf("", expr)',
+  sout: 'System.out.println(expr)', soutv: 'System.out.println(expr)', stream: 'Arrays.stream(expr)', switch: 'switch(expr)', synchronized: 'synchronized (expr)', throw: 'throw expr', toList: 'new ArrayList<>(exp)', toSet: 'new HashSet<>(exp)',
+  try: 'try { exp } catch(Exception e)', var: 'T name = expr', while: 'while (expr) {}'
+};
 
-function matchingOpen(tokens, at, left, right) {
-  for (let depth = 0; at >= 0; at--) {
-    if (tokens[at].text === right) depth++;
-    if (tokens[at].text === left && --depth === 0) return at;
-  }
-  return -1;
-}
+const matchingOpen = (tokens, at) => { for (let depth = 0; at >= 0; at--) { const { text } = tokens[at]; if (text === ')' || text === ']' || text === '}') depth++; else if ((text === '(' || text === '[' || text === '{') && !--depth) return at; } return -1; };
+const isName = token => token?.kind === 'id' && !STRUCTURAL.has(token.text);
 
+/** The first token of the smallest expression that ends with the token at a place: a name, a call, a chain of them, or new with its class. */
 function atomStart(tokens, at, depth = 0) {
-  if (at < 0 || depth > 20) return -1;
-  const token = tokens[at];
+  const token = tokens[at]; if (!token || depth > 40) return -1;
   let start = at;
   if (token.text === ')' || token.text === ']') {
-    const paren = token.text === ')';
-    const open = matchingOpen(tokens, at, paren ? '(' : '[', token.text);
-    if (open < 0 || !paren && open === 0) return -1;
-    const previous = tokens[open - 1];
-    const called = previous && (previous.kind === 'id' && !STRUCTURAL.has(previous.text) || [')', ']'].includes(previous.text));
-    start = called ? atomStart(tokens, open - 1, depth + 1) : paren ? open : -1;
-  } else if (token.kind !== 'id' || STRUCTURAL.has(token.text)) {
-    return -1;
-  }
+    const open = matchingOpen(tokens, at); if (open < 0) return -1; const before = tokens[open - 1]; start = isName(before) || before && [')', ']'].includes(before.text) && token.text === ']' ? atomStart(tokens, open - 1, depth + 1) : before?.text === '>' && token.text === ')' ? genericStart(tokens, open - 1) : token.text === ')' ? open : -1;
+  } else if (!isName(token) && !['string', 'char', 'number', 'text-block'].includes(token.kind) && !(token.value !== undefined && token.kind !== 'symbol' && token.kind !== 'id')) return -1;
   if (start > 1 && tokens[start - 1].text === '.') start = atomStart(tokens, start - 2, depth + 1);
-  return start;
+  return start > 0 && tokens[start - 1].text === 'new' ? start - 1 : start;
 }
+/** The name before the type arguments that end at a place: ArrayList of new ArrayList<String>(). */
+function genericStart(tokens, at) { let depth = 0; for (; at >= 0; at--) { if (tokens[at].text === '>') depth++; else if (tokens[at].text === '<' && !--depth) return isName(tokens[at - 1]) ? at - 1 : -1; } return -1; }
 
-function escapeSnippetText(value) {
-  return value.replace(/[\\$}]/g, character => '\\' + character);
-}
-
-// postfix is true, false for none, or the Java postfix templates turned off in Editor | General | Postfix Completion.
-function postfixCandidates(source, cursor, postfix = true) {
-  const off = Array.isArray(postfix) ? new Set(postfix) : new Set();
-  if (postfix === false || !Number.isSafeInteger(cursor) || cursor < 0 || cursor > source.length ||
-      Buffer.byteLength(source) > MAX_SOURCE_BYTES) return [];
-  const { tokens, issues } = lexJava(source);
-  if (issues.some(issue => /Unicode|Unterminated/.test(issue))) return [];
-  const prefix = /[A-Za-z][A-Za-z0-9_]*$/.exec(source.slice(0, cursor))?.[0] || '';
-  const start = cursor - prefix.length;
-  const at = tokens.findIndex(token => token.start === start && token.end === cursor && token.kind === 'id');
-  if (prefix && at < 0) return [];
-  const dot = prefix ? tokens[at - 1] : tokens.find(token => token.end === cursor);
-  if (dot?.text === '.' && dot.end === start) {
-    const dotIndex = tokens.indexOf(dot), last = tokens[dotIndex - 1];
-    const firstIndex = atomStart(tokens, dotIndex - 1);
-    if (firstIndex < 0 || !last || last.end !== dot.start || tokens[firstIndex - 1]?.text === 'new') return [];
-    const first = tokens[firstIndex];
-    const receiver = source.slice(first.start, last.end);
-    if (receiver.length > 240 || /[\r\n]|\/\*|\/\//.test(receiver) || receiver === 'null') return [];
-    const lineStart = source.lastIndexOf('\n', first.start - 1) + 1;
-    const newline = source.indexOf('\n', cursor);
-    const tail = source.slice(cursor, newline === -1 ? source.length : newline);
-    const before = source.slice(lineStart, first.start);
-    const reviewedStatement = /^\s*$/.test(before) && /^([ \t]*;)?[ \t\r]*(?:\/\/.*)?$/.test(tail);
-    const semicolon = /^\s*;/.exec(tail)?.[0].length || 0;
-    return POSTFIX.filter(template => !off.has(template.prefix) && template.prefix.startsWith(prefix) &&
-      (template.expression ? !/^[\w$]/.test(source[cursor] || '') : reviewedStatement))
-      .map(template => ({
-        ...template, form: 'postfix', filter: receiver + '.' + template.prefix,
-        body: template.emit(escapeSnippetText(receiver)),
-        start: first.start, end: cursor + (template.expression ? 0 : semicolon)
-      }));
+/** What stands before a caret behind a dot: { prefix, dot, inner, outer, isStatement }, or nothing where no expression ends. */
+function receiverAt(text, offset) {
+  const prefix = /[A-Za-z]*$/u.exec(text.slice(0, offset))[0], dot = offset - prefix.length - 1; if (text[dot] !== '.' || /[\p{L}\p{N}_$]/u.test(text[offset] ?? '') || /[\s.]/u.test(text[dot - 1] ?? ' ')) return undefined;
+  const { tokens, issues } = lexJava(text.slice(0, dot)); if (issues.length || !tokens.length || tokens.at(-1).end !== dot) return undefined;
+  const last = tokens.length - 1, first = atomStart(tokens, last); if (first < 0) return undefined;
+  let from = first; for (; from > 0; from--) {
+    const { text: sign } = tokens[from - 1]; if (sign === ')' || sign === ']') { const open = matchingOpen(tokens, from - 1); if (open < 0 || ['if', 'while', 'for', 'switch', 'synchronized', 'catch'].includes(tokens[open - 1]?.text)) break; from = open + 1; continue; }
+    // The signs of the lexer stand alone: >= is two of them, and so is an arrow.
+    const touches = tokens[from - 2]?.end === tokens[from - 1].start ? tokens[from - 2].text : undefined; if (sign === '=' && ['<', '>', '=', '!'].includes(touches)) { from--; continue; }
+    if ([';', '{', '}', '(', '[', ',', '?', ':', '=', 'return', 'throw', 'else', 'do', 'case', 'assert', 'yield', '@'].includes(sign) || sign === '>' && touches === '-') break;
   }
-  return [];
+  const before = tokens[from - 1]?.text, isStatement = before === undefined || [';', '{', '}', ')', 'else', 'do', '>'].includes(before);
+  return { prefix, dot, inner: tokens[first].start, outer: tokens[from].start, isStatement, text: text.slice(tokens[first].start, dot) };
+}
+
+/** The source in which the types are looked for: without the dot and what follows it, and a statement as a value that is kept. */
+function typedSource(text, { dot, outer, isStatement }, offset) {
+  const lead = isStatement ? 'var rocketbrain$ = ' : '', after = text.slice(offset), end = isStatement && !/^\s*;/u.test(after) ? ';' : '';
+  return { text: `${text.slice(0, outer)}${lead}${text.slice(outer, dot)}${end}${after}`, at: dot + lead.length, shift: lead.length };
+}
+
+/** The type of a value that is written out, which the compiler is not asked for. */
+const literalType = value => /^"/u.test(value) && /"$/u.test(value) ? 'String' : /^'(?:[^'\\]|\\.+)'$/u.test(value) ? 'char' : /^\d+$/u.test(value) ? 'int' : /^\d+[lL]$/u.test(value) ? 'long' : /^(?:true|false)$/u.test(value) ? 'boolean' : undefined;
+const escaped = value => value.replace(/[\\$}]/gu, sign => `\\${sign}`);
+const FLIPPED = { '==': '!=', '!=': '==', '<': '>=', '>=': '<', '>': '<=', '<=': '>' };
+/** The opposite of a condition: a comparison is turned round, one ! goes away. */
+function opposite(value) {
+  const comparison = /^([^<>=!&|?]+?)\s*(==|!=|<=|>=|<|>)\s*([^<>=!&|?]+)$/u.exec(value); if (comparison) return `${comparison[1]} ${FLIPPED[comparison[2]]} ${comparison[3]}`;
+  if (/^!(?:[\p{L}\p{N}_$.]+(?:\([^()]*\))?|\(.*\))$/u.test(value)) return value.slice(1);
+  return /^[\p{L}\p{N}_$.]+(?:\([^()]*\))?(?:\.[\p{L}\p{N}_$]+(?:\([^()]*\))?)*$|^\(.*\)$|^\S+$/u.test(value) ? `!${value}` : `!(${value})`;
+}
+
+/**
+ * The templates at a place. `types` are the expressions that end there, the smallest first: [{ start, end, type }]; without them only
+ * what fits any type is offered. Each is { key, example, body, start, end, imports }.
+ */
+function postfixTemplates(text, offset, { types, off = [] } = {}) {
+  const place = receiverAt(text, offset); if (!place) return [];
+  const { prefix, dot, inner, outer, isStatement } = place, lineEnd = text.indexOf('\n', offset), tail = text.slice(offset, lineEnd < 0 ? text.length : lineEnd), semicolon = /^[ \t]*;/u.exec(tail)?.[0].length ?? 0, isLast = isStatement && /^[ \t]*;?[ \t\r]*(?:\/\/.*)?$/u.test(tail);
+  const typeAt = start => types?.find(item => item.start === start && item.end === dot)?.type, innerType = typeAt(inner) ?? literalType(text.slice(inner, dot)); if (types && innerType === undefined) return [];
+  const type = innerType ?? '', plain = type.replace(/<.*>/u, '').replace(/^.*\./u, ''), isUnknown = !type, isPrimitive = PRIMITIVES.has(type), isArray = /\[\]$/u.test(type), found = [], disabled = new Set(off); if (type === 'void' || isPrimitive && !prefix) return [];
+  const small = text.slice(inner, dot), whole = typeAt(outer) && typeAt(outer) !== 'void' ? outer : inner, large = text.slice(whole, dot), value = escaped(small), all = escaped(large), largeType = typeAt(whole) ?? type; if (/[\r\n]/u.test(large)) return [];
+  const condition = types?.find(item => item.end === dot && item.start >= outer && /^(?:java\.lang\.)?[Bb]oolean$/u.test(item.type)), test = condition ? text.slice(condition.start, dot) : isUnknown ? small : undefined, testStart = condition?.start ?? inner;
+  // A statement takes the semicolon behind it along; an expression leaves everything there.
+  const add = (key, body, start, { imports = [], isWhole = false, example = EXAMPLES[key] } = {}) => { if (EXAMPLES[key] && !disabled.has(key) && key.toLowerCase().startsWith(prefix.toLowerCase())) found.push({ key, example, body, start, end: offset + (isWhole ? semicolon : 0), imports }); };
+  const statement = (key, body, start = whole, more = {}) => { if (isLast) add(key, body, start, { ...more, isWhole: true }); }, block = head => `${head} {\n\t$0\n}`;
+  const isListed = !isUnknown && !isArray && /(?:List|Set|Collection|Queue|Deque|Vector|Stack)$/u.test(plain), isRow = isArray || !isUnknown && (isListed || ['Iterable', 'Path'].includes(plain)), taken = new Set(text.match(/[\p{L}_$][\p{L}\p{N}_$]*/gu)), free = name => { let word = name; for (let count = 1; taken.has(word); count++) word = `${name}${count}`; return word; };
+  if (!isPrimitive) {
+    add('arg', `$1(${value})$0`, inner);
+    if (plain === 'String' || isUnknown) add('format', `String.format(${value}, $1)$0`, inner);
+    add('opt', `Optional.ofNullable(${value})$0`, inner, { imports: ['java.util.Optional'] }); add('reqnonnull', `Objects.requireNonNull(${value})$0`, inner, { imports: ['java.util.Objects'] });
+    for (const key of ['nn', 'notnull']) statement(key, block(`if (${all} != null)`)); statement('null', block(`if (${all} == null)`)); statement('synchronized', block(`synchronized (${all})`));
+    if (!/^"/u.test(small)) for (const key of ['inst', 'instanceof']) statement(key, `${all} instanceof $1 ? (($1) ${all})$0 : null;`); statement('castvar', `$1 $2 = ($1) ${all};$0`);
+    if (/(?:Exception|Error|Throwable)$/u.test(plain)) statement('throw', `throw ${all};$0`);
+  }
+  add('cast', `(($1) ${value})$0`, inner); add('par', `(${value})$0`, inner); statement('lambda', `() -> ${all}$0`);
+  if (test !== undefined) { const no = escaped(opposite(test)), yes = escaped(test); statement('if', block(`if (${yes})`), testStart); statement('else', block(`if (${no})`), testStart); statement('while', block(`while (${yes})`), testStart); statement('assert', `assert ${yes};$0`, testStart); add('not', `${no}$0`, testStart); }
+  if (isRow) { const element = componentOf(type) ?? 'Object', name = free(namesFor(element, small, 'part')[0] ?? 'item'); for (const key of ['for', 'iter']) statement(key, block(`for (${escaped(element)} \${1:${name}} : ${all})`)); }
+  if (isArray || isListed || WHOLE.has(type)) { const count = WHOLE.has(type) ? all : `${all}${isArray ? '.length' : '.size()'}`, letter = free('i'); statement('fori', block(`for (int \${1:${letter}} = 0; \${1:${letter}} < ${count}; \${1:${letter}}++)`)); statement('forr', block(WHOLE.has(type) ? `for (int \${1:${letter}} = ${count}; \${1:${letter}} > 0; \${1:${letter}}--)` : `for (int \${1:${letter}} = ${count} - 1; \${1:${letter}} >= 0; \${1:${letter}}--)`)); }
+  if (isArray) add('stream', `Arrays.stream(${value})$0`, inner, { imports: ['java.util.Arrays'] });
+  if (isArray) { add('toList', `Arrays.asList(${value})$0`, inner, { imports: ['java.util.Arrays'], example: 'Arrays.asList(exp)' }); add('toList', `List.of(${value})$0`, inner, { imports: ['java.util.List'], example: 'List.of(exp)' }); }
+  if (isListed) { add('toList', `new ArrayList<>(${value})$0`, inner, { imports: ['java.util.ArrayList'] }); add('toSet', `new HashSet<>(${value})$0`, inner, { imports: ['java.util.HashSet'] }); }
+  if (plain === 'String' || WHOLE.has(type)) { if (isLast) statement('switch', block(`switch (${all})`)); else add('switch', block(`switch (${value})`), inner); }
+  statement('return', `return ${all};$0`); statement('serr', `System.err.println(${all});$0`); statement('sout', `System.out.println(${all});$0`); statement('souf', `System.out.printf("$1", ${all});$0`); statement('soutv', `System.out.println("${escaped(large.replace(/["\\]/gu, sign => `\\${sign}`))} = " + ${all});$0`);
+  if (!isPrimitive) statement('try', `try {\n\t${all}$0\n} catch (Exception e) {\n\tthrow new RuntimeException(e);\n}`);
+  { const shown = largeType && !/[?&]|capture|^null$/u.test(largeType) ? largeType : 'var', name = free(valueNames(large, largeType)[0] ?? 'value'); statement('var', `${escaped(shown)} \${1:${name}} = ${all};$0`); }
+  return found.sort((a, b) => a.key < b.key ? -1 : a.key > b.key ? 1 : 0);
 }
 
 function registerJavaPostfixTemplates(vscode) {
-  function provide(document, position) {
-    const settings = vscode.workspace.getConfiguration('rocketbrain.java', document.uri);
-    if (!settings.get('postfixCompletion', true)) return [];
-    return postfixCandidates(document.getText(), document.offsetAt(position), settings.get('postfixDisabled', []) || []).map(value => {
-      const item = new vscode.CompletionItem('.' + value.prefix, vscode.CompletionItemKind.Snippet);
-      item.detail = value.description;
-      item.insertText = new vscode.SnippetString(value.body);
-      item.range = new vscode.Range(document.positionAt(value.start), document.positionAt(value.end));
-      item.filterText = value.filter;
+  /** The templates at a caret, with the imports they need as edits. */
+  async function templatesAt(document, position, token) {
+    const settings = vscode.workspace.getConfiguration('rocketbrain.java', document.uri); if (!settings.get('postfixCompletion', true)) return [];
+    const text = document.getText(), offset = document.offsetAt(position), { version } = document; if (text.length > LONGEST) return [];
+    const place = receiverAt(text, offset); if (!place) return []; const asked = typedSource(text, place, offset);
+    const found = await Promise.resolve(vscode.commands.executeCommand(TYPES, document.uri, asked.text, asked.at)).catch(() => undefined); if (token?.isCancellationRequested || document.isClosed || document.version !== version) return [];
+    const types = Array.isArray(found) ? found.filter(item => item.end === asked.at && item.start >= place.outer + asked.shift).map(item => ({ ...item, start: item.start - asked.shift, end: place.dot })) : undefined;
+    let file; const edited = made => made.imports.length ? importEdits(file ??= source(text), made.imports.map(name => ({ name, isStatic: false }))).map(edit => new vscode.TextEdit(new vscode.Range(document.positionAt(edit.start), document.positionAt(edit.end)), edit.text)) : [];
+    return postfixTemplates(text, offset, { types, off: settings.get('postfixDisabled', []) || [] }).filter(made => document.positionAt(made.start).line === position.line).map(made => ({ made, place, imports: edited(made) }));
+  }
+  async function provide(document, position, token) {
+    return (await templatesAt(document, position, token)).map(({ made, place, imports }, index) => {
+      const item = new vscode.CompletionItem({ label: made.key, detail: `  ${made.example}` }, vscode.CompletionItemKind.Snippet); item.insertText = new vscode.SnippetString(made.body); item.range = new vscode.Range(document.positionAt(place.dot + 1), document.positionAt(made.end)); item.filterText = made.key; item.sortText = `~${String(index).padStart(3, '0')}`;
+      // The expression goes away with an edit of its own: the editor puts an item first whose range begins before the letters that are typed.
+      item.additionalTextEdits = [...imports, new vscode.TextEdit(new vscode.Range(document.positionAt(made.start), document.positionAt(place.dot + 1)), '')];
       return item;
     });
   }
-  const provider = vscode.languages.registerCompletionItemProvider({ language: 'java', scheme: 'file' }, {
-    provideCompletionItems(document, position) {
-      try { return provide(document, position); } catch { return []; }
-    }
-  }, '.');
-  return { provide, dispose() { provider.dispose(); } };
+  const provider = vscode.languages.registerCompletionItemProvider({ language: 'java', scheme: 'file' }, { async provideCompletionItems(document, position, token) { try { return await provide(document, position, token); } catch { return []; } } }, '.');
+  /** Tab behind a whole key writes its template without the list. Says whether it did. */
+  async function expand() {
+    const editor = vscode.window.activeTextEditor, document = editor?.document; if (document?.languageId !== 'java' || editor.selections.length !== 1 || !editor.selection.isEmpty) return false;
+    const { active } = editor.selection, { version } = document, found = (await templatesAt(document, active)).find(({ made, place }) => made.key === place.prefix); if (!found || document.version !== version || !editor.selection.active.isEqual(active)) return false;
+    const { made, imports } = found, range = new vscode.Range(document.positionAt(made.start), document.positionAt(made.end)); if (!await editor.insertSnippet(new vscode.SnippetString(made.body), range)) return false;
+    if (imports.length) await editor.edit(builder => { for (const edit of imports) builder.replace(edit.range, edit.newText); }, { undoStopBefore: false, undoStopAfter: false }); return true;
+  }
+  const command = vscode.commands.registerCommand?.(EXPAND, () => expand().catch(() => false));
+  return { provide, expand, dispose() { provider.dispose(); command?.dispose(); } };
 }
 
-module.exports = { postfixCandidates, registerJavaPostfixTemplates };
+module.exports = { EXAMPLES, opposite, postfixTemplates, receiverAt, registerJavaPostfixTemplates, typedSource };

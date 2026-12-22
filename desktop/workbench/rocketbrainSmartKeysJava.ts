@@ -262,11 +262,15 @@ export function javaBackspace(text: string, at: number, unit: number): SmartEdit
 	return { start: above, end: at, text: '', caret: above };
 }
 
-/** A quote behind a word or a number brings the one that closes it, which Code OSS leaves out there: nothing in a string or a comment, or before a name, a bracket or a dot. */
+/**
+ * The quote that closes a typed one where Code OSS leaves it out: behind a word, a number or a string, and before another string. In a
+ * string or a comment it stays alone, and so it does before a name, a bracket or a dot.
+ */
 export function typedQuote(text: string, at: number, sign: string, tokensOf: (text: string) => readonly { readonly kind: string; readonly start: number; readonly end: number }[] = javaTokens): SmartEdit | undefined {
-	if (!isJavaWord(text[at - 2]) || text[at] !== undefined && !/[\s;,)\]}]/u.test(text[at])) return undefined;
+	const next = text[at], before = text[at - 2], isOther = next !== undefined && '"\'`'.includes(next) && next !== sign, isBehind = before !== undefined && '"\'`'.includes(before) && before !== sign;
+	if (!isJavaWord(before) && !isBehind && !isOther || next !== undefined && !isOther && !/[\s;,)\]}]/u.test(next)) return undefined;
 	const around = tokensOf(text.slice(0, at - 1) + text.slice(at)).find(token => token.start < at - 1 && at - 1 <= token.end);
-	return around?.kind === 'word' || around?.kind === 'number' ? { start: at, end: at, text: sign, caret: at } : undefined;
+	return !around || ['word', 'number', 'sign'].includes(around.kind) || isBehind && around.end === at - 1 && !['line', 'block', 'doc'].includes(around.kind) ? { start: at, end: at, text: sign, caret: at } : undefined;
 }
 
 /** What a typed sign brings with it, seen from right behind it: the sign that closes it, a semicolon behind the call, a generic type. */
@@ -279,7 +283,7 @@ export function javaTyped(text: string, at: number, sign: string, unit = 4): Sma
 	}
 	const tokens = javaTokens(text), own = tokens.findIndex(token => token.start < at && at <= token.end); if (own < 0 || tokens[own].kind !== 'sign') return undefined;
 	const code = tokens.filter(token => !['line', 'block', 'doc'].includes(token.kind)), index = code.indexOf(tokens[own]), before = code[index - 1], line = text.indexOf('\n', at), rest = text.slice(at, line < 0 ? text.length : line);
-	if (sign === '{' && (before?.value === '=' || before?.value === ']' || before?.value === '->') && !isJavaWord(rest.trimStart()[0])) return { start: at, end: at, text: '}', caret: at };
+	if (sign === '{' && (before?.value === '=' || before?.value === ']' || before?.value === '->') && !isJavaWord(rest.trimStart()[0]) && !/^[-+*\/%"']/u.test(rest)) return { start: at, end: at, text: '}', caret: at };
 	if (sign === '<' && before?.kind === 'word' && /^\p{Lu}/u.test(before.value) && before.end === at - 1 && !isJavaWord(rest[0])) return { start: at, end: at, text: '>', caret: at };
 	if (sign === '>' && rest[0] === '>') { let depth = 0; for (const token of code) { if (token.start >= at + 1 || token.start < text.lastIndexOf('\n', at - 1)) continue; if (token.value === '<') depth++; else if (token.value === '>') depth--; } return depth < 0 ? { start: at, end: at + 1, text: '', caret: at } : undefined; }
 	// A semicolon in the head of a for stays there; another one is not doubled, and that of a call goes behind it.

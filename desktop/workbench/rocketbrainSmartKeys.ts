@@ -16,6 +16,7 @@ export interface SmartKeysHost {
 	active(): ICodeEditor | undefined;
 	setting(key: string): unknown;
 	context(key: string): unknown;
+	run?(command: string): Promise<unknown>;
 	on(id: string, title: string, run: () => unknown, precondition?: string): void;
 	keep(item: { dispose(): void }): void;
 }
@@ -38,11 +39,14 @@ export function connectSmartKeys(host: SmartKeysHost): void {
 		const start = selections[0].getStartPosition(); return { editor, model, language, text: model.getValue(EndOfLinePreference.LF), at: model.getValueInRange(new Range(1, 1, start.lineNumber, start.column), EndOfLinePreference.LF).length, unit: model.getOptions().indentSize };
 	};
 	const positionOf = (text: string, at: number) => { const before = text.slice(0, at), line = before.lastIndexOf('\n'); return { lineNumber: before.split('\n').length, column: at - line }; };
-	/** Changes the text as one step with what was typed before it, and puts the caret where the change says. Markers are pushed behind the new text only with the caret: an extension would be told of a caret behind it otherwise. */
+	/**
+	 * Changes the text as one step with what was typed before it, and puts the caret where the change says. It runs as a command of the
+	 * editor: executeEdits moves the caret behind the new text for a moment, tells the extensions, and says nothing when it goes back.
+	 */
 	const apply = ({ editor, model, text }: SmartPlace, edit: SmartEdit) => {
 		const from = positionOf(text, edit.start), to = positionOf(text, edit.end), before = smartIndented(edit.text.slice(0, edit.caret - edit.start), model), after = smartIndented(edit.text.slice(edit.caret - edit.start), model);
 		const whole = before + after, lines = before.split('\n'), line = from.lineNumber + lines.length - 1, column = lines.length > 1 ? lines.at(-1)!.length + 1 : from.column + before.length, caret = new Selection(line, column, line, column);
-		editor.executeEdits('rocketbrain.smartKeys', [{ range: new Range(from.lineNumber, from.column, to.lineNumber, to.column), text: whole, ...after ? {} : { forceMoveMarkers: true } }], [caret]); editor.revealPosition({ lineNumber: line, column });
+		editor.executeCommand('rocketbrain.smartKeys', { getEditOperations: (_, builder) => builder.addEditOperation(new Range(from.lineNumber, from.column, to.lineNumber, to.column), whole, !after), computeCursorState: () => caret }); editor.revealPosition({ lineNumber: line, column });
 	};
 	const enter = (editor: ICodeEditor | undefined): boolean => {
 		if (!isOn('enterSmartIndent')) return false; let place = read(editor); if (!place) return false;
@@ -70,9 +74,13 @@ export function connectSmartKeys(host: SmartKeysHost): void {
 	}, editable);
 	// Tab goes behind a bracket or quote that came with the one that was typed.
 	host.on('rocketbrain.desktop.smart.tab', 'Tab', () => {
-		const editor = host.active(), selections = editor?.getSelections(); if (!editor || !selections) return; const caret = selections[0].getPosition();
+		const editor = host.active(), selections = editor?.getSelections(); if (!editor || !selections) return undefined; const caret = selections[0].getPosition();
 		const isBefore = isOn('tabOutOfBrackets') && selections.length === 1 && selections[0].isEmpty() && editor._getViewModel()?.getCursorAutoClosedCharacters().some(range => range.startLineNumber === caret.lineNumber && range.startColumn === caret.column);
-		if (isBefore) editor.setPosition({ lineNumber: caret.lineNumber, column: caret.column + 1 }); else plain(editor, 'tab');
+		if (isBefore) { editor.setPosition({ lineNumber: caret.lineNumber, column: caret.column + 1 }); return undefined; }
+		// Behind the key of a postfix template, as in name.sout, Tab writes the template.
+		const isKey = host.run && selections.length === 1 && selections[0].isEmpty() && smartLanguageOf(editor.getModel()) === 'java' && /[\p{L}\p{N}_$)\]"]\.[A-Za-z]+$/u.test(editor.getModel()!.getLineContent(caret.lineNumber).slice(0, caret.column - 1));
+		if (!isKey) { plain(editor, 'tab'); return undefined; }
+		return host.run!('rocketbrain.java.postfix.expand').catch(() => false).then(isDone => { if (!isDone) plain(editor, 'tab'); });
 	}, editable);
 	host.on('rocketbrain.desktop.smart.end', 'Move Caret to Line End', () => {
 		const editor = host.active(); if (!editor) return; const place = isOn('endBlankLineIndent') ? read(editor) : undefined, line = editor.getPosition()?.lineNumber ?? 0;
@@ -84,11 +92,16 @@ export function connectSmartKeys(host: SmartKeysHost): void {
 
 	// ---- the typed signs
 	const typed = (editor: ICodeEditor, sign: string) => {
-		const language = smartLanguageOf(editor.getModel()), isQuote = sign === '"' || sign === '\''; if (!isQuote && !(language === 'java' && ['{', '<', '>', ';'].includes(sign)) || !language || !editor.hasTextFocus()) return;
+		const language = smartLanguageOf(editor.getModel()), isQuote = sign === '"' || sign === '\'' || sign === '`' && language === 'sql'; if (!language || !editor.hasTextFocus()) return; if (['(', '[', '{'].includes(sign)) open(editor); if (!isQuote && !(language === 'java' && ['{', '<', '>', ';'].includes(sign))) return;
 		if ((isQuote ? host.setting('editor.autoClosingQuotes') : sign === ';' ? undefined : host.setting('editor.autoClosingBrackets')) === 'never') return;
 		const selection = editor.getSelection(), model = editor.getModel()!; if (!selection) return;
 		if (!selection.isEmpty()) { if (sign === '{') block(editor, model, selection); return; }
 		const place = read(editor), edit = place && (language === 'java' ? javaTyped(place.text, place.at, sign, place.unit) : typedQuote(place.text, place.at, sign, text => smartSqlTokens(text, ['mysql', 'mariadb'].includes(String(host.context('rocketbrain.sql.caretDialect') ?? ''))))); if (place && edit) apply(place, edit);
+	};
+	/** Before a string a bracket stays alone: it opens a call around what is there. The one that the editor added goes away. */
+	const open = (editor: ICodeEditor) => {
+		const caret = editor.getPosition(), next = caret && editor.getModel()?.getLineContent(caret.lineNumber).slice(caret.column - 1, caret.column + 1); if (!caret || !next || !/^[)\]}]["'`]$/u.test(next) || !editor.getSelection()?.isEmpty()) return;
+		if (editor._getViewModel()?.getCursorAutoClosedCharacters().some(range => range.startLineNumber === caret.lineNumber && range.startColumn === caret.column)) editor.executeEdits('rocketbrain.smartKeys', [{ range: new Range(caret.lineNumber, caret.column, caret.lineNumber, caret.column + 1), text: '' }]);
 	};
 	/** Statements that a brace was typed around go into a block of their own lines. */
 	const block = (editor: ICodeEditor, model: ITextModel, selection: Selection) => {

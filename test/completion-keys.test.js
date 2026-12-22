@@ -1,0 +1,50 @@
+'use strict';
+
+// The completion popup in an editor (desktop/workbench/rocketbrainCompletionKeys.ts, docs/desktop-04880-java-completion.md), on a small
+// stand-in for the editor of Code OSS and its suggestions.
+
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const test = require('node:test');
+const esbuild = require('esbuild');
+
+const contents = `export class Range { constructor(a, b, c, d) { Object.assign(this, { startLineNumber: a, startColumn: b, endLineNumber: c, endColumn: d }); } }
+export class Selection extends Range { constructor(a, b, c, d) { super(a, b, c, d); this.positionLineNumber = c; this.positionColumn = d; } }`;
+const codeOss = { name: 'code-oss', setup(build) { build.onResolve({ filter: /^\.\.\/\.\.\// }, () => ({ path: 'all', namespace: 'code-oss' })); build.onLoad({ filter: /.*/, namespace: 'code-oss' }, () => ({ contents, loader: 'js' })); } };
+const loaded = (async () => { const module = { exports: {} }; Function('module', 'exports', (await esbuild.build({ entryPoints: [path.join(__dirname, '..', 'desktop', 'workbench', 'rocketbrainCompletionKeys.ts')], bundle: true, write: false, format: 'cjs', logLevel: 'silent', plugins: [codeOss] })).outputFiles[0].text)(module, module.exports); return module.exports; })();
+const event = () => { const runs = []; return [run => { runs.push(run); return { dispose() {} }; }, value => { for (const run of runs) run(value); }]; };
+const METHOD = 0, FIELD = 3, CLASS = 5, KEYWORD = 17, SNIPPET = 28;
+
+/** One line of an editor with the caret at |; an item writes its text with the caret at $ in place of the word before the caret. */
+async function open(marked, { items = [], language = 'java', settings = {} } = {}) {
+  const { connectCompletionKeys } = await loaded; let line = marked.replace('|', ''), at = marked.indexOf('|'), version = 1, state = 0, rows = items; const [onDidTrigger, trigger] = event(), [onDidSuggest, suggest] = event(), [onDidCancel, cancel] = event(), [onWillType, willType] = event(), [onDidType, didType] = event();
+  const model = { getLanguageId: () => language, getVersionId: () => version, getLineContent: () => line };
+  const controller = { model: { get state() { return state; }, onDidTrigger, onDidSuggest, onDidCancel }, widget: { value: { getFocusedItem: () => state ? { item: { completion: rows[0] } } : undefined, isFrozen: () => false } },
+    acceptSelectedSuggestion() { const start = /[\w$]*$/u.exec(line.slice(0, at)).index, [before, after = ''] = rows[0].text.split('$'); line = line.slice(0, start) + before + after + line.slice(at); at = start + before.length; version++; state = 0; cancel({ retrigger: false }); } };
+  const editor = { getContribution: () => controller, getModel: () => model, getPosition: () => ({ lineNumber: 1, column: at + 1 }), setSelection: range => { at = range.positionColumn - 1; }, executeEdits(_, [{ range, text }], [caret]) { line = line.slice(0, range.startColumn - 1) + text + line.slice(range.endColumn - 1); at = caret.positionColumn - 1; }, onWillType, onDidType, onDidDispose: () => ({ dispose() {} }) };
+  connectCompletionKeys({ editors: { listCodeEditors: () => [editor], onCodeEditorAdd: () => ({ dispose() {} }) }, setting: key => settings[key], keep() {} });
+  const shown = () => `${line.slice(0, at)}|${line.slice(at)}`, wait = () => new Promise(done => setTimeout(done, 5));
+  return { shown, async ask(auto = false, found = items) { state = 1; trigger({ auto }); state = 3; rows = found; suggest({ completionModel: { items: found }, isFrozen: false }); await wait(); return shown(); }, async narrow(found) { rows = found; suggest({ completionModel: { items: found }, isFrozen: false }); await wait(); return shown(); },
+    type(sign) { willType(sign); const closing = { '(': ')', '[': ']' }[sign]; if (sign === ')' && line[at] === ')') at++; else { line = line.slice(0, at) + sign + (closing && !/\w/u.test(line[at] ?? '') ? closing : '') + line.slice(at); at++; } version++; didType(sign); return shown(); } };
+}
+const of = (kind, text) => ({ kind, text }), two = item => [item, of(METHOD, 'other()')];
+
+test('Ctrl+Space writes the only item at once', async () => {
+  const only = [of(METHOD, 'trim()')]; assert.equal(await (await open('name.tr|', { items: only })).ask(), 'name.trim()|'); assert.equal(await (await open('select la|', { items: [of(FIELD, 'label')], language: 'sql' })).ask(), 'select label|');
+  assert.equal(await (await open('name.tr|', { items: only })).ask(true), 'name.tr|', 'a list that came by itself waits'); assert.equal(await (await open('name.tr|', { items: only, settings: { 'rocketbrain.editor.completion.insertSingle': false } })).ask(), 'name.tr|'); assert.equal(await (await open('tr|', { items: only, language: 'plaintext' })).ask(), 'tr|');
+  const several = await open('name.t|', { items: two(only[0]) }); assert.equal(await several.ask(), 'name.t|'); assert.equal(await several.narrow(only), 'name.t|', 'a list that was narrowed by typing waits too');
+});
+
+test('signs take the chosen item of a list that was asked for', async () => {
+  // Observed in IntelliJ IDEA 2026.3 with a method that wants an argument, one that wants none, a value, and void ones.
+  const run = async (item, sign, before = 'int a = pla|') => { const editor = await open(before, { items: two(item) }); await editor.ask(); return editor.type(sign); }, args = of(METHOD, 'plainTwo($)'), none = of(METHOD, 'plainOne()'), value = of(FIELD, 'size');
+  assert.deepEqual([await run(args, '('), await run(none, '('), await run(value, '(')], ['int a = plainTwo(|)', 'int a = plainOne(|)', 'int a = size(|)']);
+  assert.deepEqual([await run(args, '.'), await run(none, '.'), await run(value, '.')], ['int a = plainTwo().|', 'int a = plainOne().|', 'int a = size.|']); assert.deepEqual([await run(args, ';'), await run(value, ';')], ['int a = plainTwo();|', 'int a = size;|']);
+  assert.deepEqual([await run(args, ','), await run(value, ','), await run(value, '='), await run(none, '='), await run(value, '['), await run(none, ' ')], ['int a = plainTwo(), |', 'int a = size, |', 'int a = size = |', 'int a = plainOne()=|', 'int a = size[|]', 'int a = plainOne() |']);
+  const stop = of(METHOD, 'stop();'), stopAll = of(METHOD, 'stopAll($);'); assert.deepEqual([await run(stop, ';', 'st|'), await run(stop, '(', 'st|'), await run(stop, '.', 'st|'), await run(stopAll, ';', 'st|'), await run(stopAll, '(', 'st|')], ['stop();|', 'stop(|);', 'stop().|', 'stopAll();|', 'stopAll(|);']);
+  assert.deepEqual([await run(of(CLASS, 'String'), '.', 'Str|'), await run(of(CLASS, 'String'), '(', 'Str|'), await run(of(KEYWORD, 'int'), ' ', 'i|'), await run(of(KEYWORD, 'int'), '(', 'i|')], ['String.|', 'Str(|)', 'int |', 'i(|)']); assert.deepEqual([await run(value, '+'), await run(value, '1'), await run(of(SNIPPET, 'sout'), '.')], ['int a = pla+|', 'int a = pla1|', 'int a = pla.|']);
+});
+
+test('a list that came while typing takes nothing for a sign', async () => {
+  const editor = await open('name.t|', { items: two(of(METHOD, 'trim()')) }); await editor.ask(true); assert.equal(editor.type('.'), 'name.t.|'); const sql = await open('select la|', { items: two(of(FIELD, 'label')), language: 'sql' }); await sql.ask(); assert.equal(sql.type(','), 'select label,|', 'SQL puts no blank behind a comma');
+});

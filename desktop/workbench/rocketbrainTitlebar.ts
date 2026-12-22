@@ -1193,6 +1193,8 @@ Registry.as<{ registerDefaultConfigurations(defaults: { overrides: Record<string
 		// Their Code Completion > Popup leaves Insert selected suggestion by pressing space, dot, or other context-dependent
 		// keys off: a dot or a space is typed, not used to accept the suggestion.
 		'editor.acceptSuggestionOnCommitCharacter': false,
+		// A line below the suggestions tells the keys (rocketbrainWorkbench.css).
+		'editor.suggest.showStatusBar': true,
 		// Their breadcrumbs show where the caret is in the code structure (Editor > General > Breadcrumbs), not the file's folders.
 		'breadcrumbs.filePath': 'off',
 		// Their Code Folding > Fold by default > Imports is checked: a file opens with its imports folded.

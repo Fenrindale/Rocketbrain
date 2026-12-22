@@ -205,4 +205,4 @@ function evaluate(node, env) {
 /** The variables an expression reads. */
 const readsOf = node => !node ? [] : node.variable !== undefined ? [node.variable] : (node.args ?? []).flatMap(readsOf);
 
-module.exports = { evaluate, functionLabels, isKnownFunction: name => byName.has(name), missingFunctions: new Set(MISSING), namesFor, parseExpression, readsOf, singular, typeOf };
+module.exports = { componentOf, evaluate, functionLabels, isKnownFunction: name => byName.has(name), missingFunctions: new Set(MISSING), namesFor, parseExpression, readsOf, singular, typeOf };

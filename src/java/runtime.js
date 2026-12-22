@@ -165,7 +165,8 @@ function serverSettings(projectJdks = [], options = {}) {
       import: { maven: { enabled: true }, gradle },
       autobuild: { enabled: true },
       // The brackets of a call stay empty with the caret in them, as in IntelliJ IDEA (docs/desktop-04870-breakpoint-popup.md).
-      completion: { enabled: true, guessMethodArguments: 'off', ...(favorites!==undefined?{favoriteStaticMembers:[...new Set(favorites)]}:{}) },
+      // All results: a list that is cut at fifty has no keywords and no classes.
+      completion: { enabled: true, guessMethodArguments: 'off', maxResults: 0, ...(favorites!==undefined?{favoriteStaticMembers:[...new Set(favorites)]}:{}) },
       ...(options.includeSourceMethodDeclarations === true && { symbols: { includeSourceMethodDeclarations: true } }),
       signatureHelp: { enabled: true },
       inlayHints: { parameterNames: { enabled: 'all' }, variableTypes: { enabled: true }, parameterTypes: { enabled: true } },

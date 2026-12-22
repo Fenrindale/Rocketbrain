@@ -24,7 +24,8 @@ async function open(marked, { language = 'java', settings = {}, dialect = 'sqlit
   const written = (value, preference) => preference === 1 ? value : value.replaceAll('\n', eol);
   const model = { getLanguageId: () => language, getValueLength: () => text.length, getValue: preference => written(text, preference), getValueInRange: (range, preference) => written(text.slice(from(range), to(range)), preference), getOptions: () => ({ indentSize: 4, tabSize: 4, insertSpaces: !tabs }), getLineContent: line => text.split('\n')[line - 1], getLineMaxColumn: line => text.split('\n')[line - 1].length + 1 };
   const editor = { getModel: () => model, getSelections: () => selections, getSelection: () => selections[0], getPosition: () => selections[0].getPosition(), setPosition: at => { selections = [new Selection(at.lineNumber, at.column, at.lineNumber, at.column)]; }, setSelections: list => { selections = list; }, pushUndoStop() {}, revealPosition() {}, hasTextFocus: () => true,
-    executeEdits(_, [{ range, text: next, forceMoveMarkers = false }], after) { forced.push(forceMoveMarkers); const at = from(range); text = text.slice(0, at) + next + text.slice(to(range)); selections = after ?? [selectionOf(at + next.length)]; },
+    executeCommand(_, command) { let made; command.getEditOperations(model, { addEditOperation: (range, next, isForced) => { made = { range, text: next, forceMoveMarkers: isForced }; } }); forced.push('command'); this.executeEdits(_, [made], [command.computeCursorState(model, {})]); },
+    executeEdits(_, [{ range, text: next }], after) { const at = from(range); text = text.slice(0, at) + next + text.slice(to(range)); selections = after ?? [selectionOf(at + next.length)]; },
     trigger(_, id, payload) { native.push(id); if (id === 'type') { const at = from(selections[0]); text = text.slice(0, at) + payload.text + text.slice(to(selections[0])); selections = [selectionOf(at + payload.text.length)]; } },
     _getViewModel: () => ({ getCursorAutoClosedCharacters: () => closed }), onDidType: run => { typed = run; return { dispose() {} }; }, onDidDispose: () => ({ dispose() {} }) };
   connectSmartKeys({ editors: { listCodeEditors: () => [editor], onCodeEditorAdd: () => ({ dispose() {} }) }, active: () => editor, setting: key => settings[key.replace('rocketbrain.editor.smartKeys.', '')], context: () => dialect, on: (id, _, run) => commands.set(id.split('.').at(-1), run), keep() {} });
@@ -65,6 +66,6 @@ test('the typed signs of Java', async () => {
 });
 
 test('an extension is told of the caret between the signs', async () => {
-  // Pushed markers put the caret of the extension host behind both signs (seen in the installed 0.486.0).
-  const pair = await open('int[] a = |;'); pair.type('{'); assert.deepEqual(pair.forced, [false]); const line = await open('int a;|'); line.press('enter'); assert.deepEqual(line.forced, [true]);
+  // executeEdits told the extension host of a caret behind both signs and never of the right one (seen in the installed 0.486.0 and 0.487.0).
+  const pair = await open('int[] a = |;'); pair.type('{'); assert.deepEqual(pair.forced, ['command']);
 });

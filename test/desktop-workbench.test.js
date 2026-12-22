@@ -16186,7 +16186,7 @@ test('confirmations use the in-window dialog by default, as IntelliJ draws its o
   assert.deepEqual(JSON.parse(JSON.stringify(workbench.configurationDefaults)),
     [{ overrides: { 'window.dialogStyle': 'custom', 'merge-conflict.decorators.enabled': false, 'merge-conflict.codeLens.enabled': false, 'workbench.tree.expandMode': 'doubleClick',
       'workbench.list.openMode': 'doubleClick', 'workbench.editor.enablePreview': false, 'editor.bracketPairColorization.enabled': false, 'diffEditor.hideUnchangedRegions.contextLineCount': 4, 'diffEditor.useInlineViewWhenSpaceIsLimited': false,
-      'editor.acceptSuggestionOnCommitCharacter': false, 'breadcrumbs.filePath': 'off', 'editor.foldingImportsByDefault': true, 'editor.minimap.enabled': false, 'terminal.integrated.tabs.enabled': false, 'editor.wordWrapColumn': 120, 'editor.rulers': [120],
+      'editor.acceptSuggestionOnCommitCharacter': false, 'editor.suggest.showStatusBar': true, 'breadcrumbs.filePath': 'off', 'editor.foldingImportsByDefault': true, 'editor.minimap.enabled': false, 'terminal.integrated.tabs.enabled': false, 'editor.wordWrapColumn': 120, 'editor.rulers': [120],
       'window.confirmBeforeClose': 'keyboardOnly' } }]);
 });
 

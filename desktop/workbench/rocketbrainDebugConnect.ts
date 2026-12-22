@@ -170,7 +170,8 @@ export function connectDebug(workbench: DebugWorkbench) {
 			const target = event.target as Element | null; if (event.button !== 2 && (event.button || event.shiftKey || event.type === 'contextmenu') || !target?.closest?.('.margin')) return;
 			const editor = code.listCodeEditors().find(item => item.getDomNode()?.contains(target)), line = editor?.getTargetAtClientPoint(event.clientX, event.clientY)?.position?.lineNumber, uri = editor?.getModel()?.uri; if (!editor || !line || !uri) return; const here = model.getBreakpoints({ uri, lineNumber: line }); if (!here.length || !event.button && !here.some(point => point.condition || point.hitCondition || point.logMessage || point.triggeredBy)) return;
 			const { glyphMarginLeft, glyphMarginWidth } = editor.getLayoutInfo(), x = event.clientX - editor.getDomNode()!.getBoundingClientRect().left; if (x < glyphMarginLeft || x > glyphMarginLeft + glyphMarginWidth) return;
-			event.preventDefault(); event.stopImmediatePropagation(); if (event.type === 'contextmenu') pointPopup(editor, line);
+			// Without its default a pressed pointer brings no click of the mouse.
+			if (event.type !== 'pointerdown') event.preventDefault(); event.stopImmediatePropagation(); if (event.type === 'contextmenu') pointPopup(editor, line);
 			// A click takes a breakpoint with a condition away without a question; its popup can bring the condition back.
 			else if (event.type === 'mousedown' && !event.button) for (const point of here) fail(debug.removeBreakpoints(point.getId()));
 		};

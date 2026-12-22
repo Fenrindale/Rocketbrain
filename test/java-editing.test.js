@@ -2,29 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { postfixCandidates } = require('../src/java/postfix-templates');
 const { inspectClass, emitMembers, materializeMembers, delegateMethods } = require('../src/java/member-generation');
-
-function completion(text, prefix) {
-  const cursor = text.indexOf('^');
-  const source = text.replace('^', '');
-  return postfixCandidates(source, cursor).find(item => item.prefix === prefix);
-}
-
-test('Java postfix completion replaces the bounded receiver and preserves expression shape, comments and semicolon ownership', () => {
-  const text = '    bean.get("a$}").nn^; // retain';
-  const item = completion(text, 'nn');
-  assert.deepEqual([item.start,item.end],[4,23]);
-  assert.match(item.body, /bean\.get\("a\\\$\\}"\) != null/);
-  assert.equal(text.replace('^','').slice(item.end), ' // retain');
-  assert.equal(completion('    return (flag && ready).not^;', 'not').body, '!((flag && ready))');
-  assert.equal(completion('    values[index].var^;', 'var').body, 'var ${1:value} = values[index];$0');
-  assert.equal(completion('    // service.if^;', 'if'), undefined);
-  assert.equal(completion('    String value = "service.nn^";', 'nn'), undefined);
-  assert.equal(completion('    work(target.nn^);', 'nn'), undefined);
-  assert.equal(completion('    new Worker().nn^;', 'nn'), undefined);
-  assert.equal(completion('    display.na^me;', 'null'), undefined);
-});
 
 const SOURCE = 'package p;\r\nfinal class Model {\r\n'
   + '    @Deprecated private final int[] values;\r\n    private boolean enabled = true;\r\n'

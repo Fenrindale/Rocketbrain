@@ -44,7 +44,7 @@ function markJdtCompletions(vscode, document, position, result) {
 async function resolveJdtCompletion(vscode, item, token, resolve) {
   if (!isMarked(item)) return resolve(item, token);
   const context = completionContexts.get(item);
-  const original = item.command.arguments?.[0] || undefined;
+  const original = item.command.arguments?.[0] || undefined, about = item.command.arguments?.[1];
   const markedRange = item.range;
   item.command = original;
   if (context) item.range = context.originalRange;
@@ -55,12 +55,17 @@ async function resolveJdtCompletion(vscode, item, token, resolve) {
       // this JDT provider, so mark it without changing unrelated providers.
       if (!resolved.command && original) resolved.command = original;
       markItem(vscode, context?.document, context?.position, resolved);
+      // The list was shaped (completion-list.js): the engine knows nothing of that, and its own text would come back here.
+      if (about) {
+        resolved.command.arguments[1] = about; for (const key of ['insertText', 'sortText', 'filterText']) resolved[key] = item[key];
+        if (about.blankAt !== undefined && !resolved.additionalTextEdits?.some(edit => edit.isBlankBelow)) resolved.additionalTextEdits = [...resolved.additionalTextEdits || [], Object.assign(vscode.TextEdit.insert(new vscode.Position(about.blankAt, 0), '\n'), { isBlankBelow: true })];
+      }
     }
     return resolved;
   } finally {
     item.range = markedRange;
     if (!isMarked(item)) {
-      item.command = { title: original?.title || 'Complete Java symbol', command: jdtCommand, arguments: [original || null] };
+      item.command = { title: original?.title || 'Complete Java symbol', command: jdtCommand, arguments: [original || null, ...about ? [about] : []] };
     }
   }
 }
@@ -68,6 +73,15 @@ async function resolveJdtCompletion(vscode, item, token, resolve) {
 async function runOriginalCompletionCommand(vscode, original) {
   if (typeof original?.command !== 'string') return;
   return vscode.commands.executeCommand(original.command, ...(Array.isArray(original.arguments) ? original.arguments : []));
+}
+
+/** A call that was completed in front of brackets or letters gets the caret, or brackets, where the original has them. */
+async function bracketsLater(vscode, about, bracketsAfter) {
+  const editor = vscode.window.activeTextEditor; if (!about || !('call' in about) || editor?.document.languageId !== 'java' || editor.selections.length !== 1 || !editor.selection.isEmpty) return;
+  const { active } = editor.selection, text = editor.document.lineAt(active.line).text; if (!/[\p{L}\p{N}_$]/u.test(text[active.character - 1] ?? '')) return;
+  const fix = bracketsAfter(text, active.character, about.call); if (!fix) return;
+  if (fix.insert && !await editor.edit(builder => builder.insert(active, fix.insert), { undoStopBefore: false, undoStopAfter: false })) return;
+  const at = new vscode.Position(active.line, active.character + fix.move); editor.selection = new vscode.Selection(at, at);
 }
 
 /** Parameter Info opens a second after a call was completed and the caret still waits in its empty brackets, as in IntelliJ IDEA. */
@@ -82,5 +96,5 @@ function showParametersLater(vscode, { delay = 1000, later = setTimeout } = {}) 
   }, delay);
 }
 
-module.exports = { jdtCommand, showParametersLater, isMarked, markJdtCompletions, resolveJdtCompletion,
+module.exports = { bracketsLater, jdtCommand, showParametersLater, isMarked, markJdtCompletions, resolveJdtCompletion,
   runOriginalCompletionCommand };

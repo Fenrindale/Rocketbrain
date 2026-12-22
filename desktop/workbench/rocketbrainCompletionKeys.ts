@@ -1,0 +1,76 @@
+import type { ICodeEditor } from '../../editor/browser/editorBrowser.js';
+import type { ICodeEditorService } from '../../editor/browser/services/codeEditorService.js';
+import { Range } from '../../editor/common/core/range.js';
+import { Selection } from '../../editor/common/core/selection.js';
+
+// BEGIN ROCKETBRAIN COMPLETION KEYS
+// The completion popup of IntelliJ IDEA and DataGrip 2026.3 in Java and SQL (docs/desktop-04880-java-completion.md). Asked for with
+// Ctrl+Space, it writes the only item there is at once, and a dot, a comma, a bracket and other signs take the chosen item before they
+// are typed. While it came by itself only Enter and Tab take an item.
+
+export interface CompletionKeysHost {
+	readonly editors: ICodeEditorService;
+	setting(key: string): unknown;
+	keep(item: { dispose(): void }): void;
+}
+export const completionSettings = 'rocketbrain.editor.completion.';
+
+/** The kinds of the editor (CompletionItemKind) that matter here. */
+const callKinds = new Set([0, 1, 2]), valueKinds = new Set([3, 4, 9, 13, 14, 16]), snippetKind = 28;
+type CompletionListen<T> = (run: (event: T) => void) => { dispose(): void };
+interface CompletionChosen { readonly item: { readonly completion: { readonly kind: number } } }
+interface CompletionController {
+	readonly model: { readonly state: number; readonly onDidTrigger: CompletionListen<{ auto: boolean }>; readonly onDidSuggest: CompletionListen<{ completionModel: { items: readonly unknown[] }; isFrozen: boolean }>; readonly onDidCancel: CompletionListen<{ retrigger: boolean }> };
+	readonly widget: { readonly value: { getFocusedItem(): CompletionChosen | undefined; isFrozen(): boolean } };
+	acceptSelectedSuggestion(keepAlternatives: boolean, alternativeMode: boolean): void;
+}
+
+/** Whether a sign takes the chosen item. A bracket only opens a call; a class or a keyword is left as it was typed. */
+export function completionTakes(sign: string, kind: number): boolean {
+	if (kind === snippetKind) return false; if (sign === '(') return callKinds.has(kind) || valueKinds.has(kind);
+	return '.,; =[:>)'.includes(sign) && sign.length === 1;
+}
+
+/** What is changed in a line before the sign is typed, once a call was written: { from, to } goes away and the caret stands at `at` (counted from 0). */
+export function completionBefore(line: string, at: number, sign: string): { from?: number; to?: number; at: number } {
+	const inside = line[at - 1] === '(' && line[at] === ')', behind = line.slice(0, at);
+	// The bracket that is typed brings the closing one itself.
+	if (sign === '(') { if (inside) return { from: at - 1, to: at + 1, at: at - 1 }; const empty = /\(\);?$/u.exec(behind); return empty ? { from: empty.index, to: empty.index + 2, at: empty.index } : { at }; }
+	const past = inside ? at + 1 : at; if (line[past] === ';') return { from: past, to: past + 1, at: past };
+	return /\(\);$/u.test(line.slice(0, past)) ? { from: past - 1, to: past, at: past - 1 } : { at: past };
+}
+
+export function connectCompletionKeys(host: CompletionKeysHost): void {
+	const meet = (editor: ICodeEditor, isAgain = false) => {
+		const controller = editor.getContribution?.('editor.contrib.suggestController') as unknown as CompletionController | null;
+		// An editor that is being made has no contributions yet.
+		if (!controller?.model?.onDidTrigger) { if (!isAgain) setTimeout(() => { if (host.editors.listCodeEditors().includes(editor)) meet(editor, true); }, 0); return; }
+		// isAsked: Ctrl+Space opened the list; isFresh: nothing was shown since then.
+		let isAsked = false, isFresh = false, typed: { sign: string; kind: number } | undefined; const language = () => editor.getModel()?.getLanguageId(), isOurs = () => language() === 'java' || language() === 'sql';
+		const listeners = [
+			controller.model.onDidTrigger(event => { isAsked = isFresh = !event.auto; }),
+			controller.model.onDidSuggest(({ completionModel, isFrozen }) => {
+				const isFirst = isFresh; isFresh = false; if (!isFirst || isFrozen || completionModel.items.length !== 1 || !isOurs() || host.setting(`${completionSettings}insertSingle`) === false) return;
+				const model = editor.getModel(), version = model?.getVersionId(); setTimeout(() => { if (editor.getModel() === model && model?.getVersionId() === version && controller.model.state !== 0 && controller.widget.value.getFocusedItem()) controller.acceptSelectedSuggestion(true, false); }, 0);
+			}),
+			controller.model.onDidCancel(event => { if (!event.retrigger) isAsked = isFresh = false; }),
+			editor.onWillType(text => {
+				typed = undefined; if (!isAsked || !isOurs() || controller.model.state === 0 || controller.widget.value.isFrozen()) return;
+				const kind = controller.widget.value.getFocusedItem()?.item.completion.kind; if (kind === undefined || !completionTakes(text, kind)) return;
+				isAsked = false; controller.acceptSelectedSuggestion(true, false); typed = { sign: text, kind };
+				const model = editor.getModel(), caret = editor.getPosition(); if (!model || !caret || !callKinds.has(kind)) return;
+				const { from, to, at } = completionBefore(model.getLineContent(caret.lineNumber), caret.column - 1, text), end = new Selection(caret.lineNumber, at + 1, caret.lineNumber, at + 1);
+				if (from !== undefined && to !== undefined) editor.executeEdits('rocketbrain.completion', [{ range: new Range(caret.lineNumber, from + 1, caret.lineNumber, to + 1), text: '' }], [end]); else if (at !== caret.column - 1) editor.setSelection(end);
+			}),
+			// Java puts blanks around some of the signs.
+			editor.onDidType(text => {
+				const was = typed; typed = undefined; if (!was || was.sign !== text || language() !== 'java') return; const caret = editor.getPosition(), model = editor.getModel(); if (!caret || !model) return; const line = model.getLineContent(caret.lineNumber), next = line[caret.column - 1];
+				if (text === ',' && next !== ' ') write(editor, caret.lineNumber, caret.column, caret.column, ' '); else if (text === '=' && valueKinds.has(was.kind) && line[caret.column - 3] !== ' ') write(editor, caret.lineNumber, caret.column - 1, caret.column, ' = ');
+			})
+		];
+		const gone = editor.onDidDispose(() => { for (const item of [...listeners, gone]) item.dispose(); }); for (const item of listeners) host.keep(item);
+	};
+	const write = (editor: ICodeEditor, line: number, from: number, to: number, text: string) => { const column = from + text.length; editor.executeEdits('rocketbrain.completion', [{ range: new Range(line, from, line, to), text, forceMoveMarkers: true }], [new Selection(line, column, line, column)]); };
+	for (const editor of host.editors.listCodeEditors()) meet(editor); host.keep(host.editors.onCodeEditorAdd(editor => meet(editor)));
+}
+// END ROCKETBRAIN COMPLETION KEYS

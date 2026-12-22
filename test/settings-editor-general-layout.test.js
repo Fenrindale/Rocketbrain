@@ -41,7 +41,8 @@ const html = element => {
 
 const render = async (mode, page, prepare) => {
   // The editor settings behind the rows that have Rocketbrain behavior, with their Code OSS defaults.
-  const defaults = new Map([['editor.quickSuggestions', { other: 'on', comments: 'off', strings: 'off' }],
+  const defaults = new Map([...Object.entries(require('../package.json').contributes.configuration.properties).filter(([key]) => key.startsWith('rocketbrain.editor.completion.')).map(([key, item]) => [key, item.default]),
+    ['editor.quickSuggestions', { other: 'on', comments: 'off', strings: 'off' }],
     ['editor.acceptSuggestionOnCommitCharacter', false], ['editor.parameterHints.enabled', true],
     ['javascript.suggest.includeAutomaticOptionalChainCompletions', true], ['javascript.suggest.classMemberSnippets.enabled', true],
     ['editor.stickyScroll.enabled', true], ['editor.stickyScroll.maxLineCount', 5], ['breadcrumbs.enabled', true],
