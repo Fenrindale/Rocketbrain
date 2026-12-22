@@ -16183,7 +16183,7 @@ test('Database Explorer has the toolbar of DataGrip, in its order', () => {
   const workbench = createWorkbench('database');
   const rows = workbench.menus.filter(row => row.id === 'view-title').map(row => row.item);
   assert.deepEqual(rows.map(item => [item.command.title, item.command.id, item.command.icon?.id ?? null]), [
-    ['New', 'rocketbrain.db.explorer.newObject', 'add'], ['Data Sources…', 'rocketbrain.desktop.dataSourcesDialog', 'database'],
+    ['New', 'rocketbrain.desktop.databaseToolbarNew', 'add'], ['Data Sources…', 'rocketbrain.desktop.dataSourcesDialog', 'database'],
     ['Refresh', 'rocketbrain.db.tree.refresh', 'refresh'], ['Deactivate', 'rocketbrain.db.explorer.disconnectSource', 'debug-disconnect'],
     ['Jump to Query Console…', 'rocketbrain.connections.selectSourceConsole', 'terminal'], ['Edit Data', 'rocketbrain.db.tree.editData', 'table'],
     ['DDL', 'rocketbrain.db.tree.goToDdl', null], ['Compare Schema Structure', 'rocketbrain.desktop.compareSchemaStructure', 'diff'],

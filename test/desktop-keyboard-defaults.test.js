@@ -653,10 +653,11 @@ test('Ctrl+B declaration route activates before other extension tools finish loa
     row.command === 'rocketbrain.goToDeclarationOrUsages'));
 });
 
+// The New popup of DataGrip 2026.3 (docs/desktop-04730-explorer-new-popup.md).
 test('DataGrip Explorer Alt+Insert opens node-aware New, while SQL editor keeps Generate', () => {
   const bindings = evaluateProfile(false);
   const explorer = bindings.find(row => row[0] === 'alt+insert' &&
-    row[1] === 'rocketbrain.db.explorer.newObject');
+    row[1] === 'rocketbrain.desktop.databaseNew');
   assert.match(explorer?.[2] ?? '', /focusedView == rocketbrain\.databases/);
   assert.ok(bindings.some(row => row[0] === 'alt+insert' &&
     row[1] === 'rocketbrain.database.generate' && row[3] === '"editor"'));

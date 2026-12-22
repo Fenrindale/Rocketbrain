@@ -106,4 +106,42 @@ export function databaseTreeMenus(sources: readonly MainMenuSpecRow[]): ContextM
 		items: rowsOf(family, place, sources)
 	}))), { place: 'database-folder', menu: 'tree', samples: [], scope: 'view == rocketbrain.databases && viewItem =~ /^rocketbrain\\.dataSourceFolder$/', items: folderRows(sources) }];
 }
+
+// The New popups of Database Explorer (DataGrip 2026.3, docs/desktop-04730-explorer-new-popup.md). Alt+Insert lists what File > New
+// shows after the tree, with Folder called Create a New Folder; the toolbar's New lists Query Console and Query File… of the chosen
+// row, the data source rows, Folder and Driver. A row without a command stays in the list, off.
+export interface DatabaseNewRow { id: string; label: string; icon?: string; shortcut?: string; disabled?: boolean; separator?: boolean; rows?: DatabaseNewRow[] }
+const newIcons: Record<string, string> = {
+	'Project…': 'project', 'SQL File': 'database/blue', 'New Scratch File': 'note', 'Query Console': 'terminal', 'Query File…': 'file-code',
+	Column: 'symbol-field', 'Unique Key': 'key', 'Foreign Key': 'references', Index: 'list-ordered', Check: 'check', Trigger: 'zap', Table: 'table', View: 'eye',
+	Sequence: 'symbol-number', Schema: 'symbol-namespace', User: 'person', Role: 'organization', 'Virtual Column': 'symbol-field', 'Virtual Foreign Key': 'references',
+	'Virtual View': 'eye', 'Data Source from Cloud Provider': 'cloud', 'Data Source Templates': 'library', 'Data Source from File/Folder': 'folder',
+	'Data Source from URL': 'link', 'DDL Data Source': 'file-code', Folder: 'folder', Driver: 'plug'
+};
+const toolbarNewRows = new Set(['Query Console', 'Query File…', 'Data Source', 'Data Source from Cloud Provider', 'Data Source Templates', 'Workspace Data Source',
+	'Data Source from File/Folder', 'Data Source from URL', 'DDL Data Source', 'Folder', 'Driver']);
+/** The rows of a New popup from the rows of File > New; `holds` tells whether a condition of the menu holds now. */
+export function databaseNewList(rows: readonly MainMenuSpecRow[], holds: (condition: string) => boolean, toolbar = false): { rows: DatabaseNewRow[]; commands: Map<string, { c: string; a?: unknown }> } {
+	const commands = new Map<string, { c: string; a?: unknown }>();
+	let folder = false;
+	const list = (from: readonly MainMenuSpecRow[], path: string, top: boolean): DatabaseNewRow[] => {
+		const made: DatabaseNewRow[] = [];
+		let gap = false;
+		from.forEach((row, index) => {
+			if (row === '-') { gap = made.length > 0; return; }
+			if (top && toolbar && !toolbarNewRows.has(row.t)) return;
+			// The toolbar has one Folder, on at a folder of data sources.
+			const shown = !row.w || /^rocketbrain\./u.test(row.w) && holds(row.w);
+			if (top && toolbar && row.t === 'Folder') { if (folder) return; folder = true; } else if (!shown) return;
+			const id = `${path}${index}`, inner = top && row.s?.length ? list(row.s, `${id}.`, false) : undefined;
+			const on = shown && Boolean(row.c) && (!row.e || holds(row.e));
+			if (on) commands.set(id, { c: row.c!, ...row.a === undefined ? {} : { a: row.a } });
+			made.push({ id, label: !toolbar && row.t === 'Folder' ? 'Create a New Folder' : row.t, icon: newIcons[row.t] ?? 'database', ...row.k ? { shortcut: row.k } : {},
+				...inner?.length ? { rows: inner } : on ? {} : { disabled: true }, ...gap ? { separator: true } : {} });
+			gap = false;
+		});
+		return made;
+	};
+	return { rows: list(rows, '', true), commands };
+}
 // END ROCKETBRAIN DATABASE TREE MENU

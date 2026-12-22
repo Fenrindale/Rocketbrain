@@ -14,7 +14,7 @@ function holds(condition, keys) {
   const tokens = condition.match(/\/(?:\\.|[^/])+\/|&&|\|\||==|!=|=~|[!()]|[\w.$-]+/gu);
   let at = 0;
   const peek = () => tokens[at], take = () => tokens[at++];
-  const value = key => keys[key] ?? '';
+  const value = key => key === 'true' ? true : key === 'false' ? false : keys[key] ?? '';
   function primary() {
     if (peek() === '!') { take(); return !primary(); }
     if (peek() === '(') { take(); const result = or(); assert.equal(take(), ')'); return result; }
@@ -74,4 +74,43 @@ test('after the editor, File > New keeps the rows of the caret and none of the t
   assert.equal(shown(editor('view')), 'Query Console, Query File…, View, Table, ~Virtual Column, ~Virtual Foreign Key, ~Virtual View');
   assert.equal(shown(editor('')), 'Query Console, Query File…');
   assert.equal(shown({ ...editor(''), 'rocketbrain.sqlToolbarDataSource': true }), 'Query Console, Query File…, ~Virtual View');
+});
+
+// The New popups of Database Explorer (docs/desktop-04730-explorer-new-popup.md): Alt+Insert and the toolbar's New.
+const { buildSync } = require('esbuild');
+const bundled = (() => {
+  const code = buildSync({ entryPoints: [path.join(__dirname, '..', 'desktop', 'workbench', 'rocketbrainDatabaseTreeMenu.ts')], bundle: true, write: false, format: 'cjs', platform: 'node', external: ['vs/*'] }).outputFiles[0].text;
+  const module = { exports: {} };
+  new Function('module', 'exports', 'require', code)(module, module.exports, require);
+  return module.exports;
+})();
+// As the workbench asks: the toolbar's popup does not ask where the focus was last.
+const popup = (keys, toolbar = false) => bundled.databaseNewList(rows, condition => holds(toolbar ? condition.replace(/rocketbrain\.lastPlace == databases/gu, 'true')
+  .replace(/rocketbrain\.lastPlace != databases/gu, 'false') : condition, keys), toolbar);
+const drawn = list => list.rows.map(row => `${row.separator ? '| ' : ''}${row.disabled ? '~' : ''}${row.label}${row.rows ? '>' : ''}`).join(', ');
+const sources = 'Data Source>, Data Source from Cloud Provider>, Data Source Templates, Workspace Data Source, Data Source from File/Folder, Data Source from URL, ~DDL Data Source';
+
+test('Alt+Insert in Database Explorer lists what File > New shows for the chosen row', () => {
+  assert.equal(drawn(popup(tree('', 'source'))), `~Project…, | SQL File, | New Scratch File, Query Console, Query File…, | ~Virtual View, | ${sources}, | ~Create a New Folder, Driver`);
+  assert.equal(drawn(popup(tree('', 'folder'))), `~Project…, | SQL File, | New Scratch File, | ${sources}, | Create a New Folder, Driver`);
+  assert.equal(drawn(popup(tree('sqlite.schema'))), `~Project…, | SQL File, | New Scratch File, Query Console, Query File…, | Table, View, ~Virtual View, | ${sources}, | Driver`);
+  assert.equal(drawn(popup(tree('', 'other'))), `~Project…, | SQL File, | New Scratch File, Query Console, Query File…, | ${sources}, | Driver`);
+});
+
+test('the toolbar New lists the consoles of the row, the data source rows, Folder and Driver wherever the focus was', () => {
+  const editor = keys => ({ ...keys, 'rocketbrain.lastPlace': 'editor', 'rocketbrain.sql.modifyAtCaret': 'table' });
+  assert.equal(drawn(popup(editor(tree('sqlite.schema')), true)), `Query Console, Query File…, | ${sources}, | ~Folder, Driver`);
+  assert.equal(drawn(popup(editor(tree('', 'source')), true)), `Query Console, Query File…, | ${sources}, | ~Folder, Driver`);
+  assert.equal(drawn(popup(editor(tree('', 'folder')), true)), `${sources}, | Folder, Driver`);
+});
+
+test('a chosen row runs the command of its row in File > New', () => {
+  const list = popup(tree('mysql.table'));
+  const id = label => list.rows.find(row => row.label === label).id;
+  assert.deepEqual(list.commands.get(id('Table')), { c: 'rocketbrain.db.tree.newTable' });
+  assert.deepEqual(list.commands.get(id('Unique Key')), { c: 'rocketbrain.db.tree.newKey' });
+  assert.equal(list.commands.has(id('Sequence')), false);
+  const engine = list.rows.find(row => row.label === 'Data Source').rows[0];
+  assert.deepEqual(list.commands.get(engine.id), { c: 'rocketbrain.desktop.dataSourcesDialog', a: { engine: engine.label } });
+  assert(list.rows.every(row => !row.rows || row.rows.every(inner => !inner.rows)), 'one level of rows inside a row');
 });

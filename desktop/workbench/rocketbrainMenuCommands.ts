@@ -27,6 +27,7 @@ import { ProgressService } from '../services/progress/browser/progressService.js
 import { EncodingMode, ITextFileService } from '../services/textfile/common/textfiles.js';
 import { encodeMarkup } from './rocketbrainMarkupWindows.js';
 import { datagripMainMenuSpec, intellijMainMenuSpec, type MainMenuSpecRow } from './rocketbrainTitlebarMenu.js';
+import { databaseNewList } from './rocketbrainDatabaseTreeMenu.js';
 
 // BEGIN ROCKETBRAIN MENU COMMANDS
 // The main menu rows of IntelliJ IDEA and DataGrip that Code OSS has no command for: the active tool window, the editor tabs, the
@@ -468,6 +469,23 @@ export function connectMenuCommands(host: MenuCommandsHost) {
 		jobsChanged = (job, began) => { drawProcesses(); if (began && context.auto.get() && !processes) setTimeout(() => { if (backgroundJobs.has(job) && (job.title || job.message)) showProcesses(); }, 500); };
 		on('rocketbrain.desktop.processes.show', 'Show Processes', () => processes ? hideProcesses() : showProcesses());
 		on('rocketbrain.desktop.processes.autoShow', 'Show Processes Automatically', () => { const value = !context.auto.get(); context.auto.set(value); host.write(autoShowKey, String(value)); }, undefined, 'rocketbrain.processes.autoShow');
+		// ----- New in Database Explorer: Alt+Insert and the toolbar's New (docs/desktop-04730-explorer-new-popup.md)
+		const fileNew = datagripMainMenuSpec.find(menu => menu.title === 'File')?.items.find(row => row !== '-' && row.t === 'New');
+		const newIn = async (toolbar: boolean) => {
+			// The toolbar's popup does not ask where the focus was last.
+			const holds = (text: string) => {
+				const rule = ContextKeyExpr.deserialize(toolbar ? text.replace(/rocketbrain\.lastPlace == databases/gu, 'true').replace(/rocketbrain\.lastPlace != databases/gu, 'false') : text);
+				return !rule || contexts.contextMatchesRules(rule);
+			};
+			const { rows, commands: chosen } = databaseNewList(fileNew && fileNew !== '-' ? fileNew.s ?? [] : [], holds, toolbar);
+			const button = toolbar ? [...host.root.querySelectorAll<HTMLElement>('.pane')].find(pane => pane.querySelector('.pane-header .title')?.textContent === 'Database Explorer')
+				?.querySelector<HTMLElement>('.action-label[aria-label^="New"]') : undefined, box = button?.getBoundingClientRect();
+			const id = rows.length ? await host.run<string>('rocketbrain.desktop.newListPopup', { title: 'New', rows, ...box ? { at: { x: box.left, y: box.bottom } } : {} }) : undefined;
+			const run = id ? chosen.get(id) : undefined;
+			if (run) await host.run(run.c, ...run.a === undefined ? [] : [run.a]);
+		};
+		on('rocketbrain.desktop.databaseNew', 'New', () => newIn(false));
+		on('rocketbrain.desktop.databaseToolbarNew', 'New', () => newIn(true));
 		on('rocketbrain.desktop.notifications.closeFirst', 'Close First Notification', () => host.closeFirstNotification(), 'notificationToastsVisible');
 
 		// ----- The Presentation Assistant

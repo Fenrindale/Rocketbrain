@@ -1522,7 +1522,7 @@ CommandsRegistry.registerCommand('rocketbrain.desktop.compareSchemaStructure', (
 	const trusted = ContextKeyExpr.equals('isWorkspaceTrusted', true), selected = (what: string) => ContextKeyExpr.and(trusted, ContextKeyExpr.equals(`rocketbrain.${what}Selected`, true)), source = selected('connections.source');
 	const place = (kinds: string) => ContextKeyExpr.and(trusted, ContextKeyExpr.regex('rocketbrain.databaseTreePlace', new RegExp(`\\.(?:${kinds})\\b`)));
 	const rows: [string, string, string | undefined, typeof trusted | undefined][] = [
-		['rocketbrain.db.explorer.newObject', 'New', 'add', trusted],
+		['rocketbrain.desktop.databaseToolbarNew', 'New', 'add', trusted],
 		['rocketbrain.desktop.dataSourcesDialog', 'Data Sources…', 'database', undefined],
 		['rocketbrain.db.tree.refresh', 'Refresh', 'refresh', selected('databaseRow')],
 		['rocketbrain.db.explorer.disconnectSource', 'Deactivate', 'debug-disconnect', source],

@@ -418,7 +418,8 @@ const newBindings = [
   ['ctrl+i', 'rocketbrain.java.implementMethods', javaRefactoring],
   ['ctrl+o', 'rocketbrain.java.overrideMethods', javaRefactoring],
   ['alt+insert', 'rocketbrain.database.generate', databaseSqlEditor + ' && !editorReadonly', 'editor'],
-  ['alt+insert', 'rocketbrain.db.explorer.newObject', databaseTree + ' && focusedView == rocketbrain.databases'],
+  // The New popup of DataGrip 2026.3: the rows File > New has for the chosen row (docs/desktop-04730-explorer-new-popup.md).
+  ['alt+insert', 'rocketbrain.desktop.databaseNew', databaseTree + ' && focusedView == rocketbrain.databases'],
   ['alt+insert', 'rocketbrain.database.generate', databaseTree + ' && focusedView == rocketbrain.schemaCatalog && rocketbrain.mysqlConnected', 'catalog'],
   ['alt+insert', 'rocketbrain.database.generate', databaseTree + ' && focusedView == rocketbrain.connections', 'connections'],
   ['ctrl+alt+shift+t', 'rocketbrain.java.refactor', editableJava],
