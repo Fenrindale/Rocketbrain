@@ -54,4 +54,14 @@ DataGrip 2026.3(grid-observe, second.sqlite)에서 2026-12-22에 보았다. 다 
 
 ## 설치본 결과
 
-설치본 확인 전.
+0.464.0 설치본을 받아 설치하고 눌러 봤다(2026-12-22).
+
+- Database 모드에서 second.sqlite ▸ main ▸ tables ▸ crate를 고르고 Ctrl+Alt+G: 아래쪽에 SQL Generator 창이 열리고 `create table crate` / `(` / `id    integer` / `primary key,` / `label text` / `);`가 보였다. 옵션은 Creation script completely, Auto, Inside column, 체크 상자 빈/빈/체크(흐림).
+- Generate를 Drop objects로: `drop table crate;`. Use IF EXISTS syntax를 켜면 `drop table if exists crate;`, Qualify objects with schema names를 Always로 하면 `drop table if exists main.crate;`. Use DROP CASCADE syntax는 SQLite라 꺼진 채였다. Qualify 목록은 Auto, Never, Always.
+- 다른 점: Generate를 Truncate table로 바꾸자 Generate 행만 남고 `delete` / `from main.crate;`가 나왔다. 숨은 Qualify(Always)를 따랐다. 원본 DataGrip 2026.3에서 Qualify를 Always로 두고 Truncate table을 고르면 `delete` / `from crate;`였다(2026-12-22). 0.465.0에서 고쳤다.
+- Open in Console: 새 콘솔 `console_6 [second.sqlite]`에 창의 글이 들어갔고 실행되지 않았다.
+- 스키마 main에서 Ctrl+Alt+G: 표 전부가 참조하는 표 다음 순서로 나왔다(aa_child, aa_parent, ab_parent…). views 폴더에서는 Ctrl+Alt+G와 오른쪽 메뉴 SQL Scripts ▸ SQL Generator… 둘 다 `CREATE VIEW ab_view AS SELECT id, code FROM ab_child;`. 표 crate의 오른쪽 메뉴 SQL Scripts ▸ SQL Generator…도 그 표의 글을 열었다.
+- 검색 창 Database 탭에서 `second`: `second.sqlite` 데이터 소스 줄이 나왔다(0.463.0에서 안 나오던 것). Enter로 `console [second.sqlite]` 콘솔이 앞으로 왔다.
+- MariaDB 11.4 QA를 Refresh로 연결하고 `order`: `order rocketbrain_fixture [MariaDB 11.4 QA]`. Filter에서 Columns를 켜고 `department`: `department_id rocketbrain_fixture.active_people [MariaDB 11.4 QA]` 같은 열 줄과 `departments rocketbrain_fixture [MariaDB 11.4 QA]`가 나왔다. 원본의 `label rocketbrain_fixture.aa_parent9 [fixture.maria]`와 같은 꼴이다. Columns는 다시 껐다.
+- 창을 쓴 뒤 주 메뉴 View ▸ Tool Windows에 SQL Generator 줄이 Services와 Terminal 사이에 생겼다. 원본 DataGrip도 SQL Generator를 쓴 뒤 같은 자리에 이 줄이 있다(2026-12-22). 그래서 Database 모드의 켜진 행이 하나 늘었다.
+- 주 메뉴의 켜진 행은 Java 425개(꺼짐 102), Database 257개(꺼짐 61)다. 두 모드를 합친 켜진 행은 678개로, 원본 메뉴 행 841개의 80.6%다.
