@@ -43,4 +43,14 @@ DataGrip 2026.3(grid-observe)에서 2026-12-22에 보았다. 다 본 뒤 Columns
 
 ## 설치본 결과
 
-설치본 확인 전.
+0.462.0 설치본을 받아 설치하고 눌러 봤다(2026-12-22).
+
+- Database 모드 Shift 두 번, Database 탭에서 `crate`: `crate main [second.sqlite]` 한 줄. 고른 줄의 찾은 글자가 굵고 밝아 잘 보였다.
+- Preview를 켜자 목록 아래에 `-- auto-generated definition`부터 crate의 DDL이 나왔고, 1~8줄이 편집기 폭 전체로 표시됐다. 빈 9번째 줄은 표시가 없다. 다시 꺼 두었다.
+- 깔때기를 눌러 Filter를 열고 Escape를 누르자 Filter만 닫히고 검색 창은 남았다.
+- `crate` 줄에서 Enter: `main.crate [second.sqlite]` 데이터 탭이 열렸다. 0.459.0~0.461.0에서 열리지 않던 것이 고쳐졌다.
+- `main`: `main Demo SQLite [Demo SQLite]`와 `main second.sqlite [second.sqlite]` 두 줄. 두 번째 줄에서 Enter: `console [second.sqlite]`가 열렸다.
+- Filter에서 Columns를 체크하고 `label`: `label main.aa_parent [second.sqlite]`부터 다섯 줄. 열 줄의 Preview는 `alter table aa_parent` / `add label varchar(20);` 두 줄이고 표시가 없다. `label main.crate` 줄에서 Enter: crate 데이터 탭이 열렸다. 본 뒤 Columns 체크를 풀었다.
+- Java 모드에서 `Calc.java`를 찾아 Enter: Calc.java가 열렸다.
+- 다른 점: Filter의 체크가 창을 다시 열면 처음 표시로 돌아갔다. DataGrip 2026.3은 창을 닫았다 열어도 체크가 남는다(2026-12-22에 원본에서 보았다). 0.463.0에서 고쳤다.
+- 주 메뉴의 켜진 행은 Java 425개(꺼짐 102), Database 256개(꺼짐 61)다. 두 모드를 합친 켜진 행은 677개로, 원본 메뉴 행 841개의 80.5%다.
