@@ -36,4 +36,15 @@ DataGrip 2026.3, 2026-12-22, 프로젝트 grid-observe. Database Explorer의 줄
 
 ## 설치본 결과
 
-설치본 확인 전.
+0.472.0 설치본을 받아 설치하고 눌러 봤다(2026-12-22).
+
+- Database Explorer에서 줄을 누른 뒤 File ▸ New를 열었다. Project…, SQL File, New Scratch File 다음 줄들이 원본과 같았다. File, Directory, Markdown File은 없었다.
+  - second.sqlite: Query Console, Query File…, Virtual View(꺼짐), 데이터 소스 줄들, Folder(꺼짐), Driver.
+  - 스키마 `main`과 tables 폴더: Query Console, Query File…, Table, View, Virtual View(꺼짐), 데이터 소스 줄들, Driver.
+  - 표 `crate`: Query Console, Query File…, Column, Index, Table, View, Virtual Column, Virtual Foreign Key, Virtual View(뒤 셋은 꺼짐), 데이터 소스 줄들, Driver.
+  - 데이터 소스 폴더 `QA 0.166`: Query Console과 Query File… 없이 데이터 소스 줄들, Folder(켜짐), Driver.
+  - MariaDB 11.4 QA 줄: second.sqlite와 같다. 이번에는 MariaDB 줄을 펼쳐도 아래 줄이 나오지 않아 MariaDB의 스키마와 표에서는 보지 못했다.
+- `crate`를 누른 뒤 File ▸ New ▸ Column은 `crate`의 Modify 창에 새 열 `column_name integer`를 넣어 열었다. Preview는 `alter table crate` / `    add column_name integer;` 두 줄로 원본과 같았다. Cancel과 Warning의 OK로 아무것도 바꾸지 않고 닫았다.
+- `QA 0.166`을 누른 뒤 File ▸ New ▸ Folder는 "Create a New Folder" 입력 칸을 열었다. Escape로 닫았고 폴더는 생기지 않았다.
+- 빈 편집기(Query.sql)를 누른 뒤에는 File, Directory, Markdown File, Data Source in Path가 다시 나오고 객체 줄은 없었다.
+- 주 메뉴의 켜진 행은 Java 425개(꺼짐 102), Database 258개(꺼짐 60)다. 두 모드를 합친 켜진 행은 679개로, 원본 메뉴 행 841개의 80.7%다.
