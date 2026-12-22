@@ -35,4 +35,11 @@
 
 ## 설치본 결과
 
-설치본 확인 전.
+0.465.0 설치본을 받아 설치하고 눌러 봤다(2026-12-22).
+
+- Database 모드에서 MariaDB 11.4 QA를 Refresh로 연결하고 rocketbrain_fixture ▸ tables ▸ departments를 골라 Ctrl+Alt+G: 아래쪽 SQL Generator 창에 `create table rocketbrain_fixture.departments` / `(` / `id   int         not null` / `primary key,` / `name varchar(80) not null` / `);`가 나왔다. Place constraints는 꺼져 있었다.
+- Definitions 'as is': 서버의 `CREATE TABLE \`departments\` (` … `) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;`. Truncate table: `truncate table departments;`. Drop objects: `drop table departments;`, Use IF EXISTS syntax와 Use DROP CASCADE syntax가 켜져 있었다.
+- 두 체크 상자를 켜고 Qualify objects with schema names를 Always로: `drop table if exists rocketbrain_fixture.departments cascade;`. 그 상태로 Truncate table로 바꾸면 `truncate table departments;`로 스키마를 붙이지 않았다.
+- 스키마 rocketbrain_fixture에서 Ctrl+Alt+G: audit_probe, departments, memberships… 표마다 스키마 없는 `create table`이 이어졌다.
+- 0.464.0에서 고친 것: second.sqlite의 crate에서 Qualify를 Always로 두고 Truncate table을 고르면 이제 `delete` / `from crate;`다. Drop objects로 돌아가면 Always가 다시 들어 `drop table main.crate;`다. 옵션은 기본값으로 돌려 두었다.
+- 주 메뉴의 켜진 행은 Java 425개(꺼짐 102), Database 257개(꺼짐 61)다. 두 모드를 합친 켜진 행은 678개로, 원본 메뉴 행 841개의 80.6%다.
