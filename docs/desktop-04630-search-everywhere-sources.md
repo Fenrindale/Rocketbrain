@@ -49,4 +49,12 @@ DataGrip 2026.3(grid-observe)에서 2026-12-22에 보았다. 다 본 뒤 Indexes
 
 ## 설치본 결과
 
-설치본 확인 전.
+0.463.0 설치본을 받아 설치하고 눌러 봤다(2026-12-22).
+
+- Database 모드 Shift 두 번, Database 탭에서 `second`: Filter의 Data Sources가 체크되어 있는데도 "Nothing found."였다. `/db.data-sources sec`도 같았다. 차이로 적고 0.464.0에서 고쳤다(창이 보낸 Filter 종류를 거르는 목록에 data-source가 없었다).
+- `ab_`에서 Filter의 Indexes, Constraints, Other objects를 체크: 표 줄 사이에 `sqlite_autoindex_ab_child_1 main.ab_child [second.sqlite]`, `ab_ix main.ab_child [second.sqlite]`, `ab_seen main.ab_child [second.sqlite]`가 나왔다.
+- 창을 닫고 다시 열어 Database 탭의 Filter를 열자 세 행이 체크된 채였다. 0.462.0의 차이가 고쳐졌다. 본 뒤 세 행의 체크를 풀었다.
+- 색인 `ab_ix` 줄에서 Enter: `main.ab_child [second.sqlite]` 데이터 탭이 열렸다. 트리거 `ab_seen` 줄에서 Enter: `ab_seen [second.sqlite]` 소스 편집기가 열리고 캐럿이 트리거 이름에 갔다.
+- MariaDB 11.4 QA를 Refresh로 연결하고 `order`: `order rocketbrain_fixture` 한 줄. Preview를 켜자 SHOW CREATE 글 다섯 줄이 모두 표시됐다. 다시 꺼 두었다.
+- 다른 점: 연결한 MariaDB의 줄에는 SQLite 줄과 달리 데이터 소스 이름(`[MariaDB 11.4 QA]`)이 없었다. 0.464.0에서 붙였다.
+- 주 메뉴의 켜진 행은 Java 425개(꺼짐 102), Database 256개(꺼짐 61)다. 두 모드를 합친 켜진 행은 677개로, 원본 메뉴 행 841개의 80.5%다.
