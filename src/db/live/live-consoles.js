@@ -92,7 +92,7 @@ function createLiveConsoles({ execute, database, sources, sqliteTree, sqliteAdap
   async function catalog(id) { const item = find(id); if (!item?.active()) throw Error('Connect the data source in Database Explorer first.'); return lend(item, service => service.metadata()); }
   // Database Explorer shows a SQLite file as it was when it was read.
   function changed(item, change) {
-    if (change.schema) changes++;
+    if (change.schema) { changes++; database.consoleObjectsChanged?.(); }
     if (item.engine !== 'sqlite' || !change.schema) return;
     sqliteTree?.forget(item.id);
     database.refreshDatabaseExplorer?.();
@@ -119,7 +119,7 @@ function createLiveConsoles({ execute, database, sources, sqliteTree, sqliteAdap
   }
   /** Reads a data source again for Database Explorer, with the password it was connected with. One without a connection connects. */
   function refresh(item) {
-    assertSaved(item); changes++;
+    assertSaved(item); changes++; database.consoleObjectsChanged?.();
     if (item.engine === 'sqlite' || !item.active()) return execute(item.open, item.target);
     return item.adapter.openSaved({ id: item.id, revision: item.revision, password: item.route().credential.password });
   }

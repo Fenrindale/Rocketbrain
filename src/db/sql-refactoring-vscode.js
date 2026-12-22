@@ -426,7 +426,7 @@ function registerSqlRefactorings(vscode, { database, sqlAnalysis, dialectOf = ()
     return catalog && ['table', 'column'].includes(catalog.kind) ? catalog : undefined;
   }
   // Ctrl+F6 on a table or column opens the Modify window of Database Explorer at it (docs/desktop-03600-editor-modify-table.md).
-  const modify = catalog => vscode.commands.executeCommand('rocketbrain.db.tree.modifyNamed', { schema: catalog.database, table: catalog.table,
+  const modify = (catalog, source) => vscode.commands.executeCommand('rocketbrain.db.tree.modifyNamed', { uri: String(source.document.uri), schema: catalog.database, table: catalog.table,
     ...catalog.kind === 'column' ? { column: catalog.column } : {} });
   // The same window for what the catalog of the file's own data source names: also a SQLite file and a console of any data source.
   function modifyAtCaret(source = frame()) {
@@ -479,7 +479,7 @@ function registerSqlRefactorings(vscode, { database, sqlAnalysis, dialectOf = ()
       const source = frame();
       let plan;
       try { plan = signature(source); }
-      catch (error) { const catalog = catalogAt(source); if (catalog) return modify(catalog); if (objectAt(source.document, source.selection)) return modifyAtCaret(source); throw error; }
+      catch (error) { const catalog = catalogAt(source); if (catalog) return modify(catalog, source); if (objectAt(source.document, source.selection)) return modifyAtCaret(source); throw error; }
       return changeSignature(source, plan);
     }],
     ['rocketbrain.sql.introduceRoutineVariable', () => introduceCurrent('variable')],

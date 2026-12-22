@@ -89,7 +89,7 @@ test('Ctrl+F6 opens the Modify window at a table or column of the database, and 
     const host = desktopEditor(text, 20, { catalog });
     try {
       await host.commands['rocketbrain.sql.changeRoutineSignature']();
-      assert.deepEqual(host.calls, [['rocketbrain.db.tree.modifyNamed', request]]);
+      assert.deepEqual(host.calls, [['rocketbrain.db.tree.modifyNamed', { uri: 'file:///shelf.sql', ...request }]]);
     } finally { host.dispose(); }
   }
   const host = desktopEditor(text, 2);

@@ -40,6 +40,11 @@ Expand Column List, Subquery as CTE, Unquote Identifier, Flip Expression, Inject
 - test/sql-intentions-vscode.test.js: 캐럿 자리마다 문맥 키 값을 주 메뉴 Edit ▸ Refactor 줄의 조건에 대어 켜지는 줄을 확인한다(열, 한정된 열, `*`, `=`, `select`, 수, 빈 글).
 - test/sql-refactor-this.test.js: 원본에서 본 12곳에서 Rename…의 키가 원본의 켜짐과 같은지 확인한다.
 
+## 0.476.0 설치본에서 고친 것
+
+- Rename… 창으로 표의 이름을 바꾸면 열려 있던 콘솔이 길게는 2분 동안 옛 이름을 알고 있어, 새 이름에서 Shift+F6이 창을 열지 않았다. 이제 창이나 Database Explorer가 데이터 소스의 객체를 바꾸면 콘솔이 목록을 바로 다시 읽는다(src/database-workbench.js, src/db/live/live-consoles.js). 시험은 test/live-consoles.test.js에 있다.
+- MySQL과 MariaDB 콘솔에서 Rename…, Modify…, File ▸ New의 객체 줄, Edit Data는 콘솔의 데이터 소스가 아니라 Database Explorer에 연결된 데이터 소스에서 표를 찾았다. 두 서버에 같은 이름의 표가 있으면 다른 서버의 표를 바꿀 수 있었다. 이제 콘솔의 데이터 소스가 연결된 것과 다르면 "Connect the data source of this table first."를 보이고 아무것도 하지 않는다. 스키마를 쓰지 않은 이름은 콘솔이 있는 스키마에서 찾는다(src/db/tree-objects-vscode.js). 시험은 test/tree-objects.test.js에 있다.
+
 ## 설치본 결과
 
 설치본 확인 전.

@@ -215,3 +215,14 @@ test('a console without a connection sees what its data source holds, and again 
   // A source that isn't connected in Database Explorer is left alone.
   const closed = consoles(); assert.equal(closed.live.catalogKey('ora-1'), undefined); await assert.rejects(closed.live.catalog('ora-1'), /Connect the data source/u); assert.deepEqual(closed.ran, []); assert.equal(closed.live.catalogKey('nobody'), undefined);
 });
+
+test('open consoles are told when a window or Database Explorer changes the objects of their data source', async t => {
+  let told = 0;
+  const { file } = await sqlite(t), live = createLiveConsoles({ execute: async () => {}, database: { consoleObjectsChanged: () => { told++; }, refreshDatabaseExplorer() {} }, sources: {},
+    sqliteAdapter: { list: () => [{ id: 'lite-1', revision: 'r1', profile: { name: 'lite', file } }], consoleRoute: () => ({ file }) } });
+  const item = live.find('lite-1');
+  await live.run(item, ['alter table city rename to town']);
+  assert.equal(told, 1);
+  await live.lend(item, service => service.metadata());
+  assert.equal(told, 1, 'reading changes nothing');
+});

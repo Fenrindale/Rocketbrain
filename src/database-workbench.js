@@ -2917,10 +2917,20 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       try { outcome = await runStatements(db, statements, { guard, signal }); }
       finally {
         state.running.delete('schema-migration'); updateStatus();
-        if (outcome?.attempted) await refreshAfterSchemaAttempt(db, epoch, {});
+        if (outcome?.attempted) { consoleSchemaChanges++; await refreshAfterSchemaAttempt(db, epoch, {}); }
       }
       return outcome;
     },
+    /** The data source a SQL editor runs on, and the schema its console is in while it is connected. Undefined for an editor without a data source of its own. */
+    editorSource(uri) {
+      const binding = profileBindings.get(uri?.toString()), record = binding && profileSessions.get(binding.id), profileId = consoleSourceId({ uri }) ?? record?.profile?.id;
+      if (!profileId) return undefined;
+      let session;
+      try { session = record && record.epoch === binding.epoch ? consoleDatabase(binding.id).getSessionState(binding.id) : undefined; } catch { /* the session closed */ }
+      return { profileId, ...session?.connected && session.database && { database: session.database } };
+    },
+    /** The objects of a data source changed outside its consoles: they read their catalog again, so that they know the new names at once. */
+    consoleObjectsChanged() { consoleSchemaChanges++; },
     /** Lends the connection of the connected source to work on the rows of its tables. After work that `writes`, its schema is read again. */
     async lendCatalogService(work, { assertSource, writes = false }) {
       assertSource();

@@ -322,6 +322,19 @@ test('a table or column named in a SQL editor opens the Modify window of the con
   asked.length = 0;
   await actions.modifyNamed({ schema: 'shop', table: 'Labels' });
   assert.deepEqual([asked[0][0], asked[1][0]], ['view', 'rocketbrain.desktop.viewEditor'], 'a view opens the window of a view');
+  // A console of another data source is never answered with the connected one; a console of this one brings its own schema.
+  const uri = 'file:///console.sql', named = { uri, table: 'crate' }, data = [];
+  database.openMysqlObjectData = (...values) => { data.push(values); return 'data'; };
+  database.editorSource = () => ({ profileId: 'other-server', database: 'shop' });
+  asked.length = 0;
+  for (const act of [() => actions.modifyNamed(named), () => actions.renameNamed(named), () => actions.newNamed({ ...named, kind: 'column' }), () => actions.editDataNamed(named)])
+    await assert.rejects(act(), /Connect the data source of this table first/u);
+  assert.deepEqual([asked, data], [[], []], 'nothing is read from or opened on the other server');
+  database.editorSource = () => ({ profileId: 'FX', database: 'archive' });
+  await actions.modifyNamed(named);
+  assert.deepEqual(asked[0], ['model', { schema: 'archive', name: 'crate' }], 'the schema the console is in');
+  assert.equal(await actions.editDataNamed(named), 'data');
+  assert.deepEqual(data[0][0], { name: 'crate', kind: 'table', schema: 'archive' });
   profile = { ...profile, writeProtection: { connectionReadOnly: true } };
   await assert.rejects(actions.modifyNamed({ schema: 'shop', table: 'crate' }), /read only/u);
   profile = undefined;

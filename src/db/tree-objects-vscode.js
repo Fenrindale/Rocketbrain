@@ -245,6 +245,14 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
     if (!owner || target?.tableKind === 'view') throw Error('Select a table in Database Explorer.');
     return editors.open(source, { schema, name: owner, add, target: target?.table ? target : undefined });
   }
+  /** The connected MySQL or MariaDB source for a name in an editor, and the schema a bare name is in. An editor with a data source of its
+   * own gets that one or none: another server can have a table of the same name. */
+  function connectedOf(file, { writes = true } = {}) {
+    const at = connected(), profile = database.activeConnectionProfile?.(), own = file && database.editorSource?.(file);
+    if (!at || !profile || own && String(own.profileId).toLowerCase() !== String(profile.id).toLowerCase()) throw Error('Connect the data source of this table first.');
+    if (writes && profile.writeProtection?.connectionReadOnly) throw Error('The selected data source is read only.');
+    return { at, current: own?.database || at.catalogDatabase };
+  }
   /** The Modify window of a table or column a SQL editor names in the connected catalog (Ctrl+F6, docs/desktop-03600-editor-modify-table.md).
    * uri: the editor, whose own data source is asked first; a SQLite file or console has one (docs/desktop-04690-editor-modify-rows.md). */
   async function modifyNamed({ schema, table, column, view, uri } = {}) {
@@ -258,12 +266,9 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
       if (view) return editors.openView(source, { schema: name, name: table });
       return editors.open(source, { schema: name, name: table, target: column ? { kind: 'column', name: column, table } : undefined });
     }
-    const at = connected(), profile = database.activeConnectionProfile?.();
-    if (!at || !profile) throw Error('Connect the data source of this table first.');
     if (typeof table !== 'string' || !table) throw Error('Put the caret on a table or a column of the connected database.');
-    if (profile.writeProtection?.connectionReadOnly) throw Error('The selected data source is read only.');
-    const source = mysqlSource(at), own = schema || at.catalogDatabase, same = item => String(item?.name).toLowerCase() === table.toLowerCase();
-    if (view || database.liveCatalogSnapshot?.()?.views?.some(same)) return editors.openView(source, { schema: own, name: table });
+    const { at, current } = connectedOf(file), source = mysqlSource(at), own = schema || current, same = item => String(item?.name).toLowerCase() === table.toLowerCase();
+    if (view || own === at.catalogDatabase && database.liveCatalogSnapshot?.()?.views?.some(same)) return editors.openView(source, { schema: own, name: table });
     return editors.open(source, { schema: own, name: table, target: column ? { kind: 'column', name: column, table } : undefined });
   }
 
@@ -278,10 +283,8 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
       if (mine.engine !== 'sqlite') throw Error('Rocketbrain writes these statements for MySQL, MariaDB and SQLite.');
       source = liveSource(mine, 'sqlite'); own = schema || source.names.current || 'main';
     } else {
-      const at = connected(), profile = database.activeConnectionProfile?.();
-      if (!at || !profile) throw Error('Connect the data source of this table first.');
-      if (profile.writeProtection?.connectionReadOnly) throw Error('The selected data source is read only.');
-      source = mysqlSource(at); own = schema || at.catalogDatabase;
+      const { at, current } = connectedOf(file);
+      source = mysqlSource(at); own = schema || current;
     }
     if (kind === 'view') return editors.openView(source, { schema: own });
     if (kind === 'table') return editors.open(source, { schema: own });
@@ -295,8 +298,8 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
     const file = typeof uri === 'string' ? vscode.Uri?.parse?.(uri) ?? uri : undefined, mine = file && live()?.ofFile?.(file);
     const object = { name: table, ...schema ? { schema } : {}, kind: view ? 'view' : 'table' }, options = column ? { column } : {};
     if (mine) return live().openTable(mine, object, undefined, options);
-    if (!connected()) throw Error('Connect the data source of this table first.');
-    return database.openMysqlObjectData(object, undefined, options);
+    const { at, current } = connectedOf(file, { writes: false });
+    return database.openMysqlObjectData({ ...object, ...!schema && current !== at.catalogDatabase && { schema: current } }, undefined, options);
   }
 
   const transfer = createDataTransfer(vscode, { execute, sources: places, withProgress, memory });
@@ -360,10 +363,8 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
       if (mine.engine !== 'sqlite') throw Error('Rocketbrain writes these statements for MySQL, MariaDB and SQLite.');
       source = liveSource(mine, 'sqlite'); own = schema || source.names.current || 'main';
     } else {
-      const at = connected(), profile = database.activeConnectionProfile?.();
-      if (!at || !profile) throw Error('Connect the data source of this table first.');
-      if (profile.writeProtection?.connectionReadOnly) throw Error('The selected data source is read only.');
-      source = mysqlSource(at); own = schema || at.catalogDatabase;
+      const { at, current } = connectedOf(file);
+      source = mysqlSource(at); own = schema || current;
     }
     const target = typeof column === 'string' && column ? { family: source.family, kind: 'column', schema: own, name: column, table, tableKind: view ? 'view' : 'table' }
       : { family: source.family, kind: view ? 'view' : 'table', schema: own, name: table };
