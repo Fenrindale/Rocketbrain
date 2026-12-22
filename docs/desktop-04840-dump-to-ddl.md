@@ -48,4 +48,14 @@ OK를 누른 뒤의 일은 보지 않고 [JetBrains 문서](https://www.jetbrain
 
 ## 설치본 결과
 
-설치본 확인 전.
+0.484.0 설치본을 받아 설치하고 눌러 봤다(2026-12-23).
+
+- second.sqlite를 오른쪽 클릭하고 Import/Export ▸ Dump to DDL Data Source를 누르자 "second.sqlite (DDL)"를 고른 창이 열렸다. Dialect는 SQLite, 경고는 "Incomplete configuration: No DDL files specified"로 원본에서 본 것과 같다. New File Layout 탭의 차례와 처음 값도 같았다.
+- 폴더를 넣고 OK를 누르자 표 여덟과 뷰 하나가 `main/crate.sql` 같은 파일 아홉으로 써지고, "9 files of second.sqlite are in …"라는 알림과 함께 `second.sqlite (DDL)`이 Database Explorer에 나왔다.
+- 같은 데이터 소스에서 다시 누르자 "second.sqlite (DDL)"과 "New DDL Data Source…"를 고르는 목록이 나왔다. 내가 고친 파일 하나가 있을 때는 "1 file in … will be replaced."라고 물었고, Cancel은 파일을 그대로 두고 Replace는 바꿨다.
+- 연결한 MariaDB 11.4를 File per object by schema and type으로 쓰자 표 일곱, 뷰, 프로시저, 트리거가 `rocketbrain_fixture/table/people.sql`처럼 종류별 폴더에 파일 열로 써졌다. `MariaDB 11.4 QA (DDL)`의 `people`에는 열 열과 키 둘이 있었다.
+- MariaDB를 연결한 채 데이터 소스가 없는 SQL 파일을 열자, DDL Data Source에 있는 `crate`에는 경고가 없고 없는 표에는 있었다. `create view … as select c.label`의 `label`에서 `crate.sql`의 그 열로 갔다.
+- 도구 모음의 Data Sources…는 고른 second.sqlite로 열렸다.
+- 메뉴 줄 수는 0.483.0과 같다. Dump to DDL Data Source는 오른쪽 클릭 메뉴의 줄이라 주 메뉴의 수에 들지 않는다.
+- PostgreSQL이나 Oracle 데이터 소스는 설치본에서 눌러 보지 않았다.
+- 주 메뉴의 켜진 행은 Java 425개(꺼짐 102), Database 254개(꺼짐 68)다. 두 모드를 합친 켜진 행은 675개로, 원본 메뉴 행 841개의 80.3%다.
