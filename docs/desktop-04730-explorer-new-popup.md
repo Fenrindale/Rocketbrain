@@ -34,4 +34,13 @@ DataGrip 2026.3, 2026-12-22, 프로젝트 grid-observe. 줄을 눌러 고르고 
 
 ## 설치본 결과
 
-설치본 확인 전.
+0.473.0 설치본을 받아 설치하고 눌러 봤다(2026-12-22).
+
+- Database Explorer에서 줄을 누르고 Alt+Insert를 누르자 제목 "New" 팝업이 그 줄 아래에 열렸다. 줄과 구분선은 원본에서 본 것과 같았다.
+  - second.sqlite: Project…(꺼짐), SQL File, New Scratch File, Query Console, Query File…, Virtual View(꺼짐), 데이터 소스 줄들(DDL Data Source 꺼짐), Create a New Folder(꺼짐), Driver.
+  - 데이터 소스 폴더 `QA 0.166`: Query Console과 Query File… 없이 데이터 소스 줄들, Create a New Folder(켜짐), Driver.
+  - 스키마 `main`: Query File… 다음에 Table, View, Virtual View(꺼짐). Create a New Folder는 없다.
+  - Server Objects: Query Console, Query File… 다음에 바로 데이터 소스 줄들.
+- `main`의 팝업에서 Table을 고르자 Create 창(`table_name`, Preview `create table table_name;`)이 열렸다. Escape에서 Warning 창이 떴고(원본과 같다), 그 OK로 아무것도 만들지 않고 닫았다.
+- 도구 모음 + 단추: `main`을 고른 뒤에는 Query Console, Query File…, 데이터 소스 줄들, Folder(꺼짐), Driver였고 Table과 View는 없었다. `QA 0.166`을 고른 뒤에는 데이터 소스 줄들, Folder(켜짐), Driver였다. 팝업은 단추 아래에 열렸다.
+- 주 메뉴의 켜진 행은 Java 425개(꺼짐 102), Database 258개(꺼짐 60)다. 두 모드를 합친 켜진 행은 679개로, 원본 메뉴 행 841개의 80.7%다.
