@@ -1013,7 +1013,8 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
     }
     return { diagnostics, isCurrent };
   }));
-  subscriptions.push(vscode.languages.registerCompletionItemProvider({ language: 'sql' }, {
+  // The desktop app has one list for every SQL editor (sql-suggest-vscode.js).
+  if (!desktop) subscriptions.push(vscode.languages.registerCompletionItemProvider({ language: 'sql' }, {
     provideCompletionItems(document, position, token) {
       const managed = isManagedSql(document);
       const items = scope => {
@@ -1065,7 +1066,7 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
       return help;
     }
   }, '(', ','));
-  subscriptions.push(vscode.languages.registerCompletionItemProvider({language:'sql'}, {
+  if (!desktop) subscriptions.push(vscode.languages.registerCompletionItemProvider({language:'sql'}, {
     async provideCompletionItems(document,position,token) {
       if(disposed||!vscode.workspace.isTrusted||!config().get('enabled',true)||!metadata||isProfileConsole(document)||virtualActive(document)||require('./federated-select').isFederatedDocument(document))return [];
       const scope=locate(document,position), shadow=scope?.scriptCatalog;

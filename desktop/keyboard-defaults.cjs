@@ -388,6 +388,8 @@ const newBindings = [
   ['ctrl+alt+space', 'rocketbrain.java.secondBasicCompletion', javaTypeCompletion],
   ['ctrl+alt+space', 'rocketbrain.sql.secondBasicCompletion', sqlCompletion],
   ['ctrl+shift+enter', 'rocketbrain.java.completeStatement', javaStatement],
+  // The chosen suggestion is written first (docs/desktop-04890-sql-completion.md).
+  ['ctrl+shift+enter', 'rocketbrain.desktop.completeWithSuggestion', editorInput + ' && suggestWidgetVisible && suggestWidgetHasFocusedSuggestion && !editorReadonly && editorLangId =~ /^(java|sql)$/'],
   ['ctrl+shift+enter', 'rocketbrain.sql.completeStatement', sqlStatement],
   ['ctrl+shift+up', 'rocketbrain.java.moveStatementUp', javaRefactoring],
   ['ctrl+shift+down', 'rocketbrain.java.moveStatementDown', javaRefactoring],

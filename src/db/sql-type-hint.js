@@ -176,4 +176,13 @@ function typeHints(text, caret, { dialect, columnsOf } = {}) {
   return found;
 }
 
-module.exports = { typeHints };
+// Functions that completion names too. Type Info says nothing of what they give.
+const MORE = {
+  sqlite: ('acos acosh asin asinh atan atan2 atanh concat_ws cos cosh degrees exp glob if json_error_position json_group_array json_group_object json_insert json_object json_patch json_quote json_remove json_replace json_set jsonb like likelihood ln log log10 log2 mod ' +
+    'octet_length pi radians randomblob sin sinh sqlite_source_id string_agg tan tanh trunc unhex unistr unistr_quote').split(' '),
+  mysql: [], other: 'abs avg ceil ceiling char_length coalesce concat current_date current_time current_timestamp dense_rank exp extract first_value floor greatest lag last_value lead least length ln localtime localtimestamp ltrim mod nth_value ntile nullif overlay position power rank replace round row_number rtrim sign sqrt substring'.split(' ')
+};
+/** The functions of a dialect in the alphabet with what they give: [[name, type]]. */
+const functionsOf = (dialect, family = mysqlLike(dialect) ? 'mysql' : dialect === 'sqlite' ? 'sqlite' : 'other') => [...new Map([...MORE[family].map(name => [name, 'any']), ...NAMES[family].functions])].map(([name, type]) => [name.toLowerCase(), type === FIRST || type === MERGED || typeof type !== 'string' ? 'any' : type]).sort((a, b) => a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0);
+
+module.exports = { functionsOf, typeHints };

@@ -237,7 +237,8 @@ class EditorTemplates {
 		const names = this.names()[key === 'Tab' ? 'tab' : key === ' ' ? 'space' : key === 'Enter' ? 'enter' : ''] ?? [], model = this.editor.getModel(), selection = this.editor.getSelections(); if (!names.length || !model || selection?.length !== 1 || this.editor.getRawOptions?.()?.readOnly) return undefined;
 		const [{ startLineNumber, startColumn, endLineNumber, endColumn }] = selection; if (startLineNumber !== endLineNumber || startColumn !== endColumn) return undefined;
 		const line = model.getValueInRange({ startLineNumber, startColumn: 1, endLineNumber, endColumn } as Parameters<typeof model.getValueInRange>[0]);
-		return names.find(name => line.endsWith(name) && !(/^[\p{L}\p{N}_]/u.test(name) && /[\p{L}\p{N}_$]$/u.test(line.slice(0, line.length - name.length))));
+		// Behind a dot the word is a member, or a postfix template as in name.sout.
+		return names.find(name => line.endsWith(name) && !(/^[\p{L}\p{N}_]/u.test(name) && /[\p{L}\p{N}_$.]$/u.test(line.slice(0, line.length - name.length))));
 	}
 	private expandKey(key: string): boolean {
 		if (!['Tab', ' ', 'Enter'].includes(key) || this.abbreviation(key) === undefined) return false;

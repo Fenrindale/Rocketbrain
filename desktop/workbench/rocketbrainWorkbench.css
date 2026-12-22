@@ -8010,6 +8010,7 @@
 .monaco-workbench.rb-workbench :is(.rb-settings-radio-input, .rb-dbmisc-radio > .rb-dbmisc-check, .rb-gitd .rb-dialog-choice-input[type="radio"], .rb-dbgd-popup .rb-dialog-choice-input[type="radio"]):disabled:checked {
 	background: radial-gradient(circle, var(--vscode-disabledForeground, #8b8b8b) 0 3px, transparent 3.5px);
 }
+.monaco-workbench.rb-workbench .rb-dbgd-popup .rb-dialog-choice-input[type="radio"]:disabled { flex: none; width: 14px; height: 14px; margin: 0 4px 0 3px; }
 /* The words of Code OSS about the mark stay away while the popup of a breakpoint is open. */
 .monaco-workbench.rb-workbench:has(.rb-dbgd-popup) .monaco-editor .monaco-hover { display: none; }
 /* An empty check box or radio button of Settings is dark in a dark theme. */

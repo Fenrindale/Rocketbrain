@@ -60,6 +60,7 @@ test('Tab writes the template of the word before the caret, and one Undo takes i
 test('a word that is no template there leaves Tab to the editor', options, async t => {
   const editor = await open(t, 'int sout|'); await editor.key('Tab'); assert.equal(await editor.seen(), 'int sout|'); assert.ok((await editor.told()).includes('tab'));
   // Letters before it, and other keys.
+  const member = await open(t, 'name.sout|'); assert.equal(await member.key('Tab'), false, 'behind a dot it is a postfix template');
   const other = await open(t, 'xsout|'); assert.equal(await other.key('Tab'), false); assert.equal(await other.key('Tab', { ctrlKey: true }), false); assert.deepEqual(other.ran.filter(([id]) => id.endsWith('.expand')), []);
 });
 

@@ -46,7 +46,8 @@ function shapeCompletions(vscode, document, position, result, { recent = [], let
     const kind = kindOf(item), key = `${nameOf(item)}${argumentsOf(item)}#${TYPES.has(kind) ? item.detail ?? describedOf(item) : kind === 'Keyword' ? '' : item.detail ?? ''}`; if (isLeftOut(item, kind, place, isInstance) || seen.has(key) || !fitsCase(nameOf(item), place.prefix, letters)) continue; seen.add(key); kept.push(item);
   }
   const start = document.positionAt(place.start);
-  if (place.kind === 'code') for (const word of missingKeywords({ facts, prefix: place.prefix, there: new Set(kept.filter(item => kindOf(item) === 'Keyword').map(nameOf)) })) {
+  const there = new Set(kept.filter(item => kindOf(item) === 'Keyword').map(nameOf)), isImport = place.kind === 'import' && /(?:^|\n)[ \t]*import[ \t]+$/u.test(text.slice(0, place.start));
+  for (const word of place.kind === 'code' ? missingKeywords({ facts, prefix: place.prefix, there }) : isImport && 'static'.startsWith(place.prefix) && !there.has('static') ? ['static'] : []) {
     const item = new vscode.CompletionItem(word, vscode.CompletionItemKind.Keyword); item.range = { inserting: new vscode.Range(start, position), replacing: new vscode.Range(start, document.positionAt(end)) }; item.insertText = new vscode.SnippetString(word); kept.push(item);
   }
   for (const item of kept) {

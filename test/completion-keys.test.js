@@ -18,13 +18,13 @@ const METHOD = 0, FIELD = 3, CLASS = 5, KEYWORD = 17, SNIPPET = 28;
 /** One line of an editor with the caret at |; an item writes its text with the caret at $ in place of the word before the caret. */
 async function open(marked, { items = [], language = 'java', settings = {} } = {}) {
   const { connectCompletionKeys } = await loaded; let line = marked.replace('|', ''), at = marked.indexOf('|'), version = 1, state = 0, rows = items; const [onDidTrigger, trigger] = event(), [onDidSuggest, suggest] = event(), [onDidCancel, cancel] = event(), [onWillType, willType] = event(), [onDidType, didType] = event();
-  const model = { getLanguageId: () => language, getVersionId: () => version, getLineContent: () => line };
+  const model = { getLanguageId: () => language, getVersionId: () => version, getLineContent: () => line, getValueInRange: () => line.slice(0, at) };
   const controller = { model: { get state() { return state; }, onDidTrigger, onDidSuggest, onDidCancel }, widget: { value: { getFocusedItem: () => state ? { item: { completion: rows[0] } } : undefined, isFrozen: () => false } },
     acceptSelectedSuggestion() { const start = /[\w$]*$/u.exec(line.slice(0, at)).index, [before, after = ''] = rows[0].text.split('$'); line = line.slice(0, start) + before + after + line.slice(at); at = start + before.length; version++; state = 0; cancel({ retrigger: false }); } };
   const editor = { getContribution: () => controller, getModel: () => model, getPosition: () => ({ lineNumber: 1, column: at + 1 }), setSelection: range => { at = range.positionColumn - 1; }, executeEdits(_, [{ range, text }], [caret]) { line = line.slice(0, range.startColumn - 1) + text + line.slice(range.endColumn - 1); at = caret.positionColumn - 1; }, onWillType, onDidType, onDidDispose: () => ({ dispose() {} }) };
   connectCompletionKeys({ editors: { listCodeEditors: () => [editor], onCodeEditorAdd: () => ({ dispose() {} }) }, setting: key => settings[key], keep() {} });
   const shown = () => `${line.slice(0, at)}|${line.slice(at)}`, wait = () => new Promise(done => setTimeout(done, 5));
-  return { shown, async ask(auto = false, found = items) { state = 1; trigger({ auto }); state = 3; rows = found; suggest({ completionModel: { items: found }, isFrozen: false }); await wait(); return shown(); }, async narrow(found) { rows = found; suggest({ completionModel: { items: found }, isFrozen: false }); await wait(); return shown(); },
+  return { shown, async ask(auto = false, found = items) { state = 1; trigger({ auto }); state = 3; rows = found; suggest({ completionModel: { items: found.map(item => ({ textLabel: item.text.replace(/\W.*$/u, '') })) }, isFrozen: false }); await wait(); return shown(); }, async narrow(found) { rows = found; suggest({ completionModel: { items: found }, isFrozen: false }); await wait(); return shown(); },
     type(sign) { willType(sign); const closing = { '(': ')', '[': ']' }[sign]; if (sign === ')' && line[at] === ')') at++; else { line = line.slice(0, at) + sign + (closing && !/\w/u.test(line[at] ?? '') ? closing : '') + line.slice(at); at++; } version++; didType(sign); return shown(); } };
 }
 const of = (kind, text) => ({ kind, text }), two = item => [item, of(METHOD, 'other()')];
@@ -32,6 +32,8 @@ const of = (kind, text) => ({ kind, text }), two = item => [item, of(METHOD, 'ot
 test('Ctrl+Space writes the only item at once', async () => {
   const only = [of(METHOD, 'trim()')]; assert.equal(await (await open('name.tr|', { items: only })).ask(), 'name.trim()|'); assert.equal(await (await open('select la|', { items: [of(FIELD, 'label')], language: 'sql' })).ask(), 'select label|');
   assert.equal(await (await open('name.tr|', { items: only })).ask(true), 'name.tr|', 'a list that came by itself waits'); assert.equal(await (await open('name.tr|', { items: only, settings: { 'rocketbrain.editor.completion.insertSingle': false } })).ask(), 'name.tr|'); assert.equal(await (await open('tr|', { items: only, language: 'plaintext' })).ask(), 'tr|');
+  // The only item waits inside a name, at the start of a statement and behind new; overloads are one item.
+  const stays = async (marked, found) => (await open(marked, { items: found })).ask(); assert.equal(await stays('name.tr|im()', only), 'name.tr|im()'); assert.equal(await stays('a(); st|', [of(METHOD, 'stop();')]), 'a(); st|'); assert.equal(await stays('new Spa|', [of(CLASS, 'Spare($)')]), 'new Spa|'); assert.equal(await stays('int a = anew|', [of(FIELD, 'anewer')]), 'int a = anewer|'); assert.equal(await stays('name.subs|', [of(METHOD, 'substring($)'), of(METHOD, 'substring($)')]), 'name.substring(|)');
   const several = await open('name.t|', { items: two(only[0]) }); assert.equal(await several.ask(), 'name.t|'); assert.equal(await several.narrow(only), 'name.t|', 'a list that was narrowed by typing waits too');
 });
 

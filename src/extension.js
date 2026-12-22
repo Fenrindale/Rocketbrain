@@ -403,7 +403,10 @@ async function activate(context) {
   if (desktop) context.subscriptions.push(require('./db/sql-intentions-vscode').registerSqlIntentions(vscode, { database,
     consoleCatalog: sqlAnalysis.consoleCatalog, sqliteCatalog: () => sqlite.intentionCatalog(), readOnly: sqlAnalysis.analysisOnly,
     consoleDialect: uri => dbConnections?.liveConsoles?.ofFile(uri)?.dialect }));
-  context.subscriptions.push(require('./db/live/console-completion').registerLiveCompletion(vscode, { dialectOf: database.liveConsoleDialect, catalogOf: sqlAnalysis.consoleCatalog }));
+  if (desktop) context.subscriptions.push(require('./db/sql-suggest-vscode').registerSqlSuggestions(vscode, { globalState: context.globalState, folder: vscode.Uri.joinPath(context.globalStorageUri, 'sql-structures'), catalogOf: sqlAnalysis.catalogOf, idOf: document => database.consoleSourceId?.(document),
+    dialectOf: document => database.liveConsoleDialect(document) ?? (database.describeEditorFile(document.uri) ? 'mysql' : sqlFileDialect(document.uri)),
+    sourceOf: document => dbConnections?.liveConsoles?.ofFile(document.uri)?.name ?? database.describeEditorFile(document.uri)?.label ?? database.activeConnectionProfile?.()?.name }));
+  else context.subscriptions.push(require('./db/live/console-completion').registerLiveCompletion(vscode, { dialectOf: database.liveConsoleDialect, catalogOf: sqlAnalysis.consoleCatalog }));
   if (desktop) context.subscriptions.push(require('./db/notifications-vscode').registerDatabaseNotifications(vscode));
   context.subscriptions.push(require('./live-templates').registerLiveTemplates(vscode, { isDesktop: desktop,
     releaseOf: document => require('./java/editor-statements-vscode').languageRelease(java, document.uri.fsPath),

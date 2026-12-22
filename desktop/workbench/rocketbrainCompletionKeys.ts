@@ -12,6 +12,9 @@ export interface CompletionKeysHost {
 	readonly editors: ICodeEditorService;
 	setting(key: string): unknown;
 	keep(item: { dispose(): void }): void;
+	active?(): ICodeEditor | undefined;
+	run?(command: string): Promise<unknown>;
+	on?(id: string, title: string, run: () => unknown, precondition?: string): void;
 }
 export const completionSettings = 'rocketbrain.editor.completion.';
 
@@ -20,7 +23,7 @@ const callKinds = new Set([0, 1, 2]), valueKinds = new Set([3, 4, 9, 13, 14, 16]
 type CompletionListen<T> = (run: (event: T) => void) => { dispose(): void };
 interface CompletionChosen { readonly item: { readonly completion: { readonly kind: number } } }
 interface CompletionController {
-	readonly model: { readonly state: number; readonly onDidTrigger: CompletionListen<{ auto: boolean }>; readonly onDidSuggest: CompletionListen<{ completionModel: { items: readonly unknown[] }; isFrozen: boolean }>; readonly onDidCancel: CompletionListen<{ retrigger: boolean }> };
+	readonly model: { readonly state: number; readonly onDidTrigger: CompletionListen<{ auto: boolean }>; readonly onDidSuggest: CompletionListen<{ completionModel: { items: readonly { readonly textLabel?: string }[] }; isFrozen: boolean }>; readonly onDidCancel: CompletionListen<{ retrigger: boolean }> };
 	readonly widget: { readonly value: { getFocusedItem(): CompletionChosen | undefined; isFrozen(): boolean } };
 	acceptSelectedSuggestion(keepAlternatives: boolean, alternativeMode: boolean): void;
 }
@@ -29,6 +32,14 @@ interface CompletionController {
 export function completionTakes(sign: string, kind: number): boolean {
 	if (kind === snippetKind) return false; if (sign === '(') return callKinds.has(kind) || valueKinds.has(kind);
 	return '.,; =[:>)'.includes(sign) && sign.length === 1;
+}
+
+/**
+ * Whether the only item is written without a question at a place of Java: not inside a name, and not where a statement or a member begins
+ * or behind new, where IntelliJ IDEA has more to offer.
+ */
+export function completionWritesOnly(before: string, next: string): boolean {
+	const front = before.replace(/[\p{L}\p{N}_$]*$/u, ''); return !/^[\p{L}\p{N}_$]/u.test(next) && !/(?:^|[;{}@]|(?:^|[^\p{L}\p{N}_$.])(?:new|else|do))\s*$/u.test(front);
 }
 
 /** What is changed in a line before the sign is typed, once a call was written: { from, to } goes away and the caret stands at `at` (counted from 0). */
@@ -50,8 +61,12 @@ export function connectCompletionKeys(host: CompletionKeysHost): void {
 		const listeners = [
 			controller.model.onDidTrigger(event => { isAsked = isFresh = !event.auto; }),
 			controller.model.onDidSuggest(({ completionModel, isFrozen }) => {
-				const isFirst = isFresh; isFresh = false; if (!isFirst || isFrozen || completionModel.items.length !== 1 || !isOurs() || host.setting(`${completionSettings}insertSingle`) === false) return;
-				const model = editor.getModel(), version = model?.getVersionId(); setTimeout(() => { if (editor.getModel() === model && model?.getVersionId() === version && controller.model.state !== 0 && controller.widget.value.getFocusedItem()) controller.acceptSelectedSuggestion(true, false); }, 0);
+				const isFirst = isFresh, [first, ...others] = completionModel.items; isFresh = false;
+				// The same name with other arguments counts as one.
+				if (!isFirst || isFrozen || !first || others.some(item => item.textLabel === undefined || item.textLabel !== first.textLabel) || !isOurs() || host.setting(`${completionSettings}insertSingle`) === false) return;
+				const model = editor.getModel(), version = model?.getVersionId(), caret = editor.getPosition(); if (!model || !caret) return;
+				if (language() === 'java' && !completionWritesOnly(model.getValueInRange(new Range(Math.max(1, caret.lineNumber - 20), 1, caret.lineNumber, caret.column)), model.getLineContent(caret.lineNumber).slice(caret.column - 1))) return;
+				setTimeout(() => { if (editor.getModel() === model && model?.getVersionId() === version && controller.model.state !== 0 && controller.widget.value.getFocusedItem()) controller.acceptSelectedSuggestion(true, false); }, 0);
 			}),
 			controller.model.onDidCancel(event => { if (!event.retrigger) isAsked = isFresh = false; }),
 			editor.onWillType(text => {
@@ -71,6 +86,11 @@ export function connectCompletionKeys(host: CompletionKeysHost): void {
 		const gone = editor.onDidDispose(() => { for (const item of [...listeners, gone]) item.dispose(); }); for (const item of listeners) host.keep(item);
 	};
 	const write = (editor: ICodeEditor, line: number, from: number, to: number, text: string) => { const column = from + text.length; editor.executeEdits('rocketbrain.completion', [{ range: new Range(line, from, line, to), text, forceMoveMarkers: true }], [new Selection(line, column, line, column)]); };
+	// Complete Statement with the list open: the chosen item, and then what the statement still needs.
+	host.on?.('rocketbrain.desktop.completeWithSuggestion', 'Complete Statement', async () => {
+		const editor = host.active?.(), language = editor?.getModel()?.getLanguageId(); if (!editor || language !== 'java' && language !== 'sql') return; editor.trigger('keyboard', 'acceptSelectedSuggestion', {});
+		await new Promise(resolve => setTimeout(resolve, 60)); await host.run?.(`rocketbrain.${language}.completeStatement`);
+	}, 'editorTextFocus');
 	for (const editor of host.editors.listCodeEditors()) meet(editor); host.keep(host.editors.onCodeEditorAdd(editor => meet(editor)));
 }
 // END ROCKETBRAIN COMPLETION KEYS

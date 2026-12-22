@@ -2646,7 +2646,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     vscode.workspace.onDidChangeWorkspaceFolders(() => project.refresh()),
     vscode.workspace.onDidCreateFiles(() => project.refresh()), vscode.workspace.onDidDeleteFiles(() => project.refresh()), vscode.workspace.onDidRenameFiles(() => project.refresh()), projectDisk,
     vscode.languages.registerCompletionItemProvider('sql', { provideCompletionItems(document, position) {
-      if(state.mysql||state.offlineMetadata||isProfileConsole(document)||isVirtualSqlPreview(document))return [];
+      if(desktop||state.mysql||state.offlineMetadata||isProfileConsole(document)||isVirtualSqlPreview(document))return [];
       // Suggestions use the current statement and metadata; nested SQL name binding remains a later phase.
       const text = document.getText(), offset = document.offsetAt(position);
       const sql = statementAt(text, offset, { dialect: state.mysql ? 'mysql' : 'sqlite' });
