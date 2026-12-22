@@ -66,4 +66,14 @@ DataGrip 2026.3, 2026-12-22, console_17 [second.sqlite](SQLite). 글을 넣고 �
 
 ## 설치본 결과
 
-설치본 확인 전.
+0.478.0 설치본을 받아 설치하고 눌러 봤다(2026-12-22).
+
+- SQLite 콘솔(console_7 [second.sqlite])에서 캐럿을 일곱 자리에 두고 Alt+F8을 눌렀다. 열, 표, `select`, `+`, `main.crate.id`의 `id`, 표의 별칭, 괄호 식 바깥에서 칸의 글이 모두 규칙대로였다. 편집기 메뉴의 Evaluate Expression…도 같은 창을 열었다.
+- `SELECT 1`은 `result = {integer} 1`, 두 행짜리 질의는 `result(2 rows)` 아래에 `columns{a, b}`, `1{1, x}`, `2{2, y}`가 접힌 채 나왔다. `SELECT t.label FROM crate t LIMIT 51`은 표의 두 행을 보였다.
+- 없는 함수를 부르자 칸 테두리가 붉어지고 Result에 오류 한 줄이 나왔다. `delete from crate`는 "Only a query can be evaluated."로 거절되었고 표의 행은 그대로였다. 지난 식 목록에는 넣은 식이 최근 것부터 있었다.
+- MariaDB 콘솔(console_5 [MariaDB 11.4 QA])에서도 표, 열, `length(name)`, `select`에서 칸의 글이 규칙대로였고, `SELECT t.* FROM departments t LIMIT 51`이 두 행을 보였다. Database Explorer에 연결하지 않아도 된다.
+- 문장과 결과가 Database Output에 써졌다.
+- 주 메뉴 Edit ▸ Refactor ▸ Subquery as CTE는 하위 쿼리 안에서 켜지고 밖에서 꺼졌다.
+- 다른 점: Output 오른쪽 위가 "No client"이고 두 콘솔의 글이 섞여 보인다. `(2 rows)`, `{a, b}`가 회색이 아니고 이름에 붙어 있다. 원본은 50행까지만 읽고 `(50+ rows)`로 보이는데 여기서는 500행까지 읽는다. 원본의 형식 이름은 1.5가 `float`, null이 `numeric`인데 여기서는 `real`, `null`이다. 0.480.0에서 고친다.
+- 주 메뉴의 켜진 줄 수가 0.477.0보다 1 적다. 늘 켜져 있던 Subquery as CTE가 캐럿을 따라 꺼졌기 때문이다.
+- 주 메뉴의 켜진 행은 Java 425개(꺼짐 102), Database 249개(꺼짐 69)다. 두 모드를 합친 켜진 행은 670개로, 원본 메뉴 행 841개의 79.7%다.
