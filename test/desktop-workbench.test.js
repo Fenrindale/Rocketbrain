@@ -3754,6 +3754,7 @@ test('Code, Refactor, Build and Tools main menus follow the recorded IntelliJ ID
   const sqlRefactor = edit.find(item => item.title === 'Refactor').submenu;
   const cte = workbench.menuRegistry.getMenuItems(sqlRefactor).find(item => item.command?.title === 'Subquery as CTE');
   assert.equal(cte.command.id, 'rocketbrain.sql.extractSubqueryAsCte');
+  assert.match(String(cte.command.precondition?.serialize?.() ?? cte.command.precondition), /rocketbrain\.sql\.subqueryAtCaret/u, 'the row is on only with the caret in a subquery');
   assert.ok(workbench.menuRegistry.getMenuItems('file').some(item =>
     item.command?.id === 'rocketbrain.desktop.dataSourcesDialog' && item.command.title === 'Data Sources…'));
   workbench.updateContext('rocketbrain.workspaceMode', 'intellij');

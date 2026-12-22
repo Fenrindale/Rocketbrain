@@ -60,6 +60,10 @@ DataGrip 2026.3, 2026-12-22, console_17 [second.sqlite](SQLite). 글을 넣고 �
 - test/editor-menu-by-sql-editor.test.js: 쿼리 콘솔의 메뉴에 Evaluate Expression…이 Explain Plan 앞에 있고, 데이터 소스가 붙은 파일과 없는 파일에는 없다.
 - test/desktop-keyboard-defaults.test.js: Alt+F8 줄의 차례와 조건.
 
+## 0.477.0 설치본에서 고친 것
+
+- 주 메뉴 Edit ▸ Refactor ▸ Subquery as CTE가 캐럿이 하위 쿼리 밖에 있어도 켜져 있었다. 제목줄이 같은 제목으로 등록해 둔 조건 없는 줄이 먼저 쓰였기 때문이다. 이제 줄이 제 조건을 가진다(desktop/workbench/rocketbrainTitlebarMenu.ts). 시험은 test/sql-subquery-cte.test.js와 test/desktop-workbench.test.js에 있다.
+
 ## 설치본 결과
 
 설치본 확인 전.

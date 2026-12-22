@@ -102,7 +102,8 @@ test('the Refactor rows run the command, which is on only with the caret at a su
   assert.match(command.enablement, /&& rocketbrain\.sql\.subqueryAtCaret$/u);
   const menu = fs.readFileSync(path.join(__dirname, '..', 'desktop', 'workbench', 'rocketbrainTitlebarMenu.ts'), 'utf8');
   assert.equal(menu.split('{"t":"Subquery as CTE"').length - 1, 2, 'the main menu row and the editor menu row');
-  assert.ok(menu.includes('{"t":"Subquery as CTE","w":"editor","c":"rocketbrain.sql.extractSubqueryAsCte"}'));
+  // The main menu finds the row the title bar registers under the same title, which has no condition: the row brings its own (installed 0.477.0).
+  assert.ok(menu.includes('{"t":"Subquery as CTE","w":"editor","c":"rocketbrain.sql.extractSubqueryAsCte","e":"rocketbrain.sql.subqueryAtCaret"}'));
   assert.ok(menu.includes('{"t":"Subquery as CTE","c":"rocketbrain.sql.extractSubqueryAsCte"}'));
 });
 
