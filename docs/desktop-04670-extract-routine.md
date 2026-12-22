@@ -44,4 +44,12 @@ DataGrip 2026.3, 2026-12-22. 데이터 소스가 없는 notes.sql(방언 MySQL)�
 
 ## 설치본 결과
 
-설치본 확인 전.
+0.467.0 설치본을 받아 설치하고 눌러 봤다(2026-12-22).
+
+- Database 모드에서 MariaDB 11.4 QA를 Refresh로 연결하고 새 콘솔(console_5)에 `select length(name) + id from departments;`를 두었다. `length(name) + id`를 골라 Ctrl+Alt+M: "Extract Routine" 창에 Name `my_function`(글자가 골라짐), 체크 상자만 있는 매개변수 두 줄, Signature Preview `create function my_function(name varchar(80), id int(11)) returns int`가 나왔다. 형은 연결한 카탈로그의 열 형 그대로다.
+- 둘째 줄을 누르니 그 줄에 Name `id`와 고칠 수 없는 Type `int(11)`이 나오고 Up이 켜졌다. OK: 문장 위에 `create function my_function(name varchar(80), id int(11)) returns int` / `begin` / `    return length(name) + id;` / `end;`와 빈 줄이 생기고, 식 자리는 `my_function(name, id)`가 되어 골라졌다. Ctrl+Z 한 번으로 돌아갔다.
+- 캐럿만 `id`에 두고 Ctrl+Alt+M: "Expressions" 목록에 `id`, `length(name) + id`가 나오고, 고른 줄의 식이 편집기에 표시되었다. 둘째 줄에서 Enter로 같은 창이 열렸다(Escape로 닫음).
+- 편집기 오른쪽 클릭 Refactor: Rename…, Introduce Variable…(꺼짐), Extract Routine... Ctrl+Alt+M, Subquery as CTE(꺼짐), Inline…(꺼짐), Move File…, Copy File…, Safe Delete…(꺼짐). 주 메뉴 Edit ▸ Refactor ▸ Extract/Introduce ▸ Routine...이 켜졌다.
+- second.sqlite의 새 콘솔에서 `1 + 2`를 골라 Ctrl+Alt+M: 풍선 "Extract Function is not supported for SQLite". 방언이 없는 Query.sql에서는 "Extract Function is not supported for Generic SQL". Query.sql은 되돌렸다.
+- 차이: 콘솔의 Refactor This(Ctrl+Alt+Shift+T) 목록이 원본과 다르다. 원본은 제목이 "Refactor This"이고 줄에 번호가 붙으며 "Extract/Introduce" 묶음 이름이 있고 Move File…이 없다. 이 기록 뒤에 원본을 다시 보니 0.359.0 때 본 것은 Refactor 메뉴 팝업이었다. 다음 버전에서 고친다.
+- 주 메뉴의 켜진 행은 Java 425개(꺼짐 102), Database 258개(꺼짐 60)다. 두 모드를 합친 켜진 행은 679개로, 원본 메뉴 행 841개의 80.7%다.
