@@ -96,7 +96,8 @@ test('DataGrip All includes current live database objects and Database filters t
       databaseCalls.push(request);
       return { id: 'live:1', results: [
         { object: { name: 'actor_view', kind: 'view', schema: 'sakila' } },
-        { object: { name: 'actor', kind: 'table', schema: 'sakila' } }
+        { object: { name: 'actor', kind: 'table', schema: 'sakila' } },
+        { object: { name: 'actor_name', kind: 'index', schema: 'sakila', owner: { name: 'actor' } } }
       ] };
     },
     async open(report, index) { opened.push([report, index]); },
@@ -105,15 +106,19 @@ test('DataGrip All includes current live database objects and Database filters t
   const providers = new Map();
   f.vscode.workspace.registerTextDocumentContentProvider = (scheme, provider) => { providers.set(scheme, provider); return { dispose() {} }; };
   const navigation = registerNavigation(f.vscode, f.context, {
-    desktop: true, databaseSearch, hasLiveDatabase: () => true, getMode: () => mode });
+    desktop: true, databaseSearch, hasLiveDatabase: () => true, liveSourceName: () => 'MariaDB 11.4 QA', getMode: () => mode });
   try {
     const collect = f.handlers.get('rocketbrain.searchEverywhere.collect');
     const all = await collect({ sessionId: 'dg:objects', revision: 0, query: 'actor', tab: 'all', scope: 'project' });
     assert.deepEqual(all.items.filter(item => item.type === 'database').map(item => item.label),
-      ['actor', 'actor_view']);
+      ['actor', 'actor_name', 'actor_view']);
     const tables = await collect({ sessionId: 'dg:objects', revision: 1, query: 'actor', tab: 'database',
       scope: 'project', databaseKinds: ['table'] });
     assert.deepEqual(tables.items.map(item => item.label), ['actor']);
+    // Its data source stands in brackets after the schema, and an index after its table, as in the rows of SQLite files.
+    assert.deepEqual([tables.items[0].container, tables.items[0].source], ['sakila', 'MariaDB 11.4 QA']);
+    const parts = await collect({ sessionId: 'dg:parts', revision: 0, query: 'actor', tab: 'database', scope: 'project', databaseKinds: ['index'] });
+    assert.deepEqual(parts.items.map(item => [item.label, item.container, item.source]), [['actor_name', 'sakila.actor', 'MariaDB 11.4 QA']]);
     await f.handlers.get('rocketbrain.searchEverywhere.openResult')({
       sessionId: 'dg:objects', id: tables.items[0].id });
     assert.deepEqual(opened, [['live:1', 1]], 'a filtered row keeps its original report index');
@@ -451,7 +456,8 @@ test('the Database tab finds the tables and views of saved SQLite files and open
   const target = { profileId: 'second', revision: 2, object: { name: 'crate', kind: 'table' } };
   const preview = 'rocketbrain-search-definition:/crate.sql?%7B%7D';
   f.handlers.set('rocketbrain.db.searchSavedObjects', request => { asked.push(request); if (request.kinds.includes('trigger')) return [
-      { name: 'second.sqlite', kind: 'data-source', schema: '', source: '', target: { profileId: 'second', dataSource: true }, preview },
+      // The profiles answer a data source only when the Filter lets it through (0.463.0 lost it on the way).
+      ...request.kinds.includes('data-source') ? [{ name: 'second.sqlite', kind: 'data-source', schema: '', source: '', target: { profileId: 'second', dataSource: true }, preview }] : [],
       { name: 'crate_touch', kind: 'trigger', schema: 'main.crate', source: 'second.sqlite', target: { ...target, trigger: 'crate_touch' }, preview }];
     return request.kinds.includes('schema')
     ? [{ name: 'main', kind: 'schema', schema: 'second.sqlite', source: 'second.sqlite', target: { profileId: 'second', revision: 2, schema: 'main' }, preview },
@@ -479,6 +485,7 @@ test('the Database tab finds the tables and views of saved SQLite files and open
   assert.deepEqual([consoles, opened.length, opened[1].object], [[{ profileId: 'second' }], 2, target.object]);
   // A data source stands by its name alone and opens its console; a trigger opens its source.
   const last = await collect({ sessionId: 'popup:5', revision: 2, query: 'se', tab: 'database', scope: 'project', databaseKinds: ['data-source', 'trigger'] });
+  assert.deepEqual(asked.at(-1), { term: 'se', kinds: ['data-source', 'trigger'] });
   assert.deepEqual(last.items.map(item => [item.label, item.container ?? '', item.source ?? '']), [['second.sqlite', '', ''], ['crate_touch', 'main.crate', 'second.sqlite']]);
   await open({ sessionId: 'popup:5', id: last.items[0].id });
   await open({ sessionId: 'popup:5', id: last.items[1].id });

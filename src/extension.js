@@ -276,7 +276,7 @@ async function activate(context) {
     { database, objectSources, ddlExport: schemaDdlExport });
   context.subscriptions.push(sqlGenerator);
   const navigation = registerNavigation(vscode, context, {
-    databaseSearch, hasLiveDatabase: () => Boolean(database.liveCatalogSnapshot()),
+    databaseSearch, hasLiveDatabase: () => Boolean(database.liveCatalogSnapshot()), liveSourceName: () => database.activeConnectionProfile?.()?.name,
     getMode: () => workspaceMode, desktop, declarationCommandRegistered: desktop
   });
   if (desktop) require('./desktop-editor-shortcuts').registerDesktopEditorShortcuts(vscode, context,

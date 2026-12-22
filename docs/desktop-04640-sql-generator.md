@@ -47,6 +47,11 @@ DataGrip 2026.3(grid-observe, second.sqlite)에서 2026-12-22에 보았다. 다 
 - test/database-tree-menu.test.js: SQL Generator… 행이 SQLite의 스키마, 폴더, 표, 뷰에서 켜지고 JDBC 줄에서는 꺼진다.
 - test/desktop-keyboard-defaults.test.js: Ctrl+Alt+G가 그 줄들에서 SQL Generator를 연다.
 
+## 0.463.0 설치본에서 고친 것
+
+- 0.463.0 설치본에서 Database 탭 Filter의 Data Sources가 체크되어 있어도 데이터 소스 줄이 나오지 않았다. `second`도 `/db.data-sources sec`도 "Nothing found."였다. 창이 보낸 Filter의 종류를 src/navigation.js가 받을 수 있는 종류로 거를 때 data-source가 그 목록에 없었다. 목록에 넣었다. test/search-everywhere-popup.test.js는 이제 이 종류가 저장한 데이터 소스를 찾는 명령까지 가는지 본다(전의 시험은 가짜 응답이 종류를 보지 않아 이것을 놓쳤다).
+- 0.463.0 설치본에서 지금 연결한 MariaDB의 줄은 `order rocketbrain_fixture`처럼 데이터 소스 이름 없이 나왔다. SQLite 파일의 줄처럼 뒤에 `[MariaDB 11.4 QA]`를 붙이고, 열과 색인 줄에는 표 이름까지 쓴다(`rocketbrain_fixture.order`). 원본에서 MySQL 데이터 소스의 줄은 보지 않았다. SQLite 줄에서 본 모양을 따랐다(src/navigation.js, src/extension.js).
+
 ## 설치본 결과
 
 설치본 확인 전.

@@ -19,7 +19,7 @@ const MAX_TEXT_FILE_BYTES = 256 * 1024;
 const MAX_TEXT_BYTES = 16 * 1024 * 1024;
 // The folders a search for files always skips, then Editor | File Types | Ignored Files and Folders (ignored-files.js).
 const EXCLUDED_BASE = ['**/node_modules/**', '**/.git/**'];
-const DATABASE_KINDS = new Set(['schema', 'table', 'view', 'procedure', 'function', 'trigger',
+const DATABASE_KINDS = new Set(['data-source', 'schema', 'table', 'view', 'procedure', 'function', 'trigger',
   'event', 'sequence', 'package', 'package-body', 'column', 'index', 'constraint']);
 const DATABASE_KIND_COMMANDS = Object.freeze({ databases: 'schema', schemas: 'schema', tables: 'table',
   views: 'view', procedures: 'procedure', functions: 'function', triggers: 'trigger', events: 'event',
@@ -35,7 +35,7 @@ function databaseKindCommand(value) {
 
 const searchHint = 'Search files, symbols, actions, settings and Git · # symbols · > actions · @ settings · % Git · $ database';
 
-function registerNavigation(vscode, context, { databaseSearch, hasLiveDatabase = () => false,
+function registerNavigation(vscode, context, { databaseSearch, hasLiveDatabase = () => false, liveSourceName = () => undefined,
   getMode = () => undefined, desktop = false, declarationCommandRegistered = false } = {}) {
   let disposed = false;
   let recentFiles = readHistory(context.workspaceState.get(HISTORY_KEY, []));
@@ -285,6 +285,8 @@ function registerNavigation(vscode, context, { databaseSearch, hasLiveDatabase =
         return report.results.map((item, index) => ({ type: 'database', label: item.object.name,
           description: [item.object.kind, item.object.schema, item.object.owner?.name].filter(Boolean).join(' · '),
           objectKind: item.object.kind, objectSchema: item.object.schema, report: report.id, index,
+          // "order rocketbrain_fixture [MariaDB 11.4 QA]", and a column or an index with its table, as the rows of SQLite files.
+          objectContainer: item.object.owner?.name ? `${item.object.schema}.${item.object.owner.name}` : undefined, objectSource: liveSourceName() || undefined,
           previewUri: databaseSearch.previewText ? `${LIVE_PREVIEW}:/${encodeURIComponent(String(item.object.name).replace(/[\\/]/g, '_'))}.sql?${encodeURIComponent(JSON.stringify({ report: report.id, index }))}` : undefined }))
           .filter(item => (!filters.databaseKinds || filters.databaseKinds.has(item.objectKind)) &&
             (!filters.databaseSchemas || filters.databaseSchemas.includes(item.objectSchema)))
@@ -457,7 +459,7 @@ function registerNavigation(vscode, context, { databaseSearch, hasLiveDatabase =
     // A saved object shows its definition; that of a table or view is marked whole, as DataGrip did (docs/desktop-04620-search-everywhere-definition.md).
     if (item.type === 'database' && item.previewUri) parts.place = { uri: item.previewUri, line: 1, column: 1, endLine: Number.MAX_SAFE_INTEGER, endColumn: Number.MAX_SAFE_INTEGER,
       mark: ['table', 'view'].includes(item.objectKind), whole: true };
-    if (item.type === 'database') { parts.kind = item.objectKind; if (item.objectSchema) parts.container = item.objectSchema; if (item.objectSource) parts.source = item.objectSource; }
+    if (item.type === 'database') { parts.kind = item.objectKind; if (item.objectContainer ?? item.objectSchema) parts.container = item.objectContainer ?? item.objectSchema; if (item.objectSource) parts.source = item.objectSource; }
     return parts;
   }
 
