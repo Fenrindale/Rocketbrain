@@ -1,6 +1,6 @@
 # Desktop 0.474.0: SQL 편집기의 Generate(Alt+Insert)
 
-Database 모드의 SQL 편집기에서 Alt+Insert나 Edit ▸ Generate…를 누르면 원본 DataGrip처럼 캐럿 자리에 제목 "Generate" 목록이 열린다. 목록은 파일의 SQL 방언이 만들 수 있는 객체이고, 캐럿이 문장 안에 있으면 "Nothing here" 한 줄이다. 줄을 고르면 그 문장이 캐럿 자리에 써지고 이름들이 차례로 고쳐 쓸 칸이 된다. 0.473.0까지는 "Table SQL Draft", "Columns, Indexes and Keys" 같은 줄이 있는 Code OSS 빠른 선택이었고, 고른 초안은 새 편집기에 열렸다.
+Database 모드의 SQL 편집기에서 Alt+Insert를 누르면 원본 DataGrip처럼 캐럿 자리에 제목 "Generate" 목록이 열린다. 목록은 파일의 SQL 방언이 만들 수 있는 객체이고, 캐럿이 문장 안에 있으면 "Nothing here" 한 줄이다. 줄을 고르면 그 문장이 캐럿 자리에 써지고 이름들이 차례로 고쳐 쓸 칸이 된다. 0.473.0까지는 "Table SQL Draft", "Columns, Indexes and Keys" 같은 줄이 있는 Code OSS 빠른 선택이었고, 고른 초안은 새 편집기에 열렸다.
 
 ## 원본에서 본 것
 
@@ -35,4 +35,12 @@ DataGrip 2026.3, 2026-12-22, 프로젝트 grid-observe. console_17 [second.sqlit
 
 ## 설치본 결과
 
-설치본 확인 전.
+0.474.0 설치본을 받아 설치하고 눌러 봤다(2026-12-22).
+
+- SQLite 콘솔(console_7 [second.sqlite])의 글 끝에서 Alt+Insert를 누르자 캐럿 아래에 제목 "Generate" 목록이 열렸다: Table, Index, Trigger, View, Virtual Table. 원본과 같다. 편집기 메뉴의 Generate…를 눌러도 같은 목록이 열렸다.
+- Table을 고르자 `create table table_name` / `(` / `    column_name integer` / `);`이 캐럿 자리에 들어가고 `table_name`이 골라졌다. Tab을 누를 때마다 `column_name`, `integer`로 옮겨 갔다. 콘솔 글은 원래대로 돌려놓았다.
+- 같은 콘솔에서 `select` 안에 캐럿을 두고 누르자 "Nothing here" 한 줄이었다.
+- 데이터 소스가 없는 cte-check.sql(Generic SQL)의 글 끝: Function, Procedure, Table, Index, Trigger, View, Schema, Database, Sequence. 원본과 같다.
+- MariaDB 콘솔(console_5 [MariaDB 11.4 QA])의 글 끝: Function, Procedure, Table, Trigger, View, Schema, User, Role, Event(MySQL의 줄). Role을 고르자 `create role user_name;`이 들어가고 `user_name`이 골라졌다.
+- 다른 점: 원본 주 메뉴 Edit ▸ Generate… 하위 메뉴는 Generate 목록이 나오는 자리에서 맨 위에 그 줄들(SQLite 콘솔은 Table…Virtual Table, MySQL 방언 파일은 Function…Event)을 두고, 문장 안에서는 두지 않는다(2026-12-22 원본에서 다시 확인). 여기서는 꺼진 세 줄(XML Tag…, Implement Methods…, Generate Table Of Contents)만 있다. 0.474.0 문서 첫머리의 "Edit ▸ Generate…를 누르면 목록이 열린다"는 맞지 않아 고쳤다. 다음 버전에서 이 줄들을 넣는다.
+- 주 메뉴의 켜진 행은 Java 425개(꺼짐 102), Database 258개(꺼짐 60)다. 두 모드를 합친 켜진 행은 679개로, 원본 메뉴 행 841개의 80.7%다.
