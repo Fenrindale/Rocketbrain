@@ -75,9 +75,17 @@ function evaluationAt(text, start, end = start, { dialect, objectAt, current } =
 /** What the Expression field holds when Evaluate Expression… opens. */
 const evaluateExpressionAt = (...values) => evaluationAt(...values)?.expression ?? '';
 
+// MySQL and MariaDB number the types of a result. The numbers of text have a binary type of their own in character set 63.
+const MYSQL_TYPES = { 0: 'decimal', 1: 'tinyint', 2: 'smallint', 3: 'int', 4: 'float', 5: 'double', 6: 'null', 7: 'timestamp', 8: 'bigint', 9: 'mediumint', 10: 'date', 11: 'time', 12: 'datetime', 13: 'year', 14: 'date', 15: 'varchar',
+  16: 'bit', 242: 'vector', 245: 'json', 246: 'decimal', 247: 'enum', 248: 'set', 249: 'tinytext', 250: 'mediumtext', 251: 'longtext', 252: 'text', 253: 'varchar', 254: 'char', 255: 'geometry' };
+const MYSQL_BINARY = { 249: 'tinyblob', 250: 'mediumblob', 251: 'longblob', 252: 'blob', 253: 'varbinary', 254: 'binary' };
+// ENUM and SET come as text with a flag.
+const mysqlType = ({ type, flags = 0, characterSet }) => flags & 0x100 ? 'enum' : flags & 0x800 ? 'set' : characterSet === 63 && MYSQL_BINARY[type] || MYSQL_TYPES[type] || String(type);
+
 // SQLite gives a computed column no type; the value then says it, with the names DataGrip 2026.3 showed: integer, float, text, and
 // numeric for nothing but null. Its numbers come as text in a column marked numeric.
 const typeOf = (field, value) => {
+  if (typeof field?.type === 'number') return mysqlType(field);
   const declared = String(field?.type ?? '').trim().toLowerCase();
   if (declared) return declared;
   if (value === null || value === undefined) return 'numeric';

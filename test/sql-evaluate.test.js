@@ -81,6 +81,12 @@ test('the text that is evaluated is marked: what DataGrip shaded under its popup
   assert.deepEqual([marked('select label from crate;', 9), marked('select * from crate c;', 20)], ['label', 'c']);
 });
 
+test('the types of MySQL and MariaDB have names and not the numbers of a result', () => {
+  const names = list => quickEvaluation({ fields: list.map(([type, characterSet = 45, flags = 0], at) => ({ name: `c${at}`, type, characterSet, flags })), rows: [] }).columns.map(column => column.type);
+  assert.deepEqual(names([[3, 63], [8, 63], [246, 63], [5, 63], [253], [253, 63], [254], [254, 63], [252], [252, 63], [12, 63], [245], [254, 45, 0x100], [254, 45, 0x800], [16, 63]]),
+    ['int', 'bigint', 'decimal', 'double', 'varchar', 'varbinary', 'char', 'binary', 'text', 'blob', 'datetime', 'json', 'enum', 'set', 'bit']);
+});
+
 test('the popup gets one value with its type, or the columns and rows', () => {
   assert.deepEqual(quickEvaluation({ fields: [{ name: '1', type: '', numeric: true }], rows: [['1']] }), { value: { type: 'integer', text: '1' } });
   assert.deepEqual(quickEvaluation({ fields: [{ name: 'a', type: '', numeric: true }, { name: 'b', type: '' }], rows: [['1', 'x'], ['2', null]] }),
@@ -298,6 +304,10 @@ test('the popup of Quick Evaluate Expression shows what DataGrip did for each an
   assert.deepEqual([eleven.rows, /^Rows: 11\s/u.test(eleven.text), /More…$/u.test(eleven.text)], [10, true, true]);
   await tab.click('text=More…');
   assert.deepEqual(await tab.evaluate(() => [document.querySelectorAll('.rb-qe td').length, document.querySelectorAll('.rb-qe-link').length]), [11, 0]);
+  await tab.evaluate(() => popup.close());
+  const height = await show(list(50)).then(() => tab.evaluate(() => document.querySelector('.rb-qe').offsetHeight));
+  await tab.click('text=More…');
+  assert.deepEqual(await tab.evaluate(() => { const rows = document.querySelector('.rb-qe-rows'); return [document.querySelector('.rb-qe').offsetHeight, rows.scrollHeight > rows.clientHeight, rows.scrollWidth <= rows.clientWidth]; }), [height, true, true], 'as tall as before, scrolled down only');
   await tab.evaluate(() => popup.close());
   assert.match((await show({ ...list(50), more: true })).text, /^Rows: 50\+\s/u);
   await tab.click('text=50+');

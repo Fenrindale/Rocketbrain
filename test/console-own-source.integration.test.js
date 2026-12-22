@@ -9,6 +9,7 @@ const { registerObjectSources } = require('../src/db/object-source-vscode');
 const { createTreeObjects } = require('../src/db/tree-objects-vscode');
 const { identifyConnection } = require('../src/db/connection-security');
 const { createManagedConsoleFiles } = require('../src/db/managed-console-files');
+const { quickEvaluation } = require('../src/db/sql-evaluate');
 const { workstation } = require('./sql-file-profiles-host');
 
 test('Rename, Modify, New and Edit Data of a MariaDB console work on its own server, whatever Database Explorer shows', {
@@ -90,6 +91,10 @@ test('Rename, Modify, New and Edit Data of a MariaDB console work on its own ser
   // A console in a transaction changes nothing, and one of a read-only data source neither.
   const session = api.managedConsoleSession(uri).sessionId;
   await api.evaluateInConsole(document, 'select 1');
+  // Evaluate names the types of the server.
+  await own.withAdmin(admin => admin.query("CREATE TABLE rocketbrain_fixture.kinds (a INT, b BIGINT UNSIGNED, c DECIMAL(10,2), d DOUBLE, e VARCHAR(20), f VARBINARY(20), g CHAR(3), h TEXT, i BLOB, j DATETIME, k DATE, l ENUM('x','y'), m SET('x','y'), n TINYINT, o LONGTEXT)"));
+  assert.deepEqual(quickEvaluation(await api.evaluateInConsole(document, 'select * from kinds')).columns.map(column => column.type),
+    ['int', 'bigint', 'decimal', 'double', 'varchar', 'varbinary', 'char', 'text', 'blob', 'datetime', 'date', 'enum', 'set', 'tinyint', 'text']);
   assert.equal(api.managedConsoleSession(uri).connected, true);
   assert.ok(session);
   const guarded = randomUUID(), other = vscode.Uri.file(await createManagedConsoleFiles({ scheme: 'file', fsPath: path.join(folder, 'global-storage') }).createConsole(guarded));

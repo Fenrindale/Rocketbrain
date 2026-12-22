@@ -24,6 +24,11 @@ MySQL이나 MariaDB 콘솔에서 Rename…, Modify…, File ▸ New의 객체 �
 - test/console-own-source.integration.test.js: MariaDB 서버 두 대에 같은 이름의 표를 두고, Database Explorer는 한 대에, 콘솔은 다른 한 대에 연결한다. 콘솔에서 열과 표의 이름을 바꾸면 콘솔의 서버만 바뀌고 다른 서버의 표는 그대로다. Modify…와 New ▸ Column은 콘솔 서버의 표로 열리고, Edit Data는 그 행을 보이며, 읽기 전용 콘솔은 거절된다. ROCKETBRAIN_CONSOLE_SOURCE_LIVE=1로 돌린다(2026-12-22 통과).
 - test/tree-objects.test.js: 콘솔의 연결만 쓰고 Database Explorer의 연결을 부르지 않는 것, 읽기 전용과 연결되지 않은 콘솔.
 
+## 0.480.0 설치본에서 고친 것
+
+- Quick Evaluate Expression의 팝업에서 `More…`를 누르면 밝은 스크롤 막대가 생기고 가로로도 넘쳤다. 이제 어두운 얇은 막대이고 세로로만 움직인다(desktop/workbench/rocketbrainDebugDialogs.ts, desktop/workbench/rocketbrainWorkbench.css). 시험은 test/sql-evaluate.test.js에 있다.
+- MySQL과 MariaDB 콘솔에서 Evaluate 창과 팝업이 열의 형식을 `3`, `253` 같은 번호로 보였다(0.478.0부터). 이제 `int`, `varchar`로 보인다(src/db/sql-evaluate.js). 원본의 MySQL 콘솔은 보지 않았으므로 이름은 서버의 형식 이름을 따랐다. 시험은 test/sql-evaluate.test.js와, 실제 MariaDB의 열 15종을 보는 test/console-own-source.integration.test.js에 있다.
+
 ## 설치본 결과
 
 설치본 확인 전.

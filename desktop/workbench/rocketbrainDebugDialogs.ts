@@ -149,7 +149,9 @@ export function showSqlQuickEvaluate(root: HTMLElement, anchor: { x: number; y: 
 			total.append(some); box.append(total);
 		}
 		box.append(scroll);
-		if (rows.length > quickRows) { const rest = link('More…', () => { box.style.width = `${box.offsetWidth}px`; box.style.height = `${box.offsetHeight}px`; rest.remove(); table.append(...rows.slice(quickRows).map(line)); }); box.append(rest); }
+		if (rows.length > quickRows) { const rest = link('More…', () => { box.style.width = `${box.offsetWidth}px`; box.style.height = `${box.offsetHeight}px`; rest.remove(); table.append(...rows.slice(quickRows).map(line));
+			// The scroll bar gets room of its own, so that the columns still fit.
+			box.style.width = `${box.offsetWidth + scroll.offsetWidth - scroll.clientWidth}px`; }); box.append(rest); }
 	}
 	root.append(box);
 	const { offsetWidth: width, offsetHeight: height } = box; box.style.left = `${Math.max(4, Math.min(anchor.x, view.innerWidth - width - 4))}px`; box.style.top = `${anchor.y + height <= view.innerHeight - 4 ? anchor.y : Math.max(4, anchor.top - height)}px`;
