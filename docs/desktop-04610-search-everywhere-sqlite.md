@@ -33,4 +33,14 @@ DataGrip 2026.3(grid-observe)에서 2026-12-22에 보았다. 다 본 뒤 All 탭
 
 ## 설치본 결과
 
-설치본 확인 전.
+0.461.0 설치본을 받아 설치하고 눌러 봤다(2026-12-22).
+
+- Database 모드 Shift 두 번, Database 탭에서 `crate`: `crate main [second.sqlite]` 한 줄이 표 아이콘과 함께 나왔다. 아래 줄에 `main.crate`가 있다. 같은 이름을 확장에 직접 물으면 `crate`와 `qh_script`(second.sqlite의 main)가 나온다.
+- Filter: 12행이 원본 순서로 나왔다. Data Sources, Types, Synonyms는 체크된 채, User, Roles…와 Servers는 빈 채 흐리다. Columns, Indexes, Constraints, Other objects는 비어 있다.
+- Tables, Views…의 체크를 풀자 줄이 없어지고 `Nothing found.`가 나왔다. 다시 체크하자 `crate` 줄이 돌아왔다.
+- `/db.tables cr`: `crate`와 `qh_script` 두 줄.
+- 창을 다시 열자 All 탭에 `crate`가 고른 채 남아 있었고, 맨 위에 `crate` 표 줄, 아래에 파일 줄이 있었다.
+- 다른 점: 줄을 Enter로 골라도 아무것도 열리지 않았다. 창이 확장의 검색을 먼저 끝내 찾은 줄이 지워진 뒤에 열기 요청이 갔다. 0.459.0부터 그랬고 0.462.0에서 고쳤다. 확장 명령을 직접 부르면 `main.crate [second.sqlite]` 데이터 탭이 열렸다.
+- 다른 점: Filter의 체크 상자를 누른 뒤 Escape를 눌러도 Filter가 닫히지 않았다. 0.462.0에서 고쳤다.
+- 다른 점: 고른 줄의 찾은 글자가 잘 보이지 않는 것은 0.460.0과 같다. 0.462.0에서 고쳤다.
+- 주 메뉴의 켜진 행은 Java 425개(꺼짐 102), Database 256개(꺼짐 61)다. 두 모드를 합친 켜진 행은 677개로, 원본 메뉴 행 841개의 80.5%다.
