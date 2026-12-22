@@ -48,4 +48,13 @@ DataGrip 2026.3, 2026-12-22, console_17 [second.sqlite](SQLite). 표를 읽지 �
 
 ## 설치본 결과
 
-설치본 확인 전.
+0.480.0 설치본을 받아 설치하고 눌러 봤다(2026-12-22).
+
+- SQLite 콘솔(console_7 [second.sqlite])에서 Ctrl+Alt+F8을 눌렀다. 팝업은 캐럿 바로 아래에 열렸고 원본에서 본 답과 같았다: `{integer} 1`, `{integer} 3`, `a: integer`와 `b: text`의 표 한 줄, `{numeric} null`, 붉은 바탕의 오류. 빈 글에서는 아무 일도 없었다. 돌린 글자리가 칠해졌다.
+- 120행의 VALUES: `Rows: 50+`와 열 행, `More…`. `50+`를 누르자 `Rows: 120`이 되었고 Output에 `SELECT COUNT(*) FROM (…) t`와 `completed in 1 ms`가 남았다. `More…`를 누르자 50행까지 이어졌다.
+- 148자 글은 117자와 `...`, `… View`로 보였고, View는 글 전체를 보이는 창을 열었다. Escape는 그 창만 닫았다. 오른쪽 화살표와 편집기 클릭은 팝업을 닫았다.
+- 표를 읽는 식(`label` 열)과 MariaDB 콘솔의 `departments`에서도 행이 나왔다.
+- Evaluate 창의 `(1 row)`, `{a, b, c}`는 간격을 둔 회색이고, Database Output 오른쪽 위에 `console_7 [second.sqlite]`가 나왔다.
+- 다른 점: `More…`를 누르면 밝은 스크롤 막대가 생기고 가로로도 넘친다. 0.481.0에서 고친다.
+- 다른 점: MariaDB 콘솔에서 팝업의 머리가 `id: 3`, `name: 253`처럼 형식을 번호로 보였다. 0.478.0부터 Evaluate 창에도 있던 문제다. 0.481.0에서 고친다.
+- 주 메뉴의 켜진 행은 Java 425개(꺼짐 102), Database 253개(꺼짐 69)다. 두 모드를 합친 켜진 행은 674개로, 원본 메뉴 행 841개의 80.1%다.
