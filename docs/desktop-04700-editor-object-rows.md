@@ -33,7 +33,7 @@ console_17에서 캐럿을 옮기고 File 메뉴를 열어 New의 줄을 읽었�
 - 뷰 `ab_view`에서: View, Table, Virtual Column, Virtual Foreign Key, Virtual View.
 - 표나 뷰가 아닌 곳(문장 뒤 빈 줄)에서: Virtual View만. 데이터 소스가 없는 cte.sql에서는 이 줄들이 하나도 없다(앞서 기록한 메뉴).
 - Table: 제목 "Create" 창, 왼쪽 나무에 `table_name main [second.sqlite]`와 columns, keys, foreign keys, indexes, checks, virtual columns, virtual foreign keys 폴더, Preview `create table table_name;`.
-- Column: 제목 "Modify" 창, `crate main [second.sqlite]`의 columns에 새 `column_name integer`가 골라져 있고 Preview `alter table crate add column_name integer;`. 열 `id`에서 눌러도 같다.
+- Column: 제목 "Modify" 창, `crate main [second.sqlite]`의 columns에 새 `column_name integer`가 골라져 있고 Preview `alter table crate` / `    add column_name integer;`(두 줄). 열 `id`에서 눌러도 같다. 처음에는 창의 글을 줄바꿈 없이 읽어 한 줄로 적었는데, 2026-12-22에 그림으로 다시 보니 두 줄이었다.
 - Index: 제목 "Modify" 창, indexes에 새 `crate_id_index (id)`가 골라져 있고 Preview `create index crate_id_index on crate (id);`.
 - View: 제목 "Create" 창, Name `view_name`, Source Text `select * from my_table`.
 - Edit ▸ Generate…는 편집기에서 XML Tag…, Implement Methods…, Generate Table Of Contents(모두 꺼짐)뿐이었다. 앞서 기록한 Table, Index, Trigger, View, Virtual Table 줄은 Database Explorer에 포커스가 있을 때의 것으로 보인다. 편집기의 Alt+Insert는 아무것도 띄우지 않았다.
@@ -76,5 +76,6 @@ console_17에서 캐럿을 옮기고 File 메뉴를 열어 New의 줄을 읽었�
 - 주 메뉴 Navigate의 Edit Data F4 줄은 `crate`, `id`, `ab_view`에서 Scroll from Editor 다음에 있었고 `select`에서는 없었다.
 - File ▸ New: `crate`와 `id`에서 Column, Index, Table, View, Virtual Column, Virtual Foreign Key, Virtual View(뒤 셋은 꺼짐), `ab_view`에서 View, Table, Virtual Column, Virtual Foreign Key, Virtual View, `select`에서 Virtual View만 있었다. 원본과 같다.
 - File ▸ New ▸ Table은 제목 "Create" 창(`table_name main [second.sqlite]`)을, Column은 `crate`의 Modify 창에 새 열 `column_name integer`를 넣어, View는 `view_name`의 Create 창을 열었다. 창은 모두 Escape나 Cancel로 닫았다. 새 열이 들어간 Modify 창은 Warning 창을 띄웠고 그 OK로 아무것도 쓰지 않고 닫았다.
-- 차이: 새 열의 Preview가 원본은 `alter table crate add column_name integer;` 한 줄인데 여기는 두 줄이다. 새 뷰 창의 Source Text가 원본은 `select * from my_table`인데 여기는 `select 1`이다. 새 표 창의 Preview와 Create 창을 닫을 때의 질문은 0.471.0에서 고친다.
+- 새 열의 Preview는 두 줄로 원본과 같다. 이 기록을 처음 쓸 때는 원본을 한 줄로 잘못 읽어 차이로 적었다.
+- 차이: 새 뷰 창의 Source Text가 원본은 `select * from my_table`인데 여기는 `select 1`이다. 새 표 창의 Preview와 Create 창을 닫을 때의 질문은 0.471.0에서 고친다.
 - 주 메뉴의 켜진 행은 Java 425개(꺼짐 102), Database 258개(꺼짐 60)다. 두 모드를 합친 켜진 행은 679개로, 원본 메뉴 행 841개의 80.7%다.
