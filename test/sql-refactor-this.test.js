@@ -43,32 +43,25 @@ function desktopEditor(text, caretAt, { catalog, end = caretAt, dialect, console
   return { calls, answers, commands, contexts, editor, text: () => text, run: () => commands['rocketbrain.sql.refactorThis'](), dispose: () => registered.dispose() };
 }
 
-test('Refactor This shows a plain list titled Refactor in the groups of the Refactor menu', async () => {
+test('Refactor This shows "Refactor This" with numbered rows: the names, the Extract/Introduce group, a line and Copy File…', async () => {
+  // DataGrip 2026.3 left Subquery as CTE out of it also inside a subquery (docs/desktop-04700-editor-object-rows.md).
   const text = 'select tray.total\nfrom (select 6 * 7 as total) tray;\n';
   const host = desktopEditor(text, text.indexOf('select 6') + 3);
   try {
-    host.answers.push(1);
-    await host.run();
-    const [[id, request], snippet] = host.calls;
-    assert.equal(id, 'rocketbrain.desktop.refactoring.choose');
-    assert.deepEqual(request, { title: 'Refactor', plain: true, rows: [
-      { label: 'Extract Routine...', key: 'Ctrl+Alt+M' },
-      { label: 'Subquery as CTE', line: true },
-      { label: 'Move File…', key: 'F6', line: true },
-      { label: 'Copy File…', key: 'F5' },
-    ] });
-    assert.deepEqual(snippet, ['snippet', 'with <tray> as (select 6 * 7 as total)\nselect .total\nfrom ']);
-    host.calls.length = 0;
-    host.answers.push(0, 2, undefined);
+    host.answers.push(0, 1, undefined);
     await host.run(); await host.run(); await host.run();
+    assert.deepEqual(host.calls[0], ['rocketbrain.desktop.refactoring.choose', { title: 'Refactor This', rows: [
+      { label: 'Extract Routine...', key: 'Ctrl+Alt+M', title: 'Extract/Introduce' },
+      { label: 'Copy File…', key: 'F5', line: true },
+    ] }]);
     assert.deepEqual(host.calls.map(call => call[0]), ['rocketbrain.desktop.refactoring.choose', 'rocketbrain.desktop.refactoring.hint', 'rocketbrain.desktop.refactoring.choose',
-      'rocketbrain.sql.moveFile', 'rocketbrain.desktop.refactoring.choose'], 'Extract Routine... says why not, Move File… moves the file, Escape closes');
+      'rocketbrain.db.files.copyItem', 'rocketbrain.desktop.refactoring.choose'], 'Extract Routine... says why not, Copy File… copies the file, Escape closes');
     // A file without a dialect of its own is Generic SQL, as in DataGrip.
     assert.deepEqual(host.calls[1][1], { message: 'Extract Function is not supported for Generic SQL' });
   } finally { host.dispose(); }
 });
 
-test('at a column of the database the list starts with Rename… and Modify Column…', async () => {
+test('at a column of the database the list starts with Rename…, without Modify Column… as in DataGrip', async () => {
   const text = 'select label from crate;\n';
   const host = desktopEditor(text, 9, { catalog: { kind: 'column', database: 'main', table: 'crate', column: 'label' } });
   try {
@@ -76,17 +69,15 @@ test('at a column of the database the list starts with Rename… and Modify Colu
     await host.run();
     assert.deepEqual(host.calls[0][1].rows, [
       { label: 'Rename…', key: 'Shift+F6' },
-      { label: 'Modify Column…', key: 'Ctrl+F6' },
-      { label: 'Extract Routine...', key: 'Ctrl+Alt+M', line: true },
-      { label: 'Move File…', key: 'F6', line: true },
-      { label: 'Copy File…', key: 'F5' },
+      { label: 'Extract Routine...', key: 'Ctrl+Alt+M', line: true, title: 'Extract/Introduce' },
+      { label: 'Copy File…', key: 'F5', line: true },
     ]);
     const [id, target] = host.calls[1];
     assert.equal(id, 'rocketbrain.schema.renameColumn');
     assert.deepEqual([target.table, target.column, target.database], [{ name: 'crate' }, 'label', 'main']);
     host.calls.length = 0;
     await host.run();
-    assert.deepEqual(host.calls[1], ['rocketbrain.db.tree.modifyNamed', { schema: 'main', table: 'crate', column: 'label' }]);
+    assert.deepEqual(host.calls[1], ['rocketbrain.desktop.refactoring.hint', { message: 'Extract Function is not supported for Generic SQL' }]);
   } finally { host.dispose(); }
 });
 
@@ -115,10 +106,9 @@ test('at the alias of a table the list has Inline… with its key, and choosing 
     host.answers.push(1);
     await host.run();
     assert.deepEqual(host.calls[0][1].rows, [
-      { label: 'Extract Routine...', key: 'Ctrl+Alt+M' },
-      { label: 'Inline…', key: 'Ctrl+Alt+N', line: true },
-      { label: 'Move File…', key: 'F6', line: true },
-      { label: 'Copy File…', key: 'F5' },
+      { label: 'Extract Routine...', key: 'Ctrl+Alt+M', title: 'Extract/Introduce' },
+      { label: 'Inline…', key: 'Ctrl+Alt+N' },
+      { label: 'Copy File…', key: 'F5', line: true },
     ]);
     assert.deepEqual(host.calls[1], ['edit', 'select bin.id from bin;\n']);
   } finally { host.dispose(); }
@@ -231,4 +221,38 @@ test('Ctrl+F6 at a table of a console opens its Modify window, also where the co
     await host.commands['rocketbrain.sql.changeRoutineSignature']();
     assert.deepEqual(host.calls.at(-1), ['rocketbrain.db.tree.modifyNamed', { uri: 'file:///shelf.sql', schema: undefined, table: 'crate' }]);
   } finally { host.dispose(); }
+});
+
+test('Edit Data (F4) at a table, view or column opens its data tab, the column with its first cell chosen, and does nothing elsewhere', async () => {
+  const consoleCatalog = { database: 'main', tables: [{ name: 'crate', columns: [{ name: 'id' }, { name: 'label' }] }], views: [{ name: 'ab_view', columns: [{ name: 'id' }] }] };
+  const opened = [];
+  for (const [text, word] of [['select id, label from crate;\n', 'crate'], ['select id, label from crate;\n', 'label'], ['select * from ab_view;\n', 'ab_view'],
+    ['select id, label from crate;\n', 'select'], ['select c.id from crate c;\n', ' c;']]) {
+    const host = desktopEditor(text, text.indexOf(word) + 1, { consoleCatalog });
+    try {
+      await host.commands['rocketbrain.sql.editDataAtCaret']();
+      opened.push(host.calls.filter(call => call[0] === 'rocketbrain.db.tree.editDataNamed').map(call => call[1]));
+    } finally { host.dispose(); }
+  }
+  assert.deepEqual(opened, [
+    [{ uri: 'file:///shelf.sql', schema: undefined, table: 'crate' }],
+    [{ uri: 'file:///shelf.sql', schema: undefined, table: 'crate', column: 'label' }],
+    [{ uri: 'file:///shelf.sql', schema: undefined, table: 'ab_view', view: true }],
+    [], [],
+  ]);
+});
+
+test('File ▸ New ▸ Column, Index, Table and View at the caret ask for the window of the object there', async () => {
+  const consoleCatalog = { database: 'main', tables: [{ name: 'crate', columns: [{ name: 'id' }, { name: 'label' }] }], views: [{ name: 'ab_view', columns: [{ name: 'id' }] }] };
+  const text = 'select id, label from crate;\n';
+  const host = desktopEditor(text, text.indexOf('label') + 1, { consoleCatalog });
+  try {
+    for (const kind of ['column', 'index', 'table', 'view']) await host.commands['rocketbrain.sql.newAtCaret'](kind);
+    assert.deepEqual(host.calls.filter(call => call[0] === 'rocketbrain.db.tree.newNamed').map(call => call[1]),
+      ['column', 'index', 'table', 'view'].map(kind => ({ uri: 'file:///shelf.sql', schema: undefined, table: 'crate', kind })));
+  } finally { host.dispose(); }
+  const nothing = desktopEditor(text, 2, { consoleCatalog });
+  try {
+    await assert.rejects(nothing.commands['rocketbrain.sql.newAtCaret']('table'), /Put the caret on a table, view or column of the data source/u);
+  } finally { nothing.dispose(); }
 });

@@ -500,7 +500,9 @@ const newBindings = [
   ['ctrl+alt+shift+f', 'rocketbrain.db.searchRows', databaseWorkspace + ' && (rocketbrain.mysqlConnected || rocketbrain.hasDatabaseProfiles)'],
   ['f4', 'rocketbrain.connections.openFocusedDatabaseObject', databaseTree + ' && focusedView == rocketbrain.databases'],
   ['f4', 'rocketbrain.connections.openSelectedConsole', databaseTree + ' && focusedView == rocketbrain.connections'],
-  ['f4', 'rocketbrain.sql.openTableData', databaseSqlEditor + ' && rocketbrain.sqlToolbarActiveCatalog && (resourceScheme == file || resourceScheme == untitled)'],
+  // Edit Data at a table, view or column the catalog of the editor's own data source knows (docs/desktop-04700-editor-object-rows.md).
+  ['f4', 'rocketbrain.sql.editDataAtCaret', databaseSqlEditor + ' && rocketbrain.sql.modifyAtCaret'],
+  ['f4', 'rocketbrain.sql.openTableData', databaseSqlEditor + ' && !rocketbrain.sql.modifyAtCaret && rocketbrain.sqlToolbarActiveCatalog && (resourceScheme == file || resourceScheme == untitled)'],
   ['f4', 'rocketbrain.sql.documentationSource', 'rocketbrain.workspaceMode == datagrip && focusedView == rocketbrain.db.documentation && !editorTextFocus && isWorkspaceTrusted'],
   ['alt+shift+b', 'rocketbrain.sql.revealObjectInDatabaseExplorer', databaseSqlEditor],
   ['ctrl+alt+shift+c', 'rocketbrain.schemaCatalog.copyReference', databaseTree + ' && focusedView == rocketbrain.schemaCatalog && rocketbrain.mysqlConnected'],

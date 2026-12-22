@@ -444,3 +444,31 @@ test('a table, view or column named in an editor of a SQLite source opens the Mo
   // A file of no data source goes on to the connected MySQL source, and there is none.
   await assert.rejects(actions.modifyNamed({ uri: 'file:///other.sql', table: 'item' }), /Connect the data source/u);
 });
+
+test('Edit Data from a name in an editor of a SQLite source opens the data tab of that source, choosing a column', async t => {
+  const { actions, editors, opened } = await explorer(t);
+  editors['file:///lite.sql'] = { kind: 'console', profileId: 'lite' };
+  assert.equal(await actions.editDataNamed({ uri: 'file:///lite.sql', table: 'item', column: 'note' }), 'opened');
+  await actions.editDataNamed({ uri: 'file:///lite.sql', table: 'labels', view: true });
+  assert.deepEqual(opened.map(item => [item.table, item.schema, item.kind, item.column, item.source.name]), [['item', 'main', 'table', 'note', 'shop.sqlite'], ['labels', 'main', 'view', undefined, 'shop.sqlite']]);
+  await assert.rejects(actions.editDataNamed({ uri: 'file:///lite.sql' }), /Put the caret on a table, view or column/u);
+  // A file of no data source goes on to the connected MySQL source, and there is none.
+  await assert.rejects(actions.editDataNamed({ uri: 'file:///other.sql', table: 'item' }), /Connect the data source/u);
+});
+
+test('File ▸ New from a name in an editor of a SQLite source opens the Create window in its schema, or the Modify window of its table with a new column or index', async t => {
+  const { actions, editors, ran } = await explorer(t);
+  editors['file:///lite.sql'] = { kind: 'console', profileId: 'lite' };
+  assert.deepEqual(await actions.newNamed({ uri: 'file:///lite.sql', table: 'item', kind: 'column' }), { state: 'cancelled' });
+  let [command, request] = ran.at(-1);
+  assert.deepEqual([command, request.title, request.place, request.add], ['rocketbrain.desktop.tableEditor', 'Modify', 'main [shop.sqlite]', 'columns']);
+  await actions.newNamed({ uri: 'file:///lite.sql', table: 'item', kind: 'index' });
+  assert.equal(ran.at(-1)[1].add, 'indexes');
+  await actions.newNamed({ uri: 'file:///lite.sql', table: 'labels', kind: 'table' });
+  [command, request] = ran.at(-1);
+  assert.deepEqual([command, request.title, request.place, request.model], ['rocketbrain.desktop.tableEditor', 'Create', 'main [shop.sqlite]', undefined]);
+  await actions.newNamed({ uri: 'file:///lite.sql', table: 'labels', kind: 'view' });
+  assert.equal(ran.at(-1)[0], 'rocketbrain.desktop.viewEditor');
+  await assert.rejects(actions.newNamed({ uri: 'file:///lite.sql', kind: 'index' }), /Put the caret on a table of the data source/u);
+  await assert.rejects(actions.newNamed({ uri: 'file:///other.sql', table: 'item', kind: 'table' }), /Connect the data source/u);
+});

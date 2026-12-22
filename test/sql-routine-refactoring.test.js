@@ -620,8 +620,8 @@ test('Refactor This offers only current contextual edits and sends exact existin
   const host = editorHarness(draft, constant);
   try {
     host.app.choose = (items, options) => {
-      assert.equal(options.title, 'Refactor');
-      assert.deepEqual(items.map(item => item.label), ['Introduce Variable…', 'Introduce Parameter…', 'Move File…', 'Copy File…']);
+      assert.equal(options.title, 'Refactor This');
+      assert.deepEqual(items.map(item => item.label), ['Introduce Variable…', 'Introduce Parameter…', 'Copy File…']);
       return items[1];
     };
     assert.equal(await host.run('rocketbrain.sql.refactorThis'), true);

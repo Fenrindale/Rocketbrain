@@ -220,16 +220,18 @@ function registerSqlRefactorings(vscode, { database, sqlAnalysis, dialectOf = ()
   // DataGrip lists what can be done at the caret beside it, in a list titled "Refactor", in the groups of its Refactor menu
   // and with their keys: rename and change, extract and introduce, subquery and inline, the file. Rows that Rocketbrain
   // cannot do yet are shown where DataGrip shows them, and stay off.
+  // Refactor This (Ctrl+Alt+Shift+T) as DataGrip 2026.3 shows it: "Refactor This" with numbered rows, the names first, then the
+  // "Extract/Introduce" group with Inline…, then Copy File…. Modify, Subquery as CTE, Table alias and Move File… are not in it
+  // (docs/desktop-04700-editor-object-rows.md).
   async function refactorThis() {
     const source = frame();
-    const groups = [[], [], [], []];
+    const groups = [[], [], []];
     try {
       const prepared = sqlAnalysis.prepareRename(source.document, source.selection.active);
       if (prepared) groups[0].push({ label: 'Rename…', key: 'Shift+F6', description: prepared.placeholder,
         run: () => vscode.commands.executeCommand(isRocketbrainDesktop(vscode) ? 'rocketbrain.refactoring.rename' : 'editor.action.rename') });
     } catch { /* The selection may be a catalog target or a stored routine expression. */ }
     const catalog = catalogAt(source);
-    const kind = catalog?.kind === 'table' ? 'Table' : 'Column';
     if (catalog && !groups[0].length) {
       groups[0].push({ label: 'Rename…', key: 'Shift+F6', description: catalog.column ?? catalog.table,
         run: () => vscode.commands.executeCommand(catalog.kind === 'table' ? 'rocketbrain.schema.renameTable' : 'rocketbrain.schema.renameColumn',
@@ -240,7 +242,6 @@ function registerSqlRefactorings(vscode, { database, sqlAnalysis, dialectOf = ()
       const plan = signature(source);
       groups[0].push({ label: 'Change Signature…', key: 'Ctrl+F6', description: plan.name, run: () => changeSignature(source, plan) });
     } catch { /* The current selection is outside the supported procedure signature. */ }
-    if (catalog && groups[0].length < 2) groups[0].push({ label: `Modify ${kind}…`, key: 'Ctrl+F6', description: catalog.column ?? catalog.table, run: () => modify(catalog) });
     for (const [mode, label, key] of [['variable', 'Introduce Variable…', 'Ctrl+Alt+V'], ['parameter', 'Introduce Parameter…']]) {
       try {
         const plan = routine(source, mode);
@@ -250,28 +251,22 @@ function registerSqlRefactorings(vscode, { database, sqlAnalysis, dialectOf = ()
     // Its window and balloons are the desktop's own.
     groups[1].push({ label: 'Extract Routine...', key: 'Ctrl+Alt+M', ...isRocketbrainDesktop(vscode) ? { run: () => extractRoutine() } : { off: true } });
     try {
-      const cte = subqueryAt(source.document, source.selection);
-      if (cte) groups[2].push({ label: 'Subquery as CTE', run: () => extractCte(source, cte) });
-    } catch { /* The selection is not in a subquery that can become a CTE. */ }
-    try {
       const inline = inlineAt(source.document, source.selection);
-      if (inline) groups[2].push({ label: 'Inline…', key: 'Ctrl+Alt+N', description: inline.name, run: () => inlineHere(source, inline) });
+      if (inline) groups[1].push({ label: 'Inline…', key: 'Ctrl+Alt+N', description: inline.name, run: () => inlineHere(source, inline) });
     } catch { /* Nothing at the caret can be inlined. */ }
-    if (source.document.uri.scheme === 'file') {
-      groups[3].push({ label: 'Move File…', key: 'F6', run: () => vscode.commands.executeCommand('rocketbrain.sql.moveFile') },
-        { label: 'Copy File…', key: 'F5', run: () => vscode.commands.executeCommand('rocketbrain.db.files.copyItem') });
-    }
-    const rows = groups.flatMap(group => group.map((row, index) => ({ ...row, line: index === 0 })));
+    if (source.document.uri.scheme === 'file') groups[2].push({ label: 'Copy File…', key: 'F5', run: () => vscode.commands.executeCommand('rocketbrain.db.files.copyItem') });
+    // A line before each group but the first, and the name of the Extract/Introduce group above it.
+    const rows = groups.flatMap((group, at) => group.map((row, index) => ({ ...row, line: index === 0, ...index === 0 && at === 1 ? { title: 'Extract/Introduce' } : {} })));
     if (rows.length) rows[0].line = false;
     let selected;
     if (isRocketbrainDesktop(vscode)) {
-      const index = await vscode.commands.executeCommand('rocketbrain.desktop.refactoring.choose', { title: 'Refactor', plain: true,
-        rows: rows.map(row => ({ label: row.label, ...row.key ? { key: row.key } : {}, ...row.off ? { off: true } : {}, ...row.line ? { line: true } : {} })) });
+      const index = await vscode.commands.executeCommand('rocketbrain.desktop.refactoring.choose', { title: 'Refactor This',
+        rows: rows.map(row => ({ label: row.label, ...row.key ? { key: row.key } : {}, ...row.off ? { off: true } : {}, ...row.line ? { line: true } : {}, ...row.title ? { title: row.title } : {} })) });
       selected = Number.isInteger(index) ? rows[index] : undefined;
     } else {
       const usable = rows.filter(row => !row.off);
       if (!usable.length) return vscode.window.showInformationMessage('No SQL refactoring is available at this selection.');
-      selected = await vscode.window.showQuickPick(usable.map(row => ({ label: row.label, description: row.description, row })), { title: 'Refactor' });
+      selected = await vscode.window.showQuickPick(usable.map(row => ({ label: row.label, description: row.description, row })), { title: 'Refactor This' });
       selected = selected?.row;
     }
     if (!selected || selected.off) return;
@@ -431,6 +426,21 @@ function registerSqlRefactorings(vscode, { database, sqlAnalysis, dialectOf = ()
     return vscode.commands.executeCommand('rocketbrain.db.tree.modifyNamed', { uri: String(source.document.uri), schema: found.schema, table: found.table,
       ...found.kind === 'column' ? { column: found.column } : {}, ...found.kind === 'view' ? { view: true } : {} });
   }
+  // Edit Data (F4) of DataGrip 2026.3 opens the data tab of the table or view at the caret, with the first cell of a column chosen;
+  // elsewhere F4 does nothing and Navigate has no Edit Data row (docs/desktop-04700-editor-object-rows.md).
+  function editDataAtCaret(source = frame()) {
+    const found = objectAt(source.document, source.selection);
+    if (!found) return undefined;
+    return vscode.commands.executeCommand('rocketbrain.db.tree.editDataNamed', { uri: String(source.document.uri), schema: found.schema, table: found.table,
+      ...found.kind === 'column' ? { column: found.column } : {}, ...found.kind === 'view' ? { view: true } : {} });
+  }
+  // File ▸ New ▸ Column, Index, Table and View of DataGrip 2026.3 work on the table, view or column at the caret: Column and Index
+  // open the Modify window of its table with a new one, Table and View the Create window in its schema.
+  function newAtCaret(kind, source = frame()) {
+    const found = objectAt(source.document, source.selection);
+    if (!found) throw Error('Put the caret on a table, view or column of the data source.');
+    return vscode.commands.executeCommand('rocketbrain.db.tree.newNamed', { uri: String(source.document.uri), schema: found.schema, table: found.table, kind });
+  }
   // The desktop asks for the keys of the place a right-click put the caret before it opens the menu there; the
   // selection event of that move may come later.
   const caretKeys = async place => {
@@ -459,6 +469,8 @@ function registerSqlRefactorings(vscode, { database, sqlAnalysis, dialectOf = ()
     ['rocketbrain.sql.extractRoutine', () => extractRoutine()],
     ['rocketbrain.sql.introduceTableAlias', () => introduceTableAlias()],
     ['rocketbrain.sql.modifyAtCaret', () => modifyAtCaret()],
+    ['rocketbrain.sql.editDataAtCaret', () => editDataAtCaret()],
+    ['rocketbrain.sql.newAtCaret', kind => newAtCaret(kind)],
     [EXTRACT_ROUTINE_CHECK, (token, values) => routineChecks.get(token)?.(values)]
   ].map(([command, action]) => vscode.commands.registerCommand(command, async (...args) => {
     try { return await action(...args); }

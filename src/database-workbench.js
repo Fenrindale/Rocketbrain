@@ -2034,9 +2034,9 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     return openMysqlTable({ db, epoch, name, key, sql, assertTable });
   }
   /** The data of a MySQL or MariaDB table in the tab every other engine has too. `owner`: { db, profile }, the connection it is read from. */
-  function openMysqlData({ db, profile }, { name, schema, kind }, where) {
+  function openMysqlData({ db, profile }, { name, schema, kind }, where, { column } = {}) {
     const place = schema || profile.database;
-    return liveTables.open({ key: JSON.stringify(['mysql', profile.id, place, name]), source: { id: profile.id, name: profile.name }, table: name, schema: place, kind, dialect: 'mysql', where,
+    return liveTables.open({ key: JSON.stringify(['mysql', profile.id, place, name]), source: { id: profile.id, name: profile.name }, table: name, schema: place, kind, dialect: 'mysql', where, column,
       // A source that is connected in Database Explorer by now is the one to read from.
       createService: () => mysqlTables.service(state.mysql && state.profile?.id === profile.id ? state.db : db),
       openDefinition: () => openConsoleDefinition(profile, { schema: place, name }), openRelated: (object, filter) => openMysqlData({ db, profile }, object, filter) });
@@ -2896,9 +2896,9 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     liveCatalogSnapshot:()=>state.mysql&&!state.offlineMetadata&&state.metadata?structuredClone(state.metadata):null,
     liveCatalogIdentity, revealDatabaseObject, routineArgumentTypes,
     /** The rows of any table or view of the source Database Explorer shows. */
-    openMysqlObjectData(object, where) {
+    openMysqlObjectData(object, where, options) {
       if (!state.mysql || !state.profile?.id) throw Error('Connect the data source in Database Explorer first.');
-      return openMysqlData({ db: state.db, profile: state.profile }, object, where);
+      return openMysqlData({ db: state.db, profile: state.profile }, object, where, options);
     },
     /** Runs statements that change objects of the connected source and reads its schema again. `assertSource` throws when the source is gone. */
     async runCatalogStatements({ statements, assertSource, signal }) {

@@ -267,6 +267,38 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
     return editors.open(source, { schema: own, name: table, target: column ? { kind: 'column', name: column, table } : undefined });
   }
 
+  /** File ▸ New ▸ Column, Index, Table or View from an editor: the Create window of a table or view in the schema of the object at
+   * the caret, or the Modify window of its table with a new column or index (docs/desktop-04700-editor-object-rows.md). */
+  async function newNamed({ schema, table, kind, uri } = {}) {
+    if (!vscode.workspace.isTrusted) throw Error('Trust this workspace before using the database connection.');
+    if (!['column', 'index', 'table', 'view'].includes(kind)) throw Error('Choose a column, index, table or view to create.');
+    const file = typeof uri === 'string' ? vscode.Uri?.parse?.(uri) ?? uri : undefined, mine = file && live()?.ofFile?.(file);
+    let source, own;
+    if (mine) {
+      if (mine.engine !== 'sqlite') throw Error('Rocketbrain writes these statements for MySQL, MariaDB and SQLite.');
+      source = liveSource(mine, 'sqlite'); own = schema || source.names.current || 'main';
+    } else {
+      const at = connected(), profile = database.activeConnectionProfile?.();
+      if (!at || !profile) throw Error('Connect the data source of this table first.');
+      if (profile.writeProtection?.connectionReadOnly) throw Error('The selected data source is read only.');
+      source = mysqlSource(at); own = schema || at.catalogDatabase;
+    }
+    if (kind === 'view') return editors.openView(source, { schema: own });
+    if (kind === 'table') return editors.open(source, { schema: own });
+    if (typeof table !== 'string' || !table) throw Error('Put the caret on a table of the data source.');
+    return editors.open(source, { schema: own, name: table, add: kind });
+  }
+  /** Edit Data (F4) for a name in an editor: the data tab of that table or view, with the first cell of a named column chosen. */
+  async function editDataNamed({ schema, table, column, view, uri } = {}) {
+    if (!vscode.workspace.isTrusted) throw Error('Trust this workspace before using the database connection.');
+    if (typeof table !== 'string' || !table) throw Error('Put the caret on a table, view or column of the data source.');
+    const file = typeof uri === 'string' ? vscode.Uri?.parse?.(uri) ?? uri : undefined, mine = file && live()?.ofFile?.(file);
+    const object = { name: table, ...schema ? { schema } : {}, kind: view ? 'view' : 'table' }, options = column ? { column } : {};
+    if (mine) return live().openTable(mine, object, undefined, options);
+    if (!connected()) throw Error('Connect the data source of this table first.');
+    return database.openMysqlObjectData(object, undefined, options);
+  }
+
   const transfer = createDataTransfer(vscode, { execute, sources: places, withProgress, memory });
   /** The tables and views the selected rows stand for, with their data source. */
   async function dataOf(item, items, only) {
@@ -414,7 +446,7 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
       return source.script(folder ? await folderOf(row, source) : targetOf(row), options);
     };
   }
-  const actions = { ...passed, ...adds, sqlGenerator, findUsages: item => execute('rocketbrain.sql.findUsages', selected(item)), showUsages: item => execute('rocketbrain.sql.showUsages', selected(item)), newTable: item => editObject(item, { create: 'table' }), newView: item => editObject(item, { create: 'view' }), modify: item => editObject(item), modifyNamed, editorPreview: editors.preview, editorApply: editors.apply, transfer: transfer.answer, exportData, copyTable, importFiles, importIntoEditor, runScript, refresh, editData, goToDdl, copyReference, runRoutine, rename, drop, dropPrimaryKey, truncate,
+  const actions = { ...passed, ...adds, sqlGenerator, findUsages: item => execute('rocketbrain.sql.findUsages', selected(item)), showUsages: item => execute('rocketbrain.sql.showUsages', selected(item)), newTable: item => editObject(item, { create: 'table' }), newView: item => editObject(item, { create: 'view' }), modify: item => editObject(item), modifyNamed, editDataNamed, newNamed, editorPreview: editors.preview, editorApply: editors.apply, transfer: transfer.answer, exportData, copyTable, importFiles, importIntoEditor, runScript, refresh, editData, goToDdl, copyReference, runRoutine, rename, drop, dropPrimaryKey, truncate,
     selectAll: item => write('selectAll', item), selectFirst: item => write('selectFirst', item), insertRows: item => write('insertRows', item), updateRows: item => write('updateRows', item), deleteRows: item => write('deleteRows', item),
     viewDefinition: item => write('viewDefinition', item),
     copyDdl: async (item, items) => copy(await ddlOfAll(item, items)), copyOriginalDdl: async (item, items) => copy(await ddlOfAll(item, items, { original: true })),
