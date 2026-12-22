@@ -349,6 +349,7 @@ async function activate(context) {
     const sqlDialects = require('./db/sql-dialects-vscode').registerSqlDialects(vscode, { getMode: () => workspaceMode, filesSelection: dataGripFiles.selectedItem, database });
     context.subscriptions.push(sqlDialects);
     sqlFileDialect = uri => sqlDialects.dialectIdFor(uri);
+    dbConnections.attachSqlFileDialect?.(sqlFileDialect);
     // Attach Data Source on an SQL file of the Files window (src/db/attach-data-source-vscode.js).
     context.subscriptions.push(require('./db/attach-data-source-vscode').registerAttachDataSource(vscode, { getMode: () => workspaceMode, database,
       sources: dataGripFiles.dataSources, fileDialect: uri => sqlDialects.dialectIdFor(uri), filesSelection: dataGripFiles.selectedItem, refresh: dataGripFiles.refresh }));

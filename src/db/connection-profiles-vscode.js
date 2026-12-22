@@ -407,6 +407,7 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
    'Trust this ClickHouse database before connecting?',
    {modal:true,detail:[source.name,source.endpoint,source.warning].join('\n\n')},
    'Trust ClickHouse Database')==='Trust ClickHouse Database'});
+ let sqlFileDialect;
  const sqliteTree=sqliteAdapter&&createSqliteProfileTree(vscode,{adapter:sqliteAdapter,options:viewOptions});
  const live=createLiveConsoles({sqliteTree,execute:(id,...args)=>vscode.commands.executeCommand(id,...args),isTrusted:()=>!closed&&vscode.workspace.isTrusted,database,sources,sqliteAdapter,jdbc,
   adapters:{sqlserver:sqlServerAdapter,oracle:oracleAdapter,h2:h2Adapter,hsqldb:hsqldbAdapter,derby:derbyAdapter,cockroach:cockroachAdapter,firebird:firebirdAdapter,clickhouse:clickhouseAdapter}});
@@ -442,7 +443,8 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
   return [...roots,...(duckDbSource?.getChildren()||[])];
  }};
  if(sqliteAdapter)database.attachSqliteSource?.(sqliteTree);
- const ddl=desktop&&context.workspaceState?registerDdlSources(vscode,{state:context.workspaceState,options:viewOptions,refresh:()=>database.refreshDatabaseExplorer?.()}):undefined;
+ const ddl=desktop&&context.workspaceState?registerDdlSources(vscode,{state:context.workspaceState,options:viewOptions,refresh:()=>database.refreshDatabaseExplorer?.(),
+  selected:()=>database.selectedDatabaseExplorerItem?.(),ownSource:document=>Boolean(database.describeEditorFile?.(document.uri)),fileDialect:uri=>sqlFileDialect?.(uri)}):undefined;
  if(ddl)database.attachDdlSource?.(ddl.tree);
  if(duckDbSource)database.attachDuckDbSource?.(duckDbSource);
  database.attachSqlServerSource?.(createSqlServerProfileTree(vscode,{adapter:sqlServerAdapter,options:viewOptions}));
@@ -657,6 +659,13 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
  command('rocketbrain.connections.dialogOpen',async options=>{
   if(closed)throw Error('Connection management is closed.');
   if(dialogSessions.size>=8)throw Error('Close an existing Data Sources and Drivers dialog first.');
+  // Opened for nothing in particular, the window shows the data source of the chosen row, as DataGrip 2026.3 does.
+  if(!Object.values(options??{}).some(Boolean)){
+   const chosen=database.selectedDatabaseExplorerItem?.(),ddlId=ddl?.of(chosen);
+   let own=chosen;while(own&&own.kind!=='profile')own=own.parent;
+   const selectedId=ddlId?undefined:own?.profileId??live.ofNode(chosen)?.id??otherSourceOf(chosen)?.profileId;
+   options=ddlId?{ddlId}:selectedId?{selectedId}:options;
+  }
   let clipboardProfile;
   if(options?.importFromClipboard){
    trusted();
@@ -667,7 +676,7 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
    isTrusted:()=>vscode.workspace.isTrusted,
    selectedId:clipboardProfile?undefined:options?.selectedId,
    engine:clipboardProfile?undefined:options?.engine,
-   startDuplicate:clipboardProfile?false:options?.startDuplicate,
+   startDuplicate:clipboardProfile||options?.ddlId?false:options?.startDuplicate,
    clipboardProfile,
    jdbcAdapter:jdbc?.dialogAdapter,driverAdapter:jdbc?.dialogDriverAdapter,
    customJdbcAdapter:jdbc?.dialogSourceAdapter,
@@ -722,6 +731,7 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
   let notice;
   try{
    if(options?.ddl===true&&ddl)await session.dispatch({action:'ddlAdd'});
+   if(options?.ddlId&&ddl){await session.dispatch({action:'ddlSelect',id:options.ddlId});if(options.startDuplicate===true)await session.dispatch({action:'duplicate'});}
    // The rows of New: a source from a URL or a file, and the window on another of its sections.
    if(options?.url!==undefined||options?.file!==undefined){
     trusted();
@@ -1306,6 +1316,7 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
    void vscode.commands.executeCommand('setContext', 'rocketbrain.connections.sourceSelected', Boolean(selectedDialogSource()));
    void vscode.commands.executeCommand('setContext', 'rocketbrain.db.explorer.consoleSourceSelected',
     consoleSource(database.selectedDatabaseExplorerItem?.()));
+   void vscode.commands.executeCommand('setContext', 'rocketbrain.db.ddlRow', ddl?.placeOf(database.selectedDatabaseExplorerItem?.()) ?? '');
    publishConsoleAvailability();
   }
   subscriptions.push(view, view.onDidChangeActiveItem(publishSelection), view.onDidChangeVisibility(publishSelection));
@@ -1576,7 +1587,8 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
  const api={...manager,savedSourceCount,sqliteDialogAdapter:sqliteAdapter,duckDbDialogAdapter:duckDbAdapter,sqlServerDialogAdapter:sqlServerAdapter,
   localDbSetupAdapter:localDbAdapter,
   onDidChangeSources:events.event,
-  otherSourceOf,liveConsoles:live,
+  otherSourceOf,liveConsoles:live,ddlSources:ddl,
+  attachSqlFileDialect(read){sqlFileDialect=read;},
   attachSchemaCatalog(catalog){schemaCatalog=catalog;},
   attachDefinitions(open){openDefinition=open;},
    oracleDialogAdapter:oracleAdapter,h2DialogAdapter:h2Adapter,hsqldbDialogAdapter:hsqldbAdapter,derbyDialogAdapter:derbyAdapter,cockroachDialogAdapter:cockroachAdapter,firebirdDialogAdapter:firebirdAdapter,clickhouseDialogAdapter:clickhouseAdapter,dynamoDbLocalDialogAdapter:dynamoDbLocalAdapter,

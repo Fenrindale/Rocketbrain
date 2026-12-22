@@ -81,7 +81,9 @@ function editor() {
   return { shown, handlers, watched, TreeItem, TreeItemCollapsibleState: { None: 0, Collapsed: 1, Expanded: 2 }, ThemeIcon: class { constructor(id) { this.id = id; } }, Uri: { file: fsPath => ({ scheme: 'file', fsPath }) }, Range: class { constructor(start) { this.start = start; } },
     RelativePattern: class { constructor(base, pattern) { Object.assign(this, { base: base.fsPath, pattern }); } },
     workspace: { isTrusted: true, openTextDocument: async uri => ({ uri, positionAt: offset => offset }), createFileSystemWatcher: pattern => { const watcher = { pattern, dispose() { watcher.gone = true; } }; for (const name of ['onDidCreate', 'onDidChange', 'onDidDelete']) watcher[name] = run => { watcher.run = run; }; watched.push(watcher); return watcher; } },
-    window: { showTextDocument: async (document, options) => { shown.push([document.uri.fsPath, options.selection.start]); } }, commands: { registerCommand: (id, run) => { handlers.set(id, run); return { dispose: () => handlers.delete(id) }; } } };
+    CompletionItem: class { constructor(label, kind) { Object.assign(this, { label, kind }); } }, CompletionItemKind: { Struct: 'table', Field: 'column', Reference: 'alias' }, Location: class { constructor(uri, range) { Object.assign(this, { uri, range }); } },
+    languages: { registerCompletionItemProvider: (_, provider) => { handlers.set('complete', provider); return { dispose() {} }; }, registerDefinitionProvider: (_, provider) => { handlers.set('define', provider); return { dispose() {} }; } },
+    window: { showErrorMessage: async text => { shown.push(['error', text]); }, showWarningMessage: async text => { shown.push(['ask', text]); return 'Remove'; }, showTextDocument: async (document, options) => { shown.push([document.uri.fsPath, options.selection.start]); } }, commands: { registerCommand: (id, run) => { handlers.set(id, run); return { dispose: () => handlers.delete(id) }; }, executeCommand: async (id, value) => { shown.push([id, value]); } } };
 }
 
 test('Database Explorer shows the schemas, tables and columns of the files, and a row goes to its definition', async t => {
@@ -108,6 +110,63 @@ test('Database Explorer shows the schemas, tables and columns of the files, and 
   vscode.watched[0].run();
   await new Promise(resolve => setTimeout(resolve, 400));
   assert.deepEqual([refreshed.length, await labels((await (await made.tree.getChildren()[0].children())[0].children())[0])], [1, ['box']]);
+});
+
+const sqlFile = (fsPath, text) => ({ uri: { scheme: 'file', fsPath }, languageId: 'sql', version: 1, isClosed: false, getText: () => text, offsetAt: offset => offset });
+
+test('a SQL file completes and finds the names of the DDL data source it belongs to, else those of all of them', async t => {
+  const folder = await fs.mkdtemp(path.join(os.tmpdir(), 'rocketbrain-ddl-names-'));
+  t.after(() => fs.rm(folder, { recursive: true, force: true }));
+  const shop = 'create table crate (id integer primary key, label text);\ncreate table item (id integer, crate_id integer references crate (id));\n', store = 'create table shelf (id int, label text);', view = 'create view labels as select c.label from crate c;';
+  for (const [file, text] of [['shop/a.sql', shop], ['shop/v.sql', view], ['store/b.sql', store]]) { await fs.mkdir(path.dirname(path.join(folder, file)), { recursive: true }); await fs.writeFile(path.join(folder, file), text); }
+  const vscode = editor(), state = memory(), own = new Set();
+  await createDdlStore(state).save([{ id: 'one', name: 'shop', files: [path.join(folder, 'shop')], dialect: 'SQLite' }, { id: 'two', name: 'store', files: [path.join(folder, 'store', 'b.sql')], dialect: 'MySQL' }]);
+  const made = registerDdlSources(vscode, { state, refresh() {}, ownSource: document => own.has(document.uri.fsPath) });
+  t.after(() => made.dispose());
+  const at = (text, mark) => text.indexOf(mark) + mark.length;
+  const complete = async (file, text, offset) => (await vscode.handlers.get('complete').provideCompletionItems(sqlFile(path.join(folder, file), text), offset, {}))?.map(item => `${item.kind} ${item.label}`).sort();
+  const define = async (file, text, offset) => (await vscode.handlers.get('define').provideDefinition(sqlFile(path.join(folder, file), text), offset, {}))?.map(place => [path.relative(folder, place.uri.fsPath).replaceAll('\\', '/'), place.range]);
+  // A file of the shop knows the shop alone, any other file both.
+  assert.deepEqual(await complete('shop/v.sql', 'select * from ', 14), ['table crate', 'table item', 'table labels']);
+  assert.deepEqual(await complete('else.sql', 'select * from ', 14), ['table crate', 'table item', 'table labels', 'table shelf']);
+  assert.deepEqual(await complete('shop/v.sql', 'select c. from crate c', 9), ['column id', 'column label']);
+  assert.deepEqual(await define('shop/v.sql', view, at(view, 'from cr')), [['shop/a.sql', 13]]);
+  assert.deepEqual(await define('shop/v.sql', 'select c.label from crate c;', 12), [['shop/a.sql', at(shop, 'primary key, ')]]);
+  assert.deepEqual(await define('shop/a.sql', shop, at(shop, 'references cr')), [['shop/a.sql', 13]]);
+  assert.deepEqual(await define('shop/a.sql', shop, at(shop, 'item (i')), [], 'a column where it is made names nothing else');
+  assert.deepEqual(await define('else.sql', 'insert into shelf values (1, 2)', 14), [['store/b.sql', 13]]);
+  // A file or console with a data source of its own is left to that one.
+  own.add(path.join(folder, 'else.sql'));
+  assert.deepEqual([await complete('else.sql', 'select * from ', 14), await define('else.sql', 'select * from shelf', 16)], [undefined, undefined]);
+  vscode.workspace.isTrusted = false;
+  assert.equal(await complete('shop/v.sql', 'select * from ', 14), undefined);
+});
+
+test('Refresh reads the files again when Auto sync is off; Properties, Duplicate, Go to DDL and Remove work on the chosen row', async t => {
+  const folder = await fs.mkdtemp(path.join(os.tmpdir(), 'rocketbrain-ddl-rows-')), file = path.join(folder, 'a.sql');
+  t.after(() => fs.rm(folder, { recursive: true, force: true }));
+  await fs.writeFile(file, 'create table crate (id integer, label text);');
+  const vscode = editor(), state = memory(), refreshed = [];
+  await createDdlStore(state).save([{ id: 'one', name: 'shop', files: [file], dialect: 'SQLite', autoSync: false }]);
+  const made = registerDdlSources(vscode, { state, refresh: () => refreshed.push(1) });
+  t.after(() => made.dispose());
+  assert.equal(vscode.watched.length, 0);
+  const tables = async () => { const [source] = made.tree.getChildren(), [main] = await source.children(), [folderRow] = await main.children(); return { source, folderRow, rows: await folderRow.children() }; };
+  const first = await tables(), [crate] = first.rows, [columnRows] = await crate.children(), [, label] = await columnRows.children();
+  assert.deepEqual([first.source, first.folderRow, crate, label, { kind: 'profile' }, undefined].map(made.placeOf), ['source', 'other', 'object', 'object', '', '']);
+  assert.deepEqual([made.of(label), made.of({ kind: 'profile' })], ['one', undefined]);
+  await vscode.handlers.get('rocketbrain.db.ddl.open')(label);
+  assert.deepEqual(vscode.shown.pop(), [file, 32]);
+  await fs.writeFile(file, 'create table box (id integer);');
+  assert.deepEqual((await tables()).rows.map(row => row.label), ['crate']);
+  assert.deepEqual(await made.refresh(label), { state: 'refreshed' });
+  assert.deepEqual([(await tables()).rows.map(row => row.label), refreshed.length], [['box'], 1]);
+  await vscode.handlers.get('rocketbrain.db.ddl.properties')(first.source); await vscode.handlers.get('rocketbrain.db.ddl.duplicate')(first.source);
+  assert.deepEqual(vscode.shown.splice(0), [['rocketbrain.desktop.dataSourcesDialog', { ddlId: 'one' }], ['rocketbrain.desktop.dataSourcesDialog', { ddlId: 'one', startDuplicate: true }]]);
+  await vscode.handlers.get('rocketbrain.db.ddl.remove')({ kind: 'profile' });
+  assert.deepEqual(vscode.shown.splice(0), [['error', 'Select a DDL data source in Database Explorer.']]);
+  await vscode.handlers.get('rocketbrain.db.ddl.remove')(first.source);
+  assert.deepEqual([vscode.shown, made.store.list(), await fs.readFile(file, 'utf8')], [[['ask', 'Remove shop? Its SQL files stay.']], [], 'create table box (id integer);']);
 });
 
 test('Data Sources and Drivers sets one up: a draft until Apply, with its files, dialect and what is missing', async () => {

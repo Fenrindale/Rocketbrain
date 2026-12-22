@@ -512,6 +512,12 @@ const newBindings = [
   ['ctrl+alt+shift+c', 'rocketbrain.connections.copyReference', savedSource],
   ['ctrl+alt+shift+g', 'rocketbrain.db.explorer.copyDdl', databaseTree + ' && focusedView == rocketbrain.databases && rocketbrain.connections.sourceSelected && rocketbrain.mysqlConnected'],
   ['ctrl+f5', 'rocketbrain.db.explorer.refresh', databaseTree + ' && (rocketbrain.mysqlConnected || rocketbrain.db.explorer.consoleSourceSelected) && focusedView == rocketbrain.databases'],
+  // The rows of a DDL data source, which has no connection.
+  ['ctrl+f5', 'rocketbrain.db.explorer.refresh', databaseTree + ' && focusedView == rocketbrain.databases && rocketbrain.db.ddlRow'],
+  ['ctrl+b', 'rocketbrain.db.ddl.open', databaseTree + ' && focusedView == rocketbrain.databases && rocketbrain.db.ddlRow == object'],
+  ['ctrl+alt+shift+s', 'rocketbrain.db.ddl.properties', databaseTree + ' && focusedView == rocketbrain.databases && rocketbrain.db.ddlRow'],
+  ['ctrl+d', 'rocketbrain.db.ddl.duplicate', databaseTree + ' && focusedView == rocketbrain.databases && rocketbrain.db.ddlRow == source'],
+  ['delete', 'rocketbrain.db.ddl.remove', databaseTree + ' && focusedView == rocketbrain.databases && rocketbrain.db.ddlRow == source && !inQuickOpen'],
   ['ctrl+shift+f5', 'rocketbrain.db.explorer.forceRefresh', databaseTree + ' && rocketbrain.mysqlConnected && focusedView == rocketbrain.databases'],
   ['ctrl+f5', 'rocketbrain.schemaCatalog.refresh', databaseTree + ' && rocketbrain.mysqlConnected && focusedView == rocketbrain.schemaCatalog'],
   ['ctrl+b', 'rocketbrain.schemaCatalog.openFocused', databaseTree + ' && focusedView == rocketbrain.schemaCatalog && rocketbrain.mysqlConnected'],

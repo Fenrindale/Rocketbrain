@@ -1528,7 +1528,7 @@ CommandsRegistry.registerCommand('rocketbrain.desktop.compareSchemaStructure', (
 		['rocketbrain.db.explorer.disconnectSource', 'Deactivate', 'debug-disconnect', source],
 		['rocketbrain.connections.selectSourceConsole', 'Jump to Query Console…', 'terminal', source],
 		['rocketbrain.db.tree.editData', 'Edit Data', 'table', place('table|view|column|key|foreignKey|index|check')],
-		['rocketbrain.db.tree.goToDdl', 'DDL', undefined, place('table|view|routine|column|key|foreignKey|index|check|trigger')],
+		['rocketbrain.db.tree.goToDdl', 'DDL', undefined, ContextKeyExpr.or(place('table|view|routine|column|key|foreignKey|index|check|trigger'), ContextKeyExpr.equals('rocketbrain.db.ddlRow', 'object'))],
 		['rocketbrain.desktop.compareSchemaStructure', 'Compare Schema Structure', 'diff', ContextKeyExpr.false()],
 		['rocketbrain.schemaCatalog.viewOptions', 'View Options', 'eye', undefined],
 	];

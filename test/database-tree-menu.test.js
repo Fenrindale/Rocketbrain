@@ -32,13 +32,21 @@ test('the menus of Database Explorer have the recorded rows in the recorded orde
 
 test('each menu stands at its own rows of the tree', () => {
   const places = [...menus.keys()];
-  const pattern = menu => new RegExp(/viewItem =~ \/(.+)\/$/u.exec(menu.scope)[1], 'u');
+  const pattern = menu => { const [, one, exact] = /viewItem (?:=~ \/(.+)\/|== (\S+))$/u.exec(menu.scope); return new RegExp(one ?? `^${exact.replaceAll('.', '\\.')}$`, 'u'); };
   for (const [family, name] of [['mysql', 'mysql'], ['sqlite', 'sqlite'], ['sqlite', 'jdbc']]) for (const place of places.filter(item => item.startsWith(family + '.')).map(item => item.split('.')[1])) {
     for (const more of ['', '.other', '.fixed']) {
       const value = `rocketbrain.tree.${name}.${place}${more}`;
       assert.deepEqual(places.filter(item => pattern(menus.get(item)).test(value)), [`${family}.${place}`], value);
     }
   }
+});
+
+test('the rows of a DDL data source have the actions that need no connection, at rows no other menu stands at', () => {
+  const own = place => menus.get(place).items.flatMap(function rows(item) { return item === '-' ? [] : item.s ? item.s.flatMap(rows) : item.c?.startsWith('rocketbrain.db.') ? [[item.t, item.k, item.c]] : []; });
+  assert.deepEqual(own('ddl.source'), [['Properties', 'Ctrl+Alt+Shift+S', 'rocketbrain.db.ddl.properties'], ['Duplicate', 'Ctrl+D', 'rocketbrain.db.ddl.duplicate'], ['Refresh', 'Ctrl+F5', 'rocketbrain.db.explorer.refresh'], ['Remove Data Source…', 'Delete', 'rocketbrain.db.ddl.remove']]);
+  assert.deepEqual(own('ddl.object'), [['Refresh', 'Ctrl+F5', 'rocketbrain.db.explorer.refresh'], ['Go to DDL', 'Ctrl+B', 'rocketbrain.db.ddl.open']]);
+  assert.ok(menus.get('ddl.source').scope.endsWith('viewItem == rocketbrain.ddlSource'));
+  for (const value of ['rocketbrain.ddlObject', 'rocketbrain.ddlColumn']) assert.match(value, new RegExp(/=~ \/(.+)\/$/u.exec(menus.get('ddl.object').scope)[1], 'u'));
 });
 
 test('Show Diagram is on for the schemas, tables and views of every engine', () => {

@@ -119,6 +119,8 @@ test('extension bridge saves and reopens a local SQLite profile without MySQL or
     refreshDatabaseExplorer() {} };
   const sqlite = { async open(file) { opened.push(file); return { name: path.basename(file) }; },
     file: () => opened.at(-1) || null };
+  let chosenRow;
+  database.selectedDatabaseExplorerItem = () => chosenRow;
   const api = registerConnectionProfiles(context, vscode, { database, sqlite });
   try {
     assert.equal(await vscode.commands.executeCommand('rocketbrain.connections.sqlitePickFile'), data.file);
@@ -142,6 +144,13 @@ test('extension bridge saves and reopens a local SQLite profile without MySQL or
       { sessionId: start.sessionId, action: 'apply' });
     const row = api.sqliteDialogAdapter.list()[0];
     assert.equal(row.profile.file, data.file);
+    // Without a choice the window opens on the data source of the chosen row, also from a row inside it (DataGrip 2026.3, 2026-12-23).
+    [chosenRow] = sqliteTree.getChildren();
+    chosenRow = { kind: 'source-schema', parent: chosenRow };
+    const reopened = await vscode.commands.executeCommand('rocketbrain.connections.dialogOpen');
+    assert.equal(reopened.selectedId, row.id);
+    await vscode.commands.executeCommand('rocketbrain.connections.dialogAction', { sessionId: reopened.sessionId, action: 'cancel' });
+    chosenRow = undefined;
     await vscode.commands.executeCommand('rocketbrain.sqlite.openSaved',
       { profileId: row.id, revision: row.revision });
     assert.deepEqual(opened, [], 'the tree reads the file without the snapshot');

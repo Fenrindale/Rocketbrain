@@ -3,7 +3,7 @@ export interface ConnectionTestDiagnostics {
 }
 
 // How Data Sources and Drivers opens: on a source, with a new one (of a driver, from a URL or from a file), or on another section.
-export interface DataSourcesStart { selectedId?: string; engine?: string; startAdd?: boolean; startDuplicate?: boolean; importFromClipboard?: boolean; url?: string; file?: string; section?: string; addDriver?: boolean; ddl?: boolean }
+export interface DataSourcesStart { selectedId?: string; engine?: string; startAdd?: boolean; startDuplicate?: boolean; importFromClipboard?: boolean; url?: string; file?: string; section?: string; addDriver?: boolean; ddl?: boolean; ddlId?: string }
 
 // A data source made of SQL files (docs/desktop-04820-ddl-data-source.md).
 export interface DdlSourceState { id: string; name: string; files: string[]; dialect: string; autoSync: boolean; problem: string | null; dialects: string[] }

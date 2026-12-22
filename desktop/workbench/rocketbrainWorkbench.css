@@ -9859,6 +9859,7 @@ body > iframe.rb-print-frame { position: fixed; left: 0; top: 0; width: 1px; hei
 .monaco-workbench.rb-workbench .rb-dds { position: relative; display: flex; flex-direction: column; min-height: 100%; box-sizing: border-box; font-size: 13px; }
 .monaco-workbench.rb-workbench .rb-dds-name, .monaco-workbench.rb-workbench .rb-dds-dialect { flex: none; display: flex; align-items: center; gap: 10px; padding: 8px 12px; }
 .monaco-workbench.rb-workbench .rb-dds-name > input { flex: 1 1 auto; }
+.monaco-workbench.rb-workbench .rb-dds > .rb-datasources-settings-tabs { flex: none; padding: 0 8px; }
 .monaco-workbench.rb-workbench .rb-dds-tools { flex: none; display: flex; gap: 2px; padding: 2px 6px; border-top: 1px solid var(--vscode-panel-border, var(--rb-border)); border-bottom: 1px solid var(--vscode-panel-border, var(--rb-border)); }
 .monaco-workbench.rb-workbench .rb-dds-tool { width: 24px; height: 24px; padding: 0; border: 0; border-radius: 4px; background: none; color: inherit; cursor: pointer; }
 .monaco-workbench.rb-workbench .rb-dds-tool:hover:enabled { background: var(--vscode-toolbar-hoverBackground); }

@@ -406,6 +406,9 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
 
   /** Opens the definition of an object with the caret on it. A part is shown in the definition of its table. */
   function goToDdl(item) {
+    // A row of a DDL data source goes to its place in the SQL file.
+    const chosen = item ?? database.selectedDatabaseExplorerItem?.();
+    if (chosen?.ddlAt) return execute('rocketbrain.db.ddl.open', chosen);
     const row = selected(item), source = sourceOf(row), target = targetOf(row);
     if (!target) throw Error('Select one object to go to.');
     const { kind, schema, name, table, tableKind } = target, place = table && kind !== 'trigger' ? { kind, name } : undefined;

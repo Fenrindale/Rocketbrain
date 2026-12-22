@@ -5,6 +5,8 @@ const { randomUUID } = require('node:crypto');
 const { createTreeRows } = require('./source-tree');
 const { readDdl } = require('./ddl-files');
 const { SQL_DIALECTS } = require('./sql-dialect-mappings');
+const { catalogObjectAt } = require('./sql-catalog-object');
+const { liveCompletions, subjectAt } = require('./live/console-completion');
 
 // DDL data sources (docs/desktop-04820-ddl-data-source.md): a data source that is made of SQL files. It is set up in Data Sources and
 // Drivers, stands in Database Explorer with the schemas, tables and views the files make, and is read again when they change.
@@ -53,7 +55,7 @@ async function readSource(source) {
     total += size;
     texts.push({ file, text: (await fs.readFile(file, 'utf8')).replace(/^﻿/u, '') });
   }
-  return { ...readDdl(texts, { dialect: readsAs(source.dialect) }), problems };
+  return { ...readDdl(texts, { dialect: readsAs(source.dialect) }), files: texts.map(item => item.file), problems };
 }
 
 function createDdlTree(vscode, { store, options, read = readSource }) {
@@ -65,7 +67,7 @@ function createDdlTree(vscode, { store, options, read = readSource }) {
     kept.set(source.id, reading);
     return reading.outline;
   }
-  const open = at => at && { command: { command: 'rocketbrain.db.ddl.open', title: 'Go to DDL', arguments: [at] } };
+  const open = at => at && { ddlAt: at, command: { command: 'rocketbrain.db.ddl.open', title: 'Go to DDL', arguments: [at] } };
   async function children(node) {
     const source = store.find(node.ddlSourceId);
     if (!source) return [];
@@ -73,18 +75,64 @@ function createDdlTree(vscode, { store, options, read = readSource }) {
     try {
       const found = await outline(source);
       return [...rows.outlineRows(node, { ...found, schemas: found.schemas.map(schema => ({ ...schema, objects: schema.objects.map(object => ({ name: object.name, kind: object.kind,
-        row: { kind: 'ddl-object', contextValue: 'rocketbrain.ddlObject', ddlAt: object.at, ...open(object.at) }, details: () => object })) })) }),
+        row: { kind: 'ddl-object', contextValue: 'rocketbrain.ddlObject', ...open(object.at) },
+        details: () => ({ ...object, columns: object.columns.map(column => ({ ...column, row: { contextValue: 'rocketbrain.ddlColumn', ...open(column.at ?? object.at) } })) }) })) })) }),
       ...found.problems.map((problem, at) => rows.row(node, problem, { id: `problem:${at}`, kind: 'source-problem', icon: 'warning' }))];
     } catch (error) { return [rows.row(node, error.message, { id: 'problem', kind: 'source-problem', icon: 'error' })]; }
   }
   return {
     outline,
     forget(id) { if (id === undefined) kept.clear(); else kept.delete(id); },
+    /** The DDL data source a row of Database Explorer belongs to. */
+    of(node) { for (let at = node; at; at = at.parent) if (at.kind === 'ddl-source') return at.ddlSourceId; return undefined; },
     getChildren(parent) {
       if (!vscode.workspace.isTrusted) return [];
       if (parent) return parent.children?.() ?? [];
       return store.list().map(source => Object.assign(new vscode.TreeItem(source.name, Collapsed), { id: `ddl-source:${source.id}`, kind: 'ddl-source', ddlSourceId: source.id, contextValue: 'rocketbrain.ddlSource',
         iconPath: new vscode.ThemeIcon('file-code'), tooltip: [source.name, ...source.files].join('\n'), children() { return children(this); } }));
+    }
+  };
+}
+
+/**
+ * What the DDL data sources know for a SQL file that has no data source of its own: the names of the source the file belongs to, else those
+ * of all of them. `complete` offers tables, views and columns, `find` answers the places where the name at the caret is made.
+ */
+function createDdlNames({ store, tree, fileDialect = () => undefined }) {
+  const plain = file => process.platform === 'win32' ? path.normalize(file).toLowerCase() : path.normalize(file);
+  // A table that is not in a query stands behind one of these words.
+  const NAMED = /\b(?:references|on|only|into|update|table|view|exists|from|join)\s+(?:["`[]?[\p{L}\p{N}_$]+["`\]]?\s*\.\s*)?["`[]?$/iu;
+  async function scopes(document) {
+    const file = plain(document.uri.fsPath), found = [];
+    for (const source of store.list()) {
+      if (!source.files.length) continue;
+      try { found.push({ source, outline: await tree.outline(source) }); } catch { /* A source that cannot be read has no names. */ }
+    }
+    const own = found.filter(({ outline }) => outline.files.some(item => plain(item) === file));
+    return (own.length ? own : found).map(({ source, outline }) => ({ dialect: readsAs(source.dialect) ?? fileDialect(document.uri) ?? 'generic',
+      catalogs: outline.schemas.map(({ name, objects }) => {
+        const all = objects.map(object => ({ ...object, kind: /view/u.test(object.kind) ? 'view' : 'table', columns: object.columns.map(column => ({ ...column, type: column.type ?? '' })) }));
+        return { database: name, tables: all.filter(object => object.kind === 'table'), views: all.filter(object => object.kind === 'view') };
+      }) }));
+  }
+  return {
+    async complete(document, offset) {
+      const text = document.getText(), seen = new Set(), found = [];
+      for (const { dialect, catalogs } of await scopes(document)) for (const catalog of catalogs) for (const item of liveCompletions(text, offset, { dialect, catalog })) {
+        const key = JSON.stringify([item.kind, item.label, item.detail]);
+        if (item.kind !== 'keyword' && !seen.has(key)) { seen.add(key); found.push(item); }
+      }
+      return found;
+    },
+    async find(document, offset) {
+      const text = document.getText(), found = [], start = offset - /[\p{L}\p{N}_$]*$/u.exec(text.slice(0, offset))[0].length;
+      for (const { dialect, catalogs } of await scopes(document)) for (const catalog of catalogs) {
+        const object = catalogObjectAt(text, offset, catalog), name = object?.table ?? (NAMED.test(text.slice(0, start)) ? subjectAt(text, offset, dialect) : undefined);
+        const table = name === undefined ? undefined : [...catalog.tables, ...catalog.views].find(item => same(item.name, name));
+        const at = object?.column === undefined ? table?.at : table?.columns.find(column => same(column.name, object.column))?.at ?? table?.at;
+        if (at && !found.some(item => item.file === at.file && item.offset === at.offset)) found.push(at);
+      }
+      return found;
     }
   };
 }
@@ -147,9 +195,12 @@ function withDdlSources(session, { store, pick, isTrusted = () => true, changed 
   };
 }
 
-/** The commands, the watching of the files and the rows of Database Explorer. */
-function registerDdlSources(vscode, { state, options, refresh }) {
-  const store = createDdlStore(state), tree = createDdlTree(vscode, { store, options });
+/**
+ * The commands, the watching of the files, the rows of Database Explorer and the names in SQL files. `ownSource(document)` tells whether a
+ * SQL file has a data source of its own.
+ */
+function registerDdlSources(vscode, { state, options, refresh, ownSource = () => false, fileDialect, selected = () => undefined }) {
+  const store = createDdlStore(state), tree = createDdlTree(vscode, { store, options }), names = createDdlNames({ store, tree, fileDialect });
   let watchers = [], timer;
   const again = () => { clearTimeout(timer); timer = setTimeout(() => { tree.forget(); refresh(); }, 300); timer.unref?.(); };
   function watch() {
@@ -173,12 +224,54 @@ function registerDdlSources(vscode, { state, options, refresh }) {
       ...!folders && { filters: { 'SQL files': ['sql', 'ddl'], 'All files': ['*'] } } });
     return chosen?.filter(uri => uri.scheme === 'file').map(uri => uri.fsPath);
   }
-  const command = vscode.commands.registerCommand('rocketbrain.db.ddl.open', async at => {
-    try { return await open(at); } catch (error) { return vscode.window.showErrorMessage(error.message); }
-  });
+  const changed = () => { tree.forget(); watch(); refresh(); }, sourceOf = node => store.find(tree.of(node ?? selected()));
+  const need = node => { const source = sourceOf(node); if (!source) throw Error('Select a DDL data source in Database Explorer.'); return source; };
+  const dialog = values => vscode.commands.executeCommand('rocketbrain.desktop.dataSourcesDialog', values);
+  /** Reads the files of a source again, also when Auto sync is off. */
+  async function reread(node) {
+    if (!vscode.workspace.isTrusted) throw Error('Trust this workspace before reading its files.');
+    const source = need(node);
+    tree.forget(source.id); await tree.outline(source); refresh();
+    return { state: 'refreshed' };
+  }
+  async function remove(node) {
+    const source = need(node);
+    if (await vscode.window.showWarningMessage(`Remove ${source.name}? Its SQL files stay.`, { modal: true }, 'Remove') !== 'Remove') return undefined;
+    await store.save(store.list().filter(item => item.id !== source.id)); changed();
+    return { state: 'removed' };
+  }
+  const actions = { open: value => open(value?.ddlAt ?? (typeof value?.file === 'string' ? value : selected()?.ddlAt)), properties: node => dialog({ ddlId: need(node).id }),
+    duplicate: node => dialog({ ddlId: need(node).id, startDuplicate: true }), remove };
+  const subscriptions = Object.entries(actions).map(([name, run]) => vscode.commands.registerCommand(`rocketbrain.db.ddl.${name}`, async value => {
+    try { return await run(value); } catch (error) { return vscode.window.showErrorMessage(error.message); }
+  }));
+  const serves = document => vscode.workspace.isTrusted && !document.isClosed && store.list().length > 0 && !ownSource(document), files = { language: 'sql', scheme: 'file' };
+  if (vscode.languages?.registerCompletionItemProvider) subscriptions.push(vscode.languages.registerCompletionItemProvider(files, {
+    async provideCompletionItems(document, position, token) {
+      if (!serves(document)) return undefined;
+      const { version } = document, found = await names.complete(document, document.offsetAt(position));
+      if (token?.isCancellationRequested || document.version !== version) return undefined;
+      return found.map(value => Object.assign(new vscode.CompletionItem(value.label, vscode.CompletionItemKind[{ table: 'Struct', column: 'Field', alias: 'Reference' }[value.kind]]), { detail: value.detail, insertText: value.insertText }));
+    }
+  }, '.'));
+  if (vscode.languages?.registerDefinitionProvider) subscriptions.push(vscode.languages.registerDefinitionProvider(files, {
+    async provideDefinition(document, position, token) {
+      if (!serves(document)) return undefined;
+      const places = [];
+      for (const { file, offset } of await names.find(document, document.offsetAt(position))) {
+        if (token?.isCancellationRequested) return undefined;
+        const uri = vscode.Uri.file(file), start = (await vscode.workspace.openTextDocument(uri)).positionAt(offset);
+        places.push(new vscode.Location(uri, start));
+      }
+      return places;
+    }
+  }));
   watch();
-  return { store, tree, wrap: session => withDdlSources(session, { store, pick, isTrusted: () => vscode.workspace.isTrusted, changed() { tree.forget(); watch(); refresh(); } }),
-    dispose() { clearTimeout(timer); command.dispose(); for (const watcher of watchers.splice(0)) watcher.dispose(); } };
+  return { store, tree, refresh: reread, of: node => tree.of(node),
+    /** What the chosen row is, for the shortcuts: the data source, something with a definition, or another row of one. */
+    placeOf: node => !tree.of(node) ? '' : node.kind === 'ddl-source' ? 'source' : node.ddlAt ? 'object' : 'other',
+    wrap: session => withDdlSources(session, { store, pick, isTrusted: () => vscode.workspace.isTrusted, changed }),
+    dispose() { clearTimeout(timer); for (const subscription of subscriptions) subscription.dispose(); for (const watcher of watchers.splice(0)) watcher.dispose(); } };
 }
 
-module.exports = { createDdlStore, createDdlTree, readSource, registerDdlSources, withDdlSources };
+module.exports = { createDdlNames, createDdlStore, createDdlTree, readSource, registerDdlSources, withDdlSources };

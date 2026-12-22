@@ -99,12 +99,22 @@ const folderRows = (sources: readonly MainMenuSpecRow[]): MainMenuSpecRow[] => [
 	sub('New', [...sources, '-', { t: 'Folder', c: 'rocketbrain.connections.newFolder' }, { t: 'Driver', c: 'rocketbrain.desktop.newDriver' }]), { t: 'Copy/Paste' }, '-',
 	{ t: 'Rename…', k: 'Shift+F6', c: 'rocketbrain.connections.renameFolder' }, sub('Set Color', folderColorRows), '-',
 	{ t: 'Quick Documentation', k: 'Ctrl+Q' }, { t: 'Compare Schema Structure', k: 'Ctrl+D' }, '-', { t: 'Drop…', k: 'Delete' }];
+// The rows of a DDL data source and of what its files make (docs/desktop-04830-ddl-names-in-editor.md). DataGrip's menus there were not seen:
+// these are the rows of a data source and of a table that have something to do here, under the names and keys they have there.
+const ddlSourceRows = (sources: readonly MainMenuSpecRow[]): MainMenuSpecRow[] => [
+	{ t: 'Properties', k: 'Ctrl+Alt+Shift+S', c: 'rocketbrain.db.ddl.properties' }, '-',
+	sub('New', [...sources, '-', { t: 'Folder', c: 'rocketbrain.connections.newFolder' }, { t: 'Driver', c: 'rocketbrain.desktop.newDriver' }]),
+	sub('Copy/Paste', [{ t: 'Duplicate', k: 'Ctrl+D', c: 'rocketbrain.db.ddl.duplicate' }]), { t: 'Refresh', k: 'Ctrl+F5', c: 'rocketbrain.db.explorer.refresh' }, '-',
+	{ t: 'Remove Data Source…', k: 'Delete', c: 'rocketbrain.db.ddl.remove' }];
+const ddlObjectRows: MainMenuSpecRow[] = [{ t: 'Refresh', k: 'Ctrl+F5', c: 'rocketbrain.db.explorer.refresh' }, '-', sub('Navigation', [{ t: 'Go to DDL', k: 'Ctrl+B', c: 'rocketbrain.db.ddl.open' }])];
 export function databaseTreeMenus(sources: readonly MainMenuSpecRow[]): ContextMenuSpec[] {
 	return [...(['mysql', 'sqlite'] as const).flatMap(family => treePlaces.filter(place => family === 'mysql' || !/^routine/u.test(place)).map((place): ContextMenuSpec => ({
 		place: `database-${family}-${place}`, menu: 'tree', samples: [], whole: 'view == rocketbrain.databases && viewItem =~ /^rocketbrain\\.tree\\./',
 		scope: `view == rocketbrain.databases && viewItem =~ /^rocketbrain\\.tree\\.${family === 'mysql' ? 'mysql' : '(?:sqlite|jdbc)'}\\.${place}\\b/`,
 		items: rowsOf(family, place, sources)
-	}))), { place: 'database-folder', menu: 'tree', samples: [], scope: 'view == rocketbrain.databases && viewItem =~ /^rocketbrain\\.dataSourceFolder$/', items: folderRows(sources) }];
+	}))), { place: 'database-folder', menu: 'tree', samples: [], scope: 'view == rocketbrain.databases && viewItem =~ /^rocketbrain\\.dataSourceFolder$/', items: folderRows(sources) },
+		{ place: 'database-ddl-source', menu: 'tree', samples: [], scope: 'view == rocketbrain.databases && viewItem == rocketbrain.ddlSource', items: ddlSourceRows(sources) },
+		{ place: 'database-ddl-object', menu: 'tree', samples: [], scope: 'view == rocketbrain.databases && viewItem =~ /^rocketbrain\\.ddl(?:Object|Column)$/', items: ddlObjectRows }];
 }
 
 // The New popups of Database Explorer (DataGrip 2026.3, docs/desktop-04730-explorer-new-popup.md). Alt+Insert lists what File > New

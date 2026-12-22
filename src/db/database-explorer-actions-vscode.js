@@ -193,6 +193,7 @@ function createDatabaseExplorerActions(vscode, { database, dbConnections, schema
     if (!selected) return execute('rocketbrain.db.forceRefreshMetadata');
     const other = otherSource(selected);
     if (other) return dbConnections.liveConsoles.refresh(other);
+    if (dbConnections?.ddlSources?.of(selected)) return dbConnections.ddlSources.refresh(selected);
     if (kindOf(selected) === 'uninspectedSchema') {
       trusted();
       const row = savedSource(selected);

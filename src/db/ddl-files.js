@@ -175,7 +175,7 @@ function createReader(text, file, outline, state) {
     if (!named(tokens[0])) return;
     let end = 1;
     while (end < tokens.length && !(tokens[end].depth === tokens[0].depth && endsType(tokens[end], tokens[end + 1]))) end++;
-    const made = { name: tokens[0].name, type: typeOf(tokens.slice(1, end)) }, own = [made.name];
+    const made = { name: tokens[0].name, type: typeOf(tokens.slice(1, end)), at: { file, offset: tokens[0].start } }, own = [made.name];
     let name;
     for (let at = end; at < tokens.length; at++) {
       const token = tokens[at], next = tokens[at + 1];
@@ -270,7 +270,7 @@ function createReader(text, file, outline, state) {
 
 /**
  * What the files make, in the order they are given: { schemas: [{ name, objects }] } as Database Explorer shows a data source. Every
- * object has `at`: { file, offset } of its name. A name without a schema goes to the schema of a USE or SET search_path before it, or to
+ * object and every column of a table has `at`: { file, offset } of its name. A name without a schema goes to the schema of a USE or SET search_path before it, or to
  * the one the dialect starts in.
  */
 function readDdl(files, { dialect } = {}) {
