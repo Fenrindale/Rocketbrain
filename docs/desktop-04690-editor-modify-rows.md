@@ -33,4 +33,12 @@ DataGrip 2026.3, 2026-12-22. second.sqlite에 붙은 console_17의 첫 줄에 �
 
 ## 설치본 결과
 
-설치본 확인 전.
+0.469.0 설치본을 받아 설치하고 눌러 봤다(2026-12-22).
+
+- second.sqlite 콘솔(console_7)에 `select id, label from crate;`와 `select * from ab_view;`를 두고 편집기에서 오른쪽 클릭 ▸ Refactor를 열었다. 표 `crate`에서는 Rename… 다음에 Modify Table… Ctrl+F6, 열 `label`에서는 Modify Column… Ctrl+F6, 뷰 `ab_view`에서는 Modify View… Ctrl+F6이 있었다. 키워드 `select`에서는 Modify 줄이 없었다.
+- Modify Column…을 누르니 제목 "Modify" 창이 열리고 왼쪽 나무 `crate main [second.sqlite]`의 columns에서 `label`이 골라져 있었다. 편집기 이름에 스키마가 없어도 main으로 열렸다. Escape로 바로 닫혔다.
+- Modify View…는 `ab_view`의 창(Source Text `SELECT id, code FROM ab_child`)을 열었다. Escape로 닫았다.
+- 캐럿을 `crate`에 두고 Ctrl+F6을 누르니 `crate`의 Modify 창이 열렸다.
+- MariaDB 11.4 QA 콘솔(console_5)의 `select name from departments;`에서 `departments`에 오른쪽 클릭하니 Modify Table… Ctrl+F6이 있었고, 누르니 `departments rocketbrain_fixture [MariaDB 11.4 QA]`의 Modify 창이 열렸다. 두 콘솔의 글은 되돌렸다.
+- 차이: 키워드 `select`에서 우리 Rename…은 켜져 있지만 원본에서는 꺼져 있다. 이번 변경과 상관없이 전부터 있던 차이다.
+- 주 메뉴의 켜진 행은 Java 425개(꺼짐 102), Database 258개(꺼짐 60)다. 두 모드를 합친 켜진 행은 679개로, 원본 메뉴 행 841개의 80.7%다.
