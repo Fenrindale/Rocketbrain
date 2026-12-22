@@ -24,4 +24,10 @@ DataGrip 2026.3, 2026-12-22, console_17 [second.sqlite]에서 캐럿을 표 `cra
 
 ## 설치본 결과
 
-설치본 확인 전.
+0.475.0 설치본을 받아 설치하고 눌러 봤다(2026-12-22).
+
+- Database Explorer에서 second.sqlite의 `main`을 고르고 File ▸ New ▸ View를 누르자 제목 "Create" 창이 열렸다. Name은 골라진 `view_name`, Source Text는 `select * from my_table`, Preview는 `create view view_name as` / `select * from my_table;` 두 줄이었다. 원본에서 본 것과 같다.
+- 같은 줄에서 Alt+Insert의 New 팝업에 있는 View를 골라도 같은 글이었다.
+- 두 번 다 Escape를 누르자 Warning 창이 떴고, 그 OK로 아무것도 만들지 않고 닫았다.
+- MySQL과 MariaDB의 새 뷰, 콘솔의 캐럿에서 여는 새 뷰는 설치본에서 눌러 보지 않았다.
+- 주 메뉴의 켜진 행은 Java 425개(꺼짐 102), Database 258개(꺼짐 60)다. 두 모드를 합친 켜진 행은 679개로, 원본 메뉴 행 841개의 80.7%다.
