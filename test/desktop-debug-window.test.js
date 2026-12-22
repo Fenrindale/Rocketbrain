@@ -344,6 +344,28 @@ test('a menu opens in a separate window, which makes no elements of its own', br
   await other.close();
 }));
 
+test('the popup of a breakpoint changes it at once and grows when it no longer suspends', browser, () => withWindows({ width: 1400, height: 900 }, async ({ page, calls, texts, settle }) => {
+  const popup = '.rb-dbgd-popup', row = label => `${popup} label:has-text("${label}") input`, last = () => calls.filter(call => call[0] === 'updateBreakpoint').at(-1)?.[2], box = selector => page.$eval(selector, item => { const { x, y, width, height } = item.getBoundingClientRect(); return [x, y, width, height].map(Math.round); });
+  await page.evaluate(() => { maker.point(12); maker.point(20, { condition: 'sum > 3', logMessage: 'Breakpoint reached at Steps.java:20 {sum}' }); pointPopup('line-12', { x: 500, y: 200 }); }); await settle();
+  // Below the mark, with the arrow at it.
+  const [x, y, width, height] = await box(popup); assert.deepEqual([x, y, width], [287, 209, 426]); assert.ok(height > 195 && height < 240, String(height));
+  assert.deepEqual(await texts(`${popup} .rb-dbgd-title, ${popup} .rb-dialog-choice, ${popup} .rb-dbgd-label, ${popup} button:not(.rb-gitw-tool)`), ['Line breakpoint', 'Enabled', 'Suspend:', 'All', 'Thread', 'Condition:', 'More (Ctrl+Shift+F8)', 'Done']);
+  assert.equal(await page.evaluate(() => document.activeElement.getAttribute('aria-label')), 'Condition:');
+  await page.uncheck(row('Enabled')); await settle(); assert.deepEqual(calls.filter(call => call[0] === 'enable').at(-1).slice(1), ['line-12', false]);
+  // Without Suspend the log parts come up, and they stay when it is ticked again.
+  await page.uncheck(row('Suspend:')); await settle(); assert.deepEqual(last(), { logMessage: 'Breakpoint reached at Steps.java:12' }); assert.deepEqual(await texts(`${popup}-logs .rb-dialog-choice, ${popup}-logs .rb-dbgd-label`), ['"Breakpoint hit" message', 'Stack trace', 'Evaluate and log:', 'Remove once hit']); assert.ok((await box(popup))[3] > height + 90);
+  await page.check(row('Suspend:')); await settle(); assert.deepEqual(last(), {}); assert.equal(await page.isVisible(`${popup}-logs`), true);
+  await page.check(row('Remove once hit')); await page.fill(`${popup} [aria-label="Condition:"]`, 'item != null'); await page.keyboard.press('Enter'); await settle();
+  assert.deepEqual([last(), await page.$(popup), await page.evaluate(() => returned)], [{ condition: 'item != null' }, null, 1], 'Enter is Done');
+  // One that logs opens with those parts; the key leads to the window with all of them.
+  await page.evaluate(() => { pointPopup('line-20', { x: 20, y: 880 }); }); await settle(); assert.deepEqual([await page.inputValue(`${popup} [aria-label="Condition:"]`), await page.inputValue(`${popup} [aria-label="Evaluate and log:"]`), await page.isChecked(row('Suspend:')), await page.isChecked(row('Breakpoint hit'))], ['sum > 3', 'sum', false, true]);
+  const low = await box(popup); assert.deepEqual([low[0], low[1] + low[3]], [8, 892], 'it stays inside the window');
+  await page.keyboard.press('Control+Shift+F8'); await settle(); assert.deepEqual([await page.$(popup), await texts('.rb-dbgd-points .rb-dbgd-title')], [null, ['Steps.java:20, Line breakpoint']]); await page.keyboard.press('Escape'); await settle();
+  await page.evaluate(() => { pointPopup('line-12', { x: 500, y: 200 }); }); await page.keyboard.press('Escape'); await settle(); assert.equal(await page.$(popup), null); await page.evaluate(() => { pointPopup('line-12', { x: 500, y: 200 }); }); await page.mouse.click(1200, 700); await settle(); assert.equal(await page.$(popup), null);
+  await page.evaluate(() => { pointPopup('line-12', { x: 500, y: 200 }, { condition: 'sum > 9' }); }); await page.click(`${popup} >> text=Restore previous breakpoint`); await settle(); assert.deepEqual([last(), await page.$(popup)], [{ condition: 'sum > 9' }, null]);
+  assert.equal(await page.evaluate(() => pointPopup('line-99', { x: 1, y: 1 })), undefined);
+}));
+
 test('the Breakpoints window changes the debugger as the original does', browser, () => withWindows({ width: 1400, height: 900 }, async ({ page, calls, texts, settle, menu }) => {
   await page.evaluate(() => { maker.point(12); maker.point(20, { enabled: false }); maker.exceptions.push(...['caught', 'uncaught'].map(filter => ({ filter, label: filter, enabled: false, getId: () => filter }))); void breakpoints('line-12'); }); await settle();
   assert.deepEqual(await texts('.rb-dbgd-list .rb-gitw-row'), ['Java Line Breakpoints', 'Steps.java:20', 'Steps.java:12', 'Java Exception Breakpoints', 'Any exception', 'JavaScript Exception Breakpoints', 'Any exception']);

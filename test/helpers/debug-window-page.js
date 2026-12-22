@@ -61,13 +61,14 @@ async function openDebugWindows(page, { css = '', state = null, width = 1303, he
     }
     const side = windows.side(kind); side.header(document.querySelector('.rb-tool-header-options'), true); side.attach(document.querySelector('.pane-body'));
     Object.assign(window, { host, maker, windows, side, options, pointState: points });
-    window.breakpoints = first => dbg.showDebugBreakpoints(host, { java: () => true, exceptions: () => points, keep: next => Object.assign(points, next), option(id, name, value) { const list = kept[name]; if (value !== undefined && value !== list.includes(id)) { if (value) list.push(id); else list.splice(list.indexOf(id), 1); } return list.includes(id); },
-      locate: async point => ({ uri: maker.uri('/project/src/demo/Steps.java'), line: 16, asked: point }), preview(box, uri, line) { box.textContent = `${uri.path}:${line}`; return () => box.replaceChildren(); } }, first);
+    const pointStore = { java: () => true, exceptions: () => points, keep: next => Object.assign(points, next), option(id, name, value) { const list = kept[name]; if (value !== undefined && value !== list.includes(id)) { if (value) list.push(id); else list.splice(list.indexOf(id), 1); } return list.includes(id); },
+      locate: async point => ({ uri: maker.uri('/project/src/demo/Steps.java'), line: 16, asked: point }), preview(box, uri, line) { box.textContent = `${uri.path}:${line}`; return () => box.replaceChildren(); } };
+    window.breakpoints = first => dbg.showDebugBreakpoints(host, pointStore, first); window.pointPopup = (id, at, earlier) => dbg.showDebugPointPopup(host, pointStore, id, at, () => { window.returned = (window.returned ?? 0) + 1; }, earlier);
   }, { state, kind, answers, services });
   return { calls };
 }
 // What ties the windows to the workbench (rocketbrainDebugConnect.ts), with services of Code OSS that do nothing.
-const serviceNames = ['VSBuffer', 'URI', 'CodeEditorWidget', 'IModelService', 'ITextModelService', 'IFileDialogService', 'IFileService', 'IInstantiationService', 'IOpenerService', 'IDebugService', 'Expression', 'IEditorService', 'IConfigurationService', 'ILanguageService', 'EditorExtensionsRegistry'];
+const serviceNames = ['VSBuffer', 'URI', 'CodeEditorWidget', 'ICodeEditorService', 'IModelService', 'ITextModelService', 'IFileDialogService', 'IFileService', 'IInstantiationService', 'IOpenerService', 'IDebugService', 'Expression', 'IEditorService', 'IConfigurationService', 'ILanguageService', 'EditorExtensionsRegistry'];
 const services = { name: 'code-oss', setup(build) {
   build.onResolve({ filter: /^\.\.\/(?:\.\.|contrib|services)\// }, ({ path: name }) => ({ path: name, namespace: 'code-oss' }));
   build.onLoad({ filter: /.*/, namespace: 'code-oss' }, () => ({ contents: `export const CommandsRegistry = { registerCommand(id, run) { (globalThis.rbCommands ??= {})[id] = run; return { dispose() {} }; } };${serviceNames.map(name => `export const ${name} = '${name}';`).join('')}` }));

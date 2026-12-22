@@ -190,6 +190,41 @@ export function debugPointRows(debug: IDebugService, state: DebugExceptionState,
 		{ id: 'script:', kind: 'script' as const, group: debugScriptGroup, text: 'Any exception', title: 'Any exception breakpoint', enabled: false, fixed: true }] : []];
 }
 
+/** What a breakpoint was told to do. */
+export interface DebugPointData { condition?: string; hitCondition?: string; logMessage?: string }
+/**
+ * The popup of one breakpoint below its mark in the gutter, from a right click there and from Ctrl+Shift+F8 on its line (IntelliJ IDEA
+ * 2026.3, docs/desktop-04870-breakpoint-popup.md). Everything counts at once; without Suspend the parts that log come up and stay.
+ */
+export function showDebugPointPopup(host: DebugWindowHost & DebugExpressionHost, points: DebugPoints, id: string, at: { x: number; y: number }, back: () => void, earlier?: DebugPointData): { close(): void } | undefined {
+	const document = host.root.ownerDocument, view = document.defaultView!, { debug } = host, model = debug.getModel(), rowNow = () => debugPointRows(debug, points.exceptions(), points.java()).find(row => row.id === id), first = rowNow(); if (!first?.line) return undefined;
+	const fail = (task: Promise<unknown> | void) => { void Promise.resolve(task).catch(error => host.say(error)); }, uri = first.line.originalUri, where = first.text, log = debugLogParts(first.line.logMessage);
+	const update = (data: DebugPointData) => fail(debug.updateBreakpoints(uri, new Map([[id, data]]), false));
+	const box = gitPart(document, 'div', 'rb-dbgd-popup'), line = (name: string, ...parts: (string | HTMLElement)[]) => { const own = gitPart(document, 'div', `rb-dbgd-line ${name}`); own.append(...parts); return own; };
+	const tick = (label: string, checked: boolean, changed?: (on: boolean) => void) => { const item = gitChoice(document, 'checkbox', label, checked); item.input.disabled = !changed; item.input.addEventListener('change', () => changed?.(item.input.checked)); return item; };
+	const enabled = tick('Enabled', first.enabled, on => { const row = rowNow(); if (row?.line) fail(debug.enableOrDisableBreakpoints(on, row.line)); });
+	const write = () => { update({ logMessage: debugLogMessage(where, hit.input.checked, logged.input.value.trim()) }); suspend.input.checked = !hit.input.checked && !logged.input.value.trim(); grow(); };
+	const suspend = tick('Suspend:', !first.line.logMessage, on => { hit.input.checked = !on; if (on) logged.input.value = ''; write(); }), all = gitChoice(document, 'radio', 'All', true, 'rb-dbgd-popup-suspend'), thread = gitChoice(document, 'radio', 'Thread', false, 'rb-dbgd-popup-suspend'); all.input.disabled = thread.input.disabled = true;
+	const condition = debugExpression(host, 'Condition:', first.line.condition ?? '', { change: () => { const text = condition.input.value.trim(); if (text) host.history(text); update({ condition: text || undefined }); }, enter: () => done() });
+	const hit = tick('"Breakpoint hit" message', log.hit, () => write()), stack = tick('Stack trace', false), logged = debugExpression(host, 'Evaluate and log:', log.expression, { change: () => { const text = logged.input.value.trim(); if (text) host.history(text); write(); }, enter: () => done() });
+	const once = tick('Remove once hit', points.option(id, 'once'), on => points.option(id, 'once', on)), label = (text: string) => gitPart(document, 'div', 'rb-dbgd-label', text);
+	const more = gitPart(document, 'button', 'rb-dbgd-popup-more', 'More (Ctrl+Shift+F8)'), accept = gitPart(document, 'button', 'rb-dialog-button', 'Done'), logs = gitPart(document, 'div', 'rb-dbgd-popup-logs'); more.type = accept.type = 'button'; logs.append(line('', 'Log:', hit.row, stack.row), label('Evaluate and log:'), logged.box, once.row); logs.hidden = true;
+	const grow = () => { if (!suspend.input.checked || once.input.checked) logs.hidden = false; place(); };
+	const place = () => { const size = box.getBoundingClientRect(), left = Math.max(8, Math.min(at.x - size.width / 2, view.innerWidth - size.width - 8)); box.style.left = `${left}px`; box.style.top = `${Math.max(8, Math.min(at.y + 9, view.innerHeight - size.height - 8))}px`; box.style.setProperty('--rb-dbgd-arrow', `${at.x - left - 8}px`); };
+	let isOpen = true;
+	const close = (toEditor = true) => { if (!isOpen) return; isOpen = false; const field = document.activeElement; if (field instanceof view.HTMLElement && box.contains(field)) field.blur(); document.removeEventListener('pointerdown', outside, true); listener.dispose(); box.remove(); if (toEditor) back(); };
+	const done = () => close(), all_ = () => { close(false); showDebugBreakpoints(host, points, id); };
+	// The list of earlier expressions belongs to the popup.
+	const outside = (event: Event) => { const target = event.target as Element | null; if (!box.contains(target) && !target?.closest?.('.rb-tool-window-context-menu')) close(false); };
+	const listener = model.onDidChangeBreakpoints(() => { const row = rowNow(); if (!row) close(); else enabled.input.checked = row.enabled; });
+	box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', 'Line breakpoint'); const title = gitPart(document, 'h3', 'rb-dbgd-title', 'Line breakpoint');
+	// A breakpoint that was removed from this line can come back as it was.
+	if (earlier) { const restore = gitPart(document, 'button', 'rb-dbgd-popup-more', 'Restore previous breakpoint'); restore.type = 'button'; restore.addEventListener('click', () => { update({ condition: undefined, logMessage: undefined, ...earlier }); close(); }); title.append(restore); }
+	box.append(title, enabled.row, line('rb-dbgd-suspend', suspend.row, all.row, thread.row), label('Condition:'), condition.box, logs, line('rb-dbgd-popup-foot', more, accept));
+	box.addEventListener('keydown', event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(); } else if (event.key === 'F8' && event.ctrlKey && event.shiftKey) { event.preventDefault(); event.stopPropagation(); all_(); } });
+	more.addEventListener('click', all_); accept.addEventListener('click', done); document.addEventListener('pointerdown', outside, true); host.root.append(box); grow(); condition.input.focus(); return { close };
+}
+
 export function showDebugBreakpoints(host: DebugWindowHost & DebugExpressionHost, points: DebugPoints, first?: string): void {
 	const document = host.root.ownerDocument, { debug } = host, model = debug.getModel(), closed = new Set<string>(), groups = { package: false, file: false, class: false };
 	let rows: DebugPointRow[] = [], shown: string | undefined, page: { dispose(): void } | undefined, turn = 0;

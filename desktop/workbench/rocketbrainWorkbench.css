@@ -9803,6 +9803,19 @@ body > iframe.rb-print-frame { position: fixed; left: 0; top: 0; width: 1px; hei
 .monaco-workbench.rb-workbench .rb-dbgd-details > .rb-dbgd-preview { flex: 1 0 78px; margin: 4px -8px 0 -5px; border: 1px solid var(--vscode-panel-border, var(--rb-border)); overflow: hidden; }
 .monaco-workbench.rb-workbench .rb-dbgd-line-mark { background: color-mix(in srgb, var(--vscode-debugIcon-breakpointForeground, #db5c5c) 28%, transparent); }
 .monaco-workbench.rb-workbench .rb-dbgd-glyph { color: var(--vscode-debugIcon-breakpointForeground, #db5c5c) !important; }
+/* The popup of one breakpoint below its mark (docs/desktop-04870-breakpoint-popup.md). */
+.monaco-workbench.rb-workbench .rb-dbgd-popup { position: fixed; z-index: 60; display: flex; flex-direction: column; gap: 4px; box-sizing: border-box; width: 426px; padding: 8px 15px 13px 14px; border: 1px solid var(--vscode-editorHoverWidget-border, var(--rb-border)); border-radius: 8px; background: var(--vscode-editorHoverWidget-background, var(--vscode-editor-background)); color: var(--vscode-foreground); font-family: var(--vscode-font-family, sans-serif); font-size: 13px; box-shadow: 0 4px 16px var(--vscode-widget-shadow, transparent); }
+.monaco-workbench.rb-workbench .rb-dbgd-popup::before { content: ''; position: absolute; top: -8px; left: var(--rb-dbgd-arrow, 205px); width: 14px; height: 14px; border: solid var(--vscode-editorHoverWidget-border, var(--rb-border)); border-width: 1px 0 0 1px; background: inherit; transform: rotate(45deg); clip-path: polygon(0 0, 100% 0, 0 100%); }
+.monaco-workbench.rb-workbench .rb-dbgd-popup > * { flex: none; }
+.monaco-workbench.rb-workbench .rb-dbgd-popup .rb-dbgd-title { height: 26px; line-height: 22px; }
+.monaco-workbench.rb-workbench .rb-dbgd-popup .rb-dbgd-title > button { margin-left: 12px; font-weight: 400; }
+.monaco-workbench.rb-workbench .rb-dbgd-popup .rb-dialog-choice { min-height: 26px; }
+.monaco-workbench.rb-workbench .rb-dbgd-popup .rb-dbgd-label { margin-top: 2px; }
+.monaco-workbench.rb-workbench .rb-dbgd-popup-logs { display: flex; flex-direction: column; gap: 5px; margin-top: 8px; }
+.monaco-workbench.rb-workbench .rb-dbgd-popup-logs[hidden] { display: none; }
+.monaco-workbench.rb-workbench .rb-dbgd-popup .rb-dbgd-line.rb-dbgd-popup-foot { justify-content: space-between; min-height: 28px; margin-top: 14px; }
+.monaco-workbench.rb-workbench .rb-dbgd-popup-more { padding: 0; border: 0; background: transparent; color: var(--vscode-textLink-foreground); font: inherit; cursor: pointer; }
+.monaco-workbench.rb-workbench .rb-dbgd-popup-more:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: 2px; }
 /* Rename, Delete, Move and Copy of the Project tool window, Conflicts Detected and Copy Path/Reference. */
 .monaco-workbench.rb-workbench .rb-pd-heading { font-weight: 600; line-height: 18px; overflow-wrap: anywhere; }
 .monaco-workbench.rb-workbench .rb-pd-label { line-height: 18px; overflow-wrap: anywhere; }
