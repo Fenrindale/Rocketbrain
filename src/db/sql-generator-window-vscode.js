@@ -5,31 +5,41 @@ const { webviewHtml, MODES, QUALIFY, PLACES } = require('./sql-generator-webview
 const VIEW_ID = 'rocketbrain.db.sqlGeneratorView';
 const MEMORY_KEY = 'rocketbrain.db.sqlGenerator.options.v1';
 const CHOICES = { mode: MODES.map(([value]) => value), qualify: QUALIFY.map(([value]) => value), place: PLACES.map(([value]) => value) };
-const DEFAULTS = { mode: 'create', qualify: 'auto', place: 'column', ifExists: false };
+const DEFAULTS = { mode: 'create', qualify: 'auto', place: 'column', ifExists: false, cascade: false };
+const BOXES = ['ifExists', 'cascade'];
+// An object whose engine does not say what it can do gets every choice but DROP CASCADE, as SQLite.
+const EVERYTHING = { modes: CHOICES.mode, place: true, cascade: false };
 
 /** The options as the window keeps them between sessions; anything else falls back to DataGrip's first choice. */
 function readOptions(raw) {
   const options = { ...DEFAULTS };
   for (const [key, values] of Object.entries(CHOICES)) if (values.includes(raw?.[key])) options[key] = raw[key];
-  if (typeof raw?.ifExists === 'boolean') options.ifExists = raw.ifExists;
+  for (const key of BOXES) if (typeof raw?.[key] === 'boolean') options[key] = raw[key];
   return options;
+}
+
+/** The options as one object gets them: a choice its engine cannot do falls back to the first one, without changing what is kept. */
+function usableOptions(options, can = EVERYTHING) {
+  return { ...options, mode: can.modes?.includes(options.mode) ? options.mode : 'create', place: can.place ? options.place : 'column', cascade: can.cascade ? options.cascade : false };
 }
 
 /**
  * The SQL Generator tool window of DataGrip mode (docs/desktop-04640-sql-generator.md). `show(target)` puts the text of another object in it:
- * `target.generate(options)` gives the text for the options of the window, `target.console(text)` opens a query console with it.
+ * `target.generate(options)` gives the text for the options of the window, `target.console(text)` opens a query console with it, and
+ * `target.can` says which Generate choices, Place constraints and DROP CASCADE its engine has; the others are shown turned off.
  * The window keeps the object it was opened for, whatever is chosen in Database Explorer afterwards, as DataGrip 2026.3 does.
  */
 function registerSqlGeneratorWindow(context, vscode, { memory = context.globalState } = {}) {
   let view, target, options = readOptions(memory?.get?.(MEMORY_KEY)), text = '', problem, revision = 0;
   const subscriptions = [];
-  const post = () => view?.webview.postMessage({ type: 'state', options, text, problem, ready: Boolean(target) });
+  const can = () => ({ ...EVERYTHING, ...target?.can });
+  const post = () => view?.webview.postMessage({ type: 'state', options: usableOptions(options, can()), can: can(), text, problem, ready: Boolean(target) });
 
   async function refresh() {
     const now = ++revision;
     if (target) {
       try {
-        const made = await target.generate({ ...options });
+        const made = await target.generate(usableOptions(options, can()));
         if (now !== revision) return;
         [text, problem] = [made, undefined];
       } catch (error) {
@@ -53,7 +63,7 @@ function registerSqlGeneratorWindow(context, vscode, { memory = context.globalSt
       case 'ready': return post();
       case 'option': {
         const { key, value } = message;
-        if (key === 'ifExists' ? typeof value !== 'boolean' : !CHOICES[key]?.includes(value)) return undefined;
+        if (BOXES.includes(key) ? typeof value !== 'boolean' : !CHOICES[key]?.includes(value)) return undefined;
         options = { ...options, [key]: value };
         await memory?.update?.(MEMORY_KEY, options);
         return refresh();
@@ -86,4 +96,4 @@ function registerSqlGeneratorWindow(context, vscode, { memory = context.globalSt
   return window;
 }
 
-module.exports = { registerSqlGeneratorWindow, readOptions, VIEW_ID, MEMORY_KEY };
+module.exports = { registerSqlGeneratorWindow, readOptions, usableOptions, VIEW_ID, MEMORY_KEY };

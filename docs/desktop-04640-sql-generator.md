@@ -50,7 +50,7 @@ DataGrip 2026.3(grid-observe, second.sqlite)에서 2026-12-22에 보았다. 다 
 ## 0.463.0 설치본에서 고친 것
 
 - 0.463.0 설치본에서 Database 탭 Filter의 Data Sources가 체크되어 있어도 데이터 소스 줄이 나오지 않았다. `second`도 `/db.data-sources sec`도 "Nothing found."였다. 창이 보낸 Filter의 종류를 src/navigation.js가 받을 수 있는 종류로 거를 때 data-source가 그 목록에 없었다. 목록에 넣었다. test/search-everywhere-popup.test.js는 이제 이 종류가 저장한 데이터 소스를 찾는 명령까지 가는지 본다(전의 시험은 가짜 응답이 종류를 보지 않아 이것을 놓쳤다).
-- 0.463.0 설치본에서 지금 연결한 MariaDB의 줄은 `order rocketbrain_fixture`처럼 데이터 소스 이름 없이 나왔다. SQLite 파일의 줄처럼 뒤에 `[MariaDB 11.4 QA]`를 붙이고, 열과 색인 줄에는 표 이름까지 쓴다(`rocketbrain_fixture.order`). 원본에서 MySQL 데이터 소스의 줄은 보지 않았다. SQLite 줄에서 본 모양을 따랐다(src/navigation.js, src/extension.js).
+- 0.463.0 설치본에서 지금 연결한 MariaDB의 줄은 `order rocketbrain_fixture`처럼 데이터 소스 이름 없이 나왔다. SQLite 파일의 줄처럼 뒤에 `[MariaDB 11.4 QA]`를 붙이고, 열과 색인 줄에는 표 이름까지 쓴다(`rocketbrain_fixture.order`). DataGrip 2026.3의 Database 탭에서 Columns를 체크하고 `label`을 찾자 MariaDB 데이터 소스의 열도 `label rocketbrain_fixture.aa_parent9 [fixture.maria]`처럼 나왔다(2026-12-22에 본 뒤 체크를 풀었다. 처음 고칠 때는 SQLite 줄의 모양을 따랐고, 그 뒤에 원본에서 확인했다). 바꾼 곳은 src/navigation.js, src/extension.js다.
 
 ## 설치본 결과
 

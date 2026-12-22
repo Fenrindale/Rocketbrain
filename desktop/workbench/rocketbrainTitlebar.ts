@@ -2095,7 +2095,7 @@ class RocketbrainWorkbench {
 			{ label: 'Explain Plan', icon: 'graph', category: 'Query', command: 'rocketbrain.sql.explainVisual', enabled: () => sqlEditor() && connected() },
 			{ label: 'Explain Analyse', icon: 'graph', category: 'Query', command: 'rocketbrain.sql.measurePlan', enabled: () => sqlEditor() && connected() },
 			{ label: 'Compare Plans', icon: 'graph', category: 'Query', command: 'rocketbrain.sql.comparePlans', enabled: trusted },
-			{ label: 'SQL Generator', icon: 'wand', category: 'Query', command: 'rocketbrain.db.sqlGenerator', enabled: connected },
+			{ label: 'SQL Generator', icon: 'wand', category: 'Query', command: 'rocketbrain.db.tree.sqlGenerator', enabled: trusted },
 		);
 		this.commonActions.push(
 			{ label: 'Find in Files', icon: 'search', category: 'Find', command: 'rocketbrain.desktop.findInFilesDialog' },

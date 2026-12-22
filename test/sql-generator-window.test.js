@@ -8,7 +8,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 const { DatabaseSync } = require('node:sqlite');
 const { readScript } = require('../src/db/sqlite-profile-tree');
-const { registerSqlGeneratorWindow, readOptions, VIEW_ID, MEMORY_KEY } = require('../src/db/sql-generator-window-vscode');
+const { registerSqlGeneratorWindow, readOptions, usableOptions, VIEW_ID, MEMORY_KEY } = require('../src/db/sql-generator-window-vscode');
 const { webviewHtml } = require('../src/db/sql-generator-webview');
 
 // The objects DataGrip 2026.3 showed SQL Generator for, in a file of their own (orig-dg/pages-0462, 2026-12-22).
@@ -133,7 +133,8 @@ test('the SQL Generator window shows the text of the chosen object and remembers
   await window.show({ generate: async options => { asked.push(options); return `-- ${options.mode} ${options.qualify}\n`; }, console: async text => { consoles.push(text); return 'console'; } });
   assert.deepEqual(fake.ran[0], ['rocketbrain.db.sqlGeneratorView.focus'], 'the window opens and takes the focus');
   assert.match(fake.webview.html, /Generate:/u);
-  assert.deepEqual(fake.posted.at(-2), { type: 'state', options: { mode: 'create', qualify: 'auto', place: 'column', ifExists: false }, text: '-- create auto\n', problem: undefined, ready: true });
+  assert.deepEqual(fake.posted.at(-2), { type: 'state', options: { mode: 'create', qualify: 'auto', place: 'column', ifExists: false, cascade: false },
+    can: { modes: ['create', 'asIs', 'truncate', 'drop'], place: true, cascade: false }, text: '-- create auto\n', problem: undefined, ready: true });
   assert.deepEqual(fake.posted.at(-1), { type: 'focusText' });
 
   await window.handle({ type: 'option', key: 'mode', value: 'drop' });
@@ -141,7 +142,7 @@ test('the SQL Generator window shows the text of the chosen object and remembers
   await window.handle({ type: 'option', key: 'qualify', value: 'sometimes' });
   await window.handle({ type: 'option', key: 'ifExists', value: 'yes' });
   assert.equal(window.state().text, '-- drop always\n');
-  assert.deepEqual(stored.get(MEMORY_KEY), { mode: 'drop', qualify: 'always', place: 'column', ifExists: false }, 'a choice that is not in the list changes nothing');
+  assert.deepEqual(stored.get(MEMORY_KEY), { mode: 'drop', qualify: 'always', place: 'column', ifExists: false, cascade: false }, 'a choice that is not in the list changes nothing');
   assert.equal(asked.length, 3);
 
   await window.handle({ type: 'copy' });
@@ -157,8 +158,26 @@ test('the SQL Generator window shows the text of the chosen object and remembers
 
   // A window opened later starts with the remembered options.
   const again = registerSqlGeneratorWindow({ subscriptions: [] }, fakeVscode().vscode, { memory });
-  assert.deepEqual(again.state().options, { mode: 'drop', qualify: 'always', place: 'column', ifExists: false });
-  assert.deepEqual(readOptions({ mode: 'other', place: 'after', ifExists: true }), { mode: 'create', qualify: 'auto', place: 'after', ifExists: true });
+  assert.deepEqual(again.state().options, { mode: 'drop', qualify: 'always', place: 'column', ifExists: false, cascade: false });
+  assert.deepEqual(readOptions({ mode: 'other', place: 'after', ifExists: true, cascade: 'yes' }), { mode: 'create', qualify: 'auto', place: 'after', ifExists: true, cascade: false });
+});
+
+test('an engine gets only the choices it has, and the kept options come back for the next object', async () => {
+  const fake = fakeVscode(), stored = new Map(), memory = { get: key => stored.get(key), update: async (key, value) => { stored.set(key, value); } };
+  const asked = [], window = registerSqlGeneratorWindow({ subscriptions: [] }, fake.vscode, { memory });
+  const generate = async options => { asked.push(options); return `-- ${options.mode}\n`; };
+  await window.show({ generate, console: async () => undefined });
+  for (const [key, value] of [['mode', 'asIs'], ['place', 'after'], ['cascade', true]]) await window.handle({ type: 'option', key, value });
+  assert.deepEqual(asked.at(-1), { mode: 'asIs', qualify: 'auto', place: 'after', ifExists: false, cascade: false }, 'SQLite has no CASCADE');
+  // A JDBC driver gives no text of its own and has its own way of placing keys: the window asks for what it can and shows that.
+  await window.show({ generate, console: async () => undefined, can: { modes: ['create', 'truncate', 'drop'], place: false, cascade: true } });
+  assert.deepEqual(asked.at(-1), { mode: 'create', qualify: 'auto', place: 'column', ifExists: false, cascade: true });
+  const state = fake.posted.findLast(message => message.type === 'state');
+  assert.deepEqual([state.options.mode, state.options.place, state.can.place, state.can.cascade], ['create', 'column', false, true]);
+  assert.deepEqual(stored.get(MEMORY_KEY), { mode: 'asIs', qualify: 'auto', place: 'after', ifExists: false, cascade: true }, 'what was chosen stays for the next object');
+  assert.deepEqual(usableOptions(stored.get(MEMORY_KEY)), { mode: 'asIs', qualify: 'auto', place: 'after', ifExists: false, cascade: false });
+  await window.handle({ type: 'option', key: 'mode', value: 'drop' });
+  assert.deepEqual(asked.at(-1), { mode: 'drop', qualify: 'auto', place: 'column', ifExists: false, cascade: true });
 });
 
 test('the SQL Generator window has the rows of DataGrip in their order, and those Rocketbrain cannot do stay off', () => {

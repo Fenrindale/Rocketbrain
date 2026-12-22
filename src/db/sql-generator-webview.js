@@ -76,7 +76,7 @@ select:disabled,input:disabled,button:disabled{opacity:.5}
   ${box('surrogate', 'Use surrogate (auto-generated) names', 'Rocketbrain does not do this yet.', { off: true })}
   ${box('regenerate', 'Regenerate database-provided code', 'Rocketbrain does not do this yet.', { off: true })}
   ${box('exists', 'Use IF EXISTS syntax', 'Drop only what is there.')}
-  ${box('cascade', 'Use DROP CASCADE syntax', 'SQLite has no CASCADE.', { off: true })}
+  ${box('cascade', 'Use DROP CASCADE syntax', 'Drop what depends on the object as well, where the engine has CASCADE. SQLite has none.', { off: true })}
   ${box('reformat', 'Reformat generated code', 'Rocketbrain always lays the text out in lines.', { checked: true, off: true })}
 </div>
 <div class="pane" id="dump" role="tabpanel" hidden>
@@ -105,9 +105,14 @@ function paint(text) {
 }
 let state = { options: {}, text: '', ready: false };
 function draw() {
-  const { options, text, problem, ready } = state, mode = options.mode ?? 'create';
+  const { options, text, problem, ready } = state, mode = options.mode ?? 'create', can = state.can ?? {};
+  // What the engine of the object cannot do stays in its place, turned off.
+  for (const choice of $('mode').options) choice.disabled = Array.isArray(can.modes) && !can.modes.includes(choice.value);
+  $('place').disabled = can.place === false;
+  $('cascade').disabled = can.cascade !== true;
   for (const id of ['mode', 'qualify', 'place']) if (options[id] !== undefined) $(id).value = options[id];
   $('exists').checked = options.ifExists === true;
+  $('cascade').checked = options.cascade === true;
   // Truncate shows Generate alone, and Drop its own boxes.
   $('qualify-row').hidden = mode === 'truncate';
   $('place-row').hidden = mode === 'truncate' || mode === 'drop';
@@ -121,6 +126,7 @@ function draw() {
 }
 for (const id of ['mode', 'qualify', 'place']) $(id).addEventListener('change', () => api.postMessage({ type: 'option', key: id, value: $(id).value }));
 $('exists').addEventListener('change', () => api.postMessage({ type: 'option', key: 'ifExists', value: $('exists').checked }));
+$('cascade').addEventListener('change', () => api.postMessage({ type: 'option', key: 'cascade', value: $('cascade').checked }));
 for (const id of ['copy', 'save', 'console']) $(id).addEventListener('click', () => api.postMessage({ type: id }));
 function choose(tab) {
   for (const name of ['options', 'dump']) { $('tab-' + name).setAttribute('aria-selected', String(name === tab)); $(name).hidden = name !== tab; }

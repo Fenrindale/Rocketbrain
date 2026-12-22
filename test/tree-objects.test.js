@@ -373,3 +373,58 @@ test('the virtual tables folder stands for its own tables in Generate DDL and SQ
   await actions.sqlGenerator(folder);
   assert.equal(await generated.at(-1).generate({}), 'create virtual table note using fts5\n(\n    title,\n    body\n);\n\n');
 });
+
+test('SQL Generator of MySQL, MariaDB and JDBC rows writes Generate DDL, Truncate and Drop in its window', async () => {
+  const generated = [], scripts = [], show = async target => { generated.push(target); return 'shown'; };
+  const vscode = { workspace: { isTrusted: true }, window: { showErrorMessage: async () => undefined }, commands: { executeCommand: async () => undefined } };
+  // MariaDB: shop ▸ tables (customer, orders that refers to customer) and views (recent).
+  const at = { catalogConnection: 'c', catalogEpoch: 1, catalogDatabase: 'shop' }, source = { kind: 'profile', id: 'profile:fx', profileId: 'fx' };
+  const schema = { kind: 'schema', schemaName: 'shop', parent: source, ...at }, tables = { kind: 'activeKind', objectKind: 'table', parent: schema, ...at };
+  const views = { kind: 'activeKind', objectKind: 'view', parent: schema, ...at };
+  const customer = { kind: 'table', table: { name: 'customer', kind: 'table', foreignKeys: [] }, parent: tables, ...at };
+  const orders = { kind: 'table', table: { name: 'orders', kind: 'table', foreignKeys: [{ referencedTable: 'customer' }] }, parent: tables, ...at };
+  const recent = { kind: 'table', table: { name: 'recent', kind: 'view' }, parent: views, ...at };
+  const kids = new Map([[schema, [tables, views]], [tables, [customer, orders]], [views, [recent]]]);
+  const database = { databaseExplorerChildren: async row => kids.get(row) ?? [], liveCatalogIdentity: () => ({ connection: 'c', epoch: 1, database: 'shop' }),
+    activeConnectionProfile: () => ({ id: 'fx', name: 'fixture' }), liveCatalogSnapshot: () => ({ dialect: 'mariadb' }) };
+  const objectSources = { script: async (what, options) => { scripts.push([what.kind, what.name ?? what.schema, options]); return `-- ${what.kind}\n`; } };
+  // PostgreSQL through its driver: public ▸ tables ▸ item.
+  const pg = { kind: 'postgresql-profile' }, publicSchema = { kind: 'source-schema', label: 'public', parent: pg };
+  const pgTables = { kind: 'source-folder', objectKind: 'table', parent: publicSchema };
+  const item = { kind: 'postgresql-object', objectTarget: { object: { name: 'item', kind: 'TABLE', schema: 'public' } }, parent: pgTables,
+    details: async () => ({ columns: [{ name: 'id', type: 'integer', nullable: false }], keys: [{ name: 'item_pkey', columns: ['id'], primary: true }] }) };
+  kids.set(publicSchema, [pgTables]).set(pgTables, [item]);
+  const dbConnections = { liveConsoles: { ofNode: () => ({ id: 'pg', name: 'pg', dialect: 'postgresql', database: 'public' }) } };
+  const actions = createTreeObjects(vscode, { database, objectSources, dbConnections, generator: { show } });
+
+  assert.equal(await actions.sqlGenerator(orders), 'shown');
+  const [table] = generated;
+  assert.deepEqual(table.can, { modes: ['create', 'asIs', 'truncate', 'drop'], place: false, cascade: true });
+  await table.generate({ mode: 'create' });
+  await table.generate({ mode: 'create', qualify: 'never' });
+  await table.generate({ mode: 'asIs', qualify: 'always' });
+  assert.deepEqual(scripts.map(([kind, name, options]) => [kind, name, options]), [['table', 'orders', {}], ['table', 'orders', { qualified: false }], ['table', 'orders', { original: true, qualified: true }]],
+    'Auto leaves the schema to Generate DDL');
+  assert.equal(await table.generate({ mode: 'truncate' }), 'truncate table orders;\n\n');
+  assert.equal(await table.generate({ mode: 'drop', qualify: 'always', ifExists: true, cascade: true }), 'drop table if exists shop.orders cascade;\n\n');
+
+  await actions.sqlGenerator(schema);
+  const all = generated.at(-1);
+  assert.equal(await all.generate({ mode: 'truncate' }), 'truncate table orders;\n\ntruncate table customer;\n\n', 'a table that refers to another is emptied first');
+  assert.equal(await all.generate({ mode: 'drop' }), 'drop view recent;\n\ndrop table orders;\n\ndrop table customer;\n\n', 'the views first, then the tables that refer to others');
+  scripts.length = 0;
+  await all.generate({ mode: 'create' });
+  await (await actions.sqlGenerator(tables), generated.at(-1)).generate({ mode: 'create', qualify: 'always' });
+  assert.deepEqual(scripts, [['schema', 'shop', {}], ['tables', 'shop', { qualified: true }]]);
+  await actions.sqlGenerator(views);
+  assert.equal(await generated.at(-1).generate({ mode: 'truncate' }), '', 'a view has nothing to empty');
+
+  await actions.sqlGenerator(item);
+  const driven = generated.at(-1);
+  assert.deepEqual(driven.can, { modes: ['create', 'truncate', 'drop'], place: false, cascade: true });
+  assert.equal(await driven.generate({ mode: 'create', qualify: 'never' }), 'create table item\n(\n    id integer not null\n        constraint item_pkey\n            primary key\n);\n\n');
+  await assert.rejects(driven.generate({ mode: 'asIs' }), /gives no text of its own/u);
+  assert.equal(await driven.generate({ mode: 'drop', cascade: true }), 'drop table item cascade;\n\n');
+  await actions.sqlGenerator(publicSchema);
+  assert.match(await generated.at(-1).generate({ mode: 'create' }), /^create table item\n/u, 'the objects of a schema are written without it');
+});

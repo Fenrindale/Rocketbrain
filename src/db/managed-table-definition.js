@@ -35,12 +35,13 @@ const refs = source => [...source.matchAll(/\bREFERENCES `((?:[^`]|``)+)`(?!\.)/
 /**
  * Statements that make what a row of Database Explorer stands for. `what`: { kind, schema, name, table, text, names } with the kinds schema, tables, views,
  * routines, table, view, procedure, function, trigger, key, foreignKey, check and index. `load(object)` gives what SHOW CREATE says of an object.
+ * Without `qualified` one object is written with its schema and the objects of a schema or folder without it.
  */
-async function mysqlScript(what, query, load, { original = false, qualified = true, renamed } = {}) {
+async function mysqlScript(what, query, load, { original = false, qualified, renamed } = {}) {
   const { kind, schema } = what;
   if (!['schema', 'tables', 'views', 'routines'].includes(kind)) {
     const part = ['key', 'foreignKey', 'check', 'index'].includes(kind);
-    return renderDefinition(await load(part ? { schema, name: what.table, kind: 'table' } : { schema, name: what.name, kind }), query, { original, qualified, heading: false, renamed, ...(part && { only: what }) });
+    return renderDefinition(await load(part ? { schema, name: what.table, kind: 'table' } : { schema, name: what.name, kind }), query, { original, qualified: qualified ?? true, heading: false, renamed, ...(part && { only: what }) });
   }
   const facts = original ? undefined : await ddlFacts(query, schema), wanted = object => what.names === undefined || what.names.includes(object.name), found = [];
   const every = kind === 'schema', order = (one, other) => one.name < other.name ? -1 : 1;
@@ -56,7 +57,7 @@ async function mysqlScript(what, query, load, { original = false, qualified = tr
   }
   const texts = [];
   for (const object of found) {
-    texts.push(await renderDefinition(object.loaded ?? await load({ schema, name: object.name, kind: object.kind }), query, { original, qualified: !every, heading: false, facts: facts && { ...facts, options: object.options ?? '' } }));
+    texts.push(await renderDefinition(object.loaded ?? await load({ schema, name: object.name, kind: object.kind }), query, { original, qualified: qualified ?? !every, heading: false, facts: facts && { ...facts, options: object.options ?? '' } }));
   }
   return texts.join('');
 }

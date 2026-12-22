@@ -105,7 +105,6 @@ const databaseWorkspace = workspace + ' && !inQuickInput && ' + databaseMode + '
 const oracleDebug = databaseWorkspace + ' && debugType == rocketbrain-oracle-probe';
 const oracleBreakpointEditor = databaseWorkspace + ' && rocketbrain.oracleSourceReady && (!inDebugMode || (debugType == rocketbrain-oracle-probe && debugState == stopped)) && ' + editorInput;
 const databaseTree = databaseWorkspace + ' && listFocus && !editorTextFocus && ' + outsideResults;
-const liveTable = databaseTree + ' && focusedView == rocketbrain.databases && rocketbrain.databaseTableSelected';
 // A row below a data source: its keys go by its place, as its context menu does (src/db/tree-place.js).
 const treeRow = places => databaseTree + ` && focusedView == rocketbrain.databases && rocketbrain.databaseTreePlace =~ /^(?:${places})\\b/`;
 const treeParts = 'column|key|foreignKey|index|check|trigger', treeFree = ' && !(rocketbrain.databaseTreePlace =~ /\\.fixed/)';
@@ -522,8 +521,7 @@ const newBindings = [
   ['ctrl+f5', 'rocketbrain.db.tree.refresh', treeRow('\\w+')],
   ['alt+f7', 'rocketbrain.db.tree.findUsages', treeRow('\\w+\\.(?:table|view|column)')],
   ['ctrl+alt+f7', 'rocketbrain.db.tree.showUsages', treeRow('\\w+\\.(?:table|view|column)')],
-  ['ctrl+alt+g', 'rocketbrain.generateSelectedTableDdl', liveTable],
-  ['ctrl+alt+g', 'rocketbrain.db.tree.sqlGenerator', treeRow('sqlite\\.(?:schema|tables|views|table|view)(?!\\.other)')],
+  ['ctrl+alt+g', 'rocketbrain.db.tree.sqlGenerator', treeRow('(?:sqlite|mysql|jdbc)\\.(?:schema|tables|views|table|view)(?!\\.other)')],
   ['ctrl+alt+shift+s', 'rocketbrain.connections.editSelectedSource', savedSource],
   ['ctrl+shift+f10', 'rocketbrain.connections.selectSourceConsole', savedSource],
   ['ctrl+d', 'rocketbrain.connections.duplicateSelectedSource', savedSource],

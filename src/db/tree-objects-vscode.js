@@ -22,6 +22,9 @@ const ACTIONS = {
   diagnosticFiles: ['rocketbrain.db.explorer.generateIntrospectorDiagnostics', 'profile']
 };
 const WORDS = { foreignKey: 'foreign key' };
+// What SQL Generator can do for each engine: its Generate choices, Place constraints and DROP CASCADE.
+const CAN = { sqlite: { modes: ['create', 'asIs', 'truncate', 'drop'], place: true, cascade: false },
+  mysql: { modes: ['create', 'asIs', 'truncate', 'drop'], place: false, cascade: true }, jdbc: { modes: ['create', 'truncate', 'drop'], place: false, cascade: true } };
 const plain = ({ kind, schema, name, table, columns, primary, unique, text, names }) => ({ kind, schema, name, table, columns, primary, unique, text, names });
 
 /** The actions of the rows below a data source in Database Explorer, for every engine. `renames` is registerSchemaRename. */
@@ -144,12 +147,12 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
     for (const target of targets) texts.push(await source.script(target, options));
     return texts.join('');
   }
-  async function jdbcScript(source, row) {
+  async function jdbcScript(source, row, qualified) {
     const every = treePlace(row).place === 'schema', tables = await tablesOf(row, children), made = [];
     for (const target of tables) made.push({ name: target.name, detail: await source.detailOf(target.node), target });
     if (!made.length) throw Error('The JDBC driver gives no definition of these objects.');
     return inOrder(made, ({ detail }) => (detail.foreignKeys ?? []).map(link => link.table))
-      .map(({ name, detail, target }) => jdbcTable({ name, detail, dialect: source.names.dialect, schema: target.schema, qualified: !every, heading: false })).join('');
+      .map(({ name, detail, target }) => jdbcTable({ name, detail, dialect: source.names.dialect, schema: target.schema, qualified: qualified ?? !every, heading: false })).join('');
   }
   async function ddlOfAll(item, items, options) {
     const rows = several(item, items), texts = [];
@@ -368,15 +371,38 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
   const refresh = item => treePlace(item ?? database.selectedDatabaseExplorerItem?.()) ? passed.refresh(item) : execute('rocketbrain.db.explorer.refresh', ...(item ? [item] : []));
   const adds = Object.fromEntries(Object.entries({ newColumn: 'column', newKey: 'key', newForeignKey: 'foreignKey', newIndex: 'index', newCheck: 'check', newTrigger: 'trigger' }).map(([name, add]) => [name, item => editObject(item, { add })]));
   // Find Usages of a table, a view or a column, in every engine (docs/desktop-04580-sql-find-usages.md).
-  // SQL Generator of a SQLite schema, folder of tables or views, table or view opens its tool window (docs/desktop-04640-sql-generator.md).
-  // MySQL and MariaDB keep the older one.
+  // SQL Generator of a schema, a folder of tables or views, a table or a view opens its tool window (docs/desktop-04640-sql-generator.md).
+  // SQLite writes the text itself; MySQL, MariaDB and the engines of JDBC drivers use the statements of Generate DDL, Truncate and Drop
+  // (docs/desktop-04650-sql-generator-engines.md).
   async function sqlGenerator(item) {
     const row = selected(item), { family, place } = treePlace(row);
-    if (family === 'mysql') return passed.sqlGenerator(item);
-    if (family !== 'sqlite' || !['schema', 'tables', 'views', 'table', 'view'].includes(place)) throw Error('SQL Generator works on a schema, a folder of tables or views, a table or a view of a SQLite file.');
+    if (!['schema', 'tables', 'views', 'table', 'view'].includes(place)) throw Error('SQL Generator works on a schema, a folder of tables or views, a table or a view.');
     if (!generator) throw Error('The SQL Generator window is not available.');
-    const source = sourceOf(row), what = ['table', 'view'].includes(place) ? targetOf(row) : await folderOf(row, source);
-    return generator.show({ generate: options => source.script(what, { generator: options }), console: text => newConsole(source, text) });
+    const source = sourceOf(row), toConsole = text => newConsole(source, text);
+    if (family !== 'sqlite') return generator.show({ generate: otherText(row, source, family, place), console: toConsole, can: CAN[family] });
+    const what = ['table', 'view'].includes(place) ? targetOf(row) : await folderOf(row, source);
+    return generator.show({ generate: options => source.script(what, { generator: options }), console: toConsole, can: CAN.sqlite });
+  }
+  /** The text of SQL Generator for the engines whose text SQLite does not write. */
+  function otherText(row, source, family, place) {
+    const byName = (one, other) => one.name < other.name ? -1 : one.name > other.name ? 1 : 0;
+    // Views go before the tables they read, a table that refers to others before them, and routines last.
+    async function objects() {
+      const found = place === 'schema' ? (await Promise.all((await children(row)).map(child => targetsOf(child, children)))).flat() : await targetsOf(row, children);
+      const of = kinds => found.filter(target => kinds.includes(target.kind));
+      return [...of(['view']).sort(byName), ...await dependentsFirst(of(['table'])), ...of(['procedure', 'function']).sort(byName)];
+    }
+    return async ({ mode = 'create', qualify = 'auto', ifExists = false, cascade = false } = {}) => {
+      if (mode === 'truncate') return (await dependentsFirst(await tablesOf(row, children))).map(target => truncateSql(target, source.names) + '\n\n').join('');
+      if (mode === 'drop') return (await objects()).map(target => dropSql(target, source.names, { qualify, ifExists, cascade }) + '\n\n').join('');
+      const qualified = { always: true, never: false }[qualify], options = { ...(mode === 'asIs' && { original: true }), ...(qualified !== undefined && { qualified }) };
+      const folder = ['schema', 'tables', 'views'].includes(place);
+      if (family === 'jdbc') {
+        if (mode === 'asIs') throw Error('The JDBC driver gives no text of its own for these objects.');
+        return folder ? jdbcScript(source, row, qualified) : source.script(targetOf(row), options);
+      }
+      return source.script(folder ? await folderOf(row, source) : targetOf(row), options);
+    };
   }
   const actions = { ...passed, ...adds, sqlGenerator, findUsages: item => execute('rocketbrain.sql.findUsages', selected(item)), showUsages: item => execute('rocketbrain.sql.showUsages', selected(item)), newTable: item => editObject(item, { create: 'table' }), newView: item => editObject(item, { create: 'view' }), modify: item => editObject(item), modifyNamed, editorPreview: editors.preview, editorApply: editors.apply, transfer: transfer.answer, exportData, copyTable, importFiles, importIntoEditor, runScript, refresh, editData, goToDdl, copyReference, runRoutine, rename, drop, dropPrimaryKey, truncate,
     selectAll: item => write('selectAll', item), selectFirst: item => write('selectFirst', item), insertRows: item => write('insertRows', item), updateRows: item => write('updateRows', item), deleteRows: item => write('deleteRows', item),
