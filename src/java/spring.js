@@ -272,6 +272,8 @@ function registerSpringFeatures(vscode, context, output, { verifiedLocalPid } = 
       return items.filter(item => (item.name+' '+endpointDescription(item)).toLowerCase().includes(needle)).map(item => new vscode.SymbolInformation(item.name, vscode.SymbolKind.Method, item.containerName, new vscode.Location(vscode.Uri.parse(item.uri), new vscode.Range(item.range.start.line, item.range.start.character, item.range.end.line, item.range.end.character))));
     }
   }));
+  subscriptions.push(vscode.commands.registerCommand('rocketbrain.spring.endpointList', async () =>
+    (await endpoints()).map(({ name, containerName, method, uri, range }) => ({ name, container: [containerName, method].filter(Boolean).join('.'), uri, range }))));
   subscriptions.push(vscode.commands.registerCommand('rocketbrain.spring.endpoints', async (endpoint) => {
     const items = await endpoints();
     let item;

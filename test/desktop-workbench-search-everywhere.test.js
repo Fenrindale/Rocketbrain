@@ -181,6 +181,7 @@ test('Search Everywhere lists the / commands of each product and the options of 
     for (let index = 0; index < system; index++) w.key('ArrowDown');
     w.key('Enter'); await w.wait();
     assert.equal(w.field().value, '/system ');
+    assert.equal(w.rowTexts().some(row => row.startsWith('/')), false, 'the options of the command stand alone');
     assert.ok(w.rowTexts().length >= 10);
     w.type('/editor whitespaces'); await w.wait();
     const row = w.rows().find(element => w.text(element) === 'Appearance: Show whitespaces');

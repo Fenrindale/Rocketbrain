@@ -1,5 +1,6 @@
 'use strict';
 
+const os = require('node:os');
 const path = require('node:path');
 const fs = require('node:fs/promises');
 const { createManagedConsoleFiles, validateName } = require('./managed-console-files');
@@ -240,8 +241,14 @@ function registerDataGripFiles(context, vscode, { database, dbConnections, defau
     if (node && !inExplorer && !/^(?:duckdb|dynamodb-local)-/u.test(node.kind)) inExplorer = database.activeConnectionProfile?.()?.id;
     return profileRow(inExplorer) ?? profileRow(database?.describeEditorFile?.(vscode.window.activeTextEditor?.document.uri)?.profileId);
   }
-  async function chooseProfile(target) {
-    const focused = target ? undefined : sourceInFocus();
+  /** The data source of the console or the file in the editor. */
+  function sourceInEditor() {
+    const document = vscode.window.activeTextEditor?.document;
+    return document && profileRow(database?.consoleSourceId?.(document) ?? dbConnections?.liveConsoles?.ofFile?.(document.uri)?.id ?? database?.describeEditorFile?.(document.uri)?.profileId);
+  }
+  // From the editor ('editor') its own data source comes before the one selected in Database Explorer.
+  async function chooseProfile(asked) {
+    const target = asked === 'editor' ? undefined : asked, focused = target ? undefined : asked === 'editor' && sourceInEditor() || sourceInFocus();
     if (focused) return { row: focused, directory: managed.profileDirectory(focused.id) };
     const chosen = selected(target);
     if (chosen?.profileId) {
@@ -423,9 +430,11 @@ function registerDataGripFiles(context, vscode, { database, dbConnections, defau
     if (!item || !['file', 'directory'].includes(item.kind) || item.resourceUri?.scheme !== 'file') {
       throw Error('Choose a project file or directory in Files.');
     }
+    // Save As… of a console starts in the home directory, as DataGrip's does.
+    let isConsole = false; try { managed.inspectFile(item.resourceUri); isConsole = item.kind === 'file'; } catch { /* A file of the project. */ }
     const source = item.resourceUri.fsPath, roots = await projectRoots();
-    const sourceDirectory = path.dirname(source);
-    const destinations = await copyDestinations(sourceDirectory, roots);
+    const sourceDirectory = isConsole ? os.homedir() : path.dirname(source);
+    const destinations = [...isConsole ? [{ label: sourceDirectory, path: sourceDirectory }] : [], ...await copyDestinations(sourceDirectory, roots)];
     if (!destinations.length) throw Error('The selected file is outside the open or attached project directories.');
     const offeredDestinations = new Set(destinations.map(choice => choice.path));
     let name = path.basename(source), directory = sourceDirectory;
@@ -444,8 +453,8 @@ function registerDataGripFiles(context, vscode, { database, dbConnections, defau
         if (openSource?.isDirty && !await openSource.save()) {
           throw Error('Save the source file before copying it.');
         }
-        copied = await copyProjectFile({ source, directory, name, roots,
-          allowExternalDirectory: !offeredDestinations.has(directory) });
+        copied = await copyProjectFile({ source, directory, name, roots: isConsole ? [...roots, managed.root] : roots,
+          allowExternalDirectory: isConsole || !offeredDestinations.has(directory) });
       } catch (error) {
         const retry = await vscode.window.showErrorMessage('DataGrip Files: ' + error.message, 'Reopen Copy');
         if (retry !== 'Reopen Copy') return;

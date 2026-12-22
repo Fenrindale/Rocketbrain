@@ -16,7 +16,7 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
   const collection=vscode.languages.createDiagnosticCollection('rocketbrain-sql');
   const events=new vscode.EventEmitter(),subscriptions=[collection,events];
   let metadata=catalogSnapshot?.()||null,epoch=0,request=0,disposed=false;
-  const cache=new Map(),preparedRenames=new Map(),projectPlans=new Map(),ddlPreviews=new Map();let projectGeneration=0,lastProjectReport=null,typeInfoRequest;
+  const cache=new Map(),preparedRenames=new Map(),projectPlans=new Map(),ddlPreviews=new Map();let projectGeneration=0,lastProjectReport=null;
   const overlays=context.workspaceState&&createOverlayStore(context.workspaceState,()=>!disposed&&vscode.workspace.isTrusted);
   const resolutionScopes=require('./sql-resolution-scopes');
   const scopeCache=new Map();
@@ -24,7 +24,7 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
   const columnOrigins=new Map();
   const engine=()=>require('./sql-analysis');
   const config=()=>vscode.workspace.getConfiguration('rocketbrain.sql.analysis');
-  function invalidate(){epoch++;request++;metadata=null;lastProjectReport=null;typeInfoRequest=undefined;cache.clear();navigationCache.clear();columnOrigins.clear();collection.clear();if(!disposed)events.fire();}
+  function invalidate(){epoch++;request++;metadata=null;lastProjectReport=null;cache.clear();navigationCache.clear();columnOrigins.clear();collection.clear();if(!disposed)events.fire();}
   function catalogOptions(snapshot){return {dialect:snapshot?.dialect||'mysql',database:snapshot?.database,serverVersion:snapshot?.serverVersion,catalogComplete:Boolean(snapshot?.coverage?.tables==='loaded'&&snapshot?.coverage?.columns==='loaded'),tableNameCaseSensitive:snapshot?.tableNameCaseSensitive,sqlMode:snapshot?.sqlMode};}
   const options = () => catalogOptions(metadata);
   function configuredScope(document){
@@ -452,18 +452,6 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
     return found;
   }
   function provideHover(document,position){
-    const requested=typeInfoRequest;
-    if(requested){
-      typeInfoRequest=undefined;
-      const editor=vscode.window.activeTextEditor,active=editor?.selection?.active;
-      if(requested.expiresAt>=Date.now() && requested.document===document &&
-          requested.version===document.version && requested.epoch===epoch &&
-          requested.offset===document.offsetAt(position) && editor?.document===document &&
-          active && requested.offset===document.offsetAt(active)){
-        const popup=new vscode.MarkdownString();popup.appendText(requested.text);
-        return new vscode.Hover(popup);
-      }
-    }
     const scope=locate(document,position);
     if(!scope)return null;
     const value=engine().hoverAt(scope.model,scope.offset),markdown=new vscode.MarkdownString();
@@ -1136,29 +1124,6 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
     reanalyze();
   }));
   const command=(name,action)=>subscriptions.push(vscode.commands.registerCommand(name,async(...args)=>{try{return await action(...args);}catch(error){output?.appendLine(error.message);await vscode.window.showErrorMessage('Rocketbrain SQL: '+error.message);}}));
-  function typeInfoAt(document,position){
-    const scope=locate(document,position);
-    if(!scope || scope.priorContextChange || scope.contextUncertain || scope.model?.state==='invalid')
-      return {status:'unavailable',text:'Type information is unavailable for this SQL expression.'};
-    const info=require('./sql-type-info').typeInfoAt(scope.model,scope.offset);
-    if(!info)return {status:'unavailable',text:'Type information is unavailable for this SQL expression.'};
-    const kind=info.kind==='column'?'Column':info.kind==='projection'?'SELECT expression':'Literal';
-    const source=metadata?.cachedMetadata&&!virtualActive(document)?
-      '\nCached database metadata; live type is unverified.':
-      scope.scriptShadow?'\nFrom preceding statements in this editor.':'';
-    return {status:'known',type:info.text,kind:info.kind,
-      text:info.text+'\n'+kind+(info.kind==='column'?' '+info.name:'')+source};
-  }
-  command('rocketbrain.sql.typeInfo',async()=>{
-    const editor=vscode.window.activeTextEditor,document=editor?.document,position=editor?.selection?.active;
-    if(!vscode.workspace.isTrusted||!document||document.isClosed||document.languageId!=='sql'||!position)
-      return {status:'unavailable'};
-    const result=typeInfoAt(document,position);
-    typeInfoRequest={document,version:document.version,
-      offset:document.offsetAt(position),epoch,text:result.text,expiresAt:Date.now()+2000};
-    await vscode.commands.executeCommand('editor.action.showHover');
-    return result;
-  });
   command('rocketbrain.sql.refreshAnalysisMetadata',refreshMetadata);
   command('rocketbrain.sql.previewDdl',async resource=>{
     const document=sqlEditorForAction(vscode,resource)?.document;
@@ -1278,6 +1243,6 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
   }));
   subscriptions.push(vscode.workspace.onDidChangeConfiguration(event=>{if(event.affectsConfiguration('rocketbrain.sql.project')){projectGeneration++;projectPlans.clear();lastProjectReport=null;}}));
   if(onDidChangeProfileSessions)subscriptions.push(onDidChangeProfileSessions(()=>{for(const document of vscode.workspace.textDocuments)if(document.languageId==='sql'&&!document.isClosed&&isProfileConsole(document))analyzeDocument(document);}));
-  return {consoleCatalog,analyzeDocument,refreshMetadata,useDdlPreview,clearDdlPreview,virtualActive,analysisOnly,scriptContextAt,virtualSchemas,documentationAt,typeInfoAt,resolveColumnOrigin,prepareRename,renameDocument,findCatalogReferences,captureCatalogFileUsages,catalogTargetAt,planCatalogRename,validateCatalogRename,catalogRenameEdit,captureExplorerTarget,captureCopyReference,projectSnapshot:()=>lastProjectReport?structuredClone(lastProjectReport):null,invalidate,onDidChange:events.event,snapshot:()=>metadata?{database:metadata.database,dialect:metadata.dialect,loadedAt:metadata.loadedAt,...(Array.isArray(metadata.sqlMode)&&{sqlMode:[...metadata.sqlMode]})}:null,dispose(){disposed=true;scopeCache.clear();ddlPreviews.clear();preparedRenames.clear();projectPlans.clear();invalidate();for(const sub of subscriptions)sub.dispose();}};
+  return {consoleCatalog,catalogOf:document=>isProfileConsole(document)?consoleCatalog(document):metadata,analyzeDocument,refreshMetadata,useDdlPreview,clearDdlPreview,virtualActive,analysisOnly,scriptContextAt,virtualSchemas,documentationAt,resolveColumnOrigin,prepareRename,renameDocument,findCatalogReferences,captureCatalogFileUsages,catalogTargetAt,planCatalogRename,validateCatalogRename,catalogRenameEdit,captureExplorerTarget,captureCopyReference,projectSnapshot:()=>lastProjectReport?structuredClone(lastProjectReport):null,invalidate,onDidChange:events.event,snapshot:()=>metadata?{database:metadata.database,dialect:metadata.dialect,loadedAt:metadata.loadedAt,...(Array.isArray(metadata.sqlMode)&&{sqlMode:[...metadata.sqlMode]})}:null,dispose(){disposed=true;scopeCache.clear();ddlPreviews.clear();preparedRenames.clear();projectPlans.clear();invalidate();for(const sub of subscriptions)sub.dispose();}};
 }
 module.exports={registerSQLAnalysis};

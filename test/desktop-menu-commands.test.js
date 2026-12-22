@@ -91,6 +91,7 @@ async function connect(page, kind = 'run') {
     const model = { uri, getLanguageId: () => 'java', getVersionId: () => version, getValue: () => text, getLineContent: () => text, getValueLength: () => text.length, mightContainRTL: () => false, pushStackElement() {}, pushEOL: kind => calls.push(`eol ${kind}`) };
     const editor = { getModel: () => model, getPosition: () => position, setPosition: at => Object.assign(position, at), getSelection: () => ({ isEmpty: () => true }), pushUndoStop() {}, updateOptions: look => { window.look = look; }, onDidChangeModel: event, onDidChangeModelContent: event, onDidDispose: event,
       executeEdits(_, [{ range, text: next }]) { text = text.slice(0, range.startColumn - 1) + next + text.slice(range.endColumn - 1); version++; } };
+    window.editor = editor;
     const services = { IContextKeyService: { createKey(name, value) { keys[name] = value; return { get: () => keys[name], set(next) { keys[name] = next; } }; },
         getContextKeyValue: name => keys[name], onDidChangeContext(listener) { window.tell = (name, value) => { keys[name] = value; listener({ affectsSome: names => names.has(name) }); }; return none; } },
       // A value of one language is kept as [language]key.
@@ -213,6 +214,30 @@ test('Breadcrumbs of the gutter places or hides the breadcrumbs of the active ed
   // With Show breadcrumbs off for every language, choosing a place turns it on.
   await page.evaluate(() => { settings['breadcrumbs.enabled'] = false; });
   await run('top'); assert.deepEqual(await state(), ['top', true, 'top', true]);
+});
+
+test('Scroll to Center, Split Line and the keyboard in the main toolbar and the status bar', options, async t => {
+  const button = (label, more = '') => `<button class="rb-workbench-button" aria-label="${label}" ${more}>${label}</button>`;
+  const { page, errors } = await open(t, `<div class="part titlebar">${button('Main Menu')}${button('again')}${button('Git', 'disabled')}${button('Run')}</div><div class="part statusbar"><div class="statusbar-item"><a tabindex="-1">5:3</a></div><div class="statusbar-item" style="display:none"><a tabindex="-1">gone</a></div><div class="statusbar-item"><a tabindex="-1">LF</a></div></div>`);
+  await connect(page); const run = id => page.evaluate(id => window.run(`rocketbrain.desktop.${id}`), id), focused = () => page.evaluate(() => document.activeElement.getAttribute('aria-label') ?? document.activeElement.textContent);
+  await run('focusMainToolbar'); assert.equal(await focused(), 'again', 'the menu button is left out, as in the originals');
+  await page.keyboard.press('ArrowRight'); assert.equal(await focused(), 'Run'); await page.keyboard.press('Tab'); assert.equal(await focused(), 'again'); await page.keyboard.press('ArrowLeft'); assert.equal(await focused(), 'Run');
+  await run('focusStatusBar'); assert.equal(await focused(), '5:3'); await page.keyboard.press('ArrowRight'); assert.equal(await focused(), 'LF'); await page.keyboard.press('ArrowRight'); assert.equal(await focused(), '5:3');
+  await page.keyboard.press('Escape'); assert.deepEqual(await page.evaluate(() => calls.splice(0)), ['workbench.action.focusActiveEditorGroup']);
+  await run('goToEndpoint'); assert.deepEqual(await page.evaluate(() => calls.splice(0)), ['rocketbrain.desktop.searchEverywhereDialog [object Object]']);
+  // The line of the caret goes to a third of the height; a line near the top stays where it is.
+  const tops = await page.evaluate(async () => {
+    const set = []; Object.assign(editor, { getTopForPosition: line => line * 20, getLayoutInfo: () => ({ height: 300 }), setScrollTop: top => set.push(top) });
+    editor.setPosition({ lineNumber: 60, column: 1 }); await run('rocketbrain.desktop.scrollToCenter'); editor.setPosition({ lineNumber: 2, column: 1 }); await run('rocketbrain.desktop.scrollToCenter'); return set;
+  }); assert.deepEqual(tops, [1100, 0]);
+  // Split Line does what Enter does and returns every caret to the end of the line above.
+  const split = await page.evaluate(async () => {
+    const lines = ['ab', 'cd', 'ef']; let carets = [{ positionLineNumber: 1 }, { positionLineNumber: 3 }]; const typed = [];
+    Object.assign(editor.getModel(), { getLineMaxColumn: line => [0, 2, 3, 5, 4, 3][line] });
+    Object.assign(editor, { trigger: (...args) => { typed.push(args); carets = [{ positionLineNumber: 2 }, { positionLineNumber: 5 }]; }, getSelections: () => carets, setSelections: list => { carets = list; } });
+    await run('rocketbrain.desktop.splitLine'); return { typed, carets, lines };
+  }); assert.deepEqual(split.typed, [['keyboard', 'type', { text: '\n' }]]); assert.deepEqual(split.carets.map(item => [item.positionLineNumber, item.positionColumn]), [[1, 2], [4, 4]]);
+  await page.evaluate(() => made.dispose()); assert.deepEqual(errors, []);
 });
 
 test('the editor rows, words, Power Save Mode and the two windows of the Window and View menus', options, async t => {

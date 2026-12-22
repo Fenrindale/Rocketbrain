@@ -396,6 +396,34 @@ export function connectMenuCommands(host: MenuCommandsHost) {
 		}, 'editorIsOpen');
 		on('rocketbrain.desktop.scrollWhileTyping', 'Scroll to Results During Typing', () => settings.updateValue('editor.find.cursorMoveOnType', settings.getValue('editor.find.cursorMoveOnType') === false, ConfigurationTarget.USER), undefined, 'config.editor.find.cursorMoveOnType');
 
+		// The line of the caret goes to a third of the way down, where the originals put it (docs/desktop-04850-editor-keys.md).
+		on('rocketbrain.desktop.scrollToCenter', 'Scroll to Center', () => {
+			const editor = active(), caret = editor?.getPosition(); if (editor && caret) editor.setScrollTop(Math.max(0, editor.getTopForPosition(caret.lineNumber, caret.column) - Math.round(editor.getLayoutInfo().height / 3)));
+		}, 'editorIsOpen');
+		// Split Line: what Enter does, and the caret goes back to where it was, which is now the end of the line above.
+		on('rocketbrain.desktop.splitLine', 'Split Line', () => {
+			const editor = active(), model = editor?.getModel(); if (!editor || !model) return;
+			editor.pushUndoStop(); editor.trigger('keyboard', 'type', { text: '\n' });
+			editor.setSelections((editor.getSelections() ?? []).map(({ positionLineNumber }) => { const line = Math.max(1, positionLineNumber - 1), column = model.getLineMaxColumn(line); return { selectionStartLineNumber: line, selectionStartColumn: column, positionLineNumber: line, positionColumn: column }; }));
+			editor.pushUndoStop();
+		}, 'editorTextFocus && !editorReadonly');
+		on('rocketbrain.desktop.goToEndpoint', 'Endpoint…', () => host.run('rocketbrain.desktop.searchEverywhereDialog', { tab: 'all', query: '/url ' }));
+
+		// ----- The main toolbar and the status bar with the keyboard: the arrows and Tab go round, Escape returns to the editor
+		const bars = {
+			toolbar: () => [...host.root.querySelectorAll<HTMLElement>('.rb-workbench-button')].filter(button => button.offsetWidth > 0 && !(button as HTMLButtonElement).disabled && button.closest('.part.titlebar') && button.getAttribute('aria-label') !== 'Main Menu'),
+			status: () => [...host.root.querySelectorAll<HTMLElement>('.part.statusbar .statusbar-item')].filter(item => item.offsetWidth > 0).sort((a, b) => a.getBoundingClientRect().left - b.getBoundingClientRect().left).map(item => item.querySelector<HTMLElement>('a, [tabindex]')).filter((item): item is HTMLElement => !!item)
+		};
+		on('rocketbrain.desktop.focusMainToolbar', 'Focus Main Toolbar', () => bars.toolbar()[0]?.focus());
+		on('rocketbrain.desktop.focusStatusBar', 'Focus Status Bar', () => bars.status()[0]?.focus());
+		listen(host.root, 'keydown', (event: KeyboardEvent) => {
+			if (event.ctrlKey || event.altKey || event.metaKey || !['ArrowLeft', 'ArrowRight', 'Tab', 'Escape'].includes(event.key)) return;
+			const items = Object.values(bars).map(read => read()).find(list => list.includes(document.activeElement as HTMLElement)); if (!items) return;
+			if (event.key === 'Escape') void host.run('workbench.action.focusActiveEditorGroup');
+			else { const step = event.key === 'ArrowLeft' || event.key === 'Tab' && event.shiftKey ? -1 : 1; items[(items.indexOf(document.activeElement as HTMLElement) + step + items.length) % items.length].focus(); }
+			event.preventDefault(); event.stopPropagation();
+		});
+
 		// Context Info: the line of the declaration around the caret that is scrolled out of sight. Again, it goes one further out.
 		let hint: { element: HTMLElement; lines: number[]; at: number } | undefined;
 		const dropHint = () => { hint?.element.remove(); hint = undefined; };

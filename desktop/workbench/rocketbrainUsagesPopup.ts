@@ -75,20 +75,21 @@ export function showUsagesPopup(host: UsagesPopupHost, request: UsagesPopupReque
 	document.addEventListener('pointerdown', outside, true); box.focus(); return { answer, close: () => close(), element: box };
 }
 
-/** Red words above the caret, gone with the next key, a click or after a while. */
-export function showEditorHint(root: HTMLElement, lines: readonly string[], at: { x: number; y: number }): () => void {
-	const document = root.ownerDocument, page = document.defaultView!, box = usagePart(document, 'div', 'rb-up-hint'); box.setAttribute('role', 'alert');
+/** Red words above the caret, gone with the next key, a click or after a while. The type of an expression is no error and stays until then. */
+export function showEditorHint(root: HTMLElement, lines: readonly string[], at: { x: number; y: number }, isType = false): () => void {
+	const document = root.ownerDocument, page = document.defaultView!, box = usagePart(document, 'div', isType ? 'rb-up-hint rb-up-type' : 'rb-up-hint'); box.setAttribute('role', isType ? 'status' : 'alert');
 	for (const line of lines) box.append(usagePart(document, 'div', '', line));
-	root.append(box); const size = box.getBoundingClientRect(); box.style.left = `${Math.max(4, Math.min(at.x - 8, page.innerWidth - size.width - 4))}px`; box.style.top = `${Math.max(4, at.y - size.height - 4)}px`;
-	const close = () => { page.clearTimeout(timer); document.removeEventListener('keydown', close, true); document.removeEventListener('pointerdown', close, true); box.remove(); };
-	const timer = page.setTimeout(close, 6000); document.addEventListener('keydown', close, true); document.addEventListener('pointerdown', close, true); return close;
+	root.append(box); const size = box.getBoundingClientRect(); box.style.left = `${Math.max(4, Math.min(at.x - 8, page.innerWidth - size.width - 4))}px`; box.style.top = `${Math.max(4, at.y - size.height - (isType ? 9 : 4))}px`;
+	if (isType) box.style.setProperty('--rb-up-arrow', `${Math.max(8, Math.min(size.width - 16, at.x - box.getBoundingClientRect().left - 6))}px`);
+	const close = () => { page.clearTimeout(timer); document.removeEventListener('keydown', close, true); document.removeEventListener('pointerdown', close, true); document.removeEventListener('wheel', close, true); box.remove(); };
+	const timer = isType ? 0 : page.setTimeout(close, 6000); if (isType) document.addEventListener('wheel', close, true); document.addEventListener('keydown', close, true); document.addEventListener('pointerdown', close, true); return close;
 }
 
 interface UsagesPopupWorkbench { root: HTMLElement; run<T>(command: string, ...args: unknown[]): Promise<T | undefined>; menu: UsagesPopupHost['menu'] }
 export function connectUsagesPopup(workbench: UsagesPopupWorkbench): { dispose(): void } {
 	let open: { close(): void } | undefined, hint: (() => void) | undefined;
-	const caret = (accessor: ServicesAccessor) => {
-		const service = accessor.get(ICodeEditorService), editor = service.getFocusedCodeEditor() ?? service.getActiveCodeEditor(), position = editor?.getPosition(), node = editor?.getDomNode();
+	const caret = (accessor: ServicesAccessor, asked?: { lineNumber: number; column: number }) => {
+		const service = accessor.get(ICodeEditorService), editor = service.getFocusedCodeEditor() ?? service.getActiveCodeEditor(), position = asked ?? editor?.getPosition(), node = editor?.getDomNode();
 		if (!editor || !position || !node) return undefined; editor.revealPosition(position); const box = node.getBoundingClientRect(), place = editor.getScrolledVisiblePosition(position);
 		return place ? { editor, x: box.left + place.left, y: box.top + place.top, height: place.height } : undefined;
 	};
@@ -105,6 +106,11 @@ export function connectUsagesPopup(workbench: UsagesPopupWorkbench): { dispose()
 		const lines = Array.isArray(request?.lines) ? request.lines.filter(line => typeof line === 'string').slice(0, 4) : []; if (!lines.length) return;
 		hint?.(); const at = caret(accessor); hint = showEditorHint(workbench.root, lines, at ? { x: at.x, y: at.y } : { x: workbench.root.clientWidth / 2, y: workbench.root.clientHeight / 2 });
 	});
-	return { dispose() { open?.close(); hint?.(); popup.dispose(); words.dispose(); } };
+	// The type of an expression above the caret, for Type Info.
+	const type = CommandsRegistry.registerCommand('rocketbrain.desktop.typeHint', (accessor: ServicesAccessor, request?: { text?: string; line?: number; column?: number }) => {
+		if (typeof request?.text !== 'string') return;
+		hint?.(); const at = caret(accessor, request.line && request.column ? { lineNumber: request.line, column: request.column } : undefined); if (at) hint = showEditorHint(workbench.root, [request.text], { x: at.x, y: at.y }, true);
+	});
+	return { dispose() { open?.close(); hint?.(); popup.dispose(); words.dispose(); type.dispose(); } };
 }
 // END ROCKETBRAIN USAGES POPUP

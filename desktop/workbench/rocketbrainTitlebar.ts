@@ -2858,7 +2858,7 @@ class RocketbrainWorkbench {
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.debugSelected', () => this.launchSelected(true)));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.coverSelected', () => this.launchSelected('coverage')));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.dataSourcesDialog', (_, options?: DataSourcesStart) =>
-			this.openDataSourcesAndDrivers(options)));
+			this.openDataSourcesAndDrivers(options ?? { place: this.lastPlace })));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.importDataSourceFromClipboard', () =>
 			this.openDataSourcesAndDrivers({ importFromClipboard: true })));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.newDataSourceDialog', () =>
@@ -2913,7 +2913,7 @@ class RocketbrainWorkbench {
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.vcsOperationsPopup', () =>
 			this.openVcsOperationsPopup()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.searchEverywhereDialog',
-			(_, options?: { tab?: SearchEverywhereTab }) => this.openSearchEverywhereDialog(options)));
+			(_, options?: { tab?: SearchEverywhereTab; query?: string }) => this.openSearchEverywhereDialog(options)));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.runAnythingDialog', () =>
 			this.openRunAnythingDialog()));
 		const recordToolFocus = (event?: FocusEvent) => {
@@ -13583,7 +13583,7 @@ class RocketbrainWorkbench {
 		updateContext(); updateFooter(); input.focus();
 	}
 
-	private openSearchEverywhereDialog(options: { tab?: SearchEverywhereTab } = {}): void {
+	private openSearchEverywhereDialog(options: { tab?: SearchEverywhereTab; query?: string } = {}): void {
 		if (this.closeDialog || this.disposed) return;
 		// The window of the originals (rocketbrainSearchEverywhere.ts); it is the open dialog of the title bar until it closes.
 		showSearchEverywhere({
@@ -13601,7 +13601,7 @@ class RocketbrainWorkbench {
 			pages: () => settingsPages,
 			setting: { has: key => this.configuration.keys().default.includes(key), get: key => this.configuration.getValue(key),
 				set: (key, value) => this.configuration.updateValue(key, value) },
-		}, { tab: options.tab === 'git' ? undefined : options.tab });
+		}, { tab: options.tab === 'git' ? undefined : options.tab, query: options.query });
 	}
 
 	// VCS Operations of a Git project: the Git group of IntelliJ IDEA and DataGrip 2026.3, with the number keys 1 to 0 on the first ten

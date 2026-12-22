@@ -107,7 +107,7 @@ class LiveInspector {
     child.on('error', ended); child.on('close', () => ended());
   }
   #line(line) {
-    if (this.block) { if (line !== 'offered') { this.block.lines.push(line); return; } const { number, lines } = this.block; this.block = undefined; this.asked.get(number)?.(readOffers(lines)); this.asked.delete(number); return; }
+    if (this.block) { if (line !== 'offered') { this.block.lines.push(line); return; } const { number, lines } = this.block; this.block = undefined; this.asked.get(number)?.(lines); this.asked.delete(number); return; }
     if (line.startsWith('offers\t')) { this.block = { number: Number(line.slice(7)), lines: [] }; return; }
     if (line === 'ready') { this.onReady(); return; }
     const job = this.job; if (!job) return; job.lines.push(line);
@@ -134,10 +134,13 @@ class LiveInspector {
     return new Promise((resolve, reject) => { this.waiting.push({ file, lombok: lombokOf(modules), text: `${lines.join('\n')}\ngo\n`, lines: [], onPart, resolve, reject }); this.#next(); });
   }
   /** What can be done at a place of a text, also while a file is inspected: [{ title, edits }]. */
-  async offers({ path: file, text, options = {}, modules }, at) {
+  async offers(source, at) { return readOffers(await this.#ask(source, at)); }
+  /** The expressions around a place, the smallest first, and their types: [{ start, end, type }]. */
+  async types(source, at) { return (await this.#ask(source, at, '\ttypes')).map(line => line.split('\t')).filter(part => part[0] === 'type').map(part => ({ start: Number(part[1]), end: Number(part[2]), type: unescaped(part[3]) })); }
+  async #ask({ path: file, text, options = {}, modules }, at, wanted = '') {
     if (this.isDisposed) return []; if (!this.starting) { this.lombok = lombokOf(modules); this.starting = this.#start(); this.starting.catch(() => { this.starting = undefined; }); }
     try { await this.starting; } catch { return []; } if (!this.child) return [];
-    const number = ++this.offer, lines = [`offer\t${number}\t${at}`, ...asked({ checks: [], names: [], options, texts: [] })]; for (const [index, item] of modules.entries()) lines.push(...settings(item), ...index ? [] : [`file\t0\t${plain(file)}\t1`, `unsaved\t0\t${escaped(text)}`]);
+    const number = ++this.offer, lines = [`offer\t${number}\t${at}${wanted}`, ...asked({ checks: [], names: [], options, texts: [] })]; for (const [index, item] of modules.entries()) lines.push(...settings(item), ...index ? [] : [`file\t0\t${plain(file)}\t1`, `unsaved\t0\t${escaped(text)}`]);
     return new Promise(resolve => { this.asked.set(number, resolve); this.child.stdin.write(`${lines.join('\n')}\ngo\n`); });
   }
   dispose() { this.isDisposed = true; clearTimeout(this.timer); for (const job of this.waiting.splice(0)) job.reject(new Superseded()); this.#stop(); }

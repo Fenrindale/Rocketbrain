@@ -54,7 +54,7 @@ function world(t, files, { profile = newProfile(PROJECT_DEFAULT), create, delay 
   const problems = document => found.get(document.uri.toString())?.map(item => `${item.range.start.line + 1} ${item.code}`);
   const place = (document, text, by = 0) => document.positionAt(document.getText().indexOf(text) + by);
   const actions = async (document, text, by = 0, triggerKind = 1) => { const point = place(document, text, by); return part.provider.provideCodeActions(document, new Range(point, point), { triggerKind }); };
-  return { root, at, part, vscode, open, show, fire, ran, said, changed, state, problems, actions, place, act: request => commands.get(ACT)(request), taken: () => ran.filter(([id]) => id === TAKE).map(([, , value]) => value) };
+  return { root, at, part, vscode, commands, open, show, fire, ran, said, changed, state, problems, actions, place, act: request => commands.get(ACT)(request), taken: () => ran.filter(([id]) => id === TAKE).map(([, , value]) => value) };
 }
 const applied = async (view, document, action) => { await view.vscode.workspace.applyEdit(action.edit); return document.getText(); };
 
@@ -167,6 +167,15 @@ test('what else can be done at the caret is looked up only when somebody asks', 
   const now = file.getText(); view.state.chosen = 0; view.ran.length = 0; await view.act(modifier.command.arguments[0]); const [[, asked]] = view.ran; assert.deepEqual([asked.now, asked.plain, asked.rows.map(row => row.label)], [1, true, ['public', 'package-private']]); assert.equal(file.getText(), `public ${now}`); const [, again] = await ask(); view.state.chosen = 1; await view.act(again.command.arguments[0]); assert.equal(file.getText(), `public ${now}`, 'what is there already');
   // An answer for an older text is of no use.
   const late = ask(); file.set(`${CODE}\n`); assert.deepEqual(await late, []); view.state.mode = 'database'; assert.deepEqual(await ask(), []);
+});
+
+test('Type Info asks the inspector for the expressions at the caret of the text as it is', async t => {
+  const places = [], inspector = standIn([{ part: first }]); let answer = [{ start: 4, end: 6, type: 'int' }];
+  const view = world(t, { 'src/A.java': CODE }, { create: value => ({ ...inspector.create(value), types: async (request, at) => { places.push([path.basename(request.path), request.text, at, request.modules[0].sources.length]); return answer; } }) }), file = view.show('src/A.java');
+  const at = new Position(0, 5), editor = { document: file, selection: { isEmpty: true, active: at, start: at, end: at } }; view.vscode.window.activeTextEditor = editor; view.ran.length = 0;
+  await view.commands.get('rocketbrain.java.typeInfo')(); assert.deepEqual(places, [['A.java', CODE, 5, 1]]); assert.deepEqual(view.ran.filter(([id]) => /Hint$/u.test(id)), [['rocketbrain.desktop.typeHint', { text: 'int', line: 1, column: 6 }]]);
+  assert.deepEqual([file.offsetAt(editor.selection.start), file.offsetAt(editor.selection.end)], [6, 4], 'the caret stands at the start');
+  answer = []; view.ran.length = 0; editor.selection = { isEmpty: true, active: at, start: at, end: at }; await view.commands.get('rocketbrain.java.typeInfo')(); assert.deepEqual(view.ran.filter(([id]) => /Hint$/u.test(id)), [['rocketbrain.desktop.editorHint', { lines: ['No expression found'] }]]);
 });
 
 test('an answer for an older text is not shown', async t => {

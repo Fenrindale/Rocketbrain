@@ -2906,7 +2906,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     isAttachedSql: document => isAttachedFile(document) && !fileProfiles.busy(document.uri),
     managedResolveMode,
     isProfileSql: document => isProfileConsole(document) || fileProfiles.busy(document?.uri),
-    captureExplainTarget, connectConsole, chooseStatementToExplain,
+    captureExplainTarget, connectConsole, chooseStatementToExplain, consoleSourceId,
     /** The dialect of a console whose engine is neither MySQL nor MariaDB. */
     liveConsoleDialect: document => document ? liveDialect(document) : undefined,
     changeSqlFileProfile, reserveSqlFileMove, onDidChangeSqlFileProfile: sqlFileProfileEvents.event, attachSqlFile,

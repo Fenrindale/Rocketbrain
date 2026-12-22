@@ -2,14 +2,16 @@
 
 const { evaluationAt, evaluationTree, quickEvaluation } = require('./sql-evaluate');
 const { catalogObjectAt } = require('./sql-catalog-object');
+const { typeHints } = require('./sql-type-hint');
+const { showTypeInfo, typeInfoOffset } = require('../type-info');
 
-const OPEN = 'rocketbrain.sql.evaluateExpression', RUN = 'rocketbrain.sql.evaluateRun', COUNT = 'rocketbrain.sql.evaluateCount', QUICK = 'rocketbrain.sql.quickEvaluateExpression';
+const OPEN = 'rocketbrain.sql.evaluateExpression', RUN = 'rocketbrain.sql.evaluateRun', COUNT = 'rocketbrain.sql.evaluateCount', QUICK = 'rocketbrain.sql.quickEvaluateExpression', TYPE = 'rocketbrain.sql.typeInfo';
 
 // Evaluate Expression… of a console, from Alt+F8 and the menu of the SQL editor, as DataGrip 2026.3 has it
 // (docs/desktop-04780-evaluate-expression.md). The Evaluate window starts with the expression at the caret; its Evaluate runs what the
 // field holds in the session of the console and shows the answer under Result. Quick Evaluate Expression (Ctrl+Alt+F8) runs that
 // expression at once and shows the answer in a popup at the caret (docs/desktop-04800-quick-evaluate.md).
-function registerSqlEvaluate(vscode, { database, sqlAnalysis, dialectOf = () => undefined }) {
+function registerSqlEvaluate(vscode, { database, sqlAnalysis, dialectOf = () => undefined, ddlTables = async () => [] }) {
   let disposed = false, marked;
   const tree = (items, prefix = '') => items.map((item, at) => {
     const key = `${prefix}${prefix ? '/' : ''}${item.name}#${at}`;
@@ -43,6 +45,18 @@ function registerSqlEvaluate(vscode, { database, sqlAnalysis, dialectOf = () => 
     try { return await vscode.commands.executeCommand('rocketbrain.desktop.sqlQuickEvaluate', { uri, expression: found.expression, answer, count: COUNT }); }
     finally { editor.setDecorations(marked, []); }
   }
+  /** Type Info at the caret: the columns come from the catalog of the console or the connection, or from the DDL data sources of a file. */
+  async function typeInfo() {
+    const editor = vscode.window.activeTextEditor, document = editor?.document;
+    if (document?.languageId !== 'sql' || !editor.selection) return undefined;
+    const { version } = document; let catalog;
+    try { catalog = sqlAnalysis.catalogOf?.(document); } catch { catalog = undefined; }
+    const known = [...catalog?.tables ?? [], ...catalog?.views ?? []].map(table => ({ schema: table.schema ?? catalog.database, ...table })), tables = known.length ? known : await ddlTables(document).catch(() => []);
+    if (disposed || document.isClosed || document.version !== version || vscode.window.activeTextEditor !== editor) return undefined;
+    const same = (a, b) => String(a).toLowerCase() === String(b).toLowerCase();
+    const columnsOf = ({ schema, table }) => tables.find(item => same(item.name, table) && (schema === undefined || item.schema === undefined || same(item.schema, schema)))?.columns;
+    return showTypeInfo(vscode, editor, typeHints(document.getText(), typeInfoOffset(editor), { dialect: dialectOf(document), columnsOf }), 'No SQL expression found');
+  }
   const consoleOf = uri => {
     const document = vscode.workspace.textDocuments.find(item => String(item.uri) === uri);
     if (!document || document.isClosed) throw Error('The console of this window was closed.');
@@ -60,6 +74,9 @@ function registerSqlEvaluate(vscode, { database, sqlAnalysis, dialectOf = () => 
     }),
     vscode.commands.registerCommand(QUICK, async () => {
       try { return await quick(); } catch (error) { if (!disposed) return vscode.window.showErrorMessage(error.message); }
+    }),
+    vscode.commands.registerCommand(TYPE, async () => {
+      try { return await typeInfo(); } catch (error) { if (!disposed) return vscode.window.showErrorMessage(error.message); }
     }),
     // The number of all rows, for the link of an answer that was not read to its end.
     vscode.commands.registerCommand(COUNT, async (uri, expression) => {

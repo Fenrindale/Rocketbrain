@@ -1,5 +1,7 @@
 'use strict';
 
+const fs = require('node:fs');
+const path = require('node:path');
 const assert = require('node:assert/strict');
 const test = require('node:test');
 const vm = require('node:vm');
@@ -366,7 +368,8 @@ test('original keys reach Code OSS folding levels, inline suggestions, Git, Emme
     assert.equal(resolves('ctrl+tab', { terminalFocus: true }), 'rocketbrain.desktop.switchEditorOrTool', 'Ctrl+Tab opens the Switcher from the terminal');
     assert.notEqual(resolves('ctrl+e', { terminalFocus: true }), 'rocketbrain.desktop.homeRecentFiles', 'Ctrl+E goes to the shell');
     assert.equal(resolves('shift+alt+r', { ...editorState, editorTextFocus: false }), 'testing.reRunLastRun');
-    assert.equal(resolves('ctrl+shift+p'), 'editor.action.showHover');
+    assert.equal(resolves('ctrl+shift+p'), 'rocketbrain.java.typeInfo');
+    assert.equal(resolves('ctrl+shift+p', { ...editorState, editorLangId: 'kotlin' }), 'editor.action.showHover');
     // DataGrip keeps its own Ctrl+J and Ctrl+Shift+P, and has no Java tests to rerun.
     const sql = { ...editorState, 'rocketbrain.workspaceMode': 'datagrip', editorLangId: 'sql' };
     assert.notEqual(resolves('ctrl+shift+p', sql), 'editor.action.showHover');
@@ -375,6 +378,54 @@ test('original keys reach Code OSS folding levels, inline suggestions, Git, Emme
     assert.equal(resolves('ctrl+alt+shift+u', { ...sql, isWorkspaceTrusted: true }), 'rocketbrain.schema.editorDiagram');
     assert.equal(resolves('ctrl+alt+u', { ...sql, isWorkspaceTrusted: true }), 'rocketbrain.schema.editorDiagramPopup');
   }
+});
+
+test('the keys of the originals that did nothing in an editor, and none that only Code OSS has', () => {
+  // What Code OSS puts on these keys.
+  const native = [['ctrl+l', 'expandLineSelection'], ['ctrl+m', 'editor.action.toggleTabFocusMode'], ['alt+f1', 'editor.action.accessibilityHelp'], ['shift+f10', 'editor.action.showContextMenu'], ['ctrl+[', 'editor.action.outdentLines'], ['ctrl+]', 'editor.action.indentLines'],
+    ...['up', 'down', 'left', 'right'].map(way => ['ctrl+shift+alt+' + way, 'cursorColumnSelect' + way[0].toUpperCase() + way.slice(1)])];
+  const java = { 'rocketbrain.workspaceMode': 'intellij', editorTextFocus: true, editorFocus: true, textInputFocus: true, inputFocus: true, resourceScheme: 'file', editorLangId: 'java', isWorkspaceTrusted: true, workspaceFolderCount: 1, webviewId: '', editorHasDefinitionProvider: true, debuggersAvailable: true };
+  const sql = { ...java, 'rocketbrain.workspaceMode': 'datagrip', editorLangId: 'sql' }, console = { ...sql, 'rocketbrain.dbFiles.managedConsoleActive': true, 'rocketbrain.profileConsole': true };
+  for (const compiled of [false, true]) {
+    const bindings = evaluateProfile(compiled, true, [...incoming, ...native.map(([key, command]) => rule(key, command, null, 'textInputFocus'))]), resolves = (chord, state) => resolveProfileKey(bindings, chord, state);
+    for (const [, command] of native.filter(([key]) => key !== 'shift+f10')) assert.equal(bindings.some(item => item.command === command && item.keybinding.label !== 'contextmenu'), false, command);
+    for (const state of [java, sql, console, { ...java, editorLangId: 'plaintext' }]) {
+      assert.equal(resolves('ctrl+up', state), 'scrollLineUp'); assert.equal(resolves('ctrl+down', state), 'scrollLineDown'); assert.equal(resolves('ctrl+m', state), 'rocketbrain.desktop.scrollToCenter');
+      assert.equal(resolves('ctrl+l', state), 'editor.action.nextMatchFindAction'); assert.equal(resolves('ctrl+shift+l', state), 'editor.action.previousMatchFindAction');
+      assert.equal(resolves('alt+pageup', state), 'rocketbrain.desktop.focusMainToolbar'); assert.equal(resolves('alt+pagedown', state), 'rocketbrain.desktop.focusStatusBar');
+      assert.equal(resolves('alt+shift+g', state), 'cursorEnd'); assert.equal(resolves('alt+shift+g', { ...state, editorHasSelection: true }), 'editor.action.insertCursorAtEndOfEachLineSelected');
+      assert.equal(resolves('alt+5', state), 'workbench.view.extension.rocketbrain-java-debug');
+    }
+    // A caret is cloned while Ctrl is pressed twice, and the suggestions keep their keys.
+    assert.equal(resolves('ctrl+down', { ...java, 'rocketbrain.editor.cloneCaret': true }), 'editor.action.insertCursorBelow'); assert.notEqual(resolves('ctrl+down', { ...java, suggestWidgetVisible: true }), 'scrollLineDown');
+    assert.equal(resolves('ctrl+enter', java), 'rocketbrain.desktop.splitLine'); assert.equal(resolves('ctrl+enter', { ...java, editorReadonly: true }), undefined);
+    for (const language of ['sql', 'rocketbrain-http', 'rocketbrain-sqlite', 'duckdb-sql']) assert.notEqual(resolves('ctrl+enter', { ...sql, editorLangId: language }), 'rocketbrain.desktop.splitLine', language);
+    assert.equal(resolves('f4', java), 'rocketbrain.editor.jumpToSource'); assert.notEqual(resolves('f4', sql), 'rocketbrain.editor.jumpToSource');
+    assert.equal(resolves('ctrl+shift+f8', java), 'rocketbrain.desktop.debug.breakpointHere'); assert.equal(resolves('ctrl+shift+\\', java), 'rocketbrain.desktop.goToEndpoint'); assert.equal(resolves('alt+2', java), 'rocketbrain.desktop.focusBookmarksToolWindow'); assert.equal(resolves('alt+2', sql), undefined);
+    for (const state of [sql, console]) {
+      assert.equal(resolves('ctrl+shift+q', state), 'rocketbrain.db.files.newConsole'); assert.equal(resolves('ctrl+alt+shift+q', state), 'rocketbrain.desktop.newQueryFile');
+      assert.equal(resolves('ctrl+alt+shift+s', state), 'rocketbrain.desktop.dataSourcesDialog'); assert.equal(resolves('ctrl+shift+s', state), 'rocketbrain.db.files.copyItem');
+    }
+    // The key names the editor, so that the console belongs to the data source of the one in front.
+    assert.equal(bindings.find(item => item.command === 'rocketbrain.db.files.newConsole' && item.commandArgs)?.commandArgs, 'editor');
+    assert.equal(resolves('ctrl+shift+f10', console), 'rocketbrain.db.files.pickSourceConsole'); assert.equal(resolves('ctrl+shift+f10', sql), 'rocketbrain.sql.runContextConfiguration');
+  }
+});
+
+test('a key that stands in a row of the main menu is bound', () => {
+  const source = fs.readFileSync(path.join(__dirname, '..', 'desktop', 'workbench', 'rocketbrainTitlebarMenu.ts'), 'utf8');
+  const words = { 'back slash': '\\', slash: '/', 'back quote': '`', minus: '-', equals: '=', period: '.', comma: ',', semicolon: ';', quote: "'", 'open bracket': '[', 'close bracket': ']', 'numpad +': 'numpad_add', 'numpad -': 'numpad_subtract', 'numpad *': 'numpad_multiply' }, order = ['ctrl', 'shift', 'alt'];
+  const chord = text => { const parts = text.toLowerCase().split(/\+(?!$)/u), key = parts.pop(); return [...parts.sort((a, b) => order.indexOf(a) - order.indexOf(b)), key].join('+'); };
+  const written = text => text.split(', ').map(part => { const [, held, key] = /^((?:(?:Ctrl|Alt|Shift)\+)*)(.*)$/u.exec(part); return chord(held + (words[key.toLowerCase()] ?? key)); });
+  // These come with the editor of Code OSS and are kept (sharedNativeCommands), or are written as one of several.
+  const native = new Set(['undo', 'tab', 'outdent', 'editor.action.selectAll', 'editor.action.inlineSuggest.commit', 'editor.action.nextSelectionMatchFindAction', 'editor.action.previousSelectionMatchFindAction']), missing = [];
+  for (const [mode, other, name] of [['intellij', 'datagrip', 'intellijMainMenuSpec'], ['datagrip', 'intellij', 'datagripMainMenuSpec']]) {
+    const line = source.split(/\r?\n/u).find(item => item.startsWith(`export const ${name}`)), spec = JSON.parse(line.slice(line.indexOf('= [') + 2).replace(/;\s*$/u, ''));
+    const keys = new Set(newBindings.filter(([, , when]) => !(when ?? '').split(' || ').every(part => part.includes(`workspaceMode == ${other}`))).map(([key]) => key.split(' ').map(chord).join(' ')));
+    const walk = (rows, at) => { for (const row of rows) { if (typeof row === 'string') continue; const place = [...at, row.t]; if (row.s) walk(row.s, place); if (row.k && row.c && !native.has(row.c)) { const wanted = written(row.k).join(' '); if (!keys.has(wanted) && ![...keys].some(key => key.startsWith(`${wanted} `))) missing.push(`${mode}: ${place.join(' > ')} ${row.k}`); } } };
+    for (const menu of spec) walk(menu.items, [menu.title]);
+  }
+  assert.deepEqual(missing, []);
 });
 
 test('Project Enter, Shift+Enter and Space resolve through the native desktop keymap', () => {
@@ -866,9 +917,8 @@ test('Desktop source and bundled resolvers select the same familiar defaults', (
   assert.match(source.find(row => row[1] === 'rocketbrain.desktop.focusFilesTool')[2], /!inQuickInput && rocketbrain.workspaceMode == datagrip/);
   assert.deepEqual(keys('rocketbrain.agentSessions.view.focus'), []);
   assert.deepEqual(keys('rocketbrain.bookmarks.view.focus'), []);
-  // IntelliJ IDEA 2026.3 gives Alt+2 to Agent Sessions, which Rocketbrain leaves out, and Bookmarks has no shortcut.
-  assert.deepEqual(keys('rocketbrain.desktop.focusBookmarksToolWindow'), []);
-  assert.deepEqual(source.filter(row => row[0] === 'alt+2' && !String(row[1]).startsWith('-')), []);
+  // Alt+2 is Bookmarks in the menu and the keymap of an IntelliJ IDEA without Agent Sessions; DataGrip has no key for it (docs/desktop-04850-editor-keys.md).
+  assert.deepEqual(keys('rocketbrain.desktop.focusBookmarksToolWindow'), ['alt+2']);
   assert.deepEqual(keys('rocketbrain.desktop.focusStructureToolWindow'), ['alt+7'], 'Alt+7 opens Structure split, as the tool window button does');
   assert.deepEqual(keys('outline.focus'), []);
   for (const [command, context] of [

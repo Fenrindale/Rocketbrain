@@ -161,7 +161,7 @@ export function searchSlash(text: string): { name: string; rest: string; complet
 export function searchSlashRows(mode: 'java' | 'database', text: string, fields: ReadonlyMap<string, SettingField>, configurations: boolean): SeRow[] {
 	const { name, rest, complete } = searchSlash(text), commands = searchCommands[mode], lists = searchOptionLists[mode];
 	const usable = (command: string) => Object.hasOwn(lists, command) && command !== 'language' && command !== 'editor.title.kotlin' ||
-		(command === 'run' || command === 'debug') && configurations || mode === 'database' && searchDatabaseKinds[command] !== undefined;
+		(command === 'run' || command === 'debug') && configurations || command === 'url' || mode === 'database' && searchDatabaseKinds[command] !== undefined;
 	const options = (indexes: readonly number[]) => indexes.map(index => searchOptionRows[index]).map((label): SeRow => ({ kind: 'option', label, field: searchOptionField(label, fields) }));
 	if (complete) {
 		const own = lists[commands.find(([command]) => command.toLocaleLowerCase() === name.toLocaleLowerCase())?.[0] ?? ''];
@@ -208,7 +208,7 @@ export function searchFoundParts(item: SeFound): { icon: string; label: string; 
 }
 
 /** Opens the window. The tab is the one a key asked for (Go to Class, Find Action); a tab the product does not have opens All. */
-export function showSearchEverywhere(host: SeHost, options: { tab?: SeTab } = {}): void {
+export function showSearchEverywhere(host: SeHost, options: { tab?: SeTab; query?: string } = {}): void {
 	const document = host.root.ownerDocument, view = document.defaultView!, mode = host.mode(), tabs = searchTabs[mode];
 	const previous = document.activeElement as HTMLElement | null, sessionId = `desktop:${Date.now().toString(36)}:${Math.random().toString(36).slice(2, 10)}`;
 	const box = searchPart(document, 'div', 'rb-se'), head = searchPart(document, 'div', 'rb-se-head'), tabRow = searchPart(document, 'div', 'rb-se-tabs'), tools = searchPart(document, 'div', 'rb-se-tools');
@@ -429,6 +429,8 @@ export function showSearchEverywhere(host: SeHost, options: { tab?: SeTab } = {}
 			const own = configurations?.rows.filter(row => row.kind === 'configuration') ?? [];
 			return searchMatches(own, rest, row => row.label).map(row => ({ kind: 'configuration', label: row.label, id: row.id, session: configurations!.sessionId }));
 		}
+		// The endpoints of the project; without a word all of them.
+		if (complete && name === 'url' && mode === 'java') return (await collect(rest, now, {}, 'endpoints')).map(item => ({ kind: 'found', item }));
 		if (complete && mode === 'database' && searchDatabaseKinds[name] !== undefined) {
 			if (rest.length < 2) return [];
 			const kinds = searchDatabaseKinds[name]!;
@@ -442,7 +444,7 @@ export function showSearchEverywhere(host: SeHost, options: { tab?: SeTab } = {}
 		const query = field.value, term = query.trim();
 		let found: SeRow[] = [];
 		try {
-			if (term.startsWith('/') && (tab === 'all' || tab === 'database' || tab === 'actions')) found = await slashRows(term, now);
+			if (term.startsWith('/') && (tab === 'all' || tab === 'database' || tab === 'actions')) found = await slashRows(query.trimStart(), now);
 			else if (tab === 'actions') found = term ? localRows(term) : [];
 			else if (term || tab === 'all') {
 				const items = (await collect(term, now)).filter(item => tab !== 'all' || ['file', 'symbol', 'text', 'database'].includes(item.type));
@@ -505,7 +507,7 @@ export function showSearchEverywhere(host: SeHost, options: { tab?: SeTab } = {}
 		if (event.key === 'PageDown' || event.key === 'PageUp') { event.preventDefault(); choose(chosen + (event.key === 'PageDown' ? 20 : -20)); return; }
 		if (event.key === 'Enter') { event.preventDefault(); event.stopPropagation(); void activate(event.shiftKey); }
 	});
-	field.value = searchRemembered[mode]; drawHead(); search(true); field.focus(); field.select?.();
+	field.value = options.query ?? searchRemembered[mode]; drawHead(); search(true); field.focus(); if (options.query === undefined) field.select?.();
 }
 
 /** The editor of Preview: the file of a row, its place marked and in the middle. It can be edited, as the preview of the Find window. */

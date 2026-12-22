@@ -124,6 +124,8 @@ function createDdlNames({ store, tree, fileDialect = () => undefined }) {
       }) }));
   }
   return {
+    /** The tables and views a file knows: [{ schema, name, columns }]. */
+    async tables(document) { return (await scopes(document)).flatMap(({ catalogs }) => catalogs.flatMap(catalog => [...catalog.tables, ...catalog.views].map(table => ({ ...table, schema: catalog.database || undefined })))); },
     async complete(document, offset) {
       const text = document.getText(), seen = new Set(), found = [];
       for (const { dialect, catalogs } of await scopes(document)) for (const catalog of catalogs) for (const item of liveCompletions(text, offset, { dialect, catalog })) {
@@ -348,6 +350,8 @@ function registerDdlSources(vscode, { state, options, refresh, ownSource = () =>
         return found.schemas.some(schema => schema.objects.some(object => same(object.name, wanted)));
       });
     },
+    /** The tables and views a SQL file of the DDL data sources knows, with their columns. */
+    tables: async document => document?.uri?.scheme === 'file' && serves(document) ? names.tables(document) : [],
     /** What the chosen row is, for the shortcuts: the data source, something with a definition, or another row of one. */
     placeOf: node => !tree.of(node) ? '' : node.kind === 'ddl-source' ? 'source' : node.ddlAt ? 'object' : 'other',
     wrap: session => withDdlSources(session, { store, pick, isTrusted: () => vscode.workspace.isTrusted, changed,

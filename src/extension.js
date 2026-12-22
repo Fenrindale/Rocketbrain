@@ -16,7 +16,8 @@ async function activate(context) {
   // before the broader navigation workbench can finish registering.
   if (desktop) context.subscriptions.push(vscode.commands.registerCommand(
     'rocketbrain.goToDeclarationOrUsages',
-    require('./declaration-or-usages').createDeclarationOrUsages(vscode)));
+    require('./declaration-or-usages').createDeclarationOrUsages(vscode)), vscode.commands.registerCommand('rocketbrain.editor.jumpToSource',
+    require('./declaration-or-usages').createJumpToSource(vscode)));
   if (desktop) {
     const cache = await require('./java/cache-invalidation').applyPendingCacheInvalidation(context, vscode);
     if (cache.status === 'completed') {
@@ -443,7 +444,7 @@ async function activate(context) {
   if (desktop) context.subscriptions.push(require('./db/sql-refactoring-vscode').registerSqlRefactorings(vscode, { database, sqlAnalysis,
     dialectOf: document => database.liveConsoleDialect(document) ?? (database.describeEditorFile(document.uri) ? 'mysql' : sqlFileDialect(document.uri)) }));
   // Evaluate Expression… of a console (docs/desktop-04780-evaluate-expression.md).
-  if (desktop) context.subscriptions.push(require('./db/sql-evaluate-vscode').registerSqlEvaluate(vscode, { database, sqlAnalysis,
+  if (desktop) context.subscriptions.push(require('./db/sql-evaluate-vscode').registerSqlEvaluate(vscode, { database, sqlAnalysis, ddlTables: async document => dbConnections.ddlSources?.tables(document) ?? [],
     dialectOf: document => database.liveConsoleDialect(document) ?? (database.describeEditorFile(document.uri) ? 'mysql' : sqlFileDialect(document.uri)) }));
   // Find Usages and Show Usages of SQL in the Find window (docs/desktop-04580-sql-find-usages.md).
   if (desktop) context.subscriptions.push(require('./db/sql-usages-vscode').registerSqlUsages(vscode, { context, database, live: () => dbConnections.liveConsoles }));

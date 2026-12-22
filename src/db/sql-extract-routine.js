@@ -520,4 +520,4 @@ function extractRoutineEdits(plan, { name = plan.name, parameters = plan.paramet
     call: { start: callStart, end: callStart + call.length } };
 }
 
-module.exports = { DEFAULT_NAME, ExtractHint, NOT_EXPRESSION, NOT_PRIMITIVE, extractRoutineEdits, prepareExtractRoutine, routineSignature };
+module.exports = { DEFAULT_NAME, ExtractHint, FIRST, FUNCTIONS, MERGED, NONE, NOT_EXPRESSION, NOT_PRIMITIVE, extractRoutineEdits, prepareExtractRoutine, routineSignature };

@@ -8,13 +8,14 @@ const { engineOptions, optionValues } = require('./inspections-vscode');
 const { InspectedFile, fixEdits, stateIn, suppressEdit, suppressPlaces, suppressStatement } = require('./inspection-run');
 const { LiveInspector, Superseded } = require('./java-inspector');
 const { inspections: catalog } = require('./profile');
+const { showTypeInfo, typeInfoOffset } = require('../type-info');
 
 // The inspections of the Java files that are shown (docs/desktop-03340-live-inspections.md): the inspector reads a file again whenever its
 // text rests, and its problems take the place of the warnings of the Java engine, whose errors stay. Alt+Enter gets the fixes from here,
 // and the submenu of an inspection (desktop/workbench/rocketbrainIntentionPopup.ts) asks here what it can do. What else can be done at the
 // caret (docs/desktop-03350-intentions.md) comes from the inspector as well.
 
-const ACT = 'rocketbrain.java.inspections.live', TAKE = 'rocketbrain.desktop.inspections.live', SAFE_DELETE = 'rocketbrain.java.safeDelete', INTRODUCE = 'rocketbrain.java.extractVariable', CLEANUP = 'rocketbrain.java.codeCleanup';
+const TYPE = 'rocketbrain.java.typeInfo', ACT = 'rocketbrain.java.inspections.live', TAKE = 'rocketbrain.desktop.inspections.live', SAFE_DELETE = 'rocketbrain.java.safeDelete', INTRODUCE = 'rocketbrain.java.extractVariable', CLEANUP = 'rocketbrain.java.codeCleanup';
 const NAMING = /\.(?:xml|ya?ml|properties|factories|imports)$/iu, PASSES = 8, MOST_PROBLEMS = 1000, MOST_TEXTS = 2000, MOST_FILE = 1024 * 1024, PATIENCE = 2500;
 const DELETED = new Set(['method', 'constructor', 'field', 'constant', 'class', 'interface', 'enum', 'record', 'annotation']);
 
@@ -157,6 +158,17 @@ function registerLiveInspections(context, vscode, { java, inspections, output, e
     });
   } };
   subscriptions.push(vscode.languages.registerCodeActionsProvider({ language: 'java', scheme: 'file' }, intentions, { providedCodeActionKinds: [vscode.CodeActionKind.RefactorRewrite] }));
+
+  /** Type Info (Ctrl+Shift+P) at the caret. A source of a library is read with the first module. */
+  async function typeInfo() {
+    const editor = vscode.window.activeTextEditor, document = editor?.document; if (document?.languageId !== 'java' || vscode.workspace.isTrusted === false) return undefined;
+    const { version } = document, text = document.getText(); if (text.length > MOST_FILE) return undefined;
+    const modules = document.uri.scheme === 'file' ? await modulesFor(document) : (await projectNow().catch(() => ({ list: [] }))).list.slice(0, 1);
+    const list = await live().types?.({ path: document.uri.fsPath, text, modules: modules.length ? modules : [{ level: 21, sources: [], classpath: [], roots: [] }] }, typeInfoOffset(editor)) ?? [];
+    if (disposed || document.isClosed || document.version !== version || vscode.window.activeTextEditor !== editor) return undefined;
+    return showTypeInfo(vscode, editor, list, 'No expression found');
+  }
+  subscriptions.push(vscode.commands.registerCommand(TYPE, async () => { try { return await typeInfo(); } catch (error) { note(error); void vscode.window.showErrorMessage(error.message); return undefined; } }));
 
   const documentAt = async uri => vscode.workspace.openTextDocument(vscode.Uri.parse(uri));
   /** The places a problem can be kept quiet at, in the order of the original's submenu. */

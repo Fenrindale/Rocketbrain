@@ -157,6 +157,11 @@ export function connectDebug(workbench: DebugWorkbench) {
 
 		const exporting = async (text: string) => { const target = await pick.showSaveDialog({ title: 'Export to Text File', defaultUri: URI.joinPath(await pick.defaultFilePath(), 'threads_report.txt') }); if (target) await files.writeFile(target, VSBuffer.fromString(text)); };
 		const commands: Record<string, (...args: never[]) => unknown> = {
+			// Ctrl+Shift+F8 in an editor: the breakpoint of the line, else the window with all of them.
+			breakpointHere: () => {
+				const editor = editors.activeTextEditorControl as { getModel?(): { uri?: URI } | null; getPosition?(): { lineNumber: number } | null } | undefined, uri = editor?.getModel?.()?.uri, line = editor?.getPosition?.()?.lineNumber;
+				return uri && line && model.getBreakpoints({ uri, lineNumber: line }).length ? workbench.run('editor.debug.action.editBreakpoint') : showDebugBreakpoints(host, points, undefined);
+			},
 			breakpoints: (id?: string) => showDebugBreakpoints(host, points, typeof id === 'string' ? id : undefined), evaluate: (expression?: string) => showDebugEvaluate(host, typeof expression === 'string' ? expression : ''), export: exporting, search: (text: string) => opener.open(`https://www.google.com/search?q=${encodeURIComponent(text.trim().slice(0, 500))}`, { fromUserGesture: true }),
 			exceptionBreakpoint: (name: string) => { if (!store.types.some(type => type.name === name && type.enabled)) points.keep({ ...points.exceptions(), types: [...store.types.filter(type => type.name !== name), { name, enabled: true }] }); showDebugBreakpoints(host, points, `exception:${name}`); },
 			parallel: async (name: string) => { if (!asks('parallel')) return true; const answer = await showDebugParallel(host, name); if (answer && !answer.again) asks('parallel', false); return !!answer; },

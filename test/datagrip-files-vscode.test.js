@@ -706,7 +706,10 @@ test('New Query Console belongs to the data source in focus and asks only when t
     assert.equal(await create(), row.id, 'the source of the editor in front');
     node = { kind: 'table', parent: { kind: 'schema', parent: { kind: 'profile', profileId } } };
     assert.equal(await create(), profileId, 'the source selected in Database Explorer');
+    // The keys and rows of the editor take the source of the editor, whatever is selected in Database Explorer.
+    const fromEditor = path.basename(path.dirname((await h.handlers.get(commands.newConsole)('editor')).fsPath)); assert.equal(fromEditor, row.id);
     node = { kind: 'jdbc-profile', profileId: row.id }; file = undefined;
+    assert.equal(path.basename(path.dirname((await h.handlers.get(commands.newConsole)('editor')).fsPath)), row.id, 'without a source of its own the one in Database Explorer');
     assert.equal(await create(), row.id);
     node = undefined; h.choose('nothing'); h.rows.length = 0;
     assert.equal(await create(), row.id, 'the only source');
@@ -728,6 +731,20 @@ test('the console files of earlier versions move to the folder of their data sou
     assert.equal(await fs.readFile(path.join(after, 'console_1.sql'), 'utf8'), 'SELECT 1;');
     await assert.rejects(fs.stat(path.join(storage, 'provider-query-consoles')), { code: 'ENOENT' });
   } finally { await h.dispose(); await fs.rm(storage, { recursive: true, force: true }); }
+});
+
+test('Save As… of a query console starts in the home directory and copies its text into the project', async () => {
+  let asked;
+  const ui = await host({ onCommand(id, request) {
+    if (id === 'rocketbrain.desktop.copyProjectFileDialog') { asked = request; return { action: 'copy', values: { newName: 'kept.sql', directory: ui.project, openInEditor: false } }; }
+  } });
+  try {
+    const made = await ui.api.newConsole({ profileId }); await fs.writeFile(made.fsPath, 'SELECT 7;');
+    ui.vscode.window.activeTextEditor = { document: { uri: made } };
+    const copied = await ui.handlers.get(commands.copyItem)();
+    assert.equal(asked.directory, os.homedir()); assert.equal(asked.destinations[0].path, os.homedir()); assert.equal(asked.name, path.basename(made.fsPath));
+    assert.equal(copied.fsPath, path.join(ui.project, 'kept.sql')); assert.equal(await fs.readFile(copied.fsPath, 'utf8'), 'SELECT 7;'); assert.deepEqual(ui.calls.errors, []);
+  } finally { await ui.dispose(); }
 });
 
 test('F5 in Files copies the selected Files item even when an editor shows another file', async () => {

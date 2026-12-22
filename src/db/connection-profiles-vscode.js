@@ -662,9 +662,11 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
   // Opened for nothing in particular, the window shows the data source of the chosen row, as DataGrip 2026.3 does.
   // The toolbar hands over what its view knows; only these say what to open.
   if(!['selectedId','engine','startAdd','startDuplicate','importFromClipboard','url','file','section','addDriver','ddl','ddlId','ddlFrom'].some(key=>options?.[key])){
-   const chosen=database.selectedDatabaseExplorerItem?.(),ddlId=ddl?.of(chosen);
+   // From the editor it is the data source of the console.
+   const text=options?.place==='editor'?vscode.window.activeTextEditor?.document:undefined,used=text&&(database.consoleSourceId?.(text)??live.ofFile(text.uri)?.id);
+   const chosen=used?undefined:database.selectedDatabaseExplorerItem?.(),ddlId=ddl?.of(chosen);
    let own=chosen;while(own&&own.kind!=='profile')own=own.parent;
-   const selectedId=ddlId?undefined:own?.profileId??live.ofNode(chosen)?.id??otherSourceOf(chosen)?.profileId;
+   const selectedId=used?used:ddlId?undefined:own?.profileId??live.ofNode(chosen)?.id??otherSourceOf(chosen)?.profileId;
    options=ddlId?{ddlId}:selectedId?{selectedId}:options;
   }
   let clipboardProfile;

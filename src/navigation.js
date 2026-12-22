@@ -349,10 +349,20 @@ function registerNavigation(vscode, context, { databaseSearch, hasLiveDatabase =
     return 'other';
   }
 
+  // The endpoints of the project, for the /url command. Every word has to be in the address or the name of its method.
+  async function endpointItems(term) {
+    const words = term.toLowerCase().split(/\s+/u).filter(Boolean), found = await vscode.commands.executeCommand('rocketbrain.spring.endpointList');
+    return (found ?? []).filter(item => words.every(word => `${item.name} ${item.container}`.toLowerCase().includes(word))).slice(0, MAX_RESULTS).map(item => {
+      const uri = vscode.Uri.parse(item.uri), { start, end } = item.range;
+      return { type: 'symbol', label: item.name, description: ['Symbol', item.container, vscode.workspace.asRelativePath(uri, true)].filter(Boolean).join(' · '), uri,
+        range: new vscode.Range(start.line, start.character, end.line, end.character), symbolKind: vscode.SymbolKind?.Method, external: false };
+    });
+  }
+
   async function collectPopupResults(request) {
     if (disposed) throw Error('Search is unavailable.');
     const { sessionId, query, tab, scope, revision } = request || {};
-    const modes = { all: '', classes: 'class', files: 'files', symbols: '#', actions: '>', text: 'text', git: '%', database: '$' };
+    const modes = { all: '', classes: 'class', files: 'files', symbols: '#', actions: '>', text: 'text', git: '%', database: '$', endpoints: '' };
     if (!Object.hasOwn(modes, tab) || !Number.isSafeInteger(revision) || revision < 0 ||
       typeof query !== 'string' || query.length > 200) throw Error('Invalid search request.');
     const textOptions = textSearchOptions(request?.textOptions);
@@ -390,6 +400,8 @@ function registerNavigation(vscode, context, { databaseSearch, hasLiveDatabase =
       // The commands that start with / are listed by the window itself (rocketbrainSearchEverywhere.ts).
       if ((tab === 'all' || tab === 'actions') && term.startsWith('/')) {
         items = [];
+      } else if (tab === 'endpoints') {
+        items = await endpointItems(term);
       } else if (!term && (tab === 'all' || tab === 'files')) {
         items = (await enqueueHistory(pruneHistory)).map(fileItem);
       } else {

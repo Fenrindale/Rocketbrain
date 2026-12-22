@@ -24,11 +24,9 @@ const sharedNativeCommands = [
   'editor.action.clipboardCopyAction', 'editor.action.clipboardCutAction',
   'editor.action.clipboardPasteAction', 'editor.action.selectAll', 'editor.action.triggerSuggest',
   'editor.action.showContextMenu',
-  'editor.action.accessibilityHelp', 'editor.action.toggleTabFocusMode', 'editor.action.indentLines',
-  'editor.action.outdentLines',
   'deleteLeft', 'deleteRight', 'deleteAllLeft', 'deleteAllRight', 'deleteInsideWord',
   'deleteWordLeft', 'deleteWordRight', 'deleteWordStartLeft', 'deleteWordEndRight',
-  'tab', 'outdent', 'undo', 'expandLineSelection', 'cancelSelection', 'removeSecondaryCursors',
+  'tab', 'outdent', 'undo', 'cancelSelection', 'removeSecondaryCursors',
   'closeFindWidget', 'editor.action.nextMatchFindAction', 'editor.action.previousMatchFindAction',
   'editor.action.nextSelectionMatchFindAction', 'editor.action.previousSelectionMatchFindAction',
   'editor.action.fontZoomIn', 'editor.action.fontZoomOut', 'editor.action.fontZoomReset',
@@ -66,6 +64,9 @@ const nativeKeyExclusions = [
   ['quickInput.pageNext', 'ctrl+alt+pagedown'], ['quickInput.pagePrevious', 'ctrl+alt+pageup'],
   ['quickInput.hide', 'ctrl+alt+escape'], ['quickInput.hide', 'alt+escape'],
   ['quickInput.accept', 'ctrl+shift+alt+enter'], ['list.focusAnyLast', 'alt+end'],
+  // Shift+F10 is Run, and Stretch, Next Change and Move Element have the arrows (docs/desktop-04850-editor-keys.md).
+  ['editor.action.showContextMenu', 'shift+f10'],
+  ...['Up', 'Down', 'Left', 'Right'].map(way => ['cursorColumnSelect' + way, 'ctrl+shift+alt+' + way.toLowerCase()]),
   ['cursorColumnSelectPageUp', 'ctrl+shift+alt+pageup'], ['cursorColumnSelectPageDown', 'ctrl+shift+alt+pagedown'],
   ['workbench.action.terminal.sendSequence', 'alt+space'], ['workbench.action.terminal.sendSequence', 'ctrl+alt+g'],
   ['workbench.action.terminal.toggleFindCaseSensitive', 'alt+c'],
@@ -179,6 +180,12 @@ const newBindings = [
   ['ctrl+shift+q', 'rocketbrain.db.files.newConsole', databaseWorkspace +
     ' && listFocus && (focusedView == rocketbrain.dbFiles || focusedView == rocketbrain.databases) && !inputFocus' +
     ' && !(focusedView == rocketbrain.databases && rocketbrain.connections.sourceSelected)'],
+  // The rows of File > New, Navigate and File in front of an editor.
+  ['ctrl+shift+q', 'rocketbrain.db.files.newConsole', databaseWorkspace + ' && ' + editorInput, 'editor'],
+  ['ctrl+alt+shift+q', 'rocketbrain.desktop.newQueryFile', databaseWorkspace + ' && ' + editorInput],
+  ['ctrl+alt+shift+q', 'rocketbrain.desktop.newQueryFile', databaseTree + ' && focusedView == rocketbrain.databases && rocketbrain.databaseTreeRow =~ /^(?:source|other)$/'],
+  ['ctrl+shift+f10', 'rocketbrain.db.files.pickSourceConsole', databaseWorkspace + ' && !inDebugMode && rocketbrain.dbFiles.managedConsoleActive && ' + editorInput, 'editor'],
+  ['ctrl+alt+shift+s', 'rocketbrain.desktop.dataSourcesDialog', databaseWorkspace + ' && ' + editorInput],
   ['shift+f6', 'rocketbrain.db.files.renameConsole', databaseWorkspace +
     ' && focusedView == rocketbrain.dbFiles && listFocus && rocketbrain.dbFiles.consoleSelected && !inputFocus'],
   ['shift+f6', 'rocketbrain.db.files.renameConsole', databaseWorkspace +
@@ -248,6 +255,10 @@ const newBindings = [
   ['ctrl+d', 'editor.action.duplicateSelection', editable],
   ['ctrl+y', 'editor.action.deleteLines', editable],
   ['shift+enter', 'editor.action.insertLineAfter', editable],
+  // Split Line, where Ctrl+Enter runs nothing.
+  ['ctrl+enter', 'rocketbrain.desktop.splitLine', editable + ' && !codeActionMenuVisible && !(editorLangId =~ /^(?:sql|duckdb-sql|rocketbrain-[a-z]+)$/)'],
+  ...[['ctrl+up', 'scrollLineUp'], ['ctrl+down', 'scrollLineDown']].map(([key, command]) => [key, command, editor + ' && !(' + cloneCaretContext + ')']),
+  ['ctrl+m', 'rocketbrain.desktop.scrollToCenter', editor],
   ['ctrl+alt+enter', 'editor.action.insertLineBefore', editable],
   ['ctrl+shift+j', 'editor.action.joinLines', editable],
   ['ctrl+alt+i', 'rocketbrain.editor.reindentLines', editable],
@@ -284,6 +295,8 @@ const newBindings = [
   ['ctrl+up', 'editor.action.insertCursorAbove', editor + ' && ' + cloneCaretContext],
   ['ctrl+down', 'editor.action.insertCursorBelow', editor + ' && ' + cloneCaretContext],
   ['alt+shift+g', 'editor.action.insertCursorAtEndOfEachLineSelected', editor + ' && editorHasSelection'],
+  // Without a selection the caret goes to the end of its line.
+  ['alt+shift+g', 'cursorEnd', editor + ' && !editorHasSelection'],
   ['alt+shift+j', 'rocketbrain.editor.deselectLastOccurrence', editor + ' && editorHasMultipleSelections'],
   ['alt+shift+.', 'editor.action.fontZoomIn', editor],
   ['alt+shift+,', 'editor.action.fontZoomOut', editor],
@@ -319,15 +332,16 @@ const newBindings = [
   ['ctrl+alt+f12', 'rocketbrain.desktop.showFilePath', editor + ' && resourceScheme == file'],
   // DataGrip's Copy… (F5) and Save As… (Ctrl+Shift+S) open the Copy dialog for the file in the editor or the Files item.
   ['f5', 'rocketbrain.db.files.copyItem', editor + ' && resourceScheme == file && rocketbrain.workspaceMode == datagrip && isWorkspaceTrusted && !rocketbrain.dbFiles.managedConsoleActive'],
-  ['ctrl+shift+s', 'rocketbrain.db.files.copyItem', editor + ' && resourceScheme == file && rocketbrain.workspaceMode == datagrip && isWorkspaceTrusted && !rocketbrain.dbFiles.managedConsoleActive'],
+  ['ctrl+shift+s', 'rocketbrain.db.files.copyItem', editor + ' && resourceScheme == file && rocketbrain.workspaceMode == datagrip && isWorkspaceTrusted'],
   ['f5', 'rocketbrain.db.files.copyItem', '!inQuickOpen && focusedView == rocketbrain.dbFiles && listFocus && !inputFocus && rocketbrain.workspaceMode == datagrip && isWorkspaceTrusted', { source: 'files' }],
   // IntelliJ IDEA's Copy… (F5): Copy Class for a Java class, Copy for any other file, from the editor or the Project tool window.
   ['f5', 'rocketbrain.java.copy', editor + javaModeFile + ' && isWorkspaceTrusted && workspaceFolderCount > 0'],
   ['ctrl+shift+backspace', 'workbench.action.navigateToLastEditLocation', workspace],
   ['ctrl+b', 'editor.action.revealDefinition', editor + ' && !codeActionMenuVisible && editorHasDefinitionProvider && !(isWorkspaceTrusted && (editorLangId == java || editorLangId == sql))'],
   ['ctrl+b', 'rocketbrain.goToDeclarationOrUsages', editor + ' && !codeActionMenuVisible && isWorkspaceTrusted && (editorLangId == java || editorLangId == sql) && (editorHasDefinitionProvider || editorHasReferenceProvider)'],
-  // Type Info shows the hover, which names the expression's type.
-  ['ctrl+shift+p', 'editor.action.showHover', editorJava],
+  // Type Info; that of Kotlin is in its hover.
+  ['ctrl+shift+p', 'editor.action.showHover', editorJava + ' && editorLangId == kotlin'],
+  ['ctrl+shift+p', 'rocketbrain.java.typeInfo', editor + ' && rocketbrain.workspaceMode == intellij && editorLangId == java && isWorkspaceTrusted'],
   ['ctrl+q', 'editor.action.showHover', editor +
     ' && !codeActionMenuVisible && !(rocketbrain.workspaceMode == datagrip && editorLangId == sql && (editorHoverVisible || rocketbrain.hoverOnKey || isWorkspaceTrusted)) && (rocketbrain.workspaceMode != intellij || (editorLangId != java && editorLangId != kotlin) || resourceScheme != file || !isWorkspaceTrusted || workspaceFolderCount == 0)'],
   // A table or a column named in a SQL console of a SQLite file shows its Quick Documentation below the caret; other names keep the hover
@@ -471,7 +485,13 @@ const newBindings = [
   ['alt+4', 'rocketbrain.desktop.focusRunToolWindow', workspace + ' && !inQuickInput && rocketbrain.workspaceMode == intellij'],
   ['alt+4', 'rocketbrain.desktop.focusFilesTool', workspace + ' && !inQuickInput && rocketbrain.workspaceMode == datagrip'],
   ['alt+5', 'workbench.view.extension.rocketbrain-java-debug', workspace + ' && rocketbrain.workspaceMode == intellij'],
-  ['alt+5', 'workbench.view.extension.rocketbrain-java-debug', databaseWorkspace + ' && (rocketbrain.oracleSourceReady || debugType == rocketbrain-oracle-probe)'],
+  ['alt+5', 'workbench.view.extension.rocketbrain-java-debug', databaseWorkspace],
+  ['alt+2', 'rocketbrain.desktop.focusBookmarksToolWindow', workspace + ' && !inQuickInput && rocketbrain.workspaceMode == intellij'],
+  ['alt+pageup', 'rocketbrain.desktop.focusMainToolbar', workspace + ' && !inQuickInput'],
+  ['alt+pagedown', 'rocketbrain.desktop.focusStatusBar', workspace + ' && !inQuickInput'],
+  ['ctrl+shift+\\', 'rocketbrain.desktop.goToEndpoint', javaWorkspace + ' && !inQuickInput'],
+  // Jump to Source goes to the declaration of the name at the caret.
+  ['f4', 'rocketbrain.editor.jumpToSource', editor + ' && rocketbrain.workspaceMode == intellij && isWorkspaceTrusted && editorHasDefinitionProvider && !referenceSearchVisible'],
   ['alt+6', 'workbench.actions.view.problems', workspace],
   ['alt+7', 'rocketbrain.desktop.focusStructureToolWindow', workspace + ' && !inQuickInput'],
   ['ctrl+alt+x f', 'rocketbrain.desktop.markup.findByXPath', workspace + ' && !inQuickInput && rocketbrain.workspaceMode == intellij && workspaceFolderCount != 0'],
@@ -578,9 +598,10 @@ const newBindings = [
   ['ctrl+f8', 'rocketbrain.editor.toggleLineBreakpoint', editorJava + ' && isWorkspaceTrusted'],
   ['ctrl+f8', 'rocketbrain.editor.toggleLineBreakpoint', oracleBreakpointEditor + ' && resourceScheme == file'],
   ['ctrl+f5', 'rocketbrain.desktop.debug.rerun', javaWorkspace + ' && !inQuickInput && focusedView != rocketbrain.java.findResults'],
-  ['ctrl+shift+f8', 'rocketbrain.desktop.debug.breakpoints', workspace + ' && rocketbrain.workspaceMode == intellij'],
+  ['ctrl+shift+f8', 'rocketbrain.desktop.debug.breakpoints', workspace + ' && !editorTextFocus && rocketbrain.workspaceMode == intellij'],
   ['ctrl+shift+f8', 'rocketbrain.desktop.debug.breakpoints', databaseWorkspace + ' && (rocketbrain.oracleSourceReady || debugType == rocketbrain-oracle-probe)'],
-  ['ctrl+shift+f8', 'editor.debug.action.editBreakpoint', editorJava + ' && editorLangId == java && debuggersAvailable'],
+  // The breakpoint of the line, or all of them where the line has none.
+  ['ctrl+shift+f8', 'rocketbrain.desktop.debug.breakpointHere', editor + ' && rocketbrain.workspaceMode == intellij'],
   ['ctrl+shift+f8', 'rocketbrain.oracle.editBreakpoint', oracleBreakpointEditor],
   ['ctrl+alt+shift+f8', 'rocketbrain.java.toggleTemporaryBreakpoint', editorJava + ' && editorLangId == java && !editorReadonly && isWorkspaceTrusted'],
   ['ctrl+alt+shift+f8', 'rocketbrain.oracle.toggleTemporaryBreakpoint', oracleBreakpointEditor],
@@ -658,6 +679,7 @@ const newBindings = [
   ['ctrl+j', 'rocketbrain.liveTemplates.insert', databaseSqlEditor + ' && !editorReadonly'],
   ['ctrl+alt+j', 'rocketbrain.liveTemplates.surround', editable],
   ['alt+f3', 'actions.find', editorFocus],
+  ['ctrl+l', 'editor.action.nextMatchFindAction', editorFocus],
   ['ctrl+shift+l', 'editor.action.previousMatchFindAction', editorFocus],
   ['contextmenu', 'editor.action.showContextMenu', editorFocus],
   ["ctrl+shift+'", 'rocketbrain.desktop.toggleMaximizedPanel', bottomToolFocus + ' && !inQuickInput'],

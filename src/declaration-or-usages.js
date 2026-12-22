@@ -50,4 +50,18 @@ function createDeclarationOrUsages(vscode, isAvailable = () => true) {
   };
 }
 
-module.exports = { createDeclarationOrUsages };
+/** Jump to Source (F4) in an editor: the declaration of the name at the caret; at the declaration itself nothing happens. */
+function createJumpToSource(vscode) {
+  return async function jumpToSource() {
+    const editor = vscode.window.activeTextEditor;
+    if (!editor || !vscode.workspace.isTrusted) return;
+    const { document } = editor, { uri, version } = document, position = editor.selection.active;
+    const provided = await vscode.commands.executeCommand('vscode.executeDefinitionProvider', uri, position);
+    if (vscode.window.activeTextEditor !== editor || document.isClosed || document.version !== version || !samePoint(position, editor.selection.active)) return;
+    const definitions = (provided || []).map(location => location.targetUri ? new vscode.Location(location.targetUri, location.targetSelectionRange || location.targetRange) : location);
+    if (!definitions.length || definitions.some(location => sameDocument(location.uri, uri) && location.range.contains(position))) return;
+    await vscode.commands.executeCommand('editor.action.goToLocations', uri, position, definitions, 'peek');
+  };
+}
+
+module.exports = { createDeclarationOrUsages, createJumpToSource };

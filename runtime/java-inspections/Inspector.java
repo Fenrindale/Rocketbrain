@@ -36,7 +36,7 @@ public final class Inspector {
   private static final class Owners { final Report report; final CompilationUnit unit; final Map<ASTNode, Integer> known = new HashMap<>(); Owners(Report report) { this.report = report; unit = report.unit; } }
 
   private final List<Module> modules = new ArrayList<>(); private final Set<String> on = new HashSet<>(), mentioned = new HashSet<>(); private final List<Path> texts = new ArrayList<>(); private final Map<String, String> options = new HashMap<>(), names = new HashMap<>();
-  private final Map<Integer, List<Report.Problem>> found = new HashMap<>(); private final Map<Integer, Source> sources = new HashMap<>(); private final Usage usage = new Usage(); private PrintWriter out; private int owners, done, total, place; private String answer;
+  private final Map<Integer, List<Report.Problem>> found = new HashMap<>(); private final Map<Integer, Source> sources = new HashMap<>(); private final Usage usage = new Usage(); private PrintWriter out; private int owners, done, total, place; private boolean isType; private String answer;
 
   public static void main(String[] args) throws Exception { if (args[0].equals("live")) live(); else new Inspector().run(Path.of(args[0])); }
   private static String plain(String text) { return text.replace("\\", "\\\\").replace("\t", "\\t").replace("\r", "\\r").replace("\n", "\\n"); }
@@ -59,7 +59,7 @@ public final class Inspector {
         case "sources": now.sources.add(part[1]); break;
         case "classpath": now.classpath.add(part[1]); break;
         case "root": now.roots.add(Path.of(part[1])); break;
-        case "offer": place = Integer.parseInt(part[2]); break;
+        case "offer": place = Integer.parseInt(part[2]); isType = part.length > 3 && part[3].equals("types"); break;
         case "unsaved": sources.get(Integer.parseInt(part[1])).text = spoken(part[2]); break;
         case "file": { Source s = new Source(); s.number = Integer.parseInt(part[1]); s.path = Path.of(part[2]); s.wanted = part[3].equals("1"); s.level = now.level; now.files.add(s); sources.put(s.number, s); break; }
         default: break;
@@ -108,7 +108,8 @@ public final class Inspector {
     StringBuilder answer = new StringBuilder("offers\t").append(asked.stream().filter(item -> item.startsWith("offer\t")).findFirst().orElseThrow().split("\t")[1]).append('\n');
     try {
       Inspector one = new Inspector(); one.read(asked); Module m = one.modules.stream().filter(item -> !item.files.isEmpty()).findFirst().orElseThrow(); Source s = m.files.get(0); CompilationUnit unit = one.unit(m, s); Report report = new Report(unit, read(s), s.level, Set.of());
-      if (java.util.Arrays.stream(unit.getProblems()).noneMatch(p -> p instanceof CategorizedProblem c && c.getCategoryID() == CategorizedProblem.CAT_SYNTAX)) for (Intentions.Offer item : Intentions.at(report, one.place)) {
+      if (one.isType) for (Types.Shown item : Types.at(unit, read(s), one.place)) answer.append("type\t").append(item.start()).append('\t').append(item.end()).append('\t').append(plain(item.type())).append('\n');
+      else if (java.util.Arrays.stream(unit.getProblems()).noneMatch(p -> p instanceof CategorizedProblem c && c.getCategoryID() == CategorizedProblem.CAT_SYNTAX)) for (Intentions.Offer item : Intentions.at(report, one.place)) {
         answer.append("title\t").append(plain(item.title())).append('\n'); edits(item.edits(), answer); if (item.value() != null) answer.append("value\t").append(item.value().getStartPosition()).append('\t').append(Code.end(item.value())).append('\n');
         for (int k = 0; k < item.ways().size(); k++) { answer.append("way\t").append(plain(item.ways().get(k).name())).append('\t').append(k == item.now() ? 1 : 0).append('\n'); edits(item.ways().get(k).edits(), answer); }
         if (item.copied() != null) answer.append("copy\t").append(plain(item.copied())).append('\n');
