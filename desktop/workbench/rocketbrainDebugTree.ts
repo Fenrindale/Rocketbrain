@@ -5,9 +5,11 @@ import type { IExpression } from '../contrib/debug/common/debug.js';
 // BEGIN ROCKETBRAIN DEBUG TREE
 // The rows of the Debug tool window: variables, watches and threads (docs/desktop-02960-debug-window.md).
 
-export type DebugIcon = 'object' | 'bits' | 'parameter' | 'field' | 'static' | 'watch' | 'result' | 'info' | 'error' | 'thread' | 'paused' | 'frame';
+export type DebugIcon = 'object' | 'bits' | 'parameter' | 'field' | 'static' | 'watch' | 'result' | 'info' | 'error' | 'thread' | 'paused' | 'frame' | 'table' | 'column' | 'none';
 export interface DebugNode {
 	key: string; icon: DebugIcon; name: string; detail?: string; note?: string; value?: string; type?: string; changed?: boolean; faded?: boolean; failed?: boolean;
+	// The type of a value of SQL, which its text does not carry: the value is then shown as it is.
+	valueType?: string;
 	expression?: IExpression; owner?: IExpression; watch?: boolean; data?: unknown; children?(): Promise<DebugNode[]>;
 }
 export interface DebugTreeOptions {
@@ -53,7 +55,7 @@ export function createDebugTree(document: Document, options: DebugTreeOptions) {
 			if (item.name) row.append(gitPart(document, 'span', `rb-dbg-name${item.changed ? ' rb-dbg-changed' : ''}${item.faded ? ' rb-dbg-faded' : ''}`, item.name));
 			if (item.detail) row.append(gitPart(document, 'span', 'rb-dbg-detail', ` ${item.detail}`));
 			if (item.value !== undefined) {
-				const value = debugValue(item.value), text = value.text.length > 1000 ? `${value.text.slice(0, 1000)}…` : value.text;
+				const value = item.valueType !== undefined ? { type: item.valueType, text: item.value, kind: 'plain' } : debugValue(item.value), text = value.text.length > 1000 ? `${value.text.slice(0, 1000)}…` : value.text;
 				row.append(gitPart(document, 'span', 'rb-dbg-equals', ' = '));
 				if (item.failed) row.append(gitPart(document, 'span', 'rb-dbg-faded', item.value));
 				else { if (value.type) row.append(gitPart(document, 'span', 'rb-dbg-type', `{${value.type}} `)); if (text) row.append(gitPart(document, 'span', `rb-dbg-value rb-dbg-${value.kind}`, text.replaceAll('\n', '\\n'))); }

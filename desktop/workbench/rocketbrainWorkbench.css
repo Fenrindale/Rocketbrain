@@ -9548,6 +9548,9 @@ body > iframe.rb-print-frame { position: fixed; left: 0; top: 0; width: 1px; hei
 .monaco-workbench.rb-workbench .rb-dbg-icon-result::before { content: '='; font: 600 15px/16px var(--vscode-font-family, sans-serif); }
 .monaco-workbench.rb-workbench .rb-dbg-icon-info::before { content: '\ea74'; color: var(--vscode-charts-blue, #548af7); }
 .monaco-workbench.rb-workbench .rb-dbg-icon-error::before { content: '\ea87'; color: var(--vscode-errorForeground); }
+/* The answer of Evaluate Expression… of a console: the rows of a query and its columns. */
+.monaco-workbench.rb-workbench .rb-dbg-icon-table::before { content: '\ebb7'; color: var(--vscode-charts-blue, #548af7); }
+.monaco-workbench.rb-workbench .rb-dbg-icon-column::before { content: '\eb5f'; color: var(--vscode-charts-blue, #548af7); }
 .monaco-workbench.rb-workbench .rb-dbg-icon:is(.rb-dbg-icon-thread, .rb-dbg-icon-dump)::before { content: '\eb99'; font-size: 14px; }
 .monaco-workbench.rb-workbench .rb-dbg-icon-paused::before { content: '\eab2'; color: #c77d55; }
 .monaco-workbench.rb-workbench .rb-dbg-icon-frame::before { content: '\eb5d'; font-size: 14px; color: var(--vscode-descriptionForeground); }

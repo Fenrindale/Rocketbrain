@@ -1,5 +1,7 @@
 import { gitChoice, gitDialog, gitField, gitInput, gitPart, showGitConfirm } from './rocketbrainGitDialogs.js';
 import type { GitDialogHost } from './rocketbrainGitDialogs.js';
+import { showSqlEvaluate } from './rocketbrainDebugDialogs.js';
+import type { SqlEvaluation } from './rocketbrainDebugDialogs.js';
 
 // BEGIN ROCKETBRAIN DATABASE DIALOGS
 // The small windows behind File > New of the Database mode, laid out as DataGrip 2026.3 shows them (orig-dg/pages-0309): a data
@@ -11,6 +13,7 @@ export interface DatabaseDialogsWorkbench {
 	run(command: string, ...args: unknown[]): Promise<unknown>;
 	command(id: string, run: (request?: unknown) => unknown): void;
 	fail(error: unknown): void;
+	menu?: GitDialogHost['menu'];
 }
 
 // The drivers Rocketbrain can set up from a URL, with how their URLs begin. CockroachDB also answers to a PostgreSQL URL.
@@ -226,7 +229,7 @@ export function showCustomHue(host: GitDialogHost, request: CustomHueRequest): P
 
 export function connectDatabaseDialogs(workbench: DatabaseDialogsWorkbench): void {
 	const { dialogs } = workbench, text = (value: unknown) => typeof value === 'string' ? value : undefined;
-	const host: GitDialogHost = { root: dialogs.root, get closeDialog() { return dialogs.closeDialog; }, set closeDialog(value) { dialogs.closeDialog = value; }, focusBack: dialogs.focusBack, menu: () => undefined,
+	const host: GitDialogHost = { root: dialogs.root, get closeDialog() { return dialogs.closeDialog; }, set closeDialog(value) { dialogs.closeDialog = value; }, focusBack: dialogs.focusBack, menu: (point, label, entries) => workbench.menu?.(point, label, entries),
 		pickFile: file => workbench.run('rocketbrain.desktop.pickPath', { open: file, title: 'Select Database Location' }).then(text), pickFolder: folder => workbench.run('rocketbrain.desktop.pickPath', { folder }).then(text) };
 	const open = (options: Record<string, unknown>) => workbench.run('rocketbrain.desktop.dataSourcesDialog', options);
 	const place = async () => text(await workbench.run('rocketbrain.db.files.placeFolder')) ?? '';
@@ -263,6 +266,19 @@ export function connectDatabaseDialogs(workbench: DatabaseDialogsWorkbench): voi
 			const answer = record(await workbench.run(text(preview)!, next));
 			if (text(answer.error)) throw Error(text(answer.error));
 			return text(answer.text) ?? '';
+		});
+	});
+	// Evaluate Expression… of a console: `evaluate` names the command of the extension that answers an expression for the console `uri`.
+	// The last expressions are kept while Rocketbrain runs, for the list beside the field.
+	let expressions: string[] = [];
+	workbench.command('rocketbrain.desktop.sqlEvaluate', request => {
+		const { expression, evaluate, uri } = record(request);
+		if (dialogs.closeDialog || !text(evaluate) || !text(uri)) return;
+		const history = (value?: string) => { if (value) expressions = [value, ...expressions.filter(item => item !== value)].slice(0, 20); return expressions; };
+		showSqlEvaluate({ ...host, history }, text(expression) ?? '', async value => {
+			const answer = record(await workbench.run(text(evaluate)!, text(uri), value));
+			if (text(answer.error)) throw Error(text(answer.error));
+			return Array.isArray(answer.items) ? answer.items as SqlEvaluation[] : [];
 		});
 	});
 	// Set Color > Custom: `source` is the data source to color, or `target` the row (a data source, a folder of them or a row below a

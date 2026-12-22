@@ -1262,3 +1262,9 @@ test('Shift+F6 at a table, view or column of a SQL editor opens the Rename windo
   assert.deepEqual(rows.map(row => row[1]), ['rocketbrain.refactoring.rename', 'rocketbrain.sql.renameAtCaret']);
   assert.match(rows[1][2], /editorLangId == sql && rocketbrain\.sql\.modifyAtCaret =~ \/\^\(\?:table\|view\|column\)\$\//u);
 });
+
+test('Alt+F8 in a query console opens Evaluate, and the debuggers keep it while a program stops', () => {
+  const rows = evaluateProfile(false).filter(row => row[0] === 'alt+f8');
+  assert.deepEqual(rows.map(row => row[1]), ['rocketbrain.sql.evaluateExpression', 'rocketbrain.java.evaluateExpression', 'rocketbrain.oracle.evaluateScalar']);
+  assert.match(rows[0][2], /editorLangId == sql && \(rocketbrain\.dbFiles\.managedConsoleActive \|\| rocketbrain\.profileConsole && !rocketbrain\.sqlToolbarDataSource\) && debugState != stopped$/u);
+});

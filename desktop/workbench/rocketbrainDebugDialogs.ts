@@ -82,6 +82,29 @@ export function showDebugEvaluate(host: DebugWindowHost & DebugExpressionHost, e
 		return { focus: field.input, read: () => { void evaluate(); return undefined; } };
 	});
 }
+// Evaluate Expression… of a console (docs/desktop-04780-evaluate-expression.md): the same window as DataGrip 2026.3 shows it, whose Evaluate
+// runs what the field holds in the session of the console. `evaluate` answers the rows of Result, or throws what went wrong.
+export interface SqlEvaluation { key: string; icon: DebugNode['icon']; name: string; note?: string; value?: string; valueType?: string; open?: boolean; children?: SqlEvaluation[] }
+export function showSqlEvaluate(host: DebugExpressionHost, expression: string, evaluate: (text: string) => Promise<SqlEvaluation[]>): void {
+	void gitDialog<never>(host, { title: 'Evaluate', width: 500, height: 350, ok: 'Evaluate', cancel: 'Close', help: true }, (body, frame) => {
+		const document = host.root.ownerDocument, result = createDebugTree(document, { label: 'Result' }), empty = gitPart(document, 'div', 'rb-dbgd-empty', 'Nothing to show'), holder = gitPart(document, 'div', 'rb-dbgd-result'); let turn = 0;
+		const node = (item: SqlEvaluation): DebugNode => ({ key: item.key, icon: item.icon, name: item.name, ...item.note !== undefined && { note: item.note }, ...item.value !== undefined && { value: item.value, valueType: item.valueType ?? '' },
+			...item.children && { children: () => Promise.resolve(item.children!.map(node)) } });
+		const run = async () => {
+			const text = field.input.value.trim(), now = ++turn; if (!text) return;
+			host.history(text); field.box.classList.remove('rb-dbgd-wrong');
+			let items: SqlEvaluation[];
+			try { items = await evaluate(text); } catch (error) { items = [{ key: 'error', icon: 'error', name: error instanceof Error ? error.message : String(error) }]; field.box.classList.add('rb-dbgd-wrong'); }
+			if (now !== turn) return;
+			const shown = items.map(node); result.clearState(); result.show(shown);
+			items.forEach((item, at) => { if (item.open) result.toggle(shown[at], true); }); if (shown[0]) result.choose(shown[0].key); holder.replaceChildren(result.node);
+		};
+		const field = debugExpression(host, 'Expression', expression, { enter: () => void run() });
+		frame.dialog.classList.add('rb-dbg-free', 'rb-dbgd-evaluate'); holder.append(empty);
+		body.append(gitPart(document, 'div', 'rb-dbgd-label', 'Expression:'), field.box, gitPart(document, 'div', 'rb-dbgd-label', 'Result:'), holder); field.input.setSelectionRange(0, field.input.value.length);
+		return { focus: field.input, read: () => { void run(); return undefined; } };
+	});
+}
 
 export interface DebugExceptionState { any: boolean; caught: boolean; uncaught: boolean; types: { name: string; enabled: boolean }[]; filter: string }
 export interface DebugPoints {

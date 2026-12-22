@@ -2022,6 +2022,16 @@ class ResultsView {
     this.databaseOutput.note({ id: `note:${crypto.randomUUID()}`, clientId: sqlClientId(uri, sessionId), clientLabel: clientName || outputClientLabel({ uri }, undefined, source), sessionId, source, clientUri: uri }, text, state);
     this.sendDatabaseOutput();
   }
+  /** Writes a statement to the Output of a console that opens no result tab. Answers what writes its outcome. */
+  logClient({ uri, sessionId, source, clientName, outputSchema }, sql) {
+    const id = `evaluate:${crypto.randomUUID()}`;
+    this.databaseOutput.begin({ id, clientId: sqlClientId(uri, sessionId), clientLabel: clientName || outputClientLabel({ uri }, undefined, source), sessionId, source, clientUri: uri, outputSchema, sql });
+    this.sendDatabaseOutput();
+    return (result, error) => {
+      this.databaseOutput.finish(id, result, error && (error.message || String(error)), result?.state ?? error?.state);
+      this.sendDatabaseOutput();
+    };
+  }
   /** The transaction state of the open consoles by output client, for the Tx, Commit and Roll back buttons of Output. */
   clientSessionStates() {
     return Object.fromEntries((this.clientSessions?.() ?? []).map(({ uri, sessionId, clientId, ...state }) => [clientId ?? sqlClientId(uri, sessionId), state]));

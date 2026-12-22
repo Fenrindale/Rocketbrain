@@ -2789,7 +2789,8 @@ class RocketbrainWorkbench {
 			command: (id, run) => this.disposables.add(CommandsRegistry.registerCommand(id, (accessor, request: unknown) => run(request, accessor.get(IClipboardService)))) });
 		this.disposables.add(keepDialogFocus(this.root));
 		connectDatabaseDialogs({ dialogs: Object.assign(this.fileActionsHost(), { focusBack: (previous: HTMLElement | null) => this.focusBack(previous) }), run: (command, ...args) => this.commands.executeCommand(command, ...args),
-			command: (id, run) => this.disposables.add(CommandsRegistry.registerCommand(id, (_, request: unknown) => run(request))), fail: error => this.notifications.error(error instanceof Error ? error : String(error)) });
+			command: (id, run) => this.disposables.add(CommandsRegistry.registerCommand(id, (_, request: unknown) => run(request))), fail: error => this.notifications.error(error instanceof Error ? error : String(error)),
+			menu: (point, label, entries) => showRecordedMenu(this.root, point, label, entries) });
 		const windows: TableEditorWorkbench = { dialogs: Object.assign(this.fileActionsHost(), { focusBack: (previous: HTMLElement | null) => this.focusBack(previous), menu: (point: { x: number; y: number }, label: string, entries: RecordedMenuEntry[]) => { showRecordedMenu(this.root, point, label, entries); } }),
 			run: (command, ...args) => this.commands.executeCommand(command, ...args), command: (id, run) => this.disposables.add(CommandsRegistry.registerCommand(id, (_, request: unknown) => run(request))),
 			store: { read: key => this.layoutStorage?.getItem(key) ?? null, write: (key, value) => { try { this.layoutStorage?.setItem(key, value); } catch { /* Ask again. */ } } } };

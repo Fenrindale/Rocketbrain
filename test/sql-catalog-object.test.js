@@ -42,3 +42,11 @@ test('what the catalog does not have, a column alias, other statements and no ca
   assert.equal(at('delete from crate;', 'crate'), null);
   assert.equal(catalogObjectAt('select id from crate;', 16, undefined), null);
 });
+
+test('a column named with its schema and table is that column, unless the table has an alias or another schema', () => {
+  const catalog = { database: 'main', tables: [{ name: 'crate', columns: [{ name: 'id' }] }] }, at = (sql, offset) => catalogObjectAt(sql, offset, catalog);
+  assert.deepEqual(at('select main.crate.id from main.crate', 18), { kind: 'column', schema: 'main', table: 'crate', column: 'id' });
+  assert.deepEqual(at('select main.crate.id from crate', 18), { kind: 'column', table: 'crate', column: 'id' });
+  assert.equal(at('select main.crate.id from main.crate c', 18), null);
+  assert.equal(at('select other.crate.id from main.crate', 19), null);
+});

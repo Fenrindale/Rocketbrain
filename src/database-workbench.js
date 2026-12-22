@@ -3094,6 +3094,21 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       const key='schema-program-analysis';state.running.add(key);updateStatus();
       try{const input=structuredClone({routines:request.routines,...(request.inputs!==undefined?{inputs:request.inputs}:{}),...(request.sessionVariables!==undefined?{sessionVariables:request.sessionVariables}:{})});const report=await db.analyzeSchemaPrograms(input);if(!databaseGuard(db,epoch)())throw new Error('The database changed during stored-program analysis. Inspect again.');return{...report,connectionEpoch:epoch};}finally{state.running.delete(key);updateStatus();}
     },
+    /** Evaluate Expression… of a console (docs/desktop-04780-evaluate-expression.md): the answer of a statement in the session of the console. */
+    async evaluateInConsole(document, sql) {
+      if (!isProfileConsole(document)) throw Error('Evaluate Expression… needs a console of a data source.');
+      if (desktop && isQueryFile(document) && !await connectConsole(document)) return undefined;
+      await readyLiveConsole(document);
+      const target = captureExplainTarget(document);
+      // Only a query is evaluated, so that what the field holds changes nothing in the database.
+      if (!require('./db/sql-lexis').readsRows(sql, profileSessions.get(target.sessionId)?.dialect ?? consoleDialect(document))) throw Error('Only a query can be evaluated.');
+      return withSession(target.sessionId, async (id, db) => {
+        if (profileSessions.get(id)?.db !== db || !sameExplainTarget(target, captureExplainTarget(document))) throw Error('The console connection changed. Evaluate the expression again.');
+        const finish = results.logClient({ uri: document.uri.toString(), sessionId: id, source: consoleLabel(id), clientName: consoleName(document), outputSchema: db.getSessionState(id)?.database }, sql);
+        try { const answer = await db.query(sql, { sessionId: id, maxRows: 500 }); finish(answer); return answer; }
+        catch (error) { finish(undefined, error); throw error; }
+      });
+    },
     async explainQueryPlan(sql, { cancellation, beforeDispatch, format, sourceDocument, target } = {}) {
       if (target?.kind === 'profile') {
         if (!sourceDocument) throw Error('The dedicated plan source is missing. Select the query again.');

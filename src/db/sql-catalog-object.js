@@ -52,8 +52,12 @@ function catalogObjectAt(sql, offset, catalog) {
   if (tokens[at - 1]?.kind === '.') {
     // t.column or crate.column: the FROM item of that alias or table name, from the innermost query out.
     const qualifier = tokens[at - 2];
-    if (!named(qualifier) || tokens[at - 3]?.kind === '.') return null;
-    const owner = around.find(item => item.aliasIndex >= 0 ? same(tokens[item.aliasIndex].value, qualifier.value) : item.kind === 'table' && same(tokens[item.nameEnd].value, qualifier.value));
+    if (!named(qualifier)) return null;
+    // main.crate.id: a table that has no alias, in that schema.
+    const schema = tokens[at - 3]?.kind === '.' ? tokens[at - 4] : undefined;
+    if (tokens[at - 3]?.kind === '.' && (!named(schema) || tokens[at - 5]?.kind === '.')) return null;
+    const inside = item => !schema || (item.nameEnd - item.nameStart >= 2 ? same(tokens[item.nameEnd - 2].value, schema.value) : inSchema(schema.value));
+    const owner = around.find(item => item.aliasIndex >= 0 ? !schema && same(tokens[item.aliasIndex].value, qualifier.value) : item.kind === 'table' && same(tokens[item.nameEnd].value, qualifier.value) && inside(item));
     return owner ? columnOf(owner) ?? null : null;
   }
   // A bare column: the tables of the innermost query that has one with that column; two of them leave it unclear.

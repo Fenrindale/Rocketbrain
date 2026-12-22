@@ -51,8 +51,12 @@ test('a project SQL file with a data source has Switch Data Source, the run rows
 
 test('a query console has Duplicate and no Run or Git rows; a MySQL or MariaDB one has Explain Plan with Explain Analyse', () => {
   const keys = { ...repo, 'rocketbrain.profileConsole': true, 'rocketbrain.dbFiles.managedConsoleActive': true, 'rocketbrain.sqlToolbarAnalysable': true, 'rocketbrain.sql.statementAtCaret': true };
-  assert.equal(text(keys), top + 'Duplicate; |; ' + rename + 'Explain Plan>; Execute; Execute to File; |; Open In>; |; Local History>; |; '
+  assert.equal(text(keys), top + 'Duplicate; |; ' + rename + 'Evaluate Expression…; Explain Plan>; Execute; Execute to File; |; Open In>; |; Local History>; |; '
     + 'Compare with Clipboard; Diagrams>; Send to Workspace Console');
+  // Evaluate Expression… was there in console_17 [second.sqlite] and not in intent.sql [observe.sqlite], both connected, on 2026-12-22
+  // (docs/desktop-04780-evaluate-expression.md).
+  assert.deepEqual((row => [row.k, row.c])(shown(editorMenu.items, keys).find(row => row !== '-' && row.t === 'Evaluate Expression…')), ['Alt+F8', 'rocketbrain.sql.evaluateExpression']);
+  assert.equal(text({ ...repo, 'rocketbrain.profileConsole': true }).includes('Evaluate Expression…'), true);
   const plan = shown(editorMenu.items, keys).find(row => row !== '-' && row.t === 'Explain Plan');
   assert.deepEqual(plan.s.map(row => [row.t, row.c]), [['Explain Plan', 'rocketbrain.sql.explainVisual'], ['Explain Analyse', 'rocketbrain.sql.measurePlan']]);
   assert.equal(plan.s.length, 2);
