@@ -551,6 +551,8 @@ const javaCoverContainer = 'workbench.view.extension.rocketbrain-java-cover';
 const coverageContainer = 'workbench.view.extension.rocketbrain-coverage';
 const endpointsContainer = 'workbench.view.extension.rocketbrain-endpoints';
 const databaseChangesContainer = 'workbench.view.extension.rocketbrain-database-changes';
+// DataGrip lists SQL Generator among its tool windows once it was opened (orig-dg/pages-0462).
+const sqlGeneratorContainer = 'workbench.view.extension.rocketbrain-db-sql-generator';
 const jsonPathContainer = 'workbench.view.extension.rocketbrain-json-path';
 const messagesContainer = 'workbench.view.extension.rocketbrain-messages';
 const dependencyContainer = 'workbench.view.extension.rocketbrain-dependencies';
@@ -2289,6 +2291,7 @@ class RocketbrainWorkbench {
 			coverageTool,
 			// DataGrip opens Database Changes in the lower area without a button on its bar (orig-dg/pages-0398, dc1, dc4c).
 			this.toolWindow('Database Changes', 'database', databaseChangesContainer, Parts.PANEL_PART, 'container'),
+			this.toolWindow('SQL Generator', 'wand', sqlGeneratorContainer, Parts.PANEL_PART, 'container'),
 		];
 		this.databaseRunTool = this.toolWindow('Run', 'play', javaRunContainer, Parts.PANEL_PART, 'container');
 		this.toolActions = [...this.javaToolActions, ...this.databaseToolActions, ...this.javaSupplementaryActions,
@@ -18744,6 +18747,10 @@ class RocketbrainWorkbench {
 			key => this.context.getContextKeyValue(key))) {
 			this.layoutStorage?.setItem(usedToolWindowsStorageKey, writeUsedToolWindows(this.layoutStorage.getItem(usedToolWindowsStorageKey),
 				this.workspace.getWorkspace().id, this.usedToolWindows));
+		}
+		if (!this.usedToolWindows.has('SQL Generator') && this.views.isViewContainerVisible(sqlGeneratorContainer)) {
+			this.usedToolWindows.add('SQL Generator');
+			this.layoutStorage?.setItem(usedToolWindowsStorageKey, writeUsedToolWindows(this.layoutStorage.getItem(usedToolWindowsStorageKey), this.workspace.getWorkspace().id, this.usedToolWindows));
 		}
 		this.usedToolsContext?.set([...this.usedToolWindows].join());
 		this.updateToolWindowHeaders();

@@ -578,7 +578,8 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
   return [...sources,...await sqliteTree.search(request.term,kinds)].map(found=>({...found,
    preview:`${searchDefinitionScheme}:/${encodeURIComponent(String(found.name).replace(/[\\/]/g,'_'))}.sql?${encodeURIComponent(JSON.stringify(found.target))}`}));
  });
- if(sqliteTree)subscriptions.push(vscode.workspace.registerTextDocumentContentProvider?.(searchDefinitionScheme,{
+ // A host without content providers (the tests) gets none; the list of disposables then has no hole.
+ if(sqliteTree&&vscode.workspace.registerTextDocumentContentProvider)subscriptions.push(vscode.workspace.registerTextDocumentContentProvider(searchDefinitionScheme,{
   async provideTextDocumentContent(uri){
    if(closed||!vscode.workspace.isTrusted)return '';
    let target;try{target=JSON.parse(uri.query);}catch{return '';}

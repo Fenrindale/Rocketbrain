@@ -279,7 +279,8 @@ test('DataGrip Explorer, DB Files and Gradle keys resolve only in their owning c
       ['ctrl+alt+shift+c', 'copyReference', ['mysql.schema', 'sqlite.column'], ['mysql.tables', '']],
       ['ctrl+alt+shift+g', 'copyDdl', ['mysql.schema', 'mysql.triggers', 'sqlite.keys'], ['mysql.column', 'sqlite.columns', '']],
       ['ctrl+alt+shift+b', 'ddlToConsole', ['mysql.trigger', 'sqlite.tables', 'jdbc.table'], ['mysql.columns', 'sqlite.trigger', 'sqlite.triggers', '']],
-      ['ctrl+f5', 'refresh', ['mysql.schema', 'sqlite.columns', 'jdbc.index.fixed'], ['']]
+      ['ctrl+f5', 'refresh', ['mysql.schema', 'sqlite.columns', 'jdbc.index.fixed'], ['']],
+      ['ctrl+alt+g', 'sqlGenerator', ['sqlite.schema', 'sqlite.tables', 'sqlite.views', 'sqlite.table', 'sqlite.view', 'sqlite.table.fixed'], ['sqlite.column', 'sqlite.table.other', 'jdbc.table', 'mysql.table', '']]
     ]) {
       for (const place of on) assert.equal(at(chord, place), command, `${chord} on ${place}`);
       for (const place of off) assert.equal(at(chord, place), undefined, `${chord} on ${place}`);

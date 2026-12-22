@@ -523,6 +523,7 @@ const newBindings = [
   ['alt+f7', 'rocketbrain.db.tree.findUsages', treeRow('\\w+\\.(?:table|view|column)')],
   ['ctrl+alt+f7', 'rocketbrain.db.tree.showUsages', treeRow('\\w+\\.(?:table|view|column)')],
   ['ctrl+alt+g', 'rocketbrain.generateSelectedTableDdl', liveTable],
+  ['ctrl+alt+g', 'rocketbrain.db.tree.sqlGenerator', treeRow('sqlite\\.(?:schema|tables|views|table|view)(?!\\.other)')],
   ['ctrl+alt+shift+s', 'rocketbrain.connections.editSelectedSource', savedSource],
   ['ctrl+shift+f10', 'rocketbrain.connections.selectSourceConsole', savedSource],
   ['ctrl+d', 'rocketbrain.connections.duplicateSelectedSource', savedSource],

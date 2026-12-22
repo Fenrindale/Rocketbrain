@@ -8,6 +8,7 @@ const { createDataTransfer } = require('./data-transfer-vscode');
 const { mysqlView, sqliteView } = require('./view-model');
 const { jdbcTable } = require('./jdbc-ddl');
 const { inOrder, placeOf } = require('./table-ddl');
+const { registerSqlGeneratorWindow } = require('./sql-generator-window-vscode');
 
 const PREVIEW = 'rocketbrain.db.tree.renamePreview';
 // The rows the actions of MySQL and MariaDB know. A key, an index or a folder stands for the nearest of them above it.
@@ -21,10 +22,10 @@ const ACTIONS = {
   diagnosticFiles: ['rocketbrain.db.explorer.generateIntrospectorDiagnostics', 'profile']
 };
 const WORDS = { foreignKey: 'foreign key' };
-const plain = ({ kind, schema, name, table, columns, primary, unique, text }) => ({ kind, schema, name, table, columns, primary, unique, text });
+const plain = ({ kind, schema, name, table, columns, primary, unique, text, names }) => ({ kind, schema, name, table, columns, primary, unique, text, names });
 
 /** The actions of the rows below a data source in Database Explorer, for every engine. `renames` is registerSchemaRename. */
-function createTreeObjects(vscode, { database, dbConnections, objectSources, renames, memory, scripts = () => undefined }) {
+function createTreeObjects(vscode, { database, dbConnections, objectSources, renames, memory, scripts = () => undefined, generator }) {
   const execute = (command, ...values) => vscode.commands.executeCommand(command, ...values);
   const live = () => dbConnections.liveConsoles, children = async row => await database.databaseExplorerChildren(row) ?? [];
   const selected = item => {
@@ -127,13 +128,17 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
   }
 
   /** Statements that make everything a row stands for. `original` keeps the text the server or the file holds. */
+  /** A schema or a folder of its objects as the definitions take it. Some folders, such as virtual tables, name what they hold. */
+  async function folderOf(row, source) {
+    const special = row.prefixFolder || row.objectKind === 'virtual table', names = special ? (await targetsOf(row, children)).map(target => target.name) : undefined;
+    const schema = [...upwards(row)].map(node => node.schemaName ?? (node.kind === 'source-schema' ? node.label : undefined)).find(Boolean) ?? source.names.current;
+    return { kind: treePlace(row).place, schema, names };
+  }
   async function ddlOf(row, { original = false } = {}) {
     const source = sourceOf(row), { family, place } = treePlace(row), options = { original };
     if (['schema', 'tables', 'views', 'routines'].includes(place)) {
       if (family === 'jdbc') return jdbcScript(source, row);
-      const special = row.prefixFolder || row.objectKind === 'virtual table', names = special ? (await targetsOf(row, children)).map(target => target.name) : undefined;
-      const schema = [...upwards(row)].map(node => node.schemaName ?? (node.kind === 'source-schema' ? node.label : undefined)).find(Boolean) ?? source.names.current;
-      return source.script({ kind: place, schema, names }, options);
+      return source.script(await folderOf(row, source), options);
     }
     const targets = await targetsOf(row, children), texts = [];
     for (const target of targets) texts.push(await source.script(target, options));
@@ -363,7 +368,17 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
   const refresh = item => treePlace(item ?? database.selectedDatabaseExplorerItem?.()) ? passed.refresh(item) : execute('rocketbrain.db.explorer.refresh', ...(item ? [item] : []));
   const adds = Object.fromEntries(Object.entries({ newColumn: 'column', newKey: 'key', newForeignKey: 'foreignKey', newIndex: 'index', newCheck: 'check', newTrigger: 'trigger' }).map(([name, add]) => [name, item => editObject(item, { add })]));
   // Find Usages of a table, a view or a column, in every engine (docs/desktop-04580-sql-find-usages.md).
-  const actions = { ...passed, ...adds, findUsages: item => execute('rocketbrain.sql.findUsages', selected(item)), showUsages: item => execute('rocketbrain.sql.showUsages', selected(item)), newTable: item => editObject(item, { create: 'table' }), newView: item => editObject(item, { create: 'view' }), modify: item => editObject(item), modifyNamed, editorPreview: editors.preview, editorApply: editors.apply, transfer: transfer.answer, exportData, copyTable, importFiles, importIntoEditor, runScript, refresh, editData, goToDdl, copyReference, runRoutine, rename, drop, dropPrimaryKey, truncate,
+  // SQL Generator of a SQLite schema, folder of tables or views, table or view opens its tool window (docs/desktop-04640-sql-generator.md).
+  // MySQL and MariaDB keep the older one.
+  async function sqlGenerator(item) {
+    const row = selected(item), { family, place } = treePlace(row);
+    if (family === 'mysql') return passed.sqlGenerator(item);
+    if (family !== 'sqlite' || !['schema', 'tables', 'views', 'table', 'view'].includes(place)) throw Error('SQL Generator works on a schema, a folder of tables or views, a table or a view of a SQLite file.');
+    if (!generator) throw Error('The SQL Generator window is not available.');
+    const source = sourceOf(row), what = ['table', 'view'].includes(place) ? targetOf(row) : await folderOf(row, source);
+    return generator.show({ generate: options => source.script(what, { generator: options }), console: text => newConsole(source, text) });
+  }
+  const actions = { ...passed, ...adds, sqlGenerator, findUsages: item => execute('rocketbrain.sql.findUsages', selected(item)), showUsages: item => execute('rocketbrain.sql.showUsages', selected(item)), newTable: item => editObject(item, { create: 'table' }), newView: item => editObject(item, { create: 'view' }), modify: item => editObject(item), modifyNamed, editorPreview: editors.preview, editorApply: editors.apply, transfer: transfer.answer, exportData, copyTable, importFiles, importIntoEditor, runScript, refresh, editData, goToDdl, copyReference, runRoutine, rename, drop, dropPrimaryKey, truncate,
     selectAll: item => write('selectAll', item), selectFirst: item => write('selectFirst', item), insertRows: item => write('insertRows', item), updateRows: item => write('updateRows', item), deleteRows: item => write('deleteRows', item),
     viewDefinition: item => write('viewDefinition', item),
     copyDdl: async (item, items) => copy(await ddlOfAll(item, items)), copyOriginalDdl: async (item, items) => copy(await ddlOfAll(item, items, { original: true })),
@@ -377,7 +392,8 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
 }
 
 function registerTreeObjects(context, vscode, dependencies) {
-  const actions = createTreeObjects(vscode, dependencies);
+  const generator = dependencies.generator ?? registerSqlGeneratorWindow(context, vscode, { memory: dependencies.memory });
+  const actions = createTreeObjects(vscode, { ...dependencies, generator });
   for (const [name, action] of Object.entries(actions)) {
     context.subscriptions.push(vscode.commands.registerCommand(`rocketbrain.db.tree.${name}`, async (...values) => {
       try { return await action(...values); } catch (error) { void vscode.window.showErrorMessage(error.message); return undefined; }

@@ -48,3 +48,10 @@ test('Show Diagram is on for the schemas, tables and views of every engine', () 
   }
   for (const place of ['sqlite.column', 'sqlite.tables']) assert.deepEqual(menus.get(place).items.find(item => item.t === 'Diagrams').s.map(row => row.c), [undefined, undefined], place);
 });
+
+test('SQL Generator is on where DataGrip had it on for SQLite, and not for the rows of a JDBC driver', () => {
+  const generator = place => menus.get(place).items.find(item => item.t === 'SQL Scripts')?.s?.find(item => item.t === 'SQL Generator…');
+  for (const place of ['sqlite.schema', 'sqlite.tables', 'sqlite.views', 'sqlite.table', 'sqlite.view', 'mysql.table', 'mysql.view']) assert.equal(generator(place).c, 'rocketbrain.db.tree.sqlGenerator', place);
+  for (const place of ['sqlite.column', 'sqlite.index', 'sqlite.trigger', 'mysql.schema']) assert.equal(generator(place)?.c, undefined, place);
+  assert.match(generator('sqlite.table').e, /tree\\\.jdbc/u);
+});

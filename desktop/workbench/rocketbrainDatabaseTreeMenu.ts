@@ -61,7 +61,9 @@ function rowsOf(family: TreeFamily, place: TreePlace, sources: readonly MainMenu
 	const templates = [row('Select all rows from a table', undefined, 'selectAll'), row('Select first N rows from a table', undefined, 'selectFirst'), row('Insert rows into a table', undefined, 'insertRows'),
 		row('Update values in a table', undefined, 'updateRows'), row('Delete rows from a table', undefined, 'deleteRows'), row('New view definition', undefined, 'viewDefinition')];
 	const original = object || ['tables', 'views', 'routines'].includes(place) || /^trigger/u.test(place) || (mysql ? place === 'schema' : /^index/u.test(place));
-	const scripts = sub('SQL Scripts', [row('SQL Generator…', 'Ctrl+Alt+G', data ? only('sqlGenerator') : undefined, own), '-', row('Request and Copy Original DDL', undefined, original ? 'copyOriginalDdl' : undefined, mysql ? undefined : told), row('Generate DDL to Clipboard', 'Ctrl+Alt+Shift+G', /^column/u.test(place) ? undefined : 'copyDdl', views),
+	// DataGrip 2026.3 had SQL Generator on for a SQLite schema, its folders of tables, views and virtual tables, a table and a view (2026-12-22).
+	const generates = mysql ? data : data || ['schema', 'tables', 'views'].includes(place);
+	const scripts = sub('SQL Scripts', [row('SQL Generator…', 'Ctrl+Alt+G', generates ? 'sqlGenerator' : undefined, mysql ? own : `${own} && ${told}`), '-', row('Request and Copy Original DDL', undefined, original ? 'copyOriginalDdl' : undefined, mysql ? undefined : told), row('Generate DDL to Clipboard', 'Ctrl+Alt+Shift+G', /^column/u.test(place) ? undefined : 'copyDdl', views),
 		.../^column/u.test(place) || !mysql && /^trigger/u.test(place) ? [] : [row('Generate DDL to Query Console', 'Ctrl+Alt+Shift+B', 'ddlToConsole', views)],
 		...partFolders.has(place) ? [] : ['-' as const, ...place === 'schema' || folder ? [row('Run SQL Script…', undefined, 'runScript', own)] : place === 'routine' ? templates.map(item => row((item as { t: string }).t)) : templates]]);
 

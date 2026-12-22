@@ -144,8 +144,8 @@ const missing = part => Error(`${part.name ?? 'This part'} is no longer in the t
  * SQLite takes none in front of the table another one refers to or an index is on.
  * `only`: { kind: 'key' | 'foreignKey' | 'check', name, columns, primary, text } asks for the statement that adds this part.
  */
-function tableDefinition({ name, sql, info, keysOf = () => [], prefix = '', only }) {
-  return tableText({ name, rows: columnRows(sql, info), made: tableParts(sql), keysOf, prefix, only });
+function tableDefinition({ name, sql, info, keysOf = () => [], prefix = '', only, refer, place, later }) {
+  return tableText({ name, rows: columnRows(sql, info), made: tableParts(sql), keysOf, prefix, only, refer, place, later });
 }
 /** The columns of a table as `createTable` takes them, from the text that made it and the rows of table_xinfo. */
 function columnRows(sql, info) {
@@ -156,10 +156,14 @@ function columnRows(sql, info) {
       mark: column.notnull === 1 ? ['not null', own.nullConflict].filter(Boolean).join(' ') : undefined, below: [] };
   });
 }
-/** The same for a table that only stands in a window: its `rows` as `createTable` takes them, with their names, and the other parts as `tableParts` gives them. */
-function tableText({ name, rows, made, keysOf = () => [], prefix = '', only }) {
+/**
+ * The same for a table that only stands in a window: its `rows` as `createTable` takes them, with their names, and the other parts as `tableParts` gives them.
+ * SQL Generator asks for more: `refer` stands in front of the table a foreign key refers to, `place` "table" writes every key in the list
+ * below the columns, and `later` takes the keys out of the table for statements after it (place "after").
+ */
+function tableText({ name, rows, made, keysOf = () => [], prefix = '', only, refer = '', place = 'column', later }) {
   const parts = [];
-  const rowOf = key => key.columns.length === 1 ? rows.find(row => row.name.toLowerCase() === (key.columns[0].name ?? key.columns[0]).toLowerCase()) : undefined;
+  const rowOf = key => place === 'column' && key.columns.length === 1 ? rows.find(row => row.name.toLowerCase() === (key.columns[0].name ?? key.columns[0]).toLowerCase()) : undefined;
   const list = [];
   const keep = (kind, item, lines) => { parts.push({ kind, name: item.name, columns: item.columns?.map(one => one.name ?? one), primary: item.primary, text: item.text, lines: constraintOf(item.name, lines, 4) }); return lines; };
   for (const [key, word] of [...(made.primary ? [[{ ...made.primary, primary: true }, 'primary key']] : []), ...made.unique.map(key => [key, 'unique'])]) {
@@ -169,7 +173,7 @@ function tableText({ name, rows, made, keysOf = () => [], prefix = '', only }) {
   const links = made.foreign.map(link => {
     const referenced = link.referenced && !same(link.referenced, keysOf(link.table)) ? ` (${link.referenced.map(quoted).join(', ')})` : '';
     const actions = link.actions.join(' '), plainAction = link.actions.length === 1 && !link.defer ? '    ' : '', row = rowOf(link);
-    const target = `references ${quoted(link.table)}${referenced}`, more = [actions, link.defer].filter(Boolean).map(line => plainAction + line);
+    const target = `references ${refer}${quoted(link.table)}${referenced}`, more = [actions, link.defer].filter(Boolean).map(line => plainAction + line);
     const whole = keep('foreignKey', link, [`foreign key (${link.columns.map(quoted).join(', ')}) ${target}`, ...more]);
     return { row, lines: constraintOf(link.name, row ? [target, ...more] : whole, row ? 8 : 4) };
   }).reverse();
@@ -184,10 +188,11 @@ function tableText({ name, rows, made, keysOf = () => [], prefix = '', only }) {
     if (!found) throw missing(only);
     return addConstraint(title, found.lines);
   }
-  return createTable(title, { rows, list, options: made.options.length ? [made.options.join(', ')] : [] });
+  later?.push(...parts);
+  return createTable(title, { rows, list: later ? [] : list, options: made.options.length ? [made.options.join(', ')] : [] });
 }
 
-function indexDefinition(sql, prefix = '', renamed) {
+function indexDefinition(sql, prefix = '', renamed, refer = '') {
   const list = pieces(sql), on = list.findIndex((item, at) => at > 1 && item.word === 'ON'), open = list.findIndex((item, at) => at > on && item.text === '(');
   if (on < 0 || open < 0) return `${sql};\n\n`;
   const { items, end } = parts(list, open), where = list.findIndex((item, at) => at > end && item.word === 'WHERE');
@@ -197,7 +202,7 @@ function indexDefinition(sql, prefix = '', renamed) {
     if (to > 2 && item[to - 2].word === 'COLLATE') { collate = ` collate ${collation(plain(item[to - 1].text))}`; to -= 2; }
     return { text: (to === 1 ? quoted(plain(item[0].text)) : spaced(sql, item.slice(0, to))) + collate, order };
   });
-  return createIndex(prefix + quoted(renamed ?? plain(list[on - 1].text)), quoted(plain(list[on + 1].text)), { kind: list[1].word === 'UNIQUE' ? 'unique' : '', columns,
+  return createIndex(prefix + quoted(renamed ?? plain(list[on - 1].text)), refer + quoted(plain(list[on + 1].text)), { kind: list[1].word === 'UNIQUE' ? 'unique' : '', columns,
     more: where < 0 ? [] : [`where ${spaced(sql, list.slice(where + 1).filter(item => item.text !== ';'))}`] });
 }
 
@@ -218,14 +223,50 @@ function schemaReader(all, schema) {
     find: (name, types) => all(`SELECT type, name, tbl_name, sql FROM ${where}.sqlite_schema WHERE type IN (${types.map(type => `'${type}'`).join(', ')}) AND name = ? COLLATE NOCASE`, name)[0],
     objects: () => all(`SELECT type, name, sql FROM ${where}.sqlite_schema WHERE type IN ('table', 'view')`),
     columns: object => columnRows(object.sql ?? '', xinfo(object.name)),
-    /** A table with its indexes, or a part of it. */
-    table(object, { prefix = '', only } = {}) {
+    /** A table with its indexes, or a part of it. `refer` and `place` are those of tableText; the keys of place "after" follow the indexes. */
+    table(object, { prefix = '', only, refer = '', place } = {}) {
       if (virtual(object)) return virtualDefinition(object.name, object.sql, prefix);
-      const system = object.name === 'sqlite_master', text = tableDefinition({ name: object.name, sql: object.sql ?? '', info: xinfo(system ? 'sqlite_schema' : object.name), keysOf, prefix, only });
+      const later = place === 'after' && !only ? [] : undefined, system = object.name === 'sqlite_master';
+      const text = tableDefinition({ name: object.name, sql: object.sql ?? '', info: xinfo(system ? 'sqlite_schema' : object.name), keysOf, prefix, only, refer, place, later });
       const indexes = only || system ? [] : all(`SELECT name, sql FROM ${where}.sqlite_schema WHERE type = 'index' AND tbl_name = ? AND sql IS NOT NULL ORDER BY name`, object.name);
-      return text + indexes.map(index => indexDefinition(index.sql, prefix)).join('');
+      return text + indexes.map(index => indexDefinition(index.sql, prefix, undefined, refer)).join('') + (later ?? []).map(part => afterTable(prefix + quoted(object.name), part)).join('');
     }
   };
+}
+
+// SQLite adds no key to a table that exists. A foreign key still gets the statement that would add it, as DataGrip 2026.3 writes one.
+const afterTable = (title, part) => part.kind === 'foreignKey' ? addConstraint(title, part.lines) : `-- SQLite cannot add ${part.lines.map(line => line.trim()).join(' ')} after the table\n\n`;
+
+/**
+ * The text SQL Generator shows for a schema, a folder of its objects, a table or a view (docs/desktop-04640-sql-generator.md). `mode`:
+ * create (the objects and their triggers), asIs (without the triggers), truncate or drop. `qualify` "always" puts the schema in front of
+ * every name the statements make or use; otherwise none stands there. `place` is that of tableText. `ifExists` is for drop.
+ */
+function generated(all, what, schema, { mode = 'create', qualify = 'auto', place = 'column', ifExists = false } = {}) {
+  const read = schemaReader(all, schema), where = `"${String(schema).replaceAll('"', '""')}"`, prefix = qualify === 'always' ? `${quoted(schema)}.` : '', { kind } = what;
+  let objects;
+  if (kind === 'table' || kind === 'view') {
+    const found = /^sqlite_(?:master|schema)$/iu.test(what.name) ? { type: 'table', name: 'sqlite_master' } : read.find(what.name, [kind]);
+    if (!found) throw Error(`${what.name} is no longer in the file. Refresh Database Explorer.`);
+    objects = [found];
+  } else {
+    // Virtual tables have a folder of their own, which names them.
+    const wanted = object => what.names === undefined ? !virtual(object) : what.names.includes(object.name);
+    objects = read.objects().filter(object => !/^sqlite_/iu.test(object.name) && (kind === 'schema' || (kind === 'views') === (object.type === 'view') && wanted(object)));
+  }
+  const tables = inOrder(objects.filter(object => object.type === 'table' && !virtual(object)), object => tableParts(object.sql ?? '').foreign.map(link => link.table));
+  const views = objects.filter(object => object.type === 'view').sort((one, other) => one.name < other.name ? -1 : 1), others = objects.filter(virtual);
+  const name = object => prefix + quoted(object.name);
+  if (mode === 'truncate') return [...tables, ...others].map(object => `delete\nfrom ${name(object)};\n\n`).join('');
+  // A view goes before the tables it reads, and a table before those it refers to.
+  if (mode === 'drop') return [...views, ...[...tables].reverse(), ...others].map(object => `drop ${object.type} ${ifExists ? 'if exists ' : ''}${name(object)};\n\n`).join('');
+  const made = [...tables, ...views, ...others], text = [...tables.map(object => read.table(object, { prefix, refer: prefix, place })), ...views.map(object => own(object.sql)),
+    ...others.map(object => read.table(object, { prefix }))].join('');
+  if (mode !== 'create') return text;
+  // The triggers come last: they may use any of the objects before them.
+  const at = trigger => made.findIndex(object => object.name.toLowerCase() === trigger.tbl_name.toLowerCase());
+  const triggers = all(`SELECT name, tbl_name, sql FROM ${where}.sqlite_schema WHERE type = 'trigger' AND sql IS NOT NULL ORDER BY name`).filter(trigger => at(trigger) >= 0);
+  return text + triggers.sort((one, other) => at(one) - at(other)).map(trigger => own(trigger.sql)).join('');
 }
 
 /** The text of a table, view or trigger for the DDL editor. The name of the object, or of the part `place` names, stands at `at` in it. */
@@ -241,7 +282,8 @@ function sqliteDefinition(all, name, { schema = 'main', kind, place } = {}) {
  * tables, views, table, view, index, trigger, key, foreignKey and check. `original` gives the text the file holds instead, `renamed` the
  * statement that makes a view, index or trigger under another name.
  */
-function sqliteScript(all, what, { schema = 'main', original = false, renamed, bare = false } = {}) {
+function sqliteScript(all, what, { schema = 'main', original = false, renamed, bare = false, generator } = {}) {
+  if (generator) return generated(all, what, schema, generator);
   const read = schemaReader(all, schema), { kind } = what, wanted = name => what.names === undefined || what.names.includes(name);
   if (['schema', 'tables', 'views'].includes(kind)) {
     // Virtual tables have a folder of their own, which names them.

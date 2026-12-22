@@ -99,11 +99,11 @@ async function explorer(t) {
   const editors = {}, opened = [], live = createLiveConsoles({ execute: vscode.commands.executeCommand, database: { openLiveTable: async (...values) => { opened.push(values[0]); return 'opened'; } }, sources: {}, sqliteTree: source, sqliteAdapter: adapter });
   let selected = [];
   const shown = [], scripts = { runOn: async target => { shown.push(target); return 'started'; } };
-  const actions = createTreeObjects(vscode, { scripts: () => scripts, dbConnections: { liveConsoles: live }, objectSources: {}, database: { describeEditorFile: uri => editors[uri], databaseExplorerChildren: row => tree.getChildren(row), selectedDatabaseExplorerItem: () => selected[0], selectedDatabaseExplorerItems: () => selected, revealDatabaseTreeItem: async row => { shown.push(row); } } });
+  const generated = [], actions = createTreeObjects(vscode, { generator: { show: async target => { generated.push(target); return 'shown'; } }, scripts: () => scripts, dbConnections: { liveConsoles: live }, objectSources: {}, database: { describeEditorFile: uri => editors[uri], databaseExplorerChildren: row => tree.getChildren(row), selectedDatabaseExplorerItem: () => selected[0], selectedDatabaseExplorerItems: () => selected, revealDatabaseTreeItem: async row => { shown.push(row); } } });
   t.after(async () => { tree.dispose(); await fs.rm(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); });
   const all = async () => below(tree, (await tree.getChildren())[0]);
   const at = async (place, label) => (await all()).find(row => treePlace(row)?.place === place && (label === undefined || row.label === label));
-  return { editors, tree, vscode, actions, answers, ran, written, errors, opened, shown, sql, all, at, select: rows => { selected = rows; }, console: () => console.replace(/\r/gu, '') };
+  return { editors, tree, vscode, actions, answers, ran, written, errors, opened, shown, generated, sql, all, at, select: rows => { selected = rows; }, console: () => console.replace(/\r/gu, '') };
 }
 const names = sql => sql("select name from sqlite_master where name not like 'sqlite%' order by name").map(row => row.name);
 
@@ -326,4 +326,50 @@ test('a table or column named in a SQL editor opens the Modify window of the con
   await assert.rejects(actions.modifyNamed({ schema: 'shop', table: 'crate' }), /read only/u);
   profile = undefined;
   await assert.rejects(actions.modifyNamed({ schema: 'shop', table: 'crate' }), /Connect the data source/u);
+});
+
+test('SQL Generator puts the text of a SQLite schema, folder, table or view in its window', async t => {
+  const { actions, generated, at, console, ran } = await explorer(t);
+  assert.equal(await actions.sqlGenerator(await at('table', 'item')), 'shown');
+  const [table] = generated;
+  assert.equal(await table.generate({ mode: 'create' }), `create table item
+(
+    id     integer
+        primary key,
+    box_id integer
+        references box,
+    note   text
+);
+
+create index item_note
+    on item (note);
+
+CREATE TRIGGER item_seen after insert on item begin update box set label = 'seen'; end;
+
+`);
+  assert.equal(await table.generate({ mode: 'truncate' }), 'delete\nfrom item;\n\n');
+  assert.equal(await table.generate({ mode: 'drop', qualify: 'always', ifExists: true }), 'drop table if exists main.item;\n\n');
+  await table.console('drop table item;\n\n');
+  assert.equal(console(), 'drop table item;\n\n', 'Open in Console writes the text into a new console and runs nothing');
+  assert.equal(ran.filter(([command]) => command === 'rocketbrain.db.files.newConsole').length, 1);
+
+  await actions.sqlGenerator(await at('views'));
+  assert.equal(await generated.at(-1).generate({}), 'CREATE VIEW labels as select label from box;\n\n');
+  await actions.sqlGenerator(await at('tables'));
+  assert.deepEqual((await generated.at(-1).generate({ mode: 'asIs' })).match(/^create \w+ \w+/gmu), ['create table box', 'create table item', 'create index item_note']);
+  await actions.sqlGenerator(await at('schema'));
+  assert.ok((await generated.at(-1).generate({})).endsWith("CREATE TRIGGER item_seen after insert on item begin update box set label = 'seen'; end;\n\n"));
+  await assert.rejects(actions.sqlGenerator(await at('column', 'note')), /SQL Generator works on a schema/u);
+  assert.equal(generated.length, 4);
+});
+
+test('the virtual tables folder stands for its own tables in Generate DDL and SQL Generator', async t => {
+  const { actions, all, sql, written, generated } = await explorer(t);
+  sql('create virtual table note using fts5(title, body)');
+  const folder = (await all()).find(row => treePlace(row)?.place === 'tables' && row.objectKind === 'virtual table');
+  assert.ok(folder, 'the folder of virtual tables');
+  await actions.copyDdl(folder);
+  assert.equal(written.at(-1), 'create virtual table main.note using fts5\n(\n    title,\n    body\n);\n\n');
+  await actions.sqlGenerator(folder);
+  assert.equal(await generated.at(-1).generate({}), 'create virtual table note using fts5\n(\n    title,\n    body\n);\n\n');
 });

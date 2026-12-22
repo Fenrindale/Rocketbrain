@@ -2179,6 +2179,11 @@
           "id": "rocketbrain-db-notifications",
           "title": "Notifications",
           "icon": "media/rocketbrain.svg"
+        },
+        {
+          "id": "rocketbrain-db-sql-generator",
+          "title": "SQL Generator",
+          "icon": "media/rocketbrain.svg"
         }
       ]
     },
@@ -2239,6 +2244,14 @@
           "id": "rocketbrain.db.notifications",
           "name": "Notifications",
           "type": "webview"
+        }
+      ],
+      "rocketbrain-db-sql-generator": [
+        {
+          "id": "rocketbrain.db.sqlGeneratorView",
+          "name": "SQL Generator",
+          "type": "webview",
+          "when": "rocketbrain.workspaceMode == datagrip"
         }
       ],
       "rocketbrain-git-commit": [
