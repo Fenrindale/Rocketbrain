@@ -68,3 +68,20 @@ DataGrip의 Ctrl+Shift+Q(Query Console)와 Ctrl+Alt+Shift+Q(Query File…)는 �
 - Project와 Database Explorer의 줄에서 듣는 키.
 - Kotlin의 Type Info는 설명 팝업 그대로다.
 
+## 설치본 결과
+
+0.485.0 설치본을 받아 설치하고 눌러 봤다(2026-12-23).
+
+- Java 편집기에서 하나씩 눌렀다. Ctrl+↓를 세 번 누르자 화면만 세 줄 움직이고 커서는 63행에 남았다. Ctrl+M은 63행을 31줄 가운데 11번째 자리에 놓았다. Ctrl+Enter는 줄을 나누고 커서를 남겼다. Shift+Alt+G는 줄 끝으로 갔다.
+- `level` 위에서 F4를 누르자 선언으로 갔고, 다시 누르면 그대로였다. Ctrl+L과 Ctrl+Shift+L은 다음과 이전 결과로 갔다.
+- 중단점이 없는 줄의 Ctrl+Shift+F8은 Breakpoints 창을, 있는 줄에서는 그 중단점을 고치는 칸을 열었다. 이 칸은 아직 Code OSS의 모양이다.
+- Alt+Page Up은 프로젝트 단추, Alt+Page Down은 커서 위치에 초점을 뒀고, 화살표로 옮겨 가고 Escape로 편집기에 돌아왔다.
+- Ctrl+Shift+\는 Search Everywhere를 `/url `로 열었다. 시험용 컨트롤러의 `GET /lamps`와 `POST /lamps/on`이 나왔고, `on`을 치자 하나만 남아 Enter로 그 메서드에 갔다.
+- Alt+2는 Bookmarks를 열었다.
+- Type Info: `w -> w.length() > 4` 안에서 원본과 같은 여섯 줄이 나왔고, 람다를 고르자 그 식이 선택되고 `Predicate<String>`이 나왔다. 선택한 채 다시 누르면 목록 없이 나왔다. `things`는 `List<capture of ?>`, `println`은 `void`, for의 변수 선언에서는 "No expression found"였다.
+- second.sqlite 콘솔의 `select c.id, upper(label) from crate c;`에서 `c`는 `c(id:integer, label:text)`, `c.id`는 integer, `upper(label)`은 text였다.
+- Database Explorer에서 Demo SQLite를 골라 둔 채 second.sqlite 콘솔에서 눌렀다. Ctrl+Shift+Q는 second.sqlite의 새 콘솔을 만들었고, Ctrl+Alt+Shift+S는 second.sqlite가 골라진 창을, Ctrl+Shift+F10은 그 콘솔 목록을, Ctrl+Alt+Shift+Q는 New Query File 창을, Alt+5는 Debug를 열었다.
+- Ctrl+Shift+S는 사용자 홈을 디렉터리로 한 Copy 창을 열었다. 다만 첫 줄의 "Copy file" 뒤에 원본 파일이 아니라 복사될 자리의 경로가 나왔다. 0.486.0에서 고친다.
+- 다시 센 대조표: 어디에도 묶이지 않은 원본 키는 IntelliJ 28개, DataGrip 31개다. 원본 메뉴에서 켜져 있고 키가 적힌 줄 가운데 편집기에서 비는 것은 Kotlin 변환, 원본의 XPath 검색처럼 파일 종류나 선택이 있어야 하는 것만 남았다.
+- 메뉴에서 없어진 줄은 없다. View ▸ Tool Windows의 SQL Generator 줄은 그 창이 열려 있을 때만 나오고 원본에서 기록한 목록에도 없는데 지금까지 함께 셌다. 이번부터 빼서 0.484.0보다 하나 적다.
+- 주 메뉴의 켜진 행은 Java 425개(꺼짐 102), Database 253개(꺼짐 68)다. 두 모드를 합친 켜진 행은 674개로, 원본 메뉴 행 841개의 80.1%다.
