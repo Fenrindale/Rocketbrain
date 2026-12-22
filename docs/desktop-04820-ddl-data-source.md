@@ -40,4 +40,15 @@ DataGrip 2026.3, 2026-12-22, 프로젝트 grid-observe. File ▸ New ▸ DDL Dat
 
 ## 설치본 결과
 
-설치본 확인 전.
+0.482.0 설치본을 받아 설치하고 눌러 봤다(2026-12-22~23).
+
+- File ▸ New ▸ DDL Data Source가 Data Sources and Drivers 창을 열고, 왼쪽 "DDL Data Sources" 아래에 "DDL data source"가 골라져 있었다. 이름, 탭, 도구 단추, 링크, Auto sync, 경고, Dialect의 차례가 원본에서 본 것과 같았다.
+- 링크 "Add directories or DDL files" ▸ Directories로 시험 폴더를 넣고, 이름을 `shop ddl`, 방언을 SQLite로 바꾸고 OK를 눌렀다. 잘못 넣은 폴더는 Remove로 지워졌다.
+- Database Explorer의 `shop ddl` 아래에 `main`, `tables 2`(`crate`, `item`), `views 1`이 나왔다. `crate`의 열은 `id integer`(열쇠 아이콘), `label varchar(40) = 'none'`, `weight decimal(8,2)`이고 키가 하나였다.
+- 표를 두 번 누르거나 Enter를 누르면 `shop.sql`의 그 표 이름으로 갔다.
+- 폴더에 새 파일을 만들거나 파일의 표 이름을 바꾸자 트리가 바로 따라왔다.
+- 앱을 다시 시작한 뒤에도 데이터 소스와 방언, Auto sync 설정이 남아 있었다. 창에서 지우고 OK를 누르자 트리에서 없어졌다.
+- 문제: 데이터 소스를 고르고 Refresh를 누르면 다시 읽지 않고 "Select a data source, schema, table, view, or column in Database Explorer."라는 오류가 나온다. Auto sync가 꺼져 있으면 앱을 다시 시작하거나 창에서 고쳐야 새 내용이 나온다.
+- 다른 점: 창의 탭 줄이 너무 높다. 데이터 소스를 고르고 도구 모음의 Data Sources…를 누르면 다른 데이터 소스가 골라진 채 열린다. 데이터 소스와 표에 오른쪽 클릭 메뉴가 없다.
+- 위의 문제와 다른 점은 0.483.0에서 고친다.
+- 주 메뉴의 켜진 행은 Java 425개(꺼짐 102), Database 254개(꺼짐 68)다. 두 모드를 합친 켜진 행은 675개로, 원본 메뉴 행 841개의 80.3%다.
