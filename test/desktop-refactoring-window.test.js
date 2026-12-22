@@ -361,3 +361,31 @@ test('Create Test: a notice with a button, a table whose rows change, and a fiel
   await see(() => { state = {}; }); await page.click('text=setUp/@Before'); await r.settle(); assert.equal((await shape()).notice, '');
   await page.click('.rb-rf .rb-dialog-button:has-text("OK")'); const { values } = await r.done(); assert.deepEqual(values.members.on, ['b']); assert.equal(values.library, 'JUnit3'); assert.equal(values.setUp, true); assert.equal(values.missing, undefined);
 });
+
+test('Extract Routine: a box in each parameter row, the chosen row with its name and type, and the signature in SQL words', options, async t => {
+  const r = await open(t, text), { page } = r;
+  const rows = [{ from: 0, name: 'n', type: 'int', on: true }, { from: 1, name: 's', type: 'varchar', on: true }];
+  const request = { title: 'Extract Routine', width: 540, ok: 'OK', help: false, focus: 'name', check: 'rocketbrain.sql.extractRoutine.check', token: '1',
+    items: [{ kind: 'field', id: 'name', label: 'Name:', value: 'my_function' }, { kind: 'line', text: 'Parameters' }, { kind: 'picks', id: 'parameters', rows, height: 142 },
+      { kind: 'line', text: 'Signature Preview' }, { kind: 'code', id: 'code', height: 176, sql: true }] };
+  await r.window(request, { code: 'create function my_function(n int, s varchar) returns int', block: false });
+  assert.equal(await page.getByRole('button', { name: 'Help' }).count(), 0);
+  assert.equal(await page.getByLabel('Name:').evaluate(input => input === document.activeElement), true);
+  // Rows show their box only until one is chosen; Up and Down stay off until then.
+  assert.equal(await page.locator('.rb-rf-pick input[type="text"]').count(), 0);
+  assert.deepEqual(await page.locator('.rb-rf-picks .rb-rf-tools button').evaluateAll(list => list.map(button => button.disabled)), [true, true]);
+  assert.deepEqual(await page.locator('.rb-rf-code .rb-sql-preview-keyword').allTextContents(), ['create', 'function', 'int', 'varchar', 'returns', 'int']);
+  await page.locator('.rb-rf-pick').nth(1).click({ position: { x: 200, y: 8 } });
+  assert.equal(await page.locator('.rb-rf-open input[data-part="name"]').evaluate(input => input === document.activeElement && input.value), 's');
+  assert.equal(await page.getByLabel('Type:').evaluate(input => input.readOnly && input.value), 'varchar');
+  assert.deepEqual(await page.locator('.rb-rf-picks .rb-rf-tools button').evaluateAll(list => list.map(button => button.disabled)), [false, true]);
+  await page.keyboard.press('Alt+ArrowUp'); await page.keyboard.type('2'); await page.locator('.rb-rf-pick').nth(1).getByRole('checkbox').uncheck(); await r.settle(); await r.shot('extract-routine');
+  assert.deepEqual(await page.evaluate(() => ran.at(-1).slice(1)), ['1', { name: 'my_function', parameters: [{ from: 1, name: 's2', on: true }, { from: 0, name: 'n', on: false }] }]);
+  await page.getByRole('button', { name: 'OK' }).click();
+  assert.deepEqual((await r.done()).values.parameters, [{ from: 1, name: 's2', on: true }, { from: 0, name: 'n', on: false }]);
+  // Without columns the list says so, and OK stays off while the check says the name is missing.
+  await r.window({ ...request, items: request.items.map(item => item.kind === 'picks' ? { ...item, rows: [] } : item) }, { code: 'create function ``() returns int', block: true });
+  assert.equal(await page.locator('.rb-rf-picks').getByText('Nothing to show').count(), 1);
+  assert.equal(await page.getByRole('button', { name: 'OK' }).isDisabled(), true);
+  await page.keyboard.press('Escape'); assert.equal(await r.done() ?? null, null);
+});

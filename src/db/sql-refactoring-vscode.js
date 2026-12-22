@@ -6,14 +6,18 @@ const { prepareRoutineRefactor, prepareRoutineSignature, describeRoutineSignatur
 const { registerWorkspaceRoutineSignature } = require('./sql-routine-workspace-vscode');
 const { prepareSubqueryAsCte } = require('./sql-subquery-cte');
 const { prepareInline } = require('./sql-inline');
+const { ExtractHint, extractRoutineEdits, prepareExtractRoutine, routineSignature } = require('./sql-extract-routine');
+const { SQL_DIALECTS } = require('./sql-dialect-mappings');
 
 const { caretOnStatement } = require('./query-execution-settings');
 const SUBQUERY_AT_CARET = 'rocketbrain.sql.subqueryAtCaret';
 // Execute to File is in the Run menu and in the SQL editor menu only with the caret on a statement (docs/desktop-04520-run-menu-by-sql-editor.md).
 const STATEMENT_AT_CARET = 'rocketbrain.sql.statementAtCaret';
 const INLINE_AT_CARET = 'rocketbrain.sql.inlineAtCaret';
+// The Extract Routine window asks this while the name and the parameters change.
+const EXTRACT_ROUTINE_CHECK = 'rocketbrain.sql.extractRoutine.check';
 
-function registerSqlRefactorings(vscode, { database, sqlAnalysis }) {
+function registerSqlRefactorings(vscode, { database, sqlAnalysis, dialectOf = () => undefined }) {
   const workspaceSignature = registerWorkspaceRoutineSignature(vscode, database, sqlAnalysis);
   let disposed = false;
   // "with" and "as" of a new CTE follow the keyword case of the SQL formatter; DataGrip wrote them in lower case.
@@ -219,7 +223,8 @@ function registerSqlRefactorings(vscode, { database, sqlAnalysis }) {
         groups[1].push({ label, key, description: plan.name, run: () => introduce(source, plan) });
       } catch { /* Refactor This presents only actions supported at this selection. */ }
     }
-    groups[1].push({ label: 'Extract Routine...', key: 'Ctrl+Alt+M', off: true });
+    // Its window and balloons are the desktop's own.
+    groups[1].push({ label: 'Extract Routine...', key: 'Ctrl+Alt+M', ...isRocketbrainDesktop(vscode) ? { run: () => extractRoutine() } : { off: true } });
     try {
       const cte = subqueryAt(source.document, source.selection);
       if (cte) groups[2].push({ label: 'Subquery as CTE', run: () => extractCte(source, cte) });
@@ -248,6 +253,76 @@ function registerSqlRefactorings(vscode, { database, sqlAnalysis }) {
     if (!selected || selected.off) return;
     source.assertEditor();
     return selected.run();
+  }
+
+  // ----- Extract Routine (Ctrl+Alt+M) as DataGrip 2026.3 does it in MySQL and MariaDB files (docs/desktop-04670-extract-routine.md)
+  const routineChecks = new Map();
+  let routineAsked = 0;
+  const same = (a, b) => String(a).toLowerCase() === String(b).toLowerCase();
+  /** The dialect of the file in lower case: its data source's, its own from SQL Dialects, or Generic SQL as in DataGrip. */
+  const routineDialect = document => document.languageId === 'rocketbrain-sqlite' ? 'sqlite' : String(dialectOf(document) || 'GenericSQL').toLowerCase();
+  const dialectLabel = id => SQL_DIALECTS.find(item => same(item.id, id) || same(item.name, id))?.name ?? id.charAt(0).toUpperCase() + id.slice(1);
+  // DataGrip says why it can't in a red balloon over the selection.
+  const balloon = message => vscode.commands.executeCommand('rocketbrain.desktop.refactoring.hint', { message })
+    .then(shown => { if (!shown) void vscode.window.showErrorMessage(message); });
+  /** The type of a column of the tables that the data source of the file knows, as its catalog writes it. */
+  function catalogColumns(document) {
+    let catalog;
+    try { catalog = sqlAnalysis.consoleCatalog?.(document); } catch { catalog = undefined; }
+    if (!catalog) return undefined;
+    const tables = [...catalog.tables ?? [], ...catalog.views ?? []];
+    return ({ schema, table, column }) => {
+      if (schema !== undefined && catalog.database !== undefined && !same(schema, catalog.database)) return undefined;
+      const found = tables.find(item => same(item.name, table))?.columns?.find(item => same(item.name, column));
+      return typeof found?.type === 'string' ? found.type.toLowerCase() : undefined;
+    };
+  }
+  async function extractRoutine() {
+    const editor = vscode.window.activeTextEditor, document = editor?.document;
+    if (disposed || !document || !vscode.workspace.isTrusted || !['sql', 'rocketbrain-sqlite'].includes(document.languageId)) throw Error('Open editable SQL source in a trusted workspace.');
+    const dialect = routineDialect(document);
+    if (dialect !== 'mysql' && dialect !== 'mariadb') return balloon(`Extract Function is not supported for ${dialectLabel(dialect)}`);
+    const source = frame(), text = document.getText();
+    let found, plan;
+    try {
+      found = prepareExtractRoutine(text, source.range, { dialect, columnType: catalogColumns(document) });
+      plan = found.plan;
+      if (!plan) {
+        // With the caret alone DataGrip lists the expressions around it, the smallest first, and marks the chosen one in the editor.
+        const index = await vscode.commands.executeCommand('rocketbrain.desktop.chooseUnwrap', { name: 'Expressions',
+          choices: found.choices.map(item => ({ label: item.label, keep: [[item.start, item.end]] })) });
+        if (!Number.isInteger(index) || !found.choices[index]) return undefined;
+        plan = found.choices[index].plan();
+      }
+    } catch (error) { if (error instanceof ExtractHint) return balloon(error.message); throw error; }
+    source.assertSource();
+    const chosen = values => (Array.isArray(values?.parameters) ? values.parameters : plan.parameters.map((item, from) => ({ from, name: item.name })))
+      .filter(row => plan.parameters[row?.from]).map(row => ({ ...plan.parameters[row.from], name: typeof row.name === 'string' ? row.name.trim() : plan.parameters[row.from].name }));
+    const nameOf = values => typeof values?.name === 'string' ? values.name.trim() : plan.name;
+    const token = String(++routineAsked);
+    // An empty name leaves OK off without a word, as in DataGrip; a name that MySQL can't read bare is written in backquotes.
+    routineChecks.set(token, values => {
+      const name = nameOf(values), parameters = chosen(values);
+      return { code: routineSignature(plan, { name, parameters, dialect }), block: !name || parameters.some(item => !item.name) };
+    });
+    let answer;
+    try {
+      answer = await vscode.commands.executeCommand('rocketbrain.desktop.refactoring.window', { title: 'Extract Routine', width: 540, ok: 'OK', help: false,
+        focus: 'name', check: EXTRACT_ROUTINE_CHECK, token, items: [{ kind: 'field', id: 'name', label: 'Name:', value: plan.name }, { kind: 'line', text: 'Parameters' },
+          { kind: 'picks', id: 'parameters', rows: plan.parameters.map((item, from) => ({ from, name: item.name, type: item.type, on: true })), height: 142 },
+          { kind: 'line', text: 'Signature Preview' }, { kind: 'code', id: 'code', height: 176, sql: true }] });
+    } finally { routineChecks.delete(token); }
+    if (answer?.action !== 'refactor') return undefined;
+    const name = nameOf(answer.values), parameters = chosen(answer.values);
+    if (!name || parameters.some(item => !item.name)) return undefined;
+    source.assertSource();
+    const eol = document.eol === vscode.EndOfLine?.CRLF ? '\r\n' : '\n', { edits, call } = extractRoutineEdits(plan, { name, parameters, dialect, eol });
+    const done = await editor.edit(builder => { for (const edit of edits) builder.replace(new vscode.Range(document.positionAt(edit.start), document.positionAt(edit.end)), edit.text); });
+    if (!done) throw Error('The SQL editor did not take the change.');
+    // The call is chosen afterwards with the caret at its start.
+    editor.selection = new vscode.Selection(document.positionAt(call.end), document.positionAt(call.start));
+    editor.revealRange(editor.selection);
+    return undefined;
   }
 
   const introduceCurrent = mode => {
@@ -334,7 +409,9 @@ function registerSqlRefactorings(vscode, { database, sqlAnalysis }) {
       return changeSignature(source, plan);
     }],
     ['rocketbrain.sql.introduceRoutineVariable', () => introduceCurrent('variable')],
-    ['rocketbrain.sql.introduceRoutineParameter', () => introduceCurrent('parameter')]
+    ['rocketbrain.sql.introduceRoutineParameter', () => introduceCurrent('parameter')],
+    ['rocketbrain.sql.extractRoutine', () => extractRoutine()],
+    [EXTRACT_ROUTINE_CHECK, (token, values) => routineChecks.get(token)?.(values)]
   ].map(([command, action]) => vscode.commands.registerCommand(command, async (...args) => {
     try { return await action(...args); }
     catch (error) { if (!disposed) return vscode.window.showErrorMessage(error.message); }

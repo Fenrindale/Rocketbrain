@@ -244,7 +244,10 @@ export type RefactorItem =
 	| { kind: 'parameters'; id: string; rows: RefactorParameter[] }
 	| { kind: 'types'; id: string; label: string; rows: string[] }
 	| { kind: 'slots'; id: string; rows: { from: number; type: string; types?: string[]; name: string; on: boolean; fixed?: boolean }[]; height: number }
-	| { kind: 'code'; id: string; height: number }
+	// sql: the words of SQL in their own color, else those of Java.
+	| { kind: 'code'; id: string; height: number; sql?: boolean }
+	// Parameters of a routine as DataGrip lists them: a box in each row, and in the chosen row its name to change and its type to read.
+	| { kind: 'picks'; id: string; rows: { from: number; name: string; type: string; on: boolean }[]; height: number }
 	| { kind: 'group'; title: string; items: RefactorItem[]; width?: number }
 	// fill: as high as the window leaves room for, at least the height.
 	| { kind: 'members'; id: string; rows: RefactorMember[]; second?: string; height: number; fill?: boolean }
@@ -265,9 +268,12 @@ export interface RefactorWindowState { code?: string; error?: string; block?: bo
 export interface RefactorWindowHost { readonly root: HTMLElement; closeDialog: (() => void) | undefined; focusBack?(previous: HTMLElement | null): void; run(command: string, ...args: unknown[]): Promise<unknown> }
 
 export const javaWords: ReadonlySet<string> = new Set('abstract boolean byte char class default double enum extends final float implements import int interface long native new null package private protected public record return sealed short static strictfp super synchronized this throw throws transient var void volatile while true false'.split(' '));
-/** The words of Java in their own color. */
-export function refactorCode(document: Document, text: string): (HTMLElement | Text)[] {
-	return text.split(/([\p{L}_$][\p{L}\p{N}_$]*)/u).filter(Boolean).map(part => javaWords.has(part) ? gitPart(document, 'span', 'rb-sql-preview-keyword', part) : document.createTextNode(part));
+// The words of a routine's signature and the types MySQL gives values, in either case.
+export const sqlWords: ReadonlySet<string> = new Set('create function procedure returns return begin end int integer tinyint smallint mediumint bigint decimal numeric float double real bit char varchar binary varbinary text blob json date time datetime timestamp year'.split(' '));
+/** The words of Java, or of SQL, in their own color. */
+export function refactorCode(document: Document, text: string, words: ReadonlySet<string> = javaWords): (HTMLElement | Text)[] {
+	const isWord = (part: string) => words === sqlWords ? words.has(part.toLowerCase()) : words.has(part);
+	return text.split(/([\p{L}_$][\p{L}\p{N}_$]*)/u).filter(Boolean).map(part => isWord(part) ? gitPart(document, 'span', 'rb-sql-preview-keyword', part) : document.createTextNode(part));
 }
 export function validRefactorWindow(request: RefactorWindowRequest | undefined): request is RefactorWindowRequest {
 	return !!request && typeof request.title === 'string' && Number.isFinite(request.width) && Array.isArray(request.items) && request.items.length > 0 && request.items.length < 60;
@@ -278,12 +284,12 @@ export function showRefactorWindow(outer: RefactorWindowHost, request: RefactorW
 	const host: GitDialogHost = { root: outer.root, get closeDialog() { return outer.closeDialog; }, set closeDialog(value) { outer.closeDialog = value; }, focusBack: outer.focusBack, menu: () => undefined, pickFile: () => Promise.resolve(undefined), pickFolder: () => Promise.resolve(undefined) };
 	const document = outer.root.ownerDocument, view = document.defaultView!;
 	return gitDialog<RefactorWindowAnswer>(host, { title: request.title, width: request.width, height: request.height, ok: request.ok ?? 'Refactor', help: request.help !== false }, (body, frame) => {
-		const read = new Map<string, () => unknown>(), off = new Map<string, (value: boolean) => void>(), focus = new Map<string, HTMLElement>(), codes: HTMLElement[] = [], signs = new Map<string, HTMLElement>(), refill = new Map<string, (rows: RefactorMember[]) => void>(), write = new Map<string, (value: string) => void>(), notices = new Map<string, (notice: { text: string; isBusy?: boolean; hasButton?: boolean } | undefined) => void>();
+		const read = new Map<string, () => unknown>(), off = new Map<string, (value: boolean) => void>(), focus = new Map<string, HTMLElement>(), codes: { element: HTMLElement; words: ReadonlySet<string> }[] = [], signs = new Map<string, HTMLElement>(), refill = new Map<string, (rows: RefactorMember[]) => void>(), write = new Map<string, (value: string) => void>(), notices = new Map<string, (notice: { text: string; isBusy?: boolean; hasButton?: boolean } | undefined) => void>();
 		const isPreviewOff = request.preview === 'off' || request.previewOff === true;
 		let preview: HTMLButtonElement | undefined, isBlocked = false, isUnchosen = false, unchoose = () => { }, asked = 0, waiting: ReturnType<typeof setTimeout> | undefined;
 		const values = () => Object.fromEntries([...read].map(([id, value]) => [id, value()]));
 		const tell = (state: RefactorWindowState | undefined) => {
-			if (state?.code !== undefined) for (const code of codes) code.replaceChildren(...refactorCode(document, state.code));
+			if (state?.code !== undefined) for (const { element, words } of codes) element.replaceChildren(...refactorCode(document, state.code, words));
 			frame.say(state?.error || undefined); isBlocked = state?.block === true; frame.accept.disabled = isBlocked || isUnchosen; if (preview) preview.disabled = isPreviewOff || state?.block === true;
 			for (const [id, rows] of Object.entries(state?.rows ?? {})) refill.get(id)?.(rows);
 			for (const [id, value] of Object.entries(state?.set ?? {})) write.get(id)?.(value);
@@ -333,6 +339,36 @@ export function showRefactorWindow(outer: RefactorWindowHost, request: RefactorW
 				const run = event.ctrlKey || event.shiftKey ? undefined : keys[(event.altKey ? 'alt+' : '') + event.key]; if (!run) return; event.preventDefault(); event.stopPropagation(); run();
 			});
 			box.append(bar, list); show(); read.set(item.id, () => rows.map(row => ({ ...row, type: row.type.trim(), name: row.name.trim() }))); focus.set(item.id, list); return box;
+		};
+		// Parameters of a routine: a box in each row; the chosen row also shows the name, which can be changed, and the type, which can't.
+		// Up and Down move the chosen row. An empty list says so.
+		const picks = (item: Extract<RefactorItem, { kind: 'picks' }>) => {
+			const box = gitPart(document, 'div', 'rb-rf-list rb-rf-picks'), rows = item.rows.map(row => ({ ...row })), list = gitPart(document, 'div', 'rb-rf-rows'); let current = -1;
+			box.style.height = `${item.height}px`; box.style.flex = 'none'; list.tabIndex = 0; list.setAttribute('role', 'listbox'); list.setAttribute('aria-label', 'Parameters');
+			const select = (index: number) => {
+				current = Math.max(-1, Math.min(rows.length - 1, index)); show();
+				const name = list.querySelector<HTMLInputElement>('.rb-rf-open input[data-part="name"]'); if (name) name.focus(); else list.focus(); list.querySelector('.rb-rf-open')?.scrollIntoView?.({ block: 'nearest' });
+			};
+			const move = (step: number) => { const to = current + step; if (current < 0 || to < 0 || to >= rows.length) return; const [row] = rows.splice(current, 1); rows.splice(to, 0, row); changed(); select(to); };
+			const { bar, made } = tools([['arrow-up', 'Up', 'Alt+Up', () => move(-1)], ['arrow-down', 'Down', 'Alt+Down', () => move(1)]]);
+			const show = () => {
+				made[0].disabled = current <= 0; made[1].disabled = current < 0 || current === rows.length - 1;
+				if (!rows.length) { list.replaceChildren(gitPart(document, 'div', 'rb-rf-nothing', 'Nothing to show')); return; }
+				list.replaceChildren(...rows.map((row, index) => {
+					const line = gitPart(document, 'div', `rb-rf-row rb-rf-pick${index === current ? ' rb-rf-open' : ''}`), tick = gitPart(document, 'input');
+					line.setAttribute('role', 'option'); line.setAttribute('aria-selected', String(index === current));
+					tick.type = 'checkbox'; tick.checked = row.on; tick.setAttribute('aria-label', row.name); tick.addEventListener('change', () => { row.on = tick.checked; changed(); }); line.append(tick);
+					line.addEventListener('mousedown', event => { if (event.target === tick || index === current) return; event.preventDefault(); select(index); });
+					if (index !== current) return line;
+					const name = textOf(row.name, 'Name:', true), type = textOf(row.type, 'Type:', true); name.dataset.part = 'name'; name.addEventListener('input', () => { row.name = name.value; }); type.readOnly = true;
+					line.append(named('Name:', name, undefined), width(named('Type:', type, undefined), 150)); return line;
+				}));
+			};
+			box.addEventListener('keydown', event => {
+				const keys: Record<string, () => void> = { 'alt+ArrowUp': () => move(-1), 'alt+ArrowDown': () => move(1), ArrowUp: () => select(Math.max(0, current - 1)), ArrowDown: () => select(current + 1) };
+				const run = event.ctrlKey || event.shiftKey ? undefined : keys[(event.altKey ? 'alt+' : '') + event.key]; if (!run) return; event.preventDefault(); event.stopPropagation(); run();
+			});
+			box.append(bar, list); show(); read.set(item.id, () => rows.map(row => ({ from: row.from, name: row.name.trim(), on: row.on }))); focus.set(item.id, list); return box;
 		};
 		// Exceptions: one type in a line.
 		const typesOf = (item: Extract<RefactorItem, { kind: 'types' }>) => {
@@ -478,7 +514,8 @@ export function showRefactorWindow(outer: RefactorWindowHost, request: RefactorW
 				case 'types': return typesOf(item);
 				case 'slots': return slots(item);
 				case 'choices': return choices(item);
-				case 'code': { const code = gitPart(document, 'pre', 'rb-rf-code'); code.tabIndex = 0; code.setAttribute('aria-label', 'Signature Preview'); code.style.height = `${item.height}px`; codes.push(code); return code; }
+				case 'picks': return picks(item);
+				case 'code': { const code = gitPart(document, 'pre', 'rb-rf-code'); code.tabIndex = 0; code.setAttribute('aria-label', 'Signature Preview'); code.style.height = `${item.height}px`; codes.push({ element: code, words: item.sql ? sqlWords : javaWords }); return code; }
 			}
 		};
 		frame.dialog.classList.add('rb-rf'); body.classList.add('rb-rf-body'); body.append(...request.items.map(build));

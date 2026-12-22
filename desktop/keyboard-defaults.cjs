@@ -395,6 +395,7 @@ const newBindings = [
   // The same key once more, while the name is written, opens the window.
   ['shift+f6', 'rocketbrain.refactoring.rename', editorInput + ' && !editorReadonly && editorHasRenameProvider'],
   ['ctrl+alt+m', 'rocketbrain.java.extractMethod', javaRefactoring],
+  ['ctrl+alt+m', 'rocketbrain.sql.extractRoutine', sqlStatement],
   ['ctrl+alt+c', 'rocketbrain.java.extractConstant', javaRefactoring],
   ['ctrl+alt+v', 'rocketbrain.java.extractVariable', javaRefactoring],
   ['ctrl+alt+v', 'rocketbrain.sql.introduceRoutineVariable', sqlStatement + ' && editorHasSelection'],

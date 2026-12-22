@@ -5,11 +5,11 @@ const assert = require('node:assert/strict');
 const { registerSqlRefactorings } = require('../src/db/sql-refactoring-vscode');
 
 // A Rocketbrain desktop editor with one SQL file; the list beside the caret answers with the row given to it.
-function desktopEditor(text, caretAt, { catalog } = {}) {
+function desktopEditor(text, caretAt, { catalog, end = caretAt, dialect, consoleCatalog } = {}) {
   const offsetAt = position => text.split('\n').slice(0, position.line).reduce((sum, line) => sum + line.length + 1, 0) + position.character;
   const positionAt = offset => { const lines = text.slice(0, offset).split('\n'); return { line: lines.length - 1, character: lines.at(-1).length }; };
-  const caret = positionAt(caretAt);
-  const selection = { start: caret, end: caret, active: caret, isEqual: other => other === selection };
+  const caret = positionAt(caretAt), last = positionAt(end);
+  const selection = { start: caret, end: last, active: last, isEqual: other => other === selection };
   const document = { uri: { scheme: 'file', toString: () => 'file:///shelf.sql' }, languageId: 'sql', isClosed: false, version: 1,
     getText: () => text, offsetAt, positionAt };
   const calls = [], answers = [], commands = {};
@@ -19,29 +19,31 @@ function desktopEditor(text, caretAt, { catalog } = {}) {
     appendChoice(values) { this.parts.push(`<${values[0]}>`); return this; }
     appendTabstop() { return this; }
   }
-  const editor = { document, selection, selections: [selection], insertSnippet: async snippet => { calls.push(['snippet', snippet.parts.join('')]); return true; },
+  const editor = { document, selection, selections: [selection], revealRange() {}, insertSnippet: async snippet => { calls.push(['snippet', snippet.parts.join('')]); return true; },
     edit: async build => {
       const changes = [];
       build({ replace: (range, value) => changes.push({ start: offsetAt(range.start), end: offsetAt(range.end), text: value }) });
       let out = text;
       for (const change of changes.sort((a, b) => b.start - a.start)) out = out.slice(0, change.start) + change.text + out.slice(change.end);
-      calls.push(['edit', out]);
+      calls.push(['edit', out]); text = out; document.version++;
       return true;
     } };
   const vscode = {
     env: { appName: 'Rocketbrain' }, SnippetString, Range: class { constructor(start, end) { this.start = start; this.end = end; } },
+    Selection: class { constructor(anchor, active) { this.anchor = anchor; this.active = active; } }, EndOfLine: { LF: 1, CRLF: 2 },
     window: { activeTextEditor: editor, onDidChangeTextEditorSelection: () => ({ dispose() {} }), onDidChangeActiveTextEditor: () => ({ dispose() {} }),
       showErrorMessage: message => { throw Error(message); }, showQuickPick: () => { throw Error('The desktop shows its own list.'); } },
     workspace: { isTrusted: true, getConfiguration: () => ({ get: (key, fallback) => fallback }), getWorkspaceFolder: () => undefined },
     commands: { registerCommand: (id, run) => { commands[id] = run; return { dispose() {} }; },
-      executeCommand: async (id, ...args) => { if (id === 'setContext') return; calls.push([id, ...args]); if (id === 'rocketbrain.desktop.refactoring.choose') return answers.shift(); } },
+      executeCommand: async (id, ...args) => { if (id === 'setContext') return; calls.push([id, ...args]); if (['rocketbrain.desktop.refactoring.choose', 'rocketbrain.desktop.refactoring.window', 'rocketbrain.desktop.chooseUnwrap'].includes(id)) return answers.shift(); if (id === 'rocketbrain.desktop.refactoring.hint') return true; } },
   };
-  const sqlAnalysis = { virtualActive: () => false, snapshot: () => ({ dialect: 'sqlite' }), prepareRename: () => undefined, catalogTargetAt: () => catalog };
-  const registered = registerSqlRefactorings(vscode, { database: { liveCatalogIdentity: () => ({ connection: 'shelf', epoch: 1 }) }, sqlAnalysis });
-  return { calls, answers, commands, run: () => commands['rocketbrain.sql.refactorThis'](), dispose: () => registered.dispose() };
+  const sqlAnalysis = { virtualActive: () => false, snapshot: () => ({ dialect: 'sqlite' }), prepareRename: () => undefined, catalogTargetAt: () => catalog,
+    consoleCatalog: () => consoleCatalog };
+  const registered = registerSqlRefactorings(vscode, { database: { liveCatalogIdentity: () => ({ connection: 'shelf', epoch: 1 }) }, sqlAnalysis, dialectOf: () => dialect });
+  return { calls, answers, commands, editor, text: () => text, run: () => commands['rocketbrain.sql.refactorThis'](), dispose: () => registered.dispose() };
 }
 
-test('Refactor This shows a plain list titled Refactor in the groups of the Refactor menu, with off rows for what is not done yet', async () => {
+test('Refactor This shows a plain list titled Refactor in the groups of the Refactor menu', async () => {
   const text = 'select tray.total\nfrom (select 6 * 7 as total) tray;\n';
   const host = desktopEditor(text, text.indexOf('select 6') + 3);
   try {
@@ -50,7 +52,7 @@ test('Refactor This shows a plain list titled Refactor in the groups of the Refa
     const [[id, request], snippet] = host.calls;
     assert.equal(id, 'rocketbrain.desktop.refactoring.choose');
     assert.deepEqual(request, { title: 'Refactor', plain: true, rows: [
-      { label: 'Extract Routine...', key: 'Ctrl+Alt+M', off: true },
+      { label: 'Extract Routine...', key: 'Ctrl+Alt+M' },
       { label: 'Subquery as CTE', line: true },
       { label: 'Move File…', key: 'F6', line: true },
       { label: 'Copy File…', key: 'F5' },
@@ -59,8 +61,10 @@ test('Refactor This shows a plain list titled Refactor in the groups of the Refa
     host.calls.length = 0;
     host.answers.push(0, 2, undefined);
     await host.run(); await host.run(); await host.run();
-    assert.deepEqual(host.calls.map(call => call[0]), ['rocketbrain.desktop.refactoring.choose', 'rocketbrain.desktop.refactoring.choose',
-      'rocketbrain.sql.moveFile', 'rocketbrain.desktop.refactoring.choose'], 'an off row does nothing, Move File… moves the file, Escape closes');
+    assert.deepEqual(host.calls.map(call => call[0]), ['rocketbrain.desktop.refactoring.choose', 'rocketbrain.desktop.refactoring.hint', 'rocketbrain.desktop.refactoring.choose',
+      'rocketbrain.sql.moveFile', 'rocketbrain.desktop.refactoring.choose'], 'Extract Routine... says why not, Move File… moves the file, Escape closes');
+    // A file without a dialect of its own is Generic SQL, as in DataGrip.
+    assert.deepEqual(host.calls[1][1], { message: 'Extract Function is not supported for Generic SQL' });
   } finally { host.dispose(); }
 });
 
@@ -73,7 +77,7 @@ test('at a column of the database the list starts with Rename… and Modify Colu
     assert.deepEqual(host.calls[0][1].rows, [
       { label: 'Rename…', key: 'Shift+F6' },
       { label: 'Modify Column…', key: 'Ctrl+F6' },
-      { label: 'Extract Routine...', key: 'Ctrl+Alt+M', off: true, line: true },
+      { label: 'Extract Routine...', key: 'Ctrl+Alt+M', line: true },
       { label: 'Move File…', key: 'F6', line: true },
       { label: 'Copy File…', key: 'F5' },
     ]);
@@ -111,11 +115,69 @@ test('at the alias of a table the list has Inline… with its key, and choosing 
     host.answers.push(1);
     await host.run();
     assert.deepEqual(host.calls[0][1].rows, [
-      { label: 'Extract Routine...', key: 'Ctrl+Alt+M', off: true },
+      { label: 'Extract Routine...', key: 'Ctrl+Alt+M' },
       { label: 'Inline…', key: 'Ctrl+Alt+N', line: true },
       { label: 'Move File…', key: 'F6', line: true },
       { label: 'Copy File…', key: 'F5' },
     ]);
     assert.deepEqual(host.calls[1], ['edit', 'select bin.id from bin;\n']);
   } finally { host.dispose(); }
+});
+
+test('Extract Routine asks for the name and parameters, shows the signature, and writes the routine above the statement', async () => {
+  const text = "select 1;\nselect n + length(label) from (select 2 as n) t, lamps;\n", start = text.indexOf('n + length');
+  const consoleCatalog = { database: 'shop', tables: [{ name: 'lamps', columns: [{ name: 'label', type: 'VARCHAR(80)' }] }], views: [] };
+  const host = desktopEditor(text, start, { end: start + 'n + length(label)'.length, dialect: 'MySQL', consoleCatalog });
+  try {
+    let asked, answer;
+    host.answers.push(new Promise(resolve => { answer = resolve; }));
+    const run = host.commands['rocketbrain.sql.extractRoutine']();
+    // While the window is open its check answers with the signature; an empty name leaves OK off.
+    await new Promise(resolve => setImmediate(resolve));
+    [[, asked]] = host.calls.filter(call => call[0] === 'rocketbrain.desktop.refactoring.window');
+    assert.deepEqual(asked.items, [{ kind: 'field', id: 'name', label: 'Name:', value: 'my_function' }, { kind: 'line', text: 'Parameters' },
+      { kind: 'picks', id: 'parameters', rows: [{ from: 0, name: 'n', type: 'int', on: true }, { from: 1, name: 'label', type: 'varchar(80)', on: true }], height: 142 },
+      { kind: 'line', text: 'Signature Preview' }, { kind: 'code', id: 'code', height: 176, sql: true }]);
+    assert.equal(asked.title, 'Extract Routine'); assert.equal(asked.help, false); assert.equal(asked.ok, 'OK');
+    const check = values => host.commands[asked.check](asked.token, values);
+    assert.deepEqual(await check({ name: 'my_function', parameters: [{ from: 0, name: 'n' }, { from: 1, name: 'label' }] }),
+      { code: 'create function my_function(n int, label varchar(80)) returns int', block: false });
+    assert.deepEqual(await check({ name: '', parameters: [] }), { code: 'create function ``() returns int', block: true });
+    // Unticked rows stay in, as in DataGrip; the renamed one is written so in the routine only.
+    answer({ action: 'refactor', values: { name: 'f2', parameters: [{ from: 1, name: 'label', on: true }, { from: 0, name: 'm', on: false }] } });
+    await run;
+    assert.equal(host.text(), 'select 1;\ncreate function f2(label varchar(80), m int) returns int\nbegin\n    return m + length(label);\nend;\n\n' +
+      'select f2(label, n) from (select 2 as n) t, lamps;\n');
+    const call = host.text().indexOf('f2(label, n)');
+    const column = call - host.text().lastIndexOf('\n', call) - 1;
+    assert.deepEqual([host.editor.selection.anchor.character, host.editor.selection.active.character], [column + 'f2(label, n)'.length, column], 'the call is chosen, the caret at its start');
+    assert.equal(await check({ name: 'x' }), undefined, 'the check ends with the window');
+  } finally { host.dispose(); }
+});
+
+test('Extract Routine at the caret offers the expressions around it, and says why it cannot elsewhere', async () => {
+  const text = 'select n * 2 + 1 from (select 2 as n) t;\n';
+  const host = desktopEditor(text, 7, { dialect: 'mariadb' });
+  try {
+    host.answers.push(1, undefined);
+    await host.commands['rocketbrain.sql.extractRoutine']();
+    const [[id, offered], [windowId, asked]] = host.calls;
+    assert.equal(id, 'rocketbrain.desktop.chooseUnwrap');
+    assert.deepEqual(offered, { name: 'Expressions', choices: [{ label: 'n', keep: [[7, 8]] }, { label: 'n * 2', keep: [[7, 12]] }, { label: 'n * 2 + 1', keep: [[7, 16]] }] });
+    assert.equal(windowId, 'rocketbrain.desktop.refactoring.window');
+    assert.deepEqual(asked.items[2].rows, [{ from: 0, name: 'n', type: 'int', on: true }]);
+    assert.equal(host.text(), text, 'Cancel changes nothing');
+  } finally { host.dispose(); }
+  for (const [dialect, name] of [['SQLite', 'SQLite'], ['PostgreSQL', 'PostgreSQL'], [undefined, 'Generic SQL']]) {
+    const other = desktopEditor(text, 7, { end: 16, dialect });
+    try {
+      await other.commands['rocketbrain.sql.extractRoutine']();
+      assert.deepEqual(other.calls, [['rocketbrain.desktop.refactoring.hint', { message: `Extract Function is not supported for ${name}` }]]);
+    } finally { other.dispose(); }
+  }
+  const statement = desktopEditor(text, 0, { end: text.length - 1, dialect: 'MySQL' });
+  try {
+    await statement.commands['rocketbrain.sql.extractRoutine']();
+    assert.deepEqual(statement.calls, [['rocketbrain.desktop.refactoring.hint', { message: 'Selected fragment must be a valid expression' }]]);
+  } finally { statement.dispose(); }
 });

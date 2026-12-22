@@ -330,6 +330,8 @@ async function activate(context) {
   if (desktop && database.projectTree?.()) context.subscriptions.push(require('./project-files-vscode').registerProjectFiles(context, vscode,
     { ...database.projectTree(), java, getMode: () => workspaceMode === 'datagrip' ? 'database' : 'java', filesSelection: dataGripFiles.selectedItem,
       refreshFiles: dataGripFiles.refresh }));
+  // The dialect a file has from SQL Dialects, for Extract Routine below.
+  let sqlFileDialect = () => undefined;
   // Reformat Code on a file or directory row of the Files window (src/project-reformat-vscode.js).
   if (desktop) {
     const filesReformat = require('./project-reformat-vscode').createFilesReformat(vscode, { filesSelection: dataGripFiles.selectedItem, isDisposed: () => false });
@@ -346,6 +348,7 @@ async function activate(context) {
     // Change Dialect (…) to… on an SQL file of the Files window (src/db/sql-dialects-vscode.js).
     const sqlDialects = require('./db/sql-dialects-vscode').registerSqlDialects(vscode, { getMode: () => workspaceMode, filesSelection: dataGripFiles.selectedItem, database });
     context.subscriptions.push(sqlDialects);
+    sqlFileDialect = uri => sqlDialects.dialectIdFor(uri);
     // Attach Data Source on an SQL file of the Files window (src/db/attach-data-source-vscode.js).
     context.subscriptions.push(require('./db/attach-data-source-vscode').registerAttachDataSource(vscode, { getMode: () => workspaceMode, database,
       sources: dataGripFiles.dataSources, fileDialect: uri => sqlDialects.dialectIdFor(uri), filesSelection: dataGripFiles.selectedItem, refresh: dataGripFiles.refresh }));
@@ -432,7 +435,9 @@ async function activate(context) {
       if (item?.engine === 'sqlite') return (await require('./db/sqlite-profile-tree').readDefinition(item.route().file, name)).text;
       return undefined;
     } }));
-  if (desktop) context.subscriptions.push(require('./db/sql-refactoring-vscode').registerSqlRefactorings(vscode, { database, sqlAnalysis }));
+  // A console or a file of a data source speaks the engine of it (MySQL for MySQL and MariaDB); any other file the dialect of SQL Dialects.
+  if (desktop) context.subscriptions.push(require('./db/sql-refactoring-vscode').registerSqlRefactorings(vscode, { database, sqlAnalysis,
+    dialectOf: document => database.liveConsoleDialect(document) ?? (database.describeEditorFile(document.uri) ? 'mysql' : sqlFileDialect(document.uri)) }));
   // Find Usages and Show Usages of SQL in the Find window (docs/desktop-04580-sql-find-usages.md).
   if (desktop) context.subscriptions.push(require('./db/sql-usages-vscode').registerSqlUsages(vscode, { context, database, live: () => dbConnections.liveConsoles }));
   const sqlScripts=require('./db/sql-script-vscode').registerSqlScripts(context,vscode,{database,analysisOnly:sqlAnalysis.analysisOnly});

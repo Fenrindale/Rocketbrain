@@ -1060,6 +1060,8 @@ test('IDE keys route by active editor, focused database object, and Java debug s
   for (const [key, command] of [['ctrl+alt+m', 'extractMethod'], ['ctrl+alt+v', 'extractVariable'], ['ctrl+alt+f', 'extractField']]) {
     expectRule(key, 'rocketbrain.java.' + command, /editorTextFocus.*intellij.*editorLangId == java.*!editorReadonly.*isWorkspaceTrusted.*!editorHasMultipleSelections/);
   }
+  // Extract Routine of DataGrip, at a selection or at the caret.
+  expectRule('ctrl+alt+m', 'rocketbrain.sql.extractRoutine', /editorTextFocus.*isWorkspaceTrusted && editorLangId == sql.*datagrip.*!editorReadonly && !editorHasMultipleSelections$/);
   expectRule('ctrl+alt+n', 'rocketbrain.java.inlineMethod', /editorTextFocus.*intellij.*editorLangId == java.*!editorReadonly.*isWorkspaceTrusted/);
   expectRule('f6', 'rocketbrain.java.moveSelected', /editorTextFocus.*intellij.*editorLangId == java.*!editorReadonly.*isWorkspaceTrusted/);
   expectRule('f6', 'rocketbrain.project.moveSelected', /intellij.*focusedView == rocketbrain.project.*listFocus && !editorTextFocus.*!inQuickInput.*project.(?:directory|file)Selected/);

@@ -10669,6 +10669,11 @@ body > iframe.rb-print-frame { position: fixed; left: 0; top: 0; width: 1px; hei
 .monaco-workbench.rb-workbench .rb-rf-row.rb-rf-open { flex-wrap: wrap; align-items: flex-end; gap: 4px 8px; padding: 6px 8px; background: var(--vscode-list-inactiveSelectionBackground); font-family: var(--vscode-font-family, sans-serif); }
 .monaco-workbench.rb-workbench .rb-rf-row.rb-rf-open > .rb-rf-field { flex: 1 1 200px; }
 .monaco-workbench.rb-workbench .rb-rf-rows > .rb-dialog-input { display: block; border-radius: 0; border-width: 0 0 1px; }
+.monaco-workbench.rb-workbench .rb-rf-row.rb-rf-pick { gap: 8px; }
+.monaco-workbench.rb-workbench .rb-rf-row.rb-rf-pick.rb-rf-open { flex-wrap: nowrap; }
+.monaco-workbench.rb-workbench .rb-rf-row.rb-rf-pick.rb-rf-open > .rb-rf-field:not(:last-child) { flex: 1 1 auto; align-items: flex-start; }
+.monaco-workbench.rb-workbench .rb-rf-row.rb-rf-pick.rb-rf-open > .rb-rf-field:not(:last-child) > .rb-dialog-input { width: auto; min-width: 32px; field-sizing: content; }
+.monaco-workbench.rb-workbench .rb-rf-nothing { padding: 24px 8px; text-align: center; color: var(--vscode-descriptionForeground); font-family: var(--vscode-font-family, sans-serif); }
 .monaco-workbench.rb-workbench .rb-rf-head { flex: none; padding: 3px 8px; border-bottom: 1px solid var(--vscode-panel-border, var(--rb-border)); color: var(--vscode-descriptionForeground); }
 .monaco-workbench.rb-workbench .rb-rf-table { width: 100%; border-collapse: collapse; }
 .monaco-workbench.rb-workbench .rb-rf-table th { padding: 3px 8px; text-align: left; font-weight: normal; border-bottom: 1px solid var(--vscode-panel-border, var(--rb-border)); }
