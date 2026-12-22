@@ -918,7 +918,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       sharedSessionId: ['single-shared', 'shared-introspection'].includes(sessionControl) ? id : 'default' });
     const sessionId = activeShared ? db.clientSessionId('console', id) : id;
     const endpoint = profile.transport?.kind || `${profile.host || config.host}:${profile.port || config.port || 3306}`;
-    const record = { db, epoch, label, endpoint, sessionControl, ownsDb: !activeShared,
+    const record = { db, epoch, label, endpoint, sessionControl, readOnly, ownsDb: !activeShared,
       routeKey: tableLayoutConnectionKey(config, profile),
       profile: { id: profile.id, name: profile.name, database: config.database } };
     state.connecting.add(sessionId);
@@ -2946,6 +2946,37 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       let session;
       try { session = record && record.epoch === binding.epoch ? consoleDatabase(binding.id).getSessionState(binding.id) : undefined; } catch { /* the session closed */ }
       return { profileId, ...session?.connected && session.database && { database: session.database } };
+    },
+    /**
+     * What the windows about objects need of a MySQL or MariaDB console on its own connection, so that they work on the server of the console
+     * whatever Database Explorer is connected to: `read(action)` gives a query on its metadata connection, and `run` changes objects with a
+     * session of its own. Undefined for other editors, and when the console was not connected.
+     */
+    async consoleObjects(document) {
+      if (!isQueryFile(document) || liveDialect(document) || !await connectConsole(document)) return undefined;
+      const binding = existingBinding(document), record = binding && profileSessions.get(binding.id);
+      if (!record) return undefined;
+      const { connectionId, database } = record.db.getSessionState(binding.id);
+      const assertCurrent = () => {
+        const now = profileSessions.get(binding.id) === record && existingBinding(document) === binding ? record.db.getSessionState(binding.id) : undefined;
+        if (!vscode.workspace.isTrusted || state.disposed || !now?.connected || now.needsReconnect || now.connectionId !== connectionId || now.database !== database) {
+          throw Error('The connection of this console changed. Choose the object again.');
+        }
+      };
+      const query = async (sql, values) => { assertCurrent(); const result = await record.db._metadataQuery(sql, values); assertCurrent(); return result; };
+      assertCurrent();
+      return { id: record.profile.id, name: record.profile.name, database, readOnly: record.readOnly === true, assertCurrent,
+        read: action => sharedProfileCatalogRead(binding.id, `objects:${randomUUID()}`, () => action(query)),
+        run: ({ statements, signal }) => withSession(binding.id, async (id, db) => {
+          assertCurrent();
+          const { inTransaction, outcomeUnknown } = db.getSessionState(id);
+          if (inTransaction || outcomeUnknown) throw Error('Commit or roll back the transaction of this console before changing database objects.');
+          const outcome = await runStatements(db, statements, { guard: assertCurrent, signal });
+          if (outcome.attempted) consoleSchemaChanges++;
+          return outcome;
+        }),
+        lend: work => withSession(binding.id, (_, db) => { assertCurrent(); return work(db); }),
+        openData: (object, options) => openMysqlData(record, object, undefined, options) };
     },
     /** The objects of a data source changed outside its consoles: they read their catalog again, so that they know the new names at once. */
     consoleObjectsChanged() { consoleSchemaChanges++; },

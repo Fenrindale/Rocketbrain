@@ -507,3 +507,33 @@ test('Rename… of a table, view or column named in an editor of a SQLite source
   await assert.rejects(actions.renameNamed({ uri: 'file:///lite.sql' }), /Put the caret on a table, view or column/u);
   await assert.rejects(actions.renameNamed({ uri: 'file:///other.sql', table: 'item' }), /Connect the data source/u);
 });
+
+// docs/desktop-04810-console-own-source.md; on two real servers in console-own-source.integration.test.js.
+test('a MySQL console of another data source works over its own connection, never over the one of Database Explorer', async () => {
+  const asked = [], ran = [], read = [], refused = [];
+  const uri = 'file:///console.sql', document = { uri }, crate = { table: { name: 'crate' }, columns: [{ id: 'c1', name: 'id' }, { id: 'c2', name: 'label' }], keys: [], foreignKeys: [], indexes: [], checks: [], triggers: [] };
+  const vscode = { workspace: { isTrusted: true, textDocuments: [document] }, ProgressLocation: { Notification: 1 },
+    window: { showErrorMessage: async text => { asked.push(['error', text]); }, withProgress: (_, run) => run({}, { onCancellationRequested: () => ({ dispose() {} }) }) },
+    commands: { executeCommand: async (command, request) => { asked.push([command, request]); return command === 'rocketbrain.desktop.renameObject' ? { name: 'box' } : undefined; } } };
+  const never = name => () => { refused.push(name); throw Error(`${name} of the other server`); };
+  const own = { id: 'own', name: 'own server', database: 'shop', readOnly: false, assertCurrent() {}, read: action => action('its query'), openData: (...values) => { asked.push(['data', ...values]); return 'data'; },
+    run: async ({ statements }) => { ran.push(...statements); return { completed: statements.length, attempted: true }; }, lend: never('lend') };
+  let held = own;
+  const database = { liveCatalogIdentity: () => ({ connection: 'c', epoch: 1, database: 'shop' }), activeConnectionProfile: () => ({ id: 'shown', name: 'shown server' }), liveCatalogSnapshot: never('snapshot'),
+    editorSource: () => ({ profileId: 'own', database: 'shop' }), consoleObjects: async given => given === document ? held : undefined, runCatalogStatements: never('run'), openMysqlObjectData: never('data') };
+  const objectSources = { script: never('script'), tableModel: never('model'), viewSource: never('view'), consoleReaders: look => ({ dialect: () => look(() => 'mariadb'),
+    script: async () => ({ text: '', statements: [] }), tableModel: async what => { read.push(what); return { model: crate, dialect: 'mariadb' }; }, viewSource: async () => ({ sql: 'create view `v` as select 1', dialect: 'mariadb' }) }) };
+  const actions = createTreeObjects(vscode, { database, objectSources, dbConnections: {}, renames: never('renames') });
+  assert.deepEqual(await actions.renameNamed({ uri, table: 'crate' }), { state: 'applied' });
+  assert.match(ran.join(';'), /crate[\s\S]*box/u);
+  await actions.modifyNamed({ uri, table: 'crate' });
+  assert.deepEqual([read, asked.at(-1)[1].place], [[{ schema: 'shop', name: 'crate' }], 'shop [own server]']);
+  assert.equal(await actions.editDataNamed({ uri, table: 'crate' }), 'data');
+  assert.deepEqual(asked.at(-1), ['data', { name: 'crate', kind: 'table', schema: 'shop' }, {}]);
+  held = { ...own, readOnly: true };
+  await assert.rejects(actions.renameNamed({ uri, table: 'crate' }), /read only/u);
+  assert.equal(await actions.editDataNamed({ uri, table: 'crate' }), 'data', 'a read-only source still shows its rows');
+  held = undefined;
+  await assert.rejects(actions.renameNamed({ uri, table: 'crate' }), /Connect the data source of this table first/u);
+  assert.deepEqual(refused, []);
+});

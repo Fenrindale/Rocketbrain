@@ -408,26 +408,25 @@ function registerObjectSources(vscode, { database, captureFileUsages, savedSourc
       } });
   }
 
-  /** Statements that make what a row of Database Explorer stands for, see mysqlScript. */
-  async function script(what, options) {
-    const { value } = await inspect((query, context) => mysqlScript(what, query, object => loadSource(query, context, object), options));
-    return value;
-  }
+  /**
+   * What the windows about objects read. `look(action)` runs an action with a query and its context: over the connection of Database
+   * Explorer, or over the one of a console (docs/desktop-04810-console-own-source.md).
+   */
+  const readersOf = look => ({
+    /** Statements that make what a row of Database Explorer stands for, see mysqlScript. */
+    script: (what, options) => look((query, context) => mysqlScript(what, query, object => loadSource(query, context, object), options)),
+    /** The statement that makes a view, as the server gives it. */
+    viewSource: ({ schema, name }) => look(async (query, context) => ({ sql: (await loadSource(query, context, { schema, name, kind: 'view' })).source, dialect: context.dialect })),
+    /** What the Create and Modify window needs of a schema and of the table it changes, see readMysqlTable. */
+    tableModel: ({ schema, name }) => look(async (query, context) => ({ ...await readMysqlTable(query, object => loadSource(query, context, object), { schema, name, dialect: context.dialect }), dialect: context.dialect }))
+  });
+  const { script, tableModel, viewSource } = readersOf(async action => (await inspect(action)).value);
+  const consoleReaders = read => { const look = action => read(async query => action(query, await contextOf(query))); return { ...readersOf(look), dialect: () => look((_, context) => context.dialect) }; };
 
-  /** The statement that makes a view, as the server gives it. */
   /** The text the database keeps for an object, for the Preview of Search Everywhere. */
   async function sourceText(object) {
     const { value } = await inspect((query, context) => loadSource(query, context, object));
     return value.source;
-  }
-  async function viewSource({ schema, name }) {
-    const { value } = await inspect(async (query, context) => ({ sql: (await loadSource(query, context, { schema, name, kind: 'view' })).source, dialect: context.dialect }));
-    return value;
-  }
-  /** What the Create and Modify window needs of a schema and of the table it changes, see readMysqlTable. */
-  async function tableModel({ schema, name }) {
-    const { value } = await inspect(async (query, context) => ({ ...await readMysqlTable(query, object => loadSource(query, context, object), { schema, name, dialect: context.dialect }), dialect: context.dialect }));
-    return value;
   }
 
   async function openSequenceDetails(object, frame = generation) {
@@ -624,7 +623,7 @@ function registerObjectSources(vscode, { database, captureFileUsages, savedSourc
     definition,
     definitionForManagedConsole,
     openTableDefinition,
-    script, tableModel, viewSource, sourceText,
+    script, tableModel, viewSource, consoleReaders, sourceText,
     columnOrigin,
     openSequenceDetails,
     search(options, assertActive = () => {}) {

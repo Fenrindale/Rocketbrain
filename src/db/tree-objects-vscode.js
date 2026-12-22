@@ -78,6 +78,14 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
       viewModel: async what => { const { sql, dialect } = await objectSources.viewSource(what); return mysqlView(sql, { dialect }); }, run: (sql, options) => database.runCatalogStatements({ statements: sql, assertSource: assertCurrent, ...options }),
       lend: (work, options) => database.lendCatalogService(work, { assertSource: assertCurrent, ...options }) };
   }
+  /** The data source of a MySQL or MariaDB console over the connection of the console, see consoleObjects of database-workbench.js. */
+  async function consoleSource(own) {
+    const readers = objectSources.consoleReaders(own.read), dialect = await readers.dialect();
+    return { family: 'mysql', ofConsole: true, id: own.id, name: own.name, names: namesOf({ family: 'mysql', dialect, current: own.database }), assertCurrent: own.assertCurrent,
+      script: (what, options) => readers.script(plain(what), options), tableModel: readers.tableModel,
+      viewModel: async what => { const { sql } = await readers.viewSource(what); return mysqlView(sql, { dialect }); },
+      run: (statements, options) => own.run({ statements, ...options }), lend: work => own.lend(work) };
+  }
   // The data sources the windows about rows can write to: the connected MySQL or MariaDB source and the SQLite files.
   const connected = () => { const now = database.liveCatalogIdentity?.(); return now && { catalogConnection: now.connection, catalogEpoch: now.epoch, catalogDatabase: now.database }; };
   const places = {
@@ -245,13 +253,20 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
     if (!owner || target?.tableKind === 'view') throw Error('Select a table in Database Explorer.');
     return editors.open(source, { schema, name: owner, add, target: target?.table ? target : undefined });
   }
-  /** The connected MySQL or MariaDB source for a name in an editor, and the schema a bare name is in. An editor with a data source of its
-   * own gets that one or none: another server can have a table of the same name. */
-  function connectedOf(file, { writes = true } = {}) {
+  /** The MySQL or MariaDB source for a name in an editor, and the schema a bare name is in. An editor with a data source of its own gets
+   * that one, over the connection of Database Explorer or of its console: another server can have a table of the same name. */
+  async function mysqlOf(file, { writes = true } = {}) {
     const at = connected(), profile = database.activeConnectionProfile?.(), own = file && database.editorSource?.(file);
-    if (!at || !profile || own && String(own.profileId).toLowerCase() !== String(profile.id).toLowerCase()) throw Error('Connect the data source of this table first.');
-    if (writes && profile.writeProtection?.connectionReadOnly) throw Error('The selected data source is read only.');
-    return { at, current: own?.database || at.catalogDatabase };
+    const readOnly = () => { if (writes) throw Error('The selected data source is read only.'); };
+    if (at && profile && (!own || String(own.profileId).toLowerCase() === String(profile.id).toLowerCase())) {
+      if (profile.writeProtection?.connectionReadOnly) readOnly();
+      return { source: mysqlSource(at), current: own?.database || at.catalogDatabase, openData: (object, options) => database.openMysqlObjectData(object, undefined, options),
+        isView: (schema, name) => schema === at.catalogDatabase && Boolean(database.liveCatalogSnapshot?.()?.views?.some(item => String(item?.name).toLowerCase() === name.toLowerCase())) };
+    }
+    const document = own && vscode.workspace.textDocuments?.find(item => String(item.uri) === String(file)), held = document && await database.consoleObjects?.(document);
+    if (!held) throw Error('Connect the data source of this table first.');
+    if (held.readOnly) readOnly();
+    return { source: await consoleSource(held), current: held.database, openData: held.openData, isView: () => false };
   }
   /** The Modify window of a table or column a SQL editor names in the connected catalog (Ctrl+F6, docs/desktop-03600-editor-modify-table.md).
    * uri: the editor, whose own data source is asked first; a SQLite file or console has one (docs/desktop-04690-editor-modify-rows.md). */
@@ -267,8 +282,8 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
       return editors.open(source, { schema: name, name: table, target: column ? { kind: 'column', name: column, table } : undefined });
     }
     if (typeof table !== 'string' || !table) throw Error('Put the caret on a table or a column of the connected database.');
-    const { at, current } = connectedOf(file), source = mysqlSource(at), own = schema || current, same = item => String(item?.name).toLowerCase() === table.toLowerCase();
-    if (view || own === at.catalogDatabase && database.liveCatalogSnapshot?.()?.views?.some(same)) return editors.openView(source, { schema: own, name: table });
+    const { source, current, isView } = await mysqlOf(file), own = schema || current;
+    if (view || isView(own, table)) return editors.openView(source, { schema: own, name: table });
     return editors.open(source, { schema: own, name: table, target: column ? { kind: 'column', name: column, table } : undefined });
   }
 
@@ -283,8 +298,8 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
       if (mine.engine !== 'sqlite') throw Error('Rocketbrain writes these statements for MySQL, MariaDB and SQLite.');
       source = liveSource(mine, 'sqlite'); own = schema || source.names.current || 'main';
     } else {
-      const { at, current } = connectedOf(file);
-      source = mysqlSource(at); own = schema || current;
+      const made = await mysqlOf(file);
+      source = made.source; own = schema || made.current;
     }
     if (kind === 'view') return editors.openView(source, { schema: own });
     if (kind === 'table') return editors.open(source, { schema: own });
@@ -298,8 +313,8 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
     const file = typeof uri === 'string' ? vscode.Uri?.parse?.(uri) ?? uri : undefined, mine = file && live()?.ofFile?.(file);
     const object = { name: table, ...schema ? { schema } : {}, kind: view ? 'view' : 'table' }, options = column ? { column } : {};
     if (mine) return live().openTable(mine, object, undefined, options);
-    const { at, current } = connectedOf(file, { writes: false });
-    return database.openMysqlObjectData({ ...object, ...!schema && current !== at.catalogDatabase && { schema: current } }, undefined, options);
+    const { current, openData } = await mysqlOf(file, { writes: false });
+    return openData({ ...object, ...!schema && { schema: current } }, options);
   }
 
   const transfer = createDataTransfer(vscode, { execute, sources: places, withProgress, memory });
@@ -363,8 +378,8 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
       if (mine.engine !== 'sqlite') throw Error('Rocketbrain writes these statements for MySQL, MariaDB and SQLite.');
       source = liveSource(mine, 'sqlite'); own = schema || source.names.current || 'main';
     } else {
-      const { at, current } = connectedOf(file);
-      source = mysqlSource(at); own = schema || current;
+      const made = await mysqlOf(file);
+      source = made.source; own = schema || made.current;
     }
     const target = typeof column === 'string' && column ? { family: source.family, kind: 'column', schema: own, name: column, table, tableKind: view ? 'view' : 'table' }
       : { family: source.family, kind: view ? 'view' : 'table', schema: own, name: table };
@@ -378,8 +393,8 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
     finally { if (preview === writer) preview = undefined; }
     if (!answer?.name) return { state: 'cancelled' };
     source.assertCurrent();
-    // The names of tables and columns also stand in the SQL files of the project.
-    const named = source.family === 'mysql' && !target.other && (target.kind === 'table' || target.kind === 'column' && target.tableKind === 'table');
+    // The names of tables and columns also stand in the SQL files of the project, which speak to the source of Database Explorer.
+    const named = source.family === 'mysql' && !source.ofConsole && !target.other && (target.kind === 'table' || target.kind === 'column' && target.tableKind === 'table');
     const files = named && await renames().sourceRename({ kind: target.kind, database: target.schema, table: target.table ?? target.name, ...(target.kind === 'column' && { column: target.name }) }, answer.name).catch(() => undefined);
     const result = await run(source, writer(answer.name), 'Rename');
     if (files && result.state === 'applied' && !await files.write()) {
