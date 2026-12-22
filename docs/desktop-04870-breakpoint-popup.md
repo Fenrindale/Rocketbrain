@@ -1,4 +1,4 @@
-# Desktop 0.487.0: 중단점 팝업
+# Desktop 0.487.0: 중단점 팝업과 Java 완성
 
 중단점을 오른쪽 클릭하거나 그 줄에서 Ctrl+Shift+F8을 누르면, IntelliJ IDEA처럼 중단점 아이콘 아래에 작은 창이 열린다. 여기서 켜고 끄기, 멈출지, 조건, 기록할 것을 바꾼다. 앞서는 Code OSS의 메뉴와 편집 칸이 나왔다.
 
@@ -28,6 +28,17 @@ IntelliJ IDEA 2026.3, 2026-12-23, ps-observe의 Dates.java 12행에 중단점을
 
 - 조건이 있는 중단점과 멈추지 않는 중단점의 아이콘은 Code OSS의 것이다.
 - Oracle 디버거의 중단점은 앞의 방법 그대로다.
+
+## 0.486.0 설치본에서 고친 것
+
+- Java 편집기의 완성 목록에서 Enter와 Tab이 항목을 넣지 못했다. 2026-12-05에 넣은 우리 수정이 고른 항목을 `item.completion`에서 찾았는데 실제 자리는 `item.item.completion`이다. 오류가 나고 목록만 남았다. 시험의 가짜 편집기도 같은 잘못된 모양이어서 통과했다. 둘 다 고쳤다(desktop/java-completion-acceptance.cjs).
+- 완성한 호출의 괄호에 매개변수 이름을 채워 넣지 않는다. 원본처럼 비워 두고 커서를 그 안에 둔다(src/java/runtime.js). 1초 뒤 커서가 그대로면 Parameter Info가 열린다(src/java/jdt-completion-acceptance.js).
+- 문자열과 주석 안에서 친 여는 괄호는 닫히지 않는다. 원본에서 Java 30가지, SQLite 27가지를 봤다(src/typed-pairs.js).
+- 낱말이나 숫자 바로 뒤에서 친 따옴표도 닫힌다. 원본은 뒤에 이름이나 괄호, 점이 이어질 때만 닫지 않는다(desktop/workbench/rocketbrainSmartKeysJava.ts `typedQuote`).
+- `{`나 `<`를 친 뒤 확장에 커서가 한 칸 뒤로 알려지던 것을 고쳤다(desktop/workbench/rocketbrainSmartKeys.ts).
+- 줄의 첫 글자 앞에서 Enter를 눌렀을 때 윗줄의 들여쓰기는 그대로 지운다. 원본은 남겨 두었다가 저장할 때 지우므로 저장한 파일은 같다. 고친 줄의 끝 공백을 저장할 때 지우는 일은 아직 없다.
+
+원본에서 완성을 받아들이는 74가지를 더 봤다. 다음 버전에서 맞출 것: 후보가 하나뿐이면 Ctrl+Space가 바로 넣는다. Ctrl+Space로 연 목록에서는 `.` `,` `;` `(` `)` `=` 공백도 항목을 넣는다. Tab은 뒤의 괄호까지 바꾼다. `while`, `for`, `try`는 괄호와 블록을 함께 넣는다. 목록의 순서도 다르다.
 
 ## 설치본 결과
 

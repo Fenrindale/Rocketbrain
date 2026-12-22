@@ -4,8 +4,8 @@ import { Range } from '../../editor/common/core/range.js';
 import { Selection } from '../../editor/common/core/selection.js';
 import { EndOfLinePreference } from '../../editor/common/model.js';
 import type { ITextModel } from '../../editor/common/model.js';
-import { javaBackspace, javaEnter, javaIndent, javaTyped, type SmartEdit } from './rocketbrainSmartKeysJava.js';
-import { sqlEnter, sqlIndent } from './rocketbrainSmartKeysSql.js';
+import { javaBackspace, javaEnter, javaIndent, javaTyped, typedQuote, type SmartEdit } from './rocketbrainSmartKeysJava.js';
+import { smartSqlTokens, sqlEnter, sqlIndent } from './rocketbrainSmartKeysSql.js';
 
 // BEGIN ROCKETBRAIN SMART KEYS
 // Editor > General > Smart Keys of IntelliJ IDEA and DataGrip 2026.3 for Java and SQL (docs/desktop-04860-smart-keys.md): what Enter,
@@ -38,11 +38,11 @@ export function connectSmartKeys(host: SmartKeysHost): void {
 		const start = selections[0].getStartPosition(); return { editor, model, language, text: model.getValue(EndOfLinePreference.LF), at: model.getValueInRange(new Range(1, 1, start.lineNumber, start.column), EndOfLinePreference.LF).length, unit: model.getOptions().indentSize };
 	};
 	const positionOf = (text: string, at: number) => { const before = text.slice(0, at), line = before.lastIndexOf('\n'); return { lineNumber: before.split('\n').length, column: at - line }; };
-	/** Changes the text as one step with what was typed before it, and puts the caret where the change says. */
+	/** Changes the text as one step with what was typed before it, and puts the caret where the change says. Markers are pushed behind the new text only with the caret: an extension would be told of a caret behind it otherwise. */
 	const apply = ({ editor, model, text }: SmartPlace, edit: SmartEdit) => {
 		const from = positionOf(text, edit.start), to = positionOf(text, edit.end), before = smartIndented(edit.text.slice(0, edit.caret - edit.start), model), after = smartIndented(edit.text.slice(edit.caret - edit.start), model);
 		const whole = before + after, lines = before.split('\n'), line = from.lineNumber + lines.length - 1, column = lines.length > 1 ? lines.at(-1)!.length + 1 : from.column + before.length, caret = new Selection(line, column, line, column);
-		editor.executeEdits('rocketbrain.smartKeys', [{ range: new Range(from.lineNumber, from.column, to.lineNumber, to.column), text: whole, forceMoveMarkers: true }], [caret]); editor.revealPosition({ lineNumber: line, column });
+		editor.executeEdits('rocketbrain.smartKeys', [{ range: new Range(from.lineNumber, from.column, to.lineNumber, to.column), text: whole, ...after ? {} : { forceMoveMarkers: true } }], [caret]); editor.revealPosition({ lineNumber: line, column });
 	};
 	const enter = (editor: ICodeEditor | undefined): boolean => {
 		if (!isOn('enterSmartIndent')) return false; let place = read(editor); if (!place) return false;
@@ -82,13 +82,13 @@ export function connectSmartKeys(host: SmartKeysHost): void {
 		if (end - start >= depth) plain(editor, 'cursorEnd', {}); else apply(place, { start, end, text: ' '.repeat(depth), caret: start + depth });
 	}, editable);
 
-	// ---- the typed signs of Java
+	// ---- the typed signs
 	const typed = (editor: ICodeEditor, sign: string) => {
-		if (!['{', '<', '>', ';', '"'].includes(sign) || smartLanguageOf(editor.getModel()) !== 'java' || !editor.hasTextFocus()) return;
-		if ((sign === '"' ? host.setting('editor.autoClosingQuotes') : sign === ';' ? undefined : host.setting('editor.autoClosingBrackets')) === 'never') return;
+		const language = smartLanguageOf(editor.getModel()), isQuote = sign === '"' || sign === '\''; if (!isQuote && !(language === 'java' && ['{', '<', '>', ';'].includes(sign)) || !language || !editor.hasTextFocus()) return;
+		if ((isQuote ? host.setting('editor.autoClosingQuotes') : sign === ';' ? undefined : host.setting('editor.autoClosingBrackets')) === 'never') return;
 		const selection = editor.getSelection(), model = editor.getModel()!; if (!selection) return;
 		if (!selection.isEmpty()) { if (sign === '{') block(editor, model, selection); return; }
-		const place = read(editor), edit = place && javaTyped(place.text, place.at, sign, place.unit); if (place && edit) apply(place, edit);
+		const place = read(editor), edit = place && (language === 'java' ? javaTyped(place.text, place.at, sign, place.unit) : typedQuote(place.text, place.at, sign, text => smartSqlTokens(text, ['mysql', 'mariadb'].includes(String(host.context('rocketbrain.sql.caretDialect') ?? ''))))); if (place && edit) apply(place, edit);
 	};
 	/** Statements that a brace was typed around go into a block of their own lines. */
 	const block = (editor: ICodeEditor, model: ITextModel, selection: Selection) => {

@@ -46,7 +46,7 @@ test('JDT Enter and Tab select distinct insert and replace modes without changin
   const jdtIdent = `${jdtCommand} /42`;
   let focused={completion:{command:{id:'__vsc-delegated',$ident:jdtIdent,arguments:[jdtIdent]}}};
   let language='java',insertMode='insert';
-  controller.widget={value:{getFocusedItem:()=>focused}};
+  controller.widget={value:{getFocusedItem:()=>({item:focused,index:0,model:{}})}};
   controller.editor={hasModel:()=>true,getModel:()=>({getLanguageId:()=>language}),getOption:()=>({insertMode})};
   controller._insertSuggestion=(item,flags)=>{received={item,flags};};
   controller.acceptSelectedSuggestion(true,false);
@@ -71,6 +71,12 @@ test('JDT Enter and Tab select distinct insert and replace modes without changin
   assert.equal(received.flags,20,'other languages retain Code OSS insertion');
 });
 
+test('the source of Code OSS reads the item inside the focused suggestion', () => {
+  // SuggestWidget.getFocusedItem answers { item, index, model }; reading the completion of that itself threw, and Enter and Tab did nothing from 2026-12-05 to 0.486.0.
+  const text = require('node:fs').readFileSync(require.resolve('../desktop/java-completion-acceptance.cjs'), 'utf8');
+  assert.equal((text.match(/\?\.item\.completion\.command\?\.\$ident/gu) ?? []).length, 2); assert.doesNotMatch(text, /[a-z]\?\.completion\.command\?/u);
+});
+
 test('marked JDT ranges preserve the right-hand identifier for Enter and a single undo restores either edit', () => {
   const patched = patchJavaCompletionAcceptance(original,true);
   const method = /acceptSelectedSuggestion\(o,e,n=!1\)\{[^}]+\}/.exec(patched)?.[0];
@@ -83,14 +89,14 @@ test('marked JDT ranges preserve the right-hand identifier for Enter and a singl
   const ident=`${jdtCommand} /1`;
   const focused={completion:{command:{id:'__vsc-delegated',$ident:ident,arguments:[ident]},
     range:completion.range}};
-  controller.widget={value:{getFocusedItem:()=>focused}};
+  controller.widget={value:{getFocusedItem:()=>({item:focused,index:0,model:{}})}};
   controller.editor={hasModel:()=>true,getModel:()=>({getLanguageId:()=> 'java'}),
     getOption:()=>({insertMode:'insert'})};
   let text='fooBAR';
   const undo=[];
   controller._insertSuggestion=(item,flags)=>{
     undo.push(text);
-    const end=(flags&8 ? item.completion.range.replacing : item.completion.range.inserting).end.character;
+    const end=(flags&8 ? item.item.completion.range.replacing : item.item.completion.range.inserting).end.character;
     text='foobar'+text.slice(end);
   };
   controller.acceptSelectedSuggestion(true,false);

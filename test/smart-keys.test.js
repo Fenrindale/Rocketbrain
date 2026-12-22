@@ -29,7 +29,7 @@ test('Enter, Backspace and typed signs of Java do what they did in IntelliJ IDEA
     if (found.left) { if (found.left === 'Enter' || found.left === 'Backspace') left.push(row[0]); } else if (found.text !== row[3]) wrong.push(row[0]);
   }
   // The pairs of quotes and round brackets, and the place of a typed }, are the editor's own; a block isn't formatted again when it closes.
-  assert.deepEqual(wrong, ['type close brace', 'type close brace block', 'type close over', 'type quote', 'type quote over', 'type apostrophe', 'type bracket', 'quote after word', 'brace close reindent']);
+  assert.deepEqual(wrong, ['type close brace', 'type close brace block', 'type close over', 'type quote', 'type quote over', 'type apostrophe', 'type bracket', 'brace close reindent']);
   // Here Enter and Backspace of the editor do the same as the original, but for the text block that has no end yet.
   assert.deepEqual(left, ['line comment end', 'line comment start', 'second dot', 'blank line', 'text block', 'backspace pair', 'backspace typed pair', 'backspace quotes', 'line start', 'after method blank', 'empty comment', 'char', 'backspace middle']);
 });
@@ -69,5 +69,13 @@ test('a text that is being written keeps Enter, Backspace and the signs from fai
 
 test('the signs that bring the closing one', () => {
   const pairs = typedPairs(), signs = list => list.map(pair => pair.open).join('');
-  assert.equal(signs(pairs.java), '(["\''); assert.equal(signs(pairs.sql), '([{"\'`'); assert.deepEqual(pairs.java.find(pair => pair.open === '"').notIn, [2, 1]);
+  assert.equal(signs(pairs.java), '(["\''); assert.equal(signs(pairs.sql), '([{"\'`'); for (const pair of [...pairs.java, ...pairs.sql]) assert.deepEqual(pair.notIn, [2, 1], 'alone in a string and in a comment');
+});
+
+test('a quote behind a word or a number is closed too', async () => {
+  // Observed in IntelliJ IDEA and in a SQLite console of DataGrip 2026.3.
+  const { typedQuote } = await java, { smartSqlTokens } = await sql, run = (marked, sign, tokens) => { const [text, at] = split(marked), typed = text.slice(0, at) + sign + text.slice(at), edit = typedQuote(typed, at + 1, sign, tokens); return joined(...edit ? applied(typed, at + 1, edit) : [typed, at + 1]); };
+  for (const [marked, sign, wanted] of [['name|;', '"', 'name"|";'], ['name|', "'", "name'|'"], ['int a = 1|;', '"', 'int a = 1"|";'], ['name|name;', '"', 'name"|name;'], ['String s = "a|";', '"', 'String s = "a"|";'], ['String s = "a|";', "'", 'String s = "a\'|";'], ['// it|', "'", "// it'|"], ['name|.length()', '"', 'name"|.length()'], ['name|(1)', '"', 'name"|(1)']]) assert.equal(run(marked, sign), wanted, marked);
+  const read = isMySql => text => smartSqlTokens(text, isMySql);
+  for (const [marked, sign, wanted, isMySql] of [['select id|;', "'", "select id'|';"], ['select x|', "'", "select x'|'"], ['select 1|;', '"', 'select 1"|";'], ["select 'a|';", '"', "select 'a\"|';"], ['-- a|', "'", "-- a'|"], ['# a|', "'", "# a'|", true]]) assert.equal(run(marked, sign, read(isMySql)), wanted, marked);
 });

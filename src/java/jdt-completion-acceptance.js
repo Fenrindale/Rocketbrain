@@ -70,5 +70,17 @@ async function runOriginalCompletionCommand(vscode, original) {
   return vscode.commands.executeCommand(original.command, ...(Array.isArray(original.arguments) ? original.arguments : []));
 }
 
-module.exports = { jdtCommand, isMarked, markJdtCompletions, resolveJdtCompletion,
+/** Parameter Info opens a second after a call was completed and the caret still waits in its empty brackets, as in IntelliJ IDEA. */
+function showParametersLater(vscode, { delay = 1000, later = setTimeout } = {}) {
+  const document = vscode.window.activeTextEditor?.document;
+  if (document?.languageId !== 'java' || vscode.workspace.getConfiguration('editor', document).get('parameterHints.enabled', true) === false) return;
+  later(() => {
+    const editor = vscode.window.activeTextEditor;
+    if (editor?.document !== document || document.isClosed || editor.selections.length !== 1 || !editor.selection.isEmpty) return;
+    const { line, character } = editor.selection.active;
+    if (/^\(\)$/u.test(document.lineAt(line).text.slice(Math.max(0, character - 1), character + 1))) void vscode.commands.executeCommand('editor.action.triggerParameterHints');
+  }, delay);
+}
+
+module.exports = { jdtCommand, showParametersLater, isMarked, markJdtCompletions, resolveJdtCompletion,
   runOriginalCompletionCommand };

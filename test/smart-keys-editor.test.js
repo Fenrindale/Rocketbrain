@@ -17,19 +17,19 @@ const loaded = (async () => { const module = { exports: {} }, entry = "export * 
 /** An editor whose text holds the caret at |, or a selection between two of them. */
 async function open(marked, { language = 'java', settings = {}, dialect = 'sqlite', eol = '\n', tabs = false } = {}) {
   const { connectSmartKeys, Range, Selection } = await loaded, commands = new Map(), native = [], marks = [marked.indexOf('|'), marked.lastIndexOf('|') - (marked.split('|').length > 2 ? 1 : 0)];
-  let text = marked.replaceAll('|', ''), typed, closed = [];
+  let text = marked.replaceAll('|', ''), typed, closed = []; const forced = [];
   const placeOf = at => { const before = text.slice(0, at); return { lineNumber: before.split('\n').length, column: at - before.lastIndexOf('\n') }; }, offsetOf = ({ lineNumber, column }) => text.split('\n').slice(0, lineNumber - 1).reduce((sum, line) => sum + line.length + 1, 0) + column - 1;
   const from = range => offsetOf({ lineNumber: range.startLineNumber, column: range.startColumn }), to = range => offsetOf({ lineNumber: range.endLineNumber, column: range.endColumn }), selectionOf = (a, b = a) => { const [x, y] = [placeOf(a), placeOf(b)]; return new Selection(x.lineNumber, x.column, y.lineNumber, y.column); };
   let selections = [selectionOf(...marks)];
   const written = (value, preference) => preference === 1 ? value : value.replaceAll('\n', eol);
   const model = { getLanguageId: () => language, getValueLength: () => text.length, getValue: preference => written(text, preference), getValueInRange: (range, preference) => written(text.slice(from(range), to(range)), preference), getOptions: () => ({ indentSize: 4, tabSize: 4, insertSpaces: !tabs }), getLineContent: line => text.split('\n')[line - 1], getLineMaxColumn: line => text.split('\n')[line - 1].length + 1 };
   const editor = { getModel: () => model, getSelections: () => selections, getSelection: () => selections[0], getPosition: () => selections[0].getPosition(), setPosition: at => { selections = [new Selection(at.lineNumber, at.column, at.lineNumber, at.column)]; }, setSelections: list => { selections = list; }, pushUndoStop() {}, revealPosition() {}, hasTextFocus: () => true,
-    executeEdits(_, [{ range, text: next }], after) { const at = from(range); text = text.slice(0, at) + next + text.slice(to(range)); selections = after ?? [selectionOf(at + next.length)]; },
+    executeEdits(_, [{ range, text: next, forceMoveMarkers = false }], after) { forced.push(forceMoveMarkers); const at = from(range); text = text.slice(0, at) + next + text.slice(to(range)); selections = after ?? [selectionOf(at + next.length)]; },
     trigger(_, id, payload) { native.push(id); if (id === 'type') { const at = from(selections[0]); text = text.slice(0, at) + payload.text + text.slice(to(selections[0])); selections = [selectionOf(at + payload.text.length)]; } },
     _getViewModel: () => ({ getCursorAutoClosedCharacters: () => closed }), onDidType: run => { typed = run; return { dispose() {} }; }, onDidDispose: () => ({ dispose() {} }) };
   connectSmartKeys({ editors: { listCodeEditors: () => [editor], onCodeEditorAdd: () => ({ dispose() {} }) }, active: () => editor, setting: key => settings[key.replace('rocketbrain.editor.smartKeys.', '')], context: () => dialect, on: (id, _, run) => commands.set(id.split('.').at(-1), run), keep() {} });
   const shown = () => { const [a, b] = [from(selections[0]), to(selections[0])]; return a === b ? `${text.slice(0, a)}|${text.slice(a)}` : `${text.slice(0, a)}«${text.slice(a, b)}»${text.slice(b)}`; };
-  return { native, shown, close: (...ranges) => { closed = ranges.map(range => new Range(...range)); }, press(id) { commands.get(id)(); return shown(); }, type(sign) { const [a, b] = [from(selections[0]), to(selections[0])]; if (a === b) { text = text.slice(0, a) + sign + text.slice(a); selections = [selectionOf(a + 1)]; } else { text = `${text.slice(0, a)}{${text.slice(a, b)}}${text.slice(b)}`; selections = [selectionOf(a + 1, b + 1)]; } typed(sign); return shown(); } };
+  return { native, forced, shown, close: (...ranges) => { closed = ranges.map(range => new Range(...range)); }, press(id) { commands.get(id)(); return shown(); }, type(sign) { const [a, b] = [from(selections[0]), to(selections[0])]; if (a === b) { text = text.slice(0, a) + sign + text.slice(a); selections = [selectionOf(a + 1)]; } else { text = `${text.slice(0, a)}{${text.slice(a, b)}}${text.slice(b)}`; selections = [selectionOf(a + 1, b + 1)]; } typed(sign); return shown(); } };
 }
 
 test('Enter follows the rules, or is the editor’s own', async () => {
@@ -61,4 +61,10 @@ test('the typed signs of Java', async () => {
   assert.equal((await open('class A {\n    int[] a = |;\n}')).type('{'), 'class A {\n    int[] a = {|};\n}'); assert.equal((await open('if (a) |')).type('{'), 'if (a) {|'); assert.equal((await open('List|')).type('<'), 'List<|>'); assert.equal((await open('run(a|)')).type(';'), 'run(a);|');
   assert.equal((await open('class A {\n    |go();|\n}')).type('{'), 'class A {\n    {\n        «go();»\n    }\n}'); assert.equal((await open('int a = |1 + 2|;')).type('{'), 'int a = {«1 + 2»};');
   assert.equal((await open('List|', { settings: { 'editor.autoClosingBrackets': 'never' } })).type('<'), 'List<|'); assert.equal((await open('List|', { language: 'sql' })).type('<'), 'List<|');
+  assert.equal((await open('name|;')).type('"'), 'name"|";'); assert.equal((await open('select id|;', { language: 'sql' })).type("'"), "select id'|';"); assert.equal((await open('name|;', { settings: { 'editor.autoClosingQuotes': 'never' } })).type('"'), 'name"|;');
+});
+
+test('an extension is told of the caret between the signs', async () => {
+  // Pushed markers put the caret of the extension host behind both signs (seen in the installed 0.486.0).
+  const pair = await open('int[] a = |;'); pair.type('{'); assert.deepEqual(pair.forced, [false]); const line = await open('int a;|'); line.press('enter'); assert.deepEqual(line.forced, [true]);
 });

@@ -164,7 +164,8 @@ function serverSettings(projectJdks = [], options = {}) {
         ...(mavenUserSettings && { maven: { userSettings: mavenUserSettings } }) },
       import: { maven: { enabled: true }, gradle },
       autobuild: { enabled: true },
-      completion: { enabled: true, ...(favorites!==undefined?{favoriteStaticMembers:[...new Set(favorites)]}:{}) },
+      // The brackets of a call stay empty with the caret in them, as in IntelliJ IDEA (docs/desktop-04870-breakpoint-popup.md).
+      completion: { enabled: true, guessMethodArguments: 'off', ...(favorites!==undefined?{favoriteStaticMembers:[...new Set(favorites)]}:{}) },
       ...(options.includeSourceMethodDeclarations === true && { symbols: { includeSourceMethodDeclarations: true } }),
       signatureHelp: { enabled: true },
       inlayHints: { parameterNames: { enabled: 'all' }, variableTypes: { enabled: true }, parameterTypes: { enabled: true } },

@@ -262,8 +262,16 @@ export function javaBackspace(text: string, at: number, unit: number): SmartEdit
 	return { start: above, end: at, text: '', caret: above };
 }
 
+/** A quote behind a word or a number brings the one that closes it, which Code OSS leaves out there: nothing in a string or a comment, or before a name, a bracket or a dot. */
+export function typedQuote(text: string, at: number, sign: string, tokensOf: (text: string) => readonly { readonly kind: string; readonly start: number; readonly end: number }[] = javaTokens): SmartEdit | undefined {
+	if (!isJavaWord(text[at - 2]) || text[at] !== undefined && !/[\s;,)\]}]/u.test(text[at])) return undefined;
+	const around = tokensOf(text.slice(0, at - 1) + text.slice(at)).find(token => token.start < at - 1 && at - 1 <= token.end);
+	return around?.kind === 'word' || around?.kind === 'number' ? { start: at, end: at, text: sign, caret: at } : undefined;
+}
+
 /** What a typed sign brings with it, seen from right behind it: the sign that closes it, a semicolon behind the call, a generic type. */
 export function javaTyped(text: string, at: number, sign: string, unit = 4): SmartEdit | undefined {
+	if (sign === '\'' || sign === '"' && text[at - 2] !== '"') return typedQuote(text, at, sign);
 	if (sign === '"') {
 		if (text.slice(at - 3, at) !== '"""' || text[at - 4] === '"' || text[at - 4] === '\\') return undefined;
 		const tokens = javaTokens(text), own = tokens.find(token => token.kind === 'text' && token.start === at - 3); if (!own || !own.open && text.slice(at, own.end).includes('\n')) return undefined;

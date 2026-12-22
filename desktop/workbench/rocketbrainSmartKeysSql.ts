@@ -16,7 +16,7 @@ const sqlJoinWords = sqlWordSet('JOIN LEFT RIGHT INNER CROSS FULL NATURAL ON USI
 const sqlOpeningWords = sqlWordSet('SELECT DISTINCT ALL FROM WHERE BY HAVING LIMIT OFFSET SET VALUES INTO UPDATE JOIN ON USING AS CASE WHEN THEN ELSE IN LIKE BETWEEN IS NOT INSERT DELETE CREATE TABLE VIEW');
 const sqlOperators = new Set(['=', '+', '-', '*', '/', '%', '<', '>', '<=', '>=', '<>', '!=', '||', '::']);
 
-function smartSqlTokens(text: string, isMySql: boolean): SqlToken[] {
+export function smartSqlTokens(text: string, isMySql: boolean): SqlToken[] {
 	const found: SqlToken[] = [];
 	for (let at = 0; at < text.length;) {
 		const char = text[at], start = at; if (/\s/u.test(char)) { at++; continue; }

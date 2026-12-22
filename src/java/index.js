@@ -39,7 +39,7 @@ const { formatJavaNavigationTrace } = require('./navigation-diagnostics');
 const { createProjectAnalysisMonitor } = require('./project-analysis-core');
 const { registerBasicCompletionCycle, registerSecondBasicCompletion } = require('./second-basic-completion');
 const { jdtCommand, markJdtCompletions, resolveJdtCompletion,
-  runOriginalCompletionCommand } = require('./jdt-completion-acceptance');
+  runOriginalCompletionCommand, showParametersLater } = require('./jdt-completion-acceptance');
 const { filterJdtPostfix, postfixSettings } = require('./jdt-postfix-filter');
 const { reviewGradleSourceFallback, createGradleSourceShadow, validGradleSourceShadow,
   removeGradleSourceShadow } = require('./gradle-source-fallback');
@@ -1619,7 +1619,7 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
     vscode.commands.registerCommand('rocketbrain.java.sdkBanner.addFromDisk', () => sdkBanner.addJdkFromDisk().catch(reportSetupError)),
     vscode.commands.registerCommand('rocketbrain.java.sdkBanner.install', () => sdkBanner.install().catch(reportSetupError)));
   if (desktop) subscriptions.push(vscode.commands.registerCommand(jdtCommand,
-    original => runOriginalCompletionCommand(vscode, original)));
+    original => { showParametersLater(vscode); return runOriginalCompletionCommand(vscode, original); }));
   subscriptions.push(
     vscode.commands.registerCommand('rocketbrain.java.installEngine', () => installEngine().catch(reportSetupError)),
     vscode.commands.registerCommand(problemCommand, openEngineProblem),
