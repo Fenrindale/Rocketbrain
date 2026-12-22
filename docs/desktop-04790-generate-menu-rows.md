@@ -12,8 +12,10 @@ DataGrip 2026.3, 2026-12-22. 글을 넣고 캐럿을 둔 뒤 File 메뉴에서 E
 | 같은 콘솔, 빈 줄 하나뿐인 글 | 위와 같다 |
 | 같은 콘솔, `select` 안 | 꺼진 세 줄만 |
 | notes.sql(MySQL 방언, 데이터 소스 없음), 글 끝 | Function, Procedure, Table, Trigger, View, Schema, User, Role, Event, 그 다음 꺼진 세 줄 |
+| cte.sql(Generic SQL, 데이터 소스 없음), 글 끝 | Function, Procedure, Table, Index, Trigger, View, Schema, Database, Sequence, 그 다음 꺼진 세 줄 |
+| 같은 파일, 문장 안 | 꺼진 세 줄만 |
 
-cte.sql(Generic SQL)은 캐럿이 문장 안에 있을 때의 기록만 있고, 그때는 꺼진 세 줄만 있었다. 구분선은 읽지 못했다.
+구분선은 읽지 못했다.
 
 ## 바뀐 것
 
@@ -23,7 +25,7 @@ cte.sql(Generic SQL)은 캐럿이 문장 안에 있을 때의 기록만 있고, 
 ## 원본과 다른 점과 내가 정한 것
 
 - 줄을 누른 결과는 원본 메뉴에서 보지 않았다. Alt+Insert 목록에서 같은 줄을 골랐을 때와 같은 문장을 쓴다(docs/desktop-04740-sql-generate.md).
-- Generic SQL과 MySQL이 아닌 방언의 줄은 이 메뉴에서 보지 않았다. Alt+Insert 목록의 줄을 그대로 쓴다.
+- SQLite, MySQL, Generic SQL이 아닌 방언의 줄은 이 메뉴에서 보지 않았다. Alt+Insert 목록의 줄을 그대로 쓴다.
 - 캐럿이 여러 개면 줄을 보이지 않는다. 원본에서는 보지 않았다.
 - 방언 줄과 꺼진 줄 사이에 구분선을 두지 않는다.
 
@@ -34,4 +36,13 @@ cte.sql(Generic SQL)은 캐럿이 문장 안에 있을 때의 기록만 있고, 
 
 ## 설치본 결과
 
-설치본 확인 전.
+0.479.0 설치본을 받아 설치하고 눌러 봤다(2026-12-22).
+
+- 주 메뉴 Edit ▸ Generate…를 열어 줄을 읽었다. 위 표에 있는 자리의 줄과 차례가 원본과 같았다.
+  - SQLite 콘솔(console_7 [second.sqlite]): 글 끝에서 Table, Index, Trigger, View, Virtual Table, `select` 안에서는 꺼진 세 줄만.
+  - MariaDB 콘솔(console_5 [MariaDB 11.4 QA])의 글 끝: Function, Procedure, Table, Trigger, View, Schema, User, Role, Event.
+  - 데이터 소스가 없는 cte-check.sql(Generic SQL): 글 끝에서 Function, Procedure, Table, Index, Trigger, View, Schema, Database, Sequence, 문장 안에서는 꺼진 세 줄만.
+  - Java 파일에서는 꺼진 세 줄만.
+- SQLite 콘솔의 글 끝에서 Table을 누르자 `create table table_name` / `(` / `    column_name integer` / `);`이 써지고 `table_name`이 골라졌다. Tab은 `column_name`으로 옮겨 갔다. 콘솔 글은 되돌려 놓았다.
+- 줄을 셀 때의 자리(Generic SQL 파일의 끝)에서 Edit ▸ Generate…의 아홉 줄이 새로 켜졌다. 841줄의 기준인 원본 기록에는 SQLite 콘솔의 다섯 줄이 있으므로, 겹치는 Table, Index, Trigger, View 네 줄만 아래 수에 넣었다.
+- 주 메뉴의 켜진 행은 Java 425개(꺼짐 102), Database 253개(꺼짐 69)다. 두 모드를 합친 켜진 행은 674개로, 원본 메뉴 행 841개의 80.1%다.
