@@ -258,6 +258,13 @@ test('SQLite keeps what stands only in the text of a table, or refuses to write 
   assert.deepEqual(statements('odd', model => { model.columns.push(column('n1', 'd', 'int')); }), ['alter table odd\n    add d int;']);
 });
 
+test('a new SQLite table without columns is one line, as in the Create window of DataGrip', () => {
+  const model = { family: 'sqlite', dialect: 'sqlite', table: { name: 'table_name', temporary: false, strict: false, withoutRowId: false }, columns: [], keys: [], foreignKeys: [], indexes: [], checks: [], triggers: [] };
+  assert.equal(sqliteChanges(undefined, model, { keysOf: () => [] }).join('\n\n'), 'create table table_name;');
+  model.table.temporary = true;
+  assert.equal(sqliteChanges(undefined, model, { keysOf: () => [] }).join('\n\n'), 'create temporary table table_name;');
+});
+
 test('a new SQLite table is written with its indexes', () => {
   const model = { family: 'sqlite', dialect: 'sqlite', table: { name: 'table_name', temporary: false, strict: false, withoutRowId: false },
     columns: [column('n1', 'id', 'integer', { notNull: true }), column('n2', 'name', 'varchar(20)'), column('n3', 'box_id', 'integer')], keys: [],

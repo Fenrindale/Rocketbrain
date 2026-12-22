@@ -49,7 +49,7 @@ async function open(t, { run = async list => ({ completed: list.length, attempte
     window.commands = {};
     const root = document.querySelector('.monaco-workbench'), dialogs = { root, closeDialog: undefined, menu: (point, label, entries) => { made.showRecordedMenu(root, point, label, entries); } };
     made.keepDialogFocus(root);
-    made.connectTableEditor({ dialogs, run: extension, command: (id, run) => { commands[id] = run; } });
+    made.connectTableEditor({ dialogs, run: extension, command: (id, run) => { commands[id] = run; }, store: { read: key => window.stored?.[key] ?? null, write: (key, value) => { (window.stored ??= {})[key] = value; } } });
   });
   const dialog = page.locator('.rb-te-window'), source = base => ({ ...base, run: async list => { ran.push(list); return run(list); } });
   return { page, dialog, editor, consoles, said, ran, source, row: text => dialog.locator('.rb-te-left .rb-gitw-row', { hasText: text }).first(),
@@ -201,6 +201,28 @@ test('a view has its name, its definer and its text', { skip: runtime.skip }, as
   await page.mouse.move(after.x + 200, after.y + 15); await page.mouse.down(); await page.mouse.move(before.x + 200, before.y + 15); await page.mouse.up();
   await page.evaluate(() => { document.querySelector('.before').onclick = () => { window.pressed = true; }; }); await page.mouse.click(5, 5); assert.equal(await page.evaluate(() => window.pressed), true);
   await dialog.getByRole('button', { name: 'OK' }).click(); assert.deepEqual(await done, { state: 'applied' });
+  // A new view counts as a change, as in DataGrip.
   const fresh = editor.openView(source(mysql), { schema: 'shop' }); await dialog.waitFor(); await shows('create view view_name as\nselect 1;');
-  await page.keyboard.press('Escape'); assert.deepEqual(await fresh, { state: 'cancelled' });
+  await page.keyboard.press('Escape');
+  const question = page.locator('.rb-gitd-message'); await question.waitFor();
+  await question.getByRole('button', { name: 'OK' }).click(); assert.deepEqual(await fresh, { state: 'cancelled' });
+});
+
+test('a Create window asks before it closes without a change, and Don\'t ask again stops the question', { skip: runtime.skip }, async t => {
+  // DataGrip 2026.3 asks "You're about to lose your changes" for a new table also when nothing was typed (docs/desktop-04710-lose-changes.md).
+  const { page, dialog, editor, source, shot } = await open(t);
+  const files = { ...sqlite, tableModel: async () => ({ tables: [], names: [], dialect: 'sqlite' }) };
+  const first = editor.open(source(files), { schema: 'main' }); await dialog.waitFor();
+  await page.keyboard.press('Escape');
+  const question = page.locator('.rb-gitd-message'); await question.waitFor(); await shot('te-lose');
+  assert.equal(await question.getByRole('checkbox', { name: "Don't ask again" }).isChecked(), false);
+  await question.getByRole('button', { name: 'Cancel' }).click(); await question.waitFor({ state: 'detached' });
+  assert.equal(await dialog.count(), 1, 'Cancel goes back to the window');
+  await page.keyboard.press('Escape'); await question.waitFor();
+  await question.getByRole('checkbox', { name: "Don't ask again" }).check();
+  await question.getByRole('button', { name: 'OK' }).click(); assert.deepEqual(await first, { state: 'cancelled' });
+  assert.deepEqual(await page.evaluate(() => window.stored), { 'rocketbrain.workbench.tableEditor.loseChanges.v1': 'never' });
+  const second = editor.open(source(files), { schema: 'main' }); await dialog.waitFor();
+  await page.keyboard.press('Escape'); assert.deepEqual(await second, { state: 'cancelled' });
+  assert.equal(await question.count(), 0);
 });

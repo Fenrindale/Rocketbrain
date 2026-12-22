@@ -94,8 +94,13 @@ function statementsPart(host: GitDialogHost, dialog: HTMLElement, options: { rec
 	head.append(fold, gitPart(document, 'span', 'rb-dbd-preview-line'), gear, open); node.append(head, text);
 	return { node, settings, later, write };
 }
+/** Where the windows keep that the question before losing changes is not asked again. */
+export interface TableEditorStore { read(key: string): string | null; write(key: string, value: string): void }
+export const loseChangesStorageKey = 'rocketbrain.workbench.tableEditor.loseChanges.v1';
 // What OK, Cancel and Escape do in both windows. It stays open with the message while nothing could be applied.
-function finishing(host: GitDialogHost, frame: { readonly accept: HTMLButtonElement; finish(value?: TableEditorAnswer): void; say(text?: string): void }, options: { changed(): boolean; apply(): Promise<{ state?: string; error?: string }> }) {
+// DataGrip 2026.3 asks before a window with changes closes, a window that makes a new object or part included, and its box
+// stops the question (docs/desktop-04710-lose-changes.md).
+function finishing(host: GitDialogHost, frame: { readonly accept: HTMLButtonElement; finish(value?: TableEditorAnswer): void; say(text?: string): void }, options: { changed(): boolean; apply(): Promise<{ state?: string; error?: string }>; store?: TableEditorStore }) {
 	let working = false;
 	const apply = async () => {
 		if (working) return;
@@ -108,10 +113,16 @@ function finishing(host: GitDialogHost, frame: { readonly accept: HTMLButtonElem
 		frame.say(answer.error); if (pressed) frame.accept.focus();
 	};
 	return { read: () => { void apply(); return undefined; },
-		leave: async () => !working && (!options.changed() || !!await showGitConfirm(host, { title: 'Warning', text: 'The changes in this window were not applied. Close the window and lose them?', ok: 'OK', cancel: 'Cancel', mark: 'warning' })) };
+		leave: async () => {
+			if (working) return false;
+			if (!options.changed() || options.store?.read(loseChangesStorageKey) === 'never') return true;
+			const answer = await showGitConfirm(host, { title: 'Warning', text: 'The changes in this window were not applied. Close the window and lose them?', ok: 'OK', cancel: 'Cancel', mark: 'warning', again: true });
+			if (answer && !answer.again) options.store?.write(loseChangesStorageKey, 'never');
+			return !!answer;
+		} };
 }
 
-export function showTableEditor(host: GitDialogHost, request: TableEditorRequest, actions: TableEditorActions): Promise<TableEditorAnswer | undefined> {
+export function showTableEditor(host: GitDialogHost, request: TableEditorRequest, actions: TableEditorActions, store?: TableEditorStore): Promise<TableEditorAnswer | undefined> {
 	const document = host.root.ownerDocument, sqlite = request.family === 'sqlite';
 	return gitDialog<TableEditorAnswer>(host, { title: request.title, width: 800, height: 800, help: true, free: true }, (body, frame) => {
 		const model = structuredClone(request.model ?? emptyTable(request.family, request.dialect)), first = structuredClone(model), kinds: TablePartKind[] = ['columns', 'keys', 'foreignKeys', 'indexes', 'checks', ...sqlite ? [] : ['triggers' as const]];
@@ -344,13 +355,13 @@ export function showTableEditor(host: GitDialogHost, request: TableEditorRequest
 		tree.show(rows()); choose(start ? `${start.kind}:${start.id}` : 'table', false);
 		if (request.add && kinds.includes(request.add)) insert(request.add);
 		void statements.write();
-		const ending = finishing(host, frame, { changed: () => !same(model, first), apply: () => actions.apply(model, statements.settings) });
+		const ending = finishing(host, frame, { changed: () => !request.model || !same(model, first), apply: () => actions.apply(model, statements.settings), store });
 		return { focus: request.add || !request.model ? nameField : tree.node, ...ending };
 	});
 }
 let listCount = 0;
 
-export function showViewEditor(host: GitDialogHost, request: ViewEditorRequest, actions: TableEditorActions): Promise<TableEditorAnswer | undefined> {
+export function showViewEditor(host: GitDialogHost, request: ViewEditorRequest, actions: TableEditorActions, store?: TableEditorStore): Promise<TableEditorAnswer | undefined> {
 	const document = host.root.ownerDocument;
 	return gitDialog<TableEditorAnswer>(host, { title: request.title, width: 800, height: 800, help: true, free: true }, (body, frame) => {
 		const name = gitInput(document, request.name, 'Name'), definer = gitInput(document, request.definer, 'Definer'), source = gitPart(document, 'textarea', 'rb-te-code'), fields = gitPart(document, 'div', 'rb-te-fields'), upper = gitPart(document, 'div', 'rb-te-view');
@@ -362,7 +373,7 @@ export function showViewEditor(host: GitDialogHost, request: ViewEditorRequest, 
 		for (const control of [name, definer, source]) control.addEventListener('input', statements.later);
 		upper.append(fields, gitPart(document, 'div', 'rb-te-label', 'Source Text'), source); body.classList.add('rb-te'); body.append(upper, statements.node); frame.dialog.classList.add('rb-te-window');
 		void statements.write();
-		return { focus: name, ...finishing(host, frame, { changed: () => !same(read(), first), apply: () => actions.apply(read(), statements.settings) }) };
+		return { focus: name, ...finishing(host, frame, { changed: () => request.title === 'Create' || !same(read(), first), apply: () => actions.apply(read(), statements.settings), store }) };
 	});
 }
 
@@ -370,15 +381,16 @@ export interface TableEditorWorkbench {
 	readonly dialogs: Pick<GitDialogHost, 'root' | 'closeDialog' | 'focusBack' | 'menu'>;
 	run(command: string, ...args: unknown[]): Promise<unknown>;
 	command(id: string, run: (request?: unknown) => unknown): void;
+	readonly store?: TableEditorStore;
 }
-export function connectTableEditor({ dialogs, run, command }: TableEditorWorkbench): void {
+export function connectTableEditor({ dialogs, run, command, store }: TableEditorWorkbench): void {
 	const host: GitDialogHost = { root: dialogs.root, get closeDialog() { return dialogs.closeDialog; }, set closeDialog(value) { dialogs.closeDialog = value; }, focusBack: dialogs.focusBack, menu: dialogs.menu, pickFile: async () => undefined, pickFolder: async () => undefined };
 	const actions = (id: unknown): TableEditorActions => {
 		const ask = async (name: string, model: unknown, settings: StatementSettings) => { const answer = await run(`rocketbrain.db.tree.${name}`, { id, model, settings }); return (typeof answer === 'object' && answer !== null ? answer : { error: 'The database extension did not answer.' }) as { text?: string; state?: string; error?: string }; };
 		return { preview: (model, settings) => ask('editorPreview', model, settings), apply: (model, settings) => ask('editorApply', model, settings) };
 	};
 	const opens = <T extends { id?: unknown }>(id: string, show: (request: T) => Promise<TableEditorAnswer | undefined>) => command(id, request => typeof request === 'object' && request !== null && !dialogs.closeDialog ? show(request as T) : undefined);
-	opens<TableEditorRequest & { id?: unknown }>('rocketbrain.desktop.tableEditor', request => showTableEditor(host, request, actions(request.id)));
-	opens<ViewEditorRequest & { id?: unknown }>('rocketbrain.desktop.viewEditor', request => showViewEditor(host, request, actions(request.id)));
+	opens<TableEditorRequest & { id?: unknown }>('rocketbrain.desktop.tableEditor', request => showTableEditor(host, request, actions(request.id), store));
+	opens<ViewEditorRequest & { id?: unknown }>('rocketbrain.desktop.viewEditor', request => showViewEditor(host, request, actions(request.id), store));
 }
 // END ROCKETBRAIN TABLE EDITOR

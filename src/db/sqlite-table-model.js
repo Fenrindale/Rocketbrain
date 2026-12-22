@@ -92,7 +92,9 @@ function writeTable(model, name, { prefix = '' }, keysOf) {
     checks: model.checks.map(check => ({ name: text(check.name) || undefined, text: `(${check.predicate})` })),
     options: [model.table.withoutRowId && 'without rowid', model.table.strict && 'strict'].filter(Boolean)
   };
-  const sql = tableText({ name, rows, made, keysOf, prefix }).trim();
+  // A new table without columns is written as DataGrip 2026.3 writes it in its Create window: one line that SQLite refuses.
+  const bare = !rows.length && !made.primary && !made.unique.length && !made.foreign.length && !made.checks.length;
+  const sql = bare ? `create table ${prefix}${quoted(name)}${made.options.length ? ` ${made.options.join(', ')}` : ''};` : tableText({ name, rows, made, keysOf, prefix }).trim();
   return model.table.temporary ? sql.replace(/^create table/u, 'create temporary table') : sql;
 }
 

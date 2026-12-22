@@ -2791,7 +2791,8 @@ class RocketbrainWorkbench {
 		connectDatabaseDialogs({ dialogs: Object.assign(this.fileActionsHost(), { focusBack: (previous: HTMLElement | null) => this.focusBack(previous) }), run: (command, ...args) => this.commands.executeCommand(command, ...args),
 			command: (id, run) => this.disposables.add(CommandsRegistry.registerCommand(id, (_, request: unknown) => run(request))), fail: error => this.notifications.error(error instanceof Error ? error : String(error)) });
 		const windows: TableEditorWorkbench = { dialogs: Object.assign(this.fileActionsHost(), { focusBack: (previous: HTMLElement | null) => this.focusBack(previous), menu: (point: { x: number; y: number }, label: string, entries: RecordedMenuEntry[]) => { showRecordedMenu(this.root, point, label, entries); } }),
-			run: (command, ...args) => this.commands.executeCommand(command, ...args), command: (id, run) => this.disposables.add(CommandsRegistry.registerCommand(id, (_, request: unknown) => run(request))) };
+			run: (command, ...args) => this.commands.executeCommand(command, ...args), command: (id, run) => this.disposables.add(CommandsRegistry.registerCommand(id, (_, request: unknown) => run(request))),
+			store: { read: key => this.layoutStorage?.getItem(key) ?? null, write: (key, value) => { try { this.layoutStorage?.setItem(key, value); } catch { /* Ask again. */ } } } };
 		connectTableEditor(windows); connectDataTransfer(windows);
 		const storedText = (key: string) => this.layoutStorage?.getItem(key) ?? null, storeText = (key: string, value: string) => { try { this.layoutStorage?.setItem(key, value); } catch { /* Ask again in the next window. */ } };
 		const ideWindows = connectIdeWindows({ dialogs: windows.dialogs, java: () => this.currentMode() === 'java', folder: () => this.workspace.getWorkspace().folders[0]?.uri.fsPath, run: (command, ...args) => this.commands.executeCommand(command, ...args),
