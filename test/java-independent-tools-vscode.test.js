@@ -128,7 +128,7 @@ test('a failing optional Java registrar leaves Run, Test, navigation and databas
   const database = { dispose() {} };
   const imports = new Map([
     ['vscode', vscode], ['./navigation', {}],
-    ['./declaration-or-usages', { createDeclarationOrUsages: () => async () => {} }],
+    ['./declaration-or-usages', { createDeclarationOrUsages: () => async () => {}, createJumpToSource: () => async () => {} }],
     ['./java', { registerJavaFeatures: () => java }],
     ['./java/javadoc-vscode', { registerJavadocActions: disposable }],
     ['./inspections/inspections-vscode', { registerInspections: () => undefined }],

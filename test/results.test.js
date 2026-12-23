@@ -1,6 +1,7 @@
 'use strict';
 
 const test = require('node:test');
+const { browserRuntime } = require('./helpers/browser-runtime');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -29,28 +30,6 @@ function cellMenuRows(page, id = 'result-cell-menu') {
     ? (child.textContent ? '# ' + child.textContent : '-')
     : child.tagName !== 'BUTTON' ? '* ' + child.textContent
       : `${child.disabled ? '(' : ''}${child.children[0].textContent}${child.children[1]?.textContent ? ' | ' + child.children[1].textContent : ''}${child.disabled ? ')' : ''}`), id);
-}
-
-function browserRuntime() {
-  const candidates = [
-    process.env.ROCKETBRAIN_PLAYWRIGHT_PATH,
-    'playwright',
-    process.env.USERPROFILE && path.join(process.env.USERPROFILE, '.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright'),
-  ].filter(Boolean);
-  let chromium;
-  for (const candidate of candidates) {
-    try { chromium = require(candidate).chromium; break; } catch { /* Try the next local runtime. */ }
-  }
-  if (!chromium) return { skip: 'Playwright is unavailable; set ROCKETBRAIN_PLAYWRIGHT_PATH to run the browser test.' };
-  const programs = [
-    process.env.ROCKETBRAIN_BROWSER_PATH,
-    chromium.executablePath(),
-    process.env['ProgramFiles(x86)'] && path.join(process.env['ProgramFiles(x86)'], 'Microsoft/Edge/Application/msedge.exe'),
-    process.env.ProgramFiles && path.join(process.env.ProgramFiles, 'Google/Chrome/Application/chrome.exe'),
-  ].filter(Boolean);
-  const executablePath = programs.find(program => fs.existsSync(program));
-  if (!executablePath) return { skip: 'A local Chromium browser is unavailable; set ROCKETBRAIN_BROWSER_PATH to run the browser test.' };
-  return { chromium, executablePath };
 }
 
 const runtime = browserRuntime();

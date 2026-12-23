@@ -38,6 +38,7 @@ test('central ClickHouse tree actions route Connect, Edit, Duplicate, consoles a
       } },
     EventEmitter: class { event = noop; fire() {} dispose() {} },
     languages: { registerDefinitionProvider(selector, provider) {
+      if (!Array.isArray(selector)) return { dispose() {} }; // That of the DDL data sources.
       assert.deepEqual(selector, [{ language: 'sql', scheme: 'file' }]);
       definitionProvider = provider; return noop();
     } },

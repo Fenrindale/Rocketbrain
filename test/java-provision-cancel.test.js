@@ -8,6 +8,8 @@ const http = require('node:http');
 const { spawnSync } = require('node:child_process');
 const { test } = require('node:test');
 const { download, extract, provision, COMPLETE_FILE } = require('../scripts/java-provision');
+// The one of Windows, as the script itself takes it: that of Git for Windows reads "C:" as the name of a computer.
+const TAR = process.platform === 'win32' ? path.join(process.env.SystemRoot, 'System32', 'tar.exe') : 'tar';
 
 test('cancelled Java engine download removes its partial file and can be retried', async t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'rocketbrain-java-cancel-'));
@@ -64,7 +66,7 @@ test('cancelled extraction removes only staging files and preserves an installed
   fs.writeFileSync(path.join(source, 'new.txt'), 'new runtime');
   fs.writeFileSync(path.join(destination, 'existing.txt'), 'installed runtime');
   const archive = path.join(root, 'runtime.tar');
-  const tar = spawnSync('tar', ['-cf', archive, '-C', source, '.'], { encoding: 'utf8', windowsHide: true });
+  const tar = spawnSync(TAR, ['-cf', archive, '-C', source, '.'], { encoding: 'utf8', windowsHide: true });
   assert.equal(tar.status, 0, tar.stderr);
   const controller = new AbortController();
   await assert.rejects(extract(archive, destination, controller.signal, () => controller.abort()),
@@ -82,7 +84,7 @@ test('Windows rename lock falls back to a complete published copy', async t => {
   fs.mkdirSync(source);
   fs.writeFileSync(path.join(source, 'launcher.jar'), 'verified contents');
   const archive = path.join(root, 'runtime.tar');
-  const tar = spawnSync('tar', ['-cf', archive, '-C', source, '.'], { encoding: 'utf8', windowsHide: true });
+  const tar = spawnSync(TAR, ['-cf', archive, '-C', source, '.'], { encoding: 'utf8', windowsHide: true });
   assert.equal(tar.status, 0, tar.stderr);
   const rename = fs.promises.rename;
   let attempts = 0;
@@ -114,7 +116,7 @@ test('Java engine archive extracts under a Unicode Windows user path', async t =
   fs.mkdirSync(source);
   fs.writeFileSync(path.join(source, 'release'), 'JAVA_VERSION="25"\n');
   const archive = path.join(root, 'runtime.tar');
-  const tar = spawnSync('tar', ['-cf', archive, '.'], {
+  const tar = spawnSync(TAR, ['-cf', archive, '.'], {
     cwd: source, encoding: 'utf8', windowsHide: true
   });
   assert.equal(tar.status, 0, tar.stderr);

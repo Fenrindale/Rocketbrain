@@ -73,7 +73,7 @@ test('invalid global database settings do not stop Java or project database star
   const imports = new Map([
     ['vscode', vscode],
     ['./navigation', {}],
-    ['./declaration-or-usages', { createDeclarationOrUsages: () => async () => 'navigated' }],
+    ['./declaration-or-usages', { createDeclarationOrUsages: () => async () => 'navigated', createJumpToSource: () => async () => {} }],
     ['./java', { registerJavaFeatures: () => { events.push('java'); return java; } }],
     ['./java/javadoc-vscode', { registerJavadocActions: disposable }],
     ['./java/cache-invalidation', { applyPendingCacheInvalidation: async () => ({ status: 'none' }) }],
@@ -149,7 +149,7 @@ test('desktop startup keeps Java and database active without registering Agent S
     showErrorMessage: value => { events.push(value); } } };
   const imports = new Map([
     ['vscode', vscode], ['./navigation', {}],
-    ['./declaration-or-usages', { createDeclarationOrUsages: () => async () => {} }],
+    ['./declaration-or-usages', { createDeclarationOrUsages: () => async () => {}, createJumpToSource: () => async () => {} }],
     ['./java', { registerJavaFeatures: () => { events.push('java'); return java; } }],
     ['./java/javadoc-vscode', { registerJavadocActions: disposable }],
     ['./java/cache-invalidation', { applyPendingCacheInvalidation: async () => ({ status: 'none' }) }],
@@ -287,7 +287,7 @@ test('invalid project data source record leaves Java Run and Test registered and
   };
   const imports = new Map([
     ['vscode', vscode], ['./navigation', {}],
-    ['./declaration-or-usages', { createDeclarationOrUsages: () => async () => {} }],
+    ['./declaration-or-usages', { createDeclarationOrUsages: () => async () => {}, createJumpToSource: () => async () => {} }],
     ['./java', { registerJavaFeatures: () => java }],
     ['./java/javadoc-vscode', { registerJavadocActions: disposable }],
     ['./java/cache-invalidation', { applyPendingCacheInvalidation: async () => ({ status: 'none' }) }],
