@@ -977,4 +977,31 @@ export function showSwitcher(root: HTMLElement, tools: SwitcherRow[], files: Swi
 	select(side, index);
 	return close;
 }
+/** Where a row holds what was typed into the search box of a tree: the letters as they stand, else as the starts of its
+ *  words, so "NuPo" and "npe" both find NullPointerException. Undefined when the row does not fit. */
+export function speedSearchRanges(text: string, typed: string): [number, number][] | undefined {
+	if (!typed) return [];
+	const low = text.toLowerCase(), plain = low.indexOf(typed.toLowerCase());
+	if (plain >= 0) return [[plain, plain + typed.length]];
+	const want = typed.replace(/\s+/gu, '').toLowerCase(), dead = new Set<number>();
+	if (!want || low.length !== text.length) return undefined;
+	const letter = (at: number) => /[\p{L}\p{N}]/u.test(text[at] ?? ''), digit = (at: number) => /\p{N}/u.test(text[at] ?? ''), upper = (at: number) => letter(at) && text[at] !== low[at];
+	// A word starts after a sign, at a capital after a small letter, at the last capital of a run of them and at a number.
+	const starts = (at: number) => letter(at) && (!letter(at - 1) || (digit(at) ? !digit(at - 1) : upper(at) && (!upper(at - 1) || letter(at + 1) && !digit(at + 1) && !upper(at + 1))));
+	const walk = (index: number, last: number): number[] | undefined => {
+		if (index === want.length) return [];
+		const key = index * (text.length + 1) + last + 1;
+		if (dead.has(key)) return undefined;
+		for (let at = last + 1; at < low.length; at++) {
+			if (low[at] !== want[index] || !(last >= 0 && at === last + 1) && !starts(at)) continue;
+			const rest = walk(index + 1, at);
+			if (rest) return [at, ...rest];
+		}
+		dead.add(key);
+		return undefined;
+	};
+	const ranges: [number, number][] = [];
+	for (const at of walk(0, -1) ?? []) { const range = ranges.at(-1); if (range?.[1] === at) range[1]++; else ranges.push([at, at + 1]); }
+	return ranges.length ? ranges : undefined;
+}
 // END ROCKETBRAIN TOOL WINDOW LAYOUTS

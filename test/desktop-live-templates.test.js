@@ -121,14 +121,19 @@ test('Space and Enter expand where they were chosen for it, Enter not over a sug
 });
 
 test('Insert Live Template lists what fits, what is typed narrows it', options, async t => {
-  const editor = await open(t, '|'); await editor.call('insert'); const all = await editor.rows(); assert.equal(all[0], 'C Put the code into a Callable *'); assert.ok(all.some(row => row.startsWith('sout Print a line')) && !all.some(row => row.startsWith('psvm ')), all.join('\n')); await editor.shot('lt-insert');
+  const editor = await open(t, '|'); await editor.call('insert'); const all = await editor.rows(); assert.equal(all[0], 'C Surround with Callable *'); assert.ok(all.some(row => row.startsWith('sout Print a line')) && !all.some(row => row.startsWith('psvm ')), all.join('\n')); await editor.shot('lt-insert');
   await editor.type('sout'); assert.deepEqual((await editor.rows()).map(row => row.split(' ')[0]), ['sout', 'soutm', 'soutp', 'soutv']); await editor.key('ArrowDown'); await editor.key('Enter'); assert.equal(await editor.seen(), 'System.out.println("Live.work");|');
   const typed = await open(t, 'itm|'); await typed.call('insert'); assert.deepEqual(await typed.rows(), ['itm Loop over the keys and values of a map *']); await typed.key('Escape'); assert.deepEqual(await typed.rows(), []); assert.equal(await typed.seen(), 'itm|');
 });
 
 test('Surround with Live Template takes the code of the line', options, async t => {
   const editor = await open(t, 'work(wo|rd);'); await editor.call('surround'); assert.equal(await editor.seen(), '«work(word);»'); const rows = await editor.page.locator('.rb-numbered-label').allTextContents(); assert.deepEqual(rows.map(row => row.slice(0, 3)), ['C. ', 'RL.', 'WL.', 'I. ']); await editor.shot('lt-surround');
+  // The labels of the rows as IntelliJ IDEA 2026.3 lists them under Live Templates.
+  assert.deepEqual(rows.map(row => row.slice(3).trim()), ['Surround with Callable', 'Surround with ReadWriteLock.readLock', 'Surround with ReadWriteLock.writeLock', 'Iterate Iterable or array']);
   await editor.page.keyboard.press('c'); await editor.settle(); assert.match(await editor.text(), /import java\.util\.concurrent\.Callable;/u); assert.match(await editor.text(), /Callable<Object> callable = new Callable<Object>\(\) \{\n {12}public Object call\(\) throws Exception \{\n {16}work\(word\);\n {16}\n {12}\}\n {8}\};/u);
+  // Surround With of the extension names the template and the code itself; the caret may stand anywhere in it.
+  const { key } = editor.ran.findLast(([id, request]) => id === 'rocketbrain.liveTemplates.expand' && request.key)[1], named = await open(t, 'work(wo|rd);');
+  await named.call('expand', { key, selection: [HEAD.length, HEAD.length + 'work(word);'.length] }); assert.match(await named.text(), /public Object call\(\) throws Exception \{\n {16}work\(word\);\n {16}\n {12}\}\n {8}\};/u);
 });
 
 test('SQL: names of tables come from the suggestions, the code is laid out when a template ends', options, async t => {

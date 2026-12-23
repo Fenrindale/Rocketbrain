@@ -4,6 +4,7 @@
 // of a while, the block of a try, a blank behind a keyword, the semicolon of a statement that is there already. A `$0` is the caret.
 
 const { lexJava } = require('../spring/java');
+const { anonymousHead, anonymousProposal } = require('./anonymous-class');
 
 const HEADS = new Set(['if', 'while', 'for', 'switch', 'synchronized', 'catch']);
 const BLOCKS = new Set(['do', 'try', 'finally']);
@@ -60,16 +61,19 @@ function keywordText(word, { facts, rest }) {
 
 /**
  * What is written instead of the text of the engine: { text, swallow }, or nothing where the engine is right. `rest` is what stands
- * behind the name that is completed, `isWanted` whether the type is the one that is expected. `isMember` says that a whole method is
- * written, which has an empty line below it.
+ * behind the name that is completed, `isWanted` whether the type is the one that is expected, `declared` the type of the variable that
+ * a `new` gives its value to. `isMember` says that a whole method is written, which has an empty line below it; `isAnonymous` that the
+ * braces of an anonymous class are, which get their methods behind the completion (anonymous-class.js).
  */
-function completedText({ name, kind, text, place, facts, rest, isWanted = false }) {
+function completedText({ name, kind, text, place, facts, rest, isWanted = false, declared }) {
   if (place.kind === 'import') { const plain = kind === 'Keyword' ? `${name} ` : text.replace(/\$\{0:\*\}/u, '').replace(/;$/u, ''); return plain === text ? undefined : { text: plain, swallow: 0 }; }
   if (kind === 'Keyword') return keywordText(name, { facts, rest });
   if (kind === 'Method' || kind === 'Constructor' || kind === 'Class' || kind === 'Interface') {
     // A getter, a setter and an overriding method: what is in their braces is selected.
     const body = /^((?:@Override\s+)?(?:public|protected)[^{]*\{\r?\n\s*)([^$\s][^\r\n]*)(\r?\n\s*\})$/u.exec(text); if (body) return { text: `${body[1]}\${0:${body[2].replace(/[\\$}]/gu, sign => `\\${sign}`)}}${body[3]}`, swallow: 0, isMember: true };
     if (facts.isMember && /^(?:@Override\s|public\s|protected\s)[\s\S]*\}$/u.test(text)) return { text, swallow: 0, isMember: true };
+    // The type that is expected: empty brackets that are there go, and the original writes no semicolon in basic completion.
+    const anonymous = place.kind === 'new' && isWanted ? anonymousProposal(text) : undefined; if (anonymous) return { text: `${anonymousHead(anonymous, declared).replace(/[\\$}]/gu, sign => `\\${sign}`)}() {\n\t$0\n}`, swallow: rest.startsWith('()') ? 2 : 0, isAnonymous: true };
     if (/;(?:\$\{0\}|\$0)?$/u.test(text) && rest[0] === ';') return { text, swallow: 1 };
     if (place.kind === 'new' && !isWanted && /\(\)\s*\{\s*\$\{?0\}?\s*\};?$/u.test(text)) return { text: text.replace(/\s*\{\s*\$\{?0\}?\s*\};?$/u, ''), swallow: 0 };
     if (place.kind === 'new' && /<>\(\)$/u.test(text)) return { text: `${text.slice(0, -1)}$0)`, swallow: 0 };

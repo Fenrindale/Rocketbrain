@@ -23,6 +23,8 @@ export interface JavaDocumentationHost {
 	options(): DocumentationOptions;
 }
 type NumberedPage = { id: number; page: JavaDocumentationPage };
+/** Of a popup under the mouse: where its word stands, what to do when it closed, and the head and the key of a problem there. */
+export interface DocumentationUnderMouse { word: { left: number; top: number; right: number; bottom: number }; closed(): void; head?: HTMLElement; key?(event: KeyboardEvent): boolean }
 
 const javaDocumentationTags = new Set(['p', 'b', 'i', 'u', 's', 'code', 'sub', 'sup', 'small', 'ul', 'ol', 'li', 'dl', 'dt', 'dd', 'blockquote', 'table', 'thead', 'tbody', 'tfoot', 'tr', 'td', 'th', 'caption', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'div', 'pre', 'span', 'br', 'hr']);
 const javaDocumentationIcons: Record<string, [icon: string, color?: string]> = { class: ['symbol-class', 'class'], interface: ['symbol-interface', 'interface'], annotation: ['symbol-interface', 'interface'], enum: ['symbol-enum', 'enumerator'], package: ['package'], module: ['folder'], library: ['library'] };
@@ -55,19 +57,53 @@ export function drawJavaDocumentation(document: Document, page: JavaDocumentatio
 	return found;
 }
 
+/** What is wrong at the place under the mouse, for the head of its popup: the messages, the most severe first, the first fix with the key
+ *  that runs it, the way to all actions, and the menu of the head. A problem without a fix has neither link. */
+export interface DocumentationProblems {
+	messages: string[];
+	fix?: { title: string; key?: string; run(): void };
+	more?: { key?: string; run(): void };
+	menu(point: { x: number; y: number }): void;
+}
+/** The head of the popup under the mouse over a problem, as IntelliJ IDEA 2026.3 draws it: the messages with More at the right, and below
+ *  them the first fix and "More actions…", each with its key. A press on them leaves the focus in the editor. */
+export function drawDocumentationProblems(document: Document, { messages, fix, more, menu }: DocumentationProblems): HTMLElement {
+	const part = (tag: string, className: string, text?: string) => { const element = document.createElement(tag); element.className = className; if (text !== undefined) element.textContent = text; return element; };
+	const button = (className: string, text: string | undefined, run: (item: HTMLElement) => void) => {
+		const item = part('button', className, text) as HTMLButtonElement; item.type = 'button'; item.tabIndex = -1;
+		item.addEventListener('mousedown', event => event.preventDefault()); item.addEventListener('click', () => run(item)); return item;
+	};
+	const head = part('div', 'rb-doc-problems'), dots = button('rb-doc-problem-more codicon codicon-kebab-vertical', undefined, item => { const box = item.getBoundingClientRect(); menu({ x: box.left, y: box.bottom }); });
+	dots.title = 'More'; dots.setAttribute('aria-label', 'More');
+	head.setAttribute('role', 'group'); head.setAttribute('aria-label', 'Problems');
+	head.append(...messages.map(message => part('div', 'rb-doc-problem', message)), dots);
+	if (fix || more) {
+		const links = part('div', 'rb-doc-problem-fixes'), link = (title: string, key: string | undefined, run: () => void) => [button('rb-doc-problem-link', title, run), ...key ? [part('span', 'rb-doc-problem-key', key)] : []];
+		links.append(...fix ? link(fix.title, fix.key, fix.run) : [], ...more ? link('More actions…', more.key, more.run) : []);
+		head.append(links);
+	}
+	return head;
+}
+/** Puts the head above the text of a popup, which then stands at its place anew. */
+export function headDocumentationPopup(popup: { element: HTMLElement; place(): void }, head: HTMLElement): void { popup.element.classList.add('rb-doc-headed'); popup.element.prepend(head); popup.place(); }
+
 /** Keeps a popup that opened under the mouse as long as the mouse stays on its name, in the popup or on the way there. Another key, a turn
- *  of the wheel elsewhere or the mouse moving away closes it; a popup that got the focus stays. Returns what ends the watch. */
-export function watchDocumentationMouse(root: HTMLElement, popup: { element: HTMLElement; close(): void }, name: { left: number; top: number; right: number; bottom: number }): () => void {
+ *  of the wheel elsewhere or the mouse moving away closes it; a popup that got the focus stays. takes: a key the popup answers itself, such
+ *  as the one of its first fix. Returns what ends the watch. */
+export function watchDocumentationMouse(root: HTMLElement, popup: { element: HTMLElement; close(): void }, name: { left: number; top: number; right: number; bottom: number }, takes?: (event: KeyboardEvent) => boolean): () => void {
 	const document = root.ownerDocument, view = document.defaultView!;
 	let last = Infinity, waiting: number | undefined;
-	const taken = () => !!document.activeElement && popup.element.contains(document.activeElement) || !!root.querySelector('.rb-tool-window-context-menu, .rb-doc-size');
+	const over = () => !!root.querySelector('.rb-tool-window-context-menu, .rb-doc-size'), taken = () => !!document.activeElement && popup.element.contains(document.activeElement) || over();
 	const away = ({ left, top, right, bottom }: { left: number; top: number; right: number; bottom: number }, { clientX: x, clientY: y }: MouseEvent) => Math.hypot(Math.max(left - x, 0, x - right), Math.max(top - y, 0, y - bottom));
 	const move = (event: MouseEvent) => {
 		const far = away(popup.element.getBoundingClientRect(), event), isOn = !far || !away(name, event), before = last;
 		last = isOn ? Infinity : far;
 		if (isOn || far < before || taken()) { view.clearTimeout(waiting); waiting = undefined; } else waiting ??= view.setTimeout(() => popup.close(), 200);
 	};
-	const key = (event: KeyboardEvent) => { if (!taken() && !['Control', 'Shift', 'Alt', 'Meta'].includes(event.key)) popup.close(); };
+	const key = (event: KeyboardEvent) => {
+		if (['Control', 'Shift', 'Alt', 'Meta'].includes(event.key)) return;
+		if (!over() && takes?.(event)) { event.preventDefault(); event.stopImmediatePropagation(); } else if (!taken()) popup.close();
+	};
 	const wheel = (event: Event) => { if (!popup.element.contains(event.target as Node)) popup.close(); };
 	document.addEventListener('mousemove', move, true); document.addEventListener('keydown', key, true); document.addEventListener('wheel', wheel, { capture: true, passive: true });
 	return () => { view.clearTimeout(waiting); document.removeEventListener('mousemove', move, true); document.removeEventListener('keydown', key, true); document.removeEventListener('wheel', wheel, true); };
@@ -81,8 +117,9 @@ export function documentationWord(editor: ICodeEditor, line: number, start: numb
 /** Shows the page the extension read for the caret. The popup takes the focus; Ctrl+Q in it opens the tool window with the page on show. */
 export function connectJavaDocumentation(host: JavaDocumentationHost) {
 	let shown: { close(): void } | undefined, ofRow: { address: string; popup: { close(): void; focus(): boolean } } | undefined;
-	// under: the editor and the word under the mouse. The popup leaves the focus where it is then.
-	const show = (value: unknown, under?: { editor: ICodeEditor; word: { left: number; top: number; right: number; bottom: number }; closed(): void }) => {
+	// under: the editor and the word under the mouse, with the head of what is wrong there and the key it answers. The popup leaves the
+	// focus where it is then.
+	const show = (value: unknown, under?: { editor: ICodeEditor } & DocumentationUnderMouse) => {
 		const { id, page, uri, line, character, isRow } = (value ?? {}) as Partial<NumberedPage> & { uri?: string; line?: number; character?: number; isRow?: boolean };
 		// Of a row of the Project view the popup leaves the focus there, and the key once more moves it into the popup (docs/desktop-04910-project-row-keys.md).
 		if (isRow && ofRow && ofRow.popup === shown && ofRow.address === uri && ofRow.popup.focus()) return true;
@@ -93,7 +130,7 @@ export function connectJavaDocumentation(host: JavaDocumentationHost) {
 		if (!at || !box) return false;
 		return present(id, page, { left: box.left + at.left, top: box.top + at.top, bottom: box.top + at.top + at.height }, undefined, under);
 	};
-	const present = (id: number, page: JavaDocumentationPage, anchor: { left: number; top: number; bottom: number }, address?: string, under?: { word: { left: number; top: number; right: number; bottom: number }; closed(): void }): boolean => {
+	const present = (id: number, page: JavaDocumentationPage, anchor: { left: number; top: number; bottom: number }, address?: string, under?: DocumentationUnderMouse): boolean => {
 		const pages: NumberedPage[] = [{ id, page }], body = host.root.ownerDocument.createElement('div');
 		let current = 0, asked = 0, unwatch: (() => void) | undefined;
 		body.className = 'rb-source-doc-body';
@@ -121,7 +158,8 @@ export function connectJavaDocumentation(host: JavaDocumentationHost) {
 			},
 		});
 		shown = popup; if (address !== undefined) ofRow = { address, popup }; draw();
-		if (under) unwatch = watchDocumentationMouse(host.root, popup, under.word);
+		if (under?.head) headDocumentationPopup(popup, under.head);
+		if (under) unwatch = watchDocumentationMouse(host.root, popup, under.word, under.key);
 		return true;
 	};
 	return { show, close: () => shown?.close(), dispose: () => shown?.close() };

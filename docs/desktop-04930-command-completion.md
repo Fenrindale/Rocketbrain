@@ -109,6 +109,19 @@ IntelliJ IDEA 2026.3에서 시험용 파일에 직접 쳐 보고 적었다(2026-
 - 스키마 아래에 보이는 뷰의 부분(예: SQL Server 뷰의 인덱스)에서 Go to DDL과 Quick Definition은 "… is not among the tables Database Explorer shows of this data source."라고 답하고, Refresh해도 같다.
 - 한 클래스의 모든 멤버에 대해 쓰임을 묻는 창(Push Down 등)은 멤버가 수천 개이면 아직 0.6~1.5초가 걸린다.
 
+## 0.494.0에서 바뀐 것
+
+원본에서 56자리를 더 적은 뒤 목록을 고쳤다. 위의 "정한 것"과 "남은 것" 가운데 아래와 다른 줄은 0.493.0의 상태다.
+
+- 선언하는 이름은 무엇을 선언하는지에 따라 목록이 다르다. 지역 변수는 Safe delete, 타입 없는 람다 매개변수와 instanceof 뒤의 변수는 Type info, 레코드 구성 요소와 enum 상수는 Delete element와 Quick documentation을 갖는다.
+- 지역 변수와 필드 앞의 타입 낱말에는 Safe delete가 있고 Copy reference가 없다. 필드의 타입에는 Generate 'Getter', Generate 'Getter' and 'Setter', Generate 'Setter'가 있고, 고르면 그 필드가 골라진 창이 열린다.
+- `>`나 `]`로 끝나는 타입 뒤에는 주석, Reformat code, Go to members가 나온다. 기본 타입 매개변수 뒤에서는 목록이 열리지 않는다.
+- 화살표 case의 문장 뒤는 따로 다룬다. Delete element는 그 case 전체를 가져가고 Surround 줄은 없다.
+- `this`와 클래스 리터럴은 값으로 읽는다. 문장을 끝내는 값에는 Surround 줄이 있다.
+- 필터 `delete`는 "Delete element Tag: 'delete'"를 첫 줄로 보이고, 이 줄은 "Commands" 머리글 위에 선다. `surround with`는 Surround 줄만 남기고 머리글이 없다.
+- 세미콜론 뒤의 틀은 `try`와, 호출 문장 뒤의 `inst`, `instanceof`다. return, throw, break, continue 뒤에는 없다. 수신 매개변수에는 틀이 없다.
+- `..{` 뒤에 편집기가 닫아 준 `}`는 늘 남는다.
+
 ## 설치본 결과
 
 0.493.0 설치본을 받아 설치하고 눌러 봤다(2026-12-23).

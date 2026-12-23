@@ -1286,6 +1286,7 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
   debuggerController = registerJavaDebugger(vscode,api,output,refactoringRequest,context.workspaceState,{desktop});
   api.debug = debuggerController;
   api.debug.asyncTrace = require('./async-trace-vscode').registerJavaAsyncTrace(context, vscode, debuggerController);
+  api.defaultFolds = require('./default-folds-vscode').registerDefaultFolds(context, vscode);
   subscriptions.push(debuggerController, api.debug.asyncTrace);
   api.refactoring=require('./refactoring').registerJavaRefactoring(context,vscode,{request:refactoringRequest,windows:()=>api.refactoringWindows});
   api.projectFiles={guard:projectMoves,request:async(method,params)=>{
@@ -1468,6 +1469,8 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
   } catch (error) {
     output.appendLine(`Go to Implementation command unavailable: ${error.message}`);
   }
+  // The marks beside the text for inheritance and for a method that calls itself; the workbench draws them.
+  try { subscriptions.push(require('./inheritance-marks-vscode').registerInheritanceMarks(vscode,{java:api,output,mode:()=>workspaceMode==='datagrip'?'datagrip':'intellij'})); } catch (error) { output.appendLine(`Inheritance marks unavailable: ${error.message}`); }
   api.codeHints=require('./code-hints-vscode').registerCodeHints(vscode,{
     output,
     readJava:async (document,range,token)=>{
@@ -1616,6 +1619,7 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
     if (!config().get('enabled', true)) return saveSetup('enabled', true).catch(reportSetupError);
     return state.state === 'error' || !bundledEngine() || openedProjectSdk() !== '' && projectJdks().length ? output.show() : vscode.commands.executeCommand('rocketbrain.desktop.projectStructureDialog');
   };
+  if (desktop) subscriptions.push(require('./closing-keys').registerClosingKeys(vscode), require('./anonymous-class').registerAnonymousClass(vscode, { java: api }));
   // F5: Copy Class for a Java class, Copy for any other file, as IntelliJ IDEA does.
   if (desktop) subscriptions.push(require('./copy-class').registerJavaCopy(vscode,
     { mode: () => workspaceMode === 'datagrip' ? 'datagrip' : 'intellij' }));

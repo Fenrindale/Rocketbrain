@@ -1,4 +1,4 @@
-import type { SwitcherRow } from './rocketbrainToolWindowLayouts.js';
+import { speedSearchRanges, type SwitcherRow } from './rocketbrainToolWindowLayouts.js';
 
 // BEGIN ROCKETBRAIN RECENT FILES
 // Recent Files (Ctrl+E) and Recently Changed Files of IntelliJ IDEA and DataGrip: the tool windows on the left, the files on the
@@ -22,10 +22,9 @@ export const recentToolNames: Readonly<Record<'java' | 'database', readonly stri
 	database: ['Commit', 'Database Explorer', 'Agent Sessions', 'Find?', 'Files', 'Terminal', 'Problems', 'Structure', 'Database Output', 'Version Control', 'Bookmarks', 'Coverage', 'Database Changes', 'Run?', 'Debug?', 'Services?', 'Notifications', 'TODO'],
 };
 
-// The rows whose names have the typed letters, with the place of the letters.
-export function recentMatches(rows: readonly SwitcherRow[], typed: string): { row: SwitcherRow; at: number }[] {
-	const text = typed.toLowerCase();
-	return rows.map(row => ({ row, at: text ? row.label.toLowerCase().indexOf(text) : 0 })).filter(found => found.at >= 0);
+// The rows whose names have the typed letters, as they stand or as the starts of their words, with the places of the letters.
+export function recentMatches(rows: readonly SwitcherRow[], typed: string): { row: SwitcherRow; at: number; ranges: [number, number][] }[] {
+	return rows.flatMap(row => { const ranges = speedSearchRanges(row.label, typed); return ranges ? [{ row, at: ranges[0]?.[0] ?? 0, ranges }] : []; });
 }
 
 export function showRecentFiles(root: HTMLElement, request: RecentFilesRequest): () => void {
@@ -38,7 +37,7 @@ export function showRecentFiles(root: HTMLElement, request: RecentFilesRequest):
 	};
 	let editedOnly = request.editedOnly, typed = '', closed = false;
 	type Side = 'tools' | 'files';
-	const shown: Record<Side, { row: SwitcherRow; at: number }[]> = { tools: [], files: [] }, items: Record<Side, HTMLElement[]> = { tools: [], files: [] };
+	const shown: Record<Side, ReturnType<typeof recentMatches>> = { tools: [], files: [] }, items: Record<Side, HTMLElement[]> = { tools: [], files: [] };
 	let side: Side = 'files', index = 0;
 	const previous = document.activeElement as HTMLElement | null;
 
@@ -85,10 +84,11 @@ export function showRecentFiles(root: HTMLElement, request: RecentFilesRequest):
 		footer.title = place.textContent;
 		items[side][index].scrollIntoView?.({ block: 'nearest' });
 	};
-	const name = (found: { row: SwitcherRow; at: number }) => {
-		const label = create('span', 'rb-switcher-label'), text = found.row.label;
+	const name = (found: { row: SwitcherRow; ranges: [number, number][] }) => {
+		const label = create('span', 'rb-switcher-label'), text = found.row.label; let done = 0;
 		if (!typed) { label.textContent = text; return label; }
-		label.append(create('span', '', text.slice(0, found.at)), create('mark', '', text.slice(found.at, found.at + typed.length)), create('span', '', text.slice(found.at + typed.length)));
+		for (const [from, to] of found.ranges) { label.append(create('span', '', text.slice(done, from)), create('mark', '', text.slice(from, to))); done = to; }
+		label.append(create('span', '', text.slice(done)));
 		return label;
 	};
 	const draw = (start?: number) => {

@@ -1,0 +1,223 @@
+'use strict';
+
+// A typed } and the colon of a case label lay their code out (docs/desktop-04860-smart-keys.md): the line of the sign in the editor
+// (desktop/workbench/rocketbrainSmartKeys.ts), the closed block with the formatter of the Java engine (src/java/closing-keys.js).
+// The editor of Code OSS and the engine are small stand-ins here; the rules, the hook and the command are the real ones.
+
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const test = require('node:test');
+const esbuild = require('esbuild');
+const { COMMAND, closedBlocks, codeOf, laidOut, registerClosingKeys } = require('../src/java/closing-keys');
+
+const contents = `export class Range { constructor(a, b, c, d) { Object.assign(this, { startLineNumber: a, startColumn: b, endLineNumber: c, endColumn: d }); } }
+export class Selection extends Range { constructor(a, b, c, d) { super(a, b, c, d); this.positionLineNumber = c; this.positionColumn = d; } isEmpty() { return this.startLineNumber === this.endLineNumber && this.startColumn === this.endColumn; } getPosition() { return { lineNumber: this.positionLineNumber, column: this.positionColumn }; } getStartPosition() { return { lineNumber: this.startLineNumber, column: this.startColumn }; } }
+export const EndOfLinePreference = { TextDefined: 0, LF: 1 };`;
+const codeOss = { name: 'code-oss', setup(build) { build.onResolve({ filter: /^\.\.\/\.\.\// }, () => ({ path: 'all', namespace: 'code-oss' })); build.onLoad({ filter: /.*/, namespace: 'code-oss' }, () => ({ contents, loader: 'js' })); } };
+const bundled = async entry => { const module = { exports: {} }; Function('module', 'exports', (await esbuild.build({ stdin: { contents: entry, resolveDir: path.join(__dirname, '..', 'desktop', 'workbench'), loader: 'ts' }, plugins: [codeOss], bundle: true, write: false, format: 'cjs', logLevel: 'silent' })).outputFiles[0].text)(module, module.exports); return module.exports; };
+const workbench = bundled("export * from './rocketbrainSmartKeys'; export { javaClosing } from './rocketbrainSmartKeysJava'; export { Selection } from '../../editor/common/core/selection.js';");
+
+/** A text with its carets at | : the text, and where the carets are. */
+const split = marked => { const carets = []; let text = ''; for (const char of marked) if (char === '|') carets.push(text.length); else text += char; return { text, carets }; };
+const joined = (text, carets) => [...carets].sort((a, b) => b - a).reduce((all, at) => `${all.slice(0, at)}|${all.slice(at)}`, text);
+
+/** What the rules make of a sign typed at every caret: the text afterwards, and how many blocks were closed. */
+async function ruled(marked, sign, unit = 4) {
+  const { javaClosing } = await workbench, before = split(marked); let text = before.text; const carets = [];
+  before.carets.forEach((at, index) => { text = text.slice(0, at + index) + sign + text.slice(at + index); carets.push(at + index + 1); });
+  const { lines, blocks } = javaClosing(text, carets, sign, unit);
+  for (const line of [...lines].sort((a, b) => b.start - a.start)) { const move = line.width - (line.end - line.start); text = text.slice(0, line.start) + ' '.repeat(line.width) + text.slice(line.end); carets.forEach((at, index) => { if (at >= line.end) carets[index] = at + move; }); }
+  return { text: joined(text, carets), blocks };
+}
+
+test('a typed } goes under the line that opened its block', async () => {
+  assert.deepEqual(await ruled('class Kettle {\n    void boil(int level) {\n        while (level<3) {\n        level++;\n   |', '}'), { text: 'class Kettle {\n    void boil(int level) {\n        while (level<3) {\n        level++;\n        }|', blocks: 1 });
+  assert.deepEqual(await ruled('class Kettle {\n  void boil() {\n      pour();\n          |', '}'), { text: 'class Kettle {\n  void boil() {\n      pour();\n  }|', blocks: 1 }, 'the line of the brace counts, not the depth');
+  assert.deepEqual(await ruled('class Kettle {\n    void boil() {\n        if (hot) {\n            pour();\n        } else{\n    stop();\n|', '}'), { text: 'class Kettle {\n    void boil() {\n        if (hot) {\n            pour();\n        } else{\n    stop();\n        }|', blocks: 1 });
+  assert.deepEqual(await ruled('class Kettle {\n    void boil() {\n        Runnable job=new Runnable(){\n        public void run(){}\n|', '}'), { text: 'class Kettle {\n    void boil() {\n        Runnable job=new Runnable(){\n        public void run(){}\n        }|', blocks: 1 });
+  assert.deepEqual(await ruled('class Kettle {\n    void boil() {\n        pour();\n    |', '}'), { text: 'class Kettle {\n    void boil() {\n        pour();\n    }|', blocks: 1 }, 'a brace that stands right still closes a block');
+});
+
+test('a brace behind code, the end of an array and a brace without a partner stay where they are', async () => {
+  assert.deepEqual(await ruled('class Kettle {\n    void boil() {\n        while (hot) { pour();|', '}'), { text: 'class Kettle {\n    void boil() {\n        while (hot) { pour();}|', blocks: 0 });
+  assert.deepEqual(await ruled('class Kettle {\n    int[] marks = {5, 6,\n  7,\n  |', '}'), { text: 'class Kettle {\n    int[] marks = {5, 6,\n  7,\n  }|', blocks: 0 });
+  assert.deepEqual(await ruled('int level = 2;\n      |', '}'), { text: 'int level = 2;\n      }|', blocks: 0 });
+  assert.deepEqual(await ruled('class Kettle {\n    // a note {\n            |', '}'), { text: 'class Kettle {\n    // a note {\n}|', blocks: 1 }, 'a brace in a comment opens nothing');
+  assert.deepEqual(await ruled('class Kettle {\n    void boil() {\n        /* done\n            |\n        */', '}'), { text: 'class Kettle {\n    void boil() {\n        /* done\n            }|\n        */', blocks: 0 }, 'and one typed into a comment closes nothing');
+});
+
+test('the colon of a case label puts the label one step into its switch', async () => {
+  assert.deepEqual(await ruled('class Kettle {\n    void boil(int level) {\n        switch (level) {\n                    case 2|', ':'), { text: 'class Kettle {\n    void boil(int level) {\n        switch (level) {\n            case 2:|', blocks: 0 });
+  assert.deepEqual(await ruled('class Kettle {\n    void boil(int level) {\n        switch (level) {\n            case 2:\n                pour();\n        default|', ':'), { text: 'class Kettle {\n    void boil(int level) {\n        switch (level) {\n            case 2:\n                pour();\n            default:|', blocks: 0 });
+  assert.deepEqual(await ruled('    switch (level) {\n  case 2|', ':', 2), { text: '    switch (level) {\n      case 2:|', blocks: 0 }, 'a step is as wide as the file has it');
+  for (const kept of ['class Kettle {\n    void boil(int level) {\n        int cups = level > 2 ? 4\n   |', '    switch (level) {\n        case 1: pour(); case 2|', '    switch (level) {\n  case 2 -> level > 1 ? 3 |', '    outer|', '    for (int cup |'])
+    assert.equal((await ruled(kept, ':')).text, kept.replace('|', ':|'));
+});
+
+test('every caret has its own line', async () => {
+  assert.deepEqual(await ruled('class Kettle {\n    void boil() {\n        pour();\n  |\n    void cool() {\n        stop();\n            |\n', '}'), { text: 'class Kettle {\n    void boil() {\n        pour();\n    }|\n    void cool() {\n        stop();\n    }|\n', blocks: 2 });
+  assert.deepEqual(await ruled('    switch (level) {\n  case 2|\n            break;\n                default|', ':'), { text: '    switch (level) {\n        case 2:|\n            break;\n        default:|', blocks: 0 });
+});
+
+/** An editor whose text holds the carets at | ; run tells which commands of the extensions the keys asked for. */
+async function open(marked, { language = 'java', settings = {}, eol = '\n', tabs = false, run } = {}) {
+  const { connectSmartKeys, Selection } = await workbench, asked = [], steps = [];
+  let { text, carets } = split(marked), typed;
+  const placeOf = at => { const before = text.slice(0, at); return { lineNumber: before.split('\n').length, column: at - before.lastIndexOf('\n') }; }, offsetOf = (lineNumber, column) => text.split('\n').slice(0, lineNumber - 1).reduce((sum, line) => sum + line.length + 1, 0) + column - 1;
+  const caretAt = at => { const { lineNumber, column } = placeOf(at); return new Selection(lineNumber, column, lineNumber, column); }, written = (value, preference) => preference === 1 ? value : value.replaceAll('\n', eol);
+  const from = range => offsetOf(range.startLineNumber, range.startColumn), to = range => offsetOf(range.endLineNumber, range.endColumn);
+  const model = { getLanguageId: () => language, getValueLength: () => text.length, getValue: preference => written(text, preference), getValueInRange: (range, preference) => written(text.slice(from(range), to(range)), preference), getOptions: () => ({ indentSize: 4, tabSize: 4, insertSpaces: !tabs }), getLineContent: line => text.split('\n')[line - 1] };
+  const editor = { getModel: () => model, getSelections: () => carets.map(at => caretAt(at)), getSelection: () => caretAt(carets[0]), getPosition: () => placeOf(carets[0]), hasTextFocus: () => true, pushUndoStop: () => steps.push('stop'), revealPosition() {},
+    // As the editor does it: every caret has a command or none, the changes are made together, and a caret that was kept moves with them.
+    executeCommands(_, commands) {
+      const changes = [], kept = new Map();
+      commands.forEach((command, index) => command?.getEditOperations(model, { addEditOperation: (range, next) => changes.push({ start: from(range), end: to(range), text: next }), trackSelection: selection => { kept.set(`caret ${index}`, offsetOf(selection.positionLineNumber, selection.positionColumn)); return `caret ${index}`; } }));
+      const moved = at => at + changes.filter(change => change.end <= at).reduce((sum, change) => sum + change.text.length - (change.end - change.start), 0), next = carets.map(moved), after = new Map([...kept].map(([id, at]) => [id, moved(at)]));
+      for (const change of changes.sort((a, b) => b.start - a.start)) text = text.slice(0, change.start) + change.text + text.slice(change.end);
+      carets = next; steps.push('change'); commands.forEach((command, index) => { if (!command) return; const found = command.computeCursorState(model, { getTrackedSelection: id => caretAt(after.get(id)) }); carets[index] = offsetOf(found.positionLineNumber, found.positionColumn); });
+    },
+    executeCommand(source, command) { this.executeCommands(source, [command]); }, executeEdits() { throw Error('The closing keys change the text through commands.'); },
+    _getViewModel: () => ({ getCursorAutoClosedCharacters: () => [] }), onDidType: listener => { typed = listener; return { dispose() {} }; }, onDidDispose: () => ({ dispose() {} }) };
+  connectSmartKeys({ editors: { listCodeEditors: () => [editor], onCodeEditorAdd: () => ({ dispose() {} }) }, active: () => editor, setting: key => settings[key], context: () => '', on() {}, keep() {},
+    ...run === null ? {} : { run: command => { asked.push(command); return (run ?? (async () => true))(command); } } });
+  return { asked, steps, shown: () => joined(text, carets),
+    type(sign) { carets = carets.map((at, index) => { text = text.slice(0, at + index) + sign + text.slice(at + index); return at + index + 1; }); steps.push('type'); typed(sign); return joined(text, carets); } };
+}
+
+test('the braces of the rows of test/fixtures/smart-keys.json stand where IntelliJ IDEA put them', async () => {
+  const rows = require('./fixtures/smart-keys.json').java.filter(([, keys]) => keys.length === 1 && keys[0] === '}'), caretLine = text => text.split('\n').find(row => row.includes('|')); assert.ok(rows.length >= 3);
+  for (const [name, , before, after] of rows) assert.equal(caretLine((await ruled(before, '}')).text), caretLine(after), name);
+});
+
+test('in the editor the brace moves with the key, and the engine is asked to lay the block out', async () => {
+  const one = await open('class Kettle {\n    void boil(int level) {\n        while (level<3) {\n        level++;\n   |');
+  assert.equal(one.type('}'), 'class Kettle {\n    void boil(int level) {\n        while (level<3) {\n        level++;\n        }|'); assert.deepEqual(one.asked, [COMMAND]);
+  // The brace and its move are one step: nothing ends the step of the typed sign before the move.
+  assert.deepEqual(one.steps, ['type', 'change']);
+  const right = await open('class Kettle {\n    void boil() {\n        pour();\n    |'); assert.equal(right.type('}'), 'class Kettle {\n    void boil() {\n        pour();\n    }|'); assert.deepEqual(right.steps, ['type'], 'a brace that the editor placed is left alone'); assert.deepEqual(right.asked, [COMMAND]);
+  const several = await open('class Kettle {\n    void boil() {\n        pour();\n  |\n    void cool() {\n        stop();\n            |\n');
+  assert.equal(several.type('}'), 'class Kettle {\n    void boil() {\n        pour();\n    }|\n    void cool() {\n        stop();\n    }|\n'); assert.deepEqual(several.asked, [COMMAND], 'once for all carets');
+});
+
+test('tabs, the line ends of Windows and a failing engine', async () => {
+  assert.equal((await open('class Kettle {\n\tvoid boil() {\n\t\twhile (hot) {\n\t\t\tpour();\n|', { tabs: true })).type('}'), 'class Kettle {\n\tvoid boil() {\n\t\twhile (hot) {\n\t\t\tpour();\n\t\t}|');
+  assert.equal((await open('class Kettle {\n    void boil() {\n        pour();\n            |\n}\n', { eol: '\r\n' })).type('}'), 'class Kettle {\n    void boil() {\n        pour();\n    }|\n}\n');
+  const failing = await open('class Kettle {\n    void boil() {\n        pour();\n  |', { run: async () => { throw Error('The command is not there yet.'); } });
+  assert.equal(failing.type('}'), 'class Kettle {\n    void boil() {\n        pour();\n    }|'); await new Promise(resolve => setImmediate(resolve)); assert.deepEqual(failing.asked, [COMMAND]);
+  assert.equal((await open('class Kettle {\n    void boil() {\n        pour();\n  |', { run: null })).type('}'), 'class Kettle {\n    void boil() {\n        pour();\n    }|', 'a window without commands of extensions');
+});
+
+test('the setting of Smart Keys turns the layout off, and other code is none of it', async () => {
+  const off = await open('class Kettle {\n    void boil() {\n        pour();\n  |', { settings: { 'rocketbrain.java.reformatBlockOnBrace': false } });
+  assert.equal(off.type('}'), 'class Kettle {\n    void boil() {\n        pour();\n    }|', 'the brace still finds its place'); assert.deepEqual(off.asked, []);
+  for (const [marked, sign, options] of [['class Kettle {\n    void boil() {\n        while (hot) { pour();|', '}'], ['class Kettle {\n    int[] marks = {5,\n  6\n  |', '}'], ['begin\n  select 1;\n      |', '}', { language: 'sql' }], ['        switch (level) {\n  case 2|', ':', { language: 'sql' }], ['    /*\n   a note\n   *|', '/']]) {
+    const kept = await open(marked, options); assert.equal(kept.type(sign), marked.replace('|', `${sign}|`)); assert.deepEqual(kept.asked, []); assert.deepEqual(kept.steps, ['type']);
+  }
+  const label = await open('        switch (level) {\n  case 2|'); assert.equal(label.type(':'), '        switch (level) {\n            case 2:|'); assert.deepEqual(label.asked, [], 'a label is no block');
+  const selected = await open('class Kettle {\n    void boil() {\n        pour();\n  |'); selected.type('}'); assert.deepEqual(selected.asked, [COMMAND]);
+});
+
+// ---- the block and its layout
+
+const blocksOf = marked => { const { text, carets } = split(marked); return closedBlocks(text, carets).map(({ from, to }) => text.slice(from, to)); };
+
+test('a closed block reaches from behind what stands before its brace to the typed one', () => {
+  assert.deepEqual(blocksOf('class Kettle {\n    void boil(int level) {\n        while (level<3){\n        level++;\n        }|'), ['{\n        level++;\n        }']);
+  assert.deepEqual(blocksOf('    if (hot) {\n        pour();\n    } else  {\n   stop();\n    }|'), ['  {\n   stop();\n    }'], 'the blanks before the brace belong to it, the block before does not');
+  assert.deepEqual(blocksOf('    Runnable job=new Runnable() // later\n    {\n    }|'), [' // later\n    {\n    }']);
+  assert.deepEqual(blocksOf('{\n}|'), ['{\n}']);
+  for (const none of ['    while (hot) { pour();}|', '    int[] marks = {5,\n  6\n  }|', '    @Marks({\n  5\n  }|', '    int[][] marks = {{5},\n  {6\n  }|', '    while (hot) {\n    }\n|', '    // {\n    }|', '    String note = "{\n    }|'])
+    assert.deepEqual(blocksOf(none), [], none);
+  assert.deepEqual(blocksOf('    void boil() {\n        while (hot) {\n        pour();\n        }|\n    }|\n    void cool() {\n    }|'), [' {\n        while (hot) {\n        pour();\n        }\n    }', ' {\n    }'], 'a block inside another one is laid out with it');
+});
+
+/** What an engine answers for a range: the blanks between two words as its layout of the whole text has them. */
+function engineEdits(text, formatted, from, to) {
+  const here = codeOf(text), there = codeOf(formatted), edits = []; assert.deepEqual(here.map(token => token.value), there.map(token => token.value), 'the sample layout keeps the code');
+  for (let index = 0; index + 1 < here.length; index++) {
+    const start = here[index].end, end = here[index + 1].start, gap = formatted.slice(there[index].end, there[index + 1].start);
+    if (start >= from && end <= to && gap !== text.slice(start, end)) edits.push({ start, end, text: gap });
+  }
+  return edits;
+}
+const after = (text, change) => change ? text.slice(0, change.start) + change.text + text.slice(change.end) : text;
+
+test('the lines of a block move to where its brace stands', () => {
+  // The engine counts from the top of the file; the method here stands two blanks in, and the loop under it.
+  const text = 'class Kettle {\n  void boil(int level) {\n  while (level<3){\n  level++;\n        pour( level );\n  }\n', formatted = 'class Kettle {\n    void boil(int level) {\n        while (level < 3) {\n            level++;\n            pour(level);\n        }\n';
+  const [block] = closedBlocks(text, [text.lastIndexOf('}') + 1]), change = laidOut(text, block, engineEdits(text, formatted, block.from, block.to));
+  assert.equal(after(text, change), 'class Kettle {\n  void boil(int level) {\n  while (level<3) {\n      level++;\n      pour(level);\n  }\n', 'the head keeps its blanks, the block is laid out under it');
+  assert.ok(change.start >= block.from && change.end < block.to, 'the typed brace is not written again');
+  assert.equal(laidOut(text, block, []), undefined); assert.equal(laidOut(text, block, engineEdits(text, text, block.from, block.to)), undefined);
+  const done = after(text, change), [again] = closedBlocks(done, [done.lastIndexOf('}') + 1]); assert.equal(laidOut(done, again, engineEdits(done, formatted, again.from, again.to)), undefined, 'a block that is laid out stays');
+});
+
+test('changes outside the block and changes of the code are not taken', () => {
+  const text = 'class Kettle {\n    void boil( ) {\n        while (hot) {\n    pour( );\n        }\n', formatted = 'class Kettle {\n    void boil() {\n        while (hot) {\n            pour();\n        }\n';
+  const [block] = closedBlocks(text, [text.lastIndexOf('}') + 1]), all = engineEdits(text, formatted, 0, text.length);
+  assert.equal(after(text, laidOut(text, block, all)), 'class Kettle {\n    void boil( ) {\n        while (hot) {\n            pour();\n        }\n', 'the head of the method is outside');
+  assert.equal(laidOut(text, block, [{ start: block.from + 2, end: block.from + 2, text: 'int extra;' }]), undefined);
+  assert.equal(laidOut(text, block, [{ start: block.from, end: block.to, text: ' {\n            pour();\n        }\n\n' }]), undefined, 'nothing comes behind the brace');
+  assert.equal(laidOut(text, block, [{ start: block.from, end: block.from + 4, text: ' {' }, { start: block.from + 2, end: block.from + 8, text: '' }]), undefined, 'two changes of the same place');
+  assert.equal(after(text, laidOut(text, block, [{ start: block.from, end: block.to, text: ' {\n            pour();\n        }' }])), 'class Kettle {\n    void boil( ) {\n        while (hot) {\n            pour();\n        }\n', 'one change for the whole range');
+});
+
+test('a text block keeps its lines, Windows its line ends and a file its tabs', () => {
+  const text = '  void note() {\n  String text = """\n      one\n    two\n      """;\n     send(text);\n  }', formatted = 'void note() {\n    String text = """\n      one\n    two\n      """;\n    send(text);\n}';
+  const [block] = closedBlocks(text, [text.length]); assert.equal(after(text, laidOut(text, block, engineEdits(text, formatted, block.from, block.to))), '  void note() {\n      String text = """\n      one\n    two\n      """;\n      send(text);\n  }');
+  const windows = 'class Kettle {\r\n  void boil() {\r\n  pour( );\r\n\r\n\r\n      stop();\r\n  }', laid = 'class Kettle {\n    void boil() {\n        pour();\n\n        stop();\n    }';
+  const [wide] = closedBlocks(windows, [windows.length]), change = laidOut(windows, wide, engineEdits(windows, laid, wide.from, wide.to));
+  assert.equal(after(windows, change), 'class Kettle {\r\n  void boil() {\r\n      pour();\r\n\r\n      stop();\r\n  }'); assert.ok(windows[change.start] !== '\n' && windows[change.end] !== '\n', 'no line end is cut in two');
+  const tabbed = 'class Kettle {\n\tvoid boil() {\n\t\t\tpour( );\nstop();\n\t}', withTabs = 'class Kettle {\n\t\tvoid boil() {\n\t\t\tpour();\n\t\t\tstop();\n\t\t}';
+  const [deep] = closedBlocks(tabbed, [tabbed.length]); assert.equal(after(tabbed, laidOut(tabbed, deep, engineEdits(tabbed, withTabs, deep.from, deep.to), { tabSize: 4, insertSpaces: false })), 'class Kettle {\n\tvoid boil() {\n\t\tpour();\n\t\tstop();\n\t}');
+});
+
+// ---- the command
+
+/** An editor of the extensions with the carets at | , and what was done to it. */
+function desk(marked, { language = 'java', setting, options = { tabSize: 4, insertSpaces: true } } = {}) {
+  let { text, carets } = split(marked), version = 1; const commands = new Map(), written = [];
+  const positionAt = at => { const before = text.slice(0, at), line = before.split('\n').length - 1; return { line, character: at - before.lastIndexOf('\n') - 1 }; }, offsetAt = ({ line, character }) => text.split('\n').slice(0, line).reduce((sum, row) => sum + row.length + 1, 0) + character;
+  class Range { constructor(start, end) { Object.assign(this, { start, end }); } }
+  const document = { languageId: language, uri: { toString: () => 'file:///work/Kettle.java' }, get version() { return version; }, getText: () => text, positionAt, offsetAt };
+  const editor = { document, options, get selections() { return carets.map(at => ({ isEmpty: true, active: positionAt(at) })); },
+    async edit(change, steps) { const list = []; change({ replace: (range, next) => list.push({ start: offsetAt(range.start), end: offsetAt(range.end), text: next }) }); for (const item of list.sort((a, b) => b.start - a.start)) { text = text.slice(0, item.start) + item.text + text.slice(item.end); carets = carets.map(at => at >= item.end ? at + item.text.length - (item.end - item.start) : at); } version++; written.push({ steps, count: list.length }); return true; } };
+  const vscode = { Range, window: { activeTextEditor: editor }, workspace: { getConfiguration: (section, scope) => ({ get: (key, fallback) => { assert.equal(`${section}.${key}`, 'rocketbrain.java.reformatBlockOnBrace'); assert.equal(scope, document); return setting ?? fallback; } }) },
+    commands: { registerCommand: (id, run) => { commands.set(id, run); return { dispose() {} }; } } };
+  return { vscode, written, shown: () => joined(text, carets), text: () => text, run: () => commands.get(COMMAND)(), type(at, next) { text = text.slice(0, at) + next + text.slice(at); carets = carets.map(caret => caret >= at ? caret + next.length : caret); version++; } };
+}
+/** An engine that lays the whole text out as given and answers for the asked range, as the editor passes its answer on. */
+const engine = (formatted, asked = []) => (document, range, options) => { asked.push(options); const text = document.getText(); return engineEdits(text, formatted, document.offsetAt(range.start), document.offsetAt(range.end)).map(edit => ({ range: { start: document.positionAt(edit.start), end: document.positionAt(edit.end) }, newText: edit.text })); };
+
+const sample = 'class Kettle {\n    void boil(int level) {\n    while (level<3){\n    level++;\n          pour( level );\n    }|', sampleLaid = 'class Kettle {\n    void boil(int level) {\n        while (level < 3) {\n            level++;\n            pour(level);\n        }';
+
+test('the command lays out the closed block as a step of its own', async () => {
+  const one = desk(sample), asked = []; registerClosingKeys(one.vscode, { format: engine(sampleLaid, asked) });
+  assert.equal(await one.run(), true); assert.equal(one.shown(), 'class Kettle {\n    void boil(int level) {\n    while (level<3) {\n        level++;\n        pour(level);\n    }|');
+  assert.deepEqual(one.written, [{ steps: { undoStopBefore: true, undoStopAfter: true }, count: 1 }]); assert.deepEqual(asked, [{ tabSize: 4, insertSpaces: true }]);
+  assert.equal(await one.run(), false, 'nothing is left to do'); assert.equal(one.written.length, 1);
+  const two = desk('class Kettle {\n    void boil() {\n    pour( );\n    }|\n    void cool() {\n          stop( );\n    }|\n'); registerClosingKeys(two.vscode, { format: engine('class Kettle {\n    void boil() {\n        pour();\n    }\n    void cool() {\n        stop();\n    }\n') });
+  assert.equal(await two.run(), true); assert.equal(two.shown(), 'class Kettle {\n    void boil() {\n        pour();\n    }|\n    void cool() {\n        stop();\n    }|\n'); assert.deepEqual(two.written.map(item => item.count), [2], 'all carets in one step');
+  const wide = desk(sample, { options: { tabSize: 8, indentSize: 2, insertSpaces: false } }), sizes = []; registerClosingKeys(wide.vscode, { format: engine(sampleLaid, sizes) }); await wide.run(); assert.deepEqual(sizes, [{ tabSize: 2, insertSpaces: false }], 'an indent of its own comes before the tab size');
+});
+
+test('a slow, failing or absent engine leaves the block as it was typed', async () => {
+  const typedText = sample.replace('|', '');
+  const slow = desk(sample); registerClosingKeys(slow.vscode, { patience: 20, format: () => new Promise(resolve => setTimeout(() => resolve(engine(sampleLaid)(slow.vscode.window.activeTextEditor.document, { start: { line: 0, character: 0 }, end: { line: 5, character: 5 } }, {})), 200)) });
+  assert.equal(await slow.run(), false); assert.equal(slow.text(), typedText); assert.deepEqual(slow.written, []);
+  const failing = desk(sample); registerClosingKeys(failing.vscode, { format: async () => { throw Error('The engine is starting.'); } }); assert.equal(await failing.run(), false); assert.equal(failing.text(), typedText);
+  const silent = desk(sample); registerClosingKeys(silent.vscode, { format: async () => undefined }); assert.equal(await silent.run(), false); assert.equal(silent.text(), typedText);
+  const none = desk(sample); none.vscode.commands.executeCommand = async (id, uri, range, options) => { assert.equal(id, 'vscode.executeFormatRangeProvider'); assert.equal(uri, none.vscode.window.activeTextEditor.document.uri); assert.deepEqual(options, { tabSize: 4, insertSpaces: true }); return []; };
+  registerClosingKeys(none.vscode); assert.equal(await none.run(), false, 'the formatter of the editor is asked when no other is given'); assert.equal(none.text(), typedText);
+});
+
+test('the setting, other languages and text typed in the meantime', async () => {
+  const neverAsked = () => { throw Error('The formatter was asked.'); };
+  for (const made of [desk(sample, { setting: false }), desk(sample, { language: 'sql' }), desk('class Kettle {\n    void boil() { pour();}|'), desk('class Kettle {\n    int[] marks = {5,\n  6\n  }|')]) { registerClosingKeys(made.vscode, { format: neverAsked }); assert.equal(await made.run(), false); assert.deepEqual(made.written, []); }
+  const on = desk(sample, { setting: true }); registerClosingKeys(on.vscode, { format: engine(sampleLaid) }); assert.equal(await on.run(), true);
+  // A line typed behind the brace while the engine works stays, and the block is still laid out.
+  const behind = desk(sample), end = sample.indexOf('|'); registerClosingKeys(behind.vscode, { format: async (...asked) => { behind.type(end, '\n    pour(0);'); return engine(`${sampleLaid}\n    pour(0);`)(...asked); } });
+  assert.equal(await behind.run(), true); assert.equal(behind.shown(), 'class Kettle {\n    void boil(int level) {\n    while (level<3) {\n        level++;\n        pour(level);\n    }\n    pour(0);|');
+  const before = desk(sample); registerClosingKeys(before.vscode, { format: async (...asked) => { const found = engine(sampleLaid)(...asked); before.type(0, '// kettle\n'); return found; } });
+  assert.equal(await before.run(), false, 'a change before the brace makes the answer stale'); assert.equal(before.text(), `// kettle\n${sample.replace('|', '')}`);
+});

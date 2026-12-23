@@ -410,6 +410,8 @@ test('Smart Keys has the rows of the original DataGrip page, and the rows after 
     'Reformat again to remove custom line breaks']);
   assert.equal(all().some(element => element.className === 'rb-settings-note'), false);
   assert.deepEqual([control('Use "CamelHumps" words').checked, control('Use "CamelHumps" words').disabled], [false, true]);
+  // In DataGrip the row of the closing brace shows the recorded mark only: the block that is laid out is a Java one.
+  assert.deepEqual([control("Reformat block on typing '}'").checked, control("Reformat block on typing '}'").disabled], [true, true]);
   assert.deepEqual([control('Smart indent').checked, control('Smart indent').disabled, control('Insert paired brackets (), [], {}, <>').disabled], [true, false, false]);
   assert.deepEqual([...control('Unindent on Backspace').children].map(option => option.textContent),
     ['Disabled', 'To proper indent position', 'To nearest indent position']);
@@ -422,8 +424,8 @@ test('Smart Keys has the rows of the original DataGrip page, and the rows after 
 test('Smart Keys in Java mode adds the IDEA rows: the documentation stub under Enter and the JavaDoc and Kotlin groups', async () => {
   // orig-idea/settings-smart-keys-0230.png and settings-smart-keys-2-0230.png.
   const configurationService = {
-    keys: () => ({ default: ['editor.autoClosingBrackets', 'editor.autoClosingQuotes', 'editor.autoSurround', ...smartKeyDefaults.map(([key]) => key)] }),
-    inspect: key => ({ defaultValue: new Map(smartKeyDefaults).get(key) ?? 'languageDefined' }),
+    keys: () => ({ default: ['editor.autoClosingBrackets', 'editor.autoClosingQuotes', 'editor.autoSurround', 'rocketbrain.java.reformatBlockOnBrace', ...smartKeyDefaults.map(([key]) => key)] }),
+    inspect: key => ({ defaultValue: key === 'rocketbrain.java.reformatBlockOnBrace' ? true : new Map(smartKeyDefaults).get(key) ?? 'languageDefined' }),
     async updateValue() {},
   };
   const workbench = createWorkbench('intellij', false, 1, [], { configurationService });
@@ -442,6 +444,9 @@ test('Smart Keys in Java mode adds the IDEA rows: the documentation stub under E
   const control = label => all().find(element => element.attributes.get('aria-label') === label);
   assert.deepEqual(["Don't show Java to Kotlin conversion dialog on paste", 'Convert pasted Java code to Kotlin']
     .map(label => control(label).checked), [false, true]);
+  // The row of the closing brace is a setting of the Java editor here: on at first, and it can be switched off.
+  assert.deepEqual([order[4], control("Reformat block on typing '}'").checked, control("Reformat block on typing '}'").disabled], ["Reformat block on typing '}'", true, false]);
+  assert.equal(require('../package.json').contributes.configuration.properties['rocketbrain.java.reformatBlockOnBrace'].default, true);
 });
 
 test('Data Editor and Viewer has the groups and rows of the original DataGrip page', async () => {

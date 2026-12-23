@@ -43,6 +43,7 @@ const { files: detectedIndentFiles, patchSource: patchDetectedIndentSource } = r
 const { files: commandListFiles, patchSource: patchCommandListSource } = require('./command-completion-list.cjs');
 const { menubarPath: nativeMenubarPath, menuPath: nativeMenuPath, actionsPath: nativeMenuActionsPath,
   sourceSha256: nativeToggleSourceSha256, patchNativeToggleSources, patchNativeToggleCompiled } = require('./native-toggle-menus.cjs');
+const { patchClickGestureSource, patchClickRoutesSource } = require('./editor-clicks.cjs');
 const javaDefinitionPreviewPath = 'src/vs/editor/contrib/gotoSymbol/browser/link/goToDefinitionAtPosition.ts';
 const javaDefinitionPreviewSha256 = 'cbaefd41550a066fe7b88908bbbf855645290bd5cd4941f7790dc4cd3d43099f';
 const javaLinkGesturePath = 'src/vs/editor/contrib/gotoSymbol/browser/link/clickLinkGesture.ts';
@@ -99,7 +100,7 @@ const gitWindowSource = path.join(__dirname, 'workbench', 'rocketbrainGitWindow.
 const gitBranchesModule = 'browser/rocketbrainGitBranches.ts';
 const gitBranchesSource = path.join(__dirname, 'workbench', 'rocketbrainGitBranches.ts');
 // The Run and Debug tool windows, in the order their parts need each other, and the inspections.
-const debugModules = ['DebugText', 'DebugConsole', 'DebugTree', 'TestRunner', 'DebugWindow', 'DebugDialogs', 'DebugConnect', 'InspectionProblems', 'InspectionsPage', 'IntentionsPage', 'IntentionFilter', 'IntentionPopup', 'RunWidget', 'ProjectDialogs', 'DatabaseDialogs', 'TableEditor', 'DataTransfer', 'LocalHistory', 'LocalHistoryConnect', 'GitSelectionHistory', 'GitChanges', 'GitChangelists', 'GitShelf', 'GitConflicts', 'GitMerge', 'IdeWindows', 'PrintWindow', 'MigrationMaps', 'EmptyEditor', 'TypeMigration', 'FindWindow', 'FindConnect', 'DefinitionPopup', 'TargetList', 'BuildWindow', 'HierarchyWindow', 'CoverageWindow', 'CoverageConnect', 'EndpointsWindow', 'DatabaseChangesWindow', 'ServicesWindow', 'HttpResponses', 'HttpViewer', 'HttpToolbar', 'HttpConnect', 'MessagesWindow', 'MarkupWindows', 'MarkupConnect', 'DependencyWindow', 'DependencyConnect', 'InspectionRuns', 'InspectionResults', 'InspectionConnect', 'CodeTools', 'ProjectWizard', 'FullTextSearch', 'Refactoring', 'LiveTemplates', 'Macros', 'StatusWidgets', 'RecentFiles', 'MenuCommands', 'JavaDocumentation', 'Documentation', 'DatabaseExplorer', 'DatabaseTreeMenu', 'InspectionWidget', 'ImportHint', 'UsagesPopup', 'SearchEverywhere', 'SmartKeysJava', 'SmartKeysSql', 'SmartKeys', 'CompletionKeys', 'AskWindows', 'TreeKeys', 'NavigationList'].map(name => ({ tag: name.replace(/(?!^)[A-Z]/g, ' $&').toUpperCase(),
+const debugModules = ['DebugText', 'DebugConsole', 'DebugTree', 'TestRunner', 'DebugWindow', 'DebugDialogs', 'DebugConnect', 'InspectionProblems', 'InspectionsPage', 'IntentionsPage', 'IntentionFilter', 'IntentionPopup', 'RunWidget', 'ProjectDialogs', 'DatabaseDialogs', 'TableEditor', 'DataTransfer', 'LocalHistory', 'LocalHistoryConnect', 'GitSelectionHistory', 'GitChanges', 'GitChangelists', 'GitShelf', 'GitConflicts', 'GitMerge', 'IdeWindows', 'PrintWindow', 'MigrationMaps', 'EmptyEditor', 'TypeMigration', 'FindWindow', 'FindConnect', 'DefinitionPopup', 'TargetList', 'BuildWindow', 'HierarchyWindow', 'CoverageWindow', 'CoverageConnect', 'EndpointsWindow', 'DatabaseChangesWindow', 'ServicesWindow', 'HttpResponses', 'HttpViewer', 'HttpToolbar', 'HttpConnect', 'MessagesWindow', 'MarkupWindows', 'MarkupConnect', 'DependencyWindow', 'DependencyConnect', 'InspectionRuns', 'InspectionResults', 'InspectionConnect', 'CodeTools', 'ProjectWizard', 'FullTextSearch', 'Refactoring', 'LiveTemplates', 'Macros', 'StatusWidgets', 'RecentFiles', 'MenuCommands', 'JavaDocumentation', 'Documentation', 'DatabaseExplorer', 'DatabaseTreeMenu', 'InspectionWidget', 'ImportHint', 'UsagesPopup', 'SearchEverywhere', 'SmartKeysJava', 'SmartKeysSql', 'SmartKeys', 'CompletionKeys', 'AskWindows', 'TreeKeys', 'TreeSearch', 'NavigationList', 'CodeFolds', 'EditKeys', 'GutterMarks'].map(name => ({ tag: name.replace(/(?!^)[A-Z]/g, ' $&').toUpperCase(),
   module: `browser/rocketbrain${name}.ts`, source: path.join(__dirname, 'workbench', `rocketbrain${name}.ts`) }));
 const menusToolbarsModule = 'browser/rocketbrainMenusToolbars.ts';
 const menusToolbarsSource = path.join(__dirname, 'workbench', 'rocketbrainMenusToolbars.ts');
@@ -558,9 +559,10 @@ function installSourcePatch(checkout) {
   fs.writeFileSync(markerLookFile, patchMarkerLookSource(markerLook));
   for (const { name, text } of detectedIndents) fs.writeFileSync(name, text);
   for (const { name, text } of commandLists) fs.writeFileSync(name, text);
+  // The clicks of the keymaps (editor-clicks.cjs) go in first, on the pinned text; the Java patches keep their own anchors.
   fs.writeFileSync(javaDefinitionFile, patchJavaNavigationActionTrace(
-    patchJavaDefinitionFailureMessage(patchJavaDefinitionPreview(javaDefinition))));
-  fs.writeFileSync(javaLinkGestureFile, patchJavaNavigationGestureTrace(patchJavaDefinitionGesture(javaLinkGesture)));
+    patchJavaDefinitionFailureMessage(patchJavaDefinitionPreview(patchClickRoutesSource(javaDefinition)))));
+  fs.writeFileSync(javaLinkGestureFile, patchJavaNavigationGestureTrace(patchJavaDefinitionGesture(patchClickGestureSource(javaLinkGesture))));
   fs.writeFileSync(javaNavigationActionFile, patchJavaNavigationActionTrace(javaNavigationAction, false, 'command'));
   fs.writeFileSync(nativeMenubarFile, nativeTogglePatched.menubar);
   fs.writeFileSync(nativeMenuFile, nativeTogglePatched.menu);

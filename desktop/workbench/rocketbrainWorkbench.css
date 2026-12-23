@@ -11058,6 +11058,34 @@ body > iframe.rb-print-frame { position: fixed; left: 0; top: 0; width: 1px; hei
 .monaco-workbench.rb-workbench .rb-java-doc [data-kind="string"] { color: var(--rb-doc-string); }
 .monaco-workbench.rb-workbench .rb-java-doc [data-kind="comment"] { color: var(--vscode-descriptionForeground); }
 .monaco-workbench.rb-workbench .rb-java-doc a[data-kind="type"] { color: inherit; }
+/* What is wrong at the name under the mouse, as the head of its documentation: the messages with More at the right, below them the first
+   fix and "More actions…" with their keys, then a line. In a dark theme the head has the colour of the window and the documentation below
+   it a darker one, as in IntelliJ IDEA 2026.3; the rows are 37 and 25 pixels high there. The text keeps its size when the documentation changes its own. */
+.monaco-workbench.rb-workbench .rb-doc-problems {
+	position: relative; flex: none; box-sizing: border-box; max-height: 200px; overflow: auto; margin: -12px -18px 16px -16px; padding: 9px 0 9px 20px;
+	border-bottom: 1px solid var(--vscode-editorHoverWidget-border, var(--rb-border)); border-radius: 5px 5px 0 0;
+	background: var(--vscode-editorHoverWidget-background); font-size: 13px; line-height: 18px;
+}
+.monaco-workbench.rb-workbench .rb-java-doc > .rb-doc-problems { margin: -14px -6px 16px -20px; }
+.monaco-workbench.rb-workbench.vs-dark .rb-doc-headed { background: color-mix(in srgb, var(--vscode-editorHoverWidget-background) 65%, #000); }
+.monaco-workbench.rb-workbench .rb-doc-problem { padding-right: 40px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.monaco-workbench.rb-workbench .rb-doc-problem + .rb-doc-problem { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--vscode-editorHoverWidget-border, var(--rb-border)); }
+.monaco-workbench.rb-workbench .rb-doc-problem-more {
+	position: absolute; top: 7px; right: 7px; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 4px; background: transparent; color: inherit; cursor: pointer;
+}
+.monaco-workbench.rb-workbench .rb-doc-problem-more:hover { background: var(--vscode-toolbar-hoverBackground); }
+/* In a narrow window the second link goes below the first. */
+.monaco-workbench.rb-workbench .rb-doc-problem-fixes { display: flex; flex-wrap: wrap; align-items: baseline; margin: 8px 0 -1px; padding-right: 20px; white-space: nowrap; }
+.monaco-workbench.rb-workbench .rb-doc-problems-plain > .rb-doc-problem-fixes { display: none; }
+.monaco-workbench.rb-workbench .rb-doc-problem-link { padding: 0; border: 0; background: transparent; color: var(--vscode-textLink-foreground); font: inherit; cursor: pointer; }
+.monaco-workbench.rb-workbench .rb-doc-problem-link:hover { text-decoration: underline; }
+.monaco-workbench.rb-workbench .rb-doc-problem-key { margin: 0 26px 0 16px; color: var(--vscode-descriptionForeground); }
+.monaco-workbench.rb-workbench .rb-doc-problem-key:last-child { margin-right: 0; }
+/* A problem at a place without documentation: the head is the whole window. */
+.monaco-workbench.rb-workbench .rb-doc-problem-only { min-width: 0; padding: 0; }
+.monaco-workbench.rb-workbench .rb-doc-problem-only > .rb-doc-problems { margin: 0; border-bottom: 0; border-radius: 5px; }
+.monaco-workbench.rb-workbench .rb-doc-problem-only > :not(.rb-doc-problems) { display: none; }
+.monaco-workbench.rb-workbench.vs-dark .rb-doc-problem-only { background: var(--vscode-editorHoverWidget-background); }
 /* Adjust Font Size… of the documentation, and the documentation part of the editor's popup in that size
    (docs/desktop-04530-documentation-options.md). Code OSS writes its own size on the code of the popup. */
 .monaco-workbench.rb-workbench .monaco-editor .monaco-hover .markdown-hover { font-size: var(--rb-documentation-font-size, 13px); }

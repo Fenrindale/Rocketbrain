@@ -6,6 +6,7 @@ const { proposalHole,readProposalSite,jdtProposalCandidates,proposalExpression,v
   instanceProposalCandidates } = require('./expected-completion-proposals');
 const { collectionProposalCandidates } = require('./expected-collection-completion');
 const { lexJava } = require('../spring/java');
+const { anonymousChoices,writeAnonymous } = require('./anonymous-class');
 
 const COMMAND = 'rocketbrain.java.completeExpectedValue';
 const REPEAT_COMMAND = 'rocketbrain.java.expandExpectedValue';
@@ -253,10 +254,16 @@ function createExpectedCompletion(vscode,{
     const editor=vscode.window.activeTextEditor;
     const position=editor?.selection.active;
     await vscode.commands.executeCommand('hideSuggestWidget');
-    const report=await operation('Find Type-Compatible Java Values',cancellation=>inspect({
+    // An interface or an abstract class that is expected behind `new` is listed first, as an anonymous class with its methods
+    // (anonymous-class.js). The engine names it also where javac can't read the statement yet, as before its semicolon.
+    const classes=await anonymousChoices(java,editor).catch(()=>[]);
+    const report=await Promise.resolve(operation('Find Type-Compatible Java Values',cancellation=>inspect({
       document:editor?.document,position,cancellation
-    }));
-    if (!report.candidates.length && (report.completionKind || !canRepeat)) {
+    }))).catch(error=>{
+      if (!classes.length) throw error;
+      return {candidates:[],completionKind:'new',expectedType:classes[0].head};
+    });
+    if (!classes.length && !report.candidates.length && (report.completionKind || !canRepeat)) {
       const category=report.completionKind==='new'?'constructors':'members';
       void vscode.window.showInformationMessage(report.completionKind?'No compatible Java '+category+' match '+report.expectedType+'.':
         'No visible values match '+report.expectedType+'.');
@@ -265,10 +272,12 @@ function createExpectedCompletion(vscode,{
     const current=()=>vscode.window.activeTextEditor===editor&&editor.selection.active.line===position.line&&
       editor.selection.active.character===position.character;
     if (!current()) return;
-    const choice=!report.completionKind&&canRepeat
+    const choice=!classes.length&&!report.completionKind&&canRepeat
       ? await pickOrdinary(report,current)
-      : await vscode.window.showQuickPick(pickerItems(report.candidates),{title:'Complete '+report.expectedType,
-        placeHolder:'Choose a type-compatible Java value'});
+      : await vscode.window.showQuickPick([...classes.map(({id,label,description})=>({id,label,description})),...pickerItems(report.candidates)],
+        {title:'Complete '+report.expectedType,placeHolder:'Choose a type-compatible Java value'});
+    const anonymous=choice&&classes.find(item=>item.id===choice.id);
+    if (anonymous) return current()&&writeAnonymous(vscode,java,editor,anonymous);
     return choice&&current()&&operation('Verify Java Value Completion',cancellation=>apply(report,choice.id,{cancellation}));
   }
 

@@ -268,6 +268,11 @@ function registerUnifiedSearch(context, vscode, { database, objectSources, schem
     if (!result) throw Error('Choose a result from the current search.');
     if (result.type === 'database-name' || result.type === 'database-ddl') {
       guard(undefined, observed.frame);
+      // A table, a view or one of their columns opens the data, as the rows of every other engine do; a column chooses its first cell.
+      const { object } = result, table = object?.owner ?? object;
+      if (desktop && result.type === 'database-name' && database.openMysqlObjectData && ['table', 'view'].includes(table?.kind) && (!object.owner || object.kind === 'column')) {
+        return database.openMysqlObjectData({ name: table.name, schema: table.schema, kind: table.kind }, undefined, object.owner ? { column: object.name } : {});
+      }
       return objectSources.openSearchResult(result);
     }
     guard();
@@ -349,7 +354,8 @@ function registerUnifiedSearch(context, vscode, { database, objectSources, schem
   async function goToSqlSymbol() {
     guard();
     const live = database.liveCatalogSnapshot();
-    if (!live) return vscode.commands.executeCommand('workbench.action.showAllSymbols');
+    // Without a connected source there is nothing of a database to look through: Search Everywhere opens on its tab, as outside a SQL editor.
+    if (!live) return vscode.commands.executeCommand('rocketbrain.desktop.searchEverywhereDialog', { tab: 'symbols' });
     const frame = generation;
     const term = await vscode.window.showInputBox({ title: 'Go to SQL Symbol',
       placeHolder: 'Table, column, routine, or other database symbol',

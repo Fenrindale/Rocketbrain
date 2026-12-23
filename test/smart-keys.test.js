@@ -28,7 +28,8 @@ test('Enter, Backspace and typed signs of Java do what they did in IntelliJ IDEA
     const found = after(row, (text, at, key) => key === 'Enter' ? javaEnter(text, at, { unit: 4 }) : key === 'Backspace' ? javaBackspace(text, at, 4) : ['Tab', 'Home', 'End'].includes(key) ? undefined : javaTyped(text, at, key));
     if (found.left) { if (found.left === 'Enter' || found.left === 'Backspace') left.push(row[0]); } else if (found.text !== row[3]) wrong.push(row[0]);
   }
-  // The pairs of quotes and round brackets, and the place of a typed }, are the editor's own; a block isn't formatted again when it closes.
+  // The pairs of quotes and round brackets are the editor's own. A typed } finds its place by javaClosing, and the Java engine lays out
+  // the block that it closes (test/java-closing-keys.test.js).
   assert.deepEqual(wrong, ['type close brace', 'type close brace block', 'type close over', 'type quote', 'type quote over', 'type apostrophe', 'type bracket', 'brace close reindent']);
   // Here Enter and Backspace of the editor do the same as the original, but for the text block that has no end yet.
   assert.deepEqual(left, ['line comment end', 'line comment start', 'second dot', 'blank line', 'text block', 'backspace pair', 'backspace typed pair', 'backspace quotes', 'line start', 'after method blank', 'empty comment', 'char', 'backspace middle']);

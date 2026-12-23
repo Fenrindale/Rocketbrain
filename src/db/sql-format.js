@@ -2,6 +2,7 @@
 
 const { tokenize } = require('./sql-policy');
 const { formatProgram, splitFormatScript, keywordText } = require('./sql-format-script');
+const { statementBounds } = require('./query-execution-settings');
 
 const statementHeads=new Set(['SELECT','WITH','INSERT','UPDATE','DELETE','REPLACE','EXPLAIN','SHOW','DESCRIBE','CREATE','ALTER','DROP','CALL','SET','TRUNCATE','USE']);
 const clauseWords=new Set(['FROM','WHERE','HAVING','LIMIT','OFFSET','UNION','INTERSECT','EXCEPT','VALUES','RETURNING','ON']);
@@ -66,8 +67,10 @@ function formatStatement(source,options) {
   return formatted;
 }
 
+// What the reader of a script takes at once. A longer script is formatted in pieces that each end with a statement.
+const AT_ONCE=128*1024, PIECE=48*1024;
 function formatSql(text,options={}) {
-  if (typeof text!=='string'||Buffer.byteLength(text)>128*1024||text.includes('\0')) throw Error('Format at most 128 KiB of SQL.');
+  if (typeof text!=='string'||text.includes('\0')) throw Error('Format SQL text without NUL.');
   if (options.indent!==undefined&&!/^(?: {1,8}|\t)$/.test(options.indent)) throw Error('Use an indentation width of one to eight spaces or one tab.');
   if (options.style!==undefined&&!['expanded','compact'].includes(options.style)) throw Error('Use expanded or compact SQL layout.');
   if (options.keywordCase!==undefined&&!['preserve','upper','lower'].includes(options.keywordCase)) throw Error('Use preserve, upper or lower SQL keyword case.');
@@ -79,6 +82,27 @@ function formatSql(text,options={}) {
   }
   const settings={...options,dialect,keywordCase:options.keywordCase||'preserve',indent:options.indent||'  ',
     eol:options.eol??(text.includes('\r\n')?'\r\n':'\n')};
+  if (text.length<=AT_ONCE/3||Buffer.byteLength(text)<=AT_ONCE) return formatPiece(text,settings);
+  const {ends,delimiters}=statementBounds(text,{dialect,noBackslashEscapes:Boolean(options.sqlMode?.includes('NO_BACKSLASH_ESCAPES'))}), output=[];
+  let from=0;
+  const piece=to=>{
+    const source=text.slice(from,to);
+    // One statement that is longer than what is read at once (the rows of a dump) stays as it was written.
+    try { output.push(formatPiece(source,settings)); }
+    catch (error) { if (Buffer.byteLength(source)<=AT_ONCE) throw error; output.push(source); }
+    from=to;
+  };
+  for (const [at,end] of ends.entries()) {
+    // Between a DELIMITER line and the one that brings the semicolon back nothing is cut.
+    if (delimiters[at]!==';'||end<=from) continue;
+    const next=ends[at+1]??text.length;
+    if (next-from>PIECE) piece(end);
+  }
+  if (from<text.length) piece(text.length);
+  return output.join('');
+}
+
+function formatPiece(text,settings) {
   const input=splitFormatScript(text,settings), pieces=[];
   let offset=0;
   for (const {start,end} of input.statements) {

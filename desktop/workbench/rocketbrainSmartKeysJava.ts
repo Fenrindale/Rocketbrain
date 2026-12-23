@@ -116,6 +116,13 @@ class JavaPlaces {
 		}
 		return false;
 	}
+	/** The word of the label that a colon ends in a switch, and where such a label stands: one step in. */
+	label(colon: number): { readonly word: number; readonly width: number } | undefined {
+		if (!this.is(colon, ':') || !this.isLabel(colon)) return undefined;
+		let word = colon - 1; while (word >= 0 && !this.is(word, 'case') && !this.is(word, 'default')) word--;
+		const brace = this.around(word - 1); if (word < 0 || brace < 0 || !this.is(brace, '{') || !this.is(brace - 1, ')') || this.owner(this.partner.get(brace - 1) ?? -1) !== 'switch') return undefined;
+		return { word, width: this.statement(brace) + this.unit };
+	}
 	/** The indentation of the statement a word stands in. */
 	statement(index: number) { const token = this.code[this.first(index)]; return token ? this.indent(token.start) : 0; }
 	/** The indentation of what stands in the block around a place. */
@@ -291,5 +298,27 @@ export function javaTyped(text: string, at: number, sign: string, unit = 4): Sma
 	if (sign === ';' && rest[0] === ';') return { start: at, end: at + 1, text: '', caret: at };
 	if (sign === ';' && /^\)+[ \t]*$/u.test(rest)) { const tail = rest.trimEnd(); return { start: at - 1, end: at + tail.length, text: `${tail};`, caret: at + tail.length }; }
 	return undefined;
+}
+
+/** A line that a typed sign moves: the blanks from start to end give way to width of them. */
+export interface ClosedLine { readonly start: number; readonly end: number; readonly width: number }
+
+/**
+ * What a typed } or the colon of a case label does to its line, at every caret: the brace goes under the line that opened its block, the
+ * label one step into its switch. Code before them on the line keeps them where they are. blocks counts the braces that closed a block
+ * on a line of their own: the formatter lays such a block out afterwards, but not the values of an array.
+ */
+export function javaClosing(text: string, carets: readonly number[], sign: string, unit: number): { readonly lines: readonly ClosedLine[]; readonly blocks: number } {
+	const places = new JavaPlaces(text, javaTokens(text), unit), lines: ClosedLine[] = []; let blocks = 0;
+	for (const at of carets) {
+		const index = places.before(at), token = places.code[index]; if (!token || token.end !== at || !places.is(index, sign)) continue;
+		let first = token, width = 0;
+		if (sign === '}') { const from = places.pair(index); if (from === undefined || places.isArray(from)) continue; width = places.statement(from); }
+		else { const label = places.label(index); if (!label) continue; first = places.code[label.word]; width = label.width; }
+		const start = places.lineStart(first.start); if (text.slice(start, first.start).trim() || text.slice(first.start, token.start).includes('\n')) continue;
+		if (sign === '}') blocks++;
+		if (places.indent(first.start) !== width && !lines.some(line => line.start === start)) lines.push({ start, end: first.start, width });
+	}
+	return { lines, blocks };
 }
 // END ROCKETBRAIN SMART KEYS JAVA

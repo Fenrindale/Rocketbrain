@@ -54,24 +54,23 @@ test('letters behind the dots filter by the name and by the other name', async (
 
 test('what is typed after the list was made goes away as well, and nothing before the dots', async () => {
   const surround = code => commandEditor(wrapped(code)), made = head => wrapped(`${head} {\n            weight++;\n        }`);
-  // The list stays as it is when the closing quote or bracket is typed over the one that the editor had put there.
-  assert.equal(await surround("weight++;..surround with 'if|'").take("Surround with 'if'", "'"), made('if (|)')); for (const [code, later] of [['{|}', ' }'], ["'{|}'", " }'"], ["surround with '{|}'", ''], ["'{ |}'", '}']]) assert.equal(await surround(`weight++;..${code}`).take("Surround with '{ }'", later), wrapped('{\n            weight++;\n        }|'), code); assert.equal(await surround('weight++;..sur|').take("Surround with 'if'", 'ro'), made('if (|)'));
+  // The list stays as it is when the closing quote is typed over the one that the editor had put there. A brace is closed by nobody behind dots: the one of '{ }' is typed.
+  assert.equal(await surround("weight++;..surround with 'if|'").take("Surround with 'if'", "'"), made('if (|)')); for (const [code, later] of [['{|', ' }'], ["'{|'", " }'"], ["surround with '{|'", ''], ["'{ |'", '}']]) assert.equal(await surround(`weight++;..${code}`).take("Surround with '{ }'", later), wrapped('{\n            weight++;\n        }|'), code); assert.equal(await surround('weight++;..sur|').take("Surround with 'if'", 'ro'), made('if (|)'));
   // A new word is not asked for again at its first letter, and the closed quote is left to the command.
-  for (const [label, sign, head] of [["Surround with 'while'", "'", 'while ([true])'], ["Surround with '{ }'", '}', undefined], ["Surround with '{ }'", "}'", undefined]]) {
+  for (const [label, sign, head] of [["Surround with 'while'", "'", 'while ([true])'], ["Surround with '{ }'", "'", undefined]]) {
     const page = surround('weight++;..surround with|'), item = (await page.list()).find(row => page.name(row) === label), run = () => page.vscode.commands.executeCommand(item.command.command, ...item.command.arguments);
     page.document.set(wrapped(`weight++;${sign}`)); await run(); assert.equal(page.marks(), head ? made(head) : wrapped('{\n            weight++;\n        }|'), label);
   }
 });
 
-test('a bracket or a quote behind the caret stays where the editor closes none', async () => {
-  // Without the dots this text has one closing brace too many, which is how a brace of the editor is told from one of the code.
+test('a quote behind the caret stays where the editor closes none, and a brace everywhere', async () => {
+  // The app closes a quote that is typed behind dots and no brace, whatever the setting for brackets says: a brace there was written.
   const braces = settings => commandEditor(wrapped('weight++;..{|}'), { settings }).take("Surround with '{ }'"), quotes = settings => commandEditor(wrapped("weight++;..'try|'"), { settings }).take("Surround with 'try / finally'");
   const block = sign => wrapped(`{\n            weight++;\n        }|${sign}`), guarded = sign => wrapped(`try {\n            weight++;\n        } finally {\n            |\n        }${sign}`);
-  for (const value of [undefined, 'languageDefined', 'always', 'beforeWhitespace']) { assert.equal(await braces({ 'editor.autoClosingBrackets': value }), block(''), value); assert.equal(await quotes({ 'editor.autoClosingQuotes': value }), guarded(''), value); }
-  assert.equal(await braces({ 'editor.autoClosingBrackets': 'never' }), block('}')); assert.equal(await quotes({ 'editor.autoClosingQuotes': 'never' }), guarded("'"));
-  // Each setting speaks for its own sign, and a value for Java alone counts in a Java file.
-  assert.equal(await braces({ 'editor.autoClosingQuotes': 'never' }), block('')); assert.equal(await quotes({ 'editor.autoClosingBrackets': 'never' }), guarded(''));
-  assert.equal(await braces({ '[java]': { 'editor.autoClosingBrackets': 'never' } }), block('}')); assert.equal(await quotes({ 'editor.autoClosingQuotes': 'never', '[java]': { 'editor.autoClosingQuotes': 'languageDefined' } }), guarded('')); assert.equal(await braces({ '[sql]': { 'editor.autoClosingBrackets': 'never' } }), block(''));
+  for (const value of [undefined, 'languageDefined', 'always', 'beforeWhitespace', 'never']) { assert.equal(await braces({ 'editor.autoClosingBrackets': value }), block('}'), value); assert.equal(await quotes({ 'editor.autoClosingQuotes': value }), guarded(value === 'never' ? "'" : ''), value); }
+  // The setting for brackets says nothing of a quote, and a value for Java alone counts in a Java file.
+  assert.equal(await quotes({ 'editor.autoClosingBrackets': 'never' }), guarded('')); assert.equal(await quotes({ '[java]': { 'editor.autoClosingQuotes': 'never' } }), guarded("'"));
+  assert.equal(await quotes({ 'editor.autoClosingQuotes': 'never', '[java]': { 'editor.autoClosingQuotes': 'languageDefined' } }), guarded('')); assert.equal(await quotes({ '[sql]': { 'editor.autoClosingQuotes': 'never' } }), guarded(''));
   // The row itself ends at the caret then, and the templates ask about the same text as the commands: the inspector hears of it once.
   const page = commandEditor(wrapped("weight++;..'try|'"), { settings: { 'editor.autoClosingQuotes': 'never' } }), [first] = commandsOf(await page.list()); assert.deepEqual(first.range.end, page.editor.selection.active); assert.deepEqual(page.asked, [wrapped("weight++;'")]);
 });
@@ -104,8 +103,8 @@ test('letters that are typed while a list waits do not lose it', async t => {
   for (const [code, change] of [['int half = more..| / 2;', page => page.type('.')], ['int half = label.| / 2;', page => page.type('.')], ['int half = more..| / 2;', page => page.document.set(page.document.getText().replace('more..', 'more.'))], ['int half = label.| / 2;', page => page.type(' ')], ['int half = more..| / 2;', page => page.document.set(page.document.getText().replace('int more', 'int some'))]]) {
     const page = commandEditor(wrapped(code), { offers: silent, types: slow }), found = asking(page); await pass(t, 20); change(page); await pass(t, 600); assert.deepEqual(found.lists, [undefined, []], code);
   }
-  // The text with the letter is read by the same settings of the editor: the brace behind the caret is one of the code in both.
-  const plain = commandEditor(wrapped('weight++;..{|}'), { settings: { 'editor.autoClosingBrackets': 'never' }, offers: silent }), third = asking(plain); await pass(t, 20); plain.type(' '); await pass(t, 600); assert.deepEqual(commandsOf(third.lists[0].items).map(plain.name), ["Surround with '{ }'"]);
+  // The text with the letter is read like the one before it: the brace behind the caret is one of the code in both.
+  const plain = commandEditor(wrapped('weight++;..{|}'), { offers: silent }), third = asking(plain); await pass(t, 20); plain.type(' '); await pass(t, 600); assert.deepEqual(commandsOf(third.lists[0].items).map(plain.name), ["Surround with '{ }'"]);
 });
 
 test('what Alt+Enter has is looked for again when the dots are typed later', async t => {
@@ -155,8 +154,10 @@ test('a comment behind the caret hides no row', async () => {
   // Code that lacks its semicolon ends before a comment as it does at the end of its line.
   const [commands, templates] = await lists('label.trim()..|'); assert.ok(commands.includes("Surround with 'if'") && commands.includes('Introduce variable')); assert.ok(templates.includes('field') && templates.includes('sout'));
   for (const note of [' // note', '// note', ' /* note */', ' /* one */ /* two */ // three', ' /* note\n        goes on */', ' /* open']) assert.deepEqual((await lists(`label.trim()..|${note}`))[0], commands, note);
-  for (const note of [' // note', '// note']) assert.deepEqual((await lists(`label.trim()..|${note}`))[1], templates, note); assert.deepEqual(await lists('label.trim().| // note'), [commands, templates], 'behind one dot');
-  for (const note of [' /* note */', ' /* note\n        goes on */']) { const keys = (await lists(`label.trim()..|${note}`))[1]; assert.ok(keys.includes('field') && keys.includes('var'), note); }
+  // The templates of a statement are there behind a comment that ends on its line. One that goes on keeps those of a value.
+  for (const note of [' // note', '// note', ' /* note */', ' /* one */ /* two */ // three']) assert.deepEqual((await lists(`label.trim()..|${note}`))[1], templates, note); assert.deepEqual(await lists('label.trim().| // note'), [commands, templates], 'behind one dot'); assert.deepEqual(await lists('label.trim().| /* note */'), [commands, templates]);
+  for (const note of [' /* note\n        goes on */', ' /* open']) { const keys = (await lists(`label.trim()..|${note}`))[1]; assert.ok(keys.includes('field') && keys.includes('var') && !keys.includes('sout'), note); }
+  assert.equal(await commandEditor(wrapped('label.trim()..| /* note */'), { types }).take('sout'), wrapped('System.out.println(label.trim());| /* note */'));
   assert.deepEqual(await lists('int size = label.length()..| // note'), await lists('int size = label.length()..|'), 'the slash of a comment divides nothing');
   // The rows work on the code, and the comment stays behind it.
   const field = commandEditor(wrapped('label.trim()..fi| // note'), { types }); assert.equal(await field.take('field'), wrapped('[label.trim()] // note')); assert.deepEqual(field.ran.map(item => item.slice(0, 2)), [['rocketbrain.java.extractField', 'label.trim()']]);
@@ -203,10 +204,10 @@ test('a command begins on the code before the dots', async () => {
 });
 
 test('comments, deletions and new statements are written in one step', async () => {
-  const chosen = async (code, label, more) => { const page = commandEditor(wrapped(code), more), after = await page.take(label); assert.deepEqual([page.undo.length, page.undo[2]], [3, wrapped(code.replace(/\.\.[^|\n]*\|\}?/u, ''))], 'one Undo comes back to the code without the dots'); return after; };
+  const chosen = async (code, label, more) => { const page = commandEditor(wrapped(code), more), after = await page.take(label); assert.deepEqual([page.undo.length, page.undo[2]], [3, wrapped(code.replace(/\.\.[^|\n]*\|/u, ''))], 'one Undo comes back to the code without the dots'); return after; };
   assert.equal(await chosen('int half = more..| / 2;', 'Comment with block comment'), wrapped('int half = /*more|*/ / 2;')); assert.equal(await chosen('if (more > 1) {\n        }..line|', 'Comment with line comment'), wrapped('if (more > 1) {\n        }|').replace('        if', '//        if').replace('        }|', '//        }|'));
   assert.equal(await chosen('weight++;..|\n        weight--;', 'Delete element'), wrapped('|weight--;'), 'at the code of the next line'); assert.equal(await chosen('weight++; weight--;..|', 'Delete element'), wrapped('weight++; |'));
-  assert.equal(await chosen('weight++;..|', "Surround with 'if'"), wrapped('if (|) {\n            weight++;\n        }')); assert.equal(await chosen('weight++;..{|}', "Surround with '{ }'"), wrapped('{\n            weight++;\n        }|')); assert.match(await chosen('weight++;..|', "Surround with 'while'", { options: { tabSize: 2, insertSpaces: true } }), /while \(\[true\]\) \{\n {12}weight/u, 'by the indentation of the code, not by the one of the editor');
+  assert.equal(await chosen('weight++;..|', "Surround with 'if'"), wrapped('if (|) {\n            weight++;\n        }')); assert.equal(await chosen('weight++;..{|', "Surround with '{ }'"), wrapped('{\n            weight++;\n        }|')); assert.match(await chosen('weight++;..|', "Surround with 'while'", { options: { tabSize: 2, insertSpaces: true } }), /while \(\[true\]\) \{\n {12}weight/u, 'by the indentation of the code, not by the one of the editor');
   const named = commandEditor(wrapped('weight++;..runn|')); assert.match(await named.take("Surround with 'Runnable'"), /Runnable runnable\| = new Runnable\(\)/u); assert.deepEqual(ids(named), ['refactoring.rename'], 'its name is chosen in the text');
 });
 
@@ -257,8 +258,91 @@ test('a command waits for the dots to go, and does nothing in another text', asy
   const failed = commandEditor(wrapped('int half = more..| / 2;'), { run: { 'rocketbrain.refactoring.rename': () => { throw Error('It can\'t be renamed.'); } } }); await failed.take('Rename'); assert.deepEqual(failed.ran.at(-1), ['rocketbrain.desktop.refactoring.hint', '', { message: 'It can\'t be renamed.' }]);
 });
 
-test('a second dot behind the type of the last parameter is on its way to a third', async () => {
-  const text = wrapped('weight++;').replace('String label', 'String..| label'), page = commandEditor(text), [first] = await page.list(); assert.deepEqual([first.label, first.insertText, first.sortText, first.additionalTextEdits, first.command], [{ label: '.', description: '(varargs)' }, '.', '~~command:0000', undefined, undefined]); assert.equal(await page.take('.'), wrapped('weight++;').replace('String label', 'String...| label')); assert.deepEqual(page.ran, []); assert.ok(!(await commandEditor(wrapped('weight++;').replace('int more', 'int..| more')).labels()).includes('.'));
+test('a second dot behind the type of a parameter is on its way to a third', async () => {
+  const text = wrapped('weight++;').replace('String label', 'String..| label'), page = commandEditor(text), [first] = await page.list(); assert.deepEqual([first.label, first.insertText, first.sortText, first.additionalTextEdits, first.command], [{ label: '.', description: '(varargs)' }, '.', '~~command:0000', undefined, undefined]); assert.equal(await page.take('.'), wrapped('weight++;').replace('String label', 'String...| label')); assert.deepEqual(page.ran, []); assert.deepEqual(await commandEditor(wrapped('weight++;').replace('int more', 'int..| more')).labels(), [], 'behind a type that is no class the list stays away');
+  const ahead = commandEditor(wrapped('weight++;').replace('int more', 'Crate..| more')); assert.equal((await ahead.labels())[0], '.', 'at the first parameter as at the last'); assert.equal(await ahead.take('.'), wrapped('weight++;').replace('int more', 'Crate...| more'));
+});
+
+test('letters that are the whole other name of a command put it first', async () => {
+  const listed = async (marked, more) => { const page = commandEditor(marked, more); return commandsOf(await page.list()).map(item => `${page.name(item)}${item.label.detail ?? ''}`); }, rows = (code, more) => listed(wrapped(code), more), offers = [{ title: "Safe delete 'weight'", edits: [[0, 0, '']] }];
+  // Delete element is also called delete. Behind these letters it stands above what Alt+Enter has, which comes first everywhere else.
+  assert.deepEqual(await rows('weight++;..delete|', { offers }), ["Delete element Tag: 'delete'", "Safe delete 'weight'"]); assert.deepEqual(await rows('weight++;..DELETE|'), ["Delete element Tag: 'delete'"]); assert.deepEqual(await rows('weight++;..del|', { offers }), ["Safe delete 'weight'", 'Delete element']);
+  assert.deepEqual(await rows('switch (more) {\n            case 1 -> weight++;..delete|\n            default -> weight--;\n        }'), ["Delete element Tag: 'delete'"]); assert.deepEqual(await rows('int half = more..delete| / 2;'), ['Safe delete'], 'a name has no element to delete');
+  assert.deepEqual(await rows('switch (more) {\n            case 1 -> throw new IllegalStateException();..delete|\n            default -> weight--;\n        }'), ["Delete element Tag: 'delete'"]);
+  // Behind the end of a method and of a field it is the member that goes. At their names nothing is deleted: only what Alt+Enter has answers there.
+  for (const marked of [wrapped('weight++;', '    void rest() {\n    }..delete|\n'), wrapped('weight++;').replace('int weight;', 'int weight;..delete|')]) assert.deepEqual(await listed(marked, { offers }), ["Delete element Tag: 'delete'", "Safe delete 'weight'"], marked);
+  for (const marked of [wrapped('weight++;').replace('int fill', 'int fill..delete|'), wrapped('weight++;').replace('int weight', 'int weight..delete|')]) assert.deepEqual(await listed(marked, { offers }), ["Safe delete 'weight'"], marked);
+  const page = commandEditor(wrapped('weight++;..delete|\n        weight--;'), { offers }), [first, second] = commandsOf(await page.list()); assert.ok(first.sortText < second.sortText); assert.equal(first.filterText, 'delete'); assert.equal(await page.take('Delete element'), wrapped('|weight--;'));
+  // Every row that puts a statement into another one is called by the same two words.
+  const around = await rows('label.trim()..surround with|;'); assert.equal(around.length, 11); for (const row of around) assert.match(row, /^Surround with '.+' Tag: 'surround with'$/u);
+  assert.deepEqual(await rows('label.trim()..surround|;'), around.map(row => row.replace(" Tag: 'surround with'", ''))); assert.deepEqual(await rows("label.trim()..surround with 'if|;"), ["Surround with 'if'", "Surround with 'if / else'"]);
+});
+
+test('the words of a command find it, and a template answers to its key alone', async () => {
+  const types = typesOf({ '"crate"': 'String', this: 'Crate', label: 'String', 'label.trim()': 'String' }), rows = async code => { const page = commandEditor(wrapped(code), { types }); return (await page.list()).map(page.name); };
+  // A value that is written out can become a field. A variable that is read and a call have no such command, and the template is no answer to its words: nothing opens.
+  for (const value of ['"crate"', 'this']) { for (const typed of ['introduce f', 'introduce field', 'Introduce Fi']) assert.deepEqual(await rows(`Object kept = ${value}..${typed}|;`), ['Introduce field'], `${value} ${typed}`); assert.deepEqual(await rows(`Object kept = ${value}..field|;`), ['Introduce field', 'field'], value); }
+  for (const value of ['label', 'label.trim()']) { for (const typed of ['introduce f', 'introduce field']) assert.deepEqual(await rows(`Object kept = ${value}..${typed}|;`), [], `${value} ${typed}`); assert.deepEqual(await rows(`Object kept = ${value}..field|;`), ['field'], value); }
+  assert.deepEqual(await rows('Object kept = "crate"..introduce|;'), ['Extract method', 'Introduce constant', 'Introduce field', 'Introduce parameter', 'Introduce variable']); assert.deepEqual(await rows('Object kept = this..introduce|;'), ['Extract method', 'Introduce field', 'Introduce parameter', 'Introduce variable']);
+  // The words beside the key of a template only show what it writes.
+  assert.deepEqual(await rows('fill(1, label..op|);'), ['opt']); assert.deepEqual(await rows('fill(1, label..pa|);'), ['par']); for (const typed of ['functionCall', 'Optional', 'ofNullable', 'expr', 'SomeType']) assert.deepEqual(await rows(`fill(1, label..${typed}|);`), [], typed);
+});
+
+test('a row at a type or at a declared name runs where its command works', async () => {
+  const chosen = async (marked, label, more) => { const page = commandEditor(marked, more), after = await page.take(label); return [after, ...page.ran.map(([id, selected]) => [id.replace(/^rocketbrain\./u, ''), selected].join(' ').trim())]; }, names = '    java.util.List<String> names;\n';
+  // Safe delete at a type is the one of the variable or of the field that is declared there: the caret goes behind that name.
+  assert.deepEqual(await chosen(wrapped('String..| note = label;'), 'Safe delete'), [wrapped('String note| = label;'), 'java.safeDelete']); assert.deepEqual(await chosen(wrapped('final java.util.List<String..|> notes = null;'), 'Safe delete'), [wrapped('final java.util.List<String> notes| = null;'), 'java.safeDelete']);
+  assert.deepEqual(await chosen(wrapped('weight++;', names.replace('List', 'List..|')), 'Safe delete'), [wrapped('weight++;', names.replace('names', 'names|')), 'java.safeDelete']); assert.deepEqual(await chosen(wrapped('String note..| = label;'), 'Safe delete'), [wrapped('String note| = label;'), 'java.safeDelete']);
+  // The accessors of the field are made by the command that makes them for a class.
+  for (const [label, kind] of [["Generate 'Getter'", 'getter'], ["Generate 'Getter' and 'Setter'", 'accessors'], ["Generate 'Setter'", 'setter']]) for (const at of ['List', 'String']) assert.deepEqual(await chosen(wrapped('weight++;', names.replace(at, `${at}..|`)), label), [wrapped('weight++;', names.replace(at, `${at}|`)), `generateMember ${kind}`], `${label} ${at}`);
+  // At the variable of a test with instanceof the commands of a value take the whole test.
+  const tested = 'if (label instanceof CharSequence text..|) weight++;', whole = wrapped('if ([label instanceof CharSequence text]) weight++;');
+  assert.deepEqual(await chosen(wrapped(tested), 'Type info'), [whole, 'java.typeInfo label instanceof CharSequence text']); assert.deepEqual(await chosen(wrapped(tested), 'Extract method'), [whole, 'java.extractMethod label instanceof CharSequence text']); assert.deepEqual(await chosen(wrapped(tested), 'Rename'), [wrapped(tested.replace('..', '')), 'refactoring.rename'], 'the commands of the name stay at the name');
+  // A component of a record is moved, copied and documented at its name, and goes with its comma.
+  const load = (first, second = 'String owner') => wrapped('weight++;', `    record Load(${[first, second].filter(Boolean).join(', ')}) {\n    }\n`);
+  for (const [label, id] of [['Move', 'java.moveSelected'], ['Copy', 'java.copy'], ['Quick documentation', 'editor.quickDocumentation'], ['Show usages', 'java.showUsagesPopup']]) assert.deepEqual(await chosen(load('int size..|'), label), [load('int size|'), id], label);
+  assert.deepEqual(await chosen(load('int size..|'), 'Delete element'), [load('|String owner', '')]); assert.deepEqual(await chosen(load('int size', 'String owner..|'), 'Delete element'), [load('int size|', '')]);
+  // So does a constant of an enum, with the comment above it.
+  const sizes = (...constants) => `enum Size {\n${constants.join('\n')}\n}\n`; assert.deepEqual(await chosen(sizes('    // The least.', '    SMALL..|,', '    LARGE'), 'Delete element'), [sizes('    |LARGE')]); assert.deepEqual(await chosen(sizes('    SMALL,', '    LARGE..|'), 'Delete element'), [sizes('    SMALL|')]);
+  // The statement behind the arrow of a case goes with its case.
+  const cases = (...rules) => wrapped(`switch (more) {\n${rules.map(rule => `            ${rule}\n`).join('')}        }`); assert.deepEqual(await chosen(cases('case 1 -> weight++;..|', 'default -> weight--;'), 'Delete element'), [cases('|default -> weight--;')]); assert.deepEqual(await chosen(cases('case 1 -> weight++;', 'default -> throw new IllegalStateException();..|'), 'Delete element'), [cases('case 1 -> weight++;').replace('        }', '        |}')]);
+});
+
+test('behind a statement stands the template that guards it', async () => {
+  const types = typesOf({ 'label.trim()': 'String', 'fill(1, "a")': 'void' }), keys = async code => { const page = commandEditor(wrapped(code), { types }); await page.list(); return page.lists[1].map(item => item.label.label); }, guarded = code => `try {\n            ${code}|\n        } catch (Exception e) {\n            throw new RuntimeException(e);\n        }`;
+  // A declaration, an assignment, an increment and a call, behind the colon of a case as anywhere.
+  for (const code of ['int half = more / 2;..|', 'weight = more;..|', 'weight++;..|', 'fill(1, "a");..|', 'switch (more) {\n            case 1:\n                weight++;..|\n            default:\n        }']) assert.deepEqual(await keys(code), ['try'], code);
+  assert.equal(await commandEditor(wrapped('int half = more / 2;..|\n        weight = half;')).take('try'), wrapped(`${guarded('int half = more / 2;')}\n        weight = half;`));
+  // Behind a statement that leaves nothing goes on, and nothing is offered.
+  for (const code of ['return more;..|', 'throw new IllegalStateException();..|', 'while (true) break;..|', 'while (true) continue;..|', 'if (more > 1) {\n        }..|']) assert.deepEqual(await keys(code), [], code);
+  // A call that gives an object has the two that test what it is: they write what they write in front of the semicolon.
+  assert.deepEqual(await keys('label.trim();..|'), ['inst', 'instanceof', 'try']); assert.deepEqual(await keys('label.trim();..in|'), ['inst', 'instanceof']); assert.deepEqual(await keys('label.trim();.instanceof|'), ['instanceof']);
+  for (const key of ['inst', 'instanceof']) { const written = await commandEditor(wrapped('label.trim();..|'), { types }).take(key); assert.equal(written, wrapped('label.trim() instanceof | ? (() label.trim()) : null;'), key); assert.equal(written, await commandEditor(wrapped('label.trim()..|;'), { types }).take(key), key); }
+  assert.deepEqual((await commandEditor(wrapped('label.trim();..|'), { types, settings: { 'rocketbrain.java.postfixDisabled': ['inst', 'try'] } }).labels()).filter(label => /^[a-z]+$/u.test(label)), ['instanceof']);
+  // The statement behind the arrow of a case has it too, a throw there has none. Only one statement may stand there, so the new one gets braces.
+  const cases = rule => wrapped(`switch (more) {\n            ${rule}\n            default -> weight--;\n        }`);
+  for (const [rule, found] of [['case 1 -> weight++;..|', ['try']], ['case 1 -> label.trim();..|', ['try']], ['case 1 -> throw new IllegalStateException();..|', []]]) { const page = commandEditor(cases(rule), { types }); await page.list(); assert.deepEqual(page.lists[1].map(item => item.label.label), found, rule); }
+  assert.equal(await commandEditor(cases('case 1 -> weight++;..|')).take('try'), cases('case 1 -> {\n                try {\n                    weight++;|\n                } catch (Exception e) {\n                    throw new RuntimeException(e);\n                }\n            }'));
+});
+
+test('templates are written around a value, and around nothing that is only named', async () => {
+  const keys = async (marked, known) => { const page = commandEditor(marked, { types: typesOf(known) }); await page.list(); return page.lists[1].map(item => item.label.label); };
+  // Whatever type the engine knows for the word: a name that is being declared is no value, and neither is the object in the head of a method.
+  for (const code of ['int half..| = more / 2;', 'for (String word..| : label.split(" ")) weight++;', 'run(word..| -> weight++);', 'int half.| = more / 2;']) assert.deepEqual(await keys(wrapped(code), { half: 'int', word: 'String' }), [], code);
+  assert.deepEqual(await keys(wrapped('weight++;', '    record Load(int size..|, String owner) {\n    }\n'), { size: 'int' }), []); assert.deepEqual(await keys(wrapped('weight++;').replace('int more', 'Crate this..|, int more'), { this: 'Crate' }), []);
+  // The class of a type is a value like any other object, and an increment is a number.
+  const literal = ['arg', 'cast', 'field', 'opt', 'par', 'reqnonnull', 'var']; assert.deepEqual(await keys(wrapped('Object kind = String.class..|;'), { 'String.class': 'Class<String>' }), literal); assert.deepEqual(await keys(wrapped('Object me = this..|;'), { this: 'Crate' }), literal);
+  assert.equal(await commandEditor(wrapped('fill(1, String.class..pa|);'), { types: typesOf({ 'String.class': 'Class<String>' }) }).take('par'), wrapped('fill(1, (String.class)|);')); assert.equal(await commandEditor(wrapped('fill(1, int[].class.par|);'), { types: typesOf({ 'int[].class': 'Class<int[]>' }) }).take('par'), wrapped('fill(1, (int[].class)|);'));
+  assert.deepEqual(await keys(wrapped('weight++..|;'), { 'weight++': 'int' }), ['arg', 'cast', 'castvar', 'field', 'fori', 'forr', 'lambda', 'opt', 'par', 'return', 'serr', 'souf', 'sout', 'soutv', 'switch', 'var']); assert.equal(await commandEditor(wrapped('weight++..|;'), { types: typesOf({ 'weight++': 'int' }) }).take('sout'), wrapped('System.out.println(weight++);|'));
+  // Behind the arrow of a case a value has the templates it has as a statement of its own.
+  const cases = rule => wrapped(`switch (more) {\n            ${rule}\n            default -> weight--;\n        }`), thrown = { 'new IllegalStateException()': 'IllegalStateException' };
+  assert.deepEqual(await keys(cases('case 1 -> weight++..|;'), { 'weight++': 'int' }), await keys(wrapped('weight++..|;'), { 'weight++': 'int' })); assert.deepEqual(await keys(cases('case 1 -> throw new IllegalStateException()..|;'), thrown), literal);
+  assert.deepEqual(await keys(cases('case 1 -> label.trim()..|;'), { 'label.trim()': 'String' }), ['arg', 'cast', 'castvar', 'field', 'format', 'inst', 'instanceof', 'lambda', 'nn', 'notnull', 'null', 'opt', 'par', 'reqnonnull', 'return', 'serr', 'souf', 'sout', 'soutv', 'switch', 'synchronized', 'var']);
+  // The variable that a test with instanceof declares stands for the test, which is put in brackets where it is cast.
+  const tested = 'if (label instanceof CharSequence text..|) weight++;', known = { 'label instanceof CharSequence text': 'boolean' }, taken = async key => { const page = commandEditor(wrapped(tested), { types: typesOf(known) }); return [await page.take(key), ...page.ran.map(([id, selected]) => `${id.split('.').at(-1)} ${selected}`)]; };
+  assert.deepEqual(await keys(wrapped(tested), known), ['arg', 'cast', 'field', 'not', 'opt', 'par', 'var']); assert.deepEqual(await taken('not'), [wrapped('if (!(label instanceof CharSequence text)|) weight++;')]); assert.deepEqual(await taken('par'), [wrapped('if ((label instanceof CharSequence text)|) weight++;')]);
+  assert.deepEqual(await taken('cast'), [wrapped('if (((|) (label instanceof CharSequence text))) weight++;')]); assert.deepEqual(await taken('arg'), [wrapped('if (|(label instanceof CharSequence text)) weight++;')]);
+  assert.deepEqual(await taken('field'), [wrapped('if ([label instanceof CharSequence text]) weight++;'), 'extractField label instanceof CharSequence text']); assert.deepEqual(await taken('var'), [wrapped('if ([label instanceof CharSequence text]) weight++;'), 'extractVariable label instanceof CharSequence text']);
 });
 
 test('only the desktop app in its Java mode has the commands', async () => {

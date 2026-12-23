@@ -45,7 +45,7 @@ Java와 SQL 편집기에서 Enter, Backspace, Tab, End와 괄호·따옴표 입�
 
 ## 남은 것
 
-- Reformat block on typing '}', CamelHumps, Reformat on paste, JavaDoc의 닫는 태그, Kotlin 줄은 아직 동작하지 않는다.
+- Reformat block on typing '}', CamelHumps, Reformat on paste, JavaDoc의 닫는 태그, Kotlin 줄은 아직 동작하지 않는다. 0.494.0에서 Reformat block on typing '}'를 넣었다. 줄에 혼자 선 `}`를 치면 그 블록이 정리되고, case 뒤의 `:`는 switch 안으로 한 칸 들어간다(docs/desktop-04940-surround-marks-folds-keys.md).
 - XML, JSON, YAML 같은 다른 언어의 Enter는 편집기의 기본 동작이다.
 - Code Style의 정렬 설정(이어지는 줄의 폭, 매개변수 정렬)은 원본의 처음 값으로만 따른다.
 

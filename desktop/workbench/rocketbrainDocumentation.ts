@@ -1,15 +1,31 @@
+import { StandardKeyboardEvent } from '../../base/browser/keyboardEvent.js';
 import { AsyncIterableProducer } from '../../base/common/async.js';
 import type { ICodeEditor } from '../../editor/browser/editorBrowser.js';
 import type { CancellationToken } from '../../base/common/cancellation.js';
-import type { IRange } from '../../editor/common/core/range.js';
+import { EditorOption } from '../../editor/common/config/editorOptions.js';
+import { Range, type IRange } from '../../editor/common/core/range.js';
+import { CodeActionTriggerType } from '../../editor/common/languages.js';
+import type { IModelDecoration, ITextModel } from '../../editor/common/model.js';
+import { ILanguageFeaturesService } from '../../editor/common/services/languageFeatures.js';
+import { IMarkerDecorationsService } from '../../editor/common/services/markerDecorations.js';
+import { ApplyCodeActionReason, getCodeActions } from '../../editor/contrib/codeAction/browser/codeAction.js';
+import { CodeActionController } from '../../editor/contrib/codeAction/browser/codeActionController.js';
+import { CodeActionKind, CodeActionTriggerSource, type CodeActionItem, type CodeActionSet } from '../../editor/contrib/codeAction/common/types.js';
+import type { HoverStartSource } from '../../editor/contrib/hover/browser/hoverOperation.js';
+import type { HoverAnchor } from '../../editor/contrib/hover/browser/hoverTypes.js';
 import { MarkdownHoverParticipant } from '../../editor/contrib/hover/browser/markdownHoverParticipant.js';
+import { MarkerHoverParticipant } from '../../editor/contrib/hover/browser/markerHoverParticipant.js';
 import { CommandsRegistry } from '../../platform/commands/common/commands.js';
 import { ConfigurationTarget, IConfigurationService } from '../../platform/configuration/common/configuration.js';
 import { IContextKeyService } from '../../platform/contextkey/common/contextkey.js';
 import type { ServicesAccessor } from '../../platform/instantiation/common/instantiation.js';
+import { IKeybindingService } from '../../platform/keybinding/common/keybinding.js';
+import type { IMarker } from '../../platform/markers/common/markers.js';
+import { Progress } from '../../platform/progress/common/progress.js';
 import { IViewsService } from '../services/views/common/viewsService.js';
-import { connectJavaDocumentation, documentationWord, watchDocumentationMouse } from './rocketbrainJavaDocumentation.js';
-import { showSourceDocumentation, sourceDocumentationParts } from './rocketbrainToolWindowLayouts.js';
+import { intentionTitle } from './rocketbrainIntentionPopup.js';
+import { connectJavaDocumentation, documentationWord, drawDocumentationProblems, headDocumentationPopup, watchDocumentationMouse, type DocumentationUnderMouse } from './rocketbrainJavaDocumentation.js';
+import { showDocumentationPopup, showSourceDocumentation, sourceDocumentationParts } from './rocketbrainToolWindowLayouts.js';
 import type { DocumentationOptions, RecordedMenuEntry, SourceDocumentation } from './rocketbrainToolWindowLayouts.js';
 
 // BEGIN ROCKETBRAIN DOCUMENTATION
@@ -28,6 +44,9 @@ export interface DocumentationHost {
 	tree(): HTMLElement | undefined;
 	editor(): ICodeEditor | undefined;
 	key(name: string): unknown;
+	// What the workbench keeps of a window for its next run, where it does.
+	read?(key: string): string | null;
+	write?(key: string, value: string): void;
 }
 // Commands and context keys start with prefix; settings holds the choices of a mode. Following is a tab that follows the source.
 const documentationWindows = {
@@ -36,6 +55,8 @@ const documentationWindows = {
 } as const;
 // One choice for both modes, as Editor | Code Editing shows it: Show quick documentation on hover.
 export const documentationOnHoverKey = 'rocketbrain.editor.documentationOnHover';
+// Show Quick Fixes in the head of the popup under the mouse over a problem: 'off' hides the first fix and "More actions…".
+const documentationFixesKey = 'rocketbrain.workbench.problemFixes';
 // The seven sizes of Adjust Font Size…; the third is the one the originals start with.
 export const documentationSizes: readonly number[] = [10, 12, 13, 14, 16, 18, 24];
 const usualDocumentationSize = 13;
@@ -79,6 +100,13 @@ export function showDocumentationSize(root: HTMLElement, point: { x: number; y: 
 	slider.focus();
 	document.addEventListener('pointerdown', outside, true); document.addEventListener('keydown', keydown, true);
 	return close;
+}
+
+/** What is wrong at a place of an editor, for the head of the popup under the mouse: key tells one set of problems from another, span is
+ *  what they take of the line, and head draws them. close: what closes the popup the head stands in. */
+interface ProblemsUnderMouse {
+	key: string; span: { startColumn: number; endColumn: number };
+	head(close: () => void): Promise<{ element: HTMLElement; key(event: KeyboardEvent): boolean; dispose(): void }>;
 }
 
 export function connectDocumentation(host: DocumentationHost) {
@@ -125,12 +153,13 @@ export function connectDocumentation(host: DocumentationHost) {
 	let shown: { row: HTMLElement | string; close(): void; toolWindow(): void; focus?(): boolean } | undefined;
 	// The Documentation tool window may answer the key itself: true when it did.
 	const windowTakes = (tree: boolean) => host.run<boolean>('rocketbrain.sql.documentationKey', { tree }).then(value => value === true, () => false);
-	const present = (found: SourceDocumentation, anchor: { left: number; top: number; bottom: number }, row: HTMLElement | string, focusable: boolean, under?: { word: { left: number; top: number; right: number; bottom: number }; closed(): void }) => {
+	const present = (found: SourceDocumentation, anchor: { left: number; top: number; bottom: number }, row: HTMLElement | string, focusable: boolean, under?: DocumentationUnderMouse) => {
 		const { more, table, open } = sourceDocumentationParts(found, text => { shown?.close(); void host.run('rocketbrain.sql.documentationPage', { key: found.title, label: found.title, text, found }).catch(host.say); },
 			count => host.run<{ columns?: string[]; rows?: (string | null)[][]; count?: number }>('rocketbrain.db.sourceDocumentationPreview', { ...found.preview, count }).catch(error => { host.say(error); return undefined; }), options);
 		// Closed any way, Ctrl+Q shows it again (installed 0.439.0).
-		const popup = showSourceDocumentation(host.root, anchor, found, point => host.menu(point, 'More', more()), table, () => { unwatch?.(); if (shown === now) shown = undefined; under?.closed(); }, open);
-		const unwatch = under && watchDocumentationMouse(host.root, popup, under.word);
+		const popup = showSourceDocumentation(host.root, anchor, found, point => host.menu(point, 'More', more()), table, () => { unwatch?.(); if (shown === now) shown = undefined; under?.closed(); }, open) as ReturnType<typeof showDocumentationPopup>;
+		if (under?.head) headDocumentationPopup(popup, under.head);
+		const unwatch = under && watchDocumentationMouse(host.root, popup, under.word, under.key);
 		const now = { row, toolWindow: open, close: popup.close, ...focusable ? { focus: popup.focus } : {} };
 		shown = now;
 	};
@@ -150,8 +179,8 @@ export function connectDocumentation(host: DocumentationHost) {
 		const box = row.getBoundingClientRect(), icon = row.querySelector<HTMLElement>('.custom-view-tree-node-item-icon')?.getBoundingClientRect();
 		present(found, { left: icon?.left ?? box.left, top: box.top, bottom: box.bottom }, row, true);
 	};
-	// Ctrl+Q in a SQL console of a SQLite file (docs/desktop-04430-editor-documentation.md). The popup takes the focus; a second one opens
-	// the tool window.
+	// Ctrl+Q on a table or a column named in SQL of a SQLite file (docs/desktop-04430-editor-documentation.md) or of a MySQL or MariaDB data
+	// source. The popup takes the focus; a second one opens the tool window.
 	const showEditor = async () => {
 		const control = host.editor(), model = control?.getModel?.(), position = control?.getPosition?.();
 		const hover = () => void host.run('editor.action.showHover').catch(host.say);
@@ -159,29 +188,44 @@ export function connectDocumentation(host: DocumentationHost) {
 		const uri = model.uri.toString(), offset = model.getOffsetAt(position), key = `${uri}#${offset}`;
 		if (shown?.row === key) return shown.toolWindow();
 		if (await windowTakes(false)) { shown?.close(); return; }
-		const found = await host.run<SourceDocumentation>('rocketbrain.db.editorDocumentation', uri, offset).catch(() => undefined);
+		const found = await host.run<SourceDocumentation>('rocketbrain.sql.nameDocumentation', uri, offset).catch(() => undefined);
 		shown?.close();
 		if (!found) return hover();
 		const at = control.getModel() === model && control.getPosition()?.equals(position) ? control.getScrolledVisiblePosition(position) : null, box = control.getDomNode()?.getBoundingClientRect();
 		if (at && box) { present(found, { left: box.left + at.left, top: box.top + at.top, bottom: box.top + at.top + at.height }, key, true); shown?.focus?.(); }
 	};
-	// The popup under the mouse (docs/desktop-04550-documentation-under-mouse.md): the page of a Java name, or of a name in a SQL console of a
-	// SQLite file. It stays while the mouse is on the name. true when it is on show; other names keep the hover of Code OSS.
-	let under: { place: string } | undefined;
-	const showUnderMouse = async (editor: ICodeEditor, range: IRange, token: CancellationToken): Promise<boolean> => {
-		const model = editor.getModel(), mode = host.mode(), line = range.startLineNumber, at = { lineNumber: line, column: range.startColumn }, word = model?.getWordAtPosition(at);
-		if (!model || !word || model.getLanguageId() !== (mode === 'java' ? 'java' : 'sql')) return false;
-		const uri = model.uri.toString(), place = `${uri}#${model.getVersionId()}:${line}:${word.startColumn}`;
+	// What is wrong at a place that has no page: the head is the whole popup. Returns what closes it.
+	const showProblems = (anchor: { left: number; top: number; bottom: number }, title: string, watched: DocumentationUnderMouse & { head: HTMLElement }) => {
+		const popup = showDocumentationPopup(host.root, anchor, title, document.createElement('div'), { className: 'rb-doc-problem-only', more: () => undefined, closed: () => { unwatch?.(); watched.closed(); } });
+		popup.element.setAttribute('aria-label', title);
+		headDocumentationPopup(popup, watched.head);
+		const unwatch = watchDocumentationMouse(host.root, popup, watched.word, watched.key);
+		return popup.close;
+	};
+	// The popup under the mouse (docs/desktop-04550-documentation-under-mouse.md): what is wrong at the place, as its head, and below it the
+	// page of a Java name or of a table or a column named in SQL. It stays while the mouse is on the name. wait ends when the mouse has
+	// rested long enough; documented is false where the page goes elsewhere. true when the popup is on show; other names keep the hover
+	// of Code OSS.
+	let under: { place: string; close(): void } | undefined;
+	const showUnderMouse = async (editor: ICodeEditor, range: IRange, token: CancellationToken, wait: Promise<unknown>, wrong?: ProblemsUnderMouse, documented = true): Promise<boolean> => {
+		const model = editor.getModel(), mode = host.mode(), line = range.startLineNumber, at = { lineNumber: line, column: range.startColumn }, word = model?.getWordAtPosition(at) ?? undefined, span = word ?? wrong?.span;
+		if (!model || !span || model.getLanguageId() !== (mode === 'java' ? 'java' : 'sql')) return false;
+		const uri = model.uri.toString(), place = `${uri}#${model.getVersionId()}:${line}:${span.startColumn}:${documented}:${wrong?.key ?? ''}`;
 		if (under?.place === place) return true;
-		const found = await (mode === 'java' ? host.run('rocketbrain.java.documentationUnderMouse', uri, line - 1, at.column - 1) : host.run('rocketbrain.db.editorDocumentation', uri, model.getOffsetAt(at))).catch(() => undefined);
-		if (!found) return false;
-		const box = documentationWord(editor, line, word.startColumn, word.endColumn), edge = documentationWord(editor, line, at.column, at.column), active = document.activeElement;
+		const now = { place, close: () => {} };
+		const asked = !word || !documented ? undefined : (mode === 'java' ? host.run('rocketbrain.java.documentationUnderMouse', uri, line - 1, at.column - 1) : host.run('rocketbrain.sql.nameDocumentation', uri, model.getOffsetAt(at))).catch(() => undefined);
+		const [found, head] = await Promise.all([asked, wrong?.head(() => now.close())]);
+		if (!found && !head) return false;
+		await wait;
+		const box = documentationWord(editor, line, span.startColumn, span.endColumn), edge = documentationWord(editor, line, at.column, at.column), active = document.activeElement;
 		// The mouse is elsewhere by now, or a popup has the focus.
-		if (token.isCancellationRequested || !box || !edge || editor.getModel() !== model || active?.closest('.rb-source-doc')) return true;
-		shown?.close(); java.close();
-		const now = { place }, watched = { word: box, closed: () => { if (under === now) under = undefined; } };
-		if (mode === 'java') { if (!java.show({ ...found, uri, line: line - 1, character: at.column - 1 }, { editor, ...watched })) return false; }
-		else present(found as SourceDocumentation, edge, `${uri}#${model.getOffsetAt(at)}`, true, watched);
+		if (token.isCancellationRequested || !box || !edge || editor.getModel() !== model || active?.closest('.rb-source-doc')) { head?.dispose(); return true; }
+		shown?.close(); java.close(); under?.close();
+		const watched = { word: box, closed: () => { head?.dispose(); if (under === now) under = undefined; }, head: head?.element, key: head?.key };
+		if (found && mode === 'java' && java.show({ ...found, uri, line: line - 1, character: at.column - 1 }, { editor, ...watched })) now.close = () => java.close();
+		else if (found && mode !== 'java') { present(found as SourceDocumentation, edge, `${uri}#${model.getOffsetAt(at)}`, true, watched); const popup = shown; now.close = () => popup?.close(); }
+		else if (head) now.close = showProblems(edge, wrong!.key, { ...watched, head: head.element });
+		else return false;
 		under = now;
 		return true;
 	};
@@ -207,6 +251,58 @@ export function connectDocumentation(host: DocumentationHost) {
 		const keys = [documentationOnHoverKey, ...Object.values(documentationWindows).flatMap(window => ['PopupFirst', 'FontSize'].map(name => window.settings + name))], mode = new Set(['rocketbrain.workspaceMode']);
 		drops.push(settings.onDidChangeConfiguration(event => { if (keys.some(key => event.affectsConfiguration(key))) refresh(); }), contexts.onDidChangeContext(event => { if (event.affectsSome(mode)) refresh(); }));
 		refresh();
+		// ----- What is wrong under the mouse
+		const bindings = accessor.get(IKeybindingService), markers = accessor.get(IMarkerDecorationsService), features = accessor.get(ILanguageFeaturesService);
+		const applyFix = 'rocketbrain.desktop.applyShownFix', allFixes = 'editor.action.quickFix';
+		const owns = (model: ITextModel | null): model is ITextModel => model?.getLanguageId() === (host.mode() === 'java' ? 'java' : 'sql');
+		const keyLabel = (command: string) => bindings.lookupKeybinding(command)?.getLabel() ?? undefined;
+		// The key of a command whatever has the focus: the commands themselves answer in the editor or its hover alone.
+		const isKeyOf = (event: KeyboardEvent, command: string) => { const chord = bindings.lookupKeybinding(command)?.getDispatchChords()[0]; return !!chord && bindings.resolveKeyboardEvent(new StandardKeyboardEvent(event)).getDispatchChords()[0] === chord; };
+		let fixesHidden: boolean | undefined;
+		const showsFixes = () => !(fixesHidden ??= host.read?.(documentationFixesKey) === 'off');
+		// The first fix of a problem, as the tooltip of F2 chooses it (desktop/problem-tooltip.cjs). A file that is not to be changed has none.
+		const fixesOf = async (editor: ICodeEditor, model: ITextModel, marker: IMarker, token: CancellationToken): Promise<{ set: CodeActionSet; first: CodeActionItem } | undefined> => {
+			if (editor.getOption(EditorOption.readOnly)) return undefined;
+			const set = await getCodeActions(features.codeActionProvider, model, new Range(marker.startLineNumber, marker.startColumn, marker.endLineNumber, marker.endColumn),
+				{ type: CodeActionTriggerType.Invoke, filter: { include: CodeActionKind.QuickFix }, triggerAction: CodeActionTriggerSource.QuickFixHover }, Progress.None, token).catch(() => undefined);
+			const first = set?.validActions.find((item: CodeActionItem) => item.action.isPreferred) ?? set?.validActions[0];
+			// A problem nothing fixes has the options of its inspection alone (rocketbrainIntentionPopup.ts): that is no link.
+			if (set && first && !(/^Inspection '.*' options$/u.test(first.action.title) && first.action.command?.id === 'rocketbrain.java.inspections.live')) return { set, first };
+			set?.dispose(); return undefined;
+		};
+		// The problems under the mouse in a file of the mode: one of each message, the worst first. The links are those of the first.
+		const problemsOf = (editor: ICodeEditor, line: number, decorations: IModelDecoration[], token: CancellationToken): ProblemsUnderMouse | undefined => {
+			const model = editor.getModel(), found: { marker: IMarker; range: IRange }[] = [];
+			if (!owns(model)) return undefined;
+			for (const item of decorations) {
+				const marker = item.options.description === 'marker-decoration' ? markers.getMarker(model.uri, item) : null;
+				if (marker && !found.some(other => other.marker.message === marker.message)) found.push({ marker, range: item.range });
+			}
+			if (!found.length) return undefined;
+			found.sort((a, b) => b.marker.severity - a.marker.severity);
+			const [{ marker, range }] = found, messages = found.map(item => item.marker.message);
+			return { key: messages.join('\n'), span: { startColumn: range.startLineNumber === line ? range.startColumn : 1, endColumn: range.endLineNumber === line ? range.endColumn : model.getLineMaxColumn(line) }, head: async close => {
+				const fixes = await fixesOf(editor, model, marker, token);
+				let used = false;
+				// A fix and the list of all actions work where the problem is, as after F2.
+				const there = () => { close(); editor.setPosition({ lineNumber: marker.startLineNumber, column: marker.startColumn }); editor.focus(); };
+				const fix = () => {
+					if (!fixes || used) return;
+					used = true; there();
+					void Promise.resolve(CodeActionController.get(editor)?.applyCodeAction(fixes.first, false, false, ApplyCodeActionReason.FromProblemsHover)).catch(host.say).finally(() => fixes.set.dispose());
+				};
+				const more = () => { there(); void host.run(allFixes).catch(host.say); };
+				const mark = () => element.classList.toggle('rb-doc-problems-plain', !showsFixes());
+				const element = drawDocumentationProblems(document, { messages, ...fixes && { fix: { title: intentionTitle(model.getLanguageId(), fixes.first.action.title), key: keyLabel(applyFix), run: fix }, more: { key: keyLabel(allFixes), run: more } },
+					menu: point => host.menu(point, 'More', [{ title: 'Show Quick Fixes', checked: showsFixes(), run: () => { fixesHidden = showsFixes(); host.write?.(documentationFixesKey, fixesHidden ? 'off' : 'on'); mark(); } }]) });
+				mark();
+				return { element, dispose: () => { if (!used) fixes?.set.dispose(); }, key: event => {
+					if (!fixes || !showsFixes()) return false;
+					if (isKeyOf(event, applyFix)) fix(); else if (isKeyOf(event, allFixes)) more(); else return false;
+					return true;
+				} };
+			} };
+		};
 		// Show on Mouse Move. The documentation of a name under the mouse goes to the tool window while a tab there follows the source, and
 		// shows in the popup otherwise. A problem under the mouse always shows, alone where the documentation does not come with it.
 		const takesHover = (editor: ICodeEditor, range: IRange, problem: boolean) => {
@@ -217,18 +313,27 @@ export function connectDocumentation(host: DocumentationHost) {
 			return true;
 		};
 		const participant = MarkdownHoverParticipant.prototype, compute = participant.computeAsync;
-		participant.computeAsync = function (this: MarkdownHoverParticipant, anchor, decorations, source, token) {
-			// 0 is the mouse; Ctrl+Q and Type Info ask for themselves.
-			const editor = (this as unknown as { _editor: ICodeEditor })._editor, problem = decorations.some(item => item.options.description === 'marker-decoration'), usual = () => compute.call(this, anchor, decorations, source, token);
-			if (Number(source) !== 0) return usual();
-			if (takesHover(editor, anchor.range, problem)) return AsyncIterableProducer.EMPTY;
-			// A problem shows its documentation in the same window, as before.
-			return problem ? usual() : (async function* () { if (!await showUnderMouse(editor, anchor.range, token)) yield* usual(); })();
+		participant.computeAsync = function (this: MarkdownHoverParticipant, anchor: HoverAnchor, decorations: IModelDecoration[], source: HoverStartSource, token: CancellationToken) {
+			// 0 is the mouse; Ctrl+Q and Type Info ask for themselves. 1 is a place of the text; a hint between its words has a hover of its own.
+			const editor = (this as unknown as { _editor: ICodeEditor })._editor, usual = () => compute.call(this, anchor, decorations, source, token);
+			if (Number(source) !== 0 || Number(anchor.type) !== 1) return usual();
+			const wrong = problemsOf(editor, anchor.range.startLineNumber, decorations, token);
+			// Code OSS asks when half of the time the mouse has to rest is over: the popup waits for the other half.
+			const wait = new Promise<void>(resolve => setTimeout(resolve, editor.getOption(EditorOption.hover).delay / 2));
+			const alone = takesHover(editor, anchor.range, !!wrong || decorations.some((item: IModelDecoration) => item.options.description === 'marker-decoration'));
+			// A problem of the mode has its popup at any rate, so nothing is left to wait for here.
+			if (wrong) void showUnderMouse(editor, anchor.range, token, wait, wrong, !alone).catch(() => undefined);
+			return wrong || alone ? AsyncIterableProducer.EMPTY : (async function* () { if (!await showUnderMouse(editor, anchor.range, token, wait)) yield* usual(); })();
 		};
-		stop = () => { participant.computeAsync = compute; };
+		// The problems of a file of the mode stand in the head of that popup; F2, and the other languages, keep the tooltip of Code OSS.
+		const problems = MarkerHoverParticipant.prototype, computeProblems = problems.computeSync;
+		problems.computeSync = function (this: MarkerHoverParticipant, anchor: HoverAnchor, decorations: IModelDecoration[], ...rest: unknown[]) {
+			return Number(rest[0]) === 0 && Number(anchor.type) === 1 && owns((this as unknown as { _editor: ICodeEditor })._editor.getModel()) ? [] : computeProblems.call(this, anchor, decorations);
+		};
+		stop = () => { participant.computeAsync = compute; problems.computeSync = computeProblems; };
 	};
 	drops.push(CommandsRegistry.registerCommand('rocketbrain.desktop.documentation.connect', start));
 	void host.run('rocketbrain.desktop.documentation.connect').catch(() => undefined);
-	return { dispose() { shown?.close(); closeSize?.(); stop?.(); stop = undefined; for (const drop of drops.splice(0)) drop.dispose(); } };
+	return { dispose() { shown?.close(); under?.close(); closeSize?.(); stop?.(); stop = undefined; for (const drop of drops.splice(0)) drop.dispose(); } };
 }
 // END ROCKETBRAIN DOCUMENTATION

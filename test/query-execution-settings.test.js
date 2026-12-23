@@ -111,3 +111,23 @@ test('unimplemented policies stop execution rather than silently falling back', 
     { ...DEFAULTS, executeSelection: 'Smart expand to script' }), /not implemented yet/);
   assert.throws(() => splitVisibleStatements('SELECT /* unclosed'), /block comment is not closed/);
 });
+
+test('the three boxes of Query Execution are read by a run: on at first, off only when turned off', () => {
+  const { executionSwitch, reviewsParameters } = require('../src/db/query-execution-settings');
+  const stored = values => (key, fallback) => Object.hasOwn(values, key) ? values[key] : fallback;
+  for (const key of ['reviewParameters', 'showExecutionTime', 'warnUnsafeQueries']) {
+    assert.equal(executionSwitch(stored({}), key), true);
+    assert.equal(executionSwitch(stored({ [key]: false }), key), false);
+    assert.equal(executionSwitch(stored({ [key]: true }), key), true);
+  }
+  assert.throws(() => executionSwitch(stored({}), 'executeSelection'), /Unknown query execution switch/u);
+  // Without the review the Parameters window still opens for a parameter that has no value yet.
+  const asked = [{ key: 'least' }, { key: '1' }];
+  assert.equal(reviewsParameters(true, asked, new Map([['least', '3'], ['1', "'a'"]])), true);
+  assert.equal(reviewsParameters(false, asked, new Map([['least', '3'], ['1', "'a'"]])), false);
+  assert.equal(reviewsParameters(false, asked, new Map([['least', '3']])), true);
+  assert.equal(reviewsParameters(false, asked, undefined), true);
+  // Each of them is asked for where a statement runs.
+  const workbench = require('node:fs').readFileSync(require('node:path').join(__dirname, '../src/database-workbench.js'), 'utf8');
+  for (const key of ['reviewParameters', 'showExecutionTime', 'warnUnsafeQueries']) assert.ok(workbench.includes(`executionSwitch(document, '${key}')`), key);
+});

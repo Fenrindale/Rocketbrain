@@ -64,9 +64,41 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
     // A text with an open quote or comment is being written: nothing is said about it yet.
     try{parts=require('./query-execution-settings').splitVisibleStatements(text,{dialect});}catch{return [];}
     return parts.flatMap(part=>{
-      const scope=unfilteredChange(part.sql,dialect);
+      const scope=unfilteredChange(text.slice(part.start,part.end),dialect);
       return scope&&!scope.hasWhere?[noWhere(document,part.start,scope)]:[];
     });
+  }
+  // A text of more than a hundred statements, or longer than the analysis reads at once, is checked statement by statement
+  // (sql-long-checks.js): once the typing pauses, and in pieces that leave the editor its time. Nothing tells that it is long.
+  const LONG_TEXT=128*1024,LONG_STATEMENTS=100,longChecks=require('./sql-long-checks').createLongChecks(),longTimers=new Map();
+  const isLongText=text=>text.length>LONG_TEXT||Buffer.byteLength(text)>LONG_TEXT;
+  function forgetLong(key){clearTimeout(longTimers.get(key));longTimers.delete(key);longChecks.forget(key);}
+  function checkLong(document,live,base,delay=250){
+    const key=document.uri.toString();
+    clearTimeout(longTimers.get(key));
+    const timer=setTimeout(()=>{
+      longTimers.delete(key);
+      if(disposed||document.isClosed)return;
+      const text=document.getText(),opts=catalogOptions(base),known=!live&&base&&['mysql','mariadb'].includes(base.dialect);
+      const {unfilteredChange}=require('./sql-lexis'),dialect=live??(['mysql','mariadb'].includes(opts.dialect)?opts.dialect:'mysql');
+      const read=(source,changed)=>{
+        if(live){const scope=unfilteredChange(source,live);return {report:scope&&!scope.hasWhere?{scope}:undefined,changes:false};}
+        let scope;
+        try{scope=inspectDmlScope(source,opts.sqlMode);}catch{/* A statement that cannot be read yet has nothing to warn about. */}
+        const unfiltered=scope&&!scope.hasWhere?scope:undefined;
+        if(!known)return {report:unfiltered&&{scope:unfiltered},changes:false};
+        const model=engine().analyzeSql(source,changed?{tables:[],views:[],complete:false}:base,changed?{...opts,catalogComplete:false,sqlMode:undefined}:opts);
+        const head=source.replace(/^(?:\s+|--[^\r\n]*(?:\r?\n|$)|#[^\r\n]*(?:\r?\n|$)|\/\*[\s\S]*?\*\/)+/g,'');
+        const diagnostics=model.diagnostics?.length?model.diagnostics:undefined,inspections=model.inspections?.length?model.inspections:undefined;
+        return {report:diagnostics||inspections||unfiltered?{scope:unfiltered,diagnostics,inspections}:undefined,
+          changes:/^(?:CREATE|ALTER|DROP|RENAME|TRUNCATE|USE|SET)\b/i.test(head)||/\/\*!/.test(source)};
+      };
+      const {reports,pending}=longChecks.pass(key,text,{dialect,noBackslashEscapes:Boolean(opts.sqlMode?.includes('NO_BACKSLASH_ESCAPES'))},base??live??'',read);
+      collection.set(document.uri,reports.flatMap(({start,end,report})=>[...(report.scope?[noWhere(document,start,report.scope)]:[]),
+        ...statementIssues(document,[{start,end,model:{diagnostics:report.diagnostics,inspections:report.inspections}}],{text})]).slice(0,500));
+      if(pending)checkLong(document,live,base,20);
+    },delay);
+    timer.unref?.();longTimers.set(key,timer);
   }
   function statementModels(text,base,opts,parts){
     let contextChanged=false;
@@ -79,12 +111,12 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
     });
     return {statements,contextChanged};
   }
-  function statementIssues(document,statements,{cached,virtual}={}){
+  function statementIssues(document,statements,{cached,virtual,text}={}){
     const found=[];
     for(const statement of statements)for(const issue of statement.model.diagnostics||[]){
       const start=statement.start+(issue.start??0),end=statement.start+(issue.end??issue.start??0);
       // A table that a DDL data source has is not missing (installed 0.483.0).
-      if(issue.code==='sql.name.table'&&knownTable(document,document.getText().slice(start,end)))continue;
+      if(issue.code==='sql.name.table'&&knownTable(document,(text??document.getText()).slice(start,end)))continue;
       const item=new vscode.Diagnostic(new vscode.Range(document.positionAt(start),document.positionAt(end)),issue.message,
         cached ? vscode.DiagnosticSeverity.Information : issue.severity==='error'?vscode.DiagnosticSeverity.Error:issue.severity==='warning'?vscode.DiagnosticSeverity.Warning:vscode.DiagnosticSeverity.Information);
       item.source=cached?'Rocketbrain SQL (cached metadata)':virtual?'Rocketbrain SQL (virtual DDL preview)':
@@ -101,7 +133,7 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
   // The console of a data source is checked with the catalog of its own session. It is read once the typing stops, dropped when the
   // session or its schema changes, and read again after two minutes for changes that were made elsewhere.
   const consoleCatalogs=new Map(),consoleReports=new Map(),consoleReads=new Map();
-  function forgetConsole(key){consoleCatalogs.delete(key);consoleReports.delete(key);clearTimeout(consoleReads.get(key));consoleReads.delete(key);}
+  function forgetConsole(key){forgetLong(key);consoleCatalogs.delete(key);consoleReports.delete(key);clearTimeout(consoleReads.get(key));consoleReads.delete(key);}
   function consoleCatalog(document){
     const key=document.uri.toString(),id=profileCatalog?.key(document),known=consoleCatalogs.get(key);
     if(!id)return undefined;
@@ -124,11 +156,13 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
     const key=document.uri.toString(),base=consoleCatalog(document),seen=consoleReports.get(key),text=document.getText();
     if(seen?.version===document.version&&seen.base===base)return;
     consoleReports.set(key,{version:document.version,base});
-    if(Buffer.byteLength(text)>128*1024){collection.delete(document.uri);return;}
     const live=liveDialect?.(document);
-    if(live){collection.set(document.uri,unfilteredChanges(document,text,live));return;}
+    if(isLongText(text)){checkLong(document,live,base);return;}
+    if(live){forgetLong(key);collection.set(document.uri,unfilteredChanges(document,text,live));return;}
     const opts=catalogOptions(base),known=base&&['mysql','mariadb'].includes(base.dialect),ddlModel=require('./ddl-model');
     const split=engine().statementRanges(text,{...opts,documentSqlModes:Boolean(known)&&ddlModel.scriptCatalogSupported(base)});
+    if(split.statements.length>LONG_STATEMENTS||split.unknown.some(issue=>issue.reason==='SQL token limit reached.')){checkLong(document,live,base);return;}
+    forgetLong(key);
     if(!known){collection.set(document.uri,dmlDiagnostics(document,text,split.statements,undefined));return;}
     const statements=ddlModel.analyzeLiveDdlScript(text,base,split)?.statements??statementModels(text,base,opts,split.statements).statements;
     collection.set(document.uri,[...dmlDiagnostics(document,text,statements.filter(statement=>!statement.contextUncertain),opts.sqlMode),...statementIssues(document,statements)].slice(0,500));
@@ -171,10 +205,11 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
     if(previous?.version===document.version&&previous.epoch===epoch&&previous.preview===preview&&previous.trusted===trusted)return previous.value;
     const text=document.getText(),opts=options();
     let statements=[];
-    if(Buffer.byteLength(text)>128*1024){collection.set(document.uri,[new vscode.Diagnostic(new vscode.Range(0,0,0,0),'SQL analysis is limited to 128 KiB per document.',vscode.DiagnosticSeverity.Information)]);return {state:'unknown',reason:'document-size-limit',statements:[]};}
+    if(isLongText(text)){checkLong(document,undefined,seed);return {state:'unknown',reason:'document-size-limit',statements:[]};}
     if (!seed) {
       const parts = engine().statementRanges(text, opts).statements;
-      collection.set(document.uri, dmlDiagnostics(document, text, parts, undefined));
+      if (parts.length > LONG_STATEMENTS) checkLong(document, undefined, undefined);
+      else { forgetLong(key); collection.set(document.uri, dmlDiagnostics(document, text, parts, undefined)); }
       return { state:'not-connected', statements:[] };
     }
     const ddlModel=require('./ddl-model');
@@ -227,6 +262,8 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
       item.source='Rocketbrain SQL (script catalog)';item.code='sql.script.catalog';diagnostics.push(item);
     }
     collection.set(document.uri,(desktop?diagnostics.filter(item=>!NOTES.has(item.code)):diagnostics).slice(0,500));
+    // Behind the hundredth statement of a plain script the checks go on statement by statement.
+    if(!preview&&!virtual&&!automatic&&!cached&&parts.length>LONG_STATEMENTS)checkLong(document,undefined,seed);else forgetLong(key);
     const states=statements.map(s=>s.model.state),value={state:states.includes('invalid')?'invalid':states.includes('unknown')||contextChanged||parts.length>100||split?.unknown.length?'unknown':'known',contextMayChange:contextChanged,unknown:split?.unknown||[],catalogObservedAt:metadata?.loadedAt||null,catalogVisibility:metadata?.visibility||'not-observed',validityVerified:false,executedSql:false,statements};
     if(virtual)Object.assign(value,{state:virtual.state,contextMayChange:virtual.contextMayChange,
       unknown:virtual.unknown,catalogObservedAt:seed.loadedAt||null,catalogVisibility:seed.visibility,

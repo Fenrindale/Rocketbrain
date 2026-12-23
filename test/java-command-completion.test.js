@@ -14,7 +14,7 @@ function placed(marked, typed = '..') {
   const at = marked.indexOf('|'), text = marked.slice(0, at) + marked.slice(at + 1), found = C.dotsAt(marked.slice(0, at) + typed + marked.slice(at + 1), at + typed.length); if (found) { assert.equal(found.text, text); assert.equal(found.at, at); }
   return { text, at, found, place: found && C.placeAt(text, at) };
 }
-const idsAt = (marked, typed = '..') => { const { text, at, found, place } = placed(marked, typed); return found && C.commandsFor(text, place, { dots: found.dots, generated: C.generatedAt(text, at) }).map(item => item.id); };
+const idsAt = (marked, typed = '..') => { const { text, at, found, place } = placed(marked, typed); return found && C.commandsFor(text, place, { dots: found.dots, generated: C.generatedAt(text, at, place) }).map(item => item.id); };
 const kindAt = (marked, typed) => { const { text, place } = placed(marked, typed); return place && [place.kind, text.slice(place.start, place.end)]; };
 const SURROUND = ['doWhile', 'for', 'if', 'ifElse', 'runnable', 'synchronized', 'tryCatch', 'tryCatchFinally', 'tryFinally', 'while', 'braces'].map(kind => `surround:${kind}`), GENERATE = ['all', 'constructor', 'equals', 'getter', 'accessors', 'none', 'setter', 'string'].map(kind => `generate:${kind}`);
 /** Edits put into the text, with the caret or the selection shown in it. */
@@ -22,11 +22,13 @@ const shown = (text, edits, [start, end]) => { const after = changed(text, edits
 
 test('dots ask for commands only where code stands', () => {
   const dots = (source, editor) => { const at = source.indexOf('|'), found = C.dotsAt(source.replace('|', ''), at, editor); return found && [found.dots, found.filter, found.close, found.text]; };
-  // A brace that closes a block of the code was there before the dots. Only one that is too many for the code is the editor's, and goes away.
-  assert.deepEqual(dots('if (a) {b;..{|}'), [2, '{', 0, 'if (a) {b;}']); assert.deepEqual(dots('if (a) {\n  b;..{|}\n}'), [2, '{', 1, 'if (a) {\n  b;\n}']); assert.deepEqual(dots('s = "{"; /* { */ b;..{|}'), [2, '{', 1, 's = "{"; /* { */ b;'], 'a brace in a string or a comment is no code');
-  assert.deepEqual(dots('b;..{|}', { braces: false }), [2, '{', 0, 'b;}'], 'an editor that closes no brackets'); assert.deepEqual(dots("b;..'try|'", { quotes: false }), [2, "'try", 0, "b;'"]);
+  // Nobody closes a brace that is typed behind dots in a Java editor, so one behind the caret was written there and stays, however many the code has.
+  assert.deepEqual(dots('b;..{|}'), [2, '{', 0, 'b;}']); assert.deepEqual(dots('if (a) {\n  b;..{|}\n}'), [2, '{', 0, 'if (a) {\n  b;}\n}']); assert.deepEqual(dots('s = "{"; /* { */ b;..{|}'), [2, '{', 0, 's = "{"; /* { */ b;}']);
+  // A caller whose editor does close braces says so. Then one that closes a block of the code was there before the dots, and only one that is too many for the code is the editor's and goes away.
+  const closing = { braces: true }; assert.deepEqual(dots('if (a) {b;..{|}', closing), [2, '{', 0, 'if (a) {b;}']); assert.deepEqual(dots('if (a) {\n  b;..{|}\n}', closing), [2, '{', 1, 'if (a) {\n  b;\n}']); assert.deepEqual(dots('b;..{|}', closing), [2, '{', 1, 'b;']);
+  assert.deepEqual(dots('s = "{"; /* { */ b;..{|}', closing), [2, '{', 1, 's = "{"; /* { */ b;'], 'a brace in a string or a comment is no code'); assert.deepEqual(dots("b;..'try|'", { quotes: false }), [2, "'try", 0, "b;'"]);
   assert.deepEqual(dots('a = b..|;'), [2, '', 0, 'a = b;']); assert.deepEqual(dots('a = b.|;'), [1, '', 0, 'a = b;']); assert.deepEqual(dots('a = b.ren|;'), [1, 'ren', 0, 'a = b;']); assert.deepEqual(dots("b;..surround with 'try / |"), undefined, 'a slash begins a comment');
-  assert.deepEqual(dots("b;..surround with 'tr|"), [2, "surround with 'tr", 0, 'b;']); assert.deepEqual(dots("b;..'try|'"), [2, "'try", 1, 'b;'], 'the quote that the editor closed goes away'); assert.deepEqual(dots('b;..{|}'), [2, '{', 1, 'b;']); assert.deepEqual(dots("b;..'try'|"), [2, "'try'", 0, 'b;']); assert.deepEqual(dots('b;..no-ar|'), [2, 'no-ar', 0, 'b;']);
+  assert.deepEqual(dots("b;..surround with 'tr|"), [2, "surround with 'tr", 0, 'b;']); assert.deepEqual(dots("b;..'try|'"), [2, "'try", 1, 'b;'], 'the quote that the editor closed goes away'); assert.deepEqual(dots("b;..'try'|"), [2, "'try'", 0, 'b;']); assert.deepEqual(dots('b;..no-ar|'), [2, 'no-ar', 0, 'b;']);
   // A row of dots, a number, the middle of a word, and what the dots can't stand behind.
   for (const source of ['b...|', '1.|', 'x = 12_0.|;', 'b..re|name', 'b..|.c', '"b..|"', '"b..|', "'b..|", '// b..|', '/* b..| */', '/** b..|', '"""\n b..|\n """', 'b.two words|', 'b|', '"a\\"..|"']) assert.equal(dots(source), undefined, source);
   assert.deepEqual(dots('1..|'), [2, '', 0, '1']); assert.deepEqual(dots('a1.|'), [1, '', 0, 'a1']); assert.deepEqual(dots('/* b */ c..|'), [2, '', 0, '/* b */ c']); assert.deepEqual(dots('"b"..|'), [2, '', 0, '"b"']); assert.deepEqual(dots('"""\n b\n """..|'), [2, '', 0, '"""\n b\n """']); assert.deepEqual(dots("'\"'..|"), [2, '', 0, "'\"'"]);
@@ -47,6 +49,17 @@ test('each kind of code has its own commands', () => {
   const blank = fields.replace('String name;\n', 'String name;\n    |\n'); assert.deepEqual(idsAt(blank), [...GENERATE, 'reformat', 'imports', 'members', 'templates']); assert.deepEqual(idsAt(blank, '.').slice(0, 8), ['constructor', 'equals', 'getter', 'accessors', 'setter', 'all', 'none', 'string'].map(kind => `generate:${kind}`), 'one dot has its own order');
 });
 
+test('a record is named like a class, and each parameter is typed like the last', () => {
+  // The name of a record has the members that can be made for it, and no setter.
+  const named = ['reformat', 'rename', 'copy', 'move', 'documentation', 'usages', 'hierarchy', 'reference', 'members'];
+  for (const marked of ['record Load|(int weight, String owner) {\n}', 'class A {\n    record Load|(int weight, String owner) {\n    }\n}']) assert.deepEqual(idsAt(marked), ['commentBlock', ...['constructor', 'equals', 'getter', 'string'].map(kind => `generate:${kind}`), ...named], marked);
+  assert.deepEqual(idsAt('interface Sized| {\n}'), ['commentBlock', ...named]);
+  // The class of the first parameter has the commands of the method and of the class, as the one of the last has.
+  const typed = ['commentBlock', 'reformat', 'signature', 'declaration', 'move', 'documentation', 'hierarchy', 'reference', 'members']; for (const head of ['int fill(String| label, int more)', 'int fill(int more, String| label)', 'int fill(int more, String| label, int most)']) assert.deepEqual(idsAt(wrapped('rest();', head)), typed, head);
+  // A text at the end of its statement can become what a text in a call can, and the statement can go into another one.
+  assert.deepEqual(idsAt(wrapped('String text = "abc"|;')), ['commentBlock', 'reformat', ...SURROUND, 'typeInfo', 'extract', 'members', 'constant', 'field', 'parameter', 'variable']);
+});
+
 test('only what can be written is offered', () => {
   const at = (code, own) => idsAt(`class Crate {\n    ${code}\n}\n`.replace('class Crate', own ?? 'class Crate')).filter(id => id.startsWith('generate:')).map(id => id.slice(9));
   assert.deepEqual(at('|'), ['constructor', 'none', 'string'], 'no fields'); assert.deepEqual(at('int size;\n\n    Crate() {\n    }\n    |'), ['all', 'constructor', 'equals', 'getter', 'accessors', 'setter', 'string'], 'the empty constructor is there'); assert.deepEqual(at('final int size = 1;\n    static int made;\n    |'), ['constructor', 'equals', 'getter', 'accessors', 'none', 'setter', 'string'], 'no constructor for a constant');
@@ -59,7 +72,7 @@ test('only what can be written is offered', () => {
 
 test('the code before the dots is found in every form of Java', () => {
   for (const [code, kind, text] of [['int half = weight| + 1;', 'name', 'weight'], ['foo(this.weight|);', 'name', 'this.weight'], ['foo(make().weight|);', 'name', 'make().weight'], ['foo(all[0]|);', 'call', 'all[0]'], ['foo((weight + 1)|);', 'call', '(weight + 1)'], ['Object o = new Crate() {\n            int a;\n        }|;', 'call', 'new Crate() {\n            int a;\n        }'],
-    ['run(() -> label|);', 'name', 'label'], ['run((a, b|) -> a);', 'declared', 'b'], ['run(a| -> a);', 'declared', 'a'], ['Runnable r = () -> { rest(); }|;', 'call', '() -> { rest(); }'], ['int a = switch (more) { default -> 1; }|;', 'call', 'switch (more) { default -> 1; }'], ['switch (more) { case 1 -> rest();| default -> {} }', 'part', 'rest();'], ['switch (more) { default -> {} }|', 'block', 'switch (more) { default -> {} }'],
+    ['run(() -> label|);', 'name', 'label'], ['run((a, b|) -> a);', 'declared', 'b'], ['run(a| -> a);', 'declared', 'a'], ['Runnable r = () -> { rest(); }|;', 'call', '() -> { rest(); }'], ['int a = switch (more) { default -> 1; }|;', 'call', 'switch (more) { default -> 1; }'], ['switch (more) { case 1 -> rest();| default -> {} }', 'rule', 'rest();'], ['switch (more) { default -> {} }|', 'block', 'switch (more) { default -> {} }'],
     ['switch (more) { case MOST|: rest(); }', 'name', 'MOST'], ['switch (o) { case String| s -> rest(); }', 'typeWord', 'String'], ['if (more > 1) { rest(); }| else { rest(); }', 'part', '{ rest(); }'], ['if (more > 1) { rest(); } else { rest(); }|', 'block', 'if (more > 1) { rest(); } else { rest(); }'], ['do { rest(); } while (true);|', 'statement', 'do { rest(); } while (true);'], ['{ rest(); }|', 'block', '{ rest(); }'],
     ['List<String|> all;', 'typeWord', 'String'], ['List<String> all|;', 'declared', 'all'], ['int a, b|;', 'declared', 'b'], ['for (String s| : all) {}', 'declared', 's'], ['String s = """\n            a..b\n            """|;', 'literal', '"""\n            a..b\n            """'], ["char c = '\\u0041'|;", 'literal', "'\\u0041'"], ['foo(true|);', 'literal', 'true'], ['return| more;', 'keyword', 'return'], ['Math.max|(1, 2);', 'called', 'max'],
     ['String grüße| = "";', 'declared', 'grüße']]) assert.deepEqual(kindAt(wrapped(code)), [kind, text], code);
@@ -72,17 +85,18 @@ test('the code before the dots is found in every form of Java', () => {
 });
 
 test('a name is declared where it is given, and only used in a value', () => {
-  const used = ['commentBlock', 'reformat', 'rename', 'declaration', 'safeDelete', 'typeInfo', 'extract', 'members', 'variable'], given = ['commentBlock', 'reformat', 'rename', 'safeDelete', 'usages', 'members'];
+  const used = ['commentBlock', 'reformat', 'rename', 'declaration', 'safeDelete', 'typeInfo', 'extract', 'members', 'variable'];
   // The value of a declaration uses its names like a call does.
-  for (const code of ['int big = Math.max(weight, more|);', 'boolean big = weight > more|;', 'int[] all = {weight, more|, 3};', 'Object big = new Crate(weight, more|);', 'int big = weight >> more|;', 'boolean big = weight < 1 ? weight > more| : false;']) { assert.deepEqual(kindAt(wrapped(code)), ['name', 'more'], code); assert.deepEqual(idsAt(wrapped(code)), used, code); }
+  for (const code of ['int big = Math.max(weight, more|);', 'boolean big = weight > more|;', 'int[] all = {weight, more|, 3};', 'Object big = new Crate(weight, more|);', 'int big = weight >> more|;', 'boolean big = weight < 1 ? weight > more| : false;']) assert.deepEqual(kindAt(wrapped(code)), ['name', 'more'], code);
+  for (const code of ['int big = Math.max(weight, more|);', 'int[] all = {weight, more|, 3};', 'Object big = new Crate(weight, more|);']) assert.deepEqual(idsAt(wrapped(code)), used, code);
   assert.deepEqual(kindAt(wrapped('String big = String.format("%d", more|);'), '.'), ['name', 'more'], 'behind one dot too'); assert.deepEqual(kindAt(wrapped('rest(weight < more, more > weight|);')), ['name', 'weight'], 'two comparisons are no type');
   assert.deepEqual(kindAt(wrapped('for (boolean big = weight < more ? more > weight| : false; big; ) rest();')), ['name', 'weight'], 'nor are they with a choice between them, in the head of a for');
   // What a statement, a for or a try declares, whatever its type ends in.
   for (const [code, name] of [['int big = more, small| = 2;', 'small'], ['int big = weight < more ? 1 : 2, small|;', 'small'], ['List<String>[] all| = null;', 'all'], ['for (int row = 0, column| = 9; row < column; row++) rest();', 'column'], ['for (List<String> row| : rows) rest();', 'row'], ['for (String[] row| : rows) rest();', 'row'], ['for (Map<String, ?> row| : rows) rest();', 'row'],
     ['try (List<String> all| = open()) {\n        }', 'all'], ['if (label instanceof Object[] parts|) rest();', 'parts'], ['if (label instanceof List<?> parts| && parts.isEmpty()) rest();', 'parts'], ['switch (label) { case String[] parts| -> rest(); default -> rest(); }', 'parts'], ['run((List<String> a|, int[] b) -> a);', 'a']]) {
-    assert.deepEqual(kindAt(wrapped(code)), ['declared', name], code); assert.deepEqual(idsAt(wrapped(code)), given, code);
+    assert.deepEqual(kindAt(wrapped(code)), ['declared', name], code);
   }
-  for (const code of ['record Pair(List<String> names|) {\n}', 'record Pair(int size, String[] names|, int more) {\n}', 'record Pair(String... names|) {\n}', 'class A {\n    record Pair(@Deprecated List<String> names|) {\n    }\n}']) { assert.deepEqual(kindAt(code), ['declared', 'names'], code); assert.deepEqual(idsAt(code), given, code); }
+  for (const code of ['record Pair(List<String> names|) {\n}', 'record Pair(int size, String[] names|, int more) {\n}', 'record Pair(String... names|) {\n}', 'class A {\n    record Pair(@Deprecated List<String> names|) {\n    }\n}']) assert.deepEqual(kindAt(code), ['declared', 'names'], code);
   assert.deepEqual(kindAt('record Pair(List<String|> names) implements Comparable<Pair> {\n}'), ['typeWord', 'String']);
   // A word that begins a guard is no type, and neither is the name of an annotation.
   assert.deepEqual(kindAt(wrapped('switch (label) { case String s when ready| -> rest(); default -> rest(); }')), ['name', 'ready']); assert.deepEqual(kindAt(wrapped('@Checked String| text = "";')), ['typeWord', 'String']); assert.deepEqual(kindAt('class A {\n    @Wired Store| store;\n}'), ['typeWord', 'Store']);
@@ -92,15 +106,88 @@ test('the name of a type stays one, whatever else the file declares', () => {
   const inClass = (body, more = '') => `class A {\n${body}\n}\n${more}`, noted = '\n    void a(@Checked String s) {\n    }';
   for (const marked of [inClass(`    List<String|> all;${noted}`), inClass(`    String|[] all;${noted}`), inClass(`    Map<String|, Integer> all;${noted}`), inClass('    void a(@Checked String s) {\n        run(String|::valueOf);\n    }'), inClass('    @Wired Store store;\n    void a(Object o) {\n        Object s = (Store|) o;\n    }'),
     inClass('    List<Order|> all;', 'record Order(int size) {}\n'), inClass('    List<Order|> all;\n    @Made Order order() {\n        return null;\n    }'), inClass('    List<Order|> all;', 'sealed interface Paid permits Order, Other {}\n'), inClass('    List<Order|> all;\n    void a(Object o) {\n        Object s = (@org.checks.Checked Order) o;\n    }')]) {
-    assert.equal(kindAt(marked)[0], 'typeWord', marked); assert.deepEqual(idsAt(marked), ['commentBlock', 'reformat', 'declaration', 'documentation', 'hierarchy', 'reference', 'members'], marked);
+    assert.equal(kindAt(marked)[0], 'typeWord', marked); assert.deepEqual(idsAt(marked).filter(id => !id.startsWith('generateOne:') && id !== 'safeDelete'), ['commentBlock', 'reformat', 'declaration', 'documentation', 'hierarchy', 'members'], marked);
   }
   // A variable with a capital letter is known by its declaration.
   for (const code of ['int Rows[] = {1};\n        rest(Rows|);', 'String Text = "";\n        rest(Text|);', 'for (String Item : all) rest(Item|);', 'if (label instanceof String Text && rest(Text|)) rest();', 'switch (label) { case String Text -> rest(Text|); default -> rest(); }']) assert.equal(kindAt(wrapped(code))[0], 'name', code);
 });
 
+test('a name that is declared has the commands of what it names', () => {
+  const every = ['commentBlock', 'reformat', 'rename', 'usages', 'members'], and = (...more) => C.COMMANDS.map(item => item.id).filter(id => every.includes(id) || more.includes(id));
+  // A variable of a statement can go safely. One in the head of a for, of a try or of a catch has what every name has, and so has a parameter of a lambda that is given its type.
+  for (const code of ['int third| = more / 3;', 'String note|;', 'final int[] sizes| = {1};', 'int big = more, small| = 2;', 'List<String>[] all| = null;']) assert.deepEqual(idsAt(wrapped(code)), and('safeDelete'), code);
+  for (const code of ['for (int turn| = 0; turn < more; turn++) rest();', 'for (String word| : label.split(" ")) rest();', 'try (java.io.Reader source| = open()) {\n        }', 'try {\n            rest();\n        } catch (IllegalStateException failed|) {\n        }', 'run((String word|) -> word.length());', 'switch (label) { case String text| -> rest(); default -> rest(); }']) assert.deepEqual(idsAt(wrapped(code)), every, code);
+  // A parameter of a lambda without a type shows the one it gets.
+  for (const code of ['run(word| -> word.length());', 'run((first, second|) -> first);']) assert.deepEqual(idsAt(wrapped(code)), and('typeInfo'), code);
+  // The variable that a test with instanceof declares ends the test and stands for it: the type shown is the one of the test, and the test becomes a method.
+  for (const code of ['if (label instanceof CharSequence text|) rest();', 'if (label instanceof CharSequence text| && text.isEmpty()) rest();', 'boolean known = !(label instanceof CharSequence text|);']) {
+    const { text, place } = placed(wrapped(code)); assert.deepEqual([place.as, text.slice(place.value.start, place.value.end)], ['test', 'label instanceof CharSequence text'], code); assert.deepEqual(idsAt(wrapped(code)), and('typeInfo', 'extract'), code);
+  }
+  // A component of a record and a constant of an enum are members: they have documentation and can go, and a component moves with its record.
+  for (const code of ['record Load(int weight|, String owner) {\n}', 'record Load(int weight, String owner|) {\n}', 'class A {\n    record Load(@Min(1) java.util.Map<String, Integer> weights|, String owner) {\n    }\n}']) assert.deepEqual(idsAt(code), and('copy', 'delete', 'move', 'documentation'), code);
+  for (const code of ['enum Size {\n    SMALL|, LARGE\n}', 'enum Size {\n    SMALL|(1), LARGE(2);\n    Size(int a) {\n    }\n}', 'enum Size {\n    SMALL, LARGE|\n}']) assert.deepEqual(idsAt(code), and('delete', 'documentation'), code);
+  // The name of a field has what every name has: its Safe delete stands at its type. A parameter keeps the commands of its method.
+  assert.deepEqual(idsAt('class A {\n    int weight|;\n}'), every); assert.deepEqual(idsAt(wrapped('rest();').replace('int more', 'int more|')), ['commentBlock', 'reformat', 'rename', 'signature', 'move', 'usages', 'typeInfo', 'members']);
+});
+
+test('the type in front of a name belongs to what is declared there', () => {
+  const plain = ['commentBlock', 'reformat', 'declaration', 'documentation', 'hierarchy', 'members'], owned = ['commentBlock', 'reformat', 'declaration', 'documentation', 'safeDelete', 'hierarchy', 'members'], ONE = ['getter', 'accessors', 'setter'].map(kind => `generateOne:${kind}`);
+  const named = marked => { const { text, place } = placed(marked); return place.of && text.slice(...place.of); }, inClass = (...members) => `class A {\n${members.map(member => `    ${member}\n`).join('')}}\n`;
+  // In front of a variable Safe delete is the one of the variable, also at a word between the brackets of the type. No Copy reference there.
+  for (const [code, name] of [['String| note = label;', 'note'], ['final List<String|> notes = null;', 'notes'], ['@Checked String| text = "";', 'text'], ['java.util.Map<String, Crate|> crates = null, more = null;', 'crates']]) { assert.equal(named(wrapped(code)), name, code); assert.deepEqual(idsAt(wrapped(code)), owned, code); }
+  // A type in a value declares nothing: not behind the name, and not in what an annotation in front of it is given.
+  for (const code of ['rest(new Crate|());', 'Object same = (Crate|) label;', 'List<String> notes = new ArrayList<String|>();', 'run(String|::valueOf);', '@Most(N|) String note = "";']) { assert.equal(named(wrapped(code)), undefined, code); assert.deepEqual(idsAt(wrapped(code)), plain, code); }
+  // The name of an annotation has no hierarchy to show.
+  assert.deepEqual(idsAt(wrapped('@Checked| String text = "";')), owned.filter(id => id !== 'hierarchy')); assert.deepEqual(idsAt(inClass('@Override|', 'public String toString() {', '    return "";', '}')), plain.filter(id => id !== 'hierarchy'));
+  // In front of a field stand the accessors it can get, between the comment and Reformat code: all three while it has none.
+  const withOne = [owned[0], ...ONE, ...owned.slice(1)];
+  for (const member of ['List| names;', 'List<String|> names;', '@Deprecated List| names;', 'private static java.util.Map<String, Crate|> names;']) { assert.equal(named(inClass(member)), 'names', member); assert.deepEqual(idsAt(inClass(member)), withOne, member); }
+  assert.deepEqual(idsAt(inClass('@Deprecated|', 'int more;')), withOne.filter(id => id !== 'hierarchy'), 'an annotation above it'); assert.deepEqual(idsAt(inClass('@Most(N|) List names;')), plain, 'what the annotation is given is no part of the type'); assert.deepEqual(idsAt(inClass('@Most(N) List| names;')), withOne);
+  // Only what still writes something is offered: the pair writes the one that is missing. A field that never changes gets no setter.
+  const got = (...members) => idsAt(inClass(...members)).filter(id => id.startsWith('generateOne:')).map(id => id.slice(12));
+  assert.deepEqual(got('List| names;', 'public List getNames() {', '    return names;', '}'), ['accessors', 'setter']); assert.deepEqual(got('final List| names = null;'), ['getter']); assert.deepEqual(got('List| names;', 'int size;'), ['getter', 'accessors', 'setter'], 'the other field is not asked');
+  assert.deepEqual(got('List| names;', 'public List getNames() {', '    return names;', '}', 'public void setNames(List names) {', '    this.names = names;', '}'), []);
+  assert.deepEqual(C.COMMANDS.filter(item => item.id.startsWith('generateOne:')).map(item => [item.label, item.key]), [["Generate 'Getter'", undefined], ["Generate 'Getter' and 'Setter'", undefined], ["Generate 'Setter'", undefined]]);
+});
+
+test('behind a type that ends in a bracket little is left', () => {
+  // The whole type is what a comment takes. It has no declaration to go to, and no Safe delete.
+  for (const [marked, type] of [[wrapped('List<String>| all = make();'), 'List<String>'], [wrapped('String[]| all = {};'), 'String[]'], [wrapped('java.util.Map<String, int[]>| all = null;'), 'java.util.Map<String, int[]>'], [wrapped('for (List<String>| row : rows) rest();'), 'List<String>'], ['class A {\n    List<String>| names;\n}', 'List<String>'], ['class A {\n    final String[][]| names = {};\n}', 'String[][]'], ['record Load(List<String>| names) {\n}', 'List<String>']]) {
+    assert.deepEqual(kindAt(marked), ['typeEnd', type], marked); assert.deepEqual(idsAt(marked), ['commentBlock', 'reformat', 'members'], marked);
+  }
+  const { text, at, place } = placed(wrapped('List<String>| all = make();')), made = C.commentOf(text, place, false); assert.equal(shown(text, made.edits, [at + made.move, at + made.move]), wrapped('/*List<String>|*/ all = make();'));
+  // Of a parameter it has what works on the method, without the row for a third dot.
+  for (const head of ['int fill(int more, List<String>| labels)', 'int fill(List<String>| labels, int more)', 'int fill(@Checked java.util.Map<String, int[]>| sizes)']) { const { place: type } = placed(wrapped('rest();', head)); assert.deepEqual([type.kind, type.canVary], ['parameterType', undefined], head); assert.deepEqual(idsAt(wrapped('rest();', head)), ['commentBlock', 'reformat', 'signature', 'move', 'members'], head); }
+  // A comparison ends in the same sign, and so does the type that a method gives back or a value is cast to: these are no such place.
+  for (const code of ['boolean big = weight < more & more >| weight;', 'rest((List<String>|) label);', 'rest(all[0]| + more);']) assert.notEqual(placed(wrapped(code)).place?.kind, 'typeEnd', code); assert.equal(placed(wrapped('rest();', 'List<String>| fill(int more)')).place, undefined);
+});
+
+test('a value that ends a calculation is not the only one that ends there', () => {
+  const has = (code, id) => idsAt(wrapped(code)).includes(id);
+  // No variable is offered for the name that ends a sum, a comparison or a shift: the sum ends there too. It is offered where the next sign holds the name tighter, and where the sign before it has one value only.
+  for (const code of ['return more + weight|;', 'return more * weight| - 2;', 'boolean big = weight > more|;', 'int big = weight >> more|;', 'int big = weight << more|;', 'boolean big = weight < 1 ? weight > more| : false;', 'rest(more == weight| ? 1 : 2);', 'return "a" + more++ + weight|;']) assert.equal(has(code, 'variable'), false, code);
+  for (const code of ['return more - weight| * 2;', 'return -weight|;', 'rest(more, -weight|);', 'return more + -weight|;', 'int half = more| / 2;', 'return (int) weight|;', 'rest(more == 1 ? weight| : 2);', 'return more >>> weight| + 1;']) assert.equal(has(code, 'variable'), true, code);
+  // The rest of its commands stays, and at the end of a statement a name has the rows that put the statement into another one, as a call has.
+  assert.deepEqual(idsAt(wrapped('return more + weight|;')), ['commentBlock', 'reformat', 'rename', ...SURROUND, 'declaration', 'documentation', 'safeDelete', 'typeInfo', 'extract', 'members']); assert.deepEqual(idsAt(wrapped('return more|;')), ['commentBlock', 'reformat', 'rename', ...SURROUND, 'declaration', 'safeDelete', 'typeInfo', 'extract', 'members', 'variable']);
+  // An increment behind its variable is a value that no variable can keep.
+  assert.deepEqual(kindAt(wrapped('weight++|;')), ['call', 'weight++']); assert.deepEqual(idsAt(wrapped('weight++|;')), ['commentBlock', 'reformat', ...SURROUND, 'typeInfo', 'extract', 'members']); assert.deepEqual(idsAt(wrapped('rest(weight--|);')), ['commentBlock', 'reformat', 'typeInfo', 'extract', 'members']);
+});
+
+test('a name that is no variable of the method has documentation', () => {
+  const documented = code => idsAt(wrapped(code)).includes('documentation');
+  // A field, with or without the object in front of it, and whatever stands behind a dot.
+  for (const code of ['rest(weight|);', 'rest(this.weight|);', 'rest(label.length|);', 'rest(Crate.this.name|);', 'return more + weight|;', 'Runnable later = () -> rest(weight|);']) assert.equal(documented(code), true, code);
+  // A parameter, a variable of the body, of a loop, of a lambda or of a test is one of the method.
+  for (const code of ['rest(more|);', 'int half = 1;\n        rest(half|);', 'for (int turn = 0; turn < 3; turn++) rest(turn|);', 'for (String word : label.split(" ")) rest(word|);', 'run(word -> word|);', 'run((String word, int count) -> rest(count|));', 'if (label instanceof String text) rest(text|);', 'int big = 1, small = 2;\n        rest(small|);', 'try (java.io.Reader source = open()) {\n            rest(source|);\n        }']) assert.equal(documented(code), false, code);
+  // A variable of the same name that is declared only behind the place is not the one that is read there.
+  assert.equal(documented('rest(weight|);\n        int weight = 1;'), true);
+});
+
 test('this and the class of a type are values', () => {
-  for (const [code, text] of [['Class<?> type = String.class|;', 'String.class'], ['Class<?> type = int[].class|;', 'int[].class'], ['rest(java.util.List.class|, 1);', 'java.util.List.class'], ['rest(this|);', 'this'], ['rest(Crate.this|);', 'Crate.this'], ['return this|;', 'this']]) assert.deepEqual(kindAt(wrapped(code)), ['call', text], code);
-  assert.deepEqual(idsAt(wrapped('rest(this|);')), ['commentBlock', 'reformat', 'typeInfo', 'extract', 'members', 'variable']); assert.deepEqual(idsAt(wrapped('Class<?> type = String.class|;')), ['commentBlock', 'reformat', ...SURROUND, 'typeInfo', 'extract', 'members', 'variable'], 'at the end of its statement');
+  for (const [code, text] of [['Class<?> type = String.class|;', 'String.class'], ['Class<?> type = int[].class|;', 'int[].class'], ['rest(java.util.List.class|, 1);', 'java.util.List.class'], ['rest(this|);', 'this'], ['rest(Crate.this|);', 'Crate.this'], ['return this|;', 'this']]) assert.deepEqual(kindAt(wrapped(code)), ['literal', text], code);
+  // They name no variable and call nothing, as a number does not: what a number can become they can become. Only a constant can't hold the object itself.
+  assert.deepEqual(idsAt(wrapped('rest(this|);')), ['commentBlock', 'reformat', 'typeInfo', 'extract', 'members', 'field', 'parameter', 'variable']); assert.deepEqual(idsAt(wrapped('rest(String.class|, 1);')), idsAt(wrapped('rest("a"|, 1);')));
+  assert.deepEqual(idsAt(wrapped('Class<?> type = String.class|;')), ['commentBlock', 'reformat', ...SURROUND, 'typeInfo', 'extract', 'members', 'constant', 'field', 'parameter', 'variable'], 'at the end of its statement'); assert.deepEqual(idsAt(wrapped('Object me = this|;')), ['commentBlock', 'reformat', ...SURROUND, 'typeInfo', 'extract', 'members', 'field', 'parameter', 'variable']);
   const { text, place } = placed(wrapped('rest(String.class|);')), made = C.commentOf(text, place, false); assert.equal(changed(text, made.edits.map(([start, end, words]) => ({ start, end, text: words }))), wrapped('rest(/*String.class*/);'), 'the comment takes all of it');
   // The words that begin something else stay what they are.
   for (const [code, word] of [['this|(1);', 'this'], ['rest(this|::rest);', 'this'], ['return| this;', 'return']]) assert.deepEqual(kindAt(wrapped(code)), ['keyword', word], code); assert.deepEqual(kindAt('class| A {\n}'), ['keyword', 'class']);
@@ -119,19 +206,25 @@ test('behind its type this is the receiver of a method', async () => {
   // Its type and the parameters behind it are what they are without it.
   assert.equal(kindAt(wrapped('rest();', 'void lift(Crate| this, int more)'))[0], 'parameterType'); assert.deepEqual(kindAt(wrapped('rest();', 'void lift(Crate this, int more|)')), ['parameter', 'more']);
   // In a body it is the value it always was, behind a line that still lacks its end too.
-  for (const code of ['Crate same = this|;', 'rest((Crate) this|);', 'Object one = more > 1 ? this| : null;', 'int half = more\n        this|;']) { assert.deepEqual(kindAt(wrapped(code)), ['call', 'this'], code); assert.ok(idsAt(wrapped(code)).includes('variable'), code); }
+  for (const code of ['Crate same = this|;', 'rest((Crate) this|);', 'Object one = more > 1 ? this| : null;', 'int half = more\n        this|;']) { assert.deepEqual(kindAt(wrapped(code)), ['literal', 'this'], code); assert.ok(idsAt(wrapped(code)).includes('variable'), code); }
 });
 
 test('what stands in a switch', () => {
   const inSwitch = body => wrapped(`switch (more) {\n            ${body}\n        }`), thrown = 'throw new IllegalStateException();';
-  // Behind an arrow only an expression, a block or a throw may stand: none of them can go or be put into something else.
-  for (const body of [`case 1 -> ${thrown}|\n            default -> rest();`, `case 1 -> rest();\n            default -> ${thrown}|`]) { assert.deepEqual(kindAt(inSwitch(body)), ['part', thrown], body); assert.deepEqual(idsAt(inSwitch(body)), ['commentBlock', 'reformat', 'members'], body); }
-  assert.deepEqual(kindAt(wrapped(`int big = switch (more) {\n            case 1 -> ${thrown}|\n            default -> 5;\n        };`)), ['part', thrown]);
+  // Behind an arrow only an expression, a block or a throw may stand: nothing can be put around one, and none can go alone. Its whole rule goes.
+  for (const [body, code] of [[`case 1 -> ${thrown}|\n            default -> rest();`, thrown], [`case 1 -> rest();\n            default -> ${thrown}|`, thrown], [`case 1 -> weight++;|\n            default -> ${thrown}`, 'weight++;']]) { assert.deepEqual(kindAt(inSwitch(body)), ['rule', code], body); assert.deepEqual(idsAt(inSwitch(body)), ['commentBlock', 'reformat', 'delete', 'members'], body); }
+  const { text: both, place: first } = placed(inSwitch(`case 1 -> weight++;|\n            default -> ${thrown}`)), [from, to] = C.deletionOf(both, first); assert.equal(both.slice(0, from) + both.slice(to), inSwitch(`default -> ${thrown}`), 'with its case');
+  assert.deepEqual(kindAt(wrapped(`int big = switch (more) {\n            case 1 -> ${thrown}|\n            default -> 5;\n        };`)), ['rule', thrown]); assert.deepEqual(kindAt(wrapped('int big = switch (more) {\n            case 1 -> 4;|\n            default -> 5;\n        };')), ['rule', '4;']);
   for (const body of [`case 1 -> {\n                ${thrown}|\n            }\n            default -> rest();`, `case 1:\n                ${thrown}|\n            default:`]) assert.deepEqual(kindAt(inSwitch(body)), ['statement', thrown], body);
   // The value such a throw ends with is no end of a statement either: nothing is offered to put around it. Behind a colon it is one.
   const ended = body => { const { place } = placed(inSwitch(body)); return [place.kind, place.isLast === true, idsAt(inSwitch(body)).some(id => id.startsWith('surround:'))]; }, value = thrown.slice(0, -1);
   assert.deepEqual(ended(`case 1 -> ${value}|;\n            default -> rest();`), ['call', false, false]); assert.deepEqual(ended(`case 1 -> ${value}|\n            default -> rest();`), ['call', false, false], 'while its semicolon is missing');
   assert.deepEqual(ended(`case 1:\n                ${value}|;\n            default:`), ['call', true, true]);
+  // The rest of what a value has stays behind the arrow: for a call, for an object that is made, and for an increment, which no variable can keep.
+  const valued = rule => idsAt(inSwitch(`${rule}\n            default -> rest();`)); assert.deepEqual(valued(`case 1 -> ${value}|;`), ['commentBlock', 'reformat', 'typeInfo', 'extract', 'members', 'variable']);
+  assert.deepEqual(valued('case 1 -> label.trim()|;'), ['commentBlock', 'reformat', 'typeInfo', 'extract', 'members', 'inline', 'variable']); assert.deepEqual(valued('case 1 -> weight++|;'), ['commentBlock', 'reformat', 'typeInfo', 'extract', 'members']);
+  // A statement behind a colon is one like any other.
+  assert.deepEqual(kindAt(inSwitch('case 1:\n                weight++;|\n            default:')), ['statement', 'weight++;']); assert.deepEqual(idsAt(inSwitch('case 1:\n                weight++;|\n            default:')), ['commentBlock', 'reformat', ...SURROUND, 'delete', 'members']);
   // The last statement behind a colon is meant alone, though the case ends with it.
   const block = '{\n                rest();\n            }', choice = `if (more > 2) ${block}`;
   for (const [body, code] of [[`case 1: ${block}|\n            default:`, block], [`default: ${block}|`, block], [`case 1:\n                rest();\n                ${choice}|\n            default:`, choice], [`case 1:\n                switch (more) {\n                    default:\n                }|\n            default:`, 'switch (more) {\n                    default:\n                }']]) {
@@ -145,6 +238,9 @@ test('code that is still being typed is read as it is meant', () => {
   for (const [marked, isLast] of [[wrapped('label.trim()|\n        rest();'), true], ['class A {\n    void a() {\n        foo()|', true], [wrapped('int half = more|\n        rest();'), true]]) { const { place } = placed(marked); assert.equal(place?.isLast, isLast, marked); if (isLast) assert.equal(place.isOpen, true); }
   const { text, place } = placed(wrapped('int half = make(more)|\n        rest();')); assert.deepEqual([text.slice(place.start, place.end), text.slice(place.statement.start, place.statement.end)], ['make(more)', 'int half = make(more)']);
   const made = C.surroundOf(text, place, 'while'); assert.match(shown(text, made.edits, made.select), /\n {8}while \(\[true\]\) \{\n {12}int half = make\(more\);\n {8}\}\n {8}rest\(\);\n/u, 'the semicolon is added');
+  // A comment behind such code ends its line as well: one to the end of the line, one in stars, and one that goes on over the next line.
+  for (const note of [' // note', '// note', ' /* note */', ' /* one */ /* two */ // three', ' /* note\n        goes on */', ' /* open']) { const { text: source, place: noted } = placed(wrapped(`int half = make(more)|${note}`)); assert.deepEqual([noted?.isOpen, noted?.isLast, noted && source.slice(noted.statement.start, noted.statement.end)], [true, true, 'int half = make(more)'], note); }
+  assert.equal(placed(wrapped('label.trim()| /* note */ .length();')).place.isOpen, undefined, 'the code goes on behind the comment'); assert.equal(placed(wrapped('| // note')).place, undefined, 'a line with a comment alone is no empty one');
   // The same with the line ends of Windows.
   const windows = placed(wrapped('if (more > 1) {\n            rest();\n        }|').replaceAll('\n', '\r\n')); assert.equal(windows.place.kind, 'block'); assert.equal(placed(wrapped('rest();\n        |').replaceAll('\n', '\r\n')).place.kind, 'codeBlank');
   // The last value of an array lacks nothing: the brace of the array ends it.
@@ -166,6 +262,9 @@ test('letters find a command at its words, by its other name too', () => {
   assert.deepEqual(find('ren'), ['Rename']); assert.deepEqual(find('REN'), ['Rename']); assert.deepEqual(find('ename'), [], 'not within a word'); assert.deepEqual(find('go to d'), ['Go to declaration']); assert.deepEqual(find('surround with \'try'), ["Surround with 'try / catch'", "Surround with 'try / catch / finally'", "Surround with 'try / finally'"]); assert.deepEqual(find('{'), ["Surround with '{ }'"]);
   assert.deepEqual(find('if'), ["Surround with 'if'", "Surround with 'if / else'", 'Go to members (File Structure)', 'Introduce field (Extract field)'], 'two letters that were exchanged'); assert.deepEqual(find('extract'), ['Extract method', 'Introduce constant (Extract constant)', 'Introduce field (Extract field)', 'Introduce parameter (Extract parameter)', 'Introduce variable (Extract local variable)']);
   assert.deepEqual(find('introduce'), ['Extract method (Introduce method)', 'Introduce constant', 'Introduce field', 'Introduce parameter', 'Introduce variable']); assert.equal(find('').length, rows.length); assert.deepEqual(C.matchOf({ label: 'Rename' }, 'ren'), { isTag: false, rest: 'ame' }); assert.deepEqual(find('block'), ['Comment with block comment']);
+  // Letters that are the whole other name are told from those that begin a word of the name: the row shows the other name then, and comes first.
+  const gone = C.COMMANDS.find(item => item.id === 'delete'); assert.deepEqual(C.matchOf(gone, 'delete'), { isTag: true, isWhole: true, rest: '' }); assert.deepEqual(C.matchOf(gone, 'DELETE'), { isTag: true, isWhole: true, rest: '' }); assert.deepEqual(C.matchOf(gone, 'del'), { isTag: false, rest: 'ete element' }); assert.deepEqual(C.matchOf(gone, 'delete e'), { isTag: false, rest: 'lement' });
+  assert.deepEqual(find('delete'), ['Delete element (delete)', 'Safe delete']); assert.deepEqual(find('surround with'), SURROUND.map(id => `${C.COMMANDS.find(item => item.id === id).label} (surround with)`)); assert.deepEqual(find('surround'), SURROUND.map(id => C.COMMANDS.find(item => item.id === id).label)); assert.deepEqual(find('surround with \'f'), ["Surround with 'for'"]);
 });
 
 test('comments and the deletion of an element', () => {
@@ -183,6 +282,15 @@ test('comments and the deletion of an element', () => {
   assert.equal(deleted(inClass('    int first; /** The one before. */\n    int size;|\n')), inClass('    int first; /** The one before. */\n'), 'what stands behind the member before is its own'); assert.equal(deleted(inClass('    // Sizes.\n\n    int size;|\n', name)), inClass('    // Sizes.\n\n', name), 'and what an empty line parts from it is no comment of it');
   assert.equal(deleted(inClass('    String sign = "/**";\n    /* How much fits. */\n    int size;|\n')), inClass('    String sign = "/**";\n'), 'a string is no comment');
   assert.equal(deleted(wrapped('/** No documentation of a member. */\n        rest();|')), wrapped('/** No documentation of a member. */'), 'a statement goes alone');
+  // A component of a record goes with one comma: the one behind it, or the one before the last.
+  assert.equal(deleted('record Load(int weight|, String owner) {\n}'), 'record Load(String owner) {\n}'); assert.equal(deleted('record Load(int weight, String owner|) {\n}'), 'record Load(int weight) {\n}'); assert.equal(deleted('record Load(int weight|) {\n}'), 'record Load() {\n}');
+  assert.equal(deleted('class A {\n    record Load(@Min(1) java.util.Map<String, Integer> weights|, String owner) {\n    }\n}'), 'class A {\n    record Load(String owner) {\n    }\n}', 'with its annotation and all of its type'); assert.equal(deleted('record Load(int weight|,\n            String owner) {\n}'), 'record Load(\n            String owner) {\n}');
+  // So does a constant of an enum, with what it is made of, with its body, and with the comment above it as any member.
+  assert.equal(deleted('enum Size { SMALL|, LARGE }'), 'enum Size { LARGE }'); assert.equal(deleted('enum Size { SMALL, LARGE| }'), 'enum Size { SMALL }'); assert.equal(deleted('enum Size {\n    /** The least. */\n    SMALL|(1),\n    LARGE(2);\n\n    Size(int a) {\n    }\n}'), 'enum Size {\n    LARGE(2);\n\n    Size(int a) {\n    }\n}');
+  assert.equal(deleted('enum Size {\n    SMALL,\n    LARGE| {\n        int half() {\n            return 1;\n        }\n    }\n}'), 'enum Size {\n    SMALL\n}'); assert.equal(deleted('enum Size {\n    SMALL,\n    @Deprecated LARGE|;\n}'), 'enum Size {\n    SMALL;\n}');
+  // The statement behind the arrow of a case takes the case along. A comment above the rule is none of a member, and stays.
+  const inSwitch = (...rules) => wrapped(`switch (more) {\n${rules.map(rule => `            ${rule}\n`).join('')}        }`); assert.equal(deleted(inSwitch('case 1 -> weight++;|', 'default -> rest();')), inSwitch('default -> rest();')); assert.equal(deleted(inSwitch('case 1, 2 -> rest();', '// Never.', 'default -> throw new IllegalStateException();|')), inSwitch('case 1, 2 -> rest();', '// Never.'));
+  assert.equal(deleted(wrapped('switch (more) { case 1 -> weight++;| default -> rest(); }')), wrapped('switch (more) {  default -> rest(); }'), 'on one line');
 });
 
 test('a statement is taken into a new one', () => {
@@ -217,18 +325,21 @@ test('a declaration that goes before the block keeps its type', () => {
   assert.match(made('Pair<String, int[]> both = new Pair<String, int[]>();|\n        rest(both);'), /\n {8}Pair<String, int\[\]> both = null;\n {8}if \(\) \{\n {12}both = new Pair<String, int\[\]>\(\);\n {8}\}\n/u);
 });
 
-test('behind the type of the last parameter a third dot can follow', async () => {
+test('behind the type of a parameter a third dot can follow, where the type is a word', async () => {
   const vary = head => { const { place } = placed(wrapped('rest();', head)); return [place?.kind, place?.canVary === true]; };
-  assert.deepEqual(vary('int fill(int more, String| label)'), ['parameterType', true]); assert.deepEqual(vary('int fill(String label, int| more)'), ['keyword', true]); assert.deepEqual(vary('int fill(final long| more)'), ['keyword', true]);
-  assert.deepEqual(vary('int fill(int| more, String label)'), ['keyword', false], 'not the last one'); assert.deepEqual(vary('int fill(String| label, int more)'), ['parameterType', false]); assert.deepEqual(vary('int| fill(int more)'), ['keyword', false], 'the type of the method');
-  assert.equal(placed(wrapped('int| half = 1;')).place.canVary, undefined); assert.deepEqual(idsAt(wrapped('rest();', 'int fill(String label, int| more)')), ['commentBlock', 'reformat', 'members'], 'the commands of a keyword stay');
-  // The provider puts the dot in front of them.
-  const page = commandEditor(wrapped('rest();', 'int fill(String label, int..| more)')), [first] = await page.list(); assert.deepEqual(first.label, { label: '.', description: '(varargs)' }); assert.equal(await page.take('.'), wrapped('rest();', 'int fill(String label, int...| more)'));
+  // The original has the row at the first parameter as at the last, though only the last may take any number of values.
+  assert.deepEqual(vary('int fill(int more, String| label)'), ['parameterType', true]); assert.deepEqual(vary('int fill(String| label, int more)'), ['parameterType', true]); assert.deepEqual(vary('int fill(@Checked String| label)'), ['parameterType', true]); assert.deepEqual(vary('int| fill(int more)'), ['keyword', false], 'the type of the method');
+  // Behind a type that is no class the dots are only on their way to the third one: nothing is listed.
+  for (const head of ['int fill(String label, int| more)', 'int fill(final long| more)', 'int fill(int| more, String label)', 'int fill(int more, String[]| labels)', 'int fill(String[]| labels, int more)']) { assert.equal(placed(wrapped('rest();', head)).place, undefined, head); assert.deepEqual(await commandEditor(wrapped('rest();', head.replace('|', '..|'))).labels(), [], head); }
+  // In a body such a type is no parameter, and has what a keyword has.
+  assert.equal(placed(wrapped('int| half = 1;')).place.canVary, undefined); assert.deepEqual(idsAt(wrapped('int| half = 1;')), ['commentBlock', 'reformat', 'members']); assert.deepEqual(idsAt('class A {\n    long| more;\n}'), ['commentBlock', 'reformat', 'members']);
+  // The provider puts the dot in front of the commands.
+  const page = commandEditor(wrapped('rest();', 'int fill(String..| label, int more)')), [first] = await page.list(); assert.deepEqual(first.label, { label: '.', description: '(varargs)' }); assert.equal(await page.take('.'), wrapped('rest();', 'int fill(String...| label, int more)'));
 });
 
 test('a row that is chosen leaves the brace of the code where it is', async () => {
   const taken = async code => (await commandEditor(wrapped(code)).take("Surround with '{ }'")).split('\n').slice(9, -6).join('\n');
-  assert.equal(await taken('if (more > 1) {weight++;..{|}'), '        if (more > 1) {{\n            weight++;\n        }|}'); assert.equal(await taken('weight++;..{|}'), '        {\n            weight++;\n        }|', 'the one that the editor closed goes');
+  assert.equal(await taken('if (more > 1) {weight++;..{|}'), '        if (more > 1) {{\n            weight++;\n        }|}'); assert.equal(await taken('weight++;..{|}'), '        {\n            weight++;\n        }|}', 'nobody closes a brace behind dots, so this one was written too');
 });
 
 test('only the edits of the formatter that belong to the element are taken', () => {

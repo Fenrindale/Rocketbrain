@@ -537,9 +537,11 @@ test('File and Symbol shortcuts preserve their action tabs in source and compile
     const routes = evaluateProfile(compiled).filter(row =>
       row[1] === 'rocketbrain.desktop.searchEverywhereDialog' && !inTerminal(row));
     // DataGrip's Ctrl+N opens Search Everywhere on Database; both originals open Text from Ctrl+Shift+Alt+E.
+    // Go to Symbol opens the Symbols tab in the Java mode, and in the Database mode outside a SQL editor.
     assert.deepEqual(routes.map(row => [row[0], JSON.parse(row[3]).tab]),
-      [['ctrl+shift+n', 'files'], ['ctrl+alt+shift+n', 'symbols'], ['ctrl+n', 'database'], ['ctrl+alt+shift+e', 'text']]);
-    assert.match(routes[2][2], /rocketbrain.workspaceMode == datagrip/);
+      [['ctrl+shift+n', 'files'], ['ctrl+alt+shift+n', 'symbols'], ['ctrl+alt+shift+n', 'symbols'], ['ctrl+n', 'database'], ['ctrl+alt+shift+e', 'text']]);
+    assert.match(routes[3][2], /rocketbrain.workspaceMode == datagrip/);
+    assert.match(routes[2][2], /rocketbrain.workspaceMode == datagrip.*!\(.*editorLangId == sql/);
     assert.match(routes[1][2], /rocketbrain.workspaceMode == intellij/);
   }
 });
@@ -914,8 +916,8 @@ test('Desktop source and bundled resolvers select the same familiar defaults', (
   assert.deepEqual(keys('rocketbrain.searchEverywhere'), ['shift shift']);
   assert.deepEqual(keys('rocketbrain.findAction'), ['ctrl+shift+a']);
   assert.deepEqual(keys('rocketbrain.goToClass'), ['ctrl+n']);
-  assert.deepEqual(keys('workbench.action.showAllSymbols'), ['ctrl+alt+shift+n']);
-  assert.match(source.find(row => row[1] === 'workbench.action.showAllSymbols')[2], /rocketbrain.workspaceMode == datagrip.*!editorTextFocus/);
+  // The symbol list of Code OSS has no key: outside a SQL editor the Database mode opens Search Everywhere on Symbols.
+  assert.deepEqual(keys('workbench.action.showAllSymbols'), []);
   assert.match(source.find(row => row[1] === 'rocketbrain.sql.goToSymbol')[2], /editorTextFocus.*editorLangId == sql.*rocketbrain.workspaceMode == datagrip/);
   assert.deepEqual(keys('rocketbrain.java.fileStructure'), ['ctrl+f12']);
   assert.deepEqual(keys('editor.action.organizeImports'), ['ctrl+alt+o']);
@@ -984,8 +986,9 @@ test('Desktop source and bundled resolvers select the same familiar defaults', (
   assert.deepEqual(keys('workbench.action.quickOpen'), []);
   const searchTabs = source.filter(row => row[1] === 'rocketbrain.desktop.searchEverywhereDialog' && !inTerminal(row));
   assert.deepEqual(searchTabs.map(row => [row[0], JSON.parse(row[3]).tab]),
-    [['ctrl+shift+n', 'files'], ['ctrl+alt+shift+n', 'symbols'], ['ctrl+n', 'database'], ['ctrl+alt+shift+e', 'text']]);
+    [['ctrl+shift+n', 'files'], ['ctrl+alt+shift+n', 'symbols'], ['ctrl+alt+shift+n', 'symbols'], ['ctrl+n', 'database'], ['ctrl+alt+shift+e', 'text']]);
   assert.match(searchTabs[1][2], /rocketbrain.workspaceMode == intellij/);
+  assert.match(searchTabs[2][2], /rocketbrain.workspaceMode == datagrip/);
   assert.deepEqual(keys('workbench.action.showCommands'), []);
   assert.deepEqual(keys('workbench.view.extensions'), []);
   assert.deepEqual(keys('inlineChat.start'), []);
@@ -1235,6 +1238,8 @@ test('Database F4 survives a delayed saved-profile selection context update', ()
     'rocketbrain.connections.openSelectedConsole',
     // This one passes the key on when the selected row is a data source.
     'rocketbrain.db.tree.editData',
+    // A file of the Files window opens with the focus in the editor.
+    'rocketbrain.desktop.tree.open',
   ]);
   assert.match(tree[0][2], /rocketbrain\.db\.explorer\.consoleSourceSelected/);
   const clause = tree[1][2];
@@ -1284,11 +1289,11 @@ test('a focused terminal hands the IDE the keys the original terminals hand it, 
     const keys = mode => [...new Set(terminal.filter(row => !row[2].includes('rocketbrain.workspaceMode == ') ||
       row[2].includes('rocketbrain.workspaceMode == ' + mode)).map(row => row[0]))].sort();
     // IntelliJ IDEA and DataGrip 2026.3 on 2026-12-12: Escape, Ctrl+E, Ctrl+Shift+E and Alt+2 go to the shell in both, and in
-    // DataGrip so do Alt+1, Alt+8 and Ctrl+N.
+    // DataGrip so do Alt+1, Alt+8 and Ctrl+N. Shift Shift is in both keymaps a double press of the modifier, not a shortcut.
     assert.deepEqual(keys('intellij'), ['alt+0', 'alt+1', 'alt+3', 'alt+4', 'alt+5', 'alt+6', 'alt+7', 'alt+8', 'alt+9',
-      'ctrl+alt+s', 'ctrl+n', 'ctrl+shift+a', 'ctrl+shift+f', 'ctrl+shift+n', 'shift+escape']);
+      'ctrl+alt+s', 'ctrl+n', 'ctrl+shift+a', 'ctrl+shift+f', 'ctrl+shift+n', 'shift shift', 'shift+escape']);
     assert.deepEqual(keys('datagrip'), ['alt+0', 'alt+3', 'alt+4', 'alt+5', 'alt+6', 'alt+7', 'alt+9',
-      'ctrl+alt+s', 'ctrl+shift+a', 'ctrl+shift+f', 'ctrl+shift+n', 'shift+escape']);
+      'ctrl+alt+s', 'ctrl+shift+a', 'ctrl+shift+f', 'ctrl+shift+n', 'shift shift', 'shift+escape']);
     const command = (key, mode) => terminal.find(row => row[0] === key && (!row[2].includes('rocketbrain.workspaceMode == ') ||
       row[2].includes('rocketbrain.workspaceMode == ' + mode)))?.[1];
     assert.equal(command('alt+6', 'intellij'), 'workbench.actions.view.problems');
@@ -1344,4 +1349,99 @@ test('the keys of a row of Database Explorer work in that tree alone', () => {
     ['ctrl+shift+i', 'definition'], ['f11', 'bookmark'], ['shift+enter', 'properties'], ['shift+f4', 'newWindow'], ['space', 'definition']]);
   assert.equal(rows.filter(row => name(row) === 'bookmarkWith').length, 10);
   for (const row of rows) assert.match(row[2], /focusedView == rocketbrain\.databases && rocketbrain\.databaseTreeRow/u, row[0]);
+});
+
+// Every row of ours that answers a key in a state: more than one would leave the choice to the order of the rows.
+const answering = (rules, chord, state) => rules.filter(item => item.keybinding.label === chord && matchesWhen(item.when?.serialize(), state)).map(item => item.command);
+
+test('each key of a tool window shows the window first and hides it from there, in both modes', () => {
+  const at = { inQuickOpen: false, inQuickInput: false, terminalFocus: false, inputFocus: false, editorTextFocus: false, isWorkspaceTrusted: true, gitOpenRepositoryCount: 1 };
+  const java = { ...at, 'rocketbrain.workspaceMode': 'intellij' }, database = { ...at, 'rocketbrain.workspaceMode': 'datagrip' };
+  for (const compiled of [false, true]) {
+    const rules = evaluateProfile(compiled, true);
+    for (const [key, mode, view, show] of [['alt+0', java, 'rocketbrain.gitCommit', 'rocketbrain.vcs.commit.show'], ['alt+0', database, 'rocketbrain.gitCommit', 'rocketbrain.vcs.commit.show'],
+      ['alt+1', java, 'rocketbrain.project', 'rocketbrain.desktop.focusProjectToolWindow'], ['alt+1', database, 'rocketbrain.databases', 'rocketbrain.databases.focus'],
+      ['alt+2', java, 'rocketbrain.bookmarks.view', 'rocketbrain.desktop.focusBookmarksToolWindow'],
+      ['alt+3', java, 'rocketbrain.java.findResults', 'workbench.view.extension.rocketbrain-find-panel'], ['alt+3', database, 'rocketbrain.java.findResults', 'workbench.view.extension.rocketbrain-find-panel'],
+      ['alt+4', java, 'rocketbrain.java.runTool', 'rocketbrain.desktop.focusRunToolWindow'], ['alt+4', database, 'rocketbrain.dbFiles', 'rocketbrain.desktop.focusFilesTool'],
+      ['alt+5', java, 'rocketbrain.java.debugTool', 'workbench.view.extension.rocketbrain-java-debug'], ['alt+5', database, 'rocketbrain.java.debugTool', 'workbench.view.extension.rocketbrain-java-debug'],
+      ['alt+6', java, 'workbench.panel.markers.view', 'workbench.actions.view.problems'], ['alt+6', database, 'workbench.panel.markers.view', 'workbench.actions.view.problems'],
+      ['alt+7', java, 'outline', 'rocketbrain.desktop.focusStructureToolWindow'], ['alt+7', database, 'outline', 'rocketbrain.desktop.focusStructureToolWindow'],
+      ['alt+8', java, 'rocketbrain.java.servicesTool', 'rocketbrain.java.servicesTool.focus'], ['alt+8', database, 'rocketbrain.results', 'rocketbrain.showDatabaseOutput'],
+      ['alt+9', java, 'rocketbrain.gitLog', 'rocketbrain.vcs.log.show'], ['alt+9', database, 'rocketbrain.gitLog', 'rocketbrain.vcs.log.show']]) {
+      const where = `${key} ${mode['rocketbrain.workspaceMode']}`;
+      // From the editor and from another tool window the key shows the window and gives it the focus.
+      assert.deepEqual(answering(rules, key, { ...mode, inputFocus: true, editorTextFocus: true }), [show], where);
+      assert.deepEqual(answering(rules, key, { ...mode, focusedView: 'rocketbrain.todo.view' }), [show], where);
+      for (const inputFocus of [false, true]) assert.deepEqual(answering(rules, key, { ...mode, inputFocus, focusedView: view }), ['rocketbrain.desktop.hideActiveToolWindow'], where);
+    }
+    // Alt+0 is our Commit window in the Database mode too, not the Source Control view of Code OSS.
+    assert.equal(rules.some(item => item.command === 'workbench.view.scm'), false);
+  }
+});
+
+test('Escape in a tree of a tool window goes to the editor and the find box of Code OSS has no key', () => {
+  const tree = { listFocus: true, listHasSelectionOrFocus: true, inputFocus: false, editorTextFocus: false, inQuickInput: false, inQuickOpen: false, terminalFocus: false };
+  for (const compiled of [false, true]) {
+    const native = [rule('escape', 'list.clear'), rule('f3', 'list.find'), rule('ctrl+alt+f', 'list.find'), rule('ctrl+left', 'list.collapseAll')];
+    const rules = evaluateProfile(compiled, true, [...incoming, ...native]);
+    // The stand-in rules of the editor have no condition here; the rows of the lists and ours are what counts.
+    const answering = (all, chord, state) => all.filter(item => /^(?:list|rocketbrain)\./.test(item.command) && item.keybinding.label === chord && matchesWhen(item.when?.serialize(), state)).map(item => item.command);
+    for (const part of ['sideBarFocus', 'auxiliaryBarFocus', 'panelFocus']) assert.deepEqual(answering(rules, 'escape', { ...tree, [part]: true }), ['rocketbrain.desktop.tool.focusEditor'], part);
+    // A list that is not in a tool window drops its selection as before, and a field of a tool window keeps the key.
+    assert.deepEqual(answering(rules, 'escape', tree), ['list.clear']);
+    assert.deepEqual(answering(rules, 'escape', { ...tree, sideBarFocus: true, inputFocus: true }), []);
+    assert.deepEqual(answering(rules, 'escape', { ...tree, panelFocus: true, terminalFocus: true }), []);
+    assert.deepEqual(answering(rules, 'escape', { ...tree, sideBarFocus: true, treeFindOpen: true }), []);
+    assert.deepEqual(rules.filter(item => item.command === 'list.find' && ['f3', 'ctrl+alt+f'].includes(item.keybinding.label)), []);
+    assert.deepEqual(rules.filter(item => item.command === 'list.clear').length, 1, 'the row of Code OSS for Escape is replaced');
+    assert.deepEqual(answering(rules, 'ctrl+left', tree), ['list.collapseAll']);
+  }
+});
+
+test('the rows of the trees answer F4, the usage keys, Delete and the keys of Expand All with one row each', () => {
+  const tree = { listFocus: true, inputFocus: false, editorTextFocus: false, inQuickInput: false, inQuickOpen: false, terminalFocus: false, isWorkspaceTrusted: true, workspaceFolderCount: 1, sideBarFocus: true };
+  const java = { ...tree, 'rocketbrain.workspaceMode': 'intellij' }, database = { ...tree, 'rocketbrain.workspaceMode': 'datagrip' };
+  const project = { ...java, focusedView: 'rocketbrain.project' }, files = { ...database, focusedView: 'rocketbrain.dbFiles' };
+  const editor = { editorTextFocus: true, editorFocus: true, textInputFocus: true, inputFocus: true, isWorkspaceTrusted: true, workspaceFolderCount: 1, resourceScheme: 'file' };
+  for (const compiled of [false, true]) {
+    const rules = evaluateProfile(compiled, true), one = (key, state, command) => assert.deepEqual(answering(rules, key, state), command ? [command] : [], `${key} ${command}`);
+    // F4 opens a file with the focus in the editor; a module row keeps its settings.
+    one('f4', { ...project, 'rocketbrain.project.fileSelected': true }, 'rocketbrain.project.openSelected');
+    one('f4', { ...project, 'rocketbrain.project.directorySelected': true }, 'rocketbrain.project.openModuleSettings');
+    one('f4', { ...files, 'rocketbrain.dbFiles.fileSelected': true }, 'rocketbrain.desktop.tree.open');
+    for (const key of ['alt+f7', 'ctrl+alt+shift+f7']) {
+      one(key, { ...files, 'rocketbrain.dbFiles.fileSelected': true }, 'rocketbrain.desktop.tree.fileUsages');
+      one(key, { ...files, 'rocketbrain.dbFiles.consoleSelected': true });
+    }
+    for (const mode of [java, database]) {
+      const structure = { ...mode, focusedView: 'outline' }, bookmarks = { ...mode, focusedView: 'rocketbrain.bookmarks.view' }, problems = { ...mode, sideBarFocus: false, panelFocus: true, focusedView: 'workbench.panel.markers.view' };
+      one('f4', structure, 'rocketbrain.desktop.structure.goTo'); one('ctrl+b', structure, 'rocketbrain.desktop.structure.goTo');
+      one('alt+f7', structure, 'rocketbrain.desktop.structure.usages'); one('ctrl+q', structure, 'rocketbrain.desktop.structure.documentation');
+      one('delete', bookmarks, 'rocketbrain.bookmarks.deleteSelected'); one('f2', bookmarks, 'rocketbrain.bookmarks.renameSelected'); one('f4', bookmarks, 'rocketbrain.bookmarks.openSelected');
+      one('f4', problems, 'list.select');
+      // Expand All and Collapse All in any tree; the same keys fold in the editor.
+      for (const place of [structure, bookmarks, problems, { ...mode, focusedView: 'rocketbrain.databases' }, { ...mode, focusedView: 'rocketbrain.project' }]) {
+        for (const key of ['ctrl+numpad_add', 'ctrl+=']) one(key, place, 'rocketbrain.desktop.tree.expandAll');
+        for (const key of ['ctrl+numpad_subtract', 'ctrl+-']) one(key, place, 'list.collapseAll');
+      }
+      one('ctrl+numpad_add', { ...editor, 'rocketbrain.workspaceMode': mode['rocketbrain.workspaceMode'] }, 'editor.unfold');
+      one('ctrl+-', { ...editor, 'rocketbrain.workspaceMode': mode['rocketbrain.workspaceMode'] }, 'editor.fold');
+    }
+    // Safe Delete of a file or a directory of the Project view and of Files.
+    one('alt+delete', { ...project, 'rocketbrain.project.directorySelected': true }, 'rocketbrain.project.safeDeleteSelected');
+    one('alt+delete', { ...files, 'rocketbrain.dbFiles.fileSelected': true }, 'rocketbrain.project.safeDeleteSelected');
+    one('alt+delete', project);
+    // Ctrl+F4 closes an editor tab only from the editor: a tool window closes its tab, or hides when it has none.
+    const tool = { ...tree, 'rocketbrain.tool.active': true };
+    one('ctrl+f4', { ...editor, 'rocketbrain.tool.closable': 0 }, 'workbench.action.closeActiveEditor');
+    one('ctrl+f4', { ...tool, 'rocketbrain.tool.closable': 0 }, 'rocketbrain.desktop.hideActiveToolWindow');
+    one('ctrl+f4', { ...tool, 'rocketbrain.tool.closable': 2 }, 'rocketbrain.desktop.tool.closeTab');
+    // Ctrl+F12 has a popup in every file.
+    const text = { ...editor, 'rocketbrain.workspaceMode': 'intellij' };
+    for (const editorLangId of ['json', 'xml', 'html', 'http', 'plaintext']) one('ctrl+f12', { ...text, editorLangId }, 'rocketbrain.files.fileStructure');
+    one('ctrl+f12', { ...text, editorLangId: 'java' }, 'rocketbrain.java.fileStructure');
+    one('ctrl+f12', { ...text, 'rocketbrain.workspaceMode': 'datagrip', editorLangId: 'sql' }, 'rocketbrain.sql.fileStructure');
+    one('ctrl+f12', { ...text, 'rocketbrain.workspaceMode': 'datagrip', editorLangId: 'json' }, 'rocketbrain.files.fileStructure');
+  }
 });

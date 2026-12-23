@@ -1,323 +1,413 @@
 'use strict';
 
+// Surround With (Ctrl+Alt+T): which rows a place of Java and of SQL gets, what each row writes, and how the editor is led through the popup
+// at the caret. The code that is surrounded here is made up for these tests.
+
 const assert = require('node:assert/strict');
-const fs = require('node:fs/promises');
-const os = require('node:os');
-const path = require('node:path');
-const { fileURLToPath,pathToFileURL } = require('node:url');
-const { test } = require('node:test');
-const { javaChoices, sqlChoices, surroundJavaChoices, renderSurroundChoice, registerDesktopSurround } = require('../src/desktop-surround-selection');
-const { analyzeJavaSources } = require('../src/java/signature-compiler');
-const { resolveLaunch,serverSettings } = require('../src/java/runtime');
-const { StdioLsp,until } = require('./helpers/stdio-lsp');
-const { runJavaFixture } = require('./helpers/instance-inline-fixture');
+const test = require('node:test');
+const { surroundOf } = require('../src/java/command-completion');
+const { JAVA_LABELS, javaForm, javaPlace, javaRows } = require('../src/java/surround-forms');
+const { SQL_LABELS, sqlForm, sqlPlace } = require('../src/db/surround-forms');
+const { foldForm, registerDesktopSurround, surroundRows } = require('../src/desktop-surround-selection');
+const { registerLiveTemplates } = require('../src/live-templates');
+const { Position, Range, fakeDocument, fakeVscode } = require('./helpers/fake-document');
 
-const form = (choices, id) => choices.find(choice => choice.id === id)?.parts;
-const javaConfig = process.env.ROCKETBRAIN_JAVA_TEST_CONFIG;
+const SHELF = `class Shelf {
+    int load;
 
-test('Java surround offers control flow and keeps relative indentation, literal dollars and catch names', () => {
-  const text = 'out.print("$message");\r\n    value += 2;';
-  const choices = javaChoices(text, '    ', '  ', 'void test(Exception exception) {}');
-  assert.deepEqual(choices.map(item => item.id),
-    ['if', 'ifElse', 'while', 'for', 'doWhile', 'synchronized', 'tryCatch', 'tryFinally', 'tryCatchFinally', 'braces']);
-  assert.match(form(choices, 'tryCatch')[0], /try \{\n  out\.print\("\$message"\);\n  value \+= 2;\n\} catch \(/);
-  assert.deepEqual(form(choices, 'tryCatch').filter(part => typeof part === 'object'),
-    [{ text: 'Exception', index: 1 }, { text: 'exception_', index: 2 }, { index: 2 }]);
-  assert.match(renderSurroundChoice(form(choices,'tryCatchFinally')), /catch \(Exception exception_\) \{[\s\S]+finally \{\n  \/\/ Clean up/u);
-  for (const invalid of ['value(', 'this();', 'return run();', 'int value = object();', 'java.lang.String value = object();', 'foo(";")) ;']) {
-    assert.deepEqual(javaChoices(invalid, '', '  ', invalid), [], invalid);
-  }
-});
+    Shelf() { this(2); }
+    Shelf(int start) { load = start; }
 
-test('SQL query wrappers keep the terminator only outside the nested query and share the CTE name', () => {
-  const text = "SELECT 'semi;colon' AS phrase;";
-  const choices = sqlChoices(text, '', '  ', text, 0, { dialect: 'mysql' });
-  assert.deepEqual(form(choices, 'subquery'), ["SELECT * FROM (\n  SELECT 'semi;colon' AS phrase\n) AS ", { text: 'subquery', index: 1 }, ';']);
-  assert.deepEqual(form(choices, 'cte'), ['WITH ', { text: 'cte', index: 1 },
-    " AS (\n  SELECT 'semi;colon' AS phrase\n)\nSELECT * FROM ", { index: 1 }, ';']);
-  assert.deepEqual(form(sqlChoices('column_name + 1', '', '  ', '', 0, {}), 'parentheses'), ['(column_name + 1)']);
-  assert.equal(form(sqlChoices('SELECT 1; SELECT 2;', '', '  ', '', 0, {}), 'cte'), undefined);
-  assert.equal(form(sqlChoices('SELECT a,', '', '  ', '', 0, {}), 'subquery'), undefined);
-});
+    int stack(int boxes, String tag, java.util.List<String> names) {
+        tag.strip();
+        load++;
+        int rest = boxes % 4;
+        boolean full = boxes > 9;
+        String shown = tag + boxes;
+        shown.length();
+        int left = 1, right = 2;
+        Object kept = names;
+        if (tag.isBlank()) load--;
 
-test('SQL surrounds choose unused names and preserve comments and expression editing positions', () => {
-  const { sourceLayout } = require('../src/db/sql-analysis');
-  const { queryRangeAtCaret } = require('../src/db/sql-surround-selection');
-  const options = { dialect: 'mysql', sqlMode: [] };
-  function select(source, text = source) {
-    return sqlChoices(text, '', '  ', source, source.indexOf(text), options, sourceLayout(source, options).tokens);
-  }
-
-  const source = 'SELECT 1; -- keep outside\r\nWITH cte AS (SELECT 2 AS result)\r\nSELECT result FROM cte;';
-  const text = source.slice(source.indexOf('WITH'));
-  assert.deepEqual(queryRangeAtCaret(source, source.indexOf('FROM'), options),
-    { from: source.indexOf('WITH'), to: source.length });
-  assert.equal(queryRangeAtCaret(source, source.indexOf('outside'), options), undefined);
-  assert.deepEqual(form(select(source, text), 'cte').filter(part => typeof part === 'object'),
-    [{ text: 'cte_2', index: 1 }, { index: 1 }]);
-
-  const query = 'SELECT 7 AS amount; -- keep the selected comment';
-  assert.equal(renderSurroundChoice(form(select(query), 'subquery')),
-    'SELECT * FROM (\n  SELECT 7 AS amount -- keep the selected comment\n) AS subquery;');
-  const expression = '3 + 4 # selected comment';
-  assert.deepEqual(form(select('SELECT ' + expression + '\n AS amount;', expression), 'function'),
-    [{ index: 1 }, '(3 + 4 # selected comment\n)']);
-  assert.deepEqual(form(select('SELECT 1 WHERE 3 > 2;', '3 > 2'), 'function'), [{ index: 1 }, '(3 > 2)']);
-
-  for (const [script, selection] of [
-    ['SELECT 1 FROM sample;', 'SELECT 1'],
-    ['SELECT amount FROM sample;', 'sample'],
-    ['SELECT t.amount FROM sample t;', 't'],
-    ['SELECT amount AS renamed FROM sample;', 'renamed'],
-    ['SELECT 1 value;', '1 value'],
-    ['SELECT 1, 2;', '1, 2'],
-    ['SELECT 1 AS duplicate, 2 AS duplicate;'],
-    ['SELECT 1 INTO @amount;'],
-    ['SELECT a, FROM t;'],
-    ['SELECT;'],
-    ["SELECT 'first\nsecond' AS amount;"]
-  ]) assert.deepEqual(select(script, selection), [], selection ?? script);
-});
-
-test('SQL compound wrappers honor the dialect and existing program context', () => {
-  const text = 'SET @name = 5;';
-  assert.equal(form(sqlChoices(text, '', '  ', text, 0, { dialect: 'mysql' }), 'begin'), undefined);
-  assert.deepEqual(form(sqlChoices(text, '', '  ', text, 0, { dialect: 'mariadb' }), 'begin'),
-    ['BEGIN NOT ATOMIC\n  SET @name = 5;\nEND;']);
-  const program = 'CREATE PROCEDURE demo() BEGIN\n  ' + text + '\nEND';
-  assert.deepEqual(form(sqlChoices(text, '  ', '  ', program, program.indexOf(text), { dialect: 'mysql' }), 'begin'),
-    ['BEGIN\n  SET @name = 5;\nEND;']);
-});
-
-function host(language, code, inspectJava) {
-  const disposables = [], registered = new Map(), inserts = [], picks = [];
-  const disposable = { dispose() {} };
-  const position = value => ({ line: 0, character: value });
-  class Range {
-    constructor(start, end) { this.start = start; this.end = end; }
-  }
-  class Selection extends Range {
-    constructor(anchor, active = anchor) {
-      super(position(Math.min(anchor, active)), position(Math.max(anchor, active)));
-      this.anchor = position(anchor);
-      this.active = position(active);
-      this.isEmpty = anchor === active;
+        return load + rest + left + right;
     }
-    isEqual(range) { return this.start.character === range.start.character && this.end.character === range.end.character; }
-  }
-  const document = {
-    uri: { scheme: 'file', toString: () => 'file:///fixture' }, version: 1, languageId: language,
-    getText: range => range ? code.slice(range.start.character, range.end.character) : code,
-    positionAt: position, offsetAt: value => value.character,
-    lineAt: () => ({ text: code, range: new Range(position(0), position(code.length)) })
-  };
-  const editor = {
-    document, selection: new Selection(3), get selections() { return [this.selection]; },
-    options: { tabSize: 2, insertSpaces: true }, insertSnippet(...args) { inserts.push(args); return true; }
-  };
-  let provider;
-  const vscode = {
-    Range, CodeActionKind: { RefactorRewrite: 'refactor.rewrite' },
-    CodeAction: class { constructor(title, kind) { this.title = title; this.kind = kind; } },
-    SnippetString: class {
-      parts = [];
-      appendText(value) { this.parts.push(value); }
-      appendPlaceholder(text, index) { this.parts.push({ text, index }); }
-      appendTabstop(index) { this.parts.push({ index }); }
-    },
-    window: { activeTextEditor: editor, showQuickPick: (items, options) => new Promise(select => picks.push({ items, options, select })) },
-    workspace: { fs: { isWritableFileSystem: () => true } },
-    languages: { registerCodeActionsProvider(_selector, value) { provider = value; return disposable; } },
-    commands: { registerCommand(id, handler) { registered.set(id, handler); return disposable; } }
-  };
-  const choose = registerDesktopSurround(vscode, disposables, () => ({ dialect: 'mysql' }), inspectJava);
-  return { editor, document, Selection, choose, inserts, registered, picks,
-    intentions: () => provider.provideCodeActions(document, editor.selection, {}, {}) };
 }
+`;
+const AROUND = ['if', 'ifElse', 'while', 'doWhile', 'for', 'tryCatch', 'tryFinally', 'tryCatchFinally', 'synchronized', 'runnable', 'braces'];
+const STORE = `select code, weight + 1 from parcel where weight > 5;
+select code from parcel where code in (select code from depot);
+select 'left' from depot;
+`;
 
-test('the surround picker and per-caret intentions invoke the same guarded editor edit', async () => {
-  const sql = host('sql', '  SELECT 42 AS answer;');
-  const actions = sql.intentions();
-  const action = actions.find(item => item.title === 'Surround with Common table expression (CTE)');
-  assert.equal(action.kind, 'refactor.rewrite');
-  await sql.registered.get(action.command.command)(...action.command.arguments);
-  assert.equal(sql.inserts[0][1].start.character, 2);
-  assert.deepEqual(sql.inserts[0][0].parts.filter(part => typeof part === 'object'), [{ text: 'cte', index: 1 }, { index: 1 }]);
+/** A text after a row wrote into it, with | at the caret or [[ and ]] around what is selected. */
+function written(text, { edits, select: [from, to] }) {
+  let after = text; for (const [start, end, words] of [...edits].sort((a, b) => b[0] - a[0])) after = after.slice(0, start) + words + after.slice(end);
+  return after.slice(0, from) + (from === to ? '|' : `[[${after.slice(from, to)}]]`) + after.slice(to);
+}
+/** The lines that are new in a text: those between the lines that stayed at its start and at its end. */
+function fresh(before, after, eol = '\n') {
+  const old = before.split(eol), now = after.split(eol); let head = 0, tail = 0;
+  while (head < old.length && old[head] === now[head]) head++;
+  while (tail < old.length - head && old[old.length - 1 - tail] === now[now.length - 1 - tail]) tail++;
+  return now.slice(head, now.length - tail);
+}
+/** The two ends of a piece of code in a text. */
+function span(text, code, nth = 1) { let at = -1; for (; nth; nth--) at = text.indexOf(code, at + 1); assert.ok(at >= 0, `${code} stands in the text`); return [at, at + code.length]; }
+const javaAt = (text, code, nth) => javaPlace(text, ...span(text, code, nth)), labels = (place, type) => javaRows(place, type).map(id => JAVA_LABELS[id]);
+/** The new lines of a Java text after a row. */
+const java = (text, place, id, step) => fresh(text, written(text, javaForm(text, place, id, { step })));
 
-  const java = host('java', '    out.print("$message");');
-  const choosing = java.choose();
-  assert.equal(java.picks[0].options.title, 'Surround With');
-  java.picks[0].select(java.picks[0].items.find(item => item.id === 'tryCatch'));
-  await choosing;
-  assert.equal(java.inserts[0][1].start.character, 4);
-  assert.match(java.inserts[0][0].parts[0], /out\.print\("\$message"\)/);
-
-  await sql.registered.get(action.command.command)({ ...action.command.arguments[0], from: 0 }, 'cte');
-  sql.document.version++;
-  await sql.registered.get(action.command.command)(...action.command.arguments);
-  assert.equal(sql.inserts.length, 1);
-  const stalePicker = java.choose();
-  java.editor.selection = new java.Selection(6);
-  java.picks[1].select(java.picks[1].items[0]);
-  await stalePicker;
-  assert.equal(java.inserts.length, 1);
-});
-
-test('a code-looking selection inside a comment or SQL literal is not offered as executable code', () => {
-  const java = host('java', '// abandoned();');
-  java.editor.selection = new java.Selection(3, 15);
-  assert.deepEqual(java.intentions(), []);
-  const sql = host('sql', "SELECT 'SELECT 42';");
-  sql.editor.selection = new sql.Selection(8, 17);
-  assert.deepEqual(sql.intentions(), []);
-});
-
-test('the SQL shortcut inserts an empty function-name tab stop immediately before the selected expression', async () => {
-  const source = 'SELECT -17 AS amount;';
-  const sql = host('sql', source);
-  const from = source.indexOf('-17');
-  sql.editor.selection = new sql.Selection(from + 3, from);
-  const choose = sql.choose();
-  assert.deepEqual(sql.picks[0].items.map(choice => choice.id), ['parentheses', 'function']);
-  sql.picks[0].select(sql.picks[0].items[1]);
-  await choose;
-  assert.equal(sql.inserts[0][1].start.character, from);
-  assert.equal(sql.inserts[0][1].end.character, from + 3);
-  assert.deepEqual(sql.inserts[0][0].parts, [{ index: 1 }, '(-17)']);
-});
-
-test('the Java picker can edit an attributed expression and filters a rejected compiler option', async () => {
-  const source='return value;';
-  const editor=host('java',source,async ({start,end})=>{
-    assert.equal(start,7);
-    assert.equal(end,12);
-    return {plan:{expression:{start,end,type:'java.lang.Object',reference:true}},
-      current:()=>true,check:async ({content})=>!content.includes('instanceof')};
+test('one statement gets the eleven rows and each writes its form around it', () => {
+  const place = javaAt(SHELF, 'tag.strip();');
+  assert.deepEqual(place, { kind: 'statements', start: SHELF.indexOf('tag.strip();'), end: SHELF.indexOf('tag.strip();') + 12 });
+  assert.deepEqual(labels(place), ['if', 'if / else', 'while', 'do / while', 'for', 'try / catch', 'try / finally', 'try / catch / finally', 'synchronized', 'Runnable', '{ }']);
+  const caught = ['        try {', '            tag.strip();', '        } catch (Exception e) {', '            [[throw new RuntimeException(e);]]'];
+  assert.deepEqual(Object.fromEntries(AROUND.map(id => [id, java(SHELF, place, id)])), {
+    if: ['        if (|) {', '            tag.strip();', '        }'],
+    ifElse: ['        if (|) {', '            tag.strip();', '        } else {', '        }'],
+    while: ['        while ([[true]]) {', '            tag.strip();', '        }'],
+    doWhile: ['        do {', '            tag.strip();', '        } while ([[true]]);'],
+    for: ['        for (|) {', '            tag.strip();', '        }'],
+    tryCatch: [...caught, '        }'],
+    tryFinally: ['        try {', '            tag.strip();', '        } finally {', '            |', '        }'],
+    tryCatchFinally: [...caught, '        } finally {', '        }'],
+    synchronized: ['        synchronized (|) {', '            tag.strip();', '        }'],
+    runnable: ['    int stack(int boxes, final String tag, java.util.List<String> names) {', '        Runnable [[runnable]] = new Runnable() {', '            public void run() {', '                tag.strip();', '            }', '        };'],
+    braces: ['        {', '            tag.strip();', '        }|'],
   });
-  editor.editor.selection=new editor.Selection(7,12);
-  const choosing=editor.choose();
-  await new Promise(resolve=>setImmediate(resolve));
-  assert.deepEqual(editor.picks[0].items.map(item=>item.id),['javaParentheses','javaCast']);
-  editor.picks[0].select(editor.picks[0].items[1]);
-  await choosing;
-  assert.deepEqual(editor.inserts[0][0].parts,['((',{text:'java.lang.Object',index:1},') value)']);
-  assert.equal(editor.inserts[0][1].start.character,7);
-  assert.equal(editor.inserts[0][1].end.character,12);
-  const conditional='flag ? left : right';
-  const compound=surroundJavaChoices(conditional,{expression:{start:0,end:conditional.length,
-    type:'java.lang.String',reference:true,compound:true}},'  ');
-  assert.equal(renderSurroundChoice(form(compound,'javaCast')),'((java.lang.String) (flag ? left : right))');
-  assert.equal(renderSurroundChoice(form(compound,'javaNegatedInstanceof')),'!((flag ? left : right) instanceof java.lang.Object)');
+  assert.equal(javaForm(SHELF, place, 'runnable').isNamed, true, 'the name of the Runnable is still to be chosen');
+  assert.equal(javaForm(SHELF, place, 'if').isNamed, false);
 });
 
-test('a Spring Maven bean runs after a hoisted catch/finally wrapper, Runnable closure and selected expression surrounds', {
-  skip:!javaConfig, timeout:165000
-},async t=>{
-  const {javaHome,serverPath}=JSON.parse(await fs.readFile(javaConfig,'utf8'));
-  const parent=await fs.realpath(os.tmpdir());
-  const root=await fs.mkdtemp(path.join(parent,'rb-java-surround-spring-'));
-  const project=path.join(root,'project');
-  const file=path.join(project,'src','main','java','fixture','SurroundProbe.java');
-  const uri=pathToFileURL(file).href,projectUri=pathToFileURL(project).href;
-  const source=[
-    'package fixture;',
-    'import org.springframework.context.annotation.*;',
-    '@Configuration(proxyBeanMethods = false)',
-    'public class SurroundProbe {',
-    '    @Bean String exercise() {',
-    '        StringBuilder output = new StringBuilder();',
-    '        int amount = read();',
-    '        output.append(amount);',
-    '        output.append("runnable");',
-    '        Object candidate = "value";',
-    '        output.append(candidate);',
-    '        return output.toString();',
-    '    }',
-    '    private static int read() { return 17; }',
-    '    public static void main(String[] args) {',
-    '        try (var context = new AnnotationConfigApplicationContext(SurroundProbe.class)) {',
-    '            System.out.print(context.getBean("exercise", String.class));',
-    '        }',
-    '    }',
-    '}', ''
-  ].join('\n');
-  let lsp;
-  t.after(async()=>{
-    await lsp?.close();
-    const owned=await fs.realpath(root);
-    assert.equal(path.dirname(owned),parent);
-    assert.match(path.basename(owned),/^rb-java-surround-spring-/);
-    await fs.rm(owned,{recursive:true,force:true,maxRetries:8,retryDelay:180});
-  });
-  await fs.mkdir(path.dirname(file),{recursive:true});
-  await fs.writeFile(file,source,{flag:'wx'});
-  await fs.writeFile(path.join(project,'pom.xml'),`<project xmlns="http://maven.apache.org/POM/4.0.0">
-    <modelVersion>4.0.0</modelVersion><groupId>fixture</groupId><artifactId>java-surround-proof</artifactId><version>1.0</version>
-    <properties><maven.compiler.release>25</maven.compiler.release></properties>
-    <dependencies><dependency><groupId>org.springframework</groupId><artifactId>spring-context</artifactId><version>7.0.10</version></dependency></dependencies>
-  </project>`,{flag:'wx'});
-  const launch=resolveLaunch({javaHome,serverPath,storagePath:path.join(root,'jdt')});
-  const settings=serverSettings([{name:'JavaSE-25',path:javaHome,default:true}]);
-  lsp=new StdioLsp(launch);
-  await lsp.request('initialize',{
-    processId:process.pid,rootUri:projectUri,workspaceFolders:[{uri:projectUri,name:'java-surround-proof'}],
-    capabilities:{workspace:{configuration:true,workspaceFolders:true}},initializationOptions:{workspaceFolders:[projectUri],settings}
-  },65000);
-  lsp.notify('initialized',{});
-  lsp.notify('workspace/didChangeConfiguration',{settings});
-  lsp.notify('textDocument/didOpen',{textDocument:{uri,languageId:'java',version:1,text:source}});
-  const command=(name,...args)=>lsp.request('workspace/executeCommand',{command:name,arguments:args},30000);
-  const classpath=await until(async()=>{
-    const projects=await command('java.project.getAll');
-    if (!projects?.some(value=>!path.relative(fileURLToPath(value),project))) return;
-    const result=await command('java.project.getClasspaths',projectUri,{scope:'runtime'});
-    return result?.classpaths?.some(value=>/spring-context-7\.0\.10\.jar$/u.test(value)) ?
-      result.classpaths.filter(value=>/\.jar$/iu.test(value)) : undefined;
-  },65000);
-  lsp.notify('textDocument/didClose',{textDocument:{uri}});
-  const run=binary=>runJavaFixture({javaHome,file,binaryDirectory:path.join(root,binary),className:'fixture.SurroundProbe',classpath});
-  assert.deepEqual(await run('before'),{output:'17runnablevalue'});
+test('with only the caret the code of the line is taken, and nothing on an empty line', () => {
+  const at = SHELF.indexOf('tag.strip();'), place = javaAt(SHELF, 'tag.strip();');
+  for (const caret of [at + 5, at, at + 12, at - 3]) assert.deepEqual(javaPlace(SHELF, caret, caret), place);
+  const empty = SHELF.indexOf('\n\n        return') + 1;
+  assert.equal(javaPlace(SHELF, empty, empty), undefined);
+  assert.equal(javaPlace(SHELF, at - 8, at - 2), undefined, 'blanks alone are no code');
+  assert.deepEqual(javaPlace(SHELF, at - 4, at + 14), place, 'the blanks around a selection stay outside');
+});
 
-  async function options(text,marker,{inside=0,length=marker.length}={}) {
-    const start=text.lastIndexOf(marker)+inside;
-    assert.ok(start>=0);
-    const result=await analyzeJavaSources({javaHome,classpath,storagePath:root,sources:[{uri,text}],
-      inspection:{kind:'javaSurround',uri,start,end:start+length}});
-    assert.deepEqual(result.errors,[]);
-    return surroundJavaChoices(text,result.javaSurround,'    ');
+test('several statements go into the new one together', () => {
+  const place = javaAt(SHELF, 'tag.strip();\n        load++;');
+  assert.equal(place.kind, 'statements'); assert.equal(labels(place).length, 11);
+  assert.deepEqual(java(SHELF, place, 'while'), ['        while ([[true]]) {', '            tag.strip();', '            load++;', '        }']);
+  assert.deepEqual(java(SHELF, place, 'runnable').slice(1), ['        Runnable [[runnable]] = new Runnable() {', '            public void run() {', '                tag.strip();', '                load++;', '            }', '        };']);
+  assert.deepEqual(java(SHELF, place, 'braces'), ['        {', '            tag.strip();', '            load++;', '        }|']);
+});
+
+test('a declaration that is read below stays in front, with a value only where the new statement may skip its code', () => {
+  const place = javaAt(SHELF, 'int rest = boxes % 4;');
+  assert.deepEqual(place.split, { start: SHELF.indexOf('rest'), end: SHELF.indexOf('rest') + 4 });
+  const made = Object.fromEntries(AROUND.map(id => [id, java(SHELF, place, id)]));
+  for (const id of ['if', 'while', 'for', 'tryCatch', 'tryCatchFinally']) assert.equal(made[id][0], '        int rest = 0;', id);
+  for (const id of ['ifElse', 'doWhile', 'tryFinally', 'synchronized', 'braces']) assert.equal(made[id][0], '        int rest;', id);
+  assert.deepEqual(made.for, ['        int rest = 0;', '        for (|) {', '            rest = boxes % 4;', '        }']);
+  assert.deepEqual(made.ifElse, ['        int rest;', '        if (|) {', '            rest = boxes % 4;', '        } else {', '        }']);
+  assert.deepEqual(made.doWhile, ['        int rest;', '        do {', '            rest = boxes % 4;', '        } while ([[true]]);']);
+  assert.deepEqual(made.tryFinally, ['        int rest;', '        try {', '            rest = boxes % 4;', '        } finally {', '            |', '        }']);
+  assert.deepEqual(made.synchronized, ['        int rest;', '        synchronized (|) {', '            rest = boxes % 4;', '        }']);
+  assert.deepEqual(made.braces, ['        int rest;', '        {', '            rest = boxes % 4;', '        }|']);
+  // An object keeps the declaration, and reads the parameter as a final one.
+  assert.deepEqual([made.runnable[0], ...made.runnable.slice(-5)], ['    int stack(final int boxes, String tag, java.util.List<String> names) {', '        Runnable [[runnable]] = new Runnable() {', '            public void run() {', '                int rest = boxes % 4;', '            }', '        };']);
+
+  // More statements behind it go along.
+  const more = javaAt(SHELF, 'int rest = boxes % 4;\n        boolean full = boxes > 9;');
+  assert.deepEqual(java(SHELF, more, 'tryCatch').slice(0, 4), ['        int rest = 0;', '        try {', '            rest = boxes % 4;', '            boolean full = boxes > 9;']);
+  assert.deepEqual(java(SHELF, more, 'braces'), ['        int rest;', '        {', '            rest = boxes % 4;', '            boolean full = boxes > 9;', '        }|']);
+});
+
+test('a declaration that only the chosen code reads stays whole', () => {
+  const alone = javaAt(SHELF, 'boolean full = boxes > 9;'), pair = javaAt(SHELF, 'String shown = tag + boxes;\n        shown.length();');
+  assert.equal(alone.isWhole, true); assert.equal(pair.isWhole, true);
+  assert.deepEqual(java(SHELF, alone, 'if'), ['        if (|) {', '            boolean full = boxes > 9;', '        }']);
+  assert.deepEqual(java(SHELF, pair, 'tryCatch'), ['        try {', '            String shown = tag + boxes;', '            shown.length();', '        } catch (Exception e) {', '            [[throw new RuntimeException(e);]]', '        }']);
+  assert.deepEqual(java(SHELF, pair, 'doWhile'), ['        do {', '            String shown = tag + boxes;', '            shown.length();', '        } while ([[true]]);']);
+  assert.deepEqual(java(SHELF, pair, 'tryFinally'), ['        try {', '            String shown = tag + boxes;', '            shown.length();', '        } finally {', '            |', '        }']);
+  assert.deepEqual(java(SHELF, pair, 'braces'), ['        {', '            String shown = tag + boxes;', '            shown.length();', '        }|']);
+});
+
+test('a comment that is chosen with statements goes where they go', () => {
+  const noted = SHELF.replace('tag.strip();', '// trimmed twice\n        tag.strip(); // once').replace('load++;', '/* one more */ load++;').replace('int rest = boxes % 4;', '// what is left\n        int rest = boxes % 4; /* below four */');
+  const strip = noted.indexOf('tag.strip();'), behind = javaPlace(noted, strip + 3, strip + 3);
+  assert.deepEqual([behind.kind, noted.slice(behind.start, behind.end)], ['statements', 'tag.strip(); // once'], 'with only the caret the whole line is the code');
+  assert.deepEqual(java(noted, behind, 'if'), ['        if (|) {', '            tag.strip(); // once', '        }']);
+  assert.deepEqual(java(noted, behind, 'doWhile'), ['        do {', '            tag.strip(); // once', '        } while ([[true]]);']);
+  const three = javaAt(noted, '// trimmed twice\n        tag.strip(); // once\n        /* one more */ load++;');
+  assert.deepEqual(java(noted, three, 'braces'), ['        {', '            // trimmed twice', '            tag.strip(); // once', '            /* one more */ load++;', '        }|']);
+  assert.deepEqual(java(noted, javaAt(noted, '/* one more */ load++;'), 'synchronized'), ['        synchronized (|) {', '            /* one more */ load++;', '        }']);
+  // The comment in front of a declaration that moves out stays in front of it.
+  const rest = javaAt(noted, '// what is left\n        int rest = boxes % 4; /* below four */');
+  assert.equal(noted.slice(rest.start, rest.end), 'int rest = boxes % 4; /* below four */');
+  assert.deepEqual(java(noted, rest, 'while'), ['        int rest = 0;', '        while ([[true]]) {', '            rest = boxes % 4; /* below four */', '        }']);
+  assert.deepEqual(java(noted, rest, 'tryFinally'), ['        int rest;', '        try {', '            rest = boxes % 4; /* below four */', '        } finally {', '            |', '        }']);
+  // A comment alone, a part of one, and an expression with one are no statements.
+  for (const code of ['// trimmed twice', 'twice\n        tag.strip();', 'tag.strip(); // on', 'boxes > 9', 'more */ load++;']) assert.equal(javaAt(noted, code).kind === 'statements', false, code);
+  const within = noted.indexOf('trimmed'); assert.equal(javaPlace(noted, within, within).kind, 'lines');
+  assert.equal(javaAt(noted.replace('boxes > 9', 'boxes > 9 /* many */'), 'boxes > 9 /* many */').kind, 'lines');
+});
+
+test('code that no statement can go around gets no such rows', () => {
+  for (const code of ['load++;\n        int rest = boxes % 4;', 'int left = 1, right = 2;', 'this(2);', 'tag.strip();\n        load', 'stri', 'Object', 'int load;', 'stack', 'Shelf(int start) { load = start; }']) {
+    const place = javaAt(SHELF, code); assert.equal(place.kind, 'lines', code); assert.deepEqual(javaRows(place, 'int'), [], code);
   }
-  function apply(text,forms,id,append='') {
-    const choice=forms.find(item=>item.id===id);
-    assert.ok(choice,id);
-    return text.slice(0,choice.start)+renderSurroundChoice(choice.parts)+append+text.slice(choice.end);
+  // A text that can't be read as Java is still lines of text.
+  assert.equal(javaPlace('class {{{ (', 6, 9).kind, 'lines');
+});
+
+test('an expression gets the rows of its type', () => {
+  const condition = javaAt(SHELF, 'boxes > 9'), list = javaAt(SHELF, 'names', 2), joined = javaAt(SHELF, 'tag + boxes'), call = javaAt(SHELF, 'tag.isBlank()'), number = javaAt(SHELF, 'boxes % 4');
+  const line = (place, id) => java(SHELF, place, id).join('\n').trim();
+  assert.deepEqual(labels(condition, 'boolean'), ['(expr)', '((Type)expr)', '!(expr)']);
+  assert.deepEqual(['brackets', 'cast', 'not'].map(id => line(condition, id)), ['boolean full = (boxes > 9)|;', 'boolean full = ((|) (boxes > 9));', 'boolean full = !(boxes > 9)|;']);
+  assert.deepEqual(labels(list, 'List<String>'), ['(expr)', '((Type)expr)', '!(expr instanceof Type)']);
+  assert.deepEqual(['brackets', 'cast', 'notInstance'].map(id => line(list, id)), ['Object kept = (names)|;', 'Object kept = ((|) names);', 'Object kept = !(names instanceof |);']);
+  // What is put together of parts gets brackets of its own where it becomes a part.
+  assert.deepEqual(['cast', 'notInstance'].map(id => line(joined, id)), ['String shown = ((|) (tag + boxes));', 'String shown = !((tag + boxes) instanceof |);']);
+  assert.deepEqual(['brackets', 'cast', 'not'].map(id => line(call, id)), ['if ((tag.isBlank())|) load--;', 'if (((|) tag.isBlank())) load--;', 'if (!(tag.isBlank())|) load--;']);
+  assert.deepEqual(labels(number, 'int'), ['(expr)', '((Type)expr)']);
+  assert.deepEqual(labels(number, 'null'), ['(expr)', '((Type)expr)']);
+  for (const type of [undefined, '', 'void', '<unknown>']) assert.deepEqual(labels(number, type), [], String(type));
+  // A call without its semicolon is an expression, with it a statement.
+  assert.equal(javaAt(SHELF, 'tag.strip()').kind, 'expression'); assert.equal(javaAt(SHELF, 'tag.strip();').kind, 'statements');
+});
+
+test('tabs, the line ends of Windows and a selection that ends inside a line', () => {
+  const tabbed = SHELF.replace(/ {4}/gu, '\t').replace(/\n/gu, '\r\n'), place = javaAt(tabbed, 'int rest = boxes % 4;'), after = id => written(tabbed, javaForm(tabbed, place, id, { step: '\t' }));
+  assert.deepEqual(fresh(tabbed, after('synchronized'), '\r\n'), ['\t\tint rest;', '\t\tsynchronized (|) {', '\t\t\trest = boxes % 4;', '\t\t}']);
+  assert.deepEqual(fresh(tabbed, after('tryCatch'), '\r\n'), ['\t\tint rest = 0;', '\t\ttry {', '\t\t\trest = boxes % 4;', '\t\t} catch (Exception e) {', '\t\t\t[[throw new RuntimeException(e);]]', '\t\t}']);
+  const pair = javaAt(tabbed, 'String shown = tag + boxes;\r\n\t\tshown.length();');
+  assert.deepEqual(fresh(tabbed, written(tabbed, javaForm(tabbed, pair, 'if', { step: '\t' })), '\r\n'), ['\t\tif (|) {', '\t\t\tString shown = tag + boxes;', '\t\t\tshown.length();', '\t\t}']);
+  assert.deepEqual(fresh(tabbed, written(tabbed, foldForm(tabbed, place, 'fold', '//')), '\r\n'), ['\t\t//<editor-fold desc="[[Description]]">', '\t\tint rest = boxes % 4;', '\t\t//</editor-fold>']);
+  for (const id of ['synchronized', 'tryCatch', 'runnable']) assert.equal(/[^\r]\n/u.test(after(id)), false, `${id} writes the line ends of the file`);
+  assert.equal(/[^\r]\n/u.test(written(tabbed, foldForm(tabbed, place, 'region', '//'))), false);
+
+  const crowded = SHELF.replace('load++;', 'load++; boxes--;'), first = javaAt(crowded, 'load++;');
+  assert.equal(first.kind, 'statements');
+  assert.deepEqual(java(crowded, first, 'if'), ['        if (|) {', '            load++;', '        } boxes--;']);
+  assert.deepEqual(java(crowded, javaAt(crowded, 'boxes--;'), 'braces'), ['        load++; {', '            boxes--;', '        }|']);
+  assert.deepEqual(fresh(crowded, written(crowded, foldForm(crowded, first, 'region', '//'))), ['        //region [[Description]]', '        load++; boxes--;', '        //endregion'], 'the comments take the whole line');
+});
+
+test('Surround With and command completion write the same around a statement', () => {
+  const place = javaAt(SHELF, 'tag.strip();'), split = javaAt(SHELF, 'int rest = boxes % 4;');
+  for (const id of AROUND) assert.deepEqual(javaForm(SHELF, place, id, { step: '  ' }), surroundOf(SHELF, { start: place.start, end: place.end }, id, { step: '  ' }), id);
+  for (const id of ['if', 'while', 'for', 'tryCatch', 'tryCatchFinally', 'runnable']) assert.deepEqual(javaForm(SHELF, split, id), surroundOf(SHELF, { start: split.start, end: split.end }, id), id);
+});
+
+test('the two comments stand around whole lines, as deep as the first of them', () => {
+  const place = javaAt(SHELF, 'boxes > 9'), lines = javaAt(SHELF, 'tag.strip();\n        load');
+  assert.deepEqual(fresh(SHELF, written(SHELF, foldForm(SHELF, place, 'fold', '//'))), ['        //<editor-fold desc="[[Description]]">', '        boolean full = boxes > 9;', '        //</editor-fold>']);
+  assert.deepEqual(fresh(SHELF, written(SHELF, foldForm(SHELF, place, 'region', '//'))), ['        //region [[Description]]', '        boolean full = boxes > 9;', '        //endregion']);
+  assert.deepEqual(fresh(SHELF, written(SHELF, foldForm(SHELF, lines, 'region', '//'))), ['        //region [[Description]]', '        tag.strip();', '        load++;', '        //endregion']);
+  const whole = sqlPlace(STORE, 0, STORE.indexOf('\n'));
+  assert.deepEqual(fresh(STORE, written(STORE, foldForm(STORE, whole, 'fold', '-- '))), ['-- <editor-fold desc="[[Description]]">', 'select code, weight + 1 from parcel where weight > 5;', '-- </editor-fold>']);
+  assert.deepEqual(fresh(STORE, written(STORE, foldForm(STORE, whole, 'region', '-- '))), ['-- region [[Description]]', 'select code, weight + 1 from parcel where weight > 5;', '-- endregion']);
+  // The last line of a file has no line end behind it.
+  assert.equal(written('load();', foldForm('load();', { start: 0, end: 7 }, 'region', '//')), '//region [[Description]]\nload();\n//endregion');
+});
+
+test('SQL: every selection gets brackets, a call and quotes, whole statements the comments, a query in brackets its own row', () => {
+  const rows = place => place.rows.map(id => SQL_LABELS[id] ?? id), sql = (text, place, id) => fresh(text, written(text, sqlForm(text, place, id))).join('\n');
+  const first = sqlPlace(STORE, 0, STORE.indexOf('\n')), end = STORE.indexOf('\n');
+  assert.deepEqual([first.start, first.end, rows(first)], [0, end, ['(expr)', 'fun(expr)', 'Quote', 'fold', 'region']]);
+  assert.deepEqual(['brackets', 'call', 'quote'].map(id => sql(STORE, first, id)), ['(select code, weight + 1 from parcel where weight > 5;)|', '|(select code, weight + 1 from parcel where weight > 5;)', '"select code, weight + 1 from parcel where weight > 5;"|']);
+  // With only the caret the statement around it is taken, with its semicolon.
+  for (const caret of [0, 9, end - 1, end]) assert.deepEqual(sqlPlace(STORE, caret, caret), first, String(caret));
+  const two = sqlPlace(STORE, 0, STORE.indexOf('\nselect \'left\''));
+  assert.deepEqual(rows(two), ['(expr)', 'fun(expr)', 'Quote', 'fold', 'region']);
+  assert.equal(sql(STORE, two, 'brackets'), '(select code, weight + 1 from parcel where weight > 5;\nselect code from parcel where code in (select code from depot);)|');
+
+  const sum = sqlPlace(STORE, ...span(STORE, 'weight + 1')), condition = sqlPlace(STORE, ...span(STORE, 'weight > 5')), word = sqlPlace(STORE, ...span(STORE, "'left'")), open = sqlPlace(STORE, 0, end - 1);
+  for (const place of [sum, condition, word, open]) assert.deepEqual(rows(place), ['(expr)', 'fun(expr)', 'Quote']);
+  assert.deepEqual(['brackets', 'call', 'quote'].map(id => sql(STORE, sum, id)), ['select code, (weight + 1)| from parcel where weight > 5;', 'select code, |(weight + 1) from parcel where weight > 5;', 'select code, "weight + 1"| from parcel where weight > 5;']);
+  assert.equal(sql(STORE, condition, 'call'), 'select code, weight + 1 from parcel where |(weight > 5);');
+  assert.equal(sql(STORE, word, 'quote'), 'select "\'left\'"| from depot;');
+
+  const inner = sqlPlace(STORE, ...span(STORE, 'select code from depot'));
+  assert.deepEqual(rows(inner), ['(expr)', 'fun(expr)', 'Quote', 'select * from ...']);
+  assert.equal(sql(STORE, inner, 'query'), 'select code from parcel where code in (select * from (select code from depot) dc|);');
+  assert.equal(sql(STORE, inner, 'brackets'), 'select code from parcel where code in ((select code from depot)|);');
+  // The new table is named after the table of the query and its first column where that is a plain name.
+  const alias = text => sqlPlace(text, text.indexOf('(') + 1, text.lastIndexOf(')'))?.alias;
+  assert.deepEqual(['select 1 from t where a in (select distinct stock.Bin.slot from stock.Bin)', 'select 1 from t where a in (select * from `Crate`)', 'select 1 from t where a in (select max(slot) from bin)', 'select 1 from t where a in (select 2)', 'select 1 from t where a in (select slot from bin) or (b)'].map(alias),
+    ['bs', 'c', 'b', undefined, undefined]);
+
+  // A selection that cuts a word, a caret in a comment or between two statements: nothing.
+  const noted = 'select code -- which one\nfrom parcel;\n\nselect 2;';
+  assert.equal(sqlPlace(STORE, 2, 9), undefined);
+  assert.equal(sqlPlace(noted, noted.indexOf('which'), noted.indexOf('which')), undefined);
+  assert.equal(sqlPlace(noted, noted.indexOf('\n\n') + 1, noted.indexOf('\n\n') + 1), undefined);
+  assert.equal(sqlPlace(noted, 0, 0).end, noted.indexOf(';') + 1, 'a semicolon in a comment ends nothing');
+  // A text no analysis reads still gets its rows: an open quote, double quotes of a mode nobody told.
+  assert.deepEqual(rows(sqlPlace("select 'open from parcel", 3, 3)), ['(expr)', 'fun(expr)', 'Quote', 'fold', 'region']);
+  assert.deepEqual(rows(sqlPlace('select "a" from parcel;', 7, 10)), ['(expr)', 'fun(expr)', 'Quote']);
+  // # begins a comment in MySQL only.
+  assert.equal(sqlPlace('select 1 # one\n;', 12, 12, { dialect: 'mysql' }), undefined);
+  assert.equal(sqlPlace('select 1 # one\n;', 12, 12, { dialect: 'postgresql' }).end, 16);
+});
+
+test('the rows have numbers and letters, the live templates their abbreviation', () => {
+  const templates = [{ key: 'a', abbreviation: 'C', description: 'Into a call' }, { key: 'b', abbreviation: 'RL', description: 'Under a lock' }, { key: 'c', abbreviation: 'rx', description: 'Again' }];
+  const shown = rows => rows.map(row => `${row.line ? '--- ' : ''}${row.head ? `<${row.head}> ` : ''}${row.sign ?? ''}${row.sign ? ' ' : ''}${row.label}${row.key ? ` (${row.key})` : ''}`);
+  assert.deepEqual(shown(surroundRows([...AROUND, 'fold', 'region'], templates)), ['1. if (1)', '2. if / else (2)', '3. while (3)', '4. do / while (4)', '5. for (5)', '6. try / catch (6)', '7. try / finally (7)', '8. try / catch / finally (8)', '9. synchronized (9)', '0. Runnable (0)', 'A. { } (A)',
+    'B. <editor-fold...> Comments (B)', 'C. region...endregion Comments (C)', '--- <Live Templates> C . Into a call', 'RL. Under a lock (R)', 'rx . Again', '--- Configure Live Templates…']);
+  // Where no form has the letter, the template is taken by it.
+  assert.deepEqual(shown(surroundRows(['brackets', 'cast', 'not', 'fold', 'region'], templates.slice(0, 2))), ['1. (expr) (1)', '2. ((Type)expr) (2)', '3. !(expr) (3)', '4. <editor-fold...> Comments (4)', '5. region...endregion Comments (5)', '--- <Live Templates> C. Into a call (C)', 'RL. Under a lock (R)', '--- Configure Live Templates…']);
+  assert.deepEqual(shown(surroundRows(['brackets', 'call', 'quote', 'query'])), ['1. (expr) (1)', '2. fun(expr) (2)', '3. Quote (3)', '4. select * from ... (4)'], 'without live templates there is no way to their settings');
+  const [row] = surroundRows(['if'], templates).slice(1);
+  assert.deepEqual([row.template, row.abbreviation], ['a', 'C']);
+});
+
+// ----- In the editor
+
+/** Like the selection of the host: its ends are in order and it knows where the caret is. */
+class Selection extends Range {
+  constructor(anchor, active = anchor) { const isBack = active.isBefore(anchor); super(isBack ? active : anchor, isBack ? anchor : active); this.anchor = anchor; this.active = active; }
+  isEqual(other) { return this.start.isEqual(other.start) && this.end.isEqual(other.end); }
+}
+/**
+ * An editor and what Surround With asks of others. marked: the code with | at the caret, or [[ and ]] around what is selected.
+ * choose: the row that is taken in the popup, as it reads there; without it the popup is closed. types: what the Java engine answers.
+ * templates: the live templates that go around the code, or what answers for them. answers: what the commands of others give back.
+ * meanwhile: what happens in the editor while the popup is open.
+ */
+function desk(marked, { languageId = 'java', choose, types = () => [], templates = [], answers = {}, meanwhile = () => {}, options = { tabSize: 4, insertSpaces: true } } = {}) {
+  const open = marked.indexOf('[['), text = marked.replace('[[', '').replace(']]', '').replace('|', ''), from = open < 0 ? marked.indexOf('|') : open, to = open < 0 ? from : marked.indexOf(']]') - 2;
+  const document = fakeDocument(text, { languageId, path: languageId === 'java' ? '/p/Shelf.java' : '/p/console.sql' }), asked = [], ran = [], popups = [], steps = [];
+  const editor = { document, options, selection: new Selection(document.positionAt(from), document.positionAt(to)), get selections() { return [this.selection]; }, revealRange() {},
+    edit: async make => { const edits = []; make({ replace: (range, words) => edits.push([document.offsetAt(range.start), document.offsetAt(range.end), words]) }); steps.push(edits.length); document.set(written(document.getText(), { edits, select: [0, 0] }).slice(1)); return true; } };
+  const reads = row => `${row.sign ?? ''}${row.sign ? ' ' : ''}${row.label}`, own = {
+    'rocketbrain.java.expressionTypes': (uri, code, at) => { asked.push(['types', uri === document.uri && code === text, at]); return types(at); },
+    'rocketbrain.liveTemplates.list': request => { asked.push(['templates', request]); return typeof templates === 'function' ? templates(request) : { rows: templates }; },
+    'rocketbrain.desktop.chooseUnwrap': request => { popups.push(request); meanwhile(page); const index = request.choices.findIndex(row => reads(row) === choose); return index < 0 ? undefined : index; } };
+  const vscode = { Position, Range, Selection, window: { activeTextEditor: editor }, workspace: { fs: { isWritableFileSystem: () => page.isWritable } },
+    commands: { executeCommand: async (id, ...args) => { if (own[id]) return own[id](...args); ran.push([id, ...args, page.marks()]); return answers[id]; } } };
+  const page = { vscode, editor, document, text, asked, ran, popups, steps, isWritable: true, surround: registerDesktopSurround(vscode, () => ({ dialect: 'mysql' })),
+    /** The text with the caret or the selection in it. */
+    marks() { const now = document.getText(), start = document.offsetAt(editor.selection.start), end = document.offsetAt(editor.selection.end); return start === end ? `${now.slice(0, start)}|${now.slice(start)}` : `${now.slice(0, start)}[[${now.slice(start, end)}]]${now.slice(end)}`; },
+    /** The rows of the popup as they read. */
+    rows: () => popups.at(-1).choices.map(row => `${row.line ? '--- ' : ''}${row.head ? `<${row.head}> ` : ''}${reads(row)}`) };
+  return page;
+}
+const TEMPLATES = [{ key: 'own:C', abbreviation: 'C', description: 'Into a call' }, { key: 'own:RL', abbreviation: 'RL', description: 'Under a lock' }];
+const marked = (text, code, nth) => { const [from, to] = span(text, code, nth); return `${text.slice(0, from)}[[${code}]]${text.slice(to)}`; };
+
+test('the popup lists the rows at the caret and the chosen one is written in one step', async () => {
+  const at = SHELF.indexOf('tag.strip();') + 4, page = desk(`${SHELF.slice(0, at)}|${SHELF.slice(at)}`, { choose: '6. try / catch', templates: TEMPLATES });
+  assert.equal(await page.surround(), true);
+  assert.equal(page.popups[0].name, 'Surround With');
+  assert.deepEqual(page.rows(), ['1. if', '2. if / else', '3. while', '4. do / while', '5. for', '6. try / catch', '7. try / finally', '8. try / catch / finally', '9. synchronized', '0. Runnable', 'A. { }', 'B. <editor-fold...> Comments', 'C. region...endregion Comments',
+    '--- <Live Templates> C . Into a call', 'RL. Under a lock', '--- Configure Live Templates…']);
+  assert.deepEqual(page.popups[0].choices.map(row => row.key), ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', 'A', 'B', 'C', undefined, 'R', undefined]);
+  assert.deepEqual(fresh(SHELF, page.marks()), ['        try {', '            tag.strip();', '        } catch (Exception e) {', '            [[throw new RuntimeException(e);]]', '        }']);
+  assert.deepEqual(page.steps, [1], 'one change, which one Undo takes back');
+  const [start, end] = span(SHELF, 'tag.strip();');
+  assert.deepEqual(page.asked, [['templates', { uri: 'file:///p/Shelf.java', offset: end, selection: [start, end], surround: true }]], 'the engine is not asked for the type of a statement');
+  assert.deepEqual(page.ran, []);
+});
+
+test('the step of the indentation is the one of the editor', async () => {
+  const narrow = desk(marked(SHELF, 'load++;'), { choose: 'A. { }', options: { tabSize: 2, insertSpaces: true } }), tabs = desk(marked(SHELF, 'load++;'), { choose: '1. if', options: { tabSize: 4, insertSpaces: false } });
+  await narrow.surround(); await tabs.surround();
+  assert.deepEqual(fresh(SHELF, narrow.marks()), ['        {', '          load++;', '        }|']);
+  assert.deepEqual(fresh(SHELF, tabs.marks()), ['        if (|) {', '\t        load++;', '        }']);
+});
+
+test('the Java engine says which rows an expression gets', async () => {
+  const [start, end] = span(SHELF, 'boxes > 9'), types = () => [{ start, end: start + 5, type: 'int' }, { start, end, type: 'boolean' }];
+  const page = desk(marked(SHELF, 'boxes > 9'), { choose: '3. !(expr)', types });
+  await page.surround();
+  assert.deepEqual(page.rows(), ['1. (expr)', '2. ((Type)expr)', '3. !(expr)', '4. <editor-fold...> Comments', '5. region...endregion Comments']);
+  assert.deepEqual(page.asked[0], ['types', true, start], 'asked with the text of the editor, at a letter of the expression');
+  assert.deepEqual(fresh(SHELF, page.marks()), ['        boolean full = !(boxes > 9)|;']);
+
+  const cast = desk(marked(SHELF, 'tag + boxes'), { choose: '2. ((Type)expr)', types: () => [{ ...Object.fromEntries(['start', 'end'].map((key, index) => [key, span(SHELF, 'tag + boxes')[index]])), type: 'String' }], templates: TEMPLATES });
+  await cast.surround();
+  assert.deepEqual(cast.rows(), ['1. (expr)', '2. ((Type)expr)', '3. !(expr instanceof Type)', '4. <editor-fold...> Comments', '5. region...endregion Comments', '--- <Live Templates> C. Into a call', 'RL. Under a lock', '--- Configure Live Templates…']);
+  assert.deepEqual(fresh(SHELF, cast.marks()), ['        String shown = ((|) (tag + boxes));']);
+
+  // Without an answer of the engine, or for a part it knows no type of, only the comments are left.
+  for (const answer of [() => undefined, () => { throw Error('The engine is not running.'); }, () => [{ start, end: start + 5, type: 'int' }], () => [{ start, end, type: '<unknown>' }]]) {
+    const none = desk(marked(SHELF, 'boxes > 9'), { types: answer }); await none.surround();
+    assert.deepEqual(none.rows(), ['1. <editor-fold...> Comments', '2. region...endregion Comments']);
+    assert.equal(none.document.getText(), SHELF, 'and Escape leaves the text alone');
   }
-  const hoist=await options(source,'int amount = read();');
-  assert.equal(form(hoist,'runnable'),undefined);
-  assert.deepEqual(await options(source.replace('output.append(amount);','Runnable readAmount = () -> output.append(amount);'),
-    'int amount = read();'),[]);
-  const wrapped=apply(source,hoist,'tryCatchFinally');
-  assert.match(wrapped,/int amount = 0;\ntry \{\n {4}amount = read\(\);/u);
-  assert.match(wrapped,/\} finally \{\n {4}\/\/ Clean up/u);
-  const closure=await options(wrapped,'output.append("runnable");');
-  assert.equal(closure.filter(choice=>choice.id!=='javaRegion').length,11);
-  assert.equal(renderSurroundChoice(form(closure,'javaRegion')),
-    '//region Code\noutput.append("runnable");\n//endregion');
-  const mutable=source.replace('int amount = read();','output = new StringBuilder();\n        int amount = read();');
-  const captured=await options(mutable,'output.append("runnable");');
-  const invalid=apply(mutable,captured,'runnable');
-  const rejected=await analyzeJavaSources({javaHome,classpath,storagePath:root,sources:[{uri,text:invalid}],inspection:{kind:'check'}});
-  assert.ok(rejected.errors.some(error=>/effectively final/u.test(error.message)));
-  const runnable=apply(wrapped,closure,'runnable','\n        task.run();');
-  assert.match(runnable,/java\.lang\.Runnable task = \(\) -> \{[\s\S]+task\.run\(\);/u);
-  const selected=await options(runnable,'candidate');
-  assert.deepEqual(selected.map(item=>item.id),['javaParentheses','javaCast','javaNegatedInstanceof']);
-  const [parenthesized,cast,negated]=['javaParentheses','javaCast','javaNegatedInstanceof']
-    .map(id=>apply(runnable,selected,id));
-  assert.match(cast,/append\(\(\(java\.lang\.Object\) candidate\)\);/u);
-  assert.match(negated,/append\(!\(candidate instanceof java\.lang\.Object\)\);/u);
-  for (const [binary,edited,output] of [['parens',parenthesized,'17runnablevalue'],
-    ['cast',cast,'17runnablevalue'],['instanceof',negated,'17runnablefalse']]) {
-    await fs.writeFile(file,edited);
-    assert.deepEqual(await run(binary),{output},binary);
-  }
+  // An expression that begins with a sign is asked for at its first letter.
+  const bracketed = SHELF.replace('boxes > 9', '(boxes > 9)'), asked = desk(marked(bracketed, '(boxes > 9)')); await asked.surround();
+  assert.equal(asked.asked[0][2], bracketed.indexOf('(boxes > 9)') + 1);
+});
+
+test('the name of a new Runnable is chosen where it stands', async () => {
+  const page = desk(marked(SHELF, 'tag.strip();'), { choose: '0. Runnable' });
+  await page.surround();
+  assert.deepEqual(page.steps, [2], 'the word final and the object are one change');
+  assert.equal(page.ran.length, 1); const [id, state] = page.ran[0];
+  assert.equal(id, 'rocketbrain.refactoring.rename');
+  assert.deepEqual(fresh(SHELF, state).slice(0, 2), ['    int stack(int boxes, final String tag, java.util.List<String> names) {', '        Runnable runnable| = new Runnable() {'], 'Rename starts with the caret behind the name');
+});
+
+test('a live template goes around the chosen code, and the last row opens the settings', async () => {
+  const [start, end] = span(SHELF, 'tag.strip();');
+  const page = desk(marked(SHELF, 'tag.strip();'), { choose: 'RL. Under a lock', templates: TEMPLATES, answers: { 'rocketbrain.desktop.liveTemplates.expand': true } });
+  assert.equal(await page.surround(), true);
+  assert.deepEqual(page.ran.map(([id, request]) => [id, request]), [['rocketbrain.desktop.liveTemplates.expand', { key: 'own:RL', selection: [start, end] }]]);
+  assert.equal(page.ran[0][2], marked(SHELF, 'tag.strip();'), 'the code is selected for it');
+  assert.equal(page.editor.selection.active.isEqual(page.document.positionAt(start)), true, 'with the caret in front');
+  assert.deepEqual(page.steps, []);
+
+  // Where the workbench starts nothing, the template is written by its abbreviation.
+  const plain = desk(`${SHELF.slice(0, start + 3)}|${SHELF.slice(start + 3)}`, { choose: 'C . Into a call', templates: TEMPLATES });
+  await plain.surround();
+  assert.deepEqual(plain.ran.map(([id, request]) => [id, request]), [['rocketbrain.desktop.liveTemplates.expand', { key: 'own:C', selection: [start, end] }], ['rocketbrain.liveTemplates.insert', { prefix: 'C' }]]);
+  assert.equal(plain.ran[1][2], marked(SHELF, 'tag.strip();'));
+  // Where the text in front of the code reads like the abbreviation, the workbench could take it for typed: it is not asked.
+  const near = SHELF.replace('load++;', 'load = RL-boxes;'), close = desk(marked(near, '-boxes'), { choose: 'RL. Under a lock', templates: TEMPLATES, answers: { 'rocketbrain.desktop.liveTemplates.expand': true } });
+  await close.surround();
+  assert.deepEqual(close.ran.map(([id, request]) => [id, request]), [['rocketbrain.liveTemplates.insert', { prefix: 'RL' }]]);
+
+  const settings = desk(marked(SHELF, 'tag.strip();'), { choose: 'Configure Live Templates…', templates: TEMPLATES });
+  await settings.surround();
+  assert.deepEqual(settings.ran.map(([id, request]) => [id, request]), [['rocketbrain.desktop.settingsDialog', { page: 'editor-live-templates' }]]);
+  assert.equal(settings.document.getText(), SHELF);
+});
+
+test('the live templates of Rocketbrain answer for a statement', async t => {
+  const page = desk(marked(SHELF, 'tag.strip();'), { templates: request => live.vscode.commands.executeCommand('rocketbrain.liveTemplates.list', request) });
+  const live = fakeVscode(page.document), templates = registerLiveTemplates(live.vscode, { isDesktop: true, releaseOf: () => 21 }); t.after(() => templates.dispose());
+  await page.surround();
+  const rows = page.popups[0].choices.slice(13);
+  assert.equal(rows[0].head, 'Live Templates'); assert.equal(rows[0].line, true);
+  for (const sign of ['C .', 'RL.', 'WL.', 'I.']) assert.ok(rows.some(row => row.sign === sign && row.label), sign);
+  assert.equal(rows.at(-1).label, 'Configure Live Templates…');
+});
+
+test('SQL in the editor: the statement at the caret, and no live templates', async () => {
+  const at = STORE.indexOf('weight >'), page = desk(`${STORE.slice(0, at)}|${STORE.slice(at)}`, { languageId: 'sql', choose: '4. <editor-fold...> Comments' });
+  assert.equal(await page.surround(), true);
+  assert.deepEqual(page.rows(), ['1. (expr)', '2. fun(expr)', '3. Quote', '4. <editor-fold...> Comments', '5. region...endregion Comments']);
+  assert.deepEqual(fresh(STORE, page.marks()), ['-- <editor-fold desc="[[Description]]">', 'select code, weight + 1 from parcel where weight > 5;', '-- </editor-fold>']);
+  assert.deepEqual([page.steps, page.asked, page.ran], [[2], [], []], 'both comments are one change, and nobody else is asked');
+
+  const inner = desk(marked(STORE, 'select code from depot'), { languageId: 'sql', choose: '4. select * from ...' }); await inner.surround();
+  assert.deepEqual(fresh(STORE, inner.marks()), ['select code from parcel where code in (select * from (select code from depot) dc|);']);
+  const call = desk(marked(STORE, 'weight + 1'), { languageId: 'sql', choose: '2. fun(expr)' }); await call.surround();
+  assert.deepEqual(call.rows(), ['1. (expr)', '2. fun(expr)', '3. Quote']);
+  assert.deepEqual(fresh(STORE, call.marks()), ['select code, |(weight + 1) from parcel where weight > 5;']);
+});
+
+test('nothing opens where nothing can be surrounded, and nothing is written into a text that changed', async () => {
+  const empty = SHELF.indexOf('\n\n        return') + 1, blank = desk(`${SHELF.slice(0, empty)}|${SHELF.slice(empty)}`), cut = desk(`${STORE.slice(0, 2)}[[${STORE.slice(2, 9)}]]${STORE.slice(9)}`, { languageId: 'sql' });
+  const other = desk(marked(SHELF, 'load++;'), { languageId: 'plaintext' }), locked = desk(marked(SHELF, 'load++;')); locked.isWritable = false;
+  for (const page of [blank, cut, other, locked]) { assert.equal(await page.surround(), undefined); assert.deepEqual([page.popups, page.asked, page.steps], [[], [], []]); }
+  const two = desk(marked(SHELF, 'load++;')); Object.defineProperty(two.editor, 'selections', { get: () => [two.editor.selection, two.editor.selection] });
+  assert.equal(await two.surround(), undefined); assert.deepEqual(two.popups, []);
+
+  // While the popup is open the text is typed into, or the caret moves.
+  const typed = desk(marked(SHELF, 'load++;'), { choose: '1. if', meanwhile: page => page.document.set(`${page.document.getText()} `) });
+  assert.equal(await typed.surround(), undefined); assert.deepEqual([typed.popups.length, typed.steps], [1, []]); assert.equal(typed.document.getText(), `${SHELF} `);
+  const moved = desk(marked(SHELF, 'load++;'), { choose: '1. if', meanwhile: page => { page.editor.selection = new Selection(page.document.positionAt(0)); } });
+  assert.equal(await moved.surround(), undefined); assert.deepEqual([moved.popups.length, moved.steps], [1, []]); assert.equal(moved.document.getText(), SHELF);
+  const closed = desk(marked(SHELF, 'load++;'));
+  assert.equal(await closed.surround(), undefined, 'Escape'); assert.equal(closed.popups.length, 1); assert.equal(closed.document.getText(), SHELF);
 });

@@ -19,7 +19,7 @@ const JAVA = [
   java('maina', 'A static main method with the arguments', body(['static void main(String[] args) {', '    $END$', '}']), ['main.instance'], [], { group: `Java//${MAIN} normal classes` }),
   java('psvm', 'A static main method', body(['static void main() {', '    $END$', '}']), ['main.instance'], [], { group: `Java//${MAIN} normal classes` }),
   java('psvma', 'A static main method with the arguments', body(['static void main(String[] args) {', '    $END$', '}']), ['main.instance'], [], { group: `Java//${MAIN} normal classes` }),
-  java('C', 'Put the code into a Callable', body(['java.util.concurrent.Callable<$TYPE$> callable = new java.util.concurrent.Callable<$TYPE$>() {', '    public $TYPE$ call() throws Exception {', '        $SELECTION$', '        $END$', '    }', '};']), STATEMENT,
+  java('C', 'Surround with Callable', body(['java.util.concurrent.Callable<$TYPE$> callable = new java.util.concurrent.Callable<$TYPE$>() {', '    public $TYPE$ call() throws Exception {', '        $SELECTION$', '        $END$', '    }', '};']), STATEMENT,
     [v('TYPE', '', { default: '"Object"' })]),
   java('else-if', 'One more branch of an if', body(['else if ($CONDITION$) {', '    $END$', '}']), ['else'], [v('CONDITION')]),
   java('fori', 'Count with an index', body(['for (int $INDEX$ = 0; $INDEX$ < $LIMIT$; $INDEX$++) {', '    $END$', '}']), STATEMENT, [v('INDEX', 'suggestIndexName()'), v('LIMIT')]),
@@ -59,7 +59,7 @@ const JAVA = [
   java('psvm', 'A main method', body(['public static void main(String[] args) {', '    $END$', '}']), ['main']),
   java('ritar', 'Loop over an array from its end', body(['for (int $INDEX$ = $ARRAY$.length - 1; $INDEX$ >= 0; $INDEX$--) {', '    $TYPE$ $ITEM$ = $ARRAY$[$INDEX$];', '    $END$', '}']), STATEMENT,
     [v('INDEX', 'suggestIndexName()'), v('ARRAY', 'arrayVariable()', { default: '"array"' }), v('TYPE', 'componentTypeOf(ARRAY)', { default: '"Object"', skip: true }), v('ITEM', 'suggestVariableName()')]),
-  java('RL', 'Hold the read lock around the code', body(['$LOCK$.readLock().lock();', 'try {', '    $SELECTION$$END$', '} finally {', '    $LOCK$.readLock().unlock();', '}']), STATEMENT, [v('LOCK', 'variableOfType("java.util.concurrent.locks.ReadWriteLock")')]),
+  java('RL', 'Surround with ReadWriteLock.readLock', body(['$LOCK$.readLock().lock();', 'try {', '    $SELECTION$$END$', '} finally {', '    $LOCK$.readLock().unlock();', '}']), STATEMENT, [v('LOCK', 'variableOfType("java.util.concurrent.locks.ReadWriteLock")')]),
   java('serr', 'Print a line to System.err', 'System.err.println($END$);', STATEMENT),
   java('serrc', 'System.err::println as a function', 'System.err::println$END$', ['consumer']),
   java('souf', 'Print a formatted text to System.out', 'System.out.printf("$END$");', STATEMENT),
@@ -71,9 +71,9 @@ const JAVA = [
   java('St', 'String', 'String ', ['statement', 'declaration']),
   java('thr', 'Throw a new exception', 'throw new ', STATEMENT),
   java('toar', 'Put a collection into an array', '$ITEMS$.toArray(new $TYPE$[0])$END$', ['expression'], [v('TYPE', 'componentTypeOf(expectedType())', { default: '"Object"' }), v('ITEMS', 'variableOfType("java.util.Collection")', { default: '"collection"' })]),
-  java('WL', 'Hold the write lock around the code', body(['$LOCK$.writeLock().lock();', 'try {', '    $SELECTION$$END$', '} finally {', '    $LOCK$.writeLock().unlock();', '}']), STATEMENT, [v('LOCK', 'variableOfType("java.util.concurrent.locks.ReadWriteLock")')]),
+  java('WL', 'Surround with ReadWriteLock.writeLock', body(['$LOCK$.writeLock().lock();', 'try {', '    $SELECTION$$END$', '} finally {', '    $LOCK$.writeLock().unlock();', '}']), STATEMENT, [v('LOCK', 'variableOfType("java.util.concurrent.locks.ReadWriteLock")')]),
   // The popup of Surround with Live Template lists it last.
-  java('I', 'Loop over the selected value', body(['for ($TYPE$ $ITEM$ : $SELECTION$) {', '    $END$', '}']), STATEMENT, [v('TYPE', 'iterableComponentType(SELECTION)', { default: '"Object"', skip: true }), v('ITEM', 'suggestVariableName()')]),
+  java('I', 'Iterate Iterable or array', body(['for ($TYPE$ $ITEM$ : $SELECTION$) {', '    $END$', '}']), STATEMENT, [v('TYPE', 'iterableComponentType(SELECTION)', { default: '"Object"', skip: true }), v('ITEM', 'suggestVariableName()')]),
 ];
 
 const sql = (abbreviation, description, text, contexts, variables) => ({ group: 'SQL', abbreviation, description, text, contexts, variables, reformat: true, staticImport: false, shorten: true });

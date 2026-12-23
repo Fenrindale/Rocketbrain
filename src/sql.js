@@ -3,8 +3,8 @@
 function statementRangeAt(text, offset, { dialect = 'mysql' } = {}) {
   // The other engines have their own quotes, comments and bodies. Their statement is the one at or before the caret.
   if (dialect !== 'mysql' && dialect !== 'sqlite') {
-    const statements = require('./db/query-execution-settings').splitVisibleStatements(text, { dialect });
-    const at = statements.find(item => offset <= item.end) ?? statements.at(-1);
+    const { statementsFrom, lastStatement } = require('./db/query-execution-settings');
+    const at = statementsFrom(text, offset, { dialect }).next().value ?? lastStatement(text, { dialect });
     return at ? { sql: at.sql, start: at.start, end: at.end } : { sql: '', start: offset, end: offset };
   }
   const ranges = [];

@@ -1,0 +1,247 @@
+'use strict';
+
+// Choosing an interface or an abstract class behind `new` writes the anonymous class with all the methods it has to implement, as
+// IntelliJ IDEA 2026.3 does in basic and in smart completion (docs/desktop-04880-java-completion.md). The completion writes the name
+// with empty braces; the Java engine then tells the methods and their types, and the braces are filled here in the form of the
+// original: @Override, the method, and in it an empty line or its default result.
+
+const G = require('./generate');
+const M = require('./class-members');
+const { codeOf, partners } = require('./closing-keys');
+const { positions } = require('./format-edits');
+
+const FILL = 'rocketbrain.java.implementAnonymousClass', LONGEST = 1024 * 1024;
+const MODIFIERS = new Set(['public', 'protected', 'private', 'abstract', 'static', 'final', 'synchronized', 'native', 'strictfp', 'default']);
+const isWord = char => char !== undefined && /[\p{L}\p{N}_$]/u.test(char), blanksOf = line => /^[ \t]*/u.exec(line)[0];
+/** The parts of a list between angle brackets: "<String, List<Part>>" has two. */
+const listed = generics => { const parts = []; let depth = 0, part = ''; for (const char of generics.trim().slice(1, -1)) { if (char === ',' && !depth) { parts.push(part.trim()); part = ''; continue; } if (char === '<') depth++; else if (char === '>') depth--; part += char; } return part.trim() ? [...parts, part.trim()] : parts; };
+
+/**
+ * What the engine proposes for an anonymous class: a name, perhaps with types, brackets and empty braces. isOpen: its types are only
+ * the names of the type's own parameters, or left to the compiler.
+ */
+function anonymousProposal(text) {
+  const found = /^((?:[\p{L}_$][\p{L}\p{N}_$]*\.)*[\p{L}_$][\p{L}\p{N}_$]*)\s*(<[\s\S]*>)?\s*\([\s\S]*\)\s*\{\s*\$\{?0\}?\s*\};?$/u.exec(text); if (!found) return undefined;
+  const given = found[2] ?? '', generics = given.replace(/\$\{\d+:([^}]*)\}/gu, '$1').replace(/\$\d+/gu, '');
+  return { name: found[1], generics, isOpen: generics !== given || /^<\s*>$/u.test(generics) };
+}
+
+/** The type of the variable that a `new` before a place gives its value to, as it is written: "List<String> all = new " has List and <String>. */
+function declaredBefore(text, at) {
+  let from = at; for (let lines = 0; from > 0 && lines < 6; lines++) from = text.lastIndexOf('\n', from - 2) + 1;
+  const piece = text.slice(from, at), code = codeOf(piece), last = code.length - 1; let open = last - 3;
+  if (code[last]?.value !== 'new' || code[last - 1]?.value !== '=' || code[last - 2]?.kind !== 'word' || code[open]?.value !== '>') return undefined;
+  for (let depth = 0; open >= 0; open--) { if (code[open].value === '>') depth++; else if (code[open].value === '<' && !--depth) break; }
+  return open > 0 && code[open - 1].kind === 'word' ? { name: code[open - 1].value, generics: piece.slice(code[open].start, code[last - 3].end) } : undefined;
+}
+
+/** The name of a proposed anonymous class with its types: those of the variable when the engine left them open and they fit. */
+function anonymousHead(proposal, declared) {
+  if (!proposal.isOpen) return proposal.name + proposal.generics;
+  const count = listed(proposal.generics).length, isSame = declared && (declared.name === proposal.name.split('.').at(-1) || count && count === listed(declared.generics).length);
+  return `${proposal.name}${isSame ? declared.generics : '<>'}`;
+}
+
+/**
+ * The anonymous class whose braces are the nearest around a place: where its `new` and its braces are, its type as written, whether
+ * nothing stands in the braces, and the word or sign before the `new`.
+ */
+function anonymousAt(text, offset, code = codeOf(text), pairs = partners(code)) {
+  let brace;
+  for (let index = 0; index < code.length && code[index].end <= offset; index++) { const close = pairs.get(index); if (code[index].kind === 'sign' && code[index].value === '{' && (close === undefined || code[close].start >= offset)) brace = index; }
+  const call = brace !== undefined && code[brace - 1]?.value === ')' ? pairs.get(brace - 1) : undefined, close = pairs.get(brace); if (call === undefined || close === undefined) return undefined;
+  let at = call - 1;
+  for (let depth = 0; at >= 0; at--) { const { kind, value } = code[at]; if (value === '>') depth++; else if (value === '<') depth--; else if (depth) continue; else if (kind === 'word' && value === 'new') break; else if (kind !== 'word' && value !== '.') return undefined; }
+  if (at < 0 || at === call - 1) return undefined;
+  return { index: brace, start: code[at].start, type: text.slice(code[at + 1].start, code[call - 1].end).replace(/\s+/gu, ''), open: code[brace].start, close: code[close].end, isEmpty: close === brace + 1, before: code[at - 1]?.value };
+}
+
+/** The methods between the braces of a class, as the engine wrote them: what the head of each says. */
+function methodsIn(text, code, pairs, brace) {
+  const close = pairs.get(brace), found = [], written = (from, to) => text.slice(code[from].start, code[to].end).replace(/\s+/gu, ' ');
+  const headOf = (from, to) => {
+    const words = []; let at = from, generics = '';
+    for (; at < to; ) {
+      if (code[at].value === '@') { at += 2; while (code[at]?.value === '.') at += 2; if (code[at]?.value === '(') at = (pairs.get(at) ?? at) + 1; }
+      else if (code[at].kind === 'word' && MODIFIERS.has(code[at].value)) words.push(code[at++].value); else break;
+    }
+    if (code[at]?.value === '<') { const start = at; for (let depth = 0; at < to; at++) { if (code[at].value === '<') depth++; else if (code[at].value === '>' && !--depth) break; } generics = at < to ? written(start, at++) : ''; }
+    let open = at; for (let depth = 0; open < to && (depth || code[open].value !== '('); open++) { if (code[open].value === '<') depth++; else if (code[open].value === '>') depth--; }
+    const shut = pairs.get(open); if (open >= to || shut === undefined || shut >= to || open - at < 2 || code[open - 1].kind !== 'word') return undefined;
+    const parameters = [];
+    for (let start = open + 1, index = start, depth = 0; index <= shut; index++) {
+      const { value } = code[index]; if (value === '<') depth++; else if (value === '>') depth--; if (index < shut && (value !== ',' || depth)) continue;
+      let first = start; for (; first < index; ) { if (code[first].value === '@') { first += 2; while (code[first]?.value === '.') first += 2; if (code[first]?.value === '(') first = (pairs.get(first) ?? first) + 1; } else if (code[first].value === 'final') first++; else break; }
+      if (index - 1 > first && code[index - 1].kind === 'word') parameters.push({ type: written(first, index - 2), name: code[index - 1].value }); else if (index > start) return undefined;
+      start = index + 1;
+    }
+    return { visibility: words.find(word => word === 'public' || word === 'protected') ?? '', generics, type: written(at, open - 2), name: code[open - 1].value, parameters, throws: code[shut + 1]?.value === 'throws' && shut + 2 < to ? written(shut + 2, to - 1) : '' };
+  };
+  for (let at = brace + 1; close !== undefined && at < close;) {
+    let end = at; while (end < close && code[end].value !== '{' && code[end].value !== ';') end = (code[end].value === '(' ? pairs.get(end) ?? end : end) + 1;
+    const last = code[end]?.value === '{' ? pairs.get(end) : end; if (end >= close || last === undefined) break;
+    const method = code[end].value === '{' ? headOf(at, end) : undefined; if (method) found.push(method);
+    at = last + 1;
+  }
+  return found;
+}
+
+/** The result that a method gives back until it is written; nothing for one without a result. */
+function defaultResult(method, release) {
+  if (!method.type || method.type === 'void') return undefined;
+  const own = new Set(listed(method.generics || '<>').map(part => /^[\p{L}\p{N}_$]+/u.exec(part)?.[0])), element = method.type.replace(/<[\s\S]*>/u, '').replace(/(?:\[\s*\]\s*)+$/u, '').trim();
+  // An array of a type that only the method knows can't be made.
+  return own.has(element) && /\]\s*$/u.test(method.type) ? { text: 'null', imports: [] } : G.emptyValue(method.type, release);
+}
+
+/**
+ * The names of the parameters. A name of one letter stood for a type parameter where its type is one of the types the class was given:
+ * it is found again for that type, as a name that the engine doesn't know is.
+ */
+const parameterNames = (method, types) => G.parameterNames(method.parameters.map((item, index) => ({ type: item.type, name: /^\p{L}$/u.test(item.name) && types.includes(item.type) ? `arg${index}` : item.name })));
+
+/**
+ * The braces of an anonymous class with its methods. select: what is selected afterwards, from the {: the result of the first method,
+ * or the empty line of one that has none. imports: the types that the default results name.
+ */
+function classBody(methods, { indent = '', step = '    ', eol = '\n', release, types = [] } = {}) {
+  const deep = indent + step, deeper = deep + step, imports = new Set(); let text = '{', select;
+  methods.forEach((method, index) => {
+    const names = parameterNames(method, types), result = defaultResult(method, release); for (const name of result?.imports ?? []) imports.add(name);
+    const head = `${[method.visibility, method.generics, method.type].filter(Boolean).join(' ')} ${method.name}(${method.parameters.map((item, at) => `${item.type} ${names[at]}`).join(', ')})${method.throws ? ` throws ${method.throws}` : ''}`;
+    // The caret waits on an indented line; the other empty lines have nothing on them.
+    const line = result ? `${deeper}return ${result.text};` : index ? '' : deeper; text += `${index ? eol : ''}${eol}${deep}@Override${eol}${deep}${head} {${eol}`;
+    if (!index) select = [text.length + (result ? deeper.length : line.length), text.length + line.length];
+    text += `${line}${eol}${deep}}`;
+  });
+  return { text: `${text}${eol}${indent}}`, select, imports: [...imports] };
+}
+
+/** The changes that bring some types into a text, where they are not known there by an import, their package or the text itself. */
+function importsFor(text, names) {
+  const file = M.source(text), there = M.importsOf(file), own = file.package ?? '';
+  const needed = names.filter(name => {
+    const dot = name.lastIndexOf('.'), owner = name.slice(0, dot), simple = name.slice(dot + 1); if (dot < 1 || owner === 'java.lang' || owner === own) return false;
+    return !there.some(item => !item.isStatic && (item.simple === simple || item.name === `${owner}.*`)) && !new RegExp(`\\b(?:class|interface|enum|record)\\s+${simple.replace(/\$/gu, '\\$')}\\b`, 'u').test(text);
+  });
+  return M.importEdits(file, needed.map(name => ({ name, isStatic: false })));
+}
+
+/** How a type is told apart from one with the same name: without its types, its package and blanks. */
+const coreOf = type => String(type).replace(/<[\s\S]*>/u, '').replace(/\.\.\.$/u, '[]').replace(/^[\s\S]*\./u, '').replace(/\s+/gu, '');
+/** Where a method stands among those that a list names, by its name and its parameters; nothing when that isn't clear. */
+function placeAmong(list, name, types) {
+  const same = list.map((item, index) => ({ ...item, index })).filter(item => item.name === name && item.types.length === types.length), exact = same.length > 1 ? same.filter(item => item.types.every((type, at) => coreOf(type) === coreOf(types[at]))) : same;
+  return exact.length === 1 ? exact[0].index : undefined;
+}
+/** A list in the order of the places its items have in another one; as it is when a place is missing or taken twice. */
+const arranged = (list, placeOf) => { const places = list.map(placeOf); return places.some(place => place === undefined) || new Set(places).size !== places.length ? list : list.map((item, index) => [places[index], item]).sort((a, b) => a[0] - b[0]).map(pair => pair[1]); };
+
+/**
+ * The methods to implement in the order of the original: those of one type as they stand in its text. The engine names them by the
+ * alphabet. texts: ways to the text of a type by its full name; a type that none of them reads keeps the order of the engine.
+ */
+async function inDeclaredOrder(methods, texts) {
+  const groups = new Map(), sorted = []; for (const method of methods) { const owner = String(method.declaringClass ?? '').replace(/<[\s\S]*$/u, ''); groups.set(owner, [...groups.get(owner) ?? [], method]); }
+  for (const [owner, list] of groups) {
+    let declared;
+    for (const textOf of list.length > 1 && owner ? texts : []) {
+      const text = await Promise.resolve(textOf(owner)).catch(() => undefined), own = typeof text === 'string' && text.length <= LONGEST ? M.classesOf(M.source(text)).find(item => item.fullName === owner) : undefined;
+      if (own) { declared = own.members.filter(item => item.kind === 'method').map(item => ({ name: item.name, types: item.parameters.map(parameter => parameter.type) })); break; }
+    }
+    sorted.push(...declared ? arranged(list, method => placeAmong(declared, method.name, method.parameters ?? [])) : list);
+  }
+  return sorted;
+}
+
+/** The changes of one file in an answer of the engine, as places in its text. */
+function changesOf(answer, text, isSame) {
+  const lists = answer?.documentChanges ? answer.documentChanges.filter(item => Array.isArray(item?.edits)).map(item => [item.textDocument?.uri, item.edits]) : Object.entries(answer?.changes ?? {});
+  const own = lists.filter(([uri]) => isSame(uri)), offsetOf = positions(text);
+  return (own.length || lists.length !== 1 ? own : lists).flatMap(([, edits]) => edits).map(edit => ({ start: offsetOf(edit.range.start), end: offsetOf(edit.range.end), text: String(edit.newText ?? '') }));
+}
+
+const stepOf = editor => { const size = [editor.options.indentSize, editor.options.tabSize].find(value => typeof value === 'number') ?? 4; return editor.options.insertSpaces === false ? '\t' : ' '.repeat(size); };
+/** The level of Java that the file is written in, as far as the projects tell it. */
+const releaseOf = (java, document) => { try { return require('./editor-statements-vscode').languageRelease(java, document.uri.fsPath); } catch { return 25; } };
+
+/**
+ * Fills the empty braces of the anonymous class around the caret with the methods it has to implement. The engine lists them and
+ * writes them in its own way; from that come the types, the names and the imports. Nothing happens where nothing is missing or the
+ * engine doesn't answer. steps: how the change stands in the history of undo.
+ */
+async function fillAnonymous(vscode, java, editor, { steps = { undoStopBefore: false, undoStopAfter: true } } = {}) {
+  const document = editor?.document; if (document?.languageId !== 'java' || editor.selections.length !== 1 || !editor.selection.isEmpty) return false;
+  const text = document.getText(), { version } = document, caret = document.offsetAt(editor.selection.active), own = text.length > LONGEST ? undefined : anonymousAt(text, caret); if (!own?.isEmpty) return false;
+  const request = (method, params) => java.projectFiles.request(method, params), uri = document.uri.toString(), { line, character } = document.positionAt(caret);
+  const context = { textDocument: { uri }, range: { start: { line, character }, end: { line, character } }, context: { diagnostics: [] } };
+  const missing = ((await request('java/listOverridableMethods', context))?.methods ?? []).filter(method => method?.unimplemented && typeof method.name === 'string'); if (!missing.length) return false;
+  const sourceOf = async name => {
+    const dot = name.lastIndexOf('.'), found = (await request('workspace/symbol', { query: name }) ?? []).find(item => item.name === name.slice(dot + 1) && (item.containerName ?? '') === name.slice(0, Math.max(0, dot)) && item.location?.uri); if (!found) return undefined;
+    return /^file:/iu.test(found.location.uri) ? (await vscode.workspace.openTextDocument(vscode.Uri.parse(found.location.uri))).getText() : request('java/classFileContents', { uri: found.location.uri });
+  };
+  const wanted = await inDeclaredOrder(missing, [() => text, sourceOf]), answer = await request('java/addOverridableMethods', { context, overridableMethods: wanted }); if (document.version !== version) return false;
+  const changes = changesOf(answer, text, other => String(vscode.Uri.parse(String(other))) === String(document.uri)), inner = changes.filter(change => change.start > own.open && change.end < own.close), outer = changes.filter(change => !inner.includes(change)); if (!inner.length) return false;
+  const range = (start, end) => new vscode.Range(document.positionAt(start), document.positionAt(end)), write = list => editor.edit(builder => { for (const change of list) builder.replace(range(change.start, change.end), change.text); }, steps);
+  // The methods as the engine wrote them, read again from the text they would make.
+  const made = M.changed(text, inner), code = codeOf(made), found = methodsIn(made, code, partners(code), code.findIndex(token => token.start === own.open));
+  // What can't be read as the methods that were asked for stays as the engine wrote it.
+  if (found.length !== wanted.length || outer.some(change => change.end > own.open)) return write(changes);
+  const asked = wanted.map(item => ({ name: item.name, types: item.parameters ?? [] })), methods = arranged(found, method => placeAmong(asked, method.name, method.parameters.map(item => item.type)));
+  const eol = document.eol === vscode.EndOfLine?.CRLF ? '\r\n' : '\n', body = classBody(methods, { indent: blanksOf(text.slice(text.lastIndexOf('\n', own.open - 1) + 1)), step: stepOf(editor), eol, release: releaseOf(java, document), types: listed(/<[\s\S]*>/u.exec(own.type)?.[0] ?? '<>') });
+  const before = [...outer, ...importsFor(text, body.imports.filter(name => !outer.some(change => change.text.includes(name))))]; if (!await write([...before, { start: own.open, end: own.close, text: body.text }])) return false;
+  const start = own.open + before.reduce((sum, change) => sum + change.text.length - (change.end - change.start), 0);
+  editor.selection = new vscode.Selection(document.positionAt(start + body.select[0]), document.positionAt(start + body.select[1])); return true;
+}
+
+/** The full name of a proposed type, as the engine tells it beside the proposal: the type, or the type and its constructor. */
+function qualifiedOf(detail, simple) {
+  const names = String(detail ?? '').split('(')[0].trim().split('.'); while (names.length > 2 && names.at(-1) === simple && names.at(-2) === simple) names.pop();
+  return names.length > 1 && names.at(-1) === simple && names.every(name => /^[\p{L}_$][\p{L}\p{N}_$]*$/u.test(name)) ? names.join('.') : undefined;
+}
+
+/**
+ * The anonymous classes that the engine proposes behind a `new` for the type that is expected there, the best first: smart completion
+ * lists them before the constructors. Nothing where no `new` stands before the caret.
+ */
+async function anonymousChoices(java, editor, cancellation) {
+  const document = editor?.document; if (document?.languageId !== 'java' || editor.selections.length !== 1 || !editor.selection.isEmpty || typeof java?.completionProposals !== 'function') return [];
+  const text = document.getText(), caret = document.offsetAt(editor.selection.active); let start = caret; while (isWord(text[start - 1])) start--;
+  if (text.length > LONGEST || codeOf(text.slice(text.lastIndexOf('\n', start - 1) + 1, start)).at(-1)?.value !== 'new') return [];
+  const { line, character } = editor.selection.active, answer = await java.completionProposals({ textDocument: { uri: document.uri.toString() }, position: { line, character } }, cancellation);
+  const declared = declaredBefore(text, start), prefix = text.slice(start, caret).toLowerCase(), found = new Map();
+  for (const item of Array.isArray(answer) ? answer : answer?.items ?? []) {
+    // The engine counts a proposal that fits the expected type among the first: its number begins lower.
+    const written = item?.textEdit?.newText ?? item?.textEditText ?? item?.insertText, proposal = typeof written === 'string' && /^\d{5}8/u.test(item.sortText ?? '') ? anonymousProposal(written) : undefined; if (!proposal) continue;
+    const simple = proposal.name.split('.').at(-1), head = anonymousHead(proposal, declared), full = qualifiedOf(item.detail, simple); if (!simple.toLowerCase().startsWith(prefix) || found.has(head)) continue;
+    found.set(head, { id: `anonymous:${head}`, head, label: `${head}{...}`, description: full ? full.slice(0, full.lastIndexOf('.')) : '', full: proposal.name.includes('.') ? undefined : full, order: String(item.sortText) });
+  }
+  return [...found.values()].sort((a, b) => a.order < b.order ? -1 : a.order > b.order ? 1 : 0);
+}
+
+/**
+ * Writes a chosen anonymous class where its name is completed, with what was typed of it and empty brackets behind it replaced, and
+ * has its methods written. The value of a variable or of a return gets its semicolon. All of it is one step of undo.
+ */
+async function writeAnonymous(vscode, java, editor, choice) {
+  const { document } = editor, text = document.getText(), caret = document.offsetAt(editor.selection.active); let start = caret, end = caret; while (isWord(text[start - 1])) start--; while (isWord(text[end])) end++;
+  if (text.slice(end, end + 2) === '()') end += 2;
+  const from = text.lastIndexOf('\n', start - 1) + 1, below = text.indexOf('\n', end), rest = text.slice(end, below < 0 ? text.length : below), before = codeOf(text.slice(from, start)), eol = document.eol === vscode.EndOfLine?.CRLF ? '\r\n' : '\n';
+  const indent = blanksOf(text.slice(from)), opened = `${choice.head}() {${eol}${indent}${stepOf(editor)}`, isCompared = before.at(-2)?.value === '=' && /[=!<>]/u.test(text[from + before.at(-2).start - 1] ?? ''), isLast = ['=', 'return'].includes(before.at(-2)?.value) && !isCompared && !rest.trim(), imports = choice.full ? importsFor(text, [choice.full]) : [];
+  const range = (a, b) => new vscode.Range(document.positionAt(a), document.positionAt(b));
+  if (!await editor.edit(builder => { for (const change of imports) builder.replace(range(change.start, change.end), change.text); builder.replace(range(start, end), `${opened}${eol}${indent}}${isLast ? ';' : ''}`); }, { undoStopBefore: true, undoStopAfter: false })) return false;
+  const at = document.positionAt(start + imports.reduce((sum, change) => sum + change.text.length - (change.end - change.start), 0) + opened.length); editor.selection = new vscode.Selection(at, at);
+  // Without the engine the braces stay empty; the step of undo ends all the same.
+  if (!await fillAnonymous(vscode, java, editor, { steps: { undoStopBefore: false, undoStopAfter: true } }).catch(() => false)) await editor.edit(() => {}, { undoStopBefore: false, undoStopAfter: true });
+  return true;
+}
+
+/** The command that runs behind a completed anonymous class (completion-list.js): the methods, then what the engine wanted to run. */
+function registerAnonymousClass(vscode, { java }) {
+  return vscode.commands.registerCommand(FILL, async original => {
+    await fillAnonymous(vscode, java, vscode.window.activeTextEditor).catch(() => false);
+    return typeof original?.command === 'string' ? vscode.commands.executeCommand(original.command, ...Array.isArray(original.arguments) ? original.arguments : []) : undefined;
+  });
+}
+
+module.exports = { FILL, anonymousAt, anonymousChoices, anonymousHead, anonymousProposal, classBody, declaredBefore, fillAnonymous, importsFor, inDeclaredOrder, methodsIn, registerAnonymousClass, writeAnonymous };

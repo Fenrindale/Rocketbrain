@@ -133,7 +133,9 @@ test('the Log tab stands as recorded and shows what is selected', { skip: runtim
 test('filters change the log, the name of its tab, and can be reset together', { skip: runtime.skip, timeout: 120000 }, async t => {
   const { page, texts, until, menu, entry, branch } = await open(t, await project(t)), all = ['Three', 'Two', 'One', 'Login page', 'First files'];
   const now = (...names) => until(names => [...document.querySelectorAll('.rb-gitw-table .rb-gitw-title')].map(node => node.textContent).join() === names, names.join()), tabs = () => texts('.rb-gitw-tabs [role=tab]');
-  await page.fill('[aria-label="Text or hash"]', 'page'); await page.press('[aria-label="Text or hash"]', 'Enter');
+  // Ctrl+L goes from the commits to the text filter, as in both keymaps.
+  await page.click('.rb-gitw-commit'); await page.keyboard.press('Control+l'); assert.equal(await page.evaluate(() => document.activeElement.getAttribute('aria-label')), 'Text or hash');
+  await page.keyboard.type('page'); await page.keyboard.press('Enter');
   await now('Login page');
   assert.deepEqual([await texts('.rb-gitw-title mark'), (await tabs())[0]], [['page'], 'Log: "page"']);
   await page.click('[aria-label="User"]');
@@ -203,8 +205,15 @@ test('menus offer what the selection allows, and their actions change the reposi
 });
 
 test('commits are dropped, squashed and reworded in their dialogs', { skip: runtime.skip, timeout: 180000 }, async t => {
-  const item = await project(t), { git } = item, { page, texts, until, entry, choose, noted, commitRow } = await open(t, item), subjects = () => git('log', '--format=%s').split('\n');
+  const item = await project(t), { git } = item, { page, texts, until, entry, choose, noted, commitRow, branch } = await open(t, item), subjects = () => git('log', '--format=%s').split('\n');
   const last = selector => page.locator('.rb-gitd').last().locator(selector);
+  // Shift+F6 is the second key of Edit Commit Message… and of Rename… in both keymaps.
+  await commitRow('Three').click(); await page.keyboard.press('Shift+F6'); await page.waitForSelector('.rb-gitd-message-text');
+  assert.deepEqual([await texts('.rb-gitd .rb-dialog-title'), await page.inputValue('.rb-gitd-message-text')], [['Edit Commit Message'], 'Three']);
+  await page.keyboard.press('Escape'); await until(() => !document.querySelector('.rb-gitd'));
+  await branch(/^login$/).click(); await page.keyboard.press('Shift+F6'); await page.waitForSelector('.rb-gitd .rb-dialog-input');
+  assert.equal(await page.inputValue('.rb-gitd .rb-dialog-input'), 'feature/login');
+  await page.keyboard.press('Escape'); await until(() => !document.querySelector('.rb-gitd'));
   await choose('Two', 'Drop Commit');
   assert.deepEqual([await texts('.rb-gitd-text'), await texts('.rb-gitd .rb-dialog-choice')], [["Drop 1 commit from the 'main' branch?"], ["Don't ask again"]]);
   await page.click('.rb-gitd .rb-dialog-primary'); await noted('Dropped 1 commit');
@@ -369,6 +378,9 @@ test('a History tab has Show All Affected Files, View Options and Show in Git Lo
   assert.deepEqual(JSON.parse(await page.evaluate('window.stored')).historyHash, true, 'the choice is kept with the window');
   await page.click('.rb-gitw-main [aria-label="Show All Affected Files"]');
   assert.deepEqual(calls.filter(call => call[0] === 'affected'), [['affected', { kind: 'paths', id, path: 'src/App.java' }]]);
+  // The key of the button in both keymaps, with the focus in the commits.
+  await page.click('.rb-gitw-main .rb-gitw-commit[aria-selected=true]'); await page.keyboard.press('Alt+Shift+A'); await page.waitForTimeout(30);
+  assert.deepEqual(calls.filter(call => call[0] === 'affected').map(call => call[1].id), [id, id]);
   await page.click('.rb-gitw-main [aria-label="Show in Git Log"]');
   await until(() => document.querySelector('.rb-gitw-tabs [role=tab][aria-selected=true]')?.textContent === 'Log');
   await until(id => document.querySelector('.rb-gitw-table .rb-gitw-commit[aria-selected=true] .rb-gitw-title')?.textContent === 'First files', id);

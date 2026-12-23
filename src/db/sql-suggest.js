@@ -4,13 +4,13 @@
 // the columns of the tables that the statement names, tables, aliases, conditions of a join, functions, and only the keywords that can
 // follow. `catalog` is what the data source holds: { database, tables: [{ name, columns: [{ name, type }] }], views }.
 
-const { lexemeAt } = require('./sql-lexis');
-const { splitVisibleStatements } = require('./query-execution-settings');
+const { lexemeAt, TRAITS } = require('./sql-lexis');
+const { statementsFrom, statementEndBefore } = require('./query-execution-settings');
 const { mysqlLike } = require('./sql-tree');
 const { sameName, writeName } = require('./sql-names');
 const { functionsOf } = require('./sql-type-hint');
 
-const LONGEST = 128 * 1024, words = text => text.split(', ');
+const words = text => text.split(', ');
 /** The keywords of each place, first those that DataGrip has first. `sqlite` and `mysql` are what the others do not have. */
 const PLACES = {
   statement: { all: words('SELECT, VALUES, UPDATE, CREATE, INSERT, INSERT INTO, ALTER TABLE, BEGIN, COMMIT, CREATE INDEX, CREATE TABLE, CREATE UNIQUE INDEX, CREATE VIEW, DELETE, DROP INDEX, DROP TABLE, DROP VIEW, ROLLBACK, WITH'),
@@ -57,9 +57,12 @@ function sqlWords(sql, dialect) {
 }
 
 function statementAround(text, offset, dialect) {
-  try { return splitVisibleStatements(text, { dialect }).find(item => offset >= item.start && offset <= item.end) ?? { start: offset, end: offset }; }
+  // Only as much of a long console is read as lies before the statement at the caret. MySQL reads a backslash in a text as the
+  // rough reading below does.
+  const options = { dialect, noBackslashEscapes: false };
+  try { const near = statementsFrom(text, offset, options).next().value; return near && offset >= near.start ? near : { start: offset, end: offset, from: statementEndBefore(text, offset, options) }; }
   catch {
-    let start = 0; for (let at = 0; at < text.length;) { const skip = lexemeAt(text, at, dialect); if (!skip && text[at] === ';') { if (at >= offset) return { start, end: at }; start = at + 1; } at = skip ? skip.end : at + 1; }
+    let start = Object.hasOwn(TRAITS, dialect) ? statementEndBefore(text, offset, options) : 0; for (let at = start; at < text.length;) { const skip = lexemeAt(text, at, dialect); if (!skip && text[at] === ';') { if (at >= offset) return { start, end: at }; start = at + 1; } at = skip ? skip.end : at + 1; }
     return { start, end: text.length };
   }
 }
@@ -134,10 +137,10 @@ function freeAlias(table, taken) { const base = initials(table); if (!taken.has(
  * brings other suggestions.
  */
 function suggestSql(text, offset, { dialect = 'sqlite', catalog, source = '' } = {}) {
-  const none = { start: offset, end: offset, isWhole: true, items: [] }; if (typeof text !== 'string' || text.length > LONGEST) return none;
+  const none = { start: offset, end: offset, isWhole: true, items: [] }; if (typeof text !== 'string') return none;
   const family = mysqlLike(dialect) ? 'mysql' : dialect === 'sqlite' ? 'sqlite' : 'other', statement = statementAround(text, offset, dialect), sql = text.slice(statement.start, statement.end), caret = offset - statement.start;
   // Nothing is offered inside a text or a comment.
-  for (let at = 0; at < offset;) { const skip = lexemeAt(text, at, dialect), isOpen = skip && (skip.closed === false || skip.kind === 'comment' && text[at + 1] !== '*'); if (skip && (skip.end > offset || isOpen && skip.end === offset)) return none; at = skip ? skip.end : at + 1; }
+  for (let at = statement.from ?? statement.start; at < offset;) { const skip = lexemeAt(text, at, dialect), isOpen = skip && (skip.closed === false || skip.kind === 'comment' && text[at + 1] !== '*'); if (skip && (skip.end > offset || isOpen && skip.end === offset)) return none; at = skip ? skip.end : at + 1; }
   const typed = /[\p{L}\p{N}_$]*$/u.exec(sql.slice(0, caret))[0]; if (/^\d/u.test(typed)) return none; const start = caret - typed.length, tail = /^[\p{L}\p{N}_$]*/u.exec(sql.slice(caret))[0], end = caret + tail.length, next = text.slice(statement.start + end), list = sqlWords(sql, dialect);
   const objects = [...catalog?.tables ?? [], ...catalog?.views ?? []], schema = catalog?.database ?? (family === 'sqlite' ? 'main' : ''), write = name => writeName(name, dialect), shownSchema = schema ? ` (${schema})` : '', commons = [];
   const known = (table, owner) => (owner === undefined ? commons.find(item => sameName(item.name, table)) : undefined)?.columns ?? (owner === undefined || sameName(owner, schema) ? objects.find(item => sameName(item.name, table))?.columns : undefined) ?? [];

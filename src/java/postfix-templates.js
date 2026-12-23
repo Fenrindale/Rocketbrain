@@ -27,13 +27,16 @@ const EXAMPLES = {
 const matchingOpen = (tokens, at) => { for (let depth = 0; at >= 0; at--) { const { text } = tokens[at]; if (text === ')' || text === ']' || text === '}') depth++; else if ((text === '(' || text === '[' || text === '{') && !--depth) return at; } return -1; };
 const isName = token => token?.kind === 'id' && !STRUCTURAL.has(token.text);
 
-/** The first token of the smallest expression that ends with the token at a place: a name, a call, a chain of them, or new with its class. */
+/**
+ * The first token of the smallest expression that ends with the token at a place: a name, a call, a chain of them, new with its class, or
+ * the class of a type, which ends in a keyword: String.class.
+ */
 function atomStart(tokens, at, depth = 0) {
   const token = tokens[at]; if (!token || depth > 40) return -1;
   let start = at;
   if (token.text === ')' || token.text === ']') {
     const open = matchingOpen(tokens, at); if (open < 0) return -1; const before = tokens[open - 1]; start = isName(before) || before && [')', ']'].includes(before.text) && token.text === ']' ? atomStart(tokens, open - 1, depth + 1) : before?.text === '>' && token.text === ')' ? genericStart(tokens, open - 1) : token.text === ')' ? open : -1;
-  } else if (!isName(token) && !['string', 'char', 'number', 'text-block'].includes(token.kind) && !(token.value !== undefined && token.kind !== 'symbol' && token.kind !== 'id')) return -1;
+  } else if (!isName(token) && !(token.text === 'class' && tokens[at - 1]?.text === '.' && !depth) && !['string', 'char', 'number', 'text-block'].includes(token.kind) && !(token.value !== undefined && token.kind !== 'symbol' && token.kind !== 'id')) return -1;
   if (start > 1 && tokens[start - 1].text === '.') start = atomStart(tokens, start - 2, depth + 1);
   return start > 0 && tokens[start - 1].text === 'new' ? start - 1 : start;
 }
@@ -48,7 +51,8 @@ function receiverAt(text, offset, most = 1) {
   const prefix = /[A-Za-z]*$/u.exec(text.slice(0, offset))[0], behind = offset - prefix.length; let dot = behind - 1; while (behind - dot < most && text[dot - 1] === '.') dot--;
   if (text[dot] !== '.' || /[\p{L}\p{N}_$]/u.test(text[offset] ?? '') || /[\s.]/u.test(text[dot - 1] ?? ' ')) return undefined;
   const { tokens, issues } = lexJava(text.slice(0, dot)); if (issues.length || !tokens.length || tokens.at(-1).end !== dot) return undefined;
-  const last = tokens.length - 1, first = atomStart(tokens, last); if (first < 0) return undefined;
+  // An increment behind its variable ends a value as well: size++. The lexer reads its two signs one by one.
+  const last = tokens.length - 1, isStep = last > 1 && ['+', '-'].includes(tokens[last].text) && tokens[last - 1].text === tokens[last].text && tokens[last - 1].end === tokens[last].start, first = atomStart(tokens, isStep ? last - 2 : last); if (first < 0) return undefined;
   let from = first; for (; from > 0; from--) {
     const { text: sign } = tokens[from - 1]; if (sign === ')' || sign === ']') { const open = matchingOpen(tokens, from - 1); if (open < 0 || ['if', 'while', 'for', 'switch', 'synchronized', 'catch'].includes(tokens[open - 1]?.text)) break; from = open + 1; continue; }
     // The signs of the lexer stand alone: >= is two of them, and so is an arrow.
@@ -70,6 +74,8 @@ const literalType = value => /^"/u.test(value) && /"$/u.test(value) ? 'String' :
 const escaped = value => value.replace(/[\\$}]/gu, sign => `\\${sign}`);
 /** A sign that calculates with the value before it. A comment may stand between them, and the slash of a comment is no such sign. */
 const CALCULATED = /^(?:[ \t]|\/\*(?:[^*]|\*(?!\/))*\*\/)*(?:[-+*%<>=&|^?]|\/(?![\/*])|instanceof\b)/u;
+/** What may follow a statement on its line: its semicolon, then comments, of which one in stars is closed there. */
+const ENDS_LINE = /^[ \t]*;?(?:[ \t]|\/\*(?:[^*]|\*(?!\/))*\*\/)*(?:\/\/.*)?\r?$/u;
 /** Whether a key begins with the letters that are typed. Capitals count no more than they do when the list filters its rows. */
 const fits = (key, typed) => key.toLowerCase().startsWith(typed.toLowerCase());
 const FLIPPED = { '==': '!=', '!=': '==', '<': '>=', '>=': '<', '>': '<=', '<=': '>' };
@@ -83,12 +89,14 @@ function opposite(value) {
 /**
  * The templates at a place. `types` are the expressions that end there, the smallest first: [{ start, end, type }]; without them only
  * what fits any type is offered. isCommand: they stand among the commands, where a primitive value has some without a letter as well,
- * and one that is calculated with has no switch.
+ * and one that is calculated with has no switch. from: where the value begins when it is more than the receiver says, as the test with
+ * instanceof is that ends in the variable it declares.
  * Each is { key, example, body, start, end, imports }.
  */
-function postfixTemplates(text, offset, { types, off = [], isCommand = false } = {}) {
+function postfixTemplates(text, offset, { types, off = [], isCommand = false, from } = {}) {
   const place = receiverAt(text, offset, isCommand ? 2 : 1); if (!place) return [];
-  const { prefix, dot, inner, outer, isStatement } = place, lineEnd = text.indexOf('\n', offset), tail = text.slice(offset, lineEnd < 0 ? text.length : lineEnd), semicolon = /^[ \t]*;/u.exec(tail)?.[0].length ?? 0, isLast = isStatement && /^[ \t]*;?[ \t]*(?:\/\/.*)?\r?$/u.test(tail);
+  // The statement ends its line though a comment follows it, one to the end of the line or one in stars that is closed there.
+  const { prefix, dot, isStatement } = place, inner = from ?? place.inner, outer = from ?? place.outer, lineEnd = text.indexOf('\n', offset), tail = text.slice(offset, lineEnd < 0 ? text.length : lineEnd), semicolon = /^[ \t]*;/u.exec(tail)?.[0].length ?? 0, isLast = isStatement && ENDS_LINE.test(tail);
   const typeAt = start => types?.find(item => item.start === start && item.end === dot)?.type, innerType = typeAt(inner) ?? literalType(text.slice(inner, dot)); if (types && innerType === undefined) return [];
   const type = innerType ?? '', plain = type.replace(/<.*>/u, '').replace(/^.*\./u, ''), isUnknown = !type, isPrimitive = PRIMITIVES.has(type), isArray = /\[\]$/u.test(type), found = [], disabled = new Set(off); if (type === 'void' || isPrimitive && !prefix && !isCommand) return [];
   const small = text.slice(inner, dot), whole = typeAt(outer) && typeAt(outer) !== 'void' ? outer : inner, large = text.slice(whole, dot), value = escaped(small), all = escaped(large), largeType = typeAt(whole) ?? type; if (/[\r\n]/u.test(large)) return [];
@@ -102,10 +110,11 @@ function postfixTemplates(text, offset, { types, off = [], isCommand = false } =
     if (plain === 'String' || isUnknown) add('format', `String.format(${value}, $1)$0`, inner);
     add('reqnonnull', `Objects.requireNonNull(${value})$0`, inner, { imports: ['java.util.Objects'] });
     for (const key of ['nn', 'notnull']) statement(key, block(`if (${all} != null)`)); statement('null', block(`if (${all} == null)`)); statement('synchronized', block(`synchronized (${all})`));
-    if (!/^"/u.test(small)) for (const key of ['inst', 'instanceof']) statement(key, `${all} instanceof $1 ? (($1) ${all})$0 : null;`); statement('castvar', `$1 $2 = ($1) ${all};$0`);
+    if (!/^"/u.test(small)) for (const key of ['inst', 'instanceof']) statement(key, `${all} instanceof $1 ? (($1) ${all})$0 : null;`);
     if (/(?:Exception|Error|Throwable)$/u.test(plain)) statement('throw', `throw ${all};$0`);
   }
-  add('cast', `(($1) ${value})$0`, inner); add('par', `(${value})$0`, inner); statement('lambda', `() -> ${all}$0`);
+  // A number can be kept under another type as well as an object can. A test is cast as a whole, in brackets of its own.
+  statement('castvar', `$1 $2 = ($1) ${all};$0`); add('cast', `(($1) ${from === undefined ? value : `(${value})`})$0`, inner); add('par', `(${value})$0`, inner); statement('lambda', `() -> ${all}$0`);
   if (test !== undefined) { const no = escaped(opposite(test)), yes = escaped(test); statement('if', block(`if (${yes})`), testStart); statement('else', block(`if (${no})`), testStart); statement('while', block(`while (${yes})`), testStart); statement('assert', `assert ${yes};$0`, testStart); add('not', `${no}$0`, testStart); }
   if (isRow) { const element = componentOf(type) ?? 'Object', name = free(namesFor(element, small, 'part')[0] ?? 'item'); for (const key of ['for', 'iter']) statement(key, block(`for (${escaped(element)} \${1:${name}} : ${all})`)); }
   if (isArray || isListed || WHOLE.has(type)) { const count = WHOLE.has(type) ? all : `${all}${isArray ? '.length' : '.size()'}`, letter = free('i'); statement('fori', block(`for (int \${1:${letter}} = 0; \${1:${letter}} < ${count}; \${1:${letter}}++)`)); statement('forr', block(WHOLE.has(type) ? `for (int \${1:${letter}} = ${count}; \${1:${letter}} > 0; \${1:${letter}}--)` : `for (int \${1:${letter}} = ${count} - 1; \${1:${letter}} >= 0; \${1:${letter}}--)`)); }
@@ -122,27 +131,52 @@ function postfixTemplates(text, offset, { types, off = [], isCommand = false } =
 
 /** commands: what registerJavaCommandCompletion answers; the templates stand behind its commands then, and behind two dots too. */
 function registerJavaPostfixTemplates(vscode, { commands } = {}) {
+  /**
+   * The types of the expressions that end at a receiver, as the engine tells them: { types }, with no list where it has no answer. Nothing
+   * when the text went another way in the meantime. source, at: the text and the caret the receiver was found in.
+   */
+  async function typesFor(document, token, text, offset, place, source = text, at = offset) {
+    const { version } = document, asked = typedSource(source, place, at), found = await Promise.resolve(vscode.commands.executeCommand(TYPES, document.uri, asked.text, asked.at)).catch(() => undefined);
+    // Letters typed in the meantime go on with the key: the editor waits for this answer and filters it with them.
+    const typed = document.version === version ? '' : typedSince(text, offset, document.getText()); if (token?.isCancellationRequested || document.isClosed || typed === undefined || /[^A-Za-z]/u.test(typed)) return undefined;
+    return { types: Array.isArray(found) ? found.filter(item => item.end === asked.at && item.start >= place.outer + asked.shift).map(item => ({ ...item, start: item.start - asked.shift, end: place.dot })) : undefined };
+  }
   /** The templates at a caret, with the imports they need as edits. */
   async function templatesAt(document, position, token, isCommand = false) {
     const settings = vscode.workspace.getConfiguration('rocketbrain.java', document.uri); if (!settings.get('postfixCompletion', true)) return [];
-    const text = document.getText(), offset = document.offsetAt(position), { version } = document; if (text.length > LONGEST) return [];
-    const place = receiverAt(text, offset, isCommand ? 2 : 1); if (!place) return isCommand ? aroundStatement(document, text, offset, settings) : []; const asked = typedSource(text, place, offset);
-    const found = await Promise.resolve(vscode.commands.executeCommand(TYPES, document.uri, asked.text, asked.at)).catch(() => undefined);
-    // Letters typed in the meantime go on with the key: the editor waits for this answer and filters it with them.
-    const typed = document.version === version ? '' : typedSince(text, offset, document.getText()); if (token?.isCancellationRequested || document.isClosed || typed === undefined || /[^A-Za-z]/u.test(typed)) return [];
-    const types = Array.isArray(found) ? found.filter(item => item.end === asked.at && item.start >= place.outer + asked.shift).map(item => ({ ...item, start: item.start - asked.shift, end: place.dot })) : undefined;
+    const text = document.getText(), offset = document.offsetAt(position); if (text.length > LONGEST) return [];
+    const place = receiverAt(text, offset, isCommand ? 2 : 1); if (!place) return isCommand ? aroundStatement(document, text, offset, settings, token) : [];
+    // Among the commands the variable that ends a test with instanceof stands for the test, as it does for them.
+    const session = isCommand ? commands.sessionAt(document, offset, text) : undefined, from = session?.place?.as === 'test' ? session.place.value.start : undefined; if (from !== undefined) place.inner = place.outer = from;
+    // A name that is being declared is no value, and the object a method is called on is named in its head like one: no template has a
+    // place to write to there, whatever type the engine knows for the word.
+    if (session?.place?.kind === 'receiver' || session?.place?.kind === 'declared' && from === undefined) return [];
+    const answer = await typesFor(document, token, text, offset, place); if (!answer) return []; const { types } = answer;
     let file; const edited = made => made.imports.length ? importEdits(file ??= source(text), made.imports.map(name => ({ name, isStatic: false }))).map(edit => new vscode.TextEdit(new vscode.Range(document.positionAt(edit.start), document.positionAt(edit.end)), edit.text)) : [];
-    const off = settings.get('postfixDisabled', []) || [], list = postfixTemplates(text, offset, { types, off, isCommand }).filter(made => document.positionAt(made.start).line === position.line).map(made => ({ made, place, imports: edited(made) }));
+    const off = settings.get('postfixDisabled', []) || [], list = postfixTemplates(text, offset, { types, off, isCommand, from }).filter(made => document.positionAt(made.start).line === position.line).map(made => ({ made, place, imports: edited(made) }));
     // A field comes from Introduce Field, and the variable of a part of a statement from Introduce Variable. A primitive value alone shows nothing before a letter.
     const type = types?.find(item => item.end === place.dot && item.start === place.inner)?.type, isShown = type !== 'void' && (isCommand || place.prefix || !PRIMITIVES.has(type));
-    const introduced = commands && isShown ? [['field', 'field'], ...isCommand && !list.some(({ made }) => made.key === 'var') ? [['var', 'variable']] : []].filter(([key]) => !off.includes(key) && fits(key, place.prefix)) : [], session = introduced.length ? commands.sessionAt(document, offset, text) : undefined;
-    if (session?.place && VALUES.has(session.place.kind) && session.place.isCode && !session.place.isChanged) for (const [key, row] of introduced) list.push({ made: { key, example: EXAMPLES[key], body: '', start: place.dot, end: offset, run: commands.requestOf(session, row) }, place, imports: [] });
+    const introduced = commands && isShown ? [['field', 'field'], ...isCommand && !list.some(({ made }) => made.key === 'var') ? [['var', 'variable']] : []].filter(([key]) => !off.includes(key) && fits(key, place.prefix)) : [], asked = introduced.length ? session ?? commands.sessionAt(document, offset, text) : undefined;
+    // The test with instanceof is kept like any other value, though the variable it declares is known only where the test stands.
+    if (asked?.place && (VALUES.has(asked.place.kind) || from !== undefined) && asked.place.isCode && !asked.place.isChanged) for (const [key, row] of introduced) list.push({ made: { key, example: EXAMPLES[key], body: '', start: place.dot, end: offset, run: commands.requestOf(asked, row) }, place, imports: [] });
     return list.sort((a, b) => a.made.key < b.made.key ? -1 : a.made.key > b.made.key ? 1 : 0);
   }
-  /** The template for a whole statement, behind its semicolon. */
-  function aroundStatement(document, text, offset, settings) {
-    const { kind, start, end } = commands.sessionAt(document, offset)?.place ?? {}, code = kind === 'statement' ? text.slice(start, end) : '', prefix = /[A-Za-z]*$/u.exec(text.slice(0, offset))[0]; if (!code || /[\r\n]/u.test(code) || text[offset - prefix.length - 1] !== '.' || !fits('try', prefix) || (settings.get('postfixDisabled', []) || []).includes('try')) return [];
-    return [{ made: { key: 'try', example: EXAMPLES.try, body: `try {\n\t${escaped(code)}$0\n} catch (Exception e) {\n\tthrow new RuntimeException(e);\n}`, start, end: offset }, place: { behind: offset - prefix.length }, imports: [] }];
+  /**
+   * The templates for a whole statement, behind its semicolon: try around one behind which the code goes on, a call, an assignment or a
+   * declaration, and none around one that leaves. A call that gives an object has the two with instanceof as well, which do the same as
+   * in front of the semicolon and are found as if the dots stood there.
+   */
+  async function aroundStatement(document, text, offset, settings, token) {
+    const { kind, start, end, type } = commands.sessionAt(document, offset)?.place ?? {}, isRule = kind === 'rule', code = (kind === 'statement' || isRule) && ['expression', 'declaration'].includes(type) ? text.slice(start, end) : '';
+    const prefix = /[A-Za-z]*$/u.exec(text.slice(0, offset))[0], behind = offset - prefix.length, off = settings.get('postfixDisabled', []) || [], list = []; if (!code || /[\r\n]/u.test(code) || text[behind - 1] !== '.') return list;
+    if (type === 'expression' && !isRule && ['inst', 'instanceof'].some(key => fits(key, prefix) && !off.includes(key))) {
+      const moved = `${text.slice(0, end - 1)}${text.slice(end, offset)};${text.slice(offset)}`, place = receiverAt(moved, offset - 1, 2), answer = place?.isStatement && place.outer === start ? await typesFor(document, token, text, offset, place, moved, offset - 1) : {}; if (!answer) return list;
+      if (answer.types) for (const made of postfixTemplates(moved, offset - 1, { types: answer.types, off, isCommand: true })) if (made.key === 'inst' || made.key === 'instanceof') list.push({ made, place: { behind }, imports: [] });
+    }
+    // Behind the arrow of a case only one statement may stand: there the try gets braces around it.
+    const made = `try {\n\t${escaped(code)}$0\n} catch (Exception e) {\n\tthrow new RuntimeException(e);\n}`;
+    if (fits('try', prefix) && !off.includes('try')) list.push({ made: { key: 'try', example: EXAMPLES.try, body: isRule ? `{\n${made.replace(/^/gmu, '\t')}\n}` : made, start, end: offset }, place: { behind }, imports: [] });
+    return list;
   }
   async function provide(document, position, token) {
     const isCommand = Boolean(commands?.isOn()) && vscode.workspace.getConfiguration('rocketbrain.java', document.uri).get('postfixAsCommands', true);

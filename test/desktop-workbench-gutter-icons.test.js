@@ -5,8 +5,15 @@
 // orig-dg/settings-gutter-icons-off-0256.png with Show gutter icons cleared).
 
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
 const test = require('node:test');
 const { createWorkbench } = require('./support/desktop-workbench-harness.js');
+
+// The rows of the marks beside Java code with the settings that their module registers when the Java part starts it.
+const marksModule = fs.readFileSync(path.join(__dirname, '../desktop/workbench/rocketbrainGutterMarks.ts'), 'utf8');
+const markPairs = [...marksModule.slice(marksModule.indexOf('export const gutterMarkSettings'), marksModule.indexOf('];', marksModule.indexOf('export const gutterMarkSettings')))
+  .matchAll(/\['([^']+)', '(rocketbrain\.editor\.[A-Za-z]+)'\]/gu)].map(([, label, key]) => [label, key]);
 
 const open = async mode => {
   const writes = [], values = new Map();
@@ -49,8 +56,10 @@ test('Gutter Icons lists each original\'s groups and rows with the recorded mark
   // Rows the original draws without an icon keep the space for one.
   assert.deepEqual(rows.filter(row => !row.icon).map(row => row.name),
     ['Code preview', 'HTTP Client line markers', 'HTTP response diff', 'Icon preview']);
-  // Only Run line marker has Rocketbrain behavior; the first row starts selected.
-  assert.deepEqual(rows.filter(row => !row.disabled).map(row => row.name), ['Run line marker']);
+  // Run line marker and the five marks of inheritance and recursion have Rocketbrain behavior; the first row starts selected.
+  assert.equal(markPairs.length, 5);
+  assert.deepEqual(rows.filter(row => !row.disabled).map(row => row.name).sort(), ['Run line marker', ...markPairs.map(([label]) => label)].sort());
+  assert.ok(rows.filter(row => row.name === 'Recursive call').length > 1, 'the rows of the other languages keep their recorded marks');
   assert.deepEqual(rows.filter(row => row.selected).map(row => row.name), ['Code Notes in Diffs']);
 
   const database = await open('datagrip');
@@ -59,6 +68,19 @@ test('Gutter Icons lists each original\'s groups and rows with the recorded mark
     'Documentation comments in-place rendering', 'LSP Overridden and Implemented Declarations', 'Run line marker', 'Recursive call',
     'Version control ignored directories', 'Alerts', 'Configure HTML image', 'Configure Markdown image', 'Install Mermaid plugin',
     'Install PlantUML', 'AI agent specifications analysis']);
+});
+
+test('the marks of inheritance and recursion are rows of Java that write the settings of their module', async () => {
+  const java = await open('intellij');
+  // A setting that nobody has written counts as on. Space on a row clears its box, and Apply writes the setting.
+  assert.deepEqual(java.rows().filter(row => !row.disabled && !row.checked), []);
+  for (let step = java.rows().findIndex(row => row.name === 'Overridden method' && !row.disabled); step > 0; step--) java.key('ArrowDown');
+  assert.deepEqual(java.rows().filter(row => row.selected).map(row => row.name), ['Overridden method']);
+  java.key(' '); await java.press('Apply');
+  assert.deepEqual(java.writes, [['rocketbrain.editor.gutterOverriddenMethod', false, 2]]);
+  // DataGrip lists Recursive call as well, as a recorded row: the marks belong to Java code.
+  const database = await open('datagrip');
+  assert.deepEqual(database.rows().filter(row => !row.disabled).map(row => row.name), ['Run line marker']);
 });
 
 test('Clearing Show gutter icons disables the list, and Space toggles the selected row until Apply writes both settings', async () => {

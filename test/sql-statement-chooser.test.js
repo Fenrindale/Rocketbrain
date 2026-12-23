@@ -17,7 +17,7 @@ test('the Statements popup opens under the caret, marks the selected query and r
     const page = await browser.newPage({ viewport: { width: 1000, height: 700 } });
     await page.setContent('<!doctype html><body><div id="root"></div></body>');
     const css = fs.readFileSync(path.join(__dirname, '../desktop/workbench/rocketbrainWorkbench.css'), 'utf8')
-      .split('\n').filter(line => line.includes('.rb-sql-statement-') || /\.rb-(?:unwrap|recent)-/.test(line)).join('\n');
+      .split('\n').filter(line => line.includes('.rb-sql-statement-') || /\.rb-(?:unwrap|recent)-/.test(line) || line.includes('.rb-workbench .rb-numbered')).join('\n');
     assert.ok(css.includes('.rb-sql-statement-chooser {'), 'the workbench styles the popup');
     await page.addStyleTag({ content: css });
     await page.addScriptTag({ content: script });
@@ -144,6 +144,49 @@ test('the Statements popup opens under the caret, marks the selected query and r
     assert.equal(await page.evaluate(() => [...document.querySelectorAll('.rb-recent-usages .rb-sql-statement-row')].every(row => row.offsetHeight === 24 && row.scrollWidth <= row.clientWidth)), true, 'the rows are shown whole');
     await page.keyboard.press('ArrowUp'); await page.keyboard.press('Enter');
     assert.equal((await state()).result, 1);
+
+    // Surround With: rows with a sign whose key takes them at once, the live templates under a head of their own.
+    const surround = () => page.evaluate(() => {
+      // The numbered lists are styled inside the workbench, which is what the popup is put into.
+      document.getElementById('root').className = 'monaco-workbench rb-workbench';
+      window.result = 'pending'; window.calls.length = 0;
+      window.controller.chooseUnwrap({ name: 'Surround With', choices: [{ label: 'if', sign: '1.', key: '1' }, { label: 'Runnable', sign: '0.', key: '0' }, { label: 'region...endregion Comments', sign: 'C.', key: 'C' },
+        { label: 'Into a call', sign: 'C .', head: 'Live Templates', line: true }, { label: 'Under a lock', sign: 'RL.', key: 'R' }, { label: 'Configure Live Templates…', line: true }] }).then(index => (window.result = index ?? 'none'));
+    });
+    const listed = () => page.evaluate(() => {
+      const popup = document.querySelector('.rb-numbered'), box = popup?.getBoundingClientRect(), head = popup?.querySelector('.rb-numbered-head');
+      return { open: !!popup, old: !!document.querySelector('.rb-sql-statement-chooser'), title: head?.textContent, middle: head && getComputedStyle(head).textAlign, at: box && [Math.round(box.left), Math.round(box.top)], focus: document.activeElement?.className, result: window.result,
+        // Each part of the list in its order: a line, a head, or a row with what is underlined in front of a bar.
+        parts: [...popup?.querySelector('.rb-numbered-list').children ?? []].map(part => part.className === 'rb-numbered-line' ? '---' : part.className === 'rb-numbered-title' ? `<${part.textContent}>`
+          : `${[...part.querySelectorAll('span')].filter(span => getComputedStyle(span).textDecorationLine === 'underline').map(span => span.textContent).join('')}|${part.textContent}${part.getAttribute('aria-selected') === 'true' ? ' *' : ''}`),
+        heights: [...popup?.querySelectorAll('.rb-numbered-row') ?? []].map(row => row.offsetHeight), tips: [...popup?.querySelectorAll('[title]') ?? []].length };
+    });
+    await surround();
+    let list = await listed();
+    assert.deepEqual([list.open, list.old, list.title, list.middle, list.at, list.focus, list.tips], [true, false, 'Surround With', 'center', [300, 140], 'rb-numbered-list', 0]);
+    assert.deepEqual(list.parts, ['1|1. if *', '0|0. Runnable', 'C|C. region...endregion Comments', '---', '<Live Templates>', '|C . Into a call', 'R|RL. Under a lock', '---', '|Configure Live Templates…'], 'the key of a row is underlined, and a sign without a key is not');
+    assert.deepEqual(list.heights, [24, 24, 24, 24, 24, 24]);
+    // A letter that is no key leaves the list open. The letter two rows share belongs to the one that has it as its key.
+    await page.keyboard.press('x');
+    assert.equal((await listed()).result, 'pending');
+    await page.keyboard.press('c');
+    assert.deepEqual([(list = await listed()).open, list.result], [false, 2]);
+    await surround(); await page.keyboard.press('R');
+    assert.equal((await listed()).result, 4);
+    await surround(); await page.keyboard.press('0');
+    assert.equal((await listed()).result, 1);
+    // The arrows, Enter, Escape and the mouse work as in the other lists.
+    await surround(); await page.keyboard.press('ArrowDown'); await page.keyboard.press('ArrowDown'); await page.keyboard.press('ArrowDown');
+    assert.equal((await listed()).parts[5], '|C . Into a call *');
+    await page.keyboard.press('Enter');
+    assert.equal((await listed()).result, 3);
+    await surround(); await page.keyboard.press('End');
+    assert.equal((await listed()).parts.at(-1), '|Configure Live Templates… *');
+    await page.keyboard.press('Escape');
+    assert.deepEqual([(list = await listed()).open, list.result], [false, 'none']);
+    await surround(); await page.click('.rb-numbered-row >> nth=4');
+    assert.equal((await listed()).result, 4);
+    assert.deepEqual(await page.evaluate(() => window.calls.at(-1)), ['focusEditor'], 'the editor has the keys again');
   } finally {
     await browser.close();
   }

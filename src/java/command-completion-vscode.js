@@ -6,6 +6,7 @@
 
 const C = require('./command-completion');
 const { javaFile, partsAround } = require('./java-syntax');
+const { typedPairs } = require('../typed-pairs');
 
 const COMMAND = 'rocketbrain.java.completionCommand', OFFERS = 'rocketbrain.java.placeOffers', ACT = 'rocketbrain.java.inspections.live', HINT = 'rocketbrain.desktop.refactoring.hint';
 /**
@@ -26,25 +27,17 @@ const pause = time => new Promise(resolve => { setTimeout(resolve, time); });
 function typedSince(before, offset, now) { const more = now.length - before.length; return more >= 0 && now.startsWith(before.slice(0, offset)) && now.endsWith(before.slice(offset)) ? now.slice(offset, offset + more) : undefined; }
 const isOn = vscode => vscode.workspace.getConfiguration('rocketbrain.java').get('commandCompletion', true) !== false;
 /**
+ * The signs that the app closes behind the one that is typed in a Java editor. A brace is none of them: Smart Keys pairs one only
+ * behind =, ] and ->, never behind dots, so a brace behind the dots was written by the user and stays.
+ */
+const CLOSED = new Set(typedPairs().java.map(pair => pair.open));
+/**
  * The dots before a place in a text of a document. A bracket or a quote behind them can only be one that the editor closed where it closes
  * them: Smart Keys turns each of the two off, and the settings file can do so for Java alone.
  */
 function dotsIn(vscode, document, text, offset) {
-  const editor = vscode.workspace.getConfiguration('editor', document), closes = key => editor.get(key) !== 'never';
-  return C.dotsAt(text, offset, { braces: closes('autoClosingBrackets'), quotes: closes('autoClosingQuotes') });
-}
-/**
- * The text in which the place before the dots is looked for: with blanks for the comments that stand alone behind the code on its line.
- * Code that still lacks its semicolon ends there as it does at the end of a line, and every offset stays what it is.
- */
-function codeAlone(text, at) {
-  let end = at, isComment = false; if (!/\S/u.test(text[at - 1] ?? '')) return text;
-  for (;;) {
-    while (text[end] === ' ' || text[end] === '\t') end++;
-    if (text.startsWith('//', end)) { const stop = text.indexOf('\n', end); end = stop < 0 ? text.length : stop; isComment = true; break; }
-    if (!text.startsWith('/*', end)) break; const stop = text.indexOf('*/', end + 2); end = stop < 0 ? text.length : stop + 2; isComment = true;
-  }
-  return isComment && /^(?:\r?\n|$)/u.test(text.slice(end, end + 2)) ? text.slice(0, at) + text.slice(at, end).split('\n').map(line => ' '.repeat(line.length)).join('\n') + text.slice(end) : text;
+  const editor = vscode.workspace.getConfiguration('editor', document), closes = (sign, key) => CLOSED.has(sign) && editor.get(key) !== 'never';
+  return C.dotsAt(text, offset, { braces: closes('{', 'autoClosingBrackets'), quotes: closes("'", 'autoClosingQuotes') });
 }
 /** The parts that are values. One that begins a line goes on with the code of the line above it, as deep as that line was wrapped. */
 const VALUE_PARTS = new Set(['array', 'assignment', 'call', 'cast', 'chain', 'creation', 'instanceof', 'lambda', 'new-array', 'ternary', 'unary', 'value']);
@@ -75,7 +68,8 @@ function registerJavaCommandCompletion(vscode, { java, isActive = () => true }) 
   /** What is known of a place in a text without the dots: it stays the same while letters are typed behind them. */
   function sessionFor(document, { text, at, dots, filter }) {
     const uri = document.uri.toString(), known = sessions.find(item => item.uri === uri && item.at === at && item.text === text); if (known && (filter || Date.now() - known.begun < FRESH)) return known;
-    const place = C.placeAt(codeAlone(text, at), at), session = { id: String(++count), begun: Date.now(), uri, text, at, place, generated: ['className', 'classBlank'].includes(place?.kind) ? C.generatedAt(text, at) : {}, offers: [], about: new Map(), isReady: false }, asked = place && isOn(vscode) && C.offersAt(text, at, place);
+    const place = C.placeAt(text, at), generated = ['className', 'classBlank'].includes(place?.kind) || place?.field ? C.generatedAt(text, at, place) : {};
+    const session = { id: String(++count), begun: Date.now(), uri, text, at, place, generated, offers: [], about: new Map(), isReady: false }, asked = place && isOn(vscode) && C.offersAt(text, at, place);
     session.ready = (async () => {
       if (!asked) return; if (dots === 1 && !C.BARE.has(place.kind)) await pause(AFTER_TYPES); const found = await execute(OFFERS, document.uri, text, asked), titles = new Set();
       session.offers = (found?.offers ?? []).filter(({ title }) => !titles.has(title) && titles.add(title)); session.isVoid = found?.isVoid === true;
@@ -116,10 +110,11 @@ function registerJavaCommandCompletion(vscode, { java, isActive = () => true }) 
     // A closing quote or bracket goes with the letters: one that is typed over after this belongs to them, and only the editor knows it then.
     const point = value => document.positionAt(value), start = offset - filter.length, items = [], range = new vscode.Range(point(start), point(offset + close)), taken = [new vscode.TextEdit(new vscode.Range(point(at), point(start)), '')];
     const add = (label, more, isFix = false) => { const item = new vscode.CompletionItem(label, vscode.CompletionItemKind.Event); items.push(Object.assign(item, { range, insertText: '', sortText: `~~command:${String(items.length).padStart(4, '0')}${isFix ? '!' : ''}` }, more)); };
-    // A second dot behind the type of the last parameter is on its way to a third one.
+    // A second dot behind the type of a parameter is on its way to a third one.
     if (dots === 2 && !filter && place.canVary) add({ label: '.', description: '(varargs)' }, { insertText: '.', filterText: '.' });
-    for (const row of rowsOf(session, dots)) {
-      const match = C.matchOf(row, hasMembers ? '' : filter); if (!match) continue;
+    // A command that is asked for by the whole of its other name stands before the repairs and intentions.
+    const rows = rowsOf(session, dots).map(row => ({ row, match: C.matchOf(row, hasMembers ? '' : filter) })).filter(({ match }) => match);
+    for (const { row, match } of [...rows.filter(({ match }) => match.isWhole), ...rows.filter(({ match }) => !match.isWhole)]) {
       add({ label: row.label, ...match.isTag ? { detail: ` Tag: '${row.tag}'` } : {}, description: row.key ? `(${row.key})` : '' }, {
         additionalTextEdits: taken, documentation: aboutOf(session, row), command: { command: COMMAND, title: row.label, arguments: [session.id, row.id] },
         // Every row fits what is typed equally well, so their order stays.
@@ -136,7 +131,7 @@ function registerJavaCommandCompletion(vscode, { java, isActive = () => true }) 
       const editor = vscode.window.activeTextEditor; if (disposed || editor?.document.uri.toString() !== uri || editor.document.isClosed) return undefined;
       const now = editor.document.getText(); if (now === text) return editor; if (Date.now() > end) return undefined;
       // The list is not asked again before the first letter of a word, so a bracket and a quote that the editor closed until then are still there.
-      const left = ["}'", '}', "'"].find(signs => now.startsWith(signs, at) && now.slice(0, at) + now.slice(at + signs.length) === text);
+      const left = [...CLOSED.has('{') ? ["}'", '}'] : [], "'"].find(signs => now.startsWith(signs, at) && now.slice(0, at) + now.slice(at + signs.length) === text);
       if (left) await editor.edit(builder => { builder.replace(new vscode.Range(editor.document.positionAt(at), editor.document.positionAt(at + left.length)), ''); }, { undoStopBefore: false, undoStopAfter: false });
     }
   }
@@ -164,9 +159,11 @@ function registerJavaCommandCompletion(vscode, { java, isActive = () => true }) 
       const made = C.surroundOf(text, place, row.slice(9), { step: stepAt(text, (place.statement ?? place).start, options) }); if (!await write(made.edits, made.select) || !made.isNamed) return undefined;
       select(made.select[1]); return execute(KEYS.rename);
     }
-    if (row.startsWith('generate:')) return java.generateMember?.(row.slice(9));
+    // The accessors of one field are those of Generate with the caret in that field.
+    if (row.startsWith('generate:') || row.startsWith('generateOne:')) return java.generateMember?.(row.slice(row.indexOf(':') + 1));
     if (!Object.hasOwn(KEYS, row)) return undefined;
-    if (SELECTED.has(row)) select(place.start, place.end);
+    // The variable of a test with instanceof stands for the test. In front of a name that is declared, Safe delete means that name.
+    if (SELECTED.has(row)) { const { start, end } = place.value ?? place; select(start, end); } else if (row === 'safeDelete' && place.of) select(place.of[1]);
     // Behind the brace of a method, on an empty line and at a parameter these are about the declaration around it.
     else if (NAMED.has(row) && place.name && (!place.word || row !== 'rename' && place.kind.startsWith('parameter')) && !(row === 'signature' && place.kind === 'parameter')) select(place.name[1]);
     await execute(KEYS[row]); if (row === 'declaration') await toEnd(editor, point(at)); return undefined;

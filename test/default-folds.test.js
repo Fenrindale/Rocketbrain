@@ -1,0 +1,172 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { defaultFolds, DEFAULT_FOLD_KINDS } = require('../src/java/default-folds');
+
+// A sample of our own; every line is numbered by its place in this list.
+const SAMPLE = [
+  '/*',                                                              // 0
+  ' * Stock of a small warehouse.',                                  // 1
+  ' */',                                                             // 2
+  'package depot;',                                                  // 3
+  '',                                                                // 4
+  'import java.util.ArrayList;',                                     // 5
+  'import java.util.List;',                                          // 6
+  'import java.util.Map;',                                           // 7
+  '',                                                                // 8
+  '/**',                                                             // 9
+  ' * Counts crates.',                                               // 10
+  ' */',                                                             // 11
+  '@SuppressWarnings({"unchecked", "serial"})',                      // 12
+  'public class Depot {',                                            // 13
+  '    private final Map<String, List<Long>> crates = new java.util.TreeMap<String, List<Long>>();',   // 14
+  '    private final List<String> labels = new ArrayList<>();',      // 15
+  '    private int limit;',                                          // 16
+  '',                                                                // 17
+  '    public Depot(int limit) {',                                   // 18
+  '        this.limit = limit;',                                     // 19
+  '    }',                                                           // 20
+  '',                                                                // 21
+  '    public int limit() {',                                        // 22
+  '        return limit; // never negative',                         // 23
+  '    }',                                                           // 24
+  '',                                                                // 25
+  '    void refuse() throws IllegalStateException {',                // 26
+  '        throw new IllegalStateException("full");',                // 27
+  '    }',                                                           // 28
+  '',                                                                // 29
+  '    void nothing() {',                                            // 30
+  '    }',                                                           // 31
+  '',                                                                // 32
+  '    void remark() {',                                             // 33
+  '        // later',                                                // 34
+  '    }',                                                           // 35
+  '',                                                                // 36
+  '    void guard() {',                                              // 37
+  '        if (limit < 0) limit = 0;',                               // 38
+  '    }',                                                           // 39
+  '',                                                                // 40
+  '    void twice() {',                                              // 41
+  '        limit++;',                                                // 42
+  '        limit++;',                                                // 43
+  '    }',                                                           // 44
+  '',                                                                // 45
+  '    int flat() { return 1; }',                                    // 46
+  '',                                                                // 47
+  '    // region Helpers',                                           // 48
+  '    Runnable later() {',                                          // 49
+  '        return new Runnable() {',                                 // 50
+  '            public void run() {',                                 // 51
+  '                labels.clear();',                                 // 52
+  '            }',                                                   // 53
+  '        };',                                                      // 54
+  '    }',                                                           // 55
+  '    // endregion',                                                // 56
+  '',                                                                // 57
+  '    void each() {',                                               // 58
+  '        labels.forEach(label -> {',                               // 59
+  '            crates.remove(label);',                               // 60
+  '        });',                                                     // 61
+  '    }',                                                           // 62
+  '',                                                                // 63
+  '    // first remark',                                             // 64
+  '    // second remark',                                            // 65
+  '    static class Shelf {',                                        // 66
+  '        int rows;',                                               // 67
+  '',                                                                // 68
+  '        int rows() {',                                            // 69
+  '            return rows;',                                        // 70
+  '        }',                                                       // 71
+  '    }',                                                           // 72
+  '',                                                                // 73
+  '    /* a block',                                                  // 74
+  '       of words */',                                              // 75
+  '    enum Size { SMALL, LARGE }',                                  // 76
+  '}',                                                               // 77
+].join('\n');
+
+const rows = (text, options) => defaultFolds(text, options).map(fold => fold.startLine === fold.endLine
+  ? `${fold.kind} ${fold.startLine}:${fold.startCharacter}-${fold.endCharacter} ${fold.placeholder}` : `${fold.kind} ${fold.startLine}-${fold.endLine}`);
+
+test('a Java file folds its imports, one-line methods, @SuppressWarnings and repeated type arguments on opening', () => {
+  assert.deepEqual(rows(SAMPLE), [
+    'imports 5-7',
+    'suppressWarnings 12:0-42 /unchecked, serial/',
+    `genericParameters 14:${SAMPLE.split('\n')[14].indexOf('<String, List<Long>>(')}-${SAMPLE.split('\n')[14].indexOf('();')} <~>`,
+    'oneLineMethod 18-20',
+    'oneLineMethod 22-24',
+    'oneLineMethod 26-28',
+    'oneLineMethod 51-53',
+    'oneLineMethod 69-71',
+  ]);
+});
+
+test('each kind of the page Code Folding can be switched off, and the other kinds can be switched on', () => {
+  const none = Object.fromEntries(DEFAULT_FOLD_KINDS.map(kind => [kind, false]));
+  assert.deepEqual(rows(SAMPLE, none), []);
+  for (const kind of ['imports', 'oneLineMethods', 'genericParameters', 'suppressWarnings']) {
+    const left = rows(SAMPLE, { [kind]: false }).map(row => row.split(' ')[0]);
+    assert.equal(left.includes(kind.replace(/s$/, '')) || left.includes(kind), false, kind);
+  }
+  assert.deepEqual(rows(SAMPLE, { ...none, documentationComments: true }), ['docComment 9-11']);
+  // The comment before the first line of code is the header of the file, which has a row of its own.
+  assert.deepEqual(rows(SAMPLE, { ...none, multilineComments: true }), ['blockComment 74-75']);
+  assert.deepEqual(rows(SAMPLE, { ...none, lineComments: true }), ['lineComments 64-65']);
+  assert.deepEqual(rows(SAMPLE, { ...none, customRegions: true }), ['customRegion 48-56']);
+  assert.deepEqual(rows(SAMPLE, { ...none, innerClasses: true }), ['innerClass 66-72']);
+  assert.deepEqual(rows(SAMPLE, { ...none, anonymousClasses: true }), ['anonymousClass 50-54']);
+  // Without the one-line look a short body is a body like any other; an empty body has nothing to hide.
+  assert.deepEqual(rows(SAMPLE, { ...none, methodBodies: true }),
+    [18, 22, 26, 33, 37, 41, 49, 51, 58, 69].map(line => `methodBody ${line}-${SAMPLE.split('\n').findIndex((row, at) => at > line && row === SAMPLE.split('\n')[line].replace(/\S.*$/, '}'))}`));
+  assert.deepEqual(rows(SAMPLE, { ...none, methodBodies: true, oneLineMethods: true }).filter(row => row.startsWith('methodBody')),
+    ['methodBody 33-35', 'methodBody 37-39', 'methodBody 41-44', 'methodBody 49-55', 'methodBody 58-62']);
+});
+
+test('a one-line method keeps its lines when the joined line would pass the right margin', () => {
+  const method = (name, value) => `class A {\n    int ${name}() {\n        return ${value};\n    }\n}`;
+  // "    int f() { return <value>; }" is 4 + 9 + 1 + 8 + 2 cells and the value wide.
+  const fits = method('f', '1'.repeat(120 - 24)), over = method('f', '1'.repeat(120 - 23));
+  assert.deepEqual(rows(fits), ['oneLineMethod 1-3']);
+  assert.deepEqual(rows(over), []);
+  assert.deepEqual(rows(over, { rightMargin: 121 }), ['oneLineMethod 1-3']);
+  // A tab of the indentation counts as the cells it takes.
+  assert.deepEqual(rows(fits.replace('    int', '\tint'), { tabSize: 4 }), ['oneLineMethod 1-3']);
+  assert.deepEqual(rows(fits.replace('    int', '\tint'), { tabSize: 8 }), []);
+});
+
+test('what only looks like a fold is left alone', () => {
+  const kinds = text => defaultFolds(text).map(fold => fold.kind);
+  assert.deepEqual(kinds('import a.B;\nclass C {}'), [], 'one import');
+  assert.deepEqual(kinds('import a.B; import a.D;\nclass C {}'), [], 'two imports on one line');
+  assert.deepEqual(kinds('class C {\n    String s = "import x; { }";\n    char c = \'{\';\n    String t = """\n        void f() {\n            g();\n        }\n        """;\n}'), [], 'text in a string');
+  assert.deepEqual(kinds('class C {\n    Runnable r = () -> {\n        run();\n    };\n}'), [], 'a lambda');
+  assert.deepEqual(kinds('class C {\n    static {\n        load();\n    }\n    {\n        init();\n    }\n}'), [], 'initializers');
+  assert.deepEqual(kinds('class C {\n    void f() {\n        while (x) {\n            y();\n        }\n    }\n}'), [], 'a loop');
+  assert.deepEqual(kinds('class C {\n    void f() {\n        g(() -> { h(); });\n    }\n}'), [], 'a statement with a block in it');
+  assert.deepEqual(kinds('class C {\n    void f() {\n        g(); /* why */\n    }\n}'), [], 'a block comment beside the statement');
+  assert.deepEqual(kinds('class C {\n    void f() { // why\n        g();\n    }\n}'), [], 'a comment behind the opening brace');
+  assert.deepEqual(kinds('@SuppressWarnings(Names.ALL)\nclass C {}'), [], 'a constant in the annotation');
+  assert.deepEqual(kinds('class C {\n    List<String> a = new ArrayList<>();\n    List<String> b = new ArrayList<Object>();\n    List<T> c = new ArrayList<T>();\n    List<String> d;\n    { d = new ArrayList<String>(); sort(new ArrayList<String>()); }\n}'), [],
+    'type arguments that repeat nothing, are short, or belong to no declaration');
+  assert.deepEqual(kinds('enum E {\n    A {\n        int f() {\n            return 1;\n        }\n    },\n    B;\n    int f() {\n        return 0;\n    }\n}'), ['oneLineMethod', 'oneLineMethod'], 'the body of an enum constant is no method');
+});
+
+test('a declaration that goes on behind an anonymous class folds its type arguments once', () => {
+  const text = 'class C {\n    Comparator<String> order = new Comparator<String>() {\n        public int compare(String a, String b) {\n            return a.compareTo(b);\n        }\n    };\n}';
+  assert.deepEqual(rows(text), ['genericParameters 1:45-53 <~>', 'oneLineMethod 2-4']);
+  assert.deepEqual(rows('@SuppressWarnings("unchecked") class C {}'), ['suppressWarnings 0:0-30 /unchecked/']);
+});
+
+test('a file of many thousand lines is read in a moment', () => {
+  const part = ['    /** Number %. */', '    public int value%() {', '        return %;', '    }', '', '    void work%(int n) {', '        for (int i = 0; i < n; i++) {', '            total += i;', '        }', '    }', ''];
+  const lines = ['package big;', '', 'import java.util.List;', 'import java.util.Map;', '', 'class Big {', '    long total;'];
+  for (let at = 0; at < 4000; at++) for (const row of part) lines.push(row.replaceAll('%', String(at)));
+  lines.push('}');
+  const text = lines.join('\n');
+  defaultFolds(text);   // warm
+  const started = process.hrtime.bigint(), folds = defaultFolds(text), ms = Number(process.hrtime.bigint() - started) / 1e6;
+  assert.equal(lines.length > 40000, true);
+  assert.equal(folds.filter(fold => fold.kind === 'oneLineMethod').length, 4000);
+  assert.equal(folds[0].kind, 'imports');
+  assert.equal(ms < 1000, true, `${ms} ms`);
+});

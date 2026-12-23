@@ -18,12 +18,21 @@ const listWidth = 542;
 const wordsWidth = 320, codeWidth = [300, 500];
 
 const helpers = `/** Rocketbrain: what the suggestion list has to know of a row to tell a command from an ordinary suggestion. */
-export interface IRocketbrainRow { readonly completion: { readonly sortText?: string; readonly filterText?: string }; readonly word?: string }
+export interface IRocketbrainRow { readonly completion: { readonly sortText?: string; readonly filterText?: string; readonly label?: string | { readonly detail?: string } }; readonly word?: string }
 
 /** Rocketbrain: the place of a command among the commands and whether it fixes a warning. Undefined for every other row. */
 export function rocketbrainCommand(row: IRocketbrainRow | undefined): { readonly order: number; readonly isFix: boolean } | undefined {
 	const mark = row?.completion.sortText; if (!mark?.startsWith('~~')) { return undefined; }
 	const found = /^~~command:(\\d{4})(!?)$/.exec(mark); return found ? { order: Number(found[1]), isFix: found[2] === '!' } : undefined;
+}
+
+/**
+ * Rocketbrain: the command that has the head "Commands" above it. A command that was asked for by the whole of its other name, which its
+ * row then shows as a tag, stands above the head; a list of such rows alone has no head.
+ */
+export function rocketbrainHeadRow<T extends IRocketbrainRow>(rows: readonly T[]): T | undefined {
+	const isNamed = ({ word, completion: { label, filterText } }: T) => !!word && typeof label === 'object' && !!label.detail?.startsWith(' Tag: ') && filterText?.toLowerCase() === word.toLowerCase();
+	return rows.find(row => !!rocketbrainCommand(row) && !isNamed(row));
 }
 
 /**
@@ -68,10 +77,10 @@ const files = [
     sourceSha256: '943c88a124075585b69a82c5afff9536e0b453df38b9103362397df55dec40b5',
     edits: [
       ['/**\n * Sorted, filtered completion view model\n * */\n', `${helpers}/**\n * Sorted, filtered completion view model\n * */\n`],
-      ['\tprivate _filteredItems?: StrictCompletionItem[];\n', '\tprivate _filteredItems?: StrictCompletionItem[];\n\tprivate _firstCommand?: CompletionItem;\n'],
-      ['\tgetItemsByProvider(): ReadonlyMap<', '\t/** Rocketbrain: the row that has the head of the commands above it. */\n\tget firstCommand(): CompletionItem | undefined {\n\t\tthis._ensureCachedState();\n\t\treturn this._firstCommand;\n\t}\n\n\tgetItemsByProvider(): ReadonlyMap<'],
+      ['\tprivate _filteredItems?: StrictCompletionItem[];\n', '\tprivate _filteredItems?: StrictCompletionItem[];\n\tprivate _firstCommand?: CompletionItem;\n\tprivate _commandHead?: CompletionItem;\n'],
+      ['\tgetItemsByProvider(): ReadonlyMap<', '\t/** Rocketbrain: the first command of the list. */\n\tget firstCommand(): CompletionItem | undefined {\n\t\tthis._ensureCachedState();\n\t\treturn this._firstCommand;\n\t}\n\n\t/** Rocketbrain: the row that has the head of the commands above it. */\n\tget commandHead(): CompletionItem | undefined {\n\t\tthis._ensureCachedState();\n\t\treturn this._commandHead;\n\t}\n\n\tgetItemsByProvider(): ReadonlyMap<'],
       ['\t\tthis._filteredItems = target.sort(this._snippetCompareFn);\n',
-        '\t\tthis._filteredItems = rocketbrainCommandsBehind(target.sort(this._snippetCompareFn));\n\t\tthis._firstCommand = this._filteredItems.find(rocketbrainCommand);\n'],
+        '\t\tthis._filteredItems = rocketbrainCommandsBehind(target.sort(this._snippetCompareFn));\n\t\tthis._firstCommand = this._filteredItems.find(rocketbrainCommand);\n\t\tthis._commandHead = rocketbrainHeadRow(this._filteredItems);\n'],
     ],
   },
   {
@@ -161,9 +170,9 @@ const files = [
       ['\tprivate _explainMode: boolean = false;\n',
         '\tprivate _explainMode: boolean = false;\n\t/** Rocketbrain: whether a command opened the window beside the list, whether the user closed it while this list is open, and whether that took it from every row. */\n\tprivate _isCommandDetails: boolean = false;\n\tprivate _isCommandDetailsOff: boolean = false;\n\tprivate _isCommandWantedOff: boolean = false;\n'],
       ['\t\tconst renderer = instantiationService.createInstance(ItemRenderer, this.editor);\n',
-        '\t\tconst renderer = instantiationService.createInstance(ItemRenderer, this.editor);\n\t\trenderer.isFirstCommand = element => element === this._completionModel?.firstCommand;\n'],
+        '\t\tconst renderer = instantiationService.createInstance(ItemRenderer, this.editor);\n\t\trenderer.isFirstCommand = element => element === this._completionModel?.commandHead;\n'],
       ['\t\t\tgetHeight: (_element: CompletionItem): number => this.getLayoutInfo().itemHeight,\n',
-        `\t\t\tgetHeight: (element: CompletionItem): number => this.getLayoutInfo().itemHeight + (element === this._completionModel?.firstCommand ? ${headHeight} : 0),\n`],
+        `\t\t\tgetHeight: (element: CompletionItem): number => this.getLayoutInfo().itemHeight + (element === this._completionModel?.commandHead ? ${headHeight} : 0),\n`],
       ['\t\t\t\t\tconst kindLabel = CompletionItemKinds.toLabel(item.completion.kind);\n',
         "\t\t\t\t\tconst kindLabel = rocketbrainCommand(item) ? nls.localize('rocketbrainCommand', \"Command\") : CompletionItemKinds.toLabel(item.completion.kind);\n"],
       ["label = nls.localize('label.desc', '{0}, {1}, {2}', label, description, kindLabel);\n\t\t\t\t\t\t}\n",

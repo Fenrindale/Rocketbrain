@@ -1,6 +1,6 @@
 import type { ITreeItem, ITreeView } from '../common/views.js';
 import type { IViewsService } from '../services/views/common/viewsService.js';
-import { showRecordedMenu } from './rocketbrainToolWindowLayouts.js';
+import { showRecordedMenu, speedSearchRanges } from './rocketbrainToolWindowLayouts.js';
 import type { RecordedMenuEntry } from './rocketbrainToolWindowLayouts.js';
 
 interface FilesHeaderActions {
@@ -479,7 +479,8 @@ function installProblemsSpeedSearch(view: ProblemsViewLike, body: HTMLElement): 
 		if (view.widget) walk(view.widget.getNode());
 		return out;
 	};
-	const matches = (element: unknown) => !!text && problemsRowText(element).toLowerCase().includes(text.toLowerCase());
+	// The letters as they stand, or as the starts of the words of a row, as in the trees of the other tool windows.
+	const matches = (element: unknown) => !!text && !!speedSearchRanges(problemsRowText(element), text);
 	const go = (step: 0 | 1 | -1) => {
 		const tree = view.widget;
 		if (!tree) return;
@@ -499,15 +500,12 @@ function installProblemsSpeedSearch(view: ProblemsViewLike, body: HTMLElement): 
 		box?.classList.toggle('rb-no-match', !!text && !rows().some(matches));
 		if (!highlights || !Highlight) return;
 		const ranges: Range[] = [];
-		const lower = text.toLowerCase();
 		for (const row of text ? view.widget?.getHTMLElement().querySelectorAll('.monaco-list-row') ?? [] : []) {
 			const walker = document.createTreeWalker(row, 4);
 			for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-				const index = node.textContent!.toLowerCase().indexOf(lower);
-				if (index < 0) continue;
-				const range = document.createRange();
-				range.setStart(node, index); range.setEnd(node, index + text.length);
-				ranges.push(range);
+				const found = speedSearchRanges(node.textContent!, text);
+				if (!found) continue;
+				for (const [from, to] of found) { const range = document.createRange(); range.setStart(node, from); range.setEnd(node, to); ranges.push(range); }
 				break;
 			}
 		}

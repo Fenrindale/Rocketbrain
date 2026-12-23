@@ -183,6 +183,14 @@ test('Words in files that are not code have their own heading, the window goes a
   await page.keyboard.press('Escape'); assert.equal(await box.count(), 0);
   await view.run('findNothing', { heading: 'Usages of twice()', where: 'Project Files' }); await view.run('findNothing', { heading: 'Usages of add()', where: 'Project Files' }); assert.equal(await box.count(), 1);
   await box.getByRole('button', { name: 'Find Options…' }).click(); await page.waitForTimeout(30); assert.deepEqual(view.calls.at(-1), ['run', 'rocketbrain.java.findUsages.settings']); assert.equal(await box.count(), 0);
+  // Without a button of the tool window on screen the word stands at the bottom of the editor, in its middle; a search of
+  // another kind names its own command for the link and may keep the key behind it.
+  await page.evaluate(() => { document.querySelector('.test-find-button').remove(); const editor = document.createElement('div'); editor.className = 'part editor'; editor.style.cssText = 'position:fixed;left:300px;top:40px;width:500px;height:400px'; document.querySelector('.monaco-workbench').append(editor); });
+  await view.run('findNothing', { heading: 'Usages of notes.sql', where: 'Project Files', options: { command: 'again', key: true } });
+  assert.deepEqual(await box.locator('.rb-fd-nothing-text > div').allTextContents(), ['Usages of notes.sql', "Nothing found in 'Project Files'", 'Find Options… (Ctrl+Alt+Shift+F7)']);
+  const low = await box.boundingBox(), height = await page.evaluate(() => innerHeight); assert.ok(Math.abs(low.x + low.width / 2 - 550) <= 1, `${low.x} ${low.width}`); assert.equal(Math.round(low.y + low.height), height - 28);
+  await view.run('findNothing', { heading: 'Rows', where: 'Project', options: { command: 'again' } }); assert.equal((await box.locator('.rb-fd-nothing-text > div').allTextContents()).at(-1), 'Find Options…');
+  await box.getByRole('button', { name: 'Find Options…' }).click(); await page.waitForTimeout(30); assert.deepEqual(view.calls.at(-1), ['run', 'again']);
 });
 
 test('Find Usages and DataGrip use the same window in their own way', options, async t => {

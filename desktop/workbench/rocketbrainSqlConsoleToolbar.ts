@@ -29,7 +29,9 @@ interface SqlConsoleToolbarOptions {
 
 type CaretChoiceRange = [number, number];
 interface SqlConsoleStatementRequest { statements?: { label?: unknown; start?: unknown; end?: unknown }[] }
-interface CaretChoiceRequest { name?: string; isWide?: boolean; foot?: { label?: unknown; on?: boolean; off?: boolean }; choices?: { label?: unknown; keep?: CaretChoiceRange[]; gone?: CaretChoiceRange[] }[] }
+interface CaretChoiceRequest { name?: string; isWide?: boolean; foot?: { label?: unknown; on?: boolean; off?: boolean }; choices?: { label?: unknown; keep?: CaretChoiceRange[]; gone?: CaretChoiceRange[]; sign?: unknown; key?: unknown; head?: unknown; line?: unknown }[] }
+/** What a row of the popup at the caret can have besides its label: a sign in front, the key that takes the row at once, a head above it, and a line above that. */
+interface CaretChoiceSign { sign?: string; key?: string; head?: string; line: boolean }
 
 interface SqlConsoleParameterRow { key: string; name: string; context: string; displayValue: string }
 interface SqlConsoleParameterReview { reviewId: string; rows: SqlConsoleParameterRow[] }
@@ -879,27 +881,30 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 	// What can be taken away around the caret, the closest part first. The editor shows what goes and what stays.
 	const chooseUnwrap = (request?: CaretChoiceRequest): Promise<number | undefined> => {
 		const rows = (Array.isArray(request?.choices) ? request!.choices : []).filter(item => typeof item?.label === 'string');
+		// Rows with signs, heads or lines make the list of Surround With: numbered rows in groups, each taken by the key of its sign.
+		const word = (value: unknown) => typeof value === 'string' && value ? value : undefined, signs: CaretChoiceSign[] = rows.map(row => ({ sign: word(row.sign), key: word(row.key)?.[0], head: word(row.head), line: row.line === true }));
 		return chooseAtCaret({ name: typeof request?.name === 'string' && request.name ? request.name : 'Unwrap or remove a part', labels: rows.map(row => String(row.label)), first: 0, customize: false, className: `rb-unwrap-chooser${request?.isWide === true ? ' rb-wide-chooser' : ''}`, foot: typeof request?.foot?.label === 'string' ? { label: request.foot.label, on: request.foot.on === true, off: request.foot.off === true } : undefined,
-			mark: index => options.preview?.(rows[index].keep ?? [], rows[index].gone ?? []) });
+			signs: signs.some(item => item.sign || item.head || item.line) ? signs : undefined, mark: index => options.preview?.(rows[index].keep ?? [], rows[index].gone ?? []) });
 	};
 	// The searches of Find Usages made in this window, the last one first.
 	const chooseRecentUsages = (request?: CaretChoiceRequest): Promise<number | undefined> => {
 		const rows = (Array.isArray(request?.choices) ? request!.choices : []).filter(item => typeof item?.label === 'string');
 		return chooseAtCaret({ name: 'Recent Find Usages', labels: rows.map(row => String(row.label)), first: 0, customize: false, className: 'rb-recent-usages', mark: () => undefined });
 	};
-	const chooseAtCaret = ({ name, labels, first, customize: hasCustomize, className, foot, mark }: {
-		name: string; labels: string[]; first: number; customize: boolean; className?: string; foot?: { label: string; on: boolean; off: boolean }; mark(index: number): { dispose(): void } | undefined;
+	const chooseAtCaret = ({ name, labels, first, customize: hasCustomize, className, foot, signs, mark }: {
+		name: string; labels: string[]; first: number; customize: boolean; className?: string; foot?: { label: string; on: boolean; off: boolean }; signs?: CaretChoiceSign[]; mark(index: number): { dispose(): void } | undefined;
 	}): Promise<number | undefined> => {
 		closeStatements?.();
 		closeMenu?.();
 		if (!labels.length) return Promise.resolve(undefined);
 		return new Promise(resolve => {
-			const popup = element<HTMLDivElement>('div', `rb-sql-statement-chooser${className ? ` ${className}` : ''}`);
+			// A list with signs looks like the other numbered lists: the title in the middle, groups under a grey head.
+			const popup = element<HTMLDivElement>('div', signs ? 'rb-numbered rb-numbered-plain' : `rb-sql-statement-chooser${className ? ` ${className}` : ''}`);
 			popup.setAttribute('role', 'dialog');
 			popup.setAttribute('aria-label', name);
-			const title = element('div', 'rb-sql-statement-title');
+			const title = element('div', signs ? 'rb-numbered-head' : 'rb-sql-statement-title');
 			title.textContent = name;
-			const list = element<HTMLDivElement>('div', 'rb-sql-statement-list');
+			const list = element<HTMLDivElement>('div', signs ? 'rb-numbered-list' : 'rb-sql-statement-list');
 			list.setAttribute('role', 'listbox');
 			list.setAttribute('aria-label', name);
 			list.tabIndex = 0;
@@ -919,11 +924,19 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 			};
 			const outside = (event: Event) => { if (!popup.contains(event.target as Node)) finish(undefined); };
 			const items = labels.map((label, index) => {
-				const item = element<HTMLDivElement>('div', 'rb-sql-statement-row');
+				const own = signs?.[index];
+				if (own?.line) list.append(element('div', 'rb-numbered-line'));
+				if (own?.head) { const head = element('div', 'rb-numbered-title'); head.textContent = own.head; list.append(head); }
+				const item = element<HTMLDivElement>('div', signs ? 'rb-numbered-row' : 'rb-sql-statement-row');
 				item.setAttribute('role', 'option');
 				item.id = `rb-sql-statement-${index}`;
-				item.textContent = label;
-				item.title = label;
+				if (own?.sign) {
+					// The first character of a sign is underlined where it is the key of the row. Without a key the sign is only read.
+					const key = element('span', ''), rest = element('span', 'rb-numbered-label'), isKey = own.key?.toLowerCase() === own.sign[0].toLowerCase();
+					key.textContent = own.sign[0]; key.style.textDecoration = 'underline'; rest.textContent = `${isKey ? own.sign.slice(1) : own.sign} ${label}`;
+					item.append(...isKey ? [key] : [], rest);
+				} else item.textContent = label;
+				if (!signs) item.title = label;
 				item.addEventListener('mousemove', () => { if (selected !== index) select(index); });
 				item.addEventListener('click', () => finish(index));
 				list.append(item);
@@ -943,7 +956,11 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 				else if (event.key === 'End') select(labels.length - 1);
 				else if (event.key === 'Enter') finish(selected);
 				else if (event.key === 'Escape') finish(undefined);
-				else return;
+				else if (signs && event.key.length === 1 && !event.ctrlKey && !event.altKey && !event.metaKey) {
+					const index = signs.findIndex(item => item.key?.toLowerCase() === event.key.toLowerCase());
+					if (index < 0) return;
+					finish(index);
+				} else return;
 				event.preventDefault();
 				event.stopPropagation();
 			});

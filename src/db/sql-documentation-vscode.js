@@ -4,6 +4,7 @@ const { randomBytes } = require('node:crypto');
 const { createDatabaseExplorerActions } = require('./database-explorer-actions-vscode');
 const { createDocumentationTabs, documentationSize, TAB_STYLE, TAB_SCRIPT, sizeStyle } = require('../documentation-tabs');
 const { sourceHtml, PAGE_STYLE } = require('../documentation-html');
+const { namedObject, objectStatement, namePage } = require('./sql-name-documentation');
 
 const VIEW_ID = 'rocketbrain.db.documentation';
 const COMMANDS = Object.freeze({
@@ -26,6 +27,7 @@ const COMMANDS = Object.freeze({
   key: 'rocketbrain.sql.documentationKey',
   hover: 'rocketbrain.sql.documentationHover',
   size: 'rocketbrain.sql.documentationSize',
+  name: 'rocketbrain.sql.nameDocumentation',
 });
 
 // The cells a data grid's value popup showed: one value, or a table in its regular and transposed forms
@@ -45,6 +47,8 @@ function sourceDocumentationText(found) {
 }
 // How long the caret rests before a source is asked for its page.
 const FOLLOW_DELAY = 400;
+// How long the window of a name waits for the statement of its object. A server that takes longer shows the window without it.
+const STATEMENT_WAIT = 1000;
 
 const escapeHtml = value => String(value).replace(/[&<>"']/gu, character =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]);
@@ -140,6 +144,68 @@ function registerSqlDocumentation(vscode, sqlAnalysis, { database, dbConnections
         active?.line !== position.line || active?.character !== position.character) return;
     return madePage(found);
   }
+  // ----- The window of a name
+  // The statement of an object is read once for each reading of what its data source holds.
+  const statements = new WeakMap();
+  /** Runs an action with a query on the server that holds the names of an editor. Nothing is connected for it and no console gets busy. */
+  function serverOf(document, ownId) {
+    // A console that is connected is asked over its own connection.
+    if (database.editorSource?.(document.uri)?.database) return async action => {
+      const own = await database.consoleObjects?.(document);
+      if (!own) throw Error('The console is not connected.');
+      return own.read(action);
+    };
+    // Before that its names are the ones Database Explorer shows, as those of a file without a data source of its own are.
+    const at = database.liveCatalogIdentity?.(), shown = database.activeConnectionProfile?.();
+    if (!at || !shown || !database.lendCatalogService || ownId && String(shown.id).toLowerCase() !== String(ownId).toLowerCase()) return undefined;
+    const current = () => {
+      const now = database.liveCatalogIdentity?.();
+      if (!now || now.connection !== at.connection || now.epoch !== at.epoch || now.database !== at.database) throw Error('The connection of Database Explorer changed.');
+    };
+    return action => database.lendCatalogService(db => action(async (sql, values) => { current(); const result = await db._metadataQuery(sql, values); current(); return result; }), { assertSource: current });
+  }
+  function statementOf(document, catalog, target, ownId) {
+    let known = statements.get(catalog);
+    if (!known) statements.set(catalog, known = new Map());
+    if (!known.has(target.key)) {
+      const ask = serverOf(document, ownId);
+      if (!ask) return undefined;
+      const reading = Promise.resolve().then(() => ask(query => objectStatement(target, query))).catch(() => undefined);
+      known.set(target.key, reading);
+      // What could not be read is asked for again at the next look.
+      void reading.then(text => { if (text === undefined && known.get(target.key) === reading) known.delete(target.key); });
+    }
+    let timer;
+    return Promise.race([known.get(target.key), new Promise(resolve => { timer = setTimeout(resolve, STATEMENT_WAIT); timer.unref?.(); })]).finally(() => clearTimeout(timer));
+  }
+  function sourceName(document, ownId) {
+    if (!ownId) return database.activeConnectionProfile?.()?.name;
+    const saved = dbConnections?.list?.().find(row => row.id === ownId)?.profile?.name;
+    if (saved) return saved;
+    try { return database.describeEditorFile?.(document.uri)?.label?.split(' · ')[0]; } catch { return undefined; }
+  }
+  /**
+   * Quick Documentation of the table, the view or the column named at a place of a SQL editor, for the popup below the caret and under the
+   * mouse: that of a SQLite file (docs/desktop-04430-editor-documentation.md), or of a MySQL or MariaDB data source. Undefined for other names.
+   */
+  async function nameDocumentation(uri, offset) {
+    if (closed || !vscode.workspace.isTrusted || typeof uri !== 'string' || !Number.isInteger(offset)) return undefined;
+    try {
+      const ofFile = await vscode.commands.executeCommand('rocketbrain.db.editorDocumentation', uri, offset);
+      if (ofFile) return ofFile;
+    } catch { /* No SQLite file answers for this editor. */ }
+    try {
+      const document = vscode.workspace.textDocuments?.find(item => item.uri?.toString() === uri);
+      // The consoles of other engines keep what they had.
+      if (closed || !database || !document || document.isClosed || document.languageId !== 'sql' || database.liveConsoleDialect?.(document)) return undefined;
+      const catalog = sqlAnalysis.catalogOf?.(document), { version } = document;
+      const target = catalog && ['mysql', 'mariadb'].includes(catalog.dialect ?? 'mysql') ? namedObject(document.getText(), offset, catalog) : undefined;
+      if (!target) return undefined;
+      const ownId = database.consoleSourceId?.(document), code = await statementOf(document, catalog, target, ownId);
+      return closed || document.isClosed || document.version !== version ? undefined : namePage(target, sourceName(document, ownId), code);
+    } catch { return undefined; }
+  }
+
   // The page of the row chosen in Database Explorer, for the rows that have a Quick Documentation popup.
   async function rowPage() {
     const request = ++asked, found = await Promise.resolve(vscode.commands.executeCommand('rocketbrain.db.sourceDocumentation')).catch(() => undefined);
@@ -277,7 +343,7 @@ function registerSqlDocumentation(vscode, sqlAnalysis, { database, dbConnections
   }));
   for (const [name, command] of Object.entries(COMMANDS)) {
     const handler = { open, back: tabs.back, forward: tabs.forward, pin: tabs.keep, follow, source, closeAll: tabs.closeAll, closeTab: tabs.closeTab,
-      closeOthers: tabs.closeOthers, nextTab: tabs.nextTab, previousTab: tabs.previousTab, tabList: tabs.tabList, showTab: tabs.showTab, explorer: openExplorer, grid: openGrid, page: openMadePage, key, hover, size }[name];
+      closeOthers: tabs.closeOthers, nextTab: tabs.nextTab, previousTab: tabs.previousTab, tabList: tabs.tabList, showTab: tabs.showTab, explorer: openExplorer, grid: openGrid, page: openMadePage, key, hover, size, name: nameDocumentation }[name];
     disposables.push(vscode.commands.registerCommand(command, async (...args) => {
       try { return await handler(...args); }
       catch (error) { await vscode.window.showErrorMessage?.('Documentation: ' + (error.message || String(error))); return false; }
@@ -300,4 +366,4 @@ function registerSqlDocumentation(vscode, sqlAnalysis, { database, dbConnections
     dispose() { closed = true; clearTimeout(waiting); clearTimeout(rowWaiting); viewMessages?.dispose(); for (const item of disposables) item.dispose(); } };
 }
 
-module.exports = { registerSqlDocumentation, sourceDocumentationText, FOLLOW_DELAY, VIEW_ID, COMMANDS };
+module.exports = { registerSqlDocumentation, sourceDocumentationText, FOLLOW_DELAY, STATEMENT_WAIT, VIEW_ID, COMMANDS };

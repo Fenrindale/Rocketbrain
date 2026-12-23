@@ -103,6 +103,13 @@ test('the popup offers what fits the place of the caret', async t => {
     ['shop/Plain.java', 'Only {', ['Test…', '| Copyright (off)']], ['shop/Plain.java', 'package', ['Copyright (off)']], ['shop/Plain.java', 'Plain {', ['Constructor', 'toString()', '| Override Methods…', 'Test…', '| Copyright (off)']]]) { const other = at(t, caret, 3, file); await other.run('generate'); assert.deepEqual(labels(other.seen.menus[0]), expected, caret); }
 });
 
+test('the window of the accessors is about the field the caret stands in', async t => {
+  const chosen = async (from, name) => { const box = at(t, 'private Kind kind;', from); await box.run('generate', name); return rows(box.seen.windows.at(-1)).filter(row => row.startsWith('* ')); };
+  assert.deepEqual([await chosen(9, 'Getter'), await chosen(14, 'Setter'), await chosen(0, 'Getter and Setter')], [['* kind: Kind'], ['* kind: Kind'], ['* kind: Kind']]);
+  // Behind the declaration no field holds the caret, and the first one is chosen as on any other line.
+  assert.deepEqual(await chosen(18, 'Getter'), ['* made: int']);
+});
+
 test('getters and setters are written at the caret, for the fields that were chosen', async t => {
   const box = at(t, 'private Kind kind;', 18), after = await box.run('generate', 'Getter and Setter', take(['count', 'names'], { getter: 'records', setter: 'builder' })), [request] = box.seen.windows, text = after['shop/Box.java'];
   assert.deepEqual([request.title, request.width, request.height, request.ok, request.help, request.feet], ['Select Fields to Generate Getters and Setters', 750, 525, 'OK', true, [{ id: 'annotations', label: 'Copy all annotations', off: true }]]);

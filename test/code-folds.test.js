@@ -1,0 +1,397 @@
+'use strict';
+
+// The folds of opening and their look (desktop/workbench/rocketbrainCodeFolds.ts) together with the real extension side
+// (src/java/default-folds-vscode.js). Only the editor and the folding of Code OSS are small stand-ins: the folding keeps
+// ranges by their first line, lets a range of our own win over one of a provider and hides the lines after the first.
+
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const test = require('node:test');
+const esbuild = require('esbuild');
+const { registerDefaultFolds, FOLD_SETTING } = require('../src/java/default-folds-vscode');
+const { DEFAULT_FOLDS } = require('../src/java/default-folds');
+
+const root = path.join(__dirname, '..'), source = path.join(root, 'desktop', 'workbench', 'rocketbrainCodeFolds.ts');
+// The names of Code OSS the module imports; what it registers is written down.
+const codeOss = `const seen = globalThis.codeFoldsSeen = { parts: [], defaults: [], themes: [] };
+export const registerEditorContribution = (id, ctor, when) => seen.parts.push({ id, ctor, when }), EditorContributionInstantiation = { Eager: 0, AfterFirstRender: 1 };
+export const Registry = { as: key => ({ registerDefaultConfigurations: rows => seen.defaults.push([key, ...rows]) }) }, registerThemingParticipant = participant => seen.themes.push(participant);
+export const ICommandService = 'commands', IConfigurationService = 'settings', FoldingController = { get: editor => editor.folding }, TokenArray = { create: parts => ({ parts }) };`;
+let loaded;
+const load = () => loaded ??= (async () => {
+  const built = await esbuild.build({ entryPoints: [source], bundle: true, write: false, format: 'cjs', logLevel: 'silent', plugins: [{ name: 'code-oss', setup(build) {
+    build.onResolve({ filter: /^\.\.\/\.\.\// }, () => ({ path: 'code-oss', namespace: 'code-oss' }));
+    build.onLoad({ filter: /.*/, namespace: 'code-oss' }, () => ({ contents: codeOss, loader: 'js' }));
+  } }] });
+  const module = { exports: {} };
+  new Function('module', 'exports', built.outputFiles[0].text)(module, module.exports);
+  return { ...module.exports, seen: globalThis.codeFoldsSeen };
+})();
+
+const SAMPLE = [
+  'package depot;',                                                                            // 1
+  '',                                                                                          // 2
+  'import java.util.List;',                                                                    // 3
+  'import java.util.Map;',                                                                     // 4
+  'import java.util.TreeMap;',                                                                 // 5
+  '',                                                                                          // 6
+  '@SuppressWarnings({"unchecked", "serial"})',                                                // 7
+  'public class Depot {',                                                                      // 8
+  '    private final Map<String, List<Long>> crates = new TreeMap<String, List<Long>>();',     // 9
+  '    private int limit;',                                                                    // 10
+  '',                                                                                          // 11
+  '    public int limit() {',                                                                  // 12
+  '        return limit;',                                                                     // 13
+  '    }',                                                                                     // 14
+  '',                                                                                          // 15
+  '    void each(List<String> labels) {',                                                      // 16
+  '        labels.forEach(label -> {',                                                         // 17
+  '            crates.remove(label);',                                                         // 18
+  '        });',                                                                               // 19
+  '    }',                                                                                     // 20
+  '}',                                                                                         // 21
+].join('\n');
+
+const emitter = () => { const listeners = new Set(); return { on: listener => { listeners.add(listener); return { dispose: () => listeners.delete(listener) }; }, fire: event => { for (const listener of [...listeners]) listener(event); } }; };
+const selection = (line, column, toLine = line, toColumn = column) => ({ startLineNumber: line, startColumn: column, endLineNumber: toLine, endColumn: toColumn,
+  selectionStartLineNumber: line, selectionStartColumn: column, positionLineNumber: toLine, positionColumn: toColumn });
+function fakeModel(uri, text, languageId = 'java') {
+  let lines = text.split('\n'), version = 1;
+  const model = { reads: 0, uri: { toString: () => uri }, getLanguageId: () => languageId, getVersionId: () => version, getLineCount: () => lines.length,
+    getLineContent: line => { model.reads++; return lines[line - 1]; }, getLineMaxColumn: line => lines[line - 1].length + 1, getOptions: () => ({ tabSize: 4 }),
+    text: () => lines.join('\n'), edit(next) { lines = next.split('\n'); version++; },
+    // Two colours a line: its indentation and the rest.
+    tokenization: { getLineTokens: line => { const length = lines[line - 1].length, indent = length - lines[line - 1].trimStart().length;
+      return { getCount: () => 2, getStartOffset: at => at ? indent : 0, getEndOffset: at => at ? length : indent, getMetadata: at => at ? 7 : 1 }; } } };
+  return model;
+}
+function fakeEditor(model, commands, settings = {}) {
+  const events = { model: emitter(), hidden: emitter(), content: emitter(), tokens: emitter(), scroll: emitter(), caret: emitter(), mouse: emitter() };
+  const regions = [], restored = [];
+  const editor = { events, regions, restored, model, selections: [selection(1, 1)], visible: [{ startLineNumber: 1, endLineNumber: 60 }], focused: true, inTab: true, foldedImports: false,
+    getModel: () => editor.model, getSelections: () => editor.selections, getVisibleRanges: () => editor.visible, hasTextFocus: () => editor.focused,
+    setSelections: next => { editor.selections = next.map(item => item.startLineNumber ? item : selection(item.selectionStartLineNumber, item.selectionStartColumn, item.positionLineNumber, item.positionColumn)); },
+    createDecorationsCollection() { let marks = []; const own = { sets: 0, set: next => { marks = [...next]; own.sets++; }, clear: () => { marks = []; }, getRanges: () => marks.map(mark => mark.range), marks: () => marks }; return own; },
+    _getViewModel: () => ({ getHiddenAreas: () => regions.filter(region => region.isCollapsed && !regions.some(outer => outer.isCollapsed && outer.startLineNumber < region.startLineNumber && outer.endLineNumber >= region.endLineNumber))
+      .map(region => ({ startLineNumber: region.startLineNumber + 1, startColumn: 1, endLineNumber: region.endLineNumber, endColumn: 1 })) }),
+    onDidChangeModel: events.model.on, onDidChangeHiddenAreas: events.hidden.on, onDidChangeModelContent: events.content.on, onDidChangeModelTokens: events.tokens.on,
+    onDidScrollChange: events.scroll.on, onDidChangeCursorPosition: events.caret.on, onMouseDown: events.mouse.on,
+    invokeWithinContext: run => run({ get: id => id === 'commands' ? commands : { getValue: key => settings[key] } }),
+    getContainerDomNode: () => ({ closest: selector => selector === '.editor-group-container' && editor.inTab ? {} : null }),
+    folding: {
+      saveViewState: () => ({ provider: 'syntax', foldedImports: editor.foldedImports }),
+      restoreViewState(state) {
+        restored.push(state); editor.foldedImports = !!state.foldedImports;
+        for (const range of state.collapsedRegions ?? []) {
+          const at = regions.findIndex(region => region.startLineNumber === range.startLineNumber);
+          if (at < 0) regions.push({ ...range }); else if (range.source === 1) regions[at] = { ...range }; else regions[at].isCollapsed = range.isCollapsed;
+        }
+        regions.sort((left, right) => left.startLineNumber - right.startLineNumber); events.hidden.fire();
+      },
+      getFoldingModel: async () => ({ getRegionAtLine: line => regions.filter(region => region.startLineNumber <= line && region.endLineNumber >= line).at(-1) ?? null,
+        toggleCollapseState(list) { for (const region of list) region.isCollapsed = !region.isCollapsed; events.hidden.fire(); } }),
+    } };
+  return editor;
+}
+// The extension with the documents of the models, and the command service of the workbench in front of it.
+function fakeHost(models, values = {}) {
+  const registered = new Map(), will = emitter(), calls = [];
+  const vscode = { commands: { registerCommand: (id, run) => { registered.set(id, run); return { dispose() {} }; } }, window: { visibleTextEditors: [] },
+    workspace: { get textDocuments() { return models.map(model => ({ uri: model.uri, languageId: model.getLanguageId(), version: model.getVersionId(), getText: () => model.text() })); },
+      getConfiguration: section => ({ get: key => values[section ? `${section}.${key}` : key] }) } };
+  const commands = { calls, will, onWillExecuteCommand: will.on, async executeCommand(id, ...args) { calls.push(id); if (!registered.has(id)) throw new Error(`command '${id}' not found`); return registered.get(id)(...args); } };
+  return { vscode, commands, start: () => registerDefaultFolds({ subscriptions: [] }, vscode) };
+}
+const settle = (ms = 20) => new Promise(done => setTimeout(done, ms));
+let files = 0;
+async function opened(text = SAMPLE, change = () => {}, values = {}) {
+  const { seen } = await load(), model = fakeModel(`file:///depot/File${++files}.java`, text), host = fakeHost([model], values);
+  host.start();
+  const editor = fakeEditor(model, host.commands, values);
+  change(editor);
+  const part = new seen.parts[0].ctor(editor), [dresses, inline] = [part.folds.dresses, part.folds.inline];
+  await settle();
+  part.folds.refresh();
+  return { model, host, editor, part, dresses, inline, seen };
+}
+const shape = marks => marks.map(({ range, options }) => [range.startLineNumber, range.startColumn, range.endColumn, options.before?.content ?? '', options.after?.content ?? '']);
+
+test('a Java file that is new to the window gets the folds of opening through the folding of Code OSS', async () => {
+  const { editor, dresses, inline, host, seen, model } = await opened();
+  assert.deepEqual(host.commands.calls, ['rocketbrain.java.defaultFolds']);
+  // The imports are a range a provider knows too; the method ends on the line of its brace, which only a range of our own does.
+  assert.deepEqual(editor.restored, [{ collapsedRegions: [{ startLineNumber: 3, endLineNumber: 5, isCollapsed: true, source: 0 }, { startLineNumber: 12, endLineNumber: 14, isCollapsed: true, source: 1 }],
+    lineCount: 21, provider: 'syntax', foldedImports: true }]);
+  assert.deepEqual(editor._getViewModel().getHiddenAreas().map(area => [area.startLineNumber, area.endLineNumber]), [[4, 5], [13, 14]]);
+  // Inside a line the text gives way to a box of its own.
+  const types = SAMPLE.split('\n')[8].lastIndexOf('<String') + 1;
+  assert.deepEqual(shape(inline.marks()), [[7, 1, 43, '/unchecked, serial/', ''], [9, types, types + 20, '<~>', '']]);
+  for (const mark of inline.marks()) {
+    assert.equal(mark.options.inlineClassName, 'rocketbrain-fold-gone');
+    assert.equal(mark.options.before.inlineClassName, 'rocketbrain-fold-box');
+    assert.equal(mark.options.before.cursorStops, 3);
+  }
+  // "import ..." and "limit() { return limit; }": the text behind the box is hidden, the statement keeps its colours.
+  assert.deepEqual(shape(dresses.marks()), [[3, 8, 23, '...', ''], [12, 23, 25, ' { ', ''], [12, 25, 25, 'return limit;', ' }']]);
+  const [, , statement] = dresses.marks();
+  assert.deepEqual(statement.options.before.tokens, { parts: [{ length: 13, metadata: 7 }] });
+  assert.equal(statement.options.before.inlineClassName, undefined);
+  assert.equal(statement.options.after.inlineClassName, 'rocketbrain-fold-box');
+  assert.equal(statement.options.showIfCollapsed, true);
+  assert.equal(dresses.marks()[1].options.inlineClassName, 'rocketbrain-fold-gone');
+  assert.equal(model.text(), SAMPLE, 'no text is touched');
+
+  // The part is registered eagerly, which is what lets it take part in the state of a tab.
+  assert.deepEqual(seen.parts.map(part => [part.id, part.when]), [['editor.contrib.rocketbrainCodeFolds', 0]]);
+  assert.deepEqual(seen.defaults, [['base.contributions.configuration', { overrides: { 'editor.foldingHighlight': false } }]]);
+});
+
+test('a tab that is shown again keeps what the user made of its folds', async () => {
+  const { editor, host, dresses, part, model, seen } = await opened();
+  const folds = await editor.folding.getFoldingModel();
+  folds.toggleCollapseState([folds.getRegionAtLine(12)]);
+  await settle();
+  assert.deepEqual(shape(dresses.marks()), [[3, 8, 23, '...', '']]);
+  // Another file takes the editor, then this one comes back.
+  const other = fakeModel('file:///depot/notes.txt', 'plain', 'plaintext');
+  editor.model = other; editor.regions.splice(0); editor.events.model.fire();
+  editor.model = model; editor.regions.push({ startLineNumber: 3, endLineNumber: 5, isCollapsed: true, source: 0 }, { startLineNumber: 12, endLineNumber: 14, isCollapsed: false, source: 1 }); editor.events.model.fire();
+  await settle();
+  assert.deepEqual(host.commands.calls, ['rocketbrain.java.defaultFolds'], 'not asked again');
+  assert.equal(editor.restored.length, 1);
+  assert.equal(editor.regions[1].isCollapsed, false);
+  // A second editor on the same file starts without folds of opening too.
+  const second = fakeEditor(model, host.commands);
+  new seen.parts[0].ctor(second);
+  await settle();
+  assert.deepEqual(second.restored, []);
+  part.dispose();
+});
+
+test('a place the caret stands in is not folded, and a text that is no Java or no tab is left alone', async () => {
+  const inMethod = await opened(SAMPLE, editor => { editor.selections = [selection(13, 9)]; });
+  assert.deepEqual(inMethod.editor.restored[0].collapsedRegions.map(range => range.startLineNumber), [3]);
+  const inAnnotation = await opened(SAMPLE, editor => { editor.selections = [selection(7, 20)]; });
+  assert.deepEqual(shape(inAnnotation.inline.marks()).map(row => row[3]), ['<~>']);
+  // An editor inside a comparison is no tab of a file.
+  const compared = await opened(SAMPLE, editor => { editor.inTab = false; });
+  assert.deepEqual([compared.host.commands.calls, compared.editor.restored, compared.inline.marks()], [[], [], []]);
+  const { seen } = await load(), text = fakeModel('file:///depot/readme.md', SAMPLE, 'markdown'), host = fakeHost([text]);
+  host.start();
+  const editor = fakeEditor(text, host.commands);
+  new seen.parts[0].ctor(editor);
+  await settle();
+  assert.deepEqual([host.commands.calls, editor.restored], [[], []]);
+});
+
+test('the rows of the page decide what is folded and how a short body is drawn', async () => {
+  const off = await opened(SAMPLE, () => {}, { 'editor.foldingImportsByDefault': false, [`${FOLD_SETTING}.oneLineMethods`]: false, [`${FOLD_SETTING}.suppressWarnings`]: false,
+    [`${FOLD_SETTING}.genericParameters`]: false, [`${FOLD_SETTING}.methodBodies`]: true });
+  assert.deepEqual(off.editor.restored[0].collapsedRegions.map(range => [range.startLineNumber, range.endLineNumber, range.source]), [[12, 14, 1], [16, 20, 1]]);
+  assert.equal(off.editor.restored[0].foldedImports, false, 'the import folding of Code OSS is not switched off for a file that folded none');
+  assert.deepEqual(off.inline.marks(), []);
+  // Without the one-line look a folded body is "{...}".
+  assert.deepEqual(shape(off.dresses.marks()), [[12, 24, 25, '{...}', ''], [16, 36, 37, '{...}', '']]);
+  // The right margin of the editor is the one of the extension.
+  const narrow = await opened(SAMPLE, () => {}, { 'editor.wordWrapColumn': 30 });
+  assert.deepEqual(narrow.editor.restored[0].collapsedRegions.map(range => range.startLineNumber), [3]);
+});
+
+test('an answer for another version of the text is not used, and the extension may come up late', async () => {
+  const { seen } = await load(), model = fakeModel(`file:///depot/File${++files}.java`, SAMPLE), host = fakeHost([model]);
+  const editor = fakeEditor(model, host.commands);
+  new seen.parts[0].ctor(editor);
+  await settle();
+  assert.deepEqual(editor.restored, [], 'the command is not there yet');
+  host.start();
+  await settle(700);
+  assert.equal(host.commands.calls.length, 2);
+  assert.deepEqual(editor.restored[0].collapsedRegions.map(range => range.startLineNumber), [3, 12]);
+
+  // The extension answers from a text one edit behind.
+  const late = fakeModel(`file:///depot/File${++files}.java`, SAMPLE), behind = fakeHost([late]);
+  behind.vscode.commands.registerCommand('rocketbrain.java.defaultFolds', () => ({ version: late.getVersionId() - 1, folds: [{ kind: 'oneLineMethod', startLine: 0, endLine: 2 }] }));
+  const lagging = fakeEditor(late, behind.commands);
+  new seen.parts[0].ctor(lagging);
+  await settle();
+  assert.deepEqual(lagging.restored, []);
+});
+
+test('moving the caret into a folded place opens it; passing its line up or down does not', async () => {
+  const { editor, inline } = await opened();
+  const caret = async (lineNumber, column, source) => { editor.events.caret.fire({ position: { lineNumber, column }, source }); await settle(5); };
+  const closed = () => editor.regions.filter(region => region.isCollapsed).map(region => region.startLineNumber);
+  await caret(11, 1, 'keyboard');
+  await caret(12, 25, 'keyboard');       // Down from the line above lands behind the brace
+  assert.deepEqual(closed(), [3, 12]);
+  await caret(12, 10, 'keyboard');       // Home, Left: before the folded part
+  await caret(12, 23, 'keyboard');       // at its edge
+  assert.deepEqual(closed(), [3, 12]);
+  await caret(12, 24, 'keyboard');       // Right, End: into it
+  assert.deepEqual(closed(), [3]);
+  await caret(1, 1, 'keyboard');
+  await caret(3, 23, 'api');             // a search hit or a jump to the end of the first import
+  assert.deepEqual(closed(), []);
+  // Inside a line: the edges are places before and behind the fold, between them it opens.
+  await caret(7, 1, 'keyboard'); await caret(7, 43, 'keyboard');
+  assert.equal(inline.marks().length, 2);
+  await caret(9, 60, 'modelChange');     // an edit above pushed the caret along
+  assert.equal(inline.marks().length, 2);
+  await caret(7, 2, 'keyboard');
+  assert.deepEqual(shape(inline.marks()).map(row => row[3]), ['<~>']);
+  await caret(9, SAMPLE.split('\n')[8].lastIndexOf('<String') + 3, 'mouse');
+  assert.deepEqual(inline.marks(), []);
+});
+
+test('a click on a grey box opens its fold', async () => {
+  const { editor, dresses, inline } = await opened();
+  const press = async (mark, piece, column, leftButton = true) => { editor.events.mouse.fire({ event: { leftButton }, target: { type: 6, position: { lineNumber: mark.range.startLineNumber, column },
+    detail: { mightBeForeignElement: false, injectedText: { options: mark.options[piece] } } } }); await settle(5); };
+  const closed = () => editor.regions.filter(region => region.isCollapsed).map(region => region.startLineNumber);
+  const [imports, brace] = dresses.marks(), [annotation, types] = inline.marks();
+  await press(brace, 'before', 23, false);
+  editor.events.mouse.fire({ event: { leftButton: true }, target: { type: 6, position: { lineNumber: 12, column: 23 }, detail: { mightBeForeignElement: false, injectedText: null } } });
+  editor.events.mouse.fire({ event: { leftButton: true }, target: { type: 7, position: { lineNumber: 12, column: 25 }, detail: {} } });
+  await settle(5);
+  assert.deepEqual(closed(), [3, 12], 'the right button, plain text and the room behind the line open nothing');
+  await press(brace, 'before', 23);
+  assert.deepEqual(closed(), [3]);
+  await press(imports, 'before', 8);
+  assert.deepEqual(closed(), []);
+  await press(types, 'before', types.range.startColumn);
+  assert.deepEqual(shape(inline.marks()).map(row => row[3]), ['/unchecked, serial/']);
+  await press(annotation, 'before', 1);
+  assert.deepEqual(inline.marks(), []);
+});
+
+test('commands on the line of a fold take its hidden lines along', async () => {
+  const { editor, host, inline } = await opened();
+  const run = (commandId, ...selections) => { editor.selections = selections; host.commands.will.fire({ commandId, args: [] });
+    return editor.selections.map(item => [item.startLineNumber, item.startColumn, item.endLineNumber, item.endColumn]); };
+  // Deleting the line of a folded method deletes the method, copying it copies the method with its line end.
+  assert.deepEqual(run('editor.action.deleteLines', selection(12, 9)), [[12, 1, 14, 6]]);
+  for (const command of ['editor.action.clipboardCopyAction', 'editor.action.clipboardCutAction', 'editor.action.duplicateSelection', 'rocketbrain.desktop.copyEditorSelection']) {
+    assert.deepEqual(run(command, selection(12, 9), selection(3, 1)), [[12, 1, 15, 1], [3, 1, 6, 1]], command);
+  }
+  // A selection of the user, a line without a fold, another command and an editor without the focus stay as they are.
+  assert.deepEqual(run('editor.action.deleteLines', selection(12, 9, 12, 12)), [[12, 9, 12, 12]]);
+  assert.deepEqual(run('editor.action.deleteLines', selection(10, 3)), [[10, 3, 10, 3]]);
+  assert.deepEqual(run('editor.action.commentLine', selection(12, 9)), [[12, 9, 12, 9]]);
+  editor.focused = false;
+  assert.deepEqual(run('editor.action.deleteLines', selection(12, 9)), [[12, 9, 12, 9]]);
+  editor.focused = true;
+  // The key that opens a fold opens the one inside the line of the caret; Expand All opens all of them.
+  run('editor.unfold', selection(10, 1));
+  assert.equal(inline.marks().length, 2);
+  run('editor.unfold', selection(7, 1));
+  assert.deepEqual(shape(inline.marks()).map(row => row[3]), ['<~>']);
+  run('editor.unfoldAll', selection(1, 1));
+  assert.deepEqual(inline.marks(), []);
+});
+
+test('the folds inside a line travel with the state of a tab and give way to a changed text', async () => {
+  const { part, model, host, seen } = await opened();
+  const state = JSON.parse(JSON.stringify(part.saveViewState()));
+  assert.deepEqual(state.inline.map(row => [row[0], row[3], row[4]]), [[7, '@SuppressWarnings({"unchecked", "serial"})', '/unchecked, serial/'], [9, '<String, List<Long>>', '<~>']]);
+  const again = fakeEditor(model, host.commands), next = new seen.parts[0].ctor(again);
+  next.restoreViewState(state);
+  assert.deepEqual(shape(next.folds.inline.marks()).map(row => row[3]), ['/unchecked, serial/', '<~>']);
+  model.edit(SAMPLE.replace('"serial"', '"all"'));
+  again.events.model.fire();
+  next.restoreViewState(state);
+  assert.deepEqual(shape(next.folds.inline.marks()).map(row => row[3]), ['<~>']);
+  next.restoreViewState(undefined);
+  assert.equal(next.saveViewState().inline.length, 1, 'a tab without a state keeps what it shows');
+  next.restoreViewState({ inline: [[99, 1, 2, 'x', 'y'], 'broken'] });
+  assert.equal(next.saveViewState(), undefined, 'rows that fit no line are dropped');
+  next.restoreViewState(state);
+  // An edit that empties a folded place takes its box away.
+  next.folds.inline.marks()[0].range.endColumn = next.folds.inline.marks()[0].range.startColumn;
+  next.folds.refresh();
+  assert.equal(next.saveViewState(), undefined);
+});
+
+test('the dress of a folded line follows its text', async () => {
+  const { codeFoldDress } = await load();
+  const dress = (lines, last = lines.length, oneLine = true, margin = 120) => codeFoldDress(line => lines[line - 1], 1, last, oneLine, margin, 4);
+  assert.deepEqual(dress(['import static a.B.c;', 'import a.D;']), { line: 1, from: 8, box: '...' });
+  assert.deepEqual(dress(['    int half() {', '        return watts / 2; // rounded down', '    }']),
+    { line: 1, from: 15, box: ' { ', text: { line: 2, from: 8, to: 41 }, tail: ' }' });
+  // "    int half() { return 1; }" is 28 cells wide.
+  assert.equal(dress(['    int half() {', '        return 1;', '    }'], 3, true, 28).box, ' { ');
+  assert.equal(dress(['    int half() {', '        return 1;', '    }'], 3, true, 27).box, '{...}');
+  assert.equal(dress(['\tint half() {', '\t\treturn 1;', '\t}'], 3, true, 28).box, ' { ', 'a tab counts as its cells');
+  assert.deepEqual(dress(['    int half() {', '        return 1;', '    }'], 3, false), { line: 1, from: 16, box: '{...}', text: undefined });
+  assert.deepEqual(dress(['    int half() {', '', '    }']), { line: 1, from: 16, box: '{...}', text: undefined }, 'an empty line is no statement');
+  // What stands behind the closing brace stays readable.
+  assert.deepEqual(dress(['    run(new Task() {', '        public void go() {', '        }', '    });']), { line: 1, from: 20, box: '{...}', text: { line: 4, from: 5, to: 7 } });
+  assert.equal(dress(['    /**', '     * Words.', '     */']), undefined, 'a comment keeps the plain look');
+  assert.equal(dress(['    int half() {', '        return 1;']), undefined, 'a provider range that leaves the brace on its line');
+});
+
+test('the boxes are grey unless the theme has colours for folded text', async () => {
+  const { seen, codeFoldStyles } = await load(), rules = [];
+  const theme = (type, colours = {}) => ({ type, defines: id => id in colours, getColor: id => colours[id] && { toString: () => colours[id] } });
+  seen.themes[0](theme('dark'), { addRule: rule => rules.push(rule) });
+  assert.deepEqual(rules, codeFoldStyles('#393b40', '#868a91'));
+  assert.match(rules[0], /^\.monaco-editor \.rocketbrain-fold-box, \.monaco-editor \.inline-folded:after \{ background-color: #393b40; color: #868a91; \}$/);
+  assert.ok(rules.some(rule => rule.includes('.inline-folded:after { content: "..."')), 'the plain placeholder is three dots in a box too');
+  assert.ok(rules.some(rule => rule === '.monaco-editor .rocketbrain-fold-gone { font-size: 0; }'));
+  assert.ok(rules.some(rule => rule.includes(':has(.rocketbrain-fold-box) .inline-folded:after { content: none; }')), 'a dressed line shows no second placeholder');
+  rules.length = 0;
+  seen.themes[0](theme('light', { 'editor.foldBackground': 'rgba(1, 2, 3, 0.5)' }), { addRule: rule => rules.push(rule) });
+  assert.deepEqual(rules, codeFoldStyles('rgba(1, 2, 3, 0.5)', '#6c707e'));
+});
+
+test('a long file is dressed near the visible lines only, and opens as fast as before', async () => {
+  const lines = ['package big;', '', 'class Big {'];
+  for (let at = 0; at < 4000; at++) lines.push(`    int value${at}() {`, `        return ${at};`, '    }', '');
+  lines.push('}');
+  const started = process.hrtime.bigint(), { editor, model, dresses, part } = await opened(lines.join('\n'));
+  assert.equal(model.getLineCount() > 16000, true);
+  assert.equal(editor.restored[0].collapsedRegions.length, 4000);
+  assert.equal(dresses.marks().length, 2 * Math.ceil((60 + 100 - 3) / 4), 'the folds of the first 160 lines');
+  model.reads = 0;
+  editor.visible = [{ startLineNumber: 8000, endLineNumber: 8060 }];
+  editor.events.scroll.fire();
+  await settle(5);
+  assert.equal(dresses.marks()[0].range.startLineNumber >= 7900 && dresses.marks().at(-1).range.startLineNumber <= 8160, true);
+  assert.equal(model.reads < 600, true, `${model.reads} lines read for one scroll`);
+  // Scrolling inside what is dressed already sets no decoration anew.
+  const sets = dresses.sets;
+  editor.events.scroll.fire(); await settle(5);
+  assert.equal(dresses.sets, sets);
+  editor.events.tokens.fire(); await settle(5);
+  assert.equal(dresses.sets, sets + 1, 'new colours are drawn');
+  assert.equal(Number(process.hrtime.bigint() - started) / 1e6 < 2000, true);
+  part.dispose();
+  assert.deepEqual(dresses.marks(), []);
+});
+
+test('the module is wired into the build, and joined with the others it registers nothing', () => {
+  const text = fs.readFileSync(source, 'utf8'), patcher = fs.readFileSync(path.join(root, 'desktop', 'patch-workbench.cjs'), 'utf8');
+  assert.match(patcher, /const debugModules = \[.*'CodeFolds'/);
+  // The module that the entry of the workbench imports loads it, for what it registers.
+  assert.match(fs.readFileSync(path.join(root, 'desktop', 'workbench', 'rocketbrainTitlebar.ts'), 'utf8'), /^import '\.\/rocketbrainCodeFolds\.js';$/m);
+  const body = /^\/\/ BEGIN ROCKETBRAIN CODE FOLDS\r?\n([\s\S]+?)^\/\/ END ROCKETBRAIN CODE FOLDS\r?$/m.exec(text)?.[1];
+  assert.ok(body && !/^import /m.test(body) && text.indexOf('// BEGIN ROCKETBRAIN CODE FOLDS') > text.lastIndexOf('\nimport '));
+  const code = esbuild.transformSync(body.replaceAll('\r\n', '\n').replace(/^export /gm, ''), { loader: 'ts', target: 'es2022' }).code;
+  let asked = 0;
+  const parts = new Function('Registry', `${code}\nreturn { CodeFolds, codeFoldDress };`)({ as() { asked++; return {}; } });
+  assert.deepEqual([typeof parts.CodeFolds, typeof parts.codeFoldDress, asked], ['function', 'function', 0]);
+});
+
+test('every live row of the page has its setting, with the default of the original', async () => {
+  const { codeFoldOneLineKey, codeFoldCommand } = await load();
+  const properties = [].concat(require('../package.json').contributes.configuration).flatMap(part => Object.entries(part.properties ?? {})).filter(([key]) => key.startsWith(`${FOLD_SETTING}.`));
+  // Imports is the setting of Code OSS; every other kind the extension reads is a setting of this group.
+  assert.deepEqual(Object.fromEntries(properties.map(([key, value]) => [key.slice(FOLD_SETTING.length + 1), value.default])), Object.fromEntries(Object.entries(DEFAULT_FOLDS).filter(([kind]) => kind !== 'imports')));
+  for (const [key, value] of properties) assert.deepEqual([value.type, value.scope, value.description.startsWith('Editor | General | Code Folding: ')], ['boolean', 'application', true], key);
+  const catalog = fs.readFileSync(path.join(root, 'desktop', 'workbench', 'rocketbrainSettingsCatalog.ts'), 'utf8');
+  const live = [...catalog.matchAll(/\blive\('(?:General|Java)', '(\w+)', '([^']+)'/g)].map(match => match[1]);
+  assert.deepEqual(live.sort(), properties.map(([key]) => key.slice(FOLD_SETTING.length + 1)).sort());
+  assert.ok(catalog.includes("key: `rocketbrain.editor.folding.${key}`"));
+  assert.equal(codeFoldOneLineKey, `${FOLD_SETTING}.oneLineMethods`);
+  assert.equal(codeFoldCommand, 'rocketbrain.java.defaultFolds');
+});

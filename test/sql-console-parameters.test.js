@@ -60,8 +60,11 @@ test('another text or connection is not confirmed', () => {
   assert.equal(review.confirm(draft).get('value'), null);
 });
 
-test('too long texts and values are refused', () => {
-  assert.throws(() => scanSqlConsoleParameters('SELECT ' + 'x'.repeat(131072)), { code: 'ROCKETBRAIN_PARAMETERS_INPUT' });
+test('a statement of any length a console runs is read, too long values are refused', () => {
+  // The rows of a dump: longer than 128 KiB, with a placeholder behind them.
+  const rows = Array.from({ length: 20000 }, (_, at) => `(${at}, 'it''s :no')`).join(', ');
+  assert.deepEqual(scanSqlConsoleParameters(`insert into box values ${rows}, (:last, ?)`).rows.map(row => [row.key, row.context]), [['last', ''], ['1', '']]);
+  assert.throws(() => scanSqlConsoleParameters('SELECT \0'), { code: 'ROCKETBRAIN_PARAMETERS_INPUT' });
   const review = createSqlConsoleParameterReview(source('SELECT :v;'));
   assert.throws(() => review.setValue('v', 'a'.repeat(131073)), { code: 'ROCKETBRAIN_PARAMETERS_LIMIT' });
   assert.throws(() => review.setValue('w', '1'), { code: 'ROCKETBRAIN_PARAMETERS_INPUT' });

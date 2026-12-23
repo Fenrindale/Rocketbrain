@@ -11,7 +11,7 @@ const esbuild = require('esbuild');
 const { browserRuntime } = require('./helpers/browser-runtime');
 
 const workbench = path.join(__dirname, '..', 'desktop', 'workbench'), runtime = browserRuntime(), options = { skip: runtime.skip };
-const services = ['ICodeEditorService', 'ILanguageService', 'IModelService', 'ICommandService', 'IConfigurationService', 'IContextKeyService', 'IKeybindingService', 'IDecorationsService', 'IEditorGroupsService', 'IEditorService', 'ITextFileService', 'ISCMService'];
+const services = ['ICodeEditorService', 'ILanguageService', 'IModelService', 'ICommandService', 'IConfigurationService', 'IContextKeyService', 'IKeybindingService', 'IDecorationsService', 'IEditorGroupsService', 'IEditorService', 'ITextFileService', 'ISCMService', 'IStorageService', 'IQuickDiffModelService', 'IQuickDiffService'];
 const contents = `${services.map(name => `export const ${name} = '${name}';`).join('\n')}
 export const getZoomLevel = () => globalThis.zoomLevel ?? 0, onDidChangeZoomLevel = () => ({ dispose() {} }), getIconClasses = () => ['file-icon'];
 export class Range { constructor(startLineNumber, startColumn, endLineNumber, endColumn) { Object.assign(this, { startLineNumber, startColumn, endLineNumber, endColumn }); } }
@@ -22,6 +22,7 @@ export const EditorZoom = { setZoomLevel() {} }, EndOfLineSequence = { LF: 0, CR
 export const ConfigurationTarget = { USER: 2, MEMORY: 8 }, GroupDirection = { UP: 0, DOWN: 1, LEFT: 2, RIGHT: 3 }, CloseDirection = { LEFT: 0, RIGHT: 1 }, EncodingMode = { Encode: 0 }, ContextKeyExpr = { deserialize: text => text };
 export const MenuRegistry = { own: new Map(), addCommand(item) { this.own.set(item.id, item); return { dispose: () => this.own.delete(item.id) }; }, getCommand(id) { return this.own.get(id); } };
 export const CommandsRegistry = { registerCommand(id, run) { (globalThis.rbCommands ??= {})[id] = run; return { dispose() { delete globalThis.rbCommands[id]; } }; } };
+export const FindWidgetSearchHistory = { getOrCreate: () => new Set() }, isDiffEditorInput = input => !!input?.original && !!input?.modified;
 export class ProgressService { async withProgress(options, task) { return task({ report() {} }); } }`;
 const codeOss = { name: 'code-oss', setup(build) {
   build.onResolve({ filter: /^\.\.\/(?:\.\.|contrib|services|common)\// }, () => ({ path: 'all', namespace: 'code-oss' }));
@@ -54,6 +55,8 @@ test('words, folds, marks and directions', async () => {
   assert.deepEqual(hiddenDeclarations([type], 40, 5), [3]);
   assert.deepEqual(['  12 שלום', 'a שלום', '12 ='].map(firstDirection), ['rtl', 'ltr', undefined]);
   assert.deepEqual(recentMatches([{ label: 'Shape.java' }, { label: 'pom.xml' }], 'AP').map(found => [found.row.label, found.at]), [['Shape.java', 2]]);
+  // The starts of the words of a name find it too, as in the search of a tree.
+  assert.deepEqual(recentMatches([{ label: 'LampController.java' }, { label: 'Lamp.java' }], 'LaCo').map(found => [found.row.label, found.ranges]), [['LampController.java', [[0, 2], [4, 6]]]]);
 });
 
 test('Enable Command Completion of the Code menu switches the setting and shows a mark while it is on', async () => {
@@ -121,7 +124,7 @@ async function connect(page, kind = 'run') {
       // A value of one language is kept as [language]key.
       IConfigurationService: { getValue: (key, at) => key === 'editor' ? { lineNumbers: 'on', glyphMargin: true, guides: { indentation: true }, fontSize: 13, lineHeight: 0 } : settings[at?.overrideIdentifier ? `[${at.overrideIdentifier}]${key}` : key],
         updateValue(key, value, at) { settings[at?.overrideIdentifier ? `[${at.overrideIdentifier}]${key}` : key] = value; }, onDidChangeConfiguration: event },
-      IEditorService: { activeEditor: { resource: uri, isReadonly: () => false }, onDidActiveEditorChange: event }, IEditorGroupsService: window.groups ?? { activeGroup: {} }, ISCMService: window.scm ?? { repositories: [] }, ITextFileService: { files: { get: () => ({ getEncoding: () => 'utf8', setEncoding: encoding => calls.push(encoding) }), onDidChangeEncoding: event, onDidChangeDirty: event } },
+      IEditorService: { activeEditor: { resource: uri, isReadonly: () => false }, onDidActiveEditorChange: event, onWillOpenEditor: event, onDidCloseEditor: event }, IEditorGroupsService: window.groups ?? { activeGroup: {} }, ISCMService: window.scm ?? { repositories: [] }, ITextFileService: { files: { get: () => ({ getEncoding: () => 'utf8', setEncoding: encoding => calls.push(encoding) }), onDidChangeEncoding: event, onDidChangeDirty: event } },
       ICodeEditorService: { getActiveCodeEditor: () => editor, getFocusedCodeEditor: () => null, listCodeEditors: () => [editor], onCodeEditorAdd: event }, IKeybindingService: { softDispatch: own => ({ commandId: { d: 'editor.action.duplicateSelection', e: 'rocketbrain.desktop.homeRecentFiles', s: 'editor.action.someEdit', ArrowLeft: 'cursorLeft' }[own.key] ?? null }), resolveKeyboardEvent: own => ({ getLabel: () => `Ctrl+${own.key.toUpperCase()}` }), lookupKeybinding: () => undefined }, ICommandService: { onDidExecuteCommand: event } };
     window.run = async (id, ...args) => rbCommands[id] ? rbCommands[id]({ get: name => services[name] }, ...args) : void calls.push([id, ...args].join(' '));
     const own = tool && { id: window.toolId, element: tool, side: 'bottom', kind, viewMode: 'dock-pinned', viewModes: ['dock-pinned', 'float'], setViewMode: mode => calls.push(mode), move: side => calls.push(side), hide: () => calls.push('hide tool') };

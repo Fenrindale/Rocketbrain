@@ -414,7 +414,7 @@ test('Ctrl+Q on a name in a SQLite console shows the window below the caret, aga
   const editor = { getModel: () => model, getPosition: position, getScrolledVisiblePosition: () => ({ left: 190, top: 22, height: 22 }),
     getDomNode: () => ({ getBoundingClientRect: () => ({ left: 440, top: 75 }) }) };
   const workbench = createWorkbench('datagrip', false, 1, [], { activeTextEditorControl: editor, externalCommands: {
-    'rocketbrain.db.editorDocumentation': (uri, offset) => { asked.push([uri, offset]); return told; },
+    'rocketbrain.sql.nameDocumentation': (uri, offset) => { asked.push([uri, offset]); return told; },
     'editor.action.showHover': () => { hover.push('hover'); return true; },
     'rocketbrain.sql.documentationPage': page => { pages.push(page.key); return true; } } });
   await flush();

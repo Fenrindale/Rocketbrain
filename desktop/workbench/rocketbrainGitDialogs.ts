@@ -1,4 +1,4 @@
-import { elementDocument } from './rocketbrainToolWindowLayouts.js';
+import { elementDocument, speedSearchRanges } from './rocketbrainToolWindowLayouts.js';
 import type { RecordedMenuEntry } from './rocketbrainToolWindowLayouts.js';
 
 // BEGIN ROCKETBRAIN GIT DIALOGS
@@ -89,14 +89,14 @@ function createTreeSearch(node: HTMLElement, rows: () => readonly { key: string;
 	const document = node.ownerDocument, name = 'rb-problems-speed-search';
 	let box: HTMLElement | undefined, input: HTMLElement | undefined, text = '';
 	const view = () => node.ownerDocument.defaultView as unknown as { CSS?: { highlights?: Map<string, unknown> }; Highlight?: new (...ranges: Range[]) => unknown } | null;
-	const fits = (row: { text: string }) => !!text && row.text.toLowerCase().includes(text.toLowerCase());
+	const fits = (row: { text: string }) => !!text && !!speedSearchRanges(row.text, text);
 	const mark = () => {
 		if (!box) return; box.classList.toggle('rb-no-match', !!text && !rows().some(fits));
 		const marks = view()?.CSS?.highlights, Highlight = view()?.Highlight; if (!marks || !Highlight) return;
 		const ranges: Range[] = [];
 		for (const row of text ? node.querySelectorAll('.rb-gitw-text') : []) {
 			const walker = document.createTreeWalker(row, 4 /* Text */);
-			for (let part = walker.nextNode(); part; part = walker.nextNode()) { const at = part.textContent!.toLowerCase().indexOf(text.toLowerCase()); if (at < 0) continue; const range = document.createRange(); range.setStart(part, at); range.setEnd(part, at + text.length); ranges.push(range); break; }
+			for (let part = walker.nextNode(); part; part = walker.nextNode()) { const found = speedSearchRanges(part.textContent!, text); if (!found) continue; for (const [from, to] of found) { const range = document.createRange(); range.setStart(part, from); range.setEnd(part, to); ranges.push(range); } break; }
 		}
 		if (ranges.length) marks.set(name, new Highlight(...ranges)); else marks.delete(name);
 	};

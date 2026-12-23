@@ -1560,11 +1560,16 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
   // A console that ran one of these may see other tables and columns afterwards.
   const changesSchema = sql => !/^(?:\s+|--[^\r\n]*|#[^\r\n]*|\/\*[\s\S]*?\*\/|\()*(?:SELECT|WITH|TABLE|VALUES|INSERT|REPLACE|UPDATE|DELETE|SHOW|DESC|DESCRIBE|EXPLAIN|SET|COMMIT|ROLLBACK)\b/iu.test(sql);
   let consoleSchemaChanges = 0;
+  /** A check box of Settings > Database > Query Execution: reviewParameters, showExecutionTime or warnUnsafeQueries. All are on at first. */
+  const executionSwitch = (document, name) => require('./db/query-execution-settings').executionSwitch((key, fallback) => vscode.workspace.getConfiguration('rocketbrain.database', document?.uri).get(key, fallback), name);
   /** A statement with the values its user gives for its parameters, undefined when the window was cancelled. */
   async function withValues(sql, document, dialect) {
-    if (!/[:?]/.test(sql) || !scanSqlConsoleParameters(sql, { dialect }).rows.length) return sql;
-    const from = captureExplainTarget(document), { version } = document;
-    if (desktop && !await vscode.commands.executeCommand('rocketbrain.desktop.parametersDialog', { resource: document.uri, sql, purpose: 'execute' })) return;
+    const asked = /[:?]/.test(sql) ? scanSqlConsoleParameters(sql, { dialect }).rows : [];
+    if (!asked.length) return sql;
+    const from = captureExplainTarget(document), { version } = document, known = parameterValues.get(document.uri.toString());
+    // Without "Review parameters before execution" the window opens only for a parameter that has no value yet.
+    const review = require('./db/query-execution-settings').reviewsParameters(executionSwitch(document, 'reviewParameters'), asked, known);
+    if (desktop && review && !await vscode.commands.executeCommand('rocketbrain.desktop.parametersDialog', { resource: document.uri, sql, purpose: 'execute' })) return;
     const values = parameterValues.get(document.uri.toString());
     if (!values) return;
     if (document.isClosed || document.version !== version || !sameExplainTarget(from, captureExplainTarget(document))) {
@@ -1645,9 +1650,13 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       openDefinition: live ? owner?.openDefinition : desktop && owner?.profile ? object => openConsoleDefinition(owner.profile, object) : undefined,
       openRelated: live ? owner?.openRelated : desktop && owner?.profile ? (object, where) => openMysqlData(owner, object, where) : undefined } : undefined;
     try {
-      const scope = session && !session.readOnly ? live ? db.inspectDmlScope(executionSql) : inspectDmlScope(executionSql) : undefined;
+      // A console of a data source sends what its user wrote. What the reader of the policy refuses there (a backslash in a text,
+      // a statement of a megabyte) is looked at by its words alone, so that the question never keeps a statement from running.
+      const readScope = () => { try { return inspectDmlScope(executionSql); } catch (error) { if (!dedicated) throw error; return require('./db/sql-lexis').unfilteredChange(executionSql, 'mysql'); } };
+      const scope = session && !session.readOnly ? live ? db.inspectDmlScope(executionSql) : readScope() : undefined;
       const allowUnboundedDml = scope && !scope.hasWhere;
-      if (allowUnboundedDml) {
+      // Without "Show warning before running potentially unsafe queries" the statement runs unasked.
+      if (allowUnboundedDml && executionSwitch(document, 'warnUnsafeQueries')) {
         const action = 'Run ' + scope.command;
         const accepted = await vscode.window.showWarningMessage(scope.command + ' has no outer WHERE clause.', {
           modal:true,
@@ -1741,7 +1750,8 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       results.finish(id, result);
       if (gridConsole) liveGrid.bind(id, gridConsole);
       finished = true;
-      mark?.done(result.durationMs ?? performance.now() - startedAt);
+      // "Show query execution time in the editor after query completion": without it the mark stands alone.
+      mark?.done(executionSwitch(document, 'showExecutionTime') ? result.durationMs ?? performance.now() - startedAt : undefined);
       // A statement may answer with several result sets. Each gets its tab.
       for (const more of result.more ?? []) results.finish(results.begin(executionSql, source, { ...origin, followsResult: true }), { ...more, state: result.state });
       if (!inlineQuery && outputOpenOption !== 'allOutput' && shouldOpenDatabaseOutput(outputOpenOption, { result })) {
@@ -1755,7 +1765,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
         const message = error instanceof Error ? error.message : String(error), ms = startedAt === undefined ? undefined : performance.now() - startedAt;
         results.finish(id, undefined, message, error.state, ms);
         // The console shows the error in place, so no notification repeats it.
-        if (mark) { mark.failed(ms, message); error.shownInConsole = true; }
+        if (mark) { mark.failed(executionSwitch(document, 'showExecutionTime') ? ms : undefined, message); error.shownInConsole = true; }
         if (!inlineQuery && outputOpenOption !== 'allOutput' && shouldOpenDatabaseOutput(outputOpenOption, { error })) {
           await results.show(queryAnchor, undefined, { automatic: true });
         }

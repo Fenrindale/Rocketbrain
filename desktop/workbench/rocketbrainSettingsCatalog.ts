@@ -600,7 +600,8 @@ const autoImportFields = (): SettingField[] => {
 // with the scrolled list in orig-idea/settings-gutter-icons-scroll450-0256.png and -scroll900-0256.png; orig-dg/settings-gutter-icons-0252.png,
 // and orig-dg/settings-gutter-icons-off-0256.png with Show gutter icons cleared): Show gutter icons over one list of check boxes
 // under centered group titles, each row after its icon. Clearing the box disables the list. Show gutter icons and Run line marker
-// have Rocketbrain behavior, the run marker beside a Java main method; the other rows keep the recorded marks.
+// have Rocketbrain behavior, the run marker beside a Java main method, and so have the five rows of the Java group whose marks
+// desktop/workbench/rocketbrainGutterMarks.ts draws; the other rows keep the recorded marks.
 type GutterRow = [label: string, checked: boolean, icon?: string, key?: string];
 const gutterIconsFields = (): SettingField[] => {
 	const run: GutterRow = ['Run line marker', true, 'play', 'rocketbrain.editor.gutterRunLineMarker'];
@@ -623,11 +624,11 @@ const gutterIconsFields = (): SettingField[] => {
 			['Docker', [['Version control ignored directories', true, 'folder']]], ['EditorConfig', [['Code preview', true]]],
 			['HTTP Client', [['HTTP Client line markers', true], ['HTTP response diff', true], ['Retrofit open in httpClient', true, 'globe'],
 				['Run HTTP Request', true, 'play'], ['Set certificate passphrase', true, 'edit']]],
-			['Java', [['External annotations', true, 'mention'], ['Icon preview', true], ['Implemented method', true, 'arrow-down'],
-				['Implementing method', true, 'arrow-up'], ['Inferred contract annotations', false, 'mention'],
+			['Java', [['External annotations', true, 'mention'], ['Icon preview', true], ['Implemented method', true, 'arrow-down', 'rocketbrain.editor.gutterImplementedMethod'],
+				['Implementing method', true, 'arrow-up', 'rocketbrain.editor.gutterImplementingMethod'], ['Inferred contract annotations', false, 'mention'],
 				['Inferred nullability annotations', true, 'mention'], ['Lambda', false, 'symbol-function'],
-				['Overridden method', true, 'arrow-circle-down'], ['Overriding method', true, 'arrow-circle-up'], ['Recursive call', true, 'sync'],
-				['Service', true, 'plug'], ['Sibling inherited method', true, 'arrow-swap']]],
+				['Overridden method', true, 'arrow-circle-down', 'rocketbrain.editor.gutterOverriddenMethod'], ['Overriding method', true, 'arrow-circle-up', 'rocketbrain.editor.gutterOverridingMethod'],
+				['Recursive call', true, 'sync', 'rocketbrain.editor.gutterRecursiveCall'], ['Service', true, 'plug'], ['Sibling inherited method', true, 'arrow-swap']]],
 			['JavaScript and TypeScript', [['Implemented', true, 'arrow-down'], ['Implementing', true, 'arrow-up'],
 				['JavaScript source', true, 'symbol-file'], ['Overridden', true, 'arrow-circle-down'], ['Overriding', true, 'arrow-circle-up'],
 				['Recursive call', true, 'sync']]],
@@ -845,12 +846,15 @@ const consoleFields = (mode: 'java' | 'database'): SettingField[] => {
 // Editor > General > Code Folding as recorded in IntelliJ IDEA and DataGrip 2026.3 (orig-idea/settings-code-folding-0252.json,
 // orig-dg/settings-code-folding-0253.json): the arrows box with its list on one line, Show bottom arrows under it, then
 // Fold by default: with one titled group per language, indented under it. Clearing the arrows box disables Show bottom arrows
-// and leaves the list usable (orig-dg/settings-code-folding-off-0253.json). Only the arrows and Imports have Rocketbrain
-// behavior; the other rows keep the recorded marks.
+// and leaves the list usable (orig-dg/settings-code-folding-off-0253.json). The arrows, Imports and the rows of Java files that
+// desktop/workbench/rocketbrainCodeFolds.ts folds on opening have Rocketbrain behavior; the other rows keep the recorded marks.
 const codeFoldingFields = (): SettingField[] => {
 	const fold = (section: string, key: string, label: string, value: boolean | string, more: Partial<SettingField> = {}): SettingField =>
 		({ key: `fixed:folding.${key}`, label, kind: 'checkbox', description: '', section, sectionIndent: true, fixed: value, ...more });
 	const java = { mode: 'java' } as const, database = { mode: 'database' } as const;
+	// A row the extension reads when a Java file is opened (src/java/default-folds-vscode.js).
+	const live = (section: string, key: string, label: string, description: string): SettingField =>
+		({ key: `rocketbrain.editor.folding.${key}`, label, kind: 'checkbox', source: 'application', description, section, sectionIndent: true, ...java });
 	return [
 		{ key: 'editor.showFoldingControls', label: 'Show code folding arrows', kind: 'checkbox', source: 'application',
 			description: 'Show folding arrows in the editor gutter.', toggleValues: { enabled: 'mouseover', disabled: 'never' } },
@@ -864,21 +868,25 @@ const codeFoldingFields = (): SettingField[] => {
 		fold('General', 'fileHeader', 'File header', true, { sectionGap: 9 }),
 		{ key: 'editor.foldingImportsByDefault', label: 'Imports', kind: 'checkbox', source: 'application', section: 'General',
 			sectionIndent: true, description: 'Fold the import section when a file opens.' },
-		fold('General', 'documentationComments', 'Documentation comments', false),
-		fold('General', 'methodBodies', 'Method bodies', false),
-		fold('General', 'customRegions', 'Custom folding regions', false),
-		fold('Java', 'oneLineMethods', 'One-line methods', true, java),
+		// These three fold Java files only, so the rows of DataGrip keep their marks.
+		live('General', 'documentationComments', 'Documentation comments', 'Fold the documentation comments of a Java file when it opens.'),
+		fold('General', 'documentationComments', 'Documentation comments', false, database),
+		live('General', 'methodBodies', 'Method bodies', 'Fold the bodies of the methods of a Java file when it opens.'),
+		fold('General', 'methodBodies', 'Method bodies', false, database),
+		live('General', 'customRegions', 'Custom folding regions', 'Fold the places between // region and // endregion of a Java file when it opens.'),
+		fold('General', 'customRegions', 'Custom folding regions', false, database),
+		live('Java', 'oneLineMethods', 'One-line methods', 'Show a method with one short statement on one line.'),
 		fold('Java', 'propertyAccessors', 'Simple property accessors', false, java),
-		fold('Java', 'innerClasses', 'Inner classes', false, java),
-		fold('Java', 'anonymousClasses', 'Anonymous classes', false, java),
+		live('Java', 'innerClasses', 'Inner classes', 'Fold the classes inside a class when a file opens.'),
+		live('Java', 'anonymousClasses', 'Anonymous classes', 'Fold the bodies of anonymous classes when a file opens.'),
 		fold('Java', 'annotations', 'Annotations', false, java),
 		fold('Java', 'closures', '"Closures" (anonymous classes implementing one method, before Java 8)', true, java),
-		fold('Java', 'genericParameters', 'Generic constructor and method parameters', true, java),
+		live('Java', 'genericParameters', 'Generic constructor and method parameters', 'Show the type arguments of a constructor as <~> where they repeat those of the declared type.'),
 		fold('Java', 'inferredVar', "Replace 'var' with inferred type", false, java),
 		fold('Java', 'i18nStrings', 'I18n strings', true, java),
-		fold('Java', 'suppressWarnings', '@SuppressWarnings', true, java),
-		fold('Java', 'lineComments', 'End of line comments sequence', false, java),
-		fold('Java', 'multilineComments', 'Multiline comments', false, java),
+		live('Java', 'suppressWarnings', '@SuppressWarnings', 'Show @SuppressWarnings as the names it lists.'),
+		live('Java', 'lineComments', 'End of line comments sequence', 'Fold line comments that follow each other when a file opens.'),
+		live('Java', 'multilineComments', 'Multiline comments', 'Fold comments of several lines when a file opens.'),
 		fold('JavaScript', 'oneLineFunctions', 'One-line functions in JavaScript and TypeScript', false, java),
 		fold('JavaScript', 'objectLiterals', 'Object literals', false, java),
 		fold('JavaScript', 'arrayLiterals', 'Array literals', false, java),
@@ -1001,13 +1009,13 @@ export function createSettingsPages(keys: { mainMenuPlacementStorageKey: string;
 			source: 'application', description: 'Choose how a script is divided in these dialects.', options: options([
 				'Into valid ANSI SQL statements or by separator', 'Into ANSI SQL statements', 'By statement separator']) },
 		{ key: 'rocketbrain.database.reviewParameters', label: 'Review parameters before execution', kind: 'checkbox',
-			disabled: true, source: 'application',
+			source: 'application',
 			description: 'Review values of named SQL parameters before running a statement.' },
 		{ key: 'rocketbrain.database.showExecutionTime', label: 'Show query execution time in the editor after query completion',
-			kind: 'checkbox', disabled: true, source: 'application', description: 'Display the elapsed time near the executed statement.' },
+			kind: 'checkbox', source: 'application', description: 'Display the elapsed time near the executed statement.' },
 		{ key: 'rocketbrain.database.warnUnsafeQueries', label: 'Show warning before running potentially unsafe queries',
-			kind: 'checkbox', disabled: true, source: 'application',
-			description: 'Warn about potentially unsafe SQL. Unbounded writes always require explicit confirmation.' },
+			kind: 'checkbox', source: 'application',
+			description: 'Ask before an UPDATE or DELETE without WHERE runs.' },
 	];
   };
   // System Settings as recorded in IntelliJ IDEA and DataGrip 2026.3 (orig-idea/settings-system-0222.png,
@@ -1619,7 +1627,8 @@ export function createSettingsPages(keys: { mainMenuPlacementStorageKey: string;
 		{ key: 'editor.autoClosingQuotes', label: 'Insert pair quote', kind: 'checkbox',
 			source: 'application', toggleValues: { enabled: 'languageDefined', disabled: 'never' },
 			description: 'Use the language configuration to close single and double quotes where allowed.' },
-		{ key: 'fixed:smartKeys.reformatBlockOnBrace', label: "Reformat block on typing '}'", kind: 'checkbox', description: '', fixed: true },
+		{ key: 'rocketbrain.java.reformatBlockOnBrace', label: "Reformat block on typing '}'", kind: 'checkbox', source: 'application', mode: 'java', description: 'Lay out a Java block when its closing brace is typed.' },
+		{ key: 'fixed:smartKeys.reformatBlockOnBrace', label: "Reformat block on typing '}'", kind: 'checkbox', description: '', fixed: true, mode: 'database' },
 		{ key: 'fixed:smartKeys.camelHumps', label: 'Use "CamelHumps" words', kind: 'checkbox', description: '', fixed: false },
 		{ key: 'fixed:smartKeys.camelHumpsDoubleClick', label: 'Honor "CamelHumps" words settings when selecting on double click', kind: 'checkbox', description: '', fixed: true },
 		{ key: 'editor.autoSurround', label: 'Surround selection on typing quote or brace', kind: 'checkbox',

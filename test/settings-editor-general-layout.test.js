@@ -68,7 +68,9 @@ const render = async (mode, page, prepare) => {
     ['rocketbrain.database.dataEditor.fontFamily', ''], ['rocketbrain.database.dataEditor.fontSize', 13], ['rocketbrain.database.dataEditor.lineHeight', 1.2],
     ['rocketbrain.database.dataEditor.alternateRowColors', false], ['rocketbrain.database.dataEditor.booleanDisplay', 'text'],
     ['emmet.triggerExpansionOnTab', true], ['emmet.excludeLanguages', ['markdown']], ['emmet.preferences', {}], ['emmet.syntaxProfiles', {}],
-    ['rocketbrain.database.todoMultiline', true]]);
+    ['rocketbrain.database.todoMultiline', true],
+    // The rows of Code Folding the extension reads when a Java file opens.
+    ...Object.entries(require('../src/java/default-folds').DEFAULT_FOLDS).filter(([kind]) => kind !== 'imports').map(([kind, value]) => [`rocketbrain.editor.folding.${kind}`, value])]);
   const configurationService = { keys: () => ({ default: [...defaults.keys()] }), inspect: key => ({ defaultValue: defaults.get(key) }), getValue: key => defaults.get(key),
     async updateValue() {} };
   // Editor > File Types asks the extension which ways of opening files it has.

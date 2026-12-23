@@ -3679,6 +3679,66 @@
           "scope": "application",
           "description": "Editor | General | Smart Keys: End on blank line moves caret to indent position. End fills an empty line up to the depth its code would have."
         },
+        "rocketbrain.editor.folding.oneLineMethods": {
+          "type": "boolean",
+          "default": true,
+          "scope": "application",
+          "description": "Editor | General | Code Folding: One-line methods. A method whose body is one short statement is shown on one line when a Java file opens."
+        },
+        "rocketbrain.editor.folding.genericParameters": {
+          "type": "boolean",
+          "default": true,
+          "scope": "application",
+          "description": "Editor | General | Code Folding: Generic constructor and method parameters. Type arguments of a constructor that repeat those of the declared type are shown as <~>."
+        },
+        "rocketbrain.editor.folding.suppressWarnings": {
+          "type": "boolean",
+          "default": true,
+          "scope": "application",
+          "description": "Editor | General | Code Folding: @SuppressWarnings. The annotation is shown as the names it lists."
+        },
+        "rocketbrain.editor.folding.documentationComments": {
+          "type": "boolean",
+          "default": false,
+          "scope": "application",
+          "description": "Editor | General | Code Folding: Documentation comments. They are folded when a Java file opens."
+        },
+        "rocketbrain.editor.folding.methodBodies": {
+          "type": "boolean",
+          "default": false,
+          "scope": "application",
+          "description": "Editor | General | Code Folding: Method bodies. They are folded when a Java file opens."
+        },
+        "rocketbrain.editor.folding.customRegions": {
+          "type": "boolean",
+          "default": false,
+          "scope": "application",
+          "description": "Editor | General | Code Folding: Custom folding regions. The places between // region and // endregion are folded when a Java file opens."
+        },
+        "rocketbrain.editor.folding.innerClasses": {
+          "type": "boolean",
+          "default": false,
+          "scope": "application",
+          "description": "Editor | General | Code Folding: Inner classes. Classes inside a class are folded when a Java file opens."
+        },
+        "rocketbrain.editor.folding.anonymousClasses": {
+          "type": "boolean",
+          "default": false,
+          "scope": "application",
+          "description": "Editor | General | Code Folding: Anonymous classes. Their bodies are folded when a Java file opens."
+        },
+        "rocketbrain.editor.folding.lineComments": {
+          "type": "boolean",
+          "default": false,
+          "scope": "application",
+          "description": "Editor | General | Code Folding: End of line comments sequence. Line comments that follow each other are folded when a Java file opens."
+        },
+        "rocketbrain.editor.folding.multilineComments": {
+          "type": "boolean",
+          "default": false,
+          "scope": "application",
+          "description": "Editor | General | Code Folding: Multiline comments. Comments of several lines are folded when a Java file opens."
+        },
         "rocketbrain.editor.completion.insertSingle": {
           "type": "boolean",
           "default": true,
@@ -3907,7 +3967,7 @@
           "type": "boolean",
           "default": true,
           "scope": "resource",
-          "description": "Database | Query Execution | Execute: show warnings for potentially unsafe queries. Unbounded writes still require explicit confirmation."
+          "description": "Database | Query Execution | Execute: ask before an UPDATE or DELETE without WHERE runs."
         },
         "rocketbrain.database.documentationAutoUpdate": {
           "type": "boolean",
@@ -4772,6 +4832,12 @@
           "default": true,
           "scope": "application",
           "description": "Editor | General | Postfix Completion: Show postfix completions as command completions. The Java postfix templates are also in the list of commands."
+        },
+        "rocketbrain.java.reformatBlockOnBrace": {
+          "type": "boolean",
+          "default": true,
+          "scope": "application",
+          "description": "Editor | General | Smart Keys: Reformat block on typing '}'. A Java block is laid out when its closing brace is typed on a line of its own."
         },
         "rocketbrain.java.gradleHome": {
           "type": "string",

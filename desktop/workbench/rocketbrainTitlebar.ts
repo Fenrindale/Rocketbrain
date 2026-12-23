@@ -71,6 +71,7 @@ import type { HomeRecentGroup } from './rocketbrainHomeRecentGroups.js';
 import { homeProjectIconMaxFileBytes, homeProjectIconMaxDataUrlLength, homeProjectIconMaxSaved,
 	homeProjectIconPngPattern, readHomeRecentIcons, checkHomeProjectIconSvg } from './rocketbrainHomeRecentIcons.js';
 import { connectTreeKeys } from './rocketbrainTreeKeys.js';
+import { connectTreeSearch } from './rocketbrainTreeSearch.js';
 import { navigationName, navigationOnlyType, navigationRowCommand, navigationSymbolName, navigationTreeNames, navigationTreePath, showNavigationList } from './rocketbrainNavigationList.js';
 import type { NavigationList, NavigationNeighbour } from './rocketbrainNavigationList.js';
 import { readUsedToolWindows, structureFollowsCursorKey, servicesOptionPrefix, gitCommitOptionPrefix, findTabPrefix, buildTabPrefix, structureSingleClickKey, toolWindowBarStateKeys, placeToolWindowButtons, updateToolWindowBarButtons, usedToolWindowsStorageKey, writeUsedToolWindows,
@@ -129,6 +130,8 @@ import type { ExplorerOptions } from './rocketbrainDatabaseExplorer.js';
 import { createInlayHintsPage, inlayHintOptions, inlayHintsKey, storedInlayHints } from './rocketbrainInlayHintsPage.js';
 import './rocketbrainInspectionProblems.js';
 import './rocketbrainIntentionFilter.js';
+import './rocketbrainGutterMarks.js';
+import './rocketbrainCodeFolds.js';
 import { connectIntentions } from './rocketbrainIntentionPopup.js';
 import { connectImportHint, importPopupsKey, type ImportHintEditor } from './rocketbrainImportHint.js';
 import { createInspectionsPage } from './rocketbrainInspectionsPage.js';
@@ -3089,6 +3092,7 @@ class RocketbrainWorkbench {
 		this.disposables.add(this.finding);
 		this.disposables.add(connectDefinitions(shared)); this.disposables.add(connectTargets(shared)); this.disposables.add(connectUsagesPopup(shared)); this.disposables.add(connectSearchPreview());
 		this.disposables.add(connectTreeKeys({ root: this.root, run: (command, ...args) => this.commands.executeCommand(command, ...args), say: error => this.notifications.error(error as Error), views: () => this.availableProjectViews(), view: () => this.projectViewId, nesting: () => void this.openProjectFileNestingDialog() }));
+		this.disposables.add(connectTreeSearch({ ...shared, list: () => this.lists.lastFocusedList, editor: () => this.editors.activeEditorPane?.focus(), parts: () => toolWindowParts.map(part => this.layout.isVisible(part) ? this.layout.getContainer(this.root.ownerDocument.defaultView!, part) : undefined) }));
 		this.building = connectBuild({ ...shared,
 			pane: () => (this.views.getActiveViewPaneContainerWithId?.(buildContainer)?.getView?.(buildView) as unknown as { element?: HTMLElement } | undefined)?.element,
 			used: () => { if (this.usedToolWindows.has('Build')) return; this.usedToolWindows.add('Build'); this.layoutStorage?.setItem(usedToolWindowsStorageKey, writeUsedToolWindows(this.layoutStorage.getItem(usedToolWindowsStorageKey), this.workspace.getWorkspace().id, this.usedToolWindows)); },
@@ -18458,7 +18462,7 @@ class RocketbrainWorkbench {
 			search.addEventListener('click', () => {
 				close();
 				void this.focusProjectToolWindow()
-					.then(() => this.commands.executeCommand('list.find'))
+					.then(() => this.commands.executeCommand('rocketbrain.desktop.tree.speedSearch'))
 					.catch(error => this.notifications.error(error));
 			});
 			menu.append(search);
@@ -18601,7 +18605,7 @@ class RocketbrainWorkbench {
 		arrangeToolWindowMenu(menu, recorded, toolPart, (command, stay) => { if (!stay) close(); void Promise.resolve(command === 'list.find' &&
 			(kind === 'container' ? this.views.openViewContainer(id, true) : this.views.openView(id, true)))
 			.then(() => command === 'list.find' && (label === 'Problems' ? openProblemsSpeedSearch(this.views.getActiveViewWithId?.(
-				'workbench.panel.markers.view') as unknown as ProblemsViewLike | undefined) : toolPart && openTreeSearch(this.layout.getContainer(window, toolPart))) ? undefined : this.commands.executeCommand(command))
+				'workbench.panel.markers.view') as unknown as ProblemsViewLike | undefined) : toolPart && openTreeSearch(this.layout.getContainer(window, toolPart))) ? undefined : this.commands.executeCommand(command === 'list.find' ? 'rocketbrain.desktop.tree.speedSearch' : command))
 			.catch(error => this.notifications.error(error)); }, label,
 			key => key === structureFollowsCursorKey ? (this.views.getActiveViewWithId?.('outline') as unknown as
 				{ outlineViewState?: { followCursor?: boolean } } | null)?.outlineViewState?.followCursor === true

@@ -65,5 +65,6 @@ test('refuses ambiguous directives, executable comments, and malformed routine f
     'DELIMITER //\nCREATE PROCEDURE f() BEGIN IF 1 THEN SELECT 1; END LOOP; END//',
     'DELIMITER //\nCREATE PROCEDURE f() BEGIN SELECT 1; //', 'DELIMITER //\nCREATE PACKAGE f AS BEGIN x; END//'];
   for (const source of samples) assert.throws(() => formatSql(source));
-  assert.throws(() => formatSql('SELECT 1;\n'.repeat(101)), /100 SQL statements/);
+  // A script of more than a hundred statements is formatted like a short one.
+  assert.equal(formatSql('select 1  from dual;\n'.repeat(101)), 'select 1\nfrom dual;\n'.repeat(101));
 });

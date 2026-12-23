@@ -89,6 +89,6 @@ test('a row of Database Explorer asks for the files, a file asks for the data so
 test('statements of a dump: other delimiters, code in comments, any length', async () => {
   const dump = `/*!40101 SET NAMES utf8mb4 */;\n/* plain */;\nDELIMITER ;;\n/*!50003 CREATE TRIGGER t BEFORE INSERT ON a FOR EACH ROW BEGIN SET NEW.n = 1; END */;;\nDELIMITER ;\n/*M!100616 SET @x = 1 */;\ninsert into a values ('/*!');`;
   assert.deepEqual([...eachStatement(dump, { noBackslashEscapes: false })].map(({ sql }) => sql), ['/*!40101 SET NAMES utf8mb4 */;', '/* plain */;', '/*!50003 CREATE TRIGGER t BEFORE INSERT ON a FOR EACH ROW BEGIN SET NEW.n = 1; END */', '/*M!100616 SET @x = 1 */;', "insert into a values ('/*!');"]);
-  const many = 'select 1;'.repeat(101); assert.throws(() => splitVisibleStatements(many, {}), /at most 100/u); assert.equal([...eachStatement(many, {})].length, 101);
+  const many = 'select 1;'.repeat(101); assert.equal(splitVisibleStatements(many, {}).length, 101); assert.equal([...eachStatement(many, {})].length, 101);
   assert.equal(await textOf(Buffer.from('\ufeffselect 1', 'utf16le')), 'select 1'); assert.equal(await textOf(Buffer.from('\ufeff가')), '가'); assert.equal(await textOf(Buffer.from([0xb0, 0xa1]), bytes => new TextDecoder('euc-kr').decode(bytes)), '가');
 });

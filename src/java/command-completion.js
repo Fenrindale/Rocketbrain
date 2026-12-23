@@ -16,36 +16,41 @@ const KEYWORDS = new Set([...PRIMITIVES, ...CONSTANTS, ...('abstract assert brea
 const STATEMENTS = new Set(['if', 'for', 'while', 'do', 'try', 'synchronized', 'switch', 'block', 'labeled', 'return', 'throw', 'yield', 'jump', 'assert', 'declaration', 'expression', 'local-class', 'empty']);
 const EXPRESSIONS = new Set(['call', 'creation', 'value', 'chain', 'lambda', 'ternary', 'assignment', 'unary', 'cast', 'instanceof', 'new-array']);
 const ASSIGNS = new Set(['=', '+=', '-=', '*=', '/=', '%=', '&=', '|=', '^=', '<<=', '>>=', '>>>=', '++', '--']);
+/** The signs that calculate with two values, those first that hold them least tightly. */
+const RANKS = [['||'], ['&&'], ['|'], ['^'], ['&'], ['==', '!='], ['<', '>', '<=', '>=', 'instanceof'], ['<<'], ['+', '-'], ['*', '/', '%']], rankOf = sign => RANKS.findIndex(signs => signs.includes(sign));
 /** Words that are no keywords of Java and still name no type where they stand before a name. */
 const NO_TYPES = new Set(['permits', 'yield', 'record', 'when']), OPENING = new Set(['(', '[', '{']), CLOSING = new Set([')', ']', '}']);
 const SURROUNDS = [['doWhile', 'do / while'], ['for', 'for'], ['if', 'if'], ['ifElse', 'if / else'], ['runnable', 'Runnable'], ['synchronized', 'synchronized'], ['tryCatch', 'try / catch'], ['tryCatchFinally', 'try / catch / finally'],
   ['tryFinally', 'try / finally'], ['while', 'while'], ['braces', '{ }']];
 const MADE = [['all', 'All-Args Constructor'], ['constructor', 'Constructor'], ['equals', 'equals() and hashCode()'], ['getter', 'Getters'], ['accessors', 'Getters and Setters'], ['none', 'No-Args Constructor'], ['setter', 'Setters'], ['string', 'toString()']];
+/** The same for the one field at whose type the caret stands. The original shows no key behind these. */
+const MADE_FOR_ONE = [['getter', "Generate 'Getter'"], ['accessors', "Generate 'Getter' and 'Setter'"], ['setter', "Generate 'Setter'"]];
 
 /** Every command in the order of the list: { id, label, key, tag }. The tag is another name that finds it, and that the row shows then. */
 const COMMANDS = [
   { id: 'commentBlock', label: 'Comment with block comment', key: 'Ctrl+Shift+/' }, { id: 'commentLine', label: 'Comment with line comment', key: 'Ctrl+/' },
-  ...MADE.map(([kind, name]) => ({ id: `generate:${kind}`, label: `Generate '${name}'`, key: 'Alt+Insert' })),
+  ...MADE.map(([kind, name]) => ({ id: `generate:${kind}`, label: `Generate '${name}'`, key: 'Alt+Insert' })), ...MADE_FOR_ONE.map(([kind, label]) => ({ id: `generateOne:${kind}`, label })),
   { id: 'reformat', label: 'Reformat code', key: 'Ctrl+Alt+L' }, { id: 'rename', label: 'Rename', key: 'Shift+F6' },
-  ...SURROUNDS.map(([kind, name]) => ({ id: `surround:${kind}`, label: `Surround with '${name}'`, key: 'Ctrl+Alt+T' })),
-  { id: 'signature', label: 'Change signature', key: 'Ctrl+F6' }, { id: 'declaration', label: 'Go to declaration', key: 'Ctrl+B' }, { id: 'delete', label: 'Delete element' }, { id: 'copy', label: 'Copy', key: 'F5' }, { id: 'move', label: 'Move', key: 'F6' },
+  ...SURROUNDS.map(([kind, name]) => ({ id: `surround:${kind}`, label: `Surround with '${name}'`, key: 'Ctrl+Alt+T', tag: 'surround with' })),
+  { id: 'signature', label: 'Change signature', key: 'Ctrl+F6' }, { id: 'declaration', label: 'Go to declaration', key: 'Ctrl+B' }, { id: 'copy', label: 'Copy', key: 'F5' }, { id: 'delete', label: 'Delete element', tag: 'delete' }, { id: 'move', label: 'Move', key: 'F6' },
   { id: 'imports', label: 'Optimize imports', key: 'Ctrl+Alt+O' }, { id: 'documentation', label: 'Quick documentation', key: 'Ctrl+Q' }, { id: 'safeDelete', label: 'Safe delete', key: 'Alt+Delete' }, { id: 'usages', label: 'Show usages', key: 'Ctrl+Alt+F7' },
   { id: 'hierarchy', label: 'Type hierarchy', key: 'Ctrl+H' }, { id: 'typeInfo', label: 'Type info', key: 'Ctrl+Shift+P' }, { id: 'reference', label: 'Copy reference', key: 'Ctrl+Alt+Shift+C' }, { id: 'extract', label: 'Extract method', key: 'Ctrl+Alt+M', tag: 'Introduce method' },
   { id: 'members', label: 'Go to members', key: 'Ctrl+F12', tag: 'File Structure' }, { id: 'inline', label: 'Inline', key: 'Ctrl+Alt+N' }, { id: 'constant', label: 'Introduce constant', key: 'Ctrl+Alt+C', tag: 'Extract constant' }, { id: 'field', label: 'Introduce field', key: 'Ctrl+Alt+F', tag: 'Extract field' },
   { id: 'parameter', label: 'Introduce parameter', key: 'Ctrl+Alt+P', tag: 'Extract parameter' }, { id: 'variable', label: 'Introduce variable', key: 'Ctrl+Alt+V', tag: 'Extract local variable' }, { id: 'templates', label: 'Show live templates', key: 'Ctrl+J' }
 ];
-const GENERATE = MADE.map(([kind]) => `generate:${kind}`), SURROUND = SURROUNDS.map(([kind]) => `surround:${kind}`);
+const GENERATE = MADE.map(([kind]) => `generate:${kind}`), GENERATE_ONE = MADE_FOR_ONE.map(([kind]) => `generateOne:${kind}`), SURROUND = SURROUNDS.map(([kind]) => `surround:${kind}`);
 /** On an empty line of a class one dot puts the constructors that are written at once behind the others. */
 const ONE_DOT = ['constructor', 'equals', 'getter', 'accessors', 'setter', 'all', 'none', 'string'].map(kind => `generate:${kind}`);
 /** What the original offered at each kind of place. Those with a star were not looked at there; they take the commands of the nearest kind. */
 const OFFERED = {
   name: ['commentBlock', 'reformat', 'rename', 'declaration', 'safeDelete', 'typeInfo', 'extract', 'members', 'variable'],
   /* * */ called: ['commentBlock', 'reformat', 'rename', 'declaration', 'documentation', 'usages', 'members'],
-  /* * */ declared: ['commentBlock', 'reformat', 'rename', 'safeDelete', 'usages', 'typeInfo', 'members'],
+  declared: ['commentBlock', 'reformat', 'rename', 'usages', 'members'],
   literal: ['commentBlock', 'reformat', 'typeInfo', 'extract', 'members', 'constant', 'field', 'parameter', 'variable'],
   call: ['commentBlock', 'reformat', 'typeInfo', 'extract', 'members', 'inline', 'variable'],
   statement: ['commentBlock', 'reformat', ...SURROUND, 'delete', 'members'],
   block: ['commentBlock', 'commentLine', 'reformat', 'delete', 'extract', 'members'],
+  rule: ['commentBlock', 'reformat', 'delete', 'members'],
   /* * */ part: ['commentBlock', 'reformat', 'members'],
   method: ['commentBlock', 'commentLine', 'reformat', 'rename', 'signature', 'delete', 'move', 'members', 'inline'],
   /* * */ type: ['commentBlock', 'commentLine', 'reformat', 'members'],
@@ -57,16 +62,24 @@ const OFFERED = {
   parameter: ['commentBlock', 'reformat', 'rename', 'signature', 'move', 'usages', 'typeInfo', 'members'],
   parameterType: ['commentBlock', 'reformat', 'signature', 'declaration', 'move', 'documentation', 'hierarchy', 'reference', 'members'],
   receiver: ['commentBlock', 'reformat', 'signature', 'move', 'typeInfo', 'extract', 'members'],
-  /* * */ typeWord: ['commentBlock', 'reformat', 'declaration', 'documentation', 'hierarchy', 'reference', 'members'],
+  typeWord: ['commentBlock', ...GENERATE_ONE, 'reformat', 'declaration', 'documentation', 'safeDelete', 'hierarchy', 'members'],
+  typeEnd: ['commentBlock', 'reformat', 'members'],
   imported: ['commentBlock', 'reformat', 'declaration', 'imports', 'documentation', 'safeDelete', 'members'],
   keyword: ['commentBlock', 'reformat', 'members']
 };
+/**
+ * What a declared name has more, by what declares it: a statement of its own, a lambda without types, a test with instanceof, the head
+ * of a record, an enum. The original also lists Type info at every declared name, Introduce constant, field and parameter at a variable
+ * that gets a value where it is declared, Safe delete at the variable of a for and Move at a constant: here those commands could only
+ * answer that they can't, so the rows are left out.
+ */
+const DECLARED = { local: ['safeDelete'], untyped: ['typeInfo'], test: ['typeInfo', 'extract'], component: ['copy', 'delete', 'move', 'documentation'], constant: ['delete', 'documentation'] };
 /** The kinds that are values. */
 const VALUES = new Set(['name', 'literal', 'call']);
 /** The kinds behind which nothing has members, so that one dot shows the commands alone. */
-const BARE = new Set(['statement', 'block', 'part', 'method', 'type', 'field', 'classBlank', 'codeBlank']);
-/** The kinds where a line of code can be logged. */
-const LOGGED = new Set(['name', 'called', 'literal', 'call', 'statement', 'block', 'method', 'methodName', 'className', 'field', 'imported', 'keyword']);
+const BARE = new Set(['statement', 'block', 'rule', 'part', 'method', 'type', 'field', 'classBlank', 'codeBlank']);
+/** The kinds where a line of code can be logged: all but the parameters of a method and what stands with them, and the empty lines. */
+const LOGGED = new Set(['name', 'called', 'declared', 'literal', 'call', 'statement', 'block', 'rule', 'method', 'methodName', 'className', 'field', 'typeWord', 'typeEnd', 'imported', 'keyword']);
 
 // The same text is read for its place, its commands and what they write.
 const files = [];
@@ -91,9 +104,10 @@ const DOTS = /(\.+)([\p{L}\p{N}_]*|(?<=[^.]\.\.|^\.\.)[\p{L}{'][\p{L}\p{N}_ '{}-
 /**
  * The dots before a caret and what is typed behind them: { dots, at, filter, close, text }. `text` is the source without them, `at` where
  * they stood, `close` how many signs behind the filter are a bracket and a quote that the editor closed. Undefined where no command is asked for.
- * braces, quotes: whether the editor closes them at all.
+ * braces, quotes: whether the editor closes them at all. A brace typed behind dots is closed by nobody in Java (src/typed-pairs.js has no
+ * such pair, and Smart Keys pairs one only behind =, ] and ->), so a brace behind the caret is code unless the caller knows better.
  */
-function dotsAt(source, offset, { braces = true, quotes = true } = {}) {
+function dotsAt(source, offset, { braces = false, quotes = true } = {}) {
   if (source.length > LONGEST || /[\p{L}\p{N}_$.]/u.test(source[offset] ?? '')) return undefined;
   const line = source.slice(source.lastIndexOf('\n', offset - 1) + 1, offset), found = DOTS.exec(line); if (!found) return undefined;
   const dots = found[1].length, filter = found[2], at = offset - dots - filter.length, count = sign => filter.split(sign).length - 1; if (dots > 2 || dots === 1 && NUMBER.test(line.slice(0, found.index))) return undefined;
@@ -103,6 +117,13 @@ function dotsAt(source, offset, { braces = true, quotes = true } = {}) {
 }
 
 const closed = (text, at) => `${text.slice(0, at)};${text.slice(at)}`;
+/** Whether no code follows a place on its line. A comment is none, and one in stars may go on over lines: the code ended before it. */
+function endsLine(text, at) {
+  for (;;) {
+    while (text[at] === ' ' || text[at] === '\t') at++; if (text.startsWith('//', at)) return true; if (!text.startsWith('/*', at)) return /^(?:\r?\n|$)/u.test(text.slice(at, at + 2));
+    const stop = text.indexOf('*/', at + 2); if (stop < 0) return true; at = stop + 2;
+  }
+}
 /** Whether a new statement can begin with a word, so that the code before it only lacks its semicolon. */
 const begins = value => value === undefined || value === '}' || value === '@' || WORD.test(value) && !['instanceof', 'extends', 'implements', 'throws', 'permits'].includes(value);
 /**
@@ -115,12 +136,12 @@ function placeAt(source, at) {
   // Code that is being typed often lacks its semicolon. It is read with one. The values of an array need none: its brace ends the last of them.
   let file = read(source); const index = file.tokens.findIndex(token => token.end === at); if (index < 0) return undefined;
   const lacksEnd = () => { const around = partsAround(file.parts, at - 1); return around.some(node => node.type === 'block' || node.type === 'method' && node.body?.start < at) && around.find(node => ['block', 'array', 'class-body', 'switch'].includes(node.type))?.type !== 'array'; };
-  const isOpen = !/^[;{}]$/u.test(file.tokens[index].value) && BLANK.test(source.slice(at, stop)) && begins(file.tokens[index + 1]?.value) && lacksEnd();
+  const isOpen = !/^[;{}]$/u.test(file.tokens[index].value) && endsLine(source, at) && begins(file.tokens[index + 1]?.value) && lacksEnd();
   if (isOpen) file = read(closed(source, at));
   const place = codeAt(file, source, at, index); if (!place) return undefined;
   if (isOpen && place.isLast) place.isOpen = true;
   // The semicolon that was only put in for reading is no part of the code.
-  if (isOpen) { for (const range of [place, place.statement]) if (range?.end > at) range.end--; }
+  if (isOpen) { for (const range of [place, place.statement, place.value]) if (range?.end > at) range.end--; if (place.whole?.[1] > at) place.whole[1]--; }
   return place;
 }
 
@@ -150,13 +171,37 @@ function isAnnotation(tokens, at) { while (at > 1 && tokens[at - 1].value === '.
 /** Whether the word at a place of the tokens can be the type of a name behind it: the String of String name. */
 function isTypeWord(tokens, at) { const value = tokens[at]?.value; return value !== undefined && (PRIMITIVES.has(value) || value === 'var' || WORD.test(value) && !KEYWORDS.has(value) && !NO_TYPES.has(value) && !isAnnotation(tokens, at)); }
 /**
- * Whether a type ends with the bracket at a place of the tokens: String[], List<String>. The > of a comparison has no < with only the words
- * of types between them, and the ? of List<?> stands behind the < or a comma: behind a value it chooses between two others.
+ * Where a type begins that ends with the word or the bracket at a place of the tokens: String[], List<String>, java.util.List<String>.
+ * -1 where none ends. The > of a comparison has no < with only the words of types between them, and the ? of List<?> stands behind
+ * the < or a comma: behind a value it chooses between two others.
  */
-function endsType(tokens, at) {
+function typeBegin(tokens, at) {
   while (tokens[at]?.value === ']' && tokens[at - 1]?.value === '[') at -= 2;
-  if (tokens[at]?.value === '>') { let depth = 0; for (; at >= 0; at--) { const { value } = tokens[at]; if (value === '>') depth++; else if (value === '<') { if (!--depth) break; } else if (!WORD.test(value) && !['.', ',', '?', '&', '[', ']', '@'].includes(value) || value === '?' && !['<', ','].includes(tokens[at - 1]?.value)) return false; } at--; }
-  return isTypeWord(tokens, at);
+  if (tokens[at]?.value === '>') { let depth = 0; for (; at >= 0; at--) { const { value } = tokens[at]; if (value === '>') depth++; else if (value === '<') { if (!--depth) break; } else if (!WORD.test(value) && !['.', ',', '?', '&', '[', ']', '@'].includes(value) || value === '?' && !['<', ','].includes(tokens[at - 1]?.value)) return -1; } at--; }
+  if (!isTypeWord(tokens, at)) return -1; while (at > 1 && tokens[at - 1].value === '.' && WORD.test(tokens[at - 2].value) && !KEYWORDS.has(tokens[at - 2].value)) at -= 2; return at;
+}
+const endsType = (tokens, at) => typeBegin(tokens, at) >= 0;
+/** Whether a token can end a value, so that a sign behind it calculates with two of them. */
+const endsValue = value => value !== undefined && (/^(?:["'\d)\]]|\.\d|\+\+$|--$)/u.test(value) || WORD.test(value) && (!KEYWORDS.has(value) || CONSTANTS.has(value) || value === 'this' || value === 'class'));
+/**
+ * Whether the value from one token to another ends a calculation: it stands behind a sign that calculates with two values, and the sign
+ * behind it holds it no tighter. The size of count + size does, the one of count + size * 2 and of -size does not. A shift to the right is
+ * read as two signs or three.
+ */
+function endsSum(tokens, first, last) {
+  const shifts = at => tokens[at]?.value === '>' && tokens[at + 1]?.value === '>' && tokens[at].end === tokens[at + 1].start;
+  let sign = first - 1; while (shifts(sign - 1)) sign--;
+  const rank = endsValue(tokens[sign - 1]?.value) ? rankOf(sign < first - 1 ? '<<' : tokens[sign]?.value) : -1; return rank >= 0 && rankOf(shifts(last + 1) ? '<<' : tokens[last + 1]?.value) <= rank;
+}
+/** Where one of the things between commas begins, by the name it ends with: a parameter with its annotations, a component of a record, a constant of an enum. */
+function listedFrom(tokens, name) {
+  let first = name; for (let depth = 0; first > 0; first--) { const { value } = tokens[first - 1]; if (value === ')' || value === '>') depth++; else if (depth && (value === '(' || value === '<')) depth--; else if (!depth && ['(', ',', '{', ';'].includes(value)) break; }
+  return first;
+}
+/** Such a thing with the comma that goes when it is deleted: the one behind it and the blank that follows, or the one before the last of them. [start, end] */
+function withComma(text, tokens, first, last, start = tokens[first].start) {
+  const comma = tokens[last + 1], after = tokens[last + 2]; if (comma?.value === ',') return [start, after && !text.slice(comma.end, after.start).includes('\n') ? after.start : comma.end];
+  return [tokens[first - 1]?.value === ',' ? tokens[first - 1].start : start, tokens[last].end];
 }
 /** The pieces of code that declare local variables, as { start, end }: a declaration, the first part of a for and the resources of a try. */
 const declaring = parts => parts.flatMap(node => node.type === 'declaration' ? [node] : node.type === 'for' && node.init ? [{ start: node.init[0], end: node.init[1] }] : node.type === 'try' ? node.resources.map(([start, end]) => ({ start, end })) : []);
@@ -196,33 +241,44 @@ function codeAt({ parts, tokens }, text, at, index) {
     return { kind: isWhole ? 'block' : 'part', start: whole.bodyStart ?? whole.start, end: at, ...whole.type === 'initializer' && { isInitializer: true } };
   }
   if (value === ';') {
-    // What stands behind the arrow of a case can't go, and no other statement may stand there: a throw is no exception.
-    const rule = partsAround(parts, at - 1).find(node => node.type === 'case' && node.end === at); if (rule?.arrow) return { kind: 'part', start: rule.bodyStart, end: at };
+    // What stands behind the arrow of a case can't go alone, and no other statement may stand there: a throw is no exception. The whole rule goes.
+    const rule = partsAround(parts, at - 1).find(node => node.type === 'case' && node.end === at); if (rule?.arrow) return { kind: 'rule', start: rule.bodyStart, end: at, whole: [rule.start, at], type: rule.isStatement ? 'throw' : 'expression' };
     const whole = ends.find(node => (node.type === 'field' || node.type === 'method' || STATEMENTS.has(node.type)) && isClosed(tokens, node.start, at));
     return whole && { kind: whole.type === 'field' ? 'field' : whole.type === 'method' ? 'method' : 'statement', start: whole.start, end: at, name: whole.names?.[0] ?? whole.name, ...whole.type === 'method' && { isAbstract: true, head: headOf(whole) }, type: whole.type };
   }
-  if (value === ')' || value === ']') {
-    const whole = ends.filter(node => ['call', 'creation', 'value', 'new-array'].includes(node.type)).at(-1); if (!whole) return undefined; const name = whole.type === 'call' ? calledName(tokens, index) : undefined;
+  /** The method in whose head the place stands, behind its name. */
+  const headAt = () => parts.find(node => node.type === 'method' && node.name && token.start > node.name[1] && at <= (node.body?.start ?? node.end));
+  if (value === ')' || value === ']' || value === '>') {
+    const whole = value === '>' ? undefined : ends.filter(node => ['call', 'creation', 'value', 'new-array'].includes(node.type)).at(-1), name = whole?.type === 'call' ? calledName(tokens, index) : undefined;
     // this(…) and super(…) are no values.
-    return whole.type === 'call' && !name ? { kind: 'part', start: whole.start, end: at } : value$('call', whole.start, { name });
+    if (whole) return whole.type === 'call' && !name ? { kind: 'part', start: whole.start, end: at } : value$('call', whole.start, { name });
+    // A type that ends in a bracket, before the name it is given to: List<String> names. One that a method gives back belongs to the method.
+    const first = value !== ')' && isLine && WORD.test(next.value) && !KEYWORDS.has(next.value) && tokens[index + 2]?.value !== '(' ? typeBegin(tokens, index) : -1; if (first < 0) return undefined;
+    // Only the word behind it tells a type from a comparison: a > b. It is one where that word is declared.
+    const head = headAt(), start = tokens[first].start, named = codeAt({ parts, tokens }, text, next.end, index + 1)?.kind; if (named !== 'declared' && named !== 'parameter') return undefined; if (named === 'declared') return { kind: 'typeEnd', start, end: at };
+    // Of a parameter it has what the method has. Behind the brackets of an array the dots are on their way to "...", and nothing is offered.
+    return value === ']' ? undefined : { kind: 'parameterType', start, end: at, name: head.name, head: headOf(head), isConstructor: head.isConstructor, isWhole: true };
   }
+  // An increment behind its variable is a value too, though none that a variable could keep in its place.
+  if (value === '++' || value === '--') { const whole = ends.find(node => node.type === 'unary'); return whole && value$('call', whole.start, { isStep: true }); }
   if (/^["'\d]/u.test(value) || /^\.\d/u.test(value) || CONSTANTS.has(value)) return value$('literal', token.start);
   if (!WORD.test(value) || text[token.start - 1] === '\\') return undefined;
 
   const same = range => range?.[0] === token.start, type = parts.find(node => node.type === 'type' && same(node.name)); if (type) return { kind: 'className', start: startOf(tokens, type), end: type.end, name: type.name, word };
   const method = parts.find(node => node.type === 'method' && same(node.name)); if (method) return { kind: 'methodName', start: method.start, end: method.end, name: method.name, head: headOf(method), word, isConstructor: method.isConstructor, isAbstract: !method.body };
-  const head = parts.find(node => node.type === 'method' && node.name && token.start > node.name[1] && at <= (node.body?.start ?? node.end)), list = head?.parameters ?? []; if (list.some(item => same(item.name))) return { kind: 'parameter', ...word, name: head.name, head: headOf(head), word, isConstructor: head.isConstructor };
+  const head = headAt(), list = head?.parameters ?? []; if (list.some(item => same(item.name))) return { kind: 'parameter', ...word, name: head.name, head: headOf(head), word, isConstructor: head.isConstructor };
   if (parts.some(node => node.type === 'labeled' && node.start === token.start && next?.value === ':') || ['break', 'continue', 'package'].includes(before?.value)) return undefined;
   // this and the class of a type are values, though they end in a keyword.
   if ((value === 'this' || value === 'class' && before?.value === '.') && !['(', '.', '::'].includes(next?.value)) {
     let first = index; while (first > 1 && tokens[first - 1].value === '.') { first -= 2; while (first > 1 && tokens[first].value === ']' && tokens[first - 1].value === '[') first -= 2; }
     // Behind its type in the head of a method this is the receiver, the object the method is called on: it has a type like a value, and belongs to the method like a parameter.
     if (head && value === 'this' && endsType(tokens, first - 1)) return { kind: 'receiver', start: tokens[first].start, end: at, name: head.name, head: headOf(head), isConstructor: head.isConstructor };
-    return value$('call', tokens[first].start);
+    // Like a value that is written out they name no variable and call nothing. A constant can't hold the object it belongs to.
+    return value$('literal', tokens[first].start, value === 'this' ? { isSelf: true } : {});
   }
-  // Behind the type of the last parameter a third dot can follow.
-  const own = list.find(item => item.name[0] > at), canVary = own !== undefined && own === list.at(-1) && next?.start === own.name[0];
-  if (KEYWORDS.has(value) || ['record', 'sealed', 'permits', 'non', 'yield'].includes(value) && next && WORD.test(next.value) && isLine) return { kind: 'keyword', ...word, ...PRIMITIVES.has(value) && canVary && { canVary } };
+  // Behind the type of a parameter a third dot can follow. A type of the language has nothing else to offer there, and no list opens.
+  const own = list.find(item => item.name[0] > at), canVary = own !== undefined && next?.start === own.name[0]; if (canVary && PRIMITIVES.has(value)) return undefined;
+  if (KEYWORDS.has(value) || ['record', 'sealed', 'permits', 'non', 'yield'].includes(value) && next && WORD.test(next.value) && isLine) return { kind: 'keyword', ...word };
   // A word of an import or of the package: only the last one names something.
   let back = index; while (back > 1 && tokens[back - 1].value === '.' && WORD.test(tokens[back - 2].value)) back -= 2; const lead = tokens[back - 1]?.value === 'static' ? tokens[back - 2]?.value : tokens[back - 1]?.value;
   if (lead === 'package') return undefined; if (lead === 'import') return next?.value === ';' && (/^\p{Lu}/u.test(value) || tokens[back - 1].value === 'static') ? { kind: 'imported', ...word, word } : undefined;
@@ -230,23 +286,54 @@ function codeAt({ parts, tokens }, text, at, index) {
   const isWord = item => item && WORD.test(item.value) && !KEYWORDS.has(item.value);
   if (own && !['@', '='].includes(before?.value)) return { kind: 'parameterType', ...word, name: head.name, head: headOf(head), word, isConstructor: head.isConstructor, canVary };
   const inner = partsAround(parts, token.start), isLabel = inner[0]?.type === 'case' && at <= inner[0].bodyStart, lambda = inner.find(node => node.type === 'lambda' && node.body && at <= node.body.start);
-  if (!isLabel && next?.value === '->' || parts.some(node => node.type === 'field' && node.names.some(same)) || parts.some(node => node.type === 'constant' && same(node.name))) return { kind: 'declared', ...word, word, isValue: next?.value === '->' };
+  /** A name that is declared at the word. as: what declares it, where that gives it more commands. */
+  const declared = (as, more) => ({ kind: 'declared', ...word, word, ...as && { as }, ...more });
+  if (parts.some(node => node.type === 'field' && node.names.some(same))) return declared();
+  // A constant of an enum goes with its comma, and with the comment above it like any member.
+  const constant = parts.find(node => node.type === 'constant' && same(node.name));
+  if (constant) { const first = listedFrom(tokens, index); return declared('constant', { whole: withComma(text, tokens, first, tokenFrom(tokens, constant.end) - 1, commentsBefore(text, tokens[first - 1]?.end ?? 0, tokens[first].start).at) }); }
+  if (!isLabel && next?.value === '->') return declared('untyped');
   /** Whether a word stands where a name is given: behind the word of a type, and not as the name of a method. */
   const isNamed = place => isTypeWord(tokens, place - 1) && tokens[place + 1]?.value !== '(';
-  if (isNamed(index)) return { kind: 'declared', ...word, word };
-  // String[] names, List<String> names and the second name of int a, b: what a statement, a for or a try declares at this place.
-  if (['>', ']', ','].includes(before?.value) && declaring(parts).some(piece => piece.start <= token.start && at <= piece.end && declaredIn(tokens, piece).includes(index))) return { kind: 'declared', ...word, word };
   // The same where no statement stands: a component of a record, the variable of a for or of a pattern, a parameter of a lambda with its type.
   const inRecord = () => [',', ')'].includes(next?.value) && parts.some(node => node.type === 'type' && node.word === 'record' && token.start > node.name[1] && at <= node.body.start), inFor = () => next?.value === ':' && tokens[openBefore(tokens, index) - 1]?.value === 'for';
   const inPattern = () => isLabel || parts.some(node => node.type === 'instanceof' && node.start < token.start && at <= node.end && tokens.some(item => item.value === 'instanceof' && item.start > node.start && item.end < token.start));
-  if (before?.value === '...' || ['>', ']'].includes(before?.value) && endsType(tokens, index - 1) && (inRecord() || inFor() || lambda || inPattern())) return { kind: 'declared', ...word, word };
+  /**
+   * A name behind its type. The variable that ends a test with instanceof stands for the test, which is the value there. A component goes
+   * with its comma. A statement that declares a variable can go as a whole; the head of a for, of a try or of a catch can't.
+   */
+  const typed = () => {
+    const test = inner.find(node => node.type === 'instanceof' && node.end === at && node.start < token.start); if (test) return declared('test', { value: { start: test.start, end: at }, isCode });
+    if (inRecord()) return declared('component', { whole: withComma(text, tokens, listedFrom(tokens, index), index) });
+    return declared(inner.some(node => node.type === 'declaration' && declaredIn(tokens, node).includes(index)) ? 'local' : undefined);
+  };
+  if (isNamed(index)) return typed();
+  // String[] names, List<String> names and the second name of int a, b: what a statement, a for or a try declares at this place.
+  if (['>', ']', ','].includes(before?.value) && declaring(parts).some(piece => piece.start <= token.start && at <= piece.end && declaredIn(tokens, piece).includes(index))) return typed();
+  if (before?.value === '...' || ['>', ']'].includes(before?.value) && endsType(tokens, index - 1) && (inRecord() || inFor() || lambda || inPattern())) return typed();
   const inHead = head || parts.some(node => node.type === 'type' && token.start > node.name[1] && at <= node.body.start), isVariable = () => tokens.some((item, place) => item.value === value && place !== index && isNamed(place));
-  if (['new', '@', 'extends', 'implements', 'throws', 'instanceof', 'permits'].includes(before?.value) || inHead || isLine && isWord(next) || /^\p{Lu}(?:$|.*\p{Ll})/u.test(value) && next?.value !== '(' && !isVariable()) return { kind: 'typeWord', ...word, word };
-  if (next?.value === '(' || before?.value === '::') return { kind: 'called', ...word, word }; if (lambda) return { kind: 'declared', ...word, word, isValue: true };
+  if (['new', '@', 'extends', 'implements', 'throws', 'instanceof', 'permits'].includes(before?.value) || inHead || isLine && isWord(next) || /^\p{Lu}(?:$|.*\p{Ll})/u.test(value) && next?.value !== '(' && !isVariable()) {
+    // In front of the name of a variable or of a field the word belongs to that declaration: Safe delete takes the declaration, and a field can get its accessors.
+    const owner = inner.find(node => node.type === 'field' || node.type === 'declaration'), [local] = owner?.type === 'declaration' ? declaredIn(tokens, owner) : [], of = owner?.type === 'field' ? owner.names[0] : local === undefined ? undefined : [tokens[local].start, tokens[local].end];
+    // What an annotation is given stands in front of the name too, in brackets: that is a value, and no part of the type.
+    const isOwn = of && at <= of[0] && !(tokens[openBefore(tokens, index)]?.start > owner.start);
+    return { kind: 'typeWord', ...word, word, ...isAnnotation(tokens, index) && { isAnnotation: true }, ...isOwn && { of, ...owner.type === 'field' && { field: text.slice(...of) } } };
+  }
+  if (next?.value === '(' || before?.value === '::') return { kind: 'called', ...word, word }; if (lambda) return declared('untyped');
   let first = index; while (first > 1 && tokens[first - 1].value === '.' && (isWord(tokens[first - 2]) || ['this', 'super'].includes(tokens[first - 2].value))) first -= 2;
   // Behind a call its value goes on: makes().size.
-  const chain = tokens[first - 1]?.value === '.' ? ends.find(node => node.type === 'value') : undefined;
-  return value$('name', chain?.start ?? tokens[first].start, { word, ...isLabel && { isCode: false }, isChanged: ASSIGNS.has(next?.value) || ['++', '--'].includes(before?.value) });
+  const chain = tokens[first - 1]?.value === '.' ? ends.find(node => node.type === 'value') : undefined, start = chain?.start ?? tokens[first].start;
+  /** Whether a word of the tokens gives a variable its name: behind its type, as a parameter of a lambda, or as a further name of a declaration. */
+  const declares = place => {
+    const front = tokens[place - 1]?.value, behind = tokens[place + 1]?.value; if (front === '.' || behind === '(') return false;
+    if (isTypeWord(tokens, place - 1) || behind === '->' || ['>', ']', '...'].includes(front) && endsType(tokens, place - (front === '...' ? 2 : 1))) return true; if (front !== ',' && front !== '(') return false;
+    let end = place + 1; while (tokens[end]?.value === ',' && WORD.test(tokens[end + 1]?.value ?? '')) end += 2; if (tokens[end]?.value === ')' && tokens[end + 1]?.value === '->') return true;
+    return front === ',' && declaring(parts).some(piece => piece.start <= tokens[place].start && tokens[place].end <= piece.end && declaredIn(tokens, piece).includes(place));
+  };
+  /** Whether the name is a variable of the code around it, a parameter or one declared before the place. Any other name is a member of a class, which has documentation. */
+  const isLocal = () => { const around = inner.findLast(node => ['method', 'initializer', 'lambda'].includes(node.type)); if (!around) return false; for (let place = tokenFrom(tokens, around.start); place < index; place++) if (tokens[place].value === value && declares(place)) return true; return false; };
+  const isSum = endsSum(tokens, tokenFrom(tokens, start), index);
+  return value$('name', start, { word, ...isLabel && { isCode: false }, isChanged: ASSIGNS.has(next?.value) || ['++', '--'].includes(before?.value), ...(first !== index || !isLocal()) && { isMember: true }, ...isSum && { isSum } });
 }
 const headOf = method => [method.start, method.body?.start ?? method.end];
 /** The words and the annotations before a class belong to it. */
@@ -277,10 +364,17 @@ function offersAt(text, at, place) {
   return { at, from: isSimple ? around.start : at, to: isSimple ? around.end : at, ...kind === 'call' && place.statement?.type === 'expression' && place.statement.start === start && { isCall: true } };
 }
 
-/** What each Generate command would write into the class at a place: { "generate:all": code }. A command that can write nothing is missing. */
-function generatedAt(text, at) {
+/**
+ * What each Generate command would write into the class at a place: { "generate:all": code }. A command that can write nothing is missing.
+ * field: the name of the one field that is meant; only its accessors are answered then, as { "generateOne:getter": code }.
+ */
+function generatedAt(text, at, { field } = {}) {
   const file = read(text); file.package ??= packageOf(text); const own = classAt(text, at, file), made = {}; if (!own || !['class', 'enum', 'record'].includes(own.kind)) return made;
   const step = stepOf(own), typesOf = list => G.signatureOf({ name: '', parameters: list }), has = list => own.members.some(item => item.kind === 'constructor' && typesOf(item.parameters) === typesOf(list)), fields = G.constructorFields(own), needed = fields.filter(G.isNeeded), instance = G.instanceFields(own), gets = G.accessorFields(own, 'get'), sets = G.accessorFields(own, 'set');
+  if (field !== undefined) {
+    const get = gets.find(item => item.name === field), set = sets.find(item => item.name === field), getter = get && G.getterText(own, get, { step }), setter = set && G.setterText(own, set, { step });
+    if (getter) made['generateOne:getter'] = getter; if (setter) { made['generateOne:setter'] = setter; made['generateOne:accessors'] = [getter, setter].filter(Boolean).join('\n\n'); } return made;
+  }
   const put = (kind, ...codes) => { if (codes.length) made[`generate:${kind}`] = codes.join('\n\n'); }, isRecord = own.kind === 'record', first = needed.length ? needed : fields.slice(0, 1);
   put('constructor', isRecord ? G.compactText(own) : G.constructorText(own, first, { step })); put('string', G.stringText(own, instance, { step }).text);
   if (!isRecord && fields.length && !has(fields)) put('all', G.constructorText(own, fields, { step })); if (!isRecord && !has([])) put('none', G.constructorText(own, [], { step }));
@@ -293,13 +387,17 @@ function generatedAt(text, at) {
 /** The commands for a place, in the order of the list. generated: what generatedAt answers. */
 function commandsFor(text, place, { dots = 2, generated = {} } = {}) {
   if (!place || !OFFERED[place.kind]) return []; const wanted = new Set(OFFERED[place.kind]), drop = (...ids) => { for (const id of ids) wanted.delete(id); };
+  if (place.as) for (const id of DECLARED[place.as]) wanted.add(id);
   if (place.isBeside && place.name) wanted.add(place.kind === 'classBlank' ? 'rename' : 'signature');
   // A value at the end of its statement can also take the statement into a block.
-  if (place.isLast && (place.kind === 'call' || place.kind === 'literal')) for (const id of SURROUND) wanted.add(id);
-  for (const id of GENERATE) if (!generated[id]) wanted.delete(id);
-  if (VALUES.has(place.kind) && !place.isCode) drop('extract', 'parameter', 'variable'); if (place.isChanged) drop('extract', 'variable'); if (place.isInitializer) drop('extract');
-  // Of the names that are declared only the parameter of a lambda without a type has one to tell.
-  if (place.kind === 'declared' && !place.isValue) drop('typeInfo'); if (!place.name) drop('inline', 'signature', ...place.kind === 'method' ? ['rename', 'move'] : []); if (place.isConstructor) drop('inline', 'move'); if (place.isAbstract) drop('inline');
+  if (place.isLast && VALUES.has(place.kind)) for (const id of SURROUND) wanted.add(id);
+  for (const id of GENERATE) if (!generated[id]) wanted.delete(id); if (place.kind === 'typeWord') for (const id of GENERATE_ONE) if (!generated[id]) wanted.delete(id);
+  if ((VALUES.has(place.kind) || place.value) && !place.isCode) drop('extract', 'parameter', 'variable'); if (place.isChanged) drop('extract', 'variable'); if (place.isInitializer) drop('extract');
+  // A member of a class has documentation. Introduce variable is for one value: not for the calculation that a name ends, nor for an increment.
+  if (place.isMember) wanted.add('documentation'); if (place.isSum || place.isStep) drop('variable'); if (place.isSelf) drop('constant');
+  // The word of a type has Safe delete for the variable or the field it declares, and the name of an annotation has no types above it to show.
+  if (place.kind === 'typeWord' && !place.of) drop('safeDelete'); if (place.isAnnotation) drop('hierarchy'); if (place.isWhole) drop('declaration', 'documentation', 'hierarchy', 'reference');
+  if (!place.name) drop('inline', 'signature', ...place.kind === 'method' ? ['rename', 'move'] : []); if (place.isConstructor) drop('inline', 'move'); if (place.isAbstract) drop('inline');
   for (const [id, isLine] of [['commentBlock', false], ['commentLine', true]]) if (wanted.has(id) && !commentOf(text, place, isLine)) wanted.delete(id);
   const list = COMMANDS.filter(command => wanted.has(command.id)); if (dots !== 1 || place.kind !== 'classBlank') return list;
   return [...ONE_DOT.flatMap(id => list.filter(command => command.id === id)), ...list.filter(command => !ONE_DOT.includes(command.id))];
@@ -309,9 +407,14 @@ function commandsFor(text, place, { dots = 2, generated = {} } = {}) {
 function wordAt(name, typed) {
   const text = name.toLowerCase(), wanted = typed.toLowerCase(); for (let at = text.indexOf(wanted); at >= 0; at = text.indexOf(wanted, at + 1)) if (!at || !LETTER.test(text[at - 1]) || !LETTER.test(text[at])) return at; return -1;
 }
-/** How the typed text finds a command: by its name, or by its other name, in which the first two letters may be exchanged. { isTag, rest } or undefined. */
+/**
+ * How the typed text finds a command: by its name, or by its other name, in which the first two letters may be exchanged. { isTag, rest }
+ * or undefined. The other name typed out whole wins over the name, though that begins with the same words, and the row stands first
+ * then (isWhole): Delete element Tag: 'delete'.
+ */
 function matchOf({ label, tag }, typed) {
-  if (!typed) return { isTag: false, rest: label }; const at = wordAt(label, typed); if (at >= 0) return { isTag: false, rest: label.slice(at + typed.length) }; if (!tag) return undefined;
+  if (!typed) return { isTag: false, rest: label }; if (tag && tag.toLowerCase() === typed.toLowerCase()) return { isTag: true, isWhole: true, rest: '' };
+  const at = wordAt(label, typed); if (at >= 0) return { isTag: false, rest: label.slice(at + typed.length) }; if (!tag) return undefined;
   const other = typed.length > 1 ? typed[1] + typed[0] + typed.slice(2) : typed, found = Math.max(wordAt(tag, typed), wordAt(tag, other)); return found < 0 ? undefined : { isTag: true, rest: tag.slice(found + typed.length) };
 }
 
@@ -322,14 +425,15 @@ const rangeOf = place => ['className', 'methodName'].includes(place.kind) ? plac
 function commentOf(text, place, isLine) {
   const { start, end } = rangeOf(place), code = text.slice(start, end);
   if (isLine) { if (/\\u+000[aAdD]/u.test(code)) return undefined; const edits = []; for (let at = text.lastIndexOf('\n', start - 1) + 1; at < end;) { edits.push([at, at, '//']); const next = text.indexOf('\n', at); if (next < 0) break; at = next + 1; } return { edits, move: edits.length * 2 }; }
-  if (/\*(?:\/|\\u+002[fF])|\\u+002[aA]/u.test(code)) return undefined; return { edits: [[start, start, '/*'], [end, end, '*/']], move: ['block', 'part', 'method', 'type'].includes(place.kind) ? 4 : 2 };
+  if (/\*(?:\/|\\u+002[fF])|\\u+002[aA]/u.test(code)) return undefined; return { edits: [[start, start, '/*'], [end, end, '*/']], move: ['block', 'rule', 'part', 'method', 'type'].includes(place.kind) ? 4 : 2 };
 }
 /**
  * The code that Delete element takes out, as [start, end]. A method and a field take the comments right above them along, their
- * documentation and a line comment alike: they would describe the next member otherwise. The window beside the list shows this code.
+ * documentation and a line comment alike: they would describe the next member otherwise. The statement behind the arrow of a case goes
+ * with its whole rule, a component of a record and a constant of an enum with a comma. The window beside the list shows this code.
  */
 function deletedCode(text, place) {
-  if (!['method', 'field'].includes(place.kind)) return [place.start, place.end];
+  if (place.whole) return place.whole; if (!['method', 'field'].includes(place.kind)) return [place.start, place.end];
   const { tokens } = read(text), before = tokens[tokenFrom(tokens, place.start) - 1]?.end ?? 0; return [commentsBefore(text, before, place.start).at, place.end];
 }
 /** What goes when an element is deleted: with its lines when nothing else stands on them, and with one of the empty lines around a member. */
@@ -362,10 +466,8 @@ function finalsFor(text, { start, end }) {
   const names = new Set(tokens.flatMap((token, index) => token.start >= start && token.end <= end && WORD.test(token.value) && !KEYWORDS.has(token.value) && !['.', '::', '@'].includes(tokens[index - 1]?.value) && tokens[index + 1]?.value !== '(' ? [token.value] : [])), from = method.name?.[1] ?? method.start;
   /** Whether a variable gets another value somewhere in the method than where it is declared. */
   const isChanged = own => tokens.some((token, index) => index !== own && token.value === tokens[own].value && token.start >= from && token.end <= method.end && tokens[index - 1]?.value !== '.' && (ASSIGNS.has(tokens[index + 1]?.value) || ['++', '--'].includes(tokens[index - 1]?.value)));
-  /** Where a parameter begins, with its annotations. */
-  const beginOf = name => { let first = name; for (let depth = 0; first > 0; first--) { const { value } = tokens[first - 1]; if (value === ')' || value === '>') depth++; else if (depth && (value === '(' || value === '<')) depth--; else if (!depth && (value === '(' || value === ',')) break; } return tokens[first].start; };
   // What is known at the statement: each parameter by itself, and the names of one declaration in a block around it together, because one final stands for all of them.
-  const known = [...method.parameters.map(item => tokenFrom(tokens, item.name[0])).map(name => ({ start: beginOf(name), names: [name] })),
+  const known = [...method.parameters.map(item => tokenFrom(tokens, item.name[0])).map(name => ({ start: tokens[listedFrom(tokens, name)].start, names: [name] })),
     ...parts.filter(node => node.type === 'declaration' && node.start >= method.body.start && node.end <= start && node.parent?.start <= start && end <= node.parent.end).map(node => ({ start: node.start, names: declaredIn(tokens, node) }))];
   for (const name of names) {
     const own = known.find(item => item.names.some(index => tokens[index].value === name));

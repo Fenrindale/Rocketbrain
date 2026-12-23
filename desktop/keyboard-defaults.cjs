@@ -45,9 +45,8 @@ const sharedNativeCommands = [
   'workbench.action.terminal.scrollDown', 'workbench.action.terminal.scrollUpPage',
   'workbench.action.terminal.scrollDownPage', 'workbench.action.terminal.scrollToTop',
   'workbench.action.terminal.scrollToBottom', 'workbench.action.terminal.sendSequence',
-  'workbench.action.quickOpenLeastRecentlyUsedEditorInGroup',
-  'workbench.action.quickOpenNavigateNextInEditorPicker',
-  'workbench.action.quickOpenNavigatePreviousInEditorPicker',
+  // Escape closes Parameter Info, and Ctrl+C copies what is selected in the terminal; without a selection the shell has the key.
+  'closeParameterHints', 'workbench.action.terminal.copyAndClearSelection',
   'workbench.action.quit'
 ];
 
@@ -64,6 +63,8 @@ const nativeKeyExclusions = [
   ['quickInput.pageNext', 'ctrl+alt+pagedown'], ['quickInput.pagePrevious', 'ctrl+alt+pageup'],
   ['quickInput.hide', 'ctrl+alt+escape'], ['quickInput.hide', 'alt+escape'],
   ['quickInput.accept', 'ctrl+shift+alt+enter'], ['list.focusAnyLast', 'alt+end'],
+  // A tree of a tool window has the search box of the originals, and Escape there goes to the editor (rows below).
+  ['list.find', 'ctrl+alt+f'], ['list.find', 'f3'], ['list.clear', 'escape'],
   // Shift+F10 is Run, and Stretch, Next Change and Move Element have the arrows (docs/desktop-04850-editor-keys.md).
   ['editor.action.showContextMenu', 'shift+f10'],
   ...['Up', 'Down', 'Left', 'Right'].map(way => ['cursorColumnSelect' + way, 'ctrl+shift+alt+' + way.toLowerCase()]),
@@ -115,6 +116,9 @@ const savedSource = databaseTree +
 const sqlEditor = editor + ' && !codeActionMenuVisible && isWorkspaceTrusted && editorLangId == sql';
 const databaseSqlEditor = sqlEditor + ' && ' + databaseMode;
 const diffEditor = editor + ' && isInDiffEditor';
+// Parameter Info with several overloads in the Java mode. Ctrl+Up and Ctrl+Down go through them there: the keymap of
+// IntelliJ IDEA has Method Overload Switch Up and Down on these keys, and DataGrip registers neither.
+const overloadHint = 'rocketbrain.workspaceMode == intellij && parameterHintsVisible && parameterHintsMultipleSignatures';
 const versionControl = workspace + ' && !inQuickInput && isWorkspaceTrusted && gitOpenRepositoryCount > 0';
 // Code OSS draws the Database Output webview over the bottom part, so panelFocus is false while it has focus.
 const bottomToolFocus = '(panelFocus || rocketbrain.panelWebviewFocus)';
@@ -158,7 +162,9 @@ const newBindings = [
   ...[...'0123456789'].map(digit => ['ctrl+shift+' + digit, 'rocketbrain.project.row.bookmarkWith', projectRow, digit]),
   ['ctrl+alt+a', 'rocketbrain.project.row.addToGit', projectRow + ' && rocketbrain.project.directorySelected && gitOpenRepositoryCount > 0'],
   ['ctrl+alt+enter', 'rocketbrain.desktop.tree.quickActions', javaProjectTree],
-  ...['ctrl+numpad_subtract', 'ctrl+-'].map(key => [key, 'list.collapseAll', javaProjectTree]),
+  // Expand All and Collapse All of every tree of a tool window. In the editor the same keys fold.
+  ...['ctrl+numpad_subtract', 'ctrl+-'].map(key => [key, 'list.collapseAll', toolTree]),
+  ...['ctrl+numpad_add', 'ctrl+='].map(key => [key, 'rocketbrain.desktop.tree.expandAll', toolTree]),
   ['ctrl+shift+f4', 'rocketbrain.desktop.hideActiveToolWindow', javaProjectTree],
   ['alt+insert', 'rocketbrain.project.newSpecial', javaProjectTree + ' && rocketbrain.project.specialFolderSelected && isWorkspaceTrusted'],
   ['alt+insert', 'rocketbrain.project.newItem', databaseWorkspace + ' && focusedView == rocketbrain.dbFiles && listFocus && isWorkspaceTrusted && !inputFocus'],
@@ -218,7 +224,11 @@ const newBindings = [
   ['ctrl+s', 'workbench.action.files.saveFiles', workspace],
   ['ctrl+shift+z', 'redo', editor],
   ['alt+f4', 'workbench.action.closeWindow', ''],
-  ['ctrl+f4', 'workbench.action.closeActiveEditor', workspace],
+  ['ctrl+f4', 'workbench.action.closeActiveEditor', workspace + ' && !rocketbrain.tool.active'],
+  // In a tool window Ctrl+F4 closes the tab of that window, and hides a window that has no tab to close; no editor tab
+  // goes (IntelliJ IDEA 2026.3, Problems and Structure).
+  ...[['tool.closeTab', '> 0'], ['hideActiveToolWindow', '== 0']].map(([command, tabs]) => ['ctrl+f4', 'rocketbrain.desktop.' + command,
+    '!inQuickOpen && !inQuickInput && !inputFocus && !editorTextFocus && !terminalFocus && rocketbrain.tool.active && rocketbrain.tool.closable ' + tabs]),
   ['ctrl+alt+s', 'rocketbrain.desktop.settingsDialog', workspace],
   ['ctrl+alt+shift+s', 'rocketbrain.desktop.projectStructureDialog', workspace + ' && rocketbrain.workspaceMode == intellij'],
   ['ctrl+alt+y', 'rocketbrain.desktop.homeReloadAllFromDisk', workspace],
@@ -245,15 +255,25 @@ const newBindings = [
   ['ctrl+tab', 'rocketbrain.desktop.switchEditorOrTool', workspace + ' && !inQuickInput'],
   // The original terminal opens the Switcher too; the terminal hands the key over through commandsToSkipShell.
   ['ctrl+tab', 'rocketbrain.desktop.switchEditorOrTool', 'terminalFocus && !inQuickOpen && !inQuickInput'],
+  // Ctrl+Shift+Tab is the second key of the Switcher in both keymaps and opens the same window
+  // (IntelliJ IDEA 2026.3, orig-idea/pages-0494/observed.md); in a comparison it stays Select Opposite Diff Pane.
+  ['ctrl+shift+tab', 'rocketbrain.desktop.switchEditorOrTool', workspace + ' && !inQuickInput && !isInDiffEditor'],
+  ['ctrl+shift+tab', 'rocketbrain.desktop.switchEditorOrTool', 'terminalFocus && !inQuickOpen && !inQuickInput'],
+  // The terminal's own keys of both keymaps: Ctrl+Insert copies a selection as Ctrl+C does, and Ctrl+Shift+T opens a new tab.
+  ['ctrl+insert', 'workbench.action.terminal.copyAndClearSelection', 'terminalFocus && terminalTextSelected'],
+  ['ctrl+shift+t', 'workbench.action.terminal.new', 'terminalFocus && !inQuickOpen && !inQuickInput'],
   ['alt+home', 'rocketbrain.desktop.focusNavigationBar', workspace + ' && !inQuickInput'],
   ['alt+shift+c', 'rocketbrain.desktop.recentChanges', workspace + ' && !inQuickInput && workspaceFolderCount > 0'],
   ['f12', 'rocketbrain.desktop.focusLastTool', workspace + ' && !inQuickInput'],
   ['ctrl+n', 'rocketbrain.goToClass', javaWorkspace],
   ['ctrl+alt+shift+n', 'rocketbrain.desktop.searchEverywhereDialog', javaWorkspace, { tab: 'symbols' }],
-  ['ctrl+alt+shift+n', 'workbench.action.showAllSymbols', databaseWorkspace + ' && !editorTextFocus'],
+  // Outside a SQL editor Go to Symbol of the Database mode opens Search Everywhere on its tab, as in the Java mode.
+  ['ctrl+alt+shift+n', 'rocketbrain.desktop.searchEverywhereDialog', databaseWorkspace + ' && !(' + databaseSqlEditor + ')', { tab: 'symbols' }],
   ['ctrl+alt+shift+n', 'rocketbrain.sql.goToSymbol', databaseSqlEditor],
   ['ctrl+f', 'actions.find', editor],
   ['ctrl+r', 'editor.action.startFindReplaceAction', editable],
+  // Search History of both keymaps: the earlier searches of the find bar, in a list below its field.
+  ['alt+down', 'rocketbrain.desktop.findHistory', 'editorFocus && findInputFocussed && !inQuickOpen && !inQuickInput'],
   ['ctrl+shift+f', 'rocketbrain.project.findInFiles', javaProjectTree], ['ctrl+shift+r', 'rocketbrain.project.replaceInFiles', javaProjectTree],
   ['ctrl+shift+f', 'rocketbrain.project.findInFiles', databaseWorkspace + ' && focusedView == rocketbrain.dbFiles && listFocus && !inputFocus'],
   // Reformat Code of the chosen file or directory of the Files window.
@@ -273,7 +293,8 @@ const newBindings = [
     editable + ' && !isComposing && !inSnippetMode && !codeActionMenuVisible && !inlineSuggestionVisible && !accessibilityModeEnabled && (editorLangId == java || editorLangId == sql)']),
   // Split Line, where Ctrl+Enter runs nothing.
   ['ctrl+enter', 'rocketbrain.desktop.splitLine', editable + ' && !codeActionMenuVisible && !(editorLangId =~ /^(?:sql|duckdb-sql|rocketbrain-[a-z]+)$/)'],
-  ...[['ctrl+up', 'scrollLineUp'], ['ctrl+down', 'scrollLineDown']].map(([key, command]) => [key, command, editor + ' && !(' + cloneCaretContext + ')']),
+  ...[['ctrl+up', 'scrollLineUp'], ['ctrl+down', 'scrollLineDown']].map(([key, command]) => [key, command, editor + ' && !(' + cloneCaretContext + ') && !(' + overloadHint + ')']),
+  ...[['ctrl+up', 'showPrevParameterHint'], ['ctrl+down', 'showNextParameterHint']].map(([key, command]) => [key, command, editor + ' && !(' + cloneCaretContext + ') && ' + overloadHint]),
   ['ctrl+m', 'rocketbrain.desktop.scrollToCenter', editor],
   ['ctrl+alt+enter', 'editor.action.insertLineBefore', editable],
   ['ctrl+shift+j', 'editor.action.joinLines', editable],
@@ -327,7 +348,12 @@ const newBindings = [
   ['ctrl+alt+shift+insert', 'rocketbrain.editor.scratchFile', workspace + ' && !inQuickInput'],
   ['ctrl+alt+insert', 'rocketbrain.editor.newNearbyFile', editor + ' && resourceScheme == file && isWorkspaceTrusted && workspaceFolderCount > 0'],
   ['ctrl+alt+insert', 'rocketbrain.project.newInSelectedDirectory', javaWorkspace + ' && !inQuickInput && listFocus && !editorTextFocus && focusedView == rocketbrain.project'],
-  ['f4', 'rocketbrain.project.openModuleSettings', javaWorkspace + ' && !inQuickInput && listFocus && !editorTextFocus && focusedView == rocketbrain.project'],
+  ['f4', 'rocketbrain.project.openModuleSettings', javaWorkspace + ' && !inQuickInput && listFocus && !editorTextFocus && focusedView == rocketbrain.project && !rocketbrain.project.fileSelected'],
+  // F4 on a file opens it with the focus in the editor, in the Project view and in Files of the Database mode. Alt+F7 on a
+  // file of Files looks for its usages (DataGrip 2026.3); the hint of a search that found nothing names Ctrl+Alt+Shift+F7 for
+  // its link, which looks again.
+  ['f4', 'rocketbrain.project.openSelected', javaProjectTree + ' && rocketbrain.project.fileSelected'],
+  ...['alt+f7', 'ctrl+alt+shift+f7'].map(key => [key, 'rocketbrain.desktop.tree.fileUsages', databaseWorkspace + ' && focusedView == rocketbrain.dbFiles && listFocus && !inputFocus && !editorTextFocus && rocketbrain.dbFiles.fileSelected']),
   ['ctrl+alt+insert', 'rocketbrain.project.newItem', databaseWorkspace + ' && focusedView == rocketbrain.dbFiles && listFocus && isWorkspaceTrusted && !inputFocus'],
   ['ctrl+alt+t', 'rocketbrain.editor.surroundSelection', editable + ' && !editorHasMultipleSelections && (editorLangId == java || editorLangId == sql)'],
   ['ctrl+shift+delete', 'rocketbrain.editor.unwrap', editable + ' && !editorHasMultipleSelections && editorLangId == java'],
@@ -389,6 +415,8 @@ const newBindings = [
   ['ctrl+p', 'editor.action.triggerParameterHints', editor + ' && editorHasSignatureHelpProvider'],
   ['ctrl+f12', 'rocketbrain.java.fileStructure', editorJava + ' && isWorkspaceTrusted'],
   ['ctrl+f12', 'rocketbrain.sql.fileStructure', databaseSqlEditor],
+  // Every other file has the popup too: what a JSON, XML, HTML or HTTP request file holds, and an empty tree for plain text.
+  ['ctrl+f12', 'rocketbrain.files.fileStructure', editor + ' && editorLangId != java && editorLangId != kotlin && editorLangId != sql'],
   ['alt+down', 'rocketbrain.java.nextMethod', editorJava + ' && editorLangId == java && isWorkspaceTrusted && workspaceFolderCount > 0'],
   ['alt+up', 'rocketbrain.java.previousMethod', editorJava + ' && editorLangId == java && isWorkspaceTrusted && workspaceFolderCount > 0'],
   ['alt+down', 'rocketbrain.sql.nextRoutine', databaseSqlEditor],
@@ -421,6 +449,14 @@ const newBindings = [
   ['ctrl+alt+shift+i', 'rocketbrain.sql.runInspectionByName', databaseWorkspace + ' && !inQuickInput && isWorkspaceTrusted'],
   ['alt+f1', 'rocketbrain.editor.selectIn', editor + javaModeFile],
   ['alt+f1', 'rocketbrain.desktop.structure.selectIn', toolTree + ' && focusedView == outline && isWorkspaceTrusted'],
+  // A member of Structure: F4 and Ctrl+B go to it in the editor, Alt+F7 and Ctrl+Q act on it there as the editor's keys do.
+  ...[['f4', 'goTo'], ['ctrl+b', 'goTo'], ['alt+f7', 'usages'], ['ctrl+q', 'documentation']]
+    .map(([key, name]) => [key, 'rocketbrain.desktop.structure.' + name, toolTree + ' && focusedView == outline']),
+  // The rows of Bookmarks have the keys their menus show (DataGrip 2026.3); F4 on a bookmark goes to its place.
+  ...[['delete', 'deleteSelected'], ['f2', 'renameSelected'], ['f4', 'openSelected']]
+    .map(([key, name]) => [key, 'rocketbrain.bookmarks.' + name, toolTree + ' && focusedView == rocketbrain.bookmarks.view']),
+  // F4 on a problem goes to its place in the editor, as Enter does.
+  ['f4', 'list.select', toolTree + ' && focusedView == workbench.panel.markers.view'],
   ['alt+f1', 'rocketbrain.database.selectIn', editor + ' && ' + databaseMode + ' && isWorkspaceTrusted && (editorLangId == sql || resourceScheme == file)'],
   ['ctrl+alt+o', 'editor.action.organizeImports', editorJava + ' && !editorReadonly && isWorkspaceTrusted && editorHasCodeActionsProvider'],
   ['ctrl+f6', 'rocketbrain.java.changeSignature', editableJava],
@@ -464,6 +500,9 @@ const newBindings = [
   ['ctrl+alt+n', 'rocketbrain.desktop.git', versionControl + ' && ' + sqlStatement + ' && !rocketbrain.sql.inlineAtCaret', 'newBranch'],
   ['ctrl+alt+p', 'rocketbrain.sql.introduceRoutineParameter', sqlStatement + ' && editorHasSelection'],
   ['alt+delete', 'rocketbrain.java.safeDelete', editableJava],
+  // Safe Delete of the chosen files and directories of the Project view and of Files.
+  ['alt+delete', 'rocketbrain.project.safeDeleteSelected', projectRow],
+  ['alt+delete', 'rocketbrain.project.safeDeleteSelected', databaseWorkspace + ' && focusedView == rocketbrain.dbFiles && listFocus && !inputFocus && !editorTextFocus && rocketbrain.dbFiles.fileSelected'],
   ['alt+f7', 'rocketbrain.java.findUsages', editorJava + ' && isWorkspaceTrusted'],
   ['ctrl+alt+shift+f7', 'rocketbrain.java.findUsages.settings', editorJava + ' && isWorkspaceTrusted'],
   // The tree of the Find tool window takes its own keys; these work beside it.
@@ -485,6 +524,10 @@ const newBindings = [
   ['ctrl+f7', 'rocketbrain.editor.highlightUsages', editor + ' && editorHasReferenceProvider'],
   ['f3', 'rocketbrain.editor.nextUsage', editor + ' && rocketbrain.usagesHighlighted && !findWidgetVisible'],
   ['shift+f3', 'rocketbrain.editor.previousUsage', editor + ' && rocketbrain.usagesHighlighted && !findWidgetVisible'],
+  // Escape in a tree of a tool window goes to the editor (both originals); the search box of the tree takes the key first.
+  // A list elsewhere drops its selection, as Code OSS has it.
+  ['escape', 'rocketbrain.desktop.tool.focusEditor', toolTree + ' && !treeFindOpen && (sideBarFocus || auxiliaryBarFocus || panelFocus)'],
+  ['escape', 'list.clear', toolTree + ' && !treeFindOpen && listHasSelectionOrFocus && !sideBarFocus && !auxiliaryBarFocus && !panelFocus'],
   ['escape', 'rocketbrain.editor.clearUsages', editor + ' && rocketbrain.usagesHighlighted && !findWidgetVisible && !suggestWidgetVisible && !parameterHintsVisible && !editorHasSelection && !editorHasMultipleSelections && !renameInputVisible && !inSnippetMode'],
   ['ctrl+f1', 'rocketbrain.editor.showDiagnostic', editor],
   ['ctrl+alt+left', 'workbench.action.navigateBack', workspace],
@@ -564,6 +607,7 @@ const newBindings = [
   ['shift+f6', 'rocketbrain.db.tree.rename', treeRow(`mysql\\.(?:table|view|routine|${treeParts})|sqlite\\.(?:table|column|view|index|trigger)|jdbc\\.(?:table|column)`) + treeFree],
   ['ctrl+f6', 'rocketbrain.db.tree.modify', treeRow(`mysql\\.(?:table|view|${treeParts})|sqlite\\.(?:table|view|column|index)`) + treeFree],
   ['f4', 'rocketbrain.db.tree.editData', treeRow(`\\w+\\.(?:table|view|${treeParts.replace('|trigger', '')})`)],
+  ['f4', 'rocketbrain.desktop.tree.open', databaseWorkspace + ' && focusedView == rocketbrain.dbFiles && listFocus && !inputFocus && !editorTextFocus'],
   ['f5', 'rocketbrain.db.tree.copyTable', treeRow('\\w+\\.(?:table|view|columns|keys|foreignKeys|indexes|checks|triggers)')],
   ['ctrl+b', 'rocketbrain.db.tree.goToDdl', treeRow(`\\w+\\.(?:table|view|routine|${treeParts})`)],
   ['ctrl+alt+shift+c', 'rocketbrain.db.tree.copyReference', treeRow(`\\w+\\.(?:schema|table|view|routine|${treeParts})`)],
@@ -664,10 +708,12 @@ const newBindings = [
   // In an editor the key is Inline; the Git window answers it itself for the selected commit.
   ['ctrl+alt+n', 'rocketbrain.desktop.git', versionControl + ' && sideBarFocus && !inputFocus', 'newBranch'],
   // Rollback… of Git: the file of the editor when it has changes, elsewhere every change (docs/desktop-03730-git-revision-rollback.md).
-  ['ctrl+alt+z', 'rocketbrain.desktop.git', editor + ' && !isInDiffEditor && isWorkspaceTrusted && gitOpenRepositoryCount > 0 && (rocketbrain.git.fileChanged || rocketbrain.git.fileAdded)', 'rollbackFile'],
+  ['ctrl+alt+z', 'rocketbrain.desktop.git', editor + ' && !isInDiffEditor && isWorkspaceTrusted && gitOpenRepositoryCount > 0 && (rocketbrain.git.fileChanged || rocketbrain.git.fileAdded) && !(quickDiffDecorationCount > 0)', 'rollbackFile'],
+  // Rollback Lines has the same key in both keymaps. While the gutter marks changes in the file, the workbench looks at the lines
+  // of the caret or the selection: changed ones go back, and on any other line it opens Rollback… as the row above does.
+  ['ctrl+alt+z', 'rocketbrain.desktop.rollbackLines', editor + ' && !isInDiffEditor && isWorkspaceTrusted && gitOpenRepositoryCount > 0 && quickDiffDecorationCount > 0'],
   ['ctrl+alt+z', 'rocketbrain.desktop.git', versionControl + ' && sideBarFocus && !inputFocus && rocketbrain.git.hasChanges', 'rollback'],
-  ['alt+0', 'rocketbrain.vcs.commit.show', versionControl + ' && rocketbrain.workspaceMode == intellij'],
-  ['alt+0', 'workbench.view.scm', versionControl + ' && rocketbrain.workspaceMode == datagrip'],
+  ['alt+0', 'rocketbrain.vcs.commit.show', versionControl],
   ['ctrl+d', 'rocketbrain.desktop.showSelectedChange', versionControl + ' && focusedView == workbench.scm && listFocus && !inputFocus'],
   ['ctrl+d', 'compareSelected', workspace + ' && explorerViewletFocus && listFocus && listMultiSelection && !inputFocus'],
   ['ctrl+d', 'rocketbrain.project.compareSelected', javaWorkspace + ' && focusedView == rocketbrain.project && listFocus && listMultiSelection && !inputFocus'],
@@ -679,6 +725,9 @@ const newBindings = [
   ['ctrl+alt+a', 'rocketbrain.desktop.acceptRightDiff', diffEditor],
   ['ctrl+shift+d', 'rocketbrain.desktop.compareOptions', diffEditor],
   ['ctrl+shift+tab', 'workbench.action.compareEditor.focusOtherSide', diffEditor],
+  // Close Diff Editor of both keymaps, for a comparison that a tool window opened: Escape closes its tab and the tool window
+  // has the focus again. What Escape ends in the editor itself and a notification come first.
+  ['escape', 'rocketbrain.desktop.closeToolDiff', diffEditor + ' && rocketbrain.diffFromTool && !findWidgetVisible && !parameterHintsVisible && !editorHasSelection && !editorHasMultipleSelections && !inSnippetMode && !referenceSearchVisible && !codeActionMenuVisible && !breakpointWidgetVisible && !notificationToastsVisible && !notificationCenterVisible && !editorPartModal && !rocketbrain.usagesHighlighted'],
   // Keys recorded from IntelliJ IDEA and DataGrip 2026.3 on 2026-12-10 (docs/original-keymap-20261210.md).
   ['alt+1', 'rocketbrain.databases.focus', workspace + ' && rocketbrain.workspaceMode == datagrip'],
   ['ctrl+n', 'rocketbrain.desktop.searchEverywhereDialog', databaseWorkspace, { tab: 'database' }],
@@ -740,11 +789,12 @@ const newBindings = [
 // The keys the original terminals leave to the IDE, recorded in IntelliJ IDEA and DataGrip 2026.3 on 2026-12-12
 // (docs/desktop-02220-problems-toolbar-and-terminal-keys.md). Escape, Ctrl+E, Ctrl+Shift+E and Alt+2 go to the shell in
 // both; in DataGrip so do Alt+1 (Database Explorer), Alt+8 and Ctrl+N. Alt+F12, Ctrl+Tab and Ctrl+Shift+F12 already reach the
-// IDE from the terminal.
+// IDE from the terminal. Shift Shift was not pressed there: both keymaps have Search Everywhere on a double press of the
+// modifier, which is no shortcut a terminal takes, and a shell gets nothing from Shift alone.
 const terminalIdeKeys = {
   intellij: ['alt+0', 'alt+1', 'alt+3', 'alt+4', 'alt+5', 'alt+6', 'alt+7', 'alt+8', 'alt+9',
-    'ctrl+shift+a', 'ctrl+n', 'ctrl+shift+n', 'ctrl+shift+f', 'ctrl+alt+s'],
-  datagrip: ['alt+0', 'alt+3', 'alt+4', 'alt+5', 'alt+6', 'alt+7', 'alt+9', 'ctrl+shift+a', 'ctrl+shift+n', 'ctrl+shift+f', 'ctrl+alt+s'],
+    'ctrl+shift+a', 'ctrl+n', 'ctrl+shift+n', 'ctrl+shift+f', 'ctrl+alt+s', 'shift shift'],
+  datagrip: ['alt+0', 'alt+3', 'alt+4', 'alt+5', 'alt+6', 'alt+7', 'alt+9', 'ctrl+shift+a', 'ctrl+shift+n', 'ctrl+shift+f', 'ctrl+alt+s', 'shift shift'],
 };
 // Each workspace binding of those keys gets a twin for a focused terminal, in the modes whose terminal hands the key over.
 const terminalIdeBindings = [];
@@ -763,7 +813,7 @@ terminalIdeBindings.push(['shift+escape', 'workbench.action.closePanel', '!inQui
 newBindings.push(...terminalIdeBindings);
 // The key of a tool window hides the window that has the focus, also from one of its text fields.
 const toolWindowViews = {
-  'alt+0': { intellij: 'rocketbrain.gitCommit', datagrip: 'workbench.scm' },
+  'alt+0': 'rocketbrain.gitCommit', 'alt+2': 'rocketbrain.bookmarks.view',
   'alt+1': { intellij: 'rocketbrain.project', datagrip: 'rocketbrain.databases' }, 'alt+3': { intellij: 'rocketbrain.java.findResults', datagrip: 'rocketbrain.java.findResults' },
   'alt+4': { intellij: 'rocketbrain.java.runTool', datagrip: 'rocketbrain.dbFiles' }, 'alt+5': 'rocketbrain.java.debugTool', 'alt+6': 'workbench.panel.markers.view', 'alt+7': 'outline',
   'alt+8': { intellij: 'rocketbrain.java.servicesTool', datagrip: 'rocketbrain.results' }, 'alt+9': 'rocketbrain.gitLog'
@@ -787,8 +837,9 @@ function expression(registry, parser, conditions) {
       'cursorWordRight', 'cursorWordRightSelect']);
     // These editor-only routes must outrank the native key at the same chord.
     // The Java completion cycle also outranks the native suggestion-widget route (190).
+    // So does Ctrl+Insert for a selection in the terminal, a key the copy of the editor has everywhere.
     const clipboardHistoryOverrides = new Set(['rocketbrain.editor.copyWithHistory',
-      'rocketbrain.editor.cutWithHistory']);
+      'rocketbrain.editor.cutWithHistory', 'workbench.action.terminal.copyAndClearSelection']);
     const javaCompletionOverride = 'rocketbrain.java.invokeBasicCompletion';
     const projectTreeOverrides = new Set(['rocketbrain.project.openSelected',
       'rocketbrain.project.openInRightSplit', 'rocketbrain.project.preview',

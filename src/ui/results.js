@@ -20,6 +20,97 @@
   let quickCell;
   let selectedGridRange = [];
   let menuCell, cellSubmenuParent, extractorCell;
+  // BEGIN toolbar icons. What the toolbar buttons show: a few strokes on a square of 16, and for some a filled part, in the colour of
+  // the button. The signs are the names the buttons were made with. Nothing of the page is used up to END, so that a test can run it.
+  const toolShapes = {
+    '▦': ['M2.5 3.5h11v9h-11zM2.5 6.5h11M6.5 6.5v6'], '⌁': ['M2.5 12 6 7.5l3 2.5 4.5-6'], '↻': ['M13 8a5 5 0 1 1-1.6-3.7M13.2 2.4v2.4h-2.4'], '↺': ['M3 8a5 5 0 1 0 1.6-3.7M2.8 2.4v2.4h2.4'],
+    '◷': ['M8 2.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11zM8 5v3.2l2 1.3'], '■': ['', 'M4 4h8v8H4z'], '+': ['M8 3v10M3 8h10'], '−': ['M3 8h10'], '—': ['M3 8h10'],
+    '↶': ['M4 6.5h5.5a3 3 0 0 1 0 6H7M6.3 4 3.8 6.5 6.3 9'], '◉': ['M1.5 8S4 3.5 8 3.5 14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8z', 'M8 6a2 2 0 1 0 0 4 2 2 0 0 0 0-4z'],
+    '↑': ['M8 13V3M4 7l4-4 4 4'], '✓': ['M3 8.5 6.5 12 13 5'], '⊤': ['M5.5 2.5h5M6.5 2.5v4l-2 3h7l-2-3v-4M8 9.5v4'], '⌕': ['M7 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM10 10l3.5 3.5'],
+    '▽': ['M2.5 3.5h11L9.3 8.5v4l-2.6 1v-5z'], '▣': ['M3 3.5h10v9H3zM5.5 6.5h5M5.5 9.5h5'], '◐': ['M8 2.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11z', 'M8 2.5a5.5 5.5 0 0 0 0 11z'],
+    '◑': ['M8 2.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11z', 'M8 2.5a5.5 5.5 0 0 1 0 11z'], '◎': ['M8 2.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11zM8 6a2 2 0 1 0 0 4 2 2 0 0 0 0-4z'],
+    '⧉': ['M3 6h7v7H3zM6 6V3h7v7h-3'], '⤓': ['M8 2.5v8M4.5 7 8 10.5 11.5 7M3 13.5h10'], '⇉': ['M2.5 5.5h9M9 3l2.5 2.5L9 8M2.5 10.5h9M9 8l2.5 2.5L9 13'],
+    '⇆': ['M2.5 5.5h10M10 3l2.5 2.5L10 8M13.5 10.5h-10M6 8l-2.5 2.5L6 13'], '☷': ['M3 3h2.5v10H3zM6.75 3h2.5v10h-2.5zM10.5 3H13v10h-2.5z'],
+    '⚙': ['M8 5a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM8 1.8v1.7M8 12.5v1.7M1.8 8h1.7M12.5 8h1.7M3.6 3.6l1.2 1.2M11.2 11.2l1.2 1.2M3.6 12.4l1.2-1.2M11.2 4.8l1.2-1.2'],
+    '⋮': ['', 'M8 2.3a1.2 1.2 0 1 0 0 2.4 1.2 1.2 0 0 0 0-2.4zM8 6.8a1.2 1.2 0 1 0 0 2.4 1.2 1.2 0 0 0 0-2.4zM8 11.3a1.2 1.2 0 1 0 0 2.4 1.2 1.2 0 0 0 0-2.4z'],
+    '◫': ['M2.5 3.5h11v9h-11zM8 3.5v9'], '↩': ['M2.5 4h9a2.5 2.5 0 0 1 0 5H6M8 6.5 5.5 9 8 11.5M2.5 12.5h2'], '⎙': ['M4.5 6V2.5h7V6M4.5 11.5h-2V6h11v5.5h-2M4.5 9.5h7v4h-7z'],
+    '≡': ['M3 4.5h10M3 8h7M3 11.5h4'], '×': ['M4 4l8 8M12 4l-8 8'], '↗': ['M5 11l6-6M6.5 5H11v4.5'], '⌫': ['M6 3.5h7.5v9H6L2 8zM8.5 6.5l3 3M11.5 6.5l-3 3'],
+    // The marks of the choices of a field: a column, and the key of a table.
+    column: ['M4.5 2.5h7v11h-7zM4.5 6h7M4.5 9.5h7'], key: ['M5.5 6a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5zM8 8.5h6M12 8.5v2.2M14 8.5v1.6']
+  };
+  /** The drawing of a sign as an element of `page`, or nothing for a sign that has none. */
+  function drawnSign(page, sign) {
+    if (!Object.hasOwn(toolShapes, sign)) return undefined;
+    const [strokes, filled] = toolShapes[sign], make = (name, attributes) => { const element = page.createElementNS('http://www.w3.org/2000/svg', name); for (const [key, value] of Object.entries(attributes)) element.setAttribute(key, value); return element; };
+    const svg = make('svg', { viewBox: '0 0 16 16', width: '16', height: '16', 'aria-hidden': 'true', focusable: 'false' });
+    if (strokes) svg.append(make('path', { d: strokes, fill: 'none', stroke: 'currentColor', 'stroke-width': '1.2', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }));
+    if (filled) svg.append(make('path', { d: filled, fill: 'currentColor' }));
+    return svg;
+  }
+  // END toolbar icons
+  /** Gives a toolbar button its drawing. A sign that has none stays the character it is. */
+  function toolIcon(button, sign) {
+    const svg = drawnSign(document, sign);
+    if (!svg) { button.dataset.icon = sign; return; }
+    svg.style.verticalAlign = 'middle';
+    button.removeAttribute('data-icon');
+    button.prepend(svg);
+    // A button that was made elsewhere gets a new text now and then: the drawing stays.
+    new MutationObserver(() => { if (svg.parentNode !== button) button.prepend(svg); }).observe(button, { childList: true });
+  }
+  // BEGIN table query field. The colours, the brackets and the choices of the WHERE and ORDER BY fields of a table. Nothing of the
+  // page is used up to END, so that a test can run it.
+  const queryField = (() => {
+    const WORDS = new Set(('ALL AND ANY AS ASC BETWEEN BINARY BY CASE CAST COLLATE CURRENT_DATE CURRENT_TIME CURRENT_TIMESTAMP DESC DISTINCT DIV ELSE END ESCAPE EXISTS FALSE FIRST GLOB GROUP HAVING ILIKE IN INTERVAL IS ' +
+      'ISNULL LAST LIKE LIMIT MATCH MOD NOT NOTNULL NULL NULLS OFFSET OR ORDER REGEXP RLIKE SELECT SIMILAR SOME THEN TO TRUE UNKNOWN WHEN XOR').split(' '));
+    const PIECE = /(\s+)|(--[^\n]*|\/\*[^]*?(?:\*\/|$))|('(?:[^']|'')*'?)|("(?:[^"]|"")*"?|`(?:[^`]|``)*`?)|(0x[0-9a-f]+|(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?)|([A-Za-z_\u0080-\uffff][\w$\u0080-\uffff]*)|([()[\]{}])|([^])/giy;
+    const KINDS = [undefined, 'space', 'comment', 'string', 'name', 'number', 'word', 'bracket', 'sign'];
+    /** The pieces of a line of SQL, one behind the other: [{ start, end, kind }], kind as in KINDS or 'keyword'. */
+    function pieces(text) {
+      const found = [];
+      PIECE.lastIndex = 0;
+      for (let match; (match = PIECE.exec(text));) {
+        const kind = KINDS[match.findIndex((part, at) => at && part !== undefined)];
+        found.push({ start: match.index, end: PIECE.lastIndex, kind: kind === 'word' && WORDS.has(match[0].toUpperCase()) ? 'keyword' : kind });
+      }
+      return found;
+    }
+    const PAIRS = { '(': ')', '[': ']', '{': '}' }, OPENS = { ')': '(', ']': '[', '}': '{' };
+    /** The places of the bracket at the caret and of the one that closes or opens it: [first, second], or nothing. The one before the caret counts first. */
+    function pairAt(text, caret, list = pieces(text)) {
+      const brackets = list.filter(piece => piece.kind === 'bracket'), at = brackets.findIndex(piece => piece.end === caret) >= 0 ? brackets.findIndex(piece => piece.end === caret) : brackets.findIndex(piece => piece.start === caret);
+      if (at < 0) return undefined;
+      const sign = text[brackets[at].start], forward = Object.hasOwn(PAIRS, sign), other = forward ? PAIRS[sign] : OPENS[sign];
+      for (let next = at + (forward ? 1 : -1), depth = 0; next >= 0 && next < brackets.length; next += forward ? 1 : -1) {
+        const seen = text[brackets[next].start];
+        if (seen === sign) depth++;
+        else if (seen === other && !depth--) return forward ? [brackets[at].start, brackets[next].start] : [brackets[next].start, brackets[at].start];
+      }
+      return undefined;
+    }
+    /** The word the caret stands in or behind: { from, to, typed }, or nothing in a text, a comment, a number and between words. */
+    function wordAt(text, caret, list = pieces(text)) {
+      const piece = list.find(item => item.start < caret && caret <= item.end);
+      return piece && ['word', 'keyword'].includes(piece.kind) ? { from: piece.start, to: piece.end, typed: text.slice(piece.start, caret) } : undefined;
+    }
+    /** The choices for what was typed: those that begin with it, then those that have it inside, each group in the order of `list`. */
+    function choose(list, typed, most = 50) {
+      const wanted = typed.toLowerCase(), begins = [], holds = [];
+      for (const item of list) { const at = item.label.toLowerCase().indexOf(wanted); if (!at) begins.push(item); else if (at > 0) holds.push(item); }
+      return [...begins, ...holds].slice(0, most);
+    }
+    /** The text with a choice written over `from`..`to`, and where the caret stands then: between the brackets of a function. */
+    function accept(text, from, to, item) {
+      const insert = item.insert ?? item.label, stop = insert.indexOf('$0'), written = insert.replace('$0', '');
+      return { text: text.slice(0, from) + written + text.slice(to), caret: from + (stop < 0 ? written.length : stop) };
+    }
+    return { pieces, pairAt, wordAt, choose, accept };
+  })();
+  // END table query field
+  // The bar is built while this file is read, before the lines below it: what its fields need stands here.
+  const fieldColours = { keyword: 'var(--vscode-symbolIcon-keywordForeground, #cf8e6d)', string: 'var(--vscode-debugTokenExpression-string, #6aab73)', number: 'var(--vscode-debugTokenExpression-number, #2aacb8)',
+    comment: 'var(--vscode-descriptionForeground)', column: 'var(--vscode-symbolIcon-fieldForeground, #c77dbb)' };
+  const tableFields = {};
   // DataGrip's extractors in the order of its Export Data window, each with the extension of its file and its choices (db/result-extract.js).
   // HTML (js) stays disabled: the original showed nothing for it either, without the engine its script needs.
   const exportDataChoices = [['insert', 'SQL Inserts', 'sql'], ['sql-updates', 'SQL Updates', 'sql'], ['where-clause', 'Where Clause', 'sql'],
@@ -393,8 +484,8 @@
       button.className = word ? 'output-tool output-word-tool' : 'output-tool';
       // IntelliJ toolbar buttons are not in the Tab order: Tab goes from the result tab to the grid.
       button.tabIndex = -1;
-      button.dataset.icon = icon;
       button.textContent = word ? icon : '';
+      if (word) button.dataset.icon = icon; else toolIcon(button, icon);
       button.title = label;
       button.setAttribute('aria-label', label);
       if (pressed) button.setAttribute('aria-pressed', 'false');
@@ -409,7 +500,7 @@
       element.classList.add('output-tool');
       element.dataset.moved = 'true';
       element.tabIndex = -1;
-      if (icon) element.dataset.icon = icon;
+      if (icon) toolIcon(element, icon);
       if (label) { element.setAttribute('aria-label', label); element.title = label; }
       place.append(element);
       return element;
@@ -537,7 +628,7 @@
     const openClient = $('focus-query-editor');
     openClient.textContent = '';
     openClient.className = 'output-tool';
-    openClient.dataset.icon = '↗';
+    toolIcon(openClient, '↗');
     openClient.title = 'Open Client in Editor';
     openClient.setAttribute('aria-label', 'Open Client in Editor');
     // DataGrip puts Open Client in Editor right after the output client button.
@@ -583,7 +674,7 @@
     const clear = $('database-output-clear');
     clear.textContent = '';
     clear.className = 'output-tool';
-    clear.dataset.icon = '⌫';
+    toolIcon(clear, '⌫');
     clear.title = 'Clear All';
     clear.setAttribute('aria-label', 'Clear All');
     clear.tabIndex = -1;
@@ -695,6 +786,109 @@
   }
   // WHERE and ORDER BY of a table stand above its rows, half of the width each, with the earlier ones behind the icon.
   let shownTableQuery;
+  /**
+   * Makes a field of the bar a line of SQL: its words have the colours of a console, the bracket at the caret shows its partner, and
+   * the columns of the table, functions and keywords are offered as soon as a word begins. The field itself keeps the caret and the
+   * selection; its letters are drawn above it, where they can have colours. `drawn` is called after every drawing.
+   * Gives { box, paint, key }.
+   */
+  function sqlField(kind, input, drawn) {
+    const box = document.createElement('span'), shown = document.createElement('span'), line = document.createElement('span');
+    Object.assign(box.style, { position: 'relative', display: 'flex', flex: '1 1 auto', minWidth: '0', height: '24px' });
+    Object.assign(shown.style, { position: 'absolute', inset: '0', overflow: 'hidden', pointerEvents: 'none', whiteSpace: 'pre', lineHeight: '24px', color: 'var(--vscode-editor-foreground)' });
+    Object.assign(input.style, { color: 'transparent', caretColor: 'var(--vscode-editorCursor-foreground, var(--vscode-editor-foreground))' });
+    line.style.display = 'inline-block';
+    shown.setAttribute('aria-hidden', 'true');
+    shown.append(line);
+    box.append(input, shown);
+    let parts = [], list, items = [], chosen = 0, word;
+    const paint = () => {
+      const text = input.value, caret = input.selectionStart, names = new Set((current()?.result?.columns ?? []).map(name => name.toLowerCase()));
+      parts = queryField.pieces(text);
+      const pair = document.activeElement === input && input.selectionEnd === caret ? queryField.pairAt(text, caret, parts) : undefined;
+      line.replaceChildren(...parts.map(({ start, end, kind: piece }) => {
+        const span = document.createElement('span'), written = text.slice(start, end), colour = fieldColours[piece === 'name' || piece === 'word' && names.has(written.toLowerCase()) ? 'column' : piece];
+        span.textContent = written;
+        if (colour) span.style.color = colour;
+        if (pair?.includes(start)) Object.assign(span.style, { background: 'var(--vscode-editorBracketMatch-background, rgba(128, 128, 128, .3))', outline: '1px solid var(--vscode-editorBracketMatch-border, transparent)' });
+        return span;
+      }));
+      // A long text moves under the caret, and the drawn letters with it.
+      line.style.transform = `translateX(${-input.scrollLeft}px)`;
+      drawn();
+    };
+    const close = () => { list?.remove(); list = undefined; items = []; };
+    const mark = () => {
+      [...list.children].forEach((row, at) => { row.setAttribute('aria-selected', String(at === chosen)); row.style.background = at === chosen ? 'var(--vscode-editorSuggestWidget-selectedBackground, var(--vscode-list-activeSelectionBackground))' : ''; });
+      list.children[chosen]?.scrollIntoView({ block: 'nearest' });
+    };
+    const take = whole => {
+      const done = queryField.accept(input.value, word.from, whole ? word.to : input.selectionStart, items[chosen]);
+      input.value = done.text;
+      input.setSelectionRange(done.caret, done.caret);
+      close(); paint();
+    };
+    const grey = 'var(--vscode-descriptionForeground)';
+    const rowOf = (item, at) => {
+      const row = document.createElement('div'), sign = drawnSign(document, item.key ? 'key' : 'column'), name = document.createElement('span'), tail = document.createElement('span'), type = document.createElement('span');
+      row.setAttribute('role', 'option');
+      Object.assign(row.style, { display: 'flex', alignItems: 'center', gap: '4px', height: '22px', padding: '0 8px 0 4px', whiteSpace: 'pre', cursor: 'default' });
+      Object.assign(sign.style, { flex: 'none', visibility: item.kind === 'column' ? 'visible' : 'hidden' });
+      name.textContent = item.label;
+      if (item.kind === 'keyword') name.style.fontWeight = 'bold';
+      tail.textContent = item.tail ?? '';
+      type.textContent = item.type ?? '';
+      tail.style.color = type.style.color = grey;
+      Object.assign(type.style, { marginLeft: 'auto', paddingLeft: '24px' });
+      row.append(sign, name, tail, type);
+      // The field keeps the focus when a row is pressed.
+      row.onmousedown = event => { event.preventDefault(); chosen = at; take(false); };
+      return row;
+    };
+    /** Shows the choices for the word at the caret. A word that is written out already needs none; `asked` (Ctrl+Space) shows them without a word too. */
+    const open = (asked = false) => {
+      const choices = current()?.tableChoices?.[kind], caret = input.selectionStart;
+      word = caret !== input.selectionEnd ? undefined : queryField.wordAt(input.value, caret, parts) ?? (asked ? { from: caret, to: caret, typed: '' } : undefined);
+      const found = word && choices ? queryField.choose(choices, word.typed) : [];
+      if (!found.length || !asked && found[0].label.toLowerCase() === word.typed.toLowerCase()) { close(); return; }
+      items = found; chosen = 0;
+      if (!list) {
+        list = document.createElement('div');
+        list.id = `table-${kind}-choices`;
+        list.setAttribute('role', 'listbox');
+        list.setAttribute('aria-label', 'Completion');
+        Object.assign(list.style, { position: 'fixed', zIndex: '60', maxHeight: '268px', minWidth: '280px', maxWidth: '560px', overflowY: 'auto', padding: '2px 0', font: '12px var(--vscode-editor-font-family, monospace)',
+          color: 'var(--vscode-editorSuggestWidget-foreground, var(--vscode-foreground))', background: 'var(--vscode-editorSuggestWidget-background, var(--vscode-editorWidget-background))',
+          border: '1px solid var(--vscode-editorSuggestWidget-border, var(--vscode-panel-border))', boxShadow: '0 2px 8px var(--vscode-widget-shadow)' });
+        document.body.append(list);
+      }
+      list.replaceChildren(...items.map(rowOf));
+      // Under the first letter of the word.
+      const letter = line.children[parts.findIndex(piece => piece.start === word.from)]?.getBoundingClientRect(), place = box.getBoundingClientRect();
+      list.style.left = Math.max(0, Math.min(letter?.left ?? place.left, innerWidth - 290)) + 'px';
+      list.style.top = place.bottom + 2 + 'px';
+      mark();
+    };
+    /** The keys of the list, while it is open. Answers whether the key was one of them. */
+    const key = event => {
+      const plain = !event.ctrlKey && !event.altKey && !event.metaKey && !event.shiftKey, step = { ArrowDown: 1, ArrowUp: -1, PageDown: 8, PageUp: -8 }[event.key];
+      if (event.key === ' ' && event.ctrlKey && !event.altKey && !event.metaKey && !event.shiftKey) open(true);
+      else if (!list || !plain) return false;
+      else if (step) { chosen = Math.abs(step) > 1 ? Math.max(0, Math.min(items.length - 1, chosen + step)) : (chosen + step + items.length) % items.length; mark(); }
+      else if (event.key === 'Enter' || event.key === 'Tab') take(event.key === 'Tab');
+      else if (event.key === 'Escape') close();
+      else return false;
+      event.preventDefault(); event.stopPropagation();
+      return true;
+    };
+    input.addEventListener('input', () => { paint(); open(); });
+    input.addEventListener('scroll', () => { line.style.transform = `translateX(${-input.scrollLeft}px)`; });
+    input.addEventListener('keyup', event => { paint(); if (list && ['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) open(); });
+    input.addEventListener('mouseup', () => { close(); paint(); });
+    for (const name of ['focus', 'select']) input.addEventListener(name, paint);
+    input.addEventListener('blur', () => { close(); paint(); });
+    return { box, paint, key };
+  }
   function buildTableQueryBar() {
     const bar = document.createElement('section');
     bar.id = 'table-query-bar';
@@ -705,7 +899,7 @@
       history.type = clear.type = 'button';
       history.className = clear.className = 'output-tool';
       history.id = `table-${kind}-history`;
-      history.dataset.icon = icon;
+      toolIcon(history, icon);
       history.title = 'Show History';
       history.setAttribute('aria-label', `${label} history`);
       history.setAttribute('aria-haspopup', 'menu');
@@ -717,19 +911,21 @@
       caption.htmlFor = input.id = `table-${kind}`;
       caption.textContent = label;
       Object.assign(input, { type: 'text', autocomplete: 'off', spellcheck: false, maxLength: 8192 });
+      // The name of an empty field is grey; the × stands at the end of a field that has a text.
+      const field = tableFields[kind] = sqlField(kind, input, () => { clear.hidden = !input.value; caption.style.color = input.value ? '' : 'var(--vscode-descriptionForeground)'; });
       input.onkeydown = event => {
-        if (event.isComposing || event.ctrlKey || event.metaKey) return;
+        if (event.isComposing || field.key(event) || event.ctrlKey || event.metaKey) return;
         if (event.key === 'Enter' && !event.altKey && !event.shiftKey) { event.preventDefault(); event.stopPropagation(); queryTable(current(), { [kind]: input.value }, true); }
         else if (event.key === 'ArrowDown' && event.altKey) { event.preventDefault(); event.stopPropagation(); history.click(); }
         else if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); keepPagingFocus(); }
       };
       input.oninput = () => { clear.hidden = !input.value; };
       clear.id = `table-${kind}-clear`;
-      clear.dataset.icon = '×';
+      toolIcon(clear, '×');
       clear.title = 'Clear';
       clear.setAttribute('aria-label', `Clear ${label}`);
-      clear.onclick = () => { input.value = ''; clear.hidden = true; if (current()?.tableQuery?.[kind]) queryTable(current(), { [kind]: '' }); else input.focus(); };
-      half.append(history, caption, input, clear);
+      clear.onclick = () => { input.value = ''; clear.hidden = true; field.paint(); if (current()?.tableQuery?.[kind]) queryTable(current(), { [kind]: '' }); else input.focus(); };
+      half.append(history, caption, field.box, clear);
       bar.append(half);
     }
     outputToolbar.after(bar);
@@ -748,9 +944,10 @@
       const known = filterBarHistory.get(filterBarKey(record))?.[kind] || [];
       if (query[kind] && known[0] !== query[kind]) rememberFilterBar(record, kind, query[kind]);
     }
-    if (shown === shownTableQuery) return;
+    // The names of the columns come with the first rows: the fields are drawn again whenever the rows are.
+    if (shown !== shownTableQuery) for (const kind of ['where', 'order']) { $('table-' + kind).value = query[kind]; $(`table-${kind}-clear`).hidden = !query[kind]; }
     shownTableQuery = shown;
-    for (const kind of ['where', 'order']) { $('table-' + kind).value = query[kind]; $(`table-${kind}-clear`).hidden = !query[kind]; }
+    for (const kind of ['where', 'order']) tableFields[kind]?.paint();
   }
   const columnSql = (record, name) => record.result?.edit?.columns?.find(column => column.name === name)?.sqlName ?? (/^[A-Za-z_]\w*$/u.test(name) ? name : '"' + name.replaceAll('"', '""') + '"');
   function tableFilterItems(record, cell, parent, add, separator) {
@@ -3349,7 +3546,8 @@
       sideHead[next].focus();
     };
     const tool = (name, label, icon, onclick) => {
-      const button = make('button', { type: 'button', id: 'side-panel-' + name, class: 'side-panel-tool', 'data-icon': icon, 'aria-label': label });
+      const button = make('button', { type: 'button', id: 'side-panel-' + name, class: 'side-panel-tool', 'aria-label': label });
+      toolIcon(button, icon);
       button.onclick = () => onclick(button);
       return sideHead[name] = button;
     };

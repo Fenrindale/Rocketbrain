@@ -224,3 +224,50 @@ test('F11 takes a bookmark away whether or not it has a digit, and another digit
   await f.invoke('assign'); assert.deepEqual(keys(), ['B']);
   await f.invoke('toggle'); assert.deepEqual(keys(), []);
 });
+
+test('Delete, F2 and F4 act on the row that is chosen in the Bookmarks window', async () => {
+  const f = fixture();
+  const provider = f.views.get('rocketbrain.bookmarks.view'), tree = f.trees.get('rocketbrain.bookmarks.view');
+  const rows = () => provider.getChildren().flatMap(list => provider.getChildren(list));
+  f.at(f.primary, 1); await f.invoke('toggle');
+  f.at(f.primary, 2); await f.invoke('toggle');
+  // F2 on a bookmark writes the words beside it, and an empty answer takes them away again.
+  tree.selection = [rows()[0]];
+  f.window.input = 'the page count';
+  await f.invoke('renameSelected');
+  assert.equal(f.window.inputOptions.title, 'Rename Bookmark');
+  assert.equal(provider.getTreeItem(rows()[0]).description, 'the page count');
+  f.window.input = '';
+  await f.invoke('renameSelected');
+  assert.equal(f.window.inputOptions.value, 'the page count');
+  assert.equal(provider.getTreeItem(rows()[0]).description, undefined);
+  // F4 on a bookmark goes to its line, on a list it opens every bookmarked file once.
+  tree.selection = [rows()[1]];
+  await f.invoke('openSelected');
+  assert.equal(f.opened.at(-1).selection.start.line, 2);
+  f.opened.length = 0;
+  tree.selection = [provider.getChildren()[0]];
+  await f.invoke('openSelected');
+  assert.deepEqual(f.opened.map(item => [item.doc.uri.toString(), item.selection.start.line]), [['file:///workspace/Book.java', 1]]);
+  // Delete takes the chosen bookmark away; the project's own list stays.
+  tree.selection = [rows()[0]];
+  await f.invoke('deleteSelected');
+  assert.deepEqual(rows().map(mark => mark.line), [2]);
+  tree.selection = [provider.getChildren()[0]];
+  await f.invoke('deleteSelected');
+  assert.deepEqual(provider.getChildren().map(list => list.name), ['Project']);
+  // F2 on a list renames it, Delete asks before the list and its bookmarks go.
+  f.window.input = 'Review';
+  await f.invoke('createList');
+  tree.selection = [provider.getChildren()[1]];
+  f.window.input = 'Later';
+  await f.invoke('renameSelected');
+  assert.deepEqual(provider.getChildren().map(list => list.name), ['Project', 'Later']);
+  tree.selection = [provider.getChildren()[1]];
+  f.window.confirm = 'Delete List';
+  await f.invoke('deleteSelected');
+  assert.match(f.notices.at(-1), /Later/);
+  assert.deepEqual(provider.getChildren().map(list => list.name), ['Project']);
+  tree.selection = [];
+  await f.invoke('deleteSelected'); await f.invoke('renameSelected'); await f.invoke('openSelected');
+});

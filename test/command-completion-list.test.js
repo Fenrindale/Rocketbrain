@@ -15,7 +15,7 @@ const { commandEditor } = require('./helpers/java-command-editor.js');
 const { loadList, openEditor, openList, smallPage } = require('./helpers/suggest-list-page.js');
 
 const root = path.join(__dirname, '..'), read = name => fs.readFileSync(path.join(root, name), 'utf8');
-const helper = { exports: {} }; Function('module', 'exports', transformSync(helpers, { loader: 'ts', format: 'cjs' }).code)(helper, helper.exports); const { rocketbrainCommand, rocketbrainCommandsBehind, rocketbrainSaid } = helper.exports;
+const helper = { exports: {} }; Function('module', 'exports', transformSync(helpers, { loader: 'ts', format: 'cjs' }).code)(helper, helper.exports); const { rocketbrainCommand, rocketbrainCommandsBehind, rocketbrainHeadRow, rocketbrainSaid } = helper.exports;
 
 test('the patch of the suggestion list refuses a changed file, and a missing or repeated place', () => {
   for (const file of files) {
@@ -50,6 +50,17 @@ const rowsOf = (...marks) => marks.map(mark => !Array.isArray(mark) ? { completi
 test('only the mark makes a command', () => {
   const command = sortText => rocketbrainCommand({ completion: { sortText } }); assert.deepEqual([command('~~command:0012'), command('~~command:0003!')], [{ order: 12, isFix: false }, { order: 3, isFix: true }]);
   for (const other of [undefined, '', 'command:0001', '~~command:1', '~~command:00011', '~~command:0001?', '~~postfix:0001', '~001', '~~']) assert.equal(command(other), undefined, other); assert.equal(rocketbrainCommand(undefined), undefined);
+});
+
+test('the head stands below a command that was asked for by the whole of its other name', () => {
+  const row = (order, label, filterText, word) => ({ completion: { sortText: `~~command:${order}`, label, filterText }, word }), tag = { label: 'Delete element', detail: " Tag: 'delete'" };
+  const member = { completion: { sortText: 'a', label: 'delete' }, word: 'delete' }, named = row('0000', tag, 'delete', 'DELETE'), safe = row('0001', { label: "Safe delete 'weight'" }, 'safe delete', 'DELETE');
+  assert.equal(rocketbrainHeadRow([member, named, safe]), safe); assert.equal(rocketbrainHeadRow([member, safe]), safe); assert.equal(rocketbrainHeadRow([member]), undefined);
+  // Every row of the list is such a one: no head at all.
+  assert.equal(rocketbrainHeadRow([named, row('0001', { label: "Surround with 'if'", detail: " Tag: 'delete'" }, 'delete', 'delete')]), undefined);
+  // Part of the other name finds the command as any other filter does, and a list that was not filtered has no such row.
+  const part = row('0000', { label: 'Introduce variable', detail: " Tag: 'Extract local variable'" }, 'extract local variable', 'extract'); assert.equal(rocketbrainHeadRow([member, part, safe]), part);
+  assert.equal(rocketbrainHeadRow([row('0000', tag, 'delete', ''), safe]).completion.label, tag); assert.equal(rocketbrainHeadRow([row('0000', 'Delete element', 'delete', 'delete')]).completion.label, 'Delete element');
 });
 
 test('the text of a command is read without the marks it is written with', () => {

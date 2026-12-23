@@ -165,6 +165,8 @@ function registerSqlStructure(vscode, getOptions) {
       return outline(document).map(entry => documentSymbol(document, entry));
     }
   }), vscode.commands.registerCommand('rocketbrain.sql.fileStructure', showFileStructure),
+  // Ctrl+F12 in a file that is neither SQL nor Java: JSON, XML, HTML, HTTP requests and the rest.
+  vscode.commands.registerCommand('rocketbrain.files.fileStructure', () => require('../java/file-structure-files').showFileStructure(vscode)),
   vscode.commands.registerCommand('rocketbrain.sql.nextRoutine', () => navigateRoutine(1)),
   vscode.commands.registerCommand('rocketbrain.sql.previousRoutine', () => navigateRoutine(-1)));
 }

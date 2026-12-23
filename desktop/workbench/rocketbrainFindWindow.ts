@@ -243,17 +243,19 @@ export function findSplitter(document: Document, upright: boolean, box: () => HT
 	return line;
 }
 
-// Nothing was found: no tab, but a word beside the button of the tool window. It goes away by itself, with Escape and with a click elsewhere.
-// options: where the search is made again, when it is not Find Usages.
-export interface FindNothing { heading: string; where: string; notes?: string[]; options?: { command: string; args?: unknown[] } }
+// Nothing was found: no tab, but a word beside the button of the tool window, or at the bottom of the editor in its middle when no such
+// button is on screen (DataGrip 2026.3). It goes away by itself, with Escape and with a click elsewhere.
+// options: where the search is made again, when it is not Find Usages; key: the link still has the key of Find Usages Settings.
+export interface FindNothing { heading: string; where: string; notes?: string[]; options?: { command: string; args?: unknown[]; key?: boolean } }
 export function showFindNothing(root: HTMLElement, button: HTMLElement | undefined, request: FindNothing, options: () => void): () => void {
 	const document = root.ownerDocument, page = document.defaultView!, box = gitPart(document, 'div', 'rb-fd-nothing'), link = gitPart(document, 'button', 'rb-fd-nothing-link', 'Find Options…'), text = gitPart(document, 'div', 'rb-fd-nothing-text'), last = gitPart(document, 'div');
-	box.setAttribute('role', 'status'); link.type = 'button'; last.append(link, ...request.options ? [] : [' (Ctrl+Alt+Shift+F7)']); text.append(...[request.heading, `Nothing found in '${request.where}'`, ...request.notes ?? []].map(line => gitPart(document, 'div', '', line)), last); box.append(gitPart(document, 'span', 'codicon codicon-search'), text);
+	box.setAttribute('role', 'status'); link.type = 'button'; last.append(link, ...request.options && !request.options.key ? [] : [' (Ctrl+Alt+Shift+F7)']); text.append(...[request.heading, `Nothing found in '${request.where}'`, ...request.notes ?? []].map(line => gitPart(document, 'div', '', line)), last); box.append(gitPart(document, 'span', 'codicon codicon-search'), text);
 	let timer = 0; const close = () => { page.clearTimeout(timer); document.removeEventListener('pointerdown', outside, true); document.removeEventListener('keydown', keys, true); box.remove(); };
 	const outside = (event: Event) => { if (!box.contains(event.target as Node)) close(); }, keys = (event: KeyboardEvent) => { if (event.key === 'Escape') close(); };
 	link.addEventListener('click', () => { close(); options(); }); box.addEventListener('mouseenter', () => page.clearTimeout(timer)); box.addEventListener('mouseleave', () => { timer = page.setTimeout(close, 5000); });
 	root.append(box); const at = button?.getBoundingClientRect(), size = box.getBoundingClientRect(), shown = at && at.width > 0;
-	box.style.left = `${shown ? at.right + 4 : 48}px`; box.style.top = `${Math.max(4, Math.min(page.innerHeight - size.height - 28, shown ? at.top + at.height / 2 - size.height / 2 : page.innerHeight))}px`;
+	const editor = shown ? undefined : root.querySelector('.part.editor')?.getBoundingClientRect(), middle = editor && editor.width > 0 ? editor.left + editor.width / 2 : page.innerWidth / 2;
+	box.style.left = `${shown ? at.right + 4 : Math.max(4, Math.min(page.innerWidth - size.width - 4, middle - size.width / 2))}px`; box.style.top = `${Math.max(4, Math.min(page.innerHeight - size.height - 28, shown ? at.top + at.height / 2 - size.height / 2 : page.innerHeight))}px`;
 	document.addEventListener('pointerdown', outside, true); document.addEventListener('keydown', keys, true); timer = page.setTimeout(close, 10000); return close;
 }
 

@@ -333,7 +333,8 @@ export function connectLiveTemplates(host: LiveTemplatesHost) {
 		names = Object.fromEntries(['tab', 'space', 'enter'].map(key => [key, (Array.isArray(value?.[key]) ? value[key] : []).filter(name => typeof name === 'string' && name).sort((a, b) => b.length - a.length)]));
 		active ??= accessor.get(IContextKeyService).createKey('rocketbrain.liveTemplateActive', false); watch(accessor.get(ICodeEditorService)); return true;
 	});
-	on('expand', (accessor, request?: { key?: string; typed?: number }) => current(accessor)?.expand({ with: request?.key ? undefined : 'tab', key: request?.key, typed: request?.typed }) ?? false);
+	// Surround With of the extension names the code that the template goes around.
+	on('expand', (accessor, request?: { key?: string; typed?: number; selection?: [number, number] }) => current(accessor)?.expand({ with: request?.key ? undefined : 'tab', key: request?.key, typed: request?.typed, ...Array.isArray(request?.selection) && request.selection.length === 2 ? { selection: [Number(request.selection[0]), Number(request.selection[1])] } : {} }) ?? false);
 	on('insert', accessor => current(accessor)?.insert());
 	on('surround', accessor => current(accessor)?.surround());
 	on('save', accessor => current(accessor)?.save());

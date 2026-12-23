@@ -2774,6 +2774,8 @@ test('Code Folding stages the arrows and import folding until Apply, with the or
   const defaults = new Map([
     ['editor.showFoldingControls', 'mouseover'],
     ['editor.foldingImportsByDefault', true],
+    // The rows the extension reads when a Java file opens, with the marks of the original (package.json).
+    ...Object.entries(require('../src/java/default-folds').DEFAULT_FOLDS).filter(([kind]) => kind !== 'imports').map(([kind, value]) => [`rocketbrain.editor.folding.${kind}`, value]),
   ]);
   const user = new Map(), writes = [];
   const configurationService = {
@@ -2856,11 +2858,22 @@ test('Code Folding stages the arrows and import folding until Apply, with the or
   await java.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'editor-code-folding' });
   assert.equal(button(java, 'Code Folding')?.attributes.get('aria-label'), 'Editor > General > Code Folding');
   assert.deepEqual(headings(java), ['General', 'Java', 'JavaScript', 'JSON', 'Markdown', 'XML', 'YAML']);
-  for (const [label, checked] of [['One-line methods', true], ['"Closures" (anonymous classes implementing one method, before Java 8)', true],
-    ["Replace 'var' with inferred type", false], ['@SuppressWarnings', true], ['XML literals', false]]) {
+  for (const [label, checked] of [['File header', true], ['Simple property accessors', false], ['Annotations', false],
+    ['"Closures" (anonymous classes implementing one method, before Java 8)', true], ["Replace 'var' with inferred type", false], ['I18n strings', true], ['XML literals', false]]) {
     assert.equal(field(java, label).checked, checked, label);
     assert.equal(field(java, label).disabled, true, label);
   }
+  // What is folded when a Java file opens can be chosen (desktop/workbench/rocketbrainCodeFolds.ts).
+  for (const [label, checked] of [['Documentation comments', false], ['Method bodies', false], ['Custom folding regions', false], ['One-line methods', true], ['Inner classes', false],
+    ['Anonymous classes', false], ['Generic constructor and method parameters', true], ['@SuppressWarnings', true], ['End of line comments sequence', false], ['Multiline comments', false]]) {
+    assert.equal(field(java, label).checked, checked, label);
+    assert.equal(field(java, label).disabled, false, label);
+  }
+  writes.length = 0;
+  change(java, 'One-line methods', false);
+  change(java, 'Documentation comments', true);
+  button(java, 'Apply').click(); await flush();
+  assert.deepEqual(writes.sort(), [['rocketbrain.editor.folding.documentationComments', true, 2], ['rocketbrain.editor.folding.oneLineMethods', false, 2]]);
   assert.equal(field(java, 'Put underscores inside numeric literals (6-digit or longer)'), undefined);
 });
 
@@ -6750,14 +6763,14 @@ test('Terminal, Structure and DataGrip Files menus follow their recorded rows', 
   entry('Collapse All').click();
   await flush();
   assert.deepEqual(lastCommand(), ['command', 'outline.collapse']);
-  // Speed Search focuses the Structure tool window, then opens its tree's find box.
+  // Speed Search focuses the Structure tool window, then opens the search box of its tree.
   structure(true);
   const start = workbench.events.length;
   entry('Speed Search').click();
   await flush();
   const actions = workbench.events.slice(start);
   const focus = actions.findIndex(event => event[0].startsWith('open-'));
-  assert.ok(focus >= 0 && actions.findIndex(event => event[0] === 'command' && event[1] === 'list.find') > focus);
+  assert.ok(focus >= 0 && actions.findIndex(event => event[0] === 'command' && event[1] === 'rocketbrain.desktop.tree.speedSearch') > focus);
   structure();
   assert.equal(rows().includes('Hide'), false, 'the Options button has no Hide row');
   workbench.button('TODO').click();
@@ -7288,8 +7301,8 @@ test('Project Speed Search focuses its tree before opening the native list finde
   await flush();
   const actions = workbench.events.slice(start);
   const focus = actions.findIndex(event => event[0] === 'open-view' && event[1] === 'rocketbrain.project');
-  const finder = actions.findIndex(event => event[0] === 'command' && event[1] === 'list.find');
-  assert.ok(focus >= 0 && finder > focus, 'Speed Search opens Project before its native list finder');
+  const finder = actions.findIndex(event => event[0] === 'command' && event[1] === 'rocketbrain.desktop.tree.speedSearch');
+  assert.ok(focus >= 0 && finder > focus, 'Speed Search opens Project before the search box of its tree');
   assert.equal(workbench.root.children.some(child => child.className === 'rb-tool-window-context-menu'), false);
 });
 

@@ -3,14 +3,15 @@
 const { createHash } = require('node:crypto');
 const { parameters, parameterContext } = require('./sql-lexis');
 
-const LIMITS = Object.freeze({ sqlBytes: 128 * 1024, names: 1000, valueBytes: 128 * 1024, combinedValueBytes: 1024 * 1024 });
+// A statement is as long as a console can run one; the values are typed into a window and stay short.
+const LIMITS = Object.freeze({ sqlLength: require('./query-execution-settings').MAX_SQL_LENGTH, names: 1000, valueBytes: 128 * 1024, combinedValueBytes: 1024 * 1024 });
 const error = (code, message) => Object.assign(Error(message), { code });
 const size = value => Buffer.byteLength(value ?? '', 'utf8');
 
 /** The placeholders of a statement, each once, with the expression the first one stands in. Runs nothing. */
 function scanSqlConsoleParameters(text, { dialect = 'mysql' } = {}) {
-  if (typeof text !== 'string' || text.includes('\0') || size(text) > LIMITS.sqlBytes) {
-    throw error('ROCKETBRAIN_PARAMETERS_INPUT', 'Use a SQL draft of at most 128 KiB without NUL.');
+  if (typeof text !== 'string' || text.length > LIMITS.sqlLength || text.includes('\0')) {
+    throw error('ROCKETBRAIN_PARAMETERS_INPUT', 'Use a SQL draft of at most 20 MB without NUL.');
   }
   const found = new Map();
   for (const item of parameters(text, dialect)) {
@@ -23,7 +24,7 @@ function scanSqlConsoleParameters(text, { dialect = 'mysql' } = {}) {
 }
 
 function sourceIdentity({ uri, version, text, target = {} }) {
-  if (typeof uri !== 'string' || !uri || !Number.isSafeInteger(version) || version < 0 || typeof text !== 'string' || size(text) > LIMITS.sqlBytes) {
+  if (typeof uri !== 'string' || !uri || !Number.isSafeInteger(version) || version < 0 || typeof text !== 'string' || text.length > LIMITS.sqlLength) {
     throw error('ROCKETBRAIN_PARAMETERS_SOURCE', 'An open SQL document is required.');
   }
   const fields = ['sessionId', 'connectionEpoch', 'connectionId', 'profileId', 'key', 'database'];

@@ -34,8 +34,8 @@ const SUPPORTED = Object.freeze({
 const BOOLEAN_KEYS = Object.freeze(['reviewParameters', 'showExecutionTime', 'warnUnsafeQueries']);
 const { TRAITS, lexemeAt, createBody, batchEnd } = require('./sql-lexis');
 
-const MAX_SQL_BYTES = 128 * 1024;
-const MAX_STATEMENTS = 100;
+// A dump of this length is still opened and run from an editor. What is longer is not a text that a console holds.
+const MAX_SQL_LENGTH = 20 * 1024 * 1024;
 
 function fail(message) {
   return Object.assign(new Error(message), { code: 'ROCKETBRAIN_QUERY_EXECUTION_SETTINGS' });
@@ -64,38 +64,49 @@ function readQueryExecutionSettings(get) {
   return validateSettings(values);
 }
 
+/** A box of Settings > Database > Query Execution as a run reads it: on, unless it was turned off. `get(key, fallback)` reads a setting. */
+function executionSwitch(get, key) {
+  if (!BOOLEAN_KEYS.includes(key)) throw fail('Unknown query execution switch.');
+  return get(key, DEFAULTS[key]) !== false;
+}
+/** Whether the Parameters window opens before a run: always while their review is on, otherwise only for a parameter that has no value yet. */
+function reviewsParameters(review, asked, known) {
+  return review || !asked.every(row => known?.has(row.key));
+}
+
 function supportedChoices(key) {
   if (!Object.hasOwn(OPTIONS, key)) throw fail('Unknown query execution choice.');
   return OPTIONS[key].map(label => ({ label, supported: SUPPORTED[key].includes(label) }));
 }
 
 function boundedText(text) {
-  if (typeof text !== 'string' || text.includes('\0') || Buffer.byteLength(text, 'utf8') > MAX_SQL_BYTES) {
-    throw fail('SQL must be text of at most 128 KiB without NUL.');
+  if (typeof text !== 'string' || text.length > MAX_SQL_LENGTH || text.includes('\0')) {
+    throw fail('SQL must be text of at most 20 MB without NUL.');
   }
   return text;
 }
 
-/** The statements the Statements popup and a console work with. */
+/** All statements of a text, as the Statements popup and a selection need them. */
 function splitVisibleStatements(text, options) {
-  boundedText(text);
-  const list = [];
-  for (const statement of eachStatement(text, options)) {
-    if (list.length >= MAX_STATEMENTS) throw fail('Select at most 100 SQL statements.');
-    list.push(statement);
-  }
-  return list;
+  return [...eachStatement(boundedText(text), options)];
 }
 
 /** The statements of a text of any length, one after the other. */
-function* eachStatement(text, { dialect = 'mysql', noBackslashEscapes } = {}) {
+function* eachStatement(text, options) { yield* scan(text, options); }
+
+const WORD = /[A-Za-z0-9_$]+/y, STARTS = '-#/$\'"`[', PLAIN = { "'": /[^'\\]+/y, '"': /[^"\\]+/y, '`': /[^`]+/y };
+/**
+ * Reads the statements from `state.at` on, where a statement ended and `state.delimiter` was what ends one. After each statement
+ * `state.delimiter` is what ended it, so that reading can go on behind it another time.
+ */
+function* scan(text, { dialect = 'mysql', noBackslashEscapes } = {}, state = { at: 0, delimiter: ';' }) {
   if (!Object.hasOwn(TRAITS, dialect)) throw fail('The SQL dialect is not supported by this execution scope.');
   // MySQL and MariaDB read their quotes by the server's SQL mode, below. The other dialects bring their own quotes, comments and bodies.
   const foreign = !['mysql', 'mariadb'].includes(dialect), body = createBody(dialect);
   // The mysql client's DELIMITER line: what ends a statement until the next one. The line itself is not sent.
-  let delimiter = ';';
+  let delimiter = state.delimiter;
   const statements = [];
-  let start = 0, firstCode = -1, lastCode = -1, code = '', codeStart = -1, quote = '', quoteStart = -1;
+  let start = state.at, firstCode = -1, lastCode = -1, code = '', codeStart = -1, quote = '', quoteStart = -1;
   let lineComment = false, blockComment = false, depth = 0, nestedQuery = false;
   // Parentheses that hold a query: the caret is "inside a nested query" only between one of them and its closing parenthesis.
   let parens = [], nestedRanges = [];
@@ -105,6 +116,7 @@ function* eachStatement(text, { dialect = 'mysql', noBackslashEscapes } = {}) {
     if (firstCode >= 0) {
       statements.push({ start, end, firstCode, lastCode,
         sql: text.slice(start, end).trim(), nestedQuery, nestedRanges, operators, tail });
+      state.delimiter = delimiter;
     }
     start = end; firstCode = lastCode = -1; code = ''; depth = 0; nestedQuery = false; parens = []; nestedRanges = [];
     operators = []; tail = [];
@@ -115,6 +127,7 @@ function* eachStatement(text, { dialect = 'mysql', noBackslashEscapes } = {}) {
     lastCode = at + width;
   };
   const word = () => {
+    if (!code) return;
     if (depth > 0 && /^(?:SELECT|WITH)$/i.test(code)) {
       nestedQuery = true;
       if (parens.length) parens[parens.length - 1].query = true;
@@ -128,13 +141,14 @@ function* eachStatement(text, { dialect = 'mysql', noBackslashEscapes } = {}) {
     if (code) body.word(code);
     code = '';
   };
-  for (let i = 0; i < text.length; i++) {
+  for (let i = start; i < text.length; i++) {
     if (statements.length) yield statements.shift();
     const c = text[i], next = text[i + 1];
     if (foreign) {
-      const after = batchEnd(text, i, dialect);
+      const after = i === 0 || text.charCodeAt(i - 1) === 10 ? batchEnd(text, i, dialect) : 0;
       if (after) { word(); finish(i); start = after; i = after - 1; continue; }
-      const skip = lexemeAt(text, i, dialect);
+      // Only these begin a quote or a comment in some dialect.
+      const skip = STARTS.includes(c) ? lexemeAt(text, i, dialect) : undefined;
       if (skip) {
         word();
         if (!skip.closed) throw fail(skip.kind === 'quote' ? `The SQL quote at offset ${i} is not closed.` : 'The SQL block comment is not closed.');
@@ -148,6 +162,10 @@ function* eachStatement(text, { dialect = 'mysql', noBackslashEscapes } = {}) {
       continue;
     }
     if (quote) {
+      // What lies between two signs of a quoted text is taken at once.
+      const plain = PLAIN[quote];
+      plain.lastIndex = i;
+      if (plain.test(text)) { mark(i, plain.lastIndex - i); i = plain.lastIndex - 1; continue; }
       mark(i);
       if (c === '\\' && quote !== '`') {
         if (noBackslashEscapes === undefined) throw fail('Observe the server SQL mode before splitting quoted backslashes.');
@@ -166,7 +184,12 @@ function* eachStatement(text, { dialect = 'mysql', noBackslashEscapes } = {}) {
       }
       if (delimiter !== ';' && text.startsWith(delimiter, i)) { word(); finish(i); start = i + delimiter.length; i = start - 1; continue; }
     }
-    if (/[A-Za-z0-9_$]/.test(c)) { if (!code) codeStart = i; code += c; mark(i); continue; }
+    // A word is taken whole, since nothing inside it begins a quote, a comment or a line of its own. Only a delimiter of the
+    // mysql client can stand inside one ($$), so there the letters are read one by one.
+    if (delimiter === ';') {
+      WORD.lastIndex = i;
+      if (WORD.test(text)) { code = text.slice(i, WORD.lastIndex); codeStart = i; mark(i, code.length); i = WORD.lastIndex - 1; continue; }
+    } else if (/[A-Za-z0-9_$]/.test(c)) { if (!code) codeStart = i; code += c; mark(i); continue; }
     word();
     if (c === '-' && next === '-' && /\s/.test(text[i + 2] || ' ')) {
       lineComment = true; i++; continue;
@@ -186,7 +209,7 @@ function* eachStatement(text, { dialect = 'mysql', noBackslashEscapes } = {}) {
       depth = Math.max(0, depth - 1); mark(i); continue;
     }
     if (c === ';') { mark(i); if (delimiter === ';' && !body.open()) finish(i + 1); continue; }
-    if (!/\s|\uFEFF/.test(c)) mark(i);
+    if (c !== ' ' && c !== '\n' && c !== '\r' && c !== '\t' && !/\s|\uFEFF/.test(c)) mark(i);
   }
   word();
   if (quote) throw fail(`The SQL quote at offset ${quoteStart} is not closed.`);
@@ -196,20 +219,112 @@ function* eachStatement(text, { dialect = 'mysql', noBackslashEscapes } = {}) {
 }
 
 /**
+ * Where the statements of the texts asked about last end. A console is asked about at every key and every move of the caret, so
+ * a text is read only once and only as far as the question goes: a text that begins like the one before keeps the statements
+ * before the first difference, and what follows them is read when somebody asks for it.
+ */
+const KEPT_TEXTS = 4, memory = [];
+/** How many letters two texts begin with alike. */
+function sameStart(text, other) {
+  let same = 0;
+  const most = Math.min(text.length, other.length);
+  // Whole blocks first: comparing letter by letter would itself take as long as reading a short text.
+  while (same + 4096 <= most && text.startsWith(other.slice(same, same + 4096), same)) same += 4096;
+  while (same < most && text.charCodeAt(same) === other.charCodeAt(same)) same++;
+  return same;
+}
+function endsOf(text, options = {}) {
+  const key = `${options.dialect ?? 'mysql'}|${options.noBackslashEscapes}`;
+  let known = memory.find(item => item.key === key && item.text === text);
+  if (!known) {
+    // The same console is asked about in more than one form (with other line ends, for one): the form that begins like this
+    // text is the one that goes on. A text that has little in common with any begins anew.
+    let most = 0;
+    for (const item of memory) {
+      if (item.key !== key) continue;
+      const same = sameStart(text, item.text);
+      if (same >= most && same * 2 >= Math.min(text.length, item.text.length)) { most = same; known = item; }
+    }
+    known ??= { key, text: '', starts: [], ends: [], delimiters: [], state: undefined, pending: undefined, done: false, failure: undefined };
+    let low = 0, high = known.ends.length;
+    while (low < high) { const middle = low + high >> 1; if (known.ends[middle] <= most) low = middle + 1; else high = middle; }
+    // What follows the last one may be what ended it (a delimiter, a line with GO), or it had no end yet: it is read again.
+    known.starts.length = known.ends.length = known.delimiters.length = Math.max(0, low - 1);
+    Object.assign(known, { text, pending: undefined, done: false, failure: undefined });
+  }
+  if (memory.includes(known)) memory.splice(memory.indexOf(known), 1);
+  else if (memory.length >= KEPT_TEXTS) memory.shift();
+  memory.push(known);
+  return known;
+}
+/** Reads on until a statement ends at or behind `offset`. Answers its number, or -1 when the text has none there. */
+function reach(known, offset, options) {
+  const { starts, ends, delimiters } = known;
+  while (!known.done && !(ends.at(-1) >= offset)) {
+    if (!known.pending) {
+      known.state = { at: ends.at(-1) ?? 0, delimiter: delimiters.at(-1) ?? ';' };
+      known.pending = scan(known.text, options, known.state);
+    }
+    let next;
+    try { next = known.pending.next(); } catch (error) { known.failure = error; known.done = true; break; }
+    if (next.done) { known.done = true; break; }
+    starts.push(next.value.start); ends.push(next.value.end); delimiters.push(known.state.delimiter);
+  }
+  if (!(ends.at(-1) >= offset)) return -1;
+  let low = 0, high = ends.length - 1;
+  while (low < high) { const middle = low + high >> 1; if (ends[middle] >= offset) high = middle; else low = middle + 1; }
+  return low;
+}
+const from = (known, number, options) => scan(known.text, options, { at: known.ends[number - 1] ?? 0, delimiter: known.delimiters[number - 1] ?? ';' });
+/**
+ * The statements from the first one that ends at or behind `offset`, without reading the text before it again. An open quote or
+ * comment before that statement is an error, as it is for the whole text.
+ */
+function* statementsFrom(text, offset, options) {
+  const known = endsOf(text, options), number = reach(known, offset, options);
+  if (number < 0) { if (known.failure) throw known.failure; return; }
+  yield* from(known, number, options);
+}
+/** Where the last statement before `offset` ends, 0 when there is none: a text can be read from there without what stands before. */
+function statementEndBefore(text, offset, options) {
+  const known = endsOf(text, options), { ends } = known;
+  reach(known, offset, options);
+  let low = 0, high = ends.length;
+  while (low < high) { const middle = low + high >> 1; if (ends[middle] <= offset) low = middle + 1; else high = middle; }
+  return ends[low - 1] ?? 0;
+}
+/**
+ * Where every statement of a text begins and ends: { starts, ends, failure }. `failure` is what kept the rest from being read (an
+ * open quote), `delimiters` what ended statements behind each one (";" unless a DELIMITER line of the mysql client said otherwise).
+ * The lists are the reader's own: they are for use before the next question, and not to be changed.
+ */
+function statementBounds(text, options) {
+  const known = endsOf(text, options);
+  reach(known, Infinity, options);
+  return { starts: known.starts, ends: known.ends, delimiters: known.delimiters, failure: known.failure };
+}
+/** The last statement of a text, undefined when it has none. */
+function lastStatement(text, options) {
+  const known = endsOf(text, options);
+  reach(known, Infinity, options);
+  if (known.failure) throw known.failure;
+  return known.ends.length ? from(known, known.ends.length - 1, options).next().value : undefined;
+}
+
+/**
  * Whether the caret is on a statement: anywhere from its first code to its last, but not on the semicolon, on the blank
  * lines after it or on a comment before it. The original shows Execute to File only there (docs/desktop-04520-run-menu-by-sql-editor.md).
  */
 function caretOnStatement(text, caret, { dialect = 'mysql' } = {}) {
-  let last = 0;
+  const options = { dialect: Object.hasOwn(TRAITS, dialect) ? dialect : 'mysql', noBackslashEscapes: false };
   try {
-    for (const statement of eachStatement(text, { dialect: Object.hasOwn(TRAITS, dialect) ? dialect : 'mysql', noBackslashEscapes: false })) {
+    for (const statement of statementsFrom(text, caret, options)) {
       if (statement.firstCode > caret) return false;
       if (caret <= codeEnd(text, statement)) return true;
-      last = statement.end;
     }
   } catch {
     // An open quote or comment: the caret is on the statement being written when there is code before it.
-    return /\S/u.test(text.slice(last, caret));
+    return /\S/u.test(text.slice(endsOf(text, options).ends.at(-1) ?? 0, caret));
   }
   return false;
 }
@@ -287,8 +402,9 @@ function resolveQueryExecution(input, settingsInput = DEFAULTS) {
       marks: statements.map(item => ({ start: start + item.firstCode, end: start + codeEnd(inside, item) })),
       ranges: statements.map(item => ({ start: start + item.start, end: start + item.end })) };
   }
-  const statements = splitVisibleStatements(text, { dialect, noBackslashEscapes });
-  const current = statements.find(item => caret >= item.firstCode && caret <= item.lastCode);
+  // Only the statement around the caret is looked for: the first one that ends at or behind it.
+  const near = statementsFrom(text, caret, { dialect, noBackslashEscapes }).next().value;
+  const current = near && caret >= near.firstCode && caret <= near.lastCode ? near : undefined;
   if (!current) {
     if (settings.executeCaretOutside === 'Nothing') return { kind: 'none', reason: 'caret-outside-statement' };
     throw fail('This outside-statement execution policy is not implemented yet. Choose Nothing.');
@@ -310,5 +426,5 @@ function resolveQueryExecution(input, settingsInput = DEFAULTS) {
     ranges: [{ start: current.start, end: current.end }] };
 }
 
-module.exports = { OPTIONS, DEFAULTS, supportedChoices, validateSettings, readQueryExecutionSettings,
-  eachStatement, splitVisibleStatements, caretOnStatement, resolveQueryExecution };
+module.exports = { OPTIONS, DEFAULTS, MAX_SQL_LENGTH, supportedChoices, validateSettings, readQueryExecutionSettings, executionSwitch, reviewsParameters,
+  eachStatement, splitVisibleStatements, statementsFrom, statementEndBefore, statementBounds, lastStatement, caretOnStatement, resolveQueryExecution };

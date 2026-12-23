@@ -5,6 +5,7 @@
 
 const { arrangeCompletions, completionPlace } = require('./completion-order');
 const { codeBefore, completedText, isWord, missingKeywords } = require('./completion-text');
+const { FILL, declaredBefore } = require('./anonymous-class');
 
 /** Packages of the JDK that are not for other code. */
 const CLOSED = /^(?:sun|java\.awt\.peer|jdk\.dynalink)(?:\.|$)|^(?:jdk|com\.sun)\.(?:.*\.)?internal(?:\.|$)|^com\.sun\.(?!source(?:\.|$)|jdi(?:\.|$)|management(?:\.|$)|net\.httpserver|nio\.sctp|security\.|tools\.attach)/u;
@@ -40,7 +41,7 @@ function fitsCase(name, prefix, letters) {
 function shapeCompletions(vscode, document, position, result, { recent = [], letters = 'first', isAlphabetical = false, brackets = true } = {}) {
   const items = Array.isArray(result) ? result : result?.items, text = document.getText(); if (!Array.isArray(items) || text.length > LONGEST) return result;
   const offset = document.offsetAt(position), place = completionPlace(text, offset); let end = offset; while (isWord(text[end])) end++;
-  const line = text.indexOf('\n', end), blankBelow = new Set(), rest = text.slice(end, line < 0 ? text.length : line).replace(/\r$/u, ''), below = line < 0 ? '' : text.slice(line + 1).split('\n', 1)[0], kindOf = item => vscode.CompletionItemKind[item.kind], facts = place.kind === 'code' ? codeBefore(text, place.start) : { follows: [] };
+  const line = text.indexOf('\n', end), blankBelow = new Set(), anonymous = new Set(), declared = place.kind === 'new' ? declaredBefore(text, place.start) : undefined, rest = text.slice(end, line < 0 ? text.length : line).replace(/\r$/u, ''), below = line < 0 ? '' : text.slice(line + 1).split('\n', 1)[0], kindOf = item => vscode.CompletionItemKind[item.kind], facts = place.kind === 'code' ? codeBefore(text, place.start) : { follows: [] };
   const isInstance = place.kind === 'member' && items.some(item => OF_INSTANCE.test(item.sortText ?? '')), kept = [], seen = new Set();
   for (const item of items) {
     const kind = kindOf(item), key = `${nameOf(item)}${argumentsOf(item)}#${TYPES.has(kind) ? item.detail ?? describedOf(item) : kind === 'Keyword' ? '' : item.detail ?? ''}`; if (isLeftOut(item, kind, place, isInstance) || seen.has(key) || !fitsCase(nameOf(item), place.prefix, letters)) continue; seen.add(key); kept.push(item);
@@ -51,8 +52,8 @@ function shapeCompletions(vscode, document, position, result, { recent = [], let
     const item = new vscode.CompletionItem(word, vscode.CompletionItemKind.Keyword); item.range = { inserting: new vscode.Range(start, position), replacing: new vscode.Range(start, document.positionAt(end)) }; item.insertText = new vscode.SnippetString(word); kept.push(item);
   }
   for (const item of kept) {
-    const own = completedText({ name: nameOf(item), kind: kindOf(item), text: textOf(item), place, facts, rest, isWanted: /^\d{5}8/u.test(item.sortText ?? '') }); if (!own) continue;
-    if (own.isMember && !rest.trim() && /^\s*[^\s}]/u.test(below)) blankBelow.add(item);
+    const own = completedText({ name: nameOf(item), kind: kindOf(item), text: textOf(item), place, facts, rest, isWanted: /^\d{5}8/u.test(item.sortText ?? ''), declared }); if (!own) continue;
+    if (own.isMember && !rest.trim() && /^\s*[^\s}]/u.test(below)) blankBelow.add(item); if (own.isAnonymous) anonymous.add(item);
     item.insertText = new vscode.SnippetString(own.text); const { inserting, replacing } = item.range?.inserting ? item.range : { inserting: item.range, replacing: item.range }; if (!inserting || !own.swallow || inserting.start.line !== position.line) continue;
     const after = document.positionAt(end + own.swallow); item.range = { inserting: end === offset ? new vscode.Range(inserting.start, after) : inserting, replacing: new vscode.Range(replacing.start, after) };
   }
@@ -60,6 +61,8 @@ function shapeCompletions(vscode, document, position, result, { recent = [], let
   const order = new Map(recent.slice(0, KEPT).map((key, index) => [key, index + 1])); arrangeCompletions(kept, { text, offset, kindOf, isAlphabetical, recent: item => order.get(keyOf(item)) });
   // The command that runs behind a completed name learns what was chosen, and whether a call needs its brackets.
   for (const item of kept) if (item.command?.arguments) item.command.arguments[1] = { key: keyOf(item), ...brackets && ['Method', 'Constructor'].includes(kindOf(item)) && argumentsOf(item) ? { call: argumentsOf(item) !== '()' } : {}, ...blankBelow.has(item) ? { blankAt: position.line + 1 } : {} };
+  // An anonymous class gets its methods behind the completion, before what the engine wanted to run there (anonymous-class.js).
+  for (const item of anonymous) if (item.command?.arguments) item.command.arguments[0] = { title: 'Implement Methods', command: FILL, arguments: [item.command.arguments[0] ?? null] };
   // The engine names no classes at an empty place; the first letter asks again.
   const isIncomplete = Boolean(result.isIncomplete) || place.kind === 'code' && !place.prefix; return Array.isArray(result) && !isIncomplete ? kept : new vscode.CompletionList(kept, isIncomplete);
 }

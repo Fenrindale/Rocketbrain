@@ -8,9 +8,9 @@ const { reindentEditorLines } = require('./desktop-reindent-lines');
 const { unwrapChoices } = require('./java/unwrap');
 
 function registerDesktopEditorShortcuts(vscode, context, { getSqlOptions = () => undefined,
-  inspectJavaSurround, onScratchCreated = () => {}, getMode = () => 'java' } = {}) {
+  onScratchCreated = () => {}, getMode = () => 'java' } = {}) {
   const history = clipboardHistory(vscode.env.clipboard);
-  const surroundSelection = registerDesktopSurround(vscode, context.subscriptions, getSqlOptions, inspectJavaSurround);
+  const surroundSelection = registerDesktopSurround(vscode, getSqlOptions);
   const command = (id, action) => vscode.commands.registerCommand('rocketbrain.editor.' + id, action);
   const execute = (id, ...args) => vscode.commands.executeCommand(id, ...args);
   // Reads and writes of a name differ in color, in the text and beside the scrollbar.

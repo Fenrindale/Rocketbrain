@@ -234,7 +234,7 @@ function createGitTable(shared: GitShared, options: { id: string; label: string;
 		else if (step) void choose(Math.max(0, Math.min(count - 1, lead < 0 ? 0 : lead + step)), event.shiftKey ? event : undefined);
 		else if (event.key === 'Home') void choose(0, event.shiftKey ? event : undefined); else if (event.key === 'End') void choose(count - 1, event.shiftKey ? event : undefined);
 		else if (event.key === 'ArrowLeft' && one) void walk('child'); else if (event.key === 'ArrowRight' && one) void walk('parent');
-		else if (event.key === 'F2' && one && (one.open || one.head)) void shared.actions.reword(one);
+		else if ((event.key === 'F2' || event.shiftKey && event.key === 'F6') && one && (one.open || one.head)) void shared.actions.reword(one);
 		else if (event.key === 'Enter' && one && options.open) options.open(one);
 		else if (event.key === 'ContextMenu') { const box = node.getBoundingClientRect(); menu({ x: box.left + 60, y: box.top + (lead + 1) * gitRowHeight - node.scrollTop }); }
 		else return;
@@ -371,7 +371,7 @@ function createGitLogTab(shared: GitShared, tools: { fixed: boolean; filters?: G
 		},
 		key: (event, rows) => {
 			const list = rows.map(row => row.data).filter(isGitMark), local = list.length === 1 && list[0].kind !== 'remote' && list[0].kind !== 'tag' ? list[0].kind === 'head' ? shared.repo()?.refs.branch : list[0].name : undefined;
-			if (event.key === 'Delete' && actions.deletable(list).length === list.length && list.length) void actions.remove(list); else if (event.key === 'F2' && local) void actions.rename(local); else return false; return true;
+			if (event.key === 'Delete' && actions.deletable(list).length === list.length && list.length) void actions.remove(list); else if ((event.key === 'F2' || event.shiftKey && event.key === 'F6') && local) void actions.rename(local); else return false; return true;
 		} });
 	const left = (icon: string, label: string, run: () => void) => gitButton(document, icon, label, run);
 	const hide = left('chevron-left', 'Hide Git Branches', () => showBranches(false)), fresh = left('add', 'New Branch', () => { const [mark] = marks(); void actions.newBranch(mark && mark.kind !== 'head' ? mark.name : undefined); });
@@ -463,6 +463,8 @@ function createGitLogTab(shared: GitShared, tools: { fixed: boolean; filters?: G
 		strip.hidden = view.branches; side.hidden = branches.hidden = first.hidden = !view.branches; branches.style.width = `${view.widths.branches}px`; right.node.style.width = `${view.widths.files}px`;
 		const repo = shared.repo(); where.hidden = (repo?.repositories.length ?? 0) < 2; where.textContent = repo ? `Repository: ${repo.name}` : ''; drawTree(); drawChips(); table.redraw(); if (toParents !== view.toParents) { toParents = view.toParents; void right.show(table.picked(), true); } else right.redraw();
 	};
+	// Ctrl+L goes to the text filter from anywhere in the log, as in both keymaps.
+	node.addEventListener('keydown', event => { if (!event.ctrlKey || event.altKey || event.shiftKey || event.metaKey || event.code !== 'KeyL') return; event.preventDefault(); event.stopPropagation(); input.focus(); input.select(); });
 	const tab: GitTab & { compare(run: (a: string, b: string) => void): void } = { id, fixed: tools.fixed, node, title: () => tools.name && JSON.stringify(filters) === JSON.stringify({ ...tools.filters }) ? tools.name : gitLogTitle(filters), redraw, focus: () => table.node.focus(),
 		show() { shown = true; redraw(); if (stale) { stale = false; void table.load(filters); } }, stale() { stale = true; if (shown && node.isConnected) tab.show(); },
 		async go(revision) { if (stale) { stale = false; await table.load(filters); } if (await table.go(revision)) return true; if (!active()) return false; input.value = ''; filters = {}; drawChips(); tools.renamed(); await table.load(filters); return table.go(revision); },
@@ -605,6 +607,8 @@ function createGitHistoryTab(shared: GitShared, file: string, id: string | null,
 	};
 	place();
 	node.addEventListener('keydown', event => { if (!preview || !view.historyPreview || event.key !== 'F7' || event.ctrlKey || event.altKey) return; event.preventDefault(); preview.step(event.shiftKey ? -1 : 1); });
+	// Show All Affected Files has the key Alt+Shift+A in both keymaps.
+	node.addEventListener('keydown', event => { if (!event.altKey || !event.shiftKey || event.ctrlKey || event.metaKey || event.code !== 'KeyA' || affected.disabled) return; event.preventDefault(); event.stopPropagation(); affected.click(); });
 	const name = file.split('/').at(-1)!, tab: GitTab = { id: `history-${number}`, node, title: () => `History: ${name}${id ? ` (${gitShortId(id)})` : ''}`, focus: () => table.node.focus(), redraw: () => table.redraw(), show() { table.redraw(); preview?.layout(); if (stale) { stale = false; void load().then(() => { if (!table.picked().length) void table.choose(0); }); } }, stale() { stale = true; if (node.isConnected) tab.show(); }, dispose: () => { table.dispose(); preview?.dispose(); } };
 	return tab;
 }

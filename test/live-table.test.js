@@ -9,7 +9,7 @@ const { DatabaseSync } = require('node:sqlite');
 const { LiveConsoleService } = require('../src/db/live/console-service');
 const { createSqliteSource } = require('../src/db/live/sqlite-source');
 const { LiveGrid } = require('../src/live-grid');
-const { LiveTables, tableStatement, sortColumns } = require('../src/live-table');
+const { LiveTables, tableStatement, sortColumns, fieldChoices } = require('../src/live-table');
 const { ResultsView } = require('../src/results');
 const { browserRuntime } = require('./helpers/browser-runtime');
 
@@ -110,6 +110,23 @@ test('WHERE and ORDER BY are written into the statement, remembered, and a wrong
   assert.deepEqual([again.tableQuery.where, again.tableQuery.order, again.result.rows[0].map(String)[0]], ['n > 3', 'label desc', '9']);
   assert.match(output().at(-1), /^\(connected\) SELECT/u);
   assert.notEqual(again.clientId, record.clientId);
+});
+
+test('the WHERE and ORDER BY fields offer the columns of the table, then functions and keywords', async t => {
+  const { open, send } = await tablesOf(t), record = await open(), { where, order } = record.tableChoices;
+  // The key of the table is marked, and every column tells its type and the short name of the table.
+  assert.deepEqual(where.slice(0, 2), [{ label: 'n', kind: 'column', tail: ' (t)', type: 'integer', key: true }, { label: 'label', kind: 'column', tail: ' (t)', type: 'text' }]);
+  assert.deepEqual([...new Set(where.map(item => item.kind))], ['column', 'function', 'keyword']);
+  assert.deepEqual(where.find(item => item.label === 'abs'), { label: 'abs', kind: 'function', tail: '(…)', type: 'real', insert: 'abs($0)' });
+  const words = list => list.filter(item => item.kind === 'keyword').map(item => item.label);
+  for (const word of ['AND', 'OR', 'LIKE', 'IS NULL', 'NOT IN', 'BETWEEN', 'CASE']) assert.ok(words(where).includes(word), word);
+  for (const word of ['ASC', 'DESC', 'NULLS LAST']) assert.ok(words(order).includes(word) && !words(where).includes(word), word);
+  // They stay while the rows are read again, and a view has them as well.
+  await send(record, 'queryTable', { where: 'n > 3', order: '' });
+  assert.equal(record.tableChoices.where, where);
+  assert.deepEqual((await open('small', 'view')).tableChoices.where.slice(0, 2).map(item => item.label), ['n', 'label']);
+  // A name that needs quotes is written with them, in the way of its engine.
+  assert.deepEqual(['mysql', 'postgresql', 'sqlserver'].map(dialect => fieldChoices(dialect, [{ name: 'a b', type: 'text' }]).order[0].insert), ['`a b`', '"a b"', '[a b]']);
 });
 
 test('Submit writes rows, and a manual transaction waits for Commit or Roll Back', async t => {

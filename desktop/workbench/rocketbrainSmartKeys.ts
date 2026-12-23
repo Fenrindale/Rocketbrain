@@ -4,7 +4,7 @@ import { Range } from '../../editor/common/core/range.js';
 import { Selection } from '../../editor/common/core/selection.js';
 import { EndOfLinePreference } from '../../editor/common/model.js';
 import type { ITextModel } from '../../editor/common/model.js';
-import { javaBackspace, javaEnter, javaIndent, javaTyped, typedQuote, type SmartEdit } from './rocketbrainSmartKeysJava.js';
+import { javaBackspace, javaClosing, javaEnter, javaIndent, javaTyped, smartBlanks, typedQuote, type SmartEdit } from './rocketbrainSmartKeysJava.js';
 import { smartSqlTokens, sqlEnter, sqlIndent } from './rocketbrainSmartKeysSql.js';
 
 // BEGIN ROCKETBRAIN SMART KEYS
@@ -92,11 +92,25 @@ export function connectSmartKeys(host: SmartKeysHost): void {
 
 	// ---- the typed signs
 	const typed = (editor: ICodeEditor, sign: string) => {
-		const language = smartLanguageOf(editor.getModel()), isQuote = sign === '"' || sign === '\'' || sign === '`' && language === 'sql'; if (!language || !editor.hasTextFocus()) return; if (['(', '[', '{'].includes(sign)) open(editor); if (!isQuote && !(language === 'java' && ['{', '<', '>', ';'].includes(sign))) return;
+		const language = smartLanguageOf(editor.getModel()), isQuote = sign === '"' || sign === '\'' || sign === '`' && language === 'sql'; if (!language || !editor.hasTextFocus()) return; if (['(', '[', '{'].includes(sign)) open(editor); if (language === 'java' && (sign === '}' || sign === ':')) { closing(editor, sign); return; } if (!isQuote && !(language === 'java' && ['{', '<', '>', ';'].includes(sign))) return;
 		if ((isQuote ? host.setting('editor.autoClosingQuotes') : sign === ';' ? undefined : host.setting('editor.autoClosingBrackets')) === 'never') return;
 		const selection = editor.getSelection(), model = editor.getModel()!; if (!selection) return;
 		if (!selection.isEmpty()) { if (sign === '{') block(editor, model, selection); return; }
 		const place = read(editor), edit = place && (language === 'java' ? javaTyped(place.text, place.at, sign, place.unit) : typedQuote(place.text, place.at, sign, text => smartSqlTokens(text, ['mysql', 'mariadb'].includes(String(host.context('rocketbrain.sql.caretDialect') ?? ''))))); if (place && edit) apply(place, edit);
+	};
+	/**
+	 * A typed } goes under the line that opened its block and the colon of a case label one step into its switch, at every caret and as one
+	 * step with the sign. The Java engine lays the closed block out afterwards, which is a step of its own (src/java/closing-keys.js).
+	 */
+	const closing = (editor: ICodeEditor, sign: string) => {
+		const model = editor.getModel(), carets = editor.getSelections(); if (!model || !carets?.length || carets.some(caret => !caret.isEmpty()) || model.getValueLength() > smartKeysLongest) return;
+		const text = model.getValue(EndOfLinePreference.LF), starts = [0]; for (let at = text.indexOf('\n'); at >= 0; at = text.indexOf('\n', at + 1)) starts.push(at + 1);
+		const { lines, blocks } = javaClosing(text, carets.map(caret => starts[caret.positionLineNumber - 1] + caret.positionColumn - 1), sign, model.getOptions().indentSize);
+		if (lines.length) editor.executeCommands('rocketbrain.smartKeys', carets.map(caret => {
+			const row = caret.positionLineNumber, line = lines.find(item => item.start === starts[row - 1]); if (!line) return null; let kept = '';
+			return { getEditOperations: (_, builder) => { builder.addEditOperation(new Range(row, 1, row, line.end - line.start + 1), smartIndented(`\n${smartBlanks(line.width)}`, model).slice(1)); kept = builder.trackSelection(caret); }, computeCursorState: (_, helper) => helper.getTrackedSelection(kept) };
+		}));
+		if (blocks && host.run && host.setting('rocketbrain.java.reformatBlockOnBrace') !== false) void host.run('rocketbrain.java.reformatClosedBlock').catch(() => undefined);
 	};
 	/** Before a string a bracket stays alone: it opens a call around what is there. The one that the editor added goes away. */
 	const open = (editor: ICodeEditor) => {

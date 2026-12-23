@@ -32,10 +32,8 @@ function splitFormatScript(source, options, { allowIncompleteParentheses = false
   const statements = [], directives = [];
   let delimiter = ';', start = 0, hasCode = false, spanIndex = 0;
   function finish(end, terminated) {
-    if (hasCode) {
-      if (statements.length === 100) throw Error('Format at most 100 SQL statements.');
-      statements.push({ start, end, delimiter, terminated });
-    }
+    // No count stops a script: sourceLayout above takes only as much text as is formatted at once.
+    if (hasCode) statements.push({ start, end, delimiter, terminated });
     start = end + (terminated ? delimiter.length : 0);
     hasCode = false;
   }
@@ -49,7 +47,6 @@ function splitFormatScript(source, options, { allowIncompleteParentheses = false
       if (next) {
         if (hasCode && !allowUnterminatedDelimiter) throw Error('Use a standalone DELIMITER directive between complete SQL statements.');
         if (hasCode) finish(i, false);
-        if (directives.length === 100) throw Error('Format at most 100 DELIMITER changes.');
         directives.push(line);
         delimiter = next;
         start = i = Math.min(eol + 1, source.length);

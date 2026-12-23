@@ -88,7 +88,7 @@ test('what the code before a place says of it', () => {
 });
 
 // ----- Postfix templates
-const TYPES = { name: 'String', all: 'List<String>', parts: 'String[]', ok: 'boolean', size: 'int', error: 'Exception', any: 'Object', numbers: 'List<Integer>', '"text"': 'String', 'name.trim()': 'String' }, typeOf = code => TYPES[code] ?? (/isEmpty\(\)$|equals\(|>/u.test(code) ? 'boolean' : /^\d+$/u.test(code) ? 'int' : undefined);
+const TYPES = { name: 'String', all: 'List<String>', parts: 'String[]', ok: 'boolean', size: 'int', error: 'Exception', any: 'Object', numbers: 'List<Integer>', '"text"': 'String', 'name.trim()': 'String', 'String.class': 'Class<String>', 'int[].class': 'Class<int[]>', 'size++': 'int', 'size--': 'int' }, typeOf = code => TYPES[code] ?? (/isEmpty\(\)$|equals\(|>/u.test(code) ? 'boolean' : /^\d+$/u.test(code) ? 'int' : undefined);
 const wrapped = code => `class Spare {\n    int size;\n    int run(int size, String name, List<String> all, boolean ok, String[] parts, Exception error, Object any, List<Integer> numbers) throws Exception {\n        ${code.replaceAll('\n', '\n        ')}\n        return 1;\n    }\n}\n`;
 function templatesAt(code, more = {}) {
   const marked = wrapped(code), at = marked.indexOf('|'), text = marked.replace('|', ''), place = receiverAt(text, at), types = place && [...new Set([place.inner, place.outer])].map(start => ({ start, end: place.dot, type: typeOf(text.slice(start, place.dot)) })).filter(item => item.type); return { text, at, place, list: postfixTemplates(text, at, { types, ...more }) };
@@ -110,7 +110,14 @@ test('the templates fit the type of the expression', () => {
   assert.equal(keys('name.tr|'), 'try'); assert.equal(keys('name.tr|;'), ''); assert.equal(keys('name.trim().|;'), keys('name.trim().|').replace(' try', '')); assert.equal(keys('name.so|;'), 'souf sout soutv');
   // A comment behind the statement ends its line, with the line ends of Windows as well, and capitals find a key as small letters do.
   const windows = code => { const marked = wrapped(code).replaceAll('\n', '\r\n'), at = marked.indexOf('|'); return postfixTemplates(marked.replace('|', ''), at).map(item => item.key).join(' '); };
-  for (const code of ['name.so|', 'name.so| // note', 'name.so|; // note', 'name.so|;\t']) { assert.equal(keys(code), 'souf sout soutv', code); assert.equal(windows(code), 'souf sout soutv', code); } assert.equal(keys('name.SO|'), 'souf sout soutv'); assert.equal(keys('name.so| + 1;'), '');
+  for (const code of ['name.so|', 'name.so| // note', 'name.so|; // note', 'name.so|;\t', 'name.so| /* note */', 'name.so|; /* one */ /* two */ // three']) { assert.equal(keys(code), 'souf sout soutv', code); assert.equal(windows(code), 'souf sout soutv', code); } assert.equal(keys('name.SO|'), 'souf sout soutv'); assert.equal(keys('name.so| + 1;'), '');
+  // A comment that goes on over the next line ends no line, and one in front of the semicolon would keep the semicolon behind it.
+  for (const code of ['name.so| /* note\ngoes on */', 'name.so| /* note */;', 'name.so| /* note */ + 1;']) assert.equal(keys(code), '', code);
+  // The class of a type and an increment behind its variable end a value as a name does.
+  assert.equal(templatesAt('Object kind = int[].class.|;').place.text, 'int[].class'); assert.equal(keys('Object kind = String.class.|;'), 'arg cast opt par reqnonnull'); assert.match(keys('String.class.|'), /^arg cast castvar inst .* var$/u); assert.equal(templatesAt('Object kind = class.|;').place, undefined, 'the word alone begins a class');
+  assert.equal(templatesAt('size++.so|;').place.text, 'size++'); assert.equal(keys('size++.so|;'), 'souf sout soutv'); assert.equal(keys('run(size--.pa|);'), 'par'); assert.equal(templatesAt('size+ +.so|;').place, undefined, 'two signs that do not touch add something');
+  // A number is kept under another type as an object is: among the commands it shows that without a letter, like the rest of its templates.
+  assert.equal(keys('size.cas|'), 'cast castvar'); assert.equal(keys('size--.|;', { isCommand: true }), 'arg cast castvar fori forr lambda opt par return serr souf sout soutv switch var'); assert.equal(keys('size--.|;'), '');
   // Among the commands a value that is calculated with has no switch; the slash of a comment calculates nothing.
   const switched = code => templatesAt(code, { isCommand: true }).list.some(item => item.key === 'switch');
   assert.deepEqual(['String s = name.|;', 'String s = name.| // note', 'String s = name.| /* note */;', 'String s = name.| + "";', 'int half = size.| / 2;', 'int half = size.|/2;', 'String s = name.| /* note */ + "";', 'boolean is = name.| instanceof String;'].map(switched), [true, true, true, false, false, false, false, false]);

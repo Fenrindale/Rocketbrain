@@ -354,6 +354,23 @@ function registerBookmarks(vscode, context) {
     save();
   }
 
+  // Rename Bookmark…: the words beside the bookmark. An empty answer takes them away.
+  async function renameMark(mark) {
+    if (!marks.includes(mark)) return;
+    const text = await vscode.window.showInputBox({ title: 'Rename Bookmark', prompt: 'Description', value: mark.description ?? '',
+      validateInput: value => value.length > 200 ? 'Enter at most 200 characters.' : undefined });
+    if (text === undefined || text.length > 200 || !marks.includes(mark)) return;
+    if (text) mark.description = text; else delete mark.description;
+    save();
+  }
+
+  // Open All Bookmarked Files of a list: each file once, at its first bookmark.
+  async function openAll(name) {
+    const seen = new Set();
+    const own = marks.filter(mark => mark.list === name && mark.kind !== 'row' && !mark.directory).sort((a, b) => (a.line ?? -1) - (b.line ?? -1));
+    for (const mark of own) if (!seen.has(mark.uri)) { seen.add(mark.uri); await open(mark); }
+  }
+
   const register = (name, action) => vscode.commands.registerCommand('rocketbrain.bookmarks.' + name, action);
   // showCollapseAll adds Collapse All after Expand All, as the original header has it.
   const view = vscode.window.createTreeView('rocketbrain.bookmarks.view', { showCollapseAll: true, treeDataProvider: {
@@ -409,7 +426,11 @@ function registerBookmarks(vscode, context) {
     register('renameList', renameList),
     register('expandAll', expandAll),
     register('moveToList', moveToList),
-    register('deleteList', deleteList)
+    register('deleteList', deleteList),
+    // The keys of the row that is chosen in the window, as the menus of the rows show them: Delete, F2 and F4.
+    register('deleteSelected', () => { const [row] = view.selection ?? []; return row?.isList ? deleteList(row) : row && prune(mark => mark === row); }),
+    register('renameSelected', () => { const [row] = view.selection ?? []; return row?.isList ? renameList(row) : renameMark(row); }),
+    register('openSelected', () => { const [row] = view.selection ?? []; return row?.isList ? openAll(row.name) : open(row); })
   ];
   for (const digit of mnemonics.slice(0, 10)) {
     subscriptions.push(register('toggle' + digit, () => set(target(), digit)),

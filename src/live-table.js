@@ -1,6 +1,7 @@
 'use strict';
 
 const { quoteName, writable } = require('./db/grid-statements');
+const { suggestSql } = require('./db/sql-suggest');
 
 // Engines that take the page into the statement. The driver skips the rows of the others.
 const PAGED = new Set(['sqlite', 'mysql', 'mariadb', 'postgresql', 'cockroach', 'h2', 'hsqldb', 'clickhouse']);
@@ -24,6 +25,24 @@ function sortColumns(order, columns) {
     if (column !== undefined) found.push({ column, direction: /^desc$/iu.test(match[2] ?? '') ? 'desc' : 'asc' });
   }
   return found;
+}
+
+/**
+ * What the WHERE and ORDER BY fields offer while something is typed: the choices a console has at those places of the statement
+ * of the table, its columns first. The page looks for the typed letters in them. `columns`: [{ name, type, primaryKey }].
+ */
+function fieldChoices(dialect, columns) {
+  // The table has a plain name here, so that one which needs quotes is found as well.
+  const catalog = { database: '', tables: [{ name: 'rows', columns: columns.map(({ name, type = '' }) => ({ name, type })) }], views: [] }, keys = new Set(columns.filter(column => column.primaryKey).map(column => column.name));
+  const rank = { column: 0, function: 1, keyword: 2 };
+  const read = text => { try { return suggestSql(text, text.length, { dialect, catalog }).items; } catch { return []; /* Without choices the field is a plain one. */ } };
+  const at = clause => {
+    // Where a value begins, and behind one: there the words that join two conditions or turn the order are offered.
+    const seen = new Set(), items = [...read(`SELECT t.*\nFROM rows t\n${clause} `), ...read(`SELECT t.*\nFROM rows t\n${clause} 1 `)].filter(item => Object.hasOwn(rank, item.kind) && !seen.has(item.kind + item.label) && seen.add(item.kind + item.label));
+    return items.sort((a, b) => rank[a.kind] - rank[b.kind])
+      .map(({ label, tail, type, kind, insert }) => ({ label, kind, ...(tail && { tail }), ...(type && { type }), ...(insert && insert !== label && { insert }), ...(kind === 'column' && keys.has(label) && { key: true }) }));
+  };
+  return { where: at('WHERE'), order: at('ORDER BY') };
 }
 
 /**
@@ -82,7 +101,12 @@ class LiveTables {
   _choose(id, column) { if (typeof column === 'string' && column) this.results.editState(id, { chosenColumn: { name: column, at: ++this.chosen } }); }
   _record(id) { return this.results.history.find(record => record.id === id); }
   _statement(item, skip, limit) { return tableStatement(item, { where: item.where, order: item.order, limit, skip }); }
-  _show(item) { this.results.editState(item.id, { tableQuery: { where: item.where, order: item.order, sort: sortColumns(item.order, this._record(item.id)?.result?.columns ?? []) } }); }
+  _show(item) {
+    const result = this._record(item.id)?.result, columns = result?.edit?.columns ?? result?.columns?.map(name => ({ name })) ?? [], names = JSON.stringify(columns.map(({ name, type, primaryKey }) => [name, type, primaryKey]));
+    // The choices are found once for the columns a table has.
+    if (columns.length && item.choices?.names !== names) item.choices = { names, lists: fieldChoices(item.dialect, columns) };
+    this.results.editState(item.id, { tableQuery: { where: item.where, order: item.order, sort: sortColumns(item.order, result?.columns ?? []) }, ...(item.choices && { tableChoices: item.choices.lists }) });
+  }
 
   async _connect(item) {
     if (item.connected) return;
@@ -225,4 +249,4 @@ class LiveTables {
   async dispose() { this.disposed = true; await this.closeSource(); }
 }
 
-module.exports = { LiveTables, tableStatement, sortColumns };
+module.exports = { LiveTables, tableStatement, sortColumns, fieldChoices };
