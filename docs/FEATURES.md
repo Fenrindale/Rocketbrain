@@ -1,5 +1,6 @@
 # 기능별 현재 상태
 
+- **Desktop 0.490.0 목록 창과 입력 창**: 고를 것이나 글을 물을 때 Code OSS의 칸 대신 IntelliJ IDEA처럼 창 한가운데에 목록이나 입력 창이 열린다. 목록은 글자를 치면 좁혀지고, 입력은 치는 동안 확인한다. 자세한 내용은 [docs/desktop-04900-lists-and-questions.md](desktop-04900-lists-and-questions.md)에 있다.
 - **Desktop 0.489.0 SQL 코드 완성**: SQL 편집기의 완성 목록이 DataGrip처럼 커서 자리에서 이어질 수 있는 키워드, 열, 테이블, 별칭, 함수만 보인다. `join` 뒤에서는 조건까지 붙인 줄을, `insert into t (`에서는 모든 열을 한 번에 넣는다. 0.489.0 설치본에서 원본에서 본 입력을 넣어 비교했다. 처음 33가지 가운데 26가지가 같았다. 자세한 내용은 [docs/desktop-04890-sql-completion.md](desktop-04890-sql-completion.md)에 있다.
 - **Desktop 0.488.0 Java 코드 완성**: 완성 목록이 IntelliJ IDEA의 순서로 나오고, 고른 항목이 키워드의 괄호와 블록, 세미콜론까지 원본처럼 넣는다. Ctrl+Space는 후보가 하나면 바로 넣고, 점이나 세미콜론으로도 고른 항목을 넣는다. `name.sout` 같은 틀 35개가 식의 타입에 맞춰 나온다. 0.488.0 설치본에서 원본에서 본 경우를 입력해 견줬다. 자세한 내용은 [docs/desktop-04880-java-completion.md](desktop-04880-java-completion.md)에 있다.
 - **Desktop 0.487.0 중단점 팝업과 Java 완성**: 중단점을 오른쪽 클릭하거나 그 줄에서 Ctrl+Shift+F8을 누르면 IntelliJ IDEA처럼 아이콘 아래 창에서 켜고 끄기, 멈출지, 조건, 기록할 것을 바꾼다. 조건이 있는 중단점도 묻지 않고 지우고, 같은 줄에 다시 두면 되돌릴 수 있다. Java 편집기의 완성 목록에서 Enter와 Tab이 항목을 넣지 못하던 문제를 고쳤고, 완성한 호출의 괄호는 비워 두고 Parameter Info를 연다. 0.487.0 설치본에서 완성 받아들이기와 중단점 창을 눌러 확인했다. 자세한 내용은 [docs/desktop-04870-breakpoint-popup.md](desktop-04870-breakpoint-popup.md)에 있다.
